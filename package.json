@@ -15,7 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:tools": "node --test tools/agency-simulator/ examples/sklep-wisla/ packages/site/test/static.test.mjs packages/site/test/podglad.test.mjs",
+    "test:tools": "node --test tools/agency-simulator/isolation.test.mjs examples/sklep-wisla/atrapy.test.mjs examples/sklep-wisla/demo.test.mjs examples/sklep-wisla/widok.test.mjs packages/site/test/static.test.mjs packages/site/test/podglad.test.mjs",
     "test:watch": "vitest",
     "gate": "node tools/npm-gate/gate.mjs",
     "eval:ai": "pnpm --filter @stonekeep/ai run eval"
