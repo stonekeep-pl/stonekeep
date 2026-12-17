@@ -1,0 +1,242 @@
+{
+  "set": "control-1",
+  "author": "independent agent",
+  "synthetic": true,
+  "needsExternalReview": true,
+  "projects": [
+    {
+      "dir": "js-cjs-legacy-orders",
+      "language": "js",
+      "families": [
+        "commonjs-require-helpers",
+        "winston-log",
+        "mask-redact",
+        "axios-courier",
+        "rest-destructuring"
+      ],
+      "positives": 11,
+      "negatives": 7,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "js-esm-notifier",
+      "language": "js",
+      "families": [
+        "esm-prisma-include",
+        "pino-log",
+        "segment-analytics",
+        "openai-chat",
+        "sms-http-target",
+        "map-callback"
+      ],
+      "positives": 9,
+      "negatives": 7,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "js-express-newsletter",
+      "language": "js",
+      "families": [
+        "express-req-body",
+        "bunyan-log",
+        "got-http",
+        "posthog",
+        "anthropic-messages",
+        "csv-append",
+        "out-of-scope-dynamic"
+      ],
+      "positives": 9,
+      "negatives": 8,
+      "gaps": 4,
+      "reviews": 1
+    },
+    {
+      "dir": "php-plain-shop",
+      "language": "php",
+      "families": [
+        "plain-post-get",
+        "helpers-in-include",
+        "curl-target",
+        "fputcsv",
+        "wpdb-insert",
+        "mask-hash-substr"
+      ],
+      "positives": 13,
+      "negatives": 8,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "php-presta-crmbridge",
+      "language": "php",
+      "families": [
+        "presta-validate-order",
+        "presta-logger-addlog",
+        "guzzle-crm",
+        "db-insert",
+        "curl-address"
+      ],
+      "positives": 11,
+      "negatives": 5,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "php-presta-loyalty",
+      "language": "php",
+      "families": [
+        "presta-customer-context",
+        "tools-getvalue",
+        "openai-curl",
+        "guzzle-partner",
+        "db-insert"
+      ],
+      "positives": 11,
+      "negatives": 9,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "php-woo-ai-assistant",
+      "language": "php",
+      "families": [
+        "woo-new-order-hook",
+        "openai-php-client",
+        "wp-remote-post-openai",
+        "curl-openai",
+        "array-map-callback",
+        "out-of-scope-dynamic"
+      ],
+      "positives": 10,
+      "negatives": 8,
+      "gaps": 4,
+      "reviews": 0
+    },
+    {
+      "dir": "php-woo-audit-export",
+      "language": "php",
+      "families": [
+        "woo-status-hooks",
+        "wc-logger",
+        "csv-export",
+        "hash-encrypt",
+        "post-lookup",
+        "review-whole-post"
+      ],
+      "positives": 12,
+      "negatives": 8,
+      "gaps": 0,
+      "reviews": 1
+    },
+    {
+      "dir": "php-woo-courier-sync",
+      "language": "php",
+      "families": [
+        "woo-checkout-hook",
+        "wc-getters",
+        "wp-remote-post-courier",
+        "class-field-logger",
+        "unset-before-sink"
+      ],
+      "positives": 10,
+      "negatives": 9,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "ts-drizzle-support-bot",
+      "language": "ts",
+      "families": [
+        "drizzle-select",
+        "langchain-invoke",
+        "gemini-generate",
+        "class-field-llm",
+        "out-of-scope-computed",
+        "review-whole-body"
+      ],
+      "positives": 6,
+      "negatives": 5,
+      "gaps": 3,
+      "reviews": 2
+    },
+    {
+      "dir": "ts-fastify-analytics",
+      "language": "ts",
+      "families": [
+        "fastify-body",
+        "segment-posthog-mixpanel",
+        "ga-measurement-protocol",
+        "spread-payload",
+        "crm-http-target"
+      ],
+      "positives": 9,
+      "negatives": 7,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "ts-nextjs-checkout",
+      "language": "ts",
+      "families": [
+        "nextjs-route-json",
+        "openai-sdk",
+        "anthropic-sdk",
+        "vercel-ai-generatetext",
+        "fetch-api-openai",
+        "prompt-builder-return"
+      ],
+      "positives": 7,
+      "negatives": 4,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "ts-prisma-express-shop",
+      "language": "ts",
+      "families": [
+        "prisma-express",
+        "pino-log",
+        "alias-reassign",
+        "rest-destructuring",
+        "mask-hash",
+        "foreach-callback",
+        "courier-helper-http"
+      ],
+      "positives": 15,
+      "negatives": 14,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "ts-sequelize-invoicing",
+      "language": "ts",
+      "families": [
+        "sequelize-find",
+        "fs-export-csv",
+        "storage-copy",
+        "mask-in-map"
+      ],
+      "positives": 7,
+      "negatives": 7,
+      "gaps": 0,
+      "reviews": 0
+    },
+    {
+      "dir": "ts-typeorm-fulfilment",
+      "language": "ts",
+      "families": [
+        "typeorm-repository",
+        "custom-logger-config",
+        "axios-http-targets",
+        "entity-save",
+        "rest-destructuring"
+      ],
+      "positives": 11,
+      "negatives": 7,
+      "gaps": 0,
+      "reviews": 0
+    }
+  ]
+}

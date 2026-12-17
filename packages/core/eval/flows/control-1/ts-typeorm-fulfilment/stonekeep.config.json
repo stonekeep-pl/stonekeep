@@ -1,0 +1,9 @@
+{
+  "flows": {
+    "loggers": ["audit"],
+    "targets": {
+      "CRM_ENDPOINT": { "name": "crm", "kind": "own_service" },
+      "SMS_GATEWAY_URL": { "name": "bramka-sms", "kind": "external_service" }
+    }
+  }
+}
