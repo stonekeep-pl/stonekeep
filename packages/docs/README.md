@@ -7,6 +7,7 @@
 - [Przepływ pól w kodzie (PL)](flows.md): `stonekeep flows`, dokąd trafia pole w jednej funkcji
 - [Integracje (PL)](integracje.md): co Stonekeep robi w Stripe, Auth0, PayU, Przelewy24 i Mailchimp
 - [Przechowywanie (PL)](przechowywanie.md): `stonekeep retention plan`, co zostaje i dlaczego
+- [Informacja a mapa danych (PL)](przejrzystosc.md): `stonekeep przejrzystosc`, powiązania, wersje informacji, kolejka rozbieżności, zaległe przeglądy
 - [WooCommerce (PL)](woocommerce.md): lokalny raport ze sklepu, tylko odczyt, wersja nieprzetestowana
 - [Kopie zamówienia (PL)](zamowienia.md): sklep, Base i Allegro dla jednego numeru zamówienia
 - [Wznowienie po awarii (PL)](wznowienie.md): prototyp, niepodłączony do polecenia `delete`
