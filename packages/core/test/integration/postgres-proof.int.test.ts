@@ -20,6 +20,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, type TestContext
 import {
   PostgresConnector,
   loadEngineContext,
+  type DeleteMode,
+  type DeleteOptions,
   parseConnectorConfig,
 } from '../../src/engine/index.js';
 import { CONNECTOR_YAML, loadFixture, sql, startHarness, type PgHarness } from './harness.js';
@@ -195,7 +197,7 @@ describe('two sessions', () => {
     const r = await run({
       database: {
         lookupSubject: (...a) => engine().lookupSubject(...a),
-        delete: (s, m, o) =>
+        delete: (s: string, m: DeleteMode, o: DeleteOptions) =>
           engine().delete(s, m, {
             ...o,
             confirm: (facts) => {

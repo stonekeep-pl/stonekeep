@@ -369,17 +369,25 @@ describe('the plan a person saw', () => {
 
   it('the code covers the person also without a password in the address', async () => {
     const open = new URL(url);
+    // a real server still wants the password: it moves to PGPASSWORD, as a user would do it
+    const before = process.env.PGPASSWORD;
+    if (open.password) process.env.PGPASSWORD = decodeURIComponent(open.password);
     open.password = '';
-    const database = engine(yaml, open.href);
-    await sql(
-      url,
-      "INSERT INTO users (id, email, full_name) VALUES (90, 'x@example.test', 'X'), (91, 'y@example.test', 'Y')",
-    );
-    const a = await dry({ database, subject: '90' });
-    expect(a.plan?.coversPerson).toBe(true);
-    const r = await run({ database, subject: '91', expectedPlan: codeOf(a) });
-    expect(r.stopped?.reason).toBe('plan_changed');
-    expect(await sql(url, 'SELECT id FROM users WHERE id >= 90')).toHaveLength(2);
+    try {
+      const database = engine(yaml, open.href);
+      await sql(
+        url,
+        "INSERT INTO users (id, email, full_name) VALUES (90, 'x@example.test', 'X'), (91, 'y@example.test', 'Y')",
+      );
+      const a = await dry({ database, subject: '90' });
+      expect(a.plan?.coversPerson).toBe(true);
+      const r = await run({ database, subject: '91', expectedPlan: codeOf(a) });
+      expect(r.stopped?.reason).toBe('plan_changed');
+      expect(await sql(url, 'SELECT id FROM users WHERE id >= 90')).toHaveLength(2);
+    } finally {
+      if (before === undefined) delete process.env.PGPASSWORD;
+      else process.env.PGPASSWORD = before;
+    }
   });
 
   it('a stopped dry run gives no code', async () => {

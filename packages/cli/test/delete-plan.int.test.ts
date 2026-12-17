@@ -157,17 +157,25 @@ describe('outside a terminal', () => {
     'the first deletion with a consent ledger that does not exist yet (%s a database password)',
     async (password) => {
       save('consent: { ledger: zgody.db }\n');
+      const before = process.env.PGPASSWORD;
       if (password === 'without') {
         const open = new URL(url);
+        // a real server still wants the password: it moves to PGPASSWORD, as a user would do it
+        if (open.password) process.env.PGPASSWORD = decodeURIComponent(open.password);
         open.password = '';
         url = open.href;
       }
-      const dry = await run(DELETE);
-      expect(existsSync(join(dir, 'zgody.db'))).toBe(false);
-      const r = await run([...DELETE, '--apply', '--plan', planCode(dry.stdout)]);
-      expect(r.stdout).not.toContain('Zatrzymano');
-      expect(r.code).toBe(0);
-      expect(await people()).toBe(0);
+      try {
+        const dry = await run(DELETE);
+        expect(existsSync(join(dir, 'zgody.db'))).toBe(false);
+        const r = await run([...DELETE, '--apply', '--plan', planCode(dry.stdout)]);
+        expect(r.stdout).not.toContain('Zatrzymano');
+        expect(r.code).toBe(0);
+        expect(await people()).toBe(0);
+      } finally {
+        if (before === undefined) delete process.env.PGPASSWORD;
+        else process.env.PGPASSWORD = before;
+      }
     },
   );
 
