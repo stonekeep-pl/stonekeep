@@ -152,7 +152,10 @@ describe('workflows', () => {
   const selftest = parse(read('.github/workflows/action-selftest.yml'));
   it('the self-test keeps read-only permissions, which one of its steps checks', () => {
     assert.deepEqual(selftest.permissions, { contents: 'read' });
-    assert.match(read('.github/workflows/action-selftest.yml'), /^permissions:\n {2}contents: read\n/m);
+    assert.match(
+      read('.github/workflows/action-selftest.yml'),
+      /^permissions:\n {2}contents: read\n/m,
+    );
   });
 
   it('a pull request that changes the CLI runs the self-test, and the base check uses that CLI', () => {
@@ -160,7 +163,9 @@ describe('workflows', () => {
     for (const p of ['packages/**', 'action.yml', 'tools/action-selftest/**'])
       assert.ok(paths.includes(p), `${p} is not in paths`);
     const using = (job) =>
-      selftest.jobs[job].steps.some((s) => s.uses === './' && /steps\.local\.outputs\.cli/.test(String(s.with?.cli)));
+      selftest.jobs[job].steps.some(
+        (s) => s.uses === './' && /steps\.local\.outputs\.cli/.test(String(s.with?.cli)),
+      );
     assert.ok(using('selftest-local'), 'selftest-local');
     assert.ok(using('selftest-base'), 'selftest-base');
   });
