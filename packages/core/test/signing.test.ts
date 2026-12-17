@@ -145,7 +145,7 @@ describe('negative: the folder changed', () => {
     sign(report);
     const file = join(report, 'raport.html');
     const bytes = readFileSync(file);
-    bytes[3] ^= 1;
+    bytes[3] = (bytes[3] ?? 0) ^ 1;
     writeFileSync(file, bytes);
     const r = verify();
     expect(r.ok).toBe(false);
