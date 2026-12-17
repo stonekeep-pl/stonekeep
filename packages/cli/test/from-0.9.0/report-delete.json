@@ -1,0 +1,71 @@
+{
+  "operation": "delete",
+  "mode": "delete",
+  "dryRun": false,
+  "status": "completed",
+  "startedAt": "2026-12-17T10:05:08.707Z",
+  "finishedAt": "2026-12-17T10:05:08.784Z",
+  "durationMs": 77,
+  "connectors": [
+    {
+      "connector": "postgres",
+      "type": "postgres",
+      "status": "succeeded",
+      "durationMs": 68,
+      "database": {
+        "operation": "delete",
+        "mode": "delete",
+        "dryRun": false,
+        "steps": [
+          {
+            "table": "orders",
+            "action": "retain",
+            "rows": 2,
+            "columns": ["user_id", "adres_dostawy"],
+            "reason": "Zamowienie jest dowodem sprzedazy"
+          },
+          {
+            "table": "newsletter",
+            "action": "delete",
+            "rows": 1,
+            "columns": []
+          },
+          {
+            "table": "users",
+            "action": "delete",
+            "rows": 1,
+            "columns": []
+          }
+        ],
+        "totalRows": 4,
+        "skipped": []
+      }
+    },
+    {
+      "connector": "consent-ledger",
+      "type": "ledger",
+      "status": "succeeded",
+      "durationMs": 7,
+      "steps": [
+        {
+          "action": "record",
+          "resource": "erasure_event",
+          "count": 1
+        },
+        {
+          "action": "redact",
+          "resource": "consent_entry",
+          "count": 2
+        }
+      ],
+      "retained": [
+        {
+          "resource": "subject_hmac",
+          "count": 1,
+          "reason": "Hashed id and erasure event are kept as proof of erasure"
+        }
+      ]
+    }
+  ],
+  "hints": []
+}
