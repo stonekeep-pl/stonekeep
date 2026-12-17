@@ -97,6 +97,7 @@ Usage:
   stonekeep mask             Clone production into staging with personal data replaced by fakes
   stonekeep breach --tables a,b   Breach impact (records, data subjects, categories) + Art. 33 draft
   stonekeep breach-card      Breach decision card in Polish: facts, two assessments, a person's decision, history
+  stonekeep ankieta import|status|zaproponuj|dowod|odpowiedz|eksport|pakiet|weryfikuj   Ankiety klientów i dostawców: dowody, luki, pakiet z sumami SHA-256 (alias: questionnaire)
   stonekeep evidence export <subject>   Verifiable consent history (JSON chain segment)
   stonekeep evidence verify <file>      Verify an exported evidence segment
   stonekeep evidence verify-ledger      Verify the whole consent ledger (chain + signed head)
@@ -588,6 +589,8 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'przechowywanie',
   'report',
   'raport',
+  'ankieta',
+  'questionnaire',
 ]);
 
 export async function main(argv: readonly string[], io: Io = defaultIo()): Promise<number> {
@@ -655,6 +658,15 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         discovered: { type: 'string' },
         card: { type: 'string' },
         entry: { type: 'string' },
+        questionnaire: { type: 'string' },
+        status: { type: 'string' },
+        evidence: { type: 'string', multiple: true },
+        note: { type: 'string' },
+        answer: { type: 'string' },
+        scope: { type: 'string' },
+        'valid-until': { type: 'string' },
+        revision: { type: 'string' },
+        zip: { type: 'boolean', default: false },
         template: { type: 'boolean', default: false },
         'confirm-deadline-change': { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
@@ -735,6 +747,34 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
       const { runRetentionPlan } = await import('./retention-command.js');
       return runRetentionPlan(
         { rules: values.rules, facts: values.facts, request: values.request, json: values.json },
+        io,
+      );
+    }
+    if (command === 'ankieta' || command === 'questionnaire') {
+      const { runQuestionnaireCommand } = await import('./ankieta-command.js');
+      return runQuestionnaireCommand(
+        rest,
+        {
+          questionnaire: values.questionnaire,
+          status: values.status,
+          evidence: values.evidence,
+          note: values.note,
+          answer: values.answer,
+          scope: values.scope,
+          validUntil: values['valid-until'],
+          revision: values.revision,
+          role: values.role,
+          client: values.client,
+          project: values.project,
+          format: values.format,
+          out: values.out,
+          date: values.date,
+          manifestSha256: values['manifest-sha256'],
+          zip: values.zip,
+          strict: values.strict,
+          json: values.json,
+          dryRun: values['dry-run'],
+        },
         io,
       );
     }

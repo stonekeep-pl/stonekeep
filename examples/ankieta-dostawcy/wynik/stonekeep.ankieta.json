@@ -1,0 +1,929 @@
+{
+  "kind": "stonekeep-ankieta",
+  "version": 1,
+  "title": "Ankieta bezpieczeństwa dostawcy",
+  "customer": "Hurtownia Bałtyk Sp. z o.o. (przykład)",
+  "createdAt": "2026-06-01",
+  "source": {
+    "file": "kwestionariusz-dostawcy.csv",
+    "format": "csv",
+    "sha256": "dd4810914aa105b44440e0ab01876738ed61fa6e7e80c5fe35acb78c53bda6e1"
+  },
+  "questions": [
+    {
+      "id": "1",
+      "section": "Przetwarzanie danych",
+      "text": "Jakie kategorie danych osobowych przetwarzacie w ramach współpracy z nami i w swoich systemach?",
+      "topics": [
+        "mapa"
+      ]
+    },
+    {
+      "id": "2",
+      "section": "Przetwarzanie danych",
+      "text": "Czy prowadzicie aktualną mapę (inwentarz) pól z danymi osobowymi w systemach? Kiedy ostatnio ją sprawdzono?",
+      "topics": [
+        "mapa",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "3",
+      "section": "Przetwarzanie danych",
+      "text": "Czy dla każdego pola z danymi osobowymi zapisano cel przetwarzania i osobę odpowiedzialną?",
+      "topics": [
+        "cel"
+      ]
+    },
+    {
+      "id": "4",
+      "section": "Przetwarzanie danych",
+      "text": "Czy prowadzicie rejestr czynności przetwarzania (art. 30 RODO)?",
+      "topics": [
+        "mapa"
+      ]
+    },
+    {
+      "id": "5",
+      "section": "Przetwarzanie danych",
+      "text": "Czy przetwarzacie dane wyłącznie w zakresie niezbędnym do celu (minimalizacja danych)?",
+      "topics": [
+        "cel"
+      ]
+    },
+    {
+      "id": "6",
+      "section": "Przechowywanie i usuwanie",
+      "text": "Jakie okresy przechowywania danych stosujecie i na jakiej podstawie?",
+      "topics": [
+        "retencja",
+        "usuwanie"
+      ]
+    },
+    {
+      "id": "7",
+      "section": "Przechowywanie i usuwanie",
+      "text": "Czy okresy przechowywania są wdrożone technicznie (plan usuwania lub anonimizacji)?",
+      "topics": [
+        "retencja",
+        "usuwanie"
+      ]
+    },
+    {
+      "id": "8",
+      "section": "Przechowywanie i usuwanie",
+      "text": "Czy po upływie okresu dane są usuwane lub anonimizowane i czy to dokumentujecie?",
+      "topics": [
+        "usuwanie"
+      ]
+    },
+    {
+      "id": "9",
+      "section": "Podmioty przetwarzające",
+      "text": "Z jakich podmiotów przetwarzających (podprocesorów) korzystacie przy danych osobowych?",
+      "topics": [
+        "podprocesory"
+      ]
+    },
+    {
+      "id": "10",
+      "section": "Podmioty przetwarzające",
+      "text": "Czy macie podpisane umowy powierzenia ze wszystkimi podmiotami przetwarzającymi?",
+      "topics": [
+        "podprocesory"
+      ]
+    },
+    {
+      "id": "11",
+      "section": "Podmioty przetwarzające",
+      "text": "Czy dane są przekazywane poza Europejski Obszar Gospodarczy?",
+      "topics": [
+        "podprocesory"
+      ]
+    },
+    {
+      "id": "12",
+      "section": "Kontrola dostępu",
+      "text": "Kto ma dostęp do danych osobowych i jak ograniczacie uprawnienia do niezbędnych?",
+      "topics": [
+        "dostep",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "13",
+      "section": "Kontrola dostępu",
+      "text": "Czy logowanie do systemów z danymi wymaga uwierzytelniania wieloskładnikowego?",
+      "topics": [
+        "dostep",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "14",
+      "section": "Kontrola dostępu",
+      "text": "Czy osoby z dostępem mają upoważnienia do przetwarzania danych?",
+      "topics": [
+        "dostep",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "15",
+      "section": "Kopie zapasowe",
+      "text": "Czy wykonujecie kopie zapasowe baz z danymi osobowymi i jak często?",
+      "topics": [
+        "kopie"
+      ]
+    },
+    {
+      "id": "16",
+      "section": "Kopie zapasowe",
+      "text": "Czy odtwarzanie danych z kopii zapasowej było sprawdzane w ciągu ostatnich 12 miesięcy?",
+      "topics": [
+        "kopie"
+      ]
+    },
+    {
+      "id": "17",
+      "section": "Incydenty",
+      "text": "Czy macie procedurę reagowania na naruszenia ochrony danych, w tym zgłoszenie w ciągu 72 godzin?",
+      "topics": [
+        "incydent"
+      ]
+    },
+    {
+      "id": "18",
+      "section": "Incydenty",
+      "text": "Czy prowadzicie rejestr naruszeń ochrony danych?",
+      "topics": [
+        "mapa",
+        "incydent"
+      ]
+    },
+    {
+      "id": "19",
+      "section": "Prawa osób",
+      "text": "Czy na żądanie potraficie usunąć dane jednej osoby ze wszystkich systemów i jak to dokumentujecie?",
+      "topics": []
+    },
+    {
+      "id": "20",
+      "section": "Szyfrowanie",
+      "text": "Czy dane są szyfrowane w transmisji i w spoczynku?",
+      "topics": [
+        "szyfrowanie"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E-001",
+      "origin": "narzędzie",
+      "kind": "mapa-danych",
+      "title": "Mapa danych osobowych",
+      "fact": "Mapa danych wymienia 8 pól z danymi osobowymi w 4 tabelach (kategorie: contact: 3; government_id: 1; identity: 2; location: 2). Zapisano nazwy pól, bez wartości.",
+      "source": "stonekeep-datamap.json",
+      "sha256": "6814655160c422055859c5577035f829bbe2eb8634381adacf0b1e34b295cdf6",
+      "version": "mapa danych v1",
+      "collectedAt": "2026-06-01",
+      "validUntil": "2026-11-28",
+      "role": "właściciel mapy danych",
+      "scope": "Nazwy pól wykryte w schematach kodu (SQL, Prisma, TypeORM, JSON Schema, OpenAPI). Nie obejmuje plików, logów, kopii zapasowych, poczty ani systemów zewnętrznych.",
+      "topics": [
+        "mapa",
+        "cel",
+        "aktualnosc"
+      ],
+      "limitation": "Heurystyczne rozpoznanie po nazwach pól; osoba odpowiedzialna sprawdza listę."
+    },
+    {
+      "id": "E-002",
+      "origin": "narzędzie",
+      "kind": "kontrola",
+      "title": "Kontrola kodu względem mapy danych",
+      "fact": "Kontrola `stonekeep check`: w kodzie wykryto 8 pól z danymi osobowymi; bez wpisu w mapie: 0; wpisów, których już nie ma w kodzie: 0; plików schematu przeczytano: 2.",
+      "source": "",
+      "version": "stonekeep 0.9.0",
+      "collectedAt": "2026-06-01",
+      "validUntil": "2026-11-28",
+      "role": "zespół techniczny",
+      "scope": "Schematy w folderze projektu w dniu kontroli. Nie obejmuje danych w działającej bazie ani zmian po tej dacie.",
+      "topics": [
+        "mapa",
+        "aktualnosc"
+      ]
+    },
+    {
+      "id": "E-003",
+      "origin": "narzędzie",
+      "kind": "polityka",
+      "title": "Cele przetwarzania i właściciele pól",
+      "fact": "Plik stonekeep.policy.yaml zapisuje cel i właściciela dla 6 z 8 pól mapy. Właściciele: zespół księgowości, zespół marketingu, zespół sklepu, zespół zamówień. Bez zapisanego celu lub właściciela: invoices.nabywca_nazwa, invoices.nabywca_nip.",
+      "source": "stonekeep.policy.yaml",
+      "sha256": "9c0032a19e3c286291c25275f2d4c3d6c1f891397dc1ff7a459c2642f8094ed1",
+      "version": "polityka v1",
+      "collectedAt": "2026-06-01",
+      "validUntil": "2026-11-28",
+      "role": "inspektor ochrony danych",
+      "scope": "Cele i właściciele zapisani przez ludzi; narzędzie sprawdziło tylko kompletność wpisów względem mapy.",
+      "topics": [
+        "cel",
+        "dostep",
+        "mapa"
+      ],
+      "limitation": "Część pól nie ma zapisanego celu lub właściciela."
+    },
+    {
+      "id": "E-004",
+      "origin": "narzędzie",
+      "kind": "retencja",
+      "title": "Reguły przechowywania i usuwania",
+      "fact": "Plan przechowywania ma 3 reguły: potwierdzonych przez osobę 0, przykładowych (niepotwierdzonych) 3.",
+      "source": "retencja/reguly.yaml",
+      "sha256": "be9e691149525e4248f2d643e97d487c7025feeb39391a7b46b28638529c33d0",
+      "version": "reguły przechowywania",
+      "collectedAt": "2026-06-01",
+      "validUntil": "2026-11-28",
+      "role": "inspektor ochrony danych",
+      "scope": "Reguły zapisane w pliku. Narzędzie nie ocenia, czy okresy są zgodne z prawem; potwierdza je osoba po sprawdzeniu źródła.",
+      "topics": [
+        "retencja",
+        "usuwanie"
+      ],
+      "limitation": "Nie wszystkie reguły są potwierdzone przez osobę. Przykładowe okresy nie są dowodem."
+    },
+    {
+      "id": "E-005",
+      "origin": "narzędzie",
+      "kind": "konfiguracja",
+      "title": "Ustawienia usuwania danych w systemach",
+      "fact": "Konfiguracja usuwania obejmuje bazę (postgres) oraz 2 systemy zewnętrzne: payu, przelewy24. Tabele z zapisanym powodem zatrzymania: orders, invoices. Zatwierdzeń przechowywania: 2.",
+      "source": "stonekeep.connector.yaml",
+      "sha256": "342d170477ece5b6309510b82e22897a867005993e417d5c3f7fc43325d3220a",
+      "version": "konfiguracja konektorów",
+      "collectedAt": "2026-06-01",
+      "validUntil": "2026-11-28",
+      "role": "zespół techniczny",
+      "scope": "Systemy, do których Stonekeep może wysłać żądanie usunięcia. To nie jest pełny wykaz podmiotów przetwarzających ani umów powierzenia.",
+      "topics": [
+        "podprocesory",
+        "usuwanie",
+        "retencja"
+      ],
+      "limitation": "Lista nie dowodzi, że wszyscy podprocesorzy są ujęci, ani że umowy powierzenia są podpisane.",
+      "noCopy": true
+    },
+    {
+      "id": "E-006",
+      "origin": "człowiek",
+      "kind": "plik",
+      "title": "procedura-kopii-zapasowych.md",
+      "fact": "Procedura opisuje dobowe kopie szyfrowane i przechowywanie 30 dni.",
+      "source": "ankieta/dowody/procedura-kopii-zapasowych.md",
+      "sha256": "dd4a66c5d60d7c7494d414961d1f5f552c6b1ab7c4f03fb551e1d4e19935f6a6",
+      "version": "1.0",
+      "collectedAt": "2026-06-01",
+      "validUntil": "2027-06-30",
+      "role": "administrator IT",
+      "scope": "Opis wykonywania kopii zapasowych bazy sklepu",
+      "topics": [
+        "kopie",
+        "szyfrowanie"
+      ]
+    },
+    {
+      "id": "E-007",
+      "origin": "człowiek",
+      "kind": "plik",
+      "title": "protokol-odtworzenia-z-kopii.md",
+      "fact": "Protokół z próby odtworzenia z kopii zapasowej.",
+      "source": "ankieta/dowody/protokol-odtworzenia-z-kopii.md",
+      "sha256": "3fe30bd01dea50a9cc50039e27679bd3edd4faabfcac65712b7b3fdf572a5e45",
+      "version": "protokół 2026-06",
+      "collectedAt": "2026-06-01",
+      "validUntil": "2026-09-30",
+      "role": "administrator IT",
+      "scope": "Próba odtworzenia bazy sklepu z kopii w środowisku testowym",
+      "topics": [
+        "kopie"
+      ]
+    },
+    {
+      "id": "E-008",
+      "origin": "narzędzie",
+      "kind": "mapa-danych",
+      "title": "Mapa danych osobowych",
+      "fact": "Mapa danych wymienia 8 pól z danymi osobowymi w 4 tabelach (kategorie: contact: 3; government_id: 1; identity: 2; location: 2). Zapisano nazwy pól, bez wartości.",
+      "source": "stonekeep-datamap.json",
+      "sha256": "6814655160c422055859c5577035f829bbe2eb8634381adacf0b1e34b295cdf6",
+      "version": "mapa danych v1",
+      "collectedAt": "2026-12-17",
+      "validUntil": "2027-06-15",
+      "role": "właściciel mapy danych",
+      "scope": "Nazwy pól wykryte w schematach kodu (SQL, Prisma, TypeORM, JSON Schema, OpenAPI). Nie obejmuje plików, logów, kopii zapasowych, poczty ani systemów zewnętrznych.",
+      "topics": [
+        "mapa",
+        "cel",
+        "aktualnosc"
+      ],
+      "limitation": "Heurystyczne rozpoznanie po nazwach pól; osoba odpowiedzialna sprawdza listę.",
+      "supersedes": "E-001"
+    },
+    {
+      "id": "E-009",
+      "origin": "narzędzie",
+      "kind": "kontrola",
+      "title": "Kontrola kodu względem mapy danych",
+      "fact": "Kontrola `stonekeep check`: w kodzie wykryto 8 pól z danymi osobowymi; bez wpisu w mapie: 0; wpisów, których już nie ma w kodzie: 0; plików schematu przeczytano: 2.",
+      "source": "",
+      "version": "stonekeep 0.9.0",
+      "collectedAt": "2026-12-17",
+      "validUntil": "2027-06-15",
+      "role": "zespół techniczny",
+      "scope": "Schematy w folderze projektu w dniu kontroli. Nie obejmuje danych w działającej bazie ani zmian po tej dacie.",
+      "topics": [
+        "mapa",
+        "aktualnosc"
+      ],
+      "supersedes": "E-002"
+    },
+    {
+      "id": "E-010",
+      "origin": "narzędzie",
+      "kind": "polityka",
+      "title": "Cele przetwarzania i właściciele pól",
+      "fact": "Plik stonekeep.policy.yaml zapisuje cel i właściciela dla 6 z 8 pól mapy. Właściciele: zespół księgowości, zespół marketingu, zespół sklepu, zespół zamówień. Bez zapisanego celu lub właściciela: invoices.nabywca_nazwa, invoices.nabywca_nip.",
+      "source": "stonekeep.policy.yaml",
+      "sha256": "9c0032a19e3c286291c25275f2d4c3d6c1f891397dc1ff7a459c2642f8094ed1",
+      "version": "polityka v1",
+      "collectedAt": "2026-12-17",
+      "validUntil": "2027-06-15",
+      "role": "inspektor ochrony danych",
+      "scope": "Cele i właściciele zapisani przez ludzi; narzędzie sprawdziło tylko kompletność wpisów względem mapy.",
+      "topics": [
+        "cel",
+        "dostep",
+        "mapa"
+      ],
+      "limitation": "Część pól nie ma zapisanego celu lub właściciela.",
+      "supersedes": "E-003"
+    },
+    {
+      "id": "E-011",
+      "origin": "narzędzie",
+      "kind": "retencja",
+      "title": "Reguły przechowywania i usuwania",
+      "fact": "Plan przechowywania ma 3 reguły: potwierdzonych przez osobę 0, przykładowych (niepotwierdzonych) 3.",
+      "source": "retencja/reguly.yaml",
+      "sha256": "be9e691149525e4248f2d643e97d487c7025feeb39391a7b46b28638529c33d0",
+      "version": "reguły przechowywania",
+      "collectedAt": "2026-12-17",
+      "validUntil": "2027-06-15",
+      "role": "inspektor ochrony danych",
+      "scope": "Reguły zapisane w pliku. Narzędzie nie ocenia, czy okresy są zgodne z prawem; potwierdza je osoba po sprawdzeniu źródła.",
+      "topics": [
+        "retencja",
+        "usuwanie"
+      ],
+      "limitation": "Nie wszystkie reguły są potwierdzone przez osobę. Przykładowe okresy nie są dowodem.",
+      "supersedes": "E-004"
+    },
+    {
+      "id": "E-012",
+      "origin": "narzędzie",
+      "kind": "konfiguracja",
+      "title": "Ustawienia usuwania danych w systemach",
+      "fact": "Konfiguracja usuwania obejmuje bazę (postgres) oraz 2 systemy zewnętrzne: payu, przelewy24. Tabele z zapisanym powodem zatrzymania: orders, invoices. Zatwierdzeń przechowywania: 2.",
+      "source": "stonekeep.connector.yaml",
+      "sha256": "342d170477ece5b6309510b82e22897a867005993e417d5c3f7fc43325d3220a",
+      "version": "konfiguracja konektorów",
+      "collectedAt": "2026-12-17",
+      "validUntil": "2027-06-15",
+      "role": "zespół techniczny",
+      "scope": "Systemy, do których Stonekeep może wysłać żądanie usunięcia. To nie jest pełny wykaz podmiotów przetwarzających ani umów powierzenia.",
+      "topics": [
+        "podprocesory",
+        "usuwanie",
+        "retencja"
+      ],
+      "limitation": "Lista nie dowodzi, że wszyscy podprocesorzy są ujęci, ani że umowy powierzenia są podpisane.",
+      "noCopy": true,
+      "supersedes": "E-005"
+    }
+  ],
+  "answers": {
+    "1": {
+      "status": "potwierdzone",
+      "text": "Dane identyfikacyjne i kontaktowe klientów sklepu, adresy dostawy oraz dane nabywców na fakturach. Lista pól jest w mapie danych.",
+      "evidence": [
+        "E-008"
+      ],
+      "role": "właściciel mapy danych",
+      "decidedAt": "2026-12-17",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "właściciel mapy danych",
+          "from": null,
+          "to": "potwierdzone"
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "stonekeep (automat)",
+          "from": "potwierdzone",
+          "to": "wymaga przeglądu",
+          "note": "dowód E-001 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+          "auto": true
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "właściciel mapy danych",
+          "from": "wymaga przeglądu",
+          "to": "potwierdzone"
+        }
+      ]
+    },
+    "2": {
+      "status": "potwierdzone",
+      "text": "Mapa jest sprawdzana poleceniem kontroli przy każdej zmianie schematu.",
+      "evidence": [
+        "E-008",
+        "E-009"
+      ],
+      "role": "właściciel mapy danych",
+      "decidedAt": "2026-12-17",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "właściciel mapy danych",
+          "from": null,
+          "to": "potwierdzone"
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "stonekeep (automat)",
+          "from": "potwierdzone",
+          "to": "wymaga przeglądu",
+          "note": "dowód E-001 wygasł 2026-11-28; trzeba sprawdzić go ponownie; dowód E-002 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+          "auto": true
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "właściciel mapy danych",
+          "from": "wymaga przeglądu",
+          "to": "potwierdzone"
+        }
+      ]
+    },
+    "3": {
+      "status": "częściowo",
+      "text": "Cel i właściciel są zapisane dla 6 z 8 pól; dwa pola na fakturach czekają na uzupełnienie.",
+      "evidence": [
+        "E-010"
+      ],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-12-17",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "częściowo"
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "stonekeep (automat)",
+          "from": "częściowo",
+          "to": "wymaga przeglądu",
+          "note": "dowód E-003 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+          "auto": true
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": "wymaga przeglądu",
+          "to": "częściowo"
+        }
+      ]
+    },
+    "4": {
+      "status": "brak dowodu",
+      "text": "",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "Rejestr czynności jest w przygotowaniu.",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "brak dowodu",
+          "note": "Rejestr czynności jest w przygotowaniu."
+        }
+      ]
+    },
+    "5": {
+      "status": "wymaga przeglądu",
+      "text": "Zakres pól ustalamy przy przeglądzie celów.",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "Zakres pól do przeglądu po uzupełnieniu celów.",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "wymaga przeglądu",
+          "note": "Zakres pól do przeglądu po uzupełnieniu celów."
+        },
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": "wymaga przeglądu",
+          "to": "wymaga przeglądu"
+        }
+      ]
+    },
+    "6": {
+      "status": "wymaga przeglądu",
+      "text": "",
+      "evidence": [
+        "E-004"
+      ],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "Okresy w regułach są przykładowe i nie zostały potwierdzone.",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "wymaga przeglądu",
+          "note": "Okresy w regułach są przykładowe i nie zostały potwierdzone."
+        }
+      ]
+    },
+    "7": {
+      "status": "wymaga przeglądu",
+      "text": "Plan usuwania istnieje i działa w środowisku testowym; okresy czekają na potwierdzenie.",
+      "evidence": [
+        "E-004",
+        "E-005"
+      ],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "autoReason": "dowód E-004 wygasł 2026-11-28; trzeba sprawdzić go ponownie; dowód E-005 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "częściowo"
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "stonekeep (automat)",
+          "from": "częściowo",
+          "to": "wymaga przeglądu",
+          "note": "dowód E-004 wygasł 2026-11-28; trzeba sprawdzić go ponownie; dowód E-005 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+          "auto": true
+        }
+      ]
+    },
+    "8": {
+      "status": "brak dowodu",
+      "text": "",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "brak dowodu"
+        }
+      ]
+    },
+    "9": {
+      "status": "wymaga przeglądu",
+      "text": "Płatności obsługują PayU i Przelewy24. Pełny wykaz podmiotów przetwarzających nie jest jeszcze zebrany.",
+      "evidence": [
+        "E-005"
+      ],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "autoReason": "dowód E-005 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "częściowo"
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "stonekeep (automat)",
+          "from": "częściowo",
+          "to": "wymaga przeglądu",
+          "note": "dowód E-005 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+          "auto": true
+        }
+      ]
+    },
+    "10": {
+      "status": "brak dowodu",
+      "text": "",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "Umowy powierzenia do zebrania.",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "brak dowodu",
+          "note": "Umowy powierzenia do zebrania."
+        }
+      ]
+    },
+    "11": {
+      "status": "brak dowodu",
+      "text": "",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "brak dowodu"
+        }
+      ]
+    },
+    "12": {
+      "status": "częściowo",
+      "text": "Właściciele pól są zapisani; wykazu kont z uprawnieniami jeszcze nie ma.",
+      "evidence": [
+        "E-010"
+      ],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-12-17",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "częściowo"
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "stonekeep (automat)",
+          "from": "częściowo",
+          "to": "wymaga przeglądu",
+          "note": "dowód E-003 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+          "auto": true
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": "wymaga przeglądu",
+          "to": "częściowo"
+        }
+      ]
+    },
+    "13": {
+      "status": "brak dowodu",
+      "text": "",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "Logowanie wieloskładnikowe zaplanowane na trzeci kwartał.",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "brak dowodu",
+          "note": "Logowanie wieloskładnikowe zaplanowane na trzeci kwartał."
+        }
+      ]
+    },
+    "14": {
+      "status": "brak dowodu",
+      "text": "",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "brak dowodu"
+        }
+      ]
+    },
+    "15": {
+      "status": "potwierdzone",
+      "text": "Kopie bazy sklepu wykonywane są raz na dobę.",
+      "evidence": [
+        "E-006"
+      ],
+      "role": "administrator IT",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "administrator IT",
+          "from": null,
+          "to": "potwierdzone"
+        }
+      ]
+    },
+    "16": {
+      "status": "wymaga przeglądu",
+      "text": "Odtworzenie sprawdzono w czerwcu 2026 na środowisku testowym.",
+      "evidence": [
+        "E-007"
+      ],
+      "role": "administrator IT",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "autoReason": "dowód E-007 wygasł 2026-09-30; trzeba sprawdzić go ponownie",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "administrator IT",
+          "from": null,
+          "to": "potwierdzone"
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "stonekeep (automat)",
+          "from": "potwierdzone",
+          "to": "wymaga przeglądu",
+          "note": "dowód E-007 wygasł 2026-09-30; trzeba sprawdzić go ponownie",
+          "auto": true
+        }
+      ]
+    },
+    "17": {
+      "status": "brak dowodu",
+      "text": "",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "brak dowodu"
+        }
+      ]
+    },
+    "18": {
+      "status": "brak dowodu",
+      "text": "",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "brak dowodu"
+        }
+      ]
+    },
+    "19": {
+      "status": "wymaga przeglądu",
+      "text": "Usunięcie jednej osoby jest zautomatyzowane w bazie i w PayU; krok w Przelewy24 jest ręczny.",
+      "evidence": [
+        "E-004",
+        "E-005"
+      ],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "autoReason": "dowód E-004 wygasł 2026-11-28; trzeba sprawdzić go ponownie; dowód E-005 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "częściowo"
+        },
+        {
+          "at": "2026-12-17T12:00:00.000Z",
+          "actor": "stonekeep (automat)",
+          "from": "częściowo",
+          "to": "wymaga przeglądu",
+          "note": "dowód E-004 wygasł 2026-11-28; trzeba sprawdzić go ponownie; dowód E-005 wygasł 2026-11-28; trzeba sprawdzić go ponownie",
+          "auto": true
+        }
+      ]
+    },
+    "20": {
+      "status": "brak dowodu",
+      "text": "",
+      "evidence": [],
+      "role": "inspektor ochrony danych",
+      "decidedAt": "2026-06-01",
+      "note": "",
+      "history": [
+        {
+          "at": "2026-06-01T12:00:00.000Z",
+          "actor": "inspektor ochrony danych",
+          "from": null,
+          "to": "brak dowodu"
+        }
+      ]
+    }
+  },
+  "proposals": {
+    "1": [
+      "E-008",
+      "E-009",
+      "E-010"
+    ],
+    "2": [
+      "E-008",
+      "E-009",
+      "E-010"
+    ],
+    "3": [
+      "E-008",
+      "E-010"
+    ],
+    "4": [
+      "E-008",
+      "E-009",
+      "E-010"
+    ],
+    "5": [
+      "E-008",
+      "E-010"
+    ],
+    "6": [
+      "E-011",
+      "E-012"
+    ],
+    "7": [
+      "E-011",
+      "E-012"
+    ],
+    "8": [
+      "E-011",
+      "E-012"
+    ],
+    "9": [
+      "E-012"
+    ],
+    "10": [
+      "E-012"
+    ],
+    "11": [
+      "E-012"
+    ],
+    "12": [
+      "E-008",
+      "E-009",
+      "E-010"
+    ],
+    "13": [
+      "E-008",
+      "E-009",
+      "E-010"
+    ],
+    "14": [
+      "E-008",
+      "E-009",
+      "E-010"
+    ],
+    "18": [
+      "E-008",
+      "E-009",
+      "E-010"
+    ]
+  }
+}
