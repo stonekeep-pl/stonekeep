@@ -1,6 +1,12 @@
 import { readFileSync, statSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
-import { classify } from './classifier.js';
+import {
+  classify,
+  isDictionary,
+  leadsToPerson,
+  needsALook,
+  type ClassifyInput,
+} from './classifier.js';
 import { CONFIG_FILENAME, type ResolvedConfig } from './config.js';
 import { errorMessage } from './errors.js';
 import { listFiles } from './files.js';
@@ -9,11 +15,18 @@ import { compareStrings } from './text.js';
 import { parsePrisma } from './parsers/prisma.js';
 import { parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
-import { looksLikeTypeOrm, parseTypeOrm } from './parsers/typeorm.js';
-import type { DataMapField, SchemaField } from './types.js';
+import { classHeads, looksLikeTypeOrm, parseTypeOrm } from './parsers/typeorm.js';
+import { mayBeUnsupported, unsupportedForm } from './parsers/unsupported.js';
+import type { DataMapField, FieldToCheck, NotChecked, Reason, SchemaField } from './types.js';
 
 /** Skip very large files (generated dumps, bundles). */
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+const nothingRead = (files: number): string =>
+  `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
+  'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), JSON Schema and OpenAPI (.json, .yaml). ' +
+  'It does not read Django, Rails, Laravel or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
+  'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`';
 
 const NON_SCHEMA_JSON = new Set([
   'package.json',
@@ -26,11 +39,22 @@ const NON_SCHEMA_JSON = new Set([
   // Stonekeep's own files are configuration, not schemas.
   ROPA_FILENAME,
   'stonekeep.connector.yaml',
+  'stonekeep.accounts.json',
+  'stonekeep-files.json',
 ]);
 
 export interface ScanResult {
   /** PII fields at or above `minConfidence`, sorted by id. */
   fields: DataMapField[];
+  /** Why each field was reported, by its id. Kept apart because the data map has a fixed form. */
+  reasons: Record<string, Reason>;
+  /**
+   * Fields nobody can judge by their name (free text, unclear or unknown names in tables about
+   * people). Neither found nor cleared, sorted by id. They do not block `check`.
+   */
+  toCheck: FieldToCheck[];
+  /** What the parsers saw and could not read, without a known loss. Does not block `check`. */
+  notChecked: NotChecked[];
   /** Every schema field the parsers found (PII or not). */
   schemaFieldCount: number;
   filesScanned: number;
@@ -41,6 +65,12 @@ export interface ScanResult {
    * the result does not cover the whole repository, so `check` treats it as a failure.
    */
   incomplete: string[];
+  /**
+   * No schema field was found at all. That is not "no personal data": the project may keep its
+   * schema in a form Stonekeep does not know. Look at this and not at `filesScanned`, which also
+   * counts every JSON and YAML file. The reason is in `incomplete`.
+   */
+  nothingRead?: true;
 }
 
 /**
@@ -75,14 +105,21 @@ export function collectSchemaFields(config: ResolvedConfig): {
   filesScanned: number;
   warnings: string[];
   incomplete: string[];
+  notChecked: NotChecked[];
 } {
   const warnings: string[] = [];
   const incomplete: string[] = [];
+  const notChecked: NotChecked[] = [];
+  const skipped = (what: NotChecked): void => {
+    notChecked.push(what);
+  };
   const datamapRel = toPosix(relative(config.root, config.datamapPath));
   const sql: SourceFile[] = [];
   const prisma: SourceFile[] = [];
   const typeorm: SourceFile[] = [];
   const schemaDocs: SourceFile[] = [];
+  /** Classes of files without columns: one of them may stand between an entity and its base. */
+  const plainClasses = new Map<string, string | undefined>();
 
   // `certain` marks files that are schema sources by their extension alone (SQL, Prisma).
   // Skipping one of those leaves a hole in the scan; a skipped JSON or YAML file is usually data.
@@ -110,6 +147,27 @@ export function collectSchemaFields(config: ResolvedConfig): {
     }
   };
 
+  /** A file that only might be a schema: when it cannot be read there is nothing to say. */
+  const peek = (rel: string): string | undefined => {
+    try {
+      const abs = join(config.root, rel);
+      return statSync(abs).size > MAX_FILE_BYTES ? undefined : decodeSource(readFileSync(abs));
+    } catch {
+      return undefined;
+    }
+  };
+  const noteUnsupported = (rel: string, text: string | undefined): boolean => {
+    const form = text === undefined ? undefined : unsupportedForm(rel, text);
+    if (form === undefined) return false;
+    skipped({
+      file: rel,
+      kind: 'form',
+      name: form,
+      what: `${form} schema, a form Stonekeep does not read`,
+    });
+    return true;
+  };
+
   let filesScanned = 0;
   const files = listFiles(config.root, config.exclude, (dir, error) =>
     incomplete.push(`Could not read directory ${dir}: ${errorMessage(error)}`),
@@ -128,10 +186,18 @@ export function collectSchemaFields(config: ResolvedConfig): {
               !/^tsconfig.*\.json$/.test(basename(lower))
             ? schemaDocs
             : undefined;
-    if (!bucket) continue;
+    if (!bucket) {
+      if (mayBeUnsupported(rel)) noteUnsupported(rel, peek(rel));
+      continue;
+    }
     const content = read(rel, bucket === sql || bucket === prisma);
     if (content === undefined) continue;
-    if (bucket === typeorm && !looksLikeTypeOrm(content)) continue;
+    if (bucket === typeorm && !looksLikeTypeOrm(content)) {
+      noteUnsupported(rel, content);
+      for (const [name, base] of classHeads(content)) plainClasses.set(name, base);
+      continue;
+    }
+    if (bucket === schemaDocs && noteUnsupported(rel, content)) continue;
     bucket.push({ path: rel, content });
     filesScanned++;
   }
@@ -149,11 +215,56 @@ export function collectSchemaFields(config: ResolvedConfig): {
       incomplete.push(`Failed to parse ${label}: ${errorMessage(error)}`);
     }
   };
-  safely('SQL migrations', () => parseSql(sql, report));
-  safely('Prisma schema', () => parsePrisma(prisma));
-  for (const f of typeorm) safely(f.path, () => parseTypeOrm([f]));
-  for (const f of schemaDocs) safely(f.path, () => parseSchemaDocument(f, report));
-  return { fields, filesScanned, warnings, incomplete };
+  safely('SQL migrations', () =>
+    parseSql(sql, report, (question) => warnings.push(question), skipped),
+  );
+  safely('Prisma schema', () => parsePrisma(prisma, report, skipped));
+  safely('TypeORM entities', () => parseTypeOrm(typeorm, report, skipped, plainClasses));
+  const load = (path: string): string | undefined => peek(path);
+  for (const f of schemaDocs)
+    safely(f.path, () => parseSchemaDocument(f, report, { load, skipped }));
+  return { fields, filesScanned, warnings, incomplete, notChecked };
+}
+
+/** Categories that only a person can have, so one such column says whom the table describes. */
+const OF_PEOPLE = new Set(['identity', 'contact', 'demographic', 'government_id', 'health']);
+const CLEAR = 0.7;
+
+/**
+ * What the columns of a table say about it. One that clearly describes a person (`true`) means that
+ * the others are about the same person: `name` next to `email` is somebody's name, `name` next to
+ * `color` is not. A column that only leads to a person (`user_id`) says less.
+ */
+function tablesAboutPeople(
+  fields: readonly SchemaField[],
+  config: Judging,
+): ReadonlyMap<string, true | 'linked'> {
+  const found = new Map<string, true | 'linked'>();
+  for (const f of fields) {
+    if (found.get(f.entity) === true) continue;
+    const c = classify(
+      { names: namesOf(f), rawType: typeOf(f), format: f.format, ...tableOf(f) },
+      config.ruleSet,
+    );
+    // the columns of a list of medicines speak of medicines, not of patients
+    const ofThings = /^(?:health|demographic)$/.test(c?.category ?? '');
+    const telling = !ofThings || !isDictionary(f.entity, config.ruleSet);
+    if (c && c.confidence >= CLEAR && OF_PEOPLE.has(c.category) && telling)
+      found.set(f.entity, true);
+    else if (leadsToPerson(namesOf(f), f.rawType, config.ruleSet)) found.set(f.entity, 'linked');
+  }
+  return found;
+}
+
+const typeOf = (f: SchemaField): string | undefined => f.nativeType ?? f.rawType;
+const tableOf = (f: SchemaField): { entity: string; table: string | undefined } => ({
+  entity: f.entity,
+  table: f.tableName,
+});
+
+function namesOf(f: SchemaField): string[] {
+  const leaf = f.field.split('.').pop()?.replace(/\[\]$/, '') ?? f.field;
+  return f.columnName !== undefined ? [leaf, f.columnName] : [leaf];
 }
 
 /** Classify schema fields with the configured rules and apply per-field overrides. */
@@ -161,7 +272,69 @@ export function classifyFields(
   fields: readonly SchemaField[],
   config: ResolvedConfig,
 ): DataMapField[] {
+  return judgeFields(fields, config).found;
+}
+
+/** The part of the configuration that judging needs. */
+export type Judging = Pick<ResolvedConfig, 'ruleSet' | 'minConfidence' | 'overrides'>;
+
+/**
+ * The same judgement for a table of a live database. `questions` are columns that are neither
+ * personal for sure nor safe: whoever deletes or masks must not read them as "no". A column that is
+ * in neither list is not known to be personal.
+ */
+export function judgeTable(
+  table: {
+    name: string;
+    columns: readonly { name: string; type?: string | undefined }[];
+    /** A foreign key leads from its rows to a person, whatever the column is called. */
+    linked?: boolean;
+  },
+  config: Judging,
+): {
+  found: { column: string; category: string; rule: string; confidence: number }[];
+  questions: { column: string; why: FieldToCheck['why']; category?: string }[];
+} {
+  const fields = table.columns.map(({ name, type }): SchemaField => ({
+    entity: table.name,
+    field: name,
+    // a dot in a column name is no path here
+    columnName: name,
+    ...(type !== undefined ? { rawType: type } : {}),
+    source: 'sql',
+    location: { file: '', line: 0 },
+  }));
+  const { found, toCheck } = judgeFields(
+    fields,
+    config,
+    table.linked === true ? new Set([table.name]) : undefined,
+  );
+  return {
+    found: found.map((f) => ({
+      column: f.field,
+      category: f.category,
+      rule: f.rule,
+      confidence: f.confidence,
+    })),
+    questions: toCheck.map((f) => ({
+      column: f.field,
+      why: f.why,
+      ...(f.category !== undefined ? { category: f.category } : {}),
+    })),
+  };
+}
+
+/** The findings, and apart from them the fields a person has to look at. */
+export function judgeFields(
+  fields: readonly SchemaField[],
+  config: Judging,
+  /** Tables whose rows lead to a person by a key that only the database knows. */
+  linked: ReadonlySet<string> = new Set(),
+): { found: DataMapField[]; toCheck: FieldToCheck[]; reasons: Record<string, Reason> } {
   const byId = new Map<string, DataMapField>();
+  const toCheck = new Map<string, FieldToCheck>();
+  const reasons: Record<string, Reason> = {};
+  const people = tablesAboutPeople(fields, config);
   const ordered = [...fields].sort(
     (a, b) => compareStrings(a.location.file, b.location.file) || a.location.line - b.location.line,
   );
@@ -171,19 +344,40 @@ export function classifyFields(
     const override = config.overrides[id];
     if (override?.ignore === true) continue;
 
-    const leaf = f.field.split('.').pop()?.replace(/\[\]$/, '') ?? f.field;
-    const names = f.columnName !== undefined ? [leaf, f.columnName] : [leaf];
-    const auto = classify(
-      { names, rawType: f.rawType, format: f.format, entity: f.entity },
-      config.ruleSet,
-    );
+    const input: ClassifyInput = {
+      names: namesOf(f),
+      rawType: typeOf(f),
+      format: f.format,
+      ...tableOf(f),
+      people: people.get(f.entity) ?? (linked.has(f.entity) ? 'linked' : false),
+      comment: f.comment,
+    };
+    const auto = classify(input, config.ruleSet);
     const classification =
       override?.category !== undefined
-        ? { category: override.category, rule: 'override', confidence: 1 }
+        ? {
+            category: override.category,
+            rule: 'override',
+            confidence: 1,
+            reason: { by: 'decision' as const, words: [] },
+          }
         : auto !== undefined && auto.confidence >= config.minConfidence
           ? auto
           : undefined;
-    if (!classification) continue;
+    if (!classification) {
+      const question = needsALook(input, auto, config.ruleSet);
+      if (question)
+        toCheck.set(id, {
+          id,
+          entity: f.entity,
+          field: f.field,
+          ...question,
+          source: f.source,
+          location: f.location,
+        });
+      continue;
+    }
+    toCheck.delete(id);
 
     byId.set(id, {
       id,
@@ -195,19 +389,35 @@ export function classifyFields(
       source: f.source,
       location: f.location,
     });
+    if (classification.reason) reasons[id] = classification.reason;
   }
-  return [...byId.values()].sort((a, b) => compareStrings(a.id, b.id));
+  const sorted = <T extends { id: string }>(found: Iterable<T>): T[] =>
+    [...found].sort((a, b) => compareStrings(a.id, b.id));
+  return { found: sorted(byId.values()), toCheck: sorted(toCheck.values()), reasons };
 }
 
 /** Scan the configured root for personal data fields. Read-only; writes nothing. */
 export function scan(config: ResolvedConfig): ScanResult {
   const collected = collectSchemaFields(config);
+  // before equal ids are merged: a marker on one definition says nothing about the other
+  const { found, toCheck, reasons } = judgeFields(
+    applyInlineIgnores(collected.fields, config),
+    config,
+  );
   return {
-    fields: applyInlineIgnores(classifyFields(collected.fields, config), config),
+    fields: found,
+    reasons,
+    toCheck,
+    notChecked: collected.notChecked,
     schemaFieldCount: collected.fields.length,
     filesScanned: collected.filesScanned,
     warnings: collected.warnings,
-    incomplete: collected.incomplete,
+    // A file that could not be parsed already names the reason.
+    incomplete:
+      collected.fields.length === 0 && collected.incomplete.length === 0
+        ? [nothingRead(collected.filesScanned)]
+        : collected.incomplete,
+    ...(collected.fields.length === 0 ? { nothingRead: true } : {}),
   };
 }
 
@@ -218,10 +428,9 @@ const IGNORE_COMMENT_LINE = /^\s*(--|\/\/|#|\/\*|\*).*stonekeep-ignore/;
 /**
  * Drop fields whose definition line contains a `stonekeep-ignore` marker, or whose
  * previous line is a comment-only line with the marker. A trailing marker on one
- * field never suppresses the next field. Only reads the files that contain detected
- * fields, and only looks for the marker.
+ * field never suppresses the next field. Only looks for the marker.
  */
-function applyInlineIgnores(fields: DataMapField[], config: ResolvedConfig): DataMapField[] {
+function applyInlineIgnores(fields: readonly SchemaField[], config: ResolvedConfig): SchemaField[] {
   const cache = new Map<string, string[] | undefined>();
   const lines = (file: string): string[] | undefined => {
     if (!cache.has(file)) {

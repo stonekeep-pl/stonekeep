@@ -1,0 +1,493 @@
+<div class="ref" data-klin="referencja"><details class="klinowy ref-polecenie" data-klin-rzad id="ref-init" name="ref-polecenia"><summary><code>init</code> <span>Zmapuj dane w projekcie</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-init">
+<h4>1. Zmapuj dane w projekcie</h4>
+<p>Zapisuje mapę danych, konfigurację i szablon rejestru czynności. Na GitHubie dodaje też plik kontroli dla CI, w GitLabie wypisuje zadanie do wklejenia.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli init</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>Czyta migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI.</li><li>Sprawdza, czy w projekcie jest folder .github albo plik .gitlab-ci.yml.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>stonekeep-datamap.json.</li><li>stonekeep.config.json.</li><li>stonekeep.ropa.yaml.</li><li>.github/workflows/stonekeep.yml (tylko gdy jest folder .github)</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Czytają schematy w projekcie, nigdy wartości.</li><li>Nie nadpisuje istniejących plików. Drugie uruchomienie pomija je i mówi o tym.</li><li>Nie łączy się z siecią.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Pliki zapisane albo pominięte, bo już były.</li><li><b>2</b> Błąd użycia lub konfiguracji (opis kodów z --help).</li></ul></dd></dl>
+<p class="uwaga"><b>Uwaga.</b> Plik kontroli, który dopisuje init, przy każdym uruchomieniu pobiera najnowszy pakiet z npm (npx --yes @stonekeep/cli check).</p>
+<details><summary>Plik .github/workflows/stonekeep.yml, który zapisuje init</summary><pre tabindex="0"><code># Stonekeep: blokuje PR, który dodaje dane osobowe bez wpisu w mapie danych (RODO).
+name: Stonekeep
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  pii-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npx --yes @stonekeep/cli check
+</code></pre></details>
+<section class="scenariusz" data-scenariusz="init">
+<h5>Projekt z folderem .github</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Projekt z folderem .github"><code><span class="l" data-l="0">Stonekeep: konfiguracja projektu</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">Przeskanowane pliki: 1. Pola w schematach: 6, z danymi osobowymi: 3.</span>
+<span class="l" data-l="3">Znalezione kategorie danych osobowych:</span>
+<span class="l" data-l="4">  - adresy i lokalizacja: 1</span>
+<span class="l" data-l="5">  - dane kontaktowe: 1</span>
+<span class="l" data-l="6">  - dane identyfikacyjne: 1</span>
+<span class="l" data-l="7"></span>
+<span class="l" data-l="8">Pliki:</span>
+<span class="l" data-l="9">  + stonekeep-datamap.json  (utworzono)</span>
+<span class="l" data-l="10">  + stonekeep.config.json  (utworzono)</span>
+<span class="l" data-l="11">  + stonekeep.ropa.yaml  (utworzono)</span>
+<span class="l" data-l="12">  + .github/workflows/stonekeep.yml  (utworzono)</span>
+<span class="l" data-l="13"></span>
+<span class="l" data-l="14">Co dalej:</span>
+<span class="l" data-l="15">  1. Przejrzyj stonekeep-datamap.json: to lista pól z danymi osobowymi. Błędne wyniki popraw w stonekeep.config.json (&quot;overrides&quot;) albo komentarzem stonekeep-ignore.</span>
+<span class="l" data-l="16">  2. Uzupełnij stonekeep.ropa.yaml (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md</span>
+<span class="l" data-l="17">  3. Zatwierdź pliki w repozytorium. Od teraz CI zablokuje PR z nowymi danymi osobowymi bez wpisu w mapie.</span>
+<span class="l" data-l="18">  4. Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady</span>
+<span class="l" data-l="19">  5. Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty</span>
+<span class="l" data-l="20"></span>
+<span class="l" data-l="21">Klasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Pliki zapisane albo pominięte, bo już były.</p>
+<ol class="objasnienia"><li data-objasnienie="2" tabindex="0"><code>Przeskanowane pliki: 1. Pola w schematach: 6, z danymi osobowymi: 3.</code> Przeczytał 1 plik. Sześć pól w tabelach, trzy z nich uznał za dane osobowe.</li><li data-objasnienie="4" tabindex="0"><code>- adresy i lokalizacja: 1</code> Każda kategoria po jednym polu.</li><li data-objasnienie="9" tabindex="0"><code>+ stonekeep-datamap.json  (utworzono)</code> Mapa danych: lista pól z danymi osobowymi. Trafia do repozytorium.</li><li data-objasnienie="10" tabindex="0"><code>+ stonekeep.config.json  (utworzono)</code> Ustawienia i poprawki: wyłączenia oraz zmiany kategorii.</li><li data-objasnienie="11" tabindex="0"><code>+ stonekeep.ropa.yaml  (utworzono)</code> Szablon rejestru czynności z polami „TODO” do wypełnienia przez Ciebie.</li><li data-objasnienie="12" tabindex="0"><code>+ .github/workflows/stonekeep.yml  (utworzono)</code> Plik kontroli dla GitHub Actions.</li><li data-objasnienie="15" tabindex="0"><code>1. Przejrzyj stonekeep-datamap.json: to lista pól z danymi osobowymi. Błędne wyniki popraw w stonekeep.config.json (&quot;overrides&quot;) albo komentarzem stonekeep-ignore.</code> Pierwsza rzecz dla człowieka: przejrzeć mapę.</li><li data-objasnienie="21" tabindex="0"><code>Klasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.</code> Wynik zgaduje po nazwach pól, więc wymaga przeglądu.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>migrations/001_start.sql</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li data-zmiana="nowy">+ .github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li data-zmiana="nowy">+ stonekeep-datamap.json</li><li data-zmiana="nowy">+ stonekeep.config.json</li><li data-zmiana="nowy">+ stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="init-bez-ci">
+<h5>Projekt bez folderu .github</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Projekt bez folderu .github"><code><span class="l" data-l="0">Stonekeep: konfiguracja projektu</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">Przeskanowane pliki: 1. Pola w schematach: 6, z danymi osobowymi: 3.</span>
+<span class="l" data-l="3">Znalezione kategorie danych osobowych:</span>
+<span class="l" data-l="4">  - adresy i lokalizacja: 1</span>
+<span class="l" data-l="5">  - dane kontaktowe: 1</span>
+<span class="l" data-l="6">  - dane identyfikacyjne: 1</span>
+<span class="l" data-l="7"></span>
+<span class="l" data-l="8">Pliki:</span>
+<span class="l" data-l="9">  + stonekeep-datamap.json  (utworzono)</span>
+<span class="l" data-l="10">  + stonekeep.config.json  (utworzono)</span>
+<span class="l" data-l="11">  + stonekeep.ropa.yaml  (utworzono)</span>
+<span class="l" data-l="12"></span>
+<span class="l" data-l="13">CI: nie wykryto GitHub ani GitLab. Dodaj workflow później: stonekeep init --ci github</span>
+<span class="l" data-l="14"></span>
+<span class="l" data-l="15">Co dalej:</span>
+<span class="l" data-l="16">  1. Przejrzyj stonekeep-datamap.json: to lista pól z danymi osobowymi. Błędne wyniki popraw w stonekeep.config.json (&quot;overrides&quot;) albo komentarzem stonekeep-ignore.</span>
+<span class="l" data-l="17">  2. Uzupełnij stonekeep.ropa.yaml (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md</span>
+<span class="l" data-l="18">  3. Zatwierdź pliki w repozytorium. Od teraz CI zablokuje PR z nowymi danymi osobowymi bez wpisu w mapie.</span>
+<span class="l" data-l="19">  4. Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady</span>
+<span class="l" data-l="20">  5. Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty</span>
+<span class="l" data-l="21"></span>
+<span class="l" data-l="22">Klasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Pliki zapisane albo pominięte, bo już były.</p>
+<ol class="objasnienia"><li data-objasnienie="13" tabindex="0"><code>CI: nie wykryto GitHub ani GitLab. Dodaj workflow później: stonekeep init --ci github</code> Bez folderu .github i pliku GitLab init nie dopisuje pliku CI i podaje, jak zrobić to później.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>migrations/001_start.sql</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>migrations/001_start.sql</li><li data-zmiana="nowy">+ stonekeep-datamap.json</li><li data-zmiana="nowy">+ stonekeep.config.json</li><li data-zmiana="nowy">+ stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="init-gitlab">
+<h5>Projekt z plikiem .gitlab-ci.yml</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Projekt z plikiem .gitlab-ci.yml"><code><span class="l" data-l="0">Stonekeep: konfiguracja projektu</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">Przeskanowane pliki: 2. Pola w schematach: 6, z danymi osobowymi: 3.</span>
+<span class="l" data-l="3">Znalezione kategorie danych osobowych:</span>
+<span class="l" data-l="4">  - adresy i lokalizacja: 1</span>
+<span class="l" data-l="5">  - dane kontaktowe: 1</span>
+<span class="l" data-l="6">  - dane identyfikacyjne: 1</span>
+<span class="l" data-l="7"></span>
+<span class="l" data-l="8">Pliki:</span>
+<span class="l" data-l="9">  + stonekeep-datamap.json  (utworzono)</span>
+<span class="l" data-l="10">  + stonekeep.config.json  (utworzono)</span>
+<span class="l" data-l="11">  + stonekeep.ropa.yaml  (utworzono)</span>
+<span class="l" data-l="12"></span>
+<span class="l" data-l="13">GitLab: dodaj do .gitlab-ci.yml zadanie poniżej (Stonekeep nie zmienia istniejącego pliku):</span>
+<span class="l" data-l="14"></span>
+<span class="l" data-l="15">stonekeep:</span>
+<span class="l" data-l="16">  image: node:20</span>
+<span class="l" data-l="17">  script:</span>
+<span class="l" data-l="18">    - npx --yes @stonekeep/cli check</span>
+<span class="l" data-l="19"></span>
+<span class="l" data-l="20">Co dalej:</span>
+<span class="l" data-l="21">  1. Przejrzyj stonekeep-datamap.json: to lista pól z danymi osobowymi. Błędne wyniki popraw w stonekeep.config.json (&quot;overrides&quot;) albo komentarzem stonekeep-ignore.</span>
+<span class="l" data-l="22">  2. Uzupełnij stonekeep.ropa.yaml (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md</span>
+<span class="l" data-l="23">  3. Zatwierdź pliki w repozytorium. Od teraz CI zablokuje PR z nowymi danymi osobowymi bez wpisu w mapie.</span>
+<span class="l" data-l="24">  4. Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady</span>
+<span class="l" data-l="25">  5. Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty</span>
+<span class="l" data-l="26"></span>
+<span class="l" data-l="27">Klasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Pliki zapisane albo pominięte, bo już były.</p>
+<ol class="objasnienia"><li data-objasnienie="13" tabindex="0"><code>GitLab: dodaj do .gitlab-ci.yml zadanie poniżej (Stonekeep nie zmienia istniejącego pliku):</code> W GitLabie init niczego nie zmienia w pliku CI. Zadanie wklejasz sam.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.gitlab-ci.yml</li><li>migrations/001_start.sql</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.gitlab-ci.yml</li><li>migrations/001_start.sql</li><li data-zmiana="nowy">+ stonekeep-datamap.json</li><li data-zmiana="nowy">+ stonekeep.config.json</li><li data-zmiana="nowy">+ stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="init-drugi">
+<h5>Drugie uruchomienie w tym samym projekcie</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Drugie uruchomienie w tym samym projekcie"><code><span class="l" data-l="0">Stonekeep: konfiguracja projektu</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">Przeskanowane pliki: 1. Pola w schematach: 6, z danymi osobowymi: 3.</span>
+<span class="l" data-l="3">Znalezione kategorie danych osobowych:</span>
+<span class="l" data-l="4">  - adresy i lokalizacja: 1</span>
+<span class="l" data-l="5">  - dane kontaktowe: 1</span>
+<span class="l" data-l="6">  - dane identyfikacyjne: 1</span>
+<span class="l" data-l="7"></span>
+<span class="l" data-l="8">Pliki:</span>
+<span class="l" data-l="9">  = stonekeep-datamap.json  (pominięto, plik już istnieje; odśwież: stonekeep scan)</span>
+<span class="l" data-l="10">  = stonekeep.config.json  (pominięto, plik już istnieje)</span>
+<span class="l" data-l="11">  = stonekeep.ropa.yaml  (pominięto, plik już istnieje)</span>
+<span class="l" data-l="12">  = .github/workflows/stonekeep.yml  (pominięto, plik już istnieje)</span>
+<span class="l" data-l="13"></span>
+<span class="l" data-l="14">Co dalej:</span>
+<span class="l" data-l="15">  1. Przejrzyj stonekeep-datamap.json: to lista pól z danymi osobowymi. Błędne wyniki popraw w stonekeep.config.json (&quot;overrides&quot;) albo komentarzem stonekeep-ignore.</span>
+<span class="l" data-l="16">  2. Uzupełnij stonekeep.ropa.yaml (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md</span>
+<span class="l" data-l="17">  3. Zatwierdź pliki w repozytorium. Od teraz CI zablokuje PR z nowymi danymi osobowymi bez wpisu w mapie.</span>
+<span class="l" data-l="18">  4. Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady</span>
+<span class="l" data-l="19">  5. Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty</span>
+<span class="l" data-l="20"></span>
+<span class="l" data-l="21">Klasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Pliki zapisane albo pominięte, bo już były.</p>
+<ol class="objasnienia"><li data-objasnienie="9" tabindex="0"><code>= stonekeep-datamap.json  (pominięto, plik już istnieje; odśwież: stonekeep scan)</code> Znak „=” znaczy: plik był, więc pominięty.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+</article></div></details>
+<details class="klinowy ref-polecenie" data-klin-rzad id="ref-porady" name="ref-polecenia"><summary><code>porady</code> <span>Przeczytaj porady</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-porady">
+<h4>2. Przeczytaj porady</h4>
+<p>Porady mają numery artykułów RODO.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli porady</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>stonekeep-datamap.json, stonekeep.ropa.yaml i obecność pliku CI.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>Nic. Z flagą -o zapisze do pliku, którego nazwę podasz.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>To podpowiedzi, nie ocena prawna.</li><li>Nie łączy się z siecią.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Porady wypisane. Kod 0 nie znaczy, że wszystko jest w porządku.</li><li><b>1</b> Tylko z flagą --strict i tylko przy poradzie o wysokiej wadze.</li></ul></dd></dl>
+<p class="uwaga"><b>Uwaga.</b> Porady zależą od mapy. Po wpisaniu users.pesel pojawia się osobna porada o numerach identyfikacyjnych.</p>
+
+<section class="scenariusz" data-scenariusz="porady-1">
+<h5>Zaraz po init</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Zaraz po init"><code><span class="l" data-l="0">Porady RODO (2):</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">1. [ŚREDNI] Rejestr zawiera nieuzupełnione pola (TODO)</span>
+<span class="l" data-l="3">   Pozycji do uzupełnienia: 10. Rejestr musi wskazywać m.in. cele, kategorie osób i planowane terminy usunięcia danych.</span>
+<span class="l" data-l="4">   -&gt; Uzupełnij wszystkie wartości TODO w stonekeep.ropa.yaml.</span>
+<span class="l" data-l="5">   Podstawa: art. 30 ust. 1 RODO</span>
+<span class="l" data-l="6"></span>
+<span class="l" data-l="7">2. [NISKI] Przygotuj pakiet dokumentów RODO</span>
+<span class="l" data-l="8">   Mała firma też potrzebuje klauzuli informacyjnej, procedury obsługi wniosków i procedury naruszeń. Organ sprawdza, czy umiesz je pokazać.</span>
+<span class="l" data-l="9">   -&gt; Wygeneruj wzory uzupełnione danymi z rejestru: stonekeep dokumenty</span>
+<span class="l" data-l="10">   Podstawa: art. 5 ust. 2 RODO, art. 13 RODO, art. 12 ust. 3 RODO, art. 33 ust. 5 RODO</span>
+<span class="l" data-l="11"></span>
+<span class="l" data-l="12">Teksty: https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679</span>
+<span class="l" data-l="13">       https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20180001000</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Porady wypisane. Kod 0 nie znaczy, że wszystko jest w porządku.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>Porady RODO (2):</code> Dwie porady dla tego projektu.</li><li data-objasnienie="2" tabindex="0"><code>1. [ŚREDNI] Rejestr zawiera nieuzupełnione pola (TODO)</code> Waga, tytuł. To ta część, którą musisz zrobić sam.</li><li data-objasnienie="3" tabindex="0"><code>Pozycji do uzupełnienia: 10. Rejestr musi wskazywać m.in. cele, kategorie osób i planowane terminy usunięcia danych.</code> Tyle „TODO” jest w stonekeep.ropa.yaml.</li><li data-objasnienie="5" tabindex="0"><code>Podstawa: art. 30 ust. 1 RODO</code> Artykuł, którego obowiązek porada pomaga wypełnić.</li><li data-objasnienie="12" tabindex="0"><code>Teksty: https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679</code> Odnośniki do tekstów prawa. Program ich nie otwiera.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="porady-2">
+<h5>Po wpisaniu users.pesel do mapy</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Po wpisaniu users.pesel do mapy"><code><span class="l" data-l="0">Porady RODO (3):</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">1. [ŚREDNI] Rejestr zawiera nieuzupełnione pola (TODO)</span>
+<span class="l" data-l="3">   Pozycji do uzupełnienia: 10. Rejestr musi wskazywać m.in. cele, kategorie osób i planowane terminy usunięcia danych.</span>
+<span class="l" data-l="4">   -&gt; Uzupełnij wszystkie wartości TODO w stonekeep.ropa.yaml.</span>
+<span class="l" data-l="5">   Podstawa: art. 30 ust. 1 RODO</span>
+<span class="l" data-l="6"></span>
+<span class="l" data-l="7">2. [ŚREDNI] Przechowujesz numery identyfikacyjne (PESEL, NIP, dowód)</span>
+<span class="l" data-l="8" data-pole="users.pesel">   Pola: users.pesel. Numer PESEL jednoznacznie identyfikuje osobę i ułatwia kradzież tożsamości. Zbieraj go tylko wtedy, gdy wymaga tego przepis lub umowa (zasada minimalizacji).</span>
+<span class="l" data-l="9">   -&gt; Sprawdź, czy PESEL jest niezbędny; jeśli tak, szyfruj kolumnę, nie wypisuj jej w logach i maskuj w środowisku testowym (stonekeep mask).</span>
+<span class="l" data-l="10">   Podstawa: art. 5 ust. 1 lit. c RODO, art. 32 RODO, art. 87 RODO</span>
+<span class="l" data-l="11"></span>
+<span class="l" data-l="12">3. [NISKI] Przygotuj pakiet dokumentów RODO</span>
+<span class="l" data-l="13">   Mała firma też potrzebuje klauzuli informacyjnej, procedury obsługi wniosków i procedury naruszeń. Organ sprawdza, czy umiesz je pokazać.</span>
+<span class="l" data-l="14">   -&gt; Wygeneruj wzory uzupełnione danymi z rejestru: stonekeep dokumenty</span>
+<span class="l" data-l="15">   Podstawa: art. 5 ust. 2 RODO, art. 13 RODO, art. 12 ust. 3 RODO, art. 33 ust. 5 RODO</span>
+<span class="l" data-l="16"></span>
+<span class="l" data-l="17">Teksty: https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32016R0679</span>
+<span class="l" data-l="18">       https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20180001000</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Porady wypisane. Kod 0 nie znaczy, że wszystko jest w porządku.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>Porady RODO (3):</code> Trzy porady, bo mapa ma teraz PESEL.</li><li data-objasnienie="7" tabindex="0"><code>2. [ŚREDNI] Przechowujesz numery identyfikacyjne (PESEL, NIP, dowód)</code> Nowa porada, z numerami artykułów 5, 32 i 87.</li><li data-objasnienie="8" tabindex="0"><code>Pola: users.pesel. Numer PESEL jednoznacznie identyfikuje osobę i ułatwia kradzież tożsamości. Zbieraj go tylko wtedy, gdy wymaga tego przepis lub umowa (zasada minimalizacji).</code> Porada wskazuje pole z mapy.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+</article></div></details>
+<details class="klinowy ref-polecenie" data-klin-rzad id="ref-check" name="ref-polecenia"><summary><code>check</code> <span>Sprawdzaj każdą zmianę</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-check">
+<h4>3. Sprawdzaj każdą zmianę</h4>
+<p>Nowe pole bez wpisu w mapie kończy polecenie kodem 1.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli check</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>Schematy w projekcie, stonekeep-datamap.json i stonekeep.config.json.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>Nic. Pliki przed i po są te same.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Czytają schematy w projekcie, nigdy wartości.</li><li>Nie łączy się z siecią ani z bazą.</li><li>Nie pyta o pola, które mają wpis w mapie. Zgłasza tylko pola bez wpisu.</li><li>Nie zatrzymuje buildu sam. Zatrzymuje go dopiero krok CI, w którym check jest włączony.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Każde wykryte pole ma wpis w mapie.</li><li><b>1</b> Jest pole z danymi osobowymi bez wpisu w mapie. W CI krok się nie powiedzie.</li><li><b>2</b> Błąd użycia lub konfiguracji, np. brak mapy. Kontrola nie rozstrzyga niczego.</li></ul></dd></dl>
+
+
+<section class="scenariusz" data-scenariusz="check-fail">
+<h5>Po dodaniu migracji 002_pesel.sql</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Po dodaniu migracji 002_pesel.sql"><code><span class="l" data-l="0">FAIL  Stonekeep check: 1 unmapped personal data field</span>
+<span class="l" data-l="1" data-pole="users.pesel">  government_id  users.pesel  migrations/002_pesel.sql:1  (cee-government-id, 0.97)</span>
+<span class="l" data-l="2"></span>
+<span class="l" data-l="3">To resolve, either:</span>
+<span class="l" data-l="4">  - run `stonekeep scan` and commit the updated stonekeep-datamap.json (reviewers then see the new PII in the diff), or</span>
+<span class="l" data-l="5">  - add an entry under &quot;overrides&quot; in stonekeep.config.json (set &quot;category&quot;, or &quot;ignore&quot;: true if it is not personal data).</span></code></pre>
+<p class="kod">Kod wyjścia: <b>1</b>. Jest pole z danymi osobowymi bez wpisu w mapie. W CI krok się nie powiedzie.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>FAIL  Stonekeep check: 1 unmapped personal data field</code> Jedno pole z danymi osobowymi nie ma wpisu w mapie.</li><li data-objasnienie="1" tabindex="0"><code>government_id  users.pesel  migrations/002_pesel.sql:1  (cee-government-id, 0.97)</code> Kategoria, pole, plik i wiersz, reguła i pewność (0,97).</li><li data-objasnienie="3" tabindex="0"><code>To resolve, either:</code> Dwie drogi wyjścia. Wybiera człowiek.</li><li data-objasnienie="4" tabindex="0"><code>- run `stonekeep scan` and commit the updated stonekeep-datamap.json (reviewers then see the new PII in the diff), or</code> Pierwsza: zapisać pole w mapie. Różnicę zobaczy osoba przeglądająca kod.</li><li data-objasnienie="5" tabindex="0"><code>- add an entry under &quot;overrides&quot; in stonekeep.config.json (set &quot;category&quot;, or &quot;ignore&quot;: true if it is not personal data).</code> Druga: wpis w stonekeep.config.json, jeśli to nie dane osobowe.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="check-ok-1">
+<h5>Czysty projekt, zaraz po init</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Czysty projekt, zaraz po init"><code><span class="l" data-l="0">OK    Stonekeep check: 3 personal data fields detected, all mapped (1 files scanned)</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Każde wykryte pole ma wpis w mapie.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>OK    Stonekeep check: 3 personal data fields detected, all mapped (1 files scanned)</code> Wykrył 3 pola z danymi osobowymi i wszystkie są w mapie.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="check-fail-github">
+<h5>To samo w GitHub Actions (--format github)</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: To samo w GitHub Actions (--format github)"><code><span class="l" data-l="0" data-pole="users.pesel">::error file=migrations/002_pesel.sql,line=1,title=Stonekeep::Unmapped personal data field &quot;users.pesel&quot; (category: government_id, confidence 0.97). Run `stonekeep scan` and commit stonekeep-datamap.json, or add an override in stonekeep.config.json.</span>
+<span class="l" data-l="1">FAIL  Stonekeep check: 1 unmapped personal data field</span>
+<span class="l" data-l="2" data-pole="users.pesel">  government_id  users.pesel  migrations/002_pesel.sql:1  (cee-government-id, 0.97)</span>
+<span class="l" data-l="3"></span>
+<span class="l" data-l="4">To resolve, either:</span>
+<span class="l" data-l="5">  - run `stonekeep scan` and commit the updated stonekeep-datamap.json (reviewers then see the new PII in the diff), or</span>
+<span class="l" data-l="6">  - add an entry under &quot;overrides&quot; in stonekeep.config.json (set &quot;category&quot;, or &quot;ignore&quot;: true if it is not personal data).</span></code></pre>
+<p class="kod">Kod wyjścia: <b>1</b>. Jest pole z danymi osobowymi bez wpisu w mapie. W CI krok się nie powiedzie.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>::error file=migrations/002_pesel.sql,line=1,title=Stonekeep::Unmapped personal data field &quot;users.pesel&quot; (category: government_id, confidence 0.97). Run `stonekeep scan` and commit stonekeep-datamap.json, or add an override in stonekeep.config.json.</code> Adnotacja przy linii z nowym polem. Tak widzi to GitHub.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="check-bez-mapy">
+<h5>Przed init, gdy nie ma mapy</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Przed init, gdy nie ma mapy"><code><span class="l err" data-l="0">error: Datamap not found: &lt;katalog-projektu&gt;\stonekeep-datamap.json</span>
+<span class="l err" data-l="1">Run `stonekeep scan` and commit the generated file first.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>2</b>. Błąd użycia lub konfiguracji, np. brak mapy. Kontrola nie rozstrzyga niczego.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>error: Datamap not found: &lt;katalog-projektu&gt;\stonekeep-datamap.json</code> Kod 2: brak mapy. To nie jest wynik kontroli.</li><li data-objasnienie="1" tabindex="0"><code>Run `stonekeep scan` and commit the generated file first.</code> Program mówi, co zrobić najpierw.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>migrations/001_start.sql</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>migrations/001_start.sql</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="check-ok-2">
+<h5>Po poprawce 1: pole zapisane w mapie</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Po poprawce 1: pole zapisane w mapie"><code><span class="l" data-l="0">OK    Stonekeep check: 4 personal data fields detected, all mapped (2 files scanned)</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Każde wykryte pole ma wpis w mapie.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>OK    Stonekeep check: 4 personal data fields detected, all mapped (2 files scanned)</code> Cztery pola, wszystkie w mapie.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="check-ok-cofnij">
+<h5>Po poprawce 2: migracja z PESEL usunięta</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Po poprawce 2: migracja z PESEL usunięta"><code><span class="l" data-l="0">OK    Stonekeep check: 3 personal data fields detected, all mapped (1 files scanned)</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Każde wykryte pole ma wpis w mapie.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>OK    Stonekeep check: 3 personal data fields detected, all mapped (1 files scanned)</code> Pole zniknęło z kodu, więc kontrola znów przechodzi.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="check-neutralna-nazwa">
+<h5>Pole o neutralnej nazwie „uwagi”</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Pole o neutralnej nazwie „uwagi”"><code><span class="l" data-l="0">OK    Stonekeep check: 3 personal data fields detected, all mapped (2 files scanned)</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Każde wykryte pole ma wpis w mapie.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>OK    Stonekeep check: 3 personal data fields detected, all mapped (2 files scanned)</code> Nowa kolumna „uwagi” nie została wykryta, więc kontrola przechodzi. Dlatego mapę przegląda człowiek.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_uwagi.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_uwagi.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+</article></div></details>
+<details class="klinowy ref-polecenie" data-klin-rzad id="ref-scan-dry" name="ref-polecenia"><summary><code>scan --dry-run</code> <span>Zobacz, co program znajdzie, nic nie zapisując</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-scan-dry">
+<h4>Zobacz, co program znajdzie, nic nie zapisując</h4>
+<p>Pokazuje wynik skanu i nie zapisuje mapy.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli scan --dry-run</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>Schematy w projekcie i stonekeep.config.json, jeśli jest.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>Nic. Pliki przed i po są te same.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Czytają schematy w projekcie, nigdy wartości.</li><li>Nie łączy się z siecią.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Skan się udał. Kod 0 nie mówi, że pola są w mapie: to sprawdza check.</li></ul></dd></dl>
+
+
+<section class="scenariusz" data-scenariusz="scan-dry">
+<h5>Projekt przed init</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Projekt przed init"><code><span class="l" data-l="0">Stonekeep scan: 1 files, 6 schema fields, 3 personal data fields</span>
+<span class="l" data-l="1" data-pole="orders.delivery_address">  location  orders.delivery_address  migrations/001_start.sql:9  (postal-address, 0.85)</span>
+<span class="l" data-l="2" data-pole="users.email">  contact   users.email              migrations/001_start.sql:3  (email, 0.95)</span>
+<span class="l" data-l="3" data-pole="users.full_name">  identity  users.full_name          migrations/001_start.sql:4  (person-name, 0.90)</span>
+<span class="l" data-l="4">Dry run: datamap not written.</span>
+<span class="l" data-l="5">Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Skan się udał. Kod 0 nie mówi, że pola są w mapie: to sprawdza check.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>Stonekeep scan: 1 files, 6 schema fields, 3 personal data fields</code> Przeczytał 1 plik, znalazł 6 pól, a 3 uznał za dane osobowe.</li><li data-objasnienie="1" tabindex="0"><code>location  orders.delivery_address  migrations/001_start.sql:9  (postal-address, 0.85)</code> Kategoria, pole, miejsce w kodzie, reguła i pewność (0,85).</li><li data-objasnienie="4" tabindex="0"><code>Dry run: datamap not written.</code> Nic nie zapisano.</li><li data-objasnienie="5" tabindex="0"><code>Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.</code> Wynik zgaduje po nazwach, więc wymaga przeglądu.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>migrations/001_start.sql</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>migrations/001_start.sql</li></ul></div></div>
+</section>
+</article></div></details>
+<details class="klinowy ref-polecenie" data-klin-rzad id="ref-scan" name="ref-polecenia"><summary><code>scan</code> <span>Wpisz nowe pole do mapy</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-scan">
+<h4>Wpisz nowe pole do mapy</h4>
+<p>Zapisuje mapę danych od nowa z aktualnego kodu.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli scan</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>Schematy w projekcie i stonekeep.config.json, jeśli jest.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>stonekeep-datamap.json.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Nie zatwierdza zmiany w git. Różnicę w mapie zatwierdzasz Ty w pull requeście.</li><li>Nie łączy się z siecią.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Mapa zapisana.</li></ul></dd></dl>
+
+
+<section class="scenariusz" data-scenariusz="scan-fix">
+<h5>Po dodaniu migracji z PESEL</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Po dodaniu migracji z PESEL"><code><span class="l" data-l="0">Stonekeep scan: 2 files, 7 schema fields, 4 personal data fields</span>
+<span class="l" data-l="1" data-pole="orders.delivery_address">  location       orders.delivery_address  migrations/001_start.sql:9  (postal-address, 0.85)</span>
+<span class="l" data-l="2" data-pole="users.email">  contact        users.email              migrations/001_start.sql:3  (email, 0.95)</span>
+<span class="l" data-l="3" data-pole="users.full_name">  identity       users.full_name          migrations/001_start.sql:4  (person-name, 0.90)</span>
+<span class="l" data-l="4" data-pole="users.pesel">  government_id  users.pesel              migrations/002_pesel.sql:1  (cee-government-id, 0.97)</span>
+<span class="l" data-l="5">Wrote stonekeep-datamap.json</span>
+<span class="l" data-l="6">Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Mapa zapisana.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>Stonekeep scan: 2 files, 7 schema fields, 4 personal data fields</code> Plików 2, pól 7, z danymi osobowymi 4. Przybyło users.pesel.</li><li data-objasnienie="4" tabindex="0"><code>government_id  users.pesel              migrations/002_pesel.sql:1  (cee-government-id, 0.97)</code> Nowy wiersz w mapie.</li><li data-objasnienie="5" tabindex="0"><code>Wrote stonekeep-datamap.json</code> To jedyny plik, który polecenie zmienia.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li data-zmiana="zmieniony">~ stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+</article></div></details>
+<details class="klinowy ref-polecenie" data-klin-rzad id="ref-dokumenty" name="ref-polecenia"><summary><code>dokumenty</code> <span>Zapisz szkice dokumentów po polsku</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-dokumenty">
+<h4>Zapisz szkice dokumentów po polsku</h4>
+<p>Szkice klauzuli, procedur, pism i list kontrolnych, uzupełnione danymi z mapy.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli dokumenty</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>stonekeep-datamap.json i stonekeep.ropa.yaml.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>12 plików w folderze rodo/.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Nie nadpisuje istniejących plików bez flagi --force.</li><li>Przejrzyj je z prawnikiem lub inspektorem.</li><li>Nie łączy się z siecią.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Pliki zapisane. Pola [UZUPEŁNIJ: …] wypełnia człowiek.</li></ul></dd></dl>
+
+
+<section class="scenariusz" data-scenariusz="dokumenty">
+<h5>Po wpisaniu PESEL do mapy</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Po wpisaniu PESEL do mapy"><code><span class="l" data-l="0">Pakiet dokumentów RODO</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">  + rodo/README.md  (utworzono)</span>
+<span class="l" data-l="3">  + rodo/klauzula-informacyjna.md  (utworzono)</span>
+<span class="l" data-l="4">  + rodo/procedura-wnioskow.md  (utworzono)</span>
+<span class="l" data-l="5">  + rodo/odpowiedzi/dostep-do-danych.md  (utworzono)</span>
+<span class="l" data-l="6">  + rodo/odpowiedzi/usuniecie-danych.md  (utworzono)</span>
+<span class="l" data-l="7">  + rodo/odpowiedzi/przedluzenie-terminu.md  (utworzono)</span>
+<span class="l" data-l="8">  + rodo/odpowiedzi/odmowa.md  (utworzono)</span>
+<span class="l" data-l="9">  + rodo/procedura-naruszen.md  (utworzono)</span>
+<span class="l" data-l="10">  + rodo/rejestr-naruszen.md  (utworzono)</span>
+<span class="l" data-l="11">  + rodo/upowaznienie-do-przetwarzania.md  (utworzono)</span>
+<span class="l" data-l="12">  + rodo/umowa-powierzenia-checklista.md  (utworzono)</span>
+<span class="l" data-l="13">  + rodo/okresy-przechowywania.md  (utworzono)</span>
+<span class="l" data-l="14"></span>
+<span class="l" data-l="15">Plików: 12 z 12. Pól do uzupełnienia: 65 (oznaczone jako [UZUPEŁNIJ: …]).</span>
+<span class="l" data-l="16">Wzory nie stanowią porady prawnej. Dostosuj je do swojej sytuacji.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Pliki zapisane. Pola [UZUPEŁNIJ: …] wypełnia człowiek.</p>
+<ol class="objasnienia"><li data-objasnienie="3" tabindex="0"><code>+ rodo/klauzula-informacyjna.md  (utworzono)</code> Szkic klauzuli informacyjnej (art. 13).</li><li data-objasnienie="9" tabindex="0"><code>+ rodo/procedura-naruszen.md  (utworzono)</code> Procedura na wypadek naruszenia.</li><li data-objasnienie="10" tabindex="0"><code>+ rodo/rejestr-naruszen.md  (utworzono)</code> Wewnętrzny rejestr naruszeń do ręcznego prowadzenia.</li><li data-objasnienie="15" tabindex="0"><code>Plików: 12 z 12. Pól do uzupełnienia: 65 (oznaczone jako [UZUPEŁNIJ: …]).</code> Tyle miejsc oznaczonych [UZUPEŁNIJ] zostaje dla człowieka.</li><li data-objasnienie="16" tabindex="0"><code>Wzory nie stanowią porady prawnej. Dostosuj je do swojej sytuacji.</code> To wzory, nie porada.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li data-zmiana="nowy">+ rodo/README.md</li><li data-zmiana="nowy">+ rodo/klauzula-informacyjna.md</li><li data-zmiana="nowy">+ rodo/odpowiedzi/dostep-do-danych.md</li><li data-zmiana="nowy">+ rodo/odpowiedzi/odmowa.md</li><li data-zmiana="nowy">+ rodo/odpowiedzi/przedluzenie-terminu.md</li><li data-zmiana="nowy">+ rodo/odpowiedzi/usuniecie-danych.md</li><li data-zmiana="nowy">+ rodo/okresy-przechowywania.md</li><li data-zmiana="nowy">+ rodo/procedura-naruszen.md</li><li data-zmiana="nowy">+ rodo/procedura-wnioskow.md</li><li data-zmiana="nowy">+ rodo/rejestr-naruszen.md</li><li data-zmiana="nowy">+ rodo/umowa-powierzenia-checklista.md</li><li data-zmiana="nowy">+ rodo/upowaznienie-do-przetwarzania.md</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="dokumenty-drugi">
+<h5>Drugie uruchomienie</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Drugie uruchomienie"><code><span class="l" data-l="0">Pakiet dokumentów RODO</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">  = rodo/README.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="3">  = rodo/klauzula-informacyjna.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="4">  = rodo/procedura-wnioskow.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="5">  = rodo/odpowiedzi/dostep-do-danych.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="6">  = rodo/odpowiedzi/usuniecie-danych.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="7">  = rodo/odpowiedzi/przedluzenie-terminu.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="8">  = rodo/odpowiedzi/odmowa.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="9">  = rodo/procedura-naruszen.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="10">  = rodo/rejestr-naruszen.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="11">  = rodo/upowaznienie-do-przetwarzania.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="12">  = rodo/umowa-powierzenia-checklista.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="13">  = rodo/okresy-przechowywania.md  (pominięto, plik już istnieje; nadpisz: --force)</span>
+<span class="l" data-l="14"></span>
+<span class="l" data-l="15">Plików: 0 z 12. Pól do uzupełnienia: 65 (oznaczone jako [UZUPEŁNIJ: …]).</span>
+<span class="l" data-l="16">Wzory nie stanowią porady prawnej. Dostosuj je do swojej sytuacji.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Pliki zapisane. Pola [UZUPEŁNIJ: …] wypełnia człowiek.</p>
+<ol class="objasnienia"><li data-objasnienie="15" tabindex="0"><code>Plików: 0 z 12. Pól do uzupełnienia: 65 (oznaczone jako [UZUPEŁNIJ: …]).</code> Żaden plik nie został nadpisany.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>rodo/README.md</li><li>rodo/klauzula-informacyjna.md</li><li>rodo/odpowiedzi/dostep-do-danych.md</li><li>rodo/odpowiedzi/odmowa.md</li><li>rodo/odpowiedzi/przedluzenie-terminu.md</li><li>rodo/odpowiedzi/usuniecie-danych.md</li><li>rodo/okresy-przechowywania.md</li><li>rodo/procedura-naruszen.md</li><li>rodo/procedura-wnioskow.md</li><li>rodo/rejestr-naruszen.md</li><li>rodo/umowa-powierzenia-checklista.md</li><li>rodo/upowaznienie-do-przetwarzania.md</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>rodo/README.md</li><li>rodo/klauzula-informacyjna.md</li><li>rodo/odpowiedzi/dostep-do-danych.md</li><li>rodo/odpowiedzi/odmowa.md</li><li>rodo/odpowiedzi/przedluzenie-terminu.md</li><li>rodo/odpowiedzi/usuniecie-danych.md</li><li>rodo/okresy-przechowywania.md</li><li>rodo/procedura-naruszen.md</li><li>rodo/procedura-wnioskow.md</li><li>rodo/rejestr-naruszen.md</li><li>rodo/umowa-powierzenia-checklista.md</li><li>rodo/upowaznienie-do-przetwarzania.md</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+</article></div></details>
+<details class="klinowy ref-polecenie" data-klin-rzad id="ref-ropa" name="ref-polecenia"><summary><code>ropa -o rejestr-czynnosci.md</code> <span>Złóż rejestr czynności z pól w mapie</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-ropa">
+<h4>Złóż rejestr czynności z pól w mapie</h4>
+<p>Szablon z polami z mapy.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli ropa -o rejestr-czynnosci.md</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>stonekeep.ropa.yaml i stonekeep-datamap.json.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>rejestr-czynnosci.md.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Cele, podstawy prawne i okresy przechowywania wpisujesz Ty, a program pokazuje luki.</li><li>Nie łączy się z siecią.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Rejestr zapisany. Pola „TODO” zostają w pliku.</li></ul></dd></dl>
+
+
+<section class="scenariusz" data-scenariusz="ropa">
+<h5>Po wpisaniu PESEL do mapy</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Po wpisaniu PESEL do mapy"><code><span class="l" data-l="0">Wrote rejestr-czynnosci.md: 1 processing activity, 0 open points</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Rejestr zapisany. Pola „TODO” zostają w pliku.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>Wrote rejestr-czynnosci.md: 1 processing activity, 0 open points</code> Zapisał plik z rejestrem. Pola z mapy stoją w załączniku, pod kategoriami.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>rodo/README.md</li><li>rodo/klauzula-informacyjna.md</li><li>rodo/odpowiedzi/dostep-do-danych.md</li><li>rodo/odpowiedzi/odmowa.md</li><li>rodo/odpowiedzi/przedluzenie-terminu.md</li><li>rodo/odpowiedzi/usuniecie-danych.md</li><li>rodo/okresy-przechowywania.md</li><li>rodo/procedura-naruszen.md</li><li>rodo/procedura-wnioskow.md</li><li>rodo/rejestr-naruszen.md</li><li>rodo/umowa-powierzenia-checklista.md</li><li>rodo/upowaznienie-do-przetwarzania.md</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li data-zmiana="nowy">+ rejestr-czynnosci.md</li><li>rodo/README.md</li><li>rodo/klauzula-informacyjna.md</li><li>rodo/odpowiedzi/dostep-do-danych.md</li><li>rodo/odpowiedzi/odmowa.md</li><li>rodo/odpowiedzi/przedluzenie-terminu.md</li><li>rodo/odpowiedzi/usuniecie-danych.md</li><li>rodo/okresy-przechowywania.md</li><li>rodo/procedura-naruszen.md</li><li>rodo/procedura-wnioskow.md</li><li>rodo/rejestr-naruszen.md</li><li>rodo/umowa-powierzenia-checklista.md</li><li>rodo/upowaznienie-do-przetwarzania.md</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.ropa.yaml</li></ul></div></div>
+</section>
+</article></div></details>
+<details class="klinowy ref-polecenie" data-klin-rzad id="ref-delete-plan" name="ref-polecenia"><summary><code>delete --subject-env KLIENT</code> <span>Dane jednej osoby</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-delete-plan">
+<h4>Dane jednej osoby</h4>
+<p>Polecenie pokazuje plan, a zmienia dane dopiero z flagą --apply.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli delete --subject-env KLIENT</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>Bazę z STONEKEEP_DATABASE_URL i klucz osoby ze zmiennej KLIENT.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>Nic. W bazie po planie stan jest ten sam.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Bez --apply nic się nie zmienia.</li><li>Nie wypisuje klucza osoby: w wyjściu stoi „key not shown”.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Plan gotowy albo usunięcie zakończone. Plan nie zmienia danych.</li><li><b>3</b> Część usług się nie udała. Szczegóły są w wyjściu.</li></ul></dd></dl>
+<p class="uwaga"><b>Uwaga.</b> Usuwania i eksportu z wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne: poprawiamy je w następnej wersji. Skan i kontrola nie dotykają bazy.</p>
+
+<section class="scenariusz" data-scenariusz="delete-plan">
+<h5>Bez reguły zachowania</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Bez reguły zachowania"><code><span class="l" data-l="0">COMPLETED  delete across 1 connector (236 ms), dry run</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">[postgres] succeeded (232 ms)</span>
+<span class="l" data-l="3">Delete plan for subject (key not shown):</span>
+<span class="l" data-l="4">  delete     orders  1 row</span>
+<span class="l" data-l="5">  delete     users   1 row</span>
+<span class="l" data-l="6">DRY RUN: nothing was changed. Re-run with --apply to execute.</span>
+<span class="l" data-l="7"></span>
+<span class="l" data-l="8">DRY RUN: nothing was changed. Re-run with --apply to execute.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Plan gotowy albo usunięcie zakończone. Plan nie zmienia danych.</p>
+<ol class="objasnienia"><li data-objasnienie="4" tabindex="0"><code>delete     orders  1 row</code> Zamówienie zostanie usunięte razem z osobą. Program nie wie, że ma zostać.</li><li data-objasnienie="5" tabindex="0"><code>delete     users   1 row</code> Wiersz osoby, a w nim e-mail, imię i nazwisko i PESEL, zostanie usunięty.</li><li data-objasnienie="6" tabindex="0"><code>DRY RUN: nothing was changed. Re-run with --apply to execute.</code> Plan. Dane są nietknięte.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="delete-plan-regula">
+<h5>Z regułą, którą zapisał człowiek</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Z regułą, którą zapisał człowiek"><code><span class="l" data-l="0">COMPLETED  delete across 1 connector (76 ms), dry run</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">[postgres] succeeded (73 ms)</span>
+<span class="l" data-l="3">Delete plan for subject (key not shown):</span>
+<span class="l" data-l="4">  retain     orders  1 row      [user_id, delivery_address]  (Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład))</span>
+<span class="l" data-l="5">  delete     users   1 row</span>
+<span class="l" data-l="6">DRY RUN: nothing was changed. Re-run with --apply to execute.</span>
+<span class="l" data-l="7"></span>
+<span class="l" data-l="8">DRY RUN: nothing was changed. Re-run with --apply to execute.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Plan gotowy albo usunięcie zakończone. Plan nie zmienia danych.</p>
+<ol class="objasnienia"><li data-objasnienie="4" tabindex="0"><code>retain     orders  1 row      [user_id, delivery_address]  (Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład))</code> Zamówienie zostaje, ale kolumny user_id i delivery_address będą wyczyszczone.</li><li data-objasnienie="4" tabindex="0"><code>retain     orders  1 row      [user_id, delivery_address]  (Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład))</code> Powód wpisał właściciel sklepu w konfiguracji. Program go nie ocenia.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div></div>
+</section>
+<section class="scenariusz" data-scenariusz="delete-apply">
+<h5>Z flagą --apply i regułą</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Z flagą --apply i regułą"><code><span class="l" data-l="0">COMPLETED  delete across 1 connector (127 ms)</span>
+<span class="l" data-l="1"></span>
+<span class="l" data-l="2">[postgres] succeeded (124 ms)</span>
+<span class="l" data-l="3">Delete plan for subject (key not shown):</span>
+<span class="l" data-l="4">  retain     orders  1 row      [user_id, delivery_address]  (Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład))</span>
+<span class="l" data-l="5">  delete     users   1 row</span>
+<span class="l" data-l="6">Done: 2 rows affected in one transaction.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Plan gotowy albo usunięcie zakończone. Plan nie zmienia danych.</p>
+<ol class="objasnienia"><li data-objasnienie="6" tabindex="0"><code>Done: 2 rows affected in one transaction.</code> Dwa wiersze: osoba usunięta, zamówienie oczyszczone. Jedna transakcja w PostgreSQL.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div></div>
+</section>
+</article></div></details>
+<details class="klinowy ref-polecenie" data-klin-rzad id="ref-export" name="ref-polecenia"><summary><code>export --subject-env KLIENT --out kopia.zip</code> <span>Kopia danych jednej osoby</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-export">
+<h4>Kopia danych jednej osoby</h4>
+<p>Eksport, usunięcie albo anonimizacja w PostgreSQL.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>Bazę z STONEKEEP_DATABASE_URL i klucz osoby ze zmiennej KLIENT.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>kopia.zip.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Nie pyta usług zewnętrznych: w nagraniu 0 prób połączenia poza bazą.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Kopia zapisana.</li></ul></dd></dl>
+<p class="uwaga"><b>Uwaga.</b> The archive contains the subject's personal data: deliver it securely and delete local copies.</p>
+
+<section class="scenariusz" data-scenariusz="export">
+<h5>Osoba 1 z bazy przykładowej</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Osoba 1 z bazy przykładowej"><code><span class="l" data-l="0">  users   1 row</span>
+<span class="l" data-l="1">  orders  1 row</span>
+<span class="l" data-l="2">Wrote kopia.zip (1740 bytes, sha256 7efe56f0beea675d4d64c40c9442e3c947e91e70c62731b49960033eb3e24e2c)</span>
+<span class="l" data-l="3">The archive contains the subject's personal data: deliver it securely and delete local copies.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Kopia zapisana.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>users   1 row</code> Jeden wiersz z tabeli users.</li><li data-objasnienie="1" tabindex="0"><code>orders  1 row</code> Jeden wiersz z tabeli orders.</li><li data-objasnienie="2" tabindex="0"><code>Wrote kopia.zip (1740 bytes, sha256 7efe56f0beea675d4d64c40c9442e3c947e91e70c62731b49960033eb3e24e2c)</code> Plik z sumą kontrolną SHA-256.</li><li data-objasnienie="3" tabindex="0"><code>The archive contains the subject's personal data: deliver it securely and delete local copies.</code> Archiwum zawiera dane osoby. Przekaż je bezpiecznie i usuń lokalne kopie.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li data-zmiana="nowy">+ kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div></div>
+</section>
+</article></div></details>
+<details class="klinowy ref-polecenie" data-klin-rzad id="ref-breach" name="ref-polecenia"><summary><code>breach --tables users --discovered 2026-12-16T10:05:00+01:00 --lang pl -o zgloszenie-uodo.md</code> <span>Naruszenia</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-breach">
+<h4>Naruszenia</h4>
+<p>Liczba rekordów i osób we wskazanych tabelach oraz szkic zgłoszenia, który uzupełniasz i wysyłasz sam.</p>
+<div class="cmd"><code data-copy-src>npx @stonekeep/cli breach --tables users --discovered 2026-12-16T10:05:00+01:00 --lang pl -o zgloszenie-uodo.md</code> <button type="button" data-copy>Kopiuj</button></div>
+<dl class="skutki"><dt>Czyta</dt><dd><ul><li>Bazę (liczy wiersze) i mapę danych. Tabele i chwilę stwierdzenia podajesz Ty.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>zgloszenie-uodo.md.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Szkic wysyłasz do UODO sam. Stonekeep niczego nie wysyła.</li></ul></dd>
+<dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Szkic zapisany. Nie znaczy, że zgłoszenie jest wymagane ani wysłane.</li></ul></dd></dl>
+<p class="uwaga"><b>Uwaga.</b> Bez --discovered termin liczy się od chwili uruchomienia polecenia, nie od naruszenia. Bez --lang pl szkic jest po angielsku.</p>
+
+<section class="scenariusz" data-scenariusz="breach">
+<h5>Tabela users, 4160 osób (baza przykładowa)</h5>
+<pre tabindex="0" aria-label="Zapis wyjścia: Tabela users, 4160 osób (baza przykładowa)"><code><span class="l" data-l="0">Wrote zgloszenie-uodo.md: 4160 records, 4160 data subjects, risk high. Notify the supervisory authority by 2026-12-19T09:05:00.000Z.</span></code></pre>
+<p class="kod">Kod wyjścia: <b>0</b>. Szkic zapisany. Nie znaczy, że zgłoszenie jest wymagane ani wysłane.</p>
+<ol class="objasnienia"><li data-objasnienie="0" tabindex="0"><code>Wrote zgloszenie-uodo.md: 4160 records, 4160 data subjects, risk high. Notify the supervisory authority by 2026-12-19T09:05:00.000Z.</code> Podsumowanie po angielsku. Szkic w pliku jest po polsku.</li><li data-objasnienie="0" tabindex="0"><code>Wrote zgloszenie-uodo.md: 4160 records, 4160 data subjects, risk high. Notify the supervisory authority by 2026-12-19T09:05:00.000Z.</code> Orientacyjna ocena ryzyka z kategorii danych. Decyzję podejmuje człowiek.</li><li data-objasnienie="0" tabindex="0"><code>Wrote zgloszenie-uodo.md: 4160 records, 4160 data subjects, risk high. Notify the supervisory authority by 2026-12-19T09:05:00.000Z.</code> Termin: 72 godziny od podanej chwili. 10:05 w Polsce zimą to 09:05 UTC.</li></ol>
+<div class="przed-po"><div><h6>Pliki przed</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li></ul></div>
+<div><h6>Pliki po</h6><ul><li>.github/CODEOWNERS</li><li>.github/workflows/stonekeep.yml</li><li>kopia.zip</li><li>migrations/001_start.sql</li><li>migrations/002_pesel.sql</li><li>stonekeep-datamap.json</li><li>stonekeep.config.json</li><li>stonekeep.connector.yaml</li><li>stonekeep.ropa.yaml</li><li>z-regula.yaml</li><li data-zmiana="nowy">+ zgloszenie-uodo.md</li></ul></div></div>
+</section>
+</article></div></details></div>

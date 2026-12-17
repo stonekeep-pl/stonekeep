@@ -1,3 +1,6 @@
+import type { FieldToCheck } from '../types.js';
+import type { RetentionInput } from './plan-facts.js';
+
 /**
  * Public engine types. Every result and event type here is designed to carry
  * identifiers and counts only — never data values or the subject key.
@@ -11,6 +14,69 @@ export interface OperationOptions {
    * destructive operations (delete, mask) and `false` for export/discover.
    */
   dryRun?: boolean;
+}
+
+/** What is known right before COMMIT, when the answer can still get lost. */
+export interface PendingErasure {
+  /** The subject was there when the transaction started to delete. */
+  subjectFound: boolean;
+  /** No step left a row behind. */
+  complete: boolean;
+  /** Names this transaction on this server. Missing when the server does not tell. */
+  transaction?: { server: string; id: string };
+}
+
+/** Digests and counts a plan depends on. See `plan-facts.ts`. */
+export interface PlanFacts {
+  /** Which server and database. */
+  database: string;
+  /** Tables, columns, keys, triggers with their bodies, rights, in every schema that matters. */
+  schema: string;
+  /** The parsed connector config without timeouts and masking. */
+  config: string;
+  /** Which columns count as personal data, from the map, the rules and the config. */
+  rules: string;
+  /** Rows of the person by table and action. */
+  rows: Record<string, number>;
+  /** Which rows these are: a digest of their primary keys. */
+  keys?: string;
+  /** What the retention rules said. Missing when no rules were given. */
+  retention?: string;
+}
+
+/** What the retention rules say about one run. Identifiers, dates and codes only. */
+export interface RetentionVerdict {
+  allowed: boolean;
+  /** Polish sentences from the retention plan. */
+  reasons: string[];
+  /** Rules that still need rows this run would change. `until`: last day, or not known. */
+  keeps: { table: string; rule: string; until: string | null }[];
+  /** A person decided to run all the same. */
+  overridden?: true;
+}
+
+export interface DeleteOptions extends OperationOptions {
+  /**
+   * Real run only: called inside the transaction, with the person locked, before the first change.
+   * Returns what differs from the plan a person saw; anything stops the run (`plan_changed`).
+   */
+  confirm?: (facts: PlanFacts) => readonly string[];
+  /** Retention rules of the customer. A rule that still needs the rows stops the run. */
+  retention?: RetentionInput;
+  /**
+   * What a person said about places without a link, for this one request only: `hers` deletes the
+   * rows with her value, `not_hers` leaves them. Anything not named keeps the request open.
+   */
+  places?: readonly { table: string; column: string; answer: 'hers' | 'not_hers' }[];
+  beforeCommit?: (pending: PendingErasure) => void;
+}
+
+/** What the database itself says about an earlier deletion. */
+export interface ErasureCheck {
+  server: string | undefined;
+  subjectFound: boolean;
+  /** `unknown`: the server no longer knows this transaction, or never did. */
+  transaction: 'committed' | 'aborted' | 'in progress' | 'unknown';
 }
 
 export interface ExportOptions extends OperationOptions {
@@ -31,15 +97,209 @@ export interface StepReport {
   columns: string[];
   /** Retention reason, for `retain` steps. */
   reason?: string;
+  /**
+   * Rows that still matched after the change, read back in the same transaction. Above 0 when a
+   * trigger, rule or policy of the database kept them (e.g. soft deletion). Not set in dry runs.
+   */
+  remaining?: number;
 }
 
 export interface SkippedColumn {
   table: string;
   column: string;
   reason: string;
+  /** The database updates this column together with the parent row (ON UPDATE CASCADE). */
+  updatedByParent?: boolean;
 }
 
+/** A table the operation did not touch although it may hold the subject's data. Never counted. */
+export interface UncoveredTable {
+  table: string;
+  /**
+   * `excluded`: switched off in the config · `not_linked`: has personal-data `columns` but no relation
+   * to the subject table · `kept_with_parent`: belongs to a retained table, named in `parent` ·
+   * `no_known_fields`: holds the subject's rows, but no column to anonymize is known ·
+   * `looks_linked`: no foreign key, but `columns` look like the key of a person ·
+   * `other_schema`: another schema, and `columns` look like personal data or such a key ·
+   * `free_form`: no link, and `columns` (JSON, XML) can hold anything ·
+   * `shared_rows`: rows that also point at somebody else stay, or are not in the copy.
+   */
+  reason:
+    | 'excluded'
+    | 'not_linked'
+    | 'kept_with_parent'
+    | 'no_known_fields'
+    | 'looks_linked'
+    | 'other_schema'
+    | 'free_form'
+    | 'shared_rows'
+    /** Anonymization: rows with a key to the person whose text nobody cleared. */
+    | 'linked_text';
+  parent?: string;
+  columns?: string[];
+  /** Rows of the person there, when they were counted. */
+  rows?: number;
+  /** Column of the table of people that holds the value found there, when the types agree. */
+  match?: string;
+  /** Looks like records a law orders to keep. */
+  record?: 'accounting' | 'medical';
+}
+
+/**
+ * Something a person should decide once. The plan already does the safe thing: the rows stay and only
+ * the link to the person is cut. Deleting them is an answer somebody has to choose.
+ */
+export type Decision = DecisionAbout & { before?: EarlierAnswer };
+/** An answer that deleted fewer rows. With many more of them the question is asked again. */
+export interface EarlierAnswer {
+  rows: number;
+  /** Day of the answer. */
+  on: string;
+  /** What was answered, or why, as written in the config. */
+  reason?: string;
+}
+type DecisionAbout =
+  /** These keys lead to the person, but their names do not say whose the rows are. */
+  | {
+      kind: 'owner';
+      table: string;
+      keys: {
+        /** As written under `tables.<table>.owner`: `user_id`, or `a+b` for a composite key. */
+        name: string;
+        columns: string[];
+        rows: number;
+        /** Those of them that also point at another person. */
+        others: number;
+        /** May not be empty: the link cannot be cut and the row of the person has to stay. */
+        required: boolean;
+      }[];
+      /** Keys of this table that make a row hers without a question. */
+      owned: string[];
+    }
+  /** Her own rows that also point at another person: `tables.<table>.sharedRows`. */
+  | { kind: 'shared'; table: string; rows: number; keys: string[] }
+  /** Records a law may order to keep: `tables.<table>.retain` or `erase`. */
+  | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number };
+
+/** A column that is cleared although nobody is sure that it holds personal data. */
+export interface QuestionColumn {
+  table: string;
+  column: string;
+  /** `free_text`: people write there what they like · `unclear`: the name may mean it ·
+   * `unrecognised`: nothing is known about the field of a table about people. */
+  why: FieldToCheck['why'];
+}
+
+/** A column that keeps its value in rows of the person. Keys and bookkeeping are not listed. */
+export interface StayingColumn {
+  table: string;
+  column: string;
+  /**
+   * `not_recognised`: the rules say nothing about it · `kept`: a person decided so in the config ·
+   * `ignored`: switched off in the scanner config · `key`: the key of the person, still needed ·
+   * `retained`: personal data in a table that is kept on purpose · `not_masked`: personal data in a
+   * masked copy for which there is no mask, such as a yes/no value.
+   */
+  cause: 'not_recognised' | 'kept' | 'ignored' | 'key' | 'retained' | 'not_masked';
+  /** Why a person decided to keep it, as written in the config. */
+  reason?: string;
+}
+
+/** Something around the plan that a person has to know. Identifiers and counts only. */
+export interface ScopeFinding {
+  /** `schema.table`, or only `table` in the schema of the config. */
+  table: string;
+  cause: ScopeCause;
+  /** Name of the trigger or rule, for `trigger`. */
+  trigger?: string;
+  /** Id of the rule and its last day, for `retention`. */
+  rule?: string;
+  until?: string | null;
+  /** Rows of the person there. `null`: not counted, never "none". */
+  rows: number | null;
+  /** The columns in question. For `link_cleared`: text that stays in the rows. */
+  columns?: string[];
+  /** For `not_supported`. */
+  why?: UnsupportedReason;
+}
+/** What a deletion does not support. See "Which databases" in `packages/docs/engine.md`. */
+export type UnsupportedReason =
+  /** People and the organisation they belong to point at each other: staff and customers in one table. */
+  | 'organisation'
+  /** A partitioned table of the plan has triggers or rules. */
+  | 'partition_trigger'
+  /** The server is older than the oldest version this was written for. */
+  | 'server_version';
+export type ScopeCause =
+  /** ON DELETE CASCADE into a table the plan does not name. Refused. */
+  | 'cascade_outside_plan'
+  /** The same into a table with `exclude: true`. Refused. */
+  | 'cascade_into_excluded'
+  /** Changed although the plan does not name it, found before COMMIT. Rolled back. */
+  | 'unplanned_change'
+  /** A retention rule of the customer still needs these rows. Refused. */
+  | 'retention'
+  /** Two tables point at each other through keys that may not be empty. Refused. */
+  | 'key_loop'
+  /** This kind of database is not supported for a deletion; `why` says what. Refused. */
+  | 'not_supported'
+  /** Rows of the person stay because other rows need them; `columns` are the keys that do. */
+  | 'still_needed'
+  /** The same, and the rows that need them are records kept on purpose (invoices, medical files). */
+  | 'record_needs'
+  /** A table that inherits from a planned one holds rows of the person. Refused. */
+  | 'inherited_table'
+  /** Rows are found by a value (an e-mail) that another person has too. Refused. */
+  | 'shared_key'
+  /** Rows whose value differs from the person's only by letter case or spaces. Not touched. */
+  | 'similar_key'
+  /** ON DELETE SET NULL or SET DEFAULT: the link is cleared, everything else in the row stays. */
+  | 'link_cleared'
+  /** Linked to the person from outside the plan; the rows stay. */
+  | 'linked_outside'
+  /** A trigger or rule runs; it may copy data to places nobody can see from here. */
+  | 'trigger'
+  /** A trigger wrote into this table and a person accepted that by name. */
+  | 'trigger_table'
+  /** Rows to be deleted point at large objects (`oid`), which stay in the database. */
+  | 'large_object'
+  /** Holds a copy of a changed table until it is refreshed. */
+  | 'materialized_view'
+  /** Row level security may hide rows of the person from this role. */
+  | 'row_security'
+  /** This role may not see the table, or some of its columns. */
+  | 'no_rights';
+
 export interface DeleteResult {
+  /** Dry run only: why the real run will refuse. A real run throws `EngineStop` instead. */
+  refusals?: ScopeFinding[];
+  /**
+   * Dry run only: what a person has to decide first. The steps then assume the proposals, and a real
+   * run throws `EngineStop`.
+   */
+  decisions?: Decision[];
+  /** Columns with an id of this person at another system that no connector of the config uses. */
+  elsewhere?: string[];
+  /** Tables a person declared as having nothing to do with these people (`unrelatedTables`). */
+  unrelated?: string[];
+  /** Rows the plan deletes although they also point at other people, as decided in the config. */
+  alsoOthers?: { table: string; rows: number }[];
+  /** Rows of which only the link to the person is cut. `columns`: text that stays in them. */
+  unlinked?: { table: string; rows: number; columns: string[] }[];
+  /** Places without a link where the e-mail, phone or key of the person was looked for, in vain. */
+  notFound?: { table: string; columns: string[] }[];
+  /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
+  layout?: Record<string, string[]>;
+  /** Places a person judged for this one request: the rows there are not about the person. */
+  judged?: { table: string; columns: string[]; rows: number }[];
+  /** What this run depended on. Missing when nobody had the key. */
+  plan?: PlanFacts;
+  /** Missing when no rules were given. */
+  retention?: RetentionVerdict;
+  /** Places that may still hold data of the person. Each keeps the request open. */
+  sideEffects?: ScopeFinding[];
+  /** The change was committed, but the rows could not be counted again afterwards. */
+  unverified?: boolean;
   operation: 'delete';
   mode: DeleteMode;
   dryRun: boolean;
@@ -47,6 +307,18 @@ export interface DeleteResult {
   totalRows: number;
   /** PII columns that could not be anonymized in place (e.g. primary keys). */
   skipped: SkippedColumn[];
+  /**
+   * Whether a row with exactly this subject key existed when the operation started. False after a
+   * completed earlier run, and also for a mistyped key: 0 rows then prove nothing. Missing in
+   * reports of 0.9.0 and older.
+   */
+  subjectFound?: boolean;
+  /** Tables left alone. Missing in reports of 0.9.0 and older. */
+  uncovered?: UncoveredTable[];
+  /** Anonymize: cleared, or to be cleared, without being sure. Missing when there are none. */
+  questions?: QuestionColumn[];
+  /** What stays in the rows of this person. Does not keep a request open by itself. */
+  staying?: StayingColumn[];
 }
 
 export interface ExportTableReport {
@@ -59,6 +331,10 @@ export interface ExportResult {
   dryRun: boolean;
   tables: ExportTableReport[];
   totalRows: number;
+  /** Tables that may hold data of the person and are not in the copy. */
+  uncovered?: UncoveredTable[];
+  /** Dry run only: whose rows these are has to be decided first. A real export throws. */
+  decisions?: Decision[];
   /** Absolute path of the written ZIP (not set in dry runs). */
   file?: string;
   /** SHA-256 of the ZIP file. */
@@ -70,7 +346,13 @@ export interface DiscoveredColumn {
   name: string;
   type: string;
   nullable: boolean;
-  pii?: { category: string; rule: string; source: 'datamap' | 'rules' | 'config' };
+  pii?: {
+    category: string;
+    rule: string;
+    source: 'datamap' | 'rules' | 'config';
+    /** Not certain: a person has to look. */
+    question?: FieldToCheck['why'];
+  };
 }
 
 export interface DiscoveredTable {
@@ -104,7 +386,7 @@ export interface DiscoveryResult {
 export interface Connector {
   discover(options?: OperationOptions): Promise<DiscoveryResult>;
   export(subject: string, options?: ExportOptions): Promise<ExportResult>;
-  delete(subject: string, mode: DeleteMode, options?: OperationOptions): Promise<DeleteResult>;
+  delete(subject: string, mode: DeleteMode, options?: DeleteOptions): Promise<DeleteResult>;
 }
 
 /** Progress events. By construction they contain identifiers and counts only. */

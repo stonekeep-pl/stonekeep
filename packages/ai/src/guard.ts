@@ -126,8 +126,10 @@ export function inspectPayload(value: unknown, path = '$'): GuardFinding[] {
       });
     } else if (typeof v === 'object' && v !== null) {
       for (const [k, item] of Object.entries(v)) {
-        for (const d of DETECTORS) if (d.test(k)) out.push({ kind: d.kind, path: `${p}{key}` });
-        visit(item, `${p}.${k}`);
+        const flagged = DETECTORS.filter((d) => d.test(k));
+        for (const d of flagged) out.push({ kind: d.kind, path: `${p}{key}` });
+        // A flagged key is the offending value: keep it out of the paths below it too.
+        visit(item, flagged.length > 0 ? `${p}{key}` : `${p}.${k}`);
       }
     }
   };
@@ -145,3 +147,5 @@ export function assertSafeToSend(value: unknown): void {
 export const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_$.[\]-]{0,127}$/;
 /** Type names such as `varchar(255)`, `timestamp with time zone`, `String`, `string | null`. */
 export const TYPE_NAME = /^[A-Za-z][A-Za-z0-9_ (),.|[\]]{0,63}$/;
+/** Category and rule ids (`online_identifier`, `cee-health`). A datamap can be edited by hand. */
+export const LABEL = /^[a-z][a-z0-9_-]{0,127}$/;

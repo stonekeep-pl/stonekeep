@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDataMap, loadConfig, scan, serializeDataMap } from '../src/index.js';
 import { cleanupFixtures, copyFixture, fixturePath } from './helpers.js';
@@ -163,5 +165,41 @@ describe('scanner: configurable rules', () => {
     writeFileSync(`${dir}/stonekeep.config.json`, JSON.stringify({ rulesFile: 'rules.json' }));
     const ids = scan(loadConfig(dir)).fields.map((f) => f.id);
     expect(ids).toEqual(['User.email', 'User.emailVerified']);
+  });
+});
+
+describe('scanner: two projects in one repository', () => {
+  const project = (files: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'stonekeep-two-'));
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    }
+    const result = scan(loadConfig(dir));
+    rmSync(dir, { recursive: true, force: true });
+    return result;
+  };
+
+  it('a table of the same name keeps the fields of both, with a question to a person', () => {
+    const result = project({
+      'panel/1.sql': 'CREATE TABLE users (id int, email text, pesel char(11));',
+      'sklep/1.sql': 'CREATE TABLE users (id int, email text);',
+    });
+    expect(result.fields.map((x) => x.id)).toContain('users.pesel');
+    expect(result.warnings).toHaveLength(1);
+    expect(result.incomplete).toEqual([]);
+  });
+
+  it.each([
+    ['a', 'b'],
+    ['b', 'a'],
+  ])('a stonekeep-ignore marker in %s does not hide the field of %s', (marked, other) => {
+    const result = project({
+      [`${marked}/1.sql`]: 'CREATE TABLE users (\n  email text -- stonekeep-ignore\n);',
+      [`${other}/1.sql`]: 'CREATE TABLE users (\n  email text\n);',
+    });
+    expect(result.fields.map((x) => [x.id, x.location.file])).toEqual([
+      ['users.email', `${other}/1.sql`],
+    ]);
   });
 });

@@ -1,0 +1,21 @@
+/* Three ways, three joints: each way lies in the light of its own crack, and the crack answers when the way is chosen. */
+.hero{position:relative;z-index:3;padding:.6rem calc(var(--p) + .9rem) 1.2rem var(--x)}
+.hero h1{font-size:min(11.5vw,5.6rem);line-height:1;font-weight:370;letter-spacing:-.02em;margin:.1em 0 0 -.02em}
+.drogi3{display:grid;grid-template-columns:minmax(0,1fr);gap:.7rem;padding-bottom:clamp(3rem,7vw,8rem)}
+.w{position:relative;padding:1.5rem calc(var(--p) + 1.1rem) 1.6rem var(--x)}
+.w::before{content:'';position:absolute;z-index:0;inset:0 calc(var(--p)*.2) 0 0;background:linear-gradient(270deg,#fffaf0,#faf5ea 45%,#f1ecdf 80%,#e9e3d700);clip-path:polygon(0 0,100% 1.2rem,100% calc(100% - 1.2rem),0 100%)}
+.w>:not(svg){position:relative;z-index:3}
+.w h2{font-size:clamp(1.6rem,2.7vw,3.2rem);font-weight:400;margin-bottom:.6rem}.w h2 a{text-decoration-thickness:1.5px}
+.w p{max-width:34rem}.w p+p,.wiersz+p{margin-top:.55rem}
+.fuga{transition:fill .25s}.w:has(a:is(:hover,:focus-visible)) .fuga path:last-child{fill:var(--limonka)}
+.w .wiersz{width:max-content;max-width:100%;background:#20201e;color:var(--kreda);margin:.9rem 0 .2rem}
+.wiersz code{display:block;padding:.85rem 1.1rem;user-select:all;overflow-wrap:anywhere}.nb{white-space:nowrap}
+@media (min-width:64em){
+.hero{padding:min(3vw,5svh) calc(var(--p) + 2rem) min(2.4vw,4svh) var(--x)}.hero h1{font-size:min(6.4vw,13svh)}
+.w{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:0 3rem;align-items:center;padding:min(1.7vw,3svh) calc(var(--p) + 2.6vw) min(1.8vw,3.2svh) var(--x)}
+.w h2{margin:0}
+.w::before{inset:0 calc(var(--p) - 8vw) 0 0;clip-path:polygon(0 0,100% 1.5vw,100% calc(100% - 1.5vw),0 100%);background:linear-gradient(270deg,#fffaf0,#fffaf0 8%,#faf5ea 44%,#f0eadd 74%,#e6e0d400 98%)}
+.fuga{width:calc(var(--p) + .3vw);height:5.6rem}
+}
+@media (forced-colors:active){.w::before{display:none}.wiersz{background:Canvas;color:CanvasText;border:1px solid}}
+@media print{.w::before{display:none}.hero,.w{padding:.6rem 0}.wiersz{background:none;color:#000}.wiersz code{padding:.3rem 0}}

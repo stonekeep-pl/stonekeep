@@ -1,0 +1,34 @@
+# Decyzje o danych osobowych w tym projekcie (dane wymyślone, przykład demonstracji).
+# Stonekeep zadaje pytania, a odpowiedzi wpisuje osoba odpowiedzialna za dane.
+# `stonekeep scan` tego pliku nie zmienia.
+
+version: 1
+# Brak decyzji zatrzymuje sprawdzenie w pull requeście.
+blocking: [decision-missing]
+fields:
+  users.email:
+    purpose: obsługa konta klienta i kontakt w sprawie zamówienia
+    owner: zespół sklepu
+    reviewBy: 2099-12-31
+  users.imie_nazwisko:
+    purpose: identyfikacja klienta na zamówieniu i w umowie sprzedaży
+    owner: zespół sklepu
+    reviewBy: 2099-12-31
+  users.telefon:
+    purpose: kontakt kuriera w sprawie dostawy
+    owner: zespół zamówień
+    reviewBy: 2099-12-31
+  orders.adres_dostawy:
+    purpose: dostawa zamówienia
+    owner: zespół zamówień
+    reviewBy: 2099-12-31
+  invoices.nabywca_adres:
+    purpose: dane nabywcy wymagane na fakturze
+    owner: zespół księgowości
+    reviewBy: 2099-12-31
+  newsletter.email:
+    purpose: wysyłka newslettera na podstawie zgody
+    owner: zespół marketingu
+    reviewBy: 2099-12-31
+# Wyjątki od reguł. Każdy ma powód, rolę osoby, która go przyjęła, i datę końca.
+exceptions: []

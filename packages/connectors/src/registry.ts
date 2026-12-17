@@ -1,5 +1,6 @@
 import { StonekeepError, errorMessage } from '@stonekeep/core';
 import { z } from 'zod';
+import type { PluginCapabilities } from './capabilities.js';
 import type { PluginContext, SaasConnector, SaasPlugin } from './types.js';
 
 function formatIssues(error: z.ZodError): string {
@@ -23,6 +24,11 @@ export class ConnectorRegistry {
 
   list(): { type: string; description: string }[] {
     return [...this.plugins.values()].map((p) => ({ type: p.type, description: p.description }));
+  }
+
+  /** What each registered plugin declares. A plugin without a declaration is listed as unknown. */
+  listCapabilities(): { type: string; capabilities: PluginCapabilities | undefined }[] {
+    return [...this.plugins.values()].map((p) => ({ type: p.type, capabilities: p.capabilities }));
   }
 
   /**

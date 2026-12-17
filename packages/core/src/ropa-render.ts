@@ -85,6 +85,7 @@ const EN: Labels = {
     special_category: 'Special categories of data (Art. 9)',
     health: 'Data concerning health (Art. 9)',
     credential: 'Authentication data (passwords, security codes)',
+    other: 'Other personal data',
   },
   bases: {
     consent: 'Art. 6(1)(a) consent',
@@ -107,6 +108,7 @@ const EN: Labels = {
     archiving_research: 'Art. 9(2)(j) archiving, research or statistics',
   },
   issues: {
+    todo: (s) => `\`${s}\` is still a TODO`,
     'unknown-entity': (s) => `entity \`${s}\` has no personal data fields in the datamap`,
     'unknown-field': (s) => `field \`${s}\` is not in the datamap`,
     'no-personal-data': () => 'no categories of personal data listed',
@@ -160,6 +162,7 @@ const PL: Labels = {
     special_category: 'Szczególne kategorie danych (art. 9 RODO)',
     health: 'Dane dotyczące zdrowia (art. 9 RODO)',
     credential: 'Dane uwierzytelniające (hasła, kody zabezpieczające)',
+    other: 'Inne dane o osobie',
   },
   bases: {
     consent: 'art. 6 ust. 1 lit. a RODO (zgoda)',
@@ -183,6 +186,7 @@ const PL: Labels = {
     archiving_research: 'art. 9 ust. 2 lit. j RODO (archiwizacja, badania, statystyka)',
   },
   issues: {
+    todo: (s) => `wartość \`${s}\` nie jest jeszcze uzupełniona (TODO)`,
     'unknown-entity': (s) => `encja \`${s}\` nie ma pól z danymi osobowymi w mapie danych`,
     'unknown-field': (s) => `pola \`${s}\` nie ma w mapie danych`,
     'no-personal-data': () => 'nie wskazano kategorii danych osobowych',

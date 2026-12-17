@@ -142,6 +142,6 @@ describe('catalog and documents', () => {
       'administrator nie wyznaczył inspektora ochrony danych',
     );
     expect(doc('procedura-naruszen.md')?.content).toContain('Anna Nowak, +48 600 100 200');
-    expect(doc('procedura-naruszen.md')?.when).toContain('72 godzinach');
+    expect(doc('procedura-naruszen.md')?.when).toContain('od pierwszej godziny');
   });
 });

@@ -9,6 +9,23 @@ export interface AiFlags {
   model?: string | undefined;
   out?: string | undefined;
   offline: boolean;
+  /** setup: print what would be sent, send nothing. */
+  preview?: boolean | undefined;
+  /** setup: names to hide, comma-separated and repeatable, or the single word `suggested`. */
+  alias?: string[] | undefined;
+}
+
+function aliasOption(values: string[] | undefined): readonly string[] | 'suggested' | undefined {
+  const names = (values ?? [])
+    .flatMap((v) => v.split(','))
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0);
+  if (names.length === 0) return undefined;
+  if (!names.includes('suggested')) return names;
+  if (names.length > 1) {
+    throw new StonekeepError('CONFIG', 'Use either --alias suggested or a list of names, not both');
+  }
+  return 'suggested';
 }
 
 /** `stonekeep setup` and `stonekeep skill`. */
@@ -29,12 +46,16 @@ export async function runAiCommand(
   const provider = flags.offline
     ? ai.heuristicProvider
     : ai.createAnthropicProvider({ ...(flags.model ? { model: flags.model } : {}) });
+  const alias = aliasOption(flags.alias);
+  if (!flags.offline && flags.preview !== true) await ai.loadAnthropicSdk();
   try {
     const result = await ai.runSetup({
       root: io.cwd,
       datamapPath,
       connectorPath,
       provider,
+      ...(flags.preview === true ? { preview: true } : {}),
+      ...(alias !== undefined ? { alias } : {}),
       io: {
         stdout: io.stdout,
         stderr: io.stderr,
@@ -42,6 +63,7 @@ export async function runAiCommand(
         ...(io.ask ? { ask: io.ask } : {}),
       },
     });
+    if (result.preview?.blocked === true) return 2;
     return result.saved || !result.changed ? 0 : 1;
   } catch (error) {
     if (error instanceof ai.PrivacyGuardError) {

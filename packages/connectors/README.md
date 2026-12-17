@@ -1,6 +1,6 @@
 # @stonekeep/connectors
 
-SaaS connectors for Stonekeep deletions and exports: Stripe, Auth0, PayU, Przelewy24 and Mailchimp,
+SaaS connectors for Stonekeep deletions (there is no export from these services yet): Stripe, Auth0, PayU, Przelewy24 and Mailchimp,
 with secret references (never secrets in config), retries on HTTP 429 and an orchestrator that runs
 the database and every connector in parallel and returns one report.
 

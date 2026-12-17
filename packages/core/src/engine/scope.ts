@@ -1,0 +1,689 @@
+/**
+ * What a deletion would touch beyond its own plan: cascades, triggers, copies and tables the role
+ * cannot see. The catalog of `introspect` holds one schema and only what the role has rights to, so
+ * everything here is read from `pg_catalog`, which shows every object to everybody.
+ */
+import type pg from 'pg';
+import { StonekeepError } from '../errors.js';
+import type { Catalog } from './catalog.js';
+import type { ConnectorConfig } from './config.js';
+import type { Scope } from './graph.js';
+import type { RowId, RowIds } from './row-plan.js';
+import { q, qList, qTuple, qt } from './sql.js';
+import type { Decision, DeleteMode, ScopeFinding, StepAction } from './types.js';
+
+export type EngineStopReason =
+  /** The key fits more than one row. */
+  | 'subject_not_unique'
+  /** The database itself would delete rows outside the plan. */
+  | 'scope_refused'
+  /** The database, the config or the rows differ from the plan a person saw. */
+  | 'plan_changed'
+  /** A retention rule of the customer still needs rows of this run. */
+  | 'retention_forbids'
+  /** A person has to say first whose rows these are, or whether documents may go. */
+  | 'decision_needed'
+  /** The clock of this computer and that of the database are days apart. */
+  | 'clock_differs'
+  /** Something outside the plan was changed, found before COMMIT. */
+  | 'unplanned_change'
+  /** The server does not count changed rows, so nobody could notice an unplanned change. */
+  | 'changes_not_counted';
+
+/** The engine stopped on purpose. Nothing was changed, or everything was rolled back. */
+export class EngineStop extends StonekeepError {
+  readonly reason: EngineStopReason;
+  /** Identifiers and counts only. */
+  readonly findings: readonly ScopeFinding[];
+  readonly decisions: readonly Decision[];
+  constructor(
+    reason: EngineStopReason,
+    message: string,
+    findings: readonly ScopeFinding[] = [],
+    decisions: readonly Decision[] = [],
+  ) {
+    super('SAFETY', message);
+    this.name = 'EngineStop';
+    this.reason = reason;
+    this.findings = findings;
+    this.decisions = decisions;
+  }
+}
+
+export const subjectNotUnique = (): EngineStop =>
+  new EngineStop(
+    'subject_not_unique',
+    'More than one person has this key. Nothing was changed. Choose a key column that is unique.',
+  );
+
+const listTables = (findings: readonly ScopeFinding[]): string =>
+  [...new Set(findings.map((f) => f.table))].join(', ');
+
+const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
+  key_loop: 'two tables point at each other through keys that may not be empty',
+  inherited_table: 'a table that inherits from a planned one holds rows of this person',
+  shared_key: 'rows are found by a value that another person has too',
+  not_supported: 'this kind of database is not supported for a deletion',
+};
+const CASCADE = 'the database would also delete rows outside the plan (ON DELETE CASCADE)';
+
+/** Why the plan is refused, with the tables, one clause for each reason. */
+export function refusalText(findings: readonly ScopeFinding[]): string {
+  const groups = new Map<string, ScopeFinding[]>();
+  for (const f of findings) {
+    const why = REFUSED[f.cause] ?? CASCADE;
+    groups.set(why, [...(groups.get(why) ?? []), f]);
+  }
+  return [...groups].map(([why, list]) => `${why}: ${listTables(list)}`).join('; ');
+}
+
+export const scopeRefused = (findings: readonly ScopeFinding[]): EngineStop =>
+  new EngineStop(
+    'scope_refused',
+    `Refused: ${refusalText(findings)}. Nothing was changed. Move or keep those rows first, or change the foreign key.`,
+    findings,
+  );
+
+export const decisionNeeded = (decisions: readonly Decision[]): EngineStop =>
+  new EngineStop(
+    'decision_needed',
+    `A person has to decide first about: ${[...new Set(decisions.map((d) => d.table))].join(', ')}. ` +
+      'Nothing was changed. The dry run lists the questions; the answers go into the connector config.',
+    [],
+    decisions,
+  );
+
+export const planChanged = (differences: readonly string[]): EngineStop =>
+  new EngineStop(
+    'plan_changed',
+    `The run would not do what the plan says: ${differences.join('; ')}. Nothing was changed.`,
+  );
+
+export const retentionForbids = (findings: readonly ScopeFinding[]): EngineStop =>
+  new EngineStop(
+    'retention_forbids',
+    `The retention rules do not allow this deletion: ${
+      findings.length > 0
+        ? findings
+            .map((f) => `${f.table} (rule ${f.rule ?? '?'}${f.until ? `, until ${f.until}` : ''})`)
+            .join(', ')
+        : 'see the retention plan'
+    }. Nothing was changed.`,
+    findings,
+  );
+
+/** `schema.table`, or only `table` in the schema of the config. */
+type Key = string;
+interface ForeignKey {
+  child: Key;
+  columns: string[];
+  parent: Key;
+  refColumns: string[];
+  onDelete: string;
+  onUpdate: string;
+}
+interface Relation {
+  schema: string;
+  name: string;
+  /** Row level security filters what this role sees. */
+  rowSecurity: boolean;
+  readable: boolean;
+  /** Rights are given on the table it belongs to. */
+  partition: boolean;
+  /** The partitioned table it is or belongs to. */
+  root?: Key;
+  columns: string[];
+  fields: { name: string; type: string }[];
+  /** Tables that inherit from it without being its partitions. */
+  heirs: Key[];
+}
+interface TriggerInfo {
+  table: Key;
+  name: string;
+  onDelete: boolean;
+  onUpdate: boolean;
+  /** Digest of the definition and, for a trigger, of the function body. */
+  definition: string;
+}
+
+export interface Surroundings {
+  relations: ReadonlyMap<Key, Relation>;
+  foreignKeys: readonly ForeignKey[];
+  triggers: readonly TriggerInfo[];
+  /** Materialized views with the tables they are built from, also through plain views. */
+  materialized: readonly { view: Key; table: Key }[];
+}
+
+const USER_SCHEMA = (alias: string): string =>
+  `${alias}.nspname <> 'information_schema' AND ${alias}.nspname !~ '^pg_'`;
+
+/** Reads identifiers only. Works the same for a role without rights to the tables. */
+export async function readSurroundings(client: pg.Client, schema: string): Promise<Surroundings> {
+  const key = (s: string, t: string): Key => (s === schema ? t : `${s}.${t}`);
+  const rows = async <T>(text: string): Promise<T[]> =>
+    (await client.query<{ j: string | T }>(text)).rows.map((r) =>
+      typeof r.j === 'string' ? (JSON.parse(r.j) as T) : r.j,
+    );
+  const relations = await rows<{
+    s: string;
+    t: string;
+    rls: boolean;
+    r: boolean;
+    p: boolean;
+    c: { name: string; type: string }[] | null;
+    h: { s: string; t: string }[] | null;
+    o: string | null;
+  }>(
+    `SELECT json_build_object('s', n.nspname, 't', c.relname, 'rls', row_security_active(c.oid),
+              'p', c.relispartition,
+              'o', CASE WHEN c.relkind = 'p' OR c.relispartition THEN (SELECT x.relname FROM pg_class x WHERE x.oid = pg_partition_root(c.oid)) END, 'r', has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT'),
+              'h', (WITH RECURSIVE down AS (
+                      SELECT i.inhrelid AS id FROM pg_inherits i WHERE i.inhparent = c.oid
+                      UNION SELECT i.inhrelid FROM pg_inherits i JOIN down ON i.inhparent = down.id)
+                    SELECT json_agg(json_build_object('s', hn.nspname, 't', h.relname))
+                      FROM down JOIN pg_class h ON h.oid = down.id JOIN pg_namespace hn ON hn.oid = h.relnamespace
+                     WHERE NOT h.relispartition),
+              'c', (SELECT json_agg(json_build_object('name', a.attname, 'type', y.typname) ORDER BY a.attnum)
+                      FROM pg_attribute a JOIN pg_type y ON y.oid = a.atttypid
+                     WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped)) AS j
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.relkind IN ('r', 'p') AND ${USER_SCHEMA('n')}`,
+  );
+  const foreignKeys = await rows<{
+    s: string;
+    t: string;
+    c: string[];
+    rs: string;
+    rt: string;
+    rc: string[];
+    d: string;
+    u: string;
+  }>(
+    // A partition repeats the keys of its table (conparentid); once is enough.
+    `SELECT json_build_object('s', n.nspname, 't', c.relname, 'rs', rn.nspname, 'rt', rc.relname,
+              'd', k.confdeltype, 'u', k.confupdtype,
+              'c', (SELECT json_agg(a.attname ORDER BY x.ord)
+                      FROM unnest(k.conkey) WITH ORDINALITY x(num, ord)
+                      JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = x.num),
+              'rc', (SELECT json_agg(a.attname ORDER BY x.ord)
+                       FROM unnest(k.confkey) WITH ORDINALITY x(num, ord)
+                       JOIN pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = x.num)) AS j
+       FROM pg_constraint k
+       JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+       JOIN pg_class rc ON rc.oid = k.confrelid JOIN pg_namespace rn ON rn.oid = rc.relnamespace
+      WHERE k.contype = 'f' AND k.conparentid = 0
+      ORDER BY n.nspname, c.relname, k.conname`,
+  );
+  const triggers = await rows<{
+    s: string;
+    t: string;
+    n: string;
+    d: boolean;
+    u: boolean;
+    f: string;
+  }>(
+    // tgtype: 8 = DELETE, 16 = UPDATE. Disabled and replica-only triggers do not fire here.
+    `SELECT json_build_object('s', n.nspname, 't', c.relname, 'n', g.tgname,
+              'd', (g.tgtype & 8) <> 0, 'u', (g.tgtype & 16) <> 0,
+              'f', md5(pg_get_triggerdef(g.oid) || p.prosrc)) AS j
+       FROM pg_trigger g JOIN pg_proc p ON p.oid = g.tgfoid JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE NOT g.tgisinternal AND g.tgenabled IN ('O', 'A')
+     UNION ALL
+     SELECT json_build_object('s', n.nspname, 't', c.relname, 'n', r.rulename,
+              'd', r.ev_type = '4', 'u', r.ev_type = '2', 'f', md5(pg_get_ruledef(r.oid))) AS j
+       FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.relkind IN ('r', 'p') AND r.ev_enabled IN ('O', 'A')`,
+  );
+  const materialized = await rows<{ s: string; v: string; ts: string; t: string }>(
+    `WITH RECURSIVE uses AS (
+       SELECT DISTINCT r.ev_class AS view, d.refobjid AS used
+         FROM pg_rewrite r JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid
+        WHERE d.refclassid = 'pg_class'::regclass AND d.refobjid <> r.ev_class
+     ), deep AS (
+       SELECT u.view, u.used FROM uses u JOIN pg_class c ON c.oid = u.view WHERE c.relkind = 'm'
+       UNION
+       SELECT d.view, u.used FROM deep d JOIN uses u ON u.view = d.used
+     )
+     SELECT json_build_object('s', n.nspname, 'v', c.relname, 'ts', tn.nspname, 't', t.relname) AS j
+       FROM deep JOIN pg_class c ON c.oid = deep.view JOIN pg_namespace n ON n.oid = c.relnamespace
+       JOIN pg_class t ON t.oid = deep.used JOIN pg_namespace tn ON tn.oid = t.relnamespace
+      WHERE t.relkind IN ('r', 'p')`,
+  );
+  return {
+    relations: new Map(
+      relations.map((r) => [
+        key(r.s, r.t),
+        {
+          schema: r.s,
+          name: r.t,
+          rowSecurity: r.rls,
+          readable: r.r,
+          partition: r.p,
+          ...(r.o !== null ? { root: key(r.s, r.o) } : {}),
+          columns: (r.c ?? []).map((c) => c.name),
+          fields: r.c ?? [],
+          heirs: (r.h ?? []).map((h) => key(h.s, h.t)),
+        },
+      ]),
+    ),
+    foreignKeys: foreignKeys.map((f) => ({
+      child: key(f.s, f.t),
+      columns: f.c,
+      parent: key(f.rs, f.rt),
+      refColumns: f.rc,
+      onDelete: f.d,
+      onUpdate: f.u,
+    })),
+    triggers: triggers.map((t) => ({
+      table: key(t.s, t.t),
+      name: t.n,
+      onDelete: t.d,
+      onUpdate: t.u,
+      definition: t.f,
+    })),
+    materialized: materialized.map((m) => ({ view: key(m.s, m.v), table: key(m.ts, m.t) })),
+  };
+}
+
+/** Rows the database changes by itself although the plan does not name the step. */
+export type OwnEffects = ReadonlyMap<Key, number | null>;
+
+export interface ScopePlan {
+  refusals: ScopeFinding[];
+  sideEffects: ScopeFinding[];
+  /** Updates made by foreign keys, by table. `null`: cannot be counted here. */
+  effects: OwnEffects;
+}
+
+interface PlanView {
+  catalog: Catalog;
+  config: ConnectorConfig;
+  mode: DeleteMode;
+  /** Scopes of the plan, which stop at retained tables. */
+  scopes: ReadonlyMap<string, Scope>;
+  ids: RowIds;
+  /** Rows the plan deletes or anonymizes, by table. Retained tables are missing. */
+  going: ReadonlyMap<string, readonly RowId[]>;
+  steps: readonly { table: string; action: StepAction; columns: readonly string[] }[];
+  /** Tables the plan already lists as not covered. */
+  uncovered: ReadonlySet<string>;
+}
+
+interface Edge {
+  fk: ForeignKey;
+}
+
+/**
+ * Compare the plan with what the database does on its own. Must run before the first change: the
+ * rows of the person are found through the person.
+ */
+export async function analyseScope(
+  client: pg.Client,
+  view: PlanView,
+  around: Surroundings,
+): Promise<ScopePlan> {
+  const { catalog, config, mode, scopes, ids, going, steps } = view;
+  const excluded = (t: Key): boolean => config.tables[t]?.exclude === true;
+  const planned = (t: Key): boolean => scopes.has(t);
+  const erased = new Set<Key>(mode === 'delete' ? going.keys() : []);
+  /** Somebody decided whose the rows are: the other links of this table say nothing. */
+  const decided = (t: Key): boolean => config.tables[t]?.owner !== undefined;
+
+  /** Rows behind these keys, or null when this role cannot count them reliably. */
+  const countRows = async (child: Key, edges: readonly Edge[]): Promise<number | null> => {
+    const rel = around.relations.get(child);
+    if (!rel?.readable || rel.rowSecurity) return null;
+    const params: unknown[] = [];
+    const where = edges.map(({ fk }) => {
+      const p = around.relations.get(fk.parent);
+      return `${qTuple(fk.columns)} IN (SELECT ${qList(fk.refColumns)} FROM ${qt(p?.schema ?? '', p?.name ?? '')} WHERE ${ids.among(fk.parent, going.get(fk.parent) ?? [], params)})`;
+    });
+    // A row the plan deletes anyway is gone before the key could do anything.
+    const own = erased.has(child) ? ids.among(child, going.get(child) ?? [], params) : undefined;
+    const r = await client.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM ${qt(rel.schema, rel.name)} WHERE (${where.join(' OR ')})${own === undefined ? '' : ` AND NOT coalesce((${own}), false)`}`,
+      params,
+    );
+    return Number(r.rows[0]?.n ?? 0);
+  };
+  /** Keys into tables of the plan, grouped by the table that holds them. */
+  const edgesInto = (wanted: (fk: ForeignKey) => boolean): Map<Key, Edge[]> => {
+    const out = new Map<Key, Edge[]>();
+    for (const fk of around.foreignKeys) {
+      if (!going.has(fk.parent) || !wanted(fk)) continue;
+      out.set(fk.child, [...(out.get(fk.child) ?? []), { fk }]);
+    }
+    return out;
+  };
+  /** The plan knows this key and cuts every link through it before it deletes the parent. */
+  const cutFirst = (fk: ForeignKey): boolean =>
+    !excluded(fk.child) &&
+    catalog.foreignKeys.some(
+      (k) =>
+        k.table === fk.child && k.refTable === fk.parent && k.columns.join() === fk.columns.join(),
+    );
+
+  const refusals: ScopeFinding[] = [];
+  const sideEffects: ScopeFinding[] = [];
+  const effects = new Map<Key, number | null>();
+  /** Every key changes a row once, so a row with two of them counts twice. */
+  const expect = async (table: Key, edges: readonly Edge[]): Promise<void> => {
+    for (const edge of edges) {
+      const rows = await countRows(table, [edge]);
+      const old = effects.get(table);
+      effects.set(table, rows === null || old === null ? null : (old ?? 0) + rows);
+    }
+  };
+
+  // 1. ON DELETE CASCADE into tables nobody planned, then whatever hangs below those.
+  const victims = new Set<Key>();
+  const cascades = edgesInto((fk) => fk.onDelete === 'c' && erased.has(fk.parent) && !cutFirst(fk));
+  const refuse = (table: Key, rows: number | null): void => {
+    victims.add(table);
+    refusals.push({
+      table,
+      cause: excluded(table) ? 'cascade_into_excluded' : 'cascade_outside_plan',
+      rows,
+    });
+  };
+  for (const [table, edges] of cascades) {
+    const rows = await countRows(table, edges);
+    if (rows !== 0) refuse(table, rows);
+  }
+  for (const victim of victims)
+    for (const fk of around.foreignKeys)
+      if (
+        fk.onDelete === 'c' &&
+        fk.parent === victim &&
+        !victims.has(fk.child) &&
+        !erased.has(fk.child)
+      )
+        refuse(fk.child, null);
+
+  // 2. Links the database clears, and linked tables that stay as they are.
+  const cleared = edgesInto(
+    (fk) => (fk.onDelete === 'n' || fk.onDelete === 'd') && erased.has(fk.parent) && !cutFirst(fk),
+  );
+  for (const [table, edges] of cleared) {
+    await expect(table, edges);
+    const rows = await countRows(table, edges);
+    if (rows !== 0 && !victims.has(table)) sideEffects.push({ table, cause: 'link_cleared', rows });
+  }
+  const linked = edgesInto(
+    (fk) =>
+      !erased.has(fk.parent) && !planned(fk.child) && !cleared.has(fk.child) && !decided(fk.child),
+  );
+  for (const [table, edges] of linked) {
+    if (view.uncovered.has(table) || victims.has(table)) continue;
+    const rows = await countRows(table, edges);
+    if (rows !== 0) sideEffects.push({ table, cause: 'linked_outside', rows });
+  }
+  if (mode === 'anonymize') {
+    // ON UPDATE CASCADE repeats the new value of the parent there, and again one table further.
+    const rewritten = (fk: ForeignKey): boolean =>
+      fk.onUpdate !== 'a' &&
+      fk.onUpdate !== 'r' &&
+      steps.some((s) => s.table === fk.parent && s.columns.some((c) => fk.refColumns.includes(c)));
+    for (const [table, edges] of edgesInto(rewritten)) {
+      await expect(table, edges);
+      for (const { fk } of edges)
+        for (const next of around.foreignKeys)
+          if (next.parent === table && next.refColumns.some((c) => fk.columns.includes(c)))
+            effects.set(next.child, null);
+    }
+  }
+
+  // 3. Triggers and rules of every table that changes.
+  const updated = new Set([
+    ...steps.filter((s) => s.action !== 'delete').map((s) => s.table),
+    ...effects.keys(),
+  ]);
+  for (const t of around.triggers)
+    if ((t.onDelete && erased.has(t.table)) || (t.onUpdate && updated.has(t.table)))
+      sideEffects.push({ table: t.table, cause: 'trigger', trigger: t.name, rows: null });
+
+  // 4. Copies and places this role cannot look into.
+  const changing = new Set([...erased, ...updated, ...(mode === 'anonymize' ? scopes.keys() : [])]);
+  const views = new Set(
+    around.materialized.filter((m) => changing.has(m.table)).map((m) => m.view),
+  );
+  for (const table of views) sideEffects.push({ table, cause: 'materialized_view', rows: null });
+  for (const [table, rel] of around.relations) {
+    if (planned(table) && rel.rowSecurity)
+      sideEffects.push({ table, cause: 'row_security', rows: null });
+    if (rel.schema !== catalog.schema || rel.partition || refusals.some((f) => f.table === table))
+      continue;
+    const seen = catalog.tables.get(rel.name);
+    if (!seen || rel.columns.some((c) => !seen.columns.some((x) => x.name === c)))
+      sideEffects.push({ table, cause: 'no_rights', rows: null });
+  }
+  return { refusals, sideEffects, effects };
+}
+
+export const recordChanged = (table: string, rows: number): EngineStop =>
+  new EngineStop(
+    'unplanned_change',
+    `Something else than the planned columns changed in records that are kept, probably through a trigger: ${table} (${rows}). Everything was rolled back.`,
+    [{ table, cause: 'unplanned_change', rows }],
+  );
+
+/**
+ * Dates decide about retention rules and approvals. A clock that is years ahead would end all of them.
+ */
+export async function assertSameDay(client: pg.Client): Promise<void> {
+  const r = await client.query<{ t: string }>(
+    'SELECT (extract(epoch FROM clock_timestamp()) * 1000)::bigint::text AS t',
+  );
+  if (Math.abs(Number(r.rows[0]?.t ?? 0) - Date.now()) > 2 * 86_400_000)
+    throw new EngineStop(
+      'clock_differs',
+      'The clock of this computer and the clock of the database are more than two days apart. Nothing was changed. Set the right time first: dates decide what may be deleted.',
+    );
+}
+
+const notCounted = (): EngineStop =>
+  new EngineStop(
+    'changes_not_counted',
+    'The server does not count changed rows (track_counts), so a change outside the plan would go ' +
+      'unnoticed. Nothing was changed. Switch track_counts on for this role.',
+  );
+
+/** Asked before the first change. Only a superuser can switch the counters off. */
+export async function assertChangesCounted(client: pg.Client): Promise<void> {
+  const r = await client.query<{ v: string }>("SELECT current_setting('track_counts') AS v");
+  if (r.rows[0]?.v !== 'on') throw notCounted();
+}
+
+interface Counter {
+  id: string;
+  ins: number;
+  upd: number;
+  del: number;
+}
+export type Counters = ReadonlyMap<string, Counter>;
+
+/**
+ * Rows changed so far, per table, as the server counts them. The numbers also hold earlier
+ * transactions of the same session, so only a difference means something.
+ */
+export async function readCounters(client: pg.Client): Promise<Counters> {
+  const r = await client.query<Record<'id' | 'ins' | 'upd' | 'del', string>>(
+    `SELECT relid::text AS id, n_tup_ins::text AS ins, n_tup_upd::text AS upd, n_tup_del::text AS del
+       FROM pg_stat_xact_all_tables
+      WHERE n_tup_ins + n_tup_upd + n_tup_del > 0
+        AND schemaname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')`,
+  );
+  return new Map(
+    r.rows.map((x) => [
+      x.id,
+      { id: x.id, ins: Number(x.ins), upd: Number(x.upd), del: Number(x.del) },
+    ]),
+  );
+}
+
+/** What the statements of the plan did to one table, and which rows that may have been. */
+export interface Done {
+  deleted: number;
+  updated: number;
+  /** Ids of all rows the plan touches here, and how to read an id. */
+  rows: ReadonlySet<string>;
+  /** Missing: the table has no primary key, so a changed row cannot be recognised. */
+  id?: string;
+}
+
+/**
+ * The last look before COMMIT: the rows that are really gone or changed, in every table of the
+ * database, must be exactly those of the plan. Deferred triggers run now, so that their changes
+ * count too. Anything else ends in a rollback.
+ *
+ * The server counts every row a statement, a cascade or a trigger deletes or changes. The plan
+ * deletes its own rows and reads back that they are gone; with equal numbers nobody else's are.
+ * More updates than planned are fine only when all rows changed and still there are of the plan.
+ *
+ * It does not see what leaves this database or is not a row of a table: dblink and foreign servers,
+ * NOTIFY, files, TRUNCATE inside a trigger, backups and replicas.
+ *
+ * `accepts` tells whether a person accepted writes of a trigger into exactly this table.
+ */
+export async function assertOnlyPlanned(
+  client: pg.Client,
+  before: Counters,
+  plan: { schema: string; done: ReadonlyMap<Key, Done>; effects: OwnEffects },
+  accepts: (table: Key) => boolean,
+): Promise<ScopeFinding[]> {
+  await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+  const changed = [...(await readCounters(client)).values()].flatMap((now) => {
+    const old = before.get(now.id);
+    const d = {
+      id: now.id,
+      ins: now.ins - (old?.ins ?? 0),
+      upd: now.upd - (old?.upd ?? 0),
+      del: now.del - (old?.del ?? 0),
+    };
+    return d.ins + d.upd + d.del > 0 ? [d] : [];
+  });
+  if (changed.length === 0) {
+    // Our own changes are the control: if they are not counted, nothing else is either.
+    if ([...plan.done.values()].every((d) => d.deleted + d.updated === 0)) return [];
+    throw notCounted();
+  }
+  // A row of a partition belongs to the table that the plan names.
+  const names = await client.query<{ id: string; s: string; t: string }>(
+    `WITH RECURSIVE up AS (
+       SELECT x AS id, x AS rel, 0 AS depth FROM unnest($1::oid[]) x
+       UNION
+       SELECT up.id, i.inhparent, up.depth + 1 FROM up JOIN pg_inherits i ON i.inhrelid = up.rel
+     )
+     SELECT up.id::text AS id, n.nspname AS s, c.relname AS t
+       FROM up JOIN pg_class c ON c.oid = up.rel JOIN pg_namespace n ON n.oid = c.relnamespace
+      ORDER BY up.id, up.depth`,
+    [`{${changed.map((c) => c.id).join(',')}}`],
+  );
+  const found = new Map<Key, { ins: number; upd: number; del: number; names: string[] }>();
+  for (const c of changed) {
+    const keys = names.rows
+      .filter((n) => n.id === c.id)
+      .map((n) => (n.s === plan.schema ? n.t : `${n.s}.${n.t}`));
+    // created inside this transaction and already gone: no name
+    const table = keys.find((k) => plan.done.has(k) || plan.effects.has(k)) ?? keys[0] ?? '?';
+    const sum = found.get(table) ?? { ins: 0, upd: 0, del: 0, names: [] };
+    found.set(table, {
+      ins: sum.ins + c.ins,
+      upd: sum.upd + c.upd,
+      del: sum.del + c.del,
+      names: [...new Set([...sum.names, ...keys])],
+    });
+  }
+  const unplanned: (ScopeFinding & { seen: string })[] = [];
+  const accepted: ScopeFinding[] = [];
+  for (const [table, now] of found) {
+    const done = plan.done.get(table);
+    const effect = plan.effects.get(table);
+    const gone = Math.max(0, now.del - (done?.deleted ?? 0));
+    // Links this role cannot count: the finding about them keeps the request open.
+    let more = effect === null ? 0 : now.upd - (done?.updated ?? 0) - (effect ?? 0);
+    if (more > 0 && done?.id !== undefined)
+      more = Math.min(
+        more,
+        await strangersChanged(client, qt(plan.schema, table), done.id, done.rows),
+      );
+    const extra = gone + Math.max(0, more) + now.ins;
+    if (extra === 0) continue;
+    if (gone === 0 && now.names.some(accepts))
+      accepted.push({ table, cause: 'trigger_table', rows: extra });
+    else
+      unplanned.push({
+        table,
+        cause: 'unplanned_change',
+        rows: extra,
+        seen: `${table} (deleted ${now.del}, planned ${done?.deleted ?? 0}; changed ${now.upd}, planned ${(done?.updated ?? 0) + (effect ?? 0)}; added ${now.ins})`,
+      });
+  }
+  if (unplanned.length > 0) {
+    throw new EngineStop(
+      'unplanned_change',
+      `The deletion also changed rows outside the plan, probably through a trigger: ${unplanned.map((u) => u.seen).join(', ')}. ` +
+        'Everything was rolled back.',
+      unplanned.map(({ table, cause, rows }) => ({ table, cause, rows })),
+    );
+  }
+  return accepted;
+}
+
+/** Rows changed by this transaction that are still there and that the plan does not touch. */
+async function strangersChanged(
+  client: pg.Client,
+  from: string,
+  id: string,
+  known: ReadonlySet<string>,
+): Promise<number> {
+  // Not older than this transaction: its own changes, also those of sub-transactions. A row that
+  // somebody else committed meanwhile counts too, which errs on the side of a rollback.
+  const r = await client.query<{ k: string }>(
+    `SELECT ${id} AS k FROM ${from} WHERE age(xmin) <= 0`,
+  );
+  return r.rows.filter((x) => !known.has(x.k)).length;
+}
+
+/**
+ * Kept records as they are, without the columns the plan changes and without "last changed". Compared
+ * before and after: a trigger may rewrite the amount of an invoice that the plan only detaches.
+ */
+export async function contentOf(
+  client: pg.Client,
+  ids: RowIds,
+  table: string,
+  rows: readonly RowId[],
+  columns: readonly string[],
+): Promise<ReadonlyMap<RowId, string>> {
+  if (rows.length === 0 || columns.length === 0 || !ids.lasting(table)) return new Map();
+  const params: unknown[] = [];
+  const among = ids.among(table, rows, params);
+  const r = await client.query<{ k: string; h: string }>(
+    `SELECT ${ids.id(table)} AS k, md5(ROW(${columns.map(q).join(', ')})::text) AS h FROM ${qt(ids.schema, table)} WHERE ${among}`,
+    params,
+  );
+  return new Map(r.rows.map((x) => [x.k, x.h]));
+}
+
+/** How a person accepts that a trigger writes into one table: the exact name, no pattern. */
+export const TRIGGER_TABLE_PREFIX = 'trigger-table:';
+
+/** The acceptance lives in `retentionApprovals`, so it has a reason, a role and dates. */
+export function acceptedTriggerTables(config: ConnectorConfig, today: string): ReadonlySet<Key> {
+  return new Set(
+    config.retentionApprovals
+      .filter(
+        (a) =>
+          a.connector === 'postgres' &&
+          a.resource.startsWith(TRIGGER_TABLE_PREFIX) &&
+          a.approvedOn <= today &&
+          (a.reviewBy === undefined || a.reviewBy >= today),
+      )
+      .map((a) => a.resource.slice(TRIGGER_TABLE_PREFIX.length)),
+  );
+}
+
+/** One row of the person, locked for everybody else until the transaction ends. */
+export const subjectSql = (schema: string, table: string, key: string, lock: boolean): string =>
+  `SELECT 1 FROM ${qt(schema, table)} WHERE ${q(key)} = $1 LIMIT 2${lock ? ' FOR UPDATE' : ''}`;

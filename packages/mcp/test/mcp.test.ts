@@ -1,4 +1,12 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +20,7 @@ import {
   startHarness,
   type PgHarness,
 } from '../../core/test/integration/harness.js';
-import { TOOL_NAMES, createStonekeepMcpServer } from '../src/index.js';
+import { DRY_RUN_ENV, TOOL_NAMES, createStonekeepMcpServer } from '../src/index.js';
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 let workspace: string;
@@ -62,9 +70,22 @@ describe('Stonekeep MCP server', () => {
   it('exposes exactly scan_codebase, plan_compliance_yaml and dry_run_delete, all read-only', async () => {
     const client = await connect();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual([...TOOL_NAMES].sort());
+    // Written out on purpose: a new tool or argument must be a visible decision.
+    expect(
+      Object.fromEntries(tools.map((t) => [t.name, Object.keys(t.inputSchema.properties ?? {})])),
+    ).toEqual({
+      scan_codebase: ['path'],
+      plan_compliance_yaml: ['path', 'connector'],
+      dry_run_delete: ['subject', 'mode', 'connector'],
+    });
+    expect([...TOOL_NAMES]).toEqual(tools.map((t) => t.name));
     for (const t of tools) {
-      expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+      expect(t.annotations).toEqual({
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: t.name === 'dry_run_delete',
+      });
       expect(t.inputSchema.properties ?? {}).not.toHaveProperty('apply');
       expect(t.inputSchema.properties ?? {}).not.toHaveProperty('dryRun');
     }
@@ -76,6 +97,25 @@ describe('Stonekeep MCP server', () => {
       ),
     ).toBe(false);
     expect(client.getInstructions()).toMatch(/no tool that executes a deletion/);
+  });
+
+  it('never calls a project it could not read a project without personal data', async () => {
+    const dir = join(workspace, 'django');
+    mkdirSync(dir);
+    writeFileSync(
+      join(dir, 'models.py'),
+      'class User(models.Model):\n    pesel = models.CharField()\n',
+    );
+    const client = await connect();
+    const scanned = await call(client, 'scan_codebase', { path: 'django' });
+    expect(scanned.data).toMatchObject({
+      nothingRead: true,
+      incomplete: [expect.stringContaining('No schema was read')],
+      datamap: { hint: expect.stringContaining('no schema was read') as string },
+    });
+    const drafted = await call(client, 'plan_compliance_yaml', { path: 'django' });
+    expect(drafted.isError).toBe(true);
+    expect(drafted.text).toContain('No schema was read');
   });
 
   it('scan_codebase finds personal data and reports what stonekeep check would fail on', async () => {
@@ -123,7 +163,10 @@ describe('Stonekeep MCP server', () => {
   });
 
   it('dry_run_delete previews a deletion and can never execute one', async () => {
-    const client = await connect({ STONEKEEP_DATABASE_URL: dbUrl });
+    const client = await connect({
+      STONEKEEP_DATABASE_URL: dbUrl,
+      [DRY_RUN_ENV]: 'shop/stonekeep.connector.yaml',
+    });
     // An agent trying to force execution: extra arguments are ignored, the run is still a dry run.
     const { isError, data } = await call(client, 'dry_run_delete', {
       subject: '1',
@@ -151,7 +194,7 @@ describe('Stonekeep MCP server', () => {
   });
 
   it('reports configuration problems as tool errors without leaking secrets', async () => {
-    const client = await connect();
+    const client = await connect({ [DRY_RUN_ENV]: 'shop/stonekeep.connector.yaml' });
     const r = await call(client, 'dry_run_delete', {
       subject: '1',
       connector: 'shop/stonekeep.connector.yaml',

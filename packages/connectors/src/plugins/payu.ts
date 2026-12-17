@@ -1,15 +1,21 @@
+import { createHash } from 'node:crypto';
+import { StonekeepError } from '@stonekeep/core';
 import { z } from 'zod';
+import { payuCapabilities } from '../capabilities/payu.js';
+import { coverageOfFound, type ResourceCoverage } from '../coverage.js';
 import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema } from '../secrets.js';
 import {
   baseEntrySchema,
   identityColumnSchema,
   type PluginContext,
+  type ProviderAccount,
   type SaasConnector,
   type SaasOutcome,
   type SaasPlugin,
   type SubjectIdentity,
 } from '../types.js';
+import { TEST_DATA } from './shared.js';
 
 /**
  * PayU (Poland) connector, https://developers.payu.com/europe/.
@@ -18,7 +24,14 @@ import {
  * Both calls need a `trusted_merchant` OAuth token issued for the customer's e-mail and
  * `ext_customer_id`, so both identities must be mapped. Orders and payments are NOT touched:
  * PayU and the merchant must keep them as accounting records. BLIK tokens cannot be deleted
- * through this API (PayU limitation) and are reported as retained.
+ * through this API (PayU limitation): they are reported as retained and as a manual step.
+ *
+ * Docs checked 2026-12-15:
+ * https://developers.payu.com/europe/docs/payment-solutions/cards/tokenization/retrieve-and-delete-token/
+ * (`cardTokens` is an empty array when there are no tokens; `blikTokens` cannot be deleted) and
+ * https://developers.payu.com/europe/api/ (404 is not documented for either call). The deletion of a
+ * token answers 204 with no body (same page, checked 2026-12-17); PayU puts errors into
+ * `status.statusCode`, so a 200 is not a confirmation.
  */
 export const payuConfigSchema = z
   .object({
@@ -50,10 +63,46 @@ const RETENTION_REASON =
 interface PayuToken {
   access_token?: string;
 }
-interface PayuMethods {
-  cardTokens?: { value?: string }[];
-  blikTokens?: unknown[];
+
+/**
+ * Tokens of one kind from a `paymethods` response. `recognised` is false when the response does not
+ * have the documented shape; the list may then be incomplete and must not be read as "no tokens".
+ */
+function readTokens(
+  status: number,
+  body: unknown,
+  key: 'cardTokens' | 'blikTokens',
+): { count: number; values: string[]; recognised: boolean } {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const code = (b.status as { statusCode?: unknown } | null | undefined)?.statusCode;
+  const raw = b[key];
+  if (!Array.isArray(raw)) return { count: 0, values: [], recognised: false };
+  const values = raw.flatMap((t: unknown) => {
+    const value = (t as { value?: unknown } | null | undefined)?.value;
+    return typeof value === 'string' && value !== '' ? [value] : [];
+  });
+  return {
+    count: raw.length,
+    values,
+    recognised:
+      status === 200 && (code === undefined || code === 'SUCCESS') && values.length === raw.length,
+  };
 }
+
+const notMeasured = (resource: string, count: number | null): ResourceCoverage => ({
+  resource,
+  state: 'unknown',
+  reason: 'not_measured',
+  count,
+});
+
+/** The connector never touches orders and the API does not list them per customer. */
+const ORDER_COVERAGE: ResourceCoverage = {
+  resource: 'order',
+  state: 'retained',
+  reason: 'kept_by_rule',
+  count: null,
+};
 
 function payuErrorCode(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
@@ -66,6 +115,7 @@ class PayuConnector implements SaasConnector {
   readonly name: string;
   readonly identityColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
+  private readonly environment: PayuConfig['environment'];
 
   constructor(
     config: PayuConfig,
@@ -74,6 +124,7 @@ class PayuConnector implements SaasConnector {
     ctx: PluginContext,
   ) {
     this.name = config.name ?? 'payu';
+    this.environment = config.environment;
     this.identityColumns = {
       email: config.identity.email.column,
       extCustomerId: config.identity.extCustomerId.column,
@@ -92,7 +143,7 @@ class PayuConnector implements SaasConnector {
 
   /** Client-credentials token: proves the POS credentials without touching any customer. */
   async verifyCredentials(): Promise<void> {
-    const r = await this.http.request<PayuToken>({
+    const r = await this.http.request<PayuToken | undefined>({
       method: 'POST',
       path: '/pl/standard/user/oauth/authorize',
       form: {
@@ -103,11 +154,25 @@ class PayuConnector implements SaasConnector {
       idempotent: true,
       noAuth: true,
     });
-    if (!r.body.access_token) throw new Error('payu: no access token in the response');
+    if (!r.body?.access_token) throw this.noToken();
+  }
+
+  private noToken(): StonekeepError {
+    return new StonekeepError('IO', `${this.name}: no access token in the response`);
+  }
+
+  /**
+   * PayU has no call that names the shop. The login works for one point of sale only, so its number
+   * is the account. Shown in part: it comes from a secret reference.
+   */
+  async account(): Promise<ProviderAccount> {
+    await this.verifyCredentials();
+    const mark = createHash('sha256').update(this.clientId).digest('hex').slice(0, 8);
+    return { id: `${this.environment}/pos-${this.clientId.slice(-3)}-${mark}` };
   }
 
   private async customerToken(identity: SubjectIdentity): Promise<string> {
-    const r = await this.http.request<PayuToken>({
+    const r = await this.http.request<PayuToken | undefined>({
       method: 'POST',
       path: '/pl/standard/user/oauth/authorize',
       form: {
@@ -120,7 +185,7 @@ class PayuConnector implements SaasConnector {
       idempotent: true,
       noAuth: true,
     });
-    if (!r.body.access_token) throw new Error('payu: no access token in the response');
+    if (!r.body?.access_token) throw this.noToken();
     return r.body.access_token;
   }
 
@@ -134,46 +199,91 @@ class PayuConnector implements SaasConnector {
         status: 'skipped',
         steps: [],
         retained: [],
+        coverage: [
+          ...['card_token', 'blik_token'].map((resource): ResourceCoverage => ({
+            resource,
+            state: 'missing_identifier',
+            reason: 'identifier_not_available',
+            count: null,
+          })),
+          ORDER_COVERAGE,
+        ],
         note: 'PayU needs both the e-mail and the extCustomerId of the subject',
       };
     }
     const bearer = { authorization: `Bearer ${await this.customerToken(identity)}` };
-    const methods = await this.http.request<PayuMethods>({
+    const methods = await this.http.request({
       method: 'GET',
       path: '/api/v2_1/paymethods',
       headers: { ...bearer, 'cache-control': 'no-cache' },
       allowStatus: [404],
     });
-    // A 404 answers without a body: treat it as "no stored methods".
-    const payMethods = (methods.body as PayuMethods | undefined) ?? {};
-    const tokens = (payMethods.cardTokens ?? []).flatMap((t) => (t.value ? [t.value] : []));
+    // PayU does not document a 404 here, so it proves nothing about stored tokens (a wrong address
+    // answers the same way). It does not fail the run, but the coverage is `unknown`.
+    const cards = readTokens(methods.status, methods.body, 'cardTokens');
+    const blik = readTokens(methods.status, methods.body, 'blikTokens');
+    const tokens = cards.values;
+    let unconfirmed = 0;
     if (!dryRun) {
       for (const token of tokens) {
-        await this.http.request({
+        const r = await this.http.request({
           method: 'DELETE',
           path: '/api/v2_1/tokens/{token}',
           params: { token },
           headers: { ...bearer, 'cache-control': 'no-cache' },
           allowStatus: [404],
+          proves: ({ status }) => status === 204,
         });
+        // The token was listed a moment ago and 404 is not documented: not a confirmation. If it is
+        // really gone, the next run finds an empty list.
+        if (r.status === 404) unconfirmed++;
       }
     }
-    const blik = payMethods.blikTokens?.length ?? 0;
+    const confirmed = tokens.length - unconfirmed;
+    const coverage: ResourceCoverage[] = [];
+    if (confirmed > 0 || (cards.recognised && unconfirmed === 0))
+      coverage.push(coverageOfFound('card_token', confirmed, dryRun));
+    if (!cards.recognised) coverage.push(notMeasured('card_token', null));
+    else if (unconfirmed > 0) coverage.push(notMeasured('card_token', unconfirmed));
+    if (blik.count > 0)
+      // Not `retained`: nobody decided to keep them, the API just cannot remove them.
+      coverage.push({
+        resource: 'blik_token',
+        state: 'manual_required',
+        reason: 'not_supported_by_api',
+        count: blik.count,
+      });
+    else
+      coverage.push(
+        blik.recognised
+          ? coverageOfFound('blik_token', 0, dryRun)
+          : notMeasured('blik_token', null),
+      );
+    coverage.push(ORDER_COVERAGE);
+    if (this.environment === 'sandbox') coverage.push(TEST_DATA);
     return {
       status: 'succeeded',
-      steps: [{ action: 'delete', resource: 'card_token', count: tokens.length }],
+      steps: [
+        {
+          action: 'delete',
+          resource: 'card_token',
+          count: tokens.length,
+          ...(cards.recognised ? {} : { countKnown: false }),
+        },
+      ],
       retained: [
-        { resource: 'order', count: 0, reason: RETENTION_REASON },
-        ...(blik > 0
+        { resource: 'order', count: 0, countKnown: false, reason: RETENTION_REASON },
+        ...(blik.count > 0
           ? [
               {
                 resource: 'blik_token',
-                count: blik,
+                count: blik.count,
                 reason: 'PayU does not allow deleting BLIK tokens through the API',
               },
             ]
           : []),
       ],
+      coverage,
       note: 'order count is not available through the PayU API',
     };
   }
@@ -183,6 +293,7 @@ export const payuPlugin: SaasPlugin<PayuConfig> = {
   type: 'payu',
   description: 'PayU (PL): delete stored card tokens, retain orders and payments',
   configSchema: payuConfigSchema,
+  capabilities: payuCapabilities,
   async create(config, ctx) {
     const id = await ctx.secrets.resolve(config.clientId);
     const secret = await ctx.secrets.resolve(config.clientSecret);

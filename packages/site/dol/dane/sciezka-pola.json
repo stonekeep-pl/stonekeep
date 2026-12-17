@@ -1,0 +1,660 @@
+{
+  "wersja": "0.9.0",
+  "pola": [
+    {
+      "id": "users.pesel",
+      "tabela": "users",
+      "kolumna": "pesel",
+      "kategoria": "government_id",
+      "regula": "cee-government-id",
+      "pewnosc": 0.97,
+      "lokalizacja": {
+        "file": "migrations/002_pesel.sql",
+        "line": 1
+      },
+      "zrodlo": "  government_id  users.pesel              migrations/002_pesel.sql:1  (cee-government-id, 0.97)",
+      "etapy": {
+        "znajdz": {
+          "nazwa": "Znajdź",
+          "wejscie": {
+            "plik": "migrations/002_pesel.sql",
+            "wiersz": 1,
+            "tresc": "ALTER TABLE users ADD COLUMN pesel text;",
+            "opis": "Nowa migracja w pull requeście. Kolumna jest w wierszu 1."
+          },
+          "polecenie": "npx @stonekeep/cli check",
+          "wyjscia": [
+            {
+              "krok": "check-fail",
+              "polecenie": "npx @stonekeep/cli check",
+              "kod": 1,
+              "linie": [
+                "FAIL  Stonekeep check: 1 unmapped personal data field",
+                "  government_id  users.pesel  migrations/002_pesel.sql:1  (cee-government-id, 0.97)"
+              ]
+            },
+            {
+              "krok": "scan-fix",
+              "polecenie": "npx @stonekeep/cli scan",
+              "kod": 0,
+              "linie": [
+                "  government_id  users.pesel              migrations/002_pesel.sql:1  (cee-government-id, 0.97)",
+                "Wrote stonekeep-datamap.json"
+              ]
+            },
+            {
+              "krok": "check-ok-2",
+              "polecenie": "npx @stonekeep/cli check",
+              "kod": 0,
+              "linie": [
+                "OK    Stonekeep check: 4 personal data fields detected, all mapped (2 files scanned)"
+              ]
+            }
+          ],
+          "zmiana": {
+            "opis": "Wpis w mapie przybywa dopiero po scan. Check go nie dopisuje.",
+            "wpisMapy": {
+              "id": "users.pesel",
+              "entity": "users",
+              "field": "pesel",
+              "category": "government_id",
+              "rule": "cee-government-id",
+              "confidence": 0.97,
+              "source": "sql",
+              "location": {
+                "file": "migrations/002_pesel.sql",
+                "line": 1
+              }
+            },
+            "plikZmieniony": "stonekeep-datamap.json"
+          },
+          "kto": "Decyzja, czy to dane osobowe i czy są potrzebne",
+          "zostaje": "Wpis w stonekeep-datamap.json w repozytorium i jego zmiana w historii git.",
+          "uwaga": null
+        },
+        "wykonaj": {
+          "nazwa": "Wykonaj",
+          "wejscie": {
+            "opis": "Osoba nr 1 prosi o swoje dane i o usunięcie. Klucz osoby jest w zmiennej KLIENT, baza w STONEKEEP_DATABASE_URL.",
+            "connector": {
+              "bez": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\n",
+              "zRegula": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\ntables:\n  orders:\n    retain:\n      reason: Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład)\n      reference: null\n      anonymize: [delivery_address]\n"
+            }
+          },
+          "kroki": [
+            {
+              "krok": "export",
+              "polecenie": "npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip",
+              "kod": 0,
+              "linie": [
+                "  users   1 row"
+              ],
+              "wynik": {
+                "plik": "data/users.json",
+                "kolumny": [
+                  "id",
+                  "email",
+                  "full_name",
+                  "pesel"
+                ],
+                "maPole": true,
+                "wartoscPrzykladowa": "00000000001"
+              }
+            },
+            {
+              "krok": "delete-plan",
+              "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT",
+              "kod": 0,
+              "linie": [
+                "  delete     users   1 row",
+                "DRY RUN: nothing was changed. Re-run with --apply to execute."
+              ]
+            },
+            {
+              "krok": "delete-apply",
+              "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT --connector z-regula.yaml --apply",
+              "kod": 0,
+              "linie": [
+                "  delete     users   1 row",
+                "Done: 2 rows affected in one transaction."
+              ]
+            }
+          ],
+          "zmiana": {
+            "opis": "Wiersz osoby znika z tabeli users i razem z nim pesel. Plan mówi o wierszach, nie o kolumnach.",
+            "przed": "00000000001",
+            "po": "brak wiersza (osoba 1 usunięta z tabeli users)",
+            "kontrola": true
+          },
+          "kto": "Człowiek uruchamia --apply, po zrobieniu kopii zapasowej. Program tylko pokazuje plan.",
+          "zostaje": [
+            "Przed prawdziwym usunięciem zrób kopię zapasową.",
+            "Plik kopia.zip z danymi osoby, który zrobił eksport.",
+            "Program do faktur, kopie zapasowe, papier"
+          ]
+        },
+        "slad": {
+          "nazwa": "Zostaw ślad",
+          "polecenia": [
+            "npx @stonekeep/cli ropa -o rejestr-czynnosci.md",
+            "npx @stonekeep/cli dokumenty",
+            "npx @stonekeep/cli porady"
+          ],
+          "wyjscia": [
+            {
+              "krok": "ropa",
+              "plik": "rejestr-czynnosci.md",
+              "linie": [
+                "| (c) Kategorie danych osobowych | Dane kontaktowe (e-mail, telefon)<br>Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)<br>Dane identyfikacyjne (imię, nazwisko, login)<br>Dane adresowe i lokalizacyjne |",
+                "| Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty) | `users.pesel` |"
+              ]
+            },
+            {
+              "krok": "dokumenty",
+              "plik": "rodo/upowaznienie-do-przetwarzania.md",
+              "wystepujeW": [
+                "rodo/upowaznienie-do-przetwarzania.md"
+              ],
+              "kategoria": "Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)"
+            }
+          ],
+          "zmiana": "Pole stoi w załączniku rejestru czynności pod swoją kategorią. Cel, podstawę prawną i okres wpisujesz Ty.",
+          "kto": "Cele, podstawy prawne i okresy przechowywania wpisujesz Ty, a program pokazuje luki.",
+          "zostaje": [
+            "Plik rejestr-czynnosci.md i folder rodo/ w repozytorium.",
+            "W 0.9.0 ślad po usunięciu osoby to tylko wyjście w terminalu. Zapisz je sam."
+          ],
+          "porada": {
+            "krok": "porady-2",
+            "linie": [
+              "2. [ŚREDNI] Przechowujesz numery identyfikacyjne (PESEL, NIP, dowód)",
+              "   Pola: users.pesel. Numer PESEL jednoznacznie identyfikuje osobę i ułatwia kradzież tożsamości. Zbieraj go tylko wtedy, gdy wymaga tego przepis lub umowa (zasada minimalizacji).",
+              "   Podstawa: art. 5 ust. 1 lit. c RODO, art. 32 RODO, art. 87 RODO"
+            ],
+            "opis": "Dopiero wpis w mapie uruchamia poradę o numerach identyfikacyjnych."
+          }
+        }
+      }
+    },
+    {
+      "id": "users.email",
+      "tabela": "users",
+      "kolumna": "email",
+      "kategoria": "contact",
+      "regula": "email",
+      "pewnosc": 0.95,
+      "lokalizacja": {
+        "file": "migrations/001_start.sql",
+        "line": 3
+      },
+      "zrodlo": "  contact   users.email              migrations/001_start.sql:3  (email, 0.95)",
+      "etapy": {
+        "znajdz": {
+          "nazwa": "Znajdź",
+          "wejscie": {
+            "plik": "migrations/001_start.sql",
+            "wiersz": 3,
+            "tresc": "  email text NOT NULL,",
+            "opis": "Migracja z początku projektu. Pole jest w mapie od pierwszego init."
+          },
+          "polecenie": "npx @stonekeep/cli scan --dry-run",
+          "wyjscia": [
+            {
+              "krok": "scan-dry",
+              "polecenie": "npx @stonekeep/cli scan --dry-run",
+              "kod": 0,
+              "linie": [
+                "  contact   users.email              migrations/001_start.sql:3  (email, 0.95)"
+              ]
+            },
+            {
+              "krok": "check-ok-1",
+              "polecenie": "npx @stonekeep/cli check",
+              "kod": 0,
+              "linie": [
+                "OK    Stonekeep check: 3 personal data fields detected, all mapped (1 files scanned)"
+              ]
+            }
+          ],
+          "zmiana": {
+            "opis": "Wpis powstał przy init. Kolejne scan i check niczego w nim nie zmieniają.",
+            "wpisMapy": {
+              "id": "users.email",
+              "entity": "users",
+              "field": "email",
+              "category": "contact",
+              "rule": "email",
+              "confidence": 0.95,
+              "source": "sql",
+              "location": {
+                "file": "migrations/001_start.sql",
+                "line": 3
+              }
+            },
+            "plikZmieniony": "stonekeep-datamap.json"
+          },
+          "kto": "Człowiek przegląda mapę po init. Klasyfikacja zgaduje po nazwach.",
+          "zostaje": "Wpis w stonekeep-datamap.json w repozytorium i jego zmiana w historii git.",
+          "uwaga": "To pole ma wpis w mapie, więc check go nie wypisuje."
+        },
+        "wykonaj": {
+          "nazwa": "Wykonaj",
+          "wejscie": {
+            "opis": "Osoba nr 1 prosi o swoje dane i o usunięcie. Klucz osoby jest w zmiennej KLIENT, baza w STONEKEEP_DATABASE_URL.",
+            "connector": {
+              "bez": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\n",
+              "zRegula": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\ntables:\n  orders:\n    retain:\n      reason: Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład)\n      reference: null\n      anonymize: [delivery_address]\n"
+            }
+          },
+          "kroki": [
+            {
+              "krok": "export",
+              "polecenie": "npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip",
+              "kod": 0,
+              "linie": [
+                "  users   1 row"
+              ],
+              "wynik": {
+                "plik": "data/users.json",
+                "kolumny": [
+                  "id",
+                  "email",
+                  "full_name",
+                  "pesel"
+                ],
+                "maPole": true,
+                "wartoscPrzykladowa": "ewa.testowa@example.test"
+              }
+            },
+            {
+              "krok": "delete-plan",
+              "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT",
+              "kod": 0,
+              "linie": [
+                "  delete     users   1 row",
+                "DRY RUN: nothing was changed. Re-run with --apply to execute."
+              ]
+            },
+            {
+              "krok": "delete-apply",
+              "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT --connector z-regula.yaml --apply",
+              "kod": 0,
+              "linie": [
+                "  delete     users   1 row",
+                "Done: 2 rows affected in one transaction."
+              ]
+            }
+          ],
+          "zmiana": {
+            "opis": "Wiersz osoby znika z tabeli users i razem z nim email. Plan mówi o wierszach, nie o kolumnach.",
+            "przed": "ewa.testowa@example.test",
+            "po": "brak wiersza (osoba 1 usunięta z tabeli users)",
+            "kontrola": true
+          },
+          "kto": "Człowiek uruchamia --apply, po zrobieniu kopii zapasowej. Program tylko pokazuje plan.",
+          "zostaje": [
+            "Przed prawdziwym usunięciem zrób kopię zapasową.",
+            "Plik kopia.zip z danymi osoby, który zrobił eksport.",
+            "Program do faktur, kopie zapasowe, papier"
+          ]
+        },
+        "slad": {
+          "nazwa": "Zostaw ślad",
+          "polecenia": [
+            "npx @stonekeep/cli ropa -o rejestr-czynnosci.md",
+            "npx @stonekeep/cli dokumenty",
+            "npx @stonekeep/cli porady"
+          ],
+          "wyjscia": [
+            {
+              "krok": "ropa",
+              "plik": "rejestr-czynnosci.md",
+              "linie": [
+                "| (c) Kategorie danych osobowych | Dane kontaktowe (e-mail, telefon)<br>Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)<br>Dane identyfikacyjne (imię, nazwisko, login)<br>Dane adresowe i lokalizacyjne |",
+                "| Dane kontaktowe (e-mail, telefon) | `users.email` |"
+              ]
+            },
+            {
+              "krok": "dokumenty",
+              "plik": "rodo/upowaznienie-do-przetwarzania.md",
+              "wystepujeW": [
+                "rodo/upowaznienie-do-przetwarzania.md"
+              ],
+              "kategoria": "Dane kontaktowe (e-mail, telefon)"
+            }
+          ],
+          "zmiana": "Pole stoi w załączniku rejestru czynności pod swoją kategorią. Cel, podstawę prawną i okres wpisujesz Ty.",
+          "kto": "Cele, podstawy prawne i okresy przechowywania wpisujesz Ty, a program pokazuje luki.",
+          "zostaje": [
+            "Plik rejestr-czynnosci.md i folder rodo/ w repozytorium.",
+            "W 0.9.0 ślad po usunięciu osoby to tylko wyjście w terminalu. Zapisz je sam."
+          ],
+          "porada": null
+        }
+      }
+    },
+    {
+      "id": "users.full_name",
+      "tabela": "users",
+      "kolumna": "full_name",
+      "kategoria": "identity",
+      "regula": "person-name",
+      "pewnosc": 0.9,
+      "lokalizacja": {
+        "file": "migrations/001_start.sql",
+        "line": 4
+      },
+      "zrodlo": "  identity  users.full_name          migrations/001_start.sql:4  (person-name, 0.90)",
+      "etapy": {
+        "znajdz": {
+          "nazwa": "Znajdź",
+          "wejscie": {
+            "plik": "migrations/001_start.sql",
+            "wiersz": 4,
+            "tresc": "  full_name text",
+            "opis": "Migracja z początku projektu. Pole jest w mapie od pierwszego init."
+          },
+          "polecenie": "npx @stonekeep/cli scan --dry-run",
+          "wyjscia": [
+            {
+              "krok": "scan-dry",
+              "polecenie": "npx @stonekeep/cli scan --dry-run",
+              "kod": 0,
+              "linie": [
+                "  identity  users.full_name          migrations/001_start.sql:4  (person-name, 0.90)"
+              ]
+            },
+            {
+              "krok": "check-ok-1",
+              "polecenie": "npx @stonekeep/cli check",
+              "kod": 0,
+              "linie": [
+                "OK    Stonekeep check: 3 personal data fields detected, all mapped (1 files scanned)"
+              ]
+            }
+          ],
+          "zmiana": {
+            "opis": "Wpis powstał przy init. Kolejne scan i check niczego w nim nie zmieniają.",
+            "wpisMapy": {
+              "id": "users.full_name",
+              "entity": "users",
+              "field": "full_name",
+              "category": "identity",
+              "rule": "person-name",
+              "confidence": 0.9,
+              "source": "sql",
+              "location": {
+                "file": "migrations/001_start.sql",
+                "line": 4
+              }
+            },
+            "plikZmieniony": "stonekeep-datamap.json"
+          },
+          "kto": "Człowiek przegląda mapę po init. Klasyfikacja zgaduje po nazwach.",
+          "zostaje": "Wpis w stonekeep-datamap.json w repozytorium i jego zmiana w historii git.",
+          "uwaga": "To pole ma wpis w mapie, więc check go nie wypisuje."
+        },
+        "wykonaj": {
+          "nazwa": "Wykonaj",
+          "wejscie": {
+            "opis": "Osoba nr 1 prosi o swoje dane i o usunięcie. Klucz osoby jest w zmiennej KLIENT, baza w STONEKEEP_DATABASE_URL.",
+            "connector": {
+              "bez": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\n",
+              "zRegula": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\ntables:\n  orders:\n    retain:\n      reason: Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład)\n      reference: null\n      anonymize: [delivery_address]\n"
+            }
+          },
+          "kroki": [
+            {
+              "krok": "export",
+              "polecenie": "npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip",
+              "kod": 0,
+              "linie": [
+                "  users   1 row"
+              ],
+              "wynik": {
+                "plik": "data/users.json",
+                "kolumny": [
+                  "id",
+                  "email",
+                  "full_name",
+                  "pesel"
+                ],
+                "maPole": true,
+                "wartoscPrzykladowa": "Ewa Testowa"
+              }
+            },
+            {
+              "krok": "delete-plan",
+              "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT",
+              "kod": 0,
+              "linie": [
+                "  delete     users   1 row",
+                "DRY RUN: nothing was changed. Re-run with --apply to execute."
+              ]
+            },
+            {
+              "krok": "delete-apply",
+              "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT --connector z-regula.yaml --apply",
+              "kod": 0,
+              "linie": [
+                "  delete     users   1 row",
+                "Done: 2 rows affected in one transaction."
+              ]
+            }
+          ],
+          "zmiana": {
+            "opis": "Wiersz osoby znika z tabeli users i razem z nim full_name. Plan mówi o wierszach, nie o kolumnach.",
+            "przed": "Ewa Testowa",
+            "po": "brak wiersza (osoba 1 usunięta z tabeli users)",
+            "kontrola": true
+          },
+          "kto": "Człowiek uruchamia --apply, po zrobieniu kopii zapasowej. Program tylko pokazuje plan.",
+          "zostaje": [
+            "Przed prawdziwym usunięciem zrób kopię zapasową.",
+            "Plik kopia.zip z danymi osoby, który zrobił eksport.",
+            "Program do faktur, kopie zapasowe, papier"
+          ]
+        },
+        "slad": {
+          "nazwa": "Zostaw ślad",
+          "polecenia": [
+            "npx @stonekeep/cli ropa -o rejestr-czynnosci.md",
+            "npx @stonekeep/cli dokumenty",
+            "npx @stonekeep/cli porady"
+          ],
+          "wyjscia": [
+            {
+              "krok": "ropa",
+              "plik": "rejestr-czynnosci.md",
+              "linie": [
+                "| (c) Kategorie danych osobowych | Dane kontaktowe (e-mail, telefon)<br>Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)<br>Dane identyfikacyjne (imię, nazwisko, login)<br>Dane adresowe i lokalizacyjne |",
+                "| Dane identyfikacyjne (imię, nazwisko, login) | `users.full_name` |"
+              ]
+            },
+            {
+              "krok": "dokumenty",
+              "plik": "rodo/upowaznienie-do-przetwarzania.md",
+              "wystepujeW": [
+                "rodo/upowaznienie-do-przetwarzania.md"
+              ],
+              "kategoria": "Dane identyfikacyjne (imię, nazwisko, login)"
+            }
+          ],
+          "zmiana": "Pole stoi w załączniku rejestru czynności pod swoją kategorią. Cel, podstawę prawną i okres wpisujesz Ty.",
+          "kto": "Cele, podstawy prawne i okresy przechowywania wpisujesz Ty, a program pokazuje luki.",
+          "zostaje": [
+            "Plik rejestr-czynnosci.md i folder rodo/ w repozytorium.",
+            "W 0.9.0 ślad po usunięciu osoby to tylko wyjście w terminalu. Zapisz je sam."
+          ],
+          "porada": null
+        }
+      }
+    },
+    {
+      "id": "orders.delivery_address",
+      "tabela": "orders",
+      "kolumna": "delivery_address",
+      "kategoria": "location",
+      "regula": "postal-address",
+      "pewnosc": 0.85,
+      "lokalizacja": {
+        "file": "migrations/001_start.sql",
+        "line": 9
+      },
+      "zrodlo": "  location  orders.delivery_address  migrations/001_start.sql:9  (postal-address, 0.85)",
+      "etapy": {
+        "znajdz": {
+          "nazwa": "Znajdź",
+          "wejscie": {
+            "plik": "migrations/001_start.sql",
+            "wiersz": 9,
+            "tresc": "  delivery_address text",
+            "opis": "Migracja z początku projektu. Pole jest w mapie od pierwszego init."
+          },
+          "polecenie": "npx @stonekeep/cli scan --dry-run",
+          "wyjscia": [
+            {
+              "krok": "scan-dry",
+              "polecenie": "npx @stonekeep/cli scan --dry-run",
+              "kod": 0,
+              "linie": [
+                "  location  orders.delivery_address  migrations/001_start.sql:9  (postal-address, 0.85)"
+              ]
+            },
+            {
+              "krok": "check-ok-1",
+              "polecenie": "npx @stonekeep/cli check",
+              "kod": 0,
+              "linie": [
+                "OK    Stonekeep check: 3 personal data fields detected, all mapped (1 files scanned)"
+              ]
+            }
+          ],
+          "zmiana": {
+            "opis": "Wpis powstał przy init. Kolejne scan i check niczego w nim nie zmieniają.",
+            "wpisMapy": {
+              "id": "orders.delivery_address",
+              "entity": "orders",
+              "field": "delivery_address",
+              "category": "location",
+              "rule": "postal-address",
+              "confidence": 0.85,
+              "source": "sql",
+              "location": {
+                "file": "migrations/001_start.sql",
+                "line": 9
+              }
+            },
+            "plikZmieniony": "stonekeep-datamap.json"
+          },
+          "kto": "Człowiek przegląda mapę po init. Klasyfikacja zgaduje po nazwach.",
+          "zostaje": "Wpis w stonekeep-datamap.json w repozytorium i jego zmiana w historii git.",
+          "uwaga": "To pole ma wpis w mapie, więc check go nie wypisuje."
+        },
+        "wykonaj": {
+          "nazwa": "Wykonaj",
+          "wejscie": {
+            "opis": "Osoba nr 1 prosi o swoje dane i o usunięcie. Klucz osoby jest w zmiennej KLIENT, baza w STONEKEEP_DATABASE_URL.",
+            "connector": {
+              "bez": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\n",
+              "zRegula": "version: 1\nconnector: postgres\nconnection:\n  urlEnv: STONEKEEP_DATABASE_URL\n  schema: public\nsubject:\n  table: users\n  key: id\ndatamap: stonekeep-datamap.json\ntables:\n  orders:\n    retain:\n      reason: Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład)\n      reference: null\n      anonymize: [delivery_address]\n"
+            }
+          },
+          "kroki": [
+            {
+              "krok": "export",
+              "polecenie": "npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip",
+              "kod": 0,
+              "linie": [
+                "  orders  1 row"
+              ],
+              "wynik": {
+                "plik": "data/orders.json",
+                "kolumny": [
+                  "id",
+                  "user_id",
+                  "delivery_address"
+                ],
+                "maPole": true,
+                "wartoscPrzykladowa": "ul. Fikcyjna 1, 00-001 Wymyślin"
+              }
+            },
+            {
+              "krok": "delete-plan",
+              "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT",
+              "kod": 0,
+              "linie": [
+                "  delete     orders  1 row",
+                "DRY RUN: nothing was changed. Re-run with --apply to execute."
+              ],
+              "opis": "Bez reguły: zamówienie znika razem z osobą."
+            },
+            {
+              "krok": "delete-plan-regula",
+              "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT --connector z-regula.yaml",
+              "kod": 0,
+              "linie": [
+                "  retain     orders  1 row      [user_id, delivery_address]  (Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład))",
+                "DRY RUN: nothing was changed. Re-run with --apply to execute."
+              ],
+              "opis": "Z regułą właściciela: wiersz zostaje, a user_id i delivery_address są czyszczone."
+            },
+            {
+              "krok": "delete-apply",
+              "polecenie": "npx @stonekeep/cli delete --subject-env KLIENT --connector z-regula.yaml --apply",
+              "kod": 0,
+              "linie": [
+                "  retain     orders  1 row      [user_id, delivery_address]  (Zamówienie zostaje jako dowód sprzedaży (decyzja właściciela sklepu, przykład))",
+                "Done: 2 rows affected in one transaction."
+              ]
+            }
+          ],
+          "zmiana": {
+            "opis": "Wiersz zamówienia zostaje. Adres dostawy i powiązanie z osobą są puste.",
+            "przed": "ul. Fikcyjna 1, 00-001 Wymyślin",
+            "po": null,
+            "kontrola": true
+          },
+          "kto": "Właściciel zapisuje regułę zachowania razem z powodem. Program nie wie, że zamówienie ma zostać, i nie ocenia powodu.",
+          "zostaje": [
+            "Wiersz zamówienia bez imienia i adresu. Jak długo i na jakiej podstawie, decyduje właściciel.",
+            "Co zachować, jak długo i na jakiej podstawie"
+          ]
+        },
+        "slad": {
+          "nazwa": "Zostaw ślad",
+          "polecenia": [
+            "npx @stonekeep/cli ropa -o rejestr-czynnosci.md",
+            "npx @stonekeep/cli dokumenty",
+            "npx @stonekeep/cli porady"
+          ],
+          "wyjscia": [
+            {
+              "krok": "ropa",
+              "plik": "rejestr-czynnosci.md",
+              "linie": [
+                "| (c) Kategorie danych osobowych | Dane kontaktowe (e-mail, telefon)<br>Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)<br>Dane identyfikacyjne (imię, nazwisko, login)<br>Dane adresowe i lokalizacyjne |",
+                "| Dane adresowe i lokalizacyjne | `orders.delivery_address` |"
+              ]
+            },
+            {
+              "krok": "dokumenty",
+              "plik": "rodo/upowaznienie-do-przetwarzania.md",
+              "wystepujeW": [
+                "rodo/upowaznienie-do-przetwarzania.md"
+              ],
+              "kategoria": "Dane adresowe i lokalizacyjne"
+            }
+          ],
+          "zmiana": "Pole stoi w załączniku rejestru czynności pod swoją kategorią. Cel, podstawę prawną i okres wpisujesz Ty.",
+          "kto": "Cele, podstawy prawne i okresy przechowywania wpisujesz Ty, a program pokazuje luki.",
+          "zostaje": [
+            "Plik rejestr-czynnosci.md i folder rodo/ w repozytorium.",
+            "W 0.9.0 ślad po usunięciu osoby to tylko wyjście w terminalu. Zapisz je sam."
+          ],
+          "porada": null
+        }
+      }
+    }
+  ]
+}

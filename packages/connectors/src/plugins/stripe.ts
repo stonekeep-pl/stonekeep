@@ -1,18 +1,23 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { StonekeepError } from '@stonekeep/core';
 import { z } from 'zod';
+import { stripeCapabilities } from '../capabilities/stripe.js';
+import { coverageOfFound, type ResourceCoverage } from '../coverage.js';
 import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema } from '../secrets.js';
 import {
   baseEntrySchema,
   identityColumnSchema,
   type PluginContext,
+  type ProviderAccount,
   type SaasConnector,
   type SaasOutcome,
   type SaasPlugin,
   type SaasStep,
+  type ProviderBlock,
   type SubjectIdentity,
 } from '../types.js';
+import { TEST_DATA, emailForms, idList, open, unlessForbidden } from './shared.js';
 
 /**
  * Stripe connector (https://docs.stripe.com/api).
@@ -22,6 +27,17 @@ import {
  * modified: finalized invoices are immutable accounting records that must be
  * retained for tax purposes (they keep their own snapshot of the billing
  * details, which is the legally required part).
+ *
+ * The e-mail filter is case-sensitive (https://docs.stripe.com/api/customers/list) and guest
+ * payments have no Customer object (https://docs.stripe.com/payments/checkout/guest-customers),
+ * both checked 2026-12-15. So a search by e-mail never proves that everything was found; a search
+ * by customer id finds that customer only. Checkout makes a new customer per purchase, so more of
+ * them with the same e-mail are looked for, named and left alone: the address may be shared.
+ *
+ * Subscriptions, charges and PaymentIntents are read by customer and never changed
+ * (https://docs.stripe.com/api/subscriptions/list, https://docs.stripe.com/api/charges/list, checked
+ * 2026-12-17). An active subscription stops the run before the database: otherwise Stripe would go on
+ * charging somebody the shop can no longer identify.
  */
 export const stripeConfigSchema = z
   .object({
@@ -59,11 +75,42 @@ interface StripeObject {
   id: string;
   deleted?: boolean;
   metadata?: Record<string, string>;
+  email?: string | null;
+  livemode?: boolean;
+  /** Of a subscription. */
+  status?: string;
+  /** Of a charge. */
+  payment_intent?: unknown;
 }
-interface StripeList<T> {
-  data: T[];
+interface StripeList {
+  data: StripeObject[];
   has_more: boolean;
 }
+
+/** What one look at Stripe says about the person. */
+interface Found {
+  /** The customers to erase. */
+  targets: StripeObject[];
+  deletedInStripe: boolean;
+  /** More customers with the same e-mail. `null`: there was no address to look for. */
+  others: number | null;
+  /** Several customers fit the e-mail and nobody said which. Then `targets` is empty. */
+  undecided: number;
+}
+
+/** Nothing is charged any more under these. Every other status, also an unknown one, is active. */
+const ENDED: readonly unknown[] = ['canceled', 'incomplete_expired'];
+
+/**
+ * Stripe says this in the text of `resource_missing` when the id belongs to the other mode. The
+ * sentence is not part of the documented API, so it can only stop a run, never allow one.
+ */
+const OTHER_MODE = /similar object exists in (live|test) mode/i;
+
+/** Fields that are unset by the update. Stripe answers with the customer as it is afterwards. */
+const CLEARED = ['name', 'email', 'phone', 'description', 'address', 'shipping'] as const;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 function stripeErrorCode(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null || !('error' in body)) return undefined;
@@ -73,9 +120,35 @@ function stripeErrorCode(body: unknown): string | undefined {
   return safeCode(e.code) ?? safeCode(e.type);
 }
 
-/** Deterministic idempotency key: retries of the same logical write are de-duplicated by Stripe. */
-function idempotencyKey(...parts: string[]): string {
-  return `stonekeep-${createHash('sha256').update(parts.join('\u0000')).digest('hex').slice(0, 40)}`;
+/**
+ * Retries inside one run share a key, so Stripe applies the write once. `run` is random per run:
+ * Stripe replays the stored answer of a key for a day, even an error, and a later run must really
+ * write instead of receiving yesterday's answer.
+ */
+function idempotencyKey(run: string, ...parts: string[]): string {
+  return `stonekeep-${createHash('sha256')
+    .update([run, ...parts].join('\u0000'))
+    .digest('hex')
+    .slice(0, 40)}`;
+}
+
+const wrongModePl = (mode: string): string =>
+  mode === 'test'
+    ? 'Klucz Stripe jest testowy (sk_test), a klient zapisany przy tej osobie nie istnieje w danych testowych. ' +
+      'Prawdziwe dane tej osoby w Stripe zostałyby nietknięte. ' +
+      'Wpisz klucz produkcyjny (sk_live) i allowLiveMode: true w konfiguracji, a potem zrób próbę od nowa.'
+    : 'Klucz Stripe i dane klienta są z różnych trybów (testowy i produkcyjny). ' +
+      'To, co klucz pokazuje, nie dotyczy tej osoby, więc niczego nie zmieniono. ' +
+      'Sprawdź, czy klucz i baza są z tego samego środowiska.';
+
+class WrongMode extends StonekeepError {
+  readonly messagePl = wrongModePl('mixed');
+  constructor(connector: string) {
+    super(
+      'SAFETY',
+      `${connector}: the key and the records are not of the same mode (test and live)`,
+    );
+  }
 }
 
 class StripeConnector implements SaasConnector {
@@ -84,10 +157,12 @@ class StripeConnector implements SaasConnector {
   readonly identityColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
   private readonly config: StripeConfig;
+  private readonly keyMode: string;
 
   constructor(config: StripeConfig, apiKey: string, ctx: PluginContext) {
     this.config = config;
     this.name = config.name ?? 'stripe';
+    this.keyMode = apiKey.includes('_live_') ? 'live' : 'test';
     this.identityColumns = Object.fromEntries(
       Object.entries(config.identity).flatMap(([field, ref]) => (ref ? [[field, ref.column]] : [])),
     );
@@ -110,44 +185,200 @@ class StripeConnector implements SaasConnector {
     await this.http.request({ method: 'GET', path: '/v1/customers', query: { limit: 1 } });
   }
 
-  private async listAll<T extends StripeObject>(
+  /** Test data and live data can be behind one account id, so the mode of the key is part of it. */
+  async account(): Promise<ProviderAccount> {
+    const { body } = await this.http.request<
+      | {
+          id?: unknown;
+          settings?: { dashboard?: { display_name?: unknown } | null } | null;
+          business_profile?: { name?: unknown } | null;
+        }
+      | undefined
+    >({ method: 'GET', path: '/v1/account' });
+    const id = body?.id;
+    if (typeof id !== 'string' || !/^acct_[A-Za-z0-9]{1,64}$/.test(id))
+      throw new StonekeepError('IO', `${this.name}: GET /v1/account returned no account`);
+    const name = [body?.settings?.dashboard?.display_name, body?.business_profile?.name].find(
+      (n): n is string => typeof n === 'string' && n !== '',
+    );
+    return { id: `${id}/${this.keyMode}`, ...(name !== undefined ? { name } : {}) };
+  }
+
+  /** `complete` is false when Stripe has more records than were read. */
+  private async listPages(
     path: string,
     params: Record<string, string>,
     query: Record<string, string>,
-  ): Promise<T[]> {
-    const out: T[] = [];
+  ): Promise<{ items: StripeObject[]; complete: boolean }> {
+    const out: StripeObject[] = [];
     let startingAfter: string | undefined;
     for (let page = 0; page < MAX_PAGES; page++) {
-      const r = await this.http.request<StripeList<T>>({
+      const r = await this.http.request<Partial<StripeList> | undefined>({
         method: 'GET',
         path,
         params,
         query: { ...query, limit: 100, starting_after: startingAfter },
       });
-      out.push(...r.body.data);
-      const last = r.body.data.at(-1);
-      if (!r.body.has_more || last === undefined) break;
+      const body = r.body;
+      if (!Array.isArray(body?.data) || typeof body.has_more !== 'boolean')
+        throw new StonekeepError('IO', `${this.name}: GET ${path} returned an unexpected response`);
+      out.push(...body.data);
+      if (!body.has_more) return { items: out, complete: true };
+      const last = body.data.at(-1);
+      if (last === undefined) break;
       startingAfter = last.id;
     }
-    return out;
+    return { items: out, complete: false };
   }
 
-  private async findCustomers(identity: SubjectIdentity): Promise<StripeObject[]> {
-    if (identity.customerId) {
-      const r = await this.http.request<StripeObject>({
-        method: 'GET',
-        path: '/v1/customers/{id}',
-        params: { id: identity.customerId },
-        allowStatus: [404],
-      });
-      return r.status === 404 || r.body.deleted === true ? [] : [r.body];
+  /** Every record, or an error: acting on a part of the list would look like a finished job. */
+  private async listAll(
+    path: string,
+    params: Record<string, string>,
+    query: Record<string, string>,
+  ): Promise<StripeObject[]> {
+    const { items, complete } = await this.listPages(path, params, query);
+    if (!complete)
+      throw new StonekeepError(
+        'IO',
+        `${this.name}: GET ${path} returned an incomplete list (${items.length} records read)`,
+      );
+    return items;
+  }
+
+  /** The records are of the other mode than the key: whatever was found is not about this shop. */
+  private checkMode(objects: readonly StripeObject[]): void {
+    const live = this.keyMode === 'live';
+    if (objects.some((o) => typeof o.livemode === 'boolean' && o.livemode !== live))
+      throw new WrongMode(this.name);
+  }
+
+  private async getCustomer(id: string): Promise<StripeObject | undefined> {
+    const r = await this.http.request<StripeObject | undefined>({
+      method: 'GET',
+      path: '/v1/customers/{id}',
+      params: { id },
+      allowStatus: [404],
+    });
+    if (r.status === 404 && stripeErrorCode(r.body) === 'resource_missing') {
+      const error = (r.body as { error?: { message?: unknown } } | undefined)?.error;
+      if (typeof error?.message === 'string' && OTHER_MODE.test(error.message))
+        throw new WrongMode(this.name);
+      return undefined;
     }
-    if (identity.email) {
-      return (
-        await this.listAll<StripeObject>('/v1/customers', {}, { email: identity.email })
-      ).filter((c) => c.deleted !== true);
+    // Only `resource_missing` means "no such customer"; a wrong address or API version also answers
+    // 404. A 200 that is not this customer proves nothing either. Stop before any write.
+    if (r.status === 404 || r.body?.id !== id)
+      throw new StonekeepError(
+        'IO',
+        `${this.name}: GET /v1/customers/{id} returned an unexpected response`,
+      );
+    this.checkMode([r.body]);
+    return r.body;
+  }
+
+  private async findCustomers(identity: SubjectIdentity): Promise<Found> {
+    const own = identity.customerId ? await this.getCustomer(identity.customerId) : undefined;
+    const forms = emailForms(identity.email, own?.email);
+    const byEmail = new Map<string, StripeObject>();
+    for (const email of forms)
+      for (const c of await this.listAll('/v1/customers', {}, { email }))
+        if (c.deleted !== true) byEmail.set(c.id, c);
+    this.checkMode([...byEmail.values()]);
+
+    const targets = new Map<string, StripeObject>();
+    if (own && own.deleted !== true) targets.set(own.id, own);
+    // A person said that these are the same person too. They must be among what was found, so that
+    // a mistyped id cannot reach somebody else.
+    for (const id of idList(identity.otherCustomerIds)) {
+      const c = byEmail.get(id);
+      if (!c && !targets.has(id))
+        throw new StonekeepError(
+          'SAFETY',
+          `${this.name}: an id in otherCustomerIds is not a customer with the e-mail of this person`,
+        );
+      if (c) targets.set(id, c);
     }
-    return [];
+    const unsaid = !identity.customerId && targets.size === 0;
+    if (unsaid && byEmail.size === 1) for (const [id, c] of byEmail) targets.set(id, c);
+    return {
+      targets: [...targets.values()],
+      deletedInStripe: own?.deleted === true,
+      others:
+        forms.length === 0 ? null : [...byEmail.keys()].filter((id) => !targets.has(id)).length,
+      undecided: unsaid && byEmail.size > 1 ? byEmail.size : 0,
+    };
+  }
+
+  /** Subscriptions of one customer; undefined when the key may not read them. */
+  private async subscriptions(
+    customer: string,
+  ): Promise<{ active: number; ended: number; complete: boolean } | undefined> {
+    const list = await unlessForbidden(
+      this.listPages('/v1/subscriptions', {}, { customer, status: 'all' }),
+    );
+    if (!list) return undefined;
+    const ended = list.items.filter((x) => ENDED.includes(x.status)).length;
+    return { active: list.items.length - ended, ended, complete: list.complete };
+  }
+
+  /** Payments of one customer. A charge made by a PaymentIntent is the same payment. */
+  private async payments(
+    customer: string,
+  ): Promise<{ count: number; complete: boolean } | undefined> {
+    const intents = await unlessForbidden(this.listPages('/v1/payment_intents', {}, { customer }));
+    const charges = await unlessForbidden(this.listPages('/v1/charges', {}, { customer }));
+    if (!intents || !charges) return undefined;
+    const alone = charges.items.filter(
+      (c) => c.payment_intent === null || c.payment_intent === undefined,
+    );
+    return {
+      count: intents.items.length + alone.length,
+      complete: intents.complete && charges.complete,
+    };
+  }
+
+  async precheck(identity: SubjectIdentity): Promise<readonly ProviderBlock[]> {
+    if (!identity.customerId && !identity.email) return [];
+    let found: Found;
+    try {
+      found = await this.findCustomers(identity);
+    } catch (error) {
+      if (error instanceof WrongMode) return [{ code: 'wrong_mode', messagePl: error.messagePl }];
+      throw error;
+    }
+    if (found.undecided > 0)
+      return [
+        {
+          code: 'several_records',
+          messagePl:
+            `W Stripe jest ${found.undecided} klientów z adresem e-mail tej osoby. ` +
+            'Nie wiadomo, które konta należą do niej, więc żadnego nie zmieniono. ' +
+            'Sprawdź je w panelu Stripe (szukaj po adresie e-mail) i podaj numery należące do tej osoby: --saas-identity-env ' +
+            `${this.name}.otherCustomerIds=NAZWA_ZMIENNEJ (kilka oddziel przecinkiem).`,
+        },
+      ];
+    // The row says that this customer exists. The test data does not have it.
+    if (
+      this.keyMode === 'test' &&
+      identity.customerId &&
+      found.targets.length === 0 &&
+      !found.deletedInStripe
+    )
+      return [{ code: 'wrong_mode', messagePl: wrongModePl('test') }];
+    let active = 0;
+    for (const c of found.targets) active += (await this.subscriptions(c.id))?.active ?? 0;
+    return active === 0
+      ? []
+      : [
+          {
+            code: 'active_subscription',
+            messagePl:
+              `Ta osoba ma w Stripe aktywne subskrypcje (${active}). ` +
+              'Po usunięciu danych Stripe dalej pobierałby opłaty, a Ty nie wiedziałbyś już, od kogo. ' +
+              'Zakończ subskrypcje w panelu Stripe (od razu, nie na koniec okresu), a potem uruchom usuwanie ponownie.',
+          },
+        ];
   }
 
   async erase(
@@ -160,68 +391,128 @@ class StripeConnector implements SaasConnector {
         status: 'skipped',
         steps: [],
         retained: [],
+        coverage: [
+          {
+            resource: 'customer',
+            state: 'missing_identifier',
+            reason: 'identifier_not_available',
+            count: null,
+          },
+        ],
         note: 'no Stripe identity available for the subject',
       };
     }
-    const customers = await this.findCustomers(identity);
+    const found = await this.findCustomers(identity);
+    const { targets: customers, deletedInStripe } = found;
+    const coverage: ResourceCoverage[] = [];
+    if (found.undecided > 0) coverage.push(open('customer', 'several_records', found.undecided));
+    else if (customers.length > 0 || identity.customerId)
+      coverage.push(coverageOfFound('customer', customers.length, dryRun));
+    if (!identity.customerId)
+      coverage.push({
+        resource: 'customer',
+        state: 'unknown',
+        reason: 'search_not_conclusive',
+        count: null,
+      });
+    // With several candidates they are named above. Nobody was chosen, so there are no "others".
+    if (found.undecided === 0)
+      coverage.push(
+        found.others === null
+          ? open('other_customer', 'others_not_searched')
+          : found.others > 0
+            ? open('other_customer', 'other_records', found.others)
+            : coverageOfFound('other_customer', 0, dryRun),
+      );
+    coverage.push({
+      resource: 'guest_payment',
+      state: 'unknown',
+      reason: 'not_covered',
+      count: null,
+      cause: 'out_of_reach',
+    });
+    if (this.keyMode === 'test') coverage.push(TEST_DATA);
+    // Stripe keeps the history of a deleted customer; its invoices were not looked at.
+    if (deletedInStripe)
+      coverage.push({ resource: 'invoice', state: 'unknown', reason: 'not_measured', count: null });
     if (customers.length === 0) {
       return {
         status: 'succeeded',
         steps: [],
         retained: [],
-        note: 'no matching Stripe customer (already erased or never existed)',
+        coverage,
+        note:
+          found.undecided > 0
+            ? 'several Stripe customers have this e-mail; none was changed'
+            : 'no matching Stripe customer (already erased or never existed)',
       };
     }
 
-    let paymentMethods = 0;
-    let taxIds = 0;
+    // Read everything first, so that an incomplete list stops the run before any write.
     let invoices = 0;
+    let invoicesComplete = true;
+    const subs = { active: 0, ended: 0, complete: true, readable: true };
+    const paid = { count: 0, complete: true, readable: true };
+    const plans: { customer: StripeObject; pms: StripeObject[]; taxIds: StripeObject[] }[] = [];
     for (const customer of customers) {
-      // Count retained invoices (read-only; invoices are never modified).
-      invoices += (await this.listAll<StripeObject>('/v1/invoices', {}, { customer: customer.id }))
-        .length;
+      // Count retained invoices (read-only; invoices are never modified). An incomplete count does
+      // not stop the erasure, but it is not reported as a count.
+      const inv = await this.listPages('/v1/invoices', {}, { customer: customer.id });
+      invoices += inv.items.length;
+      invoicesComplete &&= inv.complete;
+      const sub = await this.subscriptions(customer.id);
+      subs.active += sub?.active ?? 0;
+      subs.ended += sub?.ended ?? 0;
+      subs.complete &&= sub?.complete ?? true;
+      subs.readable &&= sub !== undefined;
+      const pay = await this.payments(customer.id);
+      paid.count += pay?.count ?? 0;
+      paid.complete &&= pay?.complete ?? true;
+      paid.readable &&= pay !== undefined;
+      const params = { id: customer.id };
+      plans.push({
+        customer,
+        pms: this.config.detachPaymentMethods
+          ? await this.listAll('/v1/customers/{id}/payment_methods', params, {})
+          : [],
+        taxIds: this.config.deleteTaxIds
+          ? await this.listAll('/v1/customers/{id}/tax_ids', params, {})
+          : [],
+      });
+    }
+    const paymentMethods = plans.reduce((n, p) => n + p.pms.length, 0);
+    const taxIds = plans.reduce((n, p) => n + p.taxIds.length, 0);
 
-      if (this.config.detachPaymentMethods) {
-        const pms = await this.listAll<StripeObject>(
-          '/v1/customers/{id}/payment_methods',
-          { id: customer.id },
-          {},
-        );
-        paymentMethods += pms.length;
-        if (!dryRun) {
-          for (const pm of pms) {
-            await this.http.request({
-              method: 'POST',
-              path: '/v1/payment_methods/{id}/detach',
-              params: { id: pm.id },
-              headers: { 'idempotency-key': idempotencyKey(pm.id, 'detach') },
-              idempotent: true,
-              allowStatus: [404],
-            });
-          }
+    // A record listed a moment ago that now answers 404 was not removed by us, so it is not
+    // reported as done. The next run no longer finds it.
+    const run = randomUUID();
+    let pmsUnconfirmed = 0;
+    let taxIdsUnconfirmed = 0;
+    if (!dryRun) {
+      for (const { customer, pms, taxIds: ids } of plans) {
+        for (const pm of pms) {
+          const r = await this.http.request({
+            method: 'POST',
+            path: '/v1/payment_methods/{id}/detach',
+            params: { id: pm.id },
+            headers: { 'idempotency-key': idempotencyKey(run, pm.id, 'detach') },
+            idempotent: true,
+            allowStatus: [404],
+            // The payment method as it is now: attached to nobody.
+            proves: ({ body }) => isRecord(body) && body.id === pm.id && body.customer === null,
+          });
+          if (r.status === 404) pmsUnconfirmed++;
         }
-      }
-
-      if (this.config.deleteTaxIds) {
-        const ids = await this.listAll<StripeObject>(
-          '/v1/customers/{id}/tax_ids',
-          { id: customer.id },
-          {},
-        );
-        taxIds += ids.length;
-        if (!dryRun) {
-          for (const t of ids) {
-            await this.http.request({
-              method: 'DELETE',
-              path: '/v1/customers/{customer}/tax_ids/{id}',
-              params: { customer: customer.id, id: t.id },
-              allowStatus: [404],
-            });
-          }
+        for (const t of ids) {
+          const r = await this.http.request({
+            method: 'DELETE',
+            path: '/v1/customers/{customer}/tax_ids/{id}',
+            params: { customer: customer.id, id: t.id },
+            allowStatus: [404],
+            proves: ({ body }) => isRecord(body) && body.id === t.id && body.deleted === true,
+          });
+          if (r.status === 404) taxIdsUnconfirmed++;
         }
-      }
-
-      if (!dryRun) {
         // Empty string unsets a field in the Stripe API.
         const form: Record<string, string> = {
           name: '',
@@ -241,12 +532,17 @@ class StripeConnector implements SaasConnector {
           form,
           headers: {
             'idempotency-key': idempotencyKey(
+              run,
               customer.id,
               'anonymize',
               Object.keys(form).sort().join(','),
             ),
           },
           idempotent: true,
+          proves: ({ body }) =>
+            isRecord(body) &&
+            body.id === customer.id &&
+            CLEARED.every((f) => body[f] === null || body[f] === ''),
         });
       }
     }
@@ -258,10 +554,88 @@ class StripeConnector implements SaasConnector {
       steps.push({ action: 'detach', resource: 'payment_method', count: paymentMethods });
     if (this.config.deleteTaxIds)
       steps.push({ action: 'delete', resource: 'tax_id', count: taxIds });
+    // Switched off in the config: kept on purpose and not counted.
+    const kept = (resource: string): ResourceCoverage => ({
+      resource,
+      state: 'retained',
+      reason: 'kept_by_rule',
+      count: null,
+    });
+    const written = (resource: string, count: number, unconfirmed: number): ResourceCoverage[] => [
+      ...(count > unconfirmed || unconfirmed === 0
+        ? [coverageOfFound(resource, count - unconfirmed, dryRun)]
+        : []),
+      ...(unconfirmed > 0
+        ? [{ resource, state: 'unknown', reason: 'not_measured', count: unconfirmed } as const]
+        : []),
+    ];
+    coverage.push(
+      ...(this.config.detachPaymentMethods
+        ? written('payment_method', paymentMethods, pmsUnconfirmed).map((c) =>
+            // Stripe cannot delete a payment method: detaching keeps it and its billing details.
+            c.state === 'executed'
+              ? ({ ...c, state: 'retained', reason: 'detached_only' } as const)
+              : c,
+          )
+        : [kept('payment_method')]),
+      ...(this.config.deleteTaxIds
+        ? written('tax_id', taxIds, taxIdsUnconfirmed)
+        : [kept('tax_id')]),
+    );
+    if (!invoicesComplete)
+      coverage.push({ resource: 'invoice', state: 'unknown', reason: 'not_measured', count: null });
+    else if (invoices === 0) coverage.push(coverageOfFound('invoice', 0, dryRun));
+    else
+      coverage.push({
+        resource: 'invoice',
+        state: 'retained',
+        reason: 'kept_by_rule',
+        count: invoices,
+      });
+    /** Read and never changed: history that stays, or what could not be read. */
+    const history = (
+      resource: string,
+      count: number,
+      { readable, complete }: { readable: boolean; complete: boolean },
+    ): ResourceCoverage =>
+      !readable
+        ? open(resource, 'provider_no_access')
+        : !complete
+          ? { resource, state: 'unknown', reason: 'not_measured', count: null }
+          : count === 0
+            ? coverageOfFound(resource, 0, dryRun)
+            : { resource, state: 'retained', reason: 'kept_by_rule', count };
+    if (subs.active > 0)
+      coverage.push(
+        open('subscription', 'active_subscription', subs.complete ? subs.active : null),
+      );
+    if (subs.active === 0 || subs.ended > 0 || !subs.readable)
+      coverage.push(history('subscription', subs.ended, subs));
+    coverage.push(history('payment', paid.count, paid));
+    const keptRecords = (resource: string, count: number, reason: string) =>
+      count > 0 ? [{ resource, count, reason }] : [];
     return {
       status: 'succeeded',
       steps,
-      retained: [{ resource: 'invoice', count: invoices, reason: RETENTION_REASON }],
+      retained: [
+        {
+          resource: 'invoice',
+          count: invoices,
+          ...(invoicesComplete ? {} : { countKnown: false }),
+          reason: RETENTION_REASON,
+        },
+        ...keptRecords(
+          'payment',
+          paid.count,
+          'Payments are kept by Stripe; Stonekeep only counts them',
+        ),
+        ...keptRecords(
+          'subscription',
+          subs.active + subs.ended,
+          'Subscriptions are kept by Stripe; Stonekeep only counts them',
+        ),
+      ],
+      coverage,
     };
   }
 }
@@ -271,6 +645,7 @@ export const stripePlugin: SaasPlugin<StripeConfig> = {
   description:
     'Stripe: anonymize the customer, detach payment methods and tax IDs, retain invoices',
   configSchema: stripeConfigSchema,
+  capabilities: stripeCapabilities,
   async create(config, ctx) {
     const key = await ctx.secrets.resolve(config.apiKey);
     const value = key.reveal();

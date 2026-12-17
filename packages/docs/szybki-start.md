@@ -12,6 +12,9 @@ W katalogu projektu (tam, gdzie są migracje SQL, schemat Prisma, encje TypeORM 
 npx @stonekeep/cli init
 ```
 
+> **Windows, PowerShell:** wpisz `npx.cmd` zamiast `npx`. Samo `npx` kończy się tam często błędem
+> „npx.ps1 cannot be loaded”. Nie musisz zmieniać ustawień systemu.
+
 Stonekeep:
 
 - skanuje schematy i zapisuje mapę danych `stonekeep-datamap.json`, czyli listę pól z danymi
@@ -19,10 +22,16 @@ Stonekeep:
 - tworzy `stonekeep.config.json`, w którym poprawisz błędne wyniki;
 - tworzy szablon rejestru czynności przetwarzania `stonekeep.ropa.yaml`;
 - dodaje workflow GitHub Actions (albo pokazuje zadanie dla GitLab CI);
+- od następnej wersji po 0.9.0: zapisuje listę utworzonych plików `stonekeep-files.json`, z której korzysta
+  [`odlacz`](usuwanie.md), gdy zechcesz usunąć Stonekeep;
+- od następnej wersji po 0.9.0: osobno wypisuje pola, których nazwa nie rozstrzyga, co w nich jest
+  („Sprawdź sam”, np. `uwagi`), i miejsca, których nie umie odczytać. To pytania do człowieka: nie
+  trafiają do mapy i nie blokują kontroli;
 - wypisuje, co zrobić dalej.
 
 Istniejące pliki nie są nadpisywane. `--dry-run` pokazuje, co zostałoby zapisane, `--force`
-nadpisuje pliki.
+nadpisuje pliki i wypisuje każdy usunięty wiersz. Gdy w repozytorium jest kilka projektów, uruchom
+`init` dla każdego osobno, np. `init apps/panel`.
 
 ## 2. Przegląd mapy danych
 
@@ -34,7 +43,8 @@ w `stonekeep.config.json`:
 ```
 
 albo komentarz `-- stonekeep-ignore` w linii z kolumną. Zatwierdź pliki w repozytorium. Od teraz CI
-zablokuje pull request, który doda nowe dane osobowe bez wpisu w mapie.
+pokaże czerwoną kontrolę w pull requeście, który dodaje nowe dane osobowe bez wpisu w mapie. Żeby
+blokowała scalenie, ustaw ją w GitHub jako wymaganą (Settings, Rules, required status checks).
 
 ## 3. Rejestr czynności przetwarzania (art. 30 RODO)
 
@@ -46,18 +56,31 @@ npx @stonekeep/cli ropa -o rejestr.md
 ```
 
 Dostajesz rejestr po polsku z listą rozbieżności, np. tabel z danymi osobowymi, których nie obejmuje
-żadna czynność.
+żadna czynność, i wartości, które wciąż mają `TODO`.
 
 ## 4. Gdy dojdzie do naruszenia (art. 33 RODO)
 
-Masz 72 godziny na zgłoszenie do Prezesa UODO. Wskaż tabele, których dotyczy incydent:
+Zgłoś naruszenie bez zbędnej zwłoki, w miarę możliwości w ciągu 72 godzin od jego stwierdzenia, chyba
+że ryzyko dla osób jest mało prawdopodobne. Weekendy i święta nie wydłużają terminu. Wskaż tabele,
+których dotyczy incydent, i godzinę stwierdzenia naruszenia (`--aware`, czas w Polsce):
 
 ```bash
-npx @stonekeep/cli breach --tables klienci,adresy --lang pl -o naruszenie.md
+npx -p @stonekeep/cli -p pg@8 -p @faker-js/faker@10 stonekeep breach --tables klienci,adresy --aware 2026-11-08T10:30 --lang pl -o naruszenie.md
 ```
+
+To polecenie czyta bazę, dlatego potrzebuje [dwóch dodatkowych pakietów](instalacja.md#polecenia-które-potrzebują-dodatkowych-pakietów).
 
 Stonekeep policzy rekordy i osoby (bez duplikatów między tabelami) i przygotuje projekt zgłoszenia.
 To samo jest dostępne w konsoli na stronie „Incydenty”.
+
+Fakty, niewiadome i decyzję zapiszesz w karcie decyzji. Karta osobno podpowiada, co sprawdzić przed
+zgłoszeniem do organu (art. 33) i zawiadomieniem osób (art. 34), ale decyduje administrator. Niczego
+nie wysyła:
+
+```bash
+npx @stonekeep/cli breach-card --template -o wpis.yaml               # formularz do wypełnienia
+npx @stonekeep/cli breach-card --card karta.json --entry wpis.yaml   # zapis i wydruk karty
+```
 
 ## 5. Porady i dokumenty
 

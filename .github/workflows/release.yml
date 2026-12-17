@@ -1,5 +1,6 @@
 # Publishes the free (Apache-2.0) packages to npm with provenance when a version tag (v*) is pushed.
 # Needs the NPM_TOKEN secret and ownership of the @stonekeep scope on npm.
+# The steps `version.mjs` and `pnpm gate` were added on 2026-12-17 and have never run on GitHub.
 # The commercial server and console live in a separate private repository.
 name: Release
 on:
@@ -16,5 +17,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm test
+      # Is the version new, the same everywhere and described? Asks npm, changes nothing.
+      - run: node tools/npm-gate/version.mjs
+      # Packs the tarballs, installs them into an empty folder and uses them. Publishes nothing.
+      - run: pnpm gate
       - run: pnpm -r --filter "!@stonekeep/docs" publish --access public --no-git-checks
         env: { NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}', NPM_CONFIG_PROVENANCE: 'true' }

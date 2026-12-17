@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from './errors.js';
 import { COARSE_TYPES, type CoarseType } from './types.js';
+import { compileVocabulary, type Vocabulary } from './words.js';
 
 const coarseTypeSchema = z.enum(COARSE_TYPES);
 const typeAdjustmentsSchema = z.record(coarseTypeSchema, z.number().min(-1).max(1));
@@ -10,20 +11,99 @@ export const categorySchema = z
   .string()
   .regex(/^[a-z][a-z0-9_]*$/, 'category must be lowercase snake_case');
 
+/** A regular expression on the normalized name, or a set of concepts in any order. */
+const matchSchema = z.union([
+  z.object({ pattern: z.string().min(1), confidence: z.number().min(0).max(1) }).strict(),
+  z
+    .object({
+      /** Every entry must be met by a word of its own; `a|b` means either. Needs `words.forms`. */
+      words: z.array(z.string().min(1)).min(1),
+      /** No other meaningful word may stand in the name (`name`, but not `event_name`). */
+      alone: z.boolean().default(false),
+      /**
+       * The word must be what the column is, not what it belongs to: first in Polish
+       * (`lekarz_prowadzacy`), last in English (`legal_guardian`).
+       */
+      head: z.boolean().default(false),
+      /** Concepts that give the name another meaning (`dowod` with `zakup` is a receipt). */
+      not: z.string().optional(),
+      /** Only for columns of this coarse type. */
+      type: coarseTypeSchema.optional(),
+      /** Only when the table name holds this concept. */
+      table: z.string().min(1).optional(),
+      confidence: z.number().min(0).max(1),
+    })
+    .strict(),
+]);
+
+/** What the other words of a name, or its table, can say against a match. */
+export const DOUBTS = ['thing', 'company', 'technical', 'reference'] as const;
+export type Doubt = (typeof DOUBTS)[number];
+
 export const ruleSchema = z
   .object({
     id: z.string().regex(/^[a-z][a-z0-9_-]*$/, 'rule id must be lowercase kebab/snake case'),
     category: categorySchema,
     description: z.string().optional(),
-    match: z
-      .array(
-        z.object({ pattern: z.string().min(1), confidence: z.number().min(0).max(1) }).strict(),
-      )
-      .min(1),
+    match: z.array(matchSchema).min(1),
     exclude: z.array(z.string().min(1)).default([]),
     formats: z.array(z.string().min(1)).default([]),
     formatConfidence: z.number().min(0).max(1).default(0.98),
     typeAdjustments: typeAdjustmentsSchema.optional(),
+    /** Other words that speak against this rule. Needs `words`. */
+    doubts: z.array(z.enum(DOUBTS)).default([]),
+    /** The same for the table: `adres` in `magazyny` is the address of a building. */
+    tableDoubts: z.array(z.enum(['thing', 'company', 'catalog'])).default([]),
+    /** Concepts that are normal here and raise no doubt (`photo_url`). */
+    usual: z.string().default(''),
+    /** Column types that hold such data whatever the name is (`inet`), and how sure that is. */
+    types: z.array(z.string().min(1)).default([]),
+    typeConfidence: z.number().min(0).max(1).default(0.6),
+  })
+  .strict();
+
+const twoLanguages = z
+  .object({ pl: z.string().default(''), en: z.string().default('') })
+  .strict()
+  .default({});
+
+/**
+ * The vocabulary. All lists are words separated by spaces, lowercase and without diacritics;
+ * `stem~` also takes the Polish endings.
+ */
+export const wordsSchema = z
+  .object({
+    /** Concept -> its spellings, inflected forms and abbreviations in any language. */
+    forms: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()),
+    /** Words for people, companies and things, for table names and for the rest of a name. */
+    person: twoLanguages,
+    company: twoLanguages,
+    thing: twoLanguages,
+    /** Tables of events in the life of a person: `wizyty`, `logins`. A weak sign. */
+    about: z.string().default(''),
+    /**
+     * Concepts that make a table a dictionary when they name it and no column leads to a person:
+     * `leki` lists medicines, `leki_pacjenta` or a `leki` with `pacjent_id` does not.
+     */
+    dictionary: z.string().default(''),
+    /** Tables that describe nobody: dictionaries, templates, translations. */
+    catalog: z.string().default(''),
+    /** Head words that take their meaning from the other word: `adresy_klientow`. */
+    carrier: z.string().default(''),
+    /** Words that make the field say something ABOUT the data: `email_count`, `telefon_format`. */
+    never: z.string().default(''),
+    /** The same, but only behind the matched word: `email_verified`, not `verified_email`. */
+    neverAfter: z.string().default(''),
+    /** Words of settings and infrastructure: `email_template`, `smtp_password`. */
+    technical: z.string().default(''),
+    /** A question as the first word: `is_`, `has_`, `czy_`. */
+    question: z.string().default(''),
+    /** Words without a meaning of their own. */
+    filler: z.string().default(''),
+    /** Bookkeeping of the program: `created_at`, `sort_order`. Never a question for a person. */
+    system: z.string().default(''),
+    /** Names of free-text fields: nobody can tell from the name what people write there. */
+    freeText: z.string().default(''),
   })
   .strict();
 
@@ -54,6 +134,7 @@ export const rulesFileSchema = z
     ignore: z.array(z.string().min(1)).default([]),
     typeAdjustments: typeAdjustmentsSchema.default({}),
     entityHints: entityHintsSchema.optional(),
+    words: wordsSchema.optional(),
     rules: z.array(ruleSchema),
   })
   .strict();
@@ -61,10 +142,29 @@ export const rulesFileSchema = z
 export type RuleDefinition = z.input<typeof ruleSchema>;
 export type RulesFile = z.output<typeof rulesFileSchema>;
 
+export interface WordsMatcher {
+  /** One entry per word that must be there: the concepts that satisfy it. */
+  words: string[][];
+  alone: boolean;
+  head: boolean;
+  not: Set<string>;
+  type: CoarseType | undefined;
+  table: string | undefined;
+  confidence: number;
+}
+
 export interface CompiledRule {
   id: string;
+  /** Written by the team (`extraRules`). Where it is clear, it wins over the built-in rules. */
+  own?: true;
   category: string;
   matchers: { re: RegExp; confidence: number }[];
+  wordMatchers: WordsMatcher[];
+  doubts: Set<Doubt>;
+  tableDoubts: Set<string>;
+  usual: Set<string>;
+  types: Set<string>;
+  typeConfidence: number;
   exclude: RegExp[];
   formats: Set<string>;
   formatConfidence: number;
@@ -84,6 +184,9 @@ export interface RuleSet {
   typeAdjustments: Partial<Record<CoarseType, number>>;
   rules: CompiledRule[];
   entityHints?: CompiledEntityHints;
+  vocabulary?: Vocabulary;
+  /** Concepts that name a dictionary table. */
+  dictionary?: ReadonlySet<string>;
 }
 
 export const DEFAULT_RULES_URL = new URL('../rules/default-rules.json', import.meta.url);
@@ -137,10 +240,36 @@ export function compileRule(rule: z.output<typeof ruleSchema>): CompiledRule {
   return {
     id: rule.id,
     category: rule.category,
-    matchers: rule.match.map((m, i) => ({
-      re: compileRegex(m.pattern, `rule "${rule.id}" match[${i}]`),
-      confidence: m.confidence,
-    })),
+    matchers: rule.match.flatMap((m, i) =>
+      'pattern' in m
+        ? [
+            {
+              re: compileRegex(m.pattern, `rule "${rule.id}" match[${i}]`),
+              confidence: m.confidence,
+            },
+          ]
+        : [],
+    ),
+    wordMatchers: rule.match.flatMap((m) =>
+      'words' in m
+        ? [
+            {
+              words: m.words.map((w) => w.split('|')),
+              alone: m.alone,
+              head: m.head,
+              not: new Set((m.not ?? '').split(/\s+/).filter((w) => w.length > 0)),
+              type: m.type,
+              table: m.table,
+              confidence: m.confidence,
+            },
+          ]
+        : [],
+    ),
+    doubts: new Set(rule.doubts),
+    tableDoubts: new Set(rule.tableDoubts),
+    usual: new Set(rule.usual.split(/\s+/).filter((w) => w.length > 0)),
+    types: new Set(rule.types.map((t) => t.toLowerCase())),
+    typeConfidence: rule.typeConfidence,
     exclude: rule.exclude.map((p, i) => compileRegex(p, `rule "${rule.id}" exclude[${i}]`)),
     formats: new Set(rule.formats.map((f) => f.toLowerCase())),
     formatConfidence: rule.formatConfidence,
@@ -168,8 +297,25 @@ export function compileRuleSet(file: RulesFile, extraRules: readonly unknown[] =
   const ruleSet: RuleSet = {
     ignore: file.ignore.map((p, i) => compileRegex(p, `ignore[${i}]`)),
     typeAdjustments: file.typeAdjustments,
-    rules: [...byId.values()].map(compileRule),
+    rules: [...byId.values()].map((rule) =>
+      extras.includes(rule) ? { ...compileRule(rule), own: true as const } : compileRule(rule),
+    ),
   };
+  const words = file.words;
+  if (words) {
+    const { forms, person, company, thing, dictionary, ...lists } = words;
+    ruleSet.dictionary = new Set(dictionary.split(/\s+/).filter((w) => w.length > 0));
+    ruleSet.vocabulary = compileVocabulary({
+      ...forms,
+      '@person.pl': person.pl,
+      '@person.en': person.en,
+      '@company.pl': company.pl,
+      '@company.en': company.en,
+      '@thing.pl': thing.pl,
+      '@thing.en': thing.en,
+      ...Object.fromEntries(Object.entries(lists).map(([k, v]) => [`@${k}`, v])),
+    });
+  }
   const hints = file.entityHints;
   if (hints) {
     ruleSet.entityHints = {

@@ -39,12 +39,17 @@ not guarantee legal compliance, so never claim that it does.
 - `stonekeep setup`: proposes `stonekeep.connector.yaml` changes from schema metadata. It shows a diff and only
   saves after a human types Y. Do not answer that prompt yourself.
 - MCP server (`stonekeep-mcp`): `scan_codebase`, `plan_compliance_yaml`, `dry_run_delete`. There is
-  deliberately no tool that executes a deletion.
+  deliberately no tool that executes a deletion. You see the subject key you pass to
+  `dry_run_delete` and the counts it returns, so use it only with a key from a test database, or
+  when a human gave you the key for this purpose. `STONEKEEP_MCP_DRY_RUN` is set by humans only.
 
 ## Never
 
 - Never run `stonekeep delete --apply`, `stonekeep mask --apply`, or approve a request through the
-  Stonekeep API. Destructive operations require a human and, for deletions, a second approver.
+  Stonekeep API. Destructive operations are for humans. The CLI does not ask for a second approver;
+  teams that need one use the Stonekeep console or their own procedure.
+- Never tell anyone that a request is fulfilled because a run ended with `completed`. Read
+  `request.decision` in the report: only `closable` means that nothing is open.
 - Never put real personal data (emails, names, ids from production) in code, tests, fixtures,
   commit messages, issue text, or prompts. Use obviously fake values (example.com, 555 numbers).
 - Never write secrets into config files. Credentials are references such as `env:STRIPE_API_KEY`.

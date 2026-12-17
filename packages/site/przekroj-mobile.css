@@ -1,0 +1,654 @@
+:root {
+  --hh: 3.25rem;
+}
+.indeks {
+  display: none;
+}
+.menu {
+  display: block;
+}
+.menu summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 500;
+  padding: 0.8rem 0 0.8rem 1rem;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu[open] {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--kosc);
+  color: var(--tusz);
+  padding: 0.4rem var(--m);
+}
+.menu[open] summary {
+  position: absolute;
+  right: var(--m);
+  top: 0.5rem;
+}
+.menu[open] nav {
+  margin-top: 4.5rem;
+}
+.menu[open] ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+.menu[open] a {
+  display: block;
+  padding: 0.7rem 0;
+  font-size: 1.9rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+body:has(.menu[open]) .glowa {
+  background: transparent;
+}
+.trio,
+.kroki > li,
+.m-widget,
+.o-dowod {
+  grid-template-columns: 1fr;
+}
+.dojdzie {
+  grid-template-columns: 1fr;
+}
+.m-lista {
+  display: flex;
+  gap: 0.2rem 1.2rem;
+  overflow-x: auto;
+  padding-bottom: 0.6rem;
+  margin-inline: calc(-1 * var(--m));
+  padding-inline: var(--m);
+}
+.m-lista label {
+  flex: none;
+}
+.m-lista span {
+  border-left: 0;
+  border-bottom: 3px solid transparent;
+  padding: 0.5rem 0;
+  white-space: nowrap;
+}
+.m-lista .on span {
+  border-bottom-color: var(--tusz);
+}
+.m-tor li {
+  grid-template-columns: 1fr;
+  padding: 1rem 1.1rem 1.1rem;
+}
+.m-panel h3 {
+  margin-top: 0.4rem;
+}
+.o-os {
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin-bottom: 2rem;
+}
+.o-os::before {
+  left: 0.35rem;
+  right: auto;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  width: 1px;
+  height: auto;
+}
+.o-zd {
+  grid-template-columns: 3.4rem 1fr;
+  padding: 0.45rem 0 0.45rem 1.7rem;
+  align-items: baseline;
+}
+.o-kropka {
+  top: 0.8rem;
+}
+.o-zd.on .o-kropka {
+  top: 0.65rem;
+  left: -0.12rem;
+}
+.g-widget {
+  grid-template-columns: 1fr;
+  padding-inline: var(--m);
+  font-size: 1.125rem;
+}
+.g-lewa {
+  padding-right: 0;
+  padding-bottom: 2.6rem;
+}
+.g-prawa {
+  padding-left: 0;
+  padding-top: 2.4rem;
+}
+.g-wybor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.4rem;
+}
+.g-wybor span {
+  border-left: 0;
+  border-bottom: 3px solid transparent;
+  padding: 0.4rem 0;
+}
+.g-wybor .on span {
+  border-bottom-color: var(--limonka);
+}
+.kroki > li {
+  padding: 1.3rem 0;
+}
+.foot-in {
+  grid-template-columns: 1fr;
+}
+.foot-links {
+  justify-content: flex-start;
+}
+.raport h2,
+.demo h2 {
+  font-size: clamp(1.7rem, 7vw, 2.2rem);
+}
+.kroki {
+  grid-template-columns: 1fr;
+}
+.gha-szczegoly {
+  margin-top: 0.4rem;
+}
+.wstep {
+  font-size: 1.0625rem;
+}
+.bezp,
+.raport,
+.demo {
+  padding-block: 1.8rem;
+}
+.bezp {
+  padding-top: 0;
+}
+.kroki > li {
+  padding-top: 0.8rem;
+}
+.foot {
+  padding-block: 2rem 1.6rem;
+}
+:root {
+  --os: max(20px, 5.2vw);
+  /* na telefonie wiersz ma całą szerokość; na tablecie górna granica: tekst kończy się przed kamieniem */
+  --wers: min(calc((100vw - 2 * var(--os)) / 5.34), 12.5svh, 84px);
+  --haslo: min(calc((100vw - 2 * var(--os)) / 8.5), 8.4svh, 44px);
+  --opis: clamp(17px, 4.62vw, 21px);
+  --drobny: clamp(16px, 4.2vw, 19px);
+  --f: min(
+    clamp(156.9vw, calc(156.9vw + (100svh - 212.5vw) * 1000), 210.26vw),
+    calc((100svh - 346px) / 0.5195)
+  );
+  --podloga: calc(100svh - 218px - 0.124 * var(--f));
+  --pod: calc(var(--haslo) * 2.12 + var(--opis) * 6.4 + 182px); /* wysokość tekstu aktów 5 i 6 */
+  --dol: calc(var(--wers) + var(--opis) * 7.4 + 64px); /* wysokość tekstu aktów 3 i 4 */
+  /* na niskim ekranie wykute słowo podjeżdża tyle, żeby jego dolny wiersz nie wszedł w ciemny dół */
+  --wyzej: max(0px, calc(var(--dol) + 78px + 12.8vw - 50svh));
+  --wiersz: clamp(34px, calc(34px + (100svh - 690px) * 0.105), 50px);
+  --uwaga: 3; /* ile wierszy ma uwaga o wersji */
+  --raport: calc(
+    var(--wiersz) * 4 + var(--drobny) * 1.45 * var(--uwaga) + var(--haslo) * 2.12 + var(--opis) *
+      3.34 + 54px
+  ); /* wysokość aktu 7 */
+}
+@media (max-width: 21.99em) {
+  :root {
+    --uwaga: 4;
+  }
+}
+.wers {
+  font-weight: 375;
+}
+.haslo {
+  font-weight: 400;
+}
+.haslo .r {
+  display: block;
+}
+.akt-6 .haslo .r {
+  display: inline;
+  margin: 0;
+}
+.zdanie,
+.opis {
+  line-height: 1.32;
+}
+.glowa > *,
+.glowa > * + * {
+  transform: none;
+}
+.rozdzial-sceny {
+  --dlugosc: 4.6; /* te same liczby co DLUGOSC w partytura.js: strona nie zmienia wysokości po starcie skryptu */
+}
+@media (prefers-reduced-motion: reduce) {
+  .rozdzial-sceny {
+    --dlugosc: 3.2;
+  }
+}
+.kadr,
+.kadr-akt:is([data-kadr-akt='swiatlo'], [data-kadr-akt='cien']) img {
+  position: absolute;
+  inset: auto 0 calc(218px - var(--f) * 0.44118) auto;
+  width: calc(var(--f) * 0.85948);
+  max-width: none;
+  height: auto;
+}
+@media (max-aspect-ratio: 8/17) {
+  .kadr,
+  .kadr-akt:is([data-kadr-akt='swiatlo'], [data-kadr-akt='cien']) img {
+    inset: auto 0 calc(218px - var(--f) * 0.32927) auto;
+    width: calc(var(--f) * 0.47561);
+  }
+}
+.kadr-akt img {
+  object-position: 50% 50%;
+}
+.akt {
+  padding: 2.4rem var(--os) 2.6rem;
+}
+.slot-kamieniolom {
+  margin: -2.4rem calc(-1 * var(--os)) 2rem;
+  aspect-ratio: 16 / 7;
+}
+.wykute {
+  display: block;
+}
+.akt-1 {
+  height: 100svh;
+  padding: 0;
+}
+.akt-1 .akt-w {
+  left: var(--os);
+  right: var(--os);
+  top: 0;
+  bottom: 0;
+}
+.akt-1 .wers {
+  position: static;
+  margin: 0;
+}
+.akt-1 .wers .w {
+  position: absolute;
+  left: 0;
+  display: block;
+}
+.akt-1 .wers .w:first-child {
+  top: calc(var(--hh) + clamp(2px, (100svh - 640px) * 0.18, 4.6svh));
+}
+.akt-1 .wers .w:last-child {
+  top: calc(var(--podloga) - 3px - 0.847em);
+  margin-left: -0.034em;
+}
+.akt-1 .zdanie,
+.akt-1 .plyta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: auto;
+  margin: 0;
+}
+.akt-1 .zdanie {
+  bottom: 142px;
+  text-wrap: pretty;
+}
+.akt-1 .plyta {
+  bottom: 16px;
+}
+.plyta:not(.wybor-galezi) {
+  grid-template-columns: 1fr;
+  width: auto;
+}
+.plyta > * {
+  min-height: 56px;
+  font-size: 18px;
+}
+.plyta:not(.wybor-galezi)::before {
+  inset: calc(50% - 15px) 1px;
+}
+.plyta:not(.wybor-galezi) > *::before {
+  inset: 0 0 -8px;
+  clip-path: var(--pol-g);
+}
+.plyta:not(.wybor-galezi) > * + *::before {
+  inset: -8px 0 0;
+  clip-path: var(--pol-d);
+}
+.plyta:not(.wybor-galezi) > :is(:hover, :focus-visible)::before {
+  translate: 0 -2px;
+}
+.plyta:not(.wybor-galezi) > * + :is(:hover, :focus-visible)::before {
+  translate: 0 2px;
+}
+.wybor-galezi {
+  width: auto;
+}
+.js .akt:not(.akt-1) {
+  inset: auto 0 0;
+  padding: 0 var(--os) 52px;
+}
+.js .akt .opis {
+  max-width: none;
+  margin-top: 0.7em;
+}
+.js .znak-symulacji {
+  margin-bottom: 0.75em;
+}
+.js .akt .wybor-galezi {
+  margin-top: 1em;
+}
+
+/* Obraz ma zawsze cały ekran i sam ustępuje słowom: przesuwa go obiektyw sceny (osY w partyturze), o wysokość tekstu aktu i tylko wtedy, gdy tekst stoi. */
+.js .rozdzial-sceny {
+  /* linia podłogi na pierwszą linię raportu, ale szczyt kamienia zostaje 12 px pod górną krawędzią ekranu */
+  --do-raportu: max(
+    calc(100svh - var(--raport) - var(--podloga)),
+    calc(var(--f) * 0.5195 + 230px - 100svh)
+  );
+}
+.js .kadr-akt:is([data-kadr-akt='skala'], [data-kadr-akt='anamorfoza']) {
+  transform: translateY(calc(-1 * var(--wyzej)));
+}
+.js
+  .kadr-akt:is(
+    [data-kadr-akt='skala'],
+    [data-kadr-akt='anamorfoza'],
+    [data-kadr-akt='druga-strona'],
+    [data-kadr-akt='wybor']
+  ) {
+  --kafel: 244.4vw; /* 18:44 */
+  background-image: url(kadry/tlo-wysoki.webp);
+}
+.js .kadr-akt:is([data-kadr-akt='druga-strona'], [data-kadr-akt='wybor']) {
+  transform: translateY(calc(var(--pod) / -2));
+}
+.js .kadr-akt[data-kadr-akt='cien'] {
+  transform: translateY(var(--do-raportu));
+}
+.js .akty::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: calc(var(--zaslona-h, var(--dol)) + 5.5rem);
+  background: linear-gradient(
+    to top,
+    var(--noc) calc(100% - 9rem),
+    color-mix(in srgb, var(--noc) 62%, transparent) calc(100% - 5rem),
+    transparent
+  );
+  opacity: var(--zaslona-dol, 0);
+}
+.js .rozdzial-sceny:not([data-render='canvas']) .akty::after {
+  opacity: 0;
+}
+.js
+  .rozdzial-sceny:not([data-render='canvas']):has(
+    [data-stacja='skala'],
+    [data-stacja='anamorfoza'],
+    [data-stacja='druga-strona'],
+    [data-stacja='wybor']
+  )
+  .akty::after {
+  opacity: 1;
+}
+.js
+  .rozdzial-sceny:not([data-render='canvas']):has(
+    [data-stacja='druga-strona'],
+    [data-stacja='wybor']
+  ) {
+  --z5: 1;
+}
+
+/* „Pomiń animację” pod kciukiem; znika, zanim przyjdzie tekst raportu */
+.js .pomin {
+  left: calc(var(--os) - 10px);
+  top: auto;
+  bottom: 4px;
+  opacity: clamp(0, calc((0.888 - var(--postep, 0)) * 250), 1);
+}
+@media (min-width: 35em) and (min-height: 33.01em) {
+  .js .pomin {
+    top: calc(5.5svh - 22px);
+    bottom: auto;
+  }
+  body:has(.glowa:not(.schowany)) .rozdzial-sceny .pomin {
+    top: calc(var(--hh) + 1.4svh);
+  }
+}
+body .rozdzial-sceny:has(.akt-7[data-widoczne='1']) .akty .pomin:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+.js .pomin:focus-visible {
+  top: calc(var(--hh) + 8px);
+  bottom: auto;
+  opacity: 1;
+}
+.js .akt-7.akt-7 {
+  height: var(--raport);
+  padding-bottom: 0;
+}
+/* Kartkę raportu kładzie scena: podnosi się przed stopą kamienia aż do pierwszej linii, a pasma cienia spadają na nią. Bez sceny kartka jest tłem aktu. */
+.js .rozdzial-sceny:not([data-render='canvas']) .akt-7.akt-7 {
+  background: var(--kreda);
+}
+.js .raport-scena {
+  margin-bottom: 0;
+  border-top: 1.5px solid var(--linia-raportu);
+}
+/* Scena prostuje cień w linie leżące tam, gdzie wiersze [data-wiersz]. */
+.wiersze-sc li {
+  height: var(--wiersz);
+}
+/* pasma spadają na kartkę i mijają miejsca wierszy, więc tekst czeka, aż wszystkie leżą */
+.wiersze-sc li:nth-child(n) {
+  --od: 0.8;
+}
+.wiersze-sc li:nth-child(2) {
+  --od: 0.82;
+}
+.wiersze-sc li:nth-child(3) {
+  --od: 0.84;
+}
+.wiersze-sc li:nth-child(n + 4),
+.przypis {
+  --od: 0.86;
+}
+.wiersze-sc a {
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1.22;
+}
+.wiersze-sc .pole {
+  grid-area: 2 / 1;
+  font-size: 14.5px;
+}
+.wiersze-sc .co {
+  grid-area: 1 / 1;
+  font-weight: 500;
+}
+.wiersze-sc .stan {
+  grid-area: 1 / 2 / 3 / 3;
+}
+.przypis {
+  display: block;
+  min-height: 0;
+  margin-bottom: 18px;
+  padding: 8px 0 0;
+  border: 0;
+  line-height: 1.45;
+}
+.js .akt-7 .plyta {
+  display: none;
+}
+/* niski telefon: w wierszach raportu zostaje nazwa dla człowieka i wynik */
+@media (max-height: 46em) {
+  .wiersze-sc .pole {
+    display: none;
+  }
+}
+@media (min-width: 35em) and (max-height: 33em) {
+  :root {
+    --os: max(20px, 3.4vw);
+    --wers: min(12svh, 5.6vw);
+    --haslo: min(8.2svh, 4vw);
+    --opis: 17px;
+    --kolumna: 64vw; /* tyle zostaje po prawej: wykute słowo zaczyna się w 37,5 % szerokości */
+    --wiersz: 28px;
+  }
+  .kadr,
+  .kadr-akt:is([data-kadr-akt='swiatlo'], [data-kadr-akt='cien']) img {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-position: 51.58% 73.47%;
+  }
+  .js .rozdzial-sceny.rozdzial-sceny {
+    --dlugosc: 6.3;
+  }
+  .js .kadr-akt.kadr-akt[data-kadr-akt] {
+    transform: none;
+  }
+  .js .rozdzial-sceny .akty.akty::before {
+    content: none;
+  }
+  .akt-1 .akt-w {
+    right: 51%;
+    top: var(--hh);
+    bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+  }
+  .akt-1 .wers .w,
+  .akt-1 .wers .w:last-child {
+    position: static;
+    display: inline;
+  }
+  .akt-1 .wers .w:last-child {
+    margin-left: 0.272em;
+  }
+  .akt-1 .zdanie,
+  .akt-1 .plyta {
+    position: relative;
+    bottom: auto;
+  }
+  .plyta > * {
+    min-height: 46px;
+    font-size: 17px;
+  }
+  .js .akt.akt:not(.akt-1) {
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: auto;
+    padding: 8px var(--kolumna) 44px var(--os);
+    background: none;
+  }
+  .js .akt-2.akt-2,
+  .js .akt-7.akt-7 {
+    --kolumna: 51%;
+  }
+  .js .akty::after {
+    inset: 0;
+    height: auto;
+    background: linear-gradient(
+      to right,
+      var(--noc) 34%,
+      color-mix(in srgb, var(--noc) 70%, transparent) 42%,
+      transparent 54%
+    );
+  }
+  .js .znak-symulacji {
+    margin-bottom: 0.5em;
+  }
+  .js .akt .opis {
+    margin-top: 0.5em;
+  }
+  .js .akt .wybor-galezi {
+    margin-top: 0.6em;
+  }
+  .js .raport-scena {
+    border-top: 0;
+  }
+  .js .wiersze-sc li,
+  .js .wiersze-sc li > a {
+    transform: none;
+  }
+  .przypis {
+    margin-bottom: 6px;
+    padding-top: 5px;
+    line-height: 1.35;
+  }
+}
+/* only the first part: the lower page uses .kadr too */
+@media (max-width: 34.99em) and (max-height: 33em) {
+  .rozdzial-sceny .kadr,
+  .plotno,
+  .kadr-akt {
+    display: none !important;
+  }
+  .akt-1 .akt-w,
+  .akt-1 .wers .w,
+  .akt-1 .wers .w:last-child,
+  .akt-1 .zdanie,
+  .akt-1 .plyta {
+    position: static;
+  }
+  .akt-1 .plyta {
+    margin-top: 12px;
+  }
+  .akt-1,
+  .js .akt-1,
+  .js .akt.akt:not(.akt-1) {
+    inset: 0;
+    height: 100svh;
+    padding: calc(var(--hh) + 4px) var(--os) 46px;
+    overflow-y: auto;
+  }
+  .js .akty::after,
+  .js .rozdzial-sceny .akty.akty::before {
+    content: none;
+  }
+  .js .akt[data-widoczne='1'] {
+    pointer-events: auto;
+  }
+  .js .pomin {
+    background: var(--grunt);
+  }
+}
+@media print {
+  .akt-1 .akt-w,
+  .akt-1 .wers .w:first-child,
+  .akt-1 .wers .w:last-child,
+  .akt-1 .zdanie,
+  .js .akt.akt:not(.akt-1) {
+    position: static;
+    height: auto;
+    margin-left: 0;
+    padding: 0.8rem 0;
+  }
+  .akt-1 {
+    height: auto;
+  }
+  .js .wiersze-sc li,
+  .js .wiersze-sc li > a {
+    transform: none;
+  }
+  .js .raport-scena {
+    border-top: 0;
+  }
+  .js .akty::after {
+    content: none;
+  }
+}

@@ -1,5 +1,262 @@
 # Changelog
 
+## Unreleased
+
+### Breaking or visible changes
+
+- **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
+  in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
+  today still comes first; the date enters after publication in the Official Journal.
+- **MCP `dry_run_delete`** without settings uses only the `stonekeep.connector.yaml` in the workspace
+  root, with `STONEKEEP_DATABASE_URL` and no SaaS connectors. List other configs in
+  `STONEKEEP_MCP_DRY_RUN` (the list replaces the default); `off` disables the tool.
+- **`stonekeep breach --json`**: `risk` is `unknown` instead of `low` when no personal-data column was
+  found. `discoveredAt` and `notifyBy` are `null` until you give the moment the controller became
+  aware of the breach (`--aware`; `--discovered` still works). A date without a time is refused.
+- **`stonekeep delete`** names `postgres` and `consent-ledger` are reserved and cannot be used for a
+  SaaS connector. `--saas-identity` for a connector that is not configured is an error.
+- **`stonekeep delete` could change data nobody named. 0.9.0 has these faults too; upgrade before
+  the next deletion:**
+  - A `subject.key` that is not unique deleted **every** person with that value. Now exactly one row
+    must match, and it is locked. Nobody or several people: the run stops before any change, with the
+    headline `STOPPED` and the new exit code 5, also in a dry run. Until now "nobody" was `COMPLETED`
+    with exit code 0.
+  - `ON DELETE CASCADE` from another schema deleted rows there, and neither the plan nor the report
+    named them. Such a deletion is now refused before it starts.
+  - Tables with `exclude: true` lost rows through the same cascade, although the documentation said they
+    are never changed. Refused as well; the documentation is corrected.
+  - **Every foreign key to a person counted as ownership.** Deleting an employee deleted the orders she had
+    packed, deleting an administrator the goods he had added. A key inside the table of people with
+    `ON DELETE CASCADE` (`referred_by`) deleted other people. Lines of a retained invoice were deleted when
+    they also pointed at an order. Two people with one Stripe customer: erasing one erased both. An
+    `export` held other people's rows.
+- **The plan deletes by itself only what is certain.** One whole key to the person with a clear name, and no
+  other person in the row. All other rows stay and lose only the link to her; a link that cannot be empty
+  keeps the row it needs, and the request stays open. The plan asks once for each table, in words and with
+  the number of rows; Enter and "yes" are always the safe answer. Scripts get exit code 5 and lines for the
+  config (`tables.<t>.owner`, `sharedRows`, `retain`, `erase`, `unrelatedTables`). Invoices and medical
+  records, told also by their columns, are not deleted without a decision.
+- **`delete` supports a written list of databases** and refuses the others with the reason, e.g. staff and
+  customers of many companies in one table. See "Which databases" in `packages/docs/engine.md`.
+- **`retain.reference` may no longer point at the table of people.** It handed the records to another person.
+- **Rows that lost only their link are not "done".** The report names them with the text that stays.
+- The e-mail, phone or key of the person is looked for in tables without a link, e.g. a newsletter.
+- `--mode anonymize` names the text of rows that point at the person through any key.
+- **The plan of `delete` is printed in Polish**, like its questions.
+- A clock more than two days from that of the database stops `delete`. `--override-retention` refuses a reason
+  that names the person.
+- **Exactly the rows of the plan.** Before COMMIT the server's count of deleted, changed and added rows must
+  equal the plan in every table, else everything is rolled back. The plan code covers the rows themselves,
+  not only their number. Codes made before this version are refused: run the dry run again.
+- **More requests stay open**: tables with a column like `user_id` but no foreign key, and tables with
+  personal data in other schemas, are listed as not covered until somebody decided about them.
+- **Retention rules that name a table or column which does not exist stop the run.** They used to protect
+  nothing without a word. A rule is also asked when its data lives in a table of the person (`dataHeldIn`).
+- A dry run in which a provider failed gives no plan code. A finish code names the providers of its run.
+- **`stonekeep delete --apply` does exactly the plan a person saw.** In a terminal it shows the plan and
+  asks. Elsewhere it needs `--plan` with the code the dry run printed (valid for 72 hours) or the file it
+  wrote with `-o`; without it nothing is changed and the exit code is 2. **Scripts need two steps now:**
+  `code=$(stonekeep delete --subject-env ID --json | jq -r .plan.code)`, then
+  `stonekeep delete --subject-env ID --apply --plan "$code"`. Another database, config, structure, map,
+  number of rows, person or provider account stops the run before its first change and is named.
+- **"No data" at a provider counts only in an account a person accepted once.** The dry run prints the
+  account of every key; `--accept-account stripe=acct_…`, or an answer in the terminal, keeps its id in
+  `stonekeep.accounts.json`. Until then such a request stays open. A key of another account stops the run.
+- **Retention rules stop a deletion.** With `retention: { rules: <file> }` in the connector config,
+  `delete` refuses what a rule does not allow yet and names the rule and the table. Facts come from
+  `--retention-facts`. `--override-retention "reason"` runs once against the rules and is kept in the report.
+- **Exit code 5 covers every deliberate stop of `delete`** (key, plan, account, retention rule, change
+  outside the plan). Nothing was changed then; "Zatrzymano" says why.
+- **A killed run leaves no empty report.** The report appears only when it is complete. A note next to the
+  connector config (`.stonekeep-run-*.json`, no personal data) tells the next run how far the killed one
+  got and what to do.
+- **Consent ledger**: `record` takes `eventId`, `occurredAt` and `sequence`. An event delivered twice is
+  recorded once, a late older one does not undo a newer decision, and neither brings back an erased
+  person. **A ledger that holds such entries cannot be verified by 0.9.0** (it reports them as modified).
+- **`stonekeep delete` calls providers only after the database succeeded.** They used to run side by side,
+  so a provider was erased even when the database refused. A run whose database step fails is now
+  `failed` (exit code 2) instead of `partial` (3).
+- **A typed external id** (`--saas-identity`, `--saas-identity-env`) that differs from the one in the row
+  of the person stops the run. It used to win, and could erase somebody else.
+- **Finishing a provider after a partial failure** needs `--finish-earlier-erasure` with the code of that
+  run, next to the external id. The code is now also printed without a consent ledger.
+- **A change outside the plan is rolled back** before COMMIT, e.g. a trigger that writes a copy into an
+  audit table. One table can be accepted by name; see "What a deletion may touch" in
+  `packages/docs/engine.md`. Triggers, cleared links from other schemas, materialized views, row level
+  security and tables without rights are named and keep the request open.
+- **Mailchimp `delete-permanent`** is sent once. It used to be repeated up to five times after a lost
+  answer. A lost or cut answer to a write is reported as unknown, not as an error to retry.
+- **Other records of the same person at a provider are named**: a second Stripe customer or Auth0 account with
+  the same e-mail, Mailchimp audiences that are not in the config, Stripe subscriptions and payments. They are
+  not changed, and the request stays open. Payments of guests cannot be looked up, so every Stripe report names
+  them. **A Stripe request that closed before may stay open now**: look in the panel, or approve once why your
+  shop has none (`retentionApprovals`, resource `guest_payment`).
+- **Several records with one e-mail and no id**: `delete` asks whose they are and changes none. It used to change
+  all of them. Name them with `--saas-identity-env stripe.otherCustomerIds=VAR` or `auth0.otherUserIds=VAR`.
+- **An active Stripe subscription stops `delete --apply`** before the database is touched (exit code 5).
+- **A Stripe test key and the PayU sandbox never close a request.** The sandbox is the default for PayU, so a
+  forgotten `environment: production` used to look like "no data".
+- **A 2xx answer of a provider counts only when it proves the change.** An error in a 200, a web page or an
+  empty answer used to be "done" and is now unknown. Redirects are never followed; they could carry the key to
+  another host.
+- **Consent ledger: one person under several spellings of a UUID is one person**, also in entries an older
+  version stored. Keys that differ in letter case, spaces or leading zeros are never joined; `delete` points
+  them out. `occurredAt` may be only a day (`2026-12-16`): a withdrawal of that day wins over a consent of the
+  same day. A withdrawal also wins over a consent whose own time nobody gave. Dates such as `16.12.2026` are refused.
+- **`stonekeep request-status`** does not close a request when the report contradicts itself, e.g. when a
+  failed system was cut out (exit code 4). It also says that the file is not protected: whoever can edit
+  it can still edit all of it. A report from which the newer parts were removed no longer passes as one of 0.9.0,
+  and a real report of 0.9.0 is marked as an older format that cannot be checked.
+- **`scan`, `check` and `init` fail with exit code 2 when no schema was read**, e.g. in a project with
+  Django models or Liquibase XML. `check` used to print `OK … all mapped (0 files scanned)`. JSON has
+  `nothingRead: true` and SARIF has an error result. `--allow-incomplete` does not change that, and an
+  existing map is not overwritten with an empty one.
+- The terminal, the Markdown summary and GitHub annotations ask one question about a new or removed field.
+  JSON and SARIF keep all findings.
+- A folder that does not exist ends with a plain message and exit code 2, not with a stack trace.
+- **The first run downloads only what a scan needs**: about 8 MB instead of 46, 7 packages instead of 68,
+  no install scripts. `pg`, `@faker-js/faker`, `better-sqlite3` and `@anthropic-ai/sdk` no longer come with
+  the package. **Who has to add what when upgrading from 0.9.0:**
+  - `npx` in a script or CI with `discover`, `export`, `delete`, `mask` or `breach`:
+    `npx -p @stonekeep/cli -p pg@8 -p @faker-js/faker@10 stonekeep delete …`. With Stonekeep as a
+    dependency of the project: `npm install --save-dev pg@8 @faker-js/faker@10`.
+  - A consent ledger (`consent:` with `delete`, `evidence export`, `evidence verify-ledger`): also
+    `better-sqlite3@12`. `setup` with a model: `@anthropic-ai/sdk@1`.
+  - Code that imports `@stonekeep/core/engine`: `pg` and `@faker-js/faker` in its own `package.json`. Code
+    that opens a ledger from `@stonekeep/core/consent`: `better-sqlite3`.
+  - Nobody else: `init`, `scan`, `check`, `porady`, `dokumenty`, `ropa`, the GitHub Action and
+    `@stonekeep/mcp` (it brings `pg` and `@faker-js/faker` itself) need no change.
+
+  A command that lacks a package changes nothing, exits with 2 and prints the exact command. It also
+  refuses another major version that the project happens to have, instead of erasing data with it. Table:
+  `packages/docs/instalacja.md`.
+
+- **Node.js**: the supported versions are 20.19+, 22.13+ and 24+. On an older one the CLI now prints one
+  sentence and exits with 2 instead of starting, so CI on e.g. Node 20.10 or 21 needs a newer Node.
+- A Prisma model or TypeORM class without its closing brace is reported as incomplete, so `check`
+  fails instead of passing over the fields in it.
+
+### "The run succeeded" is no longer "the request is done"
+
+- The deletion report has `request`: `closable`, `open` or `simulation`, with the state of every
+  resource and the next step in Polish. Unknown, manual, unapproved and unmeasured results keep the
+  request open. `status`, exit codes 0, 2 and 3 and the existing fields keep their meaning.
+- `stonekeep delete --require-closable` exits with 4 while the request cannot be closed.
+- `stonekeep delete -o report.json` saves the report; `stonekeep request-status report.json
+--decisions decisions.yaml` judges it again after people approved a basis or finished a manual step.
+  Entries that change nothing, such as a confirmation of another report, are named in a warning.
+- The engine reads rows back after a change (soft deletes and triggers), lists tables it did not
+  cover, and says when the subject key matched nobody. A connection lost during COMMIT is reported as
+  an unknown outcome, not as a rollback.
+- A pooler's or a stopping server's answer to COMMIT counts as an unknown outcome too, and a broken
+  connection no longer ends the process without a report.
+- `--saas-identity-env` reads an external id from an environment variable. `--finish-earlier-erasure`
+  takes the code printed by a run that erased the person but could not record it in the consent ledger.
+- Connectors no longer read every 404 as "gone", and an incomplete list stops the run before any write.
+- A dry run no longer creates or touches the consent ledger file.
+
+### New
+
+- `init`, the report of a change (`report create --base`) and the page podglad.html show the open questions of
+  the scan (`toCheck`) and the places that were not read (`notChecked`) apart from what was found. They block
+  nothing.
+- `init --from` takes over rules written with `words`, `doubts`, `tableDoubts`, `usual` and `types`.
+- The client report says how many columns kept their value after an anonymization.
+- `stonekeep odlacz` (alias `detach`) removes the files that `init` created and nobody changed since. It
+  shows them and asks; in CI and without a terminal it only shows, unless `--apply` is given. `init` now
+  writes the list it uses, `stonekeep-files.json`. See `packages/docs/usuwanie.md`.
+- `stonekeep check --base <ref>` asks the owner about new fields, new recipients, changed meaning and
+  weakened settings, in text, Markdown, JSON and SARIF. `stonekeep policy --init` starts the record of
+  decisions. Without `--base` the output is unchanged. The GitHub Action has the input `base`.
+- `stonekeep report create | verify`: a one-page Polish report for the owner, a separate technical
+  appendix, and a check that the files have not changed.
+- `stonekeep breach-card`: a printable decision card for Art. 33 and 34 with a history of facts.
+- `report create --client <name> --base <ref>` makes a report of a change in the schema without a case: what
+  came, what went, who answers for it and since when, what is undecided and what was not checked. Two files
+  with a manifest, checked by `report verify`.
+- `init --from <config>` takes over the detection rules and the blocking rules of another project. Decisions,
+  notes, excluded folders and rules that may name the other client stay there.
+- `packages/site/podglad.html`: opens a report folder or schema files in the browser, without sending them.
+  The same scan as the CLI.
+- `tools/postgres-proof`: one command that checks the deletion on a real PostgreSQL with two sessions,
+  broken connections and PgBouncer, and lists what stays unproven.
+- `stonekeep retention plan`: what may be erased and what stays, from your own rules. Calculates only.
+- `stonekeep shop plan`: a plan for one request from a local WooCommerce report. The WordPress plugin
+  in `integrations/woocommerce` has **not** been tested in a live shop.
+- `stonekeep zamowienia`: copies of one order in the shop, Base and Allegro. Offline.
+- `stonekeep flows`: where mapped fields go inside one TypeScript function (logs, one HTTP client).
+  Optional, needs the package `typescript`.
+- `stonekeep setup --preview` shows exactly what would be sent to the AI provider; `--alias` hides
+  telling names.
+- Library only: a data-subject-request case with calendar deadlines and Polish letters, and a prototype
+  for resuming a deletion that stopped half way (`@stonekeep/core/recovery`).
+- Every connector declares what the provider documents, what Stonekeep does and what it was checked
+  against: `packages/docs/integracje.md`. Nothing was checked against a live provider.
+
+### Detection
+
+- **Expect new fields after upgrading.** `check` can fail until you run `stonekeep scan` and review the
+  diff of the map. Some old entries disappear: `name` of things, `api_key_id`, `email_template_id`.
+- **`mask` and `delete --mode anonymize` read a question as "yes".** Columns the scanner only asks about,
+  such as `notes`, the tax number in a table of companies or the address of a warehouse, are masked or
+  cleared too. Expect more columns than in 0.9.0 and look at the dry run: it lists them apart. To keep one,
+  write `tables.<table>.keep: [{ column, reason }]`, for a masked copy `mask.columns: { table.column: keep }`.
+- **What stays is named.** The plan, the report and `mask` list the columns that keep their value in the
+  tables of the person (`staying`, `unmasked`). It is part of the plan code. `export` names tables it had
+  to leave out (`uncovered`), `breach` the columns to check (`toCheck`), `discover` marks questions.
+- `ropa`, `porady` and `dokumenty` are written from the map. They now say on stderr which fields are still
+  open and therefore missing from the result.
+- A column whose CHECK constraint, unique index or domain refuses a placeholder no longer stops the whole
+  anonymization. The rest is cleared, the column is named and the request stays open.
+- A rule of your own (`extraRules`) wins over the built-in ones where its confidence is 0.8 or more.
+- Names are read as words with meanings instead of fixed phrases: Polish inflection, abbreviations
+  (`nr_tel`), two languages in one name, names without a separator, a letter missing in a long word. The
+  other words count too: `liczba_telefonow` and `adres_magazynu` are not somebody's data.
+- The table helps where a name says too little. Other columns that describe a person raise doubtful
+  names; dictionaries, templates, goods and places lower them.
+- **Look yourself.** Free text (`uwagi`, `notes`) and unknown names in tables about people are listed
+  apart. They are not counted as found, are not written to the map and do not stop `check`. JSON:
+  `toCheck`, and `reasons` with the reason for every finding.
+- **Not checked.** Django, Rails, Laravel, Hibernate, Liquibase, Drizzle and other schemas that Stonekeep
+  does not read are named, also next to a schema that was read. So is SQL that a function runs later.
+  JSON: `notChecked`.
+- `scan` and `check` take `--lang pl`. Every finding says why it was reported.
+- New category `other` for personal data without a category of its own, such as appraisals and penalties.
+- Measured by an independent synthetic exam whose closed part the author of the rules never saw: it found
+  0.339 of the personal fields before and 0.728 now, with precision 0.817 before and 0.949 now. Found
+  and "look yourself" together: 0.889. This says nothing about real projects. The older corpus was too
+  friendly. See `packages/core/eval/README.md`.
+
+### Corrected
+
+- `ropa` and `dokumenty` printed yesterday's date between midnight and 1 or 2 a.m. in Poland.
+- A column added by `ALTER TABLE` in a file that sorts before the file that creates the table was lost
+  without a warning. With `CREATE TABLE IF NOT EXISTS` the whole table was lost. Both are read now.
+- The address of the Polish supervisory authority in generated letters and documents.
+- Two projects of one repository with a table of the same name: the second definition no longer replaces
+  the first, and a `DROP` or `ALTER` in one project no longer changes the table of the other. Before, a
+  column such as `users.pesel` could disappear and `check` said OK. A warning names both files. A
+  `stonekeep-ignore` marker in one project no longer hides the field of the other.
+- A table created a second time without `DROP TABLE` no longer hides the fields of the first definition,
+  and tables of the same name in two schemas or databases of one file (`auth.users` and `app.users`,
+  `USE a` and `USE b`) are read apart. The fields of all definitions stay and a warning names the files.
+- Columns that were skipped without a word are read: tables after the data rows of a `pg_dump`, tables
+  after a MySQL `DELIMITER` block, `RENAME TABLE` and `sp_rename`, every column of a T-SQL `ADD a, b`,
+  `INHERITS`, `CREATE TABLE AS`, materialized views, composite types, DDL in `DO` blocks, shared
+  OpenAPI parameters and bodies, `allOf`, `$ref` to another file, `anyOf` with `null`, and the columns a
+  TypeORM entity takes from its base class (`Customer.email` beside `Person.email`).
+- A quote that is never closed, a copy of an unknown table and a `CREATE TABLE` that was not understood
+  are reported as `incomplete`, so `check` fails instead of passing with a hole.
+- `init` speaks of a check in CI only when a workflow checks this project, quotes folder names, adds a
+  workflow per project, completes a workflow cut by a stopped run, and with `--force` prints every line
+  it removes.
+- Printed commands work as typed after `npx`, also in Windows PowerShell.
+- Every TODO of `stonekeep.ropa.yaml` counts as an open point; `ropa --strict` now exits 1 on them.
+- The data map and the files of `init`, `ropa` and `dokumenty` are written beside their place and moved,
+  so a stopped run leaves no half file.
+- Texts about the 72 hours: they run from becoming aware of the breach and only when a notification is
+  required. The controller decides, not the data protection officer.
+
 ## 0.9.0
 
 ### Detection

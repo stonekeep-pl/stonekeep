@@ -29,12 +29,69 @@ export interface SchemaField {
   field: string;
   /** Physical column name when it differs from `field` (Prisma `@map`, TypeORM `name`). */
   columnName?: string;
+  /** Physical table name when it differs from `entity` (Prisma `@@map`, TypeORM `@Entity('x')`). */
+  tableName?: string;
+  /** Database type behind a wider one (Prisma `String @db.Inet`). */
+  nativeType?: string;
   /** Declared type as written in the source, e.g. `varchar(255)`, `String`, `string`. */
   rawType?: string;
   /** JSON Schema / OpenAPI `format`, e.g. `email`. */
   format?: string;
   source: SourceKind;
   location: Location;
+  /**
+   * Comment on the field in the schema. Kept out of `JSON.stringify`, spreads and logs (see
+   * `withComment`), because people write examples into comments.
+   */
+  readonly comment?: string;
+}
+
+/**
+ * Something in a schema source that was seen and not read. Unlike a file that could not be parsed
+ * it does not stop `check`; a person should know it all the same.
+ */
+export interface NotChecked {
+  file: string;
+  line?: number;
+  /**
+   * `form` a tool whose schemas are not read, `later` SQL that a function or a string runs, `view`
+   * one whose columns cannot be told, `reference` a schema outside the files, `base` and `type` one
+   * that no file defines, `deep` too much nesting; the others are pieces nobody understood.
+   */
+  kind:
+    | 'form'
+    | 'later'
+    | 'view'
+    | 'reference'
+    | 'base'
+    | 'type'
+    | 'deep'
+    | 'statement'
+    | 'change'
+    | 'line'
+    | 'column';
+  /** The tool, table, class or type it is about. */
+  name?: string;
+  /** The same in English words. Never holds text of the file except such names. */
+  what: string;
+}
+
+/** Attach a comment that only the classifier sees. */
+export function withComment(field: SchemaField, comment: string | undefined): SchemaField {
+  if (comment !== undefined && comment.trim().length > 0)
+    Object.defineProperty(field, 'comment', { value: comment, enumerable: false });
+  return field;
+}
+
+/** Why a field was classified. Holds words of identifiers only, never a comment or a value. */
+export interface Reason {
+  by: 'name' | 'format' | 'type' | 'comment' | 'decision';
+  /** The words of the name (or the type, or the format) that decided. */
+  words: string[];
+  /** An ambiguous name was settled by the table name or by the other fields of the table. */
+  context?: 'table' | 'fields';
+  /** What speaks against it. Such a match is usually a question, not a finding. */
+  doubts?: string[];
 }
 
 export interface Classification {
@@ -43,10 +100,26 @@ export interface Classification {
   rule: string;
   /** Heuristic confidence in [0, 1]. */
   confidence: number;
+  reason?: Reason;
+}
+
+/**
+ * A field that is no finding and no "not personal data" either: a person has to look. It is listed
+ * apart, is not written to the data map and never blocks `check`.
+ */
+export interface FieldToCheck {
+  id: string;
+  entity: string;
+  field: string;
+  why: 'free_text' | 'unclear' | 'unrecognised';
+  /** What it may be, when the name gives a hint. */
+  category?: string;
+  source: SourceKind;
+  location: Location;
 }
 
 /** One entry in stonekeep-datamap.json. */
-export interface DataMapField extends Classification {
+export interface DataMapField extends Omit<Classification, 'reason'> {
   /** Stable identifier: `<entity>.<field>`. */
   id: string;
   entity: string;

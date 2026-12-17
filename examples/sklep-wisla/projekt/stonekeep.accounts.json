@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "accounts": {
+    "payu": {
+      "id": "sandbox/pos-001-a7fda0b6",
+      "acceptedOn": "2026-01-10"
+    }
+  }
+}

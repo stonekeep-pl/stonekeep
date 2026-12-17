@@ -1,0 +1,63 @@
+/** Names of keys and columns: which of them say "this is the person", and which only may. */
+import { normalizeName } from '../normalize.js';
+import type { Catalog, ForeignKeyInfo } from './catalog.js';
+
+/**
+ * A closed list. A key with any other name (`lekarz_id`, `autor_id`, `created_by`, `owner_id`) leads to
+ * a person too, but it may say who did something, so a person is asked.
+ */
+const PERSON =
+  /^(?:user|uzytkownik|klient|client|customer|account|konto|member|czlonek|person|osoba|pacjent|patient|subscriber|subskrybent|abonent|kursant|uczen|student)s?$/;
+
+const bare = (column: string): string =>
+  normalizeName(column).replace(/_?(?:id|uuid|key|nr|no|email|mail)$/, '');
+
+/** Singular and plural of the table of people, as a column would call it: `klienci` → `klient`. */
+function namesTable(name: string, table: string): boolean {
+  if (name.length < 3) return false;
+  const t = normalizeName(table);
+  const stem = (x: string): string => x.replace(/(?:ies|owie|ci|cy|ki|s|y|i|e|a)$/, '');
+  return name === t || `${name}s` === t || `${name}es` === t || stem(name) === stem(t);
+}
+
+/** `klient_id`, `customerId`, `users_email`: the column is called like the key of a person. */
+export function namesPerson(column: string, subjectTable: string): boolean {
+  const name = bare(column);
+  return name !== normalizeName(column) && (PERSON.test(name) || namesTable(name, subjectTable));
+}
+
+/** Words for somebody who did something or whom something concerns. Never enough to delete a row. */
+const SOMEBODY =
+  /^(?:owner|wlasciciel|author|autor|creator|tworca|sender|nadawca|recipient|receiver|odbiorca|buyer|seller|kupujacy|nabywca|sprzedawca|actor|assignee|agent|employee|pracownik|lekarz|doctor|opiekun|contact|kontakt|guest|gosc|profile|profil|lead|reporter|requester|subject|worker|staff|manager|od|do|from|to)$/;
+const DID = /(?:^|_)(?:by|przez)(?:_id)?$/;
+
+/** `created_by`, `dodane_przez`. */
+export const isDeed = (column: string): boolean => DID.test(normalizeName(column));
+
+/** A column without a foreign key that may hold the key of a person: worth looking for hers. */
+export const namesSomebody = (column: string, subjectTable: string): boolean => {
+  const name = bare(column);
+  return (
+    namesPerson(column, subjectTable) ||
+    DID.test(normalizeName(column)) ||
+    (name !== normalizeName(column) && SOMEBODY.test(name))
+  );
+};
+
+/** One name for a whole key. Parts of a composite key are no key of their own. */
+export const keyName = (fk: Pick<ForeignKeyInfo, 'columns'>): string => fk.columns.join('+');
+
+/** Keys from a table into the table of people, each once, without keys of that table into itself. */
+export function personKeys(catalog: Catalog, subject: string, table: string): ForeignKeyInfo[] {
+  if (table === subject) return [];
+  const seen = new Set<string>();
+  return catalog.foreignKeys.filter((fk) => {
+    if (fk.table !== table || fk.refTable !== subject || seen.has(keyName(fk))) return false;
+    seen.add(keyName(fk));
+    return true;
+  });
+}
+
+/** In a composite key (`tenant_id, user_id`) the last column names the person. */
+export const isClearKey = (fk: ForeignKeyInfo, subject: string): boolean =>
+  fk.refTable === subject && namesPerson(fk.columns.at(-1) ?? '', subject);

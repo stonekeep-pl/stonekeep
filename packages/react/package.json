@@ -12,6 +12,13 @@
       "import": "./dist/index.js"
     }
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stonekeep-pl/stonekeep.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://stonekeep.pl/",
+  "bugs": "https://github.com/stonekeep-pl/stonekeep/issues",
   "files": [
     "dist"
   ],

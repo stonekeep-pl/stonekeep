@@ -20,6 +20,13 @@ inputs:
   version:
     description: '@stonekeep/cli version to run'
     default: latest
+  base:
+    description: >-
+      Git ref or SHA to compare the data map against (for example the pull request base). When set,
+      the check also reviews what changed in the map and policy, and writes a Markdown summary to the
+      job summary. The checkout must contain that commit: use fetch-depth 0, or fetch the base SHA.
+      Empty means no review. Needs no token, no extra permissions and posts no comment.
+    default: ''
 outputs:
   sarif-file:
     description: Path to the SARIF report (when sarif is true)
@@ -27,9 +34,9 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
-        node-version: 20
+        node-version: '^20.19.0' # a runner may keep an older 20, which the CLI refuses
     - id: check
       shell: bash
       env:
@@ -38,10 +45,19 @@ runs:
         KS_ALLOW_INCOMPLETE: ${{ inputs.allow-incomplete }}
         KS_SARIF: ${{ inputs.sarif }}
         KS_VERSION: ${{ inputs.version }}
+        KS_BASE: ${{ inputs.base }}
       run: |
         args=()
         [ "$KS_STRICT" = "true" ] && args+=(--strict)
         [ "$KS_ALLOW_INCOMPLETE" = "true" ] && args+=(--allow-incomplete)
+        if [ -n "$KS_BASE" ]; then
+          case "$KS_BASE" in
+            -*) echo "::error::base must be a git ref or SHA, not an option" >&2; exit 2 ;;
+          esac
+          args+=(--base "$KS_BASE")
+          # Review summary for reviewers; never fails the step by itself (the final check decides).
+          npx --yes "@stonekeep/cli@$KS_VERSION" check "$KS_PATH" --format markdown "${args[@]}" >> "$GITHUB_STEP_SUMMARY" || true
+        fi
         status=0
         if [ "$KS_SARIF" = "true" ]; then
           npx --yes "@stonekeep/cli@$KS_VERSION" check "$KS_PATH" --format sarif "${args[@]}" > stonekeep.sarif || true

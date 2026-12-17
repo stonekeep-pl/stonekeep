@@ -60,54 +60,180 @@ The `HttpClient` handles retries and error hygiene.
   `X-RateLimit-Reset` (epoch seconds), and otherwise exponential backoff with full jitter:
   `random(0, min(maxDelay, base × 2^(attempt−1)))`. If a server asks for a longer wait than
   `maxDelayMs`, the request fails instead of hanging.
-- **5xx and network errors** are retried only for idempotent requests: GET, DELETE, and Stripe POSTs.
-  Stripe POSTs carry a deterministic `Idempotency-Key`, so a retried write can't be applied twice.
+- **5xx, network errors and cut answers** are retried only for GET, DELETE, the token requests of
+  Auth0 and PayU, and Stripe POSTs. Stripe POSTs carry an `Idempotency-Key`, so a retry **within one
+  run** isn't applied twice. The key is random per run: it does not protect a second run.
+- **Mailchimp's `delete-permanent`** is irreversible and its repetition is not documented, so it is
+  sent once.
+- **A lost answer is not a failure and not a success.** A write that ended in a 5xx, a network error
+  or a cut answer has `error.outcome: unknown`. The request stays open, and the next step is to look at
+  the provider, not to repeat the call. A person can then confirm the result in the decisions file.
+- **A 2xx answer counts only when it proves the change**, as the provider documents it: Stripe returns the
+  customer with empty fields, the card attached to nobody and the tax id with `deleted: true`; Mailchimp,
+  Auth0 and PayU answer 204. An error inside a 200, a web page or an empty answer is `outcome: unknown`.
+- **A redirect is never followed** (`redirect: 'error'`). It would carry the key or the data of the person
+  to another host. A redirected write is `unknown`, and nothing is repeated.
 - Defaults: 5 attempts, 500 ms base delay, 30 s maximum delay.
 
 **What errors and logs contain**
 
 - Errors carry the HTTP status plus a vendor machine code, such as Stripe's `code`/`type` or Auth0's
   `errorCode`. The code only gets through if it matches `^[A-Za-z0-9_.:-]{1,64}$`, whatever the
-  plugin extracted.
+  plugin extracted. A code that repeats something we sent, or looks like an id or a key, is dropped.
 - Response bodies, ids and query strings are never logged or reported, because vendor messages often
   echo emails. Logs record path templates such as `/v1/customers/{id}`.
+
+## Other places of the same person
+
+One id leads to one record. The same person often has more, so each connector looks for them:
+
+| Provider  | Looked for                                                                                       | Cannot be looked for                    |
+| --------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| Stripe    | other customers with the same e-mail, subscriptions, payments, invoices, saved cards and tax ids | payments of guests (no customer object) |
+| Auth0     | other accounts with the same e-mail, e.g. a Google login                                         | an account without an e-mail            |
+| Mailchimp | the same address in audiences that are not in the config                                         | reports of campaigns, shop data         |
+
+- **Other records are named and left alone.** The address may be shared, so the request stays open until a
+  person has looked. Records that belong to the same person can be included in the run:
+  `--saas-identity-env stripe.otherCustomerIds=VAR` or `auth0.otherUserIds=VAR`, several separated by commas.
+  Each of them must have the e-mail of this person. A Mailchimp audience is added to `listIds`.
+- **Several records and no id:** the run asks and changes nobody. 0.9.0 changed all of them.
+- **An active subscription stops a real run** before the database is touched. Otherwise Stripe would go on
+  charging somebody the shop can no longer identify. End the subscription in Stripe, then run again.
+- **Guest payments** are an open task in every Stripe report. A shop without guest checkout can approve it once:
+  `retentionApprovals: [{ connector: stripe, resource: guest_payment, … }]`.
+- A restricted Stripe key needs read rights for Subscriptions, Charges and PaymentIntents too. Without them these
+  records are unknown and the request stays open.
+
+**Test data.** A Stripe test key (`sk_test_`, `rk_test_`) and the PayU sandbox never saw the real customers, so
+such a request is never closable by itself. A real run stops when the key and the records are of different
+modes: a customer with the other `livemode`, or a customer id from your database that the test data does not
+have. For PayU set `environment: production`; the sandbox is the default.
 
 ## What each connector does
 
 | Connector | Erasure                                                                                                                                                                                                                                                   | Retained                                                                      |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Stripe    | Blanks `name`, `email`, `phone`, `description`, `address`, `shipping`, `preferred_locales` and every `metadata` key (`POST /v1/customers/{id}` with empty strings). Detaches payment methods and deletes tax IDs. The Customer object is **not** deleted. | Invoices are never modified. They're counted and reported as retained for tax |
-| Auth0     | `DELETE /api/v2/users/{id}` for the mapped user id, or for every identity returned by `GET /api/v2/users-by-email`. A 404 means the user is already gone                                                                                                  | –                                                                             |
+| Auth0     | `DELETE /api/v2/users/{id}` for the mapped user id, or for the only account returned by `GET /api/v2/users-by-email`. Only the code `inexistent_user` counts as "no such user"; a 404 to the DELETE is reported as unknown                                | –                                                                             |
 
-Both connectors are idempotent. A dry run makes GET requests only.
+Both connectors can be run again: what is already gone is not found the second time. That is no
+guarantee against a lost answer, so compare the report with the provider when a run failed. A dry run
+changes nothing, but it signs in (Auth0 and PayU need a POST for the token) and looks the person up
+with the mapped identifiers.
 
 ## Orchestration
 
-`runDeletion()` runs in three phases:
+### The plan a person saw
+
+A dry run prints a code such as `plan1-hgx2k-…`. `--apply --plan <code>` does exactly that plan: inside the
+transaction, with the person locked and before the first change, Stonekeep makes the plan again and
+compares. Any difference stops the run with exit code 5 and is named:
+
+- the database or server, its structure, keys, triggers (with their bodies) and rights,
+- the connector config, the data map and the rules, the decision of the retention rules,
+- the rows of the person by table and action,
+- the provider accounts, the person and the ids used at the providers, the mode and the options.
+
+`--plan report.json`, the file the dry run wrote with `-o`, also names the table and the numbers. The code
+is valid for 72 hours. It holds no personal data. It binds a run to a plan; it is **not a signature** and
+does not prove who saw it. Without a database password and without a consent ledger the code does not
+cover the person, and the dry run says so.
+
+In a terminal `--apply` without `--plan` shows the plan and asks. A script takes two steps:
+
+```bash
+code=$(stonekeep delete --subject-env ID --json | jq -r .plan.code)
+stonekeep delete --subject-env ID --apply --plan "$code"
+```
+
+This is still a plan nobody looked at. Put a person between the two lines when you can.
+
+### Whose account is it?
+
+A 404 from somebody else's account looks like "the person is not there". So every key is asked whose it is:
+
+| Provider   | Asked                                            | Account                                  |
+| ---------- | ------------------------------------------------ | ---------------------------------------- |
+| Stripe     | `GET /v1/account`                                | `acct_…` and the mode (`/test`, `/live`) |
+| Mailchimp  | `GET /3.0/?fields=account_id,account_name`       | `account_id`                             |
+| Auth0      | the tenant answers on its own domain             | the domain                               |
+| PayU       | a login works for one point of sale              | environment and a mark of the POS number |
+| Przelewy24 | nothing is searched there, so nothing is claimed | —                                        |
+
+Accept each account once: answer in the terminal, or `--accept-account stripe=acct_123/live`. The ids are
+kept in `stonekeep.accounts.json` next to the config; commit it. Another account than the accepted one
+stops the run. While an account is not accepted, or the provider does not say whose key it is (a
+restricted Stripe key may lack that right), the request stays open: "check that this key belongs to your
+account". The name of the account is shown in a terminal only, never in a report or a CI log.
+
+### The four phases
+
+`runDeletion()` runs in four phases:
 
 1. **Credentials.** Every SaaS connector is verified in parallel. Any failure stops the whole run
    **before anything changes**. The report has `status: failed` and `abortedAt: credentials`.
 2. **Identities.** The mapped columns, such as `stripe_customer_id` and `auth0_user_id`, are read
-   from the subject row before it's deleted. The values stay in memory and are never reported.
-3. **Execute.** Postgres and every SaaS connector run together with `Promise.all`. Each one is
-   isolated, so one failing doesn't stop the others.
+   from the subject row before it's deleted. The values stay in memory and are never reported. An id
+   given with `--saas-identity-env` must be the one in the row; a different one stops the run before any
+   change (`abortedAt: identity`). If the row holds none, the id is used and a hint says that it could
+   not be compared.
+3. **The database, alone.** It can still refuse or roll back, a provider cannot. When it fails, or the
+   key names nobody or several people, no provider is called.
+4. **Providers**, together with `Promise.all`. One failing doesn't stop the others.
 
 The report's `status` is:
 
 - `completed` when nothing failed.
 - `partial` when some connectors failed. The CLI exits with code **3**.
-- `failed` when everything failed or the run was aborted. The CLI exits with code 2.
+- `failed` when everything failed or the run was aborted. The CLI exits with code 2, or with code **5**
+  when it stopped on purpose and changed nothing (`stopped`).
+
+A run that stopped on purpose also has `stopped`, with a `reason`, the tables and a Polish message.
 
 Each connector entry has a status, duration, steps, retained records, a note, and an error (shape
 only). `hints` explains what to do next.
 
-**Retrying a partial failure.** Every connector is idempotent, so you can re-run. If the database
-step already succeeded, the subject row and its external ids are gone. In that case pass the ids
-explicitly:
+**Retrying a partial failure.** Look at the provider first when the report says `outcome: unknown`.
+Once the database step succeeded, the subject row and its external ids are gone, and a plain re-run
+finds nobody and calls no provider. Use the code of the first run, printed on stderr just before COMMIT
+and again in the hints, together with the external ids. Pass them through an environment variable, so
+that they stay out of the process list:
 
 ```bash
-stonekeep delete --subject-env SUBJECT --apply --saas-identity stripe.customerId=cus_123
+stonekeep delete --subject-env SUBJECT --apply \
+  --saas-identity-env stripe.customerId=STRIPE_ID --finish-earlier-erasure <code>
 ```
+
+Run it without `--apply` first: the code of the plan is needed here too.
+
+**A killed run** leaves no report, only a note next to the connector config
+(`.stonekeep-run-*.json`). The next `delete` reads it, says whether the database had committed, which
+providers were being called, and prints the code to finish with. The note is removed when a later run for
+the same person is completed.
+
+Nothing can check these ids any more, so make sure whose they are. The code is keyed with the secret of
+the consent ledger, or with the database password when there is no ledger. A connection without a
+password and without a ledger gets no code; then finish the step at the provider by hand.
+
+If only the consent ledger failed, a plain re-run finds nobody and records nothing. The run prints a
+code for this case, on stderr just before COMMIT and again in the hints. Run the same command with
+`--finish-earlier-erasure <code>`. Stonekeep then asks the database whether that transaction was
+committed and whether the person is gone. It records nothing when:
+
+- the code belongs to another person, another server or another database,
+- the deletion was rolled back, or the server no longer remembers it,
+- the person is in the database, or gave a new consent since.
+
+A server reached under a new address counts as another server. Then check that the person is gone and
+document it outside the ledger.
+
+One case the database cannot tell apart: a copy restored from a snapshot, reached through the same
+address and port as the original, e.g. through a tunnel. Use a code only on the server that printed it.
+
+If the connection breaks during COMMIT, the report says that the outcome is unknown. Stonekeep does
+not guess: look the person up before you run it again. If the person is gone, the same code records
+the erasure.
 
 ## Writing a plugin
 
@@ -124,8 +250,16 @@ const hubspotPlugin: SaasPlugin<HubspotConfig> = {
 createDefaultRegistry().register(hubspotPlugin);
 ```
 
+Add `account()` when the provider can say whose key it is. Without it nothing the connector reports
+closes a request by itself. Add `precheck(identity)` when something has to be settled before anything is
+changed; it only reads, and a real run stops with the Polish message it returns.
+
+Give every write `proves`, which says how the documented answer to a change looks:
+`proves: ({ status }) => status === 204`. Without it any JSON object without an error is accepted.
+
 A `SaasConnector` needs `verifyCredentials()` and an idempotent `erase(identity, mode, { dryRun })`.
-Use `HttpClient` so retries and redaction behave the same as the built-in connectors.
+Use `HttpClient` so retries and redaction behave the same as the built-in connectors. Set
+`idempotent: true` on a POST only when the provider documents that a repeated call does no more harm.
 
 ## Tests
 

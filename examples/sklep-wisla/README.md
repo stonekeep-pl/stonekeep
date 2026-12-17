@@ -1,0 +1,47 @@
+# Sklep Wisła: przykład od zmiany w kodzie do raportu
+
+**To symulacja.** Sklep i klienci są zmyśleni. PayU i Przelewy24 zastępują lokalne atrapy, więc przykład pokazuje,
+jak działa Stonekeep, a nie jak odpowiadają prawdziwi dostawcy.
+
+Przykład uruchamia prawdziwe polecenia `stonekeep` i prawdziwy silnik usuwania na bazie PGlite (Postgres w procesie
+Node). Nie potrzebuje konta, kluczy, Dockera ani internetu po zainstalowaniu zależności. Potrzebuje programu `git`
+w wersji 2.28 lub nowszej.
+
+## Uruchomienie
+
+```bash
+pnpm install
+pnpm build
+node examples/sklep-wisla/demo.mjs --out wynik-wisla
+```
+
+Otwórz `wynik-wisla/index.html`. Folder wyniku musi być nowy albo pusty.
+
+## Co zobaczysz
+
+1. Programista dodaje do bazy numer PESEL.
+2. `stonekeep check --base main` zatrzymuje zmianę, bo nikt nie zapisał, po co sklep go potrzebuje.
+3. Pole znika, kontrola przechodzi.
+4. Klient prosi o usunięcie profilu. Plan pokazuje, co się stanie, zanim cokolwiek się zmieni.
+5. Plan przechowywania oddziela dane na fakturze od profilu. Okresy w przykładzie są zmyślone.
+6. Profil i zapisane karty w PayU znikają. W Przelewy24 trzeba to zrobić ręcznie, więc wniosek zostaje otwarty.
+7. Właściciel sklepu dostaje raport z listą zadań do zrobienia.
+
+| Plik wyniku                        | Dla kogo                                      |
+| ---------------------------------- | --------------------------------------------- |
+| `index.html`                       | właściciel sklepu: cała historia              |
+| `raport/raport-dla-klienta.html`   | właściciel sklepu: raport na jedną stronę     |
+| `raport/zalacznik-techniczny.html` | programista i inspektor                       |
+| `raport/*.json`, `wynik.json`      | dalsze narzędzia, te same dane co na stronach |
+
+Wynik nie zawiera danych osobowych żadnego z dwóch klientów. Drugi klient jest sprawdzany wiersz po wierszu przed
+usunięciem i po nim; gdyby coś się zmieniło, przykład skończyłby się błędem bez wyniku. Tak samo kończy się, gdy
+którekolwiek zdanie z opowieści nie zgadza się z tym, co naprawdę stało się w bazie i w atrapach.
+
+## Czego przykład nie dowodzi
+
+- Że PayU lub Przelewy24 odpowiedzą tak samo jak atrapy.
+- Że okresy przechowywania są właściwe dla Twojej firmy.
+- Że sprawa jest załatwiona: krok w Przelewy24 pozostaje do zrobienia i raport mówi to wprost.
+
+Test: `node --test examples/sklep-wisla/`. Opowieść na 90 sekund: [scenariusz-90s.md](scenariusz-90s.md).

@@ -1,14 +1,22 @@
 # Stonekeep documentation
 
 - [Instalacja (PL)](instalacja.md): skaner, serwer z konsolą, Docker, zespół i tryb jednoosobowy
+- [Usunięcie z projektu (PL)](usuwanie.md): `stonekeep odlacz`, co zostaje i dlaczego
 - [Szybki start (PL)](szybki-start.md): `stonekeep init` i pierwsze kroki z RODO w pięć minut
+- [Decyzje o polach (PL)](decyzje.md): `stonekeep check --base`, po co są dane i kto je dostaje
+- [Przepływ pól w kodzie (PL)](flows.md): `stonekeep flows`, dokąd trafia pole w jednej funkcji
+- [Integracje (PL)](integracje.md): co Stonekeep robi w Stripe, Auth0, PayU, Przelewy24 i Mailchimp
+- [Przechowywanie (PL)](przechowywanie.md): `stonekeep retention plan`, co zostaje i dlaczego
+- [WooCommerce (PL)](woocommerce.md): lokalny raport ze sklepu, tylko odczyt, wersja nieprzetestowana
+- [Kopie zamówienia (PL)](zamowienia.md): sklep, Base i Allegro dla jednego numeru zamówienia
+- [Wznowienie po awarii (PL)](wznowienie.md): prototyp, niepodłączony do polecenia `delete`
 - [Porady, dokumenty i źródła prawa (PL)](prawo.md): `stonekeep porady`, `stonekeep dokumenty`, linki do RODO i UODO
 - [Architecture](architecture.md): how scanning, classification and checking fit together
 - [Rules](rules.md): the rule file format and how to customise classification
 - [Record of processing (ROPA)](ropa.md): `stonekeep ropa`, the GDPR Art. 30 record in English or Polish
 - [Breach response](breach.md): `stonekeep breach`, affected records and people, Art. 33 draft, console page
 - [Data engine](engine.md): connector config, export, delete/anonymize with retention, masking
-- [SaaS connectors](connectors.md): Stripe, Auth0, secrets, retries, the deletion orchestrator
+- [SaaS connectors](connectors.md): Stripe, Auth0, PayU, Przelewy24, Mailchimp, secrets, retries, the deletion orchestrator
 - [Consent](consent.md): tamper-evident ledger, evidence, erasure hook, React SDK
 - [HTTP API](server.md): approval workflow, keys, audit log, webhooks, Docker
 - [Console](ui.md): the DPO/support web UI and its E2E tests

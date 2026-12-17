@@ -1,12 +1,15 @@
 import { normalizeName } from '@stonekeep/core';
-import type { MaskStrategy } from '@stonekeep/core/engine';
+import type { MaskStrategy } from '@stonekeep/core/connector-config';
 import type { SchemaMetadata } from './metadata.js';
 import type { Proposal } from './proposal.js';
 import type { ProposalProvider } from './providers.js';
 
 const SUBJECT_NAMES =
-  /^(users?|customers?|members?|accounts?|people|persons?|patients?|clients?|profiles?|contacts?)$/;
-const RETAIN_NAMES = /(invoice|payment|transaction|ledger|receipt|credit_note|tax)/;
+  /^(users?|customers?|members?|accounts?|people|persons?|patients?|clients?|profiles?|contacts?|klien(?:t|ci)|uzytkowni(?:k|cy)|osob[ay]|konta?|czlon(?:ek|kowie)|pacjen(?:t|ci)|kontakty?|abonen(?:t|ci)|kursan(?:t|ci)|uczestni(?:k|cy))$/;
+const RETAIN_NAMES =
+  /(invoice|payment|transaction|ledger|receipt|credit_note|tax|faktur|rachun|paragon|platnos|ksieg|korekt|podat)/;
+const PERSON_KEY =
+  /^(requester|owner|author|customer|account|user|client|klient|uzytkownik|osoba|czlonek|pacjent|konto|nabywca|kupujacy)_(id|ref)$/;
 const BOOKKEEPING =
   /^(_?prisma_migrations|schema_migrations|knex_migrations|flyway_schema_history|migrations|typeorm_metadata)$/;
 
@@ -81,8 +84,7 @@ export function heuristicProposal(metadata: SchemaMetadata): Proposal {
       if (
         e.name !== subjectName &&
         /_(id|ref)$/.test(cn) &&
-        (cn.startsWith(`${subjectRef}_`) ||
-          /^(requester|owner|author|customer|account)_(id|ref)$/.test(cn))
+        (cn.startsWith(`${subjectRef}_`) || PERSON_KEY.test(cn))
       ) {
         foreignKeys.push({ table: e.name, column: c.name, references: `${subjectName}.${key}` });
       }
@@ -109,5 +111,6 @@ export function heuristicProposal(metadata: SchemaMetadata): Proposal {
 
 export const heuristicProvider = (metadata: SchemaMetadata): ProposalProvider => ({
   name: 'heuristic',
+  local: true,
   propose: () => Promise.resolve(heuristicProposal(metadata)),
 });

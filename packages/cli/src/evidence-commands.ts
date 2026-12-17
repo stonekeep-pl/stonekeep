@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { StonekeepError, errorMessage } from '@stonekeep/core';
+import { loadConnectorConfig } from '@stonekeep/core/connector-config';
 import type { ConsentLedger, EvidenceSegment } from '@stonekeep/core/consent';
 import type { Io } from './index.js';
 
@@ -12,12 +13,21 @@ export interface EvidenceFlags {
   json: boolean;
 }
 
+/** Does this connector config name a consent ledger? A config that cannot be read is judged later. */
+export function hasLedger(connectorPath: string): boolean {
+  try {
+    return loadConnectorConfig(connectorPath).config.consent !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 /** Open the consent ledger configured in the connector YAML. */
 export async function openConfiguredLedger(
   connectorPath: string,
   env: Io['env'],
+  options: { readOnly?: boolean } = {},
 ): Promise<ConsentLedger> {
-  const { loadConnectorConfig, requireEnv } = await import('@stonekeep/core/engine');
   const { ConsentLedger } = await import('@stonekeep/core/consent');
   const loaded = loadConnectorConfig(connectorPath);
   const consent = loaded.config.consent;
@@ -27,9 +37,15 @@ export async function openConfiguredLedger(
       'No consent ledger configured: add a "consent:" section to the connector config',
     );
   }
-  return ConsentLedger.open(loaded.ledgerPath, {
-    secret: requireEnv(env, consent.secretEnv, 'consent ledger secret'),
-  });
+  const secret = env[consent.secretEnv];
+  if (secret === undefined || secret === '')
+    throw new StonekeepError(
+      'CONFIG',
+      `Environment variable ${consent.secretEnv} (consent ledger secret) is not set`,
+    );
+  return options.readOnly === true
+    ? ConsentLedger.openReadOnly(loaded.ledgerPath, { secret })
+    : ConsentLedger.open(loaded.ledgerPath, { secret });
 }
 
 /** `stonekeep evidence export|verify|verify-ledger`. Exit 1 when verification fails. */

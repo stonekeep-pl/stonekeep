@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from './errors.js';
+import { flowsConfigSchema, type FlowsConfigInput } from './flows/config.js';
 import {
   categorySchema,
   compileRuleSet,
@@ -43,6 +44,8 @@ export const configSchema = z
     exclude: z.array(z.string().min(1)).default([]),
     /** Per-field decisions keyed by datamap id (`Entity.field`). */
     overrides: z.record(z.string().min(1), overrideSchema).default({}),
+    /** Optional data-flow analysis (`stonekeep flows`). Not used by `scan` and `check`. */
+    flows: flowsConfigSchema.optional(),
   })
   .strict();
 
@@ -60,6 +63,8 @@ export interface ResolvedConfig {
   exclude: string[];
   overrides: Record<string, FieldOverride>;
   ruleSet: RuleSet;
+  /** Section `flows`, when the project has one. */
+  flows?: FlowsConfigInput;
 }
 
 export interface LoadConfigOptions {
@@ -91,10 +96,17 @@ export function resolveConfig(root: string, raw: unknown, configFile?: string): 
     exclude: cfg.exclude,
     overrides: cfg.overrides,
     ruleSet: compileRuleSet(rulesFile, cfg.extraRules),
+    ...(cfg.flows !== undefined ? { flows: cfg.flows } : {}),
   };
 }
 
 /** Load `stonekeep.config.json` from `root` (optional) or an explicit path (required). */
+/** The parser's own message quotes the file, which may hold a pasted address or key. */
+function jsonErrorPlace(error: unknown): string {
+  const at = /position (\d+)/.exec(errorMessage(error))?.[1];
+  return `not valid JSON${at !== undefined ? ` (near character ${at})` : ''}`;
+}
+
 export function loadConfig(root: string, options: LoadConfigOptions = {}): ResolvedConfig {
   const absRoot = resolve(root);
   const configFile =
@@ -108,7 +120,7 @@ export function loadConfig(root: string, options: LoadConfigOptions = {}): Resol
     try {
       raw = JSON.parse(readFileSync(configFile, 'utf8'));
     } catch (error) {
-      throw new StonekeepError('CONFIG', `Cannot parse ${configFile}: ${errorMessage(error)}`);
+      throw new StonekeepError('CONFIG', `Cannot parse ${configFile}: ${jsonErrorPlace(error)}`);
     }
     loadedFrom = configFile;
   } else if (options.configPath !== undefined) {

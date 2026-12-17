@@ -54,7 +54,7 @@ type Catalog = Record<string, (arg: string) => Texts>;
 const PL: Catalog = {
   noRopa: () => ({
     title: 'Brak rejestru czynności przetwarzania',
-    why: `Administrator prowadzi rejestr czynności przetwarzania. Zwolnienie dla firm poniżej ${RODO_FACTS.ropaExemptionEmployees} pracowników nie obejmuje przetwarzania, które nie ma charakteru sporadycznego, więc w praktyce dotyczy prawie każdej aplikacji.`,
+    why: `Administrator prowadzi rejestr czynności przetwarzania. Zwolnienie dla firm poniżej ${RODO_FACTS.ropaExemptionEmployees} pracowników nie obejmuje przetwarzania, które nie ma charakteru sporadycznego, więc w praktyce rejestr dotyczy prawie każdej aplikacji. Przepis się zmieni: 16 grudnia 2026 r. podpisano nowy art. 30 ust. 5. Gdy wejdzie w życie (20. dnia po ogłoszeniu w Dzienniku Urzędowym UE), firma, która zatrudnia mniej niż ${RODO_FACTS.ropaExemptionEmployeesAdopted} osób, będzie prowadzić rejestr tylko dla czynności, które mogą powodować wysokie ryzyko (art. 35), oraz tam, gdzie musi wyznaczyć inspektora (art. 37 ust. 1 lit. b lub c). Spis danych nadal pomaga odpowiadać na wnioski osób.`,
     action:
       'Utwórz szablon: stonekeep ropa --init --lang pl, uzupełnij go i wygeneruj rejestr: stonekeep ropa -o rejestr.md',
   }),
@@ -95,7 +95,7 @@ const PL: Catalog = {
   }),
   plainPassword: (list) => ({
     title: 'Kolumna wygląda na hasło w postaci jawnej',
-    why: `Pola: ${list}. Hasła muszą być przechowywane wyłącznie jako skrót (np. argon2id lub bcrypt). Wyciek jawnych haseł to naruszenie wysokiego ryzyka.`,
+    why: `Pola: ${list}. Hasła muszą być przechowywane wyłącznie jako skrót (np. argon2id lub bcrypt). Wyciek jawnych haseł często powoduje wysokie ryzyko dla osób.`,
     action:
       'Zmień kolumnę na skrót hasła (np. password_hash z argon2id) i wymuś zmianę haseł, jeśli jawne hasła były kiedykolwiek zapisane.',
   }),
@@ -150,7 +150,7 @@ const PL: Catalog = {
 const EN: Catalog = {
   noRopa: () => ({
     title: 'No record of processing activities',
-    why: `Controllers keep a record of processing. The exemption for companies under ${RODO_FACTS.ropaExemptionEmployees} employees does not cover processing that is not occasional, so in practice it rarely applies to an application.`,
+    why: `Controllers keep a record of processing. The exemption for companies under ${RODO_FACTS.ropaExemptionEmployees} employees does not cover processing that is not occasional, so in practice it rarely applies to an application. The rule is about to change: a new Art. 30(5) was signed on 16 December 2026. Once it is in force (the 20th day after publication in the Official Journal), a company employing fewer than ${RODO_FACTS.ropaExemptionEmployeesAdopted} people keeps the record only for processing likely to result in a high risk (Art. 35) and where it must appoint a DPO (Art. 37(1)(b) or (c)). A list of your data still helps you answer requests.`,
     action:
       'Create the template with stonekeep ropa --init, fill it in, then run stonekeep ropa -o ropa.md',
   }),
@@ -191,7 +191,7 @@ const EN: Catalog = {
   }),
   plainPassword: (list) => ({
     title: 'A column looks like a plaintext password',
-    why: `Fields: ${list}. Passwords must be stored only as a hash (e.g. argon2id or bcrypt). Leaking plaintext passwords is a high-risk breach.`,
+    why: `Fields: ${list}. Passwords must be stored only as a hash (e.g. argon2id or bcrypt). A leak of plaintext passwords often puts people at high risk.`,
     action:
       'Store a password hash instead (e.g. password_hash with argon2id) and force a reset if plaintext passwords were ever stored.',
   }),
@@ -263,7 +263,7 @@ const REFS: Record<string, (lang: LegalLanguage) => string[]> = {
     formatArticle(art(32), l),
     formatArticle(art(87), l),
   ],
-  plainPassword: (l) => [formatArticle(art(32, 1), l), formatArticle(art(34), l)],
+  plainPassword: (l) => [formatArticle(art(32, 1), l)],
   special: (l) => [
     formatArticle(art(9), l),
     formatArticle(art(35), l),

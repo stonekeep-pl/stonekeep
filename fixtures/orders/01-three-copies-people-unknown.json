@@ -1,0 +1,90 @@
+{
+  "case": "one order in shop, Base and Allegro; people stay unknown",
+  "request": {
+    "orderId": "1001",
+    "sourceSystem": "shop",
+    "sourceAccountId": "shop-a",
+    "now": "2026-06-15T10:00:00Z",
+    "writes": false
+  },
+  "scope": {
+    "shop": {
+      "accounts": [
+        "shop-a"
+      ],
+      "access": "local"
+    },
+    "base": {
+      "accounts": [
+        "base-a"
+      ],
+      "access": "adapter"
+    },
+    "allegro": {
+      "accounts": [
+        "allegro-a"
+      ],
+      "access": "adapter"
+    }
+  },
+  "manualCards": [],
+  "readings": [
+    {
+      "system": "shop",
+      "accountId": "shop-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "ref": "1001",
+          "sellerAccountId": "shop-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "emailMasked": true
+        }
+      ]
+    },
+    {
+      "system": "base",
+      "accountId": "base-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "ref": "B-5001",
+          "sellerAccountId": "base-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "linkedTo": [
+            {
+              "system": "shop",
+              "ref": "1001"
+            }
+          ],
+          "emailMasked": true
+        }
+      ]
+    },
+    {
+      "system": "allegro",
+      "accountId": "allegro-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "ref": "a1111111-0000-4000-8000-000000000001",
+          "sellerAccountId": "allegro-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "linkedTo": [
+            {
+              "system": "shop",
+              "ref": "1001"
+            }
+          ],
+          "emailMasked": true
+        }
+      ]
+    }
+  ]
+}

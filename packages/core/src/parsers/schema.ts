@@ -9,7 +9,7 @@ import {
   type Node,
   type YAMLMap,
 } from 'yaml';
-import type { SchemaField, SourceKind } from '../types.js';
+import { withComment, type NotChecked, type SchemaField, type SourceKind } from '../types.js';
 import type { SourceFile } from './sql.js';
 
 const MAX_DEPTH = 10;
@@ -21,12 +21,122 @@ const SCHEMA_HINT = /["']?(?:openapi|swagger|\$schema)["']?\s*:/;
 
 type Kind = Extract<SourceKind, 'json-schema' | 'openapi'>;
 
+/** What the parser may ask for and has to tell. */
+export interface SchemaOptions {
+  /** Text of another file of the project (path relative to the scan root), for `$ref`. */
+  load?: (path: string) => string | undefined;
+  skipped?: (what: NotChecked) => void;
+}
+
 interface Walker {
   doc: Document.Parsed;
   file: string;
   source: Kind;
   lines: LineCounter;
   out: SchemaField[];
+  options: SchemaOptions;
+  /** Nodes already walked for a place (`Entity.path`), so that a cycle of references ends. */
+  walked: Map<string, Set<YAMLMap>>;
+  /** Schemas of other files that already have their entry. */
+  seen: Set<string>;
+  /** Documents of other files, by path. */
+  others: Map<string, Walker | undefined>;
+  /** Shared parameters that some operation uses. */
+  used: Set<string>;
+}
+
+function skip(w: Walker, node: unknown, about: Omit<NotChecked, 'file' | 'line'>): void {
+  w.options.skipped?.({ file: w.file, line: lineOf(w, node), ...about });
+}
+
+interface Target {
+  w: Walker;
+  node: YAMLMap;
+  /** Last step of the reference, or the file name: what people call this schema. */
+  name: string;
+  key: string;
+  external: boolean;
+}
+
+/** The map a `$ref` of `node` points to. A target outside the project is said, not guessed. */
+function follow(w: Walker, node: YAMLMap): Target | undefined {
+  const ref = getString(w, node, '$ref');
+  if (ref === undefined) return undefined;
+  const [path = '', fragment = ''] = ref.split('#');
+  const outside = (): undefined => {
+    skip(w, node, {
+      kind: 'reference',
+      what: 'a reference to a schema that is not in the scanned files',
+    });
+    return undefined;
+  };
+  let target: Walker | undefined = w;
+  if (path.length > 0) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('/')) {
+      outside();
+      return;
+    }
+    const at: string[] = [...w.file.split('/').slice(0, -1)];
+    for (const part of path.split('/')) {
+      if (part === '..') {
+        if (at.length === 0) {
+          outside();
+          return;
+        }
+        at.pop();
+      } else if (part !== '.' && part.length > 0) at.push(part);
+    }
+    const file = at.join('/');
+    if (!w.others.has(file)) {
+      const text = w.options.load?.(file);
+      const lines = new LineCounter();
+      const doc =
+        text === undefined
+          ? undefined
+          : (
+              parseAllDocuments(text, {
+                lineCounter: lines,
+                uniqueKeys: false,
+              }) as Document.Parsed[]
+            )[0];
+      w.others.set(file, doc && doc.errors.length === 0 ? { ...w, doc, file, lines } : undefined);
+    }
+    target = w.others.get(file);
+    if (!target) {
+      outside();
+      return;
+    }
+  }
+  const steps = fragment
+    .split('/')
+    .filter((s) => s.length > 0)
+    .map((s) => decodeURIComponent(s).replace(/~1/g, '/').replace(/~0/g, '~'));
+  let found: unknown = target.doc.contents;
+  for (const step of steps) {
+    const here: unknown = deref(target, found);
+    found = isMap(here) ? get(target, here, step) : isSeq(here) ? here.get(step, true) : undefined;
+  }
+  found = deref(target, found);
+  if (!isMap(found)) {
+    outside();
+    return;
+  }
+  return {
+    w: target,
+    node: found,
+    name: steps.at(-1) ?? stem(target.file),
+    key: `${target.file}#${steps.join('/')}`,
+    external: path.length > 0,
+  };
+}
+
+/** A schema kept in another file belongs to no list of this one, so it is walked where it is used. */
+function walkExternal(w: Walker, node: YAMLMap, entity?: string): void {
+  if (getString(w, node, '$ref')?.startsWith('#') !== false) return;
+  const target = follow(w, node);
+  if (!target || w.seen.has(`${entity ?? ''}=${target.key}`)) return;
+  w.seen.add(`${entity ?? ''}=${target.key}`);
+  walkSchema(target.w, target.node, entity ?? target.name, '', 0);
 }
 
 /** Value of `key`, with a YAML alias (`*name`) replaced by the node it points to. */
@@ -74,24 +184,86 @@ function lineOf(w: Walker, node: unknown): number {
 }
 
 const COMBINATORS = ['allOf', 'oneOf', 'anyOf'] as const;
+/** Parts that add fields to the same object under a condition. */
+const CONDITIONS = ['if', 'then', 'else'] as const;
+
+/** Does the schema describe an object with fields of its own? */
+function hasFields(w: Walker, node: YAMLMap): boolean {
+  return (
+    getMap(w, node, 'properties') !== undefined ||
+    getMap(w, node, 'patternProperties') !== undefined ||
+    getMap(w, node, 'additionalProperties')?.has('properties') === true ||
+    COMBINATORS.some((k) => isSeq(get(w, node, k)))
+  );
+}
+
+/** `type`, or the type of the one real option: `anyOf: [{ type: string }, { type: 'null' }]`. */
+function typeOf(w: Walker, node: YAMLMap): { type?: string; format?: string } {
+  const type = getString(w, node, 'type');
+  const format = getString(w, node, 'format');
+  if (type !== undefined) return { type, ...(format !== undefined ? { format } : {}) };
+  for (const key of COMBINATORS) {
+    const list = get(w, node, key);
+    if (!isSeq(list)) continue;
+    for (const raw of list.items) {
+      const option = deref(w, raw);
+      const found = isMap(option) ? typeOf(w, option) : {};
+      if (found.type !== undefined && found.type !== 'null') return found;
+    }
+  }
+  // the name of a referenced schema says what it is: `$ref: .../Adres`
+  const named = /([A-Za-z_]\w*)$/.exec(getString(w, node, '$ref') ?? '')?.[1];
+  return named !== undefined ? { type: named } : {};
+}
 
 function walkSchema(w: Walker, node: YAMLMap, entity: string, prefix: string, depth: number): void {
-  if (depth > MAX_DEPTH || w.out.length >= MAX_FIELDS) return;
+  if (depth > MAX_DEPTH || w.out.length >= MAX_FIELDS) {
+    skip(w, node, {
+      kind: 'deep',
+      name: entity,
+      what: `fields of "${entity}" that are nested too deep or too many to list`,
+    });
+    return;
+  }
+  const place = `${entity}.${prefix}`;
+  const walked = w.walked.get(place) ?? new Set();
+  if (walked.has(node)) return;
+  w.walked.set(place, walked.add(node));
+  walkExternal(w, node);
 
   for (const combinator of COMBINATORS) {
     const list = get(w, node, combinator);
-    if (isSeq(list)) {
-      for (const raw of list.items) {
-        const item = deref(w, raw);
-        if (isMap(item)) walkSchema(w, item, entity, prefix, depth + 1);
-      }
+    if (!isSeq(list)) continue;
+    for (const raw of list.items) {
+      const item = deref(w, raw);
+      if (!isMap(item)) continue;
+      walkSchema(w, item, entity, prefix, depth + 1);
+      // `allOf` takes over the fields of the other schema; the options of `oneOf` are listed there
+      const target = combinator === 'allOf' && item.has('$ref') ? follow(w, item) : undefined;
+      if (target) walkSchema(target.w, target.node, entity, prefix, depth + 1);
     }
   }
+  for (const key of CONDITIONS) {
+    const part = getMap(w, node, key);
+    if (part) walkSchema(w, part, entity, prefix, depth + 1);
+  }
+  const dependent = getMap(w, node, 'dependentSchemas');
+  for (const pair of dependent?.items ?? []) {
+    const part = deref(w, pair.value);
+    if (isMap(part)) walkSchema(w, part, entity, prefix, depth + 1);
+  }
+  // a map: the keys are data, the values have fields
+  const values = [
+    getMap(w, node, 'additionalProperties'),
+    ...(getMap(w, node, 'patternProperties')?.items ?? []).map((pair) => deref(w, pair.value)),
+  ];
+  for (const value of values)
+    if (isMap(value)) walkSchema(w, value, entity, prefix ? `${prefix}.*` : '*', depth + 1);
 
   // a schema that is itself an array of objects, e.g. a response body listing users
   if (getMap(w, node, 'properties') === undefined && getString(w, node, 'type') === 'array') {
-    const items = getMap(w, node, 'items');
-    if (items) walkSchema(w, items, entity, prefix ? `${prefix}[]` : '', depth + 1);
+    for (const items of itemsOf(w, node))
+      walkSchema(w, items, entity, prefix ? `${prefix}[]` : '', depth + 1);
     return;
   }
 
@@ -102,38 +274,42 @@ function walkSchema(w: Walker, node: YAMLMap, entity: string, prefix: string, de
     const prop = deref(w, pair.value);
     if (name === undefined || name.length === 0 || !isMap(prop)) continue;
     const path = prefix ? `${prefix}.${name}` : name;
-    const type = getString(w, prop, 'type');
-    const nested =
-      getMap(w, prop, 'properties') !== undefined ||
-      COMBINATORS.some((k) => isSeq(get(w, prop, k)));
-    const items = type === 'array' ? getMap(w, prop, 'items') : undefined;
-
-    if (nested) {
-      walkSchema(w, prop, entity, path, depth + 1);
-      continue;
+    const items = itemsOf(w, prop);
+    const before = w.out.length;
+    if (hasFields(w, prop)) walkSchema(w, prop, entity, path, depth + 1);
+    else walkExternal(w, prop);
+    for (const item of items) {
+      if (hasFields(w, item)) walkSchema(w, item, entity, `${path}[]`, depth + 1);
+      else walkExternal(w, item);
     }
-    if (
-      items &&
-      (getMap(w, items, 'properties') !== undefined ||
-        COMBINATORS.some((k) => isSeq(get(w, items, k))))
-    ) {
-      walkSchema(w, items, entity, `${path}[]`, depth + 1);
-      continue;
-    }
+    // fields of another schema got its own name; only fields below this one replace it
+    if (w.out.slice(before).some((f) => f.entity === entity && f.field.startsWith(path))) continue;
 
+    const own = typeOf(w, prop);
+    const inner = items[0] ? typeOf(w, items[0]) : {};
     const field: SchemaField = {
       entity,
       field: path,
       source: w.source,
       location: { file: w.file, line: lineOf(w, pair.key) },
     };
-    const rawType = items ? (getString(w, items, 'type') ?? type) : type;
+    const rawType = inner.type ?? own.type;
     if (rawType !== undefined) field.rawType = rawType;
-    const format =
-      getString(w, prop, 'format') ?? (items ? getString(w, items, 'format') : undefined);
+    const format = own.format ?? inner.format;
     if (format !== undefined) field.format = format;
-    w.out.push(field);
+    w.out.push(
+      withComment(field, getString(w, prop, 'title') ?? getString(w, prop, 'description')),
+    );
   }
+}
+
+/** Schemas of the elements: `items`, or the positions of a tuple. */
+function itemsOf(w: Walker, node: YAMLMap): YAMLMap[] {
+  return ['items', 'prefixItems'].flatMap((key) => {
+    const found = get(w, node, key);
+    const list = isSeq(found) ? found.items.map((i) => deref(w, i)) : [found];
+    return list.filter((i): i is YAMLMap => isMap(i));
+  });
 }
 
 function walkNamedSchemas(w: Walker, container: YAMLMap | undefined): void {
@@ -141,7 +317,9 @@ function walkNamedSchemas(w: Walker, container: YAMLMap | undefined): void {
   for (const pair of container.items) {
     const name = keyName(pair.key);
     const value = deref(w, pair.value);
-    if (name !== undefined && name.length > 0 && isMap(value)) walkSchema(w, value, name, '', 0);
+    if (name === undefined || name.length === 0 || !isMap(value)) continue;
+    if (value.has('$ref')) walkExternal(w, value, name);
+    else walkSchema(w, value, name, '', 0);
   }
 }
 
@@ -150,16 +328,28 @@ function walkParameters(w: Walker, owner: YAMLMap, entity: string): void {
   const list = get(w, owner, 'parameters');
   if (!isSeq(list)) return;
   for (const raw of list.items) {
-    const param = deref(w, raw);
+    let param = deref(w, raw);
     if (!isMap(param)) continue;
+    const target = follow(w, param);
+    if (target) {
+      w.used.add(target.key);
+      param = target.node;
+    }
+    if (!isMap(param)) continue;
+    walkParameter(w, param, entity);
+  }
+}
+
+function walkParameter(w: Walker, param: YAMLMap, entity: string): void {
+  {
     const name = getString(w, param, 'name');
     const where = getString(w, param, 'in');
-    if (name === undefined || name.length === 0 || where === undefined) continue;
+    if (name === undefined || name.length === 0 || where === undefined) return;
     const schema = getMap(w, param, 'schema');
     if (where === 'body') {
       // Swagger 2 request body
       if (schema) walkSchema(w, schema, entity, 'request', 0);
-      continue;
+      return;
     }
     const field: SchemaField = {
       entity,
@@ -216,6 +406,10 @@ function walkPaths(w: Walker, paths: YAMLMap | undefined): void {
       walkParameters(w, item, entity);
       walkParameters(w, op, entity);
       walkBody(w, getMap(w, op, 'requestBody'), entity, 'request');
+      for (const callback of getMap(w, op, 'callbacks')?.items ?? []) {
+        const inner = deref(w, callback.value);
+        if (isMap(inner)) walkPaths(w, inner);
+      }
       const responses = getMap(w, op, 'responses');
       if (!responses) continue;
       for (const resPair of responses.items) {
@@ -233,16 +427,51 @@ function stem(path: string): string {
   return base.replace(/\.(json|ya?ml)$/i, '').replace(/\.schema$/i, '');
 }
 
+const JSON_TYPE = /^(?:string|number|integer|boolean|object|array|null)$/;
+/** `properties` without `$schema` and `type`: a schema when every entry describes a value. */
+function looksLikeFields(w: Walker, root: YAMLMap): boolean {
+  const items = getMap(w, root, 'properties')?.items ?? [];
+  return (
+    items.length > 0 &&
+    items.every((pair) => {
+      const prop = deref(w, pair.value);
+      if (!isMap(prop)) return false;
+      return (
+        JSON_TYPE.test(getString(w, prop, 'type') ?? '') || prop.has('$ref') || hasFields(w, prop)
+      );
+    })
+  );
+}
+
 function parseOne(w: Walker): void {
   const root = w.doc.contents;
   if (!isMap(root)) return;
 
-  if (get(w, root, 'openapi') !== undefined || get(w, root, 'swagger') !== undefined) {
+  if (['openapi', 'swagger', 'asyncapi'].some((key) => get(w, root, key) !== undefined)) {
     w.source = 'openapi';
     const components = getMap(w, root, 'components');
     walkNamedSchemas(w, components ? getMap(w, components, 'schemas') : undefined);
     walkNamedSchemas(w, getMap(w, root, 'definitions'));
     walkPaths(w, getMap(w, root, 'paths'));
+    walkPaths(w, getMap(w, root, 'webhooks'));
+    // shared parts: OpenAPI 3 keeps them under `components`, Swagger 2 at the root
+    const shared = components ?? root;
+    for (const [key, prefix] of [
+      ['requestBodies', 'request'],
+      ['responses', 'response'],
+    ] as const)
+      for (const pair of getMap(w, shared, key)?.items ?? []) {
+        const name = keyName(pair.key);
+        const body = deref(w, pair.value);
+        if (name !== undefined && isMap(body)) walkBody(w, body, name, prefix);
+      }
+    const parameters = getMap(w, shared, 'parameters');
+    for (const pair of parameters?.items ?? []) {
+      const name = keyName(pair.key);
+      const param = deref(w, pair.value);
+      const key = `${w.file}#${components ? 'components/' : ''}parameters/${name ?? ''}`;
+      if (isMap(param) && !w.used.has(key)) walkParameter(w, param, 'parameters');
+    }
     return;
   }
 
@@ -250,7 +479,10 @@ function parseOne(w: Walker): void {
   const isJsonSchema =
     (schemaUri !== undefined && /json-schema/i.test(schemaUri)) ||
     (getMap(w, root, 'properties') !== undefined &&
-      (getString(w, root, 'type') === 'object' || getString(w, root, '$id') !== undefined));
+      (getString(w, root, 'type') === 'object' ||
+        getString(w, root, '$id') !== undefined ||
+        looksLikeFields(w, root))) ||
+    (getString(w, root, 'type') === 'array' && itemsOf(w, root).some((i) => hasFields(w, i)));
   if (!isJsonSchema) return;
 
   w.source = 'json-schema';
@@ -273,6 +505,7 @@ function parseOne(w: Walker): void {
 export function parseSchemaDocument(
   file: SourceFile,
   report: (problem: string) => void = () => {},
+  options: SchemaOptions = {},
 ): SchemaField[] {
   const lines = new LineCounter();
   let docs: Document.Parsed[];
@@ -291,7 +524,18 @@ export function parseSchemaDocument(
       continue;
     }
     try {
-      parseOne({ doc, file: file.path, source: 'json-schema', lines, out });
+      parseOne({
+        doc,
+        file: file.path,
+        source: 'json-schema',
+        lines,
+        out,
+        options,
+        walked: new Map(),
+        seen: new Set(),
+        others: new Map(),
+        used: new Set(),
+      });
     } catch {
       // e.g. an alias that points nowhere
       broken = true;

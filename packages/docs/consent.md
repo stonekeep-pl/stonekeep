@@ -3,7 +3,8 @@
 ## Ledger (`@stonekeep/core/consent`)
 
 The ledger is an append-only SQLite file, accessed through better-sqlite3 in WAL mode with
-`synchronous = FULL`. It records consent decisions:
+`synchronous = FULL`. Install that package next to Stonekeep: `npm install better-sqlite3@12`. It is
+loaded when a ledger is opened, and `stonekeep evidence verify <file>` works without it. It records consent decisions:
 
 | Column           | Content                                                                                                         |
 | ---------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -93,6 +94,50 @@ The step:
 
 The step is idempotent. In a dry run it only counts what it would redact. If the database erasure
 failed, the step is reported as `skipped`.
+
+### Events that arrive twice or late
+
+A queue may deliver an event again, or an older one after a newer one. Give `record` what the source
+knows:
+
+```ts
+ledger.record({
+  subject: user.id,
+  purpose: 'marketing',
+  action: 'granted',
+  eventId: event.id, // recorded once per person and purpose
+  occurredAt: event.createdAt, // the state follows this time, not the order of arrival
+});
+```
+
+- The same `eventId` returns the entry that is already there. The opposite decision under one id is an
+  error.
+- A late older event is recorded and does not change the state. At the same moment `sequence` decides, and
+  without it the withdrawal.
+- `occurredAt` may be only a day, e.g. `2026-12-16` from a paper form. A day has no hour, so a withdrawal
+  counts until its end and a consent from its beginning (Polish time): on the same day the withdrawal wins.
+  Other notations such as `16.12.2026` are refused, because `Date` would swap day and month.
+- A consent without `occurredAt` gives way to every withdrawal that arrives later with a time of its own:
+  nobody knows when that consent was really given. Pass `occurredAt` with consents you import.
+- A time in the future counts as now, so a wrong clock cannot grant a consent in advance.
+- After an erasure neither the same event nor one from before it brings the person back, and such an
+  event is not stored.
+- Only a keyed mark of the event id is kept, also after an erasure.
+
+Without `occurredAt` and `eventId` an event delivered again still looks like a new decision. The React SDK
+does not send them: add them on your server when you receive the request. A ledger with such entries cannot
+be verified by 0.9.0, which reports them as modified.
+
+### Which key to use
+
+Record consents under the **same key the database has** (`subject.key` in the connector config), spelled the
+same way. The ledger keeps only a hash, so it cannot search for similar keys.
+
+- The spellings of one UUID (letter case, braces, no hyphens) are one person, also in older entries.
+- Keys such as `042` and `42`, or `Anna@x.pl` and `anna@x.pl`, can be two customers, so they are never
+  joined. When `delete` finds consents under the lower-case, trimmed or zero-less form of the key, it names
+  them (`consent_entry_similar_key`) and the request stays open until a person has looked. A form it cannot
+  guess, such as other capital letters than the key has, is not found.
 
 ## React SDK (`@stonekeep/react`)
 

@@ -1,25 +1,42 @@
 import { parseArgs } from 'node:util';
-import { relative, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { posix, relative, resolve } from 'node:path';
 import {
+  MissingPackageError,
   StonekeepError,
   VERSION,
+  byReviewPriority,
   check,
   createDataMap,
   errorMessage,
   loadConfig,
+  oneQuestionPerField,
+  printable,
   readDataMap,
+  reviewPriority,
   scan,
+  renderReviewMarkdown,
+  reviewMessage,
   toSarif,
   writeDataMap,
   type CheckResult,
   type DataMapField,
-} from '@stonekeep/core';
-import { runEngineCommand } from './engine-commands.js';
-import { runEvidenceCommand } from './evidence-commands.js';
-import { runAiCommand } from './ai-commands.js';
-import { runInitCommand } from './init-command.js';
-import { runRopaCommand } from './ropa-commands.js';
-import { runAdviceCommand, runDocumentsCommand } from './rodo-commands.js';
+  type Reason,
+} from '@stonekeep/core/scan';
+// Commands are imported where they run: a static import here slows down every start.
+import { typed, typedCommand } from './hint.js';
+import { refreshCreated } from './created-files.js';
+import { howToAdd } from './missing-package.js';
+import type { Review } from './review-command.js';
+import {
+  because,
+  categoryName,
+  isLang,
+  openLines,
+  stateLines,
+  textsOf,
+  type Lang,
+} from './scan-text.js';
 
 const ENGINE_COMMANDS = new Set(['discover', 'export', 'delete', 'mask', 'breach']);
 
@@ -56,47 +73,71 @@ const defaultIo = (): Io => ({
   color: process.stdout.isTTY && !('NO_COLOR' in process.env),
 });
 
-const DISCLAIMER =
-  'Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.';
-
 const HELP = `stonekeep ${VERSION} — find personal data fields in your schemas and keep them mapped.
 
 Usage:
   stonekeep init [path]      Start here: scan, write datamap, config, ROPA template and CI workflow
   stonekeep scan [path]      Detect PII fields and write stonekeep-datamap.json
   stonekeep check [path]     Fail (exit 1) if the code has PII fields missing from the datamap
+  stonekeep policy [path] --init   Start a record of purposes, owners and recipients per field
   stonekeep porady [path]    RODO advice for this project, with article references (alias: advise)
   stonekeep dokumenty [path] Polish RODO document pack in ./rodo: information clause, procedures, letters (alias: documents)
   stonekeep ropa [path]      Write the GDPR Art. 30 record of processing from stonekeep.ropa.yaml + datamap
   stonekeep discover         Show tables, relations and PII columns of the configured database
   stonekeep export           Export one subject's data as a ZIP (JSON + CSV + SHA-256 manifest)
   stonekeep delete           Delete (or --mode anonymize) one subject's data, honouring retain rules
+  stonekeep request-status <report.json>   Can the request be closed? Judge a saved report again with --decisions
+  stonekeep zamowienia plan <file>   Copies of one order in the shop, Base and Allegro (alias: orders); offline
+  stonekeep shop plan <report.json>  Plan for one request from a local WooCommerce report (alias: sklep); offline
+  stonekeep report create --client <c> --base <ref> -o <folder>   What a change brings: new data, gone data, open decisions (Polish)
+  stonekeep report create --client <c> --project <p> --case <n> -o <folder>   Polish report about a person's request + technical appendix
+  stonekeep report verify <folder>   Have the files of a report changed?
+  stonekeep retention plan --rules <f> --facts <f> [--request]   What may be erased and what stays; calculates only
+  stonekeep flows [path]     Where mapped fields go inside a function: logs and one HTTP client (questions, not leaks)
   stonekeep mask             Clone production into staging with personal data replaced by fakes
   stonekeep breach --tables a,b   Breach impact (records, data subjects, categories) + Art. 33 draft
+  stonekeep breach-card      Breach decision card in Polish: facts, two assessments, a person's decision, history
   stonekeep evidence export <subject>   Verifiable consent history (JSON chain segment)
   stonekeep evidence verify <file>      Verify an exported evidence segment
   stonekeep evidence verify-ledger      Verify the whole consent ledger (chain + signed head)
   stonekeep setup            Propose stonekeep.connector.yaml with AI from schema metadata (diff + confirm)
   stonekeep skill            Write SKILL.md (instructions for AI coding agents)
+  stonekeep odlacz [path]    Remove what init created and nobody changed; asks first (alias: detach)
 
 Options (scan):
   -c, --config <file>    Config file (default: <path>/stonekeep.config.json, optional)
   -o, --out <file>       Datamap output path (default: <path>/stonekeep-datamap.json)
       --dry-run          Print results without writing the datamap
       --json             Print machine-readable JSON
+      --lang <l>         en | pl (default: en): language of the list, the reasons and the open questions
 
 Options (check):
   -c, --config <file>    Config file
   -d, --datamap <file>   Datamap to compare against (default: <path>/stonekeep-datamap.json)
-      --format <fmt>     text | json | github | sarif (default: github on GitHub Actions, else text)
+      --format <fmt>     text | json | github | sarif | markdown (default: github on GitHub Actions, else
+                         text); markdown is the Polish summary for a pull request and needs --base
       --strict           Also fail on stale entries and category changes
+      --lang <l>         en | pl (default: en): language of the reasons and the open questions
       --allow-incomplete Pass even when some schema files could not be read or parsed
+      --base <ref>       Also ask the owner about changes since this git version (local, e.g. origin/main):
+                         new fields without a purpose, changed meaning, new recipients. Questions only,
+                         unless stonekeep.policy.yaml lists the rule under "blocking"
+
+Options (policy):
+      --init             Write a starter <path>/stonekeep.policy.yaml; it lists the fields and decides nothing
+      --dry-run          Print it instead
 
 Options (init):
       --lang <l>         pl | en (default: pl)
       --ci <ci>          auto | github | gitlab | none (default: auto-detect)
+      --from <config>    Take the rules of another project, e.g. for the second client of an agency.
+                         Its decisions, notes and folder names stay there
       --force            Overwrite files that already exist
       --dry-run          Show what would be written
+
+Options (odlacz):
+      --dry-run          Only show the files; the default in CI and without a terminal
+      --apply            Remove without a question
 
 Options (porady):
       --lang <l>         pl | en (default: pl)
@@ -121,20 +162,54 @@ Options (ropa):
 
 Options (breach):
       --tables <list>    Affected tables, comma-separated (repeatable)
-      --discovered <ts>  When the breach was discovered, ISO 8601 (default: now); sets the 72-hour deadline
+      --aware <ts>       When the controller became aware of the breach (stwierdzenie naruszenia), not the
+                         time of the alert; e.g. 2026-11-08T10:30 (Polish time) or 2026-11-08T09:30:00Z.
+                         Starts the 72 hours; without it they are not calculated
+      --discovered <ts>  Older name of --aware
       --lang <l>         en | pl (default: en)
       --ropa <file>      DPO contact source (default: stonekeep.ropa.yaml next to the connector, if present)
   -o, --out <file>       Write the report to a file
       --json             Machine-readable impact instead of Markdown
+
+Options (breach-card); works on local files only and sends nothing:
+      --template         Print a commented entry file to fill in (with -o: save it)
+      --card <file>      Card file (JSON); the first entry creates it, later entries are appended to its history
+      --entry <file>     Entry (YAML or JSON) with new facts, a person's decision, or both
+      --confirm-deadline-change  Allow the entry to move or remove the start of the 72 hours
+      --dry-run          Show the result without saving the card
+      --json             Card and assessment as JSON instead of Polish Markdown
+  -o, --out <file>       Write the output to a file
+
+Options (setup):
+      --preview          Show in Polish exactly what would leave this device; sends and saves nothing
+      --alias <names>    Replace these table/column names by pseudonyms before sending (comma-separated,
+                         repeatable), or "suggested" for names that look telling. The map stays in memory
+      --offline          Use local rules only; nothing is sent
+      --model <id>       Model to use
+      --connector <file> Connector config to propose changes for
 
 Options (discover, export, delete, mask):
       --connector <file> Connector config (default: stonekeep.connector.yaml)
       --subject <key>    Subject key (export/delete); prefer --subject-env to keep it out of shell history
       --subject-env <V>  Read the subject key from environment variable V
       --mode <m>         delete | anonymize (delete; default: delete)
-      --saas-identity <c.f=v>  External id for a SaaS connector, e.g. stripe.customerId=cus_123 (repeatable)
-  -o, --out <file>       ZIP path (export)
-      --apply            Actually change data (delete, mask); without it they are dry runs
+      --saas-identity <c.f=v>  External id for a SaaS connector, e.g. stripe.customerId=cus_123 (repeatable);
+                         visible in shell history and the process list
+      --saas-identity-env <c.f=V>  The same, read from environment variable V
+      --finish-earlier-erasure <code>  Record in the consent ledger what an earlier run erased but could not
+                         record; that run prints the code (delete)
+      --decisions <file> Approved bases and manual confirmations, YAML (request-status)
+  -o, --out <file>       ZIP path (export); JSON report of the run (delete), never overwritten
+      --apply            Actually change data (delete, mask); without it they are dry runs. In a terminal
+                         delete shows the plan and asks; elsewhere it needs --plan
+      --plan <code>      Do exactly the plan of that dry run, or stop (delete --apply); also the file of its -o
+      --accept-account <c=id>  This provider account is ours; kept in stonekeep.accounts.json (delete, repeatable)
+      --place <t.col=hers|not-hers>  About rows with the person's e-mail, phone or key in a table without a
+                         link, for this request only (delete, repeatable)
+      --retention-facts <file>  Facts about this person's records for the retention rules (delete)
+      --override-retention <reason>  Run once against the retention rules; the reason is kept in the report
+      --require-closable Strict mode for automation (delete): exit 4 when the run succeeded but the request
+                         cannot be closed; always the case for a dry run
       --truncate         Replace existing rows in the target (mask)
       --dry-run          Count only, write no file (export)
       --json             Machine-readable output
@@ -146,7 +221,9 @@ Database URLs and the mask secret are read from environment variables named in t
 Output never contains data values or the subject key.
 
 Exit codes: 0 ok, 1 unmapped personal data found, 2 usage, configuration, safety or database error,
-            3 partial failure (some connectors failed; see the report).
+            3 partial failure (some connectors failed; see the report),
+            4 delete --require-closable, request-status: the request cannot be closed yet,
+            5 delete, also as a dry run: stopped on purpose, nothing was changed; "Zatrzymano" says why.
 Stonekeep runs locally and sends no telemetry.
 `;
 
@@ -154,14 +231,22 @@ function pad(s: string, n: number): string {
   return s.length >= n ? s : s + ' '.repeat(n - s.length);
 }
 
-function fieldRows(fields: readonly DataMapField[]): string {
-  const catW = Math.max(8, ...fields.map((f) => f.category.length));
-  const idW = Math.max(5, ...fields.map((f) => f.id.length));
+/** One line per field, and under it why it was reported. Stale entries have no reason any more. */
+function fieldRows(
+  fields: readonly DataMapField[],
+  lang: Lang,
+  reasons: Readonly<Record<string, Reason>> = {},
+): string {
+  const catW = Math.max(8, ...fields.map((f) => categoryName(f.category, lang).length));
+  const idW = Math.max(5, ...fields.map((f) => printable(f.id).length));
   return fields
-    .map(
-      (f) =>
-        `  ${pad(f.category, catW)}  ${pad(f.id, idW)}  ${f.location.file}:${f.location.line}  (${f.rule}, ${f.confidence.toFixed(2)})\n`,
-    )
+    .map((f) => {
+      const reason = reasons[f.id];
+      return (
+        `  ${pad(categoryName(f.category, lang), catW)}  ${pad(printable(f.id), idW)}  ${printable(f.location.file)}:${f.location.line}  (${f.rule}, ${f.confidence.toFixed(2)})\n` +
+        (reason === undefined ? '' : `  ${pad('', catW)}    ${because(reason, lang)}\n`)
+      );
+    })
     .join('');
 }
 
@@ -172,8 +257,15 @@ function ghEscapeData(s: string): string {
 function ghEscapeProp(s: string): string {
   return ghEscapeData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 }
-function ghAnnotation(level: 'error' | 'warning', f: DataMapField, message: string): string {
-  return `::${level} file=${ghEscapeProp(f.location.file)},line=${f.location.line},title=${ghEscapeProp('Stonekeep')}::${ghEscapeData(message)}\n`;
+function ghAnnotation(
+  level: 'error' | 'warning' | 'notice',
+  f: { location?: DataMapField['location'] | undefined },
+  message: string,
+  prefix = '',
+): string {
+  const file = f.location?.file ?? '';
+  const path = prefix !== '' && file !== '' ? posix.join(prefix, file) : file;
+  return `::${level} file=${ghEscapeProp(path)},line=${f.location?.line ?? 1},title=${ghEscapeProp('Stonekeep')}::${ghEscapeData(printable(message))}\n`;
 }
 
 interface CommonFlags {
@@ -182,7 +274,7 @@ interface CommonFlags {
 
 function runScan(
   path: string,
-  flags: CommonFlags & { out?: string | undefined; dryRun: boolean; json: boolean },
+  flags: CommonFlags & { out?: string | undefined; dryRun: boolean; json: boolean; lang: Lang },
   io: Io,
 ): number {
   const root = resolve(io.cwd, path);
@@ -192,7 +284,12 @@ function runScan(
   });
   const result = scan(config);
   const map = createDataMap(result.fields);
-  if (!flags.dryRun) writeDataMap(config.datamapPath, map);
+  // An empty map would look like a result, and would replace a good one.
+  const nothing = result.nothingRead === true;
+  if (!flags.dryRun && !nothing) {
+    writeDataMap(config.datamapPath, map);
+    refreshCreated(root, config.datamapPath);
+  }
 
   if (flags.json) {
     io.stdout(
@@ -200,35 +297,85 @@ function runScan(
         {
           filesScanned: result.filesScanned,
           schemaFields: result.schemaFieldCount,
-          datamap: flags.dryRun ? null : config.datamapPath,
+          datamap: flags.dryRun || nothing ? null : config.datamapPath,
           warnings: result.warnings,
           incomplete: result.incomplete,
           fields: map.fields,
+          // `fields` are probable unless their rule is "override": then a person decided
+          reasons: result.reasons,
+          toCheck: result.toCheck,
+          notChecked: result.notChecked,
         },
         null,
         2,
       )}\n`,
     );
-    return EXIT_OK;
+    return nothing ? EXIT_ERROR : EXIT_OK;
   }
 
-  for (const w of result.warnings) io.stderr(`warning: ${w}\n`);
-  for (const w of result.incomplete) io.stderr(`incomplete: ${w}\n`);
+  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  if (nothing) {
+    for (const w of result.incomplete) io.stderr(`error: ${printable(w)}\n`);
+    io.stderr(
+      existsSync(config.datamapPath)
+        ? 'The existing data map was left as it is.\n'
+        : 'No data map was written.\n',
+    );
+    return EXIT_ERROR;
+  }
+  for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
   if (result.incomplete.length > 0)
     io.stderr(
       'The scan does not cover the whole repository: fix the files above or list them under "exclude". `stonekeep check` fails until then.\n',
     );
-  io.stdout(
-    `Stonekeep scan: ${result.filesScanned} files, ${result.schemaFieldCount} schema fields, ${map.fields.length} personal data fields\n`,
-  );
-  if (map.fields.length > 0) io.stdout(fieldRows(map.fields));
+  const t = textsOf(flags.lang);
+  io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
+  if (map.fields.length > 0) io.stdout(fieldRows(map.fields, flags.lang, result.reasons));
+  io.stdout(stateLines(map.fields, flags.lang));
+  io.stdout(openLines(result.toCheck, result.notChecked, flags.lang));
+  io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
-  io.stdout(flags.dryRun ? 'Dry run: datamap not written.\n' : `Wrote ${shown}\n`);
-  io.stdout(`${DISCLAIMER}\n`);
+  io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
   return EXIT_OK;
 }
 
-type Format = 'text' | 'json' | 'github' | 'sarif';
+/** Scanning tools show the results of a log, not its exit code, so the failure must be one of them. */
+function sarifNothingRead(log: object, incomplete: readonly string[], prefix?: string): object {
+  const text = incomplete.join(' ');
+  const { runs } = log as { runs: { results: object[] }[] };
+  return {
+    ...log,
+    runs: runs.map((run) => ({
+      ...run,
+      invocations: [
+        {
+          executionSuccessful: false,
+          toolExecutionNotifications: [{ level: 'error', message: { text } }],
+        },
+      ],
+      results: [
+        {
+          ruleId: 'stonekeep/nothing-read',
+          level: 'error',
+          message: { text },
+          locations: [
+            {
+              physicalLocation: {
+                artifactLocation: {
+                  uri: posix.join(prefix ?? '', 'stonekeep.config.json'),
+                },
+                region: { startLine: 1 },
+              },
+            },
+          ],
+        },
+        ...run.results,
+      ],
+    })),
+  };
+}
+
+type Format = 'text' | 'json' | 'github' | 'sarif' | 'markdown';
 
 function printCheck(
   result: CheckResult,
@@ -236,10 +383,26 @@ function printCheck(
   strict: boolean,
   allowIncomplete: boolean,
   io: Io,
+  lang: Lang,
+  review?: Review,
+  printReview?: (review: Review, io: Io) => void,
 ): void {
+  const nothing = result.nothingRead === true;
   if (format === 'sarif') {
-    io.stdout(`${JSON.stringify(toSarif(result, strict), null, 2)}
-`);
+    const log = toSarif(result, strict, review?.result, { pathPrefix: review?.pathPrefix });
+    io.stdout(
+      `${JSON.stringify(nothing ? sarifNothingRead(log, result.incomplete, review?.pathPrefix) : log, null, 2)}\n`,
+    );
+    return;
+  }
+  if (format === 'markdown' && review) {
+    io.stdout(
+      renderReviewMarkdown(review.result, {
+        baseLabel: review.baseLabel,
+        baseHadMap: review.baseHadMap,
+        command: typedCommand(io.env),
+      }),
+    );
     return;
   }
   if (format === 'json') {
@@ -247,6 +410,7 @@ function printCheck(
       `${JSON.stringify(
         {
           ok: result.ok,
+          ...(nothing ? { nothingRead: true } : {}),
           detected: result.detected,
           filesScanned: result.filesScanned,
           unmapped: result.unmapped,
@@ -254,6 +418,14 @@ function printCheck(
           changed: result.changed.map(({ id, mapped, detected }) => ({ id, mapped, detected })),
           warnings: result.warnings,
           incomplete: result.incomplete,
+          reasons: result.reasons,
+          toCheck: result.toCheck,
+          notChecked: result.notChecked,
+          ...(review
+            ? {
+                review: { base: review.baseLabel, baseHadMap: review.baseHadMap, ...review.result },
+              }
+            : {}),
         },
         null,
         2,
@@ -265,7 +437,7 @@ function printCheck(
   if (format === 'github') {
     for (const problem of result.incomplete) {
       io.stdout(
-        `::${allowIncomplete ? 'warning' : 'error'} title=Stonekeep::${problem.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}\n`,
+        `::${allowIncomplete ? 'warning' : 'error'} title=Stonekeep::${ghEscapeData(printable(problem))}\n`,
       );
     }
     for (const f of result.unmapped) {
@@ -274,6 +446,7 @@ function printCheck(
           'error',
           f,
           `Unmapped personal data field "${f.id}" (category: ${f.category}, confidence ${f.confidence.toFixed(2)}). Run \`stonekeep scan\` and commit stonekeep-datamap.json, or add an override in stonekeep.config.json.`,
+          review?.pathPrefix,
         ),
       );
     }
@@ -283,72 +456,89 @@ function printCheck(
           strict ? 'error' : 'warning',
           c.field,
           `"${c.id}" is mapped as ${c.mapped} but now detected as ${c.detected}.`,
+          review?.pathPrefix,
         ),
       );
     }
   }
 
-  for (const w of result.warnings) io.stderr(`warning: ${w}\n`);
+  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
   if (result.incomplete.length > 0) {
     io.stdout(
       `${allowIncomplete ? 'WARN' : 'FAIL'}  ${result.incomplete.length} schema source${result.incomplete.length === 1 ? '' : 's'} could not be read, so the check does not cover the whole repository:\n`,
     );
-    for (const problem of result.incomplete) io.stdout(`  ${problem}\n`);
+    for (const problem of result.incomplete) io.stdout(`  ${printable(problem)}\n`);
     if (!allowIncomplete)
       io.stdout(
         '\nFix the files above, list them under "exclude" in stonekeep.config.json if they hold no schema, or pass --allow-incomplete.\n',
       );
   }
+  const t = textsOf(lang);
   if (result.unmapped.length > 0) {
-    io.stdout(
-      `FAIL  Stonekeep check: ${result.unmapped.length} unmapped personal data field${result.unmapped.length === 1 ? '' : 's'}\n`,
-    );
-    io.stdout(fieldRows(result.unmapped));
-    io.stdout(
-      '\nTo resolve, either:\n' +
-        '  - run `stonekeep scan` and commit the updated stonekeep-datamap.json (reviewers then see the new PII in the diff), or\n' +
-        '  - add an entry under "overrides" in stonekeep.config.json (set "category", or "ignore": true if it is not personal data).\n',
-    );
+    io.stdout(`${t.unmapped(result.unmapped.length)}\n`);
+    io.stdout(fieldRows(result.unmapped, lang, result.reasons));
+    io.stdout(typed(t.resolve, io.env));
   }
   if (result.stale.length > 0) {
     io.stdout(
-      `${strict ? 'FAIL' : 'WARN'}  ${result.stale.length} datamap entr${result.stale.length === 1 ? 'y no longer exists' : 'ies no longer exist'} in code (run \`stonekeep scan\` to refresh):\n`,
+      `${strict ? 'FAIL' : 'WARN'}  ${result.stale.length} datamap entr${result.stale.length === 1 ? 'y no longer exists' : 'ies no longer exist'} in code (run \`${typedCommand(io.env)} scan\` to refresh):\n`,
     );
-    io.stdout(fieldRows(result.stale));
+    io.stdout(fieldRows(result.stale, lang));
   }
   if (result.changed.length > 0) {
     io.stdout(
       `${strict ? 'FAIL' : 'WARN'}  ${result.changed.length} field${result.changed.length === 1 ? '' : 's'} changed category:\n`,
     );
-    for (const c of result.changed) io.stdout(`  ${c.id}: ${c.mapped} -> ${c.detected}\n`);
+    for (const c of result.changed)
+      io.stdout(`  ${printable(c.id)}: ${c.mapped} -> ${c.detected}\n`);
   }
   if (result.ok) {
-    io.stdout(
-      `OK    Stonekeep check: ${result.detected} personal data fields detected, all mapped (${result.filesScanned} files scanned)\n`,
-    );
+    io.stdout(`${t.ok(result.detected, result.filesScanned)}\n`);
+  }
+  io.stdout(openLines(result.toCheck, result.notChecked, lang));
+  if (review) {
+    if (format === 'github') {
+      for (const n of review.result.notes ?? []) {
+        io.stdout(`::warning title=Stonekeep::${ghEscapeData(reviewMessage(n))}\n`);
+      }
+      // GitHub shows only the first annotations of a step, so the important ones go first.
+      for (const f of byReviewPriority(oneQuestionPerField(review.result.findings))) {
+        if (!f.location) continue; // the job summary and SARIF show the rest
+        if (!review.baseHadMap && reviewPriority(f) >= 2) continue; // a first map: all is new
+        const level = f.blocking ? 'error' : reviewPriority(f) < 4 ? 'warning' : 'notice';
+        io.stdout(ghAnnotation(level, f, reviewMessage(f), review.pathPrefix));
+      }
+    }
+    printReview?.(review, io);
   }
 }
 
-function runCheck(
+async function runCheck(
   path: string,
   flags: CommonFlags & {
     datamap?: string | undefined;
     format?: string | undefined;
     strict: boolean;
     allowIncomplete: boolean;
+    base?: string | undefined;
+    lang: Lang;
   },
   io: Io,
-): number {
+): Promise<number> {
   const format: Format =
     flags.format === undefined
       ? io.env.GITHUB_ACTIONS === 'true'
         ? 'github'
         : 'text'
       : (flags.format as Format);
-  if (!['text', 'json', 'github', 'sarif'].includes(format)) {
+  if (!['text', 'json', 'github', 'sarif', 'markdown'].includes(format)) {
     io.stderr(
-      `error: unknown --format "${String(flags.format)}" (expected text, json, github or sarif)\n`,
+      `error: unknown --format "${String(flags.format)}" (expected text, json, github, sarif or markdown)\n`,
     );
+    return EXIT_ERROR;
+  }
+  if (format === 'markdown' && flags.base === undefined) {
+    io.stderr('error: --format markdown describes changes, so it needs --base <ref>\n');
     return EXIT_ERROR;
   }
   const root = resolve(io.cwd, path);
@@ -361,11 +551,45 @@ function runCheck(
     strict: flags.strict,
     allowIncomplete: flags.allowIncomplete,
   });
-  printCheck(result, format, flags.strict, flags.allowIncomplete, io);
-  return result.ok ? EXIT_OK : EXIT_UNMAPPED;
+  // `--allow-incomplete` accepts a gap in what was read, not that nothing was read.
+  const nothing = result.nothingRead === true;
+  const allowIncomplete = flags.allowIncomplete && !nothing;
+  const reviews = flags.base === undefined ? undefined : await import('./review-command.js');
+  const review =
+    flags.base === undefined
+      ? undefined
+      : reviews?.reviewAgainst(flags.base, config, result, {
+          config: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
+          datamap: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
+        });
+  printCheck(
+    result,
+    format,
+    flags.strict,
+    allowIncomplete,
+    io,
+    flags.lang,
+    review,
+    reviews?.printReview,
+  );
+  if (nothing) return EXIT_ERROR;
+  return result.ok && review?.result.ok !== false ? EXIT_OK : EXIT_UNMAPPED;
 }
 
 /** CLI entry point. Returns the process exit code; never calls `process.exit`. */
+/** Commands that read their own positional arguments. */
+const SUBCOMMANDS: ReadonlySet<string> = new Set([
+  'request-status',
+  'zamowienia',
+  'orders',
+  'shop',
+  'sklep',
+  'retention',
+  'przechowywanie',
+  'report',
+  'raport',
+]);
+
 export async function main(argv: readonly string[], io: Io = defaultIo()): Promise<number> {
   let parsed;
   try {
@@ -386,19 +610,53 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         subject: { type: 'string' },
         'subject-env': { type: 'string' },
         'saas-identity': { type: 'string', multiple: true },
+        'saas-identity-env': { type: 'string', multiple: true },
+        'finish-earlier-erasure': { type: 'string' },
+        plan: { type: 'string' },
+        'accept-account': { type: 'string', multiple: true },
+        place: { type: 'string', multiple: true },
+        'retention-facts': { type: 'string' },
+        'override-retention': { type: 'string' },
         mode: { type: 'string' },
         apply: { type: 'boolean', default: false },
         truncate: { type: 'boolean', default: false },
+        'require-closable': { type: 'boolean', default: false },
+        decisions: { type: 'string' },
+        role: { type: 'string' },
+        client: { type: 'string' },
+        project: { type: 'string' },
+        case: { type: 'string' },
+        'case-file': { type: 'string' },
+        deletion: { type: 'string' },
+        labels: { type: 'string' },
+        demonstration: { type: 'boolean', default: false },
+        'manifest-sha256': { type: 'string' },
+        rules: { type: 'string' },
+        facts: { type: 'string' },
+        request: { type: 'boolean', default: false },
+        'shop-rules': { type: 'string' },
+        'request-date': { type: 'string' },
+        'request-ref': { type: 'string' },
+        'identity-confirmed': { type: 'boolean', default: false },
+        base: { type: 'string' },
         model: { type: 'string' },
         offline: { type: 'boolean', default: false },
+        preview: { type: 'boolean', default: false },
+        alias: { type: 'string', multiple: true },
         ropa: { type: 'string' },
         lang: { type: 'string' },
         date: { type: 'string' },
         init: { type: 'boolean', default: false },
         ci: { type: 'string' },
+        from: { type: 'string' },
         force: { type: 'boolean', default: false },
         tables: { type: 'string', multiple: true },
+        aware: { type: 'string' },
         discovered: { type: 'string' },
+        card: { type: 'string' },
+        entry: { type: 'string' },
+        template: { type: 'boolean', default: false },
+        'confirm-deadline-change': { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
         version: { type: 'boolean', short: 'v', default: false },
       },
@@ -417,7 +675,8 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
   const isEngine = command !== undefined && ENGINE_COMMANDS.has(command);
   const isEvidence = command === 'evidence';
   const isAi = command === 'setup' || command === 'skill';
-  const [path = '.', ...extra] = isEngine || isEvidence || isAi ? ['.'] : rest;
+  const parsesOwnArgs = isEngine || isEvidence || isAi || (command && SUBCOMMANDS.has(command));
+  const [path = '.', ...extra] = parsesOwnArgs ? ['.'] : rest;
   if (values.help || command === undefined || command === 'help') {
     io.stdout(HELP);
     return command === undefined && !values.help ? EXIT_ERROR : EXIT_OK;
@@ -433,6 +692,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
         return EXIT_ERROR;
       }
+      const { runAiCommand } = await import('./ai-commands.js');
       return await runAiCommand(
         command,
         {
@@ -441,11 +701,76 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           model: values.model,
           out: values.out,
           offline: values.offline,
+          preview: values.preview,
+          alias: values.alias,
         },
         io,
       );
     }
+    if (command === 'zamowienia' || command === 'orders') {
+      const { runOrdersCommand } = await import('./orders-command.js');
+      return runOrdersCommand(rest, { role: values.role, json: values.json }, io);
+    }
+    if (command === 'shop' || command === 'sklep') {
+      const { runShopCommand } = await import('./shop-command.js');
+      return runShopCommand(
+        rest,
+        {
+          format: values.format,
+          shopRules: values['shop-rules'],
+          requestDate: values['request-date'],
+          requestRef: values['request-ref'],
+          identityConfirmed: values['identity-confirmed'],
+        },
+        io,
+      );
+    }
+    if (command === 'retention' || command === 'przechowywanie') {
+      if (rest[0] !== 'plan' || rest.length > 1) {
+        throw new StonekeepError(
+          'CONFIG',
+          'usage: stonekeep retention plan --rules <file> --facts <file> [--request] [--json]',
+        );
+      }
+      const { runRetentionPlan } = await import('./retention-command.js');
+      return runRetentionPlan(
+        { rules: values.rules, facts: values.facts, request: values.request, json: values.json },
+        io,
+      );
+    }
+    if (command === 'report' || command === 'raport') {
+      const { runReportCommand } = await import('./report-command.js');
+      return runReportCommand(
+        rest,
+        {
+          client: values.client,
+          project: values.project,
+          caseNumber: values.case,
+          deletion: values.deletion,
+          caseFile: values['case-file'],
+          decisions: values.decisions,
+          labels: values.labels,
+          base: values.base,
+          out: values.out,
+          demonstration: values.demonstration,
+          manifestSha256: values['manifest-sha256'],
+        },
+        io,
+      );
+    }
+    if (command === 'request-status') {
+      const file = rest[0];
+      if (file === undefined || rest.length > 1) {
+        throw new StonekeepError(
+          'CONFIG',
+          'usage: stonekeep request-status <report.json> [--decisions <file.yaml>]',
+        );
+      }
+      const { runRequestStatus } = await import('./request-status-command.js');
+      return runRequestStatus(file, { decisions: values.decisions, json: values.json }, io);
+    }
     if (isEvidence) {
+      const { runEvidenceCommand } = await import('./evidence-commands.js');
       return await runEvidenceCommand(
         rest,
         {
@@ -463,6 +788,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
         return EXIT_ERROR;
       }
+      const { runEngineCommand } = await import('./engine-commands.js');
       return await runEngineCommand(
         command,
         {
@@ -470,13 +796,22 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           subject: values.subject,
           subjectEnv: values['subject-env'],
           saasIdentity: values['saas-identity'],
+          saasIdentityEnv: values['saas-identity-env'],
+          finishEarlierErasure: values['finish-earlier-erasure'],
+          plan: values.plan,
+          acceptAccount: values['accept-account'],
+          place: values.place,
+          retentionFacts: values['retention-facts'],
+          overrideRetention: values['override-retention'],
           mode: values.mode,
           out: values.out,
           apply: values.apply,
           dryRun: values['dry-run'],
           truncate: values.truncate,
+          requireClosable: values['require-closable'],
           json: values.json,
           tables: values.tables,
+          aware: values.aware,
           discovered: values.discovered,
           lang: values.lang,
           ropa: values.ropa,
@@ -484,15 +819,46 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         io,
       );
     }
+    if (command === 'breach-card') {
+      if (rest.length > 0) {
+        io.stderr(`error: unexpected arguments: ${rest.join(' ')}\n`);
+        return EXIT_ERROR;
+      }
+      const { runBreachCardCommand } = await import('./breach-card-command.js');
+      return runBreachCardCommand(
+        {
+          card: values.card,
+          entry: values.entry,
+          template: values.template,
+          confirmDeadlineChange: values['confirm-deadline-change'],
+          dryRun: values['dry-run'],
+          json: values.json,
+          out: values.out,
+        },
+        io,
+      );
+    }
+    const lang = values.lang ?? 'en';
+    if ((command === 'scan' || command === 'check') && !isLang(lang)) {
+      io.stderr(`error: unknown --lang "${lang}" (expected pl or en)\n`);
+      return EXIT_ERROR;
+    }
+    const spoken: Lang = isLang(lang) ? lang : 'en';
     switch (command) {
       case 'scan':
         return runScan(
           path,
-          { config: values.config, out: values.out, dryRun: values['dry-run'], json: values.json },
+          {
+            config: values.config,
+            out: values.out,
+            dryRun: values['dry-run'],
+            json: values.json,
+            lang: spoken,
+          },
           io,
         );
       case 'check':
-        return runCheck(
+        return await runCheck(
           path,
           {
             config: values.config,
@@ -500,11 +866,38 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             format: values.format,
             strict: values.strict,
             allowIncomplete: values['allow-incomplete'],
+            base: values.base,
+            lang: spoken,
           },
           io,
         );
+      case 'flows': {
+        const { runFlowsCommand } = await import('./flows-command.js');
+        return await runFlowsCommand(
+          resolve(io.cwd, path),
+          {
+            config: values.config !== undefined ? resolve(io.cwd, values.config) : undefined,
+            datamap: values.datamap !== undefined ? resolve(io.cwd, values.datamap) : undefined,
+            format: values.json ? 'json' : values.format,
+          },
+          io,
+        );
+      }
+      case 'policy': {
+        const { runPolicyCommand } = await import('./review-command.js');
+        return runPolicyCommand(
+          resolve(io.cwd, path),
+          {
+            config: values.config !== undefined ? resolve(io.cwd, values.config) : undefined,
+            init: values.init,
+            dryRun: values['dry-run'],
+          },
+          io,
+        );
+      }
       case 'porady':
-      case 'advise':
+      case 'advise': {
+        const { runAdviceCommand } = await import('./rodo-commands.js');
         return runAdviceCommand(
           path,
           {
@@ -516,8 +909,10 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           },
           io,
         );
+      }
       case 'dokumenty':
-      case 'documents':
+      case 'documents': {
+        const { runDocumentsCommand } = await import('./rodo-commands.js');
         return runDocumentsCommand(
           path,
           {
@@ -529,13 +924,29 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           },
           io,
         );
-      case 'init':
-        return runInitCommand(
+      }
+      case 'init': {
+        const { runInitAndList } = await import('./created-files.js');
+        return await runInitAndList(
           path,
-          { lang: values.lang, ci: values.ci, dryRun: values['dry-run'], force: values.force },
+          {
+            lang: values.lang,
+            ci: values.ci,
+            from: values.from,
+            dryRun: values['dry-run'],
+            force: values.force,
+          },
           io,
         );
-      case 'ropa':
+      }
+      case 'odlacz':
+      case 'odłącz':
+      case 'detach': {
+        const { runDetachCommand } = await import('./detach-command.js');
+        return await runDetachCommand(path, { apply: values.apply, dryRun: values['dry-run'] }, io);
+      }
+      case 'ropa': {
+        const { runRopaCommand } = await import('./ropa-commands.js');
         return runRopaCommand(
           path,
           {
@@ -551,13 +962,18 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           },
           io,
         );
+      }
       default:
         io.stderr(`error: unknown command "${command}"\n\n${HELP}`);
         return EXIT_ERROR;
     }
   } catch (error) {
+    if (error instanceof MissingPackageError) {
+      io.stderr(`error: ${howToAdd(error, command)}\n`);
+      return EXIT_ERROR;
+    }
     if (error instanceof StonekeepError) {
-      io.stderr(`error: ${error.message}\n`);
+      io.stderr(`error: ${typed(error.message, io.env)}\n`);
       return EXIT_ERROR;
     }
     throw error;

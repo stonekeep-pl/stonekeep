@@ -1,21 +1,63 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { StonekeepError, ROPA_FILENAME, readRopaFile, renderBreachMarkdown } from '@stonekeep/core';
+import {
+  StonekeepError,
+  ROPA_FILENAME,
+  describeInstant,
+  describePolicyIssuePl,
+  loadOptional,
+  parseRetentionFacts,
+  parseRetentionPolicy,
+  printable,
+  readRopaFile,
+  renderBreachMarkdown,
+  resolveInstant,
+  withBreachAwareness,
+  writeFileAtomic,
+  dateInZone,
+} from '@stonekeep/core';
+import { CONNECTOR_CONFIG_FILENAME } from '@stonekeep/core/connector-config';
 import type {
+  Decision,
   DeleteMode,
   DeleteResult,
   DiscoveryResult,
+  EngineContext,
   EngineLogger,
   ExportResult,
   MaskResult,
   PostgresConnector,
+  QuestionColumn,
+  ScopeFinding,
+  StayingColumn,
+  UncoveredTable,
 } from '@stonekeep/core/engine';
-import type { DeletionReport, SubjectIdentity } from '@stonekeep/connectors';
-import { openConfiguredLedger } from './evidence-commands.js';
+import type {
+  DeletionOptions,
+  DeletionReport,
+  PostErasureStep,
+  ShownAccount,
+  SubjectIdentity,
+} from '@stonekeep/connectors';
+import { askDecisions, printDecisions, rowsPl, rowsStayPl, type PlaceAnswer } from './decisions.js';
+import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
+import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
+import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
+import { explainLeftRun, leftRuns, startJournal } from './run-journal.js';
 import type { Io } from './index.js';
 
 /** Some connectors failed while others succeeded (see the report). */
 export const EXIT_PARTIAL = 3;
+/**
+ * `--require-closable` only: the run itself succeeded, but the request cannot be closed (dry run,
+ * unknown outcome, manual step, unapproved retention). Technical failures keep codes 2 and 3.
+ */
+export const EXIT_NOT_CLOSABLE = 4;
+/**
+ * `delete`, also as a dry run: the run stopped on purpose and changed nothing. The key names nobody
+ * or several people, the plan or an account changed, a retention rule or the database forbids it.
+ */
+export const EXIT_STOPPED = 5;
 
 export interface EngineFlags {
   connector?: string | undefined;
@@ -23,15 +65,33 @@ export interface EngineFlags {
   subjectEnv?: string | undefined;
   /** `<connector>.<field>=<value>`, repeatable. */
   saasIdentity?: string[] | undefined;
+  /** `<connector>.<field>=<ENV_VAR>`, repeatable: keeps the value out of the process list. */
+  saasIdentityEnv?: string[] | undefined;
+  /** delete: code printed by an earlier run that erased the person but could not record it. */
+  finishEarlierErasure?: string | undefined;
+  /** delete --apply: code of the dry run a person saw, or the file it wrote. */
+  plan?: string | undefined;
+  /** `<connector>=<account id>`, repeatable: a person confirms whose account a key opens. */
+  acceptAccount?: string[] | undefined;
+  /** Facts about the records of this person, for the retention rules. */
+  retentionFacts?: string | undefined;
+  /** Reason to run against the retention rules, kept in the report. */
+  overrideRetention?: string | undefined;
+  /** `<table>.<column>=hers|not-hers`, repeatable: about a place without a link, for this request. */
+  place?: string[] | undefined;
   mode?: string | undefined;
   out?: string | undefined;
   apply: boolean;
   dryRun: boolean;
   truncate: boolean;
   json: boolean;
+  /** delete: exit 4 unless the request can be closed. */
+  requireClosable?: boolean | undefined;
   /** breach: comma-separated affected tables (repeatable). */
   tables?: string[] | undefined;
-  /** breach: when the breach was discovered (ISO 8601). */
+  /** breach: when the controller became aware of the breach (stwierdzenie naruszenia). */
+  aware?: string | undefined;
+  /** breach: older name of `aware`. */
   discovered?: string | undefined;
   /** breach: report language. */
   lang?: string | undefined;
@@ -39,7 +99,7 @@ export interface EngineFlags {
   ropa?: string | undefined;
 }
 
-const DRY_RUN_NOTE = 'DRY RUN: nothing was changed. Re-run with --apply to execute.';
+const DRY_RUN_NOTE = 'DRY RUN: nothing was changed.';
 
 function pad(s: string, n: number): string {
   return s.length >= n ? s : s + ' '.repeat(n - s.length);
@@ -70,7 +130,9 @@ function printDiscovery(r: DiscoveryResult, io: Io): void {
   io.stdout(`Schema "${r.schema}", subject ${r.subject.table}.${r.subject.key}\n`);
   const w = Math.max(5, ...r.tables.map((t) => t.name.length));
   for (const t of r.tables) {
-    const pii = t.columns.filter((c) => c.pii).map((c) => `${c.name}:${c.pii?.category ?? ''}`);
+    const pii = t.columns
+      .filter((c) => c.pii)
+      .map((c) => `${c.name}:${c.pii?.category ?? ''}${c.pii?.question !== undefined ? '?' : ''}`);
     io.stdout(
       `  ${pad(t.name, w)}  ${pad(t.role, 12)}  ${pii.length > 0 ? `PII ${pii.join(', ')}` : ''}\n`.replace(
         /\s+\n$/,
@@ -89,16 +151,137 @@ function printDiscovery(r: DiscoveryResult, io: Io): void {
   }
 }
 
+const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
+  key_loop: 'dwie tabele wskazują się nawzajem kluczami, które nie mogą być puste',
+  not_supported: 'takiej bazy usuwanie jeszcze nie obsługuje (powód niżej)',
+  inherited_table: 'dziedziczy po tabeli z planu i ma wiersze tej osoby',
+  shared_key: 'wartość, która łączy wiersze z osobą, ma też ktoś inny',
+};
+const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
+  excluded: 'wyłączona w konfiguracji',
+  not_linked: 'dane osobowe bez powiązania z osobą',
+  kept_with_parent: 'zachowane jako część',
+  no_known_fields: 'wiersze tej osoby bez znanej kolumny',
+  looks_linked: 'kolumna wygląda na klucz osoby, ale nie jest kluczem obcym',
+  other_schema: 'inny schemat, może zawierać dane osobowe',
+  free_form: 'JSON albo XML bez powiązania z osobą, może zawierać wszystko',
+  shared_rows: 'wiersze, które dotyczą też innych osób',
+  linked_text: 'wiersze wskazują tę osobę, ich tekstu nikt nie wyczyścił',
+};
+const CHECK: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
+  link_cleared: 'poza planem, zniknie tylko powiązanie',
+  linked_outside: 'poza planem, powiązane z osobą i bez zmian',
+  trigger: 'wyzwalacz albo reguła, może kopiować dane',
+  trigger_table: 'zapis wyzwalacza, przyjęty w konfiguracji',
+  materialized_view: 'widok zmaterializowany, trzyma kopię do odświeżenia',
+  row_security: 'zabezpieczenia wierszy mogą coś ukrywać przed tą rolą',
+  no_rights: 'ta rola nie widzi tabeli albo części kolumn',
+  large_object: 'wskazuje duże obiekty, które zostają w bazie (usuń je: lo_unlink albo vacuumlo)',
+  still_needed: 'wiersze tej osoby zostają, bo potrzebują ich inne',
+  record_needs: 'wiersze tej osoby zostają, bo potrzebują ich zachowane dokumenty',
+  similar_key: 'wartość łącząca różni się tylko wielkością liter lub spacjami, wierszy nie ruszono',
+};
+
+const WHY_ASKED: Readonly<Record<QuestionColumn['why'], string>> = {
+  free_text: 'wolny tekst',
+  unclear: 'nazwa może oznaczać dane osobowe',
+  unrecognised: 'nieznana nazwa w tabeli o osobach',
+};
+const WHY_STAYING: Readonly<Record<StayingColumn['cause'], string>> = {
+  not_recognised: 'nie rozpoznano danych osobowych, sprawdź',
+  kept: 'zostaje decyzją w konfiguracji',
+  ignored: 'pominięte w konfiguracji skanera (ignore)',
+  key: 'klucz osoby',
+  retained: 'dane osobowe w tabeli zachowywanej',
+  not_masked: 'dane osobowe bez maski',
+};
+
+function printStaying(title: string, list: readonly StayingColumn[] | undefined, io: Io): void {
+  if (!list?.length) return;
+  io.stdout(`${title}\n`);
+  for (const c of list)
+    io.stdout(
+      `  ${c.table}.${c.column}: ${WHY_STAYING[c.cause]}${c.reason !== undefined ? ` (${c.reason})` : ''}\n`,
+    );
+}
+
+function printQuestions(r: DeleteResult, io: Io): void {
+  const [example] = r.questions ?? [];
+  if (!example) return;
+  io.stdout(
+    r.dryRun
+      ? 'Nie mamy pewności, zostaną wyczyszczone:\n'
+      : 'Nie mieliśmy pewności, wyczyszczono:\n',
+  );
+  for (const c of r.questions ?? []) io.stdout(`  ${c.table}.${c.column}: ${WHY_ASKED[c.why]}\n`);
+  if (r.dryRun)
+    io.stdout(
+      'Jeśli któraś ma zostać, wpisz decyzję z powodem w konfiguracji konektora, np.:\n' +
+        `  tables: { ${example.table}: { keep: [{ column: ${example.column}, reason: 'dlaczego' }] } }\n`,
+    );
+}
+
+const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> = {
+  delete: 'usuń',
+  detach: 'odłącz',
+  retain: 'zachowaj',
+  anonymize: 'wyczyść',
+};
+
 function printDelete(r: DeleteResult, io: Io): void {
-  io.stdout(`${r.mode === 'delete' ? 'Delete' : 'Anonymize'} plan for subject (key not shown):\n`);
+  io.stdout(
+    `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan anonimizacji'} (klucza osoby nie pokazuję):\n`,
+  );
   const w = Math.max(5, ...r.steps.map((s) => s.table.length));
   for (const s of r.steps) {
     const cols = s.columns.length > 0 ? `  [${s.columns.join(', ')}]` : '';
     const reason = s.reason !== undefined ? `  (${s.reason})` : '';
-    const line = `  ${pad(s.action, 9)}  ${pad(s.table, w)}  ${pad(plural(s.rows, 'row'), 9)}${cols}${reason}`;
+    const line = `  ${pad(ACTION[s.action], 10)} ${pad(s.table, w)}  ${pad(rowsPl(s.rows), 10)}${cols}${reason}`;
     io.stdout(`${line.trimEnd()}\n`);
   }
-  for (const s of r.skipped) io.stdout(`  skipped    ${s.table}.${s.column}: ${s.reason}\n`);
+  for (const s of r.skipped) io.stdout(`  pominięto  ${s.table}.${s.column}: ${s.reason}\n`);
+  for (const f of r.refusals ?? [])
+    io.stdout(
+      `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}\n`,
+    );
+  for (const u of r.uncovered ?? [])
+    io.stdout(
+      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${UNTOUCHED[u.reason]}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
+    );
+  if (r.unrelated?.length)
+    io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
+  for (const f of r.sideEffects ?? [])
+    io.stdout(
+      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n`,
+    );
+  if (r.subjectFound === false) {
+    io.stdout('No person has this key: no change was attempted.\n');
+    return;
+  }
+  if (r.elsewhere?.length)
+    io.stdout(
+      `Ta osoba ma identyfikator w innym systemie: ${r.elsewhere.join(', ')}. Żaden łącznik z konfiguracji go nie używa, więc usuń tam dane ręcznie. Po usunięciu nikt już nie pozna tego identyfikatora.\n`,
+    );
+  for (const u of r.unlinked ?? [])
+    io.stdout(
+      `${u.table}: ${rowsStayPl(u.rows)}, ${r.dryRun ? 'zniknie' : 'znikło'} tylko powiązanie z osobą.${u.columns.length > 0 ? ` Treść zostaje w kolumnach: ${u.columns.join(', ')}.` : ''}\n`,
+    );
+  for (const p of r.notFound ?? [])
+    io.stdout(`${p.table} (${p.columns.join(', ')}): sprawdzono, nie ma tu tej osoby.\n`);
+  for (const p of r.judged ?? [])
+    io.stdout(
+      `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`,
+    );
+  printQuestions(r, io);
+  printStaying(
+    'Co zostaje w bazie w tabelach tej osoby (bez kluczy i pól technicznych):',
+    r.staying,
+    io,
+  );
+  if (r.alsoOthers?.length)
+    io.stdout(
+      `UWAGA: ${rowsPl(r.alsoOthers.reduce((n, a) => n + a.rows, 0))} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} dotyczy też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
+    );
   io.stdout(
     `${r.dryRun ? DRY_RUN_NOTE : `Done: ${plural(r.totalRows, 'row')} affected in one transaction.`}\n`,
   );
@@ -106,24 +289,48 @@ function printDelete(r: DeleteResult, io: Io): void {
 
 /** `stripe.customerId=cus_123` -> `{ stripe: { customerId: 'cus_123' } }`. Values are never printed. */
 function parseSaasIdentities(
-  values: readonly string[] | undefined,
+  flags: Pick<EngineFlags, 'saasIdentity' | 'saasIdentityEnv'>,
+  env: Io['env'],
 ): Record<string, SubjectIdentity> {
   const out: Record<string, SubjectIdentity> = {};
-  for (const v of values ?? []) {
+  const add = (v: string, usage: string, resolveValue: (raw: string) => string): void => {
     const m = /^([a-z][a-z0-9_-]*)\.([A-Za-z][A-Za-z0-9]*)=(.+)$/.exec(v);
-    if (!m?.[1] || !m[2] || m[3] === undefined) {
-      throw new StonekeepError(
-        'CONFIG',
-        '--saas-identity must look like <connector>.<field>=<value>, e.g. stripe.customerId=cus_123',
-      );
+    if (!m?.[1] || !m[2] || m[3] === undefined) throw new StonekeepError('CONFIG', usage);
+    if (out[m[1]]?.[m[2]] !== undefined) {
+      throw new StonekeepError('CONFIG', `The identity ${m[1]}.${m[2]} is given twice`);
     }
-    out[m[1]] = { ...out[m[1]], [m[2]]: m[3] };
+    out[m[1]] = { ...out[m[1]], [m[2]]: resolveValue(m[3]) };
+  };
+  for (const v of flags.saasIdentity ?? []) {
+    add(
+      v,
+      '--saas-identity must look like <connector>.<field>=<value>, e.g. stripe.customerId=cus_123',
+      (raw) => raw,
+    );
+  }
+  for (const v of flags.saasIdentityEnv ?? []) {
+    const usage =
+      '--saas-identity-env must look like <connector>.<field>=<VARIABLE>, e.g. stripe.customerId=STRIPE_ID';
+    add(v, usage, (name) => {
+      // The message never repeats `name`: somebody may have typed the value itself.
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new StonekeepError('CONFIG', usage);
+      const value = env[name];
+      if (value === undefined || value === '') {
+        throw new StonekeepError(
+          'CONFIG',
+          'The environment variable named in --saas-identity-env is not set',
+        );
+      }
+      return value;
+    });
   }
   return out;
 }
 
 function printDeletionReport(r: DeletionReport, io: Io): void {
-  const label = { completed: 'COMPLETED', partial: 'PARTIAL FAILURE', failed: 'FAILED' }[r.status];
+  const label = r.stopped
+    ? 'STOPPED'
+    : { completed: 'COMPLETED', partial: 'PARTIAL FAILURE', failed: 'FAILED' }[r.status];
   io.stdout(
     `${label}  ${r.mode} across ${plural(r.connectors.length, 'connector')} (${r.durationMs} ms)${r.dryRun ? ', dry run' : ''}\n\n`,
   );
@@ -131,20 +338,76 @@ function printDeletionReport(r: DeletionReport, io: Io): void {
     io.stdout(`[${c.connector}] ${c.status} (${c.durationMs} ms)\n`);
     if (c.database) printDelete(c.database, io);
     for (const s of c.steps ?? [])
-      io.stdout(`  ${pad(s.action, 9)}  ${pad(s.resource, 15)}  ${s.count}\n`);
+      io.stdout(
+        `  ${pad(s.action, 9)}  ${pad(s.resource, 15)}  ${s.countKnown === false ? 'nie policzono' : s.count}\n`,
+      );
     for (const k of c.retained ?? [])
-      io.stdout(`  retain     ${pad(k.resource, 15)}  ${k.count}  (${k.reason})\n`);
+      io.stdout(
+        `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : k.count}  (${k.reason})\n`,
+      );
     if (c.note !== undefined) io.stdout(`  note: ${c.note}\n`);
     if (c.error) io.stdout(`  error: ${c.error.message}\n`);
     io.stdout('\n');
   }
   for (const h of r.hints) io.stdout(`hint: ${h}\n`);
-  if (r.dryRun) io.stdout(`${DRY_RUN_NOTE}\n`);
+  if (r.dryRun && !r.stopped) io.stdout(`${DRY_RUN_NOTE}\n`);
+  printRequestStatus(r, io);
+}
+
+const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
+  completed: 'przebieg zakończony bez błędów technicznych',
+  partial: 'część systemów zakończyła się błędem',
+  failed: 'przebieg zakończony niepowodzeniem',
+};
+
+/** Operator summary in Polish: the technical status is not the answer to "can we close the request". */
+function printRequestStatus(r: DeletionReport, io: Io): void {
+  if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
+  else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
+  printRequestAssessment(r.request, io, r.id);
+}
+
+/**
+ * Step shown when the ledger file does not exist yet. A dry run must not create it, so nothing was
+ * looked at: the count is unknown, not zero.
+ */
+async function ledgerNotCreatedStep(secret: string): Promise<PostErasureStep> {
+  // The code of the plan covers the person through this secret. The real run creates the ledger and
+  // has to come to the same code.
+  const { ConsentLedger } = await import('@stonekeep/core/consent');
+  return {
+    name: 'consent-ledger',
+    type: 'ledger',
+    finishCode: (subject, context) => {
+      const memory = ConsentLedger.open(':memory:', { secret });
+      try {
+        return memory.finishCode(subject, context);
+      } finally {
+        memory.close();
+      }
+    },
+    run: () =>
+      Promise.resolve({
+        status: 'succeeded',
+        steps: [],
+        retained: [],
+        note: 'consent ledger file does not exist yet; dry run does not create it',
+        coverage: [{ resource: 'consent_entry', state: 'planned', reason: 'dry_run', count: null }],
+      }),
+  };
 }
 
 function printExport(r: ExportResult, io: Io): void {
   const w = Math.max(5, ...r.tables.map((t) => t.table.length));
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${plural(t.rows, 'row')}\n`);
+  for (const u of r.uncovered ?? [])
+    io.stdout(
+      `  ${u.table}: ${
+        u.reason === 'shared_rows'
+          ? `${u.rows ?? '?'} wierszy dotyczy też innej osoby${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
+          : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+      }\n`,
+    );
   if (r.dryRun || r.file === undefined) {
     io.stdout(`Dry run: ${plural(r.totalRows, 'row')} would be exported; no file written.\n`);
   } else {
@@ -164,6 +427,23 @@ function printMask(r: MaskResult, io: Io): void {
       `  ${pad(t.table, w)}  ${pad(plural(t.rows, 'row'), 10)}  ${masked ? `mask ${masked}` : 'copy as-is'}\n`,
     );
   }
+  const unsure = r.tables.flatMap((t) =>
+    t.masked.filter((m) => m.question !== undefined).map((m) => `${t.table}.${m.column}`),
+  );
+  if (unsure.length > 0)
+    io.stdout(
+      `Nie mamy pewności, ${r.dryRun ? 'zostaną zamaskowane' : 'zamaskowano'}: ${unsure.join(', ')}\n` +
+        (r.dryRun
+          ? `Jeśli któraś ma zostać bez zmian: mask: { columns: { ${unsure[0] ?? ''}: keep } }\n`
+          : ''),
+    );
+  printStaying(
+    r.dryRun
+      ? 'Trafi do kopii z prawdziwymi wartościami (bez kluczy i pól technicznych):'
+      : 'Skopiowano z prawdziwymi wartościami (bez kluczy i pól technicznych):',
+    r.unmasked,
+    io,
+  );
   if (r.skippedTables.length > 0) io.stdout(`Not copied: ${r.skippedTables.join(', ')}\n`);
   io.stdout(
     `${r.dryRun ? DRY_RUN_NOTE : `Done: ${plural(r.totalRows, 'row')} copied to the target with personal data masked.`}\n`,
@@ -171,6 +451,30 @@ function printMask(r: MaskResult, io: Io): void {
 }
 
 /** `stonekeep breach --tables a,b`: impact of a breach plus a draft Art. 33 notification. */
+/** Zone for times typed without an offset and for times in reports. */
+const REPORT_TIME_ZONE = 'Europe/Warsaw';
+
+/** The awareness time, or null: the legally important moment is never filled in for the user. */
+function awarenessFrom(flags: EngineFlags, io: Io): Date | null {
+  if (flags.discovered !== undefined) {
+    if (flags.aware !== undefined) {
+      throw new StonekeepError('CONFIG', 'use --aware only; --discovered is its older name');
+    }
+    io.stderr(
+      'warning: --discovered is the older name of --aware. Give the time the controller became aware of the breach (stwierdzenie naruszenia), not the time of the alert.\n',
+    );
+  }
+  const value = flags.aware ?? flags.discovered;
+  if (value === undefined) {
+    io.stderr(
+      'warning: --aware not given, so the 72 hours were not calculated. If the breach has been established, they are already running.\n',
+    );
+    return null;
+  }
+  const option = flags.aware === undefined ? '--discovered' : '--aware';
+  return new Date(resolveInstant(value, REPORT_TIME_ZONE, option));
+}
+
 async function runBreach(
   connector: PostgresConnector,
   connectorPath: string,
@@ -188,18 +492,10 @@ async function runBreach(
   if (lang !== 'en' && lang !== 'pl') {
     throw new StonekeepError('CONFIG', `unknown --lang "${lang}" (expected en or pl)`);
   }
-  let discoveredAt = new Date();
-  if (flags.discovered !== undefined) {
-    discoveredAt = new Date(flags.discovered);
-    if (Number.isNaN(discoveredAt.getTime())) {
-      throw new StonekeepError(
-        'CONFIG',
-        `--discovered must be an ISO date-time, e.g. 2026-11-08T09:30:00Z, got "${flags.discovered}"`,
-      );
-    }
-  }
+  const awareAt = awarenessFrom(flags, io);
 
-  const impact = await connector.assessBreach(tables, { discoveredAt });
+  // Counting needs no awareness time; it is added here, or stays null when not given.
+  const impact = withBreachAwareness(await connector.assessBreach(tables), awareAt);
 
   // DPO and controller contact for the draft, from the ROPA file when there is one.
   const ropaPath =
@@ -213,18 +509,29 @@ async function runBreach(
     ? `${JSON.stringify(impact, null, 2)}\n`
     : renderBreachMarkdown(impact, {
         language: lang,
+        timeZone: REPORT_TIME_ZONE,
         ...(ropa?.dpo ? { dpo: ropa.dpo } : {}),
         ...(ropa ? { controller: ropa.controller } : {}),
       });
   if (flags.out !== undefined) {
     const file = resolve(io.cwd, flags.out);
     writeFileSync(file, output);
+    const unclassified = impact.tables.filter((t) => t.columns.length === 0).length;
+    if (unclassified > 0) {
+      io.stderr(
+        `warning: no personal data columns detected in ${plural(unclassified, 'table')}; check by hand, the number of people may be too low\n`,
+      );
+    }
     io.stdout(
       `Wrote ${relative(io.cwd, file) || file}: ${plural(impact.records, 'record')}, ${
         impact.subjects.min === impact.subjects.max
           ? impact.subjects.min
           : `${impact.subjects.min}-${impact.subjects.max}`
-      } data subjects, risk ${impact.risk}. Notify the supervisory authority by ${impact.notifyBy}.\n`,
+      } data subjects, risk signal ${impact.risk}. ${
+        impact.notifyBy === null
+          ? 'The 72 hours were not calculated (no --aware).'
+          : `If notification is required, 72 hours end at ${describeInstant(impact.notifyBy, REPORT_TIME_ZONE)}.`
+      }\n`,
     );
   } else {
     io.stdout(output);
@@ -232,13 +539,410 @@ async function runBreach(
   return 0;
 }
 
+const YES = /^(?:t|tak|y|yes)$/i;
+
+/** `--plan`: the code of a dry run, or the file its `-o` wrote. */
+function planFrom(value: string, io: Io): unknown {
+  if (/^plan\d*-/.test(value)) return value;
+  const file = resolve(io.cwd, value);
+  let plan: unknown;
+  try {
+    plan = (JSON.parse(readFileSync(file, 'utf8')) as { plan?: unknown } | null)?.plan;
+  } catch {
+    // said below
+  }
+  if (plan === undefined)
+    throw new StonekeepError(
+      'CONFIG',
+      `--plan needs the code a dry run printed (plan1-…) or the file it wrote with -o. Nothing was changed`,
+    );
+  return plan;
+}
+
+function retentionFrom(
+  rulesPath: string | undefined,
+  flags: EngineFlags,
+  io: Io,
+): DeletionOptions['retention'] {
+  if (rulesPath === undefined) {
+    if (flags.retentionFacts !== undefined)
+      throw new StonekeepError(
+        'CONFIG',
+        '--retention-facts needs the rules: add "retention: { rules: <file> }" to the connector config',
+      );
+    return undefined;
+  }
+  const read = (path: string, what: string): string => {
+    if (!existsSync(path)) throw new StonekeepError('CONFIG', `${what} not found: ${path}`);
+    return readFileSync(path, 'utf8');
+  };
+  const rules = parseRetentionPolicy(read(rulesPath, 'Retention rules'));
+  if (!rules.ok)
+    throw new StonekeepError(
+      'CONFIG',
+      `The retention rules are not valid, so nothing was changed:\n${rules.issues.map((x) => `  - ${describePolicyIssuePl(x)}`).join('\n')}`,
+    );
+  return {
+    policy: rules.policy,
+    ...(flags.retentionFacts !== undefined
+      ? {
+          facts: parseRetentionFacts(read(resolve(io.cwd, flags.retentionFacts), 'Retention facts'))
+            .records,
+        }
+      : {}),
+  };
+}
+
+const ACCOUNT_PL: Readonly<Record<ShownAccount['state'], string>> = {
+  accepted: 'zaakceptowane wcześniej',
+  not_accepted: 'JESZCZE NIE zaakceptowane',
+  changed: 'INNE niż zaakceptowane',
+  unreadable: 'dostawca nie podał konta tego klucza',
+  not_supported: 'ten łącznik nie umie zapytać o konto',
+};
+
+/** The name may be a person's, so it is shown on a terminal only and not in the log of a CI job. */
+function printAccounts(accounts: readonly ShownAccount[], io: Io): void {
+  if (accounts.length === 0) return;
+  io.stdout('Konta u dostawców:\n');
+  for (const a of accounts) {
+    const name = a.name !== undefined && io.ask ? `"${printable(a.name)}" ` : '';
+    const id = a.id === undefined ? '' : `${printable(a.id)} `;
+    io.stdout(`  ${a.connector}: ${name}${id}(${ACCOUNT_PL[a.state]})\n`);
+  }
+  const fresh = accounts.filter((a) => a.state === 'not_accepted' && a.id !== undefined);
+  if (fresh.length > 0)
+    io.stdout(
+      `Czy to Twoje konta? Porównaj je z panelem dostawcy i zaakceptuj raz: ${fresh
+        .map((a) => `--accept-account ${a.connector}=${a.id ?? ''}`)
+        .join(' ')}\n`,
+    );
+}
+
+function printPlanCode(report: DeletionReport, io: Io): void {
+  const { plan } = report;
+  if (!plan || !report.dryRun || report.stopped) return;
+  io.stdout(
+    `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
+      `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}\n` +
+      (plan.coversPerson
+        ? ''
+        : 'Uwaga: kod nie obejmuje osoby, bo połączenie z bazą nie ma hasła i nie ma rejestru zgód. Sprawdź klucz sam.\n'),
+  );
+}
+
+interface Questions {
+  decisions: readonly Decision[];
+  uncovered: readonly UncoveredTable[];
+  layout: Readonly<Record<string, readonly string[]>>;
+  /** No answer would make this database fit for a deletion, so nothing is asked. */
+  unsupported?: boolean;
+}
+/** What was already asked in this command, and answers that count for this request only. */
+interface Talk {
+  asked: Set<string>;
+  places: PlaceAnswer[];
+}
+
+/** `newsletter.email=hers` */
+function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
+  return (values ?? []).map((v) => {
+    const m = /^([^.=]+)\.([^.=]+)=(hers|not-hers)$/.exec(v);
+    if (!m?.[1] || !m[2])
+      throw new StonekeepError(
+        'CONFIG',
+        '--place must look like <table>.<column>=hers or <table>.<column>=not-hers, as the dry run prints it',
+      );
+    return { table: m[1], column: m[2], answer: m[3] === 'hers' ? 'hers' : 'not_hers' };
+  });
+}
+
+/**
+ * Ask a person in the terminal what only a person can decide, and keep the answers in the config.
+ * True when something was written: then the plan has to be made again. Elsewhere the questions are
+ * printed with the lines to paste.
+ */
+async function settleDecisions(
+  ctx: EngineContext,
+  connectorPath: string,
+  questions: Questions,
+  talk: Talk,
+  flags: EngineFlags,
+  io: Io,
+): Promise<boolean> {
+  const { asked } = talk;
+  const columnsOf = (table: string): readonly string[] => questions.layout[table] ?? [];
+  const { subject } = ctx.connector.config;
+  if (flags.json || questions.unsupported) return false;
+  const { ask } = io;
+  if (!ask) {
+    printDecisions(questions.decisions, questions.uncovered, subject, io, columnsOf);
+    return false;
+  }
+  // One answer may raise the next question about the same table, so the kind counts too.
+  const name = (x: Decision | UncoveredTable): string =>
+    JSON.stringify([x.table, 'kind' in x ? x.kind : 'place']);
+  const fresh = <T extends Decision | UncoveredTable>(list: readonly T[]): T[] =>
+    list.filter((x) => !asked.has(name(x)));
+  const answers = await askDecisions(
+    fresh(questions.decisions),
+    fresh(questions.uncovered),
+    subject,
+    dateInZone(new Date().toISOString()),
+    { ...io, ask },
+    columnsOf,
+    flags.mode === 'anonymize',
+  );
+  for (const x of [...questions.decisions, ...questions.uncovered]) asked.add(name(x));
+  talk.places.push(...answers.places);
+  if (answers.config.length === 0) return answers.places.length > 0;
+  const { withDecisions } = await import('@stonekeep/core/engine');
+  writeFileAtomic(
+    connectorPath,
+    withDecisions(readFileSync(connectorPath, 'utf8'), answers.config),
+  );
+  io.stdout(
+    `\nZapisano odpowiedzi (${answers.config.length}) w ${relative(io.cwd, connectorPath) || connectorPath}.\n\n`,
+  );
+  return true;
+}
+
+const questionsOf = (report: DeletionReport): Questions => {
+  const database = report.connectors.find((c) => c.database)?.database;
+  return {
+    decisions: database?.decisions ?? report.stopped?.decisions ?? [],
+    uncovered: report.dryRun ? (database?.uncovered ?? []) : [],
+    layout: database?.layout ?? {},
+    unsupported: database?.refusals?.some((f) => f.cause === 'not_supported') === true,
+  };
+};
+
+/**
+ * `stonekeep delete`. A real run does exactly what a person saw: with `--plan`, or after showing the
+ * plan in a terminal and asking. Both go through the same comparison inside the transaction.
+ */
+async function runDelete(
+  ctx: EngineContext,
+  connectorPath: string,
+  flags: EngineFlags,
+  io: Io,
+  talk: Talk = { asked: new Set(), places: placesFrom(flags.place) },
+): Promise<number> {
+  const engine = await import('@stonekeep/core/engine');
+  const requested = flags.mode ?? 'delete';
+  if (requested !== 'delete' && requested !== 'anonymize')
+    throw new StonekeepError('CONFIG', '--mode must be "delete" or "anonymize"');
+  const mode: DeleteMode = requested;
+  const typed = subjectFrom(flags, io);
+  if (flags.plan !== undefined && !flags.apply)
+    throw new StonekeepError('CONFIG', '--plan belongs to --apply; a dry run makes a new plan');
+  if (flags.apply && flags.plan === undefined && (!io.ask || flags.json))
+    throw new StonekeepError(
+      'CONFIG',
+      'Nothing was changed. --apply now needs the plan a person saw: run the same command without --apply, ' +
+        'look at the plan and add --plan <code>. In a script: code from "plan.code" of --json. ' +
+        '(Najpierw uruchom próbę bez --apply i podaj jej kod w --plan.)',
+    );
+
+  const { consentLedgerStep, createSaasConnectors, runDeletion } =
+    await import('@stonekeep/connectors');
+  const { config, ledgerPath, retentionRulesPath } = ctx.connector;
+  const saas = await createSaasConnectors(config.saas, io.env);
+  const retention = retentionFrom(retentionRulesPath, flags, io);
+  const dir = dirname(connectorPath);
+  const given = parseAcceptedAccounts(flags.acceptAccount);
+  const strangers = Object.keys(given).filter((n) => !saas.some((c) => c.name === n));
+  if (strangers.length > 0)
+    throw new StonekeepError(
+      'CONFIG',
+      `--accept-account for unknown connector(s): ${strangers.join(', ')}`,
+    );
+  const known = readAccounts(dir);
+  const replaced = Object.keys(given).filter(
+    (n) => known[n] !== undefined && known[n] !== given[n],
+  );
+  if (replaced.length > 0)
+    io.stderr(
+      `uwaga: --accept-account zastępuje konto zaakceptowane wcześniej: ${replaced.map((n) => `${n}: ${printable(known[n] ?? '')} -> ${printable(given[n] ?? '')}`).join(', ')}\n`,
+    );
+  const accepted = { ...known, ...given };
+  // A missing secret must show up now, not only at the real run.
+  const ledgerSecret = config.consent
+    ? engine.requireEnv(io.env, config.consent.secretEnv, 'consent ledger secret')
+    : '';
+  const database = engine.createPostgresConnector(ctx, io.env);
+  // A database that does not answer is reported by the run itself.
+  const subject = await database.canonicalKey(typed).catch(() => typed);
+  const person = database.finishCode(subject, 'run-note');
+  for (const left of leftRuns(dir)) io.stderr(explainLeftRun(left, person));
+
+  let shown: ShownAccount[] = [];
+  const once = async (
+    dryRun: boolean,
+    over: Partial<DeletionOptions> = {},
+  ): Promise<DeletionReport> => {
+    shown = [];
+    // Erasure hook: record proof in the consent ledger when one is configured.
+    // A dry run must not create or change anything on disk, so it never creates the ledger file.
+    const skipLedger = dryRun && ledgerPath !== undefined && !existsSync(ledgerPath);
+    const ledger =
+      config.consent && !skipLedger
+        ? await openConfiguredLedger(connectorPath, io.env, { readOnly: dryRun })
+        : undefined;
+    try {
+      return await runDeletion({
+        postErasure: ledger
+          ? [consentLedgerStep(ledger)]
+          : config.consent
+            ? [await ledgerNotCreatedStep(ledgerSecret)]
+            : [],
+        retentionApprovals: config.retentionApprovals,
+        database,
+        saas,
+        subject,
+        mode,
+        dryRun,
+        identityOverrides: parseSaasIdentities(flags, io.env),
+        acceptedAccounts: accepted,
+        onAccount: (a) => shown.push(a),
+        ...(talk.places.length > 0 ? { places: talk.places } : {}),
+        ...(retention ? { retention } : {}),
+        ...(flags.overrideRetention !== undefined
+          ? { overrideRetention: flags.overrideRetention }
+          : {}),
+        ...(flags.finishEarlierErasure !== undefined
+          ? { finishEarlierErasure: flags.finishEarlierErasure }
+          : {}),
+        ...over,
+      });
+    } finally {
+      ledger?.close();
+    }
+  };
+  /** Only what the provider really confirmed, and only once a person said so. */
+  const remember = (): void => {
+    const proven = Object.keys(given).filter((n) =>
+      shown.some((a) => a.connector === n && a.state === 'accepted'),
+    );
+    if (proven.length > 0)
+      saveAccounts(dir, Object.fromEntries(proven.map((n) => [n, given[n] ?? ''])));
+  };
+  const show = (report: DeletionReport): void => {
+    if (flags.json) {
+      io.stdout(`${JSON.stringify(report, null, 2)}\n`);
+      return;
+    }
+    printDeletionReport(report, io);
+    printAccounts(shown, io);
+    printPlanCode(report, io);
+  };
+  const exitCode = (report: DeletionReport): number => {
+    if (report.stopped) return EXIT_STOPPED;
+    if (report.status === 'partial') return EXIT_PARTIAL;
+    if (report.status !== 'completed') return 2;
+    return flags.requireClosable && !report.request.canConfirm ? EXIT_NOT_CLOSABLE : 0;
+  };
+
+  let expectedPlan = flags.plan === undefined ? undefined : planFrom(flags.plan, io);
+  if (flags.apply && expectedPlan === undefined && io.ask) {
+    const seen = await once(true);
+    if (await settleDecisions(ctx, connectorPath, questionsOf(seen), talk, flags, io))
+      return runDelete(engine.loadEngineContext(connectorPath), connectorPath, flags, io, talk);
+    show(seen);
+    if (seen.stopped || seen.status !== 'completed') return exitCode(seen);
+    for (const a of shown) {
+      if (a.state !== 'not_accepted' || a.id === undefined) continue;
+      const answer = await io.ask(
+        `Czy konto ${a.connector}: ${a.name === undefined ? '' : `"${printable(a.name)}" `}${printable(a.id)} należy do Twojej firmy? [tak/nie] `,
+      );
+      if (!YES.test(answer.trim())) {
+        io.stdout('Niczego nie zmieniono. Sprawdź, skąd jest ten klucz.\n');
+        return EXIT_STOPPED;
+      }
+      given[a.connector] = a.id;
+      accepted[a.connector] = a.id;
+    }
+    if (flags.out === undefined)
+      io.stdout(
+        'Raport zobaczysz tylko na ekranie. To jedyny dowód usunięcia: żeby go zapisać, przerwij i dodaj -o raport.json.\n',
+      );
+    const answer = await io.ask('Wykonać dokładnie ten plan? Tego nie da się cofnąć. [tak/nie] ');
+    if (!YES.test(answer.trim())) {
+      io.stdout('Niczego nie zmieniono.\n');
+      return EXIT_STOPPED;
+    }
+    expectedPlan = seen.plan;
+  }
+
+  if (!flags.apply && !flags.json) {
+    const seen = await once(true);
+    if (await settleDecisions(ctx, connectorPath, questionsOf(seen), talk, flags, io))
+      return runDelete(engine.loadEngineContext(connectorPath), connectorPath, flags, io, talk);
+  }
+
+  const file =
+    flags.out !== undefined ? reserveRunReport(resolve(io.cwd, flags.out), io) : undefined;
+  const journal = flags.apply ? startJournal(dir, { mode, person, report: flags.out }) : undefined;
+  let report: DeletionReport;
+  try {
+    report = await once(!flags.apply, {
+      ...(expectedPlan !== undefined ? { expectedPlan } : {}),
+      ...(journal
+        ? {
+            onFinishCode: (code) => {
+              journal.note({ phase: 'commit', finishCode: code });
+              io.stderr(
+                `If this run stops before its report, finish or record the erasure later with --finish-earlier-erasure ${code}\n`,
+              );
+            },
+            logger: (e) => {
+              if (e.type === 'phase' && (e.phase === 'commit' || e.phase === 'providers'))
+                journal.note({ phase: e.phase });
+              else if (e.type === 'provider') journal.provider(e.connector, e.state);
+            },
+          }
+        : {}),
+    });
+  } catch (error) {
+    file?.discard();
+    journal?.close();
+    throw error;
+  }
+  file?.write(report);
+  journal?.close();
+  try {
+    remember();
+  } catch (error) {
+    // The run is done and its report is kept. Only the next run will ask about the account again.
+    io.stderr(
+      `uwaga: nie udało się zapisać zaakceptowanego konta: ${error instanceof Error ? error.message : 'nieznany błąd'}\n`,
+    );
+  }
+  // A finished run settles what an interrupted one about the same person left open.
+  if (flags.apply && !report.stopped && report.status === 'completed' && person !== undefined)
+    for (const left of leftRuns(dir))
+      if (left.alive === false && left.note.person === person) rmSync(left.file, { force: true });
+  show(report);
+  return exitCode(report);
+}
+
 export async function runEngineCommand(
   command: string,
   flags: EngineFlags,
   io: Io,
 ): Promise<number> {
-  const engine = await import('@stonekeep/core/engine');
-  const connectorPath = resolve(io.cwd, flags.connector ?? engine.CONNECTOR_CONFIG_FILENAME);
+  if (flags.requireClosable === true && command !== 'delete') {
+    throw new StonekeepError('CONFIG', '--require-closable works only with `stonekeep delete`');
+  }
+  const connectorPath = resolve(io.cwd, flags.connector ?? CONNECTOR_CONFIG_FILENAME);
+  const engine = await loadOptional(
+    [
+      'pg',
+      '@faker-js/faker',
+      ...(command === 'delete' && hasLedger(connectorPath) ? (['better-sqlite3'] as const) : []),
+    ],
+    () => import('@stonekeep/core/engine'),
+  );
   const ctx = engine.loadEngineContext(connectorPath);
   if (!ctx.datamapFound && !flags.json) {
     io.stderr(
@@ -259,41 +963,41 @@ export async function runEngineCommand(
     }
     case 'export': {
       const subject = subjectFrom(flags, io);
-      const r = await engine.createPostgresConnector(ctx, io.env, logger).export(subject, {
-        dryRun: flags.dryRun,
-        ...(flags.out !== undefined ? { outFile: resolve(io.cwd, flags.out) } : {}),
-      });
-      if (flags.json) out(r);
-      else printExport(r, io);
-      return 0;
-    }
-    case 'delete': {
-      const requested = flags.mode ?? 'delete';
-      if (requested !== 'delete' && requested !== 'anonymize') {
-        throw new StonekeepError('CONFIG', `--mode must be "delete" or "anonymize"`);
+      const talk: Talk = { asked: new Set(), places: [] };
+      for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
+        const copy = engine.createPostgresConnector(now, io.env, logger);
+        // Whose rows are these? Asked before the file is made, not after.
+        const seen = await copy.export(subject, { dryRun: true });
+        const decisions = seen.decisions ?? [];
+        if (
+          decisions.length > 0 &&
+          (await settleDecisions(
+            now,
+            connectorPath,
+            { decisions, uncovered: [], layout: {} },
+            talk,
+            flags,
+            io,
+          ))
+        )
+          continue;
+        const r =
+          flags.dryRun || decisions.length > 0
+            ? seen
+            : await copy.export(subject, {
+                ...(flags.out !== undefined ? { outFile: resolve(io.cwd, flags.out) } : {}),
+              });
+        if (flags.json) out(r);
+        else if (decisions.length > 0)
+          io.stdout(
+            'Nie utworzono pliku: najpierw trzeba rozstrzygnąć, czyje są wiersze w tabelach wymienionych wyżej.\n',
+          );
+        else printExport(r, io);
+        return decisions.length > 0 ? EXIT_STOPPED : 0;
       }
-      const mode: DeleteMode = requested;
-      const subject = subjectFrom(flags, io);
-      const { consentLedgerStep, createSaasConnectors, runDeletion } =
-        await import('@stonekeep/connectors');
-      const saas = await createSaasConnectors(ctx.connector.config.saas, io.env);
-      // Erasure hook: record proof in the consent ledger when one is configured.
-      const ledger = ctx.connector.config.consent
-        ? await openConfiguredLedger(connectorPath, io.env)
-        : undefined;
-      const report = await runDeletion({
-        postErasure: ledger ? [consentLedgerStep(ledger)] : [],
-        database: engine.createPostgresConnector(ctx, io.env, logger),
-        saas,
-        subject,
-        mode,
-        dryRun: !flags.apply,
-        identityOverrides: parseSaasIdentities(flags.saasIdentity),
-      }).finally(() => ledger?.close());
-      if (flags.json) out(report);
-      else printDeletionReport(report, io);
-      return report.status === 'completed' ? 0 : report.status === 'partial' ? EXIT_PARTIAL : 2;
     }
+    case 'delete':
+      return runDelete(ctx, connectorPath, flags, io);
     case 'mask': {
       const { mask } = ctx.connector.config;
       const r = await engine.runMask({

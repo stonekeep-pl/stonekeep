@@ -1,0 +1,55 @@
+# Fakty bez danych osobowych: daty, flagi i identyfikatory rekordów (wymyślone).
+# __ROK__ to poprzedni rok, wpisuje go demo.mjs, żeby przykład nie zestarzał się z czasem.
+version: 1
+records:
+  - recordId: FV-1
+    group: invoice
+    table: invoices
+    dates:
+      invoice_issued: { state: known, date: __ROK__-03-14 }
+    holds:
+      dispute: { state: none }
+      claim: { state: none }
+      proceedings: { state: none }
+      limitation_changed: { state: none }
+      restriction_requested: { state: none }
+    flags:
+      statutory_books: 'yes'
+    linkedDocuments: []
+  - recordId: ZAM-1
+    group: order
+    table: orders
+    dates:
+      goods_delivered: { state: known, date: __ROK__-03-12 }
+    holds:
+      dispute: { state: none }
+      claim: { state: none }
+      proceedings: { state: none }
+      limitation_changed: { state: none }
+      restriction_requested: { state: none }
+    flags: {}
+  - recordId: ZAM-2
+    group: order
+    table: orders
+    dates:
+      goods_delivered: { state: known, date: __ROK__-04-02 }
+    holds:
+      dispute: { state: none }
+      claim: { state: none }
+      proceedings: { state: none }
+      limitation_changed: { state: none }
+      restriction_requested: { state: none }
+    flags: {}
+  - recordId: NL-1
+    group: marketing_profile
+    table: newsletter
+    dates:
+      last_activity: { state: known, date: __ROK__-01-20 }
+    holds:
+      dispute: { state: none }
+      claim: { state: none }
+      proceedings: { state: none }
+      limitation_changed: { state: none }
+      restriction_requested: { state: none }
+    flags: {}
+rowCounts: { users: 1, orders: 2, invoices: 1, newsletter: 1 }

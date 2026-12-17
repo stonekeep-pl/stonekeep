@@ -54,7 +54,8 @@ describe('PostgresConnector.assessBreach', () => {
     expect(impact.tables.find((t) => t.table === 'order_items')?.subjects).toBe(2);
     expect(impact.subjects.linked).toBe(2);
     // No personal data columns in order data.
-    expect(impact.risk).toBe('low');
+    // Nothing found is not evidence of a low risk.
+    expect(impact.risk).toBe('unknown');
   });
 
   it('rates credentials and contact data, and reports unlinked tables', async () => {
@@ -75,7 +76,8 @@ describe('PostgresConnector.assessBreach', () => {
 
     const md = renderBreachMarkdown(impact, { language: 'pl' });
     expect(md).toContain('od 3 do 5');
-    expect(md).toContain('Wysokie ryzyko');
+    expect(md).toContain('Sygnał możliwego wysokiego ryzyka');
+    expect(md).toContain('Rekordy bez ustalonej osoby (każdy może dotyczyć kolejnej osoby):** 2');
     expect(md).toContain('2026-11-11 09:30 UTC');
     // Counts and identifiers only.
     expect(md).not.toContain('a@example.test');

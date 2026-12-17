@@ -1,0 +1,240 @@
+# Integracje: co Stonekeep robi w usługach zewnętrznych
+
+Ta strona opisuje, co dokładnie Stonekeep potrafi zrobić w każdej obsługiwanej usłudze (Stripe, Auth0,
+PayU, Przelewy24, Mailchimp). Tabela poniżej jest generowana z deklaracji w kodzie, więc nie obiecuje
+więcej, niż kod deklaruje. Nie edytuj jej ręcznie: zmień deklarację i uruchom skrypt
+`packages/connectors/scripts/write-capability-table.mjs` (z opcją `--check` sprawdza, czy tabela jest aktualna).
+
+## Jak czytać tabelę
+
+Dla każdego rodzaju danych i każdej operacji tabela podaje jedno z pięciu określeń:
+
+- **Automatycznie**: Stonekeep wykonuje ten krok sam.
+- **Ręcznie**: Stonekeep wskazuje krok, a robi go człowiek.
+- **API dostawcy na to pozwala, Stonekeep jeszcze nie**: dokumentacja dostawcy opisuje taką możliwość, ale to repozytorium jej nie wywołuje.
+- **Dostawca nie opisuje takiej możliwości**: w sprawdzonej dokumentacji nie ma takiej operacji.
+- **Nie wiadomo**: nic o tym nie zadeklarowano. To nie znaczy, że się nie da.
+
+Przy kroku automatycznym podajemy też, na czym sprawdzono implementację. Wpis „tylko na atrapie API”
+oznacza test na lokalnej atrapie: pokazuje, jak reaguje kod Stonekeep na zaplanowane odpowiedzi, a nie jak
+zachowuje się prawdziwy dostawca. Dopiero sprawdzenie na środowisku testowym lub produkcyjnym dostawcy
+mówi coś o jego rzeczywistym działaniu.
+
+Wypisanie z wiadomości i usunięcie danych to dwie osobne kolumny. Wypisanie zatrzymuje wysyłkę, ale
+rekord osoby zostaje u dostawcy.
+
+## Czego tabela nie rozstrzyga
+
+Stonekeep nie decyduje, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy
+to od umowy i konkretnej usługi, a ocena należy do osoby odpowiedzialnej za ochronę danych w Twojej
+organizacji. Tabela nie zastępuje też przeglądu umów ani okresów przechowywania, które dostawca stosuje
+z własnych obowiązków prawnych.
+
+## Krótko: jedna linia na usługę
+
+Poniższe zestawienie pokazuje dla każdej usługi, co Stonekeep robi automatycznie, co wymaga udziału człowieka i co leży poza zakresem. Pomija to, czego nie wiadomo. Wtyczka bez deklaracji możliwości jest opisana jako „Nie wiadomo: brak deklaracji”.
+
+<!-- generated:capabilities-summary:start -->
+**Sprawdzone tylko na atrapie API, nie na prawdziwym dostawcy: Auth0, Mailchimp, PayU, Stripe.**
+
+Zestawienie pochodzi wyłącznie z deklaracji w kodzie; to, czego nie wiadomo, pominięto (szczegóły w pełnej tabeli w dokumentacji). Wypisanie z wiadomości to nie usunięcie danych. Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+| Usługa | Automatycznie | Z udziałem człowieka | Poza zakresem |
+| --- | --- | --- | --- |
+| Auth0 | Profil użytkownika: wyszukiwanie, usunięcie danych (Usuwa profil bez cofnięcia. Anonimizacja też usuwa.); Inne konta z tym samym adresem e-mail: wyszukiwanie | Inne konta z tym samym adresem e-mail: pozostaje: potrzebna zatwierdzona podstawa; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Dzienniki zdarzeń (logi): wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie); Sesje i tokeny odświeżania: usunięcie danych (API dostawcy pozwala, Stonekeep jeszcze nie) |
+| Mailchimp | Subskrybent w wybranych odbiorcach (audience): wyszukiwanie, usunięcie danych (Trwałe usunięcie (delete-permanent): kasuje dane osobowe i blokuje ponowny import. Archiwizacja to co innego.); Inne listy odbiorców: wyszukiwanie | Inne listy odbiorców: pozostaje: potrzebna zatwierdzona podstawa | Subskrybent w wybranych odbiorcach (audience): eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie), wypisanie z wiadomości (API dostawcy pozwala, Stonekeep jeszcze nie) |
+| PayU | Zapisane karty (tokeny kartowe): wyszukiwanie, usunięcie danych (Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie.); Zapisane tokeny BLIK: wyszukiwanie | Zapisane tokeny BLIK: krok ręczny; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Zapisane karty (tokeny kartowe): potwierdzenie zmiany (API dostawcy pozwala, Stonekeep jeszcze nie); Zapisane tokeny BLIK: usunięcie danych (dostawca tego nie opisuje); Zamówienia i płatności: wyszukiwanie (dostawca tego nie opisuje), eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje); Prawdziwe dane (środowisko produkcyjne): wyszukiwanie (dostawca tego nie opisuje) |
+| Przelewy24 | Nic | Transakcje: krok ręczny, Stonekeep zgłasza krok ręczny; liczby transakcji nie zna.; Aliasy BLIK: krok ręczny, Stonekeep przypomina o sprawdzeniu aliasów w Przelewy24. | Transakcje: wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje); Aliasy BLIK: wyszukiwanie (API dostawcy pozwala, Stonekeep jeszcze nie), usunięcie danych (dostawca tego nie opisuje) |
+| Stripe | Klient (obiekt Customer): wyszukiwanie, usunięcie danych (Stonekeep nie usuwa klienta: czyści imię, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe.); Inni klienci z tym samym adresem e-mail: wyszukiwanie; Zapisane metody płatności: wyszukiwanie, ograniczenie przetwarzania; Numery podatkowe klienta: wyszukiwanie, usunięcie danych; Faktury: wyszukiwanie; Subskrypcje: wyszukiwanie; Płatności i obciążenia przypisane do klienta: wyszukiwanie | Inni klienci z tym samym adresem e-mail: pozostaje: potrzebna zatwierdzona podstawa; Zapisane metody płatności: pozostaje: potrzebna zatwierdzona podstawa; Faktury: pozostaje: potrzebna zatwierdzona podstawa; Subskrypcje: pozostaje: potrzebna zatwierdzona podstawa; Płatności i obciążenia przypisane do klienta: pozostaje: potrzebna zatwierdzona podstawa; Płatności gości (bez obiektu Customer): krok ręczny, Każdy raport wymienia je jako sprawę do sprawdzenia w panelu Stripe albo do zatwierdzenia.; wyszukiwanie po polu email: wynik prawdopodobny, nie dowodzi kompletności; sprawdza człowiek | Klient (obiekt Customer): eksport danych (API dostawcy pozwala, Stonekeep jeszcze nie), ograniczenie przetwarzania (dostawca tego nie opisuje), potwierdzenie zmiany (API dostawcy pozwala, Stonekeep jeszcze nie); Zapisane metody płatności: usunięcie danych (dostawca tego nie opisuje) |
+<!-- generated:capabilities-summary:end -->
+
+## Szczegóły
+
+Rodzaje danych, o których nic nie zadeklarowano w żadnej operacji, nie dostają wiersza z identycznymi komórkami „Nie wiadomo”. Zbiera je jedno zdanie pod tabelą („Tego Stonekeep nie sprawdza: …”).
+
+<!-- generated:capabilities:start -->
+Każda komórka mówi to samo słowami: czy krok wykonuje Stonekeep automatycznie, czy robi go człowiek, czy API dostawcy go przewiduje, a Stonekeep jeszcze go nie obsługuje, oraz na czym sprawdzono implementację. Wypisanie z wiadomości nie jest usunięciem danych: rekord zostaje. Atrapa API pokazuje tylko, jak reaguje kod Stonekeep na zaplanowane odpowiedzi, nie jak działa prawdziwy dostawca.
+
+### Auth0 (auth0)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Profil użytkownika | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Po numerze konta lub e-mailu. Szukanie po e-mailu nie dowodzi, że to wszystkie konta. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Usuwa profil bez cofnięcia. Anonimizacja też usuwa. | **Nie wiadomo**. Po usunięciu nie sprawdzamy wyniku. | **Nie wiadomo** |
+| Inne konta z tym samym adresem e-mail | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Na przykład konto z logowaniem przez Google. Stonekeep podaje, ile ich jest, i nie usuwa ich bez potwierdzenia człowieka. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Dzienniki zdarzeń (logi) | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Auth0 pozwala odczytać logi, ale Stonekeep ich nie sprawdza. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo**. W dokumentacji nie znaleźliśmy usuwania logów. | **Nie wiadomo** | **Nie wiadomo**. Okres przechowywania logów sprawdź w panelu Auth0. |
+| Sesje i tokeny odświeżania | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Auth0 pozwala usunąć sesje użytkownika, ale Stonekeep tego nie robi. Usunięcie profilu nie jest tu potwierdzone jako koniec sesji. | **Nie wiadomo** | **Nie wiadomo** |
+
+Tego Stonekeep nie sprawdza: Członkostwo w organizacjach.
+
+**Dopasowanie osoby**
+
+- userId: Dokładne (identyfikator dostawcy lub dokładny klucz). Numer konta nadany przez Auth0, np. auth0\|abc. Trafienie jest pewne.
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Auth0 rozróżnia wielkość liter w adresie, a na małe litery zamienia go tylko przy logowaniu hasłem. Jakieś konto mogło zostać pominięte.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** read:users; delete:users
+
+**Dokumentacja dostawcy**
+
+- <https://auth0.com/docs/api/management/v2/users/delete-users-by-id>, sprawdzona 2026-12-17
+- <https://auth0.com/docs/api/management/v2/users-by-email/get-users-by-email>, sprawdzona 2026-12-15
+- <https://auth0.com/docs/api/management/v2/users/delete-sessions-for-user>, sprawdzona 2026-12-15
+- <https://auth0.com/docs/api/management/v2/logs/get-logs>, sprawdzona 2026-12-15
+- <https://auth0.com/docs/api/management/v2/organizations/get-organization-member-roles>, sprawdzona 2026-12-15
+
+**Ograniczenia**
+
+- Sprawdzone tylko na lokalnej atrapie, nie na prawdziwym Auth0.
+- Logi, sesje, tokeny odświeżania i członkostwa w organizacjach nie są sprawdzane ani usuwane.
+- Usunięcie profilu jest nieodwracalne.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+### Mailchimp (mailchimp)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Subskrybent w wybranych odbiorcach (audience) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Szukamy adresu e-mail osobno w każdej wskazanej liście odbiorców. | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Mailchimp pozwala pobrać dane osoby, ale Stonekeep tego nie robi. | **Nie wiadomo** | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Wypisanie to nie usunięcie: osoba zostaje w bazie. Stonekeep tego nie robi. | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Trwałe usunięcie (delete-permanent): kasuje dane osobowe i blokuje ponowny import. Archiwizacja to co innego. | **Nie wiadomo**. Po usunięciu nie sprawdzamy wyniku. Pewność daje dopiero kolejne uruchomienie. | **Nie wiadomo** |
+| Inne listy odbiorców | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep sprawdza też listy spoza konfiguracji. Gdy osoba tam jest, podaje to i niczego na nich nie zmienia. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+
+Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci i zamówienia (e-commerce).
+
+**Dopasowanie osoby**
+
+- email: Dokładne (identyfikator dostawcy lub dokładny klucz). Mailchimp identyfikuje osobę w liście po adresie e-mail zapisanym małymi literami, więc trafienie jest pewne.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** klucz API konta z dostępem do wskazanych list (zakresów nie sprawdzono)
+
+**Dokumentacja dostawcy**
+
+- <https://mailchimp.com/developer/marketing/api/lists/list>, sprawdzona 2026-12-17
+- <https://mailchimp.com/developer/marketing/api/list-members/delete-list-member/>, sprawdzona 2026-12-15
+- <https://mailchimp.com/developer/marketing/api/list-members/archive-list-member/>, sprawdzona 2026-12-15
+- <https://mailchimp.com/developer/marketing/api/list-members/get-member-info/>, sprawdzona 2026-12-15
+- <https://mailchimp.com/developer/marketing/api/list-members/add-or-update-list-member/>, sprawdzona 2026-12-15
+
+**Ograniczenia**
+
+- Sprawdzone tylko na lokalnej atrapie Mailchimpa, nie na prawdziwym koncie.
+- Gdy nie ma osoby w liście, sprawdzamy jeszcze, czy lista istnieje. Przy błędnym identyfikatorze listy wynik to „nie wiadomo”, a nie „osoby nie ma”.
+- Raporty kampanii i dane sklepu nie są sprawdzane.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+### PayU (payu)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Zapisane karty (tokeny kartowe) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Wymaga e-maila i identyfikatora klienta w Twoim sklepie (extCustomerId) jednocześnie. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Usuwa token karty. Odpowiedź 404 nie jest uznawana za potwierdzenie. | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Po usunięciu lista nie jest czytana ponownie; sprawdzi to następne uruchomienie. | **Nie wiadomo** |
+| Zapisane tokeny BLIK | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Tokeny BLIK są na liście metod płatności klienta (według przykładowej odpowiedzi w dokumentacji). Stonekeep je tylko liczy. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Dostawca nie opisuje takiej możliwości**. PayU nie pozwala usuwać tokenów BLIK przez API. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy |
+| Zamówienia i płatności | **Dostawca nie opisuje takiej możliwości**. Zamówienie pobiera się po orderId; nie znaleziono wyszukiwania po kliencie. | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Tylko po znanym orderId. | **Nie wiadomo** | **Nie wiadomo** | **Dostawca nie opisuje takiej możliwości**. Zamówienia są zachowywane jako dokumenty księgowe; nie są ruszane. | **Nie wiadomo** | **Nie wiadomo** |
+| Prawdziwe dane (środowisko produkcyjne) | **Dostawca nie opisuje takiej możliwości**. Piaskownica (sandbox) ich nie widzi, więc wniosek zostaje wtedy otwarty. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+
+**Dopasowanie osoby**
+
+- extCustomerId: Dokładne (identyfikator dostawcy lub dokładny klucz). Identyfikator klienta nadany przez Twój sklep; PayU wystawia na niego token.
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Podawany razem z extCustomerId; PayU nie opisuje, co się dzieje przy niezgodnym e-mailu.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** Dane dostępowe punktu płatności w PayU (client\_id i client\_secret). Drugi klucz punktu płatności nie jest używany.; Token klienta (trusted\_merchant) dla jego e-maila i identyfikatora w sklepie (extCustomerId): do listy i usuwania tokenów.; Sprawdzenie danych dostępowych nie dotyczy żadnego klienta.
+
+**Dokumentacja dostawcy**
+
+- <https://developers.payu.com/europe/docs/payment-solutions/cards/tokenization/retrieve-and-delete-token/>, sprawdzona 2026-12-15
+- <https://developers.payu.com/europe/api/>, sprawdzona 2026-12-15
+
+**Ograniczenia**
+
+- Wszystkie testy działają na lokalnej atrapie PayU, nie na prawdziwym PayU.
+- Tokeny BLIK i zamówienia pozostają; wymagają decyzji osoby odpowiedzialnej albo kontaktu z PayU.
+- Liczba zamówień klienta nie jest dostępna przez API.
+- Dokumentacja referencyjna została przeczytana tylko w części.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+### Przelewy24 (przelewy24)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Transakcje | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Tylko po znanym numerze transakcji (sessionId), nie po osobie. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Dostawca nie opisuje takiej możliwości**. Stonekeep niczego nie usuwa. Wniosek do Przelewy24 wysyła człowiek. | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep zgłasza krok ręczny; liczby transakcji nie zna. |
+| Aliasy BLIK | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. API pozwala wyszukać aliasy po adresie e-mail. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Dostawca nie opisuje takiej możliwości** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep przypomina o sprawdzeniu aliasów w Przelewy24. |
+
+**Dopasowanie osoby**
+
+- email: Bez pewności (decyzja należy do człowieka). Stonekeep nie wysyła adresu do Przelewy24 i niczego po nim nie szuka.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** Identyfikator sklepu (posId) i klucz do raportów; używane tylko w testAccess.
+
+**Dokumentacja dostawcy**
+
+- <https://developers.przelewy24.pl/index.php?pl>, sprawdzona 2026-12-15
+
+**Ograniczenia**
+
+- Sprawdzenie dostępu nie potwierdza żadnej operacji na danych osoby.
+- Transakcje pozostają w Przelewy24; wniosek o usunięcie danych trzeba wysłać ręcznie.
+- Aliasów BLIK Stonekeep nie sprawdza sam; zgłasza je jako krok ręczny.
+- Test używa lokalnej atrapy, nie prawdziwego Przelewy24.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+
+### Stripe (stripe)
+
+| Rodzaj danych | Wyszukiwanie | Eksport danych | Ograniczenie przetwarzania | Wypisanie z wiadomości | Usunięcie danych | Potwierdzenie zmiany | Krok ręczny |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Klient (obiekt Customer) | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Po identyfikatorze klienta (dokładnie) albo po e-mailu (filtr z rozróżnianiem wielkości liter). | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Dane klienta można pobrać z API, ale Stonekeep ich nie eksportuje. | **Dostawca nie opisuje takiej możliwości** | **Nie wiadomo** | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep nie usuwa klienta: czyści imię, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe. | **API dostawcy na to pozwala, Stonekeep jeszcze nie**. Po zapisie Stonekeep nie odczytuje klienta ponownie; opiera się na odpowiedzi 2xx. | **Nie wiadomo** |
+| Inni klienci z tym samym adresem e-mail | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Stonekeep szuka ich i podaje, ilu ich jest. Nie zmienia ich, dopóki człowiek nie potwierdzi, że to ta sama osoba. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Zapisane metody płatności | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Odłączenie od klienta: metoda nie nadaje się już do płatności, ale jej dane zostają u Stripe. | **Nie wiadomo** | **Dostawca nie opisuje takiej możliwości**. Stripe nie opisuje usuwania metody płatności, tylko jej odłączenie. Stonekeep nie usuwa tych danych. | **Nie wiadomo** | **Nie wiadomo** |
+| Numery podatkowe klienta | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy | **Nie wiadomo** | **Nie wiadomo** |
+| Faktury | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Tylko liczone. Faktur się nie zmienia: są zachowywane jako dokumenty księgowe. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo**. Nie jest wykonywane. Zachowanie faktur to decyzja osoby odpowiedzialnej. | **Nie wiadomo** | **Nie wiadomo** |
+| Subskrypcje | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Aktywna subskrypcja zatrzymuje usuwanie. Zakończone są tylko liczone. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo**. Stonekeep nie kończy subskrypcji za sklep: zrób to w panelu Stripe. | **Nie wiadomo** | **Nie wiadomo** |
+| Płatności i obciążenia przypisane do klienta | **Automatycznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Tylko liczone. Płatności się nie zmienia. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** |
+| Płatności gości (bez obiektu Customer) | **Nie wiadomo**. Brak klienta do wyszukania: Stonekeep takich płatności nie znajdzie. | **Nie wiadomo**. Dokumentacja opisuje eksport gości w panelu Stripe. | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Nie wiadomo** | **Ręcznie**. sprawdzono: tylko na atrapie API, co nic nie mówi o prawdziwym dostawcy. Każdy raport wymienia je jako sprawę do sprawdzenia w panelu Stripe albo do zatwierdzenia. |
+
+Tego Stonekeep nie sprawdza: Prawdziwe dane (tryb produkcyjny).
+
+**Dopasowanie osoby**
+
+- customerId: Dokładne (identyfikator dostawcy lub dokładny klucz). Identyfikator klienta Stripe wskazuje jeden obiekt.
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Filtr po e-mailu rozróżnia wielkość liter i nie obejmuje płatności gości, więc wynik może być niepełny.
+
+**Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
+
+**Uprawnienia danych dostępowych.** Klucz tajny (sk\_) albo ograniczony (rk\_); klucze live wymagają allowLiveMode.; Klucz ograniczony: Customers (zapis), PaymentMethods (zapis), Tax IDs (zapis), Invoices, Subscriptions, Charges i PaymentIntents (odczyt). Zapis obejmuje odczyt. Nazwy zasobów w panelu Stripe mogą się różnić.; Próba na sucho i sprawdzenie klucza korzystają tylko z odczytu.
+
+**Dokumentacja dostawcy**
+
+- <https://docs.stripe.com/api/customers/list>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/api/customers/update>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/api/customers/delete>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/api/customers/object>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/api/payment_methods/detach>, sprawdzona 2026-12-17
+- <https://docs.stripe.com/api/payment_methods/customer_list>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/api/payment_methods/object>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/api/customer_tax_ids/list>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/api/invoices/list>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/api/charges/list>, sprawdzona 2026-12-17
+- <https://docs.stripe.com/api/payment_intents/list>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/api/customer_tax_ids/delete>, sprawdzona 2026-12-17
+- <https://docs.stripe.com/api/subscriptions/list>, sprawdzona 2026-12-17
+- <https://docs.stripe.com/payments/checkout/guest-customers>, sprawdzona 2026-12-15
+- <https://docs.stripe.com/keys/restricted-api-keys>, sprawdzona 2026-12-15
+
+**Ograniczenia**
+
+- Wszystkie testy działają na lokalnej atrapie Stripe, nie na prawdziwym Stripe.
+- Klient nie jest usuwany, tylko anonimizowany; Stripe może zachować historię i dane w fakturach.
+- Pola „nazwa osoby” (individual\_name) i „nazwa firmy” (business\_name) klienta nie są czyszczone.
+- Płatności i obciążenia są tylko liczone. Płatności gości nie da się wyszukać po kliencie: trzeba je sprawdzić w panelu.
+- Inni klienci z tym samym adresem e-mail są wymieniani, ale bez potwierdzenia człowieka nie są zmieniani.
+- Stripe może mieć osobne narzędzie do redakcji danych; jego dokumentacji nie udało się odczytać, więc Stonekeep go nie używa.
+- Brak odczytu kontrolnego po zapisie.
+
+**Rola w rozumieniu RODO.** Stonekeep nie rozstrzyga, czy dostawca jest podmiotem przetwarzającym, czy odrębnym administratorem. Zależy to od umowy i usługi, a ocena należy do osoby odpowiedzialnej.
+<!-- generated:capabilities:end -->

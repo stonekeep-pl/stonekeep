@@ -18,7 +18,7 @@ Stonekeep sprawdza m.in.:
 | Porada                                         | Priorytet | Podstawa                       |
 | ---------------------------------------------- | --------- | ------------------------------ |
 | Brak rejestru czynności przetwarzania          | wysoki    | art. 30 ust. 1 i 5 RODO        |
-| Hasło przechowywane jawnie (kolumna `haslo`)   | wysoki    | art. 32, art. 34 RODO          |
+| Hasło przechowywane jawnie (kolumna `haslo`)   | wysoki    | art. 32 RODO                   |
 | Dane o zdrowiu bez przesłanki z art. 9         | wysoki    | art. 9 ust. 2, art. 35 RODO    |
 | Przekazanie danych poza EOG bez zabezpieczenia | wysoki    | art. 44–46 RODO                |
 | PESEL, NIP, numer dowodu w bazie               | średni    | art. 5 ust. 1 lit. c, 32, 87   |
@@ -29,6 +29,15 @@ Stonekeep sprawdza m.in.:
 | Data urodzenia (usługi dla dzieci)             | niski     | art. 8 ust. 1 RODO             |
 | Adresy IP i identyfikatory urządzeń            | niski     | motyw 30, art. 5 ust. 1 lit. e |
 | Brak kontroli w CI, brak pakietu dokumentów    | niski     | art. 25, art. 5 ust. 2 RODO    |
+
+**Rejestr czynności: przepis się zmienia.** Dziś zwolnienie z art. 30 ust. 5 dla podmiotów poniżej 250
+pracowników nie obejmuje przetwarzania, które nie jest sporadyczne, więc rejestr dotyczy prawie każdej
+aplikacji. 16 grudnia 2026 r. podpisano zmianę tego przepisu
+([procedura 2025/0130(COD)](<https://oeil.europarl.europa.eu/oeil/en/procedure-file?reference=2025/0130(COD)>),
+tekst PE-CONS 49/26). Wejdzie w życie 20. dnia po ogłoszeniu w Dzienniku Urzędowym UE. Od tego dnia podmiot,
+który zatrudnia mniej niż 1000 osób, prowadzi rejestr tylko dla czynności, które mogą powodować wysokie ryzyko
+(art. 35), oraz tam, gdzie musi wyznaczyć inspektora na podstawie art. 37 ust. 1 lit. b lub c. Stan na 16 grudnia
+2026 r.: akt czeka na ogłoszenie.
 
 ## `stonekeep dokumenty`: pakiet wzorów RODO
 
@@ -58,7 +67,7 @@ wpisane automatycznie. Resztę oznacza `[UZUPEŁNIJ: …]`.
 - [Urząd Ochrony Danych Osobowych](https://uodo.gov.pl): poradniki, formularz zgłoszenia naruszenia, wykaz operacji wymagających oceny skutków
 - [Europejska Rada Ochrony Danych](https://www.edpb.europa.eu): wytyczne, m.in. 9/2022 o zgłaszaniu naruszeń i 01/2022 o prawie dostępu
 
-Adres do skarg i korespondencji: Prezes Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa.
+Adres do skarg i korespondencji: Prezes Urzędu Ochrony Danych Osobowych, ul. Stanisława Moniuszki 1A, 00-014 Warszawa.
 
 ## Zastrzeżenie
 

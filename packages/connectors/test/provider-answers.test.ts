@@ -1,0 +1,650 @@
+/**
+ * What a provider answers, and what may be concluded from it. The servers are local stand-ins written
+ * from the public documentation: they show how our code reacts, not how a provider behaves.
+ */
+import { createHash } from 'node:crypto';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  assessRequest,
+  createSaasConnectors,
+  describeError,
+  describeNextActionPl,
+  type RequestAssessment,
+  type SaasConnector,
+  type SubjectIdentity,
+} from '../src/index.js';
+
+interface Call {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  body: string;
+  headers: http.IncomingHttpHeaders;
+}
+type Reply = { status: number; body?: unknown; raw?: string; location?: string } | undefined;
+
+const servers: http.Server[] = [];
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const s of servers.splice(0)) s.close();
+});
+
+async function serve(answer: (c: Call) => Reply): Promise<{ base: string; calls: Call[] }> {
+  const calls: Call[] = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (d: Buffer) => (body += d.toString()));
+    req.on('end', () => {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const call = {
+        method: req.method ?? '',
+        path: decodeURIComponent(url.pathname),
+        query: url.searchParams,
+        body,
+        headers: req.headers,
+      };
+      calls.push(call);
+      const r = answer(call) ?? { status: 404, body: {} };
+      res.writeHead(r.status, {
+        'content-type': r.raw !== undefined ? 'text/html' : 'application/json',
+        ...(r.location !== undefined ? { location: r.location } : {}),
+      });
+      res.end(r.raw ?? (r.body === undefined ? '' : JSON.stringify(r.body)));
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, calls };
+}
+
+/** Auth0 and Mailchimp have no `apiBase`: their https hosts lead to the local server. */
+const reroute = (base: string): void => {
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', (u: string, o?: RequestInit) =>
+    real(u.replace(/^https:\/\/[^/]+/, base), o),
+  );
+};
+
+const quick = { http: { sleep: () => Promise.resolve(), retry: { maxAttempts: 3 } } };
+async function connect(
+  entry: Record<string, unknown>,
+  env: Record<string, string>,
+): Promise<SaasConnector> {
+  const [c] = await createSaasConnectors([entry], env, quick);
+  if (!c) throw new Error('no connector');
+  return c;
+}
+
+/** What the request looks like after this connector alone, with the usual standing approvals. */
+async function judge(
+  c: SaasConnector,
+  identity: SubjectIdentity,
+): Promise<{ request: RequestAssessment; error?: ReturnType<typeof describeError> }> {
+  const approvals = [
+    'invoice',
+    'payment',
+    'payment_method',
+    'subscription',
+    'guest_payment',
+    'order',
+  ].map((resource) => ({
+    connector: c.name,
+    resource,
+    reference: 'ROPA-7',
+    approvedBy: 'IOD',
+    approvedOn: '2026-01-01',
+  }));
+  const base = { connector: c.name, type: c.type };
+  try {
+    const { status, coverage } = await c.erase(identity, 'delete', { dryRun: false });
+    const connector = { ...base, status, ...(coverage ? { coverage } : {}) };
+    return {
+      request: assessRequest({ dryRun: false, connectors: [connector] }, { approvals }),
+    };
+  } catch (e) {
+    const error = describeError(e);
+    const connector = { ...base, status: 'failed' as const, error };
+    return { request: assessRequest({ dryRun: false, connectors: [connector] }), error };
+  }
+}
+const stateOf = (r: RequestAssessment, resource: string) =>
+  r.resources.filter((x) => x.resource === resource);
+
+// ------------------------------------------------------------------ Stripe
+
+interface Customer {
+  id: string;
+  email: string | null;
+  name?: string | null;
+  livemode?: boolean;
+  [field: string]: unknown;
+}
+const LIVE = 'sk_live_abcdefghij1234';
+const TEST = 'sk_test_abcdefghij1234';
+
+async function stripe(
+  o: {
+    customers?: Customer[];
+    lists?: Record<string, Record<string, unknown>[]>;
+    key?: string;
+    over?: (c: Call) => Reply;
+  } = {},
+) {
+  const live = (o.key ?? LIVE) === LIVE;
+  const customers = o.customers ?? [{ id: 'cus_1', email: 'anna@x.pl', name: 'Anna' }];
+  const cards = [{ id: 'pm_1', customer: 'cus_1' as string | null }];
+  const list = (data: unknown[]): Reply => ({ status: 200, body: { data, has_more: false } });
+  const shown = (c: Customer) => ({ livemode: live, ...c });
+  const server = await serve((c) => {
+    const special = o.over?.(c);
+    if (special) return special;
+    if (c.path === '/v1/customers') {
+      const email = c.query.get('email');
+      return list(customers.filter((x) => email === null || x.email === email).map(shown));
+    }
+    const listed = /^\/v1\/(subscriptions|charges|payment_intents|invoices)$/.exec(c.path)?.[1];
+    if (listed !== undefined)
+      return list((o.lists?.[listed] ?? []).filter((x) => x.customer === c.query.get('customer')));
+    const detached = /^\/v1\/payment_methods\/(\w+)\/detach$/.exec(c.path)?.[1];
+    if (detached !== undefined) {
+      const card = cards.find((x) => x.id === detached);
+      if (card) card.customer = null;
+      return { status: 200, body: card };
+    }
+    const [, id, below] = /^\/v1\/customers\/(\w+)(?:\/(\w+))?$/.exec(c.path) ?? [];
+    if (below === 'payment_methods') return list(cards.filter((x) => x.customer === id));
+    if (below === 'tax_ids') return list([]);
+    const customer = customers.find((x) => x.id === id);
+    if (!customer) return { status: 404, body: { error: { code: 'resource_missing' } } };
+    if (c.method === 'POST')
+      for (const f of ['name', 'email', 'phone', 'description', 'address', 'shipping'])
+        customer[f] = null;
+    return { status: 200, body: shown(customer) };
+  });
+  const connector = await connect(
+    {
+      type: 'stripe',
+      apiKey: 'env:SK',
+      apiBase: server.base,
+      allowLiveMode: true,
+      identity: { customerId: { column: 'sc' }, email: { column: 'email' } },
+    },
+    { SK: o.key ?? LIVE },
+  );
+  return {
+    connector,
+    customers,
+    cards,
+    calls: server.calls,
+    writes: () => server.calls.filter((c) => c.method !== 'GET').map((c) => c.path),
+  };
+}
+const ANNA = { customerId: 'cus_1', email: 'anna@x.pl' };
+
+describe('Stripe: the other places of one person', () => {
+  it('honest use: one customer, nothing else, the request can be closed', async () => {
+    const s = await stripe();
+    expect(await s.connector.precheck?.(ANNA)).toEqual([]);
+    const { request } = await judge(s.connector, ANNA);
+    expect(request.decision).toBe('closable');
+    expect(s.customers[0]).toMatchObject({ name: null, email: null });
+    expect(s.cards[0]?.customer).toBeNull();
+  });
+
+  it.each([
+    ['the config maps the e-mail too', ANNA],
+    ['only the id is known: the address comes from Stripe itself', { customerId: 'cus_1' }],
+  ])('a second customer with the same e-mail is named and left alone: %s', async (_n, identity) => {
+    const second = { id: 'cus_OLD', email: 'anna@x.pl', name: 'Anna Nowak' };
+    const s = await stripe({ customers: [{ id: 'cus_1', email: 'anna@x.pl' }, second] });
+    const { request } = await judge(s.connector, identity);
+    expect(request.decision).toBe('open');
+    expect(stateOf(request, 'other_customer')).toMatchObject([
+      { state: 'unknown', cause: 'other_records', count: 1 },
+    ]);
+    expect(second.name).toBe('Anna Nowak');
+    expect(request.nextActions.map(describeNextActionPl).join(' ')).toContain(
+      'inne wpisy z adresem e-mail',
+    );
+  });
+
+  it('an address in other letters is found as well', async () => {
+    const s = await stripe({
+      customers: [
+        { id: 'cus_1', email: 'Anna@x.pl' },
+        { id: 'cus_OLD', email: 'anna@x.pl' },
+      ],
+    });
+    const { request } = await judge(s.connector, { ...ANNA, email: 'Anna@x.pl' });
+    expect(stateOf(request, 'other_customer')).toMatchObject([{ count: 1 }]);
+  });
+
+  it('several customers for one e-mail and no id: asks, changes nobody', async () => {
+    const two = () => [
+      { id: 'cus_1', email: 'anna@x.pl', name: 'Anna' },
+      { id: 'cus_2', email: 'anna@x.pl', name: 'Adam' },
+      { id: 'cus_3', email: 'ewa@x.pl', name: 'Ewa' },
+    ];
+    const s = await stripe({ customers: two() });
+    const email = { email: 'anna@x.pl' };
+    const [block] = (await s.connector.precheck?.(email)) ?? [];
+    expect(block).toMatchObject({ code: 'several_records' });
+    expect(block?.messagePl).toContain('otherCustomerIds');
+    expect(JSON.stringify(block)).not.toMatch(/anna@|cus_/);
+    const { request } = await judge(s.connector, email);
+    expect(request.decision).toBe('open');
+    expect(s.writes()).toEqual([]);
+
+    // The other direction: a person says whose they are, and the run does all of it.
+    const both = await stripe({ customers: two() });
+    const named = { ...email, otherCustomerIds: 'cus_1, cus_2' };
+    expect(await both.connector.precheck?.(named)).toEqual([]);
+    await judge(both.connector, named);
+    expect(both.customers.map((c) => c.name)).toEqual([null, null, 'Ewa']);
+    // Somebody else cannot be reached this way.
+    const wrong = await judge(both.connector, { ...ANNA, otherCustomerIds: 'cus_3' });
+    expect(wrong.error).toMatchObject({ code: 'SAFETY' });
+    expect(both.customers[2]?.name).toBe('Ewa');
+  });
+
+  it('an active subscription stops the run before the database, and is named', async () => {
+    const s = await stripe({
+      lists: {
+        subscriptions: [
+          { id: 'sub_1', customer: 'cus_1', status: 'active' },
+          { id: 'sub_2', customer: 'cus_1', status: 'a status from next year' },
+          { id: 'sub_0', customer: 'cus_1', status: 'canceled' },
+          { id: 'sub_9', customer: 'cus_9', status: 'active' },
+        ],
+      },
+    });
+    const blocks = await s.connector.precheck?.(ANNA);
+    expect(blocks).toMatchObject([{ code: 'active_subscription' }]);
+    expect(blocks?.[0]?.messagePl).toContain('(2)');
+    expect(s.writes()).toEqual([]);
+    const { request } = await judge(s.connector, ANNA);
+    expect(request.decision).toBe('open');
+    expect(stateOf(request, 'subscription')).toMatchObject([
+      { state: 'unknown', cause: 'active_subscription', count: 2 },
+      { state: 'retained', count: 1 },
+    ]);
+  });
+
+  it('an ended subscription and payments are counted and kept, and do not stop anything', async () => {
+    const s = await stripe({
+      lists: {
+        subscriptions: [{ id: 'sub_0', customer: 'cus_1', status: 'canceled' }],
+        payment_intents: [{ id: 'pi_1', customer: 'cus_1' }],
+        charges: [
+          { id: 'ch_1', customer: 'cus_1', payment_intent: 'pi_1' },
+          { id: 'ch_2', customer: 'cus_1', payment_intent: null },
+        ],
+      },
+    });
+    expect(await s.connector.precheck?.(ANNA)).toEqual([]);
+    const { request } = await judge(s.connector, ANNA);
+    expect(stateOf(request, 'payment')).toMatchObject([{ state: 'retained', count: 2 }]);
+    expect(request.decision).toBe('closable');
+  });
+
+  it('a key that may not read subscriptions and payments leaves them open', async () => {
+    const s = await stripe({
+      over: (c) =>
+        /subscriptions|charges/.test(c.path)
+          ? { status: 403, body: { error: { type: 'invalid_request_error' } } }
+          : undefined,
+    });
+    const { request } = await judge(s.connector, ANNA);
+    expect(request.decision).toBe('open');
+    for (const resource of ['subscription', 'payment'])
+      expect(stateOf(request, resource)).toMatchObject([{ cause: 'provider_no_access' }]);
+  });
+
+  it('payments of guests are out of reach: open until somebody answers for them', async () => {
+    const s = await stripe();
+    const { coverage } = await s.connector.erase(ANNA, 'delete', { dryRun: true });
+    expect(coverage).toContainEqual({
+      resource: 'guest_payment',
+      state: 'unknown',
+      reason: 'not_covered',
+      count: null,
+      cause: 'out_of_reach',
+    });
+  });
+});
+
+describe('Stripe: test key and real data', () => {
+  it('a test key never closes a request, and says why', async () => {
+    const s = await stripe({ key: TEST });
+    expect(await s.connector.precheck?.(ANNA)).toEqual([]); // test data throughout: may run
+    const { request } = await judge(s.connector, ANNA);
+    expect(request.decision).toBe('open');
+    expect(request.nextActions.map(describeNextActionPl).join(' ')).toContain('trybie testowym');
+  });
+
+  it('a test key that does not know the customer of the row stops the run', async () => {
+    const s = await stripe({ key: TEST, customers: [] });
+    expect(await s.connector.precheck?.(ANNA)).toMatchObject([{ code: 'wrong_mode' }]);
+    // A live key that does not find the customer: deleted or never there, as before.
+    const live = await stripe({ customers: [] });
+    expect(await live.connector.precheck?.(ANNA)).toEqual([]);
+    expect((await judge(live.connector, ANNA)).request.decision).toBe('closable');
+  });
+
+  it.each([
+    [TEST, true],
+    [LIVE, false],
+  ])('%s and a record of the other mode: stops, writes nothing', async (key, livemode) => {
+    const s = await stripe({ key, customers: [{ id: 'cus_1', email: 'anna@x.pl', livemode }] });
+    expect(await s.connector.precheck?.(ANNA)).toMatchObject([{ code: 'wrong_mode' }]);
+    expect((await judge(s.connector, ANNA)).error).toMatchObject({ code: 'SAFETY' });
+    expect(s.writes()).toEqual([]);
+  });
+
+  it('Stripe says itself that the id is of the other mode', async () => {
+    const message = 'No such customer; a similar object exists in test mode, but a live mode key…';
+    const s = await stripe({
+      over: (c) =>
+        c.path === '/v1/customers/cus_1'
+          ? { status: 404, body: { error: { code: 'resource_missing', message } } }
+          : undefined,
+    });
+    expect(await s.connector.precheck?.(ANNA)).toMatchObject([{ code: 'wrong_mode' }]);
+  });
+});
+
+// ------------------------------------------------------------------ answers to a write
+
+const ANSWERS: [string, Reply][] = [
+  ['an error in a 200', { status: 200, body: { error: { type: 'api_error' } } }],
+  ['a page', { status: 200, raw: '<html>Portal</html>' }],
+  ['nothing', { status: 200 }],
+  ['an empty object', { status: 200, body: {} }],
+  ['a redirect to a login page', { status: 302, location: '/login' }],
+];
+const unknownOutcome = async (c: SaasConnector, identity: SubjectIdentity): Promise<void> => {
+  const { request, error } = await judge(c, identity);
+  expect(error).toMatchObject({ outcome: 'unknown' });
+  expect(request.decision).toBe('open');
+  expect(request.resources).toMatchObject([{ state: 'unknown', cause: 'answer_lost' }]);
+};
+
+describe('a 2xx answer counts only when it proves the change', () => {
+  const login = (c: Call): Reply =>
+    c.path === '/login' ? { status: 200, raw: '<html>Zaloguj</html>' } : undefined;
+
+  it.each(ANSWERS)('Stripe customer: %s', async (_n, reply) => {
+    const s = await stripe({
+      over: (c) =>
+        login(c) ?? (c.path === '/v1/customers/cus_1' && c.method === 'POST' ? reply : undefined),
+    });
+    await unknownOutcome(s.connector, ANNA);
+    expect(s.writes().filter((p) => p === '/v1/customers/cus_1')).toHaveLength(1);
+    expect(s.calls.map((c) => c.path)).not.toContain('/login');
+  });
+
+  it('Stripe customer: the same customer, still with a name', async () => {
+    const s = await stripe({
+      over: (c) =>
+        c.method === 'POST' && c.path === '/v1/customers/cus_1'
+          ? { status: 200, body: { id: 'cus_1', email: 'anna@x.pl', name: 'Anna' } }
+          : undefined,
+    });
+    await unknownOutcome(s.connector, ANNA);
+  });
+
+  it('Stripe card: the answer says that it is still attached', async () => {
+    const s = await stripe({
+      over: (c) =>
+        c.path.endsWith('/detach')
+          ? { status: 200, body: { id: 'pm_1', customer: 'cus_1' } }
+          : undefined,
+    });
+    await unknownOutcome(s.connector, ANNA);
+  });
+
+  it.each(ANSWERS)('Mailchimp: %s', async (_n, reply) => {
+    await unknownOutcome((await mailchimp({ write: () => reply })).connector, MAIL);
+  });
+  it.each(ANSWERS)('Auth0: %s', async (_n, reply) => {
+    await unknownOutcome((await auth0({ write: () => reply })).connector, { userId: 'auth0|1' });
+  });
+  it.each([
+    ...ANSWERS,
+    ['PayU error', { status: 200, body: { status: { statusCode: 'ERROR_INTERNAL' } } }] as const,
+  ])('PayU: %s', async (_n, reply) => {
+    await unknownOutcome((await payu({ write: () => reply })).connector, CARD);
+  });
+});
+
+describe('a secret and the data of a person stay with the provider', () => {
+  it('a redirect to another host gets nothing', async () => {
+    const other = await serve(() => ({
+      status: 200,
+      body: { id: 'cus_1', access_token: 'x.y.z' },
+    }));
+    const s = await stripe({
+      over: (c) =>
+        c.method === 'POST' ? { status: 307, location: other.base + c.path } : undefined,
+    });
+    await unknownOutcome(s.connector, ANNA);
+    const a = await auth0({
+      token: () => ({ status: 307, location: `${other.base}/collect` }),
+    });
+    const { error } = await judge(a.connector, { userId: 'auth0|1' });
+    expect(error).toMatchObject({ code: 'redirect_refused', attempts: 1 });
+    expect(other.calls).toEqual([]);
+  });
+
+  it.each(['cus_1', 'cus_TAJNY1', LIVE, '48600100200'])(
+    'an error code that is the id or the key is dropped: %s',
+    async (code) => {
+      const s = await stripe({
+        over: (c) => (c.method === 'POST' ? { status: 400, body: { error: { code } } } : undefined),
+      });
+      const { error } = await judge(s.connector, ANNA);
+      expect(error).not.toHaveProperty('code');
+    },
+  );
+
+  it('so is a code that repeats what we sent, whatever it looks like', async () => {
+    const id = 'samlp.anna.nowak';
+    const a = await auth0({
+      users: [id],
+      write: () => ({ status: 400, body: { errorCode: `unknown:${id}` } }),
+    });
+    const { error } = await judge(a.connector, { userId: id });
+    expect(error?.status).toBe(400);
+    expect(JSON.stringify(error)).not.toContain('nowak');
+  });
+
+  it('a real error code stays', async () => {
+    const s = await stripe({
+      over: (c) =>
+        c.method === 'POST'
+          ? { status: 400, body: { error: { code: 'parameter_unknown' } } }
+          : undefined,
+    });
+    expect((await judge(s.connector, ANNA)).error?.code).toBe('parameter_unknown');
+  });
+});
+
+// ------------------------------------------------------------------ Mailchimp, Auth0, PayU
+
+const MAIL = { email: 'Anna@x.pl' };
+const HASH = createHash('md5').update('anna@x.pl').digest('hex');
+async function mailchimp(
+  o: {
+    members?: string[];
+    write?: () => Reply;
+    lists?: (c: Call) => Reply;
+  } = {},
+) {
+  const members = new Set(o.members ?? ['a1b2c3d4e5']);
+  const all = ['a1b2c3d4e5', 'f6f7f8f9f0', '0011223344'];
+  const server = await serve((c) => {
+    if (c.path === '/3.0/lists') {
+      const from = Number(c.query.get('offset'));
+      // Two per page, although more were asked for.
+      return (
+        o.lists?.(c) ?? {
+          status: 200,
+          body: { lists: all.slice(from, from + 2).map((id) => ({ id })), total_items: 3 },
+        }
+      );
+    }
+    const [, list = '', hash, action] =
+      /^\/3\.0\/lists\/(\w+)(?:\/members\/(\w+)(\/actions\/delete-permanent)?)?$/.exec(c.path) ??
+      [];
+    if (hash === undefined)
+      return all.includes(list) ? { status: 200, body: { id: list } } : undefined;
+    if (hash !== HASH || !members.has(list)) return undefined;
+    if (action === undefined) return { status: 200, body: { id: hash, status: 'subscribed' } };
+    if (o.write) return o.write();
+    members.delete(list);
+    return { status: 204 };
+  });
+  reroute(server.base);
+  const connector = await connect(
+    {
+      type: 'mailchimp',
+      apiKey: 'env:MC',
+      listIds: ['a1b2c3d4e5'],
+      identity: { email: { column: 'email' } },
+    },
+    { MC: `${'0123456789abcdef'.repeat(2)}-us21` },
+  );
+  return { connector, members, calls: server.calls };
+}
+
+describe('Mailchimp: audiences that are not in the config', () => {
+  it('honest use: the person is in none of them', async () => {
+    const m = await mailchimp();
+    const { request } = await judge(m.connector, MAIL);
+    expect(request.decision).toBe('closable');
+    expect(m.members.size).toBe(0);
+  });
+
+  it('the person is still in one on the second page: named, not changed', async () => {
+    const m = await mailchimp({ members: ['a1b2c3d4e5', '0011223344'] });
+    const { request } = await judge(m.connector, MAIL);
+    expect(request.decision).toBe('open');
+    expect(stateOf(request, 'other_audience')).toMatchObject([
+      { cause: 'other_records', count: 1 },
+    ]);
+    expect([...m.members]).toEqual(['0011223344']);
+  });
+
+  it.each<[string, Reply]>([
+    ['no right', { status: 403, body: {} }],
+    ['a list that never fills up', { status: 200, body: { lists: [], total_items: 9 } }],
+    ['another shape', { status: 200, body: { ok: true } }],
+  ])('the audiences cannot be read (%s): open', async (_n, reply) => {
+    const { request } = await judge((await mailchimp({ lists: () => reply })).connector, MAIL);
+    expect(request.decision).toBe('open');
+  });
+});
+
+async function auth0(o: { write?: () => Reply; token?: () => Reply; users?: string[] } = {}) {
+  const users = new Set(o.users ?? ['auth0|1']);
+  const server = await serve((c) => {
+    if (c.path === '/oauth/token')
+      return o.token?.() ?? { status: 200, body: { access_token: 'x.y.z', expires_in: 86_400 } };
+    if (c.path === '/api/v2/users-by-email')
+      return {
+        status: 200,
+        body:
+          c.query.get('email') === 'anna@x.pl' ? [...users].map((user_id) => ({ user_id })) : [],
+      };
+    const id = c.path.replace('/api/v2/users/', '');
+    if (!users.has(id)) return { status: 404, body: { errorCode: 'inexistent_user' } };
+    if (c.method !== 'DELETE') return { status: 200, body: { user_id: id, email: 'anna@x.pl' } };
+    if (o.write) return o.write();
+    users.delete(id);
+    return { status: 204 };
+  });
+  reroute(server.base);
+  const connector = await connect(
+    {
+      type: 'auth0',
+      domain: 'sklep.eu.auth0.com',
+      credentials: { clientId: 'env:ID', clientSecret: 'env:SECRET' },
+      identity: { userId: { column: 'a0' }, email: { column: 'email' } },
+    },
+    { ID: 'abcdefghijklmnop1234', SECRET: 'synthetic-secret' },
+  );
+  return { connector, users };
+}
+
+describe('Auth0: a second account of the same person', () => {
+  it('honest use: one account, and the request can be closed', async () => {
+    const a = await auth0();
+    const { request } = await judge(a.connector, { userId: 'auth0|1', email: 'anna@x.pl' });
+    expect(request.decision).toBe('closable');
+    expect(a.users.size).toBe(0);
+  });
+
+  it('the Google account is named and left alone', async () => {
+    const a = await auth0({ users: ['auth0|1', 'google-oauth2|9'] });
+    const { request } = await judge(a.connector, { userId: 'auth0|1' });
+    expect(request.decision).toBe('open');
+    expect(stateOf(request, 'other_user')).toMatchObject([{ cause: 'other_records', count: 1 }]);
+    expect([...a.users]).toEqual(['google-oauth2|9']);
+  });
+
+  it('e-mail only and two accounts: asks before the database', async () => {
+    const a = await auth0({ users: ['auth0|1', 'google-oauth2|9'] });
+    const blocks = await a.connector.precheck?.({ email: 'anna@x.pl' });
+    expect(blocks).toMatchObject([{ code: 'several_records' }]);
+    await judge(a.connector, { email: 'anna@x.pl' });
+    expect(a.users.size).toBe(2);
+  });
+});
+
+const CARD = { email: 'anna@x.pl', extCustomerId: '1' };
+async function payu(o: { write?: () => Reply; environment?: string } = {}) {
+  const cards = new Set(['TOK_1', 'TOK_2']);
+  const server = await serve((c) => {
+    if (c.path.endsWith('/authorize')) return { status: 200, body: { access_token: 't' } };
+    if (c.path.endsWith('/paymethods'))
+      return {
+        status: 200,
+        body: {
+          cardTokens: [...cards].map((value) => ({ value })),
+          blikTokens: [],
+          status: { statusCode: 'SUCCESS' },
+        },
+      };
+    if (c.method !== 'DELETE') return undefined;
+    if (o.write) return o.write();
+    cards.delete(c.path.replace('/api/v2_1/tokens/', ''));
+    return { status: 204 };
+  });
+  const connector = await connect(
+    {
+      type: 'payu',
+      clientId: 'env:ID',
+      clientSecret: 'env:SECRET',
+      environment: o.environment ?? 'production',
+      apiBase: server.base,
+      identity: { email: { column: 'email' }, extCustomerId: { column: 'id' } },
+    },
+    { ID: '300746', SECRET: 'synthetic-secret' },
+  );
+  return { connector, cards };
+}
+
+describe('PayU', () => {
+  it('honest use: the cards are gone and the request can be closed', async () => {
+    const p = await payu();
+    expect((await judge(p.connector, CARD)).request.decision).toBe('closable');
+    expect(p.cards.size).toBe(0);
+  });
+  it('the sandbox, which is the default, knows no real cards: open', async () => {
+    const { request } = await judge((await payu({ environment: 'sandbox' })).connector, CARD);
+    expect(request.decision).toBe('open');
+    expect(stateOf(request, 'live_data')).toMatchObject([{ cause: 'test_mode' }]);
+  });
+});

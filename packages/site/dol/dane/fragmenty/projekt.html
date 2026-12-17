@@ -1,0 +1,47 @@
+<details class="projekt"><summary>Projekt przykładowy i jak go odtworzyć</summary><p>Wymyślony sklep: dwie tabele, trzy pola z danymi osobowymi i folder .github.</p>
+<p><code>migrations/001_start.sql</code> (od początku)</p><pre tabindex="0"><code>CREATE TABLE users (
+  id serial PRIMARY KEY,
+  email text NOT NULL,
+  full_name text
+);
+CREATE TABLE orders (
+  id serial PRIMARY KEY,
+  user_id integer REFERENCES users(id),
+  delivery_address text
+);
+</code></pre><p><code>.github/CODEOWNERS</code> (od początku)</p><pre tabindex="0"><code>* @sklep-wisla/zespol
+</code></pre><p><code>migrations/002_pesel.sql</code> (dopiero przy kroku „check po dodaniu migracji”)</p><pre tabindex="0"><code>ALTER TABLE users ADD COLUMN pesel text;
+</code></pre>
+<h4>bash</h4><pre tabindex="0"><code>mkdir sklep-demo &amp;&amp; cd sklep-demo
+mkdir -p migrations .github
+cat &gt; migrations/001_start.sql &lt;&lt;'SQL'
+CREATE TABLE users (
+  id serial PRIMARY KEY,
+  email text NOT NULL,
+  full_name text
+);
+CREATE TABLE orders (
+  id serial PRIMARY KEY,
+  user_id integer REFERENCES users(id),
+  delivery_address text
+);
+SQL
+printf '* @sklep-wisla/zespol\n' &gt; .github/CODEOWNERS
+# dopiero przy kroku „check po dodaniu migracji”:
+# printf 'ALTER TABLE users ADD COLUMN pesel text;\n' &gt; migrations/002_pesel.sql</code></pre><h4>PowerShell</h4><pre tabindex="0"><code>New-Item -ItemType Directory sklep-demo/migrations, sklep-demo/.github -Force | Out-Null
+Set-Location sklep-demo
+@'
+CREATE TABLE users (
+  id serial PRIMARY KEY,
+  email text NOT NULL,
+  full_name text
+);
+CREATE TABLE orders (
+  id serial PRIMARY KEY,
+  user_id integer REFERENCES users(id),
+  delivery_address text
+);
+'@ | Set-Content migrations/001_start.sql
+'* @sklep-wisla/zespol' | Set-Content .github/CODEOWNERS
+# dopiero przy kroku „check po dodaniu migracji”:
+# 'ALTER TABLE users ADD COLUMN pesel text;' | Set-Content migrations/002_pesel.sql</code></pre></details>

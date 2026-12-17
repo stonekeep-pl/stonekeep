@@ -1,0 +1,101 @@
+/* One command, and the stone answers: the choice stands on the paper, the command opens a joint of light in the slab, its real output lies under it. */
+.sprawa{background:linear-gradient(#e9e5dc,#dad4c8 34rem,#ece8df 90rem)}
+.hero{position:relative;z-index:3;padding:.6rem var(--x) 1.6rem}
+.hero h1{font-size:min(12.4vw,5.6rem);line-height:1;font-weight:370;letter-spacing:-.02em;margin:.1em 0 .28em -.02em}
+.lead{font-size:1.15rem;line-height:1.42}
+.hero .plyta{margin-top:1.3rem}.hero .plyta>a{white-space:normal;text-align:center;padding-block:.4em}
+.zwrot{position:relative;z-index:2;background:#20201e;color:var(--kreda);padding:1.2rem var(--x) 2.4rem;margin-top:17vw;display:grid;grid-template-columns:minmax(0,1fr) max-content;column-gap:1rem}
+.zwrot pre,.zwrot p{grid-column:1/-1}
+.zwrot::before,.zwrot::after,.dalej::before{content:'';position:absolute;left:0;right:0;height:24vw;background:var(--lezy) 0 0/100% 100%;pointer-events:none}
+.zwrot::before,.dalej::before{bottom:calc(100% - 1rem - 5vw);transform:scaleY(-1)}.zwrot::after{top:calc(100% - 1rem - 5vw)}
+.zwrot>:not(.blok){position:relative;z-index:3}
+.zwrot h2{font-size:1.15rem;line-height:1.3;font-weight:400;letter-spacing:0;color:#cfcabd;margin-bottom:.7rem;align-self:center}
+.zwrot .mala{color:#c2bdb0;max-width:44rem;margin-top:1rem}.zwrot .kopiuj-st{color:var(--kreda)}
+.zwrot .przycisk,.zlecenie .przycisk{min-height:2.75rem}
+.zwrot .przycisk{background:var(--papier);color:var(--tusz);margin-bottom:.8rem}.zwrot .przycisk:hover{background:#fff}
+.zwrot :focus-visible,.dalej :focus-visible{outline-color:var(--kreda)}
+.wynik{font-size:max(17px,.76rem);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.w1,.w3{display:block}.w3{white-space:pre;overflow-x:auto;padding-bottom:.3rem;margin-right:calc(-1*var(--x))}
+.polec{display:block;position:relative;font-size:1.05rem;line-height:1.5;padding-bottom:2.6rem;margin-bottom:.4rem}
+.polec .fuga{left:calc(-1*var(--x));right:auto;width:100vw;top:auto;bottom:0;height:2.6rem;translate:none}
+.nb{white-space:nowrap}
+.znalezione{box-shadow:0 3px 0 var(--limonka)}
+/* two ways */
+.droga{position:relative;z-index:3;padding:2.4rem var(--x)}
+.start+.droga{padding-top:30vw}
+.droga h2,.dalej h2{font-weight:400;font-size:clamp(1.9rem,3.4vw,4.2rem)}
+.zlecenie{margin:1.3rem 0 .8rem}
+.zlecenie pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:Jost,sans-serif;font-size:1.06rem;line-height:1.55;background:linear-gradient(100deg,#fffaf0,#f7f2e7);padding:1.3rem 1.3rem 1.5rem;margin-inline:calc(-1*var(--x));padding-inline:var(--x);user-select:all}
+.zlecenie pre code{font-family:var(--mono);font-size:max(17px,.9em)}
+.kopiuj{display:none;margin:.9rem 0 .2rem}.js .kopiuj{display:inline-flex}
+.kopiuj-st{min-height:1.5em;font-size:max(17px,.95rem);color:var(--blada)}
+.linie{display:grid;gap:.9rem;margin:1.2rem 0}
+.passo{display:flex;gap:.9rem}.krok-n{flex:none;font-weight:400}
+.wiersz{display:flex;width:max-content;max-width:100%;background:#20201e;color:var(--kreda);margin:1rem 0 .2rem}
+.wiersz code{flex:1;min-width:0;padding:.85rem 1.1rem;font-size:max(17px,.95rem);user-select:all;overflow-wrap:anywhere}
+.wiersz .przycisk{min-height:0;background:var(--papier);color:var(--tusz);border:1.5px solid #20201e}.wiersz .przycisk:hover{background:#fff}
+#sam h3{font-weight:500}
+/* what the terminal says stands in the stone, what it means lies beside it in the light */
+.w-skale{margin:2.4rem calc(-1*var(--x)) 0}.w-skale h3{padding:0 var(--x);margin:0 0 1rem}.w-skale .linie{gap:0;margin:0}
+.w-skale li,.tab tr{display:block;position:relative;padding-bottom:1.5rem;background:linear-gradient(#fffaf0,#fbf6eb 45%,#ece8df00)}
+.w-skale li>:is(b,code),.tab tbody th{display:block;background:#20201e;color:var(--kreda);padding:.9rem var(--x) 0;font-family:var(--mono);font-weight:500;font-size:max(17px,.9rem);line-height:1.45;overflow-wrap:anywhere;text-align:left}
+.w-skale li>code{padding-top:.1rem;color:#c2bdb0;font-weight:400}
+.w-skale li>span::before,.tab tbody th::after{content:'';display:block;height:1.1rem;background:#20201e;clip-path:polygon(0 0,100% 0,100% 56%,93.1% 62%,85.5% 48%,79.3% 66%,71.1% 24%,64.8% 38%,56.5% 0,51.7% 14%,37.2% 26%,31.4% 60%,26.9% 52%,20% 78%,12.8% 94%,9.3% 88%,2.8% 100%,0 98%)}
+.w-skale li>span::before{margin:-1px calc(-1*var(--x)) .5rem;width:100vw}.tab tbody th{padding-bottom:0;margin-bottom:1.1rem}.tab tbody th::after{position:absolute;left:0;right:0;margin-top:-1px}
+.w-skale li>span{display:block;padding:0 var(--x);overflow:hidden}
+.nad-tab{padding-top:2.2rem!important}
+.tab{display:block;width:100%;border-collapse:collapse}.tab tbody{display:block}.tab thead{display:none}.tab tbody th,.tab tbody th code{font-family:Jost,sans-serif}.tab tbody th code{font-family:var(--mono)}
+.tab td{display:block;padding:.35rem var(--x) .2rem}.tab td::before{content:attr(data-e);display:block;color:var(--blada)}
+/* every command: the rule opens into the dark of the same stone */
+.ref-sek{position:relative;z-index:3;padding:2.4rem var(--x)}.ref-sek>.rama{width:auto}.ref-sek h2{font-weight:400;font-size:clamp(1.9rem,3.4vw,4.2rem)}.ref .klin-tresc{background:#20201e}.ref{font-variant-ligatures:none}
+/* under it the stone goes on, down to the footer */
+.dalej{position:relative;z-index:2;background:radial-gradient(60% 60% at 30% 20%,#333330,#20201e00),linear-gradient(#20201e,#1b1b1a);color:var(--kreda);padding:2rem var(--x) 2.6rem;margin-top:24vw}
+.dalej ol{counter-reset:k;display:grid;gap:1.1rem;max-width:46rem}.dalej li{counter-increment:k;padding-left:1.7rem;position:relative}.dalej li::before{content:counter(k);position:absolute;left:0}
+.dalej>div{position:relative;z-index:1}
+.dalej .mala{color:#c2bdb0;margin-top:1.5rem}
+.stopka{border-top:1.3px solid #ffffff24}
+@media (max-width:79.99em){.blok,.bok-l{display:none!important}.glowa{padding-inline:var(--x)}.drogi{margin-right:0}.menu{position:relative;right:auto;color:inherit}}
+@media (min-width:80em){
+.start{display:grid;grid-template-columns:minmax(0,40.5fr) minmax(0,59.5fr);margin-top:calc(-1*var(--hh));padding-top:var(--hh)}
+.drogi{margin-right:4.6rem;color:var(--kreda)}.drogi a:is(:hover,[aria-current]){border-color:var(--kreda)}.drogi :focus-visible{outline-color:var(--kreda)}
+.hero{padding:min(5vw,9svh) 0 6vw var(--x)}.hero .plyta>a{padding-inline:1.1em}
+.hero h1{font-size:min(5.9vw,12svh)}
+.lead{font-size:max(1.15rem,min(1.4vw,2.8svh));max-width:27em}
+.hero .plyta{margin-top:min(2.2vw,4svh)}
+.zwrot{background:none;margin:calc(-1*var(--hh)) 0 0;padding:calc(var(--hh) + min(4.4vw,8svh)) var(--m) 10.2vw 8.4vw;align-content:start}
+.zwrot::before,.zwrot::after{display:none}
+.zwrot h2{grid-column:1/-1;font-size:1.5rem;margin-bottom:min(1.6vw,3svh)}
+.zwrot .przycisk{grid-column:2;grid-row:2;align-self:start;z-index:4;margin-top:-.55rem}
+.wynik{grid-row:2;font-size:max(17px,.96vw)}.w3{margin-right:calc(-1*var(--m) + .5rem);letter-spacing:-.05em}
+.polec{font-size:max(17px,1.46vw);white-space:nowrap;width:auto;padding-bottom:4.6rem;margin-bottom:.2rem}
+.polec .fuga{left:-7.6vw;width:59.1vw;height:5rem;bottom:.2rem}
+.polec::before{content:'';position:absolute;right:calc(100% + 5vw);width:17vw;height:11rem;bottom:calc(2.7rem - 5.5rem);background:linear-gradient(270deg,#fffaf0 18%,#fbf6eb99 45%,#f3ede000);clip-path:polygon(100% 45%,100% 55%,0 100%,0 0);z-index:-1}
+.zwrot .blok{position:absolute;z-index:0;inset:0}
+.zwrot .blok::before{content:'';position:absolute;z-index:2;left:0;top:0;bottom:0;width:10vw;background:var(--pion) 0 0/100% auto;transform:scaleX(-1);clip-path:polygon(100% 0,0 0,0 calc(100% - 9.1vw),100% calc(100% - .5vw))}
+.zwrot .blok i:nth-child(1){inset:0 0 7vw 7vw;background:radial-gradient(60% 60% at 46% 24%,#373734,#20201e)}
+.zwrot .blok i:nth-child(2){top:auto;left:0;right:0;bottom:0;height:12vw;background:var(--lezy) 0 0/100% 100%;clip-path:polygon(0 11.37vw,10vw 2.77vw,10vw 0,100% 0,100% 100%)}
+.droga,.start+.droga,.ref-sek{padding:3.4vw var(--x) 4vw}.ref-polecenie>summary{grid-template-columns:minmax(0,35fr) minmax(0,54fr) 2fr;column-gap:5vw}
+#programista .uklad2>div{display:grid;grid-template-columns:minmax(0,35fr) minmax(0,56fr);column-gap:5vw;grid-template-rows:auto auto 1fr}
+#programista h2,#programista .p,#programista .mala{grid-column:1}.zlecenie{grid-column:2;grid-row:1/4;margin:0}
+#programista .mala{margin-top:1rem}
+.zlecenie pre{margin:0 calc(-1*var(--x)) 0 0;padding:2.2rem calc(var(--x) + 1rem) 2.4rem 3rem;clip-path:polygon(1.3vw 0,1.27vw 2.8%,.95vw 9.3%,1.05vw 12.8%,.72vw 20%,.4vw 26.9%,.44vw 31.4%,.2vw 37.2%,.14vw 51.7%,0 56.5%,.3vw 64.8%,.22vw 71.1%,.56vw 79.3%,.42vw 85.5%,.5vw 93.1%,.45vw 100%,100% 100%,100% 0)}
+#sam{padding-inline:0}#sam .uklad2{padding:0 var(--x)}#sam .uklad2>div{display:grid;grid-template-columns:minmax(0,35fr) minmax(0,56fr);column-gap:5vw;align-items:start}
+#sam .uklad2 h2,#sam .uklad2 ol{grid-column:1}#sam .uklad2 .wiersz,#sam .uklad2 .kopiuj-st,#sam .uklad2 .p{grid-column:2}#sam .uklad2 .wiersz{grid-row:1;align-self:center;margin:0}#sam .uklad2 ol{grid-row:2/4;margin-top:.4rem}#sam .uklad2 .kopiuj-st{grid-row:3}#sam .uklad2 .p{grid-row:2}
+.w-skale{position:relative;isolation:isolate;margin:9vw 0 0;padding:1vw 0 1.4vw;background:linear-gradient(#ddd7cb00,#ddd7cb 9rem,#ddd7cb calc(100% - 9rem),#ddd7cb00)}
+.w-skale .blok{position:absolute;z-index:1;left:-3vw;width:43vw;top:-7.2vw;bottom:-7.2vw;transform:scaleX(-1)}
+.w-skale .czytaj,.w-skale h3,.w-skale .tab{position:relative}.w-skale h3{z-index:3;color:var(--kreda);width:34vw;padding-right:4vw;font-size:1.5rem;font-weight:400;margin-bottom:1.2rem}
+.w-skale li,.tab tr{display:grid;grid-template-columns:28vw minmax(0,1fr);column-gap:15vw;align-items:center;background:none;padding:.95rem var(--x);min-height:5.4rem}
+.w-skale li{grid-template-rows:auto auto;align-content:center}.w-skale li+li,.tab tbody tr+tr{margin-top:.4rem}
+.w-skale li::before,.tab tbody tr::before{content:'';position:absolute;z-index:0;inset:0 0 0 35vw;background:linear-gradient(90deg,#fffaf0 8%,#faf5ea 52%,#ece6da00 98%);clip-path:polygon(0 22%,100% 0,100% 100%,0 78%)}
+.w-skale li>*,.tab tr>*{position:relative;z-index:3}
+.w-skale li>:is(b,code),.tab tbody th{background:none;padding:0;margin:0}.w-skale li>b{grid-column:1;grid-row:1}.w-skale li>b:last-of-type:not(:has(+code)){grid-row:1/3}.w-skale li>code{grid-column:1;grid-row:2}
+.w-skale li>span{grid-column:2;grid-row:1/3;padding:0}.w-skale li>span::before,.tab tbody th::after{display:none}
+.nad-tab{padding-top:3vw!important}
+.tab thead{display:block}.tab thead tr{min-height:0;padding-block:0 .3rem}.tab thead th{font-weight:400;text-align:left;color:var(--blada)}.tab thead th:first-child{color:#c2bdb0}
+.tab tr{grid-template-columns:28vw minmax(0,1fr) minmax(0,1fr);column-gap:0}.tab tr>:nth-child(2){margin-left:15vw}.tab tr{grid-template-columns:28vw minmax(0,calc(50% - 6vw)) minmax(0,1fr)}.tab tr>:nth-child(3){padding-left:2.4vw}
+.tab td{padding:0}.tab td::before{display:none}
+.wiersz{width:100%}
+.dalej{margin-top:12vw;padding:1vw var(--x) 4vw}.dalej::before{height:15vw}
+}
+@media (forced-colors:active){.zwrot::before,.zwrot::after,.dalej::before,.polec::before{display:none}.zwrot,.dalej,.zwrot h2,.zwrot .mala,.zwrot .kopiuj-st,.dalej .mala,.wiersz,.zlecenie pre,.ref .klin-tresc,.ref .klin-tresc code{background:Canvas;color:CanvasText}.sprawa{background:Canvas}.drogi,.menu{color:CanvasText}.znalezione{box-shadow:none;text-decoration:underline}.przycisk{border:1px solid}}
+@media print{body{font-size:10.5pt}.zwrot,.dalej,.dalej>div{background:none;color:#000;margin:0;padding:1rem 0;display:block}.dalej>div{padding:0}.zwrot::before,.zwrot::after,.dalej::before,.polec::before,.przycisk,.ref [data-copy],.kopiuj-st{display:none!important}.zwrot .mala,.zwrot h2,.dalej .mala{color:#333}.w3{white-space:pre-wrap}.wynik{font-size:8.5pt}.polec{padding:0;font-size:9pt}.hero h1{font-size:30pt}.droga,.start+.droga,.hero,.ref-sek{padding:.6rem 0}.zlecenie pre{background:none;padding:0;margin:0;clip-path:none}.wiersz{background:none;color:#000}.wiersz code{padding:.3rem 0}.znalezione{box-shadow:none;text-decoration:underline}li,tr{break-inside:avoid}h2,h3{break-after:avoid}.ref .klin-tresc,.ref .klin-tresc code{background:none;color:#000}}

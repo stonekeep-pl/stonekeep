@@ -1,0 +1,13 @@
+/* plyta.css: the split slab as one solid object. Loaded after the page's own CSS; without plyta.js the page keeps its approved slab (two links). */
+.plyta > * { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.plyta[data-plyta] > *::before, .plyta[data-plyta]::before { display: none; }
+.plyta[data-plyta] > * { z-index: 0; }
+.plyta[data-plyta] > :focus-visible { outline: 2px solid var(--limonka, #c8f560); outline-offset: 3px; z-index: 1; }
+/* the layer is decoration only: it must not inherit the padding, size or grid behaviour of the halves (.plyta > *) */
+.plyta > .plyta-b { position: absolute; z-index: -1; display: block; padding: 0; margin: 0; min-height: 0; border: 0; font-size: 0; pointer-events: none; contain: layout style; }
+.plyta-b svg { display: block; }
+@media (forced-colors: active), print { .plyta-b { display: none !important; } .plyta[data-plyta] > * { border: 1px solid; } }
+/* cross-document transition: only with motion allowed; plyta-vt.js draws it, without it the page switches at once */
+@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-group(plyta-zlom), ::view-transition-old(plyta-zlom), ::view-transition-new(plyta-zlom), ::view-transition-image-pair(plyta-zlom) { animation: none; mix-blend-mode: normal; }

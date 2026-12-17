@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
   StonekeepError,
   ROPA_FILENAME,
   adviseProject,
   createDataMap,
+  dateInZone,
   errorMessage,
   generateDocumentPack,
   loadConfig,
@@ -13,14 +14,20 @@ import {
   renderAdviceMarkdown,
   renderAdviceText,
   scan,
+  writeFileAtomic,
   type DataMap,
+  type ResolvedConfig,
   type RopaConfig,
 } from '@stonekeep/core';
+import { ciChecks } from './ci.js';
+import { speaking } from './hint.js';
 import type { Io } from './index.js';
+import { noteOpenQuestions } from './open-questions.js';
 
 export const DOCUMENTS_DIR = 'rodo';
 
 interface ProjectContext {
+  config: ResolvedConfig;
   root: string;
   datamap: DataMap;
   datamapFromScan: boolean;
@@ -40,17 +47,10 @@ function gitRoot(start: string): string | undefined {
   }
 }
 
+/** A workflow that may check this project counts: advice must not ask for a second one. */
 function hasStonekeepCi(root: string): boolean {
-  const base = gitRoot(root) ?? root;
-  const workflows = join(base, '.github', 'workflows');
-  if (existsSync(workflows)) {
-    for (const f of readdirSync(workflows)) {
-      if (!/\.ya?ml$/.test(f)) continue;
-      if (/stonekeep/.test(readFileSync(join(workflows, f), 'utf8'))) return true;
-    }
-  }
-  const gitlab = join(base, '.gitlab-ci.yml');
-  return existsSync(gitlab) && /stonekeep/.test(readFileSync(gitlab, 'utf8'));
+  const repo = gitRoot(root) ?? root;
+  return ciChecks(repo, relative(repo, root).split(sep).join('/')) !== 'no';
 }
 
 /** Datamap (committed, or a live scan), ROPA (if any) and process facts for one project. */
@@ -78,6 +78,7 @@ function loadProject(path: string, io: Io, config?: string): ProjectContext {
     }
   }
   return {
+    config: cfg,
     root,
     datamap,
     datamapFromScan,
@@ -105,7 +106,10 @@ export interface AdviceFlags {
 }
 
 /** `stonekeep porady [path]` (alias `advise`): project-specific RODO checklist. */
-export function runAdviceCommand(path: string, flags: AdviceFlags, io: Io): number {
+export const runAdviceCommand = (path: string, flags: AdviceFlags, io: Io): number =>
+  speaking(io, (spoken) => advise(path, flags, io, spoken));
+
+function advise(path: string, flags: AdviceFlags, plain: Io, io: Io): number {
   const lang = parseLang(flags.lang);
   const format = flags.format ?? 'text';
   if (!['text', 'markdown', 'json'].includes(format)) {
@@ -129,6 +133,7 @@ export function runAdviceCommand(path: string, flags: AdviceFlags, io: Io): numb
         : 'warning: no stonekeep-datamap.json; advice uses a live scan (start with: stonekeep init)\n',
     );
   }
+  if (format === 'text') noteOpenQuestions(project.config, io, lang);
   const advice = adviseProject({
     datamap: project.datamap,
     ropa: project.ropa,
@@ -144,10 +149,11 @@ export function runAdviceCommand(path: string, flags: AdviceFlags, io: Io): numb
         : renderAdviceText(advice, lang);
   if (flags.out !== undefined) {
     const file = resolve(io.cwd, flags.out);
-    writeFileSync(file, output);
+    writeFileAtomic(file, output);
     io.stdout(`${lang === 'pl' ? 'Zapisano' : 'Wrote'} ${relative(io.cwd, file) || file}\n`);
   } else {
-    io.stdout(output);
+    // JSON and Markdown go to other people and programs, the text to who runs it now
+    (format === 'text' ? io : plain).stdout(output);
   }
   return flags.strict && advice.some((a) => a.severity === 'high') ? 1 : 0;
 }
@@ -161,7 +167,10 @@ export interface DocumentsFlags {
 }
 
 /** `stonekeep dokumenty [path]` (alias `documents`): Polish RODO document pack. */
-export function runDocumentsCommand(path: string, flags: DocumentsFlags, io: Io): number {
+export const runDocumentsCommand = (path: string, flags: DocumentsFlags, io: Io): number =>
+  speaking(io, (spoken) => writeDocuments(path, flags, spoken));
+
+function writeDocuments(path: string, flags: DocumentsFlags, io: Io): number {
   if (flags.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(flags.date)) {
     throw new StonekeepError('CONFIG', `--date must be YYYY-MM-DD, got "${flags.date}"`);
   }
@@ -171,12 +180,13 @@ export function runDocumentsCommand(path: string, flags: DocumentsFlags, io: Io)
       `uwaga: nie udało się odczytać ${ROPA_FILENAME}; dokumenty będą zawierać więcej pól do uzupełnienia:\n${project.ropaError}\n`,
     );
   }
+  noteOpenQuestions(project.config, io, 'pl');
   const outDir =
     flags.out !== undefined ? resolve(io.cwd, flags.out) : join(project.root, DOCUMENTS_DIR);
   const files = generateDocumentPack({
     ropa: project.ropa,
     datamap: project.datamap,
-    asOf: flags.date ?? new Date().toISOString().slice(0, 10),
+    asOf: flags.date ?? dateInZone(new Date().toISOString()),
   });
   const shown = (p: string) => relative(io.cwd, p).split(sep).join('/') || p;
 
@@ -192,8 +202,7 @@ export function runDocumentsCommand(path: string, flags: DocumentsFlags, io: Io)
       continue;
     }
     if (!flags.dryRun) {
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, f.content, 'utf8');
+      writeFileAtomic(target, f.content);
     }
     written++;
     io.stdout(

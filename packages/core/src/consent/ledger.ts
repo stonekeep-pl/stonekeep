@@ -1,5 +1,8 @@
-import Database from 'better-sqlite3';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import type Database from 'better-sqlite3';
+import { dateInZone } from '../dsar/calendar.js';
 import { StonekeepError } from '../errors.js';
+import { loadSqlite } from '../optional.js';
 import { canonicalJson, hmacHex } from './canonical.js';
 import {
   GENESIS_HASH,
@@ -11,6 +14,7 @@ import {
   type EntryContent,
   type LedgerEntry,
 } from './chain.js';
+import { canonicalSubjectKey, sameKeySpellings, similarKeys } from './subject-key.js';
 
 export const MIN_LEDGER_SECRET_LENGTH = 32;
 const FORMAT_VERSION = '1';
@@ -25,10 +29,27 @@ export interface RecordInput {
   policyVersion?: string;
   /** Where consent was captured, e.g. `banner`, `settings`, `api`. */
   source?: string;
+  /**
+   * Id the source gave to this event. The same id for the same purpose is recorded once, so a
+   * queue may deliver it again. Only a keyed mark of it is stored, and it stays after an erasure.
+   */
+  eventId?: string;
+  /**
+   * When the person decided: a `Date`, an ISO 8601 time, or only a day such as `2026-12-16` from a
+   * paper form. The state follows this time and not the order of arrival. Without it the moment of
+   * recording counts, and an event delivered again looks like a new decision.
+   *
+   * A day has no hour, so a withdrawal counts until its end and a grant from its beginning (Polish
+   * time): on the same day the withdrawal wins.
+   */
+  occurredAt?: Date | string;
+  /** Counter of the source. Decides between events of the same moment. */
+  sequence?: number;
 }
 
 export interface PurposeState {
   granted: boolean;
+  /** An ISO 8601 time, or only the day when the source gave no hour. */
   since: string;
   policyVersion?: string;
 }
@@ -70,6 +91,8 @@ export interface EvidenceSegment {
   entries: EvidenceEntry[];
   /** Ledger head at export time; the segment runs up to it, so nothing later is hidden. */
   head: { seq: number; hash: string; mac: string };
+  /** The same person under other spellings of the key, stored by an older version. */
+  alsoStoredAs?: string[];
   status: SubjectStatus;
 }
 
@@ -81,11 +104,18 @@ interface Row {
   recorded_at: string | null;
   policy_version: string | null;
   source: string | null;
+  /** The next three are missing in a ledger that no newer version has opened for writing. */
+  occurred_at?: string | null;
+  sequence?: number | null;
+  event_ref?: string | null;
   redacted: number;
   content_hash: string;
   prev_hash: string;
   hash: string;
 }
+
+/** Columns added after 0.9.0. Entries without them hash exactly as before. */
+const EVENT_COLUMNS = { occurred_at: 'TEXT', sequence: 'INTEGER', event_ref: 'TEXT' } as const;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS consent_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -112,7 +142,13 @@ CREATE TABLE IF NOT EXISTS consent_head (
 CREATE TRIGGER IF NOT EXISTS consent_entries_append_only_delete
 BEFORE DELETE ON consent_entries
 BEGIN SELECT RAISE(ABORT, 'consent ledger is append-only'); END;
-CREATE TRIGGER IF NOT EXISTS consent_entries_append_only_update
+`;
+
+/** Replaces the trigger of 0.9.0, which did not know the event columns. */
+const EVENT_SCHEMA = `
+CREATE INDEX IF NOT EXISTS consent_entries_event ON consent_entries (event_ref) WHERE event_ref IS NOT NULL;
+DROP TRIGGER IF EXISTS consent_entries_append_only_update;
+CREATE TRIGGER consent_entries_append_only_update
 BEFORE UPDATE ON consent_entries
 WHEN NOT (
   OLD.redacted = 0 AND NEW.redacted = 1
@@ -120,6 +156,7 @@ WHEN NOT (
   AND NEW.content_hash = OLD.content_hash AND NEW.prev_hash = OLD.prev_hash AND NEW.hash = OLD.hash
   AND NEW.purpose IS NULL AND NEW.action IS NULL AND NEW.recorded_at IS NULL
   AND NEW.policy_version IS NULL AND NEW.source IS NULL
+  AND NEW.occurred_at IS NULL AND NEW.sequence IS NULL AND NEW.event_ref IS OLD.event_ref
 )
 BEGIN SELECT RAISE(ABORT, 'consent ledger is append-only (only erasure redaction is allowed)'); END;
 `;
@@ -137,6 +174,9 @@ function rowToEntry(r: Row): LedgerEntry {
           recordedAt: r.recorded_at,
           ...(r.policy_version !== null ? { policyVersion: r.policy_version } : {}),
           ...(r.source !== null ? { source: r.source } : {}),
+          ...(r.occurred_at != null ? { occurredAt: r.occurred_at } : {}),
+          ...(r.sequence != null ? { sequence: r.sequence } : {}),
+          ...(r.event_ref != null ? { eventRef: r.event_ref } : {}),
         };
   return {
     seq: r.seq,
@@ -148,29 +188,128 @@ function rowToEntry(r: Row): LedgerEntry {
   };
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The day, when a decision has no hour. Entries written before the ledger knew days hold them as
+ * midnight UTC, which nobody's clock hits by chance, so they are read the same way.
+ */
+function dayOnly(occurredAt: string): string | undefined {
+  if (DAY.test(occurredAt)) return occurredAt;
+  return occurredAt.endsWith('T00:00:00.000Z') ? occurredAt.slice(0, 10) : undefined;
+}
+
+/** Where a decision stands in time: the Polish day, then the moment within it. */
+function position(e: EntryContent): [day: string, moment: number] {
+  const time = e.occurredAt ?? e.recordedAt;
+  const day = e.occurredAt === undefined ? undefined : dayOnly(e.occurredAt);
+  if (day !== undefined) return [day, e.action === 'granted' ? -Infinity : Infinity];
+  return [dateInZone(time), Date.parse(time)];
+}
+
+/** Whether a decision of this time may have been made by then. A day counts as its beginning. */
+const notAfter = (occurredAt: string, time: string): boolean => {
+  const day = dayOnly(occurredAt);
+  return day !== undefined ? day <= dateInZone(time) : Date.parse(occurredAt) <= Date.parse(time);
+};
+
+/**
+ * Whether `next`, which was recorded later, was also decided later. Two entries without a time of
+ * their own keep the order of recording.
+ */
+function supersedes(next: EntryContent, held: EntryContent): boolean {
+  if (next.occurredAt === undefined && held.occurredAt === undefined) return true;
+  // Nobody knows when this consent was given, only when it was written down: an import, or a clock
+  // that differs from that of the source. The person has withdrawn, so no consent is assumed.
+  if (next.action === 'withdrawn' && held.action === 'granted' && held.occurredAt === undefined)
+    return true;
+  const [day, moment] = position(next);
+  const [heldDay, heldMoment] = position(held);
+  if (day !== heldDay) return day > heldDay;
+  if (moment !== heldMoment) return moment > heldMoment;
+  if (next.sequence !== undefined && held.sequence !== undefined && next.sequence !== held.sequence)
+    return next.sequence > held.sequence;
+  return next.action === 'withdrawn'; // nobody can tell, so no consent is assumed
+}
+
 function foldStatus(
   subject: string,
   entries: readonly { content: EntryContent | null }[],
+  aliases: readonly string[] = [],
 ): SubjectStatus {
   const status: SubjectStatus = { subject, erased: false, purposes: {} };
+  const held = new Map<string, EntryContent>();
   for (const e of entries) {
     const c = e.content;
-    if (!c || c.subject !== subject) continue;
+    if (!c || (c.subject !== subject && !aliases.includes(c.subject))) continue;
     if (c.action === 'erased') {
       status.erased = true;
       status.erasedAt = c.recordedAt;
       status.purposes = {};
+      held.clear();
       continue;
     }
+    // Decided before the erasure and only delivered after it.
+    if (
+      c.occurredAt !== undefined &&
+      status.erasedAt !== undefined &&
+      notAfter(c.occurredAt, status.erasedAt)
+    )
+      continue;
     status.erased = false;
+    const before = held.get(c.purpose);
+    if (before && !supersedes(c, before)) continue;
+    held.set(c.purpose, c);
     status.purposes[c.purpose] = {
       granted: c.action === 'granted',
-      since: c.recordedAt,
+      since: c.occurredAt ?? c.recordedAt,
       ...(c.policyVersion !== undefined ? { policyVersion: c.policyVersion } : {}),
     };
   }
   if (!status.erased) delete status.erasedAt;
   return status;
+}
+
+/** Whether the calendar has this day: `Date` rolls 30 February over to 2 March. */
+const isDay = (day: string): boolean => {
+  const t = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().startsWith(day);
+};
+
+/** The time of a decision as it is stored. `new Date('01.12.2026')` would read January. */
+function decidedAt(said: Date | string | undefined, now: Date): string | undefined {
+  if (said === undefined) return undefined;
+  const time = new Date(said);
+  const day =
+    typeof said === 'string'
+      ? /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}.*)?$/.exec(said)?.[1]
+      : undefined;
+  const real = typeof said !== 'string' || (day !== undefined && isDay(day));
+  if (!real || Number.isNaN(time.getTime()))
+    throw new StonekeepError(
+      'CONFIG',
+      'occurredAt must be a Date, an ISO 8601 time or a day such as 2026-12-16',
+    );
+  // A clock that runs ahead must not win over decisions that are still to come.
+  if (typeof said === 'string' && DAY.test(said))
+    return said <= dateInZone(now.toISOString()) ? said : now.toISOString();
+  return new Date(Math.min(time.getTime(), now.getTime())).toISOString();
+}
+
+/**
+ * Open a SQLite file for reading without leaving `-wal` and `-shm` files next to it: work on a copy
+ * in memory. When another process has unsaved changes in a `-wal` file, the copy would miss them,
+ * so the file itself is opened read-only; its side files exist already in that case.
+ */
+function openWithoutTrace(path: string): Database.Database {
+  const wal = `${path}-wal`;
+  if (existsSync(wal) && statSync(wal).size > 0)
+    return new (loadSqlite())(path, { readonly: true, fileMustExist: true });
+  const bytes = readFileSync(path);
+  // Bytes 18 and 19 of the header select the journal mode. WAL needs side files, which a database
+  // in memory cannot have; 1 is the ordinary rollback journal.
+  if (bytes.length > 19) bytes.fill(1, 18, 20);
+  return new (loadSqlite())(bytes, { readonly: true });
 }
 
 export interface LedgerOptions {
@@ -193,6 +332,8 @@ export class ConsentLedger {
   private readonly db: Database.Database;
   private readonly subjectKey: string;
   private readonly headKey: string;
+  private readonly finishKey: string;
+  private readonly eventKey: string;
   private readonly now: () => Date;
 
   private constructor(db: Database.Database, options: LedgerOptions) {
@@ -205,13 +346,15 @@ export class ConsentLedger {
     this.db = db;
     this.subjectKey = hmacHex(options.secret, 'stonekeep/consent/subject/v1');
     this.headKey = hmacHex(options.secret, 'stonekeep/consent/head/v1');
+    this.finishKey = hmacHex(options.secret, 'stonekeep/consent/finish/v1');
+    this.eventKey = hmacHex(options.secret, 'stonekeep/consent/event/v1');
     this.now = options.now ?? (() => new Date());
     this.init(hmacHex(options.secret, 'stonekeep/consent/key-check/v1').slice(0, 16));
   }
 
   /** Open (and create if needed) a ledger file. Use `:memory:` for tests. */
   static open(path: string, options: LedgerOptions): ConsentLedger {
-    const db = new Database(path);
+    const db = new (loadSqlite())(path);
     try {
       db.pragma('journal_mode = WAL');
       db.pragma(`synchronous = ${options.synchronous === 'NORMAL' ? 'NORMAL' : 'FULL'}`);
@@ -219,6 +362,21 @@ export class ConsentLedger {
     } catch (error) {
       db.close();
       throw error;
+    }
+  }
+
+  /**
+   * Open an existing ledger for counting and status only (dry runs). Never creates the file and
+   * never writes to it; any attempt to record fails. The file must already be a ledger.
+   */
+  static openReadOnly(path: string, options: LedgerOptions): ConsentLedger {
+    const db = openWithoutTrace(path);
+    try {
+      return new ConsentLedger(db, options);
+    } catch (error) {
+      db.close();
+      if (error instanceof StonekeepError) throw error;
+      throw new StonekeepError('CONFIG', 'The consent ledger file is empty or not a ledger');
     }
   }
 
@@ -231,7 +389,25 @@ export class ConsentLedger {
   }
 
   private init(keyCheck: string): void {
+    if (this.db.readonly) {
+      const row = this.db
+        .prepare<[], { value: string }>("SELECT value FROM consent_meta WHERE key = 'key_check'")
+        .get();
+      if (row?.value !== keyCheck) {
+        throw new StonekeepError('SAFETY', 'The consent ledger secret does not match this ledger');
+      }
+      return;
+    }
     this.db.exec(SCHEMA);
+    this.db
+      .transaction(() => {
+        const known = this.columns();
+        for (const [name, type] of Object.entries(EVENT_COLUMNS))
+          if (!known.has(name))
+            this.db.exec(`ALTER TABLE consent_entries ADD COLUMN ${name} ${type}`);
+        this.db.exec(EVENT_SCHEMA);
+      })
+      .immediate();
     const meta = this.db.prepare<[string], { value: string }>(
       'SELECT value FROM consent_meta WHERE key = ?',
     );
@@ -250,15 +426,44 @@ export class ConsentLedger {
     }
   }
 
+  private columns(): ReadonlySet<string> {
+    const rows = this.db.prepare<[], { name: string }>('PRAGMA table_info(consent_entries)').all();
+    return new Set(rows.map((r) => r.name));
+  }
+
   private headMac(seq: number, hash: string): string {
     return hmacHex(this.headKey, canonicalJson({ ledger: 'stonekeep-consent', seq, hash }));
   }
 
-  /** Keyed pseudonym of a subject id (HMAC-SHA256, hex). */
+  /** Keyed pseudonym of a subject id (HMAC-SHA256, hex). All spellings of one UUID give one. */
   subjectRef(subjectId: string): string {
     if (subjectId.length === 0 || subjectId.length > 512)
       throw new StonekeepError('CONFIG', 'subject id must be 1-512 characters');
-    return hmacHex(this.subjectKey, subjectId);
+    return hmacHex(this.subjectKey, canonicalSubjectKey(subjectId));
+  }
+
+  /** `subjectRef` first, then the pseudonyms older versions gave to other spellings of the key. */
+  private refs(subjectId: string): [string, ...string[]] {
+    const subject = this.subjectRef(subjectId);
+    const others = sameKeySpellings(subjectId).map((key) => hmacHex(this.subjectKey, key));
+    return [subject, ...new Set(others.filter((ref) => ref !== subject))];
+  }
+
+  private rowsOf(refs: readonly string[], more = ''): Row[] {
+    return this.db
+      .prepare<string[], Row>(
+        `SELECT * FROM consent_entries WHERE subject IN (${refs.map(() => '?').join(', ')}) ${more} ORDER BY seq`,
+      )
+      .all(...refs);
+  }
+
+  /**
+   * Proof that a run with this context erased this subject although the ledger could not record it.
+   * It names nobody and fits no other subject or context.
+   */
+  finishCode(subjectId: string, context: string): string {
+    const subject = this.subjectRef(subjectId);
+    return hmacHex(this.finishKey, canonicalJson({ subject, context })).slice(0, 32);
   }
 
   private head(): { seq: number; hash: string; mac: string } {
@@ -287,8 +492,8 @@ export class ConsentLedger {
         const hash = chainHashOf(seq, head.hash, bodyHashOf(seq, full.subject, contentHash));
         this.db
           .prepare(
-            `INSERT INTO consent_entries (seq, subject, purpose, action, recorded_at, policy_version, source, content_hash, prev_hash, hash)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO consent_entries (seq, subject, purpose, action, recorded_at, policy_version, source, occurred_at, sequence, event_ref, content_hash, prev_hash, hash)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             seq,
@@ -298,6 +503,9 @@ export class ConsentLedger {
             full.recordedAt,
             full.policyVersion ?? null,
             full.source ?? null,
+            full.occurredAt ?? null,
+            full.sequence ?? null,
+            full.eventRef ?? null,
             contentHash,
             head.hash,
             hash,
@@ -317,7 +525,10 @@ export class ConsentLedger {
       .immediate();
   }
 
-  /** Record a consent decision. */
+  /**
+   * Record a consent decision. An event that is already in the ledger returns its entry. An event
+   * from before the erasure of the person is not stored and returns the entry of the erasure.
+   */
   record(input: RecordInput): LedgerEntry {
     if (!PURPOSE.test(input.purpose))
       throw new StonekeepError(
@@ -335,14 +546,56 @@ export class ConsentLedger {
       if (v !== undefined && !TOKEN.test(v))
         throw new StonekeepError('CONFIG', `${k} must match ${TOKEN.source}`);
     }
-    return this.append({
-      subject: this.subjectRef(input.subject),
-      purpose: input.purpose,
-      action: input.action,
-      recordedAt: this.now().toISOString(),
-      ...(input.policyVersion !== undefined ? { policyVersion: input.policyVersion } : {}),
-      ...(input.source !== undefined ? { source: input.source } : {}),
-    });
+    if (input.eventId !== undefined && !/^.{1,200}$/su.test(input.eventId))
+      throw new StonekeepError('CONFIG', 'The event id must have 1-200 characters');
+    if (input.sequence !== undefined && !Number.isSafeInteger(input.sequence))
+      throw new StonekeepError('CONFIG', 'sequence must be an integer');
+    const now = this.now();
+    const occurredAt = decidedAt(input.occurredAt, now);
+    const refs = this.refs(input.subject);
+    const [subject] = refs;
+    const eventRefs =
+      input.eventId === undefined
+        ? []
+        : refs.map((ref) =>
+            hmacHex(this.eventKey, canonicalJson([ref, input.purpose, input.eventId ?? ''])),
+          );
+    const [eventRef] = eventRefs;
+    return this.db
+      .transaction((): LedgerEntry => {
+        if (eventRefs.length > 0) {
+          const known = this.db
+            .prepare<string[], Row>(
+              `SELECT * FROM consent_entries WHERE event_ref IN (${eventRefs.map(() => '?').join(', ')}) LIMIT 1`,
+            )
+            .get(...eventRefs);
+          if (known) {
+            if (known.action !== null && known.action !== input.action)
+              throw new StonekeepError(
+                'SAFETY',
+                'This event id is already in the ledger with the opposite decision',
+              );
+            return rowToEntry(known);
+          }
+        }
+        if (occurredAt !== undefined) {
+          const erasure = this.rowsOf(refs, `AND action = 'erased'`).at(-1);
+          if (erasure?.recorded_at != null && notAfter(occurredAt, erasure.recorded_at))
+            return rowToEntry(erasure);
+        }
+        return this.append({
+          subject,
+          purpose: input.purpose,
+          action: input.action,
+          recordedAt: now.toISOString(),
+          ...(input.policyVersion !== undefined ? { policyVersion: input.policyVersion } : {}),
+          ...(input.source !== undefined ? { source: input.source } : {}),
+          ...(occurredAt !== undefined ? { occurredAt } : {}),
+          ...(input.sequence !== undefined ? { sequence: input.sequence } : {}),
+          ...(eventRef !== undefined ? { eventRef } : {}),
+        });
+      })
+      .immediate();
   }
 
   /**
@@ -355,45 +608,74 @@ export class ConsentLedger {
     subjectId: string,
     options: { source?: string } = {},
   ): { entry: LedgerEntry; redacted: number; alreadyErased: boolean } {
-    const subject = this.subjectRef(subjectId);
+    const refs = this.refs(subjectId);
+    const [subject] = refs;
     return this.db
       .transaction(() => {
-        const live = this.db
-          .prepare<[string], Row>(
-            'SELECT * FROM consent_entries WHERE subject = ? AND redacted = 0 ORDER BY seq',
-          )
-          .all(subject);
+        const live = this.rowsOf(refs, 'AND redacted = 0');
         const last = live.at(-1);
         if (last?.action === 'erased' && live.every((r) => r.action === 'erased')) {
           return { entry: rowToEntry(last), redacted: 0, alreadyErased: true };
         }
-        const entry = this.append({
-          subject,
-          purpose: '*',
-          action: 'erased',
-          recordedAt: this.now().toISOString(),
-          source: options.source ?? 'stonekeep-delete',
-        });
+        const recordedAt = this.now().toISOString();
+        const erase = (ref: string): LedgerEntry =>
+          this.append({
+            subject: ref,
+            purpose: '*',
+            action: 'erased',
+            recordedAt,
+            source: options.source ?? 'stonekeep-delete',
+          });
+        const entry = erase(subject);
+        // An entry may only be redacted when an erasure of its own pseudonym follows it.
+        for (const ref of refs.slice(1)) if (live.some((r) => r.subject === ref)) erase(ref);
         const redacted = this.db
           .prepare(
             `UPDATE consent_entries
-                SET redacted = 1, purpose = NULL, action = NULL, recorded_at = NULL, policy_version = NULL, source = NULL
-              WHERE subject = ? AND redacted = 0 AND seq < ?`,
+                SET redacted = 1, purpose = NULL, action = NULL, recorded_at = NULL, policy_version = NULL, source = NULL,
+                    occurred_at = NULL, sequence = NULL
+              WHERE subject IN (${refs.map(() => '?').join(', ')}) AND redacted = 0 AND seq < ?`,
           )
-          .run(subject, entry.seq).changes;
+          .run(...refs, entry.seq).changes;
         return { entry, redacted, alreadyErased: false };
       })
       .immediate();
   }
 
+  /**
+   * Whether the person gave or withdrew a consent after this moment. A decision of the same day
+   * without an hour counts as one, unless it was already recorded then.
+   */
+  hasEntriesAfter(subjectId: string, time: Date): boolean {
+    const moment = time.getTime();
+    return this.rowsOf(this.refs(subjectId), `AND redacted = 0 AND action <> 'erased'`).some(
+      ({ recorded_at: recorded, occurred_at: decided }) => {
+        if (recorded === null || Date.parse(recorded) <= moment) return false;
+        if (decided == null) return true;
+        const day = dayOnly(decided);
+        return day !== undefined
+          ? day >= dateInZone(time.toISOString())
+          : Date.parse(decided) > moment;
+      },
+    );
+  }
+
   /** Number of non-redacted entries for a subject (what an erasure would redact). */
   liveEntryCount(subjectId: string): number {
-    const row = this.db
-      .prepare<[string], { n: number }>(
-        `SELECT count(*) AS n FROM consent_entries WHERE subject = ? AND redacted = 0 AND action <> 'erased'`,
-      )
-      .get(this.subjectRef(subjectId));
-    return row?.n ?? 0;
+    return this.rowsOf(this.refs(subjectId), `AND redacted = 0 AND action <> 'erased'`).length;
+  }
+
+  /**
+   * Live entries under a key that differs only in letter case, spaces or leading zeros. They may
+   * belong to somebody else, so no erasure touches them.
+   */
+  similarEntryCount(subjectId: string): number {
+    const own = this.refs(subjectId);
+    const refs = similarKeys(subjectId)
+      .map((key) => this.subjectRef(key))
+      .filter((ref) => !own.includes(ref));
+    if (refs.length === 0) return 0;
+    return this.rowsOf([...new Set(refs)], `AND redacted = 0 AND action <> 'erased'`).length;
   }
 
   entries(): LedgerEntry[] {
@@ -405,11 +687,8 @@ export class ConsentLedger {
 
   /** Current consent state of a subject. */
   status(subjectId: string): SubjectStatus {
-    const subject = this.subjectRef(subjectId);
-    const rows = this.db
-      .prepare<[string], Row>('SELECT * FROM consent_entries WHERE subject = ? ORDER BY seq')
-      .all(subject);
-    return foldStatus(subject, rows.map(rowToEntry));
+    const [subject, ...aliases] = this.refs(subjectId);
+    return foldStatus(subject, this.rowsOf([subject, ...aliases]).map(rowToEntry), aliases);
   }
 
   /** Full verification: chain integrity from genesis plus the signed head. */
@@ -419,11 +698,14 @@ export class ConsentLedger {
     const errors = [...check.errors];
     // Redacted rows must stay empty (content written back into one would not be
     // covered by any hash), and live rows must have complete content.
+    const events = this.columns().has('occurred_at')
+      ? ' OR occurred_at IS NOT NULL OR sequence IS NOT NULL'
+      : '';
     const inconsistent = this.db
       .prepare<[], { seq: number }>(
         `SELECT seq FROM consent_entries
           WHERE (redacted = 1 AND (purpose IS NOT NULL OR action IS NOT NULL OR recorded_at IS NOT NULL
-                                   OR policy_version IS NOT NULL OR source IS NOT NULL))
+                                   OR policy_version IS NOT NULL OR source IS NOT NULL${events}))
              OR (redacted = 0 AND (purpose IS NULL OR action IS NULL OR recorded_at IS NULL))
           ORDER BY seq`,
       )
@@ -466,14 +748,12 @@ export class ConsentLedger {
         `Consent ledger failed verification; not exporting evidence:\n  - ${verification.errors.join('\n  - ')}`,
       );
     }
-    const subject = this.subjectRef(subjectId);
+    const refs = this.refs(subjectId);
+    const [subject] = refs;
     const head = this.head();
-    const first =
-      this.db
-        .prepare<[string], { seq: number }>(
-          'SELECT min(seq) AS seq FROM consent_entries WHERE subject = ?',
-        )
-        .get(subject)?.seq ?? null;
+    const own = this.rowsOf(refs);
+    const first = own[0]?.seq ?? null;
+    const aliases = refs.filter((ref) => ref !== subject && own.some((r) => r.subject === ref));
     const rows =
       first === null
         ? []
@@ -497,12 +777,13 @@ export class ConsentLedger {
           bodyHash: bodyHashOf(e.seq, e.subject, e.contentHash),
           hash: e.hash,
         };
-        return e.content && e.subject === subject
+        return e.content && (e.subject === subject || aliases.includes(e.subject))
           ? { ...base, content: e.content }
           : { ...base, redacted: true };
       }),
       head,
-      status: foldStatus(subject, entries),
+      ...(aliases.length > 0 ? { alsoStoredAs: aliases } : {}),
+      status: foldStatus(subject, entries, aliases),
     };
   }
 
@@ -531,8 +812,12 @@ export function verifyEvidence(segment: EvidenceSegment): { valid: boolean; erro
     content: e.content ?? null,
   }));
   errors.push(...verifyChain(entries, segment.anchor).errors);
+  const aliases: unknown = segment.alsoStoredAs ?? [];
+  const also = Array.isArray(aliases)
+    ? aliases.filter((a): a is string => typeof a === 'string')
+    : [];
   for (const e of segment.entries) {
-    if (e.content && e.content.subject !== segment.subject)
+    if (e.content && ![segment.subject, ...also].includes(e.content.subject))
       errors.push(`seq ${e.seq}: disclosed entry belongs to another subject`);
     if (!e.content && e.redacted !== true)
       errors.push(`seq ${e.seq}: entry has neither content nor the hidden marker`);
@@ -541,7 +826,7 @@ export function verifyEvidence(segment: EvidenceSegment): { valid: boolean; erro
   const end = last ? { seq: last.seq, hash: last.hash } : segment.anchor;
   if (end.seq !== segment.head.seq || end.hash !== segment.head.hash)
     errors.push('segment does not end at the ledger head');
-  const recomputed = foldStatus(segment.subject, entries);
+  const recomputed = foldStatus(segment.subject, entries, also);
   if (canonicalJson(recomputed) !== canonicalJson(segment.status))
     errors.push('status summary does not match the entries');
   return { valid: errors.length === 0, errors };

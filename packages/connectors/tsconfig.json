@@ -5,8 +5,12 @@
     "paths": {
       "@stonekeep/core": ["../core/src/index.ts"],
       "@stonekeep/core/engine": ["../core/src/engine/index.ts"],
+      "@stonekeep/core/scan": ["../core/src/scan-entry.ts"],
+      "@stonekeep/core/connector-config": ["../core/src/engine/config.ts"],
+      "@stonekeep/core/retention": ["../core/src/retention/index.ts"],
+      "@stonekeep/core/recovery": ["../core/src/recovery/index.ts"],
       "@stonekeep/core/consent": ["../core/src/consent/index.ts"]
     }
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "templates"]
 }

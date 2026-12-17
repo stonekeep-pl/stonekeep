@@ -1,0 +1,83 @@
+/* One case is one joint that is still open: the report is the paper between two broken edges. The slab on the right lets light through in one place
+   for every step that still waits; below the steps it closes: done lies smooth in the light, what stays stands in the stone, what nobody checked is unlit. */
+/* first screen: what is this, what state, what next */
+.hero,.rzedy h2,.rzedy>.mala,.zrobiono{position:relative;z-index:3;padding:0 calc(var(--p) + .9rem) 0 var(--x)}
+.hero{padding-top:.6rem}
+h1{margin:.1rem 0 .7rem}
+.sklep{display:block;font-size:1.2rem;line-height:1.3;font-weight:400;letter-spacing:0;color:var(--blada)}
+.otwarta{display:block;font-size:min(10.8vw,4.6rem);line-height:1;font-weight:370;letter-spacing:-.02em;font-variant-ligatures:none;margin-top:.12em}
+.czeka{display:inline-block;width:.5em;height:.715em;margin-right:.2em;vertical-align:baseline;fill:#20201e}
+.czeka-s{fill:var(--limonka)}
+.wstep{font-size:1.25rem;line-height:1.35}
+.uczciwie{max-width:34rem;font-size:1rem;line-height:1.45;color:var(--blada);margin-top:.7rem}
+/* the four steps: each lies in the light of its own joint */
+.rzedy{padding:1.8rem 0 2.2rem}
+.rzedy h2{font-size:1.15rem;line-height:1.3;letter-spacing:0}
+.rzedy ol{display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;margin-top:.8rem}
+.w{position:relative;padding:1.1rem calc(var(--p) + 1.1rem) 1.1rem var(--x)}
+.w::before{content:'';position:absolute;z-index:0;inset:0 calc(var(--p)*.2) 0 0;background:linear-gradient(270deg,#fffaf0,#faf5ea 45%,#f1ecdf 80%,#e9e3d700);clip-path:polygon(0 0,100% 10%,100% 90%,0 100%)}
+.w::after{content:'';position:absolute;z-index:2;right:calc(var(--p) - var(--lip)*.8);top:50%;width:calc(var(--lip)*1.1);height:9rem;translate:0 -50%;background:radial-gradient(closest-side,#fff1d4d9,#fff1d400);mix-blend-mode:overlay;pointer-events:none}
+.w>:not(svg){position:relative;z-index:3}
+.dlaczego{font-weight:500;font-size:1.12rem;line-height:1.32;padding-left:1.7rem;position:relative}
+.n{position:absolute;left:0;font-weight:400}
+.kroki{display:grid;gap:.45rem;margin-top:.4rem;padding-left:1.7rem}
+.kroki li{line-height:1.42}
+.kroki .o{font-weight:600}.kroki .d{white-space:nowrap}
+.pelne{margin-top:.35rem;padding-left:1.7rem;font-size:max(17px,.97rem);color:var(--blada)}
+.pelne summary{cursor:pointer;width:max-content;max-width:100%}.pelne ul{list-style:disc;padding-left:1.2rem;margin-top:.3rem}
+/* closed / standing / unlit */
+.pozycje{display:grid;gap:1rem}
+.dwie h2,.niesprawdzono h2{font-size:clamp(1.7rem,2.55vw,3.2rem);font-weight:400;margin-bottom:1rem}
+.pozycje h3{font-size:1rem;line-height:1.5;letter-spacing:0;font-weight:400;color:var(--blada)}
+.pozycje li{position:relative;padding:.15rem 0 .35rem 1.15rem;line-height:1.4}.spoina{position:absolute;left:-.1rem;top:.35rem;bottom:.45rem;width:.7rem;height:calc(100% - .8rem);fill:var(--tusz)}.swieci{fill:#fff3d6}.pozycje b{font-weight:500;font-size:1.1rem}.pozycje li span{display:block}
+.zrobiono{padding-block:1.6rem max(5.5rem,21vw)}
+.zostalo,.niesprawdzono{position:relative;z-index:2;color:var(--kreda);background:#2a2a28;padding:3.2rem var(--x) 3rem}
+.zostalo h3{color:#c2bdb0}.zostalo>*{position:relative;z-index:1}
+.zostalo::after{content:'';position:absolute;pointer-events:none;left:0;right:0;bottom:calc(100% - 1rem - 5vw);height:24vw;background:var(--lezy) 0 0/100% 100%;transform:scaleY(-1)}
+.niesprawdzono{background:none;padding-top:4.9rem;margin-top:-2.2rem}
+.niesprawdzono::before{content:'';position:absolute;z-index:-1;inset:0;background:linear-gradient(#0b0b0a 1.3rem,#0b0b0a00 3rem),#1a1a19 url(kadry/skala.webp) 50% 0/cover;clip-path:polygon(0 0,2.8% .1rem,9.3% .4rem,12.8% .3rem,20% .7rem,26.9% 1.2rem,31.4% 1.1rem,37.2% 1.6rem,51.7% 1.75rem,56.5% 2rem,64.8% 1.4rem,71.1% 1.55rem,79.3% .9rem,85.5% 1.15rem,93.1% 1rem,100% 1.1rem,100% 100%,0 100%)}
+.niesprawdzono li{padding-left:1.1rem;position:relative;margin:.35rem 0}.niesprawdzono li::before{content:'';position:absolute;left:0;top:.66em;width:.4rem;height:1.5px;background:currentColor}
+.niesprawdzono .mala{color:#c2bdb0}
+.niesprawdzono .linki{display:flex;flex-wrap:wrap;gap:.6rem 1.8rem;margin-top:1.4rem}
+:is(.zostalo,.niesprawdzono) :focus-visible{outline-color:var(--kreda)}
+/* the paper goes on */
+.koniec{position:relative;z-index:3;padding:30vw 0 4rem}
+.koniec>div{padding:0 calc(var(--p) + .9rem) 0 var(--x)}
+.koniec::before{content:'';position:absolute;right:0;left:0;top:calc(-1rem - 5vw);height:24vw;background:var(--lezy) 100% 0/100% 100%}
+.koniec h2{font-weight:400}.koniec .p{margin-bottom:1.6rem}
+@media (min-width:40em) and (max-width:63.99em){.otwarta{font-size:9vw}.kroki li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,5fr) max-content;gap:1rem;align-items:baseline}}
+@media (min-width:64em){
+.sprawa{display:grid;grid-template-columns:minmax(0,36.5fr) minmax(0,32.5fr) minmax(0,31fr);grid-template-rows:auto auto auto}
+.hero,.rzedy{grid-column:1/-1}.dwie{display:contents}
+.hero{display:flex;flex-wrap:wrap;gap:.4rem 3rem;align-items:center;padding:min(.9vw,1.4svh) calc(var(--p) + 2rem) 0 var(--x)}
+.hero>.kicker,.hero>h1{flex:0 0 100%;margin:0}
+.sklep{font-size:1.5rem}.otwarta{font-size:min(7.69vw,15.4svh);margin:.02em 0 .04em -.02em}
+.wstep{font-size:min(1.4vw,2.8svh);font-size:max(1.2rem,min(1.4vw,2.8svh))}.uczciwie{margin:0;font-size:1rem;flex:1 1 19rem}
+.rzedy{padding:min(1.2vw,2.2svh) calc(var(--p) + 1.6rem) 5.2vw var(--x);display:flex;flex-wrap:wrap;align-items:baseline;column-gap:1.3rem}
+.rzedy h2,.rzedy>.mala{padding:0;margin:0}.rzedy h2{font-size:1.06rem}.rzedy ol{flex:0 0 100vw;margin-left:calc(-1*var(--x));gap:.3rem;margin-top:.5rem}
+.w{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8.4fr);grid-template-rows:auto auto;gap:.1rem 1.8rem;align-content:center;padding:.55rem calc(var(--p) + 2.6vw) .75rem var(--x)}
+.w::before{inset:0 calc(var(--p) - 8vw) 0 0;clip-path:polygon(0 0,100% 20%,100% 80%,0 100%);background:linear-gradient(270deg,#fffaf0,#fffaf0 8%,#faf5ea 44%,#f0eadd 74%,#e6e0d400 98%)}
+.w::after{right:calc(var(--p) - 8vw);width:7vw;height:11rem}
+.fuga{width:calc(var(--p) + .3vw);height:5.6rem}
+.w:has(.kroki li+li){padding-block:1.1rem}
+.dlaczego{font-size:1.07rem;line-height:1.28;align-self:end}
+.kroki{grid-column:2;grid-row:1/3;margin:0;padding:0;align-self:center}
+.kroki li{display:grid;grid-template-columns:minmax(min-content,3.1fr) minmax(0,5.6fr) max-content;gap:1.1rem;align-items:baseline;font-size:1rem;line-height:1.3}
+.pelne{margin:0;font-size:max(17px,.95rem);align-self:start}
+.zrobiono{padding:3.2vw 2rem 5vw var(--x)}
+.zostalo{padding:3.2vw 2.4vw 4vw 5.4vw}
+.zostalo::after{display:none}
+.zostalo,.niesprawdzono{background:none;grid-row:3}.zrobiono{grid-row:3;grid-column:1}.zostalo{grid-column:2}.niesprawdzono{grid-column:3}.niesprawdzono::before{display:none}
+.blok{grid-column:2/4;grid-row:3;position:relative;z-index:2;margin:-7.2vw 0 -7.2vw -2.6vw}
+.blok i:nth-child(2){inset:7vw 0 7vw 35.1vw;background:linear-gradient(90deg,#0b0b0a,#0b0b0a00 1.6vw),#1a1a19 url(kadry/skala.webp) 50% 0/cover;clip-path:polygon(1.1vw 0,.9vw 12.8%,.3vw 26.9%,.4vw 31.4%,0 37.2%,0 56.5%,.5vw 64.8%,.3vw 71.1%,.8vw 79.3%,.6vw 85.5%,.7vw 100%,100% 100%,100% 0)}
+.niesprawdzono{margin:0;padding:3.2vw var(--m) 4vw 3.4vw}
+.koniec{grid-column:1/-1;padding:8vw 0 5rem}.koniec::before{display:none}
+}
+@media (max-width:39.99em){.fuga{height:3.4rem}.kroki li>*{display:inline}.kroki .k::before{content:': '}.kroki .d{display:block;white-space:normal}.plyta>a{white-space:normal;text-align:center}}
+@media (prefers-reduced-motion:no-preference){@keyframes swiatlo{from{opacity:.4}}.w::before,.w::after,.fuga{animation:swiatlo .42s ease-out backwards}.w,.w::before,.w::after,.fuga{animation-delay:calc(.12s + var(--i,0)*.08s)}.w:nth-child(2){--i:1}.w:nth-child(3){--i:2}.w:nth-child(4){--i:3}}
+@media (forced-colors:active){.w::before,.w::after,.zostalo::after,.koniec::before{display:none!important}.niesprawdzono{background-image:none}.zostalo,.niesprawdzono,.zostalo h3,.niesprawdzono .mala{background:Canvas;color:CanvasText}.niesprawdzono::before{display:none}.w{border-top:1px solid}}
+@media print{body{font-size:10.5pt}.hero,.rzedy,.rzedy h2,.rzedy>.mala,.w,.zrobiono,.zostalo,.niesprawdzono,.koniec,.koniec>div{padding-left:0;padding-right:0}
+.otwarta{font-size:30pt}.czeka{fill:#000}.czeka-s{fill:#fff}.w::before,.w::after,.zostalo::after,.niesprawdzono::before,.koniec{display:none}
+.zostalo,.niesprawdzono{background:none;color:#000;margin:0;padding-block:1rem}.zrobiono{padding-block:1rem}:is(.zostalo,.niesprawdzono) :is(h3,.mala){color:#333}.swieci{fill:#000}
+.w{border-top:.5pt solid #000;break-inside:avoid;padding-block:.5rem}.rzedy{padding-block:1rem 0}.pozycje>div,li{break-inside:avoid}h2{break-after:avoid}
+.pelne::details-content{content-visibility:visible;block-size:auto}}

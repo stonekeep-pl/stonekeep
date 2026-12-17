@@ -1,0 +1,16 @@
+{
+  "klient1": [
+    "Teodozja Krzemieniecka",
+    "teodozja.krzemieniecka@example.test",
+    "+48 000 000 191",
+    "ul. Fikcyjna 13/7, 00-001 Wymyślin",
+    "6000000010"
+  ],
+  "klient2": [
+    "Wiktoria Pietruszka-Lasek",
+    "wiktoria.pietruszka@example.test",
+    "+48 000 000 292",
+    "ul. Nieistniejąca 4, 00-002 Nigdzieniec",
+    "2000000002"
+  ]
+}

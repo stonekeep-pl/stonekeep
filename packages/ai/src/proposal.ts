@@ -1,4 +1,4 @@
-import { MASK_STRATEGIES } from '@stonekeep/core/engine';
+import { MASK_STRATEGIES } from '@stonekeep/core/connector-config';
 import { z } from 'zod/v4';
 
 /**

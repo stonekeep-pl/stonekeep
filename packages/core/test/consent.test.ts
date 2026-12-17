@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -84,6 +84,45 @@ describe('ConsentLedger', () => {
     });
     expect(ledger.verify()).toMatchObject({ valid: true, entries: 5, headSeq: 5 });
     ledger.close();
+  });
+
+  it('opens read-only without creating or changing anything', () => {
+    expect(() => ConsentLedger.openReadOnly(path, { secret: SECRET })).toThrow();
+    expect(existsSync(path)).toBe(false);
+
+    const ledger = open();
+    seed(ledger);
+    ledger.close();
+    const before = readFileSync(path);
+    const filesBefore = readdirSync(dir).sort();
+    const ro = ConsentLedger.openReadOnly(path, { secret: SECRET, now });
+    expect(ro.liveEntryCount('alice@example.com')).toBe(3);
+    expect(() => ro.recordErasure('alice@example.com')).toThrow();
+    expect(ro.liveEntryCount('alice@example.com')).toBe(3);
+    ro.close();
+    expect(readFileSync(path).equals(before)).toBe(true);
+    expect(readdirSync(dir).sort()).toEqual(filesBefore); // no -wal or -shm left behind
+    expect(() => ConsentLedger.openReadOnly(path, { secret: `${SECRET}-other` })).toThrow(
+      /does not match/,
+    );
+  });
+
+  it('read-only: sees changes another process has not checkpointed yet', () => {
+    const writer = open();
+    seed(writer); // still open: the entries are in the -wal file
+    const ro = ConsentLedger.openReadOnly(path, { secret: SECRET, now });
+    expect(ro.liveEntryCount('alice@example.com')).toBe(3);
+    ro.close();
+    writer.close();
+  });
+
+  it('read-only: an empty or foreign file is a clear error', () => {
+    for (const content of ['', 'not a database at all, just some text']) {
+      writeFileSync(path, content);
+      expect(() => ConsentLedger.openReadOnly(path, { secret: SECRET })).toThrow(
+        /empty or not a ledger|not a database/,
+      );
+    }
   });
 
   it('never stores raw subject ids (only HMACs)', () => {

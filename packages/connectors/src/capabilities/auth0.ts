@@ -1,0 +1,138 @@
+import type { PluginCapabilities } from '../capabilities.js';
+
+/** Based on the Management API v2 pages listed in `docs`; the mock in test/fakes.ts is the only run. */
+export const auth0Capabilities: PluginCapabilities = {
+  version: 1,
+  labelPl: 'Auth0',
+  resources: [
+    {
+      resource: 'user',
+      labelPl: 'Profil użytkownika',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Po numerze konta lub e-mailu. Szukanie po e-mailu nie dowodzi, że to wszystkie konta.',
+        },
+        erase: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Usuwa profil bez cofnięcia. Anonimizacja też usuwa.',
+        },
+        confirm: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Po usunięciu nie sprawdzamy wyniku.',
+        },
+      },
+    },
+    {
+      resource: 'other_user',
+      labelPl: 'Inne konta z tym samym adresem e-mail',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Na przykład konto z logowaniem przez Google. Stonekeep podaje, ile ich jest, i nie usuwa ich bez potwierdzenia człowieka.',
+        },
+      },
+    },
+    {
+      resource: 'log',
+      labelPl: 'Dzienniki zdarzeń (logi)',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Auth0 pozwala odczytać logi, ale Stonekeep ich nie sprawdza.',
+        },
+        erase: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'W dokumentacji nie znaleźliśmy usuwania logów.',
+        },
+        manual: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Okres przechowywania logów sprawdź w panelu Auth0.',
+        },
+      },
+    },
+    {
+      resource: 'session',
+      labelPl: 'Sesje i tokeny odświeżania',
+      operations: {
+        search: { api: 'unknown', implemented: false, verified: 'none' },
+        erase: {
+          api: 'documented',
+          implemented: false,
+          verified: 'none',
+          notePl:
+            'Auth0 pozwala usunąć sesje użytkownika, ale Stonekeep tego nie robi. Usunięcie profilu nie jest tu potwierdzone jako koniec sesji.',
+        },
+      },
+    },
+    {
+      resource: 'organization_member',
+      labelPl: 'Członkostwo w organizacjach',
+      operations: {
+        search: { api: 'unknown', implemented: false, verified: 'none' },
+        erase: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Nie wiemy, czy członkostwa znikają razem z profilem.',
+        },
+      },
+    },
+  ],
+  matching: [
+    {
+      field: 'userId',
+      trust: 'exact',
+      notePl: 'Numer konta nadany przez Auth0, np. auth0|abc. Trafienie jest pewne.',
+    },
+    {
+      field: 'email',
+      trust: 'probable',
+      notePl:
+        'Auth0 rozróżnia wielkość liter w adresie, a na małe litery zamienia go tylko przy logowaniu hasłem. Jakieś konto mogło zostać pominięte.',
+    },
+  ],
+  permissions: ['read:users', 'delete:users'],
+  dryRun: 'reads_only',
+  docs: [
+    {
+      url: 'https://auth0.com/docs/api/management/v2/users/delete-users-by-id',
+      checkedOn: '2026-12-17',
+    },
+    {
+      url: 'https://auth0.com/docs/api/management/v2/users-by-email/get-users-by-email',
+      checkedOn: '2026-12-15',
+    },
+    {
+      url: 'https://auth0.com/docs/api/management/v2/users/delete-sessions-for-user',
+      checkedOn: '2026-12-15',
+    },
+    { url: 'https://auth0.com/docs/api/management/v2/logs/get-logs', checkedOn: '2026-12-15' },
+    {
+      url: 'https://auth0.com/docs/api/management/v2/organizations/get-organization-member-roles',
+      checkedOn: '2026-12-15',
+    },
+  ],
+  limitsPl: [
+    'Sprawdzone tylko na lokalnej atrapie, nie na prawdziwym Auth0.',
+    'Logi, sesje, tokeny odświeżania i członkostwa w organizacjach nie są sprawdzane ani usuwane.',
+    'Usunięcie profilu jest nieodwracalne.',
+  ],
+  gdprRole: 'to_be_assessed',
+};

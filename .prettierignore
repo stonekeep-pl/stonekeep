@@ -7,3 +7,24 @@ fixtures
 SKILL.md
 packages/ui/test-results
 packages/server/ui
+
+# Generated table: formatting it would look like drift
+packages/docs/integracje.md
+
+# Written by the demo; the report manifest lists checksums of these bytes
+packages/site/przyklad
+
+# Built by packages/site/podglad/buduj.mjs: its CSP holds the checksum of these bytes
+packages/site/podglad.html
+
+# Sketches of the redesign, not part of the build
+packages/site/artboard
+
+# Written by the owner
+CLAUDE.md
+MASTER-AWS.md
+packages/site/test/makieta
+
+# The site is written in its own source (living-monolith) with its own layout; CSP hashes and the copy
+# tests read these bytes, and the next transfer would overwrite a reformat
+packages/site

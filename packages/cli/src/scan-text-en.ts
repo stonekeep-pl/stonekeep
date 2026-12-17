@@ -1,0 +1,61 @@
+import type { ScanTexts } from './scan-text-pl.js';
+
+const quoted = (words: readonly string[], open: string, close: string): string =>
+  `${open}${words.join(' ')}${close}`;
+export const EN: ScanTexts = {
+  scanned: (files, all, found) =>
+    `Stonekeep scan: ${files} files, ${all} schema fields, ${found} personal data fields`,
+  wrote: (file) => `Wrote ${file}`,
+  dryRun: 'Dry run: datamap not written.',
+  disclaimer:
+    'Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.',
+  ok: (found, files) =>
+    `OK    Stonekeep check: ${found} personal data fields detected, all mapped (${files} files scanned)`,
+  unmapped: (n) => `FAIL  Stonekeep check: ${n} unmapped personal data field${n === 1 ? '' : 's'}`,
+  resolve:
+    '\nTo resolve, either:\n' +
+    '  - run `stonekeep scan` and commit the updated stonekeep-datamap.json (reviewers then see the new PII in the diff), or\n' +
+    '  - add an entry under "overrides" in stonekeep.config.json (set "category", or "ignore": true if it is not personal data).\n',
+  what: (place) => place.what,
+  because: (r) => {
+    const context =
+      r.context === 'table'
+        ? ', and the table is about people'
+        : r.context === 'fields'
+          ? ', and other columns of the table describe a person'
+          : '';
+    switch (r.by) {
+      case 'decision':
+        return 'a person decided it in stonekeep.config.json';
+      case 'format':
+        return `its declared format is ${quoted(r.words, '"', '"')}`;
+      case 'type':
+        return `its type is ${quoted(r.words, '"', '"')}${context}`;
+      case 'comment':
+        return `the comment in the schema says so${context}`;
+      default:
+        return `its name says ${quoted(r.words, '"', '"')}${context}`;
+    }
+  },
+  probable: (n) =>
+    `Probable: ${n}. Recognised by name, type or format. Nobody has confirmed them yet.`,
+  confirmed: (n) => `Confirmed by a person: ${n} (category set in stonekeep.config.json).`,
+  toCheck: (n) =>
+    `Look yourself: ${n} field${n === 1 ? '' : 's'} whose name does not settle it. Not counted as found, does not stop the check:`,
+  toCheckHow:
+    'Personal data? Set its "category" under "overrides" in stonekeep.config.json. Not personal? Set "ignore": true.',
+  why: {
+    free_text: 'free text, people may write personal data here',
+    unclear: 'the name can mean personal data, the table does not settle it',
+    unrecognised: 'not recognised, in a table about people',
+  },
+  maybe: (category) => ` (perhaps ${category})`,
+  notChecked: (n) =>
+    `Not checked: ${n} place${n === 1 ? '' : 's'} Stonekeep saw and could not read:`,
+  notCheckedHow:
+    'Personal data may be there. Look at these places yourself, or export the schema to SQL.',
+  more: (n) => `  ... and ${n} more (see --json)`,
+  notFound:
+    'A field that is not listed was not recognised as personal data in the files that were read. That is no proof that it holds none.',
+  category: (code) => code,
+};

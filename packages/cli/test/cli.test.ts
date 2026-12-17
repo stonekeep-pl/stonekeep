@@ -35,6 +35,16 @@ async function run(argv: string[], options: { cwd?: string; env?: Record<string,
 }
 
 describe('stonekeep scan', () => {
+  it('says in words that the folder does not exist or is a file', async () => {
+    const dir = copyFixture('prisma-app');
+    const missing = await run(['scan', join(dir, 'nie-ma'), '--dry-run']);
+    expect(missing.code).toBe(2);
+    expect(missing.stderr).toMatch(/Cannot read the folder .*nie-ma: it does not exist/);
+    const file = await run(['scan', join(dir, 'package.json'), '--dry-run']);
+    expect(file.code).toBe(2);
+    expect(file.stderr).toContain('it is not a folder');
+  });
+
   it('writes stonekeep-datamap.json with field, location, category and confidence', async () => {
     const dir = copyFixture('prisma-app');
     const { code, stdout } = await run(['scan', dir]);

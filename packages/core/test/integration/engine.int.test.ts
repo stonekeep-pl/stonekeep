@@ -138,31 +138,32 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
       });
     });
 
-    it('retains with an anonymous placeholder reference', async () => {
-      await sql(
-        url,
-        `INSERT INTO users (id, email, full_name) VALUES (999, 'deleted-user@stonekeep.invalid', 'Deleted user')`,
-      );
+    it('never hands a retained record to another row of the table of people', async () => {
       const yaml = baseYaml.replace(
         '      reference: null',
-        '      reference: { user_id: 999, order_id: null }',
+        '      reference: { user_id: 2, order_id: null }',
       );
-      await connector(yaml).delete('1', 'delete', { dryRun: false });
-      expect((await sql(url, 'SELECT user_id, order_id FROM invoices WHERE id = 100'))[0]).toEqual({
-        user_id: 999,
-        order_id: null,
-      });
+      await expect(connector(yaml).delete('1', 'delete', { dryRun: true })).rejects.toThrow(
+        /another row of "users"/,
+      );
     });
 
-    it('refuses a null reference for a NOT NULL link column before writing anything', async () => {
+    it('a retained record that may not be without a person keeps the row of the person', async () => {
       const yaml = baseYaml.replace(
         'tables:\n',
         'tables:\n  addresses:\n    retain:\n      reason: test\n      reference: null\n',
       );
-      await expect(connector(yaml).delete('1', 'delete', { dryRun: false })).rejects.toThrow(
-        /NOT NULL/,
-      );
+      const r = await connector(yaml).delete('1', 'delete', { dryRun: false });
+      expect(r.sideEffects).toContainEqual({
+        table: 'users',
+        cause: 'record_needs',
+        rows: 1,
+        columns: ['addresses.user_id'],
+      });
+      expect(r.steps.find((s) => s.table === 'users')?.remaining).toBe(1);
       expect(await count('users')).toBe(3);
+      expect(await count('addresses', 'user_id = 1')).toBeGreaterThan(0);
+      expect(await count('orders', 'user_id = 1')).toBe(0);
     });
 
     it('is idempotent: deleting twice does not throw and affects 0 rows', async () => {
@@ -178,9 +179,12 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
     });
 
     it('runs in one transaction: a failure rolls back every step', async () => {
-      // Excluding login_events leaves a NO ACTION FK on users.email in place -> the final DELETE fails.
-      const yaml = baseYaml.replace('tables:\n', 'tables:\n  login_events:\n    exclude: true\n');
-      const error = await connector(yaml)
+      // A key from another schema without ON DELETE: the last DELETE fails.
+      await sql(
+        url,
+        'CREATE SCHEMA crm; CREATE TABLE crm.n (user_id int REFERENCES public.users (id)); INSERT INTO crm.n VALUES (1)',
+      );
+      const error = await connector()
         .delete('1', 'delete', { dryRun: false })
         .catch((e: unknown) => e);
       expect(error).toBeInstanceOf(StonekeepError);
@@ -219,6 +223,7 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
         table: 'login_events',
         column: 'user_email',
         reason: 'foreign key column (updated via its parent)',
+        updatedByParent: true,
       });
       // Alice's rows no longer contain her data; other subjects are untouched.
       const aliceRows = await sql(

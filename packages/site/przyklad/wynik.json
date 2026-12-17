@@ -1,0 +1,132 @@
+{
+  "symulacja": true,
+  "kroki": [
+    {
+      "id": "pr-pesel",
+      "tytul": "Programista dodaje numer PESEL",
+      "polecenie": "stonekeep scan",
+      "kod": 0,
+      "wynik": "W mapie danych pojawiło się pole users.numer_pesel. Nikt nie zapisał, po co sklep go potrzebuje."
+    },
+    {
+      "id": "blokada",
+      "tytul": "Kontrola zatrzymuje zmianę",
+      "polecenie": "stonekeep check --base main",
+      "kod": 1,
+      "wynik": "Zmiana nie przejdzie, dopóki ktoś nie poda celu i właściciela pola albo go nie usunie.",
+      "pytanie": "Po co sklepowi numer PESEL klienta?"
+    },
+    {
+      "id": "poprawka",
+      "tytul": "Pole okazało się niepotrzebne i znika",
+      "polecenie": "stonekeep check --base main",
+      "kod": 0,
+      "wynik": "Sklep nie zacznie zbierać numerów PESEL. Kontrola przechodzi."
+    },
+    {
+      "id": "plan-usuniecia",
+      "tytul": "Klient prosi o usunięcie profilu, sklep ogląda plan",
+      "polecenie": "stonekeep delete --subject-env KLIENT --json",
+      "kod": 0,
+      "wynik": "Próba na sucho, nic nie zmieniono. Plan obejmuje: baza sklepu, PayU, Przelewy24."
+    },
+    {
+      "id": "retencja",
+      "tytul": "Plan oddziela faktury od profilu",
+      "polecenie": "stonekeep retention plan --rules retencja/reguly.yaml --facts retencja/fakty.yaml --request --json",
+      "kod": 0,
+      "wynik": "Fakturę według reguł sklepu trzeba zachować do 2030-12-31, zapis na newsletter można usunąć. Reguły w tym przykładzie są zmyślone i nie są poradą prawną.",
+      "pytanie": "Kto w sklepie potwierdza, jak długo przechowuje się faktury?"
+    },
+    {
+      "id": "wykonanie",
+      "tytul": "Usunięcie wykonane, wniosek nadal otwarty",
+      "polecenie": "stonekeep delete --subject-env KLIENT --apply -o wykonanie.json",
+      "kod": 0,
+      "wynik": "Z bazy zniknęły profil i zapis na newsletter, a z PayU zapisane karty: 2. Faktura została bez zmian. W Przelewy24 ktoś musi to zrobić ręcznie.",
+      "pytanie": "Kto wyśle prośbę do Przelewy24 i zapisze potwierdzenie?"
+    },
+    {
+      "id": "raport",
+      "tytul": "Właściciel dostaje raport z otwartym krokiem",
+      "polecenie": "stonekeep report create … --demonstration",
+      "kod": 0,
+      "wynik": "Raport wymienia zadania do zrobienia: 8, w tym ręczny krok w Przelewy24. Dopóki są otwarte, sprawy nie wolno zamknąć."
+    }
+  ],
+  "czasy": {
+    "pierwszyWynikMs": 2813,
+    "razemMs": 10224
+  },
+  "raport": {
+    "folder": "raport",
+    "sumaManifestu": "90e38e94b4cd7f0a57a26a94867ac980f533582dc4de325b98968fb876f5e1e2",
+    "stan": "simulation",
+    "otwarteZadania": [
+      {
+        "text": "Zdecyduj, czy i na jakiej podstawie dane zostają: zamówienia (PayU)",
+        "owner": "administrator danych"
+      },
+      {
+        "text": "Wykonaj ręcznie i zapisz dowód: transakcje (Przelewy24)",
+        "owner": "osoba prowadząca sprawę"
+      },
+      {
+        "text": "Wykonaj ręcznie i zapisz dowód: Aliasy BLIK (Przelewy24)",
+        "owner": "osoba prowadząca sprawę"
+      },
+      {
+        "text": "Sprawa: Usuń dane według zatwierdzonego planu i sprawdź wynik",
+        "owner": "osoba techniczna"
+      },
+      {
+        "text": "Sprawa: Powiadom odbiorców, chyba że to niemożliwe lub wymaga niewspółmiernie dużego wysiłku",
+        "owner": "osoba prowadząca sprawę"
+      },
+      {
+        "text": "Sprawa: Odpowiedz osobie: co zrobiono, czego odmówiono i dlaczego",
+        "owner": "osoba prowadząca sprawę"
+      },
+      {
+        "text": "Sprawa: Zostaw w aktach sprawy dowód wykonania, a kopie danych usuń",
+        "owner": "osoba techniczna"
+      },
+      {
+        "text": "Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu",
+        "owner": "osoba techniczna"
+      }
+    ]
+  },
+  "przelewy24": "manual_required",
+  "klient2": {
+    "bezZmian": true,
+    "tokenZostal": true,
+    "wiersze": [
+      {
+        "tabela": "users",
+        "wierszy": 1,
+        "przed": "4c2cac841aa7f7f2",
+        "po": "4c2cac841aa7f7f2"
+      },
+      {
+        "tabela": "orders",
+        "wierszy": 1,
+        "przed": "ec5f6e300d8199ea",
+        "po": "ec5f6e300d8199ea"
+      },
+      {
+        "tabela": "invoices",
+        "wierszy": 1,
+        "przed": "9de4ed6ba1755a3b",
+        "po": "9de4ed6ba1755a3b"
+      },
+      {
+        "tabela": "newsletter",
+        "wierszy": 1,
+        "przed": "77196c4ac730a2b4",
+        "po": "77196c4ac730a2b4"
+      }
+    ]
+  },
+  "nieoczekiwaneZapytania": 0
+}

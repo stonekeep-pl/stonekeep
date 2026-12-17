@@ -9,6 +9,12 @@ Polish (_Rejestr czynności przetwarzania_). It combines two inputs:
   the categories of personal data for each activity from it and lists the underlying fields in an
   appendix.
 
+Who must keep the record is about to change. Today the exemption of Art. 30(5) rarely covers an
+application. A new Art. 30(5) was signed on 16 December 2026 (procedure 2025/0130(COD), text PE-CONS
+49/26) and awaits publication. From the 20th day after publication, organisations employing fewer than
+1000 people keep the record only for processing likely to result in a high risk (Art. 35) and where
+Art. 37(1)(b) or (c) requires a DPO.
+
 Stonekeep also lists open points: PII tables that no activity covers, entity names that don't
 match the datamap, special-category or health data without an Art. 9(2) condition, transfers
 without a safeguard, and activities without security measures.

@@ -1,0 +1,15 @@
+{
+  "kind": "stonekeep-woo-report",
+  "version": 1,
+  "read_only": true,
+  "reportId": "a0000000-0000-4000-8000-000000000001",
+  "shopId": "a0000000-0000-4000-8000-000000000100",
+  "requestRef": "a0000000-0000-4000-8000-000000000200",
+  "createdAt": "2026-03-10T10:00:00Z",
+  "versions": {
+    "plugin": "0.1.0",
+    "woocommerce": "9.0.0",
+    "wordpress": "6.6.0"
+  },
+  "multisite": false,
+  "stor

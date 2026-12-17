@@ -1,0 +1,553 @@
+{
+  "version": 1,
+  "sources": [
+    "RODO (Reg. UE 2016/679) art. 12 ust. 3: miesiąc od otrzymania żądania, możliwość przedłużenia o kolejne dwa miesiące",
+    "Rozporządzenie Rady (EWG, Euratom) nr 1182/71, art. 3: dzień zdarzenia nie wlicza się; okres w miesiącach kończy się tego samego dnia miesiąca lub w ostatnim dniu miesiąca; święto, sobota, niedziela przesuwają koniec na następny dzień roboczy",
+    "Ustawa z dnia 18 stycznia 1951 r. o dniach wolnych od pracy; Wigilia (24.12) dodana ustawą z 6 grudnia 2024 r. (Dz.U. 2024 poz. 1965); lista i data wejścia w życie ze strony https://pl.wikipedia.org/wiki/Dni_wolne_od_pracy_w_Polsce, obejrzano 2026-12-15 (tekst ISAP/ELI niedostępny: captcha/odmowa połączenia, do weryfikacji przez osobę odpowiedzialną). Dla lat 2026-2028 data wejścia w życie nie ma znaczenia.",
+    "Wielkanoc: algorytm Gaussa (anonimowy gregoriański), zgodny ze znanymi datami 2026-04-05, 2027-03-28, 2028-04-16; Boże Ciało = Wielkanoc + 60 dni; Zielone Świątki = + 49 dni (niedziela)",
+    "Strefa czasu Europe/Warsaw: czas letni od ostatniej niedzieli marca 01:00 UTC do ostatniej niedzieli października 01:00 UTC; liczy się lokalna data otrzymania"
+  ],
+  "holidays": {
+    "2026": [
+      "2026-01-01",
+      "2026-01-06",
+      "2026-04-05",
+      "2026-04-06",
+      "2026-05-01",
+      "2026-05-03",
+      "2026-05-24",
+      "2026-06-04",
+      "2026-08-15",
+      "2026-11-01",
+      "2026-11-11",
+      "2026-12-24",
+      "2026-12-25",
+      "2026-12-26"
+    ],
+    "2027": [
+      "2027-01-01",
+      "2027-01-06",
+      "2027-03-28",
+      "2027-03-29",
+      "2027-05-01",
+      "2027-05-03",
+      "2027-05-16",
+      "2027-05-27",
+      "2027-08-15",
+      "2027-11-01",
+      "2027-11-11",
+      "2027-12-24",
+      "2027-12-25",
+      "2027-12-26"
+    ],
+    "2028": [
+      "2028-01-01",
+      "2028-01-06",
+      "2028-04-16",
+      "2028-04-17",
+      "2028-05-01",
+      "2028-05-03",
+      "2028-06-04",
+      "2028-06-15",
+      "2028-08-15",
+      "2028-11-01",
+      "2028-11-11",
+      "2028-12-24",
+      "2028-12-25",
+      "2028-12-26"
+    ]
+  },
+  "cases": [
+    {
+      "id": "m1-plain",
+      "receivedAt": "2026-01-15T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2026-02-15",
+      "expectedDeadline": "2026-02-16",
+      "contested": false,
+      "why": "месяц заканчивается в воскресенье 15.02"
+    },
+    {
+      "id": "jan31-2026",
+      "receivedAt": "2026-01-31T09:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2026-02-28",
+      "expectedDeadline": "2026-03-02",
+      "contested": false,
+      "why": "31.01 -> в феврале нет 31, последний день 28.02 (суббота)"
+    },
+    {
+      "id": "jan31-2027",
+      "receivedAt": "2027-01-31T09:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2027-02-28",
+      "expectedDeadline": "2027-03-01",
+      "contested": false,
+      "why": "31.01 -> 28.02.2027 (воскресенье)"
+    },
+    {
+      "id": "jan31-2028-leap",
+      "receivedAt": "2028-01-31T12:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2028-02-29",
+      "expectedDeadline": "2028-02-29",
+      "contested": false,
+      "why": "високосный год: последний день февраля 29.02 (вторник)"
+    },
+    {
+      "id": "jan29-2028-leap",
+      "receivedAt": "2028-01-29T12:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2028-02-29",
+      "expectedDeadline": "2028-02-29",
+      "contested": false,
+      "why": "29.01 -> 29.02, дата существует"
+    },
+    {
+      "id": "jan30-2028-leap",
+      "receivedAt": "2028-01-30T12:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2028-02-29",
+      "expectedDeadline": "2028-02-29",
+      "contested": false,
+      "why": "30.01 -> нет 30.02, последний день 29.02"
+    },
+    {
+      "id": "feb29-2028",
+      "receivedAt": "2028-02-29T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2028-03-29",
+      "expectedDeadline": "2028-03-29",
+      "contested": false,
+      "why": "29.02 -> 29.03 (среда)"
+    },
+    {
+      "id": "feb28-2027-easter",
+      "receivedAt": "2027-02-28T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2027-03-28",
+      "expectedDeadline": "2027-03-30",
+      "contested": false,
+      "why": "28.03.2027 Пасха (воскр.), 29.03 Понедельник Пасхальный, срок 30.03"
+    },
+    {
+      "id": "mar5-2026-easter",
+      "receivedAt": "2026-03-05T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2026-04-05",
+      "expectedDeadline": "2026-04-07",
+      "contested": false,
+      "why": "05.04.2026 Пасха, 06.04 Понедельник Пасхальный, срок 07.04"
+    },
+    {
+      "id": "mar30-2026",
+      "receivedAt": "2026-03-30T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2026-04-30",
+      "expectedDeadline": "2026-04-30",
+      "contested": false,
+      "why": "30.03 -> 30.04 (четверг), без сдвига"
+    },
+    {
+      "id": "mar31-2026",
+      "receivedAt": "2026-03-31T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2026-04-30",
+      "expectedDeadline": "2026-04-30",
+      "contested": false,
+      "why": "31.03 -> нет 31.04, последний день 30.04 (четверг)"
+    },
+    {
+      "id": "apr30-2026",
+      "receivedAt": "2026-04-30T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2026-05-30",
+      "expectedDeadline": "2026-06-01",
+      "contested": false,
+      "why": "30.05 суббота -> понедельник 01.06"
+    },
+    {
+      "id": "may1-2026-chain",
+      "receivedAt": "2026-04-01T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2026-05-01",
+      "expectedDeadline": "2026-05-04",
+      "contested": false,
+      "why": "01.05 пт праздник, 02.05 сб, 03.05 вс (праздник), срок пн 04.05"
+    },
+    {
+      "id": "may1-2027-chain",
+      "receivedAt": "2027-04-01T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2027-05-01",
+      "expectedDeadline": "2027-05-04",
+      "contested": false,
+      "why": "01.05 сб праздник, 02.05 вс, 03.05 пн праздник, срок вт 04.05"
+    },
+    {
+      "id": "may3-2028",
+      "receivedAt": "2028-04-03T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2028-05-03",
+      "expectedDeadline": "2028-05-04",
+      "contested": false,
+      "why": "03.05.2028 среда, праздник, срок чт 04.05"
+    },
+    {
+      "id": "corpus-2026",
+      "receivedAt": "2026-05-04T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2026-06-04",
+      "expectedDeadline": "2026-06-05",
+      "contested": false,
+      "why": "Boże Ciało 04.06.2026 (Пасха 05.04 + 60 дней), срок пт 05.06"
+    },
+    {
+      "id": "corpus-2027",
+      "receivedAt": "2027-04-27T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2027-05-27",
+      "expectedDeadline": "2027-05-28",
+      "contested": false,
+      "why": "Boże Ciało 27.05.2027 (Пасха 28.03 + 60), срок пт 28.05"
+    },
+    {
+      "id": "aug15-2026-sat",
+      "receivedAt": "2026-07-15T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2026-08-15",
+      "expectedDeadline": "2026-08-17",
+      "contested": false,
+      "why": "15.08.2026 суббота и праздник, срок пн 17.08"
+    },
+    {
+      "id": "aug15-2027-sun",
+      "receivedAt": "2027-07-15T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2027-08-15",
+      "expectedDeadline": "2027-08-16",
+      "contested": false,
+      "why": "15.08.2027 воскресенье и праздник, срок пн 16.08"
+    },
+    {
+      "id": "nov1-2026-sun",
+      "receivedAt": "2026-10-01T10:00:00+02:00",
+      "extended": false,
+      "expectedNominal": "2026-11-01",
+      "expectedDeadline": "2026-11-02",
+      "contested": false,
+      "why": "01.11.2026 воскресенье, срок пн 02.11"
+    },
+    {
+      "id": "nov11-2026",
+      "receivedAt": "2026-10-11T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2026-11-11",
+      "expectedDeadline": "2026-11-12",
+      "contested": false,
+      "why": "11.11.2026 среда праздник, срок чт 12.11"
+    },
+    {
+      "id": "dec30-2026",
+      "receivedAt": "2026-11-30T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2026-12-30",
+      "expectedDeadline": "2026-12-30",
+      "contested": false,
+      "why": "30.12.2026 среда, без сдвига"
+    },
+    {
+      "id": "xmas-chain-24",
+      "receivedAt": "2026-11-24T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2026-12-24",
+      "expectedDeadline": "2026-12-28",
+      "contested": false,
+      "why": "24.12 (праздник с 2025), 25 и 26.12 праздники, 27.12 вс, срок пн 28.12"
+    },
+    {
+      "id": "xmas-chain-25",
+      "receivedAt": "2026-11-25T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2026-12-25",
+      "expectedDeadline": "2026-12-28",
+      "contested": false,
+      "why": "25.12 пт праздник, 26.12 сб праздник, 27.12 вс, срок пн 28.12"
+    },
+    {
+      "id": "xmas-chain-26",
+      "receivedAt": "2026-11-26T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2026-12-26",
+      "expectedDeadline": "2026-12-28",
+      "contested": false,
+      "why": "26.12 сб праздник, 27.12 вс, срок пн 28.12"
+    },
+    {
+      "id": "xmas-2027-sun",
+      "receivedAt": "2027-11-24T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2027-12-24",
+      "expectedDeadline": "2027-12-27",
+      "contested": false,
+      "why": "24.12.2027 пт праздник, 25.12 сб, 26.12 вс, срок пн 27.12"
+    },
+    {
+      "id": "jan1-2027-chain",
+      "receivedAt": "2026-12-01T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2027-01-01",
+      "expectedDeadline": "2027-01-04",
+      "contested": false,
+      "why": "01.01.2027 пт праздник, сб, вс, срок пн 04.01; переход года"
+    },
+    {
+      "id": "jan6-2027",
+      "receivedAt": "2026-12-06T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2027-01-06",
+      "expectedDeadline": "2027-01-07",
+      "contested": false,
+      "why": "06.01.2027 среда, Trzech Króli, срок чт 07.01"
+    },
+    {
+      "id": "year-end-2026",
+      "receivedAt": "2026-12-31T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2027-01-31",
+      "expectedDeadline": "2027-02-01",
+      "contested": false,
+      "why": "31.12 -> 31.01.2027 (воскресенье), срок пн 01.02"
+    },
+    {
+      "id": "year-end-2027",
+      "receivedAt": "2027-12-31T10:00:00+01:00",
+      "extended": false,
+      "expectedNominal": "2028-01-31",
+      "expectedDeadline": "2028-01-31",
+      "contested": false,
+      "why": "31.12.2027 -> 31.01.2028 (понедельник)"
+    },
+    {
+      "id": "dst-spring-pre",
+      "receivedAt": "2026-03-29T00:30:00+01:00",
+      "extended": false,
+      "expectedNominal": "2026-04-29",
+      "expectedDeadline": "2026-04-29",
+      "contested": false,
+      "why": "29.03.2026 день перехода на летнее время; 00:30+01:00 = 28.03 23:30Z, локальная дата 29.03"
+    },
+    {
+      "id": "dst-spring-post",
+      "receivedAt": "2026-03-29T01:30:00Z",
+      "extended": false,
+      "expectedNominal": "2026-04-29",
+      "expectedDeadline": "2026-04-29",
+      "contested": false,
+      "why": "01:30Z = 03:30+02:00 после перехода, локальная дата 29.03"
+    },
+    {
+      "id": "dst-autumn-pre",
+      "receivedAt": "2026-10-24T22:30:00Z",
+      "extended": false,
+      "expectedNominal": "2026-11-25",
+      "expectedDeadline": "2026-11-25",
+      "contested": false,
+      "why": "22:30Z 24.10 = 00:30+02:00 25.10 (день перехода на зимнее время), локальная дата 25.10"
+    },
+    {
+      "id": "dst-autumn-post",
+      "receivedAt": "2026-10-25T23:30:00Z",
+      "extended": false,
+      "expectedNominal": "2026-11-26",
+      "expectedDeadline": "2026-11-26",
+      "contested": false,
+      "why": "23:30Z 25.10 = 00:30+01:00 26.10, локальная дата 26.10 (дата UTC отличается)"
+    },
+    {
+      "id": "late-local-utc-differs",
+      "receivedAt": "2026-01-30T23:30:00Z",
+      "extended": false,
+      "expectedNominal": "2026-02-28",
+      "expectedDeadline": "2026-03-02",
+      "contested": false,
+      "why": "23:30Z 30.01 = 00:30+01:00 31.01 локально -> 28.02 (сб) -> пн 02.03; по дате UTC (30.01) результат был бы тем же 28.02, но кейс фиксирует локальную дату"
+    },
+    {
+      "id": "local-2330-same-day",
+      "receivedAt": "2026-06-30T21:30:00Z",
+      "extended": false,
+      "expectedNominal": "2026-07-30",
+      "expectedDeadline": "2026-07-30",
+      "contested": false,
+      "why": "21:30Z = 23:30+02:00 30.06, локальная дата та же -> 30.07 (чт)"
+    },
+    {
+      "id": "local-0030-next-day",
+      "receivedAt": "2026-06-30T22:30:00Z",
+      "extended": false,
+      "expectedNominal": "2026-08-01",
+      "expectedDeadline": "2026-08-03",
+      "contested": false,
+      "why": "22:30Z 30.06 = 00:30+02:00 01.07 -> 01.08 (сб) -> пн 03.08"
+    },
+    {
+      "id": "local-0030-year",
+      "receivedAt": "2026-12-31T23:30:00Z",
+      "extended": false,
+      "expectedNominal": "2027-02-01",
+      "expectedDeadline": "2027-02-01",
+      "contested": false,
+      "why": "23:30Z 31.12 = 00:30+01:00 01.01.2027 -> 01.02 (пн)"
+    },
+    {
+      "id": "local-2330-year",
+      "receivedAt": "2026-12-31T22:30:00Z",
+      "extended": false,
+      "expectedNominal": "2027-01-31",
+      "expectedDeadline": "2027-02-01",
+      "contested": false,
+      "why": "22:30Z = 23:30+01:00 31.12 -> 31.01.2027 (вс) -> пн 01.02"
+    },
+    {
+      "id": "ext-plain",
+      "receivedAt": "2026-01-15T10:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2026-04-15",
+      "expectedDeadline": "2026-04-15",
+      "contested": true,
+      "why": "3 мес от 15.01 -> 15.04 (ср). alt: 15.02 вс -> пн 16.02, +2 мес = 16.04 (чт)",
+      "alternative": "2026-04-16"
+    },
+    {
+      "id": "ext-jan31-2026",
+      "receivedAt": "2026-01-31T09:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2026-04-30",
+      "expectedDeadline": "2026-04-30",
+      "contested": true,
+      "why": "3 мес от 31.01 -> 30.04 (чт). alt: 02.03 + 2 мес = 02.05 (сб) -> вс 03.05 праздник -> пн 04.05",
+      "alternative": "2026-05-04"
+    },
+    {
+      "id": "ext-apr30-2026",
+      "receivedAt": "2026-04-30T10:00:00+02:00",
+      "extended": true,
+      "expectedNominal": "2026-07-30",
+      "expectedDeadline": "2026-07-30",
+      "contested": true,
+      "why": "3 мес -> 30.07 (чт). alt: 01.06 + 2 мес = 01.08 (сб) -> пн 03.08",
+      "alternative": "2026-08-03"
+    },
+    {
+      "id": "ext-jan31-2027",
+      "receivedAt": "2027-01-31T10:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2027-04-30",
+      "expectedDeadline": "2027-04-30",
+      "contested": true,
+      "why": "3 мес -> 30.04.2027 (пт). alt: 01.03 + 2 = 01.05 (сб) -> вс -> пн 03.05 праздник -> вт 04.05",
+      "alternative": "2027-05-04"
+    },
+    {
+      "id": "ext-easter-mon",
+      "receivedAt": "2026-01-06T10:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2026-04-06",
+      "expectedDeadline": "2026-04-07",
+      "contested": false,
+      "why": "3 мес -> 06.04.2026 Понедельник Пасхальный -> вт 07.04",
+      "alternative": "2026-04-07"
+    },
+    {
+      "id": "ext-may1-chain",
+      "receivedAt": "2026-02-01T10:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2026-05-01",
+      "expectedDeadline": "2026-05-04",
+      "contested": false,
+      "why": "3 мес -> 01.05 (праздник), 02 сб, 03 вс праздник -> пн 04.05",
+      "alternative": "2026-05-04"
+    },
+    {
+      "id": "ext-may3-2027",
+      "receivedAt": "2027-02-03T10:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2027-05-03",
+      "expectedDeadline": "2027-05-04",
+      "contested": false,
+      "why": "3 мес -> 03.05.2027 (пн, праздник) -> вт 04.05",
+      "alternative": "2027-05-04"
+    },
+    {
+      "id": "ext-corpus",
+      "receivedAt": "2026-03-04T10:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2026-06-04",
+      "expectedDeadline": "2026-06-05",
+      "contested": true,
+      "why": "3 мес -> 04.06 Boże Ciało -> пт 05.06. alt: 04.04 сб -> 07.04 (вс/пн праздник) +2 = 07.06 вс -> пн 08.06",
+      "alternative": "2026-06-08"
+    },
+    {
+      "id": "ext-xmas",
+      "receivedAt": "2026-09-24T10:00:00+02:00",
+      "extended": true,
+      "expectedNominal": "2026-12-24",
+      "expectedDeadline": "2026-12-28",
+      "contested": false,
+      "why": "3 мес -> 24.12 праздник ... пн 28.12",
+      "alternative": "2026-12-28"
+    },
+    {
+      "id": "ext-year-end",
+      "receivedAt": "2026-12-31T10:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2027-03-31",
+      "expectedDeadline": "2027-03-31",
+      "contested": true,
+      "why": "3 мес от 31.12 -> 31.03.2027 (ср). alt: 31.01 вс -> пн 01.02, +2 мес = 01.04 (чт)",
+      "alternative": "2027-04-01"
+    },
+    {
+      "id": "ext-feb28-2028",
+      "receivedAt": "2027-11-28T10:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2028-02-28",
+      "expectedDeadline": "2028-02-28",
+      "contested": false,
+      "why": "3 мес -> 28.02.2028 (пн)",
+      "alternative": "2028-02-28"
+    },
+    {
+      "id": "ext-sunday-may-2028",
+      "receivedAt": "2028-01-31T10:00:00+01:00",
+      "extended": true,
+      "expectedNominal": "2028-04-30",
+      "expectedDeadline": "2028-05-02",
+      "contested": false,
+      "why": "3 мес -> 30.04.2028 (вс), 01.05 пн праздник -> вт 02.05",
+      "alternative": "2028-05-02"
+    },
+    {
+      "id": "ext-dst",
+      "receivedAt": "2026-03-29T00:30:00+01:00",
+      "extended": true,
+      "expectedNominal": "2026-06-29",
+      "expectedDeadline": "2026-06-29",
+      "contested": false,
+      "why": "локальная дата 29.03 -> 29.06 (пн)",
+      "alternative": "2026-06-29"
+    },
+    {
+      "id": "ext-local-day-differs",
+      "receivedAt": "2026-11-30T23:30:00Z",
+      "extended": true,
+      "expectedNominal": "2027-03-01",
+      "expectedDeadline": "2027-03-01",
+      "contested": true,
+      "why": "локально 01.12 -> 01.03.2027 (пн). alt: 01.01.2027 праздник -> пн 04.01 + 2 = 04.03 (чт)",
+      "alternative": "2027-03-04"
+    }
+  ]
+}

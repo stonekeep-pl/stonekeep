@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- Picture for social networks, 1200 x 630: the first screen with live type, by the same rule as any wide window:
+     the headline stands on the floor line (0.7347 of the height), the stem of the „d” on the left edge of the shadow (0.5158 of the width).
+     Plate: og-kamien.webp, the stone K2 (made by kadry-strony.mjs in the sketch of the scene).
+     Render: node brand/og-przekroj.mjs  (Edge or Chrome, then 256 colours by paleta.mjs) -->
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Stonekeep: obraz dla serwisów społecznościowych</title>
+    <style>
+      @font-face {
+        font-family: Jost;
+        font-weight: 100 900;
+        src: url(../fonts/jost-latin-ext-wght-normal.woff2) format('woff2-variations');
+        unicode-range: U+0100-02BA, U+1E00-1E9F;
+      }
+      @font-face {
+        font-family: Jost;
+        font-weight: 100 900;
+        src: url(../fonts/jost-latin-wght-normal.woff2) format('woff2-variations');
+        unicode-range: U+0000-00FF, U+2000-206F;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: #e9e4d8;
+        color: #111517;
+        font-family: Jost, sans-serif;
+      }
+      img {
+        position: absolute;
+        inset: 0;
+        width: 1200px;
+        height: 630px;
+      }
+      .nazwa {
+        position: absolute;
+        left: 67px;
+        top: 40px;
+        font-size: 44px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.015em;
+      }
+      .tytul {
+        position: absolute;
+        left: 67px;
+        top: 380px;
+        font-size: 91.7px;
+        font-weight: 400;
+        line-height: 1;
+        letter-spacing: -0.0285em;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <img src="og-kamien.webp" alt="" />
+    <p class="nazwa">Stonekeep</p>
+    <p class="tytul">Gdzie trafiają dane?</p>
+  </body>
+</html>

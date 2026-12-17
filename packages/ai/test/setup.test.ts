@@ -122,6 +122,28 @@ describe('stonekeep setup (interactive diff)', () => {
     expect(Object.keys(loaded.config.mask.columns)).toEqual(['users.email']);
   });
 
+  it('proposes to keep Polish invoices and finds the key of the person without a foreign key', () => {
+    const column = (name: string, rule?: string) => ({
+      name,
+      type: 'text',
+      pii: rule === undefined ? null : { category: 'contact', rule, confidence: 1 },
+    });
+    const { subject, retain, foreignKeys } = heuristicProposal({
+      entities: [
+        { name: 'klienci', columns: [column('id'), column('email', 'email')] },
+        { name: 'faktury', columns: [column('id'), column('klient_id'), column('numer')] },
+        { name: 'wiadomosci', columns: [column('id'), column('klient_id'), column('tresc')] },
+      ],
+    });
+    expect(subject).toEqual({ table: 'klienci', key: 'id' });
+    expect(retain.map((r) => r.table)).toEqual(['faktury']);
+    expect(foreignKeys).toContainEqual({
+      table: 'wiadomosci',
+      column: 'klient_id',
+      references: 'klienci.id',
+    });
+  });
+
   it('diffLines marks additions and removals', () => {
     expect(diffLines('a\nb\nc\n', 'a\nc\nd\n').map((l) => `${l.op}${l.text}`)).toEqual([
       ' a',

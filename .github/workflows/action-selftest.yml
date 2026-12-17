@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - id: stonekeep
         uses: ./
         with:
@@ -26,3 +28,32 @@ jobs:
         run: |
           test "$SARIF" = stonekeep.sarif
           node -e "const r = JSON.parse(require('fs').readFileSync('stonekeep.sarif', 'utf8')); if (r.version !== '2.1.0') process.exit(1)"
+
+  selftest-base:
+    # Review mode: compares against a base commit and writes the job summary. No token, no write access.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: stonekeep
+        uses: ./
+        with:
+          path: fixtures/sql-migrations
+          base: HEAD
+      - name: Summary was written and permissions stay read-only
+        env:
+          SARIF: ${{ steps.stonekeep.outputs.sarif-file }}
+        run: |
+          test "$SARIF" = stonekeep.sarif
+          test -s "$GITHUB_STEP_SUMMARY"
+          grep -q 'Stonekeep' "$GITHUB_STEP_SUMMARY"
+          # The workflow-level permissions block must still be exactly contents: read.
+          node - <<'JS'
+          const y = require('fs').readFileSync('.github/workflows/action-selftest.yml', 'utf8');
+          const m = y.match(/^permissions:\n((?:  .+\n)+)/m);
+          if (!m || m[1].trim() !== 'contents: read') {
+            console.error('permissions changed');
+            process.exit(1);
+          }
+          JS

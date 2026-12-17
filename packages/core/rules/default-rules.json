@@ -1,12 +1,7 @@
 {
   "version": 1,
   "description": "Default Stonekeep PII classification rules. Patterns are regular expressions matched against the NORMALIZED field name (snake_case, lowercase, diacritics folded: `phoneNumber` -> `phone_number`, `imię` -> `imie`, `straße` -> `strasse`). Classification is heuristic and is a starting point for a human review, not a legal determination.",
-  "ignore": [
-    "^(is|has|should|can|allow|enable|disable|show|hide)_",
-    "(?<!(^|_)(blood|marital|hiv|vaccination|immigration|employment|disability|residency|citizenship|health|medical|pregnancy|criminal|civil|relationship|military|veteran|visa|covid|smoking))_(type|status)$",
-    "(?<!(^|_)(biometric|face|facial|fingerprint|iris|voice))_template$",
-    "_(verified|confirmed|validated|enabled|disabled|opt_in|opted_in|optin|consent|count|format|provider|visibility|public|private|sent|sent_at|verified_at|confirmed_at|updated_at|changed_at|reset_at|expires_at|algorithm|version|length|limit|regex|pattern|label|placeholder|required|mask)$"
-  ],
+  "ignore": ["^(model|marka)_telefonu$", "^(telefon|phone)_(model|marka|brand)$"],
   "typeAdjustments": {
     "boolean": -0.5
   },
@@ -31,19 +26,33 @@
       "description": "Email addresses.",
       "match": [
         {
-          "pattern": "^(.*_)?e_?mail(_?(address|addr|id))?(_?[0-9])?$",
+          "words": ["email"],
           "confidence": 0.95
         },
         {
-          "pattern": "(^|_)e_?mail(_|$)",
-          "confidence": 0.8
+          "words": ["post", "electronic"],
+          "confidence": 0.9
         },
         {
-          "pattern": "^mail$",
-          "confidence": 0.6
+          "words": ["post", "work"],
+          "confidence": 0.75
+        },
+        {
+          "pattern": "(^|_)e_?mail(_?(address|addr))?(_?[0-9])?$",
+          "confidence": 0.95
+        },
+        {
+          "pattern": "^e_?mail_id$",
+          "confidence": 0.45
         }
       ],
-      "formats": ["email", "idn-email"]
+      "formats": ["email", "idn-email"],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["catalog"],
+      "typeAdjustments": {
+        "date": -0.5,
+        "number": -0.4
+      }
     },
     {
       "id": "phone",
@@ -65,9 +74,34 @@
         {
           "pattern": "(^|_)(phone|mobile)(_|$)",
           "confidence": 0.75
+        },
+        {
+          "words": ["phone"],
+          "confidence": 0.92
+        },
+        {
+          "words": ["mobile", "number|phone"],
+          "confidence": 0.92
+        },
+        {
+          "words": ["contact", "number"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["sms", "number"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["mobile", "@person.pl|@person.en"],
+          "confidence": 0.75
         }
       ],
-      "formats": ["phone", "tel"]
+      "formats": ["phone", "tel"],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["catalog"],
+      "typeAdjustments": {
+        "date": -0.5
+      }
     },
     {
       "id": "person-name",
@@ -101,8 +135,129 @@
         {
           "pattern": "^name$",
           "confidence": 0.5
+        },
+        {
+          "words": ["first", "name"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["first"],
+          "not": "date time",
+          "confidence": 0.9
+        },
+        {
+          "words": ["last", "name"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["last"],
+          "alone": true,
+          "confidence": 0.45
+        },
+        {
+          "words": ["maiden", "name|last"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["nick", "name"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["full", "name"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["birth", "name|last"],
+          "confidence": 0.97
+        },
+        {
+          "words": ["@person.pl|@person.en", "name"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["initials"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["salutation"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["personaldata"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["im|nazw", "@person.pl|@person.en"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["nazw", "maiden"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["im", "nazw|last"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["im"],
+          "alone": true,
+          "confidence": 0.4
+        },
+        {
+          "words": ["nee"],
+          "alone": true,
+          "confidence": 0.6
+        },
+        {
+          "pattern": "^z_domu$",
+          "confidence": 0.85
+        },
+        {
+          "words": ["holder"],
+          "type": "string",
+          "confidence": 0.6
+        },
+        {
+          "words": ["nazw"],
+          "alone": true,
+          "confidence": 0.45
+        },
+        {
+          "words": ["@person.pl|@person.en"],
+          "alone": true,
+          "type": "string",
+          "confidence": 0.55
+        },
+        {
+          "words": ["@person.pl|@person.en"],
+          "head": true,
+          "type": "string",
+          "not": "id number code agent account state communicator secret key token",
+          "confidence": 0.55
+        },
+        {
+          "words": ["contact", "@person.pl"],
+          "type": "string",
+          "confidence": 0.55
+        },
+        {
+          "words": ["persdata", "@person.pl"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["who"],
+          "type": "string",
+          "not": "id",
+          "confidence": 0.55
         }
-      ]
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["catalog"],
+      "typeAdjustments": {
+        "date": -0.5,
+        "number": -0.5,
+        "json": -0.2
+      }
     },
     {
       "id": "username",
@@ -112,8 +267,26 @@
         {
           "pattern": "^(user_?name|login|login_name|screen_name|handle|nick)$",
           "confidence": 0.7
+        },
+        {
+          "words": ["username"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["nick"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["name", "user"],
+          "confidence": 0.82
         }
-      ]
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["catalog"],
+      "typeAdjustments": {
+        "date": -0.5,
+        "number": -0.4
+      }
     },
     {
       "id": "social-handle",
@@ -127,8 +300,23 @@
         {
           "pattern": "^(twitter|facebook|instagram|linkedin|telegram|skype|discord|tiktok|snapchat)$",
           "confidence": 0.6
+        },
+        {
+          "words": ["communicator"],
+          "alone": true,
+          "confidence": 0.6
+        },
+        {
+          "words": ["communicator", "id|name|username|nick|address|account|number"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["communicator", "sub"],
+          "confidence": 0.7
         }
-      ]
+      ],
+      "doubts": ["thing", "company", "technical"],
+      "usual": "web account"
     },
     {
       "id": "photo",
@@ -138,8 +326,28 @@
         {
           "pattern": "(^|_)(avatar|profile_(photo|picture|image|pic)|selfie|headshot|portrait|id_photo|passport_photo|zdjecie_profilowe)(_(url|path|key|file|id))?$",
           "confidence": 0.6
+        },
+        {
+          "words": ["avatar"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["photo"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["image"],
+          "alone": true,
+          "confidence": 0.4
+        },
+        {
+          "words": ["photo|scan|image", "personalid|idcard|passport"],
+          "confidence": 0.97
         }
-      ]
+      ],
+      "usual": "web",
+      "doubts": ["thing", "company", "technical"],
+      "tableDoubts": ["catalog"]
     },
     {
       "id": "vehicle",
@@ -149,8 +357,246 @@
         {
           "pattern": "(^|_)(licen[cs]e_plate|plate_number|number_plate|registration_plate|vehicle_registration|vin|nr_rejestracyjny|numer_rejestracyjny|tablica_rejestracyjna|kennzeichen|matricula)$",
           "confidence": 0.7
+        },
+        {
+          "words": ["number", "plate"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["plate"],
+          "not": "date time",
+          "confidence": 0.5
+        },
+        {
+          "words": ["registration", "vehicle"],
+          "not": "date time",
+          "confidence": 0.7
+        },
+        {
+          "words": ["vin"],
+          "confidence": 0.7
         }
-      ]
+      ],
+      "doubts": ["technical", "reference"],
+      "typeAdjustments": {
+        "date": -0.5
+      }
+    },
+    {
+      "id": "recording",
+      "category": "identity",
+      "description": "Voice and video recordings.",
+      "match": [
+        {
+          "words": ["recording"],
+          "confidence": 0.4
+        },
+        {
+          "words": ["recording", "@person.pl|@person.en|phone"],
+          "confidence": 0.6
+        }
+      ],
+      "doubts": ["technical", "thing", "company", "reference"],
+      "usual": "web",
+      "typeAdjustments": {
+        "date": -0.5,
+        "number": -0.4
+      }
+    },
+    {
+      "id": "signature",
+      "category": "identity",
+      "description": "Handwritten signatures. A cryptographic signature is not one.",
+      "match": [
+        {
+          "words": ["signature"],
+          "confidence": 0.4
+        },
+        {
+          "words": ["signature", "scan|image"],
+          "confidence": 0.6
+        }
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "typeAdjustments": {
+        "date": -0.5,
+        "number": -0.4
+      }
+    },
+    {
+      "id": "cv",
+      "category": "identity",
+      "description": "Job application documents.",
+      "match": [
+        {
+          "words": ["cv"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["covering"],
+          "confidence": 0.6
+        }
+      ],
+      "usual": "web",
+      "doubts": ["thing", "company"],
+      "typeAdjustments": {
+        "date": -0.5,
+        "number": -0.4
+      }
+    },
+    {
+      "id": "external-account",
+      "category": "identity",
+      "description": "The id of a person in another service (Stripe, Google, Allegro). A pseudonym, so personal data, when the table is about people.",
+      "match": [
+        {
+          "words": ["provider", "customerword", "id"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["external", "customerword", "id"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["provider", "id"],
+          "alone": true,
+          "not": "customerword",
+          "confidence": 0.35
+        },
+        {
+          "words": ["provider", "sub"],
+          "confidence": 0.6
+        }
+      ],
+      "doubts": ["technical", "thing", "company"]
+    },
+    {
+      "id": "court-party",
+      "category": "identity",
+      "description": "People named by their role in a case.",
+      "match": [
+        {
+          "words": ["courtparty"],
+          "alone": true,
+          "type": "string",
+          "confidence": 0.6
+        },
+        {
+          "words": ["plaintiff"],
+          "alone": true,
+          "type": "string",
+          "table": "case",
+          "confidence": 0.55
+        }
+      ],
+      "doubts": ["thing", "company", "technical", "reference"]
+    },
+    {
+      "id": "employment",
+      "category": "other",
+      "description": "Appraisals, penalties, attendance and other facts about work, school and life.",
+      "match": [
+        {
+          "words": ["appraisal", "periodic|@person.pl|@person.en"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["appraisal"],
+          "confidence": 0.4
+        },
+        {
+          "words": ["impression", "interview"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["penalty"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["penalty", "@person.pl|@person.en|periodic"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["employment", "date"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["attendance"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["holiday"],
+          "confidence": 0.35
+        },
+        {
+          "words": ["leave"],
+          "confidence": 0.4
+        },
+        {
+          "words": ["hobby"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["hire"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["employment", "score|state"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["dismissal", "date|reason"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["seniority"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["skill"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["training"],
+          "confidence": 0.35
+        },
+        {
+          "words": ["contractkind", "job|employment"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["behaviour"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["complaint", "@person.pl|@person.en"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["favourite"],
+          "confidence": 0.35
+        },
+        {
+          "words": ["segment", "@person.pl|@person.en"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["blacklist"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["productivity"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["references"],
+          "confidence": 0.45
+        }
+      ],
+      "doubts": ["thing", "technical", "reference", "company"],
+      "typeAdjustments": {
+        "boolean": 0
+      }
     },
     {
       "id": "government-id",
@@ -162,7 +608,7 @@
           "confidence": 0.97
         },
         {
-          "pattern": "(^|_)(ssn|social_security(_number|_no)?|social_insurance(_number)?|sin_number|nino|national_id(_number)?|national_insurance(_number)?|tax_id|taxpayer_id|tin|itin|vat_number|vat_id|aadhaar|pesel|cpf|nif|bsn|personnummer|personal_id(_number|_code)?|id_card(_number)?|identity_(number|card|document)|drivers?_licen[cs]e(_number|_no)?|driving_licen[cs]e(_number)?|licen[cs]e_number)($|_)",
+          "pattern": "(^|_)(ssn|social_security(_number|_no)?|social_insurance(_number)?|sin_number|nino|national_id(_number)?|national_insurance(_number)?|tax_id|taxpayer_id|tin|itin|aadhaar|pesel|cpf|nif|bsn|personnummer|personal_id(_number|_code)?|id_card(_number)?|identity_(number|card|document)|drivers?_licen[cs]e(_number|_no)?|driving_licen[cs]e(_number)?|licen[cs]e_number)($|_)",
           "confidence": 0.95
         },
         {
@@ -174,7 +620,7 @@
           "confidence": 0.9
         },
         {
-          "pattern": "^(dni|nir|curp|snils)$",
+          "pattern": "^(nir|curp|snils)$",
           "confidence": 0.85
         },
         {
@@ -184,8 +630,95 @@
         {
           "pattern": "(^|_)(document_number|doc_number)$",
           "confidence": 0.45
+        },
+        {
+          "words": ["passport"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["driving", "license"],
+          "not": "category",
+          "confidence": 0.93
+        },
+        {
+          "words": ["visa", "number"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["insurance", "number", "national"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["tax", "id|number"],
+          "not": "rate",
+          "confidence": 0.9
+        },
+        {
+          "words": ["national", "id|number"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["ssn"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["document", "personalid"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["series", "number", "document"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["number", "document"],
+          "alone": true,
+          "confidence": 0.4
+        },
+        {
+          "words": ["pwz"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["booklet", "military"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["booklet", "number"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["mrz"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["birth", "document|certificate", "number"],
+          "confidence": 0.97
+        },
+        {
+          "words": ["insurance", "number", "social"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["license", "number"],
+          "confidence": 0.6
+        },
+        {
+          "pattern": "^dni$",
+          "confidence": 0.45
+        },
+        {
+          "words": ["number", "driving"],
+          "not": "vehicle",
+          "confidence": 0.6
+        },
+        {
+          "words": ["driving"],
+          "alone": true,
+          "type": "string",
+          "confidence": 0.4
         }
-      ]
+      ],
+      "tableDoubts": ["catalog"]
     },
     {
       "id": "financial",
@@ -211,8 +744,199 @@
         {
           "pattern": "(^|_)(salary|wage|income|net_worth|credit_score|earnings|compensation)($|_)",
           "confidence": 0.8
+        },
+        {
+          "words": ["iban"],
+          "confidence": 0.93
+        },
+        {
+          "words": ["account", "bank"],
+          "not": "ledger",
+          "confidence": 0.93
+        },
+        {
+          "words": ["account", "number"],
+          "not": "ledger",
+          "confidence": 0.93
+        },
+        {
+          "words": ["card", "number"],
+          "not": "loyalty stay patient medical health",
+          "confidence": 0.93
+        },
+        {
+          "words": ["card", "payment"],
+          "not": "loyalty",
+          "confidence": 0.8
+        },
+        {
+          "words": ["creditcard"],
+          "confidence": 0.93
+        },
+        {
+          "words": ["cvv"],
+          "confidence": 0.93
+        },
+        {
+          "words": ["card", "expiry"],
+          "not": "loyalty stay",
+          "confidence": 0.8
+        },
+        {
+          "words": ["pay"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["income"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["bonus"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["rate"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["rate", "hourly"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["debt"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["limit", "credit"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["credit", "score"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["credit"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["bailiff"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["deduction"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["score|appraisal", "risk|bureau"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["bureau"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["wealth"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["source", "funds"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["contribution", "social|insurance"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["contribution"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["social"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["taxform"],
+          "alone": true,
+          "confidence": 0.55
+        },
+        {
+          "words": ["claim"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["donation"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["expense"],
+          "confidence": 0.35
+        },
+        {
+          "words": ["rent", "debt|receivable"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["rent"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["deposit"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["overdraft"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["receivable"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["state", "account"],
+          "not": "date",
+          "confidence": 0.6
+        },
+        {
+          "words": ["owncapital"],
+          "confidence": 0.4
+        },
+        {
+          "words": ["tax"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["pay", "social"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["card", "last4|mask"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["bankruptcy"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["balance"],
+          "alone": true,
+          "confidence": 0.4
+        },
+        {
+          "words": ["balance", "debt|credit"],
+          "confidence": 0.75
         }
-      ]
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["company", "catalog"],
+      "typeAdjustments": {
+        "date": -0.4
+      }
     },
     {
       "id": "postal-address",
@@ -250,11 +974,136 @@
         {
           "pattern": "^(country|country_code|state|province|region|county|district|location)$",
           "confidence": 0.4
+        },
+        {
+          "words": ["address"],
+          "not": "ip mac web email",
+          "confidence": 0.85
+        },
+        {
+          "words": ["street"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["house", "number"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["flat", "number"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["floor"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["door", "code|pin"],
+          "confidence": 0.88
+        },
+        {
+          "words": ["door"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["directions"],
+          "confidence": 0.4
+        },
+        {
+          "words": ["postbox"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["route"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["lastseen", "location|place"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["sharedhome"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["postcode"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["post", "code"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["city"],
+          "alone": true,
+          "confidence": 0.55
+        },
+        {
+          "words": ["post"],
+          "alone": true,
+          "confidence": 0.4
+        },
+        {
+          "words": ["region"],
+          "alone": true,
+          "confidence": 0.4
+        },
+        {
+          "words": ["country"],
+          "alone": true,
+          "confidence": 0.4
+        },
+        {
+          "words": ["city", "residence|delivery|@person.pl|@person.en"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["region|country", "residence|delivery|@person.pl|@person.en"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["place", "residence"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["residence"],
+          "not": "card date code time residencecard",
+          "confidence": 0.6
+        },
+        {
+          "words": ["latitude", "geographic"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["longitude", "geographic"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["coordinates"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["location", "@person.pl|@person.en"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["location"],
+          "alone": true,
+          "confidence": 0.35
         }
       ],
       "exclude": [
         "(^|_)(e_?mail|ip|mac|wallet|web|url|server|remote|contract|bitcoin|eth|crypto|host|bind|listen|proxy|gateway|dns|smtp|base|endpoint|node|peer|memory|bus)_addr(ess)?(_|$)"
-      ]
+      ],
+      "types": ["geography", "geometry", "point"],
+      "typeConfidence": 0.4,
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["thing", "company", "catalog"],
+      "typeAdjustments": {
+        "date": -0.5
+      }
     },
     {
       "id": "online-identifier",
@@ -262,12 +1111,125 @@
       "description": "IP addresses, device and advertising identifiers.",
       "match": [
         {
-          "pattern": "(^|_)(ip|ip_?address|ipv4|ipv6|ip_addr|remote_addr|client_ip|last_ip|mac_?address|device_id|device_token|push_token|fcm_token|apns_token|registration_token|advertising_id|ad_id|idfa|idfv|gaid|android_id|imei|imsi|user_agent|cookie_id|browser_fingerprint|device_fingerprint|fingerprint|visitor_id|anonymous_id|ga_client_id|tracking_id|adres_ip|ip_adresse|adresse_ip|direccion_ip|indirizzo_ip)($|_)",
+          "pattern": "(^|_)(ip_?address|ipv4|ipv6|ip_addr|remote_addr|client_ip|last_ip|mac_?address|device_id|device_token|push_token|fcm_token|apns_token|registration_token|advertising_id|ad_id|idfa|idfv|gaid|android_id|imei|imsi|user_agent|cookie_id|browser_fingerprint|device_fingerprint|visitor_id|anonymous_id|ga_client_id|tracking_id|adres_ip|ip_adresse|adresse_ip|direccion_ip|indirizzo_ip)($|_)",
           "confidence": 0.8
+        },
+        {
+          "pattern": "(^|_)(identyfikator_(cookie|sledzenia|reklamowy)|id_reklamowe)($|_)",
+          "confidence": 0.8
+        },
+        {
+          "words": ["ip"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["mac", "address"],
+          "confidence": 0.87
+        },
+        {
+          "words": ["address", "network"],
+          "confidence": 0.87
+        },
+        {
+          "words": ["mac"],
+          "alone": true,
+          "confidence": 0.45
+        },
+        {
+          "words": ["device", "id|token|fingerprint|number"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["deviceid"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["cookie", "id"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["cookie"],
+          "alone": true,
+          "confidence": 0.45
+        },
+        {
+          "words": ["user", "agent"],
+          "confidence": 0.82
+        },
+        {
+          "words": ["useragent"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["browser", "fingerprint|id"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["browser"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["fingerprint"],
+          "alone": true,
+          "confidence": 0.45
+        },
+        {
+          "words": ["adverts", "id"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["tracking", "id"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["session", "id"],
+          "confidence": 0.4
+        },
+        {
+          "words": ["push", "token"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["wifi", "mac|id"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["wifi"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["clickid"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["referrer"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["installation", "id"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["forwarded"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["number", "deviceid"],
+          "confidence": 0.87
         }
       ],
       "formats": ["ipv4", "ipv6"],
-      "formatConfidence": 0.9
+      "formatConfidence": 0.9,
+      "doubts": ["thing", "technical"],
+      "tableDoubts": ["thing", "catalog"],
+      "types": ["inet", "macaddr", "macaddr8"],
+      "typeConfidence": 0.6,
+      "typeAdjustments": {
+        "date": -0.5
+      }
     },
     {
       "id": "date-of-birth",
@@ -284,13 +1246,40 @@
         },
         {
           "pattern": "^(age|wiek)$",
-          "confidence": 0.6
+          "confidence": 0.5
         },
         {
           "pattern": "(^|_)age_(group|range|bracket)$",
           "confidence": 0.6
+        },
+        {
+          "words": ["birth", "date"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["birth"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["age"],
+          "alone": true,
+          "confidence": 0.5
+        },
+        {
+          "words": ["age"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["age", "group|band"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["age", "@person.pl|@person.en"],
+          "confidence": 0.7
         }
-      ]
+      ],
+      "doubts": ["thing", "technical"],
+      "tableDoubts": ["thing", "catalog"]
     },
     {
       "id": "demographic",
@@ -304,8 +1293,115 @@
         {
           "pattern": "(^|_)(job_title|occupation|profession|employer|education_level|zawod|wyksztalcenie|stanowisko|beruf)$",
           "confidence": 0.6
+        },
+        {
+          "words": ["gender"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["citizenship"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["state", "civil"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["birth", "place|city|country|region"],
+          "confidence": 0.97
+        },
+        {
+          "words": ["education"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["profession"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["jobtitle"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["title", "job"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["title", "degree"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["employer"],
+          "type": "string",
+          "confidence": 0.5
+        },
+        {
+          "words": ["children", "quantity"],
+          "confidence": 0.65
+        },
+        {
+          "words": ["native", "language"],
+          "confidence": 0.8
+        },
+        {
+          "pattern": "^k_?m$",
+          "confidence": 0.4
+        },
+        {
+          "words": ["size", "shoe"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["death"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["marriage"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["household"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["nameday"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["unemployed"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["school"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["cohort"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["migration"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["place", "job"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["color", "eyes"],
+          "confidence": 0.65
+        },
+        {
+          "words": ["appearance"],
+          "confidence": 0.5
         }
-      ]
+      ],
+      "doubts": ["thing", "technical", "reference"],
+      "tableDoubts": ["thing", "catalog"],
+      "typeAdjustments": {
+        "boolean": 0
+      }
     },
     {
       "id": "special-category",
@@ -323,8 +1419,77 @@
         {
           "pattern": "(^|_)(criminal_(record|history|conviction)s?|convictions?|arrest_records?)($|_)",
           "confidence": 0.85
+        },
+        {
+          "words": ["religion"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["political", "party|affiliation"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["political"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["worldview"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["union", "trade"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["unionmember"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["sexual", "orientation"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["sexual"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["origin", "ethnic"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["ethnic"],
+          "confidence": 0.88
+        },
+        {
+          "words": ["minority"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["race"],
+          "not": "state",
+          "confidence": 0.5
+        },
+        {
+          "words": ["activist"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["ritualfood"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["color", "skin"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["criminal"],
+          "confidence": 0.88
         }
-      ]
+      ],
+      "typeAdjustments": {
+        "boolean": 0
+      },
+      "tableDoubts": ["catalog"]
     },
     {
       "id": "biometric",
@@ -334,8 +1499,28 @@
         {
           "pattern": "(^|_)(biometric(_data|_template)?|face_(id|template|encoding|embedding)|facial_(image|template|geometry)|fingerprint_(data|template|hash|image)|iris_scan|retina_scan|voice_?print|dna|genetic(_data|_test)?)($|_)",
           "confidence": 0.95
+        },
+        {
+          "words": ["biometric"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["fingerprint", "bodypart"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["scan", "bodypart"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["genetic"],
+          "confidence": 0.95
         }
-      ]
+      ],
+      "tableDoubts": ["catalog"],
+      "typeAdjustments": {
+        "boolean": 0
+      }
     },
     {
       "id": "health",
@@ -353,8 +1538,283 @@
         {
           "pattern": "^(weight|height|weight_kg|height_cm|waga|wzrost)$",
           "confidence": 0.4
+        },
+        {
+          "words": ["diagnosis"],
+          "confidence": 0.88
+        },
+        {
+          "words": ["disease"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["symptom"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["medicine"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["allergy"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["contraindication"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["blood", "group"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["blood"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["disability"],
+          "confidence": 0.88
+        },
+        {
+          "words": ["vaccination"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["pregnancy"],
+          "confidence": 0.88
+        },
+        {
+          "words": ["referral"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["referral", "medical"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["medical", "result|examination|document|state|score|card"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["card", "patient"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["medical"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["health"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["health", "state"],
+          "confidence": 0.88
+        },
+        {
+          "words": ["result", "examination"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["leave", "sick"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["sickleave"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["psych"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["operation"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["injury"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["unfit"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["hospital", "stay|operation|medical"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["leave", "sport"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["antigen"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["sobriety"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["harm"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["oncology"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["insurance", "sick"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["symptoms2"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["disorder"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["needs", "special"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["infection"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["imaging"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["imaging", "result|examination"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["sample"],
+          "confidence": 0.4
+        },
+        {
+          "words": ["sample", "blood|medical|genetic"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["dose"],
+          "confidence": 0.4
+        },
+        {
+          "words": ["dose", "medicine"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["insulin"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["admission", "hospital|medical"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["admission"],
+          "confidence": 0.35
+        },
+        {
+          "words": ["death", "reason"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["certificate", "medical|health"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["certificate"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["fitness", "job|health|medical|examination"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["sleep"],
+          "confidence": 0.35
+        },
+        {
+          "words": ["mood"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["weightloss"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["wheelchair"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["lifestyle"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["organ"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["bodymeasure"],
+          "confidence": 0.35
+        },
+        {
+          "words": ["tissue"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["illnessname"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["body"],
+          "alone": true,
+          "confidence": 0.4
+        },
+        {
+          "words": ["body|vital|scan", "bodyword"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["vital"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["vital", "blood"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["sight"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["implant"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["habit"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["nfz"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["diet"],
+          "alone": true,
+          "confidence": 0.5
         }
-      ]
+      ],
+      "typeAdjustments": {
+        "boolean": 0
+      },
+      "tableDoubts": ["catalog"]
     },
     {
       "id": "credential",
@@ -366,14 +1826,153 @@
           "confidence": 0.85
         },
         {
-          "pattern": "(^|_)pin(_code|_hash|_number)?$",
+          "pattern": "(^|_)(api_key|access_token|refresh_token|auth_token|session_token|private_key)($|_)",
+          "confidence": 0.75
+        },
+        {
+          "words": ["password"],
+          "not": "adverts",
+          "confidence": 0.88
+        },
+        {
+          "words": ["pin"],
+          "alone": true,
+          "confidence": 0.6
+        },
+        {
+          "words": ["pin", "code|number|card|password|hash"],
           "confidence": 0.85
         },
         {
-          "pattern": "(^|_)(api_key|access_token|refresh_token|auth_token|session_token|private_key)($|_)",
+          "words": ["token", "provider"],
           "confidence": 0.75
+        },
+        {
+          "words": ["token", "id"],
+          "alone": true,
+          "confidence": 0.6
+        },
+        {
+          "words": ["key", "api"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["key", "private"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["secret", "twofactor|user"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["password", "email"],
+          "confidence": 0.97
+        },
+        {
+          "words": ["secret"],
+          "alone": true,
+          "not": "customerword",
+          "confidence": 0.45
+        },
+        {
+          "words": ["twofactor"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["token", "access"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["token"],
+          "alone": true,
+          "confidence": 0.35
+        },
+        {
+          "words": ["recovery", "code|token"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["question", "security"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["activation", "code|token"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["salt"],
+          "alone": true,
+          "confidence": 0.45
+        },
+        {
+          "words": ["blik", "code|token"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["onetime", "code|password|token"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["code", "sms"],
+          "confidence": 0.77
+        },
+        {
+          "words": ["access", "code"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["seedphrase"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["key", "certificatekey|signing"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["certificatekey"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["webauthn"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["magic", "link|token"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["puk"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["safe", "code|pin"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["csrf"],
+          "confidence": 0.35
+        },
+        {
+          "words": ["slogan"],
+          "alone": true,
+          "not": "adverts",
+          "confidence": 0.6
+        },
+        {
+          "words": ["slogan"],
+          "not": "adverts",
+          "confidence": 0.45
+        },
+        {
+          "words": ["slogan", "@person.pl|@person.en|username|hash|salt"],
+          "confidence": 0.88
         }
-      ]
+      ],
+      "doubts": ["technical", "reference"],
+      "tableDoubts": ["thing", "catalog"],
+      "typeAdjustments": {
+        "date": -0.6
+      }
     },
     {
       "id": "cee-government-id",
@@ -397,7 +1996,7 @@
           "confidence": 0.95
         },
         {
-          "pattern": "(^|_)(dowod(_osobisty)?|(nr|numer|seria)_dowodu|numer_paszportu|nr_paszportu|paszport|karta_pobytu|(nr|numer)_karty_pobytu)($|_)",
+          "pattern": "(^|_)(numer_paszportu|nr_pasz(portu)?|paszport|karta_pobytu|(nr|numer)_karty_pobytu)($|_)",
           "confidence": 0.95
         },
         {
@@ -409,18 +2008,63 @@
           "confidence": 0.9
         },
         {
-          "pattern": "^(nip|nip_number|numer_nip|nr_nip)$",
+          "pattern": "(^|_)(nr|numer)_dokumentu(_tozsamosci)?$",
+          "confidence": 0.45
+        },
+        {
+          "pattern": "(^|_)(paszportu|paszporty|paszportow|prawa_jazdy|karty_pobytu)($|_)",
           "confidence": 0.85
         },
         {
-          "pattern": "^(regon|cui|cif|adoszam)$",
+          "words": ["pesel"],
+          "confidence": 0.97
+        },
+        {
+          "words": ["idcard", "personalid"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["idcard", "number|series"],
+          "not": "proof plate registration",
+          "confidence": 0.95
+        },
+        {
+          "words": ["idcard"],
+          "alone": true,
+          "not": "proof plate registration",
+          "confidence": 0.75
+        },
+        {
+          "words": ["stay", "residencecard"],
+          "confidence": 0.96
+        }
+      ],
+      "tableDoubts": ["catalog"]
+    },
+    {
+      "id": "business-tax-number",
+      "category": "government_id",
+      "description": "Tax and business register numbers. Those of a company are not personal data; those of a sole trader are.",
+      "match": [
+        {
+          "words": ["nip"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["regon"],
           "confidence": 0.7
         },
         {
-          "pattern": "(^|_)(nr|numer)_dokumentu(_tozsamosci)?$",
-          "confidence": 0.45
+          "pattern": "^(cui|cif|adoszam)$",
+          "confidence": 0.7
+        },
+        {
+          "pattern": "(^|_)vat_(number|id|no|uid)$",
+          "confidence": 0.85
         }
-      ]
+      ],
+      "doubts": ["company", "technical", "reference"],
+      "tableDoubts": ["company", "catalog"]
     },
     {
       "id": "cee-person-name",
@@ -432,7 +2076,7 @@
           "confidence": 0.92
         },
         {
-          "pattern": "(^|_)(prenume|nume_complet|nume_si_prenume|nume_familie)($|_)",
+          "pattern": "(^|_)(prenume|nume_complet|nume_si_prenume|nume_(de_)?familie)($|_)",
           "confidence": 0.92
         },
         {
@@ -450,8 +2094,22 @@
         {
           "pattern": "^nev$",
           "confidence": 0.6
+        },
+        {
+          "pattern": "(^|_)nazwa_osoby$",
+          "confidence": 0.8
+        },
+        {
+          "pattern": "(^|_)(imienia|imion|nazwiska|nazwisk|nazwiskiem)($|_)",
+          "confidence": 0.85
         }
-      ]
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["catalog"],
+      "typeAdjustments": {
+        "date": -0.5,
+        "number": -0.5
+      }
     },
     {
       "id": "cee-contact",
@@ -465,8 +2123,21 @@
         {
           "pattern": "(^|_)(adres_e_?mail|adresa_(de_)?e_?mail|e_?mail_cim|e_?mail_adresa)($|_)",
           "confidence": 0.9
+        },
+        {
+          "pattern": "(^|_)tel_(opiekuna|rodzica|klienta|kontaktowy|domowy|sluzbowy|komorkowy)$",
+          "confidence": 0.9
+        },
+        {
+          "pattern": "(^|_)(telefony|telefonow|telefonem|komorki|komorkowego)($|_)",
+          "confidence": 0.8
         }
-      ]
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["catalog"],
+      "typeAdjustments": {
+        "date": -0.5
+      }
     },
     {
       "id": "cee-address",
@@ -496,9 +2167,30 @@
         {
           "pattern": "^(wojewodztwo|powiat|gmina|kraj)$",
           "confidence": 0.4
+        },
+        {
+          "pattern": "(^|_)(szerokosc_geograficzna|dlugosc_geograficzna|ostatnia_lokalizacja)$",
+          "confidence": 0.75
+        },
+        {
+          "pattern": "(^|_)(miasto|miejscowosc)_(zamieszkania|zameldowania|dostawy|klienta)$",
+          "confidence": 0.75
+        },
+        {
+          "pattern": "^oras$",
+          "confidence": 0.55
+        },
+        {
+          "pattern": "(^|_)(adresu|adresy|adresow|ulicy|kodu_pocztowego|kody_pocztowe|miejsca_zamieszkania)($|_)",
+          "confidence": 0.8
         }
       ],
-      "exclude": ["(^|_)(adres|adresa)_(ip|url|www|e_?mail|mac|serwera|server)($|_)"]
+      "exclude": ["(^|_)(adres|adresa)_(ip|url|www|e_?mail|mac|serwera|server)($|_)"],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["thing", "company", "catalog"],
+      "typeAdjustments": {
+        "date": -0.5
+      }
     },
     {
       "id": "cee-demographic",
@@ -510,10 +2202,22 @@
           "confidence": 0.95
         },
         {
-          "pattern": "(^|_)(plec|obywatelstwo|stan_cywilny|cetatenie|allampolgarsag|narodowosc|nationalitate)($|_)",
+          "pattern": "(^|_)(plec|obywatelstw[ao]|stan_cywilny|cetatenie|allampolgarsag|nationalitate)($|_)",
           "confidence": 0.8
+        },
+        {
+          "pattern": "(^|_)(wiek_(klienta|pacjenta|osoby|pracownika|uczestnika|dziecka)|grupa_wiekowa|poziom_wyksztalcenia)$",
+          "confidence": 0.7
+        },
+        {
+          "pattern": "(^|_)(daty_urodzenia|roku_urodzenia|plci|stanu_cywilnego)($|_)",
+          "confidence": 0.85
         }
-      ]
+      ],
+      "tableDoubts": ["thing", "catalog"],
+      "typeAdjustments": {
+        "boolean": 0
+      }
     },
     {
       "id": "cee-special-category",
@@ -523,8 +2227,72 @@
         {
           "pattern": "(^|_)(wyznanie|religia|poglady_polityczne|orientacja_seksualna|pochodzenie_(etniczne|rasowe)|przynaleznosc_zwiazkowa|zwiazek_zawodowy|karalnosc|niekaralnosc|skazanie|dane_biometryczne|odcisk_palca)($|_)",
           "confidence": 0.9
+        },
+        {
+          "pattern": "(^|_)(wyznaniow[a-z]+|biometryczn[a-z]+|linii_papilarnych|linie_papilarne|skan_(twarzy|teczowki|dloni))($|_)",
+          "confidence": 0.9
+        },
+        {
+          "pattern": "(^|_)(czlonek_zwiazku_zawodowego|przynaleznosc_do_zwiazk(u|ow)|skladka_zwiazkowa|zwiazki_zawodowe)($|_)",
+          "confidence": 0.9
+        },
+        {
+          "pattern": "(^|_)narodowosc($|_)",
+          "confidence": 0.85
+        },
+        {
+          "pattern": "(^|_)(wyznania|religii|pogladow_politycznych|orientacji_seksualnej|pochodzenia_(etnicznego|rasowego)|karalnosci|skazania|odciski_palcow|odcisku_palca|danych_biometrycznych)($|_)",
+          "confidence": 0.85
         }
-      ]
+      ],
+      "typeAdjustments": {
+        "boolean": 0
+      },
+      "tableDoubts": ["catalog"]
+    },
+    {
+      "id": "cee-person-number",
+      "category": "identity",
+      "description": "Numbers that lead to one person: student, staff and membership cards, policies.",
+      "match": [
+        {
+          "pattern": "(^|_)(nr|numer)_(albumu|indeksu|legitymacji)$",
+          "confidence": 0.75
+        },
+        {
+          "words": ["number", "album"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["staffno", "number"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["number", "loyalty"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["loyalty", "card"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["number", "@person.pl|@person.en"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["number", "insurance"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["badge", "id|number"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["contractkind", "number"],
+          "confidence": 0.35
+        }
+      ],
+      "doubts": ["technical"]
     },
     {
       "id": "cee-health",
@@ -532,10 +2300,18 @@
       "description": "Health data named in Polish.",
       "match": [
         {
-          "pattern": "(^|_)(diagnoza|rozpoznanie|choroba|choroby|historia_choroby|historia_leczenia|leki|alergia|alergie|grupa_krwi|stan_zdrowia|niepelnosprawnosc|stopien_niepelnosprawnosci|recepta|recepty|szczepienie|szczepienia|ciaza|skierowanie|wynik_badania|wyniki_badan)($|_)",
+          "pattern": "(^|_)(diagnoza|rozpoznanie|choroba|choroby|historia_choroby|historia_leczenia|leki|alergia|alergie|grupa_krwi|stan_zdrowia|niepelnosprawn[a-z]+|recepta|recepty|szczepienie|szczepienia|ciaza|skierowanie|wynik_badania|wyniki_badan)($|_)",
           "confidence": 0.85
+        },
+        {
+          "pattern": "(^|_)(diagnozy|diagnoz|chorob|chorobowa|chorobowe|lekow|alergii|grupy_krwi|stanu_zdrowia|recept|szczepien|ciazy|skierowania|badan_lekarskich)($|_)",
+          "confidence": 0.8
         }
-      ]
+      ],
+      "typeAdjustments": {
+        "boolean": 0
+      },
+      "tableDoubts": ["catalog"]
     },
     {
       "id": "cee-financial",
@@ -543,14 +2319,27 @@
       "description": "Bank account fields in Polish, Romanian and Hungarian.",
       "match": [
         {
-          "pattern": "(^|_)(numer_konta|nr_konta|nr_rachunku|numer_rachunku|rachunek_bankowy|konto_bankowe|numer_karty|nr_karty|cont_bancar|numar_cont|bankszamlaszam|szamlaszam)($|_)",
+          "pattern": "(^|_)(rachunek_bankowy|konto_bankowe|cont_bancar|numar_cont|bankszamlaszam|szamlaszam)($|_)",
           "confidence": 0.93
         },
         {
           "pattern": "(^|_)(wynagrodzenie|pensja|salariu|venit|fizetes|jovedelem)($|_)",
           "confidence": 0.8
+        },
+        {
+          "pattern": "(^|_)karta_platnicza(_numer)?$",
+          "confidence": 0.8
+        },
+        {
+          "pattern": "(^|_)(wynagrodzenia|wynagrodzen|pensji|pensje|konta_bankowego|rachunku_bankowego)($|_)",
+          "confidence": 0.8
         }
-      ]
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["company", "catalog"],
+      "typeAdjustments": {
+        "date": -0.4
+      }
     },
     {
       "id": "cee-credential",
@@ -558,10 +2347,19 @@
       "description": "Passwords and secrets named in Polish (haslo), Romanian (parola) and Hungarian (jelszo).",
       "match": [
         {
-          "pattern": "(^|_)(haslo|haslo_hash|hash_hasla|parola|parola_hash|jelszo|jelszo_hash|kod_pin|pin_kod)($|_)",
+          "pattern": "(^|_)(parola|parola_hash|jelszo|jelszo_hash|kod_pin|pin_kod)($|_)",
           "confidence": 0.85
+        },
+        {
+          "pattern": "(^|_)(token_(dostepu|sesji|odswiezania|autoryzacji)|klucz_api|api_klucz|klucz_prywatny)($|_)",
+          "confidence": 0.75
         }
-      ]
+      ],
+      "doubts": ["technical", "reference"],
+      "tableDoubts": ["thing", "catalog"],
+      "typeAdjustments": {
+        "date": -0.6
+      }
     },
     {
       "id": "eu-person-name",
@@ -588,7 +2386,13 @@
           "pattern": "^(nom|nombre|nome)$",
           "confidence": 0.5
         }
-      ]
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["catalog"],
+      "typeAdjustments": {
+        "date": -0.5,
+        "number": -0.5
+      }
     },
     {
       "id": "eu-contact",
@@ -603,7 +2407,12 @@
           "pattern": "(^|_)(courriel|correo(_electronico)?|adresse_e_?mail|e_?mail_adresse|posta_elettronica|indirizzo_e_?mail)($|_)",
           "confidence": 0.9
         }
-      ]
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["catalog"],
+      "typeAdjustments": {
+        "date": -0.5
+      }
     },
     {
       "id": "eu-address",
@@ -622,7 +2431,12 @@
       "exclude": [
         "(^|_)(adresse|direccion|indirizzo)_(ip|e_?mail|mail|url|web|mac|correo)($|_)",
         "(^|_)(ip|e_?mail|mail|mac|web)_adresse($|_)"
-      ]
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["thing", "company", "catalog"],
+      "typeAdjustments": {
+        "date": -0.5
+      }
     },
     {
       "id": "eu-demographic",
@@ -637,7 +2451,8 @@
           "pattern": "(^|_)(geschlecht|staatsangehoerigkeit|staatsangehorigkeit|familienstand|sexe|nationalite|sexo|nacionalidad|estado_civil|sesso|nazionalita|stato_civile)($|_)",
           "confidence": 0.8
         }
-      ]
+      ],
+      "tableDoubts": ["thing", "catalog"]
     },
     {
       "id": "eu-government-id",
@@ -645,7 +2460,7 @@
       "description": "National identifiers named in German, French, Spanish and Italian.",
       "match": [
         {
-          "pattern": "(^|_)(steuer_?id|steueridentifikationsnummer|steuernummer|sozialversicherungsnummer|rentenversicherungsnummer|ausweisnummer|personalausweis(nummer)?|reisepass(nummer)?)($|_)",
+          "pattern": "(^|_)(steuer_?id|steuer_?identifikationsnummer|steuernummer|sozialversicherungsnummer|rentenversicherungsnummer|ausweisnummer|personalausweis(nummer)?|reisepass(nummer)?)($|_)",
           "confidence": 0.95
         },
         {
@@ -679,6 +2494,369 @@
           "confidence": 0.85
         }
       ]
+    },
+    {
+      "id": "eu-special-category",
+      "category": "special_category",
+      "description": "Religion and trade-union membership named in German.",
+      "match": [
+        {
+          "pattern": "(^|_)(konfession|religionszugehoerigkeit|gewerkschaftszugehoerigkeit|gewerkschaftsmitglied(schaft)?)($|_)",
+          "confidence": 0.9
+        }
+      ],
+      "typeAdjustments": {
+        "boolean": 0
+      }
     }
-  ]
+  ],
+  "words": {
+    "forms": {
+      "number": "nr num no number numbers numer~ numar numarul nummer numero cislo nummern cisla",
+      "id": "id ids identifier identifiers identyfikator~ ident uid uuid guid identificator kennung",
+      "code": "kod~ code codes cod",
+      "date": "data daty date dat dt datum dzien dnia day rok roku year miesiac month",
+      "place": "miejsc~ place locul ort misto",
+      "document": "dokument~ document documents doc dok act",
+      "first": "first given fore forename firstname givenname fname imie imienia imieniem imieniu imiona imion imionami vorname prenume prenom jmeno nombre",
+      "last": "last family sur surname surnames lastname familyname lname nazwisk~ nazwiskiem nachname familienname prijmeni apellido apellidos cognome",
+      "name": "name names nazwa nazwy nazwe nume",
+      "nazw": "nazw naz",
+      "full": "full complete pelne pelna pelny pelnego complet",
+      "maiden": "maiden rodow~ panienski~ geburtsname",
+      "nick": "nick nickname nicku ksywa ksywka przydomek pseudo pseudonim~ handle",
+      "username": "username usernames login loginu loginy loginname",
+      "initials": "inicjal~ initials",
+      "photo": "photo photos picture pictures zdjeci~ fotk~ foto fotografi~ portret portrait selfie headshot facephoto fotka fotki fotek fot lichtbild poza",
+      "avatar": "avatar avatars awatar~",
+      "image": "image obraz~ wizerun~ wizerunek",
+      "recording": "nagrani~ recording recordings monitoring~ cctv wideo video audio voicemail",
+      "signature": "signature podpis~ unterschrift parafk~ podpisu semnatura",
+      "plate": "plate rejestracyjn~ kennzeichen tablic~ matricula rej",
+      "registration": "registration rejestracj~",
+      "vehicle": "vehicle car auto auta pojazd~ samochod~ automobil",
+      "vin": "vin",
+      "album": "album~ indeksu indeks legitymacj~ matrikel",
+      "staffno": "ewidencyjn~ kadrow~ personnel",
+      "cv": "cv resume zyciorys~ curriculum lebenslauf",
+      "covering": "motywacyjn~ motivation covering",
+      "email": "email emails mail mails maila maile mailem mailow~ mejl~ eml courriel correo",
+      "electronic": "elektroniczn~ electronic electronica",
+      "post": "poczta poczty poczt pocztow~ pocz postal post",
+      "phone": "phone phones telephone telephones telefon~ telefonem telefoniczn~ tel telef telefone telefono msisdn cellphone handynummer telefonnummer mobilnummer telefonszam fon komork~ komorkow~ stacjonarn~ fax faks~ whatsapp",
+      "mobile": "mobile cell kom komorkow~ mobil mobiln~ handy",
+      "sms": "sms",
+      "contact": "contact kontakt~ kontaktow~ ice",
+      "communicator": "skype telegram whatsapp messenger viber discord gg wechat komunikator~ facebook fb instagram insta linkedin twitter tiktok snapchat mastodon steam xbox psn twitch strava garmin spotify snap vk youtube pinterest reddit github gitlab",
+      "address": "address addresses adres~ adr addr adresa anschrift adresse wohnanschrift",
+      "street": "street ulic~ ul strasse strada utca ulice ulici",
+      "house": "domu budynk~ house building posesji hausnummer haus dum",
+      "flat": "lokalu mieszkani~ flat apartment apt lok mieszk suite wohnung byt",
+      "floor": "pietro pietra klatka klatki floor staircase",
+      "postcode": "postcode zip zipcode plz postleitzahl psc pna",
+      "city": "city town miast~ miejscowosc~ oras localitate stadt wohnort mesto obec",
+      "region": "region state province county district powiat~ gmin~ wojewodztw~ woj dzielnic~ osiedl~ judet bundesland",
+      "country": "country kraj~ panstw~ land tara countrycode",
+      "latitude": "lat latitude szerokosc",
+      "longitude": "lng lon long longitude dlugosc",
+      "geographic": "geo geograficzn~ geograf gps",
+      "coordinates": "coordinates coords wspolrzedn~ gps geolocation geolokalizacj~ geopoint latlng",
+      "location": "location lokalizacj~ polozeni~ position standort",
+      "residence": "zamieszkani~ zameldowani~ residence residential domicile pobytu meldunk~ domicil zamieszkal~ wohn wohnsitz bydliste resedinta",
+      "delivery": "delivery shipping dostaw~ wysylk~ korespondencyjn~ korespondencj~ billing mailing livrare doreczen~ rozliczeniow~",
+      "birth": "birth birthday born urodz~ urodzeni~ urodzin ur urodzon~ dob birthdate bday nasterii nastere narozeni geburt geburtsdatum geburtstag birthyear geburts geburtsjahr narozen~",
+      "age": "age wiek wieku alter varsta wiekow~",
+      "gender": "gender sex plec plci geschlecht pohlavi geschlechts kobiet~ kobieta mezczyzn~ mezczyzna male female man woman pohlavie",
+      "citizenship": "citizenship nationality obywatelstw~ staatsangehorigkeit cetatenie obcanstvi staatsangehoerigkeit staatsbuergerschaft narodnost",
+      "civil": "cywiln~ marital civil rodzinn~ familienstand rodinny",
+      "state": "stan stanu status stav starea",
+      "children": "children dzieci kids dzietnosc~ kinder kinderzahl deti copii",
+      "quantity": "liczb~ ilosc~ number count il ile l",
+      "education": "wyksztalceni~ education educational edukacj~ ausbildung vzdelani bildung studii",
+      "profession": "zawod zawodu profession occupation beruf povolani berufs zamestnani",
+      "jobtitle": "stanowisk~ jobtitle",
+      "job": "job position work pracy prac",
+      "title": "title tytul~ titel",
+      "degree": "degree naukow~ academic",
+      "employer": "employer pracodawc~ arbeitgeber zatrudnieni~ employment",
+      "language": "language jezyk~ tongue",
+      "native": "native mother ojczyst~",
+      "pesel": "pesel peselu pesele",
+      "idcard": "dowod dowodu dowody dowodow ausweis ausweises personalausweis obcansky",
+      "personalid": "osobist~ tozsamosc~ identity tozsam",
+      "series": "seri~ series",
+      "passport": "passport passports paszport~ pasz reisepass pasaport pasu pase",
+      "driving": "jazdy driving driver drivers prawko jazd fuehrerschein fuhrerschein ridicsky",
+      "license": "license licence licenses licences prawo prawa licencj~ uprawnieni~ uprawnien pwz npwz certyfikat~ certificate uprawn",
+      "pwz": "pwz npwz",
+      "nip": "nip nipu",
+      "regon": "regon regonu",
+      "residencecard": "karta karty kart card permit zezwoleni~",
+      "stay": "pobytu residence pobyt",
+      "visa": "visa wiza wizy wizow~",
+      "ssn": "ssn",
+      "tax": "tax podatkow~ steuer fiscal fiskaln~ steuernummer",
+      "national": "national",
+      "insurance": "insurance ubezpieczeni~ ubezpieczeniow~ polis~ policy versicherung versicherungs kasse krankenkasse krankenversicherung pojistovna pojisteni",
+      "foreigner": "cudzoziemc~ foreigner alien uchodzc~ refugee",
+      "account": "account konto konta kont kontem rachunek rachunk~ konton cont acct rach nrk ror uctu ucet kontos",
+      "bank": "bank bankow~ bancar",
+      "iban": "iban ibanu nrb kontonummer",
+      "card": "card cards karta karty kart karte cc",
+      "payment": "platnicz~ kredytow~ debetow~ bankow~ credit debit payment",
+      "creditcard": "kreditkarte kreditkartennummer creditcard cardnumber pan",
+      "cvv": "cvv cvc cvv2 cvc2",
+      "expiry": "expiry expiration expires exp waznosc~ waznosci wazna wazny",
+      "pay": "salary salaries wage wages wynagrodzeni~ pensj~ placa placy zarobk~ zarobek uposazeni~ gehalt lohn salariu mzda payroll honorari~ stypendi~ emerytur~ rentow~ zasilek zasilk~ wyplat~ ekwiwalent~ nadgodzin~ nadliczbow~ overtime dniowk~ tantiem~ odpraw~ severance ryczalt~ renta renty pension pensions retirement swiadczeni~ benefit benefits zasadnicz~ zaszeregowani~ earning remuneration stipend allowance plat mzdy",
+      "income": "income dochod~ dochod earnings venit einkommen zarobkow~ przychod przychodu przychody",
+      "bonus": "premia premie premii bonus bonusu prowizj~ dodatek dodatku commission nagroda nagrody napiwk~ tip tips zaliczk~ advance",
+      "rate": "rate stawk~",
+      "hourly": "hourly godzinow~ rbh roboczogodzin~",
+      "debt": "debt debts dlug dlugu zadluzeni~ wierzytelnosc~ arrears zaleglosc~ schulden datorie windykacj~ przeterminowan~ overdue zalegl~ zalega zobowiazani~ liabilities niesplacon~ splat~ repayment rata raty rat installment instalment schuld verbindlichkeit~ dluh",
+      "credit": "credit kredyt~ kredytow~ pozyczk~ loan loans kredit hipotek~ hipoteczn~ mortgage leasing~ chwilowk~",
+      "score": "score scoring~ scoringow~ zdolnosc~ rating historia history ocena bik klasa klasy class grade",
+      "limit": "limit~ limits",
+      "bailiff": "komornik~ komornicz~ bailiff garnishment egzekucj~ egzekucyjn~ alimenty alimentow alimentacyjn~ alimony",
+      "balance": "saldo salda balance",
+      "bankruptcy": "upadlosc~ bankruptcy",
+      "diagnosis": "diagnoz~ diagnosis diagnoses rozpoznani~ diagnose icd icd10 icd9 diagnosen diagnostic",
+      "disease": "chorob~ chorobow~ choroba schorzeni~ disease diseases illness dolegliwosc~ krankheit boala nemoc przypadlosc~ choruj~ choroban",
+      "symptom": "objaw~ symptom symptoms samopoczuci~ bol bolu pain",
+      "medicine": "lek leki leku lekow lekami medication medications medicine medicines farmaceutyk~ lekarstw~ dawkowani~ medikament prescription prescriptions recept~ rezept suplement~ tabletk~ tablets pills medikamente lieky leky arzneimittel medicamente",
+      "allergy": "alergi~ allergy allergies alergen~ uczuleni~ allergie nietolerancj~ intolerance uczulon~ allergic allergien alergie",
+      "contraindication": "przeciwwskazani~ contraindication contraindications",
+      "blood": "krwi krew blood krvi blut",
+      "group": "grup~ group type typ gruppe",
+      "disability": "niepelnosprawn~ niepelnosprawnosc~ disability disabilities inwalid~ inwalidztw~ behinderung handicap dizabilitate kalectw~ schwerbehinderung invalidita",
+      "vaccination": "szczepieni~ szczepion~ szczepionk~ vaccination vaccinations vaccine vaccines immunization impfung",
+      "pregnancy": "ciaz~ ciaza ciazow~ pregnant pregnancy schwangerschaft porod~ antykoncepcj~ miesiaczk~ menstrual menstruation fertility plodnosc~ tehotenstvi",
+      "referral": "skierowani~",
+      "medical": "medyczn~ medical lekarski~ zdrowotn~ kliniczn~ clinical laboratoryjn~ szpitaln~ ambulatoryjn~ stomatologiczn~ dental ginekologiczn~ onkologiczn~ kardiologiczn~ pielegniarsk~ okulistyczn~ neurologiczn~ ortopedyczn~ pediatryczn~",
+      "result": "wynik~ result results",
+      "examination": "badani~ badan examination exam test tests testu",
+      "health": "zdrowi~ health zdrowotn~ gesundheit sanatate",
+      "leave": "zwolnieni~ absencj~ leave absence absences nieobecnosc~",
+      "holiday": "urlop~ vacation urlopow~",
+      "sickleave": "l4 ezla zla",
+      "sick": "sick chorobow~ lekarski~ macierzynski~ maternity kranken",
+      "psych": "psychiatr~ psychiatryczn~ psycholog~ psychologiczn~ psychiczn~ mental uzalezni~ uzaleznieni~ addiction depresj~ terapi~ therapy nalog~ psychotropow~ samobojcz~ suicide wypaleni~ burnout detoks~ odwyk~",
+      "operation": "zabieg~ operacj~ surgery surgeries hospitalizacj~ hospitalization leczeni~ treatment rehabilitacj~ kuracj~ cesarsk~ poronieni~ miscarriage przeszczep~ transplant dializ~ dialysis amputacj~",
+      "injury": "uraz urazu urazy kontuzj~ injury injuries obrazeni~ zlamani~ rana rany wypadk~ wypadek",
+      "illnessname": "hiv covid covid19 nowotwor~ cancer cukrzyc~ diabetes nadcisnieni~ astma astmy epilepsj~ padaczk~ zawal~ udar~ stroke nerwic~ neurosis schizofreni~ anoreksj~ bulimi~ stwardnieni~ parkinson alzheimer demencj~ dementia luszczyc~ celiaki~ tarczyc~ thyroid",
+      "body": "wzrost~ waga wagi wage weight height bmi gewicht groesse koerpergroesse vaha vyska greutate inaltime",
+      "bodyword": "ciala body sylwetk~ talii waist",
+      "vital": "tetno tetna puls pulse cisnieni~ heartrate glukoz~ glucose cukier cholesterol~ cholesterolu saturacj~ temperatur~ tetnicz~ puls~ oddech~ spo2 sugar",
+      "sight": "wzroku wzrok okular~ dioptri~ sluchu sluch vision eyesight hearing krotkowzrocznosc~ dalekowzrocznosc~ astygmatyzm~ daltonizm~ soczewk~ lenses glasses",
+      "implant": "implant~ protez~ proteza rozrusznik~ prosthesis pacemaker",
+      "habit": "papieros~ palacy palaca palenie palenia tyton~ smoker smoking alkohol~ alcohol narkotyk~ drugs uzywk~ papierosy nikotyn~ nicotine marihuan~ uzaleznien",
+      "nfz": "nfz ekuz",
+      "diet": "diet~ dieta dietetyczn~ dietary zywieniow~ zywieni~ karmieni~",
+      "religion": "religi~ religia religii religijn~ religion religious wyznani~ wyznaniow~ konfession confesiune religie faith beliefs denomination parafi~ parafia komuni~ bierzmowani~ chrzest chrztu baptism koscieln~ kosciol~ kosciola church mosque synagogue obrzad~ kirche nabozenstvi cirkev wierzac~ praktykujac~ zbor",
+      "political": "polityczn~ partyjn~ political politics politisch wyborcz~ voting ideolog~",
+      "party": "parti~ party poglad~ opinion opinions views afiliacj~ affiliation przynaleznosc~ sympati~",
+      "worldview": "swiatopoglad~ swiatopogladow~ filozoficzn~ philosophical",
+      "union": "zwiazk~ zwiazek union gewerkschaft sindicat",
+      "trade": "zawodow~ trade labour labor",
+      "unionmember": "zwiazkow~ zwiazkowiec",
+      "sexual": "seksualn~ sexual sexuell lgbt gay transplciow~ transgender heteroseksualn~ homoseksualn~",
+      "orientation": "orientacj~ orientation preference",
+      "origin": "pochodzeni~ origin",
+      "ethnic": "etniczn~ rasow~ ethnic ethnicity racial narodowosc~ narodowosciow~ etn romsk~ nationalitat",
+      "biometric": "biometri~ biometryczn~ biometric biometrics",
+      "fingerprint": "fingerprint fingerprints odcisk~ papilarn~ daktyloskop~",
+      "bodypart": "palec palc~ twarzy twarz face facial iris teczowk~ dloni siatkowk~ retina glosu voice finger teczowka",
+      "scan": "skan~ scan wzorzec wzorc~ wzor wzoru template encoding embedding geometri~ geometry vector vectors wektor~ descriptor deskryptor~",
+      "genetic": "genetyczn~ genetic dna genom~ genotyp~",
+      "criminal": "criminal karaln~ karalnosc~ niekaralnosc~ niekaraln~ skazani~ skazan~ conviction convictions przestepstw~ wykroczeni~ wyrok~ vorstrafen mandat~ krk areszt~ arrest arrested zarzut~ probation kuratorsk~ odsiadk~ wiezieni~ prison",
+      "password": "password passwords passwd pwd pass passwort passcode passphrase parola heslo senha kennwort hesla",
+      "pin": "pin pinu pincode",
+      "key": "key klucz~ apikey",
+      "api": "api apikey",
+      "private": "private prywatn~",
+      "secret": "secret secrets sekret~",
+      "token": "token~ tokens jwt",
+      "access": "access dostep~ dostepow~ refresh odswiezani~ odswiezajac~ session sesji sesyjn~ auth autoryzacj~ autoryzacyjn~ logowania bearer reset resetu resetowania",
+      "twofactor": "otp totp mfa 2fa twofactor",
+      "recovery": "recovery backup zapasow~ odzyskiwani~",
+      "question": "question pytani~ answer odpowiedz~ odpowiedzi",
+      "security": "security bezpieczenstw~ pomocnicz~ zabezpieczajac~ alarmow~",
+      "activation": "activation verification aktywacyjn~ weryfikacyjn~ potwierdzajac~ autoryzacyjn~",
+      "salt": "salt sol",
+      "door": "bram~ bramk~ domofon~ furtk~ klatk~ drzwi wejsci~ wejsciow~ alarm~ gate door doors intercom entry garaz~ furtka pokoju mieszkania",
+      "ip": "ip ipv4 ipv6 ipaddress ipaddr",
+      "mac": "mac",
+      "device": "device urzadzeni~ terminal~",
+      "deviceid": "imei imsi idfa idfv gaid udid iccid meid esn sim simcard",
+      "cookie": "cookie cookies ciasteczk~ ciastko",
+      "useragent": "useragent ua",
+      "user": "user",
+      "agent": "agent",
+      "browser": "browser przegladark~",
+      "adverts": "reklamow~ advertising ad ads marketingow~",
+      "tracking": "tracking sledzeni~ sledzac~ visitor odwiedzajac~ anonymous piwik matomo",
+      "session": "session sesj~ sid sitzung",
+      "push": "push fcm apns",
+      "external": "external zewnetrzn~ ext",
+      "provider": "stripe paypal payu przelewy24 p24 tpay allegro google apple facebook github gitlab microsoft azure auth0 firebase keycloak cognito okta mailchimp hubspot salesforce pipedrive zendesk intercom freshdesk baselinker shopify woocommerce magento klaviyo sendgrid twilio braintree adyen quickbooks fakturownia ifirma infakt",
+      "customerword": "customer client klient~ user uzytkownik~ account konta konto contact subscriber member buyer",
+      "loyalty": "lojalnosciow~ loyalty klubow~ czlonkowsk~ rabatow~",
+      "appraisal": "ocena oceny ocen appraisal performance evaluation grade grades swiadectw~ stopnie gpa egzaminacyjn~ matur~ swiadectwo recenzj~ ewaluacj~",
+      "periodic": "roczn~ okresow~ pracownicz~ annual review koncow~ semestraln~",
+      "penalty": "kara kary kar karny karna nagan~ nagana upomnieni~ dyscyplinarn~ reprimand disciplinary penalty penalties warning warnings ostrzezeni~ zachowani~ ukaran~ naganny dyscyplin~",
+      "employment": "zatrudnieni~ employment hire hired hiring",
+      "attendance": "frekwencj~ attendance obecnosc~ spoznieni~ nieobecnosc~ spoznien absenteeism",
+      "hobby": "hobby zainteresowani~ interests pasje pasja",
+      "reason": "powod powodu reason przyczyn~",
+      "plaintiff": "powod powodu powodowi plaintiff",
+      "courtparty": "pozwan~ oskarzon~ podejrzan~ swiadek swiadk~ pokrzywdzon~ poszkodowan~ defendant witness suspect accused victim dluznik~ uczestnik~",
+      "case": "spraw~ sprawa case cases akta akt postepowani~ pozew pozw~ sadow~",
+      "purchase": "zakup~ zakupow~ purchase purchases",
+      "proof": "zakup~ wplat~ zaplat~ dostaw~ nadani~ ksiegow~ sprzedaz~ kasow~ przelew~ odbior~ purchase",
+      "ledger": "ksiegow~ syntetyczn~ analityczn~ ledger gl accounting plan",
+      "web": "url uri www web href link~ linki strony strona witryn~ website domain domen~ site page homepage",
+      "im": "im imn",
+      "nee": "panna",
+      "holder": "posiadacz~ holder wlasciciel~",
+      "minority": "mniejszosc~ minority",
+      "race": "race rasa rasy",
+      "activist": "dzialacz~ solidarnosc~ zz nszz opzz",
+      "risk": "ryzyk~ risk wiarygodnosc~ wyplacalnosc~ creditworthiness",
+      "bureau": "bik krd kred bigu biku schufa",
+      "last4": "ost4 last4 ostatnie4 lastfour",
+      "mask": "mask maska masked zamaskowan~",
+      "deduction": "potraceni~ deduction deductions zapomog~ zapomogow~ zajeci~",
+      "unfit": "niezdoln~ niezdolnosc~ incapacity",
+      "hospital": "szpital~ hospital",
+      "sport": "wf sportow~",
+      "antigen": "antygen~ hla hormon~ przeciwcial~",
+      "organ": "kregoslup~ serca serce nerki nerek watrob~ kolan~ staw~ plecy plecow zeby zebow uzebieni~ spine heart kidney liver knee teeth dental skor~ wlos~",
+      "bodymeasure": "obwod~ obwodu circumference",
+      "tissue": "tkank~ tluszczow~ miesniow~ fat muscle",
+      "shoe": "but buta butow obuwia shoe odziezy ubrania clothing koszul~",
+      "size": "rozmiar~ size rozm",
+      "sexes": "km",
+      "band": "przedzial~ band bracket range zakres~ kategori~ group grup~",
+      "work": "sluzbow~ firmow~ work",
+      "directions": "dojazd~ dojscia directions wskazowk~ instructions",
+      "interview": "interview rekrutacj~ kwalifikacyjn~ rozmow~",
+      "impression": "wrazeni~ impression feedback ocena opini~ mocn~ slab~ strengths weaknesses strength weakness",
+      "hash": "hash",
+      "sub": "sub",
+      "wealth": "majatek majatk~ majatkow~ oszczednosc~ savings wealth assets aktywa",
+      "source": "zrodlo zrodla source origin",
+      "funds": "funds dochod~ dochodu income srodkow majatku wealth",
+      "contribution": "skladk~ skladka contribution premium",
+      "social": "zus ppk ike ikze ofe krus",
+      "taxform": "pit pit11 pit37 w2",
+      "claim": "odszkodowani~ zadoscuczynieni~ compensation szkod~ szkoda",
+      "donation": "darowizn~ darowizna donation donations",
+      "expense": "wydatk~ wydatek expenses utrzymani~",
+      "symptoms2": "goraczk~ fever kaszel kaszlu dusznosc~ omdleni~ drgawk~ seizure seizures migren~ bezsennosc~ insomnia zawrot~ krwawieni~ bleeding wysypk~",
+      "disorder": "zaburzeni~ disorder autyzm~ autism adhd asperger~ dysleksj~ dyslexia dysgrafi~",
+      "needs": "potrzeb~ potrzeby needs",
+      "special": "specjaln~ special",
+      "infection": "zakazeni~ zarazeni~ infection infected kwarantann~ quarantine nosiciel~ wirus~ zoltaczk~ hepatitis gruzlic~",
+      "imaging": "rtg usg ekg eeg mri tomografi~ rezonans~ xray przeswietleni~ morfologi~ biopsj~ biopsy cytologi~",
+      "sample": "probk~ probka sample wymaz~ posiew~ swab",
+      "dose": "dawk~ dawka dose dosage",
+      "insulin": "insulin~ insulin hba1c",
+      "admission": "wypis~ przyjeci~ admission discharge triage",
+      "death": "zgon~ smierc~ death died deceased",
+      "certificate": "orzeczeni~ zaswiadczeni~ certificate",
+      "fitness": "sanepid~ zdoln~ fit",
+      "sleep": "sen snu sleep",
+      "mood": "nastroj~ mood stres~ stress",
+      "weightloss": "kalori~ calories otylosc~ nadwag~ obesity",
+      "wheelchair": "wozek wozk~ wheelchair",
+      "lifestyle": "wegetarian~ wegan~ vegan vegetarian bezgluten~ gluten laktoz~ lactose",
+      "ritualfood": "halal koszern~ kosher",
+      "appearance": "tatuaz~ tattoo blizn~ blizna scar szczegoln~ rysopis~",
+      "color": "kolor~ color colour",
+      "eyes": "oczu oko eye eyes wlosow hair",
+      "skin": "skory skin karnacj~",
+      "wifi": "wifi ssid bssid wlan",
+      "clickid": "gclid fbclid msclkid",
+      "referrer": "referrer referer",
+      "installation": "installation instalacj~ aplikacji onesignal",
+      "forwarded": "forwarded xff",
+      "badge": "badge rfid identyfikatora przepustk~ przepustka",
+      "onetime": "jednorazow~ onetime tymczasow~ temporary",
+      "seedphrase": "mnemonic seed",
+      "certificatekey": "pem p12 pfx ssh pgp gpg",
+      "webauthn": "yubikey webauthn passkey fido fido2",
+      "magic": "magic",
+      "link": "link linku",
+      "puk": "puk",
+      "safe": "sejf~ sejfu safe szafk~ szafka locker skrytk~",
+      "csrf": "csrf nonce",
+      "signing": "signing podpisywani~ encryption szyfrowani~ szyfrujac~",
+      "military": "wojskow~ military",
+      "booklet": "ksiazeczk~ ksiazeczka booklet",
+      "mrz": "mrz",
+      "marriage": "slub~ slubu malzenstw~ wedding marriage married zonat~ zamezn~ rozwiedzion~ divorced rozwod~ divorce wdow~ widow widowed malzensk~ kawaler~ rozwiedz~ separacj~ konkubinat~",
+      "household": "gospodarstw~ household domownik~ rodzinie rodzina rodziny",
+      "nameday": "imienin~ zodiak~ zodiac",
+      "salutation": "salutation grzecznosciow~ wolacz~ vocative",
+      "school": "szkol~ szkola uczeln~ uczelnia kierunek kierunk~ studiow studia studies university ukonczon~",
+      "unemployed": "bezrobotn~ unemployed",
+      "postbox": "pobox",
+      "route": "tras~ trasa route",
+      "lastseen": "widzian~ seen",
+      "personaldata": "personalia",
+      "sharedhome": "akademik~ internat~ dormitory",
+      "hire": "zatrudnieni~ hire hired hiring",
+      "dismissal": "dismissal termination terminated wypowiedzeni~ rozwiazani~",
+      "seniority": "staz stazu stazow~ seniority tenure",
+      "skill": "umiejetnosc~ kompetencj~ skills competence competences talenty",
+      "training": "szkoleni~ training",
+      "contractkind": "umow~ umowa contract",
+      "behaviour": "zachowani~ behaviour behavior mobbing~ harassment konflikt~",
+      "complaint": "skarg~ skarga complaint complaints",
+      "favourite": "ulubion~ favourite favorite",
+      "segment": "segment~ segmentu segmentacj~",
+      "blacklist": "blacklist czarn~ blacklisted",
+      "productivity": "wydajnosc~ productivity potencjal~",
+      "references": "referencj~ references rekomendacj~",
+      "persdata": "dane danych",
+      "who": "kto kogo komu kim who whom przez odebral~ wydal przyjal zatwierdzil~ podpisal~ zglosil~ wystawil~ sporzadzil~ wprowadzil~ sprawdzil~ zaakceptowal~ wykonal~ przygotowal~ skontrolowal~ dostarczyl~ przekazal~ prowadzac~ autoryzowal~ rozpatrzyl~ odpowiedzialn~ responsible",
+      "rent": "czynsz~ rent",
+      "deposit": "kaucj~ deposit",
+      "overdraft": "debet~ overdraft",
+      "receivable": "naleznosc~ receivable receivables",
+      "blik": "blik",
+      "owncapital": "wklad wkladu",
+      "sobriety": "alkotest~ trzezwosc~ sobriety narkotest~ alkomat~",
+      "harm": "oparzeni~ zatruci~ ukaszeni~ porazeni~ uposledzeni~ niewydolnosc~ niedowlad~ paraliz~ poisoning burns paralysis",
+      "oncology": "onkologi~ hospicjum palliative paliatywn~ radioterapi~ chemioterapi~ chemotherapy",
+      "cohort": "rocznik~ pokoleni~",
+      "migration": "imigrant~ migrant migrants migracyjn~ immigration immigrant",
+      "network": "sieciow~ network",
+      "patient": "pacjent~ pacjentk~ patient patients chory chorego",
+      "time": "czas~ godzin~ time hour hours termin~",
+      "slogan": "haslo hasla haslem hasel hasle"
+    },
+    "person": {
+      "pl": "klient~ klientk~ uzytkownik~ osob~ osobow~ pacjent~ pacjentk~ pracownik~ pracownic~ zatrudnion~ czlonek czlonk~ kandydat~ uczen uczni~ uczniow student~ sluchacz~ kursant~ opiekun~ opiekunk~ rodzic~ matk~ matka ojciec ojca ojcu dzieck~ dziecko dzieci corka corki syn syna malzon~ malzonek malzonk~ wspolmalzon~ partner partnerk~ zona zony maz meza babcia babci dziadek dziadk~ brat brata siostra siostry krewn~ wlasciciel~ nadawc~ odbiorc~ adresat~ kupujac~ sprzedajac~ nabywc~ platnik~ posiadacz~ lokator~ najemc~ wynajmujac~ mieszkaniec mieszkanc~ lekarz~ pielegniark~ poloz~ farmaceut~ nauczyciel~ wykladowc~ wychowawc~ kierowc~ pasazer~ gosc goscia goscie gosci subskrybent~ ubezpieczon~ ubezpieczajac~ poszkodowan~ swiadek swiadk~ pozwan~ oskarzon~ podejrzan~ pokrzywdzon~ spadkobierc~ beneficjent~ darczync~ dawc~ dawca wolontariusz~ uczestnik~ uczestnicz~ abonent~ zglaszajac~ wnioskodawc~ pelnomocnik~ upowaznion~ autor~ odwiedzajac~ kontakt~ administrator~ prezes~ dyrektor~ kierownik~ przelozon~ przedsiebiorc~ jdg zamawiajac~ wspolnik~ podopieczn~ zawodnik~ zawodniczk~ kurier~ trener~ instruktor~ dluznik~ wierzyciel~ kredytobiorc~ wspolkredytobiorc~ pozyczkobiorc~ poreczyciel~ zyrant~ leasingobiorc~ wspollokator~ rezydent~ cudzoziemc~ emeryt~ rencist~ konsument~ stazyst~ praktykant~ zolnierz~ czytelnik~ recenzent~ handlowc~ handlowiec przedstawiciel~ rodzenstw~ agentk~ posrednik~ klubowicz~ rekrut~ rezerwujac~ agenci agenta agentow agentem deponent~ oglaszajac~ obywatel~ petent~ interesant~ klientek dzierzawc~ wychowan~ absolwent~ doktorant~ pensjonariusz~ kuracjusz~ turyst~ podrozn~ uczennic~ nauczycielk~ lekark~ asystent~ sekretark~ kasjer~ mechanik~ mechanic~ ratownik~ funkcjonariusz~ artyst~ adwokat~ notariusz~ sedzia sedziego biegly bieglego bieglym rzeczoznawc~ mediator~ zleceniodawc~ zleceniobiorc~ opiniodawc~ graczy gracz~ gracza spacerowicz~ kibic~ mowc~ prelegent~ wspolwlasciciel~ wspolpracownik~ narzeczon~ konkubin~ kuzyn~ wnuk wnuka wnuczk~ tesc~ zmarl~ zmarly kl sasiad~ sasiadk~ domownik~ spadkodawc~ oskarzyciel~ opiekunow rodzicow dzieciom klientami kolega kolezank~ znajom~ przyjaciel~ chrzestn~ swiadkowa szef szefa przewodnik~ dostawczyni listonosz~ sprzataczk~ ochroniarz~ strazak~ policjant~ ksiadz ksiedza parafian~ wiern~ pensjonarius~ wczasowicz~ letnik~ podatnik~ swiadczeniobiorc~ bezrobotn~ wspolokator~ wyborc~ radny radnego posel posla uprawnion~ sygnatariusz~ zaufan~ lekarki pacjentki klientki powodk~ nieletni~ maloletni~ uczestniczka narzeczona dziewczyn~ chlopiec chlopc~ seniora senior seniorzy niani~ niania opiekuj~ lokatork~ studentk~ kandydatk~ autork~ kierowniczk~ dyrektork~ kuzynk~ pasierb~ ojczym~ macoch~ siostrzen~ bratan~ dziadkowie tesciow~ szwagier szwagr~",
+      "en": "user users usr customer customers cust client clients person persons people patient patients employee employees emp staff member members candidate candidates applicant applicants pupil pupils student students guardian guardians carer caregiver parent parents mother father child children kid kids son daughter spouse husband wife sibling owner owners sender recipient recipients buyer buyers seller sellers payer payee holder cardholder resident residents doctor doctors physician nurse nurses teacher teachers driver drivers passenger passengers guest guests visitor visitors subscriber subscribers insured witness defendant plaintiff heir beneficiary donor donors volunteer volunteers participant participants attendee attendees author authors contact contacts lead leads admin admins player players traveler traveller travelers travellers borrower borrowers courier couriers trainer trainers coach instructor instructors citizen citizens voter voters invitee inviter signer signatory profile profiles account accounts kunde kunden benutzer nutzer mitarbeiter clienti utilizator~ utilizatori angajat~ angajati pacienti zakaznik zakaznici uzivatel uzivatele zamestnanec zamestnanci individual individuals prospect prospects reviewer reviewers manager managers supervisor colleague relative relatives mechanic mechanics agents clubber debtor debtors creditor guarantor lawyer lawyers judge official officials tourist tourists graduate graduates alumni speaker speakers performer artist artists deceased nanny babysitter roommate colleagues prijemce prijemci klienti rider riders neighbor neighbour friend friends boss roommates taxpayer refugee soldier beneficiaries policyholder policyholders nextofkin attorney therapist dentist caregivers babysitters requester patientin angestellte angestellter schueler eltern vater mutter kind ehepartner besitzer inhaber empfaenger absender pacient klient studenti ucitel rodic rodice opatrovnik majitel juvenile minor minors girlfriend boyfriend fiance grandparent grandmother grandfather stepfather stepmother ward dependents dependent dependant dependants signee"
+    },
+    "company": {
+      "pl": "firm~ firma spolk~ spolek organizacj~ instytucj~ przedsiebiorstw~ bank banku banki bankow korporacj~ urzad urzedu urzedy fundacj~ stowarzyszeni~ kontrahent~ dostawc~ producent~ podwykonawc~ wykonawc~ szkol~ szkola uczeln~ uczelnia szpital~ przychodni~ klinik~ hotel~ agencj~ agencja hurtowni~ oddzial~ placowk~ filia filii filie wspolnot~ wspolnota spoldzielni~ spoldzielnia recepcj~ recepcja central~ centrala infolini~ infolinia sekretariat~ dyspozytorni~ dyspozytornia klub~ siedzib~ siedziba",
+      "en": "company companies organization organizations organisation organisations org orgs corporation corporations business businesses supplier suppliers vendor vendors manufacturer manufacturers contractor contractors agency agencies school schools university universities hospital hospitals clinic clinics hotels banks office offices branch branches merchant merchants partners employer tenant tenants reception helpdesk hotline switchboard headquarters hq club clubs supportline"
+    },
+    "thing": {
+      "pl": "produkt~ towar~ artykul~ magazyn~ sklep~ punkt~ serwer~ serwis~ plik~ zalacznik~ kategori~ uslug~ projekt~ zespol zespolu zespoly dzial dzialu dzialy rola role rol roli uprawnieni~ walut~ faktur~ kampani~ wydarzeni~ obiekt~ nieruchomosc~ maszyn~ sprzet~ kurs kursu kursy lekcj~ przedmiot~ raport~ model~ czesc czesci wersj~ ustawieni~ parametr~ etykiet~ tag tagi tagow pozycj~ jednostk~ biur~ biuro lotnisk~ dworzec dworca dworce przystanek przystank~ stacj~ sala sali sale pokoj~ pokoje pakiet~ taryf~ cennik~ kanal~ kolejk~ zadani~ zasob~ bufor~ system~ systemow~ aplikacj~ modul~ menu funkcj~ kolumn~ baza bazy silownia silowni restauracj~ sekcj~ regal~ partia partii drukark~ skrytk~ paczkomat~ apteka apteki aptek ubrani~ odziez~ obuwi~ buty czujnik~ ksiazk~ ksiazka zabawk~ roslin~ zwierz~ zwierzeta zwierzat pies psa psy kot kota koty danie dania dan potraw~ ogloszeni~ artykuly kolekcj~ gatunk~ gatunek przekierowan~ przekierowania statystyk~ statystyka stanowisk~ encyklopedi~ krzyzowk~ leksykon~ uklad ukladu uklady wakat~ etat etatu etaty laptop~ komputer~ pojazd~ samochod~ silnik~ budynk~ budynek dzialk~ dzialka konkurs~ zajecia zajec turniej~ mecz~ mecz film~ plyt~ gry gra sensor~ urzadzeniowych zwierzak~ narzedzi~ surowc~ material~ skladnik~ przepis~ opakowani~ palet~ kontener~ budow~ domen~ artefakt~ zbior~ kolor~ rozmiar~ egzamin~ zawody zawodow rozgrywk~ kategoryzacj~ ogolne parking~ wagon~ lot lotu loty lotow polaczeni~ stoisk~ wystaw~",
+      "en": "product products item items category categories tag tags role roles permission permissions plan plans setting settings config configs configuration configurations migration migrations feature features brand brands locale locales sku skus variant variants coupon coupons warehouse warehouses stock inventory menu menus page pages queue queues metric metrics server servers service services statuses attribute attributes option options label labels color colors colour colours size sizes material materials team teams project projects workspace workspaces department departments store stores shop shops cities regions states provinces countries currencies languages file files image images column columns database databases host hosts event events job jobs task tasks model models report reports dashboard dashboards folder folders board boards link links pixel chart charts survey surveys dataset datasets app apps module modules plugin plugins workflow workflows pipeline pipelines channel channels website websites domain domains bucket buckets webhook webhooks tool tools prompt prompts monitor monitors automation automations skill skills form forms room rooms station stations airport airports gym gyms course courses lesson lessons subject subjects package packages build builds release releases theme themes widget widgets block blocks section sections node nodes cluster clusters printer restaurant restaurants pharmacy pharmacies book books artikel produkte kategorie dateien clothes clothing garment garments shoes sensor sensors iot gpio animal animals pet pets dish dishes recipe recipes listing listings redirect redirects statistics stats apparel encyclopedia crossword layout layouts position positions vacancy vacancies laptop laptops computer computers vehicle vehicles engine building buildings game games movie movies contest contests tournament match matches film films gadget hardware ingredient ingredients machine machines container containers pallet pallets flight flights train trains parking exhibition auction auctions assets artefacts artifact artifacts bot bots robot robots camera cameras ticket_types currency species breed breeds plant plants vocabulary glossary"
+    },
+    "about": "wizyt~ wizyta visits visit appointment appointments logowani~ logins login sesj~ sesja session sessions rekrutacj~ recruitment kadry kadr hr payroll place absencj~ absences zwolnieni~ zapis~ enrollment enrollments enrolment karnet~ rezerwacj~ rezerwacja booking bookings reservation reservations wniosk~ wniosek skarg~ badani~ examinations pomiar~ measurements trening~ workout workouts ankiet~ ankieta kwestionariusz~ questionnaire questionnaires odpowiedz~ responses recept~ prescriptions szczepieni~ vaccinations wypadk~ wypadek accidents szkod~ polis~ polisa policies umow~ umowa kyc verification verifications meldunk~ najem najmu rentals testament~ pozyczk~ kredyt~ loans zgod~ zgoda consents newsletter~ czlonkostw~ memberships przejazd~ rides trips podroz~ hospitalizacj~ konsultacj~ consultations diet~ obecnosc~ attendance oceny grades",
+    "dictionary": "medicine profession jobtitle country city region language religion disease degree education first last citizenship vaccination allergy school",
+    "catalog": "rodzaje rodzajow typy typow slownik~ dictionary dictionaries lookup enum enums szablon~ template templates tlumaczeni~ translations translation i18n komunikat~ katalog~ catalog catalogue types norma normy cennik~ fixtures seeds",
+    "carrier": "device devices urzadzeni~ address addresses adres~ contact contacts kontakt~ data dane danych daneosobowe info information details szczegoly profile profiles profil~ konto konta account accounts archive archiwum archiwaln~ backup history historia record records entity dto table tbl dict old new tmp temp view row base main primary lista list listy kartotek~ rejestr~ ewidencj~ karta karty kart identity card cards aktywni",
+    "never": "count counter counts total max min quota quotas liczb~ ilosc~ licznik~ suma format~ formatu regex regexp pattern wymagan~ widoczn~ placeholder algorithm algorytm~ wyslan~ wysylan~ domysln~ sredni~ srednia przecietn~ average avg mean median~ required requires l minimaln~ maksymaln~ minimum maximum percentage",
+    "neverAfter": "verified confirmed validated enabled disabled opt optin opted consent consents zgoda provider visibility public visible sent changed updated created reset resets length limit limits limit~ regex label placeholder required mask masked attempts attempt proba version wersja algorithm potwierdzon~ zweryfikowan~ zmienion~ utworzon~ aktywny aktywna aktywne wlaczon~ wylaczon~ status type typ kind rodzaj~ allowed allow dozwolon~ invalid valid bounced bounce complaint unsubscribed expired wygasl~ potwierdzenie weryfikacja zmiana",
+    "technical": "template templates szablon~ subject temat~ campaign kampani~ queue kolejk~ transport transports smtp imap pop3 settings setting ustawieni~ konfiguracj~ config report reports raport~ notification notifications powiadomieni~ preference preferences domain domains domen~ server serwer~ host prefix suffix validation walidacj~ rule rules regul~ column kolumn~ field pole pola index url www link~ webhook redirect log logs trigger handler service generator expires expired expiry expiration wygasa wygasni~ expire ttl size sort filter mode tryb~ error blad bledu bledy schema parser ksiegow~ syntetyczn~ analityczn~ endpoint method cache sync synchronizacj~ import export batch hook stopk~ stopka footer header naglowk~ naglowek docelow~ zrodlow~ target source i2c",
+    "system": "sygnatur~ sygnatura brutto netto scope scopes grant redirect callback endpoint uri logo icon banner brand dark light layout theme onboarding trial billing period billed invoice invoiced subscription subscribed unsubscribed seat seats paid payment refund refunded credits credit sms push app apps device browser os platform permission permissions signing signed sign order ordered reminder remind notified read unread seen viewed opened clicked joined invited accepted rejected approved declined completed cancelled canceled scheduled rescheduled processed processing pending failed failure retry retries retried expired expiring suspended banned disabled closed finished started ended activity active login logins logout signin signup registered registration setup digest weekly monthly daily week weeks hour hours minute minutes second seconds timezone buffer interval duration frequency limit limits max min default current previous next first last recurring recurrence dynamic custom generated auto automatic manual internal public private hidden pinned starred archived merged split copied cloned feature features beta experiment variant ab test tests mock debug trace span logs log error errors warning cache cached queue queued bounce bounced transient permanent general delivery delivered method methods mode option options input inputs output outputs request requests response responses header headers body html text markdown content format encoding locale translation translations ical calendar event events booking slot slots room board card widget page pages route path slug link links url urls web webhook webhooks client server host port domain subdomain api sdk cli bot agent model models prompt prompts dataset team teams org organisation organization member members role roles group groups project projects workspace department company tenant owner flags attribute attributes filter filters query search sorting columns visible envelope template templates version revision snapshot hash checksum signature algorithm iv cipher encrypted key keys secret created updated deleted modified added removed synced at on by timestamp status state stage step phase type kind class flag inactive enabled locked blocked published draft sort ordering position priority index rank code lang language languages tz currency color settings config preferences notifications notification count total number amount price score level points plan tier source channel origin category tags tag label metadata meta payload data json extra properties params etag file files size width height length start end from until valid expires begin finish due deadline time date day month year id ids uuid guid ref reference external provider integration sync import export batch job etl utworzono utworzenia utworzony utworzyl zmieniono zmodyfikowano modyfikacji zmiany aktualizacji zaktualizowano dodano dodania usunieto usuniecia usuniety wpisu zapisu rejestracji aktywny aktywna aktywne aktywnosci nieaktywny zablokowany zablokowane domyslny widoczny opublikowany stan statusu typ typu rodzaj rodzaju rola roli klasa poziom etap wersja kolejnosc lp priorytet kod klucz jezyk jezyka waluta waluty strefa czasowa grupa kategoria zrodlo kanal ustawienia powiadomienia powiadomien liczba ilosc suma kwota cena wartosc numer nr daty czas godzina od do koniec rozpoczecia zakonczenia waznosci wazny termin ostatnia ostatnie ostatni pierwszy logowania logowanie plik pliku sciezka rozmiar parametry dane flaga zgoda zgody regulamin regulaminu newsletter consent consents terms accepted_at gdpr rodo marketing logged",
+    "question": "is has have should can allow allows enable disable show hide czy ma needs require requires use uses",
+    "filler": "i of the a an do z ze na w we o od dla and or und de la le lub to for by in on at per e s new old current primary secondary main alt alternative alternatywn~ other another additional dodatkow~ drugi druga drugie drugiego pierwsz~ second third aktualn~ biezac~ poprzedni~ previous prywatn~ private sluzbow~ firmow~ work personal osobist~ domow~ home txt fld sz vc db tbl col val wartosc raw hash hashed encrypted enc normalized plain text cm kg mm proc percent procent pct prawn~ ustawow~ legal zastepcz~ faktyczn~ sluzb sluz pry pryw",
+    "freeText": "uwaga uwagi uwag notatk~ notatka note notes komentarz~ comment comments opis opisu opisy opisow~ description descriptions adnotacj~ remarks remark bemerkung bemerkungen wiadomosc~ message messages tresc tresci body content contents tekst~ text feedback opini~ opinia powod powodu reason uzasadnieni~ szczegoly details about bio wypowiedz~ zapis~ zapisk~ transcript transkrypcj~ observatii poznamka poznamky beschreibung informacje memo obserwacj~ zalecen~ zgloszeni~ przebieg~ transkrypcja rozmow~ chat czat konwersacj~ conversation correspondence wypowiedzi"
+  }
 }

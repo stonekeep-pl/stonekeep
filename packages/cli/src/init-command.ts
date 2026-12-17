@@ -1,24 +1,36 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
+  POLICY_FILENAME,
   StonekeepError,
   ROPA_FILENAME,
   createDataMap,
+  draftPolicy,
+  errorMessage,
   loadConfig,
+  printable,
   readDataMap,
+  resolveConfig,
   ropaTemplate,
   scan,
   writeDataMap,
+  writeFileAtomic,
   type DataMap,
 } from '@stonekeep/core';
+import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
+import { speaking } from './hint.js';
+import { openLines } from './scan-text.js';
+import { readTemplate, type Template } from './template-config.js';
 import type { Io } from './index.js';
 
 export interface InitFlags {
   lang?: string | undefined;
   /** auto (default) | github | gitlab | none */
   ci?: string | undefined;
+  /** Configuration of another project whose rules are taken over. */
+  from?: string | undefined;
   dryRun: boolean;
   force: boolean;
 }
@@ -46,6 +58,7 @@ const CATEGORY: Record<Lang, Record<string, string>> = {
     special_category: 'szczególne kategorie danych (art. 9)',
     health: 'dane o zdrowiu (art. 9)',
     credential: 'dane uwierzytelniające',
+    other: 'inne dane o osobie',
   },
   en: {
     contact: 'contact details',
@@ -58,6 +71,7 @@ const CATEGORY: Record<Lang, Record<string, string>> = {
     special_category: 'special categories (Art. 9)',
     health: 'health data (Art. 9)',
     credential: 'authentication data',
+    other: 'other personal data',
   },
 };
 
@@ -66,9 +80,9 @@ const T = {
     title: 'Stonekeep: konfiguracja projektu',
     dryRun: 'Tryb próbny: nic nie zostanie zapisane.',
     noSchemas:
-      'Nie znaleziono plików schematów (migracje SQL, Prisma, TypeORM, JSON Schema, OpenAPI).\nUruchom `stonekeep init` w katalogu projektu albo podaj ścieżkę: `stonekeep init ./backend`.',
-    scanned: (files: number, fields: number, pii: number) =>
-      `Przeskanowane pliki: ${files}. Pola w schematach: ${fields}, z danymi osobowymi: ${pii}.`,
+      'Nie odczytano żadnego schematu. Nie znaleziono plików schematów, które Stonekeep zna (migracje SQL, Prisma, TypeORM, JSON Schema, OpenAPI), albo nie ma w nich tabel ani modeli. Niczego nie zapisano.\nModeli Django, Rails, Laravel i Hibernate ani plików XML Liquibase Stonekeep nie czyta. Zapisz schemat jako SQL, np. `pg_dump --schema-only`, `manage.py sqlmigrate` albo `liquibase update-sql`, i uruchom ponownie.\nUruchom `stonekeep init` w katalogu projektu albo podaj ścieżkę: `stonekeep init ./backend`.',
+    scanned: (files: number, fields: number, pii: number, open: number, unread: number) =>
+      `Przeskanowane pliki: ${files}. Pola w schematach: ${fields}, z danymi osobowymi: ${pii}, nierozpoznane: ${open}${unread > 0 ? `, nieodczytane miejsca: ${unread}` : ''}.`,
     found: 'Znalezione kategorie danych osobowych:',
     sensitive:
       'Uwaga: projekt przechowuje dane wrażliwe. Zadbaj o szyfrowanie i ogranicz dostęp do tych kolumn.',
@@ -78,18 +92,55 @@ const T = {
     created: 'utworzono',
     wouldCreate: 'zostanie utworzony',
     overwritten: 'nadpisano',
+    wouldOverwrite: 'zostanie nadpisany',
+    unchanged: 'bez zmian',
+    repaired: 'dokończono, poprzedni zapis był przerwany',
+    wouldRepair: 'zostanie dokończony, poprzedni zapis był przerwany',
+    lost: 'Usunięte wiersze',
     kept: 'pominięto, plik już istnieje',
     datamapKept: 'pominięto, plik już istnieje; odśwież: stonekeep scan',
     gitlab:
       'GitLab: dodaj do .gitlab-ci.yml zadanie poniżej (Stonekeep nie zmienia istniejącego pliku):',
-    noCi: 'CI: nie wykryto GitHub ani GitLab. Dodaj workflow później: stonekeep init --ci github',
     next: 'Co dalej:',
     step1: (datamap: string) =>
       `Przejrzyj ${datamap}: to lista pól z danymi osobowymi. Błędne wyniki popraw w ${CONFIG_FILENAME} ("overrides") albo komentarzem stonekeep-ignore.`,
     step2: (ropa: string) =>
       `Uzupełnij ${ropa} (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md`,
-    step3:
-      'Zatwierdź pliki w repozytorium. Od teraz CI zablokuje PR z nowymi danymi osobowymi bez wpisu w mapie.',
+    template: (rules: string, blocking: string) =>
+      `Z szablonu przeszły reguły rozpoznawania: ${rules}; reguły blokujące: ${blocking}.`,
+    templateCheck: 'Sprawdź, czy żadna z tych reguł nie wskazuje tamtego klienta.',
+    none: 'brak',
+    templateLeft: 'Zostało u tamtego klienta i nie trafiło do tego projektu:',
+    leftOverrides: (n: number) => `decyzje o polach: ${n}. Tu każde pole czeka na własną decyzję`,
+    leftExclude: (n: number) => `wykluczone foldery: ${n}. Tu mogłyby ukryć dane`,
+    leftNaming: (n: number) =>
+      `reguły, które mogą nazywać tamtego klienta: ${n}. Jeśli są potrzebne, dopisz je pod inną nazwą`,
+    leftFiles: (n: number) =>
+      `osobne pliki i ustawienia: ${n}. Przenieś je świadomie, jeśli pasują`,
+    leftPolicy: 'reguły blokujące: pliku polityki z szablonu nie dało się odczytać',
+    templateHides: (ids: string) =>
+      `Z regułami szablonu spis nie pokaże pól, które Stonekeep zwykle rozpoznaje: ${ids}. Sprawdź, czy tak ma być; jeśli nie, zmień ${CONFIG_FILENAME}.`,
+    templateTaken: (file: string) =>
+      `${file} już istnieje, więc szablonu nie użyto. Niczego nie zmieniono. Połącz pliki ręcznie albo powtórz z --force, żeby zastąpić plik szablonem`,
+    commit: 'Zatwierdź pliki w repozytorium.',
+    guarded: (ci: 'github' | 'gitlab') =>
+      `Od teraz każdy ${ci === 'github' ? 'pull request' : 'merge request'} z nowym polem z danymi osobowymi, którego nie ma w mapie, dostanie czerwoną kontrolę. Żeby blokowała scalenie, ustaw ją jako wymaganą (${ci === 'github' ? 'GitHub: Settings, Rules, required status checks' : 'GitLab: Settings, Merge requests, Pipelines must succeed'}).`,
+    dryNext: 'To była próba. Uruchom to samo bez --dry-run, żeby zapisać pliki.',
+    noGit:
+      'Nie widzę tu repozytorium Git, więc CI niczego nie sprawdzi. Pliki zaczną działać, gdy projekt trafi do repozytorium na GitHub lub GitLab.',
+    noCi: 'Nie wykryto GitHub ani GitLab, więc nowych pól nic nie pilnuje. Dodaj kontrolę: stonekeep init --ci github. Na razie sprawdzaj sam: stonekeep check',
+    gitlabMissing:
+      'Kontrola zacznie działać dopiero gdy dodasz powyższe zadanie do .gitlab-ci.yml. Na razie CI niczego nie sprawdza.',
+    ciOther: (file: string) =>
+      `Plik ${file} istnieje, ale nie uruchamia kontroli Stonekeep dla tego projektu. Nie zmieniono go, więc CI niczego nie sprawdza. Zamień go: stonekeep init --ci github --force`,
+    ciUnclear: (file: string) =>
+      `Plik ${file} uruchamia Stonekeep, ale nie widać, dla którego folderu. Sprawdź w nim sam, czy obejmuje ten projekt.`,
+    unread: (n: number) =>
+      `Nie odczytano ${n} ${n === 1 ? 'źródła schematu' : 'źródeł schematów'} (lista wyżej), więc mapa jest niepełna, a kontrola w CI będzie czerwona, dopóki tego nie poprawisz.`,
+    mapBehind: (n: number, ids: string) =>
+      `W zapisanej mapie brakuje ${n} ${n === 1 ? 'pola' : 'pól'} z danymi osobowymi: ${ids}. Kontrola będzie czerwona. Ustal, po co je zbieracie, potem: stonekeep scan`,
+    mapBroken: (file: string, why: string) =>
+      `Mapy danych ${file} nie da się odczytać, np. po przerwanym zapisie. Niczego nie zmieniono. Odtwórz ją z Git albo utwórz od nowa: stonekeep scan\n(${why})`,
     step4: 'Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady',
     step5:
       'Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty',
@@ -100,9 +151,9 @@ const T = {
     title: 'Stonekeep: project setup',
     dryRun: 'Dry run: nothing will be written.',
     noSchemas:
-      'No schema files found (SQL migrations, Prisma, TypeORM, JSON Schema, OpenAPI).\nRun `stonekeep init` in your project folder or pass a path: `stonekeep init ./backend`.',
-    scanned: (files: number, fields: number, pii: number) =>
-      `Scanned ${files} file(s): ${fields} fields, ${pii} with personal data.`,
+      'No schema was read: no schema files Stonekeep knows (SQL migrations, Prisma, TypeORM, JSON Schema, OpenAPI), or they define no table or model. Nothing was written.\nDjango, Rails, Laravel and Hibernate models and Liquibase XML are not read. Export the schema to SQL, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`, and run again.\nRun `stonekeep init` in your project folder or pass a path: `stonekeep init ./backend`.',
+    scanned: (files: number, fields: number, pii: number, open: number, unread: number) =>
+      `Scanned ${files} file(s): ${fields} fields, ${pii} with personal data, ${open} not recognised${unread > 0 ? `, ${unread} place${unread === 1 ? '' : 's'} not read` : ''}.`,
     found: 'Categories of personal data found:',
     sensitive:
       'Note: this project stores sensitive data. Encrypt it and restrict access to these columns.',
@@ -111,18 +162,55 @@ const T = {
     created: 'created',
     wouldCreate: 'would be created',
     overwritten: 'overwritten',
+    wouldOverwrite: 'would be overwritten',
+    unchanged: 'unchanged',
+    repaired: 'completed, an earlier run was stopped',
+    wouldRepair: 'would be completed, an earlier run was stopped',
+    lost: 'Removed lines',
     kept: 'skipped, file already exists',
     datamapKept: 'skipped, file already exists; refresh: stonekeep scan',
     gitlab:
       'GitLab: add the job below to .gitlab-ci.yml (Stonekeep does not change an existing file):',
-    noCi: 'CI: no GitHub or GitLab detected. Add the workflow later: stonekeep init --ci github',
     next: 'Next steps:',
     step1: (datamap: string) =>
       `Review ${datamap}: the fields that hold personal data. Fix wrong results in ${CONFIG_FILENAME} ("overrides") or with a stonekeep-ignore comment.`,
     step2: (ropa: string) =>
       `Fill in ${ropa} (purposes, legal bases, retention), then: stonekeep ropa -o ropa.md`,
-    step3:
-      'Commit the files. From now on CI blocks a PR that adds personal data without a datamap entry.',
+    template: (rules: string, blocking: string) =>
+      `Taken from the template: detection rules: ${rules}; blocking rules: ${blocking}.`,
+    templateCheck: 'Check that none of these rules points at the other client.',
+    none: 'none',
+    templateLeft: 'Left with the other client, not in this project:',
+    leftOverrides: (n: number) =>
+      `decisions about fields: ${n}. Here every field waits for its own`,
+    leftExclude: (n: number) => `excluded folders: ${n}. Here they could hide data`,
+    leftNaming: (n: number) =>
+      `rules that may name the other client: ${n}. If you need them, add them under another name`,
+    leftFiles: (n: number) => `separate files and settings: ${n}. Move them on purpose if they fit`,
+    leftPolicy: 'blocking rules: the policy file of the template could not be read',
+    templateHides: (ids: string) =>
+      `With the rules of the template the map does not show fields that Stonekeep usually finds: ${ids}. Check that this is right; if not, change ${CONFIG_FILENAME}.`,
+    templateTaken: (file: string) =>
+      `${file} already exists, so the template was not used. Nothing was changed. Merge the files by hand, or repeat with --force to replace the file`,
+    commit: 'Commit the files.',
+    guarded: (ci: 'github' | 'gitlab') =>
+      `From now on every ${ci === 'github' ? 'pull request' : 'merge request'} with a new personal data field that is not in the map gets a red check. To make it block merging, set it as required (${ci === 'github' ? 'GitHub: Settings, Rules, required status checks' : 'GitLab: Settings, Merge requests, Pipelines must succeed'}).`,
+    dryNext: 'This was a dry run. Run the same without --dry-run to write the files.',
+    noGit:
+      'No Git repository was found here, so CI checks nothing. The files start to work once the project is in a repository on GitHub or GitLab.',
+    noCi: 'No GitHub or GitLab was detected, so nothing watches for new fields. Add the check: stonekeep init --ci github. Until then check by hand: stonekeep check',
+    gitlabMissing:
+      'The check starts to work only when you add the job above to .gitlab-ci.yml. Until then CI checks nothing.',
+    ciOther: (file: string) =>
+      `${file} exists but does not run the Stonekeep check for this project. It was not changed, so CI checks nothing. To replace it: stonekeep init --ci github --force`,
+    ciUnclear: (file: string) =>
+      `${file} runs Stonekeep, but not for a folder that can be read from it. See for yourself whether it covers this project.`,
+    unread: (n: number) =>
+      `${n} schema source${n === 1 ? '' : 's'} could not be read (listed above), so the map is incomplete and the check in CI stays red until this is fixed.`,
+    mapBehind: (n: number, ids: string) =>
+      `The saved map lacks ${n} personal data field${n === 1 ? '' : 's'}: ${ids}. The check will be red. Decide what they are for, then: stonekeep scan`,
+    mapBroken: (file: string, why: string) =>
+      `The data map ${file} cannot be read, e.g. after an interrupted write. Nothing was changed. Restore it from Git or create it again: stonekeep scan\n(${why})`,
     step4: 'Get advice for this project, with GDPR references: stonekeep porady --lang en',
     step5: 'Generate document templates (Polish): stonekeep dokumenty',
     disclaimer:
@@ -169,47 +257,30 @@ function detectCi(root: string, repo: string | undefined): Ci {
 
 const posix = (p: string) => p.split(sep).join('/');
 
-function githubWorkflow(projectPath: string, lang: Lang): string {
-  const target = projectPath === '' ? '' : ` ${projectPath}`;
-  const comment =
-    lang === 'pl'
-      ? '# Stonekeep: blokuje PR, który dodaje dane osobowe bez wpisu w mapie danych (RODO).'
-      : '# Stonekeep: blocks a PR that adds personal data without a datamap entry (GDPR).';
-  return `${comment}
-name: Stonekeep
-on:
-  pull_request:
-  push:
-    branches: [main]
-permissions:
-  contents: read
-jobs:
-  pii-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npx --yes @stonekeep/cli check${target}
-`;
+/** Lines of `before` that are not in `after`, in their order. */
+function lostLines(before: string, after: string): string[] {
+  const left = new Map<string, number>();
+  for (const line of after.split('\n')) left.set(line, (left.get(line) ?? 0) + 1);
+  return before.split('\n').filter((line) => {
+    const n = left.get(line) ?? 0;
+    if (n > 0) left.set(line, n - 1);
+    return n === 0 && line.trim() !== '';
+  });
 }
 
-function gitlabJob(projectPath: string): string {
-  const target = projectPath === '' ? '' : ` ${projectPath}`;
-  return `stonekeep:
-  image: node:20
-  script:
-    - npx --yes @stonekeep/cli check${target}
-`;
-}
+const SHOWN_IDS = 5;
 
 /**
  * `stonekeep init [path]`: one command for a small team or a solo developer. Scans the
  * project, writes the datamap, a config, a Polish ROPA template and a CI workflow, then
- * prints what to do next. Never overwrites existing files unless `--force`.
+ * prints what to do next. Never overwrites existing files unless `--force`, and then shows every
+ * line it removes: people write their decisions into these files. It speaks of a check in CI only
+ * when a workflow really checks this project.
  */
-export function runInitCommand(path: string, flags: InitFlags, io: Io): number {
+export const runInitCommand = (path: string, flags: InitFlags, io: Io): number =>
+  speaking(io, (spoken) => init(path, flags, spoken));
+
+function init(path: string, flags: InitFlags, io: Io): number {
   const rawLang = flags.lang ?? 'pl';
   if (rawLang !== 'pl' && rawLang !== 'en') {
     throw new StonekeepError('CONFIG', `unknown --lang "${rawLang}" (expected pl or en)`);
@@ -233,17 +304,45 @@ export function runInitCommand(path: string, flags: InitFlags, io: Io): number {
   if (flags.dryRun) io.stdout(`${t.dryRun}\n`);
   io.stdout('\n');
 
-  // 1. Scan
-  const config = loadConfig(root);
+  // 1. Scan, with the rules that will be in the configuration
+  const configFile = join(root, CONFIG_FILENAME);
+  let template: Template | undefined;
+  if (flags.from !== undefined) {
+    template = readTemplate(flags.from, io.cwd, root);
+    if (existsSync(configFile) && !flags.force)
+      throw new StonekeepError('CONFIG', t.templateTaken(shown(configFile)));
+  }
+  const config = template ? resolveConfig(root, template.config) : loadConfig(root);
   const result = scan(config);
-  for (const w of result.warnings) io.stderr(`warning: ${w}\n`);
-  for (const w of result.incomplete) io.stderr(`incomplete: ${w}\n`);
-  if (result.filesScanned === 0) {
+  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
+  // Also when JSON or YAML files were looked at: an empty map would pass for a result.
+  if (result.schemaFieldCount === 0) {
     io.stderr(`${t.noSchemas}\n`);
     return 2;
   }
   const fresh: DataMap = createDataMap(result.fields);
-  io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, fresh.fields.length)}\n`);
+
+  // Everything that can refuse comes before the first write.
+  const repo = gitRoot(root);
+  const projectPath = repo !== undefined ? posix(relative(repo, root)) : '';
+  const ci: Ci = ciFlag === 'auto' ? detectCi(root, repo) : (ciFlag as Ci);
+  const workflow = ci === 'github' ? planWorkflow(repo ?? root, projectPath, lang) : undefined;
+  const keepMap = existsSync(config.datamapPath) && !flags.force;
+  let saved: DataMap | undefined;
+  if (keepMap) {
+    try {
+      saved = readDataMap(config.datamapPath);
+    } catch (error) {
+      throw new StonekeepError(
+        'DATAMAP',
+        t.mapBroken(shown(config.datamapPath), errorMessage(error).split('\n')[0] ?? ''),
+      );
+    }
+  }
+  io.stdout(
+    `${t.scanned(result.filesScanned, result.schemaFieldCount, fresh.fields.length, result.toCheck.length, result.notChecked.length)}\n`,
+  );
 
   const byCategory = new Map<string, number>();
   for (const f of fresh.fields) byCategory.set(f.category, (byCategory.get(f.category) ?? 0) + 1);
@@ -257,61 +356,163 @@ export function runInitCommand(path: string, flags: InitFlags, io: Io): number {
   } else {
     io.stdout(`${t.noPii}\n`);
   }
+  // Questions for a person, apart from what was found. They block nothing; `init` itself has no --json.
+  io.stdout(
+    openLines(result.toCheck, result.notChecked, lang).replaceAll(
+      ': --json)',
+      ': stonekeep scan --json)',
+    ),
+  );
 
   // 2. Files
   const lines: string[] = [];
-  const write = (file: string, content: string | (() => void), keptMsg: string = t.kept) => {
+  const write = (file: string, content: string, kept: string = t.kept): void => {
     const exists = existsSync(file);
     if (exists && !flags.force) {
-      lines.push(`  = ${shown(file)}  (${keptMsg})`);
+      lines.push(`  = ${shown(file)}  (${kept})`);
       return;
     }
-    if (!flags.dryRun) {
-      mkdirSync(dirname(file), { recursive: true });
-      if (typeof content === 'string') writeFileSync(file, content, 'utf8');
-      else content();
+    const before = exists ? readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : undefined;
+    if (before === content) {
+      lines.push(`  = ${shown(file)}  (${t.unchanged})`);
+      return;
     }
-    lines.push(
-      `  + ${shown(file)}  (${flags.dryRun ? t.wouldCreate : exists ? t.overwritten : t.created})`,
-    );
+    if (!flags.dryRun) writeFileAtomic(file, content);
+    const done = flags.dryRun
+      ? exists
+        ? t.wouldOverwrite
+        : t.wouldCreate
+      : exists
+        ? t.overwritten
+        : t.created;
+    lines.push(`  + ${shown(file)}  (${done})`);
+    const lost = before === undefined ? [] : lostLines(before, content);
+    if (lost.length > 0)
+      lines.push(`      ${t.lost} (${lost.length}):`, ...lost.map((l) => `    - ${printable(l)}`));
   };
 
-  write(config.datamapPath, () => writeDataMap(config.datamapPath, fresh), t.datamapKept);
-  write(join(root, CONFIG_FILENAME), CONFIG_TEMPLATE);
-  // The ROPA lists the entities of the datamap that will be committed.
-  const committed =
-    existsSync(config.datamapPath) && !flags.force && !flags.dryRun
-      ? readDataMap(config.datamapPath)
-      : fresh;
-  write(join(root, ROPA_FILENAME), ropaTemplate(committed, lang));
-
-  const repo = gitRoot(root);
-  const ci: Ci = ciFlag === 'auto' ? detectCi(root, repo) : (ciFlag as Ci);
-  const projectPath = repo !== undefined ? posix(relative(repo, root)) : '';
-  let gitlabSnippet: string | undefined;
-  if (ci === 'github') {
-    write(
-      join(repo ?? root, '.github', 'workflows', 'stonekeep.yml'),
-      githubWorkflow(projectPath, lang),
-    );
-  } else if (ci === 'gitlab') {
-    gitlabSnippet = gitlabJob(projectPath);
+  if (keepMap) {
+    lines.push(`  = ${shown(config.datamapPath)}  (${t.datamapKept})`);
+  } else {
+    const exists = existsSync(config.datamapPath);
+    if (!flags.dryRun) writeDataMap(config.datamapPath, fresh);
+    const done = flags.dryRun
+      ? exists
+        ? t.wouldOverwrite
+        : t.wouldCreate
+      : exists
+        ? t.overwritten
+        : t.created;
+    lines.push(`  + ${shown(config.datamapPath)}  (${done})`);
   }
+  write(configFile, template ? `${JSON.stringify(template.config, null, 2)}\n` : CONFIG_TEMPLATE);
+  // The ROPA lists the entities of the datamap that will be committed.
+  write(join(root, ROPA_FILENAME), ropaTemplate(saved ?? fresh, lang));
+  // The questions that block are a rule of the agency. The answers are not: every field starts empty.
+  if (template && template.blocking.length > 0)
+    write(join(root, POLICY_FILENAME), draftPolicy(saved ?? fresh, template.blocking));
+
+  /** Why CI does not check this project. Empty: it does. */
+  const unguarded: string[] = [];
+  let gitlabSnippet: string | undefined;
+  if (workflow) {
+    switch (workflow.kind) {
+      case 'create':
+        write(workflow.file, workflow.content);
+        break;
+      case 'repair':
+        if (!flags.dryRun) writeFileAtomic(workflow.file, workflow.content);
+        lines.push(`  + ${shown(workflow.file)}  (${flags.dryRun ? t.wouldRepair : t.repaired})`);
+        break;
+      case 'covered':
+        if (workflow.content !== undefined) write(workflow.file, workflow.content);
+        else lines.push(`  = ${shown(workflow.file)}  (${t.kept})`);
+        break;
+      case 'other':
+        write(workflow.file, workflow.content);
+        if (!flags.force) unguarded.push(t.ciOther(shown(workflow.file)));
+        break;
+      case 'unclear':
+        lines.push(`  = ${shown(workflow.file)}  (${t.kept})`);
+        unguarded.push(t.ciUnclear(shown(workflow.file)));
+    }
+  } else if (ci === 'gitlab') {
+    const file = join(repo ?? root, '.gitlab-ci.yml');
+    const existing = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    const checked = checkedPaths(existing);
+    if (!checked.includes(projectPath)) {
+      if (checked.includes(undefined)) unguarded.push(t.ciUnclear(shown(file)));
+      else {
+        gitlabSnippet = gitlabJob(projectPath, existing);
+        unguarded.push(t.gitlabMissing);
+      }
+    }
+  } else {
+    unguarded.push(t.noCi);
+  }
+  if (repo === undefined && ci !== 'none') unguarded.push(t.noGit);
 
   io.stdout(`\n${t.files}\n${lines.join('\n')}\n`);
+  if (template) {
+    const { left } = template;
+    const stayed = [
+      ...(left.overrides > 0 ? [t.leftOverrides(left.overrides)] : []),
+      ...(left.exclude > 0 ? [t.leftExclude(left.exclude)] : []),
+      ...(left.naming > 0 ? [t.leftNaming(left.naming)] : []),
+      ...(left.files > 0 ? [t.leftFiles(left.files)] : []),
+      ...(left.policyUnread ? [t.leftPolicy] : []),
+    ];
+    io.stdout(
+      `\n${t.template(template.ruleIds.join(', ') || t.none, template.blocking.join(', ') || t.none)}${template.ruleIds.length > 0 ? ` ${t.templateCheck}` : ''}\n` +
+        (stayed.length > 0 ? `${t.templateLeft}\n${stayed.map((x) => `  - ${x}\n`).join('')}` : ''),
+    );
+  }
   if (gitlabSnippet !== undefined) io.stdout(`\n${t.gitlab}\n\n${gitlabSnippet}`);
-  if (ci === 'none') io.stdout(`\n${t.noCi}\n`);
 
   // 3. Next steps
+  const mapped = new Set((saved ?? fresh).fields.map((f) => f.id));
+  const missing = fresh.fields.filter((f) => !mapped.has(f.id) && !config.overrides[f.id]);
+  // A threshold or a replaced rule of the template may find less here than the rules of Stonekeep.
+  const usual = template ? scan(resolveConfig(root, {})).fields : [];
+  const seen = new Set(fresh.fields.map((f) => f.id));
+  const hidden = usual.filter((f) => !seen.has(f.id)).map((f) => printable(f.id));
+  const problems = [
+    ...(hidden.length > 0
+      ? [
+          t.templateHides(
+            hidden.slice(0, 20).join(', ') + (hidden.length > 20 ? `, +${hidden.length - 20}` : ''),
+          ),
+        ]
+      : []),
+    ...(result.incomplete.length > 0 ? [t.unread(result.incomplete.length)] : []),
+    ...(missing.length > 0
+      ? [
+          t.mapBehind(
+            missing.length,
+            missing
+              .slice(0, SHOWN_IDS)
+              .map((f) => printable(f.id))
+              .join(', ') + (missing.length > SHOWN_IDS ? ', …' : ''),
+          ),
+        ]
+      : []),
+    ...unguarded,
+  ];
+  if (problems.length > 0) io.stdout(`\n${problems.map((p) => `! ${p}`).join('\n')}\n`);
+
   const datamapName = shown(config.datamapPath) || DEFAULT_DATAMAP_FILENAME;
+  const guarded = problems.length === 0 && ci !== 'none' ? ` ${t.guarded(ci)}` : '';
+  const steps = flags.dryRun
+    ? [t.dryNext]
+    : [
+        t.step1(datamapName),
+        t.step2(shown(join(root, ROPA_FILENAME))),
+        ...(repo !== undefined ? [`${t.commit}${guarded}`] : []),
+        t.step4,
+        t.step5,
+      ];
   io.stdout(
-    `\n${t.next}\n` +
-      `  1. ${t.step1(datamapName)}\n` +
-      `  2. ${t.step2(shown(join(root, ROPA_FILENAME)))}\n` +
-      `  3. ${t.step3}\n` +
-      `  4. ${t.step4}\n` +
-      `  5. ${t.step5}\n\n` +
-      `${t.disclaimer}\n`,
+    `\n${t.next}\n${steps.map((s, i) => `  ${i + 1}. ${s}\n`).join('')}\n${t.disclaimer}\n`,
   );
   return 0;
 }

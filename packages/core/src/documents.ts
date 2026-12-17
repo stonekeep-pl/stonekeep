@@ -208,21 +208,22 @@ Dotyczy wniosków o dostęp, sprostowanie, usunięcie, ograniczenie, przeniesien
 | --- | --- | --- |
 | Odpowiedź na wniosek | bez zbędnej zwłoki, najpóźniej w ciągu ${m} miesiąca od otrzymania | art. 12 ust. 3 RODO |
 | Przedłużenie (złożony wniosek lub wiele wniosków) | o kolejne ${ext} miesiące; poinformuj osobę o przedłużeniu i jego przyczynach w ciągu pierwszego miesiąca | art. 12 ust. 3 RODO |
-| Informacja o odmowie | w ciągu ${m} miesiąca, z pouczeniem o skardze do Prezesa UODO i o sądzie | art. 12 ust. 4 RODO |
+| Informacja o odmowie | niezwłocznie, najpóźniej w ciągu ${m} miesiąca od otrzymania, z podaniem powodów oraz pouczeniem o skardze do Prezesa UODO i o sądzie | art. 12 ust. 4 RODO |
 
 Obsługa wniosku jest bezpłatna. Przy wnioskach ewidentnie nieuzasadnionych lub nadmiernych możesz pobrać rozsądną opłatę albo odmówić; to Ty musisz to wykazać (art. 12 ust. 5 RODO).
 
 ## Kroki
 
-1. **Przyjęcie.** Zapisz datę wpływu, kanał (e-mail, formularz, pismo) i sygnaturę, np. \`DSR-${input.asOf.slice(0, 4)}-001\`. Termin liczysz od dnia otrzymania.
-2. **Weryfikacja tożsamości.** Jeśli masz uzasadnione wątpliwości, poproś o dodatkowe informacje (art. 12 ust. 6 RODO). Pytaj tylko o dane, które już przetwarzasz (np. potwierdzenie z adresu e-mail konta); nie żądaj skanu dowodu ani numeru PESEL, jeśli ich nie przechowujesz.
+1. **Przyjęcie.** Zapisz datę wpływu, kanał (e-mail, formularz, pismo) i sygnaturę, np. \`DSR-${input.asOf.slice(0, 4)}-001\`. Termin upływa w dniu o tej samej dacie następnego miesiąca (gdy go brak: w ostatnim dniu miesiąca). Jeśli to sobota, niedziela lub święto: w następnym dniu roboczym. To nie jest 30 dni.
+2. **Weryfikacja tożsamości.** Jeśli masz uzasadnione wątpliwości, poproś o dodatkowe informacje (art. 12 ust. 6 RODO). Wybierz najmniej inwazyjny sposób, np. zalogowanie na konto albo link na znany adres e-mail. Kopia dowodu co do zasady jest nadmierna. Samo pytanie o tożsamość nie zatrzymuje automatycznie terminu: podstawę zapisuje administrator.
 3. **Ustalenie zakresu.** Sprawdź, gdzie są dane osoby: \`stonekeep discover\` pokazuje tabele i powiązania, mapa danych pokazuje kolumny.
 4. **Realizacja.**
    - Dostęp i kopia danych (art. 15): \`stonekeep export --subject-env SUBJECT_ID -o eksport.zip\`. Do kopii dołącz informacje z art. 15 ust. 1 (cele, kategorie, odbiorcy, okres przechowywania, prawa).
    - Sprostowanie (art. 16): popraw dane i potwierdź osobie.
+   - Dostęp i usunięcie w jednym wniosku: najpierw wydaj kopię, potem usuwaj.
    - Usunięcie (art. 17): \`stonekeep delete --subject-env SUBJECT_ID\` pokazuje plan (próba), \`--apply\` wykonuje. Dane, które musisz zachować (np. faktury z przepisów podatkowych), Stonekeep odłącza od osoby zgodnie z regułami retencji. Wyjątki od prawa do usunięcia: art. 17 ust. 3 RODO (m.in. obowiązek prawny, ustalenie, dochodzenie lub obrona roszczeń).
-   - Ograniczenie (art. 18), przeniesienie (art. 20), sprzeciw (art. 21): ${FILL('opisz, jak realizujesz te prawa w swoim systemie')}.
-5. **Odbiorcy.** O sprostowaniu, usunięciu lub ograniczeniu poinformuj odbiorców, którym ujawniono dane (art. 19 RODO). Konektory Stonekeep usuwają dane m.in. w Stripe i Auth0.
+   - Ograniczenie (art. 18), przeniesienie (art. 20), sprzeciw (art. 21; marketing bezpośredni kończysz od razu, bez oceny): ${FILL('opisz, jak realizujesz te prawa w swoim systemie')}.
+5. **Odbiorcy.** O sprostowaniu, usunięciu lub ograniczeniu poinformuj odbiorców, którym ujawniono dane (art. 19 RODO). Raport \`stonekeep delete\` pokazuje, co zrobiono w połączonych usługach, a co zostało do wykonania ręcznie; wniosek zamknij dopiero wtedy, gdy raport na to pozwala.
 6. **Odpowiedź.** Odpowiedz w formie, w jakiej przyszedł wniosek, chyba że osoba prosi inaczej (art. 12 ust. 3). Wzory pism: folder \`odpowiedzi/\`.
 7. **Dokumentacja.** Zachowaj wniosek, odpowiedź i dowód wykonania (rozliczalność, art. 5 ust. 2 RODO). Konsola Stonekeep zapisuje historię wniosku i dziennik audytu.
 
@@ -270,7 +271,7 @@ informujemy, że zgodnie z Pani/Pana wnioskiem z dnia ${FILL('data wniosku')} us
 
 ${FILL('jeśli część danych zachowano: „Zachowaliśmy wyłącznie dane, których przechowywanie nakazują przepisy prawa (' + 'np. dokumenty księgowe), na podstawie art. 17 ust. 3 lit. b RODO. Dane te nie są wykorzystywane w innym celu i zostaną usunięte po upływie wymaganego okresu.”')}
 
-O usunięciu poinformowaliśmy podmioty, którym ujawniliśmy dane (art. 19 RODO).
+${FILL('wybierz jedno: „O usunięciu poinformowaliśmy odbiorców, którym ujawniliśmy dane (art. 19 RODO).” albo „Nie ujawnialiśmy danych żadnym odbiorcom.” albo wyjaśnij, że poinformowanie okazało się niemożliwe lub wymagałoby niewspółmiernie dużego wysiłku')}
 ${sign}`,
     },
     {
@@ -301,7 +302,7 @@ ${sign}`,
 function breachProcedure(input: DocumentPackInput): DraftFile {
   const h = RODO_FACTS.breachNotifyHours;
   const content = `${HEADER('Procedura postępowania w przypadku naruszenia ochrony danych', input.asOf)}
-Naruszenie to każde zdarzenie prowadzące do przypadkowego lub niezgodnego z prawem zniszczenia, utracenia, zmodyfikowania, nieuprawnionego ujawnienia lub dostępu do danych osobowych (art. 4 pkt 12 RODO). Przykłady: wyciek bazy, zgubiony laptop bez szyfrowania, e-mail z danymi wysłany do złej osoby, atak ransomware.
+Naruszenie ochrony danych osobowych to naruszenie bezpieczeństwa prowadzące do przypadkowego lub niezgodnego z prawem zniszczenia, utracenia, zmodyfikowania, nieuprawnionego ujawnienia lub nieuprawnionego dostępu do danych osobowych (art. 4 pkt 12 RODO). Przykłady: wyciek bazy, zgubiony laptop bez szyfrowania, e-mail z danymi wysłany do złej osoby, atak ransomware.
 
 ## Pierwsze ${h} godziny
 
@@ -309,13 +310,13 @@ Naruszenie to każde zdarzenie prowadzące do przypadkowego lub niezgodnego z pr
 | --- | --- |
 | Od razu | Zgłoś zdarzenie osobie odpowiedzialnej: ${input.incidentContact ? input.incidentContact : FILL('kto, telefon, e-mail')}. Zapisz godzinę stwierdzenia naruszenia: od niej liczy się termin. |
 | Pierwsze godziny | Ogranicz skutki: odbierz dostęp, zmień hasła i klucze, odetnij podatność, zabezpiecz dowody (logi). |
-| Do 24 h | Oceń zakres: \`stonekeep breach --tables <tabele> --discovered <data i godzina> --lang pl\` albo strona „Incydenty” w konsoli. Ustal kategorie danych, liczbę osób i rekordów. |
+| Do 24 h | Oceń zakres: \`stonekeep breach --tables <tabele> --aware <data i godzina stwierdzenia, np. 2026-11-08T09:30:00+01:00> --lang pl\` albo strona „Incydenty” w konsoli. Ustal kategorie danych, liczbę osób i rekordów. |
 | Do 24 h | Oceń ryzyko dla osób (nie dla firmy): czy możliwa kradzież tożsamości, strata finansowa, dyskryminacja, utrata poufności. |
-| Do ${h} h | Jeśli naruszenie może powodować ryzyko: zgłoś je Prezesowi UODO (formularz na stronie UODO). Jeśli nie znasz jeszcze wszystkich faktów, zgłoś to, co wiesz, i uzupełniaj (art. 33 ust. 4). |
+| Do ${h} h | Zgłoś naruszenie właściwemu organowi (zwykle Prezesowi UODO, formularz na stronie UODO), chyba że ryzyko dla osób jest mało prawdopodobne; uzasadnienie zapisz. Jeśli nie znasz jeszcze wszystkich faktów, zgłoś to, co wiesz, i uzupełniaj (art. 33 ust. 4). |
 | Bez zbędnej zwłoki | Jeśli ryzyko jest wysokie: zawiadom osoby, których dane dotyczą, prostym językiem (art. 34). |
 | Zawsze | Wpisz zdarzenie do rejestru naruszeń, także jeśli nie zgłaszasz go do UODO (art. 33 ust. 5). |
 
-Jeśli działasz jako podmiot przetwarzający (np. utrzymujesz system klienta), zawiadom administratora bez zbędnej zwłoki (art. 33 ust. 2) i nie zgłaszaj naruszenia do UODO w jego imieniu, chyba że tak stanowi umowa.
+Jeśli działasz jako podmiot przetwarzający (np. utrzymujesz system klienta), zawiadom administratora bez zbędnej zwłoki (art. 33 ust. 2) i nie zgłaszaj naruszenia do UODO w jego imieniu, chyba że administrator pisemnie Cię do tego upoważnił.
 
 ## Co musi zawierać zgłoszenie (art. 33 ust. 3 RODO)
 
@@ -466,7 +467,7 @@ ${files.map((f) => `- [${f.title}](${f.path})`).join('\n')}
 | Obowiązek | Termin | Podstawa |
 | --- | --- | --- |
 | Odpowiedź na wniosek osoby | ${RODO_FACTS.dsarDeadlineMonths} miesiąc (+${RODO_FACTS.dsarExtensionMonths} miesiące w uzasadnionych przypadkach) | art. 12 ust. 3 RODO |
-| Zgłoszenie naruszenia do Prezesa UODO | ${RODO_FACTS.breachNotifyHours} godziny od stwierdzenia | art. 33 ust. 1 RODO |
+| Zgłoszenie naruszenia do Prezesa UODO | bez zbędnej zwłoki, w miarę możliwości do ${RODO_FACTS.breachNotifyHours} godzin od stwierdzenia, chyba że ryzyko jest mało prawdopodobne | art. 33 ust. 1 RODO |
 | Zawiadomienie osób przy wysokim ryzyku | bez zbędnej zwłoki | art. 34 ust. 1 RODO |
 | Informacja przy zbieraniu danych | w momencie zbierania | art. 13 ust. 1 RODO |
 
@@ -492,15 +493,15 @@ const WHEN: Record<string, string> = {
   'klauzula-informacyjna.md':
     'Wklej do polityki prywatności i pokaż przy formularzach, gdzie zbierasz dane (rejestracja, zamówienie, newsletter).',
   'procedura-wnioskow.md':
-    'Gdy ktoś pyta, jakie masz jego dane, albo prosi o ich usunięcie. Masz na odpowiedź miesiąc.',
+    'Gdy ktoś pyta, jakie masz jego dane, albo prosi o ich usunięcie. Odpowiadasz bez zbędnej zwłoki, najpóźniej w ciągu miesiąca od otrzymania.',
   'odpowiedzi/dostep-do-danych.md': 'Gotowa odpowiedź, gdy ktoś prosi o kopię swoich danych.',
   'odpowiedzi/usuniecie-danych.md': 'Potwierdzenie dla osoby, której dane usunąłeś.',
   'odpowiedzi/przedluzenie-terminu.md':
-    'Gdy nie zdążysz w miesiąc: informujesz, że odpowiesz później (maks. 2 miesiące dłużej).',
+    'Gdy wniosek jest skomplikowany albo wniosków jest wiele: w ciągu pierwszego miesiąca informujesz o przedłużeniu i jego przyczynach (najwyżej o 2 miesiące).',
   'odpowiedzi/odmowa.md':
     'Gdy nie możesz spełnić prośby, np. musisz trzymać faktury z powodu przepisów podatkowych.',
   'procedura-naruszen.md':
-    'Na wypadek wycieku danych: co robić w pierwszych 72 godzinach. Wydrukuj i miej pod ręką.',
+    'Na wypadek wycieku danych: co robić od pierwszej godziny. Wydrukuj i miej pod ręką.',
   'rejestr-naruszen.md': 'Zapisuj tu każdy incydent, nawet drobny. Organ może o to zapytać.',
   'upowaznienie-do-przetwarzania.md':
     'Dla każdej osoby (pracownik, współpracownik), która ma dostęp do danych klientów.',

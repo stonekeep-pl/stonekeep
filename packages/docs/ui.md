@@ -46,8 +46,9 @@ The approval controls are large and deliberately hard to trigger by accident:
 
 - **Approve** opens a dialog that shows the request id. **Delete permanently** stays disabled until
   you type that exact id. Pasting is blocked in the field.
-- The API applies the same rule, `{ confirm: <id> }`, plus the four-eyes check. The key that
-  created the request can't approve it.
+- The API applies the same rule, `{ confirm: <id> }`, and refuses the key that created the
+  request. It compares keys, not people: one person with two keys could approve their own request, so
+  give each person one key.
 
 ## Roles (UI logic only)
 

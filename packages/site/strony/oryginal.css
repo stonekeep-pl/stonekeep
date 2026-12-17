@@ -1,0 +1,27 @@
+/* the document lies in the stone as it left the program; the paper beside it says how to go on */
+.hero{position:relative;z-index:3;padding:.6rem var(--x) 1.8rem}
+.hero h1{font-size:min(11vw,4.6rem);line-height:1;font-weight:370;letter-spacing:-.02em;margin:.1em 0 .4em -.02em}
+.hero .plyta{margin-bottom:1.3rem}.hero .mala{max-width:30rem}.hero .linki{display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;margin-top:.8rem}
+.dokument{position:relative;z-index:2;background:#20201e;padding:1.6rem 0 3rem;margin-top:17vw}
+.dokument::before{content:'';position:absolute;left:0;right:0;bottom:calc(100% - 1rem - 5vw);height:24vw;background:var(--lezy) 0 0/100% 100%;transform:scaleY(-1);pointer-events:none}
+/* shown larger than it is set (--s), so that its small type can be read; its own grey margin on the screen is cut off (--c, --g) */
+.arkusz{--s:var(--s2);--hh2:var(--h,var(--h3));position:relative;z-index:3;overflow:hidden;background:#fff;width:min(100%,calc(688px*var(--s)));margin-inline:auto;height:calc((var(--hh2)*1px - 2*var(--g))*var(--s))}
+.arkusz iframe{position:absolute;left:calc(-1*var(--c)*var(--s));top:calc(-1*var(--g)*var(--s));width:calc(100%/var(--s) + 2*var(--c));height:calc(var(--hh2)*1px);border:0;transform:scale(var(--s));transform-origin:0 0}
+.stopka{border-top:1.3px solid #ffffff24}
+@media (max-width:79.99em){.blok,.bok-l{display:none!important}.glowa{padding-inline:var(--x)}.drogi{margin-right:0}.menu{position:relative;right:auto;color:inherit}}
+@media (min-width:40em){.arkusz{--s:var(--s1);--hh2:var(--h,var(--h2))}.dokument{padding-inline:var(--x)}}
+@media (min-width:80em){
+.sprawa{display:grid;grid-template-columns:minmax(0,36fr) minmax(0,64fr)}
+.drogi{margin-right:4.6rem;color:var(--kreda)}.drogi a:is(:hover,[aria-current]){border-color:var(--kreda)}.drogi :focus-visible{outline-color:var(--kreda)}
+.hero{padding:min(5vw,9svh) 0 4rem var(--x);align-self:start;position:sticky;top:0}.hero h1{font-size:min(5.2vw,11svh)}
+.dokument{background:none;margin:calc(-1*var(--hh)) 0 0;padding:calc(var(--hh) + 2.2rem) var(--m) 9vw 9.4vw}.dokument::before{display:none}
+.dokument .blok{position:absolute;z-index:0;inset:0}
+.dokument .blok::before{content:'';position:absolute;z-index:2;left:0;top:0;bottom:0;width:10vw;background:var(--pion) 0 0/100% auto;transform:scaleX(-1);clip-path:none}
+.dokument .blok i:nth-child(1){inset:0 0 0 7vw;background:radial-gradient(60% 30rem at 46% 14rem,#373734,#20201e)}.dokument .blok i:nth-child(2){display:none}
+.hero .plyta>a{padding-inline:1.1em}
+}
+@media (min-width:117em){.arkusz{--hh2:var(--h,var(--h1))}}
+@media (forced-colors:active){.dokument{background:Canvas}.dokument::before{display:none}.arkusz{border:1px solid}.drogi,.menu{color:CanvasText}}
+#druk{display:none}
+@page{size:A4;margin:16mm 12mm 12mm;@top-right{content:"SYMULACJA, nie dokument wykonania";font:700 9.5pt sans-serif;border-bottom:3pt double #161616;vertical-align:bottom;padding-bottom:1.6mm}@bottom-right{content:"Strona " counter(page) " z " counter(pages);font:9.5pt sans-serif}}
+@media print{#druk{display:block;color:#111}.arkusz.na-papierze{display:none!important}.hero,.stopka{display:none!important}.sprawa{display:block}.dokument{margin:0;padding:0;background:none}.dokument::before{display:none}.arkusz{width:186mm;height:calc(var(--h4)*1px);overflow:visible;margin:0}.arkusz iframe{position:static;transform:none;width:186mm;height:calc(var(--h4)*1px)}}

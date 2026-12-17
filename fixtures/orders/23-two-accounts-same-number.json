@@ -1,0 +1,106 @@
+{
+  "case": "order 1001 exists in two shop accounts and 5001 in two Base accounts; only explicit links count",
+  "request": {
+    "orderId": "1001",
+    "sourceSystem": "shop",
+    "sourceAccountId": "shop-a",
+    "now": "2026-06-15T10:00:00Z",
+    "writes": false
+  },
+  "scope": {
+    "shop": {
+      "accounts": [
+        "shop-a",
+        "shop-b"
+      ],
+      "access": "local"
+    },
+    "base": {
+      "accounts": [
+        "base-1",
+        "base-2"
+      ],
+      "access": "adapter"
+    },
+    "allegro": {
+      "accounts": [
+        "allegro-a"
+      ],
+      "access": "adapter"
+    }
+  },
+  "manualCards": [
+    {
+      "system": "base",
+      "source": "panel base, widok zamówienia po numerze",
+      "role": "obsługa klienta",
+      "at": "2026-06-15T10:00:00Z"
+    }
+  ],
+  "readings": [
+    {
+      "system": "shop",
+      "accountId": "shop-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "shop-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "1001"
+        }
+      ]
+    },
+    {
+      "system": "shop",
+      "accountId": "shop-b",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "shop-b",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "1001"
+        }
+      ]
+    },
+    {
+      "system": "base",
+      "accountId": "base-1",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "base-1",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "5001",
+          "linkedTo": [
+            {
+              "system": "shop",
+              "ref": "1001",
+              "accountId": "shop-a"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "system": "base",
+      "accountId": "base-2",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "base-2",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "5001",
+          "emailKey": "k-1"
+        }
+      ]
+    }
+  ]
+}
