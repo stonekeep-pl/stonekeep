@@ -161,9 +161,16 @@ const result = (
   ...(httpStatus !== undefined ? { httpStatus } : {}),
 });
 
+/** A loop, not `/\/+$/`: that is quadratic on a long run of slashes followed by anything else. */
+export function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === '/') end--;
+  return url.slice(0, end);
+}
+
 export function createAllegroOrderReader(options: AllegroReadOptions): AllegroOrderReader {
   const enabled = options.enabled === true;
-  const base = (options.baseUrl ?? ALLEGRO_HOSTS[0] ?? '').replace(/\/+$/, '');
+  const base = withoutTrailingSlashes(options.baseUrl ?? ALLEGRO_HOSTS[0] ?? '');
   if (!ALLEGRO_HOSTS.includes(base))
     throw new StonekeepError('CONFIG', 'Allegro base URL must be an official API host');
   const timeoutMs =
