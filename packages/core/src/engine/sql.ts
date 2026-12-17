@@ -1,4 +1,4 @@
-import pg from 'pg';
+import type pg from 'pg';
 import { StonekeepError } from '../errors.js';
 
 /** Quote an SQL identifier. Every identifier Stonekeep emits goes through this. */
@@ -64,6 +64,16 @@ const CONDITION_NAMES: Record<string, string> = {
 };
 
 /**
+ * An answer of the server, told by its fields: loading the driver for `instanceof` would make `pg`
+ * necessary for everybody who only reads a catalog or calculates a retention plan.
+ */
+export const isDatabaseError = (error: unknown): error is pg.DatabaseError =>
+  error instanceof Error &&
+  'code' in error &&
+  typeof error.code === 'string' &&
+  ('severity' in error || 'length' in error);
+
+/**
  * Convert any database/driver error into a StonekeepError WITHOUT the
  * server message or detail — those can echo data values, e.g.
  * `Key (email)=(jane@example.com) already exists`. Only the SQLSTATE and
@@ -72,7 +82,7 @@ const CONDITION_NAMES: Record<string, string> = {
  */
 export function sanitizeDbError(error: unknown, context: string): StonekeepError {
   if (error instanceof StonekeepError) return error;
-  if (error instanceof pg.DatabaseError) {
+  if (isDatabaseError(error)) {
     const code = error.code ?? 'unknown';
     const parts = [
       `Database error ${code}${CONDITION_NAMES[code] ? ` (${CONDITION_NAMES[code]})` : ''} during ${context}`,

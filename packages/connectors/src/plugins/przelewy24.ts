@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { przelewy24Capabilities } from '../capabilities/przelewy24.js';
 import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema } from '../secrets.js';
 import {
@@ -13,8 +14,8 @@ import {
 /**
  * Przelewy24 (Poland) connector, https://developers.przelewy24.pl/.
  *
- * Przelewy24 exposes no customer object and no documented endpoint to erase a person:
- * it keeps transactions as accounting records. So this connector does not pretend to erase.
+ * Its REST documentation (1.0.18, read 2026-12-15) has no customer object, no way to find
+ * transactions by person and no method that erases anything. So this connector does not pretend to erase.
  * It verifies the API credentials (`GET /api/v1/testAccess`) and reports the subject as
  * "handled manually": the console lists Przelewy24 as a processor that still holds
  * transaction records, and the DPO must send the request to Przelewy24 (their data
@@ -83,7 +84,23 @@ class Przelewy24Connector implements SaasConnector {
         {
           resource: 'transaction',
           count: 0,
+          countKnown: false,
           reason: 'Przelewy24 keeps transactions as accounting records and offers no erase API',
+        },
+      ],
+      // Nothing was asked or counted, in a real run and in a dry run alike.
+      coverage: [
+        {
+          resource: 'transaction',
+          state: 'manual_required',
+          reason: 'no_erase_api',
+          count: null,
+        },
+        {
+          resource: 'blik_alias',
+          state: 'manual_required',
+          reason: 'no_erase_api',
+          count: null,
         },
       ],
       note: 'manual step: if the person also asks Przelewy24 to erase data, send the request to Przelewy24',
@@ -96,6 +113,7 @@ export const przelewy24Plugin: SaasPlugin<Przelewy24Config> = {
   description:
     'Przelewy24 (PL): verifies access and flags the manual step (no erase API exists); transactions are retained',
   configSchema: przelewy24ConfigSchema,
+  capabilities: przelewy24Capabilities,
   async create(config, ctx) {
     const key = await ctx.secrets.resolve(config.apiKey);
     return new Przelewy24Connector(config, key.reveal(), ctx);

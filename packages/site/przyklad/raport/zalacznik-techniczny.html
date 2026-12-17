@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Załącznik techniczny: sklep-wisla, sprawa WISLA-DEMO-1</title>
+<style>
+@page{@top-right{content:"SYMULACJA, nie dokument wykonania";font:700 8pt sans-serif;border-bottom:3px double #000}}
+body{font:14px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#111;background:#fff;max-width:960px;margin:0 auto;padding:24px}
+h1{font-size:22px}h2{font-size:17px;margin-top:28px;border-bottom:1px solid #444}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}dt{font-weight:600}dd{margin:0;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;margin:8px 0}caption{text-align:left;font-weight:600;padding:4px 0}
+th,td{border:1px solid #444;padding:4px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eee}
+code{font-family:Consolas,monospace;font-size:13px}
+.sim{border:3px double #000;padding:8px 12px;font-size:15px}
+@media print{body{max-width:none;padding:0}h2,table{break-inside:avoid}.sim{border:3px double #000}}
+</style>
+</head>
+<body>
+<header>
+<h1>Załącznik techniczny do raportu zmian i realizacji wniosku</h1>
+<p class="sim" role="note"><strong>SYMULACJA.</strong> Dokument powstał z próbnego uruchomienia lub demonstracji i nie potwierdza usunięcia żadnych danych.</p>
+</header>
+<main>
+<section aria-labelledby="h-dane"><h2 id="h-dane">Dane identyfikujące</h2><dl><dt>Projekt</dt><dd>sklep-wisla</dd><dt>Numer sprawy</dt><dd>WISLA-DEMO-1</dd><dt>Identyfikator przebiegu</dt><dd><code>2e261d85-67d6-4dc5-8419-7250d9722484</code></dd><dt>Narzędzie</dt><dd><code>@stonekeep/core 0.9.0</code></dd><dt>Commit</dt><dd><code>ba6616ca0c7499b971ccff3ea18cfdc28362bc11</code></dd><dt>Mapa danych</dt><dd>wersja 1, SHA-256 <code>2c899c9de3041a90b7a17dec4eecfd319274f9a533c0cfa43687cf6f429dfa05</code></dd><dt>Polityka</dt><dd>wersja 1, SHA-256 <code>9c0032a19e3c286291c25275f2d4c3d6c1f891397dc1ff7a459c2642f8094ed1</code></dd></dl></section>
+<section aria-labelledby="h-lacz"><h2 id="h-lacz">Łączniki</h2>
+<p>Kolumna „Sprawdzono z” podaje deklarację łącznika bez zmian. Kolumna „Co to oznacza” mówi, co z niej wynika.</p><table><caption>Łączniki i to, z czym je sprawdzono</caption><thead><tr><th scope="col">Nazwa</th><th scope="col">Typ</th><th scope="col">Sprawdzono z</th><th scope="col">Co to oznacza</th></tr></thead><tbody><tr><td><code>postgres</code></td><td><code>postgres</code></td><td>brak deklaracji</td><td>Nie zadeklarowano, z czym sprawdzono.</td></tr><tr><td><code>payu</code></td><td><code>payu</code></td><td>lokalna atrapa (mock), nie prawdziwy dostawca</td><td>Tylko atrapa API: nie dowodzi zachowania prawdziwego dostawcy.</td></tr><tr><td><code>przelewy24</code></td><td><code>przelewy24</code></td><td>lokalna atrapa (mock), nie prawdziwy dostawca</td><td>Tylko atrapa API: nie dowodzi zachowania prawdziwego dostawcy.</td></tr></tbody></table></section>
+<section aria-labelledby="h-zas"><h2 id="h-zas">Zasoby</h2><table><caption>Zasoby: stan, powód, liczba</caption><thead><tr><th scope="col">Łącznik</th><th scope="col">Zasób</th><th scope="col">Stan</th><th scope="col">Powód</th><th scope="col">Liczba</th></tr></thead><tbody><tr><td><code>postgres</code></td><td><code>orders</code></td><td>retained</td><td>kept_by_rule</td><td>2</td></tr><tr><td><code>postgres</code></td><td><code>newsletter</code></td><td>executed</td><td>acknowledged_by_system</td><td>1</td></tr><tr><td><code>postgres</code></td><td><code>users</code></td><td>executed</td><td>acknowledged_by_system</td><td>1</td></tr><tr><td><code>postgres</code></td><td><code>invoices</code></td><td>retained</td><td>kept_with_parent</td><td>nie policzono</td></tr><tr><td><code>payu</code></td><td><code>card_token</code></td><td>executed</td><td>acknowledged_by_system</td><td>2</td></tr><tr><td><code>payu</code></td><td><code>blik_token</code></td><td>no_match</td><td>not_found_by_exact_id</td><td>0</td></tr><tr><td><code>payu</code></td><td><code>order</code></td><td>retained</td><td>kept_by_rule</td><td>nie policzono</td></tr><tr><td><code>przelewy24</code></td><td><code>transaction</code></td><td>manual_required</td><td>no_erase_api</td><td>nie policzono</td></tr><tr><td><code>przelewy24</code></td><td><code>blik_alias</code></td><td>manual_required</td><td>no_erase_api</td><td>nie policzono</td></tr></tbody></table></section>
+<section aria-labelledby="h-prz"><h2 id="h-prz">Przegląd mapy danych</h2><table><caption>Ustalenia przeglądu mapy danych</caption><thead><tr><th scope="col">Reguła</th><th scope="col">Pole</th><th scope="col">Blokuje</th></tr></thead><tbody><tr><td colspan="3">Porównano z poprzednią wersją: przegląd niczego nie zgłosił.</td></tr></tbody></table></section>
+<section aria-labelledby="h-wer"><h2 id="h-wer">Jak sprawdzić integralność</h2>
+<p>Uruchom <code>stonekeep report verify &lt;folder&gt;</code>. Sama ta komenda sprawdza spójność folderu z jego własnym manifestem. Żeby wykryć podmianę folderu razem z manifestem, podaj sumę manifestu otrzymaną osobno: <code>stonekeep report verify &lt;folder&gt; --manifest-sha256 &lt;suma przekazana osobno&gt;</code>.</p><ol><li><code>stonekeep report verify &lt;folder raportu&gt;</code></li><li><code>stonekeep request-status &lt;raport z usunięcia&gt; --decisions &lt;plik decyzji&gt;</code></li><li><code>Pliki bez nazwy projektu, zgodności nie sprawdzono: raport z usunięcia, sprawa</code></li></ol></section>
+<section aria-labelledby="h-lim"><h2 id="h-lim">Ograniczenia</h2><ul><li>Zgodność sum kontrolnych dowodzi tylko, że pliki raportu nie zmieniły się od chwili ich zapisania. Nie dowodzi, kto je zapisał ani że opisują prawdziwy stan systemów.</li><li>Suma zapisana w tym samym folderze co raport nie wykryje podmiany całego folderu razem z manifestem. Wykrywa ją dopiero suma manifestu przekazana odrębnym kanałem i podana w opcji --manifest-sha256.</li><li>Atrapa API (mock) nie dowodzi zachowania prawdziwego dostawcy: ani formatu odpowiedzi, ani limitów, ani tego, że dane faktycznie zniknęły. Dotyczy to tylko łączników opisanych w tabeli jako atrapa; przy pozostałych tabela podaje dokładnie to, co zadeklarowano, albo że nie zadeklarowano nic.</li><li>Raport nie zawiera wartości danych osobowych, tylko identyfikatory i liczby. „Nie policzono” oznacza, że liczby nie ustalono, a nie że wynosi zero.</li><li>Odpowiedzialna osoba podejmuje decyzję prawną. To narzędzie nie jest poradą prawną.</li></ul></section>
+</main>
+</body>
+</html>

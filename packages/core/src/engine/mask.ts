@@ -1,5 +1,6 @@
 import pg from 'pg';
-import { StonekeepError } from '../errors.js';
+import { CommitUnknownError, StonekeepError } from '../errors.js';
+import { commit, tolerateConnectionLoss } from './commit.js';
 import {
   applyConfig,
   introspect,
@@ -8,11 +9,13 @@ import {
   type TableInfo,
 } from './catalog.js';
 import type { ConnectorConfig, MaskStrategy } from './config.js';
+import type { FieldToCheck } from '../types.js';
+import { valueKind } from './coltypes.js';
 import { parentsFirst } from './graph.js';
-import { resolvePiiColumns, type PiiContext } from './pii.js';
+import { linkedTables, resolvePiiColumns, stayingIn, type PiiContext } from './pii.js';
 import { q, qList, qt, rawTypes, sanitizeDbError } from './sql.js';
 import { Masker, defaultStrategy } from './strategies.js';
-import type { EngineLogger } from './types.js';
+import type { EngineLogger, StayingColumn } from './types.js';
 
 export const MIN_MASK_SECRET_LENGTH = 16;
 const MAX_PARAMS = 60_000;
@@ -39,6 +42,8 @@ export interface MaskColumnReport {
   column: string;
   strategy: MaskStrategy;
   source: MaskColumnSource;
+  /** Masked to be safe: the scanner only asks whether it holds personal data. */
+  question?: FieldToCheck['why'];
 }
 
 export interface MaskTableReport {
@@ -54,12 +59,22 @@ export interface MaskResult {
   totalRows: number;
   skippedTables: string[];
   unmatchedDatamap: string[];
+  /** Columns of tables about the person that are copied with their real values. */
+  unmasked?: StayingColumn[];
 }
 
+interface Masking {
+  strategy: MaskStrategy;
+  source: MaskColumnSource;
+  question?: FieldToCheck['why'];
+}
 interface Plan {
   order: string[];
-  strategies: Map<string, { strategy: MaskStrategy; source: MaskColumnSource }>;
+  strategies: Map<string, Masking>;
   unmatched: string[];
+  unmasked: StayingColumn[];
+  /** Columns that need a decision before anything can be copied. */
+  problems: string[];
 }
 
 const key = (table: string, column: string): string => `${table}.${column}`;
@@ -70,7 +85,8 @@ export function planMask(source: Catalog, config: ConnectorConfig, pii: PiiConte
   const tables = [...source.tables.keys()].filter((t) => !skip.has(t)).sort();
   const copied = new Set(tables);
   const resolution = resolvePiiColumns(source, config, pii, 'mask');
-  const strategies = new Map<string, { strategy: MaskStrategy; source: MaskColumnSource }>();
+  const strategies = new Map<string, Masking>();
+  const problems: string[] = [];
   const column = (t: string, c: string): ColumnInfo | undefined =>
     source.tables.get(t)?.columns.find((x) => x.name === c);
 
@@ -80,8 +96,17 @@ export function planMask(source: Catalog, config: ConnectorConfig, pii: PiiConte
     if (!col || col.generated) continue;
     const explicit = config.mask.columns[key(p.table, p.column)];
     const strategy = explicit ?? defaultStrategy(col, p.rule);
+    // An array or an enum takes no made-up text, and the copy would fail in the middle.
+    if (explicit === undefined && strategy === 'token' && valueKind(col) === 'other')
+      problems.push(
+        `column "${p.table}.${p.column}" (${col.udtName}, NOT NULL) ${p.question === undefined ? 'holds' : 'may hold'} personal data and has no default mask: choose one, or "keep", in mask.columns`,
+      );
     if (strategy !== 'keep')
-      strategies.set(key(p.table, p.column), { strategy, source: explicit ? 'config' : p.source });
+      strategies.set(key(p.table, p.column), {
+        strategy,
+        source: explicit ? 'config' : p.source,
+        ...(explicit === undefined && p.question !== undefined ? { question: p.question } : {}),
+      });
   }
 
   // Referential integrity: both ends of a foreign key must use the same
@@ -107,7 +132,36 @@ export function planMask(source: Catalog, config: ConnectorConfig, pii: PiiConte
       });
     }
   }
-  return { order: parentsFirst(tables, fks), strategies, unmatched: resolution.unmatchedDatamap };
+  const people = linkedTables(source, config);
+  const unmasked = tables
+    .filter((t) => people.has(t))
+    .flatMap((name): StayingColumn[] => {
+      const table = source.tables.get(name);
+      if (!table) return [];
+      const at = (c: string): string => key(name, c);
+      const keeps = table.columns.filter((c) => config.mask.columns[at(c.name)] === 'keep');
+      return [
+        ...keeps.map((c): StayingColumn => ({ table: name, column: c.name, cause: 'kept' })),
+        // `tables.<t>.keep` is about deletions, so it is no decision here.
+        ...stayingIn(source, { ...config, tables: {} }, pii, table, {
+          known: resolution.columns.filter((c) => c.table === name),
+          accounted: new Set(
+            table.columns
+              .filter((c) => strategies.has(at(c.name)) || keeps.includes(c))
+              .map((c) => c.name),
+          ),
+          // Personal data without a mask: a yes/no value, or a key computed by the database.
+          keptAs: 'not_masked',
+        }),
+      ];
+    });
+  return {
+    order: parentsFirst(tables, fks),
+    strategies,
+    unmatched: resolution.unmatchedDatamap,
+    unmasked,
+    problems,
+  };
 }
 
 async function connect(url: string, context: string): Promise<pg.Client> {
@@ -115,7 +169,9 @@ async function connect(url: string, context: string): Promise<pg.Client> {
     connectionString: url,
     types: rawTypes,
     application_name: 'stonekeep-mask',
+    keepAlive: true,
   });
+  tolerateConnectionLoss(client);
   try {
     await client.connect();
   } catch (error) {
@@ -169,6 +225,9 @@ export async function runMask(options: MaskOptions): Promise<MaskResult> {
     const targetCatalog = await introspect(target, schema);
     const plan = planMask(sourceCatalog, config, options.pii);
 
+    if (plan.problems.length > 0)
+      throw new StonekeepError('CONFIG', `Cannot mask:\n  - ${plan.problems.join('\n  - ')}`);
+
     const problems: string[] = [];
     for (const name of plan.order) {
       const s = sourceCatalog.tables.get(name);
@@ -208,6 +267,7 @@ export async function runMask(options: MaskOptions): Promise<MaskResult> {
           column: k.slice(name.length + 1),
           strategy: v.strategy,
           source: v.source,
+          ...(v.question !== undefined ? { question: v.question } : {}),
         })),
     }));
     const result: MaskResult = {
@@ -217,6 +277,7 @@ export async function runMask(options: MaskOptions): Promise<MaskResult> {
       totalRows: reports.reduce((n, t) => n + t.rows, 0),
       skippedTables: [...config.mask.skipTables].sort(),
       unmatchedDatamap: plan.unmatched,
+      ...(plan.unmasked.length > 0 ? { unmasked: plan.unmasked } : {}),
     };
 
     if (dryRun) {
@@ -269,13 +330,26 @@ export async function runMask(options: MaskOptions): Promise<MaskResult> {
           plan,
           masker,
           config.mask.batchSize,
-        );
+        ).catch((error: unknown) => {
+          const refused = sanitizeDbError(error, `copying "${name}"`);
+          const unsure = [...plan.strategies]
+            .filter(([k, v]) => k.startsWith(`${name}.`) && v.question !== undefined)
+            .map(([k]) => k);
+          // 23514: a CHECK of the target does not take the made-up value.
+          if (!refused.message.includes(' 23514') || unsure.length === 0) throw refused;
+          throw new StonekeepError(
+            'DATABASE',
+            `${refused.message}. Masked only to be safe: ${unsure.join(', ')}. If one of them is the cause, choose a strategy or "keep" in mask.columns`,
+          );
+        });
         log({ type: 'step', operation: 'mask', table: name, action: 'copy', rows, dryRun });
       }
       await resetSequences(target, schema, plan.order, sourceCatalog);
-      await target.query('COMMIT');
-      await source.query('COMMIT');
+      await commit(target, 'the masked copy', config.connection.statementTimeoutMs);
+      // Read only: the copy is already committed, so losing this answer changes nothing.
+      await source.query('COMMIT').catch(() => undefined);
     } catch (error) {
+      if (error instanceof CommitUnknownError) throw error;
       await target.query('ROLLBACK').catch(() => undefined);
       throw error;
     }

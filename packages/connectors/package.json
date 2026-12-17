@@ -12,11 +12,19 @@
       "import": "./dist/index.js"
     }
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stonekeep-pl/stonekeep.git",
+    "directory": "packages/connectors"
+  },
+  "homepage": "https://stonekeep.pl/",
+  "bugs": "https://github.com/stonekeep-pl/stonekeep/issues",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "engines": {
-    "node": ">=20"
+    "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json"

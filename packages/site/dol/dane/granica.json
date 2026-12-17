@@ -1,0 +1,194 @@
+{
+  "wersja": "0.9.0",
+  "lokalnaKontrola": {
+    "kroki": [
+      {
+        "krok": "init",
+        "polaczeniaZewnetrzne": 0
+      },
+      {
+        "krok": "check-fail",
+        "polaczeniaZewnetrzne": 0
+      },
+      {
+        "krok": "scan-fix",
+        "polaczeniaZewnetrzne": 0
+      },
+      {
+        "krok": "porady-1",
+        "polaczeniaZewnetrzne": 0
+      },
+      {
+        "krok": "dokumenty",
+        "polaczeniaZewnetrzne": 0
+      },
+      {
+        "krok": "ropa",
+        "polaczeniaZewnetrzne": 0
+      }
+    ],
+    "wynik": 0,
+    "napis": "Lokalna kontrola: nic nie przekracza granicy. W nagraniu 0 prób połączenia przy init, check, scan, porady, dokumenty i ropa."
+  },
+  "operacje": [
+    {
+      "id": "skan",
+      "nazwa": "Skan i kontrola",
+      "polecenia": [
+        "scan",
+        "check",
+        "init",
+        "porady",
+        "dokumenty",
+        "ropa"
+      ],
+      "ustawienie": "Bez ustawień. Tak samo lokalnie i w CI.",
+      "przeplywy": [],
+      "stoi": "Nic nie przekracza granicy. Nie ma konta ani telemetrii.",
+      "dowod": {
+        "rodzaj": "straz",
+        "polaczenia": [
+          {
+            "krok": "init",
+            "polaczeniaZewnetrzne": 0
+          },
+          {
+            "krok": "check-fail",
+            "polaczeniaZewnetrzne": 0
+          },
+          {
+            "krok": "scan-fix",
+            "polaczeniaZewnetrzne": 0
+          },
+          {
+            "krok": "porady-1",
+            "polaczeniaZewnetrzne": 0
+          },
+          {
+            "krok": "dokumenty",
+            "polaczeniaZewnetrzne": 0
+          },
+          {
+            "krok": "ropa",
+            "polaczeniaZewnetrzne": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "instalacja",
+      "nazwa": "Instalacja",
+      "polecenia": [
+        "npx @stonekeep/cli",
+        "akcja GitHub"
+      ],
+      "ustawienie": "npx przy pierwszym uruchomieniu, akcja GitHub na maszynie, którą uruchamia GitHub.",
+      "przeplywy": [
+        {
+          "kierunek": "in",
+          "dane": "Pakiet @stonekeep/cli",
+          "cel": "Rejestr npm",
+          "warunek": "Akcja pobiera najnowszą wersję pakietu."
+        }
+      ],
+      "stoi": "Z projektu nic nie jest wysyłane.",
+      "dowod": {
+        "rodzaj": "opis",
+        "opis": "Z opisu na stronie i z pliku kontroli z nagrania (npx --yes). Pobrania nie da się nagrać pod strażą sieci."
+      }
+    },
+    {
+      "id": "baza",
+      "nazwa": "Baza i usługi",
+      "polecenia": [
+        "export",
+        "delete",
+        "breach",
+        "mask"
+      ],
+      "ustawienie": "Baza i usługi z Twojej konfiguracji. Zmiany tylko z --apply, bez flagi jest plan.",
+      "przeplywy": [
+        {
+          "kierunek": "out",
+          "dane": "Zapytania SQL",
+          "cel": "Twoja baza PostgreSQL",
+          "warunek": "Zapytania do Twojej bazy PostgreSQL i do usług, które skonfigurujesz."
+        },
+        {
+          "kierunek": "in",
+          "dane": "Dane jednej osoby (do planu lub eksportu)",
+          "cel": "Twój komputer",
+          "warunek": "Dane jednej osoby, odczytane do planu lub eksportu. Zostają na Twoim komputerze."
+        },
+        {
+          "kierunek": "out",
+          "dane": "Polecenia usunięcia i anonimizacji",
+          "cel": "Twoja baza i usługi",
+          "warunek": "Z --apply: polecenia usunięcia i anonimizacji."
+        }
+      ],
+      "stoi": null,
+      "dowod": {
+        "rodzaj": "straz",
+        "opis": "W nagraniu jedyne połączenie to pętla zwrotna do bazy PGlite. Poza nią 0 prób.",
+        "polaczenia": [
+          {
+            "krok": "export",
+            "polaczeniaZewnetrzne": 0,
+            "petlaZwrotna": 1
+          },
+          {
+            "krok": "delete-plan",
+            "polaczeniaZewnetrzne": 0,
+            "petlaZwrotna": 1
+          },
+          {
+            "krok": "delete-apply",
+            "polaczeniaZewnetrzne": 0,
+            "petlaZwrotna": 1
+          },
+          {
+            "krok": "breach",
+            "polaczeniaZewnetrzne": 0,
+            "petlaZwrotna": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "ai",
+      "nazwa": "Asystent AI",
+      "polecenia": [
+        "setup"
+      ],
+      "ustawienie": "Domyślnie: łączy się z siecią, tylko gdy go uruchomisz. Wymaga Twojego dostępu do API dostawcy modelu.",
+      "przeplywy": [
+        {
+          "kierunek": "out",
+          "dane": "Nazwy tabel, kolumn i typów oraz kategorie z mapy",
+          "cel": "Dostawca modelu (Anthropic)",
+          "warunek": "Polecenie setup wysyła nazwy tabel, kolumn i typów do firmy Anthropic."
+        }
+      ],
+      "stoi": "Nie wartości, nie treść plików, nie komentarze.",
+      "dowod": {
+        "rodzaj": "opis",
+        "opis": "Z kodu 0.9.0 (SDK Anthropic w packages/ai) i opisu na stronie. Nie nagrywano, bo wymaga klucza API."
+      }
+    },
+    {
+      "id": "ai-offline",
+      "nazwa": "Asystent AI z --offline",
+      "polecenia": [
+        "setup --offline"
+      ],
+      "ustawienie": "Flaga --offline.",
+      "przeplywy": [],
+      "stoi": "Nic nie przekracza granicy.",
+      "dowod": {
+        "rodzaj": "opis",
+        "opis": "Z kodu 0.9.0 (tryb offline używa reguł w programie) i opisu na stronie."
+      }
+    }
+  ]
+}

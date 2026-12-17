@@ -471,7 +471,10 @@ const CHECK_TEXT: Record<LegalLanguage, Record<string, [string, string]>> = {
       'Z kim dzielisz dane i czy masz z nimi umowy powierzenia.',
     ],
     security: ['Zabezpieczenia', 'Minimum: HTTPS, kopie zapasowe, 2FA, ograniczony dostęp.'],
-    incident: ['Osoba od incydentów', 'Kto działa, gdy dojdzie do wycieku: liczy się 72 godziny.'],
+    incident: [
+      'Osoba od incydentów',
+      'Kto działa, gdy dojdzie do naruszenia: liczy się każda godzina.',
+    ],
     urgent: ['Brak pilnych problemów', 'Żadnej porady o wysokim priorytecie.'],
   },
   en: {
@@ -482,7 +485,7 @@ const CHECK_TEXT: Record<LegalLanguage, Record<string, [string, string]>> = {
       'Who you share data with and whether you have processing agreements.',
     ],
     security: ['Security', 'Minimum: HTTPS, backups, 2FA, limited access.'],
-    incident: ['Incident contact', 'Who acts if data leaks: you have 72 hours.'],
+    incident: ['Incident contact', 'Who acts when there is a breach: every hour counts.'],
     urgent: ['No urgent problems', 'No high-priority advice.'],
   },
 };

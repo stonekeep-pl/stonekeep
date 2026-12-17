@@ -179,3 +179,33 @@ describe('ropaTemplate', () => {
     expect(buildRopa(parsed, datamap).uncoveredEntities).toEqual([]);
   });
 });
+
+describe('unfinished values', () => {
+  const template = (language: 'pl' | 'en') => parseRopa(parseYaml(ropaTemplate(datamap, language)));
+
+  it.each(['pl', 'en'] as const)(
+    'every TODO of the %s starter file is an open point',
+    (language) => {
+      const config = template(language);
+      const todos = JSON.stringify(config).match(/"TODO/g)?.length;
+      const open = buildRopa(config, datamap).issues.filter((i) => i.code === 'todo');
+      expect(todos).toBe(10);
+      expect(open).toHaveLength(10);
+      expect(open.map((i) => i.subject)).toContain('controller.name');
+      expect(open.map((i) => i.subject)).toContain('activities.todo.retention');
+    },
+  );
+
+  it('a record without TODO has no such point, also when a text only mentions the word', () => {
+    const config = template('pl');
+    const text = JSON.stringify(config).replace(/"TODO[^"]*"/g, '"Lista TODO działu"');
+    const issues = buildRopa(parseRopa(JSON.parse(text)), datamap).issues;
+    expect(issues.filter((i) => i.code === 'todo')).toEqual([]);
+  });
+
+  it('the document lists them', () => {
+    const md = renderRopaMarkdown(buildRopa(template('pl'), datamap));
+    expect(md).toContain('## Kwestie do wyjaśnienia');
+    expect(md).toContain('`controller.name`');
+  });
+});

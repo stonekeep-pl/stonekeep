@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { StonekeepError } from '../errors.js';
 import { configForeignKeys, type ConnectorConfig } from './config.js';
+import { keyName } from './key-names.js';
 
 export interface ColumnInfo {
   name: string;
@@ -80,6 +81,8 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
        JOIN information_schema.tables t
          ON t.table_schema = c.table_schema AND t.table_name = c.table_name
       WHERE c.table_schema = $1 AND t.table_type = 'BASE TABLE'
+        AND NOT EXISTS (SELECT 1 FROM pg_class p JOIN pg_namespace pn ON pn.oid = p.relnamespace
+                         WHERE pn.nspname = c.table_schema AND p.relname = c.table_name AND p.relispartition)
       ORDER BY c.table_name, c.ordinal_position`,
     [schema],
   );
@@ -131,7 +134,8 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
     if (row.contype === 'p') {
       const table = tables.get(row.table_name);
       if (table) table.primaryKey = cols;
-    } else if (row.ref_table !== null) {
+    } else if (row.ref_table !== null && tables.has(row.table_name)) {
+      // A table without rights is not in `tables`; `scope.ts` finds it and its keys.
       foreignKeys.push({
         name: row.conname,
         table: row.table_name,
@@ -190,6 +194,10 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
       if (target) target.primaryKey = [...t.primaryKey];
     }
     requireColumns(info, t.anonymize, `tables.${name}.anonymize`);
+    const kept = t.keep.map((k) => k.column);
+    requireColumns(info, kept, `tables.${name}.keep`);
+
+    requireColumns(info, Object.keys(t.placeholder), `tables.${name}.placeholder`);
     if (t.retain) {
       requireColumns(info, t.retain.anonymize, `tables.${name}.retain.anonymize`);
       if (t.retain.reference !== null && typeof t.retain.reference === 'object') {
@@ -221,6 +229,31 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
   for (const key of Object.keys(config.mask.columns)) {
     const [table = '', column = ''] = key.split('.');
     requireColumns(requireTable(table, `mask.columns.${key}`), [column], `mask.columns.${key}`);
+  }
+
+  for (const name of Object.keys(config.unrelatedTables))
+    if (!name.includes('.')) requireTable(name, `unrelatedTables.${name}`);
+  const keys = [...(config.useDatabaseForeignKeys ? raw.foreignKeys : []), ...fromConfig];
+  for (const [name, { owner }] of Object.entries(config.tables)) {
+    const names = new Set(keys.filter((fk) => fk.table === name).map(keyName));
+    const unused = (owner ?? []).filter((key) => !names.has(key));
+    const reference = config.tables[name]?.retain?.reference ?? null;
+    for (const fk of keys) {
+      if (fk.table !== name || fk.refTable !== config.subject.table) continue;
+      const values = fk.columns.map(
+        (c) =>
+          config.tables[name]?.placeholder[c] ??
+          (reference !== null && typeof reference === 'object' ? reference[c] : reference) ??
+          null,
+      );
+      // Every row there is a person. The record would become somebody else's.
+      if (values.some((v) => v !== null))
+        problems.push(
+          `tables.${name}: the reference or placeholder for "${keyName(fk)}" would hand the records to another row of "${fk.refTable}". Leave it out: a link that cannot be empty stays, and so does the row it needs`,
+        );
+    }
+    if (unused.length > 0)
+      problems.push(`tables.${name}.owner: no foreign key is "${unused.join('", "')}"`);
   }
 
   if (problems.length > 0) {

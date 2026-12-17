@@ -8,14 +8,19 @@
       name="description"
       content="Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie masz prawa."
     />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#ece8df" />
     <!--if:siteUrl-->
     <link rel="canonical" href="{{siteUrl}}/polityka-prywatnosci.html" />
     <!--/if:siteUrl-->
-    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-    <link rel="stylesheet" href="fonts/fonts.css" />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="znak.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="znak-180.png" />
+    <link rel="stylesheet" href="przekroj.css" />
+    <style>
+      /* materiał tylko w głowie: brzeg zagłębienia z komorami formularza, którego dotyczy ta polityka */
+      .doc::before{background:url(kadry/dol/formularz-ciemny-szeroki.webp) 50% 26%/cover no-repeat,#e5ddd2}
+      @media (max-width:47.99em){.doc::before{background-image:url(kadry/dol/formularz-ciemny-wysoki.webp);background-position:50% 28%}}
+      .doc .small{font-size:max(17px,1em)}
+    </style>
   </head>
   <body>
     <!--
@@ -39,10 +44,9 @@
 
       <h2>2. Jakie dane zbieramy i po co</h2>
       <p>
-        Zbieramy dane tylko wtedy, gdy wyślesz formularz „Zamów demo”: imię i nazwisko, adres
-        e-mail, nazwę firmy lub projektu (opcjonalnie), wielkość zespołu, wybrane obszary
-        zainteresowania i treść wiadomości (opcjonalnie). Zapisujemy też adres strony, z której
-        wysłano formularz.
+        Zbieramy dane tylko wtedy, gdy wyślesz formularz „Umów demo”: imię i nazwisko, adres e-mail,
+        nazwę firmy lub projektu (opcjonalnie), wielkość zespołu, wybrane obszary zainteresowania i
+        treść wiadomości (opcjonalnie). Zapisujemy też adres strony, z której wysłano formularz.
       </p>
       <p>
         Używamy ich wyłącznie po to, żeby odpowiedzieć na zgłoszenie i umówić rozmowę o demo.
@@ -101,8 +105,8 @@
         zbędnej zwłoki, najpóźniej w ciągu miesiąca (art. 12 ust. 3).
       </p>
       <p>
-        Masz też prawo wnieść skargę do Prezesa Urzędu Ochrony Danych Osobowych, ul. Stawki 2,
-        00-193 Warszawa, <a href="https://uodo.gov.pl" rel="noopener">uodo.gov.pl</a>.
+        Masz też prawo wnieść skargę do Prezesa Urzędu Ochrony Danych Osobowych, ul. Stanisława
+        Moniuszki 1A, 00-014 Warszawa, <a href="https://uodo.gov.pl" rel="noopener">uodo.gov.pl</a>.
       </p>
 
       <h2>6. Pliki cookie i statystyki</h2>

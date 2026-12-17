@@ -1,0 +1,809 @@
+{
+  "schemat": 1,
+  "zrodlo": "baseline site-V1-pelna/dist",
+  "pages": {
+    "index.html": {
+      "lang": "pl",
+      "title": "Stonekeep: zobacz, co zmieniło się w danych klientów",
+      "meta": {
+        "viewport": "width=device-width, initial-scale=1, viewport-fit=cover",
+        "google-site-verification": "CFOmnhonMQMDTxkmDPOT_1Jha8oOHqYkNWMT-oQvzB4",
+        "description": "Stonekeep porównuje schematy w kodzie z mapą danych osobowych i zatrzymuje build, gdy pojawi się nowe pole. Skan działa lokalnie, bez konta. Szkice dokumentów RODO po polsku.",
+        "theme-color": "#ece8df",
+        "og:type": "website",
+        "og:locale": "pl_PL",
+        "og:site_name": "Stonekeep",
+        "og:title": "Stonekeep: zobacz, co zmieniło się w danych klientów",
+        "og:description": "Nowe pole z danymi osobowymi zatrzymuje build, zanim trafi do klientów. Skan lokalny, bez konta i telemetrii. Start: npx @stonekeep/cli init",
+        "og:url": "https://stonekeep.pl/",
+        "og:image": "https://stonekeep.pl/og-przekroj.png",
+        "og:image:width": "1200",
+        "og:image:height": "630",
+        "og:image:alt": "Gdzie trafiają dane? Stonekeep wykrywa dane osobowe w schematach baz i pomaga obsługiwać wnioski RODO. Na pasku: + users.pesel, brak w mapie.",
+        "twitter:card": "summary_large_image"
+      },
+      "headLinks": [
+        {
+          "rel": "canonical",
+          "href": "https://stonekeep.pl/",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "icon",
+          "href": "znak.svg",
+          "type": "image/svg+xml",
+          "sizes": null
+        },
+        {
+          "rel": "icon",
+          "href": "znak-192.png",
+          "type": "image/png",
+          "sizes": "192x192"
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "znak-180.png",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "manifest",
+          "href": "znak.webmanifest",
+          "type": null,
+          "sizes": null
+        }
+      ],
+      "jsonld": [
+        {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "Organization",
+              "@id": "https://stonekeep.pl/#org",
+              "name": "Sarmat Dzarakhokhov Stonekeep",
+              "brand": "Stonekeep",
+              "url": "https://stonekeep.pl/",
+              "logo": "https://stonekeep.pl/znak-512.png",
+              "email": "kontakt@stonekeep.pl",
+              "sameAs": ["https://github.com/stonekeep-pl/stonekeep"]
+            },
+            {
+              "@type": "SoftwareApplication",
+              "name": "Stonekeep",
+              "applicationCategory": "DeveloperApplication",
+              "operatingSystem": "Windows, macOS, Linux (Node.js 20+)",
+              "inLanguage": "pl",
+              "description": "Otwarte narzędzie wiersza poleceń: porównuje schematy w kodzie z mapą danych osobowych. Nowe pole bez wpisu w mapie nie przejdzie kontroli. Usuwa i eksportuje dane jednej osoby w PostgreSQL i przygotowuje szkice dokumentów RODO po polsku.",
+              "license": "https://www.apache.org/licenses/LICENSE-2.0",
+              "offers": {
+                "@type": "Offer",
+                "price": "0",
+                "priceCurrency": "PLN"
+              },
+              "url": "https://stonekeep.pl/",
+              "publisher": {
+                "@id": "https://stonekeep.pl/#org"
+              }
+            },
+            {
+              "@type": "FAQPage",
+              "mainEntity": [
+                {
+                  "@type": "Question",
+                  "name": "Czy Stonekeep gwarantuje zgodność z RODO?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Nie. Pomaga wypełniać obowiązki: znajduje dane osobowe w schematach, liczy rekordy przy naruszeniu, przygotowuje szkice dokumentów. Rozpoznaje pola po nazwach, więc wynik musi przejrzeć człowiek. Nie zastępuje prawnika ani inspektora ochrony danych."
+                  }
+                },
+                {
+                  "@type": "Question",
+                  "name": "Czy moje dane trafiają do Stonekeep?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Nie. Skan czyta definicje tabel i niczego nie wysyła. Polecenia na danych łączą się z bazą i usługami, które sam wskażesz, także podczas planu. Asystent AI, jeśli go uruchomisz bez flagi --offline, wysyła nazwy tabel, kolumn i typów do firmy Anthropic. Pakiet pobierasz z npm."
+                  }
+                },
+                {
+                  "@type": "Question",
+                  "name": "Czy można cofnąć usunięcie?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Dopóki polecenie działa, błąd w bazie wycofuje całą transakcję. Po jej zakończeniu dane odzyskasz tylko z własnej kopii zapasowej. Zmian w Stripe, PayU, Mailchimp i Auth0 nie da się cofnąć. Dlatego bez flagi --apply zobaczysz tylko plan."
+                  }
+                },
+                {
+                  "@type": "Question",
+                  "name": "Jakie technologie obsługuje?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Skaner czyta migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI, także polskie nazwy pól, takie jak pesel, nip i nazwisko. Eksport, usuwanie i maskowanie działają tylko z PostgreSQL. Zakres w Stripe, PayU, Przelewy24, Mailchimp i Auth0 opisuje tabela „Kto co robi”."
+                  }
+                },
+                {
+                  "@type": "Question",
+                  "name": "Co z fakturami?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "W konfiguracji wskazujesz tabele, które trzeba zachować. Przy usuwaniu ich wiersze zostają, odłączone od osoby, a wybrane pola są anonimizowane. Co zachować i jak długo, decydujesz Ty z księgowym lub prawnikiem."
+                  }
+                },
+                {
+                  "@type": "Question",
+                  "name": "Dlaczego Przelewy24 wymaga człowieka?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Nie znaleźliśmy w dokumentacji Przelewy24 sposobu na usunięcie danych transakcji przez API. Stonekeep sprawdza więc tylko dostęp i przypomina, że trzeba napisać do dostawcy."
+                  }
+                },
+                {
+                  "@type": "Question",
+                  "name": "Czy to zastępuje inspektora ochrony danych (IOD)?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Nie. IOD dostaje aktualną mapę danych i szkice dokumentów zamiast pytać programistów. Jeśli nie musisz go mieć, decyzje nadal należą do Ciebie."
+                  }
+                },
+                {
+                  "@type": "Question",
+                  "name": "Ile to kosztuje?",
+                  "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Program i jego kod są darmowe. Płatna jest konsola dla zespołu i pomoc we wdrożeniu. Cenę podajemy po krótkiej rozmowie."
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "ids": [
+        "bezpieczenstwo",
+        "cennik",
+        "demo",
+        "demoForm",
+        "demoSubmit",
+        "f-company",
+        "f-consent",
+        "f-email",
+        "f-hp",
+        "f-msg",
+        "f-name",
+        "faq",
+        "formDone",
+        "formDoneText",
+        "formDoneTitle",
+        "formMsg",
+        "funkcje",
+        "jak",
+        "naruszenie",
+        "scopeChips",
+        "site-config",
+        "start",
+        "top",
+        "tresc",
+        "zakres"
+      ],
+      "anchors": [
+        "bezpieczenstwo",
+        "cennik",
+        "demo",
+        "faq",
+        "funkcje",
+        "jak",
+        "naruszenie",
+        "start",
+        "top",
+        "tresc",
+        "zakres"
+      ],
+      "links": [
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "target": null,
+          "rel": ["noopener"]
+        },
+        {
+          "href": "przyklad/index.html",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "target": null,
+          "rel": ["noopener"]
+        },
+        {
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs/not-covered.md",
+          "target": null,
+          "rel": ["noopener"]
+        },
+        {
+          "href": "https://github.com/marketplace/actions/stonekeep-pii-check",
+          "target": null,
+          "rel": ["noopener"]
+        },
+        {
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "target": null,
+          "rel": ["noopener"]
+        },
+        {
+          "href": "mailto:kontakt@stonekeep.pl",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "polityka-prywatnosci.html",
+          "target": "_blank",
+          "rel": ["noopener"]
+        },
+        {
+          "href": "polityka-prywatnosci.html",
+          "target": null,
+          "rel": []
+        }
+      ],
+      "cta": [
+        {
+          "name": "nav-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "nav",
+          "tag": "a",
+          "href": "#demo",
+          "text": "Umów demo"
+        },
+        {
+          "name": "nav-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "nav",
+          "tag": "a",
+          "href": "#demo",
+          "text": "Umów demo"
+        },
+        {
+          "name": "hero-how",
+          "tag": "a",
+          "href": "#jak",
+          "text": "Zobacz, jak to działa"
+        },
+        {
+          "name": "hero",
+          "tag": "a",
+          "href": "#demo",
+          "text": "Umów demo"
+        },
+        {
+          "name": "report-example",
+          "tag": "a",
+          "href": "przyklad/index.html",
+          "text": "Zobacz pełny przykład z raportem"
+        },
+        {
+          "name": "security-docs",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "text": "Dokumentacja techniczna"
+        },
+        {
+          "name": "security-limits",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs/not-covered.md",
+          "text": "Czego Stonekeep nie robi"
+        },
+        {
+          "name": "gha-marketplace",
+          "tag": "a",
+          "href": "https://github.com/marketplace/actions/stonekeep-pii-check",
+          "text": "GitHub Marketplace"
+        },
+        {
+          "name": "gha-repo",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "Repozytorium"
+        },
+        {
+          "name": "github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "Kod na GitHubie"
+        },
+        {
+          "name": "npm",
+          "tag": "a",
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "text": "Pakiet npm"
+        },
+        {
+          "name": "docs",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "text": "Dokumentacja"
+        },
+        {
+          "name": "plan-free",
+          "tag": "a",
+          "href": "#start",
+          "text": "Uruchom teraz"
+        },
+        {
+          "name": "plan-team",
+          "tag": "a",
+          "href": "#demo",
+          "text": "Umów demo"
+        },
+        {
+          "name": "founder-email",
+          "tag": "a",
+          "href": "mailto:kontakt@stonekeep.pl",
+          "text": "kontakt@stonekeep.pl"
+        },
+        {
+          "name": "demo-free",
+          "tag": "a",
+          "href": "#start",
+          "text": "Uruchom skaner"
+        },
+        {
+          "name": "demo-email",
+          "tag": "a",
+          "href": "mailto:kontakt@stonekeep.pl",
+          "text": "kontakt@stonekeep.pl"
+        },
+        {
+          "name": "foot-github",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep",
+          "text": "GitHub"
+        },
+        {
+          "name": "foot-npm",
+          "tag": "a",
+          "href": "https://www.npmjs.com/package/@stonekeep/cli",
+          "text": "npm"
+        },
+        {
+          "name": "foot-docs",
+          "tag": "a",
+          "href": "https://github.com/stonekeep-pl/stonekeep/tree/main/packages/docs",
+          "text": "Dokumentacja"
+        },
+        {
+          "name": "foot-email",
+          "tag": "a",
+          "href": "mailto:kontakt@stonekeep.pl",
+          "text": "kontakt@stonekeep.pl"
+        }
+      ],
+      "copies": [
+        "npx @stonekeep/cli init",
+        "npx @stonekeep/cli init",
+        "npx @stonekeep/cli porady",
+        "npx @stonekeep/cli check",
+        "on: [pull_request] permissions: contents: read security-events: write jobs: pii-check: runs-on: ubuntu-latest steps: - uses: actions/checkout@v4 - uses: stonekeep-pl/stonekeep@v0.9.0 - uses: github/codeql-action/upload-sarif@v3 if: always() with: sarif_file: stonekeep.sarif"
+      ],
+      "siteConfig": {
+        "demoEndpoint": "https://kny5qbafq6lgymyb3xakxfi3cm0apzkx.lambda-url.eu-north-1.on.aws/",
+        "contactEmail": "kontakt@stonekeep.pl"
+      },
+      "form": {
+        "id": "demoForm",
+        "novalidate": true,
+        "fields": [
+          {
+            "tag": "input",
+            "id": "f-name",
+            "name": "name",
+            "type": "text",
+            "value": null,
+            "required": true,
+            "autocomplete": "name"
+          },
+          {
+            "tag": "input",
+            "id": "f-email",
+            "name": "email",
+            "type": "email",
+            "value": null,
+            "required": true,
+            "autocomplete": "email"
+          },
+          {
+            "tag": "input",
+            "id": "f-hp",
+            "name": "website",
+            "type": "text",
+            "value": null,
+            "required": false,
+            "autocomplete": "off"
+          },
+          {
+            "tag": "input",
+            "id": "f-company",
+            "name": "company",
+            "type": "text",
+            "value": null,
+            "required": false,
+            "autocomplete": "organization"
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": "size",
+            "type": "radio",
+            "value": "Tylko ja",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": "size",
+            "type": "radio",
+            "value": "2–5 osób",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": "size",
+            "type": "radio",
+            "value": "6–20 osób",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": "size",
+            "type": "radio",
+            "value": "Więcej",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": null,
+            "type": "checkbox",
+            "value": "Wnioski osób",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": null,
+            "type": "checkbox",
+            "value": "Wycieki",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": null,
+            "type": "checkbox",
+            "value": "Dokumenty",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": null,
+            "type": "checkbox",
+            "value": "Rejestr czynności",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": null,
+            "type": "checkbox",
+            "value": "Usługi zewnętrzne",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": null,
+            "name": null,
+            "type": "checkbox",
+            "value": "Zgody",
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "textarea",
+            "id": "f-msg",
+            "name": "message",
+            "type": null,
+            "value": null,
+            "required": false,
+            "autocomplete": null
+          },
+          {
+            "tag": "input",
+            "id": "f-consent",
+            "name": null,
+            "type": "checkbox",
+            "value": null,
+            "required": true,
+            "autocomplete": null
+          },
+          {
+            "tag": "button",
+            "id": "demoSubmit",
+            "name": null,
+            "type": "submit",
+            "value": null,
+            "required": false,
+            "autocomplete": null
+          }
+        ],
+        "legends": ["Wielkość zespołu", "Co chcesz mieć pod kontrolą? (opcjonalnie)"],
+        "labels": [
+          {
+            "for": "f-name",
+            "text": "Imię i nazwisko"
+          },
+          {
+            "for": "f-email",
+            "text": "E-mail"
+          },
+          {
+            "for": "f-hp",
+            "text": "Nie wypełniaj tego pola"
+          },
+          {
+            "for": "f-company",
+            "text": "Firma lub projekt (opcjonalnie)"
+          },
+          {
+            "for": "f-msg",
+            "text": "Wiadomość (opcjonalnie)"
+          },
+          {
+            "for": "f-consent",
+            "text": "Zgadzam się na kontakt w sprawie demo. Administratorem danyc"
+          }
+        ],
+        "msgRole": "status",
+        "msgLive": "polite",
+        "consentLink": {
+          "href": "polityka-prywatnosci.html",
+          "target": "_blank",
+          "rel": "noopener"
+        },
+        "doneTexts": [
+          "Dziękujemy. Zgłoszenie dotarło.",
+          "Odezwiemy się w ciągu dwóch dni roboczych."
+        ],
+        "submitText": "Umów demo"
+      },
+      "headings": [
+        "Gdzie trafiają dane?",
+        "Brak w mapie",
+        "Co zostaje?",
+        "Raport z wniosku o usunięcie, symulacja",
+        "Co robi Stonekeep",
+        "Kto co robi",
+        "Gdy dojdzie do naruszenia",
+        "Co zostaje u Ciebie, a co łączy się z siecią",
+        "Trzy polecenia, bez konta",
+        "Program za darmo, wdrożenie za opłatą",
+        "Zanim zaczniesz",
+        "Zobacz Stonekeep na swoim projekcie"
+      ],
+      "h1Count": 1,
+      "textLength": 12398
+    },
+    "polityka-prywatnosci.html": {
+      "lang": "pl",
+      "title": "Polityka prywatności · Stonekeep",
+      "meta": {
+        "viewport": "width=device-width, initial-scale=1, viewport-fit=cover",
+        "description": "Kto administruje danymi z formularza Stonekeep, w jakim celu, jak długo i jakie masz prawa.",
+        "theme-color": "#ece8df"
+      },
+      "headLinks": [
+        {
+          "rel": "canonical",
+          "href": "https://stonekeep.pl/polityka-prywatnosci.html",
+          "type": null,
+          "sizes": null
+        },
+        {
+          "rel": "icon",
+          "href": "znak.svg",
+          "type": "image/svg+xml",
+          "sizes": null
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "znak-180.png",
+          "type": null,
+          "sizes": null
+        }
+      ],
+      "jsonld": [],
+      "ids": [],
+      "anchors": [],
+      "links": [
+        {
+          "href": "./",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "mailto:kontakt@stonekeep.pl",
+          "target": null,
+          "rel": []
+        },
+        {
+          "href": "https://uodo.gov.pl",
+          "target": null,
+          "rel": ["noopener"]
+        }
+      ],
+      "cta": [],
+      "copies": [],
+      "siteConfig": null,
+      "form": null,
+      "headings": [
+        "Polityka prywatności",
+        "1. Administrator danych",
+        "2. Jakie dane zbieramy i po co",
+        "3. Jak długo przechowujemy dane",
+        "4. Komu przekazujemy dane",
+        "5. Twoje prawa",
+        "6. Pliki cookie i statystyki",
+        "7. Zmiany"
+      ],
+      "h1Count": 1,
+      "textLength": 2822
+    }
+  },
+  "frazy": [
+    "nie gwarantuje zgodności z prawem",
+    "nie zastępuje porady prawnej",
+    "To podpowiedzi, nie ocena prawna",
+    "Nie zastępuje prawnika ani inspektora ochrony danych",
+    "Przejrzyj je z prawnikiem lub inspektorem",
+    "wynik musi przejrzeć człowiek",
+    "Przebieg obok jest zmyślony",
+    "Symulacja",
+    "na atrapach API, nie na prawdziwych kontach dostawców",
+    "Raport dla klienta jest w następnej wersji",
+    "Przelewy24 wymaga kroku ręcznego",
+    "Dane od dostawcy zbiera człowiek",
+    "Nie znaleźliśmy w dokumentacji Przelewy24 sposobu na usunięcie danych transakcji przez API",
+    "Bez --apply nic się nie zmienia",
+    "zmienia dane dopiero z flagą --apply",
+    "Stonekeep nie cofa",
+    "Zmian w Stripe, PayU, Mailchimp i Auth0 nie da się cofnąć",
+    "Przed prawdziwym usunięciem zrób kopię zapasową",
+    "Eksport, usuwanie i maskowanie działają tylko z PostgreSQL",
+    "Do nas nie trafiają dane, klucze ani telemetria",
+    "wysyła nazwy tabel, kolumn i typów do firmy Anthropic",
+    "--offline",
+    "czyta definicje tabel, nie wartości",
+    "Napisy w migracjach SQL są maskowane przed analizą",
+    "Bez plików cookie",
+    "nie ma jej w otwartym kodzie",
+    "komercyjna konsola",
+    "Apache-2.0",
+    "w prywatnych repozytoriach to płatna funkcja GitHub",
+    "art. 33 ust. 1",
+    "art. 12 ust. 3",
+    "art. 5 ust. 2 i art. 24",
+    "art. 7 ust. 1",
+    "Zgłoszenie nie jest wymagane, gdy ryzyko dla praw lub wolności osób jest mało prawdopodobne",
+    "W trudnych sprawach można go przedłużyć o dwa miesiące",
+    "Ty decydujesz",
+    "Właściciel ocenia ryzyko",
+    "art. 6 ust. 1 lit. a RODO",
+    "Zgodę możesz cofnąć w każdej chwili",
+    "usuniemy je po zakończeniu kontaktu",
+    "Tylko do odpowiedzi na to zgłoszenie. Bez newslettera",
+    "kontakt@stonekeep.pl"
+  ],
+  "ceny": ["0 zł", "Wycena po krótkiej rozmowie", "Program i jego kod są darmowe"],
+  "wersje": ["0.9.0", "stonekeep-pl/stonekeep@v0.9.0", "Node.js 20", "@stonekeep/cli"],
+  "artykuly": [
+    "art. 12 ust. 3",
+    "art. 13",
+    "art. 15",
+    "art. 17",
+    "art. 24",
+    "art. 30",
+    "art. 33",
+    "art. 33 ust. 1",
+    "art. 5",
+    "art. 5 ust. 2",
+    "art. 6 ust. 1 lit. a",
+    "art. 7 ust. 1"
+  ],
+  "liczby": ["72 godziny"],
+  "pliki": [
+    "og-przekroj.png",
+    "polityka-prywatnosci.html",
+    "przyklad/index.html",
+    "przyklad/raport/manifest.json",
+    "przyklad/raport/raport-dla-klienta.html",
+    "przyklad/raport/raport-dla-klienta.json",
+    "przyklad/raport/zalacznik-techniczny.html",
+    "przyklad/raport/zalacznik-techniczny.json",
+    "przyklad/wynik.json",
+    "robots.txt",
+    "sitemap.xml",
+    "znak-180.png",
+    "znak-192.png",
+    "znak-512.png",
+    "znak.svg",
+    "znak.webmanifest"
+  ],
+  "wycofaneIdV1": [
+    "cien-szeroki",
+    "cien-waski",
+    "et-faktura",
+    "et-profil",
+    "et-sciana",
+    "ew-faktura",
+    "ew-profil",
+    "ew-sciana",
+    "ew-zadanie",
+    "farba",
+    "ht-lewa",
+    "ht-prawa",
+    "ht-stoi",
+    "hw-lewa",
+    "hw-prawa",
+    "hw-stoi",
+    "jak-h",
+    "lico",
+    "nowe-pole",
+    "przesun",
+    "raport",
+    "raport-h",
+    "scena-blok",
+    "scena-odcisk",
+    "scena-przekroj",
+    "scena-zostaje",
+    "st-skala",
+    "suwak",
+    "sw-skala",
+    "t-faktura",
+    "t-karty",
+    "t-profil",
+    "t-sciana",
+    "t-warstwa",
+    "w-faktura",
+    "w-karty",
+    "w-profil",
+    "w-sciana",
+    "w-warstwa",
+    "ziarno",
+    "zostaje",
+    "zostaje-h"
+  ],
+  "zmiany": [
+    {
+      "id": "index.html JSON-LD SoftwareApplication.description",
+      "powod": "2026-12-16: „zatrzymuje build” jest prawdą tylko z kontrolą w CI, zdanie „Nowe pole bez wpisu w mapie nie przejdzie kontroli.” zawsze (S142). Oczekiwany opis zmieniony razem ze stroną, porównanie JSON-LD działa dalej."
+    }
+  ]
+}

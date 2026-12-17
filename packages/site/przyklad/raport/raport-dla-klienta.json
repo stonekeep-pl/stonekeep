@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "kind": "client",
+  "simulation": true,
+  "title": "Raport zmian i realizacji wniosku",
+  "client": "Sklep Wisła",
+  "project": "sklep-wisla",
+  "caseNumber": "WISLA-DEMO-1",
+  "createdOn": "2026-12-16",
+  "state": "simulation",
+  "results": [
+    {
+      "right": "Prawo do usunięcia danych",
+      "result": "w toku",
+      "fulfilled": false,
+      "reason": null
+    }
+  ],
+  "interim": null,
+  "openCount": 8,
+  "changesCompared": true,
+  "changes": [],
+  "erasureRequested": true,
+  "items": [
+    {
+      "label": "zamówienia",
+      "system": "baza sklepu",
+      "status": "kept",
+      "text": "Dane zostają zgodnie z decyzją.",
+      "confirmation": {
+        "by": "IOD (przykład)",
+        "on": "2026-12-01",
+        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie, do potwierdzenia przez IOD)"
+      }
+    },
+    {
+      "label": "lista wysyłkowa",
+      "system": "baza sklepu",
+      "status": "done",
+      "text": "System przyjął usunięcie lub zanonimizowanie danych."
+    },
+    {
+      "label": "klienci",
+      "system": "baza sklepu",
+      "status": "done",
+      "text": "System przyjął usunięcie lub zanonimizowanie danych."
+    },
+    {
+      "label": "faktury",
+      "system": "baza sklepu",
+      "status": "kept",
+      "text": "Dane zostają zgodnie z decyzją.",
+      "confirmation": {
+        "by": "IOD (przykład)",
+        "on": "2026-12-01",
+        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie, do potwierdzenia przez IOD)"
+      }
+    },
+    {
+      "label": "zapisane karty",
+      "system": "PayU",
+      "status": "done",
+      "text": "System przyjął usunięcie lub zanonimizowanie danych."
+    },
+    {
+      "label": "Zapisane tokeny BLIK",
+      "system": "PayU",
+      "status": "done",
+      "text": "Sprawdzono: nie ma tu danych tej osoby."
+    },
+    {
+      "label": "zamówienia",
+      "system": "PayU",
+      "status": "to_complete",
+      "text": "Dane zostały. Nikt jeszcze nie zatwierdził, na jakiej podstawie."
+    },
+    {
+      "label": "transakcje",
+      "system": "Przelewy24",
+      "status": "to_complete",
+      "text": "Trzeba to zrobić ręcznie i zapisać dowód."
+    },
+    {
+      "label": "Aliasy BLIK",
+      "system": "Przelewy24",
+      "status": "to_complete",
+      "text": "Trzeba to zrobić ręcznie i zapisać dowód."
+    }
+  ],
+  "decisions": [
+    {
+      "what": "zamówienia (baza sklepu)",
+      "by": "IOD (przykład)",
+      "on": "2026-12-01"
+    },
+    {
+      "what": "faktury (baza sklepu)",
+      "by": "IOD (przykład)",
+      "on": "2026-12-01"
+    }
+  ],
+  "scope": {
+    "checked": [
+      "baza sklepu: zamówienia, lista wysyłkowa, klienci",
+      "PayU: zapisane karty, Zapisane tokeny BLIK",
+      "Zmiany w spisie danych od poprzedniej wersji"
+    ],
+    "notChecked": [
+      "baza sklepu: faktury",
+      "PayU: zamówienia",
+      "PayU: po zmianie nie odczytano danych ponownie",
+      "Przelewy24: transakcje, Aliasy BLIK",
+      "Miejsca niepodłączone, np. poczta, arkusze, kopie zapasowe i papier"
+    ]
+  },
+  "openTasks": [
+    {
+      "text": "Zdecyduj, czy i na jakiej podstawie dane zostają: zamówienia (PayU)",
+      "owner": "administrator danych",
+      "due": "2027-01-15"
+    },
+    {
+      "text": "Wykonaj ręcznie i zapisz dowód: transakcje (Przelewy24)",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-15"
+    },
+    {
+      "text": "Wykonaj ręcznie i zapisz dowód: Aliasy BLIK (Przelewy24)",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-15"
+    },
+    {
+      "text": "Sprawa: Usuń dane według zatwierdzonego planu i sprawdź wynik",
+      "owner": "osoba techniczna",
+      "due": "2027-01-15"
+    },
+    {
+      "text": "Sprawa: Powiadom odbiorców, chyba że to niemożliwe lub wymaga niewspółmiernie dużego wysiłku",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-15"
+    },
+    {
+      "text": "Sprawa: Odpowiedz osobie: co zrobiono, czego odmówiono i dlaczego",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-15"
+    },
+    {
+      "text": "Sprawa: Zostaw w aktach sprawy dowód wykonania, a kopie danych usuń",
+      "owner": "osoba techniczna",
+      "due": "2027-01-15"
+    },
+    {
+      "text": "Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu",
+      "owner": "osoba techniczna",
+      "due": "2027-01-15"
+    }
+  ],
+  "roles": [
+    {
+      "role": "administrator danych",
+      "task": "Właściciel firmy: decyduje, co zostaje."
+    },
+    {
+      "role": "osoba prowadząca sprawę",
+      "task": "Pilnuje terminu i zbiera dowody."
+    },
+    {
+      "role": "osoba techniczna",
+      "task": "Uruchamia narzędzie i usuwa przyczyny błędów."
+    }
+  ],
+  "nextDate": {
+    "on": "2027-01-15",
+    "meaning": "Zalecany dzień odpowiedzi osobie. Ostatni dzień terminu: 2027-01-15."
+  }
+}

@@ -1,0 +1,44 @@
+/* The other side of the stone: what both pages behind the split button share. Paper between two broken edges (krawedz.webp, krawedz-dol.webp are cut out
+   of the approved stills, strony/kadry.mjs), light only where something is open, honed graphite under it. Screen only: on paper both are plain documents. */
+:root{--pion:url(kadry/krawedz.webp);--lezy:url(kadry/krawedz-dol.webp);--p:15vw;--lip:20vw;--x:1.25rem;--papier-c:#dad4c8}
+.sprawa{position:relative;isolation:isolate;overflow:hidden;margin-top:calc(-1*var(--hh));padding-top:var(--hh);background:linear-gradient(90deg,#0000 calc(100% - 3*var(--p)),#8f867433 calc(100% - .8*var(--p))),linear-gradient(#e9e5dc,var(--papier-c) 30rem,var(--papier-c) calc(100% - 70rem),#ece8df)}
+.bok-l,.bok-p{position:absolute;top:0;bottom:0;z-index:1;background:#20201e;pointer-events:none}
+.bok-p{right:0;bottom:auto;height:100%;width:calc(var(--p) - var(--lip)*.9 + 1.6rem)}
+.bok-p::after{content:'';position:absolute;inset:0 0 auto;height:34rem;background:radial-gradient(52% 52% at 56% 34%,#5a5a5466,#5a5a5400)}
+.bok-l{display:none;left:0;width:0}
+.bok-l::before,.bok-p::before{content:'';position:absolute;top:0;bottom:0;width:var(--lip);background:var(--pion) 0 0/100% auto}
+.bok-l::before{left:calc(100% - 1.6rem);width:calc(var(--lip)*.55);transform:scaleY(-1)}
+.bok-p::before{right:calc(100% - 1.6rem);transform:scaleX(-1)}
+/* header stands in the picture */
+.glowa{position:relative;background:none;z-index:30}
+.menu nav{color:var(--tusz)}
+.kicker{letter-spacing:0;font-size:1rem;font-weight:400}
+.fuga{position:absolute;z-index:2;right:0;top:50%;width:calc(var(--p)*.96);height:5rem;translate:0 -50%;fill:#fffaf0;pointer-events:none}
+.lico{fill:#8f8676}
+@media (max-width:63.99em){.glowa{padding-inline:var(--x) calc(var(--p) + .6rem)}}
+/* what opens has the chip of the wedge hole in front, not the triangle of the browser */
+details:not(.menu,.ref-polecenie)>summary{list-style:none;position:relative;cursor:pointer}details:not(.menu,.ref-polecenie)>summary::-webkit-details-marker{display:none}
+details:not(.menu,.ref-polecenie)>summary::before{content:'';display:inline-block;width:.95em;height:.52em;margin-right:.5em;background:currentColor;clip-path:polygon(52% 0,82% 34%,100% 72%,78% 100%,10% 94%,0 66%,24% 30%);rotate:78deg;transition:rotate .42s cubic-bezier(.2,.7,.1,1)}
+details:not(.menu,.ref-polecenie)[open]>summary::before{rotate:180deg}
+.blok{display:none}
+/* bedrock */
+.stopka{position:relative;z-index:4;background:#1b1b1a;color:#c2bdb0;padding-inline:var(--x)}.stopka :focus-visible{outline-color:var(--kreda)}
+@media (min-width:40em) and (max-width:63.99em){:root{--x:5.6vw;--p:13vw;--lip:15vw}}
+@media (min-width:64em){
+:root{--p:20vw;--lip:10.5vw;--x:5.6vw}
+.bok-l{display:block;width:calc(2.9vw - var(--lip)*.28)}
+.glowa{padding-inline:var(--x) var(--m)}.drogi{margin-right:calc(var(--p) - var(--m) + 1.2rem)}.menu{position:absolute;right:var(--m);color:var(--kreda)}.menu summary:focus-visible{outline-color:var(--kreda)}
+/* a block of stone: left, upper and lower edge broken, the corners mitred */
+.blok{display:block;pointer-events:none}
+.blok i{position:absolute}
+.blok i:nth-child(1){inset:6.3vw 0 6.3vw 5vw;background:radial-gradient(50% 50% at 32% 26%,#373734,#20201e)}
+.blok i:nth-child(3),.blok i:nth-child(4){left:0;right:0;height:12vw;background:var(--lezy) 0 0/100% 100%;clip-path:polygon(0 8.85vw,7.5vw 2.4vw,7.5vw 0,100% 0,100% 100%,0 100%)}
+.blok i:nth-child(3){top:0;transform:scaleY(-1)}.blok i:nth-child(4){bottom:0;clip-path:polygon(0 11.17vw,7.5vw 4.72vw,7.5vw 0,100% 0,100% 100%,0 100%)}
+.blok::before{content:'';position:absolute;z-index:1;left:0;top:0;bottom:0;width:7.5vw;background:var(--pion) 0 0/100% 200%;transform:scaleX(-1);clip-path:polygon(100% 3vw,0 9.45vw,0 calc(100% - 7.13vw),100% calc(100% - .68vw))}
+.kicker{font-size:1.1rem}
+}
+/* dense or very wide: the outline drawn at twice the size */
+@media (min-width:64em) and (min-resolution:1.4dppx),(min-width:125em){:root{--pion:url(kadry/krawedz-2x.webp);--lezy:url(kadry/krawedz-dol-2x.webp)}}
+@media (min-width:80em){:root{--p:24vw}}@media (min-width:100em){:root{--p:26vw}}
+@media (forced-colors:active){.bok-l,.bok-p,.blok,.fuga,.spoina{display:none!important}.sprawa,.stopka{background:Canvas;color:CanvasText}.menu,.menu nav,.drogi,.plyta>a{color:CanvasText}}
+@media print{:root{--p:0px;--x:0px}html,body,.sprawa{background:#fff!important;color:#000}.bok-l,.bok-p,.blok,.fuga,.glowa,.skip,.stopka nav,.plyta{display:none!important}.stopka{background:none;color:#000;padding:1rem 0 0}.sprawa{margin:0;padding:0;overflow:visible}}

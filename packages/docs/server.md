@@ -50,8 +50,11 @@ delete:  received ──► awaiting_approval ──approve──► running ─
   request. The plan shows rows per table, the SaaS connectors that will run, the retain rules
   triggered, and the ledger step. It contains counts and identifiers only.
 - Approval requires the `requests:approve` scope. The body must echo the request id. **The key that
-  created the request can't approve it** (four-eyes principle; set
-  `approvals.allowSelfApproval: true` to allow it).
+  created the request can't approve it.** This compares keys, not people: a second key of the same
+  person passes, so give every person one key if you need a second pair of eyes. With
+  `approvals.allowSelfApproval: true` one person does both steps, and no second person is involved.
+  The planned model with separate persons is in
+  [docs/stonekeep/agency](../../docs/stonekeep/agency/access-model.md).
 - Each transition runs in a single SQLite transaction that updates the request, appends history,
   enqueues the next job, and writes webhook deliveries to the outbox.
 - Jobs are claimed atomically (`UPDATE … RETURNING`) and retried with backoff up to
@@ -136,8 +139,8 @@ port 8080. Configuration is in `deploy/stonekeep.server.yaml` and `deploy/stonek
 Postgres engine (PGlite or testcontainers), argon2 keys, SQLite, and a local HTTP receiver that
 captures webhooks. It covers:
 
-- The approval flow, including the plan, the scope, confirmation and four-eyes checks, and
-  idempotency.
+- The approval flow, including the plan, the scope, confirmation, the refusal of the
+  requesting key, and idempotency.
 - Rejection, duplicate requests, and failure paths.
 - Exports and downloads.
 - Webhook signatures, tampering, staleness and retries.

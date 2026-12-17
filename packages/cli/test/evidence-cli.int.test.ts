@@ -11,6 +11,7 @@ import {
   type PgHarness,
 } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
+import { needsPlan, planned } from './planned.js';
 
 const SECRET = 'cli-evidence-test-ledger-secret-0123456789';
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-evidence-cli-'));
@@ -55,7 +56,8 @@ beforeEach(async () => {
   ledger.close();
 });
 
-async function run(argv: string[]) {
+async function run(argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  if (needsPlan(argv)) return run(await planned(argv, run));
   let stdout = '';
   let stderr = '';
   const io: Io = {

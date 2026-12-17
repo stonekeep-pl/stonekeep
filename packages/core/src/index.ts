@@ -1,5 +1,15 @@
 export * from './types.js';
 export * from './errors.js';
+export {
+  MissingPackageError,
+  OPTIONAL_PACKAGES,
+  loadOptional,
+  missingPackage,
+  otherVersion,
+  packageSpecs,
+  type OptionalPackage,
+} from './optional.js';
+export { writeFileAtomic } from './atomic.js';
 export { normalizeName, coarseType } from './normalize.js';
 export { classify, type ClassifyInput } from './classifier.js';
 export {
@@ -34,9 +44,12 @@ export { parseSchemaDocument } from './parsers/schema.js';
 export {
   scan,
   classifyFields,
+  judgeFields,
+  judgeTable,
   collectSchemaFields,
   fieldId,
   MAX_FILE_BYTES,
+  type Judging,
   type ScanResult,
   decodeSource,
 } from './scanner.js';
@@ -48,7 +61,30 @@ export {
   writeDataMap,
 } from './datamap.js';
 export { check, type CheckOptions, type CheckResult, type CategoryChange } from './check.js';
-export { toSarif, type SarifLog } from './sarif.js';
+export { toSarif, type SarifLog, type SarifReviewOptions } from './sarif.js';
+export * from './review-types.js';
+export { reviewChanges } from './map-diff.js';
+export {
+  commitDate,
+  decisionDates,
+  loadBaseSnapshot,
+  loadSnapshot,
+  resolveMergeBase,
+  type BaseSnapshot,
+  type BaseSource,
+  type SnapshotPaths,
+} from './review-base.js';
+export { renderReviewMarkdown, reviewMessage, type ReviewRenderOptions } from './review-render.js';
+export {
+  POLICY_FILENAME,
+  draftPolicy,
+  policyFieldLines,
+  parsePolicy,
+  policyGaps,
+  readPolicy,
+  serializePolicy,
+  type PolicyGaps,
+} from './policy.js';
 export {
   LEGAL_BASES,
   ROPA_FILENAME,
@@ -116,6 +152,7 @@ export {
   HIGH_RISK_CATEGORIES,
   renderBreachMarkdown,
   summarizeBreach,
+  withBreachAwareness,
   type BreachColumn,
   type BreachImpact,
   type BreachLanguage,
@@ -123,4 +160,122 @@ export {
   type BreachRisk,
   type BreachTableImpact,
 } from './breach.js';
+export {
+  BREACH_CODES,
+  BREACH_INSTANT_FACTS,
+  BREACH_LABEL_KEYS,
+  BreachCardError,
+  applyBreachEntry,
+  assessBreachCard,
+  createBreachCard,
+  describeInstant,
+  instantInTimeZone,
+  localTimeToInstants,
+  parseBreachCard,
+  parseBreachEntryFile,
+  recordBreachDecision,
+  resolveInstant,
+  updateBreachFacts,
+  type BreachAssessment,
+  type BreachAssessmentPart,
+  type BreachCard,
+  type BreachCardProblem,
+  type BreachDecision,
+  type BreachDecisionInput,
+  type BreachEntryFile,
+  type BreachEntryMeta,
+  type BreachFactKey,
+  type BreachFacts,
+  type BreachFactsInput,
+  type BreachHistoryEntry,
+  type BreachLabelKey,
+  type BreachPeopleAssessment,
+  type BreachSuggestion,
+} from './breach-decision.js';
+export {
+  BREACH_LABELS_PL,
+  breachEntryTemplatePl,
+  renderBreachCardPl,
+  type BreachCardRenderOptions,
+} from './breach-card-pl.js';
+export {
+  addCaseEvent,
+  looksPersonal,
+  openCase,
+  parseCase,
+  viewCase,
+  type CaseStep,
+  type CaseView,
+  type DsarCase,
+  type DsarEvent,
+  type DsarEventInput,
+  type StepStatus,
+  type SuspendedDeadline,
+} from './dsar/case.js';
+export {
+  COMMON_PROOF_PL,
+  DECISION_ROLES_PL,
+  EXCESS_PROOF_PL,
+  NOT_CARRIED_OUT_PL,
+  RECIPIENT_NOTICE,
+  RIGHTS,
+  RIGHT_IDS,
+  RIGHT_RESULT_PL,
+  RIGHT_STEP_IDS,
+  allowedOutcomes,
+  SHARED_DATA_QUESTIONS_PL,
+  isRightId,
+  orderRequestedRights,
+  type RightDefinition,
+  type RightId,
+  type RightResult,
+  type RightStep,
+  type RightStepId,
+  type RightWarning,
+  type RightsPlan,
+  type StepOutcome,
+} from './dsar/rights.js';
+export {
+  DSAR_TEMPLATES,
+  DsarTemplateError,
+  renderDsarTemplate,
+  type DsarTemplateId,
+  type DsarVariables,
+  type RenderedDsarLetter,
+} from './dsar/templates-pl.js';
+export {
+  DSAR_TIME_ZONE,
+  addDays,
+  addMonths,
+  dateInZone,
+  daysUntil,
+  nextWorkingDay,
+  nonWorkingReason,
+  polishHolidays,
+  responseDeadline,
+  type DeadlineReview,
+  type NonWorkingReason,
+  type ResponseDeadline,
+  type SkippedDay,
+} from './dsar/calendar.js';
+export * from './orders/index.js';
+export * from './shop/index.js';
+// The plan itself is in `@stonekeep/core/retention`: it follows the rules of the engine.
+export * from './retention/types.js';
+export {
+  POLICY_ISSUE_PL,
+  checkRetentionPolicy,
+  describePolicyIssuePl,
+  parseRetentionFacts,
+  parseRetentionPolicy,
+  type RetentionFactsFile,
+  type RetentionPolicyFile,
+} from './retention/rules-file.js';
+export * from './flows/index.js';
+export {
+  parseReportLabels,
+  parseRequestDecisions,
+  type ReportLabelsFile,
+  type RequestDecisions,
+} from './decisions.js';
 export { VERSION } from './version.js';

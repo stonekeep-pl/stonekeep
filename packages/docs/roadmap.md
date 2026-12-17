@@ -38,25 +38,25 @@ What follows from this:
 
 ## Status
 
-| Item                                                                                                        | Status |
-| ----------------------------------------------------------------------------------------------------------- | ------ |
-| Schema scanner, CI check, datamap, SARIF, GitHub Action                                                     | done   |
-| Polish field-name rules and diacritic folding (`imię`, `nazwisko`, `pesel`, `nr_dowodu`)                    | done   |
-| DSAR export, deletion and anonymisation with retention rules                                                | done   |
-| ROPA (Art. 30) in Polish: `stonekeep ropa`                                                                  | done   |
-| Breach impact and Art. 33 draft for UODO: `stonekeep breach` and the console page                           | done   |
-| Console: Pulpit RODO, "Moja firma" wizard, advice and documents for non-lawyers                             | done   |
-| Console in Polish (default) and English                                                                     | done   |
-| `stonekeep init`: one command to scan, write config, datamap, ROPA template and CI workflow                 | done   |
-| Solo mode: self-approval of deletions for one-person teams, with explicit warnings                          | next   |
-| Polish quick start (`szybki-start.md`)                                                                      | done   |
-| `stonekeep dokumenty`: Polish pack (Art. 13 clause, DSAR and breach procedures, letters, Art. 28 checklist) | done   |
-| `stonekeep porady`: project-specific advice with GDPR article references and legal sources                  | done   |
-| Polish fake data for staging masks (PESEL, NIP, addresses with valid formats)                               | later  |
-| Polish payment connectors (Przelewy24, PayU) next to Stripe                                                 | later  |
-| DPIA draft (Art. 35)                                                                                        | later  |
-| Breach scope by time window or row subset                                                                   | later  |
-| PR comment with datamap diff, pre-commit hook, VS Code extension                                            | later  |
+| Item                                                                                                                   | Status |
+| ---------------------------------------------------------------------------------------------------------------------- | ------ |
+| Schema scanner, CI check, datamap, SARIF, GitHub Action                                                                | done   |
+| Polish field-name rules and diacritic folding (`imię`, `nazwisko`, `pesel`, `nr_dowodu`)                               | done   |
+| DSAR export, deletion and anonymisation with retention rules                                                           | done   |
+| ROPA (Art. 30) in Polish: `stonekeep ropa`                                                                             | done   |
+| Breach impact and Art. 33 draft for UODO: `stonekeep breach` and the console page                                      | done   |
+| Console: Pulpit RODO, "Moja firma" wizard, advice and documents for non-lawyers                                        | done   |
+| Console in Polish (default) and English                                                                                | done   |
+| `stonekeep init`: one command to scan, write config, datamap, ROPA template and CI workflow                            | done   |
+| Solo mode: self-approval of deletions for one-person teams, with explicit warnings                                     | next   |
+| Polish quick start (`szybki-start.md`)                                                                                 | done   |
+| `stonekeep dokumenty`: Polish pack (Art. 13 clause, DSAR and breach procedures, letters, Art. 28 checklist)            | done   |
+| `stonekeep porady`: project-specific advice with GDPR article references and legal sources                             | done   |
+| Polish fake data for staging masks (PESEL, NIP, addresses with valid formats)                                          | later  |
+| Polish payment connectors next to Stripe: PayU deletes card tokens, Przelewy24 is a manual step; checked on mocks only | done   |
+| DPIA draft (Art. 35)                                                                                                   | later  |
+| Breach scope by time window or row subset                                                                              | later  |
+| PR comment with datamap diff, pre-commit hook, VS Code extension                                                       | later  |
 
 Romanian and Hungarian field-name rules already in the rule set stay, but are no longer a market
 priority.

@@ -25,34 +25,91 @@ function blank(segment: string): string {
   return segment.replace(/[^\n]/g, ' ');
 }
 
+/** What `maskSql` hides and a reader should know about. Offsets only, never text. */
+export interface SqlMaskEvents {
+  /** A quote, comment or data block without its end: everything behind it is hidden. */
+  unclosed?: (offset: number) => void;
+  /** DDL inside a function body or a string that is run later. */
+  hiddenDdl?: (offset: number) => void;
+  /** The body of a `DO` block, which runs at once and stays visible. */
+  doBlock?: (from: number, to: number) => void;
+}
+
+const TABLE_DDL =
+  /\b(?:create\s+(?:or\s+replace\s+)?(?:unlogged\s+|foreign\s+|external\s+)?table|alter\s+table|create\s+(?:or\s+replace\s+)?(?:materialized\s+)?view)\b/i;
+const RUNS_TEXT = /^\s*(?:exec|execute|prepare|set|declare|call|perform|select|begin|if)\b/i;
+const COPY_DATA = /copy\s[^;]{0,8000}?\bfrom\s+stdin\b[^;]*;[^\n]*\n/iy;
+const COPY_END = /^\\\.[ \t]*\r?$/gm;
+const DELIMITER = /delimiter[ \t]+(\S+)[^\n]*/iy;
+const DELIMITER_BACK = /^[ \t]*delimiter[ \t]+;/gim;
+
+/** Cut the body of a `DO` block into plain statements: `BEGIN x; IF a THEN y; END IF;`. */
+function flattenBlock(masked: string): string {
+  return masked.replace(/\b(?:begin|then|else|loop|declare|exception)\b/gi, (w) =>
+    ';'.padEnd(w.length),
+  );
+}
+
 /**
  * Mask SQL comments and string literals. Literal *contents* are blanked so
  * that seed data in migrations (e.g. `INSERT ... VALUES ('jane@example.com')`)
  * is never parsed, stored or logged. Quoted identifiers are preserved.
  */
-export function maskSql(text: string): string {
+export function maskSql(text: string, events: SqlMaskEvents = {}): string {
   let out = '';
   let i = 0;
   const n = text.length;
+  /** The current statement up to here, already masked. */
+  const statement = (): string => out.slice(out.lastIndexOf(';') + 1);
+  const hide = (stop: number): void => {
+    out += blank(text.slice(i, stop));
+    i = stop;
+  };
   while (i < n) {
     const c = text.charAt(i);
     const next = text[i + 1];
-    if (c === '-' && next === '-') {
+    const lineStart = i === 0 || text[i - 1] === '\n';
+    if (lineStart && c === '\\' && !/^\\c(?:onnect)?\s/.test(text.slice(i, i + 10))) {
+      // a psql command such as \connect or \restrict
+      const end = text.indexOf('\n', i);
+      hide(end === -1 ? n : end);
+    } else if (lineStart && (c === 'c' || c === 'C') && sticky(COPY_DATA, text, i)) {
+      // pg_dump writes the rows of a table between COPY and a line with \.
+      const start = i;
+      i = COPY_DATA.lastIndex;
+      out += blank(text.slice(start, i));
+      COPY_END.lastIndex = i;
+      const end = COPY_END.exec(text);
+      if (!end) events.unclosed?.(start);
+      hide(end ? end.index + end[0].length : n);
+    } else if (lineStart && (c === 'd' || c === 'D') && sticky(DELIMITER, text, i)) {
+      // mysqldump changes the delimiter around triggers and procedures, whose bodies hold `;`
+      DELIMITER_BACK.lastIndex = i;
+      const back = DELIMITER_BACK.exec(text);
+      const stop = back ? back.index + back[0].length : n;
+      const inside = TABLE_DDL.exec(text.slice(i, stop));
+      if (inside) events.hiddenDdl?.(i + inside.index);
+      hide(stop);
+    } else if (c === '-' && next === '-') {
       const end = text.indexOf('\n', i);
       const stop = end === -1 ? n : end;
       out += blank(text.slice(i, stop));
       i = stop;
-    } else if (c === '#' && (i === 0 || text[i - 1] === '\n')) {
-      // MySQL line comment at start of line.
+    } else if (c === '#' && (lineStart || (/\s/.test(text.charAt(i - 1)) && next === ' '))) {
+      // MySQL line comment. Behind code only with a space, because `#tmp` is a T-SQL table.
       const end = text.indexOf('\n', i);
       const stop = end === -1 ? n : end;
       out += blank(text.slice(i, stop));
       i = stop;
+    } else if (c === '/' && next === '*' && text[i + 2] === '!') {
+      // MySQL runs the text of `/*!50001 ... */`: hide only its frame
+      hide(i + 3 + (/^\d*/.exec(text.slice(i + 3, i + 12))?.[0].length ?? 0));
+    } else if (c === '*' && next === '/') {
+      hide(i + 2);
     } else if (c === '/' && next === '*') {
       const end = text.indexOf('*/', i + 2);
-      const stop = end === -1 ? n : end + 2;
-      out += blank(text.slice(i, stop));
-      i = stop;
+      if (end === -1) events.unclosed?.(i);
+      hide(end === -1 ? n : end + 2);
     } else if (c === "'") {
       let j = i + 1;
       while (j < n) {
@@ -63,6 +120,12 @@ export function maskSql(text: string): string {
         else j++;
       }
       const stop = Math.min(j, n);
+      if (stop === n) events.unclosed?.(i);
+      else if (
+        TABLE_DDL.test(text.slice(i + 1, Math.min(stop, i + 200))) &&
+        RUNS_TEXT.test(statement())
+      )
+        events.hiddenDdl?.(i);
       out += "'" + blank(text.slice(i + 1, stop)) + (stop < n ? "'" : '');
       i = stop + 1;
     } else if (c === '"' || c === '`') {
@@ -79,10 +142,24 @@ export function maskSql(text: string): string {
     } else if (c === '$') {
       const tag = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(text.slice(i, i + 64));
       if (tag) {
-        const end = text.indexOf(tag[0], i + tag[0].length);
-        const stop = end === -1 ? n : end + tag[0].length;
-        out += blank(text.slice(i, stop));
-        i = stop;
+        const from = i + tag[0].length;
+        const end = text.indexOf(tag[0], from);
+        const body = text.slice(from, end === -1 ? n : end);
+        if (end === -1) events.unclosed?.(i);
+        if (end !== -1 && /^\s*do(?:\s+language\s+\S+)?\s*$/i.test(statement())) {
+          const at = (offset: number): number => from + offset;
+          const inner = maskSql(body, {
+            unclosed: (o) => events.unclosed?.(at(o)),
+            hiddenDdl: (o) => events.hiddenDdl?.(at(o)),
+          });
+          events.doBlock?.(from, end);
+          out += ';'.padEnd(tag[0].length) + flattenBlock(inner) + ';'.padEnd(tag[0].length);
+          i = end + tag[0].length;
+        } else {
+          const inside = TABLE_DDL.exec(body);
+          if (inside) events.hiddenDdl?.(from + inside.index);
+          hide(end === -1 ? n : end + tag[0].length);
+        }
       } else {
         out += c;
         i++;
@@ -93,6 +170,11 @@ export function maskSql(text: string): string {
     }
   }
   return out;
+}
+
+function sticky(re: RegExp, text: string, at: number): boolean {
+  re.lastIndex = at;
+  return re.test(text);
 }
 
 /**

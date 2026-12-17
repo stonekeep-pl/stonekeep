@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { setupServer } from 'msw/node';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CommitUnknownError } from '@stonekeep/core';
 import { PostgresConnector, loadEngineContext, parseConnectorConfig } from '@stonekeep/core/engine';
 import {
   CONNECTOR_YAML,
@@ -96,8 +97,15 @@ beforeEach(async () => {
   events = [];
 });
 
+/** A key from another schema without ON DELETE: the last DELETE fails and all of it is rolled back. */
+const unreachable = (): Promise<unknown> =>
+  sql(
+    url,
+    'CREATE SCHEMA crm; CREATE TABLE crm.n (user_id int REFERENCES public.users (id)); INSERT INTO crm.n VALUES (1)',
+  );
+
 describe('deletion orchestrator: Postgres + Stripe + Auth0', () => {
-  it('runs every connector in parallel and aggregates one report', async () => {
+  it('runs the SaaS connectors in parallel and aggregates one report', async () => {
     stripe.latencyMs = 120;
     auth0.latencyMs = 120;
     const report = await run();
@@ -162,35 +170,40 @@ describe('deletion orchestrator: Postgres + Stripe + Auth0', () => {
     expect(JSON.stringify(report)).not.toContain('jane@example.com');
     expect(findPii(report)).toEqual([]);
 
-    // Retry once Stripe recovers: the DB row is gone, so the id is passed explicitly.
+    // Retry once Stripe recovers: the DB row is gone, so the id is passed explicitly, with the code
+    // that proves the earlier run. Without it the key names nobody and no provider is called.
     stripe.clearFaults();
-    const retry = await run({ identityOverrides: { stripe: { customerId: 'cus_Alice00000001' } } });
+    const code = /--finish-earlier-erasure (\S+)/.exec(report.hints.join(' '))?.[1] ?? '';
+    const retry = await run({
+      identityOverrides: { stripe: { customerId: 'cus_Alice00000001' } },
+      finishEarlierErasure: code,
+    });
     expect(retry.status).toBe('completed');
     expect(retry.connectors[0]?.database?.totalRows).toBe(0); // idempotent
     expect(stripe.customers.get('cus_Alice00000001')?.name).toBeNull();
   });
 
-  it('partial failure the other way: the database rolls back, SaaS connectors still run', async () => {
-    const yaml = baseYaml.replace('tables:\n', 'tables:\n  login_events:\n    exclude: true\n');
-    const report = await run({ database: database(yaml) });
-    expect(report.status).toBe('partial');
+  // Until 0.9.0 the providers ran next to the database and were erased although it refused.
+  it('the database rolls back: no SaaS connector was started', async () => {
+    await unreachable();
+    const report = await run();
+    expect(report.status).toBe('failed');
     expect(report.connectors[0]).toMatchObject({ status: 'failed', error: { code: 'DATABASE' } });
     expect(report.connectors[0]?.error?.message).toMatch(/foreign_key_violation/);
     expect(report.hints).toContain(
       'The database transaction was rolled back; no database rows were changed.',
     );
     expect(await aliceExists()).toBe(true);
-    expect(auth0.users.has('auth0|alice0001')).toBe(false);
+    expect(report.connectors.slice(1).map((c) => c.status)).toEqual(['skipped', 'skipped']);
+    expect(auth0.users.has('auth0|alice0001')).toBe(true);
+    expect(stripe.requests.filter((r) => r.method !== 'GET')).toEqual([]);
   });
 
   it('everything failing is "failed"', async () => {
     stripe.fail('POST /v1/customers/', 500, 99);
     auth0.fail('DELETE /api/v2/users/', 503, 99);
-    const report = await run({
-      database: database(
-        baseYaml.replace('tables:\n', 'tables:\n  login_events:\n    exclude: true\n'),
-      ),
-    });
+    await unreachable();
+    const report = await run();
     expect(report.status).toBe('failed');
   });
 
@@ -286,6 +299,113 @@ describe('erasure hook: consent ledger', () => {
       count: 2,
     });
     expect(ledger.verify().entries).toBe(3);
+    ledger.close();
+  });
+});
+
+describe('what a run may claim', () => {
+  const fakeDb = (over: Partial<DeletionOptions['database']>): DeletionOptions['database'] => ({
+    lookupSubject: () => Promise.resolve(null),
+    delete: () => Promise.reject(new Error('not used')),
+    ...over,
+  });
+
+  it('does not say "rolled back" when the connection broke during COMMIT', async () => {
+    const report = await run({
+      saas: [],
+      database: fakeDb({ delete: () => Promise.reject(new CommitUnknownError('the deletion')) }),
+    });
+    expect(report.connectors[0]).toMatchObject({
+      status: 'failed',
+      error: { code: 'commit_outcome_unknown' },
+    });
+    expect(report.hints.join(' ')).toContain('not known whether');
+    expect(report.hints.join(' ')).not.toContain('rolled back');
+    expect(report.request.canConfirm).toBe(false);
+  });
+
+  it('the engine reports a lost answer to COMMIT as unknown, not as a rollback', async () => {
+    const db = database();
+    const target = db as unknown as {
+      withClient: (c: string, t: unknown, fn: (client: object) => Promise<unknown>) => unknown;
+    };
+    const original = target.withClient.bind(db);
+    const spy = vi.spyOn(target, 'withClient').mockImplementation((context, types, fn) =>
+      original(context, types, (client) => {
+        const real = client as { query: (...a: unknown[]) => Promise<unknown> };
+        const query = real.query.bind(real);
+        // The server commits, then the connection breaks before its answer arrives.
+        real.query = async (...args) => {
+          const answer = await query(...args);
+          const text = (args[0] as { text?: string }).text ?? args[0];
+          if (text === 'COMMIT' && context === 'delete')
+            throw new Error('Connection terminated unexpectedly');
+          return answer;
+        };
+        return fn(real);
+      }),
+    );
+    const report = await run({ saas: [], database: db });
+    spy.mockRestore();
+    expect(report.connectors[0]?.error?.code).toBe('commit_outcome_unknown');
+    expect(await aliceExists()).toBe(false); // it really was committed: "rolled back" would be a lie
+  });
+
+  it('does not search a provider for the placeholder left by an earlier anonymisation', async () => {
+    const seen: Parameters<SaasConnector['erase']>[0][] = [];
+    const spies = (await saas()).map((c): SaasConnector => ({
+      name: c.name,
+      type: c.type,
+      identityColumns: c.identityColumns,
+      verifyCredentials: () => Promise.resolve(),
+      erase: (identity) => {
+        seen.push(identity);
+        return Promise.resolve({ status: 'skipped', steps: [], retained: [] });
+      },
+    }));
+    await run({
+      saas: spies,
+      database: fakeDb({
+        lookupSubject: () =>
+          Promise.resolve({
+            email: `anon_${'0'.repeat(32)}@anonymized.invalid`,
+            stripe_customer_id: null,
+            auth0_user_id: `anon_${'1'.repeat(32)}`,
+          }),
+        delete: () =>
+          Promise.resolve({
+            operation: 'delete',
+            mode: 'delete',
+            dryRun: false,
+            steps: [],
+            totalRows: 0,
+            skipped: [],
+            subjectFound: true,
+          }),
+      }),
+    });
+    expect(seen).toEqual([{}, {}]);
+  });
+
+  it('refuses an identity for a connector that is not configured', async () => {
+    await expect(run({ identityOverrides: { strpe: { customerId: 'cus_x' } } })).rejects.toThrow(
+      /unknown connector\(s\): strpe/,
+    );
+    expect(await aliceExists()).toBe(true);
+  });
+
+  it('records no erasure in the consent ledger when the subject key matched nobody', async () => {
+    const ledger = ConsentLedger.open(':memory:', { secret: 'x'.repeat(40) });
+    const report = await run({
+      saas: [],
+      subject: '999999',
+      postErasure: [consentLedgerStep(ledger)],
+    });
+    expect(report.connectors.at(-1)).toMatchObject({
+      connector: 'consent-ledger',
+      status: 'skipped',
+    });
+    expect(ledger.entries()).toEqual([]);
     ledger.close();
   });
 });

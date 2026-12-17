@@ -2,13 +2,24 @@
 
 Static site (HTML, CSS, JS) in Polish. No dependencies; Node 20+ only.
 
-| Command                                     | What it does                                                                               |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `node packages/site/serve.mjs`              | Preview on port 4173 (or `PORT=...`), templates filled from `config.js` on every request   |
-| `node packages/site/build.mjs`              | Publishable build in `packages/site/dist` (stops while a required field is empty)          |
-| `node packages/site/build.mjs --draft`      | Preview build: allows empty fields, blocks indexing (`noindex`, `Disallow: /`)             |
-| `node packages/site/deploy.mjs [--dry-run]` | Build, upload `dist/` to S3 and invalidate CloudFront for stonekeep.pl (needs the AWS CLI) |
-| `node packages/site/brand/make-images.mjs`  | Re-renders `og.png` and the PNG icons (needs Edge or Chrome, and Pillow)                   |
+| Command                                                             | What it does                                                                                                                                                                                                  |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node packages/site/serve.mjs`                                      | Preview on port 4173 (or `PORT=...`), templates filled from `config.js` on every request                                                                                                                      |
+| `node packages/site/build.mjs`                                      | Publishable build in `packages/site/dist` (stops while a required field is empty)                                                                                                                             |
+| `node packages/site/build.mjs --draft`                              | Preview build: allows empty fields, blocks indexing (`noindex`, `Disallow: /`)                                                                                                                                |
+| `node --test packages/site/test/static.test.mjs`                    | Links, ids, structured data, headings, labels, marks for what is not published yet                                                                                                                            |
+| `node --test packages/site/test/partytura.test.mjs`                 | The score of the opening chapter: continuous, reversible, same texts in both branches                                                                                                                         |
+| `node packages/site/test/scenariusze.mjs --dist packages/site/dist` | Keyboard, focus, reduced motion, contrast, hand-over to WebGL, flicker, windows, form without sending (needs `STONEKEEP_PLAYWRIGHT` with playwright-core and axe-core, and Edge; run it without a time limit) |
+| `node packages/site/test/weryfikacja.mjs`                           | Breaks a test page on purpose and checks that the scenarios notice                                                                                                                                            |
+| `node examples/sklep-wisla/demo.mjs --out packages/site/przyklad`   | Writes the example pages again (delete the folder first)                                                                                                                                                      |
+| `node packages/site/brand/make-images.mjs`                          | Re-renders `og-przekroj.png` and the `znak-*.png` icons (needs Edge or Chrome)                                                                                                                                |
+
+## Published version and next version
+
+`release.current` in `config.js` is the version visitors get from npm. While `release.pending` is not empty, blocks in
+`<!--if:release.pending-->` mark what only the next version can do; `<!--ifnot:release.pending-->` holds the variant for
+later. Empty `pending` only after the new version is on npm. How the site is uploaded and rolled back:
+[site-release.md](../../docs/stonekeep/site-release.md).
 
 ## Before publishing
 
@@ -48,4 +59,15 @@ value, `<!--if:a.b-->…<!--/if:a.b-->` keeps a block only when the value is set
 the JSON-LD (Organization, SoftwareApplication, FAQPage built from the FAQ section).
 
 Fonts are self-hosted in `fonts/` (SIL OFL 1.1, licences included), so no visitor IP goes to Google.
-Marketing audit and promotion plan: [PROMOTION-PLAN.md](PROMOTION-PLAN.md).
+
+## The opening chapter
+
+`index.html` carries the whole text and works without JavaScript. `sterowanie.js` turns the scroll position into
+progress, `partytura.js` (the score) turns progress into a pose, `scena/` draws that pose in WebGL 2; numbers and
+decisions are in [`scena/POZA.md`](scena/POZA.md). Until the scene is ready, and always with reduced motion, without
+WebGL 2 or on a slow device, the stills from `kadry/` stand in its place. The skin of the stone is baked into the files
+of `scena/`: one set for wide screens (limit 900 KB), one for phones (400 KB); `static.test.mjs` holds both.
+
+`style.css`, `main.js`, `og.png`, `favicon.svg`, `icon-*.png`, `apple-touch-icon.png` and `fonts/fonts.css` belong to
+the previous design. The build does not publish them, and a release must not overwrite or delete them online: older pages still use
+files of the same name.

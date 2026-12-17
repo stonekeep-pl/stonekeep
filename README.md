@@ -1,19 +1,25 @@
 # Stonekeep
 
+> [!WARNING]
+> **0.9.0 and earlier: do not run `stonekeep delete --apply` or `stonekeep export` on data you need.**
+> With common schemas they can delete or export rows of other people
+> ([GHSA-xcqr-f4x9-fp5q](https://github.com/stonekeep-pl/stonekeep/security/advisories/GHSA-xcqr-f4x9-fp5q)).
+> `scan`, `check` and `init` only read files and are not affected. The fix comes in 0.10.0.
+
 Stonekeep is an open-core toolkit that helps engineering teams **find, map and govern personal data**.
 It's built to support export, deletion, anonymization and consent workflows.
 
 What's included:
 
-| Stage | Capability                                                                                                                                                                                                | Docs                                         |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                       | below                                        |
-| 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                       | [engine.md](packages/docs/engine.md)         |
-| 3     | **SaaS connectors.** Stripe and Auth0 plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report                     | [connectors.md](packages/docs/connectors.md) |
-| 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                  | [consent.md](packages/docs/consent.md)       |
-| 5     | **HTTP API.** Fastify with OpenAPI 3.1, a job queue, approval-gated deletions, scoped argon2 API keys, rate limits, an audit log and signed webhooks. Includes a Dockerfile and docker-compose            | [server.md](packages/docs/server.md)         |
-| 6     | **Console.** A web UI for DPOs and support staff: request queue, impact review, approve/reject with a typed confirmation, and a consent viewer                                                            | [ui.md](packages/docs/ui.md)                 |
-| 7     | **AI setup assistant and MCP server.** `stonekeep setup` drafts the connector config from schema metadata behind a privacy guardrail; the MCP server gives coding agents read-only tools; plus `SKILL.md` | [ai.md](packages/docs/ai.md)                 |
+| Stage | Capability                                                                                                                                                                                                         | Docs                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                                | below                                        |
+| 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                | [engine.md](packages/docs/engine.md)         |
+| 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24 and Mailchimp plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
+| 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                           | [consent.md](packages/docs/consent.md)       |
+| 5     | **HTTP API.** Fastify with OpenAPI 3.1, a job queue, approval-gated deletions, scoped argon2 API keys, rate limits, an audit log and signed webhooks. Includes a Dockerfile and docker-compose                     | [server.md](packages/docs/server.md)         |
+| 6     | **Console.** A web UI for DPOs and support staff: request queue, impact review, approve/reject with a typed confirmation, and a consent viewer                                                                     | [ui.md](packages/docs/ui.md)                 |
+| 7     | **AI setup assistant and MCP server.** `stonekeep setup` drafts the connector config from schema metadata behind a privacy guardrail; the MCP server gives coding agents read-only tools; plus `SKILL.md`          | [ai.md](packages/docs/ai.md)                 |
 
 Built for the Polish market: small teams and solo developers who carry RODO duties without a
 privacy department. The console opens in Polish, documents (Art. 30 record, Art. 33 breach draft for
@@ -71,6 +77,9 @@ git add stonekeep-datamap.json && git commit -m "Add Stonekeep datamap"
 npx @stonekeep/cli check               # exit 0 when every detected PII field is mapped
 ```
 
+To take Stonekeep out again, run `npx @stonekeep/cli odlacz` (from the next version after 0.9.0). It removes the files that `init` created and
+nobody changed, and asks first ([usuwanie.md](packages/docs/usuwanie.md)).
+
 Then, for a team without a legal department:
 
 ```bash
@@ -110,6 +119,19 @@ changes. Options:
 - `--config <file>`: use a different config file.
 - `--dry-run`: don't write anything.
 - `--json`: print machine-readable output.
+- `--lang pl|en`: language of the list and the reasons (default: `en`).
+
+The result keeps four things apart:
+
+| State                 | Meaning                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| Probable              | Recognised by name, type or format, with the reason. Nobody has confirmed it yet    |
+| Confirmed by a person | You set its `category` under `overrides`                                            |
+| Look yourself         | Free text, or a name that does not settle it, in a table about people. Never blocks |
+| Not checked           | A place Stonekeep saw and could not read, such as Django migrations. Never blocks   |
+
+A field that is in none of these lists was not recognised. That is no proof that it holds no personal
+data. In JSON: `fields`, `reasons`, `toCheck` and `notChecked`.
 
 ### `stonekeep check [path]`
 
@@ -131,6 +153,7 @@ Options:
 - `--allow-incomplete`: pass even when some schema files could not be read or parsed. By default
   `check` fails in that case, because a check that skipped part of the schema cannot say that all
   personal data is mapped. The files are listed either way.
+- `--lang pl|en`: language of the reasons and the open questions (default: `en`).
 
 ## CI/CD integration
 
@@ -183,7 +206,8 @@ jobs:
 | `sarif`            | `true`   | Write `stonekeep.sarif` for Code Scanning               |
 | `version`          | `latest` | `@stonekeep/cli` version to run (pin it, e.g. `0.9.0`)  |
 
-The action runs locally on the runner and reads schema definitions only, never data values.
+The action runs locally on the runner and reads schema definitions only, never data values. It runs `check`,
+which needs none of the extra packages of the database commands.
 
 Use `stonekeep check --format sarif` directly in other CI systems. To suppress one field, put a
 `stonekeep-ignore` comment on its line or the line above.
@@ -287,10 +311,11 @@ tables:
   support_tickets:
     foreignKeys: # relations the database doesn't enforce
       - { column: requester_id, references: users.id }
+    owner: requester_id # a ticket belongs to whoever asked; `user_id` would need no word
   invoices:
     retain: # keep these rows, detached from the person
       reason: Invoices must be kept for 10 years (tax law)
-      reference: null # or an anonymous placeholder id, e.g. { user_id: 0 }
+      reference: null # never another row of `users`: every row there is somebody
       anonymize: [billing_email]
 mask:
   columns: { support_tickets.body: token }
@@ -304,8 +329,14 @@ mask:
 | `stonekeep delete --mode anonymize ...`         | Replaces PII in place and keeps rows and keys                                  |
 | `stonekeep mask [--apply] [--truncate]`         | Copies production to staging with names, emails, IPs and other PII replaced    |
 
+From the next version after 0.9.0 these commands need two packages that a scan does not download:
+`npx -p @stonekeep/cli -p pg@8 -p @faker-js/faker@10 stonekeep discover`, or `npm install --save-dev pg@8
+@faker-js/faker@10` in a project.
+
 Every operation runs in a single transaction, and any error rolls it back. `delete` is idempotent: a
-second run affects 0 rows. Database errors are reported by SQLSTATE and constraint name only,
+second run affects 0 rows. Before COMMIT the database's own count of deleted, changed and added rows must
+equal the plan. Where it is not clear whose a row is (an order also points at the employee who packed it),
+or a table looks like invoices, the plan stops and asks once; the answer is kept in the config. Database errors are reported by SQLSTATE and constraint name only,
 because the raw Postgres message and detail fields can include data values.
 
 Masking uses deterministic fake data. Faker is seeded with HMAC-SHA256 of a secret
@@ -323,7 +354,7 @@ are found, retention semantics and safety checks.
 packages/core        Scanner, classifier, datamap, check (`@stonekeep/core`);
                      data engine: export, delete, mask (`@stonekeep/core/engine`);
                      consent ledger (`@stonekeep/core/consent`)
-packages/connectors  SaaS plugin registry (Stripe, Auth0), resilient HTTP, deletion orchestrator
+packages/connectors  SaaS plugin registry (Stripe, Auth0, PayU, Przelewy24, Mailchimp), resilient HTTP, deletion orchestrator
 packages/cli         `stonekeep` command-line interface
 packages/react       Consent SDK for React apps
 packages/ai          Setup assistant, privacy guardrail, prompt evaluation
@@ -334,7 +365,7 @@ fixtures/            Fixture repos used by the tests (incl. postgres-shop for th
 
 ## Development
 
-Requires Node 20+ and pnpm 10.
+Requires Node 20.19+, 22.13+ or 24+ and pnpm 10.
 
 ```bash
 pnpm install

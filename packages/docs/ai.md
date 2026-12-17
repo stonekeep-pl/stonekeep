@@ -5,8 +5,13 @@
 ```bash
 stonekeep setup                 # Claude (claude-opus-5-5) proposes stonekeep.connector.yaml
 stonekeep setup --offline       # deterministic rule-based proposal, no network
+stonekeep setup --preview       # show in Polish exactly what would be sent; sends nothing
+stonekeep setup --alias pacjenci,orders.diagnosis   # hide telling names (or: --alias suggested)
 stonekeep setup --model <id> --connector path/to.yaml --datamap path/to.json
 ```
+
+Only the first form calls the model, and only it needs the package `@anthropic-ai/sdk@1`. Without it the
+command stops before anything is sent and prints how to install it.
 
 The flow:
 
@@ -23,6 +28,11 @@ The flow:
      numbers, IBANs, SSNs, dates, long digit runs, API keys and tokens (Stripe, Anthropic, AWS,
      JWT, GitHub, Stonekeep, private keys), and URLs with credentials. The Anthropic provider can
      **only** be created already wrapped in this guard.
+     Names can reveal something by themselves, such as a table `pacjenci_onkologia`. `--preview` prints
+     the destination, the categories of information and the exact text, without opening a connection.
+     `--alias` replaces chosen names by pseudonyms and generalises the classification next to them. The
+     map stays in memory and the answer is translated back locally. `--alias suggested` picks names from
+     word lists and can miss some: the guardrail does not recognise surnames or company names.
 3. **Get a proposal.** It's produced with structured outputs (`client.beta.messages.parse` with a
    zod schema), effort `high`, and server-side refusal fallback (`fallbacks: "default"`). Refusals
    and truncated responses are reported instead of being half-applied.
@@ -39,6 +49,16 @@ The flow:
 
 **Credentials.** The Anthropic SDK resolves `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, or an
 `ant auth login` profile.
+
+**What else the request contains.** Besides the text shown by `--preview`, the SDK sends the model
+name, request settings, the answer schema, your API key, and headers with the SDK and Node versions,
+the operating system and architecture. It may repeat the same request up to two times. After a
+refusal the provider may answer with another model. `ANTHROPIC_BASE_URL` changes the destination and
+is shown in the preview; a base URL stored in an `ant auth login` profile is not.
+With workload identity (`ANTHROPIC_FEDERATION_RULE_ID` and an identity token, no API key) the SDK
+first sends that token and the rule and organization ids to `/v1/oauth/token`, without schema data.
+`ANTHROPIC_LOG=debug` prints the request body to your console. Once the request is sent, the
+provider's terms apply, not Stonekeep's guarantees.
 
 **Other providers.** Other LLM providers can be plugged in by implementing `ProposalProvider` and
 wrapping it in `GuardedProvider`. Only Anthropic ships today.
@@ -93,7 +113,7 @@ The server runs over stdio. Example config for Cursor or Claude Code:
 | ---------------------- | -------------------------------------------------------------------------------------------------------- |
 | `scan_codebase`        | Scans for PII fields and lists what `stonekeep check` would fail on (unmapped and stale). Writes nothing |
 | `plan_compliance_yaml` | Drafts a connector config with the offline planner and returns the YAML and a diff. Never saves          |
-| `dry_run_delete`       | Previews a deletion across Postgres and the SaaS connectors. `dryRun: true` is hard-coded                |
+| `dry_run_delete`       | Previews a deletion in Postgres and, when allowed, in the SaaS connectors. `dryRun: true` is hard-coded  |
 
 **Safety guarantees:**
 
@@ -101,8 +121,16 @@ The server runs over stdio. Example config for Cursor or Claude Code:
 - **No deletion can run through MCP.** No tool executes a deletion or masking, approves a request,
   or writes files. Extra arguments such as `apply: true` or `dryRun: false` are ignored, and a test
   proves the database is untouched.
-- **Workspace-bound.** Paths are resolved inside the workspace, so `../..` is rejected.
-- **Clean output.** Results contain identifiers and counts only.
+- **Workspace-bound.** Real paths are checked, so `../..`, links and paths inside config files cannot
+  leave the workspace.
+- **Dry runs need permission beyond the default.** Without settings, `dry_run_delete` uses only the
+  root `stonekeep.connector.yaml` and `STONEKEEP_DATABASE_URL`, without SaaS. Other configs must be
+  listed in `STONEKEEP_MCP_DRY_RUN`; `off` disables the tool.
+- **No data values.** Results contain names, counts, settings you wrote in the config, and error
+  codes. A count still tells whether a person exists in your database.
+
+The client can pass every response to a model. See the
+[data flow of the MCP server](../mcp/README.md#data-flow) before you connect it to production.
 
 ## SKILL.md
 

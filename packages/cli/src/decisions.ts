@@ -1,0 +1,317 @@
+/**
+ * The questions a plan has for a person, in the words of somebody who runs a shop: how many rows, and
+ * what happens after each answer. The first answer is always the safe one (nothing more is deleted);
+ * Enter and "tak" mean that one. Deleting has to be chosen.
+ */
+import type { ConfigDecision, Decision, UncoveredTable } from '@stonekeep/core/engine';
+import type { Io } from './index.js';
+
+type Owner = Extract<Decision, { kind: 'owner' }>;
+type Shared = Extract<Decision, { kind: 'shared' }>;
+type Retention = Extract<Decision, { kind: 'retention' }>;
+
+export interface SubjectKey {
+  table: string;
+  key: string;
+}
+/** An answer about a place without a link, for this one request. */
+export interface PlaceAnswer {
+  table: string;
+  column: string;
+  answer: 'hers' | 'not_hers';
+}
+export interface Answers {
+  config: ConfigDecision[];
+  places: PlaceAnswer[];
+}
+
+/** `1 wiersz`, `3 wiersze`, `12 wierszy`. */
+export const rowsPl = (n: number): string =>
+  `${n} ${n === 1 ? 'wiersz' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'wiersze' : 'wierszy'}`;
+/** `1 wiersz zostaje`, `3 wiersze zostają`, `12 wierszy zostaje`. */
+export const rowsStayPl = (n: number): string =>
+  `${rowsPl(n)} ${/wiersze$/.test(rowsPl(n)) ? 'zostają' : 'zostaje'}`;
+/** `w 1 wierszu`, `w 5 wierszach`. */
+const inRowsPl = (n: number): string => `w ${n} ${n === 1 ? 'wierszu' : 'wierszach'}`;
+const RECORDS: Readonly<Record<Retention['record'], string>> = {
+  accounting: 'dokumenty księgowe',
+  medical: 'dokumentację medyczną',
+};
+const KEPT: Readonly<Record<Retention['record'], string>> = {
+  accounting: 'Dokumenty księgowe',
+  medical: 'Dokumentacja medyczna',
+};
+
+const sum = (list: readonly { rows: number }[]): number => list.reduce((n, x) => n + x.rows, 0);
+const list = (names: readonly string[]): string => names.join(', ');
+const quoted = (name: string): string =>
+  /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name}'`;
+
+const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
+  uncovered.filter((u) =>
+    ['looks_linked', 'other_schema', 'not_linked', 'free_form'].includes(u.reason),
+  );
+/** Her e-mail, phone or key was really found there. */
+const found = (u: UncoveredTable): boolean => (u.rows ?? 0) > 0 && (u.columns?.length ?? 0) > 0;
+
+/** Questions sorted by what a wrong answer would destroy: records, other people, the rest. */
+const byHarm = (decisions: readonly Decision[]) => ({
+  records: decisions.filter((d): d is Retention => d.kind === 'retention'),
+  shared: decisions.filter((d): d is Shared => d.kind === 'shared'),
+  owner: decisions.filter((d): d is Owner => d.kind === 'owner'),
+});
+
+/** For a script or a log: what is open, what happens by itself, and lines for the config. */
+export function printDecisions(
+  decisions: readonly Decision[],
+  uncovered: readonly UncoveredTable[],
+  subject: SubjectKey,
+  io: Io,
+  columnsOf: (table: string) => readonly string[] = () => [],
+): void {
+  const { records, shared, owner } = byHarm(decisions);
+  const open = places(uncovered);
+  if (decisions.length > 0)
+    io.stdout(
+      '\nZanim cokolwiek zostanie usunięte, ktoś musi to rozstrzygnąć. Raz: odpowiedzi zostają w konfiguracji konektora.\nPierwsza odpowiedź jest zawsze bezpieczna i tak liczy plan poniżej.\n',
+    );
+  for (const d of records)
+    io.stdout(
+      `  ${d.table}: ${rowsPl(d.rows)}, które wyglądają na ${RECORDS[d.record]}. Prawo zwykle każe je zachować.\n` +
+        `    zachowaj: tables: { ${quoted(d.table)}: { retain: { reason: '${KEPT[d.record]}' } } }\n` +
+        `    usuń:     tables: { ${quoted(d.table)}: { erase: 'dlaczego wolno' } }\n`,
+    );
+  for (const d of shared)
+    io.stdout(
+      `  ${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).\n` +
+        `    zostaw:   tables: { ${quoted(d.table)}: { sharedRows: { action: keep, reason: 'dlaczego' } } }\n` +
+        `    usuń:     tables: { ${quoted(d.table)}: { sharedRows: { action: delete, reason: 'dlaczego wolno' } } }\n`,
+    );
+  for (const d of owner) {
+    io.stdout(
+      `  ${d.table}: ta osoba jest wpisana w kolumnie ${d.keys.map((k) => `${list(k.columns)} (${rowsPl(k.rows)})`).join(', ')}, ale nazwa nie mówi, że to jej dane.\n` +
+        `    zostaw wiersze, usuń jej ślad: tables: { ${quoted(d.table)}: { owner: [${d.owned.map(quoted).join(', ')}] } }\n`,
+    );
+    for (const k of d.keys)
+      io.stdout(
+        `    to jej dane, usuń ${k.rows}:${' '.repeat(Math.max(1, 13 - String(k.rows).length))}tables: { ${quoted(d.table)}: { owner: [${[...d.owned, k.name].map(quoted).join(', ')}] } }${k.others > 0 ? `   (${k.others} z nich dotyczy też innych osób)` : ''}\n`,
+      );
+  }
+  if (open.length > 0) {
+    io.stdout(
+      '\nMiejsca, których nic nie łączy z osobą. Dopóki nikt ich nie oceni, sprawy nie da się zamknąć:\n',
+    );
+    for (const u of open) {
+      const columns = columnsOf(u.table);
+      io.stdout(
+        found(u)
+          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])})\n`
+          : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane\n`,
+      );
+      const [column] = u.columns ?? [];
+      if (
+        u.reason === 'looks_linked' &&
+        column !== undefined &&
+        (u.match !== undefined || !found(u))
+      )
+        io.stdout(
+          `    to jej dane: tables: { ${quoted(u.table)}: { owner: ${quoted(column)}, foreignKeys: [{ column: ${quoted(column)}, references: ${subject.table}.${subject.key} }] } }\n`,
+        );
+      if (
+        found(u) &&
+        column !== undefined &&
+        (u.reason === 'not_linked' || (u.reason === 'looks_linked' && u.match === undefined))
+      )
+        io.stdout(
+          `    tylko w tej sprawie: --place "${u.table}.${column}=hers" (to jej dane, usuń) albo --place "${u.table}.${column}=not-hers"\n`,
+        );
+      if (columns.length > 0)
+        io.stdout(
+          `    to nie są dane tych osób: unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', columns: [${columns.map(quoted).join(', ')}] } }\n`,
+        );
+    }
+  }
+}
+
+/** What somebody answered when there were far fewer rows. */
+const earlierPl = (d: Decision): string =>
+  d.before === undefined
+    ? ''
+    : ` Wcześniejsza odpowiedź „usuń" (${d.before.on}${d.before.reason !== undefined ? `, ${d.before.reason}` : ''}) dotyczyła ${d.before.rows === 1 ? '1 wiersza' : `${d.before.rows} wierszy`}, więc pytam jeszcze raz.`;
+
+/** Ask everything at once, the most harmful first. The safe answer needs no thinking: Enter. */
+export async function askDecisions(
+  decisions: readonly Decision[],
+  uncovered: readonly UncoveredTable[],
+  subject: SubjectKey,
+  today: string,
+  io: Io & { ask: NonNullable<Io['ask']> },
+  columnsOf: (table: string) => readonly string[],
+  /** An anonymization clears rows instead of deleting them. */
+  clears = false,
+): Promise<Answers> {
+  const remove = clears ? 'wyczyść' : 'usuń';
+  const out: Answers = { config: [], places: [] };
+  const { records, shared, owner } = byHarm(decisions);
+  const open = places(uncovered).filter(found);
+  const blind = places(uncovered).filter((u) => !found(u));
+  const told = `decyzja w terminalu ${today}`;
+  if (decisions.length + open.length + blind.length === 0) return out;
+
+  /** The number of the answer. Anything unclear is asked again and then means the safe answer. */
+  const choose = async (question: string, answers: readonly string[]): Promise<number> => {
+    io.stdout(`\n${question}\n${answers.map((a, i) => `  ${i + 1}. ${a}\n`).join('')}`);
+    for (let i = 0; i < 3; i++) {
+      const answer = (await io.ask('Numer odpowiedzi (Enter = 1): ')).trim().toLowerCase();
+      if (answer === '' || /^(?:t|tak|y|yes)$/.test(answer)) return 1;
+      const n = /^\d+$/.test(answer) ? Number(answer) : 0;
+      if (n >= 1 && n <= answers.length) return n;
+      io.stdout(`Wpisz numer od 1 do ${answers.length}.\n`);
+    }
+    io.stdout('Przyjmuję odpowiedź 1, bo niczego więcej nie usuwa.\n');
+    return 1;
+  };
+  io.stdout(
+    '\nKilka pytań o Twoją bazę. Odpowiedź 1 jest zawsze bezpieczna: niczego więcej nie usuwa. Odpowiedzi o tabelach zostają w konfiguracji konektora, więc pytam o nie raz.\n',
+  );
+
+  for (const record of ['accounting', 'medical'] as const) {
+    const these = records.filter((d) => d.record === record);
+    if (these.length === 0) continue;
+    const answer = await choose(
+      `${these.map((d) => `${d.table} (${rowsPl(d.rows)})`).join(', ')}: to wygląda na ${RECORDS[record]}. Prawo zwykle każe je przechowywać przez lata.${these.map(earlierPl).join('')}`,
+      [
+        'Zachowaj je. Zniknie powiązanie z osobą; gdzie nie może być puste, zostaje też wpis osoby, a sprawa będzie otwarta.',
+        `Nie trzeba ich przechowywać: usuń ${rowsPl(sum(these))}.`,
+      ],
+    );
+    for (const { table, rows } of these)
+      out.config.push(
+        answer === 1
+          ? { table, retain: KEPT[record] }
+          : { table, erase: `Wolno usunąć, ${told}`, decided: { rows, on: today } },
+      );
+  }
+
+  for (const d of shared) {
+    const answer = await choose(
+      `${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).${earlierPl(d)}`,
+      [
+        'Zostaw te wiersze. Zniknie tylko powiązanie z tą osobą, jeśli może być puste. Sprawa zostanie otwarta.',
+        `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${d.rows === 1 ? 'dotyczy' : 'dotyczą'} też innych osób.`,
+      ],
+    );
+    out.config.push({
+      table: d.table,
+      sharedRows: { action: answer === 1 ? 'keep' : 'delete', reason: told },
+      ...(answer === 1 ? {} : { decided: { rows: d.rows, on: today } }),
+    });
+  }
+
+  const separately = async (d: Owner): Promise<void> => {
+    const hers: Owner['keys'] = [];
+    for (const k of d.keys) {
+      const answer = await choose(
+        `${d.table}: ${rowsPl(k.rows)} ${/wiersze$/.test(rowsPl(k.rows)) ? 'łączą' : 'łączy'} z tą osobą kolumna ${list(k.columns)}.${earlierPl(d)}`,
+        [
+          k.required
+            ? 'Ta osoba jest w nich tylko wpisana: wiersze zostają razem z jej wpisem, bo ta kolumna nie może być pusta. Sprawa zostanie otwarta.'
+            : 'Ta osoba jest w nich tylko wpisana: wiersze zostają, znika jej ślad.',
+          `To jej własne dane: ${remove} ${rowsPl(k.rows)}.${k.others > 0 ? ` Inne osoby są wpisane w ${k.others} z nich: o to zapytam jeszcze raz.` : ''}`,
+        ],
+      );
+      if (answer === 2) hers.push(k);
+    }
+    out.config.push({
+      table: d.table,
+      owner: [...d.owned, ...hers.map((k) => k.name)],
+      ...(hers.length > 0 ? { decided: { rows: sum(hers), on: today } } : {}),
+    });
+  };
+  const [first] = owner;
+  if (first && owner.length === 1) await separately(first);
+  else if (first) {
+    const answer = await choose(
+      `Ta osoba jest wpisana jeszcze w tych tabelach, ale nazwy kolumn nie mówią, że to jej dane (raczej: kto coś zrobił albo prowadził):\n${owner
+        .map(
+          (d) =>
+            `     ${d.table}: ${d.keys.map((k) => `${list(k.columns)}, ${rowsPl(k.rows)}`).join('; ')}.${earlierPl(d)}\n`,
+        )
+        .join('')}Co z tymi wierszami?`,
+      [
+        owner.some((d) => d.keys.some((k) => k.required))
+          ? 'We wszystkich: wiersze zostają, znika jej ślad. Gdzie kolumna nie może być pusta, zostaje też jej wpis, a sprawa będzie otwarta.'
+          : 'We wszystkich: wiersze zostają, znika jej ślad.',
+        'Zapytaj o każdą tabelę osobno.',
+      ],
+    );
+    if (answer === 1)
+      for (const d of owner) out.config.push({ table: d.table, owner: [...d.owned] });
+    else for (const d of owner) await separately(d);
+  }
+
+  for (const u of open) {
+    for (const column of u.columns ?? []) {
+      const key = u.reason === 'looks_linked' && u.match !== undefined;
+      const id = u.reason === 'looks_linked';
+      const answer = await choose(
+        (u.record !== undefined
+          ? `Uwaga: to wygląda na ${RECORDS[u.record]}. Prawo zwykle każe je przechowywać przez lata.\n`
+          : '') +
+          (id
+            ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
+            : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`),
+        [
+          'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.',
+          `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}.`,
+          'To nie są jej dane: wiersze zostają, raport to zapisze.',
+        ],
+      );
+      if (answer === 2 && key)
+        out.config.push(
+          {
+            table: u.table,
+            link: { column, references: `${subject.table}.${u.match ?? subject.key}` },
+          },
+          { table: u.table, owner: [column], decided: { rows: u.rows ?? 0, on: today } },
+        );
+      else if (answer !== 1)
+        out.places.push({ table: u.table, column, answer: answer === 2 ? 'hers' : 'not_hers' });
+    }
+  }
+  const unrelated = (u: UncoveredTable): void => {
+    const columns = columnsOf(u.table);
+    if (columns.length > 0)
+      out.config.push({
+        table: u.table,
+        unrelated: { reason: `Nie ma tu danych tych osób, ${told}`, columns },
+      });
+  };
+  const where = (u: UncoveredTable): string =>
+    `${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}`;
+  const oneByOne = async (u: UncoveredTable): Promise<void> => {
+    const answer = await choose(
+      `${where(u)}: nic nie łączy tej tabeli z osobą i nie umiem sprawdzić, czy są tu jej dane.`,
+      [
+        'Nie wiem, sprawdzę. Sprawa zostanie otwarta.',
+        `Nie ma tu danych osób z tabeli ${subject.table}. Zapamiętaj, dopóki tabela się nie zmieni.`,
+      ],
+    );
+    if (answer === 2) unrelated(u);
+  };
+  const [only] = blind;
+  if (only && blind.length === 1) await oneByOne(only);
+  else if (only) {
+    const answer = await choose(
+      `Nic nie łączy tych tabel z osobą i nie umiem sprawdzić, czy są w nich jej dane:\n${blind.map((u) => `     ${where(u)}\n`).join('')}Co z nimi?`,
+      [
+        'Nie wiem, sprawdzę. Sprawa zostanie otwarta.',
+        `W żadnej nie ma danych osób z tabeli ${subject.table}. Zapamiętaj, dopóki tabele się nie zmienią.`,
+        'Zapytaj o każdą osobno.',
+      ],
+    );
+    if (answer === 2) blind.forEach(unrelated);
+    if (answer === 3) for (const u of blind) await oneByOne(u);
+  }
+  return out;
+}

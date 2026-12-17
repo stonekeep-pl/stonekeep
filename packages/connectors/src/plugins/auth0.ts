@@ -1,21 +1,32 @@
 import { StonekeepError } from '@stonekeep/core';
 import { z } from 'zod';
+import { auth0Capabilities } from '../capabilities/auth0.js';
+import { coverageOfFound, type ResourceCoverage } from '../coverage.js';
 import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema, type Secret } from '../secrets.js';
 import {
   baseEntrySchema,
   identityColumnSchema,
   type PluginContext,
+  type ProviderAccount,
   type SaasConnector,
   type SaasOutcome,
   type SaasPlugin,
+  type ProviderBlock,
   type SubjectIdentity,
 } from '../types.js';
+import { emailForms, idList, open } from './shared.js';
 
 /**
  * Auth0 connector (Management API v2, https://auth0.com/docs/api/management/v2).
  * Erasure = delete the user identity profile(s). Identity profiles cannot be
  * meaningfully anonymized, so both `delete` and `anonymize` modes delete.
+ *
+ * The e-mail search is case-sensitive and only database connections store addresses in lower case
+ * (https://auth0.com/docs/api/management/v2/users-by-email/get-users-by-email, checked 2026-12-15),
+ * so it never proves that every account was found. A search by user id finds that account only: the
+ * same person may also have signed up with Google, so accounts with the same e-mail are looked for,
+ * named and left alone.
  */
 export const auth0ConfigSchema = z
   .object({
@@ -59,6 +70,15 @@ function auth0ErrorCode(body: unknown): string | undefined {
   return safeCode(b.errorCode) ?? safeCode(b.error);
 }
 
+/** What one look at Auth0 says about the person. */
+interface Found {
+  targets: string[];
+  /** More accounts with the same e-mail. `null`: there was no address to look for. */
+  others: number | null;
+  /** Several accounts fit the e-mail and nobody said which. Then `targets` is empty. */
+  undecided: number;
+}
+
 type Credentials =
   { kind: 'client'; clientId: Secret; clientSecret: Secret } | { kind: 'token'; token: Secret };
 
@@ -69,11 +89,13 @@ class Auth0Connector implements SaasConnector {
   private readonly http: HttpClient;
   private readonly credentials: Credentials;
   private readonly audience: string;
+  private readonly domain: string;
   private cached: { token: string; expiresAt: number } | undefined;
 
   constructor(config: Auth0Config, credentials: Credentials, ctx: PluginContext) {
     this.name = config.name ?? 'auth0';
     this.credentials = credentials;
+    this.domain = config.domain.toLowerCase();
     this.audience = config.audience ?? `https://${config.domain}/api/v2/`;
     this.identityColumns = Object.fromEntries(
       Object.entries(config.identity).flatMap(([field, ref]) => (ref ? [[field, ref.column]] : [])),
@@ -100,7 +122,7 @@ class Auth0Connector implements SaasConnector {
   private async accessToken(): Promise<string> {
     if (this.credentials.kind === 'token') return this.credentials.token.reveal();
     if (this.cached && this.cached.expiresAt > Date.now()) return this.cached.token;
-    const r = await this.http.request<TokenResponse>({
+    const r = await this.http.request<Partial<TokenResponse> | undefined>({
       method: 'POST',
       path: '/oauth/token',
       noAuth: true,
@@ -112,13 +134,16 @@ class Auth0Connector implements SaasConnector {
         audience: this.audience,
       },
     });
-    if (typeof r.body.access_token !== 'string' || r.body.access_token.length === 0) {
+    const token = r.body?.access_token;
+    const seconds = r.body?.expires_in;
+    if (typeof token !== 'string' || token.length === 0) {
       throw new StonekeepError('CONFIG', `${this.name}: token endpoint returned no access_token`);
     }
     // Refresh a minute early.
     this.cached = {
-      token: r.body.access_token,
-      expiresAt: Date.now() + Math.max(0, (r.body.expires_in - 60) * 1000),
+      token,
+      expiresAt:
+        Date.now() + Math.max(0, ((typeof seconds === 'number' ? seconds : 0) - 60) * 1000),
     };
     return this.cached.token;
   }
@@ -131,26 +156,85 @@ class Auth0Connector implements SaasConnector {
     });
   }
 
-  private async userIds(identity: SubjectIdentity): Promise<string[]> {
-    if (identity.userId) {
-      const r = await this.http.request<{ user_id?: string }>({
-        method: 'GET',
-        path: '/api/v2/users/{id}',
-        params: { id: identity.userId },
-        allowStatus: [404],
-      });
-      return r.status === 404 ? [] : [identity.userId];
+  /** Every tenant has its own domain, so an answer from it names the account. */
+  async account(): Promise<ProviderAccount> {
+    await this.verifyCredentials();
+    return { id: this.domain };
+  }
+
+  private unexpected(path: string): StonekeepError {
+    return new StonekeepError('IO', `${this.name}: GET ${path} returned an unexpected response`);
+  }
+
+  private async getUser(id: string): Promise<{ email?: unknown } | undefined> {
+    const r = await this.http.request<{ user_id?: unknown; email?: unknown } | undefined>({
+      method: 'GET',
+      path: '/api/v2/users/{id}',
+      params: { id },
+      allowStatus: [404],
+    });
+    if (r.status !== 404 && r.body?.user_id === id) return r.body;
+    // Only this code means "no such user"; a wrong domain or path also answers 404.
+    if (r.status === 404 && auth0ErrorCode(r.body) === 'inexistent_user') return undefined;
+    throw this.unexpected('/api/v2/users/{id}');
+  }
+
+  /** Every account (connection) that uses the address. */
+  private async idsByEmail(email: string): Promise<string[]> {
+    const path = '/api/v2/users-by-email';
+    const { body } = await this.http.request({ method: 'GET', path, query: { email } });
+    if (!Array.isArray(body)) throw this.unexpected(path);
+    return body.map((u: unknown) => {
+      const id = (u as { user_id?: unknown } | null)?.user_id;
+      if (typeof id !== 'string' || id === '') throw this.unexpected(path);
+      return id;
+    });
+  }
+
+  private async findUsers(identity: SubjectIdentity): Promise<Found> {
+    const own = identity.userId ? await this.getUser(identity.userId) : undefined;
+    const forms = emailForms(
+      identity.email,
+      typeof own?.email === 'string' ? own.email : undefined,
+    );
+    const byEmail = new Set<string>();
+    for (const email of forms) for (const id of await this.idsByEmail(email)) byEmail.add(id);
+
+    const targets = new Set<string>();
+    if (own && identity.userId) targets.add(identity.userId);
+    // A person said that these are the same person too. They must be among what was found, so that
+    // a mistyped id cannot reach somebody else.
+    for (const id of idList(identity.otherUserIds)) {
+      if (!byEmail.has(id) && !targets.has(id))
+        throw new StonekeepError(
+          'SAFETY',
+          `${this.name}: an id in otherUserIds is not an account with the e-mail of this person`,
+        );
+      targets.add(id);
     }
-    if (identity.email) {
-      // Returns every identity (connection) that uses the address.
-      const r = await this.http.request<{ user_id: string }[]>({
-        method: 'GET',
-        path: '/api/v2/users-by-email',
-        query: { email: identity.email },
-      });
-      return r.body.map((u) => u.user_id).filter((id) => typeof id === 'string');
-    }
-    return [];
+    const unsaid = !identity.userId && targets.size === 0;
+    if (unsaid && byEmail.size === 1) for (const id of byEmail) targets.add(id);
+    return {
+      targets: [...targets],
+      others: forms.length === 0 ? null : [...byEmail].filter((id) => !targets.has(id)).length,
+      undecided: unsaid && byEmail.size > 1 ? byEmail.size : 0,
+    };
+  }
+
+  async precheck(identity: SubjectIdentity): Promise<readonly ProviderBlock[]> {
+    if (!identity.userId && !identity.email) return [];
+    const { undecided } = await this.findUsers(identity);
+    if (undecided === 0) return [];
+    return [
+      {
+        code: 'several_records',
+        messagePl:
+          `Adres e-mail tej osoby ma w Auth0 więcej niż jedno konto (${undecided}). ` +
+          'Nie wiadomo, które należą do niej, więc żadnego nie usunięto. ' +
+          'Sprawdź je w panelu Auth0 (szukaj po adresie e-mail) i podaj numery należące do tej osoby: --saas-identity-env ' +
+          `${this.name}.otherUserIds=NAZWA_ZMIENNEJ (kilka oddziel przecinkiem).`,
+      },
+    ];
   }
 
   async erase(
@@ -163,27 +247,73 @@ class Auth0Connector implements SaasConnector {
         status: 'skipped',
         steps: [],
         retained: [],
+        coverage: [
+          {
+            resource: 'user',
+            state: 'missing_identifier',
+            reason: 'identifier_not_available',
+            count: null,
+          },
+        ],
         note: 'no Auth0 identity available for the subject',
       };
     }
-    const ids = await this.userIds(identity);
+    const found = await this.findUsers(identity);
+    const ids = found.targets;
+    let unconfirmed = 0;
     if (!dryRun) {
       for (const id of ids) {
-        // 204 on success; 404 means it is already gone (idempotent re-runs).
-        await this.http.request({
+        // 204 on success. The user was found a moment ago and 404 is not documented here, so it is
+        // not a confirmation. If the user is really gone, the next run finds nobody.
+        const r = await this.http.request({
           method: 'DELETE',
           path: '/api/v2/users/{id}',
           params: { id },
           allowStatus: [404],
+          proves: ({ status }) => status === 204,
         });
+        if (r.status === 404) unconfirmed++;
       }
     }
+    const coverage: ResourceCoverage[] = [];
+    const confirmed = ids.length - unconfirmed;
+    if (confirmed > 0 || (identity.userId && unconfirmed === 0))
+      coverage.push(coverageOfFound('user', confirmed, dryRun));
+    if (unconfirmed > 0)
+      coverage.push({
+        resource: 'user',
+        state: 'unknown',
+        reason: 'not_measured',
+        count: unconfirmed,
+      });
+    if (found.undecided > 0) coverage.push(open('user', 'several_records', found.undecided));
+    else
+      coverage.push(
+        found.others === null
+          ? open('other_user', 'others_not_searched')
+          : found.others > 0
+            ? open('other_user', 'other_records', found.others)
+            : coverageOfFound('other_user', 0, dryRun),
+      );
+    if (!identity.userId)
+      coverage.push({
+        resource: 'user',
+        state: 'unknown',
+        reason: 'search_not_conclusive',
+        count: null,
+      });
     return {
       status: 'succeeded',
       steps: [{ action: 'delete', resource: 'user', count: ids.length }],
       retained: [],
+      coverage,
       ...(ids.length === 0
-        ? { note: 'no matching Auth0 user (already deleted or never existed)' }
+        ? {
+            note:
+              found.undecided > 0
+                ? 'several Auth0 users have this e-mail; none was deleted'
+                : 'no matching Auth0 user (already deleted or never existed)',
+          }
         : {}),
     };
   }
@@ -193,6 +323,7 @@ export const auth0Plugin: SaasPlugin<Auth0Config> = {
   type: 'auth0',
   description: 'Auth0: delete the user identity profile via the Management API',
   configSchema: auth0ConfigSchema,
+  capabilities: auth0Capabilities,
   async create(config, ctx) {
     const c = config.credentials;
     const credentials: Credentials =

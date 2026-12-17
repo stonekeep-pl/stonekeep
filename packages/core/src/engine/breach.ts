@@ -5,13 +5,16 @@ import { q, qt } from './sql.js';
 
 /** Column alias carrying the subject key; never returned to callers, only counted. */
 export const SUBJECT_ALIAS = '__stonekeep_subject';
+/** Column alias identifying the physical row, so rows reached by several paths count once. */
+export const ROW_ALIAS = '__stonekeep_row';
 
 /**
  * SQL selecting every row of `table` together with the key of the data subject it
  * belongs to, by joining along the foreign keys `buildScopes` found (each scope's
  * `via` points at parents nearer the subject table, so the recursion terminates).
  * A row reachable through several paths appears once per path; callers count
- * DISTINCT subjects.
+ * DISTINCT subjects. Rows whose foreign keys are NULL or dangle join nothing and
+ * are absent; callers find them by comparing distinct `ROW_ALIAS` with the row count.
  */
 export function subjectRowsSql(
   catalog: Catalog,
@@ -25,7 +28,7 @@ export function subjectRowsSql(
   const { schema } = catalog;
   let sql: string;
   if (table === subject.table) {
-    sql = `SELECT t.*, t.${q(subject.key)}::text AS ${q(SUBJECT_ALIAS)} FROM ${qt(schema, table)} t`;
+    sql = `SELECT t.*, t.tableoid::text || '/' || t.ctid::text AS ${q(ROW_ALIAS)}, t.${q(subject.key)}::text AS ${q(SUBJECT_ALIAS)} FROM ${qt(schema, table)} t`;
   } else {
     const scope = scopes.get(table);
     if (!scope || scope.via.length === 0) {
@@ -37,7 +40,7 @@ export function subjectRowsSql(
         const on = fk.columns
           .map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`)
           .join(' AND ');
-        return `SELECT c.*, p.${q(SUBJECT_ALIAS)} FROM ${qt(schema, table)} c JOIN (${parent}) p ON ${on}`;
+        return `SELECT c.*, c.tableoid::text || '/' || c.ctid::text AS ${q(ROW_ALIAS)}, p.${q(SUBJECT_ALIAS)} FROM ${qt(schema, table)} c JOIN (${parent}) p ON ${on}`;
       })
       .join(' UNION ALL ');
   }

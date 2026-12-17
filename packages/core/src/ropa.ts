@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
+import { dateInZone } from './dsar/calendar.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
@@ -164,6 +165,7 @@ export interface RopaActivity extends Omit<RopaActivityConfig, 'securityMeasures
 }
 
 export type RopaIssueCode =
+  | 'todo'
   | 'unknown-entity'
   | 'unknown-field'
   | 'no-personal-data'
@@ -212,13 +214,29 @@ function groupByCategory(fields: readonly DataMapField[]): RopaDataCategory[] {
     .sort((a, b) => compareStrings(a.category, b.category));
 }
 
+/** Places in the file that still hold a `TODO` of the starter file, e.g. `controller.name`. */
+function unfinished(value: unknown, path: string): string[] {
+  if (typeof value === 'string') return value.trim().startsWith('TODO') ? [path] : [];
+  if (Array.isArray(value)) return value.flatMap((v) => unfinished(v, path));
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, v]) =>
+    unfinished(v, path === '' ? key : `${path}.${key}`),
+  );
+}
+
 /** Combine the DPO's activity descriptions with the datamap into an Art. 30 record. */
 export function buildRopa(
   config: RopaConfig,
   datamap: DataMap,
   options: BuildRopaOptions = {},
 ): Ropa {
-  const issues: RopaIssue[] = [];
+  const { activities: described, ...record } = config;
+  const issues: RopaIssue[] = [
+    ...unfinished(record, '').map((subject) => ({ subject })),
+    ...described.flatMap((a) =>
+      unfinished(a, `activities.${a.id}`).map((subject) => ({ subject, activity: a.id })),
+    ),
+  ].map((i) => ({ code: 'todo', ...i, message: `"${i.subject}" is still a TODO.` }));
   const byEntity = new Map<string, DataMapField[]>();
   const byId = new Map<string, DataMapField>();
   for (const f of datamap.fields) {
@@ -326,7 +344,7 @@ export function buildRopa(
 
   return {
     language: options.language ?? config.language,
-    asOf: options.asOf ?? new Date().toISOString().slice(0, 10),
+    asOf: options.asOf ?? dateInZone(new Date().toISOString()),
     controller: config.controller,
     dpo: config.dpo,
     activities,

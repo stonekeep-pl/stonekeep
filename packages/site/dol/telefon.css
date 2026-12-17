@@ -1,0 +1,534 @@
+/* Telefon i stojący tablet (< 64em), właściciel: Mobile Experience Designer. Obraz ma szerokość okna i niesie tekst; stan tylko z data-* (dol/ATRYBUTY.md). Raport: living-monolith/raporty/telefon.md
+   Limit 10,5 KB gzip (był 9): plik niesie trzy układy (telefon, stojący tablet, telefon na boku), styk sceny z raportem, spoiny zamiast kresek z plusem i formularz w zagłębieniu. */
+.dol{--os:max(20px,5.2vw);--haslo:clamp(2.125rem,10.26vw,3rem);--srodek:clamp(1.5rem,6.67vw,1.875rem);--opis:clamp(1.125rem,4.87vw,1.3125rem);--drobny:1.0625rem;--wers:clamp(3.5rem,16.4vw,6rem);
+--R:clamp(44px,calc(34px + .105*(100svh - 690px)),50px);--okno:216.4vw}
+.dol :is(h2,h3,.haslo){overflow-wrap:normal}
+.dol p,.dol dd,.dol li{text-wrap:pretty}
+.dol span.art,.dol .cale,.dol time{white-space:nowrap}
+.dol :is(button,a,label,summary,input,textarea){-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+/* obraz niesie tekst; brzeg obrazu gaśnie w materiał sekcji przez --m */
+.dol .d :is(.kadr>.tlo,.stan-wykonaj,.stan-slad),.dol .d-cennik::before,.dol .d-start .plyta-polecenie::before{mask-image:var(--m,none);mask-composite:intersect}
+.dol .d .kadr{position:relative;inset:auto;top:0;width:auto;height:auto;object-fit:initial;padding:0 var(--os);isolation:isolate}
+.dol .d .kadr>.tlo{position:absolute;inset:0 0 auto 0;margin:0;width:100%;z-index:-1;order:0;pointer-events:none}
+.dol .d .kadr>.tlo img,.dol .d .kadr>.tlo picture{display:block;width:100%;height:auto;aspect-ratio:auto}
+.dol .d .kadr>.tlo[data-stany]{overflow:hidden}
+.dol :is(.d-zakres .sprawa>h3,.d-start .kroki .nr),html[data-dol=gotowe] :is(.d-naruszenie .zd>summary :is(time,h3),.d-bezp .op-lista>li>h3,.d-bezp .op-lista>li>h3 *,.d-bezp .wstegi :is(b,.dane)){position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+.dol .d>.cisza{padding:calc(var(--opis)*1.6) var(--os)}
+
+/* ===== 1 raport */
+.dol .d-raport{--os:max(20px,5.2vw);background:var(--kreda)}
+.dol .d-raport .kadr{padding:0}
+.dol .d-raport .kadr>.tlo{display:none}
+.dol .d-raport .wiersze{padding:0 var(--os)}.dol .d-raport .wiersze::before{content:'';display:block;border-top:1.5px solid}
+.dol .d-raport .wiersze>li{border:0}
+/* wiersz jak w ostatnim kadrze sceny: nazwa nad polem, stan po prawej */
+.dol .d-raport .rz{position:relative;z-index:1;display:grid;grid-template:auto auto/minmax(0,1fr) auto;align-content:center;align-items:center;gap:0 .6em;min-height:var(--R);height:auto;padding:0;border-bottom:1.5px solid var(--tusz);font-size:1rem;line-height:1.22}
+.dol .d-raport .rz .co{grid-area:1/1;font-weight:500;opacity:1}
+.dol .d-raport .rz :is(.brak,.jest){grid-area:1/2/3/3}
+.dol .d-raport .rz code{grid-area:2/1;font-size:1.0625rem;min-width:0;overflow-wrap:anywhere}
+.dol .d-raport .brak{padding:.1em .42em;margin:0}
+.dol .d-raport .klinowy[open]>summary{border-bottom-color:transparent}
+.dol .d-raport .klin-tresc{position:relative;margin:-14.1vw calc(var(--os)*-1) 0;padding:19vw 16vw 41vw var(--os);background:none;color:var(--jasny);isolation:isolate}
+.dol .d-raport .klin-obraz{background:linear-gradient(#333,#333) 0 16vw/87% 50% no-repeat;display:block;position:absolute;inset:0;z-index:-1;margin:0}
+.dol .d-raport .klin-obraz img{display:none}
+.dol :is(.d-raport .klin-obraz,.d-faq .faq-item[open]>.faq-a,.pelny-klin){border:0 solid;border-image:url(../kadry/dol/raport-otwarty-wysoki.webp) 130 0 500 fill/16.67vw 0 64.1vw stretch}
+.dol .d-raport .kroki3{gap:4.2vw}
+.dol .d-raport .kroki3 code{font-size:clamp(22px,6.4vw,28px);margin:.2em 0}
+.dol .d-raport .kroki3 small{display:block;font-size:17px}
+.dol .d-raport .kroki3 .inne code{display:inline;font-size:.94em}
+.dol .d-raport .kadr>.haslo{margin:0;order:1;padding:6vw var(--os) .22em}
+.dol .d-raport .znacznik{order:2;padding:0 var(--os);margin:0;font-size:var(--drobny);max-width:21em;white-space:normal}
+.dol .d-raport>.cisza{background:var(--kreda);padding-top:calc(var(--opis)*1.3)}
+.dol .raport-akcje button{min-height:44px}
+
+/* ===== 2 co robi */
+.dol .d-funkcje{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(58vw,auto) auto auto auto minmax(57.4vw,auto) auto minmax(83vw,auto) auto auto;align-content:start;background:#c4bfb3;--s:46vw;--p:url(../kadry/dol/co-robi-wszystkie-wysoki.webp);--tk:linear-gradient(90deg,#c6c1b7,#bfbaae 50%,#b7b2a6)}
+.dol .d-funkcje :is(.kadr,.cisza,.dziewiec,.trzy-pasma,.tlo){display:contents}
+.dol .d-funkcje .tlo picture{display:block;position:relative;margin:0;padding:0;z-index:0;background:var(--p) 0 0/100% auto no-repeat #2a2a28;pointer-events:none}
+.dol .d-funkcje .tlo picture img{visibility:hidden;position:absolute;width:1px;height:1px}
+.dol .d-funkcje .tlo .stan-znajdz{grid-row:1/5}
+.dol .d-funkcje .stan-znajdz::after{content:'';position:absolute;inset:var(--s) 0 0;background:linear-gradient(#171715e0,#171715eb),var(--p) 0 0/250% auto;mask-image:linear-gradient(transparent,#000 8vw)}
+.dol .d-funkcje .tlo .stan-wykonaj{inset:auto;grid-row:5;background-position:0 -75.9vw;opacity:1!important}
+.dol .d-funkcje .tlo .stan-slad{inset:auto;grid-row:7/10;background:var(--p) 0 -133.3vw/100% auto no-repeat,var(--tk);opacity:1!important}
+.dol .d-funkcje .stan-znajdz,.dol .d-funkcje .stan-wykonaj,.dol .d-funkcje .stan-slad{grid-column:1}
+.dol .d-funkcje .kadr>.szew{display:block;position:absolute;top:-8vw;left:0;width:100%;z-index:3;pointer-events:none}
+.dol .d-funkcje .kadr>.szew img{width:100%;height:auto;display:block}
+.dol .d-funkcje .kadr>h2{grid-row:1;grid-column:1;align-self:start;padding:15vw var(--os) 0;color:var(--jasny);position:relative;z-index:1}
+.dol .d-funkcje .pasmo{display:block;margin:0;padding:0 var(--os);align-self:start;grid-column:1;position:relative;z-index:2}
+.dol .d-funkcje .pasmo:nth-child(1){grid-row:3;padding-block:5vw}
+.dol .d-funkcje .pasmo:nth-child(2){grid-row:5;margin-top:33vw}
+.dol .d-funkcje .pasmo:nth-child(3){grid-row:7;margin-top:49vw;padding-bottom:1em}
+.dol .d-funkcje .trzy-pasma h3{margin:0}
+.dol .d-funkcje .trzy-pasma label{display:inline-flex;align-items:center;min-height:48px;padding-right:1.2em}
+.dol .d-funkcje .trzy-pasma label span{display:inline-block;line-height:1.06;padding-bottom:6px}
+.dol .d-funkcje .pasmo:nth-child(3){background:none;color:var(--tusz)}
+.dol .d-funkcje .zdanie{line-height:1.3;margin-top:.45em}
+.dol .d-funkcje .grupa{grid-column:1;position:relative;z-index:1;padding:0 var(--os)}
+.dol .d-funkcje .grupa dl{display:grid;gap:1.1em;padding:1em 0 1.4em;max-width:30em}
+.dol .d-funkcje .grupa dd{line-height:1.32;margin-top:.1em}
+.dol .d-funkcje .grupa:nth-of-type(1){grid-row:4;color:var(--jasny)}
+.dol .d-funkcje .grupa:nth-of-type(2){grid-row:6;background:linear-gradient(90deg,#4e4e4c,#454543 50%,#3e3e3c);color:var(--jasny)}
+.dol .d-funkcje .grupa:nth-of-type(3){grid-row:8;color:var(--tusz)}
+.dol .d-funkcje .grupa code{white-space:nowrap}
+.dol .d-funkcje .wstep{position:relative;z-index:1;grid-row:2;grid-column:1;color:var(--jasny);padding:0 var(--os);max-width:none;margin:-6vw 0 0}
+.dol .d-funkcje .dojdzie{position:relative;z-index:1;grid-row:9;grid-column:1;background:linear-gradient(#f5f2ea00 40%,#f5f2ea);color:var(--tusz);padding:0 var(--os) 14vw;display:block;font-size:var(--drobny);max-width:none;margin:0}
+.dol .d-funkcje .dojdzie h3{display:inline;font-size:inherit;font-weight:500;margin:0}
+.dol .d-funkcje .dojdzie ul{display:inline}.dol .d-funkcje .dojdzie li{display:inline;margin:0}.dol .d-funkcje .dojdzie :is(h3,li:not(:last-child))::after{content:'\a0·'}
+.dol .d-funkcje .dojdzie .soon{box-shadow:inset 0 -3px 0 var(--lim)}
+/* raport */
+.dol .d-raport .raport-akcje{gap:0 1.3em;margin-top:0}
+.dol .d-raport .raport-akcje .przycisk{flex:1 1 100%;margin-bottom:6px;justify-content:center}
+.dol .d-raport .raport-akcje a:not(.przycisk){font-size:var(--drobny);font-weight:400}
+.dol .d-raport .cisza{gap:0;padding-bottom:12vw}
+.dol .d-raport .cisza .pelny{order:2;margin-top:1.2em}.dol .d-raport .cisza .kol-l{margin-bottom:1.4em}
+.dol .d .wstep{font-size:var(--drobny);line-height:1.35}
+
+/* ===== 3 kto co robi */
+.dol .d-zakres{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;background:#262626}
+.dol .d-zakres :is(.kadr,.cisza){display:contents}
+.dol{--st:url(../kadry/dol/szew-tynk-wysoki.webp);--sz:url(../kadry/dol/szew-zmierzch-wysoki.webp);--sh:33.3vw}
+.dol :is(.d-zakres,.d-bezp)::before{content:'';position:absolute;top:0;left:0;right:0;height:var(--sh);background:var(--st) 0 0/100% 100% no-repeat;z-index:3;pointer-events:none}
+.dol .d-zakres .kadr>.tlo{display:none}
+.dol .d-zakres .kadr>h2{grid-row:1;padding:24vw var(--os) 0;color:var(--jasny)}
+.dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-row:3;padding:0 var(--os);margin:2vw 0 6vw;display:grid;grid-template-columns:1fr 1fr;gap:0 4vw}
+.dol .d-zakres fieldset[data-wybor] label{min-height:48px;font-size:var(--drobny);line-height:1.15;padding:.2em 0}
+.dol .d-zakres fieldset[data-wybor] label span{padding-bottom:5px}
+.dol .d-zakres .sprawy li{min-height:44px;display:flex;align-items:center}
+html[data-dol=gotowe] .dol .d-zakres .sprawy{display:none}
+.dol .d-zakres .kto-co-panele{grid-row:4;grid-column:1;background:linear-gradient(#262626,#26262600 26% 82%,#262626),var(--z) 0 0/100% auto no-repeat;position:relative}
+.dol .d-zakres{--z1:url(../kadry/dol/zakres-1-wysoki.webp);--z2:url(../kadry/dol/zakres-2-wysoki.webp);--z3:url(../kadry/dol/zakres-3-wysoki.webp);--z4:url(../kadry/dol/zakres-4-wysoki.webp)}
+.dol .d-zakres{--z:var(--z3)}
+.dol .d-zakres:has([data-zasieg="1"]){--z:var(--z1)}
+.dol .d-zakres:has([data-zasieg="2"]){--z:var(--z2)}
+.dol .d-zakres:has([data-zasieg="4"]){--z:var(--z4)}
+.dol .d-zakres .kto-co-panele .sprawa{display:block;max-width:none}
+.dol .d-zakres .poziomy{display:grid;grid-template-rows:minmax(69.2vw,auto) minmax(75.8vw,auto) minmax(52vw,auto);gap:0;margin:0}
+.dol .d-zakres .poziomy li{margin:0;padding:5vw var(--os) 0;color:var(--jasny);font-size:max(1.25rem,6.67vw);line-height:1.12;letter-spacing:-.012em;font-weight:370;text-wrap:balance;text-shadow:0 0 .5em #141414e6,0 0 .15em #141414cc}
+.dol .d-zakres .poziomy li:nth-child(n+2){padding-top:0}
+.dol .d-zakres .poziomy li:nth-child(2){margin-top:-4vw}.dol .d-zakres .poziomy li:nth-child(3){padding-bottom:14vw}
+.dol .d-zakres .poziomy b{display:block;letter-spacing:0;margin-bottom:.3em}
+.dol .d-zakres .wstep{grid-row:2;grid-column:1;margin:0;padding:3vw var(--os) 2vw;max-width:none}
+.dol .d-zakres .matryca{grid-row:5;padding:0 var(--os)}
+html:not([data-dol=gotowe]) .dol .d-zakres .kto-co-panele{display:none}
+
+/* ===== 4 naruszenie: nagłówek i uwaga, 72 godziny w cieniu, kamień po prawej, oś na podłodze, pod nią odpowiedź; dalej zapada noc */
+.dol .d-naruszenie{--ts:0 0 .6em #141210,0 0 .6em #141210;--gs:130vw;--gx:-21vw;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;background:linear-gradient(#504b42 45%,#282521e0 75%,#282521 92%),url(../kadry/dol/naruszenie-00-tablet.webp) 88% 100%/420% auto no-repeat #282521}
+.dol .d-naruszenie :is(.kadr,.cisza,.ter,.os-czasu){display:contents}
+.dol .d-naruszenie .kadr::before{content:'';grid-area:1/1/3/-1;background:#262626}
+.dol .d-naruszenie .kadr>.tlo{grid-area:3/1/4/-1;align-self:start;position:relative;width:auto;height:calc(var(--gs)*.797);margin:0 0 -60vw;z-index:0;background:linear-gradient(#0002,#0002),url(../kadry/dol/naruszenie-00-szeroki.webp) var(--gx) 0/var(--gs) auto no-repeat;--m:linear-gradient(#000 62%,transparent)}
+.dol :is(.d-naruszenie .kadr>.tlo) picture.stan.stan{display:none}
+.dol .d-naruszenie :where(h2,.wers,.opis,.godz,.zd-zdanie,fieldset[data-wybor],.zdarzenia,.wstep){grid-column:1/-1;align-self:start;margin:0;padding:0 var(--os);color:var(--jasny);position:relative;z-index:2;max-width:none}
+.dol .d-naruszenie .kadr>h2{grid-row:1;padding-top:9vw}
+.dol .d-naruszenie .wstep{grid-row:2;padding-block:3vw 0}
+.dol .d-naruszenie :is(.wers,.ter .opis){grid-row:3;margin-top:5vw;text-shadow:var(--ts)}
+.dol .d-naruszenie .wers{font-size:clamp(2.75rem,12.4vw,5rem);line-height:.94}
+.dol .d-naruszenie .ter .opis{width:54vw;min-width:min(11.5em,86vw);margin-top:calc(1.88*clamp(2.75rem,12.4vw,5rem) + 7vw);padding-right:0;padding-bottom:4vw;font-size:var(--drobny);line-height:1.3}
+.dol .d-naruszenie .ter .art{display:block;margin:.4em 0 0}
+.dol .d-naruszenie :is(.godz,fieldset[data-wybor]){grid-row:4;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:0;margin:0 var(--os);padding:0;overflow-wrap:anywhere;text-shadow:var(--ts)}
+.dol .d-naruszenie :is(.godz li,fieldset[data-wybor] label){display:block;min-height:48px;margin:0;padding:0;border-top:1.5px solid #ebe7dc8c;position:relative}
+.dol .d-naruszenie :is(.godz .tu,label:has(:checked)){border-top:4px solid var(--lim);margin-top:-2px}
+.dol .d-naruszenie :is(.godz a,label>span),.dol .d-naruszenie :is(.godz a,label>span)>*{display:block;min-height:0;padding:0;font-size:var(--drobny);line-height:1.3;white-space:normal;box-shadow:none}
+.dol .d-naruszenie :is(.godz,label) time{padding-top:.5em;font:500 var(--drobny)/1.3 var(--mono);letter-spacing:-.03em}
+.dol .d-naruszenie .kadr input:checked+span{box-shadow:none}
+html .dol .d fieldset[data-wybor] input:checked+span{-webkit-text-stroke:0;font-weight:500}
+.dol .d-naruszenie label>i{position:absolute;left:0;top:-6px;margin:0}
+.dol .d-naruszenie .zd-zdanie{grid-row:5;margin-top:5vw}
+.dol .d-naruszenie .zdarzenia{grid-row:6;display:block;padding-top:6vw}
+.dol .d-naruszenie .terminy-wrap{grid-row:7;grid-column:1/-1;margin:7vw var(--os) 12vw;color:var(--jasny);position:relative;z-index:2}
+html[data-dol=gotowe] .d-naruszenie :is(.godz,.zd-zdanie){display:none}
+html[data-dol=gotowe] .d-naruszenie .zd>summary{display:block;padding:0;min-height:0;pointer-events:none;cursor:default;font-size:var(--srodek);line-height:1.14;letter-spacing:-.012em;font-weight:370;margin-bottom:.7em}
+html[data-dol=gotowe] .d-naruszenie .zd .zd-opis{opacity:1;display:block}
+html[data-dol=gotowe] .d-naruszenie .zd{border:0}
+html[data-dol=gotowe] .d-naruszenie .zd::details-content{content-visibility:visible;display:block}
+html[data-dol=gotowe] .d-naruszenie .zd .dowod{display:grid;gap:.8em;max-width:none;font-size:var(--drobny);line-height:1.35;padding:0}
+
+/* ===== 5 granica: jeden materiał od szwu do papieru, tekst w nim */
+.dol .d-bezp{--l:-113vw;--pod:#c7bfb4,#bdb8ac 15%,#aaa599 50%,#9c978b 85%,#989387;background:linear-gradient(transparent 60%,#f5f2ea73),linear-gradient(90deg,var(--pod))}
+.dol .d-bezp::before{background-image:var(--sz);filter:brightness(.5)}
+.dol .d-bezp::after{content:'';position:absolute;left:0;right:0;bottom:0;height:30vw;background:linear-gradient(#f5f2ea00,#f5f2ea 92%);z-index:1;pointer-events:none}
+.dol .d-bezp .kadr>.szew{display:none}
+html[data-dol=gotowe] .dol .d-bezp .kadr::before{content:'';grid-area:1/1/5/-1;background:#282521}
+.dol .d-bezp .kadr>.tlo{grid-area:5/1/6/-1;align-self:start;position:relative;width:100%;margin:var(--l) 0 -150vw;display:grid;z-index:0;--m:linear-gradient(transparent,#000 6vw,#000 calc(100% - 45vw),transparent)}
+.dol .d-bezp .tlo .stan{grid-area:1/1;display:block;position:relative;inset:auto;margin:0;opacity:0;transition:opacity 420ms}
+.dol .d-bezp .tlo .stan-zamknieta,.dol .d-bezp:has([data-granica=wyjscie]) .stan-wyjscie,.dol .d-bezp:has([data-granica=wejscie]) .stan-wejscie,.dol .d-bezp:has([data-granica=oba]) .stan-oba{opacity:1}
+html[data-dol=gotowe] .dol .d-bezp{--k:54%;display:grid;grid-template-columns:minmax(0,var(--k)) minmax(0,1fr);align-content:start;grid-template-rows:auto auto auto auto 28vw}
+html[data-dol=gotowe] .dol .d-bezp :is(.kadr,.cisza,.granica-uklad,.op-lista,.kadr>h2){display:contents}
+html[data-dol=gotowe] .d-bezp :where(h2 span,fieldset[data-wybor],.op-opis,.op-przechodzi,.wstegi,.op-polecenie,.op-ustaw,.cisza .wstep,.cisza>.links){grid-column:1/-1;align-self:start;margin:0;padding:0 var(--os);background:none;color:var(--tusz);position:relative;z-index:2;max-width:none;font-size:var(--drobny);line-height:1.35}
+html[data-dol=gotowe] .d-bezp h2 .lewa{grid-row:1;padding-top:24vw;color:var(--jasny);font-size:var(--haslo);line-height:1.06;letter-spacing:-.021em}
+html[data-dol=gotowe] .d-bezp h2 .prawa{grid-row:6;grid-column:1;padding-right:0;font-size:clamp(1.5rem,7.6vw,3rem);line-height:1.08;letter-spacing:-.018em}
+html[data-dol=gotowe] .d-bezp fieldset[data-wybor]{grid-row:3;display:grid;gap:0;color:var(--jasny)}
+.dol .d-bezp fieldset[data-wybor] label{font-size:var(--srodek);letter-spacing:-.01em;line-height:1.1;opacity:.8}
+.dol .d-bezp fieldset[data-wybor] label:has(:checked){opacity:1}
+.dol .d-bezp fieldset[data-wybor] label span{padding-bottom:4px}
+html[data-dol=gotowe] .d-bezp :is(.oper,.zost,.wych,.kadr>.cel){display:none}
+html[data-dol=gotowe] .d-bezp .op-lista>li{display:grid;max-width:none;gap:0;grid:subgrid/subgrid;grid-area:4/1/9/-1}
+html[data-dol=gotowe] .d-bezp .op-opis{grid-row:1;padding-block:.35em 5vw;color:var(--jasny);font-size:var(--opis);line-height:1.3}
+html[data-dol=gotowe] .d-bezp :is(.op-przechodzi,.wstegi){grid-column:2;padding-left:0}
+html[data-dol=gotowe] .d-bezp .op-przechodzi{grid-row:3;font-size:var(--opis);line-height:1.25}
+html[data-dol=gotowe] .d-bezp .op-przechodzi li{border:0;padding:0;margin:0 0 .6em}
+html[data-dol=gotowe] .d-bezp .op-przechodzi li::before{display:block;font-size:var(--drobny);margin-bottom:.15em}
+html[data-dol=gotowe] .d-bezp .wstegi{grid-row:4/6;margin-top:5vw;display:grid;gap:.5em;align-content:start}
+html[data-dol=gotowe] .d-bezp .wstegi .cel{display:block;background:none;margin:0;padding:0;font-size:max(20px,5.6vw);line-height:1.1;letter-spacing:-.015em;color:var(--tusz)}
+html[data-dol=gotowe] .d-bezp .op-polecenie{grid-row:4;grid-column:1;margin-top:5vw;padding-right:.6em}
+html[data-dol=gotowe] .d-bezp .op-ustaw{grid-row:5;grid-column:1;margin-top:.3em;padding-right:1em}
+html[data-dol=gotowe] .d-bezp .cisza .wstep{grid-row:2;padding-block:3vw;color:var(--jasny)}
+html[data-dol=gotowe] .d-bezp .jeszcze{grid-row:10;grid-column:1/-1;margin:5vw var(--os) 0;color:var(--tusz);position:relative;z-index:2}
+html[data-dol=gotowe] .d-bezp .cisza>.links{grid-row:11;margin-top:4vw;padding-bottom:10vw}
+
+html:not([data-dol=gotowe]) .d-bezp .kadr{display:block;padding:0 var(--os)}
+html:not([data-dol=gotowe]) .d-bezp .kadr>.tlo{position:static;display:grid;margin:0 calc(var(--os)*-1) 0;width:auto;--m:none}
+html:not([data-dol=gotowe]) .d-bezp :is(h2 .lewa,h2 .prawa){color:var(--tusz);margin:0;padding:0;background:none;display:block}
+html:not([data-dol=gotowe]) .d-bezp :is(.oper,.oper a,.zost,.wych,.cel,.cisza){color:var(--tusz);background:none;opacity:1}
+html:not([data-dol=gotowe]) .d-bezp .oper a{display:flex;min-height:44px;align-items:center}
+html:not([data-dol=gotowe]) .d-bezp .cisza{z-index:2;padding:6vw var(--os) 16vw}
+.dol .op-przechodzi li{display:block}
+/* ===== 6 trzy polecenia */
+.dol .d-start{background:#f5f2ea}
+.dol .d-start .kadr>.tlo{display:none}
+.dol .d-start .kadr{padding:0 var(--os)}
+.dol .d-start .rozdzial-g{padding-top:12vw;margin-bottom:1.6em}
+.dol .d-start .kroki{gap:2vw}
+.dol .d-start .kroki>li{position:relative;row-gap:0;border:0;padding:0}
+.dol .d-start .kroki h3{font-size:var(--drobny)}.dol .d-start .kroki h3 label{display:flex;align-items:center;min-height:44px}
+.dol .d-start .kroki .wiersz{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 .8em;position:relative;min-height:48px}
+.dol .d-start .kroki code[data-copy-src]{background:none;padding:0 0 6px;font-size:max(16px,4.6vw);white-space:normal;overflow-wrap:anywhere;font-variant-ligatures:none}
+.dol .d-start .copy{min-height:48px;font-size:var(--drobny);position:static;border:0;background:none;padding:0 .1em;text-decoration:underline 1.5px;text-underline-offset:.25em}
+.dol .d-start .copy[data-skopiowano=tak]{box-shadow:none;text-decoration-color:var(--lim)}
+html:is([data-polecenie=init],[data-polecenie=porady],[data-polecenie=check]) .d-start .kroki code[data-copy-src]{background-image:none}
+html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src],html[data-polecenie=porady] .d-start [data-krok-polecenie=porady] code[data-copy-src],html[data-polecenie=check] .d-start [data-krok-polecenie=check] code[data-copy-src]{background:linear-gradient(var(--lim),var(--lim)) 0 100%/100% 3px no-repeat}
+.dol .d-start .copy::after{content:'';position:absolute;inset:0;z-index:1}
+.dol .d-start .copy:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+.dol .d-start .kroki li>p{font-size:var(--drobny);line-height:1.32}
+.dol .d-start .skutki-polecenia{margin:.6em 0 0}
+.dol .d-start .skutki{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:.35em 0;font-size:var(--drobny);line-height:1.32}
+.dol .d-start .skutki dt{font-weight:500}
+.dol .d-start .plyta-term{display:block;margin:8vw calc(var(--os)*-1) 0}
+.dol .d-start .plyta-polecenie{padding:21vw 8vw 21vw;color:var(--jasny);border:0 solid;border-image:url(../kadry/dol/polecenia-wysoki.webp) 140 0 140 fill/17.95vw 0 17.95vw stretch}
+.dol .d-start .plyta-polecenie :is(.skrot,h5){font-size:var(--drobny);line-height:1.25}
+.dol .d-start .plyta-polecenie pre .l{white-space:pre-wrap}
+.dol .d-start .plyta-polecenie pre{overflow:visible;white-space:normal;overflow-wrap:anywhere;font-size:max(16px,4.1vw);line-height:1.4;font-variant-ligatures:none}
+.dol .d-start .plyta-polecenie .kod{font-size:max(16px,4.1vw)}
+.dol .d-start .plyta-term>div:last-child{padding:1vw var(--os) 12vw;font-size:var(--drobny);line-height:1.35;background:linear-gradient(#c4bdb0,#f5f2ea)}
+.dol .d-start .plyta-term .links a{color:var(--tusz);display:inline-block;padding:.7em 0;min-height:0}
+.dol .d-start>.cisza{padding-top:4vw}
+.dol .d-start .links-row{display:flex;flex-wrap:wrap;gap:0 22px}
+
+/* ===== 7 cennik */
+.dol .d-cennik{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4vw;padding:0 var(--os);align-content:start;background:linear-gradient(#f5f2ea,#e8e3d9 20vw,#e1dacf var(--d,216vw),#efebe4);grid-template-rows:minmax(34vw,auto) minmax(149vw,auto) auto auto auto auto}
+.dol .d-cennik :is(.kadr,.cisza){display:contents}
+.dol .d-cennik .kadr>.tlo{display:none}
+.dol .d-cennik::before{content:'';position:absolute;top:4vw;left:0;width:100%;height:216.4vw;background:url(../kadry/dol/cennik-pokoj-wysoki.webp) 0 0/100% auto no-repeat;z-index:0;pointer-events:none;--m:linear-gradient(transparent,#000 20vw,#000 calc(100% - 30vw),transparent)}
+.dol .d-cennik :is(h2,.of,.porownaj,.founder){position:relative;z-index:1}
+.dol .d-cennik .kadr>h2{grid-column:1/-1;grid-row:1;padding-top:11vw}
+.dol .d-cennik .of{grid-row:3;margin-top:0;align-self:start}
+.dol .d-cennik .of.l{grid-column:1}.dol .d-cennik .of.p{grid-column:2}
+.dol .d-cennik .of .cena .wers{font-size:min(13.4vw,4.75rem)}
+.dol .d-cennik .of .cena .opis{font-size:var(--drobny);line-height:1.25}
+.dol .d-cennik .of a{display:inline-flex;align-items:center;min-height:48px;margin-top:.2em;font-size:var(--opis)}
+.dol .d-cennik .porownaj{grid-column:1/-1;grid-row:4;margin-top:8vw}
+.dol .d-cennik .porownaj .porownanie{font-size:var(--drobny)}
+.dol .d-cennik .porownanie tr{grid-template-columns:1fr 1fr;gap:.2em 4vw;padding:.8em 0}
+.dol .d-cennik .porownanie th[scope=row]{grid-column:1/-1;font-size:var(--opis)}
+.dol .d-cennik .porownanie td{display:block}.dol .porownanie code{white-space:nowrap}
+.dol .d-cennik .porownanie td::before{content:attr(data-label);display:block;opacity:.8}
+.dol .d-cennik .porownanie thead tr{display:none}
+.dol .d-cennik .founder{grid-column:1/-1;grid-row:5;margin:8vw 0 0;padding-bottom:12vw}
+
+/* ===== 8 faq */
+.dol .d-faq{background:linear-gradient(#efebe4,var(--kreda) 16vw)}
+.dol .d-faq .cisza{padding-top:12vw}
+.dol .d-faq .faq-item>summary{position:relative;z-index:1;min-height:56px;padding:.5em 0;align-items:center;font-size:var(--opis);font-weight:400;line-height:1.25}
+.dol :is(.d-faq .faq-item,.d-raport .pelny)[open]>:is(.faq-a,.pelny-klin){width:auto;height:auto;margin:-12vw calc(var(--os)*-1) 0;padding:19vw 16vw 41vw var(--os);background:none;color:var(--jasny);font-size:var(--opis)}
+
+/* ===== 9 ostatni kadr */
+.dol .d-final{background:linear-gradient(#f5f2ea 40vw,#e5ddd2)}
+.dol .d-final .kadr{display:block;min-height:177vw;padding:0 var(--os)}
+.dol .d-final .kadr>.tlo{top:36vw}
+.dol .d-final .cisza-zd{padding-top:12vw;max-width:none}
+.dol .d-final .plyta{position:absolute;left:var(--os);right:var(--os);bottom:9vw;display:grid;gap:0;margin:0;padding:0;background:none}
+.dol .d-final .plyta a{min-height:60px;color:var(--jasny);text-align:center}
+
+/* ===== 10 formularz: zagłębienie po kamieniu (nisza-*), jedna oś tekstu, pola wykute w jego ścianie; ściana rośnie z formularzem */
+.dol .d-demo{--iw:max(48px,12vw);overflow:clip;background:linear-gradient(#e5ddd2,#dcd7cd 120vw,#cdc8bc)}
+.dol .d-demo .kadr{display:grid;padding:0;grid-template:minmax(44vw,auto) auto 37.7vw auto/minmax(0,1fr)}
+.dol .d-demo .nisza{display:grid;grid-area:1/1/4/-1;grid-template-rows:subgrid;z-index:-1;pointer-events:none}
+.dol .d-demo .nisza img{display:block;width:100%;height:0;min-height:100%;object-fit:fill}
+.dol .d-demo .kadr>:not(.nisza){grid-column:1}
+.dol .d-demo .kadr>h2{grid-row:1;padding:12vw var(--os) 0;align-self:start}
+.dol .d-demo .form{grid-row:2;max-width:none;gap:18px 4vw;padding:2vw 8vw 5vw var(--os)}
+.dol .d-demo .form>*{min-width:0}
+.dol .d-demo .form :is([data-komora]>label,legend){line-height:20px;padding:0 0 6px}.dol label{-webkit-user-select:none;user-select:none}
+.dol .d-demo .form .field :is(input:not([type]),[type=email],textarea){min-height:var(--iw);padding:0 .7em;font-size:max(18px,var(--opis))}
+.dol .d-demo .form .field :is(input:not([type]),[type=email],textarea,.seg){border-bottom:1.5px solid var(--tusz);background:linear-gradient(#979080,#a8a191);box-shadow:inset 0 5px 7px -3px #28221899,inset 5px 0 7px -4px #28221873,0 1.5px 0 #fffcf499;color:#0c0f10}
+.dol .d-demo .form .field textarea{padding-block:.5em;min-height:5em}
+.dol .d-demo[data-p-imie=tak] #f-name,.dol .d-demo[data-p-email=tak] #f-email,.dol .d-demo[data-p-firma=tak] #f-company,.dol .d-demo[data-p-wiadomosc=tak] #f-msg,.dol .d-demo .seg :checked+span{background:#ebe5d8}
+.dol .d-demo .form .err{line-height:1.2;color:#5b1108}.dol .d-demo .form .field input[aria-invalid=true]{border-bottom:5px solid #5b1108}
+.dol .d-demo :is(.seg,.chips) label{min-height:48px;min-width:44px;padding:0}
+.dol .d-demo .form .seg{display:grid;grid-template-columns:1.5fr repeat(3,1fr);gap:0}
+.dol .d-demo .seg label{display:grid}
+.dol .d-demo .seg span{display:grid;place-items:center;min-height:var(--iw)}
+.dol .d-demo .wiecej{border:0;margin:0}
+.dol .d-demo .wiecej>summary{font-size:var(--drobny)}
+.dol .d-demo .chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:0 1em;margin:.3em 0 .6em}
+.dol .d-demo .chips span{display:flex;align-items:center;gap:.7em;min-height:44px;box-shadow:none}
+.dol .d-demo .chips span::before{content:'';flex:none;width:22px;height:22px;border:1.5px solid}
+.dol .d-demo .chips :checked+span::before{background:var(--tusz);box-shadow:inset 0 0 0 4px #e5ddd2}
+.dol .d-demo .consent{display:grid;grid-template-columns:28px minmax(0,1fr);gap:0 .7em;min-height:48px;line-height:1.35}
+.dol .d-demo .consent input{width:28px;height:28px;margin:-.15em 0 0;appearance:none;border:1.5px solid;border-radius:0}
+.dol .d-demo .consent input:checked{background:var(--tusz);box-shadow:inset 0 0 0 5px #e5ddd2}
+.dol .d-demo .wysylka .przycisk{width:100%;justify-content:center;min-height:60px;font-size:var(--opis)}
+.dol .d-demo .kadr>.wst{grid-row:4;padding:4vw var(--os) 0;margin:0;font-size:var(--drobny)}
+.dol .d-demo>.cisza{padding:8vw var(--os) 12vw;font-size:var(--drobny)}
+
+/* ===== stopka */
+.foot{background:#1c1c1b url(../kadry/dol/stopka-wysoki.webp) 0 0/cover no-repeat;padding-top:max(26vw,calc(var(--opis)*2.4))}
+/* otwarta reguła: na ciemnej płycie leży tylko kod, zdania stoją w materiale sekcji */
+.dol :is(.wiecej,.jeszcze,.terminy-wrap)[open]>:not(summary),.dol .regula[open]>:is(p,.gha-klin){background:none;color:inherit;clip-path:none;padding:.4em 0 0;margin:0 0 1em}
+.dol .pelny pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;margin-bottom:.8em}.dol .pelny :is(.l,.sk){padding-left:2ch;text-indent:-2ch}
+.dol .gha-code{margin-top:1em;padding:1em 1.2em 1.8em;background:#16191b;color:var(--jasny);clip-path:var(--lip1)}
+/* zamknięty wiersz to zamknięta spoina po krzywej pęknięcia z gniazdem klina na końcu (jak od 1024 px); otwarty: gniazdo odwrócone zamyka */
+.dol{--sp:#1c1a17;--sw:#fffdf6}.dol .d-naruszenie{--sp:#ebe7dc;--sw:#0b0a08}
+.dol :is(.faq-item,.regula){border:0}
+.dol :is(.faq-item,.regula)>summary{position:relative;align-items:center;border:0;min-height:56px;padding:.5em 44px .6em 0}
+.dol :is(.faq-item,.regula)>summary::before,.dol :is(.faq-item,.regula)>summary::after{content:'';position:absolute;left:0;right:0;bottom:-13px;height:26px;background:var(--sp);clip-path:var(--sp1);pointer-events:none}
+.dol :is(.faq-item,.regula)>summary::before{background:var(--sw);transform:translateY(1.5px)}
+.dol :is(.faq-item:nth-child(even),.gha,.wiecej)>summary::before,.dol :is(.faq-item:nth-child(even),.gha,.wiecej)>summary::after{clip-path:var(--sp2)}
+.dol :is(.faq-item,.regula)[open]>summary::before{display:none}
+.dol :is(.faq-item,.regula)[open]>summary::after{left:auto;right:3px;bottom:calc(50% - 8px);width:30px;height:16px;clip-path:polygon(52% 0,82% 34%,100% 72%,78% 100%,10% 94%,0 66%,24% 30%)}
+/* dotyk i wąskie okna */
+.dol :is(.links,.founder,.raport-akcje) a,.foot a{min-height:44px;display:inline-flex;align-items:center}
+
+@media (max-width:374px){.dol .d-raport :is(.rz code,pre){letter-spacing:-.06em}.dol .d-naruszenie :is(.godz,fieldset[data-wybor]){grid-template-columns:1fr 1.3fr 1fr;gap:8px 0}.dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-template-columns:1fr}.dol .d-zakres .poziomy li{font-size:1.1875rem}}
+.dol .d-final .kadr>.tlo{--m:linear-gradient(transparent,#000 9vw)}
+/* klawiatura ekranowa */
+.dol .form :is(input,textarea){scroll-margin-block:34svh 40svh}
+.dol .form .field{scroll-margin-block:30svh 40svh}
+@media (prefers-reduced-motion:reduce){.dol *,.dol *::before,.dol *::after{transition:none!important;animation:none!important}}
+.dol :is(dt,dd,li,p,h2,h3,summary,td,th,a,label){overflow-wrap:anywhere;min-width:0}
+.dol :is(.soon,.grupa .art,.links .cale,.plyta a){white-space:normal}.dol .links .cale{display:inline-block;text-decoration:inherit}
+.dol :is(.faq-item,.klinowy,.regula):not([open])>:not(summary){max-height:0!important;overflow:hidden!important;min-height:0!important;padding-block:0!important;margin-block:0!important}
+
+/* ===== szeroko: stojący tablet i telefon na boku; dwie osie, tekst obok obrazu */
+@media (min-width:48em),(min-width:35em) and (max-height:30em){
+.dol{--haslo:clamp(3rem,7vw,4.5rem);--srodek:clamp(1.875rem,4vw,2.625rem);--opis:clamp(1.3125rem,2.6vw,1.6875rem);--drobny:1.25rem;--wers:clamp(4rem,10vw,6.875rem);--st:url(../kadry/dol/szew-tynk-szeroki.webp);--sz:url(../kadry/dol/szew-zmierzch-szeroki.webp);--sh:17.2vw}
+/* raport */
+.dol .d-raport .klin-obraz{background-position:0 9.8vw;background-size:78% 13.8vw}.dol .d-raport .klin-tresc{margin-top:-9vw;padding:12.5vw 17vw 16vw var(--os)}
+.dol :is(.d-raport .klin-obraz,.d-faq .faq-item[open]>.faq-a,.pelny-klin){border-image:url(../kadry/dol/raport-otwarty-szeroki.webp) 135 0 200 fill/10.15vw 0 15.04vw stretch}
+.dol .d-raport .kroki3{grid-template-columns:repeat(3,auto);justify-content:space-between;gap:0 1em}
+.dol .d-raport .kroki3 code{font-size:20px}
+.dol .d-raport .kroki3 small{letter-spacing:-.035em}
+.dol .d-raport .inne{min-width:10em;font-size:var(--drobny)}
+.dol .d-raport .kadr>.haslo{padding-top:4vw}
+.dol .d-raport .znacznik{max-width:none}
+.dol .d-raport .cisza{display:grid;grid-template-columns:1fr 1fr;gap:0 5vw;padding-bottom:9vw}
+.dol .d-raport .cisza .pelny{grid-column:1/-1}
+.dol :is(.d-faq .faq-item,.d-raport .pelny)[open]>:is(.faq-a,.pelny-klin){margin-top:-7vw;padding:12vw 24vw 15vw var(--os)}
+/* co robi */
+.dol .d-funkcje{--h:14vw;grid-template-rows:minmax(54vw,auto) auto auto auto 57.4vw auto minmax(58vw,auto) auto auto}
+.dol .d-funkcje .kadr>.szew{top:-3vw}
+.dol .d-funkcje .kadr>h2{padding-top:13vw}
+.dol .d-funkcje .pasmo{display:grid;grid-template-columns:1fr 1fr;gap:0 5vw;align-items:center}
+.dol .d-funkcje .pasmo .zdanie{margin:0}
+.dol .d-funkcje .wstep{margin-top:-3vw;max-width:44em}
+.dol .d-funkcje .pasmo:nth-child(2){margin-top:30vw}
+.dol .d-funkcje .pasmo:nth-child(3){margin-top:42vw}
+.dol .d-funkcje .grupa dl{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 3vw;max-width:none}
+.dol .d-funkcje .grupa :is(dt,dd){font-size:var(--drobny)}
+.dol .d-funkcje .grupa .art{display:block;margin:.3em 0}
+
+.dol .d-funkcje .grupa:nth-of-type(2){margin-top:calc(0px - var(--h));background:linear-gradient(#45454300,#454543 var(--h))}
+.dol .d-funkcje .dojdzie{padding-bottom:9vw}
+.dol .d-funkcje .tlo .stan-wykonaj{margin-top:-10vw;background-position:0 -65.9vw;--m:linear-gradient(transparent,#000 8vw)}
+/* kto co robi */
+.dol .d-zakres .kadr>h2{padding-top:13vw}
+.dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-template-columns:repeat(4,auto);justify-content:space-between;gap:0 3vw;margin:1vw 0 0}
+.dol .d-zakres{--z1:url(../kadry/dol/zakres-1-tablet.webp);--z2:url(../kadry/dol/zakres-2-tablet.webp);--z3:url(../kadry/dol/zakres-3-tablet.webp);--z4:url(../kadry/dol/zakres-4-tablet.webp)}
+.dol .d-zakres .poziomy{grid-template-rows:minmax(46vw,auto) minmax(47vw,auto) minmax(34vw,auto)}
+.dol .d-zakres .poziomy li{font-size:var(--srodek);max-width:21em}
+.dol .d-zakres .poziomy li:nth-child(1){padding-top:15vw}
+.dol .d-zakres .poziomy li:nth-child(n+2){margin:0;padding-bottom:0}
+.dol .d-zakres .wstep{padding-block:1.5vw;max-width:44em}
+/* naruszenie */
+.dol .d-naruszenie{--gs:110vw;--gx:-9vw}
+.dol .d-naruszenie .kadr>h2{padding-top:5vw}
+.dol .d-naruszenie .wstep{padding-block:1.5vw 0;max-width:44em}
+.dol .d-naruszenie .wers{font-size:7.4vw}
+.dol .d-naruszenie :is(.wers,.ter .opis){margin-top:6vw;padding-left:48vw}
+.dol .d-naruszenie .ter .opis{width:74vw;min-width:0;margin-top:22.5vw;padding-bottom:5vw}
+.dol .d-naruszenie :is(.godz,fieldset[data-wybor]){margin-right:calc(var(--os) + 22vw)}
+.dol .d-naruszenie .zdarzenia{padding-top:4vw}
+html[data-dol=gotowe] .d-naruszenie .zd .dowod{grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:1em 2em}
+.dol .d-naruszenie .terminy-wrap{margin-block:4vw 7vw}
+/* granica */
+.dol .d-bezp{--l:-70vw;--pod:#e8e4dc,#e1dcd2 15%,#c5c0b4 50%,#afaa9e 85%,#a9a498}
+html[data-dol=gotowe] .dol .d-bezp{--k:57%;grid-template-rows:auto auto auto auto 19vw}
+html[data-dol=gotowe] .d-bezp h2 .lewa{padding-top:11vw}
+html[data-dol=gotowe] .d-bezp .cisza .wstep{padding-block:1.5vw 2vw;max-width:46em}
+html[data-dol=gotowe] .d-bezp h2 .prawa{font-size:var(--haslo)}
+html[data-dol=gotowe] .d-bezp .op-opis{grid-column:2;padding-left:0}
+html[data-dol=gotowe] .d-bezp .op-przechodzi{padding-top:.4em}
+html[data-dol=gotowe] .d-bezp .wstegi .cel{font-size:var(--srodek)}
+html[data-dol=gotowe] .d-bezp :is(.op-ustaw,.op-polecenie){padding-right:5vw}
+/* polecenia */
+.dol .d-start .rozdzial-g{padding-top:8vw;max-width:44em}
+.dol .d-start .kadr>.polecenia{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 3vw}
+.dol .d-start :is(.kroki code[data-copy-src],.plyta-polecenie pre,.plyta-polecenie .kod){font-size:max(17px,2.2vw)}
+.dol .d-start .kroki .wiersz{column-gap:.2em}
+.dol .d-start .plyta-term{margin:0 calc(var(--os)*-1) 0 0;align-self:start;position:sticky;top:60px}
+.dol .d-start .plyta-polecenie{position:relative;padding:5.6em 13% 5em 9%;border:0;isolation:isolate}
+.dol .d-start .plyta-polecenie::before{content:'';position:absolute;inset:0;z-index:-1;border:0 solid;border-image:url(../kadry/dol/polecenia-tablet.webp) 230 0 160 fill/9vw 0 6.3vw stretch;--m:linear-gradient(90deg,transparent,#000 5%),linear-gradient(#000 88%,transparent)}
+.dol .d-start .plyta-term>div:last-child{padding:0 var(--os) 0 9%;background:none}
+/* cennik */
+.dol .d-cennik{grid-template-columns:31% minmax(0,1fr) 29%;grid-template-rows:minmax(79vw,auto) auto;column-gap:0;--d:120vw;--c:url(../kadry/dol/cennik-tablet.webp)}
+.dol .d-cennik::before{background-image:var(--c);top:2vw;height:120.3vw}
+.dol .d-cennik .kadr>h2{padding-top:6vw}
+.dol .d-cennik .of{grid-row:2;min-height:34vw}
+.dol .d-cennik .of.p{grid-column:3}
+.dol .d-cennik .of .cena .wers{font-size:7.6vw}
+.dol .d-cennik .porownanie tr{grid-template-columns:1.25fr 1fr 1fr;gap:0 4vw}
+.dol .d-cennik .porownanie th[scope=row]{grid-column:auto;font-size:var(--drobny)}
+.dol .d-cennik .porownanie tr:nth-child(n+2) td::before{content:none}
+.dol .d-cennik .founder{margin-top:5vw;padding-bottom:7vw}
+/* ostatni kadr */
+.dol .d-final .kadr{min-height:118vw}
+.dol .d-final .kadr>.tlo{top:20vw}
+.dol .d-final .plyta{grid-template-columns:1fr 1fr;bottom:6vw}
+.dol .d-final .plyta a{min-height:72px;font-size:var(--drobny)}
+.dol .d-final .plyta>*::before{inset:0 -8px 0 0;clip-path:var(--pol-l)}
+.dol .d-final .plyta>*+*::before{inset:0 0 0 -8px;clip-path:var(--pol-p)}
+.dol .d-demo{--iw:54px}
+.dol .d-demo .kadr{grid-template-rows:auto auto 17vw auto}
+.dol .d-demo .nisza{width:112vw;margin-left:-12vw;--m:linear-gradient(transparent,#000 8vw,#000 calc(100% - 8vw),transparent);mask-image:var(--m)}
+.dol .d-demo .kadr>h2{padding:6vw var(--os) 5vw}
+.dol .d-demo .form{grid-template-columns:repeat(2,minmax(0,1fr));padding:4vw 9vw 0 14vw}
+.dol .d-demo .form>:not([data-komora]){grid-column:1/-1}
+.dol .d-demo .wysylka{width:50%}
+.dol .d-demo>.cisza{display:grid;grid-template-columns:1fr 1fr;gap:0 6vw;padding:4vw var(--os) 8vw}
+.foot{padding-top:max(10vw,5.4em);background-image:url(../kadry/dol/stopka-szeroki.webp)}
+}
+/* ===== telefon na boku: okno niskie, obraz szeroki, tekst obok */
+@media (min-width:35em) and (max-height:30em){
+.dol{--haslo:clamp(1.75rem,4vw,2.125rem);--srodek:1.4375rem;--opis:1.125rem;--drobny:1.0625rem;--wers:3.25rem}
+.dol .d-raport .haslo{margin-top:3vw}
+/* co robi: słowo przycięte do pasa, pod nim czasownik i trzy wpisy */
+.dol .d-funkcje{--h:5vw;--s:31vw;grid-template-rows:minmax(37vw,auto) auto auto auto 36vw auto minmax(45vw,auto) auto auto}
+.dol .d-funkcje .tlo .stan-znajdz{background-position:0 -14vw}
+.dol .d-funkcje .tlo .stan-wykonaj{background-position:0 -70vw}
+.dol .d-funkcje .tlo .stan-slad{margin-top:-6vw;background-position:0 -131vw,0 0;--m:linear-gradient(transparent,#000 6vw)}
+.dol .d-funkcje .kadr>h2{padding-top:6vw}
+.dol .d-funkcje .pasmo:nth-child(2){margin-top:23vw}
+.dol .d-funkcje .pasmo:nth-child(3){margin-top:36vw}
+/* kto co robi */
+.dol .d-zakres .kadr>h2{padding-top:8vw}
+.dol .d-zakres{--z1:url(../kadry/dol/zakres-1-szeroki.webp);--z2:url(../kadry/dol/zakres-2-szeroki.webp);--z3:url(../kadry/dol/zakres-3-szeroki.webp);--z4:url(../kadry/dol/zakres-4-szeroki.webp)}
+.dol .d-zakres .kto-co-panele{background:linear-gradient(#262626,#26262600 20% 85%,#262626),linear-gradient(90deg,#1c1c1cdb 30%,#1c1c1c00 72%),var(--z) 0 100%/110vw auto no-repeat}
+.dol .d-zakres .poziomy{grid-template-rows:minmax(15vw,auto) minmax(16vw,auto) minmax(18vw,auto)}
+.dol .d-zakres .poziomy li{max-width:24em}
+.dol .d-zakres .poziomy li:nth-child(1){padding:4vw var(--os) .5em}
+/* naruszenie: nagłówek i uwaga po lewej, słowo i kamień po prawej */
+.dol .d-naruszenie{--gs:100vw;--gx:0;grid-template-columns:46% 1fr}
+.dol .d-naruszenie .kadr::before{content:none}
+.dol .d-naruszenie .kadr>.tlo{grid-row:1/4}
+.dol .d-naruszenie .kadr>h2,.dol .d-naruszenie .wstep{grid-column:1;padding-right:0}
+.dol .d-naruszenie .wstep{text-shadow:var(--ts);padding-bottom:9vw}
+.dol .d-naruszenie :is(.wers,.ter .opis){grid-area:1/2/4/3;margin-top:3vw;padding-left:3vw}
+.dol .d-naruszenie .wers{font-size:var(--wers)}
+.dol .d-naruszenie .ter .opis{width:27vw;margin-top:calc(3vw + 1.9*var(--wers))}
+/* granica stoi pionowo: ciemne po lewej, jasne po prawej */
+.dol .d-bezp .kadr>.tlo,.dol .d-bezp .kadr::before{display:none!important}
+html:not([data-dol=gotowe]) .d-bezp .kadr{padding-top:12vw}
+html[data-dol=gotowe] .dol .d-bezp{--k:63%;--g:none;grid-template-rows:auto;padding-bottom:6vw;background:linear-gradient(#282521,#28252100 14vw),var(--g) 0 0/100% 100%,url(../kadry/dol/granica-zamknieta-szeroki.webp) 0 0/100% 100%}
+.dol .d-bezp:has([data-granica=wyjscie]){--g:url(../kadry/dol/granica-wyjscie-szeroki.webp)!important}
+.dol .d-bezp:has([data-granica=wejscie]){--g:url(../kadry/dol/granica-wejscie-szeroki.webp)!important}
+.dol .d-bezp:has([data-granica=oba]){--g:url(../kadry/dol/granica-oba-szeroki.webp)!important}
+.dol .d-bezp::after{height:14vw;background:url(../kadry/dol/szew-skala-szeroki.webp) 50% 100%/100% auto}
+html[data-dol=gotowe] .d-bezp :is(fieldset[data-wybor],.lewa,.op-opis,.cisza .wstep){grid-column:1;padding-right:11vw}
+html[data-dol=gotowe] .d-bezp fieldset[data-wybor]{grid-row:4/8}
+html[data-dol=gotowe] .d-bezp .op-lista>li{grid-area:2/1/9/-1}
+html[data-dol=gotowe] .d-bezp .op-opis{grid-row:7;padding-left:var(--os)}
+html[data-dol=gotowe] .d-bezp .cisza .wstep{grid-row:2/4}
+html[data-dol=gotowe] .d-bezp :is(.prawa,.op-polecenie,.op-ustaw,.jeszcze,.cisza>.links){grid-column:2;padding-left:0}
+html[data-dol=gotowe] .d-bezp h2 .prawa{grid-row:1;padding-top:12vw}
+html[data-dol=gotowe] .d-bezp .op-przechodzi{grid-row:1}
+html[data-dol=gotowe] .d-bezp .wstegi{grid-row:2}
+html[data-dol=gotowe] .d-bezp .op-polecenie{grid-row:3}
+html[data-dol=gotowe] .d-bezp .op-ustaw{grid-row:4}
+html[data-dol=gotowe] .d-bezp .jeszcze{grid-row:6/8;margin-left:0}
+html[data-dol=gotowe] .d-bezp .cisza>.links{grid-row:8}
+/* polecenia, cennik, ostatni kadr: jedno okno */
+.dol .d-start .plyta-term{position:static}
+.dol .d-cennik{--d:56vw;grid-template-columns:38% 1fr 34%;grid-template-rows:minmax(24vw,auto) auto}
+.dol .d-cennik::before{left:25%;width:56%;height:57.2vw;--m:linear-gradient(90deg,transparent,#000 20% 80%,transparent),linear-gradient(transparent,#000 10% 88%,transparent);background:url(../kadry/dol/cennik-szeroki.webp) 0 0/100% auto}
+.dol .d-cennik .of{min-height:33vw}
+.dol .d-final .kadr{min-height:max(100svh,47vw)}
+.dol .d-final .kadr>.tlo{inset:0;background:url(../kadry/dol/final-szeroki.webp) 0 0/cover;--m:linear-gradient(#000 70%,transparent)}
+.dol .d-final .kadr>.tlo *{visibility:hidden}
+.dol .d-final .cisza-zd{max-width:11em;padding-top:60px}
+.dol .d-final .plyta{grid-template-columns:1fr;right:auto;width:20em;bottom:6vw}
+.dol .d-final .plyta a{min-height:56px}
+.dol .d-final .plyta>*::before{inset:0 0 -8px;clip-path:var(--pol-g)}
+.dol .d-final .plyta>*+*::before{inset:-8px 0 0;clip-path:var(--pol-d)}
+.dol .d-demo .kadr>h2{padding:5vw var(--os) 2vw}
+}
+/* obrazy, które dopiero powstają: build.mjs zostawia blok tylko wtedy, gdy plik o tej nazwie jest w kadry/dol */
+/*jest:co-robi-pasmo-skala-wysoki*/
+.dol .d-funkcje .stan-znajdz::after{background:linear-gradient(#1717158c,#1717158c),url(../kadry/dol/co-robi-pasmo-skala-wysoki.webp) 0 0/100% auto}
+/*/jest:co-robi-pasmo-skala-wysoki*/
+/*jest:co-robi-pasmo-szlif-wysoki*/
+.dol .d-funkcje .grupa:nth-of-type(2){background:url(../kadry/dol/co-robi-pasmo-szlif-wysoki.webp) 0 0/100% auto}
+/*/jest:co-robi-pasmo-szlif-wysoki*/
+/*jest:co-robi-pasmo-tynk-wysoki*/
+.dol .d-funkcje .grupa:nth-of-type(3){background:url(../kadry/dol/co-robi-pasmo-tynk-wysoki.webp) 0 0/100% auto}
+/*/jest:co-robi-pasmo-tynk-wysoki*/
+@media (min-width:48em){
+/*jest:co-robi-wszystkie-tablet*/
+.dol .d-funkcje{--p:url(../kadry/dol/co-robi-wszystkie-tablet.webp)}
+/*/jest:co-robi-wszystkie-tablet*/
+.foot{background-image:url(../kadry/dol/stopka-tablet.webp)}
+}
+/* „Jak działa” staje na pierwszym akcie po pierwszym kadrze, pod przyklejoną głową */
+.js .kotwica-aktu{top:calc(var(--dlugosc)*18svh - 18svh + 52px)}
+/* ===== styk (dol/styk.js, --otw 0..1): tabela ostatniego kadru sceny i raportu to jedna tabela na jednym tle. Raport przejmuje ją w miejscu,
+   podnosi się z nią na wierzch okna, a spod pierwszego wiersza wysuwa się klin. Miary wierszy: .wiersze-sc w przekroj-mobile.css */
+@media screen and (max-width:63.99em) and (min-height:37.5em) and (orientation:portrait){
+/* płyta finału: dwie połowy obok siebie pod zdaniem; miejsce dają jej niższe wiersze i wyższa kartka */
+:root{--wiersz:clamp(34px,34px + (100svh - 690px)*.105,44px);--raport:calc(var(--wiersz)*4 + var(--drobny)*1.45*var(--uwaga) + var(--haslo)*2.12 + var(--opis)*3.34 + 118px)}
+.js .akt-7 .plyta{display:grid;grid-template-columns:1.4fr 1fr;margin-top:.8em;text-align:center}
+.akt-7 .plyta a{white-space:normal;padding:0 .3em;font-size:17px}
+.akt-7 .plyta>*::before{inset:0 -8px 0 0;clip-path:var(--pol-l)}
+.akt-7 .plyta>*+*::before{inset:0 0 0 -8px;clip-path:var(--pol-p)}
+/* stopa kamienia gaśnie w tle kartki, zanim dojdzie do pierwszej linii */
+.akt-7 .raport-scena{position:relative}
+.akt-7 .raport-scena::before{content:'';position:absolute;inset:auto calc(var(--os)*-1) 100%;height:110px;background:linear-gradient(transparent,var(--kreda) 100px);opacity:calc(var(--rozwin,0)*4 - 1)}
+html[data-styk]:not([data-styk="0"]) .raport-scena::before{opacity:0}
+html[data-styk] .rozdzial-sceny :is(.scena,.akty){margin-bottom:-100svh}
+html[data-styk] .d-raport{--lw:13vw;--t:calc(100svh - var(--raport) - (100svh - var(--raport) - 68px)*var(--otw));margin-top:-100svh;z-index:2;background:none;scroll-margin-top:-76svh}
+html[data-styk] .dol .d-funkcje{z-index:2}
+html[data-styk] .styk{pointer-events:none}
+html[data-styk] .styk::after{content:'';display:block;height:100svh}
+html[data-styk]:not([data-styk="3"]) .styk *{scroll-margin:-95svh 0 95svh}
+html[data-styk="3"] .styk .rz{scroll-margin-bottom:80svh}
+html[data-styk] .d-raport .kadr{position:sticky;top:0;padding-top:var(--t);opacity:0;background:none}
+html[data-styk] .d-raport :is(.wiersze,.kadr>h2){background:var(--kreda)}
+html[data-styk] .d-raport .kadr::before{content:'';position:absolute;inset:calc(var(--t) - 110px) 0 auto;height:110px;z-index:-1;background:linear-gradient(transparent,var(--kreda) 100px);opacity:0}
+html[data-styk]:not([data-styk="0"]) .d-raport .kadr::before{opacity:1}
+html[data-styk="3"] .d-raport .kadr::before{height:auto;bottom:-100svh}
+html[data-styk]:not([data-styk="3"]) .d-raport .rz{min-height:0;height:calc(var(--wiersz) + (var(--R) - var(--wiersz))*var(--otw))}
+html[data-styk] .d-raport .klinowy[open]>.rz{border-bottom-color:rgb(17 21 23/calc((1 - var(--otw))*6))}
+html[data-styk] .d-raport .rz code{font-size:calc(.90625rem + .15625rem*var(--otw))}
+html[data-styk] .d-raport .klin-tresc{transform:translateY(calc((var(--otw) - 1)*100%));clip-path:inset(calc((1 - var(--otw))*100% + var(--lw)) 0 0);margin-bottom:calc((var(--otw) - 1)*var(--kh,0)*1px)}
+html[data-styk="3"] .klin-tresc{pointer-events:auto}
+html[data-styk] .d-raport :is(.kroki3,.kadr>h2,.znacznik){opacity:0;transition:160ms}
+html[data-styk="3"] .d-raport .kadr .kroki3,html[data-styk="3"] .d-raport .kadr>.znacznik,html:is([data-styk="2"],[data-styk="3"]) .d-raport .kadr>h2{opacity:1}
+html[data-styk] .rozdzial-sceny[data-postep="1.0000"]:has([data-stan=pelny]) .wiersze-sc{visibility:hidden}
+html[data-styk] .rozdzial-sceny[data-postep="1.0000"]:has([data-stan=pelny])~.dol .d-raport .kadr{opacity:1}
+html[data-styk] .rozdzial-sceny[data-postep="1.0000"]:has([data-stan=pelny])~.dol .wiersze summary{pointer-events:auto}
+html[data-styk] :is(.przypis,.akt-7 .akt-w>*){transition:160ms}
+html[data-styk]:not([data-styk="0"]) .przypis,html:is([data-styk="2"],[data-styk="3"]) .akt-7 .akt-w>:not(.plyta),html[data-styk="3"] .akt-7 .plyta{opacity:0;visibility:hidden}
+}
+@media screen and (min-width:48em) and (max-width:63.99em){html[data-styk] .d-raport{--lw:8vw}html[data-styk]:not([data-styk="0"]) .d-raport .wiersze{box-shadow:0 9vw var(--kreda)}}
+/* kolory wymuszone: same znaki, wybrane ma obwódkę */
+@media (forced-colors:active){.foot,.foot *,.dol .d,.dol .d :not(.przycisk){color:CanvasText!important;text-shadow:none!important}
+.foot,.dol .d,.dol .d :is(.kadr,.cisza,fieldset,.godz,.dojdzie,.grupa,.kto-co-panele,.plyta-term>div,.tlo *){background:none!important}
+.dol .d::before,.dol .d::after,.dol .kadr::before,.dol .szew,.dol .tlo,.dol .tlo *,.dol .plyta-polecenie::before,.dol .klin-obraz,.dol .nisza{display:none!important}
+.dol :is(.faq-a,.pelny-klin,.plyta-polecenie){border-image:none!important}.dol .d input:checked+span{outline:2px solid;outline-offset:2px}.dol .d-demo .consent input{appearance:auto}.dol .d-demo .form :is(.field>input,textarea,.seg,.seg span){border:1px solid;box-shadow:none;background:none!important}.dol summary::after{background:CanvasText!important;forced-color-adjust:none}.dol summary::before{display:none!important}}

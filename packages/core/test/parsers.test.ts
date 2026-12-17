@@ -65,6 +65,39 @@ INSERT INTO t (note) VALUES ('secret@example.com');`,
     ]);
     expect(names(fields)).toEqual(['t.note']);
   });
+
+  it.each([
+    ['CREATE TABLE', 'CREATE TABLE users (id int, email text);'],
+    ['CREATE TABLE IF NOT EXISTS', 'CREATE TABLE IF NOT EXISTS users (id int, email text);'],
+    [
+      'CREATE TABLE LIKE',
+      'CREATE TABLE base (id int, email text); CREATE TABLE users (LIKE base);',
+    ],
+  ])('keeps a column added in a file that sorts before %s', (_name, create) => {
+    const fields = parseSql([
+      { path: 'db/002_pesel.sql', content: 'ALTER TABLE users ADD COLUMN pesel char(11);' },
+      { path: 'db/schema.sql', content: create },
+    ]).filter((f) => f.entity === 'users');
+    expect(fields.map((f) => f.field).sort()).toEqual(['email', 'id', 'pesel']);
+    expect(fields.find((f) => f.field === 'pesel')?.location.file).toBe('db/002_pesel.sql');
+  });
+
+  // Until 0.9.0 the second CREATE replaced the first. A database refuses a second CREATE without
+  // DROP, and with IF NOT EXISTS it does nothing: the first definition is the one that exists.
+  // Dropping its fields could hide personal data, so they stay and a note asks a person.
+  it('a table created twice without DROP keeps the fields of both definitions', () => {
+    const notes: string[] = [];
+    const fields = parseSql(
+      [
+        { path: '1.sql', content: 'CREATE TABLE users (id int, pesel text);' },
+        { path: '2.sql', content: 'CREATE TABLE users (id int, email text);' },
+      ],
+      undefined,
+      (n) => notes.push(n),
+    );
+    expect([...new Set(fields.map((f) => f.field))].sort()).toEqual(['email', 'id', 'pesel']);
+    expect(notes).toHaveLength(1);
+  });
 });
 
 describe('parsePrisma', () => {

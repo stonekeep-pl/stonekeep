@@ -1,7 +1,12 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createStonekeepMcpServer } from './server.js';
 
-export { TOOL_NAMES, createStonekeepMcpServer, type StonekeepMcpOptions } from './server.js';
+export {
+  DRY_RUN_ENV,
+  TOOL_NAMES,
+  createStonekeepMcpServer,
+  type StonekeepMcpOptions,
+} from './server.js';
 
 /** Run the MCP server over stdio (stdout is reserved for the protocol). */
 export async function startStdioServer(

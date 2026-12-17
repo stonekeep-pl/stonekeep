@@ -16,6 +16,15 @@ export interface EntryContent {
   recordedAt: string;
   policyVersion?: string;
   source?: string;
+  /**
+   * When the person decided, as the source of the event says: an ISO 8601 time never later than
+   * `recordedAt`, or only a day (`YYYY-MM-DD`, Polish time).
+   */
+  occurredAt?: string;
+  /** Counter of the source, for decisions made at the same moment. */
+  sequence?: number;
+  /** Keyed mark of the event id, per subject and purpose. */
+  eventRef?: string;
 }
 
 export interface LedgerEntry {

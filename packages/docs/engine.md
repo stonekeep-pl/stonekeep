@@ -1,7 +1,8 @@
 # Data engine (Stage 2)
 
 The engine is exported from `@stonekeep/core/engine`. It's a separate entry point, so `stonekeep scan`
-never loads database drivers. The engine implements this connector interface:
+never loads database drivers. It needs two packages that npm does not install with Stonekeep:
+`npm install pg@8 @faker-js/faker@10`. The engine implements this connector interface:
 
 ```ts
 interface Connector {
@@ -20,40 +21,64 @@ inside a read-only transaction and write nothing.
 
 ## Connector config: `stonekeep.connector.yaml`
 
-| Key                                  | Meaning                                                                                  |
-| ------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `connection.urlEnv`                  | Env var holding the connection URL. Inline URLs are rejected                             |
-| `connection.schema`                  | Schema to work in (default `public`)                                                     |
-| `connection.statementTimeoutMs`      | `SET LOCAL statement_timeout` for every transaction                                      |
-| `connection.lockTimeoutMs`           | `SET LOCAL lock_timeout` for every transaction                                           |
-| `subject.table`, `subject.key`       | Where a subject lives and the column that identifies it                                  |
-| `datamap`                            | Path to `stonekeep-datamap.json`, relative to the YAML file                              |
-| `useDatabaseForeignKeys`             | Merge foreign keys from `pg_constraint` with configured ones (default `true`)            |
-| `tables.<t>.foreignKeys`             | Soft relations: `{ column, references: "parent.column" }`. Composite keys use lists      |
-| `tables.<t>.retain`                  | `reason`, `reference` (`null`, a literal, or a per-column map) and `anonymize` (columns) |
-| `tables.<t>.anonymize`               | Extra PII columns, in addition to the datamap and rules                                  |
-| `tables.<t>.exclude`                 | Stonekeep never reads or changes this table                                              |
-| `tables.<t>.primaryKey`              | Declares a key for tables that don't have one                                            |
-| `mask.sourceUrlEnv` / `targetUrlEnv` | Env vars holding the production and staging URLs                                         |
-| `mask.secretEnv`                     | Env var holding the HMAC secret (at least 16 characters). Don't store it on staging      |
-| `mask.columns`                       | `"table.column": strategy`. Use `keep` to opt a column out of masking                    |
-| `mask.skipTables`                    | Tables that aren't copied at all                                                         |
+| Key                                  | Meaning                                                                                                                            |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `connection.urlEnv`                  | Env var holding the connection URL. Inline URLs are rejected                                                                       |
+| `connection.schema`                  | Schema to work in (default `public`)                                                                                               |
+| `connection.statementTimeoutMs`      | `SET LOCAL statement_timeout` for every transaction                                                                                |
+| `connection.lockTimeoutMs`           | `SET LOCAL lock_timeout` for every transaction                                                                                     |
+| `subject.table`, `subject.key`       | Where a subject lives and the column that identifies it                                                                            |
+| `datamap`                            | Path to `stonekeep-datamap.json`, relative to the YAML file                                                                        |
+| `useDatabaseForeignKeys`             | Merge foreign keys from `pg_constraint` with configured ones (default `true`)                                                      |
+| `tables.<t>.foreignKeys`             | Soft relations: `{ column, references: "parent.column" }`. Composite keys use lists                                                |
+| `tables.<t>.retain`                  | `reason`, `reference` (`null`, a literal, or a per-column map; not a person) and `anonymize` (columns)                             |
+| `tables.<t>.anonymize`               | Extra PII columns, in addition to the datamap and rules                                                                            |
+| `tables.<t>.keep`                    | `{ column, reason }`: stays in an anonymization, by decision of a person                                                           |
+| `tables.<t>.owner`                   | Key(s) that make a row the person's; `[]`: none. See [Whose row](#whose-row-it-is)                                                 |
+| `tables.<t>.sharedRows`              | `{ action: delete or keep, reason }` for her rows that also point at others                                                        |
+| `tables.<t>.placeholder`             | Value for a link that has to be cleared and may not be `NULL`, by column                                                           |
+| `tables.<t>.erase`                   | Why a table that looks like accounting or medical records may be deleted                                                           |
+| `unrelatedTables`                    | `table` or `schema.table`: `{ reason, columns }`, why it holds nothing about these people. Valid while the table has these columns |
+| `tables.<t>.exclude`                 | Left out of the plan. See [What a deletion may touch](#what-a-deletion-may-touch)                                                  |
+| `retention.rules`                    | Retention rules file. `delete` then refuses what a rule does not allow yet                                                         |
+| `tables.<t>.primaryKey`              | Declares a key for tables that don't have one                                                                                      |
+| `mask.sourceUrlEnv` / `targetUrlEnv` | Env vars holding the production and staging URLs                                                                                   |
+| `mask.secretEnv`                     | Env var holding the HMAC secret (at least 16 characters). Don't store it on staging                                                |
+| `mask.columns`                       | `"table.column": strategy`. Use `keep` to opt a column out of masking                                                              |
+| `mask.skipTables`                    | Tables that aren't copied at all                                                                                                   |
 
-Identifiers are validated as plain SQL identifiers and are always quoted in SQL. Values are always
+Names of tables and columns may hold letters of any language, digits, `_` and spaces, and are always quoted in SQL. Values are always
 bound as parameters, never interpolated. The config is checked against the live catalog before
 anything runs, and a table or column that doesn't exist is a configuration error.
 
 ## Which columns are personal data
 
-Three sources are combined:
+Four sources are combined:
 
 1. **The committed datamap.** `Entity.field` is matched to `table.column` by normalized name.
    Prisma's `User` matches the `users` table, for example.
 2. **Live re-classification.** Every database column is checked with the same rules `stonekeep scan`
    uses. This is a safety net for columns that never appeared in a schema file the scanner read.
 3. **Explicit config.** `tables.<t>.anonymize`, `retain.anonymize` and `mask.columns`.
+4. **What the scanner only asks about** ("look yourself": free text, unclear and unknown names). For
+   `anonymize` and `mask` a question counts as personal data.
 
 `ignore: true` overrides in `stonekeep.config.json` apply here too.
+
+The dry run lists the questions apart (`questions`), and then every column that **stays** in the tables
+of the person without being a key or a technical field (`staying`; for a masked copy `unmasked`). The
+rules do not know every name: read that list. Both lists are part of the plan code. If a column in
+question may stay, write the decision down; the report then names it as kept:
+
+```yaml
+tables:
+  companies:
+    keep:
+      - { column: nip, reason: 'NIP of a limited company, not of a person' }
+```
+
+`keep` does not settle a column that is certainly personal data: it stays too, but the request stays
+open. For a masked copy use `mask.columns: { companies.nip: keep }`.
 
 ## How subject rows are found
 
@@ -63,16 +88,107 @@ subqueries. When a table is reachable over several foreign keys, the predicates 
 `OR`. Excluded tables are skipped. For `delete`, the walk stops at retained tables, because their
 child rows are retained too. `export` includes them.
 
+### Whose row it is
+
+A foreign key says that a row has to do with a person, not that it is hers: an order also points at the
+employee who packed it. Without a question the plan deletes a row only when
+
+- one key leads from its table to the table of people, as a whole (a composite key is one key),
+- the name of that key says clearly "the person": the name of the table of people or `user`, `customer`,
+  `client`, `account`, `member`, `patient`, `klient`, `pacjent` … with `id`,
+- the row has nothing to do with another person: it is followed through every filled key, up and down, also
+  to a second table of people (staff, customers, doctors) and through keys with unclear names. An order on
+  which a colleague wrote a note, or a workspace with other members, is such a shared row.
+
+Rows below such a row (`order_items`) go with it. Everything else **stays**: rows found through another key
+(`created_by`, `author_id`, `doctor_id`) keep their content and lose only the link to the person. When that
+link may not be empty, the row it needs stays too, also the row of the person, and the request stays open;
+`--mode anonymize` then clears her row in place.
+
+The plan says this and asks, once for each table where the person has such rows (so a later request can bring
+a question about a table that had none before): in a terminal in words, in a script with lines for the
+config and exit code 5. The first answer, Enter and "yes" always mean what the plan does by itself. Deleting
+more is an answer somebody has to choose:
+
+```yaml
+tables:
+  orders: { owner: [user_id] } # handled_by: the row stays, only that link goes
+  articles: { owner: [author_id] } # hers: delete
+  visits: { owner: [tenant_id+user_id] } # a composite key, written with +
+  messages:
+    owner: [from_id, to_id]
+    sharedRows: { action: delete, reason: 'both sides were told' } # also rows of somebody else
+```
+
+Rows that also point at another person are deleted only with `sharedRows`. The plan then says how many
+before the last question, and the report keeps it (`alsoOthers`). A key inside the table of people
+(`referred_by`, `manager_id`) is never ownership. An `export` leaves out rows that also belong to somebody
+else and says how many (Art. 15(4)).
+
+**Records a law may order to keep** (invoices, medical records; told by the name of the table or by columns
+such as `invoice_number`, `kwota_brutto`, `diagnosis`) are not deleted without a decision: `retain`,
+`erase: why`, or a retention rule. A retained record is compared before and after: a trigger that changes
+its amount ends in a rollback. `reference` and `placeholder` may not point at the table of people, because
+every row there is somebody.
+
+**What stays in rows without a link** is named with its text columns (`unlinked`). In the assessment such a
+table is `link:<table>`, kept, and somebody has to look at the text once: `retentionApprovals` with
+`connector: postgres`, `resource: 'link:<table>'`.
+
+**Answers grow old.** The terminal writes down for how many rows somebody said "delete" (`decided`). When a
+later person has more than ten times as many rows, or more than 50, the plan does the safe thing again and
+the question comes back with the earlier answer. Lines you write yourself count for any number.
+
+**Places without a link** (`newsletter.email`, `basket.user_id` without a foreign key) are searched for the
+e-mail, phone or key of the person: an id column for her ids, a number column such as `customer_no` for her
+numbers, whatever column the config uses as the key. With nothing to compare, the place stays open. Not there: the report says so. There: asked in every case, because one
+answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
+Tables nobody can search, such as other schemas, stay open until somebody decided. That decision counts only
+while the table has the same columns:
+
+```yaml
+unrelatedTables:
+  crm.staff: { reason: 'employees of another company', columns: [id, pesel] }
+```
+
+Rows found by a value that two people share stop the run. Rows whose value differs only by letter case are
+named and keep the request open.
+
+### Which databases
+
+`delete --apply` runs only where this was written for. Elsewhere it refuses with the reason and changes
+nothing; the dry run still shows the plan.
+
+| Database                                                                                                                  | `delete`                     | `--mode anonymize` |
+| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------ |
+| One table of people, rows with a key to them, records below those rows                                                    | yes                          | yes                |
+| Staff and customers in one table                                                                                          | yes, with questions          | yes                |
+| Organisations and their people that point at each other (`users.tenant_id`, `tenants.owner_id`), composite keys to people | no, said before any question | yes                |
+| Partitioned tables                                                                                                        | yes                          | yes                |
+| Partitioned tables with triggers or rules                                                                                 | no                           | yes                |
+| Tables that inherit from a planned one (`INHERITS`) and hold rows of the person                                           | no                           | no                 |
+| Two tables that point at each other through keys that may not be empty                                                    | no                           | yes                |
+| PostgreSQL older than 13                                                                                                  | no                           | not tested         |
+
+The tests run on PostgreSQL 17 compiled to WebAssembly. Run `tools/postgres-proof/run.mjs` against a server of
+your own version before you trust a deletion there.
+
 ## delete, step by step
 
-Everything below happens in one `READ COMMITTED` transaction:
+Everything below happens in one `READ COMMITTED` transaction. First the engine locks the row of the
+person (`SELECT … FOR UPDATE`, so the role needs the right to update that table). The key must name
+**exactly one row**. Nobody, or more than one person, stops the run before any change, and a dry run
+says the same. The CLI then exits with code 5. A second operator waits for the lock and then finds
+nobody.
 
 1. **Retain.** For each retained table, a single `UPDATE` sets every column that links a row to the
    subject to the configured `reference`, using `CASE`, so links to other people stay intact. The
    same statement anonymizes the listed columns. This runs **first**, so an
    `ON DELETE CASCADE` can't remove retained rows.
-2. **Detach.** Rows that aren't being deleted but reference rows that are have their nullable
-   foreign keys set to `NULL`. Examples are a colleague's `manager_id` and cross references.
+2. **Detach.** Rows that stay but reference rows that go have that link set to `NULL` (or to
+   `placeholder`), whatever `ON DELETE` says, so no cascade reaches them. Examples are a colleague's
+   `manager_id` and the order number in a kept invoice line. A link that may not be empty
+   keeps the row it needs, and the request stays open. Rows below a retained row stay with it (`kept_with_parent`).
 3. **Delete.** Rows are deleted children-first, and the subject row is deleted last.
 
 In `anonymize` mode, step 3 becomes in-place anonymization of PII columns:
@@ -80,11 +196,80 @@ In `anonymize` mode, step 3 becomes in-place anonymization of PII columns:
 - Nullable columns are set to `NULL`.
 - Other columns get typed random placeholders such as `anon_<hex>`, `0.0.0.0` or `1900-01-01`.
   These are random, not deterministic, so the change is irreversible.
+- A CHECK constraint, a unique index or a domain may refuse `NULL` or the placeholder. The engine tries
+  the new rows in a `SELECT` first, also in a dry run, and takes another value or leaves that one column
+  as it is. It is then named under `skipped` and keeps the request open.
 - Primary keys, foreign key columns, and columns referenced without `ON UPDATE CASCADE` are left
   alone and listed under `skipped`.
 
-Any database error rolls back the whole transaction. Running the operation again is safe: a second
-`delete` matches 0 rows.
+Any database error rolls back the whole transaction. A second `delete` finds nobody and changes
+nothing.
+
+## Retention rules
+
+With `retention: { rules: reguly.yaml }` the engine calculates the retention plan itself, inside the
+transaction: with today's date, the live structure and the rows it counted. Give the facts about this
+person's records with `--retention-facts fakty.yaml` (the files of `stonekeep retention plan`). A rule that
+still needs rows of a table the run would change stops it, names the rule and the table, and exits with
+code 5. Rules without facts stop it too. Rules for tables without rows of this person do not matter.
+
+`--override-retention "Decyzja IOD, sprawa RODO-2026-014"` runs once against the rules. The reason is
+required and is kept in the report, with the rules that were overridden; write no personal data in it.
+
+## What a deletion may touch
+
+The plan covers one schema. The database can do more on its own, so the engine reads foreign keys,
+triggers, rules, materialized views and row level security from `pg_catalog`, in every schema.
+
+**Refused before the start**, also shown in the dry run (`refusals`, exit code 5):
+
+- `ON DELETE CASCADE` into a table of another schema, into a table with `exclude: true`, or into any
+  other table outside the plan, when this person has rows there or nobody can count them. Move or keep
+  those rows first, or change the foreign key. `exclude` alone never protected them: up to 0.9.0 the
+  database deleted them.
+
+- A table that inherits from a planned one (`INHERITS`) and holds rows of this person.
+
+**Rolled back before COMMIT** (exit code 5): the plan fixes which rows go and which change, by primary
+key. The engine runs deferred triggers, asks the server how many rows this transaction deleted, changed
+and added in every table (`pg_stat_xact_all_tables`) and compares that with the plan. One row more ends
+in a rollback that names the table and both numbers. There is no switch that turns this off. The dry run
+stays read-only: it computes cascades and links, but it does not run triggers, it only names them. If a
+trigger writes into a table and that is acceptable, a person can say so for that one table, by its exact
+name. Rows a trigger **deletes** are never accepted:
+
+```yaml
+retentionApprovals:
+  - connector: postgres
+    resource: 'trigger-table:audit.logged_actions' # schema.table, or only the table in your schema
+    reference: 'ROPA: change log, kept 30 days'
+    approvedBy: IOD
+    approvedOn: '2026-12-16'
+    reviewBy: '2027-12-16'
+```
+
+This allows rows to be added or updated there. It never allows rows to be deleted there.
+
+**Done, but the request stays open** until a person checks and approves the name in
+`retentionApprovals` (`sideEffects`):
+
+| What                                                             | Name to approve          |
+| ---------------------------------------------------------------- | ------------------------ |
+| A trigger or rule on a table that changes. It may copy data      | `trigger:<table>.<name>` |
+| A table a trigger wrote into, accepted as above                  | `trigger-table:<table>`  |
+| A table outside the plan whose link is only cleared (`SET NULL`) | `<schema.table>`         |
+| A table outside the plan that stays linked to the person         | `<schema.table>`         |
+| A materialized view over a changed table, until it is refreshed  | `<schema.view>`          |
+| A table with row level security that applies to this role        | `<table>`                |
+| A table or columns this role has no rights to                    | `<table>`                |
+
+**What it cannot see:** `dblink`, foreign servers and extensions that call other systems, `NOTIFY`,
+files, `TRUNCATE` inside a trigger, replicas and backups. It also cannot tell that a table without a
+foreign key and without personal-data column names (an old JSON change log, for example) already
+holds copies from before this run. Nor does it see a person who is only written as text: her address inside a
+log line or in somebody else's order, an author typed by name, a key column with an unusual name and no
+foreign key (`concerns`). Run as a role that sees every table, and check those places by hand.
+The server must count changes (`track_counts`, on by default); otherwise the run is refused.
 
 ## export
 
@@ -132,6 +317,8 @@ identical staging data.
 - Only Postgres is supported, and only one schema per config.
 - Foreign-key cycles between different tables aren't supported for masking. Self-references are
   supported.
-- Free-text columns are only masked if they're listed in `mask.columns` or `anonymize`. Rules can't
-  see personal data inside free text.
+- Rules read names, not contents. Free text is cleared or masked when its name says so (`notes`,
+  `uwagi`) and the table is about people; otherwise it is only listed as staying.
+- CHECK constraints of the target are not tried before masking: the copy fails and is rolled back, and the
+  message names the constraint and the columns that were masked only to be safe.
 - An export holds one subject's rows in memory.

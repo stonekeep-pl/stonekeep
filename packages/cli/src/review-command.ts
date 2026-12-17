@@ -1,0 +1,155 @@
+import { existsSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import {
+  POLICY_FILENAME,
+  StonekeepError,
+  byReviewPriority,
+  dateInZone,
+  draftPolicy,
+  loadBaseSnapshot,
+  oneQuestionPerField,
+  loadConfig,
+  loadSnapshot,
+  printable,
+  readDataMap,
+  resolveMergeBase,
+  reviewChanges,
+  reviewMessage,
+  reviewPriority,
+  type BaseSnapshot,
+  type CheckResult,
+  type ResolvedConfig,
+  type ReviewNote,
+  type ReviewResult,
+  type ReviewSnapshot,
+} from '@stonekeep/core';
+import { speaking } from './hint.js';
+import type { Io } from './index.js';
+
+export interface Review {
+  result: ReviewResult;
+  baseLabel: string;
+  baseHadMap: boolean;
+  /** Project directory inside the repository. CI resolves file paths from the repository's top. */
+  pathPrefix: string;
+}
+
+/** Also the two versions that were compared, for the report of a change. */
+export interface ReviewWithVersions extends Review {
+  base: BaseSnapshot;
+  head: ReviewSnapshot;
+}
+
+/** What `check` already knows about the map. `loadSnapshot` adds the fields the map lacks. */
+function mapNotes(check: CheckResult): ReviewNote[] {
+  const notes: ReviewNote[] = [
+    { code: 'map-stale', items: check.stale.map((f) => f.id) },
+    { code: 'map-category-differs', items: check.changed.map((c) => c.id) },
+    { code: 'scan-incomplete', items: check.incomplete },
+  ];
+  return notes.filter((n) => n.items.length > 0);
+}
+
+/**
+ * Compare the committed map and policy with the version the branch started from. Reads local files
+ * and local git objects only. The common ancestor is used, so that changes made on the base branch
+ * in the meantime are not reported as if this branch had undone them.
+ */
+export function reviewAgainst(
+  ref: string,
+  config: ResolvedConfig,
+  check: CheckResult,
+  flags: { datamap?: string | undefined; config?: string | undefined } = {},
+): ReviewWithVersions {
+  const base = loadBaseSnapshot({
+    root: config.root,
+    ref: resolveMergeBase(config.root, ref),
+    tip: ref,
+    datamapPath: flags.datamap,
+    configPath: flags.config,
+  });
+  const head = loadSnapshot(
+    config.root,
+    { datamapPath: config.datamapPath, configPath: flags.config },
+    { base, config },
+  );
+  const notes = [...mapNotes(check), ...(head.notes ?? [])];
+  return {
+    result: reviewChanges(
+      base,
+      { ...head, notes },
+      { today: dateInZone(new Date().toISOString()) },
+    ),
+    baseLabel: ref,
+    baseHadMap: base.baseMapFound,
+    pathPrefix: base.repositoryPath ?? '',
+    base,
+    head,
+  };
+}
+
+/** Short text form; the Markdown and SARIF forms carry the details. */
+export const printReview = (review: Review, io: Io): void =>
+  speaking(io, (spoken) => writeReview(review, spoken));
+
+function writeReview(review: Review, io: Io): void {
+  const { notes = [] } = review.result;
+  const all = byReviewPriority(oneQuestionPerField(review.result.findings));
+  // Without an earlier map every field is new. Only what nobody may overlook is listed then.
+  const findings = review.baseHadMap ? all : all.filter((f) => reviewPriority(f) < 2);
+  if (!review.baseHadMap) {
+    io.stdout(
+      notes.some((n) => n.code === 'base-map-elsewhere')
+        ? `\nPytania do właściciela danych: nie wiadomo, z którą mapą w ${review.baseLabel} porównać ten projekt.\n`
+        : `\nPytania do właściciela danych: w ${review.baseLabel} nie było jeszcze mapy, więc nie ma z czym porównać zmian.\n`,
+    );
+  } else if (findings.length === 0) {
+    io.stdout(
+      notes.length > 0
+        ? `\nPytania do właściciela danych: porównanie z ${review.baseLabel} nie wykazało innych zmian, ale przeczytaj uwagi.\n`
+        : `\nPytania do właściciela danych: brak zmian względem ${review.baseLabel}.\n`,
+    );
+  } else {
+    io.stdout(
+      `\nPytania do właściciela danych (względem ${review.baseLabel}): ${findings.length}\n`,
+    );
+  }
+  for (const n of notes) io.stdout(`  [uwaga] ${reviewMessage(n)}\n`);
+  for (const f of findings) {
+    const where = f.location ? `  ${printable(f.location.file)}:${f.location.line}` : '';
+    io.stdout(`  ${f.blocking ? '[blokuje]' : '[pytanie]'} ${reviewMessage(f)}${where}\n`);
+  }
+}
+
+/** `stonekeep policy [path] --init`: a starter policy that lists the fields and decides nothing. */
+export const runPolicyCommand = (path: string, flags: PolicyFlags, io: Io): number =>
+  speaking(io, (spoken) => startPolicy(path, flags, io, spoken));
+
+interface PolicyFlags {
+  config?: string | undefined;
+  init: boolean;
+  dryRun: boolean;
+}
+
+function startPolicy(path: string, flags: PolicyFlags, plain: Io, io: Io): number {
+  if (!flags.init) {
+    throw new StonekeepError('CONFIG', 'usage: stonekeep policy [path] --init [--dry-run]');
+  }
+  const config = loadConfig(path, { configPath: flags.config });
+  const text = draftPolicy(readDataMap(config.datamapPath));
+  if (flags.dryRun) {
+    plain.stdout(text); // the file itself
+    return 0;
+  }
+  // In the project directory, like the other files people edit. `check --base` reads it there.
+  const file = join(config.root, POLICY_FILENAME);
+  const shown = relative(io.cwd, file) || file;
+  if (existsSync(file)) {
+    throw new StonekeepError('CONFIG', `${shown} already exists; it holds decisions of people`);
+  }
+  writeFileSync(file, text, { flag: 'wx' });
+  io.stdout(
+    `Wrote ${shown}\nUzupełnij cel i właściciela pól. Nowe pola bez decyzji pokaże: stonekeep check --base <gałąź>\n`,
+  );
+  return 0;
+}

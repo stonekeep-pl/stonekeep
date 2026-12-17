@@ -1,6 +1,6 @@
 // Site settings. Edit before publishing, then run `node packages/site/build.mjs`.
 // The build refuses to run while a required field (marked REQUIRED) is empty.
-// This file is also loaded by the page, so put nothing secret here.
+// Only demoEndpoint and contactEmail are inlined into the page; the rest is read at build time.
 window.STONEKEEP_SITE = {
   // REQUIRED. Public address of the site, no trailing slash, e.g. 'https://stonekeep.pl'.
   // Used for canonical, Open Graph, sitemap.xml and robots.txt.
@@ -33,6 +33,13 @@ window.STONEKEEP_SITE = {
     photo: '', // path inside packages/site, e.g. 'img/founder.jpg' (square, at least 400 px)
     linkedin: '',
     github: '',
+  },
+
+  // What visitors can install today. While `pending` is not empty, everything that only the next
+  // version can do carries the mark „w następnej wersji”. Empty `pending` after publishing it to npm.
+  release: {
+    current: '0.9.0',
+    pending: 'tak',
   },
 
   // Links shown in the navigation, the free-start section and the footer. Empty ones are hidden.

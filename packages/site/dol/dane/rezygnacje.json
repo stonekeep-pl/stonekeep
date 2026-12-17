@@ -1,0 +1,118 @@
+{
+  "kroki": [
+    {
+      "krok": "Zrozumieć, co to jest",
+      "powod": "„To kolejne narzędzie do RODO, nie wiem, co zrobi z moim kodem.”",
+      "usuniecie": "Pierwszy ekran ścieżki pokazuje jedno pole od kodu do śladu, na nagraniu prawdziwego wyjścia.",
+      "dowod": "sciezka-pola"
+    },
+    {
+      "krok": "Uwierzyć, że nic nie wychodzi",
+      "powod": "„Czy to wysyła mój kod albo dane?”",
+      "usuniecie": "Przy każdym poleceniu jest „czego nigdy nie robi” i licznik prób połączenia z nagrania (0).",
+      "dowod": "terminal.nigdy"
+    },
+    {
+      "krok": "Skopiować polecenie",
+      "powod": "„Nie wiem, co zmieni w moich plikach.”",
+      "usuniecie": "Lista plików przed i po stoi obok przycisku Kopiuj. Kopiowanie działa od razu.",
+      "dowod": "terminal.przed-po"
+    },
+    {
+      "krok": "Uruchomić na swoim projekcie",
+      "powod": "„Wynik jest po angielsku, co to znaczy?”",
+      "usuniecie": "Każda linia wyjścia ma objaśnienie po polsku, a kod wyjścia swoje znaczenie.",
+      "dowod": "terminal.objasnienia"
+    },
+    {
+      "krok": "Zobaczyć FAIL i nie porzucić",
+      "powod": "„Build mi stanął, co teraz?”",
+      "usuniecie": "Obok FAIL stoją dwa wyjścia (wpis w mapie albo cofnięcie migracji) i polecenie sprawdzające po poprawce.",
+      "dowod": "terminal.check"
+    },
+    {
+      "krok": "Włączyć w CI",
+      "powod": "„Plik CI sam pobiera pakiet. Czy to bezpieczne?”",
+      "usuniecie": "Uwaga przy init mówi wprost o npx --yes i o tym, że pakiet jest pobierany.",
+      "dowod": "terminal.init"
+    },
+    {
+      "krok": "Użyć na danych osoby",
+      "powod": "„Boję się, że usunie za dużo.”",
+      "usuniecie": "Plan przed --apply, z oboma planami (z regułą i bez) obok siebie.",
+      "dowod": "sciezka-pola.wykonaj"
+    },
+    {
+      "krok": "Wysłać formularz",
+      "powod": "„Do kogo to idzie i po co?”",
+      "usuniecie": "Sekcja z formularzem pokazuje tylko, że stan strony nie jest wysyłany, i ma ścieżkę „bez formularza”: polecenia za darmo.",
+      "dowod": "formularz"
+    }
+  ],
+  "osoby": [
+    {
+      "id": "wlasciciel",
+      "nazwa": "Właściciel sklepu",
+      "cel": "Wie, czy sklep jest w porządku i co ma zlecić.",
+      "sciezka": [
+        {
+          "sekcja": "#raport",
+          "co": "Pole users.pesel w raporcie: jedno pole bez wpisu."
+        },
+        {
+          "sekcja": "#funkcje",
+          "co": "Znajdź → Wykonaj → Zostaw ślad na jednym polu."
+        },
+        {
+          "sekcja": "#zakres",
+          "co": "Kto co robi: co zostaje jego decyzją."
+        },
+        {
+          "sekcja": "#demo",
+          "co": "Formularz albo przekazanie linku programiście."
+        }
+      ],
+      "polecenie": "Nie wpisuje poleceń. Kopiuje link do sekcji „Trzy polecenia” i wysyła programiście."
+    },
+    {
+      "id": "programista",
+      "nazwa": "Programista",
+      "cel": "Uruchamia na swoim projekcie, zanim komuś o tym powie.",
+      "sciezka": [
+        {
+          "sekcja": "#start",
+          "co": "scan --dry-run, potem init, potem check."
+        },
+        {
+          "sekcja": "#bezpieczenstwo",
+          "co": "Czy coś wychodzi: lokalna kontrola."
+        },
+        {
+          "sekcja": "#start",
+          "co": "Plik kontroli CI i uwaga o npx --yes."
+        }
+      ],
+      "polecenie": "npx @stonekeep/cli scan --dry-run, potem init."
+    },
+    {
+      "id": "iod",
+      "nazwa": "Inspektor ochrony danych (IOD)",
+      "cel": "Dostaje aktualną mapę i szkice, zamiast pytać programistów.",
+      "sciezka": [
+        {
+          "sekcja": "#funkcje",
+          "co": "Zostaw ślad: mapa, rejestr czynności, dokumenty."
+        },
+        {
+          "sekcja": "#zakres",
+          "co": "Kto co robi: co jest po jego stronie."
+        },
+        {
+          "sekcja": "#naruszenie",
+          "co": "Pięć zdarzeń i artefakty, które zostają."
+        }
+      ],
+      "polecenie": "Czyta stonekeep-datamap.json i rejestr-czynnosci.md w repozytorium. Niczego nie uruchamia."
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import {
   StonekeepError,
@@ -10,9 +10,12 @@ import {
   readRopaFile,
   renderRopaMarkdown,
   ropaTemplate,
+  writeFileAtomic,
   type RopaLanguage,
 } from '@stonekeep/core';
+import { speaking } from './hint.js';
 import type { Io } from './index.js';
+import { noteOpenQuestions } from './open-questions.js';
 
 export interface RopaFlags {
   config?: string | undefined;
@@ -40,7 +43,10 @@ function parseLanguage(value: string | undefined): RopaLanguage | undefined {
  * datamap. `--init` writes a starter stonekeep.ropa.yaml instead. Exit 1 with `--strict`
  * when the record has open points (for example PII tables no activity covers).
  */
-export function runRopaCommand(path: string, flags: RopaFlags, io: Io): number {
+export const runRopaCommand = (path: string, flags: RopaFlags, io: Io): number =>
+  speaking(io, (spoken) => writeRopa(path, flags, io, spoken));
+
+function writeRopa(path: string, flags: RopaFlags, plain: Io, io: Io): number {
   const root = resolve(io.cwd, path);
   const config = loadConfig(root, {
     configPath: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
@@ -56,7 +62,7 @@ export function runRopaCommand(path: string, flags: RopaFlags, io: Io): number {
     if (existsSync(ropaPath)) {
       throw new StonekeepError('CONFIG', `${shown(ropaPath)} already exists; edit it instead`);
     }
-    writeFileSync(ropaPath, ropaTemplate(datamap, language ?? 'en'));
+    writeFileAtomic(ropaPath, ropaTemplate(datamap, language ?? 'en'));
     io.stdout(
       `Wrote ${shown(ropaPath)}. Split the TODO activity into real processing activities, then run \`stonekeep ropa\`.\n`,
     );
@@ -80,13 +86,14 @@ export function runRopaCommand(path: string, flags: RopaFlags, io: Io): number {
 
   if (flags.out !== undefined) {
     const outPath = resolve(io.cwd, flags.out);
-    writeFileSync(outPath, output);
+    writeFileAtomic(outPath, output);
     io.stdout(
       `Wrote ${shown(outPath)}: ${ropa.activities.length} processing activit${ropa.activities.length === 1 ? 'y' : 'ies'}, ${ropa.issues.length} open point${ropa.issues.length === 1 ? '' : 's'}\n`,
     );
   } else {
-    io.stdout(output);
+    plain.stdout(output);
   }
+  noteOpenQuestions(config, io, language ?? ropa.language);
   for (const issue of ropa.issues) io.stderr(`warning: ${issue.message}\n`);
   return flags.strict && ropa.issues.length > 0 ? 1 : 0;
 }

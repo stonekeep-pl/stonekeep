@@ -1,0 +1,134 @@
+// The four states of a field must be told apart on the screen and in JSON: probable, confirmed by a
+// person, to be looked at, not checked.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { main } from '../src/index.js';
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'stonekeep-text-'));
+  const files: Record<string, string> = {
+    'db/a.sql': `CREATE TABLE klienci (
+  id int,
+  pesel char(11),
+  miasto text,
+  uwagi text,
+  nr_szafki_x text,
+  ksywka_psa text
+);`,
+    'app/migrations/0001_initial.py': 'migrations.CreateModel(name="Pacjent")\n',
+    'stonekeep.config.json': JSON.stringify({
+      overrides: { 'klienci.ksywka_psa': { category: 'other' } },
+    }),
+  };
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  }
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function run(...argv: string[]) {
+  let out = '';
+  let err = '';
+  const code = await main(argv, {
+    stdout: (t) => (out += t),
+    stderr: (t) => (err += t),
+    cwd: dir,
+    env: {},
+  });
+  return { code, out, err };
+}
+
+describe('scan', () => {
+  it('says in Polish what is probable, confirmed, open and not checked', async () => {
+    const { code, out } = await run('scan', '--lang', 'pl');
+    expect(code).toBe(0);
+    expect(out).toContain('w nazwie jest „pesel”');
+    expect(out).toContain('w nazwie jest „miasto”, a tabela dotyczy ludzi');
+    expect(out).toContain('numery urzędowe i dokumentów');
+    expect(out).toContain('Prawdopodobne: 2.');
+    expect(out).toContain('Potwierdzone przez człowieka: 1');
+    expect(out).toMatch(/Sprawdź sam: 2 pola/);
+    expect(out).toMatch(/klienci\.uwagi {2}db\/a\.sql:5 {2}wolny tekst/);
+    expect(out).toMatch(/klienci\.nr_szafki_x {2}db\/a\.sql:6 {2}/);
+    expect(out).toContain('Nie sprawdzono: 1.');
+    expect(out).toContain(
+      'app/migrations/0001_initial.py  schemat Django: tej postaci Stonekeep nie czyta',
+    );
+    // nothing on this screen is left in English
+    expect(out).not.toMatch(/\b(the|field|schema|found|files|wrote)\b/i);
+    expect(out).toContain('To nie dowód');
+  });
+
+  it('says the same in English by default', async () => {
+    const { out } = await run('scan');
+    expect(out).toContain('its name says "pesel"');
+    expect(out).toContain('Probable: 2.');
+    expect(out).toContain('Confirmed by a person: 1');
+    expect(out).toContain('Look yourself: 2 fields');
+    expect(out).toContain('Not checked: 1 place');
+  });
+
+  it('keeps free text and unknown names out of the findings and out of the map', async () => {
+    const { out } = await run('scan', '--json');
+    const json = JSON.parse(out) as {
+      fields: { id: string; rule: string }[];
+      reasons: Record<string, { by: string; words: string[] }>;
+      toCheck: { id: string; why: string }[];
+      notChecked: { file: string }[];
+    };
+    expect(json.fields.map((f) => f.id)).toEqual([
+      'klienci.ksywka_psa',
+      'klienci.miasto',
+      'klienci.pesel',
+    ]);
+    expect(json.reasons['klienci.pesel']).toMatchObject({ by: 'name', words: ['pesel'] });
+    expect(json.toCheck.map((f) => [f.id, f.why])).toEqual([
+      ['klienci.nr_szafki_x', 'unrecognised'],
+      ['klienci.uwagi', 'free_text'],
+    ]);
+    expect(json.notChecked).toHaveLength(1);
+    const map = readFileSync(join(dir, 'stonekeep-datamap.json'), 'utf8');
+    expect(map).not.toMatch(/uwagi|szafki|reason/);
+  });
+
+  it('refuses an unknown language', async () => {
+    expect((await run('scan', '--lang', 'de')).code).toBe(2);
+  });
+});
+
+describe('check', () => {
+  it('passes with open questions, and names them', async () => {
+    await run('scan');
+    const { code, out } = await run('check', '--lang', 'pl');
+    expect(code).toBe(0);
+    expect(out).toContain('OK    Stonekeep check');
+    expect(out).toContain('Sprawdź sam: 2 pola');
+    expect(out).toContain('Nie sprawdzono: 1.');
+  });
+
+  it('a decision of a person closes the question', async () => {
+    writeFileSync(
+      join(dir, 'stonekeep.config.json'),
+      JSON.stringify({
+        overrides: {
+          'klienci.ksywka_psa': { ignore: true },
+          'klienci.uwagi': { ignore: true },
+          'klienci.nr_szafki_x': { category: 'other' },
+        },
+      }),
+    );
+    await run('scan');
+    const json = JSON.parse((await run('check', '--format', 'json')).out) as {
+      ok: boolean;
+      toCheck: unknown[];
+    };
+    expect(json.ok).toBe(true);
+    expect(json.toCheck).toEqual([]);
+  });
+});

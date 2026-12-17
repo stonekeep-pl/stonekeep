@@ -106,6 +106,9 @@ export class FakeStripe extends FakeApi {
   paymentMethods: { id: string; customer: string | null; billing_details: { email: string } }[] =
     [];
   taxIds: { id: string; customer: string; value: string }[] = [];
+  subscriptions: { id: string; customer: string; status: string }[] = [];
+  charges: { id: string; customer: string; payment_intent: string | null }[] = [];
+  paymentIntents: { id: string; customer: string }[] = [];
 
   seed(): this {
     const alice: FakeCustomer = {
@@ -158,6 +161,11 @@ export class FakeStripe extends FakeApi {
     );
     this.taxIds.push({ id: 'txi_alice_vat', customer: alice.id, value: 'GB123456789' });
     return this;
+  }
+
+  /** Every object says which mode it belongs to. */
+  private shown(c: FakeCustomer): FakeCustomer & { livemode: boolean } {
+    return { ...c, livemode: this.validKey.includes('_live_') };
   }
 
   private authorized(request: Request): boolean {
@@ -240,14 +248,23 @@ export class FakeStripe extends FakeApi {
         const g = await guard(request);
         if (g.res) return g.res;
         const c = this.customers.get(String(params.id));
-        return c ? HttpResponse.json({ ...c }) : missing();
+        return c ? HttpResponse.json(this.shown(c)) : missing();
+      }),
+      http.get(`${b}/v1/account`, async ({ request }) => {
+        const { res } = await guard(request);
+        return res ?? HttpResponse.json({ id: 'acct_FakeShop', object: 'account' });
       }),
       http.get(`${b}/v1/customers`, async ({ request }) => {
         const g = await guard(request);
         if (g.res) return g.res;
         const email = g.url.searchParams.get('email');
         const all = [...this.customers.values()].filter((c) => email === null || c.email === email);
-        return HttpResponse.json(FakeStripe.list(all, g.url));
+        return HttpResponse.json(
+          FakeStripe.list(
+            all.map((c) => this.shown(c)),
+            g.url,
+          ),
+        );
       }),
       http.post(`${b}/v1/customers/:id`, async ({ request, params }) => {
         const g = await guard(request);
@@ -270,7 +287,7 @@ export class FakeStripe extends FakeApi {
             );
           }
         }
-        return HttpResponse.json({ ...c });
+        return HttpResponse.json(this.shown(c));
       }),
       http.get(`${b}/v1/invoices`, async ({ request }) => {
         const g = await guard(request);
@@ -283,6 +300,27 @@ export class FakeStripe extends FakeApi {
           ),
         );
       }),
+      ...(
+        [
+          ['subscriptions', () => this.subscriptions],
+          ['charges', () => this.charges],
+          ['payment_intents', () => this.paymentIntents],
+        ] as const
+      ).map(([path, all]) =>
+        http.get(`${b}/v1/${path}`, async ({ request }) => {
+          const g = await guard(request);
+          if (g.res) return g.res;
+          const customer = g.url.searchParams.get('customer');
+          // Without `status=all` Stripe leaves out the canceled subscriptions.
+          const everything = path !== 'subscriptions' || g.url.searchParams.get('status') === 'all';
+          const found = [...all()].filter(
+            (x) =>
+              x.customer === customer &&
+              (everything || !('status' in x) || x.status !== 'canceled'),
+          );
+          return HttpResponse.json(FakeStripe.list(found, g.url));
+        }),
+      ),
       http.post(`${b}/v1/payment_methods/:id/detach`, async ({ request, params }) => {
         const g = await guard(request);
         if (g.res) return g.res;

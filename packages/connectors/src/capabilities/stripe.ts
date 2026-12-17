@@ -1,0 +1,226 @@
+import type { PluginCapabilities } from '../capabilities.js';
+
+/**
+ * Stripe, as implemented in `plugins/stripe.ts`. `verified: 'mock'` means the local FakeStripe in
+ * `test/fakes.ts` only; it says nothing about how the real Stripe behaves.
+ * Docs read on 2026-12-15; pages not listed in `docs` were not read.
+ */
+export const stripeCapabilities: PluginCapabilities = {
+  version: 1,
+  labelPl: 'Stripe',
+  resources: [
+    {
+      resource: 'customer',
+      labelPl: 'Klient (obiekt Customer)',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Po identyfikatorze klienta (dokładnie) albo po e-mailu (filtr z rozróżnianiem wielkości liter).',
+        },
+        export: {
+          api: 'documented',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Dane klienta można pobrać z API, ale Stonekeep ich nie eksportuje.',
+        },
+        restrict: { api: 'not_documented', implemented: false, verified: 'none' },
+        erase: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Stonekeep nie usuwa klienta: czyści imię, e-mail, telefon, opis, adresy i metadane. Obiekt klienta zostaje w Stripe.',
+        },
+        confirm: {
+          api: 'documented',
+          implemented: false,
+          verified: 'none',
+          notePl:
+            'Po zapisie Stonekeep nie odczytuje klienta ponownie; opiera się na odpowiedzi 2xx.',
+        },
+      },
+    },
+    {
+      resource: 'other_customer',
+      labelPl: 'Inni klienci z tym samym adresem e-mail',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Stonekeep szuka ich i podaje, ilu ich jest. Nie zmienia ich, dopóki człowiek nie potwierdzi, że to ta sama osoba.',
+        },
+      },
+    },
+    {
+      resource: 'payment_method',
+      labelPl: 'Zapisane metody płatności',
+      operations: {
+        search: { api: 'documented', implemented: true, verified: 'mock' },
+        restrict: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Odłączenie od klienta: metoda nie nadaje się już do płatności, ale jej dane zostają u Stripe.',
+        },
+        erase: {
+          api: 'not_documented',
+          implemented: false,
+          verified: 'none',
+          notePl:
+            'Stripe nie opisuje usuwania metody płatności, tylko jej odłączenie. Stonekeep nie usuwa tych danych.',
+        },
+        confirm: { api: 'unknown', implemented: false, verified: 'none' },
+      },
+    },
+    {
+      resource: 'tax_id',
+      labelPl: 'Numery podatkowe klienta',
+      operations: {
+        search: { api: 'documented', implemented: true, verified: 'mock' },
+        erase: { api: 'documented', implemented: true, verified: 'mock' },
+        confirm: { api: 'unknown', implemented: false, verified: 'none' },
+      },
+    },
+    {
+      resource: 'invoice',
+      labelPl: 'Faktury',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Tylko liczone. Faktur się nie zmienia: są zachowywane jako dokumenty księgowe.',
+        },
+        export: { api: 'unknown', implemented: false, verified: 'none' },
+        erase: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Nie jest wykonywane. Zachowanie faktur to decyzja osoby odpowiedzialnej.',
+        },
+      },
+    },
+    {
+      resource: 'subscription',
+      labelPl: 'Subskrypcje',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Aktywna subskrypcja zatrzymuje usuwanie. Zakończone są tylko liczone.',
+        },
+        erase: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Stonekeep nie kończy subskrypcji za sklep: zrób to w panelu Stripe.',
+        },
+      },
+    },
+    {
+      resource: 'payment',
+      labelPl: 'Płatności i obciążenia przypisane do klienta',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Tylko liczone. Płatności się nie zmienia.',
+        },
+        export: { api: 'unknown', implemented: false, verified: 'none' },
+        erase: { api: 'unknown', implemented: false, verified: 'none' },
+      },
+    },
+    {
+      resource: 'guest_payment',
+      labelPl: 'Płatności gości (bez obiektu Customer)',
+      operations: {
+        search: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Brak klienta do wyszukania: Stonekeep takich płatności nie znajdzie.',
+        },
+        export: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Dokumentacja opisuje eksport gości w panelu Stripe.',
+        },
+        erase: { api: 'unknown', implemented: false, verified: 'none' },
+        manual: {
+          api: 'unknown',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Każdy raport wymienia je jako sprawę do sprawdzenia w panelu Stripe albo do zatwierdzenia.',
+        },
+      },
+    },
+    {
+      resource: 'live_data',
+      labelPl: 'Prawdziwe dane (tryb produkcyjny)',
+      operations: {
+        search: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Klucz testowy ich nie widzi, więc wniosek zostaje wtedy otwarty.',
+        },
+      },
+    },
+  ],
+  matching: [
+    {
+      field: 'customerId',
+      trust: 'exact',
+      notePl: 'Identyfikator klienta Stripe wskazuje jeden obiekt.',
+    },
+    {
+      field: 'email',
+      trust: 'probable',
+      notePl:
+        'Filtr po e-mailu rozróżnia wielkość liter i nie obejmuje płatności gości, więc wynik może być niepełny.',
+    },
+  ],
+  permissions: [
+    'Klucz tajny (sk_) albo ograniczony (rk_); klucze live wymagają allowLiveMode.',
+    'Klucz ograniczony: Customers (zapis), PaymentMethods (zapis), Tax IDs (zapis), Invoices, Subscriptions, Charges i PaymentIntents (odczyt). Zapis obejmuje odczyt. Nazwy zasobów w panelu Stripe mogą się różnić.',
+    'Próba na sucho i sprawdzenie klucza korzystają tylko z odczytu.',
+  ],
+  dryRun: 'reads_only',
+  docs: [
+    { url: 'https://docs.stripe.com/api/customers/list', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/customers/update', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/customers/delete', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/customers/object', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/payment_methods/detach', checkedOn: '2026-12-17' },
+    { url: 'https://docs.stripe.com/api/payment_methods/customer_list', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/payment_methods/object', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/customer_tax_ids/list', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/invoices/list', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/charges/list', checkedOn: '2026-12-17' },
+    { url: 'https://docs.stripe.com/api/payment_intents/list', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/api/customer_tax_ids/delete', checkedOn: '2026-12-17' },
+    { url: 'https://docs.stripe.com/api/subscriptions/list', checkedOn: '2026-12-17' },
+    { url: 'https://docs.stripe.com/payments/checkout/guest-customers', checkedOn: '2026-12-15' },
+    { url: 'https://docs.stripe.com/keys/restricted-api-keys', checkedOn: '2026-12-15' },
+  ],
+  limitsPl: [
+    'Wszystkie testy działają na lokalnej atrapie Stripe, nie na prawdziwym Stripe.',
+    'Klient nie jest usuwany, tylko anonimizowany; Stripe może zachować historię i dane w fakturach.',
+    'Pola „nazwa osoby” (individual_name) i „nazwa firmy” (business_name) klienta nie są czyszczone.',
+    'Płatności i obciążenia są tylko liczone. Płatności gości nie da się wyszukać po kliencie: trzeba je sprawdzić w panelu.',
+    'Inni klienci z tym samym adresem e-mail są wymieniani, ale bez potwierdzenia człowieka nie są zmieniani.',
+    'Stripe może mieć osobne narzędzie do redakcji danych; jego dokumentacji nie udało się odczytać, więc Stonekeep go nie używa.',
+    'Brak odczytu kontrolnego po zapisie.',
+  ],
+  gdprRole: 'to_be_assessed',
+};

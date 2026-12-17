@@ -1,0 +1,143 @@
+tekst,miejsce,powod,polecenie_dowodu,wersja,strona
+"Wymyślony sklep: dwie tabele, trzy pola z danymi osobowymi i folder .github.",terminal: opis projektu,"Odwiedzający musi wiedzieć, na czym działa nagranie, zanim skopiuje polecenie.","nagranie.json, krok scan-dry (3 pola), plikiPrzed",0.9.0,sprawdz-projekt
+dopiero przy kroku „check po dodaniu migracji”,"terminal: projekt, plik 002",Kiedy plik się pojawia.,"nagranie.json, krok check-fail",0.9.0,sprawdz-projekt
+"Sprawdza, czy w projekcie jest folder .github albo plik .gitlab-ci.yml.","terminal: init, czyta","Po tym wybiera, czy dopisać plik CI.","nagranie.json, krok init, init-gitlab, init-bez-ci",0.9.0,"home, sprawdz-projekt"
+.github/workflows/stonekeep.yml (tylko gdy jest folder .github),"terminal: init, zapisuje",Warunek zapisu pliku CI.,"nagranie.json, krok init, init-bez-ci",0.9.0,sprawdz-projekt
+Nie nadpisuje istniejących plików. Drugie uruchomienie pomija je i mówi o tym.,"terminal: init, nigdy","Odwiedzający boi się, że init zniszczy jego mapę.","nagranie.json, krok init-drugi",0.9.0,"home, sprawdz-projekt"
+"Plik kontroli, który dopisuje init, przy każdym uruchomieniu pobiera najnowszy pakiet z npm (npx --yes @stonekeep/cli check).","terminal: init, uwaga","Skutek, który właściciel repozytorium powinien znać przed zatwierdzeniem pliku.","nagranie.json, krok init; plik .github/workflows/stonekeep.yml w nagranie.json#workflow",0.9.0,sprawdz-projekt
+"Pliki zapisane albo pominięte, bo już były.","terminal: init, kody",Kod 0 init znaczy co innego niż kod 0 check.,"nagranie.json, krok init, init-drugi",0.9.0,sprawdz-projekt
+Błąd użycia lub konfiguracji (opis kodów z --help).,terminal: kody,"Odwiedzający widzi, że inne kody istnieją.","stonekeep --help, „Exit codes”",0.9.0,sprawdz-projekt
+Projekt z folderem .github,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok init",0.9.0,sprawdz-projekt
+"Przeczytał 1 plik. Sześć pól w tabelach, trzy z nich uznał za dane osobowe.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init, linia z „Przeskanowane pliki: 1. Pola w schematach: 6”",0.9.0,sprawdz-projekt
+Każda kategoria po jednym polu.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init, linia z „adresy i lokalizacja: 1”",0.9.0,sprawdz-projekt
+Mapa danych: lista pól z danymi osobowymi. Trafia do repozytorium.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init, linia z „+ stonekeep-datamap.json”",0.9.0,sprawdz-projekt
+Ustawienia i poprawki: wyłączenia oraz zmiany kategorii.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init, linia z „+ stonekeep.config.json”",0.9.0,sprawdz-projekt
+Szablon rejestru czynności z polami „TODO” do wypełnienia przez Ciebie.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init, linia z „+ stonekeep.ropa.yaml”",0.9.0,sprawdz-projekt
+Plik kontroli dla GitHub Actions.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init, linia z „+ .github/workflows/stonekeep.yml”",0.9.0,sprawdz-projekt
+Pierwsza rzecz dla człowieka: przejrzeć mapę.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init, linia z „1. Przejrzyj stonekeep-datamap.json”",0.9.0,sprawdz-projekt
+"Wynik zgaduje po nazwach pól, więc wymaga przeglądu.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init, linia z „Klasyfikacja jest heurystyczna”",0.9.0,sprawdz-projekt
+Projekt bez folderu .github,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok init-bez-ci",0.9.0,sprawdz-projekt
+"Bez folderu .github i pliku GitLab init nie dopisuje pliku CI i podaje, jak zrobić to później.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init-bez-ci, linia z „CI: nie wykryto GitHub ani GitLab”",0.9.0,sprawdz-projekt
+Projekt z plikiem .gitlab-ci.yml,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok init-gitlab",0.9.0,sprawdz-projekt
+W GitLabie init niczego nie zmienia w pliku CI. Zadanie wklejasz sam.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init-gitlab, linia z „GitLab: dodaj do .gitlab-ci.yml”",0.9.0,sprawdz-projekt
+Drugie uruchomienie w tym samym projekcie,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok init-drugi",0.9.0,sprawdz-projekt
+"Znak „=” znaczy: plik był, więc pominięty.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok init-drugi, linia z „= stonekeep-datamap.json”",0.9.0,sprawdz-projekt
+"stonekeep-datamap.json, stonekeep.ropa.yaml i obecność pliku CI.","terminal: porady, czyta","Mówi, z czego powstają porady.","nagranie.json, krok porady-1, porady-2 (zmiana po wpisie PESEL)",0.9.0,"home, sprawdz-projekt"
+"Nic. Z flagą -o zapisze do pliku, którego nazwę podasz.","terminal: porady, zapisuje",Pliki przed i po są te same.,"nagranie.json, krok porady-1 (pliki)",0.9.0,"home, sprawdz-projekt"
+Porady zależą od mapy. Po wpisaniu users.pesel pojawia się osobna porada o numerach identyfikacyjnych.,"terminal: porady, uwaga","Pokazuje, że wpis w mapie zmienia to, co program doradza.","nagranie.json, krok porady-1 (2 porady), porady-2 (3 porady, w tym users.pesel)",0.9.0,sprawdz-projekt
+"Porady wypisane. Kod 0 nie znaczy, że wszystko jest w porządku.","terminal: porady, kody",Zapobiega czytaniu zera jako zgodności.,"nagranie.json, krok porady-1",0.9.0,sprawdz-projekt
+Tylko z flagą --strict i tylko przy poradzie o wysokiej wadze.,"terminal: porady, kody",Opis flagi z --help.,"stonekeep --help, „Options (porady)”",0.9.0,sprawdz-projekt
+Zaraz po init,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok porady-1",0.9.0,sprawdz-projekt
+Dwie porady dla tego projektu.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok porady-1, linia z „Porady RODO (2):”",0.9.0,sprawdz-projekt
+"Waga, tytuł. To ta część, którą musisz zrobić sam.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok porady-1, linia z „[ŚREDNI] Rejestr zawiera nieuzupełnione pola”",0.9.0,sprawdz-projekt
+Tyle „TODO” jest w stonekeep.ropa.yaml.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok porady-1, linia z „Pozycji do uzupełnienia: 10”",0.9.0,sprawdz-projekt
+"Artykuł, którego obowiązek porada pomaga wypełnić.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok porady-1, linia z „Podstawa: art. 30 ust. 1 RODO”",0.9.0,sprawdz-projekt
+Odnośniki do tekstów prawa. Program ich nie otwiera.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok porady-1, linia z „Teksty: https://eur-lex”",0.9.0,sprawdz-projekt
+Po wpisaniu users.pesel do mapy,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok porady-2",0.9.0,sprawdz-projekt
+"Trzy porady, bo mapa ma teraz PESEL.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok porady-2, linia z „Porady RODO (3):”",0.9.0,sprawdz-projekt
+"Nowa porada, z numerami artykułów 5, 32 i 87.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok porady-2, linia z „Przechowujesz numery identyfikacyjne”",0.9.0,sprawdz-projekt
+Porada wskazuje pole z mapy.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok porady-2, linia z „Pola: users.pesel”",0.9.0,sprawdz-projekt
+"Schematy w projekcie, stonekeep-datamap.json i stonekeep.config.json.","terminal: check, czyta",Z czego składa się porównanie.,"nagranie.json, krok check-fail",0.9.0,"home, sprawdz-projekt"
+Nic. Pliki przed i po są te same.,"terminal: check, zapisuje",Porównanie nie zmienia projektu.,"nagranie.json, krok check-fail (pliki)",0.9.0,"home, sprawdz-projekt"
+"Nie pyta o pola, które mają wpis w mapie. Zgłasza tylko pola bez wpisu.","terminal: check, nigdy","Wyjaśnia, czemu inne trzy pola nie pojawiają się w wyniku.","nagranie.json, krok check-ok-1",0.9.0,sprawdz-projekt
+"Nie zatrzymuje buildu sam. Zatrzymuje go dopiero krok CI, w którym check jest włączony.","terminal: check, nigdy",Poprawia „build staje” z obecnej strony (S142).,"site-claims.md, S142; nagranie.json, krok check-fail (kod 1)",0.9.0,"home, sprawdz-projekt"
+Każde wykryte pole ma wpis w mapie.,"terminal: check, kody",Znaczenie kodu 0.,"nagranie.json, krok check-ok-1",0.9.0,sprawdz-projekt
+Jest pole z danymi osobowymi bez wpisu w mapie. W CI krok się nie powiedzie.,"terminal: check, kody",Znaczenie kodu 1.,"nagranie.json, krok check-fail",0.9.0,sprawdz-projekt
+"Błąd użycia lub konfiguracji, np. brak mapy. Kontrola nie rozstrzyga niczego.","terminal: check, kody",Znaczenie kodu 2.,"nagranie.json, krok check-bez-mapy",0.9.0,sprawdz-projekt
+"Czysty projekt, zaraz po init",terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok check-ok-1",0.9.0,sprawdz-projekt
+Wykrył 3 pola z danymi osobowymi i wszystkie są w mapie.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-ok-1, linia z „OK    Stonekeep check: 3 personal data fields”",0.9.0,sprawdz-projekt
+Po dodaniu migracji 002_pesel.sql,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok check-fail",0.9.0,sprawdz-projekt
+Jedno pole z danymi osobowymi nie ma wpisu w mapie.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-fail, linia z „FAIL  Stonekeep check: 1 unmapped”",0.9.0,sprawdz-projekt
+"Kategoria, pole, plik i wiersz, reguła i pewność (0,97).",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-fail, linia z „government_id  users.pesel”",0.9.0,sprawdz-projekt
+Dwie drogi wyjścia. Wybiera człowiek.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-fail, linia z „To resolve, either:”",0.9.0,sprawdz-projekt
+Pierwsza: zapisać pole w mapie. Różnicę zobaczy osoba przeglądająca kod.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-fail, linia z „run `stonekeep scan`”",0.9.0,sprawdz-projekt
+"Druga: wpis w stonekeep.config.json, jeśli to nie dane osobowe.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-fail, linia z „add an entry under ""overrides""”",0.9.0,sprawdz-projekt
+To samo w GitHub Actions (--format github),terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok check-fail-github",0.9.0,sprawdz-projekt
+Adnotacja przy linii z nowym polem. Tak widzi to GitHub.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-fail-github, linia z „::error file=migrations/002_pesel.sql,line=1”",0.9.0,sprawdz-projekt
+"Przed init, gdy nie ma mapy",terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok check-bez-mapy",0.9.0,sprawdz-projekt
+Kod 2: brak mapy. To nie jest wynik kontroli.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-bez-mapy, linia z „Datamap not found”",0.9.0,sprawdz-projekt
+"Program mówi, co zrobić najpierw.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-bez-mapy, linia z „Run `stonekeep scan`”",0.9.0,sprawdz-projekt
+Po poprawce 1: pole zapisane w mapie,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok check-ok-2",0.9.0,sprawdz-projekt
+"Cztery pola, wszystkie w mapie.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-ok-2, linia z „4 personal data fields”",0.9.0,sprawdz-projekt
+Po poprawce 2: migracja z PESEL usunięta,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok check-ok-cofnij",0.9.0,sprawdz-projekt
+"Pole zniknęło z kodu, więc kontrola znów przechodzi.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-ok-cofnij, linia z „3 personal data fields”",0.9.0,sprawdz-projekt
+Pole o neutralnej nazwie „uwagi”,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok check-neutralna-nazwa",0.9.0,sprawdz-projekt
+"Nowa kolumna „uwagi” nie została wykryta, więc kontrola przechodzi. Dlatego mapę przegląda człowiek.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok check-neutralna-nazwa, linia z „3 personal data fields”",0.9.0,sprawdz-projekt
+"Schematy w projekcie i stonekeep.config.json, jeśli jest.","terminal: scan, czyta",Z czego składa się skan.,"nagranie.json, krok scan-fix",0.9.0,sprawdz-projekt
+Nic. Pliki przed i po są te same.,"terminal: scan --dry-run, zapisuje",Dowód z nagrania.,"nagranie.json, krok scan-dry (pliki)",0.9.0,"home, sprawdz-projekt"
+"Skan się udał. Kod 0 nie mówi, że pola są w mapie: to sprawdza check.","terminal: scan, kody",Rozróżnia scan od check.,"nagranie.json, krok scan-dry",0.9.0,sprawdz-projekt
+Projekt przed init,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok scan-dry",0.9.0,sprawdz-projekt
+"Przeczytał 1 plik, znalazł 6 pól, a 3 uznał za dane osobowe.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok scan-dry, linia z „Stonekeep scan: 1 files, 6 schema fields”",0.9.0,sprawdz-projekt
+"Kategoria, pole, miejsce w kodzie, reguła i pewność (0,85).",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok scan-dry, linia z „location  orders.delivery_address”",0.9.0,sprawdz-projekt
+Nic nie zapisano.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok scan-dry, linia z „Dry run: datamap not written.”",0.9.0,sprawdz-projekt
+"Wynik zgaduje po nazwach, więc wymaga przeglądu.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok scan-dry, linia z „Note: classification is heuristic”",0.9.0,sprawdz-projekt
+Nie zatwierdza zmiany w git. Różnicę w mapie zatwierdzasz Ty w pull requeście.,"terminal: scan, nigdy",Człowiek zostaje decydującym.,"nagranie.json, krok scan-fix (pliki: tylko mapa)",0.9.0,sprawdz-projekt
+Mapa zapisana.,"terminal: scan, kody",Znaczenie kodu 0.,"nagranie.json, krok scan-fix",0.9.0,sprawdz-projekt
+Po dodaniu migracji z PESEL,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok scan-fix",0.9.0,sprawdz-projekt
+"Plików 2, pól 7, z danymi osobowymi 4. Przybyło users.pesel.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok scan-fix, linia z „Stonekeep scan: 2 files, 7 schema fields, 4 personal”",0.9.0,sprawdz-projekt
+Nowy wiersz w mapie.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok scan-fix, linia z „government_id  users.pesel”",0.9.0,sprawdz-projekt
+"To jedyny plik, który polecenie zmienia.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok scan-fix, linia z „Wrote stonekeep-datamap.json”",0.9.0,sprawdz-projekt
+stonekeep-datamap.json i stonekeep.ropa.yaml.,"terminal: dokumenty, czyta",Z czego składają się dokumenty.,"nagranie.json, krok dokumenty",0.9.0,sprawdz-projekt
+12 plików w folderze rodo/.,"terminal: dokumenty, zapisuje",Liczba z nagrania.,"nagranie.json, krok dokumenty (pliki)",0.9.0,sprawdz-projekt
+Nie nadpisuje istniejących plików bez flagi --force.,"terminal: dokumenty, nigdy",Odwiedzający boi się o swoje poprawki.,"nagranie.json, krok dokumenty-drugi",0.9.0,sprawdz-projekt
+Pliki zapisane. Pola [UZUPEŁNIJ: …] wypełnia człowiek.,"terminal: dokumenty, kody",Znaczenie kodu 0.,"nagranie.json, krok dokumenty",0.9.0,sprawdz-projekt
+Po wpisaniu PESEL do mapy,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok ropa",0.9.0,sprawdz-projekt
+Szkic klauzuli informacyjnej (art. 13).,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok dokumenty, linia z „+ rodo/klauzula-informacyjna.md”",0.9.0,sprawdz-projekt
+Procedura na wypadek naruszenia.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok dokumenty, linia z „+ rodo/procedura-naruszen.md”",0.9.0,sprawdz-projekt
+Wewnętrzny rejestr naruszeń do ręcznego prowadzenia.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok dokumenty, linia z „+ rodo/rejestr-naruszen.md”",0.9.0,sprawdz-projekt
+Tyle miejsc oznaczonych [UZUPEŁNIJ] zostaje dla człowieka.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok dokumenty, linia z „Pól do uzupełnienia: 65”",0.9.0,sprawdz-projekt
+"To wzory, nie porada.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok dokumenty, linia z „Wzory nie stanowią porady prawnej”",0.9.0,sprawdz-projekt
+Drugie uruchomienie,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok dokumenty-drugi",0.9.0,"home, sprawdz-projekt"
+Żaden plik nie został nadpisany.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok dokumenty-drugi, linia z „Plików: 0 z 12”",0.9.0,sprawdz-projekt
+stonekeep.ropa.yaml i stonekeep-datamap.json.,"terminal: ropa, czyta",Z czego składa się rejestr.,"nagranie.json, krok ropa",0.9.0,sprawdz-projekt
+Rejestr zapisany. Pola „TODO” zostają w pliku.,"terminal: ropa, kody",Znaczenie kodu 0.,"nagranie.json, krok ropa",0.9.0,sprawdz-projekt
+"Zapisał plik z rejestrem. Pola z mapy stoją w załączniku, pod kategoriami.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok ropa, linia z „Wrote rejestr-czynnosci.md”",0.9.0,sprawdz-projekt
+"To zapis prawdziwego uruchomienia wersji 0.9.0 na wymyślonym projekcie, a nie terminal na żywo.",terminal: podpis nad wyjściem,Zasada rzetelności: odwiedzający nie może uznać nagrania za żywy program.,"nagranie.json, krok wszystkie; node nagraj.mjs",0.9.0,home
+Bazę z STONEKEEP_DATABASE_URL i klucz osoby ze zmiennej KLIENT.,"terminal: delete, czyta",Klucz osoby nie trafia do historii powłoki.,"nagranie.json, krok delete-plan",0.9.0,sprawdz-projekt
+Nic. W bazie po planie stan jest ten sam.,"terminal: delete (plan), zapisuje",Porównanie stanu bazy przed i po planach.,"nagranie.json, krok delete-plan; nagranie.json#bazaStan",0.9.0,sprawdz-projekt
+Nie wypisuje klucza osoby: w wyjściu stoi „key not shown”.,"terminal: delete, nigdy",Cytat z wyjścia.,"nagranie.json, krok delete-plan",0.9.0,sprawdz-projekt
+Plan gotowy albo usunięcie zakończone. Plan nie zmienia danych.,"terminal: delete, kody",Znaczenie kodu 0.,"nagranie.json, krok delete-plan",0.9.0,sprawdz-projekt
+Część usług się nie udała. Szczegóły są w wyjściu.,"terminal: delete, kody",Opis kodu 3 z --help.,"stonekeep --help, „Exit codes”",0.9.0,sprawdz-projekt
+Bez reguły zachowania,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok delete-plan",0.9.0,sprawdz-projekt
+"Zamówienie zostanie usunięte razem z osobą. Program nie wie, że ma zostać.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok delete-plan, linia z „delete     orders”",0.9.0,sprawdz-projekt
+"Wiersz osoby, a w nim e-mail, imię i nazwisko i PESEL, zostanie usunięty.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok delete-plan, linia z „delete     users”",0.9.0,sprawdz-projekt
+Plan. Dane są nietknięte.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok delete-plan, linia z „DRY RUN: nothing was changed”",0.9.0,sprawdz-projekt
+"Z regułą, którą zapisał człowiek",terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok delete-plan-regula",0.9.0,sprawdz-projekt
+"Zamówienie zostaje, ale kolumny user_id i delivery_address będą wyczyszczone.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok delete-plan-regula, linia z „retain     orders”",0.9.0,sprawdz-projekt
+Powód wpisał właściciel sklepu w konfiguracji. Program go nie ocenia.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok delete-plan-regula, linia z „(Zamówienie zostaje jako dowód sprzedaży”",0.9.0,sprawdz-projekt
+Z flagą --apply i regułą,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok delete-apply",0.9.0,sprawdz-projekt
+"Dwa wiersze: osoba usunięta, zamówienie oczyszczone. Jedna transakcja w PostgreSQL.",terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok delete-apply, linia z „Done: 2 rows affected in one transaction.”",0.9.0,sprawdz-projekt
+Bazę z STONEKEEP_DATABASE_URL i klucz osoby ze zmiennej KLIENT.,"terminal: export, czyta",Z czego składa się kopia.,"nagranie.json, krok export",0.9.0,sprawdz-projekt
+Nie pyta usług zewnętrznych: w nagraniu 0 prób połączenia poza bazą.,"terminal: export, nigdy",Straż.,"nagranie.json, krok export (probyPolaczenOutside=0)",0.9.0,sprawdz-projekt
+Kopia zapisana.,"terminal: export, kody",Znaczenie kodu 0.,"nagranie.json, krok export",0.9.0,sprawdz-projekt
+Osoba 1 z bazy przykładowej,terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok export",0.9.0,sprawdz-projekt
+Jeden wiersz z tabeli users.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok export, linia z „users   1 row”",0.9.0,sprawdz-projekt
+Jeden wiersz z tabeli orders.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok export, linia z „orders  1 row”",0.9.0,sprawdz-projekt
+Plik z sumą kontrolną SHA-256.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok export, linia z „Wrote kopia.zip”",0.9.0,sprawdz-projekt
+Archiwum zawiera dane osoby. Przekaż je bezpiecznie i usuń lokalne kopie.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok export, linia z „The archive contains the subject”",0.9.0,sprawdz-projekt
+Bazę (liczy wiersze) i mapę danych. Tabele i chwilę stwierdzenia podajesz Ty.,"terminal: breach, czyta",Z czego składa się zakres.,"nagranie.json, krok breach",0.9.0,sprawdz-projekt
+"Bez --discovered termin liczy się od chwili uruchomienia polecenia, nie od naruszenia. Bez --lang pl szkic jest po angielsku.","terminal: breach, uwaga","Dwa domyślne ustawienia, które psują szkic.","stonekeep --help, „Options (breach)”",0.9.0,sprawdz-projekt
+"Szkic zapisany. Nie znaczy, że zgłoszenie jest wymagane ani wysłane.","terminal: breach, kody",Znaczenie kodu 0.,"nagranie.json, krok breach",0.9.0,sprawdz-projekt
+"Tabela users, 4160 osób (baza przykładowa)",terminal: scenariusz,Podpis wariantu.,"nagranie.json, krok breach",0.9.0,sprawdz-projekt
+Podsumowanie po angielsku. Szkic w pliku jest po polsku.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok breach, linia z „Wrote zgloszenie-uodo.md”",0.9.0,sprawdz-projekt
+Orientacyjna ocena ryzyka z kategorii danych. Decyzję podejmuje człowiek.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok breach, linia z „risk high”",0.9.0,sprawdz-projekt
+Termin: 72 godziny od podanej chwili. 10:05 w Polsce zimą to 09:05 UTC.,terminal: objaśnienia po linii,Objaśnienie jednej linii zapisanego wyjścia.,"nagranie.json, krok breach, linia z „Notify the supervisory authority by 2026-12-19T09:05:00.000Z”",0.9.0,sprawdz-projekt
+W 0.9.0 ślad po usunięciu osoby to tylko wyjście w terminalu. Zapisz je sam.,"ścieżka pola: Zostaw ślad, co zostaje",delete --apply nie zapisał żadnego pliku. Raport jest w następnej wersji.,"nagranie.json, krok delete-apply (pliki bez zmian)",0.9.0,home
+"Wiersz zamówienia bez imienia i adresu. Jak długo i na jakiej podstawie, decyduje właściciel.","ścieżka pola: Wykonaj, co zostaje",Stan bazy po --apply.,"nagranie.json, krok delete-apply; bazaStan",0.9.0,home
+Pakiet @stonekeep/cli,granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+Rejestr npm,granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+Zapytania SQL,granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+Twoja baza PostgreSQL,granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+Dane jednej osoby (do planu lub eksportu),granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+Twój komputer,granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+Polecenia usunięcia i anonimizacji,granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+Twoja baza i usługi,granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+"Nazwy tabel, kolumn i typów oraz kategorie z mapy",granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+Dostawca modelu (Anthropic),granica: przepływ,"Opis kierunku, danych i miejsca przeznaczenia.","strona, sekcja „Co zostaje u Ciebie”",0.9.0,home
+"Plik .github/workflows/stonekeep.yml, który zapisuje init","polecenia: init, rozwijany plik","Odwiedzający widzi, co dokładnie trafi do repozytorium.","nagranie.json, krok init, pliki po",0.9.0,sprawdz-projekt
+Projekt przykładowy i jak go odtworzyć,polecenia: rozwijany projekt,Nagranie jest na wymyślonym projekcie; tu jest jego treść i skrypt.,"nagranie.json, krok scan-dry; test odtworzenia w test/dol.test.mjs",0.9.0,sprawdz-projekt
+Ze szkicu zgłoszenia,naruszenie: prawa kolumna,Podpis jednej linii z prawdziwego szkicu zgłoszenia.,"nagranie.json, zgloszenie (krok breach)",0.9.0,home
+Skrót wyjścia polecenia,polecenia: podpis nagrania na płycie,Nagranie jest skrócone do kilku linii; odwiedzający musi to wiedzieć.,"nagranie.json, kroki init, porady-1, check-fail (pierwsze linie)",0.9.0,home
+Nie łączy się z siecią.,"terminal: nigdy (porady, init, scan, dokumenty, ropa)","Odwiedzający musi wiedzieć, że polecenie nie wysyła danych; zapis straży sieci zostaje w danych jako dowód.","nagranie.json, straż sieci: 0 prób połączenia poza komputerem",0.9.0,"home, sprawdz-projekt"
+Nie łączy się z siecią ani z bazą.,"terminal: check, nigdy","Odwiedzający musi wiedzieć, że polecenie nie wysyła danych; zapis straży sieci zostaje w danych jako dowód.","nagranie.json, straż sieci: 0 prób połączenia poza komputerem",0.9.0,"home, sprawdz-projekt"
+"Usuwania i eksportu z wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne: poprawiamy je w następnej wersji. Skan i kontrola nie dotykają bazy.",kto co robi: Baza PostgreSQL; polecenie delete,"Opublikowana wersja 0.9.0 przy delete --apply i export może dotknąć wierszy innych osób (ataki na 0.9.0, 17.12.2026).","GitHub Security Advisory dla 0.9.0",0.9.0,"home, sprawdz-projekt"

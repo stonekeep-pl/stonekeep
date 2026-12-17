@@ -6,12 +6,21 @@ export {
   type GuardFinding,
 } from './guard.js';
 export { buildSchemaMetadata, type MetadataInput, type SchemaMetadata } from './metadata.js';
+export {
+  NameAliases,
+  aliasNames,
+  restoreProposal,
+  suggestSensitiveNames,
+  type AliasedMetadata,
+} from './aliases.js';
+export { previewBlocked, previewSend, renderPreviewPl, type SendPreview } from './preview.js';
 export { ProposalSchema, type Proposal } from './proposal.js';
 export { SYSTEM_PROMPT, buildPrompt } from './prompt.js';
 export {
   DEFAULT_MODEL,
   GuardedProvider,
   createAnthropicProvider,
+  loadAnthropicSdk,
   type AnthropicProviderOptions,
   type PromptPayload,
   type ProposalProvider,

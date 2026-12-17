@@ -4,6 +4,10 @@
 //   {{a.b}}                         the config value, HTML-escaped ('' when missing)
 //   <!--if:a.b--> ... <!--/if:a.b-->  kept only when the config value is non-empty
 //   <!--jsonld-->                   replaced with the page's JSON-LD (Organization, software, FAQ)
+import { raportPrzykladowy } from './strony/raport.mjs';
+import { STRONY, oryginal } from './strony/oryginal.mjs';
+import { naglowek, stopka, styl } from './strony/wspolne.mjs';
+import { fuga } from './strony/kamien.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
@@ -51,7 +55,7 @@ function jsonLd(html, cfg) {
     name: cfg.company?.name || 'Stonekeep',
     brand: 'Stonekeep',
     url,
-    logo: url ? `${url}icon-512.png` : undefined,
+    logo: url ? `${url}znak-512.png` : undefined,
     email: cfg.contactEmail || undefined,
     taxID: cfg.company?.nip || undefined,
     sameAs: [cfg.links?.github, cfg.founder?.linkedin].filter(present),
@@ -63,7 +67,7 @@ function jsonLd(html, cfg) {
     operatingSystem: 'Windows, macOS, Linux (Node.js 20+)',
     inLanguage: 'pl',
     description:
-      'Narzędzie RODO dla małych zespołów i programistów: skanuje kod w poszukiwaniu danych osobowych, obsługuje wnioski osób, pomaga zgłosić wyciek do UODO w 72 godziny i przygotowuje dokumenty po polsku.',
+      'Otwarte narzędzie wiersza poleceń: porównuje schematy w kodzie z mapą danych osobowych. Nowe pole bez wpisu w mapie nie przejdzie kontroli. Usuwa i eksportuje dane jednej osoby w PostgreSQL i przygotowuje szkice dokumentów RODO po polsku.',
     license: 'https://www.apache.org/licenses/LICENSE-2.0',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'PLN' },
     url,
@@ -86,6 +90,74 @@ function jsonLd(html, cfg) {
   return `<script type="application/ld+json">${json.replace(/</g, '\\u003c')}</script>`;
 }
 
+/** Polish typesetting: a one-letter word never ends a line. */
+const spojniki = (html) =>
+  html.replace(/<(p|h2|h3|li|dd|td|summary)[ >][^]*?<\/\1>/g, (x) =>
+    x.replace(/(^|[\s>(])([aiouwzAIOUWZ])\s+(?=[^<\s])/g, '$1$2\u00a0'),
+  );
+
+/** Pages of the site. The example report is written from the data of the demo, the rest are templates. */
+export const pages = [
+  'index.html',
+  'raport-przykladowy.html',
+  'sprawdz-projekt.html',
+  'start.html',
+  'polityka-prywatnosci.html',
+  ...Object.keys(STRONY),
+];
+export function template(root, page) {
+  if (STRONY[page])
+    return oryginal(
+      page,
+      JSON.parse(readFileSync(join(root, 'przyklad', 'raport', 'raport-dla-klienta.json'), 'utf8')).client,
+    );
+  if (page === 'raport-przykladowy.html')
+    return raportPrzykladowy(
+      JSON.parse(readFileSync(join(root, 'przyklad', 'raport', 'raport-dla-klienta.json'), 'utf8')),
+    );
+  // D (dol/ATRYBUTY.md): <!--dol:NAZWA--> becomes the ready fragment of the lower page
+  return mono(readFileSync(join(root, page), 'utf8').replace(/<!--dol:([\w-]+)-->/g, (_, n) =>
+    fragment(root, n),
+  )
+    // the parts that the light pages share (strony/wspolne.mjs, strony/kamien.mjs)
+    .replace('<!--strony:styl-->', () => styl(page === 'start.html' ? 'start' : 'sprawdz'))
+    .replace('<!--strony:naglowek-->', () => naglowek())
+    .replace('<!--strony:stopka-->', () => stopka())
+    .replace(/<!--strony:fuga(?::(\d))?-->/g, (_, n) => fuga(Number(n ?? 0))));
+}
+
+// Flags such as --help or --apply outside code/pre are set as code (mono, ligatures off): in Jost the two hyphens become a dash.
+function mono(s) {
+  s = s.replace(/cee-government-id/g, '<span class="nb">cee-government-id</span>');
+  return s
+    .split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>)/)
+    .map((part) => (part.startsWith('<') ? part : part.replace(/(^|[\s(\u00a0])(--[a-z][a-z-]*)/g, '$1<code>$2</code>')))
+    .join('');
+}
+
+// Lower-page fragments (dol/dane/fragmenty) as they stand on the page. Editorial decisions, not changes of the product text:
+//  - granica-*: the evidence lines ("Dowód: ...") and the duplicate "Nic nie przekracza granicy." stay in the claims file;
+//    "--offline" is set as code (mono).
+//  - kto-co: the three sentences are the approved ones of the table; the arrow notes ("A → B: ...") are left out.
+function fragment(root, n) {
+  let s = readFileSync(join(root, 'dol', 'dane', 'fragmenty', `${n}.html`), 'utf8');
+  if (n.startsWith('granica-'))
+    s = s.replace(/<p class="(?:dowod|nic)">.*?<\/p>\s*/gs, '').replace(/(\bz[ \u00a0])(--offline)\b(?![^<]*<\/code>)/g, '$1<code>$2</code>');
+  if (n === 'naruszenie-wybor') {
+    // default is 10:05 "Stwierdzone" (as in the key frame); the hour in mono, the name of the event in Jost with a capital letter
+    s = s.replace(' checked', '').replace('value="stwierdzone"', 'value="stwierdzone" checked');
+    s = s.replace(/<span>(\d\d:\d\d) (\p{L}+)<\/span>/gu, (_, t, w) => `<span><time>${t}</time><span class="nazwa">${w[0].toUpperCase()}${w.slice(1)}</span></span>`);
+  }
+  if (n === 'kto-co') {
+    // labels of the levels as in the key frame (coordinator): the table keeps its own headings for the no-JS copy
+    s = s.replace('<b>Automatycznie</b>', '<b>Program robi sam</b>').replace('<b>Z udziałem człowieka</b>', '<b>Decyduje człowiek</b>');
+    s = s.replace(/<ul class="lacza">.*?<\/ul>\s*/gs, '');
+    s = s.replace('Kontrola porównuje schematy z mapą i kończy się kodem 1. W CI to zatrzymuje build.', 'Kontrola porównuje schematy z mapą i nie przepuszcza pola bez wpisu');
+    s = s.replace('Liczba rekordów i osób we wskazanych tabelach, orientacyjna ocena ryzyka z kategorii danych i szkic zgłoszenia', 'Liczba rekordów i osób we wskazanych tabelach, szkic zgłoszenia');
+  }
+  return s;
+}
+
 export function render(html, cfg) {
   // innermost first, so nested blocks with different keys work
   let prev;
@@ -94,8 +166,18 @@ export function render(html, cfg) {
     html = html.replace(/<!--if:([\w.]+)-->([\s\S]*?)<!--\/if:\1-->/g, (_, key, body) =>
       present(get(cfg, key)) ? body : '',
     );
+    html = html.replace(/<!--ifnot:([\w.]+)-->([\s\S]*?)<!--\/ifnot:\1-->/g, (_, key, body) =>
+      present(get(cfg, key)) ? '' : body,
+    );
   } while (html !== prev);
+  html = spojniki(html);
   if (html.includes('<!--jsonld-->')) html = html.replace('<!--jsonld-->', jsonLd(html, cfg));
+  // {{raw:key}}: for use inside a JSON string in the page (quotes and < escaped, no HTML escaping)
+  html = html.replace(/\{\{raw:([\w.]+)\}\}/g, (_, key) =>
+    JSON.stringify(String(get(cfg, key) ?? ''))
+      .slice(1, -1)
+      .replace(/</g, '\\u003c'),
+  );
   return html.replace(/\{\{([\w.]+)\}\}/g, (_, key) => {
     const v = get(cfg, key);
     return present(v) ? esc(v) : '';

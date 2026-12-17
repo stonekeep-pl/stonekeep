@@ -27,6 +27,8 @@ like this:
 }
 ```
 
+Besides regular expressions, a match can ask for words in any order. See [Words](#words).
+
 | Field              | Meaning                                                                                          |
 | ------------------ | ------------------------------------------------------------------------------------------------ |
 | `ignore`           | Patterns. A name that matches one is never classified by name (it can still match by `format`)   |
@@ -69,10 +71,45 @@ model they sit in settles it. `users.name` is a person's name, `products.name` i
 
 A rules file without `entityHints` classifies by field name alone.
 
+## Words
+
+The built-in rules read a name as words with meanings. The section `words.forms` maps a concept to its
+spellings; `stem~` also takes the Polish endings:
+
+```json
+"words": {
+  "forms": { "number": "nr num no numer~", "phone": "phone tel telefon~" },
+  "person": { "pl": "klient~ pacjent~", "en": "customer customers" }
+},
+"rules": [
+  { "id": "phone", "category": "contact", "match": [{ "words": ["phone"], "confidence": 0.92 }] }
+]
+```
+
+So `nrTelKlienta`, `telefon_nr`, `PHONENUMBER` and `numertelefonu` need one rule. A cut word is taken when
+it can be only one known word, and one letter may be missing or swapped in a long word.
+
+| Field of a match | Meaning                                                                         |
+| ---------------- | ------------------------------------------------------------------------------- |
+| `words`          | Every entry needs a word of its own. `a\|b` means either concept                |
+| `alone`          | No other meaningful word may stand in the name                                  |
+| `head`           | The word is what the column is, not what it belongs to: `lekarz_prowadzacy`     |
+| `not`            | Concepts that give the name another meaning (`dowod` with `zakup` is a receipt) |
+| `type`, `table`  | Only for this coarse type, or only when the table name holds this concept       |
+
+The other words of the name count too. `never` and `neverAfter` list words that make a field say something
+_about_ the data (`email_count`). With `doubts` a rule is dropped when the name also speaks of a `thing`, a
+`company`, something `technical` or a `reference`; `tableDoubts` does the same for the table. `catalog`,
+`about` and `dictionary` describe tables. `freeText` and `system` decide what `scan` asks you to look at.
+
+A rules file without `words` works as before.
+
 ## Built-in categories
 
 `contact`, `identity`, `government_id`, `financial`, `location`, `online_identifier`, `demographic`,
-`special_category`, `health`, `credential`.
+`special_category`, `health`, `credential`, `other` (personal data without a category of its own, such as
+appraisals, penalties or attendance). Reports and documents call the last one "Other personal data", in
+Polish „Inne dane o osobie”.
 
 ## Languages
 
@@ -94,12 +131,16 @@ field names: what must be found, in which category, and what must not be reporte
 fails on any miss, wrong category or false alarm. When you find a field the scanner got wrong in a
 real schema, add it there first, then change the rules.
 
+[`packages/core/eval`](../core/eval/README.md) measures Polish field names on a larger synthetic
+corpus in all five formats, with a held-out part that was not used to tune the rules.
+
 ## Customising
 
 There are three ways to customise classification in `stonekeep.config.json`:
 
 - **Add or replace individual rules.** Use `extraRules`. A rule with an existing `id` replaces the
-  built-in rule.
+  built-in rule. Where your rule is clear (confidence 0.8 or more after the type adjustment), it wins over
+  the built-in rules; a weaker one competes with them by confidence.
 - **Replace the whole rule set.** Set `"rulesFile": "path/to/rules.json"`.
 - **Decide individual fields.** Use `overrides`, for example
   `{ "users.handle": { "ignore": true, "note": "..." } }`.

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Co chcesz teraz zrobić? Trzy drogi na początek</title>
+    <meta
+      name="description"
+      content="Zobacz przykładowy raport, sprawdź własny projekt bez terminala albo uruchom jedno polecenie. Bez konta i bez wysyłania plików."
+    />
+    <meta name="theme-color" content="#ece8df" />
+    <meta property="og:title" content="Co chcesz teraz zrobić? Trzy drogi na początek" />
+    <meta
+      property="og:description"
+      content="Zobacz przykładowy raport, sprawdź własny projekt bez terminala albo uruchom jedno polecenie. Bez konta i bez wysyłania plików."
+    />
+    <!--if:siteUrl-->
+    <link rel="canonical" href="{{siteUrl}}/start.html" />
+    <meta property="og:url" content="{{siteUrl}}/start.html" />
+    <meta property="og:image" content="{{siteUrl}}/og-przekroj.png" />
+    <!--/if:siteUrl-->
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="znak.svg" type="image/svg+xml" />
+    <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="znak-180.png" />
+    <link rel="manifest" href="znak.webmanifest" />
+    <link
+      rel="preload"
+      href="fonts/jost-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <!--strony:styl-->
+  </head>
+  <body>
+    <!--strony:naglowek-->
+    <main id="tresc">
+      <div class="sprawa">
+        <i class="bok-l" aria-hidden="true"></i><i class="bok-p" aria-hidden="true"></i>
+        <section class="hero" aria-labelledby="c-h">
+          <h1 id="c-h">Co chcesz teraz zrobić?</h1>
+        </section>
+        <ol class="drogi3">
+          <li class="w">
+            <h2><a href="raport-przykladowy.html">Zobaczyć przykładowy raport</a></h2>
+            <div>
+              <p>
+                Raport wymyślonego sklepu: co zrobiono, co zostało i kto ma to dokończyć. Nic nie
+                instalujesz.
+              </p>
+              <p class="mala">Nie wiesz, co wybrać? Zacznij tutaj.</p>
+            </div>
+            <!--strony:fuga:0-->
+          </li>
+          <li class="w">
+            <h2><a href="podglad.html#schemat">Sprawdzić własny projekt bez terminala</a></h2>
+            <div>
+              <p>
+                Wskażesz pliki z opisem bazy i zobaczysz, które pola wyglądają na dane osobowe.
+                Pliki zostają na tym urządzeniu.
+              </p>
+              <p>
+                Ktoś przysłał Ci raport?
+                <a class="link" href="podglad.html#raport">Otwórz go i sprawdź, czy jest cały</a>.
+              </p>
+              <p>
+                Nie masz plików?
+                <a class="link" href="sprawdz-projekt.html#programista"
+                  >Skopiuj prośbę do programisty</a
+                >.
+              </p>
+            </div>
+            <!--strony:fuga:1-->
+          </li>
+          <li class="w">
+            <h2><a href="sprawdz-projekt.html#sam">Jestem programistą</a></h2>
+            <div>
+              <p>
+                Jedno polecenie w folderze projektu pokaże pola z plikiem i linią. Niczego w nim nie
+                zapisuje.
+              </p>
+              <p class="wiersz">
+                <code
+                  >npx @stonekeep/cli@{{release.current}}
+                  <span class="nb">scan --dry-run</span></code
+                >
+              </p>
+              <p class="mala">
+                W PowerShell wpisz <code>npx.cmd</code> zamiast <code>npx</code>. Za pierwszym razem
+                npm zapyta o zgodę i pobierze pakiet.
+              </p>
+            </div>
+            <!--strony:fuga:2-->
+          </li>
+        </ol>
+      </div>
+    </main>
+    <!--strony:stopka-->
+  </body>
+</html>

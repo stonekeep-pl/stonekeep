@@ -1,20 +1,44 @@
 import { LineIndex, findMatching, maskCodeComments } from '../text.js';
-import type { SchemaField } from '../types.js';
+import { withComment, type NotChecked, type SchemaField } from '../types.js';
 import type { SourceFile } from './sql.js';
 
 const BLOCK = /\b(model|type|view|enum)\s+(\w+)\s*\{/g;
 const FIELD = /^(\w+)\s+(\w+)(?:\(([^)]*)\))?(\[\])?(\?)?(.*)$/;
+const SCALAR = /^(?:String|Boolean|Int|BigInt|Float|Decimal|DateTime|Json|Bytes|Unsupported)$/;
+/** `@db.Inet`: the type in the database can say more than `String`. */
+const NATIVE_TYPE = /@db\.(\w+)/;
+const TABLE_MAP = /^\s*@@map\(\s*(?:name\s*:\s*)?"([^"]+)"\s*\)/m;
 const MAP_ATTR = /@map\(\s*(?:name\s*:\s*)?"([^"]+)"\s*\)/;
 
-/** Parse Prisma schema files. Relation fields (whose type is another model) are skipped. */
-export function parsePrisma(files: readonly SourceFile[]): SchemaField[] {
+/** How many leading folders two files share. The same file is nearest to itself. */
+function sharedFolders(a: string, b: string): number {
+  if (a === b) return Number.MAX_SAFE_INTEGER;
+  const [x, y] = [a.split('/').slice(0, -1), b.split('/').slice(0, -1)];
+  const apart = x.findIndex((part, i) => part !== y[i]);
+  return apart === -1 ? x.length : apart;
+}
+
+/**
+ * Parse Prisma schema files. Relation fields (whose type is another model) are skipped. A block
+ * without its closing brace is passed to `report`: its fields are unknown, not absent. A single line
+ * that is no field goes to `skipped`.
+ */
+export function parsePrisma(
+  files: readonly SourceFile[],
+  report: (problem: string) => void = () => undefined,
+  skipped: (what: NotChecked) => void = () => undefined,
+): SchemaField[] {
   const parsed = files.map((file) => {
     const masked = maskCodeComments(file.content);
     const blocks: { kind: string; name: string; bodyStart: number; body: string }[] = [];
     for (const m of masked.matchAll(BLOCK)) {
       const open = m.index + m[0].length - 1;
       const close = findMatching(masked, open);
-      if (close === -1 || m[1] === undefined || m[2] === undefined) continue;
+      if (m[1] === undefined || m[2] === undefined) continue;
+      if (close === -1) {
+        report(`Could not parse ${file.path}: "${m[1]} ${m[2]}" has no closing brace`);
+        continue;
+      }
       blocks.push({
         kind: m[1],
         name: m[2],
@@ -25,21 +49,37 @@ export function parsePrisma(files: readonly SourceFile[]): SchemaField[] {
     return { file, blocks };
   });
 
-  // Names across all files (Prisma supports multi-file schemas).
-  const relationTypes = new Set<string>();
-  const enums = new Set<string>();
-  for (const { blocks } of parsed) {
-    for (const b of blocks) {
-      if (b.kind === 'enum') enums.add(b.name);
-      else relationTypes.add(b.name);
-    }
-  }
+  // Names across files: Prisma supports a schema in several files. Two schemas may use one name for
+  // a model and for an enum, so the nearest definition counts. Equally near: no relation, the field
+  // stays.
+  const defined = new Map<string, { relation: boolean; path: string }[]>();
+  for (const { file, blocks } of parsed)
+    for (const b of blocks)
+      defined.set(b.name, [
+        ...(defined.get(b.name) ?? []),
+        { relation: b.kind !== 'enum', path: file.path },
+      ]);
+  const kindOf = (type: string, from: string): 'relation' | 'enum' | undefined => {
+    const found = (defined.get(type) ?? []).map((d) => ({
+      ...d,
+      near: sharedFolders(d.path, from),
+    }));
+    if (found.length === 0) return undefined;
+    const nearest = Math.max(...found.map((d) => d.near));
+    return found.some((d) => d.near === nearest && !d.relation) ? 'enum' : 'relation';
+  };
 
   const fields: SchemaField[] = [];
   for (const { file, blocks } of parsed) {
     const lines = new LineIndex(file.content);
+    const source = file.content.split('\n');
+    /** `/// text` behind the field or on the line above it. */
+    const commentAt = (line: number): string | undefined =>
+      /\/\/\/\s*(.*)$/.exec(source[line - 1] ?? '')?.[1] ??
+      /^\s*\/\/\/\s*(.*)$/.exec(source[line - 2] ?? '')?.[1];
     for (const block of blocks) {
       if (block.kind === 'enum') continue;
+      const table = TABLE_MAP.exec(block.body)?.[1];
       let offset = block.bodyStart;
       for (const rawLine of block.body.split('\n')) {
         const lineOffset = offset;
@@ -47,19 +87,39 @@ export function parsePrisma(files: readonly SourceFile[]): SchemaField[] {
         const line = rawLine.trim();
         if (line.length === 0 || line.startsWith('@')) continue;
         const m = FIELD.exec(line);
-        if (!m?.[1] || !m[2]) continue;
+        const at = { file: file.path, line: lines.lineAt(lineOffset) };
+        if (!m?.[1] || !m[2]) {
+          skipped({
+            ...at,
+            kind: 'line',
+            name: block.name,
+            what: `a line of "${block.name}" that is no field definition`,
+          });
+          continue;
+        }
         const type = m[2];
-        if (relationTypes.has(type)) continue;
+        const kind = kindOf(type, file.path);
+        if (kind === 'relation') continue;
+        if (kind === undefined && !SCALAR.test(type))
+          skipped({
+            ...at,
+            kind: 'type',
+            name: type,
+            what: `type "${type}" of "${block.name}.${m[1]}", which no file defines`,
+          });
         const field: SchemaField = {
           entity: block.name,
           field: m[1],
-          rawType: enums.has(type) ? 'enum' : type,
+          rawType: kind === 'enum' ? 'enum' : type,
           source: 'prisma',
-          location: { file: file.path, line: lines.lineAt(lineOffset) },
+          location: at,
         };
         const mapped = MAP_ATTR.exec(m[6] ?? '');
         if (mapped?.[1] !== undefined) field.columnName = mapped[1];
-        fields.push(field);
+        if (table !== undefined) field.tableName = table;
+        const native = NATIVE_TYPE.exec(m[6] ?? '')?.[1];
+        if (native !== undefined) field.nativeType = native;
+        fields.push(withComment(field, commentAt(at.line)));
       }
     }
   }

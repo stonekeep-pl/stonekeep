@@ -1,3 +1,4 @@
+import { StonekeepError, errorMessage } from './errors.js';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareStrings } from './text.js';
@@ -54,6 +55,13 @@ export function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${anchored ? '' : '(?:.*/)?'}${re}(?:/.*)?$`);
 }
 
+function folderProblem(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === 'ENOENT') return 'it does not exist';
+  if (code === 'ENOTDIR') return 'it is not a folder';
+  return code ?? errorMessage(error);
+}
+
 /** Recursively list files under `root` as sorted POSIX relative paths. Symlinks are not followed. */
 export function listFiles(
   root: string,
@@ -72,7 +80,11 @@ export function listFiles(
       entries = readdirSync(dirAbs, { withFileTypes: true });
     } catch (error) {
       // the root must be readable; a subdirectory that is not is reported and skipped
-      if (dirRel === '' || !onUnreadable) throw error;
+      if (dirRel === '')
+        throw new StonekeepError('IO', `Cannot read the folder ${root}: ${folderProblem(error)}`, {
+          cause: error,
+        });
+      if (!onUnreadable) throw error;
       onUnreadable(dirRel, error);
       return;
     }

@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { writeFileAtomic } from './atomic.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { categorySchema, formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
@@ -78,6 +78,5 @@ export function readDataMap(path: string): DataMap {
 }
 
 export function writeDataMap(path: string, map: DataMap): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, serializeDataMap(map), 'utf8');
+  writeFileAtomic(path, serializeDataMap(map));
 }

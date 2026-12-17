@@ -1,0 +1,81 @@
+# PRZYKŁAD (dane wymyślone). Okresy, źródła i właściciele poniżej NIE są przepisami.
+# Każda reguła ma confirmation: example, więc plan nie uznaje jej za potwierdzoną.
+# Przed użyciem osoba odpowiedzialna sprawdza źródło w aktualnym tekście i wpisuje potwierdzenie.
+version: 1
+policyVersion: przyklad-sklep-wisla-2026
+rules:
+  - id: FV-DOKUMENT
+    group: invoice
+    kind: obligation
+    purpose: Przechowywanie faktury jako dokumentu księgowego (przykład, okres wymyślony)
+    scope:
+      table: invoices
+      columns: [numer, nabywca_nazwa, nabywca_adres, nabywca_nip, wystawiona]
+    start:
+      pick: latest
+      events:
+        - event: invoice_issued
+          column: invoices.wystawiona
+          required: true
+    period:
+      years: 5
+      endsAt: end_of_calendar_year
+    source:
+      title: PRZYKLAD - uzupełnij nazwę aktu i artykuł po sprawdzeniu
+      url: https://example.invalid/uzupelnij
+      version: uzupełnij wersję tekstu
+      readOn: 2026-12-01
+    confirmation:
+      status: example
+    reviewBy: 2099-12-31
+    owner: zespół księgowości (przykład)
+  - id: ZAM-ROZLICZENIE
+    group: order
+    kind: defense
+    purpose: Ustalenie i obrona roszczeń z zamówienia (przykład, okres wymyślony)
+    scope:
+      table: orders
+      columns: [adres_dostawy, status, kwota]
+    start:
+      pick: latest
+      events:
+        - event: goods_delivered
+          column: orders.created_at
+          required: true
+    period:
+      years: 3
+      endsAt: exact
+    source:
+      title: PRZYKLAD - uzupełnij nazwę aktu i artykuł po sprawdzeniu
+      url: https://example.invalid/uzupelnij
+      version: uzupełnij wersję tekstu
+      readOn: 2026-12-01
+    confirmation:
+      status: example
+    reviewBy: 2099-12-31
+    owner: zespół zamówień (przykład)
+  - id: NL-MARKETING
+    group: marketing_profile
+    kind: maximum
+    purpose: Wysyłka newslettera do czasu cofnięcia zgody (przykład, okres wymyślony)
+    scope:
+      table: newsletter
+      columns: [email, zgoda_od]
+    start:
+      pick: latest
+      events:
+        - event: last_activity
+          column: newsletter.zgoda_od
+          required: true
+    period:
+      days: 400
+      endsAt: exact
+    source:
+      title: PRZYKLAD - uzupełnij nazwę aktu i artykuł po sprawdzeniu
+      url: https://example.invalid/uzupelnij
+      version: uzupełnij wersję tekstu
+      readOn: 2026-12-01
+    confirmation:
+      status: example
+    reviewBy: 2099-12-31
+    owner: zespół marketingu (przykład)

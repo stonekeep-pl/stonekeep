@@ -1,0 +1,282 @@
+/**
+ * Which of her rows also concern somebody else? A row is followed through every filled key, up to the
+ * rows it points at and down to the rows that point at it, until a person is met. The name of a key
+ * does not matter here: a key nobody understands may lead to a person, so it counts as one.
+ */
+import type pg from 'pg';
+import { normalizeName } from '../normalize.js';
+import type { Catalog, ForeignKeyInfo } from './catalog.js';
+import type { ConnectorConfig } from './config.js';
+import { herKeys, keysFor, onlyDigits } from './her-keys.js';
+import { keyName, personKeys } from './key-names.js';
+import { ROW, type RowId, type RowIds } from './row-plan.js';
+import { q, qt } from './sql.js';
+import { keysWithoutLink } from './unclear-rows.js';
+
+const PEOPLE =
+  /(?:^|_)(?:users?|uzytkownicy|uzytkownik|klien(?:t|ci)|clients?|customers?|buyers?|kupujacy|lekarz(?:e)?|doctors?|pacjen(?:t|ci)|patients?|pracowni(?:k|cy)|employees?|staff|workers?|personel|czlon(?:ek|kowie)|members?|osob(?:a|y)|people|persons?|kursan(?:t|ci)|uczniowie|uczen|students?|studen(?:t|ci)|subskrybenci|subscribers?|abonenci|opiekunowie|opiekun|kierow(?:ca|cy)|drivers?|nauczyciel(?:e)?|teachers?|autor(?:zy)?|authors?|kontakty|contacts?|goscie|guests?|leads?|konta|accounts?|profiles?|profile|rodzice|parents|dzieci|children|handlowcy|sprzedawcy|agents?|agenci)$/;
+/** Told by the scanner: a name or a state number, and nothing above that says whose it is. */
+const IDENTITY = /(?:^|-)(?:person-name|government-id|date-of-birth)$/;
+/** Places where many people work under one founder. */
+export const ORGANISATION =
+  /(?:^|_)(?:workspaces?|tenants?|organi[sz]ations?|organizacj[ae]|compan(?:y|ies)|firm[ay]|shops?|stores?|sklepy?|teams?|zespol(?:y)?|agenc(?:y|ies)|agencj[ae]|clinics?|klinik[ai]|schools?|szkol[ay]|spolk[ai])$/;
+
+/** Is this another table of people? */
+export function holdsPeople(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  table: string,
+  rules: ReadonlyMap<string, readonly { rule: string; question?: unknown }[]>,
+): boolean {
+  if (table === config.subject.table) return true;
+  if (PEOPLE.test(normalizeName(table))) return true;
+  return (
+    !catalog.foreignKeys.some((fk) => fk.table === table) &&
+    (rules.get(table) ?? []).some((p) => p.question === undefined && IDENTITY.test(p.rule))
+  );
+}
+
+export interface RowsOfOthers {
+  /** Her rows that also concern somebody else, with the key that says so. A person is asked. */
+  shared: Map<string, Map<RowId, string>>;
+  /** Rows that stay only because such a row of hers stays. Nothing to ask: they follow it. */
+  follow: Map<string, Map<RowId, string>>;
+}
+
+export async function rowsOfOthers(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  ids: RowIds,
+  own: ReadonlyMap<string, ReadonlySet<RowId>>,
+  subject: string,
+  isPeople: (table: string) => boolean,
+): Promise<RowsOfOthers> {
+  const { schema, foreignKeys } = catalog;
+  const person = config.subject.table;
+  const active = (t: string): boolean =>
+    t !== person && own.has(t) && config.tables[t]?.retain === undefined;
+  const isOwn = (t: string, r: RowId): boolean => own.get(t)?.has(r) === true;
+  const decided = (t: string): boolean => config.tables[t]?.sharedRows?.action === 'delete';
+
+  const known = await herKeys(client, catalog, config, subject);
+  const withKey = (t: string): boolean => personKeys(catalog, person, t).length > 0;
+  /** Columns called like the key of a person that nobody declared as one. */
+  const loose = new Map(
+    [...catalog.tables.keys()]
+      .filter((t) => t !== person && config.tables[t]?.exclude !== true)
+      .map((t) => [
+        t,
+        keysWithoutLink(catalog, config, t).filter(
+          (c) =>
+            !/(?:mail|email)$/.test(normalizeName(c)) &&
+            // Nothing to compare with: another key of the same table already says whose the row is.
+            (keysFor(known, c).length > 0 || !withKey(t)),
+        ),
+      ]),
+  );
+  const above = new Map<string, boolean>();
+  /** Can a row of this table lead to a person at all? */
+  const leads = (
+    table: string,
+    without?: ForeignKeyInfo,
+    path: readonly string[] = [],
+  ): boolean => {
+    const before = without === undefined ? above.get(table) : undefined;
+    if (before !== undefined) return before;
+    const found =
+      (loose.get(table) ?? []).length > 0 ||
+      foreignKeys.some(
+        (fk) =>
+          fk.table === table &&
+          fk !== without &&
+          fk.refTable !== table &&
+          !path.includes(fk.refTable) &&
+          (isPeople(fk.refTable) || leads(fk.refTable, undefined, [...path, table])),
+      );
+    if (without === undefined && path.length === 0) above.set(table, found);
+    return found;
+  };
+  /** Can the rows that point at a table through this key belong to somebody else? */
+  const matters = (fk: ForeignKeyInfo, path: readonly string[] = []): boolean =>
+    isPeople(fk.table) ||
+    leads(fk.table, fk) ||
+    foreignKeys.some(
+      (down) =>
+        down.refTable === fk.table &&
+        down.table !== fk.table &&
+        !path.includes(down.table) &&
+        matters(down, [...path, fk.table]),
+    );
+
+  const at = (table: string, row: RowId): string => `${table}\u0000${row}`;
+  const tableOf = (node: string): string => node.slice(0, node.indexOf('\u0000'));
+  const rowOf = (node: string): RowId => node.slice(node.indexOf('\u0000') + 1);
+  const mine = (node: string): boolean => isOwn(tableOf(node), rowOf(node));
+  /** child → parent, once for each key. */
+  const links: { child: string; parent: string; fk: ForeignKeyInfo }[] = [];
+  /** Rows that point at another person themselves. */
+  const marks = new Map<string, string>();
+  /** Her rows that a person or an organisation stands behind from below. */
+  const pointedAt = new Map<string, string>();
+
+  const filled = (fk: ForeignKeyInfo): string =>
+    fk.columns.map((c) => `c.${q(c)} IS NOT NULL`).join(' AND ');
+  const pairs = async (
+    fk: ForeignKeyInfo,
+    side: 'c' | 'p',
+    rows: ReadonlySet<RowId>,
+  ): Promise<{ c: RowId; p: RowId }[]> => {
+    const params: unknown[] = [];
+    const inside = `${ids.id(side === 'c' ? fk.table : fk.refTable)} AS ${ROW}, *`;
+    const some = `(SELECT ${inside} FROM ${qt(schema, side === 'c' ? fk.table : fk.refTable)} WHERE ${ids.among(side === 'c' ? fk.table : fk.refTable, rows, params)})`;
+    const other = side === 'c' ? fk.refTable : fk.table;
+    const all = `(SELECT ${ids.id(other)} AS ${ROW}, * FROM ${qt(schema, other)})`;
+    const r = await client.query<{ c: string; p: string }>(
+      `SELECT c.${ROW} AS c, p.${ROW} AS p FROM ${side === 'c' ? some : all} c JOIN ${side === 'p' ? some : all} p
+         ON ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')}`,
+      params,
+    );
+    return r.rows;
+  };
+
+  const seenUp = new Set<string>();
+  const seenDown = new Set<string>();
+  const fresh = (seen: Set<string>, table: string, rows: Iterable<RowId>): Set<RowId> => {
+    const out = new Set<RowId>();
+    for (const r of rows)
+      if (!seen.has(at(table, r))) {
+        seen.add(at(table, r));
+        out.add(r);
+      }
+    return out;
+  };
+  const up = async (table: string, all: Iterable<RowId>): Promise<void> => {
+    const rows = fresh(seenUp, table, all);
+    if (rows.size === 0 || !leads(table)) return;
+    for (const column of loose.get(table) ?? []) {
+      const params: unknown[] = [];
+      const among = ids.among(table, rows, params);
+      params.push(keysFor(known, column).map((h) => h.value));
+      const value = `btrim(${q(column)}::text)`;
+      const r = await client.query<{ k: string }>(
+        `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${among} AND ${value} <> ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ~ '^[0-9]+$'` : ''} AND NOT ${value} = ANY ($${params.length}::text[])`,
+        params,
+      );
+      for (const { k } of r.rows) if (!marks.has(at(table, k))) marks.set(at(table, k), column);
+    }
+    // Every filled key counts, also one the config calls no ownership: "not hers" is not "nobody's".
+    for (const fk of foreignKeys) {
+      if (fk.table !== table || fk.refTable === table) continue;
+      if (!isPeople(fk.refTable) && !leads(fk.refTable)) continue;
+      if (fk.refTable === person) {
+        const params: unknown[] = [subject];
+        const among = ids.among(table, rows, params);
+        const r = await client.query<{ k: string }>(
+          `SELECT c.${ROW} AS k FROM (SELECT ${ids.id(table)} AS ${ROW}, * FROM ${qt(schema, table)} WHERE ${among}) c
+            WHERE ${filled(fk)} AND NOT EXISTS (SELECT 1 FROM ${qt(schema, person)} p WHERE p.${q(config.subject.key)} = $1
+              AND ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')})`,
+          params,
+        );
+        for (const { k } of r.rows)
+          if (!marks.has(at(table, k))) marks.set(at(table, k), keyName(fk));
+        continue;
+      }
+      const found = await pairs(fk, 'c', rows);
+      const next = new Set<RowId>();
+      for (const { c, p } of found) {
+        if (isPeople(fk.refTable) && !isOwn(fk.refTable, p)) {
+          if (!marks.has(at(table, c))) marks.set(at(table, c), keyName(fk));
+          continue;
+        }
+        links.push({ child: at(table, c), parent: at(fk.refTable, p), fk });
+        next.add(p);
+      }
+      await up(fk.refTable, next);
+    }
+  };
+  const down = async (table: string, all: Iterable<RowId>): Promise<void> => {
+    const rows = fresh(seenDown, table, all);
+    if (rows.size === 0) return;
+    for (const fk of foreignKeys) {
+      if (fk.refTable !== table || fk.table === table) continue;
+      const firm = ORGANISATION.test(normalizeName(table));
+      if (!matters(fk) && !firm) continue;
+      const keptOnPurpose = config.tables[fk.table]?.retain !== undefined;
+      const found = await pairs(fk, 'p', rows);
+      const next = new Set<RowId>();
+      for (const { c, p } of found) {
+        // A kept record of hers only loses its link.
+        if (keptOnPurpose && isOwn(fk.table, c)) continue;
+        const name = `${fk.table}.${keyName(fk)}`;
+        if (firm || (isPeople(fk.table) && !isOwn(fk.table, c))) {
+          if (!pointedAt.has(at(table, p))) pointedAt.set(at(table, p), name);
+          if (isPeople(fk.table)) continue;
+        }
+        if (isPeople(fk.table) && fk.table === person) continue;
+        links.push({ child: at(fk.table, c), parent: at(table, p), fk });
+        next.add(c);
+      }
+      await up(fk.table, next);
+      await down(fk.table, next);
+    }
+  };
+  for (const [table, rows] of own) {
+    if (!active(table)) continue;
+    await up(table, rows);
+    await down(table, rows);
+  }
+
+  const children = new Map<string, typeof links>();
+  const parents = new Map<string, typeof links>();
+  for (const l of links) {
+    const below = children.get(l.parent) ?? [];
+    below.push(l);
+    children.set(l.parent, below);
+    const over = parents.get(l.child) ?? [];
+    over.push(l);
+    parents.set(l.child, over);
+  }
+  const out: RowsOfOthers = { shared: new Map(), follow: new Map() };
+  const note = (to: Map<string, Map<RowId, string>>, node: string, name: string): void => {
+    if (!mine(node) || !active(tableOf(node))) return;
+    const list = to.get(tableOf(node)) ?? new Map<RowId, string>();
+    to.set(tableOf(node), list);
+    if (!list.has(rowOf(node))) list.set(rowOf(node), name);
+  };
+  const closed = (node: string): boolean => mine(node) && decided(tableOf(node));
+
+  // Down the keys: what hangs below a row of somebody else is somebody else's too.
+  const touched = new Set(marks.keys());
+  for (const [node, name] of marks) note(out.shared, node, name);
+  let open = [...touched].filter((n) => !closed(n));
+  while (open.length > 0) {
+    const next: string[] = [];
+    for (const node of open)
+      for (const { child, fk } of children.get(node) ?? []) {
+        if (touched.has(child)) continue;
+        touched.add(child);
+        const follows = mine(node) && active(tableOf(node));
+        note(follows ? out.follow : out.shared, child, keyName(fk));
+        if (!closed(child)) next.push(child);
+      }
+    open = next;
+  }
+  // Up the keys: what somebody else's row points at.
+  for (const [node, name] of pointedAt) note(out.shared, node, name);
+  const held = new Set([...touched, ...pointedAt.keys()]);
+  open = [...held].filter((n) => !closed(n));
+  while (open.length > 0) {
+    const next: string[] = [];
+    for (const node of open)
+      for (const { parent, fk } of parents.get(node) ?? []) {
+        if (held.has(parent)) continue;
+        held.add(parent);
+        const follows = mine(node) && active(tableOf(node));
+        note(follows ? out.follow : out.shared, parent, `${fk.table}.${keyName(fk)}`);
+        if (!closed(parent)) next.push(parent);
+      }
+    open = next;
+  }
+  return out;
+}

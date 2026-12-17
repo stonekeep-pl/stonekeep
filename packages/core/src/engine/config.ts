@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { isMap, parse as parseYaml, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from '../errors.js';
 import { formatZodError } from '../rules.js';
@@ -8,15 +8,34 @@ import { formatZodError } from '../rules.js';
 export const CONNECTOR_CONFIG_FILENAME = 'stonekeep.connector.yaml';
 
 /** SQL identifiers accepted in config. They are always quoted when used in SQL. */
+const NAME = String.raw`[\p{L}_](?:[\p{L}\p{M}\p{N}_$ -]*[\p{L}\p{M}\p{N}_$])?`;
 const ident = z
   .string()
-  .regex(/^[A-Za-z_][A-Za-z0-9_$]*$/, 'must be a plain SQL identifier (letters, digits, _, $)');
+  .max(63)
+  .regex(
+    new RegExp(`^${NAME}$`, 'u'),
+    'must be the name of a table or column (letters, digits, _, $, -, spaces)',
+  );
+/** A whole key: `user_id`, or `tenant_id+user_id` for a key of two columns. */
+const keyRef = z
+  .string()
+  .regex(
+    new RegExp(`^${NAME}(?:\\+${NAME})*$`, 'u'),
+    'must be a key column, or "a+b" for a composite key',
+  );
 const columnRef = z
   .string()
-  .regex(/^[A-Za-z_][A-Za-z0-9_$]*\.[A-Za-z_][A-Za-z0-9_$]*$/, 'must be "table.column"');
+  .regex(new RegExp(`^${NAME}\\.${NAME}$`, 'u'), 'must be "table.column"');
 const envName = z
   .string()
   .regex(/^[A-Z_][A-Z0-9_]*$/, 'must be an environment variable name (UPPER_SNAKE_CASE)');
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD')
+  .refine((d) => {
+    const t = new Date(`${d}T00:00:00Z`);
+    return !Number.isNaN(t.getTime()) && t.toISOString().startsWith(d);
+  }, 'must be a real date');
 const literal = z.union([z.string(), z.number(), z.null()]);
 
 export const MASK_STRATEGIES = [
@@ -65,6 +84,15 @@ const retainSchema = z
   })
   .strict();
 
+/** A decision that a column stays although the scanner is not sure that it holds no personal data. */
+const keepSchema = z
+  .object({
+    column: ident,
+    /** Why it may stay, for the next person who reads this. No personal data. */
+    reason: z.string().trim().min(1),
+  })
+  .strict();
+
 const tableSchema = z
   .object({
     /** Override/declare the primary key when the database has none. */
@@ -75,6 +103,38 @@ const tableSchema = z
     retain: retainSchema.optional(),
     /** Extra personal-data columns (in addition to the datamap and rules). */
     anonymize: z.array(ident).default([]),
+    /** Columns that an anonymization leaves as they are. The report names them. */
+    keep: z.array(keepSchema).default([]),
+    /**
+     * The key(s) that make a row the person's; a composite key is written `a+b`. Rows found through
+     * another key are somebody else's: they stay and only that link is cleared. `[]`: no key does.
+     */
+    owner: z.union([keyRef.transform((c) => [c]), z.array(keyRef)]).optional(),
+    /**
+     * Her rows that also point at another person. `delete` removes them for both; `keep` leaves them
+     * and clears her link. Nobody has to decide while there are none.
+     */
+    sharedRows: z
+      .object({ action: z.enum(['delete', 'keep']), reason: z.string().trim().min(1) })
+      .strict()
+      .optional(),
+    /** Value for a link that has to be cleared and may not be NULL, e.g. the id of "nobody". */
+    placeholder: z.record(ident, z.union([z.string(), z.number()])).default({}),
+    /** Looks like accounting or medical records and may be deleted all the same: why. */
+    erase: z.string().trim().min(1).optional(),
+    /**
+     * For how many rows somebody gave an answer that deletes, written by the terminal. With many more
+     * rows the question comes back. Without it an answer counts for any number.
+     */
+    decided: z
+      .object({
+        on: z.string(),
+        owner: z.number().int().optional(),
+        sharedRows: z.number().int().optional(),
+        erase: z.number().int().optional(),
+      })
+      .strict()
+      .optional(),
     /** Stonekeep never reads or modifies this table for subject operations. */
     exclude: z.boolean().default(false),
   })
@@ -101,6 +161,21 @@ export const connectorConfigSchema = z
     useDatabaseForeignKeys: z.boolean().default(true),
     tables: z.record(ident, tableSchema).default({}),
     /**
+     * Tables that a person looked at: they hold nothing about the people of `subject`. The name
+     * (`schema.table` for another schema), why, and the columns the table had then. When the columns
+     * change, the decision no longer counts and the table is asked about again.
+     */
+    unrelatedTables: z
+      .record(
+        z
+          .string()
+          .regex(new RegExp(`^${NAME}(?:\\.${NAME})?$`, 'u'), 'must be "table" or "schema.table"'),
+        z
+          .object({ reason: z.string().trim().min(1), columns: z.array(z.string()).min(1) })
+          .strict(),
+      )
+      .default({}),
+    /**
      * External SaaS connectors (Stage 3). Each entry is validated by the
      * plugin named in `type` (see @stonekeep/connectors), not here.
      */
@@ -117,6 +192,40 @@ export const connectorConfigSchema = z
           .passthrough(),
       )
       .default([]),
+    /**
+     * Approved reasons to keep records after an erasure request. Without one, retained records keep
+     * the request open. Stonekeep checks that an approval exists, not whether it is legally right.
+     */
+    retentionApprovals: z
+      .array(
+        z
+          .object({
+            /** `postgres` or the connector name. */
+            connector: z.string().regex(/^[a-z][a-z0-9_-]*$/),
+            /**
+             * Table name or the connector's resource, e.g. `invoices` or `order`.
+             * `trigger-table:<schema.table>` also lets a trigger write into that one table during a
+             * deletion; without it such a deletion is rolled back.
+             */
+            resource: z.string().trim().min(1),
+            /** Where the basis is documented. No personal data. */
+            reference: z.string().trim().min(1),
+            /** Role that approved it, e.g. `IOD`. Not a person's name. */
+            approvedBy: z.string().trim().min(1),
+            approvedOn: isoDate,
+            reviewBy: isoDate.optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    /**
+     * Retention rules of the customer (the file of `stonekeep retention plan`), relative to this
+     * config. When set, `delete` refuses what a rule does not allow yet.
+     */
+    retention: z
+      .object({ rules: z.string().min(1) })
+      .strict()
+      .optional(),
     /** Consent ledger (Stage 4). When set, deletions record an erasure event. */
     consent: z
       .object({
@@ -144,6 +253,22 @@ export const connectorConfigSchema = z
   })
   .strict()
   .superRefine((cfg, ctx) => {
+    for (const [name, t] of Object.entries(cfg.tables)) {
+      if (t.retain && t.erase !== undefined)
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['tables', name, 'erase'],
+          message: 'a table is either retained or erased',
+        });
+      const cleared = new Set([...t.anonymize, ...(t.retain?.anonymize ?? [])]);
+      for (const { column } of t.keep)
+        if (cleared.has(column))
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['tables', name, 'keep'],
+            message: `"${column}" is also listed under anonymize`,
+          });
+    }
     const subjectTable = cfg.tables[cfg.subject.table];
     if (subjectTable?.retain) {
       ctx.addIssue({
@@ -174,6 +299,8 @@ export interface LoadedConnectorConfig {
   datamapPath: string;
   /** Absolute consent ledger path, when `consent` is configured. */
   ledgerPath: string | undefined;
+  /** Absolute path of the retention rules, when `retention` is configured. */
+  retentionRulesPath?: string;
 }
 
 export function parseConnectorConfig(yamlText: string, file?: string): LoadedConnectorConfig {
@@ -196,7 +323,76 @@ export function parseConnectorConfig(yamlText: string, file?: string): LoadedCon
   const base = file !== undefined ? dirname(file) : process.cwd();
   const rel = (p: string): string => (isAbsolute(p) ? p : resolve(base, p));
   const ledgerPath = parsed.data.consent ? rel(parsed.data.consent.ledger) : undefined;
-  return { config: parsed.data, file, datamapPath: rel(parsed.data.datamap), ledgerPath };
+  const rules = parsed.data.retention?.rules;
+  return {
+    config: parsed.data,
+    file,
+    datamapPath: rel(parsed.data.datamap),
+    ledgerPath,
+    ...(rules !== undefined ? { retentionRulesPath: rel(rules) } : {}),
+  };
+}
+
+export interface DecidedFor {
+  rows: number;
+  on: string;
+}
+
+/** An answer of a person to a question of the dry run, as it is kept in the config. */
+export type ConfigDecision =
+  /** The key column(s) that say whose a row is; `[]`: none does. */
+  | { table: string; owner: readonly string[]; decided?: DecidedFor }
+  | {
+      table: string;
+      sharedRows: { action: 'delete' | 'keep'; reason: string };
+      decided?: DecidedFor;
+    }
+  | { table: string; retain: string }
+  | { table: string; erase: string; decided?: DecidedFor }
+  | { table: string; unrelated: { reason: string; columns: readonly string[] } }
+  | { table: string; link: { column: string; references: string } };
+
+/** The text of a config with the answers written in. Comments and the order of keys stay. */
+export function withDecisions(yamlText: string, decisions: readonly ConfigDecision[]): string {
+  const doc = parseDocument(yamlText);
+  const map = (path: string[]): void => {
+    if (!isMap(doc.getIn(path, true))) doc.setIn(path, doc.createNode({}));
+  };
+  for (const d of decisions) {
+    if ('unrelated' in d) {
+      map(['unrelatedTables']);
+      doc.setIn(
+        ['unrelatedTables', d.table],
+        doc.createNode({ reason: d.unrelated.reason, columns: [...d.unrelated.columns] }),
+      );
+      continue;
+    }
+    map(['tables']);
+    map(['tables', d.table]);
+    const at = (key: string): string[] => ['tables', d.table, key];
+    const answer =
+      'owner' in d
+        ? 'owner'
+        : 'sharedRows' in d
+          ? 'sharedRows'
+          : 'erase' in d
+            ? 'erase'
+            : undefined;
+    if (answer !== undefined && 'decided' in d) {
+      map(at('decided'));
+      doc.setIn([...at('decided'), 'on'], d.decided.on);
+      doc.setIn([...at('decided'), answer], d.decided.rows);
+    }
+    if ('owner' in d) doc.setIn(at('owner'), doc.createNode([...d.owner], { flow: true }));
+    else if ('sharedRows' in d) doc.setIn(at('sharedRows'), doc.createNode(d.sharedRows));
+    else if ('retain' in d) doc.setIn(at('retain'), doc.createNode({ reason: d.retain }));
+    else if ('erase' in d) doc.setIn(at('erase'), d.erase);
+    else if (doc.hasIn(at('foreignKeys'))) doc.addIn(at('foreignKeys'), doc.createNode(d.link));
+    else doc.setIn(at('foreignKeys'), doc.createNode([d.link]));
+  }
+  const text = doc.toString({ lineWidth: 0 });
+  parseConnectorConfig(text);
+  return text;
 }
 
 export function loadConnectorConfig(path: string): LoadedConnectorConfig {

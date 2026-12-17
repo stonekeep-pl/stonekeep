@@ -91,6 +91,20 @@ describe('adviseProject', () => {
     expect(advice.find((a) => a.id === 'noRopa')?.refs).toContain('art. 30 ust. 1 RODO');
   });
 
+  it('says that the duty to keep the record narrows once the signed change of art. 30(5) is in force', () => {
+    const why = (language: 'pl' | 'en') =>
+      adviseProject({ datamap, hasCi: false, hasDocuments: false, language }).find(
+        (a) => a.id === 'noRopa',
+      )?.why ?? '';
+    // The rule of today stays first: the act is signed (2026-12-16), not yet published.
+    expect(why('pl')).toMatch(/poniżej 250 pracowników/);
+    expect(why('pl')).toMatch(/mniej niż 1000 osób/);
+    expect(why('pl')).toMatch(/wysokie ryzyko/);
+    expect(why('pl')).toMatch(/Gdy wejdzie w życie/);
+    expect(why('en')).toMatch(/fewer than 1000 people/);
+    expect(why('en')).toMatch(/Once it is in force/);
+  });
+
   it('finds plaintext passwords, health data, national IDs and transfers, high first', () => {
     const advice = adviseProject({
       datamap,
@@ -158,7 +172,7 @@ describe('generateDocumentPack', () => {
     const clause = doc('klauzula-informacyjna.md');
     expect(clause).toContain('**Administrator danych:** Gabinet Przykład');
     expect(clause).toContain('art. 6 ust. 1 lit. c RODO (obowiązek prawny)');
-    expect(clause).toContain('ul. Stawki 2, 00-193 Warszawa');
+    expect(clause).toContain('ul. Stanisława Moniuszki 1A, 00-014 Warszawa');
     // Consent-based activities mention withdrawing consent, others do not.
     const newsletter = clause.slice(clause.indexOf('## Newsletter'));
     expect(newsletter).toContain('art. 7 ust. 3 RODO');

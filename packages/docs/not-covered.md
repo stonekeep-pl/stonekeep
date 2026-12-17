@@ -7,8 +7,22 @@ compliance, not a replacement for them.
   Romania or Hungary), CCPA or any other law. Classification is heuristic and needs human review.
 - **It does not give legal advice.** Fines, deadlines and legal bases quoted anywhere must be
   checked against the official text of the law or with your DPO.
-- **It does not read data values.** `scan` and `check` read schema definitions only. Fields whose
-  names do not look personal (for example `notes`, `data` or `uwagi`) are not detected.
+- **It does not read data values.** `scan` and `check` read schema definitions only. Nobody can tell from
+  the name what free text holds, so `notes` or `uwagi` in a table about people are listed under "look
+  yourself" and not as found.
+- **It does not find every field.** In an independent synthetic exam it missed more than one personal
+  field in four, and about one in nine was neither found nor listed under "look yourself". Single words
+  that need their context, money, health in everyday words and device identifiers are the weakest. How
+  it does on real projects is not measured. See
+  [`packages/core/eval/README.md`](../core/eval/README.md).
+- **It does not read every kind of schema.** Django, SQLAlchemy, Rails, Laravel, Doctrine, Hibernate,
+  Liquibase, Entity Framework, Drizzle, Mongoose, Sequelize, Knex, MikroORM, GraphQL and Protocol
+  Buffers are named as "not checked" and not read. SQL inside functions is named as well.
+- **It does not tell apart tables of the same name.** The data map has one entry per table and field. Two
+  projects in one repository, or two schemas of one database (`auth.users`, `app.users`), share the
+  entry `users.email`: accepting the field for one accepts it for the other. No field is lost, and a
+  warning names the files. Scan each project folder on its own; for two schemas there is no way round
+  it yet.
 - **It does not analyse application code yet.** PII in logs, transfers to third parties and
   field-to-reader maps are on the [roadmap](roadmap.md).
 - **It does not delete anything without `--apply`.** Destructive commands are dry runs by default;

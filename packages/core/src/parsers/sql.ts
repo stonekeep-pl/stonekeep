@@ -6,7 +6,17 @@ import {
   splitTopLevel,
   type Segment,
 } from '../text.js';
-import type { SchemaField } from '../types.js';
+import { withComment, type NotChecked, type SchemaField } from '../types.js';
+import {
+  describeDefinitions,
+  followsDirectly,
+  isSame,
+  mayBeSame,
+  placeOf,
+  type Place,
+  type Scope,
+} from './history.js';
+import { parts, readSelect, type Selected } from './select.js';
 
 export interface SourceFile {
   /** POSIX path relative to the scan root. */
@@ -14,32 +24,66 @@ export interface SourceFile {
   content: string;
 }
 
-const IDENT = String.raw`(?:"(?:[^"]|"")+"|\x60[^\x60]+\x60|\[[^\]]+\]|[\p{L}_][\p{L}\p{N}_$]*)`;
+const IDENT = String.raw`(?:"(?:[^"]|"")+"|\x60[^\x60]+\x60|\[[^\]]+\]|#{0,2}[\p{L}_][\p{L}\p{N}_$#]*)`;
 const QNAME = String.raw`${IDENT}(?:\s*\.\s*${IDENT}){0,2}`;
 
+/** Everything behind the name is read by `createTable`. */
 const CREATE_TABLE = new RegExp(
-  String.raw`^create\s+(?:or\s+replace\s+)?(?:(?:global|local)\s+)?(?:temporary\s+|temp\s+)?(?:unlogged\s+)?table\s+(if\s+not\s+exists\s+)?(${QNAME})\s*\(`,
+  String.raw`^create\s+(?:or\s+replace\s+)?((?:(?:global|local|temporary|temp|unlogged|external|foreign|transient|column|virtual)\s+)*)table\s+(if\s+not\s+exists\s+)?(${QNAME})\s*([\s\S]*)$`,
   'iu',
 );
-/** MySQL `CREATE TABLE copy LIKE original` (no column list). */
-const CREATE_TABLE_LIKE = new RegExp(
-  String.raw`^create\s+(?:temporary\s+)?table\s+(if\s+not\s+exists\s+)?(${QNAME})\s+like\s+(${QNAME})\s*$`,
+/** Any other statement that should have created a table. */
+const CREATES_TABLE = /^create\s+(?:\w+\s+){0,4}table\b(?!\s*space)/i;
+const CREATE_VIEW = new RegExp(
+  String.raw`^create\s+(?:or\s+(?:replace|alter)\s+)?(?:(?:algorithm|definer|security|sql|temp|temporary|recursive|force|secure|invoker)\b[^(]{0,200}?)?(materialized\s+)?view\s+(?:if\s+not\s+exists\s+)?(${QNAME})\s*([\s\S]*)$`,
   'iu',
 );
+const CREATE_TYPE = new RegExp(
+  String.raw`^create\s+(?:or\s+replace\s+)?type\s+(${QNAME})\s+(?:as|is)\s*(?:object\s*|table\s*)?\(`,
+  'iu',
+);
+const COMMENT_ON_COLUMN = new RegExp(
+  String.raw`^comment\s+on\s+column\s+(${IDENT}(?:\s*\.\s*${IDENT}){1,3})\s+is\s+[en]?'`,
+  'iu',
+);
+const RENAME_TABLES = /^rename\s+tables?\s+([\s\S]+)$/i;
+const RENAME_PAIR = new RegExp(String.raw`^(${QNAME})\s+to\s+(${QNAME})$`, 'iu');
+const SP_RENAME =
+  /\bsp_rename\s+(?:@objname\s*=\s*)?n?'([^']+)'\s*,\s*(?:@newname\s*=\s*)?n?'([^']+)'(?:\s*,\s*(?:@objtype\s*=\s*)?n?'(\w+)')?/i;
+const DROP_VIEW =
+  /^drop\s+(?:materialized\s+)?view\s+(?:if\s+exists\s+)?([\s\S]+?)(?:\s+(?:cascade|restrict))?\s*$/i;
+const PARTITION_OF = new RegExp(String.raw`^partition\s+of\s+(${QNAME})`, 'iu');
+/** `LIKE a`, `CLONE a`, `OF type`, `AS TABLE a`: all columns come from one place. */
+const SAME_AS = new RegExp(String.raw`^(?:like|clone|of|as\s+table)\s+(${QNAME})`, 'iu');
+const LEADING_IDENT = new RegExp(String.raw`^${IDENT}`, 'u');
+/** `INHERITS (parent)` behind the column list. */
+const INHERITS = /^\s*inherits\s*\(([^)]*)\)/i;
+const IS_QUERY = /^(?:as\s+)?\(*\s*(?:with|select)\b/i;
+/** Statements that define no column. Anything else is counted as not understood. */
+const NO_COLUMNS =
+  /^(?:insert|update|delete|replace|merge|select|with|values|set|reset|show|explain|grant|revoke|deny|begin|commit|rollback|start|savepoint|release|end|if|elsif|else|while|return|raise|perform|call|exec|execute|do|declare|prepare|deallocate|print|use|lock|unlock|copy|load|truncate|analyze|vacuum|optimize|cluster|reindex|refresh|notify|listen|comment|security|language|pragma|attach|detach|flush|checkpoint|discard|import|purge|spool|prompt|exit|quit|whenever|define|when|alter\s+(?!table)|drop\s+(?!table|view|materialized)|create\s+(?:or\s+(?:replace|alter)\s+)?(?!(?:\w+\s+){0,3}(?:table|view)\b)(?:\S+\s+){0,3}?(?:index|sequence|trigger|function|procedure|proc|extension|schema|database|role|user|login|policy|publication|subscription|server|foreign|aggregate|operator|cast|collation|conversion|language|rule|statistics|tablespace|text|event|synonym|package|access|group|resource|queue|type|domain|assembly|certificate|partition|xml|credential|profile))\b|^[^\p{L}]*$/iu;
+/** Actions of ALTER TABLE that change no column. */
+const NO_COLUMN_CHANGE =
+  /^(?:add\s+(?:constraint|primary|foreign|unique|check|index|key|fulltext|spatial|partition|period|exclude|clustered)|drop\s+(?:constraint|primary|foreign|index|key|check|partition|period|default)|rename\s+(?:constraint|index|key|partition)|alter\s+(?:constraint|index|partition)|alter\s+(?:column\s+)?\S+\s+(?:set|drop|restart|add|reset)|with\s+(?:no)?check|(?:no)?check|owner|enable|disable|force|no|set|reset|cluster|validate|attach|detach|replica|engine|auto_increment|convert|default|character|charset|collate|row_format|comment|order|algorithm|lock|not\s+of|rebuild|switch|discard|import|tablespace|stats_\w+|avg_row_length|checksum|pack_keys|key_block_size|max_rows|min_rows|partition|reorganize|truncate|coalesce|exchange|remove|read|parallel|logging|nologging|move|shrink|insert_method|union|delay_key_write|with|without|depends|access)\b/i;
+const CHANGE_TYPE = new RegExp(
+  String.raw`^(?:alter\s+(?:column\s+)?(${IDENT})\s+(?:set\s+data\s+)?type\s+|alter\s+column\s+(${IDENT})\s+|modify\s+(?:column\s+)?(${IDENT})\s+)([\s\S]+)$`,
+  'iu',
+);
+const INHERIT = new RegExp(String.raw`^inherit\s+(${QNAME})$`, 'iu');
 /** `LIKE original [INCLUDING ...]` inside a column list (PostgreSQL). */
 const LIKE_ITEM = new RegExp(String.raw`^like\s+(${QNAME})`, 'iu');
 /** `ADD [COLUMN] (a int, b text)`: several columns in one action (MySQL, Oracle). */
 const ADD_GROUP = /^add\s*(?:column\s*)?\(/i;
 /** Where a new DDL statement starts, used to split statements that have no `;` between them. */
 const STATEMENT_START =
-  /(?:create\s+(?:or\s+replace\s+)?(?:(?:global|local)\s+)?(?:temporary\s+|temp\s+)?(?:unlogged\s+)?table|alter\s+table|drop\s+table)\s/iy;
+  /(?:create\s+(?:or\s+replace\s+)?(?:(?:global|local|temporary|temp|unlogged|external|foreign|virtual|materialized)\s+)*(?:table|view|type)|alter\s+table|drop\s+(?:table|view)|rename\s+table|exec\s+sp_rename|comment\s+on)\s/iy;
 /** T-SQL batch separator on a line of its own. */
 const GO_LINE = /^[ \t]*go[ \t]*\r?$/i;
 const ALTER_TABLE = new RegExp(
-  String.raw`^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(${QNAME})\s+([\s\S]*)$`,
+  String.raw`^alter\s+(?:foreign\s+|external\s+)?table\s+(?:if\s+exists\s+)?(?:only\s+)?(${QNAME})(?:\s*\*)?\s+([\s\S]*)$`,
   'iu',
 );
-const DROP_TABLE = /^drop\s+table\s+(?:if\s+exists\s+)?([\s\S]+?)(?:\s+(?:cascade|restrict))?\s*$/i;
+const DROP_TABLE = /^drop\s+table\s+(if\s+exists\s+)?([\s\S]+?)(?:\s+(?:cascade|restrict))?\s*$/i;
 const ADD_COLUMN = new RegExp(
   String.raw`^add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?(${IDENT})(?:\s+([\s\S]*))?$`,
   'iu',
@@ -58,7 +102,6 @@ const CHANGE_COLUMN = new RegExp(
 );
 const RENAME_TABLE = new RegExp(String.raw`^rename\s+to\s+(${QNAME})`, 'iu');
 const COLUMN_DEF = new RegExp(String.raw`^(${IDENT})(?:\s+([\s\S]*))?$`, 'u');
-const IDENT_GLOBAL = new RegExp(IDENT, 'gu');
 
 /** Unquoted leading keywords that start a table constraint rather than a column. */
 const CONSTRAINT_KEYWORDS = new Set([
@@ -77,7 +120,7 @@ const CONSTRAINT_KEYWORDS = new Set([
 ]);
 
 const TYPE_TERMINATOR =
-  /\s+(?:not\b|null\b|default\b|primary\b|references\b|unique\b|check\b|constraint\b|collate\b|generated\b|auto_increment\b|autoincrement\b|comment\b|on\b|identity\b)/i;
+  /\s+(?:not\b|null\b|default\b|primary\b|references\b|unique\b|check\b|constraint\b|collate\b|generated\b|auto_increment\b|autoincrement\b|comment\b|on\b|identity\b|as\b|invisible\b|encoding\b|masked\b|encrypted\b|sparse\b|virtual\b|stored\b|after\b|first\b)/i;
 
 function unquote(ident: string): string {
   const first = ident[0];
@@ -90,14 +133,34 @@ function isQuoted(ident: string): boolean {
   return ident[0] === '"' || ident[0] === '`' || ident[0] === '[';
 }
 
+/** `USE shop`, and the line `\\connect shop` of a psql script. */
+const USE_DATABASE = new RegExp(String.raw`^(?:use|\\c(?:onnect)?)\s+(${IDENT})`, 'iu');
+const SEARCH_PATH = new RegExp(
+  String.raw`^set\s+(?:session\s+|local\s+)?search_path\s*(?:=|to)\s*(${IDENT})`,
+  'iu',
+);
+const OR_REPLACE = /^create\s+or\s+replace\b/i;
+
+/** `shop.public."Users"` after `USE other` -> database `shop`, schema `public` */
+function scopeOf(qname: string, current: Scope): Scope {
+  const before = parts(qname)
+    .slice(0, -1)
+    .map((p) => p.toLowerCase());
+  const schema = before.at(-1) ?? current.schema;
+  const database = before.length > 1 ? before[0] : current.database;
+  return { database, schema };
+}
+
 /** `public."Users"` -> `Users` */
 function tableName(qname: string): string {
-  const parts = qname.match(IDENT_GLOBAL) ?? [qname];
-  return unquote(parts[parts.length - 1] ?? qname);
+  return parts(qname).at(-1) ?? qname;
 }
+const quoted = (path: readonly string[]): string => path.map((p) => `"${p}"`).join('.');
 
 function columnType(rest: string | undefined): string | undefined {
   if (rest === undefined) return undefined;
+  // `wiek AS (...)`: a computed column has no type of its own
+  if (/^(?:generated|as)\b/i.test(rest)) return undefined;
   const type = rest.split(TYPE_TERMINATOR)[0]?.trim();
   return type === undefined || type.length === 0 ? undefined : type;
 }
@@ -158,41 +221,156 @@ interface ColumnState {
   rawType: string | undefined;
   file: string;
   line: number;
+  comment?: string | undefined;
+  /** A view only repeats this column of a table that was read. */
+  repeated?: true;
 }
 
 interface TableState {
   name: string;
+  kind: 'table' | 'view' | 'type';
   columns: Map<string, ColumnState>;
+  place: Place;
+  scope: Scope;
+  /** Only ALTER statements were seen so far. */
+  notCreated?: true;
 }
 
 /**
  * Replay SQL DDL across migration files (natural path order) and return the
- * resulting columns. Supports CREATE TABLE, ALTER TABLE ADD/DROP/RENAME/CHANGE
- * COLUMN, ALTER TABLE RENAME TO, CREATE TABLE ... LIKE, and DROP TABLE. DML is ignored and
- * string literal contents are masked before parsing.
+ * resulting columns. Supports CREATE TABLE with a column list, LIKE, INHERITS, OF, AS SELECT and
+ * PARTITION OF; ALTER TABLE ADD/DROP/RENAME/CHANGE/MODIFY; RENAME and DROP TABLE; views, composite
+ * types and column comments. DML is ignored and string literal contents are masked before parsing.
+ *
+ * One name may stand for several tables: two projects in one repository, or a snapshot next to the
+ * migrations. `history.ts` holds the rule that tells them from the next step of one database. All
+ * definitions are returned, and `note` says where a person should look. A note is no failure:
+ * nothing was lost.
  *
  * `report` receives problems that mean part of a file could not be read (the message holds the
  * file path and line only). A file that fails is reported and the other files are still replayed.
+ *
+ * `skipped` receives what was seen and not read, where no column is known to be missing: code that
+ * runs later, views over unknown tables, statements in a dialect nobody knows here.
  */
 export function parseSql(
   files: readonly SourceFile[],
   report: (problem: string) => void = () => {},
+  note: (question: string) => void = () => {},
+  skipped: (what: NotChecked) => void = () => {},
 ): SchemaField[] {
-  const tables = new Map<string, TableState>();
-  const getTable = (name: string): TableState => {
-    const key = name.toLowerCase();
-    let table = tables.get(key);
-    if (!table) {
-      table = { name, columns: new Map() };
-      tables.set(key, table);
+  /** All definitions of a name, in the order of their creation. */
+  const tables = new Map<string, TableState[]>();
+  const all = (name: string): readonly TableState[] => tables.get(name.toLowerCase()) ?? [];
+  const define = (table: TableState): void => {
+    tables.set(table.name.toLowerCase(), [...all(table.name), table]);
+  };
+  const remove = (gone: TableState): void => {
+    const left = all(gone.name).filter((t) => t !== gone);
+    if (left.length > 0) tables.set(gone.name.toLowerCase(), left);
+    else tables.delete(gone.name.toLowerCase());
+  };
+
+  /**
+   * The definitions a statement means: of its file, else of its sequence, else of its project. A name
+   * without a schema that fits tables of several schemas means none of them for sure.
+   */
+  const meant = (name: string, at: Place, scope: Scope): readonly TableState[] => {
+    const fits = all(name).filter(
+      (t) => t.place.project === at.project && mayBeSame(t.scope, scope),
+    );
+    const same = fits.filter((t) => isSame(t.scope, scope));
+    const sure =
+      same.length > 0
+        ? same
+        : fits.every((t) => fits.every((u) => mayBeSame(t.scope, u.scope)))
+          ? fits
+          : [];
+    for (const near of [
+      (t: TableState) => t.place.file === at.file,
+      (t: TableState) => t.place.history === at.history,
+    ]) {
+      const found = sure.filter(near);
+      if (found.length > 0) return found;
     }
-    return table;
+    return sure;
+  };
+  /** Of several definitions in one sequence a step changes all, otherwise the last one. */
+  const changed = (name: string, at: Place, scope: Scope): readonly TableState[] => {
+    const found = meant(name, at, scope);
+    return found.filter((t, i) => i === found.length - 1 || followsDirectly(t.place, at));
+  };
+
+  /**
+   * A file that alters a table may sort before the file that creates it (other folder, other naming).
+   * The table is then known only from ALTER: CREATE adds to it instead of skipping it. An earlier
+   * CREATE stays beside the new one: only DROP TABLE and CREATE OR REPLACE remove a definition.
+   */
+  const create = (table: TableState, replace = false): void => {
+    for (const early of all(table.name)) {
+      if (early.place.project !== table.place.project || !mayBeSame(early.scope, table.scope))
+        continue;
+      if (early.notCreated) {
+        for (const [key, col] of early.columns)
+          if (!table.columns.has(key)) table.columns.set(key, col);
+        remove(early);
+      } else if (replace && followsDirectly(early.place, table.place)) remove(early);
+    }
+    define(table);
+  };
+  /** `IF NOT EXISTS` after a step that created the table. */
+  const isCreated = (name: string, at: Place, scope: Scope): boolean =>
+    all(name).some(
+      (t) => !t.notCreated && mayBeSame(t.scope, scope) && followsDirectly(t.place, at),
+    );
+
+  /** Partitions hold rows of their parent, so they are no tables of their own. */
+  const partitions = new Set<string>();
+
+  const asked = new Set<string>();
+  /** The statement names a table that only another project defines. */
+  const leaveAlone = (name: string, at: Place, scope: Scope): void => {
+    const other = all(name).find((t) => !t.notCreated && t.place.project !== at.project);
+    if (!other || meant(name, at, scope).some((t) => !t.notCreated)) return;
+    const key = `${at.file}\n${name.toLowerCase()}`;
+    if (asked.has(key)) return;
+    asked.add(key);
+    note(
+      `${at.file} removes or renames something in table "${name}", which is created only in ${other.place.file}. ` +
+        'The paths look like two projects, so its fields were kept. If it is one project, set "ignore": true for the old fields under "overrides"',
+    );
   };
 
   const ordered = [...files].sort((a, b) => naturalCompare(a.path, b.path));
   for (const file of ordered) {
-    const masked = maskSql(file.content);
+    const place = placeOf(file.path);
     const lines = new LineIndex(file.content);
+    const at = (offset: number): string => `${file.path} near line ${lines.lineAt(offset)}`;
+    const skip = (offset: number, kind: NotChecked['kind'], what: string, name?: string): void =>
+      skipped({
+        file: file.path,
+        line: lines.lineAt(offset),
+        kind,
+        ...(name !== undefined ? { name } : {}),
+        what,
+      });
+    const doBlocks: [number, number][] = [];
+    const masked = maskSql(file.content, {
+      unclosed: (o) =>
+        report(
+          `A quote, comment or block opened in ${at(o)} is never closed: what follows it was not read`,
+        ),
+      hiddenDdl: (o) =>
+        skip(
+          o,
+          'later',
+          'SQL that a function or a string would run later; its tables were not read',
+        ),
+      doBlock: (from, to) => doBlocks.push([from, to]),
+    });
+    let current: Scope = {};
+    const latest = (qname: string): TableState | undefined =>
+      meant(tableName(qname), place, scopeOf(qname, current)).at(-1);
     const addColumn = (
       table: TableState,
       ident: string,
@@ -205,12 +383,46 @@ export function parseSql(
         rawType: columnType(rest),
         file: file.path,
         line: lines.lineAt(offset),
+        comment: inlineComment(rest, offset + ident.length),
       });
+    };
+    /** MySQL: `name text COMMENT '...'`. The text comes from the source, the masked copy is empty. */
+    const inlineComment = (rest: string | undefined, from: number): string | undefined => {
+      const found = rest === undefined ? null : /\bcomment\s*=?\s*'( *)'/i.exec(rest);
+      const start = rest === undefined || !found ? -1 : masked.indexOf(rest, from);
+      if (!found || start === -1) return undefined;
+      const open = start + found.index + found[0].indexOf("'") + 1;
+      return file.content.slice(open, open + (found[1]?.length ?? 0));
+    };
+    const columnsOf = (qname: string): readonly string[] | undefined => {
+      const t = latest(qname);
+      return t && [...t.columns.values()].map((c) => c.name);
+    };
+    /** Columns of a query, with the type and the comment of the column they come from. */
+    const addSelected = (table: TableState, selected: Selected, offset: number): void => {
+      for (const { name, from } of selected.columns) {
+        const origin = from && latest(from.table)?.columns.get(from.column.toLowerCase());
+        const repeats = table.kind === 'view' && origin?.name.toLowerCase() === name.toLowerCase();
+        table.columns.set(name.toLowerCase(), {
+          name,
+          rawType: origin?.rawType,
+          file: file.path,
+          line: lines.lineAt(offset),
+          comment: origin?.comment,
+          ...(repeats ? { repeated: true } : {}),
+        });
+      }
     };
 
     const copyColumns = (table: TableState, fromQname: string, offset: number): void => {
-      const source = tables.get(tableName(fromQname).toLowerCase());
-      if (!source || source === table) return;
+      const source = latest(fromQname) ?? all(tableName(fromQname)).at(-1);
+      if (source === table) return;
+      if (!source) {
+        report(
+          `Table "${table.name}" in ${at(offset)} takes its columns from "${tableName(fromQname)}", which no file defines: they were not read`,
+        );
+        return;
+      }
       for (const col of source.columns.values()) {
         table.columns.set(col.name.toLowerCase(), {
           ...col,
@@ -227,98 +439,382 @@ export function parseSql(
           continue;
         }
         const def = COLUMN_DEF.exec(item.text);
-        if (!def?.[1]) continue;
+        if (!def?.[1]) {
+          skip(
+            item.offset,
+            'line',
+            `a line of table "${table.name}" that is no column definition`,
+            table.name,
+          );
+          continue;
+        }
         if (!isQuoted(def[1]) && CONSTRAINT_KEYWORDS.has(def[1].toLowerCase())) continue;
         addColumn(table, def[1], def[2], item.offset);
       }
     };
 
-    const applyStatement = (stmt: Segment): void => {
-      const create = CREATE_TABLE.exec(stmt.text);
-      if (create) {
-        const name = tableName(create[2] ?? '');
-        const ifNotExists = create[1] !== undefined;
-        if (ifNotExists && tables.has(name.toLowerCase())) return;
-        const open = create[0].length - 1;
-        const close = findMatching(stmt.text, open);
+    const newTable = (qname: string, kind: TableState['kind']): TableState => ({
+      name: tableName(qname),
+      scope: scopeOf(qname, current),
+      kind,
+      columns: new Map(),
+      place,
+    });
+
+    /** `rest` is everything behind the name. */
+    const createTable = (qname: string, words: string, rest: string, stmt: Segment): void => {
+      const table = newTable(qname, 'table');
+      const restAt = stmt.offset + stmt.text.length - rest.length;
+      const notUnderstood = (): void =>
+        report(
+          `A CREATE TABLE in ${at(stmt.offset)} was not understood: the columns of "${table.name}" were not read`,
+        );
+
+      const parent = PARTITION_OF.exec(rest)?.[1];
+      if (parent !== undefined) {
+        partitions.add(table.name.toLowerCase());
+        if (all(tableName(parent)).length === 0)
+          report(
+            `Table "${table.name}" in ${at(stmt.offset)} is a partition of "${tableName(parent)}", which no file defines: its columns were not read`,
+          );
+        return;
+      }
+      const source = SAME_AS.exec(rest)?.[1];
+      if (source !== undefined) {
+        copyColumns(table, source, stmt.offset);
+        create(table);
+        return;
+      }
+      const module = /^using\s+\w+\s*\(/i.exec(rest);
+      if (/virtual/i.test(words) && module) {
+        const open = module[0].length - 1;
+        const close = findMatching(rest, open);
+        for (const item of splitTopLevel(rest.slice(open + 1, close), ',', restAt + open + 1)) {
+          const ident = LEADING_IDENT.exec(item.text)?.[0];
+          if (ident !== undefined && !item.text.includes('='))
+            addColumn(table, ident, undefined, item.offset);
+        }
+        create(table);
+        return;
+      }
+      let query = IS_QUERY.test(rest) ? rest : undefined;
+      if (query === undefined) {
+        if (!rest.startsWith('(')) {
+          notUnderstood();
+          return;
+        }
+        const close = findMatching(rest, 0);
         if (close === -1) {
           report(
-            `Unbalanced brackets in CREATE TABLE in ${file.path} near line ${lines.lineAt(stmt.offset)}: its columns were not read`,
+            `Unbalanced brackets in CREATE TABLE in ${at(stmt.offset)}: its columns were not read`,
           );
           return;
         }
-        // the new table replaces an old one of the same name
-        const table: TableState = { name, columns: new Map() };
-        addColumnList(table, stmt.text.slice(open + 1, close), stmt.offset + open + 1);
-        tables.set(name.toLowerCase(), table);
+        addColumnList(table, rest.slice(1, close), restAt + 1);
+        const tail = rest.slice(close + 1);
+        const own = new Map(table.columns);
+        for (const from of (INHERITS.exec(tail)?.[1] ?? '').split(','))
+          if (from.trim().length > 0) copyColumns(table, from.trim(), stmt.offset);
+        for (const [key, col] of own) table.columns.set(key, col);
+        // `(...) ENGINE=InnoDB AS SELECT ...`
+        query = /\bas\s+\(*\s*(?:with|select)\b[\s\S]*$/i.exec(tail)?.[0];
+      }
+      if (query !== undefined) {
+        const selected = readSelect(query, columnsOf);
+        if (selected) addSelected(table, selected, stmt.offset);
+        if (selected?.complete !== true)
+          report(
+            `Table "${table.name}" in ${at(stmt.offset)} is made by a query whose columns cannot all be told from the files: it was not read completely`,
+          );
+      }
+      create(table, OR_REPLACE.test(stmt.text));
+    };
+
+    const createView = (stmt: Segment): boolean => {
+      const m = CREATE_VIEW.exec(stmt.text);
+      if (m?.[2] === undefined) return false;
+      // a materialized view keeps a copy of the data
+      const view = newTable(m[2], m[1] === undefined ? 'view' : 'table');
+      let rest = m[3] ?? '';
+      let names: string[] | undefined;
+      const close = rest.startsWith('(') ? findMatching(rest, 0) : -1;
+      if (close !== -1) {
+        names = splitTopLevel(rest.slice(1, close), ',').map((i) => parts(i.text)[0] ?? i.text);
+        rest = rest.slice(close + 1);
+      }
+      const selected = readSelect(rest, columnsOf);
+      const aligned = names?.length === selected?.columns.length;
+      const columns = names
+        ? names.map((name, i) => ({ ...(aligned ? selected?.columns[i] : undefined), name }))
+        : (selected?.columns ?? []);
+      addSelected(view, { columns, complete: true }, stmt.offset);
+      if (!names && selected?.complete !== true)
+        skip(
+          stmt.offset,
+          'view',
+          `view "${view.name}": some of its columns cannot be told from the files`,
+          view.name,
+        );
+      for (const old of meant(view.name, place, view.scope)) if (old.kind === 'view') remove(old);
+      create(view);
+      return true;
+    };
+
+    const createType = (stmt: Segment): boolean => {
+      const m = CREATE_TYPE.exec(stmt.text);
+      const close = m ? findMatching(stmt.text, m[0].length - 1) : -1;
+      if (m?.[1] === undefined || close === -1) return false;
+      const type = newTable(m[1], 'type');
+      const open = m[0].length;
+      addColumnList(type, stmt.text.slice(open, close), stmt.offset + open);
+      create(type);
+      return true;
+    };
+
+    /** From here on the table is what this file made of it. */
+    const renameTable = (table: TableState, qname: string): void => {
+      remove(table);
+      table.name = tableName(qname);
+      table.place = place;
+      if (table.notCreated) define(table);
+      else create(table);
+    };
+    const renameColumn = (table: TableState, from: string, to: string, offset: number): void => {
+      const old = table.columns.get(from.toLowerCase());
+      table.columns.delete(from.toLowerCase());
+      table.columns.set(to.toLowerCase(), {
+        name: to,
+        rawType: old?.rawType,
+        file: file.path,
+        line: lines.lineAt(offset),
+        comment: old?.comment,
+      });
+    };
+    /** MySQL `RENAME TABLE a TO b, c TO d` and T-SQL `sp_rename`. */
+    const renameTables = (stmt: Segment): boolean => {
+      const list = RENAME_TABLES.exec(stmt.text);
+      if (list?.[1] !== undefined) {
+        for (const pair of splitTopLevel(list[1], ',')) {
+          const m = RENAME_PAIR.exec(pair.text);
+          if (m?.[1] === undefined || m[2] === undefined) continue;
+          const scope = scopeOf(m[1], current);
+          leaveAlone(tableName(m[1]), place, scope);
+          for (const table of changed(tableName(m[1]), place, scope)) renameTable(table, m[2]);
+        }
+        return true;
+      }
+      if (!/\bsp_rename\b/i.test(stmt.text)) return false;
+      const m = SP_RENAME.exec(file.content.slice(stmt.offset, stmt.offset + stmt.text.length));
+      if (m?.[1] === undefined || m[2] === undefined) {
+        skip(stmt.offset, 'statement', 'a call of sp_rename that was not understood');
+        return true;
+      }
+      const path = parts(m[1]);
+      const isColumn = /^column$/i.test(m[3] ?? '');
+      const table = latest(quoted(isColumn ? path.slice(0, -1) : path));
+      if (table && isColumn) renameColumn(table, path.at(-1) ?? '', m[2], stmt.offset);
+      else if (table && m[3] === undefined) renameTable(table, quoted([m[2]]));
+      return true;
+    };
+
+    const applyStatement = (stmt: Segment): void => {
+      const use = USE_DATABASE.exec(stmt.text)?.[1];
+      const path = SEARCH_PATH.exec(stmt.text)?.[1];
+      if (use !== undefined) current = { database: unquote(use).toLowerCase() };
+      if (path !== undefined) current = { ...current, schema: unquote(path).toLowerCase() };
+      if (use !== undefined || path !== undefined) return;
+      const created = CREATE_TABLE.exec(stmt.text);
+      if (created?.[3] !== undefined) {
+        if (
+          created[2] !== undefined &&
+          isCreated(tableName(created[3]), place, scopeOf(created[3], current))
+        )
+          return;
+        createTable(created[3], created[1] ?? '', created[4] ?? '', stmt);
         return;
       }
-
-      const createLike = CREATE_TABLE_LIKE.exec(stmt.text);
-      if (createLike?.[2] !== undefined && createLike[3] !== undefined) {
-        const name = tableName(createLike[2]);
-        if (createLike[1] !== undefined && tables.has(name.toLowerCase())) return;
-        const table: TableState = { name, columns: new Map() };
-        copyColumns(table, createLike[3], stmt.offset);
-        tables.set(name.toLowerCase(), table);
+      if (CREATES_TABLE.test(stmt.text)) {
+        report(
+          `A CREATE TABLE in ${at(stmt.offset)} was not understood: its columns were not read`,
+        );
+        return;
+      }
+      if (createView(stmt) || createType(stmt) || renameTables(stmt)) return;
+      const commented = COMMENT_ON_COLUMN.exec(stmt.text);
+      if (commented?.[1] !== undefined) {
+        const path = parts(commented[1]);
+        const owner = quoted(path.slice(0, -1));
+        const open = stmt.offset + commented[0].length;
+        const text = file.content.slice(open, masked.indexOf("'", open));
+        for (const t of changed(tableName(owner), place, scopeOf(owner, current))) {
+          const col = t.columns.get((path.at(-1) ?? '').toLowerCase());
+          if (col) col.comment = text;
+        }
         return;
       }
 
       const alter = ALTER_TABLE.exec(stmt.text);
       if (alter?.[1] !== undefined && alter[2] !== undefined) {
-        let table = getTable(tableName(alter[1]));
+        let name = tableName(alter[1]);
+        const scope = scopeOf(alter[1], current);
         const actionsStart = stmt.offset + stmt.text.length - alter[2].length;
+        if (partitions.has(name.toLowerCase()) && all(name).length === 0) return;
+        /** T-SQL goes on after a comma without its verb: `ADD a int, b int`. */
+        let verb: 'add' | 'drop' | undefined;
         for (const action of splitTopLevel(alter[2], ',', actionsStart)) {
+          const targets = changed(name, place, scope);
+          /** Where a new column goes. A table nobody created yet is known from here on. */
+          const receiver = (): TableState => {
+            const known = targets.at(-1);
+            if (known) return known;
+            const table: TableState = {
+              name,
+              kind: 'table',
+              columns: new Map(),
+              place,
+              scope,
+              notCreated: true,
+            };
+            define(table);
+            return table;
+          };
           const group = ADD_GROUP.exec(action.text);
           if (group) {
             const open = group[0].length - 1;
             const close = findMatching(action.text, open);
             if (close !== -1)
-              addColumnList(table, action.text.slice(open + 1, close), action.offset + open + 1);
+              addColumnList(
+                receiver(),
+                action.text.slice(open + 1, close),
+                action.offset + open + 1,
+              );
+            continue;
+          }
+          const bare = COLUMN_DEF.exec(action.text);
+          const ident = bare?.[1];
+          const goesOn =
+            ident !== undefined &&
+            (isQuoted(ident) ||
+              (!NO_COLUMN_CHANGE.test(action.text) &&
+                !/^(?:add|alter|drop|rename|change|modify|inherit)\b/i.test(action.text)));
+          if (goesOn && verb === 'add' && bare?.[2] !== undefined) {
+            addColumn(receiver(), ident, bare[2], action.offset);
+            continue;
+          }
+          if (goesOn && verb === 'drop' && bare?.[2] === undefined) {
+            for (const table of targets) table.columns.delete(unquote(ident).toLowerCase());
+            continue;
+          }
+          verb = undefined;
+          const typed = CHANGE_TYPE.exec(action.text);
+          const retyped = typed?.[1] ?? typed?.[2] ?? typed?.[3];
+          if (
+            typed?.[4] !== undefined &&
+            retyped !== undefined &&
+            !/^(?:set|drop|restart|add|reset)\b/i.test(typed[4])
+          ) {
+            const key = unquote(retyped).toLowerCase();
+            const holders = targets.filter((t) => t.columns.has(key));
+            for (const table of holders) {
+              const old = table.columns.get(key);
+              if (!old) continue;
+              old.rawType = columnType(typed[4]) ?? old.rawType;
+              old.comment = inlineComment(typed[4], action.offset) ?? old.comment;
+            }
+            // a table that no file creates: the column exists all the same
+            if (holders.length === 0 && targets.every((t) => t.notCreated))
+              addColumn(receiver(), retyped, typed[4], action.offset);
+            continue;
+          }
+          const inherited = INHERIT.exec(action.text)?.[1];
+          if (inherited !== undefined) {
+            copyColumns(receiver(), inherited, action.offset);
             continue;
           }
           const add = ADD_COLUMN.exec(action.text);
           if (add?.[1] !== undefined) {
             if (!isQuoted(add[1]) && CONSTRAINT_KEYWORDS.has(add[1].toLowerCase())) continue;
-            addColumn(table, add[1], add[2], action.offset);
+            verb = 'add';
+            addColumn(receiver(), add[1], add[2], action.offset);
             continue;
           }
-          const renameTable = RENAME_TABLE.exec(action.text);
-          if (renameTable?.[1] !== undefined) {
-            const newName = tableName(renameTable[1]);
-            tables.delete(table.name.toLowerCase());
-            tables.delete(newName.toLowerCase());
-            table = { name: newName, columns: table.columns };
-            tables.set(newName.toLowerCase(), table);
+          const newName = RENAME_TABLE.exec(action.text)?.[1];
+          if (newName !== undefined) {
+            leaveAlone(name, place, scope);
+            name = tableName(newName);
+            for (const table of targets) renameTable(table, newName);
             continue;
           }
           const rename = RENAME_COLUMN.exec(action.text);
           if (rename?.[1] !== undefined && rename[2] !== undefined) {
-            const old = table.columns.get(unquote(rename[1]).toLowerCase());
-            table.columns.delete(unquote(rename[1]).toLowerCase());
-            addColumn(table, rename[2], old?.rawType, action.offset);
+            leaveAlone(name, place, scope);
+            const key = unquote(rename[1]).toLowerCase();
+            const holders = targets.filter((t) => t.columns.has(key));
+            for (const table of holders.length > 0 ? holders : [receiver()])
+              renameColumn(table, key, unquote(rename[2]), action.offset);
             continue;
           }
           const change = CHANGE_COLUMN.exec(action.text);
           if (change?.[1] !== undefined && change[2] !== undefined) {
-            table.columns.delete(unquote(change[1]).toLowerCase());
-            addColumn(table, change[2], change[3], action.offset);
+            leaveAlone(name, place, scope);
+            const key = unquote(change[1]).toLowerCase();
+            const holders = targets.filter((t) => t.columns.has(key));
+            for (const table of holders.length > 0 ? holders : [receiver()]) {
+              table.columns.delete(key);
+              addColumn(table, change[2], change[3], action.offset);
+            }
             continue;
           }
           const drop = DROP_COLUMN.exec(action.text);
           if (drop?.[1] !== undefined) {
             if (!isQuoted(drop[1]) && CONSTRAINT_KEYWORDS.has(drop[1].toLowerCase())) continue;
-            table.columns.delete(unquote(drop[1]).toLowerCase());
+            leaveAlone(name, place, scope);
+            verb = 'drop';
+            for (const table of targets) table.columns.delete(unquote(drop[1]).toLowerCase());
+            continue;
           }
+          if (!NO_COLUMN_CHANGE.test(action.text))
+            skip(
+              action.offset,
+              'change',
+              `a change of table "${name}" that was not understood`,
+              name,
+            );
         }
         return;
       }
 
       const dropTable = DROP_TABLE.exec(stmt.text);
-      if (dropTable?.[1] !== undefined) {
-        for (const t of splitTopLevel(dropTable[1], ','))
-          tables.delete(tableName(t.text).toLowerCase());
+      if (dropTable?.[2] !== undefined) {
+        for (const t of splitTopLevel(dropTable[2], ',')) {
+          const name = tableName(t.text);
+          const scope = scopeOf(t.text, current);
+          if (!createdHere.has(name.toLowerCase())) leaveAlone(name, place, scope);
+          // A dump starts with DROP TABLE IF EXISTS and creates the table itself. That says nothing
+          // about a table of the same name in another file, unless the files are numbered steps.
+          const ownOnly =
+            createdHere.has(name.toLowerCase()) && (dropTable[1] !== undefined || !place.step);
+          for (const gone of meant(name, place, scope))
+            if (!ownOnly || followsDirectly(gone.place, place)) remove(gone);
+        }
+        return;
       }
+      const dropView = DROP_VIEW.exec(stmt.text);
+      if (dropView?.[1] !== undefined) {
+        for (const v of splitTopLevel(dropView[1], ','))
+          for (const gone of meant(tableName(v.text), place, scopeOf(v.text, current)))
+            remove(gone);
+        return;
+      }
+      const query = /^(?:with|select)\b/i.test(stmt.text) && /\binto\b/i.test(stmt.text);
+      // inside a block `SELECT ... INTO` fills a variable
+      if (query && !doBlocks.some(([from, to]) => stmt.offset >= from && stmt.offset < to)) {
+        const into = readSelect(stmt.text, columnsOf)?.into;
+        if (into !== undefined) createTable(into, '', stmt.text, stmt);
+        return;
+      }
+      if (!NO_COLUMNS.test(stmt.text))
+        skip(stmt.offset, 'statement', 'a statement that was not understood');
     };
 
     let statements: Segment[];
@@ -328,6 +824,12 @@ export function parseSql(
       report(`Could not parse ${file.path}`);
       continue;
     }
+    const createdHere = new Set(
+      statements.flatMap(({ text }) => {
+        const name = CREATE_TABLE.exec(text)?.[3];
+        return name === undefined ? [] : [tableName(name).toLowerCase()];
+      }),
+    );
     for (const stmt of statements) {
       try {
         applyStatement(stmt);
@@ -340,8 +842,15 @@ export function parseSql(
   }
 
   const fields: SchemaField[] = [];
-  for (const table of tables.values()) {
+  for (const definitions of tables.values()) {
+    const question = describeDefinitions(
+      definitions.filter((t) => !t.notCreated && t.kind === 'table'),
+    );
+    if (question !== undefined) note(question);
+  }
+  for (const table of [...tables.values()].flat()) {
     for (const col of table.columns.values()) {
+      if (col.repeated) continue;
       const field: SchemaField = {
         entity: table.name,
         field: col.name,
@@ -349,7 +858,7 @@ export function parseSql(
         location: { file: col.file, line: col.line },
       };
       if (col.rawType !== undefined) field.rawType = col.rawType;
-      fields.push(field);
+      fields.push(withComment(field, col.comment));
     }
   }
   return fields;

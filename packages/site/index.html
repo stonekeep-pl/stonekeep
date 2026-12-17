@@ -3,38 +3,42 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Stonekeep: RODO dla małych zespołów i programistów</title>
+    <meta name="google-site-verification" content="CFOmnhonMQMDTxkmDPOT_1Jha8oOHqYkNWMT-oQvzB4" />
+    <title>Stonekeep: sprawdź, czego brakuje w mapie danych osobowych</title>
     <meta
       name="description"
-      content="Stonekeep prowadzi małą firmę przez RODO: skanuje kod w poszukiwaniu danych osobowych, obsługuje wnioski klientów, pilnuje 72 godzin po wycieku i przygotowuje dokumenty po polsku. Start za darmo."
+      content="Stonekeep porównuje schematy w kodzie z mapą danych osobowych. Nowe pole bez wpisu w mapie nie przejdzie kontroli. Skan działa lokalnie, bez konta. Szkice dokumentów RODO po polsku."
     />
-    <meta name="theme-color" content="#05070f" />
+    <meta name="theme-color" content="#ece8df" />
     <!--if:siteUrl-->
     <link rel="canonical" href="{{siteUrl}}/" />
     <!--/if:siteUrl-->
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pl_PL" />
     <meta property="og:site_name" content="Stonekeep" />
-    <meta property="og:title" content="Stonekeep: RODO dla małych zespołów i programistów" />
+    <meta
+      property="og:title"
+      content="Stonekeep: sprawdź, czego brakuje w mapie danych osobowych"
+    />
     <meta
       property="og:description"
-      content="Skan kodu, wnioski osób, wycieki w 72 godziny i dokumenty po polsku. Bez działu prawnego. Start za darmo: npx @stonekeep/cli init"
+      content="Nowe pole bez wpisu w mapie nie przejdzie kontroli. Skan lokalny, bez konta i telemetrii. Start: npx @stonekeep/cli init"
     />
     <!--if:siteUrl-->
     <meta property="og:url" content="{{siteUrl}}/" />
-    <meta property="og:image" content="{{siteUrl}}/og.png" />
+    <meta property="og:image" content="{{siteUrl}}/og-przekroj.png" />
     <!--/if:siteUrl-->
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Stonekeep: RODO dla małych zespołów. Skan kodu, wnioski, wycieki, dokumenty."
+      content="Stonekeep: napis „Gdzie trafiają dane?”, obok kamień z otworem i jego cień na jasnej ścianie."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192" />
-    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-    <link rel="manifest" href="site.webmanifest" />
+    <link rel="icon" href="znak.svg" type="image/svg+xml" />
+    <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="znak-180.png" />
+    <link rel="manifest" href="znak.webmanifest" />
     <link
       rel="preload"
       href="fonts/jost-latin-wght-normal.woff2"
@@ -42,8 +46,51 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="fonts/fonts.css" />
-    <link rel="stylesheet" href="style.css" />
+
+    <link
+      rel="preload"
+      href="kadry/przed-wysoki.webp"
+      as="image"
+      type="image/webp"
+      media="(max-width: 63.99em) and (max-aspect-ratio: 8/17) and (min-height: 33.01em)"
+    />
+    <link
+      rel="preload"
+      href="kadry/przed-niski.webp"
+      as="image"
+      type="image/webp"
+      media="(max-width: 63.99em) and (min-height: 33.01em) and (min-aspect-ratio: 8/17)"
+    />
+    <link
+      rel="preload"
+      href="kadry/przed-4x3.webp"
+      as="image"
+      type="image/webp"
+      media="(min-width: 64em) and (max-aspect-ratio: 22/15)"
+    />
+    <link
+      rel="preload"
+      href="kadry/przed-16x10.webp"
+      as="image"
+      type="image/webp"
+      media="(min-width: 64em) and (min-aspect-ratio: 22/15) and (max-aspect-ratio: 27/16)"
+    />
+    <link
+      rel="preload"
+      href="kadry/przed-16x9.webp"
+      as="image"
+      type="image/webp"
+      media="(min-width: 64em) and (min-aspect-ratio: 27/16) and (max-aspect-ratio: 17/9)"
+    />
+    <link
+      rel="preload"
+      href="kadry/przed-szeroki.webp"
+      as="image"
+      type="image/webp"
+      media="(min-width: 64em) and (min-aspect-ratio: 17/9)"
+    />
+    <link rel="stylesheet" href="przekroj.css" />
+    <link rel="stylesheet" href="przekroj-mobile.css" media="(max-width: 63.99em)" />
     <!--if:analytics.src-->
     <script
       defer
@@ -53,799 +100,1316 @@
     ></script>
     <!--/if:analytics.src-->
     <!--jsonld-->
+      <link rel="stylesheet" href="plyta.css" />
+    <script src="skrypty/plyta-vt.js" blocking="render"></script>
+    <script type="module" src="skrypty/plyta.js"></script>
   </head>
   <body>
-    <a class="skip" href="#top">Przejdź do treści</a>
-
-    <header class="nav dark" id="nav">
-      <div class="wrap nav-in">
-        <a class="brand" href="#top" aria-label="Stonekeep, początek strony">Stonekeep</a>
-        <button
-          type="button"
-          class="nav-toggle"
-          id="navToggle"
-          aria-expanded="false"
-          aria-controls="navLinks"
-        >
-          <span class="nav-toggle-bars" aria-hidden="true"></span>
-          <span class="sr">Menu</span>
-        </button>
-        <nav class="nav-links" id="navLinks" aria-label="Sekcje">
-          <a href="#funkcje">Platforma</a>
-          <a href="#jak">Jak działa</a>
-          <a href="#bezpieczenstwo">Bezpieczeństwo</a>
-          <a href="#zaufanie">Zaufanie</a>
-          <a href="#start" data-cta="nav-free">Za darmo</a>
-          <a href="#cennik">Cennik</a>
-          <a href="#faq">FAQ</a>
-          <!--if:links.github--><a href="{{links.github}}" rel="noopener" data-cta="nav-github"
-            >GitHub</a
-          ><!--/if:links.github-->
-          <a class="btn btn-primary btn-sm nav-cta" href="#demo" data-cta="nav">Zamów demo</a>
+    <a class="skip" href="#tresc">Przejdź do treści</a>
+    <header class="glowa" id="top">
+      <a class="nazwa" href="#top">Stonekeep</a>
+      <nav class="indeks" aria-label="Sekcje">
+        <ul>
+          <li><a href="#funkcje">Narzędzia</a></li>
+          <li><a href="#zakres">Zakres</a></li>
+          <li><a href="#jak">Jak działa</a></li>
+          <li><a href="#cennik">Cennik</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <!--if:links.github-->
+          <li><a href="{{links.github}}" rel="noopener" data-cta="nav-github">GitHub</a></li>
+          <!--/if:links.github-->
+          <li><a href="#demo" data-cta="nav">Umów demo</a></li>
+        </ul>
+      </nav>
+      <details class="menu" id="menu">
+        <summary>Menu</summary>
+        <nav aria-label="Sekcje, menu">
+          <ul>
+            <li><a href="#funkcje">Narzędzia</a></li>
+            <li><a href="#zakres">Zakres</a></li>
+            <li><a href="#jak" data-cta="hero-how">Zobacz, jak to działa</a></li>
+            <li><a href="#cennik">Cennik</a></li>
+            <li><a href="#faq">FAQ</a></li>
+            <!--if:links.github-->
+            <li><a href="{{links.github}}" rel="noopener" data-cta="nav-github">GitHub</a></li>
+            <!--/if:links.github-->
+            <li><a href="#demo" data-cta="hero">Umów demo</a></li>
+          </ul>
         </nav>
-      </div>
+      </details>
     </header>
 
-    <main id="top">
-      <!-- HERO -->
-      <section class="hero dark">
-        <div class="wrap hero-in">
-          <div class="hero-text">
-            <p class="pill"><i aria-hidden="true"></i>Privacy engineering · open core</p>
-            <h1>Ochrona danych osobowych <em>jako kod.</em></h1>
-            <p class="lede">
-              Stonekeep wykrywa dane osobowe w schematach, blokuje niezmapowane pola w CI i wykonuje
-              wnioski RODO w bazie oraz połączonych usługach. Działa na Twojej infrastrukturze, więc
-              żadne dane nie trafiają do nas.
-            </p>
-            <div class="hero-ctas">
-              <a class="btn btn-primary" href="#start" data-cta="hero-free">Uruchom za darmo</a>
-              <a class="btn btn-ghost" href="#demo" data-cta="hero">Zamów demo</a>
-            </div>
-            <div class="cmd cmd-hero">
-              <code data-copy-src>npx @stonekeep/cli init</code
-              ><button type="button" class="copy" data-copy>Kopiuj</button>
-            </div>
-            <p class="hero-note">Bez konta i bez serwera. Apache-2.0. Wymaga Node.js 20+.</p>
-          </div>
-
-          <figure class="shot hero-shot" aria-label="Przykład: skan schematu bazy danych">
-            <div class="shot-bar">
-              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="shot-title">stonekeep scan</span>
-              <span class="shot-tag">przykład</span>
-            </div>
-            <div class="scan">
-              <pre class="code" aria-hidden="true"><span>CREATE TABLE users (</span>
-<span>  id uuid PRIMARY KEY,</span>
-<span class="hit">  email text NOT NULL,</span>
-<span class="hit">  phone text,</span>
-<span class="hit">  pesel char(11),</span>
-<span>  created_at timestamptz</span>
-<span>);</span>
-<span>CREATE TABLE orders (</span>
-<span class="hit">  ip_address inet,</span>
-<span>  total numeric</span>
-<span>);</span>
-<span>CREATE TABLE patients (</span>
-<span class="hit hit-s">  diagnosis text</span>
-<span>);</span></pre>
-              <div class="found">
-                <p class="found-cap">Znalezione dane osobowe <b>5</b></p>
-                <ul>
-                  <li><code>users.email</code><span class="chip">kontakt</span></li>
-                  <li><code>users.phone</code><span class="chip">kontakt</span></li>
-                  <li><code>users.pesel</code><span class="chip chip-id">identyfikator</span></li>
-                  <li>
-                    <code>orders.ip_address</code><span class="chip chip-on">dane online</span>
-                  </li>
-                  <li>
-                    <code>patients.diagnosis</code><span class="chip chip-s">zdrowie, art. 9</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </figure>
+    <main id="tresc">
+      <!--
+        ROZDZIAŁ INTERAKTYWNY: umowa ze sterowaniem sceny (test/selektory.mjs).
+        - section.rozdzial-sceny niesie stan w data-postep, data-akt, data-galaz, data-render, data-ruch.
+        - [data-scena-kadr] to jedyna lepka scena: kadr (img[data-still] szeroki i wysoki) i płótno.
+        - article[data-akt-id] to siedem aktów jako prawdziwy tekst; data-akt-id = id aktu z partytury.
+        - przyciski: [data-pomin] (Pomiń animację), [data-wybierz-galaz="dostep|usuniecie"] (aria-pressed),
+          [data-galaz-tekst="dostep|usuniecie"] to opis gałęzi (bez JS widać oba).
+        - tekst aktów 3 do 6 jest jasny na czerni, aktów 1, 2 i 7 ciemny na kości słoniowej (data-ton).
+        - cztery rozmiary w całym rozdziale: .wers (nagłówek i „Brak w mapie”), .haslo (zdania aktów), .opis/.zdanie, drobny (menu, pomiń).
+        - .plyta to jeden kamień przełamany linią pęknięcia na dwie połowy: dwie drogi klienta, dwie gałęzie wyboru.
+        - po rozdziale: #raport z [data-raport] i wierszami [data-wiersz].
+      -->
+      <section
+        class="rozdzial-sceny"
+        id="rozdzial"
+        aria-labelledby="jak-h"
+        data-postep="0"
+        data-akt="przed"
+        data-galaz="dostep"
+        data-render="still"
+        data-ruch="0"
+      >
+        <div class="scena" data-scena-kadr>
+          <!-- Pierwszy obraz w kształcie okna: kamień stoi na każdym kadrze dokładnie tam, gdzie na płótnie, więc przejęcie przez scenę nic nie przesuwa -->
+          <picture>
+            <source
+              media="(max-width: 63.99em) and (max-aspect-ratio: 8/17)"
+              srcset="kadry/przed-wysoki.webp"
+              width="780"
+              height="2060"
+            />
+            <source
+              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
+              srcset="kadry/przed-niski.webp"
+              width="1052"
+              height="1760"
+            />
+            <source
+              media="(max-aspect-ratio: 22/15)"
+              srcset="kadry/przed-4x3.webp"
+              width="1584"
+              height="1080"
+            />
+            <source
+              media="(max-aspect-ratio: 27/16)"
+              srcset="kadry/przed-16x10.webp"
+              width="1823"
+              height="1080"
+            />
+            <source
+              media="(max-aspect-ratio: 17/9)"
+              srcset="kadry/przed-16x9.webp"
+              width="2040"
+              height="1080"
+            />
+            <img
+              class="kadr"
+              data-still
+              src="kadry/przed-szeroki.webp"
+              width="2592"
+              height="1080"
+              alt="Czarny kamień w jasnej sali. Jego długi cień na ścianie ma szczelinę, której w kamieniu nie ma."
+              decoding="async"
+              fetchpriority="high"
+            />
+          </picture>
+          <picture class="kadr-akt" data-kadr-akt="swiatlo">
+            <source
+              media="(max-width: 63.99em) and (max-aspect-ratio: 8/17)"
+              srcset="kadry/akt-2-wysoki.webp"
+              width="780"
+              height="2060"
+            />
+            <source
+              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
+              srcset="kadry/akt-2-niski.webp"
+              width="1052"
+              height="1760"
+            />
+            <source
+              media="(max-aspect-ratio: 22/15)"
+              srcset="kadry/akt-2-4x3.webp"
+              width="1584"
+              height="1080"
+            />
+            <source
+              media="(max-aspect-ratio: 27/16)"
+              srcset="kadry/akt-2-16x10.webp"
+              width="1823"
+              height="1080"
+            />
+            <source
+              media="(max-aspect-ratio: 17/9)"
+              srcset="kadry/akt-2-16x9.webp"
+              width="2040"
+              height="1080"
+            />
+            <img
+              src="kadry/akt-2-szeroki.webp"
+              width="2592"
+              height="1080"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            />
+          </picture>
+          <picture class="kadr-akt" data-kadr-akt="skala">
+            <source
+              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
+              srcset="kadry/akt-3-wysoki.webp"
+              width="780"
+              height="1920"
+            />
+            <img
+              src="kadry/akt-3-szeroki.webp"
+              width="1440"
+              height="1080"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            />
+          </picture>
+          <picture class="kadr-akt" data-kadr-akt="anamorfoza">
+            <source
+              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
+              srcset="kadry/akt-4-wysoki.webp"
+              width="780"
+              height="1920"
+            />
+            <img
+              src="kadry/akt-4-szeroki.webp"
+              width="1440"
+              height="1080"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            />
+          </picture>
+          <picture class="kadr-akt" data-kadr-akt="druga-strona">
+            <source
+              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
+              srcset="kadry/akt-5-wysoki.webp"
+              width="780"
+              height="1920"
+            />
+            <img
+              src="kadry/akt-5-szeroki.webp"
+              width="1440"
+              height="1080"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            />
+          </picture>
+          <picture class="kadr-akt" data-kadr-akt="wybor" data-wariant="dostep">
+            <source
+              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
+              srcset="kadry/akt-6-dostep-wysoki.webp"
+              width="780"
+              height="1920"
+            />
+            <img
+              src="kadry/akt-6-dostep-szeroki.webp"
+              width="1440"
+              height="1080"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            />
+          </picture>
+          <picture class="kadr-akt" data-kadr-akt="wybor" data-wariant="usuniecie">
+            <source
+              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
+              srcset="kadry/akt-6-usuniecie-wysoki.webp"
+              width="780"
+              height="1920"
+            />
+            <img
+              src="kadry/akt-6-usuniecie-szeroki.webp"
+              width="1440"
+              height="1080"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            />
+          </picture>
+          <picture class="kadr-akt" data-kadr-akt="cien">
+            <source
+              media="(max-width: 63.99em) and (max-aspect-ratio: 8/17)"
+              srcset="kadry/akt-7-wysoki.webp"
+              width="780"
+              height="2060"
+            />
+            <source
+              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
+              srcset="kadry/akt-7-niski.webp"
+              width="1052"
+              height="1760"
+            />
+            <source
+              media="(max-aspect-ratio: 22/15)"
+              srcset="kadry/akt-7-4x3.webp"
+              width="1584"
+              height="1080"
+            />
+            <source
+              media="(max-aspect-ratio: 27/16)"
+              srcset="kadry/akt-7-16x10.webp"
+              width="1823"
+              height="1080"
+            />
+            <source
+              media="(max-aspect-ratio: 17/9)"
+              srcset="kadry/akt-7-16x9.webp"
+              width="2040"
+              height="1080"
+            />
+            <img
+              src="kadry/akt-7-szeroki.webp"
+              width="2592"
+              height="1080"
+              loading="lazy"
+              decoding="async"
+              alt=""
+            />
+          </picture>
         </div>
+        <span id="jak" class="kotwica-aktu"></span>
+        <div class="akty">
+          <button type="button" class="pomin" data-pomin hidden>Pomiń animację</button>
 
-        <!-- STAWKA -->
-        <div class="wrap" id="stawka">
-          <h2 class="sr">Terminy i kary w RODO</h2>
-          <div class="stakes">
-            <div class="stake">
-              <p class="stake-n">72 <small>godziny</small></p>
-              <p>na zgłoszenie wycieku do Prezesa UODO, licząc od jego stwierdzenia.</p>
-              <p class="art">art. 33 RODO</p>
-            </div>
-            <div class="stake">
-              <p class="stake-n">1 <small>miesiąc</small></p>
-              <p>
-                na odpowiedź osobie, która pyta, jakie jej dane masz, albo prosi o ich usunięcie.
+          <!-- 1. Wiersz stoi na linii podłogi i wchodzi w cień. Zdanie ma tę samą szerokość. Płyta: dwie połowy jednego kamienia. -->
+          <article class="akt akt-1" data-akt-id="przed" data-tekst="przed" data-ton="ciemny">
+            <div class="akt-w">
+              <h1 class="wers" aria-label="Gdzie trafiają dane?">
+                <span class="w wo"
+                  >G<span class="k1">d</span>zie <span class="k1">t</span
+                  ><span class="k2">r</span>afiają</span
+                ><span class="sp"> </span><span class="w">dane?</span>
+              </h1>
+              <p class="zdanie">
+                Stonekeep czyta kod sklepu i pokazuje pola, których brakuje w mapie, czyli w spisie
+                danych&nbsp;osobowych.
               </p>
-              <p class="art">art. 12 ust. 3 RODO</p>
+              <p class="plyta">
+                <a href="raport-przykladowy.html" data-cta="hero-raport"
+                  >Zobacz przykładowy raport</a
+                >
+                <a href="sprawdz-projekt.html" data-cta="hero-sprawdz">Sprawdź swój projekt</a>
+              </p>
             </div>
-            <div class="stake">
-              <p class="stake-n">20 <small>mln €</small></p>
-              <p>albo 4% rocznego obrotu: górna granica kary za naruszenie praw osób.</p>
-              <p class="art">art. 83 ust. 5 RODO</p>
+          </article>
+
+          <!-- 2. Kod stoi nad linią, mapa leży pod nią. -->
+          <article class="akt akt-2" data-akt-id="swiatlo" data-tekst="swiatlo" data-ton="ciemny">
+            <div class="akt-w">
+              <h2 class="haslo">
+                <span class="w">W kodzie przybyło <span class="r">jedno pole.</span></span>
+                <span class="w">W mapie nie <span class="r">przybyło nic.</span></span>
+              </h2>
             </div>
-          </div>
+          </article>
+
+          <article class="akt akt-3" data-akt-id="skala" data-tekst="skala" data-ton="jasny">
+            <figure class="bez-js slot-kamieniolom">
+              <picture
+                ><source
+                  media="(max-width: 47.99em)"
+                  srcset="kadry/kamieniolom-wysoki.webp"
+                  width="240"
+                  height="300" />
+                <img
+                  src="kadry/kamieniolom-szeroki.webp"
+                  width="1440"
+                  height="300"
+                  loading="lazy"
+                  decoding="async"
+                  alt=""
+              /></picture>
+            </figure>
+            <div class="akt-w">
+              <h2 class="haslo">
+                <span class="w wo">Stonekeep czyta</span> <span class="w wp">nazwy, nie dane.</span>
+              </h2>
+              <p class="opis">
+                Wie, że w kodzie jest kolumna „telefon”. Numerów nie widzi, bo kontrola nie łączy
+                się ze sklepem ani z&nbsp;bazą.
+              </p>
+            </div>
+          </article>
+
+          <!-- 4. Słowo users.pesel jest wykute w kamieniu; napis jest jego drugim wierszem. -->
+          <article
+            class="akt akt-4"
+            data-akt-id="anamorfoza"
+            data-tekst="anamorfoza"
+            data-ton="jasny"
+          >
+            <div class="akt-w">
+              <h2 id="jak-h" class="wers" data-anamorfoza-tekst>
+                <span class="wykute"><code>users.pesel</code>: </span>Brak w mapie
+              </h2>
+              <p class="opis" data-tekst="anamorfoza-opis">
+                To pole na numer PESEL. Stonekeep znalazł je w kodzie po nazwie. Jeśli włączysz
+                kontrolę przed wydaniem, nowa wersja sklepu poczeka, aż ktoś wpisze je do mapy albo
+                usunie.
+              </p>
+            </div>
+          </article>
+
+          <article
+            class="akt akt-5"
+            data-akt-id="druga-strona"
+            data-tekst="druga-strona"
+            data-ton="jasny"
+          >
+            <div class="akt-w">
+              <div class="nad">
+                <p class="znak-symulacji">Symulacja</p>
+                <h2 class="haslo">
+                  <span class="w wp">Klient pyta</span> <span class="w wo">o swoje dane.</span>
+                  <span class="w wo">Są w czterech</span> <span class="w wp">miejscach.</span>
+                </h2>
+              </div>
+              <p class="opis">Program obsłuży tylko te usługi, które sam&nbsp;podłączysz.</p>
+            </div>
+          </article>
+
+          <article
+            class="akt akt-6"
+            id="zostaje"
+            data-akt-id="wybor"
+            data-tekst="wybor"
+            data-ton="jasny"
+          >
+            <div class="akt-w">
+              <div class="nad">
+                <p class="znak-symulacji">Symulacja na atrapach usług</p>
+                <h2 class="haslo">
+                  <span class="w wo">Co zrobi <span class="r wp">program,</span></span>
+                  <span class="w wo">a co człowiek?</span>
+                </h2>
+              </div>
+              <p class="plyta wybor-galezi" role="group" aria-label="Wniosek klienta">
+                <button type="button" data-wybierz-galaz="dostep" aria-pressed="true" hidden>
+                  Dostęp
+                </button>
+                <button type="button" data-wybierz-galaz="usuniecie" aria-pressed="false" hidden>
+                  Usunięcie
+                </button>
+              </p>
+              <div class="galezie">
+                <div class="galaz" data-galaz-tekst="dostep" data-tekst="wybor-dostep">
+                  <h3>Dostęp</h3>
+                  <p class="opis">
+                    <b>Program</b> kopiuje profil klienta i fakturę. Dane od dostawcy zbiera
+                    <b>człowiek</b>: pyta PayU i&nbsp;Przelewy24.
+                  </p>
+                </div>
+                <div class="galaz" data-galaz-tekst="usuniecie" data-tekst="wybor-usuniecie">
+                  <h3>Usunięcie</h3>
+                  <p class="opis">
+                    <b>Program</b> usuwa profil z bazy sklepu i karty zapisane w PayU.
+                    <b>Człowiek</b> pisze do Przelewy24 i decyduje o fakturze, zamówieniach
+                    i&nbsp;BLIK-u.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 7. Ten sam wiersz na tej samej linii. Ściana, pusta w pierwszym kadrze, jest teraz raportem. -->
+          <article class="akt akt-7" data-akt-id="cien" data-tekst="cien" data-ton="ciemny">
+            <div class="raport-scena" data-raport>
+              <ol class="wiersze-sc" aria-label="Raport z kontroli: cztery pola projektu">
+                <li class="w-nowy" data-wiersz>
+                  <a href="#raport" data-wybierz-pole="users.pesel"
+                    ><span class="pole">users.pesel</span><span class="co">numer PESEL</span
+                    ><span class="stan stan-brak">brak w mapie</span
+                    ><span class="sr">: pokaż w przykładzie poniżej</span></a
+                  >
+                </li>
+                <li data-wiersz>
+                  <a href="#raport" data-wybierz-pole="users.email"
+                    ><span class="pole">users.email</span><span class="co">adres e-mail</span
+                    ><span class="stan">w mapie</span
+                    ><span class="sr">: pokaż w przykładzie poniżej</span></a
+                  >
+                </li>
+                <li data-wiersz>
+                  <a href="#raport" data-wybierz-pole="users.full_name"
+                    ><span class="pole">users.full_name</span><span class="co">imię i nazwisko</span
+                    ><span class="stan">w mapie</span
+                    ><span class="sr">: pokaż w przykładzie poniżej</span></a
+                  >
+                </li>
+                <li data-wiersz>
+                  <a href="#raport" data-wybierz-pole="orders.delivery_address"
+                    ><span class="pole">orders.delivery_address</span
+                    ><span class="co">adres dostawy</span><span class="stan">w mapie</span
+                    ><span class="sr">: pokaż w przykładzie poniżej</span></a
+                  >
+                </li>
+              </ol>
+              <!--if:release.pending-->
+              <p class="przypis">
+                <span
+                  >Wersja {{release.current}} pokazuje wynik w terminalu, czyli w oknie poleceń.
+                  Raport na jednej stronie będzie
+                  <span class="soon">w następnej wersji</span>.</span
+                >
+              </p>
+              <!--/if:release.pending-->
+            </div>
+            <div class="akt-w">
+              <h2 class="haslo">
+                <span class="w">Zostaje raport.</span> <span class="w wo">Czyta go człowiek.</span>
+              </h2>
+              <p class="opis">
+                Program poznaje pola po nazwach, więc wynik ktoś musi&nbsp;przejrzeć.
+              </p>
+              <p class="plyta">
+                <a href="raport-przykladowy.html" data-cta="koniec-raport"
+                  >Zobacz przykładowy raport</a
+                >
+                <a href="sprawdz-projekt.html" data-cta="koniec-sprawdz">Sprawdź swój projekt</a>
+              </p>
+            </div>
+          </article>
         </div>
       </section>
 
-      <!-- PLATFORMA -->
-      <section class="sec" id="funkcje" aria-labelledby="funkcje-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Platforma</p>
-            <h2 id="funkcje-h">Jedna platforma. <em>Trzy warstwy kontroli.</em></h2>
-            <p class="sec-lede">
-              Zgodność przestaje być dokumentem pisanym raz w roku. Staje się częścią kodu: mapa
-              danych leży w repozytorium, a każda zmiana przechodzi przez kontrolę. Przy każdym
-              narzędziu podajemy artykuł RODO, którego obowiązek pomaga wypełnić.
-            </p>
-          </header>
-          <ol class="pillars">
-            <li>
-              <p class="pillar-n">01</p>
-              <h3>Wykryj</h3>
-              <p class="pillar-lede">Wiesz, jakie dane osobowe masz i gdzie leżą.</p>
-              <ul>
-                <li>
-                  <b>Skaner i kontrola w CI</b>
-                  <p>
-                    Czyta migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI. Nowe pole bez wpisu
-                    w mapie zatrzymuje build.
-                  </p>
-                </li>
-                <li>
-                  <b>Moja firma</b><span class="art">art. 30</span>
-                  <p>
-                    Kreator pytań prostym językiem. Z odpowiedzi powstaje rejestr czynności
-                    przetwarzania.
-                  </p>
-                </li>
-                <li>
-                  <b>Pulpit RODO</b><span class="art">art. 24</span>
-                  <p>
-                    Jeden wskaźnik postępu, sześć kroków i porady z odwołaniem do artykułu. Wskaźnik
-                    pomaga w pracy, ale nie jest oceną prawną.
-                  </p>
-                </li>
-              </ul>
-            </li>
-            <li>
-              <p class="pillar-n">02</p>
-              <h3>Wykonaj</h3>
-              <p class="pillar-lede">Wnioski i incydenty mają gotowy, powtarzalny przebieg.</p>
-              <ul>
-                <li>
-                  <b>Wnioski osób</b><span class="art">art. 12–22</span>
-                  <p>
-                    Dostęp, eksport, usunięcie. Plan przed wykonaniem i zatwierdzenie drugą parą
-                    oczu.
-                  </p>
-                </li>
-                <li>
-                  <b>Połączone usługi</b><span class="art">art. 17</span>
-                  <p>
-                    Usuwanie danych tam, gdzie naprawdę leżą: PostgreSQL, Stripe, PayU, Przelewy24,
-                    Mailchimp, Auth0.
-                  </p>
-                </li>
-                <li>
-                  <b>Wycieki</b><span class="art">art. 33–34</span>
-                  <p>Zakres, kategorie, liczba osób i projekt zgłoszenia do UODO w kilka minut.</p>
-                </li>
-              </ul>
-            </li>
-            <li>
-              <p class="pillar-n">03</p>
-              <h3>Udowodnij</h3>
-              <p class="pillar-lede">Na każde pytanie urzędu lub klienta masz dowód.</p>
-              <ul>
-                <li>
-                  <b>Dokumenty po polsku</b><span class="art">art. 13, 28, 29</span>
-                  <p>
-                    Klauzule, procedury i pisma do klientów, uzupełnione danymi z Twojego rejestru.
-                  </p>
-                </li>
-                <li>
-                  <b>Rejestr zgód</b><span class="art">art. 7 ust. 1</span>
-                  <p>Kto, kiedy i na co się zgodził. Dowód zgody na żądanie.</p>
-                </li>
-                <li>
-                  <b>Dziennik audytu</b><span class="art">art. 5 ust. 2</span>
-                  <p>
-                    Każde wywołanie API konsoli zapisane w łańcuchu skrótów, którego spójność można
-                    sprawdzić.
-                  </p>
-                </li>
-              </ul>
-            </li>
-          </ol>
-
-          <div class="who-for">
-            <h3>Dla ludzi, którzy robią produkt, nie compliance</h3>
-            <ul>
-              <li>Jednoosobowy sklep</li>
-              <li>Studio z trzema programistami</li>
-              <li>SaaS bez działu prawnego</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- JAK TO DZIAŁA -->
-      <section class="sec sec-alt" id="jak" aria-labelledby="jak-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Jak to działa</p>
-            <h2 id="jak-h">Trzy sytuacje. <em>Na każdą jest gotowy przebieg.</em></h2>
-            <p class="sec-lede">
-              Ekrany poniżej to przykłady z fikcyjnymi danymi. Pokazują, co zobaczysz na każdym
-              etapie.
-            </p>
-          </header>
-
-          <ol class="flow">
-            <li class="flow-row">
-              <div class="flow-text">
-                <p class="flow-n"><b>1</b> Mapa danych</p>
-                <h3>Najpierw wiesz, jakie dane masz.</h3>
-                <p>
-                  Jedno polecenie czyta projekt i znajduje pola z danymi osobowymi: e-mail, telefon,
-                  PESEL, adres IP. Z tego powstaje mapa danych Twojej firmy.
-                </p>
-                <ul class="ticks">
-                  <li>Każde pole dostaje kategorię</li>
-                  <li>Dane wrażliwe są oznaczone osobno</li>
-                  <li>Nowa kolumna bez wpisu w mapie zatrzymuje build w CI</li>
-                </ul>
-              </div>
-              <figure class="shot" aria-label="Przykład: mapa danych">
-                <div class="shot-bar">
-                  <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="shot-title">Mapa danych</span>
-                  <span class="shot-tag">przykład</span>
-                </div>
-                <table class="map">
-                  <thead>
-                    <tr>
-                      <th>Pole</th>
-                      <th>Kategoria</th>
-                      <th>W mapie</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td><code>users.email</code></td>
-                      <td><span class="chip">kontakt</span></td>
-                      <td class="ok">tak</td>
-                    </tr>
-                    <tr>
-                      <td><code>users.pesel</code></td>
-                      <td><span class="chip chip-id">identyfikator</span></td>
-                      <td class="ok">tak</td>
-                    </tr>
-                    <tr>
-                      <td><code>patients.diagnosis</code></td>
-                      <td><span class="chip chip-s">zdrowie, art. 9</span></td>
-                      <td class="ok">tak</td>
-                    </tr>
-                    <tr class="map-new">
-                      <td><code>users.birth_date</code></td>
-                      <td><span class="chip chip-id">dane osobowe</span></td>
-                      <td class="no">brak wpisu</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <p class="shot-foot shot-foot-bad">
-                  <b>Build zatrzymany.</b> Nowa kolumna z danymi osobowymi nie ma wpisu w mapie.
-                </p>
-              </figure>
-            </li>
-
-            <li class="flow-row flow-rev">
-              <div class="flow-text">
-                <p class="flow-n"><b>2</b> Wniosek klienta</p>
-                <h3>Klient prosi o usunięcie danych.</h3>
-                <p>
-                  Stonekeep na podstawie mapy pokazuje, co dokładnie zniknie i z których systemów.
-                  Ty zatwierdzasz, dopiero potem cokolwiek się dzieje.
-                </p>
-                <ul class="ticks">
-                  <li>Plan przed wykonaniem</li>
-                  <li>Zatwierdza druga osoba</li>
-                  <li>Potwierdzenie dla klienta i wpis w rejestrze</li>
-                </ul>
-              </div>
-              <figure class="shot" aria-label="Przykład: wniosek o usunięcie danych">
-                <div class="shot-bar">
-                  <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="shot-title">Wniosek DSR-2026-014</span>
-                  <span class="shot-tag">przykład</span>
-                </div>
-                <div class="req">
-                  <p class="req-who">
-                    <b>Prośba o usunięcie danych</b>
-                    <small>Jan Kowalski · jan@przyklad.pl · dziś, 09:12</small>
-                  </p>
-                  <ol class="req-steps">
-                    <li class="done">
-                      <b>Plan usunięcia</b>
-                      <ul class="sys">
-                        <li>PostgreSQL <em>7 tabel · 31 pól</em></li>
-                        <li>Stripe <em>1 klient</em></li>
-                        <li>Mailchimp <em>1 subskrybent</em></li>
-                        <li>PayU <em>2 zapisane karty</em></li>
-                      </ul>
-                      <small>Faktury zostają, bo wymaga tego prawo.</small>
-                    </li>
-                    <li class="now">
-                      <b>Zatwierdzenie</b>
-                      <small>Druga osoba potwierdza numerem wniosku.</small>
-                    </li>
-                    <li>
-                      <b>Wykonanie i potwierdzenie</b>
-                      <small>Wiadomość do klienta i wpis w rejestrze.</small>
-                    </li>
+<link rel="stylesheet" href="dol/dol.css" />
+    <link rel="stylesheet" href="dol/telefon.css" media="(max-width: 63.99em)" />
+      <div class="dol">
+      <!-- ============ 1. RAPORT: ten sam wiersz co w scenie, otwarty klinem ============ -->
+      <section class="d d-raport" id="raport" aria-labelledby="raport-h">
+        <div class="styk"><div class="kadr">
+          <picture class="tlo">
+            <source media="(max-width: 47.99em)" srcset="kadry/akt-7-wysoki.webp" width="975" height="2575" />
+            <img src="kadry/akt-7-szeroki.webp" width="2592" height="1080" loading="lazy" decoding="async" alt="" />
+          </picture>
+          <ul class="wiersze" data-klin="raport">
+            <li class="rzad">
+              <details class="klinowy" name="wiersz-raportu" data-klin-rzad data-pole="users.pesel" open>
+                <summary class="rz rz-nowy">
+                  <code class="pole">users.pesel</code><span class="co">numer PESEL</span><b class="brak">brak w&nbsp;mapie</b>
+                </summary>
+                <div class="klin-tresc">
+                  <picture class="klin-obraz" aria-hidden="true"><source media="(max-width:47.99em)" srcset="kadry/dol/raport-otwarty-wysoki.webp" width="780" height="800" /><img src="kadry/dol/raport-otwarty-szeroki.webp" width="1330" height="470" loading="lazy" decoding="async" alt="" /></picture>
+                  <ol class="kroki3">
+                    <li><span class="et">Schemat na wejściu</span><code>+ pesel text;</code><small>migrations/<wbr>002_pesel.sql:1</small></li>
+                    <li><span class="et">Zmiana w mapie danych</span><code>+ users.pesel</code><small>stonekeep-datamap.json</small></li>
+                    <li><span class="et">Wynik kontroli</span><code>FAIL</code><small>kod wyjścia 1</small></li>
                   </ol>
                 </div>
-              </figure>
+              </details>
             </li>
-
-            <li class="flow-row">
-              <div class="flow-text">
-                <p class="flow-n"><b>3</b> Wyciek</p>
-                <h3>Gdy dojdzie do wycieku, liczy się czas.</h3>
-                <p>
-                  Zegar rusza w chwili, gdy stwierdzisz naruszenie. Masz 72 godziny, a Stonekeep
-                  przygotowuje to, co trzeba zgłosić.
-                </p>
-                <ul class="ticks">
-                  <li>Zakres, kategorie danych i liczba osób</li>
-                  <li>Projekt zgłoszenia do UODO</li>
-                  <li>Zawiadomienie osób, których to dotyczy</li>
-                </ul>
-              </div>
-              <figure class="shot" aria-label="Przykład: obsługa wycieku">
-                <div class="shot-bar">
-                  <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                  <span class="shot-title">Incydent · art. 33 RODO</span>
-                  <span class="shot-tag">przykład</span>
+            <li class="rzad">
+              <details class="klinowy" name="wiersz-raportu" data-klin-rzad data-pole="users.email">
+                <summary class="rz">
+                  <code class="pole">users.email</code><span class="co">adres e-mail</span><span class="jest">w&nbsp;mapie</span>
+                </summary>
+                <div class="klin-tresc">
+                  <picture class="klin-obraz" aria-hidden="true"><source media="(max-width:47.99em)" srcset="kadry/dol/raport-otwarty-wysoki.webp" width="780" height="800" /><img src="kadry/dol/raport-otwarty-szeroki.webp" width="1330" height="470" loading="lazy" decoding="async" alt="" /></picture>
+                  <ol class="kroki3">
+                    <li><span class="et">Schemat na wejściu</span><code>email text NOT NULL,</code><small>migrations/<wbr>001_start.sql</small></li>
+                    <li><span class="et">Zmiana w mapie danych</span><code>users.email</code><small>stonekeep-datamap.json</small></li>
+                    <li><span class="et">Wynik kontroli</span><p class="inne">To pole ma wpis w mapie, więc <code>check</code> go nie wypisuje. Zgłasza tylko pola bez wpisu.</p></li>
+                  </ol>
                 </div>
-                <div class="inc">
-                  <div class="inc-clock">
-                    <small>Zostało do zgłoszenia w UODO</small>
-                    <b>71:42:00</b>
-                    <span class="inc-bar" aria-hidden="true"><i></i></span>
-                    <small>Termin: 72 godz. od 09:12</small>
-                  </div>
-                  <ul class="feed">
-                    <li>
-                      <time>09:12</time><span class="tg tg-red">Alarm</span>
-                      <p>Nietypowy eksport z tabeli <code>users</code></p>
-                    </li>
-                    <li>
-                      <time>09:14</time><span class="tg">Zakres</span>
-                      <p>3 tabele, 12 480 rekordów</p>
-                    </li>
-                    <li>
-                      <time>09:15</time><span class="tg">Dane</span>
-                      <p>e-mail, telefon, PESEL</p>
-                    </li>
-                    <li>
-                      <time>09:21</time><span class="tg tg-grn">Projekt</span>
-                      <p>Zgłoszenie do UODO gotowe (art. 33 ust. 3)</p>
-                    </li>
-                    <li>
-                      <time>09:22</time><span class="tg tg-amb">Osoby</span>
-                      <p>Zawiadomienie osób w toku (art. 34)</p>
-                    </li>
-                  </ul>
+              </details>
+            </li>
+            <li class="rzad">
+              <details class="klinowy" name="wiersz-raportu" data-klin-rzad data-pole="users.full_name">
+                <summary class="rz">
+                  <code class="pole">users.full_name</code><span class="co">imię i&nbsp;nazwisko</span><span class="jest">w&nbsp;mapie</span>
+                </summary>
+                <div class="klin-tresc">
+                  <picture class="klin-obraz" aria-hidden="true"><source media="(max-width:47.99em)" srcset="kadry/dol/raport-otwarty-wysoki.webp" width="780" height="800" /><img src="kadry/dol/raport-otwarty-szeroki.webp" width="1330" height="470" loading="lazy" decoding="async" alt="" /></picture>
+                  <ol class="kroki3">
+                    <li><span class="et">Schemat na wejściu</span><code>full_name text</code><small>migrations/<wbr>001_start.sql</small></li>
+                    <li><span class="et">Zmiana w mapie danych</span><code>users.full_name</code><small>stonekeep-datamap.json</small></li>
+                    <li><span class="et">Wynik kontroli</span><p class="inne">To pole ma wpis w mapie, więc <code>check</code> go nie wypisuje. Zgłasza tylko pola bez wpisu.</p></li>
+                  </ol>
                 </div>
-              </figure>
+              </details>
             </li>
-          </ol>
-        </div>
-      </section>
-
-      <!-- BEZPIECZEŃSTWO -->
-      <section class="sec dark" id="bezpieczenstwo" aria-labelledby="bezp-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Bezpieczeństwo</p>
-            <h2 id="bezp-h">Zaprojektowane tak, <em>żeby nie trzeba było nam ufać.</em></h2>
-            <p class="sec-lede">
-              Narzędzie, które dotyka danych osobowych, samo jest celem ataku. Dlatego Stonekeep nie
-              ma własnej chmury z Twoimi danymi: wszystko działa wewnątrz Twojej infrastruktury, a
-              zabezpieczenia są w architekturze, nie w regulaminie.
-            </p>
-          </header>
-
-          <div
-            class="arch"
-            role="img"
-            aria-label="Schemat: wszystkie elementy Stonekeep działają wewnątrz Twojej infrastruktury, do Stonekeep nie trafiają żadne dane"
-          >
-            <div class="arch-zone">
-              <p class="arch-label"><i aria-hidden="true"></i>Twoja infrastruktura</p>
-              <ol class="arch-flow">
-                <li><b>Repozytorium</b><small>schematy i migracje</small></li>
-                <li><b>CLI i CI</b><small>skan, kontrola</small></li>
-                <li><b>Mapa danych</b><small>plik w repozytorium</small></li>
-                <li><b>Silnik i konsola</b><small>plan, zatwierdzenie</small></li>
-                <li><b>Baza i usługi</b><small>PostgreSQL, Stripe, PayU…</small></li>
-              </ol>
-            </div>
-            <div class="arch-out">
-              <p class="arch-label">Stonekeep</p>
-              <p class="arch-zero">0</p>
-              <p>danych osobowych, kluczy i telemetrii, które do nas trafiają.</p>
-            </div>
-          </div>
-
-          <ul class="controls">
-            <li>
-              <span class="tag">CLI</span>
-              <h3>Tylko schematy</h3>
-              <p>
-                Skaner czyta nazwy pól i typy, nigdy wartości. Literały w migracjach SQL są
-                maskowane przed analizą, więc dane testowe nie trafiają do wyniku.
-              </p>
-            </li>
-            <li>
-              <span class="tag">CLI</span>
-              <h3>Zero ruchu sieciowego</h3>
-              <p>
-                Skan i kontrola nie wykonują żadnych połączeń. Nie ma telemetrii ani konta do
-                założenia.
-              </p>
-            </li>
-            <li>
-              <span class="tag">CLI</span>
-              <h3>Domyślnie na sucho</h3>
-              <p>
-                Polecenia zmieniające dane pokazują tylko plan. Wykonują się dopiero z flagą
-                <code>--apply</code>, w jednej transakcji, którą każdy błąd wycofuje.
-              </p>
-            </li>
-            <li>
-              <span class="tag">CLI</span>
-              <h3>Rejestr zgód odporny na manipulację</h3>
-              <p>
-                Wpisy tworzą łańcuch skrótów, a jego koniec jest podpisany HMAC. Edycja, usunięcie
-                lub zmiana kolejności wpisu wychodzi przy weryfikacji.
-              </p>
-            </li>
-            <li>
-              <span class="tag tag-pro">Konsola</span>
-              <h3>Zasada czterech oczu</h3>
-              <p>
-                Usunięcie może ruszyć wyłącznie ze stanu „czeka na zatwierdzenie”. Zatwierdza druga
-                osoba, wpisując numer wniosku.
-              </p>
-            </li>
-            <li>
-              <span class="tag tag-pro">Konsola</span>
-              <h3>Weryfikowalny dziennik audytu</h3>
-              <p>
-                Wywołania API trafiają do dziennika z łańcuchem skrótów. Jego spójność sprawdza
-                jedno zapytanie.
-              </p>
-            </li>
-            <li>
-              <span class="tag tag-pro">Konsola</span>
-              <h3>Klucze z zakresami uprawnień</h3>
-              <p>
-                Klucze API przechowywane jako skróty argon2, z rolami i zakresami. Do tego limity
-                żądań i podpisane webhooki.
-              </p>
-            </li>
-            <li>
-              <span class="tag tag-pro">Konsola</span>
-              <h3>Dane osoby poza adresem URL</h3>
-              <p>
-                Identyfikator osoby jest zawsze w treści żądania, nigdy w adresie, bo adresy zostają
-                w logach, proxy i historii przeglądarki.
-              </p>
+            <li class="rzad">
+              <details class="klinowy" name="wiersz-raportu" data-klin-rzad data-pole="orders.delivery_address">
+                <summary class="rz">
+                  <code class="pole">orders.delivery_address</code><span class="co">adres dostawy</span><span class="jest">w&nbsp;mapie</span>
+                </summary>
+                <div class="klin-tresc">
+                  <picture class="klin-obraz" aria-hidden="true"><source media="(max-width:47.99em)" srcset="kadry/dol/raport-otwarty-wysoki.webp" width="780" height="800" /><img src="kadry/dol/raport-otwarty-szeroki.webp" width="1330" height="470" loading="lazy" decoding="async" alt="" /></picture>
+                  <ol class="kroki3">
+                    <li><span class="et">Schemat na wejściu</span><code>delivery_address text</code><small>migrations/<wbr>001_start.sql</small></li>
+                    <li><span class="et">Zmiana w mapie danych</span><code>orders.<wbr>delivery_address</code><small>stonekeep-datamap.json</small></li>
+                    <li><span class="et">Wynik kontroli</span><p class="inne">To pole ma wpis w mapie, więc <code>check</code> go nie wypisuje. Zgłasza tylko pola bez wpisu.</p></li>
+                  </ol>
+                </div>
+              </details>
             </li>
           </ul>
-          <!--if:links.docs-->
-          <p class="links">
-            <a href="{{links.docs}}" rel="noopener" data-cta="security-docs"
-              >Dokumentacja techniczna</a
-            >
-            <a href="{{links.docs}}/not-covered.md" rel="noopener" data-cta="security-limits"
-              >Czego Stonekeep nie robi</a
-            >
-          </p>
-          <!--/if:links.docs-->
+          <h2 id="raport-h" class="haslo">Jedno pole bez wpisu w mapie</h2>
+          <p class="znacznik">Raport z kontroli · przykład na wymyślonym projekcie</p>
+        </div></div>
+        <div class="cisza">
+          <div class="kol-l">
+            <p class="wstep">
+              Tak wygląda porównanie schematu z kodu z mapą danych. Przykład jest
+              rozwinięty w trzech krokach: schemat, zmiana w mapie i wynik kontroli.
+            </p>
+          </div>
+          <div class="kol-p">
+            <p class="raport-akcje">
+              <a class="przycisk" href="raport-przykladowy.html" data-cta="report-page">Zobacz przykładowy raport</a>
+              <button type="button" data-drukuj hidden>Drukuj przykład</button>
+              <a href="przyklad/index.html" data-cta="report-example">Cała historia sprawy</a>
+              <a href="sprawdz-projekt.html" data-cta="report-full">Wyjście poleceń krok po kroku</a>
+              <!--if:links.docs--><a href="{{links.docs}}" rel="noopener" data-cta="report-docs">Dokumentacja</a><!--/if:links.docs-->
+              
+            </p>
+          </div>
+          <details class="regula pelny" name="">
+            <summary>Cały fragment: schemat, mapa i wynik</summary>
+            <div class="pelny-klin">
+            <div class="trzy">
+                        <figure class="p-wejscie">
+                          <figcaption><b>1</b> Schemat na wejściu</figcaption>
+                          <pre
+                            tabindex="0"
+                            aria-label="Schemat na wejściu"
+                          ><code><span class="sk">-- migrations/001_start.sql</span><span class="l">CREATE TABLE users (</span><span class="l">  id serial PRIMARY KEY,</span><span class="l" data-pole="users.email">  email text NOT NULL,</span><span class="l" data-pole="users.full_name">  full_name text</span><span class="l">);</span><span class="l">CREATE TABLE orders (</span><span class="l">  id serial PRIMARY KEY,</span><span class="l">  user_id integer REFERENCES users(id),</span><span class="l" data-pole="orders.delivery_address">  delivery_address text</span><span class="l">);</span><span class="sk">-- migrations/002_pesel.sql (nowa)</span><span class="l">ALTER TABLE users ADD COLUMN</span><span class="l" data-pole="users.pesel">  pesel text;</span></code></pre>
+                        </figure>
+                        <figure class="p-zmiana">
+                          <figcaption><b>2</b> Zmiana w mapie danych</figcaption>
+                          <pre
+                            tabindex="0"
+                            aria-label="Zmiana w mapie danych"
+                          ><code><span class="sk">stonekeep-datamap.json (skrót)</span><span class="l" data-pole="orders.delivery_address">  orders.delivery_address · location</span><span class="l" data-pole="users.email">  users.email · contact</span><span class="l" data-pole="users.full_name">  users.full_name · identity</span><span class="l dodany" data-pole="users.pesel">+ users.pesel · government_id</span></code></pre>
+                          <p class="p-opis">
+                            Wiersz z plusem dopisuje <code>stonekeep scan</code>. Zatwierdzasz go w
+                            pull requeście, czyli w przeglądzie zmian w kodzie.
+                          </p>
+                        </figure>
+                        <figure class="p-wynik">
+                          <figcaption>
+                            <b>3</b> Wynik kontroli <span class="soon-nie">stonekeep check</span>
+                          </figcaption>
+                          <pre
+                            tabindex="0"
+                            aria-label="Wynik kontroli"
+                          ><code><span class="l" data-pole="users.pesel">FAIL  Stonekeep check: 1 unmapped personal data field</span><span class="l" data-pole="users.pesel">  government_id  users.pesel  migrations/002_pesel.sql:1  (cee-government-id, 0.97)</span><span class="sk">kod wyjścia 1: kontrola nie przeszła</span></code></pre>
+                          <p class="p-opis p-inne" data-dla="inne" hidden>
+                            To pole ma wpis w mapie, więc <code>check</code> go nie wypisuje.
+                            Zgłasza tylko pola bez wpisu.
+                          </p>
+                        </figure>
+            </div>
+            <p class="przyklad-uwaga">
+              Fragment 3 to skrót prawdziwego wyjścia wersji {{release.current}} na tym
+              projekcie. Komunikaty polecenia <code>check</code> są po angielsku. Kontrola
+              czyta pliki w repozytorium, nie łączy się z bazą ani ze sklepem.
+            </p>
+            <p class="p-opis"><!--if:release.pending--><span class="uwaga">Raport dla klienta jest <span class="soon">w następnej wersji</span>. Wersja
+                {{release.current}} pokazuje plan i wynik w terminalu i zgłasza krok ręczny.</span><!--/if:release.pending--></p>
+            </div>
+          </details>
         </div>
       </section>
 
-      <!-- AI -->
-      <section class="sec dark dark-alt" id="ai" aria-labelledby="ai-h">
-        <div class="wrap ai-in">
-          <div>
-            <p class="eyebrow">Asystent AI</p>
-            <h2 id="ai-h">AI, które <em>nie widzi danych.</em></h2>
-            <p class="sec-lede">
-              Asystent konfiguracji proponuje, jak usuwać i maskować dane w Twojej bazie. Dostaje
-              wyłącznie metadane schematu, a zanim cokolwiek opuści Twój komputer, przechodzi przez
-              bezpiecznik.
-            </p>
-            <ul class="ticks">
-              <li>
-                <b>Tylko metadane.</b> Nazwy tabel, kolumn i typów. Bez wartości, treści plików i
-                komentarzy.
-              </li>
-              <li>
-                <b>Bezpiecznik przed wysyłką.</b> Dokładna treść zapytania jest sprawdzana pod kątem
-                e-maili, telefonów, numerów kart, IBAN-ów i kluczy API. Zablokowane zapytanie nie
-                wykonuje połączenia.
-              </li>
-              <li>
-                <b>Decyduje człowiek.</b> Propozycję widzisz jako różnicę względem obecnego pliku.
-                Zapisuje się tylko po wpisaniu <code>Y</code>.
-              </li>
-              <li>
-                <b>Tryb offline.</b> <code>stonekeep setup --offline</code> używa reguł
-                deterministycznych i nie łączy się z siecią.
-              </li>
-              <li>
-                <b>Serwer MCP tylko do odczytu.</b> Agenci programistyczni dostają narzędzia
-                wyłącznie do odczytu.
-              </li>
-            </ul>
-            <p class="small">
-              W trybie online asystent korzysta z modelu Claude firmy Anthropic. Jest opcjonalny:
-              cała reszta Stonekeep działa bez niego.
-            </p>
+      <!-- ============ 2. CO ROBI STONEKEEP ============ -->
+      <section class="d d-funkcje" id="funkcje" aria-labelledby="funkcje-h">
+        <div class="kadr">
+          <picture class="szew szew-tynk" aria-hidden="true">
+          <source media="(max-width: 47.99em)" srcset="kadry/dol/szew-tynk-wysoki.webp" width="780" height="260" />
+          <img src="kadry/dol/szew-tynk-szeroki.webp" width="1920" height="330" loading="lazy" decoding="async" alt="" />
+        </picture>
+          <div class="tlo" data-stany="etap">
+            <picture class="stan stan-znajdz">
+              <source media="(max-width: 47.99em)" srcset="kadry/dol/co-robi-wszystkie-wysoki.webp" width="780" height="1688" />
+              <img src="kadry/dol/co-robi-znajdz-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" />
+            </picture>
+            <picture class="stan stan-wykonaj"><img src="kadry/dol/co-robi-wykonaj-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" /></picture>
+            <picture class="stan stan-slad"><img src="kadry/dol/co-robi-slad-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" /></picture>
           </div>
-          <figure class="shot guard" aria-label="Przykład: bezpiecznik blokuje zapytanie">
-            <div class="shot-bar">
-              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              <span class="shot-title">stonekeep setup</span>
-              <span class="shot-tag">przykład</span>
-            </div>
-            <ol class="guard-flow">
-              <li class="ok">
-                <b>Metadane schematu</b>
-                <small>14 tabel · 96 kolumn · 0 wartości</small>
+          <h2 id="funkcje-h" class="haslo">Co robi Stonekeep</h2>
+          <ol class="trzy-pasma" data-wybor="etap">
+            <li class="pasmo"><h3 id="g-znajdz"><label data-opcja="etap:znajdz"><input type="radio" name="etap" value="znajdz" checked data-js-tylko hidden /><span>Znajdź</span></label></h3><p class="zdanie">Nowe pole bez wpisu w&nbsp;mapie nie przejdzie kontroli.</p></li>
+            <li class="pasmo"><h3 id="g-wykonaj"><label data-opcja="etap:wykonaj"><input type="radio" name="etap" value="wykonaj" data-js-tylko hidden /><span>Wykonaj</span></label></h3><p class="zdanie">Polecenie pokazuje plan, a&nbsp;zmienia dane dopiero z&nbsp;flagą <code>--apply</code>.</p></li>
+            <li class="pasmo pasmo-tynk"><h3 id="g-slad"><label data-opcja="etap:slad"><input type="radio" name="etap" value="slad" data-js-tylko hidden /><span>Zostaw ślad</span></label></h3><p class="zdanie">Szkice klauzuli, procedur, pism i&nbsp;list kontrolnych, uzupełnione danymi z&nbsp;mapy.</p></li>
+          </ol>
+        </div>
+        <div class="cisza">
+          <p class="wstep">
+            Porównuje schematy w kodzie z mapą danych, czyli listą pól z danymi osobowymi, którą
+            trzymasz w repozytorium (folderze z kodem). Wersja {{release.current}} z npm, a na
+            końcu komercyjna konsola. Przy narzędziu stoi artykuł RODO, którego obowiązek pomaga
+            wypełnić.
+          </p>
+          <div class="dziewiec">
+            <section class="grupa" aria-labelledby="g-znajdz" data-panel="etap:znajdz"><dl>
+                  <div>
+                    <dt>Skaner i&nbsp;kontrola w&nbsp;CI</dt>
+                    <dd>
+                      Czyta migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI. Nowe pole bez
+                      wpisu w mapie nie przejdzie kontroli. Pola o neutralnej nazwie, np.
+                      <code>uwagi</code>, pomija, dlatego mapę przegląda człowiek.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Rejestr czynności <span class="art">art.&nbsp;30</span></dt>
+                    <dd>
+                      Szablon z polami z mapy. Cele, podstawy prawne i okresy przechowywania
+                      wpisujesz Ty, a program pokazuje luki.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Porady <span class="art">m.in. art.&nbsp;5, 25 i&nbsp;30</span></dt>
+                    <dd>
+                      Lista porad dla Twojego projektu z numerami artykułów. To podpowiedzi, nie
+                      ocena prawna.
+                    </dd>
+                  </div>
+            </dl></section>
+            <section class="grupa" aria-labelledby="g-wykonaj" data-panel="etap:wykonaj"><dl>
+                  <div>
+                    <dt>Dane jednej osoby <span class="art">art.&nbsp;15, 17 i&nbsp;20</span></dt>
+                    <dd>
+                      Eksport, usunięcie albo anonimizacja w PostgreSQL. Polecenie pokazuje plan, a
+                      zmienia dane dopiero z flagą <code>--apply</code>.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Połączone usługi <span class="art">art.&nbsp;17</span></dt>
+                    <dd>
+                      Stripe, PayU, Mailchimp i Auth0, każda w innym zakresie. Przelewy24 wymaga
+                      kroku ręcznego. <a href="#zakres">Zobacz zakres</a>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Naruszenia <span class="art">art.&nbsp;33</span></dt>
+                    <dd>
+                      Liczba rekordów i osób we wskazanych tabelach oraz szkic zgłoszenia, który
+                      uzupełniasz i wysyłasz sam.
+                    </dd>
+                  </div>
+            </dl></section>
+            <section class="grupa" aria-labelledby="g-slad" data-panel="etap:slad"><dl>
+                  <div>
+                    <dt>Dokumenty po polsku <span class="art">art.&nbsp;13 i&nbsp;28</span></dt>
+                    <dd>
+                      Szkice klauzuli, procedur, pism i list kontrolnych, uzupełnione danymi z mapy.
+                      Przejrzyj je z prawnikiem lub inspektorem.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Rejestr zgód <span class="art">art.&nbsp;7&nbsp;ust.&nbsp;1</span></dt>
+                    <dd>
+                      Lokalny dziennik zgód, który podłączasz w swoim kodzie. Wyciąg dla jednej
+                      osoby da się sprawdzić bez dostępu do całego rejestru.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Konsola dla zespołu <span class="art">komercyjna</span></dt>
+                    <dd>
+                      Przyjmowanie wniosków, zatwierdzanie innym kluczem niż ten, który je utworzył,
+                      i dziennik audytu. Działa na Twoim serwerze, nie ma jej w otwartym kodzie.
+                    </dd>
+                  </div>
+            </dl></section>
+          </div>
+              <!--if:release.pending-->
+              <aside class="dojdzie" aria-labelledby="dojdzie-h">
+                <h3 id="dojdzie-h">Co dojdzie <span class="soon">w następnej wersji</span></h3>
+                <ul>
+                  <li>Pytania o nowe pola i odbiorców w pull requeście</li>
+                  <li>Raport dla klienta na jednej stronie</li>
+                  <li>Plan, który mówi, co zostaje i dlaczego</li>
+                </ul>
+              </aside>
+              <!--/if:release.pending-->
+        </div>
+      </section>
+
+      <!-- ============ 3. KTO CO ROBI ============ -->
+      <section class="d d-zakres" id="zakres" aria-labelledby="zakres-h">
+        <div class="kadr">
+          <div class="tlo" data-stany="zasieg">
+            <picture class="stan stan-1"><img src="kadry/dol/zakres-1-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" /></picture>
+            <picture class="stan stan-2"><img src="kadry/dol/zakres-2-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" /></picture>
+            <picture class="stan stan-3"><img src="kadry/dol/zakres-3-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" /></picture>
+            <picture class="stan stan-4"><img src="kadry/dol/zakres-4-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" /></picture>
+          </div>
+          <h2 id="zakres-h" class="haslo">Kto co robi</h2>
+          <ul class="sprawy" aria-label="Sprawy: pierwsza z ośmiu pokazana poniżej">
+            <li class="w">Nowe pole w&nbsp;kodzie</li><li>Baza PostgreSQL</li><li>Stripe</li><li>PayU</li><li>Przelewy24</li><li>Mailchimp i&nbsp;Auth0</li><li>Faktury i&nbsp;kopie zapasowe</li><li>Naruszenie</li>
+          </ul>
+          <!--dol:kto-co-wybor-->
+          <div class="kto-co-panele" data-js-tylko hidden><!--dol:kto-co--></div>
+        </div>
+        <div class="cisza">
+          <p class="wstep">
+            Wersja {{release.current}}. Połączenia z usługami sprawdziliśmy na atrapach API, nie
+            na prawdziwych kontach dostawców. Wybierz sprawę: zobaczysz, co robi program, co
+            decyduje człowiek i czego Stonekeep nie obejmuje.
+          </p>
+          <div class="matryca" id="matryca">
+              <table class="modes">
+                <caption class="sr">
+                  Zakres automatyzacji: sprawy, co robi program, co robi człowiek i&nbsp;co jest
+                  poza zakresem
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Sprawa</th>
+                    <th scope="col">Automatycznie</th>
+                    <th scope="col">Z&nbsp;udziałem człowieka</th>
+                    <th scope="col">Poza zakresem</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Nowe pole w&nbsp;kodzie</th>
+                    <td class="modes-auto" data-label="Automatycznie">
+                      Kontrola porównuje schematy z mapą i nie przepuszcza pola bez wpisu
+                    </td>
+                    <td class="modes-human" data-label="Z udziałem człowieka">
+                      Decyzja, czy to dane osobowe i czy są potrzebne
+                    </td>
+                    <td class="modes-out" data-label="Poza zakresem">
+                      Pola o neutralnych nazwach, logi, kod aplikacji
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Baza PostgreSQL</th>
+                    <td class="modes-auto" data-label="Automatycznie">
+                      Plan, eksport, usunięcie i anonimizacja w jednej transakcji
+                    </td>
+                    <td class="modes-human" data-label="Z udziałem człowieka">
+                      Uruchomienie z&nbsp;<code>--apply</code>, kopia zapasowa, wybór tabel do
+                      zachowania
+                    </td>
+                    <td class="modes-out" data-label="Poza zakresem">Inne bazy, np. MySQL</td>
+                  </tr>
+                  <tr class="modes-uwaga">
+                    <td colspan="4">
+                      <b>Uwaga.</b> Usuwania i&nbsp;eksportu z&nbsp;wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne: poprawiamy je w&nbsp;następnej wersji. Skan i&nbsp;kontrola nie dotykają bazy.
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Stripe</th>
+                    <td class="modes-auto" data-label="Automatycznie">
+                      Dane klienta są czyszczone, zapisane metody płatności odłączane
+                    </td>
+                    <td class="modes-human" data-label="Z udziałem człowieka">
+                      Co zrobić z fakturami i historią płatności
+                    </td>
+                    <td class="modes-out" data-label="Poza zakresem">
+                      Usunięcie samego konta klienta w Stripe
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">PayU</th>
+                    <td class="modes-auto" data-label="Automatycznie">Usunięcie zapisanych kart</td>
+                    <td class="modes-human" data-label="Z udziałem człowieka">
+                      Tokeny BLIK i dane w zamówieniach
+                    </td>
+                    <td class="modes-out" data-label="Poza zakresem">
+                      Historia płatności u dostawcy
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Przelewy24</th>
+                    <td class="modes-auto" data-label="Automatycznie">
+                      Tylko sprawdzenie dostępu do API
+                    </td>
+                    <td class="modes-human" data-label="Z udziałem człowieka">
+                      Prośba do dostawcy i zapisanie odpowiedzi
+                    </td>
+                    <td class="modes-out" data-label="Poza zakresem">Usuwanie transakcji</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Mailchimp i&nbsp;Auth0</th>
+                    <td class="modes-auto" data-label="Automatycznie">
+                      Trwałe usunięcie subskrybenta ze wskazanych list i profilu użytkownika
+                    </td>
+                    <td class="modes-human" data-label="Z udziałem człowieka">
+                      Sprawdzenie wyniku w panelu
+                    </td>
+                    <td class="modes-out" data-label="Poza zakresem">
+                      Dzienniki zdarzeń i sesje w Auth0
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Faktury i&nbsp;kopie zapasowe</th>
+                    <td class="modes-auto" data-label="Automatycznie">
+                      Wiersze tabel, które wskażesz, zostają odłączone od osoby
+                    </td>
+                    <td class="modes-human" data-label="Z udziałem człowieka">
+                      Co zachować, jak długo i na jakiej podstawie
+                    </td>
+                    <td class="modes-out" data-label="Poza zakresem">
+                      Program do faktur, kopie zapasowe, papier
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Naruszenie</th>
+                    <td class="modes-auto" data-label="Automatycznie">
+                      Liczba rekordów i osób we wskazanych tabelach, szkic zgłoszenia
+                    </td>
+                    <td class="modes-human" data-label="Z udziałem człowieka">
+                      Ocena ryzyka, zgłoszenie do UODO, zawiadomienie osób
+                    </td>
+                    <td class="modes-out" data-label="Poza zakresem">Wykrywanie ataków</td>
+                  </tr>
+                </tbody>
+              </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 4. NARUSZENIE ============ -->
+      <section class="d d-naruszenie" id="naruszenie" aria-labelledby="naruszenie-h">
+        <div class="kadr">
+          <div class="tlo" data-dol-plotno data-stany="naruszenie">
+            <picture class="stan stan-00">
+              <source media="(max-width: 47.99em)" srcset="kadry/dol/naruszenie-00-wysoki.webp" width="780" height="1688" />
+              <source media="(max-width: 63.99em)" srcset="kadry/dol/naruszenie-00-tablet.webp" width="1230" height="1770" />
+              <img src="kadry/dol/naruszenie-00-szeroki.webp" width="1920" height="1530" loading="lazy" decoding="async" alt="" />
+            </picture>
+          </div>
+          <h2 id="naruszenie-h" class="haslo">Gdy dojdzie do naruszenia</h2>
+          <p class="wstep">
+            Podajesz tabele i chwilę stwierdzenia naruszenia. Stonekeep liczy rekordy i osoby,
+            wylicza termin i przygotowuje szkic zgłoszenia. Przebieg obok jest zmyślony, godziny
+            też. Wybierz zdarzenie na osi: pod nią zmienia się tylko to, co do niego należy.
+          </p>
+          <ol class="godz" aria-label="Godziny przebiegu">
+            <li><a href="#zd-alarm"><time>09:12</time><span>Alarm</span></a></li>
+            <li class="tu"><a href="#zd-stwierdzone" aria-current="step"><time>10:05</time><span>Stwierdzone</span></a></li>
+            <li><a href="#zd-zakres"><time>10:12</time><span>Zakres</span></a></li>
+            <li><a href="#zd-szkic"><time>10:30</time><span>Szkic</span></a></li>
+            <li><a href="#zd-decyzja"><time>11:00</time><span>Decyzja</span></a></li>
+          </ol>
+          <!--dol:naruszenie-wybor-->
+          <p class="duzy zd-zdanie">Zespół potwierdza naruszenie. Od&nbsp;teraz liczy się termin.</p>
+          <div class="ter"><p class="wers">72 <br />godziny</p><p class="opis">w miarę możliwości, od stwierdzenia naruszenia, na zgłoszenie go&nbsp;do&nbsp;UODO. <span class="art">art.&nbsp;33&nbsp;ust.&nbsp;1</span></p></div>
+        </div>
+        <div class="cisza">
+          <div class="os-czasu" id="os-czasu">
+            <ol class="zdarzenia">
+              <li data-ton="neutral" data-id="alarm">
+                <details class="zd" name="zdarzenie" id="zd-alarm" data-panel="zdarzenie:alarm">
+                  <summary><time>09:12</time><h3>Alarm</h3><span class="zd-opis">Nietypowy eksport z tabeli <code>users</code></span></summary>
+                  <div class="dowod">
+                    <p>
+                      Sygnał z Twoich systemów. Stonekeep nie wykrywa ataków i sam nie ustala, że
+                      doszło do naruszenia.
+                    </p>
+                    <p class="warunek">
+                      Termin 72&nbsp;godzin biegnie od stwierdzenia naruszenia, nie od samego alarmu
+                      (art.&nbsp;33&nbsp;ust.&nbsp;1 RODO). Kiedy je stwierdzono, ocenia człowiek.
+                    </p>
+                  
+                    <!--dol:naruszenie-alarm-->
+                  </div>
+                </details>
               </li>
-              <li class="ok">
-                <b>Lista dozwolonych nazw</b>
-                <small>identyfikatory i typy zgodne ze wzorcem</small>
+              <li data-ton="red" data-id="stwierdzone">
+                <details class="zd" name="zdarzenie" id="zd-stwierdzone" data-panel="zdarzenie:stwierdzone" open>
+                  <summary><time>10:05</time><h3>Stwierdzone</h3><span class="zd-opis">Zespół potwierdza naruszenie. Od teraz liczy się termin</span></summary>
+                  <div class="dowod">
+                    <p>
+                      <b>72&nbsp;godziny</b>, jeśli zgłoszenie jest wymagane: bez zbędnej zwłoki i&nbsp;w&nbsp;miarę
+                      możliwości w tym czasie od stwierdzenia naruszenia (art.&nbsp;33&nbsp;ust.&nbsp;1).
+                    </p>
+                    <p class="warunek">
+                      Zgłoszenie nie jest wymagane, gdy ryzyko dla praw lub wolności osób jest mało
+                      prawdopodobne. Po terminie zgłoszeniu towarzyszy uzasadnienie opóźnienia.
+                    </p>
+                    <p class="granica">
+                      Stonekeep nie odlicza czasu i nie wysyła przypomnień. Datę końca terminu
+                      wylicza ze stwierdzenia, które podasz, i wpisuje do szkicu.
+                    </p>
+                  
+                    <!--dol:naruszenie-stwierdzone-->
+                  </div>
+                </details>
               </li>
-              <li class="stop">
-                <b>Bezpiecznik: zapytanie zablokowane</b>
-                <small>znaleziono: adres e-mail · ścieżka <code>$.fields[3].name</code></small>
-                <small>połączeń z siecią: 0</small>
+              <li data-ton="neutral" data-id="zakres">
+                <details class="zd" name="zdarzenie" id="zd-zakres" data-panel="zdarzenie:zakres">
+                  <summary><time>10:12</time><h3>Zakres</h3><span class="zd-opis">1 tabela, 4 160 osób: e-mail, imię i nazwisko, PESEL</span></summary>
+                  <div class="dowod">
+                    <p>
+                      Liczba wszystkich rekordów i osób we wskazanych tabelach oraz kategorie danych
+                      z mapy. Tabele wskazujesz Ty.
+                    </p>
+                    <p class="granica">
+                      To nie jest ustalona liczba rekordów, które wyciekły. Tego Stonekeep nie wie:
+                      ustala to człowiek, np. z logów.
+                    </p>
+                  
+                    <!--dol:naruszenie-zakres-->
+                  </div>
+                </details>
               </li>
-              <li class="off">
-                <b>Model AI</b>
-                <small>nie otrzymał niczego</small>
+              <li data-ton="amber" data-id="szkic">
+                <details class="zd" name="zdarzenie" id="zd-szkic" data-panel="zdarzenie:szkic">
+                  <summary><time>10:30</time><h3>Szkic</h3><span class="zd-opis">Zgłoszenie do uzupełnienia i sprawdzenia</span></summary>
+                  <div class="dowod">
+                    <p>
+                      Szkic zawiera pola do uzupełnienia, np. „TODO: opisz, co się stało i w jaki
+                      sposób”, oraz liczby z poprzedniego kroku.
+                    </p>
+                    <p class="warunek">
+                      Informacje można przekazywać etapami (art.&nbsp;33&nbsp;ust.&nbsp;4). Naruszenie
+                      odnotowujesz też w wewnętrznym rejestrze naruszeń (art.&nbsp;33&nbsp;ust.&nbsp;5).
+                    </p>
+                    <p class="granica">Szkic wysyłasz do UODO sam. Stonekeep niczego nie wysyła.</p>
+                  
+                    <!--dol:naruszenie-szkic-->
+                  </div>
+                </details>
+              </li>
+              <li data-ton="amber" data-id="decyzja">
+                <details class="zd" name="zdarzenie" id="zd-decyzja" data-panel="zdarzenie:decyzja">
+                  <summary><time>11:00</time><h3>Decyzja</h3><span class="zd-opis">Właściciel ocenia ryzyko: UODO i zawiadomienie osób</span></summary>
+                  <div class="dowod">
+                    <p>
+                      Człowiek ocenia ryzyko dla osób i decyduje, czy zgłosić naruszenie do UODO
+                      (art.&nbsp;33) oraz czy zawiadomić osoby, których dotyczy (art.&nbsp;34, gdy
+                      ryzyko jest wysokie, z wyjątkami z art.&nbsp;34&nbsp;ust.&nbsp;3).
+                    </p>
+                    <p class="granica">
+                      Program wpisuje do szkicu orientacyjną ocenę ryzyka z kategorii danych. Nie
+                      podejmuje decyzji i nie przygotowuje zawiadomienia osób.
+                    </p>
+                  
+                    <!--dol:naruszenie-decyzja-->
+                  </div>
+                </details>
               </li>
             </ol>
-          </figure>
-        </div>
-      </section>
-
-      <!-- ZAUFANIE -->
-      <section class="sec" id="zaufanie" aria-labelledby="zaufanie-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Zaufanie</p>
-            <h2 id="zaufanie-h">Nie musisz wierzyć na słowo. <em>Możesz sprawdzić.</em></h2>
-            <p class="sec-lede">
-              Narzędzie do RODO dotyka danych Twoich klientów, więc każdą obietnicę poniżej da się
-              zweryfikować: w kodzie, w dokumentacji albo w narzędziach przeglądarki.
-            </p>
-          </header>
-
-          <ul class="trust">
-            <li>
-              <h3>Kod jest otwarty</h3>
-              <p>
-                Skaner, kontrola w CI i generator dokumentów są na licencji Apache-2.0. Możesz
-                przeczytać każdą linię, zanim cokolwiek uruchomisz.
-              </p>
-              <!--if:links.github-->
-              <a class="check" href="{{links.github}}" rel="noopener" data-cta="trust-github"
-                >Sprawdź: kod na GitHubie</a
-              >
-              <!--/if:links.github-->
-            </li>
-            <li>
-              <h3>Twoje dane nie trafiają do nas</h3>
-              <p>
-                Skaner czyta tylko definicje tabel i schematy, nigdy wartości danych. Działa
-                lokalnie, bez telemetrii. Konsola dla zespołów stoi na Twojej infrastrukturze, nie
-                naszej.
-              </p>
-              <!--if:links.docs-->
-              <a
-                class="check"
-                href="{{links.docs}}/not-covered.md"
-                rel="noopener"
-                data-cta="trust-limits"
-                >Sprawdź: co dokładnie czyta skaner</a
-              >
-              <!--/if:links.docs-->
-            </li>
-            <li>
-              <h3>Nic nie znika przez pomyłkę</h3>
-              <p>
-                Polecenia, które zmieniają dane, domyślnie tylko pokazują plan. Usuwają dopiero z
-                flagą <code>--apply</code>, w jednej transakcji, którą każdy błąd wycofuje. W
-                konsoli usunięcie zatwierdza druga osoba.
-              </p>
-              <a class="check" href="#faq" data-cta="trust-faq">Sprawdź: szczegóły w FAQ</a>
-            </li>
-            <li>
-              <h3>Mówimy wprost, czego nie robimy</h3>
-              <p>
-                Stonekeep nie gwarantuje zgodności z RODO i nie zastępuje prawnika ani inspektora
-                ochrony danych. Rozpoznawanie pól jest heurystyczne i wymaga przeglądu przez
-                człowieka.
-              </p>
-              <!--if:links.docs-->
-              <a
-                class="check"
-                href="{{links.docs}}/not-covered.md"
-                rel="noopener"
-                data-cta="trust-not-covered"
-                >Sprawdź: pełna lista ograniczeń</a
-              >
-              <!--/if:links.docs-->
-            </li>
-            <li>
-              <h3>Ta strona też Cię nie śledzi</h3>
-              <p>
-                Bez plików cookie, bez zewnętrznych czcionek i skryptów reklamowych. Formularz demo
-                wysyła Twoją wiadomość tylko na naszą skrzynkę i służy wyłącznie do kontaktu.
-              </p>
-              <a class="check" href="polityka-prywatnosci.html" data-cta="trust-privacy"
-                >Sprawdź: polityka prywatności</a
-              >
-            </li>
-            <li>
-              <h3>Wiesz, z kim rozmawiasz</h3>
-              <p>
-                <!--if:company.name-->Za Stonekeep odpowiada {{company.name}}<!--if:company.address-->,
-                {{company.address}}<!--/if:company.address-->.<!--/if:company.name-->
-                Dane firmy, kontakt i nazwisko założyciela są na tej stronie, nie za formularzem.
-              </p>
-              <!--if:contactEmail-->
-              <a class="check" href="mailto:{{contactEmail}}" data-cta="trust-email"
-                >Napisz: {{contactEmail}}</a
-              >
-              <!--/if:contactEmail-->
-            </li>
-          </ul>
-
-          <!--if:founder.name-->
-          <div class="founder" id="kto">
-            <!--if:founder.photo--><img
-              class="founder-img"
-              src="{{founder.photo}}"
-              alt="{{founder.name}}"
-              width="120"
-              height="120"
-              loading="lazy"
-            /><!--/if:founder.photo-->
-            <div>
-              <p class="eyebrow">Kto za tym stoi</p>
-              <h3>{{founder.name}}</h3>
-              <!--if:founder.role-->
-              <p class="founder-role">{{founder.role}}</p>
-              <!--/if:founder.role-->
-              <!--if:founder.bio-->
-              <p class="founder-bio">{{founder.bio}}</p>
-              <!--/if:founder.bio-->
-              <p class="links">
-                <!--if:founder.linkedin--><a
-                  href="{{founder.linkedin}}"
-                  rel="noopener"
-                  data-cta="founder-linkedin"
-                  >LinkedIn</a
-                ><!--/if:founder.linkedin-->
-                <!--if:founder.github--><a
-                  href="{{founder.github}}"
-                  rel="noopener"
-                  data-cta="founder-github"
-                  >GitHub</a
-                ><!--/if:founder.github-->
-                <!--if:contactEmail--><a href="mailto:{{contactEmail}}" data-cta="founder-email"
-                  >{{contactEmail}}</a
-                ><!--/if:contactEmail-->
-              </p>
-            </div>
           </div>
-          <!--/if:founder.name-->
+          <details class="regula terminy-wrap">
+            <summary>Terminy: 72&nbsp;godziny, 1&nbsp;miesiąc, Ty decydujesz</summary>
+            <dl class="terminy">
+                <div>
+                  <dt>72&nbsp;godziny <span class="art">art.&nbsp;33&nbsp;ust.&nbsp;1</span></dt>
+                  <dd>
+                    w miarę możliwości, od stwierdzenia naruszenia, na zgłoszenie go do UODO.
+                    Zgłoszenie nie jest wymagane, gdy ryzyko dla praw lub wolności osób jest mało
+                    prawdopodobne.
+                  </dd>
+                </div>
+                <div>
+                  <dt>1&nbsp;miesiąc <span class="art">art.&nbsp;12&nbsp;ust.&nbsp;3</span></dt>
+                  <dd>
+                    na odpowiedź osobie, która chce dostać swoje dane albo prosi o ich usunięcie. W
+                    trudnych sprawach można go przedłużyć o dwa miesiące.
+                  </dd>
+                </div>
+                <div>
+                  <dt>
+                    Ty decydujesz
+                    <span class="art">art.&nbsp;5&nbsp;ust.&nbsp;2 i&nbsp;art.&nbsp;24</span>
+                  </dt>
+                  <dd>
+                    czy zgłosić naruszenie, co zachować i co odpisać. Stonekeep zbiera fakty i
+                    przygotowuje szkice.
+                  </dd>
+                </div>
+              </dl>
+          </details>
         </div>
       </section>
 
-      <!-- START ZA DARMO -->
-      <section class="sec sec-alt" id="start" aria-labelledby="start-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Zacznij za darmo</p>
-            <h2 id="start-h">Pięć minut. <em>Bez konta i bez serwera.</em></h2>
-            <p class="sec-lede">
-              Skaner, kontrola w CI i dokumenty po polsku są darmowe i open source (Apache-2.0).
-              Działają lokalnie na Twoim komputerze: czytają definicje tabel, nigdy wartości danych,
-              i niczego nigdzie nie wysyłają.
+      <!-- ============ 5. CO ZOSTAJE U CIEBIE ============ -->
+      <section class="d d-bezp" id="bezpieczenstwo" aria-labelledby="bezp-h">
+        <div class="kadr">
+          <picture class="szew szew-skala szew-dol" aria-hidden="true">
+          <source media="(max-width: 47.99em)" srcset="kadry/dol/szew-skala-wysoki.webp" width="780" height="260" />
+          <img src="kadry/dol/szew-skala-szeroki.webp" width="1920" height="330" loading="lazy" decoding="async" alt="" />
+        </picture>
+          <picture class="szew szew-zmierzch" aria-hidden="true">
+          <source media="(max-width: 47.99em)" srcset="kadry/dol/szew-zmierzch-wysoki.webp" width="780" height="260" />
+          <img src="kadry/dol/szew-zmierzch-szeroki.webp" width="1920" height="330" loading="lazy" decoding="async" alt="" />
+        </picture>
+          <div class="tlo" data-stany="granica">
+            <picture class="stan stan-zamknieta">
+              <source media="(max-width: 47.99em)" srcset="kadry/dol/granica-zamknieta-wysoki.webp" width="780" height="1688" />
+              <source media="(max-width: 63.99em)" srcset="kadry/dol/granica-zamknieta-tablet.webp" width="1230" height="1770" />
+              <img src="kadry/dol/granica-zamknieta-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" />
+            </picture>
+            <picture class="stan stan-wyjscie">
+              <source media="(max-width: 47.99em)" srcset="kadry/dol/granica-wyjscie-wysoki.webp" width="780" height="1688" />
+              <source media="(max-width: 63.99em)" srcset="kadry/dol/granica-wyjscie-tablet.webp" width="1230" height="1770" />
+              <img src="kadry/dol/granica-wyjscie-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" />
+            </picture>
+            <picture class="stan stan-wejscie">
+              <source media="(max-width: 47.99em)" srcset="kadry/dol/granica-wejscie-wysoki.webp" width="780" height="1688" />
+              <source media="(max-width: 63.99em)" srcset="kadry/dol/granica-wejscie-tablet.webp" width="1230" height="1770" />
+              <img src="kadry/dol/granica-wejscie-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" />
+            </picture>
+            <picture class="stan stan-oba">
+              <source media="(max-width: 47.99em)" srcset="kadry/dol/granica-oba-wysoki.webp" width="780" height="1688" />
+              <source media="(max-width: 63.99em)" srcset="kadry/dol/granica-oba-tablet.webp" width="1230" height="1770" />
+              <img src="kadry/dol/granica-oba-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" />
+            </picture>
+          </div>
+          <h2 id="bezp-h"><span class="lewa">Co zostaje u&nbsp;Ciebie,</span> <span class="prawa">a&nbsp;co&nbsp;łączy<br /> się&nbsp;z&nbsp;siecią</span></h2>
+          <!--dol:granica-wybor-->
+          <ul class="oper" aria-label="Operacje">
+            <li><a href="#op-skan">Skan i kontrola</a></li><li><a href="#op-instalacja">Instalacja</a></li><li><a href="#op-baza">Baza i usługi</a></li><li class="w"><a href="#op-ai" aria-current="true">Asystent AI</a></li><li><a href="#op-ai-offline">Asystent AI z&nbsp;<code>--offline</code></a></li>
+          </ul>
+          <p class="zost"><span class="et">Zostaje u Ciebie</span>Nie wartości, nie treść plików, nie komentarze.</p>
+          <p class="wych">Nazwy tabel, kolumn i&nbsp;typów oraz kategorie z&nbsp;mapy</p>
+          <p class="cel"><span class="et">Dostawca modelu</span><b>Anthropic</b></p>
+        </div>
+        <div class="cisza">
+          <p class="wstep">
+            Stonekeep nie ma chmury z Twoimi danymi. Program działa na Twoim komputerze, w Twoim
+            CI (automatycznej kontroli kodu) albo na Twoim serwerze. Do nas nie trafiają dane,
+            klucze ani telemetria. Wybierz operację: zobaczysz, co przekracza granicę i przy
+            jakich ustawieniach.
+          </p>
+          <div class="granica-uklad" id="granica">
+              <ol class="op-lista">
+                <li id="op-skan" data-op="skan" data-panel="operacja:skan" data-cel="">
+                  <h3>Skan i kontrola</h3>
+                  <p class="op-polecenie">
+                    <code>scan</code>, <code>check</code>, <code>init</code>
+                  </p>
+                  <p class="op-ustaw">Bez ustawień. Tak samo lokalnie i w CI.</p>
+                  <p class="op-opis">
+                    Czytają schematy w projekcie, nigdy wartości. Napisy w migracjach SQL są
+                    maskowane przed analizą.
+                  </p>
+                  <ul class="op-przechodzi">
+                    <li data-kier="brak">
+                      Nic nie przekracza granicy. Nie ma konta ani telemetrii.
+                    </li>
+                  </ul>
+                <!--dol:granica-skan-->
+                </li>
+                <li id="op-instalacja" data-op="instalacja" data-panel="operacja:instalacja" data-cel="npm">
+                  <h3>Instalacja</h3>
+                  <p class="op-polecenie"><code>npx @stonekeep/cli</code>, akcja GitHub</p>
+                  <p class="op-ustaw">
+                    <code>npx</code> przy pierwszym uruchomieniu, akcja GitHub na maszynie, którą
+                    uruchamia GitHub.
+                  </p>
+                  <p class="op-opis">
+                    Polecenie <code>npx</code> i akcja GitHub pobierają pakiet z rejestru npm.
+                  </p>
+                  <ul class="op-przechodzi">
+                    <li data-kier="in">
+                      Pakiet <code>@stonekeep/cli</code> z rejestru npm. Akcja pobiera najnowszą
+                      wersję pakietu.
+                    </li>
+                    <li data-kier="brak">Z projektu nic nie jest wysyłane.</li>
+                  </ul>
+                <!--dol:granica-instalacja-->
+                </li>
+                <li id="op-baza" data-op="baza" data-panel="operacja:baza" data-cel="uslugi">
+                  <h3>Baza i usługi</h3>
+                  <p class="op-polecenie">
+                    <code>export</code>, <code>delete</code>, <code>breach</code>, <code>mask</code>
+                  </p>
+                  <p class="op-ustaw">
+                    Baza i usługi z Twojej konfiguracji. Zmiany tylko z&nbsp;<code>--apply</code>,
+                    bez flagi jest plan.
+                  </p>
+                  <p class="op-opis">
+                    Eksport, plan i usuwanie łączą się z bazą i usługami, które wskażesz. Plan też
+                    odczytuje z nich dane.
+                  </p>
+                  <ul class="op-przechodzi">
+                    <li data-kier="out">
+                      Zapytania do Twojej bazy PostgreSQL i do usług, które skonfigurujesz.
+                    </li>
+                    <li data-kier="in">
+                      Dane jednej osoby, odczytane do planu lub eksportu. Zostają na Twoim
+                      komputerze.
+                    </li>
+                    <li data-kier="out">
+                      Z&nbsp;<code>--apply</code>: polecenia usunięcia i anonimizacji.
+                    </li>
+                  </ul>
+                <!--dol:granica-baza-->
+                </li>
+                <li id="op-ai" data-op="ai" data-panel="operacja:ai" data-cel="ai">
+                  <h3>Asystent AI</h3>
+                  <p class="op-polecenie"><code>setup</code></p>
+                  <p class="op-ustaw">
+                    Domyślnie: łączy się z siecią, tylko gdy go uruchomisz. Wymaga Twojego dostępu
+                    do API dostawcy modelu.
+                  </p>
+                  <p class="op-opis">
+                    Polecenie <code>setup</code> wysyła nazwy tabel, kolumn i typów do firmy
+                    Anthropic.
+                  </p>
+                  <ul class="op-przechodzi">
+                    <li data-kier="out">
+                      Nazwy tabel, kolumn i typów oraz kategorie z mapy. Nie wartości, nie treść
+                      plików, nie komentarze.
+                    </li>
+                  </ul>
+                <!--dol:granica-ai-->
+                </li>
+                <li id="op-ai-offline" data-op="ai-offline" data-panel="operacja:ai-offline" data-cel="">
+                  <h3>Asystent AI z&nbsp;<code>--offline</code></h3>
+                  <p class="op-polecenie"><code>setup --offline</code></p>
+                  <p class="op-ustaw">Flaga <code>--offline</code>.</p>
+                  <p class="op-opis">
+                    Z flagą <code>--offline</code> polecenie nie łączy się z siecią. Propozycję
+                    układają wtedy reguły w programie, nie model.
+                  </p>
+                  <ul class="op-przechodzi">
+                    <li data-kier="brak">Nic nie przekracza granicy.</li>
+                  </ul>
+                <!--dol:granica-ai-offline-->
+                </li>
+              </ol>
+          </div>
+            <details class="regula jeszcze">
+              <summary><h3>Jeszcze cztery rzeczy</h3></summary>
+              <dl class="siec">
+                <div>
+                  <dt>Cofa się tylko baza</dt>
+                  <dd>
+                    Błąd w PostgreSQL wycofuje całą transakcję. Tego, co zrobiły już Stripe, PayU,
+                    Mailchimp i Auth0, Stonekeep nie cofa.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Najpierw plan</dt>
+                  <dd>
+                    Bez <code>--apply</code> nic się nie zmienia. Przed prawdziwym usunięciem zrób
+                    kopię zapasową.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Widać zmiany wstecz <span class="art">rejestr zgód</span></dt>
+                  <dd>
+                    Wpisy tworzą łańcuch skrótów z podpisanym końcem. Edycja lub usunięcie wpisu
+                    wychodzi przy sprawdzeniu.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Klucze, nie ludzie <span class="art">konsola</span></dt>
+                  <dd>
+                    Komercyjna konsola odrzuca zatwierdzenie kluczem, którym utworzono wniosek.
+                    Porównuje klucze, więc każda osoba powinna mieć własny.
+                  </dd>
+                </div>
+              </dl>
+            </details>
+            <!--if:links.docs-->
+            <p class="links">
+              <a href="{{links.docs}}" rel="noopener" data-cta="security-docs"
+                >Dokumentacja techniczna</a
+              >
+              <a href="{{links.docs}}/not-covered.md" rel="noopener" data-cta="security-limits"
+                >Czego Stonekeep nie robi</a
+              >
+            </p>
+            <!--/if:links.docs-->
+        </div>
+      </section>
+
+      <!-- ============ 6. TRZY POLECENIA ============ -->
+      <section class="d d-start" id="start" aria-labelledby="start-h">
+        <div class="kadr">
+          <div class="tlo">
+            <picture>
+              <source media="(max-width: 47.99em)" srcset="kadry/dol/polecenia-wysoki.webp" width="780" height="920" />
+              <img src="kadry/dol/polecenia-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" />
+            </picture>
+          </div>
+          <header class="rozdzial-g">
+            <h2 id="start-h" class="haslo">Trzy polecenia, bez konta</h2>
+            <p class="wstep">
+              Skaner, kontrola w CI, dokumenty i polecenia na bazie są otwarte (<span class="cale">Apache-2.0</span>). Skan działa na Twoim komputerze i czyta definicje tabel, nie wartości.
             </p>
           </header>
-          <ol class="steps">
-            <li>
-              <b class="step-n">1</b>
-              <h3>Zmapuj dane w projekcie</h3>
-              <div class="cmd">
-                <code data-copy-src>npx @stonekeep/cli init</code
-                ><button type="button" class="copy" data-copy>Kopiuj</button>
+          <div class="polecenia" id="polecenia">
+              <ol class="kroki" data-wybor="polecenie">
+                <li data-krok-polecenie="init">
+                  <h3><label data-opcja="polecenie:init"><input type="radio" name="polecenie" value="init" checked data-js-tylko hidden /><span class="nr">1</span> <span class="tytul-kroku">Zmapuj dane w projekcie</span></label></h3>
+                  <div class="wiersz">
+                    <code data-copy-src>npx @stonekeep/cli init</code
+                    ><button type="button" class="copy" data-copy>Kopiuj</button>
+                  </div>
+                  <p>
+                    Zapisuje mapę danych, konfigurację i szablon rejestru czynności. Gdy rozpozna
+                    GitHub, doda plik kontroli dla CI, który za każdym razem pobiera najnowszy
+                    pakiet z npm. Dla GitLaba wypisze zadanie do wklejenia.
+                  </p>
+                  <!--dol:polecenia-skutki-init-->
+                </li>
+                <li data-krok-polecenie="porady">
+                  <h3><label data-opcja="polecenie:porady"><input type="radio" name="polecenie" value="porady" data-js-tylko hidden /><span class="nr">2</span> <span class="tytul-kroku">Przeczytaj porady</span></label></h3>
+                  <div class="wiersz">
+                    <code data-copy-src>npx @stonekeep/cli porady</code
+                    ><button type="button" class="copy" data-copy>Kopiuj</button>
+                  </div>
+                  <p>
+                    Porady mają numery artykułów RODO. Polecenie <code>dokumenty</code> zapisze
+                    szkice klauzuli, procedur i pism.
+                  </p>
+                  <!--dol:polecenia-skutki-porady-->
+                </li>
+                <li data-krok-polecenie="check">
+                  <h3><label data-opcja="polecenie:check"><input type="radio" name="polecenie" value="check" data-js-tylko hidden /><span class="nr">3</span> <span class="tytul-kroku">Sprawdzaj każdą zmianę</span></label></h3>
+                  <div class="wiersz">
+                    <code data-copy-src>npx @stonekeep/cli check</code
+                    ><button type="button" class="copy" data-copy>Kopiuj</button>
+                  </div>
+                  <p>
+                    Nowe pole bez wpisu w mapie kończy polecenie kodem 1. Działa w GitHub Actions i
+                    GitLab CI.
+                  </p>
+                  <!--dol:polecenia-skutki-check-->
+                </li>
+              </ol>
+              <div class="plyta-term start-dol">
+                <!--dol:polecenia-plyta-->
+                <div>
+                  <!--dol:polecenia-podpis-->
+                  <p class="links">
+                    <a href="sprawdz-projekt.html" data-cta="start-sprawdz"
+                      >Pełne wyjście i objaśnienie:
+                      <span class="cale">sprawdź swój projekt</span></a
+                    >
+                  </p>
+                </div>
               </div>
-              <p>
-                Skanuje migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI. Zapisuje mapę danych,
-                konfigurację, szablon rejestru czynności i workflow CI.
-              </p>
-            </li>
-            <li>
-              <b class="step-n">2</b>
-              <h3>Dostań porady i dokumenty</h3>
-              <div class="cmd">
-                <code data-copy-src>npx @stonekeep/cli porady</code
-                ><button type="button" class="copy" data-copy>Kopiuj</button>
+          </div>
+        </div>
+        <div class="cisza">
+            <!--if:links.github-->
+            <details class="regula gha">
+              <summary><h3>Kontrola w każdym pull requeście</h3></summary>
+              <div class="gha-klin">
+              <div class="gha-text">
+                <p>
+                  Akcja dodaje adnotacje przy linii z nowym polem. Na runnerze pobiera najnowszy
+                  pakiet z npm i czyta tylko schematy. Ostatni krok wysyła raport do zakładki
+                  Security; działa tam, gdzie masz włączone Code Scanning, w prywatnych
+                  repozytoriach to płatna funkcja GitHub.
+                </p>
+                <p class="links">
+                  <a
+                    href="https://github.com/marketplace/actions/stonekeep-pii-check"
+                    rel="noopener"
+                    data-cta="gha-marketplace"
+                    >GitHub Marketplace</a
+                  >
+                  <a href="{{links.github}}" rel="noopener" data-cta="gha-repo">Repozytorium</a>
+                </p>
               </div>
-              <p>
-                Porady dla Twojego projektu z odwołaniem do artykułów RODO, a
-                <code>dokumenty</code> tworzy pakiet: klauzulę informacyjną, procedury, pisma i
-                checklisty.
-              </p>
-            </li>
-            <li>
-              <b class="step-n">3</b>
-              <h3>Pilnuj w każdym pull requeście</h3>
-              <div class="cmd">
-                <code data-copy-src>npx @stonekeep/cli check</code
-                ><button type="button" class="copy" data-copy>Kopiuj</button>
-              </div>
-              <p>
-                Nowa kolumna z danymi osobowymi bez wpisu w mapie zatrzymuje build. Działa w GitHub
-                Actions i GitLab CI.
-              </p>
-            </li>
-          </ol>
-
-          <!--if:links.github-->
-          <div class="gha">
-            <div class="gha-text">
-              <p class="eyebrow">Albo w GitHub Actions</p>
-              <h3>Kontrola RODO w każdym pull requeście</h3>
-              <p>
-                Gotowa akcja z GitHub Marketplace: komentarze przy linii, która dodała nowe dane
-                osobowe, i raport SARIF w zakładce Security. Działa na runnerze, czyta tylko
-                schematy.
-              </p>
-              <p class="links">
-                <a
-                  href="https://github.com/marketplace/actions/stonekeep-pii-check"
-                  rel="noopener"
-                  data-cta="gha-marketplace"
-                  >GitHub Marketplace</a
-                >
-                <a href="{{links.github}}" rel="noopener" data-cta="gha-repo">Repozytorium</a>
-              </p>
-            </div>
-            <div class="gha-code">
-              <div class="gha-bar">
-                <span>.github/workflows/stonekeep.yml</span
-                ><button type="button" class="copy" data-copy>Kopiuj</button>
-              </div>
-              <pre data-copy-src>
+              <div class="gha-code">
+                <div class="gha-bar">
+                  <span>.github/workflows/<wbr />stonekeep.yml</span
+                  ><button type="button" class="copy" data-copy>Kopiuj</button>
+                </div>
+                <pre data-copy-src tabindex="0" aria-label="Plik workflow dla GitHub Actions">
 on: [pull_request]
 permissions:
   contents: read
@@ -855,268 +1419,411 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: stonekeep-pl/stonekeep@v0
+      - uses: stonekeep-pl/stonekeep@v{{release.current}}
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
           sarif_file: stonekeep.sarif</pre>
-            </div>
-          </div>
-          <!--/if:links.github-->
+              </div>
+              </div>
+            </details>
+            <!--/if:links.github-->
+            <p class="links links-row">
+              <!--if:links.github--><a href="{{links.github}}" data-cta="github" rel="noopener"
+                >Kod na GitHubie</a
+              ><!--/if:links.github-->
+              <!--if:links.npm--><a href="{{links.npm}}" data-cta="npm" rel="noopener">Pakiet npm</a
+              ><!--/if:links.npm-->
+              <!--if:links.docs--><a href="{{links.docs}}" data-cta="docs" rel="noopener"
+                >Dokumentacja</a
+              ><!--/if:links.docs-->
+              <span>Wymaga Node.js 20.19, 22.13 lub 24+</span>
+            </p>
+        </div></section>
 
-          <p class="links links-row">
-            <!--if:links.github--><a href="{{links.github}}" data-cta="github" rel="noopener"
-              >Kod na GitHubie</a
-            ><!--/if:links.github-->
-            <!--if:links.npm--><a href="{{links.npm}}" data-cta="npm" rel="noopener">Pakiet npm</a
-            ><!--/if:links.npm-->
-            <!--if:links.docs--><a href="{{links.docs}}" data-cta="docs" rel="noopener"
-              >Dokumentacja</a
-            ><!--/if:links.docs-->
-            <span>Wymaga Node.js 20+</span>
+      <!-- ============ 7. CENNIK ============ -->
+      <section class="d d-cennik" id="cennik" aria-labelledby="cennik-h">
+        <div class="kadr">
+          <picture class="tlo">
+            <source media="(max-width: 47.99em)" srcset="kadry/dol/cennik-wysoki.webp" width="780" height="1400" />
+            <source media="(max-width: 79.99em)" srcset="kadry/dol/cennik-tablet.webp" width="1230" height="1480" />
+            <img src="kadry/dol/cennik-szeroki.webp" width="1920" height="1960" loading="lazy" decoding="async" alt="" />
+          </picture>
+          <h2 id="cennik-h" class="haslo"><span class="lewa">Program za&nbsp;darmo,</span> <span class="prawa">wdrożenie za&nbsp;opłatą</span></h2>
+          <div class="of l p-free"><span class="et p-nazwa">Open source</span><p class="cena"><b class="wers">0&nbsp;zł</b> <span class="opis">licencja Apache-2.0</span></p><a href="#start" data-cta="plan-free">Uruchom teraz</a></div>
+          <div class="of p p-team"><span class="et p-nazwa">Dla zespołów</span><p class="cena"><b class="wers">Wycena</b> <span class="opis">po krótkiej rozmowie</span></p><a href="#demo" data-cta="plan-team">Umów demo</a></div>
+        <details class="regula porownaj" open>
+              <summary>Porównaj szczegółowo</summary>
+              <table class="porownanie">
+                <caption class="sr">
+                  Porównanie wersji otwartej i&nbsp;wersji dla zespołów
+                </caption>
+                <colgroup>
+                  <col class="c1" />
+                  <col class="c2" />
+                  <col class="c3" />
+                </colgroup>
+                <thead class="sr">
+                  <tr>
+                    <td></td>
+                    <th scope="col">Open source</th>
+                    <th scope="col">Dla zespołów</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Skaner, mapa danych i&nbsp;kontrola w&nbsp;CI</th>
+                    <td data-label="Open source">Tak, w całości</td>
+                    <td data-label="Dla zespołów">To samo, otwarte narzędzie</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Porady, rejestr czynności i&nbsp;szkice dokumentów</th>
+                    <td data-label="Open source">Tak</td>
+                    <td data-label="Dla zespołów">To samo, otwarte narzędzie</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      Dane jednej osoby w&nbsp;PostgreSQL oraz Stripe, PayU, Mailchimp i&nbsp;Auth0
+                      w&nbsp;opisanym zakresie
+                    </th>
+                    <td data-label="Open source">
+                      Eksport, usuwanie i anonimizacja z wiersza poleceń
+                    </td>
+                    <td data-label="Dla zespołów">
+                      To samo, a do tego komercyjna konsola i API na Twoim serwerze
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Wnioski i&nbsp;zatwierdzanie</th>
+                    <td data-label="Open source">
+                      Plan w terminalu, <code>--apply</code> uruchamia jedna osoba
+                    </td>
+                    <td data-label="Dla zespołów">
+                      Kolejka wniosków, zatwierdzanie innym kluczem, dziennik audytu
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Rejestr zgód i&nbsp;szkic zgłoszenia naruszenia</th>
+                    <td data-label="Open source">Tak</td>
+                    <td data-label="Dla zespołów">To samo, otwarte narzędzie</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Pomoc</th>
+                    <td data-label="Open source">Dokumentacja i repozytorium</td>
+                    <td data-label="Dla zespołów">
+                      Pomoc przy konfiguracji bazy i połączeń z usługami oraz przy pierwszej mapie
+                      danych
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </details>
+        </div>
+        <div class="cisza">
+            
+            <!--if:founder.name-->
+            <div class="founder" id="kto">
+              <!--if:founder.photo--><img
+                class="founder-img"
+                src="{{founder.photo}}"
+                alt="{{founder.name}}"
+                width="120"
+                height="120"
+                loading="lazy"
+              /><!--/if:founder.photo-->
+              <div>
+                <p class="founder-po">W sprawie ceny napisz do:</p>
+                <h3>{{founder.name}}</h3>
+                <!--if:founder.role-->
+                <p class="founder-role">{{founder.role}}</p>
+                <!--/if:founder.role-->
+                <!--if:founder.bio-->
+                <p class="founder-bio">{{founder.bio}}</p>
+                <!--/if:founder.bio-->
+                <p class="links">
+                  <!--if:founder.linkedin--><a
+                    href="{{founder.linkedin}}"
+                    rel="noopener"
+                    data-cta="founder-linkedin"
+                    >LinkedIn</a
+                  ><!--/if:founder.linkedin-->
+                  <!--if:founder.github--><a
+                    href="{{founder.github}}"
+                    rel="noopener"
+                    data-cta="founder-github"
+                    >GitHub</a
+                  ><!--/if:founder.github-->
+                  <!--if:contactEmail--><a href="mailto:{{contactEmail}}" data-cta="founder-email"
+                    >{{contactEmail}}</a
+                  ><!--/if:contactEmail-->
+                </p>
+              </div>
+            </div>
+            <!--/if:founder.name-->
+        </div>
+      </section>
+
+      <!-- ============ 8. FAQ ============ -->
+      <section class="d d-faq" id="faq" aria-labelledby="faq-h">
+        <div class="cisza">
+          <header class="rozdzial-g"><h2 id="faq-h" class="haslo">Zanim zaczniesz</h2></header>
+            <div class="faq" data-klin="faq">
+              <details class="faq-item" name="faq" data-klin-rzad open>
+                <summary>Czy Stonekeep gwarantuje zgodność z RODO?</summary>
+                <div class="faq-a">
+                  <p>
+                    Nie. Pomaga wypełniać obowiązki: znajduje dane osobowe w schematach, liczy
+                    rekordy przy naruszeniu, przygotowuje szkice dokumentów. Rozpoznaje pola po
+                    nazwach, więc wynik musi przejrzeć człowiek. Nie zastępuje prawnika ani
+                    inspektora ochrony danych.
+                  </p>
+                </div>
+              </details>
+              <details class="faq-item" name="faq" data-klin-rzad>
+                <summary>Czy moje dane trafiają do Stonekeep?</summary>
+                <div class="faq-a">
+                  <p>
+                    Nie. Skan czyta definicje tabel i niczego nie wysyła. Polecenia na danych łączą
+                    się z bazą i usługami, które sam wskażesz, także podczas planu. Asystent AI,
+                    jeśli go uruchomisz bez flagi <code>--offline</code>, wysyła nazwy tabel, kolumn
+                    i typów do firmy Anthropic. Pakiet pobierasz z npm.
+                  </p>
+                </div>
+              </details>
+              <details class="faq-item" name="faq" data-klin-rzad>
+                <summary>Czy można cofnąć usunięcie?</summary>
+                <div class="faq-a">
+                  <p>
+                    Dopóki polecenie działa, błąd w bazie wycofuje całą transakcję. Po jej
+                    zakończeniu dane odzyskasz tylko z własnej kopii zapasowej. Zmian w Stripe,
+                    PayU, Mailchimp i Auth0 nie da się cofnąć. Dlatego bez flagi
+                    <code>--apply</code> zobaczysz tylko plan.
+                  </p>
+                </div>
+              </details>
+              <details class="faq-item" name="faq" data-klin-rzad>
+                <summary>Jakie technologie obsługuje?</summary>
+                <div class="faq-a">
+                  <p>
+                    Skaner czyta migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI, także polskie
+                    nazwy pól, takie jak pesel, nip i nazwisko. Eksport, usuwanie i maskowanie
+                    działają tylko z PostgreSQL. Zakres w Stripe, PayU, Przelewy24, Mailchimp i
+                    Auth0 opisuje tabela „Kto co robi”.
+                  </p>
+                </div>
+              </details>
+              <details class="faq-item" name="faq" data-klin-rzad>
+                <summary>Co z fakturami?</summary>
+                <div class="faq-a">
+                  <p>
+                    W konfiguracji wskazujesz tabele, które trzeba zachować. Przy usuwaniu ich
+                    wiersze zostają, odłączone od osoby, a wybrane pola są anonimizowane. Co
+                    zachować i jak długo, decydujesz Ty z księgowym lub prawnikiem.
+                  </p>
+                </div>
+              </details>
+              <details class="faq-item" name="faq" data-klin-rzad>
+                <summary>Dlaczego Przelewy24 wymaga człowieka?</summary>
+                <div class="faq-a">
+                  <p>
+                    Nie znaleźliśmy w dokumentacji Przelewy24 sposobu na usunięcie danych transakcji
+                    przez API. Stonekeep sprawdza więc tylko dostęp i przypomina, że trzeba napisać
+                    do dostawcy.
+                  </p>
+                </div>
+              </details>
+              <details class="faq-item" name="faq" data-klin-rzad>
+                <summary>Czy to zastępuje inspektora ochrony danych (IOD)?</summary>
+                <div class="faq-a">
+                  <p>
+                    Nie. IOD dostaje aktualną mapę danych i szkice dokumentów zamiast pytać
+                    programistów. Jeśli nie musisz go mieć, decyzje nadal należą do Ciebie.
+                  </p>
+                </div>
+              </details>
+              <details class="faq-item" name="faq" data-klin-rzad>
+                <summary>Ile to kosztuje?</summary>
+                <div class="faq-a">
+                  <p>
+                    Program i jego kod są darmowe. Płatna jest konsola dla zespołu i pomoc we
+                    wdrożeniu. Cenę podajemy po krótkiej rozmowie.
+                  </p>
+                </div>
+              </details>
+            </div>
+        </div>
+      </section>
+
+      <!-- ============ 9. KOŃCOWY KADR ============ -->
+      <div class="d d-final final" id="final">
+        <div class="kadr">
+          <picture class="tlo">
+            <source media="(max-width: 47.99em)" srcset="kadry/dol/final-wysoki.webp" width="780" height="1100" />
+            <source media="(max-width: 79.99em)" srcset="kadry/dol/final-tablet.webp" width="1230" height="1200" />
+            <img src="kadry/dol/final-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="Czarny kamień widziany z góry. Jego cień kładzie się na podłodze i ma szczelinę." />
+          </picture>
+          <p class="cisza-zd">Nowe pole bez wpisu w mapie nie przejdzie kontroli.</p>
+          <p class="plyta">
+            <a href="raport-przykladowy.html" data-cta="final-raport">Zobacz przykładowy raport</a>
+            <a href="sprawdz-projekt.html" data-cta="final-sprawdz">Sprawdź swój projekt</a>
           </p>
         </div>
-      </section>
+      </div>
 
-      <!-- CENNIK -->
-      <section class="sec" id="cennik" aria-labelledby="cennik-h">
-        <div class="wrap">
-          <header class="sec-head">
-            <p class="eyebrow">Cennik</p>
-            <h2 id="cennik-h">Płacisz za wygodę, <em>nie za prawo do zgodności.</em></h2>
-          </header>
-          <div class="plans">
-            <article class="plan">
-              <p class="plan-k">Open source</p>
-              <p class="plan-p"><b>0 zł</b><small>na zawsze</small></p>
-              <ul class="ticks">
-                <li>Skaner kodu i mapa danych osobowych</li>
-                <li>Kontrola w CI, adnotacje w pull requestach, SARIF</li>
-                <li>Porady i pakiet dokumentów po polsku</li>
-                <li>Eksport, usuwanie i anonimizacja danych osoby (PostgreSQL)</li>
-                <li>Rejestr czynności (art. 30) i projekt zgłoszenia wycieku (art. 33)</li>
-                <li>Licencja Apache-2.0, bez telemetrii</li>
-              </ul>
-              <a class="btn btn-ghost" href="#start" data-cta="plan-free">Uruchom teraz</a>
-            </article>
-            <article class="plan plan-on">
-              <p class="plan-k">Dla zespołów</p>
-              <p class="plan-p"><b>Wycena</b><small>po krótkiej rozmowie</small></p>
-              <ul class="ticks">
-                <li>Wdrożenie konsoli i API na Twojej infrastrukturze</li>
-                <li>Konfiguracja połączeń: Stripe, PayU, Przelewy24, Mailchimp, Auth0</li>
-                <li>Obsługa wniosków z zatwierdzaniem przez drugą osobę</li>
-                <li>Rejestr zgód z dowodem na żądanie</li>
-                <li>Pomoc przy pierwszym wniosku lub incydencie</li>
-              </ul>
-              <a class="btn btn-primary" href="#demo" data-cta="plan-team">Zamów demo</a>
-            </article>
+      <!-- ============ 10. DEMO ============ -->
+      <section class="d d-demo" id="demo" aria-labelledby="demo-h" data-dol-formularz>
+        <div class="kadr">
+          <div class="nisza" aria-hidden="true">
+            <picture><source media="(max-width: 34.99em), (max-width: 47.99em) and (min-height: 30.01em)" srcset="kadry/dol/nisza-gora-wysoki.webp" width="780" height="137" /><img src="kadry/dol/nisza-gora-szeroki.webp" width="1920" height="224" loading="lazy" decoding="async" alt="" /></picture>
+            <picture><source media="(max-width: 34.99em), (max-width: 47.99em) and (min-height: 30.01em)" srcset="kadry/dol/nisza-srodek-wysoki.webp" width="780" height="112" /><img src="kadry/dol/nisza-srodek-szeroki.webp" width="1920" height="184" loading="lazy" decoding="async" alt="" /></picture>
+            <picture><source media="(max-width: 34.99em), (max-width: 47.99em) and (min-height: 30.01em)" srcset="kadry/dol/nisza-dol-wysoki.webp" width="780" height="294" /><img src="kadry/dol/nisza-dol-szeroki.webp" width="1920" height="482" loading="lazy" decoding="async" alt="" /></picture>
           </div>
+          <h2 id="demo-h" class="haslo">Zobacz Stonekeep na swoim projekcie</h2>
+              <form class="form" id="demoForm" novalidate aria-describedby="formMsg">
+                <div class="field" data-komora="1">
+                  <label for="f-name">Imię i&nbsp;nazwisko</label>
+                  <input
+                    id="f-name"
+                    name="name"
+                    autocomplete="name"
+                    autocapitalize="words"
+                    required
+                    aria-describedby="e-name"
+                  />
+                  <p class="err" id="e-name" hidden></p>
+                </div>
+                <div class="field" data-komora="2">
+                  <label for="f-email">E-mail</label>
+                  <input
+                    id="f-email"
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    required
+                    aria-describedby="h-email e-email"
+                  />
+                  <p class="hint" id="h-email">
+                    Tylko do odpowiedzi na to zgłoszenie. Bez newslettera.
+                  </p>
+                  <p class="err" id="e-email" hidden></p>
+                </div>
+                <div class="hp" aria-hidden="true">
+                  <label for="f-hp">Nie wypełniaj tego pola</label>
+                  <input id="f-hp" name="website" tabindex="-1" autocomplete="off" />
+                </div>
+                <div class="field" data-komora="3">
+                  <label for="f-company">Firma lub projekt <small>(opcjonalnie)</small></label>
+                  <input id="f-company" name="company" autocomplete="organization" />
+                </div>
+                <fieldset class="field" data-komora="4">
+                  <legend>Wielkość zespołu</legend>
+                  <div class="seg">
+                    <label
+                      ><input type="radio" name="size" value="Tylko ja" checked /><span
+                        >Tylko ja</span
+                      ></label
+                    >
+                    <label
+                      ><input type="radio" name="size" value="2–5 osób" /><span>2–5</span></label
+                    >
+                    <label
+                      ><input type="radio" name="size" value="6–20 osób" /><span>6–20</span></label
+                    >
+                    <label><input type="radio" name="size" value="Więcej" /><span>20+</span></label>
+                  </div>
+                </fieldset>
+                <details class="regula wiecej">
+                  <summary>Zakres i wiadomość (opcjonalnie)</summary>
+                  <fieldset class="field">
+                    <legend>Co chcesz mieć pod kontrolą? <small>(opcjonalnie)</small></legend>
+                    <div class="chips" id="scopeChips">
+                      <label
+                        ><input type="checkbox" value="Wnioski osób" /><span
+                          >Wnioski osób</span
+                        ></label
+                      >
+                      <label><input type="checkbox" value="Wycieki" /><span>Wycieki</span></label>
+                      <label
+                        ><input type="checkbox" value="Dokumenty" /><span>Dokumenty</span></label
+                      >
+                      <label
+                        ><input type="checkbox" value="Rejestr czynności" /><span
+                          >Rejestr czynności</span
+                        ></label
+                      >
+                      <label
+                        ><input type="checkbox" value="Usługi zewnętrzne" /><span
+                          >Usługi zewnętrzne</span
+                        ></label
+                      >
+                      <label><input type="checkbox" value="Zgody" /><span>Zgody</span></label>
+                    </div>
+                  </fieldset>
+                  <div class="field">
+                    <label for="f-msg">Wiadomość <small>(opcjonalnie)</small></label>
+                    <textarea id="f-msg" name="message" rows="2"></textarea>
+                  </div>
+                </details>
+                <div class="field zgoda">
+                  <label class="consent" for="f-consent">
+                    <input id="f-consent" type="checkbox" required aria-describedby="e-consent" />
+                    <span>
+                      Zgadzam się na kontakt w&nbsp;sprawie demo. Administratorem danych jest
+                      <!--if:company.name-->{{company.name}}<!--/if:company.name--><!--if:company.address-->,
+                      {{company.address}}<!--/if:company.address-->; dane posłużą wyłącznie do
+                      umówienia rozmowy (art.&nbsp;6&nbsp;ust.&nbsp;1 lit.&nbsp;a&nbsp;RODO)
+                      i&nbsp;usuniemy je po zakończeniu kontaktu. Zgodę możesz cofnąć w&nbsp;każdej
+                      chwili. Szczegóły i&nbsp;Twoje prawa:
+                      <a href="polityka-prywatnosci.html" target="_blank" rel="noopener"
+                        >polityka prywatności</a
+                      >.
+                    </span>
+                  </label>
+                  <p class="err" id="e-consent" hidden></p>
+                </div>
+                <div class="wysylka">
+                  <button type="submit" class="przycisk" id="demoSubmit">Umów demo</button>
+                </div>
+                <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
+              </form>
+          <p class="opis wst">
+            20&nbsp;minut rozmowy. Uruchamiamy skan na Twoim repozytorium, u Ciebie na
+            ekranie, i zostawiamy listę porad.
+          </p>
+        </div>
+        <div class="cisza">
+<!--dol:slady-->
+                <ol class="next" aria-label="Co dalej">
+                  <li><b>1</b><span>Wysyłasz formularz.</span></li>
+                  <li><b>2</b><span>Odpowiadamy w ciągu dwóch dni roboczych.</span></li>
+                  <li><b>3</b><span>20&nbsp;minut rozmowy o Twoim projekcie.</span></li>
+                  <li><b>4</b><span>Skan na Twoim ekranie i lista porad.</span></li>
+                </ol>
+                <p class="demo-alt">
+                  Wolisz najpierw sam sprawdzić?
+                  <a href="#start" data-cta="demo-free">Uruchom skaner</a> za darmo, bez konta<!--if:contactEmail-->,
+                  albo napisz na
+                  <a href="mailto:{{contactEmail}}" data-cta="demo-email">{{contactEmail}}</a
+                  ><!--/if:contactEmail-->.
+                </p>
+              <div class="form-done" id="formDone" hidden tabindex="-1">
+                <h3 id="formDoneTitle">Dziękujemy. Zgłoszenie dotarło.</h3>
+                <p id="formDoneText">Odezwiemy się w ciągu dwóch dni roboczych.</p>
+                <p class="small">
+                  Zgłoszenie służy wyłącznie do kontaktu z Tobą i zostanie usunięte po jego
+                  zakończeniu.
+                </p>
+              </div>
         </div>
       </section>
+      </div>
 
-      <!-- FAQ -->
-      <section class="sec sec-alt" id="faq" aria-labelledby="faq-h">
-        <div class="wrap wrap-narrow">
-          <header class="sec-head">
-            <p class="eyebrow">Pytania</p>
-            <h2 id="faq-h">Zanim zapytasz.</h2>
-          </header>
-          <div class="faq">
-            <details class="faq-item" open>
-              <summary>Czy Stonekeep gwarantuje zgodność z RODO?</summary>
-              <div class="faq-a">
-                <p>
-                  Nie. Stonekeep pomaga wypełniać obowiązki: znajduje dane osobowe, prowadzi przez
-                  wnioski i wycieki, przygotowuje dokumenty. Rozpoznawanie pól jest heurystyczne i
-                  wymaga przeglądu przez człowieka. Narzędzie nie zastępuje porady prawnej ani
-                  inspektora ochrony danych.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Czy moje dane trafiają do Stonekeep?</summary>
-              <div class="faq-a">
-                <p>
-                  Nie. Skaner czyta tylko definicje tabel i schematy, nigdy wartości danych.
-                  Wszystko działa lokalnie, bez telemetrii. Polecenia na bazie danych łączą się
-                  wyłącznie z bazami wskazanymi w Twojej konfiguracji.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Czy Stonekeep może coś usunąć przez pomyłkę?</summary>
-              <div class="faq-a">
-                <p>
-                  Polecenia, które zmieniają dane, domyślnie tylko pokazują plan. Usuwają dopiero z
-                  flagą <code>--apply</code>, w jednej transakcji, którą każdy błąd wycofuje. W
-                  konsoli usunięcie zatwierdza druga osoba, wpisując numer wniosku.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Jakie technologie obsługuje?</summary>
-              <div class="faq-a">
-                <p>
-                  Skaner: migracje SQL, Prisma, TypeORM, JSON Schema i OpenAPI. Eksport, usuwanie i
-                  maskowanie: PostgreSQL. Usługi zewnętrzne: Stripe, PayU, Przelewy24, Mailchimp i
-                  Auth0. Rozpoznaje też polskie nazwy pól, takie jak pesel, nip, imie i nazwisko.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Co z danymi, które prawo każe przechowywać, na przykład fakturami?</summary>
-              <div class="faq-a">
-                <p>
-                  W konfiguracji zaznaczasz tabele z obowiązkiem przechowywania. Przy usuwaniu takie
-                  wiersze zostają, ale są odłączone od osoby, a wskazane pola są anonimizowane (art.
-                  17 ust. 3 RODO).
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Czy to zastępuje inspektora ochrony danych (IOD)?</summary>
-              <div class="faq-a">
-                <p>
-                  Nie. Jeśli masz IOD, Stonekeep oszczędza mu czas: daje aktualną mapę danych,
-                  rejestr i gotowe projekty dokumentów. Jeśli nie musisz go mieć, pomaga zrozumieć i
-                  wykonać obowiązki samodzielnie.
-                </p>
-              </div>
-            </details>
-            <details class="faq-item">
-              <summary>Ile to kosztuje?</summary>
-              <div class="faq-a">
-                <p>
-                  Skaner, kontrola w CI, porady i dokumenty są darmowe i open source. Za wdrożenie
-                  konsoli, połączenia z usługami i wsparcie dla zespołu ustalamy cenę po krótkiej
-                  rozmowie.
-                </p>
-              </div>
-            </details>
-          </div>
-        </div>
-      </section>
-
-      <!-- DEMO -->
-      <section class="sec demo dark" id="demo" aria-labelledby="demo-h">
-        <div class="wrap demo-in">
-          <div class="demo-text">
-            <p class="eyebrow">Demo</p>
-            <h2 id="demo-h">Zobacz Stonekeep <em>na swoim projekcie.</em></h2>
-            <p class="sec-lede">
-              20 minut rozmowy o Twoim projekcie. Skanujemy repozytorium na żywo i zostawiamy listę
-              porad.
-            </p>
-            <ol class="next">
-              <li><b>1</b><span>Wysyłasz formularz.</span></li>
-              <li><b>2</b><span>Odpowiadamy w ciągu dwóch dni roboczych.</span></li>
-              <li><b>3</b><span>20 minut rozmowy o Twoim projekcie.</span></li>
-              <li><b>4</b><span>Skan repozytorium na żywo i lista porad.</span></li>
-            </ol>
-            <p class="demo-alt">
-              Wolisz najpierw sam sprawdzić?
-              <a href="#start" data-cta="demo-free">Uruchom skaner</a> za darmo, bez konta<!--if:contactEmail-->,
-              albo napisz na
-              <a href="mailto:{{contactEmail}}" data-cta="demo-email">{{contactEmail}}</a
-              ><!--/if:contactEmail-->.
-            </p>
-          </div>
-
-          <form class="form" id="demoForm" novalidate>
-            <div class="field">
-              <label for="f-name">Imię i nazwisko</label>
-              <input id="f-name" name="name" autocomplete="name" required />
-            </div>
-            <div class="field">
-              <label for="f-email">E-mail</label>
-              <input id="f-email" name="email" type="email" autocomplete="email" required />
-              <p class="hint">Tylko do odpowiedzi na to zgłoszenie. Bez newslettera.</p>
-            </div>
-            <div class="hp" aria-hidden="true">
-              <label for="f-hp">Nie wypełniaj tego pola</label>
-              <input id="f-hp" name="website" tabindex="-1" autocomplete="off" />
-            </div>
-            <div class="field">
-              <label for="f-company">Firma lub projekt <small>(opcjonalnie)</small></label>
-              <input id="f-company" name="company" autocomplete="organization" />
-            </div>
-            <fieldset class="field">
-              <legend>Wielkość zespołu</legend>
-              <div class="seg">
-                <label
-                  ><input type="radio" name="size" value="Tylko ja" checked /><span
-                    >Tylko ja</span
-                  ></label
-                >
-                <label><input type="radio" name="size" value="2–5 osób" /><span>2–5</span></label>
-                <label><input type="radio" name="size" value="6–20 osób" /><span>6–20</span></label>
-                <label><input type="radio" name="size" value="Więcej" /><span>20+</span></label>
-              </div>
-            </fieldset>
-            <fieldset class="field">
-              <legend>Co chcesz mieć pod kontrolą? <small>(opcjonalnie)</small></legend>
-              <div class="chips" id="scopeChips">
-                <label
-                  ><input type="checkbox" value="Wnioski osób" /><span>Wnioski osób</span></label
-                >
-                <label><input type="checkbox" value="Wycieki" /><span>Wycieki</span></label>
-                <label><input type="checkbox" value="Dokumenty" /><span>Dokumenty</span></label>
-                <label
-                  ><input type="checkbox" value="Rejestr czynności" /><span
-                    >Rejestr czynności</span
-                  ></label
-                >
-                <label
-                  ><input type="checkbox" value="Usługi zewnętrzne" /><span
-                    >Usługi zewnętrzne</span
-                  ></label
-                >
-                <label><input type="checkbox" value="Zgody" /><span>Zgody</span></label>
-              </div>
-            </fieldset>
-            <div class="field">
-              <label for="f-msg">Wiadomość <small>(opcjonalnie)</small></label>
-              <textarea id="f-msg" name="message" rows="3"></textarea>
-            </div>
-            <label class="consent" for="f-consent">
-              <input id="f-consent" type="checkbox" required />
-              <span>
-                Zgadzam się na kontakt w sprawie demo. Administratorem danych jest
-                <!--if:company.name-->{{company.name}}<!--/if:company.name--><!--if:company.address-->,
-                {{company.address}}<!--/if:company.address-->; dane posłużą wyłącznie do umówienia
-                rozmowy (art. 6 ust. 1 lit. a RODO) i usuniemy je po zakończeniu kontaktu. Zgodę
-                możesz cofnąć w każdej chwili. Szczegóły i Twoje prawa:
-                <a href="polityka-prywatnosci.html" target="_blank" rel="noopener"
-                  >polityka prywatności</a
-                >.
-              </span>
-            </label>
-            <button type="submit" class="btn btn-primary btn-block" id="demoSubmit">
-              Zamów demo
-            </button>
-            <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
-          </form>
-
-          <div class="form-done" id="formDone" hidden tabindex="-1">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" />
-              <path d="M7.5 12.5l3 3 6-7" />
-            </svg>
-            <h3 id="formDoneTitle">Dziękujemy. Zgłoszenie dotarło.</h3>
-            <p id="formDoneText">Odezwiemy się w ciągu dwóch dni roboczych.</p>
-            <p class="small">
-              Zgłoszenie służy wyłącznie do kontaktu z Tobą i zostanie usunięte po jego zakończeniu.
-            </p>
-          </div>
-        </div>
-      </section>
+      <p class="sr" data-dol-live role="status" aria-live="polite"></p>
     </main>
-
     <footer class="foot">
-      <div class="wrap foot-in">
+      <div class="rama foot-in">
         <div>
-          <span class="brand">Stonekeep</span>
+          <a class="nazwa-dol" href="#top">Stonekeep</a>
           <!--if:company.name-->
           <p class="foot-co">
             {{company.name}}<!--if:company.address--><br />{{company.address}}<!--/if:company.address--><!--if:company.nip--><br />NIP
@@ -1127,6 +1834,8 @@ jobs:
           <!--/if:company.name-->
         </div>
         <nav class="foot-links" aria-label="Stopka">
+          <a href="#naruszenie">Gdy dojdzie do naruszenia</a>
+          <a href="#bezpieczenstwo">Co zostaje u&nbsp;Ciebie</a>
           <a href="polityka-prywatnosci.html">Polityka prywatności</a>
           <!--if:links.github--><a href="{{links.github}}" rel="noopener" data-cta="foot-github"
             >GitHub</a
@@ -1147,7 +1856,11 @@ jobs:
       </div>
     </footer>
 
-    <script src="config.js"></script>
-    <script src="main.js"></script>
+    <script id="site-config" type="application/json">
+      { "demoEndpoint": "{{raw:demoEndpoint}}", "contactEmail": "{{raw:contactEmail}}" }
+    </script>
+    <script type="module" src="przekroj.js"></script>
+    <script src="skrypty/tresc.js" defer></script>
+    <script type="module" src="dol/dol.js"></script>
   </body>
 </html>

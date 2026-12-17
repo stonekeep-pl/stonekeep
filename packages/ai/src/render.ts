@@ -1,4 +1,4 @@
-import { connectorConfigSchema } from '@stonekeep/core/engine';
+import { connectorConfigSchema } from '@stonekeep/core/connector-config';
 import { stringify } from 'yaml';
 import type { SchemaMetadata } from './metadata.js';
 import type { Proposal } from './proposal.js';

@@ -1,0 +1,908 @@
+/**
+ * Request coverage: did the run actually fulfil the person's request?
+ *
+ * The technical status of a deletion run (`completed` / `partial` / `failed`) only says whether a
+ * connector threw. It says nothing about work that was skipped, left to a human or never measured.
+ * This module answers the second question from typed facts. It never parses `note` texts.
+ *
+ * Everything here carries identifiers and counts only, never personal data.
+ */
+import { dateInZone } from '@stonekeep/core';
+import type { DeleteResult } from '@stonekeep/core/engine';
+import { z } from 'zod';
+
+export const COVERAGE_STATES = [
+  /** The change was sent and the system accepted it. It is not read back afterwards. */
+  'executed',
+  /** Would be done, or was not started. Nothing has happened yet. */
+  'planned',
+  /** A conclusive search found nothing to act on. */
+  'no_match',
+  /** The result cannot be stated: the search was not conclusive or nothing was measured. */
+  'unknown',
+  /** The connector could not look the person up because an identifier is missing. */
+  'missing_identifier',
+  /** A person has to do something outside Stonekeep. */
+  'manual_required',
+  /** Kept on purpose. Closes only with an approved basis. */
+  'retained',
+  /** The operation failed. */
+  'error',
+] as const;
+export type CoverageState = (typeof COVERAGE_STATES)[number];
+
+export const COVERAGE_REASONS = [
+  /** The system answered the write with success. Nothing was read back. */
+  'acknowledged_by_system',
+  'dry_run',
+  'not_started',
+  'not_found_by_exact_id',
+  'search_not_conclusive',
+  'not_measured',
+  'no_report',
+  /** The report or the plugin said something this version does not understand. */
+  'invalid_report',
+  /** No row with this subject key: erased earlier, never there, or a mistyped key. */
+  'subject_not_found',
+  /** Rows were still there when read back after the change. */
+  'still_present',
+  /** Personal data outside the plan: an excluded table or one without a link to the subject. */
+  'not_covered',
+  'identifier_not_available',
+  'no_erase_api',
+  'not_supported_by_api',
+  'column_not_changeable',
+  'kept_by_rule',
+  /** Only unlinked from the person's account; the provider keeps the record itself. */
+  'detached_only',
+  /**
+   * Rows of the database that stay and no longer point at the person (resource `link:<table>`). With
+   * the cause `text_stays` somebody has to look at what is written there, once for the table.
+   */
+  'link_removed',
+  /** Belongs to a retained table (`parent`) and was left as it is. */
+  'kept_with_parent',
+  'operation_failed',
+] as const;
+export type CoverageReason = (typeof COVERAGE_REASONS)[number];
+
+/** More about `not_covered` and `not_measured`, so that a person knows what to check. */
+export const COVERAGE_CAUSES = [
+  /** The answer to an irreversible call was lost or cut. */
+  'answer_lost',
+  /** Nobody confirmed that the key belongs to the right account of the provider. */
+  'account_not_confirmed',
+  /** The key opens test data, so the real records were never looked at. */
+  'test_mode',
+  /** The provider holds more records that may be this person's. They were not changed. */
+  'other_records',
+  /** Several records fit and nothing says which one it is. None was changed. */
+  'several_records',
+  /** Without an e-mail address nobody could look for more records of this person. */
+  'others_not_searched',
+  /** The provider has no way to look such records up. */
+  'out_of_reach',
+  'active_subscription',
+  /** The key may not read these records. */
+  'provider_no_access',
+  /** The consent ledger has entries under a key that differs only in its spelling. */
+  'similar_key',
+  'link_cleared',
+  'text_stays',
+  'value_found',
+  'linked_text',
+  'shared_rows',
+  'still_needed',
+  'record_needs',
+  'large_object',
+  'linked_outside',
+  'trigger',
+  'trigger_table',
+  'materialized_view',
+  'row_security',
+  'no_rights',
+  /** The saved report contradicts itself. No confirmation can settle that. */
+  'report_inconsistent',
+  /** The saved report holds nothing that would allow to check it. No confirmation settles that. */
+  'older_format',
+] as const;
+export type CoverageCause = (typeof COVERAGE_CAUSES)[number];
+
+/** What happened to one kind of record in one system. */
+export interface ResourceCoverage {
+  /** e.g. `card_token`, `transaction`, or a table name for the database. */
+  resource: string;
+  state: CoverageState;
+  reason: CoverageReason;
+  /** Number of records. `null` means "not counted"; it is never reported as 0. */
+  count: number | null;
+  /** For `kept_with_parent`: the retained table this one belongs to. */
+  parent?: string | undefined;
+  /** Missing in older reports. */
+  cause?: CoverageCause | undefined;
+}
+
+/**
+ * What each state may be based on. Any other combination is contradictory, so it is not trusted.
+ * `counted`: the state claims a measurement, so the number must be there.
+ */
+const ALLOWED: Readonly<
+  Record<CoverageState, { reasons: readonly CoverageReason[]; counted?: boolean }>
+> = {
+  executed: { reasons: ['acknowledged_by_system'], counted: true },
+  planned: { reasons: ['dry_run', 'not_started'] },
+  no_match: { reasons: ['not_found_by_exact_id'], counted: true },
+  unknown: {
+    reasons: [
+      'search_not_conclusive',
+      'not_measured',
+      'no_report',
+      'invalid_report',
+      'subject_not_found',
+      'still_present',
+      'not_covered',
+    ],
+  },
+  missing_identifier: { reasons: ['identifier_not_available'] },
+  manual_required: { reasons: ['no_erase_api', 'not_supported_by_api', 'column_not_changeable'] },
+  retained: { reasons: ['kept_by_rule', 'kept_with_parent', 'detached_only', 'link_removed'] },
+  error: { reasons: ['operation_failed'] },
+};
+
+const coverageSchema = z
+  .object({
+    resource: z.string().min(1),
+    state: z.enum(COVERAGE_STATES),
+    reason: z.enum(COVERAGE_REASONS),
+    count: z.number().int().nonnegative().nullable(),
+    parent: z.string().min(1).optional(),
+    // A cause this version does not know is dropped; the state stays.
+    cause: z.enum(COVERAGE_CAUSES).optional().catch(undefined),
+  })
+  .refine((r) => {
+    const rule = ALLOWED[r.state];
+    if (!rule.reasons.includes(r.reason)) return false;
+    if (rule.counted === true && r.count === null) return false;
+    return r.state !== 'no_match' || r.count === 0;
+  });
+
+const invalid = (resource = '*'): ResourceCoverage => ({
+  resource,
+  state: 'unknown',
+  reason: 'invalid_report',
+  count: null,
+});
+
+/** Reports come from files and plugins: whatever is not understood counts as unknown. */
+function readCoverage(value: unknown): ResourceCoverage[] {
+  if (!Array.isArray(value)) return [invalid()];
+  return value.map((entry: unknown) => {
+    const parsed = coverageSchema.safeParse(entry);
+    if (parsed.success) return parsed.data;
+    const name = (entry as { resource?: unknown } | null | undefined)?.resource;
+    return invalid(typeof name === 'string' && name !== '' ? name : '*');
+  });
+}
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((d) => {
+    const t = new Date(`${d}T00:00:00Z`);
+    return !Number.isNaN(t.getTime()) && t.toISOString().startsWith(d);
+  });
+const text = z.string().refine((s) => s.trim() !== '');
+const approvalSchema = z.object({
+  connector: text,
+  resource: text,
+  reference: text,
+  approvedBy: text,
+  approvedOn: isoDate,
+  reviewBy: isoDate.optional(),
+});
+const confirmationSchema = z.object({
+  report: text,
+  connector: text,
+  resource: text,
+  confirmedBy: text,
+  confirmedOn: isoDate,
+  evidence: text,
+});
+
+/**
+ * A human decision that keeping some records is justified, or that a table outside the plan is not
+ * part of such requests. Stonekeep does not choose or judge the legal basis; it only checks that a
+ * named role approved one for exactly these records (or for the table they belong to).
+ */
+export interface RetentionApproval {
+  connector: string;
+  resource: string;
+  /** Where the basis is documented, e.g. `ROPA: faktury` or a policy id. No personal data. */
+  reference: string;
+  /** Role that approved it, e.g. `IOD`. Not a person's name. */
+  approvedBy: string;
+  /** ISO date (YYYY-MM-DD). */
+  approvedOn: string;
+  /** ISO date after which the decision must be looked at again. */
+  reviewBy?: string | undefined;
+}
+
+/**
+ * A person checked or did something outside Stonekeep for this one request, e.g. the provider
+ * answered that the transactions were anonymised. It belongs to a single request, so it is passed
+ * to `assessRequest` and never read from shared configuration.
+ */
+export interface ManualConfirmation {
+  connector: string;
+  resource: string;
+  /** `id` of the report it belongs to. A confirmation never counts for another request. */
+  report: string;
+  /** Role that confirms it, e.g. `IOD`. Not a person's name. */
+  confirmedBy: string;
+  /** ISO date (YYYY-MM-DD), not before the day of the run. */
+  confirmedOn: string;
+  /** Where the proof is kept, e.g. a case or ticket number. No personal data. */
+  evidence: string;
+}
+
+/**
+ * What a person may settle by hand. An error or a step that never ran needs a new run, and
+ * retention needs an approved basis, so neither can be confirmed away.
+ */
+const CONFIRMABLE: ReadonlySet<CoverageState> = new Set([
+  'manual_required',
+  'unknown',
+  'missing_identifier',
+]);
+
+export const NEXT_ACTIONS = [
+  'apply_plan',
+  'fix_error_and_retry',
+  'provide_identifier',
+  'do_manual_step',
+  'check_with_provider',
+  'approve_retention',
+  'check_text',
+  'check_subject_key',
+  'check_table',
+  'check_remaining_rows',
+  'start_connector',
+] as const;
+export type NextActionCode = (typeof NEXT_ACTIONS)[number];
+
+export interface NextAction {
+  code: NextActionCode;
+  connector?: string;
+  resource?: string;
+  cause?: CoverageCause;
+  /** For `check_text`: how many rows. */
+  count?: number;
+}
+
+export interface ConnectorCoverage extends ResourceCoverage {
+  connector: string;
+  /** For `retained` and `not_covered`: the matching, still valid approval. */
+  approval?: RetentionApproval;
+  /** A person settled this resource by hand. The state stays as the system reported it. */
+  confirmation?: ManualConfirmation;
+}
+
+export interface RequestAssessment {
+  version: 1;
+  /**
+   * `closable`: every resource is settled. `open`: something is missing, unknown or not approved.
+   * `simulation`: a dry run, which never proves that anything was done.
+   */
+  decision: 'closable' | 'open' | 'simulation';
+  /** True only for `closable`. Callers must not issue a final confirmation otherwise. */
+  canConfirm: boolean;
+  resources: ConnectorCoverage[];
+  nextActions: NextAction[];
+  /** Why a saved report cannot be believed. Only set when there is something. */
+  problems?: ReportProblem[];
+}
+
+/**
+ * Contradictions inside one saved report. Finding none does not prove that nobody changed it:
+ * whoever can edit the file can edit all of it.
+ */
+export type ReportProblem =
+  /** The report planned or assessed this system, but has no result for it. */
+  | { code: 'system_missing'; connector: string }
+  /** The result does not give the assessment that was saved with it. */
+  | { code: 'result_differs'; connector: string; resource: string }
+  /** The resources agree, the saved verdict does not follow from them. */
+  | { code: 'decision_differs' }
+  | { code: 'assessment_missing' }
+  /** Nothing in it is newer than 0.9.0, which did not save what would be needed to check it. */
+  | { code: 'older_format' }
+  /** Not the structure this version writes: a part is missing or it is a later version. */
+  | { code: 'unknown_format' };
+
+/** The part of a connector report this module reads. Reports written by 0.9.0 and older fit too. */
+export interface AssessableConnector {
+  connector: string;
+  type: string;
+  status: 'succeeded' | 'skipped' | 'failed';
+  database?: DeleteResult;
+  coverage?: readonly ResourceCoverage[];
+  error?: { outcome?: string | undefined } | undefined;
+}
+
+export interface AssessableReport {
+  /** Missing in reports of 0.9.0 and older; those accept no confirmation. */
+  id?: string;
+  startedAt?: string;
+  dryRun: boolean;
+  connectors: readonly AssessableConnector[];
+  /** The fields below are checked against each other in a report that was saved before. */
+  operation?: string;
+  finishedAt?: string;
+  /** Every system the run meant to handle. */
+  planned?: readonly string[];
+  request?: unknown;
+}
+
+/** Names that mean the database and the consent ledger in every report. */
+export const RESERVED_CONNECTOR_NAMES: readonly string[] = ['postgres', 'consent-ledger'];
+
+export interface AssessOptions {
+  approvals?: readonly RetentionApproval[];
+  confirmations?: readonly ManualConfirmation[];
+  /** For approval dates. Defaults to the current date. */
+  today?: string;
+  /** The report is the unchanged JSON of `stonekeep delete`, which always holds its assessment. */
+  savedFile?: boolean;
+}
+
+/**
+ * Coverage of records found by a conclusive search (an exact id or key): changed, or only planned
+ * in a dry run. Do not use it after a search that could have missed something.
+ */
+export function coverageOfFound(
+  resource: string,
+  count: number,
+  dryRun: boolean,
+): ResourceCoverage {
+  if (count === 0) return { resource, state: 'no_match', reason: 'not_found_by_exact_id', count };
+  return dryRun
+    ? { resource, state: 'planned', reason: 'dry_run', count }
+    : { resource, state: 'executed', reason: 'acknowledged_by_system', count };
+}
+
+/** Coverage of the database part, derived from its own typed result. */
+export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
+  const out: ResourceCoverage[] = [];
+  const missing = result.subjectFound === false;
+  // A completed earlier run and a mistyped key look the same. A person has to tell them apart. The
+  // retained and uncovered tables below stay listed: one answer about the key does not settle them.
+  if (missing)
+    out.push({ resource: '*', state: 'unknown', reason: 'subject_not_found', count: null });
+  // 0.9.0 did not record which tables it left alone.
+  if (result.uncovered === undefined || result.unverified)
+    out.push({ resource: '*', state: 'unknown', reason: 'no_report', count: null });
+  const byTable = new Map<string, { rows: number; retained: boolean; remaining: number }>();
+  const stays = new Set([
+    ...(result.uncovered ?? []).map((u) => u.table),
+    ...(result.sideEffects ?? [])
+      .filter((f) => f.cause === 'still_needed' || f.cause === 'record_needs')
+      .map((f) => f.table),
+  ]);
+  const only = new Set((result.unlinked ?? []).map((u) => u.table));
+  for (const step of result.steps) {
+    // Listed below by what stays in these rows. A link that is still there is a failure, see there.
+    if (step.action === 'detach' && only.has(step.table) && (step.remaining ?? 0) === 0) continue;
+    const entry = byTable.get(step.table) ?? { rows: 0, retained: false, remaining: 0 };
+    entry.rows = Math.max(entry.rows, step.rows);
+    entry.remaining = Math.max(entry.remaining, step.remaining ?? 0);
+    // `detach` only clears a link in somebody else's row, so it is a change, not retention.
+    if (step.action === 'retain') entry.retained = true;
+
+    byTable.set(step.table, entry);
+  }
+  for (const [resource, { rows, retained, remaining }] of byTable) {
+    if (remaining > 0)
+      out.push({ resource, state: 'unknown', reason: 'still_present', count: remaining });
+    // 0 rows of a retained table may also mean that an earlier run already cut the link to the
+    // person, so the rule needs an approval either way.
+    else if (retained)
+      out.push({
+        resource,
+        state: 'retained',
+        reason: 'kept_by_rule',
+        count: missing ? null : rows,
+      });
+    else if (missing) continue;
+    // Her rows there stay for a reason that has its own line. "Nothing found" would be false.
+    else if (rows === 0 && stays.has(resource)) continue;
+    // Reports of 0.9.0 do not say whether the subject existed, so their 0 proves nothing.
+    else if (rows === 0 && result.subjectFound === undefined)
+      out.push({ resource, state: 'unknown', reason: 'no_report', count: null });
+    else out.push(coverageOfFound(resource, rows, result.dryRun));
+  }
+  for (const { table, rows, columns } of result.unlinked ?? [])
+    out.push({
+      resource: `link:${table}`,
+      ...(result.dryRun
+        ? { state: 'planned' as const, reason: 'dry_run' as const }
+        : { state: 'retained' as const, reason: 'link_removed' as const }),
+      count: rows,
+      ...(columns.length > 0 ? { cause: 'text_stays' as const } : {}),
+    });
+  for (const t of result.uncovered ?? []) {
+    out.push(
+      t.reason === 'kept_with_parent'
+        ? {
+            resource: t.table,
+            state: 'retained',
+            reason: 'kept_with_parent',
+            count: null,
+            ...(t.parent !== undefined ? { parent: t.parent } : {}),
+          }
+        : {
+            resource: t.table,
+            state: 'unknown',
+            reason: 'not_covered',
+            count: t.rows ?? null,
+            ...(t.reason === 'shared_rows' || t.reason === 'linked_text'
+              ? { cause: t.reason }
+              : (t.reason === 'looks_linked' || t.reason === 'not_linked') && (t.rows ?? 0) > 0
+                ? { cause: 'value_found' as const }
+                : {}),
+          },
+    );
+  }
+  for (const f of result.sideEffects ?? []) {
+    out.push({
+      resource:
+        f.cause === 'trigger'
+          ? `trigger:${f.table}.${f.trigger ?? '?'}`
+          : f.cause === 'trigger_table'
+            ? `trigger-table:${f.table}`
+            : f.table,
+      state: 'unknown',
+      reason: 'not_covered',
+      count: f.rows,
+      ...(isCause(f.cause) ? { cause: f.cause } : {}),
+    });
+  }
+  for (const s of result.skipped) {
+    if (s.updatedByParent === true) continue;
+    out.push({
+      resource: `${s.table}.${s.column}`,
+      state: 'manual_required',
+      reason: 'column_not_changeable',
+      count: null,
+    });
+  }
+  return out;
+}
+
+const isCause = (value: string): value is CoverageCause =>
+  (COVERAGE_CAUSES as readonly string[]).includes(value);
+
+/** Enough of the shape to derive coverage safely from a report read from a file. */
+function isDeleteResult(value: unknown): value is DeleteResult {
+  const step = z.object({
+    table: z.string(),
+    action: z.enum(['retain', 'detach', 'delete', 'anonymize']),
+    rows: z.number().int().nonnegative(),
+    remaining: z.number().int().nonnegative().optional(),
+  });
+  return z
+    .object({
+      dryRun: z.boolean(),
+      steps: z.array(step),
+      skipped: z.array(z.object({ table: z.string(), column: z.string() })),
+      subjectFound: z.boolean().optional(),
+      unverified: z.boolean().optional(),
+      uncovered: z.array(z.object({ table: z.string(), reason: z.string() })).optional(),
+      unlinked: z
+        .array(
+          z.object({
+            table: z.string(),
+            rows: z.number().int().nonnegative(),
+            columns: z.array(z.string()),
+          }),
+        )
+        .optional(),
+      sideEffects: z
+        .array(
+          z.object({
+            table: z.string(),
+            cause: z.string(),
+            trigger: z.string().optional(),
+            rows: z.number().int().nonnegative().nullable(),
+          }),
+        )
+        .optional(),
+    })
+    .safeParse(value).success;
+}
+
+function coverageOf(c: AssessableConnector, dryRun: boolean): ResourceCoverage[] {
+  if (typeof c !== 'object' || (c as unknown) === null) return [invalid()];
+  if (c.status === 'failed')
+    return [
+      c.error?.outcome === 'unknown'
+        ? {
+            resource: '*',
+            state: 'unknown',
+            reason: 'not_measured',
+            count: null,
+            cause: 'answer_lost',
+          }
+        : { resource: '*', state: 'error', reason: 'operation_failed', count: null },
+    ];
+  // The type says this cannot happen; a report read from a file may say anything.
+  if (!['succeeded', 'skipped'].includes(c.status)) return [invalid()];
+  if (c.coverage !== undefined && !(Array.isArray(c.coverage) && c.coverage.length === 0)) {
+    // A connector cannot claim that a dry run changed something.
+    return readCoverage(c.coverage).map((r) =>
+      dryRun && r.state === 'executed' ? { ...r, state: 'planned', reason: 'dry_run' } : r,
+    );
+  }
+  if (c.database) {
+    if (!isDeleteResult(c.database)) return [invalid()];
+    const fromDatabase = readCoverage(databaseCoverage(c.database));
+    if (fromDatabase.length > 0) return fromDatabase;
+  }
+  // Older reports and plugins that declare nothing: the outcome is not known. Guessing from the
+  // step list or the note would turn "we did not look" into "done".
+  return [{ resource: '*', state: 'unknown', reason: 'no_report', count: null }];
+}
+
+/** What an assessment says about one resource, without the decisions of people. */
+const factOf = (r: Partial<ConnectorCoverage> | null): string =>
+  JSON.stringify([
+    r?.connector,
+    r?.resource,
+    r?.state,
+    r?.reason,
+    r?.count,
+    r?.parent ?? null,
+    r?.cause ?? null,
+  ]);
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+/** Fields 0.9.0 never wrote. One of them shows that the report had an assessment once. */
+const NEWER = {
+  report: ['id', 'planned', 'request', 'plan', 'stopped', 'retention'],
+  connector: ['coverage'],
+  database: ['subjectFound', 'uncovered', 'unverified', 'sideEffects', 'refusals', 'plan'],
+} as const;
+
+function newerThan090(report: AssessableReport): boolean {
+  const has = (value: unknown, fields: readonly string[]): boolean =>
+    isObject(value) && fields.some((f) => value[f] !== undefined);
+  return (
+    has(report, NEWER.report) ||
+    report.connectors.some(
+      (c) =>
+        has(c, NEWER.connector) ||
+        (isObject(c) && has(c.database, NEWER.database)) ||
+        (isObject(c) && has(c.error, ['outcome'])),
+    )
+  );
+}
+
+/**
+ * What is wrong with the structure of a whole saved file. A report with an assessment has all of
+ * its parts; cutting some out must not make it pass as a report of an older version.
+ */
+function formatProblem(report: AssessableReport): ReportProblem | undefined {
+  const { request, planned, operation } = report;
+  if (request === undefined)
+    return { code: newerThan090(report) ? 'assessment_missing' : 'older_format' };
+  const complete =
+    isObject(request) &&
+    request.version === 1 &&
+    Array.isArray(request.resources) &&
+    Array.isArray(planned) &&
+    typeof report.id === 'string' &&
+    operation === 'delete';
+  return complete ? undefined : { code: 'unknown_format' };
+}
+
+/**
+ * A saved report says three times what was done: which systems were planned, what came out, and how
+ * that was assessed. Compare them, so that a system or an error that was cut out is noticed. Only
+ * what makes a report look better than it was saved is a problem; a later version may find more.
+ * A report of 0.9.0 has none of this: as a saved file it is marked as one that cannot be checked.
+ */
+function problemsOf(
+  report: AssessableReport,
+  resources: readonly ConnectorCoverage[],
+  complete: boolean,
+): ReportProblem[] {
+  const present = new Set(
+    report.connectors.map((c) => (c as { connector?: unknown } | null)?.connector),
+  );
+  const missing = new Set<string>();
+  const need = (name: unknown): void => {
+    if (typeof name === 'string' && !present.has(name)) missing.add(name);
+  };
+  if (Array.isArray(report.planned)) report.planned.forEach(need);
+
+  const { request } = report;
+  const result: AssessableReport = { ...report };
+  delete result.request;
+  delete result.planned;
+  delete result.operation;
+  const assessment = request as { decision?: unknown; resources?: unknown } | null | undefined;
+  const saved: unknown = assessment?.resources;
+  const problems: ReportProblem[] = [];
+  if (Array.isArray(saved)) {
+    const list = saved as (Partial<ConnectorCoverage> | null)[];
+    for (const r of list) need(r?.connector);
+    const now = new Set(resources.map(factOf));
+    const seen = new Set<string>();
+    for (const r of list) {
+      if (now.has(factOf(r))) continue;
+      const connector = typeof r?.connector === 'string' ? r.connector : '?';
+      const resource = typeof r?.resource === 'string' ? r.resource : '?';
+      const key = JSON.stringify([connector, resource]);
+      if (missing.has(connector) || seen.has(key)) continue;
+      seen.add(key);
+      problems.push({ code: 'result_differs', connector, resource });
+    }
+    // The verdict of that day, from the approvals the report names and without later decisions.
+    const finished = z.string().datetime().safeParse(report.finishedAt);
+    const then = assessRequest(result, {
+      approvals: list.flatMap((r) => (r?.approval ? [r.approval] : [])),
+      ...(finished.success ? { today: dateInZone(finished.data) } : {}),
+    });
+    if (problems.length === 0 && then.canConfirm && assessment?.decision !== 'closable')
+      problems.push({ code: 'decision_differs' });
+  } else if (!complete && (request !== undefined || report.planned !== undefined)) {
+    problems.push({ code: 'assessment_missing' });
+  }
+  const format = complete ? formatProblem(report) : undefined;
+  if (format) problems.push(format);
+  return [
+    ...[...missing].map((connector): ReportProblem => ({ code: 'system_missing', connector })),
+    ...problems,
+  ];
+}
+
+/** An approval counts only for the same records, once it was given and until its review date. */
+function approvalFor(
+  connector: string,
+  resource: string,
+  approvals: readonly RetentionApproval[],
+  today: string,
+): RetentionApproval | undefined {
+  return approvals.find(
+    (a) =>
+      approvalSchema.safeParse(a).success &&
+      a.connector === connector &&
+      a.resource === resource &&
+      a.approvedOn <= today &&
+      (a.reviewBy === undefined || a.reviewBy >= today),
+  );
+}
+
+function nextActionFor(r: ConnectorCoverage): NextActionCode | undefined {
+  if (r.confirmation ?? r.approval) return undefined;
+  switch (r.state) {
+    case 'executed':
+    case 'no_match':
+      return undefined;
+    case 'retained':
+      // Rows without any text say nothing about her once the link is gone.
+      if (r.reason === 'link_removed') return r.cause === 'text_stays' ? 'check_text' : undefined;
+      return 'approve_retention';
+    case 'planned':
+      return r.reason === 'not_started' ? 'start_connector' : 'apply_plan';
+    case 'missing_identifier':
+      return 'provide_identifier';
+    case 'manual_required':
+      return 'do_manual_step';
+    case 'unknown':
+      return r.reason === 'subject_not_found'
+        ? 'check_subject_key'
+        : r.reason === 'not_covered'
+          ? 'check_table'
+          : r.reason === 'still_present'
+            ? 'check_remaining_rows'
+            : 'check_with_provider';
+    case 'error':
+      return 'fix_error_and_retry';
+  }
+}
+
+/**
+ * Decide whether a request can be closed. Works on new reports and on reports saved by 0.9.0,
+ * where everything the old format did not record is `unknown`.
+ *
+ * Scope: only the connectors in the report. Systems that are not configured are not covered, and
+ * the result does not say so for them.
+ */
+export function assessRequest(
+  report: AssessableReport,
+  options: AssessOptions = {},
+): RequestAssessment {
+  const today = options.today ?? dateInZone(new Date().toISOString());
+  // Anything but an explicit `false` is not proof that the run was real.
+  const real = (report as { dryRun?: unknown }).dryRun === false;
+  const started = z.string().datetime().safeParse(report.startedAt);
+  // Without a known day of the run no confirmation can be placed after it.
+  const ranOn = started.success ? dateInZone(started.data) : '9999-12-31';
+  const resources = report.connectors.flatMap((c) =>
+    coverageOf(c, !real).map((r): ConnectorCoverage => {
+      const approvals = options.approvals ?? [];
+      const approval =
+        // Her own address is there: what was decided about the table before says nothing about her.
+        (r.state === 'retained' || r.reason === 'not_covered') && r.cause !== 'value_found'
+          ? (approvalFor(c.connector, r.resource, approvals, today) ??
+            (r.parent === undefined
+              ? undefined
+              : approvalFor(c.connector, r.parent, approvals, today)))
+          : undefined;
+      const confirmation = CONFIRMABLE.has(r.state)
+        ? options.confirmations?.find(
+            (x) =>
+              confirmationSchema.safeParse(x).success &&
+              x.report === report.id &&
+              x.confirmedOn >= ranOn &&
+              x.connector === c.connector &&
+              x.resource === r.resource &&
+              x.confirmedOn <= today,
+          )
+        : undefined;
+      return {
+        connector: (c as AssessableConnector | null)?.connector ?? '?',
+        ...r,
+        ...(approval ? { approval } : {}),
+        ...(confirmation ? { confirmation } : {}),
+      };
+    }),
+  );
+
+  const problems = problemsOf(report, resources, options.savedFile === true);
+
+  // No confirmation and no approval removes these.
+  const nextActions: NextAction[] = problems.map((p) => ({
+    code: 'check_with_provider',
+    ...('connector' in p ? { connector: p.connector } : {}),
+    ...('resource' in p && p.resource !== '*' ? { resource: p.resource } : {}),
+    cause: p.code === 'older_format' ? 'older_format' : 'report_inconsistent',
+  }));
+  for (const r of resources) {
+    const code = nextActionFor(r);
+    if (code === undefined) continue;
+    // One "apply the plan" is enough; every other action is about one resource.
+    if (code === 'apply_plan') {
+      if (!nextActions.some((a) => a.code === code)) nextActions.push({ code });
+    } else {
+      nextActions.push({
+        code,
+        connector: r.connector,
+        ...(r.resource === '*' ? {} : { resource: r.resource }),
+        ...(r.cause !== undefined ? { cause: r.cause } : {}),
+        ...(code === 'check_text' && r.count !== null ? { count: r.count } : {}),
+      });
+    }
+  }
+
+  const settled = resources.length > 0 && nextActions.length === 0;
+  const simulated = (report as { dryRun?: unknown }).dryRun === true;
+  const decision = simulated ? 'simulation' : real && settled ? 'closable' : 'open';
+  return {
+    version: 1,
+    decision,
+    canConfirm: decision === 'closable',
+    resources,
+    nextActions,
+    ...(problems.length > 0 ? { problems } : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Polish texts for operators (shared by the CLI and reports)
+
+export const DECISION_PL: Readonly<Record<RequestAssessment['decision'], string>> = {
+  closable: 'Wniosek można zamknąć',
+  open: 'Wniosku nie można jeszcze zamknąć',
+  simulation: 'Symulacja: nic nie zostało wykonane, wniosku nie można zamknąć',
+};
+
+export const COVERAGE_STATE_PL: Readonly<Record<CoverageState, string>> = {
+  executed: 'wykonano',
+  planned: 'zaplanowano',
+  no_match: 'sprawdzono, brak danych',
+  unknown: 'wynik nieznany',
+  missing_identifier: 'brak identyfikatora',
+  manual_required: 'do ręcznego wykonania',
+  retained: 'zachowano',
+  error: 'błąd',
+};
+
+const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
+  apply_plan: 'Sprawdź plan i uruchom go z --apply',
+  fix_error_and_retry: 'Usuń przyczynę błędu i uruchom ponownie',
+  provide_identifier: 'Podaj brakujący identyfikator osoby w tym systemie',
+  do_manual_step: 'Wykonaj krok ręcznie i zapisz, kto i kiedy to potwierdził',
+  check_with_provider: 'Sprawdź stan bezpośrednio u dostawcy',
+  check_text: 'Sprawdź treść wpisów',
+  approve_retention: 'Uzyskaj zatwierdzenie podstawy dalszego przechowywania',
+  check_subject_key:
+    'Nie znaleziono osoby o tym kluczu: sprawdź, czy klucz jest poprawny i czy dane usunięto wcześniej',
+  check_remaining_rows:
+    'Baza zachowała wiersze mimo operacji (np. wyzwalacz lub miękkie usuwanie): sprawdź je',
+  check_table: 'Tabela nie jest objęta planem: sprawdź ją ręcznie albo zatwierdź, dlaczego',
+  start_connector: 'Uruchom ponownie: ten system nie został jeszcze obsłużony',
+};
+
+/** What exactly a person has to check. Goes before the general text of the action. */
+const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
+  answer_lost:
+    'Odpowiedź dostawcy zaginęła albo nie potwierdza zmiany, a polecenie mogło zostać wykonane. Nie ponawiaj go: najpierw sprawdź u dostawcy, czy dane jeszcze są, i zapisz wynik',
+  account_not_confirmed:
+    'Nie potwierdzono, że ten klucz należy do Twojego konta, więc „brak danych” niczego nie dowodzi. Porównaj konto z próby bez --apply z panelem dostawcy i zaakceptuj je raz (--accept-account)',
+  test_mode:
+    'Klucz dostawcy działa w trybie testowym. Prawdziwych danych tej osoby nikt tam nie sprawdził ani nie usunął. Wpisz klucz produkcyjny i uruchom ponownie; jeśli to tylko ćwiczenie na danych testowych, takiego wniosku nie zamykaj',
+  other_records:
+    'U dostawcy są jeszcze inne wpisy z adresem e-mail tej osoby. Nie ruszono ich, bo ten sam adres może mieć ktoś inny. Znajdź je w panelu dostawcy po adresie e-mail, sprawdź, czyje są, usuń należące do tej osoby i zapisz wynik',
+  several_records:
+    'Do adresu e-mail tej osoby pasuje kilka wpisów u dostawcy. Żadnego nie zmieniono, bo nie wiadomo, które należą do niej. Sprawdź je w panelu dostawcy i podaj numer właściwego (--saas-identity-env)',
+  others_not_searched:
+    'Nie ma adresu e-mail, po którym można szukać. Ta osoba może mieć u dostawcy także inne wpisy. Poszukaj jej w panelu dostawcy i zapisz wynik',
+  out_of_reach:
+    'Tych danych u dostawcy nie da się wyszukać automatycznie, na przykład płatności bez konta klienta. Mogą dotyczyć tej osoby. Poszukaj jej adresu e-mail w panelu dostawcy i zapisz wynik albo zatwierdź, dlaczego u Ciebie takich danych nie ma',
+  active_subscription:
+    'Ta osoba ma aktywną subskrypcję. Dostawca dalej pobierałby opłaty, a Ty nie wiedziałbyś już, od kogo. Najpierw zakończ subskrypcję w panelu dostawcy; do tego czasu usuwanie się zatrzyma',
+  provider_no_access:
+    'Nie udało się odczytać tych danych, najczęściej dlatego, że klucz nie ma do nich prawa. Nie wiadomo, czy coś tam jest. Dodaj kluczowi prawo odczytu i uruchom ponownie albo sprawdź w panelu dostawcy i zapisz wynik',
+  similar_key:
+    'W rejestrze zgód są wpisy pod kluczem, który różni się tylko zapisem (wielkość liter, spacja, zera na początku). Nie usunięto ich, bo mogą należeć do kogoś innego. Sprawdź, czyje to zgody, i zapisz wynik',
+  text_stays:
+    'Powiązanie usunięto, ale tekst wpisów został i może mówić o tej osobie. Sprawdź go i zapisz to raz dla tabeli w retentionApprovals',
+  value_found:
+    'W tej tabeli jest adres, telefon albo numer tej osoby. Sprawdź wiersze i uruchom ponownie z odpowiedzią (--place) albo zapisz wynik dla tej sprawy',
+  linked_text:
+    'Te wiersze wskazują tę osobę, a ich tekstu nikt nie wyczyścił. Przeczytaj go i zapisz wynik',
+  shared_rows:
+    'Te wiersze dotyczą też innej osoby, więc zostały. Sprawdź je i zapisz wynik albo ustaw sharedRows',
+  still_needed:
+    'Te wiersze zostały, bo potrzebują ich inne. Wyczyść w nich dane: to samo polecenie z --mode anonymize',
+  record_needs:
+    'Ten wiersz potrzebują zachowane dokumenty. Zatwierdź to w retentionApprovals, a jeśli dokument nie wymaga tych danych, wyczyść je: to samo polecenie z --mode anonymize',
+  large_object:
+    'Zostały duże obiekty (pliki w bazie). Usuń je (lo_unlink, vacuumlo) i zapisz wynik',
+  link_cleared:
+    'Baza tylko wyczyściła powiązanie w tabeli spoza planu, reszta wiersza została: sprawdź, czy są w niej dane osoby',
+  linked_outside:
+    'Tabela spoza planu jest powiązana z osobą i została bez zmian: sprawdź, czy są w niej jej dane',
+  trigger:
+    'Sprawdź, co robi wyzwalacz albo reguła: może kopiować dane poza bazę lub wysyłać powiadomienia. Potem zatwierdź, dlaczego to dopuszczalne',
+  trigger_table:
+    'Wyzwalacz zapisał coś w tej tabeli podczas usuwania: sprawdź, czy nie jest to kopia danych osoby',
+  materialized_view:
+    'Widok zmaterializowany przechowuje kopię danych do czasu odświeżenia: odśwież go i potwierdź',
+  row_security:
+    'Zabezpieczenia na poziomie wierszy mogą ukrywać część danych przed tą rolą: sprawdź tabelę rolą, która widzi wszystko',
+  no_rights:
+    'Rola nie ma praw do tej tabeli albo części jej kolumn: sprawdź ją rolą, która je widzi',
+  older_format:
+    'Raport ma starszy format (wersja 0.9.0 lub wcześniejsza). Nie da się sprawdzić, czy niczego w nim nie brakuje, więc na jego podstawie wniosku nie można zamknąć. Sprawdź bazę i dostawców od nowa i zapisz wynik',
+  report_inconsistent:
+    'Raport jest niespójny albo nie da się go sprawdzić, więc nie można mu ufać: wróć do oryginału albo sprawdź systemy od nowa',
+};
+
+/** The state in words. Where only the link is gone, it says what stays. */
+export const describeStatePl = (r: Pick<ResourceCoverage, 'state' | 'reason' | 'cause'>): string =>
+  r.reason !== 'link_removed'
+    ? COVERAGE_STATE_PL[r.state]
+    : r.cause === 'text_stays'
+      ? 'powiązanie usunięte, treść została'
+      : 'powiązanie usunięte, wiersz został';
+
+export function describeNextActionPl(a: NextAction): string {
+  const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');
+  const text =
+    (a.cause !== undefined ? CAUSE_PL[a.cause] : ACTION_PL[a.code]) +
+    (a.count !== undefined ? `, wierszy: ${a.count}` : '');
+  return where === '' ? text : `${text} (${where})`;
+}

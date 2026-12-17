@@ -1,0 +1,73 @@
+{
+  "case": "Base main order absorbed one other order (into_main_order): a merge with one named source",
+  "request": {
+    "orderId": "1001",
+    "sourceSystem": "shop",
+    "sourceAccountId": "shop-a",
+    "now": "2026-06-15T10:00:00Z",
+    "writes": false
+  },
+  "scope": {
+    "shop": {
+      "accounts": [
+        "shop-a"
+      ],
+      "access": "local"
+    },
+    "base": {
+      "accounts": [
+        "base-a"
+      ],
+      "access": "adapter"
+    },
+    "allegro": {
+      "accounts": [
+        "allegro-a"
+      ],
+      "access": "adapter"
+    }
+  },
+  "manualCards": [],
+  "readings": [
+    {
+      "system": "shop",
+      "accountId": "shop-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "shop-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "1001"
+        }
+      ]
+    },
+    {
+      "system": "base",
+      "accountId": "base-a",
+      "at": "2026-06-15T10:00:00Z",
+      "outcome": "found",
+      "orders": [
+        {
+          "sellerAccountId": "base-a",
+          "status": "PAID",
+          "createdAt": "2026-06-01T08:00:00Z",
+          "ref": "B-1",
+          "linkedTo": [
+            {
+              "system": "shop",
+              "ref": "1001"
+            }
+          ],
+          "mergedFrom": [
+            {
+              "system": "base",
+              "ref": "B-2"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,348 @@
+/**
+ * Which rows go, which stay and which links are cut, row by row. A foreign key only says that two
+ * rows have to do with each other, so the plan is made of rows, not of tables: whoever runs it later
+ * names every row by its key.
+ */
+import type pg from 'pg';
+import type { Catalog, ForeignKeyInfo } from './catalog.js';
+import type { ConnectorConfig } from './config.js';
+import { isOwner, type Scope } from './graph.js';
+import { personKeys } from './key-names.js';
+import { rowsOfOthers } from './others.js';
+import { q, qt } from './sql.js';
+
+/** Primary key values as a JSON text, or the place of the row in a table without a key. */
+export type RowId = string;
+export type Rows = ReadonlySet<RowId>;
+
+interface Identity {
+  columns: string[];
+  types: string[];
+  /** False: the place of a row, which changes with every update. */
+  lasting: boolean;
+}
+
+/** Name for the id of a row in a subquery; no column of anybody is called like that. */
+export const ROW = '"stonekeep: row"';
+
+/** SQL about single rows of the tables of one catalog. */
+export class RowIds {
+  private constructor(
+    readonly schema: string,
+    private readonly identities: ReadonlyMap<string, Identity>,
+  ) {}
+
+  static async read(client: pg.Client, catalog: Catalog): Promise<RowIds> {
+    const types = await client.query<{ t: string; c: string; y: string }>(
+      `SELECT t.relname AS t, a.attname AS c, format_type(a.atttypid, a.atttypmod) AS y
+         FROM pg_attribute a JOIN pg_class t ON t.oid = a.attrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = $1 AND t.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped`,
+      [catalog.schema],
+    );
+    const of = new Map(types.rows.map((r) => [JSON.stringify([r.t, r.c]), r.y]));
+    // A key declared in the config is a promise of a person, not of the database: two rows may have it.
+    const unique = await client.query<{ t: string; c: string }>(
+      `SELECT t.relname AS t, a.attname AS c
+         FROM pg_constraint k JOIN pg_class t ON t.oid = k.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+         JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY (k.conkey)
+        WHERE k.contype = 'p' AND n.nspname = $1`,
+      [catalog.schema],
+    );
+    const identities = new Map<string, Identity>();
+    for (const table of catalog.tables.keys()) {
+      const columns = unique.rows.filter((r) => r.t === table).map((r) => r.c);
+      const names = columns.map((c) => of.get(JSON.stringify([table, c])) ?? 'text');
+      identities.set(
+        table,
+        columns.length > 0
+          ? { columns: columns.map(q), types: names, lasting: true }
+          : { columns: ['tableoid', 'ctid'], types: ['oid', 'tid'], lasting: false },
+      );
+    }
+    return new RowIds(catalog.schema, identities);
+  }
+
+  private of(table: string): Identity {
+    return (
+      this.identities.get(table) ?? {
+        columns: ['tableoid', 'ctid'],
+        types: ['oid', 'tid'],
+        lasting: false,
+      }
+    );
+  }
+  /** Do rows of this table keep their id when they change? */
+  lasting(table: string): boolean {
+    return this.of(table).lasting;
+  }
+  /** The id of a row as an expression. */
+  id(table: string, alias?: string): string {
+    const at = alias === undefined ? '' : `${alias}.`;
+    return `json_build_array(${this.of(table)
+      .columns.map((c) => `${at}${c}::text`)
+      .join(', ')})::text`;
+  }
+  /** Condition for exactly these rows; adds its values to `params`. */
+  among(table: string, rows: Iterable<RowId>, params: unknown[]): string {
+    const { columns, types } = this.of(table);
+    const values = [...rows].map((r) => JSON.parse(r) as string[]);
+    const first = params.length + 1;
+    types.forEach((_, i) => params.push(values.map((v) => v[i])));
+    const [type = 'text'] = types;
+    return columns.length === 1
+      ? `${columns[0] ?? ''} = ANY ($${first}::${type}[])`
+      : `(${columns.join(', ')}) IN (SELECT * FROM unnest(${types.map((t, i) => `$${first + i}::${t}[]`).join(', ')}))`;
+  }
+  /** Ids of the rows a condition selects. `$1` is the key of the person. */
+  async select(
+    client: pg.Client,
+    table: string,
+    where: string,
+    subject: string,
+  ): Promise<Set<RowId>> {
+    const r = await client.query<{ k: string }>(
+      `SELECT ${this.id(table)} AS k FROM ${qt(this.schema, table)} WHERE ${where}`,
+      [subject],
+    );
+    return new Set(r.rows.map((x) => x.k));
+  }
+  async count(
+    client: pg.Client,
+    table: string,
+    where: string,
+    params: readonly unknown[],
+  ): Promise<number> {
+    const r = await client.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM ${qt(this.schema, table)} WHERE ${where}`,
+      [...params],
+    );
+    return Number(r.rows[0]?.n ?? 0);
+  }
+}
+
+export type StayReason =
+  /** Part of a record that is kept, such as the line of an invoice. */
+  | 'kept'
+  /** Also points at another person. */
+  | 'shared'
+  /** A row that stays points at it through a key that may not be empty. */
+  | 'needed';
+export interface Stay {
+  reason: StayReason;
+  /** `kept`: the kept table. `needed`: `table.column` of the key. `shared`: the other key. */
+  by: string;
+  /** `needed` by a record that is kept on purpose, which may need what is written in this row. */
+  record?: true;
+}
+
+/** A link from rows that stay to rows that go. */
+export interface Cut {
+  fk: ForeignKeyInfo;
+  rows: Set<RowId>;
+  /** New value by column. */
+  values: ReadonlyMap<string, string | number | null>;
+}
+
+export interface RowPlan {
+  ids: RowIds;
+  /** Rows of the person by table, retained tables included. */
+  own: ReadonlyMap<string, Set<RowId>>;
+  /** Those of them that stay although the table is not retained. */
+  stay: ReadonlyMap<string, ReadonlyMap<RowId, Stay>>;
+  /** Her rows that also point at somebody else, whatever was decided, by table and key. */
+  shared: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  cuts: readonly Cut[];
+  /** Both rows go, but the one that points is deleted later: its link is cut before. */
+  loops: readonly Cut[];
+  /** Such a link that may not be empty: the database would refuse. */
+  stuck: readonly ForeignKeyInfo[];
+  /** Rows that go on holding the key of a row that is gone; only the config knows the relation. */
+  dangling: readonly { fk: ForeignKeyInfo; rows: number }[];
+}
+
+export const goingRows = (plan: RowPlan, table: string): RowId[] => {
+  const stay = plan.stay.get(table);
+  return [...(plan.own.get(table) ?? [])].filter((r) => stay?.has(r) !== true);
+};
+
+const filled = (fk: ForeignKeyInfo, at = ''): string =>
+  fk.columns.map((c) => `${at}${q(c)} IS NOT NULL`).join(' AND ');
+const nullable = (catalog: Catalog, fk: ForeignKeyInfo): string[] =>
+  fk.columns.filter(
+    (c) => catalog.tables.get(fk.table)?.columns.find((x) => x.name === c)?.nullable === true,
+  );
+
+export async function planRows(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  scopes: ReadonlyMap<string, Scope>,
+  subject: string,
+  erases: boolean,
+  /** Order in which the tables are emptied. */
+  order: readonly string[],
+  isPeople: (table: string) => boolean,
+): Promise<RowPlan> {
+  const { schema } = catalog;
+  const ids = await RowIds.read(client, catalog);
+  const retained = (t: string): boolean => config.tables[t]?.retain !== undefined;
+  const excluded = (t: string): boolean => config.tables[t]?.exclude === true;
+  const person = config.subject.table;
+  const active = [...scopes.keys()].filter((t) => !retained(t));
+  const own = new Map<string, Set<RowId>>();
+  for (const { table, predicate } of scopes.values())
+    own.set(table, await ids.select(client, table, predicate, subject));
+  const ownPredicate = (t: string): string => scopes.get(t)?.predicate ?? 'false';
+
+  /** Rows of a child with the row of the person they point at. */
+  const links: { fk: ForeignKeyInfo; pairs: [child: RowId, parent: RowId][] }[] = [];
+  for (const fk of catalog.foreignKeys) {
+    if (!scopes.has(fk.refTable) || retained(fk.refTable)) continue;
+    if (!catalog.tables.has(fk.table) || (own.get(fk.refTable)?.size ?? 0) === 0) continue;
+    const wanted = [...new Set(fk.refColumns)].map(q).join(', ');
+    const r = await client.query<{ c: string; p: string }>(
+      `SELECT ${ids.id(fk.table, 'c')} AS c, p.${ROW} AS p FROM ${qt(schema, fk.table)} c
+         JOIN (SELECT ${wanted}, ${ids.id(fk.refTable)} AS ${ROW} FROM ${qt(schema, fk.refTable)} WHERE ${ownPredicate(fk.refTable)}) p
+           ON ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')}`,
+      [subject],
+    );
+    links.push({ fk, pairs: r.rows.map((x) => [x.c, x.p]) });
+  }
+
+  /** Is a row of the child a part of the parent, or does it only mention it? */
+  const partOf = (fk: ForeignKeyInfo): boolean =>
+    fk.table !== person &&
+    (config.tables[fk.table]?.owner !== undefined
+      ? isOwner(catalog, config, fk)
+      : nullable(catalog, fk).length === 0 || personKeys(catalog, person, fk.table).length === 0);
+
+  const stay = new Map<string, Map<RowId, Stay>>(active.map((t) => [t, new Map()]));
+  for (const table of active) {
+    if (table === person) continue;
+    for (const fk of catalog.foreignKeys) {
+      if (fk.table !== table || fk.refTable === table) continue;
+      if (retained(fk.refTable) && partOf(fk)) {
+        const rows = await ids.select(
+          client,
+          table,
+          `(${ownPredicate(table)}) AND ${filled(fk)}`,
+          subject,
+        );
+        for (const r of rows)
+          if (!stay.get(table)?.has(r))
+            stay.get(table)?.set(r, { reason: 'kept', by: fk.refTable });
+      }
+    }
+  }
+  const { shared, follow } = await rowsOfOthers(
+    client,
+    catalog,
+    config,
+    ids,
+    own,
+    subject,
+    isPeople,
+  );
+  for (const [list, asked] of [
+    [shared, true],
+    [follow, false],
+  ] as const)
+    for (const [table, rows] of list)
+      for (const [r, by] of rows)
+        if (
+          (!asked || config.tables[table]?.sharedRows?.action !== 'delete') &&
+          !stay.get(table)?.has(r)
+        )
+          stay.get(table)?.set(r, { reason: 'shared', by });
+
+  const goes = (table: string, r: RowId): boolean =>
+    erases && own.get(table)?.has(r) === true && stay.get(table)?.has(r) === false;
+  /** What a link may be overwritten with, or undefined when it has to stay. */
+  const replacement = (fk: ForeignKeyInfo): Map<string, string | number | null> | undefined => {
+    const settings = config.tables[fk.table];
+    const given = new Map<string, string | number | null>();
+    const reference = settings?.retain?.reference ?? null;
+    for (const c of fk.columns) {
+      const value =
+        settings?.placeholder[c] ??
+        (reference !== null && typeof reference === 'object' ? reference[c] : reference);
+      if (value !== undefined && value !== null) given.set(c, value);
+    }
+    if (given.size > 0) return given;
+    const free = nullable(catalog, fk);
+    return free.length > 0 ? new Map(free.map((c) => [c, null])) : undefined;
+  };
+
+  // A row that stays keeps its own parts, and the rows it cannot do without.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const { fk, pairs } of links) {
+      // A relation that only the config knows does not stop the database.
+      const bound =
+        fk.source === 'database' &&
+        (excluded(fk.table)
+          ? fk.onDelete === 'a' || fk.onDelete === 'r'
+          : replacement(fk) === undefined);
+      const part = partOf(fk) && isOwner(catalog, config, fk);
+      for (const [c, p] of pairs) {
+        const above = stay.get(fk.refTable)?.get(p);
+        const mine = stay.get(fk.table);
+        if (
+          part &&
+          mine &&
+          own.get(fk.table)?.has(c) === true &&
+          !mine.has(c) &&
+          (above?.reason === 'kept' || above?.reason === 'shared')
+        ) {
+          mine.set(c, { reason: above.reason, by: above.by });
+          changed = true;
+        }
+        if (bound && goes(fk.refTable, p) && !goes(fk.table, c)) {
+          const who = mine?.get(c);
+          const record =
+            (retained(fk.table) && own.get(fk.table)?.has(c) === true) ||
+            who?.reason === 'kept' ||
+            who?.record === true;
+          stay.get(fk.refTable)?.set(p, {
+            reason: 'needed',
+            by: `${fk.table}.${fk.columns.join('+')}`,
+            ...(record ? { record } : {}),
+          });
+          changed = true;
+        }
+      }
+    }
+  }
+
+  const cuts: Cut[] = [];
+  const loops: Cut[] = [];
+  const stuck: ForeignKeyInfo[] = [];
+  const dangling: { fk: ForeignKeyInfo; rows: number }[] = [];
+  const place = new Map(order.map((t, i) => [t, i]));
+  for (const { fk, pairs } of links) {
+    if (excluded(fk.table)) continue;
+    const values = replacement(fk);
+    // Detaching a retained record is its rule, also when the row of the person stays.
+    const always = retained(fk.table) && scopes.has(fk.table);
+    const rows = new Set(
+      pairs
+        .filter(([c, p]) => (always || goes(fk.refTable, p)) && !goes(fk.table, c))
+        .map(([c]) => c),
+    );
+    if (values && rows.size > 0) cuts.push({ fk, rows, values });
+    if (!values && fk.source === 'config') {
+      const gone = new Set(pairs.filter(([, p]) => goes(fk.refTable, p)).map(([c]) => c));
+      const left = [...rows].filter((r) => gone.has(r)).length;
+      if (left > 0) dangling.push({ fk, rows: left });
+    }
+    if (fk.table === fk.refTable) continue;
+    if ((place.get(fk.table) ?? -1) < (place.get(fk.refTable) ?? -1)) continue;
+    const loop = new Set(
+      pairs.filter(([c, p]) => goes(fk.refTable, p) && goes(fk.table, c)).map(([c]) => c),
+    );
+    if (loop.size === 0 || fk.source === 'config') continue;
+    if (values) loops.push({ fk, rows: loop, values });
+    else stuck.push(fk);
+  }
+  return { ids, own, stay, shared, cuts, loops, stuck, dangling };
+}

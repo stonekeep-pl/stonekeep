@@ -15,6 +15,7 @@ export default tseslint.config(
       'packages/server/ui/**', // console bundle copied in by `prepack`
       '**/test-results/**',
       '**/playwright-report/**',
+      'packages/site/artboard/**', // sketches of the redesign, not part of the build
     ],
   },
   js.configs.recommended,
@@ -69,7 +70,12 @@ export default tseslint.config(
       'packages/site/serve.mjs',
       'packages/site/build.mjs',
       'packages/site/deploy.mjs',
+      'packages/site/manifest.mjs',
+      'packages/core/eval/**/*.mjs',
+      'research/**/*.mjs',
       'packages/site/brand/**/*.mjs',
+      'packages/site/strony/kadry.mjs',
+      'packages/site/dol/dane/**/*.mjs',
       'packages/site/form/**/*.mjs',
       'packages/site/demo-video/**/*.mjs',
     ],

@@ -1,0 +1,218 @@
+{
+ "poziomy": [
+  {
+   "id": "auto",
+   "nazwa": "Automatycznie"
+  },
+  {
+   "id": "czlowiek",
+   "nazwa": "Z udziałem człowieka"
+  },
+  {
+   "id": "poza",
+   "nazwa": "Poza zakresem"
+  }
+ ],
+ "sprawy": [
+  {
+   "id": "nowe-pole",
+   "nazwa": "Nowe pole w kodzie",
+   "poziomy": {
+    "auto": "Kontrola porównuje schematy z mapą i nie przepuszcza pola bez wpisu",
+    "czlowiek": "Decyzja, czy to dane osobowe i czy są potrzebne",
+    "poza": "Pola o neutralnych nazwach, logi, kod aplikacji"
+   },
+   "dowod": {
+    "rodzaj": "nagranie",
+    "krok": "check-fail",
+    "opis": "check z kodem 1; check-neutralna-nazwa dla pola „uwagi”"
+   }
+  },
+  {
+   "id": "baza",
+   "nazwa": "Baza PostgreSQL",
+   "poziomy": {
+    "auto": "Plan, eksport, usunięcie i anonimizacja w jednej transakcji",
+    "czlowiek": "Uruchomienie z --apply, kopia zapasowa, wybór tabel do zachowania",
+    "poza": "Inne bazy, np. MySQL"
+   },
+   "dowod": {
+    "rodzaj": "nagranie",
+    "krok": "delete-plan",
+    "opis": "plan, eksport i --apply na PGlite; delete-mysql: kod 2"
+   },
+   "uwaga": "Usuwania i eksportu z wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne: poprawiamy je w następnej wersji. Skan i kontrola nie dotykają bazy."
+  },
+  {
+   "id": "stripe",
+   "nazwa": "Stripe",
+   "poziomy": {
+    "auto": "Dane klienta są czyszczone, zapisane metody płatności odłączane",
+    "czlowiek": "Co zrobić z fakturami i historią płatności",
+    "poza": "Usunięcie samego konta klienta w Stripe"
+   },
+   "dowod": {
+    "rodzaj": "opis",
+    "opis": "Z opisu na stronie i z kodu 0.9.0. Połączenie sprawdzone tylko na atrapie API, bez nagrania na tej stronie."
+   }
+  },
+  {
+   "id": "payu",
+   "nazwa": "PayU",
+   "poziomy": {
+    "auto": "Usunięcie zapisanych kart",
+    "czlowiek": "Tokeny BLIK i dane w zamówieniach",
+    "poza": "Historia płatności u dostawcy"
+   },
+   "dowod": {
+    "rodzaj": "nagranie-cudze",
+    "opis": "Plan na atrapie PayU: karty usunięte, token BLIK zostaje."
+   }
+  },
+  {
+   "id": "przelewy24",
+   "nazwa": "Przelewy24",
+   "poziomy": {
+    "auto": "Tylko sprawdzenie dostępu do API",
+    "czlowiek": "Prośba do dostawcy i zapisanie odpowiedzi",
+    "poza": "Usuwanie transakcji"
+   },
+   "dowod": {
+    "rodzaj": "nagranie-cudze",
+    "opis": "Plan na atrapie Przelewy24: krok ręczny."
+   }
+  },
+  {
+   "id": "mailchimp-auth0",
+   "nazwa": "Mailchimp i Auth0",
+   "poziomy": {
+    "auto": "Trwałe usunięcie subskrybenta ze wskazanych list i profilu użytkownika",
+    "czlowiek": "Sprawdzenie wyniku w panelu",
+    "poza": "Dzienniki zdarzeń i sesje w Auth0"
+   },
+   "dowod": {
+    "rodzaj": "opis",
+    "opis": "Z opisu na stronie i z kodu 0.9.0. Połączenie sprawdzone tylko na atrapie API, bez nagrania na tej stronie."
+   }
+  },
+  {
+   "id": "faktury",
+   "nazwa": "Faktury i kopie zapasowe",
+   "poziomy": {
+    "auto": "Wiersze tabel, które wskażesz, zostają odłączone od osoby",
+    "czlowiek": "Co zachować, jak długo i na jakiej podstawie",
+    "poza": "Program do faktur, kopie zapasowe, papier"
+   },
+   "dowod": {
+    "rodzaj": "nagranie",
+    "krok": "delete-apply",
+    "opis": "wiersz zamówienia po --apply: user_id i delivery_address puste"
+   }
+  },
+  {
+   "id": "naruszenie",
+   "nazwa": "Naruszenie",
+   "poziomy": {
+    "auto": "Liczba rekordów i osób we wskazanych tabelach, szkic zgłoszenia",
+    "czlowiek": "Ocena ryzyka, zgłoszenie do UODO, zawiadomienie osób",
+    "poza": "Wykrywanie ataków"
+   },
+   "dowod": {
+    "rodzaj": "nagranie",
+    "krok": "breach",
+    "opis": "breach i breach-json"
+   }
+  }
+ ],
+ "powiazania": {
+  "poleDoSprawy": {
+   "users.pesel": [
+    "nowe-pole",
+    "baza",
+    "naruszenie"
+   ],
+   "users.email": [
+    "nowe-pole",
+    "baza",
+    "naruszenie"
+   ],
+   "users.full_name": [
+    "nowe-pole",
+    "baza",
+    "naruszenie"
+   ],
+   "orders.delivery_address": [
+    "nowe-pole",
+    "baza",
+    "faktury",
+    "naruszenie"
+   ]
+  },
+  "etapDoSprawy": {
+   "znajdz": "nowe-pole",
+   "wykonaj": "baza",
+   "slad": null
+  },
+  "poleWykonajSprawa": {
+   "orders.delivery_address": "faktury"
+  },
+  "etapDoPolecenia": {
+   "znajdz": "check",
+   "wykonaj": "delete-plan",
+   "slad": "dokumenty"
+  },
+  "sprawaDoOperacji": {
+   "nowe-pole": "skan",
+   "baza": "baza",
+   "stripe": "baza",
+   "payu": "baza",
+   "przelewy24": "baza",
+   "mailchimp-auth0": "baza",
+   "faktury": "baza",
+   "naruszenie": "baza"
+  },
+  "operacjaDoPolecenia": {
+   "skan": "check",
+   "instalacja": "init",
+   "baza": "delete-plan",
+   "ai": null,
+   "ai-offline": null
+  },
+  "zdarzenieDoSprawy": {
+   "alarm": "naruszenie",
+   "stwierdzone": "naruszenie",
+   "zakres": "naruszenie",
+   "szkic": "naruszenie",
+   "decyzja": "naruszenie"
+  },
+  "zdarzenieDoPolecenia": {
+   "alarm": null,
+   "stwierdzone": "breach",
+   "zakres": "breach",
+   "szkic": "breach",
+   "decyzja": "dokumenty"
+  },
+  "poleDoZakresuNaruszenia": {
+   "users.pesel": {
+    "kategoria": "government_id",
+    "ryzyko": "high",
+    "wplyw": "Bez tego pola ocena orientacyjna spada z wysokiej do podwyższonej."
+   },
+   "users.email": {
+    "kategoria": "contact",
+    "ryzyko": "elevated",
+    "wplyw": null
+   },
+   "users.full_name": {
+    "kategoria": "identity",
+    "ryzyko": "elevated",
+    "wplyw": null
+   },
+   "orders.delivery_address": {
+    "kategoria": "location",
+    "ryzyko": null,
+    "wplyw": null
+   }
+  }
+ }
+}

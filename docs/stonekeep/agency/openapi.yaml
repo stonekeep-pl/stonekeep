@@ -1,0 +1,1528 @@
+openapi: 3.1.0
+info:
+  title: Stonekeep agency access
+  version: 0.1.0
+  license: { name: Apache-2.0, identifier: Apache-2.0 }
+  description: |
+    Contract for agency -> client -> project -> approved operation. It is a specification, not a
+    description of a running service. Rules and state names: access-model.md.
+
+    - The tenant comes from the session or key only. A tenant field in a body is rejected (400).
+    - Ids in a path locate an object; they give no right to it. An object that does not exist,
+      belongs to somebody else or may not be read by the caller gives the same 404.
+    - 403 is used only when the caller may read the object but not do this action.
+    - Order of checks: 429, 401, 400/428 (form only), 404, 403, idempotent replay, 412, state rules.
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+servers:
+  - url: http://localhost:8080/agency/v1
+    description: Local server
+security:
+  - session: []
+  - apiKey: []
+tags:
+  - { name: agency, description: 'Agency level, minimal data' }
+  - { name: client, description: 'Client settings, people and projects' }
+  - { name: operation, description: 'Plan, approval and run' }
+  - { name: solo, description: 'Work without a second person. Never an approval' }
+  - { name: evidence, description: 'Audit and exports of one client' }
+
+paths:
+  /me:
+    get:
+      tags: [agency]
+      operationId: getMe
+      summary: Caller and current role grants
+      responses:
+        '200':
+          description: Caller
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Me' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /overview:
+    get:
+      tags: [agency]
+      operationId: getOverview
+      summary: Minimal status of cases in the caller's agency
+      description: 'Roles: agency_admin, agency_viewer. Four fields only; no ids, plan or mode.'
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: One page
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/OverviewPage' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /members/{personId}/deactivate:
+    parameters:
+      - { $ref: '#/components/parameters/PersonId' }
+    post:
+      tags: [agency]
+      operationId: deactivateMember
+      summary: End all access of an agency member at once
+      description: |
+        Role: agency_admin, never for oneself. Revokes every grant, session and key of the person in
+        the same transaction, with the effect of revokeGrant for each grant. People of a client who
+        do not belong to the agency give 404 here.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '204': { description: Access ended }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /clients:
+    get:
+      tags: [client]
+      operationId: listClients
+      summary: Clients visible to the caller
+      description: agency_admin sees all clients of the agency; others only clients with a grant.
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: One page
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ClientPage' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [client]
+      operationId: createClient
+      summary: Create a client and an invitation for its controller
+      description: |
+        Role: agency_admin. How people are invited and sign in is outside this contract. This call
+        sends no message. The person who creates the client cannot accept the invitation.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/CreateClient' } }
+      responses:
+        '201':
+          description: Created
+          headers: { Location: { $ref: '#/components/headers/Location' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Client' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /clients/{clientId}:
+    parameters:
+      - { $ref: '#/components/parameters/ClientId' }
+    get:
+      tags: [client]
+      operationId: getClient
+      summary: Alias and status of one client
+      responses:
+        '200':
+          description: Client
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Client' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /clients/{clientId}/projects:
+    parameters:
+      - { $ref: '#/components/parameters/ClientId' }
+    get:
+      tags: [client]
+      operationId: listProjects
+      summary: Projects the caller may read
+      description: Any client role. Agency roles alone give 404.
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: One page
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ProjectPage' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [client]
+      operationId: createProject
+      summary: Create a project
+      description: 'Role: client_controller.'
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/CreateProject' } }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Project' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /clients/{clientId}/grants:
+    parameters:
+      - { $ref: '#/components/parameters/ClientId' }
+    get:
+      tags: [client]
+      operationId: listGrants
+      summary: Active role grants at this client
+      description: 'Roles: agency_admin, auditor, client_controller.'
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: One page
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/GrantPage' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [client]
+      operationId: createGrant
+      summary: Give a person a role at this client
+      description: |
+        `operator` and `auditor`: agency_admin or client_controller. `approver` and
+        `client_controller`: client_controller only. Never to oneself (`self_grant`). Granting
+        `approver` switches solo mode off in the same transaction. `approver` and
+        `client_controller` need a session with a fresh sign-in (`reauthentication_required`). A person unknown in this agency
+        gives 404.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/CreateGrant' } }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Grant' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /clients/{clientId}/grants/{grantId}:
+    parameters:
+      - { $ref: '#/components/parameters/ClientId' }
+      - { $ref: '#/components/parameters/GrantId' }
+    delete:
+      tags: [client]
+      operationId: revokeGrant
+      summary: Revoke a role at once
+      description: |
+        Same roles as createGrant. When 204 is returned, no approval or solo confirmation given
+        under this grant is valid any more, and no new step starts. A call already sent to a
+        provider cannot be recalled. Repeating the request for a revoked grant is 204. No If-Match:
+        a protective action must not fail because of a race.
+      responses:
+        '204': { description: Revoked }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /clients/{clientId}/solo-mode:
+    parameters:
+      - { $ref: '#/components/parameters/ClientId' }
+    get:
+      tags: [solo]
+      operationId: getSoloMode
+      summary: Is work without a second person allowed for this client
+      description: Any client role.
+      responses:
+        '200': { $ref: '#/components/responses/SoloMode' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [solo]
+      operationId: setSoloMode
+      summary: Switch "Tryb jednoosobowy, bez drugiej osoby" on or off
+      description: |
+        Role: client_controller. Switching on needs a session with a fresh sign-in and is refused
+        with `second_person_available` while one person is operator and another is approver.
+        Switching on also needs a reason, which goes to the audit as `solo.enable.<reason>`. It is a
+        statement of the controller; the server cannot check it and it overrides no refusal.
+        Switching off erases every solo confirmation that was not finished. Normal operations are
+        not touched.
+      parameters:
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/SetSoloMode' } }
+      responses:
+        '200': { $ref: '#/components/responses/SoloMode' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/RevisionMismatch' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /clients/{clientId}/projects/{projectId}/operations:
+    parameters:
+      - { $ref: '#/components/parameters/ClientId' }
+      - { $ref: '#/components/parameters/ProjectId' }
+    get:
+      tags: [operation]
+      operationId: listOperations
+      summary: Operations of one project
+      description: Any client role with access to this project.
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: One page
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/OperationPage' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [operation]
+      operationId: createOperation
+      summary: Create a draft
+      description: |
+        Role: operator. The server builds the steps and hashes from the configuration of the project.
+        Person identifiers are stored elsewhere; only random references are accepted here.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/PlanInput' } }
+      responses:
+        '201':
+          description: Draft
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Operation' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}:
+    parameters: &operationPath
+      - { $ref: '#/components/parameters/ClientId' }
+      - { $ref: '#/components/parameters/ProjectId' }
+      - { $ref: '#/components/parameters/OperationId' }
+    get:
+      tags: [operation]
+      operationId: getOperation
+      summary: Plan, state, permit and history
+      description: Any client role with access to this project.
+      responses:
+        '200': { $ref: '#/components/responses/Operation' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/plan:
+    parameters: *operationPath
+    put:
+      tags: [operation]
+      operationId: editPlan
+      summary: Replace the plan (edit_plan)
+      description: |
+        Role: operator. Always makes a new plan version, returns the operation to `draft` and erases
+        the approval or confirmation. After the first start: `plan_locked`.
+      parameters:
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/PlanInput' } }
+      responses: &changeResponses
+        '200': { $ref: '#/components/responses/Operation' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/RevisionMismatch' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/submit:
+    parameters: *operationPath
+    post:
+      tags: [operation]
+      operationId: submitOperation
+      summary: Ask another person to approve (submit)
+      description: 'Role: operator; a person, not a service account.'
+      parameters: &changeHeaders
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses: *changeResponses
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/approve:
+    parameters: *operationPath
+    post:
+      tags: [operation]
+      operationId: approveOperation
+      summary: Approve exactly the plan that was shown (approve)
+      description: |
+        Role: approver, from a session with a sign-in not older than 15 minutes. `same_person` when
+        the caller submitted the operation or edited any version of its plan, whichever key or
+        session was used. An operation in solo mode cannot be approved (`transition_refused`). A key
+        is authenticated and gets 403 `reauthentication_required`, not 401.
+      parameters: *changeHeaders
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/PermitInput' } }
+      responses: *changeResponses
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/reject:
+    parameters: *operationPath
+    post:
+      tags: [operation]
+      operationId: rejectOperation
+      summary: Refuse the plan (reject)
+      description: |
+        Role: approver, another person. Ends an operation that was not started; a started one becomes
+        `paused`.
+      parameters: *changeHeaders
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/RejectInput' } }
+      responses: *changeResponses
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/submit-solo:
+    parameters: *operationPath
+    post:
+      tags: [solo]
+      operationId: submitSolo
+      summary: Submit without a second person and start the waiting time (submit_solo)
+      description: |
+        Role: operator. Refused when the mode is off for the client (`solo_disabled`) or a second
+        person could approve (`second_person_available`).
+      parameters: *changeHeaders
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/SubmitSoloInput' } }
+      responses: *changeResponses
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/confirm-solo:
+    parameters: *operationPath
+    post:
+      tags: [solo]
+      operationId: confirmSolo
+      summary: Second confirmation by the same person (confirm_solo). Not an approval
+      description: |
+        Only the person who submitted, from a session with a fresh sign-in, not before `notBefore`
+        and before `confirmBy`. There is no way to shorten the waiting time.
+      parameters: *changeHeaders
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/PermitInput' } }
+      responses: *changeResponses
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/withdraw:
+    parameters: *operationPath
+    post:
+      tags: [operation]
+      operationId: withdrawOperation
+      summary: Take back a submission (withdraw)
+      description: 'Role: operator. Erases the approval or confirmation.'
+      parameters: *changeHeaders
+      responses: *changeResponses
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/cancel:
+    parameters: *operationPath
+    post:
+      tags: [operation]
+      operationId: cancelOperation
+      summary: End an operation that was never started (cancel)
+      description: 'Role: operator.'
+      parameters: *changeHeaders
+      responses: *changeResponses
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/start:
+    parameters: *operationPath
+    post:
+      tags: [operation]
+      operationId: startOperation
+      summary: Start, or continue after a pause (start)
+      description: |
+        Role: operator. The permit is checked here and again before every changing step. A repeated
+        request starts nothing new. The job runs with the rights of the person who started it: when
+        they lose the role or the credential it stops with `requester_revoked` (see StopCode).
+      parameters: *changeHeaders
+      responses: *changeResponses
+
+  /clients/{clientId}/projects/{projectId}/operations/{operationId}/close-unfinished:
+    parameters: *operationPath
+    post:
+      tags: [operation]
+      operationId: closeUnfinished
+      summary: Close a stopped operation although steps remain (close_unfinished)
+      description: |
+        Role: client_controller. The report names the steps that were not done or are unknown.
+      parameters: *changeHeaders
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/CloseInput' } }
+      responses: *changeResponses
+
+  /clients/{clientId}/audit:
+    parameters:
+      - { $ref: '#/components/parameters/ClientId' }
+    get:
+      tags: [evidence]
+      operationId: listAudit
+      summary: Audit entries of this client
+      description: 'Roles: auditor, client_controller.'
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: One page
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/AuditPage' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /clients/{clientId}/exports:
+    parameters:
+      - { $ref: '#/components/parameters/ClientId' }
+    post:
+      tags: [evidence]
+      operationId: createExport
+      summary: Order a file with data of this client only
+      description: |
+        `operation_report`: operator, auditor, client_controller. `audit`: auditor,
+        client_controller. The right is checked when ordered, when built and when downloaded.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/CreateExport' } }
+      responses:
+        '202':
+          description: Accepted
+          headers: { Location: { $ref: '#/components/headers/Location' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Export' } }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /clients/{clientId}/exports/{exportId}:
+    parameters: &exportPath
+      - { $ref: '#/components/parameters/ClientId' }
+      - { $ref: '#/components/parameters/ExportId' }
+    get:
+      tags: [evidence]
+      operationId: getExport
+      summary: State of an export ordered by the caller
+      description: An export of another person gives 404.
+      responses:
+        '200':
+          description: State
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Export' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /clients/{clientId}/exports/{exportId}/content:
+    parameters: *exportPath
+    get:
+      tags: [evidence]
+      operationId: downloadExport
+      summary: Download the file
+      description: |
+        Only the person who ordered it, with a role that still allows this kind; anybody else gets
+        404. Needs a session: an API key of that same person gets 403 `forbidden`, because it can
+        read the state of the export but not take the file. Not ready, expired or cancelled gives
+        409. There are no links that work without signing in.
+      responses:
+        '200':
+          description: File
+          headers: { Cache-Control: { $ref: '#/components/headers/NoStore' } }
+          content:
+            application/zip: {}
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-stonekeep
+      description: Session of one person. HttpOnly, Secure, SameSite=Strict; changes also check Origin.
+    apiKey:
+      type: http
+      scheme: bearer
+      description: Key of one person or of a service account. Cannot approve or confirm.
+
+  headers:
+    ETag:
+      description: Current revision, a strong tag. It also changes when the state of a step changes.
+      required: true
+      schema: { type: string, pattern: '^"[1-9][0-9]*"$' }
+    Location:
+      description: Path of the created object.
+      schema: { type: string, format: uri-reference }
+    NoStore:
+      description: Responses are never cached.
+      schema: { type: string, const: no-store }
+    IdempotencyReplayed:
+      description: Present when this is the stored answer to an earlier identical request.
+      schema: { type: string, const: 'true' }
+
+  parameters:
+    PersonId:
+      name: personId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    ClientId:
+      name: clientId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    OperationId:
+      name: operationId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    GrantId:
+      name: grantId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    ExportId:
+      name: exportId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque, signed and valid only for the same person and path.
+      schema: { type: string, maxLength: 512, pattern: '^[A-Za-z0-9_-]+$' }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Random, one per intended action. Scoped to agency, person, method and path; kept 24 hours.
+        Another body under the same key gives 422 `idempotency_key_reused`.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{22,64}$' }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag the caller saw. `*` and weak tags are refused (400). Missing gives 428.
+      schema: { type: string, pattern: '^"[1-9][0-9]*"$' }
+
+  responses:
+    Operation:
+      description: The operation after the request
+      headers:
+        ETag: { $ref: '#/components/headers/ETag' }
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+        Idempotency-Replayed: { $ref: '#/components/headers/IdempotencyReplayed' }
+      content:
+        application/json: { schema: { $ref: '#/components/schemas/Operation' } }
+    SoloMode:
+      description: Current setting
+      headers:
+        ETag: { $ref: '#/components/headers/ETag' }
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json: { schema: { $ref: '#/components/schemas/SoloMode' } }
+    InvalidInput:
+      description: Form of the request is wrong, or it has an unknown field. Values are not repeated
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/InvalidInputProblem' } }
+    Unauthenticated:
+      description: No valid session or key
+      content:
+        application/problem+json:
+          { schema: { $ref: '#/components/schemas/UnauthenticatedProblem' } }
+    Forbidden:
+      description: The caller may read this object but not do this action
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/ForbiddenProblem' } }
+    NotFound:
+      description: Does not exist, or the caller may not know that it exists
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/NotFoundProblem' } }
+    Conflict:
+      description: The current state does not allow this
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/ConflictProblem' } }
+    RevisionMismatch:
+      description: Somebody changed the object first; read it again
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/RevisionProblem' } }
+    Unprocessable:
+      description: The request is well formed but its values are not allowed
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/UnprocessableProblem' } }
+    RateLimited:
+      description: Too many requests. Does not depend on whether the object exists
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/RateLimitedProblem' } }
+    PreconditionRequired:
+      description: If-Match is missing
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/PreconditionProblem' } }
+
+  schemas:
+    Id:
+      type: string
+      description: Random UUID (version 4), so that it tells nothing about order, time or number.
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+    Sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+    Instant: { type: string, format: date-time }
+    NullableInstant:
+      oneOf:
+        - { $ref: '#/components/schemas/Instant' }
+        - { type: 'null' }
+    NullableDate: { type: [string, 'null'], format: date }
+    Alias:
+      type: string
+      description: |
+        Chosen by a person. The server refuses `@` and runs of 9 or more digits; it cannot recognise
+        a person's name, so the form must ask not to use one.
+      minLength: 1
+      maxLength: 64
+      pattern: '^[\p{L}\p{N}][\p{L}\p{N} _.-]*$'
+      not: { pattern: '(?:^|[^A-Za-z0-9])\d{9,}(?:$|[^A-Za-z0-9])' }
+    CaseNumber:
+      type: string
+      description: Given by the server, numbered separately for each client.
+      pattern: '^[A-Z0-9]+(?:-[A-Z0-9]+)*$'
+      maxLength: 32
+    Role:
+      type: string
+      enum: [agency_admin, agency_viewer, operator, approver, auditor, client_controller]
+    ClientRole:
+      type: string
+      enum: [operator, approver, auditor, client_controller]
+    ApprovalMode: { type: string, enum: [four_eyes, solo] }
+    NullableApprovalMode:
+      description: Null before the first submission.
+      oneOf:
+        - { $ref: '#/components/schemas/ApprovalMode' }
+        - { type: 'null' }
+    OperationState:
+      type: string
+      enum:
+        - draft
+        - awaiting_approval
+        - approved
+        - cooling_off
+        - solo_confirmed
+        - running
+        - paused
+        - completed
+        - rejected
+        - cancelled
+        - closed_unfinished
+    OverviewState:
+      type: string
+      enum: [preparing, waiting, ready, in_progress, needs_attention, done, closed]
+    NextCursor:
+      type: [string, 'null']
+      description: Null on the last page. No total, because a count could describe hidden objects.
+
+    Me:
+      type: object
+      additionalProperties: false
+      required: [personId, credential, grants]
+      properties:
+        personId:
+          description: For a service key, the person who owns the service account.
+          $ref: '#/components/schemas/Id'
+        credential:
+          type: object
+          additionalProperties: false
+          required: [kind, authenticatedAt]
+          properties:
+            kind: { type: string, enum: [session, personal_key, service_key] }
+            authenticatedAt:
+              description: Last sign-in of the person; null for keys, which therefore cannot approve.
+              $ref: '#/components/schemas/NullableInstant'
+        grants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, clientId]
+            properties:
+              role: { $ref: '#/components/schemas/Role' }
+              clientId:
+                description: Null for agency roles.
+                oneOf:
+                  - { $ref: '#/components/schemas/Id' }
+                  - { type: 'null' }
+
+    OverviewRow:
+      type: object
+      description: Exactly four fields. Adding one is a change of the privacy promise.
+      additionalProperties: false
+      required: [clientAlias, caseNumber, state, nextDate]
+      properties:
+        clientAlias: { $ref: '#/components/schemas/Alias' }
+        caseNumber: { $ref: '#/components/schemas/CaseNumber' }
+        state: { $ref: '#/components/schemas/OverviewState' }
+        nextDate: { $ref: '#/components/schemas/NullableDate' }
+    OverviewPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/OverviewRow' } }
+        nextCursor: { $ref: '#/components/schemas/NextCursor' }
+
+    Client:
+      type: object
+      additionalProperties: false
+      required: [id, alias, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        alias: { $ref: '#/components/schemas/Alias' }
+        status: { type: string, enum: [invited, active, suspended, closed] }
+    ClientPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Client' } }
+        nextCursor: { $ref: '#/components/schemas/NextCursor' }
+    CreateClient:
+      type: object
+      additionalProperties: false
+      required: [alias]
+      properties:
+        alias: { $ref: '#/components/schemas/Alias' }
+    Project:
+      type: object
+      additionalProperties: false
+      required: [id, alias, status]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        alias: { $ref: '#/components/schemas/Alias' }
+        status: { type: string, enum: [active, closed] }
+    ProjectPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Project' } }
+        nextCursor: { $ref: '#/components/schemas/NextCursor' }
+    CreateProject:
+      type: object
+      additionalProperties: false
+      required: [alias]
+      properties:
+        alias: { $ref: '#/components/schemas/Alias' }
+
+    ProjectIds:
+      description: Null means all projects of the client, also future ones.
+      oneOf:
+        - type: 'null'
+        - type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Id' }
+    Grant:
+      type: object
+      additionalProperties: false
+      required: [id, personId, role, projectIds, grantedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        personId: { $ref: '#/components/schemas/Id' }
+        role: { $ref: '#/components/schemas/ClientRole' }
+        projectIds: { $ref: '#/components/schemas/ProjectIds' }
+        grantedAt: { $ref: '#/components/schemas/Instant' }
+    GrantPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Grant' } }
+        nextCursor: { $ref: '#/components/schemas/NextCursor' }
+    CreateGrant:
+      type: object
+      additionalProperties: false
+      required: [personId, role, projectIds]
+      properties:
+        personId: { $ref: '#/components/schemas/Id' }
+        role: { $ref: '#/components/schemas/ClientRole' }
+        projectIds: { $ref: '#/components/schemas/ProjectIds' }
+
+    WarningVersion:
+      type: string
+      description: Version of the Polish warning text the person accepted, see access-model.md.
+      pattern: '^solo-\d{4}-\d{2}$'
+    CoolingOffHours: { type: integer, minimum: 24, maximum: 168 }
+    SoloMode:
+      type: object
+      additionalProperties: false
+      required: [enabled, label, coolingOffHours, warningVersion, changedAt]
+      properties:
+        enabled: { type: boolean }
+        label: { type: string, const: 'Tryb jednoosobowy, bez drugiej osoby' }
+        coolingOffHours: { $ref: '#/components/schemas/CoolingOffHours' }
+        warningVersion: { $ref: '#/components/schemas/WarningVersion' }
+        changedAt:
+          description: Null when the setting was never changed from its default, off.
+          $ref: '#/components/schemas/NullableInstant'
+    SoloReason:
+      type: string
+      description: A code, not free text.
+      enum: [one_person_company, no_authorized_second_person]
+    SetSoloMode:
+      oneOf:
+        - type: object
+          title: Switch on
+          additionalProperties: false
+          required: [enabled, reason, coolingOffHours, acceptedWarningVersion]
+          properties:
+            enabled: { const: true }
+            reason: { $ref: '#/components/schemas/SoloReason' }
+            coolingOffHours: { $ref: '#/components/schemas/CoolingOffHours' }
+            acceptedWarningVersion: { $ref: '#/components/schemas/WarningVersion' }
+        - type: object
+          title: Switch off
+          additionalProperties: false
+          required: [enabled]
+          properties:
+            enabled: { const: false }
+
+    StepId: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$' }
+    PlanMode: { type: string, enum: [delete, anonymize] }
+    IdentityRefs:
+      type: object
+      description: Step id to random id of the stored identifier. Never the identifier itself.
+      propertyNames: { $ref: '#/components/schemas/StepId' }
+      additionalProperties: { type: string, pattern: '^[A-Za-z0-9_-]{22,128}$' }
+    PlanInput:
+      type: object
+      description: |
+        Steps, hashes, client and project are never accepted from the caller; the server derives them.
+      additionalProperties: false
+      required: [mode, identityRefs, caseDeadline]
+      properties:
+        mode: { $ref: '#/components/schemas/PlanMode' }
+        identityRefs: { $ref: '#/components/schemas/IdentityRefs' }
+        caseDeadline:
+          description: Entered by a person; the server does not decide legal deadlines here.
+          $ref: '#/components/schemas/NullableDate'
+    PlanStep:
+      type: object
+      additionalProperties: false
+      required: [id, kind, after, repeat]
+      properties:
+        id: { $ref: '#/components/schemas/StepId' }
+        kind: { type: string, enum: [database, external] }
+        after: { type: array, items: { $ref: '#/components/schemas/StepId' } }
+        repeat: { type: string, enum: [repeat_is_safe, reconcile_first, person_decides] }
+    OperationPlan:
+      type: object
+      description: Same meaning as OperationPlan in packages/core/src/recovery/types.ts.
+      additionalProperties: false
+      required: [version, client, project, mode, configHash, steps]
+      properties:
+        version: { const: 1 }
+        client: { $ref: '#/components/schemas/Id' }
+        project: { $ref: '#/components/schemas/Id' }
+        mode: { $ref: '#/components/schemas/PlanMode' }
+        configHash: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$' }
+        steps: { type: array, minItems: 1, items: { $ref: '#/components/schemas/PlanStep' } }
+    Impact:
+      type: object
+      description: Counts at `countedAt`. Information only; not part of any hash.
+      additionalProperties: false
+      required: [countedAt, rows]
+      properties:
+        countedAt: { $ref: '#/components/schemas/Instant' }
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [step, target, action, count]
+            properties:
+              step: { $ref: '#/components/schemas/StepId' }
+              target: { type: string, description: Table or connector name. }
+              action: { type: string, enum: [delete, anonymize, detach, retain] }
+              count:
+                { type: [integer, 'null'], minimum: 0, description: Null when it is not known. }
+    StepStatus:
+      type: object
+      additionalProperties: false
+      required: [step, state]
+      properties:
+        step: { $ref: '#/components/schemas/StepId' }
+        state:
+          type: string
+          enum: [pending, running, succeeded, failed_no_effect, unknown, needs_review]
+        code: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,64}$' }
+
+    Approval:
+      type: object
+      description: |
+        Decision of another person. Converts to PlanApproval with the operation's identityRefs and
+        planHash. Exists only in mode four_eyes.
+      additionalProperties: false
+      required: [kind, approvedBy, bindingHash, approvedAt, expiresAt]
+      properties:
+        kind: { const: approval }
+        approvedBy: { $ref: '#/components/schemas/ActorRef' }
+        bindingHash: { $ref: '#/components/schemas/Sha256' }
+        approvedAt: { $ref: '#/components/schemas/Instant' }
+        expiresAt: { $ref: '#/components/schemas/Instant' }
+    SoloConfirmation:
+      type: object
+      description: The same person confirmed again after the waiting time. Nobody else checked.
+      additionalProperties: false
+      required: [kind, label, confirmedBy, bindingHash, confirmedAt, expiresAt]
+      properties:
+        kind: { const: solo_confirmation }
+        label: { type: string, const: 'Tryb jednoosobowy, bez drugiej osoby' }
+        confirmedBy: { $ref: '#/components/schemas/ActorRef' }
+        bindingHash: { $ref: '#/components/schemas/Sha256' }
+        confirmedAt: { $ref: '#/components/schemas/Instant' }
+        expiresAt: { $ref: '#/components/schemas/Instant' }
+    CoolingOff:
+      type: object
+      additionalProperties: false
+      required: [notBefore, confirmBy]
+      properties:
+        notBefore: { $ref: '#/components/schemas/Instant' }
+        confirmBy: { $ref: '#/components/schemas/Instant' }
+    StopCode:
+      type: string
+      description: |
+        Reason of a stopped job, not an HTTP answer. `requester_revoked`: the person who started the
+        job lost the role or the credential. The permit stays, so another operator may start again.
+        `approval_not_yet_valid` and `approval_too_long`: the worker found the permit not valid now.
+        The others say how a step ended. A plan that no longer matches is the event `config_changed`.
+      enum:
+        - requester_revoked
+        - unknown
+        - failed_no_effect
+        - needs_review
+        - approval_not_yet_valid
+        - approval_too_long
+    HistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [at, event, from, to, revision]
+      properties:
+        at: { $ref: '#/components/schemas/Instant' }
+        event:
+          type: string
+          enum:
+            - create
+            - edit_plan
+            - submit
+            - submit_solo
+            - approve
+            - reject
+            - confirm_solo
+            - withdraw
+            - cancel
+            - close_unfinished
+            - start
+            - approval_expired
+            - approver_revoked
+            - initiator_revoked
+            - policy_changed
+            - config_changed
+            - scope_changed
+            - solo_disabled
+            - step_blocked
+            - all_steps_done
+        from:
+          oneOf:
+            - { $ref: '#/components/schemas/OperationState' }
+            - { type: 'null' }
+        to: { $ref: '#/components/schemas/OperationState' }
+        revision: { type: integer, minimum: 1 }
+        actorRef:
+          description: Missing for events of the system.
+          $ref: '#/components/schemas/ActorRef'
+        decision:
+          description: Present for reject and close_unfinished.
+          oneOf:
+            - { $ref: '#/components/schemas/RejectReason' }
+            - { $ref: '#/components/schemas/CloseReason' }
+        stopCode:
+          description: Why the work stopped; present for step_blocked.
+          $ref: '#/components/schemas/StopCode'
+
+    Operation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - clientId
+        - projectId
+        - caseNumber
+        - caseDeadline
+        - state
+        - revision
+        - planVersion
+        - plan
+        - planHash
+        - policyVersion
+        - identityRefs
+        - bindingHash
+        - impact
+        - steps
+        - viewerRef
+        - authors
+        - initiator
+        - approvalMode
+        - permit
+        - coolingOff
+        - startedAt
+        - history
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        clientId: { $ref: '#/components/schemas/Id' }
+        projectId: { $ref: '#/components/schemas/Id' }
+        caseNumber: { $ref: '#/components/schemas/CaseNumber' }
+        caseDeadline: { $ref: '#/components/schemas/NullableDate' }
+        state: { $ref: '#/components/schemas/OperationState' }
+        revision: { type: integer, minimum: 1 }
+        planVersion: { type: integer, minimum: 1 }
+        plan: { $ref: '#/components/schemas/OperationPlan' }
+        planHash: { $ref: '#/components/schemas/Sha256' }
+        policyVersion: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$' }
+        identityRefs: { $ref: '#/components/schemas/IdentityRefs' }
+        bindingHash:
+          description: |
+            Null until submitted. Covers the plan, the mode, the initiator and the number of the
+            submission, so a decision never fits another submission.
+          oneOf:
+            - { $ref: '#/components/schemas/Sha256' }
+            - { type: 'null' }
+        impact:
+          oneOf:
+            - { $ref: '#/components/schemas/Impact' }
+            - { type: 'null' }
+        steps: { type: array, items: { $ref: '#/components/schemas/StepStatus' } }
+        viewerRef:
+          description: Pseudonym of the caller, so that people recognise themselves below.
+          $ref: '#/components/schemas/ActorRef'
+        authors:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/ActorRef' }
+        initiator:
+          oneOf:
+            - { $ref: '#/components/schemas/ActorRef' }
+            - { type: 'null' }
+        initiatorName:
+          description: |
+            Name of the person who asks. Only in getOperation, only while the state is
+            `awaiting_approval`, and only for a session of an approver of this project who is
+            neither the initiator nor an author. Missing for everybody else and after the decision.
+          type: string
+          minLength: 1
+          maxLength: 128
+        approvalMode: { $ref: '#/components/schemas/NullableApprovalMode' }
+        permit:
+          description: Null when there is none or it was erased; the history shows both events.
+          oneOf:
+            - { $ref: '#/components/schemas/Approval' }
+            - { $ref: '#/components/schemas/SoloConfirmation' }
+            - { type: 'null' }
+        coolingOff:
+          oneOf:
+            - { $ref: '#/components/schemas/CoolingOff' }
+            - { type: 'null' }
+        startedAt: { $ref: '#/components/schemas/NullableInstant' }
+        history: { type: array, items: { $ref: '#/components/schemas/HistoryEntry' } }
+      allOf:
+        # The two modes never share a state or a kind of permit.
+        - if: { properties: { approvalMode: { const: solo } } }
+          then:
+            properties:
+              state: { not: { enum: [awaiting_approval, approved, rejected] } }
+              permit:
+                {
+                  not:
+                    { type: object, properties: { kind: { const: approval } }, required: [kind] },
+                }
+          else:
+            properties:
+              state: { not: { enum: [cooling_off, solo_confirmed] } }
+              permit:
+                not:
+                  {
+                    type: object,
+                    properties: { kind: { const: solo_confirmation } },
+                    required: [kind],
+                  }
+        - if: { required: [initiatorName] }
+          then: { properties: { state: { const: awaiting_approval } } }
+        - if: { properties: { state: { enum: [approved, solo_confirmed, running] } } }
+          then: { properties: { permit: { type: object } } }
+        - if: { properties: { state: { enum: [running, paused, completed, closed_unfinished] } } }
+          then: { properties: { startedAt: { type: string } } }
+    OperationSummary:
+      type: object
+      additionalProperties: false
+      required: [id, caseNumber, state, approvalMode, planVersion, nextDate]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        caseNumber: { $ref: '#/components/schemas/CaseNumber' }
+        state: { $ref: '#/components/schemas/OperationState' }
+        approvalMode: { $ref: '#/components/schemas/NullableApprovalMode' }
+        planVersion: { type: integer, minimum: 1 }
+        nextDate: { $ref: '#/components/schemas/NullableDate' }
+    OperationPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/OperationSummary' } }
+        nextCursor: { $ref: '#/components/schemas/NextCursor' }
+
+    PermitInput:
+      type: object
+      description: What the person saw. Times are computed by the server's clock.
+      additionalProperties: false
+      required: [confirm, bindingHash, validForHours]
+      properties:
+        confirm:
+          description: Case number of the operation, typed by the person. Another one gives 422.
+          $ref: '#/components/schemas/CaseNumber'
+        bindingHash: { $ref: '#/components/schemas/Sha256' }
+        validForHours:
+          type: integer
+          minimum: 1
+          maximum: 72
+          description: A client may set a lower limit (`approval_too_long`).
+    SubmitSoloInput:
+      type: object
+      additionalProperties: false
+      required: [acceptedWarningVersion]
+      properties:
+        acceptedWarningVersion: { $ref: '#/components/schemas/WarningVersion' }
+    RejectReason:
+      type: string
+      description: A code, not free text, so that no personal data is typed here.
+      enum: [wrong_scope, wrong_identity, retention_applies, plan_incomplete, not_needed]
+    RejectInput:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { $ref: '#/components/schemas/RejectReason' }
+    CloseReason:
+      type: string
+      enum: [continued_in_new_operation, done_outside_stonekeep, client_left]
+    CloseInput:
+      type: object
+      additionalProperties: false
+      required: [confirm, reason]
+      properties:
+        confirm: { $ref: '#/components/schemas/CaseNumber' }
+        reason: { $ref: '#/components/schemas/CloseReason' }
+
+    ActorRef:
+      type: string
+      description: |
+        Random pseudonym of a person within one client. Still personal data of staff while the
+        separate lookup table exists.
+      pattern: '^act_[A-Za-z0-9_-]{22}$'
+    AuditEntry:
+      type: object
+      description: No names, e-mail, IP, request bodies, free text, data subjects or identityRefs.
+      additionalProperties: false
+      required: [id, at, action, outcome, requestId, prevHash, hash]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        at: { $ref: '#/components/schemas/Instant' }
+        action: { type: string, pattern: '^[a-z][a-z0-9_.]{0,63}$' }
+        outcome: { type: string, enum: [accepted, refused] }
+        code: { $ref: '#/components/schemas/ReasonCode' }
+        actorRef: { $ref: '#/components/schemas/ActorRef' }
+        actorRole: { $ref: '#/components/schemas/Role' }
+        credentialRef: { type: string, pattern: '^crd_[A-Za-z0-9_-]{22}$' }
+        projectId: { $ref: '#/components/schemas/Id' }
+        operationId: { $ref: '#/components/schemas/Id' }
+        approvalMode: { $ref: '#/components/schemas/ApprovalMode' }
+        planHash: { $ref: '#/components/schemas/Sha256' }
+        revision: { type: integer, minimum: 1 }
+        requestId: { $ref: '#/components/schemas/Id' }
+        prevHash: { $ref: '#/components/schemas/Sha256' }
+        hash: { $ref: '#/components/schemas/Sha256' }
+    AuditPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+        nextCursor: { $ref: '#/components/schemas/NextCursor' }
+
+    CreateExport:
+      oneOf:
+        - type: object
+          title: Report of one operation
+          additionalProperties: false
+          required: [kind, operationId]
+          properties:
+            kind: { const: operation_report }
+            operationId: { $ref: '#/components/schemas/Id' }
+        - type: object
+          title: Audit of the client
+          additionalProperties: false
+          required: [kind, from, to]
+          properties:
+            kind: { const: audit }
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+    Export:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, expiresAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [operation_report, audit] }
+        state: { type: string, enum: [queued, building, ready, failed, cancelled, expired] }
+        expiresAt:
+          description: 24 hours after the file is ready; null before.
+          $ref: '#/components/schemas/NullableInstant'
+
+    ReasonCode:
+      type: string
+      description: Codes of access-model.md section 1, then codes of HTTP handling.
+      enum:
+        - transition_refused
+        - plan_locked
+        - already_started
+        - person_required
+        - reauthentication_required
+        - same_person
+        - not_initiator
+        - scope_changed
+        - policy_changed
+        - binding_mismatch
+        - solo_disabled
+        - second_person_available
+        - warning_not_accepted
+        - cooling_off_active
+        - confirmation_expired
+        - approval_missing
+        - approval_not_yet_valid
+        - approval_expired
+        - approval_too_long
+        - approver_revoked
+        - initiator_revoked
+        - unauthenticated
+        - invalid_input
+        - not_found
+        - forbidden
+        - self_grant
+        - last_controller
+        - grant_exists
+        - export_not_available
+        - confirm_mismatch
+        - idempotency_in_progress
+        - idempotency_key_reused
+        - revision_mismatch
+        - precondition_required
+        - rate_limited
+    Problem:
+      type: object
+      description: RFC 9457 problem. `title` is Polish text for people; code must look at `code`.
+      required: [type, title, status, code, requestId]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        code: { $ref: '#/components/schemas/ReasonCode' }
+        requestId: { $ref: '#/components/schemas/Id' }
+    InvalidInputProblem:
+      allOf: [{ $ref: '#/components/schemas/Problem' }]
+      unevaluatedProperties: false
+      properties:
+        status: { const: 400 }
+        code: { const: invalid_input }
+        fields:
+          type: array
+          description: Names of wrong fields that the contract knows; never values.
+          items: { type: string, maxLength: 80 }
+    UnauthenticatedProblem:
+      allOf: [{ $ref: '#/components/schemas/Problem' }]
+      unevaluatedProperties: false
+      properties:
+        status: { const: 401 }
+        code: { const: unauthenticated }
+    ForbiddenProblem:
+      allOf: [{ $ref: '#/components/schemas/Problem' }]
+      unevaluatedProperties: false
+      properties:
+        status: { const: 403 }
+        code:
+          enum:
+            - forbidden
+            - person_required
+            - reauthentication_required
+            - same_person
+            - not_initiator
+            - self_grant
+    NotFoundProblem:
+      description: Identical for missing, foreign and unreadable objects, except requestId.
+      allOf: [{ $ref: '#/components/schemas/Problem' }]
+      unevaluatedProperties: false
+      properties:
+        title: { const: Nie znaleziono }
+        status: { const: 404 }
+        code: { const: not_found }
+    ConflictProblem:
+      allOf: [{ $ref: '#/components/schemas/Problem' }]
+      unevaluatedProperties: false
+      properties:
+        status: { const: 409 }
+        code:
+          enum:
+            - transition_refused
+            - plan_locked
+            - already_started
+            - scope_changed
+            - policy_changed
+            - binding_mismatch
+            - solo_disabled
+            - second_person_available
+            - cooling_off_active
+            - confirmation_expired
+            - approval_missing
+            - approval_not_yet_valid
+            - approval_expired
+            - approver_revoked
+            - initiator_revoked
+            - last_controller
+            - grant_exists
+            - export_not_available
+            - idempotency_in_progress
+    RevisionProblem:
+      allOf: [{ $ref: '#/components/schemas/Problem' }]
+      unevaluatedProperties: false
+      properties:
+        status: { const: 412 }
+        code: { const: revision_mismatch }
+    UnprocessableProblem:
+      allOf: [{ $ref: '#/components/schemas/Problem' }]
+      unevaluatedProperties: false
+      properties:
+        status: { const: 422 }
+        code:
+          enum:
+            - approval_too_long
+            - warning_not_accepted
+            - confirm_mismatch
+            - idempotency_key_reused
+    RateLimitedProblem:
+      allOf: [{ $ref: '#/components/schemas/Problem' }]
+      unevaluatedProperties: false
+      properties:
+        status: { const: 429 }
+        code: { const: rate_limited }
+    PreconditionProblem:
+      allOf: [{ $ref: '#/components/schemas/Problem' }]
+      unevaluatedProperties: false
+      properties:
+        status: { const: 428 }
+        code: { const: precondition_required }

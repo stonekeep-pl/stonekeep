@@ -4,10 +4,19 @@
 //   node packages/site/build.mjs           real build; stops when a REQUIRED config field is empty
 //   node packages/site/build.mjs --draft   preview build; allows empty fields and blocks indexing
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, render, validate } from './render.mjs';
+import { loadConfig, pages, render, template, validate } from './render.mjs';
+import { ubierz } from './strony/historia.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const out = join(root, 'dist');
@@ -26,57 +35,166 @@ if (errors.length) {
   }
 }
 
-const pages = ['index.html', 'polityka-prywatnosci.html'];
 const assets = [
-  'style.css',
-  'main.js',
-  'config.js',
-  'fonts',
-  'favicon.svg',
-  'icon-192.png',
-  'icon-512.png',
-  'apple-touch-icon.png',
-  'og.png',
-  'site.webmanifest',
+  'przekroj.css',
+  'przekroj-mobile.css',
+  'przekroj.js',
+  'partytura.js',
+  'sterowanie.js',
+  'plyta.css',
+  'cien-wie.js',
+  'zegar.js',
+  'znak.svg',
+  'znak-192.png',
+  'znak-512.png',
+  'znak-180.png',
+  'og-przekroj.png',
+  'znak.webmanifest',
 ];
+// Only the fonts the stylesheet asks for, with their licences. fonts/fonts.css and the file names of the
+// previous site (style.css, main.js, og.png, favicon.svg, icon-*.png, site.webmanifest) are never built:
+// older pages that live only in the bucket still use them, and a release must not overwrite them.
+assets.push(
+  ...new Set(
+    [
+      ...readFileSync(join(root, 'przekroj.css'), 'utf8').matchAll(
+        /url\((fonts\/[\w-]+\.woff2)\)/g,
+      ),
+    ].map((m) => m[1]),
+  ),
+  'fonts/OFL-Jost.txt',
+);
+// Static pages of the simulation, made with: node examples/sklep-wisla/demo.mjs --out packages/site/przyklad
+// The files in przyklad/raport stay byte for byte as they are: their manifest lists their checksums.
+assets.push('przyklad');
+// One finished file with the hash of its script in its CSP: copied as it is, never filled as a template.
+assets.push('podglad.html');
+// Scripts of the page tools, stills and the scene: only what a browser loads, no notes or test files.
+const inside = (dir, types) =>
+  existsSync(join(root, dir))
+    ? readdirSync(join(root, dir))
+        .filter((f) => types.some((t) => f.endsWith(t)))
+        .map((f) => `${dir}/${f}`)
+    : [];
+const scripts = inside('skrypty', ['.js']);
+const stills = inside('kadry', ['.webp', '.jpg']);
+const scene = inside('scena', ['.js', '.bin', '.webp', '.avif']);
+const dolFiles = [...inside('dol', ['.js', '.css']), ...inside('kadry/dol', ['.webp', '.png'])];
+assets.push(...scripts, ...stills, ...scene, ...dolFiles);
 if (cfg.founder?.photo) assets.push(cfg.founder.photo);
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+// Pictures that come later: in HTML <!--jest:name-->...<!--/jest:name-->, in CSS /*jest:name*/.../*/jest:name*/ stay only when
+// kadry/dol/name.webp exists; brak: is the opposite. So a new file is taken by its name and no page asks for a missing one.
+const pictures = (text) =>
+  text.replace(
+    /(?:<!--|\/\*)(jest|brak):([\w-]+)(?:-->|\*\/)([\s\S]*?)(?:<!--|\/\*)\/\1:\2(?:-->|\*\/)/g,
+    (_, kind, name, body) =>
+      existsSync(join(root, 'kadry/dol', `${name}.webp`)) === (kind === 'jest') ? body : '',
+  );
 // Cache busting: assets keep their names but pages ask for `name?v=<content hash>`, so a new deploy is
 // picked up at once even by browsers that still hold the previous file in their cache.
-const versioned = ['style.css', 'main.js', 'config.js', 'fonts/fonts.css'];
-const hash = (f) =>
-  createHash('sha256')
-    .update(readFileSync(join(root, f)))
-    .digest('hex')
-    .slice(0, 10);
+const versioned = ['przekroj.css', 'przekroj-mobile.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];
+// The entry script hands its own version to the modules it loads, so it stands for all of them.
+const modules = [
+  'przekroj.js',
+  'partytura.js',
+  'sterowanie.js',
+  'cien-wie.js',
+  'zegar.js',
+  ...scene,
+];
+const hash = (f) => {
+  const sum = createHash('sha256');
+  for (const part of f === 'przekroj.js' ? modules : [f])
+    sum.update(part.endsWith('.css') ? pictures(readFileSync(join(root, part), 'utf8')) : readFileSync(join(root, part)));
+  return sum.digest('hex').slice(0, 10);
+};
 const bust = (html) =>
   versioned.reduce(
     (h, f) =>
       h.replace(
-        new RegExp(`((?:href|src)=")${f.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}"`, 'g'),
-        `$1${f}?v=${hash(f)}"`,
+        new RegExp(`(["'\\s,(])${f.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?=["'\\s,)])`, 'g'),
+        `$1${f}?v=${hash(f)}`,
       ),
     html,
   );
-for (const page of pages)
-  writeFileSync(join(out, page), bust(render(readFileSync(join(root, page), 'utf8'), cfg)));
+// The first page carries its styles inside: one request less before the first paint on a slow phone.
+// The files stay in dist for the pages that link them.
+const inline = (html) =>
+  html.replace(
+    /<link rel="stylesheet" href="(przekroj(?:-mobile)?\.css)"( media="[^"]*")? \/>/g,
+    (_, file, media = '') =>
+      `<style${media}>${readFileSync(join(root, file), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\s*\n\s*/g, '\n')
+        .trim()}</style>`,
+  );
+// The transition between the pages (the crack of the slab) must be there before the first paint: it travels
+// inside the page instead of being one more request in front of it.
+const withTransition = (html) =>
+  html.replace(
+    /<script src="skrypty\/plyta-vt\.js" blocking="render"><\/script>/g,
+    () =>
+      `<script>${readFileSync(join(root, 'skrypty/plyta-vt.js'), 'utf8')
+        .replace(/^\s*\/\/.*$/gm, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\s*\n\s*/g, '\n')
+        .trim()}</script>`,
+  );
+for (const page of pages) {
+  const html = withTransition(render(pictures(template(root, page)), cfg));
+  writeFileSync(join(out, page), bust(page === 'index.html' ? inline(html) : html));
+}
 for (const a of assets) {
   if (!existsSync(join(root, a))) {
     console.error(`error: missing ${a}`);
     process.exit(1);
   }
   mkdirSync(dirname(join(out, a)), { recursive: true });
-  cpSync(join(root, a), join(out, a), { recursive: true });
+  if (a.startsWith('dol/') && a.endsWith('.css'))
+    // the comments stay in the source, a phone does not download them
+    writeFileSync(
+      join(out, a),
+      pictures(readFileSync(join(root, a), 'utf8'))
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\n\s*/g, '\n')
+        .trim(),
+    );
+  else cpSync(join(root, a), join(out, a), { recursive: true });
 }
+
+// Static imports between the modules get the same version as the entry script (dynamic ones pass it on
+// themselves), so a cached module of an older release is never mixed with a new one.
+for (const m of [...modules, 'skrypty/plyta.js']) {
+  const file = join(out, m);
+  if (!m.endsWith('.js')) continue;
+  const code = readFileSync(file, 'utf8');
+  writeFileSync(
+    file,
+    code.replace(/(\bfrom\s*['"]\.{1,2}\/[^'"?]+\.js)(['"])/g, `$1?v=${hash('przekroj.js')}$2`),
+  );
+}
+
+const example = join(out, 'przyklad', 'index.html');
+const pendingNote = cfg.release?.pending
+  ? ' Pokazuje następną wersję Stonekeep, której nie ma jeszcze w npm.'
+  : '';
+// inside the site's own header and footer the two of the story are plain groups, not second landmarks
+const story = readFileSync(example, 'utf8')
+  .replace('<header class="top">', '<header class="top" role="none">')
+  .replace('<footer role="contentinfo">', '<footer role="none">');
+// The page comes from the demo as it is; strony/historia.mjs gives it the head, the type and the stone of its neighbours.
+const marked = withTransition(render(ubierz(story, { uwaga: pendingNote }), cfg)).replace(/\.\.\/(plyta\.css|skrypty\/plyta\.js|kadry\/[\w-]+\.webp)(?=["')])/g, (m, f) => `${m}?v=${hash(f)}`);
+writeFileSync(example, marked);
 
 const base = cfg.siteUrl ?? '';
 writeFileSync(
   join(out, 'robots.txt'),
   draft
     ? 'User-agent: *\nDisallow: /\n'
-    : `User-agent: *\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,
+    : `User-agent: *\nDisallow: /przyklad/raport/\nAllow: /\n\nSitemap: ${base}/sitemap.xml\n`,
 );
 const today = new Date().toISOString().slice(0, 10);
 writeFileSync(
@@ -84,6 +202,10 @@ writeFileSync(
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${base}/</loc><lastmod>${today}</lastmod></url>
+  <url><loc>${base}/raport-przykladowy.html</loc><lastmod>${today}</lastmod></url>
+  <url><loc>${base}/sprawdz-projekt.html</loc><lastmod>${today}</lastmod></url>
+  <url><loc>${base}/start.html</loc><lastmod>${today}</lastmod></url>
+  <url><loc>${base}/podglad.html</loc><lastmod>${today}</lastmod></url>
   <url><loc>${base}/polityka-prywatnosci.html</loc><lastmod>${cfg.privacy?.updated ?? today}</lastmod></url>
 </urlset>
 `,

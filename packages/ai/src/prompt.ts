@@ -1,4 +1,4 @@
-import { MASK_STRATEGIES } from '@stonekeep/core/engine';
+import { MASK_STRATEGIES } from '@stonekeep/core/connector-config';
 import type { SchemaMetadata } from './metadata.js';
 
 export const SYSTEM_PROMPT = `You help engineers configure Stonekeep, a tool that exports, deletes, anonymizes and masks personal data.

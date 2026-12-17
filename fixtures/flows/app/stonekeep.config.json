@@ -1,0 +1,23 @@
+{
+  "flows": {
+    "models": {
+      "User": "users"
+    },
+    "loggers": [
+      "logger"
+    ],
+    "http": {
+      "client": "axios",
+      "targets": {
+        "KURIER_URL": {
+          "name": "kurier",
+          "kind": "external_service"
+        },
+        "CRM_URL": {
+          "name": "crm",
+          "kind": "own_service"
+        }
+      }
+    }
+  }
+}

@@ -350,6 +350,39 @@ describe('Stripe connector', () => {
           reason: 'Invoices are retained as accounting records for tax compliance',
         },
       ],
+      coverage: [
+        { resource: 'customer', state: 'executed', reason: 'acknowledged_by_system', count: 1 },
+        {
+          resource: 'other_customer',
+          state: 'no_match',
+          reason: 'not_found_by_exact_id',
+          count: 0,
+        },
+        {
+          resource: 'guest_payment',
+          state: 'unknown',
+          reason: 'not_covered',
+          count: null,
+          cause: 'out_of_reach',
+        },
+        {
+          resource: 'live_data',
+          state: 'unknown',
+          reason: 'not_measured',
+          count: null,
+          cause: 'test_mode',
+        },
+        {
+          resource: 'payment_method',
+          state: 'retained',
+          reason: 'detached_only',
+          count: 2,
+        },
+        { resource: 'tax_id', state: 'executed', reason: 'acknowledged_by_system', count: 1 },
+        { resource: 'invoice', state: 'retained', reason: 'kept_by_rule', count: 3 },
+        { resource: 'subscription', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
+        { resource: 'payment', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
+      ],
     });
     const alice = stripe.customers.get('cus_Alice00000001');
     expect(alice).toMatchObject({
@@ -439,15 +472,27 @@ describe('Stripe connector', () => {
 });
 
 describe('Auth0 connector', () => {
-  it('gets an M2M token and deletes every identity linked to the email', async () => {
+  it('gets an M2M token; several accounts with one e-mail are deleted only once a person named them', async () => {
     const [c] = await create([auth0Entry()]);
-    const out = await c?.erase({ email: 'alice.liddell@wonderland-mail.net' }, 'delete', {
-      dryRun: false,
-    });
+    const email = 'alice.liddell@wonderland-mail.net';
+    const asked = await c?.erase({ email }, 'delete', { dryRun: false });
+    expect(asked?.coverage?.[0]).toMatchObject({ cause: 'several_records', count: 2 });
+    expect(auth0.users.size).toBe(3);
+    const out = await c?.erase(
+      { email, otherUserIds: 'auth0|alice0001, google-oauth2|alice-g' },
+      'delete',
+      { dryRun: false },
+    );
     expect(out).toEqual({
       status: 'succeeded',
       steps: [{ action: 'delete', resource: 'user', count: 2 }],
       retained: [],
+      // Both accounts are gone, but a search by e-mail cannot prove that there was no third one.
+      coverage: [
+        { resource: 'user', state: 'executed', reason: 'acknowledged_by_system', count: 2 },
+        { resource: 'other_user', state: 'no_match', reason: 'not_found_by_exact_id', count: 0 },
+        { resource: 'user', state: 'unknown', reason: 'search_not_conclusive', count: null },
+      ],
     });
     expect([...auth0.users.keys()]).toEqual(['auth0|bob0002']);
     expect(auth0.tokensIssued).toBe(1); // cached across calls

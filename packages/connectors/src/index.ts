@@ -8,6 +8,13 @@ import { defaultSecretResolver } from './secrets.js';
 import type { PluginContext, SaasConnector } from './types.js';
 
 export * from './types.js';
+export * from './coverage.js';
+export * from './capabilities.js';
+export {
+  renderCapabilityHtml,
+  renderCapabilityMarkdown,
+  type CapabilityInput,
+} from './capability-table.js';
 export * from './secrets.js';
 export {
   DEFAULT_RETRY,
@@ -23,6 +30,7 @@ export {
   type HttpResponse,
   type RetryPolicy,
 } from './http.js';
+export { PLAN_HOURS, type AccountState, type PlanAccount, type PlanRecord } from './plan.js';
 export { ConnectorRegistry } from './registry.js';
 export { consentLedgerStep, type PostErasureStep } from './ledger-step.js';
 export { stripePlugin, stripeConfigSchema, type StripeConfig } from './plugins/stripe.js';
@@ -48,6 +56,8 @@ export {
   type DeletionOptions,
   type DeletionReport,
   type OrchestratorEvent,
+  type ShownAccount,
+  type StoppedRun,
 } from './orchestrator.js';
 
 /** A registry with the built-in plugins (stripe, auth0, payu, przelewy24, mailchimp). */
@@ -72,3 +82,23 @@ export function createSaasConnectors(
     ...ctx,
   });
 }
+export * from './report/types.js';
+export {
+  buildReports,
+  type BuiltReports,
+  type ReportInput,
+  type ReportLabels,
+} from './report/build.js';
+export {
+  verifyReportFolder,
+  writeReportFolder,
+  type ReportFile,
+  type ReportMeta,
+  type ReportVerification,
+  type WrittenReport,
+} from './report/manifest.js';
+export { renderClientReportHtml } from './report/client-html.js';
+export { buildChangeReport, type ChangeReportInput } from './report/change.js';
+export { changeStateWord, renderChangeReportHtml } from './report/change-html.js';
+export { renderTechnicalAppendixHtml } from './report/technical-html.js';
+export { collectReportContext, type ReportContext } from './report/context.js';

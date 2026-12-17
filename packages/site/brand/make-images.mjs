@@ -1,11 +1,13 @@
-// Re-renders og.png and the PNG icons from brand/og.html and favicon.svg with a headless
+// Re-renders og-przekroj.png and the PNG icons from brand/og-przekroj.html and znak.svg with a headless
 // Chromium browser (Edge or Chrome). Run after changing either source:
 //   node packages/site/brand/make-images.mjs [path-to-browser]
+//   node packages/site/brand/og-przekroj.mjs [path-to-browser]   only the picture for social networks
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { odchudz } from './paleta.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const site = join(here, '..');
@@ -42,18 +44,26 @@ function shot(src, out, w, h, query = '') {
   console.log(`${out} (${w}x${h})`);
 }
 
-shot('og.html', 'og.png', 1200, 630);
-shot('icon.html', 'icon-512.png', 512, 512, '?s=512');
-// Headless windows have a minimum size (about 500 px), so smaller icons are downscaled from 512
-// with Pillow (python -m pip install pillow).
-execFileSync('python', [
-  '-I',
-  '-c',
-  'import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert("RGB")\n' +
-    'for n, s in ((sys.argv[2], 192), (sys.argv[3], 180)): im.resize((s, s), Image.LANCZOS).save(n, optimize=True)',
-  join(site, 'icon-512.png'),
-  join(site, 'icon-192.png'),
-  join(site, 'apple-touch-icon.png'),
-]);
-console.log('icon-192.png, apple-touch-icon.png (downscaled)');
+shot('og-przekroj.html', 'og-przekroj.png', 1200, 630);
+console.log(`og-przekroj.png ${odchudz(join(site, 'og-przekroj.png'))} kB`);
+// Headless windows have a minimum size (about 500 px), so each icon is drawn at its own size in the
+// corner of a larger window, and the page reads the pixels back as a PNG.
+for (const size of process.env.TYLKO_OG ? [] : [512, 192, 180]) {
+  const dom = execFileSync(
+    browser,
+    [
+      '--headless=new',
+      `--user-data-dir=${profile}`,
+      '--disable-gpu',
+      '--virtual-time-budget=3000',
+      '--dump-dom',
+      `${pathToFileURL(join(here, 'znak.html')).href}?s=${size}`,
+    ],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  const png = /data:image\/png;base64,([A-Za-z0-9+/=]+)/.exec(dom)?.[1];
+  if (!png) throw new Error(`The browser did not draw the ${size} px icon.`);
+  writeFileSync(join(site, `znak-${size}.png`), Buffer.from(png, 'base64'));
+  console.log(`znak-${size}.png`);
+}
 rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });

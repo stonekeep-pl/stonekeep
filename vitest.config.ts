@@ -15,6 +15,13 @@ export default defineConfig({
     alias: [
       { find: /^@stonekeep\/core\/engine$/, replacement: pkg('core/src/engine/index.ts') },
       { find: /^@stonekeep\/core\/consent$/, replacement: pkg('core/src/consent/index.ts') },
+      { find: /^@stonekeep\/core\/recovery$/, replacement: pkg('core/src/recovery/index.ts') },
+      { find: /^@stonekeep\/core\/scan$/, replacement: pkg('core/src/scan-entry.ts') },
+      {
+        find: /^@stonekeep\/core\/connector-config$/,
+        replacement: pkg('core/src/engine/config.ts'),
+      },
+      { find: /^@stonekeep\/core\/retention$/, replacement: pkg('core/src/retention/index.ts') },
       { find: /^@stonekeep\/core$/, replacement: pkg('core/src/index.ts') },
       { find: /^@stonekeep\/connectors$/, replacement: pkg('connectors/src/index.ts') },
       { find: /^@stonekeep\/ai$/, replacement: pkg('ai/src/index.ts') },

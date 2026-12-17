@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Sprawdź swój projekt: jedno polecenie, nic się nie zmienia</title>
+    <meta
+      name="description"
+      content="Bezpieczny start na opublikowanej wersji: jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Nic nie zapisuje w projekcie i nie łączy się z bazą."
+    />
+    <meta name="theme-color" content="#ece8df" />
+    <!--if:siteUrl-->
+    <link rel="canonical" href="{{siteUrl}}/sprawdz-projekt.html" />
+    <!--/if:siteUrl-->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:site_name" content="Stonekeep" />
+    <meta
+      property="og:title"
+      content="Sprawdź swój projekt: jedno polecenie, nic się nie zmienia"
+    />
+    <meta
+      property="og:description"
+      content="Bezpieczny start na opublikowanej wersji: jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Nic nie zapisuje w projekcie i nie łączy się z bazą."
+    />
+    <!--if:siteUrl-->
+    <meta property="og:url" content="{{siteUrl}}/sprawdz-projekt.html" />
+    <meta property="og:image" content="{{siteUrl}}/og-przekroj.png" />
+    <!--/if:siteUrl-->
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="znak.svg" type="image/svg+xml" />
+    <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="znak-180.png" />
+    <link rel="manifest" href="znak.webmanifest" />
+    <link
+      rel="preload"
+      href="fonts/jost-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <!--strony:styl-->
+      <link rel="stylesheet" href="plyta.css" />
+    <script src="skrypty/plyta-vt.js" blocking="render"></script>
+    <script type="module" src="skrypty/plyta.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#tresc">Przejdź do treści</a>
+    <header class="glowa">
+      <a class="znak" href="./">Stonekeep</a>
+      <nav class="drogi" aria-label="Dwie drogi">
+        <a href="raport-przykladowy.html">Przykładowy raport</a>
+        <a href="sprawdz-projekt.html" aria-current="page">Sprawdź projekt</a>
+      </nav>
+      <details class="menu" id="menu">
+        <summary>Menu</summary>
+        <nav aria-label="Sekcje, menu">
+          <ul>
+            <li><a href="raport-przykladowy.html">Przykładowy raport</a></li>
+            <li><a href="sprawdz-projekt.html">Sprawdź swój projekt</a></li>
+            <li><a href="./#funkcje">Narzędzia</a></li>
+            <li><a href="./#cennik">Cennik</a></li>
+            <li><a href="./#faq">FAQ</a></li>
+            <!--if:links.github-->
+            <li><a href="{{links.github}}" rel="noopener">GitHub</a></li>
+            <!--/if:links.github-->
+            <li><a href="./#demo">Umów demo</a></li>
+          </ul>
+        </nav>
+      </details>
+    </header>
+    <main id="tresc">
+      <div class="sprawa"><i class="bok-l" aria-hidden="true"></i>
+      <div class="start">
+      <section class="hero" aria-labelledby="s-h">
+        <p class="kicker">Opublikowana wersja {{release.current}} · bez konta</p>
+        <h1 id="s-h">Sprawdź swój projekt</h1>
+        <p class="lead">
+          Jedno polecenie pokazuje pola, które wyglądają na dane osobowe, z plikiem i linią. Nic nie
+          zapisuje w projekcie i nie łączy się z bazą.
+        </p>
+        <p class="plyta">
+          <a href="#programista" data-cta="sprawdz-zlecam">Zlecam to programiście</a>
+          <a href="#sam" data-cta="sprawdz-sam">Robię to sam</a>
+        </p>
+        <p class="bez-terminala" style="margin-top: 20px">
+          <a href="podglad.html#schemat">Sprawdź pliki w przeglądarce</a>, bez terminala. Zostają na tym urządzeniu.
+        </p>
+      </section>
+      <section class="zwrot" aria-labelledby="z-h">
+        <i class="blok" aria-hidden="true"><i></i><i></i></i>
+        <h2 id="z-h">Tak wygląda to, co do Ciebie wróci</h2>
+        <button
+          type="button"
+          class="przycisk"
+          data-copy
+          data-kopiuj="#cmd-start"
+          data-status="#st-start"
+          hidden
+        >
+          Kopiuj
+        </button>
+        <pre class="wynik" aria-label="Wynik polecenia scan na przykładowym projekcie"><span class="polec">$ <span id="cmd-start">npx @stonekeep/cli@{{release.current}} <span class="nb">scan --dry-run</span></span>
+<!--strony:fuga--></span><span class="w1">Stonekeep scan: 2 files, 4 schema fields, 3 personal data fields
+</span><span class="w3" tabindex="0">  contact        users.email      migrations/001.sql:3  (email, 0.95)
+  identity       users.full_name  migrations/001.sql:4  (person-name, 0.90)
+  government_id  <span class="znalezione">users.pesel</span>      migrations/002.sql:1  (cee-government-id, 0.97)
+</span><span class="w1">Dry run: datamap not written.
+Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.</span></pre>
+        <p class="mala">
+          Prawdziwy wynik opublikowanej wersji na wymyślonych plikach: 2 migracje, kod wyjścia 0, w
+          projekcie nie powstał żaden plik. Wynik jest po angielsku, każdą linię objaśniamy niżej.
+        </p>
+        <p class="kopiuj-st" id="st-start" role="status" aria-live="polite"></p>
+      </section>
+      </div>
+
+      <section class="droga" id="programista" aria-labelledby="p-h">
+        <div class="uklad2">
+          <div>
+            <h2 id="p-h">Zlecam to programiście</h2>
+            <p class="p">
+              Skopiuj poniższy tekst i wyślij go osobie, która zna projekt. Zawiera wersję,
+              polecenie, to, co czyta i czego nie robi, oraz co ma odesłać.
+            </p>
+            <div class="zlecenie" id="zlecenie">
+              <pre
+                id="zlecenie-tekst"
+                tabindex="0"
+                aria-label="Gotowy tekst do wysłania programiście"
+              >Cześć, mam krótką prośbę. Chcę sprawdzić, jakie dane osobowe są w schemacie naszego projektu.
+
+1. Wejdź do głównego folderu projektu (Node.js 20.19, 22.13 lub 24 i nowszy).
+2. Uruchom: <code>npx @stonekeep/cli@{{release.current}} scan --dry-run</code>
+   W Windows PowerShell wpisz <code>npx.cmd</code> zamiast <code>npx</code>. Kilka projektów w jednym repozytorium: uruchom polecenie osobno w folderze każdego z nich.
+
+Co robi: czyta pliki schematu (migracje SQL, Prisma, TypeORM, JSON Schema, OpenAPI) i wypisuje pola, które rozpoznaje jako dane osobowe, z plikiem i numerem linii. Niczego nie zapisuje w projekcie i nie łączy się z żadną bazą. Polecenie npx pobiera pakiet z rejestru npm.
+
+Czego nie robi: nie czyta wartości z bazy, nie zmienia kodu, nie ocenia zgodności z RODO. Rozpoznaje pola po nazwach, więc wynik trzeba przejrzeć.
+
+Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i informację, jakich formatów schematów używamy. Jeśli wynik to 0 pól, też mi to odeślij.</pre>
+              <button
+                type="button"
+                class="przycisk kopiuj"
+                id="kopiuj-zlecenie"
+                data-kopiuj="#zlecenie-tekst"
+                data-status="#st-zlecenie"
+              >
+                Kopiuj tekst
+              </button>
+              <p class="kopiuj-st" id="st-zlecenie" role="status" aria-live="polite"></p>
+            </div>
+            <p class="mala">
+              Bez JavaScript: zaznacz tekst (trzy kliknięcia w akapit) i skopiuj skrótem Ctrl+C.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="droga" id="sam" aria-labelledby="sam-h">
+        <div class="uklad2">
+          <div>
+            <h2 id="sam-h">Robię to sam</h2>
+            <ol class="linie">
+              <li class="passo">
+                <span class="krok-n">1</span
+                ><span
+                  >Otwórz terminal w głównym folderze projektu. Potrzebujesz Node.js 20.19, 22.13
+                  albo 24 i nowszego.</span
+                >
+              </li>
+              <li class="passo">
+                <span class="krok-n">2</span
+                ><span
+                  >Uruchom polecenie. Pierwszy raz <code>npx</code> pobierze pakiet z rejestru
+                  npm, to około 70 MB; przez minutę terminal może milczeć. W Windows PowerShell wpisz <code>npx.cmd</code> zamiast <code>npx</code>. Jeśli w repozytorium jest kilka projektów, uruchom je osobno w folderze każdego z nich.</span
+                >
+              </li>
+            </ol>
+            <div class="wiersz">
+              <code data-copy-src id="cmd"
+                >npx @stonekeep/cli@{{release.current}} scan --dry-run</code
+              ><button
+                type="button"
+                class="przycisk"
+                data-copy
+                data-kopiuj="#cmd"
+                data-status="#st-cmd"
+                hidden
+              >
+                Kopiuj
+              </button>
+            </div>
+            <p class="kopiuj-st" id="st-cmd" role="status" aria-live="polite"></p>
+            <p class="p">
+              Polecenie czyta pliki schematu (migracje SQL, Prisma, TypeORM, JSON Schema, OpenAPI),
+              wypisuje pola rozpoznane jako dane osobowe z plikiem i linią, niczego nie zapisuje w
+              projekcie i nie łączy się z żadną bazą.
+            </p>
+          </div>
+        </div>
+        <div class="w-skale">
+          <i class="blok" aria-hidden="true"><i></i><i></i><i></i><i></i></i>
+          <div class="czytaj">
+            <h3>Jak czytać wynik, linia po linii</h3>
+            <ul class="linie">
+              <li>
+                <b>Stonekeep scan: 2 files, 4 schema fields, 3 personal data fields</b
+                ><span
+                  >Przeczytano 2 pliki schematu, znaleziono w nich 4 pola, a 3 wyglądają na dane
+                  osobowe.</span
+                >
+              </li>
+              <li>
+                <b>contact users.email</b><code>migrations/001.sql:3 (email, 0.95)</code
+                ><span
+                  >Dane kontaktowe: pole <code>email</code> w tabeli <code>users</code>, plik i
+                  linia. W nawiasie: reguła i pewność od 0 do 1.</span
+                >
+              </li>
+              <li>
+                <b>identity users.full_name</b><span>Dane identyfikujące: imię i nazwisko.</span>
+              </li>
+              <li>
+                <b>government_id users.pesel</b
+                ><span
+                  >Numer nadawany przez państwo, tu PESEL. Nie ma w nim żadnej prawdziwej wartości:
+                  to tylko nazwa pola.</span
+                >
+              </li>
+              <li>
+                <b>Dry run: datamap not written.</b
+                ><span
+                  >To była próba: mapa danych nie została zapisana, nic w projekcie się nie
+                  zmieniło.</span
+                >
+              </li>
+              <li>
+                <b>Note: classification is heuristic…</b
+                ><span
+                  >Program zgaduje po nazwach, więc wynik przegląda człowiek. To nie jest ocena
+                  zgodności z prawem.</span
+                >
+              </li>
+            </ul>
+          </div>
+        <h3 class="nad-tab">Co zobaczysz, co to znaczy, co dalej</h3>
+        <table class="tab">
+          <caption class="sr">
+            Cztery możliwe wyniki polecenia
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Co zobaczysz</th>
+              <th scope="col">Co to znaczy</th>
+              <th scope="col">Co dalej</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Lista pól z&nbsp;plikiem i&nbsp;linią</th>
+              <td data-e="Co to znaczy">
+                Stonekeep rozpoznał te pola jako dane osobowe po nazwach i typach. Pomyłki zdarzają
+                się w obie strony.
+              </td>
+              <td data-e="Co dalej">
+                Przejrzyj listę z osobą, która zna produkt. Zaznacz, które pola są prawdziwe i po co
+                się je zbiera.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Pole wrażliwe, np. <code>users.pesel</code></th>
+              <td data-e="Co to znaczy">
+                W schemacie jest kolumna z numerem nadawanym przez państwo. Samo polecenie nie wie,
+                czy jest nowa: pokazuje wszystko, co znajdzie.
+              </td>
+              <td data-e="Co dalej">
+                Ustal, po co ją zbieracie. Nowe pola wyłapie dopiero kontrola <code>check</code> po
+                zatwierdzeniu mapy (krok niżej).
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">
+                0 pól (<code>0 files</code> lub <code>0 personal data fields</code>)
+              </th>
+              <td data-e="Co to znaczy">
+                To nie znaczy, że nie ma danych osobowych. Schematy mogą być w innym formacie lub
+                folderze albo pola mają neutralne nazwy, np. <code>uwagi</code>.
+              </td>
+              <td data-e="Co dalej">
+                Sprawdź, czy jesteś w głównym folderze projektu i czy schematy są w obsługiwanym
+                formacie. Odeślij wynik programiście.
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Błąd zamiast listy, kod wyjścia 1</th>
+              <td data-e="Co to znaczy">
+                Na przykład folder nie istnieje, Node jest za stary albo nie ma dostępu do rejestru
+                npm. W projekcie nic się nie zmieniło.
+              </td>
+              <td data-e="Co dalej">
+                Skopiuj pierwsze linie komunikatu i wyślij je programiście razem z wynikiem
+                <code>node -v</code>.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        </div>
+      </section>
+
+      <section class="ref-sek" id="polecenia" aria-labelledby="ref-h">
+        <div class="rama">
+          <h2 id="ref-h">Wyjście poleceń krok po kroku</h2>
+<!--dol:ref-live-->
+<!--dol:ref-polecenia-->
+<!--dol:projekt-->
+        </div>
+      </section>
+
+      <section class="dalej" aria-labelledby="d-h">
+        <div>
+          <h2 id="d-h">Co dalej</h2>
+          <ol>
+            <li>
+              Załóż osobną gałąź w repozytorium i uruchom
+              <code>npx @stonekeep/cli@{{release.current}} init</code>. To już zapisuje pliki: mapę
+              danych, konfigurację i szablon rejestru czynności, a gdy rozpozna GitHub lub GitLab,
+              także plik kontroli dla CI.
+            </li>
+            <li>Przejrzyjcie mapę w pull requeście. Błędne wyniki poprawiacie w konfiguracji.</li>
+            <li>
+              Włączcie kontrolę <code>check</code> w CI. Nowe pole z danymi osobowymi bez wpisu w
+              mapie kończy ją kodem 1 i zatrzymuje build.
+            </li>
+          </ol>
+          <p class="mala">
+            <a href="raport-przykladowy.html">Zobacz przykładowy raport</a> ·
+            <!--if:links.docs--><a href="{{links.docs}}" rel="noopener">Dokumentacja</a>
+            ·<!--/if:links.docs-->
+            <a href="./#demo">Umów demo</a>
+          </p>
+        </div>
+      </section>
+      </div>
+    </main>
+
+    <footer class="stopka">
+      <nav aria-label="Stopka">
+        <a href="polityka-prywatnosci.html">Polityka prywatności</a>
+        <a href="./">Strona główna</a>
+        <!--if:links.github--><a href="{{links.github}}" rel="noopener">GitHub</a
+        ><!--/if:links.github-->
+        <!--if:contactEmail--><a href="mailto:{{contactEmail}}">{{contactEmail}}</a
+        ><!--/if:contactEmail-->
+      </nav>
+      <p>
+        Stonekeep pomaga wypełniać obowiązki RODO, ale nie gwarantuje zgodności z prawem i nie
+        zastępuje porady prawnej. Bez plików cookie.
+      </p>
+    </footer>
+    <script>
+      (function () {
+        var m = document.getElementById('menu');
+        if (!m) return;
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && m.open) {
+            m.open = false;
+            m.querySelector('summary').focus();
+          }
+        });
+        m.addEventListener('click', function (e) {
+          if (e.target.closest('a')) m.open = false;
+        });
+      })();
+    </script>
+    <script>
+      (function () {
+        document.documentElement.classList.add('js');
+        document.querySelectorAll('[data-copy][hidden]').forEach(function (b) {
+          b.hidden = false;
+        });
+        function zaznacz(el) {
+          var r = document.createRange();
+          r.selectNodeContents(el);
+          var s = getSelection();
+          s.removeAllRanges();
+          s.addRange(r);
+        }
+        document.querySelectorAll('[data-copy]').forEach(function (b) {
+          var src = (b.closest('.cmd, .gha-code, [data-copy-rodzic]') || b.parentElement).querySelector('[data-copy-src]');
+          if (!src) return;
+          b.addEventListener('click', function () {
+            var t = src.textContent.trim();
+            if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).catch(function () { zaznacz(src); });
+            else zaznacz(src);
+          });
+        });
+        document.querySelectorAll('[data-kopiuj]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var el = document.querySelector(b.dataset.kopiuj),
+              st = document.querySelector(b.dataset.status),
+              t = el.textContent.trim();
+            function ok(m) {
+              st.textContent = m;
+              setTimeout(function () {
+                st.textContent = '';
+              }, 4000);
+            }
+            function plan() {
+              zaznacz(el);
+              var done = false;
+              try {
+                done = document.execCommand('copy');
+              } catch (e) {}
+              ok(
+                done
+                  ? 'Skopiowano.'
+                  : 'Tekst jest zaznaczony: naciśnij Ctrl+C (na telefonie przytrzymaj i wybierz Kopiuj).',
+              );
+            }
+            if (navigator.clipboard && window.isSecureContext) {
+              navigator.clipboard.writeText(t).then(function () {
+                ok('Skopiowano.');
+              }, plan);
+            } else plan();
+          });
+        });
+      })();
+    </script>
+    <script type="module" src="dol/dol.js"></script>
+  </body>
+</html>

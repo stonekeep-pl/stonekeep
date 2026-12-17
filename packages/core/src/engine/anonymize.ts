@@ -38,3 +38,31 @@ export function anonymizeExpression(column: ColumnInfo, rule: string): string | 
       return undefined;
   }
 }
+
+/**
+ * SQL condition that is true when `ref` holds a value `anonymizeExpression` would have written. It
+ * is read back after the update, because a trigger can silently restore the old value. Random UUIDs
+ * cannot be told from real ones, so for them the condition is always true.
+ */
+export function looksAnonymized(column: ColumnInfo, ref: string): string {
+  if (column.nullable) return `${ref} IS NULL`;
+  switch (valueKind(column)) {
+    case 'text':
+      return `starts_with(${ref}::text, '${'anon_'.slice(0, column.maxLength ?? undefined)}')`;
+    case 'number':
+      return `${ref}::numeric = 0`; // `money` has no operator for integers
+    case 'boolean':
+      return `${ref} = false`;
+    case 'date':
+      return `${ref}::date = '1900-01-01'`;
+    case 'inet':
+      return `host(${ref}::inet) = '0.0.0.0'`;
+    case 'json':
+      return `${ref}::text = '{}'`;
+    case 'bytes':
+      return `octet_length(${ref}) = 0`;
+    case 'uuid':
+    case 'other':
+      return 'true';
+  }
+}

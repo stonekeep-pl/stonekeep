@@ -1,0 +1,136 @@
+import type { PluginCapabilities } from '../capabilities.js';
+
+/**
+ * Based on the Marketing API 3.0 pages listed in `docs`. The plugin is run only against the local fake
+ * in test/contract.test.ts (search and permanent delete), so nothing is above `mock`. Unsubscribe, archive and permanent delete are three different
+ * things: only the permanent delete is called, and only it is declared as `erase`.
+ */
+export const mailchimpCapabilities: PluginCapabilities = {
+  version: 1,
+  labelPl: 'Mailchimp',
+  resources: [
+    {
+      resource: 'subscriber',
+      labelPl: 'Subskrybent w wybranych odbiorcach (audience)',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Szukamy adresu e-mail osobno w każdej wskazanej liście odbiorców.',
+        },
+        export: {
+          api: 'documented',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Mailchimp pozwala pobrać dane osoby, ale Stonekeep tego nie robi.',
+        },
+        unsubscribe: {
+          api: 'documented',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Wypisanie to nie usunięcie: osoba zostaje w bazie. Stonekeep tego nie robi.',
+        },
+        erase: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Trwałe usunięcie (delete-permanent): kasuje dane osobowe i blokuje ponowny import. Archiwizacja to co innego.',
+        },
+        confirm: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Po usunięciu nie sprawdzamy wyniku. Pewność daje dopiero kolejne uruchomienie.',
+        },
+      },
+    },
+    {
+      resource: 'archived_contact',
+      labelPl: 'Zarchiwizowane kontakty',
+      operations: {
+        search: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Dokumentacja nie mówi, czy wyszukiwanie ich znajduje.',
+        },
+        erase: { api: 'unknown', implemented: false, verified: 'none' },
+      },
+    },
+    {
+      resource: 'campaign_report',
+      labelPl: 'Raporty kampanii',
+      operations: {
+        search: { api: 'unknown', implemented: false, verified: 'none' },
+        manual: {
+          api: 'unknown',
+          implemented: false,
+          verified: 'none',
+          notePl: 'Dane o otwarciach i kliknięciach sprawdź w panelu.',
+        },
+      },
+    },
+    {
+      resource: 'ecommerce_customer',
+      labelPl: 'Klienci i zamówienia (e-commerce)',
+      operations: {
+        search: { api: 'unknown', implemented: false, verified: 'none' },
+        erase: { api: 'unknown', implemented: false, verified: 'none' },
+      },
+    },
+    {
+      resource: 'other_audience',
+      labelPl: 'Inne listy odbiorców',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Stonekeep sprawdza też listy spoza konfiguracji. Gdy osoba tam jest, podaje to i niczego na nich nie zmienia.',
+        },
+      },
+    },
+  ],
+  matching: [
+    {
+      field: 'email',
+      trust: 'exact',
+      notePl:
+        'Mailchimp identyfikuje osobę w liście po adresie e-mail zapisanym małymi literami, więc trafienie jest pewne.',
+    },
+  ],
+  // Mailchimp API keys carry no scopes in what we read; the key sees whatever its user sees.
+  permissions: ['klucz API konta z dostępem do wskazanych list (zakresów nie sprawdzono)'],
+  dryRun: 'reads_only',
+  docs: [
+    {
+      url: 'https://mailchimp.com/developer/marketing/api/lists/list',
+      checkedOn: '2026-12-17',
+    },
+    {
+      url: 'https://mailchimp.com/developer/marketing/api/list-members/delete-list-member/',
+      checkedOn: '2026-12-15',
+    },
+    {
+      url: 'https://mailchimp.com/developer/marketing/api/list-members/archive-list-member/',
+      checkedOn: '2026-12-15',
+    },
+    {
+      url: 'https://mailchimp.com/developer/marketing/api/list-members/get-member-info/',
+      checkedOn: '2026-12-15',
+    },
+    {
+      url: 'https://mailchimp.com/developer/marketing/api/list-members/add-or-update-list-member/',
+      checkedOn: '2026-12-15',
+    },
+  ],
+  limitsPl: [
+    'Sprawdzone tylko na lokalnej atrapie Mailchimpa, nie na prawdziwym koncie.',
+    'Gdy nie ma osoby w liście, sprawdzamy jeszcze, czy lista istnieje. Przy błędnym identyfikatorze listy wynik to „nie wiadomo”, a nie „osoby nie ma”.',
+    'Raporty kampanii i dane sklepu nie są sprawdzane.',
+  ],
+  gdprRole: 'to_be_assessed',
+};

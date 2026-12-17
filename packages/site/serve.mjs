@@ -4,7 +4,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, render } from './render.mjs';
+import { loadConfig, pages, render, template } from './render.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? process.argv[2] ?? 4173);
@@ -15,6 +15,8 @@ const types = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
   '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json',
   '.txt': 'text/plain; charset=utf-8',
@@ -25,6 +27,12 @@ createServer((req, res) => {
   let file = join(root, path === '/' || path === '\\' ? 'index.html' : path);
   if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory())
     file = join(root, 'index.html');
+  // The example report is written from the demo data, so it is not a file here.
+  const page = path.replace(/^[\\/]/, '');
+  if (pages.includes(page)) {
+    res.writeHead(200, { 'content-type': types['.html'] });
+    return res.end(render(template(root, page), loadConfig(root)));
+  }
   const type = types[extname(file)] ?? 'application/octet-stream';
   res.writeHead(200, { 'content-type': type });
   if (extname(file) === '.html')
