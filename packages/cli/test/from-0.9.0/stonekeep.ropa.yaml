@@ -1,0 +1,33 @@
+# Record of processing activities (GDPR Art. 30(1)), maintained by the DPO.
+# `stonekeep ropa` combines it with stonekeep-datamap.json into a document.
+# Split the TODO activity below into real ones (one per purpose) and review every value.
+# Legal bases: consent, contract, legal_obligation, vital_interests, public_task, legitimate_interests
+# Art. 9(2) conditions: explicit_consent, employment_social_security, vital_interests, non_profit_body, made_public, legal_claims, substantial_public_interest, health_care, public_health, archiving_research
+version: 1
+language: pl
+controller:
+  name: 'TODO: nazwa administratora'
+  address: 'TODO: adres'
+  contact: 'TODO: e-mail lub telefon'
+dpo:
+  name: 'TODO: inspektor ochrony danych'
+  contact: 'TODO'
+securityMeasures:
+  - 'TODO: np. szyfrowanie w spoczynku i w tranzycie'
+activities:
+  - id: todo
+    name: 'TODO: nazwa czynności przetwarzania'
+    purposes:
+      - 'TODO: cel przetwarzania'
+    legalBasis:
+      - contract
+    dataSubjects:
+      - 'TODO: np. klienci'
+    entities:
+      - 'invoices'
+      - 'newsletter'
+      - 'orders'
+      - 'users'
+    recipients: []
+    transfers: []
+    retention: 'TODO: np. 6 lat od zakończenia umowy'

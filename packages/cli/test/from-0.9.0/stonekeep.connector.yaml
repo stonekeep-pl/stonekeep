@@ -1,0 +1,18 @@
+version: 1
+connector: postgres
+connection:
+  urlEnv: STONEKEEP_DATABASE_URL
+  schema: public
+subject:
+  table: users
+  key: id
+datamap: stonekeep-datamap.json
+tables:
+  orders:
+    retain:
+      reason: Zamowienie jest dowodem sprzedazy
+      anonymize: [adres_dostawy]
+  invoices:
+    retain:
+      reason: Faktura musi byc przechowywana
+      anonymize: []
