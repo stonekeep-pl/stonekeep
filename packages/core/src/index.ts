@@ -279,3 +279,4 @@ export {
   type RequestDecisions,
 } from './decisions.js';
 export { VERSION } from './version.js';
+export * as questionnaire from './questionnaire/index.js';
