@@ -5,12 +5,14 @@
 #   selftest-local, selftest-base       the CLI built from this commit (packages/*), installed from
 #                                       tarballs by tools/action-selftest/install-local.mjs
 # A feature of the action that needs a CLI that is not published yet (`base`) is proven by the local
-# jobs, and by the published job as soon as npm serves such a CLI.
+# jobs; the published job runs only by hand or on an action release tag, after npm serves such a CLI.
 name: Action self-test
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - action.yml
       - .github/workflows/action-selftest.yml
@@ -134,34 +136,22 @@ jobs:
           grep -q 'users.pesel' review.md
 
   selftest-base-published:
-    # Review mode with the CLI that npm serves. `base` exists only from 0.10.0 on: while npm serves an
-    # older CLI this job says so and stays green (the local job above proves the feature); from the
-    # first published version that has `--base` it runs for real and fails when the action breaks.
+    # Review mode with the CLI that npm serves. `base` exists only from 0.10.0 on, so this job cannot pass
+    # before that version is published, and it must never pass without checking. It therefore runs only
+    # when asked: by hand after an npm release (workflow_dispatch) and on an action release tag (v*).
+    # On pull requests and pushes it is skipped, visibly; selftest-base covers the build of the commit.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - id: probe
-        run: |
-          help=$(npx --yes @stonekeep/cli@latest --help)
-          if grep -q -- '--base <ref>' <<< "$help"; then
-            echo "has-base=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has-base=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Published CLI has no --base::npm still serves a CLI without --base. This check starts to run when a version with it is published; selftest-base covers the build of this commit."
-          fi
       - id: stonekeep
-        if: steps.probe.outputs.has-base == 'true'
         uses: ./
         with:
           path: fixtures/sql-migrations
           base: HEAD
       - name: Summary was written
-        if: steps.probe.outputs.has-base == 'true'
         env:
           SARIF: ${{ steps.stonekeep.outputs.sarif-file }}
         run: |

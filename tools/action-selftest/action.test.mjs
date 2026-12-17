@@ -176,4 +176,15 @@ describe('workflows', () => {
     assert.ok(published('selftest'), 'selftest');
     assert.ok(published('selftest-base-published'), 'selftest-base-published');
   });
+
+  it('the published base check never passes without checking: it runs only on demand or on a v* tag', () => {
+    const job = selftest.jobs['selftest-base-published'];
+    assert.match(String(job.if), /workflow_dispatch/);
+    assert.match(String(job.if), /refs\/tags\/v/);
+    assert.ok('workflow_dispatch' in selftest.on, 'workflow_dispatch trigger');
+    assert.ok(selftest.on.push.tags.includes('v*'), 'v* tag trigger');
+    // no step of the job may be skipped by a condition: when it runs, every check runs
+    for (const s of job.steps)
+      assert.equal(s.if, undefined, `conditional step ${s.name ?? s.uses}`);
+  });
 });
