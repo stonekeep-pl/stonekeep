@@ -389,6 +389,13 @@ p {
 .opis b {
   font-weight: 600;
 }
+/* warning about the published 0.9.0 under both branches of the request */
+.akt .opis.uwaga-wersji,
+.js .akt .opis.uwaga-wersji {
+  margin-top: 0.9em;
+  font-size: calc(var(--opis) * 0.74);
+  opacity: 0.82;
+}
 .znak-symulacji {
   width: max-content;
   padding: 0.24em 0.62em 0.28em;
