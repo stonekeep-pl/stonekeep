@@ -1,0 +1,122 @@
+/**
+ * The copy for one person (art. 15) holds no rows of somebody else, also where only a column without
+ * a foreign key says whose a row is. Every row left out is counted, so a person can look at it.
+ */
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  PostgresConnector,
+  loadEngineContext,
+  parseConnectorConfig,
+} from '../../src/engine/index.js';
+import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+
+const { pii } = loadEngineContext(CONNECTOR_YAML);
+let harness: PgHarness;
+let url: string;
+const dir = mkdtempSync(join(tmpdir(), 'sk-export-others-'));
+beforeAll(async () => {
+  harness = await startHarness();
+}, 60_000);
+afterAll(async () => {
+  await harness.stop();
+  rmSync(dir, { recursive: true, force: true });
+});
+beforeEach(async () => {
+  url = await harness.newDatabase();
+});
+
+const engine = (yaml = '', subject = 'users'): PostgresConnector =>
+  new PostgresConnector({
+    config: parseConnectorConfig(
+      `version: 1\nconnector: postgres\nsubject: { table: ${subject}, key: id }\n${yaml}`,
+      CONNECTOR_YAML,
+    ).config,
+    url,
+    pii: { ...pii, datamap: undefined },
+  });
+let n = 0;
+const copy = async (yaml = '', subject = 'users', who = '1') => {
+  const file = join(dir, `copy-${++n}.zip`);
+  const r = await engine(yaml, subject).export(who, { outFile: file });
+  const text = Object.values(unzipSync(readFileSync(file)))
+    .map((f) => strFromU8(f))
+    .join('\n');
+  return { r, text };
+};
+
+const USERS = `CREATE TABLE users (id int PRIMARY KEY, email text);
+  INSERT INTO users VALUES (1, 'anna@example.test'), (2, 'bartek@example.test');`;
+
+describe('comments of others under her posts (E04 in an export)', () => {
+  const BLOG = (fk: string) => `${USERS}
+    CREATE TABLE posts (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), tresc text);
+    CREATE TABLE comments (id int PRIMARY KEY, user_id int ${fk}, post_id int NOT NULL REFERENCES posts (id), tresc text);
+    CREATE TABLE likes (id int PRIMARY KEY, comment_id int NOT NULL REFERENCES comments (id), opis text);
+    INSERT INTO posts VALUES (1, 1, 'post of anna'), (2, 2, 'post of bartek');
+    INSERT INTO comments VALUES (1, 2, 1, 'bartek under anna'), (2, 1, 1, 'anna under anna'), (3, 1, 2, 'anna under bartek');
+    INSERT INTO likes VALUES (1, 1, 'like of bartek comment'), (2, 2, 'like of anna comment');`;
+
+  it('a column without a foreign key: the comment of another person is not in her copy', async () => {
+    await sql(url, BLOG(''));
+    const { r, text } = await copy();
+    for (const hers of ['post of anna', 'anna under anna', 'like of anna comment'])
+      expect(text).toContain(hers);
+    for (const other of ['bartek under anna', 'like of bartek comment', 'post of bartek'])
+      expect(text).not.toContain(other);
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({ table: 'comments', reason: 'shared_rows', rows: 1 }),
+    );
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({ table: 'likes', reason: 'shared_rows', rows: 1 }),
+    );
+  });
+
+  it('the dry run counts the same rows as the file', async () => {
+    await sql(url, BLOG(''));
+    const dry = await engine().export('1', { dryRun: true });
+    const { r } = await copy();
+    expect(dry.tables).toEqual(r.tables);
+    expect(r.tables.find((t) => t.table === 'comments')?.rows).toBe(1);
+  });
+
+  it('with a foreign key the key says whose a comment is, under any post', async () => {
+    await sql(url, BLOG('REFERENCES users (id)'));
+    const { text } = await copy();
+    expect(text).not.toContain('bartek under anna');
+    expect(text).not.toContain('like of bartek comment');
+    for (const hers of ['anna under anna', 'anna under bartek', 'like of anna comment'])
+      expect(text).toContain(hers);
+  });
+
+  it('an empty column says nothing about another person', async () => {
+    await sql(
+      url,
+      `${BLOG('')} INSERT INTO comments VALUES (4, NULL, 1, 'nobody under anna');`,
+    );
+    const { text } = await copy();
+    expect(text).toContain('nobody under anna');
+  });
+});
+
+describe('rows that point at another table of people', () => {
+  it('an order with a partner of the shop is left out and counted', async () => {
+    await sql(
+      url,
+      `${USERS} CREATE TABLE partnerzy (id int PRIMARY KEY, nazwisko text, email text);
+       INSERT INTO partnerzy VALUES (1, 'Nowak', 'p@example.test');
+       CREATE TABLE zamowienia (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), partner_id int REFERENCES partnerzy (id), opis text);
+       INSERT INTO zamowienia VALUES (1, 1, 1, 'with partner'), (2, 1, NULL, 'only hers');`,
+    );
+    const { r, text } = await copy();
+    expect(text).toContain('only hers');
+    expect(text).not.toContain('with partner');
+    expect(text).not.toContain('Nowak');
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({ table: 'zamowienia', reason: 'shared_rows', rows: 1 }),
+    );
+  });
+});

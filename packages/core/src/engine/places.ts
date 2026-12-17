@@ -8,6 +8,7 @@ import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys, keysFor } from './her-keys.js';
 import { namesSomebody, personKeys } from './key-names.js';
+import { andBelow } from './others.js';
 import { recordKind } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import { RowIds, type RowId } from './row-plan.js';
@@ -156,14 +157,27 @@ export async function lookInPlaces(
       only && keys.includes(only.column)
         ? keysFor(known, only.column).find((h) => h.type === type && h.column === key)?.column
         : undefined;
-    if (left.length > 0)
+    if (left.length > 0) {
+      const these = new Set(left.flatMap((l) => l.rows));
+      // Whatever is said about these rows is said about the rows that hang on them, so they are named.
+      const under = await andBelow(client, catalog, ids, undefined, new Map([[table, these]]));
+      const below = [...under]
+        .map(([t, rows]) => ({
+          table: t,
+          rows: [...rows].filter((r) => !(t === table && these.has(r)) && own.get(t)?.has(r) !== true)
+            .length,
+        }))
+        .filter((b) => b.rows > 0)
+        .sort((a, b) => (a.table < b.table ? -1 : 1));
       out.open.push({
         ...place,
         ...(record !== undefined ? { record } : {}),
         ...(match !== undefined ? { match } : {}),
         columns: left.map((l) => l.column),
-        rows: new Set(left.flatMap((l) => l.rows)).size,
+        rows: these.size,
+        ...(below.length > 0 ? { below } : {}),
       });
+    }
   }
   return out;
 }

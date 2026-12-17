@@ -143,6 +143,8 @@ export interface UncoveredTable {
   match?: string;
   /** Looks like records a law orders to keep. */
   record?: 'accounting' | 'medical';
+  /** Rows of other tables that hang on the rows found here and on nothing of hers. */
+  below?: { table: string; rows: number }[];
 }
 
 /**
@@ -177,7 +179,14 @@ type DecisionAbout =
       owned: string[];
     }
   /** Her own rows that also point at another person: `tables.<table>.sharedRows`. */
-  | { kind: 'shared'; table: string; rows: number; keys: string[] }
+  | {
+      kind: 'shared';
+      table: string;
+      rows: number;
+      keys: string[];
+      /** Rows of other tables below them that the answer "delete" takes too. Missing: none. */
+      below?: { table: string; rows: number }[];
+    }
   /** Records a law may order to keep: `tables.<table>.retain` or `erase`. */
   | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number };
 

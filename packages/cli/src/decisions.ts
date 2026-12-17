@@ -43,6 +43,14 @@ const KEPT: Readonly<Record<Retention['record'], string>> = {
 };
 
 const sum = (list: readonly { rows: number }[]): number => list.reduce((n, x) => n + x.rows, 0);
+/** `rzecz1: 1 wiersz, projekty2: 3 wiersze` */
+const byTable = (list: readonly { table: string; rows: number }[]): string =>
+  list.map((b) => `${b.table}: ${rowsPl(b.rows)}`).join(', ');
+/** Rows of other tables that hang on these and share their fate, or nothing. */
+const belowPl = (list: readonly { table: string; rows: number }[] | undefined): string =>
+  list?.length
+    ? ` Od nich zależ${sum(list) === 1 ? 'y' : 'ą'} ${rowsPl(sum(list))} w innych tabelach (${byTable(list)}).`
+    : '';
 const list = (names: readonly string[]): string => names.join(', ');
 const quoted = (name: string): string =>
   /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name}'`;
@@ -83,7 +91,7 @@ export function printDecisions(
     );
   for (const d of shared)
     io.stdout(
-      `  ${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).\n` +
+      `  ${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).${belowPl(d.below)}\n` +
         `    zostaw:   tables: { ${quoted(d.table)}: { sharedRows: { action: keep, reason: 'dlaczego' } } }\n` +
         `    usuń:     tables: { ${quoted(d.table)}: { sharedRows: { action: delete, reason: 'dlaczego wolno' } } }\n`,
     );
@@ -105,7 +113,7 @@ export function printDecisions(
       const columns = columnsOf(u.table);
       io.stdout(
         found(u)
-          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])})\n`
+          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${belowPl(u.below)}\n`
           : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane\n`,
       );
       const [column] = u.columns ?? [];
@@ -194,11 +202,14 @@ export async function askDecisions(
   }
 
   for (const d of shared) {
+    const along = d.below?.length
+      ? ` Razem z nimi mogą zniknąć wiersze pod nimi: ${byTable(d.below)}.`
+      : '';
     const answer = await choose(
-      `${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).${earlierPl(d)}`,
+      `${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).${belowPl(d.below)}${earlierPl(d)}`,
       [
         'Zostaw te wiersze. Zniknie tylko powiązanie z tą osobą, jeśli może być puste. Sprawa zostanie otwarta.',
-        `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${d.rows === 1 ? 'dotyczy' : 'dotyczą'} też innych osób.`,
+        `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${d.rows === 1 ? 'dotyczy' : 'dotyczą'} też innych osób.${along}`,
       ],
     );
     out.config.push({
@@ -260,11 +271,14 @@ export async function askDecisions(
           : '') +
           (id
             ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
-            : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`),
+            : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
+          belowPl(u.below),
         [
           'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.',
           `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}.`,
-          'To nie są jej dane: wiersze zostają, raport to zapisze.',
+          u.below?.length
+            ? `To nie są jej dane, ani wiersze, które od nich zależą (${byTable(u.below)}): wszystkie zostają, raport to zapisze.`
+            : 'To nie są jej dane: wiersze zostają, raport to zapisze.',
         ],
       );
       if (answer === 2 && key)

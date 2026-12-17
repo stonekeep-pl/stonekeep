@@ -18,6 +18,7 @@ import {
 } from '@stonekeep/core';
 import { CONNECTOR_CONFIG_FILENAME } from '@stonekeep/core/connector-config';
 import type {
+  ConfigDecision,
   Decision,
   DeleteMode,
   DeleteResult,
@@ -696,13 +697,32 @@ async function settleDecisions(
   for (const x of [...questions.decisions, ...questions.uncovered]) asked.add(name(x));
   talk.places.push(...answers.places);
   if (answers.config.length === 0) return answers.places.length > 0;
-  const { withDecisions } = await import('@stonekeep/core/engine');
-  writeFileAtomic(
-    connectorPath,
-    withDecisions(readFileSync(connectorPath, 'utf8'), answers.config),
-  );
+  const engine = await import('@stonekeep/core/engine');
+  const before = readFileSync(connectorPath, 'utf8');
+  // "Nothing of these people here" cannot stand for a table that the other answers link to her:
+  // every plan would refuse it, so it is refused now, with the reason, and the table is planned.
+  const linked = await engine
+    .createPostgresConnector(ctx, io.env)
+    .linkedUnrelated(
+      engine.parseConnectorConfig(engine.withDecisions(before, answers.config), connectorPath)
+        .config,
+    );
+  const now = new Set(answers.config.flatMap((d) => ('unrelated' in d ? [d.table] : [])));
+  for (const l of linked) {
+    io.stdout(
+      `\n${l.table}: ${now.has(l.table) ? 'nie zapisuję odpowiedzi' : 'usuwam wcześniejszą odpowiedź'} „nie ma tu danych tych osób”. ` +
+        `Klucz ${l.table}.${l.key} prowadzi do wierszy tej osoby w tabeli ${l.parent}, więc jej wiersze ${l.parent === subject.table ? 'też należą do sprawy' : `wejdą do planu razem z wierszami ${l.parent}`}.\n`,
+    );
+  }
+  const off = new Set(linked.map((l) => l.table));
+  const config: ConfigDecision[] = [
+    ...answers.config.filter((d) => !('unrelated' in d && off.has(d.table))),
+    ...linked.filter((l) => !now.has(l.table)).map((l) => ({ table: l.table, unrelated: null })),
+  ];
+  if (config.length === 0) return answers.places.length > 0;
+  writeFileAtomic(connectorPath, engine.withDecisions(before, config));
   io.stdout(
-    `\nZapisano odpowiedzi (${answers.config.length}) w ${relative(io.cwd, connectorPath) || connectorPath}.\n\n`,
+    `\nZapisano odpowiedzi (${config.length}) w ${relative(io.cwd, connectorPath) || connectorPath}.\n\n`,
   );
   return true;
 }

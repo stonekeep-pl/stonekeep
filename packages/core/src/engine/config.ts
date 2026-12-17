@@ -289,6 +289,8 @@ export const connectorConfigSchema = z
 export type ConnectorConfigInput = z.input<typeof connectorConfigSchema>;
 export type ConnectorConfig = z.output<typeof connectorConfigSchema>;
 export type TableConfig = z.output<typeof tableSchema>;
+/** Settings of a table nothing was written about. */
+export const emptyTable = (): TableConfig => tableSchema.parse({});
 export type RetainConfig = z.output<typeof retainSchema>;
 
 export interface LoadedConnectorConfig {
@@ -349,7 +351,8 @@ export type ConfigDecision =
     }
   | { table: string; retain: string }
   | { table: string; erase: string; decided?: DecidedFor }
-  | { table: string; unrelated: { reason: string; columns: readonly string[] } }
+  /** `null`: an earlier answer that does not hold any more is taken out. */
+  | { table: string; unrelated: { reason: string; columns: readonly string[] } | null }
   | { table: string; link: { column: string; references: string } };
 
 /** The text of a config with the answers written in. Comments and the order of keys stay. */
@@ -360,10 +363,17 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
   };
   for (const d of decisions) {
     if ('unrelated' in d) {
+      const { unrelated } = d;
+      if (unrelated === null) {
+        doc.deleteIn(['unrelatedTables', d.table]);
+        const left = doc.getIn(['unrelatedTables'], true);
+        if (isMap(left) && left.items.length === 0) doc.deleteIn(['unrelatedTables']);
+        continue;
+      }
       map(['unrelatedTables']);
       doc.setIn(
         ['unrelatedTables', d.table],
-        doc.createNode({ reason: d.unrelated.reason, columns: [...d.unrelated.columns] }),
+        doc.createNode({ reason: unrelated.reason, columns: [...unrelated.columns] }),
       );
       continue;
     }
