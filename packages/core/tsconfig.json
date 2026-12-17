@@ -1,7 +1,18 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true
+    "noEmit": true,
+    // two integration tests drive the connectors source, which imports this package by name:
+    // resolve those names to this source, so the check does not need a build first (CI runs it before)
+    "paths": {
+      "@stonekeep/core": ["./src/index.ts"],
+      "@stonekeep/core/engine": ["./src/engine/index.ts"],
+      "@stonekeep/core/scan": ["./src/scan-entry.ts"],
+      "@stonekeep/core/connector-config": ["./src/engine/config.ts"],
+      "@stonekeep/core/retention": ["./src/retention/index.ts"],
+      "@stonekeep/core/recovery": ["./src/recovery/index.ts"],
+      "@stonekeep/core/consent": ["./src/consent/index.ts"]
+    }
   },
   "include": ["src", "test"]
 }

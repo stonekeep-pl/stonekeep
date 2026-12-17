@@ -393,8 +393,12 @@ p {
 .akt .opis.uwaga-wersji,
 .js .akt .opis.uwaga-wersji {
   margin-top: 0.9em;
-  font-size: calc(var(--opis) * 0.74);
+  font-size: max(1rem, calc(var(--opis) * 0.8)); /* body text never under 16 px */
   opacity: 0.82;
+}
+/* without JavaScript both branches stand one under the other: the warning once, under the last */
+html:not(.js) .galaz[data-galaz-tekst='dostep'] .uwaga-wersji {
+  display: none;
 }
 .znak-symulacji {
   width: max-content;
