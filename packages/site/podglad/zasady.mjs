@@ -74,7 +74,7 @@ function zapisz(tekst) {
 export const spakuj = (plik) =>
   zapisz(
     JSON.stringify(skroc(plik)).replace(
-      /[^\x01-\x7f]/g,
+      /[^ -~]/g,
       (z) => `\\u${z.charCodeAt(0).toString(16).padStart(4, '0')}`,
     ),
   );
