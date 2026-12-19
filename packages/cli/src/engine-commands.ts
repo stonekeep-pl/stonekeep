@@ -434,6 +434,10 @@ function printExportPlan(r: ExportResult, io: Io): void {
             : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
+  if (r.alsoOthers?.length)
+    io.stdout(
+      `UWAGA: w kopii są też wiersze, które wskazują inne osoby: ${r.alsoOthers.map((a) => `${a.table}: ${rowsPl(a.rows)} (${a.columns.join(', ')})`).join('; ')}. Przejrzyj je, zanim wydasz kopię.\n`,
+    );
   if (r.uncovered?.length)
     io.stdout('Kopia nie będzie pełna, dopóki ktoś nie sprawdzi tabel wymienionych wyżej.\n');
 }
@@ -745,8 +749,37 @@ async function settleDecisions(
     );
   }
   const off = new Set(linked.map((l) => l.table));
+  // "Delete the shared rows" was said about the rows counted then. When another answer makes more rows
+  // hers, it may not cover them too: it is taken back and asked again with all of them.
+  const widened = answers.config.some(
+    (d) => 'link' in d || ('owner' in d && d.decided !== undefined),
+  );
+  const saved = engine.parseConnectorConfig(before, connectorPath).config.tables;
+  const again = new Set(
+    !widened
+      ? []
+      : [
+          ...answers.config.flatMap((d) =>
+            'sharedRows' in d && d.sharedRows?.action === 'delete' ? [d.table] : [],
+          ),
+          ...Object.entries(saved).flatMap(([table, t]) =>
+            t.sharedRows?.action === 'delete' && t.decided?.sharedRows !== undefined ? [table] : [],
+          ),
+        ],
+  );
+  if (again.size > 0) {
+    for (const table of again) asked.delete(JSON.stringify([table, 'shared']));
+    io.stdout(
+      `\nDoszły nowe wiersze tej osoby, więc odpowiedź „usuń” o wierszach wspólnych z innymi już nie wystarcza. Zapytam jeszcze raz, jeśli nadal takie są: ${[...again].sort().join(', ')}.\n`,
+    );
+  }
   const config: ConfigDecision[] = [
-    ...answers.config.filter((d) => !('unrelated' in d && off.has(d.table))),
+    ...answers.config.filter(
+      (d) => !('unrelated' in d && off.has(d.table)) && !('sharedRows' in d && again.has(d.table)),
+    ),
+    ...[...again]
+      .filter((table) => saved[table]?.sharedRows !== undefined)
+      .map((table) => ({ table, sharedRows: null })),
     ...linked.filter((l) => !now.has(l.table)).map((l) => ({ table: l.table, unrelated: null })),
   ];
   if (config.length === 0) return answers.places.length > 0;

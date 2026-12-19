@@ -153,6 +153,8 @@ export interface RowPlan {
   shared: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
   /** Of them, those that no decision about keys into her table covers. See `rowsOfOthers`. */
   strangers: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  /** Her rows that point at somebody else or hang below such a row. See `rowsOfOthers`. */
+  mentions: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
   cuts: readonly Cut[];
   /** Both rows go, but the one that points is deleted later: its link is cut before. */
   loops: readonly Cut[];
@@ -236,7 +238,7 @@ export async function planRows(
       }
     }
   }
-  const { shared, follow, strangers } = await rowsOfOthers(
+  const { shared, follow, strangers, mentions } = await rowsOfOthers(
     client,
     catalog,
     config,
@@ -346,5 +348,5 @@ export async function planRows(
     if (values) loops.push({ fk, rows: loop, values });
     else stuck.push(fk);
   }
-  return { ids, own, stay, shared, strangers, cuts, loops, stuck, dangling };
+  return { ids, own, stay, shared, strangers, mentions, cuts, loops, stuck, dangling };
 }

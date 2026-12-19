@@ -110,6 +110,20 @@ it('a question stops it before there is a file', async () => {
   expect(existsSync(zip)).toBe(false);
 });
 
+it('rows of hers that name another person are said before the file', async () => {
+  await sql(
+    url,
+    'ALTER TABLE orders ADD COLUMN polecil_id int REFERENCES users (id); UPDATE orders SET polecil_id = 2 WHERE user_id = 1',
+  );
+  const r = await run([...EXPORT, '-o', 'kopia.zip']);
+  expect(r.code).toBe(0);
+  const said = r.stdout.indexOf(
+    'UWAGA: w kopii są też wiersze, które wskazują inne osoby: invoices: 1 wiersz (order_id); orders: 1 wiersz (polecil_id).',
+  );
+  expect(said).toBeGreaterThan(-1);
+  expect(said).toBeLessThan(r.stdout.indexOf('Zapisano kopia.zip'));
+});
+
 it('without a place for the file it shows the plan and says what to add', async () => {
   const r = await run(EXPORT);
   expect(r.code).toBe(2);

@@ -68,6 +68,8 @@ export interface RowsOfOthers {
    * included. A copy for her leaves them out.
    */
   strangers: Map<string, Map<RowId, string>>;
+  /** Her rows that point at somebody else or hang below such a row, whatever was decided. */
+  mentions: Map<string, Map<RowId, string>>;
 }
 
 export async function rowsOfOthers(
@@ -272,7 +274,12 @@ export async function rowsOfOthers(
     over.push(l);
     parents.set(l.child, over);
   }
-  const out: RowsOfOthers = { shared: new Map(), follow: new Map(), strangers: new Map() };
+  const out: RowsOfOthers = {
+    shared: new Map(),
+    follow: new Map(),
+    strangers: new Map(),
+    mentions: new Map(),
+  };
   for (const [node, name] of strange) {
     if (!mine(node) || tableOf(node) === person) continue;
     const list = out.strangers.get(tableOf(node)) ?? new Map<RowId, string>();
@@ -289,7 +296,10 @@ export async function rowsOfOthers(
 
   // Down the keys: what hangs below a row of somebody else is somebody else's too.
   const touched = new Set(marks.keys());
-  for (const [node, name] of marks) note(out.shared, node, name);
+  for (const [node, name] of marks) {
+    note(out.shared, node, name);
+    note(out.mentions, node, name);
+  }
   let open = [...touched].filter((n) => !closed(n));
   while (open.length > 0) {
     const next: string[] = [];
@@ -297,6 +307,7 @@ export async function rowsOfOthers(
       for (const { child, fk } of children.get(node) ?? []) {
         if (touched.has(child)) continue;
         touched.add(child);
+        note(out.mentions, child, keyName(fk));
         const follows = mine(node) && active(tableOf(node));
         note(follows ? out.follow : out.shared, child, keyName(fk));
         if (!closed(child)) next.push(child);

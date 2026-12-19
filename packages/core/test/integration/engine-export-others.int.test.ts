@@ -167,3 +167,39 @@ describe('a config of 0.9.0 (no answers in it) and two kinds of people with the 
     );
   });
 });
+
+describe('rows of hers that also name somebody else', () => {
+  const ORDERS = `${USERS}
+    CREATE TABLE orders (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), polecony_id int REFERENCES users (id), opis text);
+    CREATE TABLE items (id int PRIMARY KEY, order_id int NOT NULL REFERENCES orders (id), opis text);
+    INSERT INTO orders VALUES (1, 1, 2, 'hers, names bartek'), (2, 1, NULL, 'only hers'), (3, 2, 1, 'of bartek');
+    INSERT INTO items VALUES (1, 1, 'item one'), (2, 2, 'item two'), (3, 3, 'item of bartek');`;
+  const OWNER = 'tables: { orders: { owner: [user_id] } }\n';
+
+  it('they stay in the copy, and the plan and the result name them with the column', async () => {
+    await sql(url, ORDERS);
+    const { r, text } = await copy(OWNER);
+    for (const hers of ['hers, names bartek', 'only hers', 'item one', 'item two'])
+      expect(text).toContain(hers);
+    expect(text).not.toContain('of bartek');
+    const named = [
+      { table: 'items', rows: 1, columns: ['order_id'] },
+      { table: 'orders', rows: 1, columns: ['polecony_id'] },
+    ];
+    expect(r.alsoOthers).toEqual(named);
+    expect((await engine(OWNER).export('1', { dryRun: true })).alsoOthers).toEqual(named);
+  });
+
+  it('a decision about deleting such rows does not silence it', async () => {
+    await sql(url, ORDERS);
+    const { r } = await copy(
+      "tables: { orders: { owner: [user_id], sharedRows: { action: delete, reason: 'x' } } }\n",
+    );
+    expect(r.alsoOthers?.map((a) => a.table)).toEqual(['items', 'orders']);
+  });
+
+  it('nothing is said when no row names anybody else', async () => {
+    await sql(url, `${ORDERS} UPDATE orders SET polecony_id = NULL;`);
+    expect((await copy(OWNER)).r).not.toHaveProperty('alsoOthers');
+  });
+});

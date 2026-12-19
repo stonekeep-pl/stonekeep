@@ -38,6 +38,10 @@
   somebody else, with everything below them.
 - **Questions and the warning also count the rows below a shared row.** An answer "nothing of these people
   here" that a key contradicts is not saved, and the reason is shown.
+- **"Delete the shared rows" covers only the rows it was asked about.** When a later answer says that more
+  rows are the person's own, the earlier answer is taken back and asked again with all of them.
+- **`export` warns about rows of the person that also point at other people** (`alsoOthers` in the JSON). They
+  stay in the copy; look at them before you give it out.
 - An order is no longer somebody else's because an employee from a separate table handled it.
 - A `stonekeep.connector.yaml` of another `version` gets one message in English and Polish.
 - **The summary lines of `delete`, `export` and `mask` are in Polish** (`ZAKOŃCZONO`, `ZATRZYMANO`, `PRÓBA`),

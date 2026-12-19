@@ -344,6 +344,8 @@ export interface ExportResult {
   totalRows: number;
   /** Tables that may hold data of the person and are not in the copy. */
   uncovered?: UncoveredTable[];
+  /** Rows of the copy that also point at other people, with the columns that do. */
+  alsoOthers?: { table: string; rows: number; columns: string[] }[];
   /** Dry run only: whose rows these are has to be decided first. A real export throws. */
   decisions?: Decision[];
   /** Absolute path of the written ZIP (not set in dry runs). */

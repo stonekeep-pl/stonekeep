@@ -285,6 +285,10 @@ The server must count changes (`track_counts`, on by default); otherwise the run
 
 ## export
 
+Her own rows may name somebody else: an order with `polecony_id`, or the lines below it. They stay in the copy,
+and `alsoOthers` (a line starting with `UWAGA` on the screen) lists the tables, rows and columns. Look at them
+before you give the copy out.
+
 The export reads inside a `REPEATABLE READ READ ONLY` transaction, so it's a consistent snapshot.
 The ZIP contains:
 

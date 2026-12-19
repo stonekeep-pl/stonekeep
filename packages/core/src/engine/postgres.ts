@@ -585,6 +585,7 @@ export class PostgresConnector implements Connector {
     }
     let uncovered: UncoveredTable[] = [];
     let decisions: Decision[] = [];
+    let alsoOthers: NonNullable<ExportResult['alsoOthers']> = [];
     const tables = await this.withClient('export', exportTypes, async (client) => {
       const catalog = await this.catalog(client);
       const { config } = this;
@@ -594,7 +595,10 @@ export class PostgresConnector implements Connector {
       const asCopy: ConnectorConfig = {
         ...config,
         tables: Object.fromEntries(
-          Object.entries(config.tables).map(([t, s]) => [t, { ...s, retain: undefined }]),
+          Object.entries(config.tables).map(([t, s]) => [
+            t,
+            { ...s, retain: undefined, sharedRows: undefined },
+          ]),
         ),
       };
       const rows = await planRows(client, catalog, asCopy, reachable, subject, false, [], (table) =>
@@ -603,6 +607,18 @@ export class PostgresConnector implements Connector {
       // Rows that a column without a foreign key, or a key into other people, gives to somebody else,
       // and what hangs below them. A key into her own table was decided above (`owner`).
       const apart = await andBelow(client, catalog, rows.ids, rows.own, rows.strangers);
+      // Her own rows that name somebody else stay in the copy, and the person who gives it out is told.
+      alsoOthers = [...rows.mentions]
+        .map(([table, list]) => {
+          const inside = [...list].filter(([r]) => apart.get(table)?.has(r) !== true);
+          return {
+            table,
+            rows: inside.length,
+            columns: [...new Set(inside.map(([, column]) => column))].sort(),
+          };
+        })
+        .filter((a) => a.rows > 0)
+        .sort((a, b) => (a.table < b.table ? -1 : 1));
       // Rows she shares with others are left out anyway, so only whose rows these are is asked.
       decisions = (await askOwnership(client, catalog, config, rows, subject)).filter(
         (d) => d.kind === 'owner',
@@ -698,6 +714,7 @@ export class PostgresConnector implements Connector {
       tables: report,
       totalRows: report.reduce((n, t) => n + t.rows, 0),
       ...(uncovered.length > 0 ? { uncovered } : {}),
+      ...(alsoOthers.length > 0 ? { alsoOthers } : {}),
       ...(decisions.length > 0 ? { decisions } : {}),
     };
     if (dryRun || options.outFile === undefined) return result;

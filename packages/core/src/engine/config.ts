@@ -374,6 +374,8 @@ export type ConfigDecision =
       sharedRows: { action: 'delete' | 'keep'; reason: string };
       decided?: DecidedFor;
     }
+  /** `null`: an answer given before other answers made more rows hers. It is asked again. */
+  | { table: string; sharedRows: null }
   | { table: string; retain: string }
   | { table: string; erase: string; decided?: DecidedFor }
   /** `null`: an earlier answer that does not hold any more is taken out. */
@@ -400,6 +402,11 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
         ['unrelatedTables', d.table],
         doc.createNode({ reason: unrelated.reason, columns: [...unrelated.columns] }),
       );
+      continue;
+    }
+    if ('sharedRows' in d && d.sharedRows === null) {
+      doc.deleteIn(['tables', d.table, 'sharedRows']);
+      doc.deleteIn(['tables', d.table, 'decided', 'sharedRows']);
       continue;
     }
     map(['tables']);
