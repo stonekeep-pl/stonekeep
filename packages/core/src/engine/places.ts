@@ -164,8 +164,9 @@ export async function lookInPlaces(
       const below = [...under]
         .map(([t, rows]) => ({
           table: t,
-          rows: [...rows].filter((r) => !(t === table && these.has(r)) && own.get(t)?.has(r) !== true)
-            .length,
+          rows: [...rows].filter(
+            (r) => !(t === table && these.has(r)) && own.get(t)?.has(r) !== true,
+          ).length,
         }))
         .filter((b) => b.rows > 0)
         .sort((a, b) => (a.table < b.table ? -1 : 1));

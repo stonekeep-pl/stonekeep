@@ -305,6 +305,29 @@ export interface LoadedConnectorConfig {
   retentionRulesPath?: string;
 }
 
+/**
+ * A config of another format version is not a damaged one: say which version this program reads and
+ * what to do, in Polish too, instead of schema messages about a literal and keys it does not know.
+ */
+function otherVersion(raw: unknown, source: string): StonekeepError | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const version = (raw as { version?: unknown }).version;
+  if (version === 1) return undefined;
+  const found =
+    version === undefined
+      ? 'has no version'
+      : `has version ${JSON.stringify(version).slice(0, 40)}`;
+  return new StonekeepError(
+    'CONFIG',
+    `Invalid connector config ${source}: it ${found}; this Stonekeep reads only version 1. ` +
+      'Update Stonekeep if the file comes from a newer one; otherwise set `version: 1` and run ' +
+      '`stonekeep delete` without --apply to see the plan and the questions. ' +
+      `(Konfiguracja konektora ${version === undefined ? 'nie ma wersji' : 'ma inną wersję'}, a ten program czyta tylko wersję 1. ` +
+      'Jeśli plik pochodzi z nowszej wersji Stonekeep, zaktualizuj program; w innym razie wpisz „version: 1” ' +
+      'i uruchom „stonekeep delete” bez --apply, żeby zobaczyć plan i pytania.)',
+  );
+}
+
 export function parseConnectorConfig(yamlText: string, file?: string): LoadedConnectorConfig {
   let raw: unknown;
   try {
@@ -315,6 +338,8 @@ export function parseConnectorConfig(yamlText: string, file?: string): LoadedCon
       `Cannot parse ${file ?? 'connector config'}: ${errorMessage(error)}`,
     );
   }
+  const other = otherVersion(raw, file ?? 'connector config');
+  if (other) throw other;
   const parsed = connectorConfigSchema.safeParse(raw);
   if (!parsed.success) {
     throw new StonekeepError(

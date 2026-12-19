@@ -91,7 +91,7 @@ describe('stonekeep delete: request status', () => {
   it('keeps the old exit codes by default and prints the Polish block', async () => {
     const dry = await run('', ['delete', '--subject', '1']);
     expect(dry.code).toBe(0);
-    expect(dry.stdout).toMatch(/^COMPLETED {2}delete across 1 connector/);
+    expect(dry.stdout).toMatch(/^ZAKOŃCZONO {2}usuwanie, 1 system /);
     expect(dry.stdout).toContain('Stan techniczny:');
     expect(dry.stdout).toContain('Wniosek: Symulacja');
     expect(dry.stdout).toContain('Następny krok: Sprawdź plan i uruchom go z --apply');

@@ -21,6 +21,27 @@ const IDENTITY = /(?:^|-)(?:person-name|government-id|date-of-birth)$/;
 export const ORGANISATION =
   /(?:^|_)(?:workspaces?|tenants?|organi[sz]ations?|organizacj[ae]|compan(?:y|ies)|firm[ay]|shops?|stores?|sklepy?|teams?|zespol(?:y)?|agenc(?:y|ies)|agencj[ae]|clinics?|klinik[ai]|schools?|szkol[ay]|spolk[ai])$/;
 
+/** Employees of the business. Whom they served is no part of their own data. */
+const STAFF =
+  /(?:^|_)(?:pracowni(?:k|cy)|employees?|staff|workers?|personel|personnel|kurier(?:zy)?|couriers?|kierow(?:ca|cy)|drivers?|handlowcy|sprzedawcy|konsultan(?:t|ci)|consultants?)$/;
+
+/**
+ * A table of the employees, apart from the people of the request: called so, no key from it to the
+ * table of people, and the request is not about an employee. A row that also names the employee who
+ * handled it (`zamowienia.pracownik_id`) is still the row of the customer. Anything else stays a
+ * second table of people, whose rows are somebody else's.
+ */
+export function isStaff(catalog: Catalog, config: ConnectorConfig, table: string): boolean {
+  const person = config.subject.table;
+  return (
+    table !== person &&
+    STAFF.test(normalizeName(table)) &&
+    !STAFF.test(normalizeName(person)) &&
+    !ORGANISATION.test(normalizeName(person)) &&
+    !catalog.foreignKeys.some((fk) => fk.table === table && fk.refTable === person)
+  );
+}
+
 /** Is this another table of people? */
 export function holdsPeople(
   catalog: Catalog,
@@ -66,6 +87,7 @@ export async function rowsOfOthers(
   const decided = (t: string): boolean => config.tables[t]?.sharedRows?.action === 'delete';
 
   const known = await herKeys(client, catalog, config, subject);
+  const staff = (t: string): boolean => isStaff(catalog, config, t);
   const withKey = (t: string): boolean => personKeys(catalog, person, t).length > 0;
   /** Columns called like the key of a person that nobody declared as one. */
   const loose = new Map(
@@ -98,6 +120,7 @@ export async function rowsOfOthers(
           fk !== without &&
           fk.refTable !== table &&
           !path.includes(fk.refTable) &&
+          !staff(fk.refTable) &&
           (isPeople(fk.refTable) || leads(fk.refTable, undefined, [...path, table])),
       );
     if (without === undefined && path.length === 0) above.set(table, found);
@@ -179,7 +202,7 @@ export async function rowsOfOthers(
     // Every filled key counts, also one the config calls no ownership: "not hers" is not "nobody's".
     for (const fk of foreignKeys) {
       if (fk.table !== table || fk.refTable === table) continue;
-      if (!isPeople(fk.refTable) && !leads(fk.refTable)) continue;
+      if (staff(fk.refTable) || (!isPeople(fk.refTable) && !leads(fk.refTable))) continue;
       if (fk.refTable === person) {
         const params: unknown[] = [subject];
         const among = ids.among(table, rows, params);

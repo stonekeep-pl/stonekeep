@@ -193,7 +193,18 @@ it('the founder leaves, the work of the others stays (C05)', async () => {
   const yaml = 'tables: { workspaces: { owner: owner_id }, comments: { owner: task_id } }\n';
   expect((await plan(yaml)).decisions).toEqual([
     { kind: 'shared', table: 'comments', rows: 1, keys: ['author_id'] },
-    { kind: 'shared', table: 'workspaces', rows: 1, keys: ['memberships.workspace_id'] },
+    {
+      kind: 'shared',
+      table: 'workspaces',
+      rows: 1,
+      keys: ['memberships.workspace_id'],
+      // The answer "delete" would take the work of the company below it: the question names it.
+      below: [
+        { table: 'comments', rows: 2 },
+        { table: 'projects', rows: 1 },
+        { table: 'tasks', rows: 1 },
+      ],
+    },
   ]);
   await expect(run(yaml)).rejects.toEqual(stopped('decision_needed'));
 });

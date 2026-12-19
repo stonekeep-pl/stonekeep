@@ -71,20 +71,20 @@ describe('stonekeep discover / export / delete / mask', () => {
   it('delete is a dry run unless --apply is given', async () => {
     const dry = await run(['delete', '--subject-env', 'SUBJECT'], { SUBJECT: '1' });
     expect(dry.code).toBe(EXIT_OK);
-    expect(dry.stdout).toContain('DRY RUN');
+    expect(dry.stdout).toContain('PRÓBA: niczego nie zmieniono');
     expect(dry.stdout).toMatch(/zachowaj\s+invoices\s+1 wiersz .*\(Invoices must be kept/);
     expect(await sql(prod, 'SELECT id FROM users WHERE id = 1')).toHaveLength(1);
 
     const applied = await run(['delete', '--subject', '1', '--apply']);
     expect(applied.code).toBe(EXIT_OK);
-    expect(applied.stdout).toMatch(/Done: \d+ rows affected in one transaction/);
+    expect(applied.stdout).toMatch(/Gotowe: w jednej transakcji zmieniono \d+ wiersz/);
     expect(await sql(prod, 'SELECT id FROM users WHERE id = 1')).toHaveLength(0);
 
     const again = await run(['delete', '--subject', '1', '--apply']);
     // "COMPLETED … 0 rows" read like a second success; now a key that names nobody is a stop.
     expect(again.code).toBe(5);
-    expect(again.stdout).toMatch(/^STOPPED/);
-    expect(again.stdout).toContain('No person has this key: no change was attempted');
+    expect(again.stdout).toMatch(/^ZATRZYMANO/);
+    expect(again.stdout).toContain('Nie ma osoby o tym kluczu: niczego nie próbowano zmienić');
   });
 
   it('delete --mode anonymize keeps the row', async () => {
@@ -98,14 +98,14 @@ describe('stonekeep discover / export / delete / mask', () => {
   it('export writes the ZIP and prints its hash', async () => {
     const { code, stdout } = await run(['export', '--subject', '1', '--out', 'alice.zip']);
     expect(code).toBe(EXIT_OK);
-    expect(stdout).toMatch(/Wrote alice\.zip \(\d+ bytes, sha256 [0-9a-f]{64}\)/);
+    expect(stdout).toMatch(/Zapisano alice\.zip \(\d+ B, sha256 [0-9a-f]{64}\)/);
     expect(existsSync(join(tmp, 'alice.zip'))).toBe(true);
   });
 
   it('mask plans by default and copies with --apply', async () => {
     const dry = await run(['mask']);
-    expect(dry.stdout).toMatch(/users\s+3 rows\s+mask .*email=email/);
-    expect(dry.stdout).toContain('DRY RUN');
+    expect(dry.stdout).toMatch(/users\s+3 wiersze\s+maskuj .*email=email/);
+    expect(dry.stdout).toContain('PRÓBA: niczego nie zmieniono');
     expect(await sql(staging, 'SELECT 1 FROM users')).toHaveLength(0);
 
     const applied = await run(['mask', '--apply']);

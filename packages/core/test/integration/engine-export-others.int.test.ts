@@ -93,10 +93,7 @@ describe('comments of others under her posts (E04 in an export)', () => {
   });
 
   it('an empty column says nothing about another person', async () => {
-    await sql(
-      url,
-      `${BLOG('')} INSERT INTO comments VALUES (4, NULL, 1, 'nobody under anna');`,
-    );
+    await sql(url, `${BLOG('')} INSERT INTO comments VALUES (4, NULL, 1, 'nobody under anna');`);
     const { text } = await copy();
     expect(text).toContain('nobody under anna');
   });
@@ -117,6 +114,56 @@ describe('rows that point at another table of people', () => {
     expect(text).not.toContain('Nowak');
     expect(r.uncovered).toContainEqual(
       expect.objectContaining({ table: 'zamowienia', reason: 'shared_rows', rows: 1 }),
+    );
+  });
+});
+
+describe('a config of 0.9.0 (no answers in it) and two kinds of people with the same ids', () => {
+  // klienci 1 is Anna; kontrahenci 1 is somebody else with the same number (GHSA-xcqr-f4x9-fp5q).
+  const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, email text, imie text);
+    CREATE TABLE kontrahenci (id int PRIMARY KEY, email text, nazwisko text);
+    CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), adres text);
+    CREATE TABLE wiadomosci (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), kontrahent_id int REFERENCES kontrahenci (id), tresc text);
+    CREATE TABLE notatki (id int PRIMARY KEY, osoba_id int, tresc text);
+    INSERT INTO klienci VALUES (1, 'anna@example.test', 'Anna'), (2, 'bartek@example.test', 'Bartek');
+    INSERT INTO kontrahenci VALUES (1, 'firma@example.test', 'Kontrahent');
+    INSERT INTO zamowienia VALUES (1, 1, 'adres anny'), (2, 2, 'adres bartka');
+    INSERT INTO wiadomosci VALUES (1, 1, NULL, 'anna pisze'), (2, 1, 1, 'anna i kontrahent 1'), (3, NULL, 1, 'kontrahent sam');
+    INSERT INTO notatki VALUES (1, 1, 'notatka osoby numer 1'), (2, 2, 'notatka osoby numer 2');`;
+
+  it('the copy holds only her rows; shared and unclear rows are left out and named', async () => {
+    await sql(url, SHOP);
+    const { r, text } = await copy('', 'klienci');
+    for (const hers of ['adres anny', 'anna pisze']) expect(text).toContain(hers);
+    for (const other of [
+      'adres bartka',
+      'anna i kontrahent 1',
+      'kontrahent sam',
+      'firma@example.test',
+      'notatka osoby numer 1',
+      'notatka osoby numer 2',
+    ])
+      expect(text).not.toContain(other);
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({ table: 'wiadomosci', reason: 'shared_rows', rows: 1 }),
+    );
+    expect(r.uncovered?.map((u) => u.table)).toContain('notatki');
+  });
+
+  it('a row that may be hers or only names her is asked about before a file is written', async () => {
+    await sql(
+      url,
+      `${SHOP} ALTER TABLE zamowienia ADD COLUMN obsluguje_id int REFERENCES klienci (id);
+       UPDATE zamowienia SET obsluguje_id = 1 WHERE id = 2;`,
+    );
+    const file = join(dir, 'never.zip');
+    await expect(engine('', 'klienci').export('1', { outFile: file })).rejects.toEqual(
+      expect.objectContaining({ reason: 'decision_needed' }),
+    );
+    expect(() => readFileSync(file)).toThrow();
+    const dry = await engine('', 'klienci').export('1', { dryRun: true });
+    expect(dry.decisions).toContainEqual(
+      expect.objectContaining({ kind: 'owner', table: 'zamowienia' }),
     );
   });
 });

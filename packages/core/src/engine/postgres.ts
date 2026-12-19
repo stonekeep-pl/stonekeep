@@ -595,15 +595,8 @@ export class PostgresConnector implements Connector {
           Object.entries(config.tables).map(([t, s]) => [t, { ...s, retain: undefined }]),
         ),
       };
-      const rows = await planRows(
-        client,
-        catalog,
-        asCopy,
-        reachable,
-        subject,
-        false,
-        [],
-        (table) => holdsPeople(catalog, config, table, byTable),
+      const rows = await planRows(client, catalog, asCopy, reachable, subject, false, [], (table) =>
+        holdsPeople(catalog, config, table, byTable),
       );
       // Rows that a column without a foreign key, or a key into other people, gives to somebody else,
       // and what hangs below them. A key into her own table was decided above (`owner`).

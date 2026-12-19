@@ -62,16 +62,16 @@ async function run(
 
 describe('stonekeep delete stops', () => {
   it.each([[[] as string[]], [['--apply']]])(
-    'nobody has this key: exit 5, not COMPLETED (%j)',
+    'nobody has this key: exit 5, not ZAKOŃCZONO (%j)',
     async (more) => {
       const r = await run(['delete', '--subject-env', 'NOBODY', ...more]);
       expect(EXIT_STOPPED).toBe(5);
       expect(r.code).toBe(EXIT_STOPPED);
-      expect(r.stdout).toMatch(/^STOPPED/);
-      expect(r.stdout).not.toContain('COMPLETED');
+      expect(r.stdout).toMatch(/^ZATRZYMANO/);
+      expect(r.stdout).not.toContain('ZAKOŃCZONO');
       expect(r.stdout).not.toContain('bez błędów technicznych');
       expect(r.stdout).toContain('Zatrzymano: Nie znaleziono osoby o tym kluczu');
-      expect(r.stdout).toContain('No person has this key');
+      expect(r.stdout).toContain('Nie ma osoby o tym kluczu');
       expect(r.stdout + r.stderr).not.toContain('999999');
     },
   );
@@ -82,7 +82,7 @@ describe('stonekeep delete stops', () => {
     for (const more of [[], ['--apply'], ['--apply', '--require-closable']]) {
       const r = await run(['delete', '--subject', 'firma-1', ...more], yaml);
       expect(r.code).toBe(EXIT_STOPPED);
-      expect(r.stdout).toMatch(/^STOPPED/);
+      expect(r.stdout).toMatch(/^ZATRZYMANO/);
       expect(r.stdout).toContain('więcej niż jedna osoba');
       expect(r.stdout + r.stderr).not.toContain('firma-1');
     }
@@ -99,7 +99,7 @@ describe('stonekeep delete stops', () => {
     for (const more of [[], ['--apply']]) {
       const r = await run(['delete', '--subject', '1', ...more]);
       expect(r.code).toBe(EXIT_STOPPED);
-      expect(r.stdout).toMatch(/^STOPPED/);
+      expect(r.stdout).toMatch(/^ZATRZYMANO/);
       expect(r.stdout).toContain('k.faktury');
     }
     expect((await sql(url, 'SELECT 1 FROM k.faktury')).length).toBe(1);

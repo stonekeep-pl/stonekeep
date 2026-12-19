@@ -74,7 +74,9 @@ function shop(seed: number): { ddl: string; tables: Table[] } {
       const values = keys.map((k): string | undefined => {
         if (!k.required && yes(0.2)) return 'NULL';
         if (k.to === 'klienci' || k.to === 'pracownicy') {
-          owners.add(`${k.to} ${who}`);
+          // The employee who handled a row of a customer does not own it (E03, NAPRAWA-6 point 5).
+          // `pracownicy` has no key to the customers, so it is a separate table of employees.
+          if (k.to === 'klienci') owners.add(`${k.to} ${who}`);
           return String(who);
         }
         const parents = tables.find((t) => t.name === k.to)?.rows ?? [];
@@ -133,7 +135,7 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
       );
       if (![0, 4, 5].includes(code))
         wrong.push(
-          `seed ${seed}: exit ${code} ${/error: .*|Zatrzymano: .*|\[(?:CONFIG|DATABASE)\].*/.exec(out)?.[0] ?? out.slice(-300)}`,
+          `seed ${seed}: exit ${code} ${/błąd: .*|Zatrzymano: .*|\[(?:CONFIG|DATABASE)\].*/.exec(out)?.[0] ?? out.slice(-300)}`,
         );
       for (const { name, rows } of tables) {
         const left = new Set(
