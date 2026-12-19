@@ -36,13 +36,15 @@ export interface QuestionnaireFlags {
   publicKey?: string | undefined;
   fingerprint?: string | undefined;
   zip: boolean;
+  /** Take the sheet even when a decision was changed after the export. */
+  overrideNewer?: boolean | undefined;
   strict: boolean;
   json: boolean;
   dryRun: boolean;
 }
 
 const USAGE = `użycie:
-  stonekeep ankieta import <plik.csv|plik.xlsx> [--client <firma>] [--project <tytuł>]   wczytaj ankietę klienta albo jej poprawioną wersję
+  stonekeep ankieta import <plik.csv|plik.xlsx> [--client <firma>] [--project <tytuł>] [--nadpisz-nowsze]   wczytaj ankietę klienta albo jej poprawioną wersję (starszy arkusz nie nadpisze nowszej decyzji)
   stonekeep ankieta status [--strict] [--json]                                          stan odpowiedzi, luki, dowody po terminie
   stonekeep ankieta zaproponuj                                                          dopisz ustalenia narzędzia i zaproponuj je do pytań
   stonekeep ankieta dowod <plik> --role <rola> --valid-until <data> --scope <zakres> [--revision <wersja>] [--note <co pokazuje>]
@@ -123,7 +125,10 @@ export function runQuestionnaireCommand(
       for (const w of read.warnings) io.stdout(`uwaga: ${w}\n`);
       if (existsSync(target)) {
         const { path, ctx, q } = load(flags, io);
-        const merged = qn.mergeTable(q, read.table, ctx, { role: flags.role });
+        const merged = qn.mergeTable(q, read.table, ctx, {
+          role: flags.role,
+          overrideNewer: flags.overrideNewer,
+        });
         if (!flags.dryRun && (merged.changes.length > 0 || merged.questionnaire !== q))
           qn.writeQuestionnaireFile(path, merged.questionnaire);
         io.stdout(

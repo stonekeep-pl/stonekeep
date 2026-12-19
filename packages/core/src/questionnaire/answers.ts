@@ -156,6 +156,8 @@ export interface AnswerInput {
   note?: string | undefined;
   /** The role the answer is attributed to (defaults to `role`). */
   responsible?: string | undefined;
+  /** A line for the history only (not for the answer), e.g. that a newer decision was overwritten. */
+  historyNote?: string | undefined;
 }
 
 /**
@@ -215,7 +217,7 @@ export function recordAnswer(
     actor,
     from: answer.status,
     to: status,
-    ...(input.note !== undefined && input.note !== '' ? { note: input.note } : {}),
+    ...historyNoteOf(input),
   });
   answer.status = status;
   answer.text = text;
@@ -226,6 +228,22 @@ export function recordAnswer(
   delete answer.autoReason;
   next.answers[id] = answer;
   return next;
+}
+
+function historyNoteOf(input: AnswerInput): { note: string } | Record<string, never> {
+  const parts = [input.note, input.historyNote].filter((x) => x !== undefined && x !== '');
+  return parts.length === 0 ? {} : { note: parts.join(' | ').slice(0, 2000) };
+}
+
+/**
+ * The status a person last set: an automatic lowering for expired evidence is not a decision
+ * of a person, so it does not count as one when two versions of a sheet are compared.
+ */
+export function humanStatus(answer: Answer): Answer['status'] {
+  let i = answer.history.length;
+  while (i > 0 && answer.history[i - 1]?.auto === true) i -= 1;
+  const first = answer.history[i];
+  return first?.auto === true ? first.from : answer.status;
 }
 
 const unique = <T>(list: readonly T[]): T[] => [...new Set(list)];

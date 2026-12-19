@@ -2,12 +2,21 @@ import { StonekeepError } from '../errors.js';
 import { MAX_TABLE_ROWS } from './csv.js';
 import {
   assessQuestionnaire,
+  humanStatus,
   recordAnswer,
   topicsOf,
   type Assessment,
   type TimeContext,
 } from './answers.js';
-import { ANSWER_STATUSES, answerOf, clone, parseStatus, type QuestionnaireFile } from './model.js';
+import {
+  ANSWER_STATUSES,
+  answerOf,
+  clone,
+  parseStatus,
+  sha256Of,
+  type Answer,
+  type QuestionnaireFile,
+} from './model.js';
 
 export const COLUMNS = {
   id: 'ID',
@@ -21,6 +30,7 @@ export const COLUMNS = {
   role: 'Rola odpowiedzialna',
   decidedAt: 'Data decyzji',
   note: 'Uwagi',
+  version: 'Wersja wiersza',
 } as const;
 
 export const EXPORT_HEADERS: readonly string[] = Object.values(COLUMNS);
@@ -83,9 +93,86 @@ export function questionnaireRows(q: QuestionnaireFile, ctx: TimeContext): strin
       answer.role,
       answer.decidedAt ?? '',
       withReasons(answer.note, a),
+      rowVersion(answer, a.effective),
     ]);
   }
   return rows;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Row version: a stale sheet must not silently undo a newer decision of a person
+
+export const VERSION_FIELDS = ['status', 'answer', 'evidence', 'role', 'note'] as const;
+export type VersionField = (typeof VERSION_FIELDS)[number];
+/** Names of the fields in a message, in Polish. */
+const FIELD_NAME: Record<VersionField, string> = {
+  status: 'status',
+  answer: 'odpowiedź',
+  evidence: 'dowody',
+  role: 'rola',
+  note: 'uwagi',
+};
+
+const norm = (s: string): string => s.replace(/\r\n?/g, '\n').trim();
+const short = (kind: string, value: string): string =>
+  sha256Of(`${kind}\u0000${value}`).slice(0, 5);
+
+/** The parts of an answer that a person decides, as text, in the form a sheet shows them. */
+function humanFields(answer: Answer): { status: string } & Record<VersionField, string> {
+  return {
+    status: humanStatus(answer) ?? '',
+    answer: norm(answer.text),
+    evidence: answer.evidence.join(','),
+    role: norm(answer.role),
+    note: norm(answer.note),
+  };
+}
+
+/**
+ * A short fingerprint of the stored answer, one part for each kind of decision (and one for the
+ * status as the sheet shows it, which may be lowered by the tool). It starts with a letter so
+ * that a spreadsheet keeps it as text. It is a check against a stale sheet, not a signature.
+ */
+export function rowVersion(answer: Answer, shownStatus: string | null): string {
+  const f = humanFields(answer);
+  return `w${[
+    short('status', f.status),
+    short('shown', shownStatus ?? ''),
+    short('answer', f.answer),
+    short('evidence', f.evidence),
+    short('role', f.role),
+    short('note', f.note),
+  ].join('')}`;
+}
+
+interface ParsedVersion {
+  status: string;
+  shown: string;
+  answer: string;
+  evidence: string;
+  role: string;
+  note: string;
+}
+
+/** Tolerates what spreadsheets do to a value: spaces, capitals, a leading apostrophe. */
+export function parseRowVersion(cell: string): ParsedVersion | undefined {
+  const m = /^w([0-9a-f]{30})$/.exec(
+    cell
+      .replace(/^['\u2019\u2018`]+/, '')
+      .replace(/\s+/g, '')
+      .toLowerCase(),
+  );
+  if (m === null) return undefined;
+  const h = m[1] as string;
+  const at = (i: number): string => h.slice(i * 5, i * 5 + 5);
+  return {
+    status: at(0),
+    shown: at(1),
+    answer: at(2),
+    evidence: at(3),
+    role: at(4),
+    note: at(5),
+  };
 }
 
 /** The tool's reasons go after the person's note, in a mark that is not read back as an edit. */
@@ -137,7 +224,7 @@ const normalize = (s: string): string =>
     .trim();
 
 export type Field =
-  'id' | 'section' | 'question' | 'status' | 'answer' | 'role' | 'note' | 'evidence';
+  'id' | 'section' | 'question' | 'status' | 'answer' | 'role' | 'note' | 'evidence' | 'version';
 
 const HEADER_NAMES: Record<Field, readonly string[]> = {
   id: ['id', 'lp', 'l p', 'nr', 'numer', 'no', 'numer pytania', 'nr pytania'],
@@ -148,6 +235,7 @@ const HEADER_NAMES: Record<Field, readonly string[]> = {
   role: ['rola odpowiedzialna', 'rola', 'role', 'odpowiedzialny'],
   note: ['uwagi', 'uwaga', 'komentarz', 'note', 'notes', 'comment'],
   evidence: ['dowody id', 'dowody', 'dowod', 'evidence'],
+  version: ['wersja wiersza', 'wersja', 'row version'],
 };
 
 export interface TableRow {
@@ -159,6 +247,8 @@ export interface TableRow {
   role: string;
   note: string;
   evidence: string;
+  /** The “Wersja wiersza” cell as it came, empty when the file has none. */
+  version: string;
   /** Row number in the file, counting the header as 1. */
   line: number;
 }
@@ -203,6 +293,7 @@ export function readTable(grid: readonly (readonly string[])[]): ReadTable {
         role: cell('role'),
         note: cell('note'),
         evidence: cell('evidence'),
+        version: cell('version'),
         line: r + 1,
       });
     }
@@ -215,6 +306,7 @@ export function readTable(grid: readonly (readonly string[])[]): ReadTable {
       role: 'rola',
       note: 'uwagi',
       evidence: 'dowody',
+      version: 'wersja wiersza',
     };
     return {
       rows,
@@ -313,7 +405,7 @@ export function mergeTable(
   q: QuestionnaireFile,
   table: ReadTable,
   ctx: TimeContext,
-  options: { role?: string | undefined } = {},
+  options: { role?: string | undefined; overrideNewer?: boolean | undefined } = {},
 ): MergeResult {
   let current = clone(q);
   const changes: string[] = [];
@@ -322,6 +414,7 @@ export function mergeTable(
   const known = new Map(current.questions.map((x) => [x.id, x]));
   const evidenceIds = new Set(current.evidence.map((e) => e.id));
   const seen = new Set<string>();
+  let missingVersion = 0;
 
   for (const row of table.rows) {
     if (row.id === undefined) {
@@ -355,6 +448,46 @@ export function mergeTable(
     const edits: Parameters<typeof recordAnswer>[2] = {};
     let touched = false;
 
+    // What the sheet says about its own age. Without a usable version, any cell that differs
+    // from the stored answer counts as an edit, as before.
+    let version: ParsedVersion | undefined;
+    if (table.has.has('version') && row.version !== '') {
+      version = parseRowVersion(row.version);
+      if (version === undefined && !options.overrideNewer) {
+        rejected.push(
+          `${row.id}: uszkodzona „Wersja wiersza” (${row.version.slice(0, 40)}). Zostawiono zapisaną decyzję. Wyeksportuj arkusz od nowa albo użyj --nadpisz-nowsze.`,
+        );
+        continue;
+      }
+    } else if (table.has.has('version')) missingVersion += 1;
+    const held = humanFields(stored);
+    const sheet = {
+      status: row.status,
+      answer: row.answer,
+      evidence: '',
+      role: row.role,
+      note: '',
+    };
+    const ids = [...new Set([...row.evidence.matchAll(/E-\d{3,6}/g)].map((m) => m[0]))];
+    sheet.evidence = ids.join(',');
+    sheet.note = row.note.replace(REASON_MARK, '').trim();
+    const sheetEdited = (field: VersionField): boolean => {
+      if (field === 'status' && row.status === '') return false;
+      if (field === 'role' && row.role === '') return false;
+      if (!table.has.has(field)) return false;
+      if (version === undefined) return true;
+      const status = field === 'status' ? parseStatus(row.status) : null;
+      const value =
+        field === 'status' ? (typeof status === 'string' ? status : row.status) : sheet[field];
+      const was = field === 'status' ? version.shown : version[field];
+      return (
+        short(field === 'status' ? 'shown' : field, field === 'answer' ? norm(value) : value) !==
+        was
+      );
+    };
+    const storedChanged = (field: VersionField): boolean =>
+      version !== undefined && short(field, held[field]) !== version[field];
+
     if (row.status !== '') {
       const status = parseStatus(row.status);
       if (status === 'invalid') {
@@ -363,39 +496,67 @@ export function mergeTable(
         );
         continue;
       }
-      if (status !== null && status !== stored.status) {
+      // A status the tool lowered by itself is not an edit when the sheet still shows the older one.
+      if (
+        status !== null &&
+        status !== stored.status &&
+        (version !== undefined || status !== humanStatus(stored)) &&
+        sheetEdited('status')
+      ) {
         edits.status = status;
         touched = true;
       }
     }
-    if (table.has.has('answer') && row.answer !== stored.text) {
+    if (table.has.has('answer') && row.answer !== stored.text && sheetEdited('answer')) {
       edits.text = row.answer;
       touched = true;
     }
     if (table.has.has('evidence')) {
-      const ids = [...new Set([...row.evidence.matchAll(/E-\d{3,6}/g)].map((m) => m[0]))];
       const unknown = ids.filter((id) => !evidenceIds.has(id));
-      if (unknown.length > 0) {
+      if (unknown.length > 0 && sheetEdited('evidence')) {
         rejected.push(`${row.id}: nieznany dowód ${unknown.join(', ')}.`);
         continue;
       }
-      if (ids.join(',') !== stored.evidence.join(',')) {
+      if (ids.join(',') !== stored.evidence.join(',') && sheetEdited('evidence')) {
         edits.evidence = ids;
         touched = true;
       }
     }
-    if (table.has.has('role') && row.role !== '' && row.role !== stored.role) {
+    if (row.role !== '' && row.role !== stored.role && sheetEdited('role')) {
       edits.responsible = row.role;
       touched = true;
     }
-    if (table.has.has('note')) {
-      const own = row.note.replace(REASON_MARK, '').trim();
-      if (own !== stored.note) {
-        edits.note = own;
-        touched = true;
-      }
+    if (table.has.has('note') && sheet.note !== stored.note && sheetEdited('note')) {
+      edits.note = sheet.note;
+      touched = true;
     }
     if (!touched) continue;
+
+    // The row was edited in the sheet. Was the stored decision changed since the export?
+    let newer = false;
+    if (version !== undefined) {
+      const theirs = VERSION_FIELDS.filter((f) => storedChanged(f));
+      if (theirs.length > 0) {
+        const mine = VERSION_FIELDS.filter((f) => sheetEdited(f));
+        const shown = (v: string): string => `„${v.replace(/\s+/g, ' ').slice(0, 40)}”`;
+        const detail = `W ankiecie od eksportu zmieniono: ${theirs
+          .map((f) => `${FIELD_NAME[f]} ${shown(held[f])}`)
+          .join(', ')}. W arkuszu zmieniono: ${mine
+          .map((f) => `${FIELD_NAME[f]} ${shown(sheet[f])}`)
+          .join(', ')}.`;
+        if (!options.overrideNewer) {
+          rejected.push(
+            `${row.id}: arkusz jest starszy niż zapisana decyzja, wiersza nie zastosowano. ${detail} Zostawiono zapisane. Przyjmij arkusz mimo to: --nadpisz-nowsze.`,
+          );
+          continue;
+        }
+        newer = true;
+        edits.historyNote = `nadpisano nowszą decyzję arkuszem (--nadpisz-nowsze); zmienione wcześniej: ${theirs.map((f) => FIELD_NAME[f]).join(', ')}`;
+      }
+    } else if (options.overrideNewer && row.version !== '') {
+      newer = true;
+      edits.historyNote = 'przyjęto arkusz z uszkodzoną wersją wiersza (--nadpisz-nowsze)';
+    }
     try {
       edits.role = options.role ?? row.role;
       current = recordAnswer(current, row.id, edits, ctx);
@@ -405,12 +566,20 @@ export function mergeTable(
           stored.status === after.status
             ? `zmieniono odpowiedź, uwagi albo dowody (status: ${after.status ?? 'bez oceny'})`
             : `${stored.status ?? 'bez oceny'} → ${after.status ?? 'bez oceny'}`
-        }${edits.evidence !== undefined ? `, dowody: ${after.evidence.join(', ') || 'brak'}` : ''}.`,
+        }${edits.evidence !== undefined ? `, dowody: ${after.evidence.join(', ') || 'brak'}` : ''}${newer ? ' (nadpisano nowszą decyzję)' : ''}.`,
       );
     } catch (error) {
       rejected.push(`${row.id}: ${(error as Error).message}`);
     }
   }
+  if (!table.has.has('version') && table.rows.length > 0)
+    warnings.push(
+      'Plik nie ma kolumny „Wersja wiersza”, więc nie da się sprawdzić, czy ktoś zmienił decyzje po eksporcie. Zastosowano wszystkie komórki różne od zapisanych. Najbezpieczniej wyeksportować arkusz od nowa.',
+    );
+  else if (missingVersion > 0)
+    warnings.push(
+      `${missingVersion} wierszy ma pustą „Wersję wiersza”: nie sprawdzono ich pod kątem nowszej decyzji.`,
+    );
   for (const id of known.keys())
     if (!seen.has(id)) warnings.push(`${id}: pytania nie ma w pliku. Zostawiono je w ankiecie.`);
   return { questionnaire: current, changes, rejected, warnings };

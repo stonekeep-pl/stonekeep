@@ -260,6 +260,48 @@ describe('stonekeep ankieta: edit and import again', () => {
     ]);
   });
 
+  it('a stale sheet does not undo a newer decision (exit 1); --nadpisz-nowsze takes it', async () => {
+    const dir = await started();
+    const day = ['--date', '2026-06-01'];
+    expect(
+      (await sk(dir, ['ankieta', 'eksport', '--format', 'xlsx', '-o', 'a.xlsx', ...day])).code,
+    ).toBe(0);
+    // someone decides on the question after the export
+    expect(
+      (
+        await sk(dir, [
+          'ankieta',
+          'odpowiedz',
+          '2',
+          '--status',
+          'brak dowodu',
+          '--role',
+          'administrator IT',
+          '--note',
+          'decyzja po eksporcie',
+          '--date',
+          '2026-06-02',
+        ])
+      ).code,
+    ).toBe(0);
+    const rows = must(qn.readXlsx(readFileSync(join(dir, 'a.xlsx'))).sheets[0]).rows;
+    const head = must(rows[0]);
+    must(rows.find((r) => r[0] === '2'))[head.indexOf('Status')] = 'wymaga przeglądu';
+    writeFileSync(join(dir, 'b.xlsx'), qn.writeXlsx([{ name: 'Ankieta', rows }]));
+    const args = ['ankieta', 'import', 'b.xlsx', '--role', 'inspektor ochrony danych'];
+    const refused = await sk(dir, [...args, '--date', '2026-06-03']);
+    expect(refused.code).toBe(1);
+    expect(refused.out).toMatch(/ODRZUCONO {2}2: arkusz jest starszy niż zapisana decyzja/);
+    expect(refused.out).toContain('uwagi „decyzja po eksporcie”');
+    const kept = qn.answerOf(qn.readQuestionnaireFile(join(dir, 'stonekeep.ankieta.json')), '2');
+    expect(kept.status).toBe('brak dowodu');
+    const forced = await sk(dir, [...args, '--nadpisz-nowsze', '--date', '2026-06-03']);
+    expect(forced.code).toBe(0);
+    const taken = qn.answerOf(qn.readQuestionnaireFile(join(dir, 'stonekeep.ankieta.json')), '2');
+    expect(taken.status).toBe('wymaga przeglądu');
+    expect(must(taken.history[taken.history.length - 1]).note).toContain('--nadpisz-nowsze');
+  });
+
   it('an import that changes something needs a role', async () => {
     const dir = await started();
     expect(

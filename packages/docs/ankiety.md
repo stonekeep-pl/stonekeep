@@ -118,13 +118,36 @@ Eksport zawiera dwie grupy kolumn:
 | -------------------------------------------------------------------- | --------------------------------------- |
 | `Ustalenia narzędzia (fakty)`, `Ważność dowodów`                     | narzędzie, przy imporcie nie są czytane |
 | `Dowody (ID)`, `Status`, `Odpowiedź`, `Rola odpowiedzialna`, `Uwagi` | człowiek                                |
+| `Wersja wiersza`                                                     | narzędzie, nie edytuj (patrz niżej)     |
 
 Po edycji wystarczy wczytać plik jeszcze raz (`ankieta import plik --role "inspektor ochrony danych"`). Poprawką
 jest komórka różna od zapisanej. Każda zmiana trafia do historii z poprzednim statusem i rolą osoby, która ją
 zrobiła. Pusty status nie zmienia niczego. Wiersz z nieznanym statusem, nieznanym dowodem albo `potwierdzone` bez
 ważnego dowodu jest odrzucony z powodem, a polecenie kończy się kodem 1. Reszta pliku jest przyjęta. Treść pytania
-z pliku nie nadpisuje zapisanej, to ostrzeżenie. Wczytuj świeży eksport: arkusz sprzed dłuższego czasu może cofnąć
-decyzję.
+z pliku nie nadpisuje zapisanej, to ostrzeżenie.
+
+#### Stary arkusz nie cofnie nowszej decyzji
+
+Każdy wiersz eksportu ma w kolumnie `Wersja wiersza` krótki odcisk zapisanej odpowiedzi (status, odpowiedź,
+dowody, rola, uwagi), np. `w3fa9c1…`. Zaczyna się od litery, żeby arkusz zostawił go jako tekst. Przy imporcie:
+
+- wiersz, którego w arkuszu nie zmieniono, nie zmienia niczego i niczego nie zgłasza, nawet gdy zapisana decyzja jest
+  od eksportu nowsza;
+- wiersz zmieniony w arkuszu jest przyjęty, jeśli zapisana odpowiedź nie zmieniła się od eksportu. Dwie osoby mogą
+  więc edytować różne wiersze tego samego eksportu i wczytać oba pliki;
+- wiersz zmieniony w arkuszu, a w ankiecie zmieniony też po eksporcie (np. przez drugą osobę), jest odrzucony.
+  Komunikat nazywa obie strony (status, odpowiedź, dowody, rola, uwagi), zapisana decyzja zostaje, reszta pliku jest
+  przyjęta, a polecenie kończy się kodem 1;
+- `--nadpisz-nowsze` przyjmuje arkusz mimo to. Wpis w historii wiersza mówi, że nadpisano nowszą decyzję i co
+  w niej zmieniono;
+- automatyczne obniżenie statusu po upływie ważności dowodu nie jest „nowszą decyzją człowieka”. Arkusz sprzed
+  obniżenia nie jest przez nie odrzucany, a status obniżony przez narzędzie nie zostaje cofnięty;
+- uszkodzona wartość w kolumnie (np. `w12zz`) odrzuca wiersz z komunikatem. Spacje, wielkie litery i apostrof na
+  początku, które dodaje arkusz, są tolerowane;
+- arkusz bez tej kolumny (np. plik klienta) działa jak dotąd: każda komórka różna od zapisanej jest poprawką.
+  Dostajesz jedno ostrzeżenie, bo wtedy nie da się sprawdzić, czy decyzja nie jest nowsza.
+
+To kontrola przed pomyłką, nie podpis: odcisk nie chroni przed celową zmianą pliku.
 
 Przy ponownym wczytaniu tekst z tym, co dopisało narzędzie (`[Stonekeep: ...]` w kolumnie `Uwagi`), nie jest
 uznany za poprawkę.

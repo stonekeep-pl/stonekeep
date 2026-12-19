@@ -20,13 +20,13 @@
     },
     {
       "path": "ankieta.csv",
-      "bytes": 8162,
-      "sha256": "809b524c54015226990750ab16e8a5f220e415b0fa4ff31824faa3aa54b66db1"
+      "bytes": 8817,
+      "sha256": "e4fdc4c2a0e4af776774c1adb4e9588e6aae3808664ff5ca937ca36b7cedb0ec"
     },
     {
       "path": "ankieta.xlsx",
-      "bytes": 8732,
-      "sha256": "795163c9c89469ab6ce82e268c41d4a3c7c76249580c0638e214e27787931603"
+      "bytes": 9068,
+      "sha256": "2222a0edd9e2a5ef8f22d5baad31a545f18ff3bec269e5fa1571121aaf8c54db"
     },
     {
       "path": "dowody.csv",
