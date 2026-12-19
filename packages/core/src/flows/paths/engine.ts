@@ -33,6 +33,7 @@ import {
   mergeAll,
   nameKey,
   signature,
+  taintKey,
   withStep,
   withSteps,
   type FieldBasis,
@@ -53,6 +54,8 @@ export interface FieldJudgement {
   basis: FieldBasis;
   rule?: string | undefined;
   schemaFile?: string | undefined;
+  /** The name alone is telling, whoever the owner is: `phone`, not `user` or `city`. */
+  strong?: boolean | undefined;
 }
 
 export interface Target {
@@ -105,6 +108,9 @@ export interface Frame {
 type CallExpr = Extract<Expr, { k: 'call' }>;
 
 const MAX_DEPTH = 14;
+const MAX_PASSES = 4;
+/** Different arguments a function is followed with in one pass. */
+const MAX_CONTEXTS = 48;
 const CLEAN_PROPS = new Set(['length', 'size', 'constructor', 'prototype']);
 const REQUEST_PARTS = new Set([
   'body',
@@ -124,7 +130,7 @@ const REQUEST_PARTS = new Set([
 ]);
 /** Names of parts that are objects about a person. */
 const PERSON_PARTS =
-  /^(?:customer|client|klient|user|contact|kontakt|buyer|kupujacy|billing|shipping|address|adres|recipient|odbiorca|person|osoba|profile|profil|dane|data|form|formData|payload)$/i;
+  /^(?:customer|client|klient|user|contact|kontakt|buyer|kupujacy|billing|shipping|address|adres|recipient|odbiorca|person|osoba|profile|profil|dane|data|form|formData|payload|customers|clients|klienci|users|contacts|kontakty|addresses|adresy|recipients|people|persons|osoby)$/i;
 /** What an unknown call gives back may be read further by these names. */
 const CARRIER_PROPS = new Set([
   'data',
@@ -168,8 +174,9 @@ export class Engine {
   readonly tables = new Map<string, ReadonlySet<string>>();
   /** Callbacks of WordPress hooks by name, for `do_action`. */
   readonly hooks = new Map<string, Val>();
-  private readonly findings: RawFinding[] = [];
-  private readonly deferred: { raw: RawFinding; handle: string }[] = [];
+  private readonly findings = new Map<string, RawFinding>();
+  private readonly contexts = new Map<string, number>();
+  private readonly deferred = new Map<string, { raw: RawFinding; handle: string }>();
   private readonly gaps = new Map<string, { code: string; pos: Pos }>();
   private readonly globals = new Map<string, Val>();
   private readonly fields = new Map<string, Map<string, Val>>();
@@ -188,9 +195,10 @@ export class Engine {
 
   run(): { findings: RawFinding[]; gaps: { code: string; pos: Pos }[] } {
     // values kept in module variables and class fields may be read before they are written
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < MAX_PASSES; pass++) {
       const before = this.version;
       this.memo.clear();
+      this.contexts.clear();
       for (const id of this.program.modules) this.runModule(id);
       for (const cls of this.program.classes.values()) this.runFields(cls);
       for (const fn of this.program.fns.values()) this.runEntry(fn);
@@ -202,13 +210,13 @@ export class Engine {
 
   /** What is known so far, also when the time ran out half-way. */
   result(): { findings: RawFinding[]; gaps: { code: string; pos: Pos }[] } {
-    const deferred = this.deferred.map(({ raw, handle }): RawFinding => {
+    const deferred = [...this.deferred.values()].map(({ raw, handle }): RawFinding => {
       const target = this.httpSink(raw.sink.api, this.handles.get(handle) ?? [], []);
       return { ...raw, sink: { ...raw.sink, ...target } };
     });
     // What a parameter may hold by its type or name is dropped when the project itself calls the
     // function: then the real values were followed.
-    const findings = [...this.findings, ...deferred].filter(
+    const findings = [...this.findings.values(), ...deferred].filter(
       (f) => f.taint.given === undefined || !this.invoked.has(f.taint.given),
     );
     return { findings, gaps: [...this.gaps.values()] };
@@ -389,6 +397,9 @@ export class Engine {
     };
     const steps: Step[] = [{ kind: 'read', pos, name: field }];
     const given = s?.given;
+    // nobody in the project calls the function, but a name like `phone` still says what it is
+    if (s?.review === true && j.strong === true)
+      return { field: ref, steps, tf: [], limits: ['origin_guessed'], given };
     return s?.review === true
       ? { field: ref, steps, tf: [], limits: ['origin_guessed'], review: true, given }
       : { field: ref, steps, tf: [], limits: [], given };
@@ -479,6 +490,7 @@ export class Engine {
     if (v === EMPTY) return v;
     const parts: Val[] = [];
     const own = v.props?.get(name);
+    if (!own && CLEAN_PROPS.has(name)) return EMPTY;
     if (own) parts.push(own);
     else if (v.elem) parts.push(v.elem);
     if (!own) for (const s of v.src ?? []) parts.push(this.readSrc(s, name, pos));
@@ -493,7 +505,7 @@ export class Engine {
       const field = this.getField(c, `::${name}`);
       if (field) parts.push(field);
     }
-    if (v.t?.length && !v.src?.length && !own && !CLEAN_PROPS.has(name)) {
+    if (v.t?.length && !v.src?.length && !own) {
       const t = v.t.filter(
         (x) =>
           !x.limits.includes('opaque_call') ||
@@ -575,13 +587,13 @@ export class Engine {
 
   private setField(id: string, name: string, value: Val): void {
     let store = this.fields.get(id);
-    if (!store) this.fields.set(id, (store = new Map()));
+    if (!store) this.fields.set(id, (store = new Map<string, Val>()));
     const old = store.get(name);
     const next = old ? merge(old, value) : value;
     if (old && signature(old) === signature(next)) return;
     store.set(name, next);
+    // calls already followed are entered again in the next pass
     this.version++;
-    this.memo.clear();
   }
 
   methods(v: Val, name: string): FnRef[] {
@@ -634,8 +646,8 @@ export class Engine {
     const next = strong || !old ? v : merge(old, v);
     if (old && signature(old) === signature(next)) return;
     this.globals.set(sym, next);
+    // calls already followed are entered again in the next pass
     this.version++;
-    this.memo.clear();
   }
 
   assignTo(target: Expr, v: Val, frame: Frame): void {
@@ -905,6 +917,11 @@ export class Engine {
       }
       case 'await':
         return this.eval(e.e, frame);
+      case 'yield': {
+        const v = this.eval(e.e, frame);
+        if (!isEmpty(v)) frame.rets.push(e.all === true ? v : { elem: v });
+        return EMPTY;
+      }
       case 'ns': {
         const all = this.globals.get(`exports:${e.file}`) ?? EMPTY;
         if (e.name === undefined) return all;
@@ -947,6 +964,16 @@ export class Engine {
   private property(e: Extract<Expr, { k: 'prop' }>, frame: Frame): Val {
     const obj = this.eval(e.obj, frame);
     const name = e.name ?? (e.key ? this.eval(e.key, frame).str : undefined);
+    // `firstName[0]`: one character of a text
+    if (
+      e.index === true &&
+      /^\d$/.test(name ?? '') &&
+      obj.t?.length &&
+      !obj.props &&
+      !obj.elem &&
+      !obj.src
+    )
+      return this.transform(obj, 'mask', 'index', e.pos);
     if (name !== undefined) return this.readProp(obj, name, e.pos, lang(frame));
     if (obj.src?.some((s) => s.list !== true) === true) {
       this.gap('dynamic_property', e.pos);
@@ -1065,8 +1092,16 @@ export class Engine {
           arg,
           entry: this.entry,
         };
-        if (handle !== undefined) this.deferred.push({ raw, handle });
-        else this.findings.push(raw);
+        if (handle !== undefined)
+          this.deferred.set(`${handle}|${pos.file}|${pos.start}|${taintKey(found)}`, {
+            raw,
+            handle,
+          });
+        else {
+          const id = `${pos.file}|${pos.start}|${what.kind}|${what.api}|${what.recipient.name}|${taintKey(found)}`;
+          const old = this.findings.get(id);
+          if (!old || old.taint.steps.length > found.steps.length) this.findings.set(id, raw);
+        }
       };
       collect(v, [], 0, new Set(), emit, this.expand, arg, this.fieldsOf);
     }
@@ -1278,6 +1313,12 @@ export class Engine {
     }
     if (this.active.has(key)) return EMPTY;
     if (depth > MAX_DEPTH) {
+      if (bound.some((b) => hasData(b))) this.gap('depth_limit', pos);
+      return EMPTY;
+    }
+    const contexts = (this.contexts.get(fn.id) ?? 0) + 1;
+    this.contexts.set(fn.id, contexts);
+    if (contexts > MAX_CONTEXTS) {
       if (bound.some((b) => hasData(b))) this.gap('depth_limit', pos);
       return EMPTY;
     }

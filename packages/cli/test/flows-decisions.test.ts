@@ -1,0 +1,121 @@
+/** Two shops of one agency, with the same file and the same field: a decision counts for one only. */
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { main, type Io } from '../src/index.js';
+
+const fixtures = fileURLToPath(new URL('../../../fixtures/dwa-sklepy/', import.meta.url));
+const FILE = 'stonekeep-flows-decisions.json';
+let dir: string;
+
+function configure(shop: string, flows: object): void {
+  writeFileSync(join(dir, shop, 'stonekeep.config.json'), JSON.stringify({ flows }));
+}
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'stonekeep-decisions-'));
+  cpSync(join(fixtures, 'wydanie-a'), join(dir, 'baza'), { recursive: true });
+  for (const shop of ['sklep-1', 'sklep-2']) {
+    cpSync(join(fixtures, 'wydanie-b'), join(dir, shop), { recursive: true });
+    configure(shop, { organization: 'agencja', project: shop });
+  }
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+async function run(...argv: string[]) {
+  let out = '';
+  let err = '';
+  const io: Io = { stdout: (t) => (out += t), stderr: (t) => (err += t), cwd: dir, env: {} };
+  return { code: await main(argv, io), out, err };
+}
+interface Report {
+  findings: {
+    id: string;
+    variant: string;
+    source: { entity: string; field: string };
+    sink: { kind: string };
+  }[];
+  decisions?: { accepted: { id: string }[]; ignored: { id: string; why: string }[] };
+}
+const report = async (shop: string): Promise<Report> =>
+  JSON.parse((await run('flows', shop, '--format', 'json')).out) as Report;
+const logOf = (r: Report) =>
+  r.findings.find((f) => f.sink.kind === 'log' && f.source.entity === 'Order') ?? {
+    id: '',
+    variant: '',
+  };
+const inAYear = new Date(Date.now() + 300 * 86_400_000).toISOString().slice(0, 10);
+const accept = (shop: string, id: string, until = inAYear) =>
+  run(
+    'flows',
+    shop,
+    '--akceptuj',
+    id,
+    '--wlasciciel',
+    'Anna Testowa',
+    '--uzasadnienie',
+    'Uzgodnione z klientem',
+    '--do',
+    until,
+  );
+
+describe('decisions about paths', () => {
+  it('accepted in shop 1, open in shop 2, also when the file is copied there', async () => {
+    const [one, two] = [logOf(await report('sklep-1')), logOf(await report('sklep-2'))];
+    expect(one.id).toMatch(/^[0-9a-f]{16}$/);
+    expect(two.id).not.toBe(one.id);
+
+    expect((await accept('sklep-1', one.id)).code).toBe(0);
+    expect((await report('sklep-1')).decisions?.accepted.map((d) => d.id)).toEqual([one.id]);
+    expect((await report('sklep-2')).decisions).toBeUndefined();
+
+    copyFileSync(join(dir, 'sklep-1', FILE), join(dir, 'sklep-2', FILE));
+    const copied = await report('sklep-2');
+    expect(copied.decisions?.accepted).toEqual([]);
+    expect(copied.decisions?.ignored).toEqual([{ id: one.id, why: 'other_scope' }]);
+    expect(logOf(copied).id).toBe(two.id);
+    expect((await run('flows', 'sklep-2')).out).toContain('innej organizacji albo innego projektu');
+  });
+
+  it('only accepted paths stop --fail-on-new', async () => {
+    const all = await report('sklep-1');
+    const args = ['flows', 'sklep-1', '--base', 'baza', '--fail-on-new'];
+    expect((await run(...args)).code).toBe(1);
+    for (const f of all.findings.slice(1)) await accept('sklep-1', f.id);
+    expect((await run(...args)).code).toBe(1);
+    await accept('sklep-1', all.findings[0]?.id ?? '');
+    expect((await run(...args)).code).toBe(0);
+    // an accepted path is still shown
+    expect((await report('sklep-1')).findings).toHaveLength(all.findings.length);
+  });
+
+  it('needs a named scope, an owner and a date in the future', async () => {
+    const { id } = logOf(await report('sklep-1'));
+    expect((await accept('sklep-1', id, '2020-01-01')).code).toBe(2);
+    expect((await run('flows', 'sklep-1', '--akceptuj', id)).code).toBe(2);
+    configure('sklep-1', {});
+    const unnamed = logOf(await report('sklep-1'));
+    const r = await accept('sklep-1', unnamed.id);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('flows.organization');
+  });
+
+  it('an expired decision does not count', async () => {
+    const { id } = logOf(await report('sklep-1'));
+    await accept('sklep-1', id);
+    const file = join(dir, 'sklep-1', FILE);
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll(inAYear, '2020-01-01'));
+    expect((await report('sklep-1')).decisions?.ignored).toEqual([{ id, why: 'expired' }]);
+  });
+
+  it('the text for the client has no files, lines or ids', async () => {
+    const { id } = logOf(await report('sklep-1'));
+    const r = await run('flows', 'sklep-1', '--format', 'klient');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Order.phone');
+    expect(r.out).toContain('do decyzji');
+    expect(r.out).not.toMatch(/src\/|\.ts|:\d+:\d+|confirmOrder/);
+    expect(r.out).not.toContain(id);
+  });
+});

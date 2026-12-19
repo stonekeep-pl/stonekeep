@@ -20,7 +20,17 @@ const CATEGORIES =
 const LABEL = new RegExp(
   String.raw`^(${CATEGORIES})\s*->\s*(log|ai|analytics|http|storage|export)\s*(?:\[([a-z, ]+)\])?$`,
 );
-const LANGUAGE = { ts: 'ts', tsx: 'ts', mts: 'ts', cts: 'ts', js: 'js', jsx: 'js', mjs: 'js', cjs: 'js', php: 'php' };
+const LANGUAGE = {
+  ts: 'ts',
+  tsx: 'ts',
+  mts: 'ts',
+  cts: 'ts',
+  js: 'js',
+  jsx: 'js',
+  mjs: 'js',
+  cjs: 'js',
+  php: 'php',
+};
 
 function* sources(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -40,12 +50,21 @@ function labelsOf(root) {
       .forEach((text, i) => {
         const m = /EXPECT(-NONE|-REVIEW|-GAP)?\b:?\s*(.*?)\s*(?:\*\/|\?>|-->)?\s*$/.exec(text);
         if (!m) return;
-        const label = { file, line: i + 1, kind: (m[1] ?? '').slice(1).toLowerCase() || 'path', paths: [] };
+        const label = {
+          file,
+          line: i + 1,
+          kind: (m[1] ?? '').slice(1).toLowerCase() || 'path',
+          paths: [],
+        };
         if (label.kind === 'path')
           for (const part of m[2].split(';')) {
             const p = LABEL.exec(part.trim());
             if (!p) throw new Error(`Cannot read the label in ${file}:${i + 1}`);
-            const tf = (p[3] ?? '').split(',').map((t) => t.trim()).filter(Boolean).sort();
+            const tf = (p[3] ?? '')
+              .split(',')
+              .map((t) => t.trim())
+              .filter(Boolean)
+              .sort();
             label.paths.push({ category: p[1], sink: p[2], tf: tf.join() });
           }
         if (label.kind === 'review') label.sink = m[2].trim();
@@ -69,17 +88,37 @@ async function measure(root) {
 }
 
 const blank = () => ({
-  positives: 0, negatives: 0, gapLabels: 0, reviewLabels: 0,
-  tp: 0, fp: 0, fn: 0, manual: 0, fnInGap: 0,
-  trueNegatives: 0, gapsFound: 0, reviewsFound: 0, findings: 0, needsReview: 0,
+  positives: 0,
+  negatives: 0,
+  gapLabels: 0,
+  reviewLabels: 0,
+  tp: 0,
+  fp: 0,
+  fn: 0,
+  manual: 0,
+  fnInGap: 0,
+  trueNegatives: 0,
+  gapsFound: 0,
+  reviewsFound: 0,
+  findings: 0,
+  needsReview: 0,
 });
-const result = { synthetic: true, note: 'Synthetic code, labels need an external review', sets: {} };
+const result = {
+  synthetic: true,
+  note: 'Synthetic code, labels need an external review',
+  sets: {},
+};
 
-for (const set of values.set ?? readdirSync(here).filter((d) => /^(dev|control-\d+)$/.test(d)).sort()) {
+for (const set of values.set ??
+  readdirSync(here)
+    .filter((d) => /^(dev|control-\d+)$/.test(d))
+    .sort()) {
   const root = join(here, set);
   const totals = { ts: blank(), js: blank(), php: blank() };
   const errors = [];
-  for (const project of readdirSync(root).filter((d) => statSync(join(root, d)).isDirectory()).sort()) {
+  for (const project of readdirSync(root)
+    .filter((d) => statSync(join(root, d)).isDirectory())
+    .sort()) {
     const dir = join(root, project);
     if (!existsSync(join(dir, 'stonekeep.config.json'))) throw new Error(`${project}: no config`);
     const labels = labelsOf(dir);
@@ -90,13 +129,21 @@ for (const set of values.set ?? readdirSync(here).filter((d) => /^(dev|control-\
       for (const at of [f.sink.location, ...f.alsoAt]) {
         const key = `${at.file}:${at.line}`;
         const tf = [...new Set(f.transformations.map((t) => t.kind))].sort().join();
-        const item = { category: f.source.category, sink: f.sink.kind, tf, review: f.certainty === 'needs_review', field: `${f.source.entity}.${f.source.field}` };
+        const item = {
+          category: f.source.category,
+          sink: f.sink.kind,
+          tf,
+          review: f.certainty === 'needs_review',
+          field: `${f.source.entity}.${f.source.field}`,
+        };
         found.set(key, [...(found.get(key) ?? []), item]);
         const t = totals[LANGUAGE[at.file.split('.').pop()]];
         t.findings++;
         if (item.review) t.needsReview++;
       }
-    const gapAt = new Set(report.coverage.gaps.flatMap((g) => g.at.map((a) => `${a.file}:${a.line}`)));
+    const gapAt = new Set(
+      report.coverage.gaps.flatMap((g) => g.at.map((a) => `${a.file}:${a.line}`)),
+    );
     const gapFiles = new Set([
       ...report.coverage.gaps.flatMap((g) => g.at.map((a) => a.file)),
       ...report.coverage.unread.map((u) => u.file),
@@ -131,7 +178,11 @@ for (const set of values.set ?? readdirSync(here).filter((d) => /^(dev|control-\
           const asked = here.some((f) => f.review && f.sink === p.sink);
           if (asked) t.manual++;
           if (gapFiles.has(label.file)) t.fnInGap++;
-          note('FN', key, `${p.category} -> ${p.sink} [${p.tf}]${asked ? ' (a question is asked)' : ''}${same.length ? ` found with [${same.map((f) => f.tf)}]` : ''}`);
+          note(
+            'FN',
+            key,
+            `${p.category} -> ${p.sink} [${p.tf}]${asked ? ' (a question is asked)' : ''}${same.length ? ` found with [${same.map((f) => f.tf)}]` : ''}`,
+          );
         }
       }
     }
@@ -144,10 +195,16 @@ for (const set of values.set ?? readdirSync(here).filter((d) => /^(dev|control-\
         const id = [f.category, f.sink, f.tf, f.review].join('|');
         if (f.review || seen.has(id)) continue;
         seen.add(id);
-        const expected = label?.kind === 'path' && label.paths.some((p) => p.category === f.category && p.sink === f.sink && p.tf === f.tf);
+        const expected =
+          label?.kind === 'path' &&
+          label.paths.some((p) => p.category === f.category && p.sink === f.sink && p.tf === f.tf);
         if (expected || label?.kind === 'review') continue;
         t.fp++;
-        note('FP', key, `${f.field} ${f.category} -> ${f.sink} [${f.tf}]${label ? '' : ' (no label)'}`);
+        note(
+          'FP',
+          key,
+          `${f.field} ${f.category} -> ${f.sink} [${f.tf}]${label ? '' : ' (no label)'}`,
+        );
       }
     }
   }
@@ -160,13 +217,35 @@ for (const set of values.set ?? readdirSync(here).filter((d) => /^(dev|control-\
     recall: rate(t.tp, t.tp + t.fn),
     reviewShare: rate(t.needsReview, t.findings),
   });
-  result.sets[set] = { ts: sum(totals.ts), js: sum(totals.js), php: sum(totals.php), all: sum(all) };
+  result.sets[set] = {
+    ts: sum(totals.ts),
+    js: sum(totals.js),
+    php: sum(totals.php),
+    all: sum(all),
+  };
   console.log(`\n${set}`);
   console.table(
     Object.fromEntries(
-      Object.entries(result.sets[set]).map(([k, t]) => [k, { pos: t.positives, neg: t.negatives, TP: t.tp, FP: t.fp, FN: t.fn, precision: t.precision, recall: t.recall, gaps: `${t.gapsFound}/${t.gapLabels}`, review: `${t.reviewsFound}/${t.reviewLabels}`, 'FN in gaps': t.fnInGap, 'asked instead': t.manual, 'review share': t.reviewShare }]),
+      Object.entries(result.sets[set]).map(([k, t]) => [
+        k,
+        {
+          pos: t.positives,
+          neg: t.negatives,
+          TP: t.tp,
+          FP: t.fp,
+          FN: t.fn,
+          precision: t.precision,
+          recall: t.recall,
+          gaps: `${t.gapsFound}/${t.gapLabels}`,
+          review: `${t.reviewsFound}/${t.reviewLabels}`,
+          'FN in gaps': t.fnInGap,
+          'asked instead': t.manual,
+          'review share': t.reviewShare,
+        },
+      ]),
     ),
   );
-  if (values.errors) for (const e of errors) console.log(`${e.kind.padEnd(6)} ${e.project}/${e.at}  ${e.text}`);
+  if (values.errors)
+    for (const e of errors) console.log(`${e.kind.padEnd(6)} ${e.project}/${e.at}  ${e.text}`);
 }
 if (values.json) writeFileSync(values.json, `${JSON.stringify(result, null, 2)}\n`);

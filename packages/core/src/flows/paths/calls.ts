@@ -114,9 +114,6 @@ const PASS_METHODS = new Set([
   'toJSON',
   'toISOString',
   'toFixed',
-  'split',
-  'match',
-  'matchAll',
   'repeat',
   'join',
 ]);
@@ -790,6 +787,11 @@ function valueMethod(
       if (args[1]?.mask === true) return eng.transform(receiver, 'mask', method, pos);
       return merge(eng.scalar(receiver, pos), args[1] ? eng.scalar(args[1], pos) : EMPTY);
   }
+  if (method === 'split' || method === 'match' || method === 'matchAll') {
+    const text = eng.scalar(receiver, pos);
+    // `split('')` gives single characters: a piece of them is a piece of the text
+    return first.str === '' || !text.t?.length ? text : { elem: text };
+  }
   if (CLEAN_METHODS.has(method)) return EMPTY;
   if (SAME_METHODS.has(method)) return receiver;
   if (PASS_METHODS.has(method)) return eng.scalar(receiver, pos);
@@ -1158,11 +1160,19 @@ export function callPhp(
     return keys.reduce((v, k) => eng.removeProp(v, k), first);
   }
   if (
-    /^(?:array_(?:values|slice|reverse|unique|flip|shift|pop|column)|reset|end|current|json_decode|maybe_unserialize|unserialize|wp_unslash|wc_clean|iterator_to_array)$/.test(
+    /^(?:array_(?:values|slice|reverse|unique|flip|shift|pop)|reset|end|current|json_decode|maybe_unserialize|unserialize|wp_unslash|wc_clean|iterator_to_array)$/.test(
       name,
     )
   )
     return /^(?:array_(?:shift|pop)|reset|end|current)$/.test(name) ? eng.element(first) : first;
+  if (name === 'explode' || name === 'preg_split' || name === 'str_split') {
+    const text = eng.scalar(name === 'str_split' ? first : second, pos);
+    return text.t?.length ? { elem: text } : EMPTY;
+  }
+  if (name === 'array_column') {
+    const row = eng.element(first);
+    return second.str === undefined ? first : { elem: eng.readProp(row, second.str, pos, 'php') };
+  }
   if (name === 'array_push') {
     const target = e.args[0]?.e;
     if (target)

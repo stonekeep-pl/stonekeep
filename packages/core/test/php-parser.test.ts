@@ -115,8 +115,13 @@ function demo_on_order($order_id) {
     if (fn?.kind !== 'function') throw new Error('fn');
     expect(fn.name).toBe('demo_on_order');
     const phoneAssign = fn.body[1];
-    if (phoneAssign?.kind !== 'expr' || phoneAssign.expr.kind !== 'assign') throw new Error('assign');
-    expect(phoneAssign.expr.value).toMatchObject({ kind: 'method_call', name: 'get_billing_phone', nullsafe: false });
+    if (phoneAssign?.kind !== 'expr' || phoneAssign.expr.kind !== 'assign')
+      throw new Error('assign');
+    expect(phoneAssign.expr.value).toMatchObject({
+      kind: 'method_call',
+      name: 'get_billing_phone',
+      nullsafe: false,
+    });
     const info = fn.body[3];
     if (info?.kind !== 'expr' || info.expr.kind !== 'method_call') throw new Error('info');
     expect(info.expr.name).toBe('info');
@@ -189,7 +194,10 @@ class Foo extends Module implements Bar, \\Baz\\Qux
     ]);
     const count = cls?.members.find((m) => m.name === 'count');
     expect(count).toMatchObject({ isStatic: true, type: 'int', visibility: 'protected' });
-    expect(cls?.members.find((m) => m.name === 'nothing')).toMatchObject({ body: null, isAbstract: true });
+    expect(cls?.members.find((m) => m.name === 'nothing')).toMatchObject({
+      body: null,
+      isAbstract: true,
+    });
   });
 
   it('reads the hook body', () => {
@@ -216,7 +224,11 @@ describe('API clients', () => {
     const chat = e.object as PhpMethodCall;
     expect(chat.name).toBe('chat');
     const client = chat.object;
-    expect(client).toMatchObject({ kind: 'static_call', name: 'client', class: { name: 'OpenAI' } });
+    expect(client).toMatchObject({
+      kind: 'static_call',
+      name: 'client',
+      class: { name: 'OpenAI' },
+    });
     const arr = e.args[0]?.value;
     if (arr?.kind !== 'array') throw new Error('arr');
     const messages = arr.items[1]?.value;
@@ -227,7 +239,9 @@ describe('API clients', () => {
     if (content?.kind !== 'interpolated') throw new Error('interp');
     expect(content.parts).toHaveLength(1);
     expect(content.parts[0]).toMatchObject({ kind: 'variable', name: 'phone' });
-    expect(slice(`<?php ${code}`, content.parts[0] as { start: number; end: number })).toBe('$phone');
+    expect(slice(`<?php ${code}`, content.parts[0] as { start: number; end: number })).toBe(
+      '$phone',
+    );
   });
 
   it('reads Guzzle', () => {
@@ -240,10 +254,19 @@ describe('API clients', () => {
   });
 
   it('keeps the host of an interpolated URL only when the prefix has it whole', () => {
-    expect(expr('"https://api.example.com/v1/{$id}"')).toMatchObject({ kind: 'interpolated', host: 'api.example.com' });
+    expect(expr('"https://api.example.com/v1/{$id}"')).toMatchObject({
+      kind: 'interpolated',
+      host: 'api.example.com',
+    });
     expect(expr('"https://{$host}/v1"')).toMatchObject({ kind: 'interpolated', host: undefined });
-    expect(expr('"https://api.exa{$x}.com/v1"')).toMatchObject({ kind: 'interpolated', host: undefined });
-    expect(expr('"http://localhost:{$port}/x"')).toMatchObject({ kind: 'interpolated', host: 'localhost' });
+    expect(expr('"https://api.exa{$x}.com/v1"')).toMatchObject({
+      kind: 'interpolated',
+      host: undefined,
+    });
+    expect(expr('"http://localhost:{$port}/x"')).toMatchObject({
+      kind: 'interpolated',
+      host: 'localhost',
+    });
   });
 });
 
@@ -280,12 +303,26 @@ describe('strings', () => {
     const e = expr('"a $v b $o->p c $arr[key] d $arr[0] e $arr[$i] f {$x->y()} g ${name}"');
     if (e.kind !== 'interpolated') throw new Error('interp');
     expect(e.parts.map((p) => p.kind)).toEqual([
-      'variable', 'property', 'index', 'index', 'index', 'method_call', 'variable',
+      'variable',
+      'property',
+      'index',
+      'index',
+      'index',
+      'method_call',
+      'variable',
     ]);
     expect(e.partSpans).toHaveLength(e.parts.length);
     const src = '"a $v b $o->p c $arr[key] d $arr[0] e $arr[$i] f {$x->y()} g ${name}"';
     const spans = (e.partSpans ?? []).map((s) => src.slice(s.start - 6, s.end - 6));
-    expect(spans).toEqual(['$v', '$o->p', '$arr[key]', '$arr[0]', '$arr[$i]', '{$x->y()}', '${name}']);
+    expect(spans).toEqual([
+      '$v',
+      '$o->p',
+      '$arr[key]',
+      '$arr[0]',
+      '$arr[$i]',
+      '{$x->y()}',
+      '${name}',
+    ]);
     const idx = e.parts[2];
     if (idx?.kind !== 'index') throw new Error('idx');
     expect(idx.index).toMatchObject({ kind: 'string', value: 'key' });
@@ -383,7 +420,12 @@ $s = Foo::bar(...);
 `);
     expect(f.skipped).toEqual([]);
     const en = f.body[0] as PhpClass;
-    expect(en).toMatchObject({ kind: 'class', classKind: 'enum', name: 'Status', implements: ['HasLabel'] });
+    expect(en).toMatchObject({
+      kind: 'class',
+      classKind: 'enum',
+      name: 'Status',
+      implements: ['HasLabel'],
+    });
     expect(en.members.map((m) => m.member)).toEqual(['case', 'case', 'const', 'method']);
     const ret = en.members[3]?.body?.[0];
     if (ret?.kind !== 'return' || ret.expr?.kind !== 'match') throw new Error('match');
@@ -391,10 +433,24 @@ $s = Foo::bar(...);
     expect(ret.expr.arms[0]?.conditions).toHaveLength(2);
     expect(ret.expr.arms[1]?.conditions).toBeNull();
     const call = (f.body[1] as { expr: { value: PhpCall } }).expr.value;
-    expect(call.args.map((a: PhpArg) => [a.name, a.spread])).toEqual([['a', false], ['b', false], [undefined, true]]);
-    expect((f.body[2] as { expr: { value: PhpCall } }).expr.value).toMatchObject({ kind: 'call', firstClass: true, args: [] });
-    expect((f.body[3] as { expr: { value: PhpMethodCall } }).expr.value).toMatchObject({ kind: 'method_call', firstClass: true });
-    expect((f.body[4] as { expr: { value: object } }).expr.value).toMatchObject({ kind: 'static_call', firstClass: true });
+    expect(call.args.map((a: PhpArg) => [a.name, a.spread])).toEqual([
+      ['a', false],
+      ['b', false],
+      [undefined, true],
+    ]);
+    expect((f.body[2] as { expr: { value: PhpCall } }).expr.value).toMatchObject({
+      kind: 'call',
+      firstClass: true,
+      args: [],
+    });
+    expect((f.body[3] as { expr: { value: PhpMethodCall } }).expr.value).toMatchObject({
+      kind: 'method_call',
+      firstClass: true,
+    });
+    expect((f.body[4] as { expr: { value: object } }).expr.value).toMatchObject({
+      kind: 'static_call',
+      firstClass: true,
+    });
   });
 
   it('reads nullsafe, destructuring and static/global/unset', () => {
@@ -410,7 +466,10 @@ unset($a, $b['k']);
 `);
     expect(f.skipped).toEqual([]);
     const [s1, s2, s3, s4, s5, s6, s7, s8] = f.body;
-    expect(((s1 as { expr: { value: PhpExpr } }).expr.value)).toMatchObject({ kind: 'method_call', nullsafe: true });
+    expect((s1 as { expr: { value: PhpExpr } }).expr.value).toMatchObject({
+      kind: 'method_call',
+      nullsafe: true,
+    });
     const t2 = (s2 as { expr: { target: PhpExpr } }).expr.target;
     expect(t2.kind).toBe('array');
     const t3 = (s3 as { expr: { target: PhpExpr } }).expr.target;
@@ -440,7 +499,10 @@ echo 1;
     expect(kinds).toEqual(['try', 'switch', 'do_while', 'for', 'break', 'break', 'echo']);
     const t = f.body[0];
     if (t?.kind !== 'try') throw new Error('try');
-    expect(t.catches.map((c) => [c.types, c.variable])).toEqual([[['A', 'B'], 'e'], [['C'], null]]);
+    expect(t.catches.map((c) => [c.types, c.variable])).toEqual([
+      [['A', 'B'], 'e'],
+      [['C'], null],
+    ]);
     expect(t.finally).not.toBeNull();
   });
 
@@ -473,36 +535,57 @@ namespace C { class K {} }
       kind: 'new',
       anonymousClass: { name: '', extends: ['Base'] },
     });
-    expect(expr('static function () { return 1; }')).toMatchObject({ kind: 'closure', isStatic: true });
+    expect(expr('static function () { return 1; }')).toMatchObject({
+      kind: 'closure',
+      isStatic: true,
+    });
     expect(expr('fn($x) => $x * 2')).toMatchObject({ kind: 'closure', arrow: true });
     expect(expr('isset($a, $b[1])')).toMatchObject({ kind: 'isset' });
     expect(expr('empty($a)')).toMatchObject({ kind: 'empty' });
     expect(expr('(string) $a')).toMatchObject({ kind: 'cast', type: 'string' });
     expect(expr('(INTEGER)$a')).toMatchObject({ kind: 'cast', type: 'int' });
     expect(expr('@file_get_contents($u)')).toMatchObject({ kind: 'unary', op: '@' });
-    expect(expr('include_once __DIR__ . "/a.php"')).toMatchObject({ kind: 'unary', op: 'include_once' });
-    expect(expr('clone $a->b')).toMatchObject({ kind: 'unary', op: 'clone', expr: { kind: 'property' } });
+    expect(expr('include_once __DIR__ . "/a.php"')).toMatchObject({
+      kind: 'unary',
+      op: 'include_once',
+    });
+    expect(expr('clone $a->b')).toMatchObject({
+      kind: 'unary',
+      op: 'clone',
+      expr: { kind: 'property' },
+    });
     expect(expr('$a ?: $b')).toMatchObject({ kind: 'ternary', then: null });
     expect(expr('print "x"')).toMatchObject({ kind: 'unary', op: 'print' });
     expect(expr('$x++')).toMatchObject({ kind: 'unary', op: '++', prefix: false });
     expect(expr('--$x')).toMatchObject({ kind: 'unary', op: '--', prefix: true });
     expect(expr('exit(1)')).toMatchObject({ kind: 'call', callee: { name: 'exit' } });
     expect(expr('die')).toMatchObject({ kind: 'call', callee: { name: 'die' }, args: [] });
-    expect(expr('$a instanceof \\Foo\\Bar')).toMatchObject({ kind: 'instanceof', class: { name: 'Foo\\Bar' } });
+    expect(expr('$a instanceof \\Foo\\Bar')).toMatchObject({
+      kind: 'instanceof',
+      class: { name: 'Foo\\Bar' },
+    });
     expect(expr('$$name')).toMatchObject({ kind: 'variable_variable' });
     expect(expr('${$a . "b"}')).toMatchObject({ kind: 'variable_variable' });
     expect(expr('$o->$m()')).toMatchObject({ kind: 'method_call', name: null });
     expect(expr('$o->{$n}')).toMatchObject({ kind: 'property', name: null });
     expect(expr('Foo::$bar')).toMatchObject({ kind: 'static_property', name: 'bar' });
-    expect(expr('static::make()')).toMatchObject({ kind: 'static_call', class: { name: 'static' } });
+    expect(expr('static::make()')).toMatchObject({
+      kind: 'static_call',
+      class: { name: 'static' },
+    });
     expect(expr('Foo::class')).toMatchObject({ kind: 'class_const', name: 'class' });
     expect(expr('\\strlen($a)')).toMatchObject({ kind: 'call', callee: { name: 'strlen' } });
     expect(expr('$f = &$g')).toMatchObject({ kind: 'assign', byRef: true });
     expect(expr('1_000 + 0x1F + 0b11 + 0o17 + 1.5e3 + .5')).toMatchObject({ kind: 'binary' });
-    expect(expr('function &() use (&$a, $b): ?int { yield 1; yield $k => $v; yield from f(); }')).toMatchObject({
+    expect(
+      expr('function &() use (&$a, $b): ?int { yield 1; yield $k => $v; yield from f(); }'),
+    ).toMatchObject({
       kind: 'closure',
       byRefReturn: true,
-      uses: [{ name: 'a', byRef: true }, { name: 'b', byRef: false }],
+      uses: [
+        { name: 'a', byRef: true },
+        { name: 'b', byRef: false },
+      ],
     });
   });
 
@@ -534,7 +617,11 @@ namespace C { class K {} }
 describe('precedence and associativity', () => {
   it('binds + tighter than . (PHP 8)', () => {
     const e = expr('$a . $b + $c') as PhpBinary;
-    expect(e).toMatchObject({ op: '.', left: { kind: 'variable', name: 'a' }, right: { kind: 'binary', op: '+' } });
+    expect(e).toMatchObject({
+      op: '.',
+      left: { kind: 'variable', name: 'a' },
+      right: { kind: 'binary', op: '+' },
+    });
   });
 
   it('binds << tighter than . and * tighter than +', () => {
@@ -554,22 +641,46 @@ describe('precedence and associativity', () => {
   });
 
   it('binds ** tighter than unary minus', () => {
-    expect(expr('-2 ** 2')).toMatchObject({ kind: 'unary', op: '-', expr: { kind: 'binary', op: '**' } });
-    expect(expr('2 ** -1')).toMatchObject({ kind: 'binary', op: '**', right: { kind: 'unary', op: '-' } });
+    expect(expr('-2 ** 2')).toMatchObject({
+      kind: 'unary',
+      op: '-',
+      expr: { kind: 'binary', op: '**' },
+    });
+    expect(expr('2 ** -1')).toMatchObject({
+      kind: 'binary',
+      op: '**',
+      right: { kind: 'unary', op: '-' },
+    });
   });
 
   it('parses assignment inside expressions', () => {
-    expect(expr('$a && $b = 5')).toMatchObject({ kind: 'binary', op: '&&', right: { kind: 'assign' } });
+    expect(expr('$a && $b = 5')).toMatchObject({
+      kind: 'binary',
+      op: '&&',
+      right: { kind: 'assign' },
+    });
     expect(expr('!$a = foo()')).toMatchObject({ kind: 'unary', op: '!', expr: { kind: 'assign' } });
     expect(expr('$a = $b = 3')).toMatchObject({ kind: 'assign', value: { kind: 'assign' } });
-    expect(expr('$a = $b and $c')).toMatchObject({ kind: 'binary', op: 'and', left: { kind: 'assign' } });
+    expect(expr('$a = $b and $c')).toMatchObject({
+      kind: 'binary',
+      op: 'and',
+      left: { kind: 'assign' },
+    });
     expect(expr('$a = $b ? $c : $d')).toMatchObject({ kind: 'assign', value: { kind: 'ternary' } });
-    expect(expr('$a .= "x" . $b')).toMatchObject({ kind: 'assign', op: '.=', value: { kind: 'binary' } });
+    expect(expr('$a .= "x" . $b')).toMatchObject({
+      kind: 'assign',
+      op: '.=',
+      value: { kind: 'binary' },
+    });
     expect(expr('$a ??= []')).toMatchObject({ kind: 'assign', op: '??=' });
   });
 
   it('applies ! below instanceof', () => {
-    expect(expr('!$a instanceof B')).toMatchObject({ kind: 'unary', op: '!', expr: { kind: 'instanceof' } });
+    expect(expr('!$a instanceof B')).toMatchObject({
+      kind: 'unary',
+      op: '!',
+      expr: { kind: 'instanceof' },
+    });
   });
 
   it('orders comparison, equality, logical and ternary', () => {
@@ -619,7 +730,9 @@ $m = $obj?->method($a)->other();
     const mc = arr.items[0]?.value as PhpMethodCall;
     expect(text(mc.nameSpan)).toBe('get_billing_phone');
     expect(text(mc)).toBe('$order->get_billing_phone()');
-    expect(text(arr)).toBe("['phone' => $order->get_billing_phone(), 'n' => 1, ...$more, 'k' => &$ref]");
+    expect(text(arr)).toBe(
+      "['phone' => $order->get_billing_phone(), 'n' => 1, ...$more, 'k' => &$ref]",
+    );
   });
 
   it('includes parentheses in the span of the expression they open', () => {
@@ -657,7 +770,10 @@ $m = $obj?->method($a)->other();
     const t = "<?php $a = ['zażółć 😀' => $x, 'k' => $y];";
     const f3 = parsePhp(t);
     const st = f3.body[0] as { expr: { value: { items: { start: number; end: number }[] } } };
-    expect(st.expr.value.items.map((i) => t.slice(i.start, i.end))).toEqual(["'zażółć 😀' => $x", "'k' => $y"]);
+    expect(st.expr.value.items.map((i) => t.slice(i.start, i.end))).toEqual([
+      "'zażółć 😀' => $x",
+      "'k' => $y",
+    ]);
   });
 });
 
@@ -752,9 +868,13 @@ function f() {
     for (const code of inputs) {
       try {
         const f = parsePhp(code);
-        const dump = JSON.stringify(f.skipped) + JSON.stringify(f.body.filter((s) => s.kind === 'unknown_stmt'));
+        const dump =
+          JSON.stringify(f.skipped) +
+          JSON.stringify(f.body.filter((s) => s.kind === 'unknown_stmt'));
         expect(dump).not.toContain(secret);
-        const collect = JSON.stringify(f.body, (k, v: unknown) => (k === 'reason' ? v : typeof v === 'object' ? v : undefined));
+        const collect = JSON.stringify(f.body, (k, v: unknown) =>
+          k === 'reason' ? v : typeof v === 'object' ? v : undefined,
+        );
         expect(collect).not.toContain(secret);
       } catch (e) {
         expect(e).toBeInstanceOf(PhpSyntaxError);
@@ -770,7 +890,10 @@ function f() {
     expect(f.body).toHaveLength(2);
     expect(f.skipped.map((s) => s.reason)).toEqual(['interpolation_syntax']);
     const a = f.body[0] as { expr: { value: { parts: PhpExpr[] } } };
-    expect(a.expr.value.parts[0]).toMatchObject({ kind: 'unknown', reason: 'interpolation_syntax' });
+    expect(a.expr.value.parts[0]).toMatchObject({
+      kind: 'unknown',
+      reason: 'interpolation_syntax',
+    });
   });
 });
 

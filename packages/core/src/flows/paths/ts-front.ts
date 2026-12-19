@@ -77,7 +77,7 @@ const WRAPPER_TYPES = new Set([
 const MAX_TYPE_DEPTH = 6;
 const LIST_TYPES = new Set(['Array', 'ReadonlyArray', 'Set', 'Iterable']);
 
-export const IDENTIFIER_LIKE = /^[\p{L}_$][\p{L}\p{N}_$.:\-]{0,79}$/u;
+export const IDENTIFIER_LIKE = /^[\p{L}_$][\p{L}\p{N}_$.:-]{0,79}$/u;
 const URL_HOST = /^https?:\/\/([a-z0-9.-]+)(?=$|[/:?#])/i;
 const MASK_TEXT =
   /^(?=.*[*•xX#])[*•xX#.\s-]+$|\*{2,}|•{2,}|^\[?(?:redacted|masked|hidden|ukryt[eoy])\]?$/i;
@@ -86,7 +86,7 @@ export function literalFacts(text: string): { str?: string; host?: string; mask?
   const host = URL_HOST.exec(text)?.[1]?.toLowerCase();
   if (host !== undefined) return { host };
   const out: { str?: string; host?: string; mask?: boolean } = {};
-  if (IDENTIFIER_LIKE.test(text)) out.str = text;
+  if (text === '' || IDENTIFIER_LIKE.test(text)) out.str = text;
   if (MASK_TEXT.test(text)) out.mask = true;
   return out;
 }
@@ -688,17 +688,41 @@ class FileLowering {
       for (const t of type.types) this.typeHint(t, set, depth + 1, alias);
       return;
     }
-    if (ts.isParenthesizedTypeNode(type)) return this.typeHint(type.type, set, depth);
-    if (ts.isTypeOperatorNode(type)) return this.typeHint(type.type, set, depth);
+    if (ts.isParenthesizedTypeNode(type)) {
+      this.typeHint(type.type, set, depth);
+      return;
+    }
+    if (ts.isTypeOperatorNode(type)) {
+      this.typeHint(type.type, set, depth);
+      return;
+    }
     const list = (hint: ParamHint): void =>
       set(hint.k === 'entity' || hint.k === 'shape' ? { ...hint, list: true } : hint);
-    if (ts.isArrayTypeNode(type)) return this.typeHint(type.elementType, list, depth + 1);
-    if (ts.isTypeLiteralNode(type)) return this.objectHint(alias, type.members, set, depth);
+    if (ts.isArrayTypeNode(type)) {
+      this.typeHint(type.elementType, list, depth + 1);
+      return;
+    }
+    if (ts.isTypeLiteralNode(type)) {
+      this.objectHint(alias, type.members, set, depth);
+      return;
+    }
+    if (ts.isImportTypeNode(type)) {
+      const q = type.qualifier;
+      const last = q && (ts.isIdentifier(q) ? q.text : q.right.text);
+      if (last !== undefined && REQUEST_TYPES.has(last)) set({ k: 'request', framework: last });
+      return;
+    }
     if (!ts.isTypeReferenceNode(type)) return;
     const name = ts.isIdentifier(type.typeName) ? type.typeName.text : type.typeName.right.text;
     const first = type.typeArguments?.[0];
-    if (WRAPPER_TYPES.has(name)) return this.typeHint(first, set, depth + 1);
-    if (LIST_TYPES.has(name)) return this.typeHint(first, list, depth + 1);
+    if (WRAPPER_TYPES.has(name)) {
+      this.typeHint(first, set, depth + 1);
+      return;
+    }
+    if (LIST_TYPES.has(name)) {
+      this.typeHint(first, list, depth + 1);
+      return;
+    }
     if (name === 'Repository' || name === 'EntityRepository') {
       this.typeHint(
         first,
@@ -709,8 +733,14 @@ class FileLowering {
       );
       return;
     }
-    if (REQUEST_TYPES.has(name)) return set({ k: 'request', framework: name });
-    if (name === 'FormData') return set({ k: 'request_body' });
+    if (REQUEST_TYPES.has(name)) {
+      set({ k: 'request', framework: name });
+      return;
+    }
+    if (name === 'FormData') {
+      set({ k: 'request_body' });
+      return;
+    }
     if ((name === 'Pick' || name === 'Omit') && first) return; // the fields left are a question
     if (!ts.isIdentifier(type.typeName)) return;
     this.namedType(type.typeName, name, set, depth);
@@ -734,8 +764,10 @@ class FileLowering {
         from.module === '@prisma/client' ||
         from.module.startsWith('@prisma/client/') ||
         from.module.includes('generated');
-      if (entity !== undefined && (allowed ?? usual))
-        return set({ k: 'entity', entity, basis: 'type_annotation' });
+      if (entity !== undefined && (allowed ?? usual)) {
+        set({ k: 'entity', entity, basis: 'type_annotation' });
+        return;
+      }
       if (allowed === false) return;
       if (from.target !== undefined) {
         this.pendingHints.push({ file: from.target, name: typeName, set, depth });
@@ -754,7 +786,10 @@ class FileLowering {
         set({ k: 'lib', pkg: from.module, path: [from.name, 'new'] });
       return;
     }
-    if (entity !== undefined) return set({ k: 'entity', entity, basis: 'type_annotation' });
+    if (entity !== undefined) {
+      set({ k: 'entity', entity, basis: 'type_annotation' });
+      return;
+    }
     const decl = this.checker.getSymbolAtLocation(id)?.declarations?.[0];
     if (!decl) return;
     if (ts.isClassDeclaration(decl)) {
@@ -792,14 +827,13 @@ class FileLowering {
       e,
       hint: { k: 'shape', name: '', fields: [], props: {} },
     };
-    let known = false;
-    let later = false;
+    const unresolved = this.pendingHints.length;
+    const found: ParamHint[] = [];
     this.typeHint(type, (hint) => {
       typed.hint = hint;
-      known = true;
+      found.push(hint);
     });
-    later = this.pendingHints.length > 0;
-    return known || later ? typed : e;
+    return found.length > 0 || this.pendingHints.length > unresolved ? typed : e;
   }
 
   // ---------------------------------------------------------------- functions
@@ -1369,15 +1403,23 @@ class FileLowering {
     if (ts.isClassExpression(node)) return { k: 'class', pos, cls: this.lowerClass(node) };
     if (ts.isTaggedTemplateExpression(node)) {
       const spans = ts.isTemplateExpression(node.template) ? node.template.templateSpans : [];
-      return {
+      const call: Expr = {
         k: 'call',
         pos,
         callee: this.expr(node.tag),
         args: spans.map((s) => ({ e: this.expr(s.expression), pos: this.pos(s.expression) })),
       };
+      return this.queryResult(call, node);
     }
     if (ts.isYieldExpression(node))
-      return node.expression ? this.expr(node.expression) : { k: 'lit', pos };
+      return node.expression
+        ? {
+            k: 'yield',
+            pos,
+            e: this.expr(node.expression),
+            all: node.asteriskToken !== undefined || undefined,
+          }
+        : { k: 'lit', pos };
     if (ts.isSpreadElement(node)) return this.expr(node.expression);
     if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node))
       return { k: 'bool', pos, parts: this.jsx(node) };
@@ -1418,7 +1460,18 @@ class FileLowering {
       const cls = this.options.program.classes.get(this.classes[this.classes.length - 1] ?? '');
       return { k: 'call', pos, callee: { k: 'super', pos, cls: cls?.id ?? '' }, args };
     }
-    return { k: 'call', pos, callee: this.expr(callee), args };
+    return this.queryResult({ k: 'call', pos, callee: this.expr(callee), args }, node);
+  }
+
+  /** `db.$queryRaw<Order[]>`…``: the SQL is not read, but the code says what comes back. */
+  private queryResult(call: Expr, node: ts.CallExpression | ts.TaggedTemplateExpression): Expr {
+    if (call.k !== 'call' || node.typeArguments?.length !== 1) return call;
+    const name = call.callee.k === 'prop' ? (call.callee.name ?? '') : '';
+    return /^\$?(?:queryRaw(?:Unsafe)?|query|any|one|many|oneOrNone|manyOrNone|all|get|first)$/.test(
+      name,
+    )
+      ? this.withType(call, node.typeArguments[0])
+      : call;
   }
 
   private property(p: ts.ObjectLiteralElementLike): ObjProp[] {

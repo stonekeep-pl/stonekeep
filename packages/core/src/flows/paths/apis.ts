@@ -498,8 +498,6 @@ export const PHP_PASS = new Set([
   'current',
   'array_shift',
   'array_pop',
-  'explode',
-  'str_split',
   'nl2br',
   'wpautop',
   'number_format',

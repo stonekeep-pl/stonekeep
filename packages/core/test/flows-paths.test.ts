@@ -1,0 +1,186 @@
+/**
+ * What the analysis has to get right about shops on WooCommerce and PrestaShop, and what it must admit
+ * it cannot see. The code under test is written here and only read as text, never run.
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { analysePaths, comparePaths, resolveConfig, type PathReport } from '../src/index.js';
+
+let root: string;
+beforeEach(() => (root = mkdtempSync(join(tmpdir(), 'stonekeep-paths-'))));
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+function analyse(files: Record<string, string>, folder = 'app'): Promise<PathReport> {
+  const dir = join(root, folder);
+  rmSync(dir, { recursive: true, force: true });
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+  const { ruleSet } = resolveConfig(dir, {});
+  const config = {
+    organization: 'agencja',
+    project: 'sklep',
+    targets: { KURIER_URL: { name: 'kurier', kind: 'external_service' as const } },
+  };
+  return analysePaths({ root: dir, config, map: { version: 1, fields: [] }, ruleSet });
+}
+
+const lines = (r: PathReport): string[] =>
+  r.findings
+    .map((f) => {
+      const how = f.transformations.map((t) => t.kind).join('+');
+      return `${f.sink.location.line} ${f.source.field} -> ${f.sink.recipient.name}${how && ` [${how}]`}`;
+    })
+    .sort((a, b) => parseInt(a) - parseInt(b));
+const gaps = (r: PathReport): Record<string, number> =>
+  Object.fromEntries(r.coverage.gaps.map((g) => [g.code, g.count]));
+
+describe('WooCommerce', () => {
+  it('follows an order from the hook to the log, the courier and the AI service', async () => {
+    const r = await analyse({
+      'wtyczka.php': `<?php
+add_action('woocommerce_payment_complete', 'agencja_oplacone');
+function agencja_oplacone($order_id) {
+    $order = wc_get_order($order_id);
+    wc_get_logger()->info('Zamówienie ' . $order->get_order_number());
+    wc_get_logger()->info('Telefon ' . $order->get_billing_phone());
+    wp_remote_post(KURIER_URL, ['body' => wp_json_encode(agencja_paczka($order))]);
+    $client = OpenAI::client(getenv('OPENAI_API_KEY'));
+    $client->chat()->create(['model' => 'm', 'messages' => [
+        ['role' => 'user', 'content' => 'Napisz do ' . $order->get_billing_first_name()]]]);
+    error_log('konto ' . hash('sha256', $order->get_billing_email()));
+}
+function agencja_paczka(WC_Order $order) {
+    return ['nr' => $order->get_order_number(), 'miasto' => $order->get_shipping_city()];
+}
+`,
+    });
+    expect(lines(r)).toEqual(
+      [
+        '6 phone -> wc_logger',
+        '7 city -> kurier',
+        '9 first_name -> openai',
+        '11 email -> error_log [hash]',
+      ].map((x) => expect.stringMatching(pattern(x)) as string),
+    );
+    expect(r.coverage.unread).toEqual([]);
+  });
+});
+
+/** `6 phone -> x` also fits `6 billing_phone -> x`; the recipient of a log is its API. */
+const pattern = (x: string): RegExp => {
+  const [line, field, , to, how] = x.split(' ');
+  const recipient = to === 'wc_logger' ? '.*' : to;
+  return new RegExp(
+    `^${line} \\S*${field} -> ${recipient}${how ? ` \\${how.slice(0, -1)}\\]` : ''}$`,
+  );
+};
+
+describe('PrestaShop', () => {
+  it('follows hook parameters and the address loaded by id', async () => {
+    const r = await analyse({
+      'modules/agencja/agencja.php': `<?php
+class Agencja extends Module {
+    public function hookActionValidateOrder($params) {
+        $order = $params['order'];
+        $address = new Address((int) $order->id_address_delivery);
+        PrestaShopLogger::addLog('Zamówienie ' . $order->reference);
+        PrestaShopLogger::addLog('Telefon ' . $address->phone_mobile);
+        $ch = curl_init(KURIER_URL);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query(['mail' => $params['customer']->email]));
+        curl_exec($ch);
+    }
+}
+`,
+    });
+    expect(r.findings.map((f) => [f.source.field, f.sink.kind, f.sink.recipient.name])).toEqual(
+      expect.arrayContaining([
+        ['phone_mobile', 'log', expect.any(String)],
+        ['email', 'http', 'kurier'],
+      ]),
+    );
+    expect(r.findings).toHaveLength(2);
+  });
+});
+
+describe('the end of the provable chain', () => {
+  it('counts what it could not follow instead of leaving it out', async () => {
+    const r = await analyse({
+      'a.js': `export function f(user, key) { console.log(user[key]); eval('1'); }\n`,
+      'b.php': `<?php\nfunction g($o, $name) { error_log($o->$name); call_user_func($name, $o); }\n`,
+      'c.py': 'print(1)\n',
+      'zle.ts': 'export const = ;\n',
+    });
+    expect(gaps(r)).toMatchObject({ eval: 1 });
+    expect(gaps(r).dynamic_property).toBeGreaterThanOrEqual(2);
+    expect(gaps(r).dynamic_call).toBeGreaterThanOrEqual(1);
+    expect(r.coverage.unread).toEqual([{ file: 'zle.ts', reason: 'syntax' }]);
+    expect(r.coverage.unsupported).toEqual([{ extension: '.py', files: 1 }]);
+  });
+
+  it('tells masking, hashing and deletion apart', async () => {
+    const r = await analyse({
+      'a.ts': `import { createHash } from 'node:crypto';
+export interface Klient { telefon: string; email: string; pesel: string }
+export function zapisz(k: Klient): void {
+  console.log(k.telefon.slice(-3));
+  console.log(createHash('sha256').update(k.email).digest('hex'));
+  const { pesel, ...reszta } = k;
+  console.log(Object.keys(reszta).length, typeof pesel);
+  console.log(k.pesel);
+}
+`,
+    });
+    expect(lines(r)).toEqual([
+      '4 telefon -> console [mask]',
+      '5 email -> console [hash]',
+      '8 pesel -> console',
+    ]);
+  });
+});
+
+describe('comparison of versions', () => {
+  const code = (body: string): string =>
+    `export interface Klient { telefon: string; email: string }\nexport function zapisz(k: Klient): void {\n${body}\n}\n`;
+
+  it('moved and renamed code is unchanged, a removed mask is a change', async () => {
+    const base = await analyse(
+      { 'stary.ts': code('  console.log(k.telefon.slice(-3));\n  console.log(k.email);') },
+      'a',
+    );
+    const moved = await analyse(
+      {
+        'src/nowy.ts': `// przeniesione\n\n${code('  const t = k.telefon;\n  console.log(t);\n  console.log(k.email);').replace('zapisz', 'zapiszKlienta')}`,
+      },
+      'b',
+    );
+    const email = moved.findings.find((f) => f.source.field === 'email');
+    const phone = moved.findings.find((f) => f.source.field === 'telefon');
+    const c = comparePaths(base, moved, 'a');
+    expect(c.new).toEqual([]);
+    expect(c.removed).toEqual([]);
+    expect(c.unchanged).toEqual([email?.id]);
+    expect(c.changed).toEqual([{ id: phone?.id, before: [['mask']], after: [[]] }]);
+  });
+});
+
+describe('privacy of the result', () => {
+  it('holds no value, secret, address or source text', async () => {
+    const r = await analyse({
+      'a.ts': `const TOKEN = 'sk-CANARY-1';
+const URL = 'https://user:CANARY-2@canary.example.test/x?k=CANARY-3';
+export interface Klient { telefon: string }
+export async function f(k: Klient) {
+  await fetch(URL, { method: 'POST', headers: { authorization: TOKEN }, body: \`CANARY-4 \${k.telefon}\` });
+  await fetch('https://canary.example.test/' + k.telefon);
+}
+`,
+      'b.php': `<?php\n$haslo = 'CANARY-5';\nerror_log('CANARY-6 ' . $_POST['telefon'] . $haslo);\n`,
+    });
+    expect(r.findings.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(r)).not.toMatch(/canary/i);
+  });
+});

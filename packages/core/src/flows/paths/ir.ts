@@ -82,6 +82,8 @@ export type Expr =
   | { k: 'assign'; pos: Pos; target: Expr; value: Expr; op: string }
   | { k: 'seq'; pos: Pos; exprs: Expr[] }
   | { k: 'await'; pos: Pos; e: Expr }
+  /** A generator gives its values one by one. `all`: `yield*`, `yield from`. */
+  | { k: 'yield'; pos: Pos; e: Expr; all?: boolean | undefined }
   /** What another file of the project exports. Without `name`: all of it. */
   | { k: 'ns'; pos: Pos; file: string; name?: string | undefined; local?: string | undefined }
   /** A value with a declared type, used when nothing else is known of it. */

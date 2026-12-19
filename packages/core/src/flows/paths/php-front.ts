@@ -179,6 +179,10 @@ class FileLowering {
     return alias === undefined ? name : [alias, ...rest].join('\\');
   }
 
+  private className(): string | undefined {
+    return this.cls === undefined ? undefined : this.program.classes.get(this.cls)?.name;
+  }
+
   private classExpr(x: PhpExpr): Expr {
     if (x.kind !== 'name') return this.expr(x);
     const pos = this.pos(x);
@@ -583,6 +587,7 @@ class FileLowering {
       case 'const':
         if (/^(?:null|true|false)$/i.test(x.name))
           return { k: 'lit', pos, nullish: x.name.toLowerCase() === 'null' || undefined };
+        if (x.name.toUpperCase() === '__CLASS__') return { k: 'lit', pos, str: this.className() };
         return { k: 'global', pos, name: x.name };
       case 'array':
         return this.array(x, pos);
@@ -598,7 +603,16 @@ class FileLowering {
         return { k: 'prop', pos, obj: this.classExpr(x.class), name: x.name };
       case 'class_const':
         if (x.name === 'class')
-          return { k: 'lit', pos, str: x.class.kind === 'name' ? short(x.class.name) : undefined };
+          return {
+            k: 'lit',
+            pos,
+            str:
+              x.class.kind !== 'name'
+                ? undefined
+                : /^(?:self|static)$/i.test(x.class.name)
+                  ? this.className()
+                  : short(x.class.name),
+          };
         return { k: 'prop', pos, obj: this.classExpr(x.class), name: x.name };
       case 'index': {
         const key = this.keyText(x.index);
@@ -660,6 +674,8 @@ class FileLowering {
         return this.binary(x, pos);
       case 'unary': {
         const e = this.expr(x.expr);
+        if (x.op === 'yield' || x.op === 'yield from')
+          return { k: 'yield', pos, e, all: x.op === 'yield from' || undefined };
         if (x.op === '!') return { k: 'bool', pos, parts: [e] };
         if (x.op === '-' && e.k === 'lit' && e.num !== undefined)
           return { k: 'lit', pos, num: -e.num };

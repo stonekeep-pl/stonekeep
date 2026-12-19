@@ -233,7 +233,7 @@ export function compact(v: Val): Val {
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v))
     if (x !== undefined && !(Array.isArray(x) && x.length === 0)) out[k] = x;
-  return out as Val;
+  return out;
 }
 
 /** A step for the whole value. */

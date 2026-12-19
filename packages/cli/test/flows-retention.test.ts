@@ -22,14 +22,38 @@ async function run(...argv: string[]) {
 describe('stonekeep flows', () => {
   beforeEach(() => cpSync(join(fixtures, 'flows/app'), dir, { recursive: true }));
 
-  it('asks questions and never repeats values, URLs or source text', async () => {
+  it('follows the same fixture across files and never repeats values, URLs or source text', async () => {
     const text = await run('flows');
-    expect(text.code).toBe(2); // the fixture holds a file with a syntax error
+    expect(text.code).toBe(2);
     expect(text.err).toContain('not analysed');
     const json = await run('flows', '--json');
+    const report = JSON.parse(json.out) as {
+      version: number;
+      findings: { certainty: string; alsoAt?: unknown[] }[];
+    };
+    expect(report.version).toBe(2);
+    // one finding is one field and one recipient; every place in the code is still listed
+    const places = report.findings.reduce((n, f) => n + 1 + (f.alsoAt?.length ?? 0), 0);
+    expect(places).toBeGreaterThan(10);
+    const sarif = await run('flows', '--format', 'sarif');
+    const log = JSON.parse(sarif.out) as { version: string; runs: { results: unknown[] }[] };
+    expect(log.version).toBe('2.1.0');
+    expect(log.runs[0]?.results).toHaveLength(report.findings.length);
+    const client = await run('flows', '--format', 'klient');
+    for (const r of [text, json, sarif, client]) {
+      expect(r.out + r.err).not.toMatch(/CANARY_|canary-(host|user|db)/);
+      expect(r.out).not.toMatch(/wyciek/i);
+    }
+  });
+
+  it('engine 1 asks questions and never repeats values, URLs or source text', async () => {
+    const text = await run('flows', '--engine', '1');
+    expect(text.code).toBe(2); // the fixture holds a file with a syntax error
+    expect(text.err).toContain('not analysed');
+    const json = await run('flows', '--engine', '1', '--json');
     const analysis = JSON.parse(json.out) as { findings: unknown[]; incomplete: string[] };
     expect(analysis.findings.length).toBeGreaterThan(10);
-    const sarif = await run('flows', '--format', 'sarif');
+    const sarif = await run('flows', '--engine', '1', '--format', 'sarif');
     const log = JSON.parse(sarif.out) as {
       version: string;
       runs: { results: { level: string }[] }[];

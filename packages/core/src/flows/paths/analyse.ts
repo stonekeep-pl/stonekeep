@@ -36,6 +36,8 @@ import { lowerTypeScript, type PathAliases, type SourceText } from './ts-front.j
 export const PATHS_TIME_BUDGET_MS = 120_000;
 /** Below it a name alone says too little (`name`, `code`). */
 const NAME_CONFIDENCE = 0.55;
+/** From here on the name says it whoever the object belongs to (`phone`, `pesel`). */
+const STRONG_NAME = 0.7;
 const MAX_PLACES = 20;
 
 const JS_FILE = /\.(?:[cm]?js|jsx)$/i;
@@ -436,9 +438,21 @@ function fieldJudge(
     }
     // the rules read it as the German word for a child; in code it is a sort of something
     if (field === 'kind') return undefined;
-    const found = classify({ names: [field], entity: mapped ?? entity }, ruleSet);
+    let found = classify({ names: [field], entity: mapped ?? entity }, ruleSet);
+    // `tenant` may be a company, but not when the map says it has a surname
+    if (
+      found?.reason?.doubts !== undefined &&
+      mapped !== undefined &&
+      entities.fields(mapped).some((f) => entities.field(mapped, f)?.category === 'identity')
+    )
+      found = classify({ names: [field] }, ruleSet);
     return found && found.confidence >= NAME_CONFIDENCE
-      ? { category: found.category, basis: 'name_rule', rule: found.rule }
+      ? {
+          category: found.category,
+          basis: 'name_rule',
+          rule: found.rule,
+          strong: found.confidence >= STRONG_NAME,
+        }
       : undefined;
   };
   return (entity, field) => {
@@ -538,7 +552,7 @@ function toFinding(
   const certainty: PathCertainty =
     taint.review === true
       ? 'needs_review'
-      : limits.has('opaque_call') || limits.has('dynamic_target')
+      : limits.has('opaque_call') || limits.has('dynamic_target') || limits.has('origin_guessed')
         ? 'uncertain'
         : 'followed';
   const location = place(sink.pos);
