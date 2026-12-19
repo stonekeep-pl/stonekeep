@@ -1,0 +1,5 @@
+{
+  "name": "gabinet/dentysta-rezerwacje",
+  "autoload": { "psr-4": { "Dentysta\\": "src/" } },
+  "require": { "php": ">=8.1", "guzzlehttp/guzzle": "^7.8", "psr/log": "^3.0" }
+}

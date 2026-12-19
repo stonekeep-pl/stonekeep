@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "SMS_GATEWAY_URL": { "name": "smsapi-szkola", "kind": "external_service" }
+    }
+  }
+}

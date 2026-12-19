@@ -1,0 +1,8 @@
+{
+  "flows": {
+    "targets": {
+      "PAYOUT_API": { "name": "bank-wyplat-sprzedawcow", "kind": "external_service" },
+      "KYC_URL": { "name": "weryfikacja-kyc", "kind": "external_service" }
+    }
+  }
+}
