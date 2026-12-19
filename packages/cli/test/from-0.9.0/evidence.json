@@ -1,0 +1,67 @@
+{
+  "format": "stonekeep-consent-evidence",
+  "formatVersion": 1,
+  "generatedAt": "2026-12-17T10:04:56.747Z",
+  "subject": "588620317dcf7fa31dd3b44c8e3ade4786d2b3bf502a82b7288641a2d970d374",
+  "anchor": {
+    "seq": 0,
+    "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "entries": [
+    {
+      "seq": 1,
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "bodyHash": "8c4e06b2aba685de7ac6efc03ad75478db29a671479c13beaeab0c4a8bfdc2c7",
+      "hash": "8cf59518ba920f47a15d0d2b5dd0e0de08e5a9262be7fdd0b7ab7f7f5ded57a7",
+      "content": {
+        "v": 1,
+        "seq": 1,
+        "subject": "588620317dcf7fa31dd3b44c8e3ade4786d2b3bf502a82b7288641a2d970d374",
+        "purpose": "newsletter",
+        "action": "granted",
+        "recordedAt": "2026-12-17T10:04:55.014Z",
+        "policyVersion": "v1",
+        "source": "banner"
+      }
+    },
+    {
+      "seq": 2,
+      "prevHash": "8cf59518ba920f47a15d0d2b5dd0e0de08e5a9262be7fdd0b7ab7f7f5ded57a7",
+      "bodyHash": "36381800ed1907639d96dda66197184fe5532be212ca191f5d6e87b97635a508",
+      "hash": "f681ce03783c4b1f7b1fb900aa6f6ff9b9becb6ba7c3463eeb6c706940c1ca27",
+      "redacted": true
+    },
+    {
+      "seq": 3,
+      "prevHash": "f681ce03783c4b1f7b1fb900aa6f6ff9b9becb6ba7c3463eeb6c706940c1ca27",
+      "bodyHash": "6055e8ded7e903ffc7b686747d20b845ae558e6e9500cca1f4abb0cfd52b2892",
+      "hash": "75c1c0c4476f097e3d729f03c8b04e0a0bcc66b46db92f67eff4b73bdf976cde",
+      "content": {
+        "v": 1,
+        "seq": 3,
+        "subject": "588620317dcf7fa31dd3b44c8e3ade4786d2b3bf502a82b7288641a2d970d374",
+        "purpose": "newsletter",
+        "action": "withdrawn",
+        "recordedAt": "2026-12-17T10:04:55.019Z",
+        "policyVersion": "v1",
+        "source": "settings"
+      }
+    }
+  ],
+  "head": {
+    "seq": 3,
+    "hash": "75c1c0c4476f097e3d729f03c8b04e0a0bcc66b46db92f67eff4b73bdf976cde",
+    "mac": "0acacaf863f4955b9945440bee1d0d2a51f0b44d69b20c839dd9a38fd2d526a8"
+  },
+  "status": {
+    "subject": "588620317dcf7fa31dd3b44c8e3ade4786d2b3bf502a82b7288641a2d970d374",
+    "erased": false,
+    "purposes": {
+      "newsletter": {
+        "granted": false,
+        "since": "2026-12-17T10:04:55.019Z",
+        "policyVersion": "v1"
+      }
+    }
+  }
+}

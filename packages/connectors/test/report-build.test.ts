@@ -32,7 +32,7 @@ import {
   type RetentionApproval,
   type SaasConnector,
 } from '../src/index.js';
-import { buildReports, type ReportInput } from '../src/report/build.js';
+import { buildReports, withoutBrackets, type ReportInput } from '../src/report/build.js';
 import { renderClientReportHtml } from '../src/report/client-html.js';
 import { renderTechnicalAppendixHtml } from '../src/report/technical-html.js';
 import {
@@ -1507,5 +1507,27 @@ describe('report folder', () => {
     ];
     writeReportFolder(dir, models, { ...meta, runId: report.id });
     expect(verifyReportFolder(dir).ok).toBe(true);
+  });
+});
+
+describe('withoutBrackets: the provider term in brackets is dropped, in linear time', () => {
+  it('removes each bracket with the spaces before it', () => {
+    expect(withoutBrackets('Zamówienia (orders)')).toBe('Zamówienia');
+    expect(withoutBrackets('A  (x) B   (y)')).toBe('A B');
+    expect(withoutBrackets('A (x)  (y) B')).toBe('A B');
+    expect(withoutBrackets('Bez nawiasu')).toBe('Bez nawiasu');
+    expect(withoutBrackets('Otwarty (nawias')).toBe('Otwarty (nawias');
+    expect(withoutBrackets('A (b(c) d')).toBe('A d');
+    expect(withoutBrackets(undefined)).toBeUndefined();
+  });
+
+  it.each([
+    ['spaces then a letter', `${' '.repeat(80_000)}x`],
+    ['opening brackets, no closing one', '('.repeat(80_000)],
+    ['spaces and opening brackets', ' ('.repeat(40_000)],
+  ])('does not slow down on %s', (_, label) => {
+    const started = performance.now();
+    withoutBrackets(label);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

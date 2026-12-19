@@ -1,0 +1,17 @@
+# Stonekeep: blokuje PR, który dodaje dane osobowe bez wpisu w mapie danych (RODO).
+name: Stonekeep
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  pii-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npx --yes @stonekeep/cli check

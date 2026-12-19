@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- indexing fixed-size test fixtures */
 import { describe, expect, it } from 'vitest';
 import type { CheckResult } from '../src/check.js';
-import { renderReviewMarkdown, reviewMessage } from '../src/review-render.js';
+import { escapeCode, renderReviewMarkdown, reviewMessage } from '../src/review-render.js';
 import {
   REVIEW_RULES,
   oneQuestionPerField,
@@ -372,5 +372,26 @@ describe('one question per field', () => {
       { baseLabel: 'main', command: 'npx @stonekeep/cli@1.2.3' },
     );
     expect(md).toContain('„npx @stonekeep/cli@1.2.3 scan”');
+  });
+});
+
+describe('escapeCode: what cannot end a code span or a table cell', () => {
+  it('turns every pipe into an escaped one', () => {
+    expect(escapeCode('a|b|c')).toBe('`a\\|b\\|c`');
+  });
+
+  it('a backslash before a pipe cannot cancel our own', () => {
+    expect(escapeCode('a\\|b')).toBe('`a⧵\\|b`');
+    expect(escapeCode('a\\\\|b')).toBe('`a⧵⧵\\|b`');
+    expect(escapeCode('a\\|b\\\\\\|c')).toBe('`a⧵\\|b⧵⧵⧵\\|c`');
+  });
+
+  it('other backslashes stay as they are: a code span does not read them', () => {
+    expect(escapeCode('C:\\dir\\file')).toBe('`C:\\dir\\file`');
+    expect(escapeCode('a\\b|')).toBe('`a\\b\\|`');
+  });
+
+  it('a backtick cannot end the span, a line break is written out', () => {
+    expect(escapeCode('a`b\nc')).toBe("`a'b\\nc`");
   });
 });

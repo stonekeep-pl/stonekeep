@@ -20,6 +20,13 @@ inputs:
   version:
     description: '@stonekeep/cli version to run'
     default: latest
+  cli:
+    description: >-
+      Path of an already installed `stonekeep` executable to run instead of downloading
+      @stonekeep/cli with npx; `version` is then ignored. For trying a build of the CLI before it is
+      published, e.g. one made by tools/action-selftest/install-local.mjs. Empty (the default) means
+      the published package.
+    default: ''
   base:
     description: >-
       Git ref or SHA to compare the data map against (for example the pull request base). When set,
@@ -46,7 +53,15 @@ runs:
         KS_SARIF: ${{ inputs.sarif }}
         KS_VERSION: ${{ inputs.version }}
         KS_BASE: ${{ inputs.base }}
+        KS_CLI: ${{ inputs.cli }}
       run: |
+        case "$KS_CLI" in
+          -*) echo "::error::cli must be the path of an executable, not an option" >&2; exit 2 ;;
+        esac
+        # The published package, or the executable that the caller installed.
+        stonekeep() {
+          if [ -n "$KS_CLI" ]; then "$KS_CLI" "$@"; else npx --yes "@stonekeep/cli@$KS_VERSION" "$@"; fi
+        }
         args=()
         [ "$KS_STRICT" = "true" ] && args+=(--strict)
         [ "$KS_ALLOW_INCOMPLETE" = "true" ] && args+=(--allow-incomplete)
@@ -56,13 +71,13 @@ runs:
           esac
           args+=(--base "$KS_BASE")
           # Review summary for reviewers; never fails the step by itself (the final check decides).
-          npx --yes "@stonekeep/cli@$KS_VERSION" check "$KS_PATH" --format markdown "${args[@]}" >> "$GITHUB_STEP_SUMMARY" || true
+          stonekeep check "$KS_PATH" --format markdown "${args[@]}" >> "$GITHUB_STEP_SUMMARY" || true
         fi
         status=0
         if [ "$KS_SARIF" = "true" ]; then
-          npx --yes "@stonekeep/cli@$KS_VERSION" check "$KS_PATH" --format sarif "${args[@]}" > stonekeep.sarif || true
+          stonekeep check "$KS_PATH" --format sarif "${args[@]}" > stonekeep.sarif || true
           echo "sarif-file=stonekeep.sarif" >> "$GITHUB_OUTPUT"
         fi
         # Annotations and the final exit code.
-        npx --yes "@stonekeep/cli@$KS_VERSION" check "$KS_PATH" --format github "${args[@]}" || status=$?
+        stonekeep check "$KS_PATH" --format github "${args[@]}" || status=$?
         exit $status
