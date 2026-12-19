@@ -15,6 +15,7 @@ import {
   UNDETERMINED,
   dataCategoryLabel,
   isUndetermined,
+  type UnreadReason,
   type ChangeItem,
   type ChangeKind,
   type ChangeReview,
@@ -72,7 +73,8 @@ export interface ReleaseReport {
     stillOpen: number;
     appeared: string[];
   } | null;
-  notChecked: { new: number; sentences: string[] };
+  /** `files`: of `new`, the files that this version changed and nobody has read. */
+  notChecked: { new: number; files: number; sentences: string[] };
   next: { who: string; what: string }[];
 }
 
@@ -120,6 +122,40 @@ const FACT: Partial<Record<ChangeKind, string>> = {
   'field-removed': 'Dane, których ta wersja już nie przechowuje',
   'recipient-removed': 'Odbiorca, który według programu nie dostaje już tych danych',
   'path-removed': 'Miejsce, do którego program już nie przekazuje danych',
+};
+
+/** Many files or calls are one question for the client; the engineers have the list. */
+const TOGETHER: Partial<
+  Record<ChangeKind, { what: string; about: string; question: string; accepted: string }>
+> = {
+  'unread-file': {
+    what: 'Niesprawdzone zmiany',
+    about: 'pliki programu',
+    question: 'Kto sprawdzi te pliki ręcznie?',
+    accepted: 'Niesprawdzone pliki, które dopuszczono wyjątkiem',
+  },
+  'unknown-recipient': {
+    what: 'Nieznany odbiorca',
+    about: 'połączenia z siecią, których nie opisano',
+    question: 'Dokąd idą te połączenia i czy są w nich dane osobowe?',
+    accepted: 'Połączenia z siecią, które dopuszczono wyjątkiem',
+  },
+};
+/** Why a file was not read, in the words of the client. */
+const UNREAD: Readonly<Record<UnreadReason, string>> = {
+  language: 'napisane w języku, którego Stonekeep nie czyta',
+  'unknown-type': 'nieznany rodzaj pliku',
+  form: 'opis bazy w postaci, której Stonekeep nie czyta',
+  syntax: 'z błędem, przez który nie da się ich odczytać',
+  size: 'za duże',
+  binary: 'nie są tekstem',
+  generated: 'utworzone automatycznie',
+  excluded: 'pominięte w ustawieniach',
+  directory: 'w katalogach, których Stonekeep nie czyta',
+  settings: 'kodu tego projektu nie włączono do kontroli',
+  link: 'prowadzą do innych plików',
+  submodule: 'z osobnego projektu',
+  'not-finished': 'analizy nie udało się dokończyć',
 };
 
 const digest = (...parts: readonly string[]): string =>
@@ -288,15 +324,31 @@ export function buildReleaseReport(input: ReleaseReportInput): {
             ? 'Czy klient zgodził się na tę zmianę zasad?'
             : 'Przedłużyć, czy zakończyć przekazywanie?',
       });
+    } else if (TOGETHER[i.kind] !== undefined) {
+      const group = TOGETHER[i.kind];
+      if (group === undefined) continue;
+      if (i.decision === 'show') {
+        if (base.exception) counted.set(group.accepted, (counted.get(group.accepted) ?? 0) + 1);
+        continue;
+      }
+      const same = review.items.filter((x) => x.kind === i.kind && x.decision !== 'show');
+      entries.push({
+        ...base,
+        key: digest(review.scope.organization ?? '', review.scope.project, i.kind),
+        what: group.what,
+        about: `${group.about} (${same.length})`,
+        state: same.some((x) => x.decision === 'block') ? 'stopped' : 'open',
+        question: group.question,
+      });
     } else if (fact !== undefined) counted.set(fact, (counted.get(fact) ?? 0) + 1);
   }
   const rank = { stopped: 0, open: 1, settled: 2 };
   entries.sort((a, b) => rank[a.state] - rank[b.state]);
   // several edits of the rules are one question for the client
+  const single = (kind: ChangeKind): boolean =>
+    kind === 'control-changed' || TOGETHER[kind] !== undefined;
   const shown = entries.filter(
-    (e, n) =>
-      e.item.kind !== 'control-changed' ||
-      entries.findIndex((x) => x.item.kind === 'control-changed') === n,
+    (e, n) => !single(e.item.kind) || entries.findIndex((x) => x.item.kind === e.item.kind) === n,
   );
   const numbered = shown.map(({ item, ...e }, n) => ({ no: `Z${n + 1}`, item, entry: e }));
   const list: ReleaseEntry[] = numbered.map(({ no, entry }) => ({ no, ...entry }));
@@ -330,11 +382,24 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     appeared: waiting.filter((e) => !was.has(e.key)).map(line),
   };
 
-  const fresh = review.unchecked.filter((u) => u.isNew);
+  const unread = review.unread;
+  const named = new Set(unread.map((u) => u.file));
+  // a new file in an unread form is in both lists
+  const fresh = review.unchecked.filter(
+    (u) => u.isNew && !(u.kind === 'file' && u.file !== undefined && named.has(u.file)),
+  );
   const count = (kind: string): number => fresh.filter((u) => u.kind === kind).length;
   const noCode = review.unchecked.some((u) => u.kind === 'code' && u.text.startsWith('Kodu nie'));
   const old = review.unchecked.filter((u) => !u.isNew && u.kind !== 'code').length;
+  const reasons = new Map<string, number>();
+  for (const { reason } of unread)
+    reasons.set(UNREAD[reason], (reasons.get(UNREAD[reason]) ?? 0) + 1);
   const sentences = [
+    ...(unread.length > 0
+      ? [
+          `Pliki zmienione w tej wersji, których nie sprawdzono: ${unread.length} (${[...reasons].map(([why, n]) => `${why}: ${n}`).join('; ')}). Mogą z nich wychodzić dane osobowe.`,
+        ]
+      : []),
     ...(count('file') > 0
       ? [
           `Nowe miejsca, których program nie umie odczytać: ${count('file')}. Mogą tam być dane osobowe.`,
@@ -360,7 +425,10 @@ export function buildReleaseReport(input: ReleaseReportInput): {
   if (responsible) checkText('Osoba odpowiedzialna', responsible);
   const who = responsible || 'osoba odpowiedzialna za dane u klienta';
   const unsettled = list.some((e) => e.state !== 'settled' && e.answers !== null);
-  const ways = list.some((e) => e.state !== 'settled' && e.answers === null);
+  const ways = numbered.some(
+    (e) => e.entry.state !== 'settled' && e.entry.answers === null && !TOGETHER[e.item.kind],
+  );
+  const unnamed = numbered.some((e) => e.item.kind === 'unknown-recipient');
   const next: ReleaseReport['next'] = [
     ...(gaps.length > 0
       ? [{ who: 'zespół programistów', what: 'uzupełnia braki i przygotowuje raport jeszcze raz' }]
@@ -372,7 +440,10 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     ...(list.some((e) => e.answers?.noticeReview?.startsWith('tak'))
       ? [{ who, what: 'sprawdza treść informacji dla osób, których dane dotyczą' }]
       : []),
-    ...(count('file') + count('field') > 0
+    ...(unnamed
+      ? [{ who: 'zespół programistów', what: 'ustala, dokąd idą połączenia, których nie opisano' }]
+      : []),
+    ...(count('file') + count('field') + unread.length > 0
       ? [
           {
             who: 'zespół programistów',
@@ -400,11 +471,21 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       entries: list,
       facts: [...counted].map(([text, n]) => `${text}: ${n}`),
       since: since ?? null,
-      notChecked: { new: count('file') + count('field'), sentences },
+      notChecked: {
+        new: count('file') + count('field') + unread.length,
+        files: unread.length,
+        sentences,
+      },
       next:
         next.length > 0 ? next : [{ who, what: 'czyta raport i potwierdza, że opis się zgadza' }],
     },
-    numbered: numbered.map(({ no, item }) => ({ no, item })),
+    numbered: numbered.flatMap(({ no, item }) =>
+      TOGETHER[item.kind]
+        ? review.items
+            .filter((x) => x.kind === item.kind && x.decision !== 'show')
+            .map((x) => ({ no, item: x }))
+        : [{ no, item }],
+    ),
   };
 }
 

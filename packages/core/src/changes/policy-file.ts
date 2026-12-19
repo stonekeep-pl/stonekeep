@@ -96,7 +96,9 @@ const schema = z
         z
           .object({
             rule: z.string().min(1),
-            field: line(300),
+            field: line(300).optional(),
+            /** Instead of `field`, for the rules about files. */
+            file: line(500).optional(),
             recipient: line(80).optional(),
             owner: line(120),
             reason: line(500),
@@ -117,7 +119,16 @@ export const ABOUT_A_RECIPIENT: ReadonlySet<string> = new Set<DecidableKind>([
   'new-path',
   'new-place',
   'masking-removed',
+  'unknown-recipient',
 ]);
+/** These are about a file of the project, so an exception names the file and not a field. */
+const ABOUT_A_FILE: ReadonlySet<string> = new Set<DecidableKind>([
+  'unread-file',
+  'unknown-recipient',
+]);
+/** The subject of a rule about files, as items and exceptions name it. */
+export const fileSubject = (path: string): string =>
+  `file:${path.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '')}`;
 
 /** How an exception names the log of the application, which has no name of its own. */
 export const LOG_RECIPIENT = 'log';
@@ -195,6 +206,13 @@ export function parseChangePolicy(
       problems.push(`${at}.rule: no kind of change and no prohibition is called so`);
     if ((NOT_EXCEPTED as readonly string[]).includes(e.rule))
       problems.push(`${at}.rule: this kind of change cannot be excepted`);
+    const aboutFile = !ban && ABOUT_A_FILE.has(e.rule);
+    if (aboutFile ? e.file === undefined : e.field === undefined)
+      problems.push(`${at}.${aboutFile ? 'file' : 'field'}: is required for this rule`);
+    if (aboutFile ? e.field !== undefined : e.file !== undefined)
+      problems.push(`${at}.${aboutFile ? 'field' : 'file'}: does not belong to this rule`);
+    if (e.rule === 'unread-file' && e.recipient !== undefined)
+      problems.push(`${at}.recipient: does not belong to this rule`);
     const aboutRecipient = ban
       ? ban.sinks.length + ban.recipients.length > 0
       : ABOUT_A_RECIPIENT.has(e.rule);
@@ -213,7 +231,10 @@ export function parseChangePolicy(
     aiRecipients: p.aiRecipients,
     decisions: p.decisions,
     prohibitions: p.prohibitions,
-    exceptions: p.exceptions,
+    exceptions: p.exceptions.map(({ file, field, ...e }) => ({
+      ...e,
+      field: file === undefined ? (field ?? '') : fileSubject(file),
+    })),
   };
 }
 

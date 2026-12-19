@@ -3,9 +3,19 @@ export {
   CHANGE_POLICY_FILENAME,
   DECISION_PL,
   LOG_RECIPIENT,
+  fileSubject,
   parseChangePolicy,
   policyRef,
 } from './policy-file.js';
+export { changedNetworkCalls, type NetworkCall, type SourceText } from './network.js';
+export {
+  isTypeScript,
+  kindOfFile,
+  unreadCount,
+  unreadReason,
+  type UnreadFile,
+  type UnreadReason,
+} from './unread.js';
 export {
   merge as mergeTransfers,
   unmerge as unmergeTransfers,

@@ -6,6 +6,7 @@
  * data was sent: a path in the code is possible, not observed.
  */
 import type { Location } from '../types.js';
+import type { UnreadFile } from './unread.js';
 
 /** Where a value goes. `external`: another company. `unknown`: the code does not say. */
 export const SINKS = [
@@ -66,6 +67,10 @@ export const CHANGE_KINDS = [
   'new-path',
   /** The same field and the same recipient in one more place. */
   'new-place',
+  /** A call that reaches the network and that the settings do not describe. Not a claim about data. */
+  'unknown-recipient',
+  /** This change touched a file that nothing here has read. */
+  'unread-file',
   'masking-removed',
   'retention-changed',
   'decision-changed',
@@ -107,6 +112,8 @@ export const DEFAULT_DECISIONS: Readonly<Record<DecidableKind, Decision>> = {
   'new-ai-transfer': 'review',
   'new-path': 'review',
   'new-place': 'show',
+  'unknown-recipient': 'review',
+  'unread-file': 'show',
   'masking-removed': 'review',
   'retention-changed': 'review',
   'decision-changed': 'review',
@@ -135,6 +142,7 @@ export interface Prohibition {
 export interface ChangeException {
   /** A kind of change or the id of a prohibition. */
   rule: string;
+  /** A field id, or `file:<path>` for a rule about files. */
   field: string;
   /** Required for everything that leaves the application. Another recipient is another decision. */
   recipient?: string | undefined;
@@ -173,6 +181,7 @@ export interface ChangeItem {
   id: string;
   kind: ChangeKind;
   origin: 'schema' | 'code' | 'policy' | 'retention';
+  /** For the kinds about a file: `file:<path>`. */
   fieldId: string;
   category?: string | undefined;
   sink?: Sink | undefined;
@@ -184,6 +193,10 @@ export interface ChangeItem {
   after?: string | undefined;
   /** False: part of the way could not be read. */
   certain?: boolean | undefined;
+  /** For `unread-file`: why nobody has read it. */
+  unread?: Pick<UnreadFile, 'reason' | 'name'> | undefined;
+  /** For `unknown-recipient`: what makes the call, e.g. `fetch`. */
+  via?: string | undefined;
   /** For a new field: why it was taken for personal data, as a sentence. */
   recognised?: string | undefined;
   /** The stricter of the two verdicts below. */
@@ -227,6 +240,8 @@ export interface ChangeReview {
   /** What was there before. Never blocks; `problems` break a rule of today. */
   history: { transfers: number; problems: ChangeItem[]; questions: ChangeItem[] };
   unchecked: Unchecked[];
+  /** Files of this change that were not read. Each is an item too, judged by the rules. */
+  unread: UnreadFile[];
   policy: { accepted: PolicyRef | null; proposed: PolicyRef | null; changed: boolean };
   notes: string[];
 }

@@ -10,6 +10,7 @@ import { escapeCode } from '../review-render.js';
 import { printable } from '../review-types.js';
 import type { SarifLog } from '../sarif.js';
 import { VERSION } from '../version.js';
+import { unreadCount, unreadReason } from './unread.js';
 import { CHANGE_POLICY_FILENAME, DECISION_PL } from './policy-file.js';
 import {
   CHANGE_KINDS,
@@ -51,6 +52,14 @@ const KIND: Readonly<Record<ChangeKind, { title: string; ask: string }>> = {
   'new-place': {
     title: 'Ten sam odbiorca, nowe miejsce w kodzie',
     ask: 'Czy to przekazanie jest potrzebne także tutaj?',
+  },
+  'unknown-recipient': {
+    title: 'Nieznany odbiorca: połączenie, którego nie opisują ustawienia',
+    ask: 'Dokąd idzie to połączenie i czy są w nim dane osobowe?',
+  },
+  'unread-file': {
+    title: 'Zmieniony plik nie został sprawdzony',
+    ask: 'Kto sprawdzi ten plik ręcznie?',
   },
   'masking-removed': {
     title: 'Zniknęło maskowanie',
@@ -131,6 +140,9 @@ export function changeSubject(i: ChangeItem, quote: Quote = plain): string {
       const m = pattern.exec(i.fieldId);
       if (m) return quote(say(m, i));
     }
+  if (i.kind === 'unread-file') return quote(i.fieldId.replace(/^file:/, ''));
+  if (i.kind === 'unknown-recipient')
+    return `${quote(i.via ?? '')} → ${i.recipient === undefined ? 'adres nieustalony' : quote(i.recipient)}`;
   if (i.origin === 'retention')
     return `reguła ${quote(i.after ?? i.before ?? '')}, np. ${quote(i.fieldId)}`;
   const category = i.category === undefined ? '' : ` (${dataCategoryLabel('pl', i.category)})`;
@@ -181,6 +193,9 @@ function why(i: ChangeItem, quote: Quote): string {
     ...(i.recognised === undefined
       ? []
       : [`rozpoznano, bo ${quote === plain ? i.recognised : md(i.recognised)}`]),
+    ...(i.unread === undefined
+      ? []
+      : [quote === plain ? unreadReason(i.unread) : md(unreadReason(i.unread))]),
     because(v, quote),
   ];
   const e = i.accepted.exception ?? i.proposed.exception;
@@ -226,10 +241,15 @@ export function changeResult(r: ChangeReview): string {
         ? 'Nie wiadomo, bo porównanie jest niepełne'
         : review > 0
           ? 'Zmiana wymaga przeglądu'
-          : r.items.length > 0
-            ? 'Nic nie wymaga decyzji'
-            : 'Bez zmian w danych osobowych, które widać w sprawdzonych plikach';
-  return `${lead}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}.`;
+          : r.unread.length > 0
+            ? `Bez zatrzymania, ale ${unreadCount(r.unread.length)}`
+            : r.items.length > 0
+              ? 'Nic nie wymaga decyzji'
+              : 'Bez zmian w danych osobowych, które widać w sprawdzonych plikach';
+  const passing = block === 0 && review === 0 && r.complete;
+  const unread =
+    r.unread.length > 0 && !passing ? ` Poza tym ${unreadCount(r.unread.length)}.` : '';
+  return `${lead}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}.${unread}`;
 }
 
 export const CHANGE_LIMITS =
@@ -270,7 +290,8 @@ export function renderChangeMarkdown(r: ChangeReview): string {
       out.push('', `Pokazano ${MAX_ROWS} z ${risks.length}. Resztę zawiera wynik JSON i SARIF.`);
     out.push('');
   }
-  const calm = of(r, 'show');
+  const unread = of(r, 'show').filter((i) => i.kind === 'unread-file');
+  const calm = of(r, 'show').filter((i) => i.kind !== 'unread-file');
   if (calm.length > 0) {
     const counts = new Map<ChangeKind, number>();
     for (const i of calm) counts.set(i.kind, (counts.get(i.kind) ?? 0) + 1);
@@ -278,11 +299,11 @@ export function renderChangeMarkdown(r: ChangeReview): string {
       `Dla informacji: ${[...counts].map(([k, n]) => `${lower(KIND[k].title)}: ${n}`).join('; ')}.`,
       '',
     );
-    const excused = calm.filter((i) => i.accepted.exception ?? i.proposed.exception);
-    for (const i of excused.slice(0, MAX_LISTED))
-      out.push(`- ${changeSubject(i, escapeCode)}: ${why(i, escapeCode)}`);
-    if (excused.length > 0) out.push('');
   }
+  const excused = of(r, 'show').filter((i) => i.accepted.exception ?? i.proposed.exception);
+  for (const i of excused.slice(0, MAX_LISTED))
+    out.push(`- ${changeSubject(i, escapeCode)}: ${why(i, escapeCode)}`);
+  if (excused.length > 0) out.push('');
   if (r.history.problems.length + r.history.questions.length > 0) {
     out.push('### Było już wcześniej', '', 'Nie blokuje tej zmiany.', '');
     const old = [...r.history.problems, ...r.history.questions];
@@ -293,9 +314,15 @@ export function renderChangeMarkdown(r: ChangeReview): string {
     if (old.length > MAX_LISTED) out.push(`- i jeszcze ${old.length - MAX_LISTED}`);
     out.push('');
   }
-  if (r.unchecked.length > 0) {
+  if (r.unchecked.length + unread.length > 0) {
     const fresh = r.unchecked.filter((u) => u.isNew);
     out.push('### Nie sprawdzono', '');
+    for (const i of unread.slice(0, MAX_ROWS))
+      out.push(`- **Zmieniony plik:** ${changeSubject(i, escapeCode)}, ${why(i, escapeCode)}`);
+    if (unread.length > MAX_ROWS)
+      out.push(
+        `- i jeszcze zmienionych plików: ${unread.length - MAX_ROWS}. Wszystkie są w wyniku JSON i SARIF.`,
+      );
     for (const u of fresh.slice(0, MAX_LISTED))
       out.push(
         `- **Nowe:** ${md(u.text)}${u.file ? `, ${escapeCode(`${u.file}${u.line ? `:${u.line}` : ''}`)}` : ''}`,

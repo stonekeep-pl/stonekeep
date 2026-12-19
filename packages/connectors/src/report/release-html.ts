@@ -2,7 +2,7 @@
  * The page of a release report. The same rules as the other pages: inline CSS, no scripts, no
  * requests, every value escaped, black on white so that it prints as it looks.
  */
-import { UNDETERMINED } from '@stonekeep/core';
+import { UNDETERMINED, unreadCount } from '@stonekeep/core';
 import { dayPl } from './change-html.js';
 import { CSS, list, or, section, shape } from './client-html.js';
 import { cssString, esc } from './escape.js';
@@ -52,10 +52,25 @@ const STATE: Record<
   },
 };
 
+/** A calm word is only for a version whose changed files were all read. */
+function stateOf(r: ReleaseReport): { look: string; shape: string; word: string; lead: string } {
+  const state = STATE[r.state];
+  if (r.notChecked.files === 0) return state;
+  const unread = `${unreadCount(r.notChecked.files)}.`;
+  return state.look === 'closed'
+    ? {
+        look: 'to_complete',
+        shape: 'tri',
+        word: `${state.word}, ale nie wszystko sprawdzono`,
+        lead: `${unread} ${state.lead}`,
+      }
+    : { ...state, lead: `${state.lead} Poza tym ${unread}` };
+}
+
 export function releaseStateWord(r: ReleaseReport): string {
   const open = r.entries.filter((e) => e.state !== 'settled').length;
   return (
-    STATE[r.state].word +
+    stateOf(r).word +
     (open > 0 ? ` (do załatwienia: ${open})` : '') +
     (r.notChecked.new > 0 ? `. Nowe miejsca bez sprawdzenia: ${r.notChecked.new}` : '')
   );
@@ -100,7 +115,7 @@ const EXTRA = `
 `;
 
 export function renderReleaseReportHtml(r: ReleaseReport): string {
-  const st = STATE[r.state];
+  const st = stateOf(r);
   const waiting = r.entries.filter((e) => e.state !== 'settled');
   const settled = r.entries.filter((e) => e.state === 'settled');
   const day = (v: { label: string; on: string | null }): string =>

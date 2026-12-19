@@ -66,7 +66,9 @@ export * from './review-types.js';
 export { reviewChanges } from './map-diff.js';
 export {
   commitDate,
+  changedFiles,
   copyBaseFiles,
+  type ChangedFile,
   readFileAt,
   decisionDates,
   loadBaseSnapshot,

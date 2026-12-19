@@ -56,6 +56,8 @@ w [`stonekeep.policy.yaml`](decyzje.md) działają jak dotąd.
 | `new-ai-transfer`                                             | odbiorca z listy `aiRecipients`                          | `wymagaj przeglądu` |
 | `new-path`                                                    | dziennik albo adres, którego kod nie nazywa              | `wymagaj przeglądu` |
 | `new-place`                                                   | znany odbiorca, kolejne miejsce w kodzie                 | `pokaż`             |
+| `unknown-recipient`                                           | połączenie z siecią, którego nie opisują ustawienia      | `wymagaj przeglądu` |
+| `unread-file`                                                 | zmieniony plik, którego nikt nie odczytał                | `pokaż`             |
 | `masking-removed`                                             | wartość była zakryta, teraz idzie cała                   | `wymagaj przeglądu` |
 | `retention-changed`                                           | inny okres przechowywania                                | `wymagaj przeglądu` |
 | `decision-changed`                                            | zmieniona wcześniejsza odpowiedź                         | `wymagaj przeglądu` |
@@ -82,6 +84,49 @@ Nowe zasady zaczynają działać po wcieleniu. Z tego samego powodu kod jest spr
 `flows` z wersji bazowej.
 
 Zmianę samego pliku zasad zatwierdza człowiek: chroń go przez `CODEOWNERS` albo reguły zatwierdzania.
+
+## Zmienione pliki, których program nie odczytał
+
+Wynik bez zatrzymania dotyczy tylko plików, które program przeczytał. Każdy inny zmieniony plik jest wymieniony z powodem,
+a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone”. Powody:
+
+- język, którego Stonekeep nie czyta (np. JavaScript, PHP, Python), albo nieznany rodzaj pliku,
+- błąd składni, plik za duży, wygenerowany lub nietekstowy,
+- plik pominięty w ustawieniach (`exclude`) albo w katalogu, którego program nie czyta (np. `dist`, `vendor`),
+- TypeScript w projekcie bez sekcji `flows`.
+
+Na listę nie trafiają pliki, które nie wysyłają danych: obrazy, kroje pisma, nagrania, style, dokumenty (Markdown, AsciiDoc,
+tekst, PDF, Word), pliki blokady zależności, deklaracje `.d.ts`, strony HTML bez skryptu i formularza oraz ustawienia i dane
+(JSON, YAML, TOML, XML, CSV, `Dockerfile`, `Makefile`, pliki z kropką na początku). Scenariusz automatyzacji zapisany w JSON
+lub YAML też na nią nie trafi. Nie ma na niej usuniętych plików ani tych, które tylko przeniesiono.
+
+Plików spoza katalogu projektu program nie wymienia, bo mogą należeć do innego klienta. Podaje tylko ich liczbę.
+
+### Połączenia, których nie opisują ustawienia
+
+W nowym lub zmienionym kodzie TypeScript program szuka też `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`,
+`http.request`, innych bibliotek HTTP (np. `got`, `undici`) i bibliotek znanych usług (np. `openai`, `stripe`, `nodemailer`).
+Pyta wtedy, dokąd idzie połączenie. Nie twierdzi, że są w nim dane osobowe. Nie pyta o adresy własnej aplikacji, takie jak
+`/api/koszyk`, ani o kod, który się nie zmienił.
+
+Wyjątek od tych dwóch zasad podaje `file` zamiast `field`:
+
+```yaml
+exceptions:
+  - rule: unread-file
+    file: web/licznik.js
+    owner: zespół sklepu
+    reason: przejrzany ręcznie, niczego nie wysyła
+    expiresOn: 2027-01-31
+  - rule: unknown-recipient
+    file: src/kursy.ts
+    recipient: kursy.example.com # tak, jak w wyniku
+    owner: zespół sklepu
+    reason: pobiera kursy walut
+    expiresOn: 2027-01-31
+```
+
+Połączenia z adresem, którego nie da się nazwać, nie można dopuścić wyjątkiem.
 
 ## GitHub Actions
 
@@ -167,6 +212,7 @@ Przykład do uruchomienia: [Sklep Wisła, dwa wydania](../../examples/sklep-wisl
 
 ## Czego kontrola nie widzi
 
+- Poleceń uruchomionych z kodu, np. `curl` przez `child_process`, i zmiennej zmienionej poza funkcją, która wysyła.
 - Kodu bez sekcji [`flows`](flows.md) w konfiguracji, innych języków niż TypeScript i wartości przekazanej między funkcjami.
 - Czy funkcja maskująca naprawdę coś zakrywa.
 - Ustawień na serwerze, baz danych i umów.

@@ -1,0 +1,452 @@
+/**
+ * Green must not look like "checked": every file that a change touched and nobody read is named with
+ * the reason, and so is a call to the network that the settings do not describe.
+ */
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MAX_FILE_BYTES, type ChangeReview } from '@stonekeep/core';
+import type { ReleaseReport } from '@stonekeep/connectors';
+import { main, type Io } from '../src/index.js';
+
+let dir: string;
+let template: string;
+const git = (...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
+    cwd: dir,
+    stdio: 'pipe',
+  }).toString();
+const write = (file: string, text: string | Buffer) => {
+  mkdirSync(dirname(join(dir, file)), { recursive: true });
+  writeFileSync(join(dir, file), text);
+};
+const commit = (message: string) => {
+  git('add', '-A');
+  git('commit', '-q', '--allow-empty', '-m', message);
+};
+async function run(...argv: string[]) {
+  let out = '';
+  let err = '';
+  const io: Io = { stdout: (t) => (out += t), stderr: (t) => (err += t), cwd: dir, env: {} };
+  return { code: await main(argv, io), out, err };
+}
+const pr = async (...more: string[]) => {
+  const r = await run('pr', '--base', 'main', '--format', 'json', ...more);
+  return { ...r, review: (r.out === '' ? undefined : JSON.parse(r.out)) as ChangeReview };
+};
+const files = (r: ChangeReview) => r.unread.map((u) => `${u.reason} ${u.file}`);
+const brief = (r: ChangeReview) =>
+  r.items.map((i) => `${i.decision} ${i.kind} ${i.fieldId}${i.recipient ? ` ${i.recipient}` : ''}`);
+
+const CONFIG = {
+  exclude: ['stare/**'],
+  flows: {
+    models: { User: 'users' },
+    modelModules: { User: ['src/user.ts'] },
+    http: {
+      client: 'axios',
+      targets: { KURIER_URL: { name: 'kurier', kind: 'external_service' } },
+    },
+  },
+};
+const RULES = (more = '', revision = '1') =>
+  `version: 1\nrevision: '${revision}'\nproject: sklep\n${more}`;
+const OLD_FETCH =
+  "export async function kurs(): Promise<unknown> {\n  const r = await fetch('https://kursy.example.invalid/eur');\n  return r.json();\n}\n";
+
+beforeAll(async () => {
+  template = mkdtempSync(join(tmpdir(), 'stonekeep-unread-'));
+  dir = template;
+  git('init', '-q', '-b', 'main');
+  git('config', 'core.autocrlf', 'false');
+  write('db/1.sql', 'CREATE TABLE users (id int, email text, telefon text);\n');
+  write('src/user.ts', 'export interface User { email: string; telefon: string }\n');
+  write('src/kurs.ts', OLD_FETCH);
+  write('panel/stary.php', '<?php echo 1;\n');
+  write('stonekeep.config.json', JSON.stringify(CONFIG));
+  write('stonekeep.change-policy.yaml', RULES());
+  await run('scan');
+  commit('A');
+  git('switch', '-q', '-c', 'zmiana');
+});
+afterAll(() => rmSync(template, { recursive: true, force: true, maxRetries: 3 }));
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'stonekeep-unread-'));
+  cpSync(template, dir, { recursive: true });
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+
+describe('a changed file that nobody read', () => {
+  it('is named with the reason', async () => {
+    write('web/sms.js', 'fetch(u, { body: user.telefon });\n');
+    write('panel/stary.php', '<?php error_log($user->telefon);\n');
+    write('skrypty/a.py', 'print(1)\n');
+    write('skrypty/wyslij', '#!/bin/sh\ncurl -d "$T" "$U"\n');
+    write('dane/x.dziwne', 'abc\n');
+    write('dane/y.zip', Buffer.from([0x50, 0x4b, 0, 0]));
+    write('stare/z.ts', 'export const a = 1;\n');
+    write('dist/b.ts', 'export const b = 1;\n');
+    write('src/urwany.ts', 'export const x = {\n');
+    write('src/duzy.ts', `// ${'x'.repeat(MAX_FILE_BYTES)}\n`);
+    write('web/strona.html', '<form action="https://f.example.invalid"></form>\n');
+    commit('B');
+    const { code, review } = await pr();
+    expect(code).toBe(0);
+    expect(files(review)).toEqual([
+      'unknown-type dane/x.dziwne',
+      'unknown-type dane/y.zip',
+      'directory dist/b.ts',
+      'language panel/stary.php',
+      'language skrypty/a.py',
+      'language skrypty/wyslij',
+      'size src/duzy.ts',
+      'syntax src/urwany.ts',
+      'excluded stare/z.ts',
+      'language web/sms.js',
+      'language web/strona.html',
+    ]);
+    expect(brief(review)).toContain('show unread-file file:web/sms.js');
+  });
+
+  it('is there before the commit too, and not after the file is gone', async () => {
+    write('web/sms.js', 'x();\n');
+    expect(files((await pr()).review)).toEqual(['language web/sms.js']);
+    commit('B');
+    rmSync(join(dir, 'web/sms.js'));
+    rmSync(join(dir, 'panel/stary.php'));
+    commit('C');
+    expect(files((await pr()).review)).toEqual([]);
+  });
+
+  it('is not one that cannot carry data away, or that only moved', async () => {
+    for (const f of [
+      'README.md',
+      'docs/a.adoc',
+      'web/a.css',
+      'web/a.svg',
+      'yarn.lock',
+      'a.json',
+      '.gitignore',
+      'LICENSE',
+      'src/a.d.ts',
+      'web/pomoc.html',
+    ])
+      write(f, '<p>tekst</p>\n');
+    mkdirSync(join(dir, 'nowy'));
+    git('mv', 'panel/stary.php', 'nowy/stary.php');
+    commit('B');
+    const { review, out } = await pr();
+    expect(files(review)).toEqual([]);
+    expect(out).not.toContain('nie został');
+    expect((await run('pr', '--base', 'main')).out).toContain('Bez zmian w danych osobowych');
+  });
+
+  it('a file moved to a place that is not read was read before, so it is named', async () => {
+    mkdirSync(join(dir, 'stare'));
+    git('mv', 'src/kurs.ts', 'stare/kurs.ts');
+    commit('B');
+    expect(files((await pr()).review)).toEqual(['excluded stare/kurs.ts']);
+  });
+
+  it('TypeScript counts as unread in a project that does not check its code', async () => {
+    git('switch', '-q', 'main');
+    write('stonekeep.config.json', '{}');
+    commit('bez flows');
+    git('switch', '-q', '-c', 'druga');
+    write('src/a.ts', 'export const a = 1;\n');
+    commit('B');
+    expect(files((await pr()).review)).toEqual(['settings src/a.ts']);
+  });
+
+  it('files of another project are counted and not named', async () => {
+    git('switch', '-q', 'main');
+    mkdirSync(join(dir, 'apps/sklep'), { recursive: true });
+    for (const f of [
+      'db',
+      'src',
+      'panel',
+      'stonekeep.config.json',
+      'stonekeep-datamap.json',
+      'stonekeep.change-policy.yaml',
+    ])
+      git('mv', f, `apps/sklep/${f}`);
+    commit('przeniesiony');
+    git('switch', '-q', '-c', 'druga');
+    write('apps/inny-klient/tajne.js', 'x();\n');
+    write('apps/sklep/web/a.js', 'x();\n');
+    commit('B');
+    const r = await run('pr', 'apps/sklep', '--base', 'main', '--format', 'json');
+    expect(files(JSON.parse(r.out) as ChangeReview)).toEqual(['language web/a.js']);
+    expect(r.out).toContain('Poza katalogiem projektu zmieniono plików z kodem: 1');
+    expect(r.out).not.toContain('inny-klient');
+    const sarif = await run('pr', 'apps/sklep', '--base', 'main', '--format', 'sarif');
+    expect(sarif.out).toContain('apps/sklep/web/a.js');
+  });
+});
+
+describe('the result', () => {
+  it('says it in the headline of a passing change and in every format', async () => {
+    write('web/a.js', 'x();\n');
+    write('panel/stary.php', '<?php echo 2;\n');
+    commit('B');
+    const head = 'Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone.';
+    const text = (await run('pr', '--base', 'main')).out;
+    expect(text.split('\n')[1]).toBe(head);
+    expect(text).toContain('„web/a.js” (JavaScript: tego języka Stonekeep nie czyta)');
+    const markdown = (await run('pr', '--base', 'main', '--format', 'markdown')).out;
+    expect(markdown).toContain(`**${head}**`);
+    expect(markdown).toMatch(/Zmieniony plik:\*\* `web\/a\.js`, JavaScript/);
+    const sarif = JSON.parse((await run('pr', '--base', 'main', '--format', 'sarif')).out) as {
+      runs: { results: { ruleId: string; level: string }[] }[];
+    };
+    expect(sarif.runs[0]?.results.map((r) => `${r.level} ${r.ruleId}`)).toEqual([
+      'note stonekeep/unread-file',
+      'note stonekeep/unread-file',
+    ]);
+    expect((await run('pr', '--base', 'main', '--format', 'github')).out).toContain(head);
+  });
+
+  it('a rule of the client can ask or block; an exception is for one file and ends', async () => {
+    const rules = (level: string, until?: string) =>
+      RULES(
+        `decisions: { unread-file: ${level} }\n${until ? `exceptions:\n  - { rule: unread-file, file: ./web/a.js, owner: zespół, reason: przejrzany ręcznie, expiresOn: ${until} }\n` : ''}`,
+        `${level}${until ?? ''}`,
+      );
+    const accepted = (text: string) => {
+      git('switch', '-q', 'main');
+      write('stonekeep.change-policy.yaml', text);
+      commit('zasady');
+      git('switch', '-q', 'zmiana');
+      git('merge', '-q', '--no-edit', 'main');
+    };
+    write('web/a.js', 'x();\n');
+    commit('B');
+    accepted(rules('wymagaj przeglądu'));
+    const asked = await pr();
+    expect([asked.code, asked.review.decision]).toEqual([0, 'review']);
+    expect((await pr('--przeglad-zatrzymuje')).code).toBe(1);
+    accepted(rules('zablokuj'));
+    expect((await pr()).code).toBe(1);
+    accepted(rules('zablokuj', '2099-12-31'));
+    const excused = await pr();
+    expect(excused.code).toBe(0);
+    // accepted is not read: the headline still says so
+    expect((await run('pr', '--base', 'main')).out).toContain('1 zmieniony plik nie został');
+    write('web/b.js', 'x();\n');
+    expect((await pr()).code).toBe(1);
+    rmSync(join(dir, 'web/b.js'));
+    accepted(rules('zablokuj', '2020-01-01'));
+    expect((await pr()).code).toBe(1);
+  });
+
+  it('a milder rule in the same change does not silence it', async () => {
+    git('switch', '-q', 'main');
+    write('stonekeep.change-policy.yaml', RULES('decisions: { unread-file: zablokuj }\n', '2'));
+    commit('zasady');
+    git('switch', '-q', '-c', 'druga');
+    write('web/a.js', 'x();\n');
+    write('stonekeep.change-policy.yaml', RULES('', '3'));
+    commit('B');
+    expect((await pr()).code).toBe(1);
+  });
+});
+
+describe('a call to the network that the settings do not describe', () => {
+  const asks = (recipient = '') =>
+    `review unknown-recipient file:src/nowy.ts${recipient && ` ${recipient}`}`;
+  const ASKS: [code: string, recipient: string][] = [
+    ["fetch('https://a.example.invalid/klucz?t=1');", 'a.example.invalid'],
+    ['window.fetch(process.env.PARTNER_URL!);', 'process.env.PARTNER_URL'],
+    ['const x = new XMLHttpRequest();', ''],
+    ["navigator.sendBeacon('https://b.example.invalid', 'x');", 'b.example.invalid'],
+    ["new WebSocket('wss://c.example.invalid');", 'c.example.invalid'],
+    [
+      "import https from 'node:https';\nhttps.request('https://d.example.invalid');",
+      'd.example.invalid',
+    ],
+    ["import { get } from 'http';\nget('http://e.example.invalid');", 'e.example.invalid'],
+    ["import got from 'got';\ngot.post(process.env.X_URL ?? '');", 'process.env.X_URL'],
+    [
+      "const request = require('superagent');\nrequest.post('https://f.example.invalid');",
+      'f.example.invalid',
+    ],
+    [
+      "import axios from 'axios';\naxios.post(process.env.INNY_URL ?? '', {});",
+      'process.env.INNY_URL',
+    ],
+    [
+      "import axios from 'axios';\nconst api = axios.create();\napi.post(INNY_URL, {});",
+      'INNY_URL',
+    ],
+    ["import OpenAI from 'openai';\nconst ai = new OpenAI();\nai.responses.create({});", 'openai'],
+  ];
+  const SILENT = [
+    "fetch('/api/koszyk');",
+    "import axios from 'axios';\nimport { KURIER_URL } from './adresy';\naxios.post(KURIER_URL, {});",
+    'const fetch = (x: string) => x;\nfetch("a");',
+    "import http from 'node:http';\nhttp.createServer();",
+    "import OpenAI from 'openai';\nexport const ai = new OpenAI();",
+    "import { get } from 'lodash';\nget({}, 'a');",
+  ];
+
+  it('is asked about, each with the name or host that the code gives', async () => {
+    ASKS.forEach(([text], n) => {
+      write(`src/pyta/${n}.ts`, `${text}\nexport {};\n`);
+    });
+    const { review } = await pr();
+    expect(
+      ASKS.map(([text], n) => [
+        text,
+        ...review.items
+          .filter((i) => i.fieldId === `file:src/pyta/${n}.ts`)
+          .map((i) => `${i.decision} ${i.kind} ${i.recipient ?? ''}`),
+      ]),
+    ).toEqual(ASKS.map(([text, recipient]) => [text, `review unknown-recipient ${recipient}`]));
+  });
+
+  it('is not one to the application itself, to a known target, or a namesake', async () => {
+    SILENT.forEach((text, n) => {
+      write(`src/milczy/${n}.ts`, `${text}\nexport {};\n`);
+    });
+    expect(brief((await pr()).review)).toEqual([]);
+  });
+
+  it('asks about a changed place, not about an old, moved or reformatted one', async () => {
+    write(
+      'src/kurs.ts',
+      `// uwaga\n${OLD_FETCH.replaceAll("'", '"').replaceAll('\n  ', '\n\n      ')}export const n = 1;\n`,
+    );
+    expect(brief((await pr()).review)).toEqual([]);
+    rmSync(join(dir, 'src/kurs.ts'));
+    write('src/inny/kurs.ts', OLD_FETCH);
+    expect(brief((await pr()).review)).toEqual([]);
+    write('src/inny/kurs.ts', OLD_FETCH.replace("eur')", "eur', { body: tresc })"));
+    expect(brief((await pr()).review)).toEqual([
+      'review unknown-recipient file:src/inny/kurs.ts kursy.example.invalid',
+    ]);
+  });
+
+  it('does not say that personal data goes there, and never shows the rest of the address', async () => {
+    write('src/nowy.ts', "fetch('https://ktos:haslo@a.example.invalid/klucz?token=tajne');\n");
+    const { out } = await run('pr', '--base', 'main');
+    expect(out).toContain('Nieznany odbiorca: połączenie, którego nie opisują ustawienia');
+    expect(out).toContain('czy są w nim dane osobowe?');
+    expect(out).not.toMatch(/haslo|tajne|klucz/);
+  });
+
+  it('an address added to the settings in the same change is still a question', async () => {
+    write('src/nowy.ts', "import axios from 'axios';\naxios.post(INNY_URL, {});\n");
+    write(
+      'stonekeep.config.json',
+      JSON.stringify({
+        ...CONFIG,
+        flows: {
+          ...CONFIG.flows,
+          http: {
+            client: 'axios',
+            targets: {
+              ...CONFIG.flows.http.targets,
+              INNY_URL: { name: 'inny', kind: 'own_service' },
+            },
+          },
+        },
+      }),
+    );
+    expect(brief((await pr()).review)).toContain(asks('INNY_URL'));
+  });
+
+  it('an exception names the file and the recipient, and does not pass to another one', async () => {
+    git('switch', '-q', 'main');
+    write(
+      'stonekeep.change-policy.yaml',
+      RULES(
+        'decisions: { unknown-recipient: zablokuj }\nexceptions:\n  - { rule: unknown-recipient, file: src/nowy.ts, recipient: a.example.invalid, owner: zespół, reason: kursy walut, expiresOn: 2099-12-31 }\n',
+        '2',
+      ),
+    );
+    commit('zasady');
+    git('switch', '-q', '-c', 'druga');
+    write('src/nowy.ts', "fetch('https://a.example.invalid');\n");
+    expect((await pr()).code).toBe(0);
+    write('src/nowy.ts', "fetch('https://b.example.invalid');\n");
+    expect((await pr()).code).toBe(1);
+  });
+});
+
+describe('the report for the client', () => {
+  const release = async () => {
+    const r = await run(
+      'wydanie',
+      '--base',
+      'main',
+      '--client',
+      'Sklep',
+      '-o',
+      'r',
+      '--technical',
+      't',
+    );
+    const read = (f: string) => readFileSync(join(dir, f), 'utf8');
+    return {
+      ...r,
+      html: read('r/raport-wydania.html'),
+      json: JSON.parse(read('r/raport-wydania.json')) as ReleaseReport,
+      technical: read('t/szczegoly-techniczne.txt'),
+    };
+  };
+  it('is not calm when files were not read; the paths are only in the technical part', async () => {
+    write('web/a.js', 'x();\n');
+    write('stare/b.ts', 'export const b = 1;\n');
+    commit('B');
+    const r = await release();
+    expect(r.json).toMatchObject({ state: 'no_change', notChecked: { new: 2, files: 2 } });
+    expect(r.html).toContain('Nie widać zmian, ale nie wszystko sprawdzono');
+    expect(r.html).toContain('class="state to_complete"');
+    expect(r.html).toContain(
+      'nie sprawdzono: 2 (pominięte w ustawieniach: 1; napisane w języku, którego Stonekeep nie czyta: 1)',
+    );
+    expect(r.out).toContain('ale nie wszystko sprawdzono');
+    expect(r.html + JSON.stringify(r.json)).not.toMatch(/a\.js|b\.ts|stare|web\//);
+    expect(r.technical).toContain('web/a.js');
+    expect(r.technical).toContain('stare/b.ts');
+  });
+
+  it('stays calm when every changed file was read', async () => {
+    write('src/a.ts', 'export const a = 1;\n');
+    write('README.md', 'Opis\n');
+    commit('B');
+    const r = await release();
+    expect(r.html).toContain('class="state closed"');
+    expect(r.html).not.toContain('nie wszystko sprawdzono');
+  });
+
+  it('makes one question of many calls, without names from the code', async () => {
+    write('src/a.ts', 'fetch(process.env.PARTNER_URL!);\nfetch(process.env.DRUGI_URL!);\n');
+    commit('B');
+    const r = await release();
+    expect(r.json.entries.map((e) => `${e.no} ${e.state} ${e.what}: ${e.about}`)).toEqual([
+      'Z1 open Nieznany odbiorca: połączenia z siecią, których nie opisano (2)',
+    ]);
+    expect(r.html).not.toMatch(/PARTNER|DRUGI/);
+    expect(r.technical.match(/^Z1 /gm)).toHaveLength(2);
+  });
+});
+
+it('refuses an exception about files that does not name a file, or names a field', async () => {
+  for (const [rule, more] of [
+    ['unread-file', 'field: users.email'],
+    ['unread-file', 'file: a.js, recipient: ktos'],
+    ['unknown-recipient', 'file: a.ts'],
+    ['new-field', 'file: a.ts'],
+  ] as const) {
+    write(
+      'stonekeep.change-policy.yaml',
+      RULES(
+        `exceptions:\n  - { rule: ${rule}, ${more}, owner: a, reason: b, expiresOn: 2099-01-01 }\n`,
+      ),
+    );
+    expect((await pr()).code, `${rule} ${more}`).toBe(2);
+  }
+});

@@ -14,6 +14,9 @@
 import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
 import { compareStrings } from '../text.js';
 import type { DataMapField, Location } from '../types.js';
+import { fileSubject } from './policy-file.js';
+import type { NetworkCall } from './network.js';
+import type { UnreadFile } from './unread.js';
 import { merge, recipientKey, transferId, unmerge, weakest } from './transfers.js';
 import {
   DECISIONS,
@@ -64,6 +67,10 @@ export interface ReviewChangesInput {
   /** Rules after the merge of this change. */
   proposed?: LoadedChangePolicy | undefined;
   unchecked?: readonly Unchecked[] | undefined;
+  /** Files of this change that nothing has read. */
+  unread?: readonly UnreadFile[] | undefined;
+  /** New or changed calls to the network that the settings do not describe. */
+  network?: readonly NetworkCall[] | undefined;
   /** Field id -> why the scanner took it for personal data. */
   recognised?: Readonly<Record<string, string>> | undefined;
   /** Reasons why this comparison is not complete. */
@@ -73,7 +80,7 @@ export interface ReviewChangesInput {
 }
 
 type Raw = Subject &
-  Pick<ChangeItem, 'origin' | 'location' | 'before' | 'after'> & {
+  Pick<ChangeItem, 'origin' | 'location' | 'before' | 'after' | 'unread' | 'via'> & {
     /** The older check already blocks this. */
     blockedBy?: string | undefined;
     /** Judged already: a change of the rules themselves. */
@@ -132,6 +139,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       before: raw.before,
       after: raw.after,
       certain: raw.certain,
+      unread: raw.unread,
+      via: raw.via,
       recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
       id: itemId(raw),
       decision: worse.decision,
@@ -410,6 +419,33 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     });
   }
 
+  // --- what nobody has read ------------------------------------------------------------------------
+  for (const { file, reason, name } of input.unread ?? [])
+    raws.push({
+      kind: 'unread-file',
+      origin: 'code',
+      fieldId: fileSubject(file),
+      location: { file, line: 1 },
+      unread: { reason, ...(name !== undefined && { name }) },
+    });
+  // a field on its way to an address without a name is asked about already, at the same place
+  const asked = new Set(
+    head.transfers
+      .filter((t) => t.origin === 'code' && t.sink === 'unknown')
+      .flatMap((t) => t.places.map((p) => `${p.file}:${p.line}`)),
+  );
+  for (const call of input.network ?? []) {
+    if (asked.has(`${call.file}:${call.line}`)) continue;
+    raws.push({
+      kind: 'unknown-recipient',
+      origin: 'code',
+      fieldId: fileSubject(call.file),
+      recipient: call.recipient,
+      location: { file: call.file, line: call.line },
+      via: call.via,
+    });
+  }
+
   // --- the rules themselves ------------------------------------------------------------------------
   const ruleChanges = policyChanges(accepted?.policy, proposed?.policy);
   for (const c of ruleChanges)
@@ -512,6 +548,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       questions: unique(questions.map(judge)),
     },
     unchecked: [...(input.unchecked ?? [])],
+    unread: [...(input.unread ?? [])],
     policy: {
       accepted: accepted?.ref ?? null,
       proposed: proposed?.ref ?? null,
@@ -571,6 +608,7 @@ const itemId = (r: Raw): string =>
     r.fieldId,
     r.sink ?? '',
     recipientKey(r.recipient),
+    ...(r.via === undefined ? [] : [r.via]),
     r.kind === 'moved' ? '' : (r.before ?? ''),
     r.kind === 'moved' ? '' : (r.after ?? ''),
   ]);

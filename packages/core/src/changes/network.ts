@@ -1,0 +1,364 @@
+/**
+ * Calls in TypeScript that reach the network and that the settings do not describe: `fetch`,
+ * `XMLHttpRequest`, the modules of Node.js, other HTTP libraries and clients of known services. The
+ * flow analysis follows one configured client, so it says nothing about these.
+ *
+ * Found is a call, not data: what the request carries is not known here and nothing claims it.
+ */
+import { createHash } from 'node:crypto';
+import type ts from 'typescript';
+import type { DataMap } from '../types.js';
+import { flowsConfigSchema, type FlowsConfigInput } from '../flows/config.js';
+import { loadTypeScript, type FileContext, type TypeScript } from '../flows/internal.js';
+import { isFunctionWithBody } from '../flows/scopes.js';
+import { constantInitializer, dottedName, memberOf, sinkOf, unwrap, walk } from '../flows/sinks.js';
+import { buildModelIndex, createFileContext } from '../flows/sources.js';
+
+export interface NetworkCall {
+  file: string;
+  line: number;
+  /** `fetch`, `XMLHttpRequest`, or the name of the module. */
+  via: string;
+  /** A name from the code, a host or a package. Missing: the address is made at run time. */
+  recipient?: string | undefined;
+}
+
+export interface SourceText {
+  path: string;
+  text: string;
+}
+
+const GLOBAL_FUNCTIONS = new Set(['fetch', 'importScripts']);
+const GLOBAL_CLASSES = new Set(['XMLHttpRequest', 'WebSocket', 'EventSource', 'WebTransport']);
+const GLOBAL_OBJECTS = ['globalThis', 'window', 'self', 'global'];
+
+/** Modules of Node.js also listen, so only what opens a connection counts. */
+const NODE_MODULES: Readonly<Record<string, readonly string[]>> = {
+  http: ['request', 'get'],
+  https: ['request', 'get'],
+  http2: ['connect'],
+  net: ['connect', 'createConnection'],
+  tls: ['connect'],
+  dgram: ['createSocket'],
+};
+const HTTP_LIBRARIES = new Set(
+  'axios got ky node-fetch cross-fetch isomorphic-fetch whatwg-fetch undici superagent needle request request-promise phin wretch ofetch redaxios bent ws socket.io-client graphql-request @apollo/client'.split(
+    ' ',
+  ),
+);
+/** The package is the recipient: its client has one address of its own. */
+const SERVICES =
+  /^(?:openai|@anthropic-ai\/sdk|@google\/genai|@google\/generative-ai|@mistralai\/mistralai|cohere-ai|groq-sdk|ollama|replicate|@huggingface\/inference|@aws-sdk\/client-.+|@azure\/.+|@google-cloud\/.+|nodemailer|@sendgrid\/mail|mailgun\.js|postmark|resend|twilio|@slack\/.+|stripe|@sentry\/.+|posthog-(?:node|js)|mixpanel(?:-browser)?|@amplitude\/.+|firebase(?:-admin)?(?:\/.+)?|@supabase\/supabase-js|algoliasearch|@hubspot\/api-client)$/;
+
+/** These prepare a client and send nothing. */
+const NOT_SENDING =
+  /^(?:create|extend|init|configure|setApiKey|createTransport|createClient|getClient|isAxiosError|isCancel|defaults|initializeApp)$/;
+
+const MAX_DEPTH = 8;
+
+/**
+ * New or changed calls in the files of a change. A call is the same when the function around it
+ * reads the same without spaces and comments, so moved and reformatted code asks nothing again.
+ */
+export async function changedNetworkCalls(
+  before: readonly SourceText[],
+  now: readonly SourceText[],
+  settings: readonly FlowsConfigInput[],
+  map: DataMap,
+): Promise<{ calls: NetworkCall[]; unreadable: string[] }> {
+  if (now.length === 0 || settings.length === 0) return { calls: [], unreadable: [] };
+  const ts = await loadTypeScript();
+  const configs = settings.map((s) => flowsConfigSchema.parse(s));
+  const read = (source: SourceText): Found[] | undefined => {
+    const sourceFile = parse(ts, source);
+    if (sourceFile === undefined) return undefined;
+    // unknown under any of the settings: an address that the same change adds to them is new
+    const all = configs.flatMap((config) => {
+      const ctx = createFileContext({
+        ts,
+        file: source.path,
+        sourceFile,
+        config,
+        models: buildModelIndex(map, { ...config, models: {}, modelModules: {} }),
+        project: { paths: new Set<string>(), parse: () => undefined },
+        tick: () => undefined,
+      });
+      return callsOf(ctx);
+    });
+    return [...new Map(all.map((c) => [`${c.at} ${c.call.via}`, c])).values()];
+  };
+  const old = new Map<string, number>();
+  for (const source of before)
+    for (const { key } of read(source) ?? []) old.set(key, (old.get(key) ?? 0) + 1);
+  const calls: NetworkCall[] = [];
+  const unreadable: string[] = [];
+  for (const source of now) {
+    const found = read(source);
+    if (found === undefined) {
+      unreadable.push(source.path);
+      continue;
+    }
+    for (const { key, call } of found) {
+      const left = old.get(key) ?? 0;
+      if (left > 0) old.set(key, left - 1);
+      else calls.push(call);
+    }
+  }
+  return { calls, unreadable };
+}
+
+interface Found {
+  call: NetworkCall;
+  key: string;
+  at: number;
+}
+
+/** Undefined for a file with syntax errors: a repaired tree may mislead. */
+function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | undefined {
+  const { diagnostics = [] } = ts.transpileModule(text, {
+    fileName: path,
+    reportDiagnostics: true,
+    compilerOptions: { target: ts.ScriptTarget.Latest, jsx: ts.JsxEmit.Preserve },
+  });
+  if (diagnostics.some((d) => d.category === ts.DiagnosticCategory.Error && d.code < 2000))
+    return undefined;
+  return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+}
+
+function callsOf(ctx: FileContext): Found[] {
+  const { ts } = ctx;
+  const out: Found[] = [];
+  walk(ts, ctx.sourceFile, (node) => {
+    if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return undefined;
+    const found = networkCall(ctx, node);
+    if (found)
+      out.push({
+        at: node.getStart(),
+        key: JSON.stringify([
+          found.via,
+          found.recipient ?? '',
+          shapeOf(ts, surroundings(ts, node)),
+        ]),
+        call: { file: ctx.file, line: ctx.location(node).line, ...found },
+      });
+    return undefined;
+  });
+  return out.sort((a, b) => a.at - b.at);
+}
+
+/** The nearest function around the call, or the statement when there is none. */
+function surroundings(ts: TypeScript, node: ts.Node): ts.Node {
+  let statement: ts.Node = node;
+  for (let n = node.parent; !ts.isSourceFile(n); n = n.parent) {
+    if (isFunctionWithBody(ts, n)) return n;
+    statement = n;
+  }
+  return statement;
+}
+
+/** The syntax without spaces, comments and the kind of quotes. */
+function shapeOf(ts: TypeScript, root: ts.Node): string {
+  const hash = createHash('sha256');
+  walk(ts, root, (node) => {
+    const text = ts.isIdentifier(node) || ts.isLiteralExpression(node) ? node.text : '';
+    const part =
+      ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node) ? node.text : '';
+    hash.update(`${node.kind}:${JSON.stringify(text + part)};`);
+    return undefined;
+  });
+  return hash.digest('hex');
+}
+
+type Call = ts.CallExpression | ts.NewExpression;
+type Way = Pick<NetworkCall, 'via' | 'recipient'>;
+
+function networkCall(ctx: FileContext, node: Call): Way | undefined {
+  const { ts } = ctx;
+  const callee = unwrap(ts, node.expression);
+  const [first] = node.arguments ?? [];
+  if (ts.isCallExpression(node)) {
+    // the configured client: only an address that the settings do not name
+    const sink = sinkOf(ctx, node);
+    if (sink?.kind === 'http') {
+      if (sink.recipientName !== undefined) return undefined;
+      return isOwnPath(ctx, first)
+        ? undefined
+        : named(ctx.config.http?.client ?? 'http', addressOf(ctx, first));
+    }
+    if (sink) return undefined;
+  }
+  const global = globalName(ctx, callee);
+  if (global !== undefined) {
+    if (ts.isNewExpression(node) ? !GLOBAL_CLASSES.has(global) : !GLOBAL_FUNCTIONS.has(global))
+      return undefined;
+    if (global === 'XMLHttpRequest') return { via: global };
+    return isOwnPath(ctx, first) ? undefined : named(global, addressOf(ctx, first));
+  }
+  const member = memberOf(ctx, callee);
+  if (member?.name === 'sendBeacon' && globalName(ctx, member.object) === 'navigator')
+    return isOwnPath(ctx, first) ? undefined : named('sendBeacon', addressOf(ctx, first));
+
+  const from = moduleOf(ctx, callee);
+  if (from === undefined) return undefined;
+  const module = from.module.replace(/^node:/, '');
+  const method = from.path.at(-1);
+  if (Object.hasOwn(NODE_MODULES, module))
+    return from.direct && method !== undefined && NODE_MODULES[module]?.includes(method) === true
+      ? named(module, addressOf(ctx, first))
+      : undefined;
+  if (ts.isNewExpression(node)) return undefined; // a client that has sent nothing yet
+  if (from.direct && method !== undefined && NOT_SENDING.test(method)) return undefined;
+  if (SERVICES.test(module)) return { via: module, recipient: module };
+  if (!HTTP_LIBRARIES.has(module)) return undefined;
+  return isOwnPath(ctx, first) ? undefined : named(module, addressOf(ctx, first));
+}
+
+const named = (via: string, recipient: string | undefined): Way => ({
+  via,
+  ...(recipient !== undefined && { recipient }),
+});
+
+/** A global that the file does not hide: `fetch`, `window.fetch`. */
+function globalName(ctx: FileContext, expression: ts.Expression): string | undefined {
+  const { ts } = ctx;
+  const e = unwrap(ts, expression);
+  if (ts.isIdentifier(e)) return ctx.resolve(e) === undefined ? e.text : undefined;
+  const member = memberOf(ctx, e);
+  const object = member && unwrap(ts, member.object);
+  return object &&
+    ts.isIdentifier(object) &&
+    GLOBAL_OBJECTS.includes(object.text) &&
+    ctx.resolve(object) === undefined
+    ? member.name
+    : undefined;
+}
+
+interface Origin {
+  module: string;
+  path: string[];
+  /** Taken from the module itself and not from an object that it made. */
+  direct: boolean;
+}
+
+/** The module that a called name comes from, also through `const client = new OpenAI()`. */
+function moduleOf(ctx: FileContext, expression: ts.Expression, depth = 0): Origin | undefined {
+  if (depth > MAX_DEPTH) return undefined;
+  const { ts } = ctx;
+  const e = unwrap(ts, expression);
+  const member = memberOf(ctx, e);
+  if (member) {
+    const object = moduleOf(ctx, member.object, depth + 1);
+    return object && { ...object, path: [...object.path, member.name ?? ''] };
+  }
+  if (ts.isCallExpression(e) || ts.isNewExpression(e)) {
+    const [first] = e.arguments ?? [];
+    const loads =
+      e.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(e.expression) &&
+        e.expression.text === 'require' &&
+        ctx.resolve(e.expression) === undefined);
+    if (loads)
+      return first && ts.isStringLiteralLike(first)
+        ? { module: first.text, path: [], direct: true }
+        : undefined;
+    const made = moduleOf(ctx, e.expression, depth + 1);
+    return made && { ...made, path: [], direct: false };
+  }
+  if (!ts.isIdentifier(e)) return undefined;
+  const binding = ctx.resolve(e);
+  if (binding?.kind === 'import') {
+    let node: ts.Node = binding.identifier;
+    while (
+      !ts.isImportDeclaration(node) &&
+      !ts.isImportEqualsDeclaration(node) &&
+      !ts.isSourceFile(node)
+    )
+      node = node.parent;
+    const specifier = binding.identifier.parent;
+    const own = ts.isImportSpecifier(specifier)
+      ? [(specifier.propertyName ?? specifier.name).text]
+      : [];
+    const source = ts.isImportDeclaration(node)
+      ? node.moduleSpecifier
+      : ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)
+        ? node.moduleReference.expression
+        : undefined;
+    return source && ts.isStringLiteralLike(source)
+      ? { module: source.text, path: own.filter((n) => n !== 'default'), direct: true }
+      : undefined;
+  }
+  const initializer = constantInitializer(ctx, binding);
+  if (initializer) return moduleOf(ctx, initializer, depth + 1);
+  // `const { request } = require('https')`
+  const element = binding?.identifier.parent;
+  if (element && ts.isBindingElement(element) && ts.isVariableDeclaration(element.parent.parent)) {
+    const whole = element.parent.parent.initializer;
+    const key = element.propertyName ?? element.name;
+    const object = whole && moduleOf(ctx, whole, depth + 1);
+    return object && ts.isIdentifier(key)
+      ? { ...object, path: [...object.path, key.text] }
+      : undefined;
+  }
+  return undefined;
+}
+
+/** The first part of an address: what decides the host. */
+function head(
+  ctx: FileContext,
+  expression: ts.Expression | undefined,
+  depth = 0,
+): ts.Expression | undefined {
+  if (expression === undefined || depth > MAX_DEPTH) return undefined;
+  const { ts } = ctx;
+  const e = unwrap(ts, expression);
+  // `process.env.URL ?? ''`, `BASE + '/path'`
+  if (ts.isBinaryExpression(e)) return head(ctx, e.left, depth + 1);
+  if (ts.isTemplateExpression(e) && e.head.text === '')
+    return head(ctx, e.templateSpans[0]?.expression, depth + 1);
+  if (ts.isNewExpression(e) && ['URL', 'Request'].includes(globalName(ctx, e.expression) ?? '')) {
+    const [path, base] = e.arguments ?? [];
+    return head(ctx, base ?? path, depth + 1);
+  }
+  return e;
+}
+
+const textOf = (ts: TypeScript, e: ts.Expression | undefined): string | undefined =>
+  e && (ts.isStringLiteralLike(e) ? e.text : ts.isTemplateExpression(e) ? e.head.text : undefined);
+
+/** `/api/cart` in a browser is the application itself, not another recipient. */
+function isOwnPath(ctx: FileContext, address: ts.Expression | undefined): boolean {
+  const text = textOf(ctx.ts, head(ctx, address));
+  return text !== undefined && /^(?:\/(?!\/)|\.{1,2}\/|\?)/.test(text);
+}
+
+/** A name or a host. The rest of an address can carry a key, so it is never kept. */
+function addressOf(ctx: FileContext, address: ts.Expression | undefined): string | undefined {
+  const { ts } = ctx;
+  const e = head(ctx, address);
+  if (e === undefined) return undefined;
+  const text = textOf(ts, e);
+  if (text !== undefined) {
+    const complete = ts.isStringLiteralLike(e) || /^[a-z]+:\/\/[^/]+\//i.test(text);
+    if (!complete) return undefined;
+    try {
+      return new URL(text).hostname || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  const name = dottedName(ctx, e);
+  if (name === undefined || name.name.length > 80) return undefined;
+  const binding = name.root && ctx.resolve(name.root);
+  // a parameter or a variable of the function says nothing about where it goes
+  const outside =
+    binding === undefined ||
+    binding.kind === 'import' ||
+    (binding.constant && binding.owner === ctx.sourceFile);
+  if (!outside) return undefined;
+  const initializer = constantInitializer(ctx, binding);
+  const inner =
+    initializer && !ts.isIdentifier(unwrap(ts, initializer))
+      ? addressOf(ctx, initializer)
+      : undefined;
+  return inner ?? name.name;
+}
