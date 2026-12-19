@@ -104,7 +104,11 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'stonekeep-wydanie-'));
   cpSync(template, dir, { recursive: true });
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+afterEach(async () => {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  // git runs synchronously here: without a pause the test runner waits for a sign of life in vain
+  await new Promise((done) => setTimeout(done, 20));
+});
 
 it('says what nobody has answered, and what a new field does not prove', async () => {
   const r = await release('r', '--technical', 't');

@@ -76,7 +76,11 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'stonekeep-unread-'));
   cpSync(template, dir, { recursive: true });
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+afterEach(async () => {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  // git runs synchronously here: without a pause the test runner waits for a sign of life in vain
+  await new Promise((done) => setTimeout(done, 20));
+});
 
 describe('a changed file that nobody read', () => {
   it('is named with the reason', async () => {
