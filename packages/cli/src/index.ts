@@ -79,6 +79,7 @@ Usage:
   stonekeep init [path]      Start here: scan, write datamap, config, ROPA template and CI workflow
   stonekeep scan [path]      Detect PII fields and write stonekeep-datamap.json
   stonekeep check [path]     Fail (exit 1) if the code has PII fields missing from the datamap
+  stonekeep pr --base <ref>  New fields, recipients and AI transfers judged by the client's rules (Polish; see pr --help)
   stonekeep policy [path] --init   Start a record of purposes, owners and recipients per field
   stonekeep porady [path]    RODO advice for this project, with article references (alias: advise)
   stonekeep dokumenty [path] Polish RODO document pack in ./rodo: information clause, procedures, letters (alias: documents)
@@ -596,6 +597,10 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
     // own options and Polish help: see `stonekeep przejrzystosc --help`
     const { runTransparencyCommand } = await import('./transparency-command.js');
     return runTransparencyCommand(argv.slice(1), io);
+  }
+  if (argv[0] === 'pr' || argv[0] === 'zmiany') {
+    const { runPrCommand } = await import('./pr-command.js');
+    return runPrCommand(argv.slice(1), io);
   }
   let parsed;
   try {
