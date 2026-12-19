@@ -3,9 +3,12 @@ import { basename, join, relative, sep } from 'node:path';
 import {
   classify,
   conceptsNearby,
+  entityKind,
   isDictionary,
   leadsToPerson,
+  mayBeNobodys,
   needsALook,
+  type Question,
   type ClassifyInput,
 } from './classifier.js';
 import { CONFIG_FILENAME, MIGRATION_BACKUP_FILENAME, type ResolvedConfig } from './config.js';
@@ -275,7 +278,11 @@ function tablesAboutPeople(
     );
     // the columns of a list of medicines speak of medicines, not of patients
     const ofThings = /^(?:health|demographic)$/.test(c?.category ?? '');
-    const telling = !ofThings || !isDictionary(f.entity, config.ruleSet);
+    // a warehouse has a telephone too
+    const ofPlace =
+      c?.category === 'contact' &&
+      /^(?:thing|company)$/.test(entityKind(f.entity, config.ruleSet, false));
+    const telling = !ofPlace && (!ofThings || !isDictionary(f.entity, config.ruleSet));
     if (c && c.confidence >= CLEAR && OF_PEOPLE.has(c.category) && telling) found.set(table, true);
     else if (leadsToPerson(namesOf(f), f.rawType, config.ruleSet)) found.set(table, 'linked');
   }
@@ -366,6 +373,8 @@ export function judgeTable(
     fields,
     { ...config, overrides },
     table.linked === true ? new Set([table.name]) : undefined,
+    undefined,
+    true,
   );
   return {
     found: found.map((f) => ({
@@ -418,6 +427,8 @@ export function judgeFields(
   linked: ReadonlySet<string> = new Set(),
   /** With the fields that a marker hides: a short name may mean one of them too. */
   all: readonly SchemaField[] = fields,
+  /** See `ClassifyInput.onlyLikely`: for commands that change data. */
+  onlyLikely?: true,
 ): {
   found: DataMapField[];
   toCheck: FieldToCheck[];
@@ -453,6 +464,7 @@ export function judgeFields(
       ...tableOf(f),
       people: people.get(tableKey(f)) ?? (linked.has(f.entity) ? 'linked' : false),
       near: near.get(f),
+      onlyLikely,
       comment: f.comment,
     };
     const auto = classify(input, config.ruleSet);
@@ -467,8 +479,15 @@ export function judgeFields(
         : auto !== undefined && auto.confidence >= config.minConfidence
           ? auto
           : undefined;
-    if (!classification) {
-      const question = needsALook(input, auto, config.ruleSet);
+    const open =
+      !onlyLikely &&
+      classification !== undefined &&
+      classification === auto &&
+      mayBeNobodys(input, classification, config.ruleSet);
+    if (!classification || open) {
+      const question: Question | undefined = open
+        ? { why: 'unclear', category: classification.category }
+        : needsALook(input, auto, config.ruleSet);
       if (question)
         toCheck.set(id, {
           id,

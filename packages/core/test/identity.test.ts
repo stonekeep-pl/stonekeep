@@ -271,6 +271,17 @@ describe('planMigration', () => {
     expect(texts.ropa).toBe(ropa.replace('users.phone', 'auth.users.phone'));
   });
 
+  it('moves one decision for several columns as a whole, or leaves it open', () => {
+    const config = (key: string) => JSON.stringify({ overrides: { [key]: { ignore: true } } });
+    const sql = AUTH.replace('phone', 'telefon_x text, phone') + APP;
+    expect(plan(sql, oldMap(), { config: config('users.{phone,telefon_x}') }).texts.config).toBe(
+      config('auth.users.{phone,telefon_x}'),
+    );
+    const open = plan(sql, oldMap(), { config: config('users.{phone,email}') });
+    expect(open.texts).toEqual({});
+    expect(open.items).toMatchObject([{ id: 'users.{phone,email}', state: 'ambiguous' }]);
+  });
+
   it('does not put a second decision on a field that has one', () => {
     const config = JSON.stringify({
       overrides: { 'users.email': { ignore: true }, 'app.users.email': { category: 'contact' } },

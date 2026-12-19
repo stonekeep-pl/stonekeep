@@ -65,6 +65,27 @@ describe('scan', () => {
     expect(out).toContain('To nie dowód');
   });
 
+  it('puts many questions about one table together, with one decision for them', async () => {
+    writeFileSync(
+      join(dir, 'db/b.sql'),
+      'CREATE TABLE wizyty (id int, pacjent_id int, zmienna_qx text, uwagi text, kolor_qz text, rok int, updated_at timestamp);\n',
+    );
+    const { out } = await run('scan', '--lang', 'pl');
+    expect(out).toMatch(/ {2}wizyty {2}db\/b\.sql:1 {2}3 pola do sprawdzenia:/);
+    const decision = /"(wizyty\.\{[^}]+\})": \{ "ignore": true \}/.exec(out)?.[1] ?? '';
+    expect(decision).toBe('wizyty.{kolor_qz,uwagi,zmienna_qx}');
+
+    // what the screen shows can be pasted, and it settles these columns and no other
+    const config = { overrides: { [decision]: { ignore: true } } };
+    writeFileSync(join(dir, 'stonekeep.config.json'), JSON.stringify(config));
+    expect((await run('scan', '--lang', 'pl')).out).not.toContain('wizyty');
+    writeFileSync(
+      join(dir, 'db/b.sql'),
+      'CREATE TABLE wizyty (id int, pacjent_id int, zmienna_qx text, uwagi text, kolor_qz text, nowa_qy text);\n',
+    );
+    expect((await run('scan', '--lang', 'pl')).out).toContain('wizyty.nowa_qy');
+  });
+
   it('says the same in English by default', async () => {
     const { out } = await run('scan');
     expect(out).toContain('its name says "pesel"');

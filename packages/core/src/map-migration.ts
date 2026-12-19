@@ -7,6 +7,7 @@
  * nothing and is listed: only a person knows which field was meant.
  */
 import { isMap, isScalar, isSeq, parseDocument, type Scalar } from 'yaml';
+import { idsOfKey } from './config.js';
 import { createDataMap, serializeDataMap, type MapOwner } from './datamap.js';
 import { fieldFinder, identityKey, matchMap, type FieldIdentity } from './identity.js';
 import type { DataMap } from './types.js';
@@ -68,6 +69,17 @@ function namesIn(file: MigratedFile, text: string): { nodes: Scalar[]; unique: b
   return within('activities', 'fields').map((nodes) => ({ nodes, unique: true }));
 }
 
+/** `users.{a,b}` -> `auth.users.{a,b}`, when all of them moved to the same table. */
+function together(
+  ids: readonly string[],
+  found: readonly (readonly string[])[],
+): string | undefined {
+  const columns = ids.map((id) => id.slice(id.lastIndexOf('.') + 1));
+  const tables = new Set(found.map(([to = ''], i) => to.slice(0, -(columns[i] ?? '').length)));
+  const [table = ''] = tables;
+  return tables.size === 1 && table !== '' ? `${table}{${columns.join(',')}}` : undefined;
+}
+
 export function planMigration(input: MigrationInput): MigrationPlan {
   const { map, identities, owner } = input;
   const items: MigrationItem[] = [];
@@ -105,9 +117,11 @@ export function planMigration(input: MigrationInput): MigrationPlan {
       const written = new Set(nodes.map((n) => String(n.value)));
       for (const node of nodes) {
         const id = String(node.value);
-        const candidates = find(id).map((f) => f.id);
-        const [to, ...more] = candidates;
-        if (more.length > 0) add({ file, id, state: 'ambiguous', candidates });
+        const ids = file === 'config' ? idsOfKey(id) : [id];
+        const found = ids.map((name) => find(name).map((f) => f.id));
+        const candidates = found.flat();
+        const to = ids.length === 1 ? candidates[0] : together(ids, found);
+        if (found.some((c) => c.length > 1)) add({ file, id, state: 'ambiguous', candidates });
         else if (to === undefined) add({ file, id, state: 'gone' });
         else if (to !== id && unique && written.has(to)) add({ file, id, state: 'taken', to });
         else if (to !== id && node.range) {

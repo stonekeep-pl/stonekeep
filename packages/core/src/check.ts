@@ -70,11 +70,19 @@ export function check(
   );
   // An entry whose source could not be read is not known to be gone: do not call it stale.
   const known = new Set(current.fields.map((f) => entryOf.get(identityKey(f))));
+  // a question is no reason to call the entry of an earlier decision out of date
+  const asked = new Set(current.toCheck.map((f) => f.id));
   const open = new Set(ambiguous.map((a) => a.id));
+  const places = new Map([...entryOf].map(([key, entry]) => [entry, key]));
+  const keyOfAsked = new Set(
+    current.identities.filter((f) => asked.has(f.id)).map((f) => identityKey(f)),
+  );
   const stale =
     current.incomplete.length > 0
       ? []
-      : datamap.fields.filter((f) => !known.has(f) && !open.has(f.id));
+      : datamap.fields.filter(
+          (f) => !known.has(f) && !open.has(f.id) && !keyOfAsked.has(places.get(f) ?? ''),
+        );
   const changed: CategoryChange[] = [];
   for (const f of current.fields) {
     const mapped = entryOf.get(identityKey(f));

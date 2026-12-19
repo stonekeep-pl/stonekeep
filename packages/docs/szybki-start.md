@@ -42,7 +42,8 @@ w `stonekeep.config.json`:
 { "overrides": { "users.handle": { "ignore": true, "note": "nazwa wyświetlana, bez danych" } } }
 ```
 
-albo komentarz `-- stonekeep-ignore` w linii z kolumną. Zatwierdź pliki w repozytorium. Od teraz CI
+albo komentarz `-- stonekeep-ignore` w linii z kolumną. Jedna decyzja może dotyczyć kilku kolumn tabeli, np.
+`"wizyty.{wywiad,uwagi}"`; `scan` podaje gotowy wpis, gdy pytań o jedną tabelę jest więcej. Zatwierdź pliki w repozytorium. Od teraz CI
 pokaże czerwoną kontrolę w pull requeście, który dodaje nowe dane osobowe bez wpisu w mapie. Żeby
 blokowała scalenie, ustaw ją w GitHub jako wymaganą (Settings, Rules, required status checks).
 

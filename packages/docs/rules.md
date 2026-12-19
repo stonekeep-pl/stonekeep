@@ -103,6 +103,22 @@ _about_ the data (`email_count`). With `doubts` a rule is dropped when the name 
 `company`, something `technical` or a `reference`; `tableDoubts` does the same for the table. `catalog`,
 `about` and `dictionary` describe tables. `freeText` and `system` decide what `scan` asks you to look at.
 
+### Nothing is passed over in silence
+
+In a table about people, or one with a key that leads to a person, every column ends in one of three ways:
+it is **found**, it is a **question** ("look yourself"), or there is a reason to call it harmless. The reasons
+are: a key, a date of bookkeeping, or a name in which every word is listed as harmless (`system`, `technical`,
+`thing`, `plain`). Anything else is a question, also when nobody knows the word.
+
+- `plain` lists words of time, goods, prices and places in a hall. `telling` lists concepts that are never
+  explained away by such a word (`ocena_srednia`). In a table of a `delicate` subject, such as sick leave,
+  even a date is a question.
+- `module` lists first words that name a part of the program: `klub_zawodnicy` are people, not a club.
+- The telephone or the IP address of a department, a warehouse or a device is a question: it may be the number
+  of one employee.
+- `mask`, `delete` and `breach` do **not** use the long list. They read a question as "yes", so they ask only
+  where something speaks for personal data.
+
 A rules file without `words` works as before.
 
 ## Built-in categories
@@ -146,7 +162,8 @@ There are three ways to customise classification in `stonekeep.config.json`:
 - **Replace the whole rule set.** Set `"rulesFile": "path/to/rules.json"`.
 - **Decide individual fields.** Use `overrides`, for example
   `{ "users.handle": { "ignore": true, "note": "..." } }`. When two schemas have the table, write the full
-  id, e.g. `auth.users.handle`: a short one that fits several fields decides about none of them.
+  id, e.g. `auth.users.handle`: a short one that fits several fields decides about none of them. One decision
+  may name several columns of a table: `wizyty.{wywiad,uwagi}`. A column added later is asked about again.
 
 Notes in overrides are committed to your repository and appear in code review, so don't put
 personal data in them.

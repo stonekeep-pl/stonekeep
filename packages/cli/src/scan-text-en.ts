@@ -49,6 +49,8 @@ export const EN: ScanTexts = {
     unclear: 'the name can mean personal data, the table does not settle it',
     unrecognised: 'not recognised, in a table about people',
   },
+  questions: (n) => `${n} fields to look at:`,
+  oneDecision: 'one decision for several fields, keep those it is about:',
   maybe: (category) => ` (perhaps ${category})`,
   notChecked: (n) =>
     `Not checked: ${n} place${n === 1 ? '' : 's'} Stonekeep saw and could not read:`,

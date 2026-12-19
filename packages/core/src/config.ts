@@ -34,6 +34,22 @@ const overrideSchema = z
 /** The map is committed and shown in reports: one line, and no mailbox of a person. */
 const nameSchema = z.string().regex(/^[^\p{Cc}@]{1,120}$/u);
 
+/** `wizyty.{wywiad, uwagi}` -> `wizyty.wywiad`, `wizyty.uwagi`. Any other id is itself. */
+export function idsOfKey(key: string): string[] {
+  const [, table, columns] = /^(.+)\{([^{}]+)\}$/.exec(key) ?? [];
+  if (table === undefined || columns === undefined) return [key];
+  return columns.split(',').map((c) => table + c.trim());
+}
+
+/** A decision about one column is stronger than one about several. */
+function expandKeys<T>(overrides: Record<string, T>): Record<string, T> {
+  const all = Object.entries(overrides).map(([key, o]) => [idsOfKey(key), o, key] as const);
+  return Object.fromEntries([
+    ...all.filter(([ids, , key]) => ids[0] !== key).flatMap(([ids, o]) => ids.map((id) => [id, o])),
+    ...all.filter(([ids, , key]) => ids[0] === key).map(([, o, key]) => [key, o]),
+  ]) as Record<string, T>;
+}
+
 export const configSchema = z
   .object({
     $schema: z.string().optional(),
@@ -48,7 +64,8 @@ export const configSchema = z
     /** Glob patterns (relative to the scan root) to skip. */
     exclude: z.array(z.string().min(1)).default([]),
     /** Per-field decisions keyed by datamap id (`Entity.field`). */
-    overrides: z.record(z.string().min(1), overrideSchema).default({}),
+    /** `users.handle`, or several columns of a table: `wizyty.{wywiad,uwagi}`. */
+    overrides: z.record(z.string().min(1), overrideSchema).default({}).transform(expandKeys),
     /** Whose project this is. Written into the data map; a map with another name is refused. */
     organization: nameSchema.optional(),
     project: nameSchema.optional(),

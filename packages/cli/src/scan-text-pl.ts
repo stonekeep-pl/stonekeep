@@ -15,6 +15,9 @@ export interface ScanTexts {
   confirmed: (n: number) => string;
   toCheck: (n: number) => string;
   toCheckHow: string;
+  /** Heading of a table with several open columns. */
+  questions: (n: number) => string;
+  oneDecision: string;
   why: Record<FieldToCheck['why'], string>;
   maybe: (category: string) => string;
   notChecked: (n: number) => string;
@@ -123,6 +126,8 @@ export const PL: ScanTexts = {
     `Sprawdź sam: ${n} ${plFields(n)}, których nazwa nie rozstrzyga. Nie liczą się jako znalezione i nie blokują sprawdzenia:`,
   toCheckHow:
     'To dane osobowe? Wpisz „category” w „overrides” w stonekeep.config.json. To nie są dane osobowe? Wpisz „ignore”: true.',
+  questions: (n) => `${n} ${plFields(n)} do sprawdzenia:`,
+  oneDecision: 'jedna decyzja dla kilku pól, zostaw w nawiasie te, których dotyczy:',
   maybe: (category) => ` (może: ${category})`,
   notChecked: (n) =>
     `Nie sprawdzono: ${n}. Te miejsca Stonekeep widział, ale nie umie ich odczytać:`,

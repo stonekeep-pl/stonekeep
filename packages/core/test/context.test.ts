@@ -115,6 +115,21 @@ describe('labelled context sets', () => {
     expect(micro.recall).toBeGreaterThanOrEqual(0.96);
   });
 
+  it.each([['dev-2-open'], ['dev-2-held']])(
+    '%s: what is personal is found or asked about, and the list stays bearable',
+    async (part) => {
+      const runner = '../eval/context/run.mjs';
+      const { measure, summary } = (await import(runner)) as {
+        measure: (part: string, api: typeof core) => unknown[];
+        summary: (results: unknown[]) => Record<'reached' | 'anyRecall' | 'vainPer100', number>;
+      };
+      const { reached, anyRecall, vainPer100 } = summary(measure(part, core));
+      expect(reached).toBeGreaterThanOrEqual(0.95);
+      expect(anyRecall).toBeGreaterThanOrEqual(0.75);
+      expect(vainPer100).toBeLessThanOrEqual(12);
+    },
+  );
+
   const at = (file: string) => new URL(`../eval/context/${file}`, import.meta.url);
 
   it('the control set is the one that was frozen before the rules were changed', () => {
