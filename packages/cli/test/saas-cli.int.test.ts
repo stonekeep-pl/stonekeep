@@ -90,7 +90,7 @@ describe('stonekeep delete with SaaS connectors', () => {
     const first = await run(['delete', '--subject', '1', '--apply']);
     expect(first.code).toBe(EXIT_PARTIAL);
     expect(first.stdout).toMatch(/^CZĘŚCIOWY BŁĄD/);
-    expect(first.stdout).toContain('wskazówka: Re-run to retry stripe');
+    expect(first.stdout).toContain('wskazówka: Uruchom ponownie, żeby powtórzyć: stripe');
     const code = /--finish-earlier-erasure (\S+)/.exec(first.stdout)?.[1] ?? '';
 
     stripe.clearFaults();

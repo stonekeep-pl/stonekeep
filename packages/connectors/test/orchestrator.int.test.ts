@@ -165,7 +165,9 @@ describe('deletion orchestrator: Postgres + Stripe + Auth0', () => {
     });
     expect(a).toMatchObject({ connector: 'auth0', status: 'succeeded' });
     expect(await aliceExists()).toBe(false);
-    expect(report.hints.join(' ')).toMatch(/Re-run to retry stripe.*--saas-identity/);
+    expect(report.hints.join(' ')).toMatch(
+      /Uruchom ponownie, żeby powtórzyć: stripe.*--saas-identity/,
+    );
     // The injected error body mentions an email; it must not surface.
     expect(JSON.stringify(report)).not.toContain('jane@example.com');
     expect(findPii(report)).toEqual([]);
@@ -190,9 +192,7 @@ describe('deletion orchestrator: Postgres + Stripe + Auth0', () => {
     expect(report.status).toBe('failed');
     expect(report.connectors[0]).toMatchObject({ status: 'failed', error: { code: 'DATABASE' } });
     expect(report.connectors[0]?.error?.message).toMatch(/foreign_key_violation/);
-    expect(report.hints).toContain(
-      'The database transaction was rolled back; no database rows were changed.',
-    );
+    expect(report.hints).toContain('Baza wycofała transakcję: żaden wiersz nie został zmieniony.');
     expect(await aliceExists()).toBe(true);
     expect(report.connectors.slice(1).map((c) => c.status)).toEqual(['skipped', 'skipped']);
     expect(auth0.users.has('auth0|alice0001')).toBe(true);
@@ -242,8 +242,8 @@ describe('deletion orchestrator: Postgres + Stripe + Auth0', () => {
   it('a subject without external accounts completes with notes', async () => {
     const report = await run({ subject: '3' });
     expect(report.status).toBe('completed');
-    expect(report.connectors[1]?.note).toMatch(/no matching Stripe customer/);
-    expect(report.connectors[2]?.note).toMatch(/no matching Auth0 user/);
+    expect(report.connectors[1]?.note).toMatch(/nie ma takiego klienta w Stripe/);
+    expect(report.connectors[2]?.note).toMatch(/nie ma takiego użytkownika w Auth0/);
   });
 });
 
@@ -319,8 +319,8 @@ describe('what a run may claim', () => {
       status: 'failed',
       error: { code: 'commit_outcome_unknown' },
     });
-    expect(report.hints.join(' ')).toContain('not known whether');
-    expect(report.hints.join(' ')).not.toContain('rolled back');
+    expect(report.hints.join(' ')).toContain('Nie wiadomo, czy baza zatwierdziła');
+    expect(report.hints.join(' ')).not.toContain('Baza wycofała transakcję');
     expect(report.request.canConfirm).toBe(false);
   });
 

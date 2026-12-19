@@ -399,7 +399,7 @@ class StripeConnector implements SaasConnector {
             count: null,
           },
         ],
-        note: 'no Stripe identity available for the subject',
+        note: 'brak identyfikatora tej osoby w Stripe',
       };
     }
     const found = await this.findCustomers(identity);
@@ -443,8 +443,8 @@ class StripeConnector implements SaasConnector {
         coverage,
         note:
           found.undecided > 0
-            ? 'several Stripe customers have this e-mail; none was changed'
-            : 'no matching Stripe customer (already erased or never existed)',
+            ? 'ten adres e-mail ma w Stripe kilku klientów; nikogo nie zmieniono'
+            : 'nie ma takiego klienta w Stripe (usunięty wcześniej albo nigdy go nie było)',
       };
     }
 

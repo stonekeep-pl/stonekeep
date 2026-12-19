@@ -208,7 +208,7 @@ class PayuConnector implements SaasConnector {
           })),
           ORDER_COVERAGE,
         ],
-        note: 'PayU needs both the e-mail and the extCustomerId of the subject',
+        note: 'PayU wymaga adresu e-mail i extCustomerId tej osoby',
       };
     }
     const bearer = { authorization: `Bearer ${await this.customerToken(identity)}` };
@@ -284,7 +284,7 @@ class PayuConnector implements SaasConnector {
           : []),
       ],
       coverage,
-      note: 'order count is not available through the PayU API',
+      note: 'API PayU nie podaje liczby zamówień',
     };
   }
 }

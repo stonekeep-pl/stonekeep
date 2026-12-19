@@ -368,7 +368,8 @@ function printDeletionReport(r: DeletionReport, io: Io): void {
     if (c.error) io.stdout(`  błąd: ${c.error.message}\n`);
     io.stdout('\n');
   }
-  for (const h of r.hints) io.stdout(`wskazówka: ${h}\n`);
+  // Why a run stopped is said in Polish at the end (`Zatrzymano:`).
+  if (!r.stopped) for (const h of r.hints) io.stdout(`wskazówka: ${h}\n`);
   // The plan of the database ends with the same line already.
   if (r.dryRun && !r.stopped && !r.connectors.some((c) => c.database))
     io.stdout(`${DRY_RUN_NOTE}\n`);

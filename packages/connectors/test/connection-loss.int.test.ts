@@ -116,8 +116,8 @@ describe('the connection breaks during COMMIT', () => {
     const report = await run({ database: engine(proxy.url) });
     proxy.close();
     expect(report.connectors[0]?.error?.code).toBe('commit_outcome_unknown');
-    expect(report.hints.join(' ')).toContain('not known whether');
-    expect(report.hints.join(' ')).not.toContain('rolled back');
+    expect(report.hints.join(' ')).toContain('Nie wiadomo, czy baza zatwierdziła');
+    expect(report.hints.join(' ')).not.toContain('Baza wycofała transakcję');
     expect(report.request.canConfirm).toBe(false);
     expect(await exists()).toBe(false);
   });
@@ -156,7 +156,7 @@ describe('the connection breaks during COMMIT', () => {
     );
     const report = await run();
     expect(report.status).toBe('failed');
-    expect(report.hints.join(' ')).toContain('rolled back');
+    expect(report.hints.join(' ')).toContain('Baza wycofała transakcję');
     expect(await exists()).toBe(true);
   });
 });
@@ -273,7 +273,7 @@ describe('advice after a partial failure', () => {
       finishEarlierErasure: code,
     });
     expect(report.connectors.at(-1)?.status).toBe('failed');
-    expect(report.hints.join(' ')).toContain('newer consents for this key');
+    expect(report.hints.join(' ')).toContain('nowsze zgody dla tego klucza');
     expect(ledger.status('1').purposes.newsletter?.granted).toBe(true);
     ledger.close();
   });
@@ -319,8 +319,8 @@ describe('advice after a partial failure', () => {
     const broken = [brokenOnce(ledger)];
     const code = codeOf((await run({ postErasure: broken })).hints);
     const again = await run({ postErasure: broken, finishEarlierErasure: code });
-    expect(again.hints.join(' ')).toContain('the same --finish-earlier-erasure code');
-    expect(again.hints.join(' ')).not.toContain('Check the key');
+    expect(again.hints.join(' ')).toContain('z tym samym kodem --finish-earlier-erasure');
+    expect(again.hints.join(' ')).not.toContain('Sprawdź klucz');
     await run({ postErasure: [consentLedgerStep(ledger)], finishEarlierErasure: code });
     expect(ledger.status('1').erased).toBe(true);
     ledger.close();
@@ -336,14 +336,16 @@ describe('advice after a partial failure', () => {
     const report = await run({ postErasure: [consentLedgerStep(ledger)] });
     expect(await exists()).toBe(true);
     expect(report.connectors.at(-1)?.status).toBe('skipped');
-    expect(report.hints.join(' ')).toContain('still in the database');
+    expect(report.hints.join(' ')).toContain('nadal są w bazie');
     expect(codeOf(report.hints)).toBe('');
     expect(ledger.status('1')).toMatchObject({ erased: false });
 
     await atProxy('drop-answer', async (at) => {
       const lost = await run({ database: engine(at), postErasure: [consentLedgerStep(ledger)] });
       expect(codeOf(lost.hints)).toBe('');
-      expect(lost.hints.join(' ')).toContain('still there before COMMIT');
+      expect(lost.hints.join(' ')).toContain(
+        'Przed zatwierdzeniem (COMMIT) część wierszy tej osoby nadal była w bazie',
+      );
     });
     ledger.close();
   });
@@ -397,10 +399,10 @@ describe('advice after a partial failure', () => {
         erase: () => Promise.reject(new Error('ETIMEDOUT')),
       };
       const hints = (await run({ mode, saas: [lost] })).hints.join(' ');
-      expect(hints).toContain('may have been lost after the provider acted');
+      expect(hints).toContain('mogła zaginąć już po zmianie u dostawcy');
       expect(hints).toContain('--saas-identity-env');
       expect(hints).toContain(
-        mode === 'delete' ? 'no longer in the database' : 'already anonymised',
+        mode === 'delete' ? 'nie ma już w bazie' : 'już w bazie zanonimizowane',
       );
     },
   );

@@ -93,7 +93,7 @@ describe('files of 0.9.0 in this version', () => {
         /rows? affected|wykonano|COMPLETED|ZAKOŃCZONO|Gotowe/,
       );
       expect(said, argv.join(' ')).toMatch(
-        /Nothing was changed|no database rows were changed|Niczego nie zmieniono/,
+        /Nothing was changed|żaden wiersz nie został zmieniony|Niczego nie zmieniono/,
       );
     }
     expect(snapshot(dir)).toEqual(before);
