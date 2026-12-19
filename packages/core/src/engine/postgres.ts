@@ -839,7 +839,8 @@ export class PostgresConnector implements Connector {
   ): Promise<{ table: string; key: string; parent: string }[]> {
     if (Object.keys(config.unrelatedTables).length === 0) return [];
     return this.withClient('unrelated tables', rawTypes, async (client) => {
-      const catalog = applyConfig(await introspect(client, config.connection.schema), config);
+      const all = applyConfig(await introspect(client, config.connection.schema), config);
+      const catalog = await withoutUnclearKeys(client, all, config);
       const reachable = buildScopes(catalog, config, { stopAtRetained: false });
       return Object.keys(config.unrelatedTables)
         .filter((t) => reachable.has(t))

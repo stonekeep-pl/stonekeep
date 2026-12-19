@@ -19,7 +19,7 @@
   the next deletion:**
   - A `subject.key` that is not unique deleted **every** person with that value. Now exactly one row
     must match, and it is locked. Nobody or several people: the run stops before any change, with the
-    headline `STOPPED` and the new exit code 5, also in a dry run. Until now "nobody" was `COMPLETED`
+    headline `ZATRZYMANO` and the new exit code 5, also in a dry run. Until now "nobody" was `COMPLETED`
     with exit code 0.
   - `ON DELETE CASCADE` from another schema deleted rows there, and neither the plan nor the report
     named them. Such a deletion is now refused before it starts.
@@ -30,6 +30,18 @@
     `ON DELETE CASCADE` (`referred_by`) deleted other people. Lines of a retained invoice were deleted when
     they also pointed at an order. Two people with one Stripe customer: erasing one erased both. An
     `export` held other people's rows.
+- **A key declared in the config is not followed over numbers of several kinds of people** (`osoba_id` with
+  `osoba_typ`). With such a config of 0.9.0, `export` and `delete` for customer 1 took the rows of supplier 1.
+  The rows are now left alone and listed. See "One number, several kinds of people" in
+  `packages/docs/engine.md`.
+- **`export` shows its plan before the file** and leaves out rows that a column without a foreign key gives to
+  somebody else, with everything below them.
+- **Questions and the warning also count the rows below a shared row.** An answer "nothing of these people
+  here" that a key contradicts is not saved, and the reason is shown.
+- An order is no longer somebody else's because an employee from a separate table handled it.
+- A `stonekeep.connector.yaml` of another `version` gets one message in English and Polish.
+- **The summary lines of `delete`, `export` and `mask` are in Polish** (`ZAKOŃCZONO`, `ZATRZYMANO`, `PRÓBA`),
+  also `hints` and `note` in the JSON report. Scripts should read `status` and the exit code, not these words.
 - **The plan deletes by itself only what is certain.** One whole key to the person with a clear name, and no
   other person in the row. All other rows stay and lose only the link to her; a link that cannot be empty
   keeps the row it needs, and the request stays open. The plan asks once for each table, in words and with
