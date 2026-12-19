@@ -1,0 +1,200 @@
+/**
+ * `stonekeep wydanie`: the report of a release for the client, and beside it the technical file for
+ * the engineers. Both come from the comparison that `stonekeep pr` makes, so they cannot disagree.
+ */
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import {
+  StonekeepError,
+  commitDate,
+  dateInZone,
+  errorMessage,
+  parseReportLabels,
+  renderChangeText,
+} from '@stonekeep/core';
+import {
+  buildReleaseReport,
+  collectReportContext,
+  parseReleaseReport,
+  releaseStateWord,
+  renderReleaseReportHtml,
+  writeReportFolder,
+} from '@stonekeep/connectors';
+import { compareRevisions } from './changes.js';
+import { typed } from './hint.js';
+import type { Io } from './index.js';
+
+const HELP = `stonekeep wydanie: raport dla klienta o danych osobowych w nowej wersji (alias: release)
+
+Porównuje bieżącą wersję z poprzednią i zapisuje krótki raport po polsku: co się zmieniło, co ustalono,
+na co nikt jeszcze nie odpowiedział i kto ma zrobić następny krok. W raporcie nie ma ścieżek plików
+ani wartości danych. Szczegóły dla programistów trafiają do osobnego folderu.
+
+Użycie:
+  stonekeep wydanie --base <wersja> --client <nazwa> -o <nowy folder>
+
+Opcje:
+  --base <ref>          Poprzednia wersja z lokalnego repozytorium, np. v1.4.0
+  --client <nazwa>      Nazwa klienta
+  -o, --output <folder> Nowy folder na raport dla klienta
+  --technical <folder>  Nowy folder na szczegóły dla programistów; nie wysyłaj go klientowi
+  --project <nazwa>     Nazwa projektu (domyślnie z pliku zasad albo nazwa katalogu)
+  --version <nazwa>     Oznaczenie nowej wersji w raporcie, np. 1.5.0
+  --previous <plik>     raport-wydania.json z poprzedniego raportu o tym samym wydaniu
+  --labels <plik>       Nazwy tabel i pól zrozumiałe dla klienta
+  --demonstration       Oznacz raport jako przykład
+
+Kody wyjścia:
+  0  raport powstał i nic nie blokuje wersji
+  1  raport powstał, ale coś blokuje wersję albo porównanie jest niepełne
+  2  raport nie powstał
+`;
+
+const MAX_INPUT_BYTES = 20 * 1024 * 1024;
+const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+
+/** Today, or the fixed moment that reproducible builds use. */
+function today(io: Io): string {
+  const seconds = io.env['SOURCE_DATE_EPOCH'];
+  if (seconds === undefined || seconds === '') return dateInZone(new Date().toISOString());
+  if (!/^\d{1,11}$/.test(seconds))
+    throw new StonekeepError('CONFIG', 'SOURCE_DATE_EPOCH must be a number of seconds');
+  return dateInZone(new Date(Number(seconds) * 1000).toISOString());
+}
+
+const inside = (parent: string, child: string): boolean => {
+  const r = relative(parent, child);
+  return r === '' || (!r.startsWith('..') && !isAbsolute(r));
+};
+
+export async function runReleaseCommand(args: readonly string[], io: Io): Promise<number> {
+  const fail = (message: string): number => {
+    io.stderr(`error: ${typed(message, io.env)}\n`);
+    return 2;
+  };
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: [...args],
+      strict: true,
+      options: {
+        base: { type: 'string' },
+        client: { type: 'string' },
+        output: { type: 'string', short: 'o' },
+        technical: { type: 'string' },
+        project: { type: 'string' },
+        version: { type: 'string' },
+        previous: { type: 'string' },
+        labels: { type: 'string' },
+        demonstration: { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+      },
+    }));
+  } catch (error) {
+    return fail(errorMessage(error));
+  }
+  if (values.help) {
+    io.stdout(typed(HELP, io.env));
+    return 0;
+  }
+  const { base, client, output } = values;
+  if (!base || !client || !output)
+    return fail(
+      'podaj --base, --client i -o, np. stonekeep wydanie --base v1.0 --client "Sklep" -o raport',
+    );
+  const read = (file: string, what: string): string => {
+    const path = resolve(io.cwd, file);
+    const found = existsSync(path) ? statSync(path) : undefined;
+    if (!found?.isFile()) throw new StonekeepError('CONFIG', `${what} not found: ${file}`);
+    if (found.size > MAX_INPUT_BYTES) throw new StonekeepError('CONFIG', `${what} is too large`);
+    return readFileSync(path, 'utf8');
+  };
+  const target = resolve(io.cwd, output);
+  const technical = values.technical === undefined ? undefined : resolve(io.cwd, values.technical);
+  if (technical !== undefined) {
+    if (inside(target, technical) || inside(technical, target))
+      return fail('szczegóły techniczne i raport dla klienta muszą być w osobnych folderach');
+    if (existsSync(technical)) return fail('folder na szczegóły techniczne musi być nowy');
+  }
+  try {
+    const day = today(io);
+    const { changes, review, proposed } = await compareRevisions(io.cwd, { base, today: day });
+    const context = collectReportContext(io.cwd);
+    const on = (commit: string | null | undefined): string | null =>
+      commit ? commitDate(io.cwd, commit) : null;
+    const { report, numbered } = buildReleaseReport({
+      client,
+      project: values.project ?? proposed?.policy.project ?? basename(resolve(io.cwd)),
+      today: day,
+      from: { label: base, on: on(review.base.commit) },
+      to: {
+        label: values.version ?? (context.dirty ? 'wersja robocza' : 'bieżąca wersja'),
+        on: context.dirty ? null : on(context.commit),
+      },
+      review: changes,
+      policy: review.head.policy,
+      responsible: proposed?.policy.setBy,
+      labels:
+        values.labels === undefined
+          ? undefined
+          : parseReportLabels(read(values.labels, 'Labels file')),
+      previous:
+        values.previous === undefined
+          ? undefined
+          : parseReleaseReport(read(values.previous, 'Previous report')),
+      demonstration: values.demonstration,
+    });
+    const written = writeReportFolder(
+      target,
+      [
+        { path: 'raport-wydania.html', content: renderReleaseReportHtml(report) },
+        { path: 'raport-wydania.json', content: json(report) },
+      ],
+      { project: report.project, caseNumber: null, runId: null, simulation: report.simulation },
+    );
+    if (technical !== undefined) {
+      mkdirSync(technical, { recursive: true });
+      const entries = numbered.map(({ no, item }) => ({ no, ...item }));
+      writeFileSync(
+        join(technical, 'szczegoly-techniczne.json'),
+        json({
+          version: 1,
+          kind: 'release-details',
+          clientReport: written.manifestSha256,
+          commit: context.commit,
+          dirty: context.dirty,
+          tool: context.tool,
+          entries,
+          review: changes,
+        }),
+        { flag: 'wx' },
+      );
+      const lines = entries.map(
+        (e) =>
+          `${e.no}  ${e.fieldId}${e.recipient ? ` -> ${e.recipient}` : ''}  ${e.location ? `${e.location.file}:${e.location.line}` : '-'}`,
+      );
+      writeFileSync(
+        join(technical, 'szczegoly-techniczne.txt'),
+        `Dla zespołu programistów. Nie wysyłaj klientowi.\n\n${lines.join('\n')}\n\n${renderChangeText(changes)}`,
+        { flag: 'wx' },
+      );
+    }
+    io.stdout(
+      `Raport wydania: ${relative(io.cwd, target) || output}\n${releaseStateWord(report)}\n`,
+    );
+    for (const gap of report.gaps) io.stdout(`  brakuje: ${gap}\n`);
+    for (const e of report.entries)
+      io.stdout(
+        `  ${e.no} [${{ stopped: 'zatrzymane', open: 'do decyzji', settled: 'ustalone' }[e.state]}] ${e.what}: ${e.about}${e.to ? `, dokąd: ${e.to}` : ''}\n`,
+      );
+    io.stdout(`Suma manifestu SHA-256: ${written.manifestSha256}\n`);
+    io.stderr(
+      'Uwaga: program nie rozpoznaje imion ani nazwisk. Przeczytaj raport, zanim go wyślesz.\n',
+    );
+    return changes.ok && report.state !== 'incomplete' ? 0 : 1;
+  } catch (error) {
+    if (error instanceof StonekeepError) return fail(error.message);
+    throw error;
+  }
+}

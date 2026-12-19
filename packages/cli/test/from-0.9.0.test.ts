@@ -3,7 +3,15 @@
  * CLI on an invented shop) meets this version. Every file is read, or refused in words that say
  * what to do; nothing from 0.9.0 lets `delete` change data without the new plan; a dry run changes nothing.
  */
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,12 +89,28 @@ describe('files of 0.9.0 in this version', () => {
       const said = `${r.stdout}${r.stderr}`;
       // Exit 2 (usage, or the database does not answer here) or 5 (the plan is not the one shown).
       expect([EXIT_ERROR, 5], argv.join(' ')).toContain(r.code);
-      expect(said, argv.join(' ')).not.toMatch(/rows? affected|wykonano|COMPLETED/);
+      expect(said, argv.join(' ')).not.toMatch(
+        /rows? affected|wykonano|COMPLETED|ZAKOŃCZONO|Gotowe/,
+      );
       expect(said, argv.join(' ')).toMatch(
-        /Nothing was changed|no database rows were changed|Niczego nie zmieniono/,
+        /Nothing was changed|żaden wiersz nie został zmieniony|Niczego nie zmieniono/,
       );
     }
     expect(snapshot(dir)).toEqual(before);
+  });
+
+  it('a connector config of another version: one message in both languages, nothing is run', async () => {
+    const dir = project();
+    const file = join(dir, 'stonekeep.connector.yaml');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('version: 1', 'version: 7'));
+    const env = { STONEKEEP_DATABASE_URL: 'postgresql://x:y@127.0.0.1:1/z', KLIENT: '1' };
+    for (const command of ['delete', 'export']) {
+      const r = await run(dir, [command, '--subject-env', 'KLIENT'], env);
+      expect(r.code).toBe(EXIT_ERROR);
+      expect(r.stderr).toContain('it has version 7; this Stonekeep reads only version 1.');
+      expect(r.stderr).toContain('ma inną wersję, a ten program czyta tylko wersję 1.');
+      expect(r.stderr).not.toContain('Invalid literal');
+    }
   });
 
   it('shows what odlacz would leave when 0.9.0 wrote no list of its files, and removes nothing', async () => {

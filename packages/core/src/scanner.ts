@@ -50,6 +50,7 @@ const NON_SCHEMA_JSON = new Set([
   // Stonekeep's own files are configuration, not schemas.
   ROPA_FILENAME,
   'stonekeep.connector.yaml',
+  'stonekeep.ankieta.json',
   'stonekeep.accounts.json',
   'stonekeep-files.json',
   MIGRATION_BACKUP_FILENAME,

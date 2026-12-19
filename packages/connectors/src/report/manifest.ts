@@ -141,13 +141,19 @@ function problemsOfModel({ path, content }: ReportFile, meta: ReportMeta): Repor
   const kind = model?.['kind'];
   if (
     !model ||
-    (kind !== 'client' && kind !== 'technical' && kind !== 'change' && kind !== 'stonekeep-report')
+    (kind !== 'client' &&
+      kind !== 'technical' &&
+      kind !== 'change' &&
+      kind !== 'release' &&
+      kind !== 'stonekeep-report')
   )
     return [];
   if (model['version'] !== REPORT_VERSION) return ['unsupported_version'];
   // The client page has no run id on purpose.
-  const sameRun = kind === 'client' || kind === 'change' || model['runId'] === meta.runId;
-  const number = model[kind === 'change' ? 'reference' : 'caseNumber'];
+  const sameRun =
+    kind !== 'technical' && kind !== 'stonekeep-report' ? true : model['runId'] === meta.runId;
+  // a release is not a case: its report has no number
+  const number = kind === 'release' ? null : model[kind === 'change' ? 'reference' : 'caseNumber'];
   const sameReport =
     sameRun && number === meta.caseNumber && model['simulation'] === meta.simulation;
   return [

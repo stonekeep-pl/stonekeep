@@ -18,6 +18,7 @@ import {
 } from '@stonekeep/core';
 import { CONNECTOR_CONFIG_FILENAME } from '@stonekeep/core/connector-config';
 import type {
+  ConfigDecision,
   Decision,
   DeleteMode,
   DeleteResult,
@@ -39,7 +40,14 @@ import type {
   ShownAccount,
   SubjectIdentity,
 } from '@stonekeep/connectors';
-import { askDecisions, printDecisions, rowsPl, rowsStayPl, type PlaceAnswer } from './decisions.js';
+import {
+  askDecisions,
+  kindsPl,
+  printDecisions,
+  rowsPl,
+  rowsStayPl,
+  type PlaceAnswer,
+} from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
@@ -99,7 +107,18 @@ export interface EngineFlags {
   ropa?: string | undefined;
 }
 
-const DRY_RUN_NOTE = 'DRY RUN: nothing was changed.';
+const DRY_RUN_NOTE = 'PRÓBA: niczego nie zmieniono.';
+const MODE_PL: Readonly<Record<DeleteMode, string>> = {
+  delete: 'usuwanie',
+  anonymize: 'anonimizacja',
+};
+const CONNECTOR_PL: Readonly<Record<DeletionReport['connectors'][number]['status'], string>> = {
+  succeeded: 'gotowe',
+  skipped: 'pominięto',
+  failed: 'błąd',
+};
+const systemsPl = (n: number): string =>
+  `${n} ${n === 1 ? 'system' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'systemy' : 'systemów'}`;
 
 function pad(s: string, n: number): string {
   return s.length >= n ? s : s + ' '.repeat(n - s.length);
@@ -255,7 +274,7 @@ function printDelete(r: DeleteResult, io: Io): void {
       `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n`,
     );
   if (r.subjectFound === false) {
-    io.stdout('No person has this key: no change was attempted.\n');
+    io.stdout('Nie ma osoby o tym kluczu: niczego nie próbowano zmienić.\n');
     return;
   }
   if (r.elsewhere?.length)
@@ -283,7 +302,7 @@ function printDelete(r: DeleteResult, io: Io): void {
       `UWAGA: ${rowsPl(r.alsoOthers.reduce((n, a) => n + a.rows, 0))} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} dotyczy też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
     );
   io.stdout(
-    `${r.dryRun ? DRY_RUN_NOTE : `Done: ${plural(r.totalRows, 'row')} affected in one transaction.`}\n`,
+    `${r.dryRun ? DRY_RUN_NOTE : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
   );
 }
 
@@ -329,13 +348,13 @@ function parseSaasIdentities(
 
 function printDeletionReport(r: DeletionReport, io: Io): void {
   const label = r.stopped
-    ? 'STOPPED'
-    : { completed: 'COMPLETED', partial: 'PARTIAL FAILURE', failed: 'FAILED' }[r.status];
+    ? 'ZATRZYMANO'
+    : { completed: 'ZAKOŃCZONO', partial: 'CZĘŚCIOWY BŁĄD', failed: 'BŁĄD' }[r.status];
   io.stdout(
-    `${label}  ${r.mode} across ${plural(r.connectors.length, 'connector')} (${r.durationMs} ms)${r.dryRun ? ', dry run' : ''}\n\n`,
+    `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n\n`,
   );
   for (const c of r.connectors) {
-    io.stdout(`[${c.connector}] ${c.status} (${c.durationMs} ms)\n`);
+    io.stdout(`[${c.connector}] ${CONNECTOR_PL[c.status]} (${c.durationMs} ms)\n`);
     if (c.database) printDelete(c.database, io);
     for (const s of c.steps ?? [])
       io.stdout(
@@ -345,12 +364,15 @@ function printDeletionReport(r: DeletionReport, io: Io): void {
       io.stdout(
         `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : k.count}  (${k.reason})\n`,
       );
-    if (c.note !== undefined) io.stdout(`  note: ${c.note}\n`);
-    if (c.error) io.stdout(`  error: ${c.error.message}\n`);
+    if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
+    if (c.error) io.stdout(`  błąd: ${c.error.message}\n`);
     io.stdout('\n');
   }
-  for (const h of r.hints) io.stdout(`hint: ${h}\n`);
-  if (r.dryRun && !r.stopped) io.stdout(`${DRY_RUN_NOTE}\n`);
+  // Why a run stopped is said in Polish at the end (`Zatrzymano:`).
+  if (!r.stopped) for (const h of r.hints) io.stdout(`wskazówka: ${h}\n`);
+  // The plan of the database ends with the same line already.
+  if (r.dryRun && !r.stopped && !r.connectors.some((c) => c.database))
+    io.stdout(`${DRY_RUN_NOTE}\n`);
   printRequestStatus(r, io);
 }
 
@@ -391,32 +413,47 @@ async function ledgerNotCreatedStep(secret: string): Promise<PostErasureStep> {
         status: 'succeeded',
         steps: [],
         retained: [],
-        note: 'consent ledger file does not exist yet; dry run does not create it',
+        note: 'plik rejestru zgód jeszcze nie istnieje; próba go nie tworzy',
         coverage: [{ resource: 'consent_entry', state: 'planned', reason: 'dry_run', count: null }],
       }),
   };
 }
 
-function printExport(r: ExportResult, io: Io): void {
+/** What the copy will hold and what it will not. Shown before there is a file. */
+function printExportPlan(r: ExportResult, io: Io): void {
+  io.stdout('Plan kopii (klucza osoby nie pokazuję):\n');
   const w = Math.max(5, ...r.tables.map((t) => t.table.length));
-  for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${plural(t.rows, 'row')}\n`);
+  for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
   for (const u of r.uncovered ?? [])
     io.stdout(
       `  ${u.table}: ${
         u.reason === 'shared_rows'
           ? `${u.rows ?? '?'} wierszy dotyczy też innej osoby${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
-          : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+          : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
+            ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
+            : u.kinds?.length
+              ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+              : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
-  if (r.dryRun || r.file === undefined) {
-    io.stdout(`Dry run: ${plural(r.totalRows, 'row')} would be exported; no file written.\n`);
-  } else {
-    const shown = relative(io.cwd, r.file) || r.file;
-    io.stdout(`Wrote ${shown} (${plural(r.bytes ?? 0, 'byte')}, sha256 ${r.sha256 ?? ''})\n`);
+  if (r.alsoOthers?.length)
     io.stdout(
-      "The archive contains the subject's personal data: deliver it securely and delete local copies.\n",
+      `UWAGA: w kopii są też wiersze, które wskazują inne osoby: ${r.alsoOthers.map((a) => `${a.table}: ${rowsPl(a.rows)} (${a.columns.join(', ')})`).join('; ')}. Przejrzyj je, zanim wydasz kopię.\n`,
     );
-  }
+  if (r.uncovered?.length)
+    io.stdout('Kopia nie będzie pełna, dopóki ktoś nie sprawdzi tabel wymienionych wyżej.\n');
+}
+
+function printExportFile(r: ExportResult, plan: ExportResult, io: Io): void {
+  const shown = r.file === undefined ? '' : relative(io.cwd, r.file) || r.file;
+  if (r.totalRows !== plan.totalRows)
+    io.stdout(
+      `Od pokazania planu baza się zmieniła: w kopii jest ${rowsPl(r.totalRows)}, w planie było ${rowsPl(plan.totalRows)}.\n`,
+    );
+  io.stdout(`Zapisano ${shown} (${r.bytes ?? 0} B, sha256 ${r.sha256 ?? ''})\n`);
+  io.stdout(
+    'Archiwum zawiera dane osobowe tej osoby: przekaż je bezpiecznie i usuń kopie z tego komputera.\n',
+  );
 }
 
 function printMask(r: MaskResult, io: Io): void {
@@ -424,7 +461,7 @@ function printMask(r: MaskResult, io: Io): void {
   for (const t of r.tables) {
     const masked = t.masked.map((m) => `${m.column}=${m.strategy}`).join(', ');
     io.stdout(
-      `  ${pad(t.table, w)}  ${pad(plural(t.rows, 'row'), 10)}  ${masked ? `mask ${masked}` : 'copy as-is'}\n`,
+      `  ${pad(t.table, w)}  ${pad(rowsPl(t.rows), 12)}  ${masked ? `maskuj ${masked}` : 'bez zmian'}\n`,
     );
   }
   const unsure = r.tables.flatMap((t) =>
@@ -444,9 +481,9 @@ function printMask(r: MaskResult, io: Io): void {
     r.unmasked,
     io,
   );
-  if (r.skippedTables.length > 0) io.stdout(`Not copied: ${r.skippedTables.join(', ')}\n`);
+  if (r.skippedTables.length > 0) io.stdout(`Nie skopiowano: ${r.skippedTables.join(', ')}\n`);
   io.stdout(
-    `${r.dryRun ? DRY_RUN_NOTE : `Done: ${plural(r.totalRows, 'row')} copied to the target with personal data masked.`}\n`,
+    `${r.dryRun ? DRY_RUN_NOTE : `Gotowe: skopiowano ${rowsPl(r.totalRows)} do bazy docelowej, dane osobowe zamaskowane.`}\n`,
   );
 }
 
@@ -696,13 +733,61 @@ async function settleDecisions(
   for (const x of [...questions.decisions, ...questions.uncovered]) asked.add(name(x));
   talk.places.push(...answers.places);
   if (answers.config.length === 0) return answers.places.length > 0;
-  const { withDecisions } = await import('@stonekeep/core/engine');
-  writeFileAtomic(
-    connectorPath,
-    withDecisions(readFileSync(connectorPath, 'utf8'), answers.config),
+  const engine = await import('@stonekeep/core/engine');
+  const before = readFileSync(connectorPath, 'utf8');
+  // "Nothing of these people here" cannot stand for a table that the other answers link to her:
+  // every plan would refuse it, so it is refused now, with the reason, and the table is planned.
+  const linked = await engine
+    .createPostgresConnector(ctx, io.env)
+    .linkedUnrelated(
+      engine.parseConnectorConfig(engine.withDecisions(before, answers.config), connectorPath)
+        .config,
+    );
+  const now = new Set(answers.config.flatMap((d) => ('unrelated' in d ? [d.table] : [])));
+  for (const l of linked) {
+    io.stdout(
+      `\n${l.table}: ${now.has(l.table) ? 'nie zapisuję odpowiedzi' : 'usuwam wcześniejszą odpowiedź'} „nie ma tu danych tych osób”. ` +
+        `Klucz ${l.table}.${l.key} prowadzi do wierszy tej osoby w tabeli ${l.parent}, więc jej wiersze ${l.parent === subject.table ? 'też należą do sprawy' : `wejdą do planu razem z wierszami ${l.parent}`}.\n`,
+    );
+  }
+  const off = new Set(linked.map((l) => l.table));
+  // "Delete the shared rows" was said about the rows counted then. When another answer makes more rows
+  // hers, it may not cover them too: it is taken back and asked again with all of them.
+  const widened = answers.config.some(
+    (d) => 'link' in d || ('owner' in d && d.decided !== undefined),
   );
+  const saved = engine.parseConnectorConfig(before, connectorPath).config.tables;
+  const again = new Set(
+    !widened
+      ? []
+      : [
+          ...answers.config.flatMap((d) =>
+            'sharedRows' in d && d.sharedRows?.action === 'delete' ? [d.table] : [],
+          ),
+          ...Object.entries(saved).flatMap(([table, t]) =>
+            t.sharedRows?.action === 'delete' && t.decided?.sharedRows !== undefined ? [table] : [],
+          ),
+        ],
+  );
+  if (again.size > 0) {
+    for (const table of again) asked.delete(JSON.stringify([table, 'shared']));
+    io.stdout(
+      `\nDoszły nowe wiersze tej osoby, więc odpowiedź „usuń” o wierszach wspólnych z innymi już nie wystarcza. Zapytam jeszcze raz, jeśli nadal takie są: ${[...again].sort().join(', ')}.\n`,
+    );
+  }
+  const config: ConfigDecision[] = [
+    ...answers.config.filter(
+      (d) => !('unrelated' in d && off.has(d.table)) && !('sharedRows' in d && again.has(d.table)),
+    ),
+    ...[...again]
+      .filter((table) => saved[table]?.sharedRows !== undefined)
+      .map((table) => ({ table, sharedRows: null })),
+    ...linked.filter((l) => !now.has(l.table)).map((l) => ({ table: l.table, unrelated: null })),
+  ];
+  if (config.length === 0) return answers.places.length > 0;
+  writeFileAtomic(connectorPath, engine.withDecisions(before, config));
   io.stdout(
-    `\nZapisano odpowiedzi (${answers.config.length}) w ${relative(io.cwd, connectorPath) || connectorPath}.\n\n`,
+    `\nZapisano odpowiedzi (${config.length}) w ${relative(io.cwd, connectorPath) || connectorPath}.\n\n`,
   );
   return true;
 }
@@ -892,7 +977,7 @@ async function runDelete(
             onFinishCode: (code) => {
               journal.note({ phase: 'commit', finishCode: code });
               io.stderr(
-                `If this run stops before its report, finish or record the erasure later with --finish-earlier-erasure ${code}\n`,
+                `Jeśli ten przebieg zatrzyma się przed raportem, dokończ albo zapisz usunięcie później: --finish-earlier-erasure ${code}\n`,
               );
             },
             logger: (e) => {
@@ -946,7 +1031,7 @@ export async function runEngineCommand(
   const ctx = engine.loadEngineContext(connectorPath);
   if (!ctx.datamapFound && !flags.json) {
     io.stderr(
-      `warning: datamap not found (${relative(io.cwd, ctx.connector.datamapPath)}); classifying columns with rules only. Run \`stonekeep scan\` first.\n`,
+      `ostrzeżenie: nie ma mapy danych (${relative(io.cwd, ctx.connector.datamapPath)}); kolumny rozpoznaję tylko regułami. Najpierw uruchom \`stonekeep scan\`.\n`,
     );
   }
   const logger: EngineLogger = () => undefined;
@@ -981,19 +1066,30 @@ export async function runEngineCommand(
           ))
         )
           continue;
-        const r =
-          flags.dryRun || decisions.length > 0
-            ? seen
-            : await copy.export(subject, {
-                ...(flags.out !== undefined ? { outFile: resolve(io.cwd, flags.out) } : {}),
-              });
-        if (flags.json) out(r);
-        else if (decisions.length > 0)
-          io.stdout(
-            'Nie utworzono pliku: najpierw trzeba rozstrzygnąć, czyje są wiersze w tabelach wymienionych wyżej.\n',
+        if (decisions.length > 0) {
+          if (flags.json) out(seen);
+          else
+            io.stdout(
+              'Nie utworzono pliku: najpierw trzeba rozstrzygnąć, czyje są wiersze w tabelach wymienionych wyżej.\n',
+            );
+          return EXIT_STOPPED;
+        }
+        // No file without a plan: what goes in and what is left out is said before it exists.
+        if (!flags.json) printExportPlan(seen, io);
+        if (flags.dryRun) {
+          if (flags.json) out(seen);
+          else io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
+          return 0;
+        }
+        if (flags.out === undefined)
+          throw new StonekeepError(
+            'CONFIG',
+            'Nie utworzono pliku: podaj, gdzie zapisać kopię (-o kopia.zip), albo obejrzyj sam plan (--dry-run). (export requires an output file or --dry-run)',
           );
-        else printExport(r, io);
-        return decisions.length > 0 ? EXIT_STOPPED : 0;
+        const r = await copy.export(subject, { outFile: resolve(io.cwd, flags.out) });
+        if (flags.json) out(r);
+        else printExportFile(r, seen, io);
+        return 0;
       }
     }
     case 'delete':

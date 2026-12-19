@@ -533,6 +533,7 @@ function likely(
   type: string,
   all: readonly (readonly NameWord[])[],
   found: Classification | undefined,
+  tells: (w: NameWord) => boolean,
 ): boolean {
   const named = kind === 'person';
   if (!named && (input.people !== true || ofThings)) return false;
@@ -545,7 +546,7 @@ function likely(
         !is(w, '@system') &&
         !is(w, '@technical') &&
         !is(w, '@plain') &&
-        (named || w.concepts.length === 0),
+        (named || w.concepts.length === 0 || tells(w)),
     ),
   );
 }
@@ -605,7 +606,7 @@ export function needsALook(
   const isText = type === 'string' || type === 'json' || type === 'unknown';
   if (isText && all.some((words) => says(words, '@freeText') && !about(words)))
     return ask('free_text');
-  if (input.onlyLikely && !likely(kind, ofThings, input, type, all, found)) return undefined;
+  if (input.onlyLikely && !likely(kind, ofThings, input, type, all, found, tells)) return undefined;
   if (found && (kind === 'person' || found.confidence >= HINT)) return ask('unclear');
   const delicate = tableWords.some((w) => w.concepts.some((c) => ruleSet.delicate?.has(c)));
   if (type === 'date') {

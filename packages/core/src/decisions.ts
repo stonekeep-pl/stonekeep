@@ -41,6 +41,8 @@ const labelsSchema = z
     version: z.literal(1),
     project: z.string().min(1).optional(),
     tables: names.default({}),
+    /** `users.pesel`: how the field is called in the report of a release. */
+    fields: names.optional(),
     systems: names.default({}),
     resources: z.record(names).default({}),
   })
@@ -61,9 +63,15 @@ export function parseReportLabels(yamlText: string): ReportLabelsFile {
   if (!parsed.success) {
     throw new StonekeepError(
       'CONFIG',
-      'The labels file needs `version: 1` and may hold `project`, `tables`, `systems` and `resources`',
+      'The labels file needs `version: 1` and may hold `project`, `tables`, `fields`, `systems` and `resources`',
     );
   }
-  const { project, tables, systems, resources } = parsed.data;
-  return { ...(project !== undefined ? { project } : {}), tables, systems, resources };
+  const { project, tables, fields, systems, resources } = parsed.data;
+  return {
+    ...(project !== undefined ? { project } : {}),
+    ...(fields !== undefined ? { fields } : {}),
+    tables,
+    systems,
+    resources,
+  };
 }

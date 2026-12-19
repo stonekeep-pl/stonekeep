@@ -9,11 +9,11 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 const PERSON =
   /^(?:user|uzytkownik|klient|client|customer|account|konto|member|czlonek|person|osoba|pacjent|patient|subscriber|subskrybent|abonent|kursant|uczen|student)s?$/;
 
-const bare = (column: string): string =>
+export const bareName = (column: string): string =>
   normalizeName(column).replace(/_?(?:id|uuid|key|nr|no|email|mail)$/, '');
 
 /** Singular and plural of the table of people, as a column would call it: `klienci` → `klient`. */
-function namesTable(name: string, table: string): boolean {
+export function namesTable(name: string, table: string): boolean {
   if (name.length < 3) return false;
   const t = normalizeName(table);
   const stem = (x: string): string => x.replace(/(?:ies|owie|ci|cy|ki|s|y|i|e|a)$/, '');
@@ -22,7 +22,7 @@ function namesTable(name: string, table: string): boolean {
 
 /** `klient_id`, `customerId`, `users_email`: the column is called like the key of a person. */
 export function namesPerson(column: string, subjectTable: string): boolean {
-  const name = bare(column);
+  const name = bareName(column);
   return name !== normalizeName(column) && (PERSON.test(name) || namesTable(name, subjectTable));
 }
 
@@ -36,7 +36,7 @@ export const isDeed = (column: string): boolean => DID.test(normalizeName(column
 
 /** A column without a foreign key that may hold the key of a person: worth looking for hers. */
 export const namesSomebody = (column: string, subjectTable: string): boolean => {
-  const name = bare(column);
+  const name = bareName(column);
   return (
     namesPerson(column, subjectTable) ||
     DID.test(normalizeName(column)) ||

@@ -34,15 +34,29 @@ function withDatabase(url: string, db: string): string {
   return u.toString();
 }
 
+/**
+ * On a server that others use too, each run makes its own databases and drops exactly those at the
+ * end. `STONEKEEP_TEST_DB_PREFIX` names them, so that what a killed run left is easy to find.
+ */
 function serverDatabases(adminUrl: string, backend: Backend, stop: () => Promise<void>): PgHarness {
+  const prefix = (process.env.STONEKEEP_TEST_DB_PREFIX ?? 'stonekeep_test').replace(/\W/g, '_');
+  const made: string[] = [];
   return {
     backend,
     async newDatabase() {
-      const name = `stonekeep_test_${process.pid}_${Date.now()}_${++counter}`;
+      const name = `${prefix}_${process.pid}_${Date.now()}_${++counter}`;
       await sql(adminUrl, `CREATE DATABASE "${name}"`);
+      made.push(name);
       return withDatabase(adminUrl, name);
     },
-    stop,
+    async stop() {
+      if (backend === 'external')
+        for (const name of made.splice(0))
+          await sql(adminUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`).catch(
+            () => undefined,
+          );
+      await stop();
+    },
   };
 }
 

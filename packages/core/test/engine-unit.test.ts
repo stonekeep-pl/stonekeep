@@ -57,6 +57,25 @@ describe('connector config (zod-validated YAML)', () => {
   ])('rejects %s', (_, yaml) => {
     expect(() => parseConnectorConfig(yaml)).toThrow(/Invalid connector config/);
   });
+
+  it.each([
+    ['version: 7', 'has version 7', 'ma inną wersję'],
+    ['version: "1"', 'has version "1"', 'ma inną wersję'],
+    ['', 'has no version', 'nie ma wersji'],
+  ])('another version (%j) gets one message in both languages, not schema errors', (v, en, pl) => {
+    const yaml = `${v}\nconnector: postgres\nsubject: { table: users, key: id }\nold_key: 1\n`;
+    let message = '';
+    try {
+      parseConnectorConfig(yaml, 'stonekeep.connector.yaml');
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain(
+      `stonekeep.connector.yaml: it ${en}; this Stonekeep reads only version 1.`,
+    );
+    expect(message).toContain(`Konfiguracja konektora ${pl}, a ten program czyta tylko wersję 1.`);
+    expect(message).not.toMatch(/old_key|Invalid literal|Expected/i);
+  });
 });
 
 describe('Masker', () => {

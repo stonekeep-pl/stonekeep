@@ -100,9 +100,17 @@ export class RowIds {
     where: string,
     subject: string,
   ): Promise<Set<RowId>> {
+    return this.matching(client, table, where, [subject]);
+  }
+  async matching(
+    client: pg.Client,
+    table: string,
+    where: string,
+    params: readonly unknown[],
+  ): Promise<Set<RowId>> {
     const r = await client.query<{ k: string }>(
       `SELECT ${this.id(table)} AS k FROM ${qt(this.schema, table)} WHERE ${where}`,
-      [subject],
+      [...params],
     );
     return new Set(r.rows.map((x) => x.k));
   }
@@ -151,6 +159,10 @@ export interface RowPlan {
   stay: ReadonlyMap<string, ReadonlyMap<RowId, Stay>>;
   /** Her rows that also point at somebody else, whatever was decided, by table and key. */
   shared: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  /** Of them, those that no decision about keys into her table covers. See `rowsOfOthers`. */
+  strangers: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  /** Her rows that point at somebody else or hang below such a row. See `rowsOfOthers`. */
+  mentions: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
   cuts: readonly Cut[];
   /** Both rows go, but the one that points is deleted later: its link is cut before. */
   loops: readonly Cut[];
@@ -234,7 +246,7 @@ export async function planRows(
       }
     }
   }
-  const { shared, follow } = await rowsOfOthers(
+  const { shared, follow, strangers, mentions } = await rowsOfOthers(
     client,
     catalog,
     config,
@@ -344,5 +356,5 @@ export async function planRows(
     if (values) loops.push({ fk, rows: loop, values });
     else stuck.push(fk);
   }
-  return { ids, own, stay, shared, cuts, loops, stuck, dangling };
+  return { ids, own, stay, shared, strangers, mentions, cuts, loops, stuck, dangling };
 }

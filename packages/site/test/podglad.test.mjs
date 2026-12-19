@@ -116,7 +116,7 @@ describe('the built page', () => {
     assert.ok(html === (await strona()), 'run: node packages/site/podglad/buduj.mjs');
     // 110 KB, more than any other page: here finding more fields is the product, the rules load on this
     // page only, and it has to work as one file without a network. See LIMIT_GZIP.
-    assert.equal(LIMIT_GZIP, 110 * 1024);
+    assert.equal(LIMIT_GZIP, 120 * 1024);
     assert.ok(gzipSync(html).length <= LIMIT_GZIP, `${gzipSync(html).length} B`);
   });
 

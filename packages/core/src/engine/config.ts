@@ -289,6 +289,8 @@ export const connectorConfigSchema = z
 export type ConnectorConfigInput = z.input<typeof connectorConfigSchema>;
 export type ConnectorConfig = z.output<typeof connectorConfigSchema>;
 export type TableConfig = z.output<typeof tableSchema>;
+/** Settings of a table nothing was written about. */
+export const emptyTable = (): TableConfig => tableSchema.parse({});
 export type RetainConfig = z.output<typeof retainSchema>;
 
 export interface LoadedConnectorConfig {
@@ -303,6 +305,29 @@ export interface LoadedConnectorConfig {
   retentionRulesPath?: string;
 }
 
+/**
+ * A config of another format version is not a damaged one: say which version this program reads and
+ * what to do, in Polish too, instead of schema messages about a literal and keys it does not know.
+ */
+function otherVersion(raw: unknown, source: string): StonekeepError | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const version = (raw as { version?: unknown }).version;
+  if (version === 1) return undefined;
+  const found =
+    version === undefined
+      ? 'has no version'
+      : `has version ${JSON.stringify(version).slice(0, 40)}`;
+  return new StonekeepError(
+    'CONFIG',
+    `Invalid connector config ${source}: it ${found}; this Stonekeep reads only version 1. ` +
+      'Update Stonekeep if the file comes from a newer one; otherwise set `version: 1` and run ' +
+      '`stonekeep delete` without --apply to see the plan and the questions. ' +
+      `(Konfiguracja konektora ${version === undefined ? 'nie ma wersji' : 'ma inną wersję'}, a ten program czyta tylko wersję 1. ` +
+      'Jeśli plik pochodzi z nowszej wersji Stonekeep, zaktualizuj program; w innym razie wpisz „version: 1” ' +
+      'i uruchom „stonekeep delete” bez --apply, żeby zobaczyć plan i pytania.)',
+  );
+}
+
 export function parseConnectorConfig(yamlText: string, file?: string): LoadedConnectorConfig {
   let raw: unknown;
   try {
@@ -313,6 +338,8 @@ export function parseConnectorConfig(yamlText: string, file?: string): LoadedCon
       `Cannot parse ${file ?? 'connector config'}: ${errorMessage(error)}`,
     );
   }
+  const other = otherVersion(raw, file ?? 'connector config');
+  if (other) throw other;
   const parsed = connectorConfigSchema.safeParse(raw);
   if (!parsed.success) {
     throw new StonekeepError(
@@ -347,9 +374,12 @@ export type ConfigDecision =
       sharedRows: { action: 'delete' | 'keep'; reason: string };
       decided?: DecidedFor;
     }
+  /** `null`: an answer given before other answers made more rows hers. It is asked again. */
+  | { table: string; sharedRows: null }
   | { table: string; retain: string }
   | { table: string; erase: string; decided?: DecidedFor }
-  | { table: string; unrelated: { reason: string; columns: readonly string[] } }
+  /** `null`: an earlier answer that does not hold any more is taken out. */
+  | { table: string; unrelated: { reason: string; columns: readonly string[] } | null }
   | { table: string; link: { column: string; references: string } };
 
 /** The text of a config with the answers written in. Comments and the order of keys stay. */
@@ -360,11 +390,23 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
   };
   for (const d of decisions) {
     if ('unrelated' in d) {
+      const { unrelated } = d;
+      if (unrelated === null) {
+        doc.deleteIn(['unrelatedTables', d.table]);
+        const left = doc.getIn(['unrelatedTables'], true);
+        if (isMap(left) && left.items.length === 0) doc.deleteIn(['unrelatedTables']);
+        continue;
+      }
       map(['unrelatedTables']);
       doc.setIn(
         ['unrelatedTables', d.table],
-        doc.createNode({ reason: d.unrelated.reason, columns: [...d.unrelated.columns] }),
+        doc.createNode({ reason: unrelated.reason, columns: [...unrelated.columns] }),
       );
+      continue;
+    }
+    if ('sharedRows' in d && d.sharedRows === null) {
+      doc.deleteIn(['tables', d.table, 'sharedRows']);
+      doc.deleteIn(['tables', d.table, 'decided', 'sharedRows']);
       continue;
     }
     map(['tables']);

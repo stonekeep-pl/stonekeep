@@ -186,7 +186,7 @@ describe('outside a terminal', () => {
     await sql(url, 'INSERT INTO orders (user_id, total_cents) VALUES (1, 5)');
     const r = await run([...DELETE, '--apply', '--plan', file]);
     expect(r.code).toBe(EXIT_STOPPED);
-    expect(r.stdout).toMatch(/^STOPPED/);
+    expect(r.stdout).toMatch(/^ZATRZYMANO/);
     expect(r.stdout).toContain('orders delete: 2 -> 3');
     expect(await people()).toBe(1);
   });
@@ -209,7 +209,7 @@ describe('in a terminal', () => {
     save();
     const r = await run([...DELETE, '--apply'], ['tak']);
     expect(r.asked).toHaveLength(1);
-    expect(r.stdout.indexOf('DRY RUN')).toBeLessThan(r.stdout.indexOf('Done:'));
+    expect(r.stdout.indexOf('PRÓBA')).toBeLessThan(r.stdout.indexOf('Gotowe:'));
     expect(r.code).toBe(0);
     expect(await people()).toBe(0);
   });

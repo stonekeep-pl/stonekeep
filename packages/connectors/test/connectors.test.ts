@@ -447,7 +447,7 @@ describe('Stripe connector', () => {
     const none = await c?.erase({ customerId: 'cus_DoesNotExist00' }, 'delete', { dryRun: false });
     expect(none).toMatchObject({
       status: 'succeeded',
-      note: expect.stringMatching(/no matching Stripe customer/) as unknown,
+      note: expect.stringMatching(/nie ma takiego klienta w Stripe/) as unknown,
     });
     expect(await c?.erase({}, 'delete', { dryRun: false })).toMatchObject({ status: 'skipped' });
   });

@@ -43,7 +43,20 @@ const KEPT: Readonly<Record<Retention['record'], string>> = {
 };
 
 const sum = (list: readonly { rows: number }[]): number => list.reduce((n, x) => n + x.rows, 0);
+/** `rzecz1: 1 wiersz, projekty2: 3 wiersze` */
+const byTable = (list: readonly { table: string; rows: number }[]): string =>
+  list.map((b) => `${b.table}: ${rowsPl(b.rows)}`).join(', ');
+/** Rows of other tables that hang on these and share their fate, or nothing. */
+const belowPl = (list: readonly { table: string; rows: number }[] | undefined): string =>
+  list?.length
+    ? ` Od nich zależ${sum(list) === 1 ? 'y' : 'ą'} ${rowsPl(sum(list))} w innych tabelach (${byTable(list)}).`
+    : '';
 const list = (names: readonly string[]): string => names.join(', ');
+/** One number, several kinds of people: why her number is not enough here, and what can be done. */
+export const kindsPl = (u: UncoveredTable): string =>
+  u.kinds?.length
+    ? ` Kolumna ${list(u.kinds)} mówi, z której tabeli jest ten numer, a są tu różne, więc ten sam numer może mieć ktoś inny. Takich wierszy nie usuwam ani nie kopiuję: sprawdź je ręcznie.`
+    : '';
 const quoted = (name: string): string =>
   /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name}'`;
 
@@ -83,7 +96,7 @@ export function printDecisions(
     );
   for (const d of shared)
     io.stdout(
-      `  ${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).\n` +
+      `  ${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).${belowPl(d.below)}\n` +
         `    zostaw:   tables: { ${quoted(d.table)}: { sharedRows: { action: keep, reason: 'dlaczego' } } }\n` +
         `    usuń:     tables: { ${quoted(d.table)}: { sharedRows: { action: delete, reason: 'dlaczego wolno' } } }\n`,
     );
@@ -105,10 +118,19 @@ export function printDecisions(
       const columns = columnsOf(u.table);
       io.stdout(
         found(u)
-          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])})\n`
-          : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane\n`,
+          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${kindsPl(u)}${belowPl(u.below)}\n`
+          : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane${kindsPl(u)}\n`,
       );
       const [column] = u.columns ?? [];
+      if (u.kinds?.length && column !== undefined) {
+        io.stdout(
+          (found(u)
+            ? `    sprawdzone, nie ma wśród nich jej wierszy: --place "${u.table}.${column}=not-hers"\n`
+            : '') +
+            `    jeśli ${list(u.kinds)} znaczy co innego, a numer jest zawsze z tabeli ${subject.table}, wpisz ręcznie: tables: { ${quoted(u.table)}: { owner: ${quoted(column)}, foreignKeys: [{ column: ${quoted(column)}, references: ${subject.table}.${subject.key} }] } }\n`,
+        );
+        continue;
+      }
       if (
         u.reason === 'looks_linked' &&
         column !== undefined &&
@@ -194,11 +216,14 @@ export async function askDecisions(
   }
 
   for (const d of shared) {
+    const along = d.below?.length
+      ? ` Razem z nimi mogą zniknąć wiersze pod nimi: ${byTable(d.below)}.`
+      : '';
     const answer = await choose(
-      `${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).${earlierPl(d)}`,
+      `${d.table}: ${rowsPl(d.rows)} tej osoby dotyczy też innych osób (${list(d.keys)}).${belowPl(d.below)}${earlierPl(d)}`,
       [
         'Zostaw te wiersze. Zniknie tylko powiązanie z tą osobą, jeśli może być puste. Sprawa zostanie otwarta.',
-        `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${d.rows === 1 ? 'dotyczy' : 'dotyczą'} też innych osób.`,
+        `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${d.rows === 1 ? 'dotyczy' : 'dotyczą'} też innych osób.${along}`,
       ],
     );
     out.config.push({
@@ -252,6 +277,17 @@ export async function askDecisions(
 
   for (const u of open) {
     for (const column of u.columns ?? []) {
+      if (u.kinds?.length) {
+        const answer = await choose(
+          `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby.${kindsPl(u)}${belowPl(u.below)}`,
+          [
+            'Sprawdzę. Wiersze zostają, sprawa zostanie otwarta.',
+            'Sprawdzone, nie ma wśród nich jej wierszy: wszystkie zostają, raport to zapisze.',
+          ],
+        );
+        if (answer === 2) out.places.push({ table: u.table, column, answer: 'not_hers' });
+        continue;
+      }
       const key = u.reason === 'looks_linked' && u.match !== undefined;
       const id = u.reason === 'looks_linked';
       const answer = await choose(
@@ -260,11 +296,14 @@ export async function askDecisions(
           : '') +
           (id
             ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
-            : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`),
+            : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
+          belowPl(u.below),
         [
           'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.',
           `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}.`,
-          'To nie są jej dane: wiersze zostają, raport to zapisze.',
+          u.below?.length
+            ? `To nie są jej dane, ani wiersze, które od nich zależą (${byTable(u.below)}): wszystkie zostają, raport to zapisze.`
+            : 'To nie są jej dane: wiersze zostają, raport to zapisze.',
         ],
       );
       if (answer === 2 && key)

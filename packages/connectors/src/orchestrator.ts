@@ -299,7 +299,7 @@ function stoppedRun(
 ): StoppedRun {
   const list = names.join(', ');
   const messagePl = {
-    subject_not_found: `Nie znaleziono osoby o tym kluczu. ${NOTHING_PL} Sprawdź klucz i to, czy dane usunięto wcześniej.`,
+    subject_not_found: `Nie znaleziono osoby o tym kluczu. ${NOTHING_PL} Sprawdź klucz i to, czy dane usunięto wcześniej. Jeśli wcześniejszy przebieg usunął tę osobę, a późniejszy krok się nie udał, powtórz polecenie z kodem, który wtedy wypisano (--finish-earlier-erasure).`,
     subject_not_unique: `Pod tym kluczem jest więcej niż jedna osoba. ${NOTHING_PL} Ustaw w subject.key kolumnę z wartością niepowtarzalną.`,
     identity_mismatch: `Podany identyfikator różni się od zapisanego przy tej osobie: ${list}. ${NOTHING_PL} Sprawdź, czy nie należy do kogoś innego.`,
     scope_refused: `${why.length > 0 ? why.join(' ') : `${list}: ${CASCADE_PL}.`} ${NOTHING_PL}`,
@@ -364,23 +364,23 @@ function whyNotRecorded(
 ): string {
   const { pending } = state;
   if (state.inUse)
-    return 'The ledger has newer consents for this key. A person has to decide whom they belong to.';
+    return 'W rejestrze są nowsze zgody dla tego klucza. Człowiek musi rozstrzygnąć, czyje są.';
   // This run erased nobody, the one that issued the code did. The code stays valid.
   if (state.repeated)
-    return 'When the cause is fixed, run the same command with the same --finish-earlier-erasure code.';
-  if (mode !== 'delete' || !pending) return 'Fix the cause and run again.';
+    return 'Po usunięciu przyczyny powtórz to samo polecenie z tym samym kodem --finish-earlier-erasure.';
+  if (mode !== 'delete' || !pending) return 'Usuń przyczynę i uruchom ponownie.';
   if (!pending.subjectFound)
-    return 'The database had no person with this key, so there was no erasure to record. Check the key.';
+    return 'W bazie nie było osoby o tym kluczu, więc nie ma usunięcia do zapisania. Sprawdź klucz.';
   if (!pending.complete)
-    return 'Some rows of this person were still there before COMMIT. Look the person up before you run again.';
+    return 'Przed zatwierdzeniem (COMMIT) część wierszy tej osoby nadal była w bazie. Zanim uruchomisz ponownie, sprawdź, co zostało.';
   if (code === undefined)
     return (
-      'It cannot be recorded later, because this database does not say how to recognise the deletion. ' +
-      'Check that the person is gone and document it outside the ledger.'
+      'Nie da się tego zapisać później, bo ta baza nie pozwala rozpoznać tamtego usunięcia. ' +
+      'Sprawdź, czy tej osoby już nie ma, i udokumentuj to poza rejestrem.'
     );
   return (
-    'Check that the person is gone. A plain re-run would record nothing: when the cause is fixed, run the same command ' +
-    `with --finish-earlier-erasure ${code}`
+    'Sprawdź, czy tej osoby już nie ma. Zwykłe powtórzenie niczego nie zapisze: po usunięciu przyczyny powtórz to samo polecenie ' +
+    `z --finish-earlier-erasure ${code}`
   );
 }
 
@@ -613,7 +613,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
     hint: string,
     database: Omit<ConnectorReport, 'connector' | 'type'>,
   ): DeletionReport => {
-    const note = 'not started: the run stopped, see "stopped"';
+    const note = 'nie rozpoczęto: przebieg został zatrzymany';
     const reports: ConnectorReport[] = [
       { connector: 'postgres', type: 'postgres', ...database },
       ...idle(options.saas, note),
@@ -624,7 +624,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
               type: s.type,
               status: 'skipped',
               durationMs: 0,
-              note: 'not run: no subject with this key was found, so there was no erasure to record',
+              note: 'nie uruchomiono: nie ma osoby o tym kluczu, więc nie ma usunięcia do zapisania',
               coverage: [
                 { resource: '*', state: 'unknown', reason: 'subject_not_found', count: null },
               ],
@@ -665,7 +665,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
           type: 'postgres',
           status: 'skipped',
           durationMs: 0,
-          note: 'not started: SaaS credential check failed',
+          note: 'nie rozpoczęto: sprawdzenie danych dostępowych się nie udało',
           coverage: notStarted(),
         },
         ...options.saas.map((c, i): ConnectorReport => {
@@ -683,7 +683,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
                 type: c.type,
                 status: 'skipped',
                 durationMs: r?.ms ?? 0,
-                note: 'not started: another connector failed its credential check',
+                note: 'nie rozpoczęto: nie udało się sprawdzenie danych dostępowych innego systemu',
                 coverage: notStarted(),
               };
         }),
@@ -693,7 +693,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         status: 'failed',
         abortedAt: 'credentials',
         hints: [
-          'Nothing was changed. Fix the credentials of the failed connector(s) and run again.',
+          'Niczego nie zmieniono. Popraw dane dostępowe systemów, których sprawdzenie się nie udało, i uruchom ponownie.',
         ],
       };
     }
@@ -727,11 +727,11 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         type: c.type,
         status: 'skipped',
         durationMs: 0,
-        note: 'not started: subject lookup failed',
+        note: 'nie rozpoczęto: nie udało się odczytać tej osoby z bazy',
         coverage: notStarted(),
       })),
     ];
-    return { ...finish(reports), hints: ['Nothing was changed.'] };
+    return { ...finish(reports), hints: ['Niczego nie zmieniono.'] };
   }
   const row = lookup?.ok ? lookup.value : null;
 
@@ -766,7 +766,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
     return stop(
       stoppedRun('account_changed', { names: changed }),
       `The key opens another account than the accepted one: ${changed.join(', ')}. Nothing was changed and no provider was called.`,
-      { status: 'skipped', durationMs: 0, note: 'not started', coverage: notStarted() },
+      { status: 'skipped', durationMs: 0, note: 'nie rozpoczęto', coverage: notStarted() },
     );
   }
   const differing: string[] = [];
@@ -794,7 +794,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       stoppedRun('identity_mismatch', { names: differing }),
       `The typed id differs from the one in the row of this person: ${differing.join(', ')}. ` +
         'Nothing was changed and no provider was called. Check whom the id belongs to.',
-      { status: 'skipped', durationMs: 0, note: 'not started', coverage: notStarted() },
+      { status: 'skipped', durationMs: 0, note: 'nie rozpoczęto', coverage: notStarted() },
     );
   }
 
@@ -815,16 +815,19 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
     const error = describeError(shared.error);
     const reports: ConnectorReport[] = [
       { connector: 'postgres', type: 'postgres', status: 'failed', durationMs: shared.ms, error },
-      ...idle(options.saas, 'not started: could not check whether an id is shared'),
+      ...idle(
+        options.saas,
+        'nie rozpoczęto: nie udało się sprawdzić, czy identyfikator należy też do innej osoby',
+      ),
     ];
-    return { ...finish(reports), hints: ['Nothing was changed.'] };
+    return { ...finish(reports), hints: ['Niczego nie zmieniono.'] };
   }
   const ofOthers = used.filter((u) => shared.value.includes(u.column)).map((u) => u.name);
   if (ofOthers.length > 0) {
     return stop(
       stoppedRun('identity_shared', { names: ofOthers }),
       `Another person in the database has the same id: ${ofOthers.join(', ')}. Nothing was changed and no provider was called.`,
-      { status: 'skipped', durationMs: 0, note: 'not started', coverage: notStarted() },
+      { status: 'skipped', durationMs: 0, note: 'nie rozpoczęto', coverage: notStarted() },
     );
   }
   // Before the database: what a provider will refuse must not be found out after it.
@@ -850,7 +853,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       return stop(
         stoppedRun('provider_not_ready', { names: list, why: problems.map((p) => p.text) }),
         `A provider is not ready: ${list.join(', ')}. Nothing was changed at any provider or in the database.`,
-        { status: 'skipped', durationMs: 0, note: 'not started', coverage: notStarted() },
+        { status: 'skipped', durationMs: 0, note: 'nie rozpoczęto', coverage: notStarted() },
       );
     }
   }
@@ -947,7 +950,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         status: 'skipped',
         durationMs: db.ms,
         database: db.value,
-        note: 'not started: waiting for a decision',
+        note: 'nie rozpoczęto: czeka na decyzję',
         coverage: notStarted(),
       },
     );
@@ -1049,8 +1052,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
           error: describeError(db.error),
         },
   ];
-  if (!db.ok)
-    reports.push(...idle(options.saas, 'not started: the database change did not succeed'));
+  if (!db.ok) reports.push(...idle(options.saas, 'nie rozpoczęto: zmiana w bazie się nie udała'));
   options.saas.forEach((c, i) => {
     const r = saas[i];
     if (!r) return;
@@ -1090,7 +1092,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         type: step.type,
         status: 'skipped',
         durationMs: 0,
-        note: 'not run: the connection broke before the result of the deletion could be checked',
+        note: 'nie uruchomiono: połączenie zerwało się, zanim dało się sprawdzić wynik usunięcia',
         coverage: notStarted(),
       });
       continue;
@@ -1101,7 +1103,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         type: step.type,
         status: 'skipped',
         durationMs: 0,
-        note: 'not run: rows of this person are still in the database',
+        note: 'nie uruchomiono: wiersze tej osoby nadal są w bazie',
         coverage: notStarted(),
       });
       continue;
@@ -1112,7 +1114,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         type: step.type,
         status: 'skipped',
         durationMs: 0,
-        note: 'not run: no subject with this key was found, so there was no erasure to record',
+        note: 'nie uruchomiono: nie ma osoby o tym kluczu, więc nie ma usunięcia do zapisania',
         coverage: [{ resource: '*', state: 'unknown', reason: 'subject_not_found', count: null }],
       });
       continue;
@@ -1123,7 +1125,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         type: step.type,
         status: 'skipped',
         durationMs: 0,
-        note: 'not run: the database erasure did not succeed',
+        note: 'nie uruchomiono: usunięcie w bazie się nie udało',
         coverage: notStarted(),
       });
       continue;
@@ -1166,41 +1168,41 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
   const lost = reports.filter((r) => r.error?.outcome === 'unknown').map((r) => r.connector);
   if (lost.length > 0) {
     hints.push(
-      `Do not repeat ${lost.join(', ')} yet: the answer was lost and the change may have been made. ` +
-        'Look at the provider first, then confirm the result in the decisions file of request-status or run again.',
+      `Jeszcze nie powtarzaj: ${lost.join(', ')}. Odpowiedź zaginęła, a zmiana mogła zostać wykonana. ` +
+        'Najpierw sprawdź u dostawcy, potem potwierdź wynik w pliku decyzji request-status albo uruchom ponownie.',
     );
   }
   if (failedSaas.length > 0) {
     hints.push(
-      `Re-run to retry ${failedSaas.join(', ')}. An answer may have been lost after the provider acted, ` +
-        'so compare the report with the provider before you close the request.',
+      `Uruchom ponownie, żeby powtórzyć: ${failedSaas.join(', ')}. Odpowiedź mogła zaginąć już po zmianie u dostawcy, ` +
+        'więc przed zamknięciem wniosku porównaj raport ze stanem u dostawcy.',
     );
     if (!dryRun && db.ok) {
       const ids =
-        'Pass the external ids through an environment variable ' +
-        '(CLI: --saas-identity-env <connector>.<field>=<VARIABLE>, e.g. stripe.customerId=STRIPE_ID)';
+        'Identyfikatory zewnętrzne podaj przez zmienną środowiskową ' +
+        '(--saas-identity-env <system>.<pole>=<ZMIENNA>, np. stripe.customerId=STRIPE_ID)';
       if (options.mode !== 'delete')
-        hints.push(`The identifiers of the person are already anonymised in the database. ${ids}.`);
+        hints.push(`Identyfikatory tej osoby są już w bazie zanonimizowane. ${ids}.`);
       else
         hints.push(
-          'The identifiers of the person are no longer in the database. ' +
+          'Identyfikatorów tej osoby nie ma już w bazie. ' +
             (code !== undefined
-              ? `Without the code of this run a later run finds nobody and calls no provider. ${ids} together with --finish-earlier-erasure ${code}`
-              : 'This run could not make a code for a later run, so a later run finds nobody and calls no provider. ' +
-                `Finish at the provider by hand. If the person is still in the database, run again. ${ids}.`),
+              ? `Bez kodu tego przebiegu następny nikogo nie znajdzie i nie wywoła żadnego dostawcy. ${ids} razem z --finish-earlier-erasure ${code}`
+              : 'Ten przebieg nie mógł utworzyć kodu dla następnego, więc następny nikogo nie znajdzie i nie wywoła żadnego dostawcy. ' +
+                `Dokończ ręcznie u dostawcy. Jeśli ta osoba nadal jest w bazie, uruchom ponownie. ${ids}.`),
         );
     }
   }
   if (notCompared.length > 0)
     hints.push(
-      `The typed id ${notCompared.join(', ')} could not be compared with the database: it holds none for this person. Make sure whose it is.`,
+      `Podanego identyfikatora ${notCompared.join(', ')} nie dało się porównać z bazą: nie ma go przy tej osobie. Upewnij się, czyj jest.`,
     );
   const notRecorded = (options.postErasure ?? []).filter(
     (s) => failedSteps.includes(s.name) || commitUnknown || unverified,
   );
   if (!dryRun && notRecorded.length > 0) {
     hints.push(
-      `The erasure is not recorded in: ${notRecorded.map((s) => s.name).join(', ')}. ` +
+      `Usunięcie nie jest zapisane w: ${notRecorded.map((s) => s.name).join(', ')}. ` +
         whyNotRecorded(code, options.mode, {
           pending,
           repeated: earlier !== undefined,
@@ -1212,23 +1214,23 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
   }
   if (rowsLeft) {
     hints.push(
-      'Rows of this person are still in the database after the run, because a trigger kept them or other rows need them. ' +
-        'The erasure was not recorded. Remove the cause and run again. If the main row of the person is ' +
-        'already gone, the rest has to be removed and documented by hand.',
+      'Wiersze tej osoby nadal są w bazie, bo zatrzymał je wyzwalacz albo potrzebują ich inne wiersze. ' +
+        'Usunięcia nie zapisano. Usuń przyczynę i uruchom ponownie. Jeśli głównego wiersza tej osoby już ' +
+        'nie ma, resztę trzeba usunąć i udokumentować ręcznie.',
     );
   }
   if (!db.ok) {
     hints.push(
       commitUnknown
-        ? 'It is not known whether the database change was made. Check whether the subject still exists before you run again.'
-        : 'The database transaction was rolled back; no database rows were changed.',
+        ? 'Nie wiadomo, czy baza zatwierdziła zmianę. Zanim uruchomisz ponownie, sprawdź, czy ta osoba nadal jest w bazie.'
+        : 'Baza wycofała transakcję: żaden wiersz nie został zmieniony.',
     );
     if (options.saas.length > 0) {
-      hints.push('No provider was called, because the database goes first.');
+      hints.push('Nie wywołano żadnego dostawcy, bo baza jest pierwsza.');
       if (commitUnknown && code !== undefined)
         hints.push(
-          `If the person is gone, finish the providers with --finish-earlier-erasure ${code} and the external ids (--saas-identity-env). ` +
-            'If the person is still there, run the same command again.',
+          `Jeśli tej osoby już nie ma, dokończ u dostawców z --finish-earlier-erasure ${code} i identyfikatorami zewnętrznymi (--saas-identity-env). ` +
+            'Jeśli nadal jest, powtórz to samo polecenie.',
         );
     }
   }

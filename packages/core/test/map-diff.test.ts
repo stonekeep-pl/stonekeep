@@ -227,6 +227,35 @@ describe('reviewChanges: decisions', () => {
   });
 });
 
+describe('reviewChanges: „nie ustalono”', () => {
+  const answers = (more: object) => ({
+    fields: { 'users.pesel': { purpose: 'p', owner: 'o', ...more } },
+  });
+  const asked = (more: object) =>
+    review(snap([email]), snap([email, field('users.pesel')], answers(more)));
+
+  it('is an answer that decides nothing: the question stays', () => {
+    expect(asked({}).join()).not.toContain('decision-missing');
+    for (const more of [
+      { purpose: 'nie ustalono' },
+      { purpose: 'Nie  ustalono.' },
+      { owner: 'NIE USTALONO' },
+    ])
+      expect(asked(more).join()).toContain('decision-missing');
+  });
+
+  it('replaced by an answer is no changed decision; an answer taken back is', () => {
+    const was = (more: object) =>
+      snap([email], { fields: { 'users.email': { purpose: 'p', ...more } } });
+    const changed = (a: object, b: object) =>
+      review(was(a), was(b)).join().includes('decision-changed');
+    expect(changed({ retention: 'nie ustalono' }, { retention: '5 lat' })).toBe(false);
+    expect(changed({ retention: '5 lat' }, { retention: 'nie ustalono' })).toBe(true);
+    expect(changed({ retention: '5 lat' }, { retention: '10 lat' })).toBe(true);
+    expect(changed({ noticeReview: 'tak' }, { noticeReview: 'nie' })).toBe(true);
+  });
+});
+
 describe('reviewChanges: recipients', () => {
   const sends = (policy: string[], connectors: string[] = []) =>
     snap(

@@ -103,7 +103,7 @@ class Przelewy24Connector implements SaasConnector {
           count: null,
         },
       ],
-      note: 'manual step: if the person also asks Przelewy24 to erase data, send the request to Przelewy24',
+      note: 'krok ręczny: jeśli osoba chce usunięcia danych także w Przelewy24, przekaż tam jej wniosek',
     });
   }
 }

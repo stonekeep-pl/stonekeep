@@ -255,7 +255,7 @@ class Auth0Connector implements SaasConnector {
             count: null,
           },
         ],
-        note: 'no Auth0 identity available for the subject',
+        note: 'brak identyfikatora tej osoby w Auth0',
       };
     }
     const found = await this.findUsers(identity);
@@ -311,8 +311,8 @@ class Auth0Connector implements SaasConnector {
         ? {
             note:
               found.undecided > 0
-                ? 'several Auth0 users have this e-mail; none was deleted'
-                : 'no matching Auth0 user (already deleted or never existed)',
+                ? 'ten adres e-mail ma w Auth0 kilku użytkowników; nikogo nie usunięto'
+                : 'nie ma takiego użytkownika w Auth0 (usunięty wcześniej albo nigdy go nie było)',
           }
         : {}),
     };

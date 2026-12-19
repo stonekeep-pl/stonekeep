@@ -78,9 +78,9 @@ describe('stonekeep delete with SaaS connectors', () => {
   it('runs Postgres, Stripe and Auth0 together and prints one report', async () => {
     const { code, stdout } = await run(['delete', '--subject', '1', '--apply']);
     expect(code).toBe(0);
-    expect(stdout).toMatch(/^COMPLETED {2}delete across 3 connectors/);
-    expect(stdout).toMatch(/\[stripe\] succeeded[\s\S]*retain\s+invoice\s+3\s/);
-    expect(stdout).toMatch(/\[auth0\] succeeded[\s\S]*delete\s+user\s+1/);
+    expect(stdout).toMatch(/^ZAKOŃCZONO {2}usuwanie, 3 systemy /);
+    expect(stdout).toMatch(/\[stripe\] gotowe[\s\S]*retain\s+invoice\s+3\s/);
+    expect(stdout).toMatch(/\[auth0\] gotowe[\s\S]*delete\s+user\s+1/);
     expect(findPii(stdout)).toEqual([]);
     expect(stdout).not.toContain(stripe.validKey);
   });
@@ -89,8 +89,8 @@ describe('stonekeep delete with SaaS connectors', () => {
     stripe.fail('POST /v1/customers/', 500, 99);
     const first = await run(['delete', '--subject', '1', '--apply']);
     expect(first.code).toBe(EXIT_PARTIAL);
-    expect(first.stdout).toMatch(/^PARTIAL FAILURE/);
-    expect(first.stdout).toContain('hint: Re-run to retry stripe');
+    expect(first.stdout).toMatch(/^CZĘŚCIOWY BŁĄD/);
+    expect(first.stdout).toContain('wskazówka: Uruchom ponownie, żeby powtórzyć: stripe');
     const code = /--finish-earlier-erasure (\S+)/.exec(first.stdout)?.[1] ?? '';
 
     stripe.clearFaults();

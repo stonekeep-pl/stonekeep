@@ -77,6 +77,12 @@ describe('no silent pass', () => {
       config,
     );
     expect(live.questions.map((q) => q.column)).toEqual(['uwagi']);
+    // a word with a meaning of its own counts like one nobody knows
+    const intake = {
+      name: 'patient_intake',
+      columns: columns(['blood_pressure', 'chief_complaint']),
+    };
+    expect(judgeTable(intake, config).questions.map((q) => q.column)).toEqual(['chief_complaint']);
     // a table of things: the engine names it as not covered, which a question here would hide
     const things = { name: 'tagi', columns: columns(['user_id:int4', 'uwagi']), linked: true };
     expect(judgeTable(things, config).questions).toEqual([]);

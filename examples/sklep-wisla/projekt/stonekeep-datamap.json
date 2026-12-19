@@ -7,12 +7,38 @@
       "entity": "invoices",
       "field": "nabywca_adres",
       "category": "location",
-      "rule": "cee-address",
+      "rule": "postal-address",
       "confidence": 0.85,
       "source": "sql",
       "location": {
         "file": "migracje/001_start.sql",
         "line": 27
+      }
+    },
+    {
+      "id": "invoices.nabywca_nazwa",
+      "entity": "invoices",
+      "field": "nabywca_nazwa",
+      "category": "identity",
+      "rule": "person-name",
+      "confidence": 0.8,
+      "source": "sql",
+      "location": {
+        "file": "migracje/001_start.sql",
+        "line": 26
+      }
+    },
+    {
+      "id": "invoices.nabywca_nip",
+      "entity": "invoices",
+      "field": "nabywca_nip",
+      "category": "government_id",
+      "rule": "business-tax-number",
+      "confidence": 0.85,
+      "source": "sql",
+      "location": {
+        "file": "migracje/001_start.sql",
+        "line": 28
       }
     },
     {
@@ -33,8 +59,8 @@
       "entity": "orders",
       "field": "adres_dostawy",
       "category": "location",
-      "rule": "cee-address",
-      "confidence": 0.85,
+      "rule": "postal-address",
+      "confidence": 0.8,
       "source": "sql",
       "location": {
         "file": "migracje/001_start.sql",
@@ -60,7 +86,7 @@
       "field": "imie_nazwisko",
       "category": "identity",
       "rule": "cee-person-name",
-      "confidence": 0.92,
+      "confidence": 0.87,
       "source": "sql",
       "location": {
         "file": "migracje/001_start.sql",
@@ -72,8 +98,8 @@
       "entity": "users",
       "field": "telefon",
       "category": "contact",
-      "rule": "cee-contact",
-      "confidence": 0.9,
+      "rule": "phone",
+      "confidence": 0.92,
       "source": "sql",
       "location": {
         "file": "migracje/001_start.sql",

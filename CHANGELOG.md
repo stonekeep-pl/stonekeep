@@ -22,6 +22,8 @@
   entry in an existing map stays valid.
 - **The advice no longer speaks of PESEL for a field that holds only a NIP** or a document number. Each kind
   of number has its own text.
+- **SQL columns named `key`, `index`, `period`, `exclude`, `fulltext` or `spatial`** without quotes were
+  taken for an index line and left out without a word. They are read now, so a scan can show new fields.
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
   in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
   today still comes first; the date enters after publication in the Official Journal.
@@ -37,7 +39,7 @@
   the next deletion:**
   - A `subject.key` that is not unique deleted **every** person with that value. Now exactly one row
     must match, and it is locked. Nobody or several people: the run stops before any change, with the
-    headline `STOPPED` and the new exit code 5, also in a dry run. Until now "nobody" was `COMPLETED`
+    headline `ZATRZYMANO` and the new exit code 5, also in a dry run. Until now "nobody" was `COMPLETED`
     with exit code 0.
   - `ON DELETE CASCADE` from another schema deleted rows there, and neither the plan nor the report
     named them. Such a deletion is now refused before it starts.
@@ -48,6 +50,24 @@
     `ON DELETE CASCADE` (`referred_by`) deleted other people. Lines of a retained invoice were deleted when
     they also pointed at an order. Two people with one Stripe customer: erasing one erased both. An
     `export` held other people's rows.
+- **A key declared in the config is not followed over numbers of several kinds of people** (`osoba_id` with
+  `osoba_typ`). With such a config of 0.9.0, `export` and `delete` for customer 1 took the rows of supplier 1.
+  The rows are now left alone and listed. See "One number, several kinds of people" in
+  `packages/docs/engine.md`.
+- **`export` shows its plan before the file** and leaves out rows that a column without a foreign key gives to
+  somebody else, with everything below them.
+- **Questions and the warning also count the rows below a shared row.** An answer "nothing of these people
+  here" that a key contradicts is not saved, and the reason is shown.
+- **"Delete the shared rows" covers only the rows it was asked about.** When a later answer says that more
+  rows are the person's own, the earlier answer is taken back and asked again with all of them.
+- **`export` warns about rows of the person that also point at other people** (`alsoOthers` in the JSON). They
+  stay in the copy; look at them before you give it out.
+- **`export` no longer looks complete when rows may be missing:** rows below hers with an empty person column,
+  and rows where only a column without a foreign key holds her number, are counted and named.
+- An order is no longer somebody else's because an employee from a separate table handled it.
+- A `stonekeep.connector.yaml` of another `version` gets one message in English and Polish.
+- **The summary lines of `delete`, `export` and `mask` are in Polish** (`ZAKOŃCZONO`, `ZATRZYMANO`, `PRÓBA`),
+  also `hints` and `note` in the JSON report. Scripts should read `status` and the exit code, not these words.
 - **The plan deletes by itself only what is certain.** One whole key to the person with a clear name, and no
   other person in the row. All other rows stay and lose only the link to her; a link that cannot be empty
   keeps the row it needs, and the request stays open. The plan asks once for each table, in words and with
@@ -175,6 +195,19 @@
 
 ### New
 
+- **`stonekeep pr --base <ref>`** (alias `zmiany`) judges what a change does to personal data: new fields,
+  recipients, transfers to AI, removed masking, retention. The client sets the rules in
+  `stonekeep.change-policy.yaml`: show, require a review, block. Exceptions need an owner, a reason, one
+  recipient and a last day. The rules of the base branch and those in the change both count, so a pull
+  request cannot silence the check. Text, Markdown, JSON, SARIF, GitHub and GitLab output.
+  It names every changed file that it did not read, with the reason, and the headline of a passing result
+  says so. It asks where a new or changed network call goes when the settings do not describe it. The rules
+  `unread-file` and `unknown-recipient` decide what follows.
+- **`stonekeep wydanie`** (alias `release`) writes a short Polish report of a release for the client, without
+  paths or technical names, and a separate folder for the engineers. `--previous` says what was settled.
+- `stonekeep.policy.yaml` takes `retention` and `noticeReview`, and "nie ustalono" as an answer that keeps
+  the question open. Version 0.9 refuses these two keys.
+- `check --base` says when a version was compared with itself.
 - `init`, the report of a change (`report create --base`) and the page podglad.html show the open questions of
   the scan (`toCheck`) and the places that were not read (`notChecked`) apart from what was found. They block
   nothing.

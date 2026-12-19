@@ -82,7 +82,7 @@ export function consentLedgerStep(ledger: ConsentLedger): PostErasureStep {
           },
         ],
         coverage: ledgerCoverage(r.redacted, similar, dryRun),
-        ...(r.alreadyErased ? { note: 'erasure already recorded' } : {}),
+        ...(r.alreadyErased ? { note: 'usunięcie jest już zapisane' } : {}),
       });
     },
   };

@@ -102,7 +102,7 @@ describe('stonekeep evidence', () => {
     const del = await run(['delete', '--subject', '1', '--apply']);
     expect(del.code).toBe(0);
     expect(del.stdout).toMatch(
-      /\[consent-ledger\] succeeded[\s\S]*record\s+erasure_event\s+1[\s\S]*redact\s+consent_entry\s+2/,
+      /\[consent-ledger\] gotowe[\s\S]*record\s+erasure_event\s+1[\s\S]*redact\s+consent_entry\s+2/,
     );
     const ledger = ConsentLedger.open(ledgerPath, { secret: SECRET });
     expect(ledger.status('1')).toMatchObject({ erased: true, purposes: {} });
