@@ -119,18 +119,12 @@ describe('GetResponse', () => {
   });
 
   it('an answer lost after the change: the repeated call is settled by reading back', async () => {
-    let first = true;
     server.use(
       http.delete(`${GR}/contacts/:id`, async ({ params }) => {
-        const known = gr.contacts.some((c) => c.contactId === params.id);
+        if (!gr.contacts.some((c) => c.contactId === params.id)) return json({ code: 1013 }, 404);
         gr.contacts = gr.contacts.filter((c) => c.contactId !== params.id);
-        if (first) {
-          first = false;
-          await new Promise((r) => setTimeout(r, 400));
-        }
-        return known && !first
-          ? new HttpResponse(null, { status: 204 })
-          : json({ code: 1013 }, 404);
+        await new Promise((r) => setTimeout(r, 400)); // nobody waits that long
+        return new HttpResponse(null, { status: 204 });
       }),
     );
     const out = await erase({ email: ALICE }, 100);

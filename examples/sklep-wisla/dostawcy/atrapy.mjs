@@ -79,7 +79,7 @@ export async function startStubs() {
   const calls = [];
   const faults = [];
 
-  const getresponse = (method, path, q, body) => {
+  const getresponse = (method, path, q) => {
     const error = (status, code) => [status, { httpStatus: status, code, message: 'symulacja' }];
     if (method === 'GET' && path === '/v3/accounts') return [200, { accountId: 'WISLA1' }];
     if (method === 'GET' && path === '/v3/contacts') {

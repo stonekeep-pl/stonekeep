@@ -1141,12 +1141,17 @@ export async function runEngineCommand(
           );
         const outFile = resolve(io.cwd, flags.out);
         const servicesFile = `${outFile.replace(/\.zip$/i, '')}-uslugi.json`;
+        if (providers && existsSync(servicesFile))
+          throw new StonekeepError(
+            'CONFIG',
+            `Nie utworzono pliku: ${relative(io.cwd, servicesFile) || servicesFile} już istnieje. (The file exists and is never overwritten)`,
+          );
+        const r = await copy.export(subject, { outFile });
         if (providers)
           writeFileSync(servicesFile, `${JSON.stringify({ version: 1, providers }, null, 2)}\n`, {
             flag: 'wx',
             mode: 0o600,
           });
-        const r = await copy.export(subject, { outFile });
         if (flags.json) out(counted ? { ...r, providers: counted, servicesFile } : r);
         else {
           printExportFile(r, seen, io);

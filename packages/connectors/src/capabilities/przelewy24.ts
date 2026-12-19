@@ -32,7 +32,7 @@ export const przelewy24Capabilities: PluginCapabilities = {
           verified: 'mock',
           notePl: 'Stonekeep zgłasza krok ręczny; liczby transakcji nie zna.',
           stepsPl: [
-            'Ustal w sklepie numery zamówień tej osoby i sprawdź w panelu Przelewy24, jakie ma tam transakcje.',
+            'Weź numery zamówień tej osoby z kopii danych zrobionej przed usunięciem albo z wniosku i znajdź te transakcje w panelu Przelewy24.',
             'Jeśli są, przekaż wniosek do Przelewy24 przez kontakt w sprawach danych osobowych podany w ich polityce prywatności. Podaj numery transakcji.',
             'Zapisz odpowiedź: co usunięto, co zostaje i na jakiej podstawie.',
           ],
