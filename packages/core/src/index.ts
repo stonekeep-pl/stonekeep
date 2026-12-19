@@ -67,6 +67,7 @@ export { reviewChanges } from './map-diff.js';
 export {
   commitDate,
   copyBaseFiles,
+  readFileAt,
   decisionDates,
   loadBaseSnapshot,
   loadSnapshot,

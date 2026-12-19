@@ -80,6 +80,7 @@ Usage:
   stonekeep scan [path]      Detect PII fields and write stonekeep-datamap.json
   stonekeep check [path]     Fail (exit 1) if the code has PII fields missing from the datamap
   stonekeep pr --base <ref>  New fields, recipients and AI transfers judged by the client's rules (Polish; see pr --help)
+  stonekeep wydanie --base <ref>  Report of a release for the client (Polish; see wydanie --help)
   stonekeep policy [path] --init   Start a record of purposes, owners and recipients per field
   stonekeep porady [path]    RODO advice for this project, with article references (alias: advise)
   stonekeep dokumenty [path] Polish RODO document pack in ./rodo: information clause, procedures, letters (alias: documents)
@@ -601,6 +602,10 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
   if (argv[0] === 'pr' || argv[0] === 'zmiany') {
     const { runPrCommand } = await import('./pr-command.js');
     return runPrCommand(argv.slice(1), io);
+  }
+  if (argv[0] === 'wydanie' || argv[0] === 'release') {
+    const { runReleaseCommand } = await import('./release-command.js');
+    return runReleaseCommand(argv.slice(1), io);
   }
   let parsed;
   try {

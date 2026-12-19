@@ -260,7 +260,9 @@ describe('nothing is green by accident', () => {
     commit('urwany plik');
     const cut = await pr();
     expect([cut.code, cut.review.complete]).toEqual([1, false]);
-    expect((await pr('--allow-incomplete')).code).toBe(0);
+    const accepted = await pr('--allow-incomplete');
+    expect(accepted.code).toBe(0);
+    expect(accepted.review.unchecked.map((u) => u.text).join()).toContain('db/2.sql');
 
     rmSync(join(dir, 'db'), { recursive: true });
     commit('bez schematu');

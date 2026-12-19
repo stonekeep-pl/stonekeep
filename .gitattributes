@@ -1,3 +1,4 @@
 * text=auto eol=lf
 # The report manifest lists checksums of these files, so git must not change line ends
 packages/site/przyklad/raport/** -text
+examples/sklep-wisla/raporty/** -text

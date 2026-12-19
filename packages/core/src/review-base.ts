@@ -901,6 +901,12 @@ export function resolveMergeBase(rootDir: string, ref: string): string {
   );
 }
 
+/** One file of the project as it is at `ref`; undefined when that version does not have it. */
+export function readFileAt(rootDir: string, ref: string, path: string): string | undefined {
+  const { at, root } = openCommit(rootDir, ref);
+  return readFile(at(root), path, (text) => text, []);
+}
+
 /** Same limit as for a file of the working tree: larger ones are not analysed there either. */
 const MAX_COPIED_BYTES = 2 * 1024 * 1024;
 

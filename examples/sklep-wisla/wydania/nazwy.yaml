@@ -1,0 +1,11 @@
+# Nazwy do raportu dla właścicielki sklepu (dane wymyślone).
+version: 1
+tables:
+  users: klienci
+  orders: zamówienia
+  invoices: faktury
+  newsletter: lista wysyłkowa
+fields:
+  users.pesel: numer PESEL
+  orders.telefon_odbiorcy: telefon osoby odbierającej paczkę
+  orders.uwagi: uwagi do zamówienia

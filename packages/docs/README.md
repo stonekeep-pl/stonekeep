@@ -4,6 +4,7 @@
 - [Usunięcie z projektu (PL)](usuwanie.md): `stonekeep odlacz`, co zostaje i dlaczego
 - [Szybki start (PL)](szybki-start.md): `stonekeep init` i pierwsze kroki z RODO w pięć minut
 - [Decyzje o polach (PL)](decyzje.md): `stonekeep check --base`, po co są dane i kto je dostaje
+- [Zmiana w pull requeście i raport wydania (PL)](zmiany.md): `stonekeep pr`, zasady klienta, wyjątki, `stonekeep wydanie`
 - [Przepływ pól w kodzie (PL)](flows.md): `stonekeep flows`, dokąd trafia pole w jednej funkcji
 - [Integracje (PL)](integracje.md): co Stonekeep robi w Stripe, Auth0, PayU, Przelewy24 i Mailchimp
 - [Przechowywanie (PL)](przechowywanie.md): `stonekeep retention plan`, co zostaje i dlaczego

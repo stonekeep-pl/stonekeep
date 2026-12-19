@@ -17,13 +17,13 @@ import {
   createDataMap,
   dateInZone,
   errorMessage,
-  loadBaseSnapshot,
   loadConfig,
   mergeTransfers,
   parseChangePolicy,
   parseRetentionPolicy,
   policyRef,
   readDataMap,
+  readFileAt,
   reviewRevisions,
   transfersFromFlows,
   transfersFromSchema,
@@ -98,9 +98,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   const start = base.readFile(CHANGE_POLICY_FILENAME);
   let tip = start;
   try {
-    tip = loadBaseSnapshot({ root: config.root, ref: options.base }).readFile(
-      CHANGE_POLICY_FILENAME,
-    );
+    tip = readFileAt(config.root, options.base, CHANGE_POLICY_FILENAME);
   } catch (error) {
     gaps.push(`Nie odczytano zasad z gałęzi bazowej: ${reason(error)}`);
   }
@@ -147,6 +145,12 @@ export async function compareRevisions(root: string, options: CompareOptions): P
 
   // --- where the code sends data ---------------------------------------------------------------------
   const unchecked: Unchecked[] = [
+    // accepted by whoever runs the check, and still not read
+    ...(options.allowIncomplete === true ? checked.incomplete : []).map((item): Unchecked => ({
+      kind: 'file',
+      text: `Nie odczytano pliku schematu: ${item}`,
+      isNew: true,
+    })),
     ...checked.notChecked.map((n): Unchecked => ({
       kind: 'file',
       text: say.what(n),
