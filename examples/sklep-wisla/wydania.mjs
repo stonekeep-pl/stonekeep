@@ -25,6 +25,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+const say = (text) => process.stdout.write(`${text}\n`);
+const complain = (text) => process.stderr.write(`${text}\n`);
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, '..', '..', 'packages', 'cli', 'bin', 'stonekeep.js');
 export const STATES = ['A', 'B', 'po-decyzji'];
@@ -184,26 +187,25 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     const [state] = positionals;
     if (state === 'raporty') {
       reports(join(HERE, 'raporty'));
-      console.log('Odświeżono examples/sklep-wisla/raporty.');
+      say('Odświeżono examples/sklep-wisla/raporty.');
     } else if (!STATES.includes(state)) {
       throw new Error(`podaj stan: ${STATES.join(', ')} albo raporty`);
     } else {
       const out = resolve(values.out ?? join('wynik-wydania', state));
       newFolder(out);
-      const r = build(state, out, { log: console.log });
-      const show = (title, x) =>
-        console.log(`\n== ${title} (kod wyjścia ${x.code})\n${x.out.trimEnd()}`);
+      const r = build(state, out, { log: say });
+      const show = (title, x) => say(`\n== ${title} (kod wyjścia ${x.code})\n${x.out.trimEnd()}`);
       if (r.check) show('stonekeep check', r.check);
       if (r.pr) show('stonekeep pr --base wydanie-A', r.pr);
       if (r.report) show('stonekeep wydanie --base wydanie-A', r.report);
-      console.log(`\nProjekt: ${relative(process.cwd(), r.project)}`);
+      say(`\nProjekt: ${relative(process.cwd(), r.project)}`);
       if (r.folder)
-        console.log(
+        say(
           `Raport dla klienta: ${join(relative(process.cwd(), r.folder), 'raport-wydania.html')}`,
         );
     }
   } catch (error) {
-    console.error(`error: ${error.message}`);
+    complain(`error: ${error.message}`);
     process.exitCode = 2;
   }
 }

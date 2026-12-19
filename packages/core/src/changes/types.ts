@@ -184,6 +184,8 @@ export interface ChangeItem {
   after?: string | undefined;
   /** False: part of the way could not be read. */
   certain?: boolean | undefined;
+  /** For a new field: why it was taken for personal data, as a sentence. */
+  recognised?: string | undefined;
   /** The stricter of the two verdicts below. */
   decision: Decision;
   because: string;

@@ -219,6 +219,16 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     return { owner: e.owner, reason: e.reason, until: e.expiresOn };
   };
 
+  const declares = (id: string, recipient: string | undefined): boolean => {
+    if (recipient === undefined) return false;
+    const p = policy && Object.hasOwn(policy.fields, id) ? policy.fields[id] : undefined;
+    const said = [p?.purpose, p?.owner].every((x) => flat(x) !== '' && !isUndetermined(x));
+    const same = (x: string): string => flat(x).toLowerCase();
+    return said && (p?.recipients ?? []).some((r) => same(r) === same(recipient));
+  };
+  const newFields = new Set(
+    review.items.filter((i) => i.kind === 'new-field-decided').map((i) => i.fieldId),
+  );
   const entries: (Omit<ReleaseEntry, 'no'> & { item: ChangeItem })[] = [];
   const counted = new Map<string, number>();
   for (const i of review.items) {
@@ -250,6 +260,10 @@ export function buildReleaseReport(input: ReleaseReportInput): {
         question: asks ? 'Kto zatwierdził tę zmianę i dlaczego?' : null,
       });
     } else if (way) {
+      // The person who answers for the field has named this recipient: that is the answer. Only this
+      // one: another recipient, a log or an AI service that the rules forbid stays a question.
+      const named = i.decision !== 'block' && declares(i.fieldId, i.recipient);
+      if (named && newFields.has(i.fieldId)) continue; // stands in the answers of the new field
       entries.push({
         ...base,
         what: way[0],
@@ -259,8 +273,8 @@ export function buildReleaseReport(input: ReleaseReportInput): {
             : i.sink === 'log'
               ? 'dziennik zdarzeń programu'
               : 'odbiorca nieustalony',
-        state: stopped ? 'stopped' : i.decision === 'review' ? 'open' : 'settled',
-        question: i.decision === 'show' ? null : way[1],
+        state: stopped ? 'stopped' : i.decision === 'review' && !named ? 'open' : 'settled',
+        question: i.decision === 'show' || named ? null : way[1],
       });
     } else if (other !== undefined && i.decision !== 'show') {
       entries.push({

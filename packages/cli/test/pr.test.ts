@@ -284,7 +284,8 @@ describe('nothing is green by accident', () => {
     commit('konflikt');
     git('switch', '-q', '-c', 'trzecia');
     const r = await pr();
-    expect(r.code).toBe(2); // the branch has the same damaged file
+    expect(r.code).toBe(1);
+    expect(r.review.gaps.join()).toContain('są uszkodzone');
     write('stonekeep.change-policy.yaml', RULES);
     commit('naprawa');
     const repair = await pr();

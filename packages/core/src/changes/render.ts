@@ -177,7 +177,12 @@ const because = (v: Verdict, quote: Quote): string =>
 
 function why(i: ChangeItem, quote: Quote): string {
   const v = i.accepted.because === i.because ? i.accepted : i.proposed;
-  const out = [because(v, quote)];
+  const out = [
+    ...(i.recognised === undefined
+      ? []
+      : [`rozpoznano, bo ${quote === plain ? i.recognised : md(i.recognised)}`]),
+    because(v, quote),
+  ];
   const e = i.accepted.exception ?? i.proposed.exception;
   if (e?.state === 'valid' && i.decision === 'show')
     out.push(`wyjątek do ${e.expiresOn}, odpowiada: ${quote(e.owner)}`);

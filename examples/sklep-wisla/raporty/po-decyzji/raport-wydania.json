@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "kind": "release",
+  "simulation": true,
+  "title": "Dane osobowe w nowej wersji",
+  "client": "Sklep Wisła",
+  "project": "Sklep internetowy",
+  "createdOn": "2026-12-14",
+  "from": {
+    "label": "wydanie-A",
+    "on": "2026-12-01"
+  },
+  "to": {
+    "label": "wydanie B",
+    "on": "2026-12-14"
+  },
+  "fromKey": "3923fb70ce527d26",
+  "scopeKey": "78b94631b948ec64",
+  "state": "to_decide",
+  "gaps": [],
+  "entries": [
+    {
+      "no": "Z1",
+      "key": "850df6b406863efc",
+      "about": "numer PESEL (klienci)",
+      "category": "Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)",
+      "to": null,
+      "answers": {
+        "purpose": null,
+        "owner": "właścicielka sklepu",
+        "recipients": null,
+        "retention": null,
+        "noticeReview": null
+      },
+      "exception": null,
+      "what": "Nowe dane",
+      "state": "open",
+      "question": null
+    },
+    {
+      "no": "Z2",
+      "key": "096faefa85e323b9",
+      "about": "telefon osoby odbierającej paczkę (zamówienia)",
+      "category": "Dane kontaktowe (e-mail, telefon)",
+      "to": null,
+      "answers": {
+        "purpose": "kurier dzwoni do osoby, która odbiera paczkę",
+        "owner": "zespół zamówień",
+        "recipients": "Kurier Bałtyk",
+        "retention": "rok od dostawy",
+        "noticeReview": "tak, trzeba ją przejrzeć"
+      },
+      "exception": null,
+      "what": "Nowe dane",
+      "state": "settled",
+      "question": null
+    }
+  ],
+  "facts": [],
+  "since": {
+    "on": "2026-12-10",
+    "settled": [
+      "Nowe dane: telefon osoby odbierającej paczkę (zamówienia)"
+    ],
+    "gone": [
+      "Dane mogą trafić do usługi AI: telefon osoby odbierającej paczkę (zamówienia), Asystent Fala",
+      "Nowe miejsce, w którym dane mogą się zapisać: telefon osoby odbierającej paczkę (zamówienia), dziennik zdarzeń programu"
+    ],
+    "stillOpen": 1,
+    "appeared": []
+  },
+  "notChecked": {
+    "new": 2,
+    "sentences": [
+      "Nowe miejsca, których program nie umie odczytać: 1. Mogą tam być dane osobowe.",
+      "Nowe pola, których nazwa nie mówi, co w nich jest: 1 (uwagi do zamówienia (zamówienia)). Programista powinien powiedzieć, co tam trafia.",
+      "Drogę danych w programie sprawdzono tylko częściowo: w plikach TypeScript i w obrębie pojedynczych funkcji.",
+      "Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami."
+    ]
+  },
+  "next": [
+    {
+      "who": "właścicielka sklepu",
+      "what": "odpowiada na pytania oznaczone „nie ustalono”"
+    },
+    {
+      "who": "właścicielka sklepu",
+      "what": "sprawdza treść informacji dla osób, których dane dotyczą"
+    },
+    {
+      "who": "zespół programistów",
+      "what": "wyjaśnia, co jest w miejscach, których nie sprawdzono"
+    }
+  ]
+}

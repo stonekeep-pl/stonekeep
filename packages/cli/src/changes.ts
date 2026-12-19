@@ -40,7 +40,7 @@ import {
   type Unchecked,
 } from '@stonekeep/core';
 import { reviewAgainst, type ReviewWithVersions } from './review-command.js';
-import { textsOf } from './scan-text.js';
+import { because, textsOf } from './scan-text.js';
 
 /** Where the rules about keeping data are, the same places as in `stonekeep przejrzystosc`. */
 const RETENTION_FILES = ['stonekeep.retention.yaml', 'retencja/reguly.yaml'];
@@ -207,6 +207,9 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     accepted,
     proposed,
     unchecked,
+    recognised: Object.fromEntries(
+      Object.entries(checked.reasons).map(([id, r]) => [id, because(r, 'pl')]),
+    ),
     gaps,
     notes,
     today,

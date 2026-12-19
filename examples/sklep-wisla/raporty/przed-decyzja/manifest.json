@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "kind": "stonekeep-report",
+  "project": "Sklep internetowy",
+  "caseNumber": null,
+  "runId": null,
+  "simulation": true,
+  "files": [
+    {
+      "path": "raport-wydania.html",
+      "size": 12095,
+      "sha256": "9c6d6a374506ae5c4a478214780e13811d3f9dac1a694ee6e2a21019865bcc5a"
+    },
+    {
+      "path": "raport-wydania.json",
+      "size": 3183,
+      "sha256": "44f0f942f39b43282f16ec6c35c117b03f0758c88f5cc9740a2f6d25667e52c6"
+    }
+  ]
+}

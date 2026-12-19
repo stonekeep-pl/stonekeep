@@ -64,6 +64,8 @@ export interface ReviewChangesInput {
   /** Rules after the merge of this change. */
   proposed?: LoadedChangePolicy | undefined;
   unchecked?: readonly Unchecked[] | undefined;
+  /** Field id -> why the scanner took it for personal data. */
+  recognised?: Readonly<Record<string, string>> | undefined;
   /** Reasons why this comparison is not complete. */
   gaps?: readonly string[] | undefined;
   notes?: readonly string[] | undefined;
@@ -77,6 +79,12 @@ type Raw = Subject &
     /** Judged already: a change of the rules themselves. */
     fixed?: Decision | undefined;
   };
+
+const EXPLAINED: ReadonlySet<ChangeKind> = new Set([
+  'unmapped-field',
+  'new-field',
+  'new-field-decided',
+]);
 
 export const CHANGE_REVIEW_POLICY_FILE = 'stonekeep.change-policy.yaml';
 
@@ -124,6 +132,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       before: raw.before,
       after: raw.after,
       certain: raw.certain,
+      recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
       id: itemId(raw),
       decision: worse.decision,
       because: worse.because,

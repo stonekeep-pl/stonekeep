@@ -182,6 +182,20 @@ describe('after the decision', () => {
   });
 });
 
+it('a recipient named in the answer is settled, the next one is a question again', async () => {
+  const named = (list: string) => ANSWERS('weryfikacja przy odbiorze').replace('[]', list);
+  write('stonekeep.policy.yaml', named('[Kurier]'));
+  expect(states((await release('r1')).json)).toEqual(['settled pesel (users)']);
+  commit('decyzja');
+  git('tag', '-f', 'A');
+  write(
+    'stonekeep.policy.yaml',
+    named('[Kurier, Inna Firma]').replace('właścicielka sklepu', 'nie ustalono'),
+  );
+  const open = await release('r2');
+  expect(open.json.entries.find((e) => e.to === 'Inna Firma')?.state).toBe('open');
+});
+
 describe('no false green', () => {
   it('a version compared with itself is no result', async () => {
     git('tag', '-f', 'A', 'HEAD');

@@ -18,6 +18,7 @@ import * as dev from './cases-dev.mjs';
 import * as heldout from './cases-heldout.mjs';
 import { BASE } from './project.mjs';
 
+const say = (text) => process.stdout.write(`${text}\n`);
 const PARTS = { dev, heldout };
 
 /** All cases with the part they belong to. A family is in one part only. */
@@ -165,19 +166,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   });
   const results = await evaluate({ ...values, log: () => process.stderr.write('.') });
   process.stderr.write('\n');
-  console.log(
-    'Synthetic pull requests of one invented project. Not an accuracy for real projects.\n',
-  );
+  say('Synthetic pull requests of one invented project. Not an accuracy for real projects.\n');
   for (const part of values.part ? [values.part] : Object.keys(PARTS)) {
     const s = summary(results.filter((r) => r.part === part));
-    console.log(
+    say(
       `${part}: safe ${s.safe}, false blocks ${s.falseBlocks.length}, review asked ${s.reviewAsked}`,
     );
     for (const r of s.falseBlocks)
-      console.log(`  FALSE BLOCK ${r.family} / ${r.name}: ${[...r.items, ...r.gaps].join('; ')}`);
-    console.log(`${part}: violating ${s.violating}, missed ${s.missed.length}`);
+      say(`  FALSE BLOCK ${r.family} / ${r.name}: ${[...r.items, ...r.gaps].join('; ')}`);
+    say(`${part}: violating ${s.violating}, missed ${s.missed.length}`);
     for (const r of s.missed)
-      console.log(
+      say(
         `  missed ${r.family} / ${r.name}${r.known ? ` (known: ${r.known})` : ''}: ${r.items.join('; ') || 'nothing found'}`,
       );
   }

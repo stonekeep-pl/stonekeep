@@ -157,6 +157,16 @@
 
 ### New
 
+- **`stonekeep pr --base <ref>`** (alias `zmiany`) judges what a change does to personal data: new fields,
+  recipients, transfers to AI, removed masking, retention. The client sets the rules in
+  `stonekeep.change-policy.yaml`: show, require a review, block. Exceptions need an owner, a reason, one
+  recipient and a last day. The rules of the base branch and those in the change both count, so a pull
+  request cannot silence the check. Text, Markdown, JSON, SARIF, GitHub and GitLab output.
+- **`stonekeep wydanie`** (alias `release`) writes a short Polish report of a release for the client, without
+  paths or technical names, and a separate folder for the engineers. `--previous` says what was settled.
+- `stonekeep.policy.yaml` takes `retention` and `noticeReview`, and "nie ustalono" as an answer that keeps
+  the question open. Version 0.9 refuses these two keys.
+- `check --base` says when a version was compared with itself.
 - `init`, the report of a change (`report create --base`) and the page podglad.html show the open questions of
   the scan (`toCheck`) and the places that were not read (`notChecked`) apart from what was found. They block
   nothing.
