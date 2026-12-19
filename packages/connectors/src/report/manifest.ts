@@ -19,7 +19,7 @@ import {
   type Stats,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { StonekeepError, errorMessage } from '@stonekeep/core';
+import { SIGNATURE_FILES, StonekeepError, errorMessage } from '@stonekeep/core';
 import { z } from 'zod';
 import {
   REPORT_VERSION,
@@ -341,7 +341,8 @@ function compareFolder(root: string, manifest: ReportManifest): VerifyProblem[] 
   const files = new Set(manifest.files.map((f) => f.path));
   const folders = new Set(manifest.files.flatMap((f) => foldersOf(f.path)));
   for (const [path, { kind }] of found) {
-    if (path === MANIFEST_FILENAME || kind === 'unsafe') continue;
+    // The signature files are checked by `report verify --public-key`, not listed here.
+    if (path === MANIFEST_FILENAME || SIGNATURE_FILES.includes(path) || kind === 'unsafe') continue;
     if (kind === 'file' && !files.has(path)) problems.push({ code: 'extra_file', path });
     if (kind === 'folder' && !folders.has(path))
       problems.push({ code: 'extra_file', path: `${path}/` });

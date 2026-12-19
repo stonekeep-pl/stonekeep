@@ -38,7 +38,7 @@ after(cleanup);
 const siteUrl = cfg.siteUrl;
 const siteOrigin = new URL(siteUrl).origin;
 
-import { allEls, classes, norm, parse, rawText, textOf } from './html.mjs';
+import { allEls, bezKomentarzy, classes, dopokad, norm, parse, rawText, textOf } from './html.mjs';
 
 /* ---------- references and URLs ---------- */
 
@@ -102,7 +102,7 @@ function collectRefs(doc) {
   return refs;
 }
 
-const PAGE_FILES = ['index.html', 'polityka-prywatnosci.html', 'start.html', 'podglad.html'];
+const PAGE_FILES = ['index.html', 'polityka-prywatnosci.html', 'start.html', 'podglad.html', 'demo.html', 'opinia.html'];
 const pages = Object.fromEntries(
   PAGE_FILES.map((f) => [f, { html: readFileSync(join(dist, f), 'utf8') }]),
 );
@@ -326,7 +326,7 @@ describe('index.html metadata and structured data', () => {
     const txt = readFileSync(join(dist, 'robots.txt'), 'utf8');
     assert.match(
       txt,
-      new RegExp(`^Sitemap: ${siteUrl.replace(/[.]/g, '\\.')}/sitemap\\.xml$`, 'm'),
+      new RegExp(`^Sitemap: ${siteUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/sitemap\\.xml$`, 'm'),
     );
     assert.doesNotMatch(txt, /^Disallow: \/$/m);
   });
@@ -735,9 +735,7 @@ describe('the old site is not referenced', () => {
         .filter((p) => p.endsWith('.webmanifest')),
     ]) {
       // a comment may say what was left behind; only code and markup count
-      const text = distText(f)
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/<!--[\s\S]*?-->/g, '');
+      const text = bezKomentarzy(dopokad(distText(f), /\/\*[\s\S]*?\*\//g));
       for (const re of OLD) if (re.test(text)) bad.push(`${f}: ${re}`);
     }
     assert.deepEqual(bad, []);

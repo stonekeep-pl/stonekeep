@@ -5,10 +5,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { czytajPlik } from './serwer.mjs';
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PW = process.env.STONEKEEP_PLAYWRIGHT ?? join(SITE, '..', '..', 'pw');
@@ -17,7 +17,7 @@ const DIST = join(SITE, 'dist');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const srv = http.createServer((q, r) => {
   let u = q.url.split('?')[0]; if (u.endsWith('/')) u += 'index.html';
-  let b; try { b = readFileSync(join(DIST, u)); } catch { r.writeHead(404); r.end(); return; }
+  const b = czytajPlik(DIST, u); if (!b) { r.writeHead(404); r.end(); return; }
   r.writeHead(200, { 'content-type': TYPES[extname(u)] ?? 'application/octet-stream' }); r.end(b);
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));

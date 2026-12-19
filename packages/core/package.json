@@ -35,7 +35,11 @@
       "types": "./dist/retention/index.d.ts",
       "import": "./dist/retention/index.js"
     },
-    "./rules/default-rules.json": "./rules/default-rules.json"
+    "./rules/default-rules.json": "./rules/default-rules.json",
+    "./signing": {
+      "types": "./dist/signing/index.d.ts",
+      "import": "./dist/signing/index.js"
+    }
   },
   "repository": {
     "type": "git",

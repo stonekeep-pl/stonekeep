@@ -65,6 +65,6 @@ window.STONEKEEP_SITE = {
       'Amazon Web Services EMEA SARL (obsługa formularza i wysyłka wiadomości, Amazon SES, region Sztokholm)', // e.g. 'Formspree, Inc. (obsługa formularza)'
     email: 'OVH SAS (poczta e-mail)', // e.g. 'Google Ireland Ltd. (poczta e-mail)'
     retentionMonths: 12, // how long demo requests are kept at most after the last message
-    updated: '2026-11-10', // date shown on the policy; change it whenever the policy changes
+    updated: '2026-12-17', // date shown on the policy; change it whenever the policy changes
   },
 };
