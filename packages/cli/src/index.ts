@@ -93,6 +93,9 @@ Usage:
   stonekeep report create --client <c> --project <p> --case <n> -o <folder>   Polish report about a person's request + technical appendix
   stonekeep report verify <folder>   Have the files of a report changed?
   stonekeep przejrzystosc    Privacy notice vs data map: links, version diff, discrepancy queue, overdue reviews (Polish; alias: transparency)
+  stonekeep report keygen -o <file>  New Ed25519 signing key (private + .pub + fingerprint); offline
+  stonekeep report sign <folder> --key <file>   Sign a report folder (also: report create ... --key <file>)
+  stonekeep report verify <folder> --public-key <file.pub> | --fingerprint <fp>   Signature + files; exit 10-15 on failure
   stonekeep retention plan --rules <f> --facts <f> [--request]   What may be erased and what stays; calculates only
   stonekeep flows [path] [--base <folder|git ref>] [--fail-on-new]   Possible paths of personal data in TS, JS and PHP code: logs, AI, analytics, HTTP, files
   stonekeep flows [path] --pokaz <id> | --popraw <id> [--zastosuj]   One path in full; a fix as a diff, written only with --zastosuj
@@ -639,6 +642,10 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         labels: { type: 'string' },
         demonstration: { type: 'boolean', default: false },
         'manifest-sha256': { type: 'string' },
+        key: { type: 'string' },
+        'public-key': { type: 'string' },
+        fingerprint: { type: 'string' },
+        'passphrase-env': { type: 'string' },
         rules: { type: 'string' },
         facts: { type: 'string' },
         request: { type: 'boolean', default: false },
@@ -771,6 +778,11 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           out: values.out,
           demonstration: values.demonstration,
           manifestSha256: values['manifest-sha256'],
+          key: values.key,
+          publicKey: values['public-key'],
+          fingerprint: values.fingerprint,
+          passphraseEnv: values['passphrase-env'],
+          force: values.force,
         },
         io,
       );

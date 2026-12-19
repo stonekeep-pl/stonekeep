@@ -27,8 +27,23 @@ export const decode = (s) =>
   });
 export const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
+/** Removes what `re` matches until nothing is left to match, so a piece that closes up after one pass (`<<!-- -->!-- -->`) goes too. */
+export function dopokad(s, re, zamiast = '') {
+  for (let poprzedni = null; poprzedni !== s; ) {
+    poprzedni = s;
+    s = s.replace(re, zamiast);
+  }
+  return s;
+}
+export const bezKomentarzy = (s) => dopokad(s, /<!--[\s\S]*?-->/g);
+export const bezZnacznikow = (s) => dopokad(s, /<[^>]*>/g);
+/** A whole block of the given tags (script, style), whatever the case of the name and the form of its end tag. */
+export const bezBloku = (s, tagi) => dopokad(s, new RegExp(`<(${tagi.join('|')})\\b[^>]*>[\\s\\S]*?</\\1\\s*>`, 'gi'));
+/** The text of a piece of HTML: no tags, entities read once (so `&amp;lt;` stays `&lt;`), white space as one space. */
+export const tekst = (s) => norm(decode(bezZnacznikow(s)));
+
 export function parse(html) {
-  const src = html.replace(/<!doctype[^>]*>/i, '').replace(/<!--[\s\S]*?-->/g, '');
+  const src = bezKomentarzy(html.replace(/<!doctype[^>]*>/i, ''));
   const root = { type: 'el', tag: '#root', attrs: {}, kids: [], parent: null };
   let cur = root;
   let pos = 0;
