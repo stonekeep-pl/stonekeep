@@ -10,6 +10,7 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { packageUrl } from './registry-url.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(`${ROOT}${path}`, 'utf8');
@@ -54,7 +55,7 @@ check(
 for (const { name } of packages) {
   let answer;
   try {
-    const response = await globalThis.fetch(`${registry}/${name.replace('/', '%2f')}`, {
+    const response = await globalThis.fetch(packageUrl(registry, name), {
       signal: globalThis.AbortSignal.timeout(30_000),
     });
     if (response.status === 404) answer = { versions: {} };

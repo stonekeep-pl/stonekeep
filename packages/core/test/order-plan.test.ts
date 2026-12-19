@@ -12,6 +12,7 @@ import {
   toManualCard,
   type AllegroTransport,
 } from '../src/orders/index.js';
+import { withoutTrailingSlashes } from '../src/orders/allegro.js';
 import { ORDER_CASES, type ExpectedCopy } from './order-cases.js';
 
 const sortCopies = (copies: readonly ExpectedCopy[]): ExpectedCopy[] =>
@@ -1321,5 +1322,28 @@ describe('planOrder invariants over all combinations', () => {
       ],
     });
     expect(plan.distinctOrders).toBe(2);
+  });
+});
+
+describe('Allegro base URL: slashes at the end', () => {
+  it('drops them, and only them', () => {
+    expect(withoutTrailingSlashes('https://api.allegro.pl///')).toBe('https://api.allegro.pl');
+    expect(withoutTrailingSlashes('https://api.allegro.pl')).toBe('https://api.allegro.pl');
+    expect(withoutTrailingSlashes('/')).toBe('');
+    expect(withoutTrailingSlashes('a//b/')).toBe('a//b');
+  });
+
+  it('accepts the official host with slashes and refuses anything else, quickly', () => {
+    const make = (baseUrl: string) =>
+      createAllegroOrderReader({
+        baseUrl,
+        expectedSellerId: 'allegro-a',
+        token,
+        transport: fake(ok).transport,
+      });
+    expect(() => make('https://api.allegro.pl///')).not.toThrow();
+    const started = performance.now();
+    expect(() => make(`${'/'.repeat(80_000)}x`)).toThrow(/official API host/);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   RIGHT_IDS,
   addCaseEvent,
+  looksPersonal,
   openCase,
   parseCase,
   viewCase,
@@ -1362,5 +1363,23 @@ describe('the case file', () => {
     );
     expect(() => addCaseEvent(start(), settle('restrict', day(11)))).toThrow(/does not belong/);
     expect(() => start({ receivedAt: day(11) })).toThrow(/before it was received/);
+  });
+});
+
+describe('looksPersonal: addresses in linear time', () => {
+  it('still sees an address, with or without "@"', () => {
+    expect(looksPersonal('write to anna.k+tag@example.com')).toBe(true);
+    expect(looksPersonal('anna (at) example')).toBe(true);
+    expect(looksPersonal('a+b+c is not an address')).toBe(false);
+  });
+
+  it.each([
+    ['plus signs', `${'+'.repeat(80_000)}!`],
+    ['dots', `${'.'.repeat(80_000)}!`],
+    ['letters, then spaces', `a${' '.repeat(80_000)}x`],
+  ])('does not slow down on %s', (_, text) => {
+    const started = performance.now();
+    expect(looksPersonal(text)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

@@ -678,8 +678,19 @@ const isAccount = (r: ConnectorCoverage): boolean =>
   r.resource === 'account' && r.cause === 'account_not_confirmed';
 
 /** Declared names explain the provider's term in brackets. The client does not need it. */
-const withoutBrackets = (labelPl: string | undefined): string | undefined =>
-  labelPl?.replace(/\s*\([^)]*\)/g, '');
+export const withoutBrackets = (labelPl: string | undefined): string | undefined => {
+  if (labelPl === undefined) return undefined;
+  // One pass with indexOf: a pattern of `\s*\(` is quadratic on a long run of spaces or '('.
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const open = labelPl.indexOf('(', from);
+    const close = open === -1 ? -1 : labelPl.indexOf(')', open);
+    if (close === -1) return out + labelPl.slice(from);
+    out += labelPl.slice(from, open).trimEnd();
+    from = close + 1;
+  }
+};
 
 function createNames(input: ReportInput, resources: readonly ConnectorCoverage[]): Names {
   const { labels } = input;

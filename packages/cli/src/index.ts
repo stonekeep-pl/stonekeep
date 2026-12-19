@@ -92,6 +92,10 @@ Usage:
   stonekeep report create --client <c> --base <ref> -o <folder>   What a change brings: new data, gone data, open decisions (Polish)
   stonekeep report create --client <c> --project <p> --case <n> -o <folder>   Polish report about a person's request + technical appendix
   stonekeep report verify <folder>   Have the files of a report changed?
+  stonekeep przejrzystosc    Privacy notice vs data map: links, version diff, discrepancy queue, overdue reviews (Polish; alias: transparency)
+  stonekeep report keygen -o <file>  New Ed25519 signing key (private + .pub + fingerprint); offline
+  stonekeep report sign <folder> --key <file>   Sign a report folder (also: report create ... --key <file>)
+  stonekeep report verify <folder> --public-key <file.pub> | --fingerprint <fp>   Signature + files; exit 10-15 on failure
   stonekeep retention plan --rules <f> --facts <f> [--request]   What may be erased and what stays; calculates only
   stonekeep flows [path]     Where mapped fields go inside a function: logs and one HTTP client (questions, not leaks)
   stonekeep mask             Clone production into staging with personal data replaced by fakes
@@ -594,6 +598,11 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
 ]);
 
 export async function main(argv: readonly string[], io: Io = defaultIo()): Promise<number> {
+  if (argv[0] === 'przejrzystosc' || argv[0] === 'przejrzystość' || argv[0] === 'transparency') {
+    // own options and Polish help: see `stonekeep przejrzystosc --help`
+    const { runTransparencyCommand } = await import('./transparency-command.js');
+    return runTransparencyCommand(argv.slice(1), io);
+  }
   let parsed;
   try {
     parsed = parseArgs({
@@ -634,6 +643,10 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         labels: { type: 'string' },
         demonstration: { type: 'boolean', default: false },
         'manifest-sha256': { type: 'string' },
+        key: { type: 'string' },
+        'public-key': { type: 'string' },
+        fingerprint: { type: 'string' },
+        'passphrase-env': { type: 'string' },
         rules: { type: 'string' },
         facts: { type: 'string' },
         request: { type: 'boolean', default: false },
@@ -794,6 +807,11 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           out: values.out,
           demonstration: values.demonstration,
           manifestSha256: values['manifest-sha256'],
+          key: values.key,
+          publicKey: values['public-key'],
+          fingerprint: values.fingerprint,
+          passphraseEnv: values['passphrase-env'],
+          force: values.force,
         },
         io,
       );

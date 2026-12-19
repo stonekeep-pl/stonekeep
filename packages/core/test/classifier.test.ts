@@ -6,6 +6,7 @@ import {
   loadDefaultRules,
   normalizeName,
 } from '../src/index.js';
+import { beforeBracket } from '../src/classifier.js';
 
 const rules = compileRuleSet(loadDefaultRules());
 const cls = (
@@ -151,5 +152,30 @@ describe('classify (default rules)', () => {
 
   it('prefers the most specific (highest confidence) match', () => {
     expect(cls('email')?.confidence).toBeGreaterThan(cls('email_backup_list')?.confidence ?? 1);
+  });
+});
+
+describe('beforeBracket: the type without its length, in linear time', () => {
+  it('cuts at the first bracket and the spaces before it', () => {
+    expect(beforeBracket('varchar (255)')).toBe('varchar');
+    expect(beforeBracket('decimal(10,2)')).toBe('decimal');
+    expect(beforeBracket('text')).toBe('text');
+    expect(beforeBracket('a ((b')).toBe('a');
+    expect(beforeBracket('  (x)')).toBe('');
+  });
+
+  it.each([
+    ['spaces then a letter', `${' '.repeat(80_000)}x`],
+    ['opening brackets', '('.repeat(80_000)],
+  ])('does not slow down on %s', (_, type) => {
+    const started = performance.now();
+    beforeBracket(type);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('a long odd type still classifies, and quickly', () => {
+    const started = performance.now();
+    cls('phone', { rawType: `${' '.repeat(80_000)}x` });
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

@@ -198,13 +198,15 @@ jobs:
           sarif_file: stonekeep.sarif
 ```
 
-| Input              | Default  | Meaning                                                 |
-| ------------------ | -------- | ------------------------------------------------------- |
-| `path`             | `.`      | Directory to scan                                       |
-| `strict`           | `false`  | Also fail on stale datamap entries and category changes |
-| `allow-incomplete` | `false`  | Pass even when some schema files could not be read      |
-| `sarif`            | `true`   | Write `stonekeep.sarif` for Code Scanning               |
-| `version`          | `latest` | `@stonekeep/cli` version to run (pin it, e.g. `0.9.0`)  |
+| Input              | Default  | Meaning                                                                                        |
+| ------------------ | -------- | ---------------------------------------------------------------------------------------------- |
+| `path`             | `.`      | Directory to scan                                                                              |
+| `strict`           | `false`  | Also fail on stale datamap entries and category changes                                        |
+| `allow-incomplete` | `false`  | Pass even when some schema files could not be read                                             |
+| `sarif`            | `true`   | Write `stonekeep.sarif` for Code Scanning                                                      |
+| `version`          | `latest` | `@stonekeep/cli` version to run (pin it, e.g. `0.9.0`)                                         |
+| `base`             | empty    | Git ref to compare the map with (needs 0.10.0 or later; `fetch-depth: 0`)                      |
+| `cli`              | empty    | Path of an installed `stonekeep` to run instead of npx (to try a build before it is published) |
 
 The action runs locally on the runner and reads schema definitions only, never data values. It runs `check`,
 which needs none of the extra packages of the database commands.
