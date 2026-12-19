@@ -31,13 +31,8 @@ const overrideSchema = z
     message: 'an override needs either "category" or "ignore": true',
   });
 
-/** The map is committed and shown in reports, so a name of a person's mailbox has no place here. */
-const nameSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(120)
-  .regex(/^[^\p{Cc}@]+$/u);
+/** The map is committed and shown in reports: one line, and no mailbox of a person. */
+const nameSchema = z.string().regex(/^[^\p{Cc}@]{1,120}$/u);
 
 export const configSchema = z
   .object({

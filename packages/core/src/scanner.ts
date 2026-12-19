@@ -387,8 +387,9 @@ const placeOf = (
 ): Pick<DataMapField, 'entity' | 'field' | 'schema' | 'dataSource'> => ({
   entity: f.entity,
   field: f.field,
-  schema: f.schema,
-  dataSource: f.dataSource,
+  // left out, not `undefined`: the page compares its result with the JSON of the CLI
+  ...(f.schema !== undefined && { schema: f.schema }),
+  ...(f.dataSource !== undefined && { dataSource: f.dataSource }),
 });
 
 /** A decision counts for the one field it can mean. The full id is stronger than a short name. */

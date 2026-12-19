@@ -114,6 +114,17 @@ describe('ids', () => {
 });
 
 describe('map format', () => {
+  it('leaves an absent part out of the result', () => {
+    const [f] = scan(project({ 'a.sql': PUBLIC })).fields;
+    expect(Object.keys(f ?? {})).not.toContain('schema');
+    expect(Object.keys(f ?? {})).not.toContain('dataSource');
+  });
+
+  it("takes a name of one line that is nobody's mailbox", () => {
+    for (const name of ['', 'a@b.pl', 'a\nb'])
+      expect(() => project({ 'a.sql': PUBLIC }, { project: name })).toThrow(/project/);
+  });
+
   it('is version 1 as long as nothing needs more, and version 2 with the parts of the identity', () => {
     expect(createDataMap(scan(project({ 'a.sql': PUBLIC })).fields).version).toBe(1);
     const map = createDataMap(scan(project({ 'a.sql': AUTH + APP })).fields, {

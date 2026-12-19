@@ -106,8 +106,8 @@ describe('labelled context sets', () => {
   it.each([['pl'], ['en']])('dev, %s: does not get worse', async (lang) => {
     const runner = '../eval/context/run.mjs';
     const { measure, summary } = (await import(runner)) as {
-      measure(part: string, api: typeof core): { case: { lang: string } }[];
-      summary(results: unknown[]): { micro: { precision: number; recall: number } };
+      measure: (part: string, api: typeof core) => { case: { lang: string } }[];
+      summary: (results: unknown[]) => { micro: { precision: number; recall: number } };
     };
     const results = measure('dev', core).filter((r) => r.case.lang === lang);
     const { micro } = summary(results);

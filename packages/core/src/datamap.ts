@@ -129,7 +129,7 @@ export function parseDataMap(json: unknown, source: string): DataMap {
     );
   }
   const { version, organization, project, fields } = parsed.data;
-  return { version: version === 2 ? 2 : 1, organization, project, fields };
+  return { version: version as 1 | 2, organization, project, fields };
 }
 
 export function readDataMap(path: string): DataMap {

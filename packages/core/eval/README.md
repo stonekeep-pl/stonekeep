@@ -47,6 +47,54 @@ This counts a field as found whatever its category; with the right category the 
 - Social accounts (`github_login`, `instagram_url`) are `identity` here and `online_identifier` in the
   exam. That counts as a wrong category and was left as it is, because maps of users hold the old one.
 
+## Names in their table (2026-12-19)
+
+`nr` next to `ulica` is a house number, `nazwa` in `magazyny` is not a person. `context/` holds whole tables
+with labels, Polish and English: `dev.json` was used to change the rules, `control.json` was not.
+
+```bash
+pnpm --filter @stonekeep/core run build
+node packages/core/eval/context/run.mjs      # --part dev|control, --errors (dev only), --json <file>
+```
+
+| Dev     | Before: P / R | After: P / R  |
+| ------- | ------------- | ------------- |
+| all     | 0.832 / 0.752 | 0.946 / 0.984 |
+| Polish  | 0.855 / 0.740 | 0.949 / 0.979 |
+| English | 0.767 / 0.793 | 0.935 / 1.000 |
+
+| **Control** | Before: P / R | After: P / R  |
+| ----------- | ------------- | ------------- |
+| all         | 0.859 / 0.813 | 0.894 / 0.840 |
+| Polish      | 0.884 / 0.808 | 0.915 / 0.827 |
+| English     | 0.809 / 0.826 | 0.851 / 0.870 |
+
+| Control, by category | Before: P / R | After: P / R  |
+| -------------------- | ------------- | ------------- |
+| `contact`            | 0.923 / 0.750 | 0.929 / 0.813 |
+| `credential`         | 0.750 / 0.750 | 0.750 / 0.750 |
+| `demographic`        | 1.000 / 0.923 | 1.000 / 0.923 |
+| `financial`          | 0.750 / 0.692 | 0.750 / 0.692 |
+| `government_id`      | 1.000 / 0.800 | 1.000 / 0.800 |
+| `health`             | 0.773 / 0.773 | 0.944 / 0.773 |
+| `identity`           | 0.857 / 0.818 | 0.884 / 0.864 |
+| `location`           | 0.778 / 0.933 | 0.778 / 0.933 |
+| `online_identifier`  | 1.000 / 0.900 | 1.000 / 0.900 |
+| `special_category`   | 1.000 / 0.750 | 1.000 / 0.875 |
+
+A wrong category counts as a false positive and a false negative. The gap between dev and control is what
+knowing the names is worth: read the control numbers.
+
+- The control set was written first and frozen by a checksum in `context.test.ts`, before the rules were read.
+  But **one author wrote both sets and the rules**, and saw the totals per category of the first control run
+  before the rules changed. It is not a blind test.
+- Weakest in the control set: money in Polish (`financial`), addresses in English (too many found), and
+  `credential` in English, where there is one field only. Most categories have fewer than 20 fields, so one
+  field moves their numbers by several points.
+- Known and left on purpose: phone and e-mail of a branch or a warehouse are still reported as contact data,
+  because such a number often belongs to one employee.
+- The tax number and the bank account of a business partner moved from findings to questions.
+
 ## Results of the first corpus (2026-12-15)
 
 Since 2026-12-16 all parts of this corpus are close to the top (P 0.978, R 0.978), which mostly shows that
