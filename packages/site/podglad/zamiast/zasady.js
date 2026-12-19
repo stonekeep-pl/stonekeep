@@ -31,7 +31,7 @@ export function rozwin(wpis) {
   return m;
 }
 
-const KTX = 6;
+const KTX = 7;
 /**
  * Builds the text bit by bit: `wybierz(p)` gets the chance of a 1 and says which bit it is. The page asks
  * the packed string, the packer asks the original text, so both always guess alike. Only + - * / and the
@@ -40,20 +40,23 @@ const KTX = 6;
 export function rozpisz(wybierz) {
   const ocena = new Float32Array(1 << 22); // -1 (always 0) to 1 (always 1), for each context
   const ile = new Uint8Array(1 << 22);
-  const waga = new Float64Array(KTX * 256).fill(0.25);
+  const waga = new Float64Array(KTX * 256).fill(0.2);
   const klucz = new Int32Array(KTX);
   const gdzie = new Int32Array(KTX);
   const glos = new Float64Array(KTX);
-  const dawne = new Int32Array(KTX - 1); // the last letters, the newest first
+  const dawne = new Int32Array(KTX - 2); // the last letters, the newest first
   const tekst = [];
   let slowo = 0;
+  let przed = 0;
+  let nazwa = 0;
   for (;;) {
     // the last 0 to 4 letters, and the word so far
-    for (let i = 0, k = 0; i < KTX - 1; i++) {
+    for (let i = 0, k = 0; i < KTX - 2; i++) {
       klucz[i] = k ^ Math.imul(i, 0x9e3779b);
       k = Math.imul(k + dawne[i] + 1, 0x2c9277b5) + i;
     }
-    klucz[KTX - 1] = slowo + dawne[0];
+    klucz[KTX - 2] = slowo + dawne[0];
+    klucz[KTX - 1] = Math.imul(nazwa + dawne[0], 0x1c9277b5); // under which name of the JSON
     let znak = 1;
     while (znak < 128) {
       const rzad = (znak + (slowo ? 128 : 0)) * KTX;
@@ -69,13 +72,15 @@ export function rozpisz(wybierz) {
         const g = gdzie[i];
         waga[rzad + i] += (bit - p) * 0.006 * glos[i];
         ocena[g] += (bit * 2 - 1 - ocena[g]) / (ile[g] + 1.25);
-        if (ile[g] < 60) ile[g]++;
+        if (ile[g] < 120) ile[g]++;
       }
       znak = znak * 2 + bit;
     }
     znak -= 128;
     if (!znak) return tekst.join('');
     tekst.push(String.fromCharCode(znak));
+    if (slowo) przed = slowo;
+    if (znak === 58 && dawne[0] === 34) nazwa = przed;
     dawne.copyWithin(1, 0);
     dawne[0] = znak;
     slowo = znak > 96 && znak < 123 ? (Math.imul(slowo + znak, 0x2c9277b5) | 0) || 1 : 0;
@@ -96,12 +101,24 @@ export function zawez(zakres, p, wybierz, wyslij) {
   return bit;
 }
 
-/** Six bits a character, from ":" on; "0" stands for the backslash. */
+/**
+ * The letters of the packed text: the first 16 hold 0 and four bits, the other 64 hold 1 and six bits. They
+ * are the frequent letters of the code around it, so gzip can use one table for both.
+ */
+export const LITERY =
+  'etn,arios(=:dl.)pcmuh}y0f-1gkw>|;]?2zx{b+[/35j469v!*78_N%FCEDBOAqSP#IZW^TLRGUKMX';
+
 function odczytaj(zapis) {
   let i = 0;
+  let zostalo = 0;
+  let n = 0;
   const bit = () => {
-    const c = zapis.charCodeAt(i / 6) || 58;
-    return ((c < 58 ? 34 : c - 58) >> (5 - (i++ % 6))) & 1;
+    if (!zostalo) {
+      n = LITERY.indexOf(zapis[i++] ?? 'e');
+      zostalo = n < 16 ? 5 : 7;
+      if (n > 15) n += 48;
+    }
+    return (n >> --zostalo) & 1;
   };
   let x = 0;
   for (let n = 0; n < 32; n++) x = x * 2 + bit();

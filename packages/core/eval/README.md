@@ -54,7 +54,7 @@ with labels, Polish and English: `dev.json` was used to change the rules, `contr
 
 ```bash
 pnpm --filter @stonekeep/core run build
-node packages/core/eval/context/run.mjs      # --part dev|control, --errors (dev only), --json <file>
+node packages/core/eval/context/run.mjs      # --part <name>, --errors, --json <file>
 ```
 
 | Dev     | Before: P / R | After: P / R  |
@@ -94,6 +94,51 @@ knowing the names is worth: read the control numbers.
 - Known and left on purpose: phone and e-mail of a branch or a warehouse are still reported as contact data,
   because such a number often belongs to one employee.
 - The tax number and the bank account of a business partner moved from findings to questions.
+
+## A blind set, and what it changed (2026-12-19)
+
+Another author wrote 131 tables (1093 columns) without seeing the rules. Measured once, the rules found only
+62% of the personal columns and asked about another 13%: **one in four passed without a word**. The dev and
+control sets above had described the habits of their author.
+
+Since then the set is development data (`context/dev-2.json`). A third of its tables, chosen by a hash of the
+table name before anybody read it, is kept aside: `--part dev-2-held` prints totals and never a miss.
+
+| Part, version          | Right category: P / R | Personal at all: P / R | Found or asked | Asked in vain, per 100 columns |
+| ---------------------- | --------------------- | ---------------------- | -------------- | ------------------------------ |
+| dev-2-open, before     | 0.832 / 0.528         | 0.935 / 0.593          | 0.728          | 4.9                            |
+| dev-2-open, now        | 0.902 / 0.828         | 0.974 / 0.893          | 1.000          | 6.0                            |
+| **dev-2-held**, before | 0.763 / 0.632         | 0.845 / 0.701          | 0.803          | 5.1                            |
+| **dev-2-held**, now    | 0.786 / 0.692         | 0.883 / 0.778          | 0.974          | 10.0                           |
+
+| Category            | dev-2-open: P / R | dev-2-held: P / R | Fields held |
+| ------------------- | ----------------- | ----------------- | ----------- |
+| `contact`           | 0.952 / 0.833     | 0.889 / 0.615     | 13          |
+| `credential`        | 1.000 / 1.000     | 1.000 / 1.000     | 8           |
+| `demographic`       | 0.769 / 1.000     | 0.571 / 0.800     | 5           |
+| `financial`         | 0.913 / 0.808     | 0.688 / 0.846     | 13          |
+| `government_id`     | 0.909 / 1.000     | 0.750 / 0.857     | 7           |
+| `health`            | 0.935 / 0.860     | 1.000 / 0.556     | 9           |
+| `identity`          | 0.911 / 0.878     | 0.720 / 0.857     | 21          |
+| `location`          | 0.952 / 0.870     | 0.571 / 1.000     | 4           |
+| `online_identifier` | 0.857 / 0.857     | 1.000 / 0.857     | 7           |
+| `other`             | 0.882 / 0.455     | 0.667 / 0.133     | 15          |
+| `special_category`  | 0.773 / 0.895     | 1.000 / 0.600     | 15          |
+
+| Language | dev-2-open: found or asked, recall | dev-2-held: found or asked, recall |
+| -------- | ---------------------------------- | ---------------------------------- |
+| Polish   | 1.000, 0.907                       | 0.971, 0.800                       |
+| English  | 1.000, 0.865                       | 0.979, 0.745                       |
+
+- **What changed.** In a table about people, or with a key that leads to one, a column is found, asked about, or
+  harmless for a stated reason. See "Nothing is passed over in silence" in `packages/docs/rules.md`.
+- **Read the held row.** The gap to the open part is what knowing the names is worth. Its totals were looked at
+  about eight times during the work, so it is no longer quite blind either.
+- Part of the wrong categories is a difference of taxonomy: job titles are `demographic` here and `other`
+  there, criminal records `special_category` here and `other` there, social accounts `identity` and `contact`.
+- On the schemas in `fixtures/` and `examples/` (129 columns) the number of questions went from 6 to 3.
+- `control.json` was measured again with the same rules: found or asked 0.973, personal at all
+  0.918 / 0.893, right category 0.877 / 0.853.
 
 ## Results of the first corpus (2026-12-15)
 

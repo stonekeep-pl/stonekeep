@@ -1,7 +1,7 @@
 // The rules of the scan, packed for the page only. zamiast/zasady.js reads them back, and a test compares the
 // two. An entry that the short notation cannot say stays an object, so a new key is never dropped.
 import { isDeepStrictEqual } from 'node:util';
-import { rozpisz, rozwin, zawez } from './zamiast/zasady.js';
+import { LITERY, rozpisz, rozwin, zawez } from './zamiast/zasady.js';
 
 /** `email=95`, `name.=70`, `proof!purchase=80`, `/^mail$=60`. */
 function krotko(m) {
@@ -55,19 +55,19 @@ function skroc(plik) {
 function zapisz(tekst) {
   let i = 0;
   let wynik = '';
-  let szesc = 1;
-  const wyslij = (bit) => {
-    szesc = szesc * 2 + bit;
-    if (szesc < 64) return;
-    wynik += szesc === 98 ? '0' : String.fromCharCode(szesc - 64 + 58);
-    szesc = 1;
+  let bity = '';
+  const wyslij = (b) => {
+    bity += b;
+    if (bity.length < (bity[0] === '0' ? 5 : 7)) return;
+    wynik += LITERY[parseInt(bity.slice(1), 2) + (bity[0] === '0' ? 0 : 16)];
+    bity = '';
   };
   const zakres = [0, 2 ** 32 - 1];
   const bit = () => ((tekst.charCodeAt(i / 7) || 0) >> (6 - (i++ % 7))) & 1;
   rozpisz((p) => zawez(zakres, p, bit, wyslij));
   // a number inside the last range
   for (let n = 31; n >= 0; n--) wyslij((zakres[1] >>> n) & 1);
-  while (szesc > 1) wyslij(0);
+  while (bity) wyslij(0);
   return wynik;
 }
 
