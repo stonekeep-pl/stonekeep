@@ -47,6 +47,7 @@ import {
   rowsPl,
   rowsStayPl,
   type PlaceAnswer,
+  type Question,
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
@@ -428,7 +429,9 @@ function printExportPlan(r: ExportResult, io: Io): void {
     io.stdout(
       `  ${u.table}: ${
         u.reason === 'shared_rows'
-          ? `${u.rows ?? '?'} wierszy dotyczy też innej osoby${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
+          ? u.settled
+            ? `${rowsPl(u.rows ?? 0)} innych osób, nie ma ich w kopii`
+            : `${rowsPl(u.rows ?? 0)} może być też czyjeś${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
           : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
             ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
             : u.kinds?.length
@@ -440,8 +443,18 @@ function printExportPlan(r: ExportResult, io: Io): void {
     io.stdout(
       `UWAGA: w kopii są też wiersze, które wskazują inne osoby: ${r.alsoOthers.map((a) => `${a.table}: ${rowsPl(a.rows)} (${a.columns.join(', ')})`).join('; ')}. Przejrzyj je, zanim wydasz kopię.\n`,
     );
-  if (r.uncovered?.length)
-    io.stdout('Kopia nie będzie pełna, dopóki ktoś nie sprawdzi tabel wymienionych wyżej.\n');
+  for (const l of r.leftOut ?? [])
+    io.stdout(
+      `Pominięte decyzją administratora: ${l.table}, ${rowsPl(l.rows)}${l.columns.length > 0 ? ` (${l.columns.join(', ')})` : ''}. Powiedz tej osobie, że część danych pominięto.\n`,
+    );
+  for (const p of r.judged ?? [])
+    io.stdout(
+      `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo człowiek ocenił, że to nie dane tej osoby.\n`,
+    );
+  if (!r.complete)
+    io.stdout(
+      'Kopia nie jest pełna: ktoś musi sprawdzić miejsca wymienione wyżej. Archiwum to zapisze, a kod wyjścia to 4.\n',
+    );
 }
 
 function printExportFile(r: ExportResult, plan: ExportResult, io: Io): void {
@@ -669,7 +682,7 @@ function printPlanCode(report: DeletionReport, io: Io): void {
 }
 
 interface Questions {
-  decisions: readonly Decision[];
+  decisions: readonly Question[];
   uncovered: readonly UncoveredTable[];
   layout: Readonly<Record<string, readonly string[]>>;
   /** No answer would make this database fit for a deletion, so nothing is asked. */
@@ -706,6 +719,8 @@ async function settleDecisions(
   talk: Talk,
   flags: EngineFlags,
   io: Io,
+  /** The questions are about a copy: nothing is deleted. */
+  forCopy = false,
 ): Promise<boolean> {
   const { asked } = talk;
   const columnsOf = (table: string): readonly string[] => questions.layout[table] ?? [];
@@ -713,13 +728,13 @@ async function settleDecisions(
   if (flags.json || questions.unsupported) return false;
   const { ask } = io;
   if (!ask) {
-    printDecisions(questions.decisions, questions.uncovered, subject, io, columnsOf);
+    printDecisions(questions.decisions, questions.uncovered, subject, io, columnsOf, forCopy);
     return false;
   }
   // One answer may raise the next question about the same table, so the kind counts too.
-  const name = (x: Decision | UncoveredTable): string =>
-    JSON.stringify([x.table, 'kind' in x ? x.kind : 'place']);
-  const fresh = <T extends Decision | UncoveredTable>(list: readonly T[]): T[] =>
+  const name = (x: Question | UncoveredTable): string =>
+    JSON.stringify([x.table, 'kind' in x ? x.kind : 'place', ...('column' in x ? [x.column] : [])]);
+  const fresh = <T extends Question | UncoveredTable>(list: readonly T[]): T[] =>
     list.filter((x) => !asked.has(name(x)));
   const answers = await askDecisions(
     fresh(questions.decisions),
@@ -729,6 +744,7 @@ async function settleDecisions(
     { ...io, ask },
     columnsOf,
     flags.mode === 'anonymize',
+    forCopy,
   );
   for (const x of [...questions.decisions, ...questions.uncovered]) asked.add(name(x));
   talk.places.push(...answers.places);
@@ -1048,22 +1064,24 @@ export async function runEngineCommand(
     }
     case 'export': {
       const subject = subjectFrom(flags, io);
-      const talk: Talk = { asked: new Set(), places: [] };
+      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place) };
       for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
         const copy = engine.createPostgresConnector(now, io.env, logger);
         // Whose rows are these? Asked before the file is made, not after.
-        const seen = await copy.export(subject, { dryRun: true });
+        const { places } = talk;
+        const seen = await copy.export(subject, { dryRun: true, places });
         const decisions = seen.decisions ?? [];
+        const uncovered = (seen.uncovered ?? []).filter((u) => u.settled !== true);
         if (
-          decisions.length > 0 &&
-          (await settleDecisions(
+          await settleDecisions(
             now,
             connectorPath,
-            { decisions, uncovered: [], layout: {} },
+            { decisions, uncovered, layout: seen.layout ?? {} },
             talk,
             flags,
             io,
-          ))
+            true,
+          )
         )
           continue;
         if (decisions.length > 0) {
@@ -1079,17 +1097,17 @@ export async function runEngineCommand(
         if (flags.dryRun) {
           if (flags.json) out(seen);
           else io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
-          return 0;
+          return seen.complete ? 0 : EXIT_NOT_CLOSABLE;
         }
         if (flags.out === undefined)
           throw new StonekeepError(
             'CONFIG',
             'Nie utworzono pliku: podaj, gdzie zapisać kopię (-o kopia.zip), albo obejrzyj sam plan (--dry-run). (export requires an output file or --dry-run)',
           );
-        const r = await copy.export(subject, { outFile: resolve(io.cwd, flags.out) });
+        const r = await copy.export(subject, { outFile: resolve(io.cwd, flags.out), places });
         if (flags.json) out(r);
         else printExportFile(r, seen, io);
-        return 0;
+        return r.complete ? 0 : EXIT_NOT_CLOSABLE;
       }
     }
     case 'delete':

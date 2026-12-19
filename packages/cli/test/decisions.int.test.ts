@@ -202,7 +202,11 @@ it('an export asks whose the rows are before it writes a file', async () => {
   expect(r.code).toBe(5);
   expect(r.stdout).toContain('owner: [klient_id]');
   expect(() => readFileSync(join(dir, 'kopia.zip'))).toThrow();
+  // Whose the orders are is answered; the basket with her number and the other schema are not.
   const asked = await run(['export', '--subject-env', 'KTO', '-o', 'kopia.zip'], ['1']);
-  expect(asked.code).toBe(0);
+  expect(asked.code).toBe(4);
+  expect(asked.stdout).toContain('Kopia nie jest pełna');
   expect(readFileSync(join(dir, 'kopia.zip')).length).toBeGreaterThan(100);
+  const full = await run(['export', '--subject-env', 'KTO', '-o', 'kopia.zip'], ['2', '2']);
+  expect(full.code).toBe(0);
 });

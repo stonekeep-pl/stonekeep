@@ -110,6 +110,8 @@ export async function askOwnership(
         owned: keys.filter((fk) => isOwner(catalog, config, fk)).map(keyName),
       });
     const shared = rows.shared.get(table);
+    const signed = rows.signed.get(table);
+    const unsigned = [...(shared?.keys() ?? [])].filter((r) => signed?.get(r)?.unsigned).length;
     if (
       shared &&
       shared.size > 0 &&
@@ -122,6 +124,7 @@ export async function askOwnership(
         table,
         rows: shared.size,
         keys: [...new Set(shared.values())].sort(),
+        ...(unsigned > 0 ? { unsigned } : {}),
       });
   }
   return out;

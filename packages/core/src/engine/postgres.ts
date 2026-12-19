@@ -8,22 +8,24 @@ import { normalizeName } from '../normalize.js';
 import { ANSWER_MARGIN_MS, commit, tolerateConnectionLoss } from './commit.js';
 
 import { ROW_ALIAS, SUBJECT_ALIAS, subjectRowsSql } from './breach.js';
+import { planCopy, type CopyPlan } from './copy.js';
 import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './bundle.js';
 import { applyConfig, introspect, type Catalog } from './catalog.js';
 import { emptyTable, type ConnectorConfig } from './config.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
-import { leftOut } from './left-out.js';
 import { andBelow, holdsPeople } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { lookInPlaces, placeSteps } from './places.js';
 import { goingRows, planRows, type RowId, type RowPlan, type StayReason } from './row-plan.js';
 import { buildStatements, type PlannedStep, type Statements } from './statements.js';
+import { guessedColumns } from './unnamed.js';
 import { unsupported } from './unsupported.js';
 import {
   idsElsewhere,
   keysWithoutLink,
+  looseKeys,
   otherSchemas,
   rowsSharedByValue,
   settledUnrelated,
@@ -584,93 +586,51 @@ export class PostgresConnector implements Connector {
     if (!dryRun && options.outFile === undefined) {
       throw new StonekeepError('CONFIG', 'export requires an output file (or dryRun: true)');
     }
-    let uncovered: UncoveredTable[] = [];
-    let decisions: Decision[] = [];
-    let alsoOthers: NonNullable<ExportResult['alsoOthers']> = [];
+    let plan: CopyPlan | undefined;
+    let layout: Record<string, string[]> = {};
     const tables = await this.withClient('export', exportTypes, async (client) => {
       const catalog = await this.catalog(client);
       const { config } = this;
-      const reachable = buildScopes(catalog, config, { stopAtRetained: false, onlyHers: true });
       const { byTable } = this.piiByTable(catalog);
-      // A copy is no deletion: kept records are hers as much as the rest, and are looked at the same way.
-      const asCopy: ConnectorConfig = {
-        ...config,
-        tables: Object.fromEntries(
-          Object.entries(config.tables).map(([t, s]) => [
-            t,
-            { ...s, retain: undefined, sharedRows: undefined },
-          ]),
-        ),
-      };
-      const rows = await planRows(client, catalog, asCopy, reachable, subject, false, [], (table) =>
-        holdsPeople(catalog, config, table, byTable),
+      const around = await readSurroundings(client, catalog.schema);
+      const copy = await planCopy(
+        client,
+        catalog,
+        config,
+        subject,
+        byTable,
+        (table) => holdsPeople(catalog, config, table, byTable),
+        (reachable) => {
+          const outside = this.uncovered(catalog, config, reachable, byTable);
+          return [
+            ...outside,
+            ...looseKeys(catalog, config, reachable, outside),
+            // No copy reaches into another schema, so a key from there to her settles nothing.
+            ...otherSchemas(around, catalog, config, this.pii, new Set()),
+          ];
+        },
+        options.places ?? [],
       );
-      // Rows that a column without a foreign key, or a key into other people, gives to somebody else,
-      // and what hangs below them. A key into her own table was decided above (`owner`).
-      const apart = await andBelow(client, catalog, rows.ids, rows.own, rows.strangers);
-      // Her own rows that name somebody else stay in the copy, and the person who gives it out is told.
-      alsoOthers = [...rows.mentions]
-        .map(([table, list]) => {
-          const inside = [...list].filter(([r]) => apart.get(table)?.has(r) !== true);
-          return {
-            table,
-            rows: inside.length,
-            columns: [...new Set(inside.map(([, column]) => column))].sort(),
-          };
-        })
-        .filter((a) => a.rows > 0)
-        .sort((a, b) => (a.table < b.table ? -1 : 1));
-      // Rows she shares with others are left out anyway, so only whose rows these are is asked.
-      decisions = (await askOwnership(client, catalog, config, rows, subject)).filter(
-        (d) => d.kind === 'owner',
-      );
-      if (decisions.length > 0 && !dryRun) throw decisionNeeded(decisions);
-      uncovered = this.uncovered(catalog, config, reachable, byTable);
-      const every = buildScopes(catalog, config, { stopAtRetained: false });
-      const { similar } = await rowsSharedByValue(client, catalog, every, config, subject);
-      const named = new Map<string, Set<RowId>>();
-      for (const name of catalog.tables.keys()) {
-        // Rows of her table that lead to somebody else too, and rows that only mention her.
-        const direct = personKeys(catalog, config.subject.table, name).map((fk) =>
-          pointsAt(catalog.schema, fk, `${q(config.subject.key)} = $1`),
-        );
-        const any = [every.get(name)?.predicate, ...direct].filter((x) => x !== undefined);
-        if (any.length === 0 || name === config.subject.table) continue;
-        const others = await rows.ids.select(
-          client,
-          name,
-          `(${any.join(' OR ')}) AND NOT coalesce((${reachable.get(name)?.predicate ?? 'false'}), false)`,
-          subject,
-        );
-        for (const r of apart.get(name) ?? []) others.add(r);
-        named.set(name, others);
-        if (others.size > 0)
-          uncovered.push({ table: name, reason: 'shared_rows', rows: others.size });
-      }
-      const copied = new Map(
-        [...rows.own].map(([t, list]) => [
-          t,
-          new Set([...list].filter((r) => apart.get(t)?.has(r) !== true)),
+      plan = copy;
+      if (copy.decisions.length > 0 && !dryRun) throw decisionNeeded(copy.decisions);
+      layout = Object.fromEntries(
+        copy.uncovered.map((u) => [
+          u.table,
+          [...(around.relations.get(u.table)?.columns ?? [])].sort(),
         ]),
       );
-      const listed = new Set(
-        uncovered.flatMap((u) => (u.reason === 'shared_rows' ? [] : [u.table])),
-      );
-      uncovered.push(
-        ...(await leftOut(client, catalog, config, rows.ids, subject, copied, named)).filter(
-          (u) => !listed.has(u.table),
+      const { ids, scopes: reachable } = copy;
+      const outside = [...copy.extra.keys()].filter((t) => !reachable.has(t));
+      const scopes = [
+        ...[...reachable.values()].sort(
+          (a, b) => a.depth - b.depth || (a.table < b.table ? -1 : 1),
         ),
-      );
-      for (const s of similar)
-        uncovered.push({
-          table: s.table,
-          reason: 'shared_rows',
-          rows: s.rows ?? 0,
-          columns: s.columns ?? [],
-        });
-      const scopes = [...reachable.values()].sort(
-        (a, b) => a.depth - b.depth || (a.table < b.table ? -1 : 1),
-      );
+        ...outside.sort().map((table) => ({
+          table,
+          // never true, and the number of the person keeps its type
+          predicate: '$1::text IS NULL',
+        })),
+      ];
       return this.transaction(
         client,
         'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY',
@@ -680,10 +640,11 @@ export class PostgresConnector implements Connector {
             const info = catalog.tables.get(scope.table);
             if (!info) continue;
             const params: unknown[] = [subject];
-            const left = apart.get(scope.table);
-            const from = `${qt(catalog.schema, scope.table)} WHERE ${scope.predicate}${
-              left && left.size > 0 ? ` AND NOT ${rows.ids.among(scope.table, left, params)}` : ''
-            }`;
+            const left = copy.skip.get(scope.table);
+            const more = copy.extra.get(scope.table);
+            const from = `${qt(catalog.schema, scope.table)} WHERE ((${scope.predicate})${
+              left && left.size > 0 ? ` AND NOT ${ids.among(scope.table, left, params)}` : ''
+            })${more && more.size > 0 ? ` OR ${ids.among(scope.table, more, params)}` : ''}`;
             if (dryRun) {
               const r = await client.query<{ n: string }>(
                 `SELECT count(*)::text AS n FROM ${from}`,
@@ -726,6 +687,10 @@ export class PostgresConnector implements Connector {
     });
 
     const report = tables.map((t) => ({ table: t.table, rows: t.rows.length }));
+    const { uncovered = [], alsoOthers = [], decisions = [], leftOut = [] } = plan ?? {};
+    const { notFound = [], judged = [] } = plan ?? {};
+    const missing = uncovered.filter((u) => u.settled !== true);
+    const complete = decisions.length === 0 && missing.length === 0;
     const result: ExportResult = {
       operation: 'export',
       dryRun,
@@ -733,11 +698,28 @@ export class PostgresConnector implements Connector {
       totalRows: report.reduce((n, t) => n + t.rows, 0),
       ...(uncovered.length > 0 ? { uncovered } : {}),
       ...(alsoOthers.length > 0 ? { alsoOthers } : {}),
+      complete,
+      ...(leftOut.length > 0 ? { leftOut } : {}),
+      ...(notFound.length > 0 ? { notFound } : {}),
+      ...(judged.length > 0 ? { judged } : {}),
       ...(decisions.length > 0 ? { decisions } : {}),
+      ...(dryRun && uncovered.length > 0 ? { layout } : {}),
     };
     if (dryRun || options.outFile === undefined) return result;
 
-    const { zip } = buildExportZip(tables, options.now ?? new Date());
+    const { zip } = buildExportZip(tables, options.now ?? new Date(), {
+      complete,
+      ...(missing.length > 0
+        ? {
+            missing: missing.map(({ table, rows, columns }) => ({
+              table,
+              ...(rows !== undefined ? { rows } : {}),
+              ...(columns?.length ? { columns } : {}),
+            })),
+          }
+        : {}),
+      ...(leftOut.length > 0 ? { leftOut } : {}),
+    });
     const file = resolve(options.outFile);
     writeFileAtomic(file, zip);
     return { ...result, file, sha256: sha256Hex(zip), bytes: zip.byteLength };
@@ -771,8 +753,16 @@ export class PostgresConnector implements Connector {
       (name) => scopes.get(name)?.depth ?? 0,
     );
     const replan = (other: ConnectorConfig): Promise<RowPlan> =>
-      planRows(client, catalog, other, scopes, subject, mode === 'delete', order, (table) =>
-        holdsPeople(catalog, config, table, byTable),
+      planRows(
+        client,
+        catalog,
+        other,
+        scopes,
+        subject,
+        mode === 'delete',
+        order,
+        (table) => holdsPeople(catalog, config, table, byTable),
+        byTable,
       );
     const rows = await replan(config);
     const make = (choices: Choices): Statements =>
@@ -792,16 +782,7 @@ export class PostgresConnector implements Connector {
     if (choices.size > 0) statements = make(choices);
 
     const uncovered = this.uncovered(catalog, config, scopes, byTable);
-    // The plan goes by foreign keys. Where a table also has a column called like the key of a person,
-    // her rows may be there too without one: they are looked for and listed.
-    for (const table of [...catalog.tables.keys()].sort()) {
-      if (table === config.subject.table || config.tables[table]?.exclude === true) continue;
-      if (uncovered.some((u) => u.table === table)) continue;
-      if (!scopes.has(table) && personKeys(catalog, config.subject.table, table).length === 0)
-        continue;
-      const columns = keysWithoutLink(catalog, config, table);
-      if (columns.length > 0) uncovered.push({ table, reason: 'looks_linked', columns });
-    }
+    uncovered.push(...looseKeys(catalog, config, scopes, uncovered));
     const { steps, skipped } = statements;
     if (mode === 'anonymize') {
       const changed = new Set(steps.map((s) => s.table));
@@ -1056,6 +1037,15 @@ export class PostgresConnector implements Connector {
                 ? [[t, rows.own.get(t) ?? new Set<RowId>()]]
                 : [],
             ),
+          ),
+          await guessedColumns(
+            client,
+            catalog,
+            config,
+            ids,
+            rows.own,
+            subject,
+            this.piiByTable(catalog).byTable,
           ),
         );
         uncovered = places.open;
