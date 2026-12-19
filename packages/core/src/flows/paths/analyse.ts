@@ -1,0 +1,608 @@
+/**
+ * `stonekeep flows`, version 2: possible paths of personal data in the code of a project, across
+ * functions and files, in TypeScript, JavaScript and PHP. Files are read as text. Nothing of the
+ * project is executed, installed or sent anywhere.
+ */
+import { createHash } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { classify } from '../../classifier.js';
+import type { FieldOverride } from '../../config.js';
+import { StonekeepError } from '../../errors.js';
+import { listFiles } from '../../files.js';
+import { formatZodError, type RuleSet } from '../../rules.js';
+import { MAX_FILE_BYTES, decodeSource } from '../../scanner.js';
+import { compareStrings } from '../../text.js';
+import type { DataMap, DataMapField } from '../../types.js';
+import { flowsConfigSchema, type FlowsConfig, type FlowsConfigInput } from '../config.js';
+import { FlowBudgetError, loadTypeScript, type TypeScript } from '../internal.js';
+import type { FlowConfigWarning } from '../types.js';
+import { Engine, type FieldJudgement, type RawFinding, type Target } from './engine.js';
+import { editSite } from './fix.js';
+import { emptyProgram, type Pos } from './ir.js';
+import { lowerPhp } from './php-front.js';
+import {
+  PATH_LIMITS,
+  type CoverageItem,
+  type PathCertainty,
+  type PathCoverage,
+  type PathFinding,
+  type PathLimit,
+  type PathLocation,
+  type PathReport,
+} from './report.js';
+import { lowerTypeScript, type PathAliases, type SourceText } from './ts-front.js';
+
+export const PATHS_TIME_BUDGET_MS = 120_000;
+/** Below it a name alone says too little (`name`, `code`). */
+const NAME_CONFIDENCE = 0.55;
+const MAX_PLACES = 20;
+
+const JS_FILE = /\.(?:[cm]?js|jsx)$/i;
+const TS_FILE = /\.(?:[cm]?ts|tsx)$/i;
+const DECLARATIONS = /\.d\.(?:[^/]+\.)?[cm]?ts$/i;
+const PHP_FILE = /\.(?:php|phtml|inc)$/i;
+const TEST_FILE =
+  /(?:^|\/)(?:__tests__|__mocks__|tests?|spec|e2e)\/|\.(?:test|spec|cy|stories)\.[cm]?[jt]sx?$|Test\.php$/;
+const LIBRARY_FILE = /[.-]min\.[cm]?js$/i;
+/** Code that may handle data and that this analysis does not read. */
+const OTHER_CODE =
+  /\.(?:py|rb|java|kt|kts|cs|go|rs|scala|swift|dart|ex|exs|vue|svelte|astro|twig|tpl|pl|lua|groovy)$/i;
+
+export interface AnalysePathsOptions {
+  /** Project root; the same one the data map was made from. */
+  root: string;
+  config: FlowsConfigInput;
+  map: DataMap;
+  ruleSet: RuleSet;
+  overrides?: Readonly<Record<string, FieldOverride>> | undefined;
+  exclude?: readonly string[] | undefined;
+  timeBudgetMs?: number | undefined;
+  /** Texts to use instead of the files on disk: an edit is checked before it is written. */
+  overlay?: ReadonlyMap<string, string> | undefined;
+  /** Use this scope instead of the one of the project: a base version is compared as the same project. */
+  scope?: PathReport['scope'] | undefined;
+}
+
+/** What the fix needs and the report does not say: offsets of the piece of code to change. */
+export interface FindingSites {
+  variant: string;
+  raws: RawFinding[];
+}
+
+export interface PathAnalysis {
+  report: PathReport;
+  sites: ReadonlyMap<string, FindingSites>;
+  /** Texts of the files that were read. */
+  texts: ReadonlyMap<string, string>;
+}
+
+export async function analysePaths(options: AnalysePathsOptions): Promise<PathReport> {
+  return (await analysePathsWithSites(options)).report;
+}
+
+export async function analysePathsWithSites(options: AnalysePathsOptions): Promise<PathAnalysis> {
+  const parsed = flowsConfigSchema.safeParse(options.config);
+  if (!parsed.success)
+    throw new StonekeepError(
+      'CONFIG',
+      `Invalid section "flows" of the config:\n${formatZodError(parsed.error)}`,
+    );
+  const config = parsed.data;
+  const root = resolve(options.root);
+  const entities = new Entities(options.map, config);
+  if (entities.unknownTypes.length > 0)
+    throw new StonekeepError(
+      'CONFIG',
+      `flows.models leads to no entity of the data map for: ${entities.unknownTypes.join(', ')}`,
+    );
+  const deadline = performance.now() + (options.timeBudgetMs ?? PATHS_TIME_BUDGET_MS);
+  let ticks = 0;
+  const tick = (): void => {
+    if ((++ticks & 1023) === 0 && performance.now() >= deadline) throw new FlowBudgetError();
+  };
+
+  const project = readProject(root, options.exclude ?? [], options.overlay);
+  const { coverage, gaps } = project;
+  const program = emptyProgram();
+  const warnings: FlowConfigWarning[] = [];
+  let raws: RawFinding[] = [];
+  const unread = (
+    files: readonly string[],
+    reason: PathCoverage['unread'][number]['reason'],
+  ): void => {
+    for (const file of files) coverage.unread.push({ file, reason });
+  };
+  let engine: Engine | undefined;
+  try {
+    if (project.ts.length > 0) {
+      const ts = await loadTypeScript();
+      const done = lowerTypeScript({
+        ts,
+        files: project.ts,
+        known: project.known,
+        aliases: pathAliases(ts, root, project.paths),
+        packages: workspacePackages(root, project.paths),
+        entityOf: (name) => entities.of(name),
+        models: config.models,
+        modelModules: config.modelModules,
+        program,
+        tick,
+      });
+      unread(done.syntaxErrors, 'syntax');
+      unread(done.tooDeep, 'too_deep');
+      warnings.push(...done.warnings);
+    }
+    const php = lowerPhp({ files: project.php, program, tick });
+    unread(php.syntaxErrors, 'syntax');
+    unread(php.tooDeep, 'too_deep');
+    const judge = fieldJudge(options, entities);
+    engine = new Engine({
+      program,
+      classify: judge,
+      fieldsOf: (entity) => entities.fields(entity),
+      entityOf: (name) => entities.of(name),
+      loggers: new Set(config.loggers),
+      httpClient: config.http?.client,
+      targets: new Map<string, Target>([
+        ...Object.entries(config.http?.targets ?? {}),
+        ...Object.entries(config.targets),
+      ]),
+      tick,
+    });
+    raws = engine.run().findings;
+  } catch (error) {
+    if (!(error instanceof FlowBudgetError)) throw error;
+    // what was found so far stands; the rest is unknown, not clean
+    raws = engine?.result().findings ?? [];
+    coverage.unread.push({ file: '*', reason: 'time' });
+  }
+  gaps.push(...program.gaps, ...(engine?.result().gaps ?? []));
+  coverage.gaps = countGaps(gaps);
+  coverage.unread.sort((a, b) => compareStrings(a.file, b.file));
+
+  const scope = options.scope ?? projectScope(root, config);
+  const { findings, sites } = toFindings(raws, scope, project.texts);
+  const report: PathReport = { version: 2, kind: 'possible_paths', scope, findings, coverage };
+  if (warnings.length > 0) report.warnings = warnings;
+  return { report, sites, texts: project.texts };
+}
+
+/** Files that were not read for a reason that leaves the result open. */
+export function isIncomplete(report: PathReport): boolean {
+  return report.coverage.unread.length > 0 || (report.warnings?.length ?? 0) > 0;
+}
+
+// -------------------------------------------------------------------- files
+
+interface ProjectFiles {
+  paths: string[];
+  known: Set<string>;
+  ts: SourceText[];
+  php: SourceText[];
+  texts: Map<string, string>;
+  coverage: PathCoverage;
+  gaps: { code: string; pos: Pos }[];
+}
+
+function readProject(
+  root: string,
+  exclude: readonly string[],
+  overlay?: ReadonlyMap<string, string>,
+): ProjectFiles {
+  const coverage: PathCoverage = {
+    files: { ts: 0, js: 0, php: 0 },
+    unread: [],
+    unsupported: [],
+    gaps: [],
+  };
+  const paths = listFiles(root, exclude, (file) =>
+    coverage.unread.push({ file, reason: 'unreadable' }),
+  );
+  const out: ProjectFiles = {
+    paths,
+    known: new Set(),
+    ts: [],
+    php: [],
+    texts: new Map(),
+    coverage,
+    gaps: [],
+  };
+  const other = new Map<string, number>();
+  const skip = (code: string, file: string): void => {
+    out.gaps.push({ code, pos: { file, line: 1, column: 1, start: 0, end: 0 } });
+  };
+  for (const file of paths) {
+    const isPhp = PHP_FILE.test(file);
+    const isTs = TS_FILE.test(file) && !DECLARATIONS.test(file);
+    const isJs = JS_FILE.test(file);
+    if (!isPhp && !isTs && !isJs) {
+      const ext = OTHER_CODE.exec(file)?.[0].toLowerCase();
+      if (ext !== undefined) other.set(ext, (other.get(ext) ?? 0) + 1);
+      continue;
+    }
+    if (TEST_FILE.test(file)) {
+      skip('test_file', file);
+      continue;
+    }
+    if (LIBRARY_FILE.test(file)) {
+      skip('library_file', file);
+      continue;
+    }
+    const text = overlay?.get(file) ?? readSource(root, file);
+    if (typeof text !== 'string') {
+      coverage.unread.push({ file, reason: text.reason });
+      continue;
+    }
+    if (/^\s*(?:\/\/|\/?\*+).*@generated\b/m.test(text.slice(0, 4096))) {
+      coverage.unread.push({ file, reason: 'generated' });
+      continue;
+    }
+    // a bundle: nobody writes lines like this
+    if (text.length > 20_000 && text.length / (text.split('\n').length || 1) > 500) {
+      skip('library_file', file);
+      continue;
+    }
+    if (isPhp) {
+      if (!text.includes('<?')) continue;
+      coverage.files.php++;
+      out.php.push({ file, text });
+    } else {
+      if (isTs) coverage.files.ts++;
+      else coverage.files.js++;
+      out.ts.push({ file, text });
+      out.known.add(file);
+    }
+    out.texts.set(file, text);
+  }
+  coverage.unsupported = [...other]
+    .map(([extension, files]) => ({ extension, files }))
+    .sort((a, b) => b.files - a.files || compareStrings(a.extension, b.extension));
+  return out;
+}
+
+function readSource(root: string, path: string): string | { reason: 'too_large' | 'unreadable' } {
+  const absolute = join(root, path);
+  try {
+    if (statSync(absolute).size > MAX_FILE_BYTES) return { reason: 'too_large' };
+    return decodeSource(readFileSync(absolute)) ?? { reason: 'unreadable' };
+  } catch {
+    return { reason: 'unreadable' };
+  }
+}
+
+const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+
+function readJson(root: string, path: string): Record<string, unknown> | undefined {
+  const text = readSource(root, path);
+  if (typeof text !== 'string') return undefined;
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function workspacePackages(root: string, paths: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const path of paths) {
+    if (basename(path) !== 'package.json') continue;
+    const name = readJson(root, path)?.name;
+    if (typeof name === 'string' && name !== '') out.set(name, folderOf(path));
+  }
+  return out;
+}
+
+/** Aliases of `tsconfig.json`/`jsconfig.json`, also through a relative `extends`. */
+function pathAliases(ts: TypeScript, root: string, paths: readonly string[]): PathAliases[] {
+  const known = new Set(paths);
+  const read = (path: string, depth: number): Omit<PathAliases, 'folder'> | undefined => {
+    const text = readSource(root, path);
+    if (typeof text !== 'string' || depth > 4) return undefined;
+    const raw = ts.parseConfigFileTextToJson(path, text).config as
+      { extends?: unknown; compilerOptions?: { baseUrl?: unknown; paths?: unknown } } | undefined;
+    const own = raw?.compilerOptions;
+    const mapped: Record<string, string[]> = {};
+    if (typeof own?.paths === 'object' && own.paths !== null)
+      for (const [k, v] of Object.entries(own.paths))
+        if (Array.isArray(v)) mapped[k] = v.filter((x): x is string => typeof x === 'string');
+    const baseUrl = typeof own?.baseUrl === 'string' ? own.baseUrl : undefined;
+    if (Object.keys(mapped).length > 0 || baseUrl !== undefined) return { baseUrl, paths: mapped };
+    if (typeof raw?.extends !== 'string' || !raw.extends.startsWith('.')) return undefined;
+    const up = normal(`${folderOf(path)}/${raw.extends}`);
+    const parent = known.has(up) ? up : `${up}.json`;
+    const found = known.has(parent) ? read(parent, depth + 1) : undefined;
+    if (!found) return undefined;
+    // paths of the parent start at the parent
+    const from = relativeFolder(folderOf(path), folderOf(parent));
+    return { paths: found.paths, baseUrl: `${from}/${found.baseUrl ?? '.'}` };
+  };
+  return paths
+    .filter((p) => /^(?:ts|js)config(?:\.[\w-]+)?\.json$/.test(basename(p)))
+    .flatMap((p) => {
+      const found = read(p, 0);
+      return found ? [{ folder: folderOf(p), ...found }] : [];
+    });
+}
+
+function normal(path: string): string {
+  const out: string[] = [];
+  for (const part of path.split('/')) {
+    if (part === '..') out.pop();
+    else if (part !== '' && part !== '.') out.push(part);
+  }
+  return out.join('/');
+}
+
+function relativeFolder(from: string, to: string): string {
+  const a = from === '' ? [] : from.split('/');
+  const b = to === '' ? [] : to.split('/');
+  while (a.length > 0 && a[0] === b[0]) {
+    a.shift();
+    b.shift();
+  }
+  return [...a.map(() => '..'), ...b].join('/') || '.';
+}
+
+export function projectScope(root: string, config: FlowsConfig): PathReport['scope'] {
+  const organization = config.organization ?? '-';
+  if (config.project !== undefined)
+    return { organization, project: config.project, projectFrom: 'configuration' };
+  const name = readJson(root, 'package.json')?.name;
+  return typeof name === 'string' && name !== ''
+    ? { organization, project: name.slice(0, 120), projectFrom: 'package' }
+    : { organization, project: basename(root), projectFrom: 'folder' };
+}
+
+// -------------------------------------------------------------------- fields
+
+/** Entities of the data map by the names the code uses for them. */
+class Entities {
+  readonly unknownTypes: string[] = [];
+  private readonly byName = new Map<string, string>();
+  private readonly byEntity = new Map<string, DataMapField[]>();
+
+  constructor(map: DataMap, config: FlowsConfig) {
+    for (const f of map.fields) {
+      const list = this.byEntity.get(f.entity) ?? [];
+      list.push(f);
+      this.byEntity.set(f.entity, list);
+    }
+    for (const entity of this.byEntity.keys())
+      for (const form of nameForms(entity.split('.').pop() ?? entity))
+        if (!this.byName.has(form)) this.byName.set(form, entity);
+    for (const [type, entity] of Object.entries(config.models)) {
+      if (!this.byEntity.has(entity)) this.unknownTypes.push(type);
+      else this.byName.set(type.toLowerCase(), entity);
+    }
+  }
+
+  of(name: string): string | undefined {
+    if (this.byEntity.has(name)) return name;
+    for (const form of nameForms(name.split('.').pop() ?? name)) {
+      const found = this.byName.get(form);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+
+  fields(entity: string): string[] {
+    return (this.byEntity.get(entity) ?? []).map((f) => f.field);
+  }
+
+  field(entity: string, name: string): DataMapField | undefined {
+    const fields = this.byEntity.get(entity);
+    if (!fields) return undefined;
+    const plain = squeeze(name);
+    return fields.find((f) => f.field === name) ?? fields.find((f) => squeeze(f.field) === plain);
+  }
+}
+
+/** `firstName`, `first_name` and `FIRST_NAME` are one field: an ORM maps one onto the other. */
+const squeeze = (name: string): string => name.replace(/[_-]/g, '').toLowerCase();
+
+/** `Order`, `orders`, `order_item`: one form for all, English plural dropped. */
+function nameForms(name: string): string[] {
+  const low = squeeze(name);
+  const out = [low];
+  if (/(?:ss|x|ch|sh)es$/.test(low)) out.push(low.slice(0, -2));
+  if (low.endsWith('ies')) out.push(`${low.slice(0, -3)}y`);
+  else if (low.endsWith('s') && !low.endsWith('ss')) out.push(low.slice(0, -1));
+  return out;
+}
+
+function fieldJudge(
+  options: AnalysePathsOptions,
+  entities: Entities,
+): (entity: string | undefined, field: string) => FieldJudgement | undefined {
+  const { ruleSet, overrides = {} } = options;
+  const cache = new Map<string, FieldJudgement | undefined>();
+  const judge = (entity: string | undefined, field: string): FieldJudgement | undefined => {
+    const mapped = entity === undefined ? undefined : entities.of(entity);
+    if (mapped !== undefined) {
+      const f = entities.field(mapped, field);
+      if (f)
+        return {
+          category: f.category,
+          basis: 'data_map',
+          rule: f.rule,
+          schemaFile: f.location.file,
+        };
+      // a person decided that it is no personal data
+      if (overrides[`${mapped}.${field}`]?.ignore === true) return undefined;
+    }
+    const found = classify({ names: [field], entity: mapped ?? entity }, ruleSet);
+    return found && found.confidence >= NAME_CONFIDENCE
+      ? { category: found.category, basis: 'name_rule', rule: found.rule }
+      : undefined;
+  };
+  return (entity, field) => {
+    const key = `${entity ?? ''}\u0000${field}`;
+    if (!cache.has(key)) cache.set(key, judge(entity, field));
+    return cache.get(key);
+  };
+}
+
+// -------------------------------------------------------------------- findings
+
+const digest = (parts: readonly string[]): string =>
+  createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16);
+
+const place = (p: Pos): PathLocation => ({ file: p.file, line: p.line, column: p.column });
+
+const samePlace = (a: PathLocation, b: PathLocation): boolean =>
+  a.file === b.file && a.line === b.line && a.column === b.column;
+
+function comparePlaces(a: PathLocation, b: PathLocation): number {
+  return compareStrings(a.file, b.file) || a.line - b.line || a.column - b.column;
+}
+
+function toFindings(
+  raws: readonly RawFinding[],
+  scope: PathReport['scope'],
+  texts: ReadonlyMap<string, string>,
+): { findings: PathFinding[]; sites: Map<string, FindingSites> } {
+  const at = (r: RawFinding): string => `${r.sink.kind}|${r.sink.pos.file}|${r.sink.pos.start}`;
+  // a question is not asked where the answer is known
+  const certain = new Set(
+    raws.filter((r) => r.taint.review !== true).map((r) => `${at(r)}|${r.taint.field.category}`),
+  );
+  const certainSinks = new Set(raws.filter((r) => r.taint.review !== true).map(at));
+  const sites = new Map<string, FindingSites>();
+  const groups = new Map<string, { id: string; raws: RawFinding[] }>();
+  for (const r of raws) {
+    const { field, review, tf } = r.taint;
+    if (review === true) {
+      if (certain.has(`${at(r)}|${field.category}`)) continue;
+      if (field.field === '*' && certainSinks.has(at(r))) continue;
+    }
+    const id = digest([
+      scope.organization,
+      scope.project,
+      field.entity,
+      field.field,
+      r.sink.kind,
+      r.sink.api,
+      r.sink.recipient.name,
+    ]);
+    const kinds = [...new Set(tf.map((x) => x.kind))].sort();
+    const variant = digest([id, ...kinds]);
+    const group = groups.get(variant) ?? { id, raws: [] };
+    group.raws.push(r);
+    groups.set(variant, group);
+  }
+  const findings: PathFinding[] = [];
+  for (const [variant, group] of groups) {
+    // the plainest example first: certain before uncertain, short before long
+    const ordered = [...group.raws].sort(
+      (a, b) =>
+        Number(a.taint.review === true) - Number(b.taint.review === true) ||
+        a.taint.limits.length - b.taint.limits.length ||
+        comparePlaces(a.sink.pos, b.sink.pos) ||
+        a.taint.steps.length - b.taint.steps.length,
+    );
+    const [first] = ordered;
+    if (!first) continue;
+    sites.set(variant, { variant, raws: ordered });
+    findings.push(toFinding(first, ordered, group.id, variant, scope, texts));
+  }
+  findings.sort(
+    (a, b) =>
+      comparePlaces(a.sink.location, b.sink.location) ||
+      compareStrings(a.source.entity, b.source.entity) ||
+      compareStrings(a.source.field, b.source.field) ||
+      compareStrings(a.variant, b.variant),
+  );
+  return { findings, sites };
+}
+
+function toFinding(
+  first: RawFinding,
+  all: readonly RawFinding[],
+  id: string,
+  variant: string,
+  scope: PathReport['scope'],
+  texts: ReadonlyMap<string, string>,
+): PathFinding {
+  const { taint, sink } = first;
+  const { field } = taint;
+  const limits = new Set(
+    taint.limits.filter((l): l is PathLimit => (PATH_LIMITS as readonly string[]).includes(l)),
+  );
+  if (sink.kind === 'http' && sink.recipient.kind === 'unknown') limits.add('dynamic_target');
+  const certainty: PathCertainty =
+    taint.review === true
+      ? 'needs_review'
+      : limits.has('opaque_call') || limits.has('dynamic_target')
+        ? 'uncertain'
+        : 'followed';
+  const location = place(sink.pos);
+  const path: PathFinding['path'] = [];
+  for (const s of taint.steps) {
+    const here = place(s.pos);
+    const last = path[path.length - 1];
+    if (last && last.step === s.kind && samePlace(last.location, here)) continue;
+    path.push(
+      s.name === undefined
+        ? { step: s.kind, location: here }
+        : { step: s.kind, name: s.name, location: here },
+    );
+  }
+  const alsoAt: PathLocation[] = [];
+  for (const r of all) {
+    const p = place(r.sink.pos);
+    if (!samePlace(p, location) && !alsoAt.some((x) => samePlace(x, p))) alsoAt.push(p);
+  }
+  return {
+    id,
+    variant,
+    kind: 'possible_path',
+    source: {
+      organization: scope.organization,
+      project: scope.project,
+      entity: field.entity,
+      field: field.field,
+      category: field.category,
+      basis: field.basis,
+      ...(field.rule !== undefined ? { rule: field.rule } : {}),
+      origin: field.origin,
+      ...(field.schemaFile !== undefined ? { schemaFile: field.schemaFile } : {}),
+      location: place(taint.steps[0]?.pos ?? sink.pos),
+    },
+    path,
+    transformations: taint.tf.map((t) => ({ kind: t.kind, via: t.via, location: place(t.pos) })),
+    sink: {
+      kind: sink.kind,
+      api: sink.api,
+      recipient: sink.recipient,
+      function: sink.fn,
+      location,
+    },
+    alsoAt: alsoAt.sort(comparePlaces),
+    certainty,
+    limits: PATH_LIMITS.filter((l) => limits.has(l)),
+    reproduce: `stonekeep flows --pokaz ${id}`,
+    fixable:
+      (sink.kind === 'log' || sink.kind === 'ai') &&
+      all.every((r) => editSite(r, (file) => texts.get(file)) !== undefined),
+  };
+}
+
+function countGaps(gaps: readonly { code: string; pos: Pos }[]): CoverageItem[] {
+  const byCode = new Map<string, Map<string, PathLocation>>();
+  for (const { code, pos } of gaps) {
+    const places = byCode.get(code) ?? new Map<string, PathLocation>();
+    places.set(`${pos.file}:${pos.line}:${pos.column}`, place(pos));
+    byCode.set(code, places);
+  }
+  return [...byCode]
+    .sort(([a], [b]) => compareStrings(a, b))
+    .map(([code, places]) => ({
+      code,
+      count: places.size,
+      at: [...places.values()].sort(comparePlaces).slice(0, MAX_PLACES),
+    }));
+}

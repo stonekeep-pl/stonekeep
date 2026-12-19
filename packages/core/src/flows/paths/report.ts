@@ -151,7 +151,7 @@ export interface PathReport {
   comparison?: PathComparison | undefined;
   decisions?:
     | {
-        accepted: { id: string; owner: string; until: string }[];
+        accepted: { id: string; variant: string; owner: string; until: string }[];
         /** Decisions that do not count, and why. */
         ignored: {
           id: string;

@@ -194,13 +194,18 @@ export class Engine {
       for (const [id, env] of [...this.closures]) this.runClosure(id, env);
       if (this.version === before) break;
     }
-    for (const { raw, handle } of this.deferred) {
+    return this.result();
+  }
+
+  /** What is known so far, also when the time ran out half-way. */
+  result(): { findings: RawFinding[]; gaps: { code: string; pos: Pos }[] } {
+    const deferred = this.deferred.map(({ raw, handle }): RawFinding => {
       const target = this.httpSink(raw.sink.api, this.handles.get(handle) ?? [], []);
-      this.findings.push({ ...raw, sink: { ...raw.sink, ...target } });
-    }
+      return { ...raw, sink: { ...raw.sink, ...target } };
+    });
     // A guess about a parameter is dropped when the project itself calls the function: then the real
     // values were followed.
-    const findings = this.findings.filter(
+    const findings = [...this.findings, ...deferred].filter(
       (f) =>
         f.taint.review !== true ||
         f.taint.field.origin !== 'parameter' ||

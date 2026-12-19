@@ -1,35 +1,129 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import {
+  DECISIONS_FILENAME,
   StonekeepError,
   analyseFlows,
+  analysePaths,
+  applyDecisions,
+  comparePaths,
+  decide,
   flowsToSarif,
+  isIncomplete,
   loadConfig,
+  openBase,
+  openFindings,
+  parseDecisions,
+  pathTitle,
+  pathsToSarif,
+  prepareFix,
   readDataMap,
   renderFlowsMarkdown,
+  renderPath,
+  renderPaths,
+  renderPathsForClient,
+  type AnalysePathsOptions,
+  type PathDecision,
+  type PathReport,
 } from '@stonekeep/core';
 import type { Io } from './index.js';
 
+export interface FlowsFlags {
+  config?: string | undefined;
+  datamap?: string | undefined;
+  format?: string | undefined;
+  /** Folder or git ref to compare with. */
+  base?: string | undefined;
+  failOnNew?: boolean | undefined;
+  show?: string | undefined;
+  fix?: string | undefined;
+  apply?: boolean | undefined;
+  accept?: string | undefined;
+  owner?: string | undefined;
+  reason?: string | undefined;
+  until?: string | undefined;
+  /** `1`: the analysis of Stonekeep 0.9, inside one function. */
+  engine?: string | undefined;
+}
+
+type Loaded = ReturnType<typeof loadConfig>;
+
 /**
- * `stonekeep flows [path]`: where mapped personal-data fields go inside one function, to a log or to
- * the configured HTTP client. Optional and local. Findings are questions for a review, so they never
- * change the exit code; 2 means that the result is not complete: some files could not be analysed, or
- * `flows.modelModules` does not fit the imports.
+ * `stonekeep flows [path]`: possible paths of personal data in the code. Local; the project is read
+ * and never run. Findings do not change the exit code: 2 means that the result is not complete, and
+ * 1 is given only with `--fail-on-new`, when there is a new path without a decision.
  */
-export async function runFlowsCommand(
-  path: string,
-  flags: { config?: string | undefined; datamap?: string | undefined; format?: string | undefined },
-  io: Io,
-): Promise<number> {
+export async function runFlowsCommand(path: string, flags: FlowsFlags, io: Io): Promise<number> {
   const format = flags.format ?? 'text';
-  if (!['text', 'json', 'sarif'].includes(format)) {
-    throw new StonekeepError('CONFIG', 'unknown --format (expected text, json or sarif)');
-  }
+  if (!['text', 'json', 'sarif', 'klient'].includes(format))
+    throw new StonekeepError('CONFIG', 'unknown --format (expected text, json, sarif or klient)');
+  if (flags.engine !== undefined && !['1', '2'].includes(flags.engine))
+    throw new StonekeepError('CONFIG', 'unknown --engine (expected 1 or 2)');
+  if (flags.apply === true && flags.fix === undefined)
+    throw new StonekeepError('CONFIG', '--zastosuj needs --popraw <id>');
+  if (flags.failOnNew === true && flags.base === undefined)
+    throw new StonekeepError('CONFIG', '--fail-on-new needs --base <folder or git ref>');
+
   const config = loadConfig(path, { configPath: flags.config, datamapPath: flags.datamap });
-  if (config.flows === undefined) {
+  if (config.flows === undefined)
     throw new StonekeepError(
       'CONFIG',
-      'stonekeep flows needs the section "flows" in stonekeep.config.json: which logger and which HTTP client to follow',
+      'stonekeep flows needs the section "flows" in stonekeep.config.json; `"flows": {}` is enough to begin with',
     );
+  if (flags.engine === '1') return runFirstEngine(config, format, io);
+
+  const options: AnalysePathsOptions = {
+    root: config.root,
+    config: config.flows,
+    map: readDataMap(config.datamapPath),
+    ruleSet: config.ruleSet,
+    overrides: config.overrides,
+    exclude: config.exclude,
+  };
+  if (flags.fix !== undefined) return fix(options, flags.fix, flags.apply === true, io);
+
+  const report = await analysePaths(options);
+  const today = new Date().toISOString().slice(0, 10);
+  if (flags.accept !== undefined)
+    return accept(config.root, report, flags.accept, flags, today, io);
+
+  const decisions = readDecisions(config.root);
+  if (decisions.length > 0) applyDecisions(report, decisions, today);
+  if (flags.base !== undefined) await compare(report, options, config, flags.base, io);
+
+  if (flags.show !== undefined) {
+    const found = report.findings.filter((f) => f.id === flags.show);
+    if (found.length === 0)
+      throw new StonekeepError('CONFIG', 'there is no path with this id in the project');
+    io.stdout(
+      format === 'json'
+        ? `${JSON.stringify(found, null, 2)}\n`
+        : `${found.flatMap((f) => renderPath(f)).join('\n')}\n`,
+    );
+  } else if (format === 'json') io.stdout(`${JSON.stringify(report, null, 2)}\n`);
+  else if (format === 'sarif') io.stdout(`${JSON.stringify(pathsToSarif(report), null, 2)}\n`);
+  else if (format === 'klient') io.stdout(renderPathsForClient(report));
+  else io.stdout(renderPaths(report));
+
+  const unread = report.coverage.unread.length;
+  const misfits = report.warnings?.length ?? 0;
+  if (unread > 0) io.stderr(`warning: ${unread} file(s) not analysed; their paths are unknown\n`);
+  if (misfits > 0)
+    io.stderr(
+      `warning: ${misfits} problem(s) with "flows.modelModules"; paths of these types may be missing\n`,
+    );
+  // an incomplete result says nothing about "no new paths", so it comes first
+  if (isIncomplete(report)) return 2;
+  if (flags.failOnNew === true) {
+    const open = new Set(openFindings(report).map((f) => f.id));
+    const { comparison } = report;
+    const fresh = [...(comparison?.new ?? []), ...(comparison?.changed ?? []).map((c) => c.id)];
+    if (fresh.some((id) => open.has(id))) return 1;
   }
+  return 0;
+}
+
+async function runFirstEngine(config: Loaded, format: string, io: Io): Promise<number> {
   const analysis = await analyseFlows({
     root: config.root,
     config: config.flows,
@@ -40,11 +134,130 @@ export async function runFlowsCommand(
   else if (format === 'sarif') io.stdout(`${JSON.stringify(flowsToSarif(analysis), null, 2)}\n`);
   else io.stdout(renderFlowsMarkdown(analysis));
   const unread = analysis.incomplete.length;
-  const misfits = analysis.warnings?.length ?? 0;
   if (unread > 0) io.stderr(`warning: ${unread} file(s) not analysed; their flows are unknown\n`);
-  if (misfits > 0)
-    io.stderr(
-      `warning: ${misfits} problem(s) with "flows.modelModules"; flows of these types may be missing\n`,
-    );
-  return unread + misfits === 0 ? 0 : 2;
+  return unread + (analysis.warnings?.length ?? 0) === 0 ? 0 : 2;
 }
+
+/** The base is read with the configuration of the new version: names of recipients have to agree. */
+async function compare(
+  report: PathReport,
+  options: AnalysePathsOptions,
+  config: Loaded,
+  base: string,
+  io: Io,
+): Promise<void> {
+  const version = openBase(config.root, base, io.cwd);
+  try {
+    const datamap = join(version.dir, basename(config.datamapPath));
+    const before = await analysePaths({
+      ...options,
+      root: version.dir,
+      map: existsSync(datamap) ? readDataMap(datamap) : options.map,
+      scope: report.scope,
+    });
+    report.comparison = comparePaths(before, report, base);
+  } finally {
+    version.close();
+  }
+}
+
+function readDecisions(root: string): PathDecision[] {
+  const file = join(root, DECISIONS_FILENAME);
+  if (!existsSync(file)) return [];
+  let json: unknown;
+  try {
+    json = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    throw new StonekeepError('CONFIG', `${DECISIONS_FILENAME} is not valid JSON`);
+  }
+  return parseDecisions(json, DECISIONS_FILENAME).decisions;
+}
+
+function accept(
+  root: string,
+  report: PathReport,
+  id: string,
+  flags: FlowsFlags,
+  today: string,
+  io: Io,
+): number {
+  const { owner, reason, until } = flags;
+  if (owner === undefined || reason === undefined || until === undefined)
+    throw new StonekeepError(
+      'CONFIG',
+      '--akceptuj needs --wlasciciel <who>, --uzasadnienie <why> and --do <YYYY-MM-DD>',
+    );
+  const fresh = decide(report, id, { owner, reason, until, today });
+  const variants = new Set(fresh.map((d) => d.variant));
+  const same = (d: PathDecision): boolean =>
+    variants.has(d.variant) &&
+    d.organization === report.scope.organization &&
+    d.project === report.scope.project;
+  const decisions = [...readDecisions(root).filter((d) => !same(d)), ...fresh];
+  writeFileSync(
+    join(root, DECISIONS_FILENAME),
+    `${JSON.stringify({ version: 1, decisions }, null, 2)}\n`,
+  );
+  const first = report.findings.find((f) => f.id === id);
+  io.stdout(
+    `Zapisano decyzję w ${DECISIONS_FILENAME}: ${first ? pathTitle(first) : id}, ważna do ${until}.\n` +
+      `Dotyczy tylko projektu „${report.scope.project}” organizacji „${report.scope.organization}”. Ścieżka w kodzie nadal istnieje.\n`,
+  );
+  return 0;
+}
+
+async function fix(
+  options: AnalysePathsOptions,
+  id: string,
+  apply: boolean,
+  io: Io,
+): Promise<number> {
+  const result = await prepareFix(options, id);
+  const known =
+    result.gone.some((f) => f.id === id) || result.after.findings.some((f) => f.id === id);
+  if (!known) throw new StonekeepError('CONFIG', 'there is no path with this id in the project');
+  if (result.files.size === 0) {
+    io.stdout(
+      'Tej ścieżki Stonekeep nie poprawi automatycznie. Poprawki przygotowuje tylko dla dzienników i zapytań do usług AI, gdy widać w kodzie, które pole usunąć.\n',
+    );
+    return 2;
+  }
+  io.stdout(`${result.diff}\n`);
+  if (!result.resolved) {
+    io.stdout(
+      'Po tej zmianie ścieżka nadal istnieje albo pliku nie da się przeczytać, więc poprawka nie zostanie zapisana. Trzeba ją dokończyć ręcznie.\n',
+    );
+    return 2;
+  }
+  io.stdout(
+    `Po zmianie ponowna analiza nie znajduje tej ścieżki. Zniknęły: ${result.gone.map(pathTitle).join('; ')}.\n`,
+  );
+  if (result.appeared.length > 0)
+    io.stdout(`Uwaga, pojawiły się nowe: ${result.appeared.map(pathTitle).join('; ')}.\n`);
+  if (result.shared.length > 0)
+    io.stdout(
+      `Zmiana jest poza samym wywołaniem (${result.shared.map((l) => `${l.file}:${l.line}`).join(', ')}). Sprawdź, czy ten tekst nie jest używany w innym miejscu, np. w wiadomości do klienta.\n`,
+    );
+  if (!apply) {
+    io.stdout(`Nic nie zapisano. Aby zapisać: stonekeep flows --popraw ${id} --zastosuj\n`);
+    return 0;
+  }
+  const writes: [string, Buffer][] = [];
+  for (const [file, text] of result.files) {
+    const absolute = join(options.root, file);
+    const bytes = readFileSync(absolute);
+    const bom = bytes.subarray(0, 3).equals(BOM) ? BOM : Buffer.alloc(0);
+    const old = Buffer.concat([bom, Buffer.from(result.before.get(file) ?? '', 'utf8')]);
+    // changed in the meantime, or in an encoding that would not survive
+    if (!old.equals(bytes))
+      throw new StonekeepError('IO', `${file} changed or is not UTF-8; nothing was written`);
+    writes.push([absolute, Buffer.concat([bom, Buffer.from(text, 'utf8')])]);
+  }
+  for (const [file, bytes] of writes) writeFileSync(file, bytes);
+  io.stdout(
+    `Zapisano: ${[...result.files.keys()].join(', ')}. Uruchom testy projektu, a potem stonekeep flows.\n`,
+  );
+  return 0;
+}
+
+const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
