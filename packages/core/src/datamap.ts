@@ -50,7 +50,30 @@ export function serializeDataMap(map: DataMap): string {
   return `${JSON.stringify({ $comment: DATAMAP_COMMENT, version: map.version, fields }, null, 2)}\n`;
 }
 
+/**
+ * A map from another format version is not a damaged one: say which version this program reads and
+ * what to do, in Polish too, instead of a schema message about a literal.
+ */
+function versionProblem(json: unknown, source: string): StonekeepError | undefined {
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return undefined;
+  const version = (json as { version?: unknown }).version;
+  if (version === 1) return undefined;
+  const found =
+    version === undefined
+      ? 'has no version'
+      : `has version ${JSON.stringify(version).slice(0, 40)}`;
+  return new StonekeepError(
+    'DATAMAP',
+    `Invalid datamap ${source}: it ${found}; this Stonekeep reads only version 1. ` +
+      `Update Stonekeep if the file comes from a newer one, otherwise run \`stonekeep scan\` to write the map again. ` +
+      `(Mapa danych ${version === undefined ? 'nie ma wersji' : 'ma inną wersję'}, a ten program czyta tylko wersję 1. ` +
+      `Jeśli plik pochodzi z nowszej wersji Stonekeep, zaktualizuj program; w innym razie uruchom „stonekeep scan”, żeby zapisać mapę od nowa.)`,
+  );
+}
+
 export function parseDataMap(json: unknown, source: string): DataMap {
+  const problem = versionProblem(json, source);
+  if (problem) throw problem;
   const parsed = datamapSchema.safeParse(json);
   if (!parsed.success) {
     throw new StonekeepError(

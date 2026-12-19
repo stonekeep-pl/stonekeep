@@ -275,6 +275,12 @@ export function classify(input: ClassifyInput, ruleSet: RuleSet): Classification
   );
 }
 
+/** `varchar (255)` -> `varchar`. No pattern: `\s*\(` is quadratic on a long run of spaces. */
+export function beforeBracket(type: string): string {
+  const open = type.indexOf('(');
+  return (open === -1 ? type : type.slice(0, open)).trimEnd();
+}
+
 function classifyNames(
   input: ClassifyInput,
   names: readonly string[],
@@ -285,7 +291,7 @@ function classifyNames(
     (view) => view !== undefined,
   );
   const format = input.format?.toLowerCase();
-  const declared = input.rawType?.toLowerCase().replace(/\s*\(.*$/, '') ?? '';
+  const declared = beforeBracket(input.rawType?.toLowerCase() ?? '');
   const type = /^(date|date-time|time)$/.test(format ?? '') ? 'date' : coarseType(input.rawType);
   const byEntity = entityKind(input.entity, ruleSet, input.people);
   const kind = byEntity === 'unknown' ? entityKind(input.table, ruleSet, input.people) : byEntity;

@@ -40,8 +40,7 @@ export function escapeCode(value: string): string {
   // a backslash before the pipe would escape our own backslash
   return `\`${short
     .replace(/`/g, "'")
-    .replace(/\\(?=\\*\|)/g, '⧵')
-    .replace(/\|/g, '\\|')}\``;
+    .replace(/(\\*)\|/g, (_, slashes: string) => `${'⧵'.repeat(slashes.length)}\\|`)}\``;
 }
 
 interface Phrase {

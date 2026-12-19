@@ -24,7 +24,8 @@
   "bugs": "https://github.com/stonekeep-pl/stonekeep/issues",
   "files": [
     "bin",
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24.0.0"

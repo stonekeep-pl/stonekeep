@@ -13,6 +13,7 @@ import {
   type EntryContent,
 } from '../src/consent/chain.js';
 import { canonicalJson } from '../src/consent/canonical.js';
+import { similarKeys } from '../src/consent/subject-key.js';
 import { ConsentLedger, verifyEvidence, type RecordInput } from '../src/consent/index.js';
 
 const SECRET = 'synthetic-ledger-secret-0123456789';
@@ -227,4 +228,20 @@ describe('a decision with a day and no hour', () => {
       expect(l.entries()).toEqual([]);
     },
   );
+});
+
+describe('similarKeys: numbers with zeros, in linear time', () => {
+  it('offers the other spellings of a number', () => {
+    expect(similarKeys('0048500')).toEqual(expect.arrayContaining(['48500', '048500', '48500.0']));
+    expect(similarKeys('+007')).toEqual(expect.arrayContaining(['7', '07', '7.0']));
+    expect(similarKeys('000')).toEqual(expect.arrayContaining(['0', '00', '0.0']));
+    expect(similarKeys('12.00')).toEqual(expect.arrayContaining(['12', '012', '12.0']));
+    expect(similarKeys('00x')).not.toContain('0');
+  });
+
+  it('does not slow down on zeros followed by a letter', () => {
+    const started = performance.now();
+    similarKeys(`${'0'.repeat(80_000)}x`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });

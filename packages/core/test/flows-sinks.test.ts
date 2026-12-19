@@ -813,9 +813,22 @@ describe('flows: no unknown operation keeps a value followed', () => {
 });
 
 /** Every entry of `known.ts`: hidden by another name, and given a function it must not trust. */
+describe('flows: the forms of the known operations', () => {
+  it('has at most one `*`, and only at the end: "the last letter repeats"', () => {
+    const forms = [
+      ...Object.values(KNOWN_FUNCTIONS),
+      ...Object.values(KNOWN_CLASSES),
+      ...Object.values(KNOWN_METHODS).flatMap((table) => Object.values(table)),
+    ];
+    expect(forms.length).toBeGreaterThan(50);
+    for (const form of forms)
+      expect(form.indexOf('*') === -1 || form.indexOf('*') === form.length - 1).toBe(true);
+  });
+});
+
 describe('flows: the list of known operations', () => {
   const WRITER = "() => { user.email = '***'; return 1; }";
-  const letters = (form: string): string[] => Array.from(form.replace('*', ''));
+  const letters = (form: string): string[] => Array.from(form.replaceAll('*', ''));
   /** Certainty of `user.email` after `code`; what `code` itself hands over does not count. */
   const after = (code: string, head = ''): string[] =>
     trace(

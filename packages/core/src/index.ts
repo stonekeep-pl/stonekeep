@@ -278,4 +278,5 @@ export {
   type ReportLabelsFile,
   type RequestDecisions,
 } from './decisions.js';
+export * as transparency from './transparency/index.js';
 export { VERSION } from './version.js';
