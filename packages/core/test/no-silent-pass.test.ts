@@ -77,6 +77,10 @@ describe('no silent pass', () => {
       config,
     );
     expect(live.questions.map((q) => q.column)).toEqual(['uwagi']);
+    // a table of things: the engine names it as not covered, which a question here would hide
+    const things = { name: 'tagi', columns: columns(['user_id:int4', 'uwagi']), linked: true };
+    expect(judgeTable(things, config).questions).toEqual([]);
+    expect(scan('tagi', 'user_id:int', 'uwagi').asked).toEqual(['uwagi']);
   });
 });
 

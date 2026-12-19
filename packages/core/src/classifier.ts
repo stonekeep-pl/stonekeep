@@ -587,6 +587,8 @@ export function needsALook(
   );
   if (whose && whose.confidence >= CLEAR_ENOUGH && (involved || kind === 'company' || occupier))
     return ask('unclear', whose);
+  // what a command may not overwrite it must not count as covered either
+  if (input.onlyLikely && ofThings) return undefined;
   // `sedzia` of a match, `autor` of a book: a person, whatever the table is about
   if (found?.category === 'identity' && found.confidence >= HINT && kind !== 'catalog')
     return ask('unclear');
