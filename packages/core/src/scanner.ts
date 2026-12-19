@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import {
   classify,
+  conceptsNearby,
   isDictionary,
   leadsToPerson,
   needsALook,
@@ -256,6 +257,25 @@ function tablesAboutPeople(
   return found;
 }
 
+/** For each field, what the other fields of its table speak of. */
+function nearby(
+  fields: readonly SchemaField[],
+  config: Judging,
+): ReadonlyMap<SchemaField, ReadonlySet<string>> {
+  const tables = new Map<string, SchemaField[]>();
+  for (const f of fields) {
+    const table = tables.get(f.entity);
+    if (table) table.push(f);
+    else tables.set(f.entity, [f]);
+  }
+  const out = new Map<SchemaField, ReadonlySet<string>>();
+  for (const table of tables.values()) {
+    const sets = conceptsNearby(table.map(namesOf), config.ruleSet);
+    table.forEach((f, i) => out.set(f, sets[i] ?? new Set()));
+  }
+  return out;
+}
+
 const typeOf = (f: SchemaField): string | undefined => f.nativeType ?? f.rawType;
 const tableOf = (f: SchemaField): { entity: string; table: string | undefined } => ({
   entity: f.entity,
@@ -335,6 +355,7 @@ export function judgeFields(
   const toCheck = new Map<string, FieldToCheck>();
   const reasons: Record<string, Reason> = {};
   const people = tablesAboutPeople(fields, config);
+  const near = nearby(fields, config);
   const ordered = [...fields].sort(
     (a, b) => compareStrings(a.location.file, b.location.file) || a.location.line - b.location.line,
   );
@@ -350,6 +371,7 @@ export function judgeFields(
       format: f.format,
       ...tableOf(f),
       people: people.get(f.entity) ?? (linked.has(f.entity) ? 'linked' : false),
+      near: near.get(f),
       comment: f.comment,
     };
     const auto = classify(input, config.ruleSet);

@@ -26,6 +26,8 @@ export interface ClassifyInput {
    * it tells `needsALook` what would be there if a person were behind the company.
    */
   anyOwner?: true | undefined;
+  /** Concepts in the names of the other fields of the table, see `conceptsNearby`. */
+  near?: ReadonlySet<string> | undefined;
   /** Comment on the field. Read when its name says nothing; never returned. */
   comment?: string | undefined;
 }
@@ -55,11 +57,15 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 const is = (word: NameWord, role: string): boolean => word.concepts.includes(role);
 
-const KINDS = ['thing', 'company', 'person'] as const;
-function kindOf(word: NameWord): { kind: EntityKind; polish: boolean } | undefined {
-  for (const kind of KINDS) {
-    if (is(word, `@${kind}.pl`)) return { kind, polish: true };
-    if (is(word, `@${kind}.en`)) return { kind, polish: false };
+const KINDS = ['animal', 'thing', 'company', 'person'] as const;
+function kindOf(
+  word: NameWord,
+): { kind: EntityKind; polish: boolean; animal: boolean } | undefined {
+  for (const role of KINDS) {
+    const animal = role === 'animal';
+    const kind = animal ? 'thing' : role;
+    if (is(word, `@${role}.pl`)) return { kind, polish: true, animal };
+    if (is(word, `@${role}.en`)) return { kind, polish: false, animal };
   }
   return undefined;
 }
@@ -106,7 +112,8 @@ function judgeEntity(
   for (const i of order) {
     const word = words[i];
     const kind = kinds[i];
-    if (kind) return kind.kind;
+    // `psy.imie`, `pets.birth_date`: every such field describes the animal
+    if (kind) return kind.animal ? 'catalog' : kind.kind;
     if (word && !is(word, '@carrier')) break;
   }
   const name = normalizeName(entity);
@@ -265,14 +272,41 @@ export function classify(input: ClassifyInput, ruleSet: RuleSet): Classification
   const telling = typeName === undefined ? undefined : viewOf(typeName, ruleSet)?.concepts.size;
   if (typeName !== undefined && telling && ownType && typeName.toLowerCase() !== 'name')
     indirect(typeName, 'type');
-  if (input.comment !== undefined) {
-    const clause = input.comment.split(/[.,;:()\n]/)[0]?.trim() ?? '';
-    if (clause.length > 0 && clause.split(/\s+/).length <= COMMENT_WORDS && !/[@\d]/.test(clause))
-      indirect(clause, 'comment');
-  }
+  const clause = shortComment(input.comment);
+  if (clause !== undefined) indirect(clause, 'comment');
   return weaker.reduce((best, c) =>
     c !== undefined && (best === undefined || c.confidence > best.confidence) ? c : best,
   );
+}
+
+/**
+ * What the other fields of a table speak of, for the matchers with `near`. `names` holds the names
+ * of every field; the result has one set per field, without the words of the field itself.
+ */
+export function conceptsNearby(
+  names: readonly (readonly string[])[],
+  ruleSet: RuleSet,
+): ReadonlySet<string>[] {
+  const own = names.map(
+    (n) =>
+      new Set(
+        n
+          .flatMap((name) => ruleSet.vocabulary?.words(name, { guess: false }) ?? [])
+          .flatMap((w) => w.concepts),
+      ),
+  );
+  const count = new Map<string, number>();
+  for (const set of own) for (const c of set) count.set(c, (count.get(c) ?? 0) + 1);
+  return own.map(
+    (set) => new Set([...count].filter(([c, n]) => n > (set.has(c) ? 1 : 0)).map(([c]) => c)),
+  );
+}
+
+/** A short comment names the field; a longer one explains it, and its words may mean anything. */
+function shortComment(comment: string | undefined): string | undefined {
+  const clause = comment?.split(/[.,;:()\n]/)[0]?.trim() ?? '';
+  const short = clause.length > 0 && clause.split(/\s+/).length <= COMMENT_WORDS;
+  return short && !/[@\d]/.test(clause) ? clause : undefined;
 }
 
 /** `varchar (255)` -> `varchar`. No pattern: `\s*\(` is quadratic on a long run of spaces. */
@@ -300,6 +334,10 @@ function classifyNames(
       ? []
       : (vocabulary?.words(input.entity, { guess: false }) ?? []).flatMap((w) => w.concepts),
   );
+
+  const said = shortComment(input.comment);
+  /** A short comment can say that the name means something else (`komórka organizacyjna`). */
+  const commentView = said === undefined ? undefined : viewOf(said, ruleSet);
 
   /** Moves a match that is ambiguous by name; a clear name (`email`) stays as it is. */
   const context = (
@@ -355,7 +393,8 @@ function classifyNames(
         },
       });
     };
-    if (view.texts.some((text) => rule.exclude.some((re) => re.test(text)))) return hits;
+    const texts = [...view.texts, ...(commentView?.texts ?? [])];
+    if (texts.some((text) => rule.exclude.some((re) => re.test(text)))) return hits;
     for (const text of view.texts) {
       for (const m of rule.matchers) {
         const match = m.re.exec(text);
@@ -366,8 +405,9 @@ function classifyNames(
       if (!m.words.every((some) => some.some((c) => view.concepts.has(c)))) continue;
       // a type nobody knows (a domain, a composite) may well hold text
       if (m.type !== undefined && m.type !== type && type !== 'unknown') continue;
-      if (m.table !== undefined && !tableConcepts.has(m.table)) continue;
-      if ([...m.not].some((c) => view.concepts.has(c))) continue;
+      if (m.table?.some((c) => tableConcepts.has(c)) === false) continue;
+      if (m.near?.some((c) => input.near?.has(c) === true) === false) continue;
+      if ([...m.not].some((c) => view.concepts.has(c) || commentView?.concepts.has(c))) continue;
       const covered = assign(m.words, words);
       if (!covered) continue;
       const matched = new Set([...covered].flatMap((i) => words[i]?.concepts ?? []));

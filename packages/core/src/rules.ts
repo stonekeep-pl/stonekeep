@@ -29,8 +29,10 @@ const matchSchema = z.union([
       not: z.string().optional(),
       /** Only for columns of this coarse type. */
       type: coarseTypeSchema.optional(),
-      /** Only when the table name holds this concept. */
+      /** Only when the table name holds this concept; `a|b` means either. */
       table: z.string().min(1).optional(),
+      /** Only when another field of the table holds this concept: `nr` next to `ulica`. */
+      near: z.string().min(1).optional(),
       confidence: z.number().min(0).max(1),
     })
     .strict(),
@@ -77,6 +79,8 @@ export const wordsSchema = z
     forms: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()),
     /** Words for people, companies and things, for table names and for the rest of a name. */
     person: twoLanguages,
+    /** A thing with a first name, a sex and illnesses of its own, none of them personal data. */
+    animal: twoLanguages,
     company: twoLanguages,
     thing: twoLanguages,
     /** Tables of events in the life of a person: `wizyty`, `logins`. A weak sign. */
@@ -149,7 +153,8 @@ export interface WordsMatcher {
   head: boolean;
   not: Set<string>;
   type: CoarseType | undefined;
-  table: string | undefined;
+  table: string[] | undefined;
+  near: string[] | undefined;
   confidence: number;
 }
 
@@ -259,7 +264,8 @@ export function compileRule(rule: z.output<typeof ruleSchema>): CompiledRule {
               head: m.head,
               not: new Set((m.not ?? '').split(/\s+/).filter((w) => w.length > 0)),
               type: m.type,
-              table: m.table,
+              table: m.table?.split('|'),
+              near: m.near?.split('|'),
               confidence: m.confidence,
             },
           ]
@@ -303,12 +309,14 @@ export function compileRuleSet(file: RulesFile, extraRules: readonly unknown[] =
   };
   const words = file.words;
   if (words) {
-    const { forms, person, company, thing, dictionary, ...lists } = words;
+    const { forms, person, animal, company, thing, dictionary, ...lists } = words;
     ruleSet.dictionary = new Set(dictionary.split(/\s+/).filter((w) => w.length > 0));
     ruleSet.vocabulary = compileVocabulary({
       ...forms,
       '@person.pl': person.pl,
       '@person.en': person.en,
+      '@animal.pl': animal.pl,
+      '@animal.en': animal.en,
       '@company.pl': company.pl,
       '@company.en': company.en,
       '@thing.pl': thing.pl,
