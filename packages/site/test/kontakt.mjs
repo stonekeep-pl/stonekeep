@@ -1,4 +1,4 @@
-/* global document, location */
+/* global document */
 // node --test test/kontakt.mjs   (STONEKEEP_PLAYWRIGHT = folder z node_modules/playwright-core, Edge zainstalowany; najpierw node build.mjs)
 // Kontakt bez wysyłania: blok #demo na stronie głównej, demo.html i opinia.html, w oknach 1900 i 390, samą klawiaturą i bez JavaScriptu.
 // Każde żądanie poza serwerem testowym przechwytuje Playwright route (odpowiada sam albo przerywa), więc żadne nie wychodzi do sieci;
