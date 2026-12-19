@@ -38,6 +38,28 @@ Wynik nie zawiera danych osobowych żadnego z dwóch klientów. Drugi klient jes
 usunięciem i po nim; gdyby coś się zmieniło, przykład skończyłby się błędem bez wyniku. Tak samo kończy się, gdy
 którekolwiek zdanie z opowieści nie zgadza się z tym, co naprawdę stało się w bazie i w atrapach.
 
+## Dwa wydania
+
+Wydanie A jest punktem odniesienia. Wydanie B dodaje PESEL, telefon osoby odbierającej paczkę, pole „uwagi”, opinie w bazie,
+której Stonekeep nie czyta, i wysyłanie telefonu do asystenta AI. Trzeci stan to poprawka i odpowiedzi osoby odpowiedzialnej.
+
+Jedno polecenie na stan, takie samo w PowerShell i bash, w folderze głównym repozytorium po `pnpm build`:
+
+```bash
+node examples/sklep-wisla/wydania.mjs A
+node examples/sklep-wisla/wydania.mjs B
+node examples/sklep-wisla/wydania.mjs po-decyzji
+```
+
+Wynik trafia do `wynik-wydania/<stan>` (inny folder: `--out`). Ponowne uruchomienie zastępuje folder, który zrobił ten skrypt.
+
+- **B:** zakaz klienta zatrzymuje wysyłanie telefonu do AI. PESEL i telefon czekają na odpowiedź, a nazwa pola „uwagi” nie mówi,
+  co w nim jest. Wynik wymienia też plik, którego nie odczytano.
+- **po-decyzji:** AI i dziennik nie dostają już telefonu, telefon ma zapisany cel, a PESEL z odpowiedzią „nie ustalono” zostaje otwarty.
+
+Raporty dla klienta: [przed decyzją](raporty/przed-decyzja/raport-wydania.html) i [po decyzji](raporty/po-decyzji/raport-wydania.html).
+Odświeża je `node examples/sklep-wisla/wydania.mjs raporty`, a test sprawdza, że są dokładnie tym, co daje kod.
+
 ## Czego przykład nie dowodzi
 
 - Że PayU lub Przelewy24 odpowiedzą tak samo jak atrapy.

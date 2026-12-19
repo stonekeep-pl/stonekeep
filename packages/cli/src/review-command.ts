@@ -73,7 +73,13 @@ export function reviewAgainst(
     { datamapPath: config.datamapPath, configPath: flags.config },
     { base, config },
   );
-  const notes = [...mapNotes(check), ...(head.notes ?? [])];
+  // On the base branch itself CI compares a commit with itself. That is no error, but also no proof.
+  const self = base.commit === resolveMergeBase(config.root, 'HEAD');
+  const notes: ReviewNote[] = [
+    ...(self ? [{ code: 'base-is-head' as const, items: [ref] }] : []),
+    ...mapNotes(check),
+    ...(head.notes ?? []),
+  ];
   return {
     result: reviewChanges(
       base,

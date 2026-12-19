@@ -1,0 +1,523 @@
+/**
+ * The report of a release for the client: what it changes about personal data, what the responsible
+ * person has settled and what is still open, and who does what next.
+ *
+ * Unlike `raport-zmiany` it leaves the company of the engineers. It therefore holds no paths, lines,
+ * commits, table or column names as they stand in the code: those are in the technical file, joined
+ * by the number of the entry. Pure: no files, no clock, no network.
+ *
+ * It repeats answers of people and never adds one. A missing answer is "nie ustalono", and a legal
+ * basis is not proposed, least of all from the name of a field.
+ */
+import { createHash } from 'node:crypto';
+import {
+  StonekeepError,
+  UNDETERMINED,
+  dataCategoryLabel,
+  isUndetermined,
+  type UnreadReason,
+  type ChangeItem,
+  type ChangeKind,
+  type ChangeReview,
+  type FieldPolicy,
+  type ReviewSnapshot,
+} from '@stonekeep/core';
+import { checkText, plainName, type ReportLabels } from './build.js';
+import { REPORT_VERSION } from './types.js';
+
+export const ANSWERS = ['purpose', 'owner', 'recipients', 'retention', 'noticeReview'] as const;
+export type Answer = (typeof ANSWERS)[number];
+
+export interface ReleaseEntry {
+  /** `Z1`: the same number in the technical file. */
+  no: string;
+  /** Digest. Joins the entry with the one in an earlier report of the same client and project. */
+  key: string;
+  what: string;
+  /** Name of the field in plain words and the group of data, e.g. `numer PESEL (klienci)`. */
+  about: string;
+  category: string | null;
+  /** Who gets it, for a change of a way. */
+  to: string | null;
+  state: 'stopped' | 'open' | 'settled';
+  question: string | null;
+  /** Only for a field that is new or changed. Null: nobody has answered. */
+  answers: Record<Answer, string | null> | null;
+  /** Accepted for a time. */
+  exception: { owner: string; reason: string; until: string } | null;
+}
+
+export interface ReleaseReport {
+  version: typeof REPORT_VERSION;
+  kind: 'release';
+  simulation: boolean;
+  title: string;
+  client: string;
+  project: string;
+  createdOn: string;
+  from: { label: string; on: string | null };
+  to: { label: string; on: string | null };
+  /** Same digest: compared with the same earlier version. */
+  fromKey: string;
+  scopeKey: string;
+  state: 'incomplete' | 'stopped' | 'to_decide' | 'settled' | 'no_change';
+  gaps: string[];
+  entries: ReleaseEntry[];
+  /** Further changes that ask nothing, as counted sentences. */
+  facts: string[];
+  /** Against the report given as the previous one. */
+  since: {
+    on: string;
+    settled: string[];
+    gone: string[];
+    stillOpen: number;
+    appeared: string[];
+  } | null;
+  /** `files`: of `new`, the files that this version changed and nobody has read. */
+  notChecked: { new: number; files: number; sentences: string[] };
+  next: { who: string; what: string }[];
+}
+
+export interface ReleaseReportInput {
+  client: string;
+  project: string;
+  /** YYYY-MM-DD */
+  today: string;
+  from: { label: string; on: string | null };
+  to: { label: string; on: string | null };
+  review: ChangeReview;
+  policy?: ReviewSnapshot['policy'];
+  /** Role that sets the rules, from the file of rules. */
+  responsible?: string | undefined;
+  labels?: (ReportLabels & { fields?: Readonly<Record<string, string>> | undefined }) | undefined;
+  previous?: ReleaseReport | undefined;
+  demonstration?: boolean | undefined;
+}
+
+/** In the words of the client. Kinds without a sentence are counted in `facts` or are technical. */
+const FIELD_KINDS: Partial<Record<ChangeKind, string>> = {
+  'unmapped-field': 'Nowe dane, których nie ma jeszcze w spisie',
+  'new-field': 'Nowe dane',
+  'new-field-decided': 'Nowe dane',
+  renamed: 'Zmieniona nazwa danych',
+  'meaning-changed': 'Dane zmieniły znaczenie',
+  'decision-changed': 'Zmieniono wcześniejszą decyzję',
+  'retention-changed': 'Zmienił się okres przechowywania',
+};
+const WAY_KINDS: Partial<Record<ChangeKind, readonly [string, string]>> = {
+  'new-recipient': ['Nowy odbiorca danych', 'Czy ta firma ma dostawać te dane i na jakiej umowie?'],
+  'new-ai-transfer': [
+    'Dane mogą trafić do usługi AI',
+    'Czy usługa AI ma dostawać te dane? Jeśli tak, na jakiej umowie?',
+  ],
+  'new-path': ['Nowe miejsce, w którym dane mogą się zapisać', 'Kto to czyta i jak długo to leży?'],
+  'masking-removed': ['Danych już się nie zakrywa', 'Czy odbiorca ma widzieć pełną wartość?'],
+};
+const OTHER: Partial<Record<ChangeKind, string>> = {
+  'control-changed': 'Zmieniono zasady kontroli',
+  'exception-ended': 'Skończył się czas, na który dopuszczono przekazywanie danych',
+};
+const FACT: Partial<Record<ChangeKind, string>> = {
+  'new-place': 'Znany odbiorca dostaje te same dane w kolejnym miejscu programu',
+  'field-removed': 'Dane, których ta wersja już nie przechowuje',
+  'recipient-removed': 'Odbiorca, który według programu nie dostaje już tych danych',
+  'path-removed': 'Miejsce, do którego program już nie przekazuje danych',
+};
+
+/** Many files or calls are one question for the client; the engineers have the list. */
+const TOGETHER: Partial<
+  Record<ChangeKind, { what: string; about: string; question: string; accepted: string }>
+> = {
+  'unread-file': {
+    what: 'Niesprawdzone zmiany',
+    about: 'pliki programu',
+    question: 'Kto sprawdzi te pliki ręcznie?',
+    accepted: 'Niesprawdzone pliki, które dopuszczono wyjątkiem',
+  },
+  'unknown-recipient': {
+    what: 'Nieznany odbiorca',
+    about: 'połączenia z siecią, których nie opisano',
+    question: 'Dokąd idą te połączenia i czy są w nich dane osobowe?',
+    accepted: 'Połączenia z siecią, które dopuszczono wyjątkiem',
+  },
+};
+/** Why a file was not read, in the words of the client. */
+const UNREAD: Readonly<Record<UnreadReason, string>> = {
+  language: 'napisane w języku, którego Stonekeep nie czyta',
+  'unknown-type': 'nieznany rodzaj pliku',
+  form: 'opis bazy w postaci, której Stonekeep nie czyta',
+  syntax: 'z błędem, przez który nie da się ich odczytać',
+  size: 'za duże',
+  binary: 'nie są tekstem',
+  generated: 'utworzone automatycznie',
+  excluded: 'pominięte w ustawieniach',
+  directory: 'w katalogach, których Stonekeep nie czyta',
+  settings: 'kodu tego projektu nie włączono do kontroli',
+  link: 'prowadzą do innych plików',
+  submodule: 'z osobnego projektu',
+  'not-finished': 'analizy nie udało się dokończyć',
+};
+
+const digest = (...parts: readonly string[]): string =>
+  createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16);
+
+const flat = (x: string | undefined): string => (x ?? '').replace(/\s+/g, ' ').trim();
+
+/** One identity for a field before and after somebody decided about it. */
+function keyOf(i: ChangeItem, scope: ChangeReview['scope']): string {
+  const family =
+    i.kind === 'new-field-decided' || i.kind === 'unmapped-field' ? 'new-field' : i.kind;
+  return digest(
+    scope.organization ?? '',
+    scope.project,
+    family,
+    i.fieldId,
+    i.sink ?? '',
+    (i.recipient ?? '').toLowerCase(),
+  );
+}
+
+export function buildReleaseReport(input: ReleaseReportInput): {
+  report: ReleaseReport;
+  /** Number of the entry -> the item of the review, for the technical file. */
+  numbered: { no: string; item: ChangeItem }[];
+} {
+  const { review, today, policy, previous } = input;
+  for (const [name, value] of Object.entries({ client: input.client, project: input.project }))
+    if (value.trim() === '') throw new StonekeepError('CONFIG', `Report: "${name}" is required`);
+  checkText('Nazwa klienta', input.client);
+  checkText('Nazwa projektu', input.project);
+  checkText('Oznaczenie wersji', input.to.label);
+  for (const group of [input.labels?.tables, input.labels?.fields])
+    Object.values(group ?? {}).forEach((v, n) => {
+      checkText(`Nazwy, pozycja ${n + 1}`, v);
+    });
+  const scopeKey = digest(review.scope.organization ?? '', review.scope.project);
+  const fromKey = digest(scopeKey, review.comparedWith.commit ?? review.comparedWith.label);
+  if (previous) {
+    if (
+      previous.client !== input.client ||
+      previous.project !== input.project ||
+      previous.scopeKey !== scopeKey
+    )
+      throw new StonekeepError('CONFIG', 'The previous report is about another client or project');
+    if (previous.fromKey !== fromKey)
+      throw new StonekeepError(
+        'CONFIG',
+        'The previous report was compared with another earlier version, so the two lists do not match',
+      );
+  }
+
+  const about = (id: string): string => {
+    const [table = '', ...rest] = id.split('.');
+    const column = rest.join('.');
+    const tables = input.labels?.tables ?? {};
+    const fields = input.labels?.fields ?? {};
+    const named = Object.hasOwn(fields, id) ? flat(fields[id]) : '';
+    const group = Object.hasOwn(tables, table) ? (plainName(tables[table], table) ?? '') : '';
+    const spoken = (s: string): string => s.replace(/_+/g, ' ').trim().slice(0, 60);
+    const field = named || (column === '*' ? 'całe dane' : spoken(column)) || spoken(id);
+    return `${field} (${group || spoken(table)})`;
+  };
+  const answersOf = (id: string): Record<Answer, string | null> => {
+    const p: FieldPolicy | undefined =
+      policy && Object.hasOwn(policy.fields, id) ? policy.fields[id] : undefined;
+    const text = (name: string, value: string | undefined): string | null => {
+      const v = flat(value);
+      if (v === '' || isUndetermined(v)) return null;
+      checkText(`${name}, pole ${id.slice(0, 80)}`, v);
+      return v;
+    };
+    const to = p?.recipients?.map((r) => text('Odbiorca', r));
+    return {
+      purpose: text('Cel', p?.purpose),
+      owner: text('Właściciel', p?.owner),
+      recipients:
+        to === undefined || to.includes(null)
+          ? null
+          : to.length === 0
+            ? 'nikt spoza firmy'
+            : to.join(', '),
+      retention: text('Okres', p?.retention),
+      noticeReview:
+        p?.noticeReview === 'tak'
+          ? 'tak, trzeba ją przejrzeć'
+          : p?.noticeReview === 'nie'
+            ? 'nie wymaga zmiany'
+            : null,
+    };
+  };
+  const exceptionOf = (i: ChangeItem): ReleaseEntry['exception'] => {
+    const e = i.accepted.exception ?? i.proposed.exception;
+    if (e?.state !== 'valid' || i.decision !== 'show') return null;
+    checkText('Wyjątek: kto odpowiada', e.owner);
+    checkText('Wyjątek: powód', e.reason);
+    return { owner: e.owner, reason: e.reason, until: e.expiresOn };
+  };
+
+  const declares = (id: string, recipient: string | undefined): boolean => {
+    if (recipient === undefined) return false;
+    const p = policy && Object.hasOwn(policy.fields, id) ? policy.fields[id] : undefined;
+    const said = [p?.purpose, p?.owner].every((x) => flat(x) !== '' && !isUndetermined(x));
+    const same = (x: string): string => flat(x).toLowerCase();
+    return said && (p?.recipients ?? []).some((r) => same(r) === same(recipient));
+  };
+  const newFields = new Set(
+    review.items.filter((i) => i.kind === 'new-field-decided').map((i) => i.fieldId),
+  );
+  const entries: (Omit<ReleaseEntry, 'no'> & { item: ChangeItem })[] = [];
+  const counted = new Map<string, number>();
+  for (const i of review.items) {
+    const base = {
+      item: i,
+      key: keyOf(i, review.scope),
+      about: about(i.fieldId),
+      category: i.category === undefined ? null : dataCategoryLabel('pl', i.category),
+      to: null,
+      answers: null,
+      exception: exceptionOf(i),
+    };
+    const field = FIELD_KINDS[i.kind];
+    const way = WAY_KINDS[i.kind];
+    const other = OTHER[i.kind];
+    const fact = FACT[i.kind];
+    const stopped = i.decision === 'block';
+    if (field !== undefined) {
+      const isRule = i.origin === 'retention';
+      const answers = isRule ? null : answersOf(i.fieldId);
+      const missing = answers === null || ANSWERS.some((a) => answers[a] === null);
+      // `retention-changed` and the like wait for a person even when every answer is there
+      const asks = isRule || (i.decision !== 'show' && i.kind !== 'new-field');
+      entries.push({
+        ...base,
+        what: field,
+        answers,
+        state: stopped ? 'stopped' : missing || asks ? 'open' : 'settled',
+        question: asks ? 'Kto zatwierdził tę zmianę i dlaczego?' : null,
+      });
+    } else if (way) {
+      // The person who answers for the field has named this recipient: that is the answer. Only this
+      // one: another recipient, a log or an AI service that the rules forbid stays a question.
+      const named = i.decision !== 'block' && declares(i.fieldId, i.recipient);
+      if (named && newFields.has(i.fieldId)) continue; // stands in the answers of the new field
+      entries.push({
+        ...base,
+        what: way[0],
+        to:
+          i.recipient !== undefined
+            ? spokenRecipient(i.recipient)
+            : i.sink === 'log'
+              ? 'dziennik zdarzeń programu'
+              : 'odbiorca nieustalony',
+        state: stopped ? 'stopped' : i.decision === 'review' && !named ? 'open' : 'settled',
+        question: i.decision === 'show' || named ? null : way[1],
+      });
+    } else if (other !== undefined && i.decision !== 'show') {
+      entries.push({
+        ...base,
+        what: other,
+        about: i.kind === 'control-changed' ? 'zasady uzgodnione dla projektu' : base.about,
+        to: i.recipient === undefined ? null : spokenRecipient(i.recipient),
+        state: stopped ? 'stopped' : 'open',
+        question:
+          i.kind === 'control-changed'
+            ? 'Czy klient zgodził się na tę zmianę zasad?'
+            : 'Przedłużyć, czy zakończyć przekazywanie?',
+      });
+    } else if (TOGETHER[i.kind] !== undefined) {
+      const group = TOGETHER[i.kind];
+      if (group === undefined) continue;
+      if (i.decision === 'show') {
+        if (base.exception) counted.set(group.accepted, (counted.get(group.accepted) ?? 0) + 1);
+        continue;
+      }
+      const same = review.items.filter((x) => x.kind === i.kind && x.decision !== 'show');
+      entries.push({
+        ...base,
+        key: digest(review.scope.organization ?? '', review.scope.project, i.kind),
+        what: group.what,
+        about: `${group.about} (${same.length})`,
+        state: same.some((x) => x.decision === 'block') ? 'stopped' : 'open',
+        question: group.question,
+      });
+    } else if (fact !== undefined) counted.set(fact, (counted.get(fact) ?? 0) + 1);
+  }
+  const rank = { stopped: 0, open: 1, settled: 2 };
+  entries.sort((a, b) => rank[a.state] - rank[b.state]);
+  // several edits of the rules are one question for the client
+  const single = (kind: ChangeKind): boolean =>
+    kind === 'control-changed' || TOGETHER[kind] !== undefined;
+  const shown = entries.filter(
+    (e, n) => !single(e.item.kind) || entries.findIndex((x) => x.item.kind === e.item.kind) === n,
+  );
+  const numbered = shown.map(({ item, ...e }, n) => ({ no: `Z${n + 1}`, item, entry: e }));
+  const list: ReleaseEntry[] = numbered.map(({ no, entry }) => ({ no, ...entry }));
+
+  const gaps = [...new Set(review.gaps.map(withoutPlace))];
+  // `pr` only notes it; a client would read an empty list as a result
+  if (review.notes.some((n) => n.startsWith('Porównano wersję z nią samą')))
+    gaps.push('Porównano wersję z nią samą, więc nie wiadomo, co się zmieniło');
+  const waiting = list.filter((e) => e.state !== 'settled');
+  const state: ReleaseReport['state'] =
+    gaps.length > 0
+      ? 'incomplete'
+      : list.some((e) => e.state === 'stopped')
+        ? 'stopped'
+        : waiting.length > 0
+          ? 'to_decide'
+          : list.length > 0
+            ? 'settled'
+            : 'no_change';
+
+  const was = new Map(previous?.entries.map((e) => [e.key, e]));
+  const now = new Map(list.map((e) => [e.key, e]));
+  const line = (e: ReleaseEntry): string => `${e.what}: ${e.about}${e.to ? `, ${e.to}` : ''}`;
+  const since = previous && {
+    on: previous.createdOn,
+    settled: list
+      .filter((e) => e.state === 'settled' && (was.get(e.key)?.state ?? 'settled') !== 'settled')
+      .map(line),
+    gone: previous.entries.filter((e) => e.state !== 'settled' && !now.has(e.key)).map(line),
+    stillOpen: waiting.filter((e) => was.has(e.key)).length,
+    appeared: waiting.filter((e) => !was.has(e.key)).map(line),
+  };
+
+  const unread = review.unread;
+  const named = new Set(unread.map((u) => u.file));
+  // a new file in an unread form is in both lists
+  const fresh = review.unchecked.filter(
+    (u) => u.isNew && !(u.kind === 'file' && u.file !== undefined && named.has(u.file)),
+  );
+  const count = (kind: string): number => fresh.filter((u) => u.kind === kind).length;
+  const noCode = review.unchecked.some((u) => u.kind === 'code' && u.text.startsWith('Kodu nie'));
+  const old = review.unchecked.filter((u) => !u.isNew && u.kind !== 'code').length;
+  const reasons = new Map<string, number>();
+  for (const { reason } of unread)
+    reasons.set(UNREAD[reason], (reasons.get(UNREAD[reason]) ?? 0) + 1);
+  const sentences = [
+    ...(unread.length > 0
+      ? [
+          `Pliki zmienione w tej wersji, których nie sprawdzono: ${unread.length} (${[...reasons].map(([why, n]) => `${why}: ${n}`).join('; ')}). Mogą z nich wychodzić dane osobowe.`,
+        ]
+      : []),
+    ...(count('file') > 0
+      ? [
+          `Nowe miejsca, których program nie umie odczytać: ${count('file')}. Mogą tam być dane osobowe.`,
+        ]
+      : []),
+    ...(count('field') > 0
+      ? [
+          `Nowe pola, których nazwa nie mówi, co w nich jest: ${count('field')}. To: ${fresh
+            .filter((u) => u.kind === 'field')
+            .slice(0, 5)
+            .map((u) => about(/„([^”]+)”/.exec(u.text)?.[1] ?? ''))
+            .join(', ')}. Programista powinien powiedzieć, co tam trafia.`,
+        ]
+      : []),
+    ...(old > 0 ? [`Miejsca bez sprawdzenia, które były już w poprzedniej wersji: ${old}.`] : []),
+    noCode
+      ? 'Nie sprawdzono, dokąd program wysyła dane: firmy zewnętrzne, usługi AI, dzienniki zdarzeń.'
+      : 'Drogę danych w programie sprawdzono tylko częściowo: w plikach TypeScript i w obrębie pojedynczych funkcji.',
+    'Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami.',
+  ];
+
+  const responsible = flat(input.responsible);
+  if (responsible) checkText('Osoba odpowiedzialna', responsible);
+  const who = responsible || 'osoba odpowiedzialna za dane u klienta';
+  const unsettled = list.some((e) => e.state !== 'settled' && e.answers !== null);
+  const ways = numbered.some(
+    (e) => e.entry.state !== 'settled' && e.entry.answers === null && !TOGETHER[e.item.kind],
+  );
+  const unnamed = numbered.some((e) => e.item.kind === 'unknown-recipient');
+  const next: ReleaseReport['next'] = [
+    ...(gaps.length > 0
+      ? [{ who: 'zespół programistów', what: 'uzupełnia braki i przygotowuje raport jeszcze raz' }]
+      : []),
+    ...(unsettled ? [{ who, what: `odpowiada na pytania oznaczone „${UNDETERMINED}”` }] : []),
+    ...(ways
+      ? [{ who, what: 'decyduje o zmianach, które czekają na zgodę, albo prosi o ich wycofanie' }]
+      : []),
+    ...(list.some((e) => e.answers?.noticeReview?.startsWith('tak'))
+      ? [{ who, what: 'sprawdza treść informacji dla osób, których dane dotyczą' }]
+      : []),
+    ...(unnamed
+      ? [{ who: 'zespół programistów', what: 'ustala, dokąd idą połączenia, których nie opisano' }]
+      : []),
+    ...(count('file') + count('field') + unread.length > 0
+      ? [
+          {
+            who: 'zespół programistów',
+            what: 'wyjaśnia, co jest w miejscach, których nie sprawdzono',
+          },
+        ]
+      : []),
+  ];
+  const { client, project } = input;
+  return {
+    report: {
+      version: REPORT_VERSION,
+      kind: 'release',
+      simulation: input.demonstration === true,
+      title: 'Dane osobowe w nowej wersji',
+      client,
+      project,
+      createdOn: today,
+      from: input.from,
+      to: input.to,
+      fromKey,
+      scopeKey,
+      state,
+      gaps,
+      entries: list,
+      facts: [...counted].map(([text, n]) => `${text}: ${n}`),
+      since: since ?? null,
+      notChecked: {
+        new: count('file') + count('field') + unread.length,
+        files: unread.length,
+        sentences,
+      },
+      next:
+        next.length > 0 ? next : [{ who, what: 'czyta raport i potwierdza, że opis się zgadza' }],
+    },
+    numbered: numbered.flatMap(({ no, item }) =>
+      TOGETHER[item.kind]
+        ? review.items
+            .filter((x) => x.kind === item.kind && x.decision !== 'show')
+            .map((x) => ({ no, item: x }))
+        : [{ no, item }],
+    ),
+  };
+}
+
+const spokenRecipient = (name: string): string => flat(name).slice(0, 80);
+
+/** The part after the colon names files. The engineers have it in the technical file. */
+const withoutPlace = (gap: string): string => gap.split(':')[0]?.replace(/ \([^)]*\)/g, '') ?? gap;
+
+/** Reads `raport-wydania.json` again. Refuses anything else than a report of this kind and version. */
+export function parseReleaseReport(text: string): ReleaseReport {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new StonekeepError('CONFIG', 'The previous report is not valid JSON');
+  }
+  const r = raw as Partial<ReleaseReport> | null;
+  const texts = [r?.client, r?.project, r?.createdOn, r?.fromKey, r?.scopeKey];
+  const known =
+    r?.kind === 'release' &&
+    r.version === REPORT_VERSION &&
+    texts.every((x) => typeof x === 'string') &&
+    Array.isArray(r.entries) &&
+    r.entries.every(
+      (e: Partial<ReleaseEntry> | null) =>
+        [e?.key, e?.what, e?.about].every((x) => typeof x === 'string') &&
+        ['stopped', 'open', 'settled'].includes(e?.state ?? ''),
+    );
+  if (!known)
+    throw new StonekeepError(
+      'CONFIG',
+      'The previous report is not a report of a release (version 1)',
+    );
+  return r as ReleaseReport;
+}

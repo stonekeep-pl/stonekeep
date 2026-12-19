@@ -399,6 +399,37 @@ describe('exceptions', () => {
   });
 });
 
+describe('answers about keeping and informing', () => {
+  it('are read, written back and refused when they are something else', () => {
+    const text = `version: 1
+fields:
+  users.pesel:
+    purpose: nie ustalono
+    retention: do końca gwarancji
+    noticeReview: nie ustalono
+`;
+    const read = parsePolicy(text);
+    expect({ ...read.fields['users.pesel'] }).toEqual({
+      purpose: 'nie ustalono',
+      retention: 'do końca gwarancji',
+      noticeReview: 'nie ustalono',
+    });
+    expect(parsePolicy(serializePolicy(read))).toEqual(read);
+    expect(refusal(text.replace('noticeReview: nie ustalono', 'noticeReview: może'))).toContain(
+      'tak, nie, nie ustalono',
+    );
+  });
+
+  it('„nie ustalono” leaves the purpose missing', () => {
+    const policy = parsePolicy(
+      'version: 1\nfields:\n  users.email:\n    purpose: nie ustalono\n    owner: zespół\n',
+    );
+    expect(policyGaps({ map: map('users.email'), policy }).undecided).toEqual([
+      { fieldId: 'users.email', missing: ['purpose'] },
+    ]);
+  });
+});
+
 describe('policyGaps', () => {
   it('lists missing decisions, dangling fields and unknown activities, sorted', () => {
     const policy = parsePolicy(

@@ -15,9 +15,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:tools": "node --test tools/action-selftest/action.test.mjs tools/agency-simulator/isolation.test.mjs examples/sklep-wisla/atrapy.test.mjs examples/sklep-wisla/demo.test.mjs examples/sklep-wisla/widok.test.mjs packages/site/test/static.test.mjs packages/site/test/podglad.test.mjs tools/npm-gate/registry-url.test.mjs",
+    "test:tools": "node --test tools/action-selftest/action.test.mjs tools/agency-simulator/isolation.test.mjs examples/sklep-wisla/atrapy.test.mjs examples/sklep-wisla/demo.test.mjs examples/sklep-wisla/widok.test.mjs examples/sklep-wisla/wydania.test.mjs packages/cli/eval/pr/set.test.mjs packages/site/test/static.test.mjs packages/site/test/podglad.test.mjs tools/npm-gate/registry-url.test.mjs",
     "test:watch": "vitest",
     "gate": "node tools/npm-gate/gate.mjs",
+    "eval:pr": "node packages/cli/eval/pr/run.mjs",
     "eval:ai": "pnpm --filter @stonekeep/ai run eval"
   },
   "devDependencies": {

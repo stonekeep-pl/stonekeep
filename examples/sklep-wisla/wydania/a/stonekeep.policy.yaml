@@ -1,0 +1,31 @@
+# Odpowiedzi osoby odpowiedzialnej za dane (dane wymyślone).
+version: 1
+blocking: []
+fields:
+  users.email:
+    purpose: obsługa konta i kontakt w sprawie zamówienia
+    owner: zespół sklepu
+  users.imie_nazwisko:
+    purpose: umowa sprzedaży
+    owner: zespół sklepu
+  users.telefon:
+    purpose: kontakt kuriera w sprawie dostawy
+    owner: zespół zamówień
+    recipients: [Kurier Bałtyk]
+  orders.adres_dostawy:
+    purpose: dostawa zamówienia
+    owner: zespół zamówień
+    recipients: [Kurier Bałtyk]
+  invoices.nabywca_nazwa:
+    purpose: dane nabywcy na fakturze
+    owner: zespół księgowości
+  invoices.nabywca_adres:
+    purpose: dane nabywcy na fakturze
+    owner: zespół księgowości
+  invoices.nabywca_nip:
+    purpose: dane nabywcy na fakturze
+    owner: zespół księgowości
+  newsletter.email:
+    purpose: wysyłka newslettera
+    owner: zespół marketingu
+exceptions: []

@@ -1,0 +1,56 @@
+# Konektor sklepu Wisła (dane wymyślone). Adresy usług PayU i P24 są w demo podmieniane na adresy
+# lokalnych atrap. Sekrety są tylko referencjami env:, nigdy wartościami.
+version: 1
+connector: postgres
+connection:
+  urlEnv: STONEKEEP_DATABASE_URL
+  schema: public
+subject:
+  table: users
+  key: id
+datamap: stonekeep-datamap.json
+tables:
+  orders:
+    retain:
+      reason: Zamówienie jest dowodem sprzedaży i rozliczeń; adres dostawy zostaje zanonimizowany, a powiązanie z klientem usunięte
+      reference: null
+      anonymize: [adres_dostawy]
+  invoices:
+    retain:
+      reason: Faktura musi być przechowywana zgodnie z przepisami podatkowymi; dane nabywcy są w dokumencie
+      reference: null
+      anonymize: []
+retentionApprovals:
+  - connector: postgres
+    resource: invoices
+    reference: PRZYKLAD-retencja-faktur (wymyślone odniesienie, do potwierdzenia przez IOD)
+    approvedBy: IOD (przykład)
+    approvedOn: 2026-12-01
+    reviewBy: 2099-12-31
+  - connector: postgres
+    resource: orders
+    reference: PRZYKLAD-retencja-zamowien (wymyślone odniesienie, do potwierdzenia przez IOD)
+    approvedBy: IOD (przykład)
+    approvedOn: 2026-12-01
+    reviewBy: 2099-12-31
+saas:
+  - type: payu
+    name: payu
+    apiBase: __PAYU_URL__
+    environment: sandbox
+    clientId: env:PAYU_CLIENT_ID
+    clientSecret: env:PAYU_CLIENT_SECRET
+    identity:
+      email:
+        column: email
+      extCustomerId:
+        column: id
+  - type: przelewy24
+    name: przelewy24
+    apiBase: __P24_URL__
+    environment: sandbox
+    posId: '345678'
+    apiKey: env:P24_API_KEY
+    identity:
+      email:
+        column: email

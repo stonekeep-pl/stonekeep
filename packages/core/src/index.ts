@@ -66,6 +66,10 @@ export * from './review-types.js';
 export { reviewChanges } from './map-diff.js';
 export {
   commitDate,
+  changedFiles,
+  copyBaseFiles,
+  type ChangedFile,
+  readFileAt,
   decisionDates,
   loadBaseSnapshot,
   loadSnapshot,
@@ -279,4 +283,7 @@ export {
   type RequestDecisions,
 } from './decisions.js';
 export * as transparency from './transparency/index.js';
+export { SIGNATURE_FILES } from './signing/names.js';
 export { VERSION } from './version.js';
+export * from './changes/index.js';
+export * as questionnaire from './questionnaire/index.js';

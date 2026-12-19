@@ -1,0 +1,4 @@
+{
+  "datamap": "stonekeep-datamap.json",
+  "exclude": ["retencja/**", "ankieta/**", "rodo/**"]
+}

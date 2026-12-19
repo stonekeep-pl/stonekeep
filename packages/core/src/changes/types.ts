@@ -1,0 +1,247 @@
+/**
+ * What a pull request changes about personal data, and what the client's rules say about it.
+ *
+ * One shape for both origins: a field or a declared recipient read from the schema files, and a path
+ * that the code analysis found. Identifiers, locations and fixed codes only. Nothing here says that
+ * data was sent: a path in the code is possible, not observed.
+ */
+import type { Location } from '../types.js';
+import type { UnreadFile } from './unread.js';
+
+/** Where a value goes. `external`: another company. `unknown`: the code does not say. */
+export const SINKS = [
+  'log',
+  'own',
+  'external',
+  'analytics',
+  'storage',
+  'export',
+  'unknown',
+] as const;
+export type Sink = (typeof SINKS)[number];
+
+/** From the weakest to the strongest. `unclear`: something may hide the value, nobody can tell. */
+export const PROTECTIONS = ['none', 'unclear', 'masked', 'hashed', 'removed'] as const;
+export type Protection = (typeof PROTECTIONS)[number];
+
+/** Whose decisions apply. Two clients never share an observation, also when the tables are alike. */
+export interface Scope {
+  organization?: string | undefined;
+  project: string;
+}
+
+/** One place where a field is handed over. */
+export interface Place extends Location {
+  protection: Protection;
+  /** Every step was followed. False: a function or a key on the way could not be read. */
+  certain: boolean;
+}
+
+/** One field that goes to one recipient, wherever that happens. */
+export interface Transfer {
+  /** Organisation, project, field, sink and recipient. Without the place: moving code keeps it. */
+  id: string;
+  origin: 'schema' | 'code';
+  scope: Scope;
+  /** `users.phone`, or `users.*` for a whole object. */
+  fieldId: string;
+  category?: string | undefined;
+  sink: Sink;
+  /** Name from the configuration or the policy. Missing: a log, or nobody knows. */
+  recipient?: string | undefined;
+  /** The analysis itself knows this service as one that runs a model. */
+  ai?: true | undefined;
+  places: readonly Place[];
+}
+
+/** What can change, one word per question that somebody has to answer. */
+export const CHANGE_KINDS = [
+  /** In the code or the schema, not in the committed map. */
+  'unmapped-field',
+  'new-field',
+  /** New, with a purpose and an owner written down. */
+  'new-field-decided',
+  'new-recipient',
+  'new-ai-transfer',
+  /** A new way out of the application without a known recipient: a log or a computed address. */
+  'new-path',
+  /** The same field and the same recipient in one more place. */
+  'new-place',
+  /** A call that reaches the network and that the settings do not describe. Not a claim about data. */
+  'unknown-recipient',
+  /** This change touched a file that nothing here has read. */
+  'unread-file',
+  'masking-removed',
+  'retention-changed',
+  'decision-changed',
+  'meaning-changed',
+  /** One field went and one like it came. */
+  'renamed',
+  /** Rules, exceptions, scan settings. No exception covers this. */
+  'control-changed',
+  /** The exception is over, so the rule applies again. */
+  'exception-ended',
+  /** Something nobody looked after: an overdue review, an entry about a missing field. */
+  'open-question',
+  'moved',
+  'field-removed',
+  'recipient-removed',
+  'path-removed',
+] as const;
+export type ChangeKind = (typeof CHANGE_KINDS)[number];
+
+/** Pokaż, wymagaj przeglądu, zablokuj. In this order: the stricter one wins. */
+export const DECISIONS = ['show', 'review', 'block'] as const;
+export type Decision = (typeof DECISIONS)[number];
+
+export const stricter = (a: Decision, b: Decision): Decision =>
+  DECISIONS.indexOf(a) >= DECISIONS.indexOf(b) ? a : b;
+
+/** Kinds that a project can decide about in its file. The others follow from them. */
+export const DECIDABLE_KINDS = CHANGE_KINDS.filter(
+  (k): k is Exclude<ChangeKind, 'unmapped-field' | 'exception-ended' | 'open-question'> =>
+    k !== 'unmapped-field' && k !== 'exception-ended' && k !== 'open-question',
+);
+export type DecidableKind = (typeof DECIDABLE_KINDS)[number];
+
+/** Nothing blocks until the client says so. */
+export const DEFAULT_DECISIONS: Readonly<Record<DecidableKind, Decision>> = {
+  'new-field': 'review',
+  'new-field-decided': 'show',
+  'new-recipient': 'review',
+  'new-ai-transfer': 'review',
+  'new-path': 'review',
+  'new-place': 'show',
+  'unknown-recipient': 'review',
+  'unread-file': 'show',
+  'masking-removed': 'review',
+  'retention-changed': 'review',
+  'decision-changed': 'review',
+  'meaning-changed': 'review',
+  renamed: 'review',
+  'control-changed': 'review',
+  moved: 'show',
+  'field-removed': 'show',
+  'recipient-removed': 'show',
+  'path-removed': 'show',
+};
+
+/** Set by the client. It always blocks a path that was followed to the end. */
+export interface Prohibition {
+  id: string;
+  /** Any of these categories of the data map. With `fields`: either is enough. */
+  categories: readonly string[];
+  fields: readonly string[];
+  /** Where it must not go. With neither list: the field must not exist. */
+  sinks: readonly (Sink | 'ai')[];
+  recipients: readonly string[];
+  reason: string;
+}
+
+/** Accepted by one person for one field and one recipient, until a day. */
+export interface ChangeException {
+  /** A kind of change or the id of a prohibition. */
+  rule: string;
+  /** A field id, or `file:<path>` for a rule about files. */
+  field: string;
+  /** Required for everything that leaves the application. Another recipient is another decision. */
+  recipient?: string | undefined;
+  /** Role, not a person's name. */
+  owner: string;
+  reason: string;
+  expiresOn: string;
+}
+
+/** `stonekeep.change-policy.yaml` */
+export interface ChangePolicy {
+  version: 1;
+  /** Label of this version of the rules, given by the people who agree on them. */
+  revision: string;
+  organization?: string | undefined;
+  project?: string | undefined;
+  /** Role that sets the rules. */
+  setBy?: string | undefined;
+  /** Names of recipients that run an AI model, as they are written in the configuration. */
+  aiRecipients: readonly string[];
+  decisions: Readonly<Partial<Record<DecidableKind, Decision>>>;
+  prohibitions: readonly Prohibition[];
+  exceptions: readonly ChangeException[];
+}
+
+/** What one version of the rules says about one change. */
+export interface Verdict {
+  decision: Decision;
+  /** Id of a prohibition, a kind of change, or `stonekeep.policy.yaml:<rule>`. */
+  because: string;
+  exception?: (ChangeException & { state: 'valid' | 'ended' }) | undefined;
+}
+
+export interface ChangeItem {
+  /** Stable across runs: no line number. The same in every output format. */
+  id: string;
+  kind: ChangeKind;
+  origin: 'schema' | 'code' | 'policy' | 'retention';
+  /** For the kinds about a file: `file:<path>`. */
+  fieldId: string;
+  category?: string | undefined;
+  sink?: Sink | undefined;
+  ai?: true | undefined;
+  recipient?: string | undefined;
+  location?: Location | undefined;
+  /** Category, recipient, date, field id, protection or a setting. Never free text of people. */
+  before?: string | undefined;
+  after?: string | undefined;
+  /** False: part of the way could not be read. */
+  certain?: boolean | undefined;
+  /** For `unread-file`: why nobody has read it. */
+  unread?: Pick<UnreadFile, 'reason' | 'name'> | undefined;
+  /** For `unknown-recipient`: what makes the call, e.g. `fetch`. */
+  via?: string | undefined;
+  /** For a new field: why it was taken for personal data, as a sentence. */
+  recognised?: string | undefined;
+  /** The stricter of the two verdicts below. */
+  decision: Decision;
+  because: string;
+  /** By the rules of the base branch. */
+  accepted: Verdict;
+  /** By the rules in this pull request. */
+  proposed: Verdict;
+}
+
+/** Something this comparison says nothing about. */
+export interface Unchecked {
+  kind: 'file' | 'field' | 'code';
+  text: string;
+  file?: string | undefined;
+  line?: number | undefined;
+  /** It came with this change. */
+  isNew: boolean;
+}
+
+export interface PolicyRef {
+  revision: string;
+  sha256: string;
+}
+
+export interface ChangeReview {
+  version: 1;
+  kind: 'change-review';
+  /** Nothing blocks and everything that has to be read was read. */
+  ok: boolean;
+  /** The strictest decision of all items. */
+  decision: Decision;
+  /** False: something could not be read or compared, see `gaps`. */
+  complete: boolean;
+  gaps: string[];
+  comparedWith: { label: string; commit?: string | undefined };
+  scope: Scope;
+  /** What this change brings. */
+  items: ChangeItem[];
+  /** What was there before. Never blocks; `problems` break a rule of today. */
+  history: { transfers: number; problems: ChangeItem[]; questions: ChangeItem[] };
+  unchecked: Unchecked[];
+  /** Files of this change that were not read. Each is an item too, judged by the rules. */
+  unread: UnreadFile[];
+  policy: { accepted: PolicyRef | null; proposed: PolicyRef | null; changed: boolean };
+  notes: string[];
+}

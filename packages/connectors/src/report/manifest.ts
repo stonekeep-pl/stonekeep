@@ -19,7 +19,7 @@ import {
   type Stats,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { StonekeepError, errorMessage } from '@stonekeep/core';
+import { SIGNATURE_FILES, StonekeepError, errorMessage } from '@stonekeep/core';
 import { z } from 'zod';
 import {
   REPORT_VERSION,
@@ -141,13 +141,19 @@ function problemsOfModel({ path, content }: ReportFile, meta: ReportMeta): Repor
   const kind = model?.['kind'];
   if (
     !model ||
-    (kind !== 'client' && kind !== 'technical' && kind !== 'change' && kind !== 'stonekeep-report')
+    (kind !== 'client' &&
+      kind !== 'technical' &&
+      kind !== 'change' &&
+      kind !== 'release' &&
+      kind !== 'stonekeep-report')
   )
     return [];
   if (model['version'] !== REPORT_VERSION) return ['unsupported_version'];
   // The client page has no run id on purpose.
-  const sameRun = kind === 'client' || kind === 'change' || model['runId'] === meta.runId;
-  const number = model[kind === 'change' ? 'reference' : 'caseNumber'];
+  const sameRun =
+    kind !== 'technical' && kind !== 'stonekeep-report' ? true : model['runId'] === meta.runId;
+  // a release is not a case: its report has no number
+  const number = kind === 'release' ? null : model[kind === 'change' ? 'reference' : 'caseNumber'];
   const sameReport =
     sameRun && number === meta.caseNumber && model['simulation'] === meta.simulation;
   return [
@@ -341,7 +347,8 @@ function compareFolder(root: string, manifest: ReportManifest): VerifyProblem[] 
   const files = new Set(manifest.files.map((f) => f.path));
   const folders = new Set(manifest.files.flatMap((f) => foldersOf(f.path)));
   for (const [path, { kind }] of found) {
-    if (path === MANIFEST_FILENAME || kind === 'unsafe') continue;
+    // The signature files are checked by `report verify --public-key`, not listed here.
+    if (path === MANIFEST_FILENAME || SIGNATURE_FILES.includes(path) || kind === 'unsafe') continue;
     if (kind === 'file' && !files.has(path)) problems.push({ code: 'extra_file', path });
     if (kind === 'folder' && !folders.has(path))
       problems.push({ code: 'extra_file', path: `${path}/` });

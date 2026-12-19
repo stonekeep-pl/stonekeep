@@ -11,6 +11,7 @@
 import {
   StonekeepError,
   dataCategoryLabel,
+  isUndetermined,
   looksPersonal,
   type DataMapField,
   type FieldPolicy,
@@ -77,7 +78,7 @@ export function buildChangeReport(input: ChangeReportInput): ChangeReport {
     const p = policyOf(id);
     const purpose = flat(p?.purpose);
     const owner = flat(p?.owner);
-    if (purpose === '' || owner === '') return null;
+    if ([purpose, owner].some((x) => x === '' || isUndetermined(x))) return null;
     const recipients = p?.recipients?.map(flat) ?? null;
     // refuses with the name of the field, never with the text
     checkText(`Cel pola ${shownName(id)}`, purpose);
@@ -211,7 +212,9 @@ function otherChange(
 ): ChangeReport['other'] {
   const name = shownName(f.fieldId);
   const policy = about.policyOf(f.fieldId);
-  const decided = flat(policy?.purpose) !== '' && flat(policy?.owner) !== '';
+  const decided = [policy?.purpose, policy?.owner].every(
+    (x) => flat(x) !== '' && !isUndetermined(x),
+  );
   const value = (v: string | undefined): string => (v === undefined ? 'brak' : shownName(v));
   const category = (v: string | undefined): string => dataCategoryLabel('pl', v ?? '');
   const say = (text: string, question: string | null = null): ChangeReport['other'] => [
@@ -293,6 +296,7 @@ function gapOf(note: ReviewNote): string[] {
       return ['Nie wiadomo, z którym spisem w poprzedniej wersji porównać ten projekt'];
     case 'policy-misplaced':
       return [`Plik z decyzjami leży w złym miejscu i nie został odczytany: ${items}`];
+    case 'base-is-head': // in the scope, where it stands beside "nothing has changed"
     case 'map-category-differs':
     case 'base-map-moved':
     case 'base-rules-adopted':
@@ -316,6 +320,9 @@ function scopeOf(input: ChangeReportInput, added: readonly ChangedField[]): Chan
   return {
     checked: ['Nazwy pól w plikach schematu', 'Zapisane decyzje: cel, odpowiedzialny, odbiorcy'],
     notChecked: [
+      ...(input.review.notes?.some((n) => n.code === 'base-is-head')
+        ? ['Zmiany zapisane już w repozytorium: porównano wersję z nią samą']
+        : []),
       ...(input.context.commit === null
         ? ['Wersja projektu: raport powstał poza repozytorium']
         : input.context.dirty
