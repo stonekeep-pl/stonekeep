@@ -436,6 +436,8 @@ describe('the report for the client', () => {
 
 it('refuses an exception about files that does not name a file, or names a field', async () => {
   for (const [rule, more] of [
+    ['unread-file', ''],
+    ['new-field', ''],
     ['unread-file', 'field: users.email'],
     ['unread-file', 'file: a.js, recipient: ktos'],
     ['unknown-recipient', 'file: a.ts'],
@@ -444,7 +446,7 @@ it('refuses an exception about files that does not name a file, or names a field
     write(
       'stonekeep.change-policy.yaml',
       RULES(
-        `exceptions:\n  - { rule: ${rule}, ${more}, owner: a, reason: b, expiresOn: 2099-01-01 }\n`,
+        `exceptions:\n  - { rule: ${rule}, ${more && `${more}, `}owner: a, reason: b, expiresOn: 2099-01-01 }\n`,
       ),
     );
     expect((await pr()).code, `${rule} ${more}`).toBe(2);
