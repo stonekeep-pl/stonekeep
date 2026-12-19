@@ -8,6 +8,7 @@ import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys, keysFor } from './her-keys.js';
 import { namesSomebody, personKeys } from './key-names.js';
+import { otherKinds } from './kinds.js';
 import { andBelow } from './others.js';
 import { recordKind } from './ownership.js';
 import type { PiiColumn } from './pii.js';
@@ -91,10 +92,18 @@ export async function lookInPlaces(
       .map((c) => c.name)
       .filter(
         (c) =>
-          namesSomebody(c, person) &&
+          (namesSomebody(c, person) ||
+            catalog.unclear?.some(
+              (k) => k.table === table && k.column === c && k.refTable === person,
+            ) === true) &&
           !of(table, 'email').includes(c) &&
           !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(c)),
       );
+    // A number of several kinds of things that leads elsewhere than to a person: nothing to compare.
+    if (place.kinds !== undefined && place.columns?.some((c) => keys.includes(c)) !== true) {
+      out.open.push(place);
+      continue;
+    }
     const look: { column: string; kind: Kind }[] = [
       ...keys.map((column) => ({ column, kind: 'key' as const })),
       ...(planned ? [] : of(table, 'email')).map((column) => ({ column, kind: 'email' as const })),
@@ -142,9 +151,18 @@ export async function lookInPlaces(
       continue;
     }
     const mine = new Set<RowId>();
+    // Her number, but perhaps not her: "hers" would be said about the rows of somebody else too.
+    const kinds = new Map<string, string>();
+    for (const { column } of found) {
+      const kind = keys.includes(column)
+        ? await otherKinds(client, catalog, table, column, person)
+        : undefined;
+      if (kind !== undefined) kinds.set(column, kind);
+    }
     const kept = config.tables[table]?.retain !== undefined;
     const left = found.filter(({ column, rows }) => {
-      const answer = answers.find((a) => a.table === table && a.column === column)?.answer;
+      const said = answers.find((a) => a.table === table && a.column === column)?.answer;
+      const answer = said === 'hers' && kinds.has(column) ? undefined : said;
       if (answer === 'hers' && !kept) rows.forEach((r) => mine.add(r));
       if (answer === 'not_hers') out.judged.push({ table, columns: [column], rows: rows.length });
       return answer === undefined || (answer === 'hers' && kept);
@@ -175,6 +193,7 @@ export async function lookInPlaces(
         ...(record !== undefined ? { record } : {}),
         ...(match !== undefined ? { match } : {}),
         columns: left.map((l) => l.column),
+        ...(kinds.size > 0 ? { kinds: [...new Set(kinds.values())] } : {}),
         rows: these.size,
         ...(below.length > 0 ? { below } : {}),
       });

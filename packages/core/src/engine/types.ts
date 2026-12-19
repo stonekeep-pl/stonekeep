@@ -143,6 +143,8 @@ export interface UncoveredTable {
   match?: string;
   /** Looks like records a law orders to keep. */
   record?: 'accounting' | 'medical';
+  /** `columns` hold numbers of several kinds of things, and these columns say of which. */
+  kinds?: string[];
   /** Rows of other tables that hang on the rows found here and on nothing of hers. */
   below?: { table: string; rows: number }[];
 }

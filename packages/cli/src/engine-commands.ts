@@ -40,7 +40,14 @@ import type {
   ShownAccount,
   SubjectIdentity,
 } from '@stonekeep/connectors';
-import { askDecisions, printDecisions, rowsPl, rowsStayPl, type PlaceAnswer } from './decisions.js';
+import {
+  askDecisions,
+  kindsPl,
+  printDecisions,
+  rowsPl,
+  rowsStayPl,
+  type PlaceAnswer,
+} from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
@@ -411,7 +418,9 @@ async function ledgerNotCreatedStep(secret: string): Promise<PostErasureStep> {
   };
 }
 
-function printExport(r: ExportResult, io: Io): void {
+/** What the copy will hold and what it will not. Shown before there is a file. */
+function printExportPlan(r: ExportResult, io: Io): void {
+  io.stdout('Plan kopii (klucza osoby nie pokazuję):\n');
   const w = Math.max(5, ...r.tables.map((t) => t.table.length));
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
   for (const u of r.uncovered ?? [])
@@ -419,18 +428,25 @@ function printExport(r: ExportResult, io: Io): void {
       `  ${u.table}: ${
         u.reason === 'shared_rows'
           ? `${u.rows ?? '?'} wierszy dotyczy też innej osoby${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
-          : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+          : u.kinds?.length
+            ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+            : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
-  if (r.dryRun || r.file === undefined) {
-    io.stdout(`Próba: do kopii trafi ${rowsPl(r.totalRows)}; nie zapisano pliku.\n`);
-  } else {
-    const shown = relative(io.cwd, r.file) || r.file;
-    io.stdout(`Zapisano ${shown} (${r.bytes ?? 0} B, sha256 ${r.sha256 ?? ''})\n`);
+  if (r.uncovered?.length)
+    io.stdout('Kopia nie będzie pełna, dopóki ktoś nie sprawdzi tabel wymienionych wyżej.\n');
+}
+
+function printExportFile(r: ExportResult, plan: ExportResult, io: Io): void {
+  const shown = r.file === undefined ? '' : relative(io.cwd, r.file) || r.file;
+  if (r.totalRows !== plan.totalRows)
     io.stdout(
-      'Archiwum zawiera dane osobowe tej osoby: przekaż je bezpiecznie i usuń kopie z tego komputera.\n',
+      `Od pokazania planu baza się zmieniła: w kopii jest ${rowsPl(r.totalRows)}, w planie było ${rowsPl(plan.totalRows)}.\n`,
     );
-  }
+  io.stdout(`Zapisano ${shown} (${r.bytes ?? 0} B, sha256 ${r.sha256 ?? ''})\n`);
+  io.stdout(
+    'Archiwum zawiera dane osobowe tej osoby: przekaż je bezpiecznie i usuń kopie z tego komputera.\n',
+  );
 }
 
 function printMask(r: MaskResult, io: Io): void {
@@ -1014,19 +1030,30 @@ export async function runEngineCommand(
           ))
         )
           continue;
-        const r =
-          flags.dryRun || decisions.length > 0
-            ? seen
-            : await copy.export(subject, {
-                ...(flags.out !== undefined ? { outFile: resolve(io.cwd, flags.out) } : {}),
-              });
-        if (flags.json) out(r);
-        else if (decisions.length > 0)
-          io.stdout(
-            'Nie utworzono pliku: najpierw trzeba rozstrzygnąć, czyje są wiersze w tabelach wymienionych wyżej.\n',
+        if (decisions.length > 0) {
+          if (flags.json) out(seen);
+          else
+            io.stdout(
+              'Nie utworzono pliku: najpierw trzeba rozstrzygnąć, czyje są wiersze w tabelach wymienionych wyżej.\n',
+            );
+          return EXIT_STOPPED;
+        }
+        // No file without a plan: what goes in and what is left out is said before it exists.
+        if (!flags.json) printExportPlan(seen, io);
+        if (flags.dryRun) {
+          if (flags.json) out(seen);
+          else io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
+          return 0;
+        }
+        if (flags.out === undefined)
+          throw new StonekeepError(
+            'CONFIG',
+            'Nie utworzono pliku: podaj, gdzie zapisać kopię (-o kopia.zip), albo obejrzyj sam plan (--dry-run). (export requires an output file or --dry-run)',
           );
-        else printExport(r, io);
-        return decisions.length > 0 ? EXIT_STOPPED : 0;
+        const r = await copy.export(subject, { outFile: resolve(io.cwd, flags.out) });
+        if (flags.json) out(r);
+        else printExportFile(r, seen, io);
+        return 0;
       }
     }
     case 'delete':

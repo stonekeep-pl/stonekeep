@@ -13,6 +13,7 @@ import { applyConfig, introspect, type Catalog } from './catalog.js';
 import { emptyTable, type ConnectorConfig } from './config.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
+import { withoutUnclearKeys } from './kinds.js';
 import { andBelow, holdsPeople } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { lookInPlaces, placeSteps } from './places.js';
@@ -313,7 +314,8 @@ export class PostgresConnector implements Connector {
   }
 
   private async catalog(client: pg.Client): Promise<Catalog> {
-    return applyConfig(await introspect(client, this.config.connection.schema), this.config);
+    const all = applyConfig(await introspect(client, this.config.connection.schema), this.config);
+    return withoutUnclearKeys(client, all, this.config);
   }
 
   private piiByTable(catalog: Catalog): { byTable: Map<string, PiiColumn[]>; unmatched: string[] } {
@@ -864,6 +866,17 @@ export class PostgresConnector implements Connector {
         throw new StonekeepError('CONFIG', unrelatedButLinked(table, reachable, config));
       // A key leads from here to the person: the rows are a question of their own, or decided.
       const asked = personKeys(catalog, config.subject.table, table).length > 0;
+      const unclear = (catalog.unclear ?? []).filter((k) => k.table === table);
+      if (unclear.length > 0 && !settled && config.tables[table]?.exclude !== true) {
+        const more = scopes.has(table) ? [] : keysWithoutLink(catalog, config, table);
+        out.push({
+          table,
+          reason: 'looks_linked',
+          columns: [...new Set([...unclear.map((k) => k.column), ...more])],
+          kinds: [...new Set(unclear.map((k) => k.kind))],
+        });
+        continue;
+      }
       if (scopes.has(table) || settled) continue;
       if (asked && config.tables[table]?.exclude !== true && !reachable.has(table)) continue;
       // Walk up to the retained table itself: its approval also covers what hangs below it.
