@@ -9,6 +9,7 @@
 import { check } from './check.js';
 import { loadConfig } from './config.js';
 import { createDataMap, readDataMap, serializeDataMap } from './datamap.js';
+import { ambiguousText } from './identity.js';
 import { scan } from './scanner.js';
 import type { DataMapField, FieldToCheck, NotChecked, Reason } from './types.js';
 
@@ -37,6 +38,7 @@ export interface Analysis {
   nothingRead: boolean;
   /** Schema files that could not be read (English, as the CLI prints them). */
   incomplete: string[];
+  /** English, as the CLI prints them, except the ones about an unclear old name: those are Polish. */
   warnings: string[];
   /** Compared with the `stonekeep-datamap.json` among the files. Missing: there was none. */
   changes?: {
@@ -70,7 +72,7 @@ export function analyse(
     schemaFieldCount: result.schemaFieldCount,
     nothingRead: result.schemaFieldCount === 0,
     incomplete: result.incomplete,
-    warnings: result.warnings,
+    warnings: [...result.warnings, ...(compared ?? result).ambiguous.map(ambiguousText)],
     ...(compared
       ? {
           changes: {
