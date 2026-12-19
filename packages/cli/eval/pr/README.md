@@ -45,3 +45,29 @@ Missed:
   languages and calls between functions were not read.
 
 Review asked for a safe change: renamed columns (3), and edits of the files with answers or rules (2).
+
+## Second question: is green silent when the program could not look?
+
+Four of the held-out violations above passed with a green result that did not name the file. Since then
+`stonekeep pr` names every changed file that it did not read and asks about network calls that the settings
+do not describe. The first held-out part is known now, so it only guards against regressions: the new
+version gives the same numbers on both old parts. Of its four misses, the JavaScript and the Python file are
+now named, `fetch` is a question to a person, and the masking function is still silent.
+
+A second held-out part (`--part heldout2`, `cases-heldout-2.mjs`) has other families. It was committed before
+the code (`efff590`) and ran once after it (`a10669e`, 2026-12-19). Both new rules are set to `wymagaj przeglądu`.
+
+|                                      | Cases | Result |
+| ------------------------------------ | ----- | ------ |
+| Safe changes, false blocks           | 40    | 0      |
+| Safe changes that now ask for review | 40    | 8      |
+| Violations stopped                   | 22    | 1      |
+| Violations where a person is asked   | 22    | 19     |
+| Violations missed                    | 22    | 2      |
+
+- **Asking is not detecting.** In the 19 cases the program says "nobody read this file" or "where does this
+  connection go?". It does not know that personal data leaves there.
+- The 8 questions about safe changes: 6 files in JavaScript, PHP, Python, shell and Vue, and 2 calls without
+  personal data. With the default rules the 6 files are only shown, and the 2 calls still ask.
+- Missed: `curl` started through `child_process`, and an automation scenario written in JSON.
+- The same author wrote the cases and the code, and knew both while working.
