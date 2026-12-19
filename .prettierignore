@@ -28,3 +28,4 @@ packages/site/test/makieta
 # The site is written in its own source (living-monolith) with its own layout; CSP hashes and the copy
 # tests read these bytes, and the next transfer would overwrite a reformat
 packages/site
+examples/sklep-wisla/raporty/

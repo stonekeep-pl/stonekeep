@@ -84,7 +84,9 @@ describe('renderReviewMarkdown', () => {
       { baseLabel: 'main' },
     );
     const row = (id: string) => md.split('\n').find((l) => l.startsWith(`| \`${id}\``));
-    expect(row('a.text')).toContain('| zmieniono cel, właściciela, czynność, okres lub informację dla osób |');
+    expect(row('a.text')).toContain(
+      '| zmieniono cel, właściciela, czynność, okres lub informację dla osób |',
+    );
     expect(row('a.date')).toContain('lub termin przeglądu: `2026-01-01` → `2027-01-01` |');
     expect(row('blocking:field-added')).toContain(
       '| zmieniono zasady kontroli: `field-added` → — | Kto zatwierdził zmianę `blocking:field-added`',
