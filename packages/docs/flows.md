@@ -150,8 +150,19 @@ z danymi dalej.
 
 ## Jakość
 
-Sposób pomiaru i wyniki są w [`packages/core/eval/flows/README.md`](../core/eval/flows/README.md). To dane
-syntetyczne. Nie mówią, ile ścieżek analiza znajdzie albo pominie w prawdziwym projekcie.
+Analizę zmierzono na trzech zestawach wymyślonych projektów. Każdy napisał osobny autor, który nie znał
+analizy, i każdy zmierzono raz, zanim ktokolwiek zajrzał do błędów. Dwa pierwsze zestawy nie osiągnęły
+celu w każdym języku. Po poprawkach trzeci, nowy zestaw dał:
+
+| Język      | Ścieżki do znalezienia | Znalezione | Fałszywe | Precyzja | Czułość |
+| ---------- | ---------------------- | ---------- | -------- | -------- | ------- |
+| TypeScript | 58                     | 57         | 1        | 0,98     | 0,98    |
+| JavaScript | 53                     | 53         | 1        | 0,98     | 1,00    |
+| PHP        | 44                     | 44         | 0        | 1,00     | 1,00    |
+
+To dane syntetyczne, a etykiety czekają na zewnętrzny przegląd. Nie mówią, ile ścieżek analiza znajdzie
+albo pominie w prawdziwym projekcie. Tego nie zmierzono. Wszystkie wyniki, także te słabsze, są
+w [`packages/core/eval/flows/README.md`](../core/eval/flows/README.md).
 
 ## Wersja pierwsza
 

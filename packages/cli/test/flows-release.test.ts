@@ -4,11 +4,12 @@
  * still passes, because the schema and the data map did not change; `flows B --base A` has to name
  * the new paths, and only them. A path is a possibility in the code, never proof of a transfer.
  */
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main, type Io } from '../src/index.js';
 
 const fixtures = fileURLToPath(new URL('../../../fixtures/dwa-sklepy/', import.meta.url));
@@ -18,7 +19,10 @@ beforeEach(() => {
   cpSync(join(fixtures, 'wydanie-a'), join(dir, 'a'), { recursive: true });
   cpSync(join(fixtures, 'wydanie-b'), join(dir, 'b'), { recursive: true });
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 async function run(...argv: string[]) {
   let out = '';
@@ -88,5 +92,45 @@ describe('same schema, new recipient', () => {
   it('--fail-on-new ends with 1 when there is a new path, 0 when there is none', async () => {
     expect((await run('flows', 'b', '--base', 'a', '--fail-on-new')).code).toBe(1);
     expect((await run('flows', 'a', '--base', 'a', '--fail-on-new')).code).toBe(0);
+  });
+
+  it('the base can be a version in git, read without a checkout', async () => {
+    const repo = join(dir, 'repo');
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.test',
+          '-c',
+          'commit.gpgsign=false',
+          ...args,
+        ],
+        { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+    cpSync(join(fixtures, 'wydanie-a'), repo, { recursive: true });
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a');
+    cpSync(join(fixtures, 'wydanie-b'), repo, { recursive: true });
+    const before = git('status', '--porcelain');
+    // its own folder for temporary files, so that other runs on the machine do not matter
+    const temporary = join(dir, 'tmp');
+    mkdirSync(temporary);
+    for (const name of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(name, temporary);
+
+    const r = await run('flows', 'repo', '--base', 'HEAD', '--format', 'json');
+    expect(r.code).toBe(0);
+    const report = JSON.parse(r.out) as Report;
+    expect(report.comparison?.new).toHaveLength(4);
+    expect(report.comparison?.removed).toEqual([]);
+    expect(git('status', '--porcelain')).toBe(before);
+    expect(tmpdir()).toBe(temporary);
+    expect(readdirSync(temporary)).toEqual([]);
+
+    expect((await run('flows', 'repo', '--base', 'nie-ma-takiej')).code).toBe(2);
+    expect((await run('flows', 'repo', '--base', '--output=x')).code).toBe(2);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Time of a re-check on a fixed synthetic project of at least 50 000 lines.
  *
- *   node packages/core/eval/flows/perf.mjs [--runs 20] [--base] [--json <file>]
+ *   node packages/core/eval/flows/perf.mjs [--runs 20] [--modules 66] [--base] [--json <file>]
  *
  * The project is generated, always the same (no randomness), into a temporary folder: TypeScript,
  * JavaScript and PHP in layers (route → service → repository → helpers), with paths across files. Each
@@ -20,11 +20,13 @@ import { parseArgs } from 'node:util';
 const { values } = parseArgs({
   options: {
     runs: { type: 'string', default: '20' },
+    modules: { type: 'string', default: '66' },
     base: { type: 'boolean', default: false },
     json: { type: 'string' },
   },
 });
-const MODULES = 160;
+/** 66 modules are just over 50 000 lines that are not empty. */
+const MODULES = Number(values.modules);
 const cli = fileURLToPath(new URL('../../../cli/bin/stonekeep.js', import.meta.url));
 
 const FIELDS = ['phone', 'email', 'lastName', 'city', 'status', 'total', 'note', 'sku'];
@@ -170,6 +172,7 @@ for (const [name, text] of Object.entries(files)) {
   if (ext in lines) lines[ext] += text.split('\n').filter((l) => l.trim() !== '').length;
 }
 const total = lines.ts + lines.js + lines.php;
+const expected = MODULES * 3;
 
 try {
   const stonekeep = (...args) => {
@@ -196,7 +199,8 @@ try {
     const report = JSON.parse(r.out);
     const places = report.findings.reduce((n, f) => n + 1 + (f.alsoAt?.length ?? 0), 0);
     findings ??= { findings: report.findings.length, places };
-    if (places !== findings.places) throw new Error('the result differs between runs');
+    if (places !== expected)
+      throw new Error(`run ${i + 1}: ${places} places found, ${expected} expected`);
     times.push(Math.round(r.ms));
     console.log(`run ${i + 1}: ${Math.round(r.ms)} ms`);
   }
