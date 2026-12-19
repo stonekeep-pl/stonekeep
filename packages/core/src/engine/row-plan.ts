@@ -100,9 +100,17 @@ export class RowIds {
     where: string,
     subject: string,
   ): Promise<Set<RowId>> {
+    return this.matching(client, table, where, [subject]);
+  }
+  async matching(
+    client: pg.Client,
+    table: string,
+    where: string,
+    params: readonly unknown[],
+  ): Promise<Set<RowId>> {
     const r = await client.query<{ k: string }>(
       `SELECT ${this.id(table)} AS k FROM ${qt(this.schema, table)} WHERE ${where}`,
-      [subject],
+      [...params],
     );
     return new Set(r.rows.map((x) => x.k));
   }

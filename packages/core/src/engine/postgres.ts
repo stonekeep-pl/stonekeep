@@ -14,6 +14,7 @@ import { emptyTable, type ConnectorConfig } from './config.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
+import { leftOut } from './left-out.js';
 import { andBelow, holdsPeople } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { lookInPlaces, placeSteps } from './places.js';
@@ -627,6 +628,7 @@ export class PostgresConnector implements Connector {
       uncovered = this.uncovered(catalog, config, reachable, byTable);
       const every = buildScopes(catalog, config, { stopAtRetained: false });
       const { similar } = await rowsSharedByValue(client, catalog, every, config, subject);
+      const named = new Map<string, Set<RowId>>();
       for (const name of catalog.tables.keys()) {
         // Rows of her table that lead to somebody else too, and rows that only mention her.
         const direct = personKeys(catalog, config.subject.table, name).map((fk) =>
@@ -634,15 +636,31 @@ export class PostgresConnector implements Connector {
         );
         const any = [every.get(name)?.predicate, ...direct].filter((x) => x !== undefined);
         if (any.length === 0 || name === config.subject.table) continue;
-        const n = await rows.ids.count(
+        const others = await rows.ids.select(
           client,
           name,
           `(${any.join(' OR ')}) AND NOT coalesce((${reachable.get(name)?.predicate ?? 'false'}), false)`,
-          [subject],
+          subject,
         );
-        const left = n + (apart.get(name)?.size ?? 0);
-        if (left > 0) uncovered.push({ table: name, reason: 'shared_rows', rows: left });
+        for (const r of apart.get(name) ?? []) others.add(r);
+        named.set(name, others);
+        if (others.size > 0)
+          uncovered.push({ table: name, reason: 'shared_rows', rows: others.size });
       }
+      const copied = new Map(
+        [...rows.own].map(([t, list]) => [
+          t,
+          new Set([...list].filter((r) => apart.get(t)?.has(r) !== true)),
+        ]),
+      );
+      const listed = new Set(
+        uncovered.flatMap((u) => (u.reason === 'shared_rows' ? [] : [u.table])),
+      );
+      uncovered.push(
+        ...(await leftOut(client, catalog, config, rows.ids, subject, copied, named)).filter(
+          (u) => !listed.has(u.table),
+        ),
+      );
       for (const s of similar)
         uncovered.push({
           table: s.table,

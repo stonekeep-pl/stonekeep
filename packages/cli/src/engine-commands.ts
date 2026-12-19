@@ -429,9 +429,11 @@ function printExportPlan(r: ExportResult, io: Io): void {
       `  ${u.table}: ${
         u.reason === 'shared_rows'
           ? `${u.rows ?? '?'} wierszy dotyczy też innej osoby${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
-          : u.kinds?.length
-            ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
-            : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+          : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
+            ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
+            : u.kinds?.length
+              ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+              : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
   if (r.alsoOthers?.length)

@@ -203,3 +203,52 @@ describe('rows of hers that also name somebody else', () => {
     expect((await copy(OWNER)).r).not.toHaveProperty('alsoOthers');
   });
 });
+
+describe('rows that may be hers and are not in the copy are named (generator F01)', () => {
+  it('an empty column of the person below her row', async () => {
+    await sql(
+      url,
+      `${USERS}
+       CREATE TABLE orders (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), opis text);
+       CREATE TABLE parcels (id int PRIMARY KEY, user_id int REFERENCES users (id), order_id int NOT NULL REFERENCES orders (id), opis text);
+       CREATE TABLE marks (id int PRIMARY KEY, parcel_id int NOT NULL REFERENCES parcels (id), opis text);
+       INSERT INTO orders VALUES (1, 1, 'order of anna'), (2, 2, 'order of bartek');
+       INSERT INTO parcels VALUES (1, 1, 1, 'of anna'), (2, NULL, 1, 'of nobody'), (3, NULL, 2, 'other order'), (4, 2, 1, 'of bartek');
+       INSERT INTO marks VALUES (1, 2, 'below nobody'), (2, 4, 'below bartek');`,
+    );
+    const { r, text } = await copy();
+    expect(text).not.toContain('of nobody');
+    expect(r.uncovered).toContainEqual({
+      table: 'parcels',
+      reason: 'looks_linked',
+      columns: ['user_id'],
+      rows: 1,
+    });
+    expect(r.uncovered?.filter((u) => u.table === 'marks').map((u) => u.rows)).toEqual([1]);
+  });
+
+  it('a column without a foreign key beside a key that does not say whose the row is', async () => {
+    await sql(
+      url,
+      `${USERS}
+       CREATE TABLE orders (id int PRIMARY KEY, klient_id int NOT NULL, updated_by int REFERENCES users (id), opis text);
+       INSERT INTO orders VALUES (1, 1, NULL, 'of anna'), (2, 2, NULL, 'of bartek');`,
+    );
+    const { r } = await copy();
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({ table: 'orders', reason: 'looks_linked', rows: 1 }),
+    );
+  });
+
+  it('somebody who has no such row is told nothing about it', async () => {
+    await sql(
+      url,
+      `${USERS}
+       CREATE TABLE orders (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), opis text);
+       CREATE TABLE parcels (id int PRIMARY KEY, user_id int REFERENCES users (id), order_id int NOT NULL REFERENCES orders (id), opis text);
+       INSERT INTO orders VALUES (1, 1, 'order of anna'), (2, 2, 'order of bartek');
+       INSERT INTO parcels VALUES (1, 1, 1, 'of anna'), (3, NULL, 2, 'other order'), (4, 2, 1, 'of bartek');`,
+    );
+    expect((await copy()).r).not.toHaveProperty('uncovered');
+  });
+});

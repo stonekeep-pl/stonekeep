@@ -42,6 +42,8 @@
   rows are the person's own, the earlier answer is taken back and asked again with all of them.
 - **`export` warns about rows of the person that also point at other people** (`alsoOthers` in the JSON). They
   stay in the copy; look at them before you give it out.
+- **`export` no longer looks complete when rows may be missing:** rows below hers with an empty person column,
+  and rows where only a column without a foreign key holds her number, are counted and named.
 - An order is no longer somebody else's because an employee from a separate table handled it.
 - A `stonekeep.connector.yaml` of another `version` gets one message in English and Polish.
 - **The summary lines of `delete`, `export` and `mask` are in Polish** (`ZAKOŃCZONO`, `ZATRZYMANO`, `PRÓBA`),

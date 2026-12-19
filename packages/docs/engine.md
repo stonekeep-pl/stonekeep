@@ -289,6 +289,10 @@ Her own rows may name somebody else: an order with `polecony_id`, or the lines b
 and `alsoOthers` (a line starting with `UWAGA` on the screen) lists the tables, rows and columns. Look at them
 before you give the copy out.
 
+Rows that may be hers but say nothing certain are left out and counted in `uncovered` (`looks_linked` with
+`rows`): the person column is empty and the row hangs below hers, or only a column without a foreign key
+holds her number.
+
 The export reads inside a `REPEATABLE READ READ ONLY` transaction, so it's a consistent snapshot.
 The ZIP contains:
 

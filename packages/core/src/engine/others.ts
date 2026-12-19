@@ -344,6 +344,8 @@ export async function andBelow(
   /** Only rows of these; `undefined`: any row. */
   own: ReadonlyMap<string, ReadonlySet<RowId>> | undefined,
   start: ReadonlyMap<string, ReadonlyMap<RowId, unknown> | ReadonlySet<RowId>>,
+  /** Without `own`: only rows that meet this condition, and only what hangs below them. */
+  only: (table: string, params: unknown[]) => string = () => 'true',
 ): Promise<Map<string, Set<RowId>>> {
   const out = new Map([...start].map(([t, rows]) => [t, new Set<RowId>(rows.keys())]));
   let frontier = new Map([...out].map(([t, rows]) => [t, new Set(rows)]));
@@ -356,7 +358,7 @@ export async function andBelow(
           continue;
         if (!catalog.tables.has(fk.table)) continue;
         const params: unknown[] = [];
-        const child = mine ? ids.among(fk.table, mine, params) : 'true';
+        const child = mine ? ids.among(fk.table, mine, params) : `(${only(fk.table, params)})`;
         const above = ids.among(parent, rows, params);
         const r = await client.query<{ k: string }>(
           `SELECT ${ids.id(fk.table)} AS k FROM ${qt(catalog.schema, fk.table)}
