@@ -24,12 +24,8 @@ import { z } from 'zod';
 import { StonekeepError, errorMessage } from '../errors.js';
 import { VERSION } from '../version.js';
 import { canonicalJson } from './canonical.js';
+import { SIGNATURE_FILENAME, SIGNATURE_FILES, SIGNED_MANIFEST_FILENAME } from './names.js';
 import { publicKeyFingerprint, rawPublicKey } from './keys.js';
-
-export const SIGNED_MANIFEST_FILENAME = 'podpis-manifest.json';
-export const SIGNATURE_FILENAME = 'podpis-manifest.sig';
-/** Files that belong to the signature itself and are not listed in the manifest. */
-export const SIGNATURE_FILES: readonly string[] = [SIGNED_MANIFEST_FILENAME, SIGNATURE_FILENAME];
 
 const FORMAT = 'stonekeep-signed-manifest';
 const SIGNATURE_FORMAT = 'stonekeep-signature';

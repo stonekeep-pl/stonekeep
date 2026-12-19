@@ -19,8 +19,7 @@ import {
   type Stats,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { StonekeepError, errorMessage } from '@stonekeep/core';
-import { SIGNATURE_FILES } from '@stonekeep/core/signing';
+import { SIGNATURE_FILES, StonekeepError, errorMessage } from '@stonekeep/core';
 import { z } from 'zod';
 import {
   REPORT_VERSION,

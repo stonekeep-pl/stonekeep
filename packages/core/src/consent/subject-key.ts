@@ -39,7 +39,9 @@ export function similarKeys(id: string): string[] {
   const at = trimmed.lastIndexOf('@');
   const variants = [trimmed, trimmed.toLowerCase(), trimmed.normalize('NFC')];
   if (at > 0) variants.push(trimmed.slice(0, at) + trimmed.slice(at).toLowerCase());
-  const number = /^\+?0*(\d+)(?:\.0+)?$/.exec(trimmed)?.[1];
+  // `0*(\d+)` is quadratic on zeros followed by a letter: take all digits, then drop the zeros.
+  const digits = /^\+?(\d+)(?:\.0+)?$/.exec(trimmed)?.[1];
+  const number = digits?.replace(/^0+(?=\d)/, '');
   if (number !== undefined) variants.push(number, `0${number}`, `${number}.0`);
   return [...new Set(variants)].filter((v) => v !== id && v !== '');
 }

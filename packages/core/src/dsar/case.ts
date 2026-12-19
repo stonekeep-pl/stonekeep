@@ -49,7 +49,7 @@ import {
 // Personal data in texts
 
 /** Also `name@host` and `name(at)domain`. */
-const EMAIL = /[\p{L}\d._+-]+(?:@|\s*[([]\s*at\s*[)\]]\s*)[\p{L}\d-]+/iu;
+const EMAIL = /(?<![\p{L}\d._+-])[\p{L}\d._+-]+(?:@|\s*[([]\s*at\s*[)\]]\s*)[\p{L}\d-]+/iu;
 /** What people put between the digits of one number. `\s` covers no-break and thin spaces. */
 const GAP = '[\\s().+/\\-\u2010-\u2015]{0,3}';
 /** Nine digits or more: phone, PESEL, NIP, account, card. */

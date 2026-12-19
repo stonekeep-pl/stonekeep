@@ -59,15 +59,25 @@ function looksLikeCard(file: string): boolean {
 }
 
 /**
+ * The name Windows would open: from the first colon on is a stream name, and trailing dots and
+ * spaces are dropped. Two linear passes; a pattern with `$` after a repeated character is
+ * quadratic on a long name of nothing but spaces or colons.
+ */
+export function nameWithoutStream(name: string): string {
+  const colon = name.indexOf(':');
+  let end = colon === -1 ? name.length : colon;
+  while (end > 0 && (name[end - 1] === '.' || name[end - 1] === ' ')) end--;
+  return name.slice(0, end);
+}
+
+/**
  * One spelling for every name of a file, existing or not: links and short names are
  * resolved as far as the path exists. Case, trailing dots and stream names
  * (`card.json::$DATA`) are ignored as Windows ignores them; elsewhere that is only stricter.
  */
 function canonical(file: string): string {
   const parent = dirname(file);
-  const name = basename(file)
-    .replace(/:.*$/, '')
-    .replace(/[. ]+$/, '');
+  const name = nameWithoutStream(basename(file));
   let path: string;
   try {
     path = realpathSync.native(file);

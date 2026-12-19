@@ -203,7 +203,7 @@ function formOf(table: Readonly<Record<string, Form>>, name: string | undefined)
 
 /** The letter for one argument. `undefined`: the form has no place for it. */
 function letterOf(form: Form, index: number): string | undefined {
-  const letters = form.replace('*', '');
+  const letters = form.replaceAll('*', '');
   return letters[index] ?? (form.endsWith('*') ? letters.at(-1) : undefined);
 }
 
