@@ -1,0 +1,303 @@
+/**
+ * Abstract values of the data-path engine. A value says which personal fields it may carry (taints),
+ * what it may hold (properties, elements), whether it is a record from a source (reading a property
+ * of it gives a field), a known library object, a function or an object of a class of the project,
+ * and which named targets (constants, environment variables, known endpoints) it stands for.
+ *
+ * Values are treated as immutable: every operation builds a new one.
+ */
+import type { Pos } from './ir.js';
+
+export type TransformKind = 'mask' | 'hash' | 'encrypt';
+
+export interface Transform {
+  kind: TransformKind;
+  /** What did it: `slice`, `replace`, `createHash`, `name:maskPhone`, `hash()`, ... */
+  via: string;
+  pos: Pos;
+}
+
+export type StepKind =
+  | 'read'
+  | 'alias'
+  | 'destructuring'
+  | 'property'
+  | 'element'
+  | 'spread'
+  | 'template'
+  | 'concat'
+  | 'argument'
+  | 'return'
+  | 'field'
+  | 'callback'
+  | 'call'
+  | 'serialise'
+  | 'transform';
+
+export interface Step {
+  kind: StepKind;
+  pos: Pos;
+  /** Variable, property, parameter or function name; identifiers only. */
+  name?: string | undefined;
+  /** Function the step is in. */
+  fn?: string | undefined;
+}
+
+export type FieldBasis = 'data_map' | 'name_rule' | 'known_api';
+
+export interface FieldRef {
+  /** Entity of the data map, or a known object (`WC_Order`, `request`). */
+  entity: string;
+  field: string;
+  category: string;
+  basis: FieldBasis;
+  /** Where the record came from: `prisma`, `typeorm`, `request`, `woocommerce`, `prestashop`, ... */
+  origin: string;
+  rule?: string | undefined;
+  /** File of the schema the data map entry was read from. */
+  schemaFile?: string | undefined;
+}
+
+export interface Taint {
+  field: FieldRef;
+  steps: Step[];
+  tf: Transform[];
+  limits: string[];
+  /** The origin of the object is a guess (a parameter name): a person has to look. */
+  review?: boolean | undefined;
+}
+
+/** A record (or a list of them) from a source: reading a property of it gives a field. */
+export interface SrcObj {
+  kind: 'record' | 'request' | 'nested' | 'presta_params' | 'formdata';
+  entity: string;
+  origin: string;
+  /** Data map entity, when there is one: whole-object expansion uses its fields. */
+  mapEntity?: string | undefined;
+  basis: FieldBasis;
+  list?: boolean | undefined;
+  removed?: ReadonlySet<string> | undefined;
+  only?: ReadonlySet<string> | undefined;
+  review?: boolean | undefined;
+  pos: Pos;
+}
+
+/** An object of a package or a global API, by the way it was reached: `openai` `default.new.chat`. */
+export interface Lib {
+  pkg: string;
+  path: string[];
+  /** Targets given when the object was made (`axios.create({ baseURL })`, `curl_init($url)`). */
+  names?: TargetName[] | undefined;
+  /** Entity of an ORM object reached this way (`prisma.order`, `getRepository(Order)`). */
+  entity?: string | undefined;
+  /** Provider of an AI model object (`openai('gpt-4o')` of `@ai-sdk/openai`). */
+  provider?: string | undefined;
+}
+
+export type TargetName =
+  | { k: 'const'; name: string }
+  | { k: 'env'; name: string }
+  | { k: 'endpoint'; host: string };
+
+export interface FnRef {
+  fn: string;
+  /** Frame the closure was made in. */
+  env?: unknown;
+  /** Bound receiver (`[$this, 'method']`, `obj.method.bind(obj)`). */
+  self?: Val | undefined;
+}
+
+export interface Val {
+  t?: Taint[] | undefined;
+  props?: ReadonlyMap<string, Val> | undefined;
+  elem?: Val | undefined;
+  src?: SrcObj[] | undefined;
+  lib?: Lib[] | undefined;
+  fns?: FnRef[] | undefined;
+  inst?: string[] | undefined;
+  /** A class of the project as a value. */
+  cls?: string[] | undefined;
+  names?: TargetName[] | undefined;
+  /** Steps that apply to everything inside, after the steps of the parts. */
+  steps?: Step[] | undefined;
+  /** Written as `undefined`/`null` in the code. */
+  nullish?: boolean | undefined;
+  /** Identifier-like text of a literal, for keys and hook names. */
+  str?: string | undefined;
+  /** The literal is made of mask characters only. */
+  mask?: boolean | undefined;
+  regex?: boolean | undefined;
+}
+
+export const EMPTY: Val = Object.freeze({});
+
+const MAX_TAINTS = 48;
+const MAX_STEPS = 24;
+const MAX_LIST = 16;
+
+export function isEmpty(v: Val): boolean {
+  return (
+    !v.t?.length &&
+    !v.props?.size &&
+    v.elem === undefined &&
+    !v.src?.length &&
+    !v.lib?.length &&
+    !v.fns?.length &&
+    !v.inst?.length &&
+    !v.cls?.length &&
+    !v.names?.length
+  );
+}
+
+export function taintKey(t: Taint): string {
+  return `${t.field.entity}\u0000${t.field.field}\u0000${t.tf.map((x) => x.kind).join(',')}\u0000${t.review === true ? 1 : 0}`;
+}
+
+function unionBy<T>(a: T[] | undefined, b: T[] | undefined, key: (x: T) => string, max: number): T[] | undefined {
+  if (!a?.length) return b?.length ? b : undefined;
+  if (!b?.length) return a;
+  const seen = new Set(a.map(key));
+  let out: T[] | undefined;
+  for (const x of b) {
+    const k = key(x);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    (out ??= [...a]).push(x);
+    if (out.length >= max) break;
+  }
+  return out ?? a;
+}
+
+const srcKey = (s: SrcObj): string =>
+  `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}`;
+const libKey = (l: Lib): string =>
+  `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${(l.names ?? []).map(nameKey).join(',')}`;
+export const nameKey = (n: TargetName): string =>
+  n.k === 'endpoint' ? `e:${n.host}` : `${n.k}:${n.name}`;
+const fnKey = (f: FnRef): string => f.fn;
+const id = (s: string): string => s;
+
+export function merge(a: Val | undefined, b: Val | undefined, depth = 0): Val {
+  if (a === undefined || a === EMPTY) return b ?? EMPTY;
+  if (b === undefined || b === EMPTY || a === b) return a;
+  let props: Map<string, Val> | undefined;
+  if (a.props?.size || b.props?.size) {
+    props = new Map(a.props ?? []);
+    if (depth < 6)
+      for (const [k, v] of b.props ?? []) props.set(k, merge(props.get(k), v, depth + 1));
+    else for (const [k, v] of b.props ?? []) if (!props.has(k)) props.set(k, v);
+  }
+  const out: Val = {
+    t: unionBy(a.t, b.t, taintKey, MAX_TAINTS),
+    props,
+    elem: a.elem || b.elem ? (depth < 6 ? merge(a.elem, b.elem, depth + 1) : (a.elem ?? b.elem)) : undefined,
+    src: unionBy(a.src, b.src, srcKey, MAX_LIST),
+    lib: unionBy(a.lib, b.lib, libKey, MAX_LIST),
+    fns: unionBy(a.fns, b.fns, fnKey, MAX_LIST),
+    inst: unionBy(a.inst, b.inst, id, MAX_LIST),
+    cls: unionBy(a.cls, b.cls, id, MAX_LIST),
+    names: unionBy(a.names, b.names, nameKey, MAX_LIST),
+    steps: a.steps ?? b.steps,
+    nullish: a.nullish === true && b.nullish === true ? true : undefined,
+    str: a.str === b.str ? a.str : undefined,
+  };
+  return compact(out);
+}
+
+export function mergeAll(vals: readonly Val[]): Val {
+  let out: Val = EMPTY;
+  for (const v of vals) out = merge(out, v);
+  return out;
+}
+
+/** Drop undefined keys, so that `isEmpty` and equality stay cheap. */
+export function compact(v: Val): Val {
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v))
+    if (x !== undefined && !(Array.isArray(x) && x.length === 0)) out[k] = x;
+  return out as Val;
+}
+
+/** A step for the whole value. */
+export function withStep(v: Val, step: Step): Val {
+  if (isEmpty(v)) return v;
+  const steps = v.steps ? [...v.steps, step] : [step];
+  if (steps.length > MAX_STEPS) steps.splice(8, steps.length - MAX_STEPS);
+  return { ...v, steps };
+}
+
+/** Steps of an enclosing value given to a value taken out of it. */
+export function withSteps(v: Val, steps: Step[] | undefined): Val {
+  if (!steps?.length || isEmpty(v)) return v;
+  const all = v.steps ? [...v.steps, ...steps] : [...steps];
+  if (all.length > MAX_STEPS) all.splice(8, all.length - MAX_STEPS);
+  return { ...v, steps: all };
+}
+
+export function mapTaints(v: Val, f: (t: Taint) => Taint): Val {
+  if (!v.t?.length) return v;
+  return { ...v, t: v.t.map(f) };
+}
+
+/** Everything a value carries as one scalar: what `JSON.stringify` or a string join produces. */
+export function flatten(v: Val, expand: (s: SrcObj, at: Pos | undefined) => Taint[], at?: Pos): Val {
+  const t: Taint[] = [];
+  collect(v, [], 0, new Set(), (taint) => t.push(taint), expand, at);
+  const merged = unionBy([], t, taintKey, MAX_TAINTS);
+  return compact({ t: merged, names: v.names });
+}
+
+/**
+ * Every taint inside a value, with the steps of the containers it sits in. `expand` turns a source
+ * record that is passed whole into the taints of its personal fields.
+ */
+export function collect(
+  v: Val,
+  outer: Step[],
+  depth: number,
+  seen: Set<Val>,
+  emit: (t: Taint) => void,
+  expand: (s: SrcObj, at: Pos | undefined) => Taint[],
+  at?: Pos,
+): void {
+  if (seen.has(v) || depth > 8) return;
+  seen.add(v);
+  const steps = v.steps?.length ? [...v.steps, ...outer] : outer;
+  for (const t of v.t ?? []) emit(steps.length ? { ...t, steps: [...t.steps, ...steps] } : t);
+  for (const p of v.props?.values() ?? []) collect(p, steps, depth + 1, seen, emit, expand, at);
+  if (v.elem) collect(v.elem, steps, depth + 1, seen, emit, expand, at);
+  for (const s of v.src ?? [])
+    for (const t of expand(s, at)) emit(steps.length ? { ...t, steps: [...t.steps, ...steps] } : t);
+}
+
+export function hasData(v: Val, depth = 0): boolean {
+  if (depth > 6) return false;
+  if (v.t?.length || v.src?.length) return true;
+  for (const p of v.props?.values() ?? []) if (hasData(p, depth + 1)) return true;
+  return v.elem !== undefined && hasData(v.elem, depth + 1);
+}
+
+/** A short, stable text of what a value is, for memoising calls. Never holds steps or positions. */
+export function signature(v: Val, depth = 0): string {
+  if (v === EMPTY || isEmpty(v)) return v.nullish === true ? 'n' : v.str !== undefined ? `s${v.str}` : '0';
+  const parts: string[] = [];
+  if (v.t?.length) parts.push(`t${v.t.map(taintKey).sort().join(';')}`);
+  if (v.src?.length) parts.push(`s${v.src.map(srcKey).sort().join(';')}`);
+  if (v.lib?.length) parts.push(`l${v.lib.map(libKey).sort().join(';')}`);
+  if (v.fns?.length) parts.push(`f${v.fns.map(fnKey).sort().join(';')}`);
+  if (v.inst?.length) parts.push(`i${[...v.inst].sort().join(';')}`);
+  if (v.cls?.length) parts.push(`c${[...v.cls].sort().join(';')}`);
+  if (v.names?.length) parts.push(`n${v.names.map(nameKey).sort().join(';')}`);
+  if (v.str !== undefined) parts.push(`s${v.str}`);
+  if (depth < 3) {
+    if (v.props?.size)
+      parts.push(
+        `p{${[...v.props.entries()]
+          .map(([k, x]) => `${k}:${signature(x, depth + 1)}`)
+          .sort()
+          .join(',')}}`,
+      );
+    if (v.elem) parts.push(`e[${signature(v.elem, depth + 1)}]`);
+  } else if (v.props?.size || v.elem) parts.push('deep');
+  return parts.join('|');
+}

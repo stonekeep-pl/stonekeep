@@ -1,0 +1,227 @@
+/**
+ * A small intermediate language that both front ends (TypeScript/JavaScript and PHP) lower their
+ * syntax trees into. The engine reads only this. Nothing here holds the text of a string literal,
+ * except short identifier-like strings (keys, hook names, class names), and never a URL: a URL is
+ * reduced to its host, and only when the host is known (an AI or analytics endpoint).
+ */
+
+/** A place in the analysed code. `start`/`end` are UTF-16 offsets into the file, for edits. */
+export interface Pos {
+  file: string;
+  line: number;
+  column: number;
+  start: number;
+  end: number;
+}
+
+export type Lang = 'ts' | 'js' | 'php';
+
+export type Expr =
+  /** A literal. `str`: identifier-like text only. `host`: lower-case host of an absolute URL. */
+  | {
+      k: 'lit';
+      pos: Pos;
+      str?: string | undefined;
+      host?: string | undefined;
+      /** Only mask characters (`*`, `x`, `#`, `•`). */
+      mask?: boolean | undefined;
+      regex?: boolean | undefined;
+      /** `undefined` / `null`: used to tell `{ ...o, phone: undefined }`. */
+      nullish?: boolean | undefined;
+    }
+  /** Template string, interpolated PHP string or a chain of `+`/`.` with a string in it. */
+  | {
+      k: 'tmpl';
+      pos: Pos;
+      parts: Expr[];
+      /** Span of each part as it should be replaced: `${x}`, `{$x}` or the operand. */
+      partPos: Pos[];
+      concat: boolean;
+      host?: string | undefined;
+    }
+  | { k: 'var'; pos: Pos; sym: string; name: string }
+  /** A name no declaration of the project gives: `console`, `fetch`, `wc_get_order`, `$_POST`. */
+  | { k: 'global'; pos: Pos; name: string }
+  /** A binding imported from a package (not a project file). `path`: `['default']`, `['OpenAI']`, `[]`. */
+  | { k: 'import'; pos: Pos; module: string; path: string[] }
+  | { k: 'this'; pos: Pos; cls?: string | undefined }
+  /** A class of the project used as a value (`Order.findOne`, `new Order`, `Foo::bar`). */
+  | { k: 'class'; pos: Pos; cls: string }
+  | {
+      k: 'prop';
+      pos: Pos;
+      obj: Expr;
+      /** `null`: computed at run time. */
+      name: string | null;
+      key?: Expr | undefined;
+      /** `$a['x']` in PHP and `a['x']` in JS are both `prop` with a name. */
+      index?: boolean | undefined;
+    }
+  | {
+      k: 'call';
+      pos: Pos;
+      callee: Expr;
+      args: Arg[];
+      /** Functions of the project the front end resolved the callee to. */
+      target?: string[] | undefined;
+      /** PHP getter semantics etc. are decided by the engine; this is only the callee name. */
+      method?: string | undefined;
+    }
+  | { k: 'new'; pos: Pos; callee: Expr; args: Arg[]; cls?: string | undefined }
+  | { k: 'obj'; pos: Pos; props: ObjProp[] }
+  | { k: 'arr'; pos: Pos; items: Arg[] }
+  | { k: 'fn'; pos: Pos; fn: string }
+  /** One of several values: `a ?? b`, `a || b`, `c ? a : b`. */
+  | { k: 'alt'; pos: Pos; options: Expr[]; evaluated?: Expr[] | undefined }
+  /** A value derived from parts that carries none of them: comparisons, `!`, `typeof`, `instanceof`. */
+  | { k: 'bool'; pos: Pos; parts: Expr[] }
+  /** Arithmetic: the result carries its parts. */
+  | { k: 'arith'; pos: Pos; parts: Expr[] }
+  | { k: 'assign'; pos: Pos; target: Expr; value: Expr; op: string }
+  | { k: 'seq'; pos: Pos; exprs: Expr[] }
+  | { k: 'await'; pos: Pos; e: Expr }
+  /** Something not understood. `reason`: a fixed code. Parts are still evaluated. */
+  | { k: 'unknown'; pos: Pos; reason: string; parts: Expr[] };
+
+export interface Arg {
+  e: Expr;
+  spread?: boolean | undefined;
+  /** PHP named argument / array key of a list item. */
+  name?: string | undefined;
+  /** Span of the argument or of the whole array item, for edits. */
+  pos: Pos;
+}
+
+export interface ObjProp {
+  /** Whole property (`key: value`, `'k' => v`, shorthand), for edits. */
+  pos: Pos;
+  /** `null`: computed key, or a spread. */
+  key: string | null;
+  keyExpr?: Expr | undefined;
+  value: Expr;
+  spread?: boolean | undefined;
+  /** `{ phone }` */
+  shorthand?: boolean | undefined;
+}
+
+export type Pattern =
+  | { k: 'bind'; sym: string; name: string; pos: Pos }
+  | {
+      k: 'obj';
+      pos: Pos;
+      props: { key: string | null; pattern: Pattern; pos: Pos }[];
+      rest?: Pattern | undefined;
+    }
+  | { k: 'arr'; pos: Pos; items: (Pattern | null)[]; rest?: Pattern | undefined }
+  /** Assignment to an existing place, e.g. `({ a: this.x } = o)`. */
+  | { k: 'target'; e: Expr; pos: Pos }
+  | { k: 'default'; pattern: Pattern; value: Expr; pos: Pos };
+
+export type Stmt =
+  | { k: 'let'; pos: Pos; pattern: Pattern; value?: Expr | undefined }
+  | { k: 'expr'; pos: Pos; e: Expr }
+  | { k: 'ret'; pos: Pos; e?: Expr | undefined }
+  | { k: 'del'; pos: Pos; target: Expr }
+  | { k: 'if'; pos: Pos; test: Expr; then: Stmt[]; else: Stmt[] }
+  | {
+      k: 'loop';
+      pos: Pos;
+      head: Expr[];
+      each?: { value: Pattern; key?: Pattern | undefined; of: Expr } | undefined;
+      body: Stmt[];
+    }
+  | { k: 'block'; pos: Pos; body: Stmt[] }
+  | { k: 'try'; pos: Pos; body: Stmt[]; handler: Stmt[]; catchParam?: Pattern | undefined; fin: Stmt[] }
+  /** A construct the front end could not lower; only counted. */
+  | { k: 'gap'; pos: Pos; reason: string };
+
+/** What a parameter is known to receive when the function is an entry point. */
+export type ParamHint =
+  /** A record of this entity (declared type, ORM model). */
+  | { k: 'entity'; entity: string; basis: 'type_annotation' | 'configuration'; list?: boolean }
+  /** An HTTP request object of a web framework. */
+  | { k: 'request'; framework: string }
+  /** A repository of this entity (TypeORM `Repository<Order>`). */
+  | { k: 'repository'; entity: string }
+  /** `$params` of a PrestaShop hook method. */
+  | { k: 'presta_params'; hook: string }
+  /** A known library object, e.g. `Logger` from `@nestjs/common` as a parameter type. */
+  | { k: 'lib'; pkg: string; path: string[] };
+
+export interface Param {
+  pattern: Pattern;
+  rest?: boolean | undefined;
+  default?: Expr | undefined;
+  /** Declared type as written, without generics noise; for messages and hints. */
+  typeName?: string | undefined;
+  hint?: ParamHint | undefined;
+}
+
+export interface Fn {
+  id: string;
+  /** Qualified name for people: `confirmOrder`, `OrderService.notify`, `{closure}`. */
+  name: string;
+  file: string;
+  lang: Lang;
+  pos: Pos;
+  params: Param[];
+  body: Stmt[];
+  /** Lexically enclosing function, for closures. */
+  parent?: string | undefined;
+  /** Class whose method this is. */
+  cls?: string | undefined;
+  isStatic?: boolean | undefined;
+  /** Symbols declared in this function (parameters and local variables). */
+  locals: Set<string>;
+  /** The top level of a file. */
+  module?: boolean | undefined;
+  /** Arrow function: `this` is the one of the enclosing function. */
+  arrow?: boolean | undefined;
+  /** Exported, or a PHP function/method: may be called from outside the project. */
+  entry?: boolean | undefined;
+}
+
+export interface Cls {
+  id: string;
+  name: string;
+  file: string;
+  /** Base classes and interfaces: project class ids or plain names (`Model`, `BaseEntity`, `Module`). */
+  bases: string[];
+  /** Base names as imported from packages: `sequelize:Model`, `typeorm:BaseEntity`. */
+  libBases: string[];
+  methods: Map<string, string>;
+  staticMethods: Map<string, string>;
+  /** Property initialisers, run with the constructor. */
+  fields: { name: string; value?: Expr | undefined; isStatic: boolean; typeName?: string | undefined; hint?: ParamHint | undefined }[];
+  ctor?: string | undefined;
+  /** TypeORM `@Entity()`: the class is a mapped entity. */
+  entity?: string | undefined;
+}
+
+/** Something the front end met and could not follow, for the coverage section. */
+export interface FrontGap {
+  code: string;
+  pos: Pos;
+}
+
+export interface Program {
+  fns: Map<string, Fn>;
+  classes: Map<string, Cls>;
+  /** Module init functions, one per file. */
+  modules: string[];
+  /** PHP: functions and classes by lower-case name. */
+  phpFunctions: Map<string, string>;
+  phpClasses: Map<string, string>;
+  gaps: FrontGap[];
+}
+
+export function emptyProgram(): Program {
+  return {
+    fns: new Map(),
+    classes: new Map(),
+    modules: [],
+    phpFunctions: new Map(),
+    phpClasses: new Map(),
+    gaps: [],
+  };
+}
