@@ -63,14 +63,13 @@ export function check(
   refuseForeignMap(datamap, config, config.datamapPath);
   const current = scan(config);
   const { entryOf, ambiguous } = matchMap(datamap, current.identities);
-  const currentKeys = new Set(current.fields.map(identityKey));
 
   const unmapped = current.fields.filter(
     // a category that a person set counts as mapped
     (f) => !entryOf.has(identityKey(f)) && f.rule !== 'override',
   );
   // An entry whose source could not be read is not known to be gone: do not call it stale.
-  const known = new Set([...entryOf].filter(([key]) => currentKeys.has(key)).map(([, e]) => e));
+  const known = new Set(current.fields.map((f) => entryOf.get(identityKey(f))));
   const open = new Set(ambiguous.map((a) => a.id));
   const stale =
     current.incomplete.length > 0

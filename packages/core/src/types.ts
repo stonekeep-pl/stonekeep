@@ -28,9 +28,9 @@ export interface SchemaField {
   /** Field/column name (dotted path for nested JSON/OpenAPI properties). */
   field: string;
   /** Database schema, when the source names one (`auth.users`). */
-  schema?: string;
+  schema?: string | undefined;
   /** Name from `sources` in the config: one of several databases or projects in the repository. */
-  dataSource?: string;
+  dataSource?: string | undefined;
   /** Physical column name when it differs from `field` (Prisma `@map`, TypeORM `name`). */
   columnName?: string;
   /** Physical table name when it differs from `entity` (Prisma `@@map`, TypeORM `@Entity('x')`). */
@@ -128,8 +128,8 @@ export interface DataMapField extends Omit<Classification, 'reason'> {
   id: string;
   entity: string;
   field: string;
-  schema?: string;
-  dataSource?: string;
+  schema?: string | undefined;
+  dataSource?: string | undefined;
   source: SourceKind;
   location: Location;
 }
@@ -137,7 +137,7 @@ export interface DataMapField extends Omit<Classification, 'reason'> {
 export interface DataMap {
   /** 2 when something in it needs more than `<entity>.<field>`; otherwise 1, as in 0.9.0. */
   version: 1 | 2;
-  organization?: string;
-  project?: string;
+  organization?: string | undefined;
+  project?: string | undefined;
   fields: DataMapField[];
 }

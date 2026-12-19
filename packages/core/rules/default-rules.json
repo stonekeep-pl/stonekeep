@@ -2289,10 +2289,10 @@
           "confidence": 0.8
         },
         {
-          "words": ["number"],
+          "words": ["number|flat|house|post"],
           "alone": true,
           "not": "@person.pl @person.en",
-          "near": "street",
+          "near": "street|postcode",
           "confidence": 0.6
         },
         {
@@ -2300,18 +2300,6 @@
           "alone": true,
           "not": "@person.pl @person.en",
           "near": "street|city",
-          "confidence": 0.6
-        },
-        {
-          "words": ["flat|house"],
-          "alone": true,
-          "near": "street",
-          "confidence": 0.65
-        },
-        {
-          "words": ["post"],
-          "alone": true,
-          "near": "street|postcode",
           "confidence": 0.6
         },
         {

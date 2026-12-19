@@ -37,7 +37,7 @@ const nameSchema = z
   .trim()
   .min(1)
   .max(120)
-  .regex(/^[^\p{Cc}@]+$/u, 'must be one line without @');
+  .regex(/^[^\p{Cc}@]+$/u);
 
 export const configSchema = z
   .object({
@@ -62,10 +62,7 @@ export const configSchema = z
      * `panel` get ids such as `panel/users.email`. The first match counts.
      */
     sources: z
-      .record(
-        z.string().regex(/^[a-z0-9][a-z0-9_-]*$/, 'must be lowercase letters, digits, - or _'),
-        z.array(z.string().min(1)).min(1),
-      )
+      .record(z.string().regex(/^[a-z0-9_-]+$/), z.array(z.string().min(1)).min(1))
       .default({}),
     /** Optional data-flow analysis (`stonekeep flows`). Not used by `scan` and `check`. */
     flows: flowsConfigSchema.optional(),
@@ -86,8 +83,8 @@ export interface ResolvedConfig {
   exclude: string[];
   overrides: Record<string, FieldOverride>;
   ruleSet: RuleSet;
-  organization?: string;
-  project?: string;
+  organization?: string | undefined;
+  project?: string | undefined;
   /** Name of a data source -> globs of its files. */
   sources: Record<string, string[]>;
   /** Section `flows`, when the project has one. */
@@ -123,8 +120,8 @@ export function resolveConfig(root: string, raw: unknown, configFile?: string): 
     exclude: cfg.exclude,
     overrides: cfg.overrides,
     ruleSet: compileRuleSet(rulesFile, cfg.extraRules),
-    ...(cfg.organization !== undefined ? { organization: cfg.organization } : {}),
-    ...(cfg.project !== undefined ? { project: cfg.project } : {}),
+    organization: cfg.organization,
+    project: cfg.project,
     sources: cfg.sources,
     ...(cfg.flows !== undefined ? { flows: cfg.flows } : {}),
   };

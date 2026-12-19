@@ -36,24 +36,19 @@ export const tableId = (f: FieldIdentity): string =>
   f.id.endsWith(`.${f.field}`) ? f.id.slice(0, -f.field.length - 1) : f.entity;
 
 /** Ids of the fields of one scan, in the order given. */
-export function identify<T extends Place>(fields: readonly T[]): string[] {
-  const schemas = new Map<string, Set<string | undefined>>();
-  const table = (f: Place): string => JSON.stringify([f.dataSource ?? null, f.entity]);
-  for (const f of fields) {
-    const known = schemas.get(table(f)) ?? new Set();
-    schemas.set(table(f), known.add(schemaOf(f)));
-  }
+export function identify(fields: readonly Place[]): string[] {
+  /** Tables that a named schema has. */
+  const taken = new Set(fields.filter(schemaOf).map((f) => from(f, f.entity)));
   return fields.map((f) => {
-    const schema = schemaOf(f) ?? ((schemas.get(table(f))?.size ?? 0) > 1 ? 'public' : undefined);
+    const schema = schemaOf(f) ?? (taken.has(from(f, f.entity)) ? 'public' : undefined);
     return from(f, schema === undefined ? short(f) : `${schema}.${short(f)}`);
   });
 }
 
 /** Every way to write one field, from the full id to `table.column`. */
 function namesOf(f: FieldIdentity): string[] {
-  const full = `${schemaOf(f) ?? 'public'}.${short(f)}`;
-  const declared = f.schema === undefined ? [] : [`${f.schema}.${short(f)}`];
-  const names = [full, ...declared, short(f)];
+  const schemas = [schemaOf(f) ?? 'public', f.schema ?? 'public'];
+  const names = [short(f), ...schemas.map((s) => `${s}.${short(f)}`)];
   return [f.id, ...names, ...names.map((n) => from(f, n))];
 }
 
@@ -65,8 +60,7 @@ export function fieldFinder<T extends FieldIdentity>(
   for (const f of fields) {
     for (const name of namesOf(f)) {
       const found = byName.get(name) ?? new Map<string, T>();
-      if (!found.has(identityKey(f))) found.set(identityKey(f), f);
-      byName.set(name, found);
+      byName.set(name, found.set(identityKey(f), f));
     }
   }
   return (written) => [...(byName.get(written)?.values() ?? [])];
@@ -88,9 +82,9 @@ export function ambiguousText({ where, id, candidates }: AmbiguousId): string {
 }
 
 /** The entries of a map, joined with the fields of the code. */
-export function matchMap<T extends FieldIdentity>(
+export function matchMap(
   map: DataMap,
-  fields: readonly T[],
+  fields: readonly FieldIdentity[],
 ): { entryOf: Map<string, DataMapField>; gone: DataMapField[]; ambiguous: AmbiguousId[] } {
   const entryOf = new Map<string, DataMapField>();
   const gone: DataMapField[] = [];

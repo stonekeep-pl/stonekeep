@@ -151,7 +151,7 @@ describe('old entries and decisions', () => {
     expect(result.ambiguous).toEqual([
       { where: 'map', id: 'users.email', candidates: ['auth.users.email', 'app.users.email'] },
     ]);
-    expect(ambiguousText(result.ambiguous[0]!)).toContain('pasuje do kilku pól');
+    expect(result.ambiguous.map(ambiguousText).join()).toContain('pasuje do kilku pól');
   });
 
   it('also when one of the two is not personal, or is hidden by a marker', () => {

@@ -124,7 +124,7 @@ export function describeDefinitions(all: readonly Definition[]): string | undefi
     `Table "${first.name}" is defined ${all.length} times (${some(files)}). The fields of all definitions are kept. ` +
     (differ.length > 0 ? `They differ: ${some(differ)}. ` : '') +
     (several
-      ? 'The data map has one entry per table and field, so it cannot tell the projects apart: scan each project folder on its own, or name them under "sources" in stonekeep.config.json'
+      ? 'The data map has one entry per table and field, so it cannot tell the projects apart: scan each project folder on its own, or name them under "sources" in the config'
       : again
         ? 'It is created again without DROP TABLE, which a database refuses, so the first definition may be the real one. If the old one is gone, add DROP TABLE or list its file under "exclude"; if these are two databases, give each its own folder'
         : apart

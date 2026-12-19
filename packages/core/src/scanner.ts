@@ -248,10 +248,7 @@ export function collectSchemaFields(config: ResolvedConfig): {
   const load = (path: string): string | undefined => peek(path);
   for (const f of schemaDocs)
     safely(f.path, () => parseSchemaDocument(f, report, { load, skipped }));
-  for (const f of fields) {
-    const name = sourceOf(f.location.file);
-    if (name !== undefined) f.dataSource = name;
-  }
+  for (const f of fields) f.dataSource = sourceOf(f.location.file);
   return { fields, filesScanned, warnings, incomplete, notChecked };
 }
 
@@ -305,8 +302,7 @@ function nearby(
 }
 
 /** `auth.users` says nothing about `app.users`. */
-const tableKey = (f: SchemaField): string =>
-  identityKey({ entity: f.entity, field: '', schema: f.schema, dataSource: f.dataSource });
+const tableKey = (f: SchemaField): string => identityKey({ ...f, field: '' });
 
 const typeOf = (f: SchemaField): string | undefined => f.nativeType ?? f.rawType;
 const tableOf = (f: SchemaField): { entity: string; table: string | undefined } => ({
@@ -391,8 +387,8 @@ const placeOf = (
 ): Pick<DataMapField, 'entity' | 'field' | 'schema' | 'dataSource'> => ({
   entity: f.entity,
   field: f.field,
-  ...(f.schema !== undefined ? { schema: f.schema } : {}),
-  ...(f.dataSource !== undefined ? { dataSource: f.dataSource } : {}),
+  schema: f.schema,
+  dataSource: f.dataSource,
 });
 
 /** A decision counts for the one field it can mean. The full id is stronger than a short name. */

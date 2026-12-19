@@ -89,8 +89,8 @@ export function planMigration(input: MigrationInput): MigrationPlan {
     return {
       ...entry,
       id,
-      ...(schema !== undefined ? { schema } : {}),
-      ...(dataSource !== undefined ? { dataSource } : {}),
+      schema,
+      dataSource,
     };
   });
   // An entry without a field stays: `check` names it, and `scan` is what clears the map.

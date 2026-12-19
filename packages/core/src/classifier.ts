@@ -58,16 +58,8 @@ const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 const is = (word: NameWord, role: string): boolean => word.concepts.includes(role);
 
 const KINDS = ['animal', 'thing', 'company', 'person'] as const;
-function kindOf(
-  word: NameWord,
-): { kind: EntityKind; polish: boolean; animal: boolean } | undefined {
-  for (const role of KINDS) {
-    const animal = role === 'animal';
-    const kind = animal ? 'thing' : role;
-    if (is(word, `@${role}.pl`)) return { kind, polish: true, animal };
-    if (is(word, `@${role}.en`)) return { kind, polish: false, animal };
-  }
-  return undefined;
+function kindOf(word: NameWord): (typeof KINDS)[number] | undefined {
+  return KINDS.find((kind) => is(word, `@${kind}.pl`) || is(word, `@${kind}.en`));
 }
 
 /**
@@ -107,20 +99,20 @@ function judgeEntity(
   const words = entityWords(entity, ruleSet);
   if (words.some((w) => is(w, '@catalog'))) return 'catalog';
   const kinds = words.map(kindOf);
-  const polish = kinds.some((k) => k?.polish === true);
+  const polish = words.some(isPolish);
   const order = polish ? words.map((_, i) => i) : words.map((_, i) => words.length - 1 - i);
   for (const i of order) {
     const word = words[i];
     const kind = kinds[i];
     // `psy.imie`, `pets.birth_date`: every such field describes the animal
-    if (kind) return kind.animal ? 'catalog' : kind.kind;
+    if (kind) return kind === 'animal' ? 'catalog' : kind;
     if (word && !is(word, '@carrier')) break;
   }
   const name = normalizeName(entity);
   const hints = ruleSet.entityHints;
   if (hints?.nonPerson.some((re) => re.test(name))) return 'thing';
   if (hints?.person.some((re) => re.test(name))) return 'person';
-  if (kinds.some((k) => k?.kind === 'person')) return 'unknown';
+  if (kinds.includes('person')) return 'unknown';
   if (people === false && isDictionary(entity, ruleSet)) return 'catalog';
   return words.some((w) => is(w, '@about')) ? 'about' : 'unknown';
 }
@@ -203,13 +195,14 @@ function assign(
   return undefined;
 }
 
-const isPersonWord = (w: NameWord): boolean => kindOf(w)?.kind === 'person';
+const isPolish = (w?: NameWord): boolean => w?.concepts.some((c) => c.endsWith('.pl')) === true;
+const isPersonWord = (w: NameWord): boolean => kindOf(w) === 'person';
 const isEmptyWord = (w: NameWord): boolean => is(w, '@filler') || /^\d+$/.test(w.text);
 
 /** Is the matched word the one the column is named after, and not its owner? */
 function isHead(words: readonly NameWord[], covered: ReadonlySet<number>): boolean {
   const meant = words.map((w, i) => ({ w, i })).filter(({ w }) => !isEmptyWord(w));
-  const polish = [...covered].some((i) => words[i]?.concepts.some((c) => c.endsWith('.pl')));
+  const polish = [...covered].some((i) => isPolish(words[i]));
   const head = polish ? meant[0] : meant[meant.length - 1];
   return head !== undefined && covered.has(head.i);
 }
@@ -236,10 +229,10 @@ function weigh(
     if (i === 0 && is(word, '@question')) minus += Math.abs(rule.typeAdjustments.boolean ?? DOUBT);
     if (is(word, '@technical')) doubts.add('technical');
     if (is(word, 'id')) doubts.add('reference');
-    const kind = kindOf(word)?.kind;
+    const kind = kindOf(word);
     if (kind === 'person') aboutPerson = true;
-    else if (kind === 'thing' && !anyOwner) doubts.add('thing');
     else if (kind === 'company' && !anyOwner) company = true;
+    else if (kind && !anyOwner) doubts.add('thing');
   }
   if (company && !aboutPerson) doubts.add('company');
   if ([...doubts].some((d) => rule.doubts.has(d))) return undefined;
