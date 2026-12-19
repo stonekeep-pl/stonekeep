@@ -1,0 +1,62 @@
+{
+  "kind": "stonekeep-ankieta-pakiet",
+  "version": 1,
+  "generatedAt": "2026-12-17",
+  "stonekeepVersion": "0.9.0",
+  "title": "Ankieta bezpieczeństwa dostawcy",
+  "customer": "Hurtownia Bałtyk Sp. z o.o. (przykład)",
+  "questions": 20,
+  "counts": {
+    "potwierdzone": 3,
+    "częściowo": 2,
+    "brak dowodu": 9,
+    "wymaga przeglądu": 6
+  },
+  "files": [
+    {
+      "path": "PODSUMOWANIE.md",
+      "bytes": 19878,
+      "sha256": "996eedd3bdc35494bdc6b1aa5a7f04c277220c013d4e7a252e0587b178e64b87"
+    },
+    {
+      "path": "ankieta.csv",
+      "bytes": 8817,
+      "sha256": "e4fdc4c2a0e4af776774c1adb4e9588e6aae3808664ff5ca937ca36b7cedb0ec"
+    },
+    {
+      "path": "ankieta.xlsx",
+      "bytes": 9068,
+      "sha256": "2222a0edd9e2a5ef8f22d5baad31a545f18ff3bec269e5fa1571121aaf8c54db"
+    },
+    {
+      "path": "dowody.csv",
+      "bytes": 3894,
+      "sha256": "2de2442b6187f2de874863df38b75023140f603c22c4e1fd4237af6e40951aed"
+    },
+    {
+      "path": "dowody/E-004-reguly.yaml",
+      "bytes": 2542,
+      "sha256": "be9e691149525e4248f2d643e97d487c7025feeb39391a7b46b28638529c33d0"
+    },
+    {
+      "path": "dowody/E-006-procedura-kopii-zapasowych.md",
+      "bytes": 488,
+      "sha256": "dd4a66c5d60d7c7494d414961d1f5f552c6b1ab7c4f03fb551e1d4e19935f6a6"
+    },
+    {
+      "path": "dowody/E-007-protokol-odtworzenia-z-kopii.md",
+      "bytes": 470,
+      "sha256": "3fe30bd01dea50a9cc50039e27679bd3edd4faabfcac65712b7b3fdf572a5e45"
+    },
+    {
+      "path": "dowody/E-008-stonekeep-datamap.json",
+      "bytes": 2630,
+      "sha256": "6814655160c422055859c5577035f829bbe2eb8634381adacf0b1e34b295cdf6"
+    },
+    {
+      "path": "dowody/E-010-stonekeep.policy.yaml",
+      "bytes": 1198,
+      "sha256": "9c0032a19e3c286291c25275f2d4c3d6c1f891397dc1ff7a459c2642f8094ed1"
+    }
+  ]
+}

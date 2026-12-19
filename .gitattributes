@@ -2,3 +2,6 @@
 # The report manifest lists checksums of these files, so git must not change line ends
 packages/site/przyklad/raport/** -text
 examples/sklep-wisla/raporty/** -text
+# The handover package of the supplier questionnaire lists checksums of these files (CRLF in CSV is part of them)
+examples/ankieta-dostawcy/wynik/** -text
+examples/ankieta-dostawcy/projekt/ankieta/*.csv -text

@@ -29,3 +29,4 @@ packages/site/test/makieta
 # tests read these bytes, and the next transfer would overwrite a reformat
 packages/site
 examples/sklep-wisla/raporty/
+examples/ankieta-dostawcy/wynik

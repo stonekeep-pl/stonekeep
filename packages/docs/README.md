@@ -11,6 +11,7 @@
 - [Informacja a mapa danych (PL)](przejrzystosc.md): `stonekeep przejrzystosc`, powiązania, wersje informacji, kolejka rozbieżności, zaległe przeglądy
 - [Podpis raportu (PL)](podpis-raportu.md): `stonekeep report keygen`, `sign`, `verify --public-key`, czego podpis nie dowodzi
 - [WooCommerce (PL)](woocommerce.md): lokalny raport ze sklepu, tylko odczyt, wersja nieprzetestowana
+- [Ankiety klientów i dostawców (PL)](ankiety.md): `stonekeep ankieta`, dowody z terminem, luki, pakiet z sumami SHA-256
 - [Kopie zamówienia (PL)](zamowienia.md): sklep, Base i Allegro dla jednego numeru zamówienia
 - [Wznowienie po awarii (PL)](wznowienie.md): prototyp, niepodłączony do polecenia `delete`
 - [Porady, dokumenty i źródła prawa (PL)](prawo.md): `stonekeep porady`, `stonekeep dokumenty`, linki do RODO i UODO
