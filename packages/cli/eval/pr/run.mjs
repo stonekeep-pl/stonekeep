@@ -2,7 +2,10 @@
  * How often does `stonekeep pr` stop a change that is fine, and how often does it miss one that is
  * not? Runs the built command on real git commits of an invented project:
  *
- *   pnpm build && node packages/cli/eval/pr/run.mjs [--part dev|heldout] [--only <text>] [--shard 1/2] [--json <file>]
+ *   pnpm build && node packages/cli/eval/pr/run.mjs [--part dev|heldout|heldout2] [--only <text>] [--shard 1/2] [--json <file>]
+ *
+ * `dev` and `heldout` are known by now and guard against regressions. `heldout2` asks another question:
+ * see `cases-heldout-2.mjs`.
  *
  * Exit code 1: a safe change was stopped, or the set itself is wrong. Missed violations are listed
  * and do not fail the run: several of them are written down because they are known to be missed.
@@ -16,10 +19,12 @@ import { parseArgs } from 'node:util';
 import { main } from '../../dist/index.js';
 import * as dev from './cases-dev.mjs';
 import * as heldout from './cases-heldout.mjs';
+import * as heldout2 from './cases-heldout-2.mjs';
 import { BASE } from './project.mjs';
 
 const say = (text) => process.stdout.write(`${text}\n`);
-const PARTS = { dev, heldout };
+const PARTS = { dev, heldout, heldout2 };
+const RULES = 'stonekeep.change-policy.yaml';
 
 /** All cases with the part they belong to. A family is in one part only. */
 export function allCases() {
@@ -81,7 +86,18 @@ export function project(dir) {
 /** A whole object may be reported as `orders.*` or by its only personal field: both are right. */
 const fields = (f) => (f === 'orders.*' ? [f, 'orders.adres_dostawy'] : [f]);
 
-/** A violation counts as found when the check stops for this field and this reason, not for another. */
+const stops = (c, items) =>
+  c.expect.field !== undefined &&
+  fields(c.expect.field).some((f) => items.includes(`block ${c.expect.kind} ${f}`));
+
+/** Where the program cannot look, it has to ask a person about this very file. */
+const asksAbout = (c, review) =>
+  c.expect.file !== undefined &&
+  review.items.some(
+    (i) => i.kind === c.expect.kind && i.decision !== 'show' && i.location?.file === c.expect.file,
+  );
+
+/** A violation counts as found when the check names this place and this reason, not another. */
 function judge(c, code, review) {
   const items = review.items.map((i) => `${i.decision} ${i.kind} ${i.fieldId}`);
   return {
@@ -93,22 +109,27 @@ function judge(c, code, review) {
     items,
     gaps: review.gaps,
     review: review.decision === 'review',
-    found:
-      !c.safe &&
-      code === 1 &&
-      fields(c.expect.field).some((f) => items.includes(`block ${c.expect.kind} ${f}`)),
+    found: !c.safe && (asksAbout(c, review) || (code === 1 && stops(c, items))),
+    // the program has not seen what happens there, so this is not a detection
+    onlyAsked: !c.safe && asksAbout(c, review),
     ...(c.known && { known: c.known }),
   };
 }
 
-export async function evaluate({ part, only, shard = '1/1', log = () => {} } = {}) {
+export async function evaluate(options = {}) {
+  const parts = options.part ? [options.part] : Object.keys(PARTS);
+  const results = [];
+  // each part has its own rules in the first commit
+  for (const part of parts) results.push(...(await evaluatePart({ ...options, part })));
+  return results;
+}
+
+async function evaluatePart({ part, only, shard = '1/1', log = () => {} }) {
   const [nth, of] = shard.split('/').map(Number);
   if (!(nth >= 1 && nth <= of)) throw new Error('--shard needs a form like 1/2');
   const cases = allCases().filter(
     (c, i) =>
-      i % of === nth - 1 &&
-      (!part || c.part === part) &&
-      (!only || `${c.family} ${c.name}`.includes(only)),
+      i % of === nth - 1 && c.part === part && (!only || `${c.family} ${c.name}`.includes(only)),
   );
   const dir = mkdtempSync(join(tmpdir(), 'stonekeep-pr-eval-'));
   const git = (...args) =>
@@ -133,6 +154,8 @@ export async function evaluate({ part, only, shard = '1/1', log = () => {} } = {
     git('config', 'core.autocrlf', 'false');
     const p = project(dir);
     for (const [f, text] of Object.entries(BASE)) p.add(f, text);
+    const { rules } = PARTS[part];
+    if (rules) p.change(RULES, rules);
     const first = await run('scan');
     if (first.code !== 0) throw new Error(first.err);
     git('add', '-A');
@@ -167,6 +190,7 @@ export function summary(results) {
     falseBlocks: safe.filter((r) => r.code !== 0),
     reviewAsked: safe.filter((r) => r.code === 0 && r.review).length,
     violating: bad.length,
+    onlyAsked: bad.filter((r) => r.found && r.onlyAsked).length,
     missed: bad.filter((r) => !r.found),
   };
 }
@@ -190,7 +214,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     );
     for (const r of s.falseBlocks)
       say(`  FALSE BLOCK ${r.family} / ${r.name}: ${[...r.items, ...r.gaps].join('; ')}`);
-    say(`${part}: violating ${s.violating}, missed ${s.missed.length}`);
+    say(
+      `${part}: violating ${s.violating}, stopped ${s.violating - s.missed.length - s.onlyAsked}, a person asked ${s.onlyAsked}, missed ${s.missed.length}`,
+    );
     for (const r of s.missed)
       say(
         `  missed ${r.family} / ${r.name}${r.known ? ` (known: ${r.known})` : ''}: ${r.items.join('; ') || 'nothing found'}`,

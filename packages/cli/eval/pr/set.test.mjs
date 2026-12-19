@@ -4,15 +4,20 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { rules } from './cases-heldout-2.mjs';
 import { BASE } from './project.mjs';
 import { allCases, project, summary } from './run.mjs';
 
-test('100 different safe changes and 40 violations, no family in both parts', () => {
+test('100 and 40 safe changes, 40 and 22 violations, no family in two parts', () => {
   const all = allCases(); // throws for a repeated case, a shared family or a missing expectation
   const count = (part, safe) => all.filter((c) => c.part === part && c.safe === safe).length;
   assert.deepEqual(
-    [count('dev', true), count('heldout', true), count('dev', false), count('heldout', false)],
-    [60, 40, 24, 16],
+    ['dev', 'heldout', 'heldout2'].map((part) => [count(part, true), count(part, false)]),
+    [
+      [60, 24],
+      [40, 16],
+      [40, 22],
+    ],
   );
 });
 
@@ -22,8 +27,12 @@ test('the count does not hide a false block or a miss', () => {
     { safe: true, code: 1, review: false },
     { safe: false, code: 1, found: false },
     { safe: false, code: 1, found: true },
+    { safe: false, code: 0, found: true, onlyAsked: true },
   ]);
-  assert.deepEqual([s.falseBlocks.length, s.reviewAsked, s.missed.length], [1, 1, 1]);
+  assert.deepEqual(
+    [s.falseBlocks.length, s.reviewAsked, s.missed.length, s.onlyAsked],
+    [1, 1, 1, 1],
+  );
 });
 
 test('every edit fits the base project and changes it', () => {
@@ -31,6 +40,10 @@ test('every edit fits the base project and changes it', () => {
   try {
     const p = project(join(dir, 'a'));
     for (const [f, text] of Object.entries(BASE)) p.add(f, text);
+    assert.notEqual(
+      rules(BASE['stonekeep.change-policy.yaml']),
+      BASE['stonekeep.change-policy.yaml'],
+    );
     for (const c of allCases()) {
       cpSync(join(dir, 'a'), join(dir, 'b'), { recursive: true });
       assert.doesNotThrow(() => c.edit(project(join(dir, 'b'))), `${c.family} / ${c.name}`);

@@ -53,7 +53,14 @@ import {
   parseRulesFile,
   ruleSchema,
 } from './rules.js';
-import { classifyFields, collectSchemaFields, decodeSource, fieldId, scan } from './scanner.js';
+import {
+  MAX_FILE_BYTES,
+  classifyFields,
+  collectSchemaFields,
+  decodeSource,
+  fieldId,
+  scan,
+} from './scanner.js';
 import { compareStrings } from './text.js';
 import type { DataMap, DataMapField, SchemaField } from './types.js';
 
@@ -907,13 +914,82 @@ export function readFileAt(rootDir: string, ref: string, path: string): string |
   return readFile(repo.at(repo.root), path, (text) => text, []);
 }
 
-/** Same limit as for a file of the working tree: larger ones are not analysed there either. */
-const MAX_COPIED_BYTES = 2 * 1024 * 1024;
+/** One file that differs between a commit and the working tree. */
+export interface ChangedFile {
+  /** In the project, with `/`. */
+  path: string;
+  /** Where the same bytes were before: the file was only moved. */
+  movedFrom?: string | undefined;
+  deleted: boolean;
+  /** As git has it: `100644`, `120000` a link, `160000` another repository. */
+  mode: string;
+}
+
+/**
+ * What changed since a commit, with files that are not committed yet. `outside` lists the paths in
+ * the repository that are not in this project: they can belong to another client.
+ */
+export function changedFiles(
+  rootDir: string,
+  commit: string,
+): { inside: ChangedFile[]; outside: string[] } {
+  const { root, repository } = openRepository(rootDir);
+  if (!COMMIT_ID.test(commit)) throw refNotFound(root, commit);
+  const raw = git(repository, [
+    'diff',
+    '--raw',
+    '-z',
+    '--no-abbrev',
+    '-M100%',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--no-color',
+    '--ignore-submodules=dirty',
+    commit,
+    '--',
+  ]);
+  if (failed(raw)) throw unreadable(commit, raw.stderr);
+  const added = git(repository, ['ls-files', '--others', '--exclude-standard', '-z']);
+  if (failed(added)) throw unreadable(commit, added.stderr);
+  const prefix = toPosix(relative(repository, root));
+  const inProject = (path: string): string | undefined =>
+    prefix === ''
+      ? path
+      : path.startsWith(`${prefix}/`)
+        ? path.slice(prefix.length + 1)
+        : undefined;
+  const inside: ChangedFile[] = [];
+  const outside: string[] = [];
+  const note = (path: string, file: Omit<ChangedFile, 'path'>): void => {
+    const own = inProject(path);
+    if (own === undefined) outside.push(path);
+    else inside.push({ path: own, ...file });
+  };
+  const parts = raw.toString('utf8').split('\0');
+  for (let i = 0; i + 1 < parts.length; i++) {
+    const m = /^:\d{6} (\d{6}) [0-9a-f]+ [0-9a-f]+ ([A-Z])/.exec(parts[i] ?? '');
+    if (!m) throw unreadable(commit, 'unknown answer of git diff');
+    const [, mode = '', status = ''] = m;
+    const first = parts[++i] ?? '';
+    if (status !== 'R' && status !== 'C') {
+      note(first, { deleted: status === 'D', mode });
+      continue;
+    }
+    const to = parts[++i] ?? '';
+    // from another project: there its content was new to nobody, here it is
+    const from = inProject(first);
+    note(to, { deleted: false, mode, ...(from !== undefined && { movedFrom: from }) });
+  }
+  for (const path of added.toString('utf8').split('\0'))
+    if (path !== '') note(path, { deleted: false, mode: '100644' });
+  return { inside, outside };
+}
 
 /**
  * Copies files of one commit to an empty directory, so that an analysis which needs a directory can
  * read the earlier version. Only blobs are read: nothing is checked out, no filter or hook runs and
- * the repository does not change. Returns the project paths that were copied.
+ * the repository does not change. Files too large for the analysis of the working tree are left out
+ * here too. Returns the project paths that were copied.
  */
 export function copyBaseFiles(
   rootDir: string,
@@ -933,8 +1009,7 @@ export function copyBaseFiles(
     const inside =
       prefix === '' ? m[3] : m[3].startsWith(`${prefix}/`) ? m[3].slice(prefix.length + 1) : '';
     if (inside === '' || inside.split('/').includes('..') || !wanted(inside)) continue;
-    if (Number(m[2]) <= MAX_COPIED_BYTES)
-      files.push({ path: inside, id: m[1], size: Number(m[2]) });
+    if (Number(m[2]) <= MAX_FILE_BYTES) files.push({ path: inside, id: m[1], size: Number(m[2]) });
   }
   if (files.length === 0) return [];
   const blobs = git(repository, ['cat-file', '--batch'], files.map((f) => `${f.id}\n`).join(''));

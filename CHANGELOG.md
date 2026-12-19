@@ -164,6 +164,9 @@
   `stonekeep.change-policy.yaml`: show, require a review, block. Exceptions need an owner, a reason, one
   recipient and a last day. The rules of the base branch and those in the change both count, so a pull
   request cannot silence the check. Text, Markdown, JSON, SARIF, GitHub and GitLab output.
+  It names every changed file that it did not read, with the reason, and the headline of a passing result
+  says so. It asks where a new or changed network call goes when the settings do not describe it. The rules
+  `unread-file` and `unknown-recipient` decide what follows.
 - **`stonekeep wydanie`** (alias `release`) writes a short Polish report of a release for the client, without
   paths or technical names, and a separate folder for the engineers. `--previous` says what was settled.
 - `stonekeep.policy.yaml` takes `retention` and `noticeReview`, and "nie ustalono" as an answer that keeps
