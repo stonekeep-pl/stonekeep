@@ -18,6 +18,7 @@ export default tseslint.config(
       'packages/core/eval/flows/dev/**', // measured code, read as text
       'packages/core/eval/flows/control-*/**',
       'packages/site/artboard/**', // sketches of the redesign, not part of the build
+      'examples/sklep-wisla/wydania/**', // code of the invented shop: input of the example, not ours
     ],
   },
   js.configs.recommended,

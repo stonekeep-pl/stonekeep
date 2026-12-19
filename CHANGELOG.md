@@ -4,6 +4,8 @@
 
 ### Breaking or visible changes
 
+- **SQL columns named `key`, `index`, `period`, `exclude`, `fulltext` or `spatial`** without quotes were
+  taken for an index line and left out without a word. They are read now, so a scan can show new fields.
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
   in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
   today still comes first; the date enters after publication in the Official Journal.
@@ -157,6 +159,19 @@
 
 ### New
 
+- **`stonekeep pr --base <ref>`** (alias `zmiany`) judges what a change does to personal data: new fields,
+  recipients, transfers to AI, removed masking, retention. The client sets the rules in
+  `stonekeep.change-policy.yaml`: show, require a review, block. Exceptions need an owner, a reason, one
+  recipient and a last day. The rules of the base branch and those in the change both count, so a pull
+  request cannot silence the check. Text, Markdown, JSON, SARIF, GitHub and GitLab output.
+  It names every changed file that it did not read, with the reason, and the headline of a passing result
+  says so. It asks where a new or changed network call goes when the settings do not describe it. The rules
+  `unread-file` and `unknown-recipient` decide what follows.
+- **`stonekeep wydanie`** (alias `release`) writes a short Polish report of a release for the client, without
+  paths or technical names, and a separate folder for the engineers. `--previous` says what was settled.
+- `stonekeep.policy.yaml` takes `retention` and `noticeReview`, and "nie ustalono" as an answer that keeps
+  the question open. Version 0.9 refuses these two keys.
+- `check --base` says when a version was compared with itself.
 - `init`, the report of a change (`report create --base`) and the page podglad.html show the open questions of
   the scan (`toCheck`) and the places that were not read (`notChecked`) apart from what was found. They block
   nothing.

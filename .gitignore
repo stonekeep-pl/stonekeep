@@ -15,3 +15,6 @@ packages/server/ui/
 
 # demo video recordings
 packages/site/demo-video/out/
+
+# output of examples/sklep-wisla/wydania.mjs
+wynik-wydania/

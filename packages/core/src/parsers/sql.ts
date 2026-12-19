@@ -103,21 +103,35 @@ const CHANGE_COLUMN = new RegExp(
 const RENAME_TABLE = new RegExp(String.raw`^rename\s+to\s+(${QNAME})`, 'iu');
 const COLUMN_DEF = new RegExp(String.raw`^(${IDENT})(?:\s+([\s\S]*))?$`, 'u');
 
-/** Unquoted leading keywords that start a table constraint rather than a column. */
-const CONSTRAINT_KEYWORDS = new Set([
-  'constraint',
-  'primary',
-  'foreign',
-  'unique',
-  'check',
-  'key',
-  'index',
-  'fulltext',
-  'spatial',
-  'exclude',
-  'like',
-  'period',
-]);
+/** Reserved words: unquoted at the start of a line they always begin a table constraint. */
+const CONSTRAINT_WORDS = new Set(['constraint', 'primary', 'foreign', 'unique', 'check', 'like']);
+/** Words that begin an index or a constraint, and are also legal column names (PostgreSQL, SQLite). */
+const INDEX_WORDS = new Set(['key', 'index', 'fulltext', 'spatial', 'exclude']);
+/**
+ * What follows such a word when it begins an index: an optional name and a list of columns.
+ * `varchar(10)`, `varchar(max)`, `enum('a')` and `geometry(Point)` look like one and are types.
+ */
+const INDEX_REST = new RegExp(
+  String.raw`^(?:(?:key|index)\b\s*)?(?!(?:geometry|geography|nullable|lowcardinality|array)\s*\()(?:${IDENT}(?:\s+|(?=\()))?(?:(?:using\s+\w+|unique|clustered|nonclustered|columnstore)\s*)*\(\s*(?!\d|'|max\s*\))`,
+  'iu',
+);
+/** Is this line of a table an index or a constraint, not a column? `name` as written, `rest` behind it. */
+function isConstraint(name: string, rest = ''): boolean {
+  if (isQuoted(name)) return false;
+  const word = name.toLowerCase();
+  if (word === 'period') return /^for\b/i.test(rest);
+  return CONSTRAINT_WORDS.has(word) || (INDEX_WORDS.has(word) && INDEX_REST.test(rest));
+}
+/** `DROP KEY k` names an index. `DROP COLUMN key` and `DROP key` name a column. */
+function dropsConstraint(name: string, action: string): boolean {
+  if (isQuoted(name) || /^drop\s+column\b/i.test(action)) return false;
+  const word = name.toLowerCase();
+  const rest = action.slice(action.toLowerCase().indexOf(word) + word.length).trim();
+  return (
+    CONSTRAINT_WORDS.has(word) ||
+    ((INDEX_WORDS.has(word) || word === 'period') && !/^(?:cascade|restrict)?$/i.test(rest))
+  );
+}
 
 const TYPE_TERMINATOR =
   /\s+(?:not\b|null\b|default\b|primary\b|references\b|unique\b|check\b|constraint\b|collate\b|generated\b|auto_increment\b|autoincrement\b|comment\b|on\b|identity\b|as\b|invisible\b|encoding\b|masked\b|encrypted\b|sparse\b|virtual\b|stored\b|after\b|first\b)/i;
@@ -448,7 +462,7 @@ export function parseSql(
           );
           continue;
         }
-        if (!isQuoted(def[1]) && CONSTRAINT_KEYWORDS.has(def[1].toLowerCase())) continue;
+        if (isConstraint(def[1], def[2])) continue;
         addColumn(table, def[1], def[2], item.offset);
       }
     };
@@ -733,7 +747,7 @@ export function parseSql(
           }
           const add = ADD_COLUMN.exec(action.text);
           if (add?.[1] !== undefined) {
-            if (!isQuoted(add[1]) && CONSTRAINT_KEYWORDS.has(add[1].toLowerCase())) continue;
+            if (isConstraint(add[1], add[2])) continue;
             verb = 'add';
             addColumn(receiver(), add[1], add[2], action.offset);
             continue;
@@ -767,7 +781,7 @@ export function parseSql(
           }
           const drop = DROP_COLUMN.exec(action.text);
           if (drop?.[1] !== undefined) {
-            if (!isQuoted(drop[1]) && CONSTRAINT_KEYWORDS.has(drop[1].toLowerCase())) continue;
+            if (dropsConstraint(drop[1], action.text)) continue;
             leaveAlone(name, place, scope);
             verb = 'drop';
             for (const table of targets) table.columns.delete(unquote(drop[1]).toLowerCase());

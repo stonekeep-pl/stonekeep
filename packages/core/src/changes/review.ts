@@ -1,0 +1,690 @@
+/**
+ * Compares two revisions and lets the rules of the client judge each change. Pure: no files, no
+ * clock, no network.
+ *
+ * Whose rules. A pull request must not be able to silence the check it is judged by, so every change
+ * is judged twice: by the rules accepted on the base branch and by the rules in the pull request. The
+ * stricter verdict counts and both are in the result. An exception added in the pull request is
+ * therefore no help before it is merged, and one that is withdrawn stops at once.
+ *
+ * What is old. A path or a recipient that the base already had is history: it is counted, a broken
+ * rule is listed, and it does not block. One case does: an exception that was accepted until a day
+ * and the day is over. Renewing it is possible in a pull request that changes nothing else.
+ */
+import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
+import { compareStrings } from '../text.js';
+import type { DataMapField, Location } from '../types.js';
+import { fileSubject } from './policy-file.js';
+import type { NetworkCall } from './network.js';
+import type { UnreadFile } from './unread.js';
+import { merge, recipientKey, transferId, unmerge, weakest } from './transfers.js';
+import {
+  DECISIONS,
+  stricter,
+  type ChangeItem,
+  type ChangeKind,
+  type ChangePolicy,
+  type ChangeReview,
+  type Decision,
+  type PolicyRef,
+  type Scope,
+  type Transfer,
+  type Unchecked,
+  type Verdict,
+} from './types.js';
+import { verdictOf, type Subject } from './verdict.js';
+
+/** How long one table or column of the retention rules is kept, as a digest by rule id. */
+export interface RetentionState {
+  /** Rule id -> what it says (a digest) and the columns it is about. */
+  rules: Readonly<Record<string, { digest: string; columns: readonly string[] }>>;
+  file: string;
+}
+
+export interface ChangeSide {
+  snapshot: ReviewSnapshot;
+  /** Declared recipients and paths in the code, all in one list. */
+  transfers: readonly Transfer[];
+  retention?: RetentionState | undefined;
+}
+
+export interface LoadedChangePolicy {
+  policy: ChangePolicy;
+  ref: PolicyRef;
+}
+
+export interface ReviewChangesInput {
+  scope: Scope;
+  comparedWith: { label: string; commit?: string | undefined };
+  base: ChangeSide;
+  head: ChangeSide;
+  /** Result of the older review of map and `stonekeep.policy.yaml`. Its blocking rules stay in force. */
+  findings: ReviewResult;
+  /** Fields in the schema that the committed map does not have. */
+  unmapped?: readonly DataMapField[] | undefined;
+  /** Rules on the base branch today. */
+  accepted?: LoadedChangePolicy | undefined;
+  /** Rules after the merge of this change. */
+  proposed?: LoadedChangePolicy | undefined;
+  unchecked?: readonly Unchecked[] | undefined;
+  /** Files of this change that nothing has read. */
+  unread?: readonly UnreadFile[] | undefined;
+  /** New or changed calls to the network that the settings do not describe. */
+  network?: readonly NetworkCall[] | undefined;
+  /** Field id -> why the scanner took it for personal data. */
+  recognised?: Readonly<Record<string, string>> | undefined;
+  /** Reasons why this comparison is not complete. */
+  gaps?: readonly string[] | undefined;
+  notes?: readonly string[] | undefined;
+  today: string;
+}
+
+type Raw = Subject &
+  Pick<ChangeItem, 'origin' | 'location' | 'before' | 'after' | 'unread' | 'via'> & {
+    /** The older check already blocks this. */
+    blockedBy?: string | undefined;
+    /** Judged already: a change of the rules themselves. */
+    fixed?: Decision | undefined;
+  };
+
+const EXPLAINED: ReadonlySet<ChangeKind> = new Set([
+  'unmapped-field',
+  'new-field',
+  'new-field-decided',
+]);
+
+export const CHANGE_REVIEW_POLICY_FILE = 'stonekeep.change-policy.yaml';
+
+export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
+  const { base, head, accepted, proposed, today } = input;
+  const ai = new Set(
+    [accepted, proposed].flatMap((p) => p?.policy.aiRecipients ?? []).map(recipientKey),
+  );
+  const isAi = (t: Transfer): boolean => t.ai === true || ai.has(recipientKey(t.recipient));
+  const fieldsBefore = byId(base.snapshot.map.fields);
+  const fieldsNow = byId(head.snapshot.map.fields);
+  const categoriesOf = (id: string): string[] | undefined =>
+    id.endsWith('.*')
+      ? [
+          ...new Set(
+            [...fieldsNow.values()]
+              .filter((f) => f.id.startsWith(id.slice(0, -1)))
+              .map((f) => f.category),
+          ),
+        ]
+      : undefined;
+
+  const judge = (raw: Raw): ChangeItem => {
+    const categories = raw.categories ?? categoriesOf(raw.fieldId);
+    const subject: Subject = { ...raw, ...(categories && { categories }) };
+    const one = (policy: ChangePolicy | undefined): Verdict => {
+      if (raw.fixed !== undefined) return { decision: raw.fixed, because: raw.kind };
+      const v = verdictOf(subject, policy, today);
+      return raw.blockedBy === undefined || v.decision === 'block'
+        ? v
+        : { decision: 'block', because: raw.blockedBy };
+    };
+    const was = one(accepted?.policy);
+    const will = one(proposed?.policy);
+    const worse = stricter(was.decision, will.decision) === was.decision ? was : will;
+    return {
+      kind: raw.kind,
+      origin: raw.origin,
+      fieldId: raw.fieldId,
+      category: raw.category,
+      sink: raw.sink,
+      ai: raw.ai,
+      recipient: raw.recipient,
+      location: raw.location,
+      before: raw.before,
+      after: raw.after,
+      certain: raw.certain,
+      unread: raw.unread,
+      via: raw.via,
+      recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
+      id: itemId(raw),
+      decision: worse.decision,
+      because: worse.because,
+      accepted: was,
+      proposed: will,
+    };
+  };
+
+  // --- fields -------------------------------------------------------------------------------------
+  const raws: Raw[] = [];
+  const questions: Raw[] = [];
+  const findings = input.findings.findings;
+  const of = (rule: ReviewFinding['rule']): ReviewFinding[] =>
+    findings.filter((f) => f.rule === rule);
+  const blocking = (id: string, ...rules: ReviewFinding['rule'][]): string | undefined => {
+    const f = findings.find((x) => x.blocking && x.fieldId === id && rules.includes(x.rule));
+    return f && `stonekeep.policy.yaml:${f.rule}`;
+  };
+  const undecided = new Set(of('decision-missing').map((f) => f.fieldId));
+  const keepsDecisions = head.snapshot.policy !== undefined || base.snapshot.policy !== undefined;
+  const renamed = renames(of('possible-rename'));
+  const unmapped = new Set(input.unmapped?.map((f) => f.id));
+  for (const f of input.unmapped ?? [])
+    raws.push({
+      kind: 'unmapped-field',
+      origin: 'schema',
+      fieldId: f.id,
+      category: f.category,
+      location: f.location,
+      fixed: 'block',
+    });
+  for (const f of of('field-added')) {
+    if (unmapped.has(f.fieldId)) continue;
+    const field =
+      fieldsNow.get(f.fieldId) ??
+      input.head.snapshot.hidden?.find((h) => h.field.id === f.fieldId)?.field;
+    const from = renamed.get(f.fieldId);
+    const decided = keepsDecisions && !undecided.has(f.fieldId);
+    raws.push({
+      kind: from !== undefined ? 'renamed' : decided ? 'new-field-decided' : 'new-field',
+      origin: 'schema',
+      fieldId: f.fieldId,
+      category: field?.category,
+      location: f.location,
+      ...(from !== undefined && { before: from, after: f.fieldId }),
+      blockedBy: blocking(f.fieldId, 'field-added', 'decision-missing', 'possible-rename'),
+    });
+  }
+  const renamedFrom = new Set(renamed.values());
+  for (const f of of('field-removed')) {
+    if (f.hiddenBy !== undefined)
+      raws.push({
+        kind: 'control-changed',
+        origin: 'policy',
+        fieldId: f.fieldId,
+        location: f.location,
+        after: `hidden:${f.hiddenBy}`,
+        blockedBy: f.blocking ? 'stonekeep.policy.yaml:field-removed' : undefined,
+      });
+    else if (!renamedFrom.has(f.fieldId) || f.blocking)
+      raws.push({
+        kind: 'field-removed',
+        origin: 'schema',
+        fieldId: f.fieldId,
+        category: fieldsBefore.get(f.fieldId)?.category,
+        location: f.location,
+        blockedBy: f.blocking ? 'stonekeep.policy.yaml:field-removed' : undefined,
+      });
+  }
+  for (const [id, now] of fieldsNow) {
+    const was = fieldsBefore.get(id);
+    // only another file: a shifted line is noise
+    if (was && was.location.file !== now.location.file)
+      raws.push({
+        kind: 'moved',
+        origin: 'schema',
+        fieldId: id,
+        category: now.category,
+        location: now.location,
+        before: was.location.file,
+        after: now.location.file,
+      });
+  }
+  const answers = (s: ReviewSnapshot, id: string) =>
+    s.policy && Object.hasOwn(s.policy.fields, id) ? s.policy.fields[id] : undefined;
+  const flat = (x: string | undefined): string => (x ?? '').replace(/\s+/g, ' ').trim();
+  for (const [id, now] of fieldsNow) {
+    const [a, b] = [answers(base.snapshot, id)?.retention, answers(head.snapshot, id)?.retention];
+    if (flat(a) !== '' && flat(a) !== flat(b))
+      raws.push({
+        kind: 'retention-changed',
+        origin: 'policy',
+        fieldId: id,
+        category: now.category,
+        location: now.location,
+      });
+  }
+  const KIND: Partial<Record<ReviewFinding['rule'], ChangeKind>> = {
+    'meaning-changed': 'meaning-changed',
+    'policy-changed': 'control-changed',
+    'review-overdue': 'open-question',
+    'exception-expired': 'open-question',
+    'policy-dangling': 'open-question',
+  };
+  for (const f of findings) {
+    let kind = KIND[f.rule];
+    if (f.rule === 'decision-changed') {
+      const [a, b] = [answers(base.snapshot, f.fieldId), answers(head.snapshot, f.fieldId)];
+      const other = (
+        ['purpose', 'owner', 'activity', 'noticeReview', 'category', 'reviewBy'] as const
+      ).some((k) => flat(a?.[k]) !== '' && flat(a?.[k]) !== flat(b?.[k]));
+      if (other) kind = 'decision-changed';
+    }
+    // a pair that is not one to one: both fields are listed, and so is the guess
+    if (f.rule === 'possible-rename' && !renamed.has(f.fieldId)) kind = 'renamed';
+    if (kind === undefined) continue;
+    // `meaning-changed` also says that another rule recognised the same data: that is no change
+    const sameMeaning =
+      f.rule === 'meaning-changed' &&
+      fieldsBefore.get(f.fieldId)?.category === fieldsNow.get(f.fieldId)?.category;
+    if (sameMeaning && !f.blocking) continue;
+    (kind === 'open-question' && !f.blocking ? questions : raws).push({
+      kind,
+      origin: f.rule === 'meaning-changed' ? 'schema' : 'policy',
+      fieldId: f.fieldId,
+      category: fieldsNow.get(f.fieldId)?.category,
+      location: f.location,
+      before: f.before,
+      after: f.after,
+      ...(kind === 'open-question' && {
+        fixed: f.blocking ? ('block' as const) : ('show' as const),
+      }),
+      blockedBy: f.blocking ? `stonekeep.policy.yaml:${f.rule}` : undefined,
+    });
+  }
+
+  // --- retention rules --------------------------------------------------------------------------------
+  const [rulesBefore, rulesNow] = [base.retention?.rules ?? {}, head.retention?.rules ?? {}];
+  for (const rule of new Set([...Object.keys(rulesBefore), ...Object.keys(rulesNow)])) {
+    const [was, now] = [own(rulesBefore, rule), own(rulesNow, rule)];
+    if (was?.digest === now?.digest) continue;
+    raws.push({
+      kind: 'retention-changed',
+      origin: 'retention',
+      fieldId: (now ?? was)?.columns[0] ?? rule,
+      location: { file: (head.retention ?? base.retention)?.file ?? '', line: 1 },
+      ...(was && { before: rule }),
+      ...(now && { after: rule }),
+    });
+  }
+
+  // --- where data goes ------------------------------------------------------------------------------
+  // A renamed field keeps its history: otherwise every old path would come back as a new one.
+  const back = new Map([...renamed].map(([now, was]) => [was, now]));
+  const before = new Map(
+    merge(
+      unmerge(base.transfers).map((t) => ({ ...t, fieldId: back.get(t.fieldId) ?? t.fieldId })),
+    ).map((t) => [t.id, t]),
+  );
+  const now = new Map(head.transfers.map((t) => [t.id, t]));
+  // `save(user)` was there, and the object has got one more field: that field has a new way out.
+  for (const f of of('field-added')) {
+    if (renamed.has(f.fieldId)) continue;
+    const field = fieldsNow.get(f.fieldId);
+    if (!field) continue;
+    for (const t of head.transfers) {
+      if (t.fieldId !== `${field.entity}.*` || !before.has(t.id)) continue;
+      const id = transferId(t.scope, field.id, t.sink, t.recipient);
+      if (!now.has(id))
+        now.set(id, {
+          ...t,
+          id,
+          fieldId: field.id,
+          category: field.category,
+          places: t.places.map((p) => ({ ...p, certain: false })),
+        });
+    }
+  }
+  const agreed = (t: Transfer): boolean =>
+    t.recipient !== undefined &&
+    [...before.values()].some(
+      (b) => b.fieldId === t.fieldId && recipientKey(b.recipient) === recipientKey(t.recipient),
+    );
+  const about = (t: Transfer): Omit<Raw, 'kind'> => {
+    const place = weakest(t);
+    return {
+      origin: t.origin,
+      fieldId: t.fieldId,
+      category: t.category ?? fieldsNow.get(t.fieldId)?.category,
+      sink: t.sink,
+      recipient: t.recipient,
+      ...(isAi(t) && { ai: true as const }),
+      certain: t.places.some((p) => p.certain),
+      ...(place.file !== '' && { location: at(place) }),
+    };
+  };
+  const gone = [...before.values()].filter((t) => !now.has(t.id) && !goneField(t));
+  function goneField(t: Transfer): boolean {
+    return (
+      t.origin === 'schema' &&
+      !t.fieldId.endsWith('.*') &&
+      !fieldsNow.has(t.fieldId) &&
+      fieldsBefore.has(t.fieldId)
+    );
+  }
+  const kept: Transfer[] = [];
+  /** The same new recipient, declared and found in the code: one question, at the place in the code. */
+  const fresh = new Map<string, Raw>();
+  for (const t of [...now.values()].sort((a, b) => order(a) - order(b))) {
+    const was = before.get(t.id);
+    const place = weakest(t);
+    if (!was) {
+      const key = JSON.stringify([
+        t.fieldId,
+        t.sink === 'own' ? 'own' : '',
+        recipientKey(t.recipient),
+      ]);
+      const replaced = gone.find(
+        (g) => g.fieldId === t.fieldId && g.sink === t.sink && g.recipient !== undefined,
+      );
+      const kind: ChangeKind = agreed(t)
+        ? 'new-place'
+        : isAi(t)
+          ? 'new-ai-transfer'
+          : t.recipient !== undefined
+            ? 'new-recipient'
+            : 'new-path';
+      const raw: Raw = {
+        kind,
+        ...about(t),
+        ...(kind === 'new-recipient' && replaced && { before: replaced.recipient }),
+        ...(t.recipient !== undefined && { after: t.recipient }),
+        blockedBy:
+          t.origin === 'schema' && blocksRecipient(findings, t)
+            ? 'stonekeep.policy.yaml:recipient-added'
+            : undefined,
+      };
+      if (t.recipient === undefined) raws.push(raw);
+      else if (!fresh.has(key)) fresh.set(key, raw);
+      else if (raw.blockedBy !== undefined) (fresh.get(key) as Raw).blockedBy = raw.blockedBy;
+      continue;
+    }
+    kept.push(t);
+    const count = (x: Transfer, open: boolean): number =>
+      x.places.filter((p) => (p.protection === 'none') === open).length;
+    const lost = count(t, true) > count(was, true) && count(t, false) < count(was, false);
+    if (lost || (weakest(was).protection !== 'none' && place.protection === 'none')) {
+      raws.push({
+        kind: 'masking-removed',
+        ...about(t),
+        before: weakestHidden(was),
+        after: place.protection,
+      });
+    } else if (t.places.length > was.places.length) {
+      const old = new Set(was.places.map((p) => p.file));
+      const added = t.places.find((p) => !old.has(p.file));
+      raws.push({ kind: 'new-place', ...about(t), ...(added && { location: at(added) }) });
+    } else if (t.origin === 'code' && files(t) !== files(was)) {
+      raws.push({ kind: 'moved', ...about(t), before: files(was), after: files(t) });
+    }
+  }
+  raws.push(...fresh.values());
+  for (const t of gone) {
+    const next = [...now.values()].some(
+      (n) =>
+        n.fieldId === t.fieldId &&
+        recipientKey(n.recipient) === recipientKey(t.recipient) &&
+        t.recipient !== undefined,
+    );
+    if (next) continue;
+    raws.push({
+      kind: t.recipient === undefined || t.origin === 'code' ? 'path-removed' : 'recipient-removed',
+      ...about(t),
+      before: t.recipient,
+    });
+  }
+
+  // --- what nobody has read ------------------------------------------------------------------------
+  for (const { file, reason, name } of input.unread ?? [])
+    raws.push({
+      kind: 'unread-file',
+      origin: 'code',
+      fieldId: fileSubject(file),
+      location: { file, line: 1 },
+      unread: { reason, ...(name !== undefined && { name }) },
+    });
+  // a field on its way to an address without a name is asked about already, at the same place
+  const asked = new Set(
+    head.transfers
+      .filter((t) => t.origin === 'code' && t.sink === 'unknown')
+      .flatMap((t) => t.places.map((p) => `${p.file}:${p.line}`)),
+  );
+  for (const call of input.network ?? []) {
+    if (asked.has(`${call.file}:${call.line}`)) continue;
+    raws.push({
+      kind: 'unknown-recipient',
+      origin: 'code',
+      fieldId: fileSubject(call.file),
+      recipient: call.recipient,
+      location: { file: call.file, line: call.line },
+      via: call.via,
+    });
+  }
+
+  // --- the rules themselves ------------------------------------------------------------------------
+  const ruleChanges = policyChanges(accepted?.policy, proposed?.policy);
+  for (const c of ruleChanges)
+    raws.push({
+      kind: 'control-changed',
+      origin: 'policy',
+      fieldId: c.what,
+      before: c.before,
+      after: c.after,
+      location: { file: CHANGE_REVIEW_POLICY_FILE, line: 1 },
+      ...(c.foreign && { fixed: 'block' as const }),
+    });
+
+  const items = raws.map(judge);
+
+  // --- what was there before -------------------------------------------------------------------------
+  const onlyRules = items.every((i) => ['control-changed', 'open-question'].includes(i.kind));
+  const problems: ChangeItem[] = [];
+  const oldSubjects: Raw[] = [
+    ...kept
+      .filter(
+        (t) =>
+          !items.some(
+            (i) =>
+              i.fieldId === t.fieldId &&
+              i.kind === 'masking-removed' &&
+              i.sink === t.sink &&
+              recipientKey(i.recipient) === recipientKey(t.recipient),
+          ),
+      )
+      .map((t): Raw => ({
+        kind: isAi(t)
+          ? 'new-ai-transfer'
+          : t.recipient !== undefined
+            ? 'new-recipient'
+            : 'new-path',
+        ...about(t),
+      })),
+    ...[...fieldsNow.values()]
+      .filter((f) => fieldsBefore.has(f.id))
+      .map((f): Raw => ({
+        kind: 'new-field',
+        origin: 'schema',
+        fieldId: f.id,
+        category: f.category,
+        location: f.location,
+      })),
+  ];
+  for (const raw of oldSubjects) {
+    const item = judge(raw);
+    const ended = [item.accepted, item.proposed].filter((v) => v.exception?.state === 'ended');
+    const renewed = onlyRules && item.proposed.decision !== 'block';
+    if (ended.some((v) => v.decision !== 'show') && !renewed) {
+      items.push({
+        ...item,
+        kind: 'exception-ended',
+        id: itemId({ ...raw, kind: 'exception-ended' }),
+        before: ended[0]?.exception?.expiresOn,
+      });
+      continue;
+    }
+    const broken = [item.accepted, item.proposed].some(
+      (v) => v.decision === 'block' && v.because !== raw.kind && !v.because.includes(':'),
+    );
+    if (broken) problems.push(item);
+  }
+
+  const gaps = [...(input.gaps ?? [])];
+  const sorted = unique(items).sort(
+    (a, b) =>
+      DECISIONS.indexOf(b.decision) - DECISIONS.indexOf(a.decision) ||
+      compareStrings(a.fieldId, b.fieldId) ||
+      compareStrings(a.id, b.id),
+  );
+  const decision = sorted.reduce<Decision>((d, i) => stricter(d, i.decision), 'show');
+  const notes = [...(input.notes ?? [])];
+  if (
+    accepted &&
+    proposed &&
+    accepted.ref.sha256 !== proposed.ref.sha256 &&
+    ruleChanges.length > 0 &&
+    accepted.ref.revision === proposed.ref.revision
+  )
+    notes.push(
+      `Zasady zmieniono, a ich oznaczenie wersji (revision) zostało takie samo: ${accepted.ref.revision}. Nadaj nowe, żeby było wiadomo, których zasad dotyczy wynik.`,
+    );
+  return {
+    version: 1,
+    kind: 'change-review',
+    ok: decision !== 'block' && gaps.length === 0,
+    decision,
+    complete: gaps.length === 0,
+    gaps,
+    comparedWith: input.comparedWith,
+    scope: input.scope,
+    items: sorted,
+    history: {
+      transfers: kept.length,
+      problems: unique(problems),
+      questions: unique(questions.map(judge)),
+    },
+    unchecked: [...(input.unchecked ?? [])],
+    unread: [...(input.unread ?? [])],
+    policy: {
+      accepted: accepted?.ref ?? null,
+      proposed: proposed?.ref ?? null,
+      changed: accepted?.ref.sha256 !== proposed?.ref.sha256,
+    },
+    notes,
+  };
+}
+
+const at = ({ file, line }: Location): Location => ({ file, line });
+const files = (t: Transfer): string => [...new Set(t.places.map((p) => p.file))].join(', ');
+/** Paths in the code come first: they say where to look. */
+const order = (t: Transfer): number => (t.origin === 'code' ? 0 : 1);
+const weakestHidden = (t: Transfer): string =>
+  t.places.find((p) => p.protection !== 'none')?.protection ?? 'unclear';
+const byId = (fields: readonly DataMapField[]): Map<string, DataMapField> =>
+  new Map(fields.map((f) => [f.id, f]));
+
+function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+const blocksRecipient = (findings: readonly ReviewFinding[], t: Transfer): boolean =>
+  findings.some(
+    (f) =>
+      f.rule === 'recipient-added' &&
+      f.blocking &&
+      f.fieldId === t.fieldId &&
+      recipientKey(f.after) === recipientKey(t.recipient),
+  );
+
+/** New id -> old id, only where one field went and one came. Anything else stays two changes. */
+function renames(findings: readonly ReviewFinding[]): Map<string, string> {
+  const from = new Map<string, Set<string>>();
+  const to = new Map<string, Set<string>>();
+  for (const { before, after } of findings) {
+    if (before === undefined || after === undefined) continue;
+    from.set(after, (from.get(after) ?? new Set()).add(before));
+    to.set(before, (to.get(before) ?? new Set()).add(after));
+  }
+  const out = new Map<string, string>();
+  for (const [now, was] of from) {
+    const [only] = was;
+    if (was.size === 1 && only !== undefined && to.get(only)?.size === 1) out.set(now, only);
+  }
+  return out;
+}
+
+const itemId = (r: Raw): string =>
+  JSON.stringify([
+    r.kind,
+    r.origin === 'code' && r.recipient !== undefined
+      ? 'transfer'
+      : r.sink !== undefined
+        ? 'transfer'
+        : r.origin,
+    r.fieldId,
+    r.sink ?? '',
+    recipientKey(r.recipient),
+    ...(r.via === undefined ? [] : [r.via]),
+    r.kind === 'moved' ? '' : (r.before ?? ''),
+    r.kind === 'moved' ? '' : (r.after ?? ''),
+  ]);
+
+function unique(items: readonly ChangeItem[]): ChangeItem[] {
+  const out = new Map<string, ChangeItem>();
+  for (const i of items) {
+    const known = out.get(i.id);
+    if (!known || stricter(known.decision, i.decision) !== known.decision) out.set(i.id, i);
+  }
+  return [...out.values()];
+}
+
+/** Each edit of the rules on its own, in identifiers. */
+function policyChanges(
+  was: ChangePolicy | undefined,
+  now: ChangePolicy | undefined,
+): { what: string; before?: string; after?: string; foreign?: true }[] {
+  const out: { what: string; before?: string; after?: string; foreign?: true }[] = [];
+  const diff = (what: string, before: string | undefined, after: string | undefined): void => {
+    if (before !== after)
+      out.push({
+        what,
+        ...(before !== undefined && { before }),
+        ...(after !== undefined && { after }),
+      });
+  };
+  if (was && !now) out.push({ what: 'rules:file', before: was.revision });
+  if (!was && now) out.push({ what: 'rules:file', after: now.revision });
+  if (was && now) {
+    // rules copied from another client carry that client's exceptions
+    for (const key of ['organization', 'project'] as const)
+      if (was[key] !== undefined && was[key] !== now[key])
+        out.push({ what: `rules:${key}`, before: was[key], after: now[key] ?? '', foreign: true });
+  }
+  if (!was && !now) return out;
+  const kinds = new Set([
+    ...Object.keys(was?.decisions ?? {}),
+    ...Object.keys(now?.decisions ?? {}),
+  ]);
+  for (const k of kinds as Set<keyof ChangePolicy['decisions']>)
+    diff(`decision:${k}`, was?.decisions[k], now?.decisions[k]);
+  const bans = (p: ChangePolicy | undefined) =>
+    new Map(
+      (p?.prohibitions ?? []).map((b) => [b.id, JSON.stringify(sortedBan({ ...b, reason: '' }))]),
+    );
+  const [b0, b1] = [bans(was), bans(now)];
+  for (const id of new Set([...b0.keys(), ...b1.keys()]))
+    if (b0.get(id) !== b1.get(id))
+      diff(
+        `prohibition:${id}`,
+        b0.has(id) ? 'set' : undefined,
+        b1.has(id) ? (b0.has(id) ? 'edited' : 'set') : undefined,
+      );
+  const exceptions = (p: ChangePolicy | undefined) => {
+    const all = new Map<string, string>();
+    for (const e of p?.exceptions ?? []) {
+      const key = `exception:${e.rule}:${e.field}${e.recipient ? `:${recipientKey(e.recipient)}` : ''}`;
+      const known = all.get(key);
+      if (known === undefined || known < e.expiresOn) all.set(key, e.expiresOn);
+    }
+    return all;
+  };
+  const [e0, e1] = [exceptions(was), exceptions(now)];
+  for (const key of new Set([...e0.keys(), ...e1.keys()])) diff(key, e0.get(key), e1.get(key));
+  const names = (p: ChangePolicy | undefined) => new Set(p?.aiRecipients.map(recipientKey));
+  const [n0, n1] = [names(was), names(now)];
+  for (const n of new Set([...n0, ...n1]))
+    if (n0.has(n) !== n1.has(n))
+      diff(`ai-recipient:${n}`, n0.has(n) ? 'set' : undefined, n1.has(n) ? 'set' : undefined);
+  return out;
+}
+
+const sortedBan = (b: object): object =>
+  Object.fromEntries(
+    Object.entries(b)
+      .sort(([x], [y]) => compareStrings(x, y))
+      .map(([k, v]) => [k, Array.isArray(v) ? [...(v as string[])].sort(compareStrings) : v]),
+  );

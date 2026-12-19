@@ -1,0 +1,16 @@
+{
+  "datamap": "stonekeep-datamap.json",
+  "exclude": ["retencja/**"],
+  "flows": {
+    "models": { "Klient": "users", "Zamowienie": "orders" },
+    "modelModules": { "Klient": ["src/modele.ts"], "Zamowienie": ["src/modele.ts"] },
+    "loggers": ["dziennik"],
+    "http": {
+      "client": "axios",
+      "targets": {
+        "KURIER_URL": { "name": "Kurier Bałtyk", "kind": "external_service" },
+        "ASYSTENT_URL": { "name": "Asystent Fala", "kind": "external_service" }
+      }
+    }
+  }
+}

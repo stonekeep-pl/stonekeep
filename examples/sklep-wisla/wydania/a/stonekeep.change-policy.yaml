@@ -1,0 +1,25 @@
+# Zasady uzgodnione ze sklepem (dane wymyślone). Ustala je klient, nie program.
+# Decyzje: pokaż, wymagaj przeglądu, zablokuj.
+version: 1
+revision: 2026-12-01
+organization: sklep-wisla
+project: sklep-internetowy
+setBy: właścicielka sklepu
+aiRecipients: [Asystent Fala]
+decisions:
+  new-field: wymagaj przeglądu
+  new-recipient: wymagaj przeglądu
+  new-place: pokaż
+prohibitions:
+  - id: kontakt-nie-do-ai
+    categories: [contact, government_id]
+    sinks: [ai]
+    reason: Sklep nie zgodził się na wysyłanie danych klientów do usług AI.
+# Wyjątek dotyczy jednego pola i jednego odbiorcy. Wymaga osoby, powodu i daty końca, np.:
+#   - rule: kontakt-nie-do-ai
+#     field: orders.telefon_odbiorcy
+#     recipient: Asystent Fala
+#     owner: właścicielka sklepu
+#     reason: pilotaż na podstawie umowy
+#     expiresOn: 2027-01-31
+exceptions: []

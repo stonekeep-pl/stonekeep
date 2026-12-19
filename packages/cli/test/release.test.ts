@@ -1,0 +1,291 @@
+/**
+ * `stonekeep wydanie`: what the client reads. Real repositories, invented shops. The questions here
+ * are about a page that looks fine and is not: another client, a version compared with itself, a file
+ * nobody read.
+ */
+import { execFileSync } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { verifyReportFolder, type ReleaseReport } from '@stonekeep/connectors';
+import { main, type Io } from '../src/index.js';
+
+let dir: string;
+let template: string;
+const git = (...args: string[]) =>
+  execFileSync(
+    'git',
+    ['-c', 'user.name=Jan Przykladowy', '-c', 'user.email=jan@example.test', ...args],
+    {
+      cwd: dir,
+      stdio: 'pipe',
+    },
+  ).toString();
+const write = (file: string, text: string) => {
+  mkdirSync(dirname(join(dir, file)), { recursive: true });
+  writeFileSync(join(dir, file), text);
+};
+const commit = (message: string) => {
+  git('add', '-A');
+  git('commit', '-q', '--allow-empty', '-m', message);
+};
+async function run(...argv: string[]) {
+  let out = '';
+  let err = '';
+  const io: Io = {
+    stdout: (t) => (out += t),
+    stderr: (t) => (err += t),
+    cwd: dir,
+    env: { SOURCE_DATE_EPOCH: '1765800000' },
+  };
+  return { code: await main(argv, io), out, err };
+}
+async function release(folder: string, ...more: string[]) {
+  const args = [
+    '--base',
+    'A',
+    '--client',
+    'Sklep Wisła',
+    '--project',
+    'sklep',
+    '-o',
+    folder,
+    ...more,
+  ];
+  const r = await run('wydanie', ...args);
+  const at = join(dir, folder, 'raport-wydania');
+  const made = existsSync(`${at}.json`);
+  return {
+    ...r,
+    made,
+    html: made ? readFileSync(`${at}.html`, 'utf8') : '',
+    json: (made ? JSON.parse(readFileSync(`${at}.json`, 'utf8')) : undefined) as ReleaseReport,
+  };
+}
+const states = (r: ReleaseReport) => r.entries.map((e) => `${e.state} ${e.about}`);
+const ANSWERS = (purpose: string) => `version: 1
+fields:
+  users.pesel:
+    purpose: ${purpose}
+    owner: właścicielka sklepu
+    recipients: []
+    retention: ${purpose === 'nie ustalono' ? purpose : 'rok od zakupu'}
+    noticeReview: ${purpose === 'nie ustalono' ? purpose : 'tak'}
+`;
+
+beforeAll(async () => {
+  template = mkdtempSync(join(tmpdir(), 'stonekeep-wydanie-'));
+  dir = template;
+  git('init', '-q', '-b', 'main');
+  git('config', 'core.autocrlf', 'false');
+  write('baza/1.sql', 'CREATE TABLE users (id int, email text);\n');
+  await run('scan');
+  commit('A');
+  git('tag', 'A');
+  write(
+    'baza/2.sql',
+    'ALTER TABLE users ADD COLUMN pesel char(11);\nALTER TABLE users ADD COLUMN uwagi text;\n',
+  );
+  write('models/opinia.js', 'new mongoose.Schema({ autor: String });\n');
+  await run('scan');
+  commit('B');
+});
+afterAll(() => rmSync(template, { recursive: true, force: true, maxRetries: 3 }));
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'stonekeep-wydanie-'));
+  cpSync(template, dir, { recursive: true });
+});
+afterEach(async () => {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  // git runs synchronously here: without a pause the test runner waits for a sign of life in vain
+  await new Promise((done) => setTimeout(done, 20));
+});
+
+it('says what nobody has answered, and what a new field does not prove', async () => {
+  const r = await release('r', '--technical', 't');
+  expect(r.json.state).toBe('to_decide');
+  expect(states(r.json)).toEqual(['open pesel (users)']);
+  expect(r.json.entries[0]?.answers).toEqual({
+    purpose: null,
+    owner: null,
+    recipients: null,
+    retention: null,
+    noticeReview: null,
+  });
+  expect(r.html.match(/class="brak">nie ustalono/g)).toHaveLength(5);
+  expect(r.html).toContain('nie dowodzi, że dane są już zbierane, ani że ktoś naruszył przepisy');
+  expect(r.html).toContain('Nie wskazuje podstawy prawnej');
+  // the word of the law is never offered as an answer for a field called "pesel"
+  expect(r.html).not.toMatch(/art\.|obowiązek prawny|zgoda/i);
+  expect(r.json.notChecked.new).toBe(2);
+  expect(r.html).toContain(
+    'Nowe pola, których nazwa nie mówi, co w nich jest: 1. To: uwagi (users).',
+  );
+  expect(verifyReportFolder(join(dir, 'r')).ok).toBe(true);
+});
+
+it('keeps paths, commits and people out of the report and puts them in the technical folder', async () => {
+  const r = await release('r', '--technical', 't');
+  const all = r.html + JSON.stringify(r.json);
+  const ids = [git('rev-parse', 'A').trim(), git('rev-parse', 'HEAD').trim()];
+  for (const secret of [
+    'baza',
+    '.sql',
+    'models',
+    'opinia',
+    'Przykladowy',
+    'example.test',
+    'users.pesel',
+    dir,
+    ...ids,
+  ])
+    expect(all, secret).not.toContain(secret);
+  const technical = readFileSync(join(dir, 't/szczegoly-techniczne.txt'), 'utf8');
+  expect(technical).toContain('Z1  users.pesel  baza/2.sql:1');
+  expect(technical).toContain('models/opinia.js');
+  expect((await release('r2', '--technical', 'r2/t')).code).toBe(2);
+});
+
+it('refuses a purpose that carries a value, and does not repeat it', async () => {
+  write('stonekeep.policy.yaml', ANSWERS('kontakt jan.kowalski@example.test'));
+  const r = await release('r');
+  expect([r.code, r.made]).toEqual([2, false]);
+  expect(r.err).not.toContain('kowalski');
+});
+
+describe('after the decision', () => {
+  it('the settled field is said to be settled; „nie ustalono” stays open', async () => {
+    await release('r1');
+    write('stonekeep.policy.yaml', ANSWERS('weryfikacja przy odbiorze'));
+    const done = await release('r2', '--previous', 'r1/raport-wydania.json');
+    expect(states(done.json)).toEqual(['settled pesel (users)']);
+    expect(done.json.state).toBe('settled');
+    expect(done.json.since).toMatchObject({ settled: ['Nowe dane: pesel (users)'], stillOpen: 0 });
+    expect(done.json.next.map((n) => n.what).join()).toContain('informacji dla osób');
+
+    write('stonekeep.policy.yaml', ANSWERS('nie ustalono'));
+    const open = await release('r3', '--previous', 'r1/raport-wydania.json');
+    expect(states(open.json)).toEqual(['open pesel (users)']);
+    expect(open.json.since).toMatchObject({ settled: [], stillOpen: 1 });
+    expect(open.html).toContain('Nic nie zostało jeszcze załatwione');
+  });
+
+  it('a field taken out of the release is gone from the list, and said so', async () => {
+    await release('r1');
+    write('baza/2.sql', 'ALTER TABLE users ADD COLUMN uwagi text;\n');
+    await run('scan');
+    const r = await release('r2', '--previous', 'r1/raport-wydania.json');
+    expect(r.json.since?.gone).toEqual(['Nowe dane: pesel (users)']);
+  });
+});
+
+it('a recipient named in the answer is settled, the next one is a question again', async () => {
+  const named = (list: string) => ANSWERS('weryfikacja przy odbiorze').replace('[]', list);
+  write('stonekeep.policy.yaml', named('[Kurier]'));
+  expect(states((await release('r1')).json)).toEqual(['settled pesel (users)']);
+  commit('decyzja');
+  git('tag', '-f', 'A');
+  write(
+    'stonekeep.policy.yaml',
+    named('[Kurier, Inna Firma]').replace('właścicielka sklepu', 'nie ustalono'),
+  );
+  const open = await release('r2');
+  expect(open.json.entries.find((e) => e.to === 'Inna Firma')?.state).toBe('open');
+});
+
+describe('no false green', () => {
+  it('a version compared with itself is no result', async () => {
+    git('tag', '-f', 'A', 'HEAD');
+    const r = await release('r');
+    expect([r.code, r.json.state]).toEqual([1, 'incomplete']);
+    expect(r.html).toContain('Porównano wersję z nią samą');
+    expect(r.html).not.toContain('nic nie czeka na decyzję');
+  });
+
+  it('another earlier version than in the previous report is refused', async () => {
+    await release('r1');
+    git('tag', '-f', 'A', 'HEAD');
+    const r = await release('r2', '--previous', 'r1/raport-wydania.json');
+    expect([r.code, r.made]).toEqual([2, false]);
+  });
+
+  it('a schema that is gone, cut or empty is no "nothing has changed"', async () => {
+    write('baza/3.sql', 'CREATE TABLE faktury (\n  nip text,\n');
+    const cut = await release('r1');
+    expect([cut.code, cut.json.state]).toEqual([1, 'incomplete']);
+    expect(cut.html).not.toContain('3.sql'); // the place is in the technical file
+    rmSync(join(dir, 'baza'), { recursive: true });
+    const none = await release('r2');
+    expect([none.code, none.json.state]).toEqual([1, 'incomplete']);
+    write('baza/1.sql', '');
+    const empty = await release('r3');
+    expect([empty.code, empty.json.state]).toEqual([1, 'incomplete']);
+  });
+
+  it('a missing earlier version or a missing map makes no report', async () => {
+    const r = await run('wydanie', '--base', 'brak', '--client', 'X', '-o', 'r1');
+    expect([r.code, existsSync(join(dir, 'r1'))]).toEqual([2, false]);
+    rmSync(join(dir, 'stonekeep-datamap.json'));
+    expect((await release('r2')).made).toBe(false);
+  });
+});
+
+describe('two clients', () => {
+  it('a report of another client or project is refused as the previous one', async () => {
+    await release('r1');
+    const other = async (...more: string[]) =>
+      run('wydanie', '--base', 'A', '-o', 'r2', '--previous', 'r1/raport-wydania.json', ...more);
+    for (const more of [
+      ['--client', 'Sklep Odra', '--project', 'sklep'],
+      ['--client', 'Sklep Wisła', '--project', 'inny'],
+    ]) {
+      const r = await other(...more);
+      expect(r.code).toBe(2);
+      expect(existsSync(join(dir, 'r2'))).toBe(false);
+    }
+    // the same names, rules of another organisation
+    write(
+      'stonekeep.change-policy.yaml',
+      "version: 1\nrevision: '1'\norganization: odra\nproject: sklep\n",
+    );
+    expect((await other('--client', 'Sklep Wisła', '--project', 'sklep')).code).toBe(2);
+  });
+
+  it('with the same table in one repository keep their own decisions', async () => {
+    for (const shop of ['odra', 'wisla']) {
+      write(`${shop}/db/1.sql`, 'CREATE TABLE users (id int, email text);\n');
+      dir = join(dir, shop);
+      await run('scan');
+      dir = dirname(dir);
+    }
+    commit('dwa sklepy');
+    git('tag', '-f', 'A');
+    for (const shop of ['odra', 'wisla']) {
+      write(`${shop}/db/2.sql`, 'ALTER TABLE users ADD COLUMN pesel char(11);\n');
+      dir = join(dir, shop);
+      await run('scan');
+      dir = dirname(dir);
+    }
+    write('odra/stonekeep.policy.yaml', ANSWERS('weryfikacja przy odbiorze'));
+    commit('B');
+    const root = dir;
+    dir = join(root, 'odra');
+    const odra = await release('../r-odra');
+    dir = join(root, 'wisla');
+    const wisla = await release('../r-wisla');
+    dir = root;
+    expect(states(odra.json)).toEqual(['settled pesel (users)']);
+    expect(states(wisla.json)).toEqual(['open pesel (users)']);
+    expect(wisla.html).not.toContain('weryfikacja');
+    expect(odra.json.entries[0]?.key).not.toBe(wisla.json.entries[0]?.key);
+  });
+});
