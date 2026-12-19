@@ -15,6 +15,7 @@
  *    they hide is asked about as a new field.
  *  - without a policy on either side nothing blocks: there are only questions.
  */
+import { fieldFinder } from './identity.js';
 import { normalizeName } from './normalize.js';
 import { expiredExceptions, isExcepted, policyGaps } from './policy.js';
 import {
@@ -38,10 +39,11 @@ type Draft = Omit<ReviewFinding, 'blocking'>;
 
 /** Compare two snapshots. The same input gives the same findings in the same order. */
 export function reviewChanges(
-  base: ReviewSnapshot,
+  earlier: ReviewSnapshot,
   head: ReviewSnapshot,
   options: ReviewOptions,
 ): ReviewResult {
+  const base = withNamesOf(head, earlier);
   const before = indexFields(base.map);
   const after = indexFields(head.map);
   // A field that a new setting or marker hides is asked about like any other new field. Otherwise
@@ -131,6 +133,34 @@ export function reviewChanges(
 
 // ---------------------------------------------------------------------------
 // Map
+
+/**
+ * `users.email` in an old map and `auth.users.email` in the new one are the same field, as long as
+ * the old name fits no other field. Otherwise a migration would look like a new field.
+ */
+function withNamesOf(head: ReviewSnapshot, base: ReviewSnapshot): ReviewSnapshot {
+  if (base.map.version !== 1 || head.map.version !== 2) return base;
+  const find = fieldFinder([...head.map.fields, ...(head.hidden ?? []).map((h) => h.field)]);
+  const renamed = (id: string): string => {
+    const [f, ...more] = find(id);
+    return f && more.length === 0 ? f.id : id;
+  };
+  const keys = <T>(of: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(Object.entries(of).map(([id, value]) => [renamed(id), value]));
+  const { map, policy, connectorRecipients } = base;
+  return {
+    ...base,
+    map: { ...map, fields: map.fields.map((f) => ({ ...f, id: renamed(f.id) })) },
+    ...(policy && {
+      policy: {
+        ...policy,
+        fields: keys(policy.fields),
+        exceptions: policy.exceptions.map((e) => ({ ...e, field: renamed(e.field) })),
+      },
+    }),
+    ...(connectorRecipients && { connectorRecipients: keys(connectorRecipients) }),
+  };
+}
 
 /**
  * A damaged or hand-edited map can hold an id twice. The loader refuses that in the head version.

@@ -96,6 +96,7 @@ it can be only one known word, and one letter may be missing or swapped in a lon
 | `head`           | The word is what the column is, not what it belongs to: `lekarz_prowadzacy`     |
 | `not`            | Concepts that give the name another meaning (`dowod` with `zakup` is a receipt) |
 | `type`, `table`  | Only for this coarse type, or only when the table name holds this concept       |
+| `near`           | Only when another column of the same table holds this concept                   |
 
 The other words of the name count too. `never` and `neverAfter` list words that make a field say something
 _about_ the data (`email_count`). With `doubts` a rule is dropped when the name also speaks of a `thing`, a
@@ -131,7 +132,8 @@ field names: what must be found, in which category, and what must not be reporte
 fails on any miss, wrong category or false alarm. When you find a field the scanner got wrong in a
 real schema, add it there first, then change the rules.
 
-[`packages/core/eval`](../core/eval/README.md) measures Polish field names on a larger synthetic
+[`packages/core/eval`](../core/eval/README.md) also measures names that only the table, the neighbours or a
+comment make clear, per language and category. It measures Polish field names on a larger synthetic
 corpus in all five formats, with a held-out part that was not used to tune the rules.
 
 ## Customising
@@ -143,7 +145,8 @@ There are three ways to customise classification in `stonekeep.config.json`:
   the built-in rules; a weaker one competes with them by confidence.
 - **Replace the whole rule set.** Set `"rulesFile": "path/to/rules.json"`.
 - **Decide individual fields.** Use `overrides`, for example
-  `{ "users.handle": { "ignore": true, "note": "..." } }`.
+  `{ "users.handle": { "ignore": true, "note": "..." } }`. When two schemas have the table, write the full
+  id, e.g. `auth.users.handle`: a short one that fits several fields decides about none of them.
 
 Notes in overrides are committed to your repository and appear in code review, so don't put
 personal data in them.

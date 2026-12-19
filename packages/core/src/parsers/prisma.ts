@@ -8,6 +8,8 @@ const SCALAR = /^(?:String|Boolean|Int|BigInt|Float|Decimal|DateTime|Json|Bytes|
 /** `@db.Inet`: the type in the database can say more than `String`. */
 const NATIVE_TYPE = /@db\.(\w+)/;
 const TABLE_MAP = /^\s*@@map\(\s*(?:name\s*:\s*)?"([^"]+)"\s*\)/m;
+/** `@@schema("auth")` */
+const SCHEMA_ATTR = /^\s*@@schema\(\s*(?:map\s*:\s*)?"([^"]+)"\s*\)/m;
 const MAP_ATTR = /@map\(\s*(?:name\s*:\s*)?"([^"]+)"\s*\)/;
 
 /** How many leading folders two files share. The same file is nearest to itself. */
@@ -80,6 +82,7 @@ export function parsePrisma(
     for (const block of blocks) {
       if (block.kind === 'enum') continue;
       const table = TABLE_MAP.exec(block.body)?.[1];
+      const schema = SCHEMA_ATTR.exec(block.body)?.[1];
       let offset = block.bodyStart;
       for (const rawLine of block.body.split('\n')) {
         const lineOffset = offset;
@@ -117,6 +120,7 @@ export function parsePrisma(
         const mapped = MAP_ATTR.exec(m[6] ?? '');
         if (mapped?.[1] !== undefined) field.columnName = mapped[1];
         if (table !== undefined) field.tableName = table;
+        if (schema !== undefined) field.schema = schema;
         const native = NATIVE_TYPE.exec(m[6] ?? '')?.[1];
         if (native !== undefined) field.nativeType = native;
         fields.push(withComment(field, commentAt(at.line)));

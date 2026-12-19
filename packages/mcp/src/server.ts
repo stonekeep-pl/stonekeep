@@ -203,7 +203,7 @@ export function createStonekeepMcpServer(options: StonekeepMcpOptions): McpServe
         if (scanned.nothingRead) throw new StonekeepError('CONFIG', scanned.incomplete.join(' '));
         const datamap = existsSync(config.datamapPath)
           ? readDataMap(config.datamapPath)
-          : createDataMap(scanned.fields);
+          : createDataMap(scanned.fields, config);
         const metadata = buildSchemaMetadata({
           datamap,
           fields: collectSchemaFields(config).fields,

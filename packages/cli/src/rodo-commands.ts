@@ -64,7 +64,7 @@ function loadProject(path: string, io: Io, config?: string): ProjectContext {
   if (existsSync(cfg.datamapPath)) {
     datamap = readDataMap(cfg.datamapPath);
   } else {
-    datamap = createDataMap(scan(cfg).fields);
+    datamap = createDataMap(scan(cfg).fields, cfg);
     datamapFromScan = true;
   }
   let ropa: RopaConfig | undefined;

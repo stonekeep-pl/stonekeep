@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
+  ambiguousText,
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
   POLICY_FILENAME,
@@ -9,7 +10,9 @@ import {
   createDataMap,
   draftPolicy,
   errorMessage,
+  identityKey,
   loadConfig,
+  matchMap,
   printable,
   readDataMap,
   resolveConfig,
@@ -321,7 +324,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
     io.stderr(`${t.noSchemas}\n`);
     return 2;
   }
-  const fresh: DataMap = createDataMap(result.fields);
+  const fresh: DataMap = createDataMap(result.fields, config);
 
   // Everything that can refuse comes before the first write.
   const repo = gitRoot(root);
@@ -470,8 +473,10 @@ function init(path: string, flags: InitFlags, io: Io): number {
   if (gitlabSnippet !== undefined) io.stdout(`\n${t.gitlab}\n\n${gitlabSnippet}`);
 
   // 3. Next steps
-  const mapped = new Set((saved ?? fresh).fields.map((f) => f.id));
-  const missing = fresh.fields.filter((f) => !mapped.has(f.id) && !config.overrides[f.id]);
+  const { entryOf, ambiguous } = matchMap(saved ?? fresh, result.identities);
+  for (const a of [...ambiguous, ...result.ambiguous])
+    io.stderr(`${printable(ambiguousText(a))}\n`);
+  const missing = fresh.fields.filter((f) => !entryOf.has(identityKey(f)) && f.rule !== 'override');
   // A threshold or a replaced rule of the template may find less here than the rules of Stonekeep.
   const usual = template ? scan(resolveConfig(root, {})).fields : [];
   const seen = new Set(fresh.fields.map((f) => f.id));

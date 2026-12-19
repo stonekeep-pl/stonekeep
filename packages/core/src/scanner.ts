@@ -8,9 +8,16 @@ import {
   needsALook,
   type ClassifyInput,
 } from './classifier.js';
-import { CONFIG_FILENAME, type ResolvedConfig } from './config.js';
+import { CONFIG_FILENAME, MIGRATION_BACKUP_FILENAME, type ResolvedConfig } from './config.js';
 import { errorMessage } from './errors.js';
-import { listFiles } from './files.js';
+import { globToRegExp, listFiles } from './files.js';
+import {
+  fieldFinder,
+  identify,
+  identityKey,
+  type AmbiguousId,
+  type FieldIdentity,
+} from './identity.js';
 import { ROPA_FILENAME } from './ropa.js';
 import { compareStrings } from './text.js';
 import { parsePrisma } from './parsers/prisma.js';
@@ -42,6 +49,7 @@ const NON_SCHEMA_JSON = new Set([
   'stonekeep.connector.yaml',
   'stonekeep.accounts.json',
   'stonekeep-files.json',
+  MIGRATION_BACKUP_FILENAME,
 ]);
 
 export interface ScanResult {
@@ -72,6 +80,10 @@ export interface ScanResult {
    * counts every JSON and YAML file. The reason is in `incomplete`.
    */
   nothingRead?: true;
+  /** Decisions in the config whose short name fits several fields. They decide nothing. */
+  ambiguous: AmbiguousId[];
+  /** Every schema field that was read, personal or not, as the data map would name it. */
+  identities: FieldIdentity[];
 }
 
 /**
@@ -216,14 +228,30 @@ export function collectSchemaFields(config: ResolvedConfig): {
       incomplete.push(`Failed to parse ${label}: ${errorMessage(error)}`);
     }
   };
-  safely('SQL migrations', () =>
-    parseSql(sql, report, (question) => warnings.push(question), skipped),
+  // The files of one source are one database: they are read together and apart from the others.
+  const named = Object.entries(config.sources).map(
+    ([name, globs]) => [name, globs.map(globToRegExp)] as const,
   );
+  const sourceOf = (file: string): string | undefined =>
+    named.find(([, globs]) => globs.some((re) => re.test(file)))?.[0];
+  for (const name of [undefined, ...named.map(([n]) => n)])
+    safely('SQL migrations', () =>
+      parseSql(
+        sql.filter((f) => sourceOf(f.path) === name),
+        report,
+        (question) => warnings.push(question),
+        skipped,
+      ),
+    );
   safely('Prisma schema', () => parsePrisma(prisma, report, skipped));
   safely('TypeORM entities', () => parseTypeOrm(typeorm, report, skipped, plainClasses));
   const load = (path: string): string | undefined => peek(path);
   for (const f of schemaDocs)
     safely(f.path, () => parseSchemaDocument(f, report, { load, skipped }));
+  for (const f of fields) {
+    const name = sourceOf(f.location.file);
+    if (name !== undefined) f.dataSource = name;
+  }
   return { fields, filesScanned, warnings, incomplete, notChecked };
 }
 
@@ -242,7 +270,8 @@ function tablesAboutPeople(
 ): ReadonlyMap<string, true | 'linked'> {
   const found = new Map<string, true | 'linked'>();
   for (const f of fields) {
-    if (found.get(f.entity) === true) continue;
+    const table = tableKey(f);
+    if (found.get(table) === true) continue;
     const c = classify(
       { names: namesOf(f), rawType: typeOf(f), format: f.format, ...tableOf(f) },
       config.ruleSet,
@@ -250,9 +279,8 @@ function tablesAboutPeople(
     // the columns of a list of medicines speak of medicines, not of patients
     const ofThings = /^(?:health|demographic)$/.test(c?.category ?? '');
     const telling = !ofThings || !isDictionary(f.entity, config.ruleSet);
-    if (c && c.confidence >= CLEAR && OF_PEOPLE.has(c.category) && telling)
-      found.set(f.entity, true);
-    else if (leadsToPerson(namesOf(f), f.rawType, config.ruleSet)) found.set(f.entity, 'linked');
+    if (c && c.confidence >= CLEAR && OF_PEOPLE.has(c.category) && telling) found.set(table, true);
+    else if (leadsToPerson(namesOf(f), f.rawType, config.ruleSet)) found.set(table, 'linked');
   }
   return found;
 }
@@ -264,9 +292,9 @@ function nearby(
 ): ReadonlyMap<SchemaField, ReadonlySet<string>> {
   const tables = new Map<string, SchemaField[]>();
   for (const f of fields) {
-    const table = tables.get(f.entity);
+    const table = tables.get(tableKey(f));
     if (table) table.push(f);
-    else tables.set(f.entity, [f]);
+    else tables.set(tableKey(f), [f]);
   }
   const out = new Map<SchemaField, ReadonlySet<string>>();
   for (const table of tables.values()) {
@@ -275,6 +303,10 @@ function nearby(
   }
   return out;
 }
+
+/** `auth.users` says nothing about `app.users`. */
+const tableKey = (f: SchemaField): string =>
+  identityKey({ entity: f.entity, field: '', schema: f.schema, dataSource: f.dataSource });
 
 const typeOf = (f: SchemaField): string | undefined => f.nativeType ?? f.rawType;
 const tableOf = (f: SchemaField): { entity: string; table: string | undefined } => ({
@@ -324,9 +356,19 @@ export function judgeTable(
     source: 'sql',
     location: { file: '', line: 0 },
   }));
+  // The catalog names no schema. `auth.users.handle` set to a category counts here too, because a
+  // wrong "no" leaves data behind; set to `ignore` it does not, the table may be the other one.
+  const overrides = { ...config.overrides };
+  for (const f of fields) {
+    const id = fieldId(f.entity, f.field);
+    const fuller = Object.entries(config.overrides).find(
+      ([key, o]) => /[./]$/.test(key.slice(0, -id.length)) && key.endsWith(id) && o.ignore !== true,
+    );
+    if (fuller && overrides[id] === undefined) overrides[id] = fuller[1];
+  }
   const { found, toCheck } = judgeFields(
     fields,
-    config,
+    { ...config, overrides },
     table.linked === true ? new Set([table.name]) : undefined,
   );
   return {
@@ -344,25 +386,67 @@ export function judgeTable(
   };
 }
 
+const placeOf = (
+  f: SchemaField,
+): Pick<DataMapField, 'entity' | 'field' | 'schema' | 'dataSource'> => ({
+  entity: f.entity,
+  field: f.field,
+  ...(f.schema !== undefined ? { schema: f.schema } : {}),
+  ...(f.dataSource !== undefined ? { dataSource: f.dataSource } : {}),
+});
+
+/** A decision counts for the one field it can mean. The full id is stronger than a short name. */
+function resolveOverrides(
+  overrides: Judging['overrides'],
+  identities: readonly FieldIdentity[],
+): { overrideOf: Map<string, Judging['overrides'][string]>; ambiguous: AmbiguousId[] } {
+  const overrideOf = new Map<string, Judging['overrides'][string]>();
+  const ambiguous: AmbiguousId[] = [];
+  const find = fieldFinder(identities);
+  for (const [written, override] of Object.entries(overrides)) {
+    const candidates = find(written).map((f) => f.id);
+    const [id, ...more] = candidates;
+    if (more.length > 0) ambiguous.push({ where: 'overrides', id: written, candidates });
+    else if (id !== undefined && (id === written || !overrideOf.has(id)))
+      overrideOf.set(id, override);
+  }
+  return { overrideOf, ambiguous };
+}
+
 /** The findings, and apart from them the fields a person has to look at. */
 export function judgeFields(
   fields: readonly SchemaField[],
   config: Judging,
   /** Tables whose rows lead to a person by a key that only the database knows. */
   linked: ReadonlySet<string> = new Set(),
-): { found: DataMapField[]; toCheck: FieldToCheck[]; reasons: Record<string, Reason> } {
+  /** With the fields that a marker hides: a short name may mean one of them too. */
+  all: readonly SchemaField[] = fields,
+): {
+  found: DataMapField[];
+  toCheck: FieldToCheck[];
+  reasons: Record<string, Reason>;
+  ambiguous: AmbiguousId[];
+  identities: FieldIdentity[];
+} {
   const byId = new Map<string, DataMapField>();
   const toCheck = new Map<string, FieldToCheck>();
   const reasons: Record<string, Reason> = {};
   const people = tablesAboutPeople(fields, config);
   const near = nearby(fields, config);
+  const ids = identify(all);
+  const identities = all.map((f, i): FieldIdentity => ({
+    ...placeOf(f),
+    id: ids[i] ?? fieldId(f.entity, f.field),
+  }));
+  const idOf = new Map(all.map((f, i) => [f, identities[i]?.id ?? '']));
+  const { overrideOf, ambiguous } = resolveOverrides(config.overrides, identities);
   const ordered = [...fields].sort(
     (a, b) => compareStrings(a.location.file, b.location.file) || a.location.line - b.location.line,
   );
   for (const f of ordered) {
-    const id = fieldId(f.entity, f.field);
+    const id = idOf.get(f) ?? fieldId(f.entity, f.field);
     if (byId.has(id)) continue;
-    const override = config.overrides[id];
+    const override = overrideOf.get(id);
     if (override?.ignore === true) continue;
 
     const input: ClassifyInput = {
@@ -370,7 +454,7 @@ export function judgeFields(
       rawType: typeOf(f),
       format: f.format,
       ...tableOf(f),
-      people: people.get(f.entity) ?? (linked.has(f.entity) ? 'linked' : false),
+      people: people.get(tableKey(f)) ?? (linked.has(f.entity) ? 'linked' : false),
       near: near.get(f),
       comment: f.comment,
     };
@@ -403,8 +487,7 @@ export function judgeFields(
 
     byId.set(id, {
       id,
-      entity: f.entity,
-      field: f.field,
+      ...placeOf(f),
       category: classification.category,
       rule: classification.rule,
       confidence: classification.confidence,
@@ -415,16 +498,24 @@ export function judgeFields(
   }
   const sorted = <T extends { id: string }>(found: Iterable<T>): T[] =>
     [...found].sort((a, b) => compareStrings(a.id, b.id));
-  return { found: sorted(byId.values()), toCheck: sorted(toCheck.values()), reasons };
+  return {
+    found: sorted(byId.values()),
+    toCheck: sorted(toCheck.values()),
+    reasons,
+    ambiguous,
+    identities,
+  };
 }
 
 /** Scan the configured root for personal data fields. Read-only; writes nothing. */
 export function scan(config: ResolvedConfig): ScanResult {
   const collected = collectSchemaFields(config);
   // before equal ids are merged: a marker on one definition says nothing about the other
-  const { found, toCheck, reasons } = judgeFields(
+  const { found, toCheck, reasons, ambiguous, identities } = judgeFields(
     applyInlineIgnores(collected.fields, config),
     config,
+    undefined,
+    collected.fields,
   );
   return {
     fields: found,
@@ -440,6 +531,8 @@ export function scan(config: ResolvedConfig): ScanResult {
         ? [nothingRead(collected.filesScanned)]
         : collected.incomplete,
     ...(collected.fields.length === 0 ? { nothingRead: true } : {}),
+    ambiguous,
+    identities,
   };
 }
 

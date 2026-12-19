@@ -10,7 +10,8 @@ export { writeFileAtomic } from './atomic.js';
 export { CONFIG_FILENAME, loadConfig, type ResolvedConfig } from './config.js';
 export { ROPA_FILENAME } from './ropa.js';
 export { scan } from './scanner.js';
-export { createDataMap, readDataMap, writeDataMap } from './datamap.js';
+export { createDataMap, readDataMap, refuseForeignMap, writeDataMap } from './datamap.js';
+export { ambiguousText } from './identity.js';
 export { check, type CheckResult } from './check.js';
 export { toSarif } from './sarif.js';
 export {

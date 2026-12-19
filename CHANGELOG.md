@@ -4,6 +4,18 @@
 
 ### Breaking or visible changes
 
+- **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one
+  decision. Now the schema (SQL, Prisma, TypeORM), a named data source (`sources` in the config) and the
+  owner of the map (`organization`, `project`) are part of the identity. Such a map is written as version 2,
+  which 0.9.0 refuses; other projects keep version 1 and their ids. Maps of 0.9.0 are read. An old name
+  that fits several fields counts for none of them, and `check` says so in Polish.
+- **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
+  first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
+- **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses
+  and devices is reported less often, unclear names in tables about people more often. The tax number of a
+  business partner (`kontrahenci.nip`) is now a question instead of a finding.
+- **The advice no longer speaks of PESEL for a field that holds only a NIP** or a document number. Each kind
+  of number has its own text.
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
   in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
   today still comes first; the date enters after publication in the Official Journal.

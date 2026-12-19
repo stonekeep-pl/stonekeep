@@ -27,6 +27,10 @@ export interface SchemaField {
   entity: string;
   /** Field/column name (dotted path for nested JSON/OpenAPI properties). */
   field: string;
+  /** Database schema, when the source names one (`auth.users`). */
+  schema?: string;
+  /** Name from `sources` in the config: one of several databases or projects in the repository. */
+  dataSource?: string;
   /** Physical column name when it differs from `field` (Prisma `@map`, TypeORM `name`). */
   columnName?: string;
   /** Physical table name when it differs from `entity` (Prisma `@@map`, TypeORM `@Entity('x')`). */
@@ -120,15 +124,20 @@ export interface FieldToCheck {
 
 /** One entry in stonekeep-datamap.json. */
 export interface DataMapField extends Omit<Classification, 'reason'> {
-  /** Stable identifier: `<entity>.<field>`. */
+  /** Stable identifier: `<entity>.<field>`, with the schema and the data source where needed. */
   id: string;
   entity: string;
   field: string;
+  schema?: string;
+  dataSource?: string;
   source: SourceKind;
   location: Location;
 }
 
 export interface DataMap {
-  version: 1;
+  /** 2 when something in it needs more than `<entity>.<field>`; otherwise 1, as in 0.9.0. */
+  version: 1 | 2;
+  organization?: string;
+  project?: string;
   fields: DataMapField[];
 }

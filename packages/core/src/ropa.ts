@@ -11,6 +11,7 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { dateInZone } from './dsar/calendar.js';
 import { StonekeepError, errorMessage } from './errors.js';
+import { tableId } from './identity.js';
 import { formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
 import type { DataMap, DataMapField } from './types.js';
@@ -237,21 +238,24 @@ export function buildRopa(
       unfinished(a, `activities.${a.id}`).map((subject) => ({ subject, activity: a.id })),
     ),
   ].map((i) => ({ code: 'todo', ...i, message: `"${i.subject}" is still a TODO.` }));
-  const byEntity = new Map<string, DataMapField[]>();
+  /** By the table as its id names it (`app.users`); an activity may also list just `users`. */
+  const byTable = new Map<string, DataMapField[]>();
   const byId = new Map<string, DataMapField>();
   for (const f of datamap.fields) {
     byId.set(f.id, f);
-    const list = byEntity.get(f.entity) ?? [];
+    const list = byTable.get(tableId(f)) ?? [];
     list.push(f);
-    byEntity.set(f.entity, list);
+    byTable.set(tableId(f), list);
   }
 
   const covered = new Set<string>();
   const activities = config.activities.map((a): RopaActivity => {
     const selected = new Map<string, DataMapField>();
     for (const entity of a.entities) {
-      const fields = byEntity.get(entity);
-      if (!fields) {
+      const tables = byTable.has(entity)
+        ? [entity]
+        : [...byTable].filter(([, [f]]) => f?.entity === entity).map(([table]) => table);
+      if (tables.length === 0) {
         issues.push({
           code: 'unknown-entity',
           activity: a.id,
@@ -260,8 +264,10 @@ export function buildRopa(
         });
         continue;
       }
-      covered.add(entity);
-      for (const f of fields) selected.set(f.id, f);
+      for (const table of tables) {
+        covered.add(table);
+        for (const f of byTable.get(table) ?? []) selected.set(f.id, f);
+      }
     }
     for (const id of a.fields) {
       const f = byId.get(id);
@@ -274,7 +280,7 @@ export function buildRopa(
         });
         continue;
       }
-      covered.add(f.entity);
+      covered.add(tableId(f));
       selected.set(f.id, f);
     }
 
@@ -331,9 +337,7 @@ export function buildRopa(
     };
   });
 
-  const uncoveredEntities = [...byEntity.keys()]
-    .filter((e) => !covered.has(e))
-    .sort(compareStrings);
+  const uncoveredEntities = [...byTable.keys()].filter((e) => !covered.has(e)).sort(compareStrings);
   for (const entity of uncoveredEntities) {
     issues.push({
       code: 'uncovered-entity',
@@ -355,7 +359,7 @@ export function buildRopa(
 
 /** A starter ROPA file listing every PII entity in one TODO activity, for the DPO to split up. */
 export function ropaTemplate(datamap: DataMap, language: RopaLanguage = 'en'): string {
-  const entities = [...new Set(datamap.fields.map((f) => f.entity))].sort(compareStrings);
+  const entities = [...new Set(datamap.fields.map(tableId))].sort(compareStrings);
   const pl = language === 'pl';
   // JSON strings are valid YAML scalars, so values containing ": " stay strings.
   const q = (en: string, polish: string) => JSON.stringify(pl ? polish : en);

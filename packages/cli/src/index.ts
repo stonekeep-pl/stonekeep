@@ -5,6 +5,7 @@ import {
   MissingPackageError,
   StonekeepError,
   VERSION,
+  ambiguousText,
   byReviewPriority,
   check,
   createDataMap,
@@ -13,6 +14,7 @@ import {
   oneQuestionPerField,
   printable,
   readDataMap,
+  refuseForeignMap,
   reviewPriority,
   scan,
   renderReviewMarkdown,
@@ -20,8 +22,10 @@ import {
   toSarif,
   writeDataMap,
   type CheckResult,
+  type DataMap,
   type DataMapField,
   type Reason,
+  type ResolvedConfig,
 } from '@stonekeep/core/scan';
 // Commands are imported where they run: a static import here slows down every start.
 import { typed, typedCommand } from './hint.js';
@@ -103,6 +107,7 @@ Usage:
   stonekeep evidence verify-ledger      Verify the whole consent ledger (chain + signed head)
   stonekeep setup            Propose stonekeep.connector.yaml with AI from schema metadata (diff + confirm)
   stonekeep skill            Write SKILL.md (instructions for AI coding agents)
+  stonekeep migracja [path]  Write full field names (schema, source) into the map and the decisions; preview first
   stonekeep odlacz [path]    Remove what init created and nobody changed; asks first (alias: detach)
 
 Options (scan):
@@ -135,6 +140,10 @@ Options (init):
                          Its decisions, notes and folder names stay there
       --force            Overwrite files that already exist
       --dry-run          Show what would be written
+
+Options (migracja):
+      --apply            Write the new names; the old files go to stonekeep-mapa-kopia.json. Without it: a preview
+      --undo             Put the old files back, unless somebody changed the new ones since
 
 Options (odlacz):
       --dry-run          Only show the files; the default in CI and without a terminal
@@ -273,6 +282,17 @@ interface CommonFlags {
   config?: string | undefined;
 }
 
+/** Writes over an old or a damaged map, as always, but not over the map of another project. */
+function refuseToReplace(config: ResolvedConfig): void {
+  let map: DataMap;
+  try {
+    map = readDataMap(config.datamapPath);
+  } catch {
+    return;
+  }
+  refuseForeignMap(map, config, config.datamapPath);
+}
+
 function runScan(
   path: string,
   flags: CommonFlags & { out?: string | undefined; dryRun: boolean; json: boolean; lang: Lang },
@@ -283,8 +303,9 @@ function runScan(
     configPath: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
     datamapPath: flags.out !== undefined ? resolve(io.cwd, flags.out) : undefined,
   });
+  if (!flags.dryRun) refuseToReplace(config);
   const result = scan(config);
-  const map = createDataMap(result.fields);
+  const map = createDataMap(result.fields, config);
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
   if (!flags.dryRun && !nothing) {
@@ -306,6 +327,7 @@ function runScan(
           reasons: result.reasons,
           toCheck: result.toCheck,
           notChecked: result.notChecked,
+          ambiguous: result.ambiguous,
         },
         null,
         2,
@@ -315,6 +337,7 @@ function runScan(
   }
 
   for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const a of result.ambiguous) io.stderr(`${printable(ambiguousText(a))}\n`);
   if (nothing) {
     for (const w of result.incomplete) io.stderr(`error: ${printable(w)}\n`);
     io.stderr(
@@ -422,6 +445,7 @@ function printCheck(
           reasons: result.reasons,
           toCheck: result.toCheck,
           notChecked: result.notChecked,
+          ambiguous: result.ambiguous,
           ...(review
             ? {
                 review: { base: review.baseLabel, baseHadMap: review.baseHadMap, ...review.result },
@@ -474,6 +498,14 @@ function printCheck(
         '\nFix the files above, list them under "exclude" in stonekeep.config.json if they hold no schema, or pass --allow-incomplete.\n',
       );
   }
+  for (const a of result.ambiguous) io.stdout(`${printable(ambiguousText(a))}\n`);
+  if (result.ambiguous.some((a) => a.where === 'map'))
+    io.stdout(
+      typed(
+        'Pełne nazwy pól w mapie i w decyzjach: stonekeep migracja (najpierw podgląd)\n',
+        io.env,
+      ),
+    );
   const t = textsOf(lang);
   if (result.unmapped.length > 0) {
     io.stdout(`${t.unmapped(result.unmapped.length)}\n`);
@@ -625,6 +657,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         'override-retention': { type: 'string' },
         mode: { type: 'string' },
         apply: { type: 'boolean', default: false },
+        undo: { type: 'boolean', default: false },
         truncate: { type: 'boolean', default: false },
         'require-closable': { type: 'boolean', default: false },
         decisions: { type: 'string' },
@@ -941,6 +974,20 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             from: values.from,
             dryRun: values['dry-run'],
             force: values.force,
+          },
+          io,
+        );
+      }
+      case 'migracja':
+      case 'migrate-map': {
+        const { runMigrateCommand } = await import('./migrate-command.js');
+        return runMigrateCommand(
+          path,
+          {
+            config: values.config,
+            datamap: values.datamap,
+            apply: values.apply,
+            undo: values.undo,
           },
           io,
         );

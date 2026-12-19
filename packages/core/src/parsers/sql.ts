@@ -841,6 +841,17 @@ export function parseSql(
     }
   }
 
+  /**
+   * `USE a` and `USE b` keep two tables apart as two schemas do. One database is not named: its
+   * name belongs to the server, not to the schema, and would change every id.
+   */
+  const schemaOf = ({ name, scope }: TableState): string | undefined => {
+    const same = all(name).filter((t) => t.scope.schema === scope.schema);
+    const databases = new Set(same.map((t) => t.scope.database).filter((d) => d !== undefined));
+    if (databases.size < 2 || scope.database === undefined) return scope.schema;
+    return [scope.database, scope.schema].filter((s) => s !== undefined).join('.');
+  };
+
   const fields: SchemaField[] = [];
   for (const definitions of tables.values()) {
     const question = describeDefinitions(
@@ -849,6 +860,7 @@ export function parseSql(
     if (question !== undefined) note(question);
   }
   for (const table of [...tables.values()].flat()) {
+    const schema = schemaOf(table);
     for (const col of table.columns.values()) {
       if (col.repeated) continue;
       const field: SchemaField = {
@@ -858,6 +870,7 @@ export function parseSql(
         location: { file: col.file, line: col.line },
       };
       if (col.rawType !== undefined) field.rawType = col.rawType;
+      if (schema !== undefined) field.schema = schema;
       fields.push(withComment(field, col.comment));
     }
   }

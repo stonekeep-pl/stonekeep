@@ -8,6 +8,9 @@ const CLASS =
   /\bclass\s+([\p{L}_$][\p{L}\p{N}_$]*)(?:\s*<[^{;]*?>)?(?:\s+extends\s+([\p{L}_$][\p{L}\p{N}_$.]*)(\s*\()?)?[^{;]{0,2000}\{/gu;
 const ENTITY =
   /@(?:Entity|ChildEntity|ViewEntity)\s*\(\s*(?:\{[^}]*?\bname\s*:\s*)?(?:['"`]([^'"`]+)['"`])?/g;
+/** `@Entity({ schema: 'auth' })`, `@Entity('users', { schema: 'auth' })` */
+const SCHEMA_OPTION =
+  /^@\w+\s*\(\s*(?:['"`][^'"`]*['"`]\s*,\s*)?\{[^}]*?\bschema\s*:\s*['"`]([^'"`]+)['"`]/;
 const ENTITY_SCHEMA = /\bnew\s+EntitySchema\s*(?:<[^()]*>)?\s*\(\s*\{/g;
 const COMMENT_OPTION = /\bcomment\s*:\s*(['"`])((?:(?!\1).)*)\1/;
 /** Base classes of the library itself hold no column. */
@@ -41,6 +44,7 @@ interface ClassInfo {
   base: string | undefined;
   isEntity: boolean;
   table: string | undefined;
+  schema: string | undefined;
   at: { file: string; line: number };
   fields: SchemaField[];
 }
@@ -95,6 +99,7 @@ function inherit(
     }
     if (cls.table !== undefined && cls.table !== cls.name)
       for (const f of fields) f.tableName = cls.table;
+    if (cls.schema !== undefined) for (const f of fields) f.schema = cls.schema;
     return fields;
   });
 }
@@ -131,6 +136,7 @@ function parseEntitySchemas(
       continue;
     }
     const table = /^['"`]([^'"`]+)/.exec(options.get('tableName')?.text ?? '')?.[1];
+    const schema = /^['"`]([^'"`]+)/.exec(options.get('schema')?.text ?? '')?.[1];
     for (const [name, column] of entries(columns.offset)) {
       const field: SchemaField = {
         entity,
@@ -144,6 +150,7 @@ function parseEntitySchemas(
         TYPE_OPTION.exec(column.text)?.[1] ?? /\btype\s*:\s*(\w+)/.exec(column.text)?.[1];
       if (type !== undefined) field.rawType = type;
       if (table !== undefined) field.tableName = table;
+      if (schema !== undefined) field.schema = schema;
       out.push(withComment(field, COMMENT_OPTION.exec(column.text)?.[2]));
     }
   }
@@ -181,6 +188,8 @@ export function parseTypeOrm(
       }
       // decorators of the class stand between the end of the previous class and this one
       const decorators = [...text.slice(nextClassFrom, cls.index).matchAll(ENTITY)];
+      const entity = decorators.at(-1);
+      const decorator = text.slice(nextClassFrom + (entity?.index ?? 0), cls.index);
       nextClassFrom = bodyClose;
       const fields: SchemaField[] = [];
       classes.push({
@@ -188,7 +197,8 @@ export function parseTypeOrm(
         // `extends Mixin(Base)` is put together at run time
         base: cls[3] === undefined ? cls[2]?.split('.').at(-1) : undefined,
         isEntity: decorators.length > 0,
-        table: decorators.at(-1)?.[1],
+        table: entity?.[1],
+        schema: entity && SCHEMA_OPTION.exec(decorator)?.[1],
         at: at(cls.index),
         fields,
       });

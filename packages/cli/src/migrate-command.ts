@@ -1,0 +1,205 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
+import {
+  CONFIG_FILENAME,
+  MIGRATION_BACKUP_FILENAME,
+  POLICY_FILENAME,
+  ROPA_FILENAME,
+  StonekeepError,
+  loadConfig,
+  planMigration,
+  printable,
+  readDataMap,
+  refuseForeignMap,
+  scan,
+  writeFileAtomic,
+  type MigratedFile,
+  type MigrationItem,
+} from '@stonekeep/core';
+import { refreshCreated } from './created-files.js';
+import { speaking } from './hint.js';
+import type { Io } from './index.js';
+
+export interface MigrateFlags {
+  config?: string | undefined;
+  datamap?: string | undefined;
+  /** Write the new files, with a backup of the old ones. */
+  apply: boolean;
+  /** Put the files from the backup back. */
+  undo: boolean;
+}
+
+const NOTE =
+  'Kopia plików sprzed „stonekeep migracja --apply”. Przywraca je „stonekeep migracja --undo”. Gdy nowe nazwy są w porządku, usuń ten plik.';
+
+interface SavedFile {
+  path: string;
+  before: string;
+  /** SHA-256 of the text the migration wrote. */
+  after: string;
+}
+
+const FILES = ['map', 'config', 'policy', 'ropa'] as const satisfies readonly MigratedFile[];
+const TITLE: Record<MigratedFile, string> = {
+  map: 'Mapa danych',
+  config: 'Decyzje w konfiguracji',
+  policy: 'Decyzje w polityce',
+  ropa: 'Rejestr czynności',
+};
+
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+const posix = (p: string): string => p.split(sep).join('/');
+const textOf = (file: string): string | undefined =>
+  existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+
+function row({ id, state, to = '', candidates = [] }: MigrationItem): string {
+  const name = printable(id);
+  const list = printable(candidates.join(', '));
+  return {
+    moved: `  -> ${name} otrzyma nazwę ${printable(to)}`,
+    ambiguous: `  ?  ${name} pasuje do kilku pól: ${list}. Zostaje otwarte, wybierz sam.`,
+    taken: `  !  ${name} to ${printable(to)}, które ma już własną decyzję. Usuń jedną z nich.`,
+    gone: `  =  ${name}: nie ma takiego pola w kodzie. Zostaje bez zmian.`,
+  }[state];
+}
+
+/**
+ * `stonekeep migracja [path]`: gives the fields in the map and in the decisions their full names
+ * (data source, schema, table, column). Shows the plan and writes nothing without `--apply`.
+ */
+export const runMigrateCommand = (path: string, flags: MigrateFlags, raw: Io): number =>
+  speaking(raw, (io) => migrate(path, flags, io));
+
+function migrate(path: string, flags: MigrateFlags, io: Io): number {
+  if (flags.apply && flags.undo)
+    throw new StonekeepError('CONFIG', 'podaj --apply albo --undo, nie oba naraz');
+  const root = resolve(io.cwd, path);
+  const given = (file?: string): string | undefined =>
+    file === undefined ? undefined : resolve(io.cwd, file);
+  const config = loadConfig(root, {
+    configPath: given(flags.config),
+    datamapPath: given(flags.datamap),
+  });
+  const places: Record<MigratedFile, string> = {
+    map: config.datamapPath,
+    config: given(flags.config) ?? join(root, CONFIG_FILENAME),
+    policy: join(root, POLICY_FILENAME),
+    ropa: join(root, ROPA_FILENAME),
+  };
+  const shown = (file: string): string => printable(posix(relative(io.cwd, file)));
+  const backup = join(root, MIGRATION_BACKUP_FILENAME);
+  if (flags.undo) return undo(root, places, backup, shown, io);
+
+  const map = readDataMap(config.datamapPath);
+  refuseForeignMap(map, config, config.datamapPath);
+  const result = scan(config);
+  const texts: Partial<Record<MigratedFile, string>> = {};
+  for (const f of FILES) {
+    const text = textOf(places[f]);
+    if (text !== undefined) texts[f] = text;
+  }
+  const plan = planMigration({ map, texts, identities: result.identities, owner: config });
+
+  io.stdout('Stonekeep: pełne nazwy pól (źródło, schemat, tabela, kolumna)\n');
+  for (const f of FILES) {
+    const rows = plan.items.filter((i) => i.file === f).map((i) => `${row(i)}\n`);
+    if (rows.length > 0) io.stdout(`\n${TITLE[f]} (${shown(places[f])}):\n${rows.join('')}`);
+  }
+  const open = plan.items.filter((i) => i.state === 'ambiguous').length;
+  if (open > 0)
+    io.stdout(
+      `\nNazwy, których nie da się przypisać do jednego pola: ${open}. Stonekeep nie zgaduje. Wpis z mapy zostaje tylko w kopii, a „stonekeep check” zapyta o te pola. Decyzja czeka pod starą nazwą i nie działa, dopóki nie wpiszesz pełnej.\n`,
+    );
+
+  // A field that was not read could be the second one a short name fits.
+  if (result.incomplete.length > 0) {
+    for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
+    io.stderr(
+      'Nie wszystkie schematy dało się przeczytać, więc nie wiadomo, czy stare nazwy są jednoznaczne. Niczego nie zapisano. Popraw te pliki albo dopisz je do „exclude”.\n',
+    );
+    return 2;
+  }
+  const changed = FILES.flatMap((f) => {
+    const [before, after] = [texts[f], plan.texts[f]];
+    return before === undefined || after === undefined ? [] : [{ file: places[f], before, after }];
+  });
+  if (changed.length === 0) {
+    io.stdout('\nNie ma nic do zapisania.\n');
+    return 0;
+  }
+  io.stdout(`\nPliki do zmiany: ${changed.map((c) => shown(c.file)).join(', ')}\n`);
+  if (!flags.apply) {
+    io.stdout(
+      `To był podgląd, niczego nie zapisano. Żeby zapisać: stonekeep migracja --apply (stare pliki trafią do ${MIGRATION_BACKUP_FILENAME}).\n`,
+    );
+    return 0;
+  }
+  if (existsSync(backup))
+    throw new StonekeepError(
+      'CONFIG',
+      `jest już kopia z wcześniejszej migracji: ${shown(backup)}. Cofnij ją (stonekeep migracja --undo) albo usuń ten plik, jeśli tamte zmiany są w porządku. Niczego nie zapisano.`,
+    );
+  // The backup is complete before the first file changes, so a stopped run can be taken back.
+  const files: SavedFile[] = changed.map(({ file, before, after }) => ({
+    path: posix(relative(root, file)),
+    before,
+    after: sha256(after),
+  }));
+  writeFileAtomic(backup, `${JSON.stringify({ $comment: NOTE, version: 1, files }, null, 2)}\n`);
+  for (const { file, after } of changed) writeFileAtomic(file, after);
+  refreshCreated(root, places.map);
+  io.stdout(
+    `Zapisano. Kopia starych plików: ${shown(backup)}. Cofnięcie: stonekeep migracja --undo\n`,
+  );
+  return 0;
+}
+
+function undo(
+  root: string,
+  places: Record<MigratedFile, string>,
+  backup: string,
+  shown: (file: string) => string,
+  io: Io,
+): number {
+  const text = textOf(backup);
+  if (text === undefined)
+    throw new StonekeepError('CONFIG', `nie ma kopii do przywrócenia: ${shown(backup)}`);
+  const files = savedFiles(text);
+  // The file lies in the repository, where anybody can edit it: it may name only our four files.
+  const known = new Set(Object.values(places).map((p) => posix(relative(root, p))));
+  if (!files || files.some((f) => !known.has(f.path)))
+    throw new StonekeepError(
+      'CONFIG',
+      `kopia ${shown(backup)} jest uszkodzona albo wskazuje inne pliki. Niczego nie przywrócono; stare wersje znajdziesz też w historii Git.`,
+    );
+  const edited = files.filter((f) => {
+    const now = textOf(resolve(root, f.path));
+    return now === undefined || (now !== f.before && sha256(now) !== f.after);
+  });
+  if (edited.length > 0)
+    throw new StonekeepError(
+      'CONFIG',
+      `te pliki ktoś zmienił po migracji, a cofnięcie skasowałoby te zmiany: ${edited.map((f) => shown(resolve(root, f.path))).join(', ')}. Niczego nie przywrócono.`,
+    );
+  for (const f of files) writeFileAtomic(resolve(root, f.path), f.before);
+  rmSync(backup);
+  refreshCreated(root, places.map);
+  io.stdout(
+    `Przywrócono pliki sprzed migracji: ${files.map((f) => shown(resolve(root, f.path))).join(', ')}\n`,
+  );
+  return 0;
+}
+
+function savedFiles(text: string): SavedFile[] | undefined {
+  try {
+    const { version, files } = JSON.parse(text) as { version?: unknown; files?: unknown };
+    const ok = (f: Partial<Record<keyof SavedFile, unknown>> | null): boolean =>
+      [f?.path, f?.before, f?.after].every((v) => typeof v === 'string');
+    return version === 1 && Array.isArray(files) && files.length > 0 && files.every(ok)
+      ? (files as SavedFile[])
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}

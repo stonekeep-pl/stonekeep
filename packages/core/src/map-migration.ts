@@ -1,0 +1,132 @@
+/**
+ * Moves the files of a project to field ids with a schema and a data source: the data map and the
+ * decisions in the config, the policy and the record of processing. Pure: texts in, texts out; the
+ * command shows the plan, writes it and takes it back.
+ *
+ * An old name that fits one field is replaced. One that fits several is left as it is, decides about
+ * nothing and is listed: only a person knows which field was meant.
+ */
+import { isMap, isScalar, isSeq, parseDocument, type Scalar } from 'yaml';
+import { createDataMap, serializeDataMap, type MapOwner } from './datamap.js';
+import { fieldFinder, identityKey, matchMap, type FieldIdentity } from './identity.js';
+import type { DataMap } from './types.js';
+
+export type MigratedFile = 'map' | 'config' | 'policy' | 'ropa';
+
+export interface MigrationItem {
+  file: MigratedFile;
+  /** The name as it is written in the file now. */
+  id: string;
+  /**
+   * `moved`: one field, `to` is its id. `ambiguous`: several fields. `taken`: one field, which has
+   * a decision of its own already. `gone`: no such field in the code.
+   */
+  state: 'moved' | 'ambiguous' | 'taken' | 'gone';
+  to?: string;
+  candidates?: string[];
+}
+
+export interface MigrationInput {
+  map: DataMap;
+  /** Texts of the files that exist. */
+  texts: Partial<Record<Exclude<MigratedFile, 'map'>, string>>;
+  /** Every field of the current code, see `ScanResult.identities`. */
+  identities: readonly FieldIdentity[];
+  owner: MapOwner;
+}
+
+export interface MigrationPlan {
+  /** Only names that change or that stay open; one that is right already is not listed. */
+  items: MigrationItem[];
+  /** New texts, only of files that change. */
+  texts: Partial<Record<MigratedFile, string>>;
+}
+
+/** The places in a file that name a field. JSON is YAML, so one parser reads them all. */
+function namesIn(file: MigratedFile, text: string): { nodes: Scalar[]; unique: boolean }[] {
+  const doc = parseDocument(text);
+  if (doc.errors.length > 0) return [];
+  const keys = (path: string): Scalar[] => {
+    const at = doc.get(path);
+    return isMap(at) ? at.items.map((i) => i.key).filter(isScalar) : [];
+  };
+  /** `exceptions[].field`, `activities[].fields[]` */
+  const within = (path: string, key: string): Scalar[][] => {
+    const list = doc.get(path);
+    if (!isSeq(list)) return [];
+    return list.items.filter(isMap).map((item) => {
+      const value = item.get(key, true) as unknown;
+      return (isSeq(value) ? value.items : [value]).filter(isScalar);
+    });
+  };
+  if (file === 'config') return [{ nodes: keys('overrides'), unique: true }];
+  if (file === 'policy')
+    return [
+      { nodes: keys('fields'), unique: true },
+      ...within('exceptions', 'field').map((nodes) => ({ nodes, unique: false })),
+    ];
+  return within('activities', 'fields').map((nodes) => ({ nodes, unique: true }));
+}
+
+export function planMigration(input: MigrationInput): MigrationPlan {
+  const { map, identities, owner } = input;
+  const items: MigrationItem[] = [];
+  const texts: MigrationPlan['texts'] = {};
+  const add = (item: MigrationItem): void => {
+    const same = (i: MigrationItem): boolean => i.file === item.file && i.id === item.id;
+    if (!items.some(same)) items.push(item);
+  };
+  const find = fieldFinder(identities);
+
+  const { entryOf, gone, ambiguous } = matchMap(map, identities);
+  const byKey = new Map(identities.map((f) => [identityKey(f), f]));
+  for (const { id, candidates } of ambiguous)
+    add({ file: 'map', id, state: 'ambiguous', candidates });
+  for (const { id } of gone) add({ file: 'map', id, state: 'gone' });
+  const moved = [...entryOf].map(([key, entry]) => {
+    const { id, schema, dataSource } = byKey.get(key) ?? entry;
+    if (id !== entry.id) add({ file: 'map', id: entry.id, state: 'moved', to: id });
+    return {
+      ...entry,
+      id,
+      ...(schema !== undefined ? { schema } : {}),
+      ...(dataSource !== undefined ? { dataSource } : {}),
+    };
+  });
+  // An entry without a field stays: `check` names it, and `scan` is what clears the map.
+  const next = serializeDataMap(createDataMap([...moved, ...gone], owner));
+  if (next !== serializeDataMap(map)) texts.map = next;
+
+  for (const file of ['config', 'policy', 'ropa'] as const) {
+    const text = input.texts[file];
+    if (text === undefined) continue;
+    const edits: { from: number; to: number; text: string }[] = [];
+    for (const { nodes, unique } of namesIn(file, text)) {
+      const written = new Set(nodes.map((n) => String(n.value)));
+      for (const node of nodes) {
+        const id = String(node.value);
+        const candidates = find(id).map((f) => f.id);
+        const [to, ...more] = candidates;
+        if (more.length > 0) add({ file, id, state: 'ambiguous', candidates });
+        else if (to === undefined) add({ file, id, state: 'gone' });
+        else if (to !== id && unique && written.has(to)) add({ file, id, state: 'taken', to });
+        else if (to !== id && node.range) {
+          written.add(to);
+          add({ file, id, state: 'moved', to });
+          const plain = node.type === 'PLAIN' && /^[\w./-]+$/.test(to);
+          edits.push({
+            from: node.range[0],
+            to: node.range[1],
+            text: plain ? to : JSON.stringify(to),
+          });
+        }
+      }
+    }
+    // from the end, so that the earlier places stay where they are
+    const changed = edits
+      .sort((a, b) => b.from - a.from)
+      .reduce((t, e) => t.slice(0, e.from) + e.text + t.slice(e.to), text);
+    if (changed !== text) texts[file] = changed;
+  }
+  return { items, texts };
+}

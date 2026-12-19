@@ -46,6 +46,25 @@ albo komentarz `-- stonekeep-ignore` w linii z kolumną. Zatwierdź pliki w repo
 pokaże czerwoną kontrolę w pull requeście, który dodaje nowe dane osobowe bez wpisu w mapie. Żeby
 blokowała scalenie, ustaw ją w GitHub jako wymaganą (Settings, Rules, required status checks).
 
+### Dwa schematy lub kilka baz w jednym projekcie
+
+Od następnej wersji po 0.9.0 `auth.users.email` i `app.users.email` to dwa pola, każde z własną decyzją.
+Gdy kilka aplikacji w jednym repozytorium ma tabele o tych samych nazwach, nazwij ich bazy:
+
+```json
+{ "sources": { "panel": ["apps/panel/**"], "sklep": ["apps/sklep/**"] } }
+```
+
+Pola nazywają się wtedy `panel/users.email` i `sklep/users.email`. Mapa z wersji 0.9.0 działa dalej. Stara
+nazwa, która pasuje do kilku pól, nie działa dla żadnego z nich, a `stonekeep check` mówi, o które chodzi.
+Nazwy w mapie, konfiguracji, polityce i rejestrze uzupełnia jedno polecenie:
+
+```bash
+stonekeep migracja           # podgląd, niczego nie zapisuje
+stonekeep migracja --apply   # zapisuje, stare pliki trafiają do stonekeep-mapa-kopia.json
+stonekeep migracja --undo    # przywraca stare pliki
+```
+
 ## 3. Rejestr czynności przetwarzania (art. 30 RODO)
 
 Uzupełnij `stonekeep.ropa.yaml`: cele, podstawy prawne, kategorie osób i okresy przechowywania.

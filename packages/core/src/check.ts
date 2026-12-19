@@ -1,4 +1,6 @@
 import type { ResolvedConfig } from './config.js';
+import { refuseForeignMap } from './datamap.js';
+import { identityKey, matchMap, type AmbiguousId } from './identity.js';
 import { scan } from './scanner.js';
 import type { DataMap, DataMapField, FieldToCheck, NotChecked, Reason } from './types.js';
 
@@ -38,6 +40,11 @@ export interface CheckResult {
   toCheck: FieldToCheck[];
   /** Places that were seen and not read, without a known loss. Never blocking. */
   notChecked: NotChecked[];
+  /**
+   * Old entries and decisions that fit several fields. Those fields count as unmapped until a
+   * person says which one was meant.
+   */
+  ambiguous: AmbiguousId[];
 }
 
 export interface CheckOptions {
@@ -53,19 +60,25 @@ export function check(
   datamap: DataMap,
   options: CheckOptions = {},
 ): CheckResult {
+  refuseForeignMap(datamap, config, config.datamapPath);
   const current = scan(config);
-  const mappedById = new Map(datamap.fields.map((f) => [f.id, f]));
-  const currentIds = new Set(current.fields.map((f) => f.id));
+  const { entryOf, ambiguous } = matchMap(datamap, current.identities);
+  const currentKeys = new Set(current.fields.map(identityKey));
 
   const unmapped = current.fields.filter(
-    (f) => !mappedById.has(f.id) && config.overrides[f.id] === undefined,
+    // a category that a person set counts as mapped
+    (f) => !entryOf.has(identityKey(f)) && f.rule !== 'override',
   );
   // An entry whose source could not be read is not known to be gone: do not call it stale.
+  const known = new Set([...entryOf].filter(([key]) => currentKeys.has(key)).map(([, e]) => e));
+  const open = new Set(ambiguous.map((a) => a.id));
   const stale =
-    current.incomplete.length > 0 ? [] : datamap.fields.filter((f) => !currentIds.has(f.id));
+    current.incomplete.length > 0
+      ? []
+      : datamap.fields.filter((f) => !known.has(f) && !open.has(f.id));
   const changed: CategoryChange[] = [];
   for (const f of current.fields) {
-    const mapped = mappedById.get(f.id);
+    const mapped = entryOf.get(identityKey(f));
     if (mapped && mapped.category !== f.category) {
       changed.push({ id: f.id, mapped: mapped.category, detected: f.category, field: f });
     }
@@ -90,5 +103,6 @@ export function check(
     reasons: current.reasons,
     toCheck: current.toCheck,
     notChecked: current.notChecked,
+    ambiguous: [...ambiguous, ...current.ambiguous],
   };
 }

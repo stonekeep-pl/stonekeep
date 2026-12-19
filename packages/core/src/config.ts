@@ -13,6 +13,8 @@ import {
 } from './rules.js';
 
 export const CONFIG_FILENAME = 'stonekeep.config.json';
+/** What `stonekeep migracja --apply` keeps of the files it changes. */
+export const MIGRATION_BACKUP_FILENAME = 'stonekeep-mapa-kopia.json';
 export const DEFAULT_DATAMAP_FILENAME = 'stonekeep-datamap.json';
 
 const overrideSchema = z
@@ -29,6 +31,14 @@ const overrideSchema = z
     message: 'an override needs either "category" or "ignore": true',
   });
 
+/** The map is committed and shown in reports, so a name of a person's mailbox has no place here. */
+const nameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .regex(/^[^\p{Cc}@]+$/u, 'must be one line without @');
+
 export const configSchema = z
   .object({
     $schema: z.string().optional(),
@@ -44,6 +54,19 @@ export const configSchema = z
     exclude: z.array(z.string().min(1)).default([]),
     /** Per-field decisions keyed by datamap id (`Entity.field`). */
     overrides: z.record(z.string().min(1), overrideSchema).default({}),
+    /** Whose project this is. Written into the data map; a map with another name is refused. */
+    organization: nameSchema.optional(),
+    project: nameSchema.optional(),
+    /**
+     * Several databases or projects in one repository: a name and the files of each. Fields of
+     * `panel` get ids such as `panel/users.email`. The first match counts.
+     */
+    sources: z
+      .record(
+        z.string().regex(/^[a-z0-9][a-z0-9_-]*$/, 'must be lowercase letters, digits, - or _'),
+        z.array(z.string().min(1)).min(1),
+      )
+      .default({}),
     /** Optional data-flow analysis (`stonekeep flows`). Not used by `scan` and `check`. */
     flows: flowsConfigSchema.optional(),
   })
@@ -63,6 +86,10 @@ export interface ResolvedConfig {
   exclude: string[];
   overrides: Record<string, FieldOverride>;
   ruleSet: RuleSet;
+  organization?: string;
+  project?: string;
+  /** Name of a data source -> globs of its files. */
+  sources: Record<string, string[]>;
   /** Section `flows`, when the project has one. */
   flows?: FlowsConfigInput;
 }
@@ -96,6 +123,9 @@ export function resolveConfig(root: string, raw: unknown, configFile?: string): 
     exclude: cfg.exclude,
     overrides: cfg.overrides,
     ruleSet: compileRuleSet(rulesFile, cfg.extraRules),
+    ...(cfg.organization !== undefined ? { organization: cfg.organization } : {}),
+    ...(cfg.project !== undefined ? { project: cfg.project } : {}),
+    sources: cfg.sources,
     ...(cfg.flows !== undefined ? { flows: cfg.flows } : {}),
   };
 }

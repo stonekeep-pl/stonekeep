@@ -9,7 +9,7 @@
 import { check } from './check.js';
 import { loadConfig } from './config.js';
 import { createDataMap, readDataMap, serializeDataMap } from './datamap.js';
-import { collectSchemaFields, fieldId, scan } from './scanner.js';
+import { scan } from './scanner.js';
 import type { DataMapField, FieldToCheck, NotChecked, Reason } from './types.js';
 
 export { DEFAULT_EXCLUDED_DIRS } from './files.js';
@@ -65,9 +65,7 @@ export function analyse(
     reasons: result.reasons,
     toCheck: result.toCheck,
     notChecked: result.notChecked,
-    others: [
-      ...new Set(collectSchemaFields(config).fields.map((f) => fieldId(f.entity, f.field))),
-    ].filter((id) => !known.has(id)),
+    others: [...new Set(result.identities.map((f) => f.id))].filter((id) => !known.has(id)),
     filesScanned: result.filesScanned,
     schemaFieldCount: result.schemaFieldCount,
     nothingRead: result.schemaFieldCount === 0,
@@ -86,6 +84,6 @@ export function analyse(
           },
         }
       : {}),
-    dataMap: serializeDataMap(createDataMap(result.fields)),
+    dataMap: serializeDataMap(createDataMap(result.fields, config)),
   };
 }
