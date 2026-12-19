@@ -2,7 +2,7 @@
  * How often does `stonekeep pr` stop a change that is fine, and how often does it miss one that is
  * not? Runs the built command on real git commits of an invented project:
  *
- *   pnpm build && node packages/cli/eval/pr/run.mjs [--part dev|heldout] [--only <text>] [--json <file>]
+ *   pnpm build && node packages/cli/eval/pr/run.mjs [--part dev|heldout] [--only <text>] [--shard 1/2] [--json <file>]
  *
  * Exit code 1: a safe change was stopped, or the set itself is wrong. Missed violations are listed
  * and do not fail the run: several of them are written down because they are known to be missed.
@@ -78,6 +78,9 @@ export function project(dir) {
   return p;
 }
 
+/** A whole object may be reported as `orders.*` or by its only personal field: both are right. */
+const fields = (f) => (f === 'orders.*' ? [f, 'orders.adres_dostawy'] : [f]);
+
 /** A violation counts as found when the check stops for this field and this reason, not for another. */
 function judge(c, code, review) {
   const items = review.items.map((i) => `${i.decision} ${i.kind} ${i.fieldId}`);
@@ -90,14 +93,22 @@ function judge(c, code, review) {
     items,
     gaps: review.gaps,
     review: review.decision === 'review',
-    found: !c.safe && code === 1 && items.includes(`block ${c.expect.kind} ${c.expect.field}`),
+    found:
+      !c.safe &&
+      code === 1 &&
+      fields(c.expect.field).some((f) => items.includes(`block ${c.expect.kind} ${f}`)),
     ...(c.known && { known: c.known }),
   };
 }
 
-export async function evaluate({ part, only, log = () => {} } = {}) {
+export async function evaluate({ part, only, shard = '1/1', log = () => {} } = {}) {
+  const [nth, of] = shard.split('/').map(Number);
+  if (!(nth >= 1 && nth <= of)) throw new Error('--shard needs a form like 1/2');
   const cases = allCases().filter(
-    (c) => (!part || c.part === part) && (!only || `${c.family} ${c.name}`.includes(only)),
+    (c, i) =>
+      i % of === nth - 1 &&
+      (!part || c.part === part) &&
+      (!only || `${c.family} ${c.name}`.includes(only)),
   );
   const dir = mkdtempSync(join(tmpdir(), 'stonekeep-pr-eval-'));
   const git = (...args) =>
@@ -162,7 +173,12 @@ export function summary(results) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const { values } = parseArgs({
-    options: { part: { type: 'string' }, only: { type: 'string' }, json: { type: 'string' } },
+    options: {
+      part: { type: 'string' },
+      only: { type: 'string' },
+      shard: { type: 'string' },
+      json: { type: 'string' },
+    },
   });
   const results = await evaluate({ ...values, log: () => process.stderr.write('.') });
   process.stderr.write('\n');
