@@ -410,7 +410,7 @@ async function codeTransfers(
         })),
         {
           kind: 'code',
-          text: `Kod: przeczytano ${filesRead} plików TypeScript, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.`,
+          text: `Kod: przeczytane pliki TypeScript: ${filesRead}, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.`,
           isNew: false,
         },
       ],
