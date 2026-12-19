@@ -139,6 +139,15 @@ describe('manual steps of a request', () => {
     expect((await status(...FILE)).stderr).toContain('żadna decyzja z pliku nie pasuje');
   });
 
+  it('a damaged report is judged, not a crash', async () => {
+    const r = report();
+    writeFileSync(
+      join(dir, 'raport.json'),
+      JSON.stringify({ ...r, connectors: [null, ...r.connectors] }),
+    );
+    expect((await status()).code).toBe(4);
+  });
+
   it('one step for another person; comments of the file stay', async () => {
     writeFileSync(DECISIONS, '# moja uwaga\nversion: 1\nconfirmations: []\n');
     await status(...ASSIGN, '--step', 'przelewy24:blik_alias', '--due', addDays(today, 3));

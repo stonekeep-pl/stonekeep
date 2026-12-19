@@ -254,8 +254,8 @@ function newEntries(
 /**
  * `stonekeep request-status <report.json> [--decisions <file.yaml>]`: judge a saved run again after
  * people approved a basis or finished a manual step. Contacts nothing. Only `--assign-to` and
- * `--confirm` write, and only into the decisions file. Exit 0 when the request can be closed, 4 when it cannot, also when the parts of the file
- * contradict each other.
+ * `--confirm` write, and only into the decisions file. Exit 0 when the request can be closed, 4 when
+ * it cannot, also when the parts of the file contradict each other.
  */
 export function runRequestStatus(file: string, flags: StatusFlags, io: Io): number {
   let report: AssessableReport;
@@ -312,7 +312,10 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
   const manualSteps = manualRoute(request, {
     reportId: report.id,
     types: Object.fromEntries(
-      recorded.length === 0 ? [] : report.connectors.map((c) => [c.connector, c.type]),
+      // The file could hold anything.
+      (report.connectors as (AssessableReport['connectors'][number] | null)[]).flatMap((c) =>
+        c ? [[c.connector, c.type]] : [],
+      ),
     ),
     capabilities: createDefaultRegistry().listCapabilities(),
     tasks: decisions.tasks,
