@@ -189,6 +189,15 @@ Options (setup):
       --model <id>       Model to use
       --connector <file> Connector config to propose changes for
 
+Options (request-status):
+      --decisions <file> Approved bases, manual confirmations and who does what, YAML
+      --assign-to <role> Give the manual steps to this role; written into the decisions file. Needs --received
+      --received <date>  Day the request arrived; the steps are due within the month for the answer
+      --due <date>       Another day for the steps
+      --step <s:r>       Only this step, e.g. przelewy24:transaction (repeatable)
+      --confirm <s:r>    This step is done (repeatable); written into the decisions file. Needs --role and
+                         --evidence, e.g. a case number, without personal data
+
 Options (discover, export, delete, mask):
       --connector <file> Connector config (default: stonekeep.connector.yaml)
       --subject <key>    Subject key (export/delete); prefer --subject-env to keep it out of shell history
@@ -199,7 +208,8 @@ Options (discover, export, delete, mask):
       --saas-identity-env <c.f=V>  The same, read from environment variable V
       --finish-earlier-erasure <code>  Record in the consent ledger what an earlier run erased but could not
                          record; that run prints the code (delete)
-      --decisions <file> Approved bases and manual confirmations, YAML (request-status)
+      --with-providers   Also copy the person's data from the services in "saas", into <name>-uslugi.json next
+                         to the ZIP (export)
   -o, --out <file>       ZIP path (export); JSON report of the run (delete), never overwritten
       --apply            Actually change data (delete, mask); without it they are dry runs. In a terminal
                          delete shows the plan and asks; elsewhere it needs --plan
@@ -628,6 +638,13 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         truncate: { type: 'boolean', default: false },
         'require-closable': { type: 'boolean', default: false },
         decisions: { type: 'string' },
+        'assign-to': { type: 'string' },
+        step: { type: 'string', multiple: true },
+        received: { type: 'string' },
+        due: { type: 'string' },
+        confirm: { type: 'string', multiple: true },
+        evidence: { type: 'string' },
+        'with-providers': { type: 'boolean', default: false },
         role: { type: 'string' },
         client: { type: 'string' },
         project: { type: 'string' },
@@ -769,11 +786,25 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
       if (file === undefined || rest.length > 1) {
         throw new StonekeepError(
           'CONFIG',
-          'usage: stonekeep request-status <report.json> [--decisions <file.yaml>]',
+          'usage: stonekeep request-status <report.json> [--decisions <file.yaml>] [--assign-to <role> --received <date>] [--confirm <system:resource> --role <role> --evidence <ref>]',
         );
       }
       const { runRequestStatus } = await import('./request-status-command.js');
-      return runRequestStatus(file, { decisions: values.decisions, json: values.json }, io);
+      return runRequestStatus(
+        file,
+        {
+          decisions: values.decisions,
+          json: values.json,
+          assignTo: values['assign-to'],
+          step: values.step,
+          received: values.received,
+          due: values.due,
+          confirm: values.confirm,
+          role: values.role,
+          evidence: values.evidence,
+        },
+        io,
+      );
     }
     if (isEvidence) {
       const { runEvidenceCommand } = await import('./evidence-commands.js');
@@ -815,6 +846,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           dryRun: values['dry-run'],
           truncate: values.truncate,
           requireClosable: values['require-closable'],
+          withProviders: values['with-providers'],
           json: values.json,
           tables: values.tables,
           aware: values.aware,

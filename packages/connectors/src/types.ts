@@ -45,6 +45,15 @@ export interface SaasOutcome {
   coverage?: ResourceCoverage[];
 }
 
+/** The person's own data at a provider, for her copy (Art. 15 and 20). This IS personal data. */
+export interface ProviderCopy {
+  records: { resource: string; data: unknown }[];
+  /** Records that fit and may belong to somebody else. Then `records` is empty. */
+  undecided: number;
+  /** What the provider may still hold and this copy does not, in Polish. */
+  missingPl: string[];
+}
+
 /** The account a key really leads to, as the provider says. */
 export interface ProviderAccount {
   /** Stable id. With test and live data behind one id, the mode belongs to it. */
@@ -83,6 +92,8 @@ export interface SaasConnector {
    * a real run right before the database. A dry run shows the same facts through `erase`.
    */
   precheck?(identity: SubjectIdentity): Promise<readonly ProviderBlock[]>;
+  /** Read-only. The records `erase` would look at, in full. Throws when they cannot all be read. */
+  export?(identity: SubjectIdentity): Promise<ProviderCopy>;
   /** Erase the subject. Must be idempotent. `dryRun` performs reads only. */
   erase(
     identity: SubjectIdentity,

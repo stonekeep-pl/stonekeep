@@ -11,15 +11,15 @@ It's built to support export, deletion, anonymization and consent workflows.
 
 What's included:
 
-| Stage | Capability                                                                                                                                                                                                         | Docs                                         |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                                | below                                        |
-| 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                | [engine.md](packages/docs/engine.md)         |
-| 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24 and Mailchimp plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
-| 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                           | [consent.md](packages/docs/consent.md)       |
-| 5     | **HTTP API.** Fastify with OpenAPI 3.1, a job queue, approval-gated deletions, scoped argon2 API keys, rate limits, an audit log and signed webhooks. Includes a Dockerfile and docker-compose                     | [server.md](packages/docs/server.md)         |
-| 6     | **Console.** A web UI for DPOs and support staff: request queue, impact review, approve/reject with a typed confirmation, and a consent viewer                                                                     | [ui.md](packages/docs/ui.md)                 |
-| 7     | **AI setup assistant and MCP server.** `stonekeep setup` drafts the connector config from schema metadata behind a privacy guardrail; the MCP server gives coding agents read-only tools; plus `SKILL.md`          | [ai.md](packages/docs/ai.md)                 |
+| Stage | Capability                                                                                                                                                                                                                                   | Docs                                         |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                                                          | below                                        |
+| 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                                          | [engine.md](packages/docs/engine.md)         |
+| 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse and Fakturownia plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
+| 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                                                     | [consent.md](packages/docs/consent.md)       |
+| 5     | **HTTP API.** Fastify with OpenAPI 3.1, a job queue, approval-gated deletions, scoped argon2 API keys, rate limits, an audit log and signed webhooks. Includes a Dockerfile and docker-compose                                               | [server.md](packages/docs/server.md)         |
+| 6     | **Console.** A web UI for DPOs and support staff: request queue, impact review, approve/reject with a typed confirmation, and a consent viewer                                                                                               | [ui.md](packages/docs/ui.md)                 |
+| 7     | **AI setup assistant and MCP server.** `stonekeep setup` drafts the connector config from schema metadata behind a privacy guardrail; the MCP server gives coding agents read-only tools; plus `SKILL.md`                                    | [ai.md](packages/docs/ai.md)                 |
 
 Built for the Polish market: small teams and solo developers who carry RODO duties without a
 privacy department. The console opens in Polish, documents (Art. 30 record, Art. 33 breach draft for
@@ -356,7 +356,7 @@ are found, retention semantics and safety checks.
 packages/core        Scanner, classifier, datamap, check (`@stonekeep/core`);
                      data engine: export, delete, mask (`@stonekeep/core/engine`);
                      consent ledger (`@stonekeep/core/consent`)
-packages/connectors  SaaS plugin registry (Stripe, Auth0, PayU, Przelewy24, Mailchimp), resilient HTTP, deletion orchestrator
+packages/connectors  SaaS plugin registry (Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia), resilient HTTP, deletion orchestrator
 packages/cli         `stonekeep` command-line interface
 packages/react       Consent SDK for React apps
 packages/ai          Setup assistant, privacy guardrail, prompt evaluation

@@ -488,6 +488,22 @@ const sameIdentity = (field: string, known: string, typed: string): boolean =>
 /** Values written by `anonymizeExpression` in core. */
 const PLACEHOLDER = /^anon_[0-9a-f]+(@anonymized\.invalid)?$/;
 
+/** The ids of this person at one provider, as her row says. */
+export function identityFromRow(
+  c: Pick<SaasConnector, 'identityColumns'>,
+  row: Readonly<Record<string, string | null>> | null,
+): SubjectIdentity {
+  const identity: SubjectIdentity = {};
+  for (const [field, column] of Object.entries(c.identityColumns)) {
+    const value = row?.[column];
+    // After an earlier anonymisation the row holds a placeholder. Searching a provider for it
+    // would find nothing and look like proof that the person is not there.
+    if (value !== null && value !== undefined && value !== '' && !PLACEHOLDER.test(value))
+      identity[field] = value;
+  }
+  return identity;
+}
+
 async function timed<T>(
   fn: () => Promise<T>,
 ): Promise<{ ok: true; value: T; ms: number } | { ok: false; error: unknown; ms: number }> {
@@ -772,14 +788,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
   const differing: string[] = [];
   const notCompared: string[] = [];
   const identities = options.saas.map((c) => {
-    const identity: SubjectIdentity = {};
-    for (const [field, column] of Object.entries(c.identityColumns)) {
-      const value = row?.[column];
-      // After an earlier anonymisation the row holds a placeholder. Searching a provider for it
-      // would find nothing and look like proof that the person is not there.
-      if (value !== null && value !== undefined && value !== '' && !PLACEHOLDER.test(value))
-        identity[field] = value;
-    }
+    const identity = identityFromRow(c, row);
     for (const [field, typed] of Object.entries(options.identityOverrides?.[c.name] ?? {})) {
       const known = identity[field];
       if (typed === undefined || typed === '') continue;

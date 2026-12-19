@@ -31,6 +31,11 @@ export const przelewy24Capabilities: PluginCapabilities = {
           implemented: true,
           verified: 'mock',
           notePl: 'Stonekeep zgłasza krok ręczny; liczby transakcji nie zna.',
+          stepsPl: [
+            'Ustal w sklepie numery zamówień tej osoby i sprawdź w panelu Przelewy24, jakie ma tam transakcje.',
+            'Jeśli są, przekaż wniosek do Przelewy24 przez kontakt w sprawach danych osobowych podany w ich polityce prywatności. Podaj numery transakcji.',
+            'Zapisz odpowiedź: co usunięto, co zostaje i na jakiej podstawie.',
+          ],
         },
       },
     },
@@ -50,6 +55,11 @@ export const przelewy24Capabilities: PluginCapabilities = {
           implemented: true,
           verified: 'mock',
           notePl: 'Stonekeep przypomina o sprawdzeniu aliasów w Przelewy24.',
+          stepsPl: [
+            'Sprawdź w panelu Przelewy24 albo zapytaj obsługę, czy ta osoba ma zapisany alias BLIK (płatność bez kodu).',
+            'Jeśli ma, poproś o jego wyrejestrowanie.',
+            'Zapisz numer zgłoszenia i datę odpowiedzi.',
+          ],
         },
       },
     },

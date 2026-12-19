@@ -1,0 +1,151 @@
+import type { PluginCapabilities } from '../capabilities.js';
+
+/**
+ * Based on the README of https://github.com/fakturownia/API (read 2026-12-19). The plugin ran only
+ * against local fakes, so nothing is above `mock`. Nothing that changes an invoice is implemented,
+ * although the API offers it.
+ */
+export const fakturowniaCapabilities: PluginCapabilities = {
+  version: 1,
+  labelPl: 'Fakturownia',
+  resources: [
+    {
+      resource: 'client_card',
+      labelPl: 'Karta klienta',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Po numerze klienta ze sklepu (external_id) albo po e-mailu.',
+        },
+        export: { api: 'documented', implemented: true, verified: 'mock' },
+        erase: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Tylko gdy klient nie ma żadnej faktury. Dokumentacja nie mówi, co usunięcie karty robi z fakturami, dlatego karta z fakturami zostaje.',
+        },
+        confirm: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Po usunięciu karta jest szukana jeszcze raz.',
+        },
+      },
+    },
+    {
+      resource: 'client_contact',
+      labelPl: 'Dane kontaktowe na karcie klienta z fakturami',
+      operations: {
+        search: { api: 'documented', implemented: true, verified: 'mock' },
+        erase: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl:
+            'Czyści e-mail, telefony, notatkę, osobę kontaktową, adres do korespondencji i rachunek. Nazwa, adres i NIP zostają.',
+        },
+        confirm: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Karta jest czytana ponownie, a faktury porównane ze stanem sprzed zmiany.',
+        },
+      },
+    },
+    {
+      resource: 'other_client',
+      labelPl: 'Inne karty z tym samym adresem e-mail',
+      operations: {
+        search: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Stonekeep podaje, ile ich jest, i ich nie zmienia.',
+        },
+      },
+    },
+    {
+      resource: 'invoice',
+      labelPl: 'Faktury i inne dokumenty klienta',
+      operations: {
+        search: { api: 'documented', implemented: true, verified: 'mock' },
+        export: {
+          api: 'documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Dane faktur z pozycjami. Pliki PDF pobierz w panelu.',
+        },
+        erase: {
+          api: 'documented',
+          implemented: false,
+          verified: 'none',
+          notePl:
+            'Celowo nie: art. 112 ustawy o VAT każe przechowywać faktury do przedawnienia podatku. Podstawę i okres zatwierdza osoba odpowiedzialna.',
+        },
+      },
+    },
+    {
+      resource: 'invoice_not_linked',
+      labelPl: 'Faktury bez karty tej osoby',
+      operations: {
+        search: {
+          api: 'not_documented',
+          implemented: false,
+          verified: 'none',
+          notePl: 'W dokumentacji nie ma wyszukiwania faktur po adresie e-mail nabywcy.',
+        },
+        manual: {
+          api: 'not_documented',
+          implemented: true,
+          verified: 'mock',
+          notePl: 'Każdy raport o tym przypomina: sprawdź w panelu albo zatwierdź raz.',
+          stepsPl: [
+            'Sprawdź w panelu Fakturowni, czy są faktury na nazwisko albo adres e-mail tej osoby.',
+            'Faktur nie usuwaj. Zapisz, ile ich jest, i dołącz je do kopii danych, jeśli osoba o nią prosi.',
+            'Jeśli w Twojej firmie każda faktura ma kartę klienta, osoba odpowiedzialna może zatwierdzić to raz w retentionApprovals.',
+          ],
+        },
+      },
+    },
+    {
+      resource: 'cost_invoice',
+      labelPl: 'Wydatki i dokumenty magazynowe',
+      operations: {
+        search: { api: 'documented', implemented: false, verified: 'none' },
+      },
+    },
+  ],
+  matching: [
+    {
+      field: 'externalId',
+      trust: 'exact',
+      notePl: 'Numer klienta nadany przez Twój sklep i zapisany w polu external_id.',
+    },
+    {
+      field: 'email',
+      trust: 'probable',
+      notePl:
+        'Dokumentacja nie mówi, czy wyszukiwanie jest dokładne, więc Stonekeep porównuje adresy sam. Kilka kart albo kilka adresów na jednej karcie zatrzymuje usuwanie.',
+    },
+  ],
+  permissions: ['kod autoryzacyjny API konta (węższych uprawnień nie sprawdzono)'],
+  dryRun: 'reads_only',
+  docs: [
+    { url: 'https://github.com/fakturownia/API/blob/master/README.md', checkedOn: '2026-12-19' },
+    { url: 'https://github.com/fakturownia/API/blob/master/KSeF.md', checkedOn: '2026-12-19' },
+    { url: 'https://fakturownia.pl/api', checkedOn: '2026-12-19' },
+    // VAT Act, consolidated text, Art. 112: how long invoices are kept.
+    { url: 'https://dziennikustaw.gov.pl/D2025000077501.pdf', checkedOn: '2026-12-19' },
+  ],
+  limitsPl: [
+    'Sprawdzone tylko na lokalnej atrapie Fakturowni, nie na prawdziwym koncie.',
+    'Dokumentacja nie podaje limitów zapytań, kodów błędów ani treści odpowiedzi na usunięcie. Stonekeep czeka po odpowiedzi 429 i czyta wynik jeszcze raz.',
+    'Faktur Stonekeep nigdy nie zmienia, nie anuluje i nie usuwa. Faktury w KSeF też zostają.',
+    'Przed wyczyszczeniem danych kontaktowych sprawdź, czy klient nie ma nieopłaconych faktur.',
+    'Wydatków, dokumentów magazynowych i płatności Stonekeep nie sprawdza.',
+  ],
+  gdprRole: 'to_be_assessed',
+};

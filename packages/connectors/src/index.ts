@@ -1,4 +1,6 @@
 import { auth0Plugin } from './plugins/auth0.js';
+import { fakturowniaPlugin } from './plugins/fakturownia.js';
+import { getresponsePlugin } from './plugins/getresponse.js';
 import { mailchimpPlugin } from './plugins/mailchimp.js';
 import { payuPlugin } from './plugins/payu.js';
 import { przelewy24Plugin } from './plugins/przelewy24.js';
@@ -32,6 +34,8 @@ export {
 } from './http.js';
 export { PLAN_HOURS, type AccountState, type PlanAccount, type PlanRecord } from './plan.js';
 export { ConnectorRegistry } from './registry.js';
+export { manualRoute, manualTaskSchema, type ManualStep, type ManualTask } from './manual-route.js';
+export { copyFromProviders, type ProviderCopyResult } from './provider-copy.js';
 export { consentLedgerStep, type PostErasureStep } from './ledger-step.js';
 export { stripePlugin, stripeConfigSchema, type StripeConfig } from './plugins/stripe.js';
 export { payuPlugin, payuConfigSchema, type PayuConfig } from './plugins/payu.js';
@@ -47,6 +51,16 @@ export {
 } from './plugins/mailchimp.js';
 export { auth0Plugin, auth0ConfigSchema, type Auth0Config } from './plugins/auth0.js';
 export {
+  getresponsePlugin,
+  getresponseConfigSchema,
+  type GetresponseConfig,
+} from './plugins/getresponse.js';
+export {
+  fakturowniaPlugin,
+  fakturowniaConfigSchema,
+  type FakturowniaConfig,
+} from './plugins/fakturownia.js';
+export {
   describeError,
   runDeletion,
   type ConnectorError,
@@ -60,14 +74,16 @@ export {
   type StoppedRun,
 } from './orchestrator.js';
 
-/** A registry with the built-in plugins (stripe, auth0, payu, przelewy24, mailchimp). */
+/** A registry with the built-in plugins. */
 export function createDefaultRegistry(): ConnectorRegistry {
   return new ConnectorRegistry()
     .register(stripePlugin)
     .register(auth0Plugin)
     .register(payuPlugin)
     .register(przelewy24Plugin)
-    .register(mailchimpPlugin);
+    .register(mailchimpPlugin)
+    .register(getresponsePlugin)
+    .register(fakturowniaPlugin);
 }
 
 /** Instantiate the `saas:` entries of a connector config with env/file secrets. */

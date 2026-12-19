@@ -38,10 +38,23 @@ Wynik nie zawiera danych osobowych żadnego z dwóch klientów. Drugi klient jes
 usunięciem i po nim; gdyby coś się zmieniło, przykład skończyłby się błędem bez wyniku. Tak samo kończy się, gdy
 którekolwiek zdanie z opowieści nie zgadza się z tym, co naprawdę stało się w bazie i w atrapach.
 
+## Jeden wniosek w czterech usługach
+
+```bash
+node examples/sklep-wisla/dostawcy/scenariusz.mjs --out wynik-dostawcy
+```
+
+Ten sam sklep, a obok bazy: GetResponse (newsletter), Fakturownia (faktury), PayU i Przelewy24 (płatności). Wszystkie to
+lokalne atrapy na 127.0.0.1. Scenariusz zaczyna od złego klucza i urwanej odpowiedzi, staje przy dwóch kontaktach
+z jednym adresem, robi kopię danych, a potem usuwa dane przy awarii Fakturowni. Dwa razy wznawia sprawę, przydziela kroki ręczne
+i zamyka ją dopiero po ostatnim potwierdzeniu. Na końcu porównuje drugiego klienta w bazie i w każdej usłudze.
+
+Folder wyniku zawiera `wynik.json`, trzy raporty i `decyzje.yaml`, bez danych osobowych. Trwa około minuty.
+
 ## Czego przykład nie dowodzi
 
-- Że PayU lub Przelewy24 odpowiedzą tak samo jak atrapy.
+- Że PayU, Przelewy24, GetResponse lub Fakturownia odpowiedzą tak samo jak atrapy.
 - Że okresy przechowywania są właściwe dla Twojej firmy.
 - Że sprawa jest załatwiona: krok w Przelewy24 pozostaje do zrobienia i raport mówi to wprost.
 
-Test: `node --test examples/sklep-wisla/`. Opowieść na 90 sekund: [scenariusz-90s.md](scenariusz-90s.md).
+Test: `node --test examples/sklep-wisla/*.test.mjs examples/sklep-wisla/dostawcy/*.test.mjs`. Opowieść na 90 sekund: [scenariusz-90s.md](scenariusz-90s.md).

@@ -249,7 +249,7 @@ export interface ManualConfirmation {
  * What a person may settle by hand. An error or a step that never ran needs a new run, and
  * retention needs an approved basis, so neither can be confirmed away.
  */
-const CONFIRMABLE: ReadonlySet<CoverageState> = new Set([
+export const CONFIRMABLE: ReadonlySet<CoverageState> = new Set([
   'manual_required',
   'unknown',
   'missing_identifier',
@@ -683,7 +683,7 @@ function approvalFor(
   );
 }
 
-function nextActionFor(r: ConnectorCoverage): NextActionCode | undefined {
+export function nextActionOf(r: ConnectorCoverage): NextActionCode | undefined {
   if (r.confirmation ?? r.approval) return undefined;
   switch (r.state) {
     case 'executed':
@@ -770,7 +770,7 @@ export function assessRequest(
     cause: p.code === 'older_format' ? 'older_format' : 'report_inconsistent',
   }));
   for (const r of resources) {
-    const code = nextActionFor(r);
+    const code = nextActionOf(r);
     if (code === undefined) continue;
     // One "apply the plan" is enough; every other action is about one resource.
     if (code === 'apply_plan') {

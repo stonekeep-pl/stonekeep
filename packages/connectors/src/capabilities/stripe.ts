@@ -161,6 +161,11 @@ export const stripeCapabilities: PluginCapabilities = {
           verified: 'mock',
           notePl:
             'Każdy raport wymienia je jako sprawę do sprawdzenia w panelu Stripe albo do zatwierdzenia.',
+          stepsPl: [
+            'Wyszukaj w panelu Stripe adres e-mail tej osoby wśród płatności bez konta klienta.',
+            'Jeśli są takie płatności, zapisz ich liczbę i ustal z osobą odpowiedzialną, co zostaje.',
+            'Jeśli sklep nie sprzedaje gościom, osoba odpowiedzialna może zatwierdzić to raz w retentionApprovals.',
+          ],
         },
       },
     },

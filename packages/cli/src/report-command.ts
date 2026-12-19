@@ -201,7 +201,7 @@ function create(flags: ReportFlags, io: Io): number {
   const today = dateInZone(new Date().toISOString());
   const decisions: RequestDecisions =
     flags.decisions === undefined
-      ? { retentionApprovals: [], confirmations: [] }
+      ? { retentionApprovals: [], confirmations: [], tasks: [] }
       : parseRequestDecisions(read(io, flags.decisions, 'Decisions file'));
 
   const built = buildReports({

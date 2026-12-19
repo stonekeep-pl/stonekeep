@@ -1,5 +1,38 @@
 import type { ResourceCoverage } from '../coverage.js';
-import { HttpError } from '../http.js';
+import { HttpError, type HttpClientOptions } from '../http.js';
+import type { PluginContext } from '../types.js';
+
+/** What a test or the caller may change in the HTTP client of a plugin. */
+export const httpOptions = ({ logger, http }: PluginContext): Partial<HttpClientOptions> => ({
+  ...(logger ? { logger } : {}),
+  ...http,
+});
+
+/**
+ * Every row of a list that ends with a page that is not full. When a full page brings nothing new,
+ * the provider ignores the page number: the list is not known to be complete, so it is refused.
+ */
+export async function allPages<T extends object>(
+  perPage: number,
+  read: (page: number) => Promise<unknown>,
+  idOf: (row: Partial<T>) => unknown,
+  unexpected: () => Error,
+): Promise<Map<string, Partial<T>>> {
+  const rows = new Map<string, Partial<T>>();
+  for (let page = 1; ; page++) {
+    const list = await read(page);
+    if (!Array.isArray(list)) throw unexpected();
+    const before = rows.size;
+    for (const row of list as (Partial<T> | null)[]) {
+      const id = row === null ? undefined : idOf(row);
+      if (row === null || !(typeof id === 'number' || (typeof id === 'string' && id !== '')))
+        throw unexpected();
+      rows.set(String(id), row);
+    }
+    if (list.length < perPage) return rows;
+    if (rows.size === before) throw unexpected();
+  }
+}
 
 /**
  * Spellings under which a provider with a case-sensitive search may hold this address. They are

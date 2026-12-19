@@ -37,6 +37,7 @@ import type {
   DeletionOptions,
   DeletionReport,
   PostErasureStep,
+  ProviderCopyResult,
   ShownAccount,
   SubjectIdentity,
 } from '@stonekeep/connectors';
@@ -95,6 +96,8 @@ export interface EngineFlags {
   json: boolean;
   /** delete: exit 4 unless the request can be closed. */
   requireClosable?: boolean | undefined;
+  /** export: also ask the services in `saas`. */
+  withProviders?: boolean | undefined;
   /** breach: comma-separated affected tables (repeatable). */
   tables?: string[] | undefined;
   /** breach: when the controller became aware of the breach (stwierdzenie naruszenia). */
@@ -387,6 +390,10 @@ function printRequestStatus(r: DeletionReport, io: Io): void {
   if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
   printRequestAssessment(r.request, io, r.id);
+  if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
+    io.stdout(
+      'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
+    );
 }
 
 /**
@@ -454,6 +461,31 @@ function printExportFile(r: ExportResult, plan: ExportResult, io: Io): void {
   io.stdout(
     'Archiwum zawiera dane osobowe tej osoby: przekaż je bezpiecznie i usuń kopie z tego komputera.\n',
   );
+}
+
+const COPY_PL: Readonly<Record<ProviderCopyResult['state'], string>> = {
+  copied: 'w kopii',
+  nothing_found: 'nie ma danych tej osoby',
+  several_records:
+    'pasuje kilka wpisów i nie wiadomo, czyje są, więc nic nie trafiło do kopii. Podaj numer właściwego (--saas-identity-env)',
+  shared_identifier:
+    'ten sam identyfikator ma w bazie też inna osoba, więc nie pytano dostawcy. Sprawdź ręcznie',
+  missing_identifier: 'nie ma identyfikatora tej osoby, więc nie pytano dostawcy',
+  by_hand: 'łącznik nie umie zrobić kopii. Pobierz dane z panelu dostawcy albo poproś go o nie',
+  failed: 'BŁĄD, danych nie ma w kopii',
+};
+
+function printProviderCopies(copies: readonly ProviderCopyResult[], io: Io): void {
+  io.stdout('Dane u dostawców:\n');
+  for (const c of copies) {
+    const counts = new Map<string, number>();
+    for (const r of c.records) counts.set(r.resource, (counts.get(r.resource) ?? 0) + 1);
+    const list = [...counts].map(([k, n]) => `${k}: ${n}`).join(', ');
+    io.stdout(
+      `  ${c.connector}: ${COPY_PL[c.state]}${list === '' ? '' : ` (${list})`}${c.error ? ` (${c.error.message})` : ''}\n`,
+    );
+    for (const m of c.missingPl) io.stdout(`    poza kopią: ${m}\n`);
+  }
 }
 
 function printMask(r: MaskResult, io: Io): void {
@@ -1076,20 +1108,52 @@ export async function runEngineCommand(
         }
         // No file without a plan: what goes in and what is left out is said before it exists.
         if (!flags.json) printExportPlan(seen, io);
+        const { saas } = now.connector.config;
+        let providers: ProviderCopyResult[] | undefined;
+        if (flags.withProviders) {
+          const { copyFromProviders, createSaasConnectors } = await import('@stonekeep/connectors');
+          providers = await copyFromProviders({
+            database: copy,
+            saas: await createSaasConnectors(saas, io.env),
+            subject: await copy.canonicalKey(subject),
+            identityOverrides: parseSaasIdentities(flags, io.env),
+          });
+          if (!flags.json) printProviderCopies(providers, io);
+        } else if (saas.length > 0 && !flags.json)
+          io.stdout(
+            'Kopia obejmuje tylko bazę. Dane z usług z konfiguracji (saas) dodaje --with-providers.\n',
+          );
+        const incomplete = providers?.some((p) =>
+          ['several_records', 'shared_identifier', 'failed'].includes(p.state),
+        );
+        const exit = incomplete === true ? EXIT_PARTIAL : 0;
+        // The records are personal data: counts go to the screen, the rest only into the file.
+        const counted = providers?.map(({ records, ...p }) => ({ ...p, records: records.length }));
         if (flags.dryRun) {
-          if (flags.json) out(seen);
+          if (flags.json) out(counted ? { ...seen, providers: counted } : seen);
           else io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
-          return 0;
+          return exit;
         }
         if (flags.out === undefined)
           throw new StonekeepError(
             'CONFIG',
             'Nie utworzono pliku: podaj, gdzie zapisać kopię (-o kopia.zip), albo obejrzyj sam plan (--dry-run). (export requires an output file or --dry-run)',
           );
-        const r = await copy.export(subject, { outFile: resolve(io.cwd, flags.out) });
-        if (flags.json) out(r);
-        else printExportFile(r, seen, io);
-        return 0;
+        const outFile = resolve(io.cwd, flags.out);
+        const servicesFile = `${outFile.replace(/\.zip$/i, '')}-uslugi.json`;
+        if (providers)
+          writeFileSync(servicesFile, `${JSON.stringify({ version: 1, providers }, null, 2)}\n`, {
+            flag: 'wx',
+            mode: 0o600,
+          });
+        const r = await copy.export(subject, { outFile });
+        if (flags.json) out(counted ? { ...r, providers: counted, servicesFile } : r);
+        else {
+          printExportFile(r, seen, io);
+          if (providers)
+            io.stdout(`Dane od dostawców: ${relative(io.cwd, servicesFile) || servicesFile}\n`);
+        }
+        return exit;
       }
     }
     case 'delete':

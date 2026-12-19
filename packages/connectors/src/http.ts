@@ -23,7 +23,7 @@ export interface RetryPolicy {
 
 export const DEFAULT_RETRY: RetryPolicy = { maxAttempts: 5, baseDelayMs: 500, maxDelayMs: 30_000 };
 
-export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface HttpRequest {
   method: HttpMethod;
@@ -183,8 +183,10 @@ export function retryAfterMs(headers: Headers, now: number): number | undefined 
     if (!Number.isNaN(date)) return Math.max(0, date - now);
   }
   const reset = headers.get('x-ratelimit-reset');
-  if (reset !== null && /^\d+$/.test(reset.trim())) {
-    const n = Number(reset);
+  // GetResponse writes "432 seconds".
+  const digits = /^(\d+)(?: seconds?)?$/.exec(reset?.trim() ?? '')?.[1];
+  if (digits !== undefined) {
+    const n = Number(digits);
     // Epoch seconds (Auth0, GitHub) vs. "seconds from now" (some APIs).
     return n > 1_000_000_000 ? Math.max(0, n * 1000 - now) : n * 1000;
   }

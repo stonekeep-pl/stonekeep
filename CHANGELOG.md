@@ -154,6 +154,22 @@
 - A Prisma model or TypeORM class without its closing brace is reported as incomplete, so `check`
   fails instead of passing over the fields in it.
 
+### One request through the shop, the newsletter, the invoices and the payments
+
+- **New connectors `getresponse` and `fakturownia`**, written from the public documentation and checked against
+  local mocks only. Both read back what they changed. Several contacts or client cards that fit stop the run
+  before the database is touched; `getresponse.contactIds` and `fakturownia.clientIds` name the right one.
+- **`fakturownia` never changes, cancels or deletes an invoice.** A client card with invoices stays and loses
+  only its contact data; the invoices are compared before and after.
+- **`stonekeep export --with-providers`** also copies the person's data from the services that can give it
+  (GetResponse, Fakturownia) into `<name>-uslugi.json`, and names the others. Exit code 3 when a service failed
+  or when it is not clear whose the records are.
+- **Manual steps have an instruction, a person, a day and a confirmation.** `request-status --assign-to` and
+  `--confirm` write them into the decisions file (`tasks`, `confirmations`). A missing confirmation keeps the
+  request open. 0.9.0 refuses a decisions file with `tasks`.
+- Example: `node examples/sklep-wisla/dostawcy/scenariusz.mjs` takes one request through four services, with
+  failures, two resumed runs and a second customer who stays untouched.
+
 ### "The run succeeded" is no longer "the request is done"
 
 - The deletion report has `request`: `closable`, `open` or `simulation`, with the state of every
