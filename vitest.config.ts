@@ -15,6 +15,7 @@ export default defineConfig({
     alias: [
       { find: /^@stonekeep\/core\/engine$/, replacement: pkg('core/src/engine/index.ts') },
       { find: /^@stonekeep\/core\/consent$/, replacement: pkg('core/src/consent/index.ts') },
+      { find: /^@stonekeep\/core\/signing$/, replacement: pkg('core/src/signing/index.ts') },
       { find: /^@stonekeep\/core\/recovery$/, replacement: pkg('core/src/recovery/index.ts') },
       { find: /^@stonekeep\/core\/scan$/, replacement: pkg('core/src/scan-entry.ts') },
       {

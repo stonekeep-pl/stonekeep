@@ -31,6 +31,13 @@ import {
   type VerifyProblem,
 } from '@stonekeep/connectors';
 import { speaking } from './hint.js';
+import {
+  checkSigningKey,
+  keygen,
+  signCommand,
+  signReport,
+  verifySigned,
+} from './signing-commands.js';
 import { reviewAgainst } from './review-command.js';
 import { textsOf } from './scan-text.js';
 import type { Io } from './index.js';
@@ -51,6 +58,12 @@ export interface ReportFlags {
   out?: string | undefined;
   demonstration: boolean;
   manifestSha256?: string | undefined;
+  /** Private key: `create` signs the report right after writing it. */
+  key?: string | undefined;
+  publicKey?: string | undefined;
+  fingerprint?: string | undefined;
+  passphraseEnv?: string | undefined;
+  force?: boolean | undefined;
 }
 
 const USAGE =
@@ -61,7 +74,12 @@ const USAGE =
   '       stonekeep report create --client <name> --project <name> --case <number> -o <new folder>\n' +
   '         [--deletion <report.json>] [--case-file <case.json>] [--decisions <file.yaml>]\n' +
   '         [--labels <file.yaml>] [--base <git ref>] [--demonstration]\n' +
-  '       stonekeep report verify <folder> [--manifest-sha256 <sum>]';
+  '       stonekeep report verify <folder> [--manifest-sha256 <sum>]\n' +
+  'usage, signature (Ed25519, offline):\n' +
+  '       stonekeep report keygen -o <private key file> [--passphrase-env VAR] [--force]\n' +
+  '       stonekeep report sign <folder> --key <private key file> [--passphrase-env VAR]\n' +
+  '       stonekeep report verify <folder> --public-key <file.pub> | --fingerprint <fingerprint>\n' +
+  '       stonekeep report create ... --key <private key file>   signs the new report at once';
 
 /** Read an input file. Messages name the kind of file, never its content. */
 function read(io: Io, file: string, what: string): string {
@@ -123,10 +141,12 @@ const SHOWN = 15;
 function createChange(flags: ReportFlags, io: Io): number {
   const { client, out, base } = flags;
   if (!client || !out || base === undefined) throw new StonekeepError('CONFIG', USAGE);
+  checkSigningKey(out, flags, io);
   const config = loadConfig(io.cwd);
   const checked = check(config, readDataMap(config.datamapPath));
   const review = reviewAgainst(base, config, checked);
   const say = textsOf('pl');
+  const context = collectReportContext(io.cwd);
   const report = buildChangeReport({
     client,
     project: flags.project ?? basename(resolve(io.cwd)),
@@ -137,7 +157,7 @@ function createChange(flags: ReportFlags, io: Io): number {
       flags.labels === undefined
         ? undefined
         : parseReportLabels(read(io, flags.labels, 'Labels file')),
-    context: collectReportContext(io.cwd),
+    context,
     base: review.base,
     comparedWith: {
       label: base,
@@ -191,6 +211,30 @@ function createChange(flags: ReportFlags, io: Io): number {
   io.stderr(
     `${READ_FIRST} Cele i role pochodzą z pliku polityki. Przeczytaj raport, zanim go wyślesz.\n`,
   );
+  if (flags.key !== undefined)
+    signReport(
+      out,
+      flags,
+      {
+        project: report.project,
+        revisions: { base: review.base.commit ?? null, head: context.commit },
+        scope: {
+          filesRead: checked.filesScanned,
+          unsupportedFiles: new Set(
+            checked.notChecked.filter((x) => x.kind === 'form').map((x) => x.file),
+          ).size,
+          parseErrors: checked.incomplete.length,
+          notChecked: checked.notChecked.length,
+          toCheck: checked.toCheck.length,
+          notes: context.dirty
+            ? [
+                'Drzewo robocze miało niezatwierdzone zmiany: rewizja końcowa nie opisuje ich w całości.',
+              ]
+            : [],
+        },
+      },
+      io,
+    );
   return 0;
 }
 
@@ -198,6 +242,7 @@ function create(flags: ReportFlags, io: Io): number {
   if (isChangeOnly(flags)) return createChange(flags, io);
   const { client, project, caseNumber, out } = flags;
   if (!client || !project || !caseNumber || !out) throw new StonekeepError('CONFIG', USAGE);
+  checkSigningKey(out, flags, io);
   const today = dateInZone(new Date().toISOString());
   const decisions: RequestDecisions =
     flags.decisions === undefined
@@ -266,6 +311,21 @@ function create(flags: ReportFlags, io: Io): number {
       'Raport dla klienta i załącznik techniczny to osobne dokumenty. Załącznika nie wysyłaj klientowi końcowemu.\n',
   );
   io.stderr(READ_FIRST + ' Dotyczy to nazw, ról i dowodów. Przeczytaj raport, zanim go wyślesz.\n');
+  if (flags.key !== undefined)
+    signReport(
+      out,
+      flags,
+      {
+        project: built.technical.project,
+        revisions: { base: null, head: collectReportContext(io.cwd).commit },
+        scope: {
+          notes: [
+            'Raport o żądaniu osoby: nie obejmuje skanu kodu, więc zakres skanu nie jest zapisany.',
+          ],
+        },
+      },
+      io,
+    );
   return 0;
 }
 
@@ -283,6 +343,8 @@ const PROBLEM_PL: Readonly<Record<VerifyProblem['code'], string>> = {
 const printable = (s: string): string => s.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '?').slice(0, 200);
 
 function verify(dir: string, flags: ReportFlags, io: Io): number {
+  if (flags.publicKey !== undefined || flags.fingerprint !== undefined)
+    return verifySigned(dir, { ...flags, force: false }, io);
   const r = verifyReportFolder(resolve(io.cwd, dir), {
     expectedManifestSha256: flags.manifestSha256,
   });
@@ -301,6 +363,10 @@ export const runReportCommand = (args: readonly string[], flags: ReportFlags, io
 
 function report(args: readonly string[], flags: ReportFlags, io: Io): number {
   const [action, dir, ...extra] = args;
+  if (action === 'keygen' && dir === undefined)
+    return keygen({ ...flags, force: flags.force === true }, io);
+  if (action === 'sign' && dir !== undefined && extra.length === 0)
+    return signCommand(dir, { ...flags, force: false }, io);
   if (action === 'create' && dir === undefined) return create(flags, io);
   if (action === 'verify' && dir !== undefined && extra.length === 0) return verify(dir, flags, io);
   throw new StonekeepError('CONFIG', USAGE);
