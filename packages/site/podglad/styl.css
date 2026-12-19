@@ -1,0 +1,215 @@
+/* The viewer's own rules. What it shares with the neighbouring pages comes from strony/wspolne.mjs and
+   strony/kamien.css (buduj.mjs puts them in front). Saved on a disk it has no pictures: the stone is then
+   a plain dark slab with a straight edge. */
+body {
+  overflow-wrap: anywhere;
+}
+[tabindex='-1']:focus {
+  outline: 0;
+}
+[hidden] {
+  display: none !important;
+}
+.hero,
+.droga {
+  position: relative;
+  z-index: 3;
+  padding: 0.6rem calc(var(--p) + 0.9rem) 1.6rem var(--x);
+}
+.hero h1 {
+  font-size: min(11.5vw, 5.6rem);
+  line-height: 1;
+  font-weight: 370;
+  margin: 0.1em 0 0.3em;
+}
+.hero .plyta {
+  margin-top: 1.6rem;
+}
+/* the half that is not chosen is the paler stone */
+.plyta > a:not([aria-current]) {
+  color: var(--tusz);
+}
+.plyta > a:not([aria-current])::before {
+  background: #bdb6a7;
+}
+h2 {
+  font-weight: 400;
+}
+h3 {
+  margin: 1.8rem 0 0.5rem;
+}
+p {
+  max-width: 38rem;
+}
+p + p {
+  margin-top: 0.7rem;
+}
+.przycisk {
+  border: 2px solid var(--tusz);
+  padding: 0.5rem 1.6rem;
+  text-align: center;
+  line-height: 1.2;
+}
+.przycisk.drugi {
+  background: none;
+  color: var(--tusz);
+}
+.przycisk.drugi:hover {
+  background: #fffaf0;
+}
+.wybor {
+  position: relative;
+}
+.wybor input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+.wybor:focus-within {
+  outline: 3px solid var(--tusz);
+  outline-offset: 3px;
+}
+.rzad {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin: 1.2rem 0;
+}
+.nad {
+  outline: 3px dashed var(--tusz);
+  outline-offset: -0.6rem;
+}
+/* a result lies in the light, as the steps of the report do */
+.stan {
+  position: relative;
+  margin-top: 2rem;
+  padding-top: 1.6rem;
+}
+.stan::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -2rem auto calc(-1 * var(--x));
+  height: 14rem;
+  background: linear-gradient(270deg, #fffaf0, #faf5ea 45%, #e9e3d700);
+  clip-path: polygon(0 0, 97% 1.2rem, 100% 18%, 98% 33%, 99.3% 48%, 97.4% 68%, 0 100%);
+}
+.stan > h3:first-child {
+  font-size: clamp(1.5rem, 1rem + 1.6vw, 2.7rem);
+  font-weight: 400;
+  line-height: 1.12;
+  margin-top: 0;
+}
+.czesci {
+  border-left: 4px solid var(--rdza);
+  padding: 0.2rem 0 0.2rem 1.2rem;
+  margin: 1rem 0;
+}
+.czesci p:first-child {
+  font-weight: 600;
+}
+.uwaga {
+  border-left: 4px solid var(--tusz);
+  background: #fffaf0;
+  padding: 0.9rem 1.2rem;
+  margin: 1rem 0;
+  max-width: 46rem;
+}
+.uwaga.zle {
+  border-color: var(--rdza);
+}
+.lista {
+  border-top: 1.3px solid #1115173d;
+  margin: 0.4rem 0 1rem;
+}
+.lista li {
+  padding: 0.6rem 0;
+  border-bottom: 1.3px solid #1115173d;
+}
+.lista:not(.prosta) li {
+  display: grid;
+}
+.lista small {
+  display: block;
+  font-size: max(16px, 0.9rem);
+  color: var(--blada);
+}
+.lista:not(.prosta) li > :first-child {
+  font-weight: 500;
+}
+.zn {
+  box-shadow: 0 3px 0 var(--limonka);
+}
+.plakietka {
+  font-weight: 600;
+  font-size: 0.9rem;
+  border: 1.5px solid;
+  padding: 0 0.4em;
+  white-space: nowrap;
+}
+details {
+  margin: 0.5rem 0;
+}
+summary {
+  cursor: pointer;
+  padding: 0.45rem 0;
+  font-weight: 500;
+}
+textarea,
+input[type='text'] {
+  width: 100%;
+  max-width: 46rem;
+  font:
+    1rem/1.5 Jost,
+    sans-serif;
+  color: inherit;
+  background: #fffaf0;
+  border: 1.5px solid var(--tusz);
+  padding: 0.7rem 0.9rem;
+  border-radius: 0;
+}
+textarea {
+  min-height: 14rem;
+  resize: vertical;
+}
+input[type='text'] {
+  font-family: var(--mono);
+}
+label.pole {
+  display: block;
+  font-weight: 500;
+  margin: 1rem 0 0.3rem;
+}
+@media (min-width: 64em) {
+  .hero,
+  .droga {
+    padding: min(2.6vw, 4svh) calc(var(--p) + 2rem) 2rem var(--x);
+  }
+  .hero h1 {
+    font-size: min(6.4vw, 13svh);
+  }
+  .lista:not(.prosta) li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 0 1.4rem;
+  }
+}
+@media (max-width: 40em) {
+  .przycisk {
+    width: 100%;
+  }
+}
+@media (forced-colors: active) {
+  .zn {
+    outline: 1px solid;
+  }
+}
+@media print {
+  .rzad,
+  .stan::before {
+    display: none;
+  }
+}
