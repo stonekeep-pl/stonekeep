@@ -20,7 +20,8 @@
   "homepage": "https://stonekeep.pl/",
   "bugs": "https://github.com/stonekeep-pl/stonekeep/issues",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "sideEffects": false,
   "scripts": {

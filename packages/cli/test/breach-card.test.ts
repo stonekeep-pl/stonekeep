@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BreachCard } from '@stonekeep/core';
+import { nameWithoutStream } from '../src/breach-card-command.js';
 import { EXIT_ERROR, EXIT_OK, main } from '../src/index.js';
 
 // Real file operations, except where a test makes one rename fail.
@@ -285,5 +286,26 @@ decisions:
     expect((await run()).stderr).toMatch(/Missing --card/);
     expect((await run('--card', 'brak.json')).stderr).toMatch(/not found/);
     expect((await add()).stderr).toMatch(/invalid input \(id, role, reason\)/);
+  });
+});
+
+describe('nameWithoutStream: linear, as Windows reads a name', () => {
+  it('drops a stream name and trailing dots and spaces', () => {
+    expect(nameWithoutStream('card.json::$DATA')).toBe('card.json');
+    expect(nameWithoutStream('card.json. . ')).toBe('card.json');
+    expect(nameWithoutStream('card.json:stream\nmore')).toBe('card.json');
+    expect(nameWithoutStream('card.json')).toBe('card.json');
+    expect(nameWithoutStream('a b.json')).toBe('a b.json');
+    expect(nameWithoutStream('. .')).toBe('');
+  });
+
+  it.each([
+    ['spaces then a letter', `${' '.repeat(80_000)}x`],
+    ['colons then a line break', `${':'.repeat(80_000)}\n`],
+    ['dots then a letter', `${'.'.repeat(80_000)}x`],
+  ])('does not slow down on %s', (_, name) => {
+    const started = performance.now();
+    nameWithoutStream(name);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });

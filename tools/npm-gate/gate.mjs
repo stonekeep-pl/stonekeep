@@ -1,5 +1,5 @@
 /**
- * The gate before `npm publish`: do the four tarballs work for somebody who has nothing but npm?
+ * The gate before `npm publish`: do the tarballs work for somebody who has nothing but npm?
  *
  *   node tools/npm-gate/gate.mjs                     packs packages/{core,connectors,ai,cli} (run `pnpm build` first)
  *   node tools/npm-gate/gate.mjs --tarballs <dir>    checks tarballs that exist already
@@ -30,6 +30,8 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const OURS = ['core', 'connectors', 'ai', 'cli'];
+/** Published too, but nothing here installs them: only their contents are checked. */
+const ALSO_PUBLISHED = ['mcp', 'react'];
 const LIBRARIES = ['fflate', 'yaml', 'zod'];
 const MAX_MB = 10;
 const windows = process.platform === 'win32';
@@ -117,7 +119,7 @@ try {
   const tarballs = join(work, 'tarballs');
   mkdirSync(tarballs);
   if (option === -1) {
-    for (const name of OURS) {
+    for (const name of [...OURS, ...ALSO_PUBLISHED]) {
       const r = tool('pnpm', ['pack', '--pack-destination', tarballs], {
         cwd: join(ROOT, 'packages', name),
       });
@@ -125,7 +127,7 @@ try {
     }
   } else {
     const given = resolve(process.argv[option + 1] ?? '');
-    for (const name of OURS) {
+    for (const name of [...OURS, ...ALSO_PUBLISHED]) {
       const file = readdirSync(given).find(
         (f) => f.startsWith(`stonekeep-${name}-`) && f.endsWith('.tgz'),
       );
@@ -163,7 +165,11 @@ try {
       problems.join('\n'),
     );
   }
-  check('one version in all four packages', versions.size === 1, [...versions].join(', '));
+  check(
+    `one version in all ${OURS.length + ALSO_PUBLISHED.length} packages`,
+    versions.size === 1,
+    [...versions].join(', '),
+  );
   const version = registry.get('@stonekeep/cli').manifest.version;
 
   // 2. Installation from the registry on this computer

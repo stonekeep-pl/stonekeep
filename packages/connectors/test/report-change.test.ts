@@ -267,7 +267,7 @@ describe('the page of a change', () => {
         decision: { purpose: ZLE, owner: ZLE, recipients: [ZLE], on: ZLE, reviewBy: ZLE },
       })),
     });
-    expect(html).not.toMatch(/<img|<script|<b>"|onerror=alert\(1\)>/);
+    expect(html).not.toMatch(/<img|<script|<b>"|onerror=alert\(1\)>/i);
     expect(html.match(/<\/style>/g)).toHaveLength(1);
     expect(html).not.toMatch(/https?:|<[^>]*\s(?:src|href)=|@import|url\(/);
     expect(html).toContain("default-src 'none'");
