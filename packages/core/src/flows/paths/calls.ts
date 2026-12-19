@@ -19,6 +19,7 @@ import {
   ormCalls,
 } from './apis.js';
 import {
+  LOGGER_OBJECT,
   REQUIRED,
   dotted,
   lang,
@@ -285,7 +286,9 @@ function libCall(
   const first = args[0] ?? EMPTY;
   if (pkg === 'js') return jsGlobal(eng, path, e, args, frame, l);
 
-  const logger = LOGGER_PKGS[pkg];
+  if (pkg === 'fastify' && path[path.length - 2] === 'log' && LOG_LEVELS.has(last))
+    return eng.log('fastify', e.args, args, e.pos, frame);
+  const logger = pkg === LOGGER_OBJECT ? path[0] : LOGGER_PKGS[pkg];
   if (
     logger !== undefined &&
     LOG_LEVELS.has(last) &&
@@ -321,6 +324,24 @@ function libCall(
   if ((pkg === 'axios' && last === 'create') || (pkg === 'got' && last === 'extend'))
     return { lib: [{ ...called(l), names: optionNames(args) }] };
 
+  if (
+    pkg.startsWith('drizzle-orm') &&
+    (last === 'from' || /^(?:left|right|inner|full)Join$/.test(last))
+  ) {
+    const table = first.lib?.find((x) => x.entity !== undefined)?.entity;
+    if (last === 'from') l = { ...l, entity: table };
+    else if (table !== undefined && l.entity !== undefined) {
+      // a join gives `{ orders: {…}, customers: {…} }`
+      const record = (entity: string): [string, Val] => [
+        entity,
+        { src: [eng.record(entity, 'drizzle', e.pos)] },
+      ];
+      const row: Val = { props: new Map([record(l.entity), record(table)]) };
+      return receiver.props?.has('\u0000select') === true
+        ? { ...receiver, lib: [called(l)] }
+        : { elem: row, lib: [{ ...called(l), entity: undefined }] };
+    }
+  }
   const orm = ormCalls(l);
   if (orm.length > 0) {
     const write = orm.find((o) => o.op === 'write');

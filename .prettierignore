@@ -28,3 +28,7 @@ packages/site/test/makieta
 # The site is written in its own source (living-monolith) with its own layout; CSP hashes and the copy
 # tests read these bytes, and the next transfer would overwrite a reformat
 packages/site
+
+# Measured code: labels belong to lines, and the held-out sets stay as their authors wrote them
+packages/core/eval/flows/dev
+packages/core/eval/flows/control-*

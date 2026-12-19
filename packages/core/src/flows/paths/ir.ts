@@ -45,7 +45,7 @@ export type Expr =
   /** A name no declaration of the project gives: `console`, `fetch`, `wc_get_order`, `$_POST`. */
   | { k: 'global'; pos: Pos; name: string }
   /** A binding imported from a package (not a project file). `path`: `['default']`, `['OpenAI']`, `[]`. */
-  | { k: 'import'; pos: Pos; module: string; path: string[] }
+  | { k: 'import'; pos: Pos; module: string; path: string[]; local?: string | undefined }
   | { k: 'this'; pos: Pos; cls?: string | undefined }
   /** `super(…)`, `parent::…`: the base of this class. */
   | { k: 'super'; pos: Pos; cls: string }
@@ -83,7 +83,7 @@ export type Expr =
   | { k: 'seq'; pos: Pos; exprs: Expr[] }
   | { k: 'await'; pos: Pos; e: Expr }
   /** What another file of the project exports. Without `name`: all of it. */
-  | { k: 'ns'; pos: Pos; file: string; name?: string | undefined }
+  | { k: 'ns'; pos: Pos; file: string; name?: string | undefined; local?: string | undefined }
   /** A value with a declared type, used when nothing else is known of it. */
   | { k: 'typed'; pos: Pos; e: Expr; hint: ParamHint }
   /** Something not understood. `reason`: a fixed code. Parts are still evaluated. */
@@ -154,12 +154,19 @@ export type ParamHint =
   | { k: 'entity'; entity: string; basis: 'type_annotation' | 'configuration'; list?: boolean }
   /** An HTTP request object of a web framework. */
   | { k: 'request'; framework: string }
-  /** An object type written out: `{ order: Order }`. */
-  | { k: 'object'; props: Record<string, ParamHint> }
+  /** An object type of the project: an interface, a type literal or a class with data only. */
+  | {
+      k: 'shape';
+      name: string;
+      fields: string[];
+      /** Members whose own type says more. */
+      props: Record<string, ParamHint>;
+      list?: boolean;
+    }
   /** An object of a class of the project (`constructor(private orders: OrderService)`). */
   | { k: 'inst'; cls: string }
   /** Data of a request: `@Body() dto` in a NestJS controller. */
-  | { k: 'request_body' }
+  | { k: 'request_body'; shape?: Extract<ParamHint, { k: 'shape' }> }
   /** A repository of this entity (TypeORM `Repository<Order>`). */
   | { k: 'repository'; entity: string }
   /** `$params` of a PrestaShop hook method. */

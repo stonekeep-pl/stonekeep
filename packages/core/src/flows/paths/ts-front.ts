@@ -74,6 +74,7 @@ const WRAPPER_TYPES = new Set([
   'Loaded',
   'HydratedDocument',
 ]);
+const MAX_TYPE_DEPTH = 6;
 const LIST_TYPES = new Set(['Array', 'ReadonlyArray', 'Set', 'Iterable']);
 
 export const IDENTIFIER_LIKE = /^[\p{L}_$][\p{L}\p{N}_$.:\-]{0,79}$/u;
@@ -90,7 +91,11 @@ export function literalFacts(text: string): { str?: string; host?: string; mask?
   return out;
 }
 
-type ExportTarget = { cls: string } | { file: string; name: string } | { type: string };
+type ExportTarget =
+  | { cls: string }
+  | { file: string; name: string }
+  /** An interface or a type alias declared in `owner`. */
+  | { type: string; owner: string };
 
 interface FileInfo {
   file: string;
@@ -159,13 +164,51 @@ export function lowerTypeScript(options: TsFrontOptions): {
       tooDeep.push(info.file);
     }
   }
-  // class names can be resolved only when every file has been read
-  const classOf = (file: string, name: string): string | undefined => {
-    const t = resolveExport(good, file, name);
-    return t && 'cls' in t ? t.cls : undefined;
-  };
-  for (const l of lowered.values()) l.finish(classOf);
+  // names of classes and types can be resolved only when every file has been read
+  for (const l of lowered.values())
+    l.finishBases((file, name) => {
+      const t = resolveExport(good, file, name);
+      return t && 'cls' in t ? t.cls : undefined;
+    });
+  const queue = [...lowered.values()].flatMap((l) => l.takeHints());
+  // a type may be made of types of further files; the bound is for types that refer to each other
+  for (let i = 0; i < queue.length && i < 200_000; i++) {
+    const p = queue[i];
+    const t = p && resolveExport(good, p.file, p.name);
+    if (!p || !t) continue;
+    if ('cls' in t) p.set(classHint(options.program, t.cls));
+    else if ('type' in t) {
+      const owner = lowered.get(t.owner);
+      owner?.declaredType(t.type, p.set, p.depth + 1);
+      queue.push(...(owner?.takeHints() ?? []));
+    }
+  }
   return { syntaxErrors, tooDeep, warnings: modules.warnings() };
+}
+
+/** What an object of a class of the project is: an ORM record, plain data (a DTO) or a service. */
+function classHint(program: Program, id: string): ParamHint {
+  const cls = program.classes.get(id);
+  if (cls?.entity !== undefined)
+    return { k: 'entity', entity: cls.entity, basis: 'type_annotation' };
+  const isData =
+    cls !== undefined &&
+    cls.methods.size === 0 &&
+    cls.ctor === undefined &&
+    cls.libBases.length === 0 &&
+    cls.fields.some((f) => !f.isStatic);
+  if (!isData) return { k: 'inst', cls: id };
+  const fields = cls.fields.filter((f) => !f.isStatic);
+  const props: Record<string, ParamHint> = {};
+  for (const f of fields) if (f.hint) props[f.name] = f.hint;
+  return { k: 'shape', name: cls.name, fields: fields.map((f) => f.name), props };
+}
+
+interface PendingHint {
+  file: string;
+  name: string;
+  set: (hint: ParamHint) => void;
+  depth: number;
 }
 
 /** Imported files first, so that one pass over the module bodies is usually enough. */
@@ -283,6 +326,13 @@ function join(a: string, b: string): string {
 function collectImports(ts: TypeScript, info: FileInfo, resolver: ImportResolver): void {
   const { source, file } = info;
   for (const s of source.statements) {
+    if (ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s)) {
+      const isDefault = ts.getModifiers(s)?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
+      info.exports.set(isDefault === true ? 'default' : s.name.text, {
+        type: s.name.text,
+        owner: file,
+      });
+    }
     if (ts.isImportDeclaration(s) && ts.isStringLiteral(s.moduleSpecifier)) {
       const module = s.moduleSpecifier.text;
       const target = resolver.resolve(file, module);
@@ -423,8 +473,7 @@ class FileLowering {
   private readonly stack: Fn[] = [];
   private readonly classes: string[] = [];
   private readonly pendingBases: { cls: Cls; file: string; name: string }[] = [];
-  private readonly pendingHints: { file: string; name: string; set: (hint: ParamHint) => void }[] =
-    [];
+  private pendingHints: PendingHint[] = [];
   private readonly exportsSym: string;
   private counter = 0;
 
@@ -494,21 +543,28 @@ class FileLowering {
     this.stack.pop();
   }
 
-  finish(classOf: (file: string, name: string) => string | undefined): void {
+  finishBases(classOf: (file: string, name: string) => string | undefined): void {
     for (const p of this.pendingBases) {
       const id = classOf(p.file, p.name);
       if (id !== undefined) p.cls.bases.push(id);
     }
-    for (const p of this.pendingHints) {
-      const id = classOf(p.file, p.name);
-      if (id === undefined) continue;
-      const cls = this.options.program.classes.get(id);
-      p.set(
-        cls?.entity !== undefined
-          ? { k: 'entity', entity: cls.entity, basis: 'type_annotation' }
-          : { k: 'inst', cls: id },
-      );
-    }
+  }
+
+  takeHints(): PendingHint[] {
+    const out = this.pendingHints;
+    this.pendingHints = [];
+    return out;
+  }
+
+  /** An interface or type alias of this file, asked for from another one. */
+  declaredType(name: string, set: (hint: ParamHint) => void, depth: number): void {
+    const { ts } = this;
+    if (depth > MAX_TYPE_DEPTH) return;
+    for (const s of this.source.statements)
+      if (ts.isInterfaceDeclaration(s) && s.name.text === name)
+        this.objectHint(name, s.members, set, depth);
+      else if (ts.isTypeAliasDeclaration(s) && s.name.text === name)
+        this.typeHint(s.type, set, depth, name);
   }
 
   private assignExports(value: Expr, pos: Pos): Stmt {
@@ -594,7 +650,7 @@ class FileLowering {
       ts.isImportEqualsDeclaration(decl)
     ) {
       const from = this.info.imports.get(id.text);
-      if (from) return this.imported(from, pos);
+      if (from) return { ...this.imported(from, pos), local: id.text };
     }
     if (ts.isClassDeclaration(decl) && decl.name)
       return { k: 'class', pos, cls: this.classId(decl) };
@@ -605,7 +661,7 @@ class FileLowering {
   private imported(
     from: { module: string; target: string | undefined; name: string },
     pos: Pos,
-  ): Expr {
+  ): Extract<Expr, { k: 'ns' | 'import' }> {
     if (from.target !== undefined)
       return from.name === '*'
         ? { k: 'ns', pos, file: from.target }
@@ -620,19 +676,24 @@ class FileLowering {
   // ---------------------------------------------------------------- types
 
   /** What a declared type says about a value. */
-  private typeHint(type: ts.TypeNode | undefined, set: (hint: ParamHint) => void, depth = 0): void {
+  private typeHint(
+    type: ts.TypeNode | undefined,
+    set: (hint: ParamHint) => void,
+    depth = 0,
+    alias = 'obiekt',
+  ): void {
     const { ts } = this;
-    if (!type || depth > 3) return;
+    if (!type || depth > MAX_TYPE_DEPTH) return;
     if (ts.isUnionTypeNode(type) || ts.isIntersectionTypeNode(type)) {
-      for (const t of type.types) this.typeHint(t, set, depth + 1);
+      for (const t of type.types) this.typeHint(t, set, depth + 1, alias);
       return;
     }
     if (ts.isParenthesizedTypeNode(type)) return this.typeHint(type.type, set, depth);
     if (ts.isTypeOperatorNode(type)) return this.typeHint(type.type, set, depth);
     const list = (hint: ParamHint): void =>
-      set(hint.k === 'entity' ? { ...hint, list: true } : hint);
+      set(hint.k === 'entity' || hint.k === 'shape' ? { ...hint, list: true } : hint);
     if (ts.isArrayTypeNode(type)) return this.typeHint(type.elementType, list, depth + 1);
-    if (ts.isTypeLiteralNode(type)) return this.objectHint(type.members, set, depth);
+    if (ts.isTypeLiteralNode(type)) return this.objectHint(alias, type.members, set, depth);
     if (!ts.isTypeReferenceNode(type)) return;
     const name = ts.isIdentifier(type.typeName) ? type.typeName.text : type.typeName.right.text;
     const first = type.typeArguments?.[0];
@@ -677,7 +738,7 @@ class FileLowering {
         return set({ k: 'entity', entity, basis: 'type_annotation' });
       if (allowed === false) return;
       if (from.target !== undefined) {
-        this.pendingHints.push({ file: from.target, name: typeName, set });
+        this.pendingHints.push({ file: from.target, name: typeName, set, depth });
         return;
       }
       if (from.module === '@nestjs/common' && name === 'Logger')
@@ -698,33 +759,29 @@ class FileLowering {
     if (!decl) return;
     if (ts.isClassDeclaration(decl)) {
       const id = this.classId(decl);
-      this.pendingHints.push({ file: this.file, name: `\u0000${id}`, set });
+      this.pendingHints.push({ file: this.file, name: `\u0000${id}`, set, depth });
       this.info.exports.set(`\u0000${id}`, { cls: id });
-    } else if (ts.isInterfaceDeclaration(decl)) this.objectHint(decl.members, set, depth + 1);
-    else if (ts.isTypeAliasDeclaration(decl)) this.typeHint(decl.type, set, depth + 1);
+    } else if (ts.isInterfaceDeclaration(decl)) this.objectHint(name, decl.members, set, depth + 1);
+    else if (ts.isTypeAliasDeclaration(decl)) this.typeHint(decl.type, set, depth + 1, name);
   }
 
   private objectHint(
+    name: string,
     members: ts.NodeArray<ts.TypeElement>,
     set: (hint: ParamHint) => void,
     depth: number,
   ): void {
     const { ts } = this;
+    const fields: string[] = [];
     const props: Record<string, ParamHint> = {};
-    let given = false;
     for (const m of members) {
-      if (!ts.isPropertySignature(m) || !ts.isIdentifier(m.name)) continue;
-      const key = m.name.text;
-      this.typeHint(
-        m.type,
-        (h) => {
-          props[key] = h;
-          if (!given) set({ k: 'object', props });
-          given = true;
-        },
-        depth + 1,
-      );
+      if (!ts.isPropertySignature(m)) continue;
+      const key = propertyName(ts, m.name);
+      if (key === undefined) continue;
+      fields.push(key);
+      this.typeHint(m.type, (h) => (props[key] = h), depth + 1);
     }
+    if (fields.length > 0) set({ k: 'shape', name, fields, props });
   }
 
   private withType(e: Expr, type: ts.TypeNode | undefined): Expr {
@@ -733,7 +790,7 @@ class FileLowering {
       k: 'typed',
       pos: e.pos,
       e,
-      hint: { k: 'object', props: {} },
+      hint: { k: 'shape', name: '', fields: [], props: {} },
     };
     let known = false;
     let later = false;
@@ -790,12 +847,16 @@ class FileLowering {
       if (p.type && ts.isTypeReferenceNode(p.type) && ts.isIdentifier(p.type.typeName))
         param.typeName = p.type.typeName.text;
       const decorator = decoratorName(ts, p);
-      if (decorator === 'Body' || decorator === 'Query' || decorator === 'Param')
+      if (decorator === 'Body' || decorator === 'Query' || decorator === 'Param') {
         param.hint = { k: 'request_body' };
-      else if (decorator === 'Req') param.hint = { k: 'request', framework: 'nest' };
+        this.typeHint(p.type, (hint) => {
+          if (hint.k === 'shape') param.hint = { k: 'request_body', shape: hint };
+        });
+      } else if (decorator === 'Req') param.hint = { k: 'request', framework: 'nest' };
+      else if (isHandler(ts, node, i)) param.hint = { k: 'request', framework: 'express' };
       else if (route && i === 0) param.hint = { k: 'request', framework: 'next' };
       else
-        this.typeHint(p.type, (hint) => {
+        this.typeHint(p.type ?? ts.getJSDocType(p), (hint) => {
           param.hint = hint;
         });
       fn.params.push(param);
@@ -825,6 +886,20 @@ class FileLowering {
     }
     this.stack.pop();
     return id;
+  }
+
+  /** `Model` of `const { Model } = require('sequelize')` as `sequelize:Model`. */
+  private required(id: ts.Identifier): string | undefined {
+    const { ts } = this;
+    const decl = this.symbolOf(id)?.declarations?.[0];
+    if (!decl || !ts.isBindingElement(decl)) return undefined;
+    const from = decl.parent.parent;
+    const call = ts.isVariableDeclaration(from) ? from.initializer : undefined;
+    const arg = call && ts.isCallExpression(call) ? call.arguments[0] : undefined;
+    const name = decl.propertyName ? propertyName(ts, decl.propertyName) : id.text;
+    return arg && ts.isStringLiteralLike(arg) && name !== undefined
+      ? `${arg.text}:${name}`
+      : undefined;
   }
 
   private lowerClass(node: ts.ClassLikeDeclaration): string {
@@ -857,6 +932,10 @@ class FileLowering {
         else {
           const e = this.identifier(x);
           if (e.k === 'class') cls.bases.push(e.cls);
+          else {
+            const base = this.required(x);
+            if (base !== undefined) cls.libBases.push(base);
+          }
         }
       } else if (ts.isPropertyAccessExpression(x)) cls.libBases.push(`sequelize:${x.name.text}`);
     }
@@ -1145,9 +1224,13 @@ class FileLowering {
     const name = ts.isIdentifier(d.name) ? d.name.text : undefined;
     const pattern = this.pattern(d.name);
     const exportName = exported && this.stack.length === 1 ? name : undefined;
+    // `declare const order: Order` is filled somewhere else
+    const ambient = this.hasModifier(d.parent.parent, ts.SyntaxKind.DeclareKeyword);
     const value = d.initializer
       ? this.withType(this.expr(d.initializer, name, exportName), d.type)
-      : undefined;
+      : ambient
+        ? this.withType({ k: 'lit', pos: this.pos(d) }, d.type)
+        : undefined;
     if (value?.k === 'class' && name !== undefined) this.info.exports.set(name, { cls: value.cls });
     out.push({ k: 'let', pos: this.pos(d), pattern, value });
   }
@@ -1457,4 +1540,13 @@ function decoratorName(ts: TypeScript, node: ts.Node): string | undefined {
     if (ts.isIdentifier(x)) return x.text;
   }
   return undefined;
+}
+
+/** `(req, res)`, `(err, req, res, next)`: a handler of Express by the usual names. */
+function isHandler(ts: TypeScript, node: ts.FunctionLikeDeclaration, i: number): boolean {
+  const name = (n: number): string => {
+    const p = node.parameters[n]?.name;
+    return p && ts.isIdentifier(p) ? p.text : '';
+  };
+  return /^_?(?:req|request)$/.test(name(i)) && /^_?(?:res|response|reply)$/.test(name(i + 1));
 }

@@ -143,7 +143,10 @@ const ACTION_NAME =
   /^(?:send|notify|save|insert|delete|remove|destroy|publish|emit|dispatch|enqueue|post|put|create|update|register|subscribe|schedule|set|add|log|write|track|wyslij|zapisz|usun|powiadom|dodaj)(?=$|[A-Z_])/;
 /** Path of a whole CommonJS module. */
 export const REQUIRED = '\u0000require';
+/** A logger known only by its name in the code; the name is the first part of the path. */
+export const LOGGER_OBJECT = '\u0000logger';
 const LOGGER_LIBS = new Set([
+  LOGGER_OBJECT,
   'pino',
   'pino-http',
   'winston',
@@ -203,13 +206,10 @@ export class Engine {
       const target = this.httpSink(raw.sink.api, this.handles.get(handle) ?? [], []);
       return { ...raw, sink: { ...raw.sink, ...target } };
     });
-    // A guess about a parameter is dropped when the project itself calls the function: then the real
-    // values were followed.
+    // What a parameter may hold by its type or name is dropped when the project itself calls the
+    // function: then the real values were followed.
     const findings = [...this.findings, ...deferred].filter(
-      (f) =>
-        f.taint.review !== true ||
-        f.taint.field.origin !== 'parameter' ||
-        !this.invoked.has(f.entry),
+      (f) => f.taint.given === undefined || !this.invoked.has(f.taint.given),
     );
     return { findings, gaps: [...this.gaps.values()] };
   }
@@ -252,11 +252,11 @@ export class Engine {
 
   private runEntry(fn: Fn): void {
     if (fn.module === true || fn.entry !== true) return;
-    const hinted = fn.params.some((p) => p.hint !== undefined);
+    const hinted = fn.params.some((p) => p.hint !== undefined && !isGiven(p.hint));
     if (!hinted && this.invoked.has(fn.id)) return;
     this.entry = fn.id;
     const self: Val = fn.cls !== undefined ? { inst: [fn.cls] } : EMPTY;
-    const args = fn.params.map((p) => (p.hint ? this.hinted(p) : this.guessed(p)));
+    const args = fn.params.map((p) => this.given(p, fn.id));
     this.invoke({ fn: fn.id }, args, [], self, fn.pos, undefined);
   }
 
@@ -265,8 +265,14 @@ export class Engine {
     const fn = this.program.fns.get(id);
     if (!fn || fn.entry === true || this.invoked.has(id)) return;
     this.entry = id;
-    const args = fn.params.map((p) => (p.hint ? this.hinted(p) : this.guessed(p)));
+    const args = fn.params.map((p) => this.given(p, id));
     this.invoke({ fn: id, env }, args, [], EMPTY, fn.pos, undefined);
+  }
+
+  /** What a parameter may hold when the function is entered from nowhere. */
+  private given(p: Param, fn: string): Val {
+    if (p.hint && !isGiven(p.hint)) return this.hinted(p);
+    return markGiven(p.hint ? this.hinted(p) : this.guessed(p), fn);
   }
 
   private hinted(p: Param): Val {
@@ -284,7 +290,14 @@ export class Engine {
       case 'request_body':
         return {
           src: [
-            { kind: 'formdata', entity: 'request', origin: 'request', basis: 'known_api', pos },
+            {
+              kind: 'formdata',
+              entity: 'request',
+              origin: 'request',
+              basis: 'known_api',
+              fields: hint.shape?.fields,
+              pos,
+            },
           ],
         };
       case 'repository':
@@ -301,11 +314,20 @@ export class Engine {
             },
           ],
         };
-      case 'object': {
+      case 'shape': {
         const props = Object.entries(hint.props).map(
           ([k, h]) => [k, this.fromHint(h, pos)] as const,
         );
-        return { props: new Map(props) };
+        const src: SrcObj = {
+          kind: 'record',
+          entity: hint.name,
+          origin: 'type',
+          basis: 'name_rule',
+          fields: hint.fields.filter((f) => hint.props[f] === undefined),
+          pos,
+        };
+        const one: Val = { src: [src], props: new Map(props) };
+        return hint.list === true ? { elem: one } : one;
       }
       case 'inst':
         return { inst: [hint.cls] };
@@ -329,7 +351,7 @@ export class Engine {
     };
     const judged = name === '' ? undefined : this.options.classify(undefined, name);
     return judged
-      ? { src: [src], t: [this.taint(judged, name, name, 'parameter', pos, true)] }
+      ? { src: [src], t: [this.taint(judged, name, name, 'parameter', pos, src)] }
       : { src: [src] };
   }
 
@@ -354,7 +376,7 @@ export class Engine {
     field: string,
     origin: string,
     pos: Pos,
-    review?: boolean,
+    s?: Pick<SrcObj, 'review' | 'given'>,
   ): Taint {
     const ref: FieldRef = {
       entity,
@@ -366,9 +388,10 @@ export class Engine {
       schemaFile: j.schemaFile,
     };
     const steps: Step[] = [{ kind: 'read', pos, name: field }];
-    return review === true
-      ? { field: ref, steps, tf: [], limits: ['origin_guessed'], review: true }
-      : { field: ref, steps, tf: [], limits: [] };
+    const given = s?.given;
+    return s?.review === true
+      ? { field: ref, steps, tf: [], limits: ['origin_guessed'], review: true, given }
+      : { field: ref, steps, tf: [], limits: [], given };
   }
 
   /** Read a named field of a source record. */
@@ -391,9 +414,9 @@ export class Engine {
     const person = PERSON_PARTS.test(name);
     const part: SrcObj =
       related !== undefined
-        ? { ...this.record(related, s.origin, pos), review: s.review }
+        ? { ...this.record(related, s.origin, pos), review: s.review, given: s.given }
         : s.kind === 'formdata' && person
-          ? { ...s, pos, removed: undefined, only: undefined }
+          ? { ...s, pos, removed: undefined, only: undefined, fields: undefined }
           : {
               kind: 'nested',
               entity: isRequest ? 'request' : `${s.entity}.${name}`,
@@ -401,9 +424,11 @@ export class Engine {
               basis: 'name_rule',
               pos,
               review: s.review,
+              given: s.given,
             };
-    if (!judged) return { src: [part] };
-    const t = [this.taint(judged, s.entity, name, s.origin, pos, s.review)];
+    // `visit.patient` is the record behind the relation, whatever its name suggests
+    if (!judged || (related !== undefined && judged.basis === 'name_rule')) return { src: [part] };
+    const t = [this.taint(judged, s.entity, name, s.origin, pos, s)];
     // an address can be an object with fields of its own
     return person && related === undefined ? { t, src: [{ ...part, kind: 'nested' }] } : { t };
   }
@@ -414,7 +439,7 @@ export class Engine {
     const steps: Step[] = [{ kind: 'read', pos: s.pos, name: s.entity }];
     if (s.spread) steps.push({ kind: 'spread', pos: s.spread });
     else if (at) steps.push({ kind: 'serialise', pos: at });
-    if (s.kind === 'formdata' || s.kind === 'request')
+    if ((s.kind === 'formdata' || s.kind === 'request') && s.fields === undefined)
       return [
         {
           field: {
@@ -428,18 +453,21 @@ export class Engine {
           tf: [],
           limits: ['whole_object', 'unknown_fields'],
           review: true,
+          given: s.given,
         },
       ];
     const names =
       s.mapEntity !== undefined
         ? this.options.fieldsOf(s.mapEntity)
-        : (KNOWN_ENTITY_FIELDS[s.entity] ?? [...(this.tables.get(s.entity) ?? [])]);
+        : s.fields !== undefined
+          ? s.fields
+          : (KNOWN_ENTITY_FIELDS[s.entity] ?? [...(this.tables.get(s.entity) ?? [])]);
     const out: Taint[] = [];
     for (const name of names) {
       if (s.removed?.has(name) === true || (s.only !== undefined && !s.only.has(name))) continue;
-      const judged = this.options.classify(s.entity, name);
+      const judged = this.options.classify(s.entity === 'request' ? undefined : s.entity, name);
       if (!judged) continue;
-      const t = this.taint(judged, s.entity, name, s.origin, s.pos, s.review);
+      const t = this.taint(judged, s.entity, name, s.origin, s.pos, s);
       out.push({ ...t, steps, limits: [...t.limits, 'whole_object'] });
     }
     return out;
@@ -886,9 +914,13 @@ export class Engine {
       }
       case 'typed': {
         const v = this.eval(e.e, frame);
-        return isEmpty(v) && v.nullish !== true && v.str === undefined
-          ? this.fromHint(e.hint, e.pos)
-          : v;
+        if (isEmpty(v) && v.nullish !== true && v.str === undefined)
+          return this.fromHint(e.hint, e.pos);
+        const { hint } = e;
+        // `(await request.json()) as LeadInput`: now the fields are known
+        if (hint.k === 'shape' && v.src?.some((s) => s.kind === 'formdata') === true)
+          return { ...v, src: v.src.map((s) => ({ ...s, fields: hint.fields })) };
+        return v;
       }
       case 'unknown': {
         this.gap(e.reason, e.pos);
@@ -1097,6 +1129,17 @@ export class Engine {
     const { loggers, httpClient } = this.options;
     const written = dotted(callee.obj);
     const last = written?.split('.').pop();
+    if (
+      (method === 'child' || method === 'withContext') &&
+      last !== undefined &&
+      !receiver.lib?.length &&
+      !receiver.inst?.length &&
+      (loggers.has(written ?? last) || loggers.has(last) || LOGGER_NAME.test(last))
+    ) {
+      // what is bound to the child is written with each of its entries
+      this.log(last, e.args, args, e.pos, frame);
+      return { lib: [{ pkg: LOGGER_OBJECT, path: [last] }] };
+    }
     const isLogger = receiver.lib?.some((l) => LOGGER_LIBS.has(l.pkg)) === true;
     if (
       last !== undefined &&
@@ -1337,6 +1380,20 @@ export class Engine {
   }
 }
 
+/** A hint that says what the caller should give, as opposed to what a framework gives. */
+const isGiven = (hint: ParamHint): boolean => hint.k === 'entity' || hint.k === 'shape';
+
+function markGiven(v: Val, fn: string): Val {
+  const props = v.props && new Map([...v.props].map(([k, x]) => [k, markGiven(x, fn)] as const));
+  return compact({
+    ...v,
+    props,
+    elem: v.elem && markGiven(v.elem, fn),
+    src: v.src?.map((s) => ({ ...s, given: fn })),
+    t: v.t?.map((t) => ({ ...t, given: fn })),
+  });
+}
+
 function newFrame(fn: Fn, parent: Frame | undefined, self: Val, depth: number): Frame {
   return { fn, env: new Map(), parent, self, rets: [], depth, mutated: new Set() };
 }
@@ -1361,6 +1418,7 @@ export function named(v: Val, name: string): Val {
 /** `KURIER_URL`, `URLS.courier`, `this.logger`: a chain of names as written. */
 export function dotted(e: Expr): string | undefined {
   if (e.k === 'var' || e.k === 'global') return e.name.replace(/^\$/, '');
+  if (e.k === 'ns' || e.k === 'import') return e.local;
   if (e.k === 'this') return 'this';
   if (e.k === 'await') return dotted(e.e);
   if (e.k === 'tmpl' && e.parts[0] && e.host === undefined) return dotted(e.parts[0]);

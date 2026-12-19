@@ -434,6 +434,8 @@ function fieldJudge(
       // a person decided that it is no personal data
       if (overrides[`${mapped}.${field}`]?.ignore === true) return undefined;
     }
+    // the rules read it as the German word for a child; in code it is a sort of something
+    if (field === 'kind') return undefined;
     const found = classify({ names: [field], entity: mapped ?? entity }, ruleSet);
     return found && found.confidence >= NAME_CONFIDENCE
       ? { category: found.category, basis: 'name_rule', rule: found.rule }

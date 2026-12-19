@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "GATE_URL": { "name": "bramka-wejsc", "kind": "own_service" } } } }
