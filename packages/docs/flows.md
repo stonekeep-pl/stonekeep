@@ -33,11 +33,11 @@ linii. Nie ma w nim treści kodu, napisów, wartości ani adresów URL.
 }
 ```
 
-| Klucz                     | Znaczenie                                                                                                                                                      |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `organization`, `project` | czyj to projekt; potrzebne, żeby zapisać decyzję. Decyzja jednego sklepu nie działa w drugim                                                                   |
+| Klucz                     | Znaczenie                                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organization`, `project` | czyj to projekt; potrzebne, żeby zapisać decyzję. Decyzja jednego sklepu nie działa w drugim                                                                        |
 | `targets`                 | nazwa stałej lub zmiennej środowiskowej z adresem → odbiorca. Wpisuj nazwę stałej, nie adres. Rodzaje: `own_service`, `external_service`, `ai_service`, `analytics` |
-| `loggers`                 | obiekty dziennika, których Stonekeep sam nie rozpozna                                                                                                          |
+| `loggers`                 | obiekty dziennika, których Stonekeep sam nie rozpozna                                                                                                               |
 
 Bez wpisu w `targets` odbiorca ma nazwę stałej z kodu i dopisek, że właściciel nie jest opisany.
 Stonekeep nie zgaduje firmy po adresie. Wyjątkiem są znane adresy usług AI i analityki.
@@ -58,12 +58,12 @@ Wynik dzieli ścieżki na nowe, zmienione, usunięte i bez zmian:
 
 Każda ścieżka ma stały numer. Całą drogę jednej z nich pokazuje `stonekeep flows --pokaz <numer>`.
 
-| Format            | Dla kogo                                                                    |
-| ----------------- | --------------------------------------------------------------------------- |
-| `--format text`   | programista: pliki, linie, kolejne kroki, zastrzeżenia                      |
-| `--format klient` | klient agencji: pola, odbiorcy i stan decyzji, bez plików, linii i numerów  |
-| `--format json`   | narzędzia; pole `version` ma wartość `2`                                    |
-| `--format sarif`  | GitHub code scanning                                                        |
+| Format            | Dla kogo                                                                   |
+| ----------------- | -------------------------------------------------------------------------- |
+| `--format text`   | programista: pliki, linie, kolejne kroki, zastrzeżenia                     |
+| `--format klient` | klient agencji: pola, odbiorcy i stan decyzji, bez plików, linii i numerów |
+| `--format json`   | narzędzia; pole `version` ma wartość `2`                                   |
+| `--format sarif`  | GitHub code scanning                                                       |
 
 Kody wyjścia:
 
@@ -113,14 +113,14 @@ PrestaShop.
 
 **Dokąd:**
 
-| Miejsce    | Przykłady                                                                                              |
-| ---------- | ------------------------------------------------------------------------------------------------------ |
-| dziennik   | `console`, pino, winston, logger Fastify i NestJS; `error_log`, `WC_Logger`, `PrestaShopLogger`, PSR-3 |
-| AI         | OpenAI, Anthropic, Google, LangChain, pakiet `ai`; w PHP klient OpenAI i zapytania na znane adresy AI  |
-| analityka  | Segment, PostHog, Mixpanel, Google Analytics                                                           |
-| HTTP       | `fetch`, axios, got, undici; `wp_remote_*`, cURL, Guzzle                                               |
-| plik       | `fs.writeFile`, strumienie; `file_put_contents`, `fwrite`, `fputcsv`                                   |
-| baza       | zapisy ORM; `$wpdb`, metadane WordPressa, `Db::getInstance()`                                          |
+| Miejsce   | Przykłady                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------------ |
+| dziennik  | `console`, pino, winston, logger Fastify i NestJS; `error_log`, `WC_Logger`, `PrestaShopLogger`, PSR-3 |
+| AI        | OpenAI, Anthropic, Google, LangChain, pakiet `ai`; w PHP klient OpenAI i zapytania na znane adresy AI  |
+| analityka | Segment, PostHog, Mixpanel, Google Analytics                                                           |
+| HTTP      | `fetch`, axios, got, undici; `wp_remote_*`, cURL, Guzzle                                               |
+| plik      | `fs.writeFile`, strumienie; `file_put_contents`, `fwrite`, `fputcsv`                                   |
+| baza      | zapisy ORM; `$wpdb`, metadane WordPressa, `Db::getInstance()`                                          |
 
 Stonekeep odróżnia trzy rzeczy: **maskowanie** (część wartości zostaje), **skrót** (ta sama osoba daje
 zawsze ten sam skrót, więc to nadal mogą być dane osobowe) i **usunięcie** pola (wtedy ścieżki nie ma).

@@ -99,6 +99,10 @@ const blank = () => ({
   fnInGap: 0,
   trueNegatives: 0,
   gapsFound: 0,
+  /** Listed up to 3 lines above the label: `const v = o[key]; log(v); // EXPECT-GAP`. */
+  gapsNear: 0,
+  /** Questions for a person on lines where nothing personal arrives. */
+  askedOnNegative: 0,
   reviewsFound: 0,
   findings: 0,
   needsReview: 0,
@@ -155,10 +159,13 @@ for (const set of values.set ??
       if (label.kind === 'none') {
         t.negatives++;
         if (here.length === 0) t.trueNegatives++;
+        if (here.some((f) => f.review)) t.askedOnNegative++;
         continue;
       }
       if (label.kind === 'gap') {
         t.gapLabels++;
+        if ([1, 2, 3].some((n) => gapAt.has(`${label.file}:${label.line - n}`)) || gapAt.has(key))
+          t.gapsNear++;
         if (gapAt.has(key)) t.gapsFound++;
         else note('GAP', key, 'not listed in the coverage');
         continue;
@@ -237,8 +244,10 @@ for (const set of values.set ??
           precision: t.precision,
           recall: t.recall,
           gaps: `${t.gapsFound}/${t.gapLabels}`,
+          'gaps near': `${t.gapsNear}/${t.gapLabels}`,
           review: `${t.reviewsFound}/${t.reviewLabels}`,
           'FN in gaps': t.fnInGap,
+          'asked on NONE': t.askedOnNegative,
           'asked instead': t.manual,
           'review share': t.reviewShare,
         },

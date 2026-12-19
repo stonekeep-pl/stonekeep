@@ -142,6 +142,69 @@ export function zapisz(k: Klient): void {
   });
 });
 
+describe('patterns that were once wrong', () => {
+  it('a mask built from pieces of one value is a mask, in both languages', async () => {
+    const r = await analyse({
+      'a.ts': `export interface Klient { email: string }
+const ukryj = (email: string): string => {
+  const [user, host] = email.split('@');
+  return user[0] + '***@' + host;
+};
+export const f = (k: Klient): void => console.log(ukryj(k.email), '*** koniec ***');
+export const g = (k: Klient): void => console.log('*** nowy klient ' + k.email);
+`,
+      'b.php': `<?php
+$p = explode('@', $_POST['email']);
+error_log(substr($p[0], 0, 1) . '***@' . $p[1]);
+error_log(preg_replace('/\\d+$/', '0', $_SERVER['REMOTE_ADDR']));
+`,
+    });
+    const at = (file: string) =>
+      r.findings
+        .filter((f) => f.sink.location.file === file)
+        .map((f) => [f.sink.location.line, ...new Set(f.transformations.map((t) => t.kind))])
+        .sort((x, y) => Number(x[0]) - Number(y[0]));
+    expect(at('a.ts')).toEqual([[6, 'mask'], [7]]);
+    expect(at('b.php')[0]).toEqual([3, 'mask']);
+  });
+
+  it('two objects of one data class are kept apart', async () => {
+    const r = await analyse({
+      'a.ts': `class Wysylka { telefon?: string; waga?: number }
+export interface Klient { telefon: string }
+export function f(k: Klient): void {
+  const a = new Wysylka();
+  a.telefon = k.telefon;
+  const b = new Wysylka();
+  b.waga = 2;
+  console.log(b);
+  console.log(a);
+}
+`,
+    });
+    expect(r.findings.map((f) => f.sink.location.line)).toEqual([9]);
+  });
+
+  it('follows exports.name = function of a CommonJS file', async () => {
+    const r = await analyse({
+      'opis.js': `exports.opis = function opis(z) { return z.nr + ' ' + z.telefon; };\n`,
+      'a.js': `const { opis } = require('./opis');
+require('express')().post('/', (req, res) => { console.log(opis(req.body)); res.end(); });
+`,
+    });
+    expect(r.findings.map((f) => [f.source.field, f.certainty === 'needs_review'])).toEqual([
+      ['telefon', false],
+    ]);
+  });
+
+  it('a request written down without its framework is still a question', async () => {
+    const r = await analyse({
+      'a.ts': `export const f = (req: { body: unknown }): void => console.log(req.body);\n`,
+    });
+    expect(r.findings.map((f) => f.certainty)).toEqual(['needs_review']);
+  });
+});
+
 describe('comparison of versions', () => {
   const code = (body: string): string =>
     `export interface Klient { telefon: string; email: string }\nexport function zapisz(k: Klient): void {\n${body}\n}\n`;

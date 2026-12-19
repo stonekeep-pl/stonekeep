@@ -575,6 +575,7 @@ class FileLowering {
           pos,
           concat: false,
           host: x.host,
+          mask: /\*{2,}/.test(this.text.slice(x.start, x.end)) || undefined,
           parts: x.parts.map((p) => this.expr(p)),
           partPos: x.parts.map((p, i) => this.pos(x.partSpans?.[i] ?? p)),
         };

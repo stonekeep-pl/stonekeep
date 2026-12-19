@@ -34,6 +34,8 @@ export type Expr =
   /** Template string, interpolated PHP string or a chain of `+`/`.` with a string in it. */
   | {
       k: 'tmpl';
+      /** A fixed piece of it is a mask: `${first}***@${host}`. */
+      mask?: boolean | undefined;
       pos: Pos;
       parts: Expr[];
       /** Span of each part as it should be replaced: `${x}`, `{$x}` or the operand. */

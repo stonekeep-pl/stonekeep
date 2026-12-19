@@ -86,7 +86,7 @@ export function literalFacts(text: string): { str?: string; host?: string; mask?
   const host = URL_HOST.exec(text)?.[1]?.toLowerCase();
   if (host !== undefined) return { host };
   const out: { str?: string; host?: string; mask?: boolean } = {};
-  if (text === '' || IDENTIFIER_LIKE.test(text)) out.str = text;
+  if (text === '' || text === '0' || IDENTIFIER_LIKE.test(text)) out.str = text;
   if (MASK_TEXT.test(text)) out.mask = true;
   return out;
 }
@@ -639,7 +639,9 @@ class FileLowering {
     const pos = this.pos(id);
     if (id.text === 'undefined') return { k: 'lit', pos, nullish: true };
     const decl = this.symbolOf(id)?.declarations?.find((d) => d.getSourceFile() === this.source);
-    if (!decl) {
+    // for the compiler `exports` of a CommonJS file is declared by its own assignments
+    const isFile = id.text === 'exports' && decl && ts.isPropertyAccessExpression(decl);
+    if (!decl || isFile === true) {
       if (id.text === 'exports') return { k: 'var', pos, sym: this.exportsSym, name: 'exports' };
       return { k: 'global', pos, name: id.text };
     }
@@ -703,6 +705,14 @@ class FileLowering {
       return;
     }
     if (ts.isTypeLiteralNode(type)) {
+      // `req: { body: unknown }`: a request, written down without its framework
+      if (
+        alias === 'request' &&
+        type.members.some((m) => m.name && propertyName(ts, m.name) === 'body')
+      ) {
+        set({ k: 'request', framework: 'express' });
+        return;
+      }
       this.objectHint(alias, type.members, set, depth);
       return;
     }
@@ -890,9 +900,14 @@ class FileLowering {
       else if (isHandler(ts, node, i)) param.hint = { k: 'request', framework: 'express' };
       else if (route && i === 0) param.hint = { k: 'request', framework: 'next' };
       else
-        this.typeHint(p.type ?? ts.getJSDocType(p), (hint) => {
-          param.hint = hint;
-        });
+        this.typeHint(
+          p.type ?? ts.getJSDocType(p),
+          (hint) => {
+            param.hint = hint;
+          },
+          0,
+          ts.isIdentifier(p.name) && /^req(?:uest)?$/.test(p.name.text) ? 'request' : undefined,
+        );
       fn.params.push(param);
       const modifiers = ts.canHaveModifiers(p) ? ts.getModifiers(p) : undefined;
       if (modifiers?.length && ts.isIdentifier(p.name) && param.pattern.k === 'bind') {
@@ -1351,6 +1366,10 @@ class FileLowering {
         parts: node.templateSpans.map((s) => this.expr(s.expression)),
         partPos,
         concat: false,
+        mask:
+          [node.head, ...node.templateSpans.map((s) => s.literal)].some(
+            (x) => literalFacts(x.text).mask === true,
+          ) || undefined,
         host: complete ? host : undefined,
       };
     }

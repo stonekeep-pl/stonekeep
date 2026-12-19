@@ -12,11 +12,11 @@ node packages/core/eval/flows/run.mjs --set dev       # one set; --json <file> f
 
 ## Sets
 
-| Set         | Who wrote it                                     | Used for                                    |
-| ----------- | ------------------------------------------------ | ------------------------------------------- |
-| `dev`       | the author of the analysis                       | development: errors here are fixed          |
-| `control-1` | another author, without reading the analysis     | held out: measured, not tuned on            |
-| `control-2` | another author, after the errors of `control-1`  | fresh held-out set after changes            |
+| Set         | Who wrote it                                    | Used for                           |
+| ----------- | ----------------------------------------------- | ---------------------------------- |
+| `dev`       | the author of the analysis                      | development: errors here are fixed |
+| `control-1` | another author, without reading the analysis    | held out: measured, not tuned on   |
+| `control-2` | another author, after the errors of `control-1` | fresh held-out set after changes   |
 
 Sets are split by project and by template family: a family (e.g. "WooCommerce hook writes to a
 log") written for one set is not repeated in another. Each project is a folder
@@ -31,13 +31,13 @@ The analysis reads the code as text and never runs it.
 **Sources** (where personal data comes from):
 
 - a record of an entity of the data map: Prisma (`prisma.<model>.findUnique / findFirst / findMany /
-  …OrThrow / create / update / upsert`), TypeORM (`getRepository(Entity)`, `Repository<Entity>`,
+…OrThrow / create / update / upsert`), TypeORM (`getRepository(Entity)`, `Repository<Entity>`,
   `Entity.findOneBy` on a BaseEntity), Sequelize (`Model.findByPk / findOne / findAll`), Drizzle
   (`db.select().from(table)`, `db.query.<table>.findFirst`), and any parameter or variable whose
   declared type is the entity (`order: Order`);
 - a request: Express and routers (`app.post(path, (req, res) => …)`, `req.body / query / params`),
   Fastify (`request.body`), Next.js (`export async function POST(request)` with `await
-  request.json()` or `formData()`, `NextApiRequest`);
+request.json()` or `formData()`, `NextApiRequest`);
 - WooCommerce: `wc_get_order()`, `new WC_Order()`, `wc_get_customer`/`new WC_Customer()`, getters such
   as `get_billing_phone()`, `get_billing_email()`, `get_shipping_address_1()`,
   `get_customer_ip_address()`; the order or order id given to hooks `woocommerce_checkout_order_processed`,
@@ -55,14 +55,14 @@ by the built-in rules (`phone`, `telefon`, `email`, `pesel`, `nr_konta`, …). `
 
 **Sinks** (where it goes):
 
-| Kind        | Calls                                                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------------------- |
-| `log`       | `console.*`, pino, winston, `logger`/`this.logger` objects, names in `flows.loggers`; PHP `error_log`, `wc_get_logger()->…`, `WC_Logger`, `PrestaShopLogger::addLog`, PSR-3 `$this->logger->info()` |
+| Kind        | Calls                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `log`       | `console.*`, pino, winston, `logger`/`this.logger` objects, names in `flows.loggers`; PHP `error_log`, `wc_get_logger()->…`, `WC_Logger`, `PrestaShopLogger::addLog`, PSR-3 `$this->logger->info()`                                                                                                                                                                                             |
 | `ai`        | `openai` (`chat.completions.create`, `responses.create`, `embeddings.create`), `@anthropic-ai/sdk` (`messages.create`), `@google/generative-ai` (`generateContent`), `@google/genai`, LangChain chat models (`invoke`, `stream`), `ai` (`generateText`, `streamText`), HTTP to a known AI address; PHP `OpenAI::client()->chat()->create()`, `wp_remote_post`/curl/Guzzle to a known AI address |
-| `analytics` | Segment (`track`, `identify`), PostHog (`capture`, `identify`), Mixpanel (`track`, `people.set`), Google Analytics measurement protocol |
-| `http`      | `fetch`, `axios`, `got`, `undici`; PHP `wp_remote_post/get/request`, `curl_setopt(…CURLOPT_POSTFIELDS…)`, Guzzle `->post()/request()` |
-| `storage`   | Prisma `create/update/upsert` `data`, TypeORM `save/insert/update`, Sequelize `create/update`, Drizzle `insert().values()`; PHP `$wpdb->insert/update`, `update_post_meta`, `Db::getInstance()->insert()` |
-| `export`    | `fs.writeFile(Sync)`, `appendFile(Sync)`, `createWriteStream().write()`; PHP `file_put_contents`, `fwrite`, `fputcsv` |
+| `analytics` | Segment (`track`, `identify`), PostHog (`capture`, `identify`), Mixpanel (`track`, `people.set`), Google Analytics measurement protocol                                                                                                                                                                                                                                                         |
+| `http`      | `fetch`, `axios`, `got`, `undici`; PHP `wp_remote_post/get/request`, `curl_setopt(…CURLOPT_POSTFIELDS…)`, Guzzle `->post()/request()`                                                                                                                                                                                                                                                           |
+| `storage`   | Prisma `create/update/upsert` `data`, TypeORM `save/insert/update`, Sequelize `create/update`, Drizzle `insert().values()`; PHP `$wpdb->insert/update`, `update_post_meta`, `Db::getInstance()->insert()`                                                                                                                                                                                       |
+| `export`    | `fs.writeFile(Sync)`, `appendFile(Sync)`, `createWriteStream().write()`; PHP `file_put_contents`, `fwrite`, `fputcsv`                                                                                                                                                                                                                                                                           |
 
 The recipient is named by the configuration (`flows.targets`, keyed by the constant or environment
 variable that holds the address), by the SDK, or by a known AI or analytics address. A URL is never
@@ -119,3 +119,7 @@ send(obj[key]); // EXPECT-GAP
 - A false negative inside a file or construct listed in "zakres analizy" is also counted as an
   analysis gap.
 - Precision = TP / (TP + FP), recall = TP / (TP + FN), per language and per set.
+- A gap label counts as listed when "zakres analizy" names that line. The column "gaps near" also accepts
+  the three lines above it, where the value was read before it was sent.
+- "asked on NONE": a question for a person on a line where nothing personal arrives. It is no false
+  positive, but it costs somebody's time.

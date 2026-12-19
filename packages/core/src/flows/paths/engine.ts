@@ -949,16 +949,31 @@ export class Engine {
   private template(e: Extract<Expr, { k: 'tmpl' }>, frame: Frame): Val {
     const kind = e.concat ? 'concat' : 'template';
     const t: Taint[] = [];
+    let mask = e.mask === true;
     let names: TargetName[] | undefined =
       e.host !== undefined ? [{ k: 'endpoint', host: e.host }] : undefined;
     e.parts.forEach((p, i) => {
       const at = e.partPos[i] ?? p.pos;
       const v = this.eval(p, frame);
+      if (p.k === 'lit' && v.mask === true) mask = true;
       // only the beginning of an address says where it leads
       if (i === 0) names ??= v.names;
       t.push(...(this.scalar(withStep(this.scalar(v, at), step(kind, at, frame)), at).t ?? []));
     });
-    return compact({ t: merge({}, { t }).t, names });
+    // `user[0] + '***@' + host`: the pieces of one value around the mask are its masked form
+    const masked = new Map(
+      t.flatMap((x) => {
+        const how = mask ? x.tf.find((y) => y.kind === 'mask') : undefined;
+        return how ? [[fieldKey(x), how] as const] : [];
+      }),
+    );
+    const whole = t.map((x) => {
+      const how = masked.get(fieldKey(x));
+      return how && !x.tf.includes(how) && !x.tf.some((y) => y.kind === 'mask')
+        ? { ...x, tf: [...x.tf, how] }
+        : x;
+    });
+    return compact({ t: merge({}, { t: whole }).t, names });
   }
 
   private property(e: Extract<Expr, { k: 'prop' }>, frame: Frame): Val {
@@ -1275,6 +1290,20 @@ export class Engine {
     pos: Pos,
     frame: Frame,
   ): Val {
+    const cls = this.program.classes.get(id);
+    // plain data has no code that could reach it through `this`: each object is followed on its own
+    if (
+      cls?.methods.size === 0 &&
+      cls.ctor === undefined &&
+      cls.bases.length + cls.libBases.length === 0
+    )
+      return {
+        props: new Map(
+          cls.fields
+            .filter((f) => !f.isStatic)
+            .map((f) => [f.name, f.value ? this.eval(f.value, frame) : EMPTY] as const),
+        ),
+      };
     const self: Val = { inst: [id] };
     const ctor = this.bases(id).find((c) => c.ctor !== undefined)?.ctor;
     if (ctor !== undefined) this.invoke({ fn: ctor }, args, exprs, self, pos, frame);
@@ -1434,6 +1463,8 @@ function markGiven(v: Val, fn: string): Val {
     t: v.t?.map((t) => ({ ...t, given: fn })),
   });
 }
+
+const fieldKey = (t: Taint): string => `${t.field.entity}\u0000${t.field.field}`;
 
 function newFrame(fn: Fn, parent: Frame | undefined, self: Val, depth: number): Frame {
   return { fn, env: new Map(), parent, self, rets: [], depth, mutated: new Set() };

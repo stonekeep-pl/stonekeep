@@ -14,6 +14,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, freemem, loadavg, release, tmpdir, totalmem, type, version } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { performance } from 'node:perf_hooks';
 import { parseArgs } from 'node:util';
 
 const { values } = parseArgs({
@@ -64,14 +65,17 @@ function module(m) {
     [`${dir}/repo.ts`]: `import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 export class Repo${m} {
-${many(12, (i) => `  async find${i}(id: number) {
+${many(
+  12,
+  (i) => `  async find${i}(id: number) {
     const row = await prisma.customer${m % 8}.findUnique({ where: { id } });
     if (!row) return undefined;
     return { ...row, page: ${i} };
   }
   async touch${i}(id: number, status: string) {
     await prisma.customer${m % 8}.update({ where: { id }, data: { status } });
-  }`)}
+  }`,
+)}
 }
 `,
     [`${dir}/service.ts`]: `import type { ${T} } from './types';
@@ -81,7 +85,9 @@ import { sum1, sum2 } from './helpers.js';
 import { label } from '../shared/label';
 export class Service${m} {
   constructor(private readonly repo: Repo${m}) {}
-${many(12, (i) => `  async handle${i}(id: number): Promise<number> {
+${many(
+  12,
+  (i) => `  async handle${i}(id: number): Promise<number> {
     const row = await this.repo.find${i}(id);
     if (!row) return 0;
     const { status, total } = row;
@@ -92,7 +98,8 @@ ${many(12, (i) => `  async handle${i}(id: number): Promise<number> {
   describe${i}(row: ${T}): string {
     const parts = [row.status, row.total, row.sku];
     return parts.map((p) => p.trim()).join(', ');
-  }`)}
+  }`,
+)}
 }
 `,
     [`${dir}/routes.ts`]: `import { Router } from 'express';
@@ -101,12 +108,15 @@ import { Repo${m} } from './repo';
 import { Service${m} } from './service';
 const router = Router();
 const service = new Service${m}(new Repo${m}());
-${many(12, (i) => `router.post('/m${m}/${i}', async (req, res) => {
+${many(
+  12,
+  (i) => `router.post('/m${m}/${i}', async (req, res) => {
   const { total, sku } = req.body;
   const points = await service.handle${i}(Number(req.params.id));
   await axios.post(process.env.STOCK_URL, { total, sku${i === 5 ? ', contact: req.body.email' : ''} });
   res.json({ points });
-});`)}
+});`,
+)}
 export default router;
 `,
     [`${dir}/helpers.js`]: helpers(m, false),
@@ -126,11 +136,14 @@ ${helpers(m, true)}`,
   };
 }
 
-const models = many(8, (i) => `model Customer${i} {
+const models = many(
+  8,
+  (i) => `model Customer${i} {
   id       Int    @id
 ${FIELDS.map((f) => `  ${f.padEnd(8)} String`).join('\n')}
 }
-`);
+`,
+);
 const files = {
   'prisma/schema.prisma': models,
   'stonekeep.config.json': JSON.stringify({

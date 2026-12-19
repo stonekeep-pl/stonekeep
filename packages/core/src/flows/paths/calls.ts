@@ -784,7 +784,8 @@ function valueMethod(
     }
     case 'replace':
     case 'replaceAll':
-      if (args[1]?.mask === true) return eng.transform(receiver, 'mask', method, pos);
+      if (args[1]?.mask === true || args[1]?.str === '0')
+        return eng.transform(receiver, 'mask', method, pos);
       return merge(eng.scalar(receiver, pos), args[1] ? eng.scalar(args[1], pos) : EMPTY);
   }
   if (method === 'split' || method === 'match' || method === 'matchAll') {
@@ -1089,7 +1090,7 @@ export function callPhp(
     return second.mask === true ? eng.transform(first, 'mask', name, pos) : all();
   if (name === 'preg_replace' || name === 'str_replace' || name === 'str_ireplace') {
     const subject = args[2] ?? EMPTY;
-    return second.mask === true
+    return second.mask === true || second.str === '0'
       ? eng.transform(subject, 'mask', name, pos)
       : merge(eng.scalar(subject, pos), eng.scalar(second, pos));
   }
