@@ -161,7 +161,9 @@ celu w każdym języku. Po poprawkach trzeci, nowy zestaw dał:
 | PHP        | 44                     | 44         | 0        | 1,00     | 1,00    |
 
 To dane syntetyczne, a etykiety czekają na zewnętrzny przegląd. Nie mówią, ile ścieżek analiza znajdzie
-albo pominie w prawdziwym projekcie. Tego nie zmierzono. Wszystkie wyniki, także te słabsze, są
+albo pominie w prawdziwym projekcie. Tego nie zmierzono. W próbie na kodzie samego WooCommerce (ponad
+3500 plików) analiza nie zmieściła się w limicie czasu, co napisała w raporcie, a wśród ścieżek
+oznaczonych jako niepewne były fałszywe. Analizuj więc kod sklepu i własne wtyczki, nie cały silnik. Wszystkie wyniki, także te słabsze, są
 w [`packages/core/eval/flows/README.md`](../core/eval/flows/README.md).
 
 ## Wersja pierwsza

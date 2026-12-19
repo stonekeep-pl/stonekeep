@@ -128,3 +128,67 @@ send(obj[key]); // EXPECT-GAP
   the three lines above it, where the value was read before it was sent.
 - "asked on NONE": a question for a person on a line where nothing personal arrives. It is no false
   positive, but it costs somebody's time.
+
+## Results
+
+First measurement of each held-out set, on the commit named, before its errors were read. Targets:
+precision at least 0.95 and recall at least 0.90, per language.
+
+| Set, commit            | Language | Positive | Negative | TP  | FP  | FN  | Precision | Recall    | Gaps listed (near) | Questions found | Share for a person |
+| ---------------------- | -------- | -------- | -------- | --- | --- | --- | --------- | --------- | ------------------ | --------------- | ------------------ |
+| `control-1`, `1517402` | TS       | 55       | 44       | 55  | 3   | 0   | **0.948** | 1.000     | 1/3                | 0/2             | 0.000              |
+|                        | JS       | 29       | 22       | 25  | 2   | 4   | **0.926** | **0.862** | 3/4                | 1/1             | 0.152              |
+|                        | PHP      | 67       | 47       | 66  | 2   | 1   | 0.971     | 0.985     | 1/4                | 1/1             | 0.013              |
+|                        | all      | 151      | 113      | 146 | 7   | 5   | 0.954     | 0.967     | 5/11               | 2/4             | 0.034              |
+| `control-2`, `43580c2` | TS       | 51       | 41       | 46  | 3   | 5   | **0.939** | 0.902     | 3/4 (3/4)          | 3/3             | 0.063              |
+|                        | JS       | 63       | 45       | 61  | 6   | 2   | **0.910** | 0.968     | 5/6 (5/6)          | 5/5             | 0.052              |
+|                        | PHP      | 54       | 41       | 54  | 5   | 0   | **0.915** | 1.000     | 3/5 (4/5)          | 4/4             | 0.047              |
+|                        | all      | 168      | 127      | 161 | 14  | 7   | **0.920** | 0.958     | 11/15 (12/15)      | 12/12           | 0.053              |
+| `control-3`, `2a2046c` | TS       | 58       | 42       | 57  | 1   | 1   | 0.983     | 0.983     | 4/5 (4/5)          | 4/4             | 0.090              |
+|                        | JS       | 53       | 43       | 53  | 1   | 0   | 0.981     | 1.000     | 5/5 (5/5)          | 5/5             | 0.128              |
+|                        | PHP      | 44       | 45       | 44  | 0   | 0   | 1.000     | 1.000     | 5/5 (5/5)          | 5/5             | 0.086              |
+|                        | all      | 155      | 130      | 154 | 2   | 1   | 0.987     | 0.994     | 14/15 (14/15)      | 14/14           | 0.103              |
+
+Bold: the target was missed. The targets were met on the third fresh set, after the errors of the first
+two had been fixed. Over all three first measurements together: 461 of 474 paths found, 23 false
+positives, precision 0.952 and recall 0.973. Each set was measured on a different state of the code, so
+that sum describes the road, not one version.
+
+Known errors that stay:
+
+- names the rules read as personal although they are not here: `cardNo` of a library card, `position`
+  of a job, `treatment`;
+- `request.ulica` typed by the user is reported as an address; the label says it is none;
+- a key chosen by a person at run time over known fields is sometimes reported as a certain path of the
+  parent object and not as a gap;
+- fields of objects kept in a `Map` that is a class field are lost;
+- an object without a declared type, sent whole after `...rest`, is not split into its fields.
+
+## A real large project
+
+Not a measurement: nobody labelled it. WooCommerce 11.3.2 itself (3205 PHP and 338 JavaScript files) was
+analysed once with a limit of 110 s. The analysis did not finish and said so (`unread: time`). It listed
+188 paths, 82 of them as questions, and used 1.6 GB of memory. Three suspicious paths, marked uncertain,
+were followed by hand and all three were false: chains of dozens of steps through fields shared by all
+objects of a class. Precision on code of this size is unknown and visibly worse than in the table above.
+
+## Time
+
+```bash
+node packages/core/eval/flows/perf.mjs --runs 20 --json result.json
+```
+
+Measured on 2026-12-19 on one laptop with no other job of the project running: 12th Gen Intel Core
+i5-1235U, 16 GB of memory, Windows 11 Home, Node 26.15.0. The generated project has 400 files and 50 889
+lines that are not empty (22 509 TypeScript, 11 616 JavaScript, 16 764 PHP) and 198 known places; every
+run had to find all of them. Each run is a new process of the built command. Target: p95 at most 30 s.
+
+| Command                              | Runs | p50   | p95   | Slowest |
+| ------------------------------------ | ---- | ----- | ----- | ------- |
+| `stonekeep flows`                    | 20   | 5.5 s | 6.3 s | 7.0 s   |
+| `stonekeep flows --base <a version>` | 20   | 5.4 s | 8.1 s | 10.6 s  |
+
+The second analysis of a `--base` run is cheaper than the first, because the process is already warm. The
+runs are not equally fast: they were slower in the second half of the first series and at the start of
+the second, for a reason that was not looked into, so do not compare the two medians with each other. The generated code is
+regular; tangled code of the same size takes longer, see the large project above.

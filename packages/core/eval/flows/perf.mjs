@@ -201,6 +201,11 @@ try {
     findings ??= { findings: report.findings.length, places };
     if (places !== expected)
       throw new Error(`run ${i + 1}: ${places} places found, ${expected} expected`);
+    // the base is the same project: it has to be read whole and every path found in it again
+    const c = report.comparison;
+    const same = new Set(c?.unchanged).size === new Set(report.findings.map((f) => f.id)).size;
+    if (values.base && (!same || c.baseIncomplete || c.new.length + c.removed.length > 0))
+      throw new Error(`run ${i + 1}: the base was not compared`);
     times.push(Math.round(r.ms));
     console.log(`run ${i + 1}: ${Math.round(r.ms)} ms`);
   }
