@@ -537,7 +537,7 @@ export const MUTANTY_STATYCZNE = [
   {
     id: 'inny-endpoint',
     apply: (d) =>
-      sub(d, 'index.html', 'lambda-url.eu-north-1.on.aws', 'lambda-url.eu-north-1.example.invalid'),
+      sub(d, 'index.html', 'formularz.invalid', 'formularz2.invalid'),
     fails: 'site-config',
   },
   {

@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { probka, probkaRef } from './dol-probka.mjs';
+import { czytajPlik } from './serwer.mjs';
 import { sprawdzPanel, OKNA, WYBORY } from './widocznosc.mjs';
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -19,7 +20,7 @@ const srv = http.createServer((q, r) => {
   const u = q.url.split('?')[0];
   if (u === '/__ref.html') { r.writeHead(200, { 'content-type': TYPES['.html'] }); r.end(probkaRef()); return; }
   if (u === '/__probka.html' || u === '/__bez-dol.html') { r.writeHead(200, { 'content-type': TYPES['.html'] }); r.end(probka({ bezDol: u === '/__bez-dol.html' })); return; }
-  let b; try { b = readFileSync(join(SITE, u)); } catch { r.writeHead(404); r.end(); return; }
+  const b = czytajPlik(SITE, u); if (!b) { r.writeHead(404); r.end(); return; }
   r.writeHead(200, { 'content-type': TYPES[extname(u)] ?? 'application/octet-stream' }); r.end(b);
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
@@ -27,7 +28,7 @@ const BASE = `http://127.0.0.1:${srv.address().port}`;
 const DIST = join(SITE, 'dist');
 const srv2 = http.createServer((q, r) => {
   let u = q.url.split('?')[0]; if (u.endsWith('/')) u += 'index.html';
-  let b; try { b = readFileSync(join(DIST, u)); } catch { r.writeHead(404); r.end(); return; }
+  const b = czytajPlik(DIST, u); if (!b) { r.writeHead(404); r.end(); return; }
   r.writeHead(200, { 'content-type': TYPES[extname(u)] ?? 'application/octet-stream' }); r.end(b);
 });
 await new Promise((ok) => srv2.listen(0, '127.0.0.1', ok));

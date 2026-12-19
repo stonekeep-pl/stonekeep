@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bezZnacznikow, decode, tekst } from './html.mjs';
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TU = join(SITE, 'dol', 'dane');
@@ -122,7 +123,7 @@ test('formularz: tylko wartości logiczne, wysłanie tylko po res.ok', () => {
 });
 
 // ---- teksty ----
-const norm = (s) => s.replace(/<[^>]+>/g, '').replace(/&nbsp;|\u00a0/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\{\{release\.current\}\}/g, '0.9.0').replace(/\s+/g, ' ');
+const norm = (s) => tekst(s.replace(/\{\{release\.current\}\}/g, '0.9.0'));
 
 test('zdania zatwierdzone występują na obecnej stronie', () => {
   const strona = norm(readFileSync(join(SITE, 'index.html'), 'utf8'));
@@ -171,7 +172,7 @@ test('odtworzenie: skrypt z danych tworzy projekt i daje to samo wyjście co nag
   const d = mkdtempSync(join(tmpdir(), 'sk-odtworz-'));
   try {
     const sh = join(d, 'odtworz.sh');
-    writeFileSync(sh, terminal.projekt.odtworz.bash.replace(/^# printf/m, '# printf'));
+    writeFileSync(sh, terminal.projekt.odtworz.bash);
     const r = spawnSync('bash', [sh], { cwd: d, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     const p = join(d, 'sklep-demo');
@@ -293,7 +294,7 @@ test('fragmenty: wartości radiów i paneli należą do list w stan.js', () => {
 });
 
 test('fragmenty zawierają wyjścia z nagrania dosłownie (jako tekst HTML)', () => {
-  const t = readFileSync(join(TU, 'fragmenty', 'ref-polecenia.html'), 'utf8').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const t = decode(bezZnacznikow(readFileSync(join(TU, 'fragmenty', 'ref-polecenia.html'), 'utf8')));
   for (const l of N.kroki.find((k) => k.id === 'check-fail').stdout.split('\n').filter(Boolean)) assert.ok(t.includes(l.trim()), l);
 });
 
