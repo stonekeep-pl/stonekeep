@@ -1,0 +1,1409 @@
+/**
+ * Follows values through the intermediate language: an abstract run of every function, in the order of
+ * its statements, with both branches of a condition taken and loops taken twice. Calls of functions of
+ * the project are entered with the values they get, so a path may cross functions and files.
+ *
+ * Nothing of the analysed project is executed. Where the engine cannot follow, it records a gap.
+ */
+import {
+  ENCRYPT_NAME,
+  HASH_NAME,
+  KNOWN_ENTITY_FIELDS,
+  LOGGER_NAME,
+  LOG_LEVELS,
+  MASK_NAME,
+  PRESTA_PARAM_CLASSES,
+  knownEndpoint,
+  ormStatic,
+  prestaObjectClass,
+  type PathSinkKind,
+} from './apis.js';
+import { callGlobal, callLib, callPhp, construct } from './calls.js';
+import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
+import type { PathRecipient } from './report.js';
+import {
+  EMPTY,
+  collect,
+  compact,
+  flatten,
+  hasData,
+  isEmpty,
+  mapTaints,
+  merge,
+  mergeAll,
+  nameKey,
+  signature,
+  withStep,
+  withSteps,
+  type FieldBasis,
+  type FieldRef,
+  type FnRef,
+  type Lib,
+  type SrcObj,
+  type Step,
+  type StepKind,
+  type Taint,
+  type TargetName,
+  type TransformKind,
+  type Val,
+} from './values.js';
+
+export interface FieldJudgement {
+  category: string;
+  basis: FieldBasis;
+  rule?: string | undefined;
+  schemaFile?: string | undefined;
+}
+
+export interface Target {
+  name: string;
+  kind: 'own_service' | 'external_service' | 'ai_service' | 'analytics';
+}
+
+export interface EngineOptions {
+  program: Program;
+  /** Is a field of this name personal? Asks the data map first, then the rules for names. */
+  classify(entity: string | undefined, field: string): FieldJudgement | undefined;
+  /** Personal fields of an entity of the data map. */
+  fieldsOf(entity: string): readonly string[];
+  /** Entity of the data map for a name from the code (`order`, `orders`, `Order`). */
+  entityOf(name: string): string | undefined;
+  loggers: ReadonlySet<string>;
+  /** Extra HTTP client named in the configuration. */
+  httpClient?: string | undefined;
+  targets: ReadonlyMap<string, Target>;
+  /** Called often; throws when the time is up. */
+  tick(): void;
+}
+
+export interface SinkTarget {
+  kind: PathSinkKind;
+  api: string;
+  recipient: PathRecipient;
+}
+
+export interface RawFinding {
+  taint: Taint;
+  sink: SinkTarget & { fn: string; pos: Pos };
+  /** The argument the value arrived in. */
+  arg: Pos;
+  /** Function the abstract run started from. */
+  entry: string;
+}
+
+export interface Frame {
+  fn: Fn;
+  env: Map<string, Val>;
+  parent?: Frame | undefined;
+  self: Val;
+  rets: Val[];
+  depth: number;
+  /** Variables whose object was changed in place. */
+  mutated: Set<string>;
+}
+
+type CallExpr = Extract<Expr, { k: 'call' }>;
+
+const MAX_DEPTH = 14;
+const CLEAN_PROPS = new Set(['length', 'size', 'constructor', 'prototype']);
+const REQUEST_PARTS = new Set([
+  'body',
+  'query',
+  'params',
+  'cookies',
+  'headers',
+  'files',
+  'data',
+  'payload',
+  'session',
+  'user',
+  'nextUrl',
+  'searchParams',
+  'request',
+  'post',
+]);
+/** Names of parts that are objects about a person. */
+const PERSON_PARTS =
+  /^(?:customer|client|klient|user|contact|kontakt|buyer|kupujacy|billing|shipping|address|adres|recipient|odbiorca|person|osoba|profile|profil|dane|data|form|formData|payload)$/i;
+/** What an unknown call gives back may be read further by these names. */
+const CARRIER_PROPS = new Set([
+  'data',
+  'value',
+  'result',
+  'body',
+  'text',
+  'content',
+  'payload',
+  'html',
+  'output',
+]);
+const QUESTION_NAME =
+  /^(?:is|has|can|should|validate|valid|check|verify|exists|count|equals|compare|assert|expect|sprawdz|czy)(?=$|[A-Z_])/;
+const ACTION_NAME =
+  /^(?:send|notify|save|insert|delete|remove|destroy|publish|emit|dispatch|enqueue|post|put|create|update|register|subscribe|schedule|set|add|log|write|track|wyslij|zapisz|usun|powiadom|dodaj)(?=$|[A-Z_])/;
+/** Path of a whole CommonJS module. */
+export const REQUIRED = '\u0000require';
+const LOGGER_LIBS = new Set([
+  'pino',
+  'pino-http',
+  'winston',
+  'bunyan',
+  'log4js',
+  'loglevel',
+  'consola',
+  'signale',
+  'tslog',
+  '@nestjs/common',
+]);
+const ADDRESS_NAME = /url|uri|endpoint|host|api|adres|base|^[A-Z][A-Z0-9_]*$/i;
+
+export class Engine {
+  readonly program: Program;
+  /** Addresses of curl handles, filled as they are set. */
+  private readonly handles = new Map<string, TargetName[]>();
+  /** Columns of tables defined in code (Drizzle, Sequelize). */
+  readonly tables = new Map<string, ReadonlySet<string>>();
+  /** Callbacks of WordPress hooks by name, for `do_action`. */
+  readonly hooks = new Map<string, Val>();
+  private readonly findings: RawFinding[] = [];
+  private readonly deferred: { raw: RawFinding; handle: string }[] = [];
+  private readonly gaps = new Map<string, { code: string; pos: Pos }>();
+  private readonly globals = new Map<string, Val>();
+  private readonly fields = new Map<string, Map<string, Val>>();
+  private readonly modules = new Map<string, Frame>();
+  private readonly memo = new Map<string, { ret: Val; out: (Val | undefined)[] | undefined }>();
+  private readonly active = new Set<string>();
+  private readonly invoked = new Set<string>();
+  /** Functions made inside others, with the frame they were last made in. */
+  private readonly closures = new Map<string, Frame>();
+  private version = 0;
+  private entry = '';
+
+  constructor(readonly options: EngineOptions) {
+    this.program = options.program;
+  }
+
+  run(): { findings: RawFinding[]; gaps: { code: string; pos: Pos }[] } {
+    // values kept in module variables and class fields may be read before they are written
+    for (let pass = 0; pass < 3; pass++) {
+      const before = this.version;
+      this.memo.clear();
+      for (const id of this.program.modules) this.runModule(id);
+      for (const cls of this.program.classes.values()) this.runFields(cls);
+      for (const fn of this.program.fns.values()) this.runEntry(fn);
+      for (const [id, env] of [...this.closures]) this.runClosure(id, env);
+      if (this.version === before) break;
+    }
+    for (const { raw, handle } of this.deferred) {
+      const target = this.httpSink(raw.sink.api, this.handles.get(handle) ?? [], []);
+      this.findings.push({ ...raw, sink: { ...raw.sink, ...target } });
+    }
+    // A guess about a parameter is dropped when the project itself calls the function: then the real
+    // values were followed.
+    const findings = this.findings.filter(
+      (f) =>
+        f.taint.review !== true ||
+        f.taint.field.origin !== 'parameter' ||
+        !this.invoked.has(f.entry),
+    );
+    return { findings, gaps: [...this.gaps.values()] };
+  }
+
+  gap(code: string, pos: Pos): void {
+    this.gaps.set(`${code}|${pos.file}|${pos.start}`, { code, pos });
+  }
+
+  // ---------------------------------------------------------------- entries
+
+  private runModule(id: string): void {
+    const fn = this.program.fns.get(id);
+    if (!fn) return;
+    this.entry = id;
+    const frame = newFrame(fn, undefined, EMPTY, 0);
+    this.modules.set(fn.file, frame);
+    this.exec(fn.body, frame);
+  }
+
+  private runFields(cls: Cls): void {
+    const module = this.modules.get(cls.file);
+    if (!module) return;
+    const self: Val = { inst: [cls.id] };
+    this.entry = cls.ctor ?? cls.id;
+    const frame: Frame = { ...module, self, rets: [] };
+    for (const f of cls.fields) {
+      const value = f.value
+        ? this.eval(f.value, frame)
+        : f.hint
+          ? this.fromHint(f.hint, module.fn.pos)
+          : EMPTY;
+      if (!isEmpty(value)) this.setField(cls.id, f.isStatic ? `::${f.name}` : f.name, value);
+    }
+    const ctor = cls.ctor === undefined ? undefined : this.program.fns.get(cls.ctor);
+    if (ctor) {
+      const args = ctor.params.map((p) => this.hinted(p));
+      this.invoke({ fn: ctor.id }, args, [], self, ctor.pos, undefined);
+    }
+  }
+
+  private runEntry(fn: Fn): void {
+    if (fn.module === true || fn.entry !== true) return;
+    const hinted = fn.params.some((p) => p.hint !== undefined);
+    if (!hinted && this.invoked.has(fn.id)) return;
+    this.entry = fn.id;
+    const self: Val = fn.cls !== undefined ? { inst: [fn.cls] } : EMPTY;
+    const args = fn.params.map((p) => (p.hint ? this.hinted(p) : this.guessed(p)));
+    this.invoke({ fn: fn.id }, args, [], self, fn.pos, undefined);
+  }
+
+  /** A closure nobody was seen to call: it may be returned or kept for later. */
+  private runClosure(id: string, env: Frame): void {
+    const fn = this.program.fns.get(id);
+    if (!fn || fn.entry === true || this.invoked.has(id)) return;
+    this.entry = id;
+    const args = fn.params.map((p) => (p.hint ? this.hinted(p) : this.guessed(p)));
+    this.invoke({ fn: id, env }, args, [], EMPTY, fn.pos, undefined);
+  }
+
+  private hinted(p: Param): Val {
+    return p.hint ? this.fromHint(p.hint, p.pattern.pos) : EMPTY;
+  }
+
+  private fromHint(hint: ParamHint, pos: Pos): Val {
+    switch (hint.k) {
+      case 'entity':
+        return { src: [this.record(hint.entity, 'model', pos, hint.list === true)] };
+      case 'request':
+        return {
+          src: [{ kind: 'request', entity: 'request', origin: 'request', basis: 'known_api', pos }],
+        };
+      case 'request_body':
+        return {
+          src: [
+            { kind: 'formdata', entity: 'request', origin: 'request', basis: 'known_api', pos },
+          ],
+        };
+      case 'repository':
+        return { lib: [{ pkg: 'typeorm', path: ['Repository'], entity: hint.entity }] };
+      case 'presta_params':
+        return {
+          src: [
+            {
+              kind: 'presta_params',
+              entity: hint.hook,
+              origin: 'prestashop',
+              basis: 'known_api',
+              pos,
+            },
+          ],
+        };
+      case 'object': {
+        const props = Object.entries(hint.props).map(
+          ([k, h]) => [k, this.fromHint(h, pos)] as const,
+        );
+        return { props: new Map(props) };
+      }
+      case 'inst':
+        return { inst: [hint.cls] };
+      case 'lib':
+        return { lib: [{ pkg: hint.pkg, path: hint.path }] };
+    }
+  }
+
+  /** A parameter nobody in the project fills: what it may hold is judged by its name, for review. */
+  private guessed(p: Param): Val {
+    const { pos } = p.pattern;
+    const name = p.pattern.k === 'bind' ? p.pattern.name : '';
+    const entity = this.options.entityOf(p.typeName ?? name) ?? this.options.entityOf(name);
+    const src: SrcObj = {
+      kind: 'nested',
+      entity: entity ?? p.typeName ?? (name === '' ? 'parameter' : name),
+      origin: 'parameter',
+      basis: 'name_rule',
+      review: true,
+      pos,
+    };
+    const judged = name === '' ? undefined : this.options.classify(undefined, name);
+    return judged
+      ? { src: [src], t: [this.taint(judged, name, name, 'parameter', pos, true)] }
+      : { src: [src] };
+  }
+
+  // ---------------------------------------------------------------- records
+
+  record(entity: string, origin: string, pos: Pos, list = false): SrcObj {
+    const mapped = this.options.entityOf(entity);
+    return {
+      kind: 'record',
+      entity: mapped ?? entity,
+      origin,
+      basis: mapped !== undefined ? 'data_map' : 'known_api',
+      mapEntity: mapped,
+      list: list ? true : undefined,
+      pos,
+    };
+  }
+
+  private taint(
+    j: FieldJudgement,
+    entity: string,
+    field: string,
+    origin: string,
+    pos: Pos,
+    review?: boolean,
+  ): Taint {
+    const ref: FieldRef = {
+      entity,
+      field,
+      category: j.category,
+      basis: j.basis,
+      origin,
+      rule: j.rule,
+      schemaFile: j.schemaFile,
+    };
+    const steps: Step[] = [{ kind: 'read', pos, name: field }];
+    return review === true
+      ? { field: ref, steps, tf: [], limits: ['origin_guessed'], review: true }
+      : { field: ref, steps, tf: [], limits: [] };
+  }
+
+  /** Read a named field of a source record. */
+  readSrc(s: SrcObj, rawName: string, pos: Pos): Val {
+    const name = rawName.replace(/^_+/, '');
+    if (s.removed?.has(name) === true || s.removed?.has(rawName) === true) return EMPTY;
+    if (s.only !== undefined && !s.only.has(name) && !s.only.has(rawName)) return EMPTY;
+    if (/^\d+$/.test(name)) return { src: [{ ...s, list: undefined }] };
+    if (s.kind === 'presta_params') {
+      const cls = name === 'object' ? prestaObjectClass(s.entity) : PRESTA_PARAM_CLASSES[name];
+      return cls === undefined ? EMPTY : { src: [this.record(cls, 'prestashop', pos)] };
+    }
+    if (s.kind === 'request' && name !== 'ip') {
+      return REQUEST_PARTS.has(name) ? { src: [{ ...s, kind: 'formdata', pos }] } : EMPTY;
+    }
+    const isRequest = s.entity === 'request';
+    const last = s.entity.split('.').pop() ?? s.entity;
+    const judged = this.options.classify(isRequest ? undefined : last, name);
+    const related = isRequest ? undefined : this.options.entityOf(name);
+    const person = PERSON_PARTS.test(name);
+    const part: SrcObj =
+      related !== undefined
+        ? { ...this.record(related, s.origin, pos), review: s.review }
+        : s.kind === 'formdata' && person
+          ? { ...s, pos, removed: undefined, only: undefined }
+          : {
+              kind: 'nested',
+              entity: isRequest ? 'request' : `${s.entity}.${name}`,
+              origin: s.origin,
+              basis: 'name_rule',
+              pos,
+              review: s.review,
+            };
+    if (!judged) return { src: [part] };
+    const t = [this.taint(judged, s.entity, name, s.origin, pos, s.review)];
+    // an address can be an object with fields of its own
+    return person && related === undefined ? { t, src: [{ ...part, kind: 'nested' }] } : { t };
+  }
+
+  /** The personal fields of a record that is passed on whole. */
+  private readonly expand = (s: SrcObj, at: Pos | undefined): Taint[] => {
+    if (s.kind === 'nested' || s.kind === 'presta_params') return [];
+    const steps: Step[] = [{ kind: 'read', pos: s.pos, name: s.entity }];
+    if (s.spread) steps.push({ kind: 'spread', pos: s.spread });
+    else if (at) steps.push({ kind: 'serialise', pos: at });
+    if (s.kind === 'formdata' || s.kind === 'request')
+      return [
+        {
+          field: {
+            entity: s.entity,
+            field: '*',
+            category: 'unknown',
+            basis: 'known_api',
+            origin: s.origin,
+          },
+          steps,
+          tf: [],
+          limits: ['whole_object', 'unknown_fields'],
+          review: true,
+        },
+      ];
+    const names =
+      s.mapEntity !== undefined
+        ? this.options.fieldsOf(s.mapEntity)
+        : (KNOWN_ENTITY_FIELDS[s.entity] ?? [...(this.tables.get(s.entity) ?? [])]);
+    const out: Taint[] = [];
+    for (const name of names) {
+      if (s.removed?.has(name) === true || (s.only !== undefined && !s.only.has(name))) continue;
+      const judged = this.options.classify(s.entity, name);
+      if (!judged) continue;
+      const t = this.taint(judged, s.entity, name, s.origin, s.pos, s.review);
+      out.push({ ...t, steps, limits: [...t.limits, 'whole_object'] });
+    }
+    return out;
+  };
+
+  // ---------------------------------------------------------------- properties
+
+  readProp(v: Val, name: string, pos: Pos, lang: 'js' | 'php'): Val {
+    if (v === EMPTY) return v;
+    const parts: Val[] = [];
+    const own = v.props?.get(name);
+    if (own) parts.push(own);
+    else if (v.elem) parts.push(v.elem);
+    if (!own) for (const s of v.src ?? []) parts.push(this.readSrc(s, name, pos));
+    for (const l of v.lib ?? []) parts.push(this.libProp(l, name, pos));
+    for (const c of v.inst ?? []) {
+      const field = this.getField(c, name);
+      if (field) parts.push(field);
+      else if (lang === 'php' && name === 'context')
+        parts.push({ lib: [{ pkg: 'php', path: ['Context'] }] });
+    }
+    for (const c of v.cls ?? []) {
+      const field = this.getField(c, `::${name}`);
+      if (field) parts.push(field);
+    }
+    if (v.t?.length && !v.src?.length && !own && !CLEAN_PROPS.has(name)) {
+      const t = v.t.filter(
+        (x) =>
+          !x.limits.includes('opaque_call') ||
+          CARRIER_PROPS.has(name) ||
+          this.options.classify(undefined, name) !== undefined,
+      );
+      if (t.length) parts.push({ t });
+    }
+    return withSteps(mergeAll(parts), v.steps);
+  }
+
+  private libProp(l: Lib, name: string, pos: Pos): Val {
+    if (l.pkg === 'php' && l.path[0] === 'Context') {
+      if (name === 'customer') return { src: [this.record('Customer', 'prestashop', pos)] };
+      if (name === 'cart') return { src: [this.record('Cart', 'prestashop', pos)] };
+      return EMPTY;
+    }
+    if (l.pkg === 'js' && l.path[0] === 'process' && l.path[1] === 'env')
+      return { names: [{ k: 'env', name }] };
+    if (l.path.length > 12) return EMPTY;
+    // `const x = require('pkg')` is the default export until a name of it is read
+    const path = l.path[0] === REQUIRED && l.path.length === 1 ? [name] : [...l.path, name];
+    const next: Lib = { ...l, path };
+    // a table reached by name: `db.query.orders`
+    if (l.pkg.startsWith('drizzle-orm') && l.path[l.path.length - 1] === 'query')
+      next.entity = name;
+    return { lib: [next] };
+  }
+
+  element(v: Val): Val {
+    const parts: Val[] = [...(v.props?.values() ?? [])];
+    if (v.elem) parts.push(v.elem);
+    if (v.src?.length) parts.push({ src: v.src.map((s) => ({ ...s, list: undefined })) });
+    if (v.t?.length) parts.push({ t: v.t });
+    if (v.lib?.length) parts.push({ lib: v.lib });
+    return withSteps(mergeAll(parts), v.steps);
+  }
+
+  setProp(v: Val, name: string, value: Val): Val {
+    const props = new Map(v.props ?? []);
+    props.set(name, value);
+    return compact({ ...v, props, src: without(v.src, name) });
+  }
+
+  removeProp(v: Val, name: string): Val {
+    const props = v.props ? new Map(v.props) : undefined;
+    props?.delete(name);
+    return compact({ ...v, props, src: without(v.src, name) });
+  }
+
+  keepOnly(v: Val, names: readonly string[]): Val {
+    const only = new Set(names);
+    const props = v.props ? new Map([...v.props].filter(([k]) => only.has(k))) : undefined;
+    return compact({ ...v, props, src: v.src?.map((s) => ({ ...s, only })) });
+  }
+
+  // ---------------------------------------------------------------- classes
+
+  private bases(id: string, seen = new Set<string>()): Cls[] {
+    const cls = this.program.classes.get(id);
+    if (!cls || seen.has(id)) return [];
+    seen.add(id);
+    return [cls, ...cls.bases.flatMap((b) => this.bases(b, seen))];
+  }
+
+  private getField(id: string, name: string): Val | undefined {
+    let out: Val | undefined;
+    for (const c of this.bases(id)) {
+      const v = this.fields.get(c.id)?.get(name);
+      if (v) out = merge(out, v);
+    }
+    return out;
+  }
+
+  private readonly fieldsOf = (id: string): Val[] =>
+    this.bases(id).flatMap((c) =>
+      [...(this.fields.get(c.id) ?? [])].filter(([k]) => !k.startsWith('::')).map(([, v]) => v),
+    );
+
+  private setField(id: string, name: string, value: Val): void {
+    let store = this.fields.get(id);
+    if (!store) this.fields.set(id, (store = new Map()));
+    const old = store.get(name);
+    const next = old ? merge(old, value) : value;
+    if (old && signature(old) === signature(next)) return;
+    store.set(name, next);
+    this.version++;
+    this.memo.clear();
+  }
+
+  methods(v: Val, name: string): FnRef[] {
+    const out: FnRef[] = [];
+    const find = (id: string, isStatic: boolean): string | undefined => {
+      for (const c of this.bases(id)) {
+        const [first, second] = isStatic
+          ? [c.staticMethods, c.methods]
+          : [c.methods, c.staticMethods];
+        const fn = first.get(name) ?? second.get(name);
+        if (fn !== undefined && (this.program.fns.get(fn)?.body.length ?? 0) > 0) return fn;
+      }
+      return undefined;
+    };
+    for (const id of v.inst ?? []) {
+      const fn = find(id, false);
+      if (fn !== undefined) out.push({ fn, self: { inst: [id] } });
+    }
+    for (const id of v.cls ?? []) {
+      const fn = find(id, true);
+      if (fn !== undefined) out.push({ fn, self: { inst: [id] } });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- variables
+
+  private getVar(sym: string, frame: Frame): Val {
+    for (let f: Frame | undefined = frame; f; f = f.parent) {
+      const v = f.env.get(sym);
+      if (v) return v;
+      if (f.fn.locals.has(sym)) break;
+    }
+    return this.globals.get(sym) ?? EMPTY;
+  }
+
+  private setVar(sym: string, v: Val, frame: Frame): void {
+    for (let f: Frame | undefined = frame; f; f = f.parent) {
+      if (!f.fn.locals.has(sym)) continue;
+      const own = f === frame;
+      f.env.set(sym, own ? v : merge(f.env.get(sym), v));
+      if (f.fn.module === true) this.setGlobal(sym, v, own);
+      return;
+    }
+    this.setGlobal(sym, v, false);
+  }
+
+  setGlobal(sym: string, v: Val, strong: boolean): void {
+    const old = this.globals.get(sym);
+    const next = strong || !old ? v : merge(old, v);
+    if (old && signature(old) === signature(next)) return;
+    this.globals.set(sym, next);
+    this.version++;
+    this.memo.clear();
+  }
+
+  assignTo(target: Expr, v: Val, frame: Frame): void {
+    if (target.k === 'var') {
+      this.setVar(target.sym, named(v, target.name), frame);
+      return;
+    }
+    if (target.k === 'global') {
+      if (frame.fn.lang === 'php') this.setGlobal(`php:${target.name}`, v, false);
+      return;
+    }
+    if (target.k !== 'prop') return;
+    const holder = this.eval(target.obj, frame);
+    const key = target.name ?? (target.key ? this.eval(target.key, frame).str : undefined);
+    if (key !== undefined && (holder.inst?.length || holder.cls?.length)) {
+      const value = withStep(v, step('field', target.pos, frame, key));
+      for (const c of holder.inst ?? []) this.setField(c, key, value);
+      for (const c of holder.cls ?? []) this.setField(c, `::${key}`, value);
+      return;
+    }
+    if (target.obj.k === 'this' || target.obj.k === 'global') return;
+    const next =
+      key !== undefined
+        ? this.setProp(holder, key, v)
+        : compact({ ...holder, elem: merge(holder.elem, v) });
+    if (target.obj.k === 'var') frame.mutated.add(target.obj.sym);
+    this.assignTo(target.obj, next, frame);
+  }
+
+  private bind(p: Pattern, v: Val, frame: Frame, kind: StepKind = 'alias'): void {
+    switch (p.k) {
+      case 'bind':
+        this.setVar(p.sym, named(withStep(v, step(kind, p.pos, frame, p.name)), p.name), frame);
+        return;
+      case 'target':
+        this.assignTo(p.e, v, frame);
+        return;
+      case 'default':
+        this.bind(p.pattern, merge(v, this.eval(p.value, frame)), frame, kind);
+        return;
+      case 'arr':
+        p.items.forEach((item, i) => {
+          if (!item) return;
+          const own = v.props?.get(String(i));
+          const closed = v.props !== undefined && !v.elem && !v.src && !v.t;
+          const value = own ? withSteps(own, v.steps) : closed ? EMPTY : this.element(v);
+          this.bind(item, value, frame, 'destructuring');
+        });
+        if (p.rest) this.bind(p.rest, v, frame, 'destructuring');
+        return;
+      case 'obj': {
+        let rest = v;
+        for (const prop of p.props) {
+          if (prop.key === null) {
+            if (hasData(v)) this.gap('dynamic_property', prop.pos);
+            continue;
+          }
+          const value = this.readProp(v, prop.key, prop.pos, lang(frame));
+          this.bind(prop.pattern, value, frame, 'destructuring');
+          rest = this.removeProp(rest, prop.key);
+        }
+        if (p.rest) this.bind(p.rest, rest, frame, 'destructuring');
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- statements
+
+  /** Returns false when the end of the list is never reached. */
+  private exec(body: readonly Stmt[], frame: Frame): boolean {
+    for (const s of body) if (!this.stmt(s, frame)) return false;
+    return true;
+  }
+
+  private stmt(s: Stmt, frame: Frame): boolean {
+    this.options.tick();
+    switch (s.k) {
+      case 'let':
+        this.bind(s.pattern, s.value ? this.eval(s.value, frame) : EMPTY, frame);
+        return true;
+      case 'expr':
+        this.eval(s.e, frame);
+        return !(
+          s.e.k === 'call' &&
+          s.e.callee.k === 'global' &&
+          (s.e.callee.name === 'exit' || s.e.callee.name === 'die')
+        );
+      case 'ret':
+        if (s.e) frame.rets.push(withStep(this.eval(s.e, frame), step('return', s.pos, frame)));
+        return false;
+      case 'del':
+        this.remove(s.target, frame);
+        return true;
+      case 'gap':
+        this.gap(s.reason, s.pos);
+        return true;
+      case 'block':
+        return this.exec(s.body, frame);
+      case 'if': {
+        this.eval(s.test, frame);
+        const before = frame.env;
+        frame.env = new Map(before);
+        const a = this.exec(s.then, frame);
+        const thenEnv = frame.env;
+        frame.env = new Map(before);
+        const b = this.exec(s.else, frame);
+        if (a) frame.env = b ? joinEnv(thenEnv, frame.env) : thenEnv;
+        return a || b;
+      }
+      case 'loop': {
+        const before = new Map(frame.env);
+        for (let i = 0; i < 2; i++) {
+          for (const h of s.head) this.eval(h, frame);
+          if (s.each) {
+            const value = this.element(this.eval(s.each.of, frame));
+            if (s.each.key) this.bind(s.each.key, EMPTY, frame);
+            this.bind(s.each.value, value, frame, 'element');
+          }
+          this.exec(s.body, frame);
+          frame.env = joinEnv(before, frame.env);
+        }
+        return true;
+      }
+      case 'try': {
+        const before = new Map(frame.env);
+        const a = this.exec(s.body, frame);
+        const done = frame.env;
+        let b = false;
+        if (s.handler) {
+          frame.env = joinEnv(before, done);
+          if (s.catchParam) this.bind(s.catchParam, EMPTY, frame);
+          b = this.exec(s.handler, frame);
+          if (a) frame.env = b ? joinEnv(done, frame.env) : done;
+        }
+        const c = this.exec(s.fin, frame);
+        return (a || b) && c;
+      }
+    }
+  }
+
+  private remove(target: Expr, frame: Frame): void {
+    if (target.k === 'var') {
+      this.setVar(target.sym, EMPTY, frame);
+      return;
+    }
+    if (target.k !== 'prop') return;
+    const holder = this.eval(target.obj, frame);
+    const key = target.name ?? (target.key ? this.eval(target.key, frame).str : undefined);
+    if (key === undefined) {
+      if (hasData(holder)) this.gap('dynamic_property', target.pos);
+      return;
+    }
+    if (holder.inst?.length) return;
+    if (target.obj.k === 'var') frame.mutated.add(target.obj.sym);
+    this.assignTo(target.obj, this.removeProp(holder, key), frame);
+  }
+
+  // ---------------------------------------------------------------- expressions
+
+  eval(e: Expr, frame: Frame): Val {
+    this.options.tick();
+    switch (e.k) {
+      case 'lit':
+        return compact({
+          str: e.str,
+          names: e.host !== undefined ? [{ k: 'endpoint', host: e.host }] : undefined,
+          mask: e.mask,
+          regex: e.regex,
+          nullish: e.nullish,
+        });
+      case 'tmpl':
+        return this.template(e, frame);
+      case 'var':
+        return this.getVar(e.sym, frame);
+      case 'global':
+        return this.global(e.name, e.pos, frame);
+      case 'import':
+        return { lib: [{ pkg: e.module, path: e.path }] };
+      case 'this':
+        return outerSelf(frame) ?? (e.cls !== undefined ? { inst: [e.cls] } : EMPTY);
+      case 'class':
+        return { cls: [e.cls] };
+      case 'super': {
+        const bases = this.program.classes.get(e.cls)?.bases ?? [];
+        return bases.length > 0 ? { cls: bases } : EMPTY;
+      }
+      case 'let_expr': {
+        const v = this.eval(e.value, frame);
+        this.bind(e.pattern, v, frame);
+        return v;
+      }
+      case 'prop':
+        return this.property(e, frame);
+      case 'call':
+        return this.call(e, frame);
+      case 'new': {
+        const args = this.args(e.args, frame);
+        const callee = e.cls !== undefined ? { cls: [e.cls] } : this.eval(e.callee, frame);
+        if (callee.cls?.length)
+          return mergeAll(callee.cls.map((c) => this.instantiate(c, args, e.args, e.pos, frame)));
+        return construct(this, callee, e, args, frame);
+      }
+      case 'obj': {
+        let out: Val = { props: new Map() };
+        for (const p of e.props) {
+          const value = this.eval(p.value, frame);
+          if (p.spread === true) {
+            out = this.overlay(out, value, p.pos, frame);
+            continue;
+          }
+          const key = p.key ?? (p.keyExpr ? this.eval(p.keyExpr, frame).str : undefined);
+          const v = withStep(value, step('property', p.pos, frame, key));
+          out =
+            key !== undefined
+              ? this.setProp(out, key, v)
+              : compact({ ...out, elem: merge(out.elem, v) });
+        }
+        return out;
+      }
+      case 'arr': {
+        const props = new Map<string, Val>();
+        let elem: Val | undefined;
+        e.items.forEach((item, i) => {
+          const v = this.eval(item.e, frame);
+          if (item.spread === true) elem = merge(elem, this.element(v));
+          else if (i < 64)
+            props.set(item.name ?? String(i), withStep(v, step('element', item.pos, frame)));
+          else elem = merge(elem, v);
+        });
+        return compact({ props, elem });
+      }
+      case 'fn':
+        this.closures.set(e.fn, frame);
+        return { fns: [{ fn: e.fn, env: frame }] };
+      case 'alt':
+        for (const x of e.evaluated ?? []) this.eval(x, frame);
+        return mergeAll(e.options.map((o) => this.eval(o, frame)));
+      case 'bool':
+        for (const x of e.parts) this.eval(x, frame);
+        return EMPTY;
+      case 'arith':
+        return this.scalar(mergeAll(e.parts.map((x) => this.eval(x, frame))), e.pos);
+      case 'assign': {
+        let v = this.eval(e.value, frame);
+        if (e.op !== '=') {
+          const old = this.eval(e.target, frame);
+          v =
+            e.op === '+=' || e.op === '.='
+              ? compact({
+                  ...this.scalar(
+                    merge(old, withStep(v, step('concat', e.value.pos, frame))),
+                    e.pos,
+                  ),
+                  names: old.names,
+                })
+              : merge(old, v);
+        }
+        if (e.target.k === 'var')
+          v = withStep(v, step('alias', e.target.pos, frame, e.target.name));
+        this.assignTo(e.target, v, frame);
+        return v;
+      }
+      case 'seq': {
+        let v: Val = EMPTY;
+        for (const x of e.exprs) v = this.eval(x, frame);
+        return v;
+      }
+      case 'await':
+        return this.eval(e.e, frame);
+      case 'ns': {
+        const all = this.globals.get(`exports:${e.file}`) ?? EMPTY;
+        if (e.name === undefined) return all;
+        // `import x from './commonjs'` is the whole of `module.exports`
+        if (e.name === 'default' && all.props?.has('default') !== true) return all;
+        return this.readProp(all, e.name, e.pos, 'js');
+      }
+      case 'typed': {
+        const v = this.eval(e.e, frame);
+        return isEmpty(v) && v.nullish !== true && v.str === undefined
+          ? this.fromHint(e.hint, e.pos)
+          : v;
+      }
+      case 'unknown': {
+        this.gap(e.reason, e.pos);
+        return this.opaque(mergeAll(e.parts.map((x) => this.eval(x, frame))), e.pos, frame);
+      }
+    }
+  }
+
+  private template(e: Extract<Expr, { k: 'tmpl' }>, frame: Frame): Val {
+    const kind = e.concat ? 'concat' : 'template';
+    const t: Taint[] = [];
+    let names: TargetName[] | undefined =
+      e.host !== undefined ? [{ k: 'endpoint', host: e.host }] : undefined;
+    e.parts.forEach((p, i) => {
+      const at = e.partPos[i] ?? p.pos;
+      const v = this.eval(p, frame);
+      // only the beginning of an address says where it leads
+      if (i === 0) names ??= v.names;
+      t.push(...(this.scalar(withStep(this.scalar(v, at), step(kind, at, frame)), at).t ?? []));
+    });
+    return compact({ t: merge({}, { t }).t, names });
+  }
+
+  private property(e: Extract<Expr, { k: 'prop' }>, frame: Frame): Val {
+    const obj = this.eval(e.obj, frame);
+    const name = e.name ?? (e.key ? this.eval(e.key, frame).str : undefined);
+    if (name !== undefined) return this.readProp(obj, name, e.pos, lang(frame));
+    if (obj.src?.some((s) => s.list !== true) === true) {
+      this.gap('dynamic_property', e.pos);
+      return EMPTY;
+    }
+    return withStep(this.element(obj), step('element', e.pos, frame));
+  }
+
+  private overlay(base: Val, over: Val, pos: Pos, frame: Frame): Val {
+    let out = base;
+    for (const [k, v] of over.props ?? [])
+      out = this.setProp(out, k, withStep(withSteps(v, over.steps), step('spread', pos, frame, k)));
+    const loose = merge(
+      over.elem,
+      over.t ? withStep({ t: over.t }, step('spread', pos, frame)) : undefined,
+    );
+    return compact({
+      ...out,
+      src: over.src
+        ? [...(out.src ?? []), ...over.src.map((s) => ({ ...s, spread: pos }))]
+        : out.src,
+      elem: isEmpty(loose) ? out.elem : merge(out.elem, loose),
+      inst: over.inst ? [...(out.inst ?? []), ...over.inst] : out.inst,
+    });
+  }
+
+  private global(name: string, pos: Pos, frame: Frame): Val {
+    if (frame.fn.lang !== 'php') return { lib: [{ pkg: 'js', path: [name] }] };
+    if (name === '$_POST' || name === '$_GET' || name === '$_REQUEST' || name === '$_COOKIE')
+      return {
+        src: [{ kind: 'formdata', entity: 'request', origin: 'request', basis: 'known_api', pos }],
+      };
+    if (name === '$_ENV') return { lib: [{ pkg: 'js', path: ['process', 'env'] }] };
+    const stored = this.globals.get(`php:${name}`);
+    if (stored) return named(stored, name);
+    const known: Val = { lib: [{ pkg: 'php', path: [name] }] };
+    return named(known, name);
+  }
+
+  /** The value as one text: everything it holds, records with all their personal fields. */
+  scalar(v: Val, at: Pos): Val {
+    const flat = flatten(v, this.expand, at, this.fieldsOf);
+    return flat.names ? compact({ t: flat.t }) : flat;
+  }
+
+  transform(v: Val, kind: TransformKind, via: string, pos: Pos): Val {
+    return mapTaints(this.scalar(v, pos), (t) => ({
+      ...t,
+      steps: [...t.steps, { kind: 'transform', pos, name: via }],
+      tf: t.tf.some((x) => x.kind === kind) ? t.tf : [...t.tf, { kind, via, pos }],
+    }));
+  }
+
+  private opaque(v: Val, pos: Pos, frame: Frame, name?: string): Val {
+    return mapTaints(this.scalar(v, pos), (t) => ({
+      ...t,
+      steps: [...t.steps, step('call', pos, frame, name)],
+      limits: t.limits.includes('opaque_call') ? t.limits : [...t.limits, 'opaque_call'],
+    }));
+  }
+
+  private args(args: readonly Arg[], frame: Frame): Val[] {
+    return args.map((a) => this.eval(a.e, frame));
+  }
+
+  // ---------------------------------------------------------------- sinks
+
+  private recipientOf(names: readonly TargetName[], written: readonly string[]): PathRecipient {
+    const { targets } = this.options;
+    const own = [...names.flatMap((n) => (n.k === 'endpoint' ? [] : [n.name])), ...written];
+    for (const name of own) {
+      const t = targets.get(name) ?? targets.get(name.split('.').pop() ?? name);
+      if (t) return { name: t.name, kind: t.kind, basis: 'configuration' };
+    }
+    for (const n of names) {
+      const known = n.k === 'endpoint' ? knownEndpoint(n.host) : undefined;
+      if (known) return { name: known.name, kind: known.kind, basis: 'known_endpoint' };
+    }
+    const constant = own.find(
+      (n) => /^[\p{L}_$][\p{L}\p{N}_$.]*$/u.test(n) && ADDRESS_NAME.test(n),
+    );
+    return constant !== undefined
+      ? { name: constant, kind: 'unnamed', basis: 'constant_name' }
+      : { name: 'nieustalony', kind: 'unknown', basis: 'none' };
+  }
+
+  httpSink(api: string, names: readonly TargetName[], written: readonly string[]): SinkTarget {
+    const recipient = this.recipientOf(names, written);
+    const kind =
+      recipient.kind === 'ai_service'
+        ? 'ai'
+        : recipient.kind === 'analytics'
+          ? 'analytics'
+          : 'http';
+    return { kind, api, recipient };
+  }
+
+  /** Report every personal field that arrives in `payload`. `handle`: a curl handle, named later. */
+  sink(
+    what: SinkTarget,
+    payload: readonly { v: Val; pos: Pos }[],
+    pos: Pos,
+    frame: Frame,
+    handle?: string,
+  ): void {
+    for (const { v, pos: arg } of payload) {
+      const done = new Set<string>();
+      const emit = (found: Taint): void => {
+        const { field, tf, review } = found;
+        const key = [field.entity, field.field, tf.map((x) => x.kind).join(), review === true];
+        if (done.has(key.join('|'))) return;
+        done.add(key.join('|'));
+        const raw: RawFinding = {
+          taint: found,
+          sink: { ...what, fn: frame.fn.name, pos },
+          arg,
+          entry: this.entry,
+        };
+        if (handle !== undefined) this.deferred.push({ raw, handle });
+        else this.findings.push(raw);
+      };
+      collect(v, [], 0, new Set(), emit, this.expand, arg, this.fieldsOf);
+    }
+  }
+
+  log(api: string, args: readonly Arg[], vals: readonly Val[], pos: Pos, frame: Frame): Val {
+    const recipient: PathRecipient = { name: api, kind: 'application_log', basis: 'api' };
+    this.sink({ kind: 'log', api, recipient }, payload(args, vals), pos, frame);
+    return EMPTY;
+  }
+
+  // ---------------------------------------------------------------- calls
+
+  private call(e: CallExpr, frame: Frame): Val {
+    const { callee } = e;
+    if (callee.k === 'prop') return this.methodCall(e, callee, frame);
+    const args = this.args(e.args, frame);
+    if (callee.k === 'super') {
+      const ctor = this.bases(callee.cls)
+        .slice(1)
+        .find((c) => c.ctor !== undefined)?.ctor;
+      if (ctor !== undefined)
+        this.invoke({ fn: ctor }, args, e.args, outerSelf(frame) ?? EMPTY, e.pos, frame);
+      return EMPTY;
+    }
+    const fn = this.eval(callee, frame);
+    const name = dotted(callee);
+    if (name !== undefined && this.options.loggers.has(name))
+      return this.log(name, e.args, args, e.pos, frame);
+    if (fn.fns?.length)
+      return mergeAll(fn.fns.map((f) => this.invoke(f, args, e.args, EMPTY, e.pos, frame)));
+    if (name !== undefined && this.options.httpClient === name && !isKnownClient(fn))
+      return this.request(name, e, args, frame);
+    if (callee.k === 'global' && frame.fn.lang === 'php') {
+      const own = this.program.phpFunctions.get(shortName(callee.name));
+      if (own !== undefined) return this.invoke({ fn: own }, args, e.args, EMPTY, e.pos, frame);
+      return callPhp(this, callee.name, e, args, frame);
+    }
+    if (!fn.lib?.length && (hasData(fn) || callee.k !== 'var') && frame.fn.lang === 'php') {
+      if (args.some((a) => hasData(a))) this.gap('dynamic_call', e.pos);
+      return EMPTY;
+    }
+    return callGlobal(this, fn, e, args, frame);
+  }
+
+  private request(api: string, e: CallExpr, args: readonly Val[], frame: Frame): Val {
+    const target = this.httpSink(api, args[0]?.names ?? [], writtenNames(e.args[0]?.e));
+    this.sink(target, payload(e.args, args), e.pos, frame);
+    return EMPTY;
+  }
+
+  private methodCall(e: CallExpr, callee: Extract<Expr, { k: 'prop' }>, frame: Frame): Val {
+    const receiver = this.eval(callee.obj, frame);
+    const args = this.args(e.args, frame);
+    const method = callee.name ?? (callee.key ? this.eval(callee.key, frame).str : undefined);
+    if (method === undefined) {
+      if (hasData(receiver) || args.some((a) => hasData(a))) this.gap('dynamic_call', e.pos);
+      return EMPTY;
+    }
+    const { loggers, httpClient } = this.options;
+    const written = dotted(callee.obj);
+    const last = written?.split('.').pop();
+    const isLogger = receiver.lib?.some((l) => LOGGER_LIBS.has(l.pkg)) === true;
+    if (
+      last !== undefined &&
+      !isLogger &&
+      LOG_LEVELS.has(method) &&
+      (loggers.has(written ?? last) || loggers.has(last))
+    )
+      return this.log(last, e.args, args, e.pos, frame);
+    if (httpClient !== undefined && written === httpClient && !isKnownClient(receiver))
+      return this.request(httpClient, e, args, frame);
+
+    const own = this.methods(receiver, method);
+    if (own.length > 0)
+      return mergeAll(own.map((m) => this.invoke(m, args, e.args, m.self ?? EMPTY, e.pos, frame)));
+    const orm = this.modelCall(receiver, method, e, args, frame);
+    if (orm) return orm;
+    const value =
+      receiver.props?.get(method) ??
+      (receiver.inst?.length || receiver.cls?.length
+        ? this.readProp(receiver, method, callee.pos, lang(frame))
+        : undefined);
+    if (value?.fns?.length)
+      return mergeAll(value.fns.map((f) => this.invoke(f, args, e.args, receiver, e.pos, frame)));
+    if (
+      last !== undefined &&
+      LOG_LEVELS.has(method) &&
+      LOGGER_NAME.test(last) &&
+      !isLogger &&
+      !receiver.inst?.length &&
+      !receiver.lib?.some((l) => l.path.length > 1 || l.pkg === 'php')
+    )
+      return this.log(last, e.args, args, e.pos, frame);
+    return callLib(this, receiver, method, e, args, frame);
+  }
+
+  /** `Order.findByPk(…)`, `Order.create(…)` on a class of the project that is an ORM model. */
+  private modelCall(
+    receiver: Val,
+    method: string,
+    e: CallExpr,
+    args: readonly Val[],
+    frame: Frame,
+  ): Val | undefined {
+    for (const id of [...(receiver.cls ?? []), ...(receiver.inst ?? [])])
+      for (const base of this.bases(id).flatMap((c) => c.libBases)) {
+        const op = ormStatic(base, method);
+        if (op === undefined) continue;
+        const cls = this.program.classes.get(id);
+        const entity = cls?.entity ?? cls?.name ?? id;
+        return this.orm(base.split(':')[0] ?? base, op, entity, e, args, frame);
+      }
+    return undefined;
+  }
+
+  /** A read or a write of an ORM. A write gives the record back. */
+  orm(
+    orm: string,
+    op: 'read' | 'list' | 'write',
+    entity: string,
+    e: CallExpr,
+    args: readonly Val[],
+    frame: Frame,
+  ): Val {
+    if (op === 'write') {
+      const name = this.options.entityOf(entity) ?? entity;
+      const data: { v: Val; pos: Pos }[] = [];
+      args.forEach((a, i) => {
+        const pos = e.args[i]?.pos ?? e.pos;
+        if (orm === 'prisma')
+          for (const part of ['data', 'create', 'update']) {
+            const v = a.props?.get(part);
+            if (v) data.push({ v: withSteps(v, a.steps), pos });
+          }
+        else if (i === 0 || orm !== 'sequelize') data.push({ v: withoutWhere(a), pos });
+      });
+      const recipient: PathRecipient = { name, kind: 'own_storage', basis: 'api' };
+      this.sink({ kind: 'storage', api: orm, recipient }, data, e.pos, frame);
+    }
+    let src = this.record(entity, orm, e.pos, op === 'list');
+    const chosen = args
+      .map((a) => a.props?.get('select') ?? a.props?.get('attributes'))
+      .find((v) => v?.props !== undefined && v.elem === undefined);
+    if (chosen?.props) {
+      const names = [...chosen.props].flatMap(([k, v]) =>
+        /^\d+$/.test(k) ? (v.str !== undefined ? [v.str] : []) : [k],
+      );
+      if (names.length > 0) src = { ...src, only: new Set(names) };
+    }
+    const omitted = args.find((a) => a.props?.has('omit') === true)?.props?.get('omit')?.props;
+    if (omitted) src = { ...src, removed: new Set(omitted.keys()) };
+    return { src: [src] };
+  }
+
+  private instantiate(
+    id: string,
+    args: readonly Val[],
+    exprs: readonly Arg[],
+    pos: Pos,
+    frame: Frame,
+  ): Val {
+    const self: Val = { inst: [id] };
+    const ctor = this.bases(id).find((c) => c.ctor !== undefined)?.ctor;
+    if (ctor !== undefined) this.invoke({ fn: ctor }, args, exprs, self, pos, frame);
+    return self;
+  }
+
+  /** Enter a function of the project with these values. */
+  invoke(
+    ref: FnRef,
+    args: readonly Val[],
+    exprs: readonly Arg[],
+    self: Val,
+    pos: Pos,
+    caller: Frame | undefined,
+  ): Val {
+    const fn = this.program.fns.get(ref.fn);
+    if (!fn) return EMPTY;
+    this.options.tick();
+    if (caller && caller.fn.id !== fn.id) this.invoked.add(fn.id);
+    const depth = (caller?.depth ?? 0) + 1;
+    const env = ref.env as Frame | undefined;
+    const me = fn.arrow === true ? EMPTY : (ref.self ?? self);
+    const bound = fn.params.map((p, i): Val => {
+      if (p.rest === true) return compact({ elem: mergeAll(args.slice(i)) });
+      const a = args[i];
+      if (a !== undefined && !(p.hint && isEmpty(a) && a.str === undefined && a.nullish !== true))
+        return a;
+      return p.hint && (caller !== undefined || exprs.length > 0) ? this.hinted(p) : (a ?? EMPTY);
+    });
+    const key = `${fn.id}|${bound.map((b) => signature(b)).join('#')}|${signature(me)}`;
+    const isClosure = env !== undefined && env.fn.module !== true;
+    const known = isClosure ? undefined : this.memo.get(key);
+    if (known) {
+      this.giveBack(fn, known.out, exprs, caller);
+      return this.returned(known.ret, pos, caller, fn);
+    }
+    if (this.active.has(key)) return EMPTY;
+    if (depth > MAX_DEPTH) {
+      if (bound.some((b) => hasData(b))) this.gap('depth_limit', pos);
+      return EMPTY;
+    }
+    this.active.add(key);
+    const module = this.modules.get(fn.file);
+    const frame = newFrame(fn, env ?? module, me, depth);
+    try {
+      fn.params.forEach((p, i) => {
+        const at = exprs[i]?.pos ?? p.pattern.pos;
+        const name = p.pattern.k === 'bind' ? p.pattern.name : undefined;
+        let v = withStep(bound[i] ?? EMPTY, step('argument', at, caller ?? frame, name));
+        if (p.default && isEmpty(v) && v.str === undefined)
+          v = merge(v, this.eval(p.default, frame));
+        // the variable is the parameter itself, not another step
+        if (p.pattern.k === 'bind') frame.env.set(p.pattern.sym, named(v, p.pattern.name));
+        else this.bind(p.pattern, v, frame);
+      });
+      this.exec(fn.body, frame);
+    } finally {
+      this.active.delete(key);
+    }
+    const out = fn.params.map((p) =>
+      p.pattern.k === 'bind' &&
+      frame.mutated.has(p.pattern.sym) &&
+      (fn.lang !== 'php' || p.byRef === true)
+        ? frame.env.get(p.pattern.sym)
+        : undefined,
+    );
+    const ret = mergeAll(frame.rets);
+    const result = {
+      ret: fn.returns && isEmpty(ret) ? this.fromHint(fn.returns, fn.pos) : ret,
+      out: out.some((o) => o !== undefined) ? out : undefined,
+    };
+    if (!isClosure) this.memo.set(key, result);
+    this.giveBack(fn, result.out, exprs, caller);
+    return this.returned(result.ret, pos, caller, fn);
+  }
+
+  private returned(v: Val, pos: Pos, caller: Frame | undefined, fn: Fn): Val {
+    return caller ? withStep(v, step('return', pos, caller, fn.name)) : v;
+  }
+
+  /** The caller sees what the function did to an object it got. */
+  private giveBack(
+    fn: Fn,
+    out: (Val | undefined)[] | undefined,
+    exprs: readonly Arg[],
+    caller: Frame | undefined,
+  ): void {
+    if (!out || !caller) return;
+    out.forEach((v, i) => {
+      const target = exprs[i]?.e;
+      if (!v || target?.k !== 'var') return;
+      this.assignTo(target, v, caller);
+      caller.mutated.add(target.sym);
+    });
+  }
+
+  /** Call a function value (a callback) with these values. */
+  callback(v: Val | undefined, args: readonly Val[], pos: Pos, frame: Frame): Val {
+    if (!v?.fns?.length) return EMPTY;
+    return mergeAll(v.fns.map((f) => this.invoke(f, args, [], f.self ?? EMPTY, pos, frame)));
+  }
+
+  /** A call of something the engine knows nothing about. */
+  unknownCall(
+    name: string | undefined,
+    pos: Pos,
+    receiver: Val,
+    args: readonly Val[],
+    frame: Frame,
+  ): Val {
+    // an event handler or the like: its own sinks count, what it gets is not known
+    for (const a of args) if (a.fns?.length) this.callback(a, [], pos, frame);
+    // `asyncHandler(async (req, res) => …)` gives the same function back
+    const fns = args.flatMap((a) => a.fns ?? []);
+    if (fns.length > 0 && !args.some((a) => hasData(a))) return { fns };
+    if (name !== undefined && QUESTION_NAME.test(name)) return EMPTY;
+    const data = mergeAll([{ ...receiver, lib: undefined, fns: undefined }, ...args]);
+    if (name !== undefined) {
+      const kind = HASH_NAME.test(name)
+        ? 'hash'
+        : ENCRYPT_NAME.test(name)
+          ? 'encrypt'
+          : MASK_NAME.test(name)
+            ? 'mask'
+            : undefined;
+      if (kind !== undefined) return this.transform(data, kind, name, pos);
+    }
+    if (!this.scalar(data, pos).t?.length) return EMPTY;
+    this.gap('unknown_call', pos);
+    if (name !== undefined && ACTION_NAME.test(name)) return EMPTY;
+    return this.opaque(data, pos, frame, name);
+  }
+
+  addHandleNames(handle: string, names: readonly TargetName[]): void {
+    const old = this.handles.get(handle) ?? [];
+    const seen = new Set(old.map(nameKey));
+    this.handles.set(handle, [...old, ...names.filter((n) => !seen.has(nameKey(n)))]);
+  }
+}
+
+function newFrame(fn: Fn, parent: Frame | undefined, self: Val, depth: number): Frame {
+  return { fn, env: new Map(), parent, self, rets: [], depth, mutated: new Set() };
+}
+
+export const lang = (frame: Frame): 'js' | 'php' => (frame.fn.lang === 'php' ? 'php' : 'js');
+
+export const shortName = (name: string): string => (name.split('\\').pop() ?? name).toLowerCase();
+
+export function step(kind: StepKind, pos: Pos, frame: Frame, name?: string): Step {
+  return name === undefined
+    ? { kind, pos, fn: frame.fn.name }
+    : { kind, pos, name, fn: frame.fn.name };
+}
+
+/** A constant gives its name to the address it holds. */
+export function named(v: Val, name: string): Val {
+  if (!v.names?.length && !/^[A-Z][A-Z0-9_]*$/.test(name)) return v;
+  if (v.names?.some((n) => n.k === 'const' && n.name === name) === true) return v;
+  return { ...v, names: [...(v.names ?? []), { k: 'const', name }] };
+}
+
+/** `KURIER_URL`, `URLS.courier`, `this.logger`: a chain of names as written. */
+export function dotted(e: Expr): string | undefined {
+  if (e.k === 'var' || e.k === 'global') return e.name.replace(/^\$/, '');
+  if (e.k === 'this') return 'this';
+  if (e.k === 'await') return dotted(e.e);
+  if (e.k === 'tmpl' && e.parts[0] && e.host === undefined) return dotted(e.parts[0]);
+  if (e.k === 'prop' && e.name !== null) {
+    const left = dotted(e.obj);
+    return left === undefined ? e.name : `${left}.${e.name}`;
+  }
+  return undefined;
+}
+
+export function writtenNames(e: Expr | undefined): string[] {
+  const name = e ? dotted(e) : undefined;
+  return name === undefined ? [] : [name];
+}
+
+export function payload(args: readonly Arg[], vals: readonly Val[]): { v: Val; pos: Pos }[] {
+  return vals.flatMap((v, i) => {
+    const pos = args[i]?.pos;
+    return pos ? [{ v, pos }] : [];
+  });
+}
+
+function outerSelf(frame: Frame): Val | undefined {
+  for (let f: Frame | undefined = frame; f; f = f.parent) if (f.self !== EMPTY) return f.self;
+  return undefined;
+}
+
+const isKnownClient = (v: Val): boolean =>
+  v.lib?.some((l) => l.pkg === 'axios' || l.pkg === 'got' || l.path[0] === 'fetch') === true;
+
+/** Conditions of an update are no data that is written. */
+function withoutWhere(v: Val): Val {
+  if (v.props?.has('where') !== true) return v;
+  const props = new Map(v.props);
+  props.delete('where');
+  return { ...v, props };
+}
+
+function without(src: SrcObj[] | undefined, name: string): SrcObj[] | undefined {
+  return src?.map((s) => ({ ...s, removed: new Set([...(s.removed ?? []), name]) }));
+}
+
+function joinEnv(a: Map<string, Val>, b: Map<string, Val>): Map<string, Val> {
+  if (a === b) return a;
+  const out = new Map(a);
+  for (const [k, v] of b) {
+    const old = out.get(k);
+    if (old !== v) out.set(k, old ? merge(old, v) : v);
+  }
+  return out;
+}

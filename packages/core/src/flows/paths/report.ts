@@ -114,7 +114,10 @@ export interface CoverageItem {
 export interface PathCoverage {
   files: { ts: number; js: number; php: number };
   /** Not read: syntax error, too large, generated, unreadable, out of time. */
-  unread: { file: string; reason: 'syntax' | 'too_large' | 'generated' | 'unreadable' | 'time' | 'too_deep' }[];
+  unread: {
+    file: string;
+    reason: 'syntax' | 'too_large' | 'generated' | 'unreadable' | 'time' | 'too_deep';
+  }[];
   /** Source files in languages that are not analysed, by extension. */
   unsupported: { extension: string; files: number }[];
   /** Places where the provable chain ends. */
@@ -138,7 +141,11 @@ export interface PathComparison {
 export interface PathReport {
   version: 2;
   kind: 'possible_paths';
-  scope: { organization: string; project: string; projectFrom: 'configuration' | 'package' | 'folder' };
+  scope: {
+    organization: string;
+    project: string;
+    projectFrom: 'configuration' | 'package' | 'folder';
+  };
   findings: PathFinding[];
   coverage: PathCoverage;
   comparison?: PathComparison | undefined;
@@ -146,7 +153,10 @@ export interface PathReport {
     | {
         accepted: { id: string; owner: string; until: string }[];
         /** Decisions that do not count, and why. */
-        ignored: { id: string; why: 'other_scope' | 'expired' | 'no_such_path' | 'other_variant' }[];
+        ignored: {
+          id: string;
+          why: 'other_scope' | 'expired' | 'no_such_path' | 'other_variant';
+        }[];
       }
     | undefined;
   warnings?: FlowConfigWarning[] | undefined;

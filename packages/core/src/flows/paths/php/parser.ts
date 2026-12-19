@@ -39,27 +39,94 @@ class Bail extends Error {
 }
 
 const BINARY_BP = new Map<string, number>([
-  ['or', 1], ['xor', 2], ['and', 3],
-  ['??', 9], ['||', 11], ['&&', 12], ['|', 13], ['^', 14], ['&', 15],
-  ['==', 16], ['!=', 16], ['===', 16], ['!==', 16], ['<>', 16], ['<=>', 16],
-  ['<', 17], ['<=', 17], ['>', 17], ['>=', 17],
-  ['.', 18], ['<<', 19], ['>>', 19], ['+', 20], ['-', 20], ['*', 21], ['/', 21], ['%', 21], ['**', 25],
+  ['or', 1],
+  ['xor', 2],
+  ['and', 3],
+  ['??', 9],
+  ['||', 11],
+  ['&&', 12],
+  ['|', 13],
+  ['^', 14],
+  ['&', 15],
+  ['==', 16],
+  ['!=', 16],
+  ['===', 16],
+  ['!==', 16],
+  ['<>', 16],
+  ['<=>', 16],
+  ['<', 17],
+  ['<=', 17],
+  ['>', 17],
+  ['>=', 17],
+  ['.', 18],
+  ['<<', 19],
+  ['>>', 19],
+  ['+', 20],
+  ['-', 20],
+  ['*', 21],
+  ['/', 21],
+  ['%', 21],
+  ['**', 25],
 ]);
 const RIGHT_ASSOC = new Set(['??', '**']);
 const WORD_OPS = new Set(['or', 'xor', 'and', 'instanceof']);
 const TERNARY_BP = 7;
 const INSTANCEOF_BP = 23;
 const ASSIGN_OPS = new Set([
-  '=', '+=', '-=', '*=', '/=', '.=', '%=', '**=', '??=', '&=', '|=', '^=', '<<=', '>>=',
+  '=',
+  '+=',
+  '-=',
+  '*=',
+  '/=',
+  '.=',
+  '%=',
+  '**=',
+  '??=',
+  '&=',
+  '|=',
+  '^=',
+  '<<=',
+  '>>=',
 ]);
 const PREFIX_KW = new Set([
-  'new', 'clone', 'print', 'yield', 'throw', 'include', 'include_once', 'require', 'require_once',
+  'new',
+  'clone',
+  'print',
+  'yield',
+  'throw',
+  'include',
+  'include_once',
+  'require',
+  'require_once',
 ]);
 const END_KW = new Set(['endif', 'endwhile', 'endfor', 'endforeach', 'endswitch', 'enddeclare']);
-const MODIFIERS = new Set(['public', 'protected', 'private', 'static', 'abstract', 'final', 'readonly', 'var']);
+const MODIFIERS = new Set([
+  'public',
+  'protected',
+  'private',
+  'static',
+  'abstract',
+  'final',
+  'readonly',
+  'var',
+]);
 const BLOCK_KW = new Set([
-  'if', 'while', 'for', 'foreach', 'switch', 'try', 'function', 'class', 'interface', 'trait', 'enum', 'abstract',
-  'final', 'readonly', 'namespace', 'declare',
+  'if',
+  'while',
+  'for',
+  'foreach',
+  'switch',
+  'try',
+  'function',
+  'class',
+  'interface',
+  'trait',
+  'enum',
+  'abstract',
+  'final',
+  'readonly',
+  'namespace',
+  'declare',
 ]);
 const SIMPLE_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/;
 
@@ -89,7 +156,14 @@ class Parser {
     readonly skipped: PhpFile['skipped'],
     private depth = 0,
   ) {
-    this.eof = this.toks[this.toks.length - 1] ?? { k: 'eof', v: '', lc: '', s: text.length, e: text.length, fq: false };
+    this.eof = this.toks[this.toks.length - 1] ?? {
+      k: 'eof',
+      v: '',
+      lc: '',
+      s: text.length,
+      e: text.length,
+      fq: false,
+    };
   }
 
   // ---- token helpers -------------------------------------------------------------------------------
@@ -186,10 +260,15 @@ class Parser {
     } catch (e) {
       if (!(e instanceof Bail)) throw e;
       this.depth = d;
-      const blockLike = (first.k === 'op' && first.v === '{') || (first.k === 'id' && BLOCK_KW.has(first.lc));
+      const blockLike =
+        (first.k === 'op' && first.v === '{') || (first.k === 'id' && BLOCK_KW.has(first.lc));
       this.resync(startIdx, blockLike);
       this.skip(e.reason, first.s);
-      result = { kind: 'unknown_stmt', ...this.sp(first.s, Math.max(first.e, this.prevEnd())), reason: e.reason };
+      result = {
+        kind: 'unknown_stmt',
+        ...this.sp(first.s, Math.max(first.e, this.prevEnd())),
+        reason: e.reason,
+      };
     }
     this.depth = d;
     return result;
@@ -289,7 +368,8 @@ class Parser {
         case 'return': {
           this.next();
           let expr: PhpExpr | null = null;
-          if (!this.isOp(';') && this.t.k !== 'eof' && this.t.k !== 'html' && !this.isOp('}')) expr = this.parseExpr(0);
+          if (!this.isOp(';') && this.t.k !== 'eof' && this.t.k !== 'html' && !this.isOp('}'))
+            expr = this.parseExpr(0);
           this.endStmt();
           return { kind: 'return', ...this.sp(s, this.prevEnd()), expr };
         }
@@ -338,7 +418,10 @@ class Parser {
           if (n1.k === 'id') return this.parseClassDecl();
           break;
         case 'enum':
-          if (n1.k === 'id' && (this.opAt(2, '{') || this.opAt(2, ':') || this.peekAt(2).lc === 'implements')) {
+          if (
+            n1.k === 'id' &&
+            (this.opAt(2, '{') || this.opAt(2, ':') || this.peekAt(2).lc === 'implements')
+          ) {
             return this.parseClassDecl();
           }
           break;
@@ -458,7 +541,13 @@ class Parser {
     const end = this.prevEnd();
     const last = arms[arms.length - 1];
     if (last === undefined) throw new Bail('unexpected_token');
-    let node: PhpIf = { kind: 'if', ...this.sp(last.s, end), test: last.test, then: last.then, else: elseBody };
+    let node: PhpIf = {
+      kind: 'if',
+      ...this.sp(last.s, end),
+      test: last.test,
+      then: last.then,
+      else: elseBody,
+    };
     for (let k = arms.length - 2; k >= 0; k--) {
       const arm = arms[k];
       if (arm === undefined) continue;
@@ -756,7 +845,15 @@ class Parser {
       const v = this.next();
       if (v.k !== 'var') throw new Bail('unexpected_token');
       const def = this.acceptOp('=') ? this.parseExpr(0) : undefined;
-      params.push({ ...this.sp(s, this.prevEnd()), name: v.v, type, default: def, byRef, variadic, promoted });
+      params.push({
+        ...this.sp(s, this.prevEnd()),
+        name: v.v,
+        type,
+        default: def,
+        byRef,
+        variadic,
+        promoted,
+      });
       if (!this.acceptOp(',')) break;
     }
     this.expectOp(')');
@@ -788,14 +885,18 @@ class Parser {
     const s = this.t.s;
     let isAbstract = false;
     let isFinal = false;
-    while (this.t.k === 'id' && (this.t.lc === 'abstract' || this.t.lc === 'final' || this.t.lc === 'readonly')) {
+    while (
+      this.t.k === 'id' &&
+      (this.t.lc === 'abstract' || this.t.lc === 'final' || this.t.lc === 'readonly')
+    ) {
       if (this.t.lc === 'abstract') isAbstract = true;
       if (this.t.lc === 'final') isFinal = true;
       this.next();
     }
     const kw = this.next();
     const kind = kw.lc;
-    if (kind !== 'class' && kind !== 'interface' && kind !== 'trait' && kind !== 'enum') throw new Bail('unexpected_token');
+    if (kind !== 'class' && kind !== 'interface' && kind !== 'trait' && kind !== 'enum')
+      throw new Bail('unexpected_token');
     const name = this.parseName();
     return this.parseClassTail(s, kind, name, isAbstract, isFinal);
   }
@@ -894,7 +995,8 @@ class Parser {
     if (t.k === 'id' && t.lc === 'const') {
       this.next();
       let type: string | undefined;
-      if (this.t.k === 'id' && (this.peekAt(1).k === 'id' || this.opAt(1, '|'))) type = this.parseType();
+      if (this.t.k === 'id' && (this.peekAt(1).k === 'id' || this.opAt(1, '|')))
+        type = this.parseType();
       let itemStart = s;
       do {
         const n = this.next();
@@ -1018,7 +1120,14 @@ class Parser {
           this.next();
         }
         const value = this.parseExpr(4);
-        left = { kind: 'assign', ...this.sp(startOff, this.prevEnd()), op, target: left, value, byRef };
+        left = {
+          kind: 'assign',
+          ...this.sp(startOff, this.prevEnd()),
+          op,
+          target: left,
+          value,
+          byRef,
+        };
         continue;
       }
       if (op === 'instanceof') {
@@ -1038,14 +1147,26 @@ class Parser {
           this.expectOp(':');
         }
         const els = this.parseExpr(TERNARY_BP);
-        left = { kind: 'ternary', ...this.sp(startOff, this.prevEnd()), test: left, then, else: els };
+        left = {
+          kind: 'ternary',
+          ...this.sp(startOff, this.prevEnd()),
+          test: left,
+          then,
+          else: els,
+        };
         continue;
       }
       const lbp = BINARY_BP.get(op);
       if (lbp === undefined || lbp <= minbp) break;
       this.next();
       const right = this.parseExpr(RIGHT_ASSOC.has(op) ? lbp - 1 : lbp);
-      left = { kind: 'binary', ...this.sp(startOff, this.prevEnd()), op: op as PhpBinaryOp, left, right };
+      left = {
+        kind: 'binary',
+        ...this.sp(startOff, this.prevEnd()),
+        op: op as PhpBinaryOp,
+        left,
+        right,
+      };
     }
     return left;
   }
@@ -1111,7 +1232,11 @@ class Parser {
       }
       case 'yield': {
         const n = this.t;
-        if (n.k === 'eof' || n.k === 'html' || (n.k === 'op' && [';', ')', ']', ',', '}', ':'].includes(n.v))) {
+        if (
+          n.k === 'eof' ||
+          n.k === 'html' ||
+          (n.k === 'op' && [';', ')', ']', ',', '}', ':'].includes(n.v))
+        ) {
           const nul: PhpExpr = { kind: 'const', ...this.sp(t.e, t.e), name: 'null' };
           return { kind: 'unary', ...this.sp(s, t.e), op: 'yield', expr: nul };
         }
@@ -1230,7 +1355,12 @@ class Parser {
               firstClass: firstClass ? true : undefined,
             };
           } else {
-            node = { kind: 'static_property', ...this.sp(startOff, this.prevEnd()), class: node, name: n.v };
+            node = {
+              kind: 'static_property',
+              ...this.sp(startOff, this.prevEnd()),
+              class: node,
+              name: n.v,
+            };
           }
         } else if (n.k === 'id') {
           this.next();
@@ -1245,7 +1375,12 @@ class Parser {
               firstClass: firstClass ? true : undefined,
             };
           } else {
-            node = { kind: 'class_const', ...this.sp(startOff, this.prevEnd()), class: node, name: n.v };
+            node = {
+              kind: 'class_const',
+              ...this.sp(startOff, this.prevEnd()),
+              class: node,
+              name: n.v,
+            };
           }
         } else throw new Bail('unsupported_syntax');
       } else if (t.v === '(') {
@@ -1259,7 +1394,13 @@ class Parser {
         };
       } else if ((t.v === '++' || t.v === '--') && isLvalue(node)) {
         this.next();
-        node = { kind: 'unary', ...this.sp(startOff, this.prevEnd()), op: t.v, expr: node, prefix: false };
+        node = {
+          kind: 'unary',
+          ...this.sp(startOff, this.prevEnd()),
+          op: t.v,
+          expr: node,
+          prefix: false,
+        };
       } else break;
     }
     return node;
@@ -1361,10 +1502,16 @@ class Parser {
       cls = this.parsePrimary();
       for (;;) {
         const n = this.t;
-        if ((n.k === 'op' && (n.v === '->' || n.v === '?->')) && this.peekAt(1).k === 'id') {
+        if (n.k === 'op' && (n.v === '->' || n.v === '?->') && this.peekAt(1).k === 'id') {
           this.next();
           const p = this.next();
-          cls = { kind: 'property', ...this.sp(t.s, this.prevEnd()), object: cls, name: p.v, nullsafe: n.v === '?->' };
+          cls = {
+            kind: 'property',
+            ...this.sp(t.s, this.prevEnd()),
+            object: cls,
+            name: p.v,
+            nullsafe: n.v === '?->',
+          };
         } else if (n.k === 'op' && n.v === '::' && this.peekAt(1).k === 'var') {
           this.next();
           const p = this.next();
@@ -1541,7 +1688,8 @@ class Parser {
       }
     }
     this.next();
-    if (callNext || (n1.k === 'op' && n1.v === '::')) return { kind: 'name', ...this.sp(t.s, t.e), name: t.v };
+    if (callNext || (n1.k === 'op' && n1.v === '::'))
+      return { kind: 'name', ...this.sp(t.s, t.e), name: t.v };
     return { kind: 'const', ...this.sp(t.s, t.e), name: t.v };
   }
 
@@ -1572,7 +1720,8 @@ class Parser {
         if (p.index !== null) {
           const ix = p.index;
           let index: PhpExpr;
-          if (ix.kind === 'var') index = { kind: 'variable', ...this.sp(ix.s, ix.e), name: ix.text };
+          if (ix.kind === 'var')
+            index = { kind: 'variable', ...this.sp(ix.s, ix.e), name: ix.text };
           else if (ix.kind === 'num') index = { kind: 'number', ...this.sp(ix.s, ix.e) };
           else {
             index = {
@@ -1584,7 +1733,13 @@ class Parser {
           return { kind: 'index', ...this.sp(p.s, p.e), object: v, index };
         }
         if (p.prop !== null) {
-          return { kind: 'property', ...this.sp(p.s, p.e), object: v, name: p.prop.name, nullsafe: p.prop.nullsafe };
+          return {
+            kind: 'property',
+            ...this.sp(p.s, p.e),
+            object: v,
+            name: p.prop.name,
+            nullsafe: p.prop.nullsafe,
+          };
         }
         return v;
       }
@@ -1592,11 +1747,16 @@ class Parser {
         return this.guardedSub(p, () => this.subExpr(p.is, p.ie));
       case 'dollar': {
         const inner = this.text.slice(p.is, p.ie);
-        if (SIMPLE_NAME_RE.test(inner)) return { kind: 'variable', ...this.sp(p.is, p.ie), name: inner };
+        if (SIMPLE_NAME_RE.test(inner))
+          return { kind: 'variable', ...this.sp(p.is, p.ie), name: inner };
         const m = /^([A-Za-z_][A-Za-z0-9_]*)\[/.exec(inner);
         if (m && inner.endsWith(']')) {
           const nameLen = (m[1] ?? '').length;
-          const object: PhpExpr = { kind: 'variable', ...this.sp(p.is, p.is + nameLen), name: m[1] ?? '' };
+          const object: PhpExpr = {
+            kind: 'variable',
+            ...this.sp(p.is, p.is + nameLen),
+            name: m[1] ?? '',
+          };
           return this.guardedSub(p, () => ({
             kind: 'index',
             ...this.sp(p.is, p.ie),

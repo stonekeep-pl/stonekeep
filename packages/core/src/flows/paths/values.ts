@@ -79,6 +79,8 @@ export interface SrcObj {
   removed?: ReadonlySet<string> | undefined;
   only?: ReadonlySet<string> | undefined;
   review?: boolean | undefined;
+  /** It came in by `...x`: the place, for an edit. */
+  spread?: Pos | undefined;
   pos: Pos;
 }
 
@@ -88,6 +90,8 @@ export interface Lib {
   path: string[];
   /** Targets given when the object was made (`axios.create({ baseURL })`, `curl_init($url)`). */
   names?: TargetName[] | undefined;
+  /** A curl handle: its address may be set after its data. */
+  handle?: string | undefined;
   /** Entity of an ORM object reached this way (`prisma.order`, `getRepository(Order)`). */
   entity?: string | undefined;
   /** Provider of an AI model object (`openai('gpt-4o')` of `@ai-sdk/openai`). */
@@ -95,9 +99,7 @@ export interface Lib {
 }
 
 export type TargetName =
-  | { k: 'const'; name: string }
-  | { k: 'env'; name: string }
-  | { k: 'endpoint'; host: string };
+  { k: 'const'; name: string } | { k: 'env'; name: string } | { k: 'endpoint'; host: string };
 
 export interface FnRef {
   fn: string;
@@ -153,7 +155,12 @@ export function taintKey(t: Taint): string {
   return `${t.field.entity}\u0000${t.field.field}\u0000${t.tf.map((x) => x.kind).join(',')}\u0000${t.review === true ? 1 : 0}`;
 }
 
-function unionBy<T>(a: T[] | undefined, b: T[] | undefined, key: (x: T) => string, max: number): T[] | undefined {
+function unionBy<T>(
+  a: T[] | undefined,
+  b: T[] | undefined,
+  key: (x: T) => string,
+  max: number,
+): T[] | undefined {
   if (!a?.length) return b?.length ? b : undefined;
   if (!b?.length) return a;
   const seen = new Set(a.map(key));
@@ -190,7 +197,12 @@ export function merge(a: Val | undefined, b: Val | undefined, depth = 0): Val {
   const out: Val = {
     t: unionBy(a.t, b.t, taintKey, MAX_TAINTS),
     props,
-    elem: a.elem || b.elem ? (depth < 6 ? merge(a.elem, b.elem, depth + 1) : (a.elem ?? b.elem)) : undefined,
+    elem:
+      a.elem || b.elem
+        ? depth < 6
+          ? merge(a.elem, b.elem, depth + 1)
+          : (a.elem ?? b.elem)
+        : undefined,
     src: unionBy(a.src, b.src, srcKey, MAX_LIST),
     lib: unionBy(a.lib, b.lib, libKey, MAX_LIST),
     fns: unionBy(a.fns, b.fns, fnKey, MAX_LIST),
@@ -240,9 +252,14 @@ export function mapTaints(v: Val, f: (t: Taint) => Taint): Val {
 }
 
 /** Everything a value carries as one scalar: what `JSON.stringify` or a string join produces. */
-export function flatten(v: Val, expand: (s: SrcObj, at: Pos | undefined) => Taint[], at?: Pos): Val {
+export function flatten(
+  v: Val,
+  expand: (s: SrcObj, at: Pos | undefined) => Taint[],
+  at?: Pos,
+  fieldsOf?: (cls: string) => Iterable<Val>,
+): Val {
   const t: Taint[] = [];
-  collect(v, [], 0, new Set(), (taint) => t.push(taint), expand, at);
+  collect(v, [], 0, new Set(), (taint) => t.push(taint), expand, at, fieldsOf);
   const merged = unionBy([], t, taintKey, MAX_TAINTS);
   return compact({ t: merged, names: v.names });
 }
@@ -259,13 +276,19 @@ export function collect(
   emit: (t: Taint) => void,
   expand: (s: SrcObj, at: Pos | undefined) => Taint[],
   at?: Pos,
+  /** Fields of an object of a class of the project. */
+  fieldsOf?: (cls: string) => Iterable<Val>,
 ): void {
   if (seen.has(v) || depth > 8) return;
   seen.add(v);
   const steps = v.steps?.length ? [...v.steps, ...outer] : outer;
   for (const t of v.t ?? []) emit(steps.length ? { ...t, steps: [...t.steps, ...steps] } : t);
-  for (const p of v.props?.values() ?? []) collect(p, steps, depth + 1, seen, emit, expand, at);
-  if (v.elem) collect(v.elem, steps, depth + 1, seen, emit, expand, at);
+  for (const p of v.props?.values() ?? [])
+    collect(p, steps, depth + 1, seen, emit, expand, at, fieldsOf);
+  if (v.elem) collect(v.elem, steps, depth + 1, seen, emit, expand, at, fieldsOf);
+  if (fieldsOf)
+    for (const c of v.inst ?? [])
+      for (const f of fieldsOf(c)) collect(f, steps, depth + 1, seen, emit, expand, at, fieldsOf);
   for (const s of v.src ?? [])
     for (const t of expand(s, at)) emit(steps.length ? { ...t, steps: [...t.steps, ...steps] } : t);
 }
@@ -279,7 +302,8 @@ export function hasData(v: Val, depth = 0): boolean {
 
 /** A short, stable text of what a value is, for memoising calls. Never holds steps or positions. */
 export function signature(v: Val, depth = 0): string {
-  if (v === EMPTY || isEmpty(v)) return v.nullish === true ? 'n' : v.str !== undefined ? `s${v.str}` : '0';
+  if (v === EMPTY || isEmpty(v))
+    return v.nullish === true ? 'n' : v.str !== undefined ? `s${v.str}` : '0';
   const parts: string[] = [];
   if (v.t?.length) parts.push(`t${v.t.map(taintKey).sort().join(';')}`);
   if (v.src?.length) parts.push(`s${v.src.map(srcKey).sort().join(';')}`);

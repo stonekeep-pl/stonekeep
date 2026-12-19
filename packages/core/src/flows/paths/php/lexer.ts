@@ -35,7 +35,15 @@ export interface TplProp {
 
 /** An embedded piece of an interpolated string; `s`/`e` are absolute offsets incl. braces. */
 export type TplPart =
-  | { kind: 'simple'; s: number; e: number; name: string; nameEnd: number; index: TplIndex | null; prop: TplProp | null }
+  | {
+      kind: 'simple';
+      s: number;
+      e: number;
+      name: string;
+      nameEnd: number;
+      index: TplIndex | null;
+      prop: TplProp | null;
+    }
   | { kind: 'brace'; s: number; e: number; is: number; ie: number }
   | { kind: 'dollar'; s: number; e: number; is: number; ie: number };
 
@@ -81,7 +89,11 @@ export class LineIndex {
     let l = this.last;
     const a = st[l] ?? 0;
     if (off >= a && (l + 1 >= st.length || off < (st[l + 1] ?? Infinity))) return l;
-    if (l + 1 < st.length && off >= (st[l + 1] ?? Infinity) && (l + 2 >= st.length || off < (st[l + 2] ?? Infinity))) {
+    if (
+      l + 1 < st.length &&
+      off >= (st[l + 1] ?? Infinity) &&
+      (l + 2 >= st.length || off < (st[l + 2] ?? Infinity))
+    ) {
       this.last = l + 1;
       return l + 1;
     }
@@ -106,14 +118,38 @@ export class LineIndex {
   }
 }
 
-const isIdentStart = (c: number): boolean => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c >= 128;
+const isIdentStart = (c: number): boolean =>
+  (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c >= 128;
 const isIdentPart = (c: number): boolean => isIdentStart(c) || (c >= 48 && c <= 57);
 const isDigit = (c: number): boolean => c >= 48 && c <= 57;
 
 const OPS3 = new Set(['<=>', '**=', '...', '<<=', '>>=', '===', '!==', '??=', '?->']);
 const OPS2 = new Set([
-  '++', '--', '->', '=>', '::', '==', '!=', '<>', '<=', '>=', '&&', '||', '??', '+=', '-=', '*=', '/=', '.=', '%=',
-  '&=', '|=', '^=', '<<', '>>', '**',
+  '++',
+  '--',
+  '->',
+  '=>',
+  '::',
+  '==',
+  '!=',
+  '<>',
+  '<=',
+  '>=',
+  '&&',
+  '||',
+  '??',
+  '+=',
+  '-=',
+  '*=',
+  '/=',
+  '.=',
+  '%=',
+  '&=',
+  '|=',
+  '^=',
+  '<<',
+  '>>',
+  '**',
 ]);
 
 /** One-character operators that cannot be the start of a longer one, by char code. */
@@ -122,8 +158,10 @@ for (const ch of '()[]{},;~@') SINGLE_OPS[ch.charCodeAt(0)] = ch;
 
 const NUM_RE =
   /0[xX][0-9a-fA-F]+(?:_[0-9a-fA-F]+)*|0[bB][01]+(?:_[01]+)*|0[oO][0-7]+(?:_[0-7]+)*|(?:\d+(?:_\d+)*)?(?:\.\d+(?:_\d+)*)?(?:[eE][+-]?\d+(?:_\d+)*)?/y;
-const CAST_RE = /\([ \t]*(int|integer|bool|boolean|float|double|real|string|binary|array|object|unset)[ \t]*\)/iy;
-const HEREDOC_RE = /<<<[ \t]*(?:'([A-Za-z_\x80-￿][\w\x80-￿]*)'|"([A-Za-z_\x80-￿][\w\x80-￿]*)"|([A-Za-z_\x80-￿][\w\x80-￿]*))\r?\n/y;
+const CAST_RE =
+  /\([ \t]*(int|integer|bool|boolean|float|double|real|string|binary|array|object|unset)[ \t]*\)/iy;
+const HEREDOC_RE =
+  /<<<[ \t]*(?:'([A-Za-z_\x80-￿][\w\x80-￿]*)'|"([A-Za-z_\x80-￿][\w\x80-￿]*)"|([A-Za-z_\x80-￿][\w\x80-￿]*))\r?\n/y;
 const VALUE_RE = /^[A-Za-z_][A-Za-z0-9_.\-:/]{0,79}$/;
 const MASK_RE = /^[*xX#• ]+$/;
 const URL_RE = /^https?:\/\/([^/?#]*)([/?#]?)/i;
@@ -132,8 +170,18 @@ const HOST_RE = /^[A-Za-z0-9._-]+$/;
 const MAX_COOK = 2048;
 
 const CAST_TYPES: Record<string, string> = {
-  int: 'int', integer: 'int', bool: 'bool', boolean: 'bool', float: 'float', double: 'float', real: 'float',
-  string: 'string', binary: 'string', array: 'array', object: 'object', unset: 'unset',
+  int: 'int',
+  integer: 'int',
+  bool: 'bool',
+  boolean: 'bool',
+  float: 'float',
+  double: 'float',
+  real: 'float',
+  string: 'string',
+  binary: 'string',
+  array: 'array',
+  object: 'object',
+  unset: 'unset',
 };
 
 type CookMode = 'sq' | 'dq' | 'hd' | 'nd';
@@ -183,14 +231,38 @@ function cook(text: string, from: number, to: number, mode: CookMode, indent: nu
       continue;
     }
     switch (n) {
-      case 'n': out += '\n'; i += 2; break;
-      case 't': out += '\t'; i += 2; break;
-      case 'r': out += '\r'; i += 2; break;
-      case 'v': out += '\v'; i += 2; break;
-      case 'e': out += '\x1b'; i += 2; break;
-      case 'f': out += '\f'; i += 2; break;
-      case '\\': out += '\\'; i += 2; break;
-      case '$': out += '$'; i += 2; break;
+      case 'n':
+        out += '\n';
+        i += 2;
+        break;
+      case 't':
+        out += '\t';
+        i += 2;
+        break;
+      case 'r':
+        out += '\r';
+        i += 2;
+        break;
+      case 'v':
+        out += '\v';
+        i += 2;
+        break;
+      case 'e':
+        out += '\x1b';
+        i += 2;
+        break;
+      case 'f':
+        out += '\f';
+        i += 2;
+        break;
+      case '\\':
+        out += '\\';
+        i += 2;
+        break;
+      case '$':
+        out += '$';
+        i += 2;
+        break;
       case '"':
         if (mode === 'dq') out += '"';
         else out += '\\"';
@@ -311,7 +383,10 @@ class Lexer {
         }
         continue;
       }
-      if (isIdentStart(c) || (c === 92 && isIdentStart(text.charCodeAt(pos + 1)) && pos + 1 < end)) {
+      if (
+        isIdentStart(c) ||
+        (c === 92 && isIdentStart(text.charCodeAt(pos + 1)) && pos + 1 < end)
+      ) {
         pos = this.ident(pos);
         // `__halt_compiler`: the identifier ended the token list (it already holds the eof token)
         if (pos < 0) return this.toks;
@@ -506,7 +581,8 @@ class Lexer {
       // characters that never start a longer operator: no substring needed
       if (c0 === 40 || c0 === 91 || c0 === 123) this.stack.push(c0);
       else if (c0 === 41 || c0 === 93 || c0 === 125) {
-        if (this.stack.pop() !== (c0 === 41 ? 40 : c0 === 93 ? 91 : 123)) this.fail(pos, 'unbalanced_brackets');
+        if (this.stack.pop() !== (c0 === 41 ? 40 : c0 === 93 ? 91 : 123))
+          this.fail(pos, 'unbalanced_brackets');
       }
       this.push('op', single, '', pos, pos + 1);
       return pos + 1;
@@ -616,12 +692,24 @@ class Lexer {
         while (q < limit && isIdentPart(text.charCodeAt(q))) q++;
       }
       if (kind !== null && text.charCodeAt(q) === 93 && q < limit) {
-        index = { kind, s: k, e: q, text: kind === 'var' ? text.slice(k + 1, q) : text.slice(k, q) };
+        index = {
+          kind,
+          s: k,
+          e: q,
+          text: kind === 'var' ? text.slice(k + 1, q) : text.slice(k, q),
+        };
         e = q + 1;
       }
     } else if (
-      (c === 45 && text.charCodeAt(j + 1) === 62 && isIdentStart(text.charCodeAt(j + 2)) && j + 2 < limit) ||
-      (c === 63 && text.charCodeAt(j + 1) === 45 && text.charCodeAt(j + 2) === 62 && isIdentStart(text.charCodeAt(j + 3)) && j + 3 < limit)
+      (c === 45 &&
+        text.charCodeAt(j + 1) === 62 &&
+        isIdentStart(text.charCodeAt(j + 2)) &&
+        j + 2 < limit) ||
+      (c === 63 &&
+        text.charCodeAt(j + 1) === 45 &&
+        text.charCodeAt(j + 2) === 62 &&
+        isIdentStart(text.charCodeAt(j + 3)) &&
+        j + 3 < limit)
     ) {
       const nullsafe = c === 63;
       const ps = j + (nullsafe ? 3 : 2);
@@ -674,12 +762,21 @@ class Lexer {
     return quote >= 0 ? -1 : i;
   }
 
-  private tplToken(s: number, e: number, parts: TplPart[], bodyStart: number, mode: CookMode, indent: number): void {
+  private tplToken(
+    s: number,
+    e: number,
+    parts: TplPart[],
+    bodyStart: number,
+    mode: CookMode,
+    indent: number,
+  ): void {
     const first = parts[0];
     if (first === undefined) return;
     const prefixEnd = first.s;
     const host =
-      prefixEnd - bodyStart <= MAX_COOK ? hostOf(cook(this.text, bodyStart, prefixEnd, mode, indent), true) : undefined;
+      prefixEnd - bodyStart <= MAX_COOK
+        ? hostOf(cook(this.text, bodyStart, prefixEnd, mode, indent), true)
+        : undefined;
     this.toks.push({ k: 'tpl', v: '', lc: '', s, e, fq: false, tpl: { parts, host } });
   }
 
@@ -688,7 +785,8 @@ class Lexer {
     const close = this.scanInterp(pos + 1, this.end, 34, parts);
     if (close < 0) this.fail(pos, 'unterminated_string');
     if (parts.length === 0) {
-      const info = close - pos <= MAX_COOK ? strInfo(cook(this.text, pos + 1, close, 'dq', 0)) : EMPTY_INFO;
+      const info =
+        close - pos <= MAX_COOK ? strInfo(cook(this.text, pos + 1, close, 'dq', 0)) : EMPTY_INFO;
       this.toks.push({ k: 'str', v: '', lc: '', s: pos, e: close + 1, fq: false, info });
     } else {
       this.tplToken(pos, close + 1, parts, pos + 1, 'dq', 0);
@@ -711,7 +809,11 @@ class Lexer {
     while (lineStart <= this.end) {
       let j = lineStart;
       while (j < this.end && (text.charCodeAt(j) === 32 || text.charCodeAt(j) === 9)) j++;
-      if (text.startsWith(label, j) && j + label.length <= this.end && !isIdentPart(text.charCodeAt(j + label.length))) {
+      if (
+        text.startsWith(label, j) &&
+        j + label.length <= this.end &&
+        !isIdentPart(text.charCodeAt(j + label.length))
+      ) {
         indent = j - lineStart;
         tokenEnd = j + label.length;
         break;

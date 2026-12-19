@@ -26,6 +26,8 @@ export type Expr =
       /** Only mask characters (`*`, `x`, `#`, `•`). */
       mask?: boolean | undefined;
       regex?: boolean | undefined;
+      /** A small whole number, e.g. how many characters `slice` keeps. */
+      num?: number | undefined;
       /** `undefined` / `null`: used to tell `{ ...o, phone: undefined }`. */
       nullish?: boolean | undefined;
     }
@@ -45,6 +47,10 @@ export type Expr =
   /** A binding imported from a package (not a project file). `path`: `['default']`, `['OpenAI']`, `[]`. */
   | { k: 'import'; pos: Pos; module: string; path: string[] }
   | { k: 'this'; pos: Pos; cls?: string | undefined }
+  /** `super(…)`, `parent::…`: the base of this class. */
+  | { k: 'super'; pos: Pos; cls: string }
+  /** `[$a, $b] = …` inside an expression. */
+  | { k: 'let_expr'; pos: Pos; pattern: Pattern; value: Expr }
   /** A class of the project used as a value (`Order.findOne`, `new Order`, `Foo::bar`). */
   | { k: 'class'; pos: Pos; cls: string }
   | {
@@ -62,10 +68,6 @@ export type Expr =
       pos: Pos;
       callee: Expr;
       args: Arg[];
-      /** Functions of the project the front end resolved the callee to. */
-      target?: string[] | undefined;
-      /** PHP getter semantics etc. are decided by the engine; this is only the callee name. */
-      method?: string | undefined;
     }
   | { k: 'new'; pos: Pos; callee: Expr; args: Arg[]; cls?: string | undefined }
   | { k: 'obj'; pos: Pos; props: ObjProp[] }
@@ -80,6 +82,10 @@ export type Expr =
   | { k: 'assign'; pos: Pos; target: Expr; value: Expr; op: string }
   | { k: 'seq'; pos: Pos; exprs: Expr[] }
   | { k: 'await'; pos: Pos; e: Expr }
+  /** What another file of the project exports. Without `name`: all of it. */
+  | { k: 'ns'; pos: Pos; file: string; name?: string | undefined }
+  /** A value with a declared type, used when nothing else is known of it. */
+  | { k: 'typed'; pos: Pos; e: Expr; hint: ParamHint }
   /** Something not understood. `reason`: a fixed code. Parts are still evaluated. */
   | { k: 'unknown'; pos: Pos; reason: string; parts: Expr[] };
 
@@ -131,7 +137,14 @@ export type Stmt =
       body: Stmt[];
     }
   | { k: 'block'; pos: Pos; body: Stmt[] }
-  | { k: 'try'; pos: Pos; body: Stmt[]; handler: Stmt[]; catchParam?: Pattern | undefined; fin: Stmt[] }
+  | {
+      k: 'try';
+      pos: Pos;
+      body: Stmt[];
+      handler: Stmt[] | undefined;
+      catchParam?: Pattern | undefined;
+      fin: Stmt[];
+    }
   /** A construct the front end could not lower; only counted. */
   | { k: 'gap'; pos: Pos; reason: string };
 
@@ -141,6 +154,12 @@ export type ParamHint =
   | { k: 'entity'; entity: string; basis: 'type_annotation' | 'configuration'; list?: boolean }
   /** An HTTP request object of a web framework. */
   | { k: 'request'; framework: string }
+  /** An object type written out: `{ order: Order }`. */
+  | { k: 'object'; props: Record<string, ParamHint> }
+  /** An object of a class of the project (`constructor(private orders: OrderService)`). */
+  | { k: 'inst'; cls: string }
+  /** Data of a request: `@Body() dto` in a NestJS controller. */
+  | { k: 'request_body' }
   /** A repository of this entity (TypeORM `Repository<Order>`). */
   | { k: 'repository'; entity: string }
   /** `$params` of a PrestaShop hook method. */
@@ -151,6 +170,8 @@ export type ParamHint =
 export interface Param {
   pattern: Pattern;
   rest?: boolean | undefined;
+  /** PHP `&$x`: changes are seen by the caller. Objects of JavaScript always are. */
+  byRef?: boolean | undefined;
   default?: Expr | undefined;
   /** Declared type as written, without generics noise; for messages and hints. */
   typeName?: string | undefined;
@@ -173,6 +194,8 @@ export interface Fn {
   isStatic?: boolean | undefined;
   /** Symbols declared in this function (parameters and local variables). */
   locals: Set<string>;
+  /** Declared result, used when the body says nothing (e.g. a raw SQL query). */
+  returns?: ParamHint | undefined;
   /** The top level of a file. */
   module?: boolean | undefined;
   /** Arrow function: `this` is the one of the enclosing function. */
@@ -192,7 +215,13 @@ export interface Cls {
   methods: Map<string, string>;
   staticMethods: Map<string, string>;
   /** Property initialisers, run with the constructor. */
-  fields: { name: string; value?: Expr | undefined; isStatic: boolean; typeName?: string | undefined; hint?: ParamHint | undefined }[];
+  fields: {
+    name: string;
+    value?: Expr | undefined;
+    isStatic: boolean;
+    typeName?: string | undefined;
+    hint?: ParamHint | undefined;
+  }[];
   ctor?: string | undefined;
   /** TypeORM `@Entity()`: the class is a mapped entity. */
   entity?: string | undefined;

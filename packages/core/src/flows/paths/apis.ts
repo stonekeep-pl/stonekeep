@@ -47,7 +47,8 @@ export const LOGGER_PKGS: Readonly<Record<string, string>> = {
 };
 
 /** A name that by convention is a logger object: `logger`, `log`, `this.logger`, `auditLogger`. */
-export const LOGGER_NAME = /^(?:logger|log|logs|logging|_?log(?:ger)?|[a-z][A-Za-z0-9]*Logger|[a-z][a-z0-9_]*_logger)$/;
+export const LOGGER_NAME =
+  /^(?:logger|log|logs|logging|_?log(?:ger)?|[a-z][A-Za-z0-9]*Logger|[a-z][a-z0-9_]*_logger)$/;
 
 const tail = (path: readonly string[], want: readonly string[]): boolean =>
   path.length >= want.length && want.every((w, i) => path[path.length - want.length + i] === w);
@@ -133,22 +134,39 @@ export function aiCall(lib: Lib): AiCall | 'vercel' | undefined {
   const made = path.includes('new') || path.includes('()');
   if (pkg === 'openai' && made && OPENAI_TAILS.some((t) => tail(path, t)))
     return { provider: path.includes('AzureOpenAI') ? 'azure-openai' : 'openai' };
-  if (pkg === 'groq-sdk' && made && OPENAI_TAILS.some((t) => tail(path, t))) return { provider: 'groq' };
+  if (pkg === 'groq-sdk' && made && OPENAI_TAILS.some((t) => tail(path, t)))
+    return { provider: 'groq' };
   if (pkg === '@anthropic-ai/sdk' && made && ANTHROPIC_TAILS.some((t) => tail(path, t)))
     return { provider: 'anthropic' };
   if (
-    (pkg === '@google/generative-ai' || pkg === '@google/genai' || pkg === '@google-cloud/vertexai') &&
+    (pkg === '@google/generative-ai' ||
+      pkg === '@google/genai' ||
+      pkg === '@google-cloud/vertexai') &&
     made &&
     GOOGLE_METHODS.has(path[path.length - 1] ?? '')
   )
     return { provider: 'google-ai' };
-  if (pkg === '@mistralai/mistralai' && made && (tail(path, ['chat', 'complete']) || tail(path, ['chat', 'stream'])))
+  if (
+    pkg === '@mistralai/mistralai' &&
+    made &&
+    (tail(path, ['chat', 'complete']) || tail(path, ['chat', 'stream']))
+  )
     return { provider: 'mistral' };
-  if (pkg === 'cohere-ai' && made && ['chat', 'generate', 'chatStream', 'embed'].includes(path[path.length - 1] ?? ''))
+  if (
+    pkg === 'cohere-ai' &&
+    made &&
+    ['chat', 'generate', 'chatStream', 'embed'].includes(path[path.length - 1] ?? '')
+  )
     return { provider: 'cohere' };
-  if (pkg === 'ollama' && ['chat', 'generate', 'embed', 'embeddings'].includes(path[path.length - 1] ?? ''))
+  if (
+    pkg === 'ollama' &&
+    ['chat', 'generate', 'embed', 'embeddings'].includes(path[path.length - 1] ?? '')
+  )
     return { provider: 'ollama' };
-  if ((pkg === 'langchain' || pkg.startsWith('@langchain/') || pkg.startsWith('langchain/')) && path.includes('new')) {
+  if (
+    (pkg === 'langchain' || pkg.startsWith('@langchain/') || pkg.startsWith('langchain/')) &&
+    path.includes('new')
+  ) {
     const method = path[path.length - 1] ?? '';
     if (LANGCHAIN_METHODS.has(method) || method === 'embedQuery' || method === 'embedDocuments') {
       const cls = path[0] ?? '';
@@ -163,18 +181,33 @@ export function analyticsCall(lib: Lib): string | undefined {
   const { pkg, path } = lib;
   const last = path[path.length - 1] ?? '';
   if ((pkg === '@segment/analytics-node' || pkg === 'analytics-node') && path.includes('new'))
-    return ['track', 'identify', 'page', 'group', 'alias', 'screen'].includes(last) ? 'segment' : undefined;
-  if (pkg === '@segment/analytics-next' && ['track', 'identify', 'page', 'group', 'alias'].includes(last))
+    return ['track', 'identify', 'page', 'group', 'alias', 'screen'].includes(last)
+      ? 'segment'
+      : undefined;
+  if (
+    pkg === '@segment/analytics-next' &&
+    ['track', 'identify', 'page', 'group', 'alias'].includes(last)
+  )
     return 'segment';
   if (pkg === 'posthog-node' && path.includes('new'))
-    return ['capture', 'identify', 'alias', 'groupIdentify', 'captureException'].includes(last) ? 'posthog' : undefined;
-  if (pkg === 'posthog-js' && ['capture', 'identify', 'register', 'alias', 'setPersonProperties'].includes(last))
+    return ['capture', 'identify', 'alias', 'groupIdentify', 'captureException'].includes(last)
+      ? 'posthog'
+      : undefined;
+  if (
+    pkg === 'posthog-js' &&
+    ['capture', 'identify', 'register', 'alias', 'setPersonProperties'].includes(last)
+  )
     return 'posthog';
   if (pkg === 'mixpanel' || pkg === 'mixpanel-browser') {
     if (['track', 'alias', 'import', 'identify', 'track_batch'].includes(last)) return 'mixpanel';
-    if (path.includes('people') && ['set', 'set_once', 'append', 'union', 'increment'].includes(last)) return 'mixpanel';
+    if (
+      path.includes('people') &&
+      ['set', 'set_once', 'append', 'union', 'increment'].includes(last)
+    )
+      return 'mixpanel';
   }
-  if (pkg.startsWith('@amplitude/') && ['track', 'identify', 'logEvent'].includes(last)) return 'amplitude';
+  if (pkg.startsWith('@amplitude/') && ['track', 'identify', 'logEvent'].includes(last))
+    return 'amplitude';
   if (pkg === 'react-ga4' && ['event', 'send', 'set'].includes(last)) return 'google-analytics';
   return undefined;
 }
@@ -187,7 +220,19 @@ export interface HttpCall {
   body: number[];
 }
 
-const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'request', 'postForm', 'putForm', 'patchForm']);
+const HTTP_METHODS = new Set([
+  'get',
+  'post',
+  'put',
+  'patch',
+  'delete',
+  'head',
+  'options',
+  'request',
+  'postForm',
+  'putForm',
+  'patchForm',
+]);
 
 export function httpCall(lib: Lib): HttpCall | undefined {
   const { pkg, path } = lib;
@@ -196,16 +241,24 @@ export function httpCall(lib: Lib): HttpCall | undefined {
   if (pkg === 'axios') {
     if ((path.length === 1 && path[0] === 'default') || (isInstance && last === '()'))
       return { api: 'axios', url: 0, body: [0] };
-    if (HTTP_METHODS.has(last)) return { api: 'axios', url: last === 'request' ? -1 : 0, body: [1] };
+    if (HTTP_METHODS.has(last))
+      return { api: 'axios', url: last === 'request' ? -1 : 0, body: [1] };
   }
   if (pkg === 'got' || pkg === 'ky') {
-    if ((path.length === 1 && path[0] === 'default') || (isInstance && last === '()')) return { api: pkg, url: 0, body: [1] };
+    if ((path.length === 1 && path[0] === 'default') || (isInstance && last === '()'))
+      return { api: pkg, url: 0, body: [1] };
     if (HTTP_METHODS.has(last)) return { api: pkg, url: 0, body: [1] };
   }
-  if ((pkg === 'node-fetch' || pkg === 'cross-fetch' || pkg === 'isomorphic-fetch') && path[0] === 'default' && path.length === 1)
+  if (
+    (pkg === 'node-fetch' || pkg === 'cross-fetch' || pkg === 'isomorphic-fetch') &&
+    path[0] === 'default' &&
+    path.length === 1
+  )
     return { api: 'fetch', url: 0, body: [1] };
-  if (pkg === 'undici' && (last === 'fetch' || last === 'request')) return { api: 'undici', url: 0, body: [1] };
-  if (pkg === 'js' && path.length === 1 && path[0] === 'fetch') return { api: 'fetch', url: 0, body: [1] };
+  if (pkg === 'undici' && (last === 'fetch' || last === 'request'))
+    return { api: 'undici', url: 0, body: [1] };
+  if (pkg === 'js' && path.length === 1 && path[0] === 'fetch')
+    return { api: 'fetch', url: 0, body: [1] };
   return undefined;
 }
 
@@ -216,10 +269,32 @@ export interface OrmCall {
   entity?: string | undefined;
 }
 
-const PRISMA_READ = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'create', 'update', 'upsert', 'delete']);
+const PRISMA_READ = new Set([
+  'findUnique',
+  'findUniqueOrThrow',
+  'findFirst',
+  'findFirstOrThrow',
+  'create',
+  'update',
+  'upsert',
+  'delete',
+]);
 const PRISMA_LIST = new Set(['findMany', 'groupBy']);
-const PRISMA_WRITE = new Set(['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'upsert']);
-const TYPEORM_READ = new Set(['findOne', 'findOneBy', 'findOneOrFail', 'findOneByOrFail', 'preload']);
+const PRISMA_WRITE = new Set([
+  'create',
+  'createMany',
+  'createManyAndReturn',
+  'update',
+  'updateMany',
+  'upsert',
+]);
+const TYPEORM_READ = new Set([
+  'findOne',
+  'findOneBy',
+  'findOneOrFail',
+  'findOneByOrFail',
+  'preload',
+]);
 const TYPEORM_LIST = new Set(['find', 'findBy', 'findAndCount', 'findAndCountBy']);
 const TYPEORM_WRITE = new Set(['save', 'insert', 'update', 'upsert']);
 const SEQUELIZE_READ = new Set(['findByPk', 'findOne', 'findOrCreate', 'findCreateFind']);
@@ -252,7 +327,8 @@ export function ormCalls(lib: Lib): OrmCall[] {
     return out;
   }
   if (pkg.startsWith('drizzle-orm') && lib.entity !== undefined) {
-    if (last === 'values' || last === 'set') out.push({ orm: 'drizzle', op: 'write', entity: lib.entity });
+    if (last === 'values' || last === 'set')
+      out.push({ orm: 'drizzle', op: 'write', entity: lib.entity });
     if (last === 'findFirst') out.push({ orm: 'drizzle', op: 'read', entity: lib.entity });
     if (last === 'findMany' || last === 'from' || last === 'where' || last === 'limit')
       out.push({ orm: 'drizzle', op: 'list', entity: lib.entity });
@@ -268,7 +344,8 @@ export function ormStatic(libBase: string, method: string): OrmCall['op'] | unde
     if (SEQUELIZE_LIST.has(method)) return 'list';
   }
   if (libBase === 'typeorm:BaseEntity') {
-    if (method === 'save' || method === 'insert' || method === 'update' || method === 'upsert') return 'write';
+    if (method === 'save' || method === 'insert' || method === 'update' || method === 'upsert')
+      return 'write';
     if (TYPEORM_READ.has(method)) return 'read';
     if (TYPEORM_LIST.has(method)) return 'list';
   }
@@ -312,7 +389,8 @@ export function knownEndpoint(host: string): Endpoint | undefined {
 
 export const HASH_NAME = /hash|sha\d*|md5|digest|hmac|blake|argon|bcrypt|scrypt|haszuj/i;
 export const ENCRYPT_NAME = /encrypt|cipher|szyfr|seal/i;
-export const MASK_NAME = /mask|redact|anonymi[sz]|obfuscat|scrub|censor|maskuj|ukryj|pseudonimi|pseudonymi|zanonimizuj|truncate/i;
+export const MASK_NAME =
+  /mask|redact|anonymi[sz]|obfuscat|scrub|censor|maskuj|ukryj|pseudonimi|pseudonymi|zanonimizuj|truncate/i;
 
 /** PHP functions that give a value with nothing of their arguments. */
 export const PHP_CLEAN = new Set([
@@ -439,11 +517,31 @@ export const PHP_PASS = new Set([
   'apply_filters',
 ]);
 
-export const PHP_HASH = new Set(['hash', 'md5', 'sha1', 'crc32', 'hash_hmac', 'password_hash', 'crypt', 'wp_hash', 'wp_hash_password', 'hash_file']);
-export const PHP_ENCRYPT = new Set(['openssl_encrypt', 'sodium_crypto_secretbox', 'sodium_crypto_box_seal', 'sodium_crypto_aead_xchacha20poly1305_ietf_encrypt', 'sodium_crypto_box']);
+export const PHP_HASH = new Set([
+  'hash',
+  'md5',
+  'sha1',
+  'crc32',
+  'hash_hmac',
+  'password_hash',
+  'crypt',
+  'wp_hash',
+  'wp_hash_password',
+  'hash_file',
+]);
+export const PHP_ENCRYPT = new Set([
+  'openssl_encrypt',
+  'sodium_crypto_secretbox',
+  'sodium_crypto_box_seal',
+  'sodium_crypto_aead_xchacha20poly1305_ietf_encrypt',
+  'sodium_crypto_box',
+]);
 
 /** WooCommerce hooks and what their callbacks get. `order_id`, `order`, `posted`: argument roles. */
-export const WOO_HOOKS: readonly { match: RegExp; args: ('order_id' | 'order' | 'posted' | 'other')[] }[] = [
+export const WOO_HOOKS: readonly {
+  match: RegExp;
+  args: ('order_id' | 'order' | 'posted' | 'other')[];
+}[] = [
   { match: /^woocommerce_checkout_order_processed$/, args: ['order_id', 'posted', 'order'] },
   { match: /^woocommerce_new_order$/, args: ['order_id', 'order'] },
   { match: /^woocommerce_update_order$/, args: ['order_id', 'order'] },

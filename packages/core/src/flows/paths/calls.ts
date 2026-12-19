@@ -1,0 +1,1375 @@
+/**
+ * Calls that leave the code of the project: functions of the language, packages, PHP functions and
+ * the objects of WordPress, WooCommerce and PrestaShop. Each is a sink, a source, a transformation,
+ * a function that passes its arguments on, or unknown.
+ */
+import {
+  AI_SDK_PROVIDERS,
+  LOGGER_PKGS,
+  LOG_LEVELS,
+  PHP_CLEAN,
+  PHP_ENCRYPT,
+  PHP_HASH,
+  PHP_PASS,
+  PHP_RECORD_CLASSES,
+  WOO_HOOKS,
+  aiCall,
+  analyticsCall,
+  httpCall,
+  ormCalls,
+} from './apis.js';
+import {
+  REQUIRED,
+  dotted,
+  lang,
+  payload,
+  shortName,
+  step,
+  writtenNames,
+  type Engine,
+  type Frame,
+  type SinkTarget,
+} from './engine.js';
+import type { Expr, Pos } from './ir.js';
+import type { PathRecipient } from './report.js';
+import {
+  EMPTY,
+  compact,
+  hasData,
+  merge,
+  mergeAll,
+  withStep,
+  withSteps,
+  type Lib,
+  type TargetName,
+  type Val,
+} from './values.js';
+
+type CallExpr = Extract<Expr, { k: 'call' }>;
+type NewExpr = Extract<Expr, { k: 'new' }>;
+
+const ROUTE_METHODS = new Set([
+  'get',
+  'post',
+  'put',
+  'patch',
+  'delete',
+  'all',
+  'use',
+  'options',
+  'head',
+]);
+const ROUTER_PKGS = new Set(['express', 'fastify', 'express-promise-router', 'restify', 'polka']);
+const ROUTER_NAME = /^(?:app|api|server|fastify|express|[a-zA-Z]*[rR]outer|routes?)$/;
+const RESPONSE_NAME = /^(?:res|response|reply|NextResponse|Response|ctx|h)$/;
+const FS_PKGS = new Set([
+  'fs',
+  'node:fs',
+  'fs/promises',
+  'node:fs/promises',
+  'fs-extra',
+  'graceful-fs',
+]);
+const FS_WRITES = new Set([
+  'writeFile',
+  'writeFileSync',
+  'appendFile',
+  'appendFileSync',
+  'outputFile',
+  'outputFileSync',
+  'writeJson',
+  'writeJSON',
+  'outputJson',
+]);
+const CRYPTO_PKGS = new Set(['crypto', 'node:crypto']);
+const HASH_PKGS = new Set([
+  'bcrypt',
+  'bcryptjs',
+  'argon2',
+  'md5',
+  'sha1',
+  'sha.js',
+  'object-hash',
+  'js-sha256',
+  'hash.js',
+]);
+const LODASH = /^(?:lodash|lodash-es|lodash[./][a-zA-Z]+|underscore|ramda|remeda|es-toolkit)$/;
+
+/** Methods of texts and lists that keep what the value holds. */
+const PASS_METHODS = new Set([
+  'trim',
+  'trimStart',
+  'trimEnd',
+  'toLowerCase',
+  'toUpperCase',
+  'toLocaleLowerCase',
+  'toLocaleUpperCase',
+  'toLocaleString',
+  'normalize',
+  'padStart',
+  'padEnd',
+  'toString',
+  'valueOf',
+  'toJSON',
+  'toISOString',
+  'toFixed',
+  'split',
+  'match',
+  'matchAll',
+  'repeat',
+  'join',
+]);
+const SAME_METHODS = new Set([
+  'filter',
+  'sort',
+  'reverse',
+  'toSorted',
+  'toReversed',
+  'flat',
+  'values',
+  'lean',
+  'exec',
+  'unwrap',
+  'clone',
+  'finally',
+  'catch',
+]);
+const CLEAN_METHODS = new Set([
+  'includes',
+  'startsWith',
+  'endsWith',
+  'indexOf',
+  'lastIndexOf',
+  'search',
+  'test',
+  'localeCompare',
+  'some',
+  'every',
+  'findIndex',
+  'keys',
+  'has',
+  'hasOwnProperty',
+]);
+
+const sdk = (name: string, kind: PathRecipient['kind']): PathRecipient => ({
+  name,
+  kind,
+  basis: 'sdk',
+});
+
+/** Addresses given in the options of a client: `{ baseURL }`, `['base_uri' => …]`. */
+function optionNames(args: readonly Val[]): TargetName[] | undefined {
+  for (const a of args)
+    for (const key of ['baseURL', 'baseUrl', 'prefixUrl', 'base_uri', 'basePath', 'url']) {
+      const names = a.props?.get(key)?.names;
+      if (names?.length) return names;
+    }
+  return undefined;
+}
+
+// -------------------------------------------------------------------- JavaScript
+
+/** A direct call of something that is no function of the project: `fetch(…)`, `pino()`, `hash(x)`. */
+export function callGlobal(
+  eng: Engine,
+  fn: Val,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val {
+  const out: Val[] = [];
+  for (const raw of fn.lib ?? []) {
+    const l = asDefault(raw);
+    const known = libCall(eng, l, EMPTY, e, args, frame);
+    if (known) out.push(known);
+    else {
+      const name = l.path[l.path.length - 1] === 'default' ? l.pkg : l.path[l.path.length - 1];
+      out.push({ lib: [called(l)] }, eng.unknownCall(name, e.pos, EMPTY, args, frame));
+    }
+  }
+  if (out.length > 0) return mergeAll(out);
+  return eng.unknownCall(dotted(e.callee), e.pos, EMPTY, args, frame);
+}
+
+/** A module called or constructed as a whole is its default export. */
+const asDefault = (l: Lib): Lib =>
+  l.pkg !== 'js' && l.pkg !== 'php' && (l.path.length === 0 || l.path[0] === REQUIRED)
+    ? { ...l, path: ['default', ...l.path.slice(1)] }
+    : l;
+
+const called = (l: Lib): Lib => ({ ...l, path: [...l.path, '()'] });
+
+/** A method call on anything that is no object of a class of the project. */
+export function callLib(
+  eng: Engine,
+  receiver: Val,
+  method: string,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val {
+  const php = lang(frame) === 'php';
+  if (receiver.lib?.length) {
+    const out: Val[] = [];
+    for (const l of receiver.lib) {
+      const callee: Lib = {
+        ...l,
+        path: l.path[0] === REQUIRED ? [...l.path.slice(1), method] : [...l.path, method],
+      };
+      const known =
+        l.pkg === 'php'
+          ? phpMethod(eng, l, method, e, args, frame)
+          : libCall(eng, callee, receiver, e, args, frame);
+      if (known) out.push(known);
+      else {
+        const rest = eng.unknownCall(method, e.pos, { ...receiver, lib: undefined }, args, frame);
+        out.push({ lib: l.path.length > 12 ? undefined : [called(callee)] }, rest);
+      }
+    }
+    return compact(mergeAll(out));
+  }
+  const written = e.callee.k === 'prop' ? dotted(e.callee.obj) : undefined;
+  const last = written?.split('.').pop() ?? '';
+  if (!php) {
+    if (receiver.fns?.length) {
+      if (method === 'bind') return receiver;
+      if (method === 'call') return eng.callback(receiver, args.slice(1), e.pos, frame);
+      if (method === 'apply')
+        return eng.callback(receiver, args[1] ? [eng.element(args[1])] : [], e.pos, frame);
+    }
+    if (isRoute(method, last) && args.some(holdsFunction)) return route(eng, args, e.pos, frame);
+    if (RESPONSE_NAME.test(last) && !receiver.src?.some((s) => s.kind !== 'nested')) return EMPTY;
+  }
+  if (receiver.src?.length) {
+    const known = sourceMethod(eng, receiver, method, e, args, frame);
+    if (known) return known;
+  }
+  const builtin = php ? undefined : valueMethod(eng, receiver, method, e, args, frame);
+  if (builtin) return builtin;
+  if (php && /^(?:get|fetch)_?(?:row|results|var|col|All|Assoc|assoc|array|object)$/.test(method)) {
+    eng.gap('raw_query', e.pos);
+    return EMPTY;
+  }
+  return eng.unknownCall(method, e.pos, receiver, args, frame);
+}
+
+const isRoute = (method: string, name: string): boolean =>
+  (ROUTE_METHODS.has(method) || method === 'route') && ROUTER_NAME.test(name);
+
+const holdsFunction = (v: Val): boolean =>
+  v.fns !== undefined || [...(v.props?.values() ?? [])].some((p) => p.fns !== undefined);
+
+/** Handlers of a web framework get a request. */
+function route(eng: Engine, args: readonly Val[], pos: Pos, frame: Frame): Val {
+  const request: Val = {
+    src: [{ kind: 'request', entity: 'request', origin: 'request', basis: 'known_api', pos }],
+  };
+  for (const a of args) {
+    eng.callback(a, [request], pos, frame);
+    for (const p of a.props?.values() ?? []) eng.callback(p, [request], pos, frame);
+  }
+  return EMPTY;
+}
+
+/** A call on a path from an import or a global, e.g. `openai.chat.completions.create`. */
+function libCall(
+  eng: Engine,
+  l: Lib,
+  receiver: Val,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val | undefined {
+  const { pkg, path } = l;
+  const last = path[path.length - 1] ?? '';
+  const first = args[0] ?? EMPTY;
+  if (pkg === 'js') return jsGlobal(eng, path, e, args, frame, l);
+
+  const logger = LOGGER_PKGS[pkg];
+  if (
+    logger !== undefined &&
+    LOG_LEVELS.has(last) &&
+    (pkg !== '@nestjs/common' || path[0] === 'Logger')
+  )
+    return eng.log(logger, e.args, args, e.pos, frame);
+  if (pkg === 'debug' && last === '()') return eng.log('debug', e.args, args, e.pos, frame);
+
+  const ai = aiCall(l);
+  if (ai !== undefined) {
+    const model = first.props?.get('model')?.lib?.[0]?.pkg ?? '';
+    const provider = ai === 'vercel' ? (AI_SDK_PROVIDERS[model] ?? 'ai-sdk') : ai.provider;
+    const own = eng.httpSink(provider, l.names ?? [], []).recipient;
+    const recipient = own.basis === 'configuration' ? own : sdk(provider, 'ai_service');
+    eng.sink({ kind: 'ai', api: provider, recipient }, payload(e.args, args), e.pos, frame);
+    return EMPTY;
+  }
+  if (AI_SDK_PROVIDERS[pkg] !== undefined) return { lib: [called(l)] };
+
+  const analytics = analyticsCall(l);
+  if (analytics !== undefined) {
+    const what: SinkTarget = {
+      kind: 'analytics',
+      api: analytics,
+      recipient: sdk(analytics, 'analytics'),
+    };
+    eng.sink(what, payload(e.args, args), e.pos, frame);
+    return EMPTY;
+  }
+
+  const http = httpCall(l);
+  if (http) return httpRequest(eng, http.api, l.names, e, args, frame);
+  if ((pkg === 'axios' && last === 'create') || (pkg === 'got' && last === 'extend'))
+    return { lib: [{ ...called(l), names: optionNames(args) }] };
+
+  const orm = ormCalls(l);
+  if (orm.length > 0) {
+    const write = orm.find((o) => o.op === 'write');
+    const read = orm.find((o) => o.op !== 'write');
+    const entity = l.entity ?? orm[0]?.entity ?? '';
+    const out: Val[] = [];
+    if (write) out.push(eng.orm(write.orm, 'write', entity, e, args, frame));
+    if (read) out.push(eng.orm(read.orm, read.op, entity, e, args, frame));
+    // Drizzle queries are built by a chain of calls; the record is what the chain gives
+    if (pkg.startsWith('drizzle-orm')) {
+      const chosen = receiver.props?.get('\u0000select');
+      const record = out[out.length - 1] ?? EMPTY;
+      return { ...(chosen ? { elem: chosen } : record), lib: [called(l)] };
+    }
+    return out[out.length - 1];
+  }
+  if (pkg.startsWith('drizzle-orm')) return drizzle(eng, l, last, e, args);
+  if (pkg === 'typeorm') {
+    if (last === 'getRepository') {
+      const id = first.cls?.[0];
+      const cls = id === undefined ? undefined : eng.program.classes.get(id);
+      const entity = cls?.entity ?? cls?.name ?? first.str;
+      return entity === undefined ? EMPTY : { lib: [{ pkg, path: ['Repository'], entity }] };
+    }
+    const op =
+      last === 'save' || last === 'insert' ? 'write' : /^find/.test(last) ? 'read' : undefined;
+    const entity = eng.program.classes.get(first.cls?.[0] ?? '');
+    if (op !== undefined && entity)
+      return eng.orm(
+        'typeorm',
+        op,
+        entity.entity ?? entity.name,
+        e,
+        args.slice(op === 'write' ? 1 : 0),
+        frame,
+      );
+  }
+  if (pkg === 'sequelize' && last === 'define' && first.str !== undefined) {
+    const columns = args[1]?.props;
+    if (columns) eng.tables.set(first.str, new Set(columns.keys()));
+    return { lib: [{ pkg, path: ['Model'], entity: first.str }] };
+  }
+  if (pkg === '@prisma/client' && last === '$transaction') {
+    if (first.fns)
+      return eng.callback(first, [{ lib: [{ ...l, path: path.slice(0, -1) }] }], e.pos, frame);
+    return first;
+  }
+  if (/^\$?(?:queryRaw|executeRaw|queryRawUnsafe|executeRawUnsafe|query)$/.test(last)) {
+    eng.gap('raw_query', e.pos);
+    return EMPTY;
+  }
+
+  if (ROUTER_PKGS.has(pkg) && (ROUTE_METHODS.has(last) || last === 'route')) {
+    if (args.some(holdsFunction)) route(eng, args, e.pos, frame);
+    return { lib: [called(l)] };
+  }
+  if (FS_PKGS.has(pkg)) {
+    const stream = path.includes('createWriteStream') && (last === 'write' || last === 'end');
+    if (!FS_WRITES.has(last) && !stream)
+      return last === 'createWriteStream' ? { lib: [called(l)] } : EMPTY;
+    return fileWrite(eng, 'fs', payload(e.args, args), e.pos, frame);
+  }
+  if (CRYPTO_PKGS.has(pkg)) return cryptoCall(eng, l, last, receiver, e, args);
+  if (HASH_PKGS.has(pkg)) {
+    if (/compare|verify/i.test(last)) return EMPTY;
+    return eng.transform(merge(first, receiver.t ? { t: receiver.t } : EMPTY), 'hash', pkg, e.pos);
+  }
+  if (LODASH.test(pkg)) return lodash(eng, l, last, e, args, frame);
+  if (pkg === 'util' || pkg === 'node:util') {
+    if (last === 'promisify') return first;
+    return eng.scalar(mergeAll(args), e.pos);
+  }
+  if (
+    /^(?:csv-stringify|papaparse|json2csv|@json2csv|fast-csv|@fast-csv|csv-writer|xlsx|exceljs)/.test(
+      pkg,
+    )
+  ) {
+    if (last === 'writeRecords' || last === 'writeFile')
+      return fileWrite(eng, pkg, payload(e.args, args), e.pos, frame);
+    return hasData(mergeAll(args)) ? eng.scalar(mergeAll(args), e.pos) : { lib: [called(l)] };
+  }
+  if (/^(?:path|node:path|uuid|nanoid|date-fns|dayjs|zod|dotenv|url|node:url)$/.test(pkg)) {
+    if (pkg === 'zod' && /^(?:parse|safeParse|parseAsync)$/.test(last)) return first;
+    return { lib: [called(l)] };
+  }
+  return undefined;
+}
+
+function fileWrite(
+  eng: Engine,
+  api: string,
+  data: { v: Val; pos: Pos }[],
+  pos: Pos,
+  frame: Frame,
+): Val {
+  eng.sink(
+    { kind: 'export', api, recipient: { name: 'plik', kind: 'file', basis: 'api' } },
+    data,
+    pos,
+    frame,
+  );
+  return EMPTY;
+}
+
+function httpRequest(
+  eng: Engine,
+  api: string,
+  base: TargetName[] | undefined,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val {
+  const url = args[0]?.props?.get('url') ?? args[0] ?? EMPTY;
+  const names = [
+    ...(base ?? []),
+    ...(args[0]?.props?.get('baseURL')?.names ?? []),
+    ...(url.names ?? []),
+  ];
+  eng.sink(
+    eng.httpSink(api, names, writtenNames(e.args[0]?.e)),
+    payload(e.args, args),
+    e.pos,
+    frame,
+  );
+  return EMPTY;
+}
+
+function cryptoCall(
+  eng: Engine,
+  l: Lib,
+  last: string,
+  receiver: Val,
+  e: CallExpr,
+  args: readonly Val[],
+): Val | undefined {
+  const { path } = l;
+  const cipher = path.some((p) => /^createCipher/.test(p) || /[eE]ncrypt$/.test(p));
+  const hash = path.some((p) => /^(?:createHash|createHmac|hash|pbkdf2|scrypt|digest)/.test(p));
+  if (!cipher && !hash) return EMPTY;
+  const kind = cipher ? 'encrypt' : 'hash';
+  if (/^create/.test(last)) return { lib: [called(l)] };
+  if (last === 'digest' || last === 'final') {
+    const own = args.filter((a) => hasData(a));
+    const subtle = own.length > 0 ? eng.transform(mergeAll(own), kind, 'digest', e.pos) : EMPTY;
+    return merge(receiver.t ? compact({ t: receiver.t, steps: receiver.steps }) : EMPTY, subtle);
+  }
+  const via = path.find((p) => /^create/.test(p)) ?? last;
+  const done = eng.transform(mergeAll(args), kind, via, e.pos);
+  if (last !== 'update') return done;
+  return merge({ lib: [called(l)], t: receiver.t }, done);
+}
+
+function drizzle(eng: Engine, l: Lib, last: string, e: CallExpr, args: readonly Val[]): Val {
+  const first = args[0] ?? EMPTY;
+  if (/Table$/.test(l.path[0] ?? '') && first.str !== undefined) {
+    const columns = args[1]?.props;
+    if (columns) eng.tables.set(first.str, new Set(columns.keys()));
+    return { lib: [{ pkg: l.pkg, path: ['table'], entity: first.str }] };
+  }
+  if (last === 'insert' || last === 'update' || last === 'delete') {
+    const entity = first.lib?.find((x) => x.entity !== undefined)?.entity;
+    return { lib: [{ ...called(l), entity }] };
+  }
+  if (last === 'select') {
+    if (!first.props) return { lib: [called(l)] };
+    // `select({ tel: orders.phone })`: each column under the name it is given
+    const props = new Map<string, Val>();
+    for (const [k, v] of first.props) {
+      const column = v.lib?.find((x) => x.entity !== undefined);
+      const field = column?.path[column.path.length - 1];
+      if (column?.entity !== undefined && field !== undefined)
+        props.set(k, eng.readSrc(eng.record(column.entity, 'drizzle', e.pos), field, e.pos));
+    }
+    return { lib: [called(l)], props: new Map([['\u0000select', { props }]]) };
+  }
+  return { lib: [called(l)] };
+}
+
+function lodash(
+  eng: Engine,
+  l: Lib,
+  last: string,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val | undefined {
+  const name = last === 'default' ? (/[./]([a-zA-Z]+)$/.exec(l.pkg)?.[1] ?? '') : last;
+  if (/^omit(?:By)?$/.test(name) || name === 'pick') {
+    // ramda takes the keys first
+    const [object, ...keys] = l.pkg === 'ramda' ? [...args].reverse() : args;
+    const names = keys.flatMap((k) =>
+      k.str !== undefined ? [k.str] : [...(k.props?.values() ?? [])].flatMap((x) => x.str ?? []),
+    );
+    if (!object) return EMPTY;
+    if (names.length === 0) {
+      if (hasData(object)) eng.gap('dynamic_property', e.pos);
+      return object;
+    }
+    if (name === 'pick') return eng.keepOnly(object, names);
+    return names.reduce((v, n) => eng.removeProp(v, n), object);
+  }
+  if (name === 'get' && args[1]?.str !== undefined)
+    return args[1].str
+      .split('.')
+      .reduce((v, p) => eng.readProp(v, p, e.pos, 'js'), args[0] ?? EMPTY);
+  if (name === 'merge' || name === 'assign' || name === 'cloneDeep' || name === 'clone')
+    return mergeAll(args);
+  if (args[1]?.fns && args[0]) return valueMethod(eng, args[0], name, e, args.slice(1), frame);
+  return args.length > 0 ? eng.scalar(mergeAll(args), e.pos) : EMPTY;
+}
+
+function jsGlobal(
+  eng: Engine,
+  path: readonly string[],
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+  l: Lib,
+): Val | undefined {
+  const [root = '', second = ''] = path;
+  const last = path[path.length - 1] ?? '';
+  const first = args[0] ?? EMPTY;
+  const all = (): Val => eng.scalar(mergeAll(args), e.pos);
+  switch (root) {
+    case 'console':
+      if (LOG_LEVELS.has(last) || last === 'dir' || last === 'table' || last === 'group')
+        return eng.log('console', e.args, args, e.pos, frame);
+      return EMPTY;
+    case 'process':
+      if ((second === 'stdout' || second === 'stderr') && last === 'write')
+        return eng.log(second, e.args, args, e.pos, frame);
+      return EMPTY;
+    case 'fetch':
+      return httpRequest(eng, 'fetch', undefined, e, args, frame);
+    case 'navigator':
+      return last === 'sendBeacon'
+        ? httpRequest(eng, 'sendBeacon', undefined, e, args, frame)
+        : EMPTY;
+    case 'gtag':
+    case 'ga':
+      eng.sink(
+        { kind: 'analytics', api: 'gtag', recipient: sdk('google-analytics', 'analytics') },
+        payload(e.args, args),
+        e.pos,
+        frame,
+      );
+      return EMPTY;
+    case 'JSON':
+      return last === 'parse' ? first : withStep(all(), step('serialise', e.pos, frame));
+    case 'Object':
+      if (last === 'assign') {
+        const target = e.args[0]?.e;
+        let out = first;
+        for (const a of args.slice(1))
+          out = compact({
+            ...[...(a.props ?? [])].reduce((v, [k, x]) => eng.setProp(v, k, x), out),
+            src: [...(out.src ?? []), ...(a.src ?? [])],
+          });
+        if (target?.k === 'var') eng.assignTo(target, out, frame);
+        return out;
+      }
+      if (last === 'keys' || last === 'getOwnPropertyNames') return EMPTY;
+      if (last === 'values') return eng.scalar(first, e.pos);
+      if (last === 'entries') {
+        const value = eng.scalar(first, e.pos);
+        return {
+          elem: {
+            props: new Map([
+              ['0', EMPTY],
+              ['1', value],
+            ]),
+          },
+        };
+      }
+      return first;
+    case 'Array':
+      if (last === 'isArray') return EMPTY;
+      if (last === 'from' && args[1]?.fns)
+        return compact({ elem: eng.callback(args[1], [eng.element(first)], e.pos, frame) });
+      return last === 'of' ? { elem: mergeAll(args) } : first;
+    case 'Promise':
+      return first;
+    case 'String':
+    case 'Number':
+    case 'BigInt':
+    case 'Buffer':
+    case 'parseInt':
+    case 'parseFloat':
+    case 'encodeURIComponent':
+    case 'encodeURI':
+    case 'decodeURIComponent':
+    case 'escape':
+    case 'btoa':
+    case 'atob':
+      if (/^is/.test(last)) return EMPTY;
+      return all();
+    case 'structuredClone':
+      return first;
+    case 'Boolean':
+    case 'isNaN':
+    case 'isFinite':
+    case 'Math':
+    case 'Symbol':
+    case 'Date':
+    case 'clearTimeout':
+    case 'clearInterval':
+    case 'NextResponse':
+    case 'Response':
+      return EMPTY;
+    case 'setTimeout':
+    case 'setInterval':
+    case 'setImmediate':
+    case 'queueMicrotask':
+      eng.callback(first, args.slice(2), e.pos, frame);
+      return EMPTY;
+    case 'crypto':
+      return cryptoCall(eng, { ...l, path: path.slice(1) }, last, EMPTY, e, args);
+    case 'eval':
+    case 'Function':
+      eng.gap('eval', e.pos);
+      return EMPTY;
+    case 'Reflect':
+      eng.gap('reflection', e.pos);
+      return EMPTY;
+    case 'require':
+    case 'import':
+      eng.gap('dynamic_import', e.pos);
+      return EMPTY;
+  }
+  return undefined;
+}
+
+/** How many characters `slice`/`substr` keeps, when it is written in the code. */
+function kept(method: string, e: CallExpr): number | undefined {
+  const num = (i: number): number | undefined => {
+    const x = e.args[i]?.e;
+    return x?.k === 'lit' ? x.num : undefined;
+  };
+  const [a, b] = [num(0), num(1)];
+  if (a === undefined) return undefined;
+  if (a < 0) return -a;
+  if (b === undefined) return undefined;
+  if (method === 'substr') return b;
+  return b >= 0 ? b - a : undefined;
+}
+
+/** A longer piece is a limit on the length of a text and hides nothing. */
+const SHORT_PIECE = 12;
+
+/** Methods of texts, lists, maps and promises. */
+function valueMethod(
+  eng: Engine,
+  receiver: Val,
+  method: string,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val | undefined {
+  const first = args[0] ?? EMPTY;
+  const { pos } = e;
+  const callee = e.callee.k === 'prop' ? e.callee.obj : undefined;
+  const change = (v: Val): void => {
+    if (callee) eng.assignTo(callee, v, frame);
+  };
+  switch (method) {
+    case 'map':
+    case 'flatMap': {
+      const each = withStep(eng.element(receiver), step('callback', pos, frame));
+      const ret = eng.callback(first, [each], pos, frame);
+      return compact({ elem: method === 'map' ? ret : eng.element(ret) });
+    }
+    case 'forEach':
+    case 'some':
+    case 'every':
+    case 'findIndex':
+    case 'filter':
+    case 'find':
+    case 'findLast':
+    case 'sort': {
+      const each = withStep(eng.element(receiver), step('callback', pos, frame));
+      eng.callback(first, method === 'sort' ? [each, each] : [each], pos, frame);
+      if (method === 'find' || method === 'findLast') return eng.element(receiver);
+      return method === 'filter' || method === 'sort' ? receiver : EMPTY;
+    }
+    case 'reduce': {
+      const each = withStep(eng.element(receiver), step('callback', pos, frame));
+      let acc = args[1] ?? EMPTY;
+      for (let i = 0; i < 2; i++) acc = merge(acc, eng.callback(first, [acc, each], pos, frame));
+      return acc;
+    }
+    case 'then':
+      eng.callback(args[1], [], pos, frame);
+      return eng.callback(first, [receiver], pos, frame);
+    case 'push':
+    case 'unshift':
+    case 'add':
+      if (!callee || (method === 'add' && !receiver.elem && !receiver.props && receiver !== EMPTY))
+        return undefined;
+      change(compact({ ...receiver, elem: merge(receiver.elem, mergeAll(args)) }));
+      return EMPTY;
+    case 'set':
+    case 'append':
+      if (args.length < 2) return undefined;
+      change(
+        first.str !== undefined
+          ? eng.setProp(receiver, first.str, args[1] ?? EMPTY)
+          : compact({ ...receiver, elem: merge(receiver.elem, args[1]) }),
+      );
+      return EMPTY;
+    case 'delete':
+      if (first.str === undefined || (!receiver.props && !receiver.src)) return undefined;
+      change(eng.removeProp(receiver, first.str));
+      return EMPTY;
+    case 'get':
+      if (first.str !== undefined) return eng.readProp(receiver, first.str, pos, 'js');
+      return receiver.props || receiver.elem ? eng.element(receiver) : undefined;
+    case 'concat':
+      return receiver.t
+        ? eng.scalar(mergeAll([receiver, ...args]), pos)
+        : mergeAll([receiver, ...args]);
+    case 'at':
+    case 'pop':
+    case 'shift':
+      return receiver.props || receiver.elem || receiver.src ? eng.element(receiver) : receiver;
+    case 'entries':
+      return {
+        elem: {
+          props: new Map([
+            ['0', EMPTY],
+            ['1', eng.element(receiver)],
+          ]),
+        },
+      };
+    case 'slice':
+    case 'substring':
+    case 'substr':
+    case 'charAt': {
+      if (!receiver.t?.length) return receiver;
+      const n = method === 'charAt' ? 1 : kept(method, e);
+      return n !== undefined && n > SHORT_PIECE
+        ? receiver
+        : eng.transform(receiver, 'mask', method, pos);
+    }
+    case 'replace':
+    case 'replaceAll':
+      if (args[1]?.mask === true) return eng.transform(receiver, 'mask', method, pos);
+      return merge(eng.scalar(receiver, pos), args[1] ? eng.scalar(args[1], pos) : EMPTY);
+  }
+  if (CLEAN_METHODS.has(method)) return EMPTY;
+  if (SAME_METHODS.has(method)) return receiver;
+  if (PASS_METHODS.has(method)) return eng.scalar(receiver, pos);
+  return undefined;
+}
+
+/** Methods of a record from a source: getters, `toJSON`, `request.json()`, `formData.get('x')`. */
+function sourceMethod(
+  eng: Engine,
+  receiver: Val,
+  method: string,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val | undefined {
+  const { pos } = e;
+  const first = args[0] ?? EMPTY;
+  const list = receiver.src?.every((s) => s.list === true) === true;
+  const web = receiver.src?.some((s) => s.entity === 'request') === true;
+  const origin = receiver.src?.[0]?.origin ?? '';
+  if (web) {
+    if (
+      /^(?:json|formData|text|all|validated|getParsedBody|toArray|getContent|post|query)$/.test(
+        method,
+      ) &&
+      args.length === 0
+    )
+      return { src: receiver.src?.map((s) => ({ ...s, kind: 'formdata', pos })) };
+    if (
+      /^(?:get|getAll|input|query|post|string|cookie|cookies|header|param|request)$/.test(method)
+    ) {
+      if (first.str === undefined) {
+        eng.gap('dynamic_property', pos);
+        return EMPTY;
+      }
+      const name = first.str;
+      return mergeAll(
+        (receiver.src ?? []).map((s) =>
+          withSteps(eng.readSrc({ ...s, kind: 'formdata' }, name, pos), receiver.steps),
+        ),
+      );
+    }
+  }
+  if (list) return undefined;
+  if (/^(?:get_data|toArray|toJSON|toObject|getFields|getAttributes|lean)$/.test(method))
+    return receiver;
+  if (
+    (method === 'get' ||
+      method === 'get_meta' ||
+      method === 'getData' ||
+      method === 'getDataValue') &&
+    args.length > 0
+  ) {
+    if (first.str !== undefined) return eng.readProp(receiver, first.str, pos, lang(frame));
+    if (first.props) return receiver;
+    eng.gap('dynamic_property', pos);
+    return EMPTY;
+  }
+  if (method === 'get' && args.length === 0) return receiver;
+  if (
+    /^(?:update_meta_data|add_meta_data|add_order_note|update|save|setDataValue|set_customer_note)$/.test(
+      method,
+    ) &&
+    args.some((a) => hasData(a)) &&
+    origin !== 'parameter'
+  ) {
+    const name = receiver.src?.[0]?.entity ?? 'rekord';
+    const what: SinkTarget = {
+      kind: 'storage',
+      api: origin,
+      recipient: { name, kind: 'own_storage', basis: 'api' },
+    };
+    eng.sink(what, payload(e.args, args), pos, frame);
+    return EMPTY;
+  }
+  const getter = /^get_?([A-Za-z].*)$/.exec(method)?.[1];
+  if (getter !== undefined) {
+    const name = getter.charAt(0).toLowerCase() + getter.slice(1);
+    return eng.readProp(receiver, name, pos, lang(frame));
+  }
+  if (receiver.src?.some((s) => s.review !== true) && args.length === 0 && !receiver.t)
+    return eng.readProp(receiver, method, pos, lang(frame));
+  return undefined;
+}
+
+// -------------------------------------------------------------------- new
+
+export function construct(
+  eng: Engine,
+  callee: Val,
+  e: NewExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val {
+  const l = callee.lib?.[0] && asDefault(callee.lib[0]);
+  const data = mergeAll(args);
+  if (!l) return hasData(data) ? { elem: data } : EMPTY;
+  const name = l.path[l.path.length - 1] ?? '';
+  if (l.pkg === 'php') {
+    const record = PHP_RECORD_CLASSES[shortName(name)];
+    if (record) return { src: [eng.record(record.entity, record.origin, e.pos)] };
+    return compact({
+      lib: [{ ...l, path: [...l.path, 'new'], names: optionNames(args) }],
+      elem: hasData(data) ? data : undefined,
+    });
+  }
+  if (l.pkg === 'js') {
+    if (name === 'Function') eng.gap('eval', e.pos);
+    if (name === 'Promise') {
+      eng.callback(args[0], [], e.pos, frame);
+      return EMPTY;
+    }
+    if (name === 'URL')
+      return compact({ t: eng.scalar(data, e.pos).t, names: args[1]?.names ?? args[0]?.names });
+    if (name === 'Map' || name === 'Set' || name === 'Date')
+      return hasData(data) ? { elem: eng.element(data) } : { props: new Map() };
+    if (name === 'Request') return compact({ elem: data, names: args[0]?.names });
+    if (name === 'URLSearchParams' || name === 'Headers' || name === 'FormData')
+      return args[0] ?? { props: new Map() };
+    return hasData(data) ? { elem: data } : EMPTY;
+  }
+  return compact({
+    lib: [{ ...l, path: [...l.path, 'new'], names: optionNames(args) }],
+    elem: hasData(data) ? data : undefined,
+  });
+}
+
+// -------------------------------------------------------------------- PHP
+
+/** The first argument decides what the text is an address of. */
+const KEEPS_ADDRESS = new Set([
+  'sprintf',
+  'trailingslashit',
+  'untrailingslashit',
+  'rtrim',
+  'esc_url',
+  'esc_url_raw',
+  'trim',
+  'add_query_arg',
+]);
+const WP_HTTP = /^wp_(?:safe_)?remote_(?:post|get|request|head)$/;
+
+function phpCallback(eng: Engine, v: Val): Val {
+  if (v.fns) return v;
+  const find = (name: string): Val => {
+    const [cls, method] = name.split('::');
+    if (method !== undefined) return methodOf(eng, { cls: classNamed(eng, cls ?? '') }, method);
+    const fn = eng.program.phpFunctions.get(shortName(name));
+    return fn === undefined ? EMPTY : { fns: [{ fn }] };
+  };
+  if (v.str !== undefined) return find(v.str);
+  const [object, method] = [v.props?.get('0'), v.props?.get('1')?.str];
+  if (object && method !== undefined) {
+    const holder = object.str !== undefined ? { cls: classNamed(eng, object.str) } : object;
+    return methodOf(eng, holder, method);
+  }
+  return EMPTY;
+}
+
+function classNamed(eng: Engine, name: string): string[] | undefined {
+  const id = eng.program.phpClasses.get(shortName(name));
+  return id === undefined ? undefined : [id];
+}
+
+function methodOf(eng: Engine, holder: Val, method: string): Val {
+  const fns = eng.methods(holder, method);
+  return fns.length > 0 ? { fns } : EMPTY;
+}
+
+function hookValues(eng: Engine, hook: string, pos: Pos): Val[] | undefined {
+  const known = WOO_HOOKS.find((h) => h.match.test(hook));
+  return known?.args.map((role): Val => {
+    if (role === 'order') return { src: [eng.record('WC_Order', 'woocommerce', pos)] };
+    if (role === 'posted')
+      return {
+        src: [{ kind: 'formdata', entity: 'request', origin: 'request', basis: 'known_api', pos }],
+      };
+    return EMPTY;
+  });
+}
+
+export function callPhp(
+  eng: Engine,
+  fullName: string,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val {
+  const name = shortName(fullName);
+  const { pos } = e;
+  const first = args[0] ?? EMPTY;
+  const second = args[1] ?? EMPTY;
+  const sent = (from = 0): { v: Val; pos: Pos }[] => payload(e.args, args).slice(from);
+  const all = (): Val => eng.scalar(mergeAll(args), pos);
+
+  if (name === 'error_log' || name === 'syslog' || name === 'trigger_error')
+    return eng.log(name, e.args, args, pos, frame);
+  if (name === 'add_action' || name === 'add_filter') {
+    const callback = phpCallback(eng, second);
+    if (first.str === undefined || !callback.fns) {
+      if (first.str === undefined || !(second.str !== undefined || second.props))
+        eng.gap('dynamic_hook', pos);
+      return EMPTY;
+    }
+    eng.hooks.set(first.str, merge(eng.hooks.get(first.str), callback));
+    const values = hookValues(eng, first.str, pos);
+    // what an unknown hook gives is not known: the function is then read on its own
+    if (values) eng.callback(callback, values, pos, frame);
+    else if (second.fns) eng.callback(callback, [], pos, frame);
+    return EMPTY;
+  }
+  if (name === 'do_action' || name === 'apply_filters') {
+    const ret =
+      first.str === undefined
+        ? EMPTY
+        : eng.callback(eng.hooks.get(first.str), args.slice(1), pos, frame);
+    return name === 'do_action' ? EMPTY : merge(second, ret);
+  }
+  if (name === 'wc_get_order' || name === 'wc_get_orders')
+    return { src: [eng.record('WC_Order', 'woocommerce', pos, name === 'wc_get_orders')] };
+  if (name === 'wp_get_current_user' || name === 'get_userdata' || name === 'get_user_by')
+    return { src: [eng.record('WP_User', 'wordpress', pos)] };
+  if (name === 'wc') return { lib: [{ pkg: 'php', path: ['WC'] }] };
+  if (name === 'filter_input' || name === 'get_query_var') {
+    const key = name === 'filter_input' ? second.str : first.str;
+    if (key === undefined) return EMPTY;
+    return eng.readSrc(
+      { kind: 'formdata', entity: 'request', origin: 'request', basis: 'known_api', pos },
+      key,
+      pos,
+    );
+  }
+  if (
+    (name === 'get_post_meta' || name === 'get_user_meta' || name === 'get_order_meta') &&
+    second.str !== undefined
+  ) {
+    const entity = name === 'get_user_meta' ? 'WP_User' : 'WC_Order';
+    return eng.readSrc(eng.record(entity, 'woocommerce', pos), second.str, pos);
+  }
+  if (name === 'wc_get_logger') return { lib: [{ pkg: 'php', path: ['WC_Logger', 'new'] }] };
+
+  if (WP_HTTP.test(name)) {
+    eng.sink(eng.httpSink(name, first.names ?? [], writtenNames(e.args[0]?.e)), sent(), pos, frame);
+    return EMPTY;
+  }
+  if (name === 'curl_init') {
+    const handle = `${pos.file}:${pos.start}`;
+    eng.addHandleNames(handle, addressNames(first, e.args[0]?.e));
+    return { lib: [{ pkg: 'php', path: ['curl'], handle }] };
+  }
+  if (name === 'curl_setopt' || name === 'curl_setopt_array')
+    return curl(eng, name, e, args, frame);
+  if (name.startsWith('curl_')) return EMPTY;
+
+  if (name === 'file_put_contents' || name === 'fwrite' || name === 'fputs' || name === 'fputcsv') {
+    const stream = first.lib?.[0]?.path[0] ?? '';
+    if (stream === 'STDERR' || stream === 'STDOUT')
+      return eng.log(stream.toLowerCase(), e.args, args, pos, frame);
+    return fileWrite(eng, name, sent(), pos, frame);
+  }
+  if (
+    /^(?:update|add)_(?:post|user|term|comment)_meta$/.test(name) ||
+    /^(?:update|add)_option$/.test(name) ||
+    /^set_(?:site_)?transient$/.test(name) ||
+    /^wp_(?:insert|update)_(?:post|user|comment)$/.test(name)
+  ) {
+    const table = name.replace(/^(?:wp_)?(?:update|add|set|insert)_/, '');
+    eng.sink(
+      {
+        kind: 'storage',
+        api: 'wordpress',
+        recipient: { name: table, kind: 'own_storage', basis: 'api' },
+      },
+      sent(),
+      pos,
+      frame,
+    );
+    return EMPTY;
+  }
+
+  if (PHP_HASH.has(name)) return eng.transform(mergeAll(args), 'hash', name, pos);
+  if (PHP_ENCRYPT.has(name)) return eng.transform(first, 'encrypt', name, pos);
+  if (name === 'substr' || name === 'mb_substr') {
+    const num = (i: number): number | undefined => {
+      const x = e.args[i]?.e;
+      return x?.k === 'lit' ? x.num : undefined;
+    };
+    const [from, length] = [num(1), num(2)];
+    const n = from !== undefined && from < 0 ? Math.min(-from, length ?? Infinity) : length;
+    return n !== undefined && n > SHORT_PIECE
+      ? eng.scalar(first, pos)
+      : eng.transform(first, 'mask', name, pos);
+  }
+  if (name === 'substr_replace')
+    return second.mask === true ? eng.transform(first, 'mask', name, pos) : all();
+  if (name === 'preg_replace' || name === 'str_replace' || name === 'str_ireplace') {
+    const subject = args[2] ?? EMPTY;
+    return second.mask === true
+      ? eng.transform(subject, 'mask', name, pos)
+      : merge(eng.scalar(subject, pos), eng.scalar(second, pos));
+  }
+  if (name === 'preg_replace_callback') return eng.scalar(args[2] ?? EMPTY, pos);
+  if (name === 'str_repeat') return EMPTY;
+
+  if (
+    name === 'array_map' ||
+    name === 'array_walk' ||
+    name === 'array_filter' ||
+    name === 'usort'
+  ) {
+    const [cb, list] = name === 'array_map' ? [first, second] : [second, first];
+    const fn = phpCallback(eng, cb);
+    const each = withStep(eng.element(list), step('callback', pos, frame));
+    if (!fn.fns) {
+      if (name === 'array_map' && cb.str !== undefined && PHP_HASH.has(cb.str))
+        return { elem: eng.transform(list, 'hash', cb.str, pos) };
+      return list;
+    }
+    const ret = eng.callback(fn, [each], pos, frame);
+    return name === 'array_map' ? compact({ elem: ret }) : name === 'array_filter' ? list : EMPTY;
+  }
+  if (name === 'call_user_func' || name === 'call_user_func_array') {
+    const fn = phpCallback(eng, first);
+    const given = name === 'call_user_func' ? args.slice(1) : [...(second.props?.values() ?? [])];
+    if (fn.fns) return eng.callback(fn, given, pos, frame);
+    eng.gap('dynamic_call', pos);
+    return EMPTY;
+  }
+  if (name === 'eval' || name === 'create_function') {
+    eng.gap('eval', pos);
+    return EMPTY;
+  }
+  if (name === 'extract') {
+    eng.gap('dynamic_variable', pos);
+    return EMPTY;
+  }
+  if (name === 'define') {
+    if (first.str !== undefined && second.names)
+      eng.setGlobal(`php:${first.str}`, { names: second.names }, true);
+    return EMPTY;
+  }
+  if (name === 'getenv' || name === 'get_option') {
+    if (first.str === undefined) return EMPTY;
+    return { names: [{ k: name === 'getenv' ? 'env' : 'const', name: first.str }] };
+  }
+  if (name === 'array_merge' || name === 'array_replace') {
+    let out: Val = EMPTY;
+    for (const a of args)
+      out = compact({
+        ...[...(a.props ?? [])].reduce(
+          (v, [k, x]) =>
+            /^\d+$/.test(k)
+              ? compact({ ...v, elem: merge(v.elem, x) })
+              : eng.setProp(v, k, withSteps(x, a.steps)),
+          out,
+        ),
+        src: [...(out.src ?? []), ...(a.src ?? [])],
+        elem: merge(out.elem, a.elem),
+        t: merge({ t: out.t }, { t: a.t }).t,
+      });
+    return out;
+  }
+  if (name === 'array_diff_key' || name === 'array_intersect_key') {
+    const keys = [...(second.props ?? [])].map(([k, v]) => (/^\d+$/.test(k) ? (v.str ?? k) : k));
+    if (name === 'array_intersect_key') return eng.keepOnly(first, keys);
+    return keys.reduce((v, k) => eng.removeProp(v, k), first);
+  }
+  if (
+    /^(?:array_(?:values|slice|reverse|unique|flip|shift|pop|column)|reset|end|current|json_decode|maybe_unserialize|unserialize|wp_unslash|wc_clean|iterator_to_array)$/.test(
+      name,
+    )
+  )
+    return /^(?:array_(?:shift|pop)|reset|end|current)$/.test(name) ? eng.element(first) : first;
+  if (name === 'array_push') {
+    const target = e.args[0]?.e;
+    if (target)
+      eng.assignTo(
+        target,
+        compact({ ...first, elem: merge(first.elem, mergeAll(args.slice(1))) }),
+        frame,
+      );
+    return EMPTY;
+  }
+  if (PHP_CLEAN.has(name)) return EMPTY;
+  if (PHP_PASS.has(name) || KEEPS_ADDRESS.has(name)) {
+    const flat = all();
+    return KEEPS_ADDRESS.has(name) && first.names ? { ...flat, names: first.names } : flat;
+  }
+  if (
+    /^(?:do_settings|register_|wp_enqueue|wp_register|add_(?:menu|submenu|shortcode)|load_plugin|header|exit|die|http_response_code|wp_send_json|wp_die|setcookie|fopen|fclose|sleep|usleep|flush|ob_|session_)/.test(
+      name,
+    )
+  ) {
+    const callback = args.map((a) => phpCallback(eng, a)).find((c) => c.fns);
+    if (name === 'add_shortcode' && callback) return EMPTY;
+    return EMPTY;
+  }
+  return eng.unknownCall(name, pos, EMPTY, args, frame);
+}
+
+const addressNames = (v: Val, e: Expr | undefined): TargetName[] => [
+  ...(v.names ?? []),
+  ...writtenNames(e).map((name): TargetName => ({ k: 'const', name })),
+];
+
+function curl(eng: Engine, name: string, e: CallExpr, args: readonly Val[], frame: Frame): Val {
+  const handle = args[0]?.lib?.find((l) => l.handle !== undefined)?.handle;
+  const set = (option: string | undefined, v: Val, at: Expr | undefined, pos: Pos): void => {
+    if (option === 'CURLOPT_URL') {
+      if (handle !== undefined) eng.addHandleNames(handle, addressNames(v, at));
+      if (hasData(v)) eng.sink(eng.httpSink('curl', [], []), [{ v, pos }], e.pos, frame, handle);
+    }
+    if (option === 'CURLOPT_POSTFIELDS' || option === 'CURLOPT_HTTPHEADER')
+      eng.sink(eng.httpSink('curl', [], []), [{ v, pos }], e.pos, frame, handle);
+  };
+  if (name === 'curl_setopt') {
+    const option = e.args[1]?.e;
+    set(
+      option?.k === 'global' ? option.name : undefined,
+      args[2] ?? EMPTY,
+      e.args[2]?.e,
+      e.args[2]?.pos ?? e.pos,
+    );
+    return EMPTY;
+  }
+  const options = e.args[1]?.e;
+  if (options?.k !== 'obj') {
+    for (const [k, v] of args[1]?.props ?? []) set(k, v, undefined, e.args[1]?.pos ?? e.pos);
+    return EMPTY;
+  }
+  for (const p of options.props) {
+    const key = p.keyExpr?.k === 'global' ? p.keyExpr.name : p.key;
+    set(key ?? undefined, eng.eval(p.value, frame), p.value, p.pos);
+  }
+  return EMPTY;
+}
+
+const PHP_HTTP = new Set([
+  'get',
+  'post',
+  'put',
+  'patch',
+  'delete',
+  'request',
+  'requestAsync',
+  'postAsync',
+  'getAsync',
+  'putAsync',
+  'send',
+  'sendAsync',
+]);
+
+/** A method of a PHP object that is no class of the project, or a static call. */
+function phpMethod(
+  eng: Engine,
+  l: Lib,
+  method: string,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): Val | undefined {
+  const { pos } = e;
+  const root = l.path[0] ?? '';
+  const cls = shortName(root);
+  const first = args[0] ?? EMPTY;
+  const next: Lib = { ...l, path: [...l.path, method, '()'] };
+  const isLogger = cls === 'wc_logger' || /^(?:monolog\\)?.*logger$/i.test(root);
+  if (cls === 'prestashoplogger' || cls === 'prestashoplog')
+    return eng.log('PrestaShopLogger', e.args, args, pos, frame);
+  if (isLogger) {
+    if (LOG_LEVELS.has(method) || method === 'add' || method === 'addLog')
+      return eng.log(cls === 'wc_logger' ? 'wc_get_logger' : 'logger', e.args, args, pos, frame);
+    return { lib: [l] };
+  }
+  if (cls === 'log' && LOG_LEVELS.has(method)) return eng.log('Log', e.args, args, pos, frame);
+  if (cls === 'openai') {
+    if (/^(?:create|createStreamed|retrieve)$/.test(method) && l.path.length > 1) {
+      const what: SinkTarget = {
+        kind: 'ai',
+        api: 'openai',
+        recipient: sdk('openai', 'ai_service'),
+      };
+      eng.sink(what, payload(e.args, args), pos, frame);
+      return EMPTY;
+    }
+    return { lib: [next] };
+  }
+  if (cls === 'anthropic' && l.path.length > 1) {
+    if (method !== 'create' && method !== 'createStreamed') return { lib: [next] };
+    const what: SinkTarget = {
+      kind: 'ai',
+      api: 'anthropic',
+      recipient: sdk('anthropic', 'ai_service'),
+    };
+    eng.sink(what, payload(e.args, args), pos, frame);
+    return EMPTY;
+  }
+  if (root === '$wpdb') {
+    if (method === 'insert' || method === 'update' || method === 'replace') {
+      const table = dotted(e.args[0]?.e ?? { k: 'lit', pos }) ?? first.str ?? 'tabela';
+      const what: SinkTarget = {
+        kind: 'storage',
+        api: 'wpdb',
+        recipient: { name: table, kind: 'own_storage', basis: 'api' },
+      };
+      eng.sink(what, payload(e.args, args).slice(1, 2), pos, frame);
+      return EMPTY;
+    }
+    if (method === 'prepare') return eng.scalar(mergeAll(args), pos);
+    if (method === 'query') {
+      const what: SinkTarget = {
+        kind: 'storage',
+        api: 'wpdb',
+        recipient: { name: 'zapytanie SQL', kind: 'own_storage', basis: 'api' },
+      };
+      eng.sink(what, payload(e.args, args), pos, frame);
+      return EMPTY;
+    }
+    if (method.startsWith('get_')) eng.gap('raw_query', pos);
+    return EMPTY;
+  }
+  if (cls === 'db') {
+    if (method === 'getInstance') return { lib: [next] };
+    if (method === 'insert' || method === 'update' || method === 'execute' || method === 'query') {
+      const name =
+        method === 'insert' || method === 'update' ? (first.str ?? 'tabela') : 'zapytanie SQL';
+      const what: SinkTarget = {
+        kind: 'storage',
+        api: 'Db',
+        recipient: { name, kind: 'own_storage', basis: 'api' },
+      };
+      const data = payload(e.args, args);
+      eng.sink(
+        what,
+        method === 'insert' || method === 'update' ? data.slice(1, 2) : data,
+        pos,
+        frame,
+      );
+      return EMPTY;
+    }
+    eng.gap('raw_query', pos);
+    return EMPTY;
+  }
+  if (cls === 'tools') {
+    if (method === 'getValue' || method === 'getValueRaw') {
+      if (first.str === undefined) {
+        eng.gap('dynamic_property', pos);
+        return EMPTY;
+      }
+      return eng.readSrc(
+        { kind: 'formdata', entity: 'request', origin: 'request', basis: 'known_api', pos },
+        first.str,
+        pos,
+      );
+    }
+    if (method === 'hash' || method === 'encrypt' || method === 'hashIV')
+      return eng.transform(first, 'hash', `Tools::${method}`, pos);
+    return eng.scalar(mergeAll(args), pos);
+  }
+  if (cls === 'context' && method === 'getContext')
+    return { lib: [{ pkg: 'php', path: ['Context'] }] };
+  if (cls === 'wc' || root === 'WC') {
+    if (method === 'customer') return { src: [eng.record('WC_Customer', 'woocommerce', pos)] };
+    return { lib: [next] };
+  }
+  const http =
+    /(?:^|\\)(?:guzzlehttp\\)?(?:client|httpclient|curlhttpclient)$/i.test(root) ||
+    cls === 'httpclient';
+  if (http && l.path.includes('new') && PHP_HTTP.has(method)) {
+    const at = method.startsWith('request') ? 1 : 0;
+    const url = args[at] ?? EMPTY;
+    const names = [...(l.names ?? []), ...(url.names ?? [])];
+    eng.sink(
+      eng.httpSink('guzzle', names, writtenNames(e.args[at]?.e)),
+      payload(e.args, args),
+      pos,
+      frame,
+    );
+    return EMPTY;
+  }
+  if (cls === 'http' && (PHP_HTTP.has(method) || /^with/.test(method))) {
+    // Laravel: `Http::withToken(…)->post($url, $data)`
+    if (/^with/.test(method)) return { lib: [next] };
+    eng.sink(
+      eng.httpSink('Http', first.names ?? [], writtenNames(e.args[0]?.e)),
+      payload(e.args, args),
+      pos,
+      frame,
+    );
+    return EMPTY;
+  }
+  if (method === 'fputcsv' || method === 'fwrite')
+    return fileWrite(eng, method, payload(e.args, args), pos, frame);
+  const record = PHP_RECORD_CLASSES[cls];
+  // `Customer::getByEmail()`, `Order::getByCartId()`: a static finder gives a record
+  if (
+    record &&
+    l.path.length === 1 &&
+    /^(?:get|find|load)/.test(method) &&
+    !/Id(?:s)?$/.test(method.replace(/By.*$/, ''))
+  )
+    return { src: [eng.record(record.entity, record.origin, pos)] };
+  return undefined;
+}
