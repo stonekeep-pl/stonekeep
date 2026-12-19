@@ -249,6 +249,19 @@ describe('a separate table of employees (E03)', () => {
     );
   });
 
+  it('when the person is an employee, another employee in her row is somebody else', async () => {
+    await sql(
+      url,
+      `${SHOP} CREATE TABLE kurierzy (id int PRIMARY KEY, nazwisko text, email text); INSERT INTO kurierzy VALUES (1, 'P', 'p@x.pl');
+       CREATE TABLE grafik (id int PRIMARY KEY, pracownik_id int NOT NULL REFERENCES pracownicy (id), kurier_id int REFERENCES kurierzy (id));
+       INSERT INTO grafik VALUES (1, 1, 1), (2, 1, NULL);`,
+    );
+    const r = await plan('tables: { grafik: { owner: [pracownik_id] } }\n', 'pracownicy');
+    expect(r.decisions).toContainEqual(
+      expect.objectContaining({ kind: 'shared', table: 'grafik', rows: 1, keys: ['kurier_id'] }),
+    );
+  });
+
   it('another table of people that are not employees still counts as somebody else', async () => {
     await sql(
       url,
