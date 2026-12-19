@@ -71,7 +71,7 @@ export const REVIEW_PHRASES: Readonly<Record<ReviewRule, Phrase>> = {
     title: 'Pole zmieniło znaczenie',
   },
   'decision-changed': {
-    change: 'zmieniono cel, właściciela lub czynność',
+    change: 'zmieniono cel, właściciela, czynność, okres lub informację dla osób',
     changeWithValues: 'zmieniono uzgodnioną kategorię lub termin przeglądu: {b} → {a}',
     question: 'Co uzasadnia zmianę decyzji dla pola {f}?',
     title: 'Zmieniono decyzję dotyczącą pola',
@@ -228,6 +228,8 @@ function noteText(
       return `Plik ${items} nie jest czytany. Przenieś go do katalogu projektu, obok stonekeep.config.json.`;
     case 'rules-newer':
       return `Ta gałąź jest starsza niż gałąź bazowa, która blokuje już także: ${items}. Te reguły tu jeszcze nie działają. Zaktualizuj gałąź.`;
+    case 'base-is-head':
+      return `Porównano wersję z nią samą (${items}), więc to porównanie nie pokaże zmian, które już zapisano w repozytorium. Podaj wcześniejszą wersję.`;
   }
 }
 

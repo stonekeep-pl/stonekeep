@@ -15,7 +15,7 @@ import { Document, LineCounter, Scalar, isMap, isScalar, isSeq, parseDocument } 
 import type { Node, ToStringOptions } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from './errors.js';
-import { REVIEW_RULES } from './review-types.js';
+import { NOTICE_REVIEW, REVIEW_RULES, isUndetermined } from './review-types.js';
 import type {
   DataPolicy,
   FieldPolicy,
@@ -88,6 +88,8 @@ const fieldPolicySchema = z
         .string()
         .regex(/^[a-z0-9][a-z0-9_-]*$/, 'must be an activity id: lowercase kebab/snake case'),
     ),
+    retention: undecided(prose),
+    noticeReview: undecided(z.enum(NOTICE_REVIEW)),
   })
   .strict();
 
@@ -356,6 +358,8 @@ function normalize(policy: DataPolicy): DataPolicy {
       ...(f.reviewBy !== undefined && { reviewBy: f.reviewBy }),
       ...(f.recipients !== undefined && { recipients: unique(f.recipients) }),
       ...(f.activity !== undefined && { activity: f.activity }),
+      ...(f.retention !== undefined && { retention: f.retention }),
+      ...(f.noticeReview !== undefined && { noticeReview: f.noticeReview }),
     };
   }
   return {
@@ -403,6 +407,10 @@ const DRAFT_HEADER = ` Decyzje o danych osobowych w tym projekcie.
  recipients – systemy lub firmy, które dostają to pole, np. [kurier].
               [] oznacza decyzję, że nikt go nie dostaje
  activity   – identyfikator czynności z pliku stonekeep.ropa.yaml
+ retention  – jak długo trzymacie to pole, własnymi słowami
+ noticeReview – czy trzeba przejrzeć informację dla osób: tak, nie albo nie ustalono
+
+ „nie ustalono” to dozwolona odpowiedź. Pytanie zostaje wtedy otwarte.
 
  Podstawy prawnej tu nie wpisujecie. Należy do czynności przetwarzania, więc jest
  w pliku stonekeep.ropa.yaml.`;
@@ -540,7 +548,9 @@ export function policyGaps(snapshot: ReviewSnapshot): PolicyGaps {
   const undecided: PolicyGaps['undecided'] = [];
   for (const fieldId of unique([...ids])) {
     const decision = decisions.get(fieldId);
-    const missing = (['purpose', 'owner'] as const).filter((k) => !decision?.[k]?.trim());
+    const missing = (['purpose', 'owner'] as const).filter(
+      (k) => !decision?.[k]?.trim() || isUndetermined(decision[k]),
+    );
     if (missing.length > 0) undecided.push({ fieldId, missing });
   }
 

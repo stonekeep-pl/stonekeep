@@ -19,6 +19,7 @@ import { normalizeName } from './normalize.js';
 import { expiredExceptions, isExcepted, policyGaps } from './policy.js';
 import {
   REVIEW_RULES,
+  isUndetermined,
   type DataPolicy,
   type FieldPolicy,
   type PolicyException,
@@ -240,23 +241,29 @@ function flat(text: string | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
+/** An answer that settles something: neither empty nor `nie ustalono`. */
+function settled(text: string | undefined): string {
+  return isUndetermined(text) ? '' : flat(text);
+}
+
 function isDecided(policy: FieldPolicy | undefined): boolean {
-  return flat(policy?.purpose) !== '' && flat(policy?.owner) !== '';
+  return settled(policy?.purpose) !== '' && settled(policy?.owner) !== '';
 }
 
 /**
  * Rewriting or deleting an answer counts. Filling in an empty one is what we ask people to do.
- * Purpose, owner and activity give one finding without their text. The agreed category and the
+ * Purpose, owner, activity, retention and notice give one finding without their text. The agreed category and the
  * review date are identifiers, so each gives its own finding with the values.
  */
 function decisionChanges(
   was: FieldPolicy | undefined,
   now: FieldPolicy | undefined,
 ): Pick<ReviewFinding, 'before' | 'after'>[] {
-  const changed = (key: 'purpose' | 'owner' | 'activity' | 'category' | 'reviewBy'): boolean =>
-    flat(was?.[key]) !== '' && flat(was?.[key]) !== flat(now?.[key]);
+  const changed = (key: Exclude<keyof FieldPolicy, 'recipients'>): boolean =>
+    settled(was?.[key]) !== '' && settled(was?.[key]) !== settled(now?.[key]);
   const out: Pick<ReviewFinding, 'before' | 'after'>[] = [];
-  if (changed('purpose') || changed('owner') || changed('activity')) out.push({});
+  if ((['purpose', 'owner', 'activity', 'retention', 'noticeReview'] as const).some(changed))
+    out.push({});
   for (const key of ['category', 'reviewBy'] as const) {
     if (!changed(key)) continue;
     const value = flat(now?.[key]);

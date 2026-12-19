@@ -11,7 +11,14 @@
  * stop the very pull request that repairs the file, so it becomes a warning and a finding.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
@@ -800,7 +807,7 @@ interface GitFailure {
 }
 
 /** Run git without a shell. Returns the failure, because each step explains it differently. */
-function git(root: string, args: readonly string[]): Buffer | GitFailure {
+function git(root: string, args: readonly string[], input?: string): Buffer | GitFailure {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...Object.fromEntries(REPOSITORY_VARIABLES.map((name) => [name, undefined])),
@@ -820,7 +827,8 @@ function git(root: string, args: readonly string[]): Buffer | GitFailure {
       cwd: dirname(process.execPath),
       env,
       maxBuffer: MAX_OUTPUT_BYTES,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      ...(input !== undefined && { input }),
+      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
   } catch (error) {
@@ -891,6 +899,52 @@ export function resolveMergeBase(rootDir: string, ref: string): string {
       : `HEAD and "${ref}" have no common history, so there is no version to compare with.\n` +
           'Give the base commit yourself, or compare with a directory that holds the earlier version.',
   );
+}
+
+/** Same limit as for a file of the working tree: larger ones are not analysed there either. */
+const MAX_COPIED_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Copies files of one commit to an empty directory, so that an analysis which needs a directory can
+ * read the earlier version. Only blobs are read: nothing is checked out, no filter or hook runs and
+ * the repository does not change. Returns the project paths that were copied.
+ */
+export function copyBaseFiles(
+  rootDir: string,
+  commit: string,
+  wanted: (path: string) => boolean,
+  target: string,
+): string[] {
+  const { root, repository } = openRepository(rootDir);
+  if (!COMMIT_ID.test(commit)) throw refNotFound(root, commit);
+  const prefix = toPosix(relative(repository, root));
+  const listed = git(repository, ['ls-tree', '-r', '-z', '-l', '--full-tree', commit]);
+  if (failed(listed)) throw unreadable(commit, listed.stderr);
+  const files: { path: string; id: string; size: number }[] = [];
+  for (const entry of listed.toString('utf8').split('\0')) {
+    const m = /^100\d{3} blob ([0-9a-f]{40,64}) +(\d+)\t([\s\S]+)$/.exec(entry);
+    if (m?.[1] === undefined || m[3] === undefined) continue;
+    const inside =
+      prefix === '' ? m[3] : m[3].startsWith(`${prefix}/`) ? m[3].slice(prefix.length + 1) : '';
+    if (inside === '' || inside.split('/').includes('..') || !wanted(inside)) continue;
+    if (Number(m[2]) <= MAX_COPIED_BYTES)
+      files.push({ path: inside, id: m[1], size: Number(m[2]) });
+  }
+  if (files.length === 0) return [];
+  const blobs = git(repository, ['cat-file', '--batch'], files.map((f) => `${f.id}\n`).join(''));
+  if (failed(blobs)) throw unreadable(commit, blobs.stderr);
+  let at = 0;
+  for (const f of files) {
+    const header = blobs.subarray(at, blobs.indexOf(10, at)).toString('utf8');
+    if (header !== `${f.id} blob ${f.size}`) throw unreadable(commit, header);
+    at += header.length + 1;
+    const file = join(target, ...f.path.split('/'));
+    if (isOutside(relative(target, file))) throw unreadable(commit, 'unsafe path');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, blobs.subarray(at, at + f.size), { flag: 'wx' });
+    at += f.size + 1;
+  }
+  return files.map((f) => f.path);
 }
 
 /** Date of a commit as its author had it, YYYY-MM-DD, or null when git does not say. */

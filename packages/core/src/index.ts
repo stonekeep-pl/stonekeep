@@ -66,6 +66,7 @@ export * from './review-types.js';
 export { reviewChanges } from './map-diff.js';
 export {
   commitDate,
+  copyBaseFiles,
   decisionDates,
   loadBaseSnapshot,
   loadSnapshot,
@@ -280,3 +281,4 @@ export {
 } from './decisions.js';
 export * as transparency from './transparency/index.js';
 export { VERSION } from './version.js';
+export * from './changes/index.js';
