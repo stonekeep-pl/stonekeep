@@ -1,0 +1,24 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Wycena {
+  id          Int      @id @default(autoincrement())
+  numer       String   @unique
+  status      String   @default("NOWE")
+  kwotaWyceny Decimal?
+  firstName   String
+  lastName    String
+  email       String
+  phone       String
+  address     String
+  pesel       String?
+  iban        String?
+  uwagi       String?
+  createdAt   DateTime @default(now())
+}

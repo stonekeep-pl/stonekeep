@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "ENERGIA_URL": { "name": "energia", "kind": "external_service" } } } }
