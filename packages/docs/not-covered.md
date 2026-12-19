@@ -23,8 +23,10 @@ compliance, not a replacement for them.
   entry `users.email`: accepting the field for one accepts it for the other. No field is lost, and a
   warning names the files. Scan each project folder on its own; for two schemas there is no way round
   it yet.
-- **It does not analyse application code yet.** PII in logs, transfers to third parties and
-  field-to-reader maps are on the [roadmap](roadmap.md).
+- **It does not prove what was sent.** `flows` reads TypeScript, JavaScript and PHP code and shows possible
+  paths of personal data to logs, AI services, analytics, HTTP recipients and files. It runs nothing and
+  sees no traffic. Names built at run time, unknown functions and SQL written in code are counted under
+  "zakres analizy" and not followed; code in other languages is not read. See [flows](flows.md).
 - **It does not delete anything without `--apply`.** Destructive commands are dry runs by default;
   take a backup before applying them.
 - **It does not phone home.** There is no telemetry.
