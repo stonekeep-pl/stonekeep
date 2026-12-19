@@ -348,6 +348,8 @@ export class Engine {
   private guessed(p: Param): Val {
     const { pos } = p.pattern;
     const name = p.pattern.k === 'bind' ? p.pattern.name : '';
+    const sdk = SDK_NAMES[name];
+    if (sdk !== undefined) return { lib: [{ pkg: sdk, path: ['new'] }] };
     const entity = this.options.entityOf(p.typeName ?? name) ?? this.options.entityOf(name);
     const src: SrcObj = {
       kind: 'nested',
@@ -384,7 +386,7 @@ export class Engine {
     field: string,
     origin: string,
     pos: Pos,
-    s?: Pick<SrcObj, 'review' | 'given'>,
+    s?: Pick<SrcObj, 'review' | 'given' | 'vague'>,
   ): Taint {
     const ref: FieldRef = {
       entity,
@@ -398,7 +400,7 @@ export class Engine {
     const steps: Step[] = [{ kind: 'read', pos, name: field }];
     const given = s?.given;
     // nobody in the project calls the function, but a name like `phone` still says what it is
-    if (s?.review === true && j.strong === true)
+    if (s?.review === true && j.strong === true && s.vague !== true)
       return { field: ref, steps, tf: [], limits: ['origin_guessed'], given };
     return s?.review === true
       ? { field: ref, steps, tf: [], limits: ['origin_guessed'], review: true, given }
@@ -425,7 +427,12 @@ export class Engine {
     const person = PERSON_PARTS.test(name);
     const part: SrcObj =
       related !== undefined
-        ? { ...this.record(related, s.origin, pos), review: s.review, given: s.given }
+        ? {
+            ...this.record(related, s.origin, pos),
+            review: s.review,
+            vague: s.vague,
+            given: s.given,
+          }
         : s.kind === 'formdata' && person
           ? { ...s, pos, removed: undefined, only: undefined, fields: undefined }
           : {
@@ -435,6 +442,7 @@ export class Engine {
               basis: 'name_rule',
               pos,
               review: s.review,
+              vague: s.vague,
               given: s.given,
             };
     // `visit.patient` is the record behind the relation, whatever its name suggests
@@ -512,9 +520,27 @@ export class Engine {
           CARRIER_PROPS.has(name) ||
           this.options.classify(undefined, name) !== undefined,
       );
-      if (t.length) parts.push({ t });
+      if (t.length) parts.push(this.within({ t }, name));
     }
     return withSteps(mergeAll(parts), v.steps);
+  }
+
+  /**
+   * `owner.pesel` of `const { owner } = req.body`: the word `owner` was only a guess about a person, the
+   * field inside says more. A word that is sure in itself (`address`) also speaks for what is in it.
+   */
+  private within(v: Val, name: string): Val {
+    const named = (field: string) => this.options.classify(undefined, field);
+    const inner = named(name);
+    const t = (v.t ?? []).flatMap((x): Taint[] => {
+      const { field } = x;
+      if (field.basis !== 'name_rule' || CARRIER_PROPS.has(name)) return [x];
+      if (named(field.field)?.strong === true) return [x];
+      return inner
+        ? [{ ...x, field: { ...field, field: name, category: inner.category, rule: inner.rule } }]
+        : [];
+    });
+    return { t };
   }
 
   private libProp(l: Lib, name: string, pos: Pos): Val {
@@ -994,6 +1020,11 @@ export class Engine {
       this.gap('dynamic_property', e.pos);
       return EMPTY;
     }
+    // `seller[field]`: one of the known fields, nobody knows which
+    if ([...(obj.props?.keys() ?? [])].some((k) => !/^\d+$/.test(k)) && hasData(obj)) {
+      this.gap('dynamic_property', e.pos);
+      return mapTaints(this.element(obj), (t) => ({ ...t, review: true }));
+    }
     return withStep(this.element(obj), step('element', e.pos, frame));
   }
 
@@ -1173,7 +1204,7 @@ export class Engine {
     const args = this.args(e.args, frame);
     const method = callee.name ?? (callee.key ? this.eval(callee.key, frame).str : undefined);
     if (method === undefined) {
-      if (hasData(receiver) || args.some((a) => hasData(a))) this.gap('dynamic_call', e.pos);
+      this.gap('dynamic_call', e.pos);
       return EMPTY;
     }
     const { loggers, httpClient } = this.options;
@@ -1440,6 +1471,9 @@ export class Engine {
     if (!this.scalar(data, pos).t?.length) return EMPTY;
     this.gap('unknown_call', pos);
     if (name !== undefined && ACTION_NAME.test(name)) return EMPTY;
+    // what comes out of a whole record is a question, unless the function only writes it out
+    if (data.src?.length && !(name !== undefined && SERIALISE_NAME.test(name)))
+      return { src: data.src.map((s) => ({ ...s, review: true, vague: true })) };
     return this.opaque(data, pos, frame, name);
   }
 
@@ -1449,6 +1483,17 @@ export class Engine {
     this.handles.set(handle, [...old, ...names.filter((n) => !seen.has(nameKey(n)))]);
   }
 }
+
+/** A client handed over as a parameter without a type, under the name of its SDK. */
+const SDK_NAMES: Readonly<Record<string, string | undefined>> = {
+  posthog: 'posthog-node',
+  mixpanel: 'mixpanel',
+  openai: 'openai',
+  anthropic: '@anthropic-ai/sdk',
+  prisma: '@prisma/client',
+};
+const SERIALISE_NAME =
+  /stringify|serializ|serialis|inspect|format|dump|encode|toJson|toText|print/i;
 
 /** A hint that says what the caller should give, as opposed to what a framework gives. */
 const isGiven = (hint: ParamHint): boolean => hint.k === 'entity' || hint.k === 'shape';

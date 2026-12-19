@@ -12,11 +12,16 @@ node packages/core/eval/flows/run.mjs --set dev       # one set; --json <file> f
 
 ## Sets
 
-| Set         | Who wrote it                                    | Used for                           |
-| ----------- | ----------------------------------------------- | ---------------------------------- |
-| `dev`       | the author of the analysis                      | development: errors here are fixed |
-| `control-1` | another author, without reading the analysis    | held out: measured, not tuned on   |
-| `control-2` | another author, after the errors of `control-1` | fresh held-out set after changes   |
+| Set         | Who wrote it                                               | Used for                           |
+| ----------- | ---------------------------------------------------------- | ---------------------------------- |
+| `dev`       | the author of the analysis                                 | development: errors here are fixed |
+| `control-1` | another author, without reading the analysis               | measured once, then spent          |
+| `control-2` | another author, before the errors of `control-1` were read | measured once, then spent          |
+| `control-3` | another author, before the errors of `control-2` were read | measured once, then spent          |
+
+A held-out set counts once: the first measurement, before anybody looked at its errors. After that its
+errors were read and fixed, so later numbers on it say only that nothing got worse. All authors are
+language models working from this page, so the sets are less independent than real projects.
 
 Sets are split by project and by template family: a family (e.g. "WooCommerce hook writes to a
 log") written for one set is not repeated in another. Each project is a folder

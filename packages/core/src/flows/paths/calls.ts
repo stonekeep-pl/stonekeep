@@ -1011,6 +1011,12 @@ export function callPhp(
         : eng.callback(eng.hooks.get(first.str), args.slice(1), pos, frame);
     return name === 'do_action' ? EMPTY : merge(second, ret);
   }
+  if (
+    (name === 'wc_get_orders' && first.props?.get('return')?.str === 'ids') ||
+    ((name === 'get_users' || name === 'get_posts') &&
+      first.props?.get('fields')?.str?.toLowerCase() === 'ids')
+  )
+    return EMPTY;
   if (name === 'wc_get_order' || name === 'wc_get_orders')
     return { src: [eng.record('WC_Order', 'woocommerce', pos, name === 'wc_get_orders')] };
   if (name === 'wp_get_current_user' || name === 'get_userdata' || name === 'get_user_by')

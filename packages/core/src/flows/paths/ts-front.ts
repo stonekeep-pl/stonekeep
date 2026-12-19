@@ -285,6 +285,14 @@ class ImportResolver {
         if (found !== undefined) return found;
       }
     }
+    // `@/lib/db` without a readable tsconfig: the folder of the project or its `src`, as Next.js and
+    // Vite set it up
+    const own = /^[@~]\/(.+)$/.exec(spec)?.[1];
+    if (own !== undefined)
+      for (let folder = dirname(from); ; folder = dirname(folder)) {
+        const found = this.file(join(folder, own)) ?? this.file(join(folder, `src/${own}`));
+        if (found !== undefined || folder === '' || folder === '.' || folder === '/') return found;
+      }
     const parts = spec.split('/');
     const name = spec.startsWith('@') ? parts.slice(0, 2).join('/') : (parts[0] ?? '');
     const folder = this.options.packages.get(name);

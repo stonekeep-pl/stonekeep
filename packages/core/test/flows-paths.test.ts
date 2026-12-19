@@ -197,6 +197,57 @@ require('express')().post('/', (req, res) => { console.log(opis(req.body)); res.
     ]);
   });
 
+  it('a field chosen at run time is a question and a gap, not a certain path', async () => {
+    const r = await analyse({
+      'a.ts': `export interface Klient { telefon: string; email: string }
+export function f(k: Klient, pole: string, probka: (k: Klient) => string): void {
+  const dane = { nr: 1, telefon: k.telefon };
+  console.log(dane[pole]);
+  console.log(new Function('x', 'return x')(k));
+}
+`,
+    });
+    expect(r.findings.filter((f) => f.certainty !== 'needs_review')).toEqual([]);
+    expect(r.coverage.gaps.map((g) => g.code)).toContain('dynamic_property');
+  });
+
+  it('resolves @/ without a tsconfig and a client handed over under the name of its SDK', async () => {
+    const r = await analyse({
+      'lib/skrot.ts': `import { createHash } from 'node:crypto';
+export const skrot = (v: string): string => createHash('sha256').update(v).digest('hex');
+`,
+      'app/a.js': `import { skrot } from '@/lib/skrot';
+export function f(klient, posthog) {
+  posthog.capture({ distinctId: skrot(klient.email), event: 'x' });
+}
+`,
+    });
+    expect(lines(r)).toEqual(['3 email -> posthog [hash]']);
+  });
+
+  it('a field inside a nested part of a request is named by itself, not by the part', async () => {
+    const r = await analyse({
+      'a.js': `const app = require('express')();
+app.post('/', (req, res) => {
+  const { owner: { pesel, rola } } = req.body;
+  console.log(rola);
+  console.log(pesel);
+  res.end();
+});
+`,
+    });
+    expect(lines(r)).toEqual(['5 pesel -> console']);
+  });
+
+  it('a list of order ids holds no personal data', async () => {
+    const r = await analyse({
+      'a.php': `<?php
+foreach (wc_get_orders(['limit' => 5, 'return' => 'ids']) as $id) { error_log($id); }
+`,
+    });
+    expect(r.findings).toEqual([]);
+  });
+
   it('a request written down without its framework is still a question', async () => {
     const r = await analyse({
       'a.ts': `export const f = (req: { body: unknown }): void => console.log(req.body);\n`,

@@ -512,6 +512,9 @@ function toFindings(
   }
   const findings: PathFinding[] = [];
   for (const [variant, group] of groups) {
+    // the same field already goes to the same recipient for certain: one more question adds nothing
+    if (group.raws.some((r) => r.taint.review !== true))
+      group.raws = group.raws.filter((r) => r.taint.review !== true);
     // the plainest example first: certain before uncertain, short before long
     const ordered = [...group.raws].sort(
       (a, b) =>

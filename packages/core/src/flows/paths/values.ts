@@ -83,6 +83,8 @@ export interface SrcObj {
   review?: boolean | undefined;
   /** Fields by the declared type, when no data map entity stands behind it. */
   fields?: readonly string[] | undefined;
+  /** It came out of a function nobody knows: whatever is read from it stays a question. */
+  vague?: boolean | undefined;
   /** Function whose parameter it stands for. It counts only while nobody calls that function. */
   given?: string | undefined;
   /** It came in by `...x`: the place, for an edit. */
@@ -182,7 +184,7 @@ function unionBy<T>(
 }
 
 const srcKey = (s: SrcObj): string =>
-  `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}`;
+  `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}`;
 const libKey = (l: Lib): string =>
   `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${(l.names ?? []).map(nameKey).join(',')}`;
 export const nameKey = (n: TargetName): string =>
