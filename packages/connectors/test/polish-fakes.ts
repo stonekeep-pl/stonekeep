@@ -121,6 +121,7 @@ export class FakeFakturownia {
   /** What a change of a card does to invoices, to see whether anybody notices. */
   onWrite: () => void = () => undefined;
   ignoresClientFilter = false;
+  ignoresSearch = false;
 
   handlers(): HttpHandler[] {
     const guarded =
@@ -153,11 +154,13 @@ export class FakeFakturownia {
           return page(
             r,
             this.cards.filter((c) =>
-              number !== null
-                ? c.external_id === number
-                : String(c.email)
-                    .toLowerCase()
-                    .includes(email ?? ''),
+              this.ignoresSearch
+                ? true
+                : number !== null
+                  ? c.external_id === number
+                  : String(c.email)
+                      .toLowerCase()
+                      .includes(email ?? ''),
             ),
           );
         }),

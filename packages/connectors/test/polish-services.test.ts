@@ -106,6 +106,23 @@ describe('GetResponse', () => {
     expect(ids()).toEqual(['cLonger']);
   });
 
+  it('asks for the exact address, so that nobody else is even sent to us', async () => {
+    const flags: (string | null)[] = [];
+    server.use(
+      http.get(`${GR}/contacts`, ({ request }) => {
+        flags.push(new URL(request.url).searchParams.get('additionalFlags'));
+        return json([]);
+      }),
+    );
+    await erase({ email: ALICE });
+    expect(flags).toEqual(['exactMatch']);
+  });
+
+  it('a 404 without the documented code does not confirm a deletion', async () => {
+    server.use(http.get(`${GR}/contacts/:id`, () => json({ message: 'no route' }, 404)));
+    await expect(erase({ email: ALICE })).rejects.toThrow('unexpected response');
+  });
+
   it('reads every page', async () => {
     gr.contacts = Array.from({ length: 101 }, (_, i) => contact(`c${i}`, ALICE, `L${i}`));
     const out = await erase({ email: ALICE });
@@ -221,6 +238,41 @@ describe('Fakturownia', () => {
     expect(stateOf(await erase({ email: ALICE }), 'client_card')).toContainEqual(
       expect.objectContaining({ state: 'unknown', reason: 'search_not_conclusive' }),
     );
+  });
+
+  it.each([ONE, { externalId: '1' }, { email: ALICE }])(
+    'a search that answers with everybody reaches only her: %o',
+    async (identity) => {
+      fa.ignoresSearch = true;
+      const out = await erase(identity);
+      expect(fa.writes).toEqual(['PUT /clients/101.json']);
+      expect(stateOf(out, 'other_client')).toMatchObject([{ state: 'no_match' }]);
+      // Her number and nobody's card: not the only card that came back.
+      fa.cards = fa.cards.slice(1);
+      await erase(identity);
+      expect(fa.writes).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ['still found by the search', false],
+    ['only hidden from the search', true],
+  ])('a card that is there after its deletion is not deleted: %s', async (_n, hidden) => {
+    fa.invoices = [];
+    let sent = false;
+    server.use(
+      http.delete(`${FA}/clients/:id`, () => {
+        sent = true;
+        return json({ code: 'ok' });
+      }),
+      http.get(`${FA}/clients.json`, () => json(hidden && sent ? [] : [fa.cards[0]])),
+      ...(hidden
+        ? []
+        : [http.get(`${FA}/clients/:id`, () => (sent ? json({}, 404) : json(fa.cards[0])))]),
+    );
+    expect(stateOf(await erase(ONE), 'client_card')).toMatchObject([
+      { state: 'unknown', count: 1 },
+    ]);
   });
 
   it('a list of invoices that is not filtered is not taken for hers', async () => {
