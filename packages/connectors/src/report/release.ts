@@ -342,11 +342,11 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       : []),
     ...(count('field') > 0
       ? [
-          `Nowe pola, których nazwa nie mówi, co w nich jest: ${count('field')} (${fresh
+          `Nowe pola, których nazwa nie mówi, co w nich jest: ${count('field')}. To: ${fresh
             .filter((u) => u.kind === 'field')
             .slice(0, 5)
             .map((u) => about(/„([^”]+)”/.exec(u.text)?.[1] ?? ''))
-            .join(', ')}). Programista powinien powiedzieć, co tam trafia.`,
+            .join(', ')}. Programista powinien powiedzieć, co tam trafia.`,
         ]
       : []),
     ...(old > 0 ? [`Miejsca bez sprawdzenia, które były już w poprzedniej wersji: ${old}.`] : []),

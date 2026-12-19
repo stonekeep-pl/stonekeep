@@ -123,7 +123,9 @@ it('says what nobody has answered, and what a new field does not prove', async (
   // the word of the law is never offered as an answer for a field called "pesel"
   expect(r.html).not.toMatch(/art\.|obowiązek prawny|zgoda/i);
   expect(r.json.notChecked.new).toBe(2);
-  expect(r.html).toContain('Nowe pola, których nazwa nie mówi, co w nich jest: 1 (uwagi (users))');
+  expect(r.html).toContain(
+    'Nowe pola, których nazwa nie mówi, co w nich jest: 1. To: uwagi (users).',
+  );
   expect(verifyReportFolder(join(dir, 'r')).ok).toBe(true);
 });
 

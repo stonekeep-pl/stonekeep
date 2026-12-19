@@ -42,7 +42,7 @@ export function allCases() {
 }
 
 /** The files of the change. Every edit has to change something. */
-function project(dir) {
+export function project(dir) {
   const at = (f) => join(dir, ...f.split('/'));
   const p = {
     read: (f) => readFileSync(at(f), 'utf8'),

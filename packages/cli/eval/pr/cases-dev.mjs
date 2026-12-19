@@ -58,7 +58,10 @@ export const SAFE = [
   ].map((f) => ({
     family: 'formatowanie',
     name: f,
-    edit: (p) => p.change(f, (t) => t.replace(/^ {2}/gm, '    ').replace(/\n\n/g, '\n\n\n')),
+    edit: (p) =>
+      p.change(f, (t) =>
+        t.replace(/^ {2}/gm, '    ').replace(/;\n/g, ';\n\n').replace(/\n\n/g, '\n\n\n'),
+      ),
   })),
   ...[
     ['src/dostawa.ts', 'src/kurier/zamow.ts'],
