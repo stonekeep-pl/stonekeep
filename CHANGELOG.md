@@ -4,6 +4,8 @@
 
 ### Breaking or visible changes
 
+- **SQL columns named `key`, `index`, `period`, `exclude`, `fulltext` or `spatial`** without quotes were
+  taken for an index line and left out without a word. They are read now, so a scan can show new fields.
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
   in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
   today still comes first; the date enters after publication in the Official Journal.
