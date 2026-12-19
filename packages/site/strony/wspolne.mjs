@@ -70,7 +70,7 @@ p,li,td{text-wrap:pretty}.kicker{text-wrap:balance}
 
 /** The style of one of the two pages: the shared base, the shared stone, its own file; comments stay in the source. */
 const plik = (f) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '\n').trim();
-export const styl = (strona) => `<style>${css.replace(/\/\*[\s\S]*?\*\//g, '')}${plik('./kamien.css')}\n${strona === 'sprawdz' ? plik('./ref.css') : ''}${plik(`./${strona}.css`)}\n</style>`;
+export const styl = (strona) => `<style>${css.replace(/\/\*[\s\S]*?\*\//g, '')}${strona === 'kontakt' ? '' : plik('./kamien.css')}\n${strona === 'sprawdz' ? plik('./ref.css') : ''}${plik(`./${strona}.css`)}\n</style>`;
 
 export const naglowek = (biezaca = '') => `
 <a class="skip" href="#tresc">Przejdź do treści</a>

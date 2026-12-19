@@ -281,5 +281,6 @@ export {
   type RequestDecisions,
 } from './decisions.js';
 export * as transparency from './transparency/index.js';
+export { SIGNATURE_FILES } from './signing/names.js';
 export { VERSION } from './version.js';
 export * from './changes/index.js';

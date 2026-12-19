@@ -103,6 +103,8 @@ export const pages = [
   'sprawdz-projekt.html',
   'start.html',
   'polityka-prywatnosci.html',
+  'demo.html',
+  'opinia.html',
   ...Object.keys(STRONY),
 ];
 export function template(root, page) {
@@ -120,7 +122,7 @@ export function template(root, page) {
     fragment(root, n),
   )
     // the parts that the light pages share (strony/wspolne.mjs, strony/kamien.mjs)
-    .replace('<!--strony:styl-->', () => styl(page === 'start.html' ? 'start' : 'sprawdz'))
+    .replace('<!--strony:styl-->', () => styl(page === 'start.html' ? 'start' : page === 'demo.html' || page === 'opinia.html' ? 'kontakt' : 'sprawdz'))
     .replace('<!--strony:naglowek-->', () => naglowek())
     .replace('<!--strony:stopka-->', () => stopka())
     .replace(/<!--strony:fuga(?::(\d))?-->/g, (_, n) => fuga(Number(n ?? 0))));

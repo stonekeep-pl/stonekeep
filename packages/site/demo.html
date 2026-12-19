@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Umów demo · Stonekeep</title>
+    <meta
+      name="description"
+      content="Zobacz na własnym projekcie, gdzie zostają dane osobowe Twoich klientów. Dwadzieścia minut rozmowy, skan na Twoim ekranie i lista porad. Bezpłatnie."
+    />
+    <meta name="theme-color" content="#ece8df" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:site_name" content="Stonekeep" />
+    <meta property="og:title" content="Umów demo · Stonekeep" />
+    <meta
+      property="og:description"
+      content="Dwadzieścia minut rozmowy o Twoim projekcie, skan na Twoim ekranie i lista porad. Bezpłatnie."
+    />
+    <!--if:siteUrl-->
+    <link rel="canonical" href="{{siteUrl}}/demo.html" />
+    <meta property="og:url" content="{{siteUrl}}/demo.html" />
+    <meta property="og:image" content="{{siteUrl}}/og-przekroj.png" />
+    <!--/if:siteUrl-->
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="znak.svg" type="image/svg+xml" />
+    <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="znak-180.png" />
+    <link rel="manifest" href="znak.webmanifest" />
+    <link
+      rel="preload"
+      href="fonts/jost-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <!--strony:styl-->
+  </head>
+  <body class="kontakt">
+    <!--strony:naglowek-->
+    <main id="tresc">
+      <div class="rama uklad">
+        <section class="wstep" aria-labelledby="d-h">
+          <p class="kicker">Bezpłatnie · bez konta</p>
+          <h1 id="d-h">Zobacz Stonekeep na swoim projekcie</h1>
+          <p class="lead">
+            Dwadzieścia minut rozmowy. Uruchamiamy skan na Twoim repozytorium, u Ciebie na ekranie, i
+            zostawiamy listę porad.
+          </p>
+          <ol class="next" aria-label="Co dalej">
+            <li><b>1</b><span>Wysyłasz formularz.</span></li>
+            <li><b>2</b><span>Odpowiadamy w&nbsp;ciągu dwóch dni roboczych.</span></li>
+            <li><b>3</b><span>20&nbsp;minut rozmowy o&nbsp;Twoim projekcie.</span></li>
+            <li><b>4</b><span>Skan na Twoim ekranie i&nbsp;lista porad.</span></li>
+          </ol>
+          <p class="mala">
+            Wolisz najpierw sam sprawdzić?
+            <a href="sprawdz-projekt.html">Sprawdź swój projekt</a> jednym poleceniem, bez konta<!--if:contactEmail-->,
+            albo napisz na <a href="mailto:{{contactEmail}}">{{contactEmail}}</a><!--/if:contactEmail-->.
+          </p>
+        </section>
+
+        <section class="panel" aria-labelledby="d-f">
+          <h2 id="d-f" class="sr">Formularz zgłoszenia demo</h2>
+          <p class="bez-js mala">
+            Ten formularz działa bez JavaScript tylko przez Twój program pocztowy: przycisk otworzy
+            gotową wiadomość do <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>. Nic nie
+            wychodzi z tej strony, dopóki sam jej nie wyślesz.
+          </p>
+          <form
+            class="form"
+            id="demoForm"
+            method="post"
+            action="mailto:{{contactEmail}}"
+            enctype="text/plain"
+            aria-describedby="formMsg"
+          >
+            <div class="field">
+              <label for="f-name">Imię i&nbsp;nazwisko</label>
+              <input
+                id="f-name"
+                name="name"
+                autocomplete="name"
+                autocapitalize="words"
+                maxlength="120"
+                required
+                aria-describedby="e-name"
+              />
+              <p class="err" id="e-name" hidden></p>
+            </div>
+            <div class="field">
+              <label for="f-email">E-mail</label>
+              <input
+                id="f-email"
+                name="email"
+                type="email"
+                autocomplete="email"
+                maxlength="200"
+                required
+                aria-describedby="h-email e-email"
+              />
+              <p class="hint" id="h-email">Tylko do odpowiedzi na to zgłoszenie. Bez newslettera.</p>
+              <p class="err" id="e-email" hidden></p>
+            </div>
+            <div class="hp" aria-hidden="true">
+              <label for="f-hp">Nie wypełniaj tego pola</label>
+              <input id="f-hp" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="f-company">Firma lub projekt <small>(opcjonalnie)</small></label>
+              <input id="f-company" name="company" autocomplete="organization" maxlength="160" />
+            </div>
+            <fieldset class="field">
+              <legend>Wielkość zespołu</legend>
+              <div class="seg">
+                <label
+                  ><input type="radio" name="size" value="Tylko ja" checked /><span
+                    >Tylko ja</span
+                  ></label
+                >
+                <label><input type="radio" name="size" value="2–5 osób" /><span>2–5</span></label>
+                <label
+                  ><input type="radio" name="size" value="6–20 osób" /><span>6–20</span></label
+                >
+                <label><input type="radio" name="size" value="Więcej" /><span>20+</span></label>
+              </div>
+            </fieldset>
+            <fieldset class="field">
+              <legend>Co chcesz mieć pod kontrolą? <small>(opcjonalnie)</small></legend>
+              <div class="chips" id="scopeChips">
+                <label
+                  ><input type="checkbox" value="Wnioski osób" /><span>Wnioski osób</span></label
+                >
+                <label><input type="checkbox" value="Wycieki" /><span>Wycieki</span></label>
+                <label><input type="checkbox" value="Dokumenty" /><span>Dokumenty</span></label>
+                <label
+                  ><input type="checkbox" value="Rejestr czynności" /><span
+                    >Rejestr czynności</span
+                  ></label
+                >
+                <label
+                  ><input type="checkbox" value="Usługi zewnętrzne" /><span
+                    >Usługi zewnętrzne</span
+                  ></label
+                >
+                <label><input type="checkbox" value="Zgody" /><span>Zgody</span></label>
+              </div>
+            </fieldset>
+            <div class="field">
+              <label for="f-msg">Wiadomość <small>(opcjonalnie)</small></label>
+              <textarea id="f-msg" name="message" rows="3" maxlength="2000"></textarea>
+            </div>
+            <div class="field zgoda">
+              <label class="consent" for="f-consent">
+                <input id="f-consent" type="checkbox" required aria-describedby="e-consent" />
+                <span>
+                  Zgadzam się na kontakt w&nbsp;sprawie demo. Administratorem danych jest
+                  <!--if:company.name-->{{company.name}}<!--/if:company.name--><!--if:company.address-->,
+                  {{company.address}}<!--/if:company.address-->; dane posłużą wyłącznie do umówienia
+                  rozmowy (art.&nbsp;6&nbsp;ust.&nbsp;1 lit.&nbsp;a&nbsp;RODO) i&nbsp;usuniemy je po
+                  zakończeniu kontaktu. Zgodę możesz cofnąć w&nbsp;każdej chwili. Szczegóły
+                  i&nbsp;Twoje prawa:
+                  <a href="polityka-prywatnosci.html" target="_blank" rel="noopener"
+                    >polityka prywatności</a
+                  >.
+                </span>
+              </label>
+              <p class="err" id="e-consent" hidden></p>
+            </div>
+            <div class="wysylka">
+              <button type="submit" class="przycisk wybrany" id="demoSubmit">Umów demo</button>
+            </div>
+            <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
+          </form>
+          <div class="form-done" id="formDone" hidden tabindex="-1">
+            <h2 id="formDoneTitle">Dziękujemy. Zgłoszenie dotarło.</h2>
+            <p id="formDoneText">Odezwiemy się w&nbsp;ciągu dwóch dni roboczych.</p>
+            <p class="mala" id="formDoneMail" hidden>
+              <a id="formDoneLink" href="mailto:{{contactEmail}}">Otwórz przygotowaną wiadomość</a>
+            </p>
+            <p class="mala">
+              Zgłoszenie służy wyłącznie do kontaktu z&nbsp;Tobą i&nbsp;zostanie usunięte po jego
+              zakończeniu.
+            </p>
+            <p><a href="./">Wróć na stronę główną</a></p>
+          </div>
+        </section>
+      </div>
+    </main>
+    <!--strony:stopka-->
+    <script id="site-config" type="application/json">
+      { "demoEndpoint": "{{raw:demoEndpoint}}", "contactEmail": "{{raw:contactEmail}}" }
+    </script>
+    <script src="skrypty/kontakt.js" defer></script>
+  </body>
+</html>
