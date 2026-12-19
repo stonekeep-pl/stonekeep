@@ -353,6 +353,23 @@ export function writePackageFolder(dir: string, built: BuiltPackage): void {
   }
 }
 
+/** The files of a folder, as they are, for an archive. */
+export function readPackageFolder(dir: string): PackageFile[] {
+  const found = listFolder(resolve(dir));
+  if (!(found instanceof Map))
+    throw new StonekeepError('SAFETY', 'Folder pakietu zawiera dowiązanie lub plik specjalny.');
+  return [...found].map(([path, data]) => ({ path, data }));
+}
+
+/** The files of a package archive, unpacked in memory with the usual limits. */
+export function readPackageZip(file: string): PackageFile[] {
+  return readZip(readFileSync(resolve(file))).map((e) => ({ path: e.name, data: e.data }));
+}
+
+export function zipFiles(files: readonly PackageFile[]): Uint8Array {
+  return writeZip(files.map((f) => ({ name: f.path, data: f.data })));
+}
+
 export function packageZip(built: BuiltPackage): Uint8Array {
   const entries: ZipEntry[] = [
     ...built.files,
@@ -414,7 +431,11 @@ function listFolder(root: string): Map<string, Uint8Array> | PackageProblem {
  */
 export function verifyPackage(
   path: string,
-  options: { expectedManifestSha256?: string | undefined } = {},
+  options: {
+    expectedManifestSha256?: string | undefined;
+    /** Files that may sit beside the manifest, e.g. a signature that the caller checks itself. */
+    allowExtra?: readonly string[] | undefined;
+  } = {},
 ): PackageVerification {
   const expected = options.expectedManifestSha256
     ?.trim()
@@ -472,7 +493,11 @@ export function verifyPackage(
       problems.push({ code: 'changed_file', path: entry.path });
   }
   for (const name of [...found.keys()].sort())
-    if (name !== MANIFEST_FILENAME && !listed.has(name))
+    if (
+      name !== MANIFEST_FILENAME &&
+      !listed.has(name) &&
+      options.allowExtra?.includes(name) !== true
+    )
       problems.push({ code: 'extra_file', path: name });
   return { ok: problems.length === 0, problems, manifestSha256, files: manifest.files.length };
 }

@@ -1,7 +1,18 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, relative, resolve } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { StonekeepError, questionnaire as qn, writeFileAtomic } from '@stonekeep/core';
+import { SIGNATURE_FILES } from '@stonekeep/core/signing';
 import type { Io } from './index.js';
+import { checkSigningKey, signReport, verifySigned } from './signing-commands.js';
 
 export interface QuestionnaireFlags {
   questionnaire?: string | undefined;
@@ -19,6 +30,11 @@ export interface QuestionnaireFlags {
   out?: string | undefined;
   date?: string | undefined;
   manifestSha256?: string | undefined;
+  /** Private key file: the package is signed with it (Ed25519, local). */
+  key?: string | undefined;
+  passphraseEnv?: string | undefined;
+  publicKey?: string | undefined;
+  fingerprint?: string | undefined;
   zip: boolean;
   strict: boolean;
   json: boolean;
@@ -32,8 +48,8 @@ const USAGE = `użycie:
   stonekeep ankieta dowod <plik> --role <rola> --valid-until <data> --scope <zakres> [--revision <wersja>] [--note <co pokazuje>]
   stonekeep ankieta odpowiedz <nr pytania> --status <status> --role <rola> [--evidence E-001]... [--answer <tekst>] [--note <uwagi>]
   stonekeep ankieta eksport [--format csv|xlsx] [-o <plik>]                              ankieta do uzupełnienia w arkuszu
-  stonekeep ankieta pakiet -o <folder|plik.zip> [--zip]                                  pakiet dla klienta z manifestem SHA-256
-  stonekeep ankieta weryfikuj <folder|plik.zip> [--manifest-sha256 <suma>]               sprawdź pakiet lokalnie
+  stonekeep ankieta pakiet -o <folder|plik.zip> [--zip] [--key <klucz> [--passphrase-env ZMIENNA]]   pakiet dla klienta z manifestem SHA-256, opcjonalnie z podpisem
+  stonekeep ankieta weryfikuj <folder|plik.zip> [--manifest-sha256 <suma>] [--public-key <plik.pub> | --fingerprint <odcisk>]   sprawdź pakiet (i podpis) lokalnie
 Wspólne: --questionnaire <plik> (domyślnie stonekeep.ankieta.json), --date RRRR-MM-DD (data uruchomienia, np. do testów)
 Statusy: ${qn.ANSWER_STATUSES.join(', ')}`;
 
@@ -286,12 +302,39 @@ export function runQuestionnaireCommand(
       const built = qn.buildPackage(q, { ...ctx, root, forbidden: [io.cwd] });
       const out = resolve(io.cwd, flags.out);
       const zipOnly = /\.zip$/i.test(out);
-      if (!zipOnly) qn.writePackageFolder(out, built);
-      if (zipOnly || flags.zip) {
-        const zipPath = zipOnly ? out : `${out}.zip`;
-        if (existsSync(zipPath)) return fail(`${shown(io, zipPath)} już istnieje.`);
-        writeFileSync(zipPath, qn.packageZip(built), { flag: 'wx' });
-        io.stdout(`Zapisano ${shown(io, zipPath)}.\n`);
+      const signing = flags.key !== undefined;
+      // a signed ZIP is made from a signed folder, so the folder is built in a temporary place
+      const temp =
+        zipOnly && signing ? mkdtempSync(join(tmpdir(), 'stonekeep-pakiet-')) : undefined;
+      const folder = temp !== undefined ? join(temp, 'pakiet') : out;
+      try {
+        if (signing) checkSigningKey(folder, flags, io);
+        if (!zipOnly || signing) qn.writePackageFolder(folder, built);
+        if (signing)
+          signReport(
+            folder,
+            flags,
+            {
+              project: q.title,
+              revisions: { base: null, head: null },
+              scope: {
+                notes: [
+                  'Podpis obejmuje wszystkie pliki pakietu ankiety. Treść odpowiedzi to decyzje ludzi, podpis nie ocenia ich prawdziwości.',
+                ],
+              },
+            },
+            io,
+          );
+        if (zipOnly || flags.zip) {
+          const zipPath = zipOnly ? out : `${out}.zip`;
+          if (existsSync(zipPath)) return fail(`${shown(io, zipPath)} już istnieje.`);
+          mkdirSync(dirname(zipPath), { recursive: true });
+          const bytes = signing ? qn.zipFiles(qn.readPackageFolder(folder)) : qn.packageZip(built);
+          writeFileSync(zipPath, bytes, { flag: 'wx' });
+          io.stdout(`Zapisano ${shown(io, zipPath)}.\n`);
+        }
+      } finally {
+        if (temp !== undefined) rmSync(temp, { recursive: true, force: true });
       }
       io.stdout(
         `Pakiet: ${built.files.length + 1} plików${zipOnly ? '' : ` w ${shown(io, out)}`}; luk: ${built.gaps.length}.\n`,
@@ -305,9 +348,17 @@ export function runQuestionnaireCommand(
 
     case 'weryfikuj': {
       if (arg === undefined) return fail(USAGE);
-      const r = qn.verifyPackage(resolve(io.cwd, arg), {
+      const target = resolve(io.cwd, arg);
+      const r = qn.verifyPackage(target, {
         expectedManifestSha256: flags.manifestSha256,
+        allowExtra: SIGNATURE_FILES,
       });
+      const isZip = existsSync(target) && statSync(target).isFile();
+      const signed = (
+        isZip
+          ? qn.readPackageZip(target).map((f) => f.path)
+          : SIGNATURE_FILES.filter((f) => existsSync(join(target, f)))
+      ).some((f) => SIGNATURE_FILES.includes(f));
       if (flags.json) io.stdout(`${JSON.stringify(r, null, 2)}\n`);
       else {
         io.stdout(
@@ -322,7 +373,35 @@ export function runQuestionnaireCommand(
             'Sprawdzenie bez --manifest-sha256 wykrywa zmianę pliku, ale nie podmianę pliku razem z manifestem.\n',
           );
       }
-      return r.ok ? 0 : 1;
+      const trusted = flags.publicKey !== undefined || flags.fingerprint !== undefined;
+      if (!signed) {
+        if (trusted) {
+          io.stdout('Pakiet nie jest podpisany, a podano klucz zaufany.\n');
+          return 1;
+        }
+        return r.ok ? 0 : 1;
+      }
+      if (!trusted) {
+        io.stdout(
+          'Pakiet jest podpisany. Podaj --public-key <plik.pub> albo --fingerprint <odcisk>, żeby sprawdzić podpis.\n',
+        );
+        return r.ok ? 0 : 1;
+      }
+      let signature: number;
+      if (isZip) {
+        const temp = mkdtempSync(join(tmpdir(), 'stonekeep-weryfikacja-'));
+        try {
+          for (const f of qn.readPackageZip(target)) {
+            const path = join(temp, ...f.path.split('/'));
+            mkdirSync(dirname(path), { recursive: true });
+            writeFileSync(path, f.data);
+          }
+          signature = verifySigned(temp, flags, io);
+        } finally {
+          rmSync(temp, { recursive: true, force: true });
+        }
+      } else signature = verifySigned(target, flags, io);
+      return signature !== 0 ? signature : r.ok ? 0 : 1;
     }
 
     default:

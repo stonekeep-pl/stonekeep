@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
@@ -308,5 +308,149 @@ describe('stonekeep ankieta: edit and import again', () => {
     expect(none.out).toMatch(/stonekeep ankieta import/);
     expect((await sk(dir, ['ankieta', 'xyz'])).code).toBe(2);
     expect((await sk(dir, ['questionnaire', 'status'])).out).toMatch(/Nie ma pliku ankiety/);
+  });
+});
+
+describe('stonekeep ankieta pakiet --key: a signed package', () => {
+  async function signedPackage(): Promise<{ dir: string; keys: string; other: string }> {
+    const dir = temp();
+    const keys = join(temp(), 'klucz');
+    const other = join(temp(), 'obcy');
+    writeFileSync(
+      join(dir, 'k.csv'),
+      'Lp.;Obszar;Pytanie\r\n1;Dane;Czy macie mapę danych?\r\n2;Kopie;Czy robicie kopie zapasowe?\r\n',
+    );
+    expect((await sk(dir, ['ankieta', 'import', 'k.csv', '--date', '2026-06-01'])).code).toBe(0);
+    expect(
+      (
+        await sk(dir, [
+          'ankieta',
+          'odpowiedz',
+          '2',
+          '--status',
+          'brak dowodu',
+          '--role',
+          'administrator IT',
+          '--date',
+          '2026-06-01',
+        ])
+      ).code,
+    ).toBe(0);
+    expect((await sk(dir, ['report', 'keygen', '-o', keys])).code).toBe(0);
+    expect((await sk(dir, ['report', 'keygen', '-o', other])).code).toBe(0);
+    const made = await sk(dir, [
+      'ankieta',
+      'pakiet',
+      '-o',
+      'pakiet',
+      '--zip',
+      '--key',
+      keys,
+      '--date',
+      '2026-06-01',
+    ]);
+    expect(made.code, made.out).toBe(0);
+    return { dir, keys, other };
+  }
+
+  it('verifies with the right key, in the folder and in the zip', async () => {
+    const { dir, keys } = await signedPackage();
+    for (const target of ['pakiet', 'pakiet.zip']) {
+      const r = await sk(dir, ['ankieta', 'weryfikuj', target, '--public-key', `${keys}.pub`]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).toMatch(/Podpis prawidłowy/);
+    }
+    // without a trusted key the signature is not judged, and the tool says so
+    const hint = await sk(dir, ['ankieta', 'weryfikuj', 'pakiet']);
+    expect(hint.code).toBe(0);
+    expect(hint.out).toMatch(/Pakiet jest podpisany\. Podaj --public-key/);
+  });
+
+  it('a changed file fails the signature (exit 10), also in the zip', async () => {
+    const { dir, keys } = await signedPackage();
+    const file = join(dir, 'pakiet', 'PODSUMOWANIE.md');
+    writeFileSync(file, `${readFileSync(file, 'utf8')}\nDopisek.\n`);
+    const r = await sk(dir, ['ankieta', 'weryfikuj', 'pakiet', '--public-key', `${keys}.pub`]);
+    expect(r.code).toBe(10);
+    expect(r.out).toMatch(/PODSUMOWANIE\.md/);
+
+    const zipPath = join(dir, 'pakiet.zip');
+    const entries = qn.readZip(readFileSync(zipPath));
+    writeFileSync(
+      zipPath,
+      qn.writeZip(
+        entries.map((e) =>
+          e.name === 'ankieta.csv'
+            ? { name: e.name, data: Uint8Array.from(e.data, (b, i) => (i === 30 ? b ^ 1 : b)) }
+            : e,
+        ),
+      ),
+    );
+    const z = await sk(dir, ['ankieta', 'weryfikuj', 'pakiet.zip', '--public-key', `${keys}.pub`]);
+    expect(z.code).toBe(10);
+  });
+
+  it('a foreign key is refused (exit 14), and a wrong fingerprint too', async () => {
+    const { dir, keys, other } = await signedPackage();
+    const foreign = await sk(dir, [
+      'ankieta',
+      'weryfikuj',
+      'pakiet',
+      '--public-key',
+      `${other}.pub`,
+    ]);
+    expect(foreign.code).toBe(14);
+    const fp = /Odcisk[^\n]*\n\s+([^\n]+)\n/.exec(
+      (await sk(dir, ['report', 'keygen', '-o', join(temp(), 'trzeci')])).out,
+    )?.[1];
+    expect(fp).toBeDefined();
+    const wrong = await sk(dir, ['ankieta', 'weryfikuj', 'pakiet', '--fingerprint', fp ?? '']);
+    expect(wrong.code).toBe(14);
+    const right = await sk(dir, ['ankieta', 'weryfikuj', 'pakiet', '--public-key', `${keys}.pub`]);
+    expect(right.code).toBe(0);
+  });
+
+  it('an unsigned package still works, and a trusted key on it is an error', async () => {
+    const { dir, keys } = await signedPackage();
+    expect((await sk(dir, ['ankieta', 'pakiet', '-o', 'goly', '--date', '2026-06-01'])).code).toBe(
+      0,
+    );
+    expect((await sk(dir, ['ankieta', 'weryfikuj', 'goly'])).code).toBe(0);
+    expect(
+      (await sk(dir, ['ankieta', 'weryfikuj', 'goly', '--public-key', `${keys}.pub`])).code,
+    ).toBe(1);
+  });
+
+  it('a signed zip-only output is signed too, and a key inside the package folder is refused', async () => {
+    const { dir, keys } = await signedPackage();
+    expect(
+      (
+        await sk(dir, [
+          'ankieta',
+          'pakiet',
+          '-o',
+          'tylko.zip',
+          '--key',
+          keys,
+          '--date',
+          '2026-06-01',
+        ])
+      ).code,
+    ).toBe(0);
+    expect(
+      (await sk(dir, ['ankieta', 'weryfikuj', 'tylko.zip', '--public-key', `${keys}.pub`])).code,
+    ).toBe(0);
+    const inside = await sk(dir, [
+      'ankieta',
+      'pakiet',
+      '-o',
+      dirname(keys),
+      '--key',
+      keys,
+      '--date',
+      '2026-06-01',
+    ]);
+    expect(inside.code).toBe(2);
+    expect(inside.out).toMatch(/Klucz prywatny leży w folderze/);
   });
 });

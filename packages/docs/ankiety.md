@@ -190,6 +190,25 @@ Kod wyjścia 1, gdy coś się nie zgadza. Sam manifest ktoś mógłby podmienić
 wypisuje jego sumę: zapisz ją poza pakietem (w mailu do klienta) i podawaj w `--manifest-sha256`. Bez niej
 sprawdzenie wykrywa zmianę pliku, ale nie podmianę całego pakietu.
 
+### Podpis pakietu (opcjonalny)
+
+Sumy w manifeście wykrywają zmianę pliku, ale ktoś mógłby podmienić pliki razem z manifestem. Podpis Ed25519
+(ten sam mechanizm co [podpis raportu](podpis-raportu.md), bez sieci i bez dodatkowych pakietów) łączy pakiet
+z właścicielem klucza:
+
+```bash
+stonekeep report keygen -o ~/klucze/stonekeep-podpis           # raz; odcisk podaj klientowi innym kanałem
+stonekeep ankieta pakiet -o pakiet-dla-klienta --zip --key ~/klucze/stonekeep-podpis
+stonekeep ankieta weryfikuj pakiet.zip --public-key stonekeep-podpis.pub
+stonekeep ankieta weryfikuj pakiet.zip --fingerprint <odcisk>
+```
+
+Podpis obejmuje wszystkie pliki pakietu, także `MANIFEST.json`. Zmieniony plik daje kod wyjścia 10, brakujący 11,
+dodatkowy 12, zmieniony manifest 13, podpis cudzym kluczem 14, uszkodzony albo brakujący podpis 15. Bez klucza
+zaufanego `weryfikuj` sprawdza tylko sumy i mówi, że pakiet jest podpisany. Klucz prywatny w folderze pakietu
+jest odrzucany. Bez `--key` pakiet działa jak dotąd, bez podpisu. Podpis potwierdza pochodzenie i niezmienność
+plików, a nie prawdziwość odpowiedzi: te są decyzjami ludzi.
+
 ## Czego to nie robi
 
 - Nie ocenia, czy odpowiedź jest zgodna z prawem ani czy dowód wystarcza. Robi to człowiek.
