@@ -22,6 +22,9 @@ const say = (text) => process.stdout.write(`${text}\n`);
 const complain = (text) => process.stderr.write(`${text}\n`);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const url = process.env.DATABASE_URL;
+/** The tests name their databases so (see harness.ts); on a shared server give each run its own. */
+const prefix = (process.env.STONEKEEP_TEST_DB_PREFIX ?? 'stonekeep_test').replace(/\W/g, '_');
+const ours = new RegExp(`^${prefix}_\\d+_\\d+_\\d+$`);
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 if (url !== undefined) {
@@ -99,9 +102,6 @@ async function client() {
   await c.connect();
   return c;
 }
-/** The tests name their databases so (see harness.ts); on a shared server give each run its own. */
-const prefix = (process.env.STONEKEEP_TEST_DB_PREFIX ?? 'stonekeep_test').replace(/\W/g, '_');
-const ours = new RegExp(`^${prefix}_\\d+_\\d+_\\d+$`);
 async function databases() {
   const c = await client();
   const r = await c.query('SELECT datname FROM pg_database');
