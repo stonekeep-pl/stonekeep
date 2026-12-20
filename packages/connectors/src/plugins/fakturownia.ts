@@ -29,6 +29,7 @@ import {
   fullName,
   httpOptions,
   idList,
+  LETTERS_PL,
   open,
   restOf,
   whose,
@@ -452,7 +453,8 @@ class FakturowniaConnector implements SaasConnector {
         ),
       );
     else {
-      if (deleted > 0 || (cardsLeft === 0 && kept.length === 0))
+      const byNumber = identity.externalId !== undefined || identity.clientIds !== undefined;
+      if (deleted > 0 || (cardsLeft === 0 && kept.length === 0 && (cards.length > 0 || byNumber)))
         coverage.push(coverageOfFound('client_card', deleted, dryRun));
       if (cardsLeft > 0) coverage.push(open('client_card', 'still_there', cardsLeft));
       if (kept.length > 0) coverage.push(stays('client_card', kept.length));
@@ -467,7 +469,8 @@ class FakturowniaConnector implements SaasConnector {
       if (emptied > 0 || contactLeft === 0)
         coverage.push(coverageOfFound('client_contact', emptied, dryRun));
       if (contactLeft > 0) coverage.push(open('client_contact', 'still_there', contactLeft));
-      coverage.push(...restOf('other_client', found, dryRun));
+      if (cards.length > 0 || byNumber || found.others + found.decided > 0)
+        coverage.push(...restOf('other_client', found, dryRun, false));
       if (cards.length > 0)
         coverage.push(
           invoicesDiffer
@@ -489,7 +492,7 @@ class FakturowniaConnector implements SaasConnector {
       : found.undecided > 0
         ? `nie wiadomo, która karta klienta należy do tej osoby${whyPl(found)}; niczego nie zmieniono${decidedPl(found.decided)}`
         : cards.length === 0
-          ? `nie ma karty tej osoby w Fakturowni${decidedPl(found.decided)}`
+          ? `nie znaleziono karty tej osoby w Fakturowni; ${LETTERS_PL}${decidedPl(found.decided)}`
           : kept.length > 0
             ? `faktur nie zmieniamy ani nie usuwamy; karta klienta z fakturami też zostaje, ${dryRun ? 'znikną' : 'znikają'} z niej tylko dane kontaktowe`
             : undefined;

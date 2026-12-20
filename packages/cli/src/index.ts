@@ -220,6 +220,7 @@ Options (setup):
 Options (request-status):
       --decisions <file> Approved bases, manual confirmations and who does what, YAML
       --assign-to <role> Give the manual steps to this role; written into the decisions file. Needs --received
+      --due <date>       More than a month after the request only with --reason <why> --told-on <date the person was told>
       --received <date>  Day the request arrived; the steps are due within the month for the answer
       --due <date>       Another day for the steps
       --step <s:r>       Only this step, e.g. przelewy24:transaction (repeatable)
@@ -752,6 +753,8 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         'assign-to': { type: 'string' },
         step: { type: 'string', multiple: true },
         received: { type: 'string' },
+        reason: { type: 'string' },
+        'told-on': { type: 'string' },
         due: { type: 'string' },
         confirm: { type: 'string', multiple: true },
         'with-providers': { type: 'boolean', default: false },
@@ -970,6 +973,8 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           step: values.step,
           received: values.received,
           due: values.due,
+          reason: values.reason,
+          toldOn: values['told-on'],
           confirm: values.confirm,
           role: values.role,
           evidence: values.evidence?.join(', '),

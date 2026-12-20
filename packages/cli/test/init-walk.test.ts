@@ -1,6 +1,6 @@
 /** A new user does what `init` prints, one command after another, in a real repository. */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -167,6 +167,34 @@ describe('flows before and after the section', () => {
     const again = await run(dir, ['flows', '--init']);
     expect([again.code, again.err.includes('ma już odbiorców')]).toEqual([2, true]);
     expect(readFileSync(join(dir, 'stonekeep.config.json'), 'utf8')).toBe(config);
+  });
+});
+
+describe('--force', () => {
+  it('never loses what a person wrote: a copy stays beside the file, each time another one', async () => {
+    const dir = shop({});
+    await run(dir, ['init', '--ci', 'github']);
+    const file = (name: string): string => join(dir, name);
+    const mine =
+      '{ "exclude": ["stare/**"], "overrides": { "customers.email": { "ignore": true, "note": "Decyzja" } } }\n';
+    put(dir, 'stonekeep.config.json', mine);
+    const record = readFileSync(file('stonekeep.ropa.yaml'), 'utf8').replace(
+      'TODO: nazwa administratora',
+      'Sklep Maria',
+    );
+    put(dir, 'stonekeep.ropa.yaml', record);
+    const look = await run(dir, ['init', '--force', '--dry-run', '--ci', 'none']);
+    expect(look.out).toContain('stonekeep.config.json.kopia-1');
+    expect(existsSync(file('stonekeep.config.json.kopia-1'))).toBe(false);
+    const r = await run(dir, ['init', '--force', '--ci', 'none']);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('stonekeep.config.json.kopia-1');
+    expect(readFileSync(file('stonekeep.config.json.kopia-1'), 'utf8')).toBe(mine);
+    expect(readFileSync(file('stonekeep.ropa.yaml.kopia-1'), 'utf8')).toBe(record);
+    put(dir, 'stonekeep.config.json', mine.replace('stare', 'nowe'));
+    await run(dir, ['init', '--force', '--ci', 'none']);
+    expect(readFileSync(file('stonekeep.config.json.kopia-1'), 'utf8')).toBe(mine);
+    expect(readFileSync(file('stonekeep.config.json.kopia-2'), 'utf8')).toContain('nowe/**');
   });
 });
 
