@@ -395,6 +395,7 @@ function runScan(
   for (const a of result.ambiguous) io.stderr(`${printable(ambiguousText(a))}\n`);
   if (nothing) {
     for (const w of result.incomplete) io.stderr(`error: ${printable(w)}\n`);
+    io.stderr(openLines(result, flags.lang)); // a schema that was seen and is not read
     io.stderr(
       existsSync(config.datamapPath)
         ? 'The existing data map was left as it is.\n'

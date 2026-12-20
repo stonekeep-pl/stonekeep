@@ -14,7 +14,7 @@ import {
 } from './classifier.js';
 import { CONFIG_FILENAME, MIGRATION_BACKUP_FILENAME, type ResolvedConfig } from './config.js';
 import { errorMessage } from './errors.js';
-import { globToRegExp, listFiles } from './files.js';
+import { globToRegExp, leadsToSchema, listFiles } from './files.js';
 import {
   fieldFinder,
   identify,
@@ -215,8 +215,20 @@ export function collectSchemaFields(config: ResolvedConfig): {
   };
 
   let filesScanned = 0;
-  const files = listFiles(config.root, config.exclude, (dir, error) =>
-    incomplete.push(`Could not read directory ${dir}: ${errorMessage(error)}`),
+  const files = listFiles(
+    config.root,
+    config.exclude,
+    (dir, error) => incomplete.push(`Could not read directory ${dir}: ${errorMessage(error)}`),
+    {
+      onLink: (file) => {
+        if (leadsToSchema(config.root, file))
+          skipped({
+            file,
+            kind: 'link',
+            what: 'a link to a schema outside this folder, which Stonekeep does not follow. Scan where the schema is, or add it to the project',
+          });
+      },
+    },
   );
   for (const rel of files) {
     if (rel === datamapRel) continue;

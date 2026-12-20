@@ -3,7 +3,7 @@
  * the engineers. Both come from the comparison that `stonekeep pr` makes, so they cannot disagree.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   StonekeepError,
@@ -23,6 +23,7 @@ import {
 } from '@stonekeep/connectors';
 import { compareRevisions } from './changes.js';
 import { typed, unexpected } from './hint.js';
+import { projectName } from './project-name.js';
 import type { Io } from './index.js';
 
 const HELP = `stonekeep wydanie: raport dla klienta o danych osobowych w nowej wersji (alias: release)
@@ -119,7 +120,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
   }
   try {
     const day = today(io);
-    const { changes, review, proposed, checked } = await compareRevisions(io.cwd, {
+    const { config, changes, review, proposed, checked } = await compareRevisions(io.cwd, {
       base,
       today: day,
     });
@@ -128,7 +129,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
       commit ? commitDate(io.cwd, commit) : null;
     const { report, numbered } = buildReleaseReport({
       client,
-      project: values.project ?? proposed?.policy.project ?? basename(resolve(io.cwd)),
+      project: values.project ?? proposed?.policy.project ?? projectName(config, io),
       today: day,
       from: { label: base, on: on(review.base.commit) },
       to: {

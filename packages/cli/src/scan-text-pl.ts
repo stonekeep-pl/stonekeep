@@ -77,6 +77,8 @@ export const what: ScanTexts['what'] = ({ kind, name = '' }) => {
       return `typ „${name}”, którego nie definiuje żaden plik`;
     case 'deep':
       return `pola „${name}” zagnieżdżone zbyt głęboko lub zbyt liczne`;
+    case 'link':
+      return 'dowiązanie do schematu spoza tego folderu, za którym Stonekeep nie idzie. Uruchom skan tam, gdzie leży schemat, albo dodaj go do projektu';
     case 'change':
       return `zmiana tabeli „${name}”, której nie udało się zrozumieć`;
     case 'line':

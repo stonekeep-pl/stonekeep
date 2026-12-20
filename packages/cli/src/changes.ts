@@ -264,7 +264,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       if (!(error instanceof StonekeepError)) throw error;
       gaps.push(`Nie ustalono, które pliki zmieniono: ${reason(error)}`);
     }
-  const inBase = columnsOfBase(config, base, checked, touched);
+  const { inBase, tables } = schemaOfBase(config, base, checked, touched);
   const identityOf = new Map(checked.identities.map((f) => [f.id, f]));
   /** New, when the base had none of these columns. One of them is enough for a table to be old. */
   const since = (ids: readonly string[]): Pick<Unchecked, 'isNew' | 'unsure'> => {
@@ -352,6 +352,11 @@ export async function compareRevisions(root: string, options: CompareOptions): P
         ]
       : []),
   ];
+  if (unchecked.some((u) => u.isNew && (u.kind === 'field' || u.kind === 'table')))
+    for (const [was, is] of renamedTables(tables(), columnsByTable(checked.identities)))
+      notes.push(
+        `Wygląda na zmianę nazwy tabeli: ${was} → ${is}. Jej kolumny są dlatego na liście jako nowe.`,
+      );
   const code = await codeTransfers(config, base, head.map, scope, changed);
   const unread = unreadFiles(
     config,
@@ -506,31 +511,62 @@ function mapOfSchema(config: ResolvedConfig, base: BaseSnapshot): DataMap | unde
  * it is read alone, and a word in the text of a file does not say which table it belongs to. Undefined when
  * the base has something that was not read and that is not there today in the same way.
  */
-function columnsOfBase(
+function schemaOfBase(
   config: ResolvedConfig,
   base: BaseSnapshot,
   checked: CheckResult,
   /** Names of the changed files, before and now. Undefined: nobody knows which ones changed. */
   touched: readonly string[] | undefined,
-): (f: FieldIdentity) => boolean | undefined {
-  if (base.commit === undefined) return () => undefined;
-  if (touched?.some((f) => MAY_HOLD_SCHEMA.test(f)) === false) return () => true;
+): { inBase: (f: FieldIdentity) => boolean | undefined; tables: () => Tables } {
+  const none = (): Tables => new Map();
+  if (base.commit === undefined) return { inBase: () => undefined, tables: none };
+  if (touched?.some((f) => MAY_HOLD_SCHEMA.test(f)) === false)
+    return { inBase: () => true, tables: none };
   const unread = (r: Pick<CheckResult, 'incomplete' | 'notChecked'>): string[] => [
     ...r.incomplete,
     ...r.notChecked.map((n) => `${n.kind} ${n.file} ${n.what}`),
   ];
-  let read: { known: ReadonlySet<string>; whole: boolean } | undefined;
-  return (f) => {
-    read ??= readSchemaOf(config, base, base.scanRules, (earlier) => {
+  let kept: { known: ReadonlySet<string>; whole: boolean; tables: Tables } | undefined;
+  const read = () =>
+    (kept ??= readSchemaOf(config, base, base.scanRules, (earlier) => {
       const schema = collectSchemaFields(earlier);
       const today = new Set(unread(checked));
       return {
         known: new Set(schema.fields.map(identityKey)),
+        tables: columnsByTable(schema.fields),
         whole: unread(schema).every((line) => today.has(line)),
       };
-    });
-    return read.known.has(identityKey(f)) || (read.whole ? false : undefined);
+    }));
+  return {
+    inBase: (f) => read().known.has(identityKey(f)) || (read().whole ? false : undefined),
+    tables: () => read().tables,
   };
+}
+
+type Tables = ReadonlyMap<string, { name: string; columns: ReadonlySet<string> }>;
+function columnsByTable(fields: readonly Omit<FieldIdentity, 'id'>[]): Tables {
+  const tables = new Map<string, { name: string; columns: Set<string> }>();
+  for (const f of fields) {
+    const key = identityKey({ ...f, field: '' });
+    const table = tables.get(key) ?? { name: f.entity, columns: new Set<string>() };
+    tables.set(key, { ...table, columns: table.columns.add(f.field) });
+  }
+  return tables;
+}
+
+/** A table that is gone and one that came in the same change, with at least two thirds of the columns of both. */
+function renamedTables(before: Tables, now: Tables): [was: string, is: string][] {
+  const gone = [...before].filter(([key]) => !now.has(key)).map(([, t]) => t);
+  const came = [...now].filter(([key]) => !before.has(key)).map(([, t]) => t);
+  return gone.flatMap((was): [string, string][] => {
+    const alike = came.filter((is) => {
+      const same = [...was.columns].filter((c) => is.columns.has(c)).length;
+      return same >= 3 && same * 3 >= Math.max(was.columns.size, is.columns.size) * 2;
+    });
+    // two tables that are both alike: nobody can tell which one it became
+    const [is, ...more] = alike;
+    return is && more.length === 0 ? [[was.name, is.name]] : [];
+  });
 }
 
 function retentionState(text: string, file: string): RetentionState | undefined {

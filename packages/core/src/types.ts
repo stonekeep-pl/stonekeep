@@ -64,7 +64,8 @@ export interface NotChecked {
   /**
    * `form` a tool whose schemas are not read, `later` SQL that a function or a string runs, `view`
    * one whose columns cannot be told, `reference` a schema outside the files, `base` and `type` one
-   * that no file defines, `deep` too much nesting; the others are pieces nobody understood.
+   * that no file defines, `deep` too much nesting, `link` a link to a schema elsewhere; the others are
+   * pieces nobody understood.
    */
   kind:
     | 'form'
@@ -74,6 +75,7 @@ export interface NotChecked {
     | 'base'
     | 'type'
     | 'deep'
+    | 'link'
     | 'statement'
     | 'change'
     | 'line'
