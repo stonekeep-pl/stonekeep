@@ -40,9 +40,10 @@ const skrot = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex'
 
 /**
  * `projekt`: the shop as it is now (migracje/, stonekeep-datamap.json, stonekeep.connector.yaml).
+ * `dane`: SQL with values for columns that the seed does not know yet.
  * `zgoda(plan, nr)`: whoever has to agree to a plan before it is applied; it throws to refuse.
  */
-async function scenariusz({ work, stops, say, projekt, zgoda }) {
+async function scenariusz({ work, stops, say, projekt, dane, zgoda }) {
   const kroki = [];
   const krok = (co, kod) => {
     kroki.push({ co, kod });
@@ -58,6 +59,7 @@ async function scenariusz({ work, stops, say, projekt, zgoda }) {
   for (const f of readdirSync(migracje).sort())
     await db.exec(readFileSync(join(migracje, f), 'utf8'));
   await db.exec(readFileSync(join(PROJEKT, 'dane', 'seed.sql'), 'utf8'));
+  await db.exec(dane);
   const server = new PGLiteSocketServer({ db, port: 0, host: '127.0.0.1' });
   await server.start();
   stops.push(() => server.stop());
@@ -253,6 +255,11 @@ async function scenariusz({ work, stops, say, projekt, zgoda }) {
   );
   sprawdz(system(jeden, 'fakturownia').status === 'failed', 'Fakturownia się nie udała');
   sprawdz((await wiersze(1)).users === null, 'profil zniknął z bazy');
+  const zostaly = await db.query('SELECT json_agg(o) AS o FROM orders o WHERE o.id IN (1, 2)');
+  sprawdz(
+    zostaly.rows[0].o.length === 2 && !/Fikcyjna|000 191/.test(JSON.stringify(zostaly.rows)),
+    'zamówienia zostały, bez adresu i telefonu',
+  );
   sprawdz(platnosci.tokens('klient1').length === 0, 'zapisane karty zniknęły z PayU');
   sprawdz(!uslugi.contacts.some((c) => c.contactId === 'kA1'), 'kontakt zniknął z GetResponse');
   sprawdz(
@@ -421,13 +428,19 @@ async function scenariusz({ work, stops, say, projekt, zgoda }) {
 }
 
 /** The whole case into the new folder `out`. */
-export async function przeprowadz({ out, say, projekt = PROJEKT, zgoda = async () => undefined }) {
+export async function przeprowadz({
+  out,
+  say,
+  projekt = PROJEKT,
+  dane = '',
+  zgoda = async () => undefined,
+}) {
   if (existsSync(out) && readdirSync(out).length > 0)
     throw new Error(`Folder wyniku nie jest pusty, wybierz inny: ${out}`);
   const work = mkdtempSync(join(tmpdir(), 'wisla-dostawcy-'));
   const stops = [];
   try {
-    const wynik = await scenariusz({ work, stops, say, projekt, zgoda });
+    const wynik = await scenariusz({ work, stops, say, projekt, dane, zgoda });
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, 'wynik.json'), `${JSON.stringify(wynik, null, 2)}\n`);
     for (const f of [
@@ -438,7 +451,7 @@ export async function przeprowadz({ out, say, projekt = PROJEKT, zgoda = async (
       'ocena.json',
     ])
       cpSync(join(work, f), join(out, f));
-    say(`\nDrugi klient: bez zmian. Raporty i decyzje: ${out}`);
+    say(`\nDrugi klient sklepu: bez zmian. Raporty i decyzje: ${out}`);
     return wynik;
   } finally {
     for (const stop of stops.reverse()) await Promise.resolve(stop()).catch(() => undefined);

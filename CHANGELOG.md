@@ -200,6 +200,9 @@
 
 ### New
 
+- **Example `examples/sklep-wisla/przebieg.mjs`**: two clients of one agency, from a change of the schema in the
+  GitHub and GitLab files to a closed request and a signed report. The CI scripts run in the local bash; no
+  machine of GitHub or GitLab takes part, and the output says so.
 - **`stonekeep panel plik` and `stonekeep panel odpowiedzi`**: one file for the agency panel (a case, a release
   or a questionnaire; the reports byte for byte, signed with `--key`) and the decisions of the IOD back from it.
   Nothing is sent. A file that holds an e-mail address, a long number or a value from `--osoba` is refused.

@@ -1,0 +1,25 @@
+- id: ZAM-TELEFON
+  group: order
+  kind: maximum
+  purpose: Telefon odbiorcy paczki do roku od dostawy (przykład, okres wymyślony)
+  scope:
+    table: orders
+    columns: [telefon_odbiorcy]
+  start:
+    pick: latest
+    events:
+      - event: goods_delivered
+        column: orders.created_at
+        required: true
+  period:
+    years: 1
+    endsAt: exact
+  source:
+    title: PRZYKLAD - decyzja IOD w sprawie wydania B
+    url: https://example.invalid/uzupelnij
+    version: uzupełnij wersję tekstu
+    readOn: 2026-12-01
+  confirmation:
+    status: example
+  reviewBy: 2099-12-31
+  owner: zespół zamówień (przykład)

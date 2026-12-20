@@ -21,7 +21,7 @@ describe('scenariusz.mjs', () => {
   it('one command takes the case from a wrong key to the last confirmation', async () => {
     const out = join(dir, 'wynik');
     const { stdout } = await promisify(execFile)(process.execPath, [SCENARIUSZ, '--out', out]);
-    assert.match(stdout, /Drugi klient: bez zmian/);
+    assert.match(stdout, /Drugi klient sklepu: bez zmian/);
     const wynik = JSON.parse(readFileSync(join(out, 'wynik.json'), 'utf8'));
     assert.deepEqual(
       wynik.kroki.map((k) => k.kod),

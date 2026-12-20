@@ -73,6 +73,29 @@ i zamyka ją dopiero po ostatnim potwierdzeniu. Na końcu porównuje drugiego kl
 
 Folder wyniku zawiera `wynik.json`, trzy raporty i `decyzje.yaml`, bez danych osobowych. Trwa około minuty.
 
+## Dwaj klienci, od zmiany schematu do raportu
+
+```bash
+pnpm install && pnpm build
+node examples/sklep-wisla/przebieg.mjs --out wynik
+node examples/sklep-wisla/przebieg.mjs --reset --out wynik
+```
+
+Jedno polecenie, około dwóch minut: Sklep Wisła (GitHub Actions) i Księgarnia Fala (GitLab CI), oba z klientem numer 1.
+
+1. Zmiana schematu przechodzi przez pliki CI obu klientów i zostaje zatrzymana.
+2. IOD sklepu odpowiada, a programista stosuje się do decyzji. IOD księgarni jeszcze nie odpowiedział, więc jej zmiana czeka.
+3. Nowe pole trafia do mapy danych i do informacji dla osób, razem z okresem przechowywania.
+4. Ankieta od kontrahenta: odpowiedź bez dowodu jest odrzucona.
+5. Wniosek o usunięcie z odmową usługi i wznowieniem (opisany wyżej), potem podpisany raport.
+6. Na końcu program szuka w plikach każdego klienta słów, które należą do drugiego.
+
+Najpierw sprawdza wersje Node i gita, bash, zbudowane pakiety, port i wolne miejsce, i wymienia wszystko, czego brakuje.
+`--reset` usuwa tylko folder ze znakiem, który program sam w nim zapisał, i odmawia, gdy ktoś dołożył tam swój plik.
+
+**Maszyny GitHuba i GitLaba nie biorą udziału.** Skrypty z plików CI działają w bashu tego komputera, a `npx` uruchamia
+zbudowane tu CLI. Decyzje IOD podaje sam przykład.
+
 ## Czego przykład nie dowodzi
 
 - Że PayU, Przelewy24, GetResponse lub Fakturownia odpowiedzą tak samo jak atrapy.
