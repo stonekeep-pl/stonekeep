@@ -135,32 +135,50 @@ export function reviewChanges(
 // ---------------------------------------------------------------------------
 // Map
 
-/** How the head calls a field of the base. Undefined: the names cannot differ. */
-export function nameIn(
+/** The fields of the head that a name of the base can mean. Undefined: the names cannot differ. */
+export function fieldsNamed(
   head: ReviewSnapshot,
   base: ReviewSnapshot,
-): ((id: string) => string) | undefined {
+): ((id: string) => DataMapField[]) | undefined {
   if (base.map.version !== 1 || head.map.version !== 2) return undefined;
-  const find = fieldFinder([...head.map.fields, ...(head.hidden ?? []).map((h) => h.field)]);
-  return (id) => {
-    const [f, ...more] = find(id);
-    return f && more.length === 0 ? f.id : id;
-  };
+  return fieldFinder([...head.map.fields, ...(head.hidden ?? []).map((h) => h.field)]);
 }
 
 /**
  * `users.email` in an old map and `auth.users.email` in the new one are the same field, as long as
  * the old name fits no other field. Otherwise a migration would look like a new field.
+ *
+ * An old entry that fits several fields says nothing about any of them, so it is left out and noted:
+ * all of them are new. Kept, it would be one more field, with its own paths and its own "removed".
  */
 export function withNamesOf<T extends ReviewSnapshot>(head: ReviewSnapshot, base: T): T {
-  const renamed = nameIn(head, base);
-  if (!renamed) return base;
+  const find = fieldsNamed(head, base);
+  if (!find) return base;
+  const unclear = (id: string): boolean => find(id).length > 1;
+  const renamed = (id: string): string => (unclear(id) ? id : (find(id)[0]?.id ?? id));
   const keys = <T>(of: Readonly<Record<string, T>>): Record<string, T> =>
     Object.fromEntries(Object.entries(of).map(([id, value]) => [renamed(id), value]));
-  const { map, policy, connectorRecipients } = base;
+  const { map, policy, connectorRecipients, notes = [] } = base;
+  const left = map.fields.map((f) => f.id).filter(unclear);
   return {
     ...base,
-    map: { ...map, fields: map.fields.map((f) => ({ ...f, id: renamed(f.id) })) },
+    map: {
+      ...map,
+      fields: map.fields
+        .filter((f) => !unclear(f.id))
+        .map((f) => {
+          const now = find(f.id)[0];
+          if (!now) return f;
+          const { id, schema, dataSource } = now;
+          // the whole identity: with the id alone it would count as a second field of that name
+          return {
+            ...f,
+            id,
+            ...(schema !== undefined && { schema }),
+            ...(dataSource !== undefined && { dataSource }),
+          };
+        }),
+    },
     ...(policy && {
       policy: {
         ...policy,
@@ -168,7 +186,12 @@ export function withNamesOf<T extends ReviewSnapshot>(head: ReviewSnapshot, base
         exceptions: policy.exceptions.map((e) => ({ ...e, field: renamed(e.field) })),
       },
     }),
-    ...(connectorRecipients && { connectorRecipients: keys(connectorRecipients) }),
+    ...(connectorRecipients && {
+      connectorRecipients: keys(
+        Object.fromEntries(Object.entries(connectorRecipients).filter(([id]) => !unclear(id))),
+      ),
+    }),
+    ...(left.length > 0 && { notes: [...notes, { code: 'base-name-unclear', items: left }] }),
   };
 }
 

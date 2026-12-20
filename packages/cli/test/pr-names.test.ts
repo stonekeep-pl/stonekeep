@@ -247,6 +247,81 @@ describe('stonekeep migracja and the files of the client', () => {
     ]);
   });
 
+  /** The table of the same name comes in the same change as the new recipient. */
+  const second = async (rules = RULES) => {
+    const p = project({ 'stonekeep.change-policy.yaml': rules });
+    await p.run('migracja', '--apply');
+    p.write('db/2.sql', 'CREATE TABLE app.users (id int, telefon text);\n');
+    await p.run('scan');
+    p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, { tel: user.telefon });\n'));
+    p.commit();
+    return p;
+  };
+  const allowed = (name: string) => `${RULES}  - rule: bez-sms
+    field: ${name}
+    recipient: sms
+    owner: IOD
+    reason: klient zgodził się na piśmie
+    expiresOn: 2099-01-31
+`;
+
+  it('an old name that fits two tables is told, and is no removed field', async () => {
+    const r = await (await second()).pr();
+    expect(r.items.map((i) => i.fieldId)).not.toContain('users.telefon');
+    expect(r.items.filter((i) => i.recipient === 'kurier')).toEqual([]);
+    expect(r.notes.join('\n')).toContain('pasują dziś do kilku pól: users.telefon');
+  });
+
+  it('an exception for one of the two tables leaves the other one stopped', async () => {
+    const r = await (await second(allowed('auth.users.telefon'))).pr();
+    const sms = r.items.filter((i) => i.recipient === 'sms');
+    expect(sms.filter((i) => i.decision === 'block').map((i) => i.fieldId)).toEqual([
+      'app.users.telefon',
+    ]);
+    expect(sms).toHaveLength(2);
+  });
+
+  it('an exception with the old name works as long as there is one table', async () => {
+    const p = project({ 'stonekeep.change-policy.yaml': allowed('users.telefon') });
+    await p.run('scan');
+    p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, { tel: user.telefon });\n'));
+    p.commit();
+    const r = await p.pr();
+    const sms = r.items.filter((i) => i.recipient === 'sms');
+    expect(sms.map((i) => `${i.decision} ${i.fieldId}`)).toEqual(['show auth.users.telefon']);
+    expect(r.notes.join('\n')).not.toContain('pasuje do kilku pól');
+  });
+
+  it('the report counts each path once, and a decision keeps its key', async () => {
+    const about = async (p: ReturnType<typeof project>) => {
+      const r = await p.run('wydanie', '--base', 'main', '--client', 'Sklep Wisła', '-o', 'raport');
+      const file = join(p.dir, 'raport', 'raport-wydania.json');
+      if (!existsSync(file)) throw new Error(r.err);
+      const { entries } = JSON.parse(readFileSync(file, 'utf8')) as ReleaseReport;
+      expect(entries.map((e) => e.what).join()).not.toContain('już nie przechowuje');
+      return entries.filter((e) => e.to === 'sms');
+    };
+    const two = await about(await second());
+    expect(two.map((e) => [e.about, e.state])).toEqual([
+      ['telefon (users, część app)', 'stopped'],
+      ['telefon (users, część auth)', 'stopped'],
+    ]);
+    // the same two keys after somebody decided about one of them
+    const decided = await about(await second(allowed('auth.users.telefon')));
+    expect(decided.map((e) => e.key).sort()).toEqual(two.map((e) => e.key).sort());
+    expect(decided.filter((e) => e.state === 'stopped').map((e) => e.about)).toEqual([
+      'telefon (users, część app)',
+    ]);
+    // and the key of the first table is the one it has alone
+    const one = project();
+    await one.run('migracja', '--apply');
+    one.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, { tel: user.telefon });\n'));
+    one.commit();
+    expect((await about(one)).map((e) => [e.about, e.key])).toEqual([
+      ['telefon (users)', two[1]?.key],
+    ]);
+  });
+
   it('leaves an unclear name open and says what it does until then', async () => {
     const p = project({
       'db/2.sql': APP.replace('email text', 'email text, telefon text'),

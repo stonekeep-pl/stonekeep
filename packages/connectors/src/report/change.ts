@@ -300,6 +300,7 @@ function gapOf(note: ReviewNote): string[] {
       return [`Plik z decyzjami leży w złym miejscu i nie został odczytany: ${items}`];
     case 'base-is-head': // in the scope, where it stands beside "nothing has changed"
     case 'map-category-differs':
+    case 'base-name-unclear': // nothing is missing: the fields are in the report, as new ones
     case 'base-map-moved':
     case 'base-rules-adopted':
     case 'rules-newer':

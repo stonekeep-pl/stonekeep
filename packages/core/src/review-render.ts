@@ -224,6 +224,8 @@ function noteText(
       );
     case 'base-rules-adopted':
       return `Projekt przeniesiono, a w wersji bazowej są też inne polityki: ${items}. Nie ma pewności, która go dotyczyła, więc obowiązują także ich reguły blokujące.`;
+    case 'base-name-unclear':
+      return `Nazwy z wcześniejszej mapy pasują dziś do kilku pól: ${items}. Nie wiadomo, o które chodziło, więc wszystkie te pola są pokazane jako nowe.`;
     case 'policy-misplaced':
       return `Plik ${items} nie jest czytany. Przenieś go do katalogu projektu, obok stonekeep.config.json.`;
     case 'rules-newer':

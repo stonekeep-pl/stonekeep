@@ -13,7 +13,7 @@
  */
 import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
 import { fieldFinder } from '../identity.js';
-import { nameIn, withNamesOf } from '../map-diff.js';
+import { fieldsNamed, withNamesOf } from '../map-diff.js';
 import { compareStrings } from '../text.js';
 import type { DataMapField, Location } from '../types.js';
 import { fileSubject } from './policy-file.js';
@@ -100,13 +100,16 @@ export const CHANGE_REVIEW_POLICY_FILE = 'stonekeep.change-policy.yaml';
 export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   const { head, accepted, proposed, today } = input;
   // The base may be from before the names had a schema. One name for one field, in all of it.
-  const renamed0 = nameIn(head.snapshot, input.base.snapshot);
-  const base: ChangeSide = renamed0
+  const named = fieldsNamed(head.snapshot, input.base.snapshot);
+  const base: ChangeSide = named
     ? {
         ...input.base,
         snapshot: withNamesOf(head.snapshot, input.base.snapshot),
         transfers: merge(
-          unmerge(input.base.transfers).map((t) => ({ ...t, fieldId: renamed0(t.fieldId) })),
+          unmerge(input.base.transfers).flatMap((t) => {
+            const [f, ...more] = named(t.fieldId);
+            return more.length > 0 ? [] : [{ ...t, fieldId: f?.id ?? t.fieldId }];
+          }),
         ),
       }
     : input.base;

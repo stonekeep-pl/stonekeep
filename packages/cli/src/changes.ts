@@ -42,6 +42,7 @@ import {
   policyRef,
   readDataMap,
   readFileAt,
+  reviewMessage,
   reviewRevisions,
   transfersFromFlows,
   transfersFromSchema,
@@ -178,6 +179,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       );
     if (n.code === 'base-unreadable')
       gaps.push(`W wersji bazowej uszkodzone są pliki: ${n.items.join(', ')}`);
+    if (n.code === 'base-name-unclear') notes.push(reviewMessage(n));
   }
   if (!base.baseMapFound && !gaps.some((g) => g.startsWith('Nie wiadomo, z którą')))
     notes.push('Wersja bazowa nie miała mapy danych, więc wszystkie pola są nowe.');

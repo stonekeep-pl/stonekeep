@@ -9,6 +9,7 @@ import {
   reviewRevisions,
   transfersFromFlows,
   transfersFromSchema,
+  withNamesOf,
   type ChangeReview,
   type DataMapField,
   type FlowFinding,
@@ -200,6 +201,33 @@ describe('a base from before the full names', () => {
       },
     );
     expect(brief(r)).toEqual(['show new-recipient auth.users.email (new-recipient)']);
+  });
+  it('takes over the whole identity, so an old exception still means one field', () => {
+    const r = compare(
+      { fields: [before] },
+      { fields: [AUTH], transfers: path('auth.users.email') },
+      rules(ban('fields: [users.email]') + exempt('users.email')),
+    );
+    expect(brief(r)).toEqual(['show new-recipient auth.users.email (zakaz)']);
+    expect(r.notes).toEqual([]);
+  });
+  it('an old name that fits two fields decides about none, and nothing of it was removed', () => {
+    const [a, b] = [snap({ fields: [before], answers: answers('users.email') }), snap(both)];
+    const named = withNamesOf(b, { ...a, connectorRecipients: { 'users.email': ['sms'] } });
+    expect([named.map.fields, named.connectorRecipients]).toEqual([[], {}]);
+    expect(named.notes).toEqual([{ code: 'base-name-unclear', items: ['users.email'] }]);
+    // saying it twice would not make it truer
+    expect(withNamesOf(b, named)).toEqual(named);
+    const r = compare(
+      { fields: [before], answers: answers('users.email'), transfers: path('users.email') },
+      { ...both, transfers: [...path('auth.users.email'), ...path('app.users.email')] },
+    );
+    expect(r.items.map((i) => `${i.kind} ${i.fieldId}`).sort()).toEqual([
+      'new-field app.users.email',
+      'new-field auth.users.email',
+      'new-recipient app.users.email',
+      'new-recipient auth.users.email',
+    ]);
   });
 });
 
