@@ -10,7 +10,7 @@ import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys } from './her-keys.js';
 import { namesSomebody, namesTable, bareName, personKeys } from './key-names.js';
-import { herPattern } from './own-values.js';
+import { herPattern, holdsHers, type Hers } from './own-values.js';
 import { withinTime } from './short-reads.js';
 import { pointers } from './links.js';
 import type { PiiColumn } from './pii.js';
@@ -249,7 +249,7 @@ export interface Guesses {
   /** Columns that were really read, by table. */
   searched: ReadonlyMap<string, ReadonlySet<string>>;
   /** The pattern for her values, read before anything is changed. */
-  pattern: string | undefined;
+  pattern: Hers | undefined;
   /** Values of her rows that are the shop's own, and were not looked for. */
   shared: { table: string; column: string; values: number }[];
   /**
@@ -319,11 +319,8 @@ export async function guessedColumns(
     params.push(short);
     return `btrim(${q(column)}::text) = ANY ($${params.length}::text[])`;
   };
-  const isHers = (column: string, params: unknown[]): string => {
-    if (pattern === undefined) return 'false';
-    params.push(pattern);
-    return `lower(${asText(q(column))}) ~ $${params.length}::text`;
-  };
+  const isHers = (column: string, params: unknown[]): string =>
+    pattern === undefined ? 'false' : holdsHers(pattern, params)(q(column));
   const found: Guess[] = [];
   const searched = new Map<string, Set<string>>();
   const notSearched: Guesses['notSearched'] = left.map(({ table, column, more }) => ({

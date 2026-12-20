@@ -71,12 +71,59 @@ export function patternOf(
     : undefined;
 }
 
+/**
+ * A cheap look before the long pattern, for `LIKE`. It is true wherever the pattern matches: between the
+ * parts of an address and between the digits of a number anything may stand, but the parts and the digits
+ * themselves are always there, in this order. So it only spares rows where the pattern has no chance.
+ * Whoever changes `patternOf` changes this too; the test makes its texts out of the pattern itself.
+ */
+export function likeOf(kind: 'mail' | 'phone' | 'number' | 'text', value: string): string {
+  const v = value.trim().toLowerCase();
+  const digits = v.replace(/\D/g, '');
+  const parts =
+    kind === 'mail'
+      ? v.split(/[@+]/)
+      : kind === 'phone'
+        ? digits.slice(-9).split('')
+        : /^[\d\s.()/-]+$/.test(v)
+          ? digits.split('')
+          : kind === 'number'
+            ? // Compared without its separators as well, and a Greek letter may get another small form then.
+              // Leaving such letters out only lets more rows through.
+              v.replace(/[^\u0020-\u007e]/g, '').split('')
+            : [v];
+  return `%${parts
+    .filter((p) => p !== '')
+    .map((p) => p.replace(/[\\%_]/g, '\\$&'))
+    .join('%')}%`;
+}
+
+/** All values that point at her alone, as one question to a text. */
+export interface Hers {
+  pattern: string;
+  like: string[];
+}
+
+/**
+ * The condition for a text of PostgreSQL; its two values are added to `params` once. `CASE` and not `AND`:
+ * the server sorts the parts of an `AND` by what it thinks they cost, and it takes the long pattern for as
+ * cheap as any other comparison.
+ */
+export function holdsHers(hers: Hers, params: unknown[]): (column: string) => string {
+  params.push(hers.like, hers.pattern);
+  const [like, pattern] = [params.length - 1, params.length];
+  return (column) => {
+    const text = `lower(${asText(column)})`;
+    return `CASE WHEN ${text} LIKE ANY ($${like}::text[]) THEN ${text} ~ $${pattern}::text ELSE false END`;
+  };
+}
+
 /** So many different addresses and phones of her orders are looked for. What is left is said. */
 export const MOST = 20;
 
 export interface HerValues {
   /** One pattern for all her values, or undefined when nothing identifies her alone. */
-  pattern: string | undefined;
+  pattern: Hers | undefined;
   /** Columns of her rows with more values than were looked for. */
   left: { table: string; column: string; more: number }[];
   /** Values in her rows that several other people have too: the shop's own. Not looked for. */
@@ -108,19 +155,28 @@ async function valuesOfHerRows(
   ids: RowIds,
   own: ReadonlyMap<string, ReadonlySet<RowId>>,
   subject: string,
-): Promise<{ patterns: string[]; left: HerValues['left']; shared: HerValues['shared'] }> {
+): Promise<{
+  patterns: Map<string, string>;
+  left: HerValues['left'];
+  shared: HerValues['shared'];
+}> {
   const { table: person, key } = config.subject;
   const same = (kind: 'mail' | 'phone', x: string): string =>
     kind === 'mail'
       ? `lower(btrim(${asText(x)}))`
       : `right(regexp_replace(${asText(x)}, '\\D', '', 'g'), 9)`;
+  /** The same, but the costly part only for texts that can hold one of the numbers in `$param`. */
+  const near = (kind: 'mail' | 'phone', x: string, param: number): string =>
+    kind === 'mail'
+      ? same(kind, x)
+      : `CASE WHEN ${asText(x)} LIKE ANY ($${param}::text[]) THEN ${same(kind, x)} END`;
   const isText = (udtName: string): boolean => /^(?:text|varchar|bpchar|citext)$/.test(udtName);
   const textsOf = (table: string): string[] =>
     (catalog.tables.get(table)?.columns ?? []).filter((c) => isText(c.udtName)).map((c) => c.name);
   const known = new Set<string>();
   /** Her own address and phone come first and do not count. */
   let counted = 0;
-  const patterns: string[] = [];
+  const patterns = new Map<string, string>();
   const left: HerValues['left'] = [];
   const shared: HerValues['shared'] = [];
   const tables = [...own].sort(([a], [b]) =>
@@ -147,16 +203,17 @@ async function valuesOfHerRows(
       for (const kind of ['mail', 'phone'] as const) {
         const these = [...fresh].filter(([, f]) => f.kind === kind).map(([n]) => n);
         if (these.length === 0) continue;
+        const digits = kind === 'phone' ? [these.map((v) => likeOf(kind, v))] : [];
         // Somebody else in the table of people has it.
         const people = await client.query<{ v: string }>(
           `SELECT DISTINCT x.v FROM ${qt(catalog.schema, person)} o
              CROSS JOIN LATERAL (VALUES ${
                textsOf(person)
-                 .map((c) => `(${same(kind, `o.${q(c)}`)})`)
-                 .join(', ') || "('')"
+                 .map((c) => `(${near(kind, `o.${q(c)}`, 3)})`)
+                 .join(', ') || `(${near(kind, "''", 3)})`
              }) x (v)
             WHERE o.${q(key)} IS DISTINCT FROM $1 AND x.v = ANY ($2::text[])`,
-          [subject, these],
+          [subject, these, ...digits],
         );
         for (const { v } of people.rows) fresh.delete(v);
         const rest = these.filter((n) => fresh.has(n));
@@ -164,11 +221,11 @@ async function valuesOfHerRows(
         const [owner] = owners;
         if (owner === undefined || rest.length === 0) continue;
         const keys = owner.columns.map((c) => q(c)).join(', ');
-        const others: unknown[] = [rest];
+        const others: unknown[] = [rest, ...digits];
         const mine = ids.among(table, rows, others);
         const many = await client.query<{ v: string }>(
           `SELECT ${same(kind, q(column))} AS v FROM ${at}
-            WHERE ${same(kind, q(column))} = ANY ($1::text[]) AND NOT ${mine}
+            WHERE ${near(kind, q(column), 2)} = ANY ($1::text[]) AND NOT ${mine}
             GROUP BY 1 HAVING count(DISTINCT (${keys})) >= 2`,
           others,
         );
@@ -186,7 +243,7 @@ async function valuesOfHerRows(
         }
         if (table !== person) counted++;
         known.add(n);
-        patterns.push(pattern);
+        patterns.set(pattern, likeOf(kind, value));
       }
       if (more > 0) left.push({ table, column, more });
       if (shop > 0) shared.push({ table, column, values: shop });
@@ -217,7 +274,7 @@ export async function herPattern(
       return NUMBER_RULE.test(rule) ? [{ name, kind: 'number' }] : [];
     },
   );
-  const patterns = new Set<string>();
+  const patterns = new Map<string, string>();
   for (const { name, kind } of look) {
     // Compared as it is looked for: two spellings of one phone are one phone.
     const same = (alias: string): string =>
@@ -226,26 +283,38 @@ export async function herPattern(
         : kind === 'number'
           ? `lower(regexp_replace(${asText(`${alias}.${q(name)}`)}, '[ .()/-]', '', 'g'))`
           : `lower(btrim(${asText(`${alias}.${q(name)}`)}))`;
-    const r = await client.query<{ v: string | null; n: string }>(
-      `SELECT DISTINCT p.${q(name)}::text AS v, (SELECT count(*) FROM ${at} o WHERE ${same('o')} = ${same('p')} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
-         FROM ${at} p WHERE p.${q(key)} = $1`,
+    const r = await client.query<{ v: string | null; s: string | null }>(
+      `SELECT DISTINCT p.${q(name)}::text AS v, ${same('p')} AS s FROM ${at} p WHERE p.${q(key)} = $1`,
       [subject],
     );
-    for (const { v, n } of r.rows) {
-      const pattern = v === null || n !== '0' ? undefined : patternOf(kind, v);
-      if (pattern !== undefined) patterns.add(pattern);
+    for (const { v, s } of r.rows) {
+      const pattern = v === null || s === null ? undefined : patternOf(kind, v);
+      if (v === null || s === null || pattern === undefined) continue;
+      // Somebody else has it too: then it points at nobody. One such row is enough.
+      const is =
+        kind === 'mail'
+          ? `${same('o')} = $2::text`
+          : `CASE WHEN lower(${asText(`o.${q(name)}`)}) LIKE $3::text THEN ${same('o')} = $2::text ELSE false END`;
+      const other = await client.query(
+        `SELECT 1 FROM ${at} o WHERE ${is} AND o.${q(key)} IS DISTINCT FROM $1 LIMIT 1`,
+        [subject, s, ...(kind === 'mail' ? [] : [likeOf(kind, s)])],
+      );
+      if (other.rowCount === 0) patterns.set(pattern, likeOf(kind, v));
     }
   }
   for (const k of await herKeys(client, catalog, config, subject)) {
     const pattern = patternOf('text', k.value);
-    if (pattern !== undefined) patterns.add(pattern);
+    if (pattern !== undefined) patterns.set(pattern, likeOf('text', k.value));
   }
   const more = mine
     ? await valuesOfHerRows(client, catalog, config, mine.ids, mine.own, subject)
-    : { patterns: [], left: [], shared: [] };
-  for (const pattern of more.patterns) patterns.add(pattern);
+    : { patterns: new Map<string, string>(), left: [], shared: [] };
+  for (const [pattern, like] of more.patterns) patterns.set(pattern, like);
   return {
-    pattern: patterns.size > 0 ? [...patterns].join('|') : undefined,
+    pattern:
+      patterns.size > 0
+        ? { pattern: [...patterns.keys()].join('|'), like: [...new Set(patterns.values())] }
+        : undefined,
     left: more.left,
     shared: more.shared,
   };

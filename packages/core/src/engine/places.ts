@@ -245,13 +245,14 @@ export async function lookInPlaces(
         params,
       );
       const hits = new Set(r.rows.map((x) => x.k));
-      if (telling.includes(column)) {
+      if (telling.includes(column) && kind === 'guess') wider.add(column);
+      else if (telling.includes(column)) {
         const more: unknown[] = [];
         const inside = await client.query<{ k: string }>(
           `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${guesses.match(column, more, riddles.includes(column))}`,
           more,
         );
-        if (kind === 'guess' || inside.rows.some((x) => !hits.has(x.k))) wider.add(column);
+        if (inside.rows.some((x) => !hits.has(x.k))) wider.add(column);
         for (const x of inside.rows) hits.add(x.k);
       }
       const rows = [...hits].filter((k) => planned?.has(k) !== true);
