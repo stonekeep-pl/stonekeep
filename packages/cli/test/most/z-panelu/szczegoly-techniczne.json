@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "kind": "release-details",
+  "clientReport": "8d8ed48509fffc78789140506ceed83e0ab57a3431b4fea5bc7738c8729dc3a7",
+  "commit": "59e38f66100c26452888437115580e34094b575f",
+  "dirty": false,
+  "tool": {
+    "name": "@stonekeep/core",
+    "version": "0.9.0"
+  },
+  "entries": [
+    {
+      "no": "Z1",
+      "kind": "new-ai-transfer",
+      "origin": "code",
+      "fieldId": "orders.telefon_odbiorcy",
+      "category": "contact",
+      "sink": "external",
+      "ai": true,
+      "recipient": "Asystent Fala",
+      "location": {
+        "file": "src/pomoc.ts",
+        "line": 8
+      },
+      "after": "Asystent Fala",
+      "certain": true,
+      "id": "[\"new-ai-transfer\",\"transfer\",\"orders.telefon_odbiorcy\",\"external\",\"asystent fala\",\"\",\"Asystent Fala\"]",
+      "decision": "block",
+      "because": "kontakt-nie-do-ai",
+      "accepted": {
+        "decision": "block",
+        "because": "kontakt-nie-do-ai"
+      },
+      "proposed": {
+        "decision": "block",
+        "because": "kontakt-nie-do-ai"
+      }
+    },
+    {
+      "no": "Z2",
+      "kind": "new-field",
+      "origin": "schema",
+      "fieldId": "orders.telefon_odbiorcy",
+      "category": "contact",
+      "location": {
+        "file": "migracje/002_wydanie_b.sql",
+        "line": 3
+      },
+      "recognised": "w nazwie jest „telefon”",
+      "id": "[\"new-field\",\"schema\",\"orders.telefon_odbiorcy\",\"\",\"\",\"\",\"\"]",
+      "decision": "review",
+      "because": "new-field",
+      "accepted": {
+        "decision": "review",
+        "because": "new-field"
+      },
+      "proposed": {
+        "decision": "review",
+        "because": "new-field"
+      }
+    },
+    {
+      "no": "Z3",
+      "kind": "new-path",
+      "origin": "code",
+      "fieldId": "orders.telefon_odbiorcy",
+      "category": "contact",
+      "sink": "log",
+      "location": {
+        "file": "src/pomoc.ts",
+        "line": 7
+      },
+      "certain": true,
+      "id": "[\"new-path\",\"transfer\",\"orders.telefon_odbiorcy\",\"log\",\"\",\"\",\"\"]",
+      "decision": "review",
+      "because": "new-path",
+      "accepted": {
+        "decision": "review",
+        "because": "new-path"
+      },
+      "proposed": {
+        "decision": "review",
+        "because": "new-path"
+      }
+    },
+    {
+      "no": "Z4",
+      "kind": "new-field",
+      "origin": "schema",
+      "fieldId": "users.pesel",
+      "category": "government_id",
+      "location": {
+        "file": "migracje/002_wydanie_b.sql",
+        "line": 2
+      },
+      "recognised": "w nazwie jest „pesel”",
+      "id": "[\"new-field\",\"schema\",\"users.pesel\",\"\",\"\",\"\",\"\"]",
+      "decision": "review",
+      "because": "new-field",
+      "accepted": {
+        "decision": "review",
+        "because": "new-field"
+      },
+      "proposed": {
+        "decision": "review",
+        "because": "new-field"
+      }
+    }
+  ],
+  "review": {
+    "version": 1,
+    "kind": "change-review",
+    "ok": false,
+    "decision": "block",
+    "complete": true,
+    "gaps": [],
+    "comparedWith": {
+      "label": "origin/main",
+      "commit": "9fbc908943d52c09901a8130a13a4f2ab8d51c0d"
+    },
+    "scope": {
+      "organization": "sklep-wisla",
+      "project": "sklep-internetowy"
+    },
+    "items": [
+      {
+        "kind": "new-ai-transfer",
+        "origin": "code",
+        "fieldId": "orders.telefon_odbiorcy",
+        "category": "contact",
+        "sink": "external",
+        "ai": true,
+        "recipient": "Asystent Fala",
+        "location": {
+          "file": "src/pomoc.ts",
+          "line": 8
+        },
+        "after": "Asystent Fala",
+        "certain": true,
+        "id": "[\"new-ai-transfer\",\"transfer\",\"orders.telefon_odbiorcy\",\"external\",\"asystent fala\",\"\",\"Asystent Fala\"]",
+        "decision": "block",
+        "because": "kontakt-nie-do-ai",
+        "accepted": {
+          "decision": "block",
+          "because": "kontakt-nie-do-ai"
+        },
+        "proposed": {
+          "decision": "block",
+          "because": "kontakt-nie-do-ai"
+        }
+      },
+      {
+        "kind": "new-field",
+        "origin": "schema",
+        "fieldId": "orders.telefon_odbiorcy",
+        "category": "contact",
+        "location": {
+          "file": "migracje/002_wydanie_b.sql",
+          "line": 3
+        },
+        "recognised": "w nazwie jest „telefon”",
+        "id": "[\"new-field\",\"schema\",\"orders.telefon_odbiorcy\",\"\",\"\",\"\",\"\"]",
+        "decision": "review",
+        "because": "new-field",
+        "accepted": {
+          "decision": "review",
+          "because": "new-field"
+        },
+        "proposed": {
+          "decision": "review",
+          "because": "new-field"
+        }
+      },
+      {
+        "kind": "new-path",
+        "origin": "code",
+        "fieldId": "orders.telefon_odbiorcy",
+        "category": "contact",
+        "sink": "log",
+        "location": {
+          "file": "src/pomoc.ts",
+          "line": 7
+        },
+        "certain": true,
+        "id": "[\"new-path\",\"transfer\",\"orders.telefon_odbiorcy\",\"log\",\"\",\"\",\"\"]",
+        "decision": "review",
+        "because": "new-path",
+        "accepted": {
+          "decision": "review",
+          "because": "new-path"
+        },
+        "proposed": {
+          "decision": "review",
+          "because": "new-path"
+        }
+      },
+      {
+        "kind": "new-field",
+        "origin": "schema",
+        "fieldId": "users.pesel",
+        "category": "government_id",
+        "location": {
+          "file": "migracje/002_wydanie_b.sql",
+          "line": 2
+        },
+        "recognised": "w nazwie jest „pesel”",
+        "id": "[\"new-field\",\"schema\",\"users.pesel\",\"\",\"\",\"\",\"\"]",
+        "decision": "review",
+        "because": "new-field",
+        "accepted": {
+          "decision": "review",
+          "because": "new-field"
+        },
+        "proposed": {
+          "decision": "review",
+          "because": "new-field"
+        }
+      },
+      {
+        "kind": "unread-file",
+        "origin": "code",
+        "fieldId": "file:models/opinia.js",
+        "location": {
+          "file": "models/opinia.js",
+          "line": 1
+        },
+        "unread": {
+          "reason": "form",
+          "name": "schemat Mongoose: tej postaci Stonekeep nie czyta"
+        },
+        "id": "[\"unread-file\",\"code\",\"file:models/opinia.js\",\"\",\"\",\"\",\"\"]",
+        "decision": "show",
+        "because": "unread-file",
+        "accepted": {
+          "decision": "show",
+          "because": "unread-file"
+        },
+        "proposed": {
+          "decision": "show",
+          "because": "unread-file"
+        }
+      }
+    ],
+    "history": {
+      "transfers": 9,
+      "problems": [],
+      "questions": []
+    },
+    "unchecked": [
+      {
+        "kind": "file",
+        "text": "schemat Mongoose: tej postaci Stonekeep nie czyta",
+        "file": "models/opinia.js",
+        "isNew": true
+      },
+      {
+        "kind": "field",
+        "text": "Pole „orders.uwagi”, którego nazwa nie rozstrzyga: wolny tekst, ludzie mogą tu wpisać dane osobowe",
+        "file": "migracje/002_wydanie_b.sql",
+        "line": 4,
+        "isNew": true
+      },
+      {
+        "kind": "code",
+        "text": "Kod: przeczytane pliki TypeScript: 5, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.",
+        "isNew": false
+      }
+    ],
+    "unread": [
+      {
+        "file": "models/opinia.js",
+        "reason": "form",
+        "name": "schemat Mongoose: tej postaci Stonekeep nie czyta"
+      }
+    ],
+    "policy": {
+      "accepted": {
+        "revision": "2026-12-01",
+        "sha256": "8e52ad4681c2e0a0838776fb3e56fa57d035ec69c6969d051e2793b0992cb74e"
+      },
+      "proposed": {
+        "revision": "2026-12-01",
+        "sha256": "8e52ad4681c2e0a0838776fb3e56fa57d035ec69c6969d051e2793b0992cb74e"
+      },
+      "changed": false
+    },
+    "notes": []
+  }
+}

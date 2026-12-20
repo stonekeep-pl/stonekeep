@@ -597,3 +597,28 @@ describe('panel odpowiedzi', () => {
     expect(policy()).toMatch(/^version: 1\n/);
   });
 });
+
+/**
+ * What the panel itself wrote (commit d7de9c1, invented data), byte for byte. When one side changes the format,
+ * this has to notice it. They are made again by the scenario with the panel, never by hand.
+ */
+describe('files that the panel really wrote', () => {
+  it.each<[string, string[]]>([
+    ['nie-ustalono', ['Opinii IOD nie ma w pliku', '[nie ustalono]']],
+    ['same-odmowy', ['Opinia IOD z', 'odradzam', '[niedopuszczone]']],
+    ['mimo-opinii', ['odradzam', 'Administrator danych zdecydował mimo opinii:', '[dopuszczone]']],
+  ])('%s is read', async (name, words) => {
+    const text = sample(`z-panelu/${name}`);
+    put('odp.json', text);
+    put('technical/szczegoly-techniczne.json', sample('z-panelu/szczegoly-techniczne'));
+    const r = await run(
+      ...['panel', 'odpowiedzi', 'odp.json', '--project', 'sklep-wisla'],
+      ...['--technical', 'technical', '--sha256', sha(text)],
+    );
+    expect([r.code, r.err]).toEqual([1, '']);
+    expect(r.out).toContain('Odpowiada: administrator danych');
+    for (const w of words) expect(r.out).toContain(w);
+    // everything that is asked about is answered
+    expect(r.out).not.toContain('[brak odpowiedzi]');
+  });
+});
