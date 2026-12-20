@@ -75,9 +75,28 @@ async function askTerminal(question: string): Promise<string> {
   }
 }
 
+const heard = new WeakSet<NodeJS.WriteStream>();
+
+/**
+ * `stonekeep report verify … | head` closes the pipe before the end. Then nobody reads the rest, and that is
+ * no error: the command goes on to its end, and its exit code stays the one of its result.
+ */
+function writerTo(stream: NodeJS.WriteStream): (text: string) => void {
+  if (!heard.has(stream)) {
+    heard.add(stream);
+    stream.on('error', (error: NodeJS.ErrnoException) => {
+      // Windows says EOF for the same
+      if (error.code !== 'EPIPE' && error.code !== 'EOF') throw error;
+    });
+  }
+  return (text) => {
+    if (stream.writable) stream.write(text);
+  };
+}
+
 const defaultIo = (): Io => ({
-  stdout: (t) => process.stdout.write(t),
-  stderr: (t) => process.stderr.write(t),
+  stdout: writerTo(process.stdout),
+  stderr: writerTo(process.stderr),
   cwd: process.cwd(),
   env: process.env,
   ...(process.stdin.isTTY ? { ask: askTerminal } : {}),
@@ -129,6 +148,8 @@ Usage:
 
 Options (scan):
   -c, --config <file>    Config file (default: <path>/stonekeep.config.json, optional)
+  -d, --datamap <file>   The same as --out: the map may lie next to the project only when a person says so here.
+                         Also in check, flows, pr, wydanie, ropa, porady, dokumenty, policy, migracja
   -o, --out <file>       Datamap output path (default: <path>/stonekeep-datamap.json)
       --dry-run          Print results without writing the datamap
       --json             Print machine-readable JSON
@@ -148,10 +169,6 @@ Options (check):
 
 Options (policy):
       --init             Write a starter <path>/stonekeep.policy.yaml; it lists the fields and decides nothing
-  -d, --datamap <file>   The same as --out: the map may lie next to the project only when a person says so here.
-                         Also in check, flows, pr, wydanie, ropa, porady, dokumenty, policy, migracja
-  -d, --datamap <file>   The same as --out: the map may lie next to the project only when a person says so here.
-                         Also in check, flows, pr, wydanie, ropa, porady, dokumenty, policy, migracja
       --dry-run          Print it instead
 
 Options (init):
@@ -702,7 +719,16 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'questionnaire',
 ]);
 
-export async function main(argv: readonly string[], io: Io = defaultIo()): Promise<number> {
+export async function main(argv: readonly string[], given: Io = defaultIo()): Promise<number> {
+  const io = readable(given);
+  try {
+    return await run(argv, io);
+  } catch (error) {
+    return unexpected(error, io);
+  }
+}
+
+async function run(argv: readonly string[], io: Io): Promise<number> {
   if (argv[0] === 'przejrzystosc' || argv[0] === 'przejrzystość' || argv[0] === 'transparency') {
     // own options and Polish help: see `stonekeep przejrzystosc --help`
     const { runTransparencyCommand } = await import('./transparency-command.js');
@@ -1113,6 +1139,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           resolve(io.cwd, path),
           {
             config: values.config !== undefined ? resolve(io.cwd, values.config) : undefined,
+            datamap: values.datamap !== undefined ? resolve(io.cwd, values.datamap) : undefined,
             init: values.init,
             dryRun: values['dry-run'],
           },
@@ -1126,6 +1153,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           path,
           {
             config: values.config,
+            datamap: values.datamap,
             lang: values.lang,
             format: values.format,
             out: values.out,
@@ -1141,7 +1169,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           path,
           {
             config: values.config,
-            datamap: values.datamap !== undefined ? resolve(io.cwd, values.datamap) : undefined,
+            datamap: values.datamap,
             out: values.out,
             date: values.date,
             force: values.force,
@@ -1155,7 +1183,6 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         return await runInitAndList(
           path,
           {
-            datamap: values.datamap,
             lang: values.lang,
             ci: values.ci,
             from: values.from,
@@ -1171,7 +1198,6 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         return runMigrateCommand(
           path,
           {
-            datamap: values.datamap,
             config: values.config,
             datamap: values.datamap,
             labels: values.labels,
