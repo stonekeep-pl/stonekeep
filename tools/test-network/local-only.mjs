@@ -65,7 +65,7 @@ if (connect[KEY] === undefined) {
 
   // a proxy on this computer would carry the request out
   for (const [name, value] of Object.entries(process.env))
-    if (/^(?:https?|all)_proxy$/i.test(name) || name === 'NODE_USE_ENV_PROXY') {
+    if (/(?<!^no)_proxy$/i.test(name) || name === 'NODE_USE_ENV_PROXY') {
       const address = proxyAt(value);
       if (address !== undefined) proxies.add(address);
       Reflect.deleteProperty(process.env, name);

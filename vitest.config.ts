@@ -10,7 +10,7 @@ const execArgv = nodeMajor >= 22 ? ['--no-experimental-webstorage'] : [];
 
 // Node reads a proxy from the environment before any file, so the workers have to start without one.
 for (const name of Object.keys(process.env))
-  if (/^(?:https?|all)_proxy$/i.test(name) || name === 'NODE_USE_ENV_PROXY')
+  if (/(?<!^no)_proxy$/i.test(name) || name === 'NODE_USE_ENV_PROXY')
     Reflect.deleteProperty(process.env, name);
 
 export default defineConfig({
