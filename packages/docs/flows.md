@@ -195,10 +195,18 @@ Potem tę samą wersję zmierzono niezależnie, na czwartym zestawie (114 ście�
 
 W TypeScript co piąta wskazana ścieżka była więc fałszywa.
 
-To dane syntetyczne, a etykiety czekają na zewnętrzny przegląd. Nie mówią, ile ścieżek analiza znajdzie
-albo pominie w prawdziwym projekcie. Tego nie zmierzono. W próbie na kodzie samego WooCommerce (ponad
-3500 plików) analiza nie zmieściła się w limicie czasu, co napisała w raporcie, a wśród ścieżek
-oznaczonych jako niepewne były fałszywe. Analizuj więc kod sklepu i własne wtyczki, nie cały silnik. Wszystkie wyniki, także te słabsze, są
+To dane syntetyczne, a etykiety czekają na zewnętrzny przegląd. Na prawdziwym kodzie jest gorzej. W kodzie
+WooCommerce 11.3.2 (3543 pliki) przeczytaliśmy wszystkie 62 ścieżki, które raport podał bez pytania
+do człowieka. Prawdziwych było 50, czyli **81%**. Spośród 12 fałszywych:
+
+- 8 dotyczyło danych, które nie są danymi osoby, np. numeru konta samego sklepu albo klucza API;
+- 4 prowadziły do miejsca, do którego wartość nie dociera.
+
+To pierwszy pomiar, sprzed poprawek. Nie mówi, ile ścieżek analiza w tym kodzie pominęła. Raport zadał też
+ponad 200 pytań do człowieka. Analiza trwała do 49 sekund, ale zajęła od 2,2 do 2,4 GB pamięci, więcej niż
+zakładane 2 GB. Analizuj więc kod sklepu i własne wtyczki, nie cały silnik.
+
+Wszystkie wyniki, także te słabsze, są
 w [`packages/core/eval/flows/README.md`](../core/eval/flows/README.md).
 
 ## Wersja pierwsza

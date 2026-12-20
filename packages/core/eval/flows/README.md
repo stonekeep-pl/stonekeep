@@ -181,11 +181,20 @@ An independent session measured `4ef1964` with its own set, written before its a
 
 ## A real large project
 
-Not a measurement: nobody labelled it. WooCommerce 11.3.2 itself (3205 PHP and 338 JavaScript files) was
-analysed once with a limit of 110 s. The analysis did not finish and said so (`unread: time`). It listed
-188 paths, 82 of them as questions, and used 1.6 GB of memory. Three suspicious paths, marked uncertain,
-were followed by hand and all three were false: chains of dozens of steps through fields shared by all
-objects of a class. Precision on code of this size is unknown and visibly worse than in the table above.
+WooCommerce 11.3.2 itself: 3205 PHP and 338 JavaScript files, read only and not part of this repository.
+
+**Precision.** On `be49472` all 62 paths that were no question were judged from the source, by one reader,
+by a rule fixed beforehand: true means that the named field is personal data and that the value can
+really reach the place. 50 were true, **0.81**. Of the 12 false ones 8 are no data of a person (bank details
+of the shop itself, keys of the API, the handle of a product) and 4 do not get there.
+
+This is the number to use. Repairs made for those errors came afterwards: `37e252c` has 52 of 62 (0.84), but
+the code it was repaired on cannot judge it. Recall is unknown, because nobody has listed what there is to
+find, and the 222 questions were not judged.
+
+**Time and memory.** Three runs of `37e252c`, each in a new process and with nothing else running, on the
+laptop below: 48.9, 45.0 and 45.4 s (target 60 s), peak 2.2, 2.2 and 2.4 GB (target 2 GB, **missed**). All
+files were read.
 
 ## Time
 
