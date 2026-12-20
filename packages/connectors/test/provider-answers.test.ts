@@ -93,7 +93,7 @@ async function judge(
     connector: c.name,
     resource,
     reference: 'ROPA-7',
-    approvedBy: 'IOD',
+    approvedBy: 'właściciel sklepu',
     approvedOn: '2026-01-01',
   }));
   const base = { connector: c.name, type: c.type };

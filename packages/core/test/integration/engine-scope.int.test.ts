@@ -81,7 +81,7 @@ const found = (r: DeleteResult): string[] =>
   (r.sideEffects ?? []).map((f) => `${f.cause} ${f.table}`);
 const excludeAddresses = base.replace('tables:\n', 'tables:\n  addresses:\n    exclude: true\n');
 const accept = (table: string, dates = "approvedOn: '2026-01-01'"): string =>
-  `${base}\nretentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:${table}', reference: 'ROPA: dziennik zmian', approvedBy: IOD, ${dates} }\n`;
+  `${base}\nretentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:${table}', reference: 'ROPA: dziennik zmian', approvedBy: właściciel sklepu, ${dates} }\n`;
 
 describe('exactly one person', () => {
   const byPhone = base.replace('key: id', 'key: phone');
@@ -242,6 +242,10 @@ describe('what may keep data is named', () => {
     const r = await run({ mode: 'anonymize' });
     expect(found(r)).toEqual(
       expect.arrayContaining(['linked_outside crm.notes', 'linked_outside crm.logins']),
+    );
+    // A key to her is no find in a text: the database keeps it right by itself.
+    expect(r.uncovered?.filter((u) => u.table === 'crm.logins' && u.rows !== undefined)).toEqual(
+      [],
     );
     expect(await count(`crm.logins WHERE email LIKE 'anon_%'`)).toBe(1); // the database followed
   });

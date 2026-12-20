@@ -8,6 +8,9 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { isOwner, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
+import type { PiiColumn } from './pii.js';
+import { signedByOthers, type Unsigned } from './unnamed.js';
+import { widen } from './links.js';
 import { rowsOfOthers } from './others.js';
 import { q, qt } from './sql.js';
 
@@ -33,25 +36,29 @@ export class RowIds {
   ) {}
 
   static async read(client: pg.Client, catalog: Catalog): Promise<RowIds> {
-    const types = await client.query<{ t: string; c: string; y: string }>(
-      `SELECT t.relname AS t, a.attname AS c, format_type(a.atttypid, a.atttypmod) AS y
+    const schemas = [
+      ...new Set([catalog.schema, ...[...(catalog.far?.values() ?? [])].map((f) => f.schema)]),
+    ];
+    const types = await client.query<{ s: string; t: string; c: string; y: string }>(
+      `SELECT n.nspname AS s, t.relname AS t, a.attname AS c, format_type(a.atttypid, a.atttypmod) AS y
          FROM pg_attribute a JOIN pg_class t ON t.oid = a.attrelid JOIN pg_namespace n ON n.oid = t.relnamespace
-        WHERE n.nspname = $1 AND t.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped`,
-      [catalog.schema],
+        WHERE n.nspname = ANY ($1::text[]) AND t.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped`,
+      [schemas],
     );
-    const of = new Map(types.rows.map((r) => [JSON.stringify([r.t, r.c]), r.y]));
+    const of = new Map(types.rows.map((r) => [JSON.stringify([r.s, r.t, r.c]), r.y]));
     // A key declared in the config is a promise of a person, not of the database: two rows may have it.
-    const unique = await client.query<{ t: string; c: string }>(
-      `SELECT t.relname AS t, a.attname AS c
+    const unique = await client.query<{ s: string; t: string; c: string }>(
+      `SELECT n.nspname AS s, t.relname AS t, a.attname AS c
          FROM pg_constraint k JOIN pg_class t ON t.oid = k.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY (k.conkey)
-        WHERE k.contype = 'p' AND n.nspname = $1`,
-      [catalog.schema],
+        WHERE k.contype = 'p' AND n.nspname = ANY ($1::text[])`,
+      [schemas],
     );
     const identities = new Map<string, Identity>();
     for (const table of catalog.tables.keys()) {
-      const columns = unique.rows.filter((r) => r.t === table).map((r) => r.c);
-      const names = columns.map((c) => of.get(JSON.stringify([table, c])) ?? 'text');
+      const { schema, name } = catalog.far?.get(table) ?? { schema: catalog.schema, name: table };
+      const columns = unique.rows.filter((r) => r.s === schema && r.t === name).map((r) => r.c);
+      const names = columns.map((c) => of.get(JSON.stringify([schema, name, c])) ?? 'text');
       identities.set(
         table,
         columns.length > 0
@@ -159,10 +166,13 @@ export interface RowPlan {
   stay: ReadonlyMap<string, ReadonlyMap<RowId, Stay>>;
   /** Her rows that also point at somebody else, whatever was decided, by table and key. */
   shared: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
-  /** Of them, those that no decision about keys into her table covers. See `rowsOfOthers`. */
-  strangers: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  /** Rows of somebody else below hers, and what each row of hers says about others: `rowsOfOthers`. */
+  his: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  names: ReadonlyMap<string, ReadonlyMap<RowId, ReadonlySet<string>>>;
   /** Her rows that point at somebody else or hang below such a row. See `rowsOfOthers`. */
   mentions: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  /** Rows that a text gives to somebody else, or that nothing signs. See `signedByOthers`. */
+  signed: ReadonlyMap<string, ReadonlyMap<RowId, Unsigned>>;
   cuts: readonly Cut[];
   /** Both rows go, but the one that points is deleted later: its link is cut before. */
   loops: readonly Cut[];
@@ -194,9 +204,12 @@ export async function planRows(
   /** Order in which the tables are emptied. */
   order: readonly string[],
   isPeople: (table: string) => boolean,
+  pii: ReadonlyMap<string, readonly PiiColumn[]>,
 ): Promise<RowPlan> {
   const { schema } = catalog;
-  const ids = await RowIds.read(client, catalog);
+  // Whose rows these are is asked over every link, also undeclared ones and those into other schemas.
+  const wide = await widen(client, catalog, config);
+  const ids = await RowIds.read(client, wide);
   const retained = (t: string): boolean => config.tables[t]?.retain !== undefined;
   const excluded = (t: string): boolean => config.tables[t]?.exclude === true;
   const person = config.subject.table;
@@ -246,14 +259,16 @@ export async function planRows(
       }
     }
   }
-  const { shared, follow, strangers, mentions } = await rowsOfOthers(
+  const signed = await signedByOthers(client, catalog, config, ids, own, subject, pii);
+  const { shared, follow, his, names, mentions } = await rowsOfOthers(
     client,
-    catalog,
+    wide,
     config,
     ids,
     own,
     subject,
     isPeople,
+    signed,
   );
   for (const [list, asked] of [
     [shared, true],
@@ -338,7 +353,15 @@ export async function planRows(
     const always = retained(fk.table) && scopes.has(fk.table);
     const rows = new Set(
       pairs
-        .filter(([c, p]) => (always || goes(fk.refTable, p)) && !goes(fk.table, c))
+        // Somebody else's record in the same table keeps its link to a row that stays, such as a note.
+        // A link straight to the person goes: it says that she handled the record.
+        .filter(
+          ([c, p]) =>
+            ((always &&
+              (own.get(fk.table)?.has(c) === true || fk.refTable === config.subject.table)) ||
+              goes(fk.refTable, p)) &&
+            !goes(fk.table, c),
+        )
         .map(([c]) => c),
     );
     if (values && rows.size > 0) cuts.push({ fk, rows, values });
@@ -356,5 +379,5 @@ export async function planRows(
     if (values) loops.push({ fk, rows: loop, values });
     else stuck.push(fk);
   }
-  return { ids, own, stay, shared, strangers, mentions, cuts, loops, stuck, dangling };
+  return { ids, own, stay, shared, his, names, mentions, signed, cuts, loops, stuck, dangling };
 }

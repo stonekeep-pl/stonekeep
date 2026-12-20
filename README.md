@@ -307,7 +307,9 @@ zod schema:
 version: 1
 connector: postgres
 connection:
-  urlEnv: STONEKEEP_DATABASE_URL # the URL is read from this env var, never stored in config
+  # The URL is read from this env var, never stored in config. Use the account of the owner of the
+  # database, without administrator rights.
+  urlEnv: STONEKEEP_DATABASE_URL
 subject: { table: users, key: id }
 tables:
   support_tickets:

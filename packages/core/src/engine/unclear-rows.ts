@@ -7,7 +7,7 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { pointsAt, type Scope } from './graph.js';
-import { namesSomebody } from './key-names.js';
+import { namesSomebody, personKeys } from './key-names.js';
 import type { PiiContext } from './pii.js';
 import type { Surroundings } from './scope.js';
 import { q, qt } from './sql.js';
@@ -24,8 +24,28 @@ export const keysWithoutLink = (
     .filter(
       (c) =>
         namesSomebody(c, config.subject.table) &&
+        config.tables[table]?.notPerson.some((n) => n.column === c) !== true &&
         !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(c)),
     );
+
+/**
+ * The plan goes by foreign keys. Where a table it knows also has a column called like the key of a
+ * person, her rows may be there too without one: they are looked for and listed.
+ */
+export const looseKeys = (
+  catalog: Catalog,
+  config: ConnectorConfig,
+  scopes: ReadonlyMap<string, Scope>,
+  listed: readonly UncoveredTable[],
+): UncoveredTable[] =>
+  [...catalog.tables.keys()].sort().flatMap((table): UncoveredTable[] => {
+    const { subject } = config;
+    if (table === subject.table || config.tables[table]?.exclude === true) return [];
+    if (listed.some((u) => u.table === table)) return [];
+    if (!scopes.has(table) && personKeys(catalog, subject.table, table).length === 0) return [];
+    const columns = keysWithoutLink(catalog, config, table);
+    return columns.length > 0 ? [{ table, reason: 'looks_linked', columns }] : [];
+  });
 
 /** A decision about a table counts as long as the table has the columns it had then. */
 export const settledUnrelated = (
@@ -48,12 +68,16 @@ export function otherSchemas(
   pii: PiiContext,
   linked: ReadonlySet<string>,
 ): UncoveredTable[] {
-  const unknown = Object.keys(config.unrelatedTables).filter((t) => !around.relations.has(t));
+  const unknown = Object.keys(config.unrelatedTables).filter(
+    (t) => !around.relations.has(t) && !around.stored.has(t),
+  );
   if (unknown.length > 0)
     throw new StonekeepError('CONFIG', `unrelatedTables: no such table: ${unknown.join(', ')}`);
   const out: UncoveredTable[] = [];
   for (const [table, rel] of around.relations) {
-    if (rel.schema === catalog.schema || rel.partition || linked.has(table)) continue;
+    // The settings of an extension (the jobs of pg_cron) are no data of the shop.
+    if (rel.schema === catalog.schema || rel.partition || rel.extension || linked.has(table))
+      continue;
     if (settledUnrelated(config, table, rel.fields)) continue;
     const { found, questions } = judgeTable({ name: rel.name, columns: rel.fields }, pii);
     const columns = new Set([

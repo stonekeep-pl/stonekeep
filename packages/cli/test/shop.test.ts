@@ -77,11 +77,13 @@ shopId: a0000000-0000-4000-8000-000000000100
 claimsPeriodMonths: 24
 orderRetention:
   basis: "ROPA: faktury"
-  approvedBy: IOD
+  approvedBy: właściciel sklepu
 `,
     );
     const res = run(['plan', fixture('01-registered-customer.json')], { shopRules: 'reguly.yaml' });
-    expect(res.stdout).toContain('Podstawa zachowania podana przez sklep: ROPA: faktury (IOD)');
+    expect(res.stdout).toContain(
+      'Podstawa zachowania podana przez sklep: ROPA: faktury (właściciel sklepu)',
+    );
   });
 
   it('decides nothing without the request id', () => {

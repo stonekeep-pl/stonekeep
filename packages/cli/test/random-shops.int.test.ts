@@ -2,6 +2,9 @@
  * Hundreds of small random databases and somebody who only presses Enter. Every row carries the names
  * of the people it is about, so a lost row of somebody else and a false "can be closed" are both seen.
  * The seed is fixed; a failure prints the seed of the one database.
+ *
+ * In every second database somebody has already said that the table of employees holds none of these
+ * people. Without that nothing here can ever be closed, and "too early" would be checked nowhere.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -113,13 +116,18 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
     const dir = mkdtempSync(join(all, `part-${part}-`));
     const file = join(dir, 'stonekeep.connector.yaml');
     const wrong: string[] = [];
+    let closed = 0;
     for (let i = 0; i < EACH; i++) {
       const seed = 20261217 + part * EACH + i;
       const { ddl, tables } = shop(seed);
       await sql(url, `DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${ddl}`);
       writeFileSync(
         file,
-        'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n',
+        `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n${
+          seed % 2 === 0
+            ? "unrelatedTables: { pracownicy: { reason: 'sami pracownicy', columns: [id, imie] } }\n"
+            : ''
+        }`,
       );
       let out = '';
       const io: Io = {
@@ -133,6 +141,7 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
         ['delete', '--subject-env', 'KTO', '--apply', '--require-closable', '--connector', file],
         io,
       );
+      if (code === 0) closed++;
       if (![0, 4, 5].includes(code))
         wrong.push(
           `seed ${seed}: exit ${code} ${/błąd: .*|Zatrzymano: .*|\[(?:CONFIG|DATABASE)\].*/.exec(out)?.[0] ?? out.slice(-300)}`,
@@ -155,6 +164,8 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
       }
     }
     expect(wrong).toEqual([]);
+    // Otherwise the check above looked at nothing.
+    expect(closed).toBeGreaterThan(0);
   },
   // A real server writes every schema to its disk.
   process.env.STONEKEEP_TEST_DATABASE_URL === undefined ? 120_000 : 600_000,

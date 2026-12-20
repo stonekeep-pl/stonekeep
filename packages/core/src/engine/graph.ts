@@ -20,7 +20,7 @@ export interface ScopeOptions {
   stopAtRetained: boolean;
   /** Follow every key, whoever a row belongs to: a breach concerns all people a row leads to. */
   everyKey?: boolean;
-  /** Leave out rows that also belong to somebody else: a copy for one person must not hold them. */
+  /** Leave out rows that a value two people have (an e-mail) gives to both: nobody can say whose. */
   onlyHers?: boolean;
 }
 
@@ -125,17 +125,9 @@ export function buildScopes(
       if (options.onlyHers === true) {
         const others = scope.via.flatMap((fk) => {
           const hers = predicate(fk.refTable);
-          return [
-            ...(scope.via.length > 1
-              ? [
-                  `(${fk.columns.map((c) => `${q(c)} IS NOT NULL`).join(' AND ')} AND NOT coalesce(${pointsAt(schema, fk, hers)}, false))`,
-                ]
-              : []),
-            // an e-mail or another value that two people have
-            ...(fk.source === 'config'
-              ? [`coalesce(${pointsAt(schema, fk, `NOT coalesce((${hers}), false)`)}, false)`]
-              : []),
-          ];
+          return fk.source === 'config'
+            ? [`coalesce(${pointsAt(schema, fk, `NOT coalesce((${hers}), false)`)}, false)`]
+            : [];
         });
         if (others.length > 0)
           scope.predicate = `(${scope.predicate} AND NOT (${others.join(' OR ')}))`;
