@@ -4,6 +4,7 @@
  * read at all. "Nothing found" is said only about what was read.
  */
 import {
+  type ResolvedConfig,
   printable,
   type DataMapField,
   type FieldToCheck,
@@ -39,12 +40,50 @@ export function listed<T>(items: readonly T[], row: (item: T) => string, lang: L
   return items.slice(0, SHOWN).map(row).join('') + (rest > 0 ? `${TEXT[lang].more(rest)}\n` : '');
 }
 
+/** What the built-in rules call the kinds of personal data. */
+const CATEGORIES = [
+  ...['contact', 'credential', 'demographic', 'financial', 'government_id', 'health'],
+  ...['identity', 'location', 'online_identifier', 'other', 'special_category'],
+];
+
+/** Categories that a person typed and that no rule knows, so nothing in the program follows from them. */
+export function unknownCategories(
+  config: Pick<ResolvedConfig, 'overrides' | 'ruleSet'>,
+): { id: string; category: string }[] {
+  const known = new Set([...CATEGORIES, ...config.ruleSet.rules.map((r) => r.category)]);
+  return Object.entries(config.overrides).flatMap(([id, { category }]) =>
+    category === undefined || known.has(category) ? [] : [{ id, category }],
+  );
+}
+
+export function unknownCategoryLines(
+  config: Pick<ResolvedConfig, 'overrides' | 'ruleSet'>,
+  lang: Lang,
+): string {
+  const list = unknownCategories(config);
+  if (list.length === 0) return '';
+  const rows = list.map(({ id, category }) =>
+    lang === 'pl'
+      ? `  ${printable(id)} ma kategorię „${printable(category)}”, której Stonekeep nie zna\n`
+      : `  ${printable(id)} has the category "${printable(category)}", which Stonekeep does not know\n`,
+  );
+  return lang === 'pl'
+    ? `Nieznane kategorie w „overrides” (${list.length}). Te pola nie liczą się jako potwierdzone:\n${rows.join('')}Znane: ${CATEGORIES.join(', ')}.\n`
+    : `Unknown categories in "overrides" (${list.length}). These fields do not count as confirmed:\n${rows.join('')}Known: ${CATEGORIES.join(', ')}.\n`;
+}
+
 /** How many of the findings are only probable and how many a person has confirmed. */
-export function stateLines(fields: readonly DataMapField[], lang: Lang): string {
-  const confirmed = fields.filter(isConfirmed).length;
+export function stateLines(
+  fields: readonly DataMapField[],
+  lang: Lang,
+  unknown: readonly { category: string }[] = [],
+): string {
+  const decided = fields.filter(isConfirmed);
+  const confirmed = decided.filter((f) => !unknown.some((u) => u.category === f.category)).length;
+  const probable = fields.length - decided.length;
   const t = TEXT[lang];
   return (
-    (fields.length > confirmed ? `${t.probable(fields.length - confirmed)}\n` : '') +
+    (probable > 0 ? `${t.probable(probable)}\n` : '') +
     (confirmed > 0 ? `${t.confirmed(confirmed)}\n` : '')
   );
 }

@@ -20,6 +20,9 @@
   receipt for a case, refuses one in the future or after the run, and takes more than a month only with `--reason` and
   `--told-on`. After a missed month a day is an internal one, at most 30 days ahead. The same is checked when the file is read.
 - **`init --force` loses nothing:** what it replaces stays beside the file as `.kopia-1`, `.kopia-2` and so on.
+- **The first day is easier:** a Laravel shop is told `php artisan schema:dump`; a place that cannot be written to is named
+  without a stack trace; a category that no rule knows is named and does not count as confirmed; and `init` ends with the
+  way to the request of a person (`setup`, `discover`).
 - **The template of the record knows no legal basis:** it says `TODO`, the record counts it as open, and the notice for
   people asks for it instead of concluding something.
 - **"Not found" at GetResponse and Fakturownia is no "not there":** nobody says how they compare capital letters, so the
