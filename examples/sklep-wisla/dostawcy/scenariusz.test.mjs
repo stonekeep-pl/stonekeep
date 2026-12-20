@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createSaasConnectors, describeError } from '../../../packages/connectors/dist/index.js';
@@ -79,6 +79,8 @@ describe('each failure of a service', () => {
     stubs = await startStubs();
   });
   after(() => stubs.stop());
+  // A refusal that is not repeated leaves the rest of its prepared answers behind.
+  beforeEach(() => (stubs.faults.length = 0));
 
   for (const type of ['getresponse', 'fakturownia']) {
     it(`${type}: 401 fails the check of the key`, async () => {
