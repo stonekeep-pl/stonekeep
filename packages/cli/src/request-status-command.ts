@@ -8,6 +8,7 @@ import {
   type RequestDecisions,
 } from '@stonekeep/core';
 import {
+  confirmedPl,
   describeStatePl,
   DECISION_PL,
   assessRequest,
@@ -48,7 +49,7 @@ export function printRequestAssessment(r: RequestAssessment, io: Io, reportId?: 
     const basis = c.approval
       ? `, podstawa: ${c.approval.reference} (${c.approval.approvedBy})`
       : c.confirmation
-        ? `, potwierdzono: ${c.confirmation.evidence} (${c.confirmation.confirmedBy}, ${c.confirmation.confirmedOn})`
+        ? `, ${confirmedPl(c)}: ${c.confirmation.evidence} (${c.confirmation.confirmedBy}, ${c.confirmation.confirmedOn})`
         : '';
     io.stdout(
       `  ${pad(c.connector, 12)} ${pad(c.resource, 20)} ${pad(describeStatePl(c), 26)} ${count}${basis}\n`,
