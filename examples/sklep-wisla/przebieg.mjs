@@ -146,7 +146,17 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
   const czesc = (co) => say(`\n${co}`);
   const env = {
     ...Object.fromEntries(
-      ['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'NODE_OPTIONS']
+      [
+        'PATH',
+        'Path',
+        'SystemRoot',
+        'TEMP',
+        'TMP',
+        'HOME',
+        'USERPROFILE',
+        'NODE_OPTIONS',
+        'STONEKEEP_TESTS_BLOCKED',
+      ]
         .filter((n) => process.env[n] !== undefined)
         .map((n) => [n, process.env[n]]),
     ),

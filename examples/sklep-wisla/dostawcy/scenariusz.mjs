@@ -77,7 +77,17 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda }) {
 
   const env = {
     ...Object.fromEntries(
-      ['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'NODE_OPTIONS']
+      [
+        'PATH',
+        'Path',
+        'SystemRoot',
+        'TEMP',
+        'TMP',
+        'HOME',
+        'USERPROFILE',
+        'NODE_OPTIONS',
+        'STONEKEEP_TESTS_BLOCKED',
+      ]
         .filter((n) => process.env[n] !== undefined)
         .map((n) => [n, process.env[n]]),
     ),
@@ -144,10 +154,14 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda }) {
   const system = (r, name) => r.connectors.find((c) => c.connector === name);
 
   // Asked in a process started like the CLI. 192.0.2.1 is reserved for documentation (RFC 5737): nobody
-  // is there, so even a broken guard reaches no service.
+  // is there, so even a broken guard reaches no service. This one is blocked on purpose, so it alone does
+  // not report to the guard of this process; every other process does.
+  const bezZgloszenia = { ...env, STONEKEEP_TESTS_BLOCKED: undefined };
   const proba = await new Promise((done) => {
     const kod = "fetch('http://192.0.2.1/').catch((e) => console.log(e.cause?.message))";
-    execFile(process.execPath, ['-e', kod], { env, timeout: 10_000 }, (_e, stdout) => done(stdout));
+    execFile(process.execPath, ['-e', kod], { env: bezZgloszenia, timeout: 10_000 }, (_e, stdout) =>
+      done(stdout),
+    );
   });
   sprawdz(
     /tests stay on this computer/.test(proba),
