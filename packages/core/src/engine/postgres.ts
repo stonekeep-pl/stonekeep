@@ -1127,7 +1127,7 @@ export class PostgresConnector implements Connector {
           return before ? { ...d, before } : d;
         });
         const asked = decisions.flatMap((d) => (d.kind === 'shared' ? [d.table] : []));
-        if (mode === 'delete' && dryRun && asked.length > 0) {
+        if (dryRun && asked.length > 0) {
           const below = await belowShared(client, catalog, config, plan, going, asked);
           decisions = decisions.map((d) => {
             const these = d.kind === 'shared' ? below.get(d.table) : undefined;
@@ -1378,6 +1378,9 @@ export class PostgresConnector implements Connector {
                 : error;
             }
           }
+          // Stop here: the next step would fail on a key of the rows that are still there.
+          if (remaining !== undefined && remaining > 0)
+            throw rowsStayed([{ table: step.table, rows: remaining }]);
           if (changed > planned)
             throw planChanged([`${step.table} ${step.action}: ${planned} -> ${changed}`]);
           const here = done.get(step.table);

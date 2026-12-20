@@ -9,6 +9,7 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys, keysFor, onlyDigits } from './her-keys.js';
 import { keyName, namesPerson, personKeys } from './key-names.js';
+import { at as tableAt } from './links.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
 import { q, qt } from './sql.js';
 import { keysWithoutLink } from './unclear-rows.js';
@@ -88,7 +89,8 @@ export async function rowsOfOthers(
   /** Rows that only a text gives to somebody else. See `signedByOthers`. */
   signed: ReadonlyMap<string, ReadonlyMap<RowId, Unsigned>> = new Map(),
 ): Promise<RowsOfOthers> {
-  const { schema, foreignKeys } = catalog;
+  const { foreignKeys } = catalog;
+  const where = (table: string): string => tableAt(catalog, table);
   const person = config.subject.table;
   const active = (t: string): boolean =>
     t !== person && own.has(t) && config.tables[t]?.retain === undefined;
@@ -174,9 +176,9 @@ export async function rowsOfOthers(
   ): Promise<{ c: RowId; p: RowId }[]> => {
     const params: unknown[] = [];
     const inside = `${ids.id(side === 'c' ? fk.table : fk.refTable)} AS ${ROW}, *`;
-    const some = `(SELECT ${inside} FROM ${qt(schema, side === 'c' ? fk.table : fk.refTable)} WHERE ${ids.among(side === 'c' ? fk.table : fk.refTable, rows, params)})`;
+    const some = `(SELECT ${inside} FROM ${where(side === 'c' ? fk.table : fk.refTable)} WHERE ${ids.among(side === 'c' ? fk.table : fk.refTable, rows, params)})`;
     const other = side === 'c' ? fk.refTable : fk.table;
-    const all = `(SELECT ${ids.id(other)} AS ${ROW}, * FROM ${qt(schema, other)})`;
+    const all = `(SELECT ${ids.id(other)} AS ${ROW}, * FROM ${where(other)})`;
     const r = await client.query<{ c: string; p: string }>(
       `SELECT c.${ROW} AS c, p.${ROW} AS p FROM ${side === 'c' ? some : all} c JOIN ${side === 'p' ? some : all} p
          ON ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')}`,
@@ -205,7 +207,7 @@ export async function rowsOfOthers(
       params.push(keysFor(known, column).map((h) => h.value));
       const value = `btrim(${q(column)}::text)`;
       const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${among} AND ${value} <> ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ~ '^[0-9]+$'` : ''} AND NOT ${value} = ANY ($${params.length}::text[])`,
+        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${value} <> ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ~ '^[0-9]+$'` : ''} AND NOT ${value} = ANY ($${params.length}::text[])`,
         params,
       );
       for (const { k } of r.rows) {
@@ -215,14 +217,15 @@ export async function rowsOfOthers(
     }
     // Every filled key counts, also one the config calls no ownership: "not hers" is not "nobody's".
     for (const fk of foreignKeys) {
-      if (fk.table !== table || fk.refTable === table) continue;
+      // A reply to a ticket in the same table; people who point at each other are no rows of hers.
+      if (fk.table !== table || (fk.refTable === table && table === person)) continue;
       if (staff(fk.refTable) || (!isPeople(fk.refTable) && !leads(fk.refTable))) continue;
       if (fk.refTable === person) {
         const params: unknown[] = [subject];
         const among = ids.among(table, rows, params);
         const r = await client.query<{ k: string }>(
-          `SELECT c.${ROW} AS k FROM (SELECT ${ids.id(table)} AS ${ROW}, * FROM ${qt(schema, table)} WHERE ${among}) c
-            WHERE ${filled(fk)} AND NOT EXISTS (SELECT 1 FROM ${qt(schema, person)} p WHERE p.${q(config.subject.key)} = $1
+          `SELECT c.${ROW} AS k FROM (SELECT ${ids.id(table)} AS ${ROW}, * FROM ${where(table)} WHERE ${among}) c
+            WHERE ${filled(fk)} AND NOT EXISTS (SELECT 1 FROM ${where(person)} p WHERE p.${q(config.subject.key)} = $1
               AND ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')})`,
           params,
         );
@@ -246,7 +249,7 @@ export async function rowsOfOthers(
     const rows = fresh(seenDown, table, all);
     if (rows.size === 0) return;
     for (const fk of foreignKeys) {
-      if (fk.refTable !== table || fk.table === table) continue;
+      if (fk.refTable !== table || (fk.table === table && table === person)) continue;
       const firm = ORGANISATION.test(normalizeName(table));
       if (!matters(fk) && !firm) continue;
       const keptOnPurpose = config.tables[fk.table]?.retain !== undefined;

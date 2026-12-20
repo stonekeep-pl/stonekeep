@@ -10,6 +10,7 @@ import type { ConnectorConfig } from './config.js';
 import type { Scope } from './graph.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { q, qList, qTuple, qt } from './sql.js';
+import { farKey } from './links.js';
 import { otherChanges, type SystemChanges } from './unseen.js';
 import type { CopyDecision, Decision, DeleteMode, ScopeFinding, StepAction } from './types.js';
 
@@ -208,7 +209,16 @@ const USER_SCHEMA = (alias: string): string =>
 
 /** Reads identifiers only. Works the same for a role without rights to the tables. */
 export async function readSurroundings(client: pg.Client, schema: string): Promise<Surroundings> {
-  const key = (s: string, t: string): Key => (s === schema ? t : `${s}.${t}`);
+  const literal = new Set(
+    (
+      await client.query<{ t: string }>(
+        "SELECT c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relkind IN ('r', 'p') AND strpos(c.relname, '.') > 0",
+        [schema],
+      )
+    ).rows.map((r) => r.t),
+  );
+  const key = (s: string, t: string): Key =>
+    s === schema ? t : farKey(s, t, (k) => literal.has(k));
   const rows = async <T>(text: string): Promise<T[]> =>
     (await client.query<{ j: string | T }>(text)).rows.map((r) =>
       typeof r.j === 'string' ? (JSON.parse(r.j) as T) : r.j,
@@ -663,7 +673,7 @@ export async function assertOnlyPlanned(
   for (const c of changed) {
     const keys = names.rows
       .filter((n) => n.id === c.id)
-      .map((n) => (n.s === plan.schema ? n.t : `${n.s}.${n.t}`));
+      .map((n) => (n.s === plan.schema ? n.t : farKey(n.s, n.t, (k) => plan.done.has(k))));
     // created inside this transaction and already gone: no name
     const table = keys.find((k) => plan.done.has(k) || plan.effects.has(k)) ?? keys[0] ?? '?';
     const sum = found.get(table) ?? { ins: 0, upd: 0, del: 0, names: [] };

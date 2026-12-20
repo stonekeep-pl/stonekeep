@@ -129,6 +129,10 @@ Rows that also point at another person are deleted only with `sharedRows`. The p
 before the last question, and the report keeps it (`alsoOthers`). A key inside the table of people
 (`referred_by`, `manager_id`) is never ownership. An `export` asks its own questions, see below.
 
+A row is followed over every link that can lead to a person: also to a row of the same table (a reply), into
+another schema, and over a column called like the key of a table (`watek_id` and a table `watki`) that nobody
+declared as one. That view is for questions only. What the plan deletes goes by declared keys.
+
 **Rows that nobody's key signs.** A reply below her thread may have been written by anybody. In a table
 without a key to people, a row that is hers only through the row above it is such a shared row when
 

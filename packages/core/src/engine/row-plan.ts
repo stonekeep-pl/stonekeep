@@ -10,6 +10,7 @@ import { isOwner, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import type { PiiColumn } from './pii.js';
 import { signedByOthers, type Unsigned } from './unnamed.js';
+import { widen } from './links.js';
 import { rowsOfOthers } from './others.js';
 import { q, qt } from './sql.js';
 
@@ -35,25 +36,29 @@ export class RowIds {
   ) {}
 
   static async read(client: pg.Client, catalog: Catalog): Promise<RowIds> {
-    const types = await client.query<{ t: string; c: string; y: string }>(
-      `SELECT t.relname AS t, a.attname AS c, format_type(a.atttypid, a.atttypmod) AS y
+    const schemas = [
+      ...new Set([catalog.schema, ...[...(catalog.far?.values() ?? [])].map((f) => f.schema)]),
+    ];
+    const types = await client.query<{ s: string; t: string; c: string; y: string }>(
+      `SELECT n.nspname AS s, t.relname AS t, a.attname AS c, format_type(a.atttypid, a.atttypmod) AS y
          FROM pg_attribute a JOIN pg_class t ON t.oid = a.attrelid JOIN pg_namespace n ON n.oid = t.relnamespace
-        WHERE n.nspname = $1 AND t.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped`,
-      [catalog.schema],
+        WHERE n.nspname = ANY ($1::text[]) AND t.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped`,
+      [schemas],
     );
-    const of = new Map(types.rows.map((r) => [JSON.stringify([r.t, r.c]), r.y]));
+    const of = new Map(types.rows.map((r) => [JSON.stringify([r.s, r.t, r.c]), r.y]));
     // A key declared in the config is a promise of a person, not of the database: two rows may have it.
-    const unique = await client.query<{ t: string; c: string }>(
-      `SELECT t.relname AS t, a.attname AS c
+    const unique = await client.query<{ s: string; t: string; c: string }>(
+      `SELECT n.nspname AS s, t.relname AS t, a.attname AS c
          FROM pg_constraint k JOIN pg_class t ON t.oid = k.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY (k.conkey)
-        WHERE k.contype = 'p' AND n.nspname = $1`,
-      [catalog.schema],
+        WHERE k.contype = 'p' AND n.nspname = ANY ($1::text[])`,
+      [schemas],
     );
     const identities = new Map<string, Identity>();
     for (const table of catalog.tables.keys()) {
-      const columns = unique.rows.filter((r) => r.t === table).map((r) => r.c);
-      const names = columns.map((c) => of.get(JSON.stringify([table, c])) ?? 'text');
+      const { schema, name } = catalog.far?.get(table) ?? { schema: catalog.schema, name: table };
+      const columns = unique.rows.filter((r) => r.s === schema && r.t === name).map((r) => r.c);
+      const names = columns.map((c) => of.get(JSON.stringify([schema, name, c])) ?? 'text');
       identities.set(
         table,
         columns.length > 0
@@ -202,7 +207,9 @@ export async function planRows(
   pii: ReadonlyMap<string, readonly PiiColumn[]>,
 ): Promise<RowPlan> {
   const { schema } = catalog;
-  const ids = await RowIds.read(client, catalog);
+  // Whose rows these are is asked over every link, also undeclared ones and those into other schemas.
+  const wide = await widen(client, catalog, config);
+  const ids = await RowIds.read(client, wide);
   const retained = (t: string): boolean => config.tables[t]?.retain !== undefined;
   const excluded = (t: string): boolean => config.tables[t]?.exclude === true;
   const person = config.subject.table;
@@ -255,7 +262,7 @@ export async function planRows(
   const signed = await signedByOthers(client, catalog, config, ids, own, subject, pii);
   const { shared, follow, his, names, mentions } = await rowsOfOthers(
     client,
-    catalog,
+    wide,
     config,
     ids,
     own,

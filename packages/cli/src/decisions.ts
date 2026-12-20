@@ -65,7 +65,7 @@ export const kindsPl = (u: UncoveredTable): string =>
     ? ` Kolumna ${list(u.kinds)} mówi, z której tabeli jest ten numer, a są tu różne, więc ten sam numer może mieć ktoś inny. Takich wierszy nie usuwam ani nie kopiuję: sprawdź je ręcznie.`
     : '';
 const quoted = (name: string): string =>
-  /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name}'`;
+  /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name.replaceAll("'", "''")}'`;
 
 const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter((u) =>
@@ -273,7 +273,9 @@ export async function askDecisions(
 
   for (const d of shared) {
     const along = d.below?.length
-      ? ` Razem z nimi mogą zniknąć wiersze pod nimi: ${byTable(d.below)}.`
+      ? clears
+        ? ` Razem z nimi zostaną wyczyszczone wiersze pod nimi: ${byTable(d.below)}.`
+        : ` Razem z nimi mogą zniknąć wiersze pod nimi: ${byTable(d.below)}.`
       : '';
     const answer = await choose(`${d.table}: ${sharedPl(d)}${belowPl(d.below)}${earlierPl(d)}`, [
       'Zostaw te wiersze. Zniknie tylko powiązanie z tą osobą, jeśli może być puste. Sprawa zostanie otwarta.',

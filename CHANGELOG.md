@@ -51,6 +51,13 @@
 - **`export` asks about rows of the person that also point at somebody else**, once for each column: keep them
   or leave them out (`tables.<table>.copyRows`). Without an answer there is no file (exit code 5). It also
   searches places without a link, takes `--place`, and counts rows below hers with an empty person column.
+- **Rows that answer somebody else are a question over every link**, not only over a declared key to another table:
+  an answer in the same table (`parent_id`), a thread in another schema, a column such as `watek_id` that nobody
+  declared. The answer of one person to another was deleted and the request closed.
+- `--mode anonymize` names the rows below shared rows that it clears as well.
+- Table and column names with quotes and other signs can be decided about in the config. A table called
+  `"sklep.zam"` is no longer taken for the table `zam` of the schema `sklep`.
+- `breach` counts people, not keys: two people with one key are two.
 - **Her own values are looked for inside longer texts and JSON too**, in tables the plan does not cover: e-mail,
   phone in any spelling, state and provider numbers. WooCommerce keeps name, address, e-mail and phone of every
   order in one string, and a request was closed while it stayed. The search has a limit of time and says which

@@ -42,6 +42,10 @@ export interface Catalog {
   foreignKeys: ForeignKeyInfo[];
   /** Keys of the config that are not followed: the column holds numbers of several kinds of things. */
   unclear?: UnclearKey[];
+  /** Columns that are keys into another schema: links as well, although no table here is behind them. */
+  outside?: { table: string; columns: string[] }[];
+  /** Tables of other schemas in a widened catalog (`widen`), by their key there. */
+  far?: ReadonlyMap<string, { schema: string; name: string }>;
 }
 
 interface ColumnRow {
@@ -56,6 +60,8 @@ interface ColumnRow {
 }
 
 interface ConstraintRow {
+  /** The table it points at is in this schema. */
+  here: string | boolean;
   conname: string;
   contype: string;
   table_name: string;
@@ -91,6 +97,7 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
   );
   const constraints = await client.query<ConstraintRow>(
     `SELECT con.conname, con.contype, t.relname AS table_name, rt.relname AS ref_table,
+            (rn.nspname IS NULL OR rn.nspname = $1)::text AS here,
             ARRAY(SELECT a.attname::text
                     FROM unnest(con.conkey) WITH ORDINALITY k(attnum, ord)
                     JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
@@ -106,7 +113,6 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
        LEFT JOIN pg_class rt ON rt.oid = con.confrelid
        LEFT JOIN pg_namespace rn ON rn.oid = rt.relnamespace
       WHERE n.nspname = $1 AND con.contype IN ('p', 'f')
-        AND (con.contype = 'p' OR rn.nspname = $1)
       ORDER BY con.conname`,
     [schema],
   );
@@ -132,11 +138,14 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
   }
 
   const foreignKeys: ForeignKeyInfo[] = [];
+  const outside: { table: string; columns: string[] }[] = [];
   for (const row of constraints.rows) {
     const cols = textArray(row.cols);
     if (row.contype === 'p') {
       const table = tables.get(row.table_name);
       if (table) table.primaryKey = cols;
+    } else if (String(row.here) !== 'true') {
+      outside.push({ table: row.table_name, columns: cols });
     } else if (row.ref_table !== null && tables.has(row.table_name)) {
       // A table without rights is not in `tables`; `scope.ts` finds it and its keys.
       foreignKeys.push({
@@ -151,7 +160,7 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
       });
     }
   }
-  return { schema, tables, foreignKeys };
+  return { schema, tables, foreignKeys, ...(outside.length > 0 ? { outside } : {}) };
 }
 
 export function getColumn(table: TableInfo, name: string): ColumnInfo | undefined {
@@ -282,5 +291,10 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     ...dbKeys,
     ...fromConfig.filter((fk) => !seen.has(`${fk.table}(${fk.columns.join(',')})->${fk.refTable}`)),
   ];
-  return { schema: raw.schema, tables, foreignKeys: merged };
+  return {
+    schema: raw.schema,
+    tables,
+    foreignKeys: merged,
+    ...(raw.outside ? { outside: raw.outside } : {}),
+  };
 }

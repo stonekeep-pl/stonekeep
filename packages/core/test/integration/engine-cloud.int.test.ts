@@ -12,6 +12,7 @@ import {
   PostgresConnector,
   loadEngineContext,
   parseConnectorConfig,
+  withDecisions,
   type DeleteResult,
   type ExportManifest,
 } from '../../src/engine/index.js';
@@ -98,6 +99,20 @@ describe('1. the copy is for one person', () => {
     const { r } = await copy();
     expect(r.complete).toBe(false);
     expect(r.uncovered?.map((u) => u.table)).toContain('klienci_firmowi');
+  });
+
+  it('a breach counts both people behind one key', async () => {
+    await sql(
+      url,
+      `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, opis text); INSERT INTO zamowienia VALUES (1, 1, 'x');`,
+    );
+    const r = await engine(
+      'tables: { zamowienia: { foreignKeys: [{ column: klient_id, references: klienci.id }] } }\n',
+    ).assessBreach(['klienci', 'zamowienia']);
+    expect(r.tables.map((x) => [x.table, x.subjects])).toEqual([
+      ['klienci', 2],
+      ['zamowienia', 2],
+    ]);
   });
 
   it('a key that names nobody is refused too (finding 11)', async () => {
@@ -348,6 +363,61 @@ it('10. the copy is planned and read in one moment: a second person written in b
   }
 });
 
+describe('4. every link counts, not only a declared key to another table', () => {
+  it('a reply to the ticket of somebody else in the same table is asked about', async () => {
+    await sql(
+      url,
+      `${K} CREATE TABLE tickets (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), rodzic_id int REFERENCES tickets (id), opis text);
+       INSERT INTO tickets VALUES (1, 2, NULL, 'k2 asks'), (2, 1, 1, 'k1 answers k2');`,
+    );
+    const r = await plan();
+    expect(r.decisions).toContainEqual(
+      expect.objectContaining({ kind: 'shared', table: 'tickets', rows: 1, keys: ['rodzic_id'] }),
+    );
+    expect((await copy()).r.alsoOthers).toContainEqual({
+      table: 'tickets',
+      rows: 1,
+      columns: ['rodzic_id'],
+    });
+  });
+
+  it.each([
+    ['another schema', 'REFERENCES inne.watki (id)', 'CREATE SCHEMA inne;', 'inne.watki'],
+    ['an undeclared link', '', '', 'watki'],
+  ])('a thread in %s', async (_name, key, before, table) => {
+    await sql(
+      url,
+      `${K} ${before} CREATE TABLE ${table} (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), tytul text);
+       CREATE TABLE wpisy (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), watek_id int ${key}, opis text);
+       INSERT INTO ${table} VALUES (1, 2, 'thread of k2'); INSERT INTO wpisy VALUES (1, 1, 1, 'k1 writes to k2'), (2, 1, NULL, 'alone');`,
+    );
+    expect((await plan()).decisions).toContainEqual(
+      expect.objectContaining({ kind: 'shared', table: 'wpisy', rows: 1, keys: ['watek_id'] }),
+    );
+    expect((await copy()).r.alsoOthers).toContainEqual({
+      table: 'wpisy',
+      rows: 1,
+      columns: ['watek_id'],
+    });
+  });
+});
+
+it('7. clearing shared rows names the rows below that are cleared too', async () => {
+  await sql(
+    url,
+    `${K} CREATE TABLE zwroty (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), drugi_klient_id int REFERENCES klienci (id), opis text); INSERT INTO zwroty VALUES (3, 1, 2, 'x');
+     CREATE TABLE zamowienia (id int PRIMARY KEY, zwroty_id int REFERENCES zwroty (id), opis text); INSERT INTO zamowienia VALUES (3, 3, 'y');`,
+  );
+  const r = await engine().delete('1', 'anonymize', { dryRun: true });
+  expect(r.decisions).toContainEqual(
+    expect.objectContaining({
+      kind: 'shared',
+      table: 'zwroty',
+      below: [{ table: 'zamowienia', rows: 1 }],
+    }),
+  );
+});
+
 it('9. two tables whose names become the same file name both reach the copy', async () => {
   await sql(
     url,
@@ -363,7 +433,7 @@ it('9. two tables whose names become the same file name both reach the copy', as
   for (const f of files) expect(Object.keys(zip)).toContain(f);
 });
 
-describe('11. a refusal with a sentence', () => {
+describe('11. a refusal with a sentence, and names with quotes', () => {
   it('rows of another schema that need hers are named by the dry run and refused', async () => {
     await sql(
       url,
@@ -373,5 +443,54 @@ describe('11. a refusal with a sentence', () => {
       expect.objectContaining({ table: 'arch.wiadomosci', cause: 'needed_outside', rows: 1 }),
     );
     await expect(run()).rejects.toEqual(stopped('scope_refused'));
+  });
+
+  it('a table name with quotes can be decided about and deleted from', async () => {
+    await sql(
+      url,
+      `${K} CREATE TABLE "zam ""pilne""" (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), autor_id int REFERENCES klienci (id));
+       INSERT INTO "zam ""pilne""" VALUES (1, 1, NULL), (2, 2, 1);`,
+    );
+    const yaml = withDecisions(
+      'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n',
+      [{ table: 'zam "pilne"', owner: ['klient_id'] }],
+    )
+      .split('\n')
+      .slice(3)
+      .join('\n');
+    await run(yaml);
+    expect(await rows('SELECT id, autor_id FROM "zam ""pilne"""')).toEqual([
+      { id: 2, autor_id: null },
+    ]);
+  });
+
+  it('a table called like a table of another schema is not taken for it', async () => {
+    await sql(
+      url,
+      `${K} CREATE SCHEMA sklep; CREATE TABLE sklep.zam (id int PRIMARY KEY, inny int); INSERT INTO sklep.zam VALUES (1, 1);
+       CREATE TABLE "sklep.zam" (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id)); INSERT INTO "sklep.zam" VALUES (1, 1), (2, 2);`,
+    );
+    await run();
+    expect(await rows('SELECT id FROM "sklep.zam"')).toEqual([{ id: 2 }]);
+    expect(await rows('SELECT id FROM sklep.zam')).toEqual([{ id: 1 }]);
+  });
+
+  it('clearing does not break a composite key into another schema', async () => {
+    await sql(
+      url,
+      `CREATE SCHEMA inne; CREATE TABLE inne.miejsca (miasto text, ulica text, PRIMARY KEY (miasto, ulica)); INSERT INTO inne.miejsca VALUES ('Gdynia', 'Polna 1');
+       CREATE TABLE klienci (id int PRIMARY KEY, imie text, miasto text, ulica text, FOREIGN KEY (miasto, ulica) REFERENCES inne.miejsca (miasto, ulica));
+       INSERT INTO klienci VALUES (1, 'k1', 'Gdynia', 'Polna 1'), (2, 'k2', NULL, NULL);`,
+    );
+    const r = await engine().delete('1', 'anonymize', { dryRun: false });
+    // They cannot be cleared here, so the report names them and says why.
+    expect(r.skipped.map((x) => [x.column, x.reason])).toEqual(
+      expect.arrayContaining(
+        ['miasto', 'ulica'].map((c) => [c, 'foreign key column into another schema']),
+      ),
+    );
+    expect(await rows('SELECT miasto, ulica FROM klienci WHERE id = 1')).toEqual([
+      { miasto: 'Gdynia', ulica: 'Polna 1' },
+    ]);
   });
 });
