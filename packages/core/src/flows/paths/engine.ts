@@ -90,8 +90,16 @@ export interface RawFinding {
   sink: SinkTarget & { fn: string; pos: Pos };
   /** The argument the value arrived in. */
   arg: Pos;
+  /** Where the field sits in that argument: keys from outside in, `[]` for an element of a list. */
+  within: readonly string[];
   /** Function the abstract run started from. */
   entry: string;
+}
+
+/** A place where a field leaves what can be followed: an unknown function, an answer, the page. */
+export interface Escape {
+  taint: Taint;
+  pos: Pos;
 }
 
 export interface Frame {
@@ -178,6 +186,8 @@ export class Engine {
   private readonly contexts = new Map<string, number>();
   private readonly deferred = new Map<string, { raw: RawFinding; handle: string }>();
   private readonly gaps = new Map<string, { code: string; pos: Pos }>();
+  /** Not reported: a fix must not change what goes there. */
+  private readonly escapes = new Map<string, Escape>();
   private readonly globals = new Map<string, Val>();
   private readonly fields = new Map<string, Map<string, Val>>();
   private readonly modules = new Map<string, Frame>();
@@ -193,7 +203,7 @@ export class Engine {
     this.program = options.program;
   }
 
-  run(): { findings: RawFinding[]; gaps: { code: string; pos: Pos }[] } {
+  run(): ReturnType<Engine['result']> {
     // values kept in module variables and class fields may be read before they are written
     for (let pass = 0; pass < MAX_PASSES; pass++) {
       const before = this.version;
@@ -209,17 +219,32 @@ export class Engine {
   }
 
   /** What is known so far, also when the time ran out half-way. */
-  result(): { findings: RawFinding[]; gaps: { code: string; pos: Pos }[] } {
+  result(): {
+    findings: RawFinding[];
+    gaps: { code: string; pos: Pos }[];
+    escapes: Escape[];
+  } {
     const deferred = [...this.deferred.values()].map(({ raw, handle }): RawFinding => {
       const target = this.httpSink(raw.sink.api, this.handles.get(handle) ?? [], []);
       return { ...raw, sink: { ...raw.sink, ...target } };
     });
     // What a parameter may hold by its type or name is dropped when the project itself calls the
     // function: then the real values were followed.
-    const findings = [...this.findings.values(), ...deferred].filter(
-      (f) => f.taint.given === undefined || !this.invoked.has(f.taint.given),
-    );
-    return { findings, gaps: [...this.gaps.values()] };
+    const isReal = ({ taint }: { taint: Taint }): boolean =>
+      taint.given === undefined || !this.invoked.has(taint.given);
+    const findings = [...this.findings.values(), ...deferred].filter(isReal);
+    return {
+      findings,
+      gaps: [...this.gaps.values()],
+      escapes: [...this.escapes.values()].filter(isReal),
+    };
+  }
+
+  escape(v: Val, pos: Pos): void {
+    for (const taint of this.scalar(v, pos).t ?? []) {
+      const key = `${pos.file}|${pos.start}|${taintKey(taint)}`;
+      if (!this.escapes.has(key)) this.escapes.set(key, { taint, pos });
+    }
   }
 
   gap(code: string, pos: Pos): void {
@@ -265,7 +290,8 @@ export class Engine {
     this.entry = fn.id;
     const self: Val = fn.cls !== undefined ? { inst: [fn.cls] } : EMPTY;
     const args = fn.params.map((p) => this.given(p, fn.id));
-    this.invoke({ fn: fn.id }, args, [], self, fn.pos, undefined);
+    // nobody in the project takes the result: it goes to whoever calls from outside
+    this.escape(this.invoke({ fn: fn.id }, args, [], self, fn.pos, undefined), fn.pos);
   }
 
   /** A closure nobody was seen to call: it may be returned or kept for later. */
@@ -1127,7 +1153,7 @@ export class Engine {
   ): void {
     for (const { v, pos: arg } of payload) {
       const done = new Set<string>();
-      const emit = (found: Taint): void => {
+      const emit = (found: Taint, within: readonly string[]): void => {
         const { field, tf, review } = found;
         const key = [field.entity, field.field, tf.map((x) => x.kind).join(), review === true];
         if (done.has(key.join('|'))) return;
@@ -1136,6 +1162,7 @@ export class Engine {
           taint: found,
           sink: { ...what, fn: frame.fn.name, pos },
           arg,
+          within,
           entry: this.entry,
         };
         if (handle !== undefined)
@@ -1470,6 +1497,7 @@ export class Engine {
     }
     if (!this.scalar(data, pos).t?.length) return EMPTY;
     this.gap('unknown_call', pos);
+    this.escape(data, pos);
     if (name !== undefined && ACTION_NAME.test(name)) return EMPTY;
     // what comes out of a whole record is a question, unless the function only writes it out
     if (data.src?.length && !(name !== undefined && SERIALISE_NAME.test(name)))

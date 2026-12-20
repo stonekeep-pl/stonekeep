@@ -357,7 +357,11 @@ class FileLowering {
         else out.push({ k: 'expr', pos, e: this.expr(s.expr) });
         return;
       case 'echo':
-        for (const x of s.exprs) out.push({ k: 'expr', pos, e: this.expr(x) });
+        for (const x of s.exprs) {
+          const e = this.expr(x);
+          const callee = { k: 'global', pos, name: 'echo' } as const;
+          out.push({ k: 'expr', pos, e: { k: 'call', pos, callee, args: [{ e, pos: e.pos }] } });
+        }
         return;
       case 'return':
         out.push({ k: 'ret', pos, e: s.expr ? this.expr(s.expr) : undefined });

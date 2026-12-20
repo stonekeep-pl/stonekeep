@@ -24,6 +24,7 @@ import {
   renderPathsForClient,
   type AnalysePathsOptions,
   type PathDecision,
+  type PathFix,
   type PathReport,
 } from '@stonekeep/core';
 import type { Io } from './index.js';
@@ -213,30 +214,18 @@ async function fix(
   io: Io,
 ): Promise<number> {
   const result = await prepareFix(options, id);
-  const known =
-    result.gone.some((f) => f.id === id) || result.after.findings.some((f) => f.id === id);
-  if (!known) throw new StonekeepError('CONFIG', 'there is no path with this id in the project');
-  if (result.files.size === 0) {
-    io.stdout(
-      'Tej ścieżki Stonekeep nie poprawi automatycznie. Poprawki przygotowuje tylko dla dzienników i zapytań do usług AI, gdy widać w kodzie, które pole usunąć.\n',
-    );
-    return 2;
-  }
-  io.stdout(`${result.diff}\n`);
-  if (!result.resolved) {
-    io.stdout(
-      'Po tej zmianie ścieżka nadal istnieje albo pliku nie da się przeczytać, więc poprawka nie zostanie zapisana. Trzeba ją dokończyć ręcznie.\n',
-    );
+  if (result.target.length === 0)
+    throw new StonekeepError('CONFIG', 'there is no path with this id in the project');
+  if (result.refused) {
+    io.stdout(whyNoFix(result.refused));
     return 2;
   }
   io.stdout(
-    `Po zmianie ponowna analiza nie znajduje tej ścieżki. Zniknęły: ${result.gone.map(pathTitle).join('; ')}.\n`,
+    `${result.diff}\nPo zmianie ponowna analiza nie znajduje tej ścieżki: ${[...new Set(result.target.map(pathTitle))].join('; ')}. Pozostałe ścieżki są takie same.\n`,
   );
-  if (result.appeared.length > 0)
-    io.stdout(`Uwaga, pojawiły się nowe: ${result.appeared.map(pathTitle).join('; ')}.\n`);
   if (result.shared.length > 0)
     io.stdout(
-      `Zmiana jest poza samym wywołaniem (${result.shared.map((l) => `${l.file}:${l.line}`).join(', ')}). Sprawdź, czy ten tekst nie jest używany w innym miejscu, np. w wiadomości do klienta.\n`,
+      `Zmiana jest poza samym wywołaniem (${result.shared.map((l) => `${l.file}:${l.line}`).join(', ')}). Sprawdź, czy ten tekst nie jest potrzebny w miejscu, którego analiza nie widzi.\n`,
     );
   if (!apply) {
     io.stdout(`Nic nie zapisano. Aby zapisać: stonekeep flows --popraw ${id} --zastosuj\n`);
@@ -258,6 +247,23 @@ async function fix(
     `Zapisano: ${[...result.files.keys()].join(', ')}. Uruchom testy projektu, a potem stonekeep flows.\n`,
   );
   return 0;
+}
+
+function whyNoFix(refused: NonNullable<PathFix['refused']>): string {
+  if (refused.why === 'no_edit')
+    return 'Tej ścieżki Stonekeep nie poprawi automatycznie. Poprawki przygotowuje tylko dla dzienników i zapytań do usług AI, gdy widać w kodzie, które pole usunąć.\n';
+  if (refused.why === 'still_there')
+    return 'Żadna z prostych poprawek nie usuwa tej ścieżki, więc nic nie zapisano. Trzeba ją poprawić ręcznie.\n';
+  const others = refused.others.slice(0, 10).map((r) => {
+    const at = r.places.slice(0, 3).map((p) => `${p.file}:${p.line}`);
+    const what = r.id === undefined ? `${r.title}, przekazywane dalej` : r.title;
+    return `- ${what} (${at.join(', ')})`;
+  });
+  const more = refused.others.length - others.length;
+  return `Nie da się usunąć tylko tej ścieżki, więc nic nie zapisano. Te same dane trafiają też tutaj i poprawka by to zmieniła:
+${others.join('\n')}${more > 0 ? `\n- i jeszcze ${more}` : ''}
+Przygotuj osobne dane dla dziennika albo usługi AI, a te zostaw bez zmian.
+`;
 }
 
 const BOM = Buffer.from([0xef, 0xbb, 0xbf]);

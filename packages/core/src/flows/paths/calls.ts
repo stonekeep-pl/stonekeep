@@ -236,7 +236,10 @@ export function callLib(
         return eng.callback(receiver, args[1] ? [eng.element(args[1])] : [], e.pos, frame);
     }
     if (isRoute(method, last) && args.some(holdsFunction)) return route(eng, args, e.pos, frame);
-    if (RESPONSE_NAME.test(last) && !receiver.src?.some((s) => s.kind !== 'nested')) return EMPTY;
+    if (RESPONSE_NAME.test(last) && !receiver.src?.some((s) => s.kind !== 'nested')) {
+      eng.escape(mergeAll(args), e.pos);
+      return EMPTY;
+    }
   }
   if (receiver.src?.length) {
     const known = sourceMethod(eng, receiver, method, e, args, frame);
@@ -988,6 +991,10 @@ export function callPhp(
   const sent = (from = 0): { v: Val; pos: Pos }[] => payload(e.args, args).slice(from);
   const all = (): Val => eng.scalar(mergeAll(args), pos);
 
+  if (name === 'echo') {
+    eng.escape(mergeAll(args), pos);
+    return EMPTY;
+  }
   if (name === 'error_log' || name === 'syslog' || name === 'trigger_error')
     return eng.log(name, e.args, args, pos, frame);
   if (name === 'add_action' || name === 'add_filter') {

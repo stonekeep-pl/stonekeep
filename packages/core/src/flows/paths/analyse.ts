@@ -17,9 +17,16 @@ import type { DataMap, DataMapField } from '../../types.js';
 import { flowsConfigSchema, type FlowsConfig, type FlowsConfigInput } from '../config.js';
 import { FlowBudgetError, loadTypeScript, type TypeScript } from '../internal.js';
 import type { FlowConfigWarning } from '../types.js';
-import { Engine, type FieldJudgement, type RawFinding, type Target } from './engine.js';
-import { editSite } from './fix.js';
+import {
+  Engine,
+  type Escape,
+  type FieldJudgement,
+  type RawFinding,
+  type Target,
+} from './engine.js';
+import { candidates, crosses, type Edit } from './fix.js';
 import { emptyProgram, type Pos } from './ir.js';
+import type { Taint } from './values.js';
 import { lowerPhp } from './php-front.js';
 import {
   PATH_LIMITS,
@@ -68,13 +75,25 @@ export interface AnalysePathsOptions {
 
 /** What the fix needs and the report does not say: offsets of the piece of code to change. */
 export interface FindingSites {
+  id: string;
   variant: string;
   raws: RawFinding[];
+}
+
+/** Where one field arrives, questions and unknown functions included. */
+export interface Reach {
+  /** Of the finding; none for a place that is no finding. */
+  id?: string | undefined;
+  title: string;
+  places: PathLocation[];
 }
 
 export interface PathAnalysis {
   report: PathReport;
   sites: ReadonlyMap<string, FindingSites>;
+  /** Everything that arrives anywhere, to see what a fix changed. */
+  reach: ReadonlyMap<string, Reach>;
+  escapes: readonly Escape[];
   /** Texts of the files that were read. */
   texts: ReadonlyMap<string, string>;
 }
@@ -164,10 +183,11 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
   coverage.unread.sort((a, b) => compareStrings(a.file, b.file));
 
   const scope = options.scope ?? projectScope(root, config);
-  const { findings, sites } = toFindings(raws, scope, project.texts);
+  const escapes = engine?.result().escapes ?? [];
+  const { findings, sites, reach } = toFindings(raws, escapes, scope, project.texts);
   const report: PathReport = { version: 2, kind: 'possible_paths', scope, findings, coverage };
   if (warnings.length > 0) report.warnings = warnings;
-  return { report, sites, texts: project.texts };
+  return { report, sites, reach, escapes, texts: project.texts };
 }
 
 /** Files that were not read for a reason that leaves the result open. */
@@ -478,9 +498,23 @@ function comparePlaces(a: PathLocation, b: PathLocation): number {
 
 function toFindings(
   raws: readonly RawFinding[],
+  escapes: readonly Escape[],
   scope: PathReport['scope'],
   texts: ReadonlyMap<string, string>,
-): { findings: PathFinding[]; sites: Map<string, FindingSites> } {
+): { findings: PathFinding[]; sites: Map<string, FindingSites>; reach: Map<string, Reach> } {
+  const reach = new Map<string, Reach>();
+  const arrive = (key: string, pos: Pos, title: string, id?: string): void => {
+    const r = reach.get(key) ?? { id, title, places: [] };
+    const here = place(pos);
+    if (!r.places.some((p) => samePlace(p, here))) r.places.push(here);
+    reach.set(key, r);
+  };
+  const form = (t: Taint): string =>
+    `${[...new Set(t.tf.map((x) => x.kind))].sort().join()}|${t.review === true ? '?' : ''}`;
+  for (const { taint, pos } of escapes) {
+    const { entity, field } = taint.field;
+    arrive(`${entity}|${field}|${form(taint)}`, pos, `${entity}.${field}`);
+  }
   const at = (r: RawFinding): string => `${r.sink.kind}|${r.sink.pos.file}|${r.sink.pos.start}`;
   // a question is not asked where the answer is known
   const certain = new Set(
@@ -491,10 +525,6 @@ function toFindings(
   const groups = new Map<string, { id: string; raws: RawFinding[] }>();
   for (const r of raws) {
     const { field, review, tf } = r.taint;
-    if (review === true) {
-      if (certain.has(`${at(r)}|${field.category}`)) continue;
-      if (field.field === '*' && certainSinks.has(at(r))) continue;
-    }
     const id = digest([
       scope.organization,
       scope.project,
@@ -504,6 +534,12 @@ function toFindings(
       r.sink.api,
       r.sink.recipient.name,
     ]);
+    const title = `${field.entity}.${field.field} -> ${r.sink.kind}:${r.sink.recipient.name}`;
+    arrive(`${id}|${form(r.taint)}`, r.sink.pos, title, id);
+    if (review === true) {
+      if (certain.has(`${at(r)}|${field.category}`)) continue;
+      if (field.field === '*' && certainSinks.has(at(r))) continue;
+    }
     const kinds = [...new Set(tf.map((x) => x.kind))].sort();
     const variant = digest([id, ...kinds]);
     const group = groups.get(variant) ?? { id, raws: [] };
@@ -511,6 +547,10 @@ function toFindings(
     groups.set(variant, group);
   }
   const findings: PathFinding[] = [];
+  const everywhere = [
+    ...[...groups.values()].flatMap((g) => g.raws.map((raw) => ({ id: g.id, raw }))),
+    ...escapes.map((raw) => ({ id: undefined, raw })),
+  ];
   for (const [variant, group] of groups) {
     // the same field already goes to the same recipient for certain: one more question adds nothing
     if (group.raws.some((r) => r.taint.review !== true))
@@ -525,8 +565,9 @@ function toFindings(
     );
     const [first] = ordered;
     if (!first) continue;
-    sites.set(variant, { variant, raws: ordered });
-    findings.push(toFinding(first, ordered, group.id, variant, scope, texts));
+    sites.set(variant, { id: group.id, variant, raws: ordered });
+    const fixable = ordered.every((r) => safeEdits(r, group.id, everywhere, texts).length > 0);
+    findings.push(toFinding(first, ordered, group.id, variant, scope, fixable));
   }
   findings.sort(
     (a, b) =>
@@ -535,7 +576,19 @@ function toFindings(
       compareStrings(a.source.field, b.source.field) ||
       compareStrings(a.variant, b.variant),
   );
-  return { findings, sites };
+  return { findings, sites, reach };
+}
+
+/** Edits for this path that, as far as the steps say, change no other one. */
+export function safeEdits(
+  raw: RawFinding,
+  id: string,
+  everywhere: readonly { id: string | undefined; raw: RawFinding | Escape }[],
+  texts: ReadonlyMap<string, string>,
+): Edit[] {
+  return candidates(raw, (file) => texts.get(file)).filter(
+    (e) => !everywhere.some((x) => x.id !== id && crosses(e, x.raw)),
+  );
 }
 
 function toFinding(
@@ -544,7 +597,7 @@ function toFinding(
   id: string,
   variant: string,
   scope: PathReport['scope'],
-  texts: ReadonlyMap<string, string>,
+  fixable: boolean,
 ): PathFinding {
   const { taint, sink } = first;
   const { field } = taint;
@@ -604,9 +657,7 @@ function toFinding(
     certainty,
     limits: PATH_LIMITS.filter((l) => limits.has(l)),
     reproduce: `stonekeep flows --pokaz ${id}`,
-    fixable:
-      (sink.kind === 'log' || sink.kind === 'ai') &&
-      all.every((r) => editSite(r, (file) => texts.get(file)) !== undefined),
+    fixable,
   };
 }
 

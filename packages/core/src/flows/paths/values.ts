@@ -281,24 +281,27 @@ export function collect(
   outer: Step[],
   depth: number,
   seen: Set<Val>,
-  emit: (t: Taint) => void,
+  /** `within`: the keys the field sits under, from outside in; `[]` for an element of a list. */
+  emit: (t: Taint, within: readonly string[]) => void,
   expand: (s: SrcObj, at: Pos | undefined) => Taint[],
   at?: Pos,
   /** Fields of an object of a class of the project. */
   fieldsOf?: (cls: string) => Iterable<Val>,
+  within: readonly string[] = [],
 ): void {
   if (seen.has(v) || depth > 8) return;
   seen.add(v);
   const steps = v.steps?.length ? [...v.steps, ...outer] : outer;
-  for (const t of v.t ?? []) emit(steps.length ? { ...t, steps: [...t.steps, ...steps] } : t);
-  for (const p of v.props?.values() ?? [])
-    collect(p, steps, depth + 1, seen, emit, expand, at, fieldsOf);
-  if (v.elem) collect(v.elem, steps, depth + 1, seen, emit, expand, at, fieldsOf);
-  if (fieldsOf)
-    for (const c of v.inst ?? [])
-      for (const f of fieldsOf(c)) collect(f, steps, depth + 1, seen, emit, expand, at, fieldsOf);
+  const whole = (t: Taint): Taint => (steps.length ? { ...t, steps: [...t.steps, ...steps] } : t);
+  const enter = (x: Val, key: string): void =>
+    collect(x, steps, depth + 1, seen, emit, expand, at, fieldsOf, [...within, key]);
+  for (const t of v.t ?? []) emit(whole(t), within);
+  for (const [k, p] of v.props ?? []) enter(p, k);
+  if (v.elem) enter(v.elem, '[]');
+  if (fieldsOf) for (const c of v.inst ?? []) for (const f of fieldsOf(c)) enter(f, '[]');
   for (const s of v.src ?? [])
-    for (const t of expand(s, at)) emit(steps.length ? { ...t, steps: [...t.steps, ...steps] } : t);
+    for (const t of expand(s, at))
+      emit(whole(t), [...within, ...(s.list === true ? ['[]'] : []), t.field.field]);
 }
 
 export function hasData(v: Val, depth = 0): boolean {

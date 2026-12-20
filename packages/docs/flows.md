@@ -16,7 +16,9 @@ linii. Nie ma w nim treści kodu, napisów, wartości ani adresów URL.
 
 ## Początek
 
-1. Utwórz mapę danych: `stonekeep scan`.
+1. Utwórz mapę danych: `stonekeep scan`. Wtyczka WooCommerce albo moduł PrestaShop zwykle nie ma własnego
+   schematu bazy i `scan` to powie. Wtedy pomiń ten krok: `flows` rozpozna pola po nazwach i po obiektach
+   sklepu, a w raporcie napisze, że działał bez mapy danych.
 2. Zainstaluj `typescript` w wersji 5 tam, gdzie jest Stonekeep. Sam PHP go nie potrzebuje.
 3. Dodaj do `stonekeep.config.json` sekcję `flows`. Na początek wystarczy `"flows": {}`.
 
@@ -70,7 +72,7 @@ Kody wyjścia:
 - `0`: wszystko odczytano. Same ścieżki nie zmieniają kodu wyjścia;
 - `1`: tylko z `--fail-on-new`, gdy jest nowa lub zmieniona ścieżka bez decyzji;
 - `2`: błąd konfiguracji albo części plików nie odczytano. W tym drugim przypadku wynik jest podany, ale
-  niepełny.
+  niepełny. Tak samo, gdy nie przeczytano żadnego pliku z kodem: pusta lista nic wtedy nie znaczy.
 
 ## Poprawka
 
@@ -80,9 +82,10 @@ stonekeep flows --popraw <numer> --zastosuj    # zapisuje
 ```
 
 Poprawka usuwa pole z wpisu do dziennika albo z zapytania do AI, a reszta zostaje. Ukrycie ostrzeżenia
-nie jest poprawką. Przed pokazaniem różnicy Stonekeep analizuje poprawiony kod jeszcze raz i podaje, czy
-ścieżka znikła i czy nie powstała inna. Gdy nie umie poprawić kodu bezpiecznie, mówi o tym i zostawia
-to Tobie. Po zapisaniu uruchom testy projektu: Stonekeep nie wie, czy ktoś tego pola potrzebował.
+nie jest poprawką. Przed pokazaniem różnicy Stonekeep analizuje poprawiony kod jeszcze raz. Poprawkę
+proponuje tylko wtedy, gdy znika dokładnie ta jedna ścieżka, a wszystko inne trafia tam, gdzie trafiało.
+Jeśli dziennik i kurier korzystają z tej samej funkcji, zmiana obejmie samo wywołanie dziennika. Gdy
+takiego miejsca nie ma, Stonekeep wymienia, co by się zepsuło, i niczego nie zapisuje. Po zapisaniu uruchom testy projektu: Stonekeep nie wie, czy ktoś tego pola potrzebował.
 
 ## Decyzja
 
@@ -134,9 +137,12 @@ Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w
 - pola, funkcje, haki i moduły, których nazwa powstaje w trakcie działania, oraz `eval`;
 - dane przekazane do funkcji spoza projektu, których Stonekeep nie zna;
 - zapytania SQL wpisane w kodzie;
-- zbyt długie łańcuchy wywołań;
-- pliki pominięte (testy, zminimalizowane biblioteki) i nieodczytane: z błędem składni, zbyt duże,
-  wygenerowane albo takie, na które zabrakło czasu;
+- zbyt długie łańcuchy wywołań i zbyt głęboko zagnieżdżone funkcje;
+- pliki pominięte (testy, zminimalizowane biblioteki) i katalogi pominięte (`node_modules`, `vendor`,
+  `build` i podobne);
+- pliki nieodczytane: z błędem składni, zbyt duże, zbyt głęboko zagnieżdżone, wygenerowane albo takie, na
+  które zabrakło czasu;
+- dowiązania, które prowadzą poza projekt. Uruchom analizę w katalogu, do którego prowadzą;
 - pliki w językach, których ta analiza nie czyta.
 
 Te miejsca są **niesprawdzone**, a nie czyste.
@@ -159,6 +165,17 @@ celu w każdym języku. Po poprawkach trzeci, nowy zestaw dał:
 | TypeScript | 58                     | 57         | 1        | 0,98     | 0,98    |
 | JavaScript | 53                     | 53         | 1        | 0,98     | 1,00    |
 | PHP        | 44                     | 44         | 0        | 1,00     | 1,00    |
+
+Potem tę samą wersję zmierzono niezależnie, na czwartym zestawie (114 ścieżek, 74 miejsca bez ścieżki):
+
+| Język      | Precyzja | Czułość |
+| ---------- | -------- | ------- |
+| TypeScript | 0,80     | 0,93    |
+| JavaScript | 1,00     | 1,00    |
+| PHP        | 0,98     | 0,98    |
+| razem      | 0,91     | 0,97    |
+
+W TypeScript co piąta wskazana ścieżka była więc fałszywa.
 
 To dane syntetyczne, a etykiety czekają na zewnętrzny przegląd. Nie mówią, ile ścieżek analiza znajdzie
 albo pominie w prawdziwym projekcie. Tego nie zmierzono. W próbie na kodzie samego WooCommerce (ponad

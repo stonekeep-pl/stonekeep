@@ -164,6 +164,16 @@ Known errors that stay:
 - fields of objects kept in a `Map` that is a class field are lost;
 - an object without a declared type, sent whole after `...rest`, is not split into its fields.
 
+An independent session measured `4ef1964` with its own set, written before its author read the engine
+(114 positives, 74 negatives; the set is not in this repository):
+
+| Language | Precision | Recall |
+| -------- | --------- | ------ |
+| TS       | **0.800** | 0.930  |
+| JS       | 1.000     | 1.000  |
+| PHP      | 0.975     | 0.975  |
+| all      | **0.909** | 0.965  |
+
 ## A real large project
 
 Not a measurement: nobody labelled it. WooCommerce 11.3.2 itself (3205 PHP and 338 JavaScript files) was
