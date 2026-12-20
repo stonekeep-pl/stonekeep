@@ -114,6 +114,8 @@ export interface ReviewSnapshot {
   activities?: readonly string[] | undefined;
   /** Scan settings by name, e.g. `exclude` or `overrides.users.email`. Compared when both have it. */
   settings?: Readonly<Record<string, ScanSetting>> | undefined;
+  /** Base only, once its names are those of today: which earlier name became which field. */
+  renames?: ReadonlyMap<string, DataMapField> | undefined;
   /** Head only: what the change of settings or a marker keeps out of the map. */
   hidden?: readonly HiddenField[] | undefined;
   /**

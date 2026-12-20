@@ -217,9 +217,9 @@ function renamesFrom(
     const [from = '', to = '', ...more] = w.split('=').map((x) => x.trim());
     if (from === '' || to === '' || more.length > 0)
       return refuse('--rename ma postać Klient=Customer albo Klient.telefon=Customer.phone.');
+    if (!isThere(to)) return refuse(`W kodzie nie ma nazwy ${printable(to)}.`);
     if (isThere(from))
       return refuse(`${printable(from)} jest nadal w kodzie, więc to nie jest zmiana nazwy.`);
-    if (!isThere(to)) return refuse(`W kodzie nie ma nazwy ${printable(to)}.`);
     if (
       tables.has(to) &&
       find(to).length === 0 &&
