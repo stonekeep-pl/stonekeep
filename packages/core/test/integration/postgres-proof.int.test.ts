@@ -388,7 +388,7 @@ async function startPooler(): Promise<void> {
     noPool = 'no PGBOUNCER_URL and no `pgbouncer` in PATH';
     return;
   }
-  const admin = new URL(process.env.STONEKEEP_TEST_DATABASE_URL ?? url);
+  const admin = new URL(process.env.STONEKEEP_TEST_DATABASE_URL ?? (await harness.newDatabase()));
   const free = net.createServer().listen(0, '127.0.0.1');
   await once(free, 'listening');
   const { port } = free.address() as net.AddressInfo;
