@@ -208,6 +208,43 @@ export async function b(id: number) {
     expect((await paths()).map(name)).not.toContain('phone>log:pino');
   });
 
+  it('a helper that loses its last caller is no new recipient', async () => {
+    await project({
+      'src/a.ts': `${HEAD}
+export function maska(phone: string) {
+  return phone.replace(/\\d(?=\\d{3})/g, '*');
+}
+export async function a(id: number) {
+  const order = await prisma.order.findUnique({ where: { id } });
+  if (order) logger.info({ id, tel: maska(order.phone) });
+}
+`,
+    });
+    const { r, after } = await applied('phone>log:pino');
+    expect(r.code).toBe(0);
+    expect(after).toEqual([]);
+  });
+
+  it('does not write a text in the place of a parameter', async () => {
+    await project({
+      'src/a.ts': `${HEAD}
+export async function a() {
+  const orders = await prisma.order.findMany();
+  const spis: Record<number, string> = {};
+  orders.forEach((o) => {
+    spis[o.id] = o.phone;
+  });
+  logger.info(spis);
+}
+`,
+    });
+    const [f, ...rest] = await paths();
+    expect([f && name(f), rest]).toEqual(['phone>log:pino', []]);
+    const r = await run('flows', 'p', '--popraw', f?.id ?? '');
+    expect(r.code === 0).toBe(f?.fixable);
+    expect(r.out).not.toContain("forEach(('[pominięto]')");
+  });
+
   it('what is marked fixable can be fixed', async () => {
     await project({
       'src/a.ts': `${HEAD}

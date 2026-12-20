@@ -10,6 +10,10 @@ node packages/core/eval/flows/run.mjs                 # all sets
 node packages/core/eval/flows/run.mjs --set dev       # one set; --json <file> for raw results
 ```
 
+`node packages/core/eval/flows/fixes.mjs` prepares a fix for every log and AI path of the same projects and
+ends with 1 when a fix changes another path, gives code that cannot be parsed, or is refused although the
+path was marked as fixable. It writes nothing.
+
 ## Sets
 
 | Set         | Who wrote it                                               | Used for                           |

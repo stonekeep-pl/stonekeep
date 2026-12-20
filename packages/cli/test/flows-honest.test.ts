@@ -41,8 +41,8 @@ describe('code nested too deeply for the parser', () => {
   const GOOD = `<?php error_log($_POST['email']);`;
   const deep: Record<string, string> = {
     brackets: `export const x = ${'['.repeat(3000)}1${']'.repeat(3000)};`,
-    ifs: `export function f(a) { ${'if (a) { '.repeat(3000)}g();${' }'.repeat(3000)} }`,
-    callbacks: `${'f(() => { '.repeat(3000)}g();${' });'.repeat(3000)}`,
+    ifs: `export function f(a) { ${'if (a) {\n'.repeat(3000)}g();${'\n}'.repeat(3000)} }`,
+    callbacks: `${'f(() => {\n'.repeat(3000)}g();${'\n});'.repeat(3000)}`,
   };
   for (const [what, text] of Object.entries(deep))
     for (const ext of ['ts', 'js'])
@@ -66,11 +66,11 @@ describe('code nested deeply, at every depth', () => {
   const DEPTHS = [60, 150, 300, 500, 800, 1300, 2000];
   const SHAPES: Record<string, (n: number) => string> = {
     ifs: (n) =>
-      `export function h(req) { ${'if (req.ok) { '.repeat(n)}console.log(req.body.email);${' }'.repeat(n)} }`,
+      `export function h(req) { ${'if (req.ok) {\n'.repeat(n)}console.log(req.body.email);${'\n}'.repeat(n)} }`,
     callbacks: (n) =>
-      `export function h(req) { const e = req.body.email; ${'run(() => { '.repeat(n)}console.log(e);${' });'.repeat(n)} }`,
+      `export function h(req) { const e = req.body.email; ${'run(() => {\n'.repeat(n)}console.log(e);${'\n});'.repeat(n)} }`,
     chain: (n) =>
-      `export function h(req) { console.log(req.body.email); return x${'.then(y)'.repeat(n)}; }`,
+      `export function h(req) { console.log(req.body.email); return x${'\n.then(y)'.repeat(n)}; }`,
   };
   for (const [what, make] of Object.entries(SHAPES))
     it(`${what}: found, or the place is named`, async () => {

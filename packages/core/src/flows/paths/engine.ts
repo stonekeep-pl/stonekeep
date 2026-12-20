@@ -1454,9 +1454,11 @@ export class Engine {
     const frame = newFrame(fn, env ?? module, me, depth);
     try {
       fn.params.forEach((p, i) => {
+        // a callback is called by code that is not here: the place is the parameter, not an argument
         const at = exprs[i]?.pos ?? p.pattern.pos;
+        const kind = exprs[i] ? 'argument' : 'callback';
         const name = p.pattern.k === 'bind' ? p.pattern.name : undefined;
-        let v = withStep(bound[i] ?? EMPTY, step('argument', at, caller ?? frame, name));
+        let v = withStep(bound[i] ?? EMPTY, step(kind, at, caller ?? frame, name));
         if (p.default && isEmpty(v) && v.str === undefined)
           v = merge(v, this.eval(p.default, frame));
         // the variable is the parameter itself, not another step

@@ -202,8 +202,9 @@
 - `stonekeep flows`: possible paths of personal data through TypeScript, JavaScript and PHP code, across
   functions and files, to logs, AI services, analytics, HTTP recipients, files and the database. With
   `--base <folder|git ref>` it names the paths a new version adds, also when the schema did not change;
-  `--fail-on-new` gives exit code 1. `--popraw` shows a fix as a diff and `--zastosuj` writes it;
-  `--akceptuj` records a decision for one project. A path is what the code may do, not proof that data
+  `--fail-on-new` gives exit code 1. `--popraw` shows a fix as a diff and `--zastosuj` writes it, only
+  when a new analysis shows that nothing else changes; `--akceptuj` records a decision for one project.
+  Works without a data map for a shop plugin that has no schema. A path is what the code may do, not proof that data
   was sent. Needs the optional package `typescript` for TS and JS. The first analysis, inside one
   function, stays as `--engine 1`.
 - `stonekeep setup --preview` shows exactly what would be sent to the AI provider; `--alias` hides

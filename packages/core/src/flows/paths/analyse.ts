@@ -88,6 +88,8 @@ export interface Reach {
   id?: string | undefined;
   title: string;
   places: PathLocation[];
+  /** The value is only assumed: a parameter of a function that nobody in the project calls. */
+  isAssumed: boolean;
 }
 
 export interface PathAnalysis {
@@ -544,8 +546,10 @@ function toFindings(
   texts: ReadonlyMap<string, string>,
 ): { findings: PathFinding[]; sites: Map<string, FindingSites>; reach: Map<string, Reach> } {
   const reach = new Map<string, Reach>();
-  const arrive = (key: string, pos: Pos, title: string, id?: string): void => {
-    const r = reach.get(key) ?? { id, title, places: [] };
+  const arrive = (what: string, t: Taint, pos: Pos, title: string, id?: string): void => {
+    const isAssumed = t.given !== undefined;
+    const key = `${what}|${form(t)}|${isAssumed ? 'assumed' : ''}`;
+    const r = reach.get(key) ?? { id, title, places: [], isAssumed };
     const here = place(pos);
     if (!r.places.some((p) => samePlace(p, here))) r.places.push(here);
     reach.set(key, r);
@@ -554,7 +558,7 @@ function toFindings(
     `${[...new Set(t.tf.map((x) => x.kind))].sort().join()}|${t.review === true ? '?' : ''}`;
   for (const { taint, pos } of escapes) {
     const { entity, field } = taint.field;
-    arrive(`${entity}|${field}|${form(taint)}`, pos, `${entity}.${field}`);
+    arrive(`${entity}|${field}`, taint, pos, `${entity}.${field}`);
   }
   const at = (r: RawFinding): string => `${r.sink.kind}|${r.sink.pos.file}|${r.sink.pos.start}`;
   // a question is not asked where the answer is known
@@ -576,7 +580,7 @@ function toFindings(
       r.sink.recipient.name,
     ]);
     const title = `${field.entity}.${field.field} -> ${r.sink.kind}:${r.sink.recipient.name}`;
-    arrive(`${id}|${form(r.taint)}`, r.sink.pos, title, id);
+    arrive(id, r.taint, r.sink.pos, title, id);
     if (review === true) {
       if (certain.has(`${at(r)}|${field.category}`)) continue;
       if (field.field === '*' && certainSinks.has(at(r))) continue;

@@ -154,15 +154,17 @@ function changed(
   after: ReadonlyMap<string, Reach>,
   id: string,
 ): Reach[] {
-  const out = new Map<string, Reach>();
-  for (const [a, b] of [
-    [before, after],
-    [after, before],
-  ] as const)
-    for (const [key, r] of a)
-      if (r.id !== id && r.places.length !== (b.get(key)?.places.length ?? 0))
-        out.set(key, before.get(key) ?? r);
-  return [...out.values()];
+  const out: Reach[] = [];
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const old = before.get(key);
+    const now = after.get(key);
+    const r = old ?? now;
+    if (!r || r.id === id) continue;
+    // the edit may take away the last call of a helper; what it might get from outside is no recipient
+    if (r.isAssumed && (old?.places.length ?? 0) < (now?.places.length ?? 0)) continue;
+    if (old?.places.length !== now?.places.length) out.push(r);
+  }
+  return out;
 }
 
 function placeOf(text: string, e: Edit): PathLocation {
