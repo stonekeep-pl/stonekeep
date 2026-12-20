@@ -3,7 +3,14 @@
  * her up with the same identifiers as a deletion would. When records may belong to somebody else,
  * none of them gets into the copy.
  */
-import { describeError, identityFromRow, type DatabaseConnector } from './orchestrator.js';
+import {
+  columnsFor,
+  describeError,
+  identityFromRow,
+  markOf,
+  type DatabaseConnector,
+} from './orchestrator.js';
+import { historyOf, type KnownRecord } from './records.js';
 import type { ConnectorError } from './orchestrator.js';
 import type { ProviderCopy, SaasConnector, SubjectIdentity } from './types.js';
 
@@ -29,19 +36,22 @@ export const isWholeCopy = (r: ProviderCopyResult): boolean =>
   (r.state === 'copied' || r.state === 'nothing_found') && r.missingPl.length === 0;
 
 export async function copyFromProviders(o: {
-  database: Pick<DatabaseConnector, 'lookupSubject' | 'sharedWithOthers'>;
+  database: Pick<DatabaseConnector, 'lookupSubject' | 'sharedWithOthers' | 'finishCode'>;
   saas: readonly SaasConnector[];
   subject: string;
   identityOverrides?: Readonly<Record<string, SubjectIdentity>>;
+  /** What people said earlier about records at the services, see `DeletionOptions.records`. */
+  known?: readonly KnownRecord[];
 }): Promise<ProviderCopyResult[]> {
-  const columns = [...new Set(o.saas.flatMap((c) => Object.values(c.identityColumns)))];
+  const columns = columnsFor(o.saas);
   const row = columns.length > 0 ? await o.database.lookupSubject(o.subject, columns) : null;
   return Promise.all(
     o.saas.map(async (c): Promise<ProviderCopyResult> => {
       const none = { connector: c.name, type: c.type, records: [], undecided: 0, missingPl: [] };
       if (!c.export) return { ...none, state: 'by_hand' };
       const identity = { ...identityFromRow(c, row), ...o.identityOverrides?.[c.name] };
-      if (Object.keys(identity).length === 0) return { ...none, state: 'missing_identifier' };
+      const leads = Object.keys(identity).some((f) => !Object.hasOwn(c.compareColumns ?? {}, f));
+      if (!leads) return { ...none, state: 'missing_identifier' };
       try {
         const used = Object.entries(c.identityColumns).flatMap(([field, column]) => {
           const value = identity[field];
@@ -50,7 +60,16 @@ export async function copyFromProviders(o: {
         const shared = await o.database.sharedWithOthers?.(o.subject, used);
         if (shared !== undefined && shared.length > 0)
           return { ...none, state: 'shared_identifier' };
-        const copy = await c.export(identity);
+        const known = o.known ?? [];
+        // Asked only when there are answers: then it matters for whose account they were given.
+        const account = known.length > 0 ? await c.account?.().catch(() => null) : undefined;
+        const history = historyOf(
+          known,
+          account === null ? undefined : account ? markOf(c.type, account.id) : c.name,
+          o.subject,
+          (of, context) => o.database.finishCode?.(of, context),
+        );
+        const copy = await c.export(identity, history);
         const state =
           copy.undecided > 0
             ? 'several_records'

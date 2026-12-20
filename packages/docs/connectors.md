@@ -171,6 +171,29 @@ stops the run. While an account is not accepted, or the provider does not say wh
 restricted Stripe key may lack that right), the request stays open: "check that this key belongs to your
 account". The name of the account is shown in a terminal only, never in a report or a CI log.
 
+### Whose record is it?
+
+The same address is never proof by itself: a mailbox is shared, inherited or mistyped, and what is deleted at a
+service is gone for somebody else. Stripe, Auth0, Mailchimp, GetResponse and Fakturownia follow one rule. A record
+belongs to the person without a question only when
+
+- its id is linked in your database (`customerId`, `userId`, `externalId`) or named in this case, or
+- its name or phone says the same as your database, no other record has the address, and there never was one.
+
+Map the columns, otherwise every record is asked about: `identity: { email: { column: email }, name: { column:
+full_name }, phone: { column: phone } }`. They are only compared and never lead to a record. A first name alone is
+not enough.
+
+Otherwise the run stops before any change. Look the record up and answer with its number:
+`--saas-identity-env getresponse.contactIds=VAR` for hers, `getresponse.notContactIds=VAR` for somebody else's, also
+when you do not know. The fields for the other services: `clientIds` / `notClientIds` (Fakturownia),
+`otherCustomerIds` / `notCustomerIds` (Stripe), `otherUserIds` / `notUserIds` (Auth0), `listIds` / `notListIds`
+(Mailchimp, the ids of the audiences).
+
+The answers are kept in `stonekeep.contacts.json` next to the config. Commit it: it protects other people also when
+the database comes back from a backup. It holds only marks made with the password of the database, no id and no
+address. After a change of that password nobody can read them, and Stonekeep asks about every record again.
+
 ### The four phases
 
 `runDeletion()` runs in four phases:
@@ -282,13 +305,13 @@ endpoints. It covers:
 
 ## Polskie i popularne usługi: PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia
 
-| Typ           | Co robi przy usunięciu                                                                                                            | Czego nie rusza                                                                     |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `payu`        | usuwa zapisane tokeny kart klienta (`DELETE /api/v2_1/tokens/{token}`); potrzebuje e-maila i `extCustomerId`                      | zamówienia i płatności (księgowość); tokenów BLIK PayU nie pozwala usunąć przez API |
-| `przelewy24`  | sprawdza dostęp (`/api/v1/testAccess`) i oznacza krok jako ręczny: Przelewy24 nie udostępnia API do usuwania osób                 | transakcje (księgowość)                                                             |
-| `mailchimp`   | trwale usuwa subskrybenta z wybranych audience (`delete-permanent`)                                                               | nic więcej nie jest przechowywane po stronie Stonekeep                              |
-| `getresponse` | usuwa kontakt z wybranych list (`DELETE /contacts/{id}`) i odczytuje wynik; przy różnych imionach pod jednym adresem staje i pyta | kontaktu na innych listach; kopii, którą GetResponse trzyma do 60 dni               |
-| `fakturownia` | usuwa kartę klienta bez faktur; z karty z fakturami czyści dane kontaktowe i odczytuje wynik                                      | faktur: nigdy ich nie zmienia, nie anuluje i nie usuwa                              |
+| Typ           | Co robi przy usunięciu                                                                                                                                       | Czego nie rusza                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `payu`        | usuwa zapisane tokeny kart klienta (`DELETE /api/v2_1/tokens/{token}`); potrzebuje e-maila i `extCustomerId`                                                 | zamówienia i płatności (księgowość); tokenów BLIK PayU nie pozwala usunąć przez API |
+| `przelewy24`  | sprawdza dostęp (`/api/v1/testAccess`) i oznacza krok jako ręczny: Przelewy24 nie udostępnia API do usuwania osób                                            | transakcje (księgowość)                                                             |
+| `mailchimp`   | trwale usuwa subskrybenta z wybranych audience (`delete-permanent`)                                                                                          | nic więcej nie jest przechowywane po stronie Stonekeep                              |
+| `getresponse` | usuwa kontakt z wybranych list (`DELETE /contacts/{id}`) i odczytuje wynik; gdy imię się nie zgadza albo pod adresem jest lub był ktoś jeszcze, staje i pyta | kontaktu na innych listach; kopii, którą GetResponse trzyma do 60 dni               |
+| `fakturownia` | usuwa kartę klienta bez faktur; z karty z fakturami czyści dane kontaktowe i odczytuje wynik                                                                 | faktur: nigdy ich nie zmienia, nie anuluje i nie usuwa                              |
 
 Przykład (`stonekeep.connector.yaml`):
 
@@ -315,6 +338,7 @@ saas:
     campaignIds: ['aB3x', 'kL9z'] # listy, na których wolno usuwać
     identity:
       email: { column: email }
+      name: { column: full_name } # do porównania; bez tego Stonekeep pyta o każdy kontakt
   - type: fakturownia
     domain: moj-sklep # z adresu moj-sklep.fakturownia.pl
     apiToken: env:FAKTUROWNIA_API_TOKEN
@@ -324,6 +348,8 @@ saas:
 ```
 
 Gdy Stonekeep nie wie, który wpis należy do osoby, podaj jego numer przez zmienną środowiskową:
-`--saas-identity-env getresponse.contactIds=KONTAKT` albo `fakturownia.clientIds=KARTA`.
+`--saas-identity-env getresponse.contactIds=KONTAKT` albo `fakturownia.clientIds=KARTA`. Gdy wpis należy do kogoś
+innego albo nie wiadomo do kogo: `getresponse.notContactIds=KONTAKT`. Tę odpowiedź Stonekeep zapamięta w pliku
+`stonekeep.contacts.json`; zatwierdź go w repozytorium.
 
 Stan weryfikacji: te pięć wtyczek zostało napisanych na podstawie publicznej dokumentacji dostawców, ale nie były uruchamiane na prawdziwych kontach (brak kluczy). Najpierw użyj trybu próbnego (`dry run`) i środowiska sandbox. Konektor MySQL nie istnieje: silnik usuwania działa dziś na PostgreSQL.

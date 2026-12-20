@@ -6,17 +6,32 @@ import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema } from '../secrets.js';
 import {
   baseEntrySchema,
+  columnsOf,
   identityColumnSchema,
+  personColumns,
   type PluginContext,
   type ProviderAccount,
   type ProviderBlock,
   type ProviderCopy,
+  type RecordHistory,
   type SaasConnector,
   type SaasOutcome,
   type SaasPlugin,
   type SubjectIdentity,
 } from '../types.js';
-import { allPages, emailForms, httpOptions, idList, open } from './shared.js';
+import {
+  allPages,
+  askWhose,
+  decidedPl,
+  emailForms,
+  httpOptions,
+  idList,
+  open,
+  restOf,
+  whose,
+  type Candidate,
+  type Whose,
+} from './shared.js';
 
 /**
  * Fakturownia connector (https://github.com/fakturownia/API, README read 2026-12-19).
@@ -44,6 +59,7 @@ export const fakturowniaConfigSchema = z
         /** The `external_id` your shop gave to the client. */
         externalId: identityColumnSchema.optional(),
         email: identityColumnSchema.optional(),
+        ...personColumns,
       })
       .strict()
       .refine((i) => i.externalId ?? i.email, 'map externalId or email'),
@@ -56,10 +72,8 @@ export type FakturowniaConfig = z.output<typeof fakturowniaConfigSchema>;
 type Row = Record<string, unknown> & { id: number | string };
 type Rows = Map<string, Partial<Row>>;
 
-interface Found {
+interface Found extends Omit<Whose, 'hers'> {
   targets: string[];
-  others: number;
-  undecided: number;
   /** Named by a person and not there. */
   missing: number;
 }
@@ -112,6 +126,7 @@ class FakturowniaConnector implements SaasConnector {
   readonly type = 'fakturownia';
   readonly name: string;
   readonly identityColumns: Readonly<Record<string, string>>;
+  readonly compareColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
 
   constructor(
@@ -120,9 +135,9 @@ class FakturowniaConnector implements SaasConnector {
     ctx: PluginContext,
   ) {
     this.name = config.name ?? 'fakturownia';
-    this.identityColumns = Object.fromEntries(
-      Object.entries(config.identity).flatMap(([field, ref]) => (ref ? [[field, ref.column]] : [])),
-    );
+    ({ identityColumns: this.identityColumns, compareColumns: this.compareColumns } = columnsOf(
+      config.identity,
+    ));
     this.http = new HttpClient({
       connector: this.name,
       baseUrl: config.apiBase ?? `https://${config.domain}.fakturownia.pl`,
@@ -193,9 +208,16 @@ class FakturowniaConnector implements SaasConnector {
     return { byNumber, all };
   }
 
-  private async find(identity: SubjectIdentity): Promise<Found> {
+  private async find(identity: SubjectIdentity, known?: RecordHistory): Promise<Found> {
     const { byNumber, all } = await this.search(identity);
     const named = idList(identity.clientIds);
+    const notHers = idList(identity.notClientIds);
+    const candidates = (rows: Rows): Candidate[] =>
+      [...rows].map(([id, c]) => ({
+        id,
+        name: [c.name, c.first_name, c.last_name],
+        phones: [c.phone, c.mobile_phone],
+      }));
     if (named.length > 0) {
       const targets: string[] = [];
       for (const id of named) {
@@ -212,18 +234,43 @@ class FakturowniaConnector implements SaasConnector {
         }
         targets.push(id);
       }
-      const others = [...all.keys()].filter((id) => !targets.includes(id)).length;
-      return { targets, others, undecided: 0, missing: named.length - targets.length };
+      const { others, decided } = whose(
+        candidates(all),
+        identity,
+        { hers: targets.length > 0 ? targets : named, others: notHers },
+        known,
+      );
+      return { targets, others, decided, undecided: 0, missing: named.length - targets.length };
     }
-    const candidates = [...(identity.externalId ? byNumber : all)];
     const email = identity.email?.trim().toLowerCase() ?? '';
-    const [first] = candidates;
-    if (!first) return { targets: [], others: all.size, undecided: 0, missing: 0 };
-    const addresses = addressesOf(first[1]);
-    const hers = addresses.length === 0 || email === '' || addresses.join() === email;
-    return candidates.length > 1 || !hers
-      ? { targets: [], others: 0, undecided: candidates.length, missing: 0 }
-      : { targets: [first[0]], others: all.size - 1, undecided: 0, missing: 0 };
+    const onlyHers = (c: Partial<Row>): boolean => {
+      const addresses = addressesOf(c);
+      return addresses.length === 0 || email === '' || addresses.join() === email;
+    };
+    if (!identity.externalId) {
+      const found = whose(candidates(all), identity, { hers: [], others: notHers }, known);
+      // A card that also has the address of somebody else is a card of two people.
+      const mixed = found.hers.length > 1 || [...all.values()].some((c) => !onlyHers(c));
+      return mixed && found.hers.length > 0
+        ? { ...found, targets: [], undecided: found.hers.length, why: 'several', missing: 0 }
+        : { ...found, targets: found.hers, missing: 0 };
+    }
+    // The shop itself wrote its number of her into this card.
+    const [first] = byNumber;
+    const rest = [...all.keys()].filter((id) => id !== first?.[0]);
+    if (first && notHers.includes(first[0])) known?.saw(first[0], 'other');
+    for (const id of rest) known?.saw(id, notHers.includes(id) ? 'other' : 'open');
+    const decided = rest.filter((id) => notHers.includes(id) || known?.isOther(id) === true).length;
+    const none = { targets: [], decided, undecided: 0, missing: 0 };
+    if (!first) return { ...none, others: rest.length - decided };
+    const doubtful =
+      byNumber.size > 1 ||
+      !onlyHers(first[1]) ||
+      notHers.includes(first[0]) ||
+      known?.isOther(first[0]) === true;
+    return doubtful
+      ? { ...none, others: 0, undecided: byNumber.size, why: 'several' }
+      : { ...none, targets: [first[0]], others: rest.length - decided };
   }
 
   /** The filter is checked: without it the list would hold the invoices of everybody. */
@@ -239,23 +286,25 @@ class FakturowniaConnector implements SaasConnector {
     return rows;
   }
 
-  async precheck(identity: SubjectIdentity): Promise<readonly ProviderBlock[]> {
-    const { undecided } = await this.find(identity);
-    if (undecided === 0) return [];
-    return [
+  async precheck(
+    identity: SubjectIdentity,
+    known?: RecordHistory,
+  ): Promise<readonly ProviderBlock[]> {
+    const { targets, ...found } = await this.find(identity, known);
+    return askWhose(
+      { ...found, hers: targets },
       {
-        code: 'several_records',
-        messagePl:
-          `Nie wiadomo, która karta klienta w Fakturowni należy do tej osoby (pasuje: ${undecided}): ` +
-          'jest ich kilka albo karta ma też adres e-mail kogoś innego. Niczego nie zmieniono. ' +
-          'Sprawdź je w panelu Fakturowni (Klienci) i podaj numer karty tej osoby: --saas-identity-env ' +
-          `${this.name}.clientIds=NAZWA_ZMIENNEJ (kilka oddziel przecinkiem).`,
+        service: 'Fakturownia',
+        record: 'karta klienta',
+        look: 'Klienci',
+        connector: this.name,
+        field: 'clientIds',
       },
-    ];
+    );
   }
 
-  async export(identity: SubjectIdentity): Promise<ProviderCopy> {
-    const { targets, others, undecided } = await this.find(identity);
+  async export(identity: SubjectIdentity, known?: RecordHistory): Promise<ProviderCopy> {
+    const { targets, others, undecided } = await this.find(identity, known);
     const records: ProviderCopy['records'] = [];
     for (const id of targets) {
       const card = await this.card(id);
@@ -280,7 +329,7 @@ class FakturowniaConnector implements SaasConnector {
   async erase(
     identity: SubjectIdentity,
     _mode: string,
-    { dryRun }: { dryRun: boolean },
+    { dryRun, known }: { dryRun: boolean; known?: RecordHistory },
   ): Promise<SaasOutcome> {
     if (!identity.email && !identity.externalId && !identity.clientIds) {
       return {
@@ -298,7 +347,7 @@ class FakturowniaConnector implements SaasConnector {
         note: 'brak identyfikatora tej osoby w Fakturowni',
       };
     }
-    const found = await this.find(identity);
+    const found = await this.find(identity, known);
     const cards: { id: string; invoices: Rows; contact: string[] }[] = [];
     // Everything is read before anything is changed.
     for (const id of found.targets) {
@@ -364,7 +413,14 @@ class FakturowniaConnector implements SaasConnector {
     });
     const invoiceCount = kept.reduce((n, c) => n + c.invoices.size, 0);
     const coverage: ResourceCoverage[] = [];
-    if (found.undecided > 0) coverage.push(open('client_card', 'several_records', found.undecided));
+    if (found.undecided > 0)
+      coverage.push(
+        open(
+          'client_card',
+          found.why === 'several' ? 'several_records' : 'owner_not_confirmed',
+          found.undecided,
+        ),
+      );
     else {
       if (deleted > 0 || (cardsLeft === 0 && kept.length === 0))
         coverage.push(coverageOfFound('client_card', deleted, dryRun));
@@ -381,11 +437,7 @@ class FakturowniaConnector implements SaasConnector {
       if (emptied > 0 || contactLeft === 0)
         coverage.push(coverageOfFound('client_contact', emptied, dryRun));
       if (contactLeft > 0) coverage.push(open('client_contact', 'still_there', contactLeft));
-      coverage.push(
-        found.others > 0
-          ? open('other_client', 'other_records', found.others)
-          : coverageOfFound('other_client', 0, dryRun),
-      );
+      coverage.push(...restOf('other_client', found, dryRun));
       if (cards.length > 0)
         coverage.push(
           invoicesDiffer
@@ -405,9 +457,9 @@ class FakturowniaConnector implements SaasConnector {
     const note = invoicesDiffer
       ? 'UWAGA: faktury tej osoby wyglądają inaczej niż przed zmianą; sprawdź je od razu w panelu Fakturowni'
       : found.undecided > 0
-        ? 'nie wiadomo, która karta klienta należy do tej osoby; niczego nie zmieniono'
+        ? `nie wiadomo, która karta klienta należy do tej osoby; niczego nie zmieniono${decidedPl(found.decided)}`
         : cards.length === 0
-          ? 'nie ma karty tej osoby w Fakturowni'
+          ? `nie ma karty tej osoby w Fakturowni${decidedPl(found.decided)}`
           : kept.length > 0
             ? `faktur nie zmieniamy ani nie usuwamy; karta klienta z fakturami też zostaje, ${dryRun ? 'znikną' : 'znikają'} z niej tylko dane kontaktowe`
             : undefined;

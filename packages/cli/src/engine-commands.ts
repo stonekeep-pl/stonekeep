@@ -50,6 +50,7 @@ import {
   type Question,
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
+import { RECORDS_FILENAME, readRecords, saveRecords } from './records-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
 import { explainLeftRun, leftRuns, startJournal } from './run-journal.js';
@@ -890,7 +891,7 @@ async function runDelete(
         '(Najpierw uruchom próbę bez --apply i podaj jej kod w --plan.)',
     );
 
-  const { consentLedgerStep, createSaasConnectors, runDeletion } =
+  const { consentLedgerStep, createSaasConnectors, runDeletion, withAnswers } =
     await import('@stonekeep/connectors');
   const { config, ledgerPath, retentionRulesPath } = ctx.connector;
   const saas = await createSaasConnectors(config.saas, io.env);
@@ -950,6 +951,16 @@ async function runDelete(
         dryRun,
         identityOverrides: parseSaasIdentities(flags, io.env),
         acceptedAccounts: accepted,
+        records: {
+          known: readRecords(dir),
+          save: (added) => {
+            const fresh = saveRecords(dir, added, withAnswers);
+            if (fresh > 0)
+              io.stderr(
+                `Zapamiętano wpisy u dostawców, które nie należą do tej osoby albo nie wiadomo czyje są: ${fresh}. Zatwierdź w repozytorium plik ${RECORDS_FILENAME}: chroni je także po przywróceniu bazy z kopii.\n`,
+              );
+          },
+        },
         onAccount: (a) => shown.push(a),
         ...(talk.places.length > 0 ? { places: talk.places } : {}),
         ...(retention ? { retention } : {}),
@@ -1151,6 +1162,7 @@ export async function runEngineCommand(
             saas: await createSaasConnectors(saas, io.env),
             subject: await copy.canonicalKey(subject),
             identityOverrides: parseSaasIdentities(flags, io.env),
+            known: readRecords(dirname(connectorPath)),
           });
           servicesComplete = providers.every(isWholeCopy);
           if (!flags.json) printProviderCopies(providers, servicesComplete, io);

@@ -33,7 +33,9 @@ async function serve(answer: Answer): Promise<{ base: string; writes: string[] }
       const member = /\/members\/(\w+)$/.exec(req.url ?? '')?.[1];
       res.end(
         JSON.stringify(
-          member !== undefined ? { id: member } : { lists: [{ id: 'abc1234567' }], total_items: 1 },
+          member !== undefined
+            ? { id: member, merge_fields: { FNAME: 'Anna', LNAME: 'Nowak' } }
+            : { lists: [{ id: 'abc1234567' }], total_items: 1 },
         ),
       );
       return;
@@ -127,7 +129,9 @@ describe('Mailchimp delete-permanent', () => {
         { http: { sleep: () => Promise.resolve() } },
       );
       const e = await failure(
-        mail?.erase({ email: 'synthetic@example.test' }, 'delete', { dryRun: false }),
+        mail?.erase({ email: 'synthetic@example.test', name: 'Anna Nowak' }, 'delete', {
+          dryRun: false,
+        }),
       );
       expect(writes).toHaveLength(1);
 

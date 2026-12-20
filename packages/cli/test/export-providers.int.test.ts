@@ -39,8 +39,8 @@ beforeEach(async () => {
   url = await harness.newDatabase();
   await sql(
     url,
-    `CREATE TABLE users (id int PRIMARY KEY, email text);
-     INSERT INTO users VALUES (1, 'anna@example.test'), (2, 'bartek@example.test');`,
+    `CREATE TABLE users (id int PRIMARY KEY, email text, full_name text);
+     INSERT INTO users VALUES (1, 'anna@example.test', 'Anna Testowa'), (2, 'bartek@example.test', 'Bartek Testowy');`,
   );
   const { port } = server.address() as AddressInfo;
   writeFileSync(
@@ -49,7 +49,7 @@ beforeEach(async () => {
 connector: postgres
 subject: { table: users, key: id }
 saas:
-  - { type: getresponse, apiBase: 'http://127.0.0.1:${port}', apiKey: env:KEY, campaignIds: [A], identity: { email: { column: email } } }
+  - { type: getresponse, apiBase: 'http://127.0.0.1:${port}', apiKey: env:KEY, campaignIds: [A], identity: { email: { column: email }, name: { column: full_name } } }
 `,
   );
 });
@@ -83,7 +83,7 @@ it.each([
   contacts = names.map((name, i) => ({
     contactId: `k${i}`,
     email: 'anna@example.test',
-    name,
+    name: `${name} Testowa`,
     campaign: { campaignId: i === 0 ? 'A' : 'B' },
   }));
   const dry = await run('--with-providers', '--dry-run', '--json');

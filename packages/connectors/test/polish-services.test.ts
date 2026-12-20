@@ -54,8 +54,11 @@ describe('GetResponse', () => {
     gr = new FakeGetresponse();
     server.resetHandlers(...gr.handlers());
   });
+  /** With her name, as the shop knows it: the address alone is no proof (see records.test.ts). */
   const erase = async (identity: Record<string, string>, timeoutMs?: number) =>
-    (await connect(grEntry, timeoutMs)).erase(identity, 'delete', { dryRun: false });
+    (await connect(grEntry, timeoutMs)).erase({ name: 'Alice Liddell', ...identity }, 'delete', {
+      dryRun: false,
+    });
   const ids = () => gr.contacts.map((c) => c.contactId);
 
   it('deletes the contact on every configured list and leaves other lists and people alone', async () => {
@@ -257,13 +260,19 @@ describe('Fakturownia', () => {
     expect(fa.writes).toHaveLength(1);
   });
 
-  it('an address alone does not prove whose card it is', async () => {
-    expect(stateOf(await erase({ email: ALICE }), 'client_card')).toContainEqual(
+  it('an address alone does not prove whose card it is, and with her name it stays a guess', async () => {
+    expect(stateOf(await erase({ email: ALICE }), 'client_card')).toMatchObject([
+      { state: 'unknown', cause: 'owner_not_confirmed' },
+    ]);
+    expect(fa.writes).toEqual([]);
+    const named = await erase({ email: ALICE, name: 'Alice Liddell' });
+    expect(stateOf(named, 'client_card')).toContainEqual(
       expect.objectContaining({ state: 'unknown', reason: 'search_not_conclusive' }),
     );
+    expect(fa.writes).toEqual(['PUT /clients/101.json']);
   });
 
-  it.each([ONE, { externalId: '1' }, { email: ALICE }])(
+  it.each([ONE, { externalId: '1' }, { email: ALICE, name: 'Alice Liddell' }])(
     'a search that answers with everybody reaches only her: %o',
     async (identity) => {
       fa.ignoresSearch = true;

@@ -10,6 +10,7 @@ import {
   COVERAGE_CAUSES,
   NEXT_ACTIONS,
   createDefaultRegistry,
+  decidedPl,
   describeNextActionPl,
 } from '@stonekeep/connectors';
 import { main, type Io } from '../src/index.js';
@@ -147,6 +148,7 @@ describe('panel plik', () => {
     const all = [
       // Addresses of documents are no part of an instruction.
       ...texts(createDefaultRegistry().listCapabilities()).filter((t) => !/^https?:/.test(t)),
+      decidedPl(1), // the customer of the sample has the number 1
       ...NEXT_ACTIONS.flatMap((code) =>
         COVERAGE_CAUSES.map((cause) => describeNextActionPl({ code, cause })),
       ),

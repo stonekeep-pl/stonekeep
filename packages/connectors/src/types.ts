@@ -67,9 +67,24 @@ export interface ProviderAccount {
  * person would be gone there and still, for example, be charged by the provider.
  */
 export interface ProviderBlock {
-  code: 'active_subscription' | 'several_records' | 'wrong_mode';
+  code: 'active_subscription' | 'several_records' | 'owner_not_confirmed' | 'wrong_mode';
   /** What happened, what it means and what to do. Never holds an id or other personal data. */
   messagePl: string;
+}
+
+/**
+ * What is known from earlier about the records of one person at one service. The ids stay in memory: what
+ * is kept are keyed marks (see `records.ts`).
+ */
+export interface RecordHistory {
+  /** Somebody said about this record: not hers, or "I do not know". */
+  isOther(id: string): boolean;
+  /** There was once another candidate for this person than these. */
+  hadOtherThan(ids: readonly string[]): boolean;
+  /** False when there are answers that nobody can read now, e.g. after a change of the password. */
+  readonly readable: boolean;
+  /** `other`: a person said so in this run. `open`: it was a candidate, and nobody has said anything. */
+  saw(id: string, answer: 'hers' | 'other' | 'open'): void;
 }
 
 export interface SaasConnector {
@@ -79,6 +94,11 @@ export interface SaasConnector {
   readonly type: string;
   /** Identity field -> subject-table column used to address the subject. */
   readonly identityColumns: Readonly<Record<string, string>>;
+  /**
+   * Columns with her name and phone. They are only compared with what a record says. Two people may have
+   * the same ones, so they never lead to a record.
+   */
+  readonly compareColumns?: Readonly<Record<string, string>>;
   /** Online credential check (cheap, read-only). Throws on failure. */
   verifyCredentials(): Promise<void>;
   /**
@@ -91,14 +111,14 @@ export interface SaasConnector {
    * Read-only. What has to be settled before anything is changed; empty when nothing is. Called in
    * a real run right before the database. A dry run shows the same facts through `erase`.
    */
-  precheck?(identity: SubjectIdentity): Promise<readonly ProviderBlock[]>;
+  precheck?(identity: SubjectIdentity, known?: RecordHistory): Promise<readonly ProviderBlock[]>;
   /** Read-only. The records `erase` would look at, in full. Throws when they cannot all be read. */
-  export?(identity: SubjectIdentity): Promise<ProviderCopy>;
+  export?(identity: SubjectIdentity, known?: RecordHistory): Promise<ProviderCopy>;
   /** Erase the subject. Must be idempotent. `dryRun` performs reads only. */
   erase(
     identity: SubjectIdentity,
     mode: DeleteMode,
-    options: { dryRun: boolean },
+    options: { dryRun: boolean; known?: RecordHistory },
   ): Promise<SaasOutcome>;
 }
 
@@ -128,6 +148,25 @@ const ident = z.string().regex(/^[A-Za-z_][A-Za-z0-9_$]*$/, 'must be a column na
 
 /** `{ column: users.<column> }`: where an identity value lives on the subject row. */
 export const identityColumnSchema = z.object({ column: ident }).strict();
+
+/** Her name and phone in the shop, see `compareColumns`. */
+export const personColumns = {
+  name: identityColumnSchema.optional(),
+  phone: identityColumnSchema.optional(),
+};
+
+/** The columns of the section `identity`: what leads to a record, and what is only compared. */
+export function columnsOf(
+  identity: Readonly<Record<string, { column: string } | undefined>>,
+): Pick<SaasConnector, 'identityColumns'> & { compareColumns: Readonly<Record<string, string>> } {
+  const part = (compared: boolean): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(identity).flatMap(([field, ref]) =>
+        ref && Object.hasOwn(personColumns, field) === compared ? [[field, ref.column]] : [],
+      ),
+    );
+  return { identityColumns: part(false), compareColumns: part(true) };
+}
 
 export const baseEntrySchema = {
   name: z

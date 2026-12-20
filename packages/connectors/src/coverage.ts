@@ -72,6 +72,10 @@ export const COVERAGE_CAUSES = [
   'answer_lost',
   /** The provider took the command, and reading back still shows the record. */
   'still_there',
+  /** One record has her address and nothing else says that it is hers. */
+  'owner_not_confirmed',
+  /** A person said earlier that the record with her address is somebody else's. */
+  'decided_other',
   /** Nobody confirmed that the key belongs to the right account of the provider. */
   'account_not_confirmed',
   /** The key opens test data, so the real records were never looked at. */
@@ -843,6 +847,10 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Odpowiedź dostawcy zaginęła albo nie potwierdza zmiany, a polecenie mogło zostać wykonane. Nie ponawiaj go: najpierw sprawdź u dostawcy, czy dane jeszcze są, i zapisz wynik',
   still_there:
     'Dane nadal są u dostawcy: przyjął polecenie, ale przy ponownym odczycie wpis wciąż tam jest. Sprawdź go w panelu dostawcy, usuń tam albo uruchom ponownie i zapisz wynik',
+  owner_not_confirmed:
+    'U dostawcy jest wpis z adresem e-mail tej osoby, ale nic innego nie mówi, że należy do niej. Ten sam adres może mieć ktoś inny, więc wpisu nie ruszono. Sprawdź go w panelu dostawcy i podaj numer: wpisu tej osoby albo wpisu kogoś innego (--saas-identity-env)',
+  decided_other:
+    'U dostawcy jest kontakt, o którym wcześniej zdecydowano, że należy do innej osoby. Nie ruszono go. Potwierdź, że to nadal prawda, i zapisz wynik',
   account_not_confirmed:
     'Nie potwierdzono, że ten klucz należy do Twojego konta, więc „brak danych” niczego nie dowodzi. Porównaj konto z próby bez --apply z panelem dostawcy i zaakceptuj je raz (--accept-account)',
   test_mode:

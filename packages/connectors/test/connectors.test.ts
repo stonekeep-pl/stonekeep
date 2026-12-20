@@ -422,9 +422,15 @@ describe('Stripe connector', () => {
 
   it('finds customers by email when no id is mapped', async () => {
     const [c] = await create([stripeEntry()]);
-    const out = await c?.erase({ email: 'alice.liddell@wonderland-mail.net' }, 'anonymize', {
-      dryRun: false,
-    });
+    const email = 'alice.liddell@wonderland-mail.net';
+    // The address alone is no proof: the customer may be somebody else with the same mailbox.
+    const alone = await c?.erase({ email }, 'anonymize', { dryRun: false });
+    expect(alone?.steps).toEqual([]);
+    expect(alone?.coverage).toContainEqual(
+      expect.objectContaining({ resource: 'customer', cause: 'owner_not_confirmed' }),
+    );
+    expect(stripe.customers.get('cus_Alice00000001')?.email).toBe(email);
+    const out = await c?.erase({ email, name: 'Alice Liddell' }, 'anonymize', { dryRun: false });
     expect(out?.steps[0]).toEqual({ action: 'anonymize', resource: 'customer', count: 1 });
     expect(stripe.customers.get('cus_Alice00000001')?.email).toBeNull();
   });

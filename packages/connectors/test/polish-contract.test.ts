@@ -38,7 +38,7 @@ describePluginContract({
   plugin: getresponsePlugin,
   entry: grEntry,
   env: { GR_KEY },
-  identity: { email: ALICE },
+  identity: { email: ALICE, name: 'Alice Liddell' },
   fake: () => grFake(),
   writes: 'erase',
   evidence: {
@@ -56,7 +56,7 @@ describePluginContract({
     fake: () => grFake([contact('c1'), contact('c2', ALICE, 'PROMO', 'Henry Liddell')]),
   },
   partial: {
-    identity: { email: ALICE },
+    identity: { email: ALICE, name: 'Alice Liddell' },
     fake: () => grFake([contact('c1'), contact('c2', ALICE, 'PROMO')]),
   },
   incomplete: [

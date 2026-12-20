@@ -64,6 +64,7 @@ saas:
     campaignIds: [NEWS, PROMO]
     identity:
       email: { column: email }
+      name: { column: imie_nazwisko } # tylko do porównania: sam adres nie dowodzi, czyj to kontakt
   - type: fakturownia
     apiBase: __FAKTUROWNIA_URL__
     domain: sklep-wisla

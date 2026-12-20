@@ -7,17 +7,31 @@ import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema } from '../secrets.js';
 import {
   baseEntrySchema,
+  columnsOf,
   identityColumnSchema,
+  personColumns,
   type PluginContext,
   type ProviderAccount,
+  type ProviderBlock,
+  type RecordHistory,
   type SaasConnector,
   type SaasOutcome,
   type SaasPlugin,
   type SaasStep,
-  type ProviderBlock,
   type SubjectIdentity,
 } from '../types.js';
-import { TEST_DATA, emailForms, idList, open, unlessForbidden } from './shared.js';
+import {
+  askWhose,
+  decidedPl,
+  emailForms,
+  idList,
+  open,
+  restOf,
+  TEST_DATA,
+  unlessForbidden,
+  whoseOf,
+  type Whose,
+} from './shared.js';
 
 /**
  * Stripe connector (https://docs.stripe.com/api).
@@ -49,6 +63,7 @@ export const stripeConfigSchema = z
       .object({
         customerId: identityColumnSchema.optional(),
         email: identityColumnSchema.optional(),
+        ...personColumns,
       })
       .strict()
       .refine(
@@ -94,8 +109,11 @@ interface Found {
   deletedInStripe: boolean;
   /** More customers with the same e-mail. `null`: there was no address to look for. */
   others: number | null;
-  /** Several customers fit the e-mail and nobody said which. Then `targets` is empty. */
+  /** With her address, and a person said earlier that they are somebody else's. */
+  decided: number;
+  /** Customers with the e-mail that may be somebody else's. Then `targets` is empty. */
   undecided: number;
+  why?: Whose['why'];
 }
 
 /** Nothing is charged any more under these. Every other status, also an unknown one, is active. */
@@ -155,6 +173,7 @@ class StripeConnector implements SaasConnector {
   readonly type = 'stripe';
   readonly name: string;
   readonly identityColumns: Readonly<Record<string, string>>;
+  readonly compareColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
   private readonly config: StripeConfig;
   private readonly keyMode: string;
@@ -163,9 +182,9 @@ class StripeConnector implements SaasConnector {
     this.config = config;
     this.name = config.name ?? 'stripe';
     this.keyMode = apiKey.includes('_live_') ? 'live' : 'test';
-    this.identityColumns = Object.fromEntries(
-      Object.entries(config.identity).flatMap(([field, ref]) => (ref ? [[field, ref.column]] : [])),
-    );
+    ({ identityColumns: this.identityColumns, compareColumns: this.compareColumns } = columnsOf(
+      config.identity,
+    ));
     const headers: Record<string, string> = { authorization: `Bearer ${apiKey}` };
     if (config.apiVersion) headers['stripe-version'] = config.apiVersion;
     this.http = new HttpClient({
@@ -277,7 +296,7 @@ class StripeConnector implements SaasConnector {
     return r.body;
   }
 
-  private async findCustomers(identity: SubjectIdentity): Promise<Found> {
+  private async findCustomers(identity: SubjectIdentity, known?: RecordHistory): Promise<Found> {
     const own = identity.customerId ? await this.getCustomer(identity.customerId) : undefined;
     const forms = emailForms(identity.email, own?.email);
     const byEmail = new Map<string, StripeObject>();
@@ -299,14 +318,31 @@ class StripeConnector implements SaasConnector {
         );
       if (c) targets.set(id, c);
     }
-    const unsaid = !identity.customerId && targets.size === 0;
-    if (unsaid && byEmail.size === 1) for (const [id, c] of byEmail) targets.set(id, c);
+    const found = whoseOf(
+      [...byEmail].map(([id, c]) => {
+        const { name, phone } = c as { name?: unknown; phone?: unknown };
+        return { id, name: [name], phones: [phone] };
+      }),
+      identity,
+      {
+        linked: identity.customerId !== undefined,
+        hers: [...targets.keys()],
+        others: idList(identity.notCustomerIds),
+        said: idList(identity.otherCustomerIds).length > 0,
+      },
+      known,
+    );
+    for (const id of found.hers) {
+      const c = byEmail.get(id);
+      if (c) targets.set(id, c);
+    }
     return {
       targets: [...targets.values()],
       deletedInStripe: own?.deleted === true,
-      others:
-        forms.length === 0 ? null : [...byEmail.keys()].filter((id) => !targets.has(id)).length,
-      undecided: unsaid && byEmail.size > 1 ? byEmail.size : 0,
+      others: forms.length === 0 ? null : found.others,
+      decided: found.decided,
+      undecided: found.undecided,
+      why: found.why,
     };
   }
 
@@ -338,26 +374,30 @@ class StripeConnector implements SaasConnector {
     };
   }
 
-  async precheck(identity: SubjectIdentity): Promise<readonly ProviderBlock[]> {
+  async precheck(
+    identity: SubjectIdentity,
+    known?: RecordHistory,
+  ): Promise<readonly ProviderBlock[]> {
     if (!identity.customerId && !identity.email) return [];
     let found: Found;
     try {
-      found = await this.findCustomers(identity);
+      found = await this.findCustomers(identity, known);
     } catch (error) {
       if (error instanceof WrongMode) return [{ code: 'wrong_mode', messagePl: error.messagePl }];
       throw error;
     }
     if (found.undecided > 0)
-      return [
+      return askWhose(
+        { ...found, hers: [], others: 0 },
         {
-          code: 'several_records',
-          messagePl:
-            `W Stripe jest ${found.undecided} klientów z adresem e-mail tej osoby. ` +
-            'Nie wiadomo, które konta należą do niej, więc żadnego nie zmieniono. ' +
-            'Sprawdź je w panelu Stripe (szukaj po adresie e-mail) i podaj numery należące do tej osoby: --saas-identity-env ' +
-            `${this.name}.otherCustomerIds=NAZWA_ZMIENNEJ (kilka oddziel przecinkiem).`,
+          service: 'Stripe',
+          record: 'klient',
+          look: 'szukaj po adresie e-mail',
+          connector: this.name,
+          field: 'otherCustomerIds',
+          not: 'notCustomerIds',
         },
-      ];
+      );
     // The row says that this customer exists. The test data does not have it.
     if (
       this.keyMode === 'test' &&
@@ -384,7 +424,7 @@ class StripeConnector implements SaasConnector {
   async erase(
     identity: SubjectIdentity,
     _mode: string,
-    { dryRun }: { dryRun: boolean },
+    { dryRun, known }: { dryRun: boolean; known?: RecordHistory },
   ): Promise<SaasOutcome> {
     if (!identity.customerId && !identity.email) {
       return {
@@ -402,10 +442,17 @@ class StripeConnector implements SaasConnector {
         note: 'brak identyfikatora tej osoby w Stripe',
       };
     }
-    const found = await this.findCustomers(identity);
+    const found = await this.findCustomers(identity, known);
     const { targets: customers, deletedInStripe } = found;
     const coverage: ResourceCoverage[] = [];
-    if (found.undecided > 0) coverage.push(open('customer', 'several_records', found.undecided));
+    if (found.undecided > 0)
+      coverage.push(
+        open(
+          'customer',
+          found.undecided > 1 ? 'several_records' : 'owner_not_confirmed',
+          found.undecided,
+        ),
+      );
     else if (customers.length > 0 || identity.customerId)
       coverage.push(coverageOfFound('customer', customers.length, dryRun));
     if (!identity.customerId)
@@ -418,11 +465,9 @@ class StripeConnector implements SaasConnector {
     // With several candidates they are named above. Nobody was chosen, so there are no "others".
     if (found.undecided === 0)
       coverage.push(
-        found.others === null
-          ? open('other_customer', 'others_not_searched')
-          : found.others > 0
-            ? open('other_customer', 'other_records', found.others)
-            : coverageOfFound('other_customer', 0, dryRun),
+        ...(found.others === null
+          ? [open('other_customer', 'others_not_searched')]
+          : restOf('other_customer', { others: found.others, decided: found.decided }, dryRun)),
       );
     coverage.push({
       resource: 'guest_payment',
@@ -443,8 +488,8 @@ class StripeConnector implements SaasConnector {
         coverage,
         note:
           found.undecided > 0
-            ? 'ten adres e-mail ma w Stripe kilku klientów; nikogo nie zmieniono'
-            : 'nie ma takiego klienta w Stripe (usunięty wcześniej albo nigdy go nie było)',
+            ? `nie wiadomo, czy klient Stripe z tym adresem to ta osoba; nikogo nie zmieniono${decidedPl(found.decided)}`
+            : `nie ma takiego klienta w Stripe (usunięty wcześniej albo nigdy go nie było)${decidedPl(found.decided)}`,
       };
     }
 

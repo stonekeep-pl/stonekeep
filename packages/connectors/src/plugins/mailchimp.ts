@@ -7,15 +7,29 @@ import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema } from '../secrets.js';
 import {
   baseEntrySchema,
+  columnsOf,
   identityColumnSchema,
+  personColumns,
   type PluginContext,
   type ProviderAccount,
+  type ProviderBlock,
+  type RecordHistory,
   type SaasConnector,
   type SaasOutcome,
   type SaasPlugin,
   type SubjectIdentity,
 } from '../types.js';
-import { open, unlessForbidden } from './shared.js';
+import {
+  askWhose,
+  decidedPl,
+  idList,
+  open,
+  restOf,
+  unlessForbidden,
+  whose,
+  type Candidate,
+  type Whose,
+} from './shared.js';
 
 /**
  * Mailchimp connector (Marketing API 3.0, https://mailchimp.com/developer/marketing/api/).
@@ -40,7 +54,7 @@ export const mailchimpConfigSchema = z
     apiKey: secretRefSchema,
     /** Audience (list) ids to clean. */
     listIds: z.array(z.string().regex(/^[A-Za-z0-9]{6,20}$/)).min(1),
-    identity: z.object({ email: identityColumnSchema }).strict(),
+    identity: z.object({ email: identityColumnSchema, name: personColumns.name }).strict(),
   })
   .strict();
 
@@ -48,6 +62,9 @@ export type MailchimpConfig = z.output<typeof mailchimpConfigSchema>;
 
 const LISTS_PER_PAGE = 1000;
 const KEY_FORMAT = /^[0-9a-f]{20,40}-([a-z]{2}\d{1,2})$/;
+
+/** The id of a subscriber at Mailchimp. Not a protection of anything. */
+const md5 = (email: string): string => createHash('md5').update(email).digest('hex');
 
 function mailchimpErrorCode(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
@@ -60,6 +77,7 @@ class MailchimpConnector implements SaasConnector {
   readonly type = 'mailchimp';
   readonly name: string;
   readonly identityColumns: Readonly<Record<string, string>>;
+  readonly compareColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
 
   constructor(
@@ -69,7 +87,9 @@ class MailchimpConnector implements SaasConnector {
     ctx: PluginContext,
   ) {
     this.name = config.name ?? 'mailchimp';
-    this.identityColumns = { email: config.identity.email.column };
+    ({ identityColumns: this.identityColumns, compareColumns: this.compareColumns } = columnsOf(
+      config.identity,
+    ));
     const basic = Buffer.from(`stonekeep:${apiKey}`).toString('base64');
     this.http = new HttpClient({
       connector: this.name,
@@ -102,15 +122,23 @@ class MailchimpConnector implements SaasConnector {
 
   /** Whether the audience has this subscriber. */
   private async hasMember(list: string, hash: string): Promise<boolean> {
+    return (await this.member(list, hash)) !== undefined;
+  }
+
+  /** The subscriber with this address. The fields of the name are the ones every new audience has. */
+  private async member(list: string, hash: string): Promise<Candidate | undefined> {
     const path = '/3.0/lists/{list}/members/{hash}';
-    const r = await this.http.request<{ id?: unknown } | undefined>({
+    const r = await this.http.request<
+      { id?: unknown; merge_fields?: Partial<Record<string, unknown>> | null } | undefined
+    >({
       method: 'GET',
       path,
       params: { list, hash },
       allowStatus: [404],
     });
-    if (r.status === 404) return false;
-    if (r.body?.id === hash) return true;
+    if (r.status === 404) return undefined;
+    const names = r.body?.merge_fields;
+    if (r.body?.id === hash) return { id: list, name: [names?.['FNAME'], names?.['LNAME']] };
     throw new StonekeepError('IO', `${this.name}: GET ${path} returned an unexpected response`);
   }
 
@@ -139,10 +167,43 @@ class MailchimpConnector implements SaasConnector {
     }
   }
 
+  /**
+   * Whose is the address on each configured audience? Mailchimp has one subscriber for an address, so the
+   * "id" that a person names is the id of the audience.
+   */
+  private async find(
+    identity: SubjectIdentity,
+    hash: string,
+    known?: RecordHistory,
+  ): Promise<Whose> {
+    const members: Candidate[] = [];
+    for (const id of this.config.listIds) {
+      const member = await this.member(id, hash);
+      if (member) members.push(member);
+    }
+    const said = { hers: idList(identity.listIds), others: idList(identity.notListIds) };
+    return whose(members, identity, said, known);
+  }
+
+  async precheck(
+    identity: SubjectIdentity,
+    known?: RecordHistory,
+  ): Promise<readonly ProviderBlock[]> {
+    const email = identity.email?.trim().toLowerCase();
+    if (!email) return [];
+    return askWhose(await this.find(identity, md5(email), known), {
+      service: 'Mailchimp',
+      record: 'subskrybent',
+      look: 'Audience, szukaj po adresie; podaj numer listy (Audience ID), na której jest ta osoba',
+      connector: this.name,
+      field: 'listIds',
+    });
+  }
+
   async erase(
     identity: SubjectIdentity,
     _mode: string,
-    { dryRun }: { dryRun: boolean },
+    { dryRun, known }: { dryRun: boolean; known?: RecordHistory },
   ): Promise<SaasOutcome> {
     const email = identity.email?.trim().toLowerCase();
     if (!email) {
@@ -161,7 +222,7 @@ class MailchimpConnector implements SaasConnector {
         note: 'brak adresu e-mail tej osoby',
       };
     }
-    const hash = createHash('md5').update(email).digest('hex');
+    const hash = md5(email);
     let deleted = 0;
     let unconfirmed = 0;
     let unknownAudience = false;
@@ -169,6 +230,7 @@ class MailchimpConnector implements SaasConnector {
     const others = await this.otherAudiences();
     let elsewhere = 0;
     for (const id of others ?? []) if (await this.hasMember(id, hash)) elsewhere++;
+    const found = await this.find(identity, hash, known);
     for (const listId of this.config.listIds) {
       if (!(await this.hasMember(listId, hash))) {
         const audience = await this.http.request<{ id?: unknown } | undefined>({
@@ -181,6 +243,7 @@ class MailchimpConnector implements SaasConnector {
         if (audience.status === 404 || audience.body?.id !== listId) unknownAudience = true;
         continue;
       }
+      if (!found.hers.includes(listId)) continue;
       deleted++;
       if (!dryRun) {
         const r = await this.http.request({
@@ -199,7 +262,22 @@ class MailchimpConnector implements SaasConnector {
     }
     const confirmed = deleted - unconfirmed;
     const coverage: ResourceCoverage[] = [];
-    if (confirmed > 0 || (unconfirmed === 0 && !unknownAudience))
+    if (found.undecided > 0)
+      coverage.push(
+        open(
+          'subscriber',
+          found.undecided > 1 ? 'several_records' : 'owner_not_confirmed',
+          found.undecided,
+        ),
+      );
+    else if (found.others > 0 || found.decided > 0)
+      coverage.push(...restOf('subscriber', found, dryRun));
+    if (
+      confirmed > 0 ||
+      (unconfirmed === 0 &&
+        !unknownAudience &&
+        found.undecided + found.others + found.decided === 0)
+    )
       coverage.push(coverageOfFound('subscriber', confirmed, dryRun));
     if (unconfirmed > 0 || unknownAudience)
       coverage.push({
@@ -223,7 +301,15 @@ class MailchimpConnector implements SaasConnector {
       steps: [{ action: 'delete', resource: 'subscriber', count: deleted }],
       retained: [],
       coverage,
-      ...(deleted === 0 ? { note: 'nie ma tej osoby na wpisanych listach Mailchimp' } : {}),
+      ...(found.undecided > 0
+        ? {
+            note: `nie wiadomo, czy subskrybent z tym adresem to ta osoba; nikogo nie usunięto${decidedPl(found.decided)}`,
+          }
+        : deleted === 0
+          ? {
+              note: `nie ma tej osoby na wpisanych listach Mailchimp${decidedPl(found.decided)}`,
+            }
+          : {}),
     };
   }
 }

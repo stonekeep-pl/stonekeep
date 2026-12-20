@@ -6,17 +6,31 @@ import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema } from '../secrets.js';
 import {
   baseEntrySchema,
+  columnsOf,
   identityColumnSchema,
+  personColumns,
   type PluginContext,
   type ProviderAccount,
   type ProviderBlock,
   type ProviderCopy,
+  type RecordHistory,
   type SaasConnector,
   type SaasOutcome,
   type SaasPlugin,
   type SubjectIdentity,
 } from '../types.js';
-import { allPages, emailForms, httpOptions, idList, open } from './shared.js';
+import {
+  allPages,
+  askWhose,
+  decidedPl,
+  emailForms,
+  httpOptions,
+  idList,
+  open,
+  restOf,
+  whose,
+  type Whose,
+} from './shared.js';
 
 /**
  * GetResponse connector (API v3, https://apireference.getresponse.com/, read 2026-12-19).
@@ -25,9 +39,9 @@ import { allPages, emailForms, httpOptions, idList, open } from './shared.js';
  * = `DELETE /contacts/{contactId}` (204) for each of them, then `GET /contacts/{contactId}`, which
  * knows only "active (non-deleted)" contacts and must answer 404 with the code 1013.
  *
- * Contacts with one address and different names are a shared address or a mistake. Nobody guesses:
- * the run stops and a person names the contacts (`contactIds`). Contacts on lists outside the config
- * are named and left alone.
+ * One address can belong to several people, so it never decides alone (`whose`): the name has to fit,
+ * or a person names the contacts (`contactIds`, and `notContactIds` for those of somebody else).
+ * Contacts on lists outside the config are named and left alone.
  *
  * A removed contact can be restored for 60 days: the provider keeps it on the list of inactive ones
  * (https://www.getresponse.com/help/how-do-i-remove-a-list-of-contacts.html, read 2026-12-19). The
@@ -40,7 +54,7 @@ export const getresponseConfigSchema = z
     apiKey: secretRefSchema,
     /** Lists ("campaigns") the run may change. */
     campaignIds: z.array(z.string().regex(/^[A-Za-z0-9]{1,20}$/)).min(1),
-    identity: z.object({ email: identityColumnSchema }).strict(),
+    identity: z.object({ email: identityColumnSchema, ...personColumns }).strict(),
     apiBase: z.string().url().optional(),
   })
   .strict();
@@ -54,11 +68,7 @@ interface Contact {
   campaign: { campaignId?: string };
 }
 
-interface Found {
-  targets: string[];
-  others: number;
-  undecided: number;
-}
+type Found = Whose & { targets: string[] };
 
 const PER_PAGE = 100;
 const CONTACT = '/v3/contacts/{id}';
@@ -68,6 +78,7 @@ class GetresponseConnector implements SaasConnector {
   readonly type = 'getresponse';
   readonly name: string;
   readonly identityColumns: Readonly<Record<string, string>>;
+  readonly compareColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
 
   constructor(
@@ -76,7 +87,9 @@ class GetresponseConnector implements SaasConnector {
     ctx: PluginContext,
   ) {
     this.name = config.name ?? 'getresponse';
-    this.identityColumns = { email: config.identity.email.column };
+    ({ identityColumns: this.identityColumns, compareColumns: this.compareColumns } = columnsOf(
+      config.identity,
+    ));
     this.http = new HttpClient({
       connector: this.name,
       baseUrl: config.apiBase ?? 'https://api.getresponse.com',
@@ -109,7 +122,7 @@ class GetresponseConnector implements SaasConnector {
     return { id, ...(typeof name === 'string' && name !== '' ? { name } : {}) };
   }
 
-  private async find(identity: SubjectIdentity): Promise<Found> {
+  private async find(identity: SubjectIdentity, known?: RecordHistory): Promise<Found> {
     const path = '/v3/contacts';
     const wanted = identity.email?.trim().toLowerCase();
     const contacts = new Map<string, Partial<Contact>>();
@@ -137,35 +150,35 @@ class GetresponseConnector implements SaasConnector {
       }
     }
     const all = [...contacts];
-    const chosen = (pick: (id: string, c: Partial<Contact>) => boolean): Found => {
-      const targets = all.filter(([id, c]) => pick(id, c)).map(([id]) => id);
-      return { targets, others: all.length - targets.length, undecided: 0 };
-    };
     const named = idList(identity.contactIds);
+    const said = { hers: named, others: idList(identity.notContactIds) };
+    const found = whose(
+      all.map(([id, c]) => ({ id, name: [c.name] })),
+      identity,
+      said,
+      known,
+    );
     // An id that is not found changes nobody, and what was found instead stays open.
-    if (named.length > 0) return chosen((id) => named.includes(id));
-
-    const listOf = (c: Partial<Contact>): string => c.campaign?.campaignId ?? '';
-    const names = all.map(([, c]) => c.name?.trim().toLowerCase() ?? '').filter((n) => n !== '');
-    const lists = new Set(all.map(([, c]) => listOf(c)));
-    if (new Set(names).size > 1 || lists.size < all.length)
-      return { targets: [], others: 0, undecided: all.length };
-    return chosen((_, c) => this.config.campaignIds.includes(listOf(c)));
+    if (named.length > 0 || found.hers.length === 0) return { ...found, targets: found.hers };
+    const listOf = (id: string): string => contacts.get(id)?.campaign?.campaignId ?? '';
+    // Two contacts with one name on one list: one of them may be a relative of hers.
+    if (new Set(found.hers.map(listOf)).size < found.hers.length)
+      return { ...found, hers: [], targets: [], undecided: found.hers.length, why: 'several' };
+    const targets = found.hers.filter((id) => this.config.campaignIds.includes(listOf(id)));
+    return { ...found, targets, others: found.others + found.hers.length - targets.length };
   }
 
-  async precheck(identity: SubjectIdentity): Promise<readonly ProviderBlock[]> {
-    const { undecided } = await this.find(identity);
-    if (undecided === 0) return [];
-    return [
-      {
-        code: 'several_records',
-        messagePl:
-          `Ten adres e-mail ma w GetResponse kilka kontaktów (${undecided}) z różnymi imionami albo na tej samej liście. ` +
-          'Może go używać kilka osób, więc żadnego nie usunięto. Sprawdź je w panelu GetResponse ' +
-          '(Kontakty, Szukaj) i podaj numery kontaktów tej osoby: --saas-identity-env ' +
-          `${this.name}.contactIds=NAZWA_ZMIENNEJ (kilka oddziel przecinkiem).`,
-      },
-    ];
+  async precheck(
+    identity: SubjectIdentity,
+    known?: RecordHistory,
+  ): Promise<readonly ProviderBlock[]> {
+    return askWhose(await this.find(identity, known), {
+      service: 'GetResponse',
+      record: 'kontakt',
+      look: 'Kontakty, Szukaj',
+      connector: this.name,
+      field: 'contactIds',
+    });
   }
 
   /** The contact, or undefined. A wrong path is a 404 as well, so only the documented code counts. */
@@ -181,8 +194,8 @@ class GetresponseConnector implements SaasConnector {
     throw this.unexpected(CONTACT);
   }
 
-  async export(identity: SubjectIdentity): Promise<ProviderCopy> {
-    const { targets, others, undecided } = await this.find(identity);
+  async export(identity: SubjectIdentity, known?: RecordHistory): Promise<ProviderCopy> {
+    const { targets, others, undecided } = await this.find(identity, known);
     const records: ProviderCopy['records'] = [];
     for (const id of targets) {
       const data = await this.contact(id);
@@ -204,7 +217,7 @@ class GetresponseConnector implements SaasConnector {
   async erase(
     identity: SubjectIdentity,
     _mode: string,
-    { dryRun }: { dryRun: boolean },
+    { dryRun, known }: { dryRun: boolean; known?: RecordHistory },
   ): Promise<SaasOutcome> {
     if (!identity.email) {
       return {
@@ -222,7 +235,8 @@ class GetresponseConnector implements SaasConnector {
         note: 'brak adresu e-mail tej osoby',
       };
     }
-    const { targets, others, undecided } = await this.find(identity);
+    const found = await this.find(identity, known);
+    const { targets, undecided } = found;
     let confirmed = targets.length;
     let stillThere = 0;
     for (const id of dryRun ? [] : targets) {
@@ -239,16 +253,15 @@ class GetresponseConnector implements SaasConnector {
       if (!gone || r.status === 404) confirmed--;
     }
     const coverage: ResourceCoverage[] = [];
-    if (undecided > 0) coverage.push(open('contact', 'several_records', undecided));
+    if (undecided > 0)
+      coverage.push(
+        open('contact', undecided > 1 ? 'several_records' : 'owner_not_confirmed', undecided),
+      );
     else {
       if (confirmed > 0 || stillThere === 0)
         coverage.push(coverageOfFound('contact', confirmed, dryRun));
       if (stillThere > 0) coverage.push(open('contact', 'still_there', stillThere));
-      coverage.push(
-        others > 0
-          ? open('other_contact', 'other_records', others)
-          : coverageOfFound('other_contact', 0, dryRun),
-      );
+      coverage.push(...restOf('other_contact', found, dryRun));
     }
     coverage.push({
       resource: 'inactive_contact',
@@ -274,10 +287,14 @@ class GetresponseConnector implements SaasConnector {
       ],
       coverage,
       ...(undecided > 0
-        ? { note: 'ten adres ma kilka kontaktów i nie wiadomo, czyje są; żadnego nie usunięto' }
+        ? {
+            note: `nie wiadomo, czy kontakt z tym adresem należy do tej osoby; żadnego nie usunięto${decidedPl(found.decided)}`,
+          }
         : targets.length === 0
-          ? { note: 'nie ma tej osoby na wpisanych listach GetResponse' }
-          : {}),
+          ? { note: `nie ma tej osoby na wpisanych listach GetResponse${decidedPl(found.decided)}` }
+          : found.decided > 0
+            ? { note: `usunięto tylko kontakt tej osoby${decidedPl(found.decided)}` }
+            : {}),
     };
   }
 }

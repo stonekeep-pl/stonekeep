@@ -473,7 +473,7 @@ describe('a secret and the data of a person stay with the provider', () => {
 
 // ------------------------------------------------------------------ Mailchimp, Auth0, PayU
 
-const MAIL = { email: 'Anna@x.pl' };
+const MAIL = { email: 'Anna@x.pl', name: 'Anna Nowak' };
 const HASH = createHash('md5').update('anna@x.pl').digest('hex');
 async function mailchimp(
   o: {
@@ -501,7 +501,9 @@ async function mailchimp(
     if (hash === undefined)
       return all.includes(list) ? { status: 200, body: { id: list } } : undefined;
     if (hash !== HASH || !members.has(list)) return undefined;
-    if (action === undefined) return { status: 200, body: { id: hash, status: 'subscribed' } };
+    const merge_fields = { FNAME: 'Anna', LNAME: 'Nowak' };
+    if (action === undefined)
+      return { status: 200, body: { id: hash, status: 'subscribed', merge_fields } };
     if (o.write) return o.write();
     members.delete(list);
     return { status: 204 };

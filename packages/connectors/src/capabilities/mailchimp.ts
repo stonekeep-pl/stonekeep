@@ -97,9 +97,9 @@ export const mailchimpCapabilities: PluginCapabilities = {
   matching: [
     {
       field: 'email',
-      trust: 'exact',
+      trust: 'probable',
       notePl:
-        'Mailchimp identyfikuje osobę w liście po adresie e-mail zapisanym małymi literami, więc trafienie jest pewne.',
+        'Mailchimp ma w liście jeden wpis na adres e-mail zapisany małymi literami, więc wyszukiwanie jest dokładne. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też imię z nazwiskiem albo telefon, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
     },
   ],
   // Mailchimp API keys carry no scopes in what we read; the key sees whatever its user sees.
