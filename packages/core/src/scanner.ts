@@ -26,6 +26,7 @@ import {
 import { normalizeName, openness } from './normalize.js';
 import {
   completesRecord,
+  moneyOf,
   type Meaning,
   keepsOrder,
   keysTo,
@@ -556,10 +557,17 @@ function everyColumn(
     };
     pass(order.length === table.length ? 'keys' : 'order', order);
     if (shape.about) {
+      const kind = {
+        ofPerson,
+        sensitive: state.sensitive(first.f),
+        money: moneyOf(
+          first.f.tableName ?? first.f.entity,
+          table.map(({ f }) => f),
+          ofPerson,
+        ),
+      };
       const record = open.filter(
-        ({ f, id }) =>
-          !state.hinted(id) &&
-          completesRecord(f, { ofPerson, sensitive: state.sensitive(first.f) }, state.meaningOf),
+        ({ f, id }) => !state.hinted(id) && completesRecord(f, kind, state.meaningOf),
       );
       pass('record', record);
       for (const { f, id } of open) if (!record.some((c) => c.id === id)) state.ask(f, id);

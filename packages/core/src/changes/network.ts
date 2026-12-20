@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import type ts from 'typescript';
 import { StonekeepError } from '../errors.js';
+import { isComponentFile } from './component.js';
 import type { DataMap } from '../types.js';
 import { flowsConfigSchema, type FlowsConfigInput } from '../flows/config.js';
 import { loadTypeScript, type FileContext, type TypeScript } from '../flows/internal.js';
@@ -135,7 +136,9 @@ interface Found {
 function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | undefined {
   const { diagnostics = [] } = ts.transpileModule(text, {
     // code in a declaration file runs like any other, and the compiler would not even look at it
-    fileName: path.replace(/\.d\.((?:[^/]+\.)?[cm]?ts)$/i, '.$1'),
+    fileName: isComponentFile(path)
+      ? `${path}.ts`
+      : path.replace(/\.d\.((?:[^/]+\.)?[cm]?ts)$/i, '.$1'),
     reportDiagnostics: true,
     compilerOptions: { target: ts.ScriptTarget.Latest, jsx: ts.JsxEmit.Preserve },
   });

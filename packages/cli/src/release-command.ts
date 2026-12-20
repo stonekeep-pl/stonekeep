@@ -140,6 +140,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
         ...review.base.map.fields,
         ...review.head.map.fields,
         ...checked.toCheck,
+        ...checked.identities.filter((f) => changes.record?.includes(f.id) === true),
         ...checked.notAssessed.map(({ table }) => {
           const [entity = table, schema] = table.replace(/^.*\//, '').split('.').reverse();
           return { id: `${table}.*`, entity, field: '*', ...(schema !== undefined && { schema }) };

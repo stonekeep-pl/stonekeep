@@ -28,6 +28,8 @@ import {
   changedFiles,
   changedNetworkCalls,
   check,
+  classifyFields,
+  collectSchemaFields,
   configSchema,
   copyBaseFiles,
   createDataMap,
@@ -35,13 +37,18 @@ import {
   decodeSource,
   errorMessage,
   globToRegExp,
+  identityKey,
   ignoredPaths,
   isSchemaSource,
   isTypeScriptFile,
+  isCodeFile,
+  isComponentFile,
   kindOfFile,
   listFiles,
   loadConfig,
   mergeTransfers,
+  partsOf,
+  typeScriptIn,
   parseChangePolicy,
   parseRetentionPolicy,
   policyRef,
@@ -55,6 +62,7 @@ import {
   transfersFromFlows,
   transfersFromSchema,
   unmergeTransfers,
+  type BaseSnapshot,
   type ChangeReview,
   type ChangedFile,
   type FlowFinding,
@@ -143,10 +151,16 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   const checked = check(visible, readDataMap(config.datamapPath), {
     allowIncomplete: options.allowIncomplete === true,
   });
+  let firstMap: ChangeReview['comparedWith']['firstMap'];
   const review = reviewAgainst(options.base, config, checked, {
     config: options.config,
     datamap: options.datamap,
     leftOut: patterns,
+    insteadOfMap: (earlier) => {
+      const map = mapOfSchema(config, earlier);
+      firstMap = map ? 'schema' : 'list';
+      return map;
+    },
   });
   const { base, head } = review;
   const today = options.today ?? dateInZone(new Date().toISOString());
@@ -201,9 +215,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   }
 
   const unseen = ignored.size === 0 ? [] : listFiles(config.root, [], () => undefined);
-  const skipped = unseen.filter(
-    (f) => (isSchemaSource(f) || isTypeScriptFile(f)) && within(ignored, f),
-  );
+  const skipped = unseen.filter((f) => (isSchemaSource(f) || isCodeFile(f)) && within(ignored, f));
   if (skipped.length > 0)
     notes.push(
       `Pominięto pliki, które git ignoruje, bo nie są częścią zmiany: ${someFiles(skipped)}.`,
@@ -224,8 +236,14 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       gaps.push(`W wersji bazowej uszkodzone są pliki: ${n.items.join(', ')}`);
     if (n.code === 'base-name-unclear') notes.push(reviewMessage(n));
   }
-  if (!base.baseMapFound && !gaps.some((g) => g.startsWith('Nie wiadomo, z którą')))
-    notes.push('Wersja bazowa nie miała mapy danych, więc wszystkie pola są nowe.');
+  if (firstMap === 'schema')
+    notes.push(
+      `Wersja bazowa nie miała mapy danych, więc porównano schematy obu wersji. Mapa jest pierwszym spisem (pola: ${head.map.fields.length}) i nikt jej jeszcze nie porównał z wcześniejszą: przejrzyj ją w całości.`,
+    );
+  if (firstMap === 'list')
+    notes.push(
+      'To pierwszy spis, a nie porównanie: wersja bazowa nie miała mapy danych, a jej schematu nie udało się odczytać w całości. Nie wiadomo, które pola są nowe.',
+    );
   // Said in the first sentence and not a gap: CI does this with every push to the main branch, where
   // the changes have been checked in their pull requests. A red result there would tell nobody
   // anything and teach everybody to ignore it. A report for a client is another matter: see `wydanie`.
@@ -345,7 +363,12 @@ export async function compareRevisions(root: string, options: CompareOptions): P
 
   const changes = reviewRevisions({
     scope,
-    comparedWith: { label: options.base, commit: base.commit, ...(self && { self }) },
+    comparedWith: {
+      label: options.base,
+      commit: base.commit,
+      ...(self && { self }),
+      ...(firstMap && { firstMap }),
+    },
     base: {
       snapshot: base,
       transfers: mergeTransfers(
@@ -365,6 +388,8 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     accepted,
     proposed,
     unchecked,
+    // without the earlier schema nobody knows which ones are new, and the note says so
+    record: firstMap === 'list' ? [] : newRecordColumns(config, base, checked, changed),
     unread,
     network: code.network,
     recognised: Object.fromEntries(
@@ -375,6 +400,83 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     today,
   });
   return { config, checked, review, changes, proposed };
+}
+
+/** Nothing was compared when the earlier version had no room, so there is no result to show either. */
+function diskError(error: unknown): unknown {
+  const { code, syscall } = error as NodeJS.ErrnoException;
+  if (code === undefined || syscall === undefined) return error;
+  return new StonekeepError(
+    'IO',
+    `Nie udało się zapisać wcześniejszej wersji w folderze tymczasowym ${tmpdir()} (${code}). Zwolnij miejsce albo wskaż inny folder w zmiennej ${process.platform === 'win32' ? 'TEMP' : 'TMPDIR'} i uruchom polecenie jeszcze raz.`,
+    { cause: error },
+  );
+}
+
+/** What a schema can be read from. */
+const MAY_HOLD_SCHEMA = /\.(?:sql|prisma|[cm]?ts|json|ya?ml)$/i;
+
+/** Reads the schema that the base had. `rules` are the settings that it is read with. */
+function readSchemaOf<T>(
+  config: ResolvedConfig,
+  base: BaseSnapshot,
+  rules: Partial<ResolvedConfig>,
+  read: (config: ResolvedConfig) => T,
+): T {
+  let root: string | undefined;
+  try {
+    root = mkdtempSync(join(tmpdir(), 'stonekeep-schema-'));
+    if (base.commit !== undefined)
+      copyBaseFiles(config.root, base.commit, (f) => MAY_HOLD_SCHEMA.test(f), root);
+    const datamapPath = join(root, relative(config.root, config.datamapPath));
+    return read({ ...config, ...rules, root, datamapPath });
+  } catch (error) {
+    throw diskError(error);
+  } finally {
+    if (root !== undefined) rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+/**
+ * What the map of the base would have said, with the settings of today: there were no accepted ones.
+ * Undefined when that schema, or a part of it, is not read: then nobody knows what it held.
+ */
+function mapOfSchema(config: ResolvedConfig, base: BaseSnapshot): DataMap | undefined {
+  return readSchemaOf(config, base, {}, (earlier) => {
+    const { fields, incomplete, notChecked } = collectSchemaFields(earlier);
+    const whole = fields.length > 0 && incomplete.length === 0;
+    return whole && !notChecked.some((n) => n.kind === 'form')
+      ? createDataMap(classifyFields(fields, earlier))
+      : undefined;
+  });
+}
+
+/**
+ * Columns that complete the record of a person and that the base does not have. The schema of the base
+ * is read as a whole: a step that renames a column says nothing when it is read alone.
+ */
+function newRecordColumns(
+  config: ResolvedConfig,
+  base: BaseSnapshot,
+  checked: CheckResult,
+  changed: readonly ChangedFile[],
+): string[] {
+  const ids = new Set(
+    checked.passedOver
+      .filter((p) => p.as === 'record')
+      .flatMap((p) => p.columns.map((c) => `${p.table}.${c}`)),
+  );
+  if (ids.size === 0 || base.commit === undefined) return [];
+  if (!changed.some((f) => MAY_HOLD_SCHEMA.test(f.movedFrom ?? f.path))) return [];
+  const known = new Set(
+    readSchemaOf(config, base, base.scanRules, (earlier) =>
+      collectSchemaFields(earlier).fields.map(identityKey),
+    ),
+  );
+  return checked.identities
+    .filter((f) => ids.has(f.id) && !known.has(identityKey(f)))
+    .map((f) => f.id)
+    .sort();
 }
 
 function retentionState(text: string, file: string): RetentionState | undefined {
@@ -479,7 +581,7 @@ async function codeTransfers(
     const copied =
       base.commit === undefined
         ? undefined
-        : copyBaseFiles(config.root, base.commit, isTypeScriptFile, folder);
+        : copyBaseFiles(config.root, base.commit, isCodeFile, folder);
     const out = { before: [] as Transfer[], now: [] as Transfer[] };
     const { lost, outside } = compareLists(config.root, copied, base, changed);
     const unread = { before: new Set<string>(), now: new Set<string>() };
@@ -537,18 +639,20 @@ async function codeTransfers(
     const readNow = changed.filter(
       (f) =>
         !f.deleted &&
-        isTypeScriptFile(f.path) &&
+        isCodeFile(f.path) &&
         f.mode !== '120000' &&
         leftOut(f.path, different) === undefined,
     );
     const textOf = (root: string, path: string): { path: string; text: string }[] => {
-      const text = sourceText(join(root, path));
+      const source = sourceText(join(root, path));
+      const text = source === undefined ? undefined : typeScriptIn(path, source);
       return text === undefined ? [] : [{ path, text }];
     };
     const texts = readNow.flatMap((f) => {
       const text = textOf(config.root, f.path);
       // read a moment ago and not now: the calls in it are not known
-      if (text.length === 0 && !within(unread.now, f.path))
+      const gone = text.length === 0 && sourceText(join(config.root, f.path)) === undefined;
+      if (gone && !within(unread.now, f.path))
         [unread, unfinished].forEach((m) => m.now.add(f.path));
       return text;
     });
@@ -568,7 +672,7 @@ async function codeTransfers(
         new Set(here.map((f) => f.path)),
         changed.some((f) => {
           const [was, now] = [textOf(folder, f.movedFrom ?? f.path), textOf(config.root, f.path)];
-          return isTypeScriptFile(f.path) && turnsTypes(was[0]?.text ?? '', now[0]?.text ?? '');
+          return isCodeFile(f.path) && turnsTypes(was[0]?.text ?? '', now[0]?.text ?? '');
         }),
       ),
     ];
@@ -593,22 +697,13 @@ async function codeTransfers(
         })),
         {
           kind: 'code',
-          text: `Kod: przeczytane pliki TypeScript: ${filesRead}, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.`,
+          text: `Kod: przeczytane pliki TypeScript: ${filesRead}, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.${changed.some((f) => isComponentFile(f.path)) ? ' Z komponentów Vue, Svelte i Astro przeczytano tylko skrypt w TypeScript.' : ''}`,
           isNew: false,
         },
       ],
     };
   } catch (error) {
-    if (!(error instanceof StonekeepError)) {
-      const { code, syscall } = error as NodeJS.ErrnoException;
-      if (code === undefined || syscall === undefined) throw error;
-      // nothing was compared, so there is no result to show either
-      throw new StonekeepError(
-        'IO',
-        `Nie udało się zapisać wcześniejszej wersji w folderze tymczasowym ${tmpdir()} (${code}). Zwolnij miejsce albo wskaż inny folder w zmiennej ${process.platform === 'win32' ? 'TEMP' : 'TMPDIR'} i uruchom polecenie jeszcze raz.`,
-        { cause: error },
-      );
-    }
+    if (!(error instanceof StonekeepError)) throw diskError(error);
     // The project asked for this analysis. Without it nobody may read the result as "nothing new".
     return {
       ...none,
@@ -637,7 +732,7 @@ function compareLists(
   if (copied === undefined) return { lost: [], outside: [] };
   const known = new Set(copied);
   const touched = new Map(changed.map((f) => [f.path, f.movedFrom ?? f.path]));
-  const files = listFiles(root, [], () => undefined).filter(isTypeScriptFile);
+  const files = listFiles(root, [], () => undefined).filter(isCodeFile);
   const outside = files.filter((f) => !touched.has(f) && !known.has(f));
   const fresh = files.flatMap((f) => touched.get(f) ?? []).filter((f) => !known.has(f));
   const lost = [...fresh.slice(0, MAX_LOOKUPS), ...outside.slice(0, MAX_LOOKUPS)].find((file) => {
@@ -785,7 +880,7 @@ function leadsToReadFile(
   return (
     !to.startsWith('..') &&
     !isAbsolute(to) &&
-    (isTypeScriptFile(to) || isSchemaSource(to)) &&
+    (isCodeFile(to) || isSchemaSource(to)) &&
     leftOut(to, settings) === undefined &&
     existsSync(join(root, to)) &&
     !lstatSync(join(root, to)).isSymbolicLink()
@@ -820,22 +915,28 @@ function unreadFiles(
   allowIncomplete: boolean,
 ): UnreadFile[] {
   const checksCode = code.settings.length > 0;
-  const wasRead = (path: string): boolean =>
-    checksCode && isTypeScriptFile(path) && leftOut(path, code.settings) === undefined;
-  const gone = changed.filter((f) => f.deleted && wasRead(f.path)).map((f) => f.path);
+  const now = (path: string): string | undefined => sourceText(join(config.root, path));
+  const earlier = (path: string): string | undefined => base.readFile(path);
+  /** Is the code of this file read? Of a component only its text can tell: it needs a script in TypeScript. */
+  const isRead = (path: string, textOf: (path: string) => string | undefined): boolean => {
+    if (!checksCode || !isCodeFile(path) || leftOut(path, code.settings) !== undefined)
+      return false;
+    return !isComponentFile(path) || typeScriptIn(path, textOf(path) ?? '') !== undefined;
+  };
+  const gone = changed.filter((f) => f.deleted && isRead(f.path, earlier)).map((f) => f.path);
   const imported = new Set(
     changed
-      .filter((f) => !f.deleted && wasRead(f.path))
+      .filter((f) => !f.deleted && isRead(f.path, now))
       .flatMap((f) =>
-        [...(sourceText(join(config.root, f.path)) ?? '').matchAll(IMPORTS)].map(([, to = '']) =>
+        [...(now(f.path) ?? '').matchAll(IMPORTS)].map(([, to = '']) =>
           posix.join(posix.dirname(f.path), to),
         ),
       ),
   );
   /** Code that was read, or is imported as code, and now stands where nobody reads it. */
   const takenOut = (f: ChangedFile): boolean => {
-    if (wasRead(f.path)) return false;
-    if (f.movedFrom !== undefined) return wasRead(f.movedFrom);
+    if (isRead(f.path, now)) return false;
+    if (f.movedFrom !== undefined) return isRead(f.movedFrom, earlier);
     if (isTypeScriptFile(f.path)) return gone.some((g) => nameOf(g) === nameOf(f.path));
     if (ASSET.test(f.path)) return false;
     // another language under its own name is said to be one: that is for the rules of the client
@@ -843,8 +944,15 @@ function unreadFiles(
     return (imported.has(f.path) && !named) || gone.some((g) => stemOf(g) === stemOf(f.path));
   };
   const meant = (f: ChangedFile, reason: UnreadFile['reason']): boolean => {
-    const isCode = isTypeScriptFile(f.path) && checksCode;
+    const isCode =
+      checksCode &&
+      (isComponentFile(f.path)
+        ? isRead(f.path, now) || isRead(f.path, earlier)
+        : isTypeScriptFile(f.path));
     switch (reason) {
+      case 'language':
+        // a component that lost its script sends nothing from it
+        return isCode && /<script\b/i.test(now(f.path) ?? '');
       case 'size':
       case 'syntax':
       case 'not-finished':
@@ -877,6 +985,23 @@ function unreadFiles(
       reason: reason === 'generated' && within(code.unfinished, path) ? 'not-finished' : reason,
     };
   };
+  /** The script of a component is read, the markup is not: it is named when this change touched it. */
+  const ofComponent = (
+    path: string,
+    kind: ReturnType<typeof kindOfFile>,
+  ): Pick<UnreadFile, 'reason' | 'name'> | undefined => {
+    const name = 'name' in kind ? { name: kind.name } : {};
+    const text = now(path);
+    if (text === undefined) return notRead(join(config.root, path));
+    const { code: script, rest } = partsOf(path, text);
+    if (script === undefined) return { reason: 'language', ...name };
+    if (!checksCode) return { reason: 'settings' };
+    const out = skipped(path) ?? leftOut(path, code.settings);
+    if (out) return out;
+    return rest === partsOf(path, earlier(path) ?? '').rest
+      ? undefined
+      : { reason: 'markup', ...name };
+  };
   const why = (
     path: string,
     mode: string,
@@ -898,6 +1023,7 @@ function unreadFiles(
     if (form !== undefined) return { reason: 'form', name: form };
     if (kind.kind === 'quiet') return undefined;
     if (isLink) return { reason: 'link' };
+    if (isComponentFile(path)) return ofComponent(path, kind);
     if (kind.kind === 'code') return { reason: 'language', name: kind.name };
     if (kind.kind === 'unknown') return { reason: 'unknown-type', name: kind.name };
     const out = leftOut(path, kind.kind === 'schema' ? [config] : code.settings);
