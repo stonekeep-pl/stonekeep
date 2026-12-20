@@ -643,7 +643,12 @@ export interface Done {
 export async function assertOnlyPlanned(
   client: pg.Client,
   before: Counters,
-  plan: { schema: string; done: ReadonlyMap<Key, Done>; effects: OwnEffects },
+  plan: {
+    schema: string;
+    done: ReadonlyMap<Key, Done>;
+    effects: OwnEffects;
+    relations: Surroundings['relations'];
+  },
   accepts: (table: Key) => boolean,
   system: { before: SystemChanges; largeObjects: boolean },
 ): Promise<ScopeFinding[]> {
@@ -686,7 +691,11 @@ export async function assertOnlyPlanned(
   for (const c of changed) {
     const keys = names.rows
       .filter((n) => n.id === c.id)
-      .map((n) => (n.s === plan.schema ? n.t : farKey(n.s, n.t, (k) => plan.done.has(k))));
+      .map((n) =>
+        n.s === plan.schema
+          ? n.t
+          : farKey(n.s, n.t, (k) => plan.relations.get(k)?.schema === plan.schema),
+      );
     // created inside this transaction and already gone: no name
     const table = keys.find((k) => plan.done.has(k) || plan.effects.has(k)) ?? keys[0] ?? '?';
     const sum = found.get(table) ?? { ins: 0, upd: 0, del: 0, names: [] };

@@ -1427,7 +1427,7 @@ export class PostgresConnector implements Connector {
             ...(await assertOnlyPlanned(
               client,
               counters,
-              { schema, done, effects: scope.effects },
+              { schema, done, effects: scope.effects, relations: around.relations },
               (table) => accepted.has(table),
               {
                 before: system,

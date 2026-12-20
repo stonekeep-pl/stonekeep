@@ -96,9 +96,16 @@ describe('1. the copy is for one person', () => {
       `CREATE TABLE klienci (id int NOT NULL, imie text); INSERT INTO klienci VALUES (2, 'k2');
        CREATE TABLE klienci_firmowi (nip text) INHERITS (klienci); INSERT INTO klienci_firmowi VALUES (1, 'firma 1', '123');`,
     );
+    const named = { table: 'klienci_firmowi', reason: 'inherited', rows: 1 };
     const { r } = await copy();
     expect(r.complete).toBe(false);
-    expect(r.uncovered?.map((u) => u.table)).toContain('klienci_firmowi');
+    expect(r.uncovered).toContainEqual(named);
+    // Also when somebody once said that the table has nothing to do with people: her row is in it.
+    const settled = await copy(
+      'unrelatedTables: { klienci_firmowi: { reason: x, columns: [id, imie, nip] } }\n',
+    );
+    expect(settled.r.complete).toBe(false);
+    expect(settled.r.uncovered).toEqual([named]);
   });
 
   it('a breach counts both people behind one key', async () => {
@@ -184,6 +191,28 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
     const accepted =
       "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:sprzataj', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n";
     expect(causes(await plan(accepted))).toEqual([]);
+  });
+
+  it('a large object unlinked under a name nobody can read beforehand is seen before COMMIT', async () => {
+    const scans = async (): Promise<unknown> => [
+      await rows('SELECT oid::int AS o FROM pg_largeobject_metadata ORDER BY 1'),
+      await rows("SELECT convert_from(lo_get(424242), 'UTF8') AS scan"),
+      await rows('SELECT id FROM skany ORDER BY id'),
+    ];
+    await sql(
+      url,
+      `${K} CREATE TABLE skany (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), plik oid);
+       SELECT lo_from_bytea(424242, 'scan'::bytea); INSERT INTO skany VALUES (1, 1, 424242), (2, 2, 424242);
+       CREATE FUNCTION po_cichu() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN EXECUTE 'SELECT lo_' || 'unlink($1)' USING OLD.plik; RETURN OLD; END$$;
+       CREATE TRIGGER t BEFORE DELETE ON skany FOR EACH ROW EXECUTE FUNCTION po_cichu();`,
+    );
+    const before = await scans();
+    expect(causes(await plan())).toEqual([]);
+    await expect(run()).rejects.toMatchObject({
+      reason: 'unplanned_change',
+      message: expect.stringContaining('large objects') as string,
+    });
+    expect(await scans()).toEqual(before);
   });
 
   it('a language that is not trusted is refused by its name in the catalog', async () => {
@@ -474,6 +503,36 @@ describe('11. a refusal with a sentence, and names with quotes', () => {
       expect.objectContaining({ table: 'arch.wiadomosci', cause: 'needed_outside', rows: 1 }),
     );
     await expect(run()).rejects.toEqual(stopped('scope_refused'));
+  });
+
+  it('a table called "arch.notatki" is not the table notatki of the schema arch', async () => {
+    await sql(
+      url,
+      `${K} CREATE SCHEMA arch; CREATE TABLE arch.notatki (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id));
+       INSERT INTO arch.notatki VALUES (1, 1), (2, 2);
+       CREATE TABLE "arch.notatki" (id int PRIMARY KEY, tresc text); INSERT INTO "arch.notatki" VALUES (1, 'of k2');`,
+    );
+    expect((await plan()).refusals).toEqual([
+      expect.objectContaining({ table: '"arch"."notatki"', cause: 'needed_outside', rows: 1 }),
+    ]);
+    await expect(run()).rejects.toEqual(stopped('scope_refused'));
+  });
+
+  it('accepting what a trigger writes to "arch.log" says nothing about the table log of arch', async () => {
+    const write = (table: string): string =>
+      `CREATE OR REPLACE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN INSERT INTO ${table} VALUES (1); RETURN OLD; END$$;`;
+    await sql(
+      url,
+      `${K} CREATE SCHEMA arch; CREATE TABLE arch.log (n int); CREATE TABLE "arch.log" (n int);
+       ${write('arch.log')} CREATE TRIGGER t AFTER DELETE ON klienci FOR EACH ROW EXECUTE FUNCTION w();`,
+    );
+    const accepted =
+      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:arch.log', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n";
+    await expect(run(accepted)).rejects.toEqual(stopped('unplanned_change'));
+    expect(await rows('SELECT n FROM arch.log')).toEqual([]);
+    await sql(url, write('"arch.log"'));
+    await run(accepted);
+    expect(await rows('SELECT n FROM "arch.log"')).toEqual([{ n: 1 }]);
   });
 
   it('a table name with quotes can be decided about and deleted from', async () => {
