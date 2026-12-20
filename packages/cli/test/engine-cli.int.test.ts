@@ -71,7 +71,7 @@ describe('stonekeep discover / export / delete / mask', () => {
   it('delete is a dry run unless --apply is given', async () => {
     const dry = await run(['delete', '--subject-env', 'SUBJECT'], { SUBJECT: '1' });
     expect(dry.code).toBe(EXIT_OK);
-    expect(dry.stdout).toContain('PRÓBA: niczego nie zmieniono');
+    expect(dry.stdout).toContain('PRÓBA: w bazie niczego nie zmieniono');
     expect(dry.stdout).toMatch(/zachowaj\s+invoices\s+1 wiersz .*\(Invoices must be kept/);
     expect(await sql(prod, 'SELECT id FROM users WHERE id = 1')).toHaveLength(1);
 
@@ -105,7 +105,7 @@ describe('stonekeep discover / export / delete / mask', () => {
   it('mask plans by default and copies with --apply', async () => {
     const dry = await run(['mask']);
     expect(dry.stdout).toMatch(/users\s+3 wiersze\s+maskuj .*email=email/);
-    expect(dry.stdout).toContain('PRÓBA: niczego nie zmieniono');
+    expect(dry.stdout).toContain('PRÓBA: w bazie niczego nie zmieniono');
     expect(await sql(staging, 'SELECT 1 FROM users')).toHaveLength(0);
 
     const applied = await run(['mask', '--apply']);

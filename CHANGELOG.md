@@ -83,6 +83,11 @@
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
   in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
   today still comes first; the date enters after publication in the Official Journal.
+- **`delete` and `export` ask before they write your answers** into `stonekeep.connector.yaml`. They show the lines and
+  keep the file as it was beside it (`stonekeep.connector.yaml.kopia-1`). The dry run wrote them without a word and
+  ended with "niczego nie zmieniono"; it speaks of the database now and names the file. **0.9.0 does not read a file
+  with such answers** (`owner`, `sharedRows` and others): go back to the copy for it. Ctrl+D at a question ends the
+  command with exit code 5 and a sentence, not a stack trace.
 - **MCP `dry_run_delete`** without settings uses only the `stonekeep.connector.yaml` in the workspace
   root, with `STONEKEEP_DATABASE_URL` and no SaaS connectors. List other configs in
   `STONEKEEP_MCP_DRY_RUN` (the list replaces the default); `off` disables the tool.

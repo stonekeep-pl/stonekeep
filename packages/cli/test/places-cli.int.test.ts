@@ -37,6 +37,7 @@ async function run(args: string[], answers: string[]) {
     cwd: dir,
     env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
     ask: (q) => {
+      if (q.startsWith('Zapisać je?')) return Promise.resolve('tak');
       if (q.includes('Wykonać')) return Promise.resolve('tak');
       asked++;
       return Promise.resolve(answers.shift() ?? '');

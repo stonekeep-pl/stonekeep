@@ -33,7 +33,7 @@ import {
   type ResolvedConfig,
 } from '@stonekeep/core/scan';
 // Commands are imported where they run: a static import here slows down every start.
-import { readable, typed, typedCommand, unexpected } from './hint.js';
+import { Interrupted, interrupted, readable, typed, typedCommand, unexpected } from './hint.js';
 import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
@@ -65,15 +65,26 @@ export interface Io {
   color?: boolean;
 }
 
-async function askTerminal(question: string): Promise<string> {
+/** Exported for the test: a terminal is two streams. */
+export async function askOn(
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+  question: string,
+): Promise<string> {
   const { createInterface } = await import('node:readline/promises');
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const rl = createInterface({ input, output });
   try {
-    return await rl.question(question);
+    // after Ctrl+D newer versions of Node.js reject the question, older ones never answer it
+    return await new Promise<string>((ok, fail) => {
+      rl.once('close', () => fail(new Interrupted()));
+      rl.question(question).then(ok, () => fail(new Interrupted()));
+    });
   } finally {
     rl.close();
   }
 }
+const askTerminal = (question: string): Promise<string> =>
+  askOn(process.stdin, process.stdout, question);
 
 const heard = new WeakSet<NodeJS.WriteStream>();
 
@@ -284,6 +295,7 @@ Exit codes: 0 ok, 1 unmapped personal data found, 2 usage, configuration, safety
             3 partial failure (some connectors failed; see the report),
             4 delete --require-closable, request-status: the request cannot be closed yet; export: the copy has gaps,
             5 delete, also as a dry run: stopped on purpose, nothing was changed; "Zatrzymano" says why.
+              Also Ctrl+D at a question of any command.
 Stonekeep runs locally and sends no telemetry.
 `;
 
@@ -724,7 +736,7 @@ export async function main(argv: readonly string[], given: Io = defaultIo()): Pr
   try {
     return await run(argv, io);
   } catch (error) {
-    return unexpected(error, io);
+    return error instanceof Interrupted ? interrupted(io) : unexpected(error, io);
   }
 }
 

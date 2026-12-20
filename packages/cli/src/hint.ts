@@ -88,6 +88,15 @@ function diskSentence(error: unknown, io: Io): string | undefined {
   return `${what} „${printable(near !== '' && near.length < name.length ? near : name)}”: ${why} (${code}). Polecenie nie zostało ukończone. Sprawdź uprawnienia i miejsce na dysku, i uruchom je jeszcze raz.`;
 }
 
+/** Ctrl+D at a question. It is an answer: stop here. */
+export class Interrupted extends Error {}
+
+/** `done`: what was saved before, if anything. The same exit code as any other stop on purpose. */
+export function interrupted(io: Io, done = 'Niczego nie zmieniono.'): number {
+  io.stderr(`\nPrzerwano. ${done}\n`);
+  return 5;
+}
+
 /**
  * An error that nobody foresaw. The command has no result, so it must not end like one that has: exit
  * code 1 means that something was found.
