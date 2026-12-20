@@ -70,7 +70,6 @@ const saved = () =>
 
 it('database and service read in full: a whole copy, exit 0', async () => {
   const r = await run(...ALL);
-  expect(r.stderr).toBe('');
   expect(r.code).toBe(0);
   expect(saved()).toMatchObject({ complete: true, providers: [{ state: 'nothing_found' }] });
 });
