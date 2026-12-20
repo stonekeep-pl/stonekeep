@@ -1,0 +1,251 @@
+// A project of 0.9.0 gets full field names: `pr` and `wydanie` before, during and after the migration.
+// Real repositories and real analysis of TypeScript, invented data.
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import type { ReleaseReport } from '@stonekeep/connectors';
+import type { ChangeReview } from '@stonekeep/core';
+import { main } from '../src/index.js';
+
+const temps: string[] = [];
+afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true, maxRetries: 3 })));
+
+const entry = (id: string, rule: string) => ({
+  id,
+  entity: id.split('.')[0],
+  field: id.split('.')[1],
+  category: 'contact',
+  rule,
+  confidence: rule === 'email' ? 0.95 : 0.92,
+  source: 'sql',
+  location: { file: 'db/1.sql', line: 1 },
+});
+const AUTH = 'CREATE TABLE auth.users (id int, email text, telefon text);\n';
+const APP = 'CREATE TABLE app.users (id int, email text);\n';
+const CODE = (more = '') => `import axios from 'axios';
+import { KURIER_URL, SMS_URL } from './adresy';
+import type { User } from './user';
+
+export async function wyslij(user: User) {
+  await axios.post(KURIER_URL, { tel: user.telefon });
+${more}}
+`;
+const CONFIG = {
+  project: 'Sklep Wisła',
+  flows: {
+    models: { User: 'users' },
+    modelModules: { User: ['src/user.ts'] },
+    http: {
+      client: 'axios',
+      targets: {
+        KURIER_URL: { name: 'kurier', kind: 'external_service' },
+        SMS_URL: { name: 'sms', kind: 'external_service' },
+      },
+    },
+  },
+};
+const RULES = `version: 1
+revision: '2026-12'
+project: sklep-wisla
+prohibitions:
+  - id: bez-sms
+    fields: [users.telefon] # ustalone w umowie
+    recipients: [sms]
+    reason: Klient nie zgadza się na tego odbiorcę.
+exceptions:
+  - rule: new-recipient
+    field: users.telefon
+    recipient: poczta
+    owner: IOD
+    reason: zgoda na czas próby
+    expiresOn: 2099-01-31
+`;
+const LABELS = `version: 1
+tables:
+  users: Konta klientów
+fields:
+  users.telefon: telefon do dostawy # słowa klienta
+`;
+
+function project(files: Record<string, string> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'stonekeep-pr-names-'));
+  temps.push(dir);
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
+      cwd: dir,
+      stdio: 'pipe',
+    });
+  const write = (file: string, text: string) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  const read = (file: string) => readFileSync(join(dir, file), 'utf8');
+  const commit = () => {
+    git('add', '-A');
+    git('commit', '-q', '--allow-empty', '-m', 'zmiana');
+  };
+  const run = async (...args: string[]) => {
+    let [out, err] = ['', ''];
+    const code = await main(args, {
+      stdout: (t) => (out += t),
+      stderr: (t) => (err += t),
+      env: {},
+      cwd: dir,
+    });
+    return { code, out, err };
+  };
+  const pr = async () => {
+    const r = await run('pr', '--base', 'main', '--format', 'json');
+    if (r.out === '') throw new Error(r.err);
+    return JSON.parse(r.out) as ChangeReview;
+  };
+  git('init', '-q', '-b', 'main');
+  git('config', 'core.autocrlf', 'false');
+  const base = {
+    'db/1.sql': AUTH,
+    'src/user.ts': 'export interface User { email: string; telefon: string }\n',
+    'src/wysylka.ts': CODE(),
+    'stonekeep.config.json': JSON.stringify(CONFIG),
+    'stonekeep.change-policy.yaml': RULES,
+    'nazwy.yaml': LABELS,
+    'stonekeep-datamap.json': JSON.stringify({
+      version: 1,
+      fields: [entry('users.email', 'email'), entry('users.telefon', 'phone')],
+    }),
+    ...files,
+  };
+  for (const [file, text] of Object.entries(base)) write(file, text);
+  commit();
+  git('switch', '-q', '-c', 'zmiana');
+  const state = () =>
+    Object.fromEntries(
+      readdirSync(dir)
+        .filter((f) => /\.(?:json|yaml)$/.test(f))
+        .map((f) => [f, read(f)]),
+    );
+  return { dir, write, read, commit, run, pr, state };
+}
+const brief = (r: ChangeReview) => r.items.map((i) => `${i.decision} ${i.kind} ${i.fieldId}`);
+
+describe('stonekeep pr across the new names', () => {
+  it('the migration alone brings no new path, no new field and no block', async () => {
+    const p = project();
+    expect((await p.run('migracja', '--apply', '--labels', 'nazwy.yaml')).code).toBe(0);
+    p.commit();
+    const r = await p.pr();
+    expect(r.items.filter((i) => i.kind !== 'control-changed')).toEqual([]);
+    expect(r.history.transfers).toBe(1);
+  });
+
+  it('a ban with the old name stops the new path, once, with and without the migration', async () => {
+    for (const migrate of [false, true]) {
+      const p = project();
+      if (migrate) await p.run('migracja', '--apply');
+      else await p.run('scan');
+      p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, { tel: user.telefon });\n'));
+      p.commit();
+      const items = (await p.pr()).items.filter((i) => i.recipient === 'sms');
+      expect(items.map((i) => `${i.decision} ${i.fieldId} ${i.because}`)).toEqual([
+        'block auth.users.telefon bez-sms',
+      ]);
+    }
+  });
+
+  it('a whole object with the forbidden field is not passed over', async () => {
+    // only the ban asks here: without it the new recipient would just be shown
+    const mild = RULES.replace(
+      'prohibitions:',
+      'decisions:\n  new-recipient: pokaż\nprohibitions:',
+    );
+    const p = project({ 'stonekeep.change-policy.yaml': mild });
+    await p.run('scan');
+    p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, user);\n'));
+    p.commit();
+    const items = (await p.pr()).items.filter((i) => i.recipient === 'sms');
+    expect(items.map((i) => `${i.decision} ${i.fieldId} ${i.because}`)).toEqual([
+      'review users.* bez-sms',
+    ]);
+  });
+
+  it('says that an old entry is unclear, instead of only blocking both fields', async () => {
+    const p = project();
+    p.write('db/2.sql', APP);
+    p.commit();
+    const r = await p.pr();
+    expect(brief(r)).toContain('block unmapped-field app.users.email');
+    expect(r.notes.join('\n')).toContain('Wpis „users.email” w mapie danych pasuje do kilku pól');
+    const { out } = await p.run('pr', '--base', 'main');
+    expect(out).toContain('pasuje do kilku pól');
+  });
+
+  it('names two different project names, and takes one name in two spellings for one', async () => {
+    const same = project();
+    expect((await same.pr()).notes.join()).not.toContain('Dwie różne nazwy');
+    const other = project({
+      'stonekeep.change-policy.yaml': RULES.replace('sklep-wisla', 'magazyn'),
+    });
+    expect((await other.pr()).notes.join()).toContain(
+      'Dwie różne nazwy projektu: „Sklep Wisła” w stonekeep.config.json i „magazyn”',
+    );
+  });
+});
+
+describe('stonekeep migracja and the files of the client', () => {
+  it('changes the rules and the labels, keeps their comments, and takes it back', async () => {
+    const p = project();
+    const before = p.state();
+    const preview = await p.run('migracja', '--labels', 'nazwy.yaml');
+    expect(preview.out).toContain('Zasady klienta dla zmian (stonekeep.change-policy.yaml)');
+    expect(preview.out).toContain('Nazwy w raporcie dla klienta (nazwy.yaml)');
+    expect(p.state()).toEqual(before);
+    await p.run('migracja', '--apply', '--labels', 'nazwy.yaml');
+    expect(p.read('stonekeep.change-policy.yaml')).toBe(
+      RULES.replaceAll('users.telefon', 'auth.users.telefon'),
+    );
+    expect(p.read('nazwy.yaml')).toBe(LABELS.replace('users.telefon', 'auth.users.telefon'));
+    // the labels have no fixed place, so the way back has to name them too
+    const blind = await p.run('migracja', '--undo');
+    expect(blind.code).toBe(2);
+    expect(blind.err).toContain('--labels');
+    expect((await p.run('migracja', '--undo', '--labels', 'nazwy.yaml')).code).toBe(0);
+    expect(p.state()).toEqual(before);
+  });
+
+  it('leaves an unclear name open and says what it does until then', async () => {
+    const p = project({
+      'db/2.sql': APP.replace('email text', 'email text, telefon text'),
+    });
+    const { out } = await p.run('migracja', '--apply');
+    expect(out).toContain('users.telefon pasuje do kilku pól');
+    expect(out).toContain('zakaz klienta obejmuje do tego czasu wszystkie te pola');
+    expect(p.read('stonekeep.change-policy.yaml')).toBe(RULES);
+  });
+});
+
+describe('the report for the client', () => {
+  it('shows the table and not the schema, with and without labels', async () => {
+    const p = project();
+    await p.run('scan');
+    p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, { m: user.email });\n'));
+    p.commit();
+    const about = async (folder: string, ...more: string[]) => {
+      const args = ['--base', 'main', '--client', 'Sklep Wisła', '-o', folder, ...more];
+      const r = await p.run('wydanie', ...args);
+      const file = join(p.dir, folder, 'raport-wydania.json');
+      if (!existsSync(file)) throw new Error(r.err);
+      return (JSON.parse(readFileSync(file, 'utf8')) as ReleaseReport).entries.map((e) => e.about);
+    };
+    expect(await about('raport')).toEqual(['email (users)']);
+    expect(await about('raport-2', '--labels', 'nazwy.yaml')).toEqual(['email (Konta klientów)']);
+  });
+});

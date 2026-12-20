@@ -19,6 +19,7 @@ import {
   type ChangeItem,
   type ChangeKind,
   type ChangeReview,
+  type DataMapField,
   type FieldPolicy,
   type ReviewSnapshot,
 } from '@stonekeep/core';
@@ -86,6 +87,8 @@ export interface ReleaseReportInput {
   from: { label: string; on: string | null };
   to: { label: string; on: string | null };
   review: ChangeReview;
+  /** Fields of both versions: the id alone does not say where the name of the table ends. */
+  fields?: readonly Pick<DataMapField, 'id' | 'entity' | 'field' | 'schema'>[] | undefined;
   policy?: ReviewSnapshot['policy'];
   /** Role that sets the rules, from the file of rules. */
   responsible?: string | undefined;
@@ -208,16 +211,27 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       );
   }
 
+  const fieldOf = new Map((input.fields ?? []).map((f) => [f.id, f]));
   const about = (id: string): string => {
-    const [table = '', ...rest] = id.split('.');
-    const column = rest.join('.');
+    const [first = '', ...rest] = id.split('.');
+    const known = fieldOf.get(id);
+    const table = known?.entity ?? first;
+    const column = known?.field ?? rest.join('.');
     const tables = input.labels?.tables ?? {};
     const fields = input.labels?.fields ?? {};
     const named = Object.hasOwn(fields, id) ? flat(fields[id]) : '';
-    const group = Object.hasOwn(tables, table) ? (plainName(tables[table], table) ?? '') : '';
+    const full = known ? id.slice(0, -known.field.length - 1) : table;
+    const key = Object.hasOwn(tables, full) ? full : table;
+    const group = Object.hasOwn(tables, key) ? (plainName(tables[key], key) ?? '') : '';
     const spoken = (s: string): string => s.replace(/_+/g, ' ').trim().slice(0, 60);
     const field = named || (column === '*' ? 'całe dane' : spoken(column)) || spoken(id);
-    return `${field} (${group || spoken(table)})`;
+    // two tables of one name: the client has to see that these are two lists of people
+    const twins = new Set(
+      [...fieldOf.values()].filter((f) => f.entity === table).map((f) => f.schema ?? ''),
+    );
+    const which =
+      key !== full && twins.size > 1 ? `, część ${spoken(known?.schema ?? 'główna')}` : '';
+    return `${field} (${group || spoken(table)}${which})`;
   };
   const answersOf = (id: string): Record<Answer, string | null> => {
     const p: FieldPolicy | undefined =

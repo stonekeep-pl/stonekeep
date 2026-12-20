@@ -219,3 +219,16 @@ Przykład do uruchomienia: [Sklep Wisła, dwa wydania](../../examples/sklep-wisl
 
 Takie miejsca są na liście „Nie sprawdzono”, jeśli program je zauważy. Pomiar na zmyślonych zmianach, razem z listą
 pominiętych: [packages/cli/eval/pr](../cli/eval/pr/README.md).
+
+## Nazwy pól w zasadach
+
+Nazwę można wpisać krótko (`users.email`) albo w całości (`auth.users.email`, `panel/users.email`).
+
+- **Zakaz** z krótką nazwą obejmuje każde pole, którego może dotyczyć, także w drugim schemacie.
+- **Wyjątek** działa dla jednego pola. Krótka nazwa, która pasuje do kilku pól, nie zwalnia żadnego z nich, a wynik
+  to mówi.
+- Kod nie podaje schematu tabeli. Gdy dwa schematy mają tę samą tabelę i kolumnę, przekazanie liczy się dla obu pól.
+- `stonekeep migracja` wpisuje pełne nazwy także w `stonekeep.change-policy.yaml`, a z `--labels <plik>` również w
+  pliku z nazwami do raportu.
+- Nazwa projektu może stać w `stonekeep.config.json` i w zasadach. Gdy są różne, `pr` o tym mówi: to mogą być zasady
+  innego projektu.

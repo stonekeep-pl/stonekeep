@@ -12,7 +12,8 @@ import { createDataMap, serializeDataMap, type MapOwner } from './datamap.js';
 import { fieldFinder, identityKey, matchMap, type FieldIdentity } from './identity.js';
 import type { DataMap } from './types.js';
 
-export type MigratedFile = 'map' | 'config' | 'policy' | 'ropa';
+/** `changes`: the rules of the client for a pull request. `labels`: names for the client's report. */
+export type MigratedFile = 'map' | 'config' | 'policy' | 'ropa' | 'changes' | 'labels';
 
 export interface MigrationItem {
   file: MigratedFile;
@@ -61,6 +62,12 @@ function namesIn(file: MigratedFile, text: string): { nodes: Scalar[]; unique: b
     });
   };
   if (file === 'config') return [{ nodes: keys('overrides'), unique: true }];
+  if (file === 'labels') return [{ nodes: keys('fields'), unique: true }];
+  if (file === 'changes')
+    return [
+      ...within('prohibitions', 'fields').map((nodes) => ({ nodes, unique: true })),
+      ...within('exceptions', 'field').map((nodes) => ({ nodes, unique: false })),
+    ];
   if (file === 'policy')
     return [
       { nodes: keys('fields'), unique: true },
@@ -109,7 +116,7 @@ export function planMigration(input: MigrationInput): MigrationPlan {
   const next = serializeDataMap(createDataMap([...moved, ...gone], owner));
   if (next !== serializeDataMap(map)) texts.map = next;
 
-  for (const file of ['config', 'policy', 'ropa'] as const) {
+  for (const file of ['config', 'policy', 'ropa', 'changes', 'labels'] as const) {
     const text = input.texts[file];
     if (text === undefined) continue;
     const edits: { from: number; to: number; text: string }[] = [];

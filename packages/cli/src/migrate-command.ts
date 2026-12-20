@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import {
+  CHANGE_POLICY_FILENAME,
   CONFIG_FILENAME,
   MIGRATION_BACKUP_FILENAME,
   POLICY_FILENAME,
@@ -24,6 +25,8 @@ import type { Io } from './index.js';
 export interface MigrateFlags {
   config?: string | undefined;
   datamap?: string | undefined;
+  /** The file given to `--labels` of the reports: it has no fixed place. */
+  labels?: string | undefined;
   /** Write the new files, with a backup of the old ones. */
   apply: boolean;
   /** Put the files from the backup back. */
@@ -40,13 +43,18 @@ interface SavedFile {
   after: string;
 }
 
-const FILES = ['map', 'config', 'policy', 'ropa'] as const satisfies readonly MigratedFile[];
+const FILES = ['map', 'config', 'policy', 'ropa', 'changes', 'labels'] as const;
 const TITLE: Record<MigratedFile, string> = {
   map: 'Mapa danych',
   config: 'Decyzje w konfiguracji',
   policy: 'Decyzje w polityce',
   ropa: 'Rejestr czynności',
+  changes: 'Zasady klienta dla zmian',
+  labels: 'Nazwy w raporcie dla klienta',
 };
+
+/** The labels are the only file without a fixed place. */
+type Places = Record<Exclude<MigratedFile, 'labels'>, string> & { labels?: string };
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const posix = (p: string): string => p.split(sep).join('/');
@@ -81,11 +89,16 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
     configPath: given(flags.config),
     datamapPath: given(flags.datamap),
   });
-  const places: Record<MigratedFile, string> = {
+  const labels = given(flags.labels);
+  if (labels !== undefined && !existsSync(labels))
+    throw new StonekeepError('CONFIG', `nie ma pliku z nazwami: ${printable(flags.labels ?? '')}`);
+  const places: Places = {
     map: config.datamapPath,
     config: given(flags.config) ?? join(root, CONFIG_FILENAME),
     policy: join(root, POLICY_FILENAME),
     ropa: join(root, ROPA_FILENAME),
+    changes: join(root, CHANGE_POLICY_FILENAME),
+    ...(labels !== undefined && { labels }),
   };
   const shown = (file: string): string => printable(posix(relative(io.cwd, file)));
   const backup = join(root, MIGRATION_BACKUP_FILENAME);
@@ -96,7 +109,8 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
   const result = scan(config);
   const texts: Partial<Record<MigratedFile, string>> = {};
   for (const f of FILES) {
-    const text = textOf(places[f]);
+    const at = places[f];
+    const text = at === undefined ? undefined : textOf(at);
     if (text !== undefined) texts[f] = text;
   }
   const plan = planMigration({ map, texts, identities: result.identities, owner: config });
@@ -104,12 +118,12 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
   io.stdout('Stonekeep: pełne nazwy pól (źródło, schemat, tabela, kolumna)\n');
   for (const f of FILES) {
     const rows = plan.items.filter((i) => i.file === f).map((i) => `${row(i)}\n`);
-    if (rows.length > 0) io.stdout(`\n${TITLE[f]} (${shown(places[f])}):\n${rows.join('')}`);
+    if (rows.length > 0) io.stdout(`\n${TITLE[f]} (${shown(places[f] ?? '')}):\n${rows.join('')}`);
   }
   const open = plan.items.filter((i) => i.state === 'ambiguous').length;
   if (open > 0)
     io.stdout(
-      `\nNazwy, których nie da się przypisać do jednego pola: ${open}. Stonekeep nie zgaduje. Wpis z mapy zostaje tylko w kopii, a „stonekeep check” zapyta o te pola. Decyzja czeka pod starą nazwą i nie działa, dopóki nie wpiszesz pełnej.\n`,
+      `\nNazwy, których nie da się przypisać do jednego pola: ${open}. Stonekeep nie zgaduje. Wpis z mapy zostaje tylko w kopii, a „stonekeep check” zapyta o te pola. Decyzja i wyjątek czekają pod starą nazwą i nie działają, dopóki nie wpiszesz pełnej; zakaz klienta obejmuje do tego czasu wszystkie te pola.\n`,
     );
 
   // A field that was not read could be the second one a short name fits.
@@ -122,7 +136,10 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
   }
   const changed = FILES.flatMap((f) => {
     const [before, after] = [texts[f], plan.texts[f]];
-    return before === undefined || after === undefined ? [] : [{ file: places[f], before, after }];
+    const file = places[f];
+    return file === undefined || before === undefined || after === undefined
+      ? []
+      : [{ file, before, after }];
   });
   if (changed.length === 0) {
     io.stdout('\nNie ma nic do zapisania.\n');
@@ -157,7 +174,7 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
 
 function undo(
   root: string,
-  places: Record<MigratedFile, string>,
+  places: Places,
   backup: string,
   shown: (file: string) => string,
   io: Io,
@@ -166,12 +183,12 @@ function undo(
   if (text === undefined)
     throw new StonekeepError('CONFIG', `nie ma kopii do przywrócenia: ${shown(backup)}`);
   const files = savedFiles(text);
-  // The file lies in the repository, where anybody can edit it: it may name only our four files.
-  const known = new Set(Object.values(places).map((p) => posix(relative(root, p))));
+  // The file lies in the repository, where anybody can edit it: it may name only the files of this run.
+  const known = new Set(Object.values(places).map((p: string) => posix(relative(root, p))));
   if (!files || files.some((f) => !known.has(f.path)))
     throw new StonekeepError(
       'CONFIG',
-      `kopia ${shown(backup)} jest uszkodzona albo wskazuje inne pliki. Niczego nie przywrócono; stare wersje znajdziesz też w historii Git.`,
+      `kopia ${shown(backup)} jest uszkodzona albo wskazuje inne pliki. Jeśli migracja zmieniła plik z nazwami, podaj go też teraz: --labels <plik>. Niczego nie przywrócono; stare wersje znajdziesz też w historii Git.`,
     );
   const edited = files.filter((f) => {
     const now = textOf(resolve(root, f.path));

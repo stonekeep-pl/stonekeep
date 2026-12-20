@@ -150,6 +150,7 @@ Options (init):
 Options (migracja):
       --apply            Write the new names; the old files go to stonekeep-mapa-kopia.json. Without it: a preview
       --undo             Put the old files back, unless somebody changed the new ones since
+      --labels <file>    Also the names for the client's report; give it again with --undo
 
 Options (odlacz):
       --dry-run          Only show the files; the default in CI and without a terminal
@@ -1054,6 +1055,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           {
             config: values.config,
             datamap: values.datamap,
+            labels: values.labels,
             apply: values.apply,
             undo: values.undo,
           },

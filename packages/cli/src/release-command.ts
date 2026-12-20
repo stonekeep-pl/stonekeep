@@ -119,7 +119,10 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
   }
   try {
     const day = today(io);
-    const { changes, review, proposed } = await compareRevisions(io.cwd, { base, today: day });
+    const { changes, review, proposed, checked } = await compareRevisions(io.cwd, {
+      base,
+      today: day,
+    });
     const context = collectReportContext(io.cwd);
     const on = (commit: string | null | undefined): string | null =>
       commit ? commitDate(io.cwd, commit) : null;
@@ -133,6 +136,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
         on: context.dirty ? null : on(context.commit),
       },
       review: changes,
+      fields: [...review.base.map.fields, ...review.head.map.fields, ...checked.toCheck],
       policy: review.head.policy,
       responsible: proposed?.policy.setBy,
       labels:

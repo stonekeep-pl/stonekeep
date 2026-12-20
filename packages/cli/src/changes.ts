@@ -21,6 +21,7 @@ import {
   DEFAULT_EXCLUDED_DIRS,
   MAX_FILE_BYTES,
   StonekeepError,
+  ambiguousText,
   analyseFlows,
   changedFiles,
   changedNetworkCalls,
@@ -91,6 +92,16 @@ function loadRules(text: string | undefined, source: string): LoadedChangePolicy
   return { policy, ref: policyRef(policy, text) };
 }
 
+/** `Sklep Wisła` in the settings and `sklep-wisla` in the rules are one name. */
+const slug = (name: string): string =>
+  name
+    .toLowerCase()
+    .replaceAll('ł', 'l')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
 const unix = (text: string | undefined): string | undefined => text?.replace(/\r\n/g, '\n');
 
 export async function compareRevisions(root: string, options: CompareOptions): Promise<Compared> {
@@ -141,6 +152,18 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     // not the name of the folder: it differs between computers, and alerts are matched by these ids
     project: named?.project ?? (review.pathPrefix || 'projekt'),
   };
+
+  for (const a of checked.ambiguous) notes.push(ambiguousText(a));
+  for (const [key, what] of [
+    ['project', 'projektu'],
+    ['organization', 'organizacji'],
+  ] as const) {
+    const [here, there] = [config[key], named?.[key]];
+    if (here !== undefined && there !== undefined && slug(here) !== slug(there))
+      notes.push(
+        `Dwie różne nazwy ${what}: „${here}” w ${CONFIG_FILENAME} i „${there}” w ${CHANGE_POLICY_FILENAME}. Sprawdź, czy to zasady tego projektu.`,
+      );
+  }
 
   // --- what could not be compared --------------------------------------------------------------------
   const say = textsOf('pl');
