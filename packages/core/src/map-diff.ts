@@ -15,6 +15,7 @@
  *    they hide is asked about as a new field.
  *  - without a policy on either side nothing blocks: there are only questions.
  */
+import { letsInMore } from './datamap.js';
 import { fieldFinder } from './identity.js';
 import { normalizeName } from './normalize.js';
 import { expiredExceptions, isExcepted, policyGaps } from './policy.js';
@@ -164,6 +165,8 @@ export function renamesSince(
   head: ReviewSnapshot,
   base: ReviewSnapshot,
 ): ReadonlyMap<string, DataMapField> {
+  // read under the new names already: the old ones are gone from it, and the rules still need them
+  if (base.renames) return base.renames;
   const now = new Map(head.map.fields.map((f) => [f.id, f]));
   const before = new Map(base.map.fields.map((f) => [f.id, f]));
   return new Map(
@@ -176,15 +179,39 @@ export function renamesSince(
   );
 }
 
+/**
+ * The same for decisions in the config, which the map does not list: "not personal" goes with the field when
+ * it can hold no more than before. Only the note beside it differs then.
+ */
+function settingsRenamed(head: ReviewSnapshot, base: ReviewSnapshot): ReviewSnapshot['settings'] {
+  const { settings } = base;
+  if (!settings || !head.settings) return settings;
+  const out = { ...settings };
+  for (const [id, { from }] of Object.entries(head.map.renamed ?? {})) {
+    const [was, is] = [`overrides.${from}`, `overrides.${id}`];
+    const [before, now] = [own(settings, was), own(head.settings, is)];
+    if (!before || !now || own(head.settings, was) || own(settings, is)) continue;
+    const [held, holds] = [own(base.map.settled, from), own(head.map.settled, id)];
+    if (before.shown !== now.shown || (held && holds && letsInMore(held, holds))) continue;
+    Reflect.deleteProperty(out, was);
+    out[is] = now;
+  }
+  return out;
+}
+
 function withRenames<T extends ReviewSnapshot>(head: ReviewSnapshot, base: T): T {
+  if (base.renames) return base;
   const now = renamesSince(head, base);
-  if (now.size === 0) return base;
+  const settings = settingsRenamed(head, base);
+  if (now.size === 0) return settings === base.settings ? base : { ...base, settings };
   const named = (id: string): string => now.get(id)?.id ?? id;
   const keys = <T>(of: Readonly<Record<string, T>>): Record<string, T> =>
     Object.fromEntries(Object.entries(of).map(([id, value]) => [named(id), value]));
   const { map, policy, connectorRecipients } = base;
   return {
     ...base,
+    settings,
+    renames: now,
     map: {
       ...map,
       fields: map.fields.map((f) => {

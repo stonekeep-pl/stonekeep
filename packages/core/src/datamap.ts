@@ -192,13 +192,14 @@ export function parseDataMap(json: unknown, source: string): DataMap {
       `Invalid datamap ${source}:\n${formatZodError(parsed.error)}`,
     );
   }
-  const { version, organization, project, fields, settled } = parsed.data;
+  const { version, organization, project, fields, settled, renamed } = parsed.data;
   return {
     version: version as 1 | 2,
     organization,
     project,
     fields,
     ...(settled !== undefined && { settled }),
+    ...(renamed !== undefined && { renamed }),
   };
 }
 
