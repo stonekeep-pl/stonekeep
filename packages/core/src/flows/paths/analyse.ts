@@ -8,6 +8,7 @@ import { basename, join, resolve, sep } from 'node:path';
 import { classify } from '../../classifier.js';
 import type { FieldOverride } from '../../config.js';
 import { StonekeepError } from '../../errors.js';
+import { isComponentFile, typeScriptIn } from '../../changes/component.js';
 import { DEFAULT_EXCLUDED_DIRS, globToRegExp, listFiles } from '../../files.js';
 import { formatZodError, type RuleSet } from '../../rules.js';
 import { MAX_FILE_BYTES, decodeSource } from '../../scanner.js';
@@ -391,7 +392,8 @@ function readProject(
   for (const dir of skipped) if (!basename(dir).startsWith('.')) skip('excluded_folder', dir);
   for (const file of out.paths) {
     const isPhp = PHP_FILE.test(file);
-    const isTs = TS_FILE.test(file);
+    const isComponent = isComponentFile(file);
+    const isTs = TS_FILE.test(file) || isComponent;
     // whether it holds code is seen when it has been parsed
     const isTypes = DECLARATIONS.test(file);
     const isJs = JS_FILE.test(file);
@@ -405,13 +407,21 @@ function readProject(
       skip(`${kind}_file`, file);
       continue;
     }
-    const text = overlay?.get(file) ?? readSource(root, file);
-    if (typeof text !== 'string') {
+    const source = overlay?.get(file) ?? readSource(root, file);
+    if (typeof source !== 'string') {
       // one that nobody changed holds types, as its name says
-      if (!isTypes || wanted.has(file)) coverage.unread.push({ file, reason: text.reason });
+      if (!isTypes || wanted.has(file)) coverage.unread.push({ file, reason: source.reason });
       continue;
     }
     onRead?.(file);
+    const text = isComponent ? typeScriptIn(file, source) : source;
+    if (text === undefined) {
+      // a component in JavaScript, or of markup only
+      const ext = OTHER_CODE.exec(file)?.[0].toLowerCase() ?? '';
+      other.set(ext, (other.get(ext) ?? 0) + 1);
+      continue;
+    }
+    if (isComponent) skip('component_markup', file);
     if (
       !wanted.has(file) &&
       !isTypes &&
@@ -435,7 +445,8 @@ function readProject(
       // an import finds a declaration file by its own name only
       if (!isTypes) out.known.add(file);
     }
-    out.texts.set(file, text);
+    // the whole file: a fix writes it back, and only what it changes may be different
+    out.texts.set(file, source);
   }
   coverage.unsupported = [...other]
     .map(([extension, files]) => ({ extension, files }))

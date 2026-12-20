@@ -2,7 +2,8 @@ import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type ts from 'typescript';
 import { StonekeepError } from '../errors.js';
-import { isDeclarationFile, isTypeScriptFile } from '../changes/unread.js';
+import { isComponentFile, typeScriptIn } from '../changes/component.js';
+import { mayHoldTypeScript, isDeclarationFile } from '../changes/unread.js';
 import { globToRegExp, listFiles } from '../files.js';
 import { formatZodError } from '../rules.js';
 import { MAX_FILE_BYTES, decodeSource } from '../scanner.js';
@@ -102,11 +103,11 @@ export async function analyseFlowsWith(
   };
   const leftOut = (options.exclude ?? []).map(globToRegExp);
   const always = new Set(
-    (options.always ?? []).filter((f) => isTypeScriptFile(f) && !leftOut.some((re) => re.test(f))),
+    (options.always ?? []).filter((f) => mayHoldTypeScript(f) && !leftOut.some((re) => re.test(f))),
   );
   const paths = [
     ...new Set([
-      ...listFiles(root, options.exclude ?? [], unfinished).filter(isTypeScriptFile),
+      ...listFiles(root, options.exclude ?? [], unfinished).filter(mayHoldTypeScript),
       ...always,
     ]),
   ];
@@ -125,7 +126,8 @@ export async function analyseFlowsWith(
     paths: known,
     parse(path) {
       if (!barrels.has(path)) {
-        const text = readSource(root, path);
+        const source = readSource(root, path);
+        const text = source === undefined ? undefined : typeScriptIn(path, source);
         barrels.set(path, text === undefined ? undefined : parseSource(ts, path, text));
       }
       return barrels.get(path);
@@ -144,12 +146,14 @@ export async function analyseFlowsWith(
     }
     // a declaration file that nobody changed and that cannot be read holds types, as its name says
     const types = isDeclarationFile(file) && !always.has(file);
-    const text = readSource(root, file, unfinished);
-    if (text === undefined && types) continue;
-    if (text === undefined) {
+    const source = readSource(root, file, unfinished);
+    if (source === undefined && types) continue;
+    if (source === undefined) {
       incomplete.add(file);
       continue;
     }
+    const text = typeScriptIn(file, source);
+    if (text === undefined) continue; // a component in JavaScript, or of markup only
     // A source needs a type by name. Most files of a project have none and need no syntax tree.
     if (!models.typeNames.some((name) => text.includes(name))) {
       if (!isDeclarationFile(file)) analysis.filesAnalysed++;
@@ -264,7 +268,8 @@ function isGenerated(text: string): boolean {
 }
 
 /** Syntax tree of one file, or `undefined` when it has syntax errors: a repaired tree may mislead. */
-function parseSource(ts: TypeScript, path: string, text: string): ts.SourceFile | undefined {
+function parseSource(ts: TypeScript, file: string, text: string): ts.SourceFile | undefined {
+  const path = isComponentFile(file) ? `${file}.ts` : file;
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
   // A program of this one file, without a library and without resolving imports: the public way to
   // ask for syntax errors. It reads nothing from the disk.

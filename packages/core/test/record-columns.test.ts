@@ -50,6 +50,69 @@ describe('an amount', () => {
   });
 });
 
+describe('money of a person in the narrow sense', () => {
+  const each = (cases: readonly (readonly [string, ...string[]])[], wanted: string) => {
+    for (const [table, ...columns] of cases)
+      expect(new Set(Object.values(say(table, ...columns))), `${table}: ${columns.join()}`).toEqual(
+        new Set([wanted]),
+      );
+  };
+  it('is an amount before and after tax where nothing shows goods, an order or an invoice', () => {
+    each(
+      [
+        ['lp_poz', 'kwota_brutto numeric', 'kwota_netto numeric'],
+        ['lp_poz', 'brutto numeric', 'netto numeric'],
+        ['rozl_mies', 'suma_brutto numeric(10,2)', 'suma_netto numeric(10,2)'],
+        ['settlements', 'gross_amount numeric', 'net_amount numeric'],
+      ],
+      'asked',
+    );
+  });
+  it('is an amount in a table of contributions, deductions or a payroll, also with a short name', () => {
+    each(
+      [
+        ...['skladki', 'skl_zus', 'potracenia', 'premie', 'prowizje', 'wynagr', 'lista_plac'].map(
+          (table) => [table, 'kwota numeric'] as const,
+        ),
+        ...['contributions', 'deductions', 'commissions'].map(
+          (table) => [table, 'amount numeric'] as const,
+        ),
+        // the subject of the bonus is a sale, and it is still what somebody earns
+        ['premie_sprzedaz', 'kwota numeric'],
+      ],
+      'asked',
+    );
+    // what is counted there besides money stays a part of the record
+    expect(say('skladki', 'rok int')).toEqual({ rok: 'record' });
+  });
+  it('is not the price of an order, an invoice, goods or a service', () => {
+    each(
+      [
+        ['faktury', 'netto numeric', 'brutto numeric'],
+        ['zamowienia', 'suma_netto numeric', 'suma_brutto numeric'],
+        ['orders', 'net_total numeric', 'gross_total numeric'],
+        ['invoices', 'net_amount numeric', 'gross_amount numeric'],
+        ['wyceny', 'kwota_netto numeric', 'kwota_brutto numeric'],
+        // the columns show what the name of the table does not
+        ['dokumenty', 'nr_faktury varchar(20)', 'kwota_brutto numeric'],
+        ['dokumenty', 'kwota_netto numeric', 'stawka_vat int', 'kwota_brutto numeric'],
+        // `skl` of a shop
+        ['skl_zamowienia', 'kwota numeric', 'brutto numeric'],
+      ],
+      'record',
+    );
+  });
+  it('is not a weight or an area without the packaging', () => {
+    each(
+      [
+        ['paczki', 'masa_brutto numeric', 'masa_netto numeric'],
+        ['lokale', 'powierzchnia_netto numeric'],
+      ],
+      'record',
+    );
+  });
+});
+
 describe('a part of the record', () => {
   it('is what name and type together say: how much, how many, when, of which kind', () => {
     const columns = [

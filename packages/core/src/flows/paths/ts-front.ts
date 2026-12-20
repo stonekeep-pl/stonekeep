@@ -6,6 +6,7 @@
  * Imports between files of the project are resolved here, with the aliases of `tsconfig.json` and the
  * names of workspace packages.
  */
+import { isComponentFile } from '../../changes/component.js';
 import { holdsCode } from '../analyse.js';
 import { DECLARATIONS } from './files.js';
 import { own } from './own.js';
@@ -133,7 +134,7 @@ export function lowerTypeScript(options: TsFrontOptions): {
     }
     // the parser calls itself for each level: one file must not take the others with it
     const source = unlessTooDeep(() =>
-      ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true),
+      ts.createSourceFile(compiled(file), text, ts.ScriptTarget.Latest, true),
     );
     // a declaration file that only declares has nothing to follow
     if (source && DECLARATIONS.test(file) && !holdsCode(ts, source)) continue;
@@ -210,12 +211,16 @@ function unlessTooDeep<T>(run: () => T): T | undefined {
   }
 }
 
+/** The compiler knows no `.vue`. Only it gets this name: places keep the one of the file. */
+const compiled = (file: string): string => (isComponentFile(file) ? `${file}.ts` : file);
+
 function check(
   ts: TypeScript,
   sources: ReadonlyMap<string, ts.SourceFile>,
 ): { checker: ts.TypeChecker; faulty: Set<string> } {
+  const byName = new Map([...sources].map(([file, source]) => [compiled(file), source]));
   const program = ts.createProgram({
-    rootNames: [...sources.keys()],
+    rootNames: [...byName.keys()],
     options: {
       noLib: true,
       noResolve: true,
@@ -226,14 +231,14 @@ function check(
       jsx: ts.JsxEmit.Preserve,
     },
     host: {
-      getSourceFile: (name) => sources.get(name),
+      getSourceFile: (name) => byName.get(name),
       getDefaultLibFileName: () => '',
       writeFile: () => undefined,
       getCurrentDirectory: () => '',
       getCanonicalFileName: (name) => name,
       useCaseSensitiveFileNames: () => true,
       getNewLine: () => '\n',
-      fileExists: (name) => sources.has(name),
+      fileExists: (name) => byName.has(name),
       readFile: () => undefined,
     },
   });
@@ -383,7 +388,7 @@ class ImportResolver {
 
   private file(path: string): string | undefined {
     const { known } = this.options;
-    if (/\.[cm]?[jt]sx?$/.test(path) && known.has(path)) return path;
+    if (/\.[cm]?[jt]sx?$/.test(compiled(path)) && known.has(path)) return path;
     const ts = path.replace(/\.([cm]?)js(x?)$/, '.$1ts$2');
     if (ts !== path) {
       if (known.has(ts)) return ts;
@@ -583,7 +588,7 @@ class FileLowering {
     this.ts = options.ts;
     this.file = info.file;
     this.source = info.source;
-    this.lang = /\.[cm]?tsx?$/.test(info.file) ? 'ts' : 'js';
+    this.lang = /\.[cm]?tsx?$/.test(compiled(info.file)) ? 'ts' : 'js';
     this.starts = info.source.getLineStarts();
     this.exportsSym = `exports:${info.file}`;
   }

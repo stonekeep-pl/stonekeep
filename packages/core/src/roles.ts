@@ -97,6 +97,42 @@ const MEASURE = set(
 );
 /** Of a row that is a person this may be pay or a debt. */
 const SUM = set('kwota kwoty amount total sum suma razem wartosc value');
+/** Before and after tax, or with and without the packaging. */
+const NET = set('brutto netto gross net');
+const SIZE = set('powierzchnia area m2 masa kg waga weight pojemnosc capacity');
+/** What an employer, an office or a club counts for a person. The vocabulary knows `wyplaty` and `payroll`. */
+const PAYROLL = set(
+  'skladka skladki skladek contribution contributions zus ppk krus potracenie potracenia potracen ' +
+    'deduction deductions premia premie premii bonus bonuses prowizja prowizje commission commissions',
+);
+/** The same in the names of old systems, where `skl` may be a shop too. */
+const PAYROLL_SHORT = set('plac lplac lpl wynagr wyn potr skl prem nadg zasil');
+/** Goods, services and what was paid for them, besides `SOLD` and `ORDERED`. */
+const TRADE = set(
+  'vat nip fv sprz produkt produkty product products towar towary usluga uslugi service services oferta ' +
+    'oferty offer offers wycena wyceny quote quotes abonament abonamenty subscription subscriptions ' +
+    'platnosc platnosci payment payments transakcja transakcje transaction transactions',
+);
+/** Of these, work may be the subject: a contract says what a person earns. */
+const CONTRACT = set('umowa umowy contract contracts');
+
+/**
+ * Words of an amount that may be what this person earns, owes or pays in, so it is asked about. An amount
+ * before and after tax is pay unless the table shows goods, an order or an invoice.
+ */
+export function moneyOf(
+  entity: string,
+  columns: readonly SchemaField[],
+  ofPerson: boolean,
+): (word: string) => boolean {
+  const name = split(entity);
+  const trade = [...name, ...columns.flatMap(wordsOf)].some(
+    (w) => TRADE.has(w) || SOLD.has(w) || (ORDERED.has(w) && !CONTRACT.has(w)),
+  );
+  const pay = ofPerson || name.some((w) => PAYROLL.has(w) || (!trade && PAYROLL_SHORT.has(w)));
+  return (w) => (pay && SUM.has(w)) || ((pay || !trade) && NET.has(w));
+}
+
 /** What happened to the paper and not to the person, for a yes or no. */
 const PAID = set(
   'paid oplacone oplacona oplacony zaplacone zaplacona sent wyslano wyslany wyslane approved zatwierdzone ' +
@@ -136,6 +172,8 @@ export function completesRecord(
     ofPerson: boolean;
     /** The table itself is about health, beliefs, pay or crime: what it counts is the point of it. */
     sensitive: boolean;
+    /** See `moneyOf`. */
+    money: (word: string) => boolean;
   },
   meaningOf: (words: readonly string[]) => Meaning,
 ): boolean {
@@ -157,8 +195,8 @@ export function completesRecord(
   if (numbered && !words.some((w) => ACCOUNT.has(w) || /^(?:rejestr|registration|plate)/.test(w))) {
     return ordinary(left(GIVEN, NUMBERED, set('kod code')));
   }
-  if (type === 'number' && words.some((w) => HERS.has(w) || (table.ofPerson && SUM.has(w))))
-    return false;
+  if (type === 'number' && words.some((w) => HERS.has(w))) return false;
+  if (type === 'number' && words.some(table.money) && !words.some((w) => SIZE.has(w))) return false;
   if (type === 'number')
     return (
       words.length > 0 &&

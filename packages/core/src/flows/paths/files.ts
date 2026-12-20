@@ -1,5 +1,7 @@
 /** Which files the analysis of data paths reads. `stonekeep pr` asks the same question with the same words. */
 
+import { isComponentFile } from '../../changes/component.js';
+
 /** Drupal keeps PHP in files of its own kinds. */
 export const PHP_FILE = /\.(?:php\d?|phtml|inc|module|install|theme|profile|engine)$/i;
 export const JS_FILE = /\.(?:[cm]?js|jsx)$/i;
@@ -16,9 +18,9 @@ export const CI_DIR = /^\.git(?:hub|lab)$/;
 export const isAnalysedCode = (path: string): boolean =>
   [PHP_FILE, JS_FILE, TS_FILE].some((x) => x.test(path)) && !DECLARATIONS.test(path);
 
-/** Also a declaration file: its name promises types, and only its text can tell. */
+/** Also a declaration file and a component: only the text of these can tell whether there is code to read. */
 export const isCodeFile = (path: string): boolean =>
-  [PHP_FILE, JS_FILE, TS_FILE].some((x) => x.test(path));
+  [PHP_FILE, JS_FILE, TS_FILE].some((x) => x.test(path)) || isComponentFile(path);
 
 /** Code that is left out because of its name. */
 export const skippedKind = (path: string): 'test' | 'library' | undefined =>

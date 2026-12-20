@@ -69,6 +69,8 @@ export interface ReviewChangesInput {
   /** Rules after the merge of this change. */
   proposed?: LoadedChangePolicy | undefined;
   unchecked?: readonly Unchecked[] | undefined;
+  /** Ids of new columns that are only stated with the record of a person. */
+  record?: readonly string[] | undefined;
   /** Files of this change that nothing has read. */
   unread?: readonly UnreadFile[] | undefined;
   /** New or changed calls to the network that the settings do not describe. */
@@ -611,6 +613,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       questions: unique(questions.map(judge)),
     },
     unchecked: [...(input.unchecked ?? [])],
+    ...(input.record?.length && { record: [...input.record] }),
     unread: [...(input.unread ?? [])],
     policy: {
       accepted: accepted?.ref ?? null,

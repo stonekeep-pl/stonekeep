@@ -1,6 +1,6 @@
 import type { ResolvedConfig } from './config.js';
 import { refuseForeignMap, reopened } from './datamap.js';
-import { identityKey, matchMap, type AmbiguousId } from './identity.js';
+import { identityKey, matchMap, type AmbiguousId, type FieldIdentity } from './identity.js';
 import { scan } from './scanner.js';
 import type {
   DataMap,
@@ -52,6 +52,8 @@ export interface CheckResult {
   /** As in `ScanResult`. */
   passedOver: PassedOver[];
   settled: SettledColumn[];
+  /** As in `ScanResult`: every column that was read. */
+  identities: FieldIdentity[];
   /** Places that were seen and not read, without a known loss. Never blocking. */
   notChecked: NotChecked[];
   /**
@@ -126,6 +128,7 @@ export function check(
     notAssessed: current.notAssessed,
     passedOver: current.passedOver,
     settled: current.settled,
+    identities: current.identities,
     notChecked: current.notChecked,
     ambiguous: [...ambiguous, ...current.ambiguous],
   };

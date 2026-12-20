@@ -72,7 +72,7 @@ beforeAll(async () => {
   write('db/1.sql', 'CREATE TABLE users (id int, email text, telefon text);\n');
   write('src/user.ts', 'export interface User { email: string; telefon: string }\n');
   write('src/kurs.ts', OLD_FETCH);
-  write('panel/stary.php', '<?php echo 1;\n');
+  write('panel/stary.pl', '<?php echo 1;\n');
   write('stonekeep.config.json', JSON.stringify(CONFIG));
   write('stonekeep.change-policy.yaml', RULES());
   await run('scan');
@@ -92,8 +92,8 @@ afterEach(async () => {
 
 describe('a changed file that nobody read', () => {
   it('is named with the reason', async () => {
-    write('web/sms.js', 'fetch(u, { body: user.telefon });\n');
-    write('panel/stary.php', '<?php error_log($user->telefon);\n');
+    write('web/sms.rb', 'fetch(u, { body: user.telefon });\n');
+    write('panel/stary.pl', '<?php error_log($user->telefon);\n');
     write('skrypty/a.py', 'print(1)\n');
     write('skrypty/wyslij', '#!/bin/sh\ncurl -d "$T" "$U"\n');
     write('dane/x.dziwne', 'abc\n');
@@ -114,24 +114,24 @@ describe('a changed file that nobody read', () => {
     expect(files(review)).toEqual([
       'unknown-type dane/x.dziwne',
       'unknown-type dane/y.zip',
-      'language panel/stary.php',
+      'language panel/stary.pl',
       'language skrypty/a.py',
       'language skrypty/wyslij',
       'size src/duzy.ts',
       'syntax src/urwany.ts',
       'excluded stare/z.ts',
-      'language web/sms.js',
+      'language web/sms.rb',
       'language web/strona.html',
     ]);
-    expect(brief(review)).toContain('show unread-file file:web/sms.js');
+    expect(brief(review)).toContain('show unread-file file:web/sms.rb');
   });
 
   it('is there before the commit too, and not after the file is gone', async () => {
-    write('web/sms.js', 'x();\n');
-    expect(files((await pr()).review)).toEqual(['language web/sms.js']);
+    write('web/sms.rb', 'x();\n');
+    expect(files((await pr()).review)).toEqual(['language web/sms.rb']);
     commit('B');
-    rmSync(join(dir, 'web/sms.js'));
-    rmSync(join(dir, 'panel/stary.php'));
+    rmSync(join(dir, 'web/sms.rb'));
+    rmSync(join(dir, 'panel/stary.pl'));
     commit('C');
     expect(files((await pr()).review)).toEqual([]);
   });
@@ -151,7 +151,7 @@ describe('a changed file that nobody read', () => {
       write(f, '<p>tekst</p>\n');
     write('src/a.d.ts', 'export declare const a: string;\n');
     mkdirSync(join(dir, 'nowy'));
-    git('mv', 'panel/stary.php', 'nowy/stary.php');
+    git('mv', 'panel/stary.pl', 'nowy/stary.pl');
     commit('B');
     const { review, out } = await pr();
     expect(files(review)).toEqual([]);
@@ -190,15 +190,15 @@ describe('a changed file that nobody read', () => {
       git('mv', f, `apps/sklep/${f}`);
     commit('przeniesiony');
     git('switch', '-q', '-c', 'druga');
-    write('apps/inny-klient/tajne.js', 'x();\n');
-    write('apps/sklep/web/a.js', 'x();\n');
+    write('apps/inny-klient/tajne.rb', 'x();\n');
+    write('apps/sklep/web/a.rb', 'x();\n');
     commit('B');
     const r = await run('pr', 'apps/sklep', '--base', 'main', '--format', 'json');
-    expect(files(JSON.parse(r.out) as ChangeReview)).toEqual(['language web/a.js']);
+    expect(files(JSON.parse(r.out) as ChangeReview)).toEqual(['language web/a.rb']);
     expect(r.out).toContain('Poza katalogiem projektu zmieniono plików z kodem: 1');
     expect(r.out).not.toContain('inny-klient');
     const sarif = await run('pr', 'apps/sklep', '--base', 'main', '--format', 'sarif');
-    expect(sarif.out).toContain('apps/sklep/web/a.js');
+    expect(sarif.out).toContain('apps/sklep/web/a.rb');
   });
 });
 
@@ -286,7 +286,7 @@ describe('a changed file that was meant to be read and was not', () => {
 
   it('many of them are one gap with one count, the same in every form', async () => {
     for (let i = 10; i < 22; i++) write(`src/n/${i}.ts`, 'export const x = {\n');
-    write('web/a.js', 'x();\n');
+    write('web/a.rb', 'x();\n');
     const { review } = await pr();
     expect(review.gaps).toHaveLength(1);
     expect(review.gaps[0]).toContain(
@@ -345,16 +345,16 @@ it('an unexpected error is no result: exit code 2 and a sentence', async () => {
 
 describe('the result', () => {
   it('says it in the headline of a passing change and in every format', async () => {
-    write('web/a.js', 'x();\n');
-    write('panel/stary.php', '<?php echo 2;\n');
+    write('web/a.rb', 'x();\n');
+    write('panel/stary.pl', '<?php echo 2;\n');
     commit('B');
     const head = 'Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone.';
     const text = (await run('pr', '--base', 'main')).out;
     expect(text.split('\n')[1]).toBe(head);
-    expect(text).toContain('„web/a.js” (JavaScript: tego języka Stonekeep nie czyta)');
+    expect(text).toContain('„web/a.rb” (Ruby: tego języka Stonekeep nie czyta)');
     const markdown = (await run('pr', '--base', 'main', '--format', 'markdown')).out;
     expect(markdown).toContain(`**${head}**`);
-    expect(markdown).toMatch(/Zmieniony plik:\*\* `web\/a\.js`, JavaScript/);
+    expect(markdown).toMatch(/Zmieniony plik:\*\* `web\/a\.rb`, Ruby/);
     const sarif = JSON.parse((await run('pr', '--base', 'main', '--format', 'sarif')).out) as {
       runs: { results: { ruleId: string; level: string }[] }[];
     };
@@ -368,7 +368,7 @@ describe('the result', () => {
   it('a rule of the client can ask or block; an exception is for one file and ends', async () => {
     const rules = (level: string, until?: string) =>
       RULES(
-        `decisions: { unread-file: ${level} }\n${until ? `exceptions:\n  - { rule: unread-file, file: ./web/a.js, owner: zespół, reason: przejrzany ręcznie, expiresOn: ${until} }\n` : ''}`,
+        `decisions: { unread-file: ${level} }\n${until ? `exceptions:\n  - { rule: unread-file, file: ./web/a.rb, owner: zespół, reason: przejrzany ręcznie, expiresOn: ${until} }\n` : ''}`,
         `${level}${until ?? ''}`,
       );
     const accepted = (text: string) => {
@@ -378,7 +378,7 @@ describe('the result', () => {
       git('switch', '-q', 'zmiana');
       git('merge', '-q', '--no-edit', 'main');
     };
-    write('web/a.js', 'x();\n');
+    write('web/a.rb', 'x();\n');
     commit('B');
     accepted(rules('wymagaj przeglądu'));
     const asked = await pr();
@@ -391,9 +391,9 @@ describe('the result', () => {
     expect(excused.code).toBe(0);
     // accepted is not read: the headline still says so
     expect((await run('pr', '--base', 'main')).out).toContain('1 zmieniony plik nie został');
-    write('web/b.js', 'x();\n');
+    write('web/b.rb', 'x();\n');
     expect((await pr()).code).toBe(1);
-    rmSync(join(dir, 'web/b.js'));
+    rmSync(join(dir, 'web/b.rb'));
     accepted(rules('zablokuj', '2020-01-01'));
     expect((await pr()).code).toBe(1);
   });
@@ -403,7 +403,7 @@ describe('the result', () => {
     write('stonekeep.change-policy.yaml', RULES('decisions: { unread-file: zablokuj }\n', '2'));
     commit('zasady');
     git('switch', '-q', '-c', 'druga');
-    write('web/a.js', 'x();\n');
+    write('web/a.rb', 'x();\n');
     write('stonekeep.change-policy.yaml', RULES('', '3'));
     commit('B');
     expect((await pr()).code).toBe(1);
@@ -554,7 +554,7 @@ describe('the report for the client', () => {
     };
   };
   it('is not calm when files were not read; the paths are only in the technical part', async () => {
-    write('web/a.js', 'x();\n');
+    write('web/a.rb', 'x();\n');
     write('stare/b.ts', 'export const b = 1;\n');
     commit('B');
     const r = await release();
@@ -565,8 +565,8 @@ describe('the report for the client', () => {
       'nie sprawdzono: 2 (pominięte w ustawieniach: 1; napisane w języku, którego Stonekeep nie czyta: 1)',
     );
     expect(r.out).toContain('ale nie wszystko sprawdzono');
-    expect(r.html + JSON.stringify(r.json)).not.toMatch(/a\.js|b\.ts|stare|web\//);
-    expect(r.technical).toContain('web/a.js');
+    expect(r.html + JSON.stringify(r.json)).not.toMatch(/a\.rb|b\.ts|stare|web\//);
+    expect(r.technical).toContain('web/a.rb');
     expect(r.technical).toContain('stare/b.ts');
   });
 
@@ -608,4 +608,68 @@ it('refuses an exception about files that does not name a file, or names a field
     );
     expect((await pr()).code, `${rule} ${more}`).toBe(2);
   }
+});
+
+describe('Vue, Svelte and Astro', () => {
+  const COMPONENT = (script: string, markup = '<p>{{ user.imie }}</p>', lang = ' lang="ts"') =>
+    `<template>\n  ${markup}\n</template>\n\n<script setup${lang}>\nimport type { User } from '../src/user';\nconst props = defineProps<{ user: User }>();\n${script}</script>\n`;
+  const LOGS = 'function zapisz(user: User) {\n  console.log(user.telefon);\n}\n';
+  const before = (files: Record<string, string>) => {
+    git('switch', '-q', 'main');
+    for (const [file, text] of Object.entries(files)) write(file, text);
+    commit('komponenty');
+    git('switch', '-q', 'zmiana');
+    git('merge', '-q', '--no-edit', 'main');
+  };
+
+  it('a path in the script is found, on its line in the file', async () => {
+    before({ 'web/Konto.vue': COMPONENT('') });
+    write('web/Konto.vue', COMPONENT(`${LOGS}fetch('https://obcy.example.invalid/x');\n`));
+    const { review } = await pr();
+    const places = review.items.map((i) => `${i.kind} ${i.location?.file}:${i.location?.line}`);
+    expect(places).toContain('new-path web/Konto.vue:9');
+    expect(places).toContain('unknown-recipient web/Konto.vue:11');
+    // only the script changed, and it was read
+    expect(files(review)).toEqual([]);
+    expect(review.gaps).toEqual([]);
+    expect(review.unchecked.map((u) => u.text).join()).toContain('przeczytano tylko skrypt');
+  });
+
+  it('a change of the markup is named, because it can call something too', async () => {
+    before({ 'web/Konto.vue': COMPONENT(LOGS), 'web/Stary.svelte': '<script>a()</script>\n' });
+    write('web/Konto.vue', COMPONENT(LOGS, '<p @click="wyslij(user.telefon)">x</p>'));
+    write('web/Stary.svelte', '<script>b()</script>\n');
+    write('web/Nowy.astro', '---\nconst a = 1;\n---\n<p>{a}</p>\n');
+    const { code, review } = await pr();
+    expect(files(review)).toEqual([
+      'markup web/Konto.vue',
+      'markup web/Nowy.astro',
+      'language web/Stary.svelte',
+    ]);
+    expect([code, review.gaps]).toEqual([0, []]);
+    expect((await run('pr', '--base', 'main')).out).toContain('Vue: przeczytano skrypt');
+  });
+
+  it('a script that was read and no longer is stops the change', async () => {
+    before({ 'web/Konto.vue': COMPONENT(''), 'web/Opis.vue': COMPONENT('') });
+    write('web/Konto.vue', COMPONENT('console.log(props.user.telefon);\n', '<p>x</p>', ''));
+    write('web/Opis.vue', '<template><p>tekst</p></template>\n');
+    let r = await pr();
+    expect(files(r.review)).toEqual(['language web/Konto.vue', 'language web/Opis.vue']);
+    expect(r.code).toBe(1);
+    expect(r.review.gaps).toEqual([expect.stringContaining('web/Konto.vue. Powód: skrypt')]);
+    write('web/Konto.vue', COMPONENT('const x = {\n'));
+    r = await pr();
+    expect(files(r.review)).toContain('syntax web/Konto.vue');
+    expect(r.code).toBe(1);
+  });
+
+  it('only moved, it brings nothing', async () => {
+    before({ 'web/Konto.vue': COMPONENT(LOGS) });
+    mkdirSync(join(dir, 'app'));
+    git('mv', 'web/Konto.vue', 'app/Konto.vue');
+    commit('B');
+    const { code, review } = await pr();
+    expect([code, files(review), review.gaps]).toEqual([0, [], []]);
+  });
 });
