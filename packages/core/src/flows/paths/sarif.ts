@@ -1,6 +1,7 @@
 import { VERSION } from '../../version.js';
 import { configWarningText, sarifLocation, type SarifLocation } from '../render.js';
-import { pathMessage } from './render.js';
+import { nothingRead } from './analyse.js';
+import { NOTHING_READ, pathMessage } from './render.js';
 import type { PathReport } from './report.js';
 
 const RULE = {
@@ -45,6 +46,7 @@ export interface PathSarifLog {
 
 export function pathsToSarif(report: PathReport): PathSarifLog {
   const { unread } = report.coverage;
+  const isEmpty = nothingRead(report.coverage);
   return {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
     version: '2.1.0',
@@ -70,6 +72,7 @@ export function pathsToSarif(report: PathReport): PathSarifLog {
                   ? { locations: [sarifLocation(w.location)] }
                   : {}),
               })),
+              ...(isEmpty ? [{ level: 'warning' as const, message: { text: NOTHING_READ } }] : []),
               ...(unread.length > 0
                 ? [
                     {

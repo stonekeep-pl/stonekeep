@@ -4,12 +4,12 @@
  * project is executed, installed or sent anywhere.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, join, resolve, sep } from 'node:path';
 import { classify } from '../../classifier.js';
 import type { FieldOverride } from '../../config.js';
 import { StonekeepError } from '../../errors.js';
-import { listFiles } from '../../files.js';
+import { DEFAULT_EXCLUDED_DIRS, listFiles } from '../../files.js';
 import { formatZodError, type RuleSet } from '../../rules.js';
 import { MAX_FILE_BYTES, decodeSource } from '../../scanner.js';
 import { compareStrings } from '../../text.js';
@@ -197,7 +197,16 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
 
 /** Files that were not read for a reason that leaves the result open. */
 export function isIncomplete(report: PathReport): boolean {
-  return report.coverage.unread.length > 0 || (report.warnings?.length ?? 0) > 0;
+  return (
+    report.coverage.unread.length > 0 ||
+    (report.warnings?.length ?? 0) > 0 ||
+    nothingRead(report.coverage)
+  );
+}
+
+/** No code was read at all: the result says nothing, and least of all that there is no path. */
+export function nothingRead({ files }: PathCoverage): boolean {
+  return files.ts + files.js + files.php === 0;
 }
 
 // -------------------------------------------------------------------- files
@@ -223,9 +232,16 @@ function readProject(
     unsupported: [],
     gaps: [],
   };
-  const paths = listFiles(root, exclude, (file) =>
-    coverage.unread.push({ file, reason: 'unreadable' }),
+  const links: string[] = [];
+  const skipped: string[] = [];
+  const paths = listFiles(
+    root,
+    exclude,
+    (file) => coverage.unread.push({ file, reason: 'unreadable' }),
+    { onLink: (rel) => links.push(rel), onSkipped: (rel) => skipped.push(rel) },
   );
+  for (const file of links)
+    if (leadsToUnreadCode(root, file)) coverage.unread.push({ file, reason: 'link' });
   const out: ProjectFiles = {
     paths,
     known: new Set(),
@@ -239,6 +255,8 @@ function readProject(
   const skip = (code: string, file: string): void => {
     out.gaps.push({ code, pos: { file, line: 1, column: 1, start: 0, end: 0 } });
   };
+  // `.git` and the caches hold no code of the project
+  for (const dir of skipped) if (!basename(dir).startsWith('.')) skip('excluded_folder', dir);
   for (const file of paths) {
     const isPhp = PHP_FILE.test(file);
     const isTs = TS_FILE.test(file) && !DECLARATIONS.test(file);
@@ -286,6 +304,21 @@ function readProject(
     .map(([extension, files]) => ({ extension, files }))
     .sort((a, b) => b.files - a.files || compareStrings(a.extension, b.extension));
   return out;
+}
+
+/** A link to a folder or to a code file that is not read at its real place either. */
+function leadsToUnreadCode(root: string, rel: string): boolean {
+  try {
+    const top = realpathSync(root);
+    const real = realpathSync(join(root, rel));
+    const isInside = real === top || real.startsWith(top + sep);
+    const inside = isInside ? real.slice(top.length).split(sep) : [];
+    if (isInside && !inside.some((part) => DEFAULT_EXCLUDED_DIRS.includes(part))) return false;
+    return statSync(real).isDirectory() || [PHP_FILE, TS_FILE, JS_FILE].some((x) => x.test(real));
+  } catch {
+    // it leads nowhere
+    return [PHP_FILE, TS_FILE, JS_FILE].some((x) => x.test(rel));
+  }
 }
 
 function readSource(root: string, path: string): string | { reason: 'too_large' | 'unreadable' } {

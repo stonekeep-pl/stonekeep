@@ -3,6 +3,7 @@
  * of the agency, who gets neither. No source text, value or address in either. A path is always named
  * a possibility: the analysis reads the code and does not see what was sent.
  */
+import { nothingRead } from './analyse.js';
 import { escapeCode } from '../../review-render.js';
 import { configWarningText } from '../render.js';
 import type {
@@ -110,6 +111,7 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   php_unsupported: 'konstrukcja PHP, której Stonekeep nie rozkłada',
   test_file: 'plik testów, pominięty',
   library_file: 'zminimalizowana biblioteka, pominięta',
+  excluded_folder: 'katalog z bibliotekami lub wynikiem budowania, pominięty',
 };
 
 const UNREAD_TEXT = {
@@ -119,7 +121,11 @@ const UNREAD_TEXT = {
   unreadable: 'nie da się odczytać',
   time: 'skończył się czas analizy',
   too_deep: 'zbyt głęboko zagnieżdżony kod',
+  link: 'dowiązanie poza projekt; uruchom analizę w katalogu, do którego prowadzi',
 } as const;
+
+export const NOTHING_READ =
+  'Nie przeczytano żadnego pliku TypeScript, JavaScript ani PHP, więc ten wynik nic nie mówi o ścieżkach danych. Sprawdź katalog i „exclude” w konfiguracji.';
 
 const NOT_PROOF =
   'Możliwa ścieżka oznacza, że tak napisany kod może przekazać te dane. Stonekeep czyta kod, nie uruchamia go i nie widzi ruchu w sieci, więc nie jest to dowód, że dane trafiły do odbiorcy. Brak pozycji też niczego nie dowodzi.';
@@ -228,9 +234,11 @@ export function renderPaths(report: PathReport): string {
   const certain = findings.filter((f) => f.certainty !== 'needs_review');
   const review = findings.filter((f) => f.certainty === 'needs_review');
   out.push(
-    findings.length === 0
-      ? 'W przeczytanym kodzie nie ma możliwej ścieżki danych osobowych do śledzonych miejsc.'
-      : `Znalezione: ${counted(certain.length, 'możliwa ścieżka', 'możliwe ścieżki', 'możliwych ścieżek')}${review.length > 0 ? ` i ${counted(review.length, 'miejsce', 'miejsca', 'miejsc')} do sprawdzenia przez człowieka` : ''}.`,
+    nothingRead(report.coverage)
+      ? NOTHING_READ
+      : findings.length === 0
+        ? 'W przeczytanym kodzie nie ma możliwej ścieżki danych osobowych do śledzonych miejsc.'
+        : `Znalezione: ${counted(certain.length, 'możliwa ścieżka', 'możliwe ścieżki', 'możliwych ścieżek')}${review.length > 0 ? ` i ${counted(review.length, 'miejsce', 'miejsca', 'miejsc')} do sprawdzenia przez człowieka` : ''}.`,
     '',
     NOT_PROOF,
   );
@@ -309,6 +317,9 @@ function renderDecisions(out: string[], report: PathReport): void {
   }
 }
 
+/** The file or folder itself is the place. */
+const WHOLE_FILES = new Set(['test_file', 'library_file', 'excluded_folder']);
+
 const gapText = (g: CoverageItem): string => COVERAGE_TEXT[g.code] ?? g.code;
 
 function renderCoverage(out: string[], report: PathReport): void {
@@ -333,7 +344,8 @@ function renderCoverage(out: string[], report: PathReport): void {
   if (gaps.length > 0) {
     out.push('', 'Miejsca, w których kończy się to, co da się ustalić z kodu:', '');
     for (const g of gaps) {
-      const places = g.at.slice(0, 3).map(at).join(', ');
+      const name = WHOLE_FILES.has(g.code) ? (l: PathLocation) => q(l.file) : at;
+      const places = g.at.slice(0, 3).map(name).join(', ');
       out.push(`- ${gapText(g)}: ${g.count} (${places}${g.count > 3 ? ' i dalej' : ''})`);
     }
   }
@@ -376,14 +388,17 @@ export function renderPathsForClient(report: PathReport): string {
     const cells = [q(fieldName(f)), category(f), recipient(f), forms(f), status];
     rows.set(cells.join('|'), `| ${cells.join(' | ')} |`);
   }
-  if (rows.size === 0) out.push('W przeczytanym kodzie nie ma takich możliwości.');
+  if (nothingRead(coverage)) out.push(NOTHING_READ);
+  else if (rows.size === 0) out.push('W przeczytanym kodzie nie ma takich możliwości.');
   else
     out.push(
       '| Pole | Rodzaj danych | Odbiorca | Postać | Stan |',
       '| --- | --- | --- | --- | --- |',
       ...[...rows.values()].slice(0, MAX_ROWS),
     );
-  const open = coverage.unread.length + coverage.gaps.reduce((n, g) => n + g.count, 0);
+  const open =
+    coverage.unread.length +
+    coverage.gaps.reduce((n, g) => n + (WHOLE_FILES.has(g.code) ? 0 : g.count), 0);
   if (open > 0)
     out.push(
       '',

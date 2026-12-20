@@ -225,6 +225,9 @@ export interface Cls {
   libBases: string[];
   methods: Map<string, string>;
   staticMethods: Map<string, string>;
+  /** `get x()` and `set x(v)`; a static one is under `::x`. */
+  getters?: Map<string, string> | undefined;
+  setters?: Map<string, string> | undefined;
   /** Property initialisers, run with the constructor. */
   fields: {
     name: string;

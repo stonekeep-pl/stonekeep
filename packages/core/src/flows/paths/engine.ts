@@ -537,7 +537,7 @@ export class Engine {
 
   // ---------------------------------------------------------------- properties
 
-  readProp(v: Val, name: string, pos: Pos, lang: 'js' | 'php'): Val {
+  readProp(v: Val, name: string, pos: Pos, lang: 'js' | 'php', frame?: Frame): Val {
     if (v === EMPTY) return v;
     const parts: Val[] = [];
     const own = v.props?.get(name);
@@ -549,12 +549,18 @@ export class Engine {
     for (const c of v.inst ?? []) {
       const field = this.getField(c, name);
       if (field) parts.push(field);
-      else if (lang === 'php' && name === 'context')
+      const getter = this.accessor(c, 'getters', name);
+      if (getter !== undefined && frame)
+        parts.push(this.invoke({ fn: getter }, [], [], { inst: [c] }, pos, frame));
+      if (!field && getter === undefined && lang === 'php' && name === 'context')
         parts.push({ lib: [{ pkg: 'php', path: ['Context'] }] });
     }
     for (const c of v.cls ?? []) {
       const field = this.getField(c, `::${name}`);
       if (field) parts.push(field);
+      const getter = this.accessor(c, 'getters', `::${name}`);
+      if (getter !== undefined && frame)
+        parts.push(this.invoke({ fn: getter }, [], [], { cls: [c] }, pos, frame));
     }
     if (v.t?.length && !v.src?.length && !own) {
       const t = v.t.filter(
@@ -638,6 +644,14 @@ export class Engine {
     if (!cls || seen.has(id)) return [];
     seen.add(id);
     return [cls, ...cls.bases.flatMap((b) => this.bases(b, seen))];
+  }
+
+  private accessor(id: string, kind: 'getters' | 'setters', name: string): string | undefined {
+    for (const c of this.bases(id)) {
+      const fn = c[kind]?.get(name);
+      if (fn !== undefined) return fn;
+    }
+    return undefined;
   }
 
   private getField(id: string, name: string): Val | undefined {
@@ -733,6 +747,11 @@ export class Engine {
     const key = target.name ?? (target.key ? this.eval(target.key, frame).str : undefined);
     if (key !== undefined && (holder.inst?.length || holder.cls?.length)) {
       const value = withStep(v, step('field', target.pos, frame, key));
+      for (const c of holder.inst ?? []) {
+        const setter = this.accessor(c, 'setters', key);
+        if (setter !== undefined)
+          this.invoke({ fn: setter }, [v], [], { inst: [c] }, target.pos, frame);
+      }
       for (const c of holder.inst ?? []) this.setField(c, key, value);
       for (const c of holder.cls ?? []) this.setField(c, `::${key}`, value);
       return;
@@ -774,7 +793,7 @@ export class Engine {
             if (hasData(v)) this.gap('dynamic_property', prop.pos);
             continue;
           }
-          const value = this.readProp(v, prop.key, prop.pos, lang(frame));
+          const value = this.readProp(v, prop.key, prop.pos, lang(frame), frame);
           this.bind(prop.pattern, value, frame, 'destructuring');
           rest = this.removeProp(rest, prop.key);
         }
@@ -1058,7 +1077,7 @@ export class Engine {
       !obj.src
     )
       return this.transform(obj, 'mask', 'index', e.pos);
-    if (name !== undefined) return this.readProp(obj, name, e.pos, lang(frame));
+    if (name !== undefined) return this.readProp(obj, name, e.pos, lang(frame), frame);
     if (obj.src?.some((s) => s.list !== true) === true) {
       this.gap('dynamic_property', e.pos);
       return EMPTY;
@@ -1369,6 +1388,8 @@ export class Engine {
     // plain data has no code that could reach it through `this`: each object is followed on its own
     if (
       cls?.methods.size === 0 &&
+      cls.getters === undefined &&
+      cls.setters === undefined &&
       cls.ctor === undefined &&
       cls.bases.length + cls.libBases.length === 0
     )
@@ -1417,13 +1438,15 @@ export class Engine {
     }
     if (this.active.has(key)) return EMPTY;
     if (depth > MAX_DEPTH) {
-      if (bound.some((b) => hasData(b))) this.gap('depth_limit', pos);
+      if (bound.some((b) => hasData(b)) || caught(env) || this.holdsData(me))
+        this.gap('depth_limit', pos);
       return EMPTY;
     }
     const contexts = (this.contexts.get(fn.id) ?? 0) + 1;
     this.contexts.set(fn.id, contexts);
     if (contexts > MAX_CONTEXTS) {
-      if (bound.some((b) => hasData(b))) this.gap('depth_limit', pos);
+      if (bound.some((b) => hasData(b)) || caught(env) || this.holdsData(me))
+        this.gap('depth_limit', pos);
       return EMPTY;
     }
     this.active.add(key);
@@ -1459,6 +1482,11 @@ export class Engine {
     if (!isClosure) this.memo.set(key, result);
     this.giveBack(fn, result.out, exprs, caller);
     return this.returned(result.ret, pos, caller, fn);
+  }
+
+  /** An object of the project keeps data in its fields. */
+  private holdsData(self: Val): boolean {
+    return (self.inst ?? []).some((c) => this.fieldsOf(c).some((v) => hasData(v)));
   }
 
   private returned(v: Val, pos: Pos, caller: Frame | undefined, fn: Fn): Val {
@@ -1555,6 +1583,13 @@ function markGiven(v: Val, fn: string): Val {
 }
 
 const fieldKey = (t: Taint): string => `${t.field.entity}\u0000${t.field.field}`;
+
+/** Data in the variables of the functions around a closure. */
+function caught(env: Frame | undefined): boolean {
+  for (let f = env; f && f.fn.module !== true; f = f.parent)
+    for (const v of f.env.values()) if (hasData(v)) return true;
+  return false;
+}
 
 function newFrame(fn: Fn, parent: Frame | undefined, self: Val, depth: number): Frame {
   return { fn, env: new Map(), parent, self, rets: [], depth, mutated: new Set() };

@@ -1,11 +1,12 @@
 /** What changed between two versions of a project: new recipients, masking that went away, paths gone. */
+import { nothingRead } from './analyse.js';
 import type { PathComparison, PathFinding, PathReport, TransformKind } from './report.js';
 
 export function comparePaths(
   base: PathReport,
   head: PathReport,
   baseName: string,
-  baseIncomplete = base.coverage.unread.length > 0,
+  baseIncomplete = base.coverage.unread.length > 0 || nothingRead(base.coverage),
 ): PathComparison {
   const before = byId(base.findings);
   const now = byId(head.findings);

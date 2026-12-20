@@ -249,6 +249,8 @@ function classHint(program: Program, id: string): ParamHint {
   const isData =
     cls !== undefined &&
     cls.methods.size === 0 &&
+    cls.getters === undefined &&
+    cls.setters === undefined &&
     cls.ctor === undefined &&
     cls.libBases.length === 0 &&
     cls.fields.some((f) => !f.isStatic);
@@ -1062,7 +1064,10 @@ class FileLowering {
         const key = propertyName(ts, m.name);
         if (key === undefined || !m.body) continue;
         const fn = this.lowerFunction(m, key, { cls: id, isStatic, entry: true });
-        (isStatic ? cls.staticMethods : cls.methods).set(key, fn);
+        if (ts.isGetAccessor(m) || ts.isSetAccessor(m)) {
+          const kind = ts.isGetAccessor(m) ? 'getters' : 'setters';
+          (cls[kind] ??= new Map()).set(isStatic ? `::${key}` : key, fn);
+        } else (isStatic ? cls.staticMethods : cls.methods).set(key, fn);
       } else if (ts.isPropertyDeclaration(m)) {
         const key = propertyName(ts, m.name);
         if (key === undefined) continue;
@@ -1572,6 +1577,10 @@ class FileLowering {
     }
     if (ts.isMethodDeclaration(p) && key !== undefined)
       return [{ pos, key, value: { k: 'fn', pos, fn: this.lowerFunction(p, key) } }];
+    if (ts.isGetAccessor(p) && p.body && key !== undefined) {
+      const callee: Expr = { k: 'fn', pos, fn: this.lowerFunction(p, key) };
+      return [{ pos, key, value: { k: 'call', pos, callee, args: [] } }];
+    }
     return [];
   }
 

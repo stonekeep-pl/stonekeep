@@ -116,7 +116,8 @@ export interface PathCoverage {
   /** Not read: syntax error, too large, generated, unreadable, out of time. */
   unread: {
     file: string;
-    reason: 'syntax' | 'too_large' | 'generated' | 'unreadable' | 'time' | 'too_deep';
+    /** `link`: a symbolic link to a place outside the project, which is not followed. */
+    reason: 'syntax' | 'too_large' | 'generated' | 'unreadable' | 'time' | 'too_deep' | 'link';
   }[];
   /** Source files in languages that are not analysed, by extension. */
   unsupported: { extension: string; files: number }[];
