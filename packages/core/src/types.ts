@@ -142,11 +142,13 @@ export interface TableToAssess {
 /**
  * What a scan passed over on its own, by the structure and not by a decision. It needs no answer; the
  * reader can object. `things`: goods or a list of codes. `order`: columns that only keep the rows in
- * order. `keys`: a table that has no other columns.
+ * order. `keys`: a table that has no other columns. `record`: in a table about people, columns that say how
+ * much, how many, when or of which kind. They are data of that person like the rest of the row, for a copy
+ * and for a deletion; they are only not asked about one by one.
  */
 export interface PassedOver {
   table: string;
-  as: 'things' | 'order' | 'keys';
+  as: 'things' | 'order' | 'keys' | 'record';
   columns: string[];
 }
 

@@ -48,6 +48,21 @@ it('names the lists, the tables of keys and the columns that keep order', async 
   expect(json.passedOver).toContainEqual({ table: 'kategorie', as: 'things', columns: ['nazwa'] });
 });
 
+it('states the record of a person once for the table, and says that it is data', async () => {
+  write(
+    'a.sql',
+    'CREATE TABLE wizyty (id int, klient_id int, data_wizyty date, kwota numeric(10,2), opis text);\n',
+  );
+  const pl = (await run('scan', '--lang', 'pl')).out;
+  expect(pl).toContain('Dane wpisu o osobie, bez osobnych pytań: wizyty (data_wizyty, kwota).');
+  expect(pl).toContain('To też dane tej osoby');
+  expect(pl).toContain('wizyty.opis');
+  const en = (await run('check', '--lang', 'en')).out;
+  expect(en).toContain(
+    'Part of the record of a person, without a question each: wizyty (data_wizyty, kwota).',
+  );
+});
+
 it('asks again about a settled amount that became a text: check, scan and pr', async () => {
   write(
     'stonekeep.config.json',

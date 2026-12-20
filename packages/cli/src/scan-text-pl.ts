@@ -23,6 +23,7 @@ export interface ScanTexts {
   passedThings: (tables: string) => string;
   passedKeys: (tables: string) => string;
   passedOrder: (columns: string) => string;
+  passedRecord: (tables: string) => string;
   moreTables: (n: number) => string;
   why: Record<FieldToCheck['why'], string>;
   maybe: (category: string) => string;
@@ -143,6 +144,8 @@ export const PL: ScanTexts = {
   passedThings: (tables) =>
     `Pominięte jako listy rzeczy: ${tables}. Nic nie trzeba robić. Jeśli w którejś są dane ludzi, wpisz jej kolumny do „overrides” w stonekeep.config.json.`,
   passedKeys: (tables) => `Tabele z samymi kluczami i datami zapisu: ${tables}.`,
+  passedRecord: (tables) =>
+    `Dane wpisu o osobie, bez osobnych pytań: ${tables}. To też dane tej osoby: liczą się przy kopii i usuwaniu. Jeśli któraś kolumna mówi coś więcej, nadaj jej kategorię w „overrides”.`,
   passedOrder: (columns) =>
     `Kolumny uznane za porządkowe (klucze, daty zapisu, liczniki): ${columns}.`,
   moreTables: (n) => `  ... i jeszcze tabele: ${n} (pełna lista: --json)`,

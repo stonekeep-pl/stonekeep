@@ -60,6 +60,8 @@ export const EN: ScanTexts = {
   passedThings: (tables) =>
     `Passed over as lists of things: ${tables}. Nothing to do. If one of them holds data about people, put its columns into "overrides" in stonekeep.config.json.`,
   passedKeys: (tables) => `Tables with nothing but keys and the time of writing: ${tables}.`,
+  passedRecord: (tables) =>
+    `Part of the record of a person, without a question each: ${tables}. This is data of that person too: it counts for a copy and a deletion. If a column says more, give it a category under "overrides".`,
   passedOrder: (columns) =>
     `Columns taken as keeping the rows in order (keys, time of writing, counters): ${columns}.`,
   moreTables: (n) => `  ... and ${n} more tables (full list: --json)`,

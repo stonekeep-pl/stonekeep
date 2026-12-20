@@ -20,6 +20,10 @@
   a table: `"wizyty.{wywiad,uwagi}": { "ignore": true }`. `scan`, `check` and `init` count the tables that wait.
   `mask`, `delete` and `breach` keep the narrow list, because they read a question as "yes". Lists of goods and codes,
   tables of keys and columns that keep the rows in order are named in the output (`passedOver`).
+- **Fewer questions.** Amounts, counts, dates and kinds in a table about people are stated once as part of the record and no
+  longer asked about one by one; they stay data of that person. An amount is financial data only where the name or the table
+  says pay, debt, balance or income, so `donations.amount` leaves the map. Lines, payments and returns belong to the person
+  who ordered, by the names of the keys too.
 - **A column settled with `ignore` comes back when its type lets in more**, such as an amount that became a text. The
   map keeps the type, so a project with such decisions gets a map of version 2. Older maps ask nothing.
 - **The telephone or IP address of a department, a warehouse or a device is now a question**, not a finding. An

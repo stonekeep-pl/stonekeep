@@ -117,10 +117,15 @@ function passedLines(passedOver: readonly PassedOver[], lang: Lang): string {
   const order = [
     ...new Set(passedOver.filter((p) => p.as === 'order').flatMap((p) => p.columns)),
   ].map(printable);
+  const record = passedOver
+    .filter((p) => p.as === 'record')
+    .map((p) => `${printable(p.table)} (${p.columns.map(printable).join(', ')})`)
+    .join('; ');
   const rest = order.length > SHOWN ? `, ${t.more(order.length - SHOWN).trim()}` : '';
   const lines = [
     tables('things') && t.passedThings(tables('things')),
     tables('keys') && t.passedKeys(tables('keys')),
+    record !== '' && t.passedRecord(record),
     order.length > 0 && t.passedOrder(order.slice(0, SHOWN).join(', ') + rest),
   ].filter(Boolean);
   return lines.length > 0 ? `\n${lines.join('\n')}\n` : '';

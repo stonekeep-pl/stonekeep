@@ -35,11 +35,15 @@ const scan = (
     source: 'sql' as const,
     location: { file: 'a.sql', line: i + 1 },
   }));
-  const { found, toCheck, notAssessed } = judgeFields(fields, { ...config, ...more });
+  const { found, toCheck, notAssessed, passedOver } = judgeFields(fields, { ...config, ...more });
   return {
     found: found.map((f) => f.field),
     asked: toCheck.map((f) => f.field),
     tables: notAssessed.map(({ table, columns }) => ({ table, columns })),
+    /** Only where there is one: most of these tests are about the other three answers. */
+    ...(passedOver.some((p) => p.as === 'record') && {
+      record: passedOver.filter((p) => p.as === 'record').flatMap((p) => p.columns),
+    }),
   };
 };
 
@@ -57,12 +61,13 @@ describe('a table about people', () => {
   it('one finding, one question or one key to a person is enough, then every column is told', () => {
     expect(scan('wpisy_qx', 'email', 'pokoj', 'kwota:numeric', 'rola')).toMatchObject({
       found: ['email'],
-      asked: ['kwota', 'pokoj', 'rola'],
+      asked: ['pokoj', 'rola'],
     });
-    expect(scan('wpisy_qx', 'pacjent_id:int', 'pokoj', 'kwota:numeric').asked).toEqual([
-      'kwota',
-      'pokoj',
-    ]);
+    // the amount is told as well, with the record and not as a question
+    expect(scan('wpisy_qx', 'pacjent_id:int', 'pokoj', 'kwota:numeric')).toMatchObject({
+      asked: ['pokoj'],
+      record: ['kwota'],
+    });
     // the name says nothing, the schema does
     const sql =
       'CREATE TABLE osoby (id int PRIMARY KEY); CREATE TABLE wpisy_qx (os int REFERENCES osoby, pokoj text);';
@@ -72,16 +77,15 @@ describe('a table about people', () => {
   });
 
   it('what is ordinary elsewhere is not harmless here', () => {
-    const columns = [
-      'stanowisko_nr',
-      'nr_dzialki',
-      'liczba_osob:int',
+    const columns = ['stanowisko_nr', 'nr_dzialki', 'liczba_osob:int', 'skan', 'nr_identyfikatora'];
+    const { found, asked, record } = scan(
+      'wpisy_qx',
+      'pacjent_id:int',
+      ...columns,
       'data_pisma:date',
-      'skan',
-      'nr_identyfikatora',
-    ];
-    const { found, asked } = scan('wpisy_qx', 'pacjent_id:int', ...columns);
+    );
     expect([...found, ...asked].sort()).toEqual(columns.map((c) => c.split(':')[0]).sort());
+    expect(record).toEqual(['data_pisma']);
   });
 
   it('asks nothing about a column that only keeps the row in order', () => {
