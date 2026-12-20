@@ -15,6 +15,11 @@ import {
   startHarness,
   type PgHarness,
 } from '../../core/test/integration/harness.js';
+import {
+  PostgresConnector,
+  loadEngineContext,
+  parseConnectorConfig,
+} from '../../core/src/engine/index.js';
 import { EXIT_STOPPED } from '../src/engine-commands.js';
 import { main, type Io } from '../src/index.js';
 
@@ -23,7 +28,7 @@ const base =
     'datamap: stonekeep-datamap.json',
     `datamap: ${JSON.stringify(join(FIXTURE_DIR, 'stonekeep-datamap.json'))}`,
   ) +
-  `\nretentionApprovals:\n  - { connector: postgres, resource: invoices, reference: 'ROPA: faktury', approvedBy: IOD, approvedOn: '2026-01-01' }\n`;
+  `\nretentionApprovals:\n  - { connector: postgres, resource: invoices, reference: 'ROPA: faktury', approvedBy: właściciel sklepu, approvedOn: '2026-01-01' }\n`;
 const KEY = `sk_test_${'a'.repeat(24)}`;
 let harness: PgHarness;
 let url: string;
@@ -304,7 +309,7 @@ rules:
     expect(dry.stdout).toContain('orders (reguła ZAMOWIENIA)');
     expect(dry.stdout).toContain('--override-retention');
 
-    const reason = 'Decyzja IOD, sprawa RODO-2026-014';
+    const reason = 'Decyzja administratora, sprawa RODO-2026-014';
     const over = [...DELETE, '--override-retention', reason];
     const code = planCode((await run(over)).stdout);
     // The code of a run with an override does not open a run without it.
@@ -399,6 +404,53 @@ describe('a run that was killed', () => {
     },
     60_000,
   );
+
+  it('a note is compared only when its key is the same, and otherwise says so', async () => {
+    save();
+    const file = join(dir, '.stonekeep-run-0a0b0c0d.json');
+    const marks = async (): Promise<Record<string, string>> => {
+      const { config } = parseConnectorConfig(
+        readFileSync(join(dir, 'stonekeep.connector.yaml'), 'utf8'),
+        CONNECTOR_YAML,
+      );
+      const { pii } = loadEngineContext(CONNECTOR_YAML);
+      const engine = new PostgresConnector({ config, url, pii });
+      const subject = await engine.canonicalKey('1');
+      return {
+        person: engine.finishCode(subject, 'run-note') ?? '',
+        key: engine.finishCode('', 'run-note key') ?? '',
+      };
+    };
+    const mine = await marks();
+    const told = async (change: Record<string, string | undefined>): Promise<string> => {
+      writeFileSync(
+        file,
+        JSON.stringify({
+          kind: 'stonekeep-run',
+          version: 1,
+          id: '0a0b0c0d',
+          startedAt: '2026-12-20T08:00:00.000Z',
+          pid: 999999999,
+          host: 'x',
+          mode: 'delete',
+          phase: 'started',
+          providers: {},
+          ...mine,
+          ...change,
+        }),
+      );
+      return (await run(DELETE)).stderr;
+    };
+    expect(await told({})).toContain('dotyczyło TEJ SAMEJ osoby');
+    expect(await told({ person: 'f'.repeat(32) })).toContain('dotyczyło innej osoby');
+    // Of an earlier version, and of another password: nobody may read "another person" there.
+    for (const key of [undefined, 'f'.repeat(32)]) {
+      const text = await told({ key, person: 'f'.repeat(32) });
+      expect(text).toContain('nie da się porównać');
+      expect(text).not.toContain('innej osoby');
+    }
+    rmSync(file, { force: true });
+  });
 
   it('a run that ends leaves no note, whatever its result', async () => {
     save();

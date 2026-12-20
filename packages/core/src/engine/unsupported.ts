@@ -8,7 +8,6 @@ import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { isClearKey } from './key-names.js';
 import { ORGANISATION } from './others.js';
-import type { Surroundings } from './scope.js';
 import { q, qt } from './sql.js';
 import type { ScopeFinding } from './types.js';
 
@@ -19,9 +18,6 @@ export async function unsupported(
   client: pg.Client,
   catalog: Catalog,
   config: ConnectorConfig,
-  around: Surroundings,
-  /** Tables that lose or change rows. */
-  changing: ReadonlySet<string>,
 ): Promise<ScopeFinding[]> {
   const out: ScopeFinding[] = [];
   const person = config.subject.table;
@@ -53,11 +49,6 @@ export async function unsupported(
   for (const fk of catalog.foreignKeys)
     if (fk.refTable === person && fk.columns.length > 1) organisations.add(fk.table);
   for (const table of [...organisations].sort()) no(table, 'organisation');
-
-  const triggers = new Set(
-    around.triggers.flatMap((t) => around.relations.get(t.table)?.root ?? []),
-  );
-  for (const table of [...triggers].sort()) if (changing.has(table)) no(table, 'partition_trigger');
 
   const r = await client.query<{ v: string }>("SELECT current_setting('server_version_num') AS v");
   if (Number(r.rows[0]?.v ?? 0) < OLDEST) no(person, 'server_version');

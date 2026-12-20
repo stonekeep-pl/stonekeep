@@ -6,16 +6,33 @@ import { HttpClient, safeCode } from '../http.js';
 import { secretRefSchema, type Secret } from '../secrets.js';
 import {
   baseEntrySchema,
+  columnsOf,
   identityColumnSchema,
+  personColumns,
   type PluginContext,
   type ProviderAccount,
+  type ProviderBlock,
+  type RecordHistory,
   type SaasConnector,
   type SaasOutcome,
   type SaasPlugin,
-  type ProviderBlock,
   type SubjectIdentity,
 } from '../types.js';
-import { emailForms, idList, open } from './shared.js';
+import {
+  ALL_HERS,
+  askWhose,
+  basisOf,
+  decidedPl,
+  emailForms,
+  fullName,
+  idList,
+  open,
+  restOf,
+  whoseOf,
+  whyPl,
+  type Candidate,
+  type Whose,
+} from './shared.js';
 
 /**
  * Auth0 connector (Management API v2, https://auth0.com/docs/api/management/v2).
@@ -46,7 +63,11 @@ export const auth0ConfigSchema = z
       z.object({ token: secretRefSchema }).strict(),
     ]),
     identity: z
-      .object({ userId: identityColumnSchema.optional(), email: identityColumnSchema.optional() })
+      .object({
+        userId: identityColumnSchema.optional(),
+        email: identityColumnSchema.optional(),
+        ...personColumns,
+      })
       .strict()
       .refine(
         (i) => i.userId !== undefined || i.email !== undefined,
@@ -75,8 +96,13 @@ interface Found {
   targets: string[];
   /** More accounts with the same e-mail. `null`: there was no address to look for. */
   others: number | null;
-  /** Several accounts fit the e-mail and nobody said which. Then `targets` is empty. */
+  /** With her address, and a person said earlier that they are somebody else's. */
+  decided: number;
+  /** Accounts with the e-mail that may be somebody else's. Then `targets` is empty. */
   undecided: number;
+  why?: Whose['why'];
+  kinds?: Whose['kinds'];
+  missing?: Whose['missing'];
 }
 
 type Credentials =
@@ -86,6 +112,7 @@ class Auth0Connector implements SaasConnector {
   readonly type = 'auth0';
   readonly name: string;
   readonly identityColumns: Readonly<Record<string, string>>;
+  readonly compareColumns: Readonly<Record<string, string>>;
   private readonly http: HttpClient;
   private readonly credentials: Credentials;
   private readonly audience: string;
@@ -97,9 +124,9 @@ class Auth0Connector implements SaasConnector {
     this.credentials = credentials;
     this.domain = config.domain.toLowerCase();
     this.audience = config.audience ?? `https://${config.domain}/api/v2/`;
-    this.identityColumns = Object.fromEntries(
-      Object.entries(config.identity).flatMap(([field, ref]) => (ref ? [[field, ref.column]] : [])),
-    );
+    ({ identityColumns: this.identityColumns, compareColumns: this.compareColumns } = columnsOf(
+      config.identity,
+    ));
     this.http = new HttpClient({
       connector: this.name,
       baseUrl: `https://${config.domain}`,
@@ -180,31 +207,40 @@ class Auth0Connector implements SaasConnector {
   }
 
   /** Every account (connection) that uses the address. */
-  private async idsByEmail(email: string): Promise<string[]> {
+  private async usersByEmail(email: string): Promise<Candidate[]> {
     const path = '/api/v2/users-by-email';
     const { body } = await this.http.request({ method: 'GET', path, query: { email } });
     if (!Array.isArray(body)) throw this.unexpected(path);
     return body.map((u: unknown) => {
-      const id = (u as { user_id?: unknown } | null)?.user_id;
+      const user = u as Partial<Record<string, unknown>> | null;
+      const id = user?.['user_id'];
       if (typeof id !== 'string' || id === '') throw this.unexpected(path);
-      return id;
+      // Auth0 puts the address into `name` when it knows no name. `whose` takes that for no name.
+      const names = [user?.['name'], fullName(user?.['given_name'], user?.['family_name'])];
+      return {
+        id,
+        name: names,
+        phones: [user?.['phone_number']],
+      };
     });
   }
 
-  private async findUsers(identity: SubjectIdentity): Promise<Found> {
+  private async findUsers(identity: SubjectIdentity, known?: RecordHistory): Promise<Found> {
     const own = identity.userId ? await this.getUser(identity.userId) : undefined;
     const forms = emailForms(
       identity.email,
       typeof own?.email === 'string' ? own.email : undefined,
     );
-    const byEmail = new Set<string>();
-    for (const email of forms) for (const id of await this.idsByEmail(email)) byEmail.add(id);
+    const byEmail = new Map<string, Candidate>();
+    for (const email of forms)
+      for (const user of await this.usersByEmail(email)) byEmail.set(user.id, user);
 
     const targets = new Set<string>();
     if (own && identity.userId) targets.add(identity.userId);
     // A person said that these are the same person too. They must be among what was found, so that
     // a mistyped id cannot reach somebody else.
-    for (const id of idList(identity.otherUserIds)) {
+    const named = idList(identity.otherUserIds);
+    for (const id of named.filter((n) => n !== ALL_HERS)) {
       if (!byEmail.has(id) && !targets.has(id))
         throw new StonekeepError(
           'SAFETY',
@@ -212,35 +248,54 @@ class Auth0Connector implements SaasConnector {
         );
       targets.add(id);
     }
-    const unsaid = !identity.userId && targets.size === 0;
-    if (unsaid && byEmail.size === 1) for (const id of byEmail) targets.add(id);
+    const found = whoseOf(
+      [...byEmail.values()],
+      identity,
+      {
+        linked: identity.userId !== undefined,
+        hers: [...targets, ...named.filter((n) => n === ALL_HERS)],
+        others: idList(identity.notUserIds),
+        said: named.length > 0,
+      },
+      known,
+    );
+    for (const id of found.hers) targets.add(id);
+    for (const id of targets)
+      known?.picks(id, id === identity.userId ? 'linked' : basisOf(found, id), 'delete');
     return {
       targets: [...targets],
-      others: forms.length === 0 ? null : [...byEmail].filter((id) => !targets.has(id)).length,
-      undecided: unsaid && byEmail.size > 1 ? byEmail.size : 0,
+      others: forms.length === 0 ? null : found.others,
+      decided: found.decided,
+      undecided: found.undecided,
+      why: found.why,
+      kinds: found.kinds,
+      missing: found.missing,
     };
   }
 
-  async precheck(identity: SubjectIdentity): Promise<readonly ProviderBlock[]> {
+  async precheck(
+    identity: SubjectIdentity,
+    known?: RecordHistory,
+  ): Promise<readonly ProviderBlock[]> {
     if (!identity.userId && !identity.email) return [];
-    const { undecided } = await this.findUsers(identity);
-    if (undecided === 0) return [];
-    return [
+    const found = await this.findUsers(identity, known);
+    return askWhose(
+      { ...found, hers: [], others: 0 },
       {
-        code: 'several_records',
-        messagePl:
-          `Adres e-mail tej osoby ma w Auth0 więcej niż jedno konto (${undecided}). ` +
-          'Nie wiadomo, które należą do niej, więc żadnego nie usunięto. ' +
-          'Sprawdź je w panelu Auth0 (szukaj po adresie e-mail) i podaj numery należące do tej osoby: --saas-identity-env ' +
-          `${this.name}.otherUserIds=NAZWA_ZMIENNEJ (kilka oddziel przecinkiem).`,
+        service: 'Auth0',
+        record: 'konto',
+        look: 'szukaj po adresie e-mail',
+        connector: this.name,
+        field: 'otherUserIds',
+        not: 'notUserIds',
       },
-    ];
+    );
   }
 
   async erase(
     identity: SubjectIdentity,
     _mode: string,
-    { dryRun }: { dryRun: boolean },
+    { dryRun, known }: { dryRun: boolean; known?: RecordHistory },
   ): Promise<SaasOutcome> {
     if (!identity.userId && !identity.email) {
       return {
@@ -258,7 +313,7 @@ class Auth0Connector implements SaasConnector {
         note: 'brak identyfikatora tej osoby w Auth0',
       };
     }
-    const found = await this.findUsers(identity);
+    const found = await this.findUsers(identity, known);
     const ids = found.targets;
     let unconfirmed = 0;
     if (!dryRun) {
@@ -286,14 +341,19 @@ class Auth0Connector implements SaasConnector {
         reason: 'not_measured',
         count: unconfirmed,
       });
-    if (found.undecided > 0) coverage.push(open('user', 'several_records', found.undecided));
+    if (found.undecided > 0)
+      coverage.push(
+        open(
+          'user',
+          found.undecided > 1 ? 'several_records' : 'owner_not_confirmed',
+          found.undecided,
+        ),
+      );
     else
       coverage.push(
-        found.others === null
-          ? open('other_user', 'others_not_searched')
-          : found.others > 0
-            ? open('other_user', 'other_records', found.others)
-            : coverageOfFound('other_user', 0, dryRun),
+        ...(found.others === null
+          ? [open('other_user', 'others_not_searched')]
+          : restOf('other_user', { others: found.others, decided: found.decided }, dryRun)),
       );
     if (!identity.userId)
       coverage.push({
@@ -311,8 +371,8 @@ class Auth0Connector implements SaasConnector {
         ? {
             note:
               found.undecided > 0
-                ? 'ten adres e-mail ma w Auth0 kilku użytkowników; nikogo nie usunięto'
-                : 'nie ma takiego użytkownika w Auth0 (usunięty wcześniej albo nigdy go nie było)',
+                ? `nie wiadomo, czy konto Auth0 z tym adresem należy do tej osoby${whyPl(found)}; nikogo nie usunięto${decidedPl(found.decided)}`
+                : `nie ma takiego użytkownika w Auth0 (usunięty wcześniej albo nigdy go nie było)${decidedPl(found.decided)}`,
           }
         : {}),
     };

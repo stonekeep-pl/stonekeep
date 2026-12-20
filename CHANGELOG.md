@@ -21,11 +21,42 @@
   Art. 9(2)(a)); the note to the owner at the head of the clause is a field to delete. A new advice points to Art. 398
   of the Polish Electronic Communications Law for offers sent by e-mail, SMS or phone, whatever the GDPR basis.
   Run `stonekeep dokumenty --force` and `stonekeep ropa` again and fill the new `[UZUPEŁNIJ: ...]` fields.
+- **A record at a service is no longer taken for hers because of the address alone.** Stripe, Auth0, Mailchimp,
+  GetResponse and Fakturownia deleted the only record with her e-mail; it could be somebody else's, for example after a
+  restored backup. Now only the same full name proves whose it is (`identity.name` in the connector config), and only when nothing
+  contradicts, such as another phone (`identity.phone`) or another record with the address; or a person answers with the
+  number of the record, or with `wszystkie` for all of them. A name may stand in two columns (`identity.firstName`,
+  `identity.lastName`). The dry run says why each record is taken for hers, and the code of the plan covers the records. Without `identity.name` every such record is asked about. Answers "not hers" stay in
+  `stonekeep.contacts.json` as marks with a slow key (scrypt) and protect the record in every later case.
+- **`stonekeep panel plik` finds the person in more spellings:** names in every case of Polish grammar, invisible
+  characters, look-alike letters, a phone with words between its digits, a long number in every field. The company's own
+  data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the
+  panel gets the list. The address of GetResponse in our own instruction no longer stops a file. A report that changed
+  after the case report, or an assessment that does not follow from the report, is refused.
+- **Who decides:** the controller, so the client; the IOD advises. `stonekeep panel odpowiedzi` reads answers of the
+  role `administrator danych` and shows the opinion of the IOD beside them. The opinion changes no answer. Files of an
+  older panel, where the IOD answered, are still read, and the command says so. The examples tell it the same way.
+- **Legal texts checked against the sources of 20 December 2026:** invoices in KSeF have their own period (art. 112aa),
+  the example counts five years from the end of the year in which the tax was due, what stays in Stripe is no longer
+  called anonymised, and `request-status --due` refuses a day later than the three months of art. 12(3).
+- **`stonekeep init`** leads once through `scan`, `check`, `flows`, `pr` and `wydanie`, with commands that fit this
+  project, and says which name the report will use and where it comes from. It speaks the language of the settings. Its CI files name one version of Stonekeep,
+  and judge every pull or merge request with `pr`. A file of an older version keeps working; `init` says what it lacks.
+- **`stonekeep flows --init`** writes the section `flows` with the recipients that the code names, as a proposal.
+  Without the section, `flows` says so in Polish. `scan` and `check` point to `stonekeep migracja` when the map is old.
+- **An early end names the services.** When `export --with-providers` stops before they were asked, or after they were read
+  and before a file was written, it says which, also in `--json` (`providersNotAsked`).
+- **The dry run of `delete`** names the services that are searched by the address alone, and proposes the lines
+  for the name and the phone with the columns of this project, so that fewer records have to be asked about.
+- **Reports for a client:** dates read "20 grudnia 2026" everywhere, verdicts and headings are never broken inside a word,
+  and a simulation says so beside each result.
 - **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one
   decision. Now the schema (SQL, Prisma, TypeORM), a named data source (`sources` in the config) and the
   owner of the map (`organization`, `project`) are part of the identity. Such a map is written as version 2,
   which 0.9.0 refuses; other projects keep version 1 and their ids. Maps of 0.9.0 are read. An old name
   that fits several fields counts for none of them, and `check` says so in Polish.
+- **A deletion plan approved before this version has to be looked at again.** The code of a plan now also holds
+  the text of everything that runs by itself in the database, so an old code never fits.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
 - **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses
@@ -42,6 +73,16 @@
   says pay, debt, balance or income, so `donations.amount` leaves the map. Amounts of contributions, deductions and bonuses
   stay questions, and so do gross and net without goods, an order or an invoice. Lines, payments and returns belong to the
   person who ordered, by the names of the keys too. `pr` and `wydanie` name such columns that are new in one line.
+- **A column is new in `pr` and `wydanie` when its table did not have it.** The name used to count as old when the same word
+  stood anywhere in that file, and a new column in a table that nobody has assessed was not named at all.
+- **`scan` and `check` speak Polish** unless the project says `"language": "en"` in `stonekeep.config.json` or the command has
+  `--lang en`. JSON and SARIF stay as they were. What the scanner says about a single broken file is still English.
+- **One meaning has one name in `przejrzystosc` and `wydanie`:** `--role`, `--reason`, `--due`, `--date`, `--datamap`, `--out`
+  and `--release` (the name of the new version). The old names work.
+- **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
+  project, and they say so now.
+- **The name of the project in a report** comes from the settings, from `package.json` and only then from the folder. One
+  line says which, unless somebody chose it.
 - **`pr` and `wydanie` read the TypeScript in Vue, Svelte and Astro components**, on the right lines. The markup is not read:
   a component whose markup changed is named, and one whose script stops being TypeScript in the change stops it.
 - **The first comparison is a comparison.** Where the earlier version had no data map, `pr` and `wydanie` read its schema
@@ -92,10 +133,78 @@
   here" that a key contradicts is not saved, and the reason is shown.
 - **"Delete the shared rows" covers only the rows it was asked about.** When a later answer says that more
   rows are the person's own, the earlier answer is taken back and asked again with all of them.
-- **`export` warns about rows of the person that also point at other people** (`alsoOthers` in the JSON). They
-  stay in the copy; look at them before you give it out.
-- **`export` no longer looks complete when rows may be missing:** rows below hers with an empty person column,
-  and rows where only a column without a foreign key holds her number, are counted and named.
+- **A row that only a text gives to somebody else is a question, not a deletion.** A reply in her thread
+  signed `autor: Bartek`, or signed by nobody, was deleted with "można zamknąć" and exit code 0. Her number in
+  a column such as `dotyczy` was not mentioned. Both now keep the request open and name the column and the
+  rows. Settle a column once with `sharedRows` or `notPerson`.
+- **`export` exits with 4 when the copy is not complete.** The file is written, and the screen and
+  `manifest.json` (`complete`, `missing`) say where rows may be missing. Scripts that expect 0 must decide.
+- **`export` asks about rows of the person that also point at somebody else**, once for each column: keep them
+  or leave them out (`tables.<table>.copyRows`). Without an answer there is no file (exit code 5). It also
+  searches places without a link, takes `--place`, and counts rows below hers with an empty person column.
+- **Rows that answer somebody else are a question over every link**, not only over a declared key to another table:
+  an answer in the same table (`parent_id`), a thread in another schema, a column such as `watek_id` that nobody
+  declared. The answer of one person to another was deleted and the request closed.
+- `--mode anonymize` names the rows below shared rows that it clears as well.
+- Table and column names with quotes and other signs can be decided about in the config. A table called
+  `"sklep.zam"` is no longer taken for the table `zam` of the schema `sklep`.
+- `breach` counts people, not keys: two people with one key are two.
+- **A copy holds exactly what its plan showed.** The file was read again after the plan, and a row that came in
+  between went out without its warning. Now there is no file then (exit code 5), and `manifest.json` names the rows
+  that also point at other people.
+- **Rows in which a person is only named** (`author_id`, with nobody else in the row) no longer leave a copy that
+  calls itself complete. Pressing Enter is no answer: the manifest says where they are, until somebody says whose.
+- **"Complete" is said only when no place is left over.** The result lists every relation and column of the database
+  with what became of it. Three kinds of places were silent before: her address in JSON was found and then lost, so
+  one answer could close the request; a materialized view over a table that is not hers; and the address of an order
+  in a column whose name does not say e-mail. Tables on another server and unknown types are named now as well.
+- **Rows of other people are never offered for deletion because of a text.** Her phone in the note of somebody else's
+  order made the program offer that order as hers, and a yes deleted it. Such rows now always stay and are named. A
+  row holding only `1` in a column with texts no longer counts as hers either.
+- **The code of a plan goes by names.** A plan approved on one server holds after a dump and a restore; another major
+  version of PostgreSQL may give another code, and the refusal says so.
+- **A table the search did not reach in time is named for that**, before any other reason, and nothing else is asked
+  about it. No ready line is offered any more that would end the search of a column the program can read. An empty
+  table of another schema, such as the template of `pg_partman`, holds nothing open.
+- **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
+  run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
+  compared, of an earlier version or after a new password, says so instead of naming another person.
+- **A function is accepted with its text, not by its name alone.** The refusal prints a line with a mark of the
+  definition. When the function, or one it calls by name, is another one later, it is refused again and the refusal
+  says so. Where nobody can follow the calls (`EXECUTE`, a library in C), it says that only a date for the next look
+  helps.
+- **The controller decides, the IOD advises.** Examples and hints about deletion and retention say so.
+- **One question about one table**, with the true number of rows for each column. A yes to a column of JSON no longer
+  ends in a database error.
+- **The search does not hold up the shop.** It runs before the transaction that deletes, table by table. Triggers on
+  partitioned tables are allowed. An extension that is merely installed (`pg_cron`) stops nothing.
+- **Her e-mail, phone and numbers are looked for in more places**: written as `anna%40example.com` or `&#64;`, in
+  other schemas, in an index for searching, and also the contact of a single order. Files and tables without rights
+  are named once as not searched, until a person has looked. A street address is not looked for. A number that only
+  happens to be hers (`post_id`) is no question any more. A logical replication slot keeps the request open.
+- **Functions that can reach another server, a file or a program are looked at, all of them**, where something is
+  installed that lets them: an operator, a default or a policy may start them as well as a trigger. Each may be
+  accepted by name. A large object goes only with the row that names it, a publication that does not pass on
+  deletions keeps the request open, and a column a trigger fills from others can be accepted (`derived-column:`).
+- **What a rollback does not bring back is refused**, and every column the plan does not change in a row that stays
+  has to be the same before COMMIT: a trigger emptied the order of another customer when his link was cut.
+- **Rows that hang on deleted rows through a column nobody declared as a key are named**, for example order items
+  without a foreign key. They stayed behind a request that ended as done. They still stay until one answer settles
+  the column (`foreignKeys` or `keepRows`); until then the request is open and a copy is not complete.
+- **Her own values are looked for inside longer texts and JSON too**, in tables the plan does not cover: e-mail,
+  phone in any spelling, state and provider numbers. WooCommerce keeps name, address, e-mail and phone of every
+  order in one string, and a request was closed while it stayed. The search has a limit of time and says which
+  tables it did not reach.
+- **`export` refuses a key that names several people or nobody** (exit code 5), as `delete` does. With a key that
+  is not unique, the copy for one person held the data of both.
+- **A deletion that removes fewer rows than planned is rolled back.** A trigger that only marks rows as deleted
+  left the rows, but links of other people were already cut. Use `--mode anonymize` there.
+- **`TRUNCATE`, DDL and large objects changed by a trigger end in a rollback.** Triggers that reach out of the
+  database are refused before the start, by the name of the function (`trigger-function:<name>` accepts one).
+- A retained table no longer cuts links of other people's records to rows that stay.
+- Two tables whose names become the same file name both reach the copy; the copy is planned and read in one
+  snapshot.
+- **A migration during a run ends with a sentence and exit code 5**, not with a bare SQLSTATE. Nothing is changed.
 - An order is no longer somebody else's because an employee from a separate table handled it.
 - A `stonekeep.connector.yaml` of another `version` gets one message in English and Polish.
 - **The summary lines of `delete`, `export` and `mask` are in Polish** (`ZAKOŃCZONO`, `ZATRZYMANO`, `PRÓBA`),
@@ -206,6 +315,24 @@
 - A Prisma model or TypeORM class without its closing brace is reported as incomplete, so `check`
   fails instead of passing over the fields in it.
 
+### One request through the shop, the newsletter, the invoices and the payments
+
+- **New connectors `getresponse` and `fakturownia`**, written from the public documentation and checked against
+  local mocks only. Both read back what they changed. Several contacts or client cards that fit stop the run
+  before the database is touched; `getresponse.contactIds` and `fakturownia.clientIds` name the right one.
+- **`fakturownia` never changes, cancels or deletes an invoice.** A client card with invoices stays and loses
+  only its contact data; the invoices are compared before and after.
+- **`stonekeep export --with-providers`** also copies the person's data from the services that can give it
+  (GetResponse, Fakturownia) into `<name>-uslugi.json`, and names the others. One service that was not
+  read in full makes the whole copy incomplete: `complete: false` and exit code 4, as for the database.
+- **PayU and Przelewy24:** an entry marked as a sandbox, which is the default, is refused when `apiBase` is the
+  production address. Say `environment: production` when you mean it.
+- **Manual steps have an instruction, a person, a day and a confirmation.** `request-status --assign-to` and
+  `--confirm` write them into the decisions file (`tasks`, `confirmations`). A missing confirmation keeps the
+  request open. 0.9.0 refuses a decisions file with `tasks`.
+- Example: `node examples/sklep-wisla/dostawcy/scenariusz.mjs` takes one request through four services, with
+  failures, two resumed runs and a second customer who stays untouched.
+
 ### "The run succeeded" is no longer "the request is done"
 
 - The deletion report has `request`: `closable`, `open` or `simulation`, with the state of every
@@ -227,6 +354,19 @@
 
 ### New
 
+- **The report of a run names the plan that was approved.** It used to write a code of its own, with the minute of
+  the run, so an approval given more than a minute earlier could not be matched with the report.
+- **A record that is still there after its deletion** is called that (`still_there`), and the run no longer ends
+  "without technical errors": it counts as partial, exit 3. GetResponse and Fakturownia read back after each change.
+- **A list at a provider that never ends** stops the run after 500 pages or 50,000 entries, before anything is
+  changed there. Until now it filled the memory.
+- **Example `examples/sklep-wisla/przebieg.mjs`**: two clients of one agency, from a change of the schema in the
+  GitHub and GitLab files to a closed request and a signed report. The CI scripts run in the local bash; no
+  machine of GitHub or GitLab takes part, and the output says so.
+- **`stonekeep panel plik` and `stonekeep panel odpowiedzi`**: one file for the agency panel (a case, a release
+  or a questionnaire; the reports byte for byte, signed with `--key`) and the decisions of the IOD back from it.
+  Nothing is sent. A file that holds an e-mail address, a long number or a value from `--osoba` is refused.
+  `--apply` adds the allowed answers to `stonekeep.policy.yaml` and never replaces another decision.
 - **`stonekeep pr --base <ref>`** (alias `zmiany`) judges what a change does to personal data: new fields,
   recipients, transfers to AI, removed masking, retention. The client sets the rules in
   `stonekeep.change-policy.yaml`: show, require a review, block. Exceptions need an owner, a reason, one

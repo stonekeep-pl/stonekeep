@@ -18,8 +18,12 @@ export interface PlannedStep {
   /** Missing when the step changes nothing: a retained record whose link has to stay. */
   sql?: string;
   params: unknown[];
+  /** Columns the step changes, and in which rows. Missing for a deletion. */
+  touches?: { columns: readonly string[]; rows: ReadonlySet<RowId> }[];
   /** Counts rows that are still there, or still hold the old value, after `sql`. */
   check?: { sql: string; params: unknown[] };
+  /** The same for each column that is cleared, to say which one came back. */
+  parts?: { column: string; check: { sql: string; params: unknown[] } }[];
 }
 
 export interface Statements {
@@ -47,10 +51,14 @@ function updateStep(
   changes: readonly Change[],
   rows: ReadonlySet<RowId>,
   anonymize: readonly { column: string; expression: string }[],
-): Pick<PlannedStep, 'sql' | 'params' | 'check'> {
+): Pick<PlannedStep, 'sql' | 'params' | 'check' | 'touches'> {
   const { ids } = plan;
   const params: unknown[] = [];
   const sets: string[] = [];
+  const touches = [
+    ...changes.map((c) => ({ columns: [c.column], rows: c.rows })),
+    ...(anonymize.length > 0 ? [{ columns: anonymize.map((a) => a.column), rows }] : []),
+  ];
   for (const column of new Set(changes.map((c) => c.column))) {
     const cases = changes
       .filter((c) => c.column === column)
@@ -66,7 +74,11 @@ function updateStep(
   if (sets.length === 0) return { params: [] };
   const where = ids.among(table, rows, params);
   if (!ids.lasting(table))
-    return { sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`, params };
+    return {
+      sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`,
+      params,
+      touches,
+    };
   const seen: unknown[] = [];
   const left = changes.map((c) => {
     const among = ids.among(table, c.rows, seen);
@@ -77,6 +89,7 @@ function updateStep(
   return {
     sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`,
     params,
+    touches,
     ...(left.length > 0
       ? {
           check: {
@@ -98,6 +111,8 @@ export function buildStatements(input: {
   choices: Choices;
   order: readonly string[];
   subject: string;
+  /** Columns a trigger fills, accepted as `table.column`: left to it, and looked into afterwards. */
+  derived: ReadonlySet<string>;
 }): Statements {
   const { catalog, config, mode, scopes, plan, byTable, choices, subject } = input;
   const { ids } = plan;
@@ -160,6 +175,21 @@ export function buildStatements(input: {
   }
 
   // 2. Links from rows that stay to rows that go, whoever the rows belong to.
+  const later = new Map<string, PlannedStep>();
+  const place = new Map(input.order.map((t, i) => [t, i]));
+  /**
+   * Her order stays, because a record needs it, but its items go. They are hers only through the order, so
+   * the order may lose its link to her only after them.
+   */
+  const waits = (table: string, rows: ReadonlySet<RowId>): boolean => {
+    const here = place.get(table) ?? -1;
+    return (
+      [...rows].some((r) => plan.own.get(table)?.has(r) === true) &&
+      cutsOf(table).every((c) => (place.get(c.fk.refTable) ?? -1) > here) &&
+      // Not only its own parts: what goes may hang on it through rows that stay.
+      input.order.slice(0, Math.max(0, here)).some((t) => goingRows(plan, t).length > 0)
+    );
+  };
   if (mode === 'delete')
     for (const table of new Set([...plan.cuts, ...plan.loops].map((c) => c.fk.table))) {
       const own = settings[table]?.retain
@@ -170,18 +200,22 @@ export function buildStatements(input: {
         .filter((c) => c.rows.size > 0);
       const rows = new Set(changes.flatMap((c) => [...c.rows]));
       if (rows.size === 0) continue;
-      steps.push({
+      const step: PlannedStep = {
         table,
         action: 'detach',
         columns: [...new Set(changes.map((c) => c.column))],
         rows: [...rows],
         ...updateStep(plan, table, changes, rows, []),
-      });
+      };
+      if (waits(table, rows)) later.set(table, step);
+      else steps.push(step);
     }
 
   if (mode === 'delete') {
     // 3. Children first, the person last.
     for (const table of input.order) {
+      const cut = later.get(table);
+      if (cut) steps.push(cut);
       const rows = goingRows(plan, table);
       const params: unknown[] = [subject];
       const among = ids.among(table, rows, params);
@@ -215,7 +249,7 @@ export function buildStatements(input: {
     const kept = new Set(settings[table.name]?.keep.map((k) => k.column));
     for (const p of byTable.get(table.name) ?? []) {
       const column = table.columns.find((c) => c.name === p.column);
-      if (!column) continue;
+      if (!column || input.derived.has(`${table.name}.${column.name}`)) continue;
       const unsure = p.question !== undefined;
       // A person decided about what nobody was sure of. `staying` names it.
       if (unsure && kept.has(column.name)) continue;
@@ -230,13 +264,17 @@ export function buildStatements(input: {
         ? 'primary key column'
         : isFkChild
           ? 'foreign key column (updated via its parent)'
-          : referencedBy.some((fk) => fk.onUpdate !== 'c')
-            ? 'referenced by a foreign key without ON UPDATE CASCADE'
-            : column.generated
-              ? 'generated column'
-              : kept.has(column.name)
-                ? 'personal data that the config keeps'
-                : undefined;
+          : catalog.outside?.some(
+                (fk) => fk.table === table.name && fk.columns.includes(column.name),
+              ) === true
+            ? 'foreign key column into another schema'
+            : referencedBy.some((fk) => fk.onUpdate !== 'c')
+              ? 'referenced by a foreign key without ON UPDATE CASCADE'
+              : column.generated
+                ? 'generated column'
+                : kept.has(column.name)
+                  ? 'personal data that the config keeps'
+                  : undefined;
       if (reason !== undefined) {
         skipped.push({ table: table.name, column: column.name, reason });
         continue;
@@ -277,12 +315,20 @@ export function buildStatements(input: {
       rows,
       sql: `UPDATE ${at} SET ${changes.join(', ')} WHERE ${among}`,
       params,
+      touches: [{ columns, rows: new Set(rows) }],
       ...(again
         ? {
             check: {
               sql: `SELECT count(*)::text AS n FROM ${at} WHERE (${again.where}) AND NOT (${checks.join(' AND ')})`,
               params: again.params,
             },
+            parts: columns.map((column, i) => ({
+              column,
+              check: {
+                sql: `SELECT count(*)::text AS n FROM ${at} WHERE (${again.where}) AND NOT (${checks[i] ?? 'true'})`,
+                params: again.params,
+              },
+            })),
           }
         : {}),
     });

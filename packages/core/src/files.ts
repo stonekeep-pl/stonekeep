@@ -1,6 +1,6 @@
 import { StonekeepError, errorMessage } from './errors.js';
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { compareStrings } from './text.js';
 
 /** Directories that never contain first-party schema definitions. */
@@ -69,6 +69,33 @@ export interface LeftOut {
   /** A folder left out by default, see {@link DEFAULT_EXCLUDED_DIRS}. */
   onSkipped?: (dirRel: string) => void;
 }
+
+/**
+ * Does this link lead to a schema that nobody reads at its own place? Looks at names only, in the folder and
+ * one level below, as in `prisma/schema.prisma` and `prisma/migrations`.
+ */
+export function leadsToSchema(root: string, rel: string): boolean {
+  const isSchema = (name: string): boolean => /\.(?:sql|prisma)$/i.test(name);
+  try {
+    const target = realpathSync(join(root, rel));
+    const inside = relative(realpathSync(root), target);
+    if (inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)) return false;
+    if (!statSync(target).isDirectory()) return isSchema(target);
+    return readdirSync(target, { withFileTypes: true })
+      .slice(0, MAX_LOOKED_AT)
+      .some(
+        (e) =>
+          isSchema(e.name) ||
+          (e.isDirectory() &&
+            readdirSync(join(target, e.name)).slice(0, MAX_LOOKED_AT).some(isSchema)),
+      );
+  } catch {
+    // it leads nowhere on this computer, and perhaps to a schema on another
+    return isSchema(rel) || /(?:^|\/)prisma$/i.test(rel);
+  }
+}
+/** A link may lead to a whole disk. */
+const MAX_LOOKED_AT = 200;
 
 /** Recursively list files under `root` as sorted POSIX relative paths. Symlinks are not followed. */
 export function listFiles(

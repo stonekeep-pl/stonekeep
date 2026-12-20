@@ -51,11 +51,15 @@ export const rowsOf = (steps: readonly Pick<StepReport, 'table' | 'action' | 'ro
 
 export function planFacts(input: {
   server: string | undefined;
+  /** A mark only somebody with the password of the database can make. Missing without one. */
+  secret?: string | undefined;
   /** The key of the person and the primary keys of her rows, by step. */
   subject: string;
   keys: Readonly<Record<string, readonly string[]>>;
   catalog: Catalog;
   around: Surroundings;
+  /** The text of all that runs by itself, by names: the same after a dump and a restore. */
+  mark: string;
   config: ConnectorConfig;
   pii: readonly PiiColumn[];
   skipped: readonly SkippedColumn[];
@@ -66,10 +70,11 @@ export function planFacts(input: {
   // Masking and timeouts do not decide what is deleted.
   const config = Object.entries(input.config).filter(([k]) => k !== 'mask' && k !== 'connection');
   const { schema, urlEnv } = input.config.connection;
+  const key = input.secret !== undefined ? `${input.secret}|${input.server ?? ''}` : input.server;
   return {
     // A server that does not say who it is gives the same mark as any other such server.
     database: digest(input.server ?? 'unknown'),
-    schema: digest(schemaFacts(input.catalog, input.around)),
+    schema: digest([schemaFacts(input.catalog, input.around), input.mark]),
     config: digest({ ...Object.fromEntries(config), schema, urlEnv }),
     // What is known, what is only asked, what cannot be changed and what stays: a person saw it all.
     rules: digest([
@@ -80,10 +85,11 @@ export function planFacts(input: {
       input.staying.map((c) => canonicalJson([c.table, c.column, c.cause])).sort(),
     ]),
     rows: rowsOf(input.steps),
-    // Keyed with what only the database knows: a plain digest of small numbers could be guessed.
-    ...(input.server !== undefined
+    // Keyed with the password, or with what the database says about itself: a plain digest of small
+    // numbers could be guessed, and with it whose plan this is.
+    ...(key !== undefined
       ? {
-          keys: createHmac('sha256', input.server)
+          keys: createHmac('sha256', key)
             .update(canonicalJson([input.subject, input.keys]))
             .digest('hex'),
         }

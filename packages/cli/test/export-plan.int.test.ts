@@ -80,12 +80,13 @@ const declare = (): void =>
 
 it('the plan is on the screen before the file, and the file holds only her rows', async () => {
   const r = await run([...EXPORT, '-o', 'kopia.zip']);
-  expect(r.code).toBe(0);
+  // A note with her number may be about a supplier with the same one: the copy is not complete.
+  expect(r.code).toBe(4);
   expect(r.planBeforeFile).toBe(true);
   expect(r.stdout.indexOf('Plan kopii')).toBeLessThan(r.stdout.indexOf('Zapisano kopia.zip'));
   expect(r.stdout).toMatch(/orders +1 wiersz\n/);
   expect(r.stdout).toMatch(/notatki: może zawierać dane tej osoby/);
-  expect(r.stdout).toContain('Kopia nie będzie pełna');
+  expect(r.stdout).toContain('Kopia nie jest pełna');
   for (const hers of ['ulica Anny', 'anna@example.test', 'FV/1']) expect(inZip()).toContain(hers);
   for (const other of OTHERS) expect(inZip()).not.toContain(other);
 });
@@ -93,7 +94,7 @@ it('the plan is on the screen before the file, and the file holds only her rows'
 it('a declared key over two kinds of people: left out, and the plan says why', async () => {
   declare();
   const r = await run([...EXPORT, '-o', 'kopia.zip']);
-  expect(r.code).toBe(0);
+  expect(r.code).toBe(4);
   expect(r.stdout).toContain('Kolumna osoba_typ mówi, z której tabeli jest ten numer');
   expect(r.stdout).not.toMatch(/notatki +\d/);
   for (const other of OTHERS) expect(inZip()).not.toContain(other);
@@ -115,8 +116,18 @@ it('rows of hers that name another person are said before the file', async () =>
     url,
     'ALTER TABLE orders ADD COLUMN polecil_id int REFERENCES users (id); UPDATE orders SET polecil_id = 2 WHERE user_id = 1',
   );
+  const open = await run([...EXPORT, '-o', 'kopia.zip']);
+  expect(open.code).toBe(5);
+  expect(existsSync(zip)).toBe(false);
+  writeFileSync(
+    yaml,
+    readFileSync(yaml, 'utf8').replace(
+      /\n {2}orders:.*\n/,
+      (line) => `${line}    copyRows: [{ column: polecil_id, action: keep, reason: 'x' }]\n`,
+    ),
+  );
   const r = await run([...EXPORT, '-o', 'kopia.zip']);
-  expect(r.code).toBe(0);
+  expect(r.code).toBe(4);
   const said = r.stdout.indexOf(
     'UWAGA: w kopii są też wiersze, które wskazują inne osoby: invoices: 1 wiersz (order_id); orders: 1 wiersz (polecil_id).',
   );

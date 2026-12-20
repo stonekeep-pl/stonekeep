@@ -147,6 +147,17 @@ const KIND = set(
 );
 /** Ordinary words for a moment that the vocabulary would take for something about a life. */
 const MOMENT = set('declared zgloszenia sesji');
+/**
+ * An examination, a vaccination, a certificate for work, a sick leave: here even a date or a yes and no says
+ * something about health. These are the short forms; the vocabulary of the rules knows the whole words.
+ */
+const EXAMINED = set(
+  'bad badan badanie badania lek lekarskie med medicals orz orzecz zdol zdolnosc zdolny szczep szczepien san sanit ' +
+    'sanepid sanepidu sanitarna sanitarne sanitarnej sanitarny sanitary epid chor zwol zwolnienie zwolnienia ' +
+    'niepeln niepelnospr inwal ciaz vacc vax immun physical fit fitness sicknote disab preg',
+);
+/** With `no` or `nr` this is the number that one calls. */
+const CALLED = set('call callback contact kontakt mobile mob cell kom tel phone fax');
 /** The number of a paper or a place, not of a person: `nr_faktury`, `room_no`. */
 const NUMBERED = set(
   'faktury faktura fv invoice zamowienia order paragonu receipt rezerwacji booking reservation zlecenia job ' +
@@ -181,6 +192,8 @@ export function completesRecord(
   const type = coarseType(f.nativeType ?? f.rawType);
   const left = (...lists: ReadonlySet<string>[]): string[] =>
     words.filter((w) => !lists.some((l) => l.has(w)));
+  if (words.some((w) => EXAMINED.has(w))) return false;
+  if (words.some((w) => GIVEN.has(w)) && words.some((w) => CALLED.has(w))) return false;
   const ordinary = (rest: readonly string[]): boolean =>
     rest.length === 0 || meaningOf(rest) === 'ordinary';
   if (type === 'date' || f.format === 'date-time') {

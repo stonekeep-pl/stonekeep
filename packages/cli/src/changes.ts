@@ -67,6 +67,7 @@ import {
   type ChangedFile,
   type FlowFinding,
   type CheckResult,
+  type FieldIdentity,
   type DataMap,
   type FlowsConfigInput,
   type LoadedChangePolicy,
@@ -250,6 +251,39 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   const self = review.result.notes?.some((n) => n.code === 'base-is-head') === true;
 
   // --- where the code sends data ---------------------------------------------------------------------
+  let changed: ChangedFile[] = [];
+  let elsewhere: string[] = [];
+  let touched: string[] | undefined;
+  if (base.commit !== undefined)
+    try {
+      const all = changedFiles(config.root, base.commit);
+      changed = all.inside;
+      touched = changed.flatMap((f) => [f.path, f.movedFrom ?? f.path]);
+      elsewhere = all.outside.filter((p) => kindOfFile(p, () => undefined).kind !== 'quiet');
+    } catch (error) {
+      if (!(error instanceof StonekeepError)) throw error;
+      gaps.push(`Nie ustalono, które pliki zmieniono: ${reason(error)}`);
+    }
+  const { inBase, tables } = schemaOfBase(config, base, checked, touched);
+  const identityOf = new Map(checked.identities.map((f) => [f.id, f]));
+  /** New, when the base had none of these columns. One of them is enough for a table to be old. */
+  const since = (ids: readonly string[]): Pick<Unchecked, 'isNew' | 'unsure'> => {
+    const was = ids.map((id) => {
+      const f = identityOf.get(id);
+      return f && inBase(f);
+    });
+    if (was.includes(true)) return { isNew: false };
+    return was.includes(false) ? { isNew: true } : { isNew: true, unsure: true };
+  };
+  const columnsOf = (table: string): string[] =>
+    checked.identities.filter((f) => f.id === `${table}.${f.field}`).map((f) => f.id);
+  const record =
+    // without the earlier schema nobody knows which ones are new, and the note says so
+    firstMap === 'list'
+      ? []
+      : checked.passedOver
+          .filter((p) => p.as === 'record')
+          .flatMap((p) => p.columns.map((c) => `${p.table}.${c}`));
   const unchecked: Unchecked[] = [
     // accepted by whoever runs the check, and still not read
     ...(options.allowIncomplete === true ? checked.incomplete : []).map((item): Unchecked => ({
@@ -269,7 +303,8 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       text: `Pole „${f.id}”, którego nazwa nie rozstrzyga: ${say.why[f.why]}`,
       file: f.location.file,
       line: f.location.line,
-      isNew: !(base.readFile(f.location.file) ?? '').includes(f.field),
+      // settled before for another type: that is new, whatever the base calls it
+      ...(f.why === 'retyped' ? { isNew: true } : since([f.id])),
     })),
     // settled for another type: after `scan` the new map holds the new one, and only the base still knows
     ...reopened(
@@ -287,25 +322,41 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       text: `Tabela „${table}”: nic w niej nie wskazuje na ludzi, ale nikt jej jeszcze nie ocenił`,
       file: location.file,
       line: location.line,
-      isNew: !(base.readFile(location.file) ?? '').includes(table.replace(/^.*[./]/, '')),
+      ...since(columnsOf(table)),
     })),
+    // the table was there and has a new column: the line about the table alone would not tell
+    ...checked.notAssessed.flatMap(({ table, columns, location }) =>
+      since(columnsOf(table)).isNew
+        ? []
+        : columns.flatMap((column): Unchecked[] => {
+            const id = `${table}.${column}`;
+            const text = `Pole „${id}” w tabeli, której nikt jeszcze nie ocenił`;
+            const { file, line } = location;
+            return since([id]).isNew ? [{ kind: 'field', text, file, line, ...since([id]) }] : [];
+          }),
+    ),
+    ...record
+      .filter((id) => since([id]).unsure)
+      .map((id): Unchecked => ({
+        kind: 'field',
+        text: `Pole „${id}”, które uzupełnia wpis o osobie`,
+        ...since([id]),
+      })),
+    ...(elsewhere.length > 0
+      ? [
+          {
+            kind: 'code' as const,
+            text: `Poza katalogiem projektu zmieniono plików z kodem: ${elsewhere.length}. Ta kontrola ich nie czyta.`,
+            isNew: false,
+          },
+        ]
+      : []),
   ];
-  let changed: ChangedFile[] = [];
-  if (base.commit !== undefined)
-    try {
-      const all = changedFiles(config.root, base.commit);
-      changed = all.inside;
-      const elsewhere = all.outside.filter((p) => kindOfFile(p, () => undefined).kind !== 'quiet');
-      if (elsewhere.length > 0)
-        unchecked.push({
-          kind: 'code',
-          text: `Poza katalogiem projektu zmieniono plików z kodem: ${elsewhere.length}. Ta kontrola ich nie czyta.`,
-          isNew: false,
-        });
-    } catch (error) {
-      if (!(error instanceof StonekeepError)) throw error;
-      gaps.push(`Nie ustalono, które pliki zmieniono: ${reason(error)}`);
-    }
+  if (unchecked.some((u) => u.isNew && (u.kind === 'field' || u.kind === 'table')))
+    for (const [was, is] of renamedTables(tables(), columnsByTable(checked.identities)))
+      notes.push(
+        `Wygląda na zmianę nazwy tabeli: ${was} → ${is}. Jej kolumny są dlatego na liście jako nowe.`,
+      );
   const code = await codeTransfers(config, base, head.map, scope, changed);
   const unread = unreadFiles(
     config,
@@ -388,8 +439,12 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     accepted,
     proposed,
     unchecked,
-    // without the earlier schema nobody knows which ones are new, and the note says so
-    record: firstMap === 'list' ? [] : newRecordColumns(config, base, checked, changed),
+    record: record
+      .filter((id) => {
+        const { isNew, unsure } = since([id]);
+        return isNew && !unsure;
+      })
+      .sort(),
     unread,
     network: code.network,
     recognised: Object.fromEntries(
@@ -452,31 +507,66 @@ function mapOfSchema(config: ResolvedConfig, base: BaseSnapshot): DataMap | unde
 }
 
 /**
- * Columns that complete the record of a person and that the base does not have. The schema of the base
- * is read as a whole: a step that renames a column says nothing when it is read alone.
+ * Did the base have this column? Its schema is read as a whole: a step that renames a table says nothing when
+ * it is read alone, and a word in the text of a file does not say which table it belongs to. Undefined when
+ * the base has something that was not read and that is not there today in the same way.
  */
-function newRecordColumns(
+function schemaOfBase(
   config: ResolvedConfig,
   base: BaseSnapshot,
   checked: CheckResult,
-  changed: readonly ChangedFile[],
-): string[] {
-  const ids = new Set(
-    checked.passedOver
-      .filter((p) => p.as === 'record')
-      .flatMap((p) => p.columns.map((c) => `${p.table}.${c}`)),
-  );
-  if (ids.size === 0 || base.commit === undefined) return [];
-  if (!changed.some((f) => MAY_HOLD_SCHEMA.test(f.movedFrom ?? f.path))) return [];
-  const known = new Set(
-    readSchemaOf(config, base, base.scanRules, (earlier) =>
-      collectSchemaFields(earlier).fields.map(identityKey),
-    ),
-  );
-  return checked.identities
-    .filter((f) => ids.has(f.id) && !known.has(identityKey(f)))
-    .map((f) => f.id)
-    .sort();
+  /** Names of the changed files, before and now. Undefined: nobody knows which ones changed. */
+  touched: readonly string[] | undefined,
+): { inBase: (f: FieldIdentity) => boolean | undefined; tables: () => Tables } {
+  const none = (): Tables => new Map();
+  if (base.commit === undefined) return { inBase: () => undefined, tables: none };
+  if (touched?.some((f) => MAY_HOLD_SCHEMA.test(f)) === false)
+    return { inBase: () => true, tables: none };
+  const unread = (r: Pick<CheckResult, 'incomplete' | 'notChecked'>): string[] => [
+    ...r.incomplete,
+    ...r.notChecked.map((n) => `${n.kind} ${n.file} ${n.what}`),
+  ];
+  let kept: { known: ReadonlySet<string>; whole: boolean; tables: Tables } | undefined;
+  const read = () =>
+    (kept ??= readSchemaOf(config, base, base.scanRules, (earlier) => {
+      const schema = collectSchemaFields(earlier);
+      const today = new Set(unread(checked));
+      return {
+        known: new Set(schema.fields.map(identityKey)),
+        tables: columnsByTable(schema.fields),
+        whole: unread(schema).every((line) => today.has(line)),
+      };
+    }));
+  return {
+    inBase: (f) => read().known.has(identityKey(f)) || (read().whole ? false : undefined),
+    tables: () => read().tables,
+  };
+}
+
+type Tables = ReadonlyMap<string, { name: string; columns: ReadonlySet<string> }>;
+function columnsByTable(fields: readonly Omit<FieldIdentity, 'id'>[]): Tables {
+  const tables = new Map<string, { name: string; columns: Set<string> }>();
+  for (const f of fields) {
+    const key = identityKey({ ...f, field: '' });
+    const table = tables.get(key) ?? { name: f.entity, columns: new Set<string>() };
+    tables.set(key, { ...table, columns: table.columns.add(f.field) });
+  }
+  return tables;
+}
+
+/** A table that is gone and one that came in the same change, with at least two thirds of the columns of both. */
+function renamedTables(before: Tables, now: Tables): [was: string, is: string][] {
+  const gone = [...before].filter(([key]) => !now.has(key)).map(([, t]) => t);
+  const came = [...now].filter(([key]) => !before.has(key)).map(([, t]) => t);
+  return gone.flatMap((was): [string, string][] => {
+    const alike = came.filter((is) => {
+      const same = [...was.columns].filter((c) => is.columns.has(c)).length;
+      return same >= 3 && same * 3 >= Math.max(was.columns.size, is.columns.size) * 2;
+    });
+    // two tables that are both alike: nobody can tell which one it became
+    const [is, ...more] = alike;
+    return is && more.length === 0 ? [[was.name, is.name]] : [];
+  });
 }
 
 function retentionState(text: string, file: string): RetentionState | undefined {

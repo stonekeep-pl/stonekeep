@@ -10,6 +10,9 @@ import pg from 'pg';
  *     fallback for machines without Docker. Set `STONEKEEP_TEST_REQUIRE_DOCKER=1`
  *     (CI does) to fail instead of falling back.
  */
+/** For tests of packages that do not depend on it themselves. */
+export { pg };
+
 export type Backend = 'external' | 'testcontainers' | 'pglite';
 
 export interface PgHarness {
@@ -40,21 +43,28 @@ function withDatabase(url: string, db: string): string {
  */
 function serverDatabases(adminUrl: string, backend: Backend, stop: () => Promise<void>): PgHarness {
   const prefix = (process.env.STONEKEEP_TEST_DB_PREFIX ?? 'stonekeep_test').replace(/\W/g, '_');
-  const made: string[] = [];
+  const made = new Set<string>();
+  const drop = async (name: string): Promise<void> => {
+    if (!made.has(name)) return;
+    await sql(adminUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`).then(
+      () => made.delete(name),
+      (error: unknown) =>
+        process.stderr.write(`[stonekeep tests] ${name} was left behind: ${String(error)}\n`),
+    );
+  };
   return {
     backend,
     async newDatabase() {
       const name = `${prefix}_${process.pid}_${Date.now()}_${++counter}`;
       await sql(adminUrl, `CREATE DATABASE "${name}"`);
-      made.push(name);
+      made.add(name);
+      // Each drop waits for a checkpoint of the server. Fourteen at the end of a file took longer than
+      // the hook may take, and all of them stayed. So each goes with its test, also a failed one.
+      if (backend === 'external') await whenTestEnds(() => drop(name));
       return withDatabase(adminUrl, name);
     },
     async stop() {
-      if (backend === 'external')
-        for (const name of made.splice(0))
-          await sql(adminUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`).catch(
-            () => undefined,
-          );
+      if (backend === 'external') await Promise.all([...made].map(drop));
       await stop();
     },
   };

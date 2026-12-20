@@ -6,7 +6,7 @@
   "client": "Sklep Wisła",
   "project": "sklep-wisla",
   "caseNumber": "WISLA-DEMO-1",
-  "createdOn": "2026-12-16",
+  "createdOn": "2026-12-20",
   "state": "simulation",
   "results": [
     {
@@ -17,7 +17,7 @@
     }
   ],
   "interim": null,
-  "openCount": 8,
+  "openCount": 9,
   "changesCompared": true,
   "changes": [],
   "erasureRequested": true,
@@ -28,9 +28,9 @@
       "status": "kept",
       "text": "Dane zostają zgodnie z decyzją.",
       "confirmation": {
-        "by": "właściciel sklepu (przykład)",
+        "by": "właścicielka sklepu (przykład)",
         "on": "2026-12-01",
-        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie). Opinia IOD, jeśli jest wyznaczony: w dokumentacji sklepu"
+        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie, do potwierdzenia przez właścicielkę sklepu)"
       }
     },
     {
@@ -51,9 +51,9 @@
       "status": "kept",
       "text": "Dane zostają zgodnie z decyzją.",
       "confirmation": {
-        "by": "właściciel sklepu (przykład)",
+        "by": "właścicielka sklepu (przykład)",
         "on": "2026-12-01",
-        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie). Opinia IOD, jeśli jest wyznaczony: w dokumentacji sklepu"
+        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie, do potwierdzenia przez właścicielkę sklepu)"
       }
     },
     {
@@ -75,6 +75,13 @@
       "text": "Dane zostały. Nikt jeszcze nie zatwierdził, na jakiej podstawie."
     },
     {
+      "label": "Prawdziwe dane",
+      "system": "PayU",
+      "status": "to_complete",
+      "unknown": true,
+      "text": "Usługa działała w trybie testowym: prawdziwych danych nie sprawdzono."
+    },
+    {
       "label": "transakcje",
       "system": "Przelewy24",
       "status": "to_complete",
@@ -90,12 +97,12 @@
   "decisions": [
     {
       "what": "zamówienia (baza sklepu)",
-      "by": "właściciel sklepu (przykład)",
+      "by": "właścicielka sklepu (przykład)",
       "on": "2026-12-01"
     },
     {
       "what": "faktury (baza sklepu)",
-      "by": "właściciel sklepu (przykład)",
+      "by": "właścicielka sklepu (przykład)",
       "on": "2026-12-01"
     }
   ],
@@ -107,7 +114,7 @@
     ],
     "notChecked": [
       "baza sklepu: faktury",
-      "PayU: zamówienia",
+      "PayU: zamówienia, Prawdziwe dane",
       "PayU: po zmianie nie odczytano danych ponownie",
       "Przelewy24: transakcje, Aliasy BLIK",
       "Miejsca niepodłączone, np. poczta, arkusze, kopie zapasowe i papier"
@@ -115,44 +122,49 @@
   },
   "openTasks": [
     {
+      "text": "Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu",
+      "owner": "osoba techniczna",
+      "due": "2027-01-19"
+    },
+    {
       "text": "Zdecyduj, czy i na jakiej podstawie dane zostają: zamówienia (PayU)",
       "owner": "administrator danych",
-      "due": "2027-01-15"
+      "due": "2027-01-19"
+    },
+    {
+      "text": "Sprawdź stan danych bezpośrednio w systemie: Prawdziwe dane (PayU)",
+      "owner": "osoba prowadząca sprawę",
+      "due": "2027-01-19"
     },
     {
       "text": "Wykonaj ręcznie i zapisz dowód: transakcje (Przelewy24)",
       "owner": "osoba prowadząca sprawę",
-      "due": "2027-01-15"
+      "due": "2027-01-19"
     },
     {
       "text": "Wykonaj ręcznie i zapisz dowód: Aliasy BLIK (Przelewy24)",
       "owner": "osoba prowadząca sprawę",
-      "due": "2027-01-15"
+      "due": "2027-01-19"
     },
     {
       "text": "Sprawa: Usuń dane według zatwierdzonego planu i sprawdź wynik",
       "owner": "osoba techniczna",
-      "due": "2027-01-15"
+      "due": "2027-01-19"
     },
     {
       "text": "Sprawa: Powiadom odbiorców, chyba że to niemożliwe lub wymaga niewspółmiernie dużego wysiłku",
       "owner": "osoba prowadząca sprawę",
-      "due": "2027-01-15"
+      "due": "2027-01-19"
     },
     {
       "text": "Sprawa: Odpowiedz osobie: co zrobiono, czego odmówiono i dlaczego",
       "owner": "osoba prowadząca sprawę",
-      "due": "2027-01-15"
+      "due": "2027-01-19"
     },
     {
       "text": "Sprawa: Zostaw w aktach sprawy dowód wykonania, a kopie danych usuń",
       "owner": "osoba techniczna",
-      "due": "2027-01-15"
-    },
-    {
-      "text": "Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu",
-      "owner": "osoba techniczna",
-      "due": "2027-01-15"
+      "due": "2027-01-19"
     }
   ],
   "roles": [
@@ -170,7 +182,7 @@
     }
   ],
   "nextDate": {
-    "on": "2027-01-15",
-    "meaning": "Zalecany dzień odpowiedzi osobie. Ostatni dzień terminu: 2027-01-15."
+    "on": "2027-01-19",
+    "meaning": "Zalecany dzień odpowiedzi osobie. Ostatni dzień terminu: 2027-01-19."
   }
 }

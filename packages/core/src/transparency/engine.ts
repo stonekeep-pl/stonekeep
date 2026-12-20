@@ -151,7 +151,7 @@ export function importNotice(base: TransparencyState, input: ImportInput): Impor
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(input.label)) {
     throw new StonekeepError(
       'CONFIG',
-      'Oznaczenie wersji (--wersja) ma mieć do 40 znaków: litery, cyfry, kropkę, myślnik lub podkreślenie, np. 2026-03.',
+      'Oznaczenie wersji (--release) ma mieć do 40 znaków: litery, cyfry, kropkę, myślnik lub podkreślenie, np. 2026-03.',
     );
   }
   if (base.notices.some((n) => n.id === input.label)) {
@@ -371,7 +371,7 @@ export function decideLink(base: TransparencyState, input: DecideInput): DecideR
     if (input.change !== true || (input.note ?? '').trim() === '') {
       throw new StonekeepError(
         'CONFIG',
-        `Powiązanie ${describeLink(link)} ma już decyzję „${statusPl(link.status)}" (rola ${link.by ?? '?'}, ${link.on ?? '?'}). Nowa decyzja „${statusPl(input.to)}" jest z nią sprzeczna. Aby ją zmienić, podaj --zmien i powód: --powod "...". Poprzednia decyzja zostanie w historii.`,
+        `Powiązanie ${describeLink(link)} ma już decyzję „${statusPl(link.status)}" (rola ${link.by ?? '?'}, ${link.on ?? '?'}). Nowa decyzja „${statusPl(input.to)}" jest z nią sprzeczna. Aby ją zmienić, podaj --zmien i powód: --reason "...". Poprzednia decyzja zostanie w historii.`,
       );
     }
   }
@@ -618,7 +618,7 @@ export function registerRestore(
       `Data kopii (${input.backupDate}) jest późniejsza niż dziś (${today}).`,
     );
   }
-  if (input.due !== undefined) checkDate(input.due, '--termin');
+  if (input.due !== undefined) checkDate(input.due, '--due');
   if (input.map.fields.length === 0) {
     throw new StonekeepError(
       'DATAMAP',
@@ -710,7 +710,7 @@ export function computeQueue(
   if (notice === undefined) {
     throw new StonekeepError(
       'CONFIG',
-      'Nie zaimportowano jeszcze żadnej informacji. Zacznij od: stonekeep przejrzystosc import <plik> --wersja <oznaczenie> --kto <rola>',
+      'Nie zaimportowano jeszcze żadnej informacji. Zacznij od: stonekeep przejrzystosc import <plik> --release <oznaczenie> --role <rola>',
     );
   }
   const items: QueueItem[] = [];
@@ -739,7 +739,7 @@ export function computeQueue(
         field: l.field,
         link: l.id,
         message: `Powiązanie ${l.id}: zdanie ${l.statement} (${aspectName(l.aspect)}) ↔ pole ${l.field} czeka na potwierdzenie.${l.note !== undefined ? ` (${l.note})` : ''}`,
-        proposal: `Potwierdź albo odrzuć: stonekeep przejrzystosc potwierdz ${l.id} --kto <rola>`,
+        proposal: `Potwierdź albo odrzuć: stonekeep przejrzystosc potwierdz ${l.id} --role <rola>`,
         ...(s !== undefined ? { section: s.section } : {}),
       });
     } else if (l.status === 'undetermined') {
@@ -768,7 +768,7 @@ export function computeQueue(
         kind: 'unlinked',
         field: f.id,
         message: `Pole ${f.id} nie jest opisane w informacji ${notice.id} (brak potwierdzonego powiązania ze zdaniem).`,
-        proposal: `Jeśli informacja powinna mówić o tym polu, dopisz zdanie z odwołaniem \`${f.id}\` albo powiąż istniejące: stonekeep przejrzystosc powiaz ${notice.id} <zdanie> ${f.id} --kto <rola>. Jeśli nie powinna, zapisz odpowiedź „nie ustalono" przy powiązaniu i uzasadnij.`,
+        proposal: `Jeśli informacja powinna mówić o tym polu, dopisz zdanie z odwołaniem \`${f.id}\` albo powiąż istniejące: stonekeep przejrzystosc powiaz ${notice.id} <zdanie> ${f.id} --role <rola>. Jeśli nie powinna, zapisz odpowiedź „nie ustalono" przy powiązaniu i uzasadnij.`,
       });
     }
     const retention = confirmed.filter((l) => l.aspect === 'retention');
@@ -885,7 +885,7 @@ export function computeQueue(
       kind: 'review',
       field: r.field,
       message: `Pole ${r.field} wymaga ponownego przeglądu: ${REASON_PL[r.reason] ?? r.reason}. ${r.detail}.`,
-      proposal: `Sprawdź, czy informacja i opis pola są nadal zgodne, a potem zamknij przegląd: stonekeep przejrzystosc przeglad ${r.field} --kto <rola>`,
+      proposal: `Sprawdź, czy informacja i opis pola są nadal zgodne, a potem zamknij przegląd: stonekeep przejrzystosc przeglad ${r.field} --role <rola>`,
     });
   }
   const order = new Map<string, number>(QUEUE_KINDS.map((k, i) => [k, i]));

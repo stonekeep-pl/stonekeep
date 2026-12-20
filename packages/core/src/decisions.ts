@@ -1,4 +1,4 @@
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError } from './errors.js';
 
@@ -8,6 +8,7 @@ const schema = z
     version: z.literal(1),
     retentionApprovals: z.array(entry).default([]),
     confirmations: z.array(entry).default([]),
+    tasks: z.array(entry).default([]),
   })
   .strict();
 
@@ -15,6 +16,22 @@ const schema = z
 export interface RequestDecisions {
   retentionApprovals: Record<string, unknown>[];
   confirmations: Record<string, unknown>[];
+  /** Who does a manual step and until when. */
+  tasks: Record<string, unknown>[];
+}
+
+/** The decisions file with more entries. Comments and the entries that are there stay. */
+export function withRequestDecisions(
+  yamlText: string | undefined,
+  list: 'tasks' | 'confirmations',
+  entries: readonly Readonly<Record<string, unknown>>[],
+): string {
+  if (yamlText !== undefined) parseRequestDecisions(yamlText);
+  const doc = parseDocument(yamlText ?? 'version: 1\n', { schema: 'core' });
+  const present = doc.get(list) as { items?: unknown[] } | null | undefined;
+  if (present?.items?.length) for (const e of entries) doc.addIn([list], e);
+  else doc.set(list, doc.createNode(entries));
+  return doc.toString({ lineWidth: 0 });
 }
 
 /** Read the YAML file given to `stonekeep request-status --decisions`. */
@@ -29,7 +46,7 @@ export function parseRequestDecisions(yamlText: string): RequestDecisions {
   if (!parsed.success) {
     throw new StonekeepError(
       'CONFIG',
-      'The decisions file needs `version: 1` and the lists `retentionApprovals` and `confirmations`',
+      'The decisions file needs `version: 1` and the lists `retentionApprovals`, `confirmations` and `tasks`',
     );
   }
   return parsed.data;

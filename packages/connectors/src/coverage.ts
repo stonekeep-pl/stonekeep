@@ -70,6 +70,12 @@ export type CoverageReason = (typeof COVERAGE_REASONS)[number];
 export const COVERAGE_CAUSES = [
   /** The answer to an irreversible call was lost or cut. */
   'answer_lost',
+  /** The provider took the command, and reading back still shows the record. */
+  'still_there',
+  /** One record has her address and nothing else says that it is hers. */
+  'owner_not_confirmed',
+  /** A person said earlier that the record with her address is somebody else's. */
+  'decided_other',
   /** Nobody confirmed that the key belongs to the right account of the provider. */
   'account_not_confirmed',
   /** The key opens test data, so the real records were never looked at. */
@@ -98,6 +104,11 @@ export const COVERAGE_CAUSES = [
   'linked_outside',
   'trigger',
   'trigger_table',
+  'derived_column',
+  'trigger_notifies',
+  'publication_keeps',
+  'replication_slot',
+  'replication_slots_hidden',
   'materialized_view',
   'row_security',
   'no_rights',
@@ -219,7 +230,7 @@ export interface RetentionApproval {
   resource: string;
   /** Where the basis is documented, e.g. `ROPA: faktury` or a policy id. No personal data. */
   reference: string;
-  /** Role that approved it, e.g. `IOD`. Not a person's name. */
+  /** Role that approved it, e.g. `właściciel sklepu`: the controller decides, the IOD advises. Not a person's name. */
   approvedBy: string;
   /** ISO date (YYYY-MM-DD). */
   approvedOn: string;
@@ -237,7 +248,7 @@ export interface ManualConfirmation {
   resource: string;
   /** `id` of the report it belongs to. A confirmation never counts for another request. */
   report: string;
-  /** Role that confirms it, e.g. `IOD`. Not a person's name. */
+  /** Role that confirms it, e.g. `osoba techniczna`. Not a person's name. */
   confirmedBy: string;
   /** ISO date (YYYY-MM-DD), not before the day of the run. */
   confirmedOn: string;
@@ -249,7 +260,7 @@ export interface ManualConfirmation {
  * What a person may settle by hand. An error or a step that never ran needs a new run, and
  * retention needs an approved basis, so neither can be confirmed away.
  */
-const CONFIRMABLE: ReadonlySet<CoverageState> = new Set([
+export const CONFIRMABLE: ReadonlySet<CoverageState> = new Set([
   'manual_required',
   'unknown',
   'missing_identifier',
@@ -459,11 +470,21 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
           ? `trigger:${f.table}.${f.trigger ?? '?'}`
           : f.cause === 'trigger_table'
             ? `trigger-table:${f.table}`
-            : f.table,
+            : f.cause === 'replication_slot'
+              ? `replication-slot:${f.table}`
+              : f.cause === 'publication_keeps'
+                ? `publication:${f.publication ?? '?'}.${f.table}`
+                : f.cause === 'derived_column'
+                  ? `derived-column:${f.table}.${(f.columns ?? []).join('+')}`
+                  : f.table,
       state: 'unknown',
       reason: 'not_covered',
       count: f.rows,
-      ...(isCause(f.cause) ? { cause: f.cause } : {}),
+      ...(f.notifies === true
+        ? { cause: 'trigger_notifies' as const }
+        : isCause(f.cause)
+          ? { cause: f.cause }
+          : {}),
     });
   }
   for (const s of result.skipped) {
@@ -683,7 +704,7 @@ function approvalFor(
   );
 }
 
-function nextActionFor(r: ConnectorCoverage): NextActionCode | undefined {
+export function nextActionOf(r: ConnectorCoverage): NextActionCode | undefined {
   if (r.confirmation ?? r.approval) return undefined;
   switch (r.state) {
     case 'executed':
@@ -770,7 +791,7 @@ export function assessRequest(
     cause: p.code === 'older_format' ? 'older_format' : 'report_inconsistent',
   }));
   for (const r of resources) {
-    const code = nextActionFor(r);
+    const code = nextActionOf(r);
     if (code === undefined) continue;
     // One "apply the plan" is enough; every other action is about one resource.
     if (code === 'apply_plan') {
@@ -839,6 +860,12 @@ const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
 const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   answer_lost:
     'Odpowiedź dostawcy zaginęła albo nie potwierdza zmiany, a polecenie mogło zostać wykonane. Nie ponawiaj go: najpierw sprawdź u dostawcy, czy dane jeszcze są, i zapisz wynik',
+  still_there:
+    'Dane nadal są u dostawcy: przyjął polecenie, ale przy ponownym odczycie wpis wciąż tam jest. Sprawdź go w panelu dostawcy, usuń tam albo uruchom ponownie i zapisz wynik',
+  owner_not_confirmed:
+    'U dostawcy jest wpis z adresem e-mail tej osoby, ale nic innego nie mówi, że należy do niej. Ten sam adres może mieć ktoś inny, więc wpisu nie ruszono. Sprawdź go w panelu dostawcy i podaj numer: wpisu tej osoby albo wpisu kogoś innego (--saas-identity-env)',
+  decided_other:
+    'U dostawcy jest kontakt, o którym wcześniej zdecydowano, że należy do innej osoby. Nie ruszono go. Potwierdź, że to nadal prawda, i zapisz wynik',
   account_not_confirmed:
     'Nie potwierdzono, że ten klucz należy do Twojego konta, więc „brak danych” niczego nie dowodzi. Porównaj konto z próby bez --apply z panelem dostawcy i zaakceptuj je raz (--accept-account)',
   test_mode:
@@ -877,6 +904,16 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Tabela spoza planu jest powiązana z osobą i została bez zmian: sprawdź, czy są w niej jej dane',
   trigger:
     'Sprawdź, co robi wyzwalacz albo reguła: może kopiować dane poza bazę lub wysyłać powiadomienia. Potem zatwierdź, dlaczego to dopuszczalne',
+  trigger_notifies:
+    'Wyzwalacz powiadamia inny program (NOTIFY). Co on zrobi po zakończeniu, tego stąd nie widać i nie da się cofnąć: sprawdź, kto nasłuchuje. Potem zatwierdź, dlaczego to dopuszczalne',
+  replication_slot:
+    'Logiczny slot replikacji oddaje jeszcze usunięte wiersze z ich starymi wartościami temu, kto go czyta. Ustal, kto to jest, usuń dane tej osoby u niego albo usuń nieużywany slot, i zapisz wynik',
+  replication_slots_hidden:
+    'Ta rola nie widzi slotów replikacji, więc nie wiadomo, czy ktoś jeszcze odbierze usunięte wiersze. Sprawdź to jako administrator bazy (pg_replication_slots) i zapisz wynik',
+  publication_keeps:
+    'Publikacja tej tabeli nie przekazuje usunięcia albo zmiany, więc odbiorcy replikacji nadal mają wiersze tej osoby. Usuń je tam i zapisz wynik',
+  derived_column:
+    'wyzwalacz wyliczył tę kolumnę na nowo, co zatwierdzono w konfiguracji; po przebiegu nie ma w niej danych tej osoby',
   trigger_table:
     'Wyzwalacz zapisał coś w tej tabeli podczas usuwania: sprawdź, czy nie jest to kopia danych osoby',
   materialized_view:
@@ -893,11 +930,13 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
 
 /** The state in words. Where only the link is gone, it says what stays. */
 export const describeStatePl = (r: Pick<ResourceCoverage, 'state' | 'reason' | 'cause'>): string =>
-  r.reason !== 'link_removed'
-    ? COVERAGE_STATE_PL[r.state]
-    : r.cause === 'text_stays'
-      ? 'powiązanie usunięte, treść została'
-      : 'powiązanie usunięte, wiersz został';
+  r.cause === 'still_there'
+    ? 'nadal jest u dostawcy'
+    : r.reason !== 'link_removed'
+      ? COVERAGE_STATE_PL[r.state]
+      : r.cause === 'text_stays'
+        ? 'powiązanie usunięte, treść została'
+        : 'powiązanie usunięte, wiersz został';
 
 export function describeNextActionPl(a: NextAction): string {
   const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');

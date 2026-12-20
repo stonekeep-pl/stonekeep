@@ -159,7 +159,8 @@ export function resolvePiiColumns(
 }
 
 export const isLink = (catalog: Catalog, table: string, column: string): boolean =>
-  catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column));
+  catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column)) ||
+  catalog.outside?.some((fk) => fk.table === table && fk.columns.includes(column)) === true;
 
 /** Tables whose rows lead to the person by foreign keys, also those the config leaves out. */
 export function linkedTables(catalog: Catalog, config: ConnectorConfig): ReadonlySet<string> {
@@ -208,6 +209,13 @@ export function stayingIn(
     if (ctx.overrides[`${table.name}.${column}`]?.ignore === true)
       return [{ ...at, cause: 'ignored' }];
     if (known.has(column)) return [{ ...at, cause: input.keptAs }];
+    // A key into another schema: no table of the plan holds the text it repeats, so it is named here.
+    const away = catalog.outside?.some(
+      (fk) => fk.table === table.name && fk.columns.includes(column),
+    );
+    const type = table.columns.find((c) => c.name === column)?.udtName ?? '';
+    if (away === true && /^(?:text|varchar|bpchar|citext)$/.test(type))
+      return [{ ...at, cause: 'key' }];
     if (table.primaryKey.includes(column) || isLink(catalog, table.name, column)) return [];
     return isTechnical(column, ctx.ruleSet) ? [] : [{ ...at, cause: 'not_recognised' }];
   });

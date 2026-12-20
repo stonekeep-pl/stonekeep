@@ -192,6 +192,19 @@ describe('technical status stays as in v1', () => {
     expect(report.request.decision).toBe('open');
   });
 
+  it('a record that is still there is a failure, however politely the provider answered', async () => {
+    const left = {
+      resource: 'contact',
+      state: 'unknown',
+      reason: 'not_measured',
+      count: 1,
+      cause: 'still_there',
+    } as const;
+    const report = await run({ saas: [new FakeSaas('a', outcome('succeeded', [left]))] });
+    expect(report.status).toBe('partial');
+    expect(report.request.decision).toBe('open');
+  });
+
   it('a failing connector still gives partial; credential abort gives failed', async () => {
     const partial = await run({ saas: [new FakeSaas('a', new Error('boom'))] });
     expect(partial.status).toBe('partial');
@@ -292,7 +305,7 @@ describe('request assessment with in-memory connectors', () => {
       connector: 's1',
       resource: 'invoice',
       reference: 'ROPA: faktury',
-      approvedBy: 'IOD',
+      approvedBy: 'właściciel sklepu',
       approvedOn: '2026-01-10',
       reviewBy: '2027-01-10',
     };
@@ -325,7 +338,7 @@ describe('request assessment with in-memory connectors', () => {
       connector: 's1',
       resource: 'invoice',
       reference: 'p-1',
-      approvedBy: 'IOD',
+      approvedBy: 'właściciel sklepu',
       approvedOn: TODAY,
     };
     for (const a of [base, { ...base, reviewBy: TODAY }]) {
@@ -351,7 +364,7 @@ describe('request assessment with in-memory connectors', () => {
           connector: 'postgres',
           resource: 'invoices',
           reference: 'ROPA',
-          approvedBy: 'IOD',
+          approvedBy: 'właściciel sklepu',
           approvedOn: '2026-01-01',
         },
       ],
@@ -499,7 +512,7 @@ const approvalArb = fc.record({
   connector: fc.constantFrom('c1', 'c2', 'c3'),
   resource: fc.constantFrom('a', 'b'),
   reference: fc.constant('ref'),
-  approvedBy: fc.constant('IOD'),
+  approvedBy: fc.constant('właściciel sklepu'),
   approvedOn: fc.constantFrom(...DATES),
   reviewBy: fc.option(fc.constantFrom(...DATES), { nil: undefined }),
 });

@@ -5,7 +5,8 @@
  *
  *   node instaluj.mjs [folder] --fingerprint "<odcisk klucza>"   check the kit, then install
  *   node instaluj.mjs                                            check the kit, show the fingerprint
- *   node instaluj.mjs [folder] --remove                          remove what was installed
+ *   node instaluj.mjs [folder] --remove                          remove what was installed; stops when a
+ *       project that it can see still has the files of `init`, unless --keep-project-files is given
  *
  * Exit codes: 0 done, 1 stopped (nothing was installed), 2 wrong usage or Node.js, 3 waits for the
  * fingerprint.
@@ -17,6 +18,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   rmdirSync,
   writeFileSync,
@@ -26,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { formatFingerprint, normalizeFingerprint } from '../../packages/core/dist/signing/keys.js';
-import { SIGNATURE_FILENAME } from '../../packages/core/dist/signing/names.js';
+import { SIGNATURE_FILENAME, SIGNATURE_FILES } from '../../packages/core/dist/signing/names.js';
 import {
   isSafeRelativePath,
   mostSevere,
@@ -35,6 +37,10 @@ import {
 
 const KIT = dirname(fileURLToPath(import.meta.url));
 const LIST = 'zestaw-lista.json';
+/** Written first into the folder of an installation that has not ended yet. */
+const UNFINISHED = 'instalacja-w-trakcie.txt';
+/** What `stonekeep init` created in a project, for `stonekeep odlacz`. */
+const CREATED = 'stonekeep-files.json';
 
 const say = (text) => process.stdout.write(`${text}\n`);
 class Stop extends Error {
@@ -57,7 +63,10 @@ const PROBLEM = {
     `W zestawie jest plik, którego nie podpisano: ${p}. Usuń go albo rozpakuj zestaw od nowa.`,
   other_key: () => 'Zestaw podpisano innym kluczem niż ten, którego odcisk podano.',
   manifest_altered: () => 'Lista plików nie zgadza się z podpisem.',
-  malformed: (p) => `Nie da się odczytać podpisu zestawu${p ? ` (${p})` : ''}.`,
+  malformed: (p) =>
+    p && !SIGNATURE_FILES.includes(p)
+      ? `W zestawie jest dowiązanie albo inny plik specjalny: ${p}. Zestaw ma tylko zwykłe pliki.`
+      : `Nie da się odczytać podpisu zestawu${p ? ` (${p})` : ''}.`,
 };
 
 /** Who signed, as the kit itself says. Not trusted: a person has to compare it. */
@@ -104,15 +113,48 @@ const LAUNCHERS = {
     '@echo off\r\nnode "%~dp0node_modules\\@stonekeep\\cli\\bin\\stonekeep.js" %*\r\n',
 };
 
+/**
+ * Takes away what a stopped installation left beside `target`. True when there was something. Only a
+ * folder with our mark: one that somebody else made is not touched.
+ */
+function clearUnfinished(target) {
+  const folder = unfinishedOf(target);
+  if (!existsSync(folder)) return false;
+  if (!existsSync(join(folder, UNFINISHED)) && readdirSync(folder).length > 0)
+    throw new Stop(`Folder ${folder} zajmuje coś innego. Zmień mu nazwę. Nic nie zainstalowano.`);
+  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+  return true;
+}
+const unfinishedOf = (target) => `${target}.w-trakcie`;
+
+/** A virus scanner may hold a file that has just been written. */
+function moveInto(from, to) {
+  for (let left = 25; ; left--)
+    try {
+      if (existsSync(to)) rmdirSync(to); // empty, see `install`
+      return renameSync(from, to);
+    } catch (error) {
+      if (left === 0 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    }
+}
+
 function install(target) {
   const kit = JSON.parse(readFileSync(join(KIT, 'zestaw.json'), 'utf8'));
   if (existsSync(target) && readdirSync(target).length > 0)
     throw new Stop(
       `Folder ${target} nie jest pusty. Podaj inny albo usuń poprzednią instalację: node instaluj.mjs "${target}" --remove`,
     );
+  clearUnfinished(target);
+  const folder = unfinishedOf(target);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    join(folder, UNFINISHED),
+    'Instalacja nie dobiegła końca. Ten folder można usunąć.\n',
+  );
   const files = [];
   const write = (path, body) => {
-    const file = join(target, ...path.split('/'));
+    const file = join(folder, ...path.split('/'));
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, body);
     files.push(path);
@@ -122,19 +164,21 @@ function install(target) {
       for (const entry of unpack(readFileSync(join(KIT, 'paczki', file))))
         write(`node_modules/${name}/${entry.name}`, entry.body);
     for (const [name, text] of Object.entries(LAUNCHERS)) write(name, text);
-    chmodSync(join(target, 'stonekeep'), 0o755);
+    chmodSync(join(folder, 'stonekeep'), 0o755);
     writeFileSync(
-      join(target, LIST),
+      join(folder, LIST),
       `${JSON.stringify({ format: 1, version: kit.version, commit: kit.commit, files }, null, 1)}\n`,
     );
-    const program = join(target, 'node_modules/@stonekeep/cli/bin/stonekeep.js');
+    const program = join(folder, 'node_modules/@stonekeep/cli/bin/stonekeep.js');
     const r = spawnSync(process.execPath, [program, '--version'], { encoding: 'utf8' });
     if (r.status !== 0 || r.stdout.trim() !== kit.version)
       throw new Stop(
         `Program po instalacji nie działa: ${(r.stderr || r.stdout).trim().split('\n')[0]}. Usunięto to, co zapisano.`,
       );
+    rmSync(join(folder, UNFINISHED));
+    moveInto(folder, target);
   } catch (error) {
-    rmSync(target, { recursive: true, force: true, maxRetries: 5 });
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
     throw error;
   }
   const start = join(target, process.platform === 'win32' ? 'stonekeep.cmd' : 'stonekeep');
@@ -145,13 +189,31 @@ function install(target) {
   );
 }
 
-function remove(target) {
+/** Projects that still have what `init` wrote: the current folder and the neighbours of the program. */
+function projectsNearby(target) {
+  const around = dirname(target);
+  const neighbours = readdirSync(around, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => join(around, e.name));
+  return [...new Set([process.cwd(), ...neighbours])].filter((d) => existsSync(join(d, CREATED)));
+}
+
+function remove(target, keepProjectFiles) {
   let list;
   try {
     list = JSON.parse(readFileSync(join(target, LIST), 'utf8'));
   } catch {
+    if (clearUnfinished(target))
+      return say(`Usunięto niedokończoną instalację obok ${target}. Nic po niej nie zostało.`);
     throw new Stop(`W folderze ${target} nie ma instalacji z tego zestawu. Nic nie usunięto.`);
   }
+  const projects = keepProjectFiles ? [] : projectsNearby(target);
+  if (projects.length > 0)
+    throw new Stop(
+      `Nic nie usunięto, bo w projekcie są jeszcze pliki, które zapisał Stonekeep:\n${projects.map((p) => `  ${p}\n`).join('')}` +
+        'Najpierw uruchom w nim: stonekeep odlacz --apply. Bez programu trzeba je usuwać ręcznie.\n' +
+        'Jeśli mają zostać, dopisz: --remove --keep-project-files',
+    );
   const folders = new Set();
   for (const path of [...list.files, LIST]) {
     if (!isSafeRelativePath(path)) continue; // the list could have been changed by hand
@@ -174,7 +236,10 @@ function remove(target) {
       `Usunięto Stonekeep, ale w folderze ${target} zostały pliki, których nie zapisał ten zestaw (${left.length}), np. ${left[0]?.name}. Usuń je sam, jeśli są zbędne.`,
     );
   }
-  say(`Usunięto Stonekeep z ${target}. Nic po nim nie zostało.`);
+  say(
+    `Usunięto Stonekeep z ${target}. Nic po nim nie zostało w tym folderze.\n` +
+      `Projektów w innych miejscach ten program nie zna. Jeśli w którymś było \`stonekeep init\` bez \`odlacz --apply\`, listę plików do usunięcia ma tam ${CREATED}.`,
+  );
 }
 
 function main() {
@@ -188,7 +253,11 @@ function main() {
   try {
     parsed = parseArgs({
       allowPositionals: true,
-      options: { fingerprint: { type: 'string' }, remove: { type: 'boolean', default: false } },
+      options: {
+        fingerprint: { type: 'string' },
+        remove: { type: 'boolean', default: false },
+        'keep-project-files': { type: 'boolean', default: false },
+      },
     });
     if (parsed.positionals.length > 1) throw new Error('podaj najwyżej jeden folder');
   } catch (error) {
@@ -202,7 +271,7 @@ function main() {
   const inKit = relative(KIT, target);
   if (inKit === '' || (!inKit.startsWith('..') && !inKit.includes(':') && !inKit.startsWith(sep)))
     throw new Stop('Podaj folder poza zestawem: dodatkowy plik w zestawie psuje jego podpis.', 2);
-  if (values.remove) return remove(target);
+  if (values.remove) return remove(target, values['keep-project-files']);
   if (values.fingerprint === undefined) {
     const own = signedBy();
     verify(own);

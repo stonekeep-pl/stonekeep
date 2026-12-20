@@ -204,12 +204,15 @@ taki raport za niepełny i kończy się kodem 1, bo klient wziąłby go za wynik
 Nowe kolumny, które tylko uzupełniają wpis o osobie (kwota, data, liczba, rodzaj), wynik i raport wymieniają w jednym
 wierszu: „Nowe kolumny wpisu o osobie, bez osobnego pytania”. To też dane tej osoby. Kodu wyjścia nie zmieniają.
 
+Nowa jest kolumna, której ta tabela wcześniej nie miała. Po zmianie nazwy tabeli jej kolumny są więc wymienione jako nowe.
+Gdy części wcześniejszego schematu nie da się odczytać, wynik mówi „nie wiadomo, czy nowe”.
+
 Polecenia `check`, `diff` i `report` mają te same kody co dotąd.
 
 ## Raport wydania dla klienta
 
 ```bash
-stonekeep wydanie --base v1.4.0 --client "Sklep Wisła" --version 1.5.0 -o raport --technical raport-dla-programistow
+stonekeep wydanie --base v1.4.0 --client "Sklep Wisła" --release 1.5.0 -o raport --technical raport-dla-programistow
 ```
 
 Raport jest krótki i po polsku: wersje, zmiany, odpowiedzi, otwarte pytania i następny krok. Nie ma w nim ścieżek,
@@ -238,6 +241,39 @@ wersją bazową zostanie odrzucony. `--labels` podaje nazwy tabel (`tables`) i p
 Program nie rozpoznaje imion i nazwisk wpisanych w odpowiedziach. Przeczytaj raport, zanim go wyślesz.
 
 Przykład do uruchomienia: [Sklep Wisła, dwa wydania](../../examples/sklep-wisla/README.md#dwa-wydania).
+
+## Plik dla panelu agencji i odpowiedzi klienta
+
+Agencja, która prowadzi sprawy w panelu, przenosi wyniki plikiem. Stonekeep niczego nie wysyła, a panel nie zapisuje
+niczego w repozytorium.
+
+```bash
+stonekeep panel plik --typ wydanie --project sklep-wisla --folder raport --technical raport-dla-programistow -o do-panelu.json
+stonekeep panel odpowiedzi odpowiedzi.json --project sklep-wisla --technical raport-dla-programistow --sha256 <suma z panelu>
+```
+
+O celach, odbiorcach i okresach decyduje klient jako administrator danych (art. 4 pkt 7 i art. 24 RODO). W panelu zapisuje
+to osoba, którą do tego upoważnił. IOD doradza (art. 39) i może dodać opinię. Drugie polecenie pokazuje te odpowiedzi i
+opinię. Opinia niczego sama nie zmienia. Z `--apply` dopisuje dopuszczone pola do `stonekeep.policy.yaml`; komentarze i
+wcześniejsze wpisy zostają. Kod 1 oznacza, że coś jest niedopuszczone, nieustalone albo bez odpowiedzi. Zakazu klienta
+z `stonekeep.change-policy.yaml` odpowiedź w panelu nie znosi. Plik ze starszego panelu, w którym odpowiadał IOD, też się
+otworzy, a polecenie powie, kto według niego odpowiedział.
+
+- `--typ sprawa` pakuje raport z usunięcia (`--raport`), ocenę sprawy (`--ocena`) i folder raportu. Wymaga `--osoba`:
+  pliku z danymi osoby, po jednej wartości w wierszu. Plik zostaje na komputerze. Program odmawia, gdy do panelu trafiłby
+  adres e-mail, długi numer albo któraś z tych wartości, także zapisana inaczej: w odmianie („pani Krzemienieckiej”), samo
+  nazwisko, z `%40`, w base64, bez polskich znaków, z niewidocznym znakiem albo z podobną literą innego alfabetu.
+- Danych samej firmy, np. jej NIP, program też nie przepuści, dopóki ich raz nie dopuścisz w `stonekeep.config.json`:
+  `"panel": { "allow": { "526-000-12-46": "NIP sklepu" } }`. Dopuszczona jest dokładnie ta wartość, a panel ją pokaże.
+  Danych osoby z pliku `--osoba` nie da się dopuścić.
+- Czego program nie znajdzie: innych osób, zdrobnień i przezwisk, liczb zapisanych słowami, numeru z jednej lub dwóch cyfr
+  w środku tekstu, krótkiego numeru w polu z pomiarem (np. 833 bajty) i tekstu zakodowanego w base64 dwa razy.
+- Program sprawdza też, czy ocena wynika z raportu z usunięcia i czy ten raport nie zmienił się po przygotowaniu raportu
+  sprawy. Podpis mówi, kto podpisał pliki, a nie, że nikt nie zmienił ich wcześniej.
+- `--typ ankieta` pakuje manifest pakietu z odpowiedziami na ankietę.
+- `--key` podpisuje plik. Klucz tworzy `stonekeep report keygen -o klucz`, a jego odcisk administrator zapisuje w projekcie.
+  Bez podpisu panel pokaże plik o sprawie, ale jej nie zamknie.
+- Suma z `--sha256` dowodzi, że odpowiedzi nie zmieniono. Nie dowodzi, kto je przygotował.
 
 ## Czego kontrola nie widzi
 

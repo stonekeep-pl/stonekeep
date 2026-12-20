@@ -33,7 +33,7 @@ export {
   writeDataMap,
 } from './datamap.js';
 export { ambiguousText } from './identity.js';
-export { check, type CheckResult } from './check.js';
+export { check, oldNames, type CheckResult } from './check.js';
 export { toSarif } from './sarif.js';
 export {
   byReviewPriority,

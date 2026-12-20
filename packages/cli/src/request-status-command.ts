@@ -2,8 +2,13 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import {
   StonekeepError,
+  addDays,
+  dateInZone,
   errorMessage,
+  looksPersonal,
   parseRequestDecisions,
+  responseDeadline,
+  withRequestDecisions,
   writeFileAtomic,
   type RequestDecisions,
 } from '@stonekeep/core';
@@ -11,9 +16,12 @@ import {
   describeStatePl,
   DECISION_PL,
   assessRequest,
+  createDefaultRegistry,
   describeNextActionPl,
+  manualRoute,
   type AssessableReport,
   type ManualConfirmation,
+  type ManualStep,
   type RequestAssessment,
   type RetentionApproval,
 } from '@stonekeep/connectors';
@@ -123,17 +131,140 @@ function readFile(path: string, what: string): string {
   return readFileSync(path, 'utf8');
 }
 
+const STEP_PL: Readonly<Record<ManualStep['state'], string>> = {
+  unassigned: 'nikt nie jest wyznaczony',
+  assigned: 'przydzielone',
+  overdue: 'PO TERMINIE',
+  confirmed: 'potwierdzone',
+};
+const stepName = (s: Pick<ManualStep, 'connector' | 'resource'>): string =>
+  `${s.connector}:${s.resource}`;
+
+function printManualRoute(steps: readonly ManualStep[], io: Io): void {
+  if (steps.length === 0) return;
+  io.stdout('\nKroki, które robi człowiek:\n');
+  for (const s of steps) {
+    const who = s.assignedTo === undefined ? '' : `, robi: ${s.assignedTo}, do ${s.dueOn ?? '?'}`;
+    io.stdout(`  ${stepName(s)} (${STEP_PL[s.state]}${who})\n`);
+    if (s.state !== 'confirmed')
+      s.instructionPl.forEach((t, i) => io.stdout(`    ${i + 1}. ${t}\n`));
+  }
+  const open = steps.filter((s) => s.state !== 'confirmed');
+  const [first] = open;
+  if (!first) return;
+  if (open.some((s) => s.state === 'unassigned'))
+    io.stdout(
+      'Wyznacz osobę i termin: --decisions decyzje.yaml --assign-to "rola" --received <data wpływu wniosku>\n',
+    );
+  io.stdout(
+    `Po wykonaniu zapisz potwierdzenie: --decisions decyzje.yaml --confirm "${stepName(first)}" --role "rola" --evidence "numer sprawy"\n`,
+  );
+}
+
+export interface StatusFlags {
+  decisions?: string | undefined;
+  json: boolean;
+  /** Role that gets the manual steps. Writes `tasks` into the decisions file. */
+  assignTo?: string | undefined;
+  /** Only these steps, `<system>:<resource>`. Default: every step nobody has yet. */
+  step?: string[] | undefined;
+  /** Day the request arrived: the steps have to be done within its legal period. */
+  received?: string | undefined;
+  due?: string | undefined;
+  /** Steps that are done. Writes `confirmations` into the decisions file. */
+  confirm?: string[] | undefined;
+  role?: string | undefined;
+  evidence?: string | undefined;
+}
+
+/** Roles and case numbers are kept for years, so no name, address or long number goes in. */
+function plainText(value: string | undefined, option: string): string {
+  const v = value?.trim() ?? '';
+  if (v === '' || v.length > 200 || looksPersonal(v))
+    throw new StonekeepError(
+      'CONFIG',
+      `${option} needs a role or a case number, without personal data (podaj rolę albo numer sprawy, bez danych osobowych)`,
+    );
+  return v;
+}
+
+function pick(steps: readonly ManualStep[], names: readonly string[], option: string) {
+  return names.map((name) => {
+    const found = steps.find((s) => stepName(s) === name && s.state !== 'confirmed');
+    if (!found)
+      throw new StonekeepError(
+        'CONFIG',
+        `${option} "${name}" is not an open manual step of this report. Open: ${steps.map(stepName).join(', ') || 'none'}`,
+      );
+    return found;
+  });
+}
+
+/** New entries for the decisions file from `--assign-to` or `--confirm`. */
+function newEntries(
+  flags: StatusFlags,
+  steps: readonly ManualStep[],
+  report: string,
+  today: string,
+  io: Io,
+): { list: 'tasks' | 'confirmations'; entries: Record<string, string>[] } {
+  const of = (s: ManualStep) => ({ report, connector: s.connector, resource: s.resource });
+  if (flags.confirm) {
+    const confirmedBy = plainText(flags.role, '--role');
+    const evidence = plainText(flags.evidence, '--evidence');
+    const entries = pick(steps, flags.confirm, '--confirm').map((s) => ({
+      ...of(s),
+      confirmedBy,
+      confirmedOn: today,
+      evidence,
+    }));
+    return { list: 'confirmations', entries };
+  }
+  const assignedTo = plainText(flags.assignTo, '--assign-to');
+  if (flags.received === undefined)
+    throw new StonekeepError(
+      'CONFIG',
+      '--assign-to needs --received <YYYY-MM-DD>, the day the request arrived: the month for the answer runs from it',
+    );
+  addDays(flags.received, 0); // a real day
+  const period = responseDeadline(`${flags.received}T12:00:00Z`);
+  const dueOn = flags.due === undefined ? period.recommendedDate : addDays(flags.due, 0);
+  if (dueOn < today)
+    throw new StonekeepError(
+      'CONFIG',
+      `The day ${dueOn} has passed, so nobody can do it until then. Give --due (Termin minął: podaj nowy w --due.)`,
+    );
+  if (dueOn > period.deadline) {
+    const max = responseDeadline(`${flags.received}T12:00:00Z`, { extended: true }).deadline;
+    if (dueOn > max)
+      throw new StonekeepError(
+        'CONFIG',
+        `Niczego nie zapisano. ${dueOn} to za późno: odpowiedź można przedłużyć najwyżej o dwa miesiące, czyli do ${max} (art. 12 ust. 3 RODO). Podaj w --due wcześniejszy dzień. (The law allows two more months at most.)`,
+      );
+    io.stderr(
+      `uwaga: ${dueOn} to więcej niż miesiąc od wpływu wniosku (${period.deadline}). Przedłużenie jest możliwe tylko z uwagi na skomplikowany charakter żądania lub liczbę żądań, najwyżej o dwa miesiące, czyli do ${max}. Osoba musi dostać zawiadomienie z przyczyną w ciągu pierwszego miesiąca (art. 12 ust. 3 RODO).\n`,
+    );
+  }
+  const chosen = flags.step
+    ? pick(steps, flags.step, '--step')
+    : steps.filter((s) => s.state !== 'confirmed' && s.assignedTo === undefined);
+  const taken = chosen.filter((s) => s.assignedTo !== undefined).map(stepName);
+  if (taken.length > 0 || chosen.length === 0)
+    throw new StonekeepError(
+      'CONFIG',
+      `Nothing to assign. Change who does it in the decisions file${taken.length > 0 ? `: ${taken.join(', ')}` : ''}`,
+    );
+  const entries = chosen.map((s) => ({ ...of(s), assignedTo, assignedOn: today, dueOn }));
+  return { list: 'tasks', entries };
+}
+
 /**
  * `stonekeep request-status <report.json> [--decisions <file.yaml>]`: judge a saved run again after
- * people approved a basis or finished a manual step. Reads two files, contacts nothing, changes
- * nothing. Exit 0 when the request can be closed, 4 when it cannot, also when the parts of the file
- * contradict each other.
+ * people approved a basis or finished a manual step. Contacts nothing. Only `--assign-to` and
+ * `--confirm` write, and only into the decisions file. Exit 0 when the request can be closed, 4 when
+ * it cannot, also when the parts of the file contradict each other.
  */
-export function runRequestStatus(
-  file: string,
-  flags: { decisions?: string | undefined; json: boolean },
-  io: Io,
-): number {
+export function runRequestStatus(file: string, flags: StatusFlags, io: Io): number {
   let report: AssessableReport;
   const text = readFile(resolve(io.cwd, file), 'Report');
   if (text.trim() === '' || text.includes('"stonekeep-report-in-progress"') || readRunNote(text))
@@ -153,10 +284,20 @@ export function runRequestStatus(
     throw new StonekeepError('CONFIG', 'The file is not a report of `stonekeep delete --json`');
   }
 
+  const today = dateInZone(new Date().toISOString());
+  const writes = flags.assignTo !== undefined || flags.confirm !== undefined;
+  if (flags.assignTo !== undefined && flags.confirm !== undefined)
+    throw new StonekeepError('CONFIG', 'Use --assign-to or --confirm, one at a time');
+  if (writes && (flags.decisions === undefined || typeof report.id !== 'string'))
+    throw new StonekeepError(
+      'CONFIG',
+      '--assign-to and --confirm need --decisions <file.yaml> and a report with an id',
+    );
+  const decisionsPath = resolve(io.cwd, flags.decisions ?? '');
   const decisions: RequestDecisions =
-    flags.decisions === undefined
-      ? { retentionApprovals: [], confirmations: [] }
-      : parseRequestDecisions(readFile(resolve(io.cwd, flags.decisions), 'Decisions file'));
+    flags.decisions === undefined || (writes && !existsSync(decisionsPath))
+      ? { retentionApprovals: [], confirmations: [], tasks: [] }
+      : parseRequestDecisions(readFile(decisionsPath, 'Decisions file'));
 
   // Incomplete or badly dated entries do not count; the assessment checks each of them.
   // Approvals from the connector config are already in the report; they need not be repeated.
@@ -175,11 +316,35 @@ export function runRequestStatus(
       savedFile: true,
     });
   const request = assess(approvals, confirmations);
+  const manualSteps = manualRoute(request, {
+    reportId: report.id,
+    types: Object.fromEntries(
+      // The file could hold anything.
+      (report.connectors as (AssessableReport['connectors'][number] | null)[]).flatMap((c) =>
+        c ? [[c.connector, c.type]] : [],
+      ),
+    ),
+    capabilities: createDefaultRegistry().listCapabilities(),
+    tasks: decisions.tasks,
+    today,
+  });
+  if (writes) {
+    const { list, entries } = newEntries(flags, manualSteps, report.id ?? '', today, io);
+    const before = existsSync(decisionsPath) ? readFileSync(decisionsPath, 'utf8') : undefined;
+    writeFileAtomic(decisionsPath, withRequestDecisions(before, list, entries));
+    io.stderr(
+      `Zapisano w ${relative(io.cwd, decisionsPath) || decisionsPath}: ${entries.map((e) => `${e.connector ?? ''}:${e.resource ?? ''}`).join(', ')}\n`,
+    );
+    return runRequestStatus(file, { decisions: flags.decisions, json: flags.json }, io);
+  }
   // The parts of the file were compared with each other, and that is all that can be said about it.
   if (flags.json)
-    io.stdout(`${JSON.stringify({ ...request, integrity: 'not_protected' }, null, 2)}\n`);
+    io.stdout(
+      `${JSON.stringify({ ...request, manualSteps, integrity: 'not_protected' }, null, 2)}\n`,
+    );
   else {
     printRequestAssessment(request, io, report.id);
+    printManualRoute(manualSteps, io);
     io.stdout(
       'Plik raportu nie jest chroniony przed zmianą: sprawdzono tylko, czy jego części do siebie pasują.\n',
     );
@@ -199,8 +364,18 @@ export function runRequestStatus(
         ? [`confirmations[${i}]`]
         : [],
     ),
+    ...decisions.tasks.flatMap((t, i) =>
+      manualSteps.some(
+        (s) =>
+          t.report === report.id &&
+          s.assignedTo === t.assignedTo &&
+          stepName(s) === `${String(t.connector)}:${String(t.resource)}`,
+      )
+        ? []
+        : [`tasks[${i}]`],
+    ),
   ];
-  const given = approvals.length + confirmations.length;
+  const given = approvals.length + confirmations.length + decisions.tasks.length;
   if (idle.length > 0)
     io.stderr(
       `Uwaga: ${

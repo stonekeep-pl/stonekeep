@@ -127,9 +127,34 @@ tables:
 
 Rows that also point at another person are deleted only with `sharedRows`. The plan then says how many
 before the last question, and the report keeps it (`alsoOthers`). A key inside the table of people
-(`referred_by`, `manager_id`) is never ownership. An `export` leaves out rows that also belong to somebody
-else and says how many (Art. 15(4)). It shows its plan, what goes in and what is left out, before it writes
-the file. An open question stops it without a file (exit code 5).
+(`referred_by`, `manager_id`) is never ownership. An `export` asks its own questions, see below.
+
+A row is followed over every link that can lead to a person: also to a row of the same table (a reply), into
+another schema, and over a column called like the key of a table (`watek_id` and a table `watki`) that nobody
+declared as one. That view is for questions only. What the plan deletes goes by declared keys.
+
+**Rows that hang on hers without a declared key** (order items whose `order_id` is only a number) are never
+deleted without an answer and never left without a word. The name of the column has to point to the table
+(`order_id`, `id_zamowienia`, `zamowienie_nr`, a `sku` that is unique there), and the value has to be one of the
+keys that go: an equal number under another name says nothing. Table, column and count are named, the request
+stays open and a copy is not complete, until one line settles the column:
+
+```yaml
+tables:
+  order_items: { foreignKeys: [{ column: order_id, references: orders.id }] } # they go, and are copied, with it
+  shipping_stats: { keepRows: [{ column: order_id, reason: 'numbers only' }] } # they stay, and are named
+```
+
+**Rows that nobody's key signs.** A reply below her thread may have been written by anybody. In a table
+without a key to people, a row that is hers only through the row above it is such a shared row when
+
+- a text names somebody else as the author (`autor`, `author_name`, `nick`, `created_by`), or a message
+  (`tresc`, `body`, `comment` …) comes with somebody else's name or e-mail, or
+- there is a message and nothing says who wrote it (`unsigned` in the question).
+
+A row signed with her e-mail, login, number, or full name is hers, as long as nobody else in the table of
+people has the same value. A first name alone proves nothing. Goods, payments and addresses of an order are
+not asked about. One answer (`sharedRows`) settles the table.
 
 **Records a law may order to keep** (invoices, medical records; told by the name of the table or by columns
 such as `invoice_number`, `kwota_brutto`, `diagnosis`) are not deleted without a decision: `retain`,
@@ -155,6 +180,50 @@ means something else, write `owner` for the table yourself next to `foreignKeys`
 e-mail, phone or key of the person: an id column for her ids, a number column such as `customer_no` for her
 numbers, whatever column the config uses as the key. With nothing to compare, the place stays open. Not there: the report says so. There: asked in every case, because one
 answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
+
+**A row that a key gives to somebody else is never deleted or copied as hers**, whatever is written in it and
+whatever is answered. Her phone in the note of another customer's order says nothing about whose order it is. The
+key counts also when nobody declared it, and over other tables: an item of that order, or the address the order
+points at. Such rows are named apart, with two answers: correct them by hand, and the request stays open, or leave
+them (`--place "zamowienia.notatka=leave"`), and the report says so. A yes to a row that
+belongs to nobody takes the rows below it as well, and the question says how many. Where a kept record hangs
+below, nothing of that place goes and the request stays open.
+
+**Nothing is left out in silence.** The result has a list (`looked`) of every relation and every column of the
+database, read from the catalog of the server and not from what the search walked through: tables, partitions,
+materialized views, tables on another server, views, in every schema. Each column was searched, is a key, cannot
+hold such a value (a date, a truth value), was answered in the config, belongs to an extension, or is open. A
+column that no rule speaks about is open, so a type nobody here has heard of cannot slip through. Every type is
+searched as the text it shows. A materialized view with a value of hers keeps the request open until it is
+refreshed. Her value in the row of another customer is named, and that customer is never offered for deletion.
+
+**Columns that do not say what they hold.** `dotyczy`, `ref` or `wystawil` may hold the number of a person.
+Her e-mail, phone, uuid, state and provider numbers are looked for in every column without a foreign key,
+whatever its name is, also inside a longer text or JSON (`_billing_address_index` of WooCommerce). Only values
+that nobody else in the table of people has count, so never a name, a street or a town: **a street address is
+not looked for**. Programs write the same value in other ways, and those are found too: `anna%40example.com`,
+`&#64;`, `\u0040`, a phone with spaces of any kind. In the rows that a key gives to her, every
+text that is an e-mail or a phone by its form is looked for as well, whatever the column is called, at most 20
+different ones; the result says how many were left. One that two other people have too is the address of the
+shop: it is not looked for, and that is said (`shopWide`).
+Text in other schemas is searched when this role may read it, and only named: the plan never reaches there.
+Nobody can look into files (`bytea`), an index for searching or a table without rights. They are named once, until
+a person has said that they hold nobody's data (`notSearched`, or `unrelatedTables` for another schema). The
+search comes before the transaction that deletes, table by table, so nobody waits longer than one query takes. The
+search of all tables together
+may take `connection.searchTimeoutMs` (30 s); a table it did not reach is listed as `not_searched` and keeps the
+request open. A short number is looked for too, except where the name says that it is something else: an amount, a
+state, an order of things, the key of a table that exists (`post_id` where there is `wp_posts`). Where her value is found, the request stays open
+and the plan names the column and the rows (`guess`). Nobody else is asked about it. One line settles a
+column for good, for numbers only; her other values are still looked for there. A table marked in
+`unrelatedTables` or `exclude` is not searched:
+
+```yaml
+tables:
+  stock: { notPerson: [{ column: shelf, reason: 'a number of a shelf' }] }
+  photos: { notSearched: [{ column: content, reason: 'pictures of goods' }] }
+```
+
 Tables nobody can search, such as other schemas, stay open until somebody decided. That decision counts only
 while the table has the same columns:
 
@@ -176,22 +245,28 @@ nothing; the dry run still shows the plan.
 | One table of people, rows with a key to them, records below those rows                                                    | yes                          | yes                |
 | Staff and customers in one table                                                                                          | yes, with questions          | yes                |
 | Organisations and their people that point at each other (`users.tenant_id`, `tenants.owner_id`), composite keys to people | no, said before any question | yes                |
-| Partitioned tables                                                                                                        | yes                          | yes                |
-| Partitioned tables with triggers or rules                                                                                 | no                           | yes                |
+| Partitioned tables, also with triggers                                                                                    | yes                          | yes                |
 | Tables that inherit from a planned one (`INHERITS`) and hold rows of the person                                           | no                           | no                 |
 | Two tables that point at each other through keys that may not be empty                                                    | no                           | yes                |
 | PostgreSQL older than 13                                                                                                  | no                           | not tested         |
 
-The tests run on PostgreSQL 17 compiled to WebAssembly. Run `tools/postgres-proof/run.mjs` against a server of
-your own version before you trust a deletion there.
+The whole test suite has run on PostgreSQL 14, 15, 16, 17 and 18, and on 17 compiled to WebAssembly. Run
+`tools/postgres-proof/run.mjs` against your own server before you trust a deletion there.
 
 ## delete, step by step
+
+**Connect as the owner of the database, not as its administrator.** The owner may do all a deletion needs. An
+administrator (`postgres`) may also start programs on the server, so any function that puts a text together at
+run time could leave the transaction, and the deletion is refused until a person has read each of them.
 
 Everything below happens in one `READ COMMITTED` transaction. First the engine locks the row of the
 person (`SELECT … FOR UPDATE`, so the role needs the right to update that table). The key must name
 **exactly one row**. Nobody, or more than one person, stops the run before any change, and a dry run
-says the same. The CLI then exits with code 5. A second operator waits for the lock and then finds
-nobody.
+says the same. The CLI then exits with code 5. So does a run during which somebody changed the tables (a
+migration): the schema, with the text of everything that runs by itself (functions, operators, defaults, checks,
+indexes), is compared before the catalog is read, after the lock, right before the first change and before
+COMMIT. A function replaced in the milliseconds between that look and the change is not seen: nothing can lock
+it. A second operator waits for the lock and then finds nobody.
 
 1. **Retain.** For each retained table, a single `UPDATE` sets every column that links a row to the
    subject to the configured `reference`, using `CASE`, so links to other people stay intact. The
@@ -217,6 +292,14 @@ In `anonymize` mode, step 3 becomes in-place anonymization of PII columns:
 Any database error rolls back the whole transaction. A second `delete` finds nobody and changes
 nothing.
 
+## What the codes give away
+
+The code of a plan, the code for `--finish-earlier-erasure` and the note of an interrupted run hold keyed marks of the
+person. The key is made from the password of the database with scrypt (128 MB and a good part of a second) and what the
+server says about itself. Whoever has a code but not the password cannot test whose it is, also with a list of e-mails
+or numbers, and trying passwords against a code is slow. Without a password (a local socket, `trust`) the mark in the
+plan rests on what the server says about itself, which is no secret: do not hand out plan codes of such a database.
+
 ## Retention rules
 
 With `retention: { rules: reguly.yaml }` the engine calculates the retention plan itself, inside the
@@ -225,7 +308,7 @@ person's records with `--retention-facts fakty.yaml` (the files of `stonekeep re
 still needs rows of a table the run would change stops it, names the rule and the table, and exits with
 code 5. Rules without facts stop it too. Rules for tables without rows of this person do not matter.
 
-`--override-retention "Decyzja IOD, sprawa RODO-2026-014"` runs once against the rules. The reason is
+`--override-retention "Decyzja administratora, sprawa RODO-2026-014"` runs once against the rules. The reason is
 required and is kept in the report, with the rules that were overridden; write no personal data in it.
 
 ## What a deletion may touch
@@ -241,8 +324,29 @@ triggers, rules, materialized views and row level security from `pg_catalog`, in
   database deleted them.
 
 - A table that inherits from a planned one (`INHERITS`) and holds rows of this person.
+- Rows of another schema that point at rows of the plan with a link that may not be empty.
+- Functions that can leave the transaction, where something installed lets them: `dblink`, a foreign data
+  wrapper, any extension with code in C that is not known to stay inside, an untrusted language, or a role
+  that may start programs (`COPY … TO PROGRAM`; an administrator always may). A rollback does not bring back
+  what they did. How they are reached does not matter: a trigger, an operator, a cast, a default, a generated
+  column, a check or an index may run them at any change of a row. So every function of the database is looked
+  at, and one is refused when it names such a way out or runs a text put together at run time. A constant text
+  with only `%I` and `%L` filled in, like the common audit trigger, is an ordinary statement; `%s`, `||` and a
+  variable are not. The refusal lists all of them once. A person may accept each by name after reading it:
+  `retentionApprovals` with `resource: 'trigger-function:<name>#<mark>'`. The refusal prints the whole line. The
+  mark stands for the definition that was read: text, language, arguments, owner, `SECURITY DEFINER`, settings,
+  and the functions it calls by name. A changed one is refused again, with the new line. It is the same after a
+  dump and a restore. Where a text is put together at run time or the code is a library in C, nobody can follow
+  the calls: the refusal says so, and only `reviewBy` helps.
+- A large object (a file in the database) that a row of the person names and a row that stays names too, when a
+  trigger or rule runs on these tables; without one nothing touches the object, and it stays. No acceptance
+  lifts that.
+- A table in a publication that publishes deletions but has no replica identity: the server would refuse.
 
-**Rolled back before COMMIT** (exit code 5): the plan fixes which rows go and which change, by primary
+**Rolled back before COMMIT** (exit code 5): fewer rows gone than planned (a trigger that only marks them as
+deleted, or a row that changed hands meanwhile), and anything a trigger changed beside rows: `TRUNCATE`, DDL,
+large objects. The server counts those in its own tables. Only large objects that rows of the person name, and
+no other row, may go, whole; where the role cannot open them, nobody can tell, and it is a rollback. Also: the plan fixes which rows go and which change, by primary
 key. The engine runs deferred triggers, asks the server how many rows this transaction deleted, changed
 and added in every table (`pg_stat_xact_all_tables`) and compares that with the plan. One row more ends
 in a rollback that names the table and both numbers. There is no switch that turns this off. The dry run
@@ -255,43 +359,98 @@ retentionApprovals:
   - connector: postgres
     resource: 'trigger-table:audit.logged_actions' # schema.table, or only the table in your schema
     reference: 'ROPA: change log, kept 30 days'
-    approvedBy: IOD
+    approvedBy: właściciel sklepu
     approvedOn: '2026-12-16'
     reviewBy: '2027-12-16'
 ```
 
 This allows rows to be added or updated there. It never allows rows to be deleted there.
 
+A trigger that calls `NOTIFY` is named as such. Another program listens, and what it does after COMMIT is not
+seen from here and cannot be undone: find out who listens before you approve it.
+
+**A row that stays keeps every column the plan does not change**: the order of somebody else that only loses
+its link to her, a kept record, her own row whose personal columns are cleared. A difference ends in a
+rollback that names table, columns and trigger. Generated columns, `tsvector` and "last changed" columns may
+follow. A column that a trigger fills from others, such as a text for searching, is accepted by name:
+
+```yaml
+retentionApprovals:
+  - connector: postgres
+    resource: 'derived-column:customers.search_text'
+    reference: 'filled by the trigger fill_search from name and e-mail'
+    approvedBy: właściciel sklepu
+    approvedOn: '2026-12-20'
+```
+
+It covers rows of other people whose link is cut as well; the stop says how many. After the run her values
+are looked for in that column, and one hit ends in a rollback all the same.
+
 **Done, but the request stays open** until a person checks and approves the name in
 `retentionApprovals` (`sideEffects`):
 
-| What                                                             | Name to approve          |
-| ---------------------------------------------------------------- | ------------------------ |
-| A trigger or rule on a table that changes. It may copy data      | `trigger:<table>.<name>` |
-| A table a trigger wrote into, accepted as above                  | `trigger-table:<table>`  |
-| A table outside the plan whose link is only cleared (`SET NULL`) | `<schema.table>`         |
-| A table outside the plan that stays linked to the person         | `<schema.table>`         |
-| A materialized view over a changed table, until it is refreshed  | `<schema.view>`          |
-| A table with row level security that applies to this role        | `<table>`                |
-| A table or columns this role has no rights to                    | `<table>`                |
+| What                                                                        | Name to approve                   |
+| --------------------------------------------------------------------------- | --------------------------------- |
+| A trigger or rule on a table that changes. It may copy data                 | `trigger:<table>.<name>`          |
+| A table a trigger wrote into, accepted as above                             | `trigger-table:<table>`           |
+| A column a trigger filled, accepted as above                                | `derived-column:<table>.<column>` |
+| A logical replication slot: its reader still gets the deleted rows          | `replication-slot:<name>`         |
+| A publication that does not pass on the deletion: subscribers keep the rows | `publication:<name>.<table>`      |
+| A table outside the plan whose link is only cleared (`SET NULL`)            | `<schema.table>`                  |
+| A table outside the plan that stays linked to the person                    | `<schema.table>`                  |
+| A materialized view over a changed table, until it is refreshed             | `<schema.view>`                   |
+| A table with row level security that applies to this role                   | `<table>`                         |
+| A table or columns this role has no rights to                               | `<table>`                         |
 
-**What it cannot see:** `dblink`, foreign servers and extensions that call other systems, `NOTIFY`,
-files, `TRUNCATE` inside a trigger, replicas and backups. It also cannot tell that a table without a
+**What it cannot see:** what an accepted function does elsewhere, what a program does that is woken by `NOTIFY`,
+replicas and backups. It also cannot tell that a table without a
 foreign key and without personal-data column names (an old JSON change log, for example) already
-holds copies from before this run. Nor does it see a person who is only written as text: her address inside a
-log line or in somebody else's order, an author typed by name, a key column with an unusual name and no
-foreign key (`concerns`). Run as a role that sees every table, and check those places by hand.
+holds copies from before this run, unless her e-mail, phone or number is in them. Nor does it see a person who is
+only mentioned inside a longer text by name or by a street address. A short number in a text column
+beside words, and one in a column called like an amount, are not found either. Run as a role that sees every table, and check those places by hand.
 The server must count changes (`track_counts`, on by default); otherwise the run is refused.
 
 ## export
 
-Her own rows may name somebody else: an order with `polecony_id`, or the lines below it. They stay in the copy,
-and `alsoOthers` (a line starting with `UWAGA` on the screen) lists the tables, rows and columns. Look at them
-before you give the copy out.
+The plan comes first: what goes in, what is left out and why. Then one of three things happens:
 
-Rows that may be hers but say nothing certain are left out and counted in `uncovered` (`looks_linked` with
-`rows`): the person column is empty and the row hangs below hers, or only a column without a foreign key
-holds her number.
+| Exit code | Meaning                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| 0         | The copy is complete, as far as the config reaches.                                              |
+| 4         | The file is there, but rows of the person may be missing. The screen and the manifest say where. |
+| 5         | No file: a question is open.                                                                     |
+
+**Rows of hers in which a column also names somebody else**, such as an order with `polecony_id`, are a
+question once for each column: keep them or leave them out. A row of hers that only hangs below a row of
+somebody else, such as her reply to his ticket, is in the copy without a question; `alsoOthers` and the
+manifest name it, to be read before the copy is given out. A copy for one person may harm another (Art. 15(4)), and
+without the rows it is narrower. The question names what hangs below them. In the terminal, Enter means
+"not yet": no file. That is a decision of the controller; the program gives no legal advice.
+Lines below such a row follow it. The same question is asked about rows below hers in which the column of
+the person is empty.
+
+```yaml
+tables:
+  orders:
+    { copyRows: [{ column: polecony_id, action: leave_out, reason: 'names the other person' }] }
+```
+
+`keep`: the rows are in the copy and `alsoOthers` names them. `leave_out`: the manifest lists them under
+`leftOut`, and the person should be told that something was left out. The copy then counts as complete,
+because nothing is open any more.
+
+**Rows of somebody else** are never in the copy and do not make it incomplete: a comment with his number
+under her post, an order she only packed. They are listed in `uncovered` with `settled`.
+
+**Rows in which she is only named** (`wpisy.autor_id`, with nobody else in the row) are not in the copy, and
+the copy is not complete until somebody says whose they are: `copyRows` with `leave_out` (not hers) or
+`keep`. Enter is no answer. That such rows stay in a deletion (`owner: []`) says nothing about a copy.
+
+**What the plan showed is what the file holds.** When other rows or other warnings belong to the copy by the
+time it is written, there is no file (exit code 5).
+
+**Places without a link** are searched as before a deletion. Found there: the copy is incomplete (code 4)
+until somebody says whose the rows are, in the terminal or with `--place`.
 
 The export reads inside a `REPEATABLE READ READ ONLY` transaction, so it's a consistent snapshot.
 The ZIP contains:
@@ -300,7 +459,8 @@ The ZIP contains:
   are native; other values are Postgres text.
 - `data/<table>.csv`: RFC 4180. Cells starting with `= + - @` are prefixed with `'` to block
   spreadsheet formula injection.
-- `manifest.json`: generator, timestamp, row counts, and the size and SHA-256 of every data file.
+- `manifest.json`: generator, timestamp, row counts, `complete`, `missing` and `leftOut`, and the size and
+  SHA-256 of every data file.
 - `SHA256SUMS`: lists every file, including `manifest.json`. Check it with `sha256sum -c SHA256SUMS`.
 
 The file is written atomically with mode `0600`. The result reports the SHA-256 of the ZIP itself.

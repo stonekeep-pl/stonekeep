@@ -92,10 +92,15 @@ describe('comments of others under her posts (E04 in an export)', () => {
       expect(text).toContain(hers);
   });
 
-  it('an empty column says nothing about another person', async () => {
+  it('an empty column says nothing about another person, nor that it is hers: it is asked', async () => {
     await sql(url, `${BLOG('')} INSERT INTO comments VALUES (4, NULL, 1, 'nobody under anna');`);
-    const { text } = await copy();
-    expect(text).toContain('nobody under anna');
+    const rows = (action: string): string =>
+      `tables: { comments: { copyRows: [{ column: tresc, action: ${action}, reason: x }] } }\n`;
+    expect((await engine().export('1', { dryRun: true })).decisions).toEqual([
+      { kind: 'copy', table: 'comments', column: 'tresc', rows: 1, why: 'unsigned' },
+    ]);
+    expect((await copy(rows('keep'))).text).toContain('nobody under anna');
+    expect((await copy(rows('leave_out'))).text).not.toContain('nobody under anna');
   });
 });
 
@@ -108,13 +113,17 @@ describe('rows that point at another table of people', () => {
        CREATE TABLE zamowienia (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), partner_id int REFERENCES partnerzy (id), opis text);
        INSERT INTO zamowienia VALUES (1, 1, 1, 'with partner'), (2, 1, NULL, 'only hers');`,
     );
-    const { r, text } = await copy();
+    // A decision of the controller since the copy asks about rows of hers that name somebody else.
+    expect((await engine().export('1', { dryRun: true })).decisions).toEqual([
+      { kind: 'copy', table: 'zamowienia', column: 'partner_id', rows: 1, why: 'names_other' },
+    ]);
+    const { r, text } = await copy(
+      'tables: { zamowienia: { copyRows: [{ column: partner_id, action: leave_out, reason: x }] } }\n',
+    );
     expect(text).toContain('only hers');
     expect(text).not.toContain('with partner');
     expect(text).not.toContain('Nowak');
-    expect(r.uncovered).toContainEqual(
-      expect.objectContaining({ table: 'zamowienia', reason: 'shared_rows', rows: 1 }),
-    );
+    expect(r.leftOut).toEqual([{ table: 'zamowienia', rows: 1, columns: ['partner_id'] }]);
   });
 });
 
@@ -133,7 +142,13 @@ describe('a config of 0.9.0 (no answers in it) and two kinds of people with the 
 
   it('the copy holds only her rows; shared and unclear rows are left out and named', async () => {
     await sql(url, SHOP);
-    const { r, text } = await copy('', 'klienci');
+    expect((await engine('', 'klienci').export('1', { dryRun: true })).decisions).toEqual([
+      { kind: 'copy', table: 'wiadomosci', column: 'kontrahent_id', rows: 1, why: 'names_other' },
+    ]);
+    const { r, text } = await copy(
+      'tables: { wiadomosci: { copyRows: [{ column: kontrahent_id, action: leave_out, reason: x }] } }\n',
+      'klienci',
+    );
     for (const hers of ['adres anny', 'anna pisze']) expect(text).toContain(hers);
     for (const other of [
       'adres bartka',
@@ -144,9 +159,8 @@ describe('a config of 0.9.0 (no answers in it) and two kinds of people with the 
       'notatka osoby numer 2',
     ])
       expect(text).not.toContain(other);
-    expect(r.uncovered).toContainEqual(
-      expect.objectContaining({ table: 'wiadomosci', reason: 'shared_rows', rows: 1 }),
-    );
+    expect(r.leftOut).toEqual([{ table: 'wiadomosci', rows: 1, columns: ['kontrahent_id'] }]);
+    expect(r.complete).toBe(false);
     expect(r.uncovered?.map((u) => u.table)).toContain('notatki');
   });
 
@@ -174,7 +188,8 @@ describe('rows of hers that also name somebody else', () => {
     CREATE TABLE items (id int PRIMARY KEY, order_id int NOT NULL REFERENCES orders (id), opis text);
     INSERT INTO orders VALUES (1, 1, 2, 'hers, names bartek'), (2, 1, NULL, 'only hers'), (3, 2, 1, 'of bartek');
     INSERT INTO items VALUES (1, 1, 'item one'), (2, 2, 'item two'), (3, 3, 'item of bartek');`;
-  const OWNER = 'tables: { orders: { owner: [user_id] } }\n';
+  const KEEP = 'copyRows: [{ column: polecony_id, action: keep, reason: x }]';
+  const OWNER = `tables: { orders: { owner: [user_id], ${KEEP} } }\n`;
 
   it('they stay in the copy, and the plan and the result name them with the column', async () => {
     await sql(url, ORDERS);
@@ -193,8 +208,12 @@ describe('rows of hers that also name somebody else', () => {
   it('a decision about deleting such rows does not silence it', async () => {
     await sql(url, ORDERS);
     const { r } = await copy(
-      "tables: { orders: { owner: [user_id], sharedRows: { action: delete, reason: 'x' } } }\n",
+      `tables: { orders: { owner: [user_id], ${KEEP}, sharedRows: { action: delete, reason: 'x' } } }\n`,
     );
+    const open = await engine(
+      "tables: { orders: { owner: [user_id], sharedRows: { action: delete, reason: 'x' } } }\n",
+    ).export('1', { dryRun: true });
+    expect(open.decisions?.map((d) => d.kind)).toEqual(['copy']);
     expect(r.alsoOthers?.map((a) => a.table)).toEqual(['items', 'orders']);
   });
 
@@ -216,15 +235,18 @@ describe('rows that may be hers and are not in the copy are named (generator F01
        INSERT INTO parcels VALUES (1, 1, 1, 'of anna'), (2, NULL, 1, 'of nobody'), (3, NULL, 2, 'other order'), (4, 2, 1, 'of bartek');
        INSERT INTO marks VALUES (1, 2, 'below nobody'), (2, 4, 'below bartek');`,
     );
-    const { r, text } = await copy();
+    expect((await engine().export('1', { dryRun: true })).decisions).toEqual([
+      expect.objectContaining({ table: 'parcels', column: 'user_id', rows: 1, why: 'nobody' }),
+    ]);
+    const { r, text } = await copy(
+      'tables: { parcels: { copyRows: [{ column: user_id, action: leave_out, reason: x }] } }\n',
+    );
     expect(text).not.toContain('of nobody');
-    expect(r.uncovered).toContainEqual({
-      table: 'parcels',
-      reason: 'looks_linked',
-      columns: ['user_id'],
-      rows: 1,
-    });
-    expect(r.uncovered?.filter((u) => u.table === 'marks').map((u) => u.rows)).toEqual([1]);
+    // With the mark below it; the mark below the parcel of Bartek is nobody's business here.
+    expect(r.leftOut).toEqual([
+      { table: 'marks', rows: 1, columns: [] },
+      { table: 'parcels', rows: 1, columns: ['user_id'] },
+    ]);
   });
 
   it('a column without a foreign key beside a key that does not say whose the row is', async () => {

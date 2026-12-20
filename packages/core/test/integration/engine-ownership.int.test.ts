@@ -260,7 +260,7 @@ describe('exactly the rows of the plan', () => {
 
   it('a trigger that deletes others in a planned table ends in a rollback (A03)', async () => {
     await sql(url, ORDERS + trigger(`DELETE FROM orders WHERE status = 'nowe'; RETURN OLD;`));
-    const accepted = `retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:orders', reference: x, approvedBy: IOD, approvedOn: '2026-01-01' }\n`;
+    const accepted = `retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:orders', reference: x, approvedBy: właściciel sklepu, approvedOn: '2026-01-01' }\n`;
     for (const yaml of ['', accepted])
       await expect(run(yaml)).rejects.toEqual(stopped('unplanned_change'));
     expect(await ids('orders')).toEqual([10, 20, 21]);
@@ -452,7 +452,7 @@ describe('places nobody connected with the person', () => {
     CREATE TABLE wiadomosci (id int PRIMARY KEY, user_id int, tresc text);
     CREATE TABLE zdjecia (id int PRIMARY KEY, owner_type text, owner_id int, plik text);
     CREATE TABLE waluty (id int PRIMARY KEY, kod text);
-    CREATE SCHEMA crm; CREATE TABLE crm.users (id int PRIMARY KEY, pesel text); CREATE TABLE crm.stawki (id int, stawka numeric);
+    CREATE SCHEMA crm; CREATE TABLE crm.users (id int PRIMARY KEY, pesel text); INSERT INTO crm.users VALUES (7, '0'); CREATE TABLE crm.stawki (id int, stawka numeric);
     INSERT INTO wiadomosci VALUES (7, 1, 'x'), (8, 2, 'y'); INSERT INTO zdjecia VALUES (1, 'User', 1, 'x');`;
 
   it('are named, also in another schema, and keep the request open (A07, A08)', async () => {
@@ -577,8 +577,26 @@ describe('the copy for one person (A19)', () => {
   it('never holds rows of others, and says how many it left out', async () => {
     await sql(url, BOTH);
     const file = join(dir, 'copy.zip');
+    // Rows of hers that name the other side are a decision of the controller, once for each column.
+    const owner = 'owner: [od_id, do_id]';
+    const asked = await engine(
+      `tables: { orders: { owner: user_id }, wiadomosci: { ${owner} } }\n`,
+    ).export('1', { dryRun: true });
+    expect(asked.decisions).toEqual([
+      { kind: 'copy', table: 'orders', column: 'obsluguje_id', rows: 1, why: 'names_other' },
+      {
+        kind: 'copy',
+        table: 'wiadomosci',
+        column: 'od_id',
+        rows: 1,
+        why: 'names_other',
+        below: [{ table: 'zalaczniki', rows: 1 }],
+      },
+    ]);
+    const rows = (column: string, action: string): string =>
+      `copyRows: [{ column: ${column}, action: ${action}, reason: x }]`;
     const r = await engine(
-      'tables: { orders: { owner: user_id }, wiadomosci: { owner: [od_id, do_id] } }\n',
+      `tables: { orders: { owner: user_id, ${rows('obsluguje_id', 'keep')} }, wiadomosci: { ${owner}, ${rows('od_id', 'leave_out')} } }\n`,
     ).export('1', { outFile: file });
     const text = Object.values(unzipSync(readFileSync(file)))
       .map((f) => strFromU8(f))
@@ -586,6 +604,9 @@ describe('the copy for one person (A19)', () => {
     for (const hers of ['hers', 'note of a', 'photo of a']) expect(text).toContain(hers);
     for (const other of ['stranger', 'secret of b', 'photo of b'])
       expect(text).not.toContain(other);
-    expect(r.uncovered).toContainEqual({ table: 'wiadomosci', reason: 'shared_rows', rows: 1 });
+    expect(r.leftOut).toEqual([
+      { table: 'wiadomosci', rows: 1, columns: ['od_id'] },
+      { table: 'zalaczniki', rows: 1, columns: [] },
+    ]);
   });
 });

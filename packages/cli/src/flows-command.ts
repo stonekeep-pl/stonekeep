@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { speaking } from './hint.js';
 import {
+  CONFIG_FILENAME,
   DECISIONS_FILENAME,
   StonekeepError,
   analyseFlows,
@@ -44,6 +46,8 @@ export interface FlowsFlags {
   owner?: string | undefined;
   reason?: string | undefined;
   until?: string | undefined;
+  /** Write the section `flows`, with the recipients that the code names, as a proposal. */
+  init?: boolean | undefined;
   /** `1`: the analysis of Stonekeep 0.9, inside one function. */
   engine?: string | undefined;
 }
@@ -55,7 +59,10 @@ type Loaded = ReturnType<typeof loadConfig>;
  * and never run. Findings do not change the exit code: 2 means that the result is not complete, and
  * 1 is given only with `--fail-on-new`, when there is a new path without a decision.
  */
-export async function runFlowsCommand(path: string, flags: FlowsFlags, io: Io): Promise<number> {
+export const runFlowsCommand = (path: string, flags: FlowsFlags, raw: Io): Promise<number> =>
+  speakingLater(raw, (io) => flows(path, flags, io));
+
+async function flows(path: string, flags: FlowsFlags, io: Io): Promise<number> {
   const format = flags.format ?? 'text';
   if (!['text', 'json', 'sarif', 'klient'].includes(format))
     throw new StonekeepError('CONFIG', 'unknown --format (expected text, json, sarif or klient)');
@@ -66,11 +73,17 @@ export async function runFlowsCommand(path: string, flags: FlowsFlags, io: Io): 
   if (flags.failOnNew === true && flags.base === undefined)
     throw new StonekeepError('CONFIG', '--fail-on-new needs --base <folder or git ref>');
 
-  const config = loadConfig(path, { configPath: flags.config, datamapPath: flags.datamap });
+  const load = (): Loaded =>
+    loadConfig(path, { configPath: flags.config, datamapPath: flags.datamap });
+  let config = load();
+  if (flags.init === true) {
+    await begin(config, flags, io);
+    config = load();
+  }
   if (config.flows === undefined)
     throw new StonekeepError(
       'CONFIG',
-      'stonekeep flows needs the section "flows" in stonekeep.config.json; `"flows": {}` is enough to begin with',
+      `Projekt nie ma jeszcze sekcji "flows" w ${CONFIG_FILENAME}, więc kodu nikt nie czytał. Jedno polecenie ją zaproponuje, zapisze i pokaże wynik: stonekeep flows --init`,
     );
   if (flags.engine === '1') return runFirstEngine(config, format, io);
 
@@ -127,6 +140,80 @@ export async function runFlowsCommand(path: string, flags: FlowsFlags, io: Io): 
     if (fresh.some((id) => open.has(id))) return 1;
   }
   return 0;
+}
+
+/** The same as `speaking`, for a command that has to wait. Says in Polish which package is missing. */
+async function speakingLater(raw: Io, run: (io: Io) => Promise<number>): Promise<number> {
+  try {
+    return await speaking(raw, run);
+  } catch (error) {
+    if (!(error instanceof StonekeepError)) throw error;
+    const message = /optional package "typescript"/.test(error.message)
+      ? 'Do czytania kodu TypeScript i JavaScript potrzebny jest pakiet typescript w wersji 5, a nie ma go obok Stonekeep. Zainstaluj go w projekcie: npm install --save-dev typescript@5. Niczego nie zapisano.'
+      : error.message;
+    return speaking(raw, () => {
+      throw new StonekeepError(error.code, message, { cause: error });
+    });
+  }
+}
+
+/** `KURIER_API_URL` -> `kurier`: a first name, which a person corrects. */
+const firstName = (constant: string): string =>
+  (constant.split('.').pop() ?? constant)
+    .replace(/(?:_?(?:BASE|API|URL|URI|HOST|ENDPOINT|ADDRESS|ADRES))+$/i, '')
+    .replace(/_+/g, ' ')
+    .trim()
+    .toLowerCase() || constant;
+
+/**
+ * `--init`: the section `flows` from what the code shows. An address that has a name in the code and no
+ * owner in the config becomes a recipient "outside the company", the careful guess. The analysis comes
+ * first: when it cannot run, nothing is written.
+ */
+async function begin(config: Loaded, flags: FlowsFlags, io: Io): Promise<void> {
+  const section = config.flows ?? {};
+  const named = { ...(section.targets ?? {}), ...(section.http?.targets ?? {}) };
+  if (Object.keys(named).length > 0)
+    throw new StonekeepError(
+      'CONFIG',
+      `Sekcja "flows" w ${CONFIG_FILENAME} ma już odbiorców, więc niczego nie zmieniono. Nowych dopisz w "targets"; wynik pokaże: stonekeep flows`,
+    );
+  const report = await analysePaths({
+    root: config.root,
+    config: section,
+    ...mapOf(config, flags.datamap !== undefined),
+    ruleSet: config.ruleSet,
+    overrides: config.overrides,
+    exclude: config.exclude,
+  });
+  const found = new Map(
+    report.findings
+      .filter((f) => f.sink.recipient.kind === 'unnamed')
+      .map((f) => [f.sink.recipient.name, f.sink.location.file] as const),
+  );
+  const targets = Object.fromEntries(
+    [...found.keys()]
+      .sort()
+      .map((name) => [name, { name: firstName(name), kind: 'external_service' as const }]),
+  );
+  const file = flags.config ?? join(config.root, CONFIG_FILENAME);
+  const raw = existsSync(file)
+    ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>)
+    : {};
+  raw['flows'] = { ...section, ...(found.size > 0 ? { targets } : {}) };
+  writeFileSync(file, `${JSON.stringify(raw, null, 2)}\n`);
+  io.stdout(
+    found.size === 0
+      ? `Zapisano sekcję "flows" w ${CONFIG_FILENAME}. Kod nie wysyła danych osobowych pod adres, który ma w nim nazwę.\n\n`
+      : `Zapisano sekcję "flows" w ${CONFIG_FILENAME}. To propozycja, potwierdź ją: popraw nazwy odbiorców i rodzaj ("kind": own_service, external_service, ai_service albo analytics).\n` +
+          Object.entries(targets)
+            .map(
+              ([constant, t]) =>
+                `  ${constant} -> „${t.name}”, firma zewnętrzna?  ${found.get(constant) ?? ''}\n`,
+            )
+            .join('') +
+          '\n',
+  );
 }
 
 async function runFirstEngine(config: Loaded, format: string, io: Io): Promise<number> {

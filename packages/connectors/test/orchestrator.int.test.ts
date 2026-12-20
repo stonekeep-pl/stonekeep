@@ -101,7 +101,9 @@ beforeEach(async () => {
 const unreachable = (): Promise<unknown> =>
   sql(
     url,
-    'CREATE SCHEMA crm; CREATE TABLE crm.n (user_id int REFERENCES public.users (id)); INSERT INTO crm.n VALUES (1)',
+    `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN RAISE EXCEPTION 'no' USING ERRCODE = 'foreign_key_violation'; END $$;
+     CREATE TRIGGER refuse BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION refuse();`,
   );
 
 describe('deletion orchestrator: Postgres + Stripe + Auth0', () => {
@@ -196,6 +198,22 @@ describe('deletion orchestrator: Postgres + Stripe + Auth0', () => {
     expect(await aliceExists()).toBe(true);
     expect(report.connectors.slice(1).map((c) => c.status)).toEqual(['skipped', 'skipped']);
     expect(auth0.users.has('auth0|alice0001')).toBe(true);
+    expect(stripe.requests.filter((r) => r.method !== 'GET')).toEqual([]);
+  });
+
+  it('a key from another schema stops the run before the first step and the first service', async () => {
+    await sql(
+      url,
+      'CREATE SCHEMA crm; CREATE TABLE crm.n (user_id int REFERENCES public.users (id)); INSERT INTO crm.n VALUES (1)',
+    );
+    const report = await run();
+    expect(report.status).toBe('failed');
+    expect(report.connectors[0]).toMatchObject({
+      status: 'failed',
+      error: { code: 'scope_refused' },
+    });
+    expect(await aliceExists()).toBe(true);
+    expect(auth0.requests.filter((r) => r.method !== 'GET' && r.method !== 'POST')).toEqual([]);
     expect(stripe.requests.filter((r) => r.method !== 'GET')).toEqual([]);
   });
 

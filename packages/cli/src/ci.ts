@@ -1,7 +1,7 @@
 /** Which project of a repository does its CI check? Read from the text of the workflow files. */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { StonekeepError } from '@stonekeep/core';
+import { StonekeepError, VERSION } from '@stonekeep/core/scan';
 
 export type CiLang = 'pl' | 'en';
 
@@ -77,13 +77,21 @@ function argument(path: string): string {
   return /^[\w./@-]+$/.test(safe) ? safe : `'${safe.replace(/'/g, `'\\''`)}'`;
 }
 
-/** `npx ... check path` as a YAML value: a block when the path needs quotes. */
-function commandYaml(path: string, indent: string): string {
-  if (path === '') return 'npx --yes @stonekeep/cli check';
-  const word = argument(path);
-  const command = `npx --yes @stonekeep/cli check ${word}`;
-  return word.startsWith("'") ? `|\n${indent}${command}` : command;
+/** One version for the whole team: a new one is a change of this file, which somebody decides about. */
+const CLI = `@stonekeep/cli@${VERSION}`;
+/** `pr` reads TypeScript with the compiler of TypeScript, which Stonekeep does not bring along. */
+const WITH_TYPESCRIPT = `npx --yes -p ${CLI} -p typescript@5 stonekeep`;
+
+/** A command as a YAML value: a block when the path needs quotes. */
+function commandYaml(command: string, path: string, indent: string, options = ''): string {
+  const word = path === '' ? '' : ` ${argument(path)}`;
+  const line = `${command}${word}${options}`;
+  return word.startsWith(" '") ? `|\n${indent}${line}` : line;
 }
+
+/** Written by an older `init`: it takes whatever version is the newest, or does not judge the change. */
+export const isOldWorkflow = (text: string): boolean =>
+  /@stonekeep\/cli(?!@)/.test(text) || !/stonekeep\s+pr\s/.test(text);
 
 const slug = (path: string): string =>
   path
@@ -112,19 +120,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # ${lang === 'pl' ? 'pr porównuje z gałęzią docelową' : 'pr compares with the target branch'}
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - run: ${commandYaml(projectPath, '          ')}
+          node-version: 22
+      - run: ${commandYaml(`npx --yes ${CLI} check`, projectPath, '          ')}
+      - if: github.event_name == 'pull_request'
+        run: ${commandYaml(`${WITH_TYPESCRIPT} pr`, projectPath, '          ', ' --base "origin/$GITHUB_BASE_REF" --format github')}
 `;
 }
 
 /** `existing`: the text of `.gitlab-ci.yml`, where a job of another project may hold the name. */
 export function gitlabJob(projectPath: string, existing = ''): string {
   return `stonekeep${/^stonekeep:/m.test(existing) ? `-${slug(projectPath)}` : ''}:
-  image: node:20
+  image: node:22
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0
   script:
-    - ${commandYaml(projectPath, '      ')}
+    - ${commandYaml(`npx --yes ${CLI} check`, projectPath, '      ')}
+    - ${commandYaml(`${WITH_TYPESCRIPT} pr`, projectPath, '      ', ' --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --zapisz gitlab=gl-code-quality.json')}
+  artifacts:
+    when: always
+    reports:
+      codequality: gl-code-quality.json
 `;
 }
 
@@ -134,7 +155,7 @@ export type WorkflowPlan =
   /** The file is the beginning of what `init` writes: a stopped run left it. */
   | { kind: 'repair'; file: string; content: string }
   /** A workflow checks this project already. `content`: what `--force` may replace it with. */
-  | { kind: 'covered'; file: string; content?: string }
+  | { kind: 'covered'; file: string; content?: string; old?: boolean }
   /** A workflow runs Stonekeep, but for which folder is not in its text. */
   | { kind: 'unclear'; file: string }
   /** `stonekeep.yml` exists and does not run the check. Somebody may have wanted that. */
@@ -170,7 +191,7 @@ export function planWorkflow(repo: string, projectPath: string, lang: CiLang): W
     return {
       kind: 'covered',
       file: join(dir, name),
-      ...(ours ? { content: expected(name) } : {}),
+      ...(ours ? { content: expected(name), old: isOldWorkflow(text) } : {}),
     };
   }
   const unclear = [...texts].find(([, text]) => checkedPaths(text).includes(undefined));

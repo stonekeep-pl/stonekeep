@@ -87,11 +87,13 @@ The `HttpClient` handles retries and error hygiene.
 
 One id leads to one record. The same person often has more, so each connector looks for them:
 
-| Provider  | Looked for                                                                                       | Cannot be looked for                    |
-| --------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| Stripe    | other customers with the same e-mail, subscriptions, payments, invoices, saved cards and tax ids | payments of guests (no customer object) |
-| Auth0     | other accounts with the same e-mail, e.g. a Google login                                         | an account without an e-mail            |
-| Mailchimp | the same address in audiences that are not in the config                                         | reports of campaigns, shop data         |
+| Provider    | Looked for                                                                                       | Cannot be looked for                    |
+| ----------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| Stripe      | other customers with the same e-mail, subscriptions, payments, invoices, saved cards and tax ids | payments of guests (no customer object) |
+| Auth0       | other accounts with the same e-mail, e.g. a Google login                                         | an account without an e-mail            |
+| Mailchimp   | the same address in audiences that are not in the config                                         | reports of campaigns, shop data         |
+| GetResponse | the same address on lists that are not in the config                                             | contacts removed in the last 60 days    |
+| Fakturownia | other client cards with the same e-mail                                                          | invoices without a card of this person  |
 
 - **Other records are named and left alone.** The address may be shared, so the request stays open until a
   person has looked. Records that belong to the same person can be included in the run:
@@ -133,7 +135,8 @@ compares. Any difference stops the run with exit code 5 and is named:
 - the database or server, its structure, keys, triggers (with their bodies) and rights,
 - the connector config, the data map and the rules, the decision of the retention rules,
 - the rows of the person by table and action,
-- the provider accounts, the person and the ids used at the providers, the mode and the options.
+- the provider accounts, the records there that would be changed and what happens to them, the person and the ids used
+  at the providers, the mode and the options.
 
 `--plan report.json`, the file the dry run wrote with `-o`, also names the table and the numbers. The code
 is valid for 72 hours. It holds no personal data. It binds a run to a plan; it is **not a signature** and
@@ -153,19 +156,84 @@ This is still a plan nobody looked at. Put a person between the two lines when y
 
 A 404 from somebody else's account looks like "the person is not there". So every key is asked whose it is:
 
-| Provider   | Asked                                            | Account                                  |
-| ---------- | ------------------------------------------------ | ---------------------------------------- |
-| Stripe     | `GET /v1/account`                                | `acct_…` and the mode (`/test`, `/live`) |
-| Mailchimp  | `GET /3.0/?fields=account_id,account_name`       | `account_id`                             |
-| Auth0      | the tenant answers on its own domain             | the domain                               |
-| PayU       | a login works for one point of sale              | environment and a mark of the POS number |
-| Przelewy24 | nothing is searched there, so nothing is claimed | —                                        |
+| Provider    | Asked                                            | Account                                  |
+| ----------- | ------------------------------------------------ | ---------------------------------------- |
+| Stripe      | `GET /v1/account`                                | `acct_…` and the mode (`/test`, `/live`) |
+| Mailchimp   | `GET /3.0/?fields=account_id,account_name`       | `account_id`                             |
+| Auth0       | the tenant answers on its own domain             | the domain                               |
+| PayU        | a login works for one point of sale              | environment and a mark of the POS number |
+| Przelewy24  | nothing is searched there, so nothing is claimed | —                                        |
+| GetResponse | `GET /v3/accounts?fields=accountId,companyName`  | `accountId`                              |
+| Fakturownia | the account answers on its own domain            | `<domain>.fakturownia.pl`                |
 
 Accept each account once: answer in the terminal, or `--accept-account stripe=acct_123/live`. The ids are
 kept in `stonekeep.accounts.json` next to the config; commit it. Another account than the accepted one
 stops the run. While an account is not accepted, or the provider does not say whose key it is (a
 restricted Stripe key may lack that right), the request stays open: "check that this key belongs to your
 account". The name of the account is shown in a terminal only, never in a report or a CI log.
+
+### Whose record is it?
+
+The same address is never proof by itself: a mailbox is shared, inherited or mistyped, and what is deleted at a
+service is gone for somebody else. Stripe, Auth0, Mailchimp, GetResponse and Fakturownia follow one rule:
+
+> Without a link by number in your database (`customerId`, `userId`, `externalId`) or a number named in this case, only
+> the same full name proves whose a record is, and only when nothing contradicts and it is the only record. A phone
+> alone never proves, it can only contradict: the address and the phone are exactly what a household shares.
+
+More than one record with the address is a question, also when each has her name, and also when the other one was there
+only earlier. The same name means the same
+words in any order; capitals, Polish marks and the titles Pan, Pani, Mr, Mrs, Ms, dr and inż. do not count. One word
+more or less is another name ("Alice i Bob Liddell"), and an address in the field of the name is no name.
+
+Map the column with the first name and the surname, otherwise every record is asked about. A first name alone proves
+nothing. The phone is optional. Both are only compared and never lead to a record:
+
+```yaml
+identity:
+  email: { column: email }
+  name: { column: full_name }
+  phone: { column: phone }
+```
+
+With two columns write `firstName: { column: first_name }` and `lastName: { column: last_name }` instead of `name`. When both are
+set and say different things, `name` counts, and the dry run says so.
+
+How often it asks: in a made-up shop, 9 of 20 deletions asked with `name` or both its parts, and all 20 without. The mix
+of records was invented, so your shop will differ.
+
+Otherwise the run stops before any change. Look the record up and answer with its number:
+`--saas-identity-env getresponse.contactIds=VAR` for hers, `getresponse.notContactIds=VAR` for somebody else's, also
+when you do not know. The fields for the other services: `clientIds` / `notClientIds` (Fakturownia),
+`otherCustomerIds` / `notCustomerIds` (Stripe), `otherUserIds` / `notUserIds` (Auth0), `listIds` / `notListIds`
+(Mailchimp, the ids of the audiences). When all records that were found are hers, write the word `wszystkie` instead of
+the numbers. It covers exactly the records with her full name and nothing against it, and it never reaches a record that
+somebody called not hers. A record without a name, with the address as its name, with another or an incomplete name
+stays a question: give its number, also beside the word (`wszystkie,12345`), or say that it is not hers. Two ways to
+sign in at Auth0 often are of both kinds.
+
+The dry run says for each record why it is taken for hers: the number is in your database, a person named it in this
+case, or only the address and the full name fit. In the last case it may be somebody of the same name: look before you
+approve. The code of the plan covers these records and what happens to them. A record that appears, changes or takes the
+place of another one after the plan stops the run before the first change, and one that comes during the run stops that
+service.
+
+The answers are kept in `stonekeep.contacts.json` next to the config. Commit it: it protects other people also when
+the database comes back from a backup.
+
+- **What the file holds:** keyed marks, no id, no address and no name. Whoever reads it sees how many answers there are,
+  for which service, on which day, and which of them are about the same person.
+- **What protects it:** the key is made from the password of the database with scrypt (128 MB for every guess) and a
+  random salt. That makes guessing slow, not impossible. A short or common password stays weak: whoever guesses it can
+  test which numbers of persons and records are in the file. Use a long random password, as for the database itself.
+- **A wrong "not hers"** is taken back by naming the record as hers, e.g. `getresponse.contactIds=VAR`.
+- **After a change of the database password** nobody can read the old answers, and Stonekeep asks about every record
+  found by the address. Give the number of her record; that always works, and "not hers" for another one is not enough.
+  To start over, delete the file in a commit of its own. Then only the rule above and the plan protect other people.
+- **The limit without this file:** when her own record is gone and the only one left belongs to somebody of the same
+  name, nothing but this file knows that. Without it that record is taken for hers. The dry run says then that only the
+  address and the name fit. That is why the file must not be deleted without a reason.
+- **Another account at the service:** earlier answers do not count there. Stonekeep says so and asks again.
 
 ### The four phases
 
@@ -250,6 +318,10 @@ const hubspotPlugin: SaasPlugin<HubspotConfig> = {
 createDefaultRegistry().register(hubspotPlugin);
 ```
 
+Add `export(identity)` when the provider can give the person's data out; `stonekeep export --with-providers` calls it.
+It only reads, returns no record that may belong to somebody else (`undecided`), and names what is missing.
+Every resource with an implemented `manual` operation declares `stepsPl`, the instruction for the person who does it.
+
 Add `account()` when the provider can say whose key it is. Without it nothing the connector reports
 closes a request by itself. Add `precheck(identity)` when something has to be settled before anything is
 changed; it only reads, and a real run stops with the Polish message it returns.
@@ -272,13 +344,15 @@ endpoints. It covers:
 - Running in parallel against the real Postgres engine.
 - Partial failures in both directions: Stripe failing while Postgres succeeds, and the reverse.
 
-## Polskie i popularne usługi: PayU, Przelewy24, Mailchimp
+## Polskie i popularne usługi: PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia
 
-| Typ          | Co robi przy usunięciu                                                                                            | Czego nie rusza                                                                     |
-| ------------ | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `payu`       | usuwa zapisane tokeny kart klienta (`DELETE /api/v2_1/tokens/{token}`); potrzebuje e-maila i `extCustomerId`      | zamówienia i płatności (księgowość); tokenów BLIK PayU nie pozwala usunąć przez API |
-| `przelewy24` | sprawdza dostęp (`/api/v1/testAccess`) i oznacza krok jako ręczny: Przelewy24 nie udostępnia API do usuwania osób | transakcje (księgowość)                                                             |
-| `mailchimp`  | trwale usuwa subskrybenta z wybranych audience (`delete-permanent`)                                               | nic więcej nie jest przechowywane po stronie Stonekeep                              |
+| Typ           | Co robi przy usunięciu                                                                                                                                       | Czego nie rusza                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `payu`        | usuwa zapisane tokeny kart klienta (`DELETE /api/v2_1/tokens/{token}`); potrzebuje e-maila i `extCustomerId`                                                 | zamówienia i płatności (księgowość); tokenów BLIK PayU nie pozwala usunąć przez API |
+| `przelewy24`  | sprawdza dostęp (`/api/v1/testAccess`) i oznacza krok jako ręczny: Przelewy24 nie udostępnia API do usuwania osób                                            | transakcje (księgowość)                                                             |
+| `mailchimp`   | trwale usuwa subskrybenta z wybranych audience (`delete-permanent`)                                                                                          | nic więcej nie jest przechowywane po stronie Stonekeep                              |
+| `getresponse` | usuwa kontakt z wybranych list (`DELETE /contacts/{id}`) i odczytuje wynik; gdy imię się nie zgadza albo pod adresem jest lub był ktoś jeszcze, staje i pyta | kontaktu na innych listach; kopii, którą GetResponse trzyma do 60 dni               |
+| `fakturownia` | usuwa kartę klienta bez faktur; z karty z fakturami czyści dane kontaktowe i odczytuje wynik                                                                 | faktur: nigdy ich nie zmienia, nie anuluje i nie usuwa                              |
 
 Przykład (`stonekeep.connector.yaml`):
 
@@ -300,6 +374,23 @@ saas:
     listIds: ['a1b2c3d4e5']
     identity:
       email: { column: email }
+  - type: getresponse
+    apiKey: env:GETRESPONSE_API_KEY
+    campaignIds: ['aB3x', 'kL9z'] # listy, na których wolno usuwać
+    identity:
+      email: { column: email }
+      name: { column: full_name } # do porównania; bez tego Stonekeep pyta o każdy kontakt
+  - type: fakturownia
+    domain: moj-sklep # z adresu moj-sklep.fakturownia.pl
+    apiToken: env:FAKTUROWNIA_API_TOKEN
+    identity:
+      externalId: { column: id } # numer klienta w polu external_id, jeśli sklep go wysyła
+      email: { column: email }
 ```
 
-Stan weryfikacji: te trzy wtyczki zostały napisane na podstawie publicznej dokumentacji dostawców, ale nie były uruchamiane na prawdziwych kontach (brak kluczy). Najpierw użyj trybu próbnego (`dry run`) i środowiska sandbox. Konektor MySQL nie istnieje: silnik usuwania działa dziś na PostgreSQL.
+Gdy Stonekeep nie wie, który wpis należy do osoby, podaj jego numer przez zmienną środowiskową:
+`--saas-identity-env getresponse.contactIds=KONTAKT` albo `fakturownia.clientIds=KARTA`. Gdy wpis należy do kogoś
+innego albo nie wiadomo do kogo: `getresponse.notContactIds=KONTAKT`. Tę odpowiedź Stonekeep zapamięta w pliku
+`stonekeep.contacts.json`; zatwierdź go w repozytorium.
+
+Stan weryfikacji: te pięć wtyczek zostało napisanych na podstawie publicznej dokumentacji dostawców, ale nie były uruchamiane na prawdziwych kontach (brak kluczy). Najpierw użyj trybu próbnego (`dry run`) i środowiska sandbox. Konektor MySQL nie istnieje: silnik usuwania działa dziś na PostgreSQL.

@@ -22,7 +22,9 @@ import {
 } from './coverage.js';
 import { HttpError, type WriteOutcome } from './http.js';
 import type { PostErasureStep } from './ledger-step.js';
-import { comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
+import { asAgreed, comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
+import { ALL_HERS, EndlessListError, idList, namesDisagree } from './plugins/shared.js';
+import { historyOf, type KnownRecord, type PickedRecords, type RecordAnswer } from './records.js';
 import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from './types.js';
 
 /** What the orchestrator needs from the database side (PostgresConnector satisfies it). */
@@ -34,6 +36,8 @@ export interface DatabaseConnector {
   delete(subject: string, mode: DeleteMode, options: DeleteOptions): Promise<DeleteResult>;
   /** Needed to finish an erasure that an earlier run could not record. */
   checkErasure?(subject: string, transactionId: string): Promise<ErasureCheck>;
+  /** Asked once before `finishCode`, whose key depends on the server. Never fails. */
+  identify?(): Promise<void>;
   /** Keyed code for a later run, used when no post-erasure step makes one. */
   finishCode?(subject: string, context: string): string | undefined;
   /** The key as the database writes it, so that one person has one form everywhere. */
@@ -77,6 +81,10 @@ export interface StoppedRun {
     | 'decision_needed'
     /** The clocks of this computer and of the database are days apart. */
     | 'clock_differs'
+    /** Somebody changed the tables of the database while the run was reading them. */
+    | 'schema_changed'
+    /** Rows of the plan were still there at the end, e.g. after a trigger that only marks them. */
+    | 'rows_stayed'
     /** Another person in the database has the same id at a provider, or the same e-mail. */
     | 'identity_shared'
     /** A provider cannot be changed as things are, e.g. because a subscription is running. */
@@ -96,6 +104,8 @@ export interface ConnectorReport {
   /** Postgres plan/result (identifiers and counts only). */
   database?: DeleteResult;
   steps?: SaasStep[];
+  /** Why records at the service were taken for hers, and what happens to them. */
+  records?: PickedRecords[];
   retained?: RetainedRecords[];
   note?: string;
   error?: ConnectorError;
@@ -198,6 +208,16 @@ export interface DeletionOptions {
   expectedPlan?: unknown;
   /** Account id per connector that a person accepted once. Another one stops the run. */
   acceptedAccounts?: Readonly<Record<string, string>>;
+  /**
+   * What people said earlier about records at the services, and where to keep what this run adds. `save`
+   * is called in a real run only, before anything is changed: when it throws, nothing is.
+   */
+  records?: {
+    known: readonly KnownRecord[];
+    /** Makes the marks in that list. Default: the key of the database. */
+    keyed?: (subject: string, context: string) => string | undefined;
+    save?: (added: readonly RecordAnswer[]) => void;
+  };
   /** Called for every connector, also in a dry run. */
   onAccount?: (account: ShownAccount) => void;
   /** Retention rules of the customer and facts about this person's records. */
@@ -213,6 +233,8 @@ export interface DeletionOptions {
 }
 
 /** Convert any failure into a report-safe shape (no response bodies, no values). */
+const ENDLESS_LIST = 'list_without_end';
+
 export function describeError(error: unknown): ConnectorError {
   if (error instanceof HttpError) {
     return {
@@ -227,6 +249,7 @@ export function describeError(error: unknown): ConnectorError {
   if (reason !== undefined) return { message: (error as StonekeepError).message, code: reason };
   if (error instanceof CommitUnknownError)
     return { message: error.message, code: 'commit_outcome_unknown' };
+  if (error instanceof EndlessListError) return { message: error.message, code: ENDLESS_LIST };
   if (error instanceof StonekeepError) return { message: error.message, code: error.code };
   const name = error instanceof Error ? error.name : typeof error;
   return { message: `Unexpected ${name}` };
@@ -241,6 +264,8 @@ const ENGINE_STOPS = [
   'retention_forbids',
   'decision_needed',
   'clock_differs',
+  'schema_changed',
+  'rows_stayed',
 ] as const;
 
 /**
@@ -262,40 +287,116 @@ const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'dwie tabele wskazują się nawzajem kluczami, które nie mogą być puste',
   inherited_table: 'tabela dziedzicząca po tabeli z planu ma wiersze tej osoby',
   shared_key: 'wiersze łączy z osobą wartość, którą ma też inna osoba, więc nie wiadomo, czyje są',
+  needed_outside:
+    'wiersze w innym schemacie wskazują wiersze z planu kluczem, który nie może być pusty; najpierw rozstrzygnij, co z nimi',
+  large_object_shared:
+    'duży obiekt (plik w bazie), który wskazuje wiersz tej osoby, wskazuje też wiersz, który zostaje, a działa tu wyzwalacz, który może go usunąć. Nadaj tym wierszom osobne obiekty',
+  no_replica_identity:
+    'tabela jest publikowana (replikacja logiczna) razem z usuwaniem, ale nie ma REPLICA IDENTITY, więc serwer odmówi usunięcia. Ustaw ją: ALTER TABLE ... REPLICA IDENTITY',
 };
 const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   organisation:
     'ludzie i firma, do której należą, wskazują się nawzajem (pracownicy i klienci wielu firm w jednej tabeli). Takiej bazy usuwanie jeszcze nie obsługuje, bo z kluczy nie widać, czyje są dane. Możesz wyczyścić dane osoby w jej wierszu: --mode anonymize',
-  partition_trigger:
-    'tabela podzielona na partycje ma wyzwalacze. Takiej bazy usuwanie jeszcze nie obsługuje, bo nie sprawdzono, czy widać wszystkie skutki',
   server_version: 'serwer PostgreSQL jest starszy niż wersja 13, dla której to napisano',
 };
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';
 
+/** All functions once, and one block that accepts them after a person has read them. */
+function unseenPl(found: readonly ScopeFinding[]): string {
+  const names = found.map((f) => f.function ?? f.table);
+  const ways = [...new Set(found.flatMap((f) => f.outside ?? []))];
+  const of = (state: ScopeFinding['accepted']): string[] =>
+    found.filter((f) => f.accepted === state).map((f) => f.function ?? f.table);
+  const [changed, unmarked] = [of('changed'), of('unmarked')];
+  const blind = found.filter((f) => f.blind).map((f) => f.function ?? f.table);
+  return (
+    `W tej bazie jest coś, co sięga poza transakcję (${ways.join(', ')}), a wycofanie tego nie cofnie. ` +
+    `Mogą z tego korzystać: ${names.join(', ')}. ` +
+    (changed.length > 0
+      ? `${changed.length === 1 ? 'Zmieniona' : 'Zmienione'} od akceptacji: ${changed.join(', ')}. Przeczytaj ${changed.length === 1 ? 'ją' : 'je'} jeszcze raz. `
+      : '') +
+    (unmarked.length > 0
+      ? `Bez znacznika treści w konfiguracji: ${unmarked.join(', ')}. Wpis z samą nazwą nie wystarcza, bo nie mówi, co wtedy przeczytano. `
+      : '') +
+    `Wyzwalacz, reguła, wartość domyślna albo indeks może je uruchomić przy każdej zmianie wiersza. ` +
+    // Only where the account is the one reason: no dblink, and no function with the rights of an administrator.
+    (ways.every((w) => w === 'COPY TO PROGRAM')
+      ? `Najprościej: połącz się kontem właściciela bazy bez uprawnień administratora. Wtedy ${names.length === 1 ? 'ta funkcja nie może' : 'te funkcje nie mogą'} wyjść poza transakcję i nie trzeba ${names.length === 1 ? 'jej' : 'ich'} zatwierdzać. Albo: osoba`
+      : 'Osoba') +
+    ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${found
+      .map((f) => f.accept ?? f.function ?? f.table)
+      .map(
+        (n) =>
+          `{ connector: postgres, resource: '${`trigger-function:${n}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`,
+      )
+      .join(', ')}].` +
+    (blind.length > 0
+      ? ` Co uruchamia ${blind.join(', ')}, tego nazwy w treści nie pokazują (EXECUTE albo biblioteka w C), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
+      : '')
+  );
+}
+
 /** One clause for each reason, with its tables. */
 function refusalsPl(findings: unknown): string[] {
   if (!Array.isArray(findings)) return [];
   const groups = new Map<string, Set<string>>();
+  const unseen = (findings as ScopeFinding[]).filter((f) => f.cause === 'unseen_function');
   for (const f of findings as ScopeFinding[]) {
+    if (f.cause === 'unseen_function') continue;
     const why =
       (f.why !== undefined ? UNSUPPORTED_PL[f.why] : undefined) ??
       REFUSED_PL[f.cause] ??
       CASCADE_PL;
-    groups.set(why, (groups.get(why) ?? new Set()).add(f.table));
+    groups.set(
+      why,
+      (groups.get(why) ?? new Set()).add(
+        f.publication === undefined ? f.table : `${f.table} (publikacja ${f.publication})`,
+      ),
+    );
   }
-  return [...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.`);
+  return [
+    ...[...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.`),
+    ...(unseen.length > 0 ? [unseenPl(unseen)] : []),
+  ];
+}
+
+/** The line that accepts columns a trigger fills from others. */
+const derivedLine = (columns: readonly string[]): string =>
+  `retentionApprovals: [${columns.map((c) => `{ connector: postgres, resource: '${`derived-column:${c}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')}]`;
+
+/** A row that stays changed beyond the plan: what, probably why, and what a person can do. */
+function changedPl(f: ScopeFinding): string[] {
+  if (f.columns === undefined) return [];
+  const where = `tabela ${f.table}, ${f.columns.length === 1 ? 'kolumna' : 'kolumny'} ${f.columns.join(', ')}`;
+  if (f.holds === true)
+    return [
+      `Zatwierdzona kolumna po tym przebiegu nadal zawiera dane tej osoby: ${where}. Wyzwalacz nie wylicza jej z wyczyszczonych danych, więc popraw go.`,
+    ];
+  if (f.by === 'other')
+    return [
+      `Ktoś zmienił w tym samym czasie wiersz, który zostaje: ${where}. Uruchom jeszcze raz.`,
+    ];
+  const trigger = f.trigger === undefined ? 'wyzwalacz' : `wyzwalacz ${f.trigger}`;
+  const rows =
+    f.rows === null ? '' : `, wierszy: ${f.rows}, w tym wierszy innych osób: ${f.others ?? 0}`;
+  return [
+    `W wierszach, które zostają, zmieniło się coś, czego plan nie zmienia: ${where}${rows}. Zapewne robi to ${trigger}${f.by === 'either' ? ' albo ktoś zmienił ten wiersz w tym samym czasie; uruchom jeszcze raz' : ''}. ` +
+      `Jeśli wyzwalacz tylko wylicza tę kolumnę z innych, osoba odpowiedzialna może to zatwierdzić${(f.others ?? 0) > 0 ? ' (dotyczy to też wierszy innych osób)' : ''}: ${derivedLine(f.columns.map((c) => `${f.table}.${c}`))}. W przeciwnym razie wyłącz go na czas usuwania.`,
+  ];
 }
 
 interface StopDetails {
   names?: readonly string[];
   /** What differs from the plan, or why the rules forbid the run. */
   why?: readonly string[];
+  /** Columns, as `table.column`, that a person may accept as filled by a trigger. */
+  accept?: readonly string[];
 }
 
 function stoppedRun(
   reason: StoppedRun['reason'],
-  { names = [], why = [] }: StopDetails = {},
+  { names = [], why = [], accept = [] }: StopDetails = {},
 ): StoppedRun {
   const list = names.join(', ');
   const messagePl = {
@@ -305,13 +406,18 @@ function stoppedRun(
     scope_refused: `${why.length > 0 ? why.join(' ') : `${list}: ${CASCADE_PL}.`} ${NOTHING_PL}`,
     decision_needed: `Ktoś musi najpierw rozstrzygnąć, czyje są wiersze albo czy wolno usunąć dokumenty: ${list}. ${NOTHING_PL} Pytania i gotowe odpowiedzi do konfiguracji pokazuje próba bez --apply.`,
     clock_differs: `Zegar tego komputera i zegar bazy różnią się o więcej niż dwa dni. ${NOTHING_PL} Od dat zależy, co wolno usunąć, więc najpierw ustaw właściwy czas.`,
+    schema_changed: `Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). ${NOTHING_PL} Poczekaj na koniec zmian i zrób nowy plan: uruchom próbę bez --apply.`,
+    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. ${why.length > 0 ? `Zapewne robi to wyzwalacz ${why.join(', ')}.` : 'Zapewne ktoś zmienił je w tym czasie.'} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. ${accept.length > 0 ? `Jeśli wyzwalacz tylko wylicza to z innych kolumn, osoba odpowiedzialna może to zatwierdzić: ${derivedLine(accept)}. W przeciwnym razie wyłącz go na czas usuwania.` : why.length > 0 ? 'Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.' : 'Uruchom próbę bez --apply i obejrzyj nowy plan.'}`,
     identity_shared: `Ten sam identyfikator ma w bazie też inna osoba: ${list}. ${NOTHING_PL} Usunięcie u dostawcy skasowałoby i jej dane. Rozdziel konta u dostawcy albo popraw identyfikator przy tej osobie w bazie.`,
     provider_not_ready: `Dostawca nie jest gotowy. ${NOTHING_PL} ${why.join(' ')}`,
-    unplanned_change: `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Wszystko wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
+    unplanned_change:
+      why.length > 0
+        ? `${why.join(' ')} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy.`
+        : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
     plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. Uruchom próbę bez --apply, obejrzyj nowy plan i użyj jego kodu.`,
     retention_forbids: `Reguły przechowywania nie pozwalają na to usunięcie${list === '' ? '' : `: ${list}`}. ${NOTHING_PL} ${why.join(' ')} Osoba odpowiedzialna może raz postanowić inaczej: --override-retention "powód i numer sprawy".`,
     account_changed: `Klucz otwiera inne konto dostawcy niż zaakceptowane: ${list}. ${NOTHING_PL} Sprawdź klucz. Jeśli konto zmieniono celowo, zaakceptuj nowe (--accept-account).`,
-    changes_not_counted: `Serwer nie liczy zmienionych wierszy (track_counts), więc nie widać zmian spoza planu. Wszystko wycofano i nie wywołano żadnego dostawcy. Włącz track_counts dla tej roli.`,
+    changes_not_counted: `Serwer nie liczy zmienionych wierszy (track_counts), więc nie widać zmian spoza planu. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Włącz track_counts dla tej roli.`,
   }[reason];
   return {
     reason,
@@ -331,6 +437,8 @@ const ABORTED_AT = {
   account_changed: 'account',
   decision_needed: 'decision',
   clock_differs: 'scope',
+  schema_changed: 'scope',
+  rows_stayed: 'scope',
   identity_shared: 'identity',
   provider_not_ready: 'provider',
 } as const;
@@ -434,7 +542,7 @@ async function checkFinishCode(options: DeletionOptions, code: string): Promise<
 }
 
 /** Says nothing to somebody who does not know the account, and lets two runs be compared. */
-const markOf = (type: string, id: string): string =>
+export const markOf = (type: string, id: string): string =>
   createHash('sha256')
     .update(JSON.stringify([type, id]))
     .digest('hex')
@@ -488,6 +596,29 @@ const sameIdentity = (field: string, known: string, typed: string): boolean =>
 /** Values written by `anonymizeExpression` in core. */
 const PLACEHOLDER = /^anon_[0-9a-f]+(@anonymized\.invalid)?$/;
 
+/** Every column that some connector needs of her row. */
+export const columnsFor = (
+  saas: readonly Pick<SaasConnector, 'identityColumns' | 'compareColumns'>[],
+): string[] => [
+  ...new Set(saas.flatMap((c) => Object.values({ ...c.compareColumns, ...c.identityColumns }))),
+];
+
+/** The ids of this person at one provider, as her row says, and what is only compared with a record. */
+export function identityFromRow(
+  c: Pick<SaasConnector, 'identityColumns' | 'compareColumns'>,
+  row: Readonly<Record<string, string | null>> | null,
+): SubjectIdentity {
+  const identity: SubjectIdentity = {};
+  for (const [field, column] of Object.entries({ ...c.compareColumns, ...c.identityColumns })) {
+    const value = row?.[column];
+    // After an earlier anonymisation the row holds a placeholder. Searching a provider for it
+    // would find nothing and look like proof that the person is not there.
+    if (value !== null && value !== undefined && value !== '' && !PLACEHOLDER.test(value))
+      identity[field] = value;
+  }
+  return identity;
+}
+
 async function timed<T>(
   fn: () => Promise<T>,
 ): Promise<{ ok: true; value: T; ms: number } | { ok: false; error: unknown; ms: number }> {
@@ -500,9 +631,14 @@ async function timed<T>(
   }
 }
 
-/** completed: nothing failed · failed: something failed and nothing succeeded · partial: a mix. */
+/**
+ * completed: nothing failed · failed: something failed and nothing succeeded · partial: a mix. A record
+ * that is still there after its deletion is a failure, also when the provider answered politely.
+ */
 function overallStatus(reports: readonly ConnectorReport[]): DeletionReport['status'] {
-  const failed = reports.some((r) => r.status === 'failed');
+  const failed = reports.some(
+    (r) => r.status === 'failed' || r.coverage?.some((c) => c.cause === 'still_there'),
+  );
   if (!failed) return 'completed';
   return reports.some((r) => r.status === 'succeeded') ? 'partial' : 'failed';
 }
@@ -522,6 +658,7 @@ function overallStatus(reports: readonly ConnectorReport[]): DeletionReport['sta
  * change outside the plan stop the run before any provider is called (`stopped`).
  */
 export async function runDeletion(given: DeletionOptions): Promise<DeletionReport> {
+  await given.database.identify?.();
   // An approval for a database table must never match a record of a SaaS connector.
   const reserved = given.saas.find((c) => RESERVED_CONNECTOR_NAMES.includes(c.name));
   if (reserved) throw new StonekeepError('CONFIG', `Connector name "${reserved.name}" is reserved`);
@@ -701,7 +838,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
 
   // 2. Identities (read-only, before the row can disappear).
   log({ type: 'phase', phase: 'identity' });
-  const columns = [...new Set(options.saas.flatMap((c) => Object.values(c.identityColumns)))];
+  const columns = columnsFor(options.saas);
   const lookup =
     columns.length > 0
       ? await timed(() => options.database.lookupSubject(options.subject, columns))
@@ -772,19 +909,15 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
   const differing: string[] = [];
   const notCompared: string[] = [];
   const identities = options.saas.map((c) => {
-    const identity: SubjectIdentity = {};
-    for (const [field, column] of Object.entries(c.identityColumns)) {
-      const value = row?.[column];
-      // After an earlier anonymisation the row holds a placeholder. Searching a provider for it
-      // would find nothing and look like proof that the person is not there.
-      if (value !== null && value !== undefined && value !== '' && !PLACEHOLDER.test(value))
-        identity[field] = value;
-    }
+    const identity = identityFromRow(c, row);
     for (const [field, typed] of Object.entries(options.identityOverrides?.[c.name] ?? {})) {
       const known = identity[field];
       if (typed === undefined || typed === '') continue;
-      if (known === undefined) notCompared.push(`${c.name}.${field}`);
-      else if (!sameIdentity(field, known, typed)) differing.push(`${c.name}.${field}`);
+      // "All of them" and "not hers" are answers: there is nothing in the database to compare them with.
+      if (known === undefined) {
+        const answer = /^not[A-Z]\w*Ids$/.test(field) || idList(typed).includes(ALL_HERS);
+        if (!answer) notCompared.push(`${c.name}.${field}`);
+      } else if (!sameIdentity(field, known, typed)) differing.push(`${c.name}.${field}`);
       identity[field] = typed;
     }
     return identity;
@@ -830,13 +963,32 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       { status: 'skipped', durationMs: 0, note: 'nie rozpoczęto', coverage: notStarted() },
     );
   }
+  const byDatabase = (of: string, context: string): string | undefined =>
+    options.database.finishCode?.(of, context);
+  const histories = options.saas.map((c, i) =>
+    historyOf(
+      options.records?.known ?? [],
+      {
+        connector: c.name,
+        // Without the account nobody knows which answers belong here.
+        system: accounts[i]?.state === 'unreadable' ? undefined : (accounts[i]?.mark ?? c.name),
+      },
+      options.subject,
+      options.records?.keyed ?? byDatabase,
+      byDatabase,
+    ),
+  );
   // Before the database: what a provider will refuse must not be found out after it.
   if (!dryRun) {
     const ready = await Promise.all(
       options.saas.map((c, i) =>
-        timed(async () => (await c.precheck?.(identities[i] ?? {})) ?? []),
+        timed(async () => (await c.precheck?.(identities[i] ?? {}, histories[i])) ?? []),
       ),
     );
+    for (const h of histories) h.settle();
+    // Also when the run stops here: the answers, and that there was a question, must not be lost.
+    const added = histories.flatMap((h) => h.notes());
+    if (added.length > 0) options.records?.save?.(added);
     const problems = ready.flatMap((r, i) => {
       const name = options.saas[i]?.name ?? '?';
       return r.ok
@@ -876,6 +1028,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       {
         facts,
         accounts: accounts.map((a) => ({ ...a, state: a.state as AccountState })),
+        records: histories.map((h) => h.planned()),
         person,
         mode: [
           options.mode,
@@ -889,6 +1042,8 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       dryRun || options.expectedPlan === undefined
         ? []
         : comparePlan(options.expectedPlan, plan, at);
+    if (!dryRun && options.expectedPlan !== undefined && differences.length === 0)
+      plan = asAgreed(options.expectedPlan, plan);
     return differences;
   };
   let verdict: RetentionVerdict | undefined;
@@ -992,6 +1147,27 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
               ...stoppedRun(engineStop, {
                 names: tables,
                 ...(engineStop === 'scope_refused' ? { why: refusalsPl(findings) } : {}),
+                ...(engineStop === 'unplanned_change'
+                  ? {
+                      why: (findings as ScopeFinding[]).flatMap(changedPl),
+                    }
+                  : {}),
+                ...(engineStop === 'rows_stayed'
+                  ? {
+                      why: (findings as ScopeFinding[]).flatMap((f) =>
+                        f.trigger === undefined
+                          ? []
+                          : [
+                              `${f.trigger} (tabela ${f.table}${f.columns === undefined ? '' : `, ${f.columns.length === 1 ? 'kolumna' : 'kolumny'} ${f.columns.join(', ')}`})`,
+                            ],
+                      ),
+                      accept: (findings as ScopeFinding[]).flatMap((f) =>
+                        f.trigger === undefined
+                          ? []
+                          : (f.columns ?? []).map((c) => `${f.table}.${c}`),
+                      ),
+                    }
+                  : {}),
               }),
               ...(tables.length > 0 ? { tables } : {}),
               ...(engineStop === 'decision_needed' ? { decisions: [...(decisions ?? [])] } : {}),
@@ -1013,9 +1189,9 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       error: { message, code: 'retention_forbids' },
     });
   }
-  if (db.ok && plan === undefined) {
-    // A dry run, or a run that finishes an earlier one and changes nothing in the database. With
-    // another `DatabaseConnector`, which did not ask, the change is made and can only be recorded.
+  if (db.ok && !dryRun && plan === undefined) {
+    // A run that finishes an earlier one and changes nothing in the database. With another
+    // `DatabaseConnector`, which did not ask, the change is made and can only be recorded.
     const differ = compare(db.value.plan);
     if (differ.length > 0 && db.value.subjectFound === false)
       return stop(
@@ -1029,11 +1205,18 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
   if (db.ok) log({ type: 'phase', phase: 'providers' });
   const callProvider = async (c: SaasConnector, i: number) => {
     log({ type: 'provider', connector: c.name, state: 'started' });
-    const r = await timed(() => c.erase(identities[i] ?? {}, options.mode, { dryRun }));
+    const r = await timed(() =>
+      c.erase(identities[i] ?? {}, options.mode, {
+        dryRun,
+        ...(histories[i] ? { known: histories[i] } : {}),
+      }),
+    );
     log({ type: 'provider', connector: c.name, state: 'finished' });
     return r;
   };
   const saas = db.ok ? await Promise.all(options.saas.map(callProvider)) : [];
+  // The plan also covers which records at the services would be changed, and only now they are known.
+  if (db.ok && dryRun) compare(db.value.plan);
 
   const reports: ConnectorReport[] = [
     db.ok
@@ -1056,6 +1239,13 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
   options.saas.forEach((c, i) => {
     const r = saas[i];
     if (!r) return;
+    // A number that a person typed is no number from the database, whatever the field is called.
+    const inRow = Object.keys(identityFromRow(c, row)).some(
+      (f) => f !== 'email' && Object.hasOwn(c.identityColumns, f),
+    );
+    const picked = (histories[i]?.picked() ?? []).map((p) =>
+      p.basis === 'linked' && !inRow ? { ...p, basis: 'named' as const } : p,
+    );
     reports.push(
       r.ok
         ? {
@@ -1064,6 +1254,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
             status: r.value.status,
             durationMs: r.ms,
             steps: r.value.steps,
+            ...(picked.length > 0 ? { records: picked } : {}),
             retained: r.value.retained,
             ...(r.value.note !== undefined ? { note: r.value.note } : {}),
             ...(r.value.coverage
@@ -1172,17 +1363,25 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         'Najpierw sprawdź u dostawcy, potem potwierdź wynik w pliku decyzji request-status albo uruchom ponownie.',
     );
   }
-  if (failedSaas.length > 0) {
+  const endless = reports.filter((r) => r.error?.code === ENDLESS_LIST).map((r) => r.connector);
+  if (endless.length > 0)
     hints.push(
-      `Uruchom ponownie, żeby powtórzyć: ${failedSaas.join(', ')}. Odpowiedź mogła zaginąć już po zmianie u dostawcy, ` +
-        'więc przed zamknięciem wniosku porównaj raport ze stanem u dostawcy.',
+      `Lista u dostawcy nie ma końca: ${endless.join(', ')}. To był tylko odczyt i niczego tam nie zmieniono, więc samo ponowne uruchomienie nie pomoże. ` +
+        'Sprawdź w panelu dostawcy, ile jest wpisów tej osoby, i zgłoś to dostawcy. Uruchom ponownie, gdy lista będzie się kończyć.',
     );
+  if (failedSaas.length > 0) {
+    const again = failedSaas.filter((n) => !endless.includes(n));
+    if (again.length > 0)
+      hints.push(
+        `Uruchom ponownie, żeby powtórzyć: ${again.join(', ')}. Odpowiedź mogła zaginąć już po zmianie u dostawcy, ` +
+          'więc przed zamknięciem wniosku porównaj raport ze stanem u dostawcy.',
+      );
     if (!dryRun && db.ok) {
       const ids =
         'Identyfikatory zewnętrzne podaj przez zmienną środowiskową ' +
         '(--saas-identity-env <system>.<pole>=<ZMIENNA>, np. stripe.customerId=STRIPE_ID)';
       if (options.mode !== 'delete')
-        hints.push(`Identyfikatory tej osoby są już w bazie zanonimizowane. ${ids}.`);
+        hints.push(`Identyfikatory tej osoby są już w bazie wyczyszczone. ${ids}.`);
       else
         hints.push(
           'Identyfikatorów tej osoby nie ma już w bazie. ' +
@@ -1193,6 +1392,11 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         );
     }
   }
+  const twoNames = options.saas.filter((_, i) => namesDisagree(identities[i] ?? {}));
+  if (twoNames.length > 0)
+    hints.push(
+      `Kolumna identity.name mówi przy tej osobie co innego niż identity.firstName i identity.lastName (${twoNames.map((c) => c.name).join(', ')}). Liczy się tylko identity.name. Sprawdź, która nazwa jest prawdziwa, i zostaw w konfiguracji jedną.`,
+    );
   if (notCompared.length > 0)
     hints.push(
       `Podanego identyfikatora ${notCompared.join(', ')} nie dało się porównać z bazą: nie ma go przy tej osobie. Upewnij się, czyj jest.`,

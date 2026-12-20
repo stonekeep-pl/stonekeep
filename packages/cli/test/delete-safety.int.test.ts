@@ -18,7 +18,7 @@ import { needsPlan, planned } from './planned.js';
 
 const APPROVAL = `
 retentionApprovals:
-  - { connector: postgres, resource: invoices, reference: 'ROPA: faktury', approvedBy: IOD, approvedOn: '2026-01-01' }
+  - { connector: postgres, resource: invoices, reference: 'ROPA: faktury', approvedBy: właściciel sklepu, approvedOn: '2026-01-01' }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-safety-'));
 const base = readFileSync(CONNECTOR_YAML, 'utf8').replace(

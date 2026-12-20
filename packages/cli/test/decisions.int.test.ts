@@ -31,7 +31,7 @@ beforeEach(async () => {
      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), obsluguje_id int REFERENCES klienci (id));
      CREATE TABLE faktury (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), numer text);
      CREATE TABLE koszyk (id int PRIMARY KEY, klient_id int, produkt text);
-     CREATE SCHEMA crm; CREATE TABLE crm.osoby (id int, pesel text);
+     CREATE SCHEMA crm; CREATE TABLE crm.osoby (id int, pesel text); INSERT INTO crm.osoby VALUES (7, '0');
      INSERT INTO klienci VALUES (1, 'a@example.test'), (2, 'b@example.test');
      INSERT INTO zamowienia VALUES (10, 1, NULL), (20, 2, 1);
      INSERT INTO faktury VALUES (100, 1, 'FV/1'); INSERT INTO koszyk VALUES (7, 1, 'x'), (8, 2, 'y');`,
@@ -200,9 +200,15 @@ it('her address in a newsletter is asked about in every case, and only where it 
 it('an export asks whose the rows are before it writes a file', async () => {
   const r = await run(['export', '--subject-env', 'KTO', '-o', 'kopia.zip']);
   expect(r.code).toBe(5);
-  expect(r.stdout).toContain('owner: [klient_id]');
+  expect(r.stdout).toContain(
+    "to nie jej wiersze: tables: { zamowienia: { copyRows: [{ column: obsluguje_id, action: leave_out, reason: 'dlaczego' }] } }",
+  );
   expect(() => readFileSync(join(dir, 'kopia.zip'))).toThrow();
+  // Nobody knows whose the orders are: nothing is saved, so the next copy asks again.
   const asked = await run(['export', '--subject-env', 'KTO', '-o', 'kopia.zip'], ['1']);
-  expect(asked.code).toBe(0);
+  expect(asked.code).toBe(4);
+  expect(asked.stdout).toContain('Kopia nie jest pełna');
   expect(readFileSync(join(dir, 'kopia.zip')).length).toBeGreaterThan(100);
+  const full = await run(['export', '--subject-env', 'KTO', '-o', 'kopia.zip'], ['2', '2', '2']);
+  expect(full.code).toBe(0);
 });

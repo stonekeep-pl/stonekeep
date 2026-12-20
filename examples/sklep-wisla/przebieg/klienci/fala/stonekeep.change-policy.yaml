@@ -1,0 +1,13 @@
+# Zasady uzgodnione z księgarnią (dane wymyślone): nowe pole nie wchodzi bez zapisanej decyzji.
+version: 1
+revision: 2026-12-01
+organization: ksiegarnia-fala
+project: ksiegarnia-fala
+setBy: właściciel księgarni
+aiRecipients: []
+decisions:
+  new-field: zablokuj
+  new-recipient: wymagaj przeglądu
+  new-place: pokaż
+prohibitions: []
+exceptions: []

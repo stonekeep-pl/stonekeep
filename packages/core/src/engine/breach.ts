@@ -3,13 +3,16 @@ import type { Catalog } from './catalog.js';
 import type { Scope } from './graph.js';
 import { q, qt } from './sql.js';
 
-/** Column alias carrying the subject key; never returned to callers, only counted. */
+/**
+ * Column alias that says which person; never returned to callers, only counted. The row and not the key:
+ * two people with one key are two people whose data leaked.
+ */
 export const SUBJECT_ALIAS = '__stonekeep_subject';
 /** Column alias identifying the physical row, so rows reached by several paths count once. */
 export const ROW_ALIAS = '__stonekeep_row';
 
 /**
- * SQL selecting every row of `table` together with the key of the data subject it
+ * SQL selecting every row of `table` together with the row of the data subject it
  * belongs to, by joining along the foreign keys `buildScopes` found (each scope's
  * `via` points at parents nearer the subject table, so the recursion terminates).
  * A row reachable through several paths appears once per path; callers count
@@ -28,7 +31,7 @@ export function subjectRowsSql(
   const { schema } = catalog;
   let sql: string;
   if (table === subject.table) {
-    sql = `SELECT t.*, t.tableoid::text || '/' || t.ctid::text AS ${q(ROW_ALIAS)}, t.${q(subject.key)}::text AS ${q(SUBJECT_ALIAS)} FROM ${qt(schema, table)} t`;
+    sql = `SELECT t.*, t.tableoid::text || '/' || t.ctid::text AS ${q(ROW_ALIAS)}, t.tableoid::text || '/' || t.ctid::text AS ${q(SUBJECT_ALIAS)} FROM ${qt(schema, table)} t`;
   } else {
     const scope = scopes.get(table);
     if (!scope || scope.via.length === 0) {

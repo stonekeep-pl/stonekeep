@@ -63,10 +63,6 @@ function paragraphs(v) {
   return lines.map((l) => esc(typeof l === 'string' ? l : JSON.stringify(l))).join('\n');
 }
 
-function ms(v) {
-  return typeof v === 'number' && Number.isFinite(v) ? `${esc(v)} ms` : 'brak pomiaru';
-}
-
 function step(k, i) {
   const o = OPIS[k.id] ?? { p: '' };
   const title = esc(k.tytul ?? `Krok ${i + 1}`);
@@ -171,16 +167,11 @@ export function renderStory(model) {
   }
   if (!Array.isArray(model.kroki)) throw new Error('renderStory: the model has no kroki list');
   const kroki = model.kroki.filter((k) => k !== null && typeof k === 'object');
-  const czasy = model.czasy && typeof model.czasy === 'object' ? model.czasy : null;
   const raport = model.raport && typeof model.raport === 'object' ? model.raport : null;
   const k2 = model.klient2 && typeof model.klient2 === 'object' ? model.klient2 : null;
   const tasks = raport && Array.isArray(raport.otwarteZadania) ? raport.otwarteZadania : null;
 
   const facts = [];
-  if (czasy) {
-    facts.push(['Do pierwszego wyniku', ms(czasy.pierwszyWynikMs)]);
-    facts.push(['Cały przebieg', ms(czasy.razemMs)]);
-  }
   if (raport) {
     if (raport.stan !== undefined)
       facts.push(['Stan raportu', esc(STAN_PL[raport.stan] ?? raport.stan)]);
