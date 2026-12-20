@@ -123,6 +123,17 @@ it('a question that nobody answered is remembered too, and a look changes no fil
   expect([said.code, ids()]).toEqual([0, []]);
 });
 
+it.each([
+  ['the address as the name', ALICE],
+  ['two people', 'Alice i Bob Liddell'],
+])('one contact with her address and %s: the run asks, and the contact stays', async (_, name) => {
+  gr.contacts = [contact('cOther', ALICE, 'NEWS', name)];
+  const look = await run(['delete', '--subject', '1']);
+  expect(look.stdout).toContain('nie wiadomo, czy kontakt z tym adresem należy do tej osoby');
+  const real = await run(DELETE);
+  expect([real.code, ids()]).toEqual([5, ['cOther']]);
+});
+
 it('a damaged list stops everything before it starts', async () => {
   writeFileSync(list, '{"version":1,"records":[{"answer":"other"}]}');
   const r = await run(['delete', '--subject', '1']);

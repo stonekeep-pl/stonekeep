@@ -29,6 +29,7 @@ import {
   open,
   restOf,
   whose,
+  whyPl,
   type Whose,
 } from './shared.js';
 
@@ -288,7 +289,7 @@ class GetresponseConnector implements SaasConnector {
       coverage,
       ...(undecided > 0
         ? {
-            note: `nie wiadomo, czy kontakt z tym adresem należy do tej osoby; żadnego nie usunięto${decidedPl(found.decided)}`,
+            note: `nie wiadomo, czy kontakt z tym adresem należy do tej osoby${whyPl(found)}; żadnego nie usunięto${decidedPl(found.decided)}`,
           }
         : targets.length === 0
           ? { note: `nie ma tej osoby na wpisanych listach GetResponse${decidedPl(found.decided)}` }

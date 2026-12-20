@@ -22,11 +22,13 @@ import {
 import {
   askWhose,
   decidedPl,
+  fullName,
   idList,
   open,
   restOf,
   unlessForbidden,
   whose,
+  whyPl,
   type Candidate,
   type Whose,
 } from './shared.js';
@@ -138,7 +140,8 @@ class MailchimpConnector implements SaasConnector {
     });
     if (r.status === 404) return undefined;
     const names = r.body?.merge_fields;
-    if (r.body?.id === hash) return { id: list, name: [names?.['FNAME'], names?.['LNAME']] };
+    if (r.body?.id === hash)
+      return { id: list, name: [fullName(names?.['FNAME'], names?.['LNAME'])] };
     throw new StonekeepError('IO', `${this.name}: GET ${path} returned an unexpected response`);
   }
 
@@ -303,7 +306,7 @@ class MailchimpConnector implements SaasConnector {
       coverage,
       ...(found.undecided > 0
         ? {
-            note: `nie wiadomo, czy subskrybent z tym adresem to ta osoba; nikogo nie usunięto${decidedPl(found.decided)}`,
+            note: `nie wiadomo, czy subskrybent z tym adresem to ta osoba${whyPl(found)}; nikogo nie usunięto${decidedPl(found.decided)}`,
           }
         : deleted === 0
           ? {

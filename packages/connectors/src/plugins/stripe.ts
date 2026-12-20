@@ -30,6 +30,7 @@ import {
   TEST_DATA,
   unlessForbidden,
   whoseOf,
+  whyPl,
   type Whose,
 } from './shared.js';
 
@@ -488,7 +489,7 @@ class StripeConnector implements SaasConnector {
         coverage,
         note:
           found.undecided > 0
-            ? `nie wiadomo, czy klient Stripe z tym adresem to ta osoba; nikogo nie zmieniono${decidedPl(found.decided)}`
+            ? `nie wiadomo, czy klient Stripe z tym adresem to ta osoba${whyPl(found)}; nikogo nie zmieniono${decidedPl(found.decided)}`
             : `nie ma takiego klienta w Stripe (usunięty wcześniej albo nigdy go nie było)${decidedPl(found.decided)}`,
       };
     }

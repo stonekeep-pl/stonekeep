@@ -67,7 +67,7 @@ export const idList = (value: string | undefined): string[] =>
 /** A record that a search by the address brought. */
 export interface Candidate {
   id: string;
-  /** The name in the record, in as many fields as it has. */
+  /** What the record says her name is. Each entry is a whole name: first name and surname together. */
   name: readonly unknown[];
   phones?: readonly unknown[];
 }
@@ -85,7 +85,11 @@ export interface Whose {
 
 const WHY_PL = {
   several: 'pasuje ich kilka',
-  name_differs: 'jest w nim inne imię lub nazwisko niż w bazie sklepu',
+  name_differs:
+    'imię i nazwisko nie są w nim takie same jak w bazie sklepu (inne, niepełne albo dwóch osób)',
+  phone_differs: 'jest w nim inny telefon niż w bazie sklepu',
+  one_word:
+    'w bazie sklepu jest tylko jedno słowo imienia, a samo imię niczego nie dowodzi: wskaż w identity.name kolumnę z imieniem i nazwiskiem',
   nothing_to_compare: 'nie ma w nim imienia, nazwiska ani telefonu, które dałoby się porównać',
   person_unknown:
     'program nie zna imienia ani telefonu tej osoby: dopisz kolumnę identity.name albo identity.phone w konfiguracji łącznika',
@@ -94,44 +98,96 @@ const WHY_PL = {
     'zapisanych wcześniej odpowiedzi nie da się odczytać, np. po zmianie hasła bazy, więc mógł już ktoś powiedzieć, że to inna osoba',
 } as const;
 
-const wordsIn = (values: readonly unknown[]): Set<string> =>
-  new Set(
-    values
-      .filter((v) => typeof v === 'string')
-      .join(' ')
-      .normalize('NFKD')
-      .replace(/\p{M}/gu, '')
-      .replace(/[łŁ]/g, 'l')
-      .toLowerCase()
-      .match(/\p{L}+/gu) ?? [],
-  );
-const lastDigits = (v: unknown): string =>
-  typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\D/g, '').slice(-9) : '';
+/** A name that a service keeps in two fields. */
+export const fullName = (first: unknown, last: unknown): string =>
+  [first, last].filter((v) => typeof v === 'string' && v.trim() !== '').join(' ');
+
+/** Nothing else is taken away from a name. `Pan` alone is a surname too, so two words have to be left. */
+const TITLES = new Set(['pan', 'pani', 'mr', 'mrs', 'ms', 'dr', 'inz']);
+const INVISIBLE = /[\p{Cf}\p{Cc}\u115f\u1160\u2800\u3164\uffa0]/gu;
+const asRead = (v: unknown): string =>
+  typeof v === 'string'
+    ? v
+        .replace(/[\t\n\r]/g, ' ')
+        .normalize('NFKD')
+        .replace(/\p{M}/gu, '')
+        .replace(INVISIBLE, '')
+        .replace(/[łŁ]/g, 'l')
+        .toLowerCase()
+        .trim()
+    : '';
+const wordsOf = (text: string): string[] => text.match(/\p{L}+/gu) ?? [];
 
 /**
- * Does the record say the same as the shop? Both names in full, or the first name and the surname of one
- * inside the other. A first name alone is too little, and another name outweighs the same phone.
+ * The words of a name, sorted. Undefined: there is none, or the field holds the address in another form,
+ * as services fill it in when nobody typed a name. `odd`: something that no name of one person has
+ * ("&", "/", digits), so it may be the record of two.
  */
-function fits(c: Candidate, person: SubjectIdentity): true | 'name_differs' | 'nothing_to_compare' {
-  const [a, b] = [wordsIn(c.name), wordsIn([person['name']])];
-  const common = [...a].filter((w) => b.has(w)).length;
-  if (
-    common > 0 &&
-    (common === Math.max(a.size, b.size) || (common > 1 && common === Math.min(a.size, b.size)))
-  )
-    return true;
-  if (a.size > 0 && b.size > 0 && common < Math.min(a.size, b.size)) return 'name_differs';
-  const phone = lastDigits(person['phone']);
-  if (phone.length === 9 && (c.phones ?? []).some((p) => lastDigits(p) === phone)) return true;
-  return 'nothing_to_compare';
+function nameIn(v: unknown, address: string): { words: string[]; odd: boolean } | undefined {
+  const text = asRead(v);
+  const all = wordsOf(text);
+  if (all.length === 0) return undefined;
+  if (text.includes('@')) return undefined;
+  if (/[.\d_]/.test(text) && all.every((w) => address.includes(w))) return undefined;
+  return {
+    words: all.filter((w) => !TITLES.has(w)).sort(),
+    odd: /[^\p{L}\s.,'’-]/u.test(text),
+  };
+}
+
+/** Seven digits are the least that says whose a phone is. The prefix of a country may be missing. */
+const phoneIn = (v: unknown): string => {
+  const digits = typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\D/g, '') : '';
+  return digits.length < 7 ? '' : digits.slice(-9);
+};
+
+type Word = 'same' | 'differs' | 'missing';
+
+/**
+ * Is it the same name? Only with the same words, in any order: one word more is another person or two
+ * people, one word less may be anybody of the family.
+ */
+function nameSays(c: Candidate, person: SubjectIdentity): Word {
+  const address = asRead(person['email']);
+  const shop = nameIn(person['name'], address);
+  const names = c.name.map((n) => nameIn(n, address)).filter((n) => n !== undefined);
+  if (names.length === 0 || shop === undefined || shop.words.length === 0) return 'missing';
+  // With one word the shop cannot prove anything, but it can see that the record names somebody else.
+  if (shop.words.length === 1)
+    return names.every((n) => shop.words.every((w) => n.words.includes(w))) ? 'missing' : 'differs';
+  const same = (n: { words: string[]; odd: boolean }): boolean =>
+    !n.odd && !shop.odd && n.words.join(' ') === shop.words.join(' ');
+  return names.every(same) ? 'same' : 'differs';
+}
+
+function phoneSays(c: Candidate, person: SubjectIdentity): Word {
+  const shop = phoneIn(person['phone']);
+  const phones = (c.phones ?? []).map(phoneIn).filter((p) => p !== '');
+  if (shop === '' || phones.length === 0) return 'missing';
+  return phones.includes(shop) ? 'same' : 'differs';
+}
+
+/**
+ * Does the record say the same as the shop? Whatever contradicts weighs more than what fits: the same
+ * name with another phone may be a mother and her daughter, the same phone with another name a couple.
+ * What is missing contradicts nothing, and proves nothing.
+ */
+function fits(c: Candidate, person: SubjectIdentity): true | keyof typeof WHY_PL {
+  const [name, phone] = [nameSays(c, person), phoneSays(c, person)];
+  if (name === 'differs') return 'name_differs';
+  if (phone === 'differs') return 'phone_differs';
+  if (name === 'same' || phone === 'same') return true;
+  const shop = nameIn(person['name'], asRead(person['email']))?.words.length ?? 0;
+  if (shop >= 2 || phoneIn(person['phone']) !== '') return 'nothing_to_compare';
+  return shop === 1 ? 'one_word' : 'person_unknown';
 }
 
 /**
  * Whose are the records that the search by the address brought? The address never decides by itself: a
  * mailbox is shared, inherited and mistyped, and what is deleted here is gone for somebody else.
  *
- * A record is hers when a person named it in this case (`named`), or when all of them say the same about
- * her as the shop does and there never was another candidate. Otherwise a person is asked. What a person
+ * A record is hers when a person named it in this case, or when all of them say the same about her as the
+ * shop does (`fits`) and there never was another candidate. Otherwise a person is asked. What a person
  * said is not asked again: such a record is only counted.
  */
 export function whose(
@@ -162,16 +218,8 @@ export function whose(
     return { ...none, decided, undecided: rest.length, why };
   };
   const answers = rest.map((c) => fits(c, person));
-  if (!answers.every((a) => a === true))
-    return ask(
-      rest.length > 1
-        ? 'several'
-        : !person['name'] && !person['phone']
-          ? 'person_unknown'
-          : answers.includes('name_differs')
-            ? 'name_differs'
-            : 'nothing_to_compare',
-    );
+  const open = answers.find((a) => a !== true);
+  if (open !== undefined) return ask(rest.length > 1 ? 'several' : open);
   if (known?.readable === false) return ask('unreadable');
   if (decided > 0 || known?.hadOtherThan(rest.map((c) => c.id)) === true) return ask('earlier');
   return { ...none, hers: rest.map((c) => c.id) };
@@ -235,6 +283,10 @@ export function restOf(
     ...(found.decided > 0 ? [open(resource, 'decided_other', found.decided)] : []),
   ];
 }
+
+/** Why nobody knows whose a record is, for the note that the plan shows. */
+export const whyPl = (found: Pick<Whose, 'why'>): string =>
+  found.why === undefined ? '' : `: ${WHY_PL[found.why]}`;
 
 /**
  * For the note of a report: the plan names what somebody decided earlier. The number stands away from the

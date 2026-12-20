@@ -6,8 +6,8 @@
 
 - **A record at a service is no longer taken for hers because of the address alone.** Stripe, Auth0, Mailchimp,
   GetResponse and Fakturownia deleted the only record with her e-mail; it could be somebody else's, for example after a
-  restored backup. Now the name or the phone has to fit (`identity.name`, `identity.phone` in the connector config), or
-  a person answers with the number of the record. Without these columns every such record is asked about. Answers "not
+  restored backup. Now the record has to have the same name or the same phone (`identity.name`,
+  `identity.phone` in the connector config) and nothing that contradicts, or a person answers with the number of the record. Without these columns every such record is asked about. Answers "not
   hers" stay in `stonekeep.contacts.json` as keyed marks and protect the record in every later case.
 - **`stonekeep panel plik` finds the person in more spellings:** names in every case of Polish grammar, invisible
   characters, look-alike letters, a phone with words between its digits, a long number in every field. The company's own

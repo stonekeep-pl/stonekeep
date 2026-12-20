@@ -22,10 +22,12 @@ import {
   askWhose,
   decidedPl,
   emailForms,
+  fullName,
   idList,
   open,
   restOf,
   whoseOf,
+  whyPl,
   type Candidate,
   type Whose,
 } from './shared.js';
@@ -209,11 +211,11 @@ class Auth0Connector implements SaasConnector {
       const user = u as Partial<Record<string, unknown>> | null;
       const id = user?.['user_id'];
       if (typeof id !== 'string' || id === '') throw this.unexpected(path);
-      // Auth0 puts the address into `name` when it knows no name. That says nothing about a person.
-      const names = [user?.['name'], user?.['given_name'], user?.['family_name']];
+      // Auth0 puts the address into `name` when it knows no name. `whose` takes that for no name.
+      const names = [user?.['name'], fullName(user?.['given_name'], user?.['family_name'])];
       return {
         id,
-        name: names.filter((n) => typeof n === 'string' && !n.includes('@')),
+        name: names,
         phones: [user?.['phone_number']],
       };
     });
@@ -360,7 +362,7 @@ class Auth0Connector implements SaasConnector {
         ? {
             note:
               found.undecided > 0
-                ? `nie wiadomo, czy konto Auth0 z tym adresem należy do tej osoby; nikogo nie usunięto${decidedPl(found.decided)}`
+                ? `nie wiadomo, czy konto Auth0 z tym adresem należy do tej osoby${whyPl(found)}; nikogo nie usunięto${decidedPl(found.decided)}`
                 : `nie ma takiego użytkownika w Auth0 (usunięty wcześniej albo nigdy go nie było)${decidedPl(found.decided)}`,
           }
         : {}),

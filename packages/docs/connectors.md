@@ -178,11 +178,16 @@ service is gone for somebody else. Stripe, Auth0, Mailchimp, GetResponse and Fak
 belongs to the person without a question only when
 
 - its id is linked in your database (`customerId`, `userId`, `externalId`) or named in this case, or
-- its name or phone says the same as your database, no other record has the address, and there never was one.
+- it has the same name or the same phone as your database, nothing in it contradicts, no other record has the address,
+  and there never was one.
 
 Map the columns, otherwise every record is asked about: `identity: { email: { column: email }, name: { column:
-full_name }, phone: { column: phone } }`. They are only compared and never lead to a record. A first name alone is
-not enough.
+full_name }, phone: { column: phone } }`. They are only compared and never lead to a record.
+
+The same name means the same words in any order; capitals, Polish marks and the titles Pan, Pani, Mr, Mrs, Ms, dr and
+inż. do not count. One word more or less is another name ("Alice i Bob Liddell"), and an address in the field of the name
+is no name. Whatever contradicts weighs more: the same name with another phone is asked about, and so is the same phone
+with another name. `name` needs a column with the first name and the surname: a first name alone proves nothing.
 
 Otherwise the run stops before any change. Look the record up and answer with its number:
 `--saas-identity-env getresponse.contactIds=VAR` for hers, `getresponse.notContactIds=VAR` for somebody else's, also

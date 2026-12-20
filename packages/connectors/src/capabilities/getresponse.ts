@@ -113,7 +113,7 @@ export const getresponseCapabilities: PluginCapabilities = {
       field: 'email',
       trust: 'probable',
       notePl:
-        'Kontakt to adres e-mail na liście, więc wyszukiwanie jest dokładne. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też imię z nazwiskiem albo telefon, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
+        'Kontakt to adres e-mail na liście, więc wyszukiwanie jest dokładne. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem albo telefon, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
     },
   ],
   permissions: ['klucz API konta (zakresów klucza nie sprawdzono)'],

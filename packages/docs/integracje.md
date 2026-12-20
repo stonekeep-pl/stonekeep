@@ -136,7 +136,7 @@ Tego Stonekeep nie sprawdza: Członkostwo w organizacjach.
 **Dopasowanie osoby**
 
 - userId: Dokładne (identyfikator dostawcy lub dokładny klucz). Numer konta nadany przez Auth0, np. auth0\|abc. Trafienie jest pewne.
-- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Auth0 rozróżnia wielkość liter w adresie, a na małe litery zamienia go tylko przy logowaniu hasłem. Jakieś konto mogło zostać pominięte. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też imię z nazwiskiem albo telefon, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Auth0 rozróżnia wielkość liter w adresie, a na małe litery zamienia go tylko przy logowaniu hasłem. Jakieś konto mogło zostać pominięte. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem albo telefon, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
 
 **Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
 
@@ -172,7 +172,7 @@ Tego Stonekeep nie sprawdza: Członkostwo w organizacjach.
 **Dopasowanie osoby**
 
 - externalId: Dokładne (identyfikator dostawcy lub dokładny klucz). Numer klienta nadany przez Twój sklep i zapisany w polu external\_id.
-- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Dokumentacja nie mówi, czy wyszukiwanie jest dokładne, więc Stonekeep porównuje adresy sam. Kilka kart albo kilka adresów na jednej karcie zatrzymuje usuwanie. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też imię z nazwiskiem albo telefon, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Dokumentacja nie mówi, czy wyszukiwanie jest dokładne, więc Stonekeep porównuje adresy sam. Kilka kart albo kilka adresów na jednej karcie zatrzymuje usuwanie. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem albo telefon, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
 
 **Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
 
@@ -208,7 +208,7 @@ Tego Stonekeep nie sprawdza: Dane sklepu podłączonego do GetResponse (koszyki,
 
 **Dopasowanie osoby**
 
-- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Kontakt to adres e-mail na liście, więc wyszukiwanie jest dokładne. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też imię z nazwiskiem albo telefon, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Kontakt to adres e-mail na liście, więc wyszukiwanie jest dokładne. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem albo telefon, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
 
 **Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
 
@@ -242,7 +242,7 @@ Tego Stonekeep nie sprawdza: Zarchiwizowane kontakty, Raporty kampanii, Klienci 
 
 **Dopasowanie osoby**
 
-- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Mailchimp ma w liście jeden wpis na adres e-mail zapisany małymi literami, więc wyszukiwanie jest dokładne. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też imię z nazwiskiem albo telefon, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Mailchimp ma w liście jeden wpis na adres e-mail zapisany małymi literami, więc wyszukiwanie jest dokładne. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem albo telefon, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
 
 **Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
 
@@ -342,7 +342,7 @@ Tego Stonekeep nie sprawdza: Prawdziwe dane (tryb produkcyjny).
 **Dopasowanie osoby**
 
 - customerId: Dokładne (identyfikator dostawcy lub dokładny klucz). Identyfikator klienta Stripe wskazuje jeden obiekt.
-- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Filtr po e-mailu rozróżnia wielkość liter i nie obejmuje płatności gości, więc wynik może być niepełny. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też imię z nazwiskiem albo telefon, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
+- email: Prawdopodobne (wymaga potwierdzenia przez człowieka). Filtr po e-mailu rozróżnia wielkość liter i nie obejmuje płatności gości, więc wynik może być niepełny. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem albo telefon, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.
 
 **Próba bez zmian.** Próba bez zmian (dry run) wywołuje API dostawcy tylko do odczytu i niczego nie zapisuje.
 

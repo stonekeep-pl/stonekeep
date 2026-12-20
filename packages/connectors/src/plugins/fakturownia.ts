@@ -24,11 +24,13 @@ import {
   askWhose,
   decidedPl,
   emailForms,
+  fullName,
   httpOptions,
   idList,
   open,
   restOf,
   whose,
+  whyPl,
   type Candidate,
   type Whose,
 } from './shared.js';
@@ -215,7 +217,7 @@ class FakturowniaConnector implements SaasConnector {
     const candidates = (rows: Rows): Candidate[] =>
       [...rows].map(([id, c]) => ({
         id,
-        name: [c.name, c.first_name, c.last_name],
+        name: [c.name, fullName(c.first_name, c.last_name)],
         phones: [c.phone, c.mobile_phone],
       }));
     if (named.length > 0) {
@@ -457,7 +459,7 @@ class FakturowniaConnector implements SaasConnector {
     const note = invoicesDiffer
       ? 'UWAGA: faktury tej osoby wyglądają inaczej niż przed zmianą; sprawdź je od razu w panelu Fakturowni'
       : found.undecided > 0
-        ? `nie wiadomo, która karta klienta należy do tej osoby; niczego nie zmieniono${decidedPl(found.decided)}`
+        ? `nie wiadomo, która karta klienta należy do tej osoby${whyPl(found)}; niczego nie zmieniono${decidedPl(found.decided)}`
         : cards.length === 0
           ? `nie ma karty tej osoby w Fakturowni${decidedPl(found.decided)}`
           : kept.length > 0
