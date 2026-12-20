@@ -204,6 +204,9 @@ taki raport za niepełny i kończy się kodem 1, bo klient wziąłby go za wynik
 Nowe kolumny, które tylko uzupełniają wpis o osobie (kwota, data, liczba, rodzaj), wynik i raport wymieniają w jednym
 wierszu: „Nowe kolumny wpisu o osobie, bez osobnego pytania”. To też dane tej osoby. Kodu wyjścia nie zmieniają.
 
+Nowa jest kolumna, której ta tabela wcześniej nie miała. Po zmianie nazwy tabeli jej kolumny są więc wymienione jako nowe.
+Gdy części wcześniejszego schematu nie da się odczytać, wynik mówi „nie wiadomo, czy nowe”.
+
 Polecenia `check`, `diff` i `report` mają te same kody co dotąd.
 
 ## Raport wydania dla klienta
