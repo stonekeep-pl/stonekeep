@@ -19,7 +19,7 @@ const NUMBER_RULE = /(?:^|-)(?:government-id|person-number|tax-number|external-a
 const GAP = '[ .()/-]*';
 
 const escaped = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, '\\$&');
-const apart = (digits: string): string => [...digits].join(GAP);
+const apart = (digits: string): string => digits.split('').join(GAP);
 /** Digits alone: not a piece of a longer number. */
 const digitsOf = (digits: string, prefix = ''): string =>
   `(?:^|[^0-9])${prefix}${apart(digits)}(?:$|[^0-9])`;

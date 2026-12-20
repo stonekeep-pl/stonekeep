@@ -222,3 +222,65 @@ describe('export', () => {
     expect(r.code).toBe(0);
   });
 });
+
+describe('rows that hang on hers through a column nobody declared', () => {
+  const ITEMS = `${USERS}
+    CREATE TABLE zamowienia (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), stan text);
+    INSERT INTO zamowienia VALUES (10, 1, 'x'), (20, 2, 'x');
+    CREATE TABLE pozycje (id int PRIMARY KEY, zamowienie_id int, ile int); INSERT INTO pozycje VALUES (1, 10, 1), (2, 20, 1);`;
+
+  it('Enter: they stay, named with the reason, and the request is open', async () => {
+    await sql(url, ITEMS);
+    const r = await run(DELETE, []);
+    expect(r.stdout).toContain(
+      'pozycje: 1 wiersz wskazuje przez zamowienie_id wiersze tej osoby w tabeli zamowienia, które obejmuje plan. Baza nie ma tu klucza obcego: sądzę tak po nazwie kolumny i po równych wartościach (zamowienia.id).',
+    );
+    expect(r.code).toBe(4);
+    expect(await ids('pozycje')).toEqual([1, 2]);
+    expect(yaml()).not.toContain('pozycje');
+  });
+
+  it('one answer settles the column: with them, or kept and named every time', async () => {
+    await sql(url, ITEMS);
+    const along = await run(DELETE, ['2']);
+    expect(along.code).toBe(0);
+    expect(yaml()).toContain('references: zamowienia.id');
+    expect(await ids('pozycje')).toEqual([2]);
+
+    url = await harness.newDatabase();
+    await sql(url, ITEMS);
+    writeFileSync(file, 'version: 1\nconnector: postgres\nsubject: { table: users, key: id }\n');
+    await run(['delete'], ['3']);
+    expect(yaml()).toContain('keepRows');
+    const kept = await run(DELETE, []);
+    expect(kept.code).toBe(0);
+    expect(kept.stdout).toContain('pozycje (zamowienie_id): 1 wiersz zostaje, choć wskazują');
+    expect(await ids('pozycje')).toEqual([1, 2]);
+  });
+
+  it('several columns are one question, and each can be answered by itself', async () => {
+    await sql(
+      url,
+      `${ITEMS} CREATE TABLE wysylki (id int PRIMARY KEY, zamowienie_id int); INSERT INTO wysylki VALUES (1, 10);`,
+    );
+    const r = await run(DELETE, ['4', '2', '3']);
+    expect(r.code).toBe(0);
+    expect(r.asked.filter((q) => q.startsWith('Numer'))).toHaveLength(3);
+    expect(await ids('pozycje')).toEqual([2]);
+    expect(await ids('wysylki')).toEqual([1]);
+  });
+
+  it('the copy is not complete without an answer; a script gets both lines', async () => {
+    await sql(url, ITEMS);
+    const script = await run(EXPORT);
+    expect(script.code).toBe(4);
+    expect(script.stdout).toContain('Kopia nie jest pełna');
+    const lines = (await run(['delete'])).stdout;
+    expect(lines).toContain(
+      "foreignKeys: [{ column: zamowienie_id, references: 'zamowienia.id' }]",
+    );
+    expect(lines).toContain("keepRows: [{ column: zamowienie_id, reason: 'dlaczego' }]");
+    const r = await run(EXPORT, ['2']);
+    expect(r.code).toBe(0);
+  });
+});

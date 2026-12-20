@@ -95,7 +95,7 @@ async function changeBefore(k: number, dryRun: boolean, start = BEFORE) {
     .delete('1', 'delete', { dryRun })
     .then(
       () => 'done',
-      (e: unknown) => String((e as { reason?: string }).reason ?? (e as Error).message),
+      (e: unknown) => (e as { reason?: string }).reason ?? (e as Error).message,
     );
   Reflect.set(pg.Client.prototype, 'query', plain);
   return { result, changed, asked, early, queries: n };

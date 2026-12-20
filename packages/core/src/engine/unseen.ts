@@ -204,7 +204,10 @@ export async function unseenFunctions(
       if (trigger && !HARMLESS.has(f.name.split('.').pop() ?? '')) bad(table, f.name);
       return;
     }
-    if (!f.trusted) return bad(table, f.name);
+    if (!f.trusted) {
+      bad(table, f.name);
+      return;
+    }
     if (AWAY.test(f.body)) bad(table, f.name);
     look(table, f.body, depth);
   };

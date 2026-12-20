@@ -22,6 +22,7 @@ const KINDS = [
   'undeclared link',
   'key and value',
   'shared key',
+  'items without a key',
 ] as const;
 type Kind = (typeof KINDS)[number];
 
@@ -81,6 +82,15 @@ function shape(kind: Kind, seed: number): Shape {
   if (kind === 'soft delete')
     ddl += `ALTER TABLE ${table} ADD COLUMN usunieto bool; CREATE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN UPDATE ${table} SET usunieto = true WHERE id = OLD.id; RETURN NULL; END$$;
       CREATE TRIGGER t BEFORE DELETE ON ${table} FOR EACH ROW EXECUTE FUNCTION w();`;
+  if (kind === 'items without a key') {
+    const column = ['zamowienie_id', 'id_zamowienia', 'zamowienieId'][Math.floor(roll() * 3)] ?? '';
+    ddl += `CREATE TABLE produkty (id int PRIMARY KEY, nazwa text); INSERT INTO produkty VALUES (1, 'a'), (2, 'b'), (3, 'c');
+      CREATE TABLE pozycje (id int PRIMARY KEY, "${column}" int, ile int, produkt_id int);
+      INSERT INTO pozycje SELECT g, g, ${n(5)}, ${n(3)} FROM generate_series(1, ${counts[0]}) g;
+      INSERT INTO pozycje SELECT 100 + g, 100 + g, 1, 1 FROM generate_series(1, ${counts[1]}) g;`;
+    hers.push('SELECT count(*)::int AS n FROM pozycje WHERE id < 100');
+    others.push('SELECT count(*)::int AS n FROM pozycje');
+  }
   if (kind === 'key and value') {
     const text = roll() < 0.5 ? 'anna@example.test' : 'k1 Polna 1 anna@example.test';
     ddl += `CREATE TABLE meta (id int PRIMARY KEY, klucz text, wartosc text); INSERT INTO meta VALUES (1, 'x', '${text}'), (2, 'x', 'bob@example.test');`;
@@ -137,6 +147,9 @@ it.each(KINDS)(
       const copy = await run(['export', '-o', join(dir, 'kopia.zip')]);
       const code = await run(['delete', '--apply', '--require-closable']);
       codes.add(code);
+      // Open for this reason and no other: otherwise the kind would prove nothing.
+      if (kind === 'items without a key' && !/pozycje: \d+ wiersz\w* wskazuj/.test(out))
+        wrong.push(`seed ${seed}: the items are not named`);
       for (const [what, c] of [
         ['delete', code],
         ['export', copy],
@@ -169,5 +182,6 @@ it('every kind ended as it can end, so nothing above looked at nothing', () => {
     'undeclared link': '4',
     'key and value': '4',
     'shared key': '5',
+    'items without a key': '4',
   });
 });

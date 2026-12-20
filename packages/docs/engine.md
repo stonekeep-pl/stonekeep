@@ -133,6 +133,18 @@ A row is followed over every link that can lead to a person: also to a row of th
 another schema, and over a column called like the key of a table (`watek_id` and a table `watki`) that nobody
 declared as one. That view is for questions only. What the plan deletes goes by declared keys.
 
+**Rows that hang on hers without a declared key** (order items whose `order_id` is only a number) are never
+deleted without an answer and never left without a word. The name of the column has to point to the table
+(`order_id`, `id_zamowienia`, `zamowienie_nr`, a `sku` that is unique there), and the value has to be one of the
+keys that go: an equal number under another name says nothing. Table, column and count are named, the request
+stays open and a copy is not complete, until one line settles the column:
+
+```yaml
+tables:
+  order_items: { foreignKeys: [{ column: order_id, references: orders.id }] } # they go, and are copied, with it
+  shipping_stats: { keepRows: [{ column: order_id, reason: 'numbers only' }] } # they stay, and are named
+```
+
 **Rows that nobody's key signs.** A reply below her thread may have been written by anybody. In a table
 without a key to people, a row that is hers only through the row above it is such a shared row when
 

@@ -67,6 +67,18 @@ export const kindsPl = (u: UncoveredTable): string =>
 const quoted = (name: string): string =>
   /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name.replaceAll("'", "''")}'`;
 
+/** Rows that point to rows of hers by the name of a column, without a declared key. */
+const hangs = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
+  uncovered.filter((u) => u.reason === 'undeclared_link');
+const hangPl = (u: UncoveredTable, forCopy: boolean): string => {
+  const n = u.rows ?? 0;
+  const [column = ''] = u.columns ?? [];
+  return (
+    `${u.table}: ${rowsPl(n)} ${/wiersze$/.test(rowsPl(n)) ? 'wskazują' : 'wskazuje'} przez ${column} wiersze tej osoby w tabeli ${u.parent ?? ''}${forCopy ? '' : ', które obejmuje plan'}. ` +
+    `Baza nie ma tu klucza obcego: sądzę tak po nazwie kolumny i po równych wartościach (${u.parent ?? ''}.${u.match ?? ''}).`
+  );
+};
+
 const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter((u) =>
     ['looks_linked', 'other_schema', 'not_linked', 'free_form'].includes(u.reason),
@@ -154,6 +166,19 @@ export function printDecisions(
         `    to jej dane, ${forCopy ? 'do kopii' : 'usuń'} ${k.rows}:${' '.repeat(Math.max(1, 13 - String(k.rows).length))}tables: { ${quoted(d.table)}: { owner: [${[...d.owned, k.name].map(quoted).join(', ')}] } }${k.others > 0 ? `   (${k.others} z nich dotyczy też innych osób)` : ''}\n`,
       );
   }
+  const hanging = hangs(uncovered);
+  if (hanging.length > 0)
+    io.stdout(
+      `\nWiersze bez zadeklarowanego klucza. Dopóki nikt ich nie oceni, ${forCopy ? 'kopia nie będzie pełna' : 'sprawy nie da się zamknąć'}:\n`,
+    );
+  for (const u of hanging) {
+    const [column = ''] = u.columns ?? [];
+    io.stdout(
+      `  ${hangPl(u, forCopy)}\n` +
+        `    ${forCopy ? 'należą do kopii' : 'mają iść razem z nimi'}: tables: { ${quoted(u.table)}: { foreignKeys: [{ column: ${quoted(column)}, references: ${quoted(`${u.parent ?? ''}.${u.match ?? ''}`)} }] } }\n` +
+        `    ${forCopy ? 'to nie jej dane' : 'mają zostać'}: tables: { ${quoted(u.table)}: { keepRows: [{ column: ${quoted(column)}, reason: 'dlaczego' }] } }\n`,
+    );
+  }
   if (open.length > 0) {
     io.stdout(
       `\nMiejsca, których nic nie łączy z osobą. Dopóki nikt ich nie oceni, ${forCopy ? 'kopia nie będzie pełna' : 'sprawy nie da się zamknąć'}:\n`,
@@ -228,7 +253,8 @@ export async function askDecisions(
   const open = places(uncovered).filter(found);
   const blind = places(uncovered).filter((u) => !found(u));
   const told = `decyzja w terminalu ${today}`;
-  if (decisions.length + open.length + blind.length === 0) return out;
+  const hanging = hangs(uncovered);
+  if (decisions.length + open.length + blind.length + hanging.length === 0) return out;
 
   /** The number of the answer. Anything unclear is asked again and then means the safe answer. */
   const choose = async (question: string, answers: readonly string[]): Promise<number> => {
@@ -362,6 +388,40 @@ export async function askDecisions(
     );
     if (answer === 4) for (const d of copies) await oneCopy(d);
     else if (answer !== 1) for (const d of copies) put(d, answer === 3);
+  }
+
+  const settleHanging = (u: UncoveredTable, along: boolean): void => {
+    const [column = ''] = u.columns ?? [];
+    out.config.push(
+      along
+        ? { table: u.table, link: { column, references: `${u.parent ?? ''}.${u.match ?? ''}` } }
+        : { table: u.table, keepRows: { column, reason: `Zostają, ${told}` } },
+    );
+  };
+  const HANGING = forCopy
+    ? [
+        'Nie wiem. Nie ma ich w kopii, a archiwum to zapisze.',
+        'Należą do kopii. Zapamiętaj ten klucz: przy usuwaniu też pójdą razem.',
+        'To nie są jej dane. Zapamiętaj: nie ma ich w kopii, a przy usuwaniu zostaną.',
+      ]
+    : [
+        'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.',
+        `${clears ? 'Wyczyść' : 'Usuń'} je razem z nimi. Zapamiętaj ten klucz.`,
+        'Zostaw je na stałe, to nie są dane tej osoby. Zapamiętaj, raport je wymieni.',
+      ];
+  const oneHanging = async (u: UncoveredTable): Promise<void> => {
+    const answer = await choose(hangPl(u, forCopy), HANGING);
+    if (answer !== 1) settleHanging(u, answer === 2);
+  };
+  const [loose] = hanging;
+  if (loose && hanging.length === 1) await oneHanging(loose);
+  else if (loose) {
+    const answer = await choose(
+      `Te wiersze wskazują wiersze tej osoby, choć baza nie ma tu kluczy obcych:\n${hanging.map((u) => `     ${hangPl(u, forCopy)}\n`).join('')}Co z nimi?`,
+      [...HANGING, 'Zapytaj o każdą kolumnę osobno.'],
+    );
+    if (answer === 4) for (const u of hanging) await oneHanging(u);
+    else if (answer !== 1) for (const u of hanging) settleHanging(u, answer === 2);
   }
 
   for (const u of open) {

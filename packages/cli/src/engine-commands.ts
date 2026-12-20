@@ -195,6 +195,8 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   no_known_fields: 'wiersze tej osoby bez znanej kolumny',
   looks_linked: 'kolumna wygląda na klucz osoby, ale nie jest kluczem obcym',
   other_schema: 'inny schemat, może zawierać dane osobowe',
+  undeclared_link:
+    'wskazuje wiersze tej osoby przez kolumnę, której baza nie deklaruje jako klucza',
   not_readable: 'ta rola nie widzi wszystkich wierszy albo kolumn',
   inherited: 'tabela dziedzicząca: jej własnych kolumn nie ma w kopii',
   not_searched: 'zabrakło czasu na szukanie danych tej osoby (connection.searchTimeoutMs)',
@@ -304,7 +306,9 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(`${p.table} (${p.columns.join(', ')}): sprawdzono, nie ma tu tej osoby.\n`);
   for (const p of r.judged ?? [])
     io.stdout(
-      `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`,
+      p.through === undefined
+        ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`
+        : `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, choć wskazują wiersze tej osoby w tabeli ${p.through}. Tak postanowiono w konfiguracji (keepRows).\n`,
     );
   printQuestions(r, io);
   printStaying(
@@ -446,13 +450,17 @@ function printExportPlan(r: ExportResult, io: Io): void {
           ? u.settled
             ? `${rowsPl(u.rows ?? 0)} innych osób, nie ma ich w kopii`
             : `${rowsPl(u.rows ?? 0)} może być też czyjeś${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
-          : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
-            ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
-            : u.reason === 'not_readable' || u.reason === 'inherited' || u.reason === 'not_searched'
-              ? UNTOUCHED[u.reason]
-              : u.kinds?.length
-                ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
-                : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+          : u.reason === 'undeclared_link'
+            ? `do sprawdzenia: ${rowsPl(u.rows ?? 0)}, bo ${(u.columns ?? []).join(', ')} wskazuje wiersze tej osoby w tabeli ${u.parent ?? ''}, a baza nie ma tu klucza obcego; nie ma ich w kopii`
+            : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
+              ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
+              : u.reason === 'not_readable' ||
+                  u.reason === 'inherited' ||
+                  u.reason === 'not_searched'
+                ? UNTOUCHED[u.reason]
+                : u.kinds?.length
+                  ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+                  : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
   if (r.alsoOthers?.length)
@@ -465,7 +473,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
     );
   for (const p of r.judged ?? [])
     io.stdout(
-      `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo człowiek ocenił, że to nie dane tej osoby.\n`,
+      `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo ${p.through === undefined ? 'człowiek ocenił' : 'konfiguracja mówi (keepRows)'}, że to nie dane tej osoby.\n`,
     );
   if (!r.complete)
     io.stdout(
@@ -749,7 +757,12 @@ async function settleDecisions(
   }
   // One answer may raise the next question about the same table, so the kind counts too.
   const name = (x: Question | UncoveredTable): string =>
-    JSON.stringify([x.table, 'kind' in x ? x.kind : 'place', ...('column' in x ? [x.column] : [])]);
+    JSON.stringify([
+      x.table,
+      'kind' in x ? x.kind : 'place',
+      ...('column' in x ? [x.column] : []),
+      ...('reason' in x && x.reason === 'undeclared_link' ? [x.columns, x.parent] : []),
+    ]);
   const fresh = <T extends Question | UncoveredTable>(list: readonly T[]): T[] =>
     list.filter((x) => !asked.has(name(x)));
   const answers = await askDecisions(

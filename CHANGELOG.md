@@ -58,6 +58,9 @@
 - Table and column names with quotes and other signs can be decided about in the config. A table called
   `"sklep.zam"` is no longer taken for the table `zam` of the schema `sklep`.
 - `breach` counts people, not keys: two people with one key are two.
+- **Rows that hang on deleted rows through a column nobody declared as a key are named**, for example order items
+  without a foreign key. They stayed behind a request that ended as done. They still stay until one answer settles
+  the column (`foreignKeys` or `keepRows`); until then the request is open and a copy is not complete.
 - **Her own values are looked for inside longer texts and JSON too**, in tables the plan does not cover: e-mail,
   phone in any spelling, state and provider numbers. WooCommerce keeps name, address, e-mail and phone of every
   order in one string, and a request was closed while it stayed. The search has a limit of time and says which

@@ -11,6 +11,7 @@ import type { ConnectorConfig } from './config.js';
 import { buildScopes, pointsAt, type Scope } from './graph.js';
 import { herKeys, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
+import { hangingRows } from './hanging.js';
 import { andBelow } from './others.js';
 import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
@@ -174,7 +175,7 @@ export async function planCopy(
   plan.skip = skip;
 
   // --- rows below hers where the column of the person is empty
-  const known = await herKeys(client, catalog, config, subject);
+  const herNumbers = await herKeys(client, catalog, config, subject);
   const value = (c: string): string => `btrim(${q(c)}::text)`;
   const nobodyElse = (table: string, params: unknown[]): string =>
     [
@@ -185,7 +186,7 @@ export async function planCopy(
       ...keysWithoutLink(catalog, config, table)
         .filter((c) => !/(?:mail|email)$/.test(normalizeName(c)))
         .map((c) => {
-          params.push(keysFor(known, c).map((k) => k.value));
+          params.push(keysFor(herNumbers, c).map((k) => k.value));
           return `(coalesce(${value(c)}, '') = '' OR ${value(c)} = ANY ($${params.length}::text[]))`;
         }),
     ].join(' AND ');
@@ -273,6 +274,15 @@ export async function planCopy(
         [...l].filter((r) => own.get(t)?.has(r) !== true),
       );
   plan.extra = extra;
+
+  // --- rows that hang on rows of the copy through a column nobody declared as a key
+  const inside = without(own);
+  for (const [t, l] of extra) add(inside, t, l);
+  const known = new Map([...own].map(([t, l]) => [t, new Set(l)]));
+  for (const [t, l] of unowned) add(known, t, l);
+  const hanging = await hangingRows(client, catalog, config, ids, inside, known, nobodyElse);
+  plan.uncovered.push(...hanging.open);
+  plan.judged = [...plan.judged, ...hanging.kept];
 
   // --- rows of somebody else, and rows that a shared value gives to several people
   const every = buildScopes(catalog, config, { stopAtRetained: false });

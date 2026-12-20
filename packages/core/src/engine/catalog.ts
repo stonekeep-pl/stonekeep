@@ -215,6 +215,11 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     );
     requireColumns(
       info,
+      t.keepRows.map((k) => k.column),
+      `tables.${name}.keepRows`,
+    );
+    requireColumns(
+      info,
       t.notPerson.map((n) => n.column),
       `tables.${name}.notPerson`,
     );

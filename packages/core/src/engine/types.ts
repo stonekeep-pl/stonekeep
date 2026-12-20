@@ -135,6 +135,11 @@ export interface UncoveredTable {
     | 'other_schema'
     | 'free_form'
     | 'shared_rows'
+    /**
+     * No foreign key, but the name of the column in `columns` points to the table `parent`, and `rows`
+     * rows hold the `match` of rows there that go, are cleared or are copied.
+     */
+    | 'undeclared_link'
     /** Export: row level security may hide rows, or this role may not see all columns. */
     | 'not_readable'
     /** Export: her row lives in a table that inherits, with columns the copy does not have. */
@@ -349,8 +354,11 @@ export interface DeleteResult {
   notFound?: { table: string; columns: string[] }[];
   /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
   layout?: Record<string, string[]>;
-  /** Places a person judged for this one request: the rows there are not about the person. */
-  judged?: { table: string; columns: string[]; rows: number }[];
+  /**
+   * Places a person judged: the rows there stay. `through`: they point to rows of this table that go,
+   * and the config says that they stay (`keepRows`).
+   */
+  judged?: { table: string; columns: string[]; rows: number; through?: string }[];
   /** What this run depended on. Missing when nobody had the key. */
   plan?: PlanFacts;
   /** Missing when no rules were given. */

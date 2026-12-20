@@ -126,6 +126,11 @@ const tableSchema = z
       .strict()
       .optional(),
     /**
+     * Columns that point to rows of another table although nobody declared a key, and whose rows stay
+     * when those go. To have them go as well, declare the key in `foreignKeys`.
+     */
+    keepRows: z.array(keepSchema).default([]),
+    /**
      * A copy for the person: what happens to the rows this column makes doubtful. They point at
      * somebody else too, or the column of the person is empty in them. A decision of the controller.
      */
@@ -416,6 +421,8 @@ export type ConfigDecision =
       table: string;
       copyRows: { column: string; action: 'keep' | 'leave_out'; reason: string };
     }
+  /** Rows that point to rows of hers through this column stay. */
+  | { table: string; keepRows: { column: string; reason: string } }
   /** This column never holds the number of a person. */
   | { table: string; notPerson: { column: string; reason: string } };
 
@@ -474,6 +481,9 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
       if (same >= 0) doc.setIn([...at('copyRows'), same], doc.createNode(d.copyRows));
       else if (isSeq(list)) doc.addIn(at('copyRows'), doc.createNode(d.copyRows));
       else doc.setIn(at('copyRows'), doc.createNode([d.copyRows]));
+    } else if ('keepRows' in d) {
+      if (doc.hasIn(at('keepRows'))) doc.addIn(at('keepRows'), doc.createNode(d.keepRows));
+      else doc.setIn(at('keepRows'), doc.createNode([d.keepRows]));
     } else if ('notPerson' in d) {
       if (doc.hasIn(at('notPerson'))) doc.addIn(at('notPerson'), doc.createNode(d.notPerson));
       else doc.setIn(at('notPerson'), doc.createNode([d.notPerson]));

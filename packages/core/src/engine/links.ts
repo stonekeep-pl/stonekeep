@@ -8,7 +8,7 @@ import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import { introspect, type Catalog, type ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
-import { bareName, namesSomebody } from './key-names.js';
+import { namesSomebody } from './key-names.js';
 import { q, qt } from './sql.js';
 
 /** `wątek` and `wątki`, `przesyłka` and `przesyłki`, `category` and `categories`: one root. */
@@ -18,51 +18,187 @@ const root = (word: string): string => {
 };
 /** A row above in the same table. */
 const ABOVE = /^(?:parent|rodzic|nadrzedn\w*|reply_to|in_reply_to|odpowiedz_na|root)$/;
+/** The same without `_id`: `post_parent` in `wp_posts`. */
+const ABOVE_BARE = /^(?:(\w+)_)?(?:parent|rodzic)$/;
+/** What the row there is for: `id_address_delivery`, `id_address_invoice`. */
+const ROLE =
+  /_(?:delivery|shipping|invoice|billing|payment|return|dostaw[ay]?|wysylk[ai]?|faktur[ay]?|platnosc[i]?|zwrot[u]?)$/;
+/** Which one of them: `parent_order_id`, `pierwotne_zamowienie_id`. */
+const WHICH = /^(?:parent|original|source|pierwotn\w*|nadrzedn\w*|zrodlow\w*)_/;
+/** "Seen up to here", not a link: `id_last_order` of an employee. */
+const UP_TO = /(?:^|_)(?:last|latest|ostatni\w*|next|nastepn\w*)(?:_|$)/;
 
-/** Columns called like the key of a table that is there, of the same type, that nobody declared. */
-export function impliedKeys(catalog: Catalog, config: ConnectorConfig): ForeignKeyInfo[] {
+/** `zamówienie_id`, `id_zamówienia`, `orderId`: the key. `zamówienie_nr`: the number people write. */
+function nameOfKey(column: string): { words: string; kind: 'id' | 'number' } | undefined {
+  const n = normalizeName(column);
+  const id = /^(.+)_(?:id|uuid|key|fk)$/.exec(n)?.[1] ?? /^(?:id|uuid|fk)_(.+)$/.exec(n)?.[1];
+  if (id !== undefined) return { words: id, kind: 'id' };
+  const number =
+    /^(.+)_(?:nr|no|num|numer|number)$/.exec(n)?.[1] ??
+    /^(?:nr|no|numer|number)_(.+)$/.exec(n)?.[1];
+  return number === undefined ? undefined : { words: number, kind: 'number' };
+}
+/** The last word by its root, the words before it as they are. */
+const phrase = (words: string): string => {
+  const list = words.split('_');
+  return [...list.slice(0, -1), root(list.at(-1) ?? '')].join('_');
+};
+const NUMBER = /^(?:nr|no|num|numer|number)$/;
+/** Codes that mean one thing wherever they are written, as long as they are unique there. */
+const CODE = /^(?:sku|ean|isbn|gtin|uuid|guid)$/;
+
+const family = (udtName: string): string =>
+  /^int[248]$/.test(udtName)
+    ? 'int'
+    : /^(?:text|varchar|bpchar|citext)$/.test(udtName)
+      ? 'text'
+      : udtName;
+
+/** Columns of one schema that are unique by themselves, the primary key included. */
+export async function uniqueColumns(
+  client: pg.Client,
+  schema: string,
+): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  const r = await client.query<{ t: string; c: string }>(
+    `SELECT t.relname AS t, a.attname AS c
+       FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+       JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = i.indkey[0]
+      WHERE n.nspname = $1 AND i.indisunique AND i.indnkeyatts = 1 AND i.indexprs IS NULL AND i.indpred IS NULL`,
+    [schema],
+  );
+  const out = new Map<string, Set<string>>();
+  for (const { t, c } of r.rows) out.set(t, (out.get(t) ?? new Set<string>()).add(c));
+  return out;
+}
+
+export interface Pointer {
+  table: string;
+  column: string;
+  refTable: string;
+  refColumn: string;
+  /** Can be compared as they are; otherwise one of them is a text and both are compared as one. */
+  sameType: boolean;
+}
+
+/**
+ * Columns whose name points to a table that is there, and whose type can hold its key, that nobody
+ * declared. An equal number alone says nothing: a key 1 is in every table. When a name fits several
+ * tables only by its last word, all of them are returned.
+ */
+export function pointers(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  unique: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+  /** Leave out columns that may name a person: whose a row is, is asked about them elsewhere. */
+  strict = false,
+): Pointer[] {
   const person = config.subject.table;
-  const targets = [...catalog.tables.values()].flatMap((t) => {
-    const [key, second] = t.primaryKey;
-    const type = t.columns.find((c) => c.name === key)?.udtName;
-    return key === undefined || second !== undefined || type === undefined || t.name === person
-      ? []
-      : [{ name: t.name, key, type, root: root(normalizeName(t.name)) }];
-  });
+  const tables = [...catalog.tables.values()].filter((t) => t.name !== person);
+  // `wp_`, `ps_`: when nearly all tables begin with one word, it names the program and not the table.
+  const first = new Map<string, number>();
+  for (const t of catalog.tables.values()) {
+    const [word = '', more] = normalizeName(t.name).split('_');
+    if (more !== undefined) first.set(word, (first.get(word) ?? 0) + 1);
+  }
+  const program = [...first].find(([, k]) => k >= 3 && k >= catalog.tables.size * 0.6)?.[0];
+  const plain = (table: string): string => {
+    const n = normalizeName(table);
+    return program !== undefined && n.startsWith(`${program}_`) ? n.slice(program.length + 1) : n;
+  };
+  const called = tables.map((t) => ({ t, p: phrase(plain(t.name)) }));
   return [...catalog.tables.values()].flatMap((table) =>
-    table.columns.flatMap((column): ForeignKeyInfo[] => {
-      const bare = bareName(column.name);
-      if (bare === normalizeName(column.name) || bare.length < 3) return [];
+    table.columns.flatMap((column): Pointer[] => {
+      const n = normalizeName(column.name);
+      const named = nameOfKey(column.name);
+      // `guest_id` may be a person, and where there is a table of guests it is a key to it.
+      const exactly = named === undefined ? [] : called.filter((f) => f.p === phrase(named.words));
       if (
-        namesSomebody(column.name, person) ||
-        config.tables[table.name]?.notPerson.some((n) => n.column === column.name) === true ||
+        (namesSomebody(column.name, person) && (strict || exactly.length === 0)) ||
+        UP_TO.test(n) ||
+        config.tables[table.name]?.notPerson.some((x) => x.column === column.name) === true ||
         catalog.foreignKeys.some(
           (fk) => fk.table === table.name && fk.columns.includes(column.name),
         )
       )
         return [];
-      const fits = targets.filter(
-        (t) =>
-          t.type === column.udtName &&
-          (ABOVE.test(bare) ? t.name === table.name : t.root.length >= 3 && t.root === root(bare)),
+      const to = (refTable: string, refColumn: string | undefined): Pointer[] => {
+        const type = catalog.tables
+          .get(refTable)
+          ?.columns.find((c) => c.name === refColumn)?.udtName;
+        if (refColumn === undefined || type === undefined) return [];
+        if (refTable === table.name && refColumn === column.name) return [];
+        const [a, b] = [family(column.udtName), family(type)];
+        return a === b || a === 'text' || b === 'text'
+          ? [{ table: table.name, column: column.name, refTable, refColumn, sameType: a === b }]
+          : [];
+      };
+      const keyOf = (t: string): string | undefined => {
+        const { primaryKey = [] } = catalog.tables.get(t) ?? {};
+        return primaryKey.length === 1
+          ? primaryKey[0]
+          : [...(unique.get(t) ?? [])].find((c) => /^(?:id|uuid)$/.test(normalizeName(c)));
+      };
+      const above = ABOVE_BARE.exec(n);
+      if (
+        table.name !== person &&
+        ((named && ABOVE.test(named.words)) ||
+          (above && (above[1] === undefined || phrase(above[1]) === phrase(plain(table.name)))))
+      )
+        return to(table.name, keyOf(table.name));
+      // The same unique column there: `order_number` in payments and in orders, or a `sku`.
+      const same = tables.flatMap((t) =>
+        [...(unique.get(t.name) ?? [])]
+          .filter(
+            (c) =>
+              normalizeName(c) === n &&
+              t.name !== table.name &&
+              !t.primaryKey.includes(c) &&
+              (CODE.test(n) ||
+                (named !== undefined && phrase(named.words) === phrase(plain(t.name)))),
+          )
+          .flatMap((c) => to(t.name, c)),
       );
-      const [to] = fits;
-      // Two tables with such a name: the column says nothing certain.
-      if (to === undefined || fits.length > 1) return [];
-      return [
-        {
-          name: `implied ${table.name}.${column.name}`,
-          table: table.name,
-          columns: [column.name],
-          refTable: to.name,
-          refColumns: [to.key],
-          onDelete: 'a',
-          onUpdate: 'a',
-          source: 'config',
-        },
-      ];
+      if (same.length > 0 || !named) return same;
+      // The whole name first: `id_order_state` is a state where there is such a table, never an order.
+      const fits = (words: string): typeof called => {
+        const wanted = phrase(words);
+        if (wanted.length < 3) return [];
+        const exact = called.filter((f) => f.p === wanted);
+        if (exact.length > 0) return exact;
+        // `order_id` for `woocommerce_orders`, then `original_order_id` for `orders`.
+        const longer = called.filter((f) => f.p.endsWith(`_${wanted}`));
+        return longer.length > 0
+          ? longer
+          : called.filter((f) => f.p.length >= 3 && wanted.endsWith(`_${f.p}`));
+      };
+      const { words } = named;
+      const tried = [words, words.replace(ROLE, ''), words.replace(WHICH, '')].map(fits);
+      return (tried.find((f) => f.length > 0) ?? []).flatMap(({ t }) => {
+        const number = [...(unique.get(t.name) ?? [])].find((c) => NUMBER.test(normalizeName(c)));
+        return to(t.name, named.kind === 'number' ? (number ?? keyOf(t.name)) : keyOf(t.name));
+      });
     }),
   );
+}
+
+/** The same as keys, where the column says one thing only: for the question whose a row is. */
+export function impliedKeys(catalog: Catalog, config: ConnectorConfig): ForeignKeyInfo[] {
+  const all = pointers(catalog, config, undefined, true);
+  return all
+    .filter(
+      (p) =>
+        p.sameType && all.filter((x) => x.table === p.table && x.column === p.column).length === 1,
+    )
+    .map((p) => ({
+      name: `implied ${p.table}.${p.column}`,
+      table: p.table,
+      columns: [p.column],
+      refTable: p.refTable,
+      refColumns: [p.refColumn],
+      onDelete: 'a',
+      onUpdate: 'a',
+      source: 'config',
+    }));
 }
 
 /** Where a table of this view really is. */

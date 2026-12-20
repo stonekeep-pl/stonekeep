@@ -9,6 +9,7 @@ import { ANSWER_MARGIN_MS, commit, tolerateConnectionLoss } from './commit.js';
 
 import { ROW_ALIAS, SUBJECT_ALIAS, subjectRowsSql } from './breach.js';
 import { planCopy, type CopyPlan } from './copy.js';
+import { hangingRows } from './hanging.js';
 import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './bundle.js';
 import { applyConfig, introspect, type Catalog } from './catalog.js';
 import { emptyTable, type ConnectorConfig } from './config.js';
@@ -988,7 +989,7 @@ export class PostgresConnector implements Connector {
       const begin = dryRun
         ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'
         : 'BEGIN ISOLATION LEVEL READ COMMITTED';
-      const { table: subjectTable, key: subjectKey } = this.config.subject;
+      const { table: subjectTable } = this.config.subject;
       const { schema } = this.config.connection;
       const sideEffects: ScopeFinding[] = [];
       let refusals: ScopeFinding[] = [];
@@ -1137,6 +1138,12 @@ export class PostgresConnector implements Connector {
         if (places.hers.length > 0) {
           steps.unshift(...placeSteps(ids, mode, places.hers));
         }
+        const gone = new Map([...going].map(([t, list]) => [t, new Set(list)]));
+        for (const p of places.hers)
+          gone.set(p.table, new Set([...(gone.get(p.table) ?? []), ...p.rows]));
+        const hanging = await hangingRows(client, catalog, config, ids, gone, rows.own);
+        uncovered.push(...hanging.open);
+        const judged = [...places.judged, ...hanging.kept];
         const linked = new Set(
           around.foreignKeys.filter((fk) => scopes.has(fk.parent)).map((fk) => fk.child),
         );
@@ -1281,7 +1288,7 @@ export class PostgresConnector implements Connector {
               }
             : {}),
           ...(places.notFound.length > 0 ? { notFound: places.notFound } : {}),
-          ...(places.judged.length > 0 ? { judged: places.judged } : {}),
+          ...(judged.length > 0 ? { judged } : {}),
           ...(dryRun && uncovered.length > 0
             ? {
                 layout: Object.fromEntries(
