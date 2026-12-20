@@ -133,6 +133,40 @@ it('says what nobody has answered, and what a new field does not prove', async (
   expect(verifyReportFolder(join(dir, 'r')).ok).toBe(true);
 });
 
+it('names what nobody has assessed, old and new, and says who has the exact places', async () => {
+  write(
+    'baza/0.sql',
+    'CREATE TABLE klienci (id int, email text, pokoj text);\nCREATE TABLE wpisy_qx (id int, miara_qz int);\n',
+  );
+  await run('scan');
+  commit('wcześniej');
+  git('tag', '-f', 'A');
+  write('baza/9.sql', 'CREATE TABLE wpisy_qz (id int, zmienna_qw int);\n');
+  await run('scan');
+  commit('teraz');
+  const r = await release('r', '--technical', 't');
+  const said = r.json.notChecked.sentences.join('\n');
+  expect(said).toContain(
+    'Pola z poprzedniej wersji, o których nikt jeszcze nie powiedział, co w nich jest: 2. To: pokoj (klienci), uwagi (users).',
+  );
+  expect(said).toContain('Nowe tabele, których nikt jeszcze nie ocenił: 1. To: wpisy qz.');
+  expect(said).toContain('Tabele z poprzedniej wersji bez oceny: 1. To: wpisy qx.');
+  expect(said).toContain('Miejsca z poprzedniej wersji, których program nie umie odczytać: 1.');
+  expect(said).toContain('w pliku szczegoly-techniczne.txt');
+  expect(r.json.notChecked.new).toBe(1);
+  const details = readFileSync(join(dir, 't', 'szczegoly-techniczne.txt'), 'utf8');
+  for (const name of ['klienci.pokoj', 'users.uwagi', 'wpisy_qx', 'wpisy_qz', 'models/opinia.js'])
+    expect(details).toContain(name);
+  // without that folder the report does not point to a file that nobody has
+  const alone = (await release('r2')).json.notChecked.sentences.join('\n');
+  expect(alone).not.toContain('szczegoly-techniczne');
+  expect(alone).toContain('Dokładne miejsca poda zespół programistów.');
+  // `pr` says the same about the same version
+  const { out } = await run('pr', '--base', 'A');
+  expect(out).toContain('[nowe] Tabela „wpisy_qz”');
+  expect(out).toMatch(/^ {2}Tabela „wpisy_qx”/m);
+});
+
 it('keeps paths, commits and people out of the report and puts them in the technical folder', async () => {
   const r = await release('r', '--technical', 't');
   const all = r.html + JSON.stringify(r.json);

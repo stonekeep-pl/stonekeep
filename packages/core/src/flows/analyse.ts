@@ -34,6 +34,16 @@ export interface AnalyseFlowsOptions {
   files?: readonly string[] | undefined;
   /** Files that are not reached in this time are listed as incomplete. */
   timeBudgetMs?: number | undefined;
+  /** Read before all the others, e.g. the files of a change: what time runs out for comes last. */
+  first?: readonly string[] | undefined;
+  /**
+   * Called for a file that is in `incomplete` only because the analysis did not get to its end: out
+   * of time, nested too deeply, or the file (or a folder) could not be opened at that moment.
+   * Another run or another version of the project may well read it.
+   */
+  onUnfinished?: ((file: string) => void) | undefined;
+  /** The clock of the budget, in milliseconds. */
+  now?: (() => number) | undefined;
 }
 
 /**
@@ -69,8 +79,9 @@ export async function analyseFlowsWith(
     );
 
   const ts = await loadTypeScript();
-  const deadline = performance.now() + (options.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS);
-  const expired = (): boolean => performance.now() >= deadline;
+  const clock = options.now ?? (() => performance.now());
+  const deadline = clock() + (options.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS);
+  const expired = (): boolean => clock() >= deadline;
   let ticks = 0;
   const tick = (): void => {
     // the clock is slower than a step of the walk
@@ -79,11 +90,18 @@ export async function analyseFlowsWith(
 
   const root = resolve(options.root);
   const incomplete = new Set<string>();
-  const paths = listFiles(root, options.exclude ?? [], (dir) => incomplete.add(dir)).filter(
-    isTypeScriptSource,
-  );
+  const unfinished = (file: string): void => {
+    incomplete.add(file);
+    options.onUnfinished?.(file);
+  };
+  const paths = listFiles(root, options.exclude ?? [], unfinished).filter(isTypeScriptSource);
   const known = new Set(paths);
   const wanted = options.files && new Set(options.files);
+  const early = new Set(options.first);
+  // The disk lists files in an order of its own. What is left out must not depend on that.
+  const ordered = paths.sort(
+    (a, b) => Number(early.has(b)) - Number(early.has(a)) || compareStrings(a, b),
+  );
 
   /** Files that imports of a mapped class pass through. The same few are asked for again and again. */
   const barrels = new Map<string, ts.SourceFile | undefined>();
@@ -101,14 +119,14 @@ export async function analyseFlowsWith(
   const findings = new Map<string, FlowFinding>();
   const modules = new ModuleCheck();
   let everything = wanted === undefined;
-  for (const file of paths) {
+  for (const file of ordered) {
     if (wanted && !wanted.has(file)) continue;
     if (expired()) {
       everything = false;
-      incomplete.add(file);
+      unfinished(file);
       continue;
     }
-    const text = readSource(root, file);
+    const text = readSource(root, file, unfinished);
     if (text === undefined) {
       incomplete.add(file);
       continue;
@@ -145,7 +163,7 @@ export async function analyseFlowsWith(
       if (error instanceof StonekeepError) throw error;
       // Out of time, or nested too deeply for the stack. One file must not take the others with it.
       // The error is dropped on purpose: its text could quote the source.
-      incomplete.add(file);
+      unfinished(file);
     }
   }
 
@@ -164,12 +182,18 @@ function isTypeScriptSource(path: string): boolean {
 }
 
 /** Text of a file, or `undefined` when it is too large, binary or unreadable. */
-function readSource(root: string, path: string): string | undefined {
+function readSource(
+  root: string,
+  path: string,
+  onError?: (path: string) => void,
+): string | undefined {
   const absolute = join(root, path);
   try {
     if (statSync(absolute).size > MAX_FILE_BYTES) return undefined;
     return decodeSource(readFileSync(absolute));
   } catch {
+    // e.g. held by another program: the file is there and says something that nobody has read
+    onError?.(path);
     return undefined;
   }
 }

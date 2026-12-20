@@ -47,6 +47,101 @@ This counts a field as found whatever its category; with the right category the 
 - Social accounts (`github_login`, `instagram_url`) are `identity` here and `online_identifier` in the
   exam. That counts as a wrong category and was left as it is, because maps of users hold the old one.
 
+## Names in their table (2026-12-19)
+
+`nr` next to `ulica` is a house number, `nazwa` in `magazyny` is not a person. `context/` holds whole tables
+with labels, Polish and English: `dev.json` was used to change the rules, `control.json` was not.
+
+```bash
+pnpm --filter @stonekeep/core run build
+node packages/core/eval/context/run.mjs      # --part <name>, --errors, --json <file>
+```
+
+| Dev     | Before: P / R | After: P / R  |
+| ------- | ------------- | ------------- |
+| all     | 0.832 / 0.752 | 0.946 / 0.984 |
+| Polish  | 0.855 / 0.740 | 0.949 / 0.979 |
+| English | 0.767 / 0.793 | 0.935 / 1.000 |
+
+| **Control** | Before: P / R | After: P / R  |
+| ----------- | ------------- | ------------- |
+| all         | 0.859 / 0.813 | 0.894 / 0.840 |
+| Polish      | 0.884 / 0.808 | 0.915 / 0.827 |
+| English     | 0.809 / 0.826 | 0.851 / 0.870 |
+
+| Control, by category | Before: P / R | After: P / R  |
+| -------------------- | ------------- | ------------- |
+| `contact`            | 0.923 / 0.750 | 0.929 / 0.813 |
+| `credential`         | 0.750 / 0.750 | 0.750 / 0.750 |
+| `demographic`        | 1.000 / 0.923 | 1.000 / 0.923 |
+| `financial`          | 0.750 / 0.692 | 0.750 / 0.692 |
+| `government_id`      | 1.000 / 0.800 | 1.000 / 0.800 |
+| `health`             | 0.773 / 0.773 | 0.944 / 0.773 |
+| `identity`           | 0.857 / 0.818 | 0.884 / 0.864 |
+| `location`           | 0.778 / 0.933 | 0.778 / 0.933 |
+| `online_identifier`  | 1.000 / 0.900 | 1.000 / 0.900 |
+| `special_category`   | 1.000 / 0.750 | 1.000 / 0.875 |
+
+A wrong category counts as a false positive and a false negative. The gap between dev and control is what
+knowing the names is worth: read the control numbers.
+
+- The control set was written first and frozen by a checksum in `context.test.ts`, before the rules were read.
+  But **one author wrote both sets and the rules**, and saw the totals per category of the first control run
+  before the rules changed. It is not a blind test.
+- Weakest in the control set: money in Polish (`financial`), addresses in English (too many found), and
+  `credential` in English, where there is one field only. Most categories have fewer than 20 fields, so one
+  field moves their numbers by several points.
+- Known and left on purpose: phone and e-mail of a branch or a warehouse are still reported as contact data,
+  because such a number often belongs to one employee.
+- The tax number and the bank account of a business partner moved from findings to questions.
+
+## Blind sets, and what they changed (2026-12-19 and 20)
+
+Two other authors wrote tables without seeing the rules. Each set was measured once and then became development
+data (`dev-2`, `dev-3`). A third of each, chosen by a hash of the table name before anybody read it, is kept aside:
+`--part dev-3-held` prints totals and never a miss.
+
+| Blind measurement                       | Found or asked | Found: P / R  |
+| --------------------------------------- | -------------- | ------------- |
+| dev-2, rules of 2026-12-19 (866d1d7)    | 0.749          | 0.904 / 0.624 |
+| dev-3, the same rules                   | 0.725          | 0.836 / 0.534 |
+| dev-3, after the first repair (ef942bd) | 0.897          | 0.825 / 0.609 |
+
+The first repair extended the vocabulary and stayed silent about one column in ten. The second changed the
+principle: in a table about people every column is found, asked about, or only keeps the row in order, and any
+other table waits for one decision. See "Nothing is passed over in silence" in `packages/docs/rules.md`.
+
+Now, on all sets (two goals that are never added up: what the program **finds** by itself, and what stays **silent**):
+
+| Part       | Tables | Found: P / R  | Right category: P / R | Reaches a person, by column | Silent | Decisions | of them in vain |
+| ---------- | ------ | ------------- | --------------------- | --------------------------- | ------ | --------- | --------------- |
+| dev        | 34     | 0.961 / 0.992 | 0.953 / 0.984         | 1.000                       | 0.000  | 31        | 6               |
+| dev-2-open | 92     | 0.974 / 0.890 | 0.902 / 0.824         | 0.997                       | 0.000  | 90        | 19              |
+| dev-2-held | 39     | 0.885 / 0.786 | 0.788 / 0.701         | 0.991                       | 0.000  | 38        | 10              |
+| dev-3-open | 93     | 0.884 / 0.736 | 0.769 / 0.640         | 0.994                       | 0.000  | 93        | 12              |
+| dev-3-held | 55     | 0.845 / 0.618 | 0.730 / 0.534         | 0.958                       | 0.000  | 55        | 3               |
+| control    | 41     | 0.918 / 0.893 | 0.877 / 0.853         | 0.993                       | 0.000  | 39        | 7               |
+
+| Part       | Polish: found P / R, silent | English: found P / R, silent |
+| ---------- | --------------------------- | ---------------------------- |
+| dev        | 0.960 / 0.990, 0.000        | 0.967 / 1.000, 0.000         |
+| dev-2-open | 0.972 / 0.902, 0.000        | 0.976 / 0.865, 0.000         |
+| dev-2-held | 0.851 / 0.814, 0.000        | 0.946 / 0.745, 0.000         |
+| dev-3-open | 0.889 / 0.724, 0.000        | 0.876 / 0.759, 0.000         |
+| dev-3-held | 0.827 / 0.635, 0.000        | 0.914 / 0.561, 0.000         |
+| control    | 0.940 / 0.904, 0.000        | 0.870 / 0.870, 0.000         |
+
+- **Silent** is a personal column that nobody hears about, not even through its table.
+- **Decisions** is the work: one line settles the questions of a table, or a table nobody has assessed. These sets
+  hold hardly any table without people, so nearly every table needs one. In `fixtures/` and `examples/` it is
+  18 decisions for 28 tables.
+- **Finding does not generalise as well.** The last batch of word families raised recall on the open part of dev-3 from
+  0.607 to 0.736 and on the held part only from 0.605 to 0.618. The goal of 0.90 for precision is
+  missed on both held parts.
+- The totals of the held parts were looked at during the work (dev-2-held about twelve times, dev-3-held five times).
+- Part of the wrong categories is a difference of taxonomy: job titles are `demographic` here and `other` there,
+  criminal records `special_category` here and `other` there, social accounts `identity` and `contact`.
+
 ## Results of the first corpus (2026-12-15)
 
 Since 2026-12-16 all parts of this corpus are close to the top (P 0.978, R 0.978), which mostly shows that

@@ -20,8 +20,10 @@ const site = join(tu, '..');
  * the product, the rules and their words are most of what grows. It loads on this page only, and the page
  * must work as one file without a network, so nothing can be fetched later. The rules come in a short
  * notation (zasady.mjs) and the parts of the libraries that no scan uses are left out.
+ * 120 KB since 2026-12-20: a blind test showed one personal column in four passing without a word, and the
+ * vocabulary that repairs it is a third larger.
  */
-export const LIMIT_GZIP = 110 * 1024;
+export const LIMIT_GZIP = 120 * 1024;
 
 /** Types of zod that no schema here uses. A schema that starts to use one fails as soon as it is loaded. */
 const ZOD_NIEUZYWANE =

@@ -9,7 +9,9 @@ export {
 } from './policy-file.js';
 export { changedNetworkCalls, type NetworkCall, type SourceText } from './network.js';
 export {
+  isSchemaSource,
   isTypeScript,
+  someFiles,
   kindOfFile,
   unreadCount,
   unreadReason,

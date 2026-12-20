@@ -13,7 +13,7 @@ import {
   type LegalLanguage,
 } from './legal.js';
 import { buildRopa, SPECIAL_CATEGORIES, type RopaConfig } from './ropa.js';
-import type { DataMap } from './types.js';
+import type { DataMap, DataMapField } from './types.js';
 
 export type AdviceSeverity = 'high' | 'medium' | 'low';
 
@@ -88,10 +88,22 @@ const PL: Catalog = {
       'Dodaj securityMeasures do stonekeep.ropa.yaml (np. szyfrowanie, kopie zapasowe, kontrola dostępu, logowanie dostępu).',
   }),
   nationalId: (list) => ({
-    title: 'Przechowujesz numery identyfikacyjne (PESEL, NIP, dowód)',
+    title: 'Przechowujesz numery PESEL',
     why: `Pola: ${list}. Numer PESEL jednoznacznie identyfikuje osobę i ułatwia kradzież tożsamości. Zbieraj go tylko wtedy, gdy wymaga tego przepis lub umowa (zasada minimalizacji).`,
     action:
       'Sprawdź, czy PESEL jest niezbędny; jeśli tak, szyfruj kolumnę, nie wypisuj jej w logach i maskuj w środowisku testowym (stonekeep mask).',
+  }),
+  idNumber: (list) => ({
+    title: 'Przechowujesz numery dokumentów lub numery identyfikacyjne osób',
+    why: `Pola: ${list}. Taki numer wskazuje konkretną osobę i może ułatwić podszycie się pod nią. Zbieraj go tylko wtedy, gdy jest naprawdę potrzebny (zasada minimalizacji).`,
+    action:
+      'Sprawdź, czy ten numer jest niezbędny; jeśli tak, szyfruj kolumnę, nie wypisuj jej w logach i maskuj w środowisku testowym (stonekeep mask).',
+  }),
+  taxNumber: (list) => ({
+    title: 'Przechowujesz numery NIP lub inne numery firm',
+    why: `Pola: ${list}. Numer spółki zwykle nie jest daną osobową, ale numer osoby prowadzącej jednoosobową działalność gospodarczą wskazuje konkretnego człowieka. Sama nazwa kolumny nie mówi, czyje to numery.`,
+    action:
+      'Ustal, czy są tam osoby prowadzące działalność; jeśli tak, uwzględnij to pole w rejestrze czynności i ogranicz dostęp do niego.',
   }),
   plainPassword: (list) => ({
     title: 'Kolumna wygląda na hasło w postaci jawnej',
@@ -184,10 +196,22 @@ const EN: Catalog = {
       'Add securityMeasures to stonekeep.ropa.yaml (e.g. encryption, backups, access control, access logging).',
   }),
   nationalId: (list) => ({
-    title: 'You store national ID numbers (PESEL, NIP, ID card)',
+    title: 'You store PESEL numbers',
     why: `Fields: ${list}. A PESEL number uniquely identifies a person and enables identity theft. Collect it only when a law or contract requires it (data minimisation).`,
     action:
       'Check whether PESEL is necessary; if so, encrypt the column, keep it out of logs and mask it in staging (stonekeep mask).',
+  }),
+  idNumber: (list) => ({
+    title: 'You store document numbers or ID numbers of people',
+    why: `Fields: ${list}. Such a number points to one person and can make impersonation easier. Collect it only when it is really needed (data minimisation).`,
+    action:
+      'Check whether the number is necessary; if so, encrypt the column, keep it out of logs and mask it in staging (stonekeep mask).',
+  }),
+  taxNumber: (list) => ({
+    title: 'You store tax numbers (NIP) or other company numbers',
+    why: `Fields: ${list}. The number of a company is usually not personal data, but the number of a sole trader points to one person. The column name alone does not say whose numbers they are.`,
+    action:
+      'Find out whether there are sole traders among them; if so, include this field in the record of processing and limit access to it.',
   }),
   plainPassword: (list) => ({
     title: 'A column looks like a plaintext password',
@@ -263,6 +287,9 @@ const REFS: Record<string, (lang: LegalLanguage) => string[]> = {
     formatArticle(art(32), l),
     formatArticle(art(87), l),
   ],
+  idNumber: (l) => [formatArticle(art(5, 1, 'c'), l), formatArticle(art(32), l)],
+  // recital 14: the GDPR does not cover data of legal persons
+  taxNumber: (l) => [formatArticle(art(4), l), formatRecital(14, l), formatArticle(art(30), l)],
   plainPassword: (l) => [formatArticle(art(32, 1), l)],
   special: (l) => [
     formatArticle(art(9), l),
@@ -296,6 +323,20 @@ function countTodos(value: unknown): number {
 
 const short = (ids: string[], max = 5) =>
   ids.length <= max ? ids.join(', ') : `${ids.slice(0, max).join(', ')} (+${ids.length - max})`;
+
+const NUMBER_ADVICE = [
+  ['nationalId', 'medium'],
+  ['idNumber', 'medium'],
+  ['taxNumber', 'low'],
+] as const;
+/** `nip`, `nip_firmy`, `nrNip`, `regon`; not `snippet`. */
+const COMPANY_NUMBER = /(?:^|[^a-z])(?:nip|regon|krs)(?:$|[^a-z])|(?:Nip|Regon|Krs)(?![a-z])/;
+
+function numberAdvice(f: DataMapField): string {
+  if (/pesel/i.test(f.field)) return 'nationalId';
+  const company = f.rule === 'business-tax-number' || COMPANY_NUMBER.test(f.field);
+  return company ? 'taxNumber' : 'idNumber';
+}
 
 /** Advice for one project, most severe first. */
 export function adviseProject(input: AdviceInput): Advice[] {
@@ -357,8 +398,13 @@ export function adviseProject(input: AdviceInput): Advice[] {
   const special = fields.filter((f) => SPECIAL_CATEGORIES.has(f.category)).map((f) => f.id);
   if (special.length > 0) add('special', 'high', short(special), special);
 
-  const ids = byCategory('government_id');
-  if (ids.length > 0) add('nationalId', 'medium', short(ids), ids);
+  // Each number has its own advice: what is true of a PESEL is not true of a NIP.
+  const numbers = (id: string): string[] =>
+    fields.filter((f) => f.category === 'government_id' && numberAdvice(f) === id).map((f) => f.id);
+  for (const [id, severity] of NUMBER_ADVICE) {
+    const list = numbers(id);
+    if (list.length > 0) add(id, severity, short(list), list);
+  }
 
   const fin = byCategory('financial');
   if (fin.length > 0) add('financial', 'medium', short(fin), fin);

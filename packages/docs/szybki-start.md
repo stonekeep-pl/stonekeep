@@ -42,9 +42,30 @@ w `stonekeep.config.json`:
 { "overrides": { "users.handle": { "ignore": true, "note": "nazwa wyświetlana, bez danych" } } }
 ```
 
-albo komentarz `-- stonekeep-ignore` w linii z kolumną. Zatwierdź pliki w repozytorium. Od teraz CI
+albo komentarz `-- stonekeep-ignore` w linii z kolumną. Jedna decyzja może dotyczyć kilku kolumn tabeli, np.
+`"wizyty.{wywiad,uwagi}"`; `scan` podaje gotowy wpis dla każdej tabeli, która czeka na decyzję. Są wśród nich tabele
+„nieocenione”: nic w nich nie wskazuje na ludzi, ale ktoś musi to raz potwierdzić. Zatwierdź pliki w repozytorium. Od teraz CI
 pokaże czerwoną kontrolę w pull requeście, który dodaje nowe dane osobowe bez wpisu w mapie. Żeby
 blokowała scalenie, ustaw ją w GitHub jako wymaganą (Settings, Rules, required status checks).
+
+### Dwa schematy lub kilka baz w jednym projekcie
+
+Od następnej wersji po 0.9.0 `auth.users.email` i `app.users.email` to dwa pola, każde z własną decyzją.
+Gdy kilka aplikacji w jednym repozytorium ma tabele o tych samych nazwach, nazwij ich bazy:
+
+```json
+{ "sources": { "panel": ["apps/panel/**"], "sklep": ["apps/sklep/**"] } }
+```
+
+Pola nazywają się wtedy `panel/users.email` i `sklep/users.email`. Mapa z wersji 0.9.0 działa dalej. Stara
+nazwa, która pasuje do kilku pól, nie działa dla żadnego z nich, a `stonekeep check` mówi, o które chodzi.
+Nazwy w mapie, konfiguracji, polityce i rejestrze uzupełnia jedno polecenie:
+
+```bash
+stonekeep migracja           # podgląd, niczego nie zapisuje
+stonekeep migracja --apply   # zapisuje, stare pliki trafiają do stonekeep-mapa-kopia.json
+stonekeep migracja --undo    # przywraca stare pliki
+```
 
 ## 3. Rejestr czynności przetwarzania (art. 30 RODO)
 

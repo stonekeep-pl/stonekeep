@@ -210,7 +210,7 @@ export interface ChangeItem {
 
 /** Something this comparison says nothing about. */
 export interface Unchecked {
-  kind: 'file' | 'field' | 'code';
+  kind: 'file' | 'field' | 'table' | 'code';
   text: string;
   file?: string | undefined;
   line?: number | undefined;
@@ -233,7 +233,8 @@ export interface ChangeReview {
   /** False: something could not be read or compared, see `gaps`. */
   complete: boolean;
   gaps: string[];
-  comparedWith: { label: string; commit?: string | undefined };
+  /** `self`: the base is the commit that is checked, so nothing that is committed can be seen as new. */
+  comparedWith: { label: string; commit?: string | undefined; self?: boolean | undefined };
   scope: Scope;
   /** What this change brings. */
   items: ChangeItem[];

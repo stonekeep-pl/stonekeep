@@ -4,6 +4,25 @@
 
 ### Breaking or visible changes
 
+- **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one
+  decision. Now the schema (SQL, Prisma, TypeORM), a named data source (`sources` in the config) and the
+  owner of the map (`organization`, `project`) are part of the identity. Such a map is written as version 2,
+  which 0.9.0 refuses; other projects keep version 1 and their ids. Maps of 0.9.0 are read. An old name
+  that fits several fields counts for none of them, and `check` says so in Polish.
+- **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
+  first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
+- **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses
+  and devices is reported less often, unclear names in tables about people more often. The tax number of a
+  business partner (`kontrahenci.nip`) is now a question instead of a finding.
+- **No column of a table about people is passed over in silence.** It is found, asked about, or only keeps the
+  row in order (keys, dates of the row, counters, plain flags). **Any other table is "not assessed"** until a person
+  has said once that it holds nothing personal. The list is longer; it is grouped per table, and one decision settles
+  a table: `"wizyty.{wywiad,uwagi}": { "ignore": true }`. `scan`, `check` and `init` count the tables that wait.
+  `mask`, `delete` and `breach` keep the narrow list, because they read a question as "yes".
+- **The telephone or IP address of a department, a warehouse or a device is now a question**, not a finding. An
+  entry in an existing map stays valid.
+- **The advice no longer speaks of PESEL for a field that holds only a NIP** or a document number. Each kind
+  of number has its own text.
 - **SQL columns named `key`, `index`, `period`, `exclude`, `fulltext` or `spatial`** without quotes were
   taken for an index line and left out without a word. They are read now, so a scan can show new fields.
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
@@ -220,7 +239,9 @@
   request cannot silence the check. Text, Markdown, JSON, SARIF, GitHub and GitLab output.
   It names every changed file that it did not read, with the reason, and the headline of a passing result
   says so. It asks where a new or changed network call goes when the settings do not describe it. The rules
-  `unread-file` and `unknown-recipient` decide what follows.
+  `unread-file` and `unknown-recipient` decide what follows. A changed TypeScript file that was meant to be
+  read and was not (time, size, syntax, nesting, a link out of the project) makes the result incomplete:
+  exit code 1, unless an exception of the client names the file. Files that git ignores are no part of a change.
 - **`stonekeep wydanie`** (alias `release`) writes a short Polish report of a release for the client, without
   paths or technical names, and a separate folder for the engineers. `--previous` says what was settled.
 - `stonekeep.policy.yaml` takes `retention` and `noticeReview`, and "nie ustalono" as an answer that keeps

@@ -37,15 +37,23 @@ export function transfersFromFlows(
   scope: Scope,
   map: DataMap,
 ): Transfer[] {
-  const category = new Map(map.fields.map((f) => [f.id, f.category]));
+  const fields = new Map(map.fields.map((f) => [f.id, f]));
+  /** The code names a table without its schema, so the same column of another schema may be meant. */
+  const meant = (id: string): string[] => {
+    const field = fields.get(id);
+    if (!field) return [id];
+    return map.fields
+      .filter((f) => f.entity === field.entity && f.field === field.field)
+      .map((f) => f.id);
+  };
   return merge(
-    findings.map(({ source, sink, certainty, limits }) => {
+    findings.flatMap(({ source, sink, certainty, limits }) => {
       const to: Sink = SINK_OF[sink.recipient];
-      return {
+      return meant(source.fieldId).map((fieldId) => ({
         origin: 'code' as const,
         scope,
-        fieldId: source.fieldId,
-        category: category.get(source.fieldId),
+        fieldId,
+        category: fields.get(fieldId)?.category,
         sink: to,
         recipient: sink.recipientName,
         place: {
@@ -53,7 +61,7 @@ export function transfersFromFlows(
           protection: limits.includes('possibly_masked') ? ('unclear' as const) : ('none' as const),
           certain: certainty === 'followed',
         },
-      };
+      }));
     }),
   );
 }
@@ -146,20 +154,16 @@ export function merge(
   list: readonly (Omit<Transfer, 'id' | 'places'> & { place: Place })[],
 ): Transfer[] {
   const out = new Map<string, Transfer & { places: Place[] }>();
+  // a large project has tens of thousands of places, so each one is looked up and not searched for
+  const seen = new Set<string>();
   for (const { place, ...t } of list) {
     const id = transferId(t.scope, t.fieldId, t.sink, t.recipient);
+    const key = JSON.stringify([id, place.file, place.line, place.protection, place.certain]);
+    if (seen.has(key)) continue;
+    seen.add(key);
     const known = out.get(id);
-    if (!known) out.set(id, { ...t, id, places: [place] });
-    else if (
-      !known.places.some(
-        (p) =>
-          p.file === place.file &&
-          p.line === place.line &&
-          p.protection === place.protection &&
-          p.certain === place.certain,
-      )
-    )
-      known.places.push(place);
+    if (known) known.places.push(place);
+    else out.set(id, { ...t, id, places: [place] });
   }
   return [...out.values()]
     .map((t) => ({
