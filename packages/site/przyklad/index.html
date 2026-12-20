@@ -159,7 +159,7 @@ footer{padding-top:1.5rem;padding-bottom:3rem;font-size:.88rem;color:var(--soft)
 <p class="opis">Plan zostaje wykonany na lokalnej bazie demonstracyjnej. Zmiany dotyczą tylko jednego klienta.</p>
 <p class="wyn"><span class="et">Wynik.</span> Z bazy zniknęły profil i zapis na newsletter, a z PayU zapisane karty: 2. Faktura została bez zmian. W Przelewy24 ktoś musi to zrobić ręcznie.</p>
 <div class="wiersz">
-<div class="lewo"><span class="et">Polecenie uruchomione naprawdę</span><pre class="cmd"><code>stonekeep delete --subject-env KLIENT --apply -o wykonanie.json</code></pre></div>
+<div class="lewo"><span class="et">Polecenie uruchomione naprawdę</span><pre class="cmd"><code>stonekeep delete --subject-env KLIENT --apply --plan &lt;kod planu&gt; -o wykonanie.json</code></pre></div>
 <div class="prawo"><span class="et">Kod wyjścia</span><p class="ex"><span class="kod">0</span><span>Kod 0 oznacza: polecenie zakończyło się bez błędu.</span></p></div>
 </div>
 <p class="pyt"><span class="et">Pytanie do człowieka</span>Kto wyśle prośbę do Przelewy24 i zapisze potwierdzenie?</p>
@@ -170,7 +170,7 @@ footer{padding-top:1.5rem;padding-bottom:3rem;font-size:.88rem;color:var(--soft)
 <div class="tresc">
 <h3>Właściciel dostaje raport z otwartym krokiem</h3>
 <p class="opis">Powstaje raport w osobnych plikach. Pokazuje on, co zrobiono, a czego nie. Dopóki lista na końcu strony nie jest pusta, sprawy nie wolno uznać za zamkniętą.</p>
-<p class="wyn"><span class="et">Wynik.</span> Raport wymienia zadania do zrobienia: 8, w tym ręczny krok w Przelewy24. Dopóki są otwarte, sprawy nie wolno zamknąć.</p>
+<p class="wyn"><span class="et">Wynik.</span> Raport wymienia zadania do zrobienia: 9, w tym ręczny krok w Przelewy24. Dopóki są otwarte, sprawy nie wolno zamknąć.</p>
 <div class="wiersz">
 <div class="lewo"><span class="et">Polecenie uruchomione naprawdę</span><pre class="cmd"><code>stonekeep report create … --demonstration</code></pre></div>
 <div class="prawo"><span class="et">Kod wyjścia</span><p class="ex"><span class="kod">0</span><span>Kod 0 oznacza: polecenie zakończyło się bez błędu.</span></p></div>
@@ -181,16 +181,14 @@ footer{padding-top:1.5rem;padding-bottom:3rem;font-size:.88rem;color:var(--soft)
 </ol>
 <h2 id="pomiary">Pomiary i kontrola</h2>
 <table><tbody>
-<tr><th scope="row">Do pierwszego wyniku</th><td>2813 ms</td></tr>
-<tr><th scope="row">Cały przebieg</th><td>10224 ms</td></tr>
 <tr><th scope="row">Stan raportu</th><td>symulacja, sprawa otwarta</td></tr>
-<tr><th scope="row">Suma SHA-256 manifestu</th><td><code>90e38e94b4cd7f0a57a26a94867ac980f533582dc4de325b98968fb876f5e1e2</code></td></tr>
+<tr><th scope="row">Suma SHA-256 manifestu</th><td><code>a92380dc0c6f402823a9be2efeb17b46775b261df86a56e1d9418049247d5dc1</code></td></tr>
 </tbody></table>
 <p class="brak">Czasy zmierzono w tym jednym uruchomieniu na tym komputerze. To pomiar, nie obietnica.</p>
 <h2 id="niezrobione">Czego jeszcze nie zrobiono</h2>
 <section class="nie" aria-labelledby="niezrobione">
 <p>Te zadania są nadal otwarte. Wykona je człowiek, a nie program. Stonekeep niczego tu nie zgaduje i niczego nie oznacza jako wykonane.</p>
-<ol class="zad"><li>Zdecyduj, czy i na jakiej podstawie dane zostają: zamówienia (PayU) <span class="kto">Wykonuje: administrator danych</span></li><li>Wykonaj ręcznie i zapisz dowód: transakcje (Przelewy24) <span class="kto">Wykonuje: osoba prowadząca sprawę</span></li><li>Wykonaj ręcznie i zapisz dowód: Aliasy BLIK (Przelewy24) <span class="kto">Wykonuje: osoba prowadząca sprawę</span></li><li>Sprawa: Usuń dane według zatwierdzonego planu i sprawdź wynik <span class="kto">Wykonuje: osoba techniczna</span></li><li>Sprawa: Powiadom odbiorców, chyba że to niemożliwe lub wymaga niewspółmiernie dużego wysiłku <span class="kto">Wykonuje: osoba prowadząca sprawę</span></li><li>Sprawa: Odpowiedz osobie: co zrobiono, czego odmówiono i dlaczego <span class="kto">Wykonuje: osoba prowadząca sprawę</span></li><li>Sprawa: Zostaw w aktach sprawy dowód wykonania, a kopie danych usuń <span class="kto">Wykonuje: osoba techniczna</span></li><li>Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu <span class="kto">Wykonuje: osoba techniczna</span></li></ol>
+<ol class="zad"><li>Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu <span class="kto">Wykonuje: osoba techniczna</span></li><li>Zdecyduj, czy i na jakiej podstawie dane zostają: zamówienia (PayU) <span class="kto">Wykonuje: administrator danych</span></li><li>Sprawdź stan danych bezpośrednio w systemie: Prawdziwe dane (PayU) <span class="kto">Wykonuje: osoba prowadząca sprawę</span></li><li>Wykonaj ręcznie i zapisz dowód: transakcje (Przelewy24) <span class="kto">Wykonuje: osoba prowadząca sprawę</span></li><li>Wykonaj ręcznie i zapisz dowód: Aliasy BLIK (Przelewy24) <span class="kto">Wykonuje: osoba prowadząca sprawę</span></li><li>Sprawa: Usuń dane według zatwierdzonego planu i sprawdź wynik <span class="kto">Wykonuje: osoba techniczna</span></li><li>Sprawa: Powiadom odbiorców, chyba że to niemożliwe lub wymaga niewspółmiernie dużego wysiłku <span class="kto">Wykonuje: osoba prowadząca sprawę</span></li><li>Sprawa: Odpowiedz osobie: co zrobiono, czego odmówiono i dlaczego <span class="kto">Wykonuje: osoba prowadząca sprawę</span></li><li>Sprawa: Zostaw w aktach sprawy dowód wykonania, a kopie danych usuń <span class="kto">Wykonuje: osoba techniczna</span></li></ol>
 <p>Atrapa nie dowodzi, jak zachowuje się prawdziwy dostawca płatności. Decyzję prawną podejmuje człowiek.</p>
 </section>
 <p class="k2"><b>Drugi klient.</b> Sprawdzone wiersze: 4, tabele: 4 (users, orders, invoices, newsletter). Odcisk każdej tabeli przed usunięciem i po nim jest taki sam: nic się nie zmieniło.</p>

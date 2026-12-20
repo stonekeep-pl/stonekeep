@@ -150,6 +150,57 @@ describe('a part of the record', () => {
     );
     expect(Object.entries(said).filter(([, v]) => v === 'record' || v === 'silent')).toEqual([]);
   });
+  it('is no date, flag or number that points to an examination or to fitness for work', () => {
+    const asks = [
+      'bad_lek_do date',
+      'data_badania date',
+      'orzeczenie_wazne_do date',
+      'szczep_data date',
+      'sanepid_do date',
+      'ksiazeczka_san date',
+      'zwol_od date',
+      'l4_do date',
+      'niepeln_od date',
+      'ciaza_od date',
+      'med_exam_at timestamp',
+      'fit_to_work_until date',
+      'vacc_date date',
+      'sanitary_cert_expiry date',
+      'sick_from date',
+      'disability_since date',
+      'pregnancy_due date',
+      'baptism_date date',
+      'szczep boolean',
+      'liczba_dni_zwolnienia int',
+    ];
+    for (const column of asks)
+      expect(Object.values(say('wolontariat_qx', column)), column).not.toEqual(['record']);
+    // the same words of time about anything else stay quiet
+    expect(
+      new Set(
+        Object.values(
+          say(
+            'wolontariat_qx',
+            'umowa_do date',
+            'wazne_od date',
+            'data_zwrotu date',
+            'dyzur_od timestamp',
+            'returned_at timestamp',
+            'valid_until date',
+            'liczba_dni int',
+          ),
+        ),
+      ),
+    ).toEqual(new Set(['record']));
+  });
+  it('is the number of a paper or a place, and not a number that one calls', () => {
+    const said = (columns: string[]) => Object.values(say('zlecenia_qx', ...columns));
+    for (const column of ['callback_no', 'call_nr', 'contact_no', 'mob_no', 'nr_kontaktowy_kom'])
+      expect(said([`${column} varchar(20)`]), column).not.toEqual(['record']);
+    expect(
+      new Set(said(['invoice_no varchar(20)', 'nr_zlecenia varchar(20)', 'room_no varchar(5)'])),
+    ).toEqual(new Set(['record']));
+  });
   it('is not found in a table that is itself about health, beliefs or pay', () => {
     expect(say('zwolnienia_lekarskie', 'od_dnia date', 'liczba_dni int')).toEqual({
       od_dnia: 'asked',

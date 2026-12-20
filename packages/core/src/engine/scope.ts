@@ -139,7 +139,7 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   needed_outside:
     'rows of another schema point at rows of the plan and their link may not be empty',
   unseen_function:
-    'something installed here can leave the transaction, and these functions or objects may use it; a person may accept each by name in retentionApprovals as trigger-function:<name>',
+    'something installed here can leave the transaction, and these functions or objects may use it; a person may accept each by name in retentionApprovals as trigger-function:<name>#<mark>',
   large_object_shared:
     'a large object that a row of this person names is named by a row that stays as well, and a trigger runs here',
   no_replica_identity:

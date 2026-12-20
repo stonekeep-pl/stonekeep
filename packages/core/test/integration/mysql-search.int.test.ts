@@ -304,6 +304,28 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       });
     });
 
+    it('a table of another database that is called like hers and is empty is no question', async () => {
+      const p = await shop('DROP TABLE meta');
+      const other = `${p.name}_szablon`;
+      await beside(p, other, async () => {
+        const table = `${other}.szablon_zamowienia`;
+        await run(
+          server.admin,
+          `CREATE TABLE "${other}".szablon_zamowienia (id int PRIMARY KEY, klient_id int, email varchar(190))`,
+        );
+        const look = async () => {
+          const r = await engine(p).export('1', { dryRun: true });
+          return [
+            r.complete,
+            (r.uncovered ?? []).filter((u) => u.table === table).map((u) => u.reason),
+          ];
+        };
+        expect(await look()).toEqual([true, []]);
+        await run(server.admin, `INSERT INTO "${other}".szablon_zamowienia VALUES (1, 1, NULL)`);
+        expect(await look()).toEqual([false, ['other_schema']]);
+      });
+    });
+
     it('two tables that differ by an accent keep their own unique columns', async () => {
       const p = await shop(
         'CREATE TABLE kody (id int PRIMARY KEY, numer varchar(50), UNIQUE KEY u (numer))',

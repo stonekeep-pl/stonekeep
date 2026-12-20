@@ -6,7 +6,7 @@
 - [Decyzje o polach (PL)](decyzje.md): `stonekeep check --base`, po co są dane i kto je dostaje
 - [Ścieżki danych w kodzie (PL)](flows.md): `stonekeep flows`, dokąd kod może przekazywać dane osobowe i co zmieniło nowe wydanie
 - [Zmiana w pull requeście i raport wydania (PL)](zmiany.md): `stonekeep pr`, zasady klienta, wyjątki, `stonekeep wydanie`
-- [Integracje (PL)](integracje.md): co Stonekeep robi w Stripe, Auth0, PayU, Przelewy24 i Mailchimp
+- [Integracje (PL)](integracje.md): co Stonekeep robi w Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse i Fakturowni
 - [Przechowywanie (PL)](przechowywanie.md): `stonekeep retention plan`, co zostaje i dlaczego
 - [Informacja a mapa danych (PL)](przejrzystosc.md): `stonekeep przejrzystosc`, powiązania, wersje informacji, kolejka rozbieżności, zaległe przeglądy
 - [Podpis raportu (PL)](podpis-raportu.md): `stonekeep report keygen`, `sign`, `verify --public-key`, czego podpis nie dowodzi
@@ -22,7 +22,7 @@
 - [Data engine](engine.md): connector config, export, delete/anonymize with retention, masking
 - [MySQL i MariaDB](mysql.md) (PL): sprawdzone wersje, prawa konta, czego program odmawia
 - [PrestaShop](prestashop.md) (PL): podgląd i kopia danych klienta, co zostawia moduł RODO
-- [SaaS connectors](connectors.md): Stripe, Auth0, PayU, Przelewy24, Mailchimp, secrets, retries, the deletion orchestrator
+- [SaaS connectors](connectors.md): Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia, secrets, retries, the deletion orchestrator
 - [Consent](consent.md): tamper-evident ledger, evidence, erasure hook, React SDK
 - [HTTP API](server.md): approval workflow, keys, audit log, webhooks, Docker
 - [Console](ui.md): the DPO/support web UI and its E2E tests

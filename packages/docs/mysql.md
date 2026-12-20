@@ -102,7 +102,9 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
   szukanymi wartościami, np. z e-mailem tej osoby. Plan o tym uprzedza. Wyłącz dziennik na czas pracy albo go potem usuń.
 - **Wyzwalacze.** Program czyta ich treść do końca: tabele, widoki i funkcje, do których sięgają. Jeśli czegoś nie
   rozumie albo nie da się tego cofnąć (plik, tabela MyISAM, nieznana funkcja), odmawia i podaje nazwę. Osoba odpowiedzialna
-  może ją zatwierdzić: `trigger-function:<nazwa>`. Funkcję musi przy tym widzieć konto programu (prawo EXECUTE, albo
+  może ją zatwierdzić: wkleja do `retentionApprovals` wiersz z odmowy, `trigger-function:<nazwa>#<16 znaków>`.
+  Znaki po `#` to skrót treści tej funkcji i wszystkiego, co ona wywołuje po nazwie. Po każdej zmianie program pyta
+  znowu. Taka sama baza odtworzona pod inną nazwą ma te same znaki. Funkcję musi przy tym widzieć konto programu (prawo EXECUTE, albo
   lepiej prawo do jej treści: w MySQL 8 `SHOW_ROUTINE`, w MariaDB `SELECT` na `mysql.proc`), inaczej
   nikt by nie zauważył, że ją później zmieniono. Zapis do zwykłej tabeli InnoDB, np. dziennika zmian, zatwierdza się przez
   `trigger-table:<tabela>`; dotyczy to tylko dopisywania wierszy.

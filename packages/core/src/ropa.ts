@@ -1,10 +1,10 @@
 /**
- * Record of processing activities (GDPR Art. 30(1)) built from a DPO-maintained
+ * Record of processing activities (GDPR Art. 30(1)) built from a controller-maintained
  * description of processing activities (`stonekeep.ropa.yaml`) and the committed
  * datamap. The datamap supplies the categories of personal data per activity, and
  * the builder reports gaps such as PII tables that no activity covers.
  *
- * Output contains identifiers and the text the DPO wrote, never data values.
+ * Output contains identifiers and the text the controller wrote, never data values.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
@@ -28,6 +28,8 @@ export const LEGAL_BASES = [
   'legitimate_interests',
 ] as const;
 export type LegalBasis = (typeof LEGAL_BASES)[number];
+/** Nobody has said yet what the legal basis is. The record then counts as unfinished. */
+export const UNKNOWN_BASIS = 'TODO';
 
 /** GDPR Art. 9(2) points (a)-(j). */
 export const SPECIAL_CATEGORY_CONDITIONS = [
@@ -50,6 +52,12 @@ export const SPECIAL_CATEGORIES: ReadonlySet<string> = new Set(['special_categor
 export const ROPA_LANGUAGES = ['en', 'pl'] as const;
 export type RopaLanguage = (typeof ROPA_LANGUAGES)[number];
 
+/**
+ * A transfer whose existence is not known (an answer saved before the choice of the provider's
+ * seat was asked). It is a question, not a country: documents turn it into a blank to fill in.
+ */
+export const TRANSFER_UNKNOWN = 'TODO: czy dostawca przekazuje dane poza EOG';
+
 const text = z.string().trim().min(1);
 const contactSchema = z.object({ name: text, contact: text }).strict();
 
@@ -67,7 +75,7 @@ const activitySchema = z
     id: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/, 'activity id must be lowercase kebab/snake case'),
     name: text,
     purposes: z.array(text).min(1),
-    legalBasis: z.array(z.enum(LEGAL_BASES)).min(1),
+    legalBasis: z.array(z.enum([...LEGAL_BASES, UNKNOWN_BASIS])).min(1),
     /** Required when the activity covers special-category or health data. */
     specialCategoryConditions: z.array(z.enum(SPECIAL_CATEGORY_CONDITIONS)).default([]),
     dataSubjects: z.array(text).min(1),
@@ -225,7 +233,7 @@ function unfinished(value: unknown, path: string): string[] {
   );
 }
 
-/** Combine the DPO's activity descriptions with the datamap into an Art. 30 record. */
+/** Combine the controller's activity descriptions with the datamap into an Art. 30 record. */
 export function buildRopa(
   config: RopaConfig,
   datamap: DataMap,
@@ -357,7 +365,7 @@ export function buildRopa(
   };
 }
 
-/** A starter ROPA file listing every PII entity in one TODO activity, for the DPO to split up. */
+/** A starter ROPA file listing every PII entity in one TODO activity, for the controller to split up. */
 export function ropaTemplate(datamap: DataMap, language: RopaLanguage = 'en'): string {
   const entities = [...new Set(datamap.fields.map(tableId))].sort(compareStrings);
   const pl = language === 'pl';
@@ -367,7 +375,7 @@ export function ropaTemplate(datamap: DataMap, language: RopaLanguage = 'en'): s
     items.length === 0
       ? ` []\n`
       : `\n${items.map((i) => `${indent}- ${JSON.stringify(i)}`).join('\n')}\n`;
-  return `# Record of processing activities (GDPR Art. 30(1)), maintained by the DPO.
+  return `# Record of processing activities (GDPR Art. 30(1)), maintained by the controller.
 # \`stonekeep ropa\` combines it with stonekeep-datamap.json into a document.
 # Split the TODO activity below into real ones (one per purpose) and review every value.
 # Legal bases: ${LEGAL_BASES.join(', ')}
@@ -389,7 +397,7 @@ activities:
     purposes:
       - ${q('TODO: purpose', 'TODO: cel przetwarzania')}
     legalBasis:
-      - contract
+      - ${UNKNOWN_BASIS}
     dataSubjects:
       - ${q('TODO: e.g. customers', 'TODO: np. klienci')}
     entities:${list(entities, '      ')}    recipients: []

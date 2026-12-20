@@ -393,6 +393,21 @@ export function serializePolicy(policy: DataPolicy): string {
   return new Document(normalize(policy), YAML_OUTPUT).toString(YAML_FORMAT);
 }
 
+/** The policy file with answers for more fields. Comments and everything else in it stay. */
+export function withFieldPolicies(
+  yamlText: string | undefined,
+  fields: Readonly<Record<string, FieldPolicy>>,
+): string {
+  if (yamlText !== undefined) parsePolicy(yamlText);
+  const doc = parseDocument(yamlText ?? 'version: 1\n');
+  for (const [id, answers] of Object.entries(fields))
+    for (const [key, value] of Object.entries(answers))
+      doc.setIn(['fields', id, key], doc.createNode(value));
+  const text = doc.toString({ lineWidth: 0, nullStr: '' });
+  parsePolicy(text);
+  return text;
+}
+
 const DRAFT_HEADER = ` Decyzje o danych osobowych w tym projekcie.
  Stonekeep zadaje pytania, a odpowiedzi wpisuje osoba odpowiedzialna za dane.
  Puste miejsce oznacza, że decyzji jeszcze nie ma. Plik zatwierdzajcie w tym samym

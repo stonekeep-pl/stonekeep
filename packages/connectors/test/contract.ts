@@ -23,6 +23,7 @@
  *  - write_lost.*: the write reached the provider but the answer never came back.
  *  - ambiguity, pagination, body: ambiguous matches, incomplete lists, unrecognised bodies.
  *  - idempotent.erase_twice, verify.no_proof.
+ *  - export.*: a copy is read-only, holds nobody else's records and no secret.
  */
 import { getResponse, http, HttpResponse, delay, type RequestHandler } from 'msw';
 import { setupServer } from 'msw/node';
@@ -40,6 +41,7 @@ import {
   type CoverageState,
   type HttpEvent,
   type PluginCapabilities,
+  type ProviderCopy,
   type RequestAssessment,
   type ResourceCoverage,
   type SaasConnector,
@@ -95,7 +97,9 @@ export interface ContractFake {
 export type Evidence =
   | { request: { method: string; path: RegExp; afterWrite?: boolean } }
   | { step: { action: RegExp; resource?: string } }
-  | { coverage: { state: CoverageState; resource?: string } };
+  | { coverage: { state: CoverageState; resource?: string } }
+  /** A record of this kind is in the copy for the person. */
+  | { copy: string };
 
 export interface ContractOptions {
   plugin: SaasPlugin;
@@ -163,7 +167,8 @@ interface Seen extends RequestInfo {
   unhandled: boolean;
 }
 
-type Settled = { ok: true; outcome?: SaasOutcome } | { ok: false; error: unknown };
+type Settled =
+  { ok: true; outcome?: SaasOutcome; copy?: ProviderCopy } | { ok: false; error: unknown };
 
 interface Run {
   results: Settled[];
@@ -179,7 +184,7 @@ interface RunOptions {
   fake?: ContractFake;
   identity?: SubjectIdentity;
   dryRun?: boolean;
-  op?: 'erase' | 'verify';
+  op?: 'erase' | 'verify' | 'export';
   /** Verify first, then erase (to see that a good credential check proves nothing). */
   verifyFirst?: boolean;
   repeat?: number;
@@ -335,6 +340,9 @@ export function describePluginContract(o: ContractOptions): void {
         if (op === 'verify') {
           await connector.verifyCredentials();
           results.push({ ok: true });
+        } else if (op === 'export') {
+          if (!connector.export) return { results, seen, events, sleeps, before, after: before };
+          results.push({ ok: true, copy: await connector.export(r.identity ?? o.identity) });
         } else {
           const outcome = await connector.erase(r.identity ?? o.identity, 'delete', {
             dryRun: r.dryRun ?? false,
@@ -1144,7 +1152,11 @@ export function describePluginContract(o: ContractOptions): void {
           if (!caps)
             throw new Error(`plugin "${type}" has no \`capabilities\` (see caps.declared)`);
           const table = o.evidence ?? {};
-          const runs: Run[] = [await execute(), await execute({ dryRun: true })];
+          const runs: Run[] = [
+            await execute(),
+            await execute({ dryRun: true }),
+            await execute({ op: 'export' }),
+          ];
           if (o.ambiguous)
             runs.push(await execute({ fake: o.ambiguous.fake(), identity: o.ambiguous.identity }));
           if (o.absent) runs.push(await execute({ identity: o.absent.identity }));
@@ -1169,6 +1181,10 @@ export function describePluginContract(o: ContractOptions): void {
                     (!e.request.afterWrite || (firstAcked >= 0 && i > firstAcked)),
                 );
               }
+              if ('copy' in e)
+                return run.results.some(
+                  (x) => x.ok && x.copy?.records.some((r) => r.resource === e.copy),
+                );
               if ('step' in e)
                 return outcomes.some((out) =>
                   out.steps.some(
@@ -1288,6 +1304,40 @@ export function describePluginContract(o: ContractOptions): void {
           expect(problems.join('\n'), 'declaration and code disagree').toBe('');
         },
       );
+    });
+
+    describe('copy for the person', () => {
+      const copyOf = async (r: RunOptions): Promise<{ run: Run; copy: ProviderCopy }> => {
+        const run = await execute({ ...r, op: 'export' });
+        const s = run.results[0] ?? skip('the plugin makes no copy (no `export`)');
+        if (!s.ok || !s.copy) throw new Error('the copy failed');
+        return { run, copy: s.copy };
+      };
+
+      check('export.read_only', 'only reads, and holds no secret', async () => {
+        const { run, copy } = await copyOf({});
+        expect(run.seen.filter(isWrite)).toEqual([]);
+        expect(run.after).toEqual(run.before);
+        expect(copy.records.length).toBeGreaterThan(0);
+        for (const secret of Object.values(o.env))
+          expect(JSON.stringify(copy)).not.toContain(secret);
+      });
+
+      check('export.ambiguous', 'records that may be somebody else’s stay out', async () => {
+        await copyOf({});
+        const c = fixture('ambiguity.several_matches', o.ambiguous);
+        const { copy } = await copyOf({ fake: c.fake(), identity: c.identity });
+        expect(copy.records).toEqual([]);
+        expect(copy.undecided).toBeGreaterThan(0);
+      });
+
+      check('export.failed_read', 'a copy that cannot be read in full is no copy', async () => {
+        await copyOf({});
+        for (const respond of [{ status: 503 }, { status: 403 }, { status: 200, raw: '<html>' }]) {
+          const r = await execute({ op: 'export', rules: [{ match: GET, respond }] });
+          expect(first(r).ok, `answer ${respond.status}`).toBe(false);
+        }
+      });
     });
 
     describe('unrecognised bodies', () => {

@@ -25,7 +25,7 @@ z kluczem (pseudonimy), żeby nie zacząć drugiej operacji dla tej samej osoby.
 3. **Zatwierdź plan.** Każdy krok wskazuje konto dostawcy albo bazę (`account`), w których wolno
    działać. Zatwierdzenie (`PlanApproval`) obejmuje numer operacji, skrót planu i numery
    zapisanych identyfikatorów (`approvedRefs`), jest ważne najwyżej 72 godziny i podaje rolę, np.
-   `IOD`, nie nazwisko. Zmiana planu wymaga nowej operacji i nowego zatwierdzenia.
+   właściciel sklepu, nie nazwisko. Zmiana planu wymaga nowej operacji i nowego zatwierdzenia.
 4. **Uruchom** `runOperation`.
 5. **Po awarii** otwórz ten sam dziennik z opcją `create: false`. Pusty dziennik ani starsza kopia
    nie wiedzą, co już zrobiono, i mogą powtórzyć usunięcie. Poczekaj,

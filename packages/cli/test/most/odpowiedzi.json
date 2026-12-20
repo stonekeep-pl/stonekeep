@@ -1,0 +1,62 @@
+{
+  "kind": "stonekeep-most",
+  "version": 1,
+  "direction": "z-panelu",
+  "type": "odpowiedzi",
+  "project": "sklep-wisla",
+  "createdAt": "2026-12-20T09:00:00Z",
+  "inReplyTo": {
+    "type": "wydanie",
+    "sha256": "cbcfa6ff02a40de6ad97cc3ae533cfa672838e63bdb6f8dff5359bd1ea932018",
+    "commit": "242d03f1ab57cc910c5402a93833f277bac35179"
+  },
+  "answers": [
+    {
+      "entryId": "[\"new-field\",\"schema\",\"orders.telefon_odbiorcy\",\"\",\"\",\"\",\"\"]",
+      "no": "Z2",
+      "fieldId": "orders.telefon_odbiorcy",
+      "recipient": null,
+      "decision": "dopuszczone",
+      "reason": "Kurier musi zadzwonić do osoby, która odbiera paczkę.",
+      "policy": {
+        "purpose": "kurier dzwoni do osoby, która odbiera paczkę",
+        "owner": "zespół zamówień",
+        "recipients": ["Kurier Bałtyk"],
+        "retention": "rok od dostawy",
+        "noticeReview": "tak"
+      },
+      "role": "IOD",
+      "decidedOn": "2026-12-20"
+    },
+    {
+      "entryId": "[\"new-path\",\"transfer\",\"orders.telefon_odbiorcy\",\"log\",\"\",\"\",\"\"]",
+      "no": "Z3",
+      "fieldId": "orders.telefon_odbiorcy",
+      "recipient": null,
+      "decision": "dopuszczone",
+      "reason": "Ta sama dostawa: numer trafia tylko do kuriera.",
+      "role": "IOD",
+      "decidedOn": "2026-12-20"
+    },
+    {
+      "entryId": "[\"new-ai-transfer\",\"transfer\",\"orders.telefon_odbiorcy\",\"external\",\"asystent fala\",\"\",\"Asystent Fala\"]",
+      "no": "Z1",
+      "fieldId": "orders.telefon_odbiorcy",
+      "recipient": "Asystent Fala",
+      "decision": "niedopuszczone",
+      "reason": "Sklep nie zgodził się na wysyłanie danych klientów do usług AI.",
+      "role": "IOD",
+      "decidedOn": "2026-12-20"
+    },
+    {
+      "entryId": "[\"new-field\",\"schema\",\"users.pesel\",\"\",\"\",\"\",\"\"]",
+      "no": "Z4",
+      "fieldId": "users.pesel",
+      "recipient": null,
+      "decision": "niedopuszczone",
+      "reason": "Nikt nie umie powiedzieć, po co sklepowi numer PESEL.",
+      "role": "IOD",
+      "decidedOn": "2026-12-20"
+    }
+  ]
+}

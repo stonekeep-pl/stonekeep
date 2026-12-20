@@ -20,7 +20,9 @@ linii. Nie ma w nim treści kodu, napisów, wartości ani adresów URL.
    schematu bazy i `scan` to powie. Wtedy pomiń ten krok: `flows` rozpozna pola po nazwach i po obiektach
    sklepu, a w raporcie napisze, że działał bez mapy danych.
 2. Zainstaluj `typescript` w wersji 5 tam, gdzie jest Stonekeep. Sam PHP go nie potrzebuje.
-3. Dodaj do `stonekeep.config.json` sekcję `flows`. Na początek wystarczy `"flows": {}`.
+3. Uruchom `stonekeep flows --init`. Polecenie dopisze do `stonekeep.config.json` sekcję `flows` i zaproponuje nazwy
+   odbiorców, których adres ma w kodzie nazwę, np. `KURIER_URL`. Każdego wpisuje jako firmę zewnętrzną: popraw nazwę i
+   rodzaj. Sekcję możesz też dodać ręcznie; na początek wystarczy `"flows": {}`.
 
 ```json
 {

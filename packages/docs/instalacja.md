@@ -99,7 +99,7 @@ Konsola działa także **bez bazy danych**: „Moja firma”, porady i dokumenty
 
 ### Zespół i tryb jednoosobowy
 
-W **Ustawieniach** administrator dodaje osoby (administrator, IOD, wsparcie). Domyślnie usunięcie danych musi zatwierdzić inna osoba niż ta, która o nie poprosiła. Jeśli prowadzisz firmę sam, włącz **tryb jednoosobowy**; przy każdym zatwierdzeniu Stonekeep poprosi o potwierdzenie, że masz kopię zapasową.
+W **Ustawieniach** administrator dodaje osoby (administrator, osoba zatwierdzająca w imieniu administratora danych, wsparcie). Domyślnie usunięcie danych musi zatwierdzić inna osoba niż ta, która o nie poprosiła. Jeśli prowadzisz firmę sam, włącz **tryb jednoosobowy**; przy każdym zatwierdzeniu Stonekeep poprosi o potwierdzenie, że masz kopię zapasową.
 
 ### Zapomniane hasło
 

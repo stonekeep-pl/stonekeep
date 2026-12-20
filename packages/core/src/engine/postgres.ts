@@ -1,4 +1,3 @@
-import { createHmac } from 'node:crypto';
 import { resolve } from 'node:path';
 import type pg from 'pg';
 import { dateInZone } from '../dsar/calendar.js';
@@ -21,6 +20,7 @@ import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
 import { andBelow, holdsPeople } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
+import { passwordMark } from './password-key.js';
 import { placeInto, placeSteps, withBelow } from './places.js';
 import {
   goingRows,
@@ -37,7 +37,8 @@ import { Rehearsed, lookEverywhere, takeOver, type Looked, type ToLook } from '.
 import { shortly } from './short-reads.js';
 import { publications, replicationSlots } from './replication.js';
 import { readSystemChanges, type LargeChanges } from './unseen.js';
-import { acceptedFunctions, assertReadable, unseenCode } from './ways-out.js';
+import { acceptedFunctions, beforeReading, Permission, unseenCode } from './ways-out.js';
+import type { OwnCode } from './own-code.js';
 import { unsupported } from './unsupported.js';
 import {
   idsElsewhere,
@@ -71,7 +72,16 @@ import {
 } from './scope.js';
 import { isLink, resolvePiiColumns, stayingIn, type PiiColumn, type PiiContext } from './pii.js';
 import { settlePlaceholders, type Choices } from './settle.js';
-import { exportTypes, isDatabaseError, q, qList, qt, rawTypes, sanitizeDbError } from './sql.js';
+import {
+  exportTypes,
+  isDatabaseError,
+  plainType,
+  q,
+  qList,
+  qt,
+  rawTypes,
+  sanitizeDbError,
+} from './sql.js';
 import type {
   Connector,
   Decision,
@@ -92,6 +102,7 @@ import type {
   StayingColumn,
   StepReport,
   UncoveredTable,
+  UntriedValue,
 } from './types.js';
 import { CONFIRMED_BY_RUN } from './types.js';
 
@@ -309,9 +320,43 @@ export class PostgresConnector implements Connector {
     });
   }
 
+  /** Functions of the shop that reading starts, as the last look of this connector found them. */
+  private started: readonly OwnCode[] = [];
+  /** For whoever is about to say that nothing was changed. */
+  ownCode(): readonly OwnCode[] {
+    return this.started;
+  }
+
+  /** What this server says about itself, for the key of `finishCode`. Asked once. */
+  private place: string | undefined;
+
+  private async remember(client: pg.Client): Promise<void> {
+    this.place ??= (await this.serverMark(client)) ?? this.address();
+  }
+
+  private address(): string {
+    const { hostname, port, pathname } = new URL(this.url);
+    return JSON.stringify([hostname, port, pathname]);
+  }
+
+  /** Before `finishCode`. A server that does not answer is told by its address; the run reports the rest. */
+  async identify(): Promise<void> {
+    if (this.place !== undefined) return;
+    try {
+      await this.withClient('subject key', rawTypes, (client) => this.remember(client));
+    } catch {
+      try {
+        this.place ??= this.address();
+      } catch {
+        this.place ??= '';
+      }
+    }
+  }
+
   /**
-   * Keyed code that ties a subject to one run on one database. The key is the password of the
-   * connection: without it the code says nothing about the person. Undefined when there is none.
+   * Keyed code that ties a subject to one run on one database. The key is made, slowly, from the password
+   * of the connection: without it the code says nothing about the person, and trying passwords against a
+   * code is expensive. Undefined when there is no password.
    */
   finishCode(subject: string, context: string): string | undefined {
     let password: string;
@@ -321,11 +366,9 @@ export class PostgresConnector implements Connector {
       return undefined;
     }
     if (password === '') return undefined;
-    const key = createHmac('sha256', password).update('stonekeep/engine/finish/v1').digest();
-    return createHmac('sha256', key)
-      .update(JSON.stringify([subject, context]))
-      .digest('hex')
-      .slice(0, 32);
+    // A code made with another salt would fit nowhere, and nobody would learn why.
+    if (this.place === undefined) throw new Error('identify() has to come before finishCode()');
+    return passwordMark(password, this.place, [subject, context]);
   }
 
   protected async withClient<T>(
@@ -344,11 +387,17 @@ export class PostgresConnector implements Connector {
     try {
       await client.connect();
       if (!CATALOG_ONLY.has(context))
-        await assertReadable(
+        this.started = await beforeReading(
           client,
           this.config.connection.schema,
           acceptedFunctions(this.config, dateInZone(new Date().toISOString())),
         );
+      if (this.started.length > 0)
+        this.log({
+          type: 'own_code',
+          operation: context,
+          functions: [...new Set(this.started.map((c) => c.function))],
+        });
       return await fn(client);
     } catch (error) {
       throw sanitizeDbError(error, context);
@@ -534,10 +583,11 @@ export class PostgresConnector implements Connector {
     const { table, key } = this.config.subject;
     return this.withClient('subject key', rawTypes, async (client) => {
       const type = await client.query<{ t: string }>(
-        `SELECT format_type(atttypid, atttypmod) AS t FROM pg_attribute
+        `SELECT ${plainType('atttypid', 'atttypmod')} AS t FROM pg_attribute
           WHERE attrelid = to_regclass($1) AND attname = $2 AND NOT attisdropped`,
         [qt(this.config.connection.schema, table), key],
       );
+      await this.remember(client);
       const name = type.rows[0]?.t;
       if (name === undefined) return subject;
       const r = await client
@@ -942,6 +992,7 @@ export class PostgresConnector implements Connector {
       ...(shopWide.length > 0 ? { shopWide } : {}),
       ...(decisions.length > 0 ? { decisions } : {}),
       ...(dryRun && uncovered.length > 0 ? { layout } : {}),
+      ...(this.started.length > 0 ? { ran: [...this.started] } : {}),
     };
     // A warning belongs to what is in the file, so a changed one counts like a changed row.
     for (const x of [...uncovered, ...alsoOthers, ...leftOut, ...judged, ...notFound])
@@ -990,6 +1041,9 @@ export class PostgresConnector implements Connector {
     pii: PiiColumn[];
     staying: StayingColumn[];
     uncovered: UncoveredTable[];
+    untried: UntriedValue[];
+    /** Accepted functions that trying a value started. */
+    ran: OwnCode[];
     /** The rows under other answers about shared rows, which do not change the keys followed. */
     replan: (other: ConnectorConfig) => Promise<RowPlan>;
   }> {
@@ -1028,7 +1082,16 @@ export class PostgresConnector implements Connector {
         derived: acceptedColumns(config, dateInZone(new Date().toISOString())),
       });
     let statements = make(new Map());
-    const choices = await settlePlaceholders(client, catalog, statements.drafts);
+    const { choices, untried, ran } = await settlePlaceholders(
+      client,
+      catalog,
+      statements.drafts,
+      new Permission(
+        client,
+        catalog.schema,
+        acceptedFunctions(config, dateInZone(new Date().toISOString())),
+      ),
+    );
     if (choices.size > 0) statements = make(choices);
 
     const uncovered = this.uncovered(catalog, config, scopes, byTable);
@@ -1092,6 +1155,8 @@ export class PostgresConnector implements Connector {
       pii: [...byTable.values()].flat(),
       staying: inOrder(staying),
       uncovered,
+      untried,
+      ran,
       replan,
     };
   }
@@ -1203,7 +1268,10 @@ export class PostgresConnector implements Connector {
       // Before BEGIN: a refused query would abort the transaction.
       const server = await this.serverMark(client);
       const place = server ?? (await this.planMark(client));
+      this.place ??= server ?? this.address();
       let decisions: Decision[] = [];
+      let untried: UntriedValue[] = [];
+      let ran: readonly OwnCode[] = this.started;
       let elsewhere: string[] = [];
       let more: Pick<
         DeleteResult,
@@ -1238,7 +1306,8 @@ export class PostgresConnector implements Connector {
         }
         const { rows, scopes } = plan;
         const { ids } = rows;
-        ({ uncovered, staying } = plan);
+        ({ uncovered, staying, untried } = plan);
+        ran = [...this.started, ...plan.ran];
         ({ steps, skipped, questions } = plan.statements);
         if (!subjectFound)
           return steps.map(({ table, action, columns, reason }): StepReport => ({
@@ -1576,6 +1645,7 @@ export class PostgresConnector implements Connector {
           retention = retentionVerdict(options.retention, { catalog, config, steps: counted, day });
         facts = planFacts({
           server: place,
+          secret: this.finishCode('', 'plan keys'),
           subject,
           keys,
           catalog,
@@ -1780,8 +1850,20 @@ export class PostgresConnector implements Connector {
         ...(elsewhere.length > 0 ? { elsewhere } : {}),
         ...more,
         ...(Object.keys(this.config.unrelatedTables).length > 0
-          ? { unrelated: Object.keys(this.config.unrelatedTables).sort() }
+          ? {
+              unrelated: Object.keys(this.config.unrelatedTables).sort(),
+              statements: Object.entries(this.config.unrelatedTables)
+                .map(([table, { reason, on, by }]) => ({
+                  table,
+                  reason,
+                  ...(on !== undefined ? { on } : {}),
+                  ...(by !== undefined ? { by } : {}),
+                }))
+                .sort((a, b) => (a.table < b.table ? -1 : 1)),
+            }
           : {}),
+        ...(ran.length > 0 ? { ran: [...ran] } : {}),
+        ...(untried.length > 0 ? { untried } : {}),
         ...(sideEffects.length > 0 ? { sideEffects } : {}),
       };
     });

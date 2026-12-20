@@ -20,4 +20,4 @@ and has passed the attack on it.
 ## What we may say
 
 - "Maszyna potrzebuje kilku sekund; ile potrzebuje człowiek, sprawdzimy razem z Państwem." Nobody has timed a person yet.
-- Tried on Windows 11, x64. Add a system to `instrukcja.md` only after `pnpm test:kit` has passed on it.
+- Tried on Windows 11 (x64) and Linux (x64) with Node.js 20, 22 and 24. macOS not yet. Add a system to `instrukcja.md` only after `pnpm test:kit` has passed on it.

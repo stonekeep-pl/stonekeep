@@ -161,6 +161,11 @@ export const stripeCapabilities: PluginCapabilities = {
           verified: 'mock',
           notePl:
             'Każdy raport wymienia je jako sprawę do sprawdzenia w panelu Stripe albo do zatwierdzenia.',
+          stepsPl: [
+            'Wyszukaj w panelu Stripe adres e-mail tej osoby wśród płatności bez konta klienta.',
+            'Jeśli są takie płatności, zapisz ich liczbę i ustal z osobą odpowiedzialną, co zostaje.',
+            'Jeśli sklep nie sprzedaje gościom, osoba odpowiedzialna może zatwierdzić to raz w retentionApprovals.',
+          ],
         },
       },
     },
@@ -187,7 +192,7 @@ export const stripeCapabilities: PluginCapabilities = {
       field: 'email',
       trust: 'probable',
       notePl:
-        'Filtr po e-mailu rozróżnia wielkość liter i nie obejmuje płatności gości, więc wynik może być niepełny.',
+        'Filtr po e-mailu rozróżnia wielkość liter i nie obejmuje płatności gości, więc wynik może być niepełny. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
     },
   ],
   permissions: [
@@ -215,7 +220,7 @@ export const stripeCapabilities: PluginCapabilities = {
   ],
   limitsPl: [
     'Wszystkie testy działają na lokalnej atrapie Stripe, nie na prawdziwym Stripe.',
-    'Klient nie jest usuwany, tylko anonimizowany; Stripe może zachować historię i dane w fakturach.',
+    'Klient nie jest usuwany. Stonekeep czyści imię, e-mail, telefon, opis, adresy i metadane, a identyfikator klienta, historia i dane w fakturach mogą zostać w Stripe. To, co zostaje, nadal może być danymi osobowymi.',
     'Pola „nazwa osoby” (individual_name) i „nazwa firmy” (business_name) klienta nie są czyszczone.',
     'Płatności i obciążenia są tylko liczone. Płatności gości nie da się wyszukać po kliencie: trzeba je sprawdzić w panelu.',
     'Inni klienci z tym samym adresem e-mail są wymieniani, ale bez potwierdzenia człowieka nie są zmieniani.',

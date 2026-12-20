@@ -33,7 +33,8 @@ export const GROUPS = {
   cli: {
     config: 'vitest.mysql.config.ts',
     files: at('cli/test', [
-      ...['answers-linked', 'decisions', 'delete-plan', 'delete-safety', 'engine-cli'],
+      ...['answers-linked', 'approved-away', 'contacts', 'decisions', 'delete-plan'],
+      ...['delete-safety', 'engine-cli', 'export-providers'],
       ...['engine-questions-cli', 'evidence-cli', 'export-plan', 'five-shops', 'places-cli'],
       ...['request-status', 'saas-cli', 'time-limit', 'unnamed-cli'],
     ]),
@@ -67,6 +68,24 @@ export const LEFT_OUT = {
     at(core, ['postgres-proof', 'engine-schema-change']).map((f) => [
       f,
       'works inside of the driver of PostgreSQL: mysql.int and mysql-schema-change.int do it here',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at(core, ['engine-fingerprint']).map((f) => [
+      f,
+      'functions in plpgsql with a foreign data wrapper: "what was accepted is the text, and not the name" in mysql-triggers.int does it here',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at(core, ['engine-own-code']).map((f) => [
+      f,
+      'policies, casts, operators and own functions called like a built-in one: these servers have none that a look could start',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at('cli/test', ['accepted-function']).map((f) => [
+      f,
+      'a function in plpgsql with a foreign data wrapper: "the printed line is the whole answer" in mysql-copy-cli.int does it here',
     ]),
   ),
   ...Object.fromEntries(

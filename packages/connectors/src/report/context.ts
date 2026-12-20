@@ -8,8 +8,8 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
@@ -21,7 +21,7 @@ export interface ReportContext {
   tool: { name: string; version: string };
   /** Full commit id of HEAD, or null when the directory is not in a repository or has no commit. */
   commit: string | null;
-  /** True when tracked files differ from the commit or new files are not tracked. */
+  /** True when tracked files differ from the commit or new files are not tracked, besides our reports. */
   dirty: boolean;
   /** SHA-256 of the bytes as stored (line endings are not normalised), and the declared version. */
   dataMap: { version: number; sha256: string } | null;
@@ -47,7 +47,7 @@ export function collectReportContext(root: string): ReportContext {
   return {
     tool: { name: '@stonekeep/core', version: VERSION },
     commit,
-    dirty: commit !== null && (status === null || status.length > 0),
+    dirty: commit !== null && (status === null || changesIn(dir, status)),
     dataMap: fileFact(dir, datamapPath(dir), (text) => {
       try {
         const v = (JSON.parse(text) as { version?: unknown }).version;
@@ -61,6 +61,26 @@ export function collectReportContext(root: string): ReportContext {
       return m?.[1] === undefined ? null : Number(m[1]);
     }),
   };
+}
+
+const REPORT_FILE =
+  /^(?:raport-[a-z-]+\.(?:html|json)|manifest\.json|podpis-manifest\.\w+|szczegoly-techniczne\.\w+)$/;
+
+/** An earlier report in the project is no change of the project. A folder with anything else in it is one. */
+function changesIn(dir: string, status: string): boolean {
+  const top = git(dir, ['rev-parse', '--show-toplevel'])?.trim();
+  return status
+    .split('\0')
+    .filter((line) => line !== '')
+    .some((line) => {
+      if (top === undefined || !/^\?\? .*\/$/.test(line)) return true;
+      try {
+        const files = readdirSync(join(top, line.slice(3)), { withFileTypes: true });
+        return !files.every((f) => f.isFile() && REPORT_FILE.test(f.name));
+      } catch {
+        return true;
+      }
+    });
 }
 
 /** A version that cannot be read gives null for the whole fact: a hash alone does not say which format. */

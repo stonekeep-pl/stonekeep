@@ -192,6 +192,19 @@ describe('technical status stays as in v1', () => {
     expect(report.request.decision).toBe('open');
   });
 
+  it('a record that is still there is a failure, however politely the provider answered', async () => {
+    const left = {
+      resource: 'contact',
+      state: 'unknown',
+      reason: 'not_measured',
+      count: 1,
+      cause: 'still_there',
+    } as const;
+    const report = await run({ saas: [new FakeSaas('a', outcome('succeeded', [left]))] });
+    expect(report.status).toBe('partial');
+    expect(report.request.decision).toBe('open');
+  });
+
   it('a failing connector still gives partial; credential abort gives failed', async () => {
     const partial = await run({ saas: [new FakeSaas('a', new Error('boom'))] });
     expect(partial.status).toBe('partial');

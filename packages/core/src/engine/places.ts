@@ -130,8 +130,6 @@ export async function lookInPlaces(
         columns: [...g.numbers, ...g.values],
       })),
     ...guesses.notSearched
-      // Out of time: a table listed for another reason is open already.
-      .filter((n) => n.why !== 'time' || !uncovered.some((u) => u.table === n.table))
       // What was found in an index for searching is said with the rows.
       .map((n) => ({
         ...n,

@@ -7,6 +7,7 @@
  * its name (`trigger-function:<name>`).
  */
 import type pg from 'pg';
+import { markOf, type Definition } from './fingerprint.js';
 
 export interface Code {
   schema: string;
@@ -17,10 +18,14 @@ export interface Code {
   mode: string;
   /** For a trigger: the table it fires on. */
   table?: string;
+  /** Another one has the same name in a database that differs only by case. */
+  clash?: boolean;
   /** Names a SET may change besides the declared ones. */
   params?: readonly string[];
   /** Its text is hidden and it was changed within the last two seconds. */
   fresh?: boolean;
+  /** What else decides what it does: language, arguments, who it runs as. */
+  facts?: readonly unknown[];
 }
 /** Everything a name in a trigger can mean. Keys are `schema.name` in small letters. */
 export interface World {
@@ -29,6 +34,8 @@ export interface World {
   routines: ReadonlyMap<string, Code>;
   /** By the table they fire on. */
   triggers: ReadonlyMap<string, readonly Code[]>;
+  /** Functions from a library, by name. Empty also when this login may not read that list. */
+  udfs?: ReadonlyMap<string, Code>;
 }
 export interface Effects {
   /** What is not understood or cannot be taken back, by the name a person can accept. */
@@ -383,11 +390,65 @@ export function effectsOf(trigger: Code, world: World): Effects {
 export function isSeen(way: string, schema: string, world: World): boolean {
   const key = way.includes('.') ? way.toLowerCase() : keyOf(schema, way);
   return (
-    world.routines.has(key) ||
+    (world.routines.get(key) ?? { clash: true }).clash !== true ||
+    world.udfs?.has(way.toLowerCase()) === true ||
     // A view has no time of its last change, so only its text can tell.
     (world.views.get(key)?.body ?? '') !== '' ||
     [...world.triggers.values()].some((list) => list.some((t) => t.name === way))
   );
+}
+
+/**
+ * The mark of what a person accepts, with everything it reaches by name. The name of the own database is in
+ * no part of it: a dump restored under another name has the same marks.
+ */
+export function markIn(
+  way: string,
+  schema: string,
+  world: World,
+): { mark: string; blind: boolean } {
+  const own = schema.toLowerCase();
+  const bare = (c: Code): string =>
+    c.schema.toLowerCase() === own || c.schema === '' ? c.name : `${c.schema}.${c.name}`;
+  // The server writes `shop`.`orders` into the text of a view.
+  const plain = (c: Code): string => c.body.replaceAll(`\`${schema.replaceAll('`', '``')}\`.`, '');
+  const all = new Map<string, Definition>();
+  const named = new Map<string, Definition[]>();
+  const add = (kind: string, c: Code): void => {
+    const key = `${kind} ${bare(c).toLowerCase()}`;
+    const read = tokens(c.body, c.mode);
+    const words = new Set(
+      (
+        read ??
+        [...c.body.matchAll(/[\p{L}_][\p{L}\p{N}_$]*/gu)].map((m) => ({
+          kind: 'word',
+          value: m[0],
+        }))
+      )
+        .filter((t) => t.kind === 'word' || t.kind === 'name')
+        .map((t) => t.value.toLowerCase()),
+    );
+    const definition: Definition = {
+      key,
+      parts: [JSON.stringify([c.mode, plain(c), c.facts ?? []])],
+      words,
+      blind: c.body === '',
+    };
+    all.set(key, definition);
+    if (kind !== 'trigger') {
+      const name = c.name.toLowerCase();
+      named.set(name, [...(named.get(name) ?? []), definition]);
+    }
+  };
+  for (const c of world.routines.values()) add('routine', c);
+  for (const c of world.views.values()) add('view', c);
+  for (const c of world.udfs?.values() ?? []) add('library', c);
+  for (const list of world.triggers.values()) for (const c of list) add('trigger', c);
+  const wanted = way.toLowerCase();
+  const key = ['routine', 'view', 'library', 'trigger']
+    .map((kind) => `${kind} ${wanted}`)
+    .find((k) => all.has(k));
+  return markOf(key ?? '', all, named);
 }
 
 /**
@@ -416,22 +477,30 @@ export async function readWorld(client: pg.Client): Promise<World> {
     `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS n, ENGINE AS e FROM information_schema.TABLES
       WHERE TABLE_TYPE <> 'VIEW' AND ${users('TABLE_SCHEMA')}`,
   );
-  const views = await rows<'s' | 'n' | 'b'>(
-    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS n, VIEW_DEFINITION AS b FROM information_schema.VIEWS WHERE ${users('TABLE_SCHEMA')}`,
+  const views = await rows<'s' | 'n' | 'b' | 'd' | 'y'>(
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS n, VIEW_DEFINITION AS b, DEFINER AS d, SECURITY_TYPE AS y FROM information_schema.VIEWS WHERE ${users('TABLE_SCHEMA')}`,
   );
-  const routines = await rows<'s' | 'n' | 'b' | 'm' | 'f'>(
+  const routines = await rows<
+    's' | 'n' | 'b' | 'm' | 'f' | 'k' | 'l' | 'r' | 'd' | 'y' | 'x' | 'w' | 'a'
+  >(
     `SELECT ROUTINE_SCHEMA AS s, ROUTINE_NAME AS n, ROUTINE_DEFINITION AS b, SQL_MODE AS m,
-            LAST_ALTERED > NOW() - INTERVAL 2 SECOND AS f
+            LAST_ALTERED > NOW() - INTERVAL 2 SECOND AS f, ROUTINE_TYPE AS k, ROUTINE_BODY AS l, DTD_IDENTIFIER AS r,
+            DEFINER AS d, SECURITY_TYPE AS y, IS_DETERMINISTIC AS x, SQL_DATA_ACCESS AS w, LAST_ALTERED AS a
        FROM information_schema.ROUTINES WHERE ${users('ROUTINE_SCHEMA')}`,
   );
-  const params = await rows<'s' | 'n' | 'p'>(
-    `SELECT SPECIFIC_SCHEMA AS s, SPECIFIC_NAME AS n, PARAMETER_NAME AS p
+  const params = await rows<'s' | 'n' | 'p' | 'o' | 'q' | 't'>(
+    `SELECT SPECIFIC_SCHEMA AS s, SPECIFIC_NAME AS n, PARAMETER_NAME AS p, ORDINAL_POSITION AS o, PARAMETER_MODE AS q, DTD_IDENTIFIER AS t
        FROM information_schema.PARAMETERS WHERE PARAMETER_NAME IS NOT NULL AND ${users('SPECIFIC_SCHEMA')}`,
   );
-  const triggers = await rows<'s' | 'n' | 't' | 'b' | 'm'>(
-    `SELECT EVENT_OBJECT_SCHEMA AS s, TRIGGER_NAME AS n, EVENT_OBJECT_TABLE AS t, ACTION_STATEMENT AS b, SQL_MODE AS m
+  const triggers = await rows<'s' | 'n' | 't' | 'b' | 'm' | 'd' | 'w' | 'e'>(
+    `SELECT EVENT_OBJECT_SCHEMA AS s, TRIGGER_NAME AS n, EVENT_OBJECT_TABLE AS t, ACTION_STATEMENT AS b, SQL_MODE AS m, DEFINER AS d,
+            ACTION_TIMING AS w, EVENT_MANIPULATION AS e
        FROM information_schema.TRIGGERS WHERE ${users('EVENT_OBJECT_SCHEMA')} ORDER BY TRIGGER_NAME`,
   );
+  // Only an administrator may read this list. Without it such a function stays unknown, and is refused.
+  const udfs = await rows<'n' | 'd' | 'r' | 't'>(
+    'SELECT name AS n, dl AS d, ret AS r, type AS t FROM mysql.func',
+  ).catch(() => []);
   const engines = new Map<string, string>();
   for (const { s, n, e } of tables) {
     const key = keyOf(s ?? '', n ?? '');
@@ -443,33 +512,63 @@ export async function readWorld(client: pg.Client): Promise<World> {
     ...{ schema: s ?? '', name: n ?? '', body: b ?? '', mode },
   });
   const on = new Map<string, Code[]>();
-  for (const { s, n, t, b, m } of triggers) {
+  for (const { s, n, t, b, m, d, w, e } of triggers) {
     const key = keyOf(s ?? '', t ?? '');
-    on.set(key, [...(on.get(key) ?? []), { ...named(s, n, b, m ?? ''), table: t ?? '' }]);
+    on.set(key, [
+      ...(on.get(key) ?? []),
+      { ...named(s, n, b, m ?? ''), table: t ?? '', facts: [t, w, e, d] },
+    ]);
   }
   /** Two databases that differ only by case have one key here. Then neither text counts as known. */
   const apart = (list: readonly (readonly [string, Code])[]): Map<string, Code> => {
     const out = new Map<string, Code>();
     for (const [key, code] of list) {
       const other = out.get(key);
-      out.set(key, other && other.schema !== code.schema ? { ...code, body: '' } : code);
+      out.set(
+        key,
+        other && other.schema !== code.schema ? { ...code, body: '', clash: true } : code,
+      );
     }
     return out;
   };
   return {
     engines,
     // The server writes the text of a view anew, with names in backticks and no space before a bracket.
-    views: apart(views.map((v) => [keyOf(v.s ?? '', v.n ?? ''), named(v.s, v.n, v.b, '')])),
+    views: apart(
+      views.map((v) => [
+        keyOf(v.s ?? '', v.n ?? ''),
+        { ...named(v.s, v.n, v.b, ''), facts: [v.d, v.y] },
+      ]),
+    ),
     routines: apart(
       routines.map((r) => [
         keyOf(r.s ?? '', r.n ?? ''),
         {
           ...named(r.s, r.n, r.b, r.m ?? ''),
           fresh: r.b === null && r.f !== '0',
+          facts: [
+            ...[r.k, r.l, r.r, r.d, r.y, r.x, r.w],
+            // Nothing else tells that a hidden text was changed.
+            ...(r.b === null ? [r.a] : []),
+            params
+              .filter((p) => p.s === r.s && p.n === r.n)
+              .map((p) => [Number(p.o), p.q, p.p, p.t])
+              .sort((a, b) => Number(a[0]) - Number(b[0])),
+          ],
           params: params.flatMap((p) => (p.s === r.s && p.n === r.n && p.p !== null ? [p.p] : [])),
         },
       ]),
     ),
     triggers: on,
+    udfs: new Map(
+      udfs.map((u) => [
+        (u.n ?? '').toLowerCase(),
+        // The name of the library as the server has it: not the folder, not what is inside.
+        {
+          ...named('', u.n, '', ''),
+          facts: ['library', (u.d ?? '').replace(/^.*[\\/]/, ''), u.r, u.t],
+        },
+      ]),
+    ),
   };
 }

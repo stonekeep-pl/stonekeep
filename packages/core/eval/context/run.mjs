@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Measures how well fields are recognised in their table: name, neighbours and comment together.
 // Usage: node packages/core/eval/context/run.mjs [--part <name>] [--errors] [--json <file>]
-// Parts: dev, dev-2-open, dev-2-held, dev-3-open, dev-3-held, control. `--errors` lists the misses of dev
+// Parts: dev, dev-2-open, dev-2-held, dev-3-open, dev-3-held, dev-4-open, control. `--errors` lists the misses of dev
 // and of the open parts only.
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,14 +12,26 @@ import { score } from '../metrics.mjs';
 /** `nr text -> contact -- numer telefonu` */
 const LINE = /^(\S+) (.+) -> (\S+?)(?: -- (.+))?$/;
 
-const PARTS = ['dev', 'dev-2-open', 'dev-2-held', 'dev-3-open', 'dev-3-held', 'control'];
-const OPEN = ['dev', 'dev-2-open', 'dev-3-open'];
+const PARTS = [
+  'dev',
+  'dev-2-open',
+  'dev-2-held',
+  'dev-3-open',
+  'dev-3-held',
+  'dev-4-open',
+  'control',
+];
+const OPEN = ['dev', 'dev-2-open', 'dev-3-open', 'dev-4-open'];
+/** The other half of the file is not here: nobody who changes the rules can read it by accident. */
+const ALONE = ['dev-4-open'];
 /** A third of the set, fixed before anybody who changes the rules had read the set. */
 const isHeld = (file, table) =>
   parseInt(createHash('sha256').update(`${file}:${table}`).digest('hex').slice(0, 8), 16) % 3 === 0;
 
 export function readSet(part) {
-  const [, file, half] = /^(.+?)(?:-(open|held))?$/.exec(part);
+  const [, file, half] = ALONE.includes(part)
+    ? [part, part]
+    : /^(.+?)(?:-(open|held))?$/.exec(part);
   const url = new URL(`./${file}.json`, import.meta.url);
   const { tables } = JSON.parse(readFileSync(url, 'utf8'));
   const wanted = tables.filter(

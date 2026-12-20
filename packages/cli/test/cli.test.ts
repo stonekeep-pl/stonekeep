@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { VERSION } from '@stonekeep/core/scan';
 import { EXIT_ERROR, EXIT_OK, EXIT_UNMAPPED, main, type Io } from '../src/index.js';
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
@@ -47,7 +48,7 @@ describe('stonekeep scan', () => {
 
   it('writes stonekeep-datamap.json with field, location, category and confidence', async () => {
     const dir = copyFixture('prisma-app');
-    const { code, stdout } = await run(['scan', dir]);
+    const { code, stdout } = await run(['scan', dir, '--lang', 'en']);
     expect(code).toBe(EXIT_OK);
     expect(stdout).toContain('User.email');
     expect(stdout).toMatch(/does not guarantee legal compliance/);
@@ -69,7 +70,7 @@ describe('stonekeep scan', () => {
 
   it('--dry-run writes nothing', async () => {
     const dir = copyFixture('prisma-app');
-    const { code, stdout } = await run(['scan', dir, '--dry-run']);
+    const { code, stdout } = await run(['scan', dir, '--dry-run', '--lang', 'en']);
     expect(code).toBe(EXIT_OK);
     expect(stdout).toContain('Dry run');
     expect(existsSync(join(dir, 'stonekeep-datamap.json'))).toBe(false);
@@ -100,7 +101,7 @@ describe('stonekeep check', () => {
       join(dir, 'migrations', '011_add_passport.sql'),
       'ALTER TABLE users ADD COLUMN passport_number VARCHAR(20);\n',
     );
-    const { code, stdout } = await run(['check', dir]);
+    const { code, stdout } = await run(['check', dir, '--lang', 'en']);
     expect(code).toBe(EXIT_UNMAPPED);
     expect(stdout).toContain('FAIL');
     expect(stdout).toContain('users.passport_number');
@@ -218,7 +219,7 @@ describe('stonekeep ropa', () => {
     const res = await run(['ropa', dir, '--strict', '-o', out]);
     expect(res.code).toBe(EXIT_UNMAPPED);
     expect(res.stderr).toContain('Entity "Profile" holds personal data');
-    expect(readFileSync(out, 'utf8')).toContain('## Open points for the DPO');
+    expect(readFileSync(out, 'utf8')).toContain('## Open points for the controller');
     expect((await run(['ropa', dir, '--lang', 'de'])).code).toBe(EXIT_ERROR);
   });
 });
@@ -270,10 +271,11 @@ describe('stonekeep init', () => {
     const res = await run(['init', join(repo, 'backend'), '--ci', 'github']);
     expect(res.code).toBe(EXIT_OK);
     const wf = readFileSync(join(repo, '.github', 'workflows', 'stonekeep.yml'), 'utf8');
-    expect(wf).toContain('npx --yes @stonekeep/cli check backend');
+    expect(wf).toContain(`npx --yes @stonekeep/cli@${VERSION} check backend`);
+    expect(wf).toContain('stonekeep pr backend --base');
 
     const gl = await run(['init', join(repo, 'backend'), '--ci', 'gitlab', '--lang', 'en']);
-    expect(gl.stdout).toContain('stonekeep:\n  image: node:20');
+    expect(gl.stdout).toContain('stonekeep:\n  image: node:22');
   });
 
   it('explains what to do when there are no schema files', async () => {
@@ -295,7 +297,7 @@ describe('stonekeep check: incomplete scans', () => {
       'CREATE TABLE half (\n  email text,\n',
     );
 
-    const failed = await run(['check', dir, '--format', 'text']);
+    const failed = await run(['check', dir, '--format', 'text', '--lang', 'en']);
     expect(failed.code).toBe(EXIT_UNMAPPED);
     expect(failed.stdout).toContain('FAIL  1 schema source could not be read');
     expect(failed.stdout).toContain('011_broken.sql');
@@ -309,7 +311,15 @@ describe('stonekeep check: incomplete scans', () => {
     const github = await run(['check', dir, '--format', 'github']);
     expect(github.stdout).toContain('::error title=Stonekeep::');
 
-    const allowed = await run(['check', dir, '--allow-incomplete', '--format', 'text']);
+    const allowed = await run([
+      'check',
+      dir,
+      '--allow-incomplete',
+      '--format',
+      'text',
+      '--lang',
+      'en',
+    ]);
     expect(allowed.code).toBe(EXIT_OK);
     expect(allowed.stdout).toContain('WARN  1 schema source could not be read');
   });

@@ -23,14 +23,14 @@ tables:
 retentionApprovals:
   - connector: postgres
     resource: invoices
-    reference: PRZYKLAD-retencja-faktur (wymyślone odniesienie, do potwierdzenia przez IOD)
-    approvedBy: IOD (przykład)
+    reference: PRZYKLAD-retencja-faktur (wymyślone odniesienie, do potwierdzenia przez właścicielkę sklepu)
+    approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
     reviewBy: 2099-12-31
   - connector: postgres
     resource: orders
-    reference: PRZYKLAD-retencja-zamowien (wymyślone odniesienie, do potwierdzenia przez IOD)
-    approvedBy: IOD (przykład)
+    reference: PRZYKLAD-retencja-zamowien (wymyślone odniesienie, do potwierdzenia przez właścicielkę sklepu)
+    approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
     reviewBy: 2099-12-31
 saas:

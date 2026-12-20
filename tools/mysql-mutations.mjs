@@ -38,8 +38,8 @@ export const MUTATIONS = [
   ['mysql.ts', "no(table, 'no_transactions');", '{ /* off */ }', 'a table without transactions'],
   [
     'mysql.ts',
-    '        if (!accepted.has(way) || !isSeen(',
-    '        if (false && !isSeen(',
+    'if (!seen || before?.has(mark) !== true)',
+    'if (false)',
     'a way out is found before the start',
   ],
   ['mysql.ts', "no(table, 'no_row_key');", '{ /* off */ }', 'rows of a table without any key'],
@@ -260,5 +260,44 @@ export const MUTATIONS = [
     'new RegExp(`^${pattern}$`).test(database)',
     "new RegExp(`^${pattern}$`, 'i').test(database)",
     'gives TRIGGER on the whole database',
+  ],
+  [
+    'mysql.ts',
+    'before?.has(mark) !== true',
+    'before === undefined',
+    'another text is refused again',
+  ],
+  [
+    'mysql.ts',
+    'if (!seen || before',
+    'if (before',
+    'a view whose text is hidden cannot be accepted',
+  ],
+  [
+    'mysql-triggers.ts',
+    "for (const c of world.routines.values()) add('routine', c);",
+    "for (const c of world.routines.values()) if (c.name === way) add('routine', c);",
+    'the function behind it counts',
+  ],
+  [
+    'mysql.ts',
+    '(plain ? name === database : ',
+    '(false ? name === database : ',
+    'a name in a grant is the name itself',
+    'mysql',
+  ],
+  [
+    'mysql.ts',
+    '(await this.plainNames(client)) ? quoted',
+    'false ? quoted',
+    'a name in a grant is the name itself',
+    'mysql',
+  ],
+  // What a merge once made of this line without a conflict.
+  [
+    'elsewhere.ts',
+    'const empty = await withinTime(client, sql, end,',
+    'const empty = await withinTime(client, end,',
+    'is empty is no question',
   ],
 ];

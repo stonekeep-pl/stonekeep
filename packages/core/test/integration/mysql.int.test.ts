@@ -188,7 +188,8 @@ describe('without a server', () => {
       [false, false],
     ]);
     expect(grantsOn(lines('moj_sklep'), 'SELECT', 'moj_sklep', true)).toBe(true);
-    expect(grantsOn(lines('moj\\_sklep'), 'SELECT', 'moj_sklep', true)).toBe(true);
+    // The server was asked: with this setting such a grant is for a name with the sign `\`.
+    expect(grantsOn(lines('moj\\_sklep'), 'SELECT', 'moj_sklep', true)).toBe(false);
   });
 });
 
@@ -1144,6 +1145,37 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     afterEach(async () => {
       for (const s of back.splice(0)) await run(server.admin, s);
     });
+
+    it.runIf(name === 'mysql')(
+      'partial_revokes: a name in a grant is the name itself, and the missing grant is printed so',
+      async () => {
+        const p = await shop(SHOP, { rights: 'SELECT, SHOW VIEW' });
+        const [old] = await run<{ v: number }>(
+          server.admin,
+          'SELECT @@GLOBAL.partial_revokes AS v',
+        );
+        back = [`SET GLOBAL partial_revokes = ${String(old?.v)}`];
+        const copy = () =>
+          new MysqlConnector({
+            config: configOf(),
+            url: p.url,
+            pii: { ...pii, datamap: undefined },
+          }).export('1', { dryRun: true });
+        const open = async () =>
+          ((await copy()).uncovered ?? []).find((u) => u.reason === 'not_readable')?.grant;
+        expect(await open()).toBeUndefined();
+        // The grant of the test has the signs `\_`. With the setting it is for another database.
+        await run(server.admin, 'SET GLOBAL partial_revokes = ON');
+        await run(
+          server.admin,
+          `GRANT SELECT ON "${p.name}".klienci TO ${p.login}; GRANT SELECT ON "${p.name}".zamowienia TO ${p.login}`,
+        );
+        const grant = (await open()) ?? '';
+        expect(grant).toContain(`ON \`${p.name}\`.*`);
+        await run(server.admin, grant);
+        expect(await open()).toBeUndefined();
+      },
+    );
 
     it.each(globals)('%s = %s for everybody does not reach the run', async (setting, value) => {
       const p = await shop();

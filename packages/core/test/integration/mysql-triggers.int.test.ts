@@ -64,10 +64,29 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   /** Refused by the dry run and by the run, by this name, and nothing happened. */
   const refused = async (p: Place, name: string): Promise<void> => {
     const finding = { table: 'klienci', cause: 'unseen_function', function: name, rows: null };
-    expect((await engine(p).delete('1', 'delete')).refusals).toContainEqual(finding);
+    expect((await engine(p).delete('1', 'delete')).refusals).toContainEqual(
+      expect.objectContaining(finding),
+    );
     await expect(go(p)).rejects.toMatchObject({ reason: 'scope_refused' });
     expect([await left(p, 'klienci'), await left(p, 'slad')]).toEqual([2, 0]);
   };
+
+  /** The line of the refusal, as a person pastes it into the config. */
+  const lines = async (p: Place, yaml = ''): Promise<string[]> =>
+    ((await engine(p, yaml).delete('1', 'delete')).refusals ?? []).map((f) => f.accept ?? '');
+  const pasted = (list: readonly string[]): string =>
+    list
+      .map((l) => approve(`trigger-function:${l}`))
+      .join('')
+      .replaceAll(/(?<=\n)retentionApprovals:\n/g, '');
+  /** The right to read the texts of routines, as the documentation asks for it. */
+  const mayRead = (p: Place): Promise<unknown> =>
+    run(
+      server.admin,
+      server.name === 'mysql'
+        ? `GRANT SHOW_ROUTINE ON *.* TO ${p.login}`
+        : `GRANT SELECT ON mysql.proc TO ${p.login}`,
+    );
 
   /** The right to see that a routine is there and when it was changed, not its text. */
   const mayCall = (p: Place): Promise<unknown> =>
@@ -114,6 +133,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     it('a person can accept exactly this function, and no other', async () => {
       const p = await shop(WRITER('zapisz'), ON_HER('SET @x = zapisz(OLD.email)'));
       // Not while this login does not even see it: nobody would notice that it was changed.
+      expect(await lines(p)).toEqual(['']);
       await expect(go(p, approve('trigger-function:zapisz'))).rejects.toMatchObject({
         reason: 'scope_refused',
       });
@@ -123,9 +143,91 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       });
       // Its text is hidden, so it has to be older than the seconds in which a change could go unnoticed.
       await new Promise((ok) => setTimeout(ok, 3100));
-      const r = await go(p, approve('trigger-function:zapisz'));
+      const here = await lines(p);
+      expect(here).toEqual([expect.stringMatching(/^zapisz#[0-9a-f]{16}$/)]);
+      const r = await go(p, pasted(here));
       expect(r.steps.at(-1)).toMatchObject({ table: 'klienci', rows: 1 });
       expect(await left(p, 'slad')).toBe(1);
+    });
+  });
+
+  describe('what was accepted is the text, and not the name', () => {
+    const CALLS = (body: string): string =>
+      `CREATE FUNCTION zapisz (x varchar(190)) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO slad VALUES (x); RETURN ${body}; END`;
+    const BEHIND = (n: number): string =>
+      `CREATE FUNCTION dalej (x int) RETURNS int DETERMINISTIC RETURN x + ${n}`;
+    const place = async (): Promise<Place> => {
+      const p = await shop(BEHIND(1), CALLS('dalej(1)'), ON_HER('SET @x = zapisz(OLD.email)'));
+      await mayRead(p);
+      return p;
+    };
+    const state = async (p: Place, yaml: string): Promise<unknown[]> =>
+      ((await engine(p, yaml).delete('1', 'delete')).refusals ?? []).map((f) => [
+        f.function,
+        f.accepted,
+      ]);
+
+    it('another text is refused again, the old text back is the one that was read', async () => {
+      const p = await place();
+      const was = pasted(await lines(p));
+      expect(await state(p, was)).toEqual([]);
+      await run(p.admin, `DROP FUNCTION zapisz; ${CALLS('dalej(2)')}`);
+      expect(await state(p, was)).toEqual([['zapisz', 'changed']]);
+      await expect(go(p, was)).rejects.toMatchObject({ reason: 'scope_refused' });
+      expect([await left(p, 'klienci'), await left(p, 'slad')]).toEqual([2, 0]);
+      await run(p.admin, `DROP FUNCTION zapisz; ${CALLS('dalej(1)')}`);
+      // Readable, so no second has to pass: the text says it all.
+      expect(await state(p, was)).toEqual([]);
+    });
+
+    it('a line with the name alone says nothing about what was read', async () => {
+      const p = await place();
+      expect(await state(p, approve('trigger-function:zapisz'))).toEqual([['zapisz', 'unmarked']]);
+    });
+
+    it('the function behind it counts, one that nobody calls does not', async () => {
+      const p = await place();
+      const was = pasted(await lines(p));
+      await run(p.admin, 'CREATE FUNCTION obok (x int) RETURNS int DETERMINISTIC RETURN x');
+      expect(await state(p, was)).toEqual([]);
+      await run(p.admin, `DROP FUNCTION dalej; ${BEHIND(2)}`);
+      expect(await state(p, was)).toEqual([['zapisz', 'changed']]);
+    });
+
+    it.each([
+      ['whose rights it has', 'ALTER FUNCTION zapisz SQL SECURITY INVOKER'],
+      ['what it says about its data', 'ALTER FUNCTION zapisz READS SQL DATA'],
+    ])('%s is another definition', async (_name, change) => {
+      const p = await place();
+      const was = pasted(await lines(p));
+      await run(p.admin, change);
+      expect(await state(p, was)).toEqual([['zapisz', 'changed']]);
+    });
+
+    it('other rules for reading the same text are another definition', async () => {
+      const p = await place();
+      const was = pasted(await lines(p));
+      await run(
+        p.admin,
+        `DROP FUNCTION zapisz; SET SESSION sql_mode = 'ANSI_QUOTES'; ${CALLS('dalej(1)')}`,
+      );
+      expect(await state(p, was)).toEqual([['zapisz', 'changed']]);
+    });
+
+    it('the same definitions in another database have the same line, also behind a view', async () => {
+      const here = async (): Promise<string[]> => {
+        const p = await shop(
+          BEHIND(1),
+          CALLS('dalej(1)'),
+          "CREATE VIEW podstep AS SELECT zapisz('anna@example.test') AS v",
+          ON_HER('SET @x = (SELECT v FROM podstep LIMIT 1)'),
+        );
+        await mayRead(p);
+        return lines(p);
+      };
+      const first = await here();
+      expect(first).toEqual([expect.stringMatching(/^zapisz#[0-9a-f]{16}$/)]);
+      expect(await here()).toEqual(first);
     });
   });
 
@@ -203,7 +305,8 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       ON_HER('SET @x = licz(OLD.id)'),
     );
     await mayCall(p);
-    const yaml = approve('trigger-function:licz');
+    const yaml = pasted(await lines(p));
+    expect(yaml).toMatch(/trigger-function:licz#/);
     const why = async (): Promise<unknown[]> =>
       ((await engine(p, yaml).delete('1', 'delete')).refusals ?? []).map((f) => [f.cause, f.why]);
     // The server answers the same question about the last hour, so nothing depends on how fast this computer is.

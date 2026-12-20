@@ -117,6 +117,45 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect(await people()).toEqual([2]);
   });
 
+  it('an accepted function: the printed line is the whole answer, until the function is another one', async () => {
+    const WRITER = (n: number): string =>
+      `CREATE FUNCTION wyslij (x int) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO slad VALUES (x); RETURN ${n}; END`;
+    await sql(
+      p.admin,
+      `CREATE TABLE slad (kto int) ENGINE=MyISAM; ${WRITER(1)}; CREATE TRIGGER t AFTER DELETE ON klienci FOR EACH ROW SET @x = wyslij(OLD.id)`,
+    );
+    await sql(
+      server.admin,
+      server.name === 'mysql'
+        ? `GRANT SHOW_ROUTINE ON *.* TO ${p.login}`
+        : `GRANT SELECT ON mysql.proc TO ${p.login}`,
+    );
+    const config = join(dir, 'stonekeep.connector.yaml');
+    const yaml = readFileSync(config, 'utf8');
+    const plan = async (approvals = ''): Promise<{ stdout: string; line: string }> => {
+      writeFileSync(config, `${yaml}${approvals}\n`);
+      const { stdout } = await run(...DELETE, '--mode', 'delete');
+      const line = /retentionApprovals: \[.*?\](?=\.)/s.exec(stdout)?.[0] ?? '';
+      return { stdout, line: line.replaceAll('RRRR-MM-DD', '2026-01-01') };
+    };
+    const first = await plan();
+    expect(first.line).toMatch(/trigger-function:wyslij#[0-9a-f]{16}/);
+    expect(first.stdout).not.toContain('od akceptacji');
+    expect((await plan(first.line)).stdout).not.toContain('ODMOWA');
+
+    await sql(p.admin, `DROP FUNCTION wyslij; ${WRITER(2)}`);
+    const changed = await plan(first.line);
+    expect(changed.stdout).toContain('Zmieniona od akceptacji: wyslij.');
+    expect(changed.line).not.toBe(first.line);
+    const unmarked = await plan(first.line.replace(/#[0-9a-f]{16}/, ''));
+    expect(unmarked.stdout).toContain('Bez znacznika treści w konfiguracji: wyslij.');
+
+    const { stdout } = await plan(changed.line);
+    const code = /plan1-[0-9a-z]+-[0-9a-f]+-[0-9a-f]+/.exec(stdout)?.[0] ?? '';
+    const real = await run(...DELETE, '--mode', 'delete', '--apply', '--plan', code);
+    expect([real.code, await people()]).toEqual([0, [2]]);
+  });
+
   it('a deletion: a code of a plan that is not true any more changes nothing', async () => {
     const dry = await run(...DELETE, '--mode', 'delete');
     const code = /plan1-[0-9a-z]+-[0-9a-f]+-[0-9a-f]+/.exec(dry.stdout)?.[0] ?? '';

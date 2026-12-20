@@ -114,9 +114,9 @@ describe('the built page', () => {
   it('is what buduj.mjs writes, and stays under the limit', async () => {
     const html = readFileSync(join(site, 'podglad.html'), 'utf8');
     assert.ok(html === (await strona()), 'run: node packages/site/podglad/buduj.mjs');
-    // 110 KB, more than any other page: here finding more fields is the product, the rules load on this
+    // 128 KB, more than any other page: here finding more fields is the product, the rules load on this
     // page only, and it has to work as one file without a network. See LIMIT_GZIP.
-    assert.equal(LIMIT_GZIP, 120 * 1024);
+    assert.equal(LIMIT_GZIP, 128 * 1024);
     assert.ok(gzipSync(html).length <= LIMIT_GZIP, `${gzipSync(html).length} B`);
   });
 

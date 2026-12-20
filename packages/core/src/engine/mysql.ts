@@ -26,7 +26,8 @@ import {
   schemaMarkMysql,
 } from './mysql-catalog.js';
 import { render } from './mysql-sql.js';
-import { effectsOf, isFresh, isSeen, keyOf, readWorld } from './mysql-triggers.js';
+import { acceptances } from './fingerprint.js';
+import { effectsOf, isFresh, isSeen, keyOf, markIn, readWorld } from './mysql-triggers.js';
 import {
   PostgresConnector,
   type Gate,
@@ -441,6 +442,7 @@ export class MysqlConnector extends PostgresConnector {
     if (firing.length === 0) return [];
     const world = await readWorld(client);
     const found = new Map<string, ScopeFinding>();
+    const said = acceptances(accepted);
     const names = new Map(
       [...around.relations].map(([name, rel]) => [keyOf(rel.schema, rel.name), { name, rel }]),
     );
@@ -452,15 +454,25 @@ export class MysqlConnector extends PostgresConnector {
       const { ways, writes, sequences } = code
         ? effectsOf(code, world)
         : { ways: [trigger], writes: [], sequences: [] };
-      for (const way of ways)
-        if (!accepted.has(way) || !isSeen(way, rel?.schema ?? '', world))
+      for (const way of ways) {
+        const schema = rel?.schema ?? '';
+        const seen = isSeen(way, schema, world);
+        const { mark, blind } = markIn(way, schema, world);
+        const before = said.get(way);
+        if (!seen || before?.has(mark) !== true)
           found.set(`${table} ${way}`, {
             table,
             cause: 'unseen_function',
             function: way,
+            // What this login does not see cannot be accepted: nobody would notice that it changed.
+            ...(seen ? { accept: `${way}#${mark}` } : {}),
+            ...(before === undefined
+              ? {}
+              : { accepted: [...before].some((m) => m !== undefined) ? 'changed' : 'unmarked' }),
+            ...(blind ? { blind: true as const } : {}),
             rows: null,
           });
-        else if (isFresh(way, rel?.schema ?? '', world))
+        else if (isFresh(way, schema, world))
           found.set(`${table} ${way}`, {
             table,
             cause: 'not_supported',
@@ -468,6 +480,7 @@ export class MysqlConnector extends PostgresConnector {
             function: way,
             rows: null,
           });
+      }
       this.notes.push(...sequences.map((name): RunNote => ({ kind: 'sequence', name })));
       for (const key of writes) {
         const there = names.get(key);
@@ -631,13 +644,16 @@ export class MysqlConnector extends PostgresConnector {
     );
     return grants.rows.map((r) => Object.values(r)[0] ?? '');
   }
-  private async holds(client: pg.Client, wanted: string[], schema: string): Promise<boolean> {
-    const lines = await this.rights(client);
+  /** With this setting MySQL has no wildcards in a grant, and so no sign that takes their meaning away. */
+  private async plainNames(client: pg.Client): Promise<boolean> {
     const r = await client.query<{ Value: string }>(
       "SHOW VARIABLES WHERE Variable_name = 'partial_revokes'",
     );
-    // Then MySQL reads `_` and `%` in a grant as these signs and nothing else.
-    const plain = r.rows[0]?.Value === 'ON';
+    return r.rows[0]?.Value === 'ON';
+  }
+  private async holds(client: pg.Client, wanted: string[], schema: string): Promise<boolean> {
+    const lines = await this.rights(client);
+    const plain = await this.plainNames(client);
     return wanted.every((right) => grantsOn(lines, right, schema, plain));
   }
   /** Tables and columns without a right are not even named, so a copy could call itself complete. */
@@ -647,7 +663,8 @@ export class MysqlConnector extends PostgresConnector {
     const me = (await client.query<{ u: string }>('SELECT CURRENT_USER() AS u')).rows[0]?.u ?? '';
     const at = me.lastIndexOf('@');
     const part = (x: string): string => `'${x.replaceAll("'", "''")}'`;
-    const name = schema.replaceAll('`', '``').replace(/([_%])/g, '\\$1');
+    const quoted = schema.replaceAll('`', '``');
+    const name = (await this.plainNames(client)) ? quoted : quoted.replace(/([_%])/g, '\\$1');
     const grant = `GRANT SELECT, SHOW VIEW ON \`${name}\`.* TO ${part(me.slice(0, at))}@${part(me.slice(at + 1))}`;
     return [{ table: '*', reason: 'not_readable', grant }];
   }
@@ -756,21 +773,23 @@ export function grantsOn(
   lines: readonly string[],
   right: string,
   database: string,
-  /** `_` and `%` are no wildcards: see `partial_revokes`. */
+  /** With `partial_revokes` a name in a grant is the name itself: `_`, `%` and also `\\` are plain signs. */
   plain = false,
 ): boolean {
   if (lines.some((l) => !l.startsWith('GRANT '))) return false; // partial revokes
   return lines.some((line) => {
     const [, rights = '', scope = ''] =
       /^GRANT (.+?) ON (\*|[`"](?:[^`"])+[`"])\.\* TO /.exec(line) ?? [];
-    const pattern = scope
-      .replace(/^[`"]|[`"]$/g, '')
+    const name = scope.replace(/^[`"]|[`"]$/g, '');
+    const pattern = name
       .replace(/[.+?^${}()|[\]]/g, '\\$&')
       .replace(/\\\\?([_%])|([_%])/g, (_, sign?: string, wild?: string) =>
-        wild === undefined ? (sign ?? '') : plain ? wild : wild === '%' ? '.*' : '.',
+        wild === undefined ? (sign ?? '') : wild === '%' ? '.*' : '.',
       );
     return (
-      (scope === '*' || (scope !== '' && new RegExp(`^${pattern}$`).test(database))) &&
+      (scope === '*' ||
+        (scope !== '' &&
+          (plain ? name === database : new RegExp(`^${pattern}$`).test(database)))) &&
       (rights === 'ALL PRIVILEGES' || rights.split(', ').includes(right))
     );
   });

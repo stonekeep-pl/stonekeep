@@ -13,6 +13,13 @@ for (const name of Object.keys(process.env))
   if (/(?<!^no)_proxy$/i.test(name) || name === 'NODE_USE_ENV_PROXY')
     Reflect.deleteProperty(process.env, name);
 
+// Said once for the whole run, before any test: on such a server everybody on this network is the administrator.
+const testServer = process.env['STONEKEEP_TEST_DATABASE_URL'];
+if (testServer !== undefined && URL.canParse(testServer) && new URL(testServer).password === '')
+  process.stderr.write(
+    '[stonekeep tests] STONEKEEP_TEST_DATABASE_URL has no password. Use only a throwaway server that nobody else can reach: the tests create and drop databases and roles on it.\n',
+  );
+
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
   resolve: {

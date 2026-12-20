@@ -61,3 +61,4 @@ export {
   requireEnv,
   type EngineContext,
 } from './context.js';
+export type { OwnCode } from './own-code.js';

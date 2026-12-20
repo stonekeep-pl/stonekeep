@@ -3,7 +3,14 @@
  * do with such triggers is in `integration/mysql-triggers.int.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
-import { effectsOf, keyOf, type Code, type World } from '../src/engine/mysql-triggers.js';
+import {
+  effectsOf,
+  isSeen,
+  keyOf,
+  markIn,
+  type Code,
+  type World,
+} from '../src/engine/mysql-triggers.js';
 
 const code = (name: string, body: string, more: Partial<Code> = {}): Code => ({
   ...{ schema: 'sklep', name, body, mode: 'STRICT_TRANS_TABLES' },
@@ -47,6 +54,46 @@ const world: World = {
   triggers: new Map([['sklep.lancuch', [code('dalej', 'INSERT INTO slad VALUES (NEW.id)')]]]),
 };
 const of = (body: string, more: Partial<Code> = {}) => effectsOf(code('t', body, more), world);
+
+describe('the mark of an accepted definition', () => {
+  const library = (dl: string): World => ({
+    ...world,
+    udfs: new Map([
+      ['wyslij', code('wyslij', '', { schema: '', facts: ['library', dl, '2', 'function'] })],
+    ]),
+  });
+  it('a function from a library has one too: its name and the name of the file, not what is inside', () => {
+    const { mark, blind } = markIn('wyslij', 'sklep', library('poczta.dll'));
+    expect([isSeen('wyslij', 'sklep', library('poczta.dll')), blind]).toEqual([true, true]);
+    expect(markIn('wyslij', 'sklep', library('poczta.dll')).mark).toBe(mark);
+    expect(markIn('wyslij', 'sklep', library('inna.dll')).mark).not.toBe(mark);
+    // This login may not read the list: then nobody can accept it.
+    expect(isSeen('wyslij', 'sklep', world)).toBe(false);
+  });
+
+  it('the name of the own database is in no part of it', () => {
+    const at = (schema: string): World => ({
+      engines: new Map(),
+      views: byName([code('podstep', `select \`${schema}\`.\`zapisz\`('x') AS \`v\``, { schema })]),
+      routines: byName([code('zapisz', 'RETURN 1', { schema })]),
+      triggers: new Map(),
+    });
+    expect(markIn('podstep', 'sklep', at('sklep'))).toEqual(
+      markIn('podstep', 'kopia', at('kopia')),
+    );
+  });
+
+  it('two databases whose names differ only by case: neither text counts as known', () => {
+    const twice: World = {
+      ...world,
+      routines: byName([code('zapisz', '', { clash: true })]),
+    };
+    expect([isSeen('zapisz', 'sklep', world), isSeen('zapisz', 'sklep', twice)]).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
 
 describe('understood, and nothing leaves the transaction', () => {
   it.each([

@@ -160,7 +160,20 @@ function fragment(root, n) {
   return s;
 }
 
+/** The state of the server-log sentence of the policy: 'days', 'none' or 'unknown' (null, not looked up). */
+export function logState(cfg) {
+  const v = cfg.privacy?.hostingLogDays;
+  if (v === 0) return 'none';
+  if (Number.isInteger(v) && v > 0) return 'days';
+  return 'unknown';
+}
+
 export function render(html, cfg) {
+  const state = logState(cfg);
+  cfg = {
+    ...cfg,
+    privacy: { ...cfg.privacy, logDays: state === 'days' ? '1' : '', logNone: state === 'none' ? '1' : '', logUnknown: state === 'unknown' ? '1' : '' },
+  };
   // innermost first, so nested blocks with different keys work
   let prev;
   do {
@@ -200,9 +213,14 @@ export function validate(cfg) {
     errors.push('contactEmail is empty (footer, privacy policy, form fallback)');
   if (!present(cfg.company?.name))
     errors.push('company.name is empty (data controller in the privacy policy)');
+  // Art. 5 ust. 2 pkt 2 of the act on electronic services: the name and the postal address of the provider.
   if (!present(cfg.company?.address))
-    warnings.push(
-      'company.address is empty: the privacy policy names the controller without a postal address',
+    errors.push(
+      'company.address is empty: the privacy policy and the footer must name the controller with a postal address',
+    );
+  if (logState(cfg) === 'unknown')
+    errors.push(
+      'privacy.hostingLogDays is null: look up how many days the hosting keeps IP addresses in logs (0 when none) and write the number',
     );
   if (!present(cfg.demoEndpoint))
     warnings.push('demoEndpoint is empty: demo requests fall back to an e-mail link');
