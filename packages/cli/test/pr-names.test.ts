@@ -208,9 +208,12 @@ describe('stonekeep migracja and the files of the client', () => {
     expect(preview.out).toContain('Zasady klienta dla zmian (stonekeep.change-policy.yaml)');
     expect(preview.out).toContain('Nazwy w raporcie dla klienta (nazwy.yaml)');
     expect(p.state()).toEqual(before);
+    // a ban stays wide, an exception gets narrow
+    expect(preview.out).toContain('Zakaz na users.telefon zostaje z krótką nazwą');
+    expect(preview.out).toContain('także każdą taką kolumnę dodaną później');
     await p.run('migracja', '--apply', '--labels', 'nazwy.yaml');
     expect(p.read('stonekeep.change-policy.yaml')).toBe(
-      RULES.replaceAll('users.telefon', 'auth.users.telefon'),
+      RULES.replace('field: users.telefon', 'field: auth.users.telefon'),
     );
     expect(p.read('nazwy.yaml')).toBe(LABELS.replace('users.telefon', 'auth.users.telefon'));
     // the labels have no fixed place, so the way back has to name them too
@@ -221,13 +224,36 @@ describe('stonekeep migracja and the files of the client', () => {
     expect(p.state()).toEqual(before);
   });
 
+  it('narrows a ban only when asked to, and says what that means', async () => {
+    const p = project();
+    const { out } = await p.run('migracja', '--apply', '--zakazy-pelne');
+    expect(out).toContain('nie obejmie takiej samej kolumny w tabeli dodanej później');
+    expect(p.read('stonekeep.change-policy.yaml')).toBe(
+      RULES.replaceAll('users.telefon', 'auth.users.telefon'),
+    );
+  });
+
+  it('a ban still covers a table added after the migration', async () => {
+    const p = project();
+    await p.run('migracja', '--apply');
+    p.write('db/2.sql', 'CREATE TABLE app.users (id int, telefon text);\n');
+    await p.run('scan');
+    p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, { tel: user.telefon });\n'));
+    p.commit();
+    const items = (await p.pr()).items.filter((i) => i.recipient === 'sms');
+    expect(items.map((i) => `${i.decision} ${i.fieldId}`).sort()).toEqual([
+      'block app.users.telefon',
+      'block auth.users.telefon',
+    ]);
+  });
+
   it('leaves an unclear name open and says what it does until then', async () => {
     const p = project({
       'db/2.sql': APP.replace('email text', 'email text, telefon text'),
     });
     const { out } = await p.run('migracja', '--apply');
     expect(out).toContain('users.telefon pasuje do kilku pól');
-    expect(out).toContain('zakaz klienta obejmuje do tego czasu wszystkie te pola');
+    expect(out).toContain('Zakaz klienta z taką nazwą obejmuje wszystkie te pola');
     expect(p.read('stonekeep.change-policy.yaml')).toBe(RULES);
   });
 });

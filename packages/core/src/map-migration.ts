@@ -21,9 +21,10 @@ export interface MigrationItem {
   id: string;
   /**
    * `moved`: one field, `to` is its id. `ambiguous`: several fields. `taken`: one field, which has
-   * a decision of its own already. `gone`: no such field in the code.
+   * a decision of its own already. `gone`: no such field in the code. `kept`: a ban, which keeps its
+   * short name, because only that covers a table added later.
    */
-  state: 'moved' | 'ambiguous' | 'taken' | 'gone';
+  state: 'moved' | 'ambiguous' | 'taken' | 'gone' | 'kept';
   to?: string;
   candidates?: string[];
 }
@@ -35,6 +36,8 @@ export interface MigrationInput {
   /** Every field of the current code, see `ScanResult.identities`. */
   identities: readonly FieldIdentity[];
   owner: MapOwner;
+  /** Write full names into bans too. They cover only the fields of today then. */
+  narrowBans?: boolean | undefined;
 }
 
 export interface MigrationPlan {
@@ -45,7 +48,10 @@ export interface MigrationPlan {
 }
 
 /** The places in a file that name a field. JSON is YAML, so one parser reads them all. */
-function namesIn(file: MigratedFile, text: string): { nodes: Scalar[]; unique: boolean }[] {
+function namesIn(
+  file: MigratedFile,
+  text: string,
+): { nodes: Scalar[]; unique: boolean; ban?: true }[] {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) return [];
   const keys = (path: string): Scalar[] => {
@@ -65,7 +71,11 @@ function namesIn(file: MigratedFile, text: string): { nodes: Scalar[]; unique: b
   if (file === 'labels') return [{ nodes: keys('fields'), unique: true }];
   if (file === 'changes')
     return [
-      ...within('prohibitions', 'fields').map((nodes) => ({ nodes, unique: true })),
+      ...within('prohibitions', 'fields').map((nodes) => ({
+        nodes,
+        unique: true,
+        ban: true as const,
+      })),
       ...within('exceptions', 'field').map((nodes) => ({ nodes, unique: false })),
     ];
   if (file === 'policy')
@@ -92,7 +102,9 @@ export function planMigration(input: MigrationInput): MigrationPlan {
   const items: MigrationItem[] = [];
   const texts: MigrationPlan['texts'] = {};
   const add = (item: MigrationItem): void => {
-    const same = (i: MigrationItem): boolean => i.file === item.file && i.id === item.id;
+    // a ban and an exception may hold the same name, and only one of them gets a new one
+    const same = (i: MigrationItem): boolean =>
+      i.file === item.file && i.id === item.id && (i.state === 'kept') === (item.state === 'kept');
     if (!items.some(same)) items.push(item);
   };
   const find = fieldFinder(identities);
@@ -120,7 +132,7 @@ export function planMigration(input: MigrationInput): MigrationPlan {
     const text = input.texts[file];
     if (text === undefined) continue;
     const edits: { from: number; to: number; text: string }[] = [];
-    for (const { nodes, unique } of namesIn(file, text)) {
+    for (const { nodes, unique, ban } of namesIn(file, text)) {
       const written = new Set(nodes.map((n) => String(n.value)));
       for (const node of nodes) {
         const id = String(node.value);
@@ -128,7 +140,9 @@ export function planMigration(input: MigrationInput): MigrationPlan {
         const found = ids.map((name) => find(name).map((f) => f.id));
         const candidates = found.flat();
         const to = ids.length === 1 ? candidates[0] : together(ids, found);
-        if (found.some((c) => c.length > 1)) add({ file, id, state: 'ambiguous', candidates });
+        if (ban && !input.narrowBans && candidates.some((c) => c !== id))
+          add({ file, id, state: 'kept', candidates });
+        else if (found.some((c) => c.length > 1)) add({ file, id, state: 'ambiguous', candidates });
         else if (to === undefined) add({ file, id, state: 'gone' });
         else if (to !== id && unique && written.has(to)) add({ file, id, state: 'taken', to });
         else if (to !== id && node.range) {

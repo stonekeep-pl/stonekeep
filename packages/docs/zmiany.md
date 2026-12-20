@@ -228,7 +228,9 @@ Nazwę można wpisać krótko (`users.email`) albo w całości (`auth.users.emai
 - **Wyjątek** działa dla jednego pola. Krótka nazwa, która pasuje do kilku pól, nie zwalnia żadnego z nich, a wynik
   to mówi.
 - Kod nie podaje schematu tabeli. Gdy dwa schematy mają tę samą tabelę i kolumnę, przekazanie liczy się dla obu pól.
-- `stonekeep migracja` wpisuje pełne nazwy także w `stonekeep.change-policy.yaml`, a z `--labels <plik>` również w
-  pliku z nazwami do raportu.
+- `stonekeep migracja` wpisuje pełne nazwy także w wyjątkach w `stonekeep.change-policy.yaml`, a z `--labels <plik>`
+  również w pliku z nazwami do raportu.
+- **Zakazy migracja zostawia z krótką nazwą**, bo tylko taka obejmie też tabelę dodaną później. `--zakazy-pelne`
+  zawęża je do dzisiejszych pól.
 - Nazwa projektu może stać w `stonekeep.config.json` i w zasadach. Gdy są różne, `pr` o tym mówi: to mogą być zasady
   innego projektu.

@@ -27,6 +27,8 @@ export interface MigrateFlags {
   datamap?: string | undefined;
   /** The file given to `--labels` of the reports: it has no fixed place. */
   labels?: string | undefined;
+  /** Full names in bans too. */
+  narrowBans?: boolean | undefined;
   /** Write the new files, with a backup of the old ones. */
   apply: boolean;
   /** Put the files from the backup back. */
@@ -68,6 +70,7 @@ function row({ id, state, to = '', candidates = [] }: MigrationItem): string {
     moved: `  -> ${name} otrzyma nazwę ${printable(to)}`,
     ambiguous: `  ?  ${name} pasuje do kilku pól: ${list}. Zostaje otwarte, wybierz sam.`,
     taken: `  !  ${name} to ${printable(to)}, które ma już własną decyzję. Usuń jedną z nich.`,
+    kept: `  =  Zakaz na ${name} zostaje z krótką nazwą. Obejmuje teraz: ${list}, a także każdą taką kolumnę dodaną później.`,
     gone: `  =  ${name}: nie ma takiego pola w kodzie. Zostaje bez zmian.`,
   }[state];
 }
@@ -113,17 +116,31 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
     const text = at === undefined ? undefined : textOf(at);
     if (text !== undefined) texts[f] = text;
   }
-  const plan = planMigration({ map, texts, identities: result.identities, owner: config });
+  const plan = planMigration({
+    map,
+    texts,
+    identities: result.identities,
+    owner: config,
+    narrowBans: flags.narrowBans,
+  });
 
   io.stdout('Stonekeep: pełne nazwy pól (źródło, schemat, tabela, kolumna)\n');
   for (const f of FILES) {
     const rows = plan.items.filter((i) => i.file === f).map((i) => `${row(i)}\n`);
     if (rows.length > 0) io.stdout(`\n${TITLE[f]} (${shown(places[f] ?? '')}):\n${rows.join('')}`);
   }
+  if (plan.items.some((i) => i.state === 'kept'))
+    io.stdout(
+      '\nZakazy mają zostać szerokie, więc migracja ich nie zawęża. Jeśli mają dotyczyć tylko dzisiejszych pól, dodaj --zakazy-pelne.\n',
+    );
+  else if (flags.narrowBans && plan.items.some((i) => i.file === 'changes' && i.state === 'moved'))
+    io.stdout(
+      '\nUwaga: zakaz z pełną nazwą nie obejmie takiej samej kolumny w tabeli dodanej później. Bez --zakazy-pelne zostanie szeroki.\n',
+    );
   const open = plan.items.filter((i) => i.state === 'ambiguous').length;
   if (open > 0)
     io.stdout(
-      `\nNazwy, których nie da się przypisać do jednego pola: ${open}. Stonekeep nie zgaduje. Wpis z mapy zostaje tylko w kopii, a „stonekeep check” zapyta o te pola. Decyzja i wyjątek czekają pod starą nazwą i nie działają, dopóki nie wpiszesz pełnej; zakaz klienta obejmuje do tego czasu wszystkie te pola.\n`,
+      `\nNazwy, których nie da się przypisać do jednego pola: ${open}. Stonekeep nie zgaduje. Wpis z mapy zostaje tylko w kopii, a „stonekeep check” zapyta o te pola. Decyzja i wyjątek czekają pod starą nazwą i nie działają, dopóki nie wpiszesz pełnej. Zakaz klienta z taką nazwą obejmuje wszystkie te pola.\n`,
     );
 
   // A field that was not read could be the second one a short name fits.

@@ -152,6 +152,7 @@ Options (migracja):
       --apply            Write the new names; the old files go to stonekeep-mapa-kopia.json. Without it: a preview
       --undo             Put the old files back, unless somebody changed the new ones since
       --labels <file>    Also the names for the client's report; give it again with --undo
+      --zakazy-pelne     Full names in bans too. A ban keeps its short name otherwise, to cover later tables
 
 Options (odlacz):
       --dry-run          Only show the files; the default in CI and without a terminal
@@ -682,6 +683,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         mode: { type: 'string' },
         apply: { type: 'boolean', default: false },
         undo: { type: 'boolean', default: false },
+        'zakazy-pelne': { type: 'boolean', default: false },
         truncate: { type: 'boolean', default: false },
         'require-closable': { type: 'boolean', default: false },
         decisions: { type: 'string' },
@@ -1063,6 +1065,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             config: values.config,
             datamap: values.datamap,
             labels: values.labels,
+            narrowBans: values['zakazy-pelne'],
             apply: values.apply,
             undo: values.undo,
           },

@@ -95,50 +95,52 @@ knowing the names is worth: read the control numbers.
   because such a number often belongs to one employee.
 - The tax number and the bank account of a business partner moved from findings to questions.
 
-## A blind set, and what it changed (2026-12-19)
+## Blind sets, and what they changed (2026-12-19 and 20)
 
-Another author wrote 131 tables (1093 columns) without seeing the rules. Measured once, the rules found only
-62% of the personal columns and asked about another 13%: **one in four passed without a word**. The dev and
-control sets above had described the habits of their author.
+Two other authors wrote tables without seeing the rules. Each set was measured once and then became development
+data (`dev-2`, `dev-3`). A third of each, chosen by a hash of the table name before anybody read it, is kept aside:
+`--part dev-3-held` prints totals and never a miss.
 
-Since then the set is development data (`context/dev-2.json`). A third of its tables, chosen by a hash of the
-table name before anybody read it, is kept aside: `--part dev-2-held` prints totals and never a miss.
+| Blind measurement                       | Found or asked | Found: P / R  |
+| --------------------------------------- | -------------- | ------------- |
+| dev-2, rules of 2026-12-19 (866d1d7)    | 0.749          | 0.904 / 0.624 |
+| dev-3, the same rules                   | 0.725          | 0.836 / 0.534 |
+| dev-3, after the first repair (ef942bd) | 0.897          | 0.825 / 0.609 |
 
-| Part, version          | Right category: P / R | Personal at all: P / R | Found or asked | Asked in vain, per 100 columns |
-| ---------------------- | --------------------- | ---------------------- | -------------- | ------------------------------ |
-| dev-2-open, before     | 0.832 / 0.528         | 0.935 / 0.593          | 0.728          | 4.9                            |
-| dev-2-open, now        | 0.902 / 0.828         | 0.974 / 0.893          | 1.000          | 6.0                            |
-| **dev-2-held**, before | 0.763 / 0.632         | 0.845 / 0.701          | 0.803          | 5.1                            |
-| **dev-2-held**, now    | 0.786 / 0.692         | 0.883 / 0.778          | 0.974          | 10.0                           |
+The first repair extended the vocabulary and stayed silent about one column in ten. The second changed the
+principle: in a table about people every column is found, asked about, or only keeps the row in order, and any
+other table waits for one decision. See "Nothing is passed over in silence" in `packages/docs/rules.md`.
 
-| Category            | dev-2-open: P / R | dev-2-held: P / R | Fields held |
-| ------------------- | ----------------- | ----------------- | ----------- |
-| `contact`           | 0.952 / 0.833     | 0.889 / 0.615     | 13          |
-| `credential`        | 1.000 / 1.000     | 1.000 / 1.000     | 8           |
-| `demographic`       | 0.769 / 1.000     | 0.571 / 0.800     | 5           |
-| `financial`         | 0.913 / 0.808     | 0.688 / 0.846     | 13          |
-| `government_id`     | 0.909 / 1.000     | 0.750 / 0.857     | 7           |
-| `health`            | 0.935 / 0.860     | 1.000 / 0.556     | 9           |
-| `identity`          | 0.911 / 0.878     | 0.720 / 0.857     | 21          |
-| `location`          | 0.952 / 0.870     | 0.571 / 1.000     | 4           |
-| `online_identifier` | 0.857 / 0.857     | 1.000 / 0.857     | 7           |
-| `other`             | 0.882 / 0.455     | 0.667 / 0.133     | 15          |
-| `special_category`  | 0.773 / 0.895     | 1.000 / 0.600     | 15          |
+Now, on all sets (two goals that are never added up: what the program **finds** by itself, and what stays **silent**):
 
-| Language | dev-2-open: found or asked, recall | dev-2-held: found or asked, recall |
-| -------- | ---------------------------------- | ---------------------------------- |
-| Polish   | 1.000, 0.907                       | 0.971, 0.800                       |
-| English  | 1.000, 0.865                       | 0.979, 0.745                       |
+| Part       | Tables | Found: P / R  | Right category: P / R | Reaches a person, by column | Silent | Decisions | of them in vain |
+| ---------- | ------ | ------------- | --------------------- | --------------------------- | ------ | --------- | --------------- |
+| dev        | 34     | 0.961 / 0.992 | 0.953 / 0.984         | 1.000                       | 0.000  | 31        | 6               |
+| dev-2-open | 92     | 0.974 / 0.890 | 0.902 / 0.824         | 0.997                       | 0.000  | 90        | 19              |
+| dev-2-held | 39     | 0.885 / 0.786 | 0.788 / 0.701         | 0.991                       | 0.000  | 38        | 10              |
+| dev-3-open | 93     | 0.884 / 0.736 | 0.769 / 0.640         | 0.994                       | 0.000  | 93        | 12              |
+| dev-3-held | 55     | 0.845 / 0.618 | 0.730 / 0.534         | 0.958                       | 0.000  | 55        | 3               |
+| control    | 41     | 0.918 / 0.893 | 0.877 / 0.853         | 0.993                       | 0.000  | 39        | 7               |
 
-- **What changed.** In a table about people, or with a key that leads to one, a column is found, asked about, or
-  harmless for a stated reason. See "Nothing is passed over in silence" in `packages/docs/rules.md`.
-- **Read the held row.** The gap to the open part is what knowing the names is worth. Its totals were looked at
-  about eight times during the work, so it is no longer quite blind either.
-- Part of the wrong categories is a difference of taxonomy: job titles are `demographic` here and `other`
-  there, criminal records `special_category` here and `other` there, social accounts `identity` and `contact`.
-- On the schemas in `fixtures/` and `examples/` (129 columns) the number of questions went from 6 to 3.
-- `control.json` was measured again with the same rules: found or asked 0.973, personal at all
-  0.918 / 0.893, right category 0.877 / 0.853.
+| Part       | Polish: found P / R, silent | English: found P / R, silent |
+| ---------- | --------------------------- | ---------------------------- |
+| dev        | 0.960 / 0.990, 0.000        | 0.967 / 1.000, 0.000         |
+| dev-2-open | 0.972 / 0.902, 0.000        | 0.976 / 0.865, 0.000         |
+| dev-2-held | 0.851 / 0.814, 0.000        | 0.946 / 0.745, 0.000         |
+| dev-3-open | 0.889 / 0.724, 0.000        | 0.876 / 0.759, 0.000         |
+| dev-3-held | 0.827 / 0.635, 0.000        | 0.914 / 0.561, 0.000         |
+| control    | 0.940 / 0.904, 0.000        | 0.870 / 0.870, 0.000         |
+
+- **Silent** is a personal column that nobody hears about, not even through its table.
+- **Decisions** is the work: one line settles the questions of a table, or a table nobody has assessed. These sets
+  hold hardly any table without people, so nearly every table needs one. In `fixtures/` and `examples/` it is
+  18 decisions for 28 tables.
+- **Finding does not generalise as well.** The last batch of word families raised recall on the open part of dev-3 from
+  0.607 to 0.736 and on the held part only from 0.605 to 0.618. The goal of 0.90 for precision is
+  missed on both held parts.
+- The totals of the held parts were looked at during the work (dev-2-held about twelve times, dev-3-held five times).
+- Part of the wrong categories is a difference of taxonomy: job titles are `demographic` here and `other` there,
+  criminal records `special_category` here and `other` there, social accounts `identity` and `contact`.
 
 ## Results of the first corpus (2026-12-15)
 
