@@ -12,7 +12,7 @@ import type { PiiColumn } from './pii.js';
 import { signedByOthers, type Unsigned } from './unnamed.js';
 import { widen } from './links.js';
 import { rowsOfOthers } from './others.js';
-import { q, qt } from './sql.js';
+import { plainType, q, qt } from './sql.js';
 
 /** Primary key values as a JSON text, or the place of the row in a table without a key. */
 export type RowId = string;
@@ -40,7 +40,7 @@ export class RowIds {
       ...new Set([catalog.schema, ...[...(catalog.far?.values() ?? [])].map((f) => f.schema)]),
     ];
     const types = await client.query<{ s: string; t: string; c: string; y: string }>(
-      `SELECT n.nspname AS s, t.relname AS t, a.attname AS c, format_type(a.atttypid, a.atttypmod) AS y
+      `SELECT n.nspname AS s, t.relname AS t, a.attname AS c, ${plainType('a.atttypid', 'a.atttypmod')} AS y
          FROM pg_attribute a JOIN pg_class t ON t.oid = a.attrelid JOIN pg_namespace n ON n.oid = t.relnamespace
         WHERE n.nspname = ANY ($1::text[]) AND t.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped`,
       [schemas],

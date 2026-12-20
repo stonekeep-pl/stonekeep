@@ -16,6 +16,7 @@ import {
   markOf,
   type Definition,
 } from './fingerprint.js';
+import { INSIDE, startedByReading, type OwnCode } from './own-code.js';
 import { scopeRefused } from './scope.js';
 import type { ScopeFinding } from './types.js';
 
@@ -36,9 +37,6 @@ export function acceptedFunctions(config: ConnectorConfig, today: string): Reado
   );
 }
 
-/** Extensions and libraries with code in C that only count, compare or store. Any other may reach outside. */
-const INSIDE =
-  'amcheck autoinc bloom btree_gin btree_gist citext cube dict_int dict_xsyn earthdistance fuzzystrmatch hstore insert_username intarray isn lo ltree moddatetime pageinspect pg_buffercache pg_freespacemap pg_hint_plan pg_ivm pg_partman pg_partman_bgw pg_prewarm pg_repack pg_stat_kcache pg_stat_statements pg_surgery pg_trgm pg_visibility pg_walinspect pgcrypto pgrouting pgrowlocks pgstattuple plpgsql postgis postgis_raster postgis_sfcgal postgis_topology refint rum seg sslinfo tablefunc tcn timescaledb tsm_system_rows tsm_system_time unaccent uuid-ossp vector xml2';
 /** The same by the file of the library: `$libdir/postgis-3`, `$libdir/uuid-ossp`. */
 const LIBRARY = `regexp_replace(regexp_replace(p.probin, '^.*/', ''), '(-[0-9.]+)?(\\.(so|dll|dylib))?$', '')`;
 
@@ -62,6 +60,98 @@ interface Fn {
   l: string;
   body: string;
   strange: string;
+}
+
+const functionsOf = async (client: pg.Client): Promise<Fn[]> => {
+  const r = await client.query<Fn>(
+    `SELECT p.oid::text AS oid, n.nspname::text AS s, p.proname::text AS n, l.lanname::text AS l,
+            coalesce(p.prosrc, '') AS body,
+            (l.lanname = 'c' AND ${LIBRARY} <> ALL (string_to_array($1, ' ')))::text AS strange
+       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang
+      WHERE ${USER('n')} AND NOT ${OF_EXTENSION("'pg_proc'::regclass", 'p.oid')}`,
+    [INSIDE],
+  );
+  return r.rows;
+};
+
+interface Described {
+  all: ReadonlyMap<string, Definition>;
+  named: ReadonlyMap<string, readonly Definition[]>;
+  /** Every function with its readable text and the names in it, in the order of the catalog. */
+  list: { f: Fn; name: string; key: string; text: string; names: ReadonlySet<string> }[];
+}
+async function describeFunctions(
+  client: pg.Client,
+  schema: string,
+  functions: readonly Fn[],
+): Promise<Described> {
+  const texts = await definitionsOfFunctions(
+    client,
+    functions.map((f) => f.oid),
+  );
+  const all = new Map<string, Definition & { words: Set<string> }>();
+  const named = new Map<string, Definition[]>();
+  const list: Described['list'] = [];
+  for (const f of functions) {
+    const name = f.s === schema ? f.n : `${f.s}.${f.n}`;
+    const key = JSON.stringify([f.s, f.n]);
+    const text = f.l === 'c' || f.l === 'internal' ? '' : readable(f.body);
+    const names = new Set(
+      [...text.matchAll(/[\p{L}_][\p{L}\p{N}_$]*/gu)].map((m) => m[0].toLowerCase()),
+    );
+    const inC = f.l === 'c' || f.l === 'internal';
+    const hidden = inC || !/^(?:sql|plpgsql)$/.test(f.l) || names.has('execute');
+    const here = all.get(key);
+    if (here === undefined) {
+      const fresh = { key, parts: [texts.get(f.oid) ?? ''], words: new Set(names), blind: hidden };
+      all.set(key, fresh);
+      const bare = f.n.toLowerCase();
+      named.set(bare, [...(named.get(bare) ?? []), fresh]);
+    } else {
+      here.parts.push(texts.get(f.oid) ?? '');
+      names.forEach((w) => here.words.add(w));
+      here.blind ||= hidden;
+    }
+    list.push({ f, name, key, text, names });
+  }
+  return { all, named, list };
+}
+
+/** May these functions run? Only those a person accepted with their text as it is now. */
+export class Permission {
+  private known: Promise<Described> | undefined;
+  constructor(
+    private readonly client: pg.Client,
+    private readonly schema: string,
+    private readonly accepted: ReadonlySet<string>,
+  ) {}
+
+  async ask(
+    functions: readonly (readonly [schema: string, name: string])[],
+  ): Promise<{ functions: string[]; open: string[]; accept: string[] }> {
+    const out = { functions: [] as string[], open: [] as string[], accept: [] as string[] };
+    if (functions.length === 0) return out;
+    this.known ??= functionsOf(this.client).then((f) =>
+      describeFunctions(this.client, this.schema, f),
+    );
+    const { all, named } = await this.known;
+    const said = acceptances(this.accepted);
+    for (const [s, n] of functions) {
+      const name = s === this.schema ? n : `${s}.${n}`;
+      const key = JSON.stringify([s, n]);
+      out.functions.push(name);
+      // One of an extension that can leave the transaction has no text: nobody accepts it here.
+      if (!all.has(key)) {
+        out.open.push(name);
+        continue;
+      }
+      const { mark } = markOf(key, all, named);
+      if (said.get(name)?.has(mark) === true) continue;
+      out.open.push(name);
+      out.accept.push(`${name}#${mark}`);
+    }
+    return out;
+  }
 }
 
 export async function unseenCode(
@@ -88,16 +178,9 @@ export async function unseenCode(
                     WHERE p.prosecdef AND ${USER('n')} AND ${MAY('p.proowner')} AND NOT ${OF_EXTENSION("'pg_proc'::regclass", 'p.oid')})`,
     [INSIDE, BY_COPY],
   );
-  const functions = await client.query<Fn>(
-    `SELECT p.oid::text AS oid, n.nspname::text AS s, p.proname::text AS n, l.lanname::text AS l,
-            coalesce(p.prosrc, '') AS body,
-            (l.lanname = 'c' AND ${LIBRARY} <> ALL (string_to_array($1, ' ')))::text AS strange
-       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang
-      WHERE ${USER('n')} AND NOT ${OF_EXTENSION("'pg_proc'::regclass", 'p.oid')}`,
-    [INSIDE],
-  );
+  const functions = await functionsOf(client);
   // A library nobody knows is a way out by itself.
-  const strange = functions.rows.filter((f) => f.strange === 'true');
+  const strange = functions.filter((f) => f.strange === 'true');
   const ways = [...new Set([...installed.rows.map((r) => r.n), ...strange.map((f) => f.n)])].sort();
   if (ways.length === 0) return [];
 
@@ -141,33 +224,9 @@ export async function unseenCode(
       rows: null,
     });
   };
-  const texts = await definitionsOfFunctions(
-    client,
-    functions.rows.map((f) => f.oid),
-  );
-  const all = new Map<string, Definition & { words: Set<string> }>();
-  const named = new Map<string, Definition[]>();
+  const { all, named, list } = await describeFunctions(client, schema, functions);
   const found = new Map<string, string>();
-  for (const f of functions.rows) {
-    const name = f.s === schema ? f.n : `${f.s}.${f.n}`;
-    const key = JSON.stringify([f.s, f.n]);
-    const text = f.l === 'c' || f.l === 'internal' ? '' : readable(f.body);
-    const names = new Set(
-      [...text.matchAll(/[\p{L}_][\p{L}\p{N}_$]*/gu)].map((m) => m[0].toLowerCase()),
-    );
-    const inC = f.l === 'c' || f.l === 'internal';
-    const hidden = inC || !/^(?:sql|plpgsql)$/.test(f.l) || names.has('execute');
-    const here = all.get(key);
-    if (here === undefined) {
-      const fresh = { key, parts: [texts.get(f.oid) ?? ''], words: new Set(names), blind: hidden };
-      all.set(key, fresh);
-      const bare = f.n.toLowerCase();
-      named.set(bare, [...(named.get(bare) ?? []), fresh]);
-    } else {
-      here.parts.push(texts.get(f.oid) ?? '');
-      names.forEach((w) => here.words.add(w));
-      here.blind ||= hidden;
-    }
+  for (const { f, name, key, text, names } of list) {
     if (
       f.strange === 'true' ||
       // `plpython3u` may do anything; `plperl` and `plv8` are trusted, but nobody here reads them.
@@ -222,23 +281,18 @@ export async function unseenCode(
 }
 
 /**
- * Some functions run when a row is only read: the expression of a row level security policy, a virtual
- * generated column, a cast to text. Then even a dry run or a copy would start them, so the look comes
- * before the first read of any table. Where reading starts nothing, the plan is shown with the refusal.
+ * Some functions run when a row is only read. Then even a dry run or a copy would start them, so the look
+ * comes before the first read of any table. Where one could leave the transaction the run ends here; the
+ * others are named. Where reading starts nothing, the plan is shown with the refusal.
  */
-export async function assertReadable(
+export async function beforeReading(
   client: pg.Client,
   schema: string,
   accepted: ReadonlySet<string>,
-): Promise<void> {
-  const r = await client.query<{ on: string }>(
-    `SELECT (EXISTS (SELECT 1 FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid WHERE c.relrowsecurity AND row_security_active(c.oid) AND NOT ${OF_EXTENSION("'pg_class'::regclass", 'c.oid')})
-          OR EXISTS (SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-                      WHERE a.attgenerated = 'v' AND ${USER('n')})
-          OR EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_cast'::regclass AND d.refclassid = 'pg_proc'::regclass AND d.objid >= 16384
-                       AND NOT ${OF_EXTENSION('d.classid', 'd.objid')}))::text AS on`,
-  );
-  if (r.rows[0]?.on !== 'true') return;
+): Promise<OwnCode[]> {
+  const started = await startedByReading(client, schema);
+  if (started.length === 0) return [];
   const found = await unseenCode(client, schema, accepted);
   if (found.length > 0) throw scopeRefused(found);
+  return started;
 }

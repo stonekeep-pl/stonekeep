@@ -113,6 +113,11 @@
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
+- **A look starts no function of yours that nobody accepted.** A dry run of an anonymization tried its placeholders
+  against `CHECK` constraints and domains, and that ran the functions behind them. Now it says what it did not try. What
+  reading alone starts, such as a policy of row level security, is named before the first table is read, and the
+  result does not say "nothing was changed" then.
+- **The report names who declared a table unrelated**, with the day. The statement ends when the columns change.
 - **An approval of a table no longer closes a case in which nobody searched it.** A search without time, a missing right
   and a failure are facts of one run. They have their own next step, and only a person who looked can settle them, for
   one report. The report says then that a person checked and not the program.
