@@ -1,4 +1,6 @@
 /** What is special to GetResponse and Fakturownia. The stand-ins say nothing about the real services. */
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -397,4 +399,15 @@ describe('Fakturownia', () => {
   it('needs an identifier in the config', async () => {
     await expect(connect({ ...faEntry, identity: {} })).rejects.toThrow('externalId or email');
   });
+});
+
+it('why something stays at a service is said in Polish: the owner of the shop reads it', () => {
+  const folder = fileURLToPath(new URL('../src/plugins/', import.meta.url));
+  const reasons = readdirSync(folder).flatMap((f) =>
+    [...readFileSync(folder + f, 'utf8').matchAll(/(?:reason:|REASON =)\s*'([^']* [^']*)'/g)].map(
+      (m) => m[1],
+    ),
+  );
+  expect(reasons.length).toBeGreaterThan(5);
+  expect(reasons.filter((r) => / (?:the|are|is|and|not|only) /.test(` ${r ?? ''} `))).toEqual([]);
 });
