@@ -34,6 +34,7 @@ import {
   listsOfThings,
   shapeOf,
 } from './roles.js';
+import { insideProject } from './project-path.js';
 import { ROPA_FILENAME } from './ropa.js';
 import { compareStrings } from './text.js';
 import { parsePrisma } from './parsers/prisma.js';
@@ -290,7 +291,9 @@ export function collectSchemaFields(config: ResolvedConfig): {
     );
   safely('Prisma schema', () => parsePrisma(prisma, report, skipped));
   safely('TypeORM entities', () => parseTypeOrm(typeorm, report, skipped, plainClasses));
-  const load = (path: string): string | undefined => peek(path);
+  // a file of the project names it, so it may be a link that leads out of the project
+  const load = (path: string): string | undefined =>
+    insideProject([config.root], path) === undefined ? undefined : peek(path);
   for (const f of schemaDocs)
     safely(f.path, () => parseSchemaDocument(f, report, { load, skipped }));
   for (const f of fields) f.dataSource = sourceOf(f.location.file);

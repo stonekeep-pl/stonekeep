@@ -72,7 +72,7 @@ function follow(w: Walker, node: YAMLMap): Target | undefined {
   };
   let target: Walker | undefined = w;
   if (path.length > 0) {
-    if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('/')) {
+    if (/^[a-z][a-z0-9+.-]*:|\\/i.test(path) || path.startsWith('/')) {
       outside();
       return;
     }

@@ -14,6 +14,7 @@ import {
   renderAdviceMarkdown,
   renderAdviceText,
   scan,
+  ownFile,
   writeFileAtomic,
   type DataMap,
   type ResolvedConfig,
@@ -54,10 +55,15 @@ function hasStonekeepCi(root: string): boolean {
 }
 
 /** Datamap (committed, or a live scan), ROPA (if any) and process facts for one project. */
-function loadProject(path: string, io: Io, config?: string): ProjectContext {
+function loadProject(
+  path: string,
+  io: Io,
+  { config, datamap: map }: { config?: string | undefined; datamap?: string | undefined },
+): ProjectContext {
   const root = resolve(io.cwd, path);
   const cfg = loadConfig(root, {
     configPath: config !== undefined ? resolve(io.cwd, config) : undefined,
+    datamapPath: map !== undefined ? resolve(io.cwd, map) : undefined,
   });
   let datamap: DataMap;
   let datamapFromScan = false;
@@ -99,6 +105,7 @@ function parseLang(value: string | undefined): 'pl' | 'en' {
 
 export interface AdviceFlags {
   config?: string | undefined;
+  datamap?: string | undefined;
   lang?: string | undefined;
   format?: string | undefined;
   out?: string | undefined;
@@ -118,7 +125,7 @@ function advise(path: string, flags: AdviceFlags, plain: Io, io: Io): number {
       `unknown --format "${format}" (expected text, markdown or json)`,
     );
   }
-  const project = loadProject(path, io, flags.config);
+  const project = loadProject(path, io, flags);
   if (project.ropaError !== undefined) {
     io.stderr(
       lang === 'pl'
@@ -160,6 +167,7 @@ function advise(path: string, flags: AdviceFlags, plain: Io, io: Io): number {
 
 export interface DocumentsFlags {
   config?: string | undefined;
+  datamap?: string | undefined;
   out?: string | undefined;
   date?: string | undefined;
   force: boolean;
@@ -174,7 +182,7 @@ function writeDocuments(path: string, flags: DocumentsFlags, io: Io): number {
   if (flags.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(flags.date)) {
     throw new StonekeepError('CONFIG', `--date must be YYYY-MM-DD, got "${flags.date}"`);
   }
-  const project = loadProject(path, io, flags.config);
+  const project = loadProject(path, io, flags);
   if (project.ropaError !== undefined) {
     io.stderr(
       `uwaga: nie udało się odczytać ${ROPA_FILENAME}; dokumenty będą zawierać więcej pól do uzupełnienia:\n${project.ropaError}\n`,
@@ -202,7 +210,7 @@ function writeDocuments(path: string, flags: DocumentsFlags, io: Io): number {
       continue;
     }
     if (!flags.dryRun) {
-      writeFileAtomic(target, f.content);
+      writeFileAtomic(flags.out === undefined ? ownFile(project.root, target) : target, f.content);
     }
     written++;
     io.stdout(

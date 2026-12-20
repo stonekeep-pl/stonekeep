@@ -9,12 +9,13 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import {
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
   POLICY_FILENAME,
   VERSION,
+  insideProject,
 } from '@stonekeep/core';
 
 export interface ReportContext {
@@ -69,8 +70,8 @@ function fileFact(
   path: string,
   versionOf: (text: string) => number | null,
 ): { version: number; sha256: string } | null {
-  const file = resolve(dir, path);
-  if (isOutside(relative(dir, file))) return null;
+  const file = insideProject([dir], path);
+  if (file === undefined) return null;
   let bytes: Buffer;
   try {
     bytes = readFileSync(file);
@@ -93,10 +94,6 @@ function datamapPath(dir: string): string {
     // no config, or not readable: the default applies
   }
   return DEFAULT_DATAMAP_FILENAME;
-}
-
-function isOutside(rel: string): boolean {
-  return isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`);
 }
 
 /** Variables that a git hook sets. They would point git at another repository. */

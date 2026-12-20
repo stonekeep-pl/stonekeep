@@ -20,7 +20,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import {
   CONFIG_FILENAME,
@@ -32,6 +31,7 @@ import { createDataMap, parseDataMap } from './datamap.js';
 import { CONNECTOR_CONFIG_FILENAME } from './engine/config.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { fieldFinder, identityKey, matchMap } from './identity.js';
+import { parseJsonText } from './json-text.js';
 import { normalizeName } from './normalize.js';
 import { POLICY_FILENAME, parsePolicy, policyFieldLines } from './policy.js';
 import { DEFAULT_EXCLUDED_DIRS, listFiles } from './files.js';
@@ -62,6 +62,7 @@ import {
   scan,
 } from './scanner.js';
 import { compareStrings } from './text.js';
+import { parseYamlText } from './yaml-text.js';
 import type { DataMap, DataMapField, SchemaField } from './types.js';
 
 /**
@@ -472,7 +473,15 @@ function readSettings(
     pick(configSchema, parseJson(text, 'CONFIG', source), source);
   const config = read(file, parse) ?? configSchema.parse({});
 
-  const rulesPath = config.rulesFile;
+  const named = config.rulesFile;
+  // Settings of the repository name a file of this computer: it is no part of that version. Settings
+  // that a person named are outside too, and then `loadConfig` has judged what they may name.
+  const foreign =
+    named !== undefined &&
+    version.outside(named) !== undefined &&
+    version.outside(file) === undefined;
+  if (foreign) unreadable?.push(toPosix(named));
+  const rulesPath = foreign ? undefined : named;
   const rulesFile =
     rulesPath === undefined
       ? undefined
@@ -610,7 +619,7 @@ function hiddenFields(
 
 function parseJson(text: string, code: 'CONFIG' | 'DATAMAP', source: string): unknown {
   try {
-    return JSON.parse(text);
+    return parseJsonText(text);
   } catch (error) {
     throw new StonekeepError(code, `Cannot parse ${source}: ${errorMessage(error)}`);
   }
@@ -627,7 +636,7 @@ function pick<T extends z.ZodTypeAny>(schema: T, raw: unknown, source: string): 
 function readYaml<T extends z.ZodTypeAny>(schema: T, text: string, source: string): z.output<T> {
   let raw: unknown;
   try {
-    raw = parseYaml(text, { logLevel: 'error' });
+    raw = parseYamlText(text);
   } catch (error) {
     throw new StonekeepError('CONFIG', `Cannot parse ${source}: ${errorMessage(error)}`);
   }
@@ -755,7 +764,7 @@ function directoryVersion(dir: string, limit?: 'inside'): Version {
   existingDirectory(dir);
   const root = resolve(dir);
   const locate = (path: string): string => {
-    if (limit === 'inside' && isAbsolute(path) && isOutside(relative(root, path))) {
+    if (limit === 'inside' && isOutside(relative(root, resolve(root, path)))) {
       // It would be the current version of the file, and the review would find no changes.
       throw new StonekeepError(
         'CONFIG',

@@ -6,15 +6,16 @@
  *
  * Output contains identifiers and the text the DPO wrote, never data values.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { parse as parseYaml } from 'yaml';
+import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { dateInZone } from './dsar/calendar.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { tableId } from './identity.js';
+import { readOwnFile } from './json-text.js';
 import { formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
 import type { DataMap, DataMapField } from './types.js';
+import { parseYamlText } from './yaml-text.js';
 
 export const ROPA_FILENAME = 'stonekeep.ropa.yaml';
 
@@ -142,7 +143,7 @@ export function readRopaFile(path: string): RopaConfig {
   }
   let raw: unknown;
   try {
-    raw = parseYaml(readFileSync(path, 'utf8'));
+    raw = parseYamlText(readOwnFile(path));
   } catch (error) {
     throw new StonekeepError('CONFIG', `Cannot parse ${path}: ${errorMessage(error)}`);
   }

@@ -81,7 +81,7 @@ When `consent:` is set in `stonekeep.connector.yaml`, `stonekeep delete --apply`
 
 ```yaml
 consent:
-  ledger: stonekeep-consent.db # relative to the config file
+  ledger: stonekeep-consent.db # relative to the config file; outside of its folder it has to exist already
   secretEnv: STONEKEEP_LEDGER_SECRET # >= 32 characters
 ```
 

@@ -23,6 +23,7 @@ import {
   scan,
   settledTypes,
   writeDataMap,
+  ownFile,
   writeFileAtomic,
   type DataMap,
 } from '@stonekeep/core';
@@ -484,7 +485,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
       lines.push(`  = ${shown(file)}  (${t.unchanged})`);
       return;
     }
-    if (!flags.dryRun) writeFileAtomic(file, content);
+    if (!flags.dryRun) writeFileAtomic(ownFile(repo ?? root, file), content);
     const done = flags.dryRun
       ? exists
         ? t.wouldOverwrite
@@ -530,7 +531,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
         write(workflow.file, workflow.content);
         break;
       case 'repair':
-        if (!flags.dryRun) writeFileAtomic(workflow.file, workflow.content);
+        if (!flags.dryRun) writeFileAtomic(ownFile(repo ?? root, workflow.file), workflow.content);
         lines.push(`  + ${shown(workflow.file)}  (${flags.dryRun ? t.wouldRepair : t.repaired})`);
         break;
       case 'covered':

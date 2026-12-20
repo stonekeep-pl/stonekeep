@@ -298,6 +298,17 @@
 - A Prisma model or TypeORM class without its closing brace is reported as incomplete, so `check`
   fails instead of passing over the fields in it.
 
+### A project that somebody else wrote
+
+- **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json`, and
+  `datamap` and `retention.rules` in the connector config, may not lead out of the folder: not by `..`, another
+  drive, a share or a link. `"datamap": "../../x.json"` let `scan` write over any file. A map next to the project is
+  named by a person: `stonekeep scan --datamap <file>`, and the same option in `check`, `flows`, `pr`, `wydanie`,
+  `ropa`, `porady`, `dokumenty`, `policy`, `migracja` and `przejrzystosc`. Settings given by `--config` from outside
+  of the project may also name files beside them. A consent ledger outside of the folder has to exist already.
+  Nothing is written through a link that leads out, and a questionnaire attaches no evidence from outside.
+- **An error about a file that cannot be parsed says where, never what.** The parsers quoted the line.
+
 ### One request through the shop, the newsletter, the invoices and the payments
 
 - **New connectors `getresponse` and `fakturownia`**, written from the public documentation and checked against

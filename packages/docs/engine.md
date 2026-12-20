@@ -28,7 +28,7 @@ inside a read-only transaction and write nothing.
 | `connection.statementTimeoutMs`      | `SET LOCAL statement_timeout` for every transaction                                                                                |
 | `connection.lockTimeoutMs`           | `SET LOCAL lock_timeout` for every transaction                                                                                     |
 | `subject.table`, `subject.key`       | Where a subject lives and the column that identifies it                                                                            |
-| `datamap`                            | Path to `stonekeep-datamap.json`, relative to the YAML file                                                                        |
+| `datamap`                            | Path to `stonekeep-datamap.json`, relative to the YAML file and inside of its folder                                               |
 | `useDatabaseForeignKeys`             | Merge foreign keys from `pg_constraint` with configured ones (default `true`)                                                      |
 | `tables.<t>.foreignKeys`             | Soft relations: `{ column, references: "parent.column" }`. Composite keys use lists                                                |
 | `tables.<t>.retain`                  | `reason`, `reference` (`null`, a literal, or a per-column map; not a person) and `anonymize` (columns)                             |

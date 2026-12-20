@@ -1,9 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { closeSync, openSync, readSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
-import { isMap, isSeq, parse as parseYaml, parseDocument } from 'yaml';
+import { isMap, isSeq, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from '../errors.js';
+import { readOwnFile } from '../json-text.js';
+import { insideProject } from '../project-path.js';
 import { formatZodError } from '../rules.js';
+import { parseYamlText } from '../yaml-text.js';
 
 export const CONNECTOR_CONFIG_FILENAME = 'stonekeep.connector.yaml';
 
@@ -368,7 +371,7 @@ function otherVersion(raw: unknown, source: string): StonekeepError | undefined 
 export function parseConnectorConfig(yamlText: string, file?: string): LoadedConnectorConfig {
   let raw: unknown;
   try {
-    raw = parseYaml(yamlText);
+    raw = parseYamlText(yamlText);
   } catch (error) {
     throw new StonekeepError(
       'CONFIG',
@@ -506,14 +509,69 @@ export function loadConnectorConfig(path: string): LoadedConnectorConfig {
   const file = resolve(path);
   let text: string;
   try {
-    text = readFileSync(file, 'utf8');
+    text = readOwnFile(file);
   } catch (error) {
     throw new StonekeepError(
       'CONFIG',
       `Cannot read connector config ${file}: ${errorMessage(error)}`,
     );
   }
-  return parseConnectorConfig(text, file);
+  const loaded = parseConnectorConfig(text, file);
+  stayInProject(loaded, file);
+  return loaded;
+}
+
+/** The files that a connector config names lie in its folder: whoever wrote it may be anybody. */
+function stayInProject({ config, ledgerPath }: LoadedConnectorConfig, file: string): void {
+  const folder = dirname(file);
+  const refuse = (key: string, written: string, how: string): never => {
+    throw new StonekeepError(
+      'CONFIG',
+      `„${key}” w pliku ${file} wskazuje plik poza folderem tej konfiguracji: ${written}. ${how}`,
+    );
+  };
+  for (const [key, written] of [
+    ['datamap', config.datamap],
+    ['retention.rules', config.retention?.rules],
+  ] as const)
+    if (written !== undefined && insideProject([folder], written) === undefined)
+      refuse(
+        key,
+        written,
+        'Przenieś konfigurację konektora do folderu, w którym (albo pod którym) leży ten plik, i podaj ją przez --connector.',
+      );
+  // The consent ledger is the live database of the application, so it often lies outside of the
+  // repository. Then it has to be one already: nothing is created there and no other file is changed.
+  const ledger = config.consent?.ledger;
+  if (
+    ledger !== undefined &&
+    ledgerPath !== undefined &&
+    insideProject([folder], ledger) === undefined &&
+    !isLedger(ledgerPath)
+  )
+    refuse(
+      'consent.ledger',
+      ledger,
+      'Poza tym folderem może leżeć tylko istniejący rejestr zgód, a pod tą ścieżką go nie ma.',
+    );
+}
+
+/** The header of SQLite, and near it the statement that made the table of the ledger. */
+function isLedger(path: string): boolean {
+  // a UNC path is not even looked at: that contacts another computer
+  if (/^[\\/]{2}/.test(path)) return false;
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, 'r');
+    const start = Buffer.alloc(64 * 1024);
+    const length = readSync(fd, start, 0, start.length, 0);
+    const text = start.toString('latin1', 0, length);
+    return text.startsWith('SQLite format 3\0') && text.includes('consent_entries');
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
 
 /** Normalized foreign key from config: `{ columns, refTable, refColumns }`. */

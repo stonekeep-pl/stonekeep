@@ -148,6 +148,8 @@ Options (check):
 
 Options (policy):
       --init             Write a starter <path>/stonekeep.policy.yaml; it lists the fields and decides nothing
+  -d, --datamap <file>   The same as --out: the map may lie next to the project only when a person says so here.
+                         Also in check, flows, pr, wydanie, ropa, porady, dokumenty, policy, migracja
       --dry-run          Print it instead
 
 Options (init):
@@ -1059,7 +1061,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           path,
           {
             config: values.config,
-            out: values.out,
+            out: values.out ?? values.datamap,
             dryRun: values['dry-run'],
             json: values.json,
             lang: spoken,
@@ -1137,6 +1139,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           path,
           {
             config: values.config,
+            datamap: values.datamap !== undefined ? resolve(io.cwd, values.datamap) : undefined,
             out: values.out,
             date: values.date,
             force: values.force,
@@ -1150,6 +1153,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         return await runInitAndList(
           path,
           {
+            datamap: values.datamap,
             lang: values.lang,
             ci: values.ci,
             from: values.from,
@@ -1165,6 +1169,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         return runMigrateCommand(
           path,
           {
+            datamap: values.datamap,
             config: values.config,
             datamap: values.datamap,
             labels: values.labels,
