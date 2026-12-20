@@ -34,7 +34,7 @@ const mapOf = (...ids: string[]): DataMap => ({
       rule: 'test',
       source: 'sql',
       location: { file: 'db/1.sql', line: 1 },
-    } as DataMap['fields'][number];
+    };
   }),
 });
 const CODE = `import { PrismaClient } from '@prisma/client';

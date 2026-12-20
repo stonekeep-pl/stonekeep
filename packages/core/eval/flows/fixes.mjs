@@ -1,11 +1,13 @@
 // Prepares a fix for every log and AI path of the labelled projects and checks each one: the path is
-// gone, every other path is the same, the changed file can still be parsed, no other name is gone from
-// the code, and nothing marked as fixable is refused. Writes nothing to the projects. Ends with 1 when one of these does not hold.
+// gone, every other path is the same, the changed file can still be parsed, every piece of code that is
+// gone was one value under its own label (see pieces.mjs, which does not use the analysis), and nothing
+// marked as fixable is refused. Writes nothing to the projects. Ends with 1 when one of these does not hold.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import ts from 'typescript';
+import { wrongPieces } from './pieces.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const { values } = parseArgs({
@@ -29,30 +31,8 @@ const sum = {
   refusedThoughFixable: 0,
   invalidCode: 0,
   otherPathsChanged: 0,
-  otherNamesLost: 0,
+  moreThanTheFieldGone: 0,
 };
-/**
- * Names that stand for a value in the code: not called, and not followed by a property. Read from the
- * text alone, so it does not depend on the analysis that made the fix.
- */
-function valuesIn(text) {
-  const out = new Map();
-  for (const [, name] of text.matchAll(
-    /(?<![\w$])\$?([A-Za-z_][\w$]*)(?![\w$]|\s*(?:\(|\.|\?\.|->|::|:|=>))/g,
-  ))
-    out.set(name, (out.get(name) ?? 0) + 1);
-  return out;
-}
-/** What the fix took away besides the field and the names it went by. */
-function lostNames(before, after, findings) {
-  const known = new Set(
-    findings.flatMap((f) => [f.source.field, f.source.entity, ...f.path.map((s) => s.name ?? '')]),
-  );
-  const now = valuesIn(after);
-  return [...valuesIn(before)]
-    .filter(([name, n]) => n > (now.get(name) ?? 0) && !known.has(name))
-    .map(([name]) => name);
-}
 const form = (f) => `${f.variant}|${f.alsoAt.length}`;
 const rest = (report, id) =>
   report.findings
@@ -99,14 +79,9 @@ for (const set of values.set)
       sum.fixed++;
       if (fix.shared.length > 0) sum.fixedOutsideTheCall++;
       for (const [fileName, text] of fix.files) {
-        const lost = lostNames(
-          fix.before.get(fileName) ?? '',
-          text,
-          start.findings.filter((f) => f.id === id),
-        );
-        if (lost.length > 0) {
-          sum.otherNamesLost++;
-          console.log('LOST', lost.join(), name);
+        for (const gone of wrongPieces(fix.before.get(fileName) ?? '', text, fileName)) {
+          sum.moreThanTheFieldGone++;
+          console.log('GONE', JSON.stringify(gone), name);
         }
         if (!/\.[cm]?[jt]sx?$/.test(fileName)) continue;
         const { diagnostics } = ts.transpileModule(text, { reportDiagnostics: true, fileName });
@@ -122,5 +97,8 @@ for (const set of values.set)
     }
   }
 console.log(JSON.stringify(sum, null, 2));
-if (sum.refusedThoughFixable + sum.invalidCode + sum.otherPathsChanged + sum.otherNamesLost > 0)
+if (
+  sum.refusedThoughFixable + sum.invalidCode + sum.otherPathsChanged + sum.moreThanTheFieldGone >
+  0
+)
   process.exitCode = 1;

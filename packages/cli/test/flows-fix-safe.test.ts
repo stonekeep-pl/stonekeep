@@ -326,6 +326,83 @@ function zapisz($id) {
       expect(now).toContain(part);
   });
 
+  it('the program goes on working: lists stay lists, helpers still get a text, dates stay', async () => {
+    const file = `<?php
+function raport($ids) {
+    $adresy = [];
+    $dane = ['ile' => count($ids)];
+    foreach ($ids as $i => $id) {
+        $k = new WC_Customer($id);
+        $adresy[$i] = $k->get_billing_address_1();
+        $dane['email'] = $k->get_email();
+    }
+    error_log('adresy: ' . implode('; ', $adresy));
+    error_log(print_r($dane, true));
+}
+`;
+    await project({ 'a.php': file });
+    for (const f of await paths()) {
+      const r = await run('flows', 'p', '--popraw', f.id, '--zastosuj');
+      expect([name(f), r.code === 0]).toEqual([name(f), f.fixable]);
+    }
+    const php = source('a.php');
+    expect(php).not.toMatch(/implode\([^)]*'\[pominięto\]'\)/);
+    expect(php).toContain("'ile' => count($ids)");
+    expect(php).toContain('print_r($dane, true)');
+
+    await project({
+      'a.php': '<?php',
+      'src/a.ts': `${HEAD}
+const koncowka = (o: { tel: string }) => o.tel.slice(-3);
+export async function a(id: number) {
+  const order = await prisma.order.findUnique({ where: { id } });
+  if (!order) return;
+  const dane = { nr: order.number, tel: order.phone };
+  logger.info(koncowka(dane));
+}
+interface Pacjent { birthDate: Date; imie: string }
+const rok = (d: Date) => d.getFullYear();
+export function b(p: Pacjent) {
+  logger.info(\`rocznik \${rok(p.birthDate)}\`);
+}
+`,
+    });
+    for (const f of await paths()) {
+      const r = await run('flows', 'p', '--popraw', f.id, '--zastosuj');
+      expect([name(f), r.code === 0]).toEqual([name(f), f.fixable]);
+    }
+    const code = source('src/a.ts');
+    // either untouched, or a text in its place: never a missing key that `slice` would trip over
+    expect(code).toMatch(/nr: order\.number, tel: (?:order\.phone|'\[pominięto\]')/);
+    expect(code).not.toContain("rok('[pominięto]')");
+    expectValid('src/a.ts');
+  });
+
+  it('the state of the program stays: a set keeps its size, a value read back is cut at the log', async () => {
+    await project({
+      'src/a.ts': `${HEAD}
+const stan: { ostatni?: string } = {};
+export async function a() {
+  const orders = await prisma.order.findMany();
+  const miasta = new Set<string>();
+  for (const o of orders) miasta.add(o.city);
+  logger.info({ ile: miasta.size });
+  logger.info([...miasta].join('; '));
+  stan.ostatni = orders[0]?.phone;
+  console.log('ostatni', stan.ostatni);
+}
+`,
+    });
+    for (const f of await paths()) {
+      const r = await run('flows', 'p', '--popraw', f.id, '--zastosuj');
+      expect([name(f), r.code === 0]).toEqual([name(f), f.fixable]);
+    }
+    const code = source('src/a.ts');
+    expect(code).toContain('miasta.add(o.city)');
+    expect(code).toContain('stan.ostatni = orders[0]?.phone;');
+    expect(code).toContain("console.log('ostatni', '[pominięto]')");
+  });
+
   it('what is marked fixable can be fixed', async () => {
     await project({
       'src/a.ts': `${HEAD}

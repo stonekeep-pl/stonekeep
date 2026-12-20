@@ -936,7 +936,8 @@ export class Engine {
     } else this.bump(`g ${sym}`);
   }
 
-  assignTo(target: Expr, v: Val, frame: Frame): void {
+  /** `from`: the place of the value in `list[] = value`, `object.name = value`. */
+  assignTo(target: Expr, v: Val, frame: Frame, from?: Pos): void {
     if (target.k === 'var') {
       this.setVar(target.sym, named(v, target.name), frame);
       return;
@@ -960,10 +961,11 @@ export class Engine {
       return;
     }
     if (target.obj.k === 'this' || target.obj.k === 'global') return;
+    const put = from ? withStep(v, { ...step('element', from, frame, key), isPut: true }) : v;
     const next =
       key !== undefined
-        ? this.setProp(holder, key, v)
-        : compact({ ...holder, elem: merge(holder.elem, v) });
+        ? this.setProp(holder, key, put)
+        : compact({ ...holder, elem: merge(holder.elem, put) });
     if (target.obj.k === 'var') frame.mutated.add(target.obj.sym);
     this.assignTo(target.obj, next, frame);
   }
@@ -1165,7 +1167,10 @@ export class Engine {
           const v = this.eval(item.e, frame);
           if (item.spread === true) elem = merge(elem, this.element(v));
           else if (i < 64)
-            props.set(item.name ?? String(i), withStep(v, step('element', item.pos, frame)));
+            props.set(
+              item.name ?? String(i),
+              withStep(v, { ...step('element', item.pos, frame), isPut: true }),
+            );
           else elem = merge(elem, v);
         });
         return compact({ props, elem });
@@ -1202,7 +1207,7 @@ export class Engine {
         }
         if (e.target.k === 'var')
           v = withStep(v, step('alias', e.target.pos, frame, e.target.name));
-        this.assignTo(e.target, v, frame);
+        this.assignTo(e.target, v, frame, e.op === '=' ? e.value.pos : undefined);
         return v;
       }
       case 'seq': {
@@ -1352,18 +1357,23 @@ export class Engine {
 
   /**
    * A text or a number made of several inputs (`sprintf('%s %s', number, phone)`): each field keeps the
-   * place of the input it came in by, so that a fix can leave out this input and not the whole.
+   * place of the input it came in by. A step named `text` is an input of a fixed pattern and can be
+   * replaced by a text; any other function may need a number or a list there, so nothing is cut.
    */
   private mixed(result: Val, from: readonly Input[], name: string): Val {
     if (!result.t?.length || result.props || result.elem || result.src) return result;
     const others = from.filter((x) => !isConstant(x.e));
-    const isText = /printf|format|implode|join|concat|^_[_enx]+$/i.test(name) && from.length > 1;
+    const isText =
+      /^(?:s?printf|format|__|_e|_x|esc_html__)$/.test(shortName(name)) &&
+      from.length > 1 &&
+      from.find((x) => x.v.lib === undefined)?.e.k === 'lit';
     if (others.length < 2 && !isText) return result;
     const keys = others.map((x) => new Set((this.scalar(x.v, x.pos).t ?? []).map(fieldKey)));
     return mapTaints(result, (t) => {
       const i = keys.findIndex((k) => k.has(fieldKey(t)));
       const at = others[i];
-      return at ? { ...t, steps: [...t.steps, { kind: 'mix', pos: at.pos }] } : t;
+      const name = isText ? 'text' : undefined;
+      return at ? { ...t, steps: [...t.steps, { kind: 'mix', pos: at.pos, name }] } : t;
     });
   }
 

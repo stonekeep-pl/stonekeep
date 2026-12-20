@@ -232,8 +232,8 @@ export function isPartial(coverage: PathCoverage): boolean {
 }
 
 interface StageClock {
-  tick(): void;
-  isLate(share: number): boolean;
+  tick: () => void;
+  isLate: (share: number) => boolean;
 }
 
 /**
@@ -655,6 +655,7 @@ function toFindings(
   const certainSinks = new Set(raws.filter((r) => r.taint.review !== true).map(at));
   const sites = new Map<string, FindingSites>();
   const groups = new Map<string, { id: string; raws: RawFinding[] }>();
+  const everyPlace = new Map<string, RawFinding[]>();
   for (const r of raws) {
     const { field, review, tf } = r.taint;
     const id = digest([
@@ -668,6 +669,9 @@ function toFindings(
     ]);
     const title = `${field.entity}.${field.field} -> ${r.sink.kind}:${r.sink.recipient.name}`;
     arrive(id, r.taint, r.sink.pos, title, id);
+    const places = everyPlace.get(id);
+    if (places) places.push(r);
+    else everyPlace.set(id, [r]);
     if (review === true) {
       if (certain.has(`${at(r)}|${field.category}`)) continue;
       if (field.field === '*' && certainSinks.has(at(r))) continue;
@@ -683,6 +687,17 @@ function toFindings(
     ...[...groups.values()].flatMap((g) => g.raws.map((raw) => ({ id: g.id, raw }))),
     ...escapes.map((raw) => ({ id: undefined, raw })),
   ];
+  // a fix has to reach every place of the path, also one that is only a question and not shown
+  const isFixable = new Map<string, boolean>();
+  const canFix = (id: string): boolean => {
+    let can = isFixable.get(id);
+    if (can === undefined) {
+      const places = everyPlace.get(id) ?? [];
+      can = places.every((raw) => safeEdits(raw, id, everywhere, texts).length > 0);
+      isFixable.set(id, can);
+    }
+    return can;
+  };
   for (const [variant, group] of groups) {
     // the same field already goes to the same recipient for certain: one more question adds nothing
     if (group.raws.some((r) => r.taint.review !== true))
@@ -698,7 +713,7 @@ function toFindings(
     const [first] = ordered;
     if (!first) continue;
     sites.set(variant, { id: group.id, variant, raws: ordered });
-    const fixable = ordered.every((r) => safeEdits(r, group.id, everywhere, texts).length > 0);
+    const fixable = canFix(group.id);
     findings.push(
       toFinding(
         first,

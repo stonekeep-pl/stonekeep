@@ -520,6 +520,25 @@ function drizzle(eng: Engine, l: Lib, last: string, e: CallExpr, args: readonly 
   return { lib: [called(l)] };
 }
 
+/** Values put into a list one by one, each with its own place in the code. */
+const put = (
+  vals: readonly Val[],
+  args: CallExpr['args'],
+  frame: Frame,
+  /** A set keeps equal values once: with a text in the place of each its size would change. */
+  isSet = false,
+): Val =>
+  mergeAll(
+    vals.map((v, i) => {
+      const pos = args[i]?.pos;
+      if (!pos) return v;
+      return withStep(
+        v,
+        isSet ? { kind: 'mix', pos } : { ...step('element', pos, frame), isPut: true },
+      );
+    }),
+  );
+
 function lodash(
   eng: Engine,
   l: Lib,
@@ -736,7 +755,12 @@ function valueMethod(
     case 'add':
       if (!callee || (method === 'add' && !receiver.elem && !receiver.props && receiver !== EMPTY))
         return undefined;
-      change(compact({ ...receiver, elem: merge(receiver.elem, mergeAll(args)) }));
+      change(
+        compact({
+          ...receiver,
+          elem: merge(receiver.elem, put(args, e.args, frame, method === 'add')),
+        }),
+      );
       return EMPTY;
     case 'set':
     case 'append':
@@ -744,7 +768,10 @@ function valueMethod(
       change(
         first.str !== undefined
           ? eng.setProp(receiver, first.str, args[1] ?? EMPTY)
-          : compact({ ...receiver, elem: merge(receiver.elem, args[1]) }),
+          : compact({
+              ...receiver,
+              elem: merge(receiver.elem, put(args.slice(1, 2), e.args.slice(1, 2), frame)),
+            }),
       );
       return EMPTY;
     case 'delete':
@@ -1174,7 +1201,7 @@ export function callPhp(
     if (target)
       eng.assignTo(
         target,
-        compact({ ...first, elem: merge(first.elem, mergeAll(args.slice(1))) }),
+        compact({ ...first, elem: merge(first.elem, put(args.slice(1), e.args.slice(1), frame)) }),
         frame,
       );
     return EMPTY;

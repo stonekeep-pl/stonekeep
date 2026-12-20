@@ -11,8 +11,9 @@ node packages/core/eval/flows/run.mjs --set dev       # one set; --json <file> f
 ```
 
 `node packages/core/eval/flows/fixes.mjs` prepares a fix for every log and AI path of the same projects and
-ends with 1 when a fix changes another path, gives code that cannot be parsed, or is refused although the
-path was marked as fixable. It writes nothing.
+ends with 1 when a fix changes another path, gives code that cannot be parsed, takes away more than the
+field, or is refused although the path was marked as fixable. It writes nothing. `pieces.mjs` compares the
+text before and after without asking the analysis: each piece that is gone has to be one value.
 
 ## Sets
 

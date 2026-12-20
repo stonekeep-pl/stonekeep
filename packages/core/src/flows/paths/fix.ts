@@ -6,6 +6,9 @@
  * text, a list or a call with several inputs the one part is cut, and where the parts were put together
  * somewhere else, the edit is made there or not at all.
  *
+ * The program has to go on working. Inside the call of the log or the AI service a key may be gone. In
+ * other places code may still use the value, so it is replaced by a text and not taken away.
+ *
  * A path can usually be cut in several places. `candidates` lists them, the one closest to the sink
  * first: the same value then keeps working everywhere else. `crosses` says whether an edit would also
  * change another path. Whether a fix really takes away this path and nothing else is decided by a new
@@ -81,9 +84,12 @@ export function candidates(raw: RawFinding, textOf: TextOf): Edit[] {
     if (s?.kind === 'argument')
       for (const e of editsAt(s.pos, steps.slice(0, i), ctx, false)) add(e);
   }
-  // where the text or the object was put together
-  const first = steps.find((s) => isContainer(s));
-  if (first) for (const e of cut(first, ctx)) add(e);
+  // where the text or the object was put together, the last such place first
+  const containers = steps.filter(isContainer);
+  for (let i = containers.length - 1; i >= 0; i--) {
+    const s = containers[i];
+    if (s && isAloneAt(containers, i, ctx)) for (const e of cut(s, ctx)) add(e);
+  }
   return out;
 }
 
@@ -118,7 +124,7 @@ interface Ctx {
 
 const isContainer = (s: Step): boolean =>
   s.kind === 'property' ||
-  s.kind === 'element' ||
+  (s.kind === 'element' && s.isPut === true) ||
   s.kind === 'spread' ||
   s.kind === 'template' ||
   s.kind === 'concat' ||
@@ -130,9 +136,7 @@ const sameKeys = (a: readonly string[], b: readonly string[]): boolean =>
 
 /** Keys that objects put around a value, from outside in. */
 const keysOf = (containers: readonly Step[]): string[] =>
-  [...containers]
-    .reverse()
-    .flatMap((s) => (s.kind === 'spread' ? [] : [s.kind === 'property' ? (s.name ?? LIST) : LIST]));
+  [...containers].reverse().flatMap((s) => (s.kind === 'spread' ? [] : [s.name ?? LIST]));
 
 /**
  * Edits of the value that stands at `place`. `steps` lead to it, from inside out. `isSink`: it is the
@@ -151,11 +155,18 @@ function* editsAt(
   if (here.some((s) => !inside(s.pos, place))) return;
   const { within } = ctx.raw;
   const [first] = here;
-  if (elsewhere.length === 0) {
-    if (first) yield* cut(first, ctx);
-    else if (ctx.isWhole) yield* leaveOutOf(place, ctx.own, ctx);
+  if (first && isAloneAt(all, elsewhere.length, ctx)) {
+    yield* cut(first, ctx);
+    return;
+  }
+  if (!first && isReadOut(all, all.length, slice(place, ctx.textOf), ctx)) {
+    if (ctx.isWhole) yield* leaveOutOf(place, ctx.own, ctx);
     // an object of such values is more than the value
-    else if (within.length === 0 && isFieldAlone(slice(place, ctx.textOf), ctx.isPhp))
+    else if (
+      within.length === 0 &&
+      (isSink || canBeText(ctx)) &&
+      isFieldAlone(slice(place, ctx.textOf), ctx.isPhp)
+    )
       yield edit(place, place, `'${OMITTED}'`, undefined, ctx);
     return;
   }
@@ -171,6 +182,40 @@ function* editsAt(
   } else if (isObject && (!first || first.kind === 'property' || first.kind === 'element'))
     yield leaveOut(at, keys, ctx);
   yield ofSerialised(at, keys, ctx);
+}
+
+/** Is it the field itself that was put into the container number `i`, and not a text or an object with it? */
+function isAloneAt(containers: readonly Step[], i: number, ctx: Ctx): boolean {
+  const s = containers[i];
+  return s !== undefined && isReadOut(containers, i, valueIn(s, ctx), ctx);
+}
+
+/**
+ * `dane.tel` after `dane = { nr, tel }`: the object is left behind, and what `code` gives is the field
+ * again. `count`: how many containers there are before this place.
+ */
+function isReadOut(
+  containers: readonly Step[],
+  count: number,
+  code: string | undefined,
+  ctx: Ctx,
+): boolean {
+  if (count === 0) return true;
+  const last = containers[count - 1];
+  if (last?.name === undefined || (last.kind !== 'property' && last.kind !== 'element'))
+    return false;
+  const name = last.name.replace(/[$]/g, '\\$&');
+  const reads = new RegExp(`(?:\\.|->|\\[\\s*['"])\\s*${name}(?:['"]\\s*\\])?!?$`);
+  return code !== undefined && reads.test(code.trim()) && isAloneAt(containers, count - 1, ctx);
+}
+
+/** The code of the value that a step put somewhere, without its key or the braces around it. */
+function valueIn(s: Step, ctx: Ctx): string | undefined {
+  const piece = slice(s.pos, ctx.textOf);
+  if (s.kind === 'template') return piece?.replace(/^\$?\{|\}$/g, '');
+  if (s.kind === 'property')
+    return piece?.replace(/^(?:[\p{L}_$][\p{L}\p{N}_$]*|'[^']*'|"[^"]*")\s*(?:=>|:(?!:))\s*/u, '');
+  return piece;
 }
 
 /** Take the field out at the innermost text, object or list it was put into. */
@@ -238,11 +283,24 @@ function slice(pos: Pos, textOf: TextOf): string | undefined {
   return textOf(pos.file)?.slice(pos.start, pos.end);
 }
 
+/** What stands for the field after the edit; none when only a text of its own kind would do. */
+function instead(at: Pos, ctx: Ctx): string | undefined {
+  if (inside(at, ctx.raw.arg)) return 'undefined';
+  return canBeText(ctx) ? `'${OMITTED}'` : undefined;
+}
+
+/** A date or a number is used with methods that a text does not have. */
+const canBeText = (ctx: Ctx): boolean =>
+  !/date|birth|dob|urodz|data_?ur|(?:^|_)(?:age|wiek)(?:$|_)|salary|income|amount|kwota|pensja|balance|saldo/i.test(
+    ctx.raw.taint.field.field.replace(/([a-z])([A-Z])/g, '$1_$2'),
+  );
+
 /** `...order` → `...order, phone: undefined` */
 function leaveOutAfter(pos: Pos, key: string | undefined, ctx: Ctx): Edit | undefined {
   if (key === undefined || key === LIST) return undefined;
   const end: Pos = { ...pos, start: pos.end };
-  return edit(end, pos, `, ${safeKey(key)}: undefined`, key, ctx);
+  const value = instead(pos, ctx);
+  return value === undefined ? undefined : edit(end, pos, `, ${safeKey(key)}: ${value}`, key, ctx);
 }
 
 /** The text of an object written by one call: the field is taken out of what it gets. */
@@ -284,27 +342,33 @@ function leaveOut(pos: Pos, keys: readonly string[], ctx: Ctx): Edit | undefined
     return undefined;
   const span: Pos = { ...pos, start: pos.start + from };
   const isShorthand = isProperty && !named;
+  const by = instead(pos, ctx);
+  if (by === undefined) return undefined;
   if (isPhp) {
     // what is no array cannot be cut like this
     if (keys.length > 1 || ctx.raw.taint.limits.includes('whole_object')) return undefined;
     const name = key.replace(/['\\]/g, '');
-    return edit(span, pos, `array_diff_key(${value}, ['${name}' => true])`, key, ctx);
+    const text =
+      by === 'undefined'
+        ? `array_diff_key(${value}, ['${name}' => true])`
+        : `array_merge(${value}, ['${name}' => ${by}])`;
+    return edit(span, pos, text, key, ctx);
   }
   let copy: string;
   if (keys[0] === LIST) {
     if (keys.length > 2 || !isName) return undefined;
-    copy = `${value}.map((x) => ({ ...x, ${safeKey(key)}: undefined }))`;
+    copy = `${value}.map((x) => ({ ...x, ${safeKey(key)}: ${by} }))`;
   } else {
     // a deeper field needs the value more than once, so it has to be a plain name
     if (keys.includes(LIST) || (keys.length > 1 && !isName)) return undefined;
-    copy = without(value, keys);
+    copy = without(value, keys, by);
   }
   return edit(span, pos, isShorthand ? `${value}: ${copy}` : copy, key, ctx);
 }
 
-function without(value: string, keys: readonly string[]): string {
+function without(value: string, keys: readonly string[], by: string): string {
   const [key = '', ...rest] = keys;
-  const inner = rest.length === 0 ? 'undefined' : without(`${value}${member(key)}`, rest);
+  const inner = rest.length === 0 ? by : without(`${value}${member(key)}`, rest, by);
   return `{ ...${value}, ${safeKey(key)}: ${inner} }`;
 }
 
@@ -315,14 +379,13 @@ function removeFrom(s: Step, isAi: boolean, ctx: Ctx): Edit | undefined {
   const text = ctx.textOf(s.pos.file);
   if (text === undefined) return undefined;
   const make = (pos: Pos, by: string): Edit => edit(pos, s.pos, by, undefined, ctx);
-  const piece = text.slice(s.pos.start, s.pos.end);
-  const value =
-    s.kind === 'template'
-      ? piece.replace(/^\$?\{|\}$/g, '')
-      : s.kind === 'property'
-        ? piece.replace(/^(?:[\p{L}_$][\p{L}\p{N}_$]*|'[^']*'|"[^"]*")\s*(?:=>|:(?!:))\s*/u, '')
-        : piece;
+  const value = valueIn(s, ctx);
   if (s.kind !== 'spread' && !isFieldAlone(value, ctx.isPhp)) return undefined;
+  // an input of a function that may need a number or a list
+  if (s.kind === 'mix' && s.name !== 'text') return undefined;
+  const isOutside = !inside(s.pos, ctx.raw.arg);
+  if (isOutside && (s.kind === 'element' || s.kind === 'property') && !canBeText(ctx))
+    return undefined;
   switch (s.kind) {
     case 'template':
       return make(s.pos, OMITTED);
@@ -333,7 +396,8 @@ function removeFrom(s: Step, isAi: boolean, ctx: Ctx): Edit | undefined {
     case 'spread':
       return ctx.isPhp ? undefined : leaveOutAfter(s.pos, s.name, ctx);
     case 'property': {
-      if (isAi && s.name !== undefined && REQUEST_KEYS.has(s.name)) {
+      // code that comes after may use it; a request has to have its texts
+      if (isOutside || (isAi && s.name !== undefined && REQUEST_KEYS.has(s.name))) {
         const own = text.slice(s.pos.start, s.pos.end);
         const head = /^[^:=]+(?::|=>)\s*/.exec(own)?.[0];
         return head === undefined

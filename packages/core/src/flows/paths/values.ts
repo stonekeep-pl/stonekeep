@@ -37,6 +37,8 @@ export type StepKind =
 export interface Step {
   /** `mix`: one of several inputs of a call or a sum. Only for fixes, not in the report. */
   kind: StepKind | 'mix';
+  /** `element`: the value was put into a list or an object here, as opposed to read out of one. */
+  isPut?: boolean | undefined;
   /** The record that was read is a list of records. */
   list?: boolean | undefined;
   pos: Pos;
@@ -330,9 +332,11 @@ export function hasData(v: Val, depth = 0): boolean {
 /** A short, stable text of what a value is, for memoising calls. Never holds steps or positions. */
 export function signature(v: Val, depth = 0): string {
   const known = SIGNATURES[Math.min(depth, 3)];
-  let s = known?.get(v);
-  if (s === undefined) known?.set(v, (s = sign(v, depth)));
-  return s;
+  const old = known?.get(v);
+  if (old !== undefined) return old;
+  const made = sign(v, depth);
+  known?.set(v, made);
+  return made;
 }
 
 const SIGNATURES = [0, 1, 2, 3].map(() => new WeakMap<Val, string>());
