@@ -1063,7 +1063,7 @@ async function runDelete(
     const skipLedger = dryRun && ledgerPath !== undefined && !existsSync(ledgerPath);
     const ledger =
       config.consent && !skipLedger
-        ? await openConfiguredLedger(connectorPath, io.env, { readOnly: dryRun })
+        ? await openConfiguredLedger(connectorPath, io.env, { readOnly: dryRun, say: io.stderr })
         : undefined;
     try {
       return await runDeletion({

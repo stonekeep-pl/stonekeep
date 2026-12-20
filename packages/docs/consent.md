@@ -69,6 +69,15 @@ current head**, so a later withdrawal can't be quietly omitted.
 - Every other entry in the range appears as `{seq, prevHash, bodyHash, hash, redacted: true}`. That
   reveals neither the other person's pseudonym nor their content, but the chain still verifies.
 
+**Looking changes nothing.** `evidence export` and `evidence verify-ledger` open the ledger read only, so its
+checksum stays the same, and a file that may only be read is enough. A ledger that is not there is an error; it is not made.
+
+**A ledger of 0.9.0** gets three columns, an index and a new version of its append-only trigger with the first entry
+that is written into it, for example by `stonekeep delete --apply`, and not before. The file as it was stays beside it as
+`<ledger>.kopia-0.9.0`, and the command says so. Earlier entries, their hashes and the signed head of that moment verify
+in both files. The copy still holds what an erasure removed from the ledger: delete it when `verify-ledger` has confirmed
+the ledger. In your own program, `onUpgrade` tells you the name of the copy.
+
 `verifyEvidence()` and `stonekeep evidence verify <file>` check the format, the chain links,
 disclosed contents, subject ownership, that the segment ends at the head, and the derived status
 summary. Checking the head's MAC requires the ledger secret, so `stonekeep evidence verify-ledger`

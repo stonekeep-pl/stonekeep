@@ -4,12 +4,10 @@
 
 ### Breaking or visible changes
 
-- **The GitHub Action runs the version of Stonekeep it belongs to** and no longer whatever is newest. `version: latest` still
-  does that when you write it.
-- **`stonekeep init`** names the default branch of the repository in the GitHub workflow instead of `main`, fixes the versions of
-  setup-node and TypeScript, and leaves no token behind after the checkout.
-- **`stonekeep setup` asks before the names of the schema go to the AI service**, and says to whom and how many.
-  Without a terminal it sends nothing unless `--send` is given: a script that runs `setup` without `--offline` has to add it.
+- **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only
+  and change no byte. The columns of this version are added with the first new entry, with a copy of the file beside it
+  (`.kopia-0.9.0`) and a sentence that says so. Entries, hashes and the signed head stay as they were.
+  `verify-ledger` without a ledger is now an error; it used to make an empty one and call it valid.
 - **The consent banner stores and sends nothing that recognises a visitor before a choice.** 0.9.0 made a random id with
   the first request. Now a visitor without an account gets one with the first consent; a refusal stays in the browser, without
   an id and without a request; after everything is withdrawn the id is removed. An existing backend has to answer a `GET` without
@@ -21,6 +19,12 @@
   look for `region` or `data-stonekeep-banner`. It takes the focus only when the visitor opens it, and gives it back.
 - **All texts of the banner can be changed**, Polish ones are ready (`language="pl"`), and the language is marked.
 - **Only `true` and `false` from a consent server are decisions.** `"yes"` used to hide the question.
+- **`stonekeep setup` asks before the names of the schema go to the AI service**, and says to whom and how many.
+  Without a terminal it sends nothing unless `--send` is given: a script that runs `setup` without `--offline` has to add it.
+- **The GitHub Action runs the version of Stonekeep it belongs to** and no longer whatever is newest. `version: latest` still
+  does that when you write it.
+- **`stonekeep init`** names the default branch of the repository in the GitHub workflow instead of `main`, fixes the versions of
+  setup-node and TypeScript, and leaves no token behind after the checkout.
 - **A record at a service is no longer taken for hers because of the address alone.** Stripe, Auth0, Mailchimp,
   GetResponse and Fakturownia deleted the only record with her e-mail; it could be somebody else's, for example after a
   restored backup. Now only the same full name proves whose it is (`identity.name` in the connector config), and only when nothing
@@ -464,12 +468,12 @@
 
 ### Corrected
 
-- **The MCP server marks names and texts of the project as untrusted data** in every answer and in its instructions, and
-  a long answer comes in parts (`part`) that say what is missing. 1 MB of schema used to give an answer of 6 MB. The
-  mark lowers the risk that a model obeys a column name; it does not remove it.
 - **`stonekeep setup` shows what the model wrote instead of obeying it.** Control characters in its notes could clear the
   screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
   terminal and in the file as the text of the model.
+- **The MCP server marks names and texts of the project as untrusted data** in every answer and in its instructions, and
+  a long answer comes in parts (`part`) that say what is missing. 1 MB of schema used to give an answer of 6 MB. The
+  mark lowers the risk that a model obeys a column name; it does not remove it.
 - `ropa` and `dokumenty` printed yesterday's date between midnight and 1 or 2 a.m. in Poland.
 - A column added by `ALTER TABLE` in a file that sorts before the file that creates the table was lost
   without a warning. With `CREATE TABLE IF NOT EXISTS` the whole table was lost. Both are read now.
