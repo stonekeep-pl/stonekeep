@@ -110,6 +110,10 @@ export async function runFlowsCommand(path: string, flags: FlowsFlags, io: Io): 
   const unread = report.coverage.unread.length;
   const misfits = report.warnings?.length ?? 0;
   if (unread > 0) io.stderr(`warning: ${unread} file(s) not analysed; their paths are unknown\n`);
+  if (report.coverage.gaps.some((g) => g.code === 'not_settled'))
+    io.stderr(
+      'warning: out of time; every file was followed once, but some paths may be missing\n',
+    );
   if (misfits > 0)
     io.stderr(
       `warning: ${misfits} problem(s) with "flows.modelModules"; paths of these types may be missing\n`,

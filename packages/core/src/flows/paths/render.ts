@@ -111,6 +111,8 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   php_unsupported: 'konstrukcja PHP, której Stonekeep nie rozkłada',
   test_file: 'plik testów, pominięty',
   library_file: 'zminimalizowana biblioteka, pominięta',
+  not_settled:
+    'zabrakło czasu, by ponownie prześledzić wartości z pól klas i zmiennych modułów; części ścieżek może brakować',
   excluded_folder: 'katalog z bibliotekami lub wynikiem budowania, pominięty',
 };
 
@@ -144,10 +146,64 @@ const fieldName = (f: PathFinding): string =>
 
 const category = (f: PathFinding): string => CATEGORY_TEXT[f.source.category] ?? f.source.category;
 
+/** Names people know the services by. */
+const SERVICE_NAMES: Readonly<Record<string, string>> = {
+  openai: 'OpenAI',
+  'azure-openai': 'Azure OpenAI',
+  anthropic: 'Anthropic',
+  google: 'Google',
+  'google-ai': 'Google AI',
+  mistral: 'Mistral',
+  groq: 'Groq',
+  openrouter: 'OpenRouter',
+  cohere: 'Cohere',
+  deepseek: 'DeepSeek',
+  perplexity: 'Perplexity',
+  xai: 'xAI',
+  huggingface: 'Hugging Face',
+  'google-analytics': 'Google Analytics',
+  segment: 'Segment',
+  posthog: 'PostHog',
+  mixpanel: 'Mixpanel',
+  amplitude: 'Amplitude',
+};
+
+/** A name that says something: not a variable (`wpdb.prefix`) and not our own word for the kind. */
+function tellingName({ name, kind }: PathFinding['sink']['recipient']): string | undefined {
+  if (kind === 'unknown' || kind === 'file') return undefined;
+  if (kind === 'own_storage')
+    return /^[\p{L}][\p{L}\p{N}_]*$/u.test(name) && name !== 'tabela' ? name : undefined;
+  return name;
+}
+
 function recipient(f: PathFinding): string {
-  const { name, kind } = f.sink.recipient;
-  if (kind === 'unknown') return RECIPIENT_TEXT.unknown;
-  return `${RECIPIENT_TEXT[kind]} ${q(name)}`;
+  const name = tellingName(f.sink.recipient);
+  const kind = RECIPIENT_TEXT[f.sink.recipient.kind];
+  return name === undefined ? kind : `${kind} ${q(name)}`;
+}
+
+/** For the client of the agency: who it is, in words. Names from the code stay with the developer. */
+function plainRecipient(f: PathFinding): string {
+  const { name, kind, basis } = f.sink.recipient;
+  switch (kind) {
+    case 'application_log':
+      return 'dziennik zdarzeń sklepu lub aplikacji';
+    case 'file':
+      return 'plik na serwerze';
+    case 'own_storage':
+      return RECIPIENT_TEXT.own_storage;
+    case 'unnamed':
+    case 'unknown':
+      return 'zewnętrzny adres, którego właściciela jeszcze nie opisano';
+    case 'ai_service':
+    case 'analytics':
+    case 'external_service':
+    case 'own_service': {
+      // a name in the configuration was written by a person
+      const known = basis === 'configuration' ? name : (SERVICE_NAMES[name] ?? name);
+      return `${RECIPIENT_TEXT[kind]}: ${q(known).slice(1, -1)}`;
+    }
+  }
 }
 
 function forms(f: PathFinding): string {
@@ -158,10 +214,9 @@ function forms(f: PathFinding): string {
 /** One finding in one sentence, for SARIF. No Markdown. */
 export function pathMessage(f: PathFinding): string {
   const text = (s: string): string => q(s).slice(1, -1);
-  const who =
-    f.sink.recipient.kind === 'unknown'
-      ? RECIPIENT_TEXT.unknown
-      : `${RECIPIENT_TEXT[f.sink.recipient.kind]} „${text(f.sink.recipient.name)}”`;
+  const name = tellingName(f.sink.recipient);
+  const kind = RECIPIENT_TEXT[f.sink.recipient.kind];
+  const who = name === undefined ? kind : `${kind} „${text(name)}”`;
   const start = f.certainty === 'needs_review' ? 'Do sprawdzenia' : 'Możliwa ścieżka danych';
   return `${start}: pole „${text(fieldName(f))}” (${category(f)}, ${forms(f)}) → ${SINK_TEXT[f.sink.kind]}: ${who}. To możliwość wynikająca z kodu, a nie dowód przekazania.`;
 }
@@ -191,7 +246,9 @@ export function renderPath(f: PathFinding, full = true): string[] {
       `  - Także w: ${f.alsoAt
         .slice(0, full ? MAX_FILES : 3)
         .map(at)
-        .join(', ')}${f.alsoAt.length > (full ? MAX_FILES : 3) ? ' i dalej' : ''}`,
+        .join(
+          ', ',
+        )}${f.alsoAt.length > (full ? MAX_FILES : 3) ? ` i jeszcze ${f.alsoAt.length - (full ? MAX_FILES : 3)}` : ''}`,
     );
   out.push(
     `  - Postać danych: ${f.transformations.length === 0 ? 'bez maskowania i skrótu' : f.transformations.map((t) => `${TRANSFORM_TEXT[t.kind]} przez ${q(t.via)} (${at(t.location)})`).join(', ')}`,
@@ -350,7 +407,9 @@ function renderCoverage(out: string[], report: PathReport): void {
     for (const g of gaps) {
       const name = WHOLE_FILES.has(g.code) ? (l: PathLocation) => q(l.file) : at;
       const places = g.at.slice(0, 3).map(name).join(', ');
-      out.push(`- ${gapText(g)}: ${g.count} (${places}${g.count > 3 ? ' i dalej' : ''})`);
+      out.push(
+        `- ${gapText(g)}: ${g.count} (${places}${g.count > 3 ? ` i jeszcze ${g.count - 3}` : ''})`,
+      );
     }
   }
   const { warnings = [] } = report;
@@ -389,7 +448,7 @@ export function renderPathsForClient(report: PathReport): string {
           : fresh.has(f.id)
             ? 'nowe, do decyzji'
             : 'do decyzji';
-    const cells = [q(fieldName(f)), category(f), recipient(f), forms(f), status];
+    const cells = [q(fieldName(f)), category(f), plainRecipient(f), forms(f), status];
     rows.set(cells.join('|'), `| ${cells.join(' | ')} |`);
   }
   if (nothingRead(coverage)) out.push(NOTHING_READ);

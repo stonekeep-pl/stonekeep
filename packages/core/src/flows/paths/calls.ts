@@ -547,8 +547,9 @@ function lodash(
     return args[1].str
       .split('.')
       .reduce((v, p) => eng.readProp(v, p, e.pos, 'js'), args[0] ?? EMPTY);
-  if (name === 'merge' || name === 'assign' || name === 'cloneDeep' || name === 'clone')
-    return mergeAll(args);
+  if (name === 'assign' || name === 'assignIn' || name === 'extend')
+    return args.slice(1).reduce((v, a) => eng.override(v, a), args[0] ?? EMPTY);
+  if (name === 'merge' || name === 'cloneDeep' || name === 'clone') return mergeAll(args);
   if (args[1]?.fns && args[0]) return valueMethod(eng, args[0], name, e, args.slice(1), frame);
   return args.length > 0 ? eng.scalar(mergeAll(args), e.pos) : EMPTY;
 }
@@ -594,12 +595,7 @@ function jsGlobal(
     case 'Object':
       if (last === 'assign') {
         const target = e.args[0]?.e;
-        let out = first;
-        for (const a of args.slice(1))
-          out = compact({
-            ...[...(a.props ?? [])].reduce((v, [k, x]) => eng.setProp(v, k, x), out),
-            src: [...(out.src ?? []), ...(a.src ?? [])],
-          });
+        const out = args.slice(1).reduce((v, a) => eng.override(v, a), first);
         if (target?.k === 'var') eng.assignTo(target, out, frame);
         return out;
       }
@@ -1152,21 +1148,7 @@ export function callPhp(
     return { names: [{ k: name === 'getenv' ? 'env' : 'const', name: first.str }] };
   }
   if (name === 'array_merge' || name === 'array_replace') {
-    let out: Val = EMPTY;
-    for (const a of args)
-      out = compact({
-        ...[...(a.props ?? [])].reduce(
-          (v, [k, x]) =>
-            /^\d+$/.test(k)
-              ? compact({ ...v, elem: merge(v.elem, x) })
-              : eng.setProp(v, k, withSteps(x, a.steps)),
-          out,
-        ),
-        src: [...(out.src ?? []), ...(a.src ?? [])],
-        elem: merge(out.elem, a.elem),
-        t: merge({ t: out.t }, { t: a.t }).t,
-      });
-    return out;
+    return args.reduce((v, a) => eng.override(v, a, name === 'array_merge'), EMPTY);
   }
   if (name === 'array_diff_key' || name === 'array_intersect_key') {
     const keys = [...(second.props ?? [])].map(([k, v]) => (/^\d+$/.test(k) ? (v.str ?? k) : k));

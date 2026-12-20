@@ -1,7 +1,7 @@
 import { VERSION } from '../../version.js';
 import { configWarningText, sarifLocation, type SarifLocation } from '../render.js';
-import { nothingRead } from './analyse.js';
-import { NOTHING_READ, pathMessage } from './render.js';
+import { NOT_SETTLED, nothingRead } from './analyse.js';
+import { COVERAGE_TEXT, NOTHING_READ, pathMessage } from './render.js';
 import type { PathReport } from './report.js';
 
 const RULE = {
@@ -47,6 +47,7 @@ export interface PathSarifLog {
 export function pathsToSarif(report: PathReport): PathSarifLog {
   const { unread } = report.coverage;
   const isEmpty = nothingRead(report.coverage);
+  const isCutShort = report.coverage.gaps.some((g) => g.code === NOT_SETTLED);
   return {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
     version: '2.1.0',
@@ -73,6 +74,14 @@ export function pathsToSarif(report: PathReport): PathSarifLog {
                   : {}),
               })),
               ...(isEmpty ? [{ level: 'warning' as const, message: { text: NOTHING_READ } }] : []),
+              ...(isCutShort
+                ? [
+                    {
+                      level: 'warning' as const,
+                      message: { text: `${COVERAGE_TEXT[NOT_SETTLED]}.` },
+                    },
+                  ]
+                : []),
               ...(unread.length > 0
                 ? [
                     {

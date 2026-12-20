@@ -3,6 +3,7 @@
  * classes are found by name in the whole project, as autoloading and `include` would do it, so
  * `include` itself is not followed. Nothing is executed.
  */
+import { FlowBudgetError } from '../internal.js';
 import { PHP_RECORD_CLASSES } from './apis.js';
 import type {
   Arg,
@@ -34,7 +35,10 @@ import { literalFacts, type SourceText } from './ts-front.js';
 export interface PhpFrontOptions {
   files: readonly SourceText[];
   program: Program;
+  /** Throws when the time for this stage is up. */
   tick(): void;
+  /** Has this share of the time for this stage passed? */
+  isLate(share: number): boolean;
 }
 
 const SUPERGLOBALS = new Set([
@@ -67,12 +71,22 @@ const COMPARISONS = new Set([
 
 const short = (name: string): string => name.split('\\').pop() ?? name;
 
-export function lowerPhp(options: PhpFrontOptions): { syntaxErrors: string[]; tooDeep: string[] } {
+export function lowerPhp(options: PhpFrontOptions): {
+  syntaxErrors: string[];
+  tooDeep: string[];
+  /** Files that the time was too short for. */
+  late: string[];
+} {
   const syntaxErrors: string[] = [];
   const tooDeep: string[] = [];
+  const late: string[] = [];
   const parsed: FileLowering[] = [];
   for (const { file, text } of options.files) {
-    options.tick();
+    // what is read has to be followed as well
+    if (options.isLate(0.5)) {
+      late.push(file);
+      continue;
+    }
     try {
       const tree = parsePhp(text);
       const lowering = new FileLowering(options, file, text, tree);
@@ -87,15 +101,19 @@ export function lowerPhp(options: PhpFrontOptions): { syntaxErrors: string[]; to
     }
   }
   for (const l of parsed) {
-    options.tick();
+    if (options.isLate(1)) {
+      late.push(l.file);
+      continue;
+    }
     try {
       l.run();
     } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-      tooDeep.push(l.file);
+      if (error instanceof RangeError) tooDeep.push(l.file);
+      else if (error instanceof FlowBudgetError) late.push(l.file);
+      else throw error;
     }
   }
-  return { syntaxErrors, tooDeep };
+  return { syntaxErrors, tooDeep, late };
 }
 
 interface Scope {

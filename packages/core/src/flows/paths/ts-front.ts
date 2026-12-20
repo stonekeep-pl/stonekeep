@@ -7,6 +7,7 @@
  * names of workspace packages.
  */
 import type ts from 'typescript';
+import { FlowBudgetError } from '../internal.js';
 import type { TypeScript } from '../internal.js';
 import type { FlowConfigWarning } from '../types.js';
 import type {
@@ -44,7 +45,10 @@ export interface TsFrontOptions {
   models: Readonly<Record<string, string>>;
   modelModules: Readonly<Record<string, readonly string[]>>;
   program: Program;
+  /** Throws when the time for this stage is up. */
   tick(): void;
+  /** Has this share of the time for this stage passed? */
+  isLate(share: number): boolean;
 }
 
 export interface PathAliases {
@@ -109,14 +113,21 @@ interface FileInfo {
 export function lowerTypeScript(options: TsFrontOptions): {
   syntaxErrors: string[];
   tooDeep: string[];
+  /** Files that the time was too short for. */
+  late: string[];
   warnings: FlowConfigWarning[];
 } {
   const { ts, files } = options;
   const syntaxErrors: string[] = [];
   const tooDeep: string[] = [];
+  const late: string[] = [];
   const sources = new Map<string, ts.SourceFile>();
   for (const { file, text } of files) {
-    options.tick();
+    // what is read has to be followed as well
+    if (options.isLate(0.5)) {
+      late.push(file);
+      continue;
+    }
     // the parser calls itself for each level: one file must not take the others with it
     const source = unlessTooDeep(() =>
       ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true),
@@ -147,15 +158,19 @@ export function lowerTypeScript(options: TsFrontOptions): {
   const modules = new ModelModules(options);
   const lowered = new Map<string, FileLowering>();
   for (const info of inOrder(good)) {
-    options.tick();
+    if (options.isLate(1)) {
+      late.push(info.file);
+      continue;
+    }
     const lowering = new FileLowering(options, checker, info, resolver, good, modules);
     try {
       lowering.run();
       lowered.set(info.file, lowering);
     } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
       // nested too deeply for the stack: one file must not take the others with it
-      tooDeep.push(info.file);
+      if (error instanceof RangeError) tooDeep.push(info.file);
+      else if (error instanceof FlowBudgetError) late.push(info.file);
+      else throw error;
     }
   }
   // names of classes and types can be resolved only when every file has been read
@@ -177,7 +192,7 @@ export function lowerTypeScript(options: TsFrontOptions): {
       queue.push(...(owner?.takeHints() ?? []));
     }
   }
-  return { syntaxErrors, tooDeep, warnings: modules.warnings() };
+  return { syntaxErrors, tooDeep, late, warnings: modules.warnings() };
 }
 
 /** `undefined` when the code is nested too deeply for the stack. */

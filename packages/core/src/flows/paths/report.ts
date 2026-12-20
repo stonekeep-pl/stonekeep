@@ -109,6 +109,8 @@ export interface CoverageItem {
   count: number;
   /** The first places, at most 20. */
   at: PathLocation[];
+  /** How many places are not in `at`. */
+  more?: number | undefined;
 }
 
 export interface PathCoverage {

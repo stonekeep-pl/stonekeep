@@ -41,6 +41,11 @@ import {
 import { lowerTypeScript, type PathAliases, type SourceText } from './ts-front.js';
 
 export const PATHS_TIME_BUDGET_MS = 120_000;
+/** Shares of the time: reading has to leave enough for following what was read. */
+const READ_TS = 0.4;
+const READ_ALL = 0.6;
+/** Everything was followed once, but the time was too short to follow changed shared values again. */
+export const NOT_SETTLED = 'not_settled';
 /** Below it a name alone says too little (`name`, `code`). */
 const NAME_CONFIDENCE = 0.55;
 /** From here on the name says it whoever the object belongs to (`phone`, `pesel`). */
@@ -121,11 +126,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       'CONFIG',
       `flows.models leads to no entity of the data map for: ${entities.unknownTypes.join(', ')}`,
     );
-  const deadline = performance.now() + (options.timeBudgetMs ?? PATHS_TIME_BUDGET_MS);
-  let ticks = 0;
-  const tick = (): void => {
-    if ((++ticks & 1023) === 0 && performance.now() >= deadline) throw new FlowBudgetError();
-  };
+  const stage = stages(options.timeBudgetMs ?? PATHS_TIME_BUDGET_MS);
 
   const project = readProject(root, options.exclude ?? [], options.overlay);
   const { coverage, gaps } = project;
@@ -153,15 +154,17 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
         models: config.models,
         modelModules: config.modelModules,
         program,
-        tick,
+        ...stage(READ_TS),
       });
       unread(done.syntaxErrors, 'syntax');
       unread(done.tooDeep, 'too_deep');
+      unread(done.late, 'time');
       warnings.push(...done.warnings);
     }
-    const php = lowerPhp({ files: project.php, program, tick });
+    const php = lowerPhp({ files: project.php, program, ...stage(READ_ALL) });
     unread(php.syntaxErrors, 'syntax');
     unread(php.tooDeep, 'too_deep');
+    unread(php.late, 'time');
     const judge = fieldJudge(options, entities);
     engine = new Engine({
       program,
@@ -174,14 +177,21 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
         ...Object.entries(config.http?.targets ?? {}),
         ...Object.entries(config.targets),
       ]),
-      tick,
+      tick: stage(1).tick,
     });
     raws = engine.run().findings;
   } catch (error) {
     if (!(error instanceof FlowBudgetError)) throw error;
     // what was found so far stands; the rest is unknown, not clean
     raws = engine?.result().findings ?? [];
-    coverage.unread.push({ file: '*', reason: 'time' });
+    const left = engine?.unfinished();
+    const known = new Set(coverage.unread.map((u) => u.file));
+    if (left?.isFirst === true)
+      unread(
+        [...new Set(left.fns.map((fn) => fn.file))].filter((f) => !known.has(f)),
+        'time',
+      );
+    else for (const fn of left?.fns ?? []) gaps.push({ code: NOT_SETTLED, pos: fn.pos });
   }
   gaps.push(...program.gaps, ...(engine?.result().gaps ?? []));
   const named = new Set(coverage.unread.map((u) => u.file));
@@ -202,11 +212,45 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
 
 /** Files that were not read for a reason that leaves the result open. */
 export function isIncomplete(report: PathReport): boolean {
+  return (report.warnings?.length ?? 0) > 0 || isPartial(report.coverage);
+}
+
+/** Some code was not read, or not followed to the end. */
+export function isPartial(coverage: PathCoverage): boolean {
   return (
-    report.coverage.unread.length > 0 ||
-    (report.warnings?.length ?? 0) > 0 ||
-    nothingRead(report.coverage)
+    coverage.unread.length > 0 ||
+    coverage.gaps.some((g) => g.code === NOT_SETTLED) ||
+    nothingRead(coverage)
   );
+}
+
+interface StageClock {
+  tick(): void;
+  isLate(share: number): boolean;
+}
+
+/**
+ * Time for the parts of the work. A part ends at a share of the whole budget and begins when it is asked
+ * for, so a slow part never takes the time of the next one.
+ */
+function stages(budget: number): (end: number) => StageClock {
+  const start = performance.now();
+  let ticks = 0;
+  return (end) => {
+    const from = performance.now();
+    const time = start + budget * end - from;
+    let passed = -1;
+    const isLate = (share: number): boolean => {
+      if (share > passed && performance.now() >= from + time * share) passed = share;
+      return share <= passed;
+    };
+    return {
+      isLate,
+      tick: () => {
+        if ((++ticks & 1023) === 0 && isLate(1)) throw new FlowBudgetError();
+      },
+    };
+  };
 }
 
 /** No code was read at all: the result says nothing, and least of all that there is no path. */
@@ -719,5 +763,6 @@ function countGaps(gaps: readonly { code: string; pos: Pos }[]): CoverageItem[] 
       code,
       count: places.size,
       at: [...places.values()].sort(comparePlaces).slice(0, MAX_PLACES),
+      ...(places.size > MAX_PLACES ? { more: places.size - MAX_PLACES } : {}),
     }));
 }

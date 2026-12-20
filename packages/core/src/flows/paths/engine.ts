@@ -199,6 +199,10 @@ export class Engine {
   /** Files with code too deep for the stack. */
   private readonly tooDeep = new Set<string>();
   private version = 0;
+  private pass = 0;
+  /** Functions entered from the top in this pass. */
+  private readonly followed = new Set<string>();
+  private isDone = false;
   private entry = '';
 
   constructor(readonly options: EngineOptions) {
@@ -207,8 +211,9 @@ export class Engine {
 
   run(): ReturnType<Engine['result']> {
     // values kept in module variables and class fields may be read before they are written
-    for (let pass = 0; pass < MAX_PASSES; pass++) {
+    for (this.pass = 0; this.pass < MAX_PASSES; this.pass++) {
       const before = this.version;
+      this.followed.clear();
       this.memo.clear();
       this.contexts.clear();
       for (const id of this.program.modules)
@@ -220,6 +225,7 @@ export class Engine {
         this.shielded(env.fn.file, () => this.runClosure(id, env));
       if (this.version === before) break;
     }
+    this.isDone = true;
     return this.result();
   }
 
@@ -258,6 +264,26 @@ export class Engine {
     this.gaps.set(`${code}|${pos.file}|${pos.start}`, { code, pos });
   }
 
+  /**
+   * What was still to do when the time ran out. In the first pass: functions nobody came to. Later
+   * every function was followed once, and these were to be followed again, because values kept in class
+   * fields or module variables had changed.
+   */
+  unfinished(): { isFirst: boolean; fns: Fn[] } {
+    const fns = this.isDone
+      ? []
+      : [...this.program.fns.values()].filter(
+          (fn) => (fn.module === true || this.isEntry(fn)) && !this.followed.has(fn.id),
+        );
+    return { isFirst: this.pass === 0, fns };
+  }
+
+  private isEntry(fn: Fn): boolean {
+    if (fn.module === true || fn.entry !== true) return false;
+    const isHinted = fn.params.some((p) => p.hint !== undefined && !isGiven(p.hint));
+    return isHinted || !this.invoked.has(fn.id);
+  }
+
   /** Code nested too deeply for the stack costs this entry, not the whole run. */
   private shielded(file: string | undefined, run: () => void): void {
     try {
@@ -277,6 +303,7 @@ export class Engine {
     const frame = newFrame(fn, undefined, EMPTY, 0);
     this.modules.set(fn.file, frame);
     this.exec(fn.body, frame);
+    this.followed.add(id);
   }
 
   private runFields(cls: Cls): void {
@@ -301,14 +328,13 @@ export class Engine {
   }
 
   private runEntry(fn: Fn): void {
-    if (fn.module === true || fn.entry !== true) return;
-    const hinted = fn.params.some((p) => p.hint !== undefined && !isGiven(p.hint));
-    if (!hinted && this.invoked.has(fn.id)) return;
+    if (!this.isEntry(fn)) return;
     this.entry = fn.id;
     const self: Val = fn.cls !== undefined ? { inst: [fn.cls] } : EMPTY;
     const args = fn.params.map((p) => this.given(p, fn.id));
     // nobody in the project takes the result: it goes to whoever calls from outside
     this.escape(this.invoke({ fn: fn.id }, args, [], self, fn.pos, undefined), fn.pos);
+    this.followed.add(fn.id);
   }
 
   /** A closure nobody was seen to call: it may be returned or kept for later. */
@@ -495,6 +521,22 @@ export class Engine {
     return person && related === undefined ? { t, src: [{ ...part, kind: 'nested' }] } : { t };
   }
 
+  /** Fields a record is known to have. */
+  private namesOf(s: SrcObj): readonly string[] {
+    if (s.mapEntity !== undefined) return this.options.fieldsOf(s.mapEntity);
+    return s.fields ?? KNOWN_ENTITY_FIELDS[s.entity] ?? [...(this.tables.get(s.entity) ?? [])];
+  }
+
+  /** Is this name given by the record, whatever the object had under it before? */
+  private gives(src: readonly SrcObj[] | undefined, name: string): boolean {
+    return (src ?? []).some(
+      (s) =>
+        s.removed?.has(name) !== true &&
+        (s.only === undefined || s.only.has(name)) &&
+        this.namesOf(s).includes(name),
+    );
+  }
+
   /** The personal fields of a record that is passed on whole. */
   private readonly expand = (s: SrcObj, at: Pos | undefined): Taint[] => {
     if (s.kind === 'nested' || s.kind === 'presta_params') return [];
@@ -518,12 +560,7 @@ export class Engine {
           given: s.given,
         },
       ];
-    const names =
-      s.mapEntity !== undefined
-        ? this.options.fieldsOf(s.mapEntity)
-        : s.fields !== undefined
-          ? s.fields
-          : (KNOWN_ENTITY_FIELDS[s.entity] ?? [...(this.tables.get(s.entity) ?? [])]);
+    const names = this.namesOf(s);
     const out: Taint[] = [];
     for (const name of names) {
       if (s.removed?.has(name) === true || (s.only !== undefined && !s.only.has(name))) continue;
@@ -623,6 +660,33 @@ export class Engine {
     const props = new Map(v.props ?? []);
     props.set(name, value);
     return compact({ ...v, props, src: without(v.src, name) });
+  }
+
+  /**
+   * `Object.assign(a, b)`, `array_merge($a, $b)`: what `b` names replaces what `a` had under that name,
+   * also in a record. `appends`: entries with a number are added and not replaced.
+   */
+  override(a: Val, b: Val, appends = false): Val {
+    let out = this.replacedBy(a, b);
+    for (const [k, x] of b.props ?? [])
+      out =
+        appends && /^\d+$/.test(k)
+          ? compact({ ...out, elem: merge(out.elem, x) })
+          : this.setProp(out, k, withSteps(x, b.steps));
+    return compact({
+      ...out,
+      src: [...(out.src ?? []), ...(b.src ?? [])],
+      elem: merge(out.elem, b.elem),
+      t: merge({ t: out.t }, { t: b.t }).t,
+      inst: [...(out.inst ?? []), ...(b.inst ?? [])],
+    });
+  }
+
+  /** `{ phone: masked, ...order }`: the phone of the order comes later, so it is the one that stays. */
+  private replacedBy(base: Val, over: Val): Val {
+    if (!base.props || !over.src?.length) return base;
+    const props = new Map([...base.props].filter(([k]) => !this.gives(over.src, k)));
+    return props.size === base.props.size ? base : compact({ ...base, props });
   }
 
   removeProp(v: Val, name: string): Val {
@@ -1091,7 +1155,7 @@ export class Engine {
   }
 
   private overlay(base: Val, over: Val, pos: Pos, frame: Frame): Val {
-    let out = base;
+    let out = this.replacedBy(base, over);
     for (const [k, v] of over.props ?? [])
       out = this.setProp(out, k, withStep(withSteps(v, over.steps), step('spread', pos, frame, k)));
     const loose = merge(
@@ -1459,7 +1523,8 @@ export class Engine {
         const kind = exprs[i] ? 'argument' : 'callback';
         const name = p.pattern.k === 'bind' ? p.pattern.name : undefined;
         let v = withStep(bound[i] ?? EMPTY, step(kind, at, caller ?? frame, name));
-        if (p.default && isEmpty(v) && v.str === undefined)
+        // whoever calls from outside the project may leave the argument out
+        if (p.default && (caller === undefined || (isEmpty(v) && v.str === undefined)))
           v = merge(v, this.eval(p.default, frame));
         // the variable is the parameter itself, not another step
         if (p.pattern.k === 'bind') frame.env.set(p.pattern.sym, named(v, p.pattern.name));
