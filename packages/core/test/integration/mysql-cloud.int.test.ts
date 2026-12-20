@@ -242,6 +242,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     const answer = `${owner}, sharedRows: { action: delete, reason: test } } }\n`;
     await new MysqlConnector(options(p.url, answer)).delete('1', 'anonymize', { dryRun: false });
     const [below] = await rows(p, 'SELECT uwagi FROM zamowienia');
+    expect(asked.decisions).toMatchObject([{ kind: 'shared', table: 'zwroty', rows: 1 }]);
     const named = JSON.stringify(asked.decisions ?? []).includes('zamowienia');
     // Either the row below keeps its text, or the question said that it goes.
     expect(below?.uwagi === 'y' || named).toBe(true);
