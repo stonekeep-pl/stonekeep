@@ -320,3 +320,25 @@ describe('a column without a key and without a name that says "a person"', () =>
     expect(await ids('orders')).toEqual([2, 3]);
   });
 });
+
+it('the number of a thing is no number of hers, also where its table has no key of one column', async () => {
+  // `magazyn_id` = 1 and the person is number 1. Nothing can be joined, but the name says what it is.
+  await sql(
+    url,
+    `CREATE TABLE ludzie_x (id int PRIMARY KEY, email text); INSERT INTO ludzie_x VALUES (1, 'ola@sklep.pl'), (2, 'jan@sklep.pl');
+     CREATE TABLE magazyny (kod text, nr int, PRIMARY KEY (kod, nr)); INSERT INTO magazyny VALUES ('a', 1);
+     CREATE TABLE ruchy (id int PRIMARY KEY, magazyn_id int, zmiana_id int); INSERT INTO ruchy VALUES (10, 1, 1);`,
+  );
+  const r = await new PostgresConnector({
+    config: parseConnectorConfig(
+      'version: 1\nconnector: postgres\nsubject: { table: ludzie_x, key: id }\n',
+      CONNECTOR_YAML,
+    ).config,
+    url,
+    pii: { ...loadEngineContext(CONNECTOR_YAML).pii, datamap: undefined },
+  }).delete('1', 'delete', { dryRun: true });
+  const asked = (r.uncovered ?? [])
+    .filter((u) => u.table === 'ruchy')
+    .flatMap((u) => u.columns ?? []);
+  expect(asked).toEqual(['zmiana_id']);
+});

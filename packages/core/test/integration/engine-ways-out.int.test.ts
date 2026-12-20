@@ -133,7 +133,8 @@ describe('the ways, with dblink itself', () => {
       'operator ##(text,text)',
       'rule _RETURN on view zdalne',
     ]);
-    const accepted = `retentionApprovals:\n${found.map((n) => `  - { connector: postgres, resource: 'trigger-function:${n}', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n`).join('')}`;
+    const read = ((await go('', true)).refusals ?? []).map((f) => f.accept ?? '');
+    const accepted = `retentionApprovals:\n${read.map((n) => `  - { connector: postgres, resource: 'trigger-function:${n}', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n`).join('')}`;
     expect((await go(accepted, true)).refusals).toBeUndefined();
   });
 });
@@ -206,9 +207,13 @@ describe('a function that runs when a row is only read', () => {
 
   it('accepted by name it may run; where nothing runs on reading, the plan is shown with the refusal', async () => {
     await sql(url, HIDDEN);
-    const accepted =
-      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:widzi', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n";
     await asApp(async (at) => {
+      // Even the question starts nothing, so the line comes with the refusal.
+      const stop = await connector(at)
+        .mentionsPerson('1', 'x')
+        .catch((e: unknown) => e as { findings?: { accept?: string }[] });
+      const line = typeof stop === 'boolean' ? '' : (stop.findings?.[0]?.accept ?? '');
+      const accepted = `retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:${line}', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n`;
       await connector(at, accepted).mentionsPerson('1', 'x');
       expect((await read()).length).toBeGreaterThan(0);
     });

@@ -312,6 +312,12 @@ export interface ScopeFinding {
   outside?: string[];
   /** Name of the function, for `unseen_function`. */
   function?: string;
+  /** What a person writes to accept it: the name with the mark of its definition. */
+  accept?: string;
+  /** It was accepted before: in another form (`changed`), or by its name alone (`unmarked`). */
+  accepted?: 'changed' | 'unmarked';
+  /** It runs code that no name in its text gives away: a later change of that is not noticed. */
+  blind?: true;
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;

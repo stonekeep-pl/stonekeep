@@ -333,7 +333,11 @@ triggers, rules, materialized views and row level security from `pg_catalog`, in
   at, and one is refused when it names such a way out or runs a text put together at run time. A constant text
   with only `%I` and `%L` filled in, like the common audit trigger, is an ordinary statement; `%s`, `||` and a
   variable are not. The refusal lists all of them once. A person may accept each by name after reading it:
-  `retentionApprovals` with `resource: 'trigger-function:<name>'`.
+  `retentionApprovals` with `resource: 'trigger-function:<name>#<mark>'`. The refusal prints the whole line. The
+  mark stands for the definition that was read: text, language, arguments, owner, `SECURITY DEFINER`, settings,
+  and the functions it calls by name. A changed one is refused again, with the new line. It is the same after a
+  dump and a restore. Where a text is put together at run time or the code is a library in C, nobody can follow
+  the calls: the refusal says so, and only `reviewBy` helps.
 - A large object (a file in the database) that a row of the person names and a row that stays names too, when a
   trigger or rule runs on these tables; without one nothing touches the object, and it stays. No acceptance
   lifts that.
