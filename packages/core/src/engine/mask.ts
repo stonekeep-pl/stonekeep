@@ -17,7 +17,7 @@ import { linkedTables, resolvePiiColumns, stayingIn, type PiiContext } from './p
 import { q, qList, qt, rawTypes, sanitizeDbError } from './sql.js';
 import { Masker, defaultStrategy } from './strategies.js';
 import type { EngineLogger, StayingColumn } from './types.js';
-import { acceptedFunctions, assertReadable } from './ways-out.js';
+import { acceptedFunctions, beforeReading } from './ways-out.js';
 
 export const MIN_MASK_SECRET_LENGTH = 16;
 const MAX_PARAMS = 60_000;
@@ -223,7 +223,7 @@ export async function runMask(options: MaskOptions): Promise<MaskResult> {
       );
     }
     const schema = config.connection.schema;
-    await assertReadable(
+    await beforeReading(
       source,
       schema,
       acceptedFunctions(config, dateInZone(new Date().toISOString())),

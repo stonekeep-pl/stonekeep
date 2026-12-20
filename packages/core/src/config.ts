@@ -69,6 +69,8 @@ export const configSchema = z
     /** Whose project this is. Written into the data map; a map with another name is refused. */
     organization: nameSchema.optional(),
     project: nameSchema.optional(),
+    /** Of what `scan` and `check` say; `--lang` is stronger. Polish without it. */
+    language: z.enum(['pl', 'en']).optional(),
     /**
      * Several databases or projects in one repository: a name and the files of each. Fields of
      * `panel` get ids such as `panel/users.email`. The first match counts.
@@ -78,6 +80,16 @@ export const configSchema = z
       .default({}),
     /** Optional data-flow analysis (`stonekeep flows`). Not used by `scan` and `check`. */
     flows: flowsConfigSchema.optional(),
+    /**
+     * `allow`: data of the company itself that may stand in a file for the agency panel, e.g. its tax
+     * number, and why. Exactly these values, and never one of the person the file is about.
+     */
+    panel: z
+      .object({
+        allow: z.record(z.string().trim().min(5).max(200), z.string().trim().min(3).max(200)),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -97,10 +109,13 @@ export interface ResolvedConfig {
   ruleSet: RuleSet;
   organization?: string | undefined;
   project?: string | undefined;
+  language?: 'pl' | 'en' | undefined;
   /** Name of a data source -> globs of its files. */
   sources: Record<string, string[]>;
   /** Section `flows`, when the project has one. */
   flows?: FlowsConfigInput;
+  /** Own data of the company that may go to the agency panel -> why. */
+  panelAllow: Record<string, string>;
 }
 
 export interface LoadConfigOptions {
@@ -134,8 +149,10 @@ export function resolveConfig(root: string, raw: unknown, configFile?: string): 
     ruleSet: compileRuleSet(rulesFile, cfg.extraRules),
     organization: cfg.organization,
     project: cfg.project,
+    language: cfg.language,
     sources: cfg.sources,
     ...(cfg.flows !== undefined ? { flows: cfg.flows } : {}),
+    panelAllow: cfg.panel?.allow ?? {},
   };
 }
 

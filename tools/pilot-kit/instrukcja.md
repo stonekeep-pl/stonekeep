@@ -21,6 +21,9 @@ Zanim rozpakujesz plik ZIP, policz jego sumę i porównaj z tą, którą dostał
 
 Inna suma: nie rozpakowuj i napisz do nas.
 
+Rozpakowanie w systemie Linux: `unzip {{name}}.zip`. Gdy nie ma tego polecenia: `python3 -m zipfile -e {{name}}.zip .`
+(z kropką na końcu).
+
 ## 2. Zainstaluj
 
 W rozpakowanym folderze `{{name}}`:
@@ -33,7 +36,7 @@ Program sprawdzi podpis i każdy plik, pokaże odcisk klucza i się zatrzyma. Po
 Jeśli jest ten sam, uruchom polecenie, które wypisał, czyli `node instaluj.mjs --fingerprint "…"`.
 
 Stonekeep trafi do folderu `stonekeep` obok zestawu. Inny folder: `node instaluj.mjs C:\narzedzia\stonekeep --fingerprint "…"`.
-Nic nie jest zapisywane poza tym folderem. Zmieniony, brakujący lub dodatkowy plik zatrzymuje instalację.
+Nic nie jest zapisywane poza tym folderem. Przerwana instalacja niczego w nim nie zostawia: uruchom ją jeszcze raz. Zmieniony, brakujący lub dodatkowy plik zatrzymuje instalację.
 
 ## 3. Pierwszy raport
 
@@ -48,15 +51,41 @@ stonekeep wydanie --base v1.4.0 --client "Nazwa klienta" -o raport
 ```
 
 - `init` czyta schemat bazy (SQL, Prisma, TypeORM, JSON Schema, OpenAPI) i zapisuje mapę danych osobowych.
-- `wydanie` porównuje projekt z wcześniejszą wersją. Zamiast `v1.4.0` wpisz tag, gałąź albo zapis z repozytorium,
+- `wydanie` porównuje projekt z wcześniejszą wersją. Zamiast `v1.4.0` wpisz tag, gałąź albo commit,
   np. `HEAD~20`. Raport dla klienta to `raport/raport-wydania.html`. Przeczytaj go, zanim go wyślesz.
+
+Gdy klient odpowie, wpisz odpowiedzi do pliku `stonekeep.policy.yaml` w folderze projektu. Plik z listą pól tworzy
+`stonekeep policy --init`. Czego klient jeszcze nie wie, zostaw jako `nie ustalono`:
+
+```yaml
+fields:
+  users.telefon:
+    purpose: kontakt w sprawie dostawy
+    owner: właścicielka sklepu
+    recipients: [kurier]
+    retention: rok od zakupu
+    noticeReview: tak
+```
+
+Potem zrób następny raport i wskaż poprzedni. Nowy pokaże, co już ustalono, a co nadal czeka:
+
+```
+stonekeep wydanie --base v1.4.0 --client "Nazwa klienta" --previous raport/raport-wydania.json -o raport-2
+```
 
 Potem, przy każdej zmianie: `stonekeep check` (czy mapa jest pełna) i `stonekeep pr --base main` (co zmiana robi z danymi).
 Gotowe pliki dla GitHub Actions i GitLab CI są w folderze `ci`.
 
 ## 4. Usuń
 
-W folderze projektu `stonekeep odlacz` cofa to, co zapisał `init`. Potem w folderze zestawu:
+Najpierw w folderze każdego projektu, w którym było `stonekeep init`:
+
+```
+stonekeep odlacz --apply
+```
+
+To usuwa pliki, które zapisał `init` i których nikt od tego czasu nie zmienił. Bez `--apply` polecenie pokazuje listę i pyta.
+Dopiero potem usuń program, w folderze zestawu:
 
 ```
 node instaluj.mjs --remove
@@ -66,8 +95,8 @@ Na koniec usuń folder zestawu i plik ZIP. Raporty, które zrobiłeś, zostają 
 
 ## Na jakich komputerach to działa
 
-Sprawdzone: Windows 11 na procesorze x64. Powinno działać także na Linuksie i macOS, bo w zestawie nie ma części
-kompilowanych dla jednego systemu, ale tego nikt z nas jeszcze nie sprawdził. Daj nam znać.
+Sprawdzone: Windows 11 (x64) i Linux (x64) z Node.js 20, 22 i 24. Na macOS nikt z nas tego jeszcze nie sprawdził. Zestaw
+nie ma części kompilowanych dla jednego systemu, więc powinien działać także tam. Daj nam znać.
 Na Node.js starszym niż wymagany instalator zatrzyma się i powie, czego brakuje.
 
 ## Czego w zestawie nie ma
@@ -87,4 +116,4 @@ Stonekeep pomaga pilnować danych osobowych. Nie gwarantuje zgodności z prawem 
 - `SUMY.txt`: suma SHA-256 każdego pliku, do sprawdzenia także bez Stonekeep (`sha256sum -c SUMY.txt`)
 - `podpis-manifest.json` i `podpis-manifest.sig`: lista plików i jej podpis (Ed25519)
 - `LICENCJE.md`: licencje Stonekeep i bibliotek
-- `paczki`: {{count}} paczek z programem i bibliotekami
+- `paczki`: program i biblioteki (liczba plików: {{count}})

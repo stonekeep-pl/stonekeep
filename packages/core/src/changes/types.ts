@@ -236,6 +236,8 @@ export interface Unchecked {
   line?: number | undefined;
   /** It came with this change. */
   isNew: boolean;
+  /** Only perhaps: the part of the earlier schema that would tell could not be read. */
+  unsure?: true | undefined;
 }
 
 export interface PolicyRef {

@@ -294,7 +294,7 @@ confirmations:
       join(dir, 'no-such-folder', 'report.json'),
     ]);
     expect(r.code).toBe(2);
-    expect(r.stderr).toContain('Nothing was changed');
+    expect(r.stderr).toContain('Niczego nie zmieniono');
     const dry = await run('', ['delete', '--subject', '1', '--json']);
     expect(dry.stdout).toContain('"subjectFound": true');
   });

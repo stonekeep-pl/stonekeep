@@ -1,6 +1,6 @@
 // The advice about numbers speaks of the number that is really there.
 import { describe, expect, it } from 'vitest';
-import { adviseProject, type DataMapField } from '../src/index.js';
+import { adviseProject, parseRopa, type DataMapField } from '../src/index.js';
 
 const field = (entity: string, name: string, rule: string): DataMapField => ({
   id: `${entity}.${name}`,
@@ -53,5 +53,53 @@ describe('advice about identification numbers', () => {
     expect(national?.fields).toEqual(['klienci.pesel']);
     expect(advice.find((a) => a.id === 'idNumber')?.fields).toEqual(['goscie.nr_paszportu']);
     expect(advice.find((a) => a.id === 'taxNumber')?.fields).toEqual(['firmy.nip']);
+  });
+});
+
+describe('advice about offers sent by e-mail, SMS or phone (Art. 398 of the Polish Electronic Communications Law)', () => {
+  const act = (over: Record<string, unknown>) => ({
+    id: 'a',
+    name: 'Newsletter',
+    purposes: ['Wysyłka newslettera'],
+    legalBasis: ['legitimate_interests'],
+    dataSubjects: ['Klienci'],
+    entities: [],
+    retention: 'rok',
+    recipients: [],
+    ...over,
+  });
+  const ids = (activities: Record<string, unknown>[], language: 'pl' | 'en' = 'pl') => {
+    const ropa = parseRopa({
+      version: 1,
+      language: 'pl',
+      controller: { name: 'Sklep', contact: 'a@b.pl' },
+      activities,
+    });
+    return adviseProject({
+      datamap: { version: 1, fields: [PESEL] },
+      ropa,
+      hasCi: true,
+      hasDocuments: true,
+      language,
+    });
+  };
+
+  it('is given for marketing on a legitimate interest, as a pointer with its source', () => {
+    const a = ids([act({})]).find((x) => x.id === 'directMarketing');
+    expect(a?.refs).toEqual(['art. 398 Prawa komunikacji elektronicznej']);
+    expect(textOf(a)).toContain('uprzedniej zgody odbiorcy');
+    expect(textOf(a)).toContain('nie rozstrzygnięcie');
+    expect(ids([act({})], 'en').some((x) => x.id === 'directMarketing')).toBe(true);
+  });
+
+  it('is not given when consent is the basis, or when nothing is marketing', () => {
+    expect(ids([act({ legalBasis: ['consent'] })]).some((x) => x.id === 'directMarketing')).toBe(
+      false,
+    );
+    expect(
+      ids([act({ name: 'Reklamacje', purposes: ['Obsługa reklamacji'] })]).some(
+        (x) => x.id === 'directMarketing',
+      ),
+    ).toBe(false);
   });
 });

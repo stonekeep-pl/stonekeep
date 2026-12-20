@@ -14,7 +14,7 @@ import {
 } from './classifier.js';
 import { CONFIG_FILENAME, MIGRATION_BACKUP_FILENAME, type ResolvedConfig } from './config.js';
 import { errorMessage } from './errors.js';
-import { globToRegExp, listFiles } from './files.js';
+import { globToRegExp, leadsToSchema, listFiles } from './files.js';
 import {
   fieldFinder,
   identify,
@@ -51,6 +51,7 @@ import type {
   PassedOver,
   SettledColumn,
   TableToAssess,
+  Openness,
 } from './types.js';
 
 /** Skip very large files (generated dumps, bundles). */
@@ -60,7 +61,7 @@ const nothingRead = (files: number): string =>
   `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
   'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), JSON Schema and OpenAPI (.json, .yaml). ' +
   'It does not read Django, Rails, Laravel or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
-  'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`';
+  'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, in Laravel `php artisan schema:dump`, `manage.py sqlmigrate` or `liquibase update-sql`';
 
 const NON_SCHEMA_JSON = new Set([
   'package.json',
@@ -117,6 +118,8 @@ export interface ScanResult {
   ambiguous: AmbiguousId[];
   /** Every schema field that was read, personal or not, as the data map would name it. */
   identities: FieldIdentity[];
+  /** How much each of them can hold, in the same order. */
+  holds: (Openness | undefined)[];
 }
 
 /**
@@ -215,8 +218,20 @@ export function collectSchemaFields(config: ResolvedConfig): {
   };
 
   let filesScanned = 0;
-  const files = listFiles(config.root, config.exclude, (dir, error) =>
-    incomplete.push(`Could not read directory ${dir}: ${errorMessage(error)}`),
+  const files = listFiles(
+    config.root,
+    config.exclude,
+    (dir, error) => incomplete.push(`Could not read directory ${dir}: ${errorMessage(error)}`),
+    {
+      onLink: (file) => {
+        if (leadsToSchema(config.root, file))
+          skipped({
+            file,
+            kind: 'link',
+            what: 'a link to a schema outside this folder, which Stonekeep does not follow. Scan where the schema is, or add it to the project',
+          });
+      },
+    },
   );
   for (const rel of files) {
     if (rel === datamapRel) continue;
@@ -755,6 +770,7 @@ export function scan(config: ResolvedConfig): ScanResult {
     ...(collected.fields.length === 0 ? { nothingRead: true } : {}),
     ambiguous,
     identities,
+    holds: collected.fields.map((f) => openness(typeOf(f))),
   };
 }
 

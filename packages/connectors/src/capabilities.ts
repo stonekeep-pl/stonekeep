@@ -37,6 +37,8 @@ const operationSupportSchema = z
     verified: z.enum(['none', 'mock', 'sandbox', 'production']),
     /** Short Polish remark for the table. */
     notePl: z.string().min(1).optional(),
+    /** Only for `manual`: what the person in charge has to do, step by step. */
+    stepsPl: z.array(z.string().min(1)).min(1).optional(),
   })
   .strict()
   .refine((s) => s.implemented || s.verified === 'none', {

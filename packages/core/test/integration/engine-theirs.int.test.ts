@@ -174,6 +174,32 @@ describe('a row that a key gives to somebody else', () => {
     expect(await ids('pozycje')).toEqual([]);
   });
 
+  it('an address that an order of both people uses stays, also when that order may go', async () => {
+    await sql(
+      url,
+      `${K} CREATE TABLE adresy (id int PRIMARY KEY, uwagi text); INSERT INTO adresy VALUES (1, '${NOTE}');
+       CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), odbiorca_id int REFERENCES klienci (id), adres_id int REFERENCES adresy (id)); INSERT INTO zamowienia VALUES (10, 1, 2, 1);`,
+    );
+    const r = await remove(
+      [{ table: 'adresy', column: 'uwagi', answer: 'hers' }],
+      "tables: { zamowienia: { owner: [klient_id], sharedRows: { action: delete, reason: 'x' } } }\n",
+    );
+    expect(await ids('zamowienia')).toEqual([]);
+    expect(await ids('adresy')).toEqual([1]);
+    expect(open(r, 'adresy')).toMatchObject([{ theirs: true, rows: 1 }]);
+  });
+
+  it('a row that leads to her own account, without a declared link, is hers after a yes', async () => {
+    await sql(
+      url,
+      `${K} CREATE TABLE konta (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id)); INSERT INTO konta VALUES (7, 1), (8, 2);
+       CREATE TABLE wpisy (id int PRIMARY KEY, konta_id int, tresc text); INSERT INTO wpisy VALUES (1, 7, '${NOTE}'), (2, 8, '${NOTE}');`,
+    );
+    const r = await remove([{ table: 'wpisy', column: 'tresc', answer: 'hers' }]);
+    expect(await ids('wpisy')).toEqual([2]);
+    expect(open(r, 'wpisy')).toContainEqual(expect.objectContaining({ theirs: true, rows: 1 }));
+  });
+
   it('is not in her copy, and the copy says that it is not complete', async () => {
     await sql(
       url,

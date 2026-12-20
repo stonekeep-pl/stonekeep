@@ -55,8 +55,10 @@ shift the voice clips of scenes 9 and 10 by that amount.
 
 ## Before you publish the video
 
-- The numbers in the narration (72 hours, one month, EUR 20 million) are statements of the law (art. 33, art.
-  12 ust. 3 and art. 83 ust. 5 RODO). The product claims ("Stonekeep czyści bazę, płatności i newsletter")
+- The numbers in the narration (72 hours from becoming aware of a breach that has to be notified, one month
+  for an answer, fines that can reach millions of euro) are statements of the law (art. 33 ust. 1, art. 12
+  ust. 3 and art. 83 RODO). The scene 2 description in timeline.json still names "20 mln euro" on screen: check the recording against it. The product claims ("Stonekeep czyści bazę, płatności i newsletter")
   describe what the connectors do in the demo; the PayU, Przelewy24 and Mailchimp connectors were written from
   public documentation and have not been tested on live accounts. Do not present them as proven until they are.
+- **Make the recording again before anybody uses it.** The narration changed after a review of what the program really does (it points to the schemas and to the fields, it lists the manual steps, it does not promise a finished document or deletion everywhere). The screen shown with the first scenes and the voice were made for the earlier text.
 - The last line "Zamów demo" assumes the form delivers requests somewhere. It does not yet.

@@ -1,0 +1,55 @@
+/** Every text the components show, apart from the purposes, which the site writes itself. */
+export interface ConsentTexts {
+  title: string;
+  description: string;
+  /** Follows the description, but only where the site shows a button that opens the settings. */
+  changeHint: string;
+  privacyPolicy: string;
+  acceptAll: string;
+  rejectAll: string;
+  customize: string;
+  save: string;
+  close: string;
+  /** Name of the list of purposes, for a screen reader. */
+  purposes: string;
+  /** Stands after the name of a required purpose. */
+  alwaysOn: string;
+  saveFailed: string;
+  /** The button that opens the settings again. */
+  settings: string;
+}
+
+export const CONSENT_TEXTS_EN: ConsentTexts = {
+  title: 'Your privacy choices',
+  description: 'We use optional cookies and similar technologies only with your consent.',
+  changeHint: 'You can change your choice at any time.',
+  privacyPolicy: 'Privacy policy',
+  acceptAll: 'Accept all',
+  rejectAll: 'Reject all',
+  customize: 'Customize',
+  save: 'Save choices',
+  close: 'Close',
+  purposes: 'Consent purposes',
+  alwaysOn: '(always on)',
+  saveFailed: 'Your choice could not be saved. Please try again.',
+  settings: 'Privacy settings',
+};
+
+export const CONSENT_TEXTS_PL: ConsentTexts = {
+  title: 'Twoja prywatność',
+  description: 'Opcjonalnych plików cookie i podobnych technologii używamy tylko za Twoją zgodą.',
+  changeHint: 'W każdej chwili możesz zmienić wybór albo wycofać zgodę.',
+  privacyPolicy: 'Polityka prywatności',
+  acceptAll: 'Zgadzam się na wszystko',
+  rejectAll: 'Odrzucam wszystko',
+  customize: 'Wybieram cele',
+  save: 'Zapisz wybór',
+  close: 'Zamknij',
+  purposes: 'Cele, na które możesz się zgodzić',
+  alwaysOn: '(zawsze włączone)',
+  saveFailed: 'Nie udało się zapisać wyboru. Spróbuj jeszcze raz.',
+  settings: 'Ustawienia prywatności',
+};
+
+export const consentTexts = (language: string): ConsentTexts =>
+  /^pl(?:-|$)/i.test(language) ? CONSENT_TEXTS_PL : CONSENT_TEXTS_EN;

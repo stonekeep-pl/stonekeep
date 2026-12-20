@@ -12,8 +12,8 @@
  * and the day is over. Renewing it is possible in a pull request that changes nothing else.
  */
 import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
-import { fieldFinder } from '../identity.js';
-import { fieldsNamed, withNamesOf } from '../map-diff.js';
+import { fieldFinder, type FieldIdentity } from '../identity.js';
+import { fieldsNamed, withNamesOf, renamesSince } from '../map-diff.js';
 import { compareStrings } from '../text.js';
 import type { DataMapField, Location } from '../types.js';
 import { fileSubject } from './policy-file.js';
@@ -68,6 +68,8 @@ export interface ReviewChangesInput {
   unmapped?: readonly DataMapField[] | undefined;
   /** Rules on the base branch today. */
   accepted?: LoadedChangePolicy | undefined;
+  /** Every field of the code, when all of it was read: an exception for another one decides nothing. */
+  identities?: readonly FieldIdentity[] | undefined;
   /** Rules after the merge of this change. */
   proposed?: LoadedChangePolicy | undefined;
   unchecked?: readonly Unchecked[] | undefined;
@@ -110,21 +112,57 @@ const openIn = (
     .map(({ file = '', lines = [] }) => ({ file, lines: [...lines] }));
 
 export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
-  const { head, accepted, proposed, today } = input;
+  const { head, today } = input;
+  const inCode = input.identities && fieldFinder(input.identities);
+  const isGone = (name: string): boolean =>
+    inCode !== undefined &&
+    !name.startsWith('file:') &&
+    !name.endsWith('.*') &&
+    inCode(name).length === 0;
+  /** The rules without exceptions for fields that are gone. They would go on excusing a path of the old name. */
+  const alive = (p: LoadedChangePolicy | undefined): LoadedChangePolicy | undefined =>
+    p && {
+      ...p,
+      policy: { ...p.policy, exceptions: p.policy.exceptions.filter((e) => !isGone(e.field)) },
+    };
+  const proposed = alive(input.proposed);
   // The base may be from before the names had a schema. One name for one field, in all of it.
   const named = fieldsNamed(head.snapshot, input.base.snapshot);
-  const base: ChangeSide = named
-    ? {
-        ...input.base,
-        snapshot: withNamesOf(head.snapshot, input.base.snapshot),
-        transfers: merge(
-          unmerge(input.base.transfers).flatMap((t) => {
-            const [f, ...more] = named(t.fieldId);
-            return more.length > 0 ? [] : [{ ...t, fieldId: f?.id ?? t.fieldId }];
-          }),
-        ),
-      }
-    : input.base;
+  const since = renamesSince(head.snapshot, input.base.snapshot);
+  const nameNow = (id: string): string => since.get(id)?.id ?? id;
+  const base: ChangeSide =
+    named || since.size > 0
+      ? {
+          ...input.base,
+          snapshot: withNamesOf(head.snapshot, input.base.snapshot),
+          transfers: merge(
+            unmerge(input.base.transfers).flatMap((t) => {
+              const [f, ...more] = named?.(t.fieldId) ?? [];
+              return more.length > 0 ? [] : [{ ...t, fieldId: nameNow(f?.id ?? t.fieldId) }];
+            }),
+          ),
+        }
+      : input.base;
+  // what the client accepted holds under the new name too: the bans as well as the exceptions
+  const accepted = alive(
+    input.accepted && {
+      ...input.accepted,
+      policy: {
+        ...input.accepted.policy,
+        prohibitions: input.accepted.policy.prohibitions.map((b) => ({
+          ...b,
+          fields: b.fields.map(nameNow),
+        })),
+        exceptions: input.accepted.policy.exceptions.map((e) => ({
+          ...e,
+          field: nameNow(e.field),
+        })),
+      },
+    },
+  );
+  const dead = [input.accepted, input.proposed]
+    .flatMap((p) => p?.policy.exceptions ?? [])
+    .filter((e) => isGone(nameNow(e.field)));
   const ai = new Set(
     [accepted, proposed].flatMap((p) => p?.policy.aiRecipients ?? []).map(recipientKey),
   );
@@ -584,7 +622,17 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     const broken = [item.accepted, item.proposed].some(
       (v) => v.decision === 'block' && v.because !== raw.kind && !v.because.includes(':'),
     );
-    if (broken) problems.push(item);
+    // it stood behind an exception whose field is gone: that is no old problem, it stops now
+    const excusedBefore = dead.some(
+      (e) => e.field === raw.fieldId && recipientKey(e.recipient) === recipientKey(raw.recipient),
+    );
+    if (broken && excusedBefore)
+      items.push({
+        ...item,
+        kind: 'exception-ended',
+        id: itemId({ ...raw, kind: 'exception-ended' }),
+      });
+    else if (broken) problems.push(item);
   }
 
   // An exception of the client settles one named file, when the rules of both versions have it.
@@ -609,7 +657,13 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       compareStrings(a.id, b.id),
   );
   const decision = sorted.reduce<Decision>((d, i) => stricter(d, i.decision), 'show');
-  const notes = [...(input.notes ?? [])];
+  const notes = [
+    ...(input.notes ?? []),
+    ...[...new Set(dead.map((e) => e.field))].map(
+      (name) =>
+        `Wyjątek „${name}” nie działa: w kodzie nie ma takiego pola. Jeśli ma nową nazwę, przenieś decyzje: stonekeep migracja --rename ${name}=<nowa nazwa>. Jeśli pole usunięto, usuń wyjątek.`,
+    ),
+  ];
   for (const name of new Set(
     [accepted, proposed].flatMap((p) => p?.policy.exceptions ?? []).map((e) => e.field),
   )) {

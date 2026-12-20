@@ -7,7 +7,7 @@
  *
  * Everything here carries identifiers and counts only, never personal data.
  */
-import { dateInZone } from '@stonekeep/core';
+import { PILOT, dateInZone } from '@stonekeep/core';
 import type { DeleteResult } from '@stonekeep/core/engine';
 import { z } from 'zod';
 
@@ -70,6 +70,12 @@ export type CoverageReason = (typeof COVERAGE_REASONS)[number];
 export const COVERAGE_CAUSES = [
   /** The answer to an irreversible call was lost or cut. */
   'answer_lost',
+  /** The provider took the command, and reading back still shows the record. */
+  'still_there',
+  /** One record has her address and nothing else says that it is hers. */
+  'owner_not_confirmed',
+  /** A person said earlier that the record with her address is somebody else's. */
+  'decided_other',
   /** Nobody confirmed that the key belongs to the right account of the provider. */
   'account_not_confirmed',
   /** The key opens test data, so the real records were never looked at. */
@@ -106,12 +112,78 @@ export const COVERAGE_CAUSES = [
   'materialized_view',
   'row_security',
   'no_rights',
+  /** The search had no time left for this table. */
+  'not_reached',
+  /** The program should have searched here and did not. */
+  'search_failed',
+  /** Too many different addresses in her rows: some were not looked for. */
+  'too_many_values',
+  /** A table of the plan, or the people themselves, where something was left out. */
+  'plan_table',
   /** The saved report contradicts itself. No confirmation can settle that. */
   'report_inconsistent',
   /** The saved report holds nothing that would allow to check it. No confirmation settles that. */
   'older_format',
 ] as const;
 export type CoverageCause = (typeof COVERAGE_CAUSES)[number];
+
+/**
+ * May a standing approval (`retentionApprovals`) settle this? Only what is a property of the table, the
+ * trigger or the shop, and so the same for the next person. Her own address in a row, a search without
+ * time, a missing right and a failure are facts of one run: a decision from January says nothing about them,
+ * and only a person who looked can settle them, for that one report. Every cause has to say what it is.
+ */
+const STANDING: Readonly<Record<CoverageCause, boolean>> = {
+  answer_lost: false,
+  // Each is about the record of one person at a service.
+  still_there: false,
+  owner_not_confirmed: false,
+  decided_other: false,
+  account_not_confirmed: false,
+  test_mode: false,
+  other_records: false,
+  several_records: false,
+  others_not_searched: false,
+  out_of_reach: true,
+  active_subscription: false,
+  provider_no_access: false,
+  similar_key: false,
+  link_cleared: true,
+  text_stays: true,
+  value_found: false,
+  linked_text: true,
+  shared_rows: true,
+  still_needed: true,
+  record_needs: true,
+  large_object: true,
+  linked_outside: true,
+  trigger: true,
+  trigger_table: true,
+  derived_column: true,
+  trigger_notifies: true,
+  publication_keeps: true,
+  replication_slot: true,
+  replication_slots_hidden: false,
+  materialized_view: true,
+  row_security: false,
+  no_rights: false,
+  not_reached: false,
+  search_failed: false,
+  too_many_values: false,
+  plan_table: false,
+  report_inconsistent: false,
+  older_format: false,
+};
+/** Nobody looked, or not everywhere: a step of its own. */
+const UNSEARCHED: ReadonlySet<CoverageCause | undefined> = new Set<CoverageCause | undefined>([
+  'not_reached',
+  'search_failed',
+  'too_many_values',
+  'no_rights',
+  'row_security',
+  'replication_slots_hidden',
+  'plan_table',
+]);
 
 /** What happened to one kind of record in one system. */
 export interface ResourceCoverage {
@@ -242,7 +314,7 @@ export interface ManualConfirmation {
   resource: string;
   /** `id` of the report it belongs to. A confirmation never counts for another request. */
   report: string;
-  /** Role that confirms it, e.g. `IOD`. Not a person's name. */
+  /** Role that confirms it, e.g. `osoba techniczna`. Not a person's name. */
   confirmedBy: string;
   /** ISO date (YYYY-MM-DD), not before the day of the run. */
   confirmedOn: string;
@@ -254,7 +326,7 @@ export interface ManualConfirmation {
  * What a person may settle by hand. An error or a step that never ran needs a new run, and
  * retention needs an approved basis, so neither can be confirmed away.
  */
-const CONFIRMABLE: ReadonlySet<CoverageState> = new Set([
+export const CONFIRMABLE: ReadonlySet<CoverageState> = new Set([
   'manual_required',
   'unknown',
   'missing_identifier',
@@ -270,6 +342,8 @@ export const NEXT_ACTIONS = [
   'check_text',
   'check_subject_key',
   'check_table',
+  /** Nobody searched there in this run. No approval of the table settles it. */
+  'check_unsearched',
   'check_remaining_rows',
   'start_connector',
 ] as const;
@@ -434,7 +508,9 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
       count: rows,
       ...(columns.length > 0 ? { cause: 'text_stays' as const } : {}),
     });
+  const planned = new Set(result.steps.map((s) => s.table));
   for (const t of result.uncovered ?? []) {
+    const cause = causeOf(t, planned.has(t.table));
     out.push(
       t.reason === 'kept_with_parent'
         ? {
@@ -449,11 +525,7 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
             state: 'unknown',
             reason: 'not_covered',
             count: t.rows ?? null,
-            ...(t.reason === 'shared_rows' || t.reason === 'linked_text'
-              ? { cause: t.reason }
-              : (t.reason === 'looks_linked' || t.reason === 'not_linked') && (t.rows ?? 0) > 0
-                ? { cause: 'value_found' as const }
-                : {}),
+            ...(cause !== undefined ? { cause } : {}),
           },
     );
   }
@@ -491,6 +563,36 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
     });
   }
   return out;
+}
+
+/** Why this place is open. Without a cause it is only a table outside of the plan. */
+function causeOf(
+  t: NonNullable<DeleteResult['uncovered']>[number],
+  planned: boolean,
+): CoverageCause | undefined {
+  if (t.reason === 'shared_rows' || t.reason === 'linked_text') return t.reason;
+  if (t.reason === 'not_searched')
+    switch (t.why) {
+      case 'time':
+      case undefined:
+        return 'not_reached';
+      case 'no_rights':
+        return 'no_rights';
+      case 'too_many':
+        return 'too_many_values';
+      case 'unknown':
+        return 'search_failed';
+      // Files and tables of another server: nobody can look there, in this run or in the next one.
+      case 'type':
+      case 'foreign':
+        return planned ? 'plan_table' : undefined;
+    }
+  if (t.reason === 'not_readable') return 'row_security';
+  // Her own value stands there, wherever it is.
+  if ((t.rows ?? 0) > 0 && t.reason !== 'undeclared_link' && t.reason !== 'no_known_fields')
+    return 'value_found';
+  // What such a table holds is the same for everybody: she may have rows there, and nothing to clear.
+  return planned && t.reason !== 'no_known_fields' ? 'plan_table' : undefined;
 }
 
 const isCause = (value: string): value is CoverageCause =>
@@ -698,7 +800,7 @@ function approvalFor(
   );
 }
 
-function nextActionFor(r: ConnectorCoverage): NextActionCode | undefined {
+export function nextActionOf(r: ConnectorCoverage): NextActionCode | undefined {
   if (r.confirmation ?? r.approval) return undefined;
   switch (r.state) {
     case 'executed':
@@ -718,7 +820,9 @@ function nextActionFor(r: ConnectorCoverage): NextActionCode | undefined {
       return r.reason === 'subject_not_found'
         ? 'check_subject_key'
         : r.reason === 'not_covered'
-          ? 'check_table'
+          ? UNSEARCHED.has(r.cause)
+            ? 'check_unsearched'
+            : 'check_table'
           : r.reason === 'still_present'
             ? 'check_remaining_rows'
             : 'check_with_provider';
@@ -748,8 +852,8 @@ export function assessRequest(
     coverageOf(c, !real).map((r): ConnectorCoverage => {
       const approvals = options.approvals ?? [];
       const approval =
-        // Her own address is there: what was decided about the table before says nothing about her.
-        (r.state === 'retained' || r.reason === 'not_covered') && r.cause !== 'value_found'
+        (r.state === 'retained' || r.reason === 'not_covered') &&
+        (r.cause === undefined || STANDING[r.cause])
           ? (approvalFor(c.connector, r.resource, approvals, today) ??
             (r.parent === undefined
               ? undefined
@@ -785,7 +889,7 @@ export function assessRequest(
     cause: p.code === 'older_format' ? 'older_format' : 'report_inconsistent',
   }));
   for (const r of resources) {
-    const code = nextActionFor(r);
+    const code = nextActionOf(r);
     if (code === undefined) continue;
     // One "apply the plan" is enough; every other action is about one resource.
     if (code === 'apply_plan') {
@@ -834,6 +938,9 @@ export const COVERAGE_STATE_PL: Readonly<Record<CoverageState, string>> = {
   error: 'błąd',
 };
 
+/** One case, one report. After the deletion nobody can search again: her address is gone from the database. */
+const BY_HAND =
+  'Stałe zatwierdzenie tabeli tego nie rozstrzyga. Po usunięciu program nie zna już adresu tej osoby, więc sprawdź to miejsce ręcznie i zapisz wynik dla tej jednej sprawy (request-status raport.json --decisions plik.yaml, w pliku confirmations: kto, kiedy i jak sprawdził)';
 const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
   apply_plan: 'Sprawdź plan i uruchom go z --apply',
   fix_error_and_retry: 'Usuń przyczynę błędu i uruchom ponownie',
@@ -847,6 +954,7 @@ const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
   check_remaining_rows:
     'Baza zachowała wiersze mimo operacji (np. wyzwalacz lub miękkie usuwanie): sprawdź je',
   check_table: 'Tabela nie jest objęta planem: sprawdź ją ręcznie albo zatwierdź, dlaczego',
+  check_unsearched: `Nikt nie szukał tu danych tej osoby. ${BY_HAND}`,
   start_connector: 'Uruchom ponownie: ten system nie został jeszcze obsłużony',
 };
 
@@ -854,6 +962,12 @@ const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
 const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   answer_lost:
     'Odpowiedź dostawcy zaginęła albo nie potwierdza zmiany, a polecenie mogło zostać wykonane. Nie ponawiaj go: najpierw sprawdź u dostawcy, czy dane jeszcze są, i zapisz wynik',
+  still_there:
+    'Dane nadal są u dostawcy: przyjął polecenie, ale przy ponownym odczycie wpis wciąż tam jest. Sprawdź go w panelu dostawcy, usuń tam albo uruchom ponownie i zapisz wynik',
+  owner_not_confirmed:
+    'U dostawcy jest wpis z adresem e-mail tej osoby, ale nic innego nie mówi, że należy do niej. Ten sam adres może mieć ktoś inny, więc wpisu nie ruszono. Sprawdź go w panelu dostawcy i podaj numer: wpisu tej osoby albo wpisu kogoś innego (--saas-identity-env)',
+  decided_other:
+    'U dostawcy jest kontakt, o którym wcześniej zdecydowano, że należy do innej osoby. Nie ruszono go. Potwierdź, że to nadal prawda, i zapisz wynik',
   account_not_confirmed:
     'Nie potwierdzono, że ten klucz należy do Twojego konta, więc „brak danych” niczego nie dowodzi. Porównaj konto z próby bez --apply z panelem dostawcy i zaakceptuj je raz (--accept-account)',
   test_mode:
@@ -897,7 +1011,7 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   replication_slot:
     'Logiczny slot replikacji oddaje jeszcze usunięte wiersze z ich starymi wartościami temu, kto go czyta. Ustal, kto to jest, usuń dane tej osoby u niego albo usuń nieużywany slot, i zapisz wynik',
   replication_slots_hidden:
-    'Ta rola nie widzi slotów replikacji, więc nie wiadomo, czy ktoś jeszcze odbierze usunięte wiersze. Sprawdź to jako administrator bazy (pg_replication_slots) i zapisz wynik',
+    'Ta rola nie widzi slotów replikacji, więc nie wiadomo, czy ktoś jeszcze odbierze usunięte wiersze. Sprawdź to ręcznie jako administrator bazy (pg_replication_slots) i zapisz wynik dla tej jednej sprawy. Stałe zatwierdzenie tego nie rozstrzyga',
   publication_keeps:
     'Publikacja tej tabeli nie przekazuje usunięcia albo zmiany, więc odbiorcy replikacji nadal mają wiersze tej osoby. Usuń je tam i zapisz wynik',
   derived_column:
@@ -906,25 +1020,38 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Wyzwalacz zapisał coś w tej tabeli podczas usuwania: sprawdź, czy nie jest to kopia danych osoby',
   materialized_view:
     'Widok zmaterializowany przechowuje kopię danych do czasu odświeżenia: odśwież go i potwierdź',
-  row_security:
-    'Zabezpieczenia na poziomie wierszy mogą ukrywać część danych przed tą rolą: sprawdź tabelę rolą, która widzi wszystko',
-  no_rights:
-    'Rola nie ma praw do tej tabeli albo części jej kolumn: sprawdź ją rolą, która je widzi',
+  row_security: `Zabezpieczenia na poziomie wierszy mogą ukrywać część danych przed tą rolą. Przed usunięciem uruchom próbę rolą, która widzi wszystko. ${BY_HAND}`,
+  no_rights: `Rola nie ma praw do tej tabeli albo części jej kolumn, więc nikt tu nie szukał. Przed usunięciem uruchom próbę rolą, która je widzi. ${BY_HAND}`,
+  not_reached: `Zabrakło czasu, więc tej tabeli nikt nie przeszukał. Przed usunięciem daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }. ${BY_HAND}`,
+  search_failed: `Program nie przeszukał tego miejsca, choć powinien. To błąd programu: zgłoś go. ${BY_HAND}`,
+  too_many_values: `W wierszach tej osoby jest za dużo różnych adresów i telefonów, więc części z nich nie szukano w innych tabelach. ${BY_HAND}`,
+  plan_table: `To tabela z planu, a części jej wierszy albo kolumn nikt nie sprawdził. ${BY_HAND}`,
   older_format:
     'Raport ma starszy format (wersja 0.9.0 lub wcześniejsza). Nie da się sprawdzić, czy niczego w nim nie brakuje, więc na jego podstawie wniosku nie można zamknąć. Sprawdź bazę i dostawców od nowa i zapisz wynik',
   report_inconsistent:
     'Raport jest niespójny albo nie da się go sprawdzić, więc nie można mu ufać: wróć do oryginału albo sprawdź systemy od nowa',
 };
 
+/** A person looked where the program could not. The word "potwierdzono" alone would hide that. */
+export const confirmedPl = (r: Pick<ConnectorCoverage, 'cause'>): string =>
+  UNSEARCHED.has(r.cause) ? 'sprawdzone ręcznie, nie przez program' : 'potwierdzono';
+
 /** The state in words. Where only the link is gone, it says what stays. */
 export const describeStatePl = (r: Pick<ResourceCoverage, 'state' | 'reason' | 'cause'>): string =>
-  r.reason !== 'link_removed'
-    ? COVERAGE_STATE_PL[r.state]
-    : r.cause === 'text_stays'
-      ? 'powiązanie usunięte, treść została'
-      : 'powiązanie usunięte, wiersz został';
+  r.cause === 'still_there'
+    ? 'nadal jest u dostawcy'
+    : r.reason !== 'link_removed'
+      ? COVERAGE_STATE_PL[r.state]
+      : r.cause === 'text_stays'
+        ? 'powiązanie usunięte, treść została'
+        : 'powiązanie usunięte, wiersz został';
 
-export function describeNextActionPl(a: NextAction): string {
+/** The trial version refuses `--apply`, so it must not be told as the next step. */
+export const PILOT_ENDS_PL =
+  'Obejrzyj plan. Wersja pilotażowa kończy się na nim, a wykona go dopiero pełna wersja';
+
+export function describeNextActionPl(a: NextAction, pilot: boolean = PILOT): string {
+  if (pilot && a.code === 'apply_plan') return PILOT_ENDS_PL;
   const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');
   const text =
     (a.cause !== undefined ? CAUSE_PL[a.cause] : ACTION_PL[a.code]) +

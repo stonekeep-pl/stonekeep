@@ -41,7 +41,7 @@
     {
       "id": "wykonanie",
       "tytul": "Usunięcie wykonane, wniosek nadal otwarty",
-      "polecenie": "stonekeep delete --subject-env KLIENT --apply -o wykonanie.json",
+      "polecenie": "stonekeep delete --subject-env KLIENT --apply --plan <kod planu> -o wykonanie.json",
       "kod": 0,
       "wynik": "Z bazy zniknęły profil i zapis na newsletter, a z PayU zapisane karty: 2. Faktura została bez zmian. W Przelewy24 ktoś musi to zrobić ręcznie.",
       "pytanie": "Kto wyśle prośbę do Przelewy24 i zapisze potwierdzenie?"
@@ -51,21 +51,29 @@
       "tytul": "Właściciel dostaje raport z otwartym krokiem",
       "polecenie": "stonekeep report create … --demonstration",
       "kod": 0,
-      "wynik": "Raport wymienia zadania do zrobienia: 8, w tym ręczny krok w Przelewy24. Dopóki są otwarte, sprawy nie wolno zamknąć."
+      "wynik": "Raport wymienia zadania do zrobienia: 9, w tym ręczny krok w Przelewy24. Dopóki są otwarte, sprawy nie wolno zamknąć."
     }
   ],
   "czasy": {
-    "pierwszyWynikMs": 2813,
-    "razemMs": 10224
+    "pierwszyWynikMs": 2880,
+    "razemMs": 12815
   },
   "raport": {
     "folder": "raport",
-    "sumaManifestu": "90e38e94b4cd7f0a57a26a94867ac980f533582dc4de325b98968fb876f5e1e2",
+    "sumaManifestu": "a92380dc0c6f402823a9be2efeb17b46775b261df86a56e1d9418049247d5dc1",
     "stan": "simulation",
     "otwarteZadania": [
       {
+        "text": "Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu",
+        "owner": "osoba techniczna"
+      },
+      {
         "text": "Zdecyduj, czy i na jakiej podstawie dane zostają: zamówienia (PayU)",
         "owner": "administrator danych"
+      },
+      {
+        "text": "Sprawdź stan danych bezpośrednio w systemie: Prawdziwe dane (PayU)",
+        "owner": "osoba prowadząca sprawę"
       },
       {
         "text": "Wykonaj ręcznie i zapisz dowód: transakcje (Przelewy24)",
@@ -89,10 +97,6 @@
       },
       {
         "text": "Sprawa: Zostaw w aktach sprawy dowód wykonania, a kopie danych usuń",
-        "owner": "osoba techniczna"
-      },
-      {
-        "text": "Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu",
         "owner": "osoba techniczna"
       }
     ]

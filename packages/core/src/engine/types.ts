@@ -1,4 +1,5 @@
 import type { LookedAt } from './account.js';
+import type { OwnCode } from './own-code.js';
 import type { FieldToCheck } from '../types.js';
 import type { RetentionInput } from './plan-facts.js';
 
@@ -312,6 +313,12 @@ export interface ScopeFinding {
   outside?: string[];
   /** Name of the function, for `unseen_function`. */
   function?: string;
+  /** What a person writes to accept it: the name with the mark of its definition. */
+  accept?: string;
+  /** It was accepted before: in another form (`changed`), or by its name alone (`unmarked`). */
+  accepted?: 'changed' | 'unmarked';
+  /** It runs code that no name in its text gives away: a later change of that is not noticed. */
+  blind?: true;
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;
@@ -399,7 +406,21 @@ export type ScopeCause =
   /** This role may not see the table, or some of its columns. */
   | 'no_rights';
 
+/** A value that would replace personal data, not tried: the rule starts functions nobody accepted. */
+export interface UntriedValue {
+  table: string;
+  columns: string[];
+  /** Name of the CHECK constraint, of the table or of a domain. */
+  guard: string;
+  functions: string[];
+  /** What a person writes to accept them: names with the marks of their texts. */
+  accept: string[];
+}
+
 export interface DeleteResult {
+  /** Functions of the shop that this run started although it changed nothing with them. */
+  ran?: OwnCode[];
+  untried?: UntriedValue[];
   /** Dry run only: why the real run will refuse. A real run throws `EngineStop` instead. */
   refusals?: ScopeFinding[];
   /**
@@ -411,6 +432,8 @@ export interface DeleteResult {
   elsewhere?: string[];
   /** Tables a person declared as having nothing to do with these people (`unrelatedTables`). */
   unrelated?: string[];
+  /** The same with what was said, when and by whom. */
+  statements?: { table: string; reason: string; on?: string; by?: string }[];
   /** Rows the plan deletes although they also point at other people, as decided in the config. */
   alsoOthers?: { table: string; rows: number }[];
   /** Rows of which only the link to the person is cut. `columns`: text that stays in them. */
@@ -469,6 +492,8 @@ export interface ExportTableReport {
 }
 
 export interface ExportResult {
+  /** Functions of the shop that reading its tables started. */
+  ran?: OwnCode[];
   operation: 'export';
   dryRun: boolean;
   tables: ExportTableReport[];
@@ -556,6 +581,8 @@ export type EngineEvent =
       rows: number;
       dryRun: boolean;
     }
-  | { type: 'phase'; operation: string; phase: string };
+  | { type: 'phase'; operation: string; phase: string }
+  /** Reading the tables will start these functions of the shop. Sent before the first table is read. */
+  | { type: 'own_code'; operation: string; functions: string[] };
 
 export type EngineLogger = (event: EngineEvent) => void;

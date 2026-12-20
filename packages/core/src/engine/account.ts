@@ -118,7 +118,9 @@ function stateOf(
     info?.columns ?? around.relations.get(table)?.fields ?? around.stored.get(table)?.fields;
   if (
     config.tables[table]?.exclude === true ||
-    config.tables[table]?.notSearched.some((n) => n.column === x.c) === true ||
+    // Only where nobody can look: a decision never stands in for a search that is possible.
+    ((isFile(x.ty) || x.ty === 'tsvector') &&
+      config.tables[table]?.notSearched.some((n) => n.column === x.c) === true) ||
     (fields !== undefined && settledUnrelated(config, table, fields))
   )
     return 'answered';

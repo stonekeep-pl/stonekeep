@@ -10,6 +10,11 @@ import {
   type DeleteResult,
   type UncoveredTable,
 } from '../../src/engine/index.js';
+import pg from 'pg';
+import { accountFor } from '../../src/engine/account.js';
+import { applyConfig, introspect } from '../../src/engine/catalog.js';
+import type { ToLook } from '../../src/engine/looking.js';
+import { readSurroundings } from '../../src/engine/scope.js';
 import { CONNECTOR_YAML, asRole, sql, startHarness, type PgHarness } from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
@@ -86,6 +91,13 @@ describe('every place of the database is in the list', () => {
     }
     expect([...states.keys()].sort()).toEqual(['no_value', 'open', 'searched']);
     expect([...(states.get('open') ?? [])].sort()).toEqual(['bytea', 'bytea[]']);
+    for (const n of ['bytea', 'bytea[]']) {
+      const table = `typ_${types.findIndex((t) => t.n === n)}`;
+      expect([n, open(r, table)]).toEqual([
+        n,
+        [{ table, reason: 'not_searched', columns: ['wartosc'], why: 'type' }],
+      ]);
+    }
     for (const n of [
       'text',
       'jsonb',
@@ -276,13 +288,86 @@ describe('the cases that were called complete', () => {
     expect(open(await plan(), 'klienci')).toMatchObject([
       { columns: ['uwagi'], rows: 1, people: true },
     ]);
-    await engine().delete('1', 'delete', {
+    const done = await engine().delete('1', 'delete', {
       dryRun: false,
       places: [{ table: 'klienci', column: 'uwagi', answer: 'hers' }],
     });
+    expect(open(done, 'klienci')).toMatchObject([{ rows: 1, people: true }]);
     expect((await sql(url, 'SELECT id FROM klienci ORDER BY id')).map((x) => x.id)).toEqual([
       2, 3, 4,
     ]);
+  });
+});
+
+describe('a table that the time limit left out', () => {
+  it.each(['public', 'crm'])(
+    'is named for that, also where its names alone would raise a question (%s)',
+    async (schema) => {
+      await sql(
+        url,
+        `${K} CREATE SCHEMA IF NOT EXISTS ${schema}; CREATE TABLE ${schema}.zdarzenia (id int PRIMARY KEY, email text, klient_uwagi text, dane jsonb);
+         INSERT INTO ${schema}.zdarzenia SELECT g, 'x' || g || '@example.org', repeat('wpis ', 300), '{}' FROM generate_series(1, 4000) g;
+         CREATE TABLE ${schema}.a_wczesniej AS SELECT * FROM ${schema}.zdarzenia;`,
+      );
+      const name = schema === 'public' ? 'zdarzenia' : 'crm.zdarzenia';
+      const r = await plan('connection: { searchTimeoutMs: 1 }\n');
+      expect(open(r, name)).toEqual([{ table: name, reason: 'not_searched', why: 'time' }]);
+      expect(
+        r.looked?.find((t) => t.table === name)?.columns.map((c) => [c.name, c.state]),
+      ).toEqual(['id', 'email', 'klient_uwagi', 'dane'].map((c) => [c, 'open']));
+      expect(
+        (await engine('connection: { searchTimeoutMs: 1 }\n').export('1', { dryRun: true }))
+          .complete,
+      ).toBe(false);
+      expect(open(await plan(), name).some((u) => u.why === 'time')).toBe(false);
+    },
+  );
+});
+
+it('a table of another schema that is called like hers and is empty is no question', async () => {
+  // pg_partman keeps such a template beside every table it divides, and it never gets a row.
+  await sql(
+    url,
+    `${K} CREATE SCHEMA partman; CREATE TABLE partman.template_public_zamowienia (id int, klient_id int, email text);`,
+  );
+  const r = await plan();
+  expect(open(r, 'partman.template_public_zamowienia')).toEqual([]);
+  expect(inList(r)).toEqual(await sorted());
+  expect((await engine().export('1', { dryRun: true })).complete).toBe(true);
+  await sql(url, 'INSERT INTO partman.template_public_zamowienia VALUES (1, 1, NULL)');
+  expect(open(await plan(), 'partman.template_public_zamowienia')).toMatchObject([
+    { reason: 'other_schema' },
+  ]);
+});
+
+describe('the list itself', () => {
+  it('a column that no part of the search claims is left over, and that is open', async () => {
+    await sql(url, `${K} CREATE TABLE dziennik (id int PRIMARY KEY, linia text, kiedy date);`);
+    // Whoever pasted such a line for a text has not looked there either.
+    const { config } = parseConnectorConfig(
+      "version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\ntables: { dziennik: { notSearched: [{ column: linia, reason: 'x' }] } }\n",
+      CONNECTOR_YAML,
+    );
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    try {
+      const w = {
+        catalog: applyConfig(await introspect(client, 'public'), config),
+        config,
+        around: await readSurroundings(client, 'public'),
+        known: new Map(),
+      } as unknown as ToLook;
+      const all = new Map([
+        ['klienci', new Set(['id', 'imie', 'email', 'telefon'])],
+        ['dziennik', new Set(['id'])],
+      ]);
+      const r = await accountFor(client, w, all, []);
+      expect(r.left).toEqual([
+        { table: 'dziennik', reason: 'not_searched', columns: ['linia'], why: 'unknown' },
+      ]);
+    } finally {
+      await client.end();
+    }
   });
 });
 

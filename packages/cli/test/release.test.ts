@@ -380,3 +380,13 @@ describe('the earlier version had no data map', () => {
     );
   });
 });
+
+it('the second report of a committed project is about the same version, and says how answers come back', async () => {
+  const first = await release('r1');
+  expect(first.json.to.label).toBe('bieżąca wersja');
+  const second = await release('r2', '--previous', 'r1/raport-wydania.json');
+  expect(second.json.to).toEqual(first.json.to);
+  expect(second.json.next.map((n) => n.what).join()).toContain('przysyła następny raport');
+  write('baza/9.sql', 'CREATE TABLE nowa (id int);\n');
+  expect((await release('r3')).json.to.label).toContain('nie ma jeszcze w repozytorium');
+});

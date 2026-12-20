@@ -168,6 +168,26 @@ it('a dry run says it too', async () => {
   expect(stops).toBeGreaterThan(3);
 }, 300_000);
 
+it('the last look of a dry run comes after its transaction, where a change of others can be seen', async () => {
+  await sql(url, BEFORE);
+  const asked: string[] = [];
+  Reflect.set(pg.Client.prototype, 'query', function (this: pg.Client, ...args: unknown[]) {
+    asked.push(textOf(args[0]));
+    return plain.apply(this, args);
+  });
+  await new PostgresConnector({
+    config: parseConnectorConfig(
+      'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n',
+      CONNECTOR_YAML,
+    ).config,
+    url,
+    pii: { ...pii, datamap: undefined },
+  }).delete('1', 'delete', { dryRun: true });
+  const last = (part: string): number => asked.findLastIndex((t) => t.includes(part));
+  expect(last('ROLLBACK')).toBeGreaterThan(0);
+  expect(last('schema mark')).toBeGreaterThan(last('ROLLBACK'));
+});
+
 it('an error of the run itself is not blamed on a migration', async () => {
   await sql(url, BEFORE);
   await sql(url, 'ALTER TABLE klienci ADD COLUMN x int; ALTER TABLE klienci DROP COLUMN x;');

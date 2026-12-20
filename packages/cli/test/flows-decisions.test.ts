@@ -173,8 +173,8 @@ export async function a(id: number) {
       shop('p', 'Customer');
       await run('scan', 'p');
       expect((await report('p')).decisions?.ignored.map((d) => d.why)).toEqual(['model_renamed']);
-      expect((await run('flows', 'p')).out).toContain(
-        'wygląda na zmianę nazwy modelu: uruchom stonekeep migracja',
+      expect((await run('flows', 'p')).out).toMatch(
+        /wygląda na zmianę nazwy modelu: uruchom stonekeep(\.cmd)? migracja/,
       );
       const base = ['flows', 'p', '--base', 'przed', '--fail-on-new'];
       expect((await run(...base)).code).toBe(1);

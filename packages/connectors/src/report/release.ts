@@ -443,6 +443,8 @@ export function buildReleaseReport(input: ReleaseReportInput): {
           `${what}: ${all.length}. To: ${all.slice(0, 5).join(', ')}${all.length > 5 ? ` i jeszcze ${all.length - 5}` : ''}`,
         ]
       : [];
+  const certain = fresh.filter((u) => !u.unsure);
+  const unsure = fresh.filter((u) => u.unsure);
   const listed = (what: string, all: readonly Unchecked[], kind: 'field' | 'table'): string[] =>
     named5(
       what,
@@ -472,10 +474,12 @@ export function buildReleaseReport(input: ReleaseReportInput): {
           `Miejsca, w których program coś wysyła albo zapisuje, a nie ustalono, czy są to dane osobowe: ${openPlaces}.`,
         ]
       : []),
-    ...listed('Nowe pola, których nazwa nie mówi, co w nich jest', fresh, 'field').map(
-      (s) => `${s} Programista powinien powiedzieć, co tam trafia.`,
-    ),
-    ...listed('Nowe tabele, których nikt jeszcze nie ocenił', fresh, 'table'),
+    ...[
+      ...listed('Nowe pola, których nazwa nie mówi, co w nich jest', certain, 'field'),
+      ...listed('Pola do wyjaśnienia, o których nie wiadomo, czy są nowe', unsure, 'field'),
+    ].map((s) => `${s} Programista powinien powiedzieć, co tam trafia.`),
+    ...listed('Nowe tabele, których nikt jeszcze nie ocenił', certain, 'table'),
+    ...listed('Tabele bez oceny, o których nie wiadomo, czy są nowe', unsure, 'table'),
     ...listed(
       'Pola z poprzedniej wersji, o których nikt jeszcze nie powiedział, co w nich jest',
       old,
@@ -525,6 +529,14 @@ export function buildReleaseReport(input: ReleaseReportInput): {
           {
             who: 'zespół programistów',
             what: 'wyjaśnia, co jest w miejscach, których nie sprawdzono',
+          },
+        ]
+      : []),
+    ...(waiting.length > 0
+      ? [
+          {
+            who: 'zespół programistów',
+            what: 'zapisuje odpowiedzi i przysyła następny raport, w którym widać, co już ustalono',
           },
         ]
       : []),

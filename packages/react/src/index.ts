@@ -6,7 +6,13 @@ export {
   type PurposeDefinition,
   type UseConsentResult,
 } from './context.js';
-export { ConsentBanner, type ConsentBannerProps } from './banner.js';
+export {
+  ConsentBanner,
+  ConsentSettingsButton,
+  type ConsentBannerProps,
+  type ConsentSettingsButtonProps,
+} from './banner.js';
+export { CONSENT_TEXTS_EN, CONSENT_TEXTS_PL, type ConsentTexts } from './texts.js';
 export {
   ANONYMOUS_ID_HEADER,
   ConsentRequestError,

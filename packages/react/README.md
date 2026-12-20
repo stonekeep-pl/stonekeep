@@ -4,8 +4,18 @@ Consent SDK for React: a `useConsent` hook and an accessible `<ConsentBanner>` t
 the Stonekeep consent ledger.
 
 ```jsx
-import { ConsentBanner, useConsent } from '@stonekeep/react';
+import { ConsentBanner, ConsentProvider, ConsentSettingsButton } from '@stonekeep/react';
+
+<ConsentProvider endpoint="/api/consent" purposes={purposes} language="pl">
+  <ConsentBanner privacyPolicyUrl="/prywatnosc" />
+  <App />
+  <ConsentSettingsButton />{' '}
+  {/* opens the choices again; without it the banner leaves a button itself */}
+</ConsentProvider>;
 ```
+
+Nothing is stored in the browser before a choice. What is stored afterwards, how long and why, and what your backend
+has to answer, is in [consent.md](https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/consent.md).
 
 Peer dependency: React 18 or 19.
 

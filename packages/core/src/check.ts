@@ -61,6 +61,16 @@ export interface CheckResult {
    * person says which one was meant.
    */
   ambiguous: AmbiguousId[];
+  /** Entries of the map that fit one field under a shorter name than it has now. They still count. */
+  oldNames: number;
+}
+
+/** How many entries of `map` have an older, shorter name than the field they stand for. */
+export function oldNames(map: DataMap, identities: readonly FieldIdentity[]): number {
+  const now = new Map(identities.map((f) => [identityKey(f), f.id]));
+  return [...matchMap(map, identities).entryOf].filter(
+    ([key, e]) => (now.get(key) ?? e.id) !== e.id,
+  ).length;
 }
 
 export interface CheckOptions {
@@ -131,5 +141,6 @@ export function check(
     identities: current.identities,
     notChecked: current.notChecked,
     ambiguous: [...ambiguous, ...current.ambiguous],
+    oldNames: oldNames(datamap, current.identities),
   };
 }

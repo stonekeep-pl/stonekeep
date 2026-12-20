@@ -108,6 +108,14 @@ export async function lookEverywhere(client: pg.Client, given: ToLook): Promise<
     new Set([...w.own.keys(), w.config.subject.table]),
     w.forCopy,
   );
+  // Nobody can say "there is nothing of hers here" about a table that was not read for lack of time. So
+  // nothing else is asked about it, unless rows of hers were found there.
+  const late = new Set(
+    places.open.filter((u) => u.reason === 'not_searched' && u.why === 'time').map((u) => u.table),
+  );
+  places.open = places.open.filter(
+    (u) => !late.has(u.table) || u.reason === 'not_searched' || u.rows !== undefined,
+  );
   const searched = new Map<string, ReadonlySet<string>>([...guesses.searched, ...far.searched]);
   const { looked, left } = await accountFor(client, w, searched, [...places.open, ...far.open]);
   return { guesses, places, elsewhere: [...far.open, ...left], looked };

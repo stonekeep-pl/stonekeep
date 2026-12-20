@@ -1,6 +1,20 @@
 {
   "datamap": "stonekeep-datamap.json",
   "exclude": ["retencja/**"],
+  "overrides": {
+    "orders.kwota": {
+      "category": "other",
+      "note": "Ile wydała konkretna osoba. Kwota stoi przy kliencie, więc to dane o nim."
+    },
+    "orders.status": {
+      "ignore": true,
+      "note": "Etap zamówienia, np. spakowane. Bez numeru zamówienia nikogo nie wskazuje."
+    },
+    "invoices.{numer, wystawiona}": {
+      "category": "other",
+      "note": "Numer i data prowadzą do faktury jednej osoby."
+    }
+  },
   "flows": {
     "models": { "Klient": "users", "Zamowienie": "orders" },
     "modelModules": { "Klient": ["src/modele.ts"], "Zamowienie": ["src/modele.ts"] },

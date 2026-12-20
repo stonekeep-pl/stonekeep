@@ -15,6 +15,11 @@ import {
   startHarness,
   type PgHarness,
 } from '../../core/test/integration/harness.js';
+import {
+  PostgresConnector,
+  loadEngineContext,
+  parseConnectorConfig,
+} from '../../core/src/engine/index.js';
 import { EXIT_STOPPED } from '../src/engine-commands.js';
 import { main, type Io } from '../src/index.js';
 
@@ -119,12 +124,12 @@ const planCode = (text: string): string =>
 const notes = (): string[] => readdirSync(dir).filter((f) => f.startsWith('.stonekeep-run-'));
 
 describe('outside a terminal', () => {
-  it('--apply without a plan changes nothing and says in both languages what to do', async () => {
+  it('--apply without a plan changes nothing and says what to do', async () => {
     save();
     const r = await run([...DELETE, '--apply']);
     expect(r.code).toBe(2);
-    expect(r.stderr).toContain('--plan <code>');
-    expect(r.stderr).toContain('Najpierw uruchom próbę');
+    expect(r.stderr).toContain('podaj jego kod w --plan');
+    expect(r.stderr).toContain('uruchom to samo polecenie bez --apply');
     expect(await people()).toBe(1);
     expect(notes()).toEqual([]);
   });
@@ -373,7 +378,7 @@ describe('a run that was killed', () => {
       // Whoever opens the file beside the missing report is told what it is.
       const status = await run(['request-status', 'raport.json.part']);
       expect(status.code).toBe(2);
-      expect(status.stderr).toContain('not a report');
+      expect(status.stderr).toContain('nie jest raportem');
 
       const next = await run(DELETE);
       expect(next.code).toBe(EXIT_STOPPED); // the person is gone
@@ -399,6 +404,53 @@ describe('a run that was killed', () => {
     },
     60_000,
   );
+
+  it('a note is compared only when its key is the same, and otherwise says so', async () => {
+    save();
+    const file = join(dir, '.stonekeep-run-0a0b0c0d.json');
+    const marks = async (): Promise<Record<string, string>> => {
+      const { config } = parseConnectorConfig(
+        readFileSync(join(dir, 'stonekeep.connector.yaml'), 'utf8'),
+        CONNECTOR_YAML,
+      );
+      const { pii } = loadEngineContext(CONNECTOR_YAML);
+      const engine = new PostgresConnector({ config, url, pii });
+      const subject = await engine.canonicalKey('1');
+      return {
+        person: engine.finishCode(subject, 'run-note') ?? '',
+        key: engine.finishCode('', 'run-note key') ?? '',
+      };
+    };
+    const mine = await marks();
+    const told = async (change: Record<string, string | undefined>): Promise<string> => {
+      writeFileSync(
+        file,
+        JSON.stringify({
+          kind: 'stonekeep-run',
+          version: 1,
+          id: '0a0b0c0d',
+          startedAt: '2026-12-20T08:00:00.000Z',
+          pid: 999999999,
+          host: 'x',
+          mode: 'delete',
+          phase: 'started',
+          providers: {},
+          ...mine,
+          ...change,
+        }),
+      );
+      return (await run(DELETE)).stderr;
+    };
+    expect(await told({})).toContain('dotyczyło TEJ SAMEJ osoby');
+    expect(await told({ person: 'f'.repeat(32) })).toContain('dotyczyło innej osoby');
+    // Of an earlier version, and of another password: nobody may read "another person" there.
+    for (const key of [undefined, 'f'.repeat(32)]) {
+      const text = await told({ key, person: 'f'.repeat(32) });
+      expect(text).toContain('nie da się porównać');
+      expect(text).not.toContain('innej osoby');
+    }
+    rmSync(file, { force: true });
+  });
 
   it('a run that ends leaves no note, whatever its result', async () => {
     save();

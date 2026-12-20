@@ -146,7 +146,7 @@ describe('renderRopaMarkdown', () => {
     expect(md).toContain('art. 6 ust. 1 lit. b RODO (wykonanie umowy)');
     expect(md).toContain('Numery identyfikacyjne i dokumentów (PESEL, NIP, dowód osobisty)');
     expect(md).toContain('USA: EU-US Data Privacy Framework');
-    expect(md).toContain('## Kwestie do wyjaśnienia przez IOD');
+    expect(md).toContain('## Kwestie do wyjaśnienia przez administratora');
     expect(md).toContain(
       '- encja `logi` zawiera dane osobowe, ale żadna czynność przetwarzania jej nie obejmuje',
     );
@@ -189,8 +189,9 @@ describe('unfinished values', () => {
       const config = template(language);
       const todos = JSON.stringify(config).match(/"TODO/g)?.length;
       const open = buildRopa(config, datamap).issues.filter((i) => i.code === 'todo');
-      expect(todos).toBe(10);
-      expect(open).toHaveLength(10);
+      expect(todos).toBe(11);
+      expect(open).toHaveLength(11);
+      expect(open.map((i) => i.subject)).toContain('activities.todo.legalBasis');
       expect(open.map((i) => i.subject)).toContain('controller.name');
       expect(open.map((i) => i.subject)).toContain('activities.todo.retention');
     },
@@ -198,7 +199,9 @@ describe('unfinished values', () => {
 
   it('a record without TODO has no such point, also when a text only mentions the word', () => {
     const config = template('pl');
-    const text = JSON.stringify(config).replace(/"TODO[^"]*"/g, '"Lista TODO działu"');
+    const text = JSON.stringify(config)
+      .replace('"legalBasis":["TODO"]', '"legalBasis":["contract"]')
+      .replace(/"TODO[^"]*"/g, '"Lista TODO działu"');
     const issues = buildRopa(parseRopa(JSON.parse(text)), datamap).issues;
     expect(issues.filter((i) => i.code === 'todo')).toEqual([]);
   });
