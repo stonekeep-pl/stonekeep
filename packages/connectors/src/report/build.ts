@@ -944,6 +944,8 @@ function describe(r: ConnectorCoverage): string {
     case 'unknown':
       if (isAccount(r))
         return 'Nie potwierdzono, że klucz należy do konta Twojej firmy, więc brak danych niczego nie dowodzi.';
+      if (r.cause === 'test_mode')
+        return 'Usługa działała w trybie testowym: prawdziwych danych nie sprawdzono.';
       switch (r.reason) {
         case 'subject_not_found':
           return 'Nie znaleziono tej osoby. Nie wiadomo, czy dane usunięto wcześniej, czy wskazano niewłaściwy rekord.';

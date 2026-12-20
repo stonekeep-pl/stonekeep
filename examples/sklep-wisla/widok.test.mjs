@@ -100,10 +100,9 @@ test('no script, no handler, no external URL', () => {
   assert.ok(!/@import|url\(|<link|<iframe|<img/i.test(html));
 });
 
-test('durations are printed as measured', () => {
+test('how long this computer needed is not for the client: no duration on the page', () => {
   const html = renderStory(sample());
-  assert.ok(html.includes('1234.567 ms'));
-  assert.ok(html.includes('8910 ms'));
+  assert.doesNotMatch(html, /1234|8910|\d ms\b|Cały przebieg/);
 });
 
 test('exit codes are explained in words', () => {

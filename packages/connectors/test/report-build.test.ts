@@ -529,6 +529,19 @@ describe('client report', () => {
     });
   });
 
+  it('a service in test mode: the client reads that, and the case stays open', async () => {
+    const report = await run();
+    const lives = { resource: 'live_data', state: 'unknown', reason: 'not_measured' } as const;
+    Object.assign(report.connectors[1] ?? {}, {
+      coverage: [{ ...lives, count: null, cause: 'test_mode' }],
+    });
+    const { client } = buildReports(input(report, { confirmations: [] }));
+    expect(client.items.map((i) => i.text)).toContain(
+      'Usługa działała w trybie testowym: prawdziwych danych nie sprawdzono.',
+    );
+    expect(client.state).toBe('to_complete');
+  });
+
   it('refuses to mix projects, cases and runs', async () => {
     const report = await run();
     const other = await run();
