@@ -23,6 +23,8 @@ const decisionSchema = z
     id: z.string().regex(/^[0-9a-f]{16}$/),
     /** Covers only the value in this form: agreed when masked is not agreed when plain. */
     variant: z.string().regex(/^[0-9a-f]{16}$/),
+    /** Fields of the data map it was made for. Decisions made before 2026-12-20 have none. */
+    fieldIds: z.array(z.string().min(1)).optional(),
     /** For people who read the file: names from the code only. */
     about: z.string().max(300),
     owner: z.string().min(1).max(120),
@@ -70,6 +72,7 @@ export function decide(
       project,
       id,
       variant: f.variant,
+      fieldIds: f.source.fieldIds,
       about: pathTitle(f).slice(0, 300),
       owner: by.owner,
       reason: by.reason,
@@ -80,6 +83,13 @@ export function decide(
       throw new StonekeepError('CONFIG', `Invalid decision:\n${formatZodError(parsed.error)}`);
     return parsed.data;
   });
+}
+
+/** Nobody has agreed to a field that the decision does not name. */
+function covers(d: PathDecision, f: PathFinding | undefined): boolean {
+  if (d.fieldIds === undefined) return f?.source.ambiguous !== true;
+  const agreed = new Set(d.fieldIds);
+  return f?.source.fieldIds.every((id) => agreed.has(id)) === true;
 }
 
 /** Adds `decisions` to the report. Findings stay in it: an accepted path is still a path. */
@@ -99,6 +109,8 @@ export function applyDecisions(
     else if (!ids.has(d.id)) out.ignored.push({ id: d.id, why: 'no_such_path' });
     else if (variants.get(d.variant)?.id !== d.id)
       out.ignored.push({ id: d.id, why: 'other_variant' });
+    else if (!covers(d, variants.get(d.variant)))
+      out.ignored.push({ id: d.id, why: 'other_fields' });
     else out.accepted.push({ id: d.id, variant: d.variant, owner: d.owner, until: d.until });
   }
   report.decisions = out;

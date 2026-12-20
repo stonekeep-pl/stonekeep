@@ -26,7 +26,7 @@ import {
 } from './engine.js';
 import { candidates, crosses, type Edit } from './fix.js';
 import { emptyProgram, type Pos } from './ir.js';
-import type { Taint } from './values.js';
+import type { FieldRef, Taint } from './values.js';
 import { lowerPhp } from './php-front.js';
 import {
   PATH_LIMITS,
@@ -204,7 +204,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
 
   const scope = options.scope ?? projectScope(root, config);
   const escapes = engine?.result().escapes ?? [];
-  const { findings, sites, reach } = toFindings(raws, escapes, scope, project.texts);
+  const { findings, sites, reach } = toFindings(raws, escapes, scope, project.texts, entities);
   const report: PathReport = { version: 2, kind: 'possible_paths', scope, findings, coverage };
   if (warnings.length > 0) report.warnings = warnings;
   return { report, sites, reach, escapes, texts: project.texts };
@@ -473,6 +473,8 @@ class Entities {
   readonly unknownTypes: string[] = [];
   private readonly byName = new Map<string, string>();
   private readonly byEntity = new Map<string, DataMapField[]>();
+  /** Entities that a person named for a type of the code. */
+  private readonly chosen = new Set<string>();
 
   constructor(map: DataMap, config: FlowsConfig) {
     for (const f of map.fields) {
@@ -485,7 +487,10 @@ class Entities {
         if (!this.byName.has(form)) this.byName.set(form, entity);
     for (const [type, entity] of Object.entries(config.models)) {
       if (!this.byEntity.has(entity)) this.unknownTypes.push(type);
-      else this.byName.set(type.toLowerCase(), entity);
+      else {
+        this.byName.set(type.toLowerCase(), entity);
+        this.chosen.add(entity);
+      }
     }
   }
 
@@ -496,6 +501,32 @@ class Entities {
       if (found !== undefined) return found;
     }
     return undefined;
+  }
+
+  /**
+   * Everything in the map that a field of a finding can mean. Two schemas may have a table of one name,
+   * and `User` of one source and `users` of another are the same word in code: none of them is dropped.
+   */
+  meanings({ entity, field, origin }: FieldRef): { ids: string[]; tables: number } {
+    const mapped = origin === 'request' ? undefined : this.of(entity);
+    if (mapped === undefined) return { ids: [], tables: 0 };
+    const forms = new Set(nameForms(mapped.split('.').pop() ?? mapped));
+    const same = this.chosen.has(mapped)
+      ? [mapped]
+      : [...this.byEntity.keys()].filter((e) =>
+          nameForms(e.split('.').pop() ?? e).some((form) => forms.has(form)),
+        );
+    const plain = squeeze(field);
+    const found = same
+      .flatMap((e) => this.byEntity.get(e) ?? [])
+      .filter((f) => field === '*' || squeeze(f.field) === plain);
+    const tables = found.map((f) =>
+      f.id.endsWith(`.${f.field}`) ? f.id.slice(0, -f.field.length - 1) : f.entity,
+    );
+    return {
+      ids: [...new Set(found.map((f) => f.id))].sort(compareStrings),
+      tables: new Set(tables).size,
+    };
   }
 
   fields(entity: string): string[] {
@@ -588,6 +619,7 @@ function toFindings(
   escapes: readonly Escape[],
   scope: PathReport['scope'],
   texts: ReadonlyMap<string, string>,
+  entities: Entities,
 ): { findings: PathFinding[]; sites: Map<string, FindingSites>; reach: Map<string, Reach> } {
   const reach = new Map<string, Reach>();
   const arrive = (what: string, t: Taint, pos: Pos, title: string, id?: string): void => {
@@ -656,7 +688,17 @@ function toFindings(
     if (!first) continue;
     sites.set(variant, { id: group.id, variant, raws: ordered });
     const fixable = ordered.every((r) => safeEdits(r, group.id, everywhere, texts).length > 0);
-    findings.push(toFinding(first, ordered, group.id, variant, scope, fixable));
+    findings.push(
+      toFinding(
+        first,
+        ordered,
+        group.id,
+        variant,
+        scope,
+        fixable,
+        entities.meanings(first.taint.field),
+      ),
+    );
   }
   findings.sort(
     (a, b) =>
@@ -687,6 +729,7 @@ function toFinding(
   variant: string,
   scope: PathReport['scope'],
   fixable: boolean,
+  means: { ids: string[]; tables: number },
 ): PathFinding {
   const { taint, sink } = first;
   const { field } = taint;
@@ -726,6 +769,8 @@ function toFinding(
       project: scope.project,
       entity: field.entity,
       field: field.field,
+      fieldIds: means.ids,
+      ...(means.tables > 1 ? { ambiguous: true as const } : {}),
       category: field.category,
       basis: field.basis,
       ...(field.rule !== undefined ? { rule: field.rule } : {}),

@@ -73,6 +73,13 @@ export interface PathFinding {
     entity: string;
     /** `*`: the fields are not known from the code. */
     field: string;
+    /**
+     * Ids of all fields of the data map that `entity` and `field` can mean, as the map writes them. For
+     * `*` every field of every such table. Empty when the map has none.
+     */
+    fieldIds: string[];
+    /** The ids belong to more than one table, and the code does not say which one it is. */
+    ambiguous?: true | undefined;
     category: string;
     basis: FieldBasis;
     /** Rule that recognised the name, or the rule of the data map entry. */
@@ -160,7 +167,8 @@ export interface PathReport {
         /** Decisions that do not count, and why. */
         ignored: {
           id: string;
-          why: 'other_scope' | 'expired' | 'no_such_path' | 'other_variant';
+          /** `other_fields`: made for other fields of the data map than the path can mean now. */
+          why: 'other_scope' | 'expired' | 'no_such_path' | 'other_variant' | 'other_fields';
         }[];
       }
     | undefined;

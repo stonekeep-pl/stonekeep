@@ -21,6 +21,7 @@ import type {
 const MAX_ROWS = 100;
 const MAX_FILES = 20;
 const MAX_STEPS = 12;
+const MAX_MEANT = 6;
 
 export const CATEGORY_TEXT: Readonly<Record<string, string>> = {
   contact: 'dane kontaktowe',
@@ -144,6 +145,13 @@ const at = (l: PathLocation): string => q(`${l.file}:${l.line}:${l.column}`);
 const fieldName = (f: PathFinding): string =>
   f.source.field === '*' ? `${f.source.entity} (całość)` : `${f.source.entity}.${f.source.field}`;
 
+/** All fields that it can be, none of them chosen. */
+function meant(f: PathFinding): string {
+  const { fieldIds } = f.source;
+  const more = fieldIds.length - MAX_MEANT;
+  return `${fieldIds.slice(0, MAX_MEANT).map(q).join(' lub ')}${more > 0 ? ` i jeszcze ${more}` : ''}`;
+}
+
 const category = (f: PathFinding): string => CATEGORY_TEXT[f.source.category] ?? f.source.category;
 
 /** Names people know the services by. */
@@ -241,6 +249,8 @@ export function renderPath(f: PathFinding, full = true): string[] {
     `- **${fieldName(f).replace(/[`*<>|\n\r]/g, '')}** (${category(f)}) → ${SINK_TEXT[f.sink.kind]}: ${recipient(f)}`,
     `  - Miejsce: ${at(f.sink.location)} w ${q(f.sink.function)}, wywołanie ${q(f.sink.api)}`,
   ];
+  if (f.source.ambiguous === true)
+    out.push(`  - Z kodu nie wynika, o którą tabelę chodzi: ${meant(f)}`);
   if (f.alsoAt.length > 0)
     out.push(
       `  - Także w: ${f.alsoAt
@@ -367,6 +377,8 @@ function renderDecisions(out: string[], report: PathReport): void {
     expired: 'straciły ważność',
     no_such_path: 'dotyczą ścieżek, których już nie ma',
     other_variant: 'dotyczą innej postaci danych, np. zamaskowanej',
+    other_fields:
+      'podjęto je dla innych pól niż te, których ścieżka może dotyczyć teraz; potrzebna jest nowa decyzja',
   } as const;
   for (const [code, text] of Object.entries(why)) {
     const n = decisions.ignored.filter((d) => d.why === code).length;
@@ -448,7 +460,13 @@ export function renderPathsForClient(report: PathReport): string {
           : fresh.has(f.id)
             ? 'nowe, do decyzji'
             : 'do decyzji';
-    const cells = [q(fieldName(f)), category(f), plainRecipient(f), forms(f), status];
+    const cells = [
+      f.source.ambiguous === true ? meant(f) : q(fieldName(f)),
+      category(f),
+      plainRecipient(f),
+      forms(f),
+      status,
+    ];
     rows.set(cells.join('|'), `| ${cells.join(' | ')} |`);
   }
   if (nothingRead(coverage)) out.push(NOTHING_READ);

@@ -101,6 +101,8 @@ Decyzja trafia do pliku `stonekeep-flows-decisions.json` i:
 - dotyczy jednego pola, jednego odbiorcy i jednej postaci danych;
 - obowiązuje tylko w projekcie z `organization` i `project`. Skopiowana do drugiego sklepu nie działa,
   a raport o tym informuje;
+- dotyczy pól mapy danych, dla których ją podjęto. Gdy w bazie są dwie tabele o tej samej nazwie, np.
+  `auth.users` i `app.users`, raport wymienia pola obu, a po dojściu nowej tabeli pyta ponownie;
 - wygasa w podanym dniu;
 - nie ukrywa ścieżki. Raport nadal ją pokazuje, razem z nazwiskiem właściciela i datą.
 
