@@ -94,7 +94,7 @@ async function pr(
     ways: found.map((i) =>
       `${i.decision} ${i.fieldId} ${i.sink ?? ''} ${i.recipient ?? ''}`.trim(),
     ),
-    unknown: review.unchecked.filter((u) => u.text.startsWith('Nie ustalono, co trafia')),
+    unknown: review.openValues,
   };
 }
 
@@ -164,7 +164,11 @@ describe('a variable that no code here gives', () => {
   ])('without a personal name it is named with its line (%s)', async (file, text, line) => {
     const r = await pr({ [file]: text });
     expect(r.ways).toEqual([]);
-    expect(r.unknown).toMatchObject([{ file, line, isNew: true }]);
+    expect(r.unknown).toEqual([{ file, lines: [line] }]);
+    // nobody may read this as "nothing has changed"
+    expect((await r.run('pr', '--base', 'main')).out).toContain(
+      'Bez zatrzymania, ale nie ustalono, co wychodzi z programu (miejsca: 1)',
+    );
   });
 
   it('texts, numbers, what the code gives itself and the address of a mail are no question', async () => {
@@ -296,10 +300,12 @@ describe('the report for the client', () => {
     expect(json.notChecked.sentences).toContain(sentence);
     expect(html).toContain(sentence);
     expect(html).not.toContain('a.js');
+    expect(html).toContain('Nie widać zmian, ale nie wszystko sprawdzono');
     // and the people who can look have the place
     const text = (await r.run('pr', '--base', 'main')).out;
-    expect(text).toMatch(/Nie ustalono, co trafia do dziennika albo odbiorcy\. Wiersze: 1, 2/);
-    expect(text).toContain('web/a.js');
+    expect(text).toMatch(
+      /Nie ustalono, co trafia do dziennika albo odbiorcy \(2\):\n {2}web\/a\.js, wiersze: 1, 2/,
+    );
   });
 });
 
@@ -312,7 +318,7 @@ export const a = (u: User, jak: string) => narzedzia[jak](u.telefon);
     const r = await pr({ 'src/a.ts': ends });
     expect(r.ways).toEqual(['review users.telefon unknown']);
     expect(r.found[0]).toMatchObject({
-      because: 'bez-licznika',
+      proposed: { mayBreak: ['bez-licznika'] },
       location: { file: 'src/a.ts', line: 3 },
     });
   });
@@ -339,12 +345,26 @@ describe('the kind says what it is', () => {
   const masked =
     "import type { User } from './user';\nexport const m = (u: User) => console.log(u.telefon.slice(-3));\n";
   it.each([
-    ['a file', "file_put_contents('a.csv', $user->telefon);", {}, 'new-path'],
-    ['a log', 'error_log($user->telefon);', {}, 'new-path'],
-    // somewhere else the same field is masked: this is a new place, and nobody took a mask away
-    ['a log beside a masked one', 'error_log($user->telefon);', { 'src/m.ts': masked }, 'new-path'],
-  ])('%s', async (_name, line, before, kind) => {
+    ['a file', "file_put_contents('a.csv', $user->telefon);", {}, ['new-path']],
+    ['a log', 'error_log($user->telefon);', {}, ['new-path']],
+    // a new place, and the field goes there without the mask it had so far: both are said
+    [
+      'a log beside a masked one',
+      'error_log($user->telefon);',
+      { 'src/m.ts': masked },
+      ['masking-removed', 'new-path'],
+    ],
+  ])('%s', async (_name, line, before, kinds) => {
     const r = await pr({ 'a.php': `<?php\n${line}\n` }, RULES(), before);
-    expect(r.found.map((i) => [i.kind, i.location?.file])).toEqual([[kind, 'a.php']]);
+    expect(r.found.map((i) => i.kind).sort()).toEqual(kinds);
+    expect([...new Set(r.found.map((i) => i.location?.file))]).toEqual(['a.php']);
+  });
+
+  it('names the variable and not its type', async () => {
+    const r = await pr({
+      'src/a.ts':
+        'export const a = (dane: Record<string, string>) => {\n  const email = dane.kontakt;\n  console.log(email);\n};\n',
+    });
+    expect(JSON.stringify(r.review.items)).not.toContain('Record');
   });
 });

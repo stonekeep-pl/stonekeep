@@ -126,7 +126,8 @@ export function transfersFromPaths(
       const meant = source.field === '*' ? [] : (source.fieldIds ?? []);
       const guess = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
       const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
-      const names = ids.length > 0 ? ids : [`${source.entity}.${source.field}`];
+      const own = source.entity === '' ? source.field : `${source.entity}.${source.field}`;
+      const names = ids.length > 0 ? ids : [own];
       const places = [sink.location, ...alsoAt];
       return places.flatMap(({ file, line }) =>
         names.map((fieldId) => ({

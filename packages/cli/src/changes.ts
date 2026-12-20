@@ -865,11 +865,11 @@ function newUnknown(
     const lines = [...set].sort((a, b) => a - b);
     return [
       {
-        kind: 'code' as const,
-        text: `Nie ustalono, co trafia do dziennika albo odbiorcy. Wiersze: ${lines.join(', ')}`,
+        kind: 'value' as const,
+        text: 'Nie ustalono, co trafia do dziennika albo odbiorcy',
         file,
         line: lines[0],
-        count: lines.length,
+        lines,
         isNew: true,
       },
     ];

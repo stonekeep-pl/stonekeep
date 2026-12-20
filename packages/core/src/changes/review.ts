@@ -21,7 +21,6 @@ import type { NetworkCall } from './network.js';
 import { unreadGaps, type UnreadFile } from './unread.js';
 import { merge, recipientKey, transferId, unmerge, weakest } from './transfers.js';
 import {
-  CHANGE_KINDS,
   DECISIONS,
   stricter,
   type ChangeItem,
@@ -436,14 +435,15 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     const count = (x: Transfer, open: boolean): number =>
       x.places.filter((p) => (p.protection === 'none') === open).length;
     const lost = count(t, true) > count(was, true) && count(t, false) < count(was, false);
-    // every masked place is still there, and the open one is in a file that had none: nobody took a mask away
+    // every masked place is still there, and the open one is in a file that had none
     const isElsewhere =
       place.protection === 'none' &&
       weakest(was).protection !== 'none' &&
       !was.places.some((p) => p.file === place.file) &&
       was.places.every((p) => t.places.some((q) => q.file === p.file));
+    // both are true: there is a new place, and the field goes there without the mask it had so far
     if (isElsewhere) raws.push({ kind: kindOfWay(t), ...about(t) });
-    else if (lost || (weakest(was).protection !== 'none' && place.protection === 'none')) {
+    if (lost || (weakest(was).protection !== 'none' && place.protection === 'none')) {
       raws.push({
         kind: 'masking-removed',
         ...about(t),
@@ -525,7 +525,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     const places = t.places.filter((p) => !lostBefore.has(`${t.fieldId}|${p.file}`));
     if (places.length === 0 || known.has(t.fieldId)) continue;
     const raw: Raw = { kind: 'new-path', ...about({ ...t, places }) };
-    if (!(CHANGE_KINDS as readonly string[]).includes(judge(raw).because)) raws.push(raw);
+    const { accepted: was, proposed: will } = judge(raw);
+    if (was.mayBreak || will.mayBreak) raws.push(raw);
   }
 
   const items = raws.map(judge);
@@ -638,6 +639,9 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     unchecked: [...(input.unchecked ?? [])],
     ...(input.record?.length && { record: [...input.record] }),
     unread: [...(input.unread ?? [])],
+    openValues: (input.unchecked ?? [])
+      .filter((u) => u.kind === 'value')
+      .map(({ file = '', lines = [] }) => ({ file, lines: [...lines] })),
     policy: {
       accepted: accepted?.ref ?? null,
       proposed: proposed?.ref ?? null,

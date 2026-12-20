@@ -183,6 +183,45 @@ export const isOpen = (v: Val): boolean =>
   v.regex !== true &&
   v.nullish !== true;
 
+/** What a call into a package, or of a function that nobody declared, gave back. */
+export const isForeign = (v: Val): boolean =>
+  v.isText !== true &&
+  !v.t?.length &&
+  !v.src?.length &&
+  !v.props?.size &&
+  v.elem === undefined &&
+  v.lib !== undefined &&
+  v.lib.length > 0 &&
+  v.lib.every(
+    (l) =>
+      l.pkg !== 'php' &&
+      l.path.includes('()') &&
+      !BUILT_IN_MODULE.test(l.pkg) &&
+      !(l.pkg === 'js' && (l.path[0] ?? '') in globalThis),
+  );
+export const BUILT_IN_MODULE = /^(?:node:|(?:crypto|path|os|util|url|fs)$)/;
+
+/** Made of nothing but written texts and numbers. */
+export const isKnown = (v: Val, depth = 0): boolean => {
+  if (v.isText === true || v.str !== undefined || v.nullish === true) return true;
+  if (depth > 4 || (!v.props?.size && v.elem === undefined)) return false;
+  if (v.t?.length || v.src?.length || v.lib?.length || v.inst?.length) return false;
+  const inside = [...(v.props?.values() ?? []), ...(v.elem ? [v.elem] : [])];
+  return inside.every((x) => isKnown(x, depth + 1));
+};
+
+/** Nothing but a name: a parameter, or a variable that no code here gives a value. */
+export const isUnsaid = (v: Val): boolean =>
+  isOpen(v) ||
+  isForeign(v) ||
+  (!v.t?.length &&
+    !v.props?.size &&
+    v.elem === undefined &&
+    !v.inst?.length &&
+    v.src !== undefined &&
+    v.src.length > 0 &&
+    v.src.every((s) => s.kind === 'nested' && s.origin === 'parameter'));
+
 export function isEmpty(v: Val): boolean {
   return (
     !v.t?.length &&
@@ -389,6 +428,8 @@ export interface Inside {
   at?: Pos | undefined;
   /** Fields of an object of a class of the project. */
   fieldsOf(cls: string): Iterable<Val>;
+  /** A value inside that no code gives, with the key it stands under. */
+  onOpen?: ((key: string | undefined, within: readonly string[]) => void) | undefined;
   /** An object was not opened, because it sits too deep in others. */
   onClosed?(cls: string): void;
 }
@@ -422,7 +463,8 @@ export function collect(v: Val, into: Inside): void {
     within: readonly string[],
   ): void => {
     if (seen.has(x) || depth > 8) return;
-    seen.add(x);
+    // the one empty value stands under many keys
+    if (!isOpen(x)) seen.add(x);
     const steps = x.steps?.length ? [...x.steps, ...outer] : outer;
     const whole = (t: Taint): Taint => {
       if (steps.length === 0 && opened < 2) return t;
@@ -434,6 +476,7 @@ export function collect(v: Val, into: Inside): void {
         : { ...t, steps: way, objects: (t.objects ?? 0) + opened - 1 };
     };
     for (const t of x.t ?? []) into.emit(whole(t), within);
+    if (into.onOpen && isUnsaid(x)) into.onOpen(within[within.length - 1], within);
     for (const [k, p] of x.props ?? []) open(p, steps, depth + 1, opened, [...within, k]);
     if (x.elem) open(x.elem, steps, depth + 1, opened, [...within, '[]']);
     for (const c of x.inst ?? [])

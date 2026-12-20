@@ -1003,6 +1003,13 @@ class FileLowering {
       if (p.initializer) param.default = this.expr(p.initializer);
       if (p.type && ts.isTypeReferenceNode(p.type) && ts.isIdentifier(p.type.typeName))
         param.typeName = p.type.typeName.text;
+      const kind = p.type?.kind;
+      if (
+        kind === ts.SyntaxKind.NumberKeyword ||
+        kind === ts.SyntaxKind.BooleanKeyword ||
+        param.typeName === 'Date'
+      )
+        param.isPlain = true;
       const decorator = decoratorName(ts, p);
       if (decorator === 'Body' || decorator === 'Query' || decorator === 'Param') {
         param.hint = { k: 'request_body' };

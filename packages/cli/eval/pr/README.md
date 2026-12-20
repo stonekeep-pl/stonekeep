@@ -75,7 +75,8 @@ the code (`efff590`) and ran once after it (`a10669e`, 2026-12-19). Both new rul
 ## With the analysis between functions
 
 `pr` uses the analysis of `stonekeep flows` version 2 since `35ade00`: between functions and files, in TypeScript,
-JavaScript and PHP. "Now" was measured on 2026-12-20 on `a934890`, both parts in one run. "Before" is the first
+JavaScript and PHP. "Now" was measured on 2026-12-20 on the commit that
+brought `openValues` into the result, all parts in one run. "Before" is the first
 measurement of each part, from the sections above:
 
 |                             | Cases | Before | Now |
@@ -85,14 +86,14 @@ measurement of each part, from the sections above:
 | Held-out 1, missed          | 16    | 4      | 1   |
 | Held-out 2, false blocks    | 40    | 0      | 0   |
 | Held-out 2, asks for review | 40    | 8      | 5   |
-| Held-out 2, stopped         | 22    | 1      | 9   |
-| Held-out 2, person is asked | 22    | 19     | 11  |
+| Held-out 2, stopped         | 22    | 1      | 10  |
+| Held-out 2, person is asked | 22    | 19     | 10  |
 | Held-out 2, missed          | 22    | 2      | 2   |
 
 - **The judge has changed.** The second part was written when a file in JavaScript or PHP could only be named, so it
   expects a question about the file. Now the way of the data itself is often found there. Such a stop counts when it is
   in this very file and for the field that really leaves, which is written in the case now (`field`). The run prints
-  these apart, 8 in the second part and 3 in the first. By the old judge the second part would have 1 stopped.
+  these apart, 9 in the second part and 3 in the first. By the old judge the second part would have 1 stopped.
 - **One field was added after the result was known:** `sendBeacon` sends a parameter called `kto`, which is no field of
   the schema. Without it the case would count as missed.
 - Both parts are known by now. They guard against regressions and measure nothing new.
@@ -100,3 +101,5 @@ measurement of each part, from the sections above:
   understood, and nobody was told. A value that goes to a log or a recipient in a changed file and that the analysis
   cannot follow is asked about or named since then.
 - Still missed: Python (the file is named), `curl` started through `child_process`, and an automation scenario in JSON.
+- On `a934890`, the version before it, held-out 2 had 9 stopped and 11 asked, and everything else was the same. The one
+  that moved is the client of an AI service: the call was asked about, now the address that goes there is stopped.

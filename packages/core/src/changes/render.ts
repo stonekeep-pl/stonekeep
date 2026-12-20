@@ -201,6 +201,10 @@ function why(i: ChangeItem, quote: Quote): string {
       ? []
       : [quote === plain ? unreadReason(i.unread) : md(unreadReason(i.unread))]),
     because(v, quote),
+    // the reason may be the general rule, and a ban of the client is in doubt all the same
+    ...(v.mayBreak ?? [])
+      .filter((id) => id !== v.because)
+      .map((id) => `nie wiadomo, czy łamie zakaz ${quote(id)}`),
   ];
   const e = i.accepted.exception ?? i.proposed.exception;
   if (e?.state === 'valid' && i.decision === 'show')
@@ -239,7 +243,11 @@ export function changeResult(r: ChangeReview): string {
   return `Porównano wersję z nią samą, więc nie widać zmian, które już zapisano w repozytorium. ${calm ? 'Podaj wcześniejszą wersję.' : result}`;
 }
 
+const openPlaces = (r: ChangeReview): number =>
+  r.openValues.reduce((n, x) => n + x.lines.length, 0);
+
 function resultOf(r: ChangeReview): string {
+  const places = openPlaces(r);
   const block = of(r, 'block').length;
   const review = of(r, 'review').length;
   const parts = [
@@ -255,13 +263,20 @@ function resultOf(r: ChangeReview): string {
           ? 'Zmiana wymaga przeglądu'
           : r.unread.length > 0
             ? `Bez zatrzymania, ale ${unreadCount(r.unread.length)}`
-            : r.items.length > 0 || r.record !== undefined
-              ? 'Nic nie wymaga decyzji'
-              : 'Bez zmian w danych osobowych, które widać w sprawdzonych plikach';
+            : places > 0
+              ? `Bez zatrzymania, ale nie ustalono, co wychodzi z programu (miejsca: ${places})`
+              : r.items.length > 0 || r.record !== undefined
+                ? 'Nic nie wymaga decyzji'
+                : 'Bez zmian w danych osobowych, które widać w sprawdzonych plikach';
   const passing = block === 0 && review === 0 && r.complete;
   const unread = r.unread.length > 0 && !passing ? ` ${unreadCount(r.unread.length)}.` : '';
-  return `${lead}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}.${unread}`;
+  const isSaid = passing && r.unread.length === 0;
+  const open =
+    places > 0 && !isSaid ? ` Nie ustalono, co wychodzi z programu (miejsca: ${places}).` : '';
+  return `${lead}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}.${unread}${open}`;
 }
+
+const OPEN_TITLE = 'Nie ustalono, co trafia do dziennika albo odbiorcy';
 
 export const CHANGE_LIMITS =
   'Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie nie dowodzi, że dane wysłano. Wynik nie ocenia zgodności z prawem i nie wskazuje podstawy prawnej.';
@@ -340,8 +355,17 @@ export function renderChangeMarkdown(r: ChangeReview): string {
     out.push('');
   }
   if (r.record) out.push(`- ${recordLine(r.record, escapeCode)}`, '');
-  if (r.unchecked.length + unread.length > 0) {
-    const fresh = r.unchecked.filter((u) => u.isNew);
+  if (r.openValues.length > 0) {
+    out.push(`### ${OPEN_TITLE}`, '');
+    for (const x of r.openValues.slice(0, MAX_ROWS))
+      out.push(`- ${escapeCode(x.file)}, wiersze: ${x.lines.join(', ')}`);
+    if (r.openValues.length > MAX_ROWS)
+      out.push(`- i jeszcze plików: ${r.openValues.length - MAX_ROWS}`);
+    out.push('');
+  }
+  const unchecked = r.unchecked.filter((u) => u.kind !== 'value');
+  if (unchecked.length + unread.length > 0) {
+    const fresh = unchecked.filter((u) => u.isNew);
     out.push('### Nie sprawdzono', '');
     for (const i of unread.slice(0, MAX_ROWS))
       out.push(`- **Zmieniony plik:** ${changeSubject(i, escapeCode)}, ${why(i, escapeCode)}`);
@@ -354,7 +378,7 @@ export function renderChangeMarkdown(r: ChangeReview): string {
         `- **Nowe:** ${md(u.text)}${u.file ? `, ${escapeCode(`${u.file}${u.line ? `:${u.line}` : ''}`)}` : ''}`,
       );
     if (fresh.length > MAX_LISTED) out.push(`- i jeszcze nowych: ${fresh.length - MAX_LISTED}`);
-    const old = r.unchecked.filter((u) => !u.isNew);
+    const old = unchecked.filter((u) => !u.isNew);
     for (const u of old.filter((x) => x.kind === 'code')) out.push(`- ${md(u.text)}`);
     const rest = old.filter((x) => x.kind !== 'code').length;
     if (rest > 0) out.push(`- Wcześniejsze miejsca bez sprawdzenia: ${rest}.`);
@@ -396,9 +420,15 @@ export function renderChangeText(r: ChangeReview): string {
     for (const i of r.history.problems) out.push(`  ${changeSubject(i)}: ${why(i, plain)}`);
   }
   if (r.record) out.push(`  ${recordLine(r.record, plain)}`);
-  if (r.unchecked.length > 0) {
-    out.push(`Nie sprawdzono (${r.unchecked.length}):`);
-    for (const u of r.unchecked)
+  if (r.openValues.length > 0) {
+    out.push(`${OPEN_TITLE} (${openPlaces(r)}):`);
+    for (const x of r.openValues)
+      out.push(`  ${printable(x.file)}, wiersze: ${x.lines.join(', ')}`);
+  }
+  const unchecked = r.unchecked.filter((u) => u.kind !== 'value');
+  if (unchecked.length > 0) {
+    out.push(`Nie sprawdzono (${unchecked.length}):`);
+    for (const u of unchecked)
       out.push(
         `  ${u.isNew ? '[nowe] ' : ''}${printable(u.text)}${u.file ? `  ${printable(u.file)}${u.line ? `:${u.line}` : ''}` : ''}`,
       );

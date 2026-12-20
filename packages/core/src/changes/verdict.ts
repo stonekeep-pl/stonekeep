@@ -138,18 +138,22 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
   // Somebody has answered for exactly this field and recipient, so the general question is answered
   // too. A general "zablokuj" is another rule of the client and stays.
   const settled = verdicts.some((v) => v.because !== kind && v.exception?.state === 'valid');
-  return verdicts
+  // bans that nobody can decide about from the code: the reader hears of them whatever the reason is
+  const mayBreak = verdicts
+    .filter((v) => v.because !== kind && v.decision === 'review')
+    .map((v) => v.because);
+  const result = verdicts
     .filter((v) => !(settled && v.because === kind && v.decision === 'review'))
     .reduce((a, b) =>
       a.decision === b.decision
         ? // a ban says more than the general question about the same change
           a.unsettled === undefined &&
-          (b.unsettled !== undefined ||
-            (a.exception === undefined && (b.exception !== undefined || a.because === kind)))
+          (b.unsettled !== undefined || (a.exception === undefined && b.exception !== undefined))
           ? b
           : a
         : stricter(a.decision, b.decision) === a.decision
           ? a
           : b,
     );
+  return result.decision === 'review' && mayBreak.length > 0 ? { ...result, mayBreak } : result;
 }

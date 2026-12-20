@@ -11,7 +11,6 @@
  */
 import { createHash } from 'node:crypto';
 import {
-  CHANGE_KINDS,
   RECORD_COLUMNS,
   StonekeepError,
   UNDETERMINED,
@@ -80,7 +79,8 @@ export interface ReleaseReport {
     appeared: string[];
   } | null;
   /** `files`: of `new`, the files that this version changed and nobody has read. */
-  notChecked: { new: number; files: number; sentences: string[] };
+  /** `open`: places where something goes out and nobody knows what. */
+  notChecked: { new: number; files: number; open: number; sentences: string[] };
   next: { who: string; what: string }[];
 }
 
@@ -334,7 +334,8 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     } else if (way) {
       // The person who answers for the field has named this recipient: that is the answer. Only this
       // one: another recipient, a log or an AI service that the rules forbid stays a question.
-      const mayBreak = i.decision === 'review' && isBan(i.because);
+      const mayBreak =
+        i.decision === 'review' && Boolean(i.accepted.mayBreak ?? i.proposed.mayBreak);
       const named = i.decision !== 'block' && !mayBreak && declares(i.fieldId, i.recipient);
       if (named && newFields.has(i.fieldId)) continue; // stands in the answers of the new field
       entries.push({
@@ -431,7 +432,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     (u) => u.isNew && !(u.kind === 'file' && u.file !== undefined && named.has(u.file)),
   );
   const count = (kind: string): number => fresh.filter((u) => u.kind === kind).length;
-  const openPlaces = fresh.reduce((n, u) => n + (u.kind === 'code' ? (u.count ?? 0) : 0), 0);
+  const openPlaces = review.openValues.reduce((n, x) => n + x.lines.length, 0);
   const oldFiles = review.unchecked.filter((u) => !u.isNew && u.kind === 'file').length;
   const noCode = review.unchecked.some((u) => u.kind === 'code' && u.text.startsWith('Kodu nie'));
   const old = review.unchecked.filter((u) => !u.isNew);
@@ -557,6 +558,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       notChecked: {
         new: count('file') + count('field') + count('table') + unread.length,
         files: unread.length,
+        open: openPlaces,
         sentences,
       },
       next:
@@ -571,10 +573,6 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     ),
   };
 }
-
-/** A ban of the client, and not the general question about this kind of change. */
-const isBan = (because: string): boolean =>
-  !(CHANGE_KINDS as readonly string[]).includes(because) && !because.includes(':');
 
 const spokenRecipient = (name: string): string => flat(name).slice(0, 80);
 

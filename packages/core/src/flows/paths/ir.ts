@@ -197,6 +197,8 @@ export interface Param {
   default?: Expr | undefined;
   /** Declared type as written, without generics noise; for messages and hints. */
   typeName?: string | undefined;
+  /** A number, a flag or a date: no name, no address. */
+  isPlain?: boolean | undefined;
   hint?: ParamHint | undefined;
 }
 
