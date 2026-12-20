@@ -73,7 +73,7 @@ const approval = (resource: string): RetentionApproval => ({
   connector: 'postgres',
   resource,
   reference: 'ROPA: faktury',
-  approvedBy: 'IOD',
+  approvedBy: 'właściciel sklepu',
   approvedOn: '2026-01-01',
 });
 const run = (over: Partial<DeletionOptions> = {}): Promise<DeletionReport> =>

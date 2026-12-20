@@ -1,3 +1,4 @@
+import type { LookedAt } from './account.js';
 import type { FieldToCheck } from '../types.js';
 import type { RetentionInput } from './plan-facts.js';
 
@@ -65,9 +66,10 @@ export interface DeleteOptions extends OperationOptions {
   retention?: RetentionInput;
   /**
    * What a person said about places without a link, for this one request only: `hers` deletes the
-   * rows with her value, `not_hers` leaves them. Anything not named keeps the request open.
+   * rows with her value, `not_hers` leaves them. Rows that a key gives to somebody else (`theirs`) stay
+   * with `hers` too; only `leave` settles them. Anything not named keeps the request open.
    */
-  places?: readonly { table: string; column: string; answer: 'hers' | 'not_hers' }[];
+  places?: readonly { table: string; column: string; answer: 'hers' | 'not_hers' | 'leave' }[];
   beforeCommit?: (pending: PendingErasure) => void;
 }
 
@@ -84,6 +86,18 @@ export interface ExportOptions extends OperationOptions {
   outFile?: string;
   /** Clock override (tests). */
   now?: Date;
+  /** What a person said for this one request about rows without a link. */
+  places?: DeleteOptions['places'];
+  /**
+   * Tables where a person was asked whose the rows are and did not know. The file is made without the
+   * rows and is not complete. Nothing is decided by it, neither for the next copy nor for a deletion.
+   */
+  unsure?: readonly string[];
+  /**
+   * The dry run of this same connector that a person saw. When other rows would go into the file now,
+   * or another warning belongs to them, there is no file (`plan_changed`).
+   */
+  confirmed?: ExportResult;
 }
 
 export type StepAction = 'retain' | 'detach' | 'delete' | 'anonymize';
@@ -133,6 +147,24 @@ export interface UncoveredTable {
     | 'other_schema'
     | 'free_form'
     | 'shared_rows'
+    /**
+     * No foreign key, but the name of the column in `columns` points to the table `parent`, and `rows`
+     * rows hold the `match` of rows there that go, are cleared or are copied.
+     */
+    | 'undeclared_link'
+    /**
+     * Export: rows with her number in `columns`, where the name of the column does not say that the row
+     * is hers, and nobody else is named in them.
+     */
+    | 'only_named'
+    /** Export: row level security may hide rows, or this role may not see all columns. */
+    | 'not_readable'
+    /** Export: her row lives in a table that inherits, with columns the copy does not have. */
+    | 'inherited'
+    /** A materialized view holds a value of hers until it is refreshed. */
+    | 'materialized_view'
+    /** Her values were not looked for here, or not all of them: see `why`. */
+    | 'not_searched'
     /** Anonymization: rows with a key to the person whose text nobody cleared. */
     | 'linked_text';
   parent?: string;
@@ -141,10 +173,36 @@ export interface UncoveredTable {
   rows?: number;
   /** Column of the table of people that holds the value found there, when the types agree. */
   match?: string;
+  /** Of `columns`: those `match` is true for. Missing: for all of them. */
+  links?: string[];
   /** Looks like records a law orders to keep. */
   record?: 'accounting' | 'medical';
   /** `columns` hold numbers of several kinds of things, and these columns say of which. */
   kinds?: string[];
+  /** Export: nobody has to look. The rows belong to somebody else, or a decision about them is made. */
+  settled?: true;
+  /** With several `columns`: how many rows each of them has. `rows` counts every row once. */
+  hits?: { column: string; rows: number }[];
+  /** Of `columns`: those whose name says nothing about a person; only her value was found there. */
+  guess?: string[];
+  /**
+   * For `not_searched`: out of `time`, a `type` nobody can look into (files, an index of words),
+   * `no_rights`, a `foreign` table on another server, `too_many` values in her rows, `more` of which were
+   * not looked for, or `unknown`: no rule of this program says anything about the column.
+   */
+  why?: 'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'unknown';
+  more?: number;
+  /** Of `columns`: those with a value that points at her alone, also inside a longer text. */
+  values?: string[];
+  /**
+   * A key, perhaps over other tables, gives these rows to somebody else, and her value only stands in
+   * them. They are never deleted or copied as hers.
+   */
+  theirs?: true;
+  /** The rows are other people: her value stands in them, and they are not hers. */
+  people?: true;
+  /** The table also has a foreign key to the table of people. */
+  keyed?: true;
   /** Rows of other tables that hang on the rows found here and on nothing of hers. */
   below?: { table: string; rows: number }[];
 }
@@ -186,11 +244,35 @@ type DecisionAbout =
       table: string;
       rows: number;
       keys: string[];
+      /**
+       * Of `rows`: those that hang below a row of hers and where nothing says who wrote them. The
+       * others name somebody else, by a key or by a text such as `autor`.
+       */
+      unsigned?: number;
       /** Rows of other tables below them that the answer "delete" takes too. Missing: none. */
       below?: { table: string; rows: number }[];
     }
   /** Records a law may order to keep: `tables.<table>.retain` or `erase`. */
   | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number };
+
+/**
+ * A copy only: rows that a person has to put in or leave out, once for each column:
+ * `tables.<table>.copyRows`. Whoever gives out the copy decides; the program gives no legal advice.
+ */
+export interface CopyDecision {
+  kind: 'copy';
+  table: string;
+  /** As written in the config; `a+b` for a composite key. */
+  column: string;
+  rows: number;
+  /**
+   * `names_other`: rows of hers that also name somebody else · `unsigned`: messages below hers, and
+   * nothing says who wrote them · `nobody`: rows below hers in which the column of the person is empty.
+   */
+  why: 'names_other' | 'unsigned' | 'nobody';
+  /** Rows of hers below them, which follow the answer. Missing: none. */
+  below?: { table: string; rows: number }[];
+}
 
 /** A column that is cleared although nobody is sure that it holds personal data. */
 export interface QuestionColumn {
@@ -221,8 +303,15 @@ export interface ScopeFinding {
   /** `schema.table`, or only `table` in the schema of the config. */
   table: string;
   cause: ScopeCause;
-  /** Name of the trigger or rule, for `trigger`. */
+  /** Name of the trigger or rule, for `trigger` and, where there is one, for `rows_stayed`. */
   trigger?: string;
+  /**
+   * For `unseen_function`: the function runs text put together at run time, and these can reach outside
+   * the transaction: extensions, foreign servers, languages, COPY to a program.
+   */
+  outside?: string[];
+  /** Name of the function, for `unseen_function`. */
+  function?: string;
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;
@@ -230,6 +319,19 @@ export interface ScopeFinding {
   rows: number | null;
   /** The columns in question. For `link_cleared`: text that stays in the rows. */
   columns?: string[];
+  /** For `unplanned_change` in rows that stay and for `derived_column`: of `rows`, those of other people. */
+  others?: number;
+  /** For `no_replica_identity` and `publication_keeps`. */
+  publication?: string;
+  /** For `replication_slot`: who writes the stream, and whether somebody reads it now. */
+  plugin?: string;
+  active?: boolean;
+  /** For `trigger`: it wakes another program (NOTIFY), and what that does is not seen here. */
+  notifies?: true;
+  /** The accepted column still holds a value of hers after the run. */
+  holds?: true;
+  /** Another transaction wrote the row (`other`), or nobody can tell it from a trigger (`either`). */
+  by?: 'other' | 'either';
   /** For `not_supported`. */
   why?: UnsupportedReason;
 }
@@ -237,8 +339,6 @@ export interface ScopeFinding {
 export type UnsupportedReason =
   /** People and the organisation they belong to point at each other: staff and customers in one table. */
   | 'organisation'
-  /** A partitioned table of the plan has triggers or rules. */
-  | 'partition_trigger'
   /** The server is older than the oldest version this was written for. */
   | 'server_version';
 export type ScopeCause =
@@ -246,6 +346,16 @@ export type ScopeCause =
   | 'cascade_outside_plan'
   /** The same into a table with `exclude: true`. Refused. */
   | 'cascade_into_excluded'
+  /** Another schema holds rows that need a row of the plan. Refused. */
+  | 'needed_outside'
+  /** A trigger calls a function whose effects nobody can see here; `function` names it. Refused. */
+  | 'unseen_function'
+  /** A large object that her rows name is named by a row that stays as well. Refused. */
+  | 'large_object_shared'
+  /** The table publishes deletions without saying which row it was: the server would refuse. */
+  | 'no_replica_identity'
+  /** Rows of the plan that were still there before COMMIT. Rolled back. */
+  | 'rows_stayed'
   /** Changed although the plan does not name it, found before COMMIT. Rolled back. */
   | 'unplanned_change'
   /** A retention rule of the customer still needs these rows. Refused. */
@@ -272,6 +382,14 @@ export type ScopeCause =
   | 'trigger'
   /** A trigger wrote into this table and a person accepted that by name. */
   | 'trigger_table'
+  /** A publication without `delete` (or `update`): subscribers keep the rows as they are. */
+  | 'publication_keeps'
+  /** A logical replication slot: whoever reads it still gets the deleted rows with their old values. */
+  | 'replication_slot'
+  /** This role may not see whether there are such slots. */
+  | 'replication_slots_hidden'
+  /** A trigger filled this column from others, and a person accepted exactly this column. */
+  | 'derived_column'
   /** Rows to be deleted point at large objects (`oid`), which stay in the database. */
   | 'large_object'
   /** Holds a copy of a changed table until it is refreshed. */
@@ -299,10 +417,23 @@ export interface DeleteResult {
   unlinked?: { table: string; rows: number; columns: string[] }[];
   /** Places without a link where the e-mail, phone or key of the person was looked for, in vain. */
   notFound?: { table: string; columns: string[] }[];
+  /** Every relation and column of the database, with what became of it. Only identifiers. */
+  looked?: LookedAt[];
+  /** E-mails and phones in her rows that several other people have too: the shop's own, not looked for. */
+  shopWide?: { table: string; column: string; values: number }[];
   /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
   layout?: Record<string, string[]>;
-  /** Places a person judged for this one request: the rows there are not about the person. */
-  judged?: { table: string; columns: string[]; rows: number }[];
+  /**
+   * Places a person judged: the rows there stay. `through`: they point to rows of this table that go,
+   * and the config says that they stay (`keepRows`). `theirs`: her value stays in rows of somebody else.
+   */
+  judged?: {
+    table: string;
+    columns: string[];
+    rows: number;
+    through?: string;
+    theirs?: true;
+  }[];
   /** What this run depended on. Missing when nobody had the key. */
   plan?: PlanFacts;
   /** Missing when no rules were given. */
@@ -344,10 +475,23 @@ export interface ExportResult {
   totalRows: number;
   /** Tables that may hold data of the person and are not in the copy. */
   uncovered?: UncoveredTable[];
+  /** False: rows that may be hers are not in the copy, or a question is open. */
+  complete: boolean;
+  /** Rows a person decided to leave out. The person who asked should be told. */
+  leftOut?: { table: string; rows: number; columns: string[] }[];
+  /** Places without a link where her e-mail, phone or key was looked for, in vain. */
+  notFound?: NonNullable<DeleteResult['notFound']>;
+  /** Places a person judged for this one request: the rows there are not about the person. */
+  judged?: NonNullable<DeleteResult['judged']>;
+  /** Every relation and column of the database, with what became of it. Only identifiers. */
+  looked?: LookedAt[];
+  shopWide?: NonNullable<DeleteResult['shopWide']>;
+  /** Dry run only: all columns of the tables under `uncovered`. */
+  layout?: Record<string, string[]>;
   /** Rows of the copy that also point at other people, with the columns that do. */
   alsoOthers?: { table: string; rows: number; columns: string[] }[];
   /** Dry run only: whose rows these are has to be decided first. A real export throws. */
-  decisions?: Decision[];
+  decisions?: (Decision | CopyDecision)[];
   /** Absolute path of the written ZIP (not set in dry runs). */
   file?: string;
   /** SHA-256 of the ZIP file. */

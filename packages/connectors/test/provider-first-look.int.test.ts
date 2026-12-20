@@ -71,7 +71,7 @@ const approve = (connector: string, resource: string) => ({
   connector,
   resource,
   reference: 'ROPA',
-  approvedBy: 'IOD',
+  approvedBy: 'właściciel sklepu',
   approvedOn: '2026-01-01',
 });
 

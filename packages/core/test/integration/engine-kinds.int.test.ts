@@ -78,12 +78,15 @@ describe('a key that the config declares over numbers of two kinds of people', (
     for (const other of ['o firmie', 'o bartku', 'firma@example.test'])
       expect(text).not.toContain(other);
     expect(r.tables.map((t) => t.table)).toEqual(['klienci']);
-    expect(r.uncovered).toContainEqual({
-      table: 'notatki',
-      reason: 'looks_linked',
-      columns: ['osoba_id'],
-      kinds: ['osoba_typ'],
-    });
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({
+        table: 'notatki',
+        reason: 'looks_linked',
+        columns: ['osoba_id'],
+        kinds: ['osoba_typ'],
+      }),
+    );
+    expect(r.complete).toBe(false);
   });
 
   it('the deletion leaves the rows and keeps the request open', async () => {

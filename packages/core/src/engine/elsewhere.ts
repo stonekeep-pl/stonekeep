@@ -1,0 +1,116 @@
+/**
+ * Her values in places the plan never reaches: tables of other schemas, materialized views, tables on
+ * another server. What is found is only named. What this role may not read is named as well, until somebody
+ * who may has looked.
+ */
+import type pg from 'pg';
+import type { Catalog } from './catalog.js';
+import { canHoldValue, isFile } from './coltypes.js';
+import type { ConnectorConfig } from './config.js';
+import type { Surroundings } from './scope.js';
+import { withinTime } from './short-reads.js';
+import { asText, q, qt } from './sql.js';
+import type { UncoveredTable } from './types.js';
+import { settledUnrelated } from './unclear-rows.js';
+
+export interface Elsewhere {
+  open: UncoveredTable[];
+  /** Columns that were really read, by table. */
+  searched: Map<string, Set<string>>;
+}
+
+export async function searchElsewhere(
+  client: pg.Client,
+  around: Surroundings,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  pattern: string | undefined,
+  /** What the names alone already say about these tables. */
+  listed: readonly UncoveredTable[],
+  /** Tables whose rows the plan knows: a view over them alone repeats what it deletes or copies. */
+  known: ReadonlySet<string>,
+  forCopy: boolean,
+): Promise<Elsewhere> {
+  const { searchTimeoutMs, statementTimeoutMs } = config.connection;
+  const end = Date.now() + searchTimeoutMs;
+  const searched: Elsewhere['searched'] = new Map();
+  const found = new Map<string, UncoveredTable>();
+  const places = [
+    ...[...around.relations].flatMap(([table, rel]) =>
+      rel.schema === catalog.schema || rel.partition
+        ? []
+        : [{ table, rel, kind: 'table' as const, readable: rel.readable && !rel.rowSecurity }],
+    ),
+    ...[...around.stored].map(([table, rel]) => ({
+      table,
+      rel,
+      kind: rel.kind,
+      readable: rel.readable,
+    })),
+  ].sort((a, b) => (a.table < b.table ? -1 : 1));
+  for (const { table, rel, kind, readable } of places) {
+    if (settledUnrelated(config, table, rel.fields)) continue;
+    const open = listed.some((u) => u.table === table);
+    // A key to a row of the plan is looked after where links are counted, and the database keeps it right.
+    const columns = rel.fields
+      .filter(
+        (f) =>
+          canHoldValue(f.type) &&
+          !isFile(f.type) &&
+          !around.foreignKeys.some((fk) => fk.child === table && fk.columns.includes(f.name)),
+      )
+      .map((f) => f.name);
+    const files = rel.fields.filter((f) => isFile(f.type)).map((f) => f.name);
+    const name = (why: NonNullable<UncoveredTable['why']>, these: string[]): void => {
+      // The settings of an extension are its own business, unless something of hers is found there.
+      if (!open && !rel.extension && these.length > 0)
+        found.set(table, { table, reason: 'not_searched', columns: these, why });
+    };
+    if (!readable) {
+      name('no_rights', [...columns, ...files]);
+      continue;
+    }
+    // Reading it would start queries on another server, and nobody knows what they do there.
+    if (kind === 'foreign table') {
+      name('foreign', [...columns, ...files]);
+      continue;
+    }
+    name('type', files);
+    if (columns.length === 0) continue;
+    if (kind === 'materialized view' && !('populated' in rel && rel.populated)) {
+      searched.set(table, new Set(columns));
+      continue;
+    }
+    if (pattern === undefined) {
+      searched.set(table, new Set(columns));
+      continue;
+    }
+    const here = columns.map((c) => `lower(${asText(q(c))}) ~ $1::text`);
+    const r = await withinTime(client, end, statementTimeoutMs, (reader) =>
+      reader.query<Record<string, string | null>>(
+        `SELECT count(*)::text AS n, ${here.map((h, i) => `(bool_or(${h}))::text AS c${i}`).join(', ')} FROM ${qt(rel.schema, rel.name)} WHERE ${here.join(' OR ')}`,
+        [pattern],
+      ),
+    );
+    if (r === undefined) {
+      if (!open) found.set(table, { table, reason: 'not_searched', why: 'time' });
+      continue;
+    }
+    searched.set(table, new Set(columns));
+    const row = r.rows[0] ?? {};
+    const values = columns.filter((_, i) => row[`c${i}`] === 'true');
+    if (values.length === 0) continue;
+    const of = around.materialized.filter((m) => m.view === table).map((m) => m.table);
+    const repeats = of.length > 0 && of.every((t) => known.has(t));
+    found.set(table, {
+      table,
+      reason: kind === 'materialized view' ? 'materialized_view' : 'other_schema',
+      columns: values,
+      values,
+      rows: Number(row.n ?? 0),
+      ...(forCopy && repeats ? { settled: true as const } : {}),
+    });
+  }
+  // What was found says more than a name.
+  return { open: [...listed.filter((u) => !found.has(u.table)), ...found.values()], searched };
+}

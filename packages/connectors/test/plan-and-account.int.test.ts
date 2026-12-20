@@ -83,7 +83,7 @@ const approval = (resource: string): RetentionApproval => ({
   connector: 'postgres',
   resource,
   reference: 'ROPA',
-  approvedBy: 'IOD',
+  approvedBy: 'właściciel sklepu',
   approvedOn: '2026-01-01',
 });
 const accepted = { stripe: ACCOUNT.id };
@@ -419,9 +419,9 @@ describe('a retention rule against the deletion', () => {
           },
           period: { years: 50, endsAt: 'exact' as const },
           source: { title: 'x', url: 'https://example.test', version: '1', readOn: '2026-01-01' },
-          confirmation: { status: 'confirmed' as const, by: 'IOD', on: '2026-01-01' },
+          confirmation: { status: 'confirmed' as const, by: 'właściciel sklepu', on: '2026-01-01' },
           reviewBy: '2099-01-01',
-          owner: 'IOD',
+          owner: 'właściciel sklepu',
         },
       ] as const,
     },
@@ -452,7 +452,7 @@ describe('a retention rule against the deletion', () => {
   it('an override needs a reason, and the reason is in the evidence', async () => {
     for (const reason of ['', '  ', 'ok', 'jan.nowak@example.test prosił o to'])
       await expect(run({ retention, overrideRetention: reason })).rejects.toThrow(/reason/i);
-    const reason = 'Decyzja IOD, sprawa RODO-2026-014';
+    const reason = 'Decyzja administratora, sprawa RODO-2026-014';
     const r = await run({ retention, overrideRetention: reason });
     expect(await person()).toBe(0);
     expect(r.retention).toMatchObject({
@@ -465,14 +465,14 @@ describe('a retention rule against the deletion', () => {
   it('a plan seen without the override does not cover it', async () => {
     const seen = await dry({
       retention: { ...retention, facts: [] },
-      overrideRetention: 'Decyzja IOD, sprawa A-1',
+      overrideRetention: 'Decyzja administratora, sprawa A-1',
     });
     const r = await run({ expectedPlan: codeOf(seen) });
     expect(r.stopped?.reason).toBe('plan_changed');
   });
 
   it('an override of nothing is refused, so that nobody keeps the flag just in case', async () => {
-    await expect(run({ overrideRetention: 'Decyzja IOD, sprawa A-1' })).rejects.toThrow(
+    await expect(run({ overrideRetention: 'Decyzja administratora, sprawa A-1' })).rejects.toThrow(
       /no retention rules/i,
     );
   });
