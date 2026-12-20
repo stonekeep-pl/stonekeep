@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "REZERWACJE_URL": { "name": "rezerwacje", "kind": "own_service" } } } }

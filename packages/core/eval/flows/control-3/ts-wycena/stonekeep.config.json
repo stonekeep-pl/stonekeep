@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "OPERAT_URL": { "name": "operat", "kind": "external_service" } } } }

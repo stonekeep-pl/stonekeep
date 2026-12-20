@@ -1,0 +1,8 @@
+{
+  "flows": {
+    "targets": {
+      "MAILER_URL": { "name": "mailer", "kind": "external_service" },
+      "ANALITYKA_URL": { "name": "analityka", "kind": "own_service" }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "flows": {
+    "loggers": ["dziennik"],
+    "targets": {
+      "MAGAZYN_API": { "name": "magazyn", "kind": "own_service" },
+      "PACZKOMAT_API": { "name": "paczkomaty", "kind": "external_service" }
+    }
+  }
+}

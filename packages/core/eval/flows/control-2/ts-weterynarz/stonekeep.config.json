@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "REMINDER_URL": { "name": "przypomnienia-wizyt", "kind": "external_service" }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "flows": {
+    "targets": {
+      "BANK_URL": { "name": "bank", "kind": "external_service" },
+      "SEKRETARIAT_URL": { "name": "sekretariat", "kind": "own_service" }
+    }
+  }
+}

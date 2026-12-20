@@ -1,0 +1,7 @@
+{
+  "name": "rekrutacja-ats",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "dependencies": { "@prisma/client": "^5.0.0", "openai": "^4.52.0" }
+}

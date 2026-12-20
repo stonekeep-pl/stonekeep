@@ -1,0 +1,8 @@
+{
+  "flows": {
+    "targets": {
+      "SMS_ENDPOINT": { "name": "bramka-sms-gabinet", "kind": "external_service" },
+      "CRM_BASE_URL": { "name": "crm-gabinetu", "kind": "own_service" }
+    }
+  }
+}

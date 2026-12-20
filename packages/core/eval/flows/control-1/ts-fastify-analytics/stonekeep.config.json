@@ -1,0 +1,8 @@
+{
+  "flows": {
+    "targets": {
+      "HUBSPOT_LIKE_URL": { "name": "crm-zewnetrzne", "kind": "external_service" },
+      "INTERNAL_ERP": { "name": "erp-wewnetrzne", "kind": "own_service" }
+    }
+  }
+}

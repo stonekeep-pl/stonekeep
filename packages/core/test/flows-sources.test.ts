@@ -916,6 +916,7 @@ describe('flows: configuration', () => {
   it('fills in defaults and is stable when parsed twice', () => {
     const once = flowsConfigSchema.parse({ http: { client: 'axios' } });
     expect(once).toEqual({
+      targets: {},
       models: {},
       modelModules: {},
       loggers: [],
@@ -944,7 +945,11 @@ describe('flows: configuration', () => {
   const PASTED = 'https://x.example/?token=CANARY';
   it.each<[string, unknown, RegExp]>([
     ['the section', PASTED, /flows: expected object/],
-    ['a key of the section', { [PASTED]: 1 }, /flows: only "models"/],
+    [
+      'a key of the section',
+      { [PASTED]: 1 },
+      /flows: only "organization", "project", "targets", "models"/,
+    ],
     ['models', { models: PASTED }, /flows\.models: expected an object/],
     ['a type name', { models: { [PASTED]: 'users' } }, /flows\.models: key no\. 1/],
     ['an entity', { models: { User: { url: PASTED } } }, /flows\.models\.User: expected string/],

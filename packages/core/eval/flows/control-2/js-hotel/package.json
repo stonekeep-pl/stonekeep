@@ -1,0 +1,7 @@
+{
+  "name": "hotel-nad-jeziorem",
+  "version": "1.2.0",
+  "type": "module",
+  "private": true,
+  "dependencies": { "@prisma/client": "^5.0.0", "express": "^4.19.0", "mixpanel": "^0.18.0", "winston": "^3.11.0" }
+}

@@ -1,167 +1,217 @@
-# Dokąd kod przekazuje dane osobowe
+# Dokąd kod może przekazywać dane osobowe
 
-`stonekeep flows` czyta pliki TypeScript i pokazuje, gdzie pole z mapy danych trafia do konsoli,
-dziennika zdarzeń albo do jednego, wskazanego klienta HTTP.
+`stonekeep flows` czyta kod TypeScript, JavaScript i PHP i pokazuje możliwe ścieżki danych osobowych: od
+bazy albo formularza do dziennika zdarzeń, usługi AI, analityki, zapytania HTTP, pliku i bazy. Śledzi je
+przez kolejne funkcje i pliki.
 
-Wynik to lista pytań do przeglądu. Pozycja na liście nie dowodzi wycieku ani naruszenia, a pusta lista
-nie dowodzi, że dane nigdzie nie trafiają.
+Schemat bazy może się nie zmienić, a dane i tak trafią do nowego odbiorcy, bo ktoś dopisał telefon
+klienta do dziennika albo do zapytania do AI. `stonekeep check` tego nie zauważy, bo mapa danych nadal
+się zgadza. Zauważy to porównanie wersji: `stonekeep flows --base <poprzednia wersja>`.
 
-Analiza działa lokalnie. Nie uruchamia kodu projektu, nie czyta plików `.env` ani `tsconfig.json`
-i niczego nie wysyła. W wyniku są nazwy pól i funkcji, ścieżki i numery linii. Nie ma w nim treści kodu,
-napisów ani adresów URL.
+**Możliwa ścieżka to nie dowód przekazania.** Stonekeep czyta kod, nie uruchamia go i nie widzi ruchu
+w sieci. Pokazuje, co tak napisany program może zrobić. Pusta lista też niczego nie dowodzi.
 
-## Włączenie
+Analiza działa lokalnie i niczego nie wysyła. W wyniku są nazwy pól i funkcji, ścieżki plików i numery
+linii. Nie ma w nim treści kodu, napisów, wartości ani adresów URL.
 
-1. Utwórz mapę danych: `stonekeep scan`.
-2. Zainstaluj `typescript` w wersji 5 tam, gdzie jest Stonekeep. To pakiet opcjonalny, potrzebny
-   tylko temu poleceniu.
-3. Dodaj do `stonekeep.config.json` sekcję `flows`. Bez niej polecenie kończy się błędem, a `scan`
-   i `check` działają tak samo z nią i bez niej.
+## Początek
+
+1. Utwórz mapę danych: `stonekeep scan`. Wtyczka WooCommerce albo moduł PrestaShop zwykle nie ma własnego
+   schematu bazy i `scan` to powie. Wtedy pomiń ten krok: `flows` rozpozna pola po nazwach i po obiektach
+   sklepu, a w raporcie napisze, że działał bez mapy danych.
+2. Zainstaluj `typescript` w wersji 5 tam, gdzie jest Stonekeep. Sam PHP go nie potrzebuje.
+3. Dodaj do `stonekeep.config.json` sekcję `flows`. Na początek wystarczy `"flows": {}`.
 
 ```json
 {
   "flows": {
-    "models": { "User": "users" },
-    "modelModules": { "User": ["src/models/user.ts"] },
-    "loggers": ["logger"],
-    "http": {
-      "client": "axios",
-      "targets": {
-        "KURIER_URL": { "name": "kurier", "kind": "external_service" },
-        "CRM_URL": { "name": "crm", "kind": "own_service" }
-      }
+    "organization": "agencja-przykladowa",
+    "project": "sklep-1",
+    "targets": {
+      "KURIER_URL": { "name": "kurier", "kind": "external_service" },
+      "CRM_URL": { "name": "crm", "kind": "own_service" }
     }
   }
 }
 ```
 
-| Klucz          | Znaczenie                                                                           |
-| -------------- | ----------------------------------------------------------------------------------- |
-| `models`       | nazwa typu w kodzie → tabela lub encja w mapie danych                               |
-| `modelModules` | skąd pochodzi ten typ: plik, katalog albo nazwa modułu z importu, np. `@app/models` |
-| `loggers`      | obiekty dziennika oprócz `console`, np. `logger` lub `this.logger`                  |
-| `http`         | jeden klient HTTP i nazwy stałych z adresami; wpisuj nazwę stałej, nie adres        |
+| Klucz                     | Znaczenie                                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organization`, `project` | czyj to projekt; potrzebne, żeby zapisać decyzję. Decyzja jednego sklepu nie działa w drugim                                                                        |
+| `targets`                 | nazwa stałej lub zmiennej środowiskowej z adresem → odbiorca. Wpisuj nazwę stałej, nie adres. Rodzaje: `own_service`, `external_service`, `ai_service`, `analytics` |
+| `loggers`                 | obiekty dziennika, których Stonekeep sam nie rozpozna                                                                                                               |
+
+Bez wpisu w `targets` odbiorca ma nazwę stałej z kodu i dopisek, że właściciel nie jest opisany.
+Stonekeep nie zgaduje firmy po adresie. Wyjątkiem są znane adresy usług AI i analityki.
+
+## Przed wydaniem nowej wersji
 
 ```bash
-stonekeep flows                  # tekst po polsku
-stonekeep flows --format json
-stonekeep flows --format sarif   # dla GitHub code scanning
+stonekeep flows --base main                  # gałąź, znacznik albo skrót commita
+stonekeep flows --base ../poprzednia-wersja   # albo katalog
+stonekeep flows --base main --fail-on-new    # dla CI: kod 1, gdy jest nowa ścieżka bez decyzji
 ```
 
-Kod wyjścia:
+Wynik dzieli ścieżki na nowe, zmienione, usunięte i bez zmian:
 
-- `0`: odczytano wszystkie pliki, a konfiguracja pasuje do kodu. Pytania nie zmieniają kodu wyjścia;
-- `2`: konfiguracja jest błędna, części plików nie udało się przeanalizować albo `modelModules` nie
-  pasuje do kodu. W dwóch ostatnich przypadkach wynik jest podany, ale niepełny.
+- **nowe**: nowe pole albo nowy odbiorca tego samego pola;
+- **zmienione**: ta sama ścieżka, ale inna postać danych, np. ktoś usunął maskowanie;
+- **bez zmian**: także wtedy, gdy kod przeniesiono do innego pliku lub zmieniono nazwę funkcji.
 
-### Gdzie zainstalować `typescript`
+Każda ścieżka ma stały numer. Całą drogę jednej z nich pokazuje `stonekeep flows --pokaz <numer>`.
 
-Stonekeep szuka pakietu obok siebie, a nie w badanym projekcie. Jeśli Stonekeep jest zależnością
-projektu, wystarczy `npm install --save-dev typescript@5`. Przy `npx` podaj oba pakiety, bo npm umieszcza
-je wtedy w jednym katalogu:
+| Format            | Dla kogo                                                                   |
+| ----------------- | -------------------------------------------------------------------------- |
+| `--format text`   | programista: pliki, linie, kolejne kroki, zastrzeżenia                     |
+| `--format klient` | klient agencji: pola, odbiorcy i stan decyzji, bez plików, linii i numerów |
+| `--format json`   | narzędzia; pole `version` ma wartość `2`                                   |
+| `--format sarif`  | GitHub code scanning                                                       |
+
+Kody wyjścia:
+
+- `0`: wszystko odczytano. Same ścieżki nie zmieniają kodu wyjścia;
+- `1`: tylko z `--fail-on-new`, gdy jest nowa lub zmieniona ścieżka bez decyzji;
+- `2`: błąd konfiguracji albo części plików nie odczytano. W tym drugim przypadku wynik jest podany, ale
+  niepełny. Tak samo, gdy nie przeczytano żadnego pliku z kodem: pusta lista nic wtedy nie znaczy.
+
+## Poprawka
 
 ```bash
-npx -p @stonekeep/cli -p typescript@5 stonekeep flows
+stonekeep flows --popraw <numer>               # pokazuje różnicę, niczego nie zapisuje
+stonekeep flows --popraw <numer> --zastosuj    # zapisuje
 ```
 
-Sam `typescript` w badanym projekcie nie wystarczy, gdy Stonekeep działa z innego katalogu. Analizę
-sprawdzono z wersją 5.9.3.
+Poprawka usuwa pole z wpisu do dziennika albo z zapytania do AI, a reszta zostaje. Ukrycie ostrzeżenia
+nie jest poprawką. Przed pokazaniem różnicy Stonekeep analizuje poprawiony kod jeszcze raz. Poprawkę
+proponuje tylko wtedy, gdy znika dokładnie ta jedna ścieżka, a wszystko inne trafia tam, gdzie trafiało.
+Jeśli dziennik i kurier korzystają z tej samej funkcji, zmiana obejmie samo wywołanie dziennika.
 
-## Przykład
+Poprawki nie ma, gdy nie da się wykazać, że reszta zostanie bez zmian:
 
-```ts
-export async function wyslij(user: User) {
-  logger.info({ email: user.email });
-  await axios.post(KURIER_URL, { tel: user.phone });
-  logger.info(user);
-}
+- od wartości zależy warunek, długość albo liczba: tekst w miejscu pustej wartości mógłby je zmienić;
+- funkcja dostaje w innych miejscach coś innego;
+- wartość przeszła przez kod, którego analiza nie widzi, np. `eval` albo nieznaną funkcję;
+- w tym samym kawałku kodu jest coś więcej niż to pole.
+
+Stonekeep wymienia wtedy przeszkody i niczego nie zapisuje. Gdy poprawka zmienia funkcję wywoływaną
+w kilku miejscach, podgląd je wymienia. Po zapisaniu uruchom testy projektu: Stonekeep nie wie, czy ktoś tego pola potrzebował.
+
+## Decyzja
+
+Niektóre ścieżki są potrzebne, np. telefon dla kuriera. Taką decyzję ktoś podejmuje i za nią odpowiada:
+
+```bash
+stonekeep flows --akceptuj <numer> --wlasciciel "Anna Testowa" \
+  --uzasadnienie "Kurier dzwoni przed dostawą" --do 2027-06-30
 ```
 
-Wynik dla tego pliku i powyższej konfiguracji:
+Decyzja trafia do pliku `stonekeep-flows-decisions.json` i:
 
-> - pole `users.email` → dziennik zdarzeń (logger), `src/wysylka.ts:7` → dziennik aplikacji → Czy dziennik musi zawierać pole `users.email`, kto go czyta i jak długo jest przechowywany?
-> - pole `users.phone` → zapytanie HTTP, `src/wysylka.ts:8` → zewnętrzna firma `kurier` → Czy `kurier` ma dostawać pole `users.phone` i na jakiej umowie?
-> - pola obiektu `users` → dziennik zdarzeń (logger), `src/wysylka.ts:9` → dziennik aplikacji → Czy dziennik musi zawierać pola obiektu `users`, kto go czyta i jak długo jest przechowywany?
->   - Niepewne: przekazywany jest obiekt, a nie pojedyncze pole.
-
-Pod pytaniem mogą stać dwa rodzaje dopisków:
-
-- „Niepewne: …” mówi, czego nie da się ocenić z samego kodu: nieznana funkcja, możliwe maskowanie,
-  adres lub nazwa pola ustalane w trakcie działania, część listy, tekstu albo liczby;
-- „Wcześniej obiekt dostała funkcja `isActive`; sprawdź, czy go nie zmienia.” to słabsza uwaga.
-  Wartość widać do końca, ale obiekt trafił po drodze do zwykłego wywołania, np. `isActive(user)` albo
-  `await save(user)`. Wystarczy zajrzeć do tej jednej funkcji.
-
-Dopisku nie ma tylko wtedy, gdy funkcja jest w tym samym pliku i każde użycie parametru to samo
-sprawdzenie: porównanie, warunek, działanie na liczbach albo wstawienie do szablonu, np.
-`return u.wiek > 18 && !u.blokada`. Wystarczy, że funkcja nada części parametru inną nazwę, zwróci ją albo
-przekaże dalej, i uwaga się pojawia.
-
-Zamiana na tekst nie zawsze zachowuje treść. `JSON.stringify` i `String` pomijają zawartość `Map` i `Set`,
-więc takie miejsce nie jest zgłaszane, a obiekt z własnym `toJSON` lub `toString` jest „Niepewny”.
-
-Bez dopisku zostają tylko wartości, których każdy krok widać w kodzie. W formacie JSON oba rodzaje mają
-`certainty: "uncertain"`, a nazwy funkcji są w polu `changedBy`.
-
-Znane są funkcje języka, np. `JSON.stringify`, `Object.keys`, `String`, oraz `format` i `inspect`
-z modułu `util`. Funkcja o takiej samej nazwie z innego pliku jest traktowana jak każda nieznana.
-
-Warunki nie są ze sobą zestawiane. Jeśli jeden warunek zamienia wartość na inną, a drugi przerywa
-funkcję, analiza może pokazać drogę, którą program nigdy nie przejdzie.
+- dotyczy jednego pola, jednego odbiorcy i jednej postaci danych;
+- obowiązuje tylko w projekcie z `organization` i `project`. Skopiowana do drugiego sklepu nie działa,
+  a raport o tym informuje;
+- dotyczy pól mapy danych, dla których ją podjęto. Gdy w bazie są dwie tabele o tej samej nazwie, np.
+  `auth.users` i `app.users`, raport wymienia pola obu, a po dojściu nowej tabeli pyta ponownie;
+- wygasa w podanym dniu;
+- nie ukrywa ścieżki. Raport nadal ją pokazuje, razem z nazwiskiem właściciela i datą.
 
 ## Co jest śledzone
 
-Analiza obejmuje jedną funkcję naraz, razem z funkcjami zagnieżdżonymi w środku.
+**Skąd:** encje z mapy danych (Prisma, TypeORM, Sequelize, Drizzle), zadeklarowane typy, formularze
+i zapytania (Express, Fastify, NestJS, Next.js), w PHP `$_POST` i podobne, zamówienia i klienci WooCommerce,
+zamówienia, klienci i adresy PrestaShop.
 
-- Odczyt pola obiektu o zadeklarowanym typie: parametr, zmienna, `as User`, `this.user`, element listy
-  w `for…of` albo `users.map(…)`, wynik `await` i `then` dla `Promise<User>`.
-- Kolejna zmienna, destrukturyzacja, pole obiektu, `...spread`, napis szablonowy, argument wywołania.
+**Którędy:** zmienne, destrukturyzacja, obiekty zagnieżdżone, `...spread`, teksty, argumenty i wyniki
+funkcji, pola klas, funkcje zwrotne, import między plikami, haki `add_action` i `add_filter`, haki
+PrestaShop.
 
-Sama nazwa typu nie wystarcza, bo `User` może pochodzić z cudzej biblioteki:
+**Dokąd:**
 
-- klasa TypeORM z mapy danych i model z `@prisma/client` są rozpoznawane bez konfiguracji;
-- typ zadeklarowany na początku pliku, poza funkcją, wymaga wpisu w `models`;
-- typ importowany wymaga też wpisu w `modelModules`. Gdy dla tego typu nie ma tam żadnego wpisu,
-  polecenie kończy się błędem i podaje plik z importem;
-- klient Prisma wygenerowany we własnym katalogu wymaga wpisu w `modelModules`.
+| Miejsce   | Przykłady                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------------ |
+| dziennik  | `console`, pino, winston, logger Fastify i NestJS; `error_log`, `WC_Logger`, `PrestaShopLogger`, PSR-3 |
+| AI        | OpenAI, Anthropic, Google, LangChain, pakiet `ai`; w PHP klient OpenAI i zapytania na znane adresy AI  |
+| analityka | Segment, PostHog, Mixpanel, Google Analytics                                                           |
+| HTTP      | `fetch`, axios, got, undici; `wp_remote_*`, cURL, Guzzle                                               |
+| plik      | `fs.writeFile`, strumienie; `file_put_contents`, `fwrite`, `fputcsv`                                   |
+| baza      | zapisy ORM; `$wpdb`, metadane WordPressa, `Db::getInstance()`                                          |
 
-Ścieżki w `modelModules` podawaj od katalogu głównego projektu. Wpis lub import, który nie pasuje, daje
-ostrzeżenie i kod `2`. Inny typ o tej samej nazwie wyklucz wpisem `"!discord.js"`.
+Stonekeep odróżnia trzy rzeczy: **maskowanie** (część wartości zostaje), **skrót** (ta sama osoba daje
+zawsze ten sam skrót, więc to nadal mogą być dane osobowe) i **usunięcie** pola (wtedy ścieżki nie ma).
+O każdym polu raport mówi, skąd wiadomo, że to dane osobowe: z mapy danych, z nazwy pola czy ze znanej
+funkcji platformy.
 
-Stonekeep nie czyta aliasów z `tsconfig.json`. Przy imporcie `from '@/models/user'` wpisz tekst z importu,
-a nie ścieżkę pliku: `"modelModules": { "User": ["@/models/user"] }`. Jeśli w projekcie są oba zapisy,
-podaj oba.
+## Gdzie kończy się to, co da się ustalić
 
-## Czego analiza nie widzi
+Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w kodzie:
 
-Te miejsca są pomijane **bez ostrzeżenia**:
+- pola, funkcje, haki i moduły, których nazwa powstaje w trakcie działania, oraz `eval`;
+- dane przekazane do funkcji spoza projektu, których Stonekeep nie zna;
+- zapytania SQL wpisane w kodzie;
+- zbyt długie łańcuchy wywołań i zbyt głęboko zagnieżdżone funkcje;
+- dane w obiektach zagnieżdżonych w kolejnych obiektach, gdy droga jest zbyt długa, by ją śledzić;
+- pliki pominięte (testy, zminimalizowane biblioteki) i katalogi pominięte (`node_modules`, `vendor`,
+  `build` i podobne);
+- pliki nieodczytane: z błędem składni, zbyt duże, zbyt głęboko zagnieżdżone, wygenerowane albo takie, na
+  które zabrakło czasu;
+- dowiązania, które prowadzą poza projekt. Uruchom analizę w katalogu, do którego prowadzą;
+- pliki w językach, których ta analiza nie czyta.
 
-- wynik `Repository<User>` i innych typów ogólnych, np. `await repo.findOneBy(…)`. Pomaga adnotacja:
-  `const user: User | null = await repo.findOneBy(…)`;
-- `Pick<User, …>` i `Omit<User, …>`;
-- `new User()` i typ zwracany przez funkcję, jeśli zmienna nie ma własnej adnotacji;
-- aliasy ścieżek z `tsconfig.json` przy klasach TypeORM, dopóki nie ma ich w `modelModules`;
-- metoda klienta HTTP odłączona od obiektu, np. `const post = axios.post`;
-- wartość zwrócona z funkcji wewnątrz innej funkcji, np. `log(getEmail())`;
-- treść zapytania, którą wypełnia funkcja pomocnicza, np. `fill(body, user); axios.post(KURIER_URL, body)`;
-- wartość zapisana w zmiennej modułu albo w polu `this` i odczytana w innej funkcji;
-- zmiana treści zapytania (`body`) po utworzeniu obiektu `Request`;
-- pola zagnieżdżone, np. `user.adres.miasto`, oraz pola klasy bazowej z innego pliku;
-- podmiana funkcji języka w trakcie działania, np. `globalThis.String = …`;
-- pliki JavaScript i deklaracje `.d.ts`.
+Te miejsca są **niesprawdzone**, a nie czyste.
 
-Przejście wartości do innej funkcji albo pliku nie jest śledzone dalej.
+Gdy wartość przechodzi po drodze przez nieznaną funkcję albo przez więcej niż jeden obiekt, na końcu może to
+być już inna wartość. Taka ścieżka jest zawsze pytaniem do człowieka.
 
-Osobno, na liście nieodczytanych plików, są pliki z błędem składni, większe niż 5 MB, oznaczone
-`@generated`, zbyt głęboko zagnieżdżone i te, na które zabrakło czasu (limit to 30 sekund). Przepływy
-w nich są **nieznane**. Plik, w którym nie pada nazwa żadnego modelu, nie jest rozbierany, więc błąd
-składni w nim nie zostanie zgłoszony.
+Wtyczkę albo motyw analizuj osobno, bez kodu całego sklepu. Stonekeep zna zamówienia i klientów WooCommerce
+oraz PrestaShop z nazwy, a raport napisze, że samego sklepu nie czytał.
 
-## Jakość: co wiadomo, a czego nie
+Gdy trafia gdzieś cały obiekt i nie wiadomo, co w nim jest, np. `logger.info(req.body)`, raport pyta
+o to człowieka w części „Do sprawdzenia przez człowieka”.
 
-Analizę sprawdza 31 krótkich plików napisanych na potrzeby testów, z 17 przepływami, które trzeba
-znaleźć. Na tym zestawie znajduje wszystkie i nie zgłasza fałszywych. Test wymaga co najmniej 90%
-precyzji i 90% czułości.
+Analiza nie zestawia warunków ze sobą, więc może pokazać drogę, którą program nigdy nie pójdzie. Nie czyta
+kodu bibliotek, szablonów Blade, Twig i Smarty ani konfiguracji serwera. Nie wie też, co odbiorca robi
+z danymi dalej.
 
-To dane syntetyczne, a przypadki ułożono razem z narzędziem. Nie mówią, ile przepływów analiza znajdzie
-albo pominie w prawdziwym projekcie. Tego nie zmierzono.
+## Jakość
+
+Analizę zmierzono na trzech zestawach wymyślonych projektów. Każdy napisał osobny autor, który nie znał
+analizy, i każdy zmierzono raz, zanim ktokolwiek zajrzał do błędów. Dwa pierwsze zestawy nie osiągnęły
+celu w każdym języku. Po poprawkach trzeci, nowy zestaw dał:
+
+| Język      | Ścieżki do znalezienia | Znalezione | Fałszywe | Precyzja | Czułość |
+| ---------- | ---------------------- | ---------- | -------- | -------- | ------- |
+| TypeScript | 58                     | 57         | 1        | 0,98     | 0,98    |
+| JavaScript | 53                     | 53         | 1        | 0,98     | 1,00    |
+| PHP        | 44                     | 44         | 0        | 1,00     | 1,00    |
+
+Potem tę samą wersję zmierzono niezależnie, na czwartym zestawie (114 ścieżek, 74 miejsca bez ścieżki):
+
+| Język      | Precyzja | Czułość |
+| ---------- | -------- | ------- |
+| TypeScript | 0,80     | 0,93    |
+| JavaScript | 1,00     | 1,00    |
+| PHP        | 0,98     | 0,98    |
+| razem      | 0,91     | 0,97    |
+
+W TypeScript co piąta wskazana ścieżka była więc fałszywa.
+
+To dane syntetyczne, a etykiety czekają na zewnętrzny przegląd. Na prawdziwym kodzie jest gorzej. W kodzie
+WooCommerce 11.3.2 (3543 pliki) przeczytaliśmy wszystkie 62 ścieżki, które raport podał bez pytania
+do człowieka. Prawdziwych było 50, czyli **81%**. Spośród 12 fałszywych:
+
+- 8 dotyczyło danych, które nie są danymi osoby, np. numeru konta samego sklepu albo klucza API;
+- 4 prowadziły do miejsca, do którego wartość nie dociera.
+
+To pierwszy pomiar, sprzed poprawek. Nie mówi, ile ścieżek analiza w tym kodzie pominęła. Raport zadał też
+ponad 200 pytań do człowieka. Analiza trwała do 49 sekund, ale zajęła od 2,2 do 2,4 GB pamięci, więcej niż
+zakładane 2 GB. Analizuj więc kod sklepu i własne wtyczki, nie cały silnik.
+
+Wszystkie wyniki, także te słabsze, są
+w [`packages/core/eval/flows/README.md`](../core/eval/flows/README.md).
+
+## Wersja pierwsza
+
+Poprzednia analiza, w obrębie jednej funkcji i tylko dla TypeScript, jest dostępna jako
+`stonekeep flows --engine 1`, z dotychczasowym formatem wyniku. Klucze `models`, `modelModules` i `http`
+działają w obu wersjach. Nowa analiza zwykle ich nie potrzebuje: sama rozpoznaje encje z mapy danych
+i czyta aliasy ścieżek z `tsconfig.json`.
