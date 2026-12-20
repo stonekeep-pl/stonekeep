@@ -25,7 +25,9 @@
   says pay, debt, balance or income, so `donations.amount` leaves the map. Lines, payments and returns belong to the person
   who ordered, by the names of the keys too.
 - **A column settled with `ignore` comes back when its type lets in more**, such as an amount that became a text. The
-  map keeps the type, so a project with such decisions gets a map of version 2. Older maps ask nothing.
+  map keeps the type, so a project with such decisions gets a map of version 2. Older maps ask nothing. `scan` says so
+  once and keeps a copy for `migracja --undo`. **Do not mix this version and 0.9.0 in one team:** 0.9.0 refuses such a
+  map, and its `scan` writes one without the types; `check` notices that and says so.
 - **The telephone or IP address of a department, a warehouse or a device is now a question**, not a finding. An
   entry in an existing map stays valid.
 - **The advice no longer speaks of PESEL for a field that holds only a NIP** or a document number. Each kind

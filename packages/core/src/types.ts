@@ -175,10 +175,13 @@ export interface DataMap {
 }
 
 /**
- * How much a column can hold. `closed`: a number, a date, a flag, a key or a fixed list. `text`:
- * whatever somebody types. `any`: JSON or bytes.
+ * How much a column can hold. `closed`: a number, a date, a flag, a key or a fixed list. `short`: a text
+ * of at most 50 characters, a code rather than a sentence. `text`: whatever somebody types. `any`: JSON,
+ * XML, bytes or a list of texts. `address`: an IP or MAC address or a point on a map, which say something
+ * about a person by themselves.
  */
-export type Openness = 'closed' | 'text' | 'any';
+export const OPENNESS = ['closed', 'short', 'text', 'any', 'address'] as const;
+export type Openness = (typeof OPENNESS)[number];
 
 /** A column that a decision or a marker settled as holding nothing personal. */
 export interface SettledColumn extends Omit<FieldToCheck, 'why' | 'category'> {

@@ -228,14 +228,54 @@ describe('a settled column that can hold more than before', () => {
   const map = createDataMap(found, {}, settledTypes(settled));
   it('comes back as a question', () => {
     const kept = parseDataMap(JSON.parse(serializeDataMap(map)), 'mapa');
-    expect(kept.settled).toEqual({ 'wpisy_qx.kwota': 'closed', 'wpisy_qx.opis': 'text' });
+    expect(kept.settled).toEqual({ 'wpisy_qx.kwota': 'closed', 'wpisy_qx.opis': 'short' });
     for (const [columns, back] of [
-      ['kwota numeric(10,2), opis text', []],
-      ['kwota text, opis text', ['wpisy_qx.kwota']],
+      ['kwota numeric(10,2), opis varchar(30)', []],
+      ['kwota text, opis varchar(20)', ['wpisy_qx.kwota']],
       ['kwota int, opis jsonb', ['wpisy_qx.opis']],
       ['kwota bytea, opis int', ['wpisy_qx.kwota']],
     ] as const)
       expect(reopened(kept, judged(columns).settled).map((f) => f.id)).toEqual(back);
+  });
+  it('comes back for every type that lets in more, or that is an address or a place', () => {
+    const again = (from: string, to: string): boolean => {
+      const { found: f, settled: s } = judged(`kwota ${from}, opis int`);
+      return reopened(
+        createDataMap(f, {}, settledTypes(s)),
+        judged(`kwota ${to}, opis int`).settled,
+      ).some((x) => x.id === 'wpisy_qx.kwota');
+    };
+    for (const to of [
+      'text',
+      'citext',
+      'json',
+      'jsonb',
+      'bytea',
+      'hstore',
+      'xml',
+      'inet',
+      'cidr',
+      'macaddr',
+      'point',
+      'tsvector',
+      'text[]',
+      'varchar(255)',
+    ])
+      expect(again('numeric(10,2)', to), to).toBe(true);
+    for (const to of ['text', 'varchar(255)', 'text[]'])
+      expect(again('varchar(10)', to), to).toBe(true);
+    for (const [from, to] of [
+      ['numeric(10,2)', 'numeric(12,4)'],
+      ['int', 'bigint'],
+      ['int', 'int[]'],
+      ['varchar(10)', 'varchar(20)'],
+      ['text', 'varchar(20)'],
+      ['text', 'int'],
+      ['inet', 'inet'],
+      ['jsonb', 'text'],
+      ['date', 'timestamp'],
+    ] as const)
+      expect(again(from, to), `${from} -> ${to}`).toBe(false);
   });
   it('asks nothing where the map is older, and leaves such a map as it was', () => {
     const old = createDataMap([]);

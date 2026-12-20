@@ -63,6 +63,29 @@ it('states the record of a person once for the table, and says that it is data',
   );
 });
 
+it('never offers to ignore what is a question with a reason', async () => {
+  write(
+    'a.sql',
+    'CREATE TABLE dostawcy (id int, email text, nip text, osoba_kontaktowa text, nazwa_firmy text, uwagi text);\n',
+  );
+  const { out } = await run('scan', '--lang', 'pl');
+  const ignoring = out.split('\n').filter((l) => l.includes('"ignore": true'));
+  expect(ignoring).toHaveLength(1);
+  // only the names that nobody knows, and with a place for the reason
+  expect(ignoring[0]).toContain('nazwa_firmy');
+  expect(ignoring[0]).toContain('"note": ');
+  for (const name of ['nip', 'osoba_kontaktowa', 'uwagi']) expect(ignoring[0]).not.toContain(name);
+  expect(out).toMatch(/"dostawcy\.nip": \{ "category": "government_id" \}/);
+  expect(out).toMatch(/"dostawcy\.uwagi": \{ "category": "other" \}/);
+  // and what is offered is a configuration that the program takes
+  const offered = [...out.matchAll(/^ {4}.*?(".+?": \{ .+ \})$/gm)].map((m) => m[1]);
+  write('stonekeep.config.json', `{ "overrides": { ${offered.join(', ')} } }`);
+  const settled = await run('scan', '--json');
+  expect(settled.code).toBe(0);
+  expect((JSON.parse(settled.out) as { toCheck: object[] }).toCheck).toEqual([]);
+  rmSync(join(dir, 'stonekeep.config.json'));
+});
+
 it('asks again about a settled amount that became a text: check, scan and pr', async () => {
   write(
     'stonekeep.config.json',

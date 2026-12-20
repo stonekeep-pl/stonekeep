@@ -29,14 +29,19 @@ const FLAG = set(
     'usuniete archived archiwalny archiwalna visible hidden widoczny widoczna published opublikowany ' +
     'opublikowana locked default domyslny domyslna synced exported imported draft is czy flag flaga',
 );
+/** How much of something, for goods and for a record alike. */
+const COUNTED = set(
+  'qty quantity ilosc vat tax rate stawka podatek rabat discount cents grosze net gross netto brutto min max',
+);
+/** Of which kind, for goods and for a record alike. */
+const SORTS = set(
+  'type typ rodzaj category kategoria status stan currency waluta size rozmiar color kolor model',
+);
 /** What only goods have, and how a list of goods or codes calls its entries. */
 const SOLD = set(
   'price prices cena ceny sku ean isbn stock magazyn magazynowy mag jednostka jm unit',
 );
-const GOODS = set(
-  'qty quantity ilosc producent producer manufacturer brand marka vat tax rate stawka podatek rabat ' +
-    'discount weight waga',
-);
+const GOODS = set('producent producer manufacturer brand marka weight waga');
 /** What somebody ordered, asked for or gave back belongs to that person, whatever its columns are. */
 const ORDERED = set(
   'order orders zamowienie zamowienia zamowien zlecenie zlecenia zlecen request requests wniosek wniosku ' +
@@ -46,10 +51,7 @@ const ORDERED = set(
     'rezerwacja rezerwacje rezerwacji purchase purchases zakup zakupy zakupu sale sales sprzedaz umowa ' +
     'umowy contract contracts',
 );
-const LABEL = set(
-  'name nazwa title tytul code kod symbol skrot label slug type typ rodzaj category kategoria status stan ' +
-    'currency waluta cents grosze net gross netto brutto min max size rozmiar color kolor model',
-);
+const LABEL = set('name nazwa title tytul code kod symbol skrot label slug');
 
 const split = (name: string): string[] =>
   normalizeName(name)
@@ -91,16 +93,7 @@ export function keepsOrder(f: SchemaField, ofPerson = false): boolean {
 
 /** How much or how many, for a number. A weight or a height is left out: of a person it is about health. */
 const MEASURE = set(
-  'kwota kwoty amount total sum suma razem wartosc value cena ceny price koszt koszty cost costs oplata fee ' +
-    'netto brutto net gross vat tax podatek rabat discount stawka rate kurs procent percent pct proc udzial ' +
-    'zaliczka zadatek deposit doplata subtotal zaplacono paid ilosc qty quantity liczba count licznik counter ' +
-    'sztuk szt items pozycji litry litrow liters km przebieg mileage distance dystans metraz powierzchnia area ' +
-    'm2 pojemnosc capacity dlugosc length szerokosc width pietro floor czas trwania duration minuty minutes ' +
-    'godziny godzin hours dni days rok year miesiac month tydzien week kwartal quarter okres period semestr ' +
-    'sezon season kolejnosc pozycja position rzad row sektor sector miejsce seat max min limit zl pln eur usd ' +
-    'gr cents grosze jednostkowa unit per za kg szt start stop od do from to poczatkowy koncowy ' +
-    'poczatkowe koncowe l ml g mm cm mb bytes bajty masa gramatura porcji porcje opak opakowan zebrano uzyto ' +
-    'widzow headcount robocizny czesci materialow mat pln laczna laczny srednia godz osobogodziny',
+  'kwota kwoty amount total sum suma razem wartosc value cena ceny price koszt koszty cost costs oplata fee kurs procent percent pct proc udzial zaliczka zadatek deposit doplata subtotal zaplacono paid liczba count licznik counter sztuk szt items pozycji litry litrow liters km przebieg mileage distance dystans metraz powierzchnia area m2 pojemnosc capacity dlugosc length szerokosc width pietro floor czas trwania duration minuty minutes godziny godzin hours dni days rok year miesiac month tydzien week kwartal quarter okres period semestr sezon season kolejnosc pozycja position rzad row sektor sector miejsce seat limit zl pln eur usd gr jednostkowa unit per za kg start stop od do from to poczatkowy koncowy poczatkowe koncowe l ml g mm cm mb bytes bajty masa gramatura porcji porcje opak opakowan zebrano uzyto widzow headcount robocizny czesci materialow mat laczna laczny srednia godz osobogodziny',
 );
 /** Of a row that is a person this may be pay or a debt. */
 const SUM = set('kwota kwoty amount total sum suma razem wartosc value');
@@ -114,9 +107,7 @@ const PAID = set(
 const HERS = set('budzet budget');
 /** Which of a short list, for a short text. */
 const KIND = set(
-  'status stan state typ type rodzaj kind kategoria category waluta currency jednostka unit jm priorytet ' +
-    'priority poziom level klasa class tryb mode zrodlo source kanal channel kolor color rozmiar size marka ' +
-    'brand model wersja version kolejka queue etap stage faza phase sektor sector',
+  'state kind jednostka unit jm priorytet priority poziom level klasa class tryb mode zrodlo source kanal channel marka brand wersja version kolejka queue etap stage faza phase sektor sector',
 );
 /** Ordinary words for a moment that the vocabulary would take for something about a life. */
 const MOMENT = set('declared zgloszenia sesji');
@@ -169,13 +160,17 @@ export function completesRecord(
   if (type === 'number' && words.some((w) => HERS.has(w) || (table.ofPerson && SUM.has(w))))
     return false;
   if (type === 'number')
-    return words.length > 0 && left(MEASURE).length < words.length && ordinary(left(MEASURE));
+    return (
+      words.length > 0 &&
+      left(MEASURE, COUNTED).length < words.length &&
+      ordinary(left(MEASURE, COUNTED))
+    );
   if (type === 'boolean') return left(FLAG, PAID, set('is has czy ma')).length === 0;
   if (type !== 'string') return false;
   // a text of any length can hold a sentence
   const short = /\(\s*(\d+)/.exec(f.rawType ?? '');
   const limited = /enum/i.test(f.rawType ?? '') || (short !== null && Number(short[1]) <= 50);
-  return limited && left(KIND).length < words.length && ordinary(left(KIND));
+  return limited && left(KIND, SORTS).length < words.length && ordinary(left(KIND, SORTS));
 }
 
 /** `kategoria_id` and `kategorie`: one word in another form. */
@@ -267,7 +262,8 @@ export function listsOfThings(
   const out = new Set<TableShape>();
   const likely = tables.filter(({ shape, open }) => {
     if (shape.about || open.length === 0) return false;
-    if (!open.map(wordsOf).every((w) => within(w, SOLD, GOODS, LABEL))) return false;
+    if (!open.map(wordsOf).every((w) => within(w, SOLD, GOODS, LABEL, COUNTED, SORTS)))
+      return false;
     const named = [
       ...shape.name,
       ...shape.keys.flatMap((k) => [...k.stem, ...(k.to?.split(',') ?? [])]),

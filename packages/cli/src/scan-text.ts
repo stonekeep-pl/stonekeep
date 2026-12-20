@@ -54,10 +54,38 @@ const GROUPED = 3;
 /** More tables than this are only counted. */
 const TABLES = 12;
 
-const decision = (table: string, columns: readonly string[]): string =>
+const decision = (table: string, columns: readonly string[], what: string): string =>
   columns.length === 1
-    ? `"${printable(`${table}.${columns[0] ?? ''}`)}": { "ignore": true }`
-    : `"${printable(table)}.{${columns.map(printable).join(',')}}": { "ignore": true }`;
+    ? `"${printable(`${table}.${columns[0] ?? ''}`)}": { ${what} }`
+    : `"${printable(table)}.{${columns.map(printable).join(',')}}": { ${what} }`;
+const ignoring = (t: ScanTexts): string => `"ignore": true, "note": "${t.noteHere}"`;
+
+/**
+ * The lines to copy. A question with a reason (a tax number, a contact person, a free text) is offered as
+ * personal data and never as something to ignore: a line that is pasted unread would hide it.
+ */
+function twoWays(table: string, all: readonly FieldToCheck[], t: ScanTexts): string {
+  const unknown = all.filter((f) => f.why === 'unrecognised' && f.category === undefined);
+  const byCategory = new Map<string, string[]>();
+  for (const f of all)
+    if (!unknown.includes(f) && f.why !== 'retyped') {
+      const category = f.category ?? 'other';
+      byCategory.set(category, [...(byCategory.get(category) ?? []), f.field]);
+    }
+  const personal = [...byCategory].map(
+    ([category, columns]) =>
+      `    ${t.asPersonal} ${decision(table, columns, `"category": "${category}"`)}\n`,
+  );
+  const harmless =
+    unknown.length > 0
+      ? `    ${t.oneDecision} ${decision(
+          table,
+          unknown.map((f) => f.field),
+          ignoring(t),
+        )}\n`
+      : '';
+  return personal.join('') + harmless;
+}
 
 /** `auth.users` of `auth.users.email`. */
 const tableOf = (f: FieldToCheck): string =>
@@ -99,10 +127,7 @@ function questions(all: readonly FieldToCheck[], lang: Lang): string {
     `  ${printable(tableOf(first))}  ${at(first.location)}  ${t.questions(all.length)}\n` +
     order.map(row).join('') +
     (all.length > SHOWN ? `  ${t.more(all.length - SHOWN)}\n` : '') +
-    `    ${t.oneDecision} ${decision(
-      tableOf(first),
-      shown.map((f) => f.field),
-    )}\n`
+    twoWays(tableOf(first), shown, t)
   );
 }
 
@@ -161,7 +186,7 @@ export function openLines(
         .slice(0, TABLES)
         .map(
           ({ table, columns, location }) =>
-            `  ${printable(table)}  ${at(location)}  ${decision(table, columns)}\n`,
+            `  ${printable(table)}  ${at(location)}  ${decision(table, columns, ignoring(t))}\n`,
         )
         .join('') +
       (notAssessed.length > TABLES ? `${t.moreTables(notAssessed.length - TABLES)}\n` : '') +
