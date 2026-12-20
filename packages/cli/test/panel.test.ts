@@ -108,6 +108,12 @@ describe('panel plik', () => {
     expect(existsSync(at('do-panelu.json'))).toBe(false);
   });
 
+  it('a long text does not stop the search for the person', async () => {
+    const long = `nr${' '.repeat(300_000)}`;
+    change('sprawa/ocena.json', (o: Record<string, unknown>) => (o['uwaga'] = long));
+    expect((await run(...CASE)).code).toBe(0);
+  }, 10_000);
+
   it('looks at the names of entries too', async () => {
     change('sprawa/ocena.json', (o: Record<string, unknown>) => (o['klient 1'] = {}));
     expect((await run(...CASE)).err).toContain('ocena.json: są tu dane osoby');
@@ -230,6 +236,18 @@ describe('panel odpowiedzi', () => {
   it('a missing answer stays open', async () => {
     const r = await answer((a) => (a.answers = a.answers.slice(0, 1)));
     expect([r.code, r.out.match(/brak odpowiedzi/g)?.length]).toEqual([1, 3]);
+  });
+
+  it('an item that is only shown needs no answer', async () => {
+    const file = 'wydanie/szczegoly-techniczne.json';
+    change(file, (d: { entries: { decision: string }[] }) => {
+      for (const e of d.entries) e.decision = 'show';
+    });
+    const r = await answer((a) => {
+      a.answers = [];
+      a.inReplyTo.sha256 = sha(read(file));
+    });
+    expect([r.code, r.out.includes('brak odpowiedzi')]).toEqual([0, false]);
   });
 
   it('"nie ustalono" stays open', async () => {

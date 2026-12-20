@@ -87,7 +87,7 @@ const HASH = /^(?=.*[a-f])[0-9a-f]{16,64}$|^[0-9a-f]{64}$|^plan\d+-[\w-]+$/;
 const knownValue = (value: string): RegExp =>
   /^\d{1,8}$/.test(value)
     ? new RegExp(
-        `^${value}$|(?:[=#]|(?<!\\p{L})(?:klien|osob|numer|nr|id)\\p{L}*\\.?\\s*:?)\\s*${value}(?![\\p{L}\\d])`,
+        `^${value}$|(?:[=#]\\s*|(?<!\\p{L})(?:klien|osob|numer|nr|id)\\p{L}*\\.?\\s*(?::\\s*)?)${value}(?![\\p{L}\\d])`,
         'iu',
       )
     : new RegExp(
@@ -397,7 +397,9 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
       refuse('W odpowiedzi jest nieznane ustawienie pola.');
     fields[entry.fieldId] = policy;
   }
-  for (const x of open.values()) lines.push(`  [brak odpowiedzi] ${x.no} ${x.fieldId}`);
+  // An item that is only shown needs no decision of anybody.
+  const unanswered = [...open.values()].filter((x) => x.decision !== 'show');
+  for (const x of unanswered) lines.push(`  [brak odpowiedzi] ${x.no} ${x.fieldId}`);
 
   const policyName = flags.policy ?? POLICY_FILENAME;
   const policyPath = resolve(io.cwd, policyName);
@@ -425,7 +427,7 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
           : `Do zapisania w ${policyName}: ${names.join(', ')}. Niczego nie zapisano: dodaj --apply.\n`) +
       'Suma dowodzi, że pliku nie zmieniono. Nie dowodzi, kto go przygotował: plik z panelu nie ma podpisu.\n',
   );
-  return stopped + open.size > 0 ? 1 : 0;
+  return stopped + unanswered.length > 0 ? 1 : 0;
 }
 
 export function runPanelCommand(args: readonly string[], io: Io): number {
