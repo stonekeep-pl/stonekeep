@@ -110,6 +110,9 @@
 - **A table the search did not reach in time is named for that**, before any other reason, and nothing else is asked
   about it. No ready line is offered any more that would end the search of a column the program can read. An empty
   table of another schema, such as the template of `pg_partman`, holds nothing open.
+- **`connection.searchTimeoutMs` is one limit for the whole search of one run.** Every part of the search used to start
+  its own, and reading the rows that were found had none, so a run could take several times as long as the config says.
+  On a large database more tables may be named as not reached; give the search more time there.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.

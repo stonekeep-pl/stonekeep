@@ -13,6 +13,7 @@ import type { PiiColumn } from './pii.js';
 import { personKeys } from './key-names.js';
 import { isOwner } from './graph.js';
 import type { RowId, RowIds } from './row-plan.js';
+import { inTime, limited } from './short-reads.js';
 import { asText, q, qt } from './sql.js';
 
 const MAIL = /(?:^|_)(?:e_?)?mail(?:e|s)?$/;
@@ -128,6 +129,11 @@ export interface HerValues {
   left: { table: string; column: string; more: number }[];
   /** Values in her rows that several other people have too: the shop's own. Not looked for. */
   shared: { table: string; column: string; values: number }[];
+  /**
+   * The time ended before it was known what points at her alone. `pattern` then holds the e-mail, phones and
+   * numbers of her own row, unchecked: no table is searched with it, but a row that stays is still watched.
+   */
+  late: boolean;
 }
 
 /** A whole value that is an e-mail, or a phone: nine digits or more, with a prefix and the usual signs. */
@@ -252,15 +258,19 @@ async function valuesOfHerRows(
   return { patterns, left, shared };
 }
 
-/** What points at her alone: values of her own row, and of rows that are certainly hers. */
+/**
+ * What points at her alone: values of her own row, and of rows that are certainly hers. Her own row is found
+ * by its key; everything after that reads whole tables and has to be done by `end`.
+ */
 export async function herPattern(
-  client: pg.Client,
+  connection: pg.Client,
   catalog: Catalog,
   config: ConnectorConfig,
   subject: string,
   pii: ReadonlyMap<string, readonly PiiColumn[]>,
+  end: number,
   /** Her rows in the tables of the plan. */
-  mine?: { ids: RowIds; own: ReadonlyMap<string, ReadonlySet<RowId>> },
+  mine: { ids: RowIds; own: ReadonlyMap<string, ReadonlySet<RowId>> },
 ): Promise<HerValues> {
   const { table, key } = config.subject;
   const at = qt(catalog.schema, table);
@@ -274,48 +284,55 @@ export async function herPattern(
       return NUMBER_RULE.test(rule) ? [{ name, kind: 'number' }] : [];
     },
   );
-  const patterns = new Map<string, string>();
+  // Compared as it is looked for: two spellings of one phone are one phone.
+  const same = (kind: 'mail' | 'phone' | 'number', x: string): string =>
+    kind === 'phone'
+      ? `right(regexp_replace(${asText(x)}, '\\D', '', 'g'), 9)`
+      : kind === 'number'
+        ? `lower(regexp_replace(${asText(x)}, '[ .()/-]', '', 'g'))`
+        : `lower(btrim(${asText(x)}))`;
+  const row: { name: string; kind: 'mail' | 'phone' | 'number'; v: string; s: string }[] = [];
   for (const { name, kind } of look) {
-    // Compared as it is looked for: two spellings of one phone are one phone.
-    const same = (alias: string): string =>
-      kind === 'phone'
-        ? `right(regexp_replace(${asText(`${alias}.${q(name)}`)}, '\\D', '', 'g'), 9)`
-        : kind === 'number'
-          ? `lower(regexp_replace(${asText(`${alias}.${q(name)}`)}, '[ .()/-]', '', 'g'))`
-          : `lower(btrim(${asText(`${alias}.${q(name)}`)}))`;
-    const r = await client.query<{ v: string | null; s: string | null }>(
-      `SELECT DISTINCT p.${q(name)}::text AS v, ${same('p')} AS s FROM ${at} p WHERE p.${q(key)} = $1`,
+    const r = await connection.query<{ v: string | null; s: string | null }>(
+      `SELECT DISTINCT p.${q(name)}::text AS v, ${same(kind, `p.${q(name)}`)} AS s FROM ${at} p WHERE p.${q(key)} = $1`,
       [subject],
     );
-    for (const { v, s } of r.rows) {
-      const pattern = v === null || s === null ? undefined : patternOf(kind, v);
-      if (v === null || s === null || pattern === undefined) continue;
+    for (const { v, s } of r.rows)
+      if (v !== null && s !== null && patternOf(kind, v) !== undefined)
+        row.push({ name, kind, v, s });
+  }
+  const keys = await herKeys(connection, catalog, config, subject);
+  const all = new Map<string, string>();
+  const add = (kind: 'mail' | 'phone' | 'number' | 'text', v: string, to = all): void => {
+    const pattern = patternOf(kind, v);
+    if (pattern !== undefined) to.set(pattern, likeOf(kind, v));
+  };
+  const hers = (patterns: ReadonlyMap<string, string>): Hers | undefined =>
+    patterns.size > 0
+      ? { pattern: [...patterns.keys()].join('|'), like: [...new Set(patterns.values())] }
+      : undefined;
+  const client = limited(connection, end, config.connection.statementTimeoutMs);
+  const alone = await inTime(async () => {
+    const patterns = new Map<string, string>();
+    for (const { name, kind, v, s } of row) {
       // Somebody else has it too: then it points at nobody. One such row is enough.
       const is =
         kind === 'mail'
-          ? `${same('o')} = $2::text`
-          : `CASE WHEN lower(${asText(`o.${q(name)}`)}) LIKE $3::text THEN ${same('o')} = $2::text ELSE false END`;
+          ? `${same(kind, `o.${q(name)}`)} = $2::text`
+          : `CASE WHEN lower(${asText(`o.${q(name)}`)}) LIKE $3::text THEN ${same(kind, `o.${q(name)}`)} = $2::text ELSE false END`;
       const other = await client.query(
         `SELECT 1 FROM ${at} o WHERE ${is} AND o.${q(key)} IS DISTINCT FROM $1 LIMIT 1`,
         [subject, s, ...(kind === 'mail' ? [] : [likeOf(kind, s)])],
       );
-      if (other.rowCount === 0) patterns.set(pattern, likeOf(kind, v));
+      if (other.rowCount === 0) add(kind, v, patterns);
     }
-  }
-  for (const k of await herKeys(client, catalog, config, subject)) {
-    const pattern = patternOf('text', k.value);
-    if (pattern !== undefined) patterns.set(pattern, likeOf('text', k.value));
-  }
-  const more = mine
-    ? await valuesOfHerRows(client, catalog, config, mine.ids, mine.own, subject)
-    : { patterns: new Map<string, string>(), left: [], shared: [] };
-  for (const [pattern, like] of more.patterns) patterns.set(pattern, like);
-  return {
-    pattern:
-      patterns.size > 0
-        ? { pattern: [...patterns.keys()].join('|'), like: [...new Set(patterns.values())] }
-        : undefined,
-    left: more.left,
-    shared: more.shared,
-  };
+    for (const k of keys) add('text', k.value, patterns);
+    const more = await valuesOfHerRows(client, catalog, config, mine.ids, mine.own, subject);
+    for (const [pattern, like] of more.patterns) patterns.set(pattern, like);
+    return { pattern: hers(patterns), left: more.left, shared: more.shared, late: false };
+  });
+  if (alone !== undefined) return alone;
+  for (const { kind, v } of row) add(kind, v);
+  for (const k of keys) add('text', k.value);
+  return { pattern: hers(all), left: [], shared: [], late: true };
 }

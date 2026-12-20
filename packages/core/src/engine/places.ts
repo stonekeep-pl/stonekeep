@@ -14,6 +14,7 @@ import { andBelow, holdsPeople, rowsOfOthers } from './others.js';
 import { recordKind } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import { RowIds, type RowId } from './row-plan.js';
+import { inTime, limited } from './short-reads.js';
 import { asText, q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import { noGuesses, type Guesses } from './unnamed.js';
@@ -95,8 +96,10 @@ async function rowsOfAnother(
   return out;
 }
 
+const nowhere = (): Places => ({ open: [], hers: [], notFound: [], judged: [] });
+
 export async function lookInPlaces(
-  client: pg.Client,
+  connection: pg.Client,
   catalog: Catalog,
   config: ConnectorConfig,
   uncovered: readonly UncoveredTable[],
@@ -108,10 +111,13 @@ export async function lookInPlaces(
   guesses: Guesses = noGuesses,
   /** Only these tables, and nothing is said about the others. */
   limitedTo?: ReadonlySet<string>,
+  /** The moment the whole search of this run ends. */
+  end: number = Date.now() + config.connection.searchTimeoutMs,
 ): Promise<Places> {
+  const client = limited(connection, end, config.connection.statementTimeoutMs);
   const { schema } = catalog;
   const { table: person, key } = config.subject;
-  const out: Places = { open: [], hers: [], notFound: [], judged: [] };
+  const out = nowhere();
   const isPlace = (u: UncoveredTable): boolean =>
     u.reason === 'looks_linked' || u.reason === 'not_linked';
   const guessed = new Map(guesses.found.map((g) => [g.table, g]));
@@ -142,8 +148,11 @@ export async function lookInPlaces(
   const places = listed.filter((u) => isPlace(u) && limitedTo?.has(u.table) !== false);
   if (places.length === 0)
     return { ...out, open: listed.filter((u) => limitedTo?.has(u.table) !== false) };
-  const wide = await widen(client, catalog, config);
-  const ids = await RowIds.read(client, wide);
+  /** Rows of hers may be there, or not: nobody knows. Said once for each table. */
+  const outOfTime = (table: string): void => {
+    if (![...listed, ...out.open].some((u) => u.table === table && u.why === 'time'))
+      out.open.push({ table, reason: 'not_searched', why: 'time' });
+  };
   const isText = (table: string, column: string): boolean => {
     const info = catalog.tables.get(table)?.columns.find((c) => c.name === column);
     return info !== undefined && valueKind(info) === 'text';
@@ -153,29 +162,38 @@ export async function lookInPlaces(
       .filter((p) => p.table === table && p.rule === rule && isText(table, p.column))
       .map((p) => p.column);
 
-  const known = await herKeys(client, catalog, config, subject);
-
   const values: { kind: Kind; value: string }[] = [];
-  for (const kind of ['email', 'phone'] as const)
-    for (const column of of(person, kind)) {
-      const r = await client.query<{ v: string | null; n: string }>(
-        `SELECT DISTINCT ${SAME[kind](asText(`p.${q(column)}`))} AS v,
+  const begun = await inTime(async () => {
+    const wide = await widen(client, catalog, config);
+    const [ids, known] = [
+      await RowIds.read(client, wide),
+      await herKeys(client, catalog, config, subject),
+    ];
+    for (const kind of ['email', 'phone'] as const)
+      for (const column of of(person, kind)) {
+        const r = await client.query<{ v: string | null; n: string }>(
+          `SELECT DISTINCT ${SAME[kind](asText(`p.${q(column)}`))} AS v,
                 (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](asText(`o.${q(column)}`))} = ${SAME[kind](asText(`p.${q(column)}`))} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
            FROM ${qt(schema, person)} p WHERE p.${q(key)} = $1`,
-        [subject],
-      );
-      for (const { v, n } of r.rows)
-        // A value of two people says nothing about whose a row is.
-        if (v !== null && v.length >= 5 && n === '0') values.push({ kind, value: v });
-        else if (v !== null && v !== '') values.push({ kind, value: '' });
-    }
+          [subject],
+        );
+        for (const { v, n } of r.rows)
+          // A value of two people says nothing about whose a row is.
+          if (v !== null && v.length >= 5 && n === '0') values.push({ kind, value: v });
+          else if (v !== null && v !== '') values.push({ kind, value: '' });
+      }
+    return { wide, ids, known };
+  });
+  if (begun === undefined) {
+    for (const u of listed)
+      if (places.includes(u)) outOfTime(u.table);
+      else if (limitedTo?.has(u.table) !== false) out.open.push(u);
+    return out;
+  }
+  const { wide, ids, known } = begun;
 
-  for (const place of listed) {
-    if (limitedTo?.has(place.table) === false) continue;
-    if (!places.includes(place)) {
-      out.open.push(place);
-      continue;
-    }
+  /** Everything that is said about one table. Out of time on the way, none of it counts. */
+  const lookAt = async (place: UncoveredTable, out: Places): Promise<void> => {
     const { table } = place;
     const planned = own.get(table);
     const keys = (catalog.tables.get(table)?.columns ?? [])
@@ -193,7 +211,7 @@ export async function lookInPlaces(
     // A number of several kinds of things that leads elsewhere than to a person: nothing to compare.
     if (place.kinds !== undefined && place.columns?.some((c) => keys.includes(c)) !== true) {
       out.open.push(place);
-      continue;
+      return;
     }
     const look: { column: string; kind: Kind }[] = [
       ...keys.map((column) => ({ column, kind: 'key' as const })),
@@ -216,14 +234,14 @@ export async function lookInPlaces(
       (blind.length === 0 || personKeys(catalog, person, table).length > 0) &&
       look.length === 0
     )
-      continue;
+      return;
     // A shared value cannot be looked for: nobody could say whose the rows are.
     if (
       look.length === 0 ||
       look.some(({ kind }) => values.some((v) => v.kind === kind && v.value === ''))
     ) {
       out.open.push(place);
-      continue;
+      return;
     }
     const found: { column: string; rows: RowId[] }[] = [];
     /** Columns where a longer text, or another value of hers, says more than the address alone. */
@@ -258,14 +276,14 @@ export async function lookInPlaces(
       const rows = [...hits].filter((k) => planned?.has(k) !== true);
       if (rows.length > 0) found.push({ column, rows });
     }
-    if (planned && found.length === 0 && personKeys(catalog, person, table).length > 0) continue;
+    if (planned && found.length === 0 && personKeys(catalog, person, table).length > 0) return;
     if (found.length === 0 && blind.length > 0) {
       out.open.push({ ...place, columns: blind });
-      continue;
+      return;
     }
     if (found.length === 0) {
       if (!planned) out.notFound.push({ table, columns: look.map((l) => l.column) });
-      continue;
+      return;
     }
     const mine = new Set<RowId>();
     // Her number, but perhaps not her: "hers" would be said about the rows of somebody else too.
@@ -383,6 +401,23 @@ export async function lookInPlaces(
         ...(below.length > 0 ? { below } : {}),
       });
     }
+  };
+  for (const place of listed) {
+    if (limitedTo?.has(place.table) === false) continue;
+    if (!places.includes(place)) {
+      out.open.push(place);
+      continue;
+    }
+    const here = nowhere();
+    const done = await inTime(async () => {
+      await lookAt(place, here);
+      return here;
+    });
+    if (done === undefined) outOfTime(place.table);
+    out.open.push(...(done?.open ?? []));
+    out.hers.push(...(done?.hers ?? []));
+    out.notFound.push(...(done?.notFound ?? []));
+    out.judged.push(...(done?.judged ?? []));
   }
   return out;
 }
