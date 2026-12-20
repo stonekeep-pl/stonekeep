@@ -112,44 +112,38 @@ export function lowerTypeScript(options: TsFrontOptions): {
   warnings: FlowConfigWarning[];
 } {
   const { ts, files } = options;
+  const syntaxErrors: string[] = [];
+  const tooDeep: string[] = [];
   const sources = new Map<string, ts.SourceFile>();
   for (const { file, text } of files) {
     options.tick();
-    sources.set(file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+    // the parser calls itself for each level: one file must not take the others with it
+    const source = unlessTooDeep(() =>
+      ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true),
+    );
+    if (source) sources.set(file, source);
+    else tooDeep.push(file);
   }
-  const program = ts.createProgram({
-    rootNames: [...sources.keys()],
-    options: {
-      noLib: true,
-      noResolve: true,
-      allowJs: true,
-      types: [],
-      target: ts.ScriptTarget.Latest,
-      moduleDetection: ts.ModuleDetectionKind.Force,
-      jsx: ts.JsxEmit.Preserve,
-    },
-    host: {
-      getSourceFile: (name) => sources.get(name),
-      getDefaultLibFileName: () => '',
-      writeFile: () => undefined,
-      getCurrentDirectory: () => '',
-      getCanonicalFileName: (name) => name,
-      useCaseSensitiveFileNames: () => true,
-      getNewLine: () => '\n',
-      fileExists: (name) => sources.has(name),
-      readFile: () => undefined,
-    },
-  });
-  const checker = program.getTypeChecker();
-  const syntaxErrors: string[] = [];
-  const tooDeep: string[] = [];
+  let checked = unlessTooDeep(() => check(ts, sources));
+  while (!checked) {
+    // a later stage gave up and does not say where: leave the deepest file out and try again
+    const worst = deepest(ts, sources);
+    sources.delete(worst);
+    tooDeep.push(worst);
+    checked = unlessTooDeep(() => check(ts, sources));
+  }
+  const { checker, faulty } = checked;
+  syntaxErrors.push(...faulty);
   const good = new Map<string, FileInfo>();
-  for (const [file, source] of sources) {
-    if (program.getSyntacticDiagnostics(source).length > 0) syntaxErrors.push(file);
-    else good.set(file, { file, source, exports: new Map(), stars: [], imports: new Map() });
-  }
+  for (const [file, source] of sources)
+    if (!faulty.has(file))
+      good.set(file, { file, source, exports: new Map(), stars: [], imports: new Map() });
   const resolver = new ImportResolver(options);
-  for (const info of good.values()) collectImports(ts, info, resolver);
+  for (const info of [...good.values()])
+    if (!unlessTooDeep(() => (collectImports(ts, info, resolver), true))) {
+      good.delete(info.file);
+      tooDeep.push(info.file);
+    }
   const modules = new ModelModules(options);
   const lowered = new Map<string, FileLowering>();
   for (const info of inOrder(good)) {
@@ -184,6 +178,67 @@ export function lowerTypeScript(options: TsFrontOptions): {
     }
   }
   return { syntaxErrors, tooDeep, warnings: modules.warnings() };
+}
+
+/** `undefined` when the code is nested too deeply for the stack. */
+function unlessTooDeep<T>(run: () => T): T | undefined {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof RangeError) return undefined;
+    throw error;
+  }
+}
+
+function check(
+  ts: TypeScript,
+  sources: ReadonlyMap<string, ts.SourceFile>,
+): { checker: ts.TypeChecker; faulty: Set<string> } {
+  const program = ts.createProgram({
+    rootNames: [...sources.keys()],
+    options: {
+      noLib: true,
+      noResolve: true,
+      allowJs: true,
+      types: [],
+      target: ts.ScriptTarget.Latest,
+      moduleDetection: ts.ModuleDetectionKind.Force,
+      jsx: ts.JsxEmit.Preserve,
+    },
+    host: {
+      getSourceFile: (name) => sources.get(name),
+      getDefaultLibFileName: () => '',
+      writeFile: () => undefined,
+      getCurrentDirectory: () => '',
+      getCanonicalFileName: (name) => name,
+      useCaseSensitiveFileNames: () => true,
+      getNewLine: () => '\n',
+      fileExists: (name) => sources.has(name),
+      readFile: () => undefined,
+    },
+  });
+  const checker = program.getTypeChecker();
+  const faulty = new Set<string>();
+  for (const [file, source] of sources)
+    if (program.getSyntacticDiagnostics(source).length > 0) faulty.add(file);
+  return { checker, faulty };
+}
+
+/** The file with the deepest tree. Walks with its own list, not with the stack. */
+function deepest(ts: TypeScript, sources: ReadonlyMap<string, ts.SourceFile>): string {
+  let worst = '';
+  let most = -1;
+  for (const [file, source] of sources) {
+    const todo: [ts.Node, number][] = [[source, 0]];
+    for (let next = todo.pop(); next; next = todo.pop()) {
+      const [node, depth] = next;
+      if (depth > most) [worst, most] = [file, depth];
+      ts.forEachChild(node, (child) => {
+        todo.push([child, depth + 1]);
+      });
+    }
+  }
+  return worst;
 }
 
 /** What an object of a class of the project is: an ORM record, plain data (a DTO) or a service. */

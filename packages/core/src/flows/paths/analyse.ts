@@ -179,6 +179,11 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     coverage.unread.push({ file: '*', reason: 'time' });
   }
   gaps.push(...program.gaps, ...(engine?.result().gaps ?? []));
+  const named = new Set(coverage.unread.map((u) => u.file));
+  unread(
+    (engine?.result().tooDeep ?? []).filter((f) => !named.has(f)),
+    'too_deep',
+  );
   coverage.gaps = countGaps(gaps);
   coverage.unread.sort((a, b) => compareStrings(a.file, b.file));
 

@@ -196,6 +196,8 @@ export class Engine {
   private readonly invoked = new Set<string>();
   /** Functions made inside others, with the frame they were last made in. */
   private readonly closures = new Map<string, Frame>();
+  /** Files with code too deep for the stack. */
+  private readonly tooDeep = new Set<string>();
   private version = 0;
   private entry = '';
 
@@ -209,10 +211,13 @@ export class Engine {
       const before = this.version;
       this.memo.clear();
       this.contexts.clear();
-      for (const id of this.program.modules) this.runModule(id);
-      for (const cls of this.program.classes.values()) this.runFields(cls);
-      for (const fn of this.program.fns.values()) this.runEntry(fn);
-      for (const [id, env] of [...this.closures]) this.runClosure(id, env);
+      for (const id of this.program.modules)
+        this.shielded(this.program.fns.get(id)?.file, () => this.runModule(id));
+      for (const cls of this.program.classes.values())
+        this.shielded(cls.file, () => this.runFields(cls));
+      for (const fn of this.program.fns.values()) this.shielded(fn.file, () => this.runEntry(fn));
+      for (const [id, env] of [...this.closures])
+        this.shielded(env.fn.file, () => this.runClosure(id, env));
       if (this.version === before) break;
     }
     return this.result();
@@ -223,6 +228,7 @@ export class Engine {
     findings: RawFinding[];
     gaps: { code: string; pos: Pos }[];
     escapes: Escape[];
+    tooDeep: string[];
   } {
     const deferred = [...this.deferred.values()].map(({ raw, handle }): RawFinding => {
       const target = this.httpSink(raw.sink.api, this.handles.get(handle) ?? [], []);
@@ -237,6 +243,7 @@ export class Engine {
       findings,
       gaps: [...this.gaps.values()],
       escapes: [...this.escapes.values()].filter(isReal),
+      tooDeep: [...this.tooDeep],
     };
   }
 
@@ -249,6 +256,16 @@ export class Engine {
 
   gap(code: string, pos: Pos): void {
     this.gaps.set(`${code}|${pos.file}|${pos.start}`, { code, pos });
+  }
+
+  /** Code nested too deeply for the stack costs this entry, not the whole run. */
+  private shielded(file: string | undefined, run: () => void): void {
+    try {
+      run();
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      if (file !== undefined) this.tooDeep.add(file);
+    }
   }
 
   // ---------------------------------------------------------------- entries
