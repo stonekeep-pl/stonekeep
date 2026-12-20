@@ -101,6 +101,8 @@ export interface PathFinding {
     /** The ids belong to more than one table, and the code does not say which one it is. */
     severalTables?: true | undefined;
     category: string;
+    /** A column of the schema that nobody has assessed: what is in it is not known. */
+    unassessed?: true | undefined;
     basis: FieldBasis;
     /** Rule that recognised the name, or the rule of the data map entry. */
     rule?: string | undefined;

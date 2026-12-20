@@ -19,7 +19,8 @@ import {
   type ChangeReview,
 } from '@stonekeep/core';
 import { compareRevisions } from './changes.js';
-import { typed, unexpected } from './hint.js';
+import { settledLanguage, typed, unexpected } from './hint.js';
+import { mapProblemPl } from './parser-pl.js';
 import type { Io } from './index.js';
 
 const FORMATS = ['text', 'markdown', 'json', 'sarif', 'github', 'gitlab'] as const;
@@ -130,6 +131,8 @@ export async function runPrCommand(args: readonly string[], io: Io): Promise<num
     if (!changes.ok) return 1;
     return values['przeglad-zatrzymuje'] && changes.decision === 'review' ? 1 : 0;
   } catch (error) {
-    return error instanceof StonekeepError ? fail(error.message) : unexpected(error, io);
+    if (!(error instanceof StonekeepError)) return unexpected(error, io);
+    const isEnglish = settledLanguage(undefined, io.cwd) === 'en';
+    return fail(isEnglish ? error.message : mapProblemPl(error.message));
   }
 }

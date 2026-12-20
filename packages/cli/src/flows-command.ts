@@ -2,7 +2,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { speaking } from './hint.js';
 import {
+  CHANGE_POLICY_FILENAME,
   CONFIG_FILENAME,
+  parseChangePolicy,
+  recipientKey,
+  recipientLabel,
   DECISIONS_FILENAME,
   StonekeepError,
   analyseFlows,
@@ -97,7 +101,7 @@ async function flows(path: string, flags: FlowsFlags, io: Io): Promise<number> {
   };
   if (flags.fix !== undefined) return fix(options, flags.fix, flags.apply === true, io);
 
-  const report = await analysePaths(options);
+  const report = withAi(await analysePaths(options), config.root);
   const today = new Date().toISOString().slice(0, 10);
   if (flags.accept !== undefined)
     return accept(config.root, report, flags.accept, flags, today, io);
@@ -157,6 +161,61 @@ async function speakingLater(raw: Io, run: (io: Io) => Promise<number>): Promise
   }
 }
 
+/** The key in `targets`: `pakiet crm-klient` is the package `crm-klient`. */
+const keyOf = (name: string): string => name.replace(/^pakiet /, '');
+
+/**
+ * What a new user reads first, so it may not sound better than it is. "Nothing is sent" is said only when
+ * nothing was found and nothing stayed open.
+ */
+function whatIsSent(report: PathReport): string {
+  const out = report.findings.filter((f) => ['http', 'ai', 'analytics'].includes(f.sink.kind));
+  const { gaps, unread, unsupported } = report.coverage;
+  const open = gaps.reduce((n, g) => n + g.count, 0) + unread.length + unsupported.length;
+  const known = out
+    .filter((f) => ['sdk', 'known_endpoint', 'api'].includes(f.sink.recipient.basis))
+    .map((f) => recipientLabel(f.sink.recipient.name));
+  const names = [...new Set(known)].sort((a, b) => a.localeCompare(b, 'pl'));
+  const unknown = out.filter((f) => f.sink.recipient.kind === 'unknown').length;
+  const said = [
+    ...(names.length > 0 ? [`Odbiorcy rozpoznani bez wpisu: ${names.join(', ')}.`] : []),
+    ...(unknown > 0 ? [`Ścieżki, których odbiorcy nie ustalono: ${unknown}.`] : []),
+  ];
+  if (out.length === 0)
+    said.push(
+      open === 0
+        ? 'Kod nie wysyła danych osobowych pod adres, który ma w nim nazwę.'
+        : 'W przeczytanym kodzie nie widać wysyłania danych osobowych.',
+    );
+  if (open > 0)
+    said.push(
+      `Miejsca, których nie udało się ustalić: ${open}. Wymienia je „Zakres analizy” w wyniku.`,
+    );
+  return said.join(' ');
+}
+
+/**
+ * The rules of the client may say that a recipient runs a model (`aiRecipients`). `pr` and the report for
+ * the client call it AI, so `flows` does too. The id of a path is made before and stays.
+ */
+function withAi(report: PathReport, root: string): PathReport {
+  const file = join(root, CHANGE_POLICY_FILENAME);
+  if (!existsSync(file)) return report;
+  const ai = new Set(parseChangePolicy(readFileSync(file, 'utf8')).aiRecipients.map(recipientKey));
+  if (ai.size === 0) return report;
+  return {
+    ...report,
+    findings: report.findings.map((f) =>
+      f.sink.kind === 'http' && ai.has(recipientKey(f.sink.recipient.name))
+        ? {
+            ...f,
+            sink: { ...f.sink, kind: 'ai', recipient: { ...f.sink.recipient, kind: 'ai_service' } },
+          }
+        : f,
+    ),
+  };
+}
+
 /** `KURIER_API_URL` -> `kurier`: a first name, which a person corrects. */
 const firstName = (constant: string): string =>
   (constant.split('.').pop() ?? constant)
@@ -186,15 +245,22 @@ async function begin(config: Loaded, flags: FlowsFlags, io: Io): Promise<void> {
     overrides: config.overrides,
     exclude: config.exclude,
   });
+  // whoever is not known yet gets a line: a constant with an address, a host, a package, a way out
+  const open = report.findings.filter(
+    ({ sink: { recipient } }) =>
+      recipient.kind === 'unnamed' || recipient.basis === 'written_address',
+  );
   const found = new Map(
-    report.findings
-      .filter((f) => f.sink.recipient.kind === 'unnamed')
-      .map((f) => [f.sink.recipient.name, f.sink.location.file] as const),
+    open.map((f) => [keyOf(f.sink.recipient.name), f.sink.location.file] as const),
   );
   const targets = Object.fromEntries(
-    [...found.keys()]
-      .sort()
-      .map((name) => [name, { name: firstName(name), kind: 'external_service' as const }]),
+    open
+      .map(({ sink: { recipient } }): [string, string] => {
+        const key = keyOf(recipient.name);
+        return [key, recipient.basis === 'constant_name' ? firstName(key) : key];
+      })
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([key, name]) => [key, { name, kind: 'external_service' as const }]),
   );
   const file = flags.config ?? join(config.root, CONFIG_FILENAME);
   const raw = existsSync(file)
@@ -204,7 +270,7 @@ async function begin(config: Loaded, flags: FlowsFlags, io: Io): Promise<void> {
   writeFileSync(file, `${JSON.stringify(raw, null, 2)}\n`);
   io.stdout(
     found.size === 0
-      ? `Zapisano sekcję "flows" w ${CONFIG_FILENAME}. Kod nie wysyła danych osobowych pod adres, który ma w nim nazwę.\n\n`
+      ? `Zapisano sekcję "flows" w ${CONFIG_FILENAME}. ${whatIsSent(report)}\n\n`
       : `Zapisano sekcję "flows" w ${CONFIG_FILENAME}. To propozycja, potwierdź ją: popraw nazwy odbiorców i rodzaj ("kind": own_service, external_service, ai_service albo analytics).\n` +
           Object.entries(targets)
             .map(
@@ -212,7 +278,7 @@ async function begin(config: Loaded, flags: FlowsFlags, io: Io): Promise<void> {
                 `  ${constant} -> „${t.name}”, firma zewnętrzna?  ${found.get(constant) ?? ''}\n`,
             )
             .join('') +
-          '\n',
+          `${whatIsSent(report)}\n\n`,
   );
 }
 
@@ -232,9 +298,15 @@ async function runFirstEngine(config: Loaded, format: string, io: Io): Promise<n
 }
 
 /** A plugin of a shop has no schema of its own. Where there is one, the map has to be made first. */
-function mapOf(config: Loaded, isNamed: boolean): Pick<AnalysePathsOptions, 'map' | 'noSchema'> {
-  if (existsSync(config.datamapPath) || isNamed) return { map: readDataMap(config.datamapPath) };
+function mapOf(
+  config: Loaded,
+  isNamed: boolean,
+): Pick<AnalysePathsOptions, 'map' | 'noSchema' | 'unassessed'> {
   const found = scan(config);
+  // what nobody has assessed is asked about by its name where it leaves the program
+  const unassessed = { fields: found.toCheck, tables: found.notAssessed };
+  if (existsSync(config.datamapPath) || isNamed)
+    return { map: readDataMap(config.datamapPath), unassessed };
   const onlyNoSchema = found.incomplete.every((x) => x.startsWith('No schema was read'));
   if (found.nothingRead === true && onlyNoSchema)
     return { map: { version: 1, fields: [] }, noSchema: true };

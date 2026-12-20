@@ -276,7 +276,7 @@ describe('a value without a type whose name is a field of the map', () => {
     expect([r.code, r.ways]).toEqual([1, ['review users.telefon external zakazany']]);
     expect(r.review.gaps).toEqual([
       expect.stringMatching(
-        /łamie zakaz klienta: .*users\.telefon.*nie ma w kodzie typu \(src\/a\.ts:1\)/,
+        /może łamać zakaz klienta: .*users\.telefon.*\(src\/a\.ts:1\).*nie ma w kodzie typu/,
       ),
     ]);
   });

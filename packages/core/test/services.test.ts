@@ -16,9 +16,7 @@ async function run(file: string, text: string, config: object = {}): Promise<Pat
   return analysePaths({ root, config, map: { version: 1, fields: [] }, ruleSet });
 }
 const ways = (r: PathReport): string[] =>
-  r.findings
-    .map((f) => `${f.source.field} ${f.sink.recipient.name.replace(/#[0-9a-f]{6}$/, '#')}`)
-    .sort();
+  r.findings.map((f) => `${f.source.field} ${f.sink.recipient.name}`).sort();
 const route = (head: string, body: string): string =>
   `import express from 'express';\n${head}\nconst app = express();\napp.post('/a', async (req, res) => {\n  const { email, firstName, lastName, phone } = req.body;\n  ${body}\n});\n`;
 
@@ -103,7 +101,7 @@ describe('two ordinary shops', () => {
       ),
     );
     expect(ways(r)).toEqual([
-      'email adres wpisany w kodzie #',
+      'email api.crm-przyklad.pl',
       'email poczta e-mail',
       'email stripe',
       'firstName stripe',
@@ -137,7 +135,7 @@ class K {
 `,
     );
     expect(ways(r)).toEqual([
-      'email adres wpisany w kodzie #',
+      'email api.crm-przyklad.pl',
       'email poczta e-mail',
       'email stripe',
       'phone poczta e-mail',

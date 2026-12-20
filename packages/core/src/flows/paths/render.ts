@@ -3,6 +3,7 @@
  * of the agency, who gets neither. No source text, value or address in either. A path is always named
  * a possibility: the analysis reads the code and does not see what was sent.
  */
+import { isInnerAddress } from './address.js';
 import { own } from './own.js';
 import { SERVICES } from './services.js';
 import { nothingRead } from './analyse.js';
@@ -37,7 +38,7 @@ export const CATEGORY_TEXT: Readonly<Record<string, string>> = {
   special_category: 'dane szczególnej kategorii',
   credential: 'dane logowania',
   other: 'inne dane osobowe',
-  unknown: 'zawartość nieustalona',
+  unknown: 'pole, którego nikt nie ocenił',
 };
 
 const SINK_TEXT: Readonly<Record<PathSinkKind, string>> = {
@@ -188,6 +189,9 @@ const SERVICE_NAMES: Readonly<Record<string, string>> = {
   ...Object.fromEntries(SERVICES.map((s) => [s.name, s.label])),
 };
 
+/** The name of a known service for people; any other name as it is. */
+export const recipientLabel = (name: string): string => own(SERVICE_NAMES, name) ?? name;
+
 /** A name that says something: not a variable (`wpdb.prefix`) and not our own word for the kind. */
 function tellingName({ name, kind }: PathFinding['sink']['recipient']): string | undefined {
   if (kind === 'unknown' || kind === 'file') return undefined;
@@ -199,6 +203,8 @@ function tellingName({ name, kind }: PathFinding['sink']['recipient']): string |
 function recipient(f: PathFinding): string {
   if (f.sink.recipient.basis === 'exit')
     return `odbiorca nieustalony, dane wychodzą przez ${q(f.sink.recipient.name)}`;
+  if (f.sink.recipient.basis === 'written_address' && f.sink.recipient.kind === 'unnamed')
+    return `adres wewnętrzny ${q(f.sink.recipient.name)}, właściciel nieopisany w konfiguracji`;
   if (f.sink.recipient.basis === 'package') return `nieznany odbiorca: ${q(f.sink.recipient.name)}`;
   const name = tellingName(f.sink.recipient);
   const kind = RECIPIENT_TEXT[f.sink.recipient.kind];
@@ -208,6 +214,7 @@ function recipient(f: PathFinding): string {
 /** For the client of the agency: who it is, in words. Names from the code stay with the developer. */
 function plainRecipient(f: PathFinding): string {
   const { name, kind, basis } = f.sink.recipient;
+  if (isInnerAddress(name)) return 'adres wewnętrzny';
   switch (kind) {
     case 'application_log':
       return 'dziennik zdarzeń sklepu lub aplikacji';

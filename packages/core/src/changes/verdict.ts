@@ -19,6 +19,8 @@ export type Subject = Pick<
   | 'maybe'
   | 'model'
   | 'likely'
+  | 'untyped'
+  | 'unassessed'
   | 'category'
   | 'sink'
   | 'ai'
@@ -77,7 +79,7 @@ function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'which' | 'no'
     if (!there) return s.sink === 'unknown' ? 'maybe' : 'no';
   }
   // the value has no type: its name alone must not stop a change, and must not let it pass either
-  if (s.likely === true) return 'which';
+  if (s.likely === true || (s.untyped === true && s.certain === false)) return 'which';
   const isOneOfThem = byName && s.maybe?.every((id) => names(ban, s, id)) === false;
   if (isOneOfThem && (s.category === undefined || !ban.categories.includes(s.category)))
     return 'which';
@@ -106,14 +108,18 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
               rule: ban.id,
               decision: m === 'yes' ? ('block' as const) : ('review' as const),
               ...(m === 'which' && {
-                unsettled: s.likely
-                  ? [s.fieldId]
-                  : (s.maybe?.filter((id) => names(ban, s, id)) ?? []),
+                unsettled:
+                  s.likely || s.untyped
+                    ? [s.fieldId]
+                    : (s.maybe?.filter((id) => names(ban, s, id)) ?? []),
               }),
             },
           ];
     }),
   ];
+  // nobody knows what is in the field, so a general rule about new ways can only ask. A ban still stops it.
+  if (s.unassessed === true)
+    for (const r of rules) if (r.rule === kind && r.decision === 'block') r.decision = 'review';
   const verdicts = rules.map(({ rule, decision, unsettled }): Verdict => {
     const [last] = (policy?.exceptions ?? [])
       .filter(

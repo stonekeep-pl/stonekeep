@@ -7,9 +7,12 @@
 const OWN =
   /^(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.0\.0\.0)|\.(?:local|localhost|internal)$/i;
 const OPEN =
-  /(?:^|[\s"'`=(,>])(?:https?:)?\/\/((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9])(?::\d+)?[/?#][^\s"'<>`]*$/i;
+  /(?:^|[\s"'`=(,>])(?:https?:)?\/\/(?:[^\s"'`<>/?#@]*@)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9])(?::\d+)?[/?#][^\s"'<>`]*$/i;
 
 export const isOwnHost = (host: string): boolean => OWN.test(host) || !host.includes('.');
+/** `10.0.0.7`, `crm.local`, `localhost`: a client gets no word of how the network is built. */
+export const isInnerAddress = (name: string): boolean =>
+  OWN.test(name) || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(name);
 
 /** The host of another company in whose address the next piece of text stands. */
 export function hostBefore(text: string): string | undefined {
@@ -24,7 +27,7 @@ export function foreignForms(text: string): { from: number; to: number; host: st
     const end = text.slice(m.index).search(/<\/form\s*>/i);
     const to = end < 0 ? text.length : m.index + end;
     const host =
-      /\s(?:form)?action\s*=\s*[{]?\s*["'`]?\s*(?:https?:)?\/\/((?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*)/i
+      /\s(?:form)?action\s*=\s*[{]?\s*["'`]?\s*(?:https?:)?\/\/(?:[^\s"'`<>/?#@]*@)?((?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*)(?=[\s"'`>/:?#])/i
         .exec(text.slice(m.index, to))?.[1]
         ?.toLowerCase();
     if (host !== undefined && !OWN.test(host)) out.push({ from: m.index, to, host });

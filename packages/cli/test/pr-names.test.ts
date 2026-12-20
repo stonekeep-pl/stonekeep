@@ -346,7 +346,7 @@ describe('stonekeep migracja and the files of the client', () => {
     const report = JSON.parse(text) as ReleaseReport;
     expect([report.state, report.gaps]).toEqual([
       'incomplete',
-      ['Nie wiadomo, czy ta zmiana łamie zakaz klienta'],
+      ['Ta zmiana może łamać zakaz klienta'],
     ]);
     for (const page of [text, p.read('raport/raport-wydania.html')])
       expect(page).not.toMatch(/wysylka|flows\.models|auth\.users/);

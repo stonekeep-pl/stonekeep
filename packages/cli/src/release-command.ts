@@ -22,7 +22,8 @@ import {
   writeReportFolder,
 } from '@stonekeep/connectors';
 import { compareRevisions } from './changes.js';
-import { typed, unexpected } from './hint.js';
+import { settledLanguage, typed, unexpected } from './hint.js';
+import { mapProblemPl } from './parser-pl.js';
 import { withNewNames } from './option-names.js';
 import { projectName } from './project-name.js';
 import type { Io } from './index.js';
@@ -216,6 +217,8 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
     );
     return changes.ok && report.state !== 'incomplete' ? 0 : 1;
   } catch (error) {
-    return error instanceof StonekeepError ? fail(error.message) : unexpected(error, io);
+    if (!(error instanceof StonekeepError)) return unexpected(error, io);
+    const isEnglish = settledLanguage(undefined, io.cwd) === 'en';
+    return fail(isEnglish ? error.message : mapProblemPl(error.message));
   }
 }

@@ -69,6 +69,11 @@ const MAX_PLACES = 20;
 const OTHER_CODE =
   /\.(?:py|rb|java|kt|kts|cs|go|rs|scala|swift|dart|ex|exs|vue|svelte|astro|twig|tpl|pl|lua|groovy)$/i;
 
+export interface Unassessed {
+  fields: readonly { entity: string; field: string }[];
+  tables: readonly { table: string; columns: readonly string[] }[];
+}
+
 export interface AnalysePathsOptions {
   /** Project root; the same one the data map was made from. */
   root: string;
@@ -79,6 +84,8 @@ export interface AnalysePathsOptions {
   ruleSet: RuleSet;
   overrides?: Readonly<Record<string, FieldOverride>> | undefined;
   exclude?: readonly string[] | undefined;
+  /** What a scan left open: fields that no name settles, and tables that nobody has assessed. */
+  unassessed?: Unassessed | undefined;
   timeBudgetMs?: number | undefined;
   /** Clock of the limit, in milliseconds. Only for tests. */
   now?: (() => number) | undefined;
@@ -155,7 +162,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     );
   const config = parsed.data;
   const root = resolve(options.root);
-  const entities = new Entities(options.map, config);
+  const entities = new Entities(options.map, config, options.unassessed);
   if (entities.unknownTypes.length > 0)
     throw new StonekeepError(
       'CONFIG',
@@ -234,6 +241,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
         ...Object.entries(config.http?.targets ?? {}),
         ...Object.entries(config.targets),
       ]),
+      isNamed: (name) => Object.hasOwn(config.models, name),
       tick: stage(1).tick,
       reuse: options.reuse,
       wantsLost: options.onLost !== undefined,
@@ -662,7 +670,9 @@ class Entities {
   /** Entities that a person named for a type of the code. */
   private readonly chosen = new Set<string>();
 
-  constructor(map: DataMap, config: FlowsConfig) {
+  constructor(map: DataMap, config: FlowsConfig, unassessed?: Unassessed) {
+    // a table without one personal field is in no map, and still a person may say which type it is
+    const open = new Set(unassessed?.tables.map((t) => t.table));
     for (const f of map.fields) {
       const list = this.byEntity.get(f.entity) ?? [];
       list.push(f);
@@ -672,8 +682,9 @@ class Entities {
       for (const form of nameForms(entity.split('.').pop() ?? entity))
         if (!this.byName.has(form)) this.byName.set(form, entity);
     for (const [type, entity] of Object.entries(config.models)) {
-      if (!this.byEntity.has(entity)) this.unknownTypes.push(type);
-      else {
+      if (!this.byEntity.has(entity)) {
+        if (!open.has(entity)) this.unknownTypes.push(type);
+      } else {
         this.byName.set(type.toLowerCase(), entity);
         this.chosen.add(entity);
       }
@@ -771,6 +782,31 @@ function nameForms(name: string): string[] {
   return out;
 }
 
+/** By the name of the table and of the column, as the code may write them. */
+function openColumns(
+  all: Unassessed | undefined,
+  models: Readonly<Record<string, string>> = {},
+): (entity: string | undefined, field: string) => 'field' | 'table' | undefined {
+  const known = new Map<string, 'field' | 'table'>();
+  const add = (entity: string, field: string, kind: 'field' | 'table'): void => {
+    for (const form of nameForms(entity.split('.').pop() ?? entity))
+      known.set(`${form}\u0000${squeeze(field)}`, kind);
+  };
+  for (const { table, columns } of all?.tables ?? [])
+    for (const c of columns) add(table, c, 'table');
+  for (const { entity, field } of all?.fields ?? []) add(entity, field, 'field');
+  return (entity, field) => {
+    if (entity === undefined || known.size === 0) return undefined;
+    // a table without one personal field is in no map, so only the settings connect a type with it
+    const table = Object.hasOwn(models, entity) ? (models[entity] ?? entity) : entity;
+    for (const form of nameForms(table.split('.').pop() ?? table)) {
+      const found = known.get(`${form}\u0000${squeeze(field)}`);
+      if (found) return found;
+    }
+    return undefined;
+  };
+}
+
 function fieldJudge(
   options: AnalysePathsOptions,
   entities: Entities,
@@ -781,6 +817,7 @@ function fieldJudge(
     options.everyField === true
       ? { category: 'other', basis: 'name_rule', plain: true }
       : undefined;
+  const open = openColumns(options.unassessed, options.config.models);
   const judge = (entity: string | undefined, field: string): FieldJudgement | undefined => {
     const mapped = entity === undefined ? undefined : entities.of(entity);
     if (mapped !== undefined) {
@@ -805,14 +842,15 @@ function fieldJudge(
       entities.fields(mapped).some((f) => entities.field(mapped, f)?.category === 'identity')
     )
       found = classify({ names: [field] }, ruleSet);
-    return found && found.confidence >= NAME_CONFIDENCE
-      ? {
-          category: found.category,
-          basis: 'name_rule',
-          rule: found.rule,
-          strong: found.confidence >= STRONG_NAME,
-        }
-      : undefined;
+    if (found && found.confidence >= NAME_CONFIDENCE)
+      return {
+        category: found.category,
+        basis: 'name_rule',
+        rule: found.rule,
+        strong: found.confidence >= STRONG_NAME,
+      };
+    const left = open(mapped ?? entity, field);
+    return left && { category: 'unknown', basis: 'data_map', unassessed: left };
   };
   return (entity, field) => {
     const key = `${entity ?? ''}\u0000${field}`;
@@ -1020,6 +1058,7 @@ function toFinding(
       fieldIds: means.ids,
       ...(means.tables > 1 ? { severalTables: true as const } : {}),
       category: field.category,
+      ...(field.unassessed && { unassessed: true as const }),
       basis: field.basis,
       ...(field.rule !== undefined ? { rule: field.rule } : {}),
       origin: field.origin,

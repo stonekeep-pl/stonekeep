@@ -1,4 +1,4 @@
-import { printable, StonekeepError, VERSION } from '@stonekeep/core/scan';
+import { loadConfig, printable, StonekeepError, VERSION } from '@stonekeep/core/scan';
 import type { Io } from './index.js';
 
 /**
@@ -81,5 +81,19 @@ export function speaking<T>(io: Io, run: (io: Io) => T): T {
     return result instanceof Promise ? (result.catch(inTheirWords) as T) : result;
   } catch (error) {
     return inTheirWords(error);
+  }
+}
+
+/** The same after an error, when the settings themselves may be what is wrong. */
+export function settledLanguage(
+  asked: string | undefined,
+  root: string,
+  configPath?: string,
+): string {
+  if (asked !== undefined) return asked;
+  try {
+    return loadConfig(root, { configPath }).language ?? 'pl';
+  } catch {
+    return 'pl';
   }
 }

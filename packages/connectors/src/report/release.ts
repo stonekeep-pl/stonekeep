@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
+  isInnerAddress,
   RECORD_COLUMNS,
   StonekeepError,
   UNDETERMINED,
@@ -103,6 +104,8 @@ export interface ReleaseReportInput {
   /** The technical details are written too, so the report can point to them. */
   technical?: boolean | undefined;
 }
+
+const LOG = 'dziennik zdarzeń programu';
 
 /** In the words of the client. Kinds without a sentence are counted in `facts` or are technical. */
 const FIELD_KINDS: Partial<Record<ChangeKind, string>> = {
@@ -336,7 +339,9 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       // one: another recipient, a log or an AI service that the rules forbid stays a question.
       const mayBreak =
         i.decision === 'review' && Boolean(i.accepted.mayBreak ?? i.proposed.mayBreak);
-      const named = i.decision !== 'block' && !mayBreak && declares(i.fieldId, i.recipient);
+      // a purpose for the field does not say what is in it: nobody has assessed it
+      const named =
+        i.decision !== 'block' && !mayBreak && !i.unassessed && declares(i.fieldId, i.recipient);
       if (named && newFields.has(i.fieldId)) continue; // stands in the answers of the new field
       entries.push({
         ...base,
@@ -345,7 +350,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
           i.recipient !== undefined
             ? spokenRecipient(i.recipient)
             : i.sink === 'log'
-              ? 'dziennik zdarzeń programu'
+              ? LOG
               : 'odbiorca nieustalony',
         state: stopped ? 'stopped' : i.decision === 'review' && !named ? 'open' : 'settled',
         question:
@@ -353,7 +358,9 @@ export function buildReleaseReport(input: ReleaseReportInput): {
             ? null
             : mayBreak
               ? `To może łamać zakaz klienta. ${way[1]}`
-              : way[1],
+              : i.unassessed
+                ? `Nikt nie ocenił, co jest w tym polu. ${way[1]}`
+                : way[1],
       });
     } else if (other !== undefined && i.decision !== 'show') {
       entries.push({
@@ -415,12 +422,24 @@ export function buildReleaseReport(input: ReleaseReportInput): {
   const was = new Map(previous?.entries.map((e) => [e.key, e]));
   const now = new Map(list.map((e) => [e.key, e]));
   const line = (e: ReleaseEntry): string => `${e.what}: ${e.about}${e.to ? `, ${e.to}` : ''}`;
+  // a way that ended says nothing about the others: the reader must not think that nothing goes there
+  const still = (to: string | null, gone: string): string => {
+    const all = review.receives.find(
+      (x) => (x.recipient === null ? LOG : spokenRecipient(x.recipient)) === to,
+    );
+    const left = [...new Set((all?.fields ?? []).map(about))].filter((x) => x !== gone);
+    return left.length === 0
+      ? ''
+      : `, ale ${to === LOG ? 'do tego dziennika' : 'do tego odbiorcy'} nadal trafia: ${left.join(', ')}`;
+  };
   const since = previous && {
     on: previous.createdOn,
     settled: list
       .filter((e) => e.state === 'settled' && (was.get(e.key)?.state ?? 'settled') !== 'settled')
       .map(line),
-    gone: previous.entries.filter((e) => e.state !== 'settled' && !now.has(e.key)).map(line),
+    gone: previous.entries
+      .filter((e) => e.state !== 'settled' && !now.has(e.key))
+      .map((e) => line(e) + still(e.to, e.about)),
     stillOpen: waiting.filter((e) => was.has(e.key)).length,
     appeared: waiting.filter((e) => !was.has(e.key)).map(line),
   };
@@ -586,7 +605,8 @@ export function buildReleaseReport(input: ReleaseReportInput): {
   };
 }
 
-const spokenRecipient = (name: string): string => flat(name).slice(0, 80);
+const spokenRecipient = (name: string): string =>
+  isInnerAddress(name) ? 'adres wewnętrzny' : flat(name).slice(0, 80);
 
 /** The part after the colon names files. The engineers have it in the technical file. */
 const withoutPlace = (gap: string): string => gap.replace(/ \([^)]*\)/g, '').split(':')[0] ?? gap;

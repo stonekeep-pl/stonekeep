@@ -103,6 +103,23 @@ const EXPLAINED: ReadonlySet<ChangeKind> = new Set([
 
 export const CHANGE_REVIEW_POLICY_FILE = 'stonekeep.change-policy.yaml';
 
+/** Every field that a recipient or the log can get, also from code that this change does not touch. */
+function receivers(all: readonly Transfer[]): ChangeReview['receives'] {
+  const out = new Map<string, { recipient: string | null; fields: Set<string> }>();
+  for (const t of all) {
+    if (t.recipient === undefined && t.sink !== 'log') continue;
+    const recipient = t.recipient ?? null;
+    const key = recipient === null ? '' : recipientKey(recipient);
+    const known = out.get(key) ?? { recipient, fields: new Set<string>() };
+    known.fields.add(t.fieldId);
+    out.set(key, known);
+  }
+  return [...out.values()].map(({ recipient, fields }) => ({
+    recipient,
+    fields: [...fields].sort(compareStrings),
+  }));
+}
+
 const openIn = (
   all: readonly Unchecked[] | undefined,
   isPiece: boolean,
@@ -210,6 +227,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       maybe: raw.maybe,
       model: raw.model,
       likely: raw.likely,
+      untyped: raw.untyped,
+      unassessed: raw.unassessed,
       category: raw.category,
       sink: raw.sink,
       ai: raw.ai,
@@ -428,6 +447,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       maybe: t.maybe,
       model: t.model,
       likely: t.likely,
+      untyped: t.untyped,
+      unassessed: t.unassessed,
       category: t.category ?? fieldsNow.get(t.fieldId)?.category,
       sink: t.sink,
       recipient: t.recipient,
@@ -646,8 +667,9 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       .map((i) => i.fieldId),
   );
   const gaps = [
-    ...(input.gaps ?? []),
+    // what may be broken comes before what could not be read
     ...unsettledGaps(items),
+    ...(input.gaps ?? []),
     ...unreadGaps((input.unread ?? []).filter((u) => u.meant && !excused.has(fileSubject(u.file)))),
   ];
   const sorted = unique(items).sort(
@@ -703,6 +725,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     unread: [...(input.unread ?? [])],
     openValues: openIn(input.unchecked, false),
     otherOpenValues: openIn(input.unchecked, true),
+    receives: receivers(input.head.transfers),
     policy: {
       accepted: accepted?.ref ?? null,
       proposed: proposed?.ref ?? null,
@@ -725,10 +748,16 @@ function unsettledGaps(items: readonly ChangeItem[]): string[] {
     if (first === undefined) continue;
     const where = i.location ? ` (${i.location.file}:${i.location.line})` : '';
     const type = i.model ?? i.fieldId.split('.').slice(-2)[0] ?? '';
+    const table = first.slice(0, first.lastIndexOf('.'));
+    const ban = [i.accepted, i.proposed].find((v) => v.unsettled)?.because ?? '';
+    const to = i.recipient === undefined ? '' : `, a dostaje je ${i.recipient}`;
     out.add(
-      i.likely
-        ? `Nie wiadomo, czy ta zmiana łamie zakaz klienta: zakaz dotyczy ${open.join(', ')}, a wartość o tej nazwie nie ma w kodzie typu${where}. Nadaj jej typ i wskaż go w flows.models albo dopisz wyjątek.`
-        : `Nie wiadomo, czy ta zmiana łamie zakaz klienta: zakaz dotyczy ${open.join(', ')}, a kod nie mówi, czy to ta tabela${where}. Wskaż tabelę w flows.models: ${type}: ${first.slice(0, first.lastIndexOf('.'))}.`,
+      `Ta zmiana może łamać zakaz klienta: zakaz „${ban}” dotyczy ${open.join(', ')}${to}${where}. ` +
+        (i.likely
+          ? `Nie jest to pewne, bo wartość o tej nazwie nie ma w kodzie typu. Nadaj jej typ i wskaż go w flows.models albo dopisz wyjątek.`
+          : i.untyped
+            ? `Nie jest to pewne, bo „${type}” nie ma w kodzie typu. Jeśli to ta tabela, wpisz w flows.models: "${type}": "${table}". Możesz też nadać typ, np. w PHP: function f(User $${type}).`
+            : `Nie jest to pewne, bo kod nie mówi, czy to ta tabela. Wskaż tabelę w flows.models: ${type}: ${table}.`),
     );
   }
   return [...out];

@@ -72,6 +72,8 @@ export interface FieldRef {
   rule?: string | undefined;
   /** File of the schema the data map entry was read from. */
   schemaFile?: string | undefined;
+  /** A column of the schema that nobody has assessed. */
+  unassessed?: true | undefined;
 }
 
 export interface Taint {
@@ -87,6 +89,8 @@ export interface Taint {
   isTwice?: boolean | undefined;
   /** How many objects of the project it was kept in on its way: their fields are shared by a class. */
   objects?: number | undefined;
+  /** It counts only where it leaves the company, not in a log or a table of its own. */
+  onlyOut?: true | undefined;
   /** Kept by {@link taintKey}. */
   key?: string | undefined;
 }

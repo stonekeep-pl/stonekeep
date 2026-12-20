@@ -79,6 +79,7 @@ import {
   type NetworkCall,
   type Location,
   type LostField,
+  type Unassessed,
   type ResolvedConfig,
   type RetentionState,
   type Scope,
@@ -365,7 +366,10 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       notes.push(
         `Wygląda na zmianę nazwy tabeli: ${was} → ${is}. Jej kolumny są dlatego na liście jako nowe. Jeśli to ta sama tabela, przenieś decyzje: stonekeep migracja --rename ${was}=${is}`,
       );
-  const code = await codeTransfers(config, base, head.map, scope, changed);
+  const code = await codeTransfers(config, base, head.map, scope, changed, {
+    fields: checked.toCheck,
+    tables: checked.notAssessed,
+  });
   const unread = unreadFiles(
     config,
     base,
@@ -651,6 +655,7 @@ async function codeTransfers(
   headMap: DataMap,
   scope: Scope,
   changed: readonly ChangedFile[],
+  unassessed: Unassessed,
 ): Promise<CodeResult> {
   const none: CodeResult = {
     before: [],
@@ -754,6 +759,7 @@ async function codeTransfers(
           config: flows,
           map,
           noSchema: map.fields.length === 0,
+          unassessed,
           ruleSet: config.ruleSet,
           overrides: config.overrides,
           exclude,

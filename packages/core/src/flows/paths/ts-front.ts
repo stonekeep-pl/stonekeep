@@ -92,7 +92,8 @@ const MAX_TYPE_DEPTH = 6;
 const LIST_TYPES = new Set(['Array', 'ReadonlyArray', 'Set', 'Iterable']);
 
 export const IDENTIFIER_LIKE = /^[\p{L}_$][\p{L}\p{N}_$.:-]{0,79}$/u;
-const URL_HOST = /^https?:\/\/([a-z0-9.-]+)(?=$|[/:?#])/i;
+/** The host alone: a login before `@` is skipped and never taken for one. */
+const URL_HOST = /^https?:\/\/(?:[^/?#@]*@)?(?![^/?#]*@)([a-z0-9.-]+)(?=$|[/:?#])/i;
 const MASK_TEXT =
   /^(?=.*[*•xX#])[*•xX#.\s-]+$|\*{2,}|•{2,}|^\[?(?:redacted|masked|hidden|ukryt[eoy])\]?$/i;
 

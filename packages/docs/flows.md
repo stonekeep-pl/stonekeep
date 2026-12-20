@@ -12,7 +12,8 @@ się zgadza. Zauważy to porównanie wersji: `stonekeep flows --base <poprzednia
 w sieci. Pokazuje, co tak napisany program może zrobić. Pusta lista też niczego nie dowodzi.
 
 Analiza działa lokalnie i niczego nie wysyła. W wyniku są nazwy pól i funkcji, ścieżki plików i numery
-linii. Nie ma w nim treści kodu, napisów, wartości ani adresów URL.
+linii. Gdy dane idą pod adres wpisany w kodzie, wynik pokazuje nazwę serwera, nigdy ścieżki, parametrów ani loginu.
+Nie ma w nim treści kodu, innych napisów ani wartości. W raporcie dla klienta adres wewnętrzny nie ma nazwy.
 
 ## Początek
 

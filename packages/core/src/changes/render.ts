@@ -148,8 +148,9 @@ export function changeSubject(i: ChangeItem, quote: Quote = plain): string {
   if (i.origin === 'retention')
     return `reguła ${quote(i.after ?? i.before ?? '')}, np. ${quote(i.fieldId)}`;
   const category =
-    (i.category === undefined ? '' : ` (${dataCategoryLabel('pl', i.category)})`) +
-    (i.likely ? ', prawdopodobnie to pole' : '');
+    (i.category === undefined || i.unassessed ? '' : ` (${dataCategoryLabel('pl', i.category)})`) +
+    (i.likely ? ', prawdopodobnie to pole' : '') +
+    (i.unassessed ? ', tego pola nikt nie ocenił' : '');
   const to =
     i.sink === undefined
       ? ''
@@ -246,6 +247,10 @@ export function changeResult(r: ChangeReview): string {
 const openPlaces = (r: ChangeReview): number =>
   r.openValues.reduce((n, x) => n + x.lines.length, 0);
 
+/** Gaps that are a ban in doubt and not something unread: they start with this and stand first. */
+const isDoubt = (gap: string): boolean => gap.startsWith('Ta zmiana może łamać zakaz klienta');
+const doubts = (r: ChangeReview): number => r.gaps.filter(isDoubt).length;
+
 function resultOf(r: ChangeReview): string {
   const places = openPlaces(r);
   const block = of(r, 'block').length;
@@ -258,7 +263,9 @@ function resultOf(r: ChangeReview): string {
     block > 0
       ? 'Zmiana zatrzymana'
       : !r.complete
-        ? 'Nie wiadomo, bo porównanie jest niepełne'
+        ? doubts(r) > 0
+          ? `Ta zmiana może łamać zakaz klienta${r.gaps.length > doubts(r) ? ', a porównanie jest niepełne' : ''}`
+          : 'Nie wiadomo, bo porównanie jest niepełne'
         : review > 0
           ? 'Zmiana wymaga przeglądu'
           : r.unread.length > 0
@@ -297,7 +304,7 @@ const policyLine = (r: ChangeReview): string => {
       ...(blocks.some((i) => i.because.startsWith('stonekeep.policy.yaml:'))
         ? ['reguły blocking w stonekeep.policy.yaml']
         : []),
-      ...(r.gaps.length > 0 ? ['niepełne porównanie'] : []),
+      ...(r.gaps.length > doubts(r) ? ['niepełne porównanie'] : []),
     ];
     return reasons.length === 0
       ? `Projekt nie ma pliku ${CHANGE_POLICY_FILENAME}, więc nic z tej listy samo nie zatrzymuje zmiany.`
@@ -311,7 +318,7 @@ const policyLine = (r: ChangeReview): string => {
 /** Short Polish comment for a pull request. */
 export function renderChangeMarkdown(r: ChangeReview): string {
   const out = ['## Stonekeep: dane osobowe w tej zmianie', '', `**${changeResult(r)}**`, ''];
-  for (const gap of r.gaps) out.push(`- **Brakuje:** ${md(gap)}`);
+  for (const gap of r.gaps) out.push(`- **${isDoubt(gap) ? 'Zakaz' : 'Brakuje'}:** ${md(gap)}`);
   if (r.gaps.length > 0) out.push('');
 
   const risks = r.items.filter((i) => i.decision !== 'show');
@@ -415,7 +422,7 @@ export function renderChangeText(r: ChangeReview): string {
     `Dane osobowe w tej zmianie (względem ${printable(r.comparedWith.label)})`,
     changeResult(r),
   ];
-  for (const g of r.gaps) out.push(`  [brakuje] ${printable(g)}`);
+  for (const g of r.gaps) out.push(`  [${isDoubt(g) ? 'zakaz' : 'brakuje'}] ${printable(g)}`);
   for (const i of r.items)
     out.push(
       `  [${DECISION_PL[i.decision]}] ${changeMessage(i)}${i.location ? `  ${printable(place(i))}` : ''}`,
@@ -473,7 +480,9 @@ const property = (s: string): string => data(s).replace(/:/g, '%3A').replace(/,/
 /** GitHub Actions workflow commands. */
 export function changeToGithub(r: ChangeReview, o: ChangeFormatOptions = {}): string {
   const lines = [
-    ...r.gaps.map((g) => `::error title=Stonekeep::Porównanie niepełne. ${data(g)}`),
+    ...r.gaps.map(
+      (g) => `::error title=Stonekeep::${isDoubt(g) ? '' : 'Porównanie niepełne. '}${data(g)}`,
+    ),
     ...r.items.map((i) => {
       const { file, line } = where(i);
       return `::${GITHUB[i.decision]} file=${property(uri(file, o))},line=${line},title=${property(`Stonekeep: ${DECISION_PL[i.decision]}`)}::${data(changeMessage(i))}`;

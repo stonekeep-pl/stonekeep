@@ -80,6 +80,7 @@ export interface PathFindingV2 {
     fieldIds?: readonly string[] | undefined;
     severalTables?: true | undefined;
     category?: string | undefined;
+    unassessed?: true | undefined;
   };
   transformations: readonly { kind: 'mask' | 'hash' | 'encrypt' }[];
   sink: {
@@ -89,6 +90,7 @@ export interface PathFindingV2 {
   };
   alsoAt: readonly { file: string; line: number }[];
   certainty: 'followed' | 'uncertain' | 'needs_review';
+  limits?: readonly string[] | undefined;
 }
 
 /**
@@ -115,7 +117,7 @@ export function transfersFromPaths(
     return kind;
   };
   return merge(
-    findings.flatMap(({ source, transformations, sink, alsoAt, certainty }) => {
+    findings.flatMap(({ source, transformations, sink, alsoAt, certainty, limits }) => {
       const to = sinkOf(sink);
       const protection = transformations.some((t) => t.kind !== 'mask')
         ? ('hashed' as const)
@@ -137,6 +139,9 @@ export function transfersFromPaths(
           ...(ids.length > 1 && { maybe: ids }),
           ...(source.model !== undefined && { model: source.model }),
           ...(guess.length > 0 && { likely: true as const }),
+          ...(source.unassessed && { unassessed: true as const }),
+          ...(certainty === 'needs_review' &&
+            limits?.includes('origin_guessed') === true && { untyped: true as const }),
           category: guess.find((f) => f.id === fieldId)?.category ?? source.category,
           sink: to,
           ...(to !== 'log' &&
@@ -144,7 +149,14 @@ export function transfersFromPaths(
           ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && {
             ai: true as const,
           }),
-          place: { file, line, protection, certain: certainty === 'followed' },
+          place: {
+            file,
+            line,
+            protection,
+            // the question is what is in the field, and not how it got there
+            certain:
+              certainty === 'followed' || (source.unassessed === true && limits?.length === 0),
+          },
         })),
       );
     }),

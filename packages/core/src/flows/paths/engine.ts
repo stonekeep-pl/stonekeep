@@ -22,7 +22,6 @@ import {
 } from './apis.js';
 import { callGlobal, callLib, callPhp, construct } from './calls.js';
 import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
-import { createHash } from 'node:crypto';
 import { isOwnHost } from './address.js';
 import { ADDRESS_PROPS, INSIDE, SOCKETS } from './exits.js';
 import { isContainer } from './fix.js';
@@ -76,6 +75,8 @@ export interface FieldJudgement {
   basis: FieldBasis;
   rule?: string | undefined;
   schemaFile?: string | undefined;
+  /** A column of the schema that nobody has assessed: only a person knows what is in it. */
+  unassessed?: 'field' | 'table' | undefined;
   /** No personal field. Judged only when a fix is checked, to see whatever else it takes away. */
   plain?: boolean | undefined;
   /** The name alone is telling, whoever the owner is: `phone`, not `user` or `city`. */
@@ -106,6 +107,8 @@ export interface EngineOptions {
    * project that would be a question at every second log.
    */
   askIn?: ReadonlySet<string> | undefined;
+  /** `"user": "users"` in `flows.models`: the name of a variable, exactly as it is written. */
+  isNamed?: ((name: string) => boolean) | undefined;
   /** The project gives its client of HTTP a base address: a path alone then says nothing. */
   hasBaseAddress?: boolean | undefined;
   /** Remember whose values end at a gap. Only for `pr`: it has to open each value there. */
@@ -255,6 +258,8 @@ export class Engine {
   private readonly callers = new Map<string, Map<string, CallSite>>();
   /** Fields whose way ends at a gap. */
   private readonly lost = new Map<string, Escape>();
+  /** What each file exports, while its top level runs. */
+  private readonly exported = new Map<string, Map<string, Val>>();
   /** Calls whose result nobody uses: they are made for what they do. */
   private readonly bare = new Set<string>();
   /** Calls that are named already, as a package or a way out. */
@@ -685,7 +690,8 @@ export class Engine {
       entity: entity ?? typeName ?? (name === '' ? 'parameter' : name),
       origin: 'parameter',
       basis: 'name_rule',
-      review: true,
+      // a person wrote in `flows.models` what this name is
+      review: this.options.isNamed?.(name) === true && entity !== undefined ? undefined : true,
       pos,
     };
     // `user` is the person and no field of one: the question is about the object
@@ -729,8 +735,21 @@ export class Engine {
       origin,
       rule: j.rule,
       schemaFile: j.schemaFile,
+      ...(j.unassessed !== undefined && { unassessed: true as const }),
     };
     const steps: Step[] = [{ kind: 'read', pos, name: field }];
+    if (j.unassessed !== undefined)
+      return {
+        field: ref,
+        steps,
+        tf: [],
+        limits: s?.review === true ? ['origin_guessed'] : [],
+        review: true,
+        given: s?.given,
+        objects: s?.objects,
+        // a table in which nothing speaks of people: only what leaves the company is worth a question
+        onlyOut: j.unassessed === 'table' ? true : undefined,
+      };
     const given = s?.given;
     const objects = s?.objects;
     // nobody in the project calls the function, but a name like `phone` still says what it is
@@ -1163,12 +1182,39 @@ export class Engine {
     const isField = this.isInField(target.obj, frame);
     const now = isField && !isBack ? keptInObject(v) : v;
     const put = from ? withStep(now, { ...step('element', from, frame, key), isPut: true }) : now;
+    if (key !== undefined && this.addExport(target.obj, holder, key, put, frame)) return;
     const next =
       key !== undefined
         ? this.setProp(holder, key, put)
         : compact({ ...holder, elem: merge(holder.elem, put) });
     if (target.obj.k === 'var') frame.mutated.add(target.obj.sym);
     this.assignTo(target.obj, next, frame, undefined, isField);
+  }
+
+  /**
+   * `exports.f = f` at the top level of a file: one more name in a map that only grows. A copy and a new
+   * signature of all of it for each function would cost the square of the file.
+   */
+  private addExport(obj: Expr, holder: Val, key: string, v: Val, frame: Frame): boolean {
+    if (obj.k !== 'var' || !obj.sym.startsWith('exports:') || frame.fn.module !== true)
+      return false;
+    const { props } = holder;
+    if (!props || holder.src?.length || holder.elem || props.has(key)) return false;
+    let own = this.exported.get(obj.sym);
+    if (own !== props) {
+      // the first one of this run: from here on the map belongs to this file alone
+      own = new Map(props);
+      this.exported.set(obj.sym, own);
+    }
+    own.set(key, v);
+    // a new value for the same map: what was computed from the old one is not kept
+    const next: Val = { ...holder, props: own };
+    frame.mutated.add(obj.sym);
+    frame.env.set(obj.sym, next);
+    const before = this.globals.get(obj.sym);
+    this.globals.set(obj.sym, next);
+    if (this.setNow && !this.setNow.has(obj.sym)) this.setNow.set(obj.sym, before);
+    return true;
   }
 
   /** `this.kept` and `this.kept.byId`: a container that a field of an object holds. */
@@ -1377,19 +1423,27 @@ export class Engine {
         return isDate || args.every((x) => isKnown(x)) ? { ...made, isText: true } : made;
       }
       case 'obj': {
-        let out: Val = { props: new Map() };
+        // the map is ours until a spread or a key that nobody knows makes another value of it
+        let mine: Map<string, Val> | undefined = new Map<string, Val>();
+        let out: Val = { props: mine };
         for (const p of e.props) {
           const value = this.eval(p.value, frame);
           if (p.spread === true) {
             out = this.overlay(out, value, p.pos, frame);
+            mine = undefined;
             continue;
           }
           const key = p.key ?? (p.keyExpr ? this.eval(p.keyExpr, frame).str : undefined);
           const v = withStep(value, step('property', p.pos, frame, key));
+          if (key !== undefined && mine !== undefined && out.props === mine && !out.src?.length) {
+            mine.set(key, v);
+            continue;
+          }
           out =
             key !== undefined
               ? this.setProp(out, key, v)
               : compact({ ...out, elem: merge(out.elem, v) });
+          mine = undefined;
         }
         return out;
       }
@@ -1790,19 +1844,11 @@ export class Engine {
   private writtenHost(names: readonly TargetName[]): PathRecipient | undefined {
     const host = names
       .flatMap((n) => (n.k === 'endpoint' ? [n.host] : []))
-      .find((h) => !isOwnHost(h));
-    return host === undefined
-      ? undefined
-      : { name: this.hostName(host), kind: 'external_service', basis: 'written_address' };
-  }
-
-  /**
-   * A result of `flows` holds no address from the code, as the guide says: a number tells two of them apart.
-   * The rules of a client name a recipient by its host, so `pr` says it.
-   */
-  private hostName(host: string): string {
-    if (this.options.askIn !== undefined) return host;
-    return `adres wpisany w kodzie #${createHash('sha256').update(host).digest('hex').slice(0, 6)}`;
+      .sort((x, y) => Number(isOwnHost(x)) - Number(isOwnHost(y)))[0];
+    if (host === undefined) return undefined;
+    // an address inside: whose machine that is, the code does not say
+    const kind = isOwnHost(host) ? 'unnamed' : 'external_service';
+    return { name: host, kind, basis: 'written_address' };
   }
 
   /** The address of another company, written in a page or a text. */
@@ -1815,7 +1861,7 @@ export class Engine {
           kind: known.kind,
           basis: targets.has(host) ? 'configuration' : 'known_endpoint',
         }
-      : { name: this.hostName(host), kind: 'external_service', basis: 'written_address' };
+      : { name: host, kind: 'external_service', basis: 'written_address' };
     return { kind: 'http', api: ADDRESS, recipient };
   }
 
@@ -1844,6 +1890,7 @@ export class Engine {
       const state = { isNamed: false };
       const open = new Set<Openness>();
       const emit = (taint: Taint, within: readonly string[]): void => {
+        if (taint.onlyOut === true && !['http', 'ai', 'analytics'].includes(what.kind)) return;
         state.isNamed = true;
         const found = asQuestion(taint);
         const { field, tf, review } = found;

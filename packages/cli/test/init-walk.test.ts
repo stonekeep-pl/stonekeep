@@ -176,6 +176,76 @@ describe('flows before and after the section', () => {
   });
 });
 
+describe('flows --init says what the code sends', () => {
+  const server = (body: string, head = ''): string =>
+    `import express from 'express';\n${head}const app = express();\napp.post('/a', async (req, res) => {\n  const { email, tel } = req.body;\n  ${body}\n  res.sendStatus(204);\n});\n`;
+  const NOTHING = 'Kod nie wysyła danych osobowych pod adres';
+
+  it('never "nothing" when something is sent, whoever gets it', async () => {
+    const dir = shop({
+      files: {
+        'db/001.sql': SHOP['db/001.sql'],
+        'src/a.ts': server(
+          `await stripe.customers.create({ email });
+  await fetch('https://api.smsapi.pl/sms.do', { method: 'POST', body: tel });
+  await fetch('https://api.crm-przyklad.pl/contacts', { method: 'POST', body: email });
+  await klient.kontakt({ email });`,
+          "import Stripe from 'stripe';\nimport { klient } from 'crm-nieznany';\nconst stripe = new Stripe('x');\n",
+        ),
+      },
+    });
+    await run(dir, ['init', '--ci', 'none']);
+    const { out } = await run(dir, ['flows', '--init']);
+    expect(out).not.toContain(NOTHING);
+    expect(out).toContain('Odbiorcy rozpoznani bez wpisu: SMSAPI, Stripe.');
+    const config = JSON.parse(readFileSync(join(dir, 'stonekeep.config.json'), 'utf8')) as {
+      flows: { targets: unknown };
+    };
+    expect(config.flows.targets).toEqual({
+      'api.crm-przyklad.pl': { name: 'api.crm-przyklad.pl', kind: 'external_service' },
+      'crm-nieznany': { name: 'crm-nieznany', kind: 'external_service' },
+    });
+    // the proposal is accepted as it was written
+    expect((await run(dir, ['flows'])).out).toContain('api.crm-przyklad.pl');
+  });
+
+  it('"nothing" only when nothing stayed open either', async () => {
+    const quiet = shop({
+      files: { 'db/001.sql': SHOP['db/001.sql'], 'src/a.ts': 'export const a = 1;\n' },
+    });
+    await run(quiet, ['init', '--ci', 'none']);
+    expect((await run(quiet, ['flows', '--init'])).out).toContain(NOTHING);
+    const open = shop({
+      files: { 'db/001.sql': SHOP['db/001.sql'], 'src/a.ts': server('nieznana[tel](email);') },
+    });
+    await run(open, ['init', '--ci', 'none']);
+    const { out } = await run(open, ['flows', '--init']);
+    expect(out).not.toContain(NOTHING);
+    expect(out).toContain('Miejsca, których nie udało się ustalić: 1.');
+  });
+
+  it('a recipient that the rules of the client call AI is AI here too', async () => {
+    const dir = shop({
+      files: {
+        'db/001.sql': SHOP['db/001.sql'],
+        'src/a.ts': server(
+          "await fetch(process.env.ASYSTENT_URL!, { method: 'POST', body: email });",
+        ),
+        'stonekeep.change-policy.yaml':
+          "version: 1\nrevision: '1'\nproject: sklep\naiRecipients: [Asystent Fala]\n",
+      },
+    });
+    await run(dir, ['init', '--ci', 'none']);
+    const file = join(dir, 'stonekeep.config.json');
+    const config = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    const targets = { ASYSTENT_URL: { name: 'Asystent Fala', kind: 'external_service' } };
+    writeFileSync(file, JSON.stringify({ ...config, flows: { targets } }));
+    const { out } = await run(dir, ['flows']);
+    expect(out).toMatch(/zapytanie do usługi AI: usługa AI .?Asystent Fala/);
+    expect(out).not.toContain('zewnętrzna firma');
+  });
+});
+
 describe('--force', () => {
   it('never loses what a person wrote: a copy stays beside the file, each time another one', async () => {
     const dir = shop({});

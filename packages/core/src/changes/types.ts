@@ -51,6 +51,10 @@ export interface Transfer {
   model?: string | undefined;
   /** The value has no type in the code; only its name says which field it is. */
   likely?: true | undefined;
+  /** A column of the schema that nobody has assessed. */
+  unassessed?: true | undefined;
+  /** The object has no type in the code: its name says what it is. */
+  untyped?: true | undefined;
   category?: string | undefined;
   sink: Sink;
   /** Name from the configuration or the policy. Missing: a log, or nobody knows. */
@@ -198,6 +202,10 @@ export interface ChangeItem {
   model?: string | undefined;
   /** Only the name of the value says that it is this field. */
   likely?: true | undefined;
+  /** See {@link Transfer.untyped}. */
+  untyped?: true | undefined;
+  /** See {@link Transfer.unassessed}. */
+  unassessed?: true | undefined;
   category?: string | undefined;
   sink?: Sink | undefined;
   ai?: true | undefined;
@@ -280,6 +288,11 @@ export interface ChangeReview {
   openValues: { file: string; lines: number[] }[];
   /** The same for values that nothing connects with a person. They change no headline. */
   otherOpenValues: { file: string; lines: number[] }[];
+  /**
+   * Who can get which fields in the new version, new or not (`null`: the log). Where one way ended this
+   * says what still goes there.
+   */
+  receives: { recipient: string | null; fields: string[] }[];
   policy: { accepted: PolicyRef | null; proposed: PolicyRef | null; changed: boolean };
   notes: string[];
 }
