@@ -233,6 +233,28 @@ describe('a change that puts its own file outside the check', () => {
     expect(review.unread.map((u) => `${u.reason} ${u.file}`)).toEqual(unread);
     expect([code, review.gaps]).toEqual([0, []]);
   });
+  it('without rules of the client the result says what stopped it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stonekeep-hiding-'));
+    temps.push(dir);
+    cpSync(template, dir, { recursive: true });
+    git(dir, 'switch', '-q', '-c', 'zmiana');
+    const said = async (files: Files) => {
+      put(dir, files);
+      let out = '';
+      const io = { stdout: (t: string) => (out += t), stderr: () => undefined, env: {}, cwd: dir };
+      return { code: await main(['pr', '--base', 'main'], io), out };
+    };
+    const calm = await said({ 'src/a.ts': 'export const a = 2;\n' });
+    expect(calm.code).toBe(0);
+    expect(calm.out).toContain('więc nic z tej listy samo nie zatrzymuje zmiany');
+    const field = await said({ 'db/2.sql': 'CREATE TABLE klienci (id int, pesel text);\n' });
+    expect(field.code).toBe(1);
+    expect(field.out).not.toContain('samo nie zatrzymuje');
+    expect(field.out).toContain('Zmianę zatrzymują pola, których nie ma w mapie danych');
+    expect(field.out).toContain('a nie zasady klienta');
+    const both = await said({ 'src/a.ts': 'const x = {\n' });
+    expect(both.out).toContain('pola, których nie ma w mapie danych, i niepełne porównanie');
+  });
   it('a submodule that points to another commit is a remark that names both', async () => {
     const at = (commit: string) => (dir: string) => {
       git(dir, 'update-index', '--add', '--cacheinfo', `160000,${commit.repeat(40)},lib/x`);
