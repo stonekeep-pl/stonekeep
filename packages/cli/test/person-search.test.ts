@@ -267,6 +267,25 @@ describe('a known value in other spellings', () => {
     }
   });
 
+  it('a short number is not found by chance in signatures, keys and sums', () => {
+    const refused: string[] = [];
+    for (let i = 0; i < 20_000; i++) {
+      const noise = Buffer.from(hex(`s ${i}`) + hex(`t ${i}`), 'hex').toString('base64');
+      for (const id of ['1', '7', '12'])
+        if (findPerson('raport.json', { note: `podpis ${noise}` }, [id])?.why !== undefined)
+          if (findPerson('raport.json', { note: `podpis ${noise}` }, []) === undefined)
+            refused.push(`${id} ${noise}`);
+    }
+    expect(refused).toEqual([]);
+  }, 60_000);
+
+  it('a short number in whole text that was encoded is found', () => {
+    const find = (t: string) =>
+      findPerson('raport.json', { note: Buffer.from(t).toString('base64') }, ['1'])?.why;
+    expect([find('klient nr 1'), find('users.id=1 ok')]).toEqual(['person', 'person']);
+    expect(find('pozycja 1 z listy')).toBeUndefined();
+  });
+
   it('a long text stays fast', () => {
     for (const text of ['a'.repeat(400_000), '%41'.repeat(130_000), `nr${' '.repeat(400_000)}`])
       expect(note(text)).toBeUndefined();

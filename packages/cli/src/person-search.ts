@@ -129,11 +129,14 @@ function writtenForms(value: string, names: ReadonlySet<string>): RegExp[] {
   return [...forms, ...alone].map(whole);
 }
 
-/** Text that stands in base64 inside `text`. Sums decode to noise, and a whole value is not found in it. */
+/** Pieces of `text` that may be base64, decoded. Sums and signatures decode to noise. */
 const fromBase64 = (text: string): string[] =>
   (text.match(/[A-Za-z0-9+/_-]{8,}={0,2}/g) ?? []).map((t) =>
     Buffer.from(t, 'base64').toString('utf8'),
   );
+/** Whole text. In noise "#1" turns up by chance, so a short number is not looked for there. */
+const READABLE = /^[^\p{Cc}\uFFFD]*$/u;
+const isShort = (value: string): boolean => /^\d{1,8}$/.test(value.trim());
 
 export interface Found {
   /** The field, without the value. */
@@ -164,14 +167,18 @@ export function findPerson(
   known: readonly string[],
   names: ReadonlySet<string> = new Set(),
 ): Found | undefined {
-  const patterns = known.flatMap((v) => writtenForms(v, names));
+  const forms = (values: readonly string[]): RegExp[] =>
+    values.flatMap((v) => writtenForms(v, names));
+  const all = forms(known);
+  const long = forms(known.filter((v) => !isShort(v)));
   const numbers = new Set(known.map((v) => v.trim()).filter((v) => /^\d{3,}$/.test(v)));
+  const says = (text: string, patterns: readonly RegExp[]): boolean => {
+    const simple = plain(text);
+    return patterns.some((p) => p.test(simple));
+  };
   const isKnown = (text: string): boolean => {
     const open = decoded(text);
-    return [open, ...fromBase64(open)].some((t) => {
-      const simple = plain(t);
-      return patterns.some((p) => p.test(simple));
-    });
+    return says(open, all) || fromBase64(open).some((t) => says(t, READABLE.test(t) ? all : long));
   };
   const check = (text: string, at: string): Found | undefined => {
     if (isKnown(text)) return { at, why: 'person' };
