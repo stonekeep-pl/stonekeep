@@ -16,7 +16,7 @@ import { emptyTable, type ConnectorConfig } from './config.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
-import { andBelow, holdsPeople, usedLists } from './others.js';
+import { andBelow, holdsPeople, listsToName, usedLists } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { passwordMark } from './password-key.js';
 import { placeInto, placeSteps, withBelow } from './places.js';
@@ -842,7 +842,8 @@ export class PostgresConnector implements Connector {
 
     const report = tables.map((t) => ({ table: t.table, rows: t.rows.length }));
     const { uncovered = [], alsoOthers = [], decisions = [], leftOut = [] } = plan ?? {};
-    const { notFound = [], judged = [], looked = [], shopWide = [], byChance = [] } = plan ?? {};
+    const { notFound = [], judged = [], looked = [], shopWide = [] } = plan ?? {};
+    const { byChance = [], lists = [] } = plan ?? {};
     const missing = uncovered.filter((u) => u.settled !== true);
     const complete = decisions.length === 0 && missing.length === 0;
     const result: ExportResult = {
@@ -859,6 +860,7 @@ export class PostgresConnector implements Connector {
       ...(looked.length > 0 ? { looked } : {}),
       ...(shopWide.length > 0 ? { shopWide } : {}),
       ...(byChance.length > 0 ? { byChance } : {}),
+      ...(lists.length > 0 ? { lists } : {}),
       ...(decisions.length > 0 ? { decisions } : {}),
       ...(dryRun && uncovered.length > 0 ? { layout } : {}),
       ...(this.started.length > 0 ? { ran: [...this.started] } : {}),
@@ -1153,6 +1155,7 @@ export class PostgresConnector implements Connector {
         | 'looked'
         | 'shopWide'
         | 'byChance'
+        | 'lists'
       > = {};
       let needed = false;
       let mark = '';
@@ -1230,6 +1233,7 @@ export class PostgresConnector implements Connector {
           }
           if (table === subjectTable && needs.length > 0) needed = true;
         }
+        const lists = listsToName(catalog, config, this.piiByTable(catalog).byTable, scopes);
         const linked = new Set(
           around.foreignKeys.filter((fk) => scopes.has(fk.parent)).map((fk) => fk.child),
         );
@@ -1485,6 +1489,7 @@ export class PostgresConnector implements Connector {
           looked: looked.looked,
           ...(looked.guesses.shared.length > 0 ? { shopWide: looked.guesses.shared } : {}),
           ...(looked.guesses.chance.length > 0 ? { byChance: looked.guesses.chance } : {}),
+          ...(lists.length > 0 ? { lists } : {}),
           ...(dryRun && uncovered.length > 0
             ? {
                 layout: Object.fromEntries(

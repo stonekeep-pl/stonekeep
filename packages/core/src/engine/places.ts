@@ -10,7 +10,7 @@ import { herKeys, keysFor } from './her-keys.js';
 import { namesSomebody, personKeys } from './key-names.js';
 import { otherKinds } from './kinds.js';
 import { widen } from './links.js';
-import { andBelow, holdsPeople, rowsOfOthers } from './others.js';
+import { andBelow, holdsPeople, rowsOfOthers, typedIn, type RowsOfOthers } from './others.js';
 import { recordKind } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import { RowIds, type RowId } from './row-plan.js';
@@ -43,7 +43,8 @@ type Kind = keyof typeof SAME | 'guess';
  * Which of these rows does a key give to somebody else? Her phone in the note of an order says nothing
  * about whose order it is; the key does, also over other tables and without being declared. Where a key of
  * the row itself says that it is hers (`byKey`, her comment under his post), only a second person in the
- * row or a row of somebody else below it counts.
+ * row or a row of somebody else below it counts. `typed`: rows with nothing more than an entry of a list
+ * that somebody else typed in, such as a country. They are no rows of his, and the question names the key.
  */
 async function rowsOfAnother(
   client: pg.Client,
@@ -56,7 +57,7 @@ async function rowsOfAnother(
   table: string,
   hits: ReadonlySet<RowId>,
   byKey: ReadonlySet<RowId>,
-): Promise<ReadonlySet<RowId>> {
+): Promise<{ theirs: ReadonlySet<RowId>; typed: { rows: ReadonlySet<RowId>; keys: string[] } }> {
   const { table: person, key } = config.subject;
   const rules = new Map<string, PiiColumn[]>();
   for (const p of pii) rules.set(p.table, [...(rules.get(p.table) ?? []), p]);
@@ -74,25 +75,42 @@ async function rowsOfAnother(
       { ...x, sharedRows: undefined, ...(t === table ? { retain: undefined } : {}) },
     ]),
   );
-  const found = await rowsOfOthers(
-    client,
-    wide,
-    { ...config, tables },
-    ids,
-    mine,
-    subject,
-    (t) => holdsPeople(wide, config, t, rules),
-    new Map(),
-    new Map([[table, hits]]),
-  );
-  const out = new Set<RowId>();
-  for (const list of [found.shared, found.follow, found.mentions])
-    for (const row of list.get(table)?.keys() ?? [])
-      if (hits.has(row) && !byKey.has(row)) out.add(row);
-  for (const row of byKey)
-    if (found.names.get(table)?.has(row) === true || found.holds.get(table)?.has(row) === true)
-      out.add(row);
-  return out;
+  const find = (typists: boolean): Promise<RowsOfOthers> =>
+    rowsOfOthers(
+      client,
+      wide,
+      { ...config, tables },
+      ids,
+      mine,
+      subject,
+      (t) => holdsPeople(wide, config, t, rules),
+      new Map(),
+      new Map([[table, hits]]),
+      typists,
+    );
+  const judge = (found: RowsOfOthers): Set<RowId> => {
+    const out = new Set<RowId>();
+    for (const list of [found.shared, found.follow, found.mentions])
+      for (const row of list.get(table)?.keys() ?? [])
+        if (hits.has(row) && !byKey.has(row)) out.add(row);
+    for (const row of byKey)
+      if (found.names.get(table)?.has(row) === true || found.holds.get(table)?.has(row) === true)
+        out.add(row);
+    return out;
+  };
+  const theirs = judge(await find(false));
+  const keys: string[] = [];
+  for (let next = [table], seen = new Set(next); next.length > 0;) {
+    for (const t of next)
+      for (const { name } of wide.tables.get(t)?.columns ?? [])
+        if (typedIn(wide, mine, t, name)) keys.push(`${t}.${name}`);
+    next = [
+      ...new Set(wide.foreignKeys.filter((k) => next.includes(k.table)).map((k) => k.refTable)),
+    ].filter((t) => t !== person && !seen.has(t));
+    seen = new Set([...seen, ...next]);
+  }
+  const all = keys.length > 0 && theirs.size < hits.size ? judge(await find(true)) : theirs;
+  return { theirs, typed: { rows: new Set([...all].filter((r) => !theirs.has(r))), keys } };
 }
 
 export async function lookInPlaces(
@@ -283,9 +301,9 @@ export async function lookInPlaces(
       (keys.includes(c) ? keysFor(known, c) : known).some(
         (h) => h.type === typeOf(c) && h.column === key,
       );
-    const theirs =
+    const { theirs, typed } =
       table === person
-        ? new Set<RowId>()
+        ? { theirs: new Set<RowId>(), typed: { rows: new Set<RowId>(), keys: [] } }
         : await rowsOfAnother(
             client,
             wide,
@@ -375,6 +393,7 @@ export async function lookInPlaces(
           : {}),
         ...(personKeys(catalog, person, table).length > 0 ? { keyed: true as const } : {}),
         ...(table === person ? { people: true as const } : {}),
+        ...([...these].some((r) => typed.rows.has(r)) ? { typedBy: typed.keys } : {}),
         rows: these.size,
         ...(left.length > 1
           ? { hits: left.map((l) => ({ column: l.column, rows: l.rows.length })) }

@@ -124,6 +124,12 @@ const theirsPl = (u: UncoveredTable): string => {
   );
 };
 
+/** Nobody's rows, but whoever typed a country in stands behind that country. */
+const typedPl = (u: UncoveredTable): string =>
+  u.typedBy?.length
+    ? ` Wpis na liście, z którego korzystają, mógł dodać ktoś inny (${list(u.typedBy)}).`
+    : '';
+
 /** Rows nobody signed: the key to the row above says only where they are. */
 const unsignedPl = (d: Shared): string => {
   const n = d.unsigned ?? 0;
@@ -262,7 +268,7 @@ export function printDecisions(
       const columns = columnsOf(u.table);
       io.stdout(
         found(u)
-          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${kindsPl(u)}${belowPl(u.below)}\n`
+          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${kindsPl(u)}${typedPl(u)}${belowPl(u.below)}\n`
           : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane${kindsPl(u)}\n`,
       );
       // A link is offered for a column it fits.
@@ -656,6 +662,7 @@ export async function askDecisions(
             : id
               ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
               : `${u.table}: ${inRowsPl(rows)} jest ${mail ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
+        typedPl(u) +
         belowPl(u.below),
       [
         PLACE_OPEN,
@@ -694,7 +701,7 @@ export async function askDecisions(
       return `     ${column}: ${what} (${rowsPl(rows)})\n`;
     };
     const answer = await choose(
-      `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}Czyje to wiersze?`,
+      `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${typedPl(u).trim()}${u.typedBy?.length ? ' ' : ''}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}Czyje to wiersze?`,
       [
         PLACE_OPEN,
         `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}${withThem(u)}.`,

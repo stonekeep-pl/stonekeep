@@ -9,7 +9,7 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys, keysFor, onlyDigits } from './her-keys.js';
 import { isDeed, keyName, namesPerson, namesRole, namesSomebody, personKeys } from './key-names.js';
-import { at as tableAt, impliedKeys } from './links.js';
+import { at as tableAt, impliedKeys, plainNames } from './links.js';
 import type { PiiColumn } from './pii.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
 import { asText, q, qt } from './sql.js';
@@ -52,7 +52,7 @@ const LABEL = /^(?:name|nazwa|title|tytul|label|etykieta)$/;
 /** What makes a person of a row that has a name: a way to reach or to recognise somebody. */
 const BESIDE =
   /(?:^|-)(?:email|phone|contact|postal-address|address|username|credential|person-number|financial)$/;
-const CARRIER = /(?:^|_)(?:carriers?|przewozni(?:k|cy))$/;
+const CARRIER = /^(?:carriers?|przewozni(?:k|cy))$/;
 /** Names of people that are also names of lists: departments to write to, sets of rights, ledgers. */
 const ALSO_LISTS = /(?:^|_)(?:kontakty|contacts?|konta|accounts?|profiles?|profile)$/;
 
@@ -61,12 +61,11 @@ function isKeyOfTable(catalog: Catalog, table: string, column: string): boolean 
   const type = catalog.tables.get(table)?.columns.find((c) => c.name === column)?.udtName ?? '';
   const name = normalizeName(column);
   const what = /^(.+)_id$/.exec(name)?.[1] ?? /^id_(.+)$/.exec(name)?.[1];
+  const plain = plainNames(catalog);
   return (
     what !== undefined &&
     /^int[248]$/.test(type) &&
-    [...catalog.tables.keys()].some((t) =>
-      ['', 's', 'es'].some((s) => `_${normalizeName(t)}`.endsWith(`_${what}${s}`)),
-    )
+    [...catalog.tables.keys()].some((t) => ['', 's', 'es'].some((x) => plain(t) === `${what}${x}`))
   );
 }
 
@@ -99,7 +98,7 @@ export function holdsPeople(
     (named.length > 0 &&
       (role ||
         // Every order has a carrier, and a carrier has a phone.
-        (!CARRIER.test(name) && found.some((p) => BESIDE.test(p.rule))) ||
+        (!CARRIER.test(plainNames(catalog)(table)) && found.some((p) => BESIDE.test(p.rule))) ||
         catalog.foreignKeys.some(
           (fk) =>
             fk.refTable === table && fk.columns.some((c) => namesSomebody(c, config.subject.table)),
@@ -138,7 +137,8 @@ export function touchingPeople(
 
 /**
  * A list that rows of other tables use, with nothing personal in it but a word the rules also know from
- * people: the `name` of a zone. A table nobody points at may be a guest book, so it is none.
+ * people: the `name` of a zone. A table nobody points at may be a guest book, so it is none. Nobody is
+ * asked about such a list, but it is said (`lists`): no list of words knows every table of people.
  */
 export function usedLists(
   catalog: Catalog,
@@ -161,12 +161,45 @@ export function usedLists(
   };
 }
 
+/** Those lists, for the result: not the ones the plan reaches or the config speaks about. */
+export function listsToName(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  rules: Rules,
+  reached: { has: (table: string) => boolean },
+): string[] {
+  const isList = usedLists(catalog, config, rules);
+  return [...catalog.tables.values()]
+    .filter(
+      ({ name, columns }) =>
+        !reached.has(name) &&
+        config.tables[name]?.exclude !== true &&
+        !settledUnrelated(config, name, columns) &&
+        keysWithoutLink(catalog, config, name).length === 0 &&
+        isList(name),
+    )
+    .map((t) => t.name)
+    .sort();
+}
+
 /**
  * Lists of the world, the same for everybody. Who typed an entry in (`created_by`) says nothing about the
- * rows that use it. Not for categories, states or shops: those may be somebody's own.
+ * rows that use it. The word is the whole name: in `user_taxes` the one who typed is the one it is about.
+ * Not for categories, states or shops: those may be somebody's own.
  */
 const OF_THE_WORLD =
-  /(?:^|_)(?:countr(?:y|ies)|kraje?|languages?|jezyki?|currenc(?:y|ies)|walut[ay]|regions?|regiony?|provinces?|wojewodztw[ao]|tax(?:es)?|podat(?:ek|ki))$/;
+  /^(?:countr(?:y|ies)|kraje?|languages?|jezyki?|currenc(?:y|ies)|walut[ay]|regions?|regiony?|provinces?|wojewodztw[ao]|tax(?:es)?|podat(?:ek|ki))$/;
+
+/** Columns that only say who typed an entry of such a list in. Not where rows of the list are hers. */
+export const typedIn = (
+  catalog: Catalog,
+  own: ReadonlyMap<string, ReadonlySet<RowId>>,
+  table: string,
+  column: string,
+): boolean =>
+  isDeed(column) &&
+  OF_THE_WORLD.test(plainNames(catalog)(table)) &&
+  (own.get(table)?.size ?? 0) === 0;
 
 export interface RowsOfOthers {
   /** Her rows that also concern somebody else, with the key that says so. A person is asked. */
@@ -201,11 +234,11 @@ export async function rowsOfOthers(
   signed: ReadonlyMap<string, ReadonlyMap<RowId, Unsigned>> = new Map(),
   /** Ask only about these rows; `own` then says what else is hers on the way. */
   start: ReadonlyMap<string, ReadonlySet<RowId>> = own,
+  /** Whoever typed a country in counts too: to tell a person over which key somebody stands there. */
+  typists = false,
 ): Promise<RowsOfOthers> {
-  /** Unless rows of that list are hers: then everybody who touched them counts. */
-  const typedIn = (table: string, column: string): boolean =>
-    isDeed(column) && OF_THE_WORLD.test(normalizeName(table)) && (own.get(table)?.size ?? 0) === 0;
-  const foreignKeys = catalog.foreignKeys.filter((fk) => !typedIn(fk.table, keyName(fk)));
+  const passed = (t: string, c: string): boolean => !typists && typedIn(catalog, own, t, c);
+  const foreignKeys = catalog.foreignKeys.filter((fk) => !passed(fk.table, keyName(fk)));
   const where = (table: string): string => tableAt(catalog, table);
   const person = config.subject.table;
   const active = (t: string): boolean =>
@@ -225,7 +258,7 @@ export async function rowsOfOthers(
         keysWithoutLink(catalog, config, t).filter(
           (c) =>
             !/(?:mail|email)$/.test(normalizeName(c)) &&
-            !typedIn(t, c) &&
+            !passed(t, c) &&
             // Nothing to compare with: another key of the same table already says whose the row is.
             (keysFor(known, c).length > 0 || !withKey(t)),
         ),

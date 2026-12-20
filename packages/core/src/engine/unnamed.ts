@@ -6,7 +6,7 @@
 import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog, ColumnInfo } from './catalog.js';
-import { couldRefer, isSmall } from './chance.js';
+import { countsThings, isFlag, isSmall } from './chance.js';
 import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys } from './her-keys.js';
@@ -201,7 +201,7 @@ const MEASURE = new Set(
     'rok year miesiac month dzien day dni days tydzien week godzina hour hours godziny minuta minuty minutes sekundy seconds ms czas duration time timeout termin wiek age ttl ' +
     'wersja version revision rev seq sequence kolejnosc order sort position pozycja poz lp index idx no nr numer number poziom level rank priority priorytet waznosc ' +
     'status state type typ kind rodzaj flag flags flaga mode tryb role rola aktywny active enabled deleted kod code zip port http bytes bajty grosze gr cents centy ' +
-    'pietro floor rzad row kolumna miejsce miejsca seats strona page pages strony proba proby attempts retries retry sku ean isbn indeks symbol barcode hash token slug ' +
+    'pietro floor rzad row kolumna miejsce miejsca seats page pages strony proba proby attempts retries retry sku ean isbn indeks symbol barcode hash token slug ' +
     'method metoda warehouse magazyn shelf polka regal channel kanal source zrodlo lang language jezyk currency waluta country kraj region category kategoria brand marka color kolor variant wariant group grupa package paczka carrier przewoznik wyswietlenia views clicks klikniecia likes dislikes glosy votes'
   ).split(' '),
 );
@@ -413,12 +413,20 @@ export async function guessedColumns(
           if ((words.rowCount ?? 0) > 0) continue;
         }
         const { name } = l.c;
-        if (!l.strong && isNumber(l.c) && !couldRefer(name, person) && alone()) {
-          const hers = await reader.query(
-            `SELECT 1 FROM ${at} WHERE btrim(${q(name)}::text) = ANY ($1::text[]) LIMIT 1`,
-            [long],
-          );
-          if (hers.rowCount === 0) {
+        const counts = countsThings(name);
+        if (!l.strong && isNumber(l.c) && (counts || isFlag(name)) && alone()) {
+          // What would speak against chance: a long number of hers, or a flag that is no flag. Whole numbers
+          // need no cast and no parameter, so this is the same SQL on every server. Keep it so.
+          const against = counts
+            ? long.length > 0
+              ? `IN (${long.join(', ')})`
+              : ''
+            : 'NOT IN (0, 1)';
+          const other =
+            against === ''
+              ? undefined
+              : await reader.query(`SELECT 1 FROM ${at} WHERE ${q(name)} ${against} LIMIT 1`);
+          if ((other?.rowCount ?? 0) === 0) {
             only.push(name);
             continue;
           }

@@ -12,7 +12,7 @@ import { buildScopes, isOwner, pointsAt, type Scope } from './graph.js';
 import { herKeys, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { hangingRows } from './hanging.js';
-import { andBelow } from './others.js';
+import { andBelow, listsToName } from './others.js';
 import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import type { Looked, ToLook } from './looking.js';
@@ -52,6 +52,7 @@ export interface CopyPlan {
   looked: NonNullable<DeleteResult['looked']>;
   shopWide: NonNullable<DeleteResult['shopWide']>;
   byChance: NonNullable<DeleteResult['byChance']>;
+  lists: string[];
   judged: NonNullable<DeleteResult['judged']>;
 }
 
@@ -100,6 +101,7 @@ export async function planCopy(
     looked: [],
     shopWide: [],
     byChance: [],
+    lists: [],
     judged: [],
   };
   // Whose the rows are comes first: every other question is about her rows.
@@ -278,6 +280,7 @@ export async function planCopy(
   plan.looked = looked;
   plan.shopWide = guesses.shared;
   plan.byChance = guesses.chance;
+  plan.lists = listsToName(catalog, config, pii, scopes);
   plan.notFound = places.notFound;
   plan.judged = places.judged;
   for (const place of places.hers)

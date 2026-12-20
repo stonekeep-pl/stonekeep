@@ -79,6 +79,28 @@ export async function uniqueColumns(
   return out;
 }
 
+const PLAIN = new WeakMap<Catalog['tables'], (table: string) => string>();
+/**
+ * Names of tables without the word of the program: when nearly all tables begin with `wp_` or `ps_`, it
+ * names the program and not the table. `user_taxes` in such a database keeps its first word.
+ */
+export function plainNames(catalog: Catalog): (table: string) => string {
+  const before = PLAIN.get(catalog.tables);
+  if (before) return before;
+  const first = new Map<string, number>();
+  for (const t of catalog.tables.values()) {
+    const [word = '', more] = normalizeName(t.name).split('_');
+    if (more !== undefined) first.set(word, (first.get(word) ?? 0) + 1);
+  }
+  const program = [...first].find(([, k]) => k >= 3 && k >= catalog.tables.size * 0.6)?.[0];
+  const plain = (table: string): string => {
+    const n = normalizeName(table);
+    return program !== undefined && n.startsWith(`${program}_`) ? n.slice(program.length + 1) : n;
+  };
+  PLAIN.set(catalog.tables, plain);
+  return plain;
+}
+
 export interface Pointer {
   table: string;
   column: string;
@@ -104,17 +126,7 @@ export function pointers(
 ): Pointer[] {
   const person = config.subject.table;
   const tables = [...catalog.tables.values()].filter((t) => t.name !== person);
-  // `wp_`, `ps_`: when nearly all tables begin with one word, it names the program and not the table.
-  const first = new Map<string, number>();
-  for (const t of catalog.tables.values()) {
-    const [word = '', more] = normalizeName(t.name).split('_');
-    if (more !== undefined) first.set(word, (first.get(word) ?? 0) + 1);
-  }
-  const program = [...first].find(([, k]) => k >= 3 && k >= catalog.tables.size * 0.6)?.[0];
-  const plain = (table: string): string => {
-    const n = normalizeName(table);
-    return program !== undefined && n.startsWith(`${program}_`) ? n.slice(program.length + 1) : n;
-  };
+  const plain = plainNames(catalog);
   const called = tables.map((t) => ({ t, p: phrase(plain(t.name)) }));
   return [...catalog.tables.values()].flatMap((table) =>
     table.columns.flatMap((column): Pointer[] => {

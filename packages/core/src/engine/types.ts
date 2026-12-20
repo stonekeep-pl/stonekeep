@@ -204,6 +204,11 @@ export interface UncoveredTable {
   people?: true;
   /** The table also has a foreign key to the table of people. */
   keyed?: true;
+  /**
+   * Some of these rows use an entry of a list that everybody shares, and somebody else typed that entry in:
+   * `kraje.created_by`. That makes them nobody's, but a person who answers should know it.
+   */
+  typedBy?: string[];
   /** Rows of other tables that hang on the rows found here and on nothing of hers. */
   below?: { table: string; rows: number }[];
 }
@@ -449,6 +454,11 @@ export interface DeleteResult {
    * `currencies.decimals`. They are only numbers, so they keep nothing open.
    */
   byChance?: { table: string; columns: string[] }[];
+  /**
+   * Lists that rows of other tables use, with a `name` and nothing else that could be personal. Her numbers,
+   * e-mail and phone were looked for there, a name was not. Nobody is asked about them.
+   */
+  lists?: string[];
   /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
   layout?: Record<string, string[]>;
   /**
@@ -517,6 +527,7 @@ export interface ExportResult {
   looked?: LookedAt[];
   shopWide?: NonNullable<DeleteResult['shopWide']>;
   byChance?: NonNullable<DeleteResult['byChance']>;
+  lists?: string[];
   /** Dry run only: all columns of the tables under `uncovered`. */
   layout?: Record<string, string[]>;
   /** Rows of the copy that also point at other people, with the columns that do. */

@@ -80,7 +80,12 @@ describe('a list that many share leads to nobody', () => {
     ],
   ])('%s: her address is hers', async (_name, ddl, yaml) => {
     await sql(url, ddl);
-    expect(going(await settled(yaml))).toEqual({ addresses: 1, customers: 1 });
+    const r = await settled(yaml);
+    expect(going(r)).toEqual({ addresses: 1, customers: 1 });
+    // Not asked about, and not passed over either. What the config says about a table stands there.
+    expect([r.lists, (await copy(yaml)).lists]).toEqual(
+      yaml === '' ? [['zones'], ['zones']] : [undefined, undefined],
+    );
   });
 
   it('a shop with a Polish schema', async () => {
@@ -102,6 +107,7 @@ describe('a list that many share leads to nobody', () => {
     await sql(
       url,
       `${PEOPLE} CREATE TABLE ps_tax (id_tax int PRIMARY KEY, active int); INSERT INTO ps_tax VALUES (7, 1);
+       CREATE TABLE ps_shop (id_shop int PRIMARY KEY, active int);
        CREATE TABLE ps_tax_rule (id_tax_rule int PRIMARY KEY, id_tax int); INSERT INTO ps_tax_rule VALUES (7, 7);
        ${orders('ps_tax_rule', 'id_tax_rule', 'REFERENCES ps_tax_rule (id_tax_rule)')}`,
     );
@@ -136,6 +142,10 @@ describe('a person behind the key stays a question', () => {
     ['a role that only the rules know', 'visitors', 'name text', "'Kowal'"],
     ['a role that only its form shows', 'salesmen', 'name text', "'Kowal'"],
     ['the same in Polish', 'polecajacy', 'name text', "'Kowal'"],
+    ['a side of a contract', 'strony', 'name text', "'Kowal'"],
+    ['the same in English', 'parties', 'name text', "'Kowal'"],
+    ['a family', 'family', 'name text', "'Kowal'"],
+    ['victims', 'ofiary', 'name text', "'Kowal'"],
     ['a column that is only for people', 'podopieczni', 'nazwisko text', "'Kowal'"],
     ['a first name', 'spis', 'imie text', "'Jan'"],
     ['a whole name', 'spis', 'full_name text', "'Jan Kowal'"],
@@ -206,17 +216,53 @@ describe('a small number that only happens to equal hers', () => {
     expect((await copy()).byChance).toEqual(chance);
   });
 
-  it.each(['klient', 'owner', 'user', 'salon_id', 'id_salon', 'dotyczy', 'wystawil'])(
-    'a column called %s stays a question',
-    async (column) => {
-      await sql(url, currencies(column));
-      const r = await plan();
-      expect(r.uncovered).toContainEqual(
-        expect.objectContaining({ table: 'currencies', columns: [column], rows: 1 }),
+  it.each(
+    (
+      'klient owner user salon_id id_salon dotyczy wystawil polecajacy skladajacy wnioskujacy wysylajacy ' +
+      'placacy zamawial zapisany patron submitted kto dla ref strona'
+    ).split(' '),
+  )('a column called %s stays a question', async (column) => {
+    await sql(url, currencies(column));
+    const r = await plan();
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({ table: 'currencies', columns: [column], rows: 1 }),
+    );
+    expect(r.byChance).toBeUndefined();
+  });
+
+  it('so does the number of a customer, and a person where the shop writes 0 for nobody', async () => {
+    await sql(url, currencies('klient_nr'));
+    expect((await plan()).uncovered).toContainEqual(
+      expect.objectContaining({ table: 'currencies', columns: ['klient_nr'] }),
+    );
+    await sql(
+      url,
+      `DROP TABLE orders, currencies, customers; ${currencies('polecajacy')} INSERT INTO currencies VALUES (8, 'EUR', 0);`,
+    );
+    const r = await plan();
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({ table: 'currencies', columns: ['polecajacy'], rows: 1 }),
+    );
+    expect(r.byChance).toBeUndefined();
+  });
+
+  it('a flag is chance while it holds only yes and no', async () => {
+    for (const [other, chance] of [
+      [0, [{ table: 'currencies', columns: ['recyclable'] }]],
+      [5, undefined],
+    ] as const) {
+      await sql(
+        url,
+        `DROP TABLE IF EXISTS orders, currencies, customers; ${currencies('recyclable')} INSERT INTO currencies VALUES (8, 'EUR', ${other});`,
       );
-      expect(r.byChance).toBeUndefined();
-    },
-  );
+      const r = await plan();
+      expect([other, r.byChance]).toEqual([other, chance]);
+      expect([other, (r.uncovered ?? []).some((u) => u.table === 'currencies')]).toEqual([
+        other,
+        chance === undefined,
+      ]);
+    }
+  });
 
   it('so does a number too long for chance, and a table that leads to a person', async () => {
     await sql(
@@ -254,6 +300,43 @@ it('who typed a country in is nobody behind an address there, but is behind his 
       `DROP TABLE IF EXISTS orders, countries, customers; ${PEOPLE} CREATE TABLE ${list} (id int PRIMARY KEY, name text, created_by int REFERENCES customers (id)); INSERT INTO ${list} VALUES (7, 'x', 2); ${orders(list, 'x_id')}`,
     );
     expect([list, shared(await plan())]).toEqual([list, [...asked]]);
+  }
+});
+
+it('the one who typed a tax of a user in is the one it is about, whatever list has the same word', async () => {
+  await sql(
+    url,
+    `${PEOPLE} CREATE TABLE ps_tax (id int PRIMARY KEY, created_by int REFERENCES customers (id)); INSERT INTO ps_tax VALUES (7, 2);
+     CREATE TABLE ps_shop (id int PRIMARY KEY); CREATE TABLE ps_lang (id int PRIMARY KEY); CREATE TABLE ps_zone (id int PRIMARY KEY); CREATE TABLE ps_gender (id int PRIMARY KEY);
+     CREATE TABLE ps_state (id int PRIMARY KEY); CREATE TABLE ps_group (id int PRIMARY KEY);
+     CREATE TABLE user_taxes (id int PRIMARY KEY, created_by int REFERENCES customers (id)); INSERT INTO user_taxes VALUES (7, 2);
+     ${orders('user_taxes', 'x_id')}
+     CREATE TABLE payments (id int PRIMARY KEY, customer_id int NOT NULL REFERENCES customers (id), tax int REFERENCES ps_tax (id)); INSERT INTO payments VALUES (1, 1, 7);`,
+  );
+  // Seven of eleven tables begin with ps_: that is the word of the program, and `user_` is not.
+  const r = await plan();
+  expect(shared(r)).toEqual(['orders.x_id']);
+  expect(going(r).payments).toBe(1);
+});
+
+it('a row with nothing but a country that somebody else typed in is a question that shows this key', async () => {
+  for (const [who, typedBy] of [
+    [2, ['kraje.created_by']],
+    ['NULL', undefined],
+  ] as const) {
+    await sql(
+      url,
+      `DROP TABLE IF EXISTS wpisy, kraje, customers; ${PEOPLE} CREATE TABLE kraje (id int PRIMARY KEY, nazwa text, created_by int REFERENCES customers (id)); INSERT INTO kraje VALUES (3, 'x', ${who});
+       CREATE TABLE wpisy (id int PRIMARY KEY, kraj_id int REFERENCES kraje (id), tresc text); INSERT INTO wpisy VALUES (1, 3, 'pisala anna@example.test');`,
+    );
+    const open = (await plan()).uncovered?.filter((u) => u.table === 'wpisy') ?? [];
+    expect([who, open.length, open[0]?.rows, open[0]?.theirs, open[0]?.typedBy]).toEqual([
+      who,
+      1,
+      1,
+      undefined,
+      typedBy,
+    ]);
   }
 });
 

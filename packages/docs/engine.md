@@ -121,12 +121,17 @@ same country says nothing about her address. A table holds people when
   called like somebody leads to it (`opiekun_id`, `created_by`).
 
 A lone `name` does not: every list has one. `id_tax` where there is a table of taxes is the key of a list and no tax
-number. Somebody who typed an entry of a list of the world in (`created_by` in countries, languages, currencies,
-regions, taxes) does not stand behind the rows that use it. A category or a shop with a key to a person stays that
-person's. A carrier with a phone is a
-carrier. A table in `unrelatedTables` holds nobody, whatever its columns are called, unless its name is a role. A
-list that rows of other tables use is not listed as `not_linked` for its `name` either; a table nobody points at
-is, because it may be a guest book.
+number. A carrier with a phone is a carrier. A category or a shop with a key to a person stays that person's. A
+table in `unrelatedTables` holds nobody, whatever its columns are called, unless its name is a role.
+
+Somebody who typed an entry of a list of the world in (`created_by` in countries, languages, currencies, regions,
+taxes) does not stand behind the rows that use it. The word has to be the whole name, apart from a prefix such as
+`ps_` that most tables have: `user_taxes` is no such list. Where a row holds her value and such an entry and nothing
+else that says whose it is, the question names the key (`typedBy`).
+
+No list of words knows every table of people. So the lists that rows of other tables use, with a `name` and nothing
+else personal in them, are named in one line and in `lists`: her numbers, e-mail and phone were looked for there, a
+name was not. A table that nobody points at stays a question (`not_linked`), because it may be a guest book.
 
 The plan says this and asks, once for each table where the person has such rows (so a later request can bring
 a question about a table that had none before): in a terminal in words, in a script with lines for the
@@ -234,10 +239,11 @@ request open. A short number is looked for too, except where the name says that 
 state, an order of things, the key of a table that exists (`post_id` where there is `wp_posts`). Where her value is found, the request stays open
 and the plan names the column and the rows (`guess`). Nobody else is asked about it.
 **A number can be chance.** She is customer 2 and a currency has 2 decimals. A whole number of at most three digits
-that equals hers is named in one line and in `byChance`, and keeps nothing open, when all of this is true: the name
-of the column could not be a reference (`klient`, `owner`, `dotyczy`, `wystawil`, `*_id`, `id_*`, `nr_*` and names of
-three letters could), and the table holds nothing personal, no row of hers and no key that leads to a person over any
-number of tables. One line settles a
+that equals hers is named in one line and in `byChance`, and keeps nothing open, when the name of the column says
+that it counts something (`decimals`, `precision`, `scale`) or is a flag (`recyclable`, `is_gift`) in a column that
+holds only 0 and 1, and when the table holds nothing personal, no row of hers and no key that leads to a person over
+any number of tables. Every name that the program does not know (`polecajacy`, `patron`, `ref`) stays a question.
+One line settles a
 column for good, for numbers only; her other values are still looked for there. A table marked in
 `unrelatedTables` or `exclude` is not searched:
 

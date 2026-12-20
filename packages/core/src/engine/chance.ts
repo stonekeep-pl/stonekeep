@@ -1,38 +1,39 @@
 /**
- * She is customer 2 and a currency has 2 decimals. When is an equal number only a number? When nothing in
- * the name of the column speaks of somebody or of a link, the table has nothing to do with people, and the
- * number is small. Such a column is named in the result and asks nothing. Everything else stays a question.
+ * She is customer 2 and a currency has 2 decimals. An equal number is only a number when the name of its
+ * column says what it counts, the table has nothing to do with people, and the number is small. Then it is
+ * named in the result and asks nothing.
+ *
+ * Every other name stays a question. The other way round was tried first, with a list of words that could
+ * be a person, and no such list is ever complete: `polecajacy`, `zamawial`, `patron`, `submitted`.
  */
 import { normalizeName } from '../normalize.js';
-import { namesSomebody } from './key-names.js';
 
 /** Up to three digits. Four and more are in a table of settings because somebody put them there. */
 export const isSmall = (value: string): boolean => /^\d{1,3}$/.test(value);
 
-/** The form of a key: `salon_id`, `id_salon`, `nr_umowy`, `klientid`, `uid`. Not `paid` or `valid`. */
-const KEY = /(?:^|_)(?:id|uuid|uid|key|klucz|fk|nr|no|num|numer|number|ref)(?:_|$)|id$/;
-const NO_KEY = /(?:^|_)(?:paid|unpaid|valid|invalid|void|grid|solid|hybrid)$/;
-/** Whose, for whom, about whom. */
-const LINK =
-  /^(?:ref\w*|rel(?:ated|acja|ation)?|dotycz\w*|powiazan\w*|polaczon\w*|nalez\w*|przypisan\w*|przydzielon\w*|assigned|belongs|link(?:ed)?|target|cel|dla|do|od|for|from|to|by|przez|kto|kogo|komu|kim|czyj\w*|who|whom|whose|parent|rodzic|podmiot|party|partner\w*|kontrah\w*)$/;
-/** People in short: `kl`, `cust`, `prac`. */
-const SHORT =
-  /^(?:kl|kli|klt|cli|cust|usr\w*|os|per|pers|prac|emp|empl|wlasc|uzyt\w*|czl|pac|acc|acct|kto\w*)$/;
-/** Who did it (`wystawil`, `dodala`) and who somebody is (`opiekun`, `kierownik`, `seller`, `assignee`). */
-const DOER =
-  /(?:[^a]il|yl|[bdgjklnpstwz]al)a?$|(?:er|or|ee|ent|ant|ist|man|user|nik|arz|rz|ca|ciel|iec|yk|ik|un|ista)$/;
+/** Beside the words that the search knows as a quantity already (`MEASURE` in `unnamed.ts`). */
+const COUNTS = new Set(
+  (
+    'precision precyzja dokladnosc decimal decimals scale skala places digits cyfry cyfr pos ' +
+    'minutes thickness grubosc diameter srednica volume objetosc zoom ratio multiplier mnoznik'
+  ).split(' '),
+);
+/** Said beside such a word, and nothing by itself. */
+const BESIDE = new Set('display default decimal unit per of after po przecinku'.split(' '));
 
-/** Could a column called so hold the number of a person? Unsure is yes. */
-export function couldRefer(column: string, person: string): boolean {
-  const name = normalizeName(column);
-  const words = name.split('_').filter((w) => w !== '');
-  return (
-    // `x`, `abc`: nobody can tell
-    name.replace(/_/g, '').length <= 3 ||
-    (KEY.test(name) && !NO_KEY.test(name)) ||
-    namesSomebody(column, person) ||
-    words.some(
-      (w) => namesSomebody(`${w}_id`, person) || LINK.test(w) || SHORT.test(w) || DOER.test(w),
-    )
-  );
+/** Does the whole name say that the number counts or measures something? One unknown word is a no. */
+export function countsThings(column: string): boolean {
+  const words = normalizeName(column)
+    .split('_')
+    .filter((w) => w !== '');
+  return words.some((w) => COUNTS.has(w)) && words.every((w) => COUNTS.has(w) || BESIDE.has(w));
 }
+
+/**
+ * `recyclable`, `is_gift`: yes or no, written as 1 and 0. It counts only in a column that holds nothing
+ * else. That alone is not enough: a shop that writes 0 for "nobody" has only 0 and 1 in `polecajacy` too.
+ */
+export const isFlag = (column: string): boolean =>
+  /^(?:is|has|can|czy)_|^(?:hidden|required|featured|aktywn[aey]|widoczn[aey]|domysln[aey]|wymagan[aey])$|(?:able|ible)$/.test(
+    normalizeName(column),
+  );
