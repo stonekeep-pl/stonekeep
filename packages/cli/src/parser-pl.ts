@@ -85,6 +85,17 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   ],
 ];
 
+/** What a person meets who runs a command before the first `scan`, or with a damaged map. */
+export function mapProblemPl(message: string): string {
+  const gone = /^Datamap not found: (.+)\n/.exec(message);
+  if (gone)
+    return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie.`;
+  const broken = /^Cannot parse datamap (.+?): ([\s\S]+)$/.exec(message);
+  if (broken)
+    return `Nie da się odczytać mapy danych ${broken[1] ?? ''}, bo to nie jest poprawny JSON (${broken[2] ?? ''}). Przywróć ją z historii repozytorium albo utwórz na nowo: \`stonekeep scan\`.`;
+  return message;
+}
+
 export function parserProblemPl(sentence: string): string {
   for (const [pattern, say] of SENTENCES) {
     const found = pattern.exec(sentence);

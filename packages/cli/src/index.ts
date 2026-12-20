@@ -38,7 +38,7 @@ import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
 import { saveForUndo } from './undo-copy.js';
-import { parserProblemPl } from './parser-pl.js';
+import { mapProblemPl, parserProblemPl } from './parser-pl.js';
 import {
   because,
   categoryName,
@@ -360,6 +360,16 @@ const namesKept = (
 /** What the person asked for now, then what the project has settled, then Polish. */
 const languageOf = (asked: Lang | undefined, config: ResolvedConfig): Lang =>
   asked ?? config.language ?? 'pl';
+
+/** The same after an error, when the settings themselves may be what is wrong. */
+function settledLanguage(asked: string | undefined, root: string, configPath?: string): string {
+  if (asked !== undefined) return asked;
+  try {
+    return loadConfig(root, { configPath }).language ?? 'pl';
+  } catch {
+    return 'pl';
+  }
+}
 
 /** The scanner speaks English; JSON and SARIF keep its words. */
 const inLanguage = (problems: readonly string[], lang: Lang): string[] =>
@@ -1247,7 +1257,13 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
       return EXIT_ERROR;
     }
     if (error instanceof StonekeepError) {
-      io.stderr(`error: ${typed(error.message, io.env)}\n`);
+      const english =
+        settledLanguage(
+          values.lang,
+          resolve(io.cwd, path),
+          values.config && resolve(io.cwd, values.config),
+        ) === 'en';
+      io.stderr(`error: ${typed(english ? error.message : mapProblemPl(error.message), io.env)}\n`);
       return EXIT_ERROR;
     }
     throw error;
