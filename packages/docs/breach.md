@@ -98,7 +98,7 @@ stonekeep breach-card --card karta.json --json             # card and assessment
 - `POST /incidents/assess` `{ "tables": [...], "discoveredAt": "...", "language": "pl" }` returns
   `{ impact, markdown }`.
 
-Both require the `incidents:assess` scope, which the DPO and admin roles have. The console's
+Both require the `incidents:assess` scope, which the approver and admin roles have. The console's
 **Incidents** page shows the table picker, a live countdown to the 72-hour deadline, the impact
 summary and the draft (copy or download as Markdown).
 

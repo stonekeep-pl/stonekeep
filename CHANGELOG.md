@@ -4,6 +4,23 @@
 
 ### Breaking or visible changes
 
+- **Make the documents again if you made them with an earlier version.** A review of every legal statement against the
+  sources found sentences that said more than anyone had checked. The information clause no longer says
+  "we do not transfer data to third countries" when the record has no transfer (it asks you to check each provider), tells
+  of the objection against direct marketing in a paragraph of its own where the data serve marketing, and asks for the
+  answer to "do you have to give the data" per basis when there are several. The letter on access asks for named
+  recipients and for transfers (Art. 15(1)(c) and (2)); the letter on erasure no longer says that all data were erased
+  and carries the reasons, the complaint and the court when a part is kept. Fines, the freelancer's role, the DPIA
+  and the periods for special categories are worded as the articles are. The record of processing and the advice say
+  that the record is the controller's, not the DPO's, and that an agreement under Art. 28 is needed with whoever
+  processes on your behalf, not with every recipient. In `Moja firma` the shop keeps data for claims under a legitimate
+  interest, not under the contract, and "E-mail sending" is two answers: a provider in the EEA (no transfer) and one
+  outside it. **An answer saved earlier is still read, but it is shown as unknown** and the console asks you to
+  choose again. Nothing in a text for customers is a note to the owner any more: every open question is an `[UZUPEŁNIJ: ...]` field.
+  The clause names the right to withdraw consent for health data given on explicit consent (Art. 13(2)(c) with
+  Art. 9(2)(a)); the note to the owner at the head of the clause is a field to delete. A new advice points to Art. 398
+  of the Polish Electronic Communications Law for offers sent by e-mail, SMS or phone, whatever the GDPR basis.
+  Run `stonekeep dokumenty --force` and `stonekeep ropa` again and fill the new `[UZUPEŁNIJ: ...]` fields.
 - **A record at a service is no longer taken for hers because of the address alone.** Stripe, Auth0, Mailchimp,
   GetResponse and Fakturownia deleted the only record with her e-mail; it could be somebody else's, for example after a
   restored backup. Now only the same full name proves whose it is (`identity.name` in the connector config), and only when nothing

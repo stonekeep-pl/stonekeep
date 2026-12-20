@@ -3,7 +3,7 @@
 `stonekeep ropa` writes the record that GDPR Art. 30(1) requires from a controller, in English or
 Polish (_Rejestr czynności przetwarzania_). It combines two inputs:
 
-- **`stonekeep.ropa.yaml`**: the processing activities, written and owned by the DPO (purposes, legal
+- **`stonekeep.ropa.yaml`**: the processing activities, written and owned by the controller (purposes, legal
   basis, data subjects, recipients, transfers, retention, security measures).
 - **`stonekeep-datamap.json`**: the personal data fields found by `stonekeep scan`. Stonekeep derives
   the categories of personal data for each activity from it and lists the underlying fields in an
@@ -19,7 +19,7 @@ Stonekeep also lists open points: PII tables that no activity covers, entity nam
 match the datamap, special-category or health data without an Art. 9(2) condition, transfers
 without a safeguard, and activities without security measures.
 
-> The record is a draft for the DPO to review. Data categories come from heuristic classification
+> The record is a draft for the controller to review, with the help of a DPO where there is one. Data categories come from heuristic classification
 > of schema names. Stonekeep does not decide purposes or legal bases, and the record does not by
 > itself demonstrate compliance.
 
@@ -34,7 +34,7 @@ npx @stonekeep/cli ropa --lang en --format json -o ropa.json
 ```
 
 Run `stonekeep ropa --strict` in CI to fail when a new PII table appears that no activity covers.
-Commit `stonekeep.ropa.yaml` and add it to `CODEOWNERS` next to the datamap, so the DPO reviews
+Commit `stonekeep.ropa.yaml` and add it to `CODEOWNERS` next to the datamap, so the controller reviews
 changes.
 
 ## File format
