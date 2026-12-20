@@ -16,6 +16,7 @@ import {
   reviewChanges,
   reviewMessage,
   reviewPriority,
+  withNamesOf,
   type BaseSnapshot,
   type CheckResult,
   type ResolvedConfig,
@@ -89,7 +90,7 @@ export function reviewAgainst(
     baseLabel: ref,
     baseHadMap: base.baseMapFound,
     pathPrefix: base.repositoryPath ?? '',
-    base,
+    base: withNamesOf(head, base),
     head,
   };
 }

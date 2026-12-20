@@ -37,15 +37,23 @@ export function transfersFromFlows(
   scope: Scope,
   map: DataMap,
 ): Transfer[] {
-  const category = new Map(map.fields.map((f) => [f.id, f.category]));
+  const fields = new Map(map.fields.map((f) => [f.id, f]));
+  /** The code names a table without its schema, so the same column of another schema may be meant. */
+  const meant = (id: string): string[] => {
+    const field = fields.get(id);
+    if (!field) return [id];
+    return map.fields
+      .filter((f) => f.entity === field.entity && f.field === field.field)
+      .map((f) => f.id);
+  };
   return merge(
-    findings.map(({ source, sink, certainty, limits }) => {
+    findings.flatMap(({ source, sink, certainty, limits }) => {
       const to: Sink = SINK_OF[sink.recipient];
-      return {
+      return meant(source.fieldId).map((fieldId) => ({
         origin: 'code' as const,
         scope,
-        fieldId: source.fieldId,
-        category: category.get(source.fieldId),
+        fieldId,
+        category: fields.get(fieldId)?.category,
         sink: to,
         recipient: sink.recipientName,
         place: {
@@ -53,7 +61,7 @@ export function transfersFromFlows(
           protection: limits.includes('possibly_masked') ? ('unclear' as const) : ('none' as const),
           certain: certainty === 'followed',
         },
-      };
+      }));
     }),
   );
 }

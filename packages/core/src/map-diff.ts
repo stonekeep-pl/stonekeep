@@ -135,17 +135,26 @@ export function reviewChanges(
 // ---------------------------------------------------------------------------
 // Map
 
+/** How the head calls a field of the base. Undefined: the names cannot differ. */
+export function nameIn(
+  head: ReviewSnapshot,
+  base: ReviewSnapshot,
+): ((id: string) => string) | undefined {
+  if (base.map.version !== 1 || head.map.version !== 2) return undefined;
+  const find = fieldFinder([...head.map.fields, ...(head.hidden ?? []).map((h) => h.field)]);
+  return (id) => {
+    const [f, ...more] = find(id);
+    return f && more.length === 0 ? f.id : id;
+  };
+}
+
 /**
  * `users.email` in an old map and `auth.users.email` in the new one are the same field, as long as
  * the old name fits no other field. Otherwise a migration would look like a new field.
  */
-function withNamesOf(head: ReviewSnapshot, base: ReviewSnapshot): ReviewSnapshot {
-  if (base.map.version !== 1 || head.map.version !== 2) return base;
-  const find = fieldFinder([...head.map.fields, ...(head.hidden ?? []).map((h) => h.field)]);
-  const renamed = (id: string): string => {
-    const [f, ...more] = find(id);
-    return f && more.length === 0 ? f.id : id;
-  };
+export function withNamesOf<T extends ReviewSnapshot>(head: ReviewSnapshot, base: T): T {
+  const renamed = nameIn(head, base);
+  if (!renamed) return base;
   const keys = <T>(of: Readonly<Record<string, T>>): Record<string, T> =>
     Object.fromEntries(Object.entries(of).map(([id, value]) => [renamed(id), value]));
   const { map, policy, connectorRecipients } = base;

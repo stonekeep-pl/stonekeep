@@ -81,7 +81,7 @@ export {
 export { check, type CheckOptions, type CheckResult, type CategoryChange } from './check.js';
 export { toSarif, type SarifLog, type SarifReviewOptions } from './sarif.js';
 export * from './review-types.js';
-export { reviewChanges } from './map-diff.js';
+export { reviewChanges, withNamesOf } from './map-diff.js';
 export {
   commitDate,
   changedFiles,

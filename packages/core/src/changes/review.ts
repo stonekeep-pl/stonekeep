@@ -12,6 +12,8 @@
  * and the day is over. Renewing it is possible in a pull request that changes nothing else.
  */
 import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
+import { fieldFinder } from '../identity.js';
+import { nameIn, withNamesOf } from '../map-diff.js';
 import { compareStrings } from '../text.js';
 import type { DataMapField, Location } from '../types.js';
 import { fileSubject } from './policy-file.js';
@@ -96,27 +98,48 @@ const EXPLAINED: ReadonlySet<ChangeKind> = new Set([
 export const CHANGE_REVIEW_POLICY_FILE = 'stonekeep.change-policy.yaml';
 
 export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
-  const { base, head, accepted, proposed, today } = input;
+  const { head, accepted, proposed, today } = input;
+  // The base may be from before the names had a schema. One name for one field, in all of it.
+  const renamed0 = nameIn(head.snapshot, input.base.snapshot);
+  const base: ChangeSide = renamed0
+    ? {
+        ...input.base,
+        snapshot: withNamesOf(head.snapshot, input.base.snapshot),
+        transfers: merge(
+          unmerge(input.base.transfers).map((t) => ({ ...t, fieldId: renamed0(t.fieldId) })),
+        ),
+      }
+    : input.base;
   const ai = new Set(
     [accepted, proposed].flatMap((p) => p?.policy.aiRecipients ?? []).map(recipientKey),
   );
   const isAi = (t: Transfer): boolean => t.ai === true || ai.has(recipientKey(t.recipient));
   const fieldsBefore = byId(base.snapshot.map.fields);
   const fieldsNow = byId(head.snapshot.map.fields);
-  const categoriesOf = (id: string): string[] | undefined =>
+  /** `users.*` from the code names no schema: the fields of every table with that name. */
+  const membersOf = (id: string): DataMapField[] | undefined =>
     id.endsWith('.*')
-      ? [
-          ...new Set(
-            [...fieldsNow.values()]
-              .filter((f) => f.id.startsWith(id.slice(0, -1)))
-              .map((f) => f.category),
-          ),
-        ]
+      ? [...fieldsNow.values()].filter(
+          (f) => f.entity === id.slice(0, -2) || f.id.startsWith(id.slice(0, -1)),
+        )
       : undefined;
+  const find = fieldFinder([
+    ...fieldsNow.values(),
+    ...(head.snapshot.hidden ?? []).map((h) => h.field),
+    ...(input.unmapped ?? []),
+    ...fieldsBefore.values(),
+  ]);
+  const meantBy = (name: string): string[] => find(name).map((f) => f.id);
 
   const judge = (raw: Raw): ChangeItem => {
-    const categories = raw.categories ?? categoriesOf(raw.fieldId);
-    const subject: Subject = { ...raw, ...(categories && { categories }) };
+    const members = membersOf(raw.fieldId);
+    const categories = raw.categories ?? (members && [...new Set(members.map((f) => f.category))]);
+    const subject: Subject = {
+      ...raw,
+      ...(categories && { categories }),
+      members: members?.map((f) => f.id),
+      meantBy,
+    };
     const one = (policy: ChangePolicy | undefined): Verdict => {
       if (raw.fixed !== undefined) return { decision: raw.fixed, because: raw.kind };
       const v = verdictOf(subject, policy, today);
@@ -522,6 +545,15 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   );
   const decision = sorted.reduce<Decision>((d, i) => stricter(d, i.decision), 'show');
   const notes = [...(input.notes ?? [])];
+  for (const name of new Set(
+    [accepted, proposed].flatMap((p) => p?.policy.exceptions ?? []).map((e) => e.field),
+  )) {
+    const ids = meantBy(name);
+    if (ids.length > 1)
+      notes.push(
+        `Wyjątek „${name}” pasuje do kilku pól: ${ids.join(', ')}. Nie działa dla żadnego z nich, dopóki nie wpiszesz pełnej nazwy.`,
+      );
+  }
   if (
     accepted &&
     proposed &&
