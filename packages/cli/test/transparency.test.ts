@@ -148,10 +148,10 @@ describe('import: errors', () => {
 
   it('needs a version label and a role; refuses an e-mail address as the role', async () => {
     expect((await pz(['import', 'p/informacja-2026-03.md', '--kto', 'IOD'])).err).toContain(
-      '--wersja',
+      '--release',
     );
     expect((await pz(['import', 'p/informacja-2026-03.md', '--wersja', 'v1'])).err).toContain(
-      '--kto',
+      '--role',
     );
     const mail = await pz([
       'import',
@@ -437,7 +437,7 @@ describe('overdue tasks (fixed clock)', () => {
     expect((await pz(['zalegle'])).code).toBe(1);
     const bad = await run('zalegle', ...COMMON.slice(0, -2), '--na-dzien', '2026-02-30');
     expect(bad.code).toBe(2);
-    expect(bad.err).toContain('--na-dzien');
+    expect(bad.err).toContain('--date');
   });
 
   it('a missing policy file named on the command line is an error, not "no overdue tasks"', async () => {
@@ -504,7 +504,7 @@ describe('after a backup was restored', () => {
     expect(
       (await pz(['po-przywroceniu', '--kopia', '2026-12-10', '--kto', 'IOD', '--pola', 'x.y'])).err,
     ).toContain('Nieznane pole');
-    expect((await pz(['po-przywroceniu', '--kopia', '2026-12-10'])).err).toContain('--kto');
+    expect((await pz(['po-przywroceniu', '--kopia', '2026-12-10'])).err).toContain('--role');
     expect((await pz(['przeglad', 'x.y', '--kto', 'IOD'])).err).toContain('Nieznane pole');
     expect((await pz(['przeglad', 'users.telefon', '--kto', 'IOD'])).err).toContain(
       'nie ma otwartego przeglądu',
