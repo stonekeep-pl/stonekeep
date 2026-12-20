@@ -216,6 +216,14 @@ describe('a column without a key and without a name that says "a person"', () =>
     expect((await plan()).uncovered ?? []).toEqual([]);
   });
 
+  it('the number of a row itself is no person, also where no primary key is declared', async () => {
+    await sql(
+      url,
+      `${USERS} CREATE TABLE logowania (id int, opis text); INSERT INTO logowania VALUES (1, 'x'), (2, 'y');`,
+    );
+    expect((await plan()).uncovered ?? []).toEqual([]);
+  });
+
   it('a long value needs no name: an e-mail, a uuid, a number as text', async () => {
     const u = '11111111-1111-4111-8111-111111111111';
     await sql(
