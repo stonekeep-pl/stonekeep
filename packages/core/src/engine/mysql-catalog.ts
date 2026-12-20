@@ -19,12 +19,21 @@ import { q } from './sql.js';
 
 /** Which databases to read, as a condition on a column with the name of one. */
 type Which = (column: string) => string;
+/**
+ * MariaDB compares names in `information_schema` without case and accents, so `sklep` would also bring the
+ * tables of `Sklep`. The plain comparison stays in front: with it the server opens only this database.
+ */
+export const exactName = (column: string, value: string): string =>
+  `(${column} = ${value} AND CAST(${column} AS BINARY) = CAST(${value} AS BINARY))`;
 const only =
   (schema: string): Which =>
   (column) =>
-    `${column} = '${schema.replaceAll("'", "''")}'`;
-const ofUsers: Which = (column) =>
-  `${column} NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')`;
+    exactName(column, `'${schema.replaceAll("'", "''")}'`);
+/** Rows in an order that does not depend on how the server compares names. */
+const inOrder = (rows: readonly unknown[]): string[] => rows.map((r) => JSON.stringify(r)).sort();
+/** Letter by letter as well: `sýs` is a database of somebody, and MariaDB would leave it out with `sys`. */
+export const ofUsers: Which = (column) =>
+  `CAST(${column} AS BINARY) NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')`;
 
 /** The names the engine knows, which are those of PostgreSQL. */
 function typeName(column: { type: string; full: string; json: boolean }): string {
@@ -106,12 +115,12 @@ const readChecks = async (
     await client.query<{ t: string; name: string; clause: string }>(
       (await isMaria(client))
         ? `SELECT TABLE_NAME AS t, CONSTRAINT_NAME AS name, CHECK_CLAUSE AS clause
-             FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = $1`
+             FROM information_schema.CHECK_CONSTRAINTS WHERE ${exactName('CONSTRAINT_SCHEMA', '$1')}`
         : `SELECT k.TABLE_NAME AS t, c.CONSTRAINT_NAME AS name, c.CHECK_CLAUSE AS clause
          FROM information_schema.CHECK_CONSTRAINTS c
          JOIN information_schema.TABLE_CONSTRAINTS k
            ON k.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND k.CONSTRAINT_TYPE = 'CHECK'
-        WHERE c.CONSTRAINT_SCHEMA = $1`,
+        WHERE ${exactName('c.CONSTRAINT_SCHEMA', '$1')}`,
       [schema],
     )
   ).rows.map((r) => ({
@@ -234,7 +243,7 @@ async function readIdentities(
 async function readGuards(client: pg.Client, schema: string): Promise<Guard[]> {
   const unique = await client.query<{ t: string; i: string; c: string | null }>(
     `SELECT TABLE_NAME AS t, INDEX_NAME AS i, COLUMN_NAME AS c FROM information_schema.STATISTICS
-      WHERE TABLE_SCHEMA = $1 AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY'
+      WHERE ${exactName('TABLE_SCHEMA', '$1')} AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY'
       ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`,
     [schema],
   );
@@ -337,15 +346,22 @@ export const mysql: Dialect = {
     introspect: (client, schema) => introspectMysql(client, schema),
     farKeys: readFarKeys,
     withinTime,
-    unique: async (client, schema) =>
-      (
-        await client.query<{ t: string; c: string }>(
-          `SELECT TABLE_NAME AS t, MAX(COLUMN_NAME) AS c FROM information_schema.STATISTICS
-            WHERE TABLE_SCHEMA = $1 AND NON_UNIQUE = 0
-            GROUP BY TABLE_NAME, INDEX_NAME HAVING count(*) = 1 AND MAX(COLUMN_NAME) IS NOT NULL AND MAX(SUB_PART) IS NULL`,
-          [schema],
-        )
-      ).rows,
+    unique: async (client, schema) => {
+      const { rows } = await client.query<
+        Record<'t' | 'i', string> & Record<'c' | 'part', string | null>
+      >(
+        `SELECT TABLE_NAME AS t, INDEX_NAME AS i, COLUMN_NAME AS c, SUB_PART AS part
+           FROM information_schema.STATISTICS WHERE ${exactName('TABLE_SCHEMA', '$1')} AND NON_UNIQUE = 0`,
+        [schema],
+      );
+      // Grouped here: the server would put the indexes of `Klienci` and `klienci` together.
+      const size = new Map<string, number>();
+      const key = (r: { t: string; i: string }): string => JSON.stringify([r.t, r.i]);
+      for (const r of rows) size.set(key(r), (size.get(key(r)) ?? 0) + 1);
+      return rows.flatMap((r) =>
+        size.get(key(r)) === 1 && r.c !== null && r.part === null ? [{ t: r.t, c: r.c }] : [],
+      );
+    },
     places: readPlaces,
   },
 };
@@ -376,7 +392,7 @@ export async function introspectMysql(client: pg.Client, schema: string): Promis
   }
   const primary = await client.query<{ t: string; c: string }>(
     `SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.STATISTICS
-      WHERE TABLE_SCHEMA = $1 AND INDEX_NAME = 'PRIMARY' ORDER BY TABLE_NAME, SEQ_IN_INDEX`,
+      WHERE ${exactName('TABLE_SCHEMA', '$1')} AND INDEX_NAME = 'PRIMARY' ORDER BY SEQ_IN_INDEX`,
     [schema],
   );
   for (const { t, c } of primary.rows) tables.get(t)?.primaryKey.push(c);
@@ -405,12 +421,12 @@ export async function introspectMysql(client: pg.Client, schema: string): Promis
 export async function schemaMarkMysql(client: pg.Client, schema: string): Promise<string> {
   const parts: unknown[] = [];
   for (const text of [
-    "/* schema mark */ SELECT TABLE_NAME AS t, CREATE_TIME AS at FROM information_schema.TABLES WHERE TABLE_SCHEMA = $1 AND TABLE_TYPE <> 'VIEW' ORDER BY TABLE_NAME",
-    'SELECT TABLE_NAME AS t, COLUMN_NAME AS c, COLUMN_TYPE AS y, IS_NULLABLE AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = $1 ORDER BY TABLE_NAME, ORDINAL_POSITION',
-    'SELECT TABLE_NAME AS t, CONSTRAINT_NAME AS k, REFERENCED_TABLE_NAME AS r, DELETE_RULE AS d FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = $1 ORDER BY TABLE_NAME, CONSTRAINT_NAME',
-    'SELECT EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS g, CREATED AS at, ACTION_TIMING AS w, EVENT_MANIPULATION AS e, ACTION_STATEMENT AS b, SQL_MODE AS m FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = $1 ORDER BY TRIGGER_NAME',
+    `/* schema mark */ SELECT TABLE_NAME AS t, CREATE_TIME AS at FROM information_schema.TABLES WHERE ${exactName('TABLE_SCHEMA', '$1')} AND TABLE_TYPE <> 'VIEW'`,
+    `SELECT TABLE_NAME AS t, ORDINAL_POSITION AS o, COLUMN_NAME AS c, COLUMN_TYPE AS y, IS_NULLABLE AS n FROM information_schema.COLUMNS WHERE ${exactName('TABLE_SCHEMA', '$1')}`,
+    `SELECT TABLE_NAME AS t, CONSTRAINT_NAME AS k, REFERENCED_TABLE_NAME AS r, DELETE_RULE AS d FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE ${exactName('CONSTRAINT_SCHEMA', '$1')}`,
+    `SELECT EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS g, ACTION_ORDER AS o, CREATED AS at, ACTION_TIMING AS w, EVENT_MANIPULATION AS e, ACTION_STATEMENT AS b, SQL_MODE AS m FROM information_schema.TRIGGERS WHERE ${exactName('TRIGGER_SCHEMA', '$1')}`,
   ])
-    parts.push((await client.query(text, [schema])).rows);
+    parts.push(inOrder((await client.query(text, [schema])).rows));
   parts.push(await codeMark(client));
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
@@ -483,7 +499,7 @@ export async function namesOfServer(
 /** What works on this server by itself or writes down what is asked, for a sentence beside the plan. */
 export async function readNotes(client: pg.Client, schema: string): Promise<RunNote[]> {
   const events = await client.query<{ n: string }>(
-    "SELECT EVENT_NAME AS n FROM information_schema.EVENTS WHERE EVENT_SCHEMA = $1 AND STATUS = 'ENABLED' ORDER BY EVENT_NAME",
+    `SELECT EVENT_NAME AS n FROM information_schema.EVENTS WHERE ${exactName('EVENT_SCHEMA', '$1')} AND STATUS = 'ENABLED' ORDER BY EVENT_NAME`,
     [schema],
   );
   const [logs] = (
@@ -514,12 +530,12 @@ export async function codeMark(client: pg.Client): Promise<string> {
   const parts: unknown[] = [];
   for (const text of [
     `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS n, VIEW_DEFINITION AS b, SECURITY_TYPE AS y FROM information_schema.VIEWS
-      WHERE ${ofUsers('TABLE_SCHEMA')} ORDER BY TABLE_SCHEMA, TABLE_NAME`,
+      WHERE ${ofUsers('TABLE_SCHEMA')}`,
     `SELECT ROUTINE_SCHEMA AS s, ROUTINE_NAME AS n, ROUTINE_TYPE AS y, ROUTINE_DEFINITION AS b, SQL_MODE AS m,
             CREATED AS c, LAST_ALTERED AS a
-       FROM information_schema.ROUTINES WHERE ${ofUsers('ROUTINE_SCHEMA')} ORDER BY ROUTINE_SCHEMA, ROUTINE_TYPE, ROUTINE_NAME`,
+       FROM information_schema.ROUTINES WHERE ${ofUsers('ROUTINE_SCHEMA')}`,
   ])
-    parts.push((await client.query(text)).rows);
+    parts.push(inOrder((await client.query(text)).rows));
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 

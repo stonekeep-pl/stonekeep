@@ -89,7 +89,12 @@ export const MUTATIONS = [
     '    (false && turned !== undefined &&',
     'a second person in id_klienta',
   ],
-  ['mysql.ts', "['SELECT', 'TRIGGER'].every(", "['SELECT'].every(", 'no TRIGGER'],
+  [
+    'mysql.ts',
+    "this.holds(client, ['SELECT', 'TRIGGER'], schema)",
+    "this.holds(client, ['SELECT'], schema)",
+    'no TRIGGER',
+  ],
   [
     'mysql-catalog.ts',
     "parts.push(await codeMark(client));\n  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');",
@@ -176,7 +181,7 @@ export const MUTATIONS = [
   ],
   [
     'mysql.ts',
-    "if (grantsOn(await this.rights(client), 'SELECT', schema)) return [];",
+    "if (await this.holds(client, ['SELECT'], schema)) return [];",
     'if (schema) return [];',
     'may not see everything is not complete',
   ],
@@ -229,5 +234,31 @@ export const MUTATIONS = [
     "    pair === undefined ? (hex ?? '') : found,",
     'finds her values in exactly these texts',
     'mariadb',
+  ],
+  [
+    'mysql-catalog.ts',
+    '(${column} = ${value} AND CAST(${column} AS BINARY) = CAST(${value} AS BINARY))',
+    '${column} = ${value}',
+    'of a database that differs by an accent stay out',
+    'mariadb',
+  ],
+  [
+    'mysql-catalog.ts',
+    "CAST(${column} AS BINARY) NOT IN ('information_schema'",
+    "${column} NOT IN ('information_schema'",
+    'only looks like one of the server',
+    'mariadb',
+  ],
+  [
+    'mysql-catalog.ts',
+    'JSON.stringify([r.t, r.i]);',
+    'JSON.stringify([r.i]);',
+    'keep their own unique columns',
+  ],
+  [
+    'mysql.ts',
+    'new RegExp(`^${pattern}$`).test(database)',
+    "new RegExp(`^${pattern}$`, 'i').test(database)",
+    'gives TRIGGER on the whole database',
   ],
 ];

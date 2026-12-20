@@ -15,6 +15,7 @@ import { valueKind } from './coltypes.js';
 import { exactly, type Dialect } from './dialect.js';
 import {
   codeMark,
+  exactName,
   introspectMysql,
   isMaria,
   mysql,
@@ -447,7 +448,7 @@ export class MysqlConnector extends PostgresConnector {
       const rel = around.relations.get(table);
       const code = world.triggers
         .get(keyOf(rel?.schema ?? '', rel?.name ?? ''))
-        ?.find((t) => t.name === trigger);
+        ?.find((t) => t.name === trigger && t.schema === rel?.schema && t.table === rel.name);
       const { ways, writes, sequences } = code
         ? effectsOf(code, world)
         : { ways: [trigger], writes: [], sequences: [] };
@@ -605,7 +606,7 @@ export class MysqlConnector extends PostgresConnector {
     const kinds = new Map(
       (
         await client.query<{ t: string; kind: string; engine: string | null }>(
-          'SELECT TABLE_NAME AS t, TABLE_TYPE AS kind, ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = $1',
+          `SELECT TABLE_NAME AS t, TABLE_TYPE AS kind, ENGINE AS engine FROM information_schema.TABLES WHERE ${exactName('TABLE_SCHEMA', '$1')}`,
           [schema],
         )
       ).rows.map((r) => [r.t, r]),
@@ -630,10 +631,19 @@ export class MysqlConnector extends PostgresConnector {
     );
     return grants.rows.map((r) => Object.values(r)[0] ?? '');
   }
+  private async holds(client: pg.Client, wanted: string[], schema: string): Promise<boolean> {
+    const lines = await this.rights(client);
+    const r = await client.query<{ Value: string }>(
+      "SHOW VARIABLES WHERE Variable_name = 'partial_revokes'",
+    );
+    // Then MySQL reads `_` and `%` in a grant as these signs and nothing else.
+    const plain = r.rows[0]?.Value === 'ON';
+    return wanted.every((right) => grantsOn(lines, right, schema, plain));
+  }
   /** Tables and columns without a right are not even named, so a copy could call itself complete. */
   protected override async blind(client: pg.Client): Promise<UncoveredTable[]> {
     const { schema } = this.config.connection;
-    if (grantsOn(await this.rights(client), 'SELECT', schema)) return [];
+    if (await this.holds(client, ['SELECT'], schema)) return [];
     const me = (await client.query<{ u: string }>('SELECT CURRENT_USER() AS u')).rows[0]?.u ?? '';
     const at = me.lastIndexOf('@');
     const part = (x: string): string => `'${x.replaceAll("'", "''")}'`;
@@ -657,13 +667,13 @@ export class MysqlConnector extends PostgresConnector {
       .query('SELECT 1 FROM information_schema.INNODB_TRX LIMIT 1')
       .catch(() => undefined);
     if (!counts) return false;
-    const rights = await this.rights(client);
-    if (!['SELECT', 'TRIGGER'].every((right) => grantsOn(rights, right, schema))) return false;
+    if (!(await this.holds(client, ['SELECT', 'TRIGGER'], schema))) return false;
     const name = `${schema.replaceAll('-', '@002d')}/`;
     const keys = await client
       .query<{ n: string }>(
         `SELECT count(*) AS n FROM information_schema.${this.maria ? 'INNODB_SYS_FOREIGN' : 'INNODB_FOREIGN'}
-          WHERE LEFT(REF_NAME, $2) = $1 OR LEFT(REF_NAME, $4) = $3`,
+          WHERE CAST(LEFT(REF_NAME, $2) AS BINARY) = CAST($1 AS BINARY)
+             OR CAST(LEFT(REF_NAME, $4) AS BINARY) = CAST($3 AS BINARY)`,
         [name, name.length, `${schema}/`, schema.length + 1],
       )
       .catch(() => undefined);
@@ -742,7 +752,13 @@ export class MysqlConnector extends PostgresConnector {
 }
 
 /** Do these GRANT lines give a right to every table of a database? A line nobody understands: no. */
-export function grantsOn(lines: readonly string[], right: string, database: string): boolean {
+export function grantsOn(
+  lines: readonly string[],
+  right: string,
+  database: string,
+  /** `_` and `%` are no wildcards: see `partial_revokes`. */
+  plain = false,
+): boolean {
   if (lines.some((l) => !l.startsWith('GRANT '))) return false; // partial revokes
   return lines.some((line) => {
     const [, rights = '', scope = ''] =
@@ -750,11 +766,11 @@ export function grantsOn(lines: readonly string[], right: string, database: stri
     const pattern = scope
       .replace(/^[`"]|[`"]$/g, '')
       .replace(/[.+?^${}()|[\]]/g, '\\$&')
-      .replace(/\\\\?([_%])|([_%])/g, (_, plain?: string, wild?: string) =>
-        wild === undefined ? (plain ?? '') : wild === '%' ? '.*' : '.',
+      .replace(/\\\\?([_%])|([_%])/g, (_, sign?: string, wild?: string) =>
+        wild === undefined ? (sign ?? '') : plain ? wild : wild === '%' ? '.*' : '.',
       );
     return (
-      (scope === '*' || (scope !== '' && new RegExp(`^${pattern}$`, 'i').test(database))) &&
+      (scope === '*' || (scope !== '' && new RegExp(`^${pattern}$`).test(database))) &&
       (rights === 'ALL PRIVILEGES' || rights.split(', ').includes(right))
     );
   });

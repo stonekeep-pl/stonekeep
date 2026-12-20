@@ -3,6 +3,7 @@
  * and every column of the server is in the list of places. The same for PostgreSQL is in `engine-locks` and
  * `engine-everything`, which look inside of its driver or ask for things that do not exist here.
  */
+import type pg from 'pg';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MysqlConnector,
@@ -11,6 +12,7 @@ import {
   type DeleteOptions,
   type DeleteResult,
 } from '../../src/engine/index.js';
+import { mariadb, mysql } from '../../src/engine/mysql-catalog.js';
 import { MysqlSession } from '../../src/engine/mysql.js';
 import { CONNECTOR_YAML } from './harness.js';
 import { mysqlHarness, open, run, SERVERS, type Place } from './mysql-harness.js';
@@ -225,6 +227,95 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(await ids(p, 'klienci')).toEqual([1, 1, 2]);
     },
   );
+
+  describe('names that this server calls equal', () => {
+    class Inside extends MysqlConnector {
+      ask<T>(fn: (client: pg.Client) => Promise<T>): Promise<T> {
+        return this.withClient('discover', {} as never, fn);
+      }
+      mark(): Promise<string> {
+        return this.ask((client) => this.schemaMark(client));
+      }
+    }
+    const inside = (p: Place): Inside =>
+      new Inside({
+        config: parseConnectorConfig(
+          'version: 1\nconnector: mysql\nsubject: { table: klienci, key: id }\n',
+        ).config,
+        url: p.url,
+        pii: { ...pii, datamap: undefined },
+      });
+    /** One more database that this login may read, gone at the end of the test. */
+    const beside = async (p: Place, name: string, work: () => Promise<void>): Promise<void> => {
+      // Fails when there is one: nothing of somebody else is ever dropped here.
+      await run(server.admin, `CREATE DATABASE "${name}" CHARACTER SET utf8mb4`);
+      try {
+        await run(server.admin, `GRANT SELECT, TRIGGER, EVENT ON "${name}".* TO ${p.login}`);
+        await work();
+      } finally {
+        await run(server.admin, `DROP DATABASE "${name}"`);
+      }
+    };
+
+    it('triggers, events and tables of a database that differs by an accent stay out', async () => {
+      const p = await shop();
+      await run(server.admin, `GRANT EVENT ON "${p.name}".* TO ${p.login}`);
+      const twin = p.name.replace('sklepy', 'sklepý');
+      await beside(p, twin, async () => {
+        const at = `"${twin}"`;
+        for (const ddl of [
+          `CREATE TABLE ${at}.klienci (id int PRIMARY KEY, nip varchar(20), email varchar(190))`,
+          `CREATE TABLE ${at}.obce (id int PRIMARY KEY, klient_id int, FOREIGN KEY (klient_id) REFERENCES ${at}.klienci (id))`,
+          `INSERT INTO ${at}.klienci VALUES (1, '1', 'ktos@example.test')`,
+          `INSERT INTO ${at}.obce VALUES (5, 1)`,
+        ])
+          await run(server.admin, ddl);
+        const mark = await inside(p).mark();
+        await run(
+          server.admin,
+          `CREATE TRIGGER ${at}.w AFTER DELETE ON ${at}.klienci FOR EACH ROW SET @x = 1; CREATE EVENT ${at}.co_noc ON SCHEDULE EVERY 1 DAY DO SET @x = 1`,
+        );
+        expect(await inside(p).mark()).toBe(mark);
+        const plan = await go(p, { dryRun: true });
+        expect((plan.notes ?? []).filter((n) => n.kind === 'event')).toEqual([]);
+        expect(plan.steps.map((s) => [s.table, s.rows])).toEqual([
+          ['zamowienia', 1],
+          ['klienci', 1],
+        ]);
+        await go(p);
+        const left = await run<{ n: number }>(
+          server.admin,
+          `SELECT (SELECT count(*) FROM ${at}.klienci) + (SELECT count(*) FROM ${at}.obce) AS n`,
+        );
+        expect(left).toEqual([{ n: 2 }]);
+      });
+    });
+
+    it('a database that only looks like one of the server is searched like any other', async () => {
+      const p = await shop();
+      await beside(p, 'sýs', async () => {
+        await run(server.admin, 'CREATE TABLE "sýs".listy (id int PRIMARY KEY, tresc text)');
+        await run(server.admin, 'INSERT INTO "sýs".listy VALUES (1, \'do anna@example.test\')');
+        const r = await engine(p).export('1', { dryRun: true });
+        expect([r.complete, (r.uncovered ?? []).map((u) => u.table)]).toEqual([
+          false,
+          expect.arrayContaining(['sýs.listy']),
+        ]);
+      });
+    });
+
+    it('two tables that differ by an accent keep their own unique columns', async () => {
+      const p = await shop(
+        'CREATE TABLE kody (id int PRIMARY KEY, numer varchar(50), UNIQUE KEY u (numer))',
+        'CREATE TABLE "kódy" (id int PRIMARY KEY, numer varchar(50), UNIQUE KEY u (numer))',
+      );
+      const { other } = server.name === 'mariadb' ? mariadb : mysql;
+      const unique = (await inside(p).ask(async (c) => other?.unique(c, p.name))) ?? [];
+      expect(unique.filter((u) => u.t.startsWith('k') && u.c === 'numer').map((u) => u.t)).toEqual(
+        expect.arrayContaining(['kody', 'kódy']),
+      );
+    });
+  });
 
   it('a name in the config that the database does not have is refused, and nothing of it runs as SQL', async () => {
     const p = await shop();

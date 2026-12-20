@@ -15,6 +15,8 @@ export interface Code {
   body: string;
   /** `sql_mode` of the moment it was made: it decides what is a text and what a call. */
   mode: string;
+  /** For a trigger: the table it fires on. */
+  table?: string;
   /** Names a SET may change besides the declared ones. */
   params?: readonly string[];
   /** Its text is hidden and it was changed within the last two seconds. */
@@ -159,7 +161,7 @@ export function effectsOf(trigger: Code, world: World): Effects {
   const seen = new Set<string>();
 
   const once = (what: string, code: Code): void => {
-    const id = `${what} ${keyOf(code.schema, code.name)}`;
+    const id = `${what} ${code.schema}.${code.name}`;
     if (seen.has(id)) return;
     seen.add(id);
     read(code);
@@ -404,7 +406,7 @@ const LOCAL = words(
 export const isLocal = (engine: string): boolean => LOCAL.has(engine.toLowerCase());
 
 const users = (column: string): string =>
-  `${column} NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')`;
+  `CAST(${column} AS BINARY) NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')`;
 
 /** Reads the texts of every trigger, view and routine this login may see. */
 export async function readWorld(client: pg.Client): Promise<World> {
@@ -443,13 +445,22 @@ export async function readWorld(client: pg.Client): Promise<World> {
   const on = new Map<string, Code[]>();
   for (const { s, n, t, b, m } of triggers) {
     const key = keyOf(s ?? '', t ?? '');
-    on.set(key, [...(on.get(key) ?? []), named(s, n, b, m ?? '')]);
+    on.set(key, [...(on.get(key) ?? []), { ...named(s, n, b, m ?? ''), table: t ?? '' }]);
   }
+  /** Two databases that differ only by case have one key here. Then neither text counts as known. */
+  const apart = (list: readonly (readonly [string, Code])[]): Map<string, Code> => {
+    const out = new Map<string, Code>();
+    for (const [key, code] of list) {
+      const other = out.get(key);
+      out.set(key, other && other.schema !== code.schema ? { ...code, body: '' } : code);
+    }
+    return out;
+  };
   return {
     engines,
     // The server writes the text of a view anew, with names in backticks and no space before a bracket.
-    views: new Map(views.map((v) => [keyOf(v.s ?? '', v.n ?? ''), named(v.s, v.n, v.b, '')])),
-    routines: new Map(
+    views: apart(views.map((v) => [keyOf(v.s ?? '', v.n ?? ''), named(v.s, v.n, v.b, '')])),
+    routines: apart(
       routines.map((r) => [
         keyOf(r.s ?? '', r.n ?? ''),
         {

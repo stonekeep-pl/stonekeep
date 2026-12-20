@@ -166,10 +166,29 @@ describe('without a server', () => {
     [['GRANT SELECT, TRIGGER ON `skl%`.* TO `u`@`h`'], true],
     [['GRANT SELECT, TRIGGER ON `moj\\_sklep`.* TO `u`@`h`'], false],
     [['GRANT SELECT ON `sklep`.* TO `u`@`h`'], false],
+    [['GRANT SELECT, TRIGGER ON `Sklep`.* TO `u`@`h`'], false],
+    [['GRANT SELECT, TRIGGER ON `sklép`.* TO `u`@`h`'], false],
     [['GRANT SELECT, TRIGGER ON `sklep`.`klienci` TO `u`@`h`'], false],
     [['GRANT ALL PRIVILEGES ON *.* TO `u`@`h`', 'REVOKE SELECT ON `sklep`.* FROM `u`@`h`'], false],
   ])('%j gives TRIGGER on the whole database: %s', (lines, yes) => {
     expect(grantsOn(lines, 'TRIGGER', 'sklep')).toBe(yes);
+  });
+
+  it('with partial revokes a sign in a grant is that sign and no wildcard', () => {
+    const lines = (on: string): string[] => [`GRANT SELECT ON \`${on}\`.* TO \`u\`@\`h\``];
+    expect(
+      ['skl%', 'sk_ep', 'sklep', 'sk\\_ep'].map((on) => [
+        grantsOn(lines(on), 'SELECT', 'sklep'),
+        grantsOn(lines(on), 'SELECT', 'sklep', true),
+      ]),
+    ).toEqual([
+      [true, false],
+      [true, false],
+      [true, true],
+      [false, false],
+    ]);
+    expect(grantsOn(lines('moj_sklep'), 'SELECT', 'moj_sklep', true)).toBe(true);
+    expect(grantsOn(lines('moj\\_sklep'), 'SELECT', 'moj_sklep', true)).toBe(true);
   });
 });
 
