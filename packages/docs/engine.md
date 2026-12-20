@@ -238,6 +238,12 @@ may take `connection.searchTimeoutMs` (30 s); a table it did not reach is listed
 request open. A short number is looked for too, except where the name says that it is something else: an amount, a
 state, an order of things, the key of a table that exists (`post_id` where there is `wp_posts`). Where her value is found, the request stays open
 and the plan names the column and the rows (`guess`). Nobody else is asked about it.
+**An empty table asks nothing.** A table that only its name or its columns speak for, and that has no row, is named
+(`empty`, "Puste: ...") and keeps nothing open. The server has to say so to a role that would see every row: not with row
+level security, without the full right to read, for a table on another server, for the parent of partitions or of
+tables that inherit, or when the look ran out of time. It is asked again inside the transaction of the real run
+and of the copy; with a row in it the question is back.
+
 **A number can be chance.** She is customer 2 and a currency has 2 decimals. A whole number of at most three digits
 that equals hers is named in one line and in `byChance`, and keeps nothing open, when the name of the column says
 that it counts something (`decimals`, `precision`, `scale`) or is a flag (`recyclable`, `is_gift`) in a column that

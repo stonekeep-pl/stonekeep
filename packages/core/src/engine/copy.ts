@@ -53,6 +53,7 @@ export interface CopyPlan {
   shopWide: NonNullable<DeleteResult['shopWide']>;
   byChance: NonNullable<DeleteResult['byChance']>;
   lists: string[];
+  empty: string[];
   judged: NonNullable<DeleteResult['judged']>;
 }
 
@@ -102,6 +103,7 @@ export async function planCopy(
     shopWide: [],
     byChance: [],
     lists: [],
+    empty: [],
     judged: [],
   };
   // Whose the rows are comes first: every other question is about her rows.
@@ -256,7 +258,7 @@ export async function planCopy(
 
   // --- rows that no key gives to her
   const uncovered = uncoveredOf(scopes);
-  const { places, elsewhere, looked, guesses } = await look({
+  const { places, elsewhere, looked, guesses, empty } = await look({
     catalog,
     config,
     forPlaces: asCopy,
@@ -280,6 +282,7 @@ export async function planCopy(
   plan.looked = looked;
   plan.shopWide = guesses.shared;
   plan.byChance = guesses.chance;
+  plan.empty = empty;
   plan.lists = listsToName(catalog, config, pii, scopes);
   plan.notFound = places.notFound;
   plan.judged = places.judged;

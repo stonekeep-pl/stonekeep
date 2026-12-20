@@ -843,7 +843,7 @@ export class PostgresConnector implements Connector {
     const report = tables.map((t) => ({ table: t.table, rows: t.rows.length }));
     const { uncovered = [], alsoOthers = [], decisions = [], leftOut = [] } = plan ?? {};
     const { notFound = [], judged = [], looked = [], shopWide = [] } = plan ?? {};
-    const { byChance = [], lists = [] } = plan ?? {};
+    const { byChance = [], lists = [], empty = [] } = plan ?? {};
     const missing = uncovered.filter((u) => u.settled !== true);
     const complete = decisions.length === 0 && missing.length === 0;
     const result: ExportResult = {
@@ -861,6 +861,7 @@ export class PostgresConnector implements Connector {
       ...(shopWide.length > 0 ? { shopWide } : {}),
       ...(byChance.length > 0 ? { byChance } : {}),
       ...(lists.length > 0 ? { lists } : {}),
+      ...(empty.length > 0 ? { empty } : {}),
       ...(decisions.length > 0 ? { decisions } : {}),
       ...(dryRun && uncovered.length > 0 ? { layout } : {}),
       ...(this.started.length > 0 ? { ran: [...this.started] } : {}),
@@ -1156,6 +1157,7 @@ export class PostgresConnector implements Connector {
         | 'shopWide'
         | 'byChance'
         | 'lists'
+        | 'empty'
       > = {};
       let needed = false;
       let mark = '';
@@ -1490,6 +1492,7 @@ export class PostgresConnector implements Connector {
           ...(looked.guesses.shared.length > 0 ? { shopWide: looked.guesses.shared } : {}),
           ...(looked.guesses.chance.length > 0 ? { byChance: looked.guesses.chance } : {}),
           ...(lists.length > 0 ? { lists } : {}),
+          ...(looked.empty.length > 0 ? { empty: looked.empty } : {}),
           ...(dryRun && uncovered.length > 0
             ? {
                 layout: Object.fromEntries(

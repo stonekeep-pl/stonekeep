@@ -50,7 +50,7 @@
   table of people any more; the name of a role, a surname, a birth date, or a name beside an e-mail, phone, address or
   login does. `unrelatedTables` counts here too. A small number that equals hers in a column such as
   `currencies.decimals` is named (`byChance`) and no question; so are the lists in which no name was looked for
-  (`lists`). A row that names another person stays one.
+  (`lists`). A table without a row is named (`empty`) instead of asked about. A row that names another person stays one.
 - **MCP `dry_run_delete`** without settings uses only the `stonekeep.connector.yaml` in the workspace
   root, with `STONEKEEP_DATABASE_URL` and no SaaS connectors. List other configs in
   `STONEKEEP_MCP_DRY_RUN` (the list replaces the default); `off` disables the tool.

@@ -253,7 +253,7 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
 };
 /** What was left out on purpose, so that nobody takes it for looked at. */
 function printLooked(
-  r: Pick<DeleteResult, 'looked' | 'shopWide' | 'byChance' | 'lists'>,
+  r: Pick<DeleteResult, 'looked' | 'shopWide' | 'byChance' | 'lists' | 'empty'>,
   io: Io,
 ): void {
   const of = (r.looked ?? []).filter((t) => t.columns.some((c) => c.state === 'extension'));
@@ -273,6 +273,7 @@ function printLooked(
     io.stdout(
       `Listy, z których korzystają inne tabele. Szukano w nich numerów, e-maila i telefonu tej osoby, nazwiska nie: ${r.lists.join(', ')}.\n`,
     );
+  if (r.empty?.length) io.stdout(`Puste: ${r.empty.join(', ')}.\n`);
 }
 /** Said every time: nobody should think that a name in a remark was looked for. */
 const SEARCHED_PL =

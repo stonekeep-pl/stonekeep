@@ -459,6 +459,8 @@ export interface DeleteResult {
    * e-mail and phone were looked for there, a name was not. Nobody is asked about them.
    */
   lists?: string[];
+  /** Tables that only a name spoke for, and that have no row: there is nothing to look at. */
+  empty?: string[];
   /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
   layout?: Record<string, string[]>;
   /**
@@ -528,6 +530,7 @@ export interface ExportResult {
   shopWide?: NonNullable<DeleteResult['shopWide']>;
   byChance?: NonNullable<DeleteResult['byChance']>;
   lists?: string[];
+  empty?: string[];
   /** Dry run only: all columns of the tables under `uncovered`. */
   layout?: Record<string, string[]>;
   /** Rows of the copy that also point at other people, with the columns that do. */

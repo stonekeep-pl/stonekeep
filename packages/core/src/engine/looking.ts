@@ -19,6 +19,8 @@ import type { PiiColumn } from './pii.js';
 import { lookInPlaces, type Places } from './places.js';
 import type { RowId, RowIds } from './row-plan.js';
 import type { Surroundings } from './scope.js';
+import { withinTime } from './short-reads.js';
+import { qt } from './sql.js';
 import type { DeleteOptions, UncoveredTable } from './types.js';
 import { guessedColumns, type Guesses } from './unnamed.js';
 
@@ -50,6 +52,8 @@ export interface Looked {
   elsewhere: UncoveredTable[];
   guesses: Guesses;
   looked: LookedAt[];
+  /** Tables without a row: nothing is asked about them, and they are named. */
+  empty: string[];
 }
 
 /** Thrown by a rehearsal at the point where it would have to look. */
@@ -77,6 +81,42 @@ const placesOf = (
     guesses,
     only,
   );
+
+/** Places that only ask a person to look. Where rows were found, there is more to say. */
+const ONLY_LOOK = new Set<UncoveredTable['reason']>([
+  'not_linked',
+  'looks_linked',
+  'free_form',
+  'not_searched',
+]);
+
+/**
+ * Those of these tables in which there is no row at all. The server has to say so to a role that would see
+ * every row: not with row level security, without the full right to read, for a table that only divides its
+ * rows among others, or when the look itself did not end.
+ */
+async function emptyOf(client: pg.Client, w: ToLook, tables: Iterable<string>): Promise<string[]> {
+  const { searchTimeoutMs, statementTimeoutMs } = w.config.connection;
+  const end = Date.now() + searchTimeoutMs;
+  const out: string[] = [];
+  for (const table of new Set(tables)) {
+    const rel = w.around.relations.get(table);
+    if (
+      rel?.schema !== w.catalog.schema ||
+      !rel.readable ||
+      rel.rowSecurity ||
+      rel.partition ||
+      rel.root !== undefined ||
+      rel.heirs.length > 0
+    )
+      continue;
+    const row = await withinTime(client, end, statementTimeoutMs, (reader) =>
+      reader.query(`SELECT 1 FROM ${qt(rel.schema, rel.name)} LIMIT 1`),
+    );
+    if (row?.rowCount === 0) out.push(table);
+  }
+  return out.sort();
+}
 
 export async function lookEverywhere(client: pg.Client, given: ToLook): Promise<Looked> {
   // The settings of an extension are no data of the shop; what is found in them is named all the same.
@@ -116,9 +156,24 @@ export async function lookEverywhere(client: pg.Client, given: ToLook): Promise<
   places.open = places.open.filter(
     (u) => !late.has(u.table) || u.reason === 'not_searched' || u.rows !== undefined,
   );
-  const searched = new Map<string, ReadonlySet<string>>([...guesses.searched, ...far.searched]);
+  const empty = await emptyOf(
+    client,
+    w,
+    places.open
+      .filter((u) => ONLY_LOOK.has(u.reason) && u.rows === undefined && !late.has(u.table))
+      .map((u) => u.table),
+  );
+  places.open = places.open.filter((u) => !empty.includes(u.table));
+  const searched = new Map<string, ReadonlySet<string>>([
+    ...guesses.searched,
+    ...far.searched,
+    ...empty.map((t) => {
+      const columns = w.catalog.tables.get(t)?.columns ?? [];
+      return [t, new Set(columns.map((c) => c.name))] as const;
+    }),
+  ]);
   const { looked, left } = await accountFor(client, w, searched, [...places.open, ...far.open]);
-  return { guesses, places, elsewhere: [...far.open, ...left], looked };
+  return { guesses, places, elsewhere: [...far.open, ...left], looked, empty };
 }
 
 const rowsOf = (rows: Rows): unknown[] =>
@@ -142,6 +197,9 @@ export async function takeOver(
   before: { what: ToLook; result: Looked } | undefined,
 ): Promise<Looked> {
   if (before === undefined || point(before.what) !== point(w)) return lookEverywhere(client, w);
+  // No row of hers has changed, but a table without one may have got it since.
+  const { empty } = before.result;
+  if ((await emptyOf(client, w, empty)).length < empty.length) return lookEverywhere(client, w);
   const certain = new Set(w.answers.filter((a) => a.answer === 'hers').map((a) => a.table));
   if (certain.size === 0) return before.result;
   const { guesses, places, elsewhere, looked } = before.result;
@@ -152,8 +210,9 @@ export async function takeOver(
     guesses,
     elsewhere,
     looked,
+    empty,
     places: {
-      open: [...others(places.open), ...now.open],
+      open: [...others(places.open), ...now.open.filter((u) => !empty.includes(u.table))],
       hers: now.hers,
       notFound: [...others(places.notFound), ...now.notFound],
       judged: [...others(places.judged), ...now.judged],
