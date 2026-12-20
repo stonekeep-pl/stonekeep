@@ -17,12 +17,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
+  CHANGE_POLICY_FILENAME,
   POLICY_FILENAME,
   StonekeepError,
   VERSION,
+  dateInZone,
   errorMessage,
+  parseChangePolicy,
   parsePolicy,
   printable,
+  verdictOf,
   withFieldPolicies,
   type FieldPolicy,
 } from '@stonekeep/core';
@@ -184,6 +188,14 @@ function listed(files: Files, manifest: string, paths: readonly string[]): void 
   }
 }
 
+/** Each part of a case names its project. Says which name was found where. */
+function namedAs(project: string, found: unknown, part: string): void {
+  if (found !== project)
+    refuse(
+      `Raport sprawy dotyczy innego projektu: w pliku ${part} jest „${printable(String(found))}”, a --project to „${printable(project)}”. W obu poleceniach podaj tę samą nazwę: adres projektu w panelu.`,
+    );
+}
+
 const resources = (v: unknown): string =>
   JSON.stringify(
     (Array.isArray(v) ? v : [])
@@ -225,10 +237,7 @@ function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
   if (run['operation'] !== 'delete') refuse('--raport nie jest raportem z usunięcia.');
   // Each part names its project, and the panel compares it with the address of the project.
   for (const part of ['raport-sprawy/manifest.json', client, appendix])
-    if (object(files.get(part) ?? '', part)['project'] !== flags.project)
-      refuse(
-        'Raport sprawy dotyczy innego projektu. Użyj tej samej nazwy --project w report create.',
-      );
+    namedAs(flags.project ?? '', object(files.get(part) ?? '', part)['project'], part);
   if (technical['runId'] !== run['id'])
     refuse('Raport sprawy opisuje inne wykonanie niż --raport.');
   const request = isObject(run['request']) ? run['request'] : {};
@@ -302,7 +311,8 @@ function toPanel(flags: Flags, io: Io): number {
       `SHA-256 pliku: ${sha256(content)}\n` +
       (flags.key === undefined
         ? 'Plik nie ma podpisu. Panel pokaże go albo odrzuci, ale sprawy nim nie zamknie: do tego potrzebny jest --key i odcisk klucza zapisany w projekcie.\n'
-        : 'Plik jest podpisany. Odcisk klucza przekaż agencji innym kanałem niż plik.\n') +
+        : 'Plik jest podpisany. Odcisk klucza przekaż agencji innym kanałem niż plik.\n' +
+          'Podpis obejmuje pliki takie, jakie są teraz. Nie dowodzi, że nikt nie zmienił ich wcześniej.\n') +
       'Niczego nie wysłano: zaimportuj plik w panelu.\n',
   );
   io.stderr(
@@ -326,8 +336,40 @@ interface Entry {
   no: string;
   kind: string;
   fieldId: string;
+  category?: string;
   recipient?: string;
   decision: string;
+}
+
+/** A recipient that the client forbids for this field, judged as `stonekeep pr` does it. */
+function bannedRecipient(
+  entry: Entry,
+  policy: Json,
+  io: Io,
+): { recipient: string; rule: string } | undefined {
+  const path = resolve(io.cwd, CHANGE_POLICY_FILENAME);
+  const recipients = policy['recipients'];
+  if (!existsSync(path) || !Array.isArray(recipients)) return undefined;
+  const rules = parseChangePolicy(readFileSync(path, 'utf8'));
+  const bans = new Set(rules.prohibitions.map((p) => p.id));
+  const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+  for (const recipient of recipients.map(String)) {
+    const { decision, because } = verdictOf(
+      {
+        kind: 'new-recipient',
+        fieldId: entry.fieldId,
+        category: entry.category,
+        sink: 'external',
+        ai: rules.aiRecipients.some((r) => same(r, recipient)),
+        recipient,
+        certain: true,
+      },
+      rules,
+      dateInZone(new Date().toISOString()),
+    );
+    if (decision === 'block' && bans.has(because)) return { recipient, rule: because };
+  }
+  return undefined;
 }
 
 function fromPanel(file: string, flags: Flags, io: Io): number {
@@ -384,6 +426,11 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
       return refuse('Cel, właściciel i okres mogą dotyczyć tylko nowego pola.');
     if (Object.keys(policy).some((k) => !POLICY_KEYS.has(k)))
       refuse('W odpowiedzi jest nieznane ustawienie pola.');
+    const ban = bannedRecipient(entry, policy, io);
+    if (ban !== undefined)
+      refuse(
+        `Pozycja ${entry.no}: odbiorcy „${printable(ban.recipient)}” zabrania zasada klienta „${ban.rule}” (${CHANGE_POLICY_FILENAME}). Odpowiedź IOD jej nie znosi. Niczego nie zapisano.`,
+      );
     fields[entry.fieldId] = policy;
   }
   // An item that is only shown needs no decision of anybody.

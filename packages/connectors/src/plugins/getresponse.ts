@@ -243,13 +243,7 @@ class GetresponseConnector implements SaasConnector {
     else {
       if (confirmed > 0 || stillThere === 0)
         coverage.push(coverageOfFound('contact', confirmed, dryRun));
-      if (stillThere > 0)
-        coverage.push({
-          resource: 'contact',
-          state: 'unknown',
-          reason: 'not_measured',
-          count: stillThere,
-        });
+      if (stillThere > 0) coverage.push(open('contact', 'still_there', stillThere));
       coverage.push(
         others > 0
           ? open('other_contact', 'other_records', others)

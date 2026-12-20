@@ -200,6 +200,10 @@
 
 ### New
 
+- **A record that is still there after its deletion** is called that (`still_there`), and the run no longer ends
+  "without technical errors": it counts as partial, exit 3. GetResponse and Fakturownia read back after each change.
+- **A list at a provider that never ends** stops the run after 500 pages or 50,000 entries, before anything is
+  changed there. Until now it filled the memory.
 - **Example `examples/sklep-wisla/przebieg.mjs`**: two clients of one agency, from a change of the schema in the
   GitHub and GitLab files to a closed request and a signed report. The CI scripts run in the local bash; no
   machine of GitHub or GitLab takes part, and the output says so.

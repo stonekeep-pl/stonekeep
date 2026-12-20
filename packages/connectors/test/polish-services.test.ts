@@ -10,6 +10,7 @@ import {
   type SaasConnector,
   type SaasOutcome,
 } from '../src/index.js';
+import { describeStatePl } from '../src/coverage.js';
 import { testHttp } from './fakes.js';
 import {
   ALICE,
@@ -134,6 +135,26 @@ describe('GetResponse', () => {
     const out = await erase({ email: ALICE });
     expect(stateOf(out, 'contact')).toMatchObject([{ state: 'unknown', count: 1 }]);
   });
+
+  it('404 to the deletion, but the contact can still be read: it is still there, and that is said', async () => {
+    server.use(http.delete(`${GR}/contacts/:id`, () => json({ code: 1013 }, 404)));
+    const [left] = stateOf(await erase({ email: ALICE }), 'contact');
+    expect(left).toMatchObject({ state: 'unknown', cause: 'still_there', count: 1 });
+    expect(left && describeStatePl(left)).toBe('nadal jest u dostawcy');
+  });
+
+  it('a list without an end is refused after a limit, and nothing is deleted', async () => {
+    let pages = 0;
+    server.use(
+      http.get(`${GR}/contacts`, () => {
+        pages++;
+        return json(Array.from({ length: 100 }, (_, i) => contact(`p${pages}x${i}`)));
+      }),
+    );
+    await expect(erase({ email: ALICE })).rejects.toThrow('nie ma końca');
+    expect(pages).toBe(500);
+    expect(ids()).toEqual(['cAlice', 'cBob']);
+  }, 60_000);
 
   it('an answer lost after the change: the repeated call is settled by reading back', async () => {
     server.use(
@@ -292,6 +313,13 @@ describe('Fakturownia', () => {
     server.use(http.put(`${FA}/clients/:id`, () => json({ id: 101 })));
     expect(stateOf(await erase(ONE), 'client_contact')).toMatchObject([
       { state: 'unknown', count: 1 },
+    ]);
+  });
+
+  it('200 with errors inside, and the contact data is still there: it is said', async () => {
+    server.use(http.put(`${FA}/clients/:id`, () => json({ errors: ['nope'] })));
+    expect(stateOf(await erase(ONE), 'client_contact')).toMatchObject([
+      { state: 'unknown', cause: 'still_there' },
     ]);
   });
 

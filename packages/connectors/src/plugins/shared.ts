@@ -1,3 +1,4 @@
+import { StonekeepError } from '@stonekeep/core';
 import { z } from 'zod';
 import type { ResourceCoverage } from '../coverage.js';
 import { HttpError, type HttpClientOptions } from '../http.js';
@@ -11,8 +12,11 @@ export const httpOptions = ({ logger, http }: PluginContext): Partial<HttpClient
 
 /**
  * Every row of a list that ends with a page that is not full. When a full page brings nothing new,
- * the provider ignores the page number: the list is not known to be complete, so it is refused.
+ * the provider ignores the page number: the list is not known to be complete, so it is refused. It is
+ * refused too when it does not end: one person has no 50 000 records, and the memory is not endless.
  */
+const MAX_PAGES = 500;
+const MAX_ROWS = 50_000;
 export async function allPages<T extends object>(
   perPage: number,
   read: (page: number) => Promise<unknown>,
@@ -32,6 +36,12 @@ export async function allPages<T extends object>(
     }
     if (list.length < perPage) return rows;
     if (rows.size === before) throw unexpected();
+    if (page >= MAX_PAGES || rows.size >= MAX_ROWS)
+      throw new StonekeepError(
+        'IO',
+        `The list at the provider does not end: stopped after ${page} pages and ${rows.size} entries. Nothing was changed there ` +
+          '(lista u dostawcy nie ma końca, więc nie wiadomo, czy jest pełna; niczego tam nie zmieniono)',
+      );
   }
 }
 
@@ -68,7 +78,14 @@ export async function unlessForbidden<T>(read: Promise<T>): Promise<T | undefine
   }
 }
 
-const hostOf = (url: string): string => new URL(url).hostname.replace(/\.$/, '');
+/** Undefined for an address without a readable host, e.g. `https://secure%2Epayu.com:x`. */
+function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).hostname.replace(/\.$/, '');
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * An entry marked as a sandbox (the default) must not reach real people because of its address. It is
@@ -77,7 +94,13 @@ const hostOf = (url: string): string => new URL(url).hostname.replace(/\.$/, '')
 export const sandboxStaysSandbox =
   (hosts: { production: string }) =>
   (c: { environment: string; apiBase?: string | undefined }, ctx: z.RefinementCtx): void => {
-    if (
+    if (c.environment === 'sandbox' && c.apiBase !== undefined && hostOf(c.apiBase) === undefined)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['apiBase'],
+        message: 'is not a readable address (adresu nie da się odczytać)',
+      });
+    else if (
       c.environment === 'sandbox' &&
       c.apiBase !== undefined &&
       hostOf(c.apiBase) === hostOf(hosts.production)

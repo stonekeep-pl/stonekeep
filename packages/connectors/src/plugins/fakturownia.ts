@@ -368,7 +368,7 @@ class FakturowniaConnector implements SaasConnector {
     else {
       if (deleted > 0 || (cardsLeft === 0 && kept.length === 0))
         coverage.push(coverageOfFound('client_card', deleted, dryRun));
-      if (cardsLeft > 0) coverage.push(unsure('client_card', cardsLeft));
+      if (cardsLeft > 0) coverage.push(open('client_card', 'still_there', cardsLeft));
       if (kept.length > 0) coverage.push(stays('client_card', kept.length));
       // An address is not proof of who it is. A number the shop gave, or a person named, is.
       if (found.missing > 0 || (!identity.externalId && !identity.clientIds))
@@ -380,7 +380,7 @@ class FakturowniaConnector implements SaasConnector {
         });
       if (emptied > 0 || contactLeft === 0)
         coverage.push(coverageOfFound('client_contact', emptied, dryRun));
-      if (contactLeft > 0) coverage.push(unsure('client_contact', contactLeft));
+      if (contactLeft > 0) coverage.push(open('client_contact', 'still_there', contactLeft));
       coverage.push(
         found.others > 0
           ? open('other_client', 'other_records', found.others)

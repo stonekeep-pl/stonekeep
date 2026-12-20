@@ -139,7 +139,7 @@ describe('panel plik', () => {
   it('refuses the case files of another client, whatever part says so', async () => {
     const r = await run(...CASE.map((a) => (a === 'sklep-wisla' ? 'ksiegarnia-fala' : a)));
     expect([r.code, existsSync(at('do-panelu.json'))]).toEqual([2, false]);
-    expect(r.err).toContain('innego projektu');
+    expect(r.err).toContain('manifest.json jest „sklep-wisla”, a --project to „ksiegarnia-fala”');
     // Only the manifest names another project; it carries the sums and has none of its own.
     change('sprawa/raport-sprawy/manifest.json', (m: { project: string }) => (m.project = 'obcy'));
     expect((await run(...CASE)).err).toContain('innego projektu');
@@ -374,6 +374,25 @@ describe('panel odpowiedzi', () => {
     const r = await answer(undefined, '--apply');
     expect([r.code, policy()]).toEqual([2, mine]);
     expect(r.err).toContain('inną decyzję (retention)');
+  });
+
+  it('refuses a recipient that the client forbids for this field, and names the ban', async () => {
+    const rules = (exception = ''): string =>
+      `version: 1\nrevision: 2026-12-01\naiRecipients: [Asystent Fala]\nprohibitions:\n  - id: kontakt-nie-do-ai\n    categories: [contact]\n    sinks: [ai]\n    reason: umowa\n${exception}`;
+    const toAi = (a: Answers): void => {
+      const { policy: p = {} } = a.answers.find((x) => x.policy !== undefined) ?? {};
+      p['recipients'] = ['Kurier Bałtyk', 'asystent fala'];
+    };
+    put('stonekeep.change-policy.yaml', rules());
+    expect((await answer(undefined)).code).toBe(1); // the courier is not forbidden
+    const r = await answer(toAi, '--apply');
+    expect([r.code, policy()]).toEqual([2, POLICY]);
+    expect(r.err).toContain('„asystent fala” zabrania zasada klienta „kontakt-nie-do-ai”');
+    // Only the client lifts his own ban.
+    const lifted =
+      'exceptions:\n  - rule: kontakt-nie-do-ai\n    field: orders.telefon_odbiorcy\n    recipient: Asystent Fala\n    owner: klient\n    reason: pilotaż\n    expiresOn: 2099-01-31\n';
+    put('stonekeep.change-policy.yaml', rules(lifted));
+    expect((await answer(toAi)).code).toBe(1);
   });
 
   it('starts the policy file when the project has none', async () => {

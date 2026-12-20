@@ -516,9 +516,14 @@ async function timed<T>(
   }
 }
 
-/** completed: nothing failed · failed: something failed and nothing succeeded · partial: a mix. */
+/**
+ * completed: nothing failed · failed: something failed and nothing succeeded · partial: a mix. A record
+ * that is still there after its deletion is a failure, also when the provider answered politely.
+ */
 function overallStatus(reports: readonly ConnectorReport[]): DeletionReport['status'] {
-  const failed = reports.some((r) => r.status === 'failed');
+  const failed = reports.some(
+    (r) => r.status === 'failed' || r.coverage?.some((c) => c.cause === 'still_there'),
+  );
   if (!failed) return 'completed';
   return reports.some((r) => r.status === 'succeeded') ? 'partial' : 'failed';
 }

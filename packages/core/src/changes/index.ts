@@ -45,3 +45,4 @@ export {
   type ChangeFormatOptions,
   type GitlabIssue,
 } from './render.js';
+export { verdictOf } from './verdict.js';

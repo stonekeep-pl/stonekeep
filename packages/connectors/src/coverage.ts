@@ -70,6 +70,8 @@ export type CoverageReason = (typeof COVERAGE_REASONS)[number];
 export const COVERAGE_CAUSES = [
   /** The answer to an irreversible call was lost or cut. */
   'answer_lost',
+  /** The provider took the command, and reading back still shows the record. */
+  'still_there',
   /** Nobody confirmed that the key belongs to the right account of the provider. */
   'account_not_confirmed',
   /** The key opens test data, so the real records were never looked at. */
@@ -839,6 +841,8 @@ const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
 const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   answer_lost:
     'Odpowiedź dostawcy zaginęła albo nie potwierdza zmiany, a polecenie mogło zostać wykonane. Nie ponawiaj go: najpierw sprawdź u dostawcy, czy dane jeszcze są, i zapisz wynik',
+  still_there:
+    'Dane nadal są u dostawcy: przyjął polecenie, ale przy ponownym odczycie wpis wciąż tam jest. Sprawdź go w panelu dostawcy, usuń tam albo uruchom ponownie i zapisz wynik',
   account_not_confirmed:
     'Nie potwierdzono, że ten klucz należy do Twojego konta, więc „brak danych” niczego nie dowodzi. Porównaj konto z próby bez --apply z panelem dostawcy i zaakceptuj je raz (--accept-account)',
   test_mode:
@@ -893,11 +897,13 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
 
 /** The state in words. Where only the link is gone, it says what stays. */
 export const describeStatePl = (r: Pick<ResourceCoverage, 'state' | 'reason' | 'cause'>): string =>
-  r.reason !== 'link_removed'
-    ? COVERAGE_STATE_PL[r.state]
-    : r.cause === 'text_stays'
-      ? 'powiązanie usunięte, treść została'
-      : 'powiązanie usunięte, wiersz został';
+  r.cause === 'still_there'
+    ? 'nadal jest u dostawcy'
+    : r.reason !== 'link_removed'
+      ? COVERAGE_STATE_PL[r.state]
+      : r.cause === 'text_stays'
+        ? 'powiązanie usunięte, treść została'
+        : 'powiązanie usunięte, wiersz został';
 
 export function describeNextActionPl(a: NextAction): string {
   const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');
