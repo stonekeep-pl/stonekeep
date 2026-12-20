@@ -81,15 +81,15 @@ const fromCore = createRequire(join(root, 'packages/core/package.json'));
 const { default: mysql } = await import(pathToFileURL(fromCore.resolve('mysql2/promise')).href);
 const connection = await mysql.createConnection({ uri: url, allowPublicKeyRetrieval: true });
 const [[about]] = await connection.query(
-  'SELECT VERSION() AS version, @@version_compile_os AS system, @@version_comment AS build, @@lower_case_table_names AS names',
+  'SELECT VERSION() AS v, @@version_compile_os AS os, @@version_comment AS made, @@lower_case_table_names AS names',
 );
 await connection.end();
-const line = { version: about.version, system: about.system, build: about.build };
-const engine = /mariadb/i.test(about.version) ? 'mariadb' : 'mysql';
+const line = { version: about.v, system: about.os, build: about.made };
+const engine = /mariadb/i.test(about.v) ? 'mariadb' : 'mysql';
 const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' });
 const changed = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' });
 say(
-  `server   ${about.version} · ${about.build} · ${about.system} · lower_case_table_names=${about.names}\n` +
+  `server   ${about.v} · ${about.made} · ${about.os} · lower_case_table_names=${about.names}\n` +
     `here     ${process.platform} ${release()} · Node ${process.version} · commit ${commit.stdout.trim()}${changed.stdout.trim() === '' ? '' : ' with changes that are not committed'}`,
 );
 

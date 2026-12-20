@@ -24,7 +24,7 @@ const AFTER = `DROP TABLE pozycje, zamowienia, klienci;
   INSERT INTO klienci VALUES (1, 'nowy@example.test'); INSERT INTO zamowienia VALUES (1, 1, 'nowe');`;
 
 type Query = MysqlSession['query'];
-const plain = Reflect.get(MysqlSession.prototype, 'query') as Query;
+const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')?.value as Query;
 afterEach(() => {
   Reflect.set(MysqlSession.prototype, 'query', plain);
 });
