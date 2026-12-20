@@ -444,6 +444,11 @@ export interface DeleteResult {
   looked?: LookedAt[];
   /** E-mails and phones in her rows that several other people have too: the shop's own, not looked for. */
   shopWide?: { table: string; column: string; values: number }[];
+  /**
+   * Small numbers equal to hers in columns that speak of nobody, in tables that lead to nobody:
+   * `currencies.decimals`. They are only numbers, so they keep nothing open.
+   */
+  byChance?: { table: string; columns: string[] }[];
   /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
   layout?: Record<string, string[]>;
   /**
@@ -511,6 +516,7 @@ export interface ExportResult {
   /** Every relation and column of the database, with what became of it. Only identifiers. */
   looked?: LookedAt[];
   shopWide?: NonNullable<DeleteResult['shopWide']>;
+  byChance?: NonNullable<DeleteResult['byChance']>;
   /** Dry run only: all columns of the tables under `uncovered`. */
   layout?: Record<string, string[]>;
   /** Rows of the copy that also point at other people, with the columns that do. */

@@ -8,11 +8,12 @@ import { normalizeName } from '../normalize.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys, keysFor, onlyDigits } from './her-keys.js';
-import { keyName, namesPerson, personKeys } from './key-names.js';
-import { at as tableAt } from './links.js';
+import { isDeed, keyName, namesPerson, namesRole, namesSomebody, personKeys } from './key-names.js';
+import { at as tableAt, impliedKeys } from './links.js';
+import type { PiiColumn } from './pii.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
 import { asText, q, qt } from './sql.js';
-import { keysWithoutLink } from './unclear-rows.js';
+import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 import type { Unsigned } from './unnamed.js';
 
 const PEOPLE =
@@ -44,20 +45,128 @@ export function isStaff(catalog: Catalog, config: ConnectorConfig, table: string
   );
 }
 
-/** Is this another table of people? */
+type Rules = ReadonlyMap<string, readonly PiiColumn[]>;
+
+/** What a list of countries has as well. Alone it names a thing; `nazwisko` or `full_name` never does. */
+const LABEL = /^(?:name|nazwa|title|tytul|label|etykieta)$/;
+/** What makes a person of a row that has a name: a way to reach or to recognise somebody. */
+const BESIDE =
+  /(?:^|-)(?:email|phone|contact|postal-address|address|username|credential|person-number|financial)$/;
+const CARRIER = /(?:^|_)(?:carriers?|przewozni(?:k|cy))$/;
+/** Names of people that are also names of lists: departments to write to, sets of rights, ledgers. */
+const ALSO_LISTS = /(?:^|_)(?:kontakty|contacts?|konta|accounts?|profiles?|profile)$/;
+
+/** `id_tax` where there is a table `ps_tax`: the key of a list, and no number of the state. */
+function isKeyOfTable(catalog: Catalog, table: string, column: string): boolean {
+  const type = catalog.tables.get(table)?.columns.find((c) => c.name === column)?.udtName ?? '';
+  const name = normalizeName(column);
+  const what = /^(.+)_id$/.exec(name)?.[1] ?? /^id_(.+)$/.exec(name)?.[1];
+  return (
+    what !== undefined &&
+    /^int[248]$/.test(type) &&
+    [...catalog.tables.keys()].some((t) =>
+      ['', 's', 'es'].some((s) => `_${normalizeName(t)}`.endsWith(`_${what}${s}`)),
+    )
+  );
+}
+
+/**
+ * Is this another table of people? Its name says so, or its columns do. A lone `name` says nothing: every
+ * list has one. It counts when the name of the table is a role, when something beside it belongs to a
+ * person, or when a key to it is called like somebody (`opiekun_id`). A person who wrote into the config
+ * that a table holds nobody is believed over its columns, but not over a name such as `agents`.
+ */
 export function holdsPeople(
   catalog: Catalog,
   config: ConnectorConfig,
   table: string,
-  rules: ReadonlyMap<string, readonly { rule: string; question?: unknown }[]>,
+  rules: Rules,
 ): boolean {
   if (table === config.subject.table) return true;
-  if (PEOPLE.test(normalizeName(table))) return true;
+  const name = normalizeName(table);
+  const settled = settledUnrelated(config, table, catalog.tables.get(table)?.columns ?? []);
+  if (PEOPLE.test(name)) return !(settled && ALSO_LISTS.test(name));
+  const found = (rules.get(table) ?? []).filter((p) => p.question === undefined);
+  const role = found.some((p) => p.role === true) || namesRole(table);
+  if ((settled && !role) || catalog.foreignKeys.some((fk) => fk.table === table)) return false;
+  const named = found.filter(
+    (p) => IDENTITY.test(p.rule) && !isKeyOfTable(catalog, table, p.column),
+  );
   return (
-    !catalog.foreignKeys.some((fk) => fk.table === table) &&
-    (rules.get(table) ?? []).some((p) => p.question === undefined && IDENTITY.test(p.rule))
+    // Somebody wrote into the config or the data map that this column says who it is.
+    found.some((p) => p.rule === 'override' && p.category === 'identity') ||
+    named.some((p) => !LABEL.test(normalizeName(p.column))) ||
+    (named.length > 0 &&
+      (role ||
+        // Every order has a carrier, and a carrier has a phone.
+        (!CARRIER.test(name) && found.some((p) => BESIDE.test(p.rule))) ||
+        catalog.foreignKeys.some(
+          (fk) =>
+            fk.refTable === table && fk.columns.some((c) => namesSomebody(c, config.subject.table)),
+        )))
   );
 }
+
+/**
+ * Has a table anything to do with people: something personal in it, or a key that leads to somebody over
+ * any number of tables, declared or not? Employees count here.
+ */
+export function touchingPeople(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  rules: Rules,
+): (table: string) => boolean {
+  let keys: ForeignKeyInfo[] | undefined;
+  const leads = (table: string, seen: Set<string>): boolean => {
+    if (seen.has(table)) return false;
+    seen.add(table);
+    keys ??= [...catalog.foreignKeys, ...impliedKeys(catalog, config)];
+    return (
+      holdsPeople(catalog, config, table, rules) ||
+      keysWithoutLink(catalog, config, table).length > 0 ||
+      keys.some((fk) => fk.table === table && leads(fk.refTable, seen))
+    );
+  };
+  return (table) =>
+    (rules.get(table) ?? []).some(
+      (p) =>
+        !LABEL.test(normalizeName(p.column)) &&
+        p.question === undefined &&
+        !isKeyOfTable(catalog, table, p.column),
+    ) || leads(table, new Set());
+}
+
+/**
+ * A list that rows of other tables use, with nothing personal in it but a word the rules also know from
+ * people: the `name` of a zone. A table nobody points at may be a guest book, so it is none.
+ */
+export function usedLists(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  rules: Rules,
+): (table: string) => boolean {
+  let keys: ForeignKeyInfo[] | undefined;
+  return (table) => {
+    const columns = rules.get(table) ?? [];
+    if (
+      columns.length === 0 ||
+      !columns.every(
+        (p) => LABEL.test(normalizeName(p.column)) || isKeyOfTable(catalog, table, p.column),
+      ) ||
+      holdsPeople(catalog, config, table, rules)
+    )
+      return false;
+    keys ??= [...catalog.foreignKeys, ...impliedKeys(catalog, config)];
+    return keys.some((fk) => fk.refTable === table && fk.table !== table);
+  };
+}
+
+/**
+ * Lists of the world, the same for everybody. Who typed an entry in (`created_by`) says nothing about the
+ * rows that use it. Not for categories, states or shops: those may be somebody's own.
+ */
+const OF_THE_WORLD =
+  /(?:^|_)(?:countr(?:y|ies)|kraje?|languages?|jezyki?|currenc(?:y|ies)|walut[ay]|regions?|regiony?|provinces?|wojewodztw[ao]|tax(?:es)?|podat(?:ek|ki))$/;
 
 export interface RowsOfOthers {
   /** Her rows that also concern somebody else, with the key that says so. A person is asked. */
@@ -93,7 +202,10 @@ export async function rowsOfOthers(
   /** Ask only about these rows; `own` then says what else is hers on the way. */
   start: ReadonlyMap<string, ReadonlySet<RowId>> = own,
 ): Promise<RowsOfOthers> {
-  const { foreignKeys } = catalog;
+  /** Unless rows of that list are hers: then everybody who touched them counts. */
+  const typedIn = (table: string, column: string): boolean =>
+    isDeed(column) && OF_THE_WORLD.test(normalizeName(table)) && (own.get(table)?.size ?? 0) === 0;
+  const foreignKeys = catalog.foreignKeys.filter((fk) => !typedIn(fk.table, keyName(fk)));
   const where = (table: string): string => tableAt(catalog, table);
   const person = config.subject.table;
   const active = (t: string): boolean =>
@@ -113,6 +225,7 @@ export async function rowsOfOthers(
         keysWithoutLink(catalog, config, t).filter(
           (c) =>
             !/(?:mail|email)$/.test(normalizeName(c)) &&
+            !typedIn(t, c) &&
             // Nothing to compare with: another key of the same table already says whose the row is.
             (keysFor(known, c).length > 0 || !withKey(t)),
         ),

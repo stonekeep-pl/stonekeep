@@ -252,7 +252,7 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   linked_text: 'wiersze wskazują tę osobę, ich tekstu nikt nie wyczyścił',
 };
 /** What was left out on purpose, so that nobody takes it for looked at. */
-function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io): void {
+function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide' | 'byChance'>, io: Io): void {
   const of = (r.looked ?? []).filter((t) => t.columns.some((c) => c.state === 'extension'));
   if (of.length > 0)
     io.stdout(
@@ -261,6 +261,10 @@ function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io): void
   for (const s of r.shopWide ?? [])
     io.stdout(
       `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
+    );
+  if (r.byChance?.length)
+    io.stdout(
+      `Liczby równe jej numerowi, uznane za przypadek: ${r.byChance.flatMap((t) => t.columns.map((c) => `${t.table}.${c}`)).join(', ')}.\n`,
     );
 }
 /** Said every time: nobody should think that a name in a remark was looked for. */

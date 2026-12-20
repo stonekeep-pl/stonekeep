@@ -317,6 +317,24 @@ describe('the base changes between the plan on the screen and the file', () => {
   });
 });
 
+it('a number equal to hers by chance is said in one line, stops no copy and closes the request', async () => {
+  await sql(
+    url,
+    `${USERS} CREATE TABLE currencies (id int PRIMARY KEY, iso text, decimals int, recyclable int); INSERT INTO currencies VALUES (7, 'PLN', 1, 1);`,
+  );
+  const line =
+    'Liczby równe jej numerowi, uznane za przypadek: currencies.decimals, currencies.recyclable.\n';
+  const copy = await run(EXPORT);
+  expect([copy.code, existsSync(zip)]).toEqual([0, true]);
+  expect(copy.stdout).toContain(line);
+  const json = await run(['delete', '--json']);
+  expect(json.stdout).toContain('"byChance"');
+  const done = await run(DELETE, []);
+  expect(done.code).toBe(0);
+  expect(done.stdout).toContain(line);
+  expect(done.asked).toHaveLength(1);
+});
+
 describe('a copy of rows in which she is only named', () => {
   const POSTS = `${USERS} CREATE TABLE wpisy (id int PRIMARY KEY, opis text, autor_id int NOT NULL REFERENCES users (id)); INSERT INTO wpisy VALUES (1, 'jej', 1), (2, 'jego', 2);`;
 

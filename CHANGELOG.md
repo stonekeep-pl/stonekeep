@@ -44,6 +44,12 @@
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
   in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
   today still comes first; the date enters after publication in the Official Journal.
+- **`stonekeep delete` and `export` no longer take lists for people.** The address of a customer "concerned other
+  people" because it lies in a country, and her cart because it has a language, so every request in a shop such as
+  PrestaShop had questions and no copy was made. A lone column `name`, `nazwa`, `title` or `label` does not make a
+  table of people any more; the name of a role, a surname, a birth date, or a name beside an e-mail, phone, address or
+  login does. `unrelatedTables` counts here too. A small number that equals hers in a column such as
+  `currencies.decimals` is named (`byChance`) and no question. A row that names another person stays one.
 - **MCP `dry_run_delete`** without settings uses only the `stonekeep.connector.yaml` in the workspace
   root, with `STONEKEEP_DATABASE_URL` and no SaaS connectors. List other configs in
   `STONEKEEP_MCP_DRY_RUN` (the list replaces the default); `off` disables the tool.

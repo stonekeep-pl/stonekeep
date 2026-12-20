@@ -6,6 +6,7 @@
 import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog, ColumnInfo } from './catalog.js';
+import { couldRefer, isSmall } from './chance.js';
 import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys } from './her-keys.js';
@@ -13,6 +14,7 @@ import { namesSomebody, namesTable, bareName, personKeys } from './key-names.js'
 import { herPattern } from './own-values.js';
 import { withinTime } from './short-reads.js';
 import { pointers } from './links.js';
+import { touchingPeople } from './others.js';
 import type { PiiColumn } from './pii.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { asText, q, qt } from './sql.js';
@@ -252,6 +254,8 @@ export interface Guesses {
   pattern: string | undefined;
   /** Values of her rows that are the shop's own, and were not looked for. */
   shared: { table: string; column: string; values: number }[];
+  /** Numbers equal to hers that are only numbers. Said, and asked about by nobody. See `chance.ts`. */
+  chance: { table: string; columns: string[] }[];
   /**
    * Condition for the rows of a column found so; adds its value to `params`. `numbers`: the column holds
    * nothing but numbers of persons. In any other text a row with "1" alone says nothing about her.
@@ -264,6 +268,7 @@ export const noGuesses: Guesses = {
   searched: new Map(),
   pattern: undefined,
   shared: [],
+  chance: [],
   match: () => 'false',
 };
 
@@ -325,6 +330,9 @@ export async function guessedColumns(
     return `lower(${asText(q(column))}) ~ $${params.length}::text`;
   };
   const found: Guess[] = [];
+  const chance: Guesses['chance'] = [];
+  const long = short.filter((v) => !isSmall(v));
+  const touches = touchingPeople(catalog, config, pii);
   const searched = new Map<string, Set<string>>();
   const notSearched: Guesses['notSearched'] = left.map(({ table, column, more }) => ({
     table,
@@ -387,12 +395,14 @@ export async function guessedColumns(
       rest += ` AND ${q(config.subject.key)} IS DISTINCT FROM $${params.length}`;
     }
     const at = qt(catalog.schema, table);
+    const alone = (): boolean => (mine?.size ?? 0) === 0 && !touches(table);
     const hits = await withinTime(client, end, statementTimeoutMs, async (reader) => {
       const r = await reader.query<Record<string, string | null>>(
         `SELECT ${look.map((l, i) => `(bool_or(${l.sql}))::text AS c${i}`).join(', ')} FROM ${at} WHERE (${look.map((l) => l.sql).join(' OR ')})${rest}`,
         params,
       );
       const hit: Guess = { table, numbers: [], values: [] };
+      const only: string[] = [];
       for (const [i, l] of look.entries()) {
         if (r.rows[0]?.[`c${i}`] !== 'true') continue;
         // A column of text holds numbers of persons only when it holds nothing but numbers.
@@ -402,14 +412,27 @@ export async function guessedColumns(
           );
           if ((words.rowCount ?? 0) > 0) continue;
         }
-        (l.strong ? hit.values : hit.numbers).push(l.c.name);
+        const { name } = l.c;
+        if (!l.strong && isNumber(l.c) && !couldRefer(name, person) && alone()) {
+          const hers = await reader.query(
+            `SELECT 1 FROM ${at} WHERE btrim(${q(name)}::text) = ANY ($1::text[]) LIMIT 1`,
+            [long],
+          );
+          if (hers.rowCount === 0) {
+            only.push(name);
+            continue;
+          }
+        }
+        (l.strong ? hit.values : hit.numbers).push(name);
       }
-      return hit;
+      return { hit, only };
     });
     if (hits === undefined) notSearched.push({ table, why: 'time' });
     else {
       searched.set(table, new Set([...(searched.get(table) ?? []), ...look.map((l) => l.c.name)]));
-      if (hits.numbers.length + hits.values.length > 0) found.push(hits);
+      const { hit, only } = hits;
+      if (hit.numbers.length + hit.values.length > 0) found.push(hit);
+      if (only.length > 0) chance.push({ table, columns: only });
     }
   }
   return {
@@ -417,6 +440,7 @@ export async function guessedColumns(
     searched,
     pattern,
     shared,
+    chance,
     notSearched,
     match: (column, params, numbers) =>
       numbers

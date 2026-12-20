@@ -16,7 +16,7 @@ import { emptyTable, type ConnectorConfig } from './config.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
-import { andBelow, holdsPeople } from './others.js';
+import { andBelow, holdsPeople, usedLists } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
 import { passwordMark } from './password-key.js';
 import { placeInto, placeSteps, withBelow } from './places.js';
@@ -842,7 +842,7 @@ export class PostgresConnector implements Connector {
 
     const report = tables.map((t) => ({ table: t.table, rows: t.rows.length }));
     const { uncovered = [], alsoOthers = [], decisions = [], leftOut = [] } = plan ?? {};
-    const { notFound = [], judged = [], looked = [], shopWide = [] } = plan ?? {};
+    const { notFound = [], judged = [], looked = [], shopWide = [], byChance = [] } = plan ?? {};
     const missing = uncovered.filter((u) => u.settled !== true);
     const complete = decisions.length === 0 && missing.length === 0;
     const result: ExportResult = {
@@ -858,6 +858,7 @@ export class PostgresConnector implements Connector {
       ...(judged.length > 0 ? { judged } : {}),
       ...(looked.length > 0 ? { looked } : {}),
       ...(shopWide.length > 0 ? { shopWide } : {}),
+      ...(byChance.length > 0 ? { byChance } : {}),
       ...(decisions.length > 0 ? { decisions } : {}),
       ...(dryRun && uncovered.length > 0 ? { layout } : {}),
       ...(this.started.length > 0 ? { ran: [...this.started] } : {}),
@@ -1060,6 +1061,7 @@ export class PostgresConnector implements Connector {
   ): UncoveredTable[] {
     const reachable = buildScopes(catalog, config, { stopAtRetained: false });
     const out: UncoveredTable[] = [];
+    const isList = usedLists(catalog, config, pii);
     for (const table of [...catalog.tables.keys()].sort()) {
       const settled = settledUnrelated(config, table, catalog.tables.get(table)?.columns ?? []);
       if (config.unrelatedTables[table] && reachable.has(table))
@@ -1091,7 +1093,7 @@ export class PostgresConnector implements Connector {
         if (linked || pii.has(table)) out.push({ table, reason: 'excluded' });
       } else {
         const keys = keysWithoutLink(catalog, config, table);
-        const columns = (pii.get(table) ?? []).map((c) => c.column);
+        const columns = isList(table) ? [] : (pii.get(table) ?? []).map((c) => c.column);
         const free = (catalog.tables.get(table)?.columns ?? [])
           .filter((c) => /^(?:jsonb?|hstore|xml)$/.test(c.udtName))
           .map((c) => c.name);
@@ -1143,7 +1145,14 @@ export class PostgresConnector implements Connector {
       let elsewhere: string[] = [];
       let more: Pick<
         DeleteResult,
-        'alsoOthers' | 'unlinked' | 'notFound' | 'judged' | 'layout' | 'looked' | 'shopWide'
+        | 'alsoOthers'
+        | 'unlinked'
+        | 'notFound'
+        | 'judged'
+        | 'layout'
+        | 'looked'
+        | 'shopWide'
+        | 'byChance'
       > = {};
       let needed = false;
       let mark = '';
@@ -1475,6 +1484,7 @@ export class PostgresConnector implements Connector {
           ...(judged.length > 0 ? { judged } : {}),
           looked: looked.looked,
           ...(looked.guesses.shared.length > 0 ? { shopWide: looked.guesses.shared } : {}),
+          ...(looked.guesses.chance.length > 0 ? { byChance: looked.guesses.chance } : {}),
           ...(dryRun && uncovered.length > 0
             ? {
                 layout: Object.fromEntries(

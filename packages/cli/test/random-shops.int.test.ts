@@ -5,16 +5,31 @@
  *
  * In every second database somebody has already said that the table of employees holds none of these
  * people. Without that nothing here can ever be closed, and "too early" would be checked nowhere.
+ *
+ * A second group hangs lists that everybody shares (countries, currencies, states) on the same databases:
+ * the plan has to be the one it was without them. Then a table of people nobody expected is hung on too.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import {
+  PostgresConnector,
+  loadEngineContext,
+  parseConnectorConfig,
+} from '../../core/src/engine/index.js';
+import {
+  CONNECTOR_YAML,
+  sql,
+  startHarness,
+  type PgHarness,
+} from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
 
 const PARTS = 6;
 const EACH = 60;
+const LIST_PARTS = 4;
+const LISTS_EACH = 30;
 
 interface Row {
   id: number;
@@ -97,6 +112,67 @@ function shop(seed: number): { ddl: string; tables: Table[] } {
   return { ddl, tables };
 }
 
+/** Lists as shops have them. `x_id` in a row leads to one of three entries. */
+const LISTS: readonly (readonly [name: string, columns: string, values: string])[] = [
+  ['kraje', 'nazwa text', "'x'"],
+  ['strefy', 'name text', "'x'"],
+  ['waluty', 'name text, iso text, decimals int', "'x', 'PLN', 1"],
+  ['statusy', 'label text, kolor text', "'x', 'red'"],
+  ['tematy', 'title text, aktywny int', "'x', 1"],
+  ['podatki', 'nazwa text, stawka int, precision int', "'x', 23, 1"],
+];
+/** One column, or the name of the table, says that these are people. */
+const PERSONS: readonly (readonly [name: string, columns: string, values: string])[] = [
+  ['podopieczni', 'nazwisko text', "'y'"],
+  ['agents', 'name text', "'y'"],
+  ['salesmen', 'name text', "'y'"],
+  ['rejestr', 'name text, email text', "'y', 'y@example.test'"],
+  ['zespol', 'name text, birth_date date', "'y', '1980-01-01'"],
+];
+
+/** Tables with three entries each, and columns that lead to them, on a database that is there already. */
+function hang(
+  tables: readonly Table[],
+  what: typeof LISTS,
+  roll: () => number,
+  people: boolean,
+): { ddl: string; tables: Table[]; hung: number } {
+  let ddl = '';
+  let hung = 0;
+  const made: string[] = [];
+  const owners = new Map(tables.map((t) => [t, t.rows.map((r) => new Set(r.owners))]));
+  for (const [name, columns, values] of what) {
+    if (roll() < 0.3) continue;
+    // A country lies in a zone: the way to a list may lead over other lists, never over people.
+    const above = people || roll() < 0.4 ? undefined : made[Math.floor(roll() * made.length)];
+    ddl += `CREATE TABLE ${name} (id int PRIMARY KEY, ${columns}${above ? `, ${above}_id int ${roll() < 0.5 ? `REFERENCES ${above} (id)` : ''}` : ''});
+      INSERT INTO ${name} SELECT g, ${values}${above ? ', g' : ''} FROM generate_series(1, 3) g;`;
+    made.push(name);
+    for (const table of tables) {
+      if (roll() < 0.5) continue;
+      const declared = roll() < 0.5;
+      const step = 1 + Math.floor(roll() * 2);
+      // Shops without keys write 0 where nothing was chosen.
+      const none = declared || people ? 'NULL' : '0';
+      ddl += `ALTER TABLE ${table.name} ADD COLUMN ${name}_id int ${declared ? `REFERENCES ${name} (id)` : ''};
+        UPDATE ${table.name} SET ${name}_id = CASE WHEN id = 4 THEN ${none} ELSE 1 + (id * ${step}) % 3 END;`;
+      hung++;
+      if (people)
+        table.rows.forEach(({ id }, i) => {
+          if (id !== 4) owners.get(table)?.[i]?.add(`${name} ${1 + ((id * step) % 3)}`);
+        });
+    }
+  }
+  return {
+    ddl,
+    hung,
+    tables: tables.map((t) => ({
+      name: t.name,
+      rows: t.rows.map((r, i) => ({ id: r.id, owners: owners.get(t)?.[i] ?? r.owners })),
+    })),
+  };
+}
+
 let harness: PgHarness;
 const all = mkdtempSync(join(tmpdir(), 'stonekeep-random-'));
 beforeAll(async () => {
@@ -106,6 +182,50 @@ afterAll(async () => {
   await harness.stop();
   rmSync(all, { recursive: true, force: true });
 });
+
+/** Somebody presses Enter until the end. Every row that is gone or left is held against its owners. */
+async function enter(
+  url: string,
+  dir: string,
+  file: string,
+  seed: number,
+  tables: readonly Table[],
+  wrong: string[],
+): Promise<number> {
+  let out = '';
+  const io: Io = {
+    stdout: (t) => (out += t),
+    stderr: (t) => (out += t),
+    cwd: dir,
+    env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
+    ask: (q) => Promise.resolve(q.includes('Wykonać') ? 'tak' : ''),
+  };
+  const code = await main(
+    ['delete', '--subject-env', 'KTO', '--apply', '--require-closable', '--connector', file],
+    io,
+  );
+  if (![0, 4, 5].includes(code))
+    wrong.push(
+      `seed ${seed}: exit ${code} ${/błąd: .*|Zatrzymano: .*|\[(?:CONFIG|DATABASE)\].*/.exec(out)?.[0] ?? out.slice(-300)}`,
+    );
+  for (const { name, rows } of tables) {
+    const left = new Set(
+      (await sql<{ id: number }>(url, `SELECT id FROM ${name}`)).map((r) => r.id),
+    );
+    for (const { id, owners } of rows) {
+      // The employee who handled a row of a customer does not own it: `pracownicy` has no key to
+      // the customers, so it is a separate table of employees. A row of nobody else but an
+      // employee is not hers.
+      const customers = [...owners].filter((o) => !o.startsWith('pracownicy '));
+      const onlyHers = customers.length === 1 && customers[0] === 'klienci 1';
+      if (!left.has(id) && !onlyHers)
+        wrong.push(`seed ${seed}: ${name} ${id} of ${[...owners].join(' and ')} is gone`);
+      if (left.has(id) && onlyHers && code === 0)
+        wrong.push(`seed ${seed}: ${name} ${id} of the person stayed, exit 0`);
+    }
+  }
+  return code;
+}
 
 it.each(Array.from({ length: PARTS }, (_, i) => i))(
   `${EACH} random databases, part %i: nobody else loses a row, nothing is called finished too early`,
@@ -129,39 +249,7 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
             : ''
         }`,
       );
-      let out = '';
-      const io: Io = {
-        stdout: (t) => (out += t),
-        stderr: (t) => (out += t),
-        cwd: dir,
-        env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
-        ask: (q) => Promise.resolve(q.includes('Wykonać') ? 'tak' : ''),
-      };
-      const code = await main(
-        ['delete', '--subject-env', 'KTO', '--apply', '--require-closable', '--connector', file],
-        io,
-      );
-      if (code === 0) closed++;
-      if (![0, 4, 5].includes(code))
-        wrong.push(
-          `seed ${seed}: exit ${code} ${/błąd: .*|Zatrzymano: .*|\[(?:CONFIG|DATABASE)\].*/.exec(out)?.[0] ?? out.slice(-300)}`,
-        );
-      for (const { name, rows } of tables) {
-        const left = new Set(
-          (await sql<{ id: number }>(url, `SELECT id FROM ${name}`)).map((r) => r.id),
-        );
-        for (const { id, owners } of rows) {
-          // The employee who handled a row of a customer does not own it: `pracownicy` has no key to
-          // the customers, so it is a separate table of employees. A row of nobody else but an
-          // employee is not hers.
-          const customers = [...owners].filter((o) => !o.startsWith('pracownicy '));
-          const onlyHers = customers.length === 1 && customers[0] === 'klienci 1';
-          if (!left.has(id) && !onlyHers)
-            wrong.push(`seed ${seed}: ${name} ${id} of ${[...owners].join(' and ')} is gone`);
-          if (left.has(id) && onlyHers && code === 0)
-            wrong.push(`seed ${seed}: ${name} ${id} of the person stayed, exit 0`);
-        }
-      }
+      if ((await enter(url, dir, file, seed, tables, wrong)) === 0) closed++;
     }
     expect(wrong).toEqual([]);
     // Otherwise the check above looked at nothing.
@@ -169,4 +257,60 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
   },
   // A real server writes every schema to its disk.
   process.env.STONEKEEP_TEST_DATABASE_URL === undefined ? 120_000 : 600_000,
+);
+
+it.each(Array.from({ length: LIST_PARTS }, (_, i) => i))(
+  `${LISTS_EACH} random databases with lists, part %i: a list changes no answer, a person behind a key does`,
+  async (part) => {
+    const url = await harness.newDatabase();
+    const dir = mkdtempSync(join(all, `lists-${part}-`));
+    const file = join(dir, 'stonekeep.connector.yaml');
+    const yaml = `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }
+unrelatedTables: { pracownicy: { reason: 'sami pracownicy', columns: [id, imie] } }\n`;
+    writeFileSync(file, yaml);
+    const { pii } = loadEngineContext(CONNECTOR_YAML);
+    const engine = new PostgresConnector({
+      config: parseConnectorConfig(yaml, CONNECTOR_YAML).config,
+      url,
+      pii: { ...pii, datamap: undefined },
+    });
+    const wrong: string[] = [];
+    const seen = { hung: 0, chance: 0, closed: 0, people: 0 };
+    const answers = async (): Promise<string> => {
+      const r = await engine.delete('1', 'delete', { dryRun: true });
+      const c = await engine.export('1', { dryRun: true });
+      seen.chance += r.byChance?.length ?? 0;
+      return JSON.stringify([
+        r.steps.filter((s) => s.rows > 0).map((s) => [s.table, s.action, s.rows]),
+        r.decisions,
+        r.uncovered,
+        c.tables,
+        c.decisions,
+        c.uncovered,
+      ]);
+    };
+    for (let i = 0; i < LISTS_EACH; i++) {
+      const seed = 20271217 + part * LISTS_EACH + i;
+      const roll = dice(seed ^ 0x2545f491);
+      const bare = shop(seed);
+      await sql(url, `DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${bare.ddl}`);
+      const before = await answers();
+      const listed = hang(bare.tables, LISTS, roll, false);
+      seen.hung += listed.hung;
+      await sql(url, listed.ddl);
+      const after = await answers();
+      if (after !== before) wrong.push(`seed ${seed}: lists change ${before} -> ${after}`);
+      let { tables } = listed;
+      if (roll() < 0.5) {
+        const people = hang(tables, PERSONS, roll, true);
+        await sql(url, people.ddl);
+        ({ tables } = people);
+        seen.people += people.hung;
+      }
+      if ((await enter(url, dir, file, seed, tables, wrong)) === 0) seen.closed++;
+    }
+    expect(wrong).toEqual([]);
+    for (const n of Object.values(seen)) expect(n).toBeGreaterThan(0);
+  },
+  process.env.STONEKEEP_TEST_DATABASE_URL === undefined ? 180_000 : 600_000,
 );

@@ -110,6 +110,24 @@ with it. A separate table of employees (`pracownicy`, `employees`, `staff` and s
 to the customers) does not make the order somebody else's. When the request is about an employee, or the
 name is another one, the cautious rule stays.
 
+**A list that many share is nobody.** A country, a language, a currency, a state or a tax above her row is no
+question, with or without declared keys, and neither is what else hangs on that list: an employee who lives in the
+same country says nothing about her address. A table holds people when
+
+- it is the table of people, or its name is a role of a person (`agents`, `kierowcy`, `visitors`),
+- one of its columns can only be about a person: `nazwisko`, `first_name`, `full_name`, a birth date, a number of the
+  state, or a column that the config of the scanner or the data map calls `identity` by a decision,
+- it has a `name`, `nazwa`, `title` or `label` **and** an e-mail, a phone, an address or a login beside it, or a key
+  called like somebody leads to it (`opiekun_id`, `created_by`).
+
+A lone `name` does not: every list has one. `id_tax` where there is a table of taxes is the key of a list and no tax
+number. Somebody who typed an entry of a list of the world in (`created_by` in countries, languages, currencies,
+regions, taxes) does not stand behind the rows that use it. A category or a shop with a key to a person stays that
+person's. A carrier with a phone is a
+carrier. A table in `unrelatedTables` holds nobody, whatever its columns are called, unless its name is a role. A
+list that rows of other tables use is not listed as `not_linked` for its `name` either; a table nobody points at
+is, because it may be a guest book.
+
 The plan says this and asks, once for each table where the person has such rows (so a later request can bring
 a question about a table that had none before): in a terminal in words, in a script with lines for the
 config and exit code 5. The first answer, Enter and "yes" always mean what the plan does by itself. Deleting
@@ -214,7 +232,12 @@ search of all tables together
 may take `connection.searchTimeoutMs` (30 s); a table it did not reach is listed as `not_searched` and keeps the
 request open. A short number is looked for too, except where the name says that it is something else: an amount, a
 state, an order of things, the key of a table that exists (`post_id` where there is `wp_posts`). Where her value is found, the request stays open
-and the plan names the column and the rows (`guess`). Nobody else is asked about it. One line settles a
+and the plan names the column and the rows (`guess`). Nobody else is asked about it.
+**A number can be chance.** She is customer 2 and a currency has 2 decimals. A whole number of at most three digits
+that equals hers is named in one line and in `byChance`, and keeps nothing open, when all of this is true: the name
+of the column could not be a reference (`klient`, `owner`, `dotyczy`, `wystawil`, `*_id`, `id_*`, `nr_*` and names of
+three letters could), and the table holds nothing personal, no row of hers and no key that leads to a person over any
+number of tables. One line settles a
 column for good, for numbers only; her other values are still looked for there. A table marked in
 `unrelatedTables` or `exclude` is not searched:
 

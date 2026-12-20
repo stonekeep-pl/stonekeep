@@ -51,6 +51,7 @@ export interface CopyPlan {
   notFound: NonNullable<DeleteResult['notFound']>;
   looked: NonNullable<DeleteResult['looked']>;
   shopWide: NonNullable<DeleteResult['shopWide']>;
+  byChance: NonNullable<DeleteResult['byChance']>;
   judged: NonNullable<DeleteResult['judged']>;
 }
 
@@ -98,6 +99,7 @@ export async function planCopy(
     notFound: [],
     looked: [],
     shopWide: [],
+    byChance: [],
     judged: [],
   };
   // Whose the rows are comes first: every other question is about her rows.
@@ -275,6 +277,7 @@ export async function planCopy(
   plan.uncovered.push(...places.open, ...elsewhere);
   plan.looked = looked;
   plan.shopWide = guesses.shared;
+  plan.byChance = guesses.chance;
   plan.notFound = places.notFound;
   plan.judged = places.judged;
   for (const place of places.hers)

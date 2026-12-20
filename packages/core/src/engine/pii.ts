@@ -1,4 +1,4 @@
-import { classify } from '../classifier.js';
+import { classify, entityKind } from '../classifier.js';
 import type { FieldOverride } from '../config.js';
 import { normalizeName } from '../normalize.js';
 import type { RuleSet } from '../rules.js';
@@ -31,6 +31,8 @@ export interface PiiColumn {
    * "no" leaves somebody's data behind.
    */
   question?: FieldToCheck['why'];
+  /** The name of the table is a role of a person, by the words of the rules: `visitors`, `odbiorcy`. */
+  role?: true;
 }
 
 export interface PiiResolution {
@@ -152,9 +154,11 @@ export function resolvePiiColumns(
     if (!isLink(catalog, c.table, c.column)) add(c);
   }
 
-  const columns = [...found.values()].sort((a, b) =>
-    key(a.table, a.column) < key(b.table, b.column) ? -1 : 1,
-  );
+  const columns = [...found.values()]
+    .map((c) =>
+      entityKind(c.table, ctx.ruleSet, false) === 'person' ? { ...c, role: true as const } : c,
+    )
+    .sort((a, b) => (key(a.table, a.column) < key(b.table, b.column) ? -1 : 1));
   return { columns, unmatchedDatamap: unmatched.sort() };
 }
 
