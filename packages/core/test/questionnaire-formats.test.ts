@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
 import { questionnaire as qn } from '../src/index.js';
 
@@ -283,5 +283,33 @@ describe('XLSX', () => {
     const read = qn.readXlsx(file);
     expect(read.sheets.map((s) => s.name)).toEqual(['Jawny']);
     expect(read.warnings.join(' ')).toMatch(/ukryty/i);
+  });
+});
+
+it('a day is the day in Poland: after midnight there it is not yesterday', () => {
+  expect(qn.dayOf('2026-12-31T23:30:00.000Z')).toBe('2027-01-01');
+  expect(qn.dayOf('2026-07-01T22:30:00.000Z')).toBe('2026-07-02');
+  expect(qn.dayOf('2026-06-01T12:00:00.000Z')).toBe('2026-06-01');
+});
+
+describe('the same sheet everywhere', () => {
+  const home = process.env.TZ;
+  afterEach(() => {
+    if (home === undefined) delete process.env.TZ;
+    else process.env.TZ = home;
+  });
+
+  it('a package made in another time zone has the same bytes, so its checksums can be compared', () => {
+    const made = ['Europe/Warsaw', 'UTC', 'America/New_York', 'Asia/Tokyo'].map((zone) => {
+      process.env.TZ = zone;
+      const offset = new Date(2020, 0, 1).getTimezoneOffset();
+      return {
+        offset,
+        hex: Buffer.from(qn.writeZip([{ name: 'a.xml', data: bytes('a') }])).toString('hex'),
+      };
+    });
+    // the zones are really different here, or the test shows nothing
+    expect(new Set(made.map((m) => m.offset)).size).toBe(4);
+    expect(new Set(made.map((m) => m.hex)).size).toBe(1);
   });
 });

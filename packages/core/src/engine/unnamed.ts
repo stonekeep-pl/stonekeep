@@ -268,6 +268,10 @@ export async function guessedColumns(
     const known = new Set(
       (pii.get(table) ?? []).filter((p) => /^(?:email|phone)$/.test(p.rule)).map((p) => p.column),
     );
+    // `pesel` or `phone` holding "1": the rules know what that is, and it is no number of a person here.
+    const understood = new Set(
+      (pii.get(table) ?? []).filter((p) => p.question === undefined).map((p) => p.column),
+    );
     const look = info.columns.flatMap(
       (c): { name: string; values: string[]; digits: boolean }[] => {
         if (
@@ -277,8 +281,11 @@ export async function guessedColumns(
           catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(c.name))
         )
           return [];
-        const own = info.primaryKey.length === 1 && info.primaryKey[0] === c.name;
-        const may = !own && mayBePerson(catalog, config, table, c.name);
+        // `id` is the number of the row itself, also in a table that declares no primary key.
+        const own =
+          (info.primaryKey.length === 1 && info.primaryKey[0] === c.name) ||
+          /^(?:id|pk|uuid|guid|row_?id)$/.test(normalizeName(c.name));
+        const may = !own && !understood.has(c.name) && mayBePerson(catalog, config, table, c.name);
         if (isNumber(c)) {
           const values = her.numbers.filter((v) => isLongNumber(v) || may);
           return values.length > 0 ? [{ name: c.name, values, digits: false }] : [];

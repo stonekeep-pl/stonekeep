@@ -230,7 +230,21 @@ try {
   });
   check('npm installs it into an empty folder', install.code === 0, install.out);
   check('npm prints no warning', !/\bwarn\b/i.test(install.out), install.out);
-  check('it asks for no other package', asked.size === 0, [...asked].join(', '));
+  // npm 10 (with Node 22) also reads the pages of optional peers, without installing them; npm 11 does not
+  const optional = new Set(
+    OURS.flatMap((n) => {
+      const { peerDependenciesMeta = {} } = JSON.parse(
+        readFileSync(join(ROOT, 'packages', n, 'package.json'), 'utf8'),
+      );
+      return Object.keys(peerDependenciesMeta).filter((k) => peerDependenciesMeta[k].optional);
+    }),
+  );
+  const unexpected = [...asked].filter((name) => !optional.has(name));
+  check(
+    'it asks for no package but its optional peers',
+    unexpected.length === 0,
+    unexpected.join(', '),
+  );
   if (install.code === 0) {
     const modules = join(app, 'node_modules');
     const installed = walk(modules)

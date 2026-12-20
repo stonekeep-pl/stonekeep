@@ -140,7 +140,11 @@ describe('answers and evidence', () => {
     );
     // still valid on the last day of validity
     const until = answered.evidence.find((e) => e.id === map)?.validUntil as string;
-    expect(qn.refreshQuestionnaire(answered, ctx(`${until}T23:00:00.000Z`)).changes).toEqual([]);
+    expect(until.slice(5, 7)).toBe('11'); // winter time: midnight in Poland is 23:00 UTC
+    expect(qn.refreshQuestionnaire(answered, ctx(`${until}T22:59:00.000Z`)).changes).toEqual([]);
+    expect(qn.refreshQuestionnaire(answered, ctx(`${until}T23:01:00.000Z`)).changes).toHaveLength(
+      1,
+    );
     const later = qn.refreshQuestionnaire(answered, ctx(DECEMBER));
     expect(later.changes).toHaveLength(1);
     expect(later.changes[0]).toMatchObject({
