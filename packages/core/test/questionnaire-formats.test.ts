@@ -286,6 +286,12 @@ describe('XLSX', () => {
   });
 });
 
+it('a day is the day in Poland: after midnight there it is not yesterday', () => {
+  expect(qn.dayOf('2026-12-31T23:30:00.000Z')).toBe('2027-01-01');
+  expect(qn.dayOf('2026-07-01T22:30:00.000Z')).toBe('2026-07-02');
+  expect(qn.dayOf('2026-06-01T12:00:00.000Z')).toBe('2026-06-01');
+});
+
 describe('the same sheet everywhere', () => {
   const home = process.env.TZ;
   afterEach(() => {
