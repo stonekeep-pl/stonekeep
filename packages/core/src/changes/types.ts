@@ -233,7 +233,8 @@ export interface ChangeReview {
   /** False: something could not be read or compared, see `gaps`. */
   complete: boolean;
   gaps: string[];
-  comparedWith: { label: string; commit?: string | undefined };
+  /** `self`: the base is the commit that is checked, so nothing that is committed can be seen as new. */
+  comparedWith: { label: string; commit?: string | undefined; self?: boolean | undefined };
   scope: Scope;
   /** What this change brings. */
   items: ChangeItem[];

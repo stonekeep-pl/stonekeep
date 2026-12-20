@@ -228,6 +228,14 @@ const of = (r: ChangeReview, d: Decision): ChangeItem[] => r.items.filter((i) =>
 
 /** The first sentence of every form. Never says that all is well when something was not read. */
 export function changeResult(r: ChangeReview): string {
+  const result = resultOf(r);
+  if (r.comparedWith.self !== true) return result;
+  // A version compared with itself proves nothing, so "nothing to decide" would be a false calm.
+  const calm = r.items.length + r.gaps.length === 0;
+  return `Porównano wersję z nią samą, więc nie widać zmian, które już zapisano w repozytorium. ${calm ? 'Podaj wcześniejszą wersję.' : result}`;
+}
+
+function resultOf(r: ChangeReview): string {
   const block = of(r, 'block').length;
   const review = of(r, 'review').length;
   const parts = [

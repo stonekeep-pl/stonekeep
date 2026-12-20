@@ -95,6 +95,11 @@ a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie z
 - plik pominięty w ustawieniach (`exclude`) albo w katalogu, którego program nie czyta (np. `dist`, `vendor`),
 - TypeScript w projekcie bez sekcji `flows`.
 
+Inaczej jest z plikiem, którego odczytu program nie dokończył, bo zabrakło czasu (limit to 30 sekund na wersję), plik był
+zbyt zagnieżdżony albo nie dał się otworzyć. Wtedy porównanie jest niepełne i kod wyjścia to 1, bo w tym pliku może być
+to, czego zabraniają zasady. Zmienione pliki są czytane najpierw, więc zwykle wystarczy uruchomić sprawdzenie jeszcze raz.
+Niezmieniony plik, na który zabrakło czasu, jest tylko wymieniony.
+
 Na listę nie trafiają pliki, które nie wysyłają danych: obrazy, kroje pisma, nagrania, style, dokumenty (Markdown, AsciiDoc,
 tekst, PDF, Word), pliki blokady zależności, deklaracje `.d.ts`, strony HTML bez skryptu i formularza oraz ustawienia i dane
 (JSON, YAML, TOML, XML, CSV, `Dockerfile`, `Makefile`, pliki z kropką na początku). Scenariusz automatyzacji zapisany w JSON
@@ -178,6 +183,10 @@ Przykładów CI nie uruchomiono na serwerach GitHuba i GitLaba. Testy sprawdzaj�
 | 0   | nic nie blokuje; zmiana może wymagać przeglądu                                                       |
 | 1   | coś blokuje albo porównanie jest niepełne: nieodczytany schemat, uszkodzone zasady na gałęzi bazowej |
 | 2   | polecenia nie dało się wykonać, np. błędny plik zasad albo nieznana wersja bazowa                    |
+
+Gdy wersja bazowa i sprawdzana to ten sam zapis w repozytorium, pierwsze zdanie wyniku to mówi, a kod wyjścia to 0. Tak działa
+każde uruchomienie na głównej gałęzi po scaleniu: te zmiany sprawdzono już w pull requeście. `stonekeep wydanie` uznaje
+taki raport za niepełny i kończy się kodem 1, bo klient wziąłby go za wynik.
 
 Polecenia `check`, `diff` i `report` mają te same kody co dotąd.
 

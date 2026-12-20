@@ -35,6 +35,7 @@ import {
   globToRegExp,
   isTypeScript,
   kindOfFile,
+  listFiles,
   loadConfig,
   mergeTransfers,
   parseChangePolicy,
@@ -49,6 +50,7 @@ import {
   unmergeTransfers,
   type ChangeReview,
   type ChangedFile,
+  type FlowFinding,
   type CheckResult,
   type DataMap,
   type FlowsConfigInput,
@@ -183,10 +185,10 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   }
   if (!base.baseMapFound && !gaps.some((g) => g.startsWith('Nie wiadomo, z którą')))
     notes.push('Wersja bazowa nie miała mapy danych, więc wszystkie pola są nowe.');
-  if (review.result.notes?.some((n) => n.code === 'base-is-head'))
-    notes.push(
-      'Porównano wersję z nią samą: nie widać zmian, które już zapisano w repozytorium. Podaj wcześniejszą wersję.',
-    );
+  // Said in the first sentence and not a gap: CI does this with every push to the main branch, where
+  // the changes have been checked in their pull requests. A red result there would tell nobody
+  // anything and teach everybody to ignore it. A report for a client is another matter: see `wydanie`.
+  const self = review.result.notes?.some((n) => n.code === 'base-is-head') === true;
 
   // --- where the code sends data ---------------------------------------------------------------------
   const unchecked: Unchecked[] = [
@@ -255,7 +257,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
 
   const changes = reviewRevisions({
     scope,
-    comparedWith: { label: options.base, commit: base.commit },
+    comparedWith: { label: options.base, commit: base.commit, ...(self && { self }) },
     base: {
       snapshot: base,
       transfers: mergeTransfers(
@@ -329,6 +331,8 @@ interface CodeResult {
   settings: CodeSettings[];
   /** Files of this version that the analysis skipped. */
   skipped: ReadonlySet<string>;
+  /** Those of them that it did not get to, or not to the end of. */
+  unfinished: ReadonlySet<string>;
   /** Files of this change with syntax errors. */
   broken: ReadonlySet<string>;
 }
@@ -352,6 +356,7 @@ async function codeTransfers(
     network: [],
     settings: [],
     skipped: new Set(),
+    unfinished: new Set(),
     broken: new Set(),
   };
   const settings: CodeSettings[] = [];
@@ -380,19 +385,41 @@ async function codeTransfers(
   const map = createDataMap([
     ...new Map([...base.map.fields, ...headMap.fields].map((f) => [f.id, f])).values(),
   ]);
-  const temp = mkdtempSync(join(tmpdir(), 'stonekeep-base-'));
+  let temp: string | undefined;
   try {
-    if (base.commit !== undefined) copyBaseFiles(config.root, base.commit, isTypeScript, temp);
+    const folder = (temp = mkdtempSync(join(tmpdir(), 'stonekeep-base-')));
+    const copied =
+      base.commit === undefined
+        ? undefined
+        : copyBaseFiles(config.root, base.commit, isTypeScript, folder);
     const out = { before: [] as Transfer[], now: [] as Transfer[] };
+    const { lost, outside } = compareLists(config.root, copied, base, changed);
     const unread = { before: new Set<string>(), now: new Set<string>() };
+    const unfinished = { before: new Set<string>(), now: new Set<string>() };
+    const here = changed.filter((f) => !f.deleted);
+    const first = {
+      before: changed.map((f) => f.movedFrom ?? f.path),
+      now: here.map((f) => f.path),
+    };
+    const nameNow = new Map(here.flatMap((f) => (f.movedFrom ? [[f.movedFrom, f.path]] : [])));
+    const nameBefore = new Map([...nameNow].map(([was, now]) => [now, was]));
     let filesRead = 0;
     for (const { flows, exclude } of different) {
+      const found = { before: [] as FlowFinding[], now: [] as FlowFinding[] };
+      const missed = { before: new Set<string>(), now: new Set<string>() };
       for (const [side, root] of [
-        ['before', temp],
+        ['before', folder],
         ['now', config.root],
       ] as const) {
-        const a = await analyseFlows({ root, config: flows, map, exclude });
-        out[side].push(...transfersFromFlows(a.findings, scope, map));
+        const a = await analyseFlows({
+          root,
+          config: flows,
+          map,
+          exclude,
+          first: first[side],
+          onUnfinished: (f) => [unfinished, missed].forEach((m) => m[side].add(f)),
+        });
+        found[side] = a.findings;
         for (const f of a.incomplete) unread[side].add(f);
         for (const w of a.warnings ?? [])
           unread[side].add(
@@ -400,6 +427,20 @@ async function codeTransfers(
           );
         if (side === 'now') filesRead = Math.max(filesRead, a.filesAnalysed);
       }
+      // One version may get further than the other. What was seen in a file that the other did not
+      // finish is neither new nor gone, so it counts for both. So does a file that git ignores: it
+      // is on this computer only, and no part of the change.
+      const { before, now } = found;
+      out.before.push(
+        ...transfersFromFlows(
+          [...before, ...seenIn(now, nameBefore, new Set([...missed.before, ...outside]))],
+          scope,
+          map,
+        ),
+      );
+      out.now.push(
+        ...transfersFromFlows([...now, ...seenIn(before, nameNow, missed.now)], scope, map),
+      );
     }
     // the bytes of a file that was only moved are in both versions
     const readNow = changed.filter(
@@ -413,25 +454,49 @@ async function codeTransfers(
       const text = sourceText(join(root, path));
       return text === undefined ? [] : [{ path, text }];
     };
+    const texts = readNow.flatMap((f) => {
+      const text = textOf(config.root, f.path);
+      // read a moment ago and not now: the calls in it are not known
+      if (text.length === 0 && !within(unread.now, f.path))
+        [unread, unfinished].forEach((m) => m.now.add(f.path));
+      return text;
+    });
+    const gaps = [
+      ...lost,
+      ...unfinishedGaps(
+        unfinished,
+        nameBefore,
+        new Set(here.map((f) => f.path)),
+        changed.some((f) => {
+          const [was, now] = [textOf(folder, f.movedFrom ?? f.path), textOf(config.root, f.path)];
+          return isTypeScript(f.path) && turnsTypes(was[0]?.text ?? '', now[0]?.text ?? '');
+        }),
+      ),
+    ];
     const network = await changedNetworkCalls(
-      changed.flatMap((f) => textOf(temp, f.movedFrom ?? f.path)),
-      readNow.flatMap((f) => textOf(config.root, f.path)),
+      changed.flatMap((f) => textOf(folder, f.movedFrom ?? f.path)),
+      texts,
       different.map((s) => s.flows),
       map,
     );
     return {
       ...none,
       ...out,
+      gaps,
       network: network.calls,
       settings: different,
       skipped: unread.now,
+      unfinished: unfinished.now,
       broken: new Set(network.unreadable),
       unchecked: [
         ...[...unread.now].map((file): Unchecked => ({
           kind: 'file',
           text: 'Nie sprawdzono kodu w tym pliku albo typu z konfiguracji',
           file,
-          isNew: !unread.before.has(file),
+          // not reached this time, and the same as before
+          isNew:
+            !unread.before.has(file) &&
+            (!unfinished.now.has(file) || here.some((f) => f.path === file)),
         })),
         {
           kind: 'code',
@@ -441,7 +506,16 @@ async function codeTransfers(
       ],
     };
   } catch (error) {
-    if (!(error instanceof StonekeepError)) throw error;
+    if (!(error instanceof StonekeepError)) {
+      const { code, syscall } = error as NodeJS.ErrnoException;
+      if (code === undefined || syscall === undefined) throw error;
+      // nothing was compared, so there is no result to show either
+      throw new StonekeepError(
+        'IO',
+        `Nie udało się zapisać wcześniejszej wersji w folderze tymczasowym ${tmpdir()} (${code}). Zwolnij miejsce albo wskaż inny folder w zmiennej ${process.platform === 'win32' ? 'TEMP' : 'TMPDIR'} i uruchom polecenie jeszcze raz.`,
+        { cause: error },
+      );
+    }
     // The project asked for this analysis. Without it nobody may read the result as "nothing new".
     return {
       ...none,
@@ -449,8 +523,114 @@ async function codeTransfers(
       gaps: [`Nie sprawdzono kodu, choć projekt tego wymaga: ${reason(error)}`],
     };
   } finally {
-    rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+    if (temp !== undefined) rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
   }
+}
+
+/** At most this many files are looked up in git one by one. */
+const MAX_LOOKUPS = 20;
+
+/**
+ * Files of today that the earlier version does not have, as far as the copy shows. A changed one is new.
+ * An unchanged one is ignored by git (`outside`), unless git can show it in the base: then the list of
+ * the earlier files was cut short (`lost`), and every path in the missing ones would look new.
+ */
+function compareLists(
+  root: string,
+  copied: readonly string[] | undefined,
+  base: ReviewWithVersions['base'],
+  changed: readonly ChangedFile[],
+): { lost: string[]; outside: string[] } {
+  if (copied === undefined) return { lost: [], outside: [] };
+  const known = new Set(copied);
+  const touched = new Map(changed.map((f) => [f.path, f.movedFrom ?? f.path]));
+  const files = listFiles(root, [], () => undefined).filter(isTypeScript);
+  const outside = files.filter((f) => !touched.has(f) && !known.has(f));
+  const fresh = files.flatMap((f) => touched.get(f) ?? []).filter((f) => !known.has(f));
+  const lost = [...fresh.slice(0, MAX_LOOKUPS), ...outside.slice(0, MAX_LOOKUPS)].find((file) => {
+    const text = base.readFile(file);
+    return text !== undefined && Buffer.byteLength(text) <= MAX_FILE_BYTES;
+  });
+  return {
+    outside,
+    lost:
+      lost === undefined
+        ? []
+        : [
+            `Git nie podał wszystkich plików wcześniejszej wersji: brakuje np. ${lost}. Drogi danych z takich plików mogą wyglądać na nowe. Uruchom sprawdzenie jeszcze raz.`,
+          ],
+  };
+}
+
+/** The set names the file or a folder it is in. */
+const within = (set: ReadonlySet<string>, file: string): boolean =>
+  set.size > 0 && file.split('/').some((_, n, parts) => set.has(parts.slice(0, n + 1).join('/')));
+
+/** Findings of one version in files that the other did not finish, under the names they have there. */
+const seenIn = (
+  findings: readonly FlowFinding[],
+  names: ReadonlyMap<string, string>,
+  missed: ReadonlySet<string>,
+): FlowFinding[] =>
+  findings.flatMap((f) => {
+    const file = names.get(f.sink.location.file) ?? f.sink.location.file;
+    return within(missed, file)
+      ? [{ ...f, sink: { ...f.sink, location: { ...f.sink.location, file } } }]
+      : [];
+  });
+
+/**
+ * A file that passes on a type of another file (`export { User } from './guest'`) decides what the
+ * files that import it hold. True when one such line is no longer there as it was. A line that is
+ * only added changes nothing for them: what it brings could not be imported before.
+ */
+function turnsTypes(before: string, now: string): boolean {
+  const lines = (text: string): string[] =>
+    /\bexport\s*(?:type\s*)?[{*]/.test(text)
+      ? (text.match(/\b(?:import|export)\b[^;'"]*\bfrom\s*['"][^'"\n]+['"]/g) ?? []).map((s) =>
+          s.replace(/\s+/g, ' '),
+        )
+      : [];
+  const kept = new Set(lines(now));
+  return lines(before).some((line) => !kept.has(line));
+}
+
+const AGAIN =
+  'Uruchom sprawdzenie jeszcze raz, gdy komputer jest mniej obciążony. Jeśli to się powtórzy, podziel ten plik na mniejsze.';
+
+/**
+ * What an analysis that did not end may hide. A changed file, always. An unchanged one only says
+ * what it said before, because the analysis reads one function at a time: it stays a remark. The one
+ * exception is a change that gives an imported type another meaning, see `turnsTypes`.
+ *
+ * An analysis that follows calls between files ends this: then a change here can open a path that
+ * runs through an unchanged file, and every file that was not reached has to be a gap.
+ */
+function unfinishedGaps(
+  unfinished: { before: ReadonlySet<string>; now: ReadonlySet<string> },
+  nameBefore: ReadonlyMap<string, string>,
+  changed: ReadonlySet<string>,
+  typesTurned: boolean,
+): string[] {
+  const gaps: string[] = [];
+  const was = (file: string): string => nameBefore.get(file) ?? file;
+  for (const file of changed) {
+    if (within(unfinished.now, file))
+      gaps.push(`Nie dokończono odczytu zmienionego pliku: ${file}. ${AGAIN}`);
+    // the same bytes as before: nothing in it is new
+    else if (within(unfinished.before, was(file)) && !nameBefore.has(file))
+      gaps.push(
+        `Nie dokończono odczytu wcześniejszej wersji pliku: ${file}. Nie wiadomo, które drogi danych są w nim nowe. ${AGAIN}`,
+      );
+  }
+  const rest = typesTurned
+    ? [...new Set([...unfinished.before, ...unfinished.now])].filter((f) => !changed.has(f)).sort()
+    : [];
+  if (rest.length > 0)
+    gaps.push(
+      `Nie dokończono odczytu plików, dla których ta zmiana podmienia typ danych: ${rest.slice(0, 5).join(', ')}${rest.length > 5 ? ` i jeszcze ${rest.length - 5}` : ''}. Uruchom sprawdzenie jeszcze raz, gdy komputer jest mniej obciążony.`,
+    );
+  return gaps;
 }
 
 /** Text of a file, or undefined when it is missing, too large or not a text. */
@@ -519,7 +699,12 @@ function unreadFiles(
       return incomplete.some((line) => line.includes(path)) ? notRead(full) : undefined;
     if (code.settings.length === 0) return { reason: 'settings' };
     if (code.broken.has(path)) return { reason: 'syntax' };
-    return code.skipped.has(path) ? notRead(full) : undefined;
+    if (!within(code.skipped, path)) return undefined;
+    const { reason } = notRead(full);
+    // a word in the text must not turn a file that was cut off into a generated one
+    return {
+      reason: reason === 'generated' && within(code.unfinished, path) ? 'not-finished' : reason,
+    };
   };
   return changed
     .filter((f) => !f.deleted)

@@ -369,7 +369,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
 
   const gaps = [...new Set(review.gaps.map(withoutPlace))];
   // `pr` only notes it; a client would read an empty list as a result
-  if (review.notes.some((n) => n.startsWith('Porównano wersję z nią samą')))
+  if (review.comparedWith.self === true)
     gaps.push('Porównano wersję z nią samą, więc nie wiadomo, co się zmieniło');
   const waiting = list.filter((e) => e.state !== 'settled');
   const state: ReleaseReport['state'] =

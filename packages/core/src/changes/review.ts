@@ -57,7 +57,7 @@ export interface LoadedChangePolicy {
 
 export interface ReviewChangesInput {
   scope: Scope;
-  comparedWith: { label: string; commit?: string | undefined };
+  comparedWith: ChangeReview['comparedWith'];
   base: ChangeSide;
   head: ChangeSide;
   /** Result of the older review of map and `stonekeep.policy.yaml`. Its blocking rules stay in force. */

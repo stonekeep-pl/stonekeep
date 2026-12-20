@@ -282,14 +282,17 @@ describe('stonekeep migracja and the files of the client', () => {
   });
 
   it('an exception with the old name works as long as there is one table', async () => {
-    const p = project({ 'stonekeep.change-policy.yaml': allowed('users.telefon') });
-    await p.run('scan');
-    p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, { tel: user.telefon });\n'));
-    p.commit();
-    const r = await p.pr();
-    const sms = r.items.filter((i) => i.recipient === 'sms');
-    expect(sms.map((i) => `${i.decision} ${i.fieldId}`)).toEqual(['show auth.users.telefon']);
-    expect(r.notes.join('\n')).not.toContain('pasuje do kilku pól');
+    // and so does the full one that `migracja` writes in its place
+    for (const step of [['scan'], ['migracja', '--apply']]) {
+      const p = project({ 'stonekeep.change-policy.yaml': allowed('users.telefon') });
+      await p.run(...step);
+      p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, { tel: user.telefon });\n'));
+      p.commit();
+      const r = await p.pr();
+      const sms = r.items.filter((i) => i.recipient === 'sms');
+      expect(sms.map((i) => `${i.decision} ${i.fieldId}`)).toEqual(['show auth.users.telefon']);
+      expect(r.notes.join('\n')).not.toContain('pasuje do kilku pól');
+    }
   });
 
   it('the report counts each path once, and a decision keeps its key', async () => {

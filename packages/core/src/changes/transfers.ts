@@ -154,20 +154,16 @@ export function merge(
   list: readonly (Omit<Transfer, 'id' | 'places'> & { place: Place })[],
 ): Transfer[] {
   const out = new Map<string, Transfer & { places: Place[] }>();
+  // a large project has tens of thousands of places, so each one is looked up and not searched for
+  const seen = new Set<string>();
   for (const { place, ...t } of list) {
     const id = transferId(t.scope, t.fieldId, t.sink, t.recipient);
+    const key = JSON.stringify([id, place.file, place.line, place.protection, place.certain]);
+    if (seen.has(key)) continue;
+    seen.add(key);
     const known = out.get(id);
-    if (!known) out.set(id, { ...t, id, places: [place] });
-    else if (
-      !known.places.some(
-        (p) =>
-          p.file === place.file &&
-          p.line === place.line &&
-          p.protection === place.protection &&
-          p.certain === place.certain,
-      )
-    )
-      known.places.push(place);
+    if (known) known.places.push(place);
+    else out.set(id, { ...t, id, places: [place] });
   }
   return [...out.values()]
     .map((t) => ({
