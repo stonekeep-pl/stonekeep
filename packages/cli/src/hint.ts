@@ -66,16 +66,20 @@ export function unexpected(error: unknown, io: Io): number {
 
 /** Run a command whose messages and errors name commands as they can be typed. */
 export function speaking<T>(io: Io, run: (io: Io) => T): T {
-  try {
-    return run({
-      ...io,
-      stdout: (t) => io.stdout(typed(t, io.env)),
-      stderr: (t) => io.stderr(typed(t, io.env)),
-    });
-  } catch (error) {
+  const inTheirWords = (error: unknown): never => {
     const problem = fileProblem(error);
     if (problem !== undefined) throw new StonekeepError('IO', problem, { cause: error });
     if (!(error instanceof StonekeepError)) throw error;
     throw new StonekeepError(error.code, typed(error.message, io.env), { cause: error });
+  };
+  try {
+    const result = run({
+      ...io,
+      stdout: (t) => io.stdout(typed(t, io.env)),
+      stderr: (t) => io.stderr(typed(t, io.env)),
+    });
+    return result instanceof Promise ? (result.catch(inTheirWords) as T) : result;
+  } catch (error) {
+    return inTheirWords(error);
   }
 }

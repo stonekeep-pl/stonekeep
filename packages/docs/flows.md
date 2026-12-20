@@ -37,14 +37,20 @@ linii. Nie ma w nim treści kodu, napisów, wartości ani adresów URL.
 }
 ```
 
-| Klucz                     | Znaczenie                                                                                                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `organization`, `project` | czyj to projekt; potrzebne, żeby zapisać decyzję. Decyzja jednego sklepu nie działa w drugim                                                                        |
-| `targets`                 | nazwa stałej lub zmiennej środowiskowej z adresem → odbiorca. Wpisuj nazwę stałej, nie adres. Rodzaje: `own_service`, `external_service`, `ai_service`, `analytics` |
-| `loggers`                 | obiekty dziennika, których Stonekeep sam nie rozpozna                                                                                                               |
+| Klucz                     | Znaczenie                                                                                                                                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `organization`, `project` | czyj to projekt; potrzebne, żeby zapisać decyzję. Decyzja jednego sklepu nie działa w drugim                                                                                                                                   |
+| `targets`                 | nazwa z kodu → odbiorca: stała lub zmienna środowiskowa z adresem, sama nazwa hosta (`api.crm.pl`) albo pakiet (`crm-klient`). Nie wpisuj całego adresu. Rodzaje: `own_service`, `external_service`, `ai_service`, `analytics` |
+| `loggers`                 | obiekty dziennika, których Stonekeep sam nie rozpozna                                                                                                                                                                          |
 
 Bez wpisu w `targets` odbiorca ma nazwę stałej z kodu i dopisek, że właściciel nie jest opisany.
-Stonekeep nie zgaduje firmy po adresie. Wyjątkiem są znane adresy usług AI i analityki.
+Gdy adres stoi wprost w kodzie, odbiorcą jest nazwa hosta.
+
+Stonekeep zna z nazwy usługi AI i analityki oraz 16 innych odbiorców, po pakiecie albo adresie: Stripe,
+PayU, Przelewy24, GetResponse, MailerLite, Mailchimp, SMSAPI, Twilio, SendGrid, Resend, Mailgun, Postmark,
+Sentry, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze źródłem przy każdej pozycji jest
+w `packages/core/src/flows/paths/services.ts`. Gdy dane osobowe dostaje pakiet spoza listy, raport pyta
+o niego z nazwy: „nieznany odbiorca: pakiet X”. Na takie pytanie odpowiadasz wpisem w `targets`.
 
 ## Przed wydaniem nowej wersji
 
@@ -135,6 +141,7 @@ PrestaShop.
 | AI        | OpenAI, Anthropic, Google, LangChain, pakiet `ai`; w PHP klient OpenAI i zapytania na znane adresy AI  |
 | analityka | Segment, PostHog, Mixpanel, Google Analytics                                                           |
 | HTTP      | `fetch`, axios, got, undici; `wp_remote_*`, cURL, Guzzle                                               |
+| usługi    | Stripe, PayU, Mailchimp, SMSAPI i inne z listy wyżej; każdy inny pakiet z nazwy                        |
 | plik      | `fs.writeFile`, strumienie; `file_put_contents`, `fwrite`, `fputcsv`                                   |
 | baza      | zapisy ORM; `$wpdb`, metadane WordPressa, `Db::getInstance()`                                          |
 

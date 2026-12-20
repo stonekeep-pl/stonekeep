@@ -62,8 +62,12 @@ function stateOf(r: ReleaseReport): { look: string; shape: string; word: string;
             r.facts.length > 0 ? 'Zmiany, które nie wymagają pytania, są wymienione niżej.' : '',
         }
       : STATE[r.state];
-  if (r.notChecked.files === 0) return state;
-  const unread = `${unreadCount(r.notChecked.files)}.`;
+  const { files, open } = r.notChecked;
+  const unread = [
+    ...(files > 0 ? [`${unreadCount(files)}.`] : []),
+    ...(open > 0 ? [`Nie ustalono, jakie dane wychodzą z programu (miejsca: ${open}).`] : []),
+  ].join(' ');
+  if (unread === '') return state;
   return state.look === 'closed'
     ? {
         look: 'to_complete',

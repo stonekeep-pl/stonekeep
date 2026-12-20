@@ -6,6 +6,11 @@
  * Imports between files of the project are resolved here, with the aliases of `tsconfig.json` and the
  * names of workspace packages.
  */
+import { isComponentFile } from '../../changes/component.js';
+import { holdsCode } from '../analyse.js';
+import { foreignForms, addresses } from './address.js';
+import { DECLARATIONS } from './files.js';
+import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
 import type ts from 'typescript';
 import { FlowBudgetError } from '../internal.js';
@@ -32,6 +37,10 @@ export interface SourceText {
 }
 
 export interface TsFrontOptions {
+  /** See `withTemplate` of `analyse.ts`. */
+  sentBy?: ReadonlyMap<string, ReadonlyMap<number, string>> | undefined;
+  /** Components whose text holds more than their script: the script alone. */
+  scriptOf?: ReadonlyMap<string, string> | undefined;
   ts: TypeScript;
   files: readonly SourceText[];
   /** All paths of the project, for resolving imports. */
@@ -87,6 +96,14 @@ const URL_HOST = /^https?:\/\/([a-z0-9.-]+)(?=$|[/:?#])/i;
 const MASK_TEXT =
   /^(?=.*[*•xX#])[*•xX#.\s-]+$|\*{2,}|•{2,}|^\[?(?:redacted|masked|hidden|ukryt[eoy])\]?$/i;
 
+/** The browser opens it by itself: see `ADDRESS_PROPS`. */
+const toAddress = (e: Expr, pos: Pos): Expr => ({
+  k: 'call',
+  pos,
+  callee: { k: 'global', pos, name: OPENED },
+  args: [{ e, pos }],
+});
+
 export function literalFacts(text: string): { str?: string; host?: string; mask?: boolean } {
   const host = URL_HOST.exec(text)?.[1]?.toLowerCase();
   if (host !== undefined) return { host };
@@ -131,8 +148,10 @@ export function lowerTypeScript(options: TsFrontOptions): {
     }
     // the parser calls itself for each level: one file must not take the others with it
     const source = unlessTooDeep(() =>
-      ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true),
+      ts.createSourceFile(compiled(file), text, ts.ScriptTarget.Latest, true),
     );
+    // a declaration file that only declares has nothing to follow
+    if (source && DECLARATIONS.test(file) && !holdsCode(ts, source)) continue;
     if (source) sources.set(file, source);
     else tooDeep.push(file);
   }
@@ -143,6 +162,21 @@ export function lowerTypeScript(options: TsFrontOptions): {
     sources.delete(worst);
     tooDeep.push(worst);
     checked = unlessTooDeep(() => check(ts, sources));
+  }
+  // one odd expression in a template may not take the script with it
+  const odd = [...checked.faulty].filter((x) => options.scriptOf?.has(x));
+  if (odd.length > 0) {
+    for (const x of odd)
+      sources.set(
+        x,
+        ts.createSourceFile(
+          compiled(x),
+          options.scriptOf?.get(x) ?? '',
+          ts.ScriptTarget.Latest,
+          true,
+        ),
+      );
+    checked = unlessTooDeep(() => check(ts, sources)) ?? checked;
   }
   const { checker, faulty } = checked;
   syntaxErrors.push(...faulty);
@@ -206,12 +240,16 @@ function unlessTooDeep<T>(run: () => T): T | undefined {
   }
 }
 
+/** The compiler knows no `.vue`. Only it gets this name: places keep the one of the file. */
+const compiled = (file: string): string => (isComponentFile(file) ? `${file}.ts` : file);
+
 function check(
   ts: TypeScript,
   sources: ReadonlyMap<string, ts.SourceFile>,
 ): { checker: ts.TypeChecker; faulty: Set<string> } {
+  const byName = new Map([...sources].map(([file, source]) => [compiled(file), source]));
   const program = ts.createProgram({
-    rootNames: [...sources.keys()],
+    rootNames: [...byName.keys()],
     options: {
       noLib: true,
       noResolve: true,
@@ -222,14 +260,14 @@ function check(
       jsx: ts.JsxEmit.Preserve,
     },
     host: {
-      getSourceFile: (name) => sources.get(name),
+      getSourceFile: (name) => byName.get(name),
       getDefaultLibFileName: () => '',
       writeFile: () => undefined,
       getCurrentDirectory: () => '',
       getCanonicalFileName: (name) => name,
       useCaseSensitiveFileNames: () => true,
       getNewLine: () => '\n',
-      fileExists: (name) => sources.has(name),
+      fileExists: (name) => byName.has(name),
       readFile: () => undefined,
     },
   });
@@ -379,7 +417,7 @@ class ImportResolver {
 
   private file(path: string): string | undefined {
     const { known } = this.options;
-    if (/\.[cm]?[jt]sx?$/.test(path) && known.has(path)) return path;
+    if (/\.[cm]?[jt]sx?$/.test(compiled(path)) && known.has(path)) return path;
     const ts = path.replace(/\.([cm]?)js(x?)$/, '.$1ts$2');
     if (ts !== path) {
       if (known.has(ts)) return ts;
@@ -490,7 +528,14 @@ class ModelModules {
   constructor(private readonly options: TsFrontOptions) {}
 
   /** `undefined`: the configuration says nothing about this type. */
-  allows(type: string, module: string, target: string | undefined, pos: Pos): boolean | undefined {
+  allows(
+    type: string,
+    module: string,
+    target: string | undefined,
+    /** The file that declares it, when `target` only passes it on. */
+    owner: string | undefined,
+    pos: Pos,
+  ): boolean | undefined {
     const entries = this.options.modelModules[type];
     if (!entries) return undefined;
     for (const raw of entries) {
@@ -498,10 +543,13 @@ class ModelModules {
       const entry = (no ? raw.slice(1) : raw).replace(/^\.\//, '').replace(/\/$/, '');
       const fits =
         module === entry ||
-        (target !== undefined &&
-          (target === entry ||
-            target.startsWith(`${entry}/`) ||
-            target.replace(/\.[cm]?[jt]sx?$/, '') === entry));
+        [target, owner].some(
+          (file) =>
+            file !== undefined &&
+            (file === entry ||
+              file.startsWith(`${entry}/`) ||
+              file.replace(/\.[cm]?[jt]sx?$/, '') === entry),
+        );
       if (!fits) continue;
       const used = this.used.get(type) ?? new Set();
       this.used.set(type, used.add(raw));
@@ -569,7 +617,7 @@ class FileLowering {
     this.ts = options.ts;
     this.file = info.file;
     this.source = info.source;
-    this.lang = /\.[cm]?tsx?$/.test(info.file) ? 'ts' : 'js';
+    this.lang = /\.[cm]?tsx?$/.test(compiled(info.file)) ? 'ts' : 'js';
     this.starts = info.source.getLineStarts();
     this.exportsSym = `exports:${info.file}`;
   }
@@ -849,14 +897,19 @@ class FileLowering {
     const entity = own(this.options.models, name) ?? this.options.entityOf(name);
     const typeName = from && from.name !== 'default' && from.name !== '*' ? from.name : name;
     if (from) {
-      const allowed = this.modules.allows(name, from.module, from.target, pos);
+      // `export type { User } from './guest'`: the settings speak about the file that declares the type
+      const passed =
+        from.target === undefined ? undefined : resolveExport(this.all, from.target, from.name);
+      const owner =
+        passed && ('owner' in passed ? passed.owner : 'file' in passed ? passed.file : undefined);
+      const allowed = this.modules.allows(name, from.module, from.target, owner, pos);
       const usual =
         from.target !== undefined ||
         from.module === '@prisma/client' ||
         from.module.startsWith('@prisma/client/') ||
         from.module.includes('generated');
       if (entity !== undefined && (allowed ?? usual)) {
-        set({ k: 'entity', entity, basis: 'type_annotation' });
+        set({ k: 'entity', entity, model: typeName, basis: 'type_annotation' });
         return;
       }
       if (allowed === false) return;
@@ -878,7 +931,7 @@ class FileLowering {
       return;
     }
     if (entity !== undefined) {
-      set({ k: 'entity', entity, basis: 'type_annotation' });
+      set({ k: 'entity', entity, model: typeName, basis: 'type_annotation' });
       return;
     }
     const decl = this.checker.getSymbolAtLocation(id)?.declarations?.[0];
@@ -978,6 +1031,14 @@ class FileLowering {
       if (p.initializer) param.default = this.expr(p.initializer);
       if (p.type && ts.isTypeReferenceNode(p.type) && ts.isIdentifier(p.type.typeName))
         param.typeName = p.type.typeName.text;
+      const kind = p.type?.kind;
+      if (
+        kind === ts.SyntaxKind.NumberKeyword ||
+        kind === ts.SyntaxKind.BooleanKeyword ||
+        param.typeName === 'Date'
+      )
+        param.isPlain = true;
+      if (p.type && this.isScalar(p.type)) param.isScalar = true;
       const decorator = decoratorName(ts, p);
       if (decorator === 'Body' || decorator === 'Query' || decorator === 'Param') {
         param.hint = { k: 'request_body' };
@@ -1369,7 +1430,7 @@ class FileLowering {
     const value = d.initializer
       ? this.withType(this.expr(d.initializer, name, exportName), d.type)
       : ambient
-        ? this.withType({ k: 'lit', pos: this.pos(d) }, d.type)
+        ? this.withType({ k: 'lit', pos: this.pos(d), ambient: true }, d.type)
         : undefined;
     if (value?.k === 'class' && name !== undefined) this.info.exports.set(name, { cls: value.cls });
     out.push({ k: 'let', pos: this.pos(d), pattern, value });
@@ -1404,11 +1465,23 @@ class FileLowering {
   }
 
   private expr(node: ts.Expression, name?: string, exportName?: string): Expr {
+    const form = this.options.sentBy?.get(this.file)?.get(node.getStart(this.source));
+    if (form !== undefined && this.ts.isParenthesizedExpression(node)) {
+      const pos = this.pos(node.expression);
+      const e = this.expr(node.expression);
+      return { k: 'tmpl', pos, parts: [e], partPos: [pos], concat: true, into: [form] };
+    }
     const { ts } = this;
     this.options.tick();
     const pos = this.pos(node);
     if (ts.isIdentifier(node)) return this.identifier(node);
-    if (ts.isStringLiteralLike(node)) return { k: 'lit', pos, ...literalFacts(node.text) };
+    if (ts.isStringLiteralLike(node))
+      return {
+        k: 'lit',
+        pos,
+        ...literalFacts(node.text),
+        ...(/^\.{0,2}\//.test(node.text) && { start: node.text.slice(0, 4) }),
+      };
     if (ts.isNumericLiteral(node)) {
       const n = Number(node.text);
       return Number.isInteger(n) && Math.abs(n) <= 5000
@@ -1462,6 +1535,12 @@ class FileLowering {
             (x) => literalFacts(x.text).mask === true,
           ) || undefined,
         host: complete ? host : undefined,
+        start: node.head.text.slice(0, 4),
+        into: addresses(
+          node.templateSpans.map((_, i) =>
+            i === 0 ? node.head.text : (node.templateSpans[i - 1]?.literal.text ?? ''),
+          ),
+        ),
       };
     }
     if (ts.isBinaryExpression(node)) return this.binary(node, pos);
@@ -1537,12 +1616,45 @@ class FileLowering {
     return { k: 'lit', pos };
   }
 
+  /** `string`, `'a' | 'b'`, `keyof X`. */
+  private isScalar(type: ts.TypeNode): boolean {
+    const { ts } = this;
+    if (ts.isUnionTypeNode(type)) return type.types.every((x) => this.isScalar(x));
+    if (ts.isTypeOperatorNode(type)) return type.operator === ts.SyntaxKind.KeyOfKeyword;
+    return (
+      type.kind === ts.SyntaxKind.StringKeyword ||
+      type.kind === ts.SyntaxKind.UndefinedKeyword ||
+      ts.isLiteralTypeNode(type) ||
+      ts.isTemplateLiteralTypeNode(type)
+    );
+  }
+
   private jsx(node: ts.Node): Expr[] {
     const { ts } = this;
     const out: Expr[] = [];
+    const all = foreignForms(node.getText(this.source));
+    const start = node.getStart(this.source);
     const visit = (n: ts.Node): void => {
       if (ts.isJsxExpression(n)) {
-        if (n.expression) out.push(this.expr(n.expression));
+        if (n.expression) {
+          const pos = this.pos(n.expression);
+          const name = ts.isJsxAttribute(n.parent) ? n.parent.name.getText(this.source) : '';
+          const e = this.expr(n.expression);
+          const form = /^(?:value|defaultValue)$/.test(name)
+            ? all.find((x) => n.pos > start + x.from && n.pos < start + x.to)
+            : undefined;
+          if (form)
+            out.push({
+              k: 'tmpl',
+              pos,
+              parts: [e],
+              partPos: [pos],
+              concat: true,
+              into: [form.host],
+            });
+          else if (ADDRESS_PROPS.has(name)) out.push(toAddress(e, pos));
+          else out.push(e);
+        }
       } else if (ts.isJsxSpreadAttribute(n)) out.push(this.expr(n.expression));
       else ts.forEachChild(n, visit);
     };
@@ -1630,6 +1742,17 @@ class FileLowering {
           partPos: parts.map((x) => this.pos(x)),
           concat: true,
           host,
+          start: first.k === 'lit' ? first.start : undefined,
+          into: addresses(
+            parts.map((_, i) => {
+              const before = parts[i - 1];
+              return before && ts.isStringLiteralLike(before) ? before.text : '';
+            }),
+            (i) => {
+              const x = parts[i];
+              return x !== undefined && ts.isStringLiteralLike(x);
+            },
+          ),
         };
       }
       case K.AmpersandAmpersandToken:

@@ -4,6 +4,7 @@
  * a possibility: the analysis reads the code and does not see what was sent.
  */
 import { own } from './own.js';
+import { SERVICES } from './services.js';
 import { nothingRead } from './analyse.js';
 import { escapeCode } from '../../review-render.js';
 import { configWarningText } from '../render.js';
@@ -92,7 +93,7 @@ const LIMIT_TEXT: Readonly<Record<PathLimit, string>> = {
     'nikt w projekcie nie wywołuje tej funkcji, więc pochodzenie danych wynika z nazwy',
   long_way: 'droga jest tak długa, że raport nie zachował jej środka',
   many_objects:
-    'po drodze wartość przechodzi przez kilka obiektów, więc na końcu może to być już inna wartość',
+    'po drodze wartość przechodzi przez kilka obiektów albo leży w jednym razem z innymi danymi, więc na końcu może to być już inna wartość',
   dynamic_target: 'adres odbiorcy powstaje w trakcie działania albo nie ma nazwy w kodzie',
 };
 
@@ -119,6 +120,10 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   many_objects: 'dane w obiektach zagnieżdżonych w kolejnych obiektach; dalej ich nie śledzono',
   not_settled:
     'zabrakło czasu, by ponownie prześledzić wartości z pól klas i zmiennych modułów; części ścieżek może brakować',
+  unknown_value: 'nie ustalono, co trafia do dziennika albo odbiorcy',
+  unknown_piece:
+    'do dziennika albo odbiorcy trafia wartość, której kod nie podaje; nic nie wskazuje na dane osobowe',
+  component_markup: 'komponent Vue, Svelte lub Astro: przeczytano tylko skrypt, a znaczników nie',
   excluded_folder: 'katalog z bibliotekami lub wynikiem budowania, pominięty',
 };
 
@@ -180,6 +185,7 @@ const SERVICE_NAMES: Readonly<Record<string, string>> = {
   posthog: 'PostHog',
   mixpanel: 'Mixpanel',
   amplitude: 'Amplitude',
+  ...Object.fromEntries(SERVICES.map((s) => [s.name, s.label])),
 };
 
 /** A name that says something: not a variable (`wpdb.prefix`) and not our own word for the kind. */
@@ -191,6 +197,9 @@ function tellingName({ name, kind }: PathFinding['sink']['recipient']): string |
 }
 
 function recipient(f: PathFinding): string {
+  if (f.sink.recipient.basis === 'exit')
+    return `odbiorca nieustalony, dane wychodzą przez ${q(f.sink.recipient.name)}`;
+  if (f.sink.recipient.basis === 'package') return `nieznany odbiorca: ${q(f.sink.recipient.name)}`;
   const name = tellingName(f.sink.recipient);
   const kind = RECIPIENT_TEXT[f.sink.recipient.kind];
   return name === undefined ? kind : `${kind} ${q(name)}`;
@@ -382,6 +391,7 @@ function renderDecisions(out: string[], report: PathReport): void {
     other_scope: 'dotyczą innej organizacji albo innego projektu i tutaj nie obowiązują',
     expired: 'straciły ważność',
     no_such_path: 'dotyczą ścieżek, których już nie ma',
+    model_renamed: 'wygląda na zmianę nazwy modelu: uruchom stonekeep migracja',
     other_variant: 'dotyczą innej postaci danych, np. zamaskowanej',
     other_fields:
       'podjęto je dla innych pól niż te, których ścieżka może dotyczyć teraz; potrzebna jest nowa decyzja',
@@ -393,7 +403,7 @@ function renderDecisions(out: string[], report: PathReport): void {
 }
 
 /** The file or folder itself is the place. */
-const WHOLE_FILES = new Set(['test_file', 'library_file', 'excluded_folder']);
+const WHOLE_FILES = new Set(['test_file', 'library_file', 'excluded_folder', 'component_markup']);
 
 const gapText = (g: CoverageItem): string => own(COVERAGE_TEXT, g.code) ?? g.code;
 

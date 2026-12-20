@@ -45,6 +45,12 @@ export interface Transfer {
   scope: Scope;
   /** `users.phone`, or `users.*` for a whole object. */
   fieldId: string;
+  /** Ids of all fields it can be, this one too: several tables fit and the code does not say which. */
+  maybe?: readonly string[] | undefined;
+  /** Type or model in the code. */
+  model?: string | undefined;
+  /** The value has no type in the code; only its name says which field it is. */
+  likely?: true | undefined;
   category?: string | undefined;
   sink: Sink;
   /** Name from the configuration or the policy. Missing: a log, or nobody knows. */
@@ -174,6 +180,10 @@ export interface Verdict {
   /** Id of a prohibition, a kind of change, or `stonekeep.policy.yaml:<rule>`. */
   because: string;
   exception?: (ChangeException & { state: 'valid' | 'ended' }) | undefined;
+  /** Ids of bans that this may break; the code does not say whether it does. */
+  mayBreak?: readonly string[] | undefined;
+  /** A ban names these fields, and the code does not say whether it is one of them. Not settled. */
+  unsettled?: readonly string[] | undefined;
 }
 
 export interface ChangeItem {
@@ -183,6 +193,11 @@ export interface ChangeItem {
   origin: 'schema' | 'code' | 'policy' | 'retention';
   /** For the kinds about a file: `file:<path>`. */
   fieldId: string;
+  /** See {@link Transfer.maybe}. */
+  maybe?: readonly string[] | undefined;
+  model?: string | undefined;
+  /** Only the name of the value says that it is this field. */
+  likely?: true | undefined;
   category?: string | undefined;
   sink?: Sink | undefined;
   ai?: true | undefined;
@@ -210,7 +225,12 @@ export interface ChangeItem {
 
 /** Something this comparison says nothing about. */
 export interface Unchecked {
-  kind: 'file' | 'field' | 'table' | 'code';
+  /** For `value`: the lines where something goes out and nobody knows what. */
+  lines?: readonly number[] | undefined;
+  /** `value`: something goes to a log or a recipient, and the code does not say what. */
+  kind: 'file' | 'field' | 'table' | 'code' | 'value';
+  /** For `value`: nothing in the code suggests data of a person (a state, a count, the text of an error). */
+  isPiece?: true | undefined;
   text: string;
   file?: string | undefined;
   line?: number | undefined;
@@ -256,6 +276,10 @@ export interface ChangeReview {
   record?: string[] | undefined;
   /** Files of this change that were not read. Each is an item too, judged by the rules. */
   unread: UnreadFile[];
+  /** Places in changed files where something goes out that can be data of a person, and nobody knows. */
+  openValues: { file: string; lines: number[] }[];
+  /** The same for values that nothing connects with a person. They change no headline. */
+  otherOpenValues: { file: string; lines: number[] }[];
   policy: { accepted: PolicyRef | null; proposed: PolicyRef | null; changed: boolean };
   notes: string[];
 }

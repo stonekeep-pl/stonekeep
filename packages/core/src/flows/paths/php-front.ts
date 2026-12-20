@@ -4,6 +4,7 @@
  * `include` itself is not followed. Nothing is executed.
  */
 import { FlowBudgetError } from '../internal.js';
+import { isFormValue, foreignForms, addresses, hostBefore } from './address.js';
 import { PHP_RECORD_CLASSES } from './apis.js';
 import type {
   Arg,
@@ -132,6 +133,10 @@ class FileLowering {
   private cls: string | undefined;
   private counter = 0;
 
+  /** The page so far, outside of the code: an echo may stand in an address of it. */
+  private html = '';
+  private readonly forms: ReturnType<typeof foreignForms>;
+
   constructor(
     private readonly options: PhpFrontOptions,
     readonly file: string,
@@ -139,6 +144,7 @@ class FileLowering {
     private readonly tree: PhpFile,
   ) {
     this.program = options.program;
+    this.forms = foreignForms(text);
   }
 
   declare(): void {
@@ -377,6 +383,16 @@ class FileLowering {
       case 'echo':
         for (const x of s.exprs) {
           const e = this.expr(x);
+          // what the page shows goes nowhere; what it puts into the address of another company does
+          const form = this.forms.find((f) => s.start > f.from && s.start < f.to);
+          const host = hostBefore(this.html) ?? (isFormValue(this.html) ? form?.host : undefined);
+          this.html += 'x';
+          if (host !== undefined)
+            out.push({
+              k: 'expr',
+              pos,
+              e: { k: 'tmpl', pos, concat: true, parts: [e], partPos: [e.pos], into: [host] },
+            });
           const callee = { k: 'global', pos, name: 'echo' } as const;
           out.push({ k: 'expr', pos, e: { k: 'call', pos, callee, args: [{ e, pos: e.pos }] } });
         }
@@ -493,9 +509,11 @@ class FileLowering {
             },
           });
         return;
+      case 'inline_html':
+        this.html = (this.html + this.text.slice(s.start, s.end)).slice(-2000);
+        return;
       case 'use':
       case 'break':
-      case 'inline_html':
         return;
       case 'unknown_stmt':
         out.push({ k: 'gap', pos, reason: 'php_unsupported' });
@@ -600,6 +618,13 @@ class FileLowering {
           mask: /\*{2,}/.test(this.text.slice(x.start, x.end)) || undefined,
           parts: x.parts.map((p) => this.expr(p)),
           partPos: x.parts.map((p, i) => this.pos(x.partSpans?.[i] ?? p)),
+          into: addresses(
+            x.parts.map((p, i) => {
+              const before = x.parts[i - 1];
+              const from = before ? (x.partSpans?.[i - 1] ?? before).end : x.start + 1;
+              return this.text.slice(from, (x.partSpans?.[i] ?? p).start);
+            }),
+          ),
         };
       case 'number': {
         const n = Number(this.text.slice(x.start, x.end));
@@ -773,6 +798,15 @@ class FileLowering {
         host: first?.k === 'lit' ? first.host : undefined,
         parts: exprs,
         partPos: parts.map((p) => this.pos(p)),
+        into: addresses(
+          parts.map((_, i) => {
+            const before = parts[i - 1];
+            return before?.kind === 'string'
+              ? this.text.slice(before.start + 1, before.end - 1)
+              : '';
+          }),
+          (i) => parts[i]?.kind === 'string',
+        ),
       };
     }
     const both = [this.expr(x.left), this.expr(x.right)];

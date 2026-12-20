@@ -4,10 +4,12 @@ import { join, relative, resolve, sep } from 'node:path';
 import {
   CHANGE_POLICY_FILENAME,
   CONFIG_FILENAME,
+  DECISIONS_FILENAME,
   MIGRATION_BACKUP_FILENAME,
   POLICY_FILENAME,
   ROPA_FILENAME,
   StonekeepError,
+  analysePaths,
   loadConfig,
   planMigration,
   printable,
@@ -36,7 +38,7 @@ export interface MigrateFlags {
   undo: boolean;
 }
 
-const FILES = ['map', 'config', 'policy', 'ropa', 'changes', 'labels'] as const;
+const FILES = ['map', 'config', 'policy', 'ropa', 'changes', 'labels', 'decisions'] as const;
 const TITLE: Record<MigratedFile, string> = {
   map: 'Mapa danych',
   config: 'Decyzje w konfiguracji',
@@ -44,6 +46,7 @@ const TITLE: Record<MigratedFile, string> = {
   ropa: 'Rejestr czynności',
   changes: 'Zasady klienta dla zmian',
   labels: 'Nazwy w raporcie dla klienta',
+  decisions: 'Decyzje o ścieżkach danych',
 };
 
 /** The labels are the only file without a fixed place. */
@@ -70,10 +73,10 @@ function row({ id, state, to = '', candidates = [] }: MigrationItem): string {
  * `stonekeep migracja [path]`: gives the fields in the map and in the decisions their full names
  * (data source, schema, table, column). Shows the plan and writes nothing without `--apply`.
  */
-export const runMigrateCommand = (path: string, flags: MigrateFlags, raw: Io): number =>
+export const runMigrateCommand = (path: string, flags: MigrateFlags, raw: Io): Promise<number> =>
   speaking(raw, (io) => migrate(path, flags, io));
 
-function migrate(path: string, flags: MigrateFlags, io: Io): number {
+async function migrate(path: string, flags: MigrateFlags, io: Io): Promise<number> {
   if (flags.apply && flags.undo)
     throw new StonekeepError('CONFIG', 'podaj --apply albo --undo, nie oba naraz');
   const root = resolve(io.cwd, path);
@@ -92,6 +95,7 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
     policy: join(root, POLICY_FILENAME),
     ropa: join(root, ROPA_FILENAME),
     changes: join(root, CHANGE_POLICY_FILENAME),
+    decisions: join(root, DECISIONS_FILENAME),
     ...(labels !== undefined && { labels }),
   };
   const shown = (file: string): string => printable(posix(relative(io.cwd, file)));
@@ -107,11 +111,25 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
     const text = at === undefined ? undefined : textOf(at);
     if (text !== undefined) texts[f] = text;
   }
+  // a decision is about a path, so its new id is only known from the code of today
+  const paths =
+    texts.decisions === undefined || config.flows === undefined
+      ? undefined
+      : await analysePaths({
+          root: config.root,
+          config: config.flows,
+          map: { version: 1, fields: result.fields },
+          noSchema: result.fields.length === 0,
+          ruleSet: config.ruleSet,
+          overrides: config.overrides,
+          exclude: config.exclude,
+        });
   const plan = planMigration({
     map,
     texts,
     identities: result.identities,
     owner: config,
+    paths,
     narrowBans: flags.narrowBans,
   });
 

@@ -23,13 +23,23 @@ export {
   isIncomplete,
   projectScope,
   type AnalysePathsOptions,
+  type LostField,
 } from './paths/analyse.js';
+export {
+  CI_DIR,
+  TWIG_FILE,
+  isAnalysedCode,
+  isBundle,
+  isCodeFile,
+  skippedKind,
+} from './paths/files.js';
 export { openBase, type BaseVersion } from './paths/base.js';
 export { comparePaths } from './paths/compare.js';
 export {
   DECISIONS_FILENAME,
   applyDecisions,
   decide,
+  moveDecisions,
   openFindings,
   parseDecisions,
   pathTitle,

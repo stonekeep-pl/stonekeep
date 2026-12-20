@@ -70,6 +70,17 @@
   the text of everything that runs by itself in the database, so an old code never fits.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
+- **`pr` and `wydanie` follow personal data between functions and files, in TypeScript, JavaScript and PHP.** Until
+  now they read one function of TypeScript at a time, so they missed what `flows` found. More pull requests can
+  stop on a ban of the client. A file that time ran out for is a gap now also when the change does not touch it,
+  because a path can lead through it. Tests and minified libraries are named as not read.
+- **`flows` names more recipients.** 16 companies a Polish shop uses (Stripe, PayU, Przelewy24, SMSAPI, mail and others)
+  are known by package or address. A host written in the code is named. A package on no list that gets personal
+  data is a question, "nieznany odbiorca: pakiet X"; until now it was only a counted gap. `targets` takes hosts and packages.
+- **A ban on one of several tables that the code may mean** gives "nie wiadomo" and exit code 1, with the line of
+  `flows.models` that settles it.
+- **`stonekeep migracja` carries the decisions about paths** (`stonekeep-flows-decisions.json`), also when a model was
+  renamed. The id of a path no longer depends on the data map; decisions under an old id still count.
 - **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses
   and devices is reported less often, unclear names in tables about people more often. The tax number of a
   business partner (`kontrahenci.nip`) is now a question instead of a finding.

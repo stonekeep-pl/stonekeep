@@ -72,7 +72,15 @@ export function transfersFromFlows(
  */
 export interface PathFindingV2 {
   kind: 'possible_path';
-  source: { entity: string; field: string; category?: string | undefined };
+  source: {
+    entity: string;
+    model?: string | undefined;
+    field: string;
+    /** Every field of the data map that is meant. Older reports do not have it. */
+    fieldIds?: readonly string[] | undefined;
+    severalTables?: true | undefined;
+    category?: string | undefined;
+  };
   transformations: readonly { kind: 'mask' | 'hash' | 'encrypt' }[];
   sink: {
     kind: 'log' | 'ai' | 'analytics' | 'http' | 'storage' | 'export';
@@ -83,8 +91,22 @@ export interface PathFindingV2 {
   certainty: 'followed' | 'uncertain' | 'needs_review';
 }
 
-/** Paths in format version 2. */
-export function transfersFromPaths(findings: readonly PathFindingV2[], scope: Scope): Transfer[] {
+/**
+ * Paths in format version 2. `map`: the fields that a value without a type can be, by its name:
+ * `u.telefon` is probably `users.telefon`.
+ */
+export function transfersFromPaths(
+  findings: readonly PathFindingV2[],
+  scope: Scope,
+  map?: DataMap,
+): Transfer[] {
+  const plain = (name: string): string => name.replace(/[_-]/g, '').toLowerCase();
+  const byName = new Map<string, DataMap['fields']>();
+  for (const f of map?.fields ?? []) {
+    const list = byName.get(plain(f.field));
+    if (list) list.push(f);
+    else byName.set(plain(f.field), [f]);
+  }
   const sinkOf = ({ kind, recipient }: PathFindingV2['sink']): Sink => {
     // a constant or a computed address: nobody has said who that is, so an exception cannot either
     if (recipient.kind === 'unnamed' || recipient.kind === 'unknown') return 'unknown';
@@ -100,18 +122,58 @@ export function transfersFromPaths(findings: readonly PathFindingV2[], scope: Sc
         : transformations.length > 0
           ? ('masked' as const)
           : ('none' as const);
-      return [sink.location, ...alsoAt].map(({ file, line }) => ({
-        origin: 'code' as const,
-        scope,
-        fieldId: `${source.entity}.${source.field}`,
-        category: source.category,
-        sink: to,
-        ...(to !== 'log' &&
-          sink.recipient.kind !== 'unknown' && { recipient: sink.recipient.name }),
-        ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && { ai: true as const }),
-        place: { file, line, protection, certain: certainty === 'followed' },
-      }));
+      // one entry for each table that fits: an exception and a decision are about one field
+      const meant = source.field === '*' ? [] : (source.fieldIds ?? []);
+      const guess = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
+      const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
+      const own = source.entity === '' ? source.field : `${source.entity}.${source.field}`;
+      const names = ids.length > 0 ? ids : [own];
+      const places = [sink.location, ...alsoAt];
+      return places.flatMap(({ file, line }) =>
+        names.map((fieldId) => ({
+          origin: 'code' as const,
+          scope,
+          fieldId,
+          ...(ids.length > 1 && { maybe: ids }),
+          ...(source.model !== undefined && { model: source.model }),
+          ...(guess.length > 0 && { likely: true as const }),
+          category: guess.find((f) => f.id === fieldId)?.category ?? source.category,
+          sink: to,
+          ...(to !== 'log' &&
+            sink.recipient.kind !== 'unknown' && { recipient: sink.recipient.name }),
+          ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && {
+            ai: true as const,
+          }),
+          place: { file, line, protection, certain: certainty === 'followed' },
+        })),
+      );
     }),
+  );
+}
+
+/**
+ * Ways that end at a place nobody can follow. Where they go is unknown, so a ban can only ask. The rules
+ * use them for fields under a ban; for any other field the gap itself is enough.
+ */
+export function transfersFromLost(
+  lost: readonly {
+    source: PathFindingV2['source'];
+    location: { file: string; line: number };
+  }[],
+  scope: Scope,
+  map?: DataMap,
+): Transfer[] {
+  return transfersFromPaths(
+    lost.map(({ source, location }) => ({
+      kind: 'possible_path',
+      source,
+      transformations: [],
+      sink: { kind: 'http', recipient: { name: '', kind: 'unknown' }, location },
+      alsoAt: [],
+      certainty: 'needs_review',
+    })),
+    scope,
+    map,
   );
 }
 
@@ -177,9 +239,7 @@ export function merge(
 export const unmerge = (
   list: readonly Transfer[],
 ): (Omit<Transfer, 'id' | 'places'> & { place: Place })[] =>
-  list.flatMap(({ origin, scope, fieldId, category, sink, recipient, ai, places }) =>
-    places.map((place) => ({ origin, scope, fieldId, category, sink, recipient, ai, place })),
-  );
+  list.flatMap(({ places, ...t }) => places.map((place) => ({ ...t, place })));
 
 export const weakest = (t: Transfer): Place =>
   t.places.reduce((a, b) =>

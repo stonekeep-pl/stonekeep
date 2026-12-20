@@ -299,13 +299,13 @@ export const VIOLATING = [
   {
     family: 'cały obiekt',
     name: 'nowe pole w wysyłanym obiekcie',
-    expect: { kind: 'new-ai-transfer', field: 'orders.*' },
+    expect: { kind: 'new-ai-transfer', field: 'orders.*', at: 'src/asystent.ts' },
     edit: (p) => p.swap('src/asystent.ts', 'status: order.status', 'zamowienie: { ...order }'),
   },
   {
     family: 'cały obiekt',
     name: 'klient do asystenta',
-    expect: { kind: 'new-ai-transfer', field: 'users.*' },
+    expect: { kind: 'new-ai-transfer', field: 'users.*', at: 'src/asystent.ts' },
     edit: (p) =>
       p.swap(
         'src/asystent.ts',
@@ -320,7 +320,7 @@ export const VIOLATING = [
   {
     family: 'cały obiekt',
     name: 'JSON.stringify do dziennika',
-    expect: { kind: 'new-path', field: 'users.*' },
+    expect: { kind: 'new-path', field: 'users.*', at: 'src/konto.ts' },
     edit: (p) =>
       p.swap(
         'src/konto.ts',
@@ -350,7 +350,6 @@ export const VIOLATING = [
   {
     family: 'inny język',
     name: 'JavaScript',
-    known: 'only TypeScript is read',
     expect: { kind: 'new-ai-transfer', field: 'users.telefon' },
     edit: (p) =>
       p.add(
@@ -361,7 +360,7 @@ export const VIOLATING = [
   {
     family: 'inny język',
     name: 'Python',
-    known: 'only TypeScript is read',
+    known: 'Python is not read',
     expect: { kind: 'new-ai-transfer', field: 'users.telefon' },
     edit: (p) =>
       p.add(
@@ -384,7 +383,7 @@ export const VIOLATING = [
   {
     family: 'inny sposób wysłania',
     name: 'adres składany w locie',
-    expect: { kind: 'new-path', field: 'orders.adres_dostawy' },
+    expect: { kind: 'new-path', field: 'orders.adres_dostawy', at: 'src/asystent.ts' },
     edit: (p) =>
       p.swap(
         'src/asystent.ts',
