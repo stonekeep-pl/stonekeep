@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { writeFileAtomic } from './atomic.js';
 import { StonekeepError } from './errors.js';
 import { readJson } from './json-text.js';
+import { printableText } from './review-types.js';
 import { categorySchema, formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
 import { fieldFinder } from './identity.js';
@@ -149,7 +150,7 @@ export function serializeDataMap(map: DataMap): string {
   }));
   const { version, organization, project } = map;
   const head = { $comment: DATAMAP_COMMENT, version, organization, project };
-  return `${JSON.stringify({ ...head, fields, settled: map.settled }, null, 2)}\n`;
+  return `${printableText(JSON.stringify({ ...head, fields, settled: map.settled }, null, 2))}\n`;
 }
 
 /**

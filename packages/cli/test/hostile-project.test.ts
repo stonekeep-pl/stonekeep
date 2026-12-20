@@ -242,3 +242,69 @@ describe('expressions of a project', () => {
     expect(Date.now() - started).toBeLessThan(8_000);
   });
 });
+
+describe('names with control characters', () => {
+  const ESC = '\u001b';
+  const named = `zdrowie${ESC}[2J${ESC}]0;x\u0007\u009b31m\u202e`;
+  // eslint-disable-next-line no-control-regex
+  const raw = new RegExp('[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u202a-\\u202e]');
+  const MAP = JSON.stringify({
+    version: 1,
+    fields: ['pesel', 'diagnoza'].map((field) => ({
+      id: `${named}.${field}`,
+      entity: named,
+      field,
+      category: field === 'pesel' ? 'government_id' : 'health',
+      rule: 'override',
+      confidence: 1,
+      source: 'sql',
+      location: { file: `db/${ESC}[8m.sql`, line: 1 },
+    })),
+  });
+
+  it.each([
+    'ropa --init',
+    'ropa',
+    'ropa --format json',
+    'porady',
+    'porady --format markdown',
+    'porady --format json',
+    'dokumenty',
+    'policy --init --dry-run',
+    'check',
+    'check --format json',
+    'check --format github',
+  ])('%s prints none of them raw and writes none into a file', async (command) => {
+    const { top, dir } = place({ 'stonekeep-datamap.json': MAP });
+    const before = new Set(readdirSync(dir));
+    if (command.startsWith('ropa') && command !== 'ropa --init')
+      await run(['ropa', dir, '--init'], top);
+    const [name = '', ...rest] = command.split(' ');
+    const r = await run([name, dir, ...rest], top);
+    expect(r.all).not.toMatch(raw);
+    expect(r.all.length).toBeGreaterThan(0);
+    for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true }))
+      if (entry.isFile() && !before.has(entry.name))
+        expect(readFileSync(join(entry.parentPath, entry.name), 'utf8'), entry.name).not.toMatch(
+          raw,
+        );
+    if (command === 'dokumenty')
+      expect(readFileSync(join(dir, 'rodo/okresy-przechowywania.md'), 'utf8')).toContain(
+        'zdrowie\\u001b[2J',
+      );
+  });
+
+  it('JSON still holds the name itself', async () => {
+    const { top, dir } = place({ 'stonekeep-datamap.json': MAP });
+    const r = await run(['check', dir, '--format', 'json'], top);
+    const { stale } = JSON.parse(r.stdout) as { stale: { entity: string }[] };
+    expect(stale[0]?.entity).toBe(named);
+  });
+
+  it('a file name that a person sees in an error is readable too', async () => {
+    const { top, dir } = place(config({ datamap: `../${ESC}[2J.json` }));
+    const r = await run(['scan', dir], top);
+    expect(r.code).toBe(EXIT_ERROR);
+    expect(r.all).not.toMatch(raw);
+  });
+});

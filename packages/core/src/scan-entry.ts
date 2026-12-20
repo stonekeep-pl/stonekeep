@@ -41,6 +41,7 @@ export {
   byReviewPriority,
   oneQuestionPerField,
   printable,
+  printableText,
   reviewPriority,
 } from './review-types.js';
 export { renderReviewMarkdown, reviewMessage } from './review-render.js';

@@ -11,6 +11,8 @@ import {
   dateInZone,
   errorMessage,
   parseReportLabels,
+  printable,
+  printableText,
   renderChangeText,
 } from '@stonekeep/core';
 import {
@@ -188,25 +190,27 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
       );
       const lines = entries.map(
         (e) =>
-          `${e.no}  ${e.fieldId}${e.recipient ? ` -> ${e.recipient}` : ''}  ${e.location ? `${e.location.file}:${e.location.line}` : '-'}`,
+          `${e.no}  ${printable(`${e.fieldId}${e.recipient ? ` -> ${e.recipient}` : ''}  ${e.location ? `${e.location.file}:${e.location.line}` : '-'}`)}`,
       );
       writeFileSync(
         join(technical, 'szczegoly-techniczne.txt'),
-        `Dla zespołu programistów. Nie wysyłaj klientowi.\n\n${lines.join('\n')}\n\n${renderChangeText(changes)}`,
+        printableText(
+          `Dla zespołu programistów. Nie wysyłaj klientowi.\n\n${lines.join('\n')}\n\n${renderChangeText(changes)}`,
+        ),
         { flag: 'wx' },
       );
     }
     io.stdout(
       `Raport wydania: ${relative(io.cwd, target) || output}\n${releaseStateWord(report)}\n`,
     );
-    for (const gap of report.gaps) io.stdout(`  brakuje: ${gap}\n`);
+    for (const gap of report.gaps) io.stdout(`  brakuje: ${printable(gap)}\n`);
     for (const e of report.entries)
       io.stdout(
-        `  ${e.no} [${{ stopped: 'zatrzymane', open: 'do decyzji', settled: 'ustalone' }[e.state]}] ${e.what}: ${e.about}${e.to ? `, dokąd: ${e.to}` : ''}\n`,
+        `  ${e.no} [${{ stopped: 'zatrzymane', open: 'do decyzji', settled: 'ustalone' }[e.state]}] ${printable(`${e.what}: ${e.about}${e.to ? `, dokąd: ${e.to}` : ''}`)}\n`,
       );
     io.stdout(`Suma manifestu SHA-256: ${written.manifestSha256}\n`);
     // the report for the client names no files, and whoever runs this has to know which one
-    for (const gap of changes.gaps) io.stderr(`Dla zespołu: ${gap}\n`);
+    for (const gap of changes.gaps) io.stderr(`Dla zespołu: ${printable(gap)}\n`);
     io.stderr(
       'Uwaga: program nie rozpoznaje imion ani nazwisk. Przeczytaj raport, zanim go wyślesz.\n',
     );

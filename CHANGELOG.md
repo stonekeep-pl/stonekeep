@@ -315,6 +315,8 @@
   and the scan is incomplete: `check` ends with 1, unless `--allow-incomplete`. Judging the names has two minutes
   too and ends with 2. JSON and YAML that can be no schema do not count. Files with many thousand tables are
   read many times faster.
+- **Control characters in names are written as `\u001b`** by every command and in the files it makes. Only `scan`,
+  `check` and `pr` did that.
 
 ### One request through the shop, the newsletter, the invoices and the payments
 

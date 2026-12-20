@@ -11,6 +11,7 @@ import {
   renderRopaMarkdown,
   ropaTemplate,
   ownFile,
+  printable,
   writeFileAtomic,
   type RopaLanguage,
 } from '@stonekeep/core';
@@ -98,6 +99,6 @@ function writeRopa(path: string, flags: RopaFlags, plain: Io, io: Io): number {
     plain.stdout(output);
   }
   noteOpenQuestions(config, io, language ?? ropa.language);
-  for (const issue of ropa.issues) io.stderr(`warning: ${issue.message}\n`);
+  for (const issue of ropa.issues) io.stderr(`warning: ${printable(issue.message)}\n`);
   return flags.strict && ropa.issues.length > 0 ? 1 : 0;
 }

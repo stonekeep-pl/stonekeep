@@ -12,6 +12,7 @@ import { dateInZone } from './dsar/calendar.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { tableId } from './identity.js';
 import { readOwnFile } from './json-text.js';
+import { printable } from './review-types.js';
 import { formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
 import type { DataMap, DataMapField } from './types.js';
@@ -367,7 +368,7 @@ export function ropaTemplate(datamap: DataMap, language: RopaLanguage = 'en'): s
   const list = (items: string[], indent: string) =>
     items.length === 0
       ? ` []\n`
-      : `\n${items.map((i) => `${indent}- ${JSON.stringify(i)}`).join('\n')}\n`;
+      : `\n${items.map((i) => `${indent}- ${printable(JSON.stringify(i))}`).join('\n')}\n`;
   return `# Record of processing activities (GDPR Art. 30(1)), maintained by the DPO.
 # \`stonekeep ropa\` combines it with stonekeep-datamap.json into a document.
 # Split the TODO activity below into real ones (one per purpose) and review every value.

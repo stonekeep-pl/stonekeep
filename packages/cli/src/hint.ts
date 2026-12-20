@@ -1,4 +1,4 @@
-import { StonekeepError, VERSION } from '@stonekeep/core/scan';
+import { StonekeepError, VERSION, printable, printableText } from '@stonekeep/core/scan';
 import type { Io } from './index.js';
 
 /**
@@ -30,6 +30,29 @@ export function typed(text: string, env: Io['env'], platform?: NodeJS.Platform):
     (_, before: string, command: string) =>
       `${before}${READS_CODE.test(command) ? withCompiler : plain} `,
   );
+}
+
+/** The two colours of the diff in `stonekeep setup`, and only where the terminal has colours. */
+const COLOURS = /(\x1b\[(?:0|31|32)m)/; // eslint-disable-line no-control-regex
+
+/**
+ * Names of fields, tables and files come from the project. An escape sequence in one could clear the
+ * screen or write over a result, so nothing that a command prints is left raw.
+ */
+export function readable(io: Io): Io {
+  const clean = (text: string): string =>
+    io.color === true
+      ? text
+          .split(COLOURS)
+          .map((part, i) => (i % 2 === 0 ? printableText(part) : part))
+          .join('')
+      : printableText(text);
+  return {
+    ...io,
+    stdout: (t) => io.stdout(clean(t)),
+    stderr: (t) => io.stderr(clean(t)),
+    ...(io.ask ? { ask: (q) => io.ask?.(clean(q)) ?? Promise.resolve('') } : {}),
+  };
 }
 
 /**

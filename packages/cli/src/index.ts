@@ -33,7 +33,7 @@ import {
   type ResolvedConfig,
 } from '@stonekeep/core/scan';
 // Commands are imported where they run: a static import here slows down every start.
-import { typed, typedCommand } from './hint.js';
+import { readable, typed, typedCommand, unexpected } from './hint.js';
 import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
@@ -148,6 +148,8 @@ Options (check):
 
 Options (policy):
       --init             Write a starter <path>/stonekeep.policy.yaml; it lists the fields and decides nothing
+  -d, --datamap <file>   The same as --out: the map may lie next to the project only when a person says so here.
+                         Also in check, flows, pr, wydanie, ropa, porady, dokumenty, policy, migracja
   -d, --datamap <file>   The same as --out: the map may lie next to the project only when a person says so here.
                          Also in check, flows, pr, wydanie, ropa, porady, dokumenty, policy, migracja
       --dry-run          Print it instead

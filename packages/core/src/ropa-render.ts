@@ -1,3 +1,4 @@
+import { printable } from './review-types.js';
 import type {
   LegalBasis,
   Ropa,
@@ -204,7 +205,7 @@ const LABELS: Record<RopaLanguage, Labels> = { en: EN, pl: PL };
 
 /** Escape text for a Markdown table cell. */
 function cell(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return printable(s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' '));
 }
 
 function list(items: readonly string[], none: string): string {
@@ -263,7 +264,7 @@ function activityTable(l: Labels, a: RopaActivity): string {
 }
 
 function issueLine(l: Labels, issue: RopaIssue): string {
-  const where = issue.activity !== undefined ? `\`${issue.activity}\`: ` : '';
+  const where = issue.activity !== undefined ? `\`${cell(issue.activity)}\`: ` : '';
   return `- ${where}${l.issues[issue.code](cell(issue.subject ?? ''))}`;
 }
 
@@ -297,7 +298,7 @@ export function renderRopaMarkdown(ropa: Ropa): string {
   out.push('');
 
   ropa.activities.forEach((a, i) => {
-    out.push(`## ${i + 1}. ${cell(a.name)}`, '', `\`${a.id}\``, '', activityTable(l, a), '');
+    out.push(`## ${i + 1}. ${cell(a.name)}`, '', `\`${cell(a.id)}\``, '', activityTable(l, a), '');
   });
 
   if (ropa.issues.length > 0) {

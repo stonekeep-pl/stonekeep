@@ -12,6 +12,7 @@ import {
   type ArticleRef,
   type LegalLanguage,
 } from './legal.js';
+import { printable } from './review-types.js';
 import { buildRopa, SPECIAL_CATEGORIES, type RopaConfig } from './ropa.js';
 import type { DataMap, DataMapField } from './types.js';
 
@@ -322,7 +323,7 @@ function countTodos(value: unknown): number {
 }
 
 const short = (ids: string[], max = 5) =>
-  ids.length <= max ? ids.join(', ') : `${ids.slice(0, max).join(', ')} (+${ids.length - max})`;
+  ids.slice(0, max).map(printable).join(', ') + (ids.length > max ? ` (+${ids.length - max})` : '');
 
 const NUMBER_ADVICE = [
   ['nationalId', 'medium'],
