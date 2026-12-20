@@ -436,6 +436,28 @@ export const PHP_CLEAN = new Set([
   'random_int',
 ]);
 
+/**
+ * PHP functions that only escape or clean the text they are given, in small letters. The value is still
+ * there, and nothing else is.
+ */
+export const PHP_ESCAPE = new Set(
+  [
+    'addslashes addcslashes stripslashes htmlspecialchars htmlspecialchars_decode htmlentities',
+    'html_entity_decode strip_tags nl2br quotemeta preg_quote mysqli_real_escape_string',
+    'mysqli_escape_string pg_escape_string pg_escape_literal sqlite_escape_string',
+    // WordPress and WooCommerce
+    'esc_html esc_attr esc_textarea esc_js esc_xml esc_url esc_url_raw esc_sql wp_slash wp_unslash',
+    'wp_specialchars wp_specialchars_decode wp_strip_all_tags wp_kses wp_kses_post wp_kses_data',
+    'sanitize_text_field sanitize_textarea_field sanitize_email sanitize_key sanitize_title',
+    'sanitize_user sanitize_file_name normalize_whitespace remove_accents wc_clean',
+    'wc_sanitize_textarea wc_strtolower',
+    // PrestaShop
+    'psql bqsql',
+  ]
+    .join(' ')
+    .split(' '),
+);
+
 /** PHP functions whose result carries their arguments as they are. */
 export const PHP_PASS = new Set([
   'json_encode',

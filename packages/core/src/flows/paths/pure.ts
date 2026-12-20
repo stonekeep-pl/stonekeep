@@ -2,6 +2,7 @@
  * Does a call only work out its result? A fix may take such a call away together with the field. Any
  * other call may send, store or wait for something, and then it has to stay.
  */
+import { PHP_ESCAPE } from './apis.js';
 import type { Expr, Fn, Program, Stmt } from './ir.js';
 
 const KNOWN = new Set(
@@ -46,7 +47,7 @@ export function pureNames(program: Program): (name: string) => boolean {
   const judged = new Map<string, boolean>();
   const isPure = (name: string): boolean => {
     const own = byName.get(name);
-    if (!own) return KNOWN.has(name) || GETTER.test(name);
+    if (!own) return KNOWN.has(name) || PHP_ESCAPE.has(name.toLowerCase()) || GETTER.test(name);
     const old = judged.get(name);
     if (old !== undefined) return old;
     // a function that calls itself does nothing new by it

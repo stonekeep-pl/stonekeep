@@ -11,6 +11,7 @@ import {
   PHP_CLEAN,
   PHP_ENCRYPT,
   PHP_HASH,
+  PHP_ESCAPE,
   PHP_PASS,
   PHP_RECORD_CLASSES,
   WOO_HOOKS,
@@ -1208,7 +1209,7 @@ export function callPhp(
     return EMPTY;
   }
   if (PHP_CLEAN.has(name)) return EMPTY;
-  if (PHP_PASS.has(name) || KEEPS_ADDRESS.has(name)) {
+  if (PHP_PASS.has(name) || PHP_ESCAPE.has(name) || KEEPS_ADDRESS.has(name)) {
     const flat = all();
     return KEEPS_ADDRESS.has(name) && first.names ? { ...flat, names: first.names } : flat;
   }
@@ -1321,6 +1322,12 @@ function phpMethod(
     eng.sink(what, payload(e.args, args), pos, frame);
     return EMPTY;
   }
+  // escaping for a query keeps the value
+  if (
+    (cls === 'db' || /^(?:\$wpdb|mysqli|pdo)$/i.test(root)) &&
+    /^(?:_?escape|_real_escape|real_escape_string|escape_string|esc_like|quote)$/.test(method)
+  )
+    return eng.scalar(first, pos);
   if (root === '$wpdb') {
     if (method === 'insert' || method === 'update' || method === 'replace') {
       const table = dotted(e.args[0]?.e ?? { k: 'lit', pos }) ?? first.str ?? 'tabela';

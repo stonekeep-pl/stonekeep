@@ -9,7 +9,7 @@ import { basename, join, resolve, sep } from 'node:path';
 import { classify } from '../../classifier.js';
 import type { FieldOverride } from '../../config.js';
 import { StonekeepError } from '../../errors.js';
-import { DEFAULT_EXCLUDED_DIRS, listFiles } from '../../files.js';
+import { DEFAULT_EXCLUDED_DIRS, globToRegExp, listFiles } from '../../files.js';
 import { formatZodError, type RuleSet } from '../../rules.js';
 import { MAX_FILE_BYTES, decodeSource } from '../../scanner.js';
 import { compareStrings } from '../../text.js';
@@ -322,16 +322,8 @@ function readProject(
   };
   const links: string[] = [];
   const skipped: string[] = [];
-  const paths = listFiles(
-    root,
-    exclude,
-    (file) => coverage.unread.push({ file, reason: 'unreadable' }),
-    { onLink: (rel) => links.push(rel), onSkipped: (rel) => skipped.push(rel) },
-  );
-  for (const file of links)
-    if (leadsToUnreadCode(root, file)) coverage.unread.push({ file, reason: 'link' });
   const out: ProjectFiles = {
-    paths,
+    paths: [],
     known: new Set(),
     ts: [],
     php: [],
@@ -339,17 +331,30 @@ function readProject(
     coverage,
     gaps: [],
   };
+  const list = (dir: string): void => {
+    const inside = (rel: string): string => (dir === '' ? rel : `${dir}/${rel}`);
+    const files = listFiles(
+      join(root, dir),
+      dir === '' ? exclude : [],
+      (file) => coverage.unread.push({ file: inside(file), reason: 'unreadable' }),
+      { onLink: (rel) => links.push(inside(rel)), onSkipped: (rel) => skipped.push(inside(rel)) },
+    );
+    out.paths.push(...files.map(inside));
+  };
+  list('');
+  // scripts of the CI are code of the project like any other
+  const leftOut = exclude.map(globToRegExp);
+  for (const dir of skipped.filter((x) => /^\.git(?:hub|lab)$/.test(basename(x)))) list(dir);
+  out.paths = out.paths.filter((f) => !leftOut.some((x) => x.test(f))).sort(compareStrings);
+  for (const file of links)
+    if (leadsToUnreadCode(root, file)) coverage.unread.push({ file, reason: 'link' });
   const other = new Map<string, number>();
   const skip = (code: string, file: string): void => {
     out.gaps.push({ code, pos: { file, line: 1, column: 1, start: 0, end: 0 } });
   };
   // `.git` and the caches hold no code of the project
-  for (const dir of skipped) {
-    const name = basename(dir);
-    const isCi = name === '.github' || name === '.gitlab';
-    if (!name.startsWith('.') || (isCi && hasCode(root, dir))) skip('excluded_folder', dir);
-  }
-  for (const file of paths) {
+  for (const dir of skipped) if (!basename(dir).startsWith('.')) skip('excluded_folder', dir);
+  for (const file of out.paths) {
     const isPhp = PHP_FILE.test(file);
     const isTs = TS_FILE.test(file) && !DECLARATIONS.test(file);
     const isJs = JS_FILE.test(file);
@@ -396,13 +401,6 @@ function readProject(
     .map(([extension, files]) => ({ extension, files }))
     .sort((a, b) => b.files - a.files || compareStrings(a.extension, b.extension));
   return out;
-}
-
-/** Scripts of the CI are code too. */
-function hasCode(root: string, dir: string): boolean {
-  return listFiles(join(root, dir), [], () => undefined).some((f) =>
-    [PHP_FILE, TS_FILE, JS_FILE].some((x) => x.test(f)),
-  );
 }
 
 /** A link to a folder or to a code file that is not read at its real place either. */

@@ -43,3 +43,29 @@ $k = new Klient_${n}(); $k->${n}($_POST['phone']);
   expect([...at].sort()).toEqual(['a.js', 'b.ts', 'c.php']);
   expect(renderPaths(r)).not.toContain('[native code]');
 });
+
+const ESCAPED = [
+  'pSQL($x)',
+  'bqSQL($x)',
+  'Tools::safeOutput($x)',
+  'esc_html($x)',
+  'esc_sql($x)',
+  'sanitize_text_field(wp_unslash($x))',
+  'htmlspecialchars($x)',
+  'html_entity_decode($x)',
+  'wp_kses_post($x)',
+  'Db::getInstance()->escape($x)',
+  '$wpdb->esc_like($x)',
+];
+
+it.each(ESCAPED)('%s only escapes: the path stays certain', async (call) => {
+  writeFileSync(
+    join(root, 'a.php'),
+    `<?php\nfunction a() { global $wpdb; $x = $_POST['email']; error_log(${call}); }\n`,
+  );
+  const { ruleSet } = resolveConfig(root, {});
+  const r = await analysePaths({ root, config: {}, map: { version: 1, fields: [] }, ruleSet });
+  expect(r.findings.map((f) => [f.source.field, f.certainty === 'needs_review'])).toEqual([
+    ['email', false],
+  ]);
+});

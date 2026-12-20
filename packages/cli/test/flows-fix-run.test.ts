@@ -14,6 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
+import { compileFunction } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -26,8 +27,15 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 async function run(...argv: string[]) {
   let out = '';
-  const io: Io = { stdout: (t) => (out += t), stderr: () => undefined, cwd: dir, env: {} };
-  return { code: await main(argv, io), out };
+  let problem = '';
+  const io: Io = {
+    stdout: (t) => (out += t),
+    stderr: (t) => (problem += t),
+    cwd: dir,
+    env: {},
+  };
+  const code = await main(argv, io);
+  return { code, out, problem };
 }
 
 type Event = [where: string, what: string];
@@ -51,7 +59,7 @@ async function events(files: Files, calls: [string, string, ...unknown[]][], pho
   const put =
     (where: string) =>
     (...args: unknown[]) => {
-      seen.push([where, JSON.stringify(args) ?? '']);
+      seen.push([where, JSON.stringify(args)]);
       return Promise.resolve({ ok: true, choices: [], content: [], json: () => ({}) });
     };
   const logger = { info: put('log'), warn: put('log'), error: put('log'), debug: put('log') };
@@ -95,16 +103,15 @@ async function events(files: Files, calls: [string, string, ...unknown[]][], pho
       what.startsWith('.')
         ? load(posix.normalize(`${posix.dirname(name)}/${what}`).replace(/(?:\.[jt]s)?$/, '.ts'))
         : packages[what];
-    const start = new Function(
+    const start = compileFunction(outputText, [
       'require',
       'exports',
       'module',
       'console',
       'fetch',
       'process',
-      outputText,
-    );
-    const sent = (to: unknown, init: { body?: unknown }) => put(`http ${String(to)}`)(init.body);
+    ]) as (...given: unknown[]) => void;
+    const sent = (to: string, init: { body?: unknown }) => put(`http ${to}`)(init.body);
     start(need, module.exports, module, { log: put('log'), info: put('log') }, sent, {
       env: { KURIER_URL: 'kurier', CRM_URL: 'crm' },
     });
@@ -336,22 +343,30 @@ class W {
     expect(readFileSync(join(dir, 'p/w.php'), 'utf8')).not.toContain("kontakt('[pominięto]')");
   });
 
-  it('Drupal files are read, scripts in .github are named', async () => {
+  it('Drupal files and scripts in .github are read, unless they are excluded', async () => {
     program('')();
     writeFileSync(
       join(dir, 'p/shop.module'),
       `<?php\nfunction shop_form() { error_log($_POST['email']); }\n`,
     );
     mkdirSync(join(dir, 'p/.github/scripts'), { recursive: true });
-    writeFileSync(join(dir, 'p/.github/scripts/x.js'), 'console.log(1);\n');
+    writeFileSync(
+      join(dir, 'p/.github/scripts/x.js'),
+      'const { email } = JSON.parse(process.env.KLIENT);\nconsole.log(email);\n',
+    );
     await run('scan', 'p');
-    const r = JSON.parse((await run('flows', 'p', '--format', 'json')).out) as {
-      findings: { sink: { location: { file: string } } }[];
-      coverage: { gaps: { code: string; at: { file: string }[] }[] };
+    const files = async (): Promise<string[]> => {
+      const { out, problem } = await run('flows', 'p', '--format', 'json');
+      expect(problem).toBe('');
+      const r = JSON.parse(out) as {
+        findings: { sink: { location: { file: string } } }[];
+        coverage: { files: { js: number }; gaps: { code: string }[] };
+      };
+      expect(r.coverage.gaps.map((g) => g.code)).not.toContain('excluded_folder');
+      return [`js ${r.coverage.files.js}`, ...r.findings.map((f) => f.sink.location.file)];
     };
-    expect(r.findings.map((f) => f.sink.location.file)).toContain('shop.module');
-    expect(
-      r.coverage.gaps.find((g) => g.code === 'excluded_folder')?.at.map((a) => a.file),
-    ).toEqual(['.github']);
+    expect(await files()).toEqual(expect.arrayContaining(['js 1', 'shop.module']));
+    writeFileSync(join(dir, 'p/stonekeep.config.json'), '{"flows": {}, "exclude": [".github/**"]}');
+    expect(await files()).toContain('js 0');
   });
 });
