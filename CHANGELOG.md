@@ -13,6 +13,8 @@
   is shown with its number and with what is known about the data, also in the appendix. A connection that was checked only against a
   stand-in is called that in the client's report. A case that says "done" for a run that is still open reads "w toku",
   with the contradiction named.
+- **The day of receipt is shown beside every deadline** in `request-status`, because the deadline comes from it and anybody can change
+  it in the decisions file. Fields that the program does not know there are named. A day that has not come is called that.
 - **One judgement for a run:** `request-status`, `report create` and `panel plik --typ sprawa` ask the same function. So
   `request-status` also counts a step that the connector has and the run left out, and "brak" is no proof there either.
 - **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only

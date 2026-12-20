@@ -1,6 +1,7 @@
 import { parse as parseYaml, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError } from './errors.js';
+import { looksPersonal } from './dsar/case.js';
 
 const entry = z.record(z.unknown());
 const schema = z
@@ -25,6 +26,30 @@ export interface RequestDecisions {
   /** Why the period was extended, and when the person was told. */
   extensions: Record<string, unknown>[];
 }
+
+/** What the entries of each list may say. Anything else is a typo or a remark, and nobody reads it. */
+const FIELDS: Readonly<Record<keyof RequestDecisions, readonly string[]>> = {
+  retentionApprovals: [
+    ...['connector', 'resource', 'reference', 'approvedBy', 'approvedOn', 'reviewBy'],
+  ],
+  confirmations: [...['report', 'connector', 'resource', 'confirmedBy', 'confirmedOn', 'evidence']],
+  tasks: ['report', 'connector', 'resource', 'assignedTo', 'assignedOn', 'dueOn'],
+  requests: ['report', 'receivedOn'],
+  extensions: ['report', 'personToldOn', 'reason'],
+};
+
+/** Fields of the file that count for nothing, as `confirmations[0].evidance`. Never their values. */
+export const unknownDecisionFields = (decisions: RequestDecisions): string[] =>
+  (Object.keys(FIELDS) as (keyof RequestDecisions)[]).flatMap((list) =>
+    decisions[list].flatMap((e, i) =>
+      Object.keys(e)
+        .filter((key) => !FIELDS[list].includes(key))
+        .map(
+          (key) =>
+            `${list}[${i}].${/^[\p{L}\p{N}_-]{1,40}$/u.test(key) && !looksPersonal(key) ? key : '(pominięto)'}`,
+        ),
+    ),
+  );
 
 /** The decisions file with more entries. Comments and the entries that are there stay. */
 export function withRequestDecisions(

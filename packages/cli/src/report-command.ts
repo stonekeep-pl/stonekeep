@@ -43,6 +43,7 @@ import {
   signReport,
   verifySigned,
 } from './signing-commands.js';
+import { unknownFieldsPl } from './request-dates.js';
 import { reviewAgainst } from './review-command.js';
 import { textsOf } from './scan-text.js';
 import { projectName } from './project-name.js';
@@ -257,6 +258,7 @@ function create(flags: ReportFlags, io: Io): number {
     flags.decisions === undefined
       ? { retentionApprovals: [], confirmations: [], tasks: [], requests: [], extensions: [] }
       : parseRequestDecisions(read(io, flags.decisions, 'Decisions file'));
+  io.stderr(unknownFieldsPl(decisions));
 
   const built = buildReports({
     client,

@@ -221,7 +221,7 @@ describe('stonekeep report', () => {
     expect(gap.status.out).toContain('blik_alias');
 
     // With every step there, and somebody who looked, both agree that nothing is left.
-    const p24 = (whole.connectors[1] as { coverage: unknown[] }).coverage;
+    const p24 = (whole.connectors[1] as unknown as { coverage: unknown[] }).coverage;
     p24.push({
       resource: 'blik_alias',
       state: 'manual_required',

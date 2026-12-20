@@ -227,9 +227,9 @@ Options (setup):
 Options (request-status):
       --decisions <file> Approved bases, manual confirmations and who does what, YAML
       --assign-to <role> Give the manual steps to this role; written into the decisions file. Needs --received
-      --due <date>       More than a month after the request only with --reason <why> --told-on <date the person was told>
       --received <date>  Day the request arrived; the steps are due within the month for the answer
-      --due <date>       Another day for the steps
+      --due <date>       Another day for the steps; more than a month after the request only with --reason <why>
+                         --told-on <date the person was told>
       --step <s:r>       Only this step, e.g. przelewy24:transaction (repeatable)
       --confirm <s:r>    This step is done (repeatable); written into the decisions file. Needs --role and
                          --evidence, e.g. a case number, without personal data

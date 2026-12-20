@@ -2,7 +2,6 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import {
   StonekeepError,
-  addDays,
   dateInZone,
   errorMessage,
   looksPersonal,
@@ -28,6 +27,7 @@ import {
 } from '@stonekeep/connectors';
 import {
   datesOf,
+  isDay,
   isMissed,
   lastDay,
   lastDayForStep,
@@ -35,6 +35,7 @@ import {
   noticeProblem,
   receiptProblem,
   taskProblems,
+  unknownFieldsPl,
   type RequestDates,
 } from './request-dates.js';
 import { readRunNote } from './run-journal.js';
@@ -154,12 +155,18 @@ const STEP_PL: Readonly<Record<ManualStep['state'], string>> = {
 const stepName = (s: Pick<ManualStep, 'connector' | 'resource'>): string =>
   `${s.connector}:${s.resource}`;
 
-function printManualRoute(steps: readonly ManualStep[], io: Io): void {
+function printManualRoute(
+  steps: readonly ManualStep[],
+  receivedOn: string | undefined,
+  io: Io,
+): void {
   if (steps.length === 0) return;
   io.stdout('\nKroki, które robi człowiek:\n');
   for (const s of steps) {
     const who = s.assignedTo === undefined ? '' : `, robi: ${s.assignedTo}, do ${s.dueOn ?? '?'}`;
-    io.stdout(`  ${stepName(s)} (${STEP_PL[s.state]}${who})\n`);
+    // The deadline comes from this day, and anybody can change it in the file.
+    const from = who === '' || receivedOn === undefined ? '' : `, wniosek wpłynął ${receivedOn}`;
+    io.stdout(`  ${stepName(s)} (${STEP_PL[s.state]}${who})${from}\n`);
     if (s.state !== 'confirmed')
       s.instructionPl.forEach((t, i) => io.stdout(`    ${i + 1}. ${t}\n`));
   }
@@ -203,6 +210,16 @@ function plainText(value: string | undefined, option: string): string {
       `W ${option} podaj rolę albo numer sprawy, bez danych osobowych.`,
     );
   return v;
+}
+
+/** A day typed by hand. `addDays` refuses the same, in English. */
+function realDay(value: string, option: string): string {
+  if (!isDay(value))
+    throw new StonekeepError(
+      'CONFIG',
+      `W ${option} podaj prawdziwy dzień w postaci RRRR-MM-DD. Niczego nie zapisano.`,
+    );
+  return value;
 }
 
 function pick(steps: readonly ManualStep[], names: readonly string[], option: string) {
@@ -271,13 +288,13 @@ function newEntries(
   };
   if (dates.problems.length > 0)
     refuse(`najpierw popraw plik decyzji, bo ${dates.problems.join('; ')}`);
+  if (flags.received !== undefined) realDay(flags.received, '--received');
   const receivedOn = dates.receivedOn ?? flags.received;
   if (receivedOn === undefined)
     throw new StonekeepError(
       'CONFIG',
       'Z --assign-to podaj --received <RRRR-MM-DD>, czyli dzień wpływu wniosku: od niego biegnie miesiąc na odpowiedź.',
     );
-  addDays(receivedOn, 0); // a real day
   if (flags.received !== undefined && flags.received !== receivedOn)
     refuse(
       `jeden wniosek ma jeden dzień wpływu. Dla tego raportu zapisano już ${receivedOn}, a podano ${flags.received}. Jeśli zapisany dzień jest błędny, popraw go w pliku decyzji (requests)`,
@@ -292,7 +309,10 @@ function newEntries(
     refuse('przedłużenie jest już zapisane w pliku decyzji');
   const added =
     flags.reason !== undefined && flags.toldOn !== undefined
-      ? { personToldOn: addDays(flags.toldOn, 0), reason: plainText(flags.reason, '--reason') }
+      ? {
+          personToldOn: realDay(flags.toldOn, '--told-on'),
+          reason: plainText(flags.reason, '--reason'),
+        }
       : undefined;
   const untold = added && noticeProblem(added.personToldOn, receivedOn, today);
   if (untold !== undefined) refuse(untold);
@@ -307,7 +327,7 @@ function newEntries(
     flags.due === undefined
       ? responseDeadline(`${receivedOn}T12:00:00Z`, extension ? { extended: true } : {})
           .recommendedDate
-      : addDays(flags.due, 0);
+      : realDay(flags.due, '--due');
   if (dueOn < today)
     throw new StonekeepError('CONFIG', `Dzień ${dueOn} już minął. Podaj nowy w --due.`);
   if (dueOn > last)
@@ -385,6 +405,8 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
       ? { retentionApprovals: [], confirmations: [], tasks: [], requests: [], extensions: [] }
       : parseRequestDecisions(readFile(decisionsPath, 'Decisions file'));
 
+  io.stderr(unknownFieldsPl(decisions));
+
   // Incomplete or badly dated entries do not count; the assessment checks each of them.
   // Approvals from the connector config are already in the report; they need not be repeated.
   const approvals = decisions.retentionApprovals as unknown as RetentionApproval[];
@@ -449,14 +471,17 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
     );
   else {
     printRequestAssessment(request, io, report.id);
-    printManualRoute(manualSteps, io);
+    printManualRoute(manualSteps, dates.receivedOn, io);
     if (manualSteps.length > 0) printDates(dates, dateProblems, manualSteps, today, io);
     io.stdout(
       'Plik raportu nie jest chroniony przed zmianą: sprawdzono tylko, czy jego części do siebie pasują.\n',
     );
     if (flags.decisions !== undefined)
       io.stdout(
-        'Plik decyzji też nie jest chroniony przed zmianą: każdy, kto ma do niego dostęp, może wpisać w nim inną osobę, dzień lub dowód.\n',
+        'Plik decyzji też nie jest chroniony przed zmianą: każdy, kto ma do niego dostęp, może wpisać w nim inną osobę, dzień lub dowód.' +
+          (dates.receivedOn === undefined
+            ? '\n'
+            : ` Od dnia wpływu (${dates.receivedOn}) liczy się każdy termin: porównaj go z samym wnioskiem.\n`),
       );
   }
   // A decision counts when the result is different without it. The others are named, so that a
