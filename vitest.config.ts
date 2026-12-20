@@ -32,6 +32,8 @@ export default defineConfig({
   test: {
     include: ['packages/*/test/**/*.test.{ts,tsx}'],
     environment: 'node',
+    // no test may reach another computer, also when it forgets to intercept a request
+    setupFiles: [fileURLToPath(new URL('./tools/test-network/vitest.setup.mjs', import.meta.url))],
     poolOptions: { forks: { execArgv }, threads: { execArgv } },
     // Integration tests may pull a Postgres image on first run.
     testTimeout: 60_000,
