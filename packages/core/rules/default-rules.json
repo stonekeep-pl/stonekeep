@@ -1071,7 +1071,7 @@
         },
         {
           "words": ["amount"],
-          "table": "donation|finctx|finfact|contractkind|debt|pay",
+          "table": "debt|pay",
           "confidence": 0.5
         },
         {

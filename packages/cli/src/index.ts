@@ -1,7 +1,8 @@
 import { parseArgs } from 'node:util';
-import { existsSync } from 'node:fs';
-import { posix, relative, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, posix, relative, resolve } from 'node:path';
 import {
+  MIGRATION_BACKUP_FILENAME,
   MissingPackageError,
   StonekeepError,
   VERSION,
@@ -19,6 +20,7 @@ import {
   settledTypes,
   reviewPriority,
   scan,
+  serializeDataMap,
   renderReviewMarkdown,
   reviewMessage,
   toSarif,
@@ -34,6 +36,7 @@ import { typed, typedCommand } from './hint.js';
 import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
+import { saveForUndo } from './undo-copy.js';
 import {
   because,
   categoryName,
@@ -310,6 +313,20 @@ function refuseToReplace(config: ResolvedConfig): DataMap | undefined {
   return map;
 }
 
+/**
+ * The copy that the first map of version 2 left is there, and the map is of version 1 again: somebody has
+ * run an older program since, and its map has lost the types of the settled columns.
+ */
+const wroteBack = (root: string, map: DataMap): boolean => {
+  if (map.version !== 1) return false;
+  try {
+    const text = readFileSync(join(root, MIGRATION_BACKUP_FILENAME), 'utf8');
+    return (JSON.parse(text) as { madeBy?: unknown }).madeBy === 'scan';
+  } catch {
+    return false;
+  }
+};
+
 function runScan(
   path: string,
   flags: CommonFlags & { out?: string | undefined; dryRun: boolean; json: boolean; lang: Lang },
@@ -329,7 +346,19 @@ function runScan(
   const map = createDataMap(result.fields, config, settledTypes(result.settled));
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
+  const said: string[] = [];
   if (!flags.dryRun && !nothing) {
+    const copy = join(root, MIGRATION_BACKUP_FILENAME);
+    if (before?.version === 1 && map.version === 2) {
+      if (wroteBack(root, before)) said.push(textsOf(flags.lang).olderWrote);
+      else if (!existsSync(copy)) {
+        const old = readFileSync(config.datamapPath, 'utf8');
+        saveForUndo(copy, [
+          { path: relative(root, config.datamapPath), before: old, after: serializeDataMap(map) },
+        ]);
+        said.push(textsOf(flags.lang).newVersion);
+      }
+    }
     writeDataMap(config.datamapPath, map);
     refreshCreated(root, config.datamapPath);
   }
@@ -362,6 +391,7 @@ function runScan(
   }
 
   for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const line of said) io.stderr(`${line}\n`);
   for (const a of result.ambiguous) io.stderr(`${printable(ambiguousText(a))}\n`);
   if (nothing) {
     for (const w of result.incomplete) io.stderr(`error: ${printable(w)}\n`);
@@ -613,6 +643,7 @@ async function runCheck(
     strict: flags.strict,
     allowIncomplete: flags.allowIncomplete,
   });
+  if (wroteBack(root, datamap)) io.stderr(`${textsOf(flags.lang).olderWrote}\n`);
   // `--allow-incomplete` accepts a gap in what was read, not that nothing was read.
   const nothing = result.nothingRead === true;
   const allowIncomplete = flags.allowIncomplete && !nothing;

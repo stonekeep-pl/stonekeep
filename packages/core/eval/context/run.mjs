@@ -52,7 +52,10 @@ export function measure(part, core) {
     const dir = mkdtempSync(join(tmpdir(), 'stonekeep-context-'));
     try {
       writeFileSync(join(dir, 'schema.sql'), toSql(t), 'utf8');
-      const { fields, toCheck, identities, notAssessed } = core.scan(core.loadConfig(dir));
+      const { fields, toCheck, identities, notAssessed, passedOver } = core.scan(
+        core.loadConfig(dir),
+      );
+      const record = new Set(passedOver.filter((p) => p.as === 'record').flatMap((p) => p.columns));
       const open = new Set(notAssessed.flatMap((x) => x.columns));
       const read = new Set(identities.map((f) => f.field));
       const found = new Map(fields.map((f) => [f.field, f.category]));
@@ -64,6 +67,8 @@ export function measure(part, core) {
         table: t.table,
         /** In a table that waits for one decision as a whole. */
         unassessed: open.has(c.field),
+        /** Stated once as a part of the person's record, without a question of its own. */
+        stated: record.has(c.field),
         // a column the parser drops counts as missed here, whoever is to blame
         parsed: true,
         lost: !read.has(c.field),
@@ -91,9 +96,11 @@ export function summary(results) {
     anyRecall: part(right, personal.length),
     /** Personal columns that reach a person: found, or on the list to look at. */
     reached: part(personal.filter((r) => r.predicted !== null || r.asked).length, personal.length),
+    /** Personal columns that are only stated with the record: named, and not asked about. */
+    stated: part(personal.filter((r) => r.stated).length, personal.length),
     /** Personal columns nobody hears about, not even through their table. */
     silent: part(
-      personal.filter((r) => r.predicted === null && !r.asked && !r.unassessed).length,
+      personal.filter((r) => r.predicted === null && !r.asked && !r.unassessed && !r.stated).length,
       personal.length,
     ),
     tables: new Set(results.map((r) => r.table)).size,

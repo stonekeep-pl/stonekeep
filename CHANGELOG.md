@@ -20,8 +20,14 @@
   a table: `"wizyty.{wywiad,uwagi}": { "ignore": true }`. `scan`, `check` and `init` count the tables that wait.
   `mask`, `delete` and `breach` keep the narrow list, because they read a question as "yes". Lists of goods and codes,
   tables of keys and columns that keep the rows in order are named in the output (`passedOver`).
+- **Fewer questions.** Amounts, counts, dates and kinds in a table about people are stated once as part of the record and no
+  longer asked about one by one; they stay data of that person. An amount is financial data only where the name or the table
+  says pay, debt, balance or income, so `donations.amount` leaves the map. Lines, payments and returns belong to the person
+  who ordered, by the names of the keys too.
 - **A column settled with `ignore` comes back when its type lets in more**, such as an amount that became a text. The
-  map keeps the type, so a project with such decisions gets a map of version 2. Older maps ask nothing.
+  map keeps the type, so a project with such decisions gets a map of version 2. Older maps ask nothing. `scan` says so
+  once and keeps a copy for `migracja --undo`. **Do not mix this version and 0.9.0 in one team:** 0.9.0 refuses such a
+  map, and its `scan` writes one without the types; `check` notices that and says so.
 - **The telephone or IP address of a department, a warehouse or a device is now a question**, not a finding. An
   entry in an existing map stays valid.
 - **The advice no longer speaks of PESEL for a field that holds only a NIP** or a document number. Each kind
@@ -209,7 +215,8 @@
   `unread-file` and `unknown-recipient` decide what follows. A changed TypeScript file that was meant to be
   read and was not (time, size, syntax, nesting, a link out of the project) makes the result incomplete:
   exit code 1, unless an exception of the client names the file. So does code that the change itself puts out of the
-  check: a new `@generated`, a NUL byte, a new name or place. Files that git ignores are no part of a change.
+  check: a NUL byte, a new name or an excluded place. A changed file that git keeps is read in every folder, with
+  `@generated` too, and a `.d.ts` that holds code is read as code. Files that git ignores are no part of a change.
 - **`stonekeep wydanie`** (alias `release`) writes a short Polish report of a release for the client, without
   paths or technical names, and a separate folder for the engineers. `--previous` says what was settled.
 - `stonekeep.policy.yaml` takes `retention` and `noticeReview`, and "nie ustalono" as an answer that keeps

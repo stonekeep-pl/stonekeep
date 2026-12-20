@@ -105,17 +105,15 @@ describe('a changed file that nobody read', () => {
     write('web/strona.html', '<form action="https://f.example.invalid"></form>\n');
     commit('B');
     const { code, review } = await pr();
-    // three of them were meant to be read, so nobody can say that the change is fine
+    // two of them were meant to be read, so nobody can say that the change is fine
     expect(code).toBe(1);
     expect(review.gaps.map((g) => g.split(':')[1])).toEqual([
-      expect.stringMatching(/^ dist\/b\.ts\. Powód$/),
       expect.stringMatching(/^ src\/duzy\.ts\. Powód$/),
       expect.stringMatching(/^ src\/urwany\.ts\. Powód$/),
     ]);
     expect(files(review)).toEqual([
       'unknown-type dane/x.dziwne',
       'unknown-type dane/y.zip',
-      'directory dist/b.ts',
       'language panel/stary.php',
       'language skrypty/a.py',
       'language skrypty/wyslij',
@@ -148,10 +146,10 @@ describe('a changed file that nobody read', () => {
       'a.json',
       '.gitignore',
       'LICENSE',
-      'src/a.d.ts',
       'web/pomoc.html',
     ])
       write(f, '<p>tekst</p>\n');
+    write('src/a.d.ts', 'export declare const a: string;\n');
     mkdirSync(join(dir, 'nowy'));
     git('mv', 'panel/stary.php', 'nowy/stary.php');
     commit('B');

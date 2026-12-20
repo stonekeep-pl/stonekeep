@@ -92,20 +92,6 @@ const submodule = (dir: string) => {
 /** What the change does, what was there before, what it writes, the reason, a word of the sentence. */
 const GAPS: [string, Files, Files | ((dir: string) => void), string, string][] = [
   [
-    'a mark "generated" added to a file',
-    {},
-    { 'src/a.ts': MARK + LEAK },
-    'generated src/a.ts',
-    'oznaczono w tej zmianie jako wygenerowany',
-  ],
-  [
-    'a new file with that mark',
-    {},
-    { 'src/b.ts': MARK + LEAK },
-    'generated src/b.ts',
-    'oznaczono w tej zmianie',
-  ],
-  [
     'one NUL byte',
     {},
     { 'src/a.ts': `${LEAK}// \0\n` },
@@ -120,20 +106,6 @@ const GAPS: [string, Files, Files | ((dir: string) => void), string, string][] =
     { 'src/a.ts': `${LEAK}new mongoose.Schema({ a: String });\nconst x = {\n` },
     'syntax src/a.ts',
     'błąd składni',
-  ],
-  [
-    'dist, added by force',
-    {},
-    { 'dist/b.ts': LEAK.replace('./user', '../src/user') },
-    'directory dist/b.ts',
-    'dodano go w tej zmianie',
-  ],
-  [
-    'node_modules, added by force',
-    {},
-    { 'node_modules/x/b.ts': LEAK },
-    'directory node_modules/x/b.ts',
-    'dodano go w tej zmianie',
   ],
   [
     'exclude and flows written in the same change',
@@ -189,18 +161,6 @@ const GAPS: [string, Files, Files | ((dir: string) => void), string, string][] =
 /** Outside the check before the change, by a choice that somebody accepted, or never meant to be read. */
 const REMARKS: [string, Files, Files, string[]][] = [
   [
-    'a file that was marked as generated before',
-    { 'src/a.ts': `${MARK}export type A = 1;\n` },
-    { 'src/a.ts': MARK + LEAK },
-    ['generated src/a.ts'],
-  ],
-  [
-    'a file that was in dist before',
-    { 'dist/b.ts': 'export const b = 1;\n' },
-    { 'dist/b.ts': 'export const b = 2;\n' },
-    ['directory dist/b.ts'],
-  ],
-  [
     'a new file in a folder that the base excludes',
     {},
     { 'stare/b.ts': LEAK },
@@ -221,7 +181,96 @@ const REMARKS: [string, Files, Files, string[]][] = [
   ],
 ];
 
+/** Whatever its folder, its mark or its name says: a changed file is read. */
+const READ: [string, Files, Files, string][] = [
+  ['a mark "generated" added to a file', {}, { 'src/a.ts': MARK + LEAK }, 'src/a.ts'],
+  ['a new file with that mark', {}, { 'src/b.ts': MARK + LEAK }, 'src/b.ts'],
+  [
+    'a file that had the mark before',
+    { 'src/a.ts': `${MARK}export type A = 1;\n` },
+    { 'src/a.ts': MARK + LEAK },
+    'src/a.ts',
+  ],
+  ...['dist', 'build', 'out', 'vendor', 'third_party', 'node_modules/x'].map(
+    (folder): [string, Files, Files, string] => [
+      `${folder}/, added by force`,
+      {},
+      { [`${folder}/b.ts`]: LEAK.replace('./user', `${folder.replace(/[^/]+/g, '..')}/src/user`) },
+      `${folder}/b.ts`,
+    ],
+  ),
+  [
+    'code in a declaration file',
+    {},
+    { 'src/a.ts': "export { wyslij } from './wyslij.d.ts';\n", 'src/wyslij.d.ts': LEAK },
+    'src/wyslij.d.ts',
+  ],
+  [
+    'a function with a body there',
+    {},
+    {
+      'src/b.d.mts': LEAK.replace(
+        /export const wyslij = (.*) => (.*);/,
+        'export function wyslij$1 { $2; }',
+      ),
+    },
+    'src/b.d.mts',
+  ],
+  [
+    '.ts renamed to .d.ts',
+    { 'src/a.ts': LEAK.replace('telefon', 'email') },
+    { 'src/a.ts': null, 'src/a.d.ts': LEAK },
+    'src/a.d.ts',
+  ],
+];
+/** Nothing to say about these, and no red result. */
+const CALM: [string, Files, Files][] = [
+  [
+    'declarations only',
+    {},
+    {
+      'src/typy.d.ts':
+        "import type { User } from './user';\nexport declare const wersja = '1.0';\nexport declare const adres: (u: User) => string;\ndeclare function f(u: User): void;\nexport default f;\ndeclare global { interface Window { user: User } }\nexport declare class A { pole: User; metoda(u: User): void }\n",
+    },
+  ],
+  [
+    'a generated client committed for the first time',
+    {},
+    {
+      'src/gen/klient.ts': `${MARK}import type { User } from '../user';\nexport type Lista = User[];\n`,
+    },
+  ],
+  ['a chunk that a team keeps in git', {}, { 'build/kawalek.ts': 'export const b = 1;\n' }],
+  ['a library in vendor', {}, { 'vendor/lib/a.ts': 'export const c = 1;\n' }],
+  [
+    'a file that was in dist before',
+    { 'dist/b.ts': 'export const b = 1;\n' },
+    { 'dist/b.ts': 'export const b = 2;\n' },
+  ],
+];
+
 describe('a change that puts its own file outside the check', () => {
+  it.each(READ)('%s: read', async (_name, before, now, file) => {
+    const { review } = await pr(before, now);
+    expect([review.unread, review.gaps]).toEqual([[], []]);
+    const found = review.items.filter((i) => i.fieldId === 'users.telefon' && i.sink === 'log');
+    expect(found.map((i) => i.location?.file)).toEqual([file]);
+  });
+  it.each(CALM)('%s: nothing to say', async (_name, before, now) => {
+    const { code, review } = await pr(before, now);
+    expect([code, review.items, review.unread, review.gaps]).toEqual([0, [], [], []]);
+  });
+  it('a declaration file with a syntax error is a gap like any other', async () => {
+    const { code, review } = await pr({}, { 'src/b.d.ts': `${LEAK}const x = {\n` });
+    expect(review.unread.map((u) => `${u.reason} ${u.file}`)).toEqual(['syntax src/b.d.ts']);
+    expect(code).toBe(1);
+  });
+  it('a call to the network in a declaration file is asked about', async () => {
+    const { review } = await pr({}, { 'src/b.d.ts': "fetch('https://a.example.invalid');\n" });
+    expect(review.items.map((i) => `${i.kind} ${i.recipient}`)).toEqual([
+      'unknown-recipient a.example.invalid',
+    ]);
+  });
   it.each(GAPS)('%s: a gap', async (_name, before, now, reason, word) => {
     const { code, review } = await pr(before, now);
     expect(review.unread.map((u) => `${u.reason} ${u.file}`)).toEqual([reason]);

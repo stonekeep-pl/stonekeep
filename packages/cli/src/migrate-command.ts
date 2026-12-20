@@ -20,6 +20,7 @@ import {
 } from '@stonekeep/core';
 import { refreshCreated } from './created-files.js';
 import { speaking } from './hint.js';
+import { saveForUndo, type SavedFile } from './undo-copy.js';
 import type { Io } from './index.js';
 
 export interface MigrateFlags {
@@ -33,16 +34,6 @@ export interface MigrateFlags {
   apply: boolean;
   /** Put the files from the backup back. */
   undo: boolean;
-}
-
-const NOTE =
-  'Kopia plików sprzed „stonekeep migracja --apply”. Przywraca je „stonekeep migracja --undo”. Gdy nowe nazwy są w porządku, usuń ten plik.';
-
-interface SavedFile {
-  path: string;
-  before: string;
-  /** SHA-256 of the text the migration wrote. */
-  after: string;
 }
 
 const FILES = ['map', 'config', 'policy', 'ropa', 'changes', 'labels'] as const;
@@ -175,12 +166,11 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
       `jest już kopia z wcześniejszej migracji: ${shown(backup)}. Cofnij ją (stonekeep migracja --undo) albo usuń ten plik, jeśli tamte zmiany są w porządku. Niczego nie zapisano.`,
     );
   // The backup is complete before the first file changes, so a stopped run can be taken back.
-  const files: SavedFile[] = changed.map(({ file, before, after }) => ({
-    path: posix(relative(root, file)),
-    before,
-    after: sha256(after),
-  }));
-  writeFileAtomic(backup, `${JSON.stringify({ $comment: NOTE, version: 1, files }, null, 2)}\n`);
+  saveForUndo(
+    backup,
+    changed.map(({ file, before, after }) => ({ path: relative(root, file), before, after })),
+    'migracja',
+  );
   for (const { file, after } of changed) writeFileAtomic(file, after);
   refreshCreated(root, places.map);
   io.stdout(

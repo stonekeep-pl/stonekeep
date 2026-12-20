@@ -37,7 +37,7 @@ import {
   globToRegExp,
   ignoredPaths,
   isSchemaSource,
-  isTypeScript,
+  isTypeScriptFile,
   kindOfFile,
   listFiles,
   loadConfig,
@@ -202,7 +202,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
 
   const unseen = ignored.size === 0 ? [] : listFiles(config.root, [], () => undefined);
   const skipped = unseen.filter(
-    (f) => (isSchemaSource(f) || isTypeScript(f)) && within(ignored, f),
+    (f) => (isSchemaSource(f) || isTypeScriptFile(f)) && within(ignored, f),
   );
   if (skipped.length > 0)
     notes.push(
@@ -479,15 +479,17 @@ async function codeTransfers(
     const copied =
       base.commit === undefined
         ? undefined
-        : copyBaseFiles(config.root, base.commit, isTypeScript, folder);
+        : copyBaseFiles(config.root, base.commit, isTypeScriptFile, folder);
     const out = { before: [] as Transfer[], now: [] as Transfer[] };
     const { lost, outside } = compareLists(config.root, copied, base, changed);
     const unread = { before: new Set<string>(), now: new Set<string>() };
     const unfinished = { before: new Set<string>(), now: new Set<string>() };
     const here = changed.filter((f) => !f.deleted);
     const first = {
-      before: changed.map((f) => f.movedFrom ?? f.path),
-      now: here.map((f) => f.path),
+      // a new file has no earlier version that could be missed
+      before: changed.map((f) => f.movedFrom ?? f.path).filter((f) => copied?.includes(f) === true),
+      // a link leads somewhere else, and another repository is no file
+      now: here.filter((f) => f.mode.startsWith('100')).map((f) => f.path),
     };
     const nameNow = new Map(here.flatMap((f) => (f.movedFrom ? [[f.movedFrom, f.path]] : [])));
     const nameBefore = new Map([...nameNow].map(([was, now]) => [now, was]));
@@ -505,6 +507,7 @@ async function codeTransfers(
           map,
           exclude,
           first: first[side],
+          always: first[side],
           onUnfinished: (f) => [unfinished, missed].forEach((m) => m[side].add(f)),
         });
         found[side] = a.findings;
@@ -534,7 +537,7 @@ async function codeTransfers(
     const readNow = changed.filter(
       (f) =>
         !f.deleted &&
-        isTypeScript(f.path) &&
+        isTypeScriptFile(f.path) &&
         f.mode !== '120000' &&
         leftOut(f.path, different) === undefined,
     );
@@ -565,7 +568,7 @@ async function codeTransfers(
         new Set(here.map((f) => f.path)),
         changed.some((f) => {
           const [was, now] = [textOf(folder, f.movedFrom ?? f.path), textOf(config.root, f.path)];
-          return isTypeScript(f.path) && turnsTypes(was[0]?.text ?? '', now[0]?.text ?? '');
+          return isTypeScriptFile(f.path) && turnsTypes(was[0]?.text ?? '', now[0]?.text ?? '');
         }),
       ),
     ];
@@ -634,7 +637,7 @@ function compareLists(
   if (copied === undefined) return { lost: [], outside: [] };
   const known = new Set(copied);
   const touched = new Map(changed.map((f) => [f.path, f.movedFrom ?? f.path]));
-  const files = listFiles(root, [], () => undefined).filter(isTypeScript);
+  const files = listFiles(root, [], () => undefined).filter(isTypeScriptFile);
   const outside = files.filter((f) => !touched.has(f) && !known.has(f));
   const fresh = files.flatMap((f) => touched.get(f) ?? []).filter((f) => !known.has(f));
   const lost = [...fresh.slice(0, MAX_LOOKUPS), ...outside.slice(0, MAX_LOOKUPS)].find((file) => {
@@ -746,7 +749,10 @@ function beginning(path: string): string | undefined {
 
 const NEVER_READ = new Set(DEFAULT_EXCLUDED_DIRS);
 
-/** Left out by a directory that is never read, or by `exclude` in the settings of both versions. */
+/**
+ * Left out by `exclude` in the settings of both versions, or a schema in a directory that is never read.
+ * Code has no such directory: what a change brings and git keeps is read, also in `dist` or `vendor`.
+ */
 function leftOut(
   path: string,
   settings: readonly Pick<CodeSettings, 'exclude'>[],
@@ -755,7 +761,8 @@ function leftOut(
     .split('/')
     .slice(0, -1)
     .find((part) => NEVER_READ.has(part));
-  if (directory !== undefined) return { reason: 'directory', name: directory };
+  if (directory !== undefined && isSchemaSource(path))
+    return { reason: 'directory', name: directory };
   const excluded = settings.every((s) => s.exclude.some((g) => globToRegExp(g).test(path)));
   return settings.length > 0 && excluded ? { reason: 'excluded' } : undefined;
 }
@@ -778,7 +785,7 @@ function leadsToReadFile(
   return (
     !to.startsWith('..') &&
     !isAbsolute(to) &&
-    (isTypeScript(to) || isSchemaSource(to)) &&
+    (isTypeScriptFile(to) || isSchemaSource(to)) &&
     leftOut(to, settings) === undefined &&
     existsSync(join(root, to)) &&
     !lstatSync(join(root, to)).isSymbolicLink()
@@ -787,7 +794,7 @@ function leadsToReadFile(
 
 /** What code imports as data or style, not as more code. */
 const ASSET =
-  /\.(?:css|scss|sass|less|styl|pcss|json5?|jsonc|ya?ml|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|pdf|html?|d\.[cm]?ts)$/i;
+  /\.(?:css|scss|sass|less|styl|pcss|json5?|jsonc|ya?ml|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|pdf|html?)$/i;
 const IMPORTS = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](\.{1,2}\/[^'"\n]+)['"]/g;
 const GENERATED = /@generated\b/;
 const folderOf = (path: string): string => path.slice(0, path.lastIndexOf('/') + 1);
@@ -800,7 +807,8 @@ const stemOf = (path: string): string => path.replace(/(?:\.d)?\.[^./]+$/, '');
  *
  * Whatever keeps a file from being read can be written by the same change. So the question is not how
  * harmless the reason sounds but who put the file out of the check. What was outside before, or was
- * never meant to be read, is a remark; what this change puts outside is a gap (`meant`).
+ * never meant to be read, is a remark; what this change puts outside is a gap (`meant`). A folder such as
+ * `dist`, a mark `@generated` and the name of a declaration file put nothing outside: such a file is read.
  */
 function unreadFiles(
   config: ResolvedConfig,
@@ -813,7 +821,7 @@ function unreadFiles(
 ): UnreadFile[] {
   const checksCode = code.settings.length > 0;
   const wasRead = (path: string): boolean =>
-    checksCode && isTypeScript(path) && leftOut(path, code.settings) === undefined;
+    checksCode && isTypeScriptFile(path) && leftOut(path, code.settings) === undefined;
   const gone = changed.filter((f) => f.deleted && wasRead(f.path)).map((f) => f.path);
   const imported = new Set(
     changed
@@ -828,25 +836,20 @@ function unreadFiles(
   const takenOut = (f: ChangedFile): boolean => {
     if (wasRead(f.path)) return false;
     if (f.movedFrom !== undefined) return wasRead(f.movedFrom);
-    if (isTypeScript(f.path)) return gone.some((g) => nameOf(g) === nameOf(f.path));
+    if (isTypeScriptFile(f.path)) return gone.some((g) => nameOf(g) === nameOf(f.path));
     if (ASSET.test(f.path)) return false;
     // another language under its own name is said to be one: that is for the rules of the client
     const named = kindOfFile(f.path, () => undefined).kind === 'code';
     return (imported.has(f.path) && !named) || gone.some((g) => stemOf(g) === stemOf(f.path));
   };
   const meant = (f: ChangedFile, reason: UnreadFile['reason']): boolean => {
-    const isCode = isTypeScript(f.path) && checksCode;
-    const before = f.movedFrom ?? f.path;
+    const isCode = isTypeScriptFile(f.path) && checksCode;
     switch (reason) {
       case 'size':
       case 'syntax':
       case 'not-finished':
       case 'binary':
         return isCode;
-      case 'generated':
-        return isCode && !GENERATED.test((base.readFile(before) ?? '').slice(0, 4096));
-      case 'directory':
-        return isCode && f.modeBefore === undefined;
       case 'excluded':
         return (
           isCode && !base.scanRules.exclude.some((pattern) => globToRegExp(pattern).test(f.path))
@@ -889,7 +892,7 @@ function unreadFiles(
     const kind = kindOfFile(path, () => beginning(full));
     const isLink = mode === '120000';
     // before the form of a schema in it: one more line must not change the reason
-    const unread = kind.kind === 'typescript' && !isLink ? skipped(path) : undefined;
+    const unread = isTypeScriptFile(path) && !isLink ? skipped(path) : undefined;
     if (unread) return unread;
     const form = forms.get(path);
     if (form !== undefined) return { reason: 'form', name: form };
