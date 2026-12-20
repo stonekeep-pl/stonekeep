@@ -38,6 +38,7 @@ import {
   asHolder,
   calledFrom,
   keptInObject,
+  oneOfMany,
   retaint,
   taintKey,
   withoutFar,
@@ -752,9 +753,10 @@ export class Engine {
     else if (v.elem) parts.push(v.elem);
     if (!own) for (const s of v.src ?? []) parts.push(this.readSrc(s, name, pos));
     for (const l of v.lib ?? []) parts.push(this.libProp(l, name, pos));
+    const isPicked = v.steps?.some((s) => s.isPicked === true) === true;
     for (const c of v.inst ?? []) {
       const field = this.getField(c, name);
-      if (field) parts.push(field);
+      if (field) parts.push(isPicked ? oneOfMany(field) : field);
       const getter = this.accessor(c, 'getters', name);
       if (getter !== undefined && frame)
         parts.push(this.invoke({ fn: getter }, [], [], { inst: [c] }, pos, frame));
@@ -996,7 +998,8 @@ export class Engine {
   }
 
   /** `from`: the place of the value in `list[] = value`, `object.name = value`. */
-  assignTo(target: Expr, v: Val, frame: Frame, from?: Pos): void {
+  /** `isBack`: a container is put back where it lay, with one thing changed in it. */
+  assignTo(target: Expr, v: Val, frame: Frame, from?: Pos, isBack = false): void {
     if (target.k === 'var') {
       this.setVar(target.sym, named(v, target.name), frame);
       return;
@@ -1011,7 +1014,8 @@ export class Engine {
     if (key !== undefined && (holder.inst?.length || holder.cls?.length)) {
       // a class has one set of fields here, whatever number of objects there are: each stop in one makes
       // it less sure that the value that comes out is the one that went in
-      const kept = withoutFar(keptInObject(v), MAX_OBJECTS);
+      // (what lies in a container that is put back was counted when it came in)
+      const kept = withoutFar(isBack ? v : keptInObject(v), MAX_OBJECTS);
       if (kept.isCut) this.gap('many_objects', target.pos);
       const value = withStep(kept.v, step('field', target.pos, frame, key));
       for (const c of holder.inst ?? []) {
@@ -1024,13 +1028,22 @@ export class Engine {
       return;
     }
     if (target.obj.k === 'this' || target.obj.k === 'global') return;
-    const put = from ? withStep(v, { ...step('element', from, frame, key), isPut: true }) : v;
+    const isField = this.isInField(target.obj, frame);
+    const now = isField && !isBack ? keptInObject(v) : v;
+    const put = from ? withStep(now, { ...step('element', from, frame, key), isPut: true }) : now;
     const next =
       key !== undefined
         ? this.setProp(holder, key, put)
         : compact({ ...holder, elem: merge(holder.elem, put) });
     if (target.obj.k === 'var') frame.mutated.add(target.obj.sym);
-    this.assignTo(target.obj, next, frame);
+    this.assignTo(target.obj, next, frame, undefined, isField);
+  }
+
+  /** `this.kept` and `this.kept.byId`: a container that a field of an object holds. */
+  private isInField(e: Expr, frame: Frame): boolean {
+    if (e.k !== 'prop') return false;
+    const holder = this.eval(e.obj, frame);
+    return Boolean(holder.inst?.length || holder.cls?.length) || this.isInField(e.obj, frame);
   }
 
   private bind(p: Pattern, v: Val, frame: Frame, kind: StepKind = 'alias'): void {
@@ -1374,7 +1387,10 @@ export class Engine {
       this.gap('dynamic_property', e.pos);
       return mapTaints(this.element(obj), (t) => retaint(t, { review: true }));
     }
-    return withStep(this.element(obj), step('element', e.pos, frame));
+    return withStep(oneOfMany(this.element(obj)), {
+      ...step('element', e.pos, frame),
+      isPicked: true,
+    });
   }
 
   private overlay(base: Val, over: Val, pos: Pos, frame: Frame): Val {
