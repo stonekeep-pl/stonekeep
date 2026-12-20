@@ -90,13 +90,14 @@ Zmianę samego pliku zasad zatwierdza człowiek: chroń go przez `CODEOWNERS` al
 Wynik bez zatrzymania dotyczy tylko plików, które program przeczytał. Każdy inny zmieniony plik jest wymieniony z powodem,
 a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone”. Powody:
 
-- język, którego Stonekeep nie czyta (np. JavaScript, PHP, Python), albo nieznany rodzaj pliku,
+- język, którego Stonekeep nie czyta (np. Python, Java, szablony Vue i Twig), albo nieznany rodzaj pliku,
 - plik, który już wcześniej był oznaczony jako wygenerowany,
 - plik w miejscu pominiętym w ustawieniach (`exclude`) wersji bazowej albo obecny już wcześniej w katalogu, którego
   program nie czyta (np. `dist`, `vendor`),
-- TypeScript w projekcie bez sekcji `flows`.
+- test programu albo zminimalizowana biblioteka,
+- kod w projekcie bez sekcji `flows`.
 
-Inaczej jest z plikiem TypeScript, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, prowadzi
+Inaczej jest z plikiem z kodem, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, prowadzi
 jako dowiązanie do kodu spoza projektu, jest zbyt zagnieżdżony, nie dał się otworzyć albo zabrakło na niego czasu (limit to
 30 sekund na wersję). Wtedy porównanie jest niepełne i kod wyjścia to 1, bo w takim pliku może być to, czego zabraniają
 zasady. Plik przejrzany ręcznie możesz dopuścić wyjątkiem `unread-file` z terminem. Zmienione pliki są czytane najpierw.
@@ -230,7 +231,7 @@ Przykład do uruchomienia: [Sklep Wisła, dwa wydania](../../examples/sklep-wisl
 ## Czego kontrola nie widzi
 
 - Poleceń uruchomionych z kodu, np. `curl` przez `child_process`, i zmiennej zmienionej poza funkcją, która wysyła.
-- Kodu bez sekcji [`flows`](flows.md) w konfiguracji, innych języków niż TypeScript i wartości przekazanej między funkcjami.
+- Kodu bez sekcji [`flows`](flows.md) w konfiguracji, innych języków niż TypeScript, JavaScript i PHP oraz kodu bibliotek.
 - Czy funkcja maskująca naprawdę coś zakrywa.
 - Ustawień na serwerze, baz danych i umów.
 

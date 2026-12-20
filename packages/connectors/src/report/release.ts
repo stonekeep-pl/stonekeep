@@ -159,6 +159,8 @@ const UNREAD: Readonly<Record<UnreadReason, string>> = {
   excluded: 'pominięte w ustawieniach',
   directory: 'w katalogach, których Stonekeep nie czyta',
   settings: 'kodu tego projektu nie włączono do kontroli',
+  test: 'testy programu',
+  library: 'gotowe biblioteki',
   link: 'prowadzą do innych plików',
   submodule: 'z osobnego projektu',
   'not-finished': 'analizy nie udało się dokończyć',
@@ -457,7 +459,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       : []),
     noCode
       ? 'Nie sprawdzono, dokąd program wysyła dane: firmy zewnętrzne, usługi AI, dzienniki zdarzeń.'
-      : 'Drogę danych w programie sprawdzono tylko częściowo: w plikach TypeScript i w obrębie pojedynczych funkcji.',
+      : 'Drogę danych w programie sprawdzono w plikach TypeScript, JavaScript i PHP, także między funkcjami. Nie sprawdzono kodu bibliotek ani innych języków.',
     'Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami.',
   ];
 

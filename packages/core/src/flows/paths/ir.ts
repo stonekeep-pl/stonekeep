@@ -155,7 +155,14 @@ export type Stmt =
 /** What a parameter is known to receive when the function is an entry point. */
 export type ParamHint =
   /** A record of this entity (declared type, ORM model). */
-  | { k: 'entity'; entity: string; basis: 'type_annotation' | 'configuration'; list?: boolean }
+  | {
+      k: 'entity';
+      entity: string;
+      /** Name of the type in the code. */
+      model?: string | undefined;
+      basis: 'type_annotation' | 'configuration';
+      list?: boolean;
+    }
   /** An HTTP request object of a web framework. */
   | { k: 'request'; framework: string }
   /** An object type of the project: an interface, a type literal or a class with data only. */

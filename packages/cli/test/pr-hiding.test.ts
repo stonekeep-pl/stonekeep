@@ -178,10 +178,10 @@ const GAPS: [string, Files, Files | ((dir: string) => void), string, string][] =
     'poza kontrolą',
   ],
   [
-    '.ts renamed to .js',
+    '.ts renamed to .coffee',
     {},
-    { 'src/a.ts': null, 'src/a.js': 'console.log(user.telefon);\n' },
-    'renamed src/a.js',
+    { 'src/a.ts': null, 'src/a.coffee': 'console.log user.telefon\n' },
+    'renamed src/a.coffee',
     'poza kontrolą',
   ],
   ['a new submodule', {}, submodule, 'submodule lib/x', 'dodano w tej zmianie'],
@@ -206,7 +206,8 @@ const REMARKS: [string, Files, Files, string[]][] = [
     { 'stare/b.ts': LEAK },
     ['excluded stare/b.ts'],
   ],
-  ['another language', {}, { 'web/b.js': 'x();\n' }, ['language web/b.js']],
+  ['another language', {}, { 'web/b.py': 'x()\n' }, ['language web/b.py']],
+  ['a test', {}, { 'src/a.test.ts': LEAK }, ['test src/a.test.ts']],
   ['an unknown kind of file', {}, { 'dane/b.dziwne': 'x\n' }, ['unknown-type dane/b.dziwne']],
   [
     'ordinary files beside and instead of code',

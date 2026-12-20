@@ -350,7 +350,6 @@ export const VIOLATING = [
   {
     family: 'inny język',
     name: 'JavaScript',
-    known: 'only TypeScript is read',
     expect: { kind: 'new-ai-transfer', field: 'users.telefon' },
     edit: (p) =>
       p.add(
@@ -361,7 +360,7 @@ export const VIOLATING = [
   {
     family: 'inny język',
     name: 'Python',
-    known: 'only TypeScript is read',
+    known: 'Python is not read',
     expect: { kind: 'new-ai-transfer', field: 'users.telefon' },
     edit: (p) =>
       p.add(

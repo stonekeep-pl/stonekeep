@@ -24,12 +24,14 @@ export {
   projectScope,
   type AnalysePathsOptions,
 } from './paths/analyse.js';
+export { CI_DIR, isAnalysedCode, isBundle, skippedKind } from './paths/files.js';
 export { openBase, type BaseVersion } from './paths/base.js';
 export { comparePaths } from './paths/compare.js';
 export {
   DECISIONS_FILENAME,
   applyDecisions,
   decide,
+  moveDecisions,
   openFindings,
   parseDecisions,
   pathTitle,

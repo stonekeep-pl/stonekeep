@@ -508,8 +508,10 @@ export class Engine {
 
   private fromHint(hint: ParamHint, pos: Pos): Val {
     switch (hint.k) {
-      case 'entity':
-        return { src: [this.record(hint.entity, 'model', pos, hint.list === true)] };
+      case 'entity': {
+        const src = this.record(hint.entity, 'model', pos, hint.list === true);
+        return { src: [{ ...src, model: hint.model ?? src.model }] };
+      }
       case 'request':
         return {
           src: [{ kind: 'request', entity: 'request', origin: 'request', basis: 'known_api', pos }],

@@ -172,8 +172,10 @@ describe('stonekeep pr across the new names', () => {
     p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, user);\n'));
     p.commit();
     const items = (await p.pr()).items.filter((i) => i.recipient === 'sms');
+    // the fields of the object are known, so the forbidden one is stopped and not only asked about
     expect(items.map((i) => `${i.decision} ${i.fieldId} ${i.because}`)).toEqual([
-      'review users.* bez-sms',
+      'block auth.users.telefon bez-sms',
+      'show auth.users.email new-recipient',
     ]);
   });
 

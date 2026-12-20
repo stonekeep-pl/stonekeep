@@ -45,8 +45,10 @@ export interface Transfer {
   scope: Scope;
   /** `users.phone`, or `users.*` for a whole object. */
   fieldId: string;
-  /** Ids of all fields it can be, when several tables fit and the code does not say which one it is. */
+  /** Ids of all fields it can be, this one too: several tables fit and the code does not say which. */
   maybe?: readonly string[] | undefined;
+  /** Type or model in the code. */
+  model?: string | undefined;
   category?: string | undefined;
   sink: Sink;
   /** Name from the configuration or the policy. Missing: a log, or nobody knows. */
@@ -189,6 +191,7 @@ export interface ChangeItem {
   fieldId: string;
   /** See {@link Transfer.maybe}. */
   maybe?: readonly string[] | undefined;
+  model?: string | undefined;
   category?: string | undefined;
   sink?: Sink | undefined;
   ai?: true | undefined;

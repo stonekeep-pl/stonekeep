@@ -382,6 +382,7 @@ function renderDecisions(out: string[], report: PathReport): void {
     other_scope: 'dotyczą innej organizacji albo innego projektu i tutaj nie obowiązują',
     expired: 'straciły ważność',
     no_such_path: 'dotyczą ścieżek, których już nie ma',
+    model_renamed: 'wygląda na zmianę nazwy modelu: uruchom stonekeep migracja',
     other_variant: 'dotyczą innej postaci danych, np. zamaskowanej',
     other_fields:
       'podjęto je dla innych pól niż te, których ścieżka może dotyczyć teraz; potrzebna jest nowa decyzja',

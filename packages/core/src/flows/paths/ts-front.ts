@@ -490,7 +490,14 @@ class ModelModules {
   constructor(private readonly options: TsFrontOptions) {}
 
   /** `undefined`: the configuration says nothing about this type. */
-  allows(type: string, module: string, target: string | undefined, pos: Pos): boolean | undefined {
+  allows(
+    type: string,
+    module: string,
+    target: string | undefined,
+    /** The file that declares it, when `target` only passes it on. */
+    owner: string | undefined,
+    pos: Pos,
+  ): boolean | undefined {
     const entries = this.options.modelModules[type];
     if (!entries) return undefined;
     for (const raw of entries) {
@@ -498,10 +505,13 @@ class ModelModules {
       const entry = (no ? raw.slice(1) : raw).replace(/^\.\//, '').replace(/\/$/, '');
       const fits =
         module === entry ||
-        (target !== undefined &&
-          (target === entry ||
-            target.startsWith(`${entry}/`) ||
-            target.replace(/\.[cm]?[jt]sx?$/, '') === entry));
+        [target, owner].some(
+          (file) =>
+            file !== undefined &&
+            (file === entry ||
+              file.startsWith(`${entry}/`) ||
+              file.replace(/\.[cm]?[jt]sx?$/, '') === entry),
+        );
       if (!fits) continue;
       const used = this.used.get(type) ?? new Set();
       this.used.set(type, used.add(raw));
@@ -849,14 +859,19 @@ class FileLowering {
     const entity = own(this.options.models, name) ?? this.options.entityOf(name);
     const typeName = from && from.name !== 'default' && from.name !== '*' ? from.name : name;
     if (from) {
-      const allowed = this.modules.allows(name, from.module, from.target, pos);
+      // `export type { User } from './guest'`: the settings speak about the file that declares the type
+      const passed =
+        from.target === undefined ? undefined : resolveExport(this.all, from.target, from.name);
+      const owner =
+        passed && ('owner' in passed ? passed.owner : 'file' in passed ? passed.file : undefined);
+      const allowed = this.modules.allows(name, from.module, from.target, owner, pos);
       const usual =
         from.target !== undefined ||
         from.module === '@prisma/client' ||
         from.module.startsWith('@prisma/client/') ||
         from.module.includes('generated');
       if (entity !== undefined && (allowed ?? usual)) {
-        set({ k: 'entity', entity, basis: 'type_annotation' });
+        set({ k: 'entity', entity, model: typeName, basis: 'type_annotation' });
         return;
       }
       if (allowed === false) return;
@@ -878,7 +893,7 @@ class FileLowering {
       return;
     }
     if (entity !== undefined) {
-      set({ k: 'entity', entity, basis: 'type_annotation' });
+      set({ k: 'entity', entity, model: typeName, basis: 'type_annotation' });
       return;
     }
     const decl = this.checker.getSymbolAtLocation(id)?.declarations?.[0];

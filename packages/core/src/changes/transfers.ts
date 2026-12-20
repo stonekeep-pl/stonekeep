@@ -74,6 +74,7 @@ export interface PathFindingV2 {
   kind: 'possible_path';
   source: {
     entity: string;
+    model?: string | undefined;
     field: string;
     /** Every field of the data map that is meant. Older reports do not have it. */
     fieldIds?: readonly string[] | undefined;
@@ -107,24 +108,27 @@ export function transfersFromPaths(findings: readonly PathFindingV2[], scope: Sc
         : transformations.length > 0
           ? ('masked' as const)
           : ('none' as const);
-      const ids = source.fieldIds ?? [];
-      const [only] = ids;
-      const isWhole = source.field === '*';
-      return [sink.location, ...alsoAt].map(({ file, line }) => ({
-        origin: 'code' as const,
-        scope,
-        fieldId:
-          ids.length === 1 && only !== undefined && !isWhole
-            ? only
-            : `${source.entity}.${source.field}`,
-        ...(source.severalTables === true && { maybe: ids }),
-        category: source.category,
-        sink: to,
-        ...(to !== 'log' &&
-          sink.recipient.kind !== 'unknown' && { recipient: sink.recipient.name }),
-        ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && { ai: true as const }),
-        place: { file, line, protection, certain: certainty === 'followed' },
-      }));
+      // one entry for each table that fits: an exception and a decision are about one field
+      const ids = source.field === '*' ? [] : (source.fieldIds ?? []);
+      const names = ids.length > 0 ? ids : [`${source.entity}.${source.field}`];
+      const places = [sink.location, ...alsoAt];
+      return places.flatMap(({ file, line }) =>
+        names.map((fieldId) => ({
+          origin: 'code' as const,
+          scope,
+          fieldId,
+          ...(ids.length > 1 && { maybe: ids }),
+          ...(source.model !== undefined && { model: source.model }),
+          category: source.category,
+          sink: to,
+          ...(to !== 'log' &&
+            sink.recipient.kind !== 'unknown' && { recipient: sink.recipient.name }),
+          ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && {
+            ai: true as const,
+          }),
+          place: { file, line, protection, certain: certainty === 'followed' },
+        })),
+      );
     }),
   );
 }

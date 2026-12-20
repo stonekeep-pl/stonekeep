@@ -77,6 +77,8 @@ export interface PathFinding {
     organization: string;
     project: string;
     entity: string;
+    /** The model or the type as the code names it: the key for `flows.models`. */
+    model?: string | undefined;
     /** `*`: the fields are not known from the code. */
     field: string;
     /**
@@ -179,7 +181,13 @@ export interface PathReport {
         ignored: {
           id: string;
           /** `other_fields`: made for other fields of the data map than the path can mean now. */
-          why: 'other_scope' | 'expired' | 'no_such_path' | 'other_variant' | 'other_fields';
+          why:
+            | 'other_scope'
+            | 'expired'
+            | 'no_such_path'
+            | 'model_renamed'
+            | 'other_variant'
+            | 'other_fields';
         }[];
       }
     | undefined;

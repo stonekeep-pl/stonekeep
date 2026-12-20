@@ -6,6 +6,8 @@
  * documents, lock files and settings. A kind of file that nobody has thought of is named.
  */
 
+import { DECLARATIONS, isAnalysedCode } from '../flows/paths/files.js';
+
 export const UNREAD_REASONS = [
   /** A programming or template language that is not analysed. */
   'language',
@@ -22,8 +24,12 @@ export const UNREAD_REASONS = [
   'excluded',
   /** In a directory that is never read, such as `dist`. */
   'directory',
-  /** TypeScript in a project without the section `flows`. */
+  /** Code in a project without the section `flows`. */
   'settings',
+  /** A test. It handles no data of people, so the analysis does not read it. */
+  'test',
+  /** Somebody else's code in one file, minified. */
+  'library',
   'link',
   'submodule',
   /** Out of time or too deeply nested. */
@@ -43,13 +49,10 @@ export interface UnreadFile {
 }
 
 const LANGUAGES: Readonly<Record<string, string>> = {
-  JavaScript: 'js mjs cjs jsx',
-  TypeScript: 'ts mts cts tsx',
   Vue: 'vue',
   Svelte: 'svelte',
   Astro: 'astro',
   MDX: 'mdx',
-  PHP: 'php phtml php5 inc',
   Python: 'py pyw pyi ipynb',
   Ruby: 'rb erb rake haml slim',
   Java: 'java jsp',
@@ -113,11 +116,6 @@ const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 const extensionOf = (path: string): string =>
   /\.([^.]+)$/.exec(nameOf(path))?.[1]?.toLowerCase() ?? '';
 
-/** Analysed by the flow analysis when the project has the section `flows`. */
-export const isTypeScript = (path: string): boolean =>
-  /\.(?:[cm]?ts|tsx)$/i.test(path) && !isDeclaration(path);
-/** Types only: nothing in it runs. */
-const isDeclaration = (path: string): boolean => /\.d\.(?:[^/]+\.)?[cm]?ts$/i.test(path);
 /** Read by the schema reader. */
 export const isSchemaSource = (path: string): boolean => /\.(?:sql|prisma)$/i.test(path);
 
@@ -129,11 +127,11 @@ export function kindOfFile(
   path: string,
   text: () => string | undefined,
 ):
-  | { kind: 'quiet' | 'typescript' | 'schema' }
+  | { kind: 'quiet' | 'analysed' | 'schema' }
   | { kind: 'code'; name: string }
   | { kind: 'unknown'; name: string } {
-  if (isDeclaration(path)) return { kind: 'quiet' };
-  if (isTypeScript(path)) return { kind: 'typescript' };
+  if (DECLARATIONS.test(path)) return { kind: 'quiet' };
+  if (isAnalysedCode(path)) return { kind: 'analysed' };
   if (isSchemaSource(path)) return { kind: 'schema' };
   const name = nameOf(path);
   const ext = extensionOf(path);
@@ -174,6 +172,10 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
       return `katalog ${name ?? ''}, którego Stonekeep nie czyta`;
     case 'settings':
       return 'projekt nie ma sekcji flows, więc kodu nie sprawdzono';
+    case 'test':
+      return 'plik testów, którego analiza nie czyta';
+    case 'library':
+      return 'gotowa biblioteka w jednym pliku';
     case 'link':
       return 'dowiązanie do innego pliku';
     case 'submodule':

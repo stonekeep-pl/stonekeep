@@ -14,7 +14,7 @@ import {
 
 export type Subject = Pick<
   ChangeItem,
-  'kind' | 'fieldId' | 'maybe' | 'category' | 'sink' | 'ai' | 'recipient' | 'certain'
+  'kind' | 'fieldId' | 'maybe' | 'model' | 'category' | 'sink' | 'ai' | 'recipient' | 'certain'
 > & {
   /** For `users.*`: categories of the fields of that object. */
   categories?: readonly string[];
@@ -36,14 +36,10 @@ const BANNED_KINDS: ReadonlySet<string> = new Set([
   'renamed',
 ]);
 
-/** The possible fields that a ban names, when it names some of them and not all. */
-function someOf(ban: Prohibition, s: Subject): string[] {
-  const maybe = s.maybe ?? [];
-  const named = maybe.filter(
-    (id) => ban.fields.includes(id) || ban.fields.some((f) => s.meantBy?.(f).includes(id) === true),
-  );
-  return named.length < maybe.length ? named : [];
-}
+const names = (ban: Prohibition, s: Subject, id: string): boolean =>
+  ban.fields.includes(id) ||
+  // a short name that fits fields of two schemas forbids both: a ban must not get lost
+  ban.fields.some((f) => s.meantBy?.(f).includes(id) === true);
 
 /**
  * Does the ban speak about this field and this way? `maybe`: nobody can tell from the code.
@@ -53,24 +49,15 @@ function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'which' | 'no'
   if (!BANNED_KINDS.has(s.kind)) return 'no';
   const whole = s.fieldId.endsWith('.*') ? s.fieldId.slice(0, -1) : undefined;
   const means = (name: string): readonly string[] => s.meantBy?.(name) ?? [];
-  const field =
-    ban.fields.includes(s.fieldId) ||
-    // a short name that fits fields of two schemas forbids both: a ban must not get lost
-    ban.fields.some((f) => means(f).includes(s.fieldId)) ||
-    // whichever of the tables it is, the ban names it
-    ((s.maybe?.length ?? 0) > 0 &&
-      s.maybe?.every(
-        (id) => ban.fields.includes(id) || ban.fields.some((f) => means(f).includes(id)),
-      )) ||
-    (s.category !== undefined && ban.categories.includes(s.category));
+  const byName = names(ban, s, s.fieldId);
+  const field = byName || (s.category !== undefined && ban.categories.includes(s.category));
   const inside =
     whole !== undefined &&
     (ban.fields.some(
       (f) => f.startsWith(whole) || means(f).some((id) => s.members?.includes(id) === true),
     ) ||
       (s.categories ?? []).some((c) => ban.categories.includes(c)));
-  const some = field ? [] : someOf(ban, s);
-  if (!field && !inside && some.length === 0) return 'no';
+  if (!field && !inside) return 'no';
   const anywhere = ban.sinks.length + ban.recipients.length === 0;
   if (!anywhere) {
     if (s.sink === undefined) return 'no'; // the field itself is allowed, only its way is not
@@ -80,7 +67,9 @@ function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'which' | 'no'
     // an address that is made at run time may be the forbidden one
     if (!there) return s.sink === 'unknown' ? 'maybe' : 'no';
   }
-  if (some.length > 0) return 'which';
+  const isOneOfThem = byName && s.maybe?.every((id) => names(ban, s, id)) === false;
+  if (isOneOfThem && (s.category === undefined || !ban.categories.includes(s.category)))
+    return 'which';
   return field && s.certain !== false ? 'yes' : 'maybe';
 }
 
@@ -105,7 +94,7 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
             {
               rule: ban.id,
               decision: m === 'yes' ? ('block' as const) : ('review' as const),
-              ...(m === 'which' && { unsettled: someOf(ban, s) }),
+              ...(m === 'which' && { unsettled: s.maybe?.filter((id) => names(ban, s, id)) ?? [] }),
             },
           ];
     }),

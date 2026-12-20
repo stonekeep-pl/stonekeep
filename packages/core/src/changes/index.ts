@@ -10,7 +10,6 @@ export {
 export { changedNetworkCalls, type NetworkCall, type SourceText } from './network.js';
 export {
   isSchemaSource,
-  isTypeScript,
   someFiles,
   kindOfFile,
   unreadCount,

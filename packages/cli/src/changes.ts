@@ -20,11 +20,12 @@ import { dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import {
   CHANGE_POLICY_FILENAME,
   CONFIG_FILENAME,
+  CI_DIR,
   DEFAULT_EXCLUDED_DIRS,
   MAX_FILE_BYTES,
   StonekeepError,
   ambiguousText,
-  analyseFlows,
+  analysePaths,
   changedFiles,
   changedNetworkCalls,
   check,
@@ -37,7 +38,8 @@ import {
   globToRegExp,
   ignoredPaths,
   isSchemaSource,
-  isTypeScript,
+  isAnalysedCode,
+  isBundle,
   kindOfFile,
   listFiles,
   loadConfig,
@@ -51,13 +53,15 @@ import {
   resolveMergeBase,
   reviewMessage,
   reviewRevisions,
+  skippedKind,
   someFiles,
-  transfersFromFlows,
+  transfersFromPaths,
   transfersFromSchema,
   unmergeTransfers,
   type ChangeReview,
   type ChangedFile,
-  type FlowFinding,
+  type PathFinding,
+  type PathReport,
   type CheckResult,
   type DataMap,
   type FlowsConfigInput,
@@ -202,7 +206,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
 
   const unseen = ignored.size === 0 ? [] : listFiles(config.root, [], () => undefined);
   const skipped = unseen.filter(
-    (f) => (isSchemaSource(f) || isTypeScript(f)) && within(ignored, f),
+    (f) => (isSchemaSource(f) || isAnalysedCode(f)) && within(ignored, f),
   );
   if (skipped.length > 0)
     notes.push(
@@ -305,7 +309,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       !f.deleted &&
       f.modeBefore === undefined &&
       f.movedFrom === undefined &&
-      /^(?:typescript|code)$/.test(kindOfFile(f.path, () => undefined).kind) &&
+      /^(?:analysed|code)$/.test(kindOfFile(f.path, () => undefined).kind) &&
       leftOut(f.path, code.settings)?.reason === 'excluded',
   );
   if (aside.length > 0)
@@ -479,7 +483,12 @@ async function codeTransfers(
     const copied =
       base.commit === undefined
         ? undefined
-        : copyBaseFiles(config.root, base.commit, isTypeScript, folder);
+        : copyBaseFiles(
+            config.root,
+            base.commit,
+            (f) => isAnalysedCode(f) || CODE_SETTINGS.test(f),
+            folder,
+          );
     const out = { before: [] as Transfer[], now: [] as Transfer[] };
     const { lost, outside } = compareLists(config.root, copied, base, changed);
     const unread = { before: new Set<string>(), now: new Set<string>() };
@@ -492,49 +501,94 @@ async function codeTransfers(
     const nameNow = new Map(here.flatMap((f) => (f.movedFrom ? [[f.movedFrom, f.path]] : [])));
     const nameBefore = new Map([...nameNow].map(([was, now]) => [now, was]));
     let filesRead = 0;
+    /** Out of time, as opposed to nested too deeply: that one will be so the next time too. */
+    const late = { before: new Set<string>(), now: new Set<string>() };
+    const broken = new Set<string>();
+    const seen = { before: new Set<string>(), now: new Set<string>() };
+    const unsettled = new Set<string>();
+    const touches = (f: ChangedFile): boolean =>
+      [f.path, f.movedFrom ?? f.path].some((p) => isAnalysedCode(p) || CODE_SETTINGS.test(p));
+    const isSame =
+      copied !== undefined && !changed.some(touches) && lost.length === 0 && outside.length === 0;
+    const inReport: PathReport['scope'] = {
+      organization: scope.organization ?? '',
+      project: scope.project,
+      projectFrom: 'configuration',
+    };
     for (const { flows, exclude } of different) {
-      const found = { before: [] as FlowFinding[], now: [] as FlowFinding[] };
+      const found = { before: [] as PathFinding[], now: [] as PathFinding[] };
       const missed = { before: new Set<string>(), now: new Set<string>() };
       for (const [side, root] of [
         ['before', folder],
         ['now', config.root],
       ] as const) {
-        const a = await analyseFlows({
+        // nothing that the analysis reads is different: the second run would say the same again
+        if (side === 'before' && isSame) continue;
+        const { findings, coverage, warnings } = await analysePaths({
           root,
           config: flows,
           map,
+          noSchema: map.fields.length === 0,
+          ruleSet: config.ruleSet,
+          overrides: config.overrides,
           exclude,
           first: first[side],
-          onUnfinished: (f) => [unfinished, missed].forEach((m) => m[side].add(f)),
+          onRead: (f) => seen[side].add(f),
+          scope: inReport,
         });
-        found[side] = a.findings;
-        for (const f of a.incomplete) unread[side].add(f);
-        for (const w of a.warnings ?? [])
+        found[side] = findings;
+        for (const { file, reason: why } of coverage.unread) {
+          unread[side].add(file);
+          if (why === 'time' || why === 'too_deep') {
+            missed[side].add(file);
+            unfinished[side].add(file);
+          }
+          if (why === 'time') late[side].add(file);
+          if (why === 'syntax' && side === 'now') broken.add(file);
+        }
+        for (const g of coverage.gaps)
+          if (g.code === 'not_settled') for (const p of g.at) unsettled.add(p.file);
+        for (const w of warnings ?? [])
           unread[side].add(
             w.code === 'import_not_matched' ? w.location.file : `modelModules: ${w.type}`,
           );
-        if (side === 'now') filesRead = Math.max(filesRead, a.filesAnalysed);
+        const { ts, js, php } = coverage.files;
+        if (side === 'now') filesRead = Math.max(filesRead, ts + js + php);
+      }
+      if (isSame) {
+        found.before = found.now;
+        for (const set of [missed, unfinished, unread, late])
+          for (const f of set.now) set.before.add(f);
       }
       // One version may get further than the other. What was seen in a file that the other did not
       // finish is neither new nor gone, so it counts for both. So does a file that git ignores: it
       // is on this computer only, and no part of the change.
       const { before, now } = found;
       out.before.push(
-        ...transfersFromFlows(
+        ...transfersFromPaths(
           [...before, ...seenIn(now, nameBefore, new Set([...missed.before, ...outside]))],
           scope,
-          map,
         ),
       );
-      out.now.push(
-        ...transfersFromFlows([...now, ...seenIn(before, nameNow, missed.now)], scope, map),
-      );
+      out.now.push(...transfersFromPaths([...now, ...seenIn(before, nameNow, missed.now)], scope));
     }
+    // A file can be out of reach for a moment while the folder is listed. Then the analysis does not know
+    // that there is one, so every changed file has to be confirmed as read.
+    for (const f of here)
+      if (
+        isAnalysedCode(f.path) &&
+        f.mode !== '120000' &&
+        f.mode !== '160000' &&
+        leftOut(f.path, different) === undefined &&
+        !seen.now.has(f.path) &&
+        !within(unread.now, f.path)
+      )
+        [unread, unfinished].forEach((m) => m.now.add(f.path));
     // the bytes of a file that was only moved are in both versions
     const readNow = changed.filter(
       (f) =>
         !f.deleted &&
-        isTypeScript(f.path) &&
+        isScript(f.path) &&
         f.mode !== '120000' &&
         leftOut(f.path, different) === undefined,
     );
@@ -550,7 +604,9 @@ async function codeTransfers(
       return text;
     });
     const network = await changedNetworkCalls(
-      changed.flatMap((f) => textOf(folder, f.movedFrom ?? f.path)),
+      changed
+        .filter((f) => isScript(f.movedFrom ?? f.path))
+        .flatMap((f) => textOf(folder, f.movedFrom ?? f.path)),
       texts,
       different.map((s) => s.flows),
       map,
@@ -561,12 +617,11 @@ async function codeTransfers(
       ...lost,
       ...unfinishedGaps(
         unfinished,
+        late,
         nameBefore,
         new Set(here.map((f) => f.path)),
-        changed.some((f) => {
-          const [was, now] = [textOf(folder, f.movedFrom ?? f.path), textOf(config.root, f.path)];
-          return isTypeScript(f.path) && turnsTypes(was[0]?.text ?? '', now[0]?.text ?? '');
-        }),
+        changed.some(touches) || different.length > 1,
+        unsettled,
       ),
     ];
     return {
@@ -577,7 +632,7 @@ async function codeTransfers(
       settings: different,
       skipped: unread.now,
       unfinished: unfinished.now,
-      broken: new Set(network.unreadable),
+      broken: new Set([...broken, ...network.unreadable]),
       unchecked: [
         ...[...unread.now].map((file): Unchecked => ({
           kind: 'file',
@@ -590,7 +645,7 @@ async function codeTransfers(
         })),
         {
           kind: 'code',
-          text: `Kod: przeczytane pliki TypeScript: ${filesRead}, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.`,
+          text: `Kod: przeczytane pliki TypeScript, JavaScript i PHP: ${filesRead}, razem z przekazaniami między funkcjami i plikami. Innych języków ani kodu bibliotek nie sprawdzono.`,
           isNew: false,
         },
       ],
@@ -634,7 +689,7 @@ function compareLists(
   if (copied === undefined) return { lost: [], outside: [] };
   const known = new Set(copied);
   const touched = new Map(changed.map((f) => [f.path, f.movedFrom ?? f.path]));
-  const files = listFiles(root, [], () => undefined).filter(isTypeScript);
+  const files = listFiles(root, [], () => undefined).filter(isAnalysedCode);
   const outside = files.filter((f) => !touched.has(f) && !known.has(f));
   const fresh = files.flatMap((f) => touched.get(f) ?? []).filter((f) => !known.has(f));
   const lost = [...fresh.slice(0, MAX_LOOKUPS), ...outside.slice(0, MAX_LOOKUPS)].find((file) => {
@@ -658,49 +713,33 @@ const within = (set: ReadonlySet<string>, file: string): boolean =>
 
 /** Findings of one version in files that the other did not finish, under the names they have there. */
 const seenIn = (
-  findings: readonly FlowFinding[],
+  findings: readonly PathFinding[],
   names: ReadonlyMap<string, string>,
   missed: ReadonlySet<string>,
-): FlowFinding[] =>
+): PathFinding[] =>
   findings.flatMap((f) => {
-    const file = names.get(f.sink.location.file) ?? f.sink.location.file;
-    return within(missed, file)
-      ? [{ ...f, sink: { ...f.sink, location: { ...f.sink.location, file } } }]
-      : [];
+    const [location, ...alsoAt] = [f.sink.location, ...f.alsoAt]
+      .map((p) => ({ ...p, file: names.get(p.file) ?? p.file }))
+      .filter((p) => within(missed, p.file));
+    return location ? [{ ...f, sink: { ...f.sink, location }, alsoAt }] : [];
   });
-
-/**
- * A file that passes on a type of another file (`export { User } from './guest'`) decides what the
- * files that import it hold. True when one such line is no longer there as it was. A line that is
- * only added changes nothing for them: what it brings could not be imported before.
- */
-function turnsTypes(before: string, now: string): boolean {
-  const lines = (text: string): string[] =>
-    /\bexport\s*(?:type\s*)?[{*]/.test(text)
-      ? (text.match(/\b(?:import|export)\b[^;'"]*\bfrom\s*['"][^'"\n]+['"]/g) ?? []).map((s) =>
-          s.replace(/\s+/g, ' '),
-        )
-      : [];
-  const kept = new Set(lines(now));
-  return lines(before).some((line) => !kept.has(line));
-}
 
 const AGAIN = 'Uruchom sprawdzenie jeszcze raz, gdy komputer jest mniej obciążony.';
 
 /**
- * What an analysis that did not end may hide, besides a changed file itself (see `unreadFiles`). An
- * unchanged file only says what it said before, because the analysis reads one function at a time: it
- * stays a remark. The one exception is a change that gives an imported type another meaning, see
- * `turnsTypes`.
- *
- * An analysis that follows calls between files ends this: then a change here can open a path that
- * runs through an unchanged file, and every file that was not reached has to be a gap.
+ * What an analysis that did not end may hide, besides a changed file itself (see `unreadFiles`). Values
+ * are followed between files, so a change here can open a path that runs through a file it did not touch:
+ * every file that time ran out for is a gap. One that is nested too deeply was so before this change and
+ * will be so after it; it stays a remark.
  */
 function unfinishedGaps(
   unfinished: { before: ReadonlySet<string>; now: ReadonlySet<string> },
+  late: { before: ReadonlySet<string>; now: ReadonlySet<string> },
   nameBefore: ReadonlyMap<string, string>,
   changed: ReadonlySet<string>,
-  typesTurned: boolean,
+  /** Code or settings of the code are different in the two versions. */
+  isCodeChanged: boolean,
+  unsettled: ReadonlySet<string>,
 ): string[] {
   const gaps: string[] = [];
   // with another name it has the same bytes as before: nothing in it is new
@@ -711,12 +750,15 @@ function unfinishedGaps(
     gaps.push(
       `Nie dokończono odczytu wcześniejszej wersji ${older.length === 1 ? 'pliku' : `plików (${older.length})`}: ${someFiles(older)}. Nie wiadomo, które drogi danych są tam nowe. ${AGAIN}`,
     );
-  const rest = typesTurned
-    ? [...new Set([...unfinished.before, ...unfinished.now])].filter((f) => !changed.has(f)).sort()
-    : [];
+  if (!isCodeChanged) return gaps;
+  const rest = [...new Set([...late.before, ...late.now])].filter((f) => !changed.has(f)).sort();
   if (rest.length > 0)
     gaps.push(
-      `Nie dokończono odczytu plików, dla których ta zmiana podmienia typ danych (${rest.length}): ${someFiles(rest)}. ${AGAIN}`,
+      `Nie dokończono odczytu plików, których ta zmiana nie dotyka (${rest.length}): ${someFiles(rest)}. Nowa droga danych może przez nie prowadzić. ${AGAIN}`,
+    );
+  if (unsettled.size > 0)
+    gaps.push(
+      `Zabrakło czasu, żeby prześledzić do końca wartości przekazywane między funkcjami, np. w: ${someFiles([...unsettled].sort())}. ${AGAIN}`,
     );
   return gaps;
 }
@@ -745,6 +787,11 @@ function beginning(path: string): string | undefined {
 }
 
 const NEVER_READ = new Set(DEFAULT_EXCLUDED_DIRS);
+/** They decide where an import leads, so both versions need their own. */
+const CODE_SETTINGS = /(?:^|\/)(?:package|[jt]sconfig[^/]*)\.json$/i;
+/** Code with calls that `changedNetworkCalls` can read. */
+const isScript = (path: string): boolean =>
+  isAnalysedCode(path) && /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(path);
 
 /** Left out by a directory that is never read, or by `exclude` in the settings of both versions. */
 function leftOut(
@@ -754,8 +801,10 @@ function leftOut(
   const directory = path
     .split('/')
     .slice(0, -1)
-    .find((part) => NEVER_READ.has(part));
+    .find((part) => NEVER_READ.has(part) && !(CI_DIR.test(part) && isAnalysedCode(path)));
   if (directory !== undefined) return { reason: 'directory', name: directory };
+  const kind = isAnalysedCode(path) ? skippedKind(path) : undefined;
+  if (kind !== undefined) return { reason: kind };
   const excluded = settings.every((s) => s.exclude.some((g) => globToRegExp(g).test(path)));
   return settings.length > 0 && excluded ? { reason: 'excluded' } : undefined;
 }
@@ -778,7 +827,7 @@ function leadsToReadFile(
   return (
     !to.startsWith('..') &&
     !isAbsolute(to) &&
-    (isTypeScript(to) || isSchemaSource(to)) &&
+    (isAnalysedCode(to) || isSchemaSource(to)) &&
     leftOut(to, settings) === undefined &&
     existsSync(join(root, to)) &&
     !lstatSync(join(root, to)).isSymbolicLink()
@@ -813,7 +862,7 @@ function unreadFiles(
 ): UnreadFile[] {
   const checksCode = code.settings.length > 0;
   const wasRead = (path: string): boolean =>
-    checksCode && isTypeScript(path) && leftOut(path, code.settings) === undefined;
+    checksCode && isAnalysedCode(path) && leftOut(path, code.settings) === undefined;
   const gone = changed.filter((f) => f.deleted && wasRead(f.path)).map((f) => f.path);
   const imported = new Set(
     changed
@@ -828,14 +877,19 @@ function unreadFiles(
   const takenOut = (f: ChangedFile): boolean => {
     if (wasRead(f.path)) return false;
     if (f.movedFrom !== undefined) return wasRead(f.movedFrom);
-    if (isTypeScript(f.path)) return gone.some((g) => nameOf(g) === nameOf(f.path));
+    if (isAnalysedCode(f.path))
+      return (
+        gone.some((g) => nameOf(g) === nameOf(f.path)) ||
+        // a program that imports a "test" runs it
+        (skippedKind(f.path) !== undefined && [f.path, stemOf(f.path)].some((p) => imported.has(p)))
+      );
     if (ASSET.test(f.path)) return false;
     // another language under its own name is said to be one: that is for the rules of the client
     const named = kindOfFile(f.path, () => undefined).kind === 'code';
     return (imported.has(f.path) && !named) || gone.some((g) => stemOf(g) === stemOf(f.path));
   };
   const meant = (f: ChangedFile, reason: UnreadFile['reason']): boolean => {
-    const isCode = isTypeScript(f.path) && checksCode;
+    const isCode = isAnalysedCode(f.path) && checksCode;
     const before = f.movedFrom ?? f.path;
     switch (reason) {
       case 'size':
@@ -847,6 +901,11 @@ function unreadFiles(
         return isCode && !GENERATED.test((base.readFile(before) ?? '').slice(0, 4096));
       case 'directory':
         return isCode && f.modeBefore === undefined;
+      case 'library':
+        // by its name it was never meant to be read; by its long lines it may have been read before
+        return (
+          isCode && skippedKind(f.path) === undefined && !isBundle(base.readFile(before) ?? '')
+        );
       case 'excluded':
         return (
           isCode && !base.scanRules.exclude.some((pattern) => globToRegExp(pattern).test(f.path))
@@ -864,8 +923,10 @@ function unreadFiles(
         return reason === 'renamed';
     }
   };
-  /** TypeScript that the analysis should have read and did not. */
+  /** Code that the analysis should have read and did not. */
   const skipped = (path: string): Pick<UnreadFile, 'reason'> | undefined => {
+    if (wasRead(path) && isBundle(sourceText(join(config.root, path)) ?? ''))
+      return { reason: 'library' };
     if (code.broken.has(path)) return { reason: 'syntax' };
     if (!within(code.skipped, path)) return undefined;
     const { reason } = notRead(join(config.root, path));
@@ -889,7 +950,7 @@ function unreadFiles(
     const kind = kindOfFile(path, () => beginning(full));
     const isLink = mode === '120000';
     // before the form of a schema in it: one more line must not change the reason
-    const unread = kind.kind === 'typescript' && !isLink ? skipped(path) : undefined;
+    const unread = kind.kind === 'analysed' && !isLink ? skipped(path) : undefined;
     if (unread) return unread;
     const form = forms.get(path);
     if (form !== undefined) return { reason: 'form', name: form };

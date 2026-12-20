@@ -493,13 +493,31 @@ describe('transfersFromPaths (format version 2)', () => {
     ).toMatchObject({ decision: 'review' });
   });
 
+  it('a question that a change turns into a followed path is new, and not the other way round', () => {
+    const doubt = transfersFromPaths([{ ...openai, certainty: 'needs_review' }], scope);
+    const sure = transfersFromPaths([openai], scope);
+    const became = compare({ transfers: doubt, rules: rules(NO_AI) }, { transfers: sure });
+    expect(brief(became)).toEqual(['block new-ai-transfer users.telefon']);
+    for (const [before, now] of [
+      [sure, doubt],
+      [sure, sure],
+      [doubt, doubt],
+    ] as const)
+      expect(
+        brief(compare({ transfers: [...before], rules: rules(NO_AI) }, { transfers: [...now] })),
+      ).toEqual([]);
+  });
+
   describe('a field that several tables have', () => {
     const ban = (...fields: string[]) =>
       rules(
         `prohibitions:\n  - id: bez-ai\n    fields: [${fields.join(', ')}]\n    sinks: [ai]\n    reason: umowa\n`,
       );
     const of = (more: Partial<PathFindingV2['source']>): Transfer[] =>
-      transfersFromPaths([{ ...openai, source: { ...openai.source, ...more } }], scope);
+      transfersFromPaths(
+        [{ ...openai, source: { ...openai.source, model: 'User', ...more } }],
+        scope,
+      );
     const both = {
       fieldIds: ['app.users.telefon', 'auth.users.telefon'],
       severalTables: true as const,
@@ -513,11 +531,15 @@ describe('transfersFromPaths (format version 2)', () => {
 
     it('a ban on one of them: nobody knows, the result is not complete and says how to settle it', () => {
       const r = compare({ rules: ban('auth.users.telefon') }, { transfers: of(both) });
-      expect(r.items).toHaveLength(1);
+      // one entry for each table, so that an exception can settle one of them
+      expect(brief(r)).toEqual([
+        'review new-ai-transfer app.users.telefon',
+        'review new-ai-transfer auth.users.telefon',
+      ]);
       expect([r.decision, r.ok, r.complete]).toEqual(['review', false, false]);
       expect(r.gaps).toEqual([
         expect.stringMatching(
-          /Zakaz dotyczy auth\.users\.telefon, a kod nie mówi.*flows\.models: users: auth\.users\./,
+          /Zakaz dotyczy auth\.users\.telefon, a kod nie mówi.*flows\.models: User: auth\.users\./,
         ),
       ]);
     });

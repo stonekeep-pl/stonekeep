@@ -3,7 +3,6 @@
  * functions and files, in TypeScript, JavaScript and PHP. Files are read as text. Nothing of the
  * project is executed, installed or sent anywhere.
  */
-import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import { classify } from '../../classifier.js';
@@ -24,7 +23,16 @@ import {
   type RawFinding,
   type Target,
 } from './engine.js';
-import { PHP_FILE } from './fix.js';
+import {
+  CI_DIR,
+  DECLARATIONS,
+  JS_FILE,
+  PHP_FILE,
+  TS_FILE,
+  isBundle,
+  skippedKind,
+} from './files.js';
+import { digest } from './ids.js';
 import { EditRules } from './rules.js';
 import { emptyProgram, type Pos } from './ir.js';
 import type { FieldRef, Taint } from './values.js';
@@ -53,12 +61,6 @@ const NAME_CONFIDENCE = 0.55;
 const STRONG_NAME = 0.7;
 const MAX_PLACES = 20;
 
-const JS_FILE = /\.(?:[cm]?js|jsx)$/i;
-const TS_FILE = /\.(?:[cm]?ts|tsx)$/i;
-const DECLARATIONS = /\.d\.(?:[^/]+\.)?[cm]?ts$/i;
-const TEST_FILE =
-  /(?:^|\/)(?:__tests__|__mocks__|tests?|spec|e2e)\/|\.(?:test|spec|cy|stories)\.[cm]?[jt]sx?$|Test\.php$/;
-const LIBRARY_FILE = /[.-]min\.[cm]?js$/i;
 /** Code that may handle data and that this analysis does not read. */
 const OTHER_CODE =
   /\.(?:py|rb|java|kt|kts|cs|go|rs|scala|swift|dart|ex|exs|vue|svelte|astro|twig|tpl|pl|lua|groovy)$/i;
@@ -74,6 +76,12 @@ export interface AnalysePathsOptions {
   overrides?: Readonly<Record<string, FieldOverride>> | undefined;
   exclude?: readonly string[] | undefined;
   timeBudgetMs?: number | undefined;
+  /** Clock of the limit, in milliseconds. Only for tests. */
+  now?: (() => number) | undefined;
+  /** Called with each file whose text was read: what is not named was not seen at all. */
+  onRead?: ((file: string) => void) | undefined;
+  /** Read and followed before the others: if the time is short, it goes to these files. */
+  first?: readonly string[] | undefined;
   /** Every field counts and not only personal ones: the check of a fix has to see what else is lost. */
   everyField?: boolean | undefined;
   /** `false`: no result is kept between passes. Only for the test that this changes nothing. */
@@ -131,10 +139,17 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       'CONFIG',
       `flows.models leads to no entity of the data map for: ${entities.unknownTypes.join(', ')}`,
     );
-  const stage = stages(options.timeBudgetMs ?? PATHS_TIME_BUDGET_MS);
+  const stage = stages(options.timeBudgetMs ?? PATHS_TIME_BUDGET_MS, options.now);
 
-  const project = readProject(root, options.exclude ?? [], options.overlay);
+  const project = readProject(root, options.exclude ?? [], options.overlay, options.onRead);
   const { coverage, gaps } = project;
+  if (options.first !== undefined) {
+    const wanted = new Set(options.first);
+    const order = (x: SourceText, y: SourceText): number =>
+      Number(wanted.has(y.file)) - Number(wanted.has(x.file));
+    project.ts.sort(order);
+    project.php.sort(order);
+  }
   if (options.noSchema === true) coverage.dataMap = 'none';
   const libraries = knownLibraries(project.php);
   if (libraries.length > 0) coverage.knownLibraries = libraries;
@@ -250,15 +265,18 @@ interface StageClock {
  * Time for the parts of the work. A part ends at a share of the whole budget and begins when it is asked
  * for, so a slow part never takes the time of the next one.
  */
-function stages(budget: number): (end: number) => StageClock {
-  const start = performance.now();
+function stages(
+  budget: number,
+  now: () => number = () => performance.now(),
+): (end: number) => StageClock {
+  const start = now();
   let ticks = 0;
   return (end) => {
-    const from = performance.now();
+    const from = now();
     const time = start + budget * end - from;
     let passed = -1;
     const isLate = (share: number): boolean => {
-      if (share > passed && performance.now() >= from + time * share) passed = share;
+      if (share > passed && now() >= from + time * share) passed = share;
       return share <= passed;
     };
     return {
@@ -313,6 +331,7 @@ function readProject(
   root: string,
   exclude: readonly string[],
   overlay?: ReadonlyMap<string, string>,
+  onRead?: (file: string) => void,
 ): ProjectFiles {
   const coverage: PathCoverage = {
     files: { ts: 0, js: 0, php: 0 },
@@ -344,7 +363,7 @@ function readProject(
   list('');
   // scripts of the CI are code of the project like any other
   const leftOut = exclude.map(globToRegExp);
-  for (const dir of skipped.filter((x) => /^\.git(?:hub|lab)$/.test(basename(x)))) list(dir);
+  for (const dir of skipped.filter((x) => CI_DIR.test(basename(x)))) list(dir);
   out.paths = out.paths.filter((f) => !leftOut.some((x) => x.test(f))).sort(compareStrings);
   for (const file of links)
     if (leadsToUnreadCode(root, file)) coverage.unread.push({ file, reason: 'link' });
@@ -363,12 +382,9 @@ function readProject(
       if (ext !== undefined) other.set(ext, (other.get(ext) ?? 0) + 1);
       continue;
     }
-    if (TEST_FILE.test(file)) {
-      skip('test_file', file);
-      continue;
-    }
-    if (LIBRARY_FILE.test(file)) {
-      skip('library_file', file);
+    const kind = skippedKind(file);
+    if (kind !== undefined) {
+      skip(`${kind}_file`, file);
       continue;
     }
     const text = overlay?.get(file) ?? readSource(root, file);
@@ -376,12 +392,12 @@ function readProject(
       coverage.unread.push({ file, reason: text.reason });
       continue;
     }
+    onRead?.(file);
     if (/^\s*(?:\/\/|\/?\*+).*@generated\b/m.test(text.slice(0, 4096))) {
       coverage.unread.push({ file, reason: 'generated' });
       continue;
     }
-    // a bundle: nobody writes lines like this
-    if (text.length > 20_000 && text.length / (text.split('\n').length || 1) > 500) {
+    if (isBundle(text)) {
       skip('library_file', file);
       continue;
     }
@@ -695,9 +711,6 @@ function fieldJudge(
 
 // -------------------------------------------------------------------- findings
 
-const digest = (parts: readonly string[]): string =>
-  createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16);
-
 const place = (p: Pos): PathLocation => ({ file: p.file, line: p.line, column: p.column });
 
 const samePlace = (a: PathLocation, b: PathLocation): boolean =>
@@ -890,6 +903,7 @@ function toFinding(
       organization: scope.organization,
       project: scope.project,
       entity: field.entity,
+      ...(field.model !== undefined ? { model: field.model } : {}),
       field: field.field,
       fieldIds: means.ids,
       ...(means.tables > 1 ? { severalTables: true as const } : {}),

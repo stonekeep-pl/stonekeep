@@ -158,6 +158,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       origin: raw.origin,
       fieldId: raw.fieldId,
       maybe: raw.maybe,
+      model: raw.model,
       category: raw.category,
       sink: raw.sink,
       ai: raw.ai,
@@ -347,10 +348,19 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         });
     }
   }
+  /**
+   * Did the earlier version have this path? A question is none: when a change makes a followed path of
+   * it, the change has brought that path.
+   */
+  const isSure = (t: Transfer): boolean => t.places.some((p) => p.certain);
+  const hadIt = (b: Transfer, t: Transfer): boolean => isSure(b) || !isSure(t);
   const agreed = (t: Transfer): boolean =>
     t.recipient !== undefined &&
     [...before.values()].some(
-      (b) => b.fieldId === t.fieldId && recipientKey(b.recipient) === recipientKey(t.recipient),
+      (b) =>
+        b.fieldId === t.fieldId &&
+        recipientKey(b.recipient) === recipientKey(t.recipient) &&
+        hadIt(b, t),
     );
   const about = (t: Transfer): Omit<Raw, 'kind'> => {
     const place = weakest(t);
@@ -358,6 +368,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       origin: t.origin,
       fieldId: t.fieldId,
       maybe: t.maybe,
+      model: t.model,
       category: t.category ?? fieldsNow.get(t.fieldId)?.category,
       sink: t.sink,
       recipient: t.recipient,
@@ -379,7 +390,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   /** The same new recipient, declared and found in the code: one question, at the place in the code. */
   const fresh = new Map<string, Raw>();
   for (const t of [...now.values()].sort((a, b) => order(a) - order(b))) {
-    const was = before.get(t.id);
+    const earlier = before.get(t.id);
+    const was = earlier && hadIt(earlier, t) ? earlier : undefined;
     const place = weakest(t);
     if (!was) {
       const key = JSON.stringify([
@@ -620,9 +632,9 @@ function unsettledGaps(items: readonly ChangeItem[]): string[] {
     const [first] = open;
     if (first === undefined) continue;
     const where = i.location ? ` (${i.location.file}:${i.location.line})` : '';
-    const [entity = ''] = i.fieldId.split('.');
+    const type = i.model ?? i.fieldId.split('.').slice(-2)[0] ?? '';
     out.add(
-      `Nie wiadomo, czy ta zmiana łamie zakaz. Zakaz dotyczy ${open.join(', ')}, a kod nie mówi, czy to ta tabela${where}. Wskaż tabelę w flows.models: ${entity}: ${first.slice(0, first.lastIndexOf('.'))}.`,
+      `Nie wiadomo, czy ta zmiana łamie zakaz. Zakaz dotyczy ${open.join(', ')}, a kod nie mówi, czy to ta tabela${where}. Wskaż tabelę w flows.models: ${type}: ${first.slice(0, first.lastIndexOf('.'))}.`,
     );
   }
   return [...out];

@@ -1092,7 +1092,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
       case 'migracja':
       case 'migrate-map': {
         const { runMigrateCommand } = await import('./migrate-command.js');
-        return runMigrateCommand(
+        return await runMigrateCommand(
           path,
           {
             config: values.config,
