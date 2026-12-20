@@ -47,7 +47,7 @@ describe('stonekeep scan', () => {
 
   it('writes stonekeep-datamap.json with field, location, category and confidence', async () => {
     const dir = copyFixture('prisma-app');
-    const { code, stdout } = await run(['scan', dir]);
+    const { code, stdout } = await run(['scan', dir, '--lang', 'en']);
     expect(code).toBe(EXIT_OK);
     expect(stdout).toContain('User.email');
     expect(stdout).toMatch(/does not guarantee legal compliance/);
@@ -69,7 +69,7 @@ describe('stonekeep scan', () => {
 
   it('--dry-run writes nothing', async () => {
     const dir = copyFixture('prisma-app');
-    const { code, stdout } = await run(['scan', dir, '--dry-run']);
+    const { code, stdout } = await run(['scan', dir, '--dry-run', '--lang', 'en']);
     expect(code).toBe(EXIT_OK);
     expect(stdout).toContain('Dry run');
     expect(existsSync(join(dir, 'stonekeep-datamap.json'))).toBe(false);
@@ -100,7 +100,7 @@ describe('stonekeep check', () => {
       join(dir, 'migrations', '011_add_passport.sql'),
       'ALTER TABLE users ADD COLUMN passport_number VARCHAR(20);\n',
     );
-    const { code, stdout } = await run(['check', dir]);
+    const { code, stdout } = await run(['check', dir, '--lang', 'en']);
     expect(code).toBe(EXIT_UNMAPPED);
     expect(stdout).toContain('FAIL');
     expect(stdout).toContain('users.passport_number');
@@ -295,7 +295,7 @@ describe('stonekeep check: incomplete scans', () => {
       'CREATE TABLE half (\n  email text,\n',
     );
 
-    const failed = await run(['check', dir, '--format', 'text']);
+    const failed = await run(['check', dir, '--format', 'text', '--lang', 'en']);
     expect(failed.code).toBe(EXIT_UNMAPPED);
     expect(failed.stdout).toContain('FAIL  1 schema source could not be read');
     expect(failed.stdout).toContain('011_broken.sql');
@@ -309,7 +309,15 @@ describe('stonekeep check: incomplete scans', () => {
     const github = await run(['check', dir, '--format', 'github']);
     expect(github.stdout).toContain('::error title=Stonekeep::');
 
-    const allowed = await run(['check', dir, '--allow-incomplete', '--format', 'text']);
+    const allowed = await run([
+      'check',
+      dir,
+      '--allow-incomplete',
+      '--format',
+      'text',
+      '--lang',
+      'en',
+    ]);
     expect(allowed.code).toBe(EXIT_OK);
     expect(allowed.stdout).toContain('WARN  1 schema source could not be read');
   });

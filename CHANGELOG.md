@@ -27,6 +27,10 @@
   person who ordered, by the names of the keys too. `pr` and `wydanie` name such columns that are new in one line.
 - **A column is new in `pr` and `wydanie` when its table did not have it.** The name used to count as old when the same word
   stood anywhere in that file, and a new column in a table that nobody has assessed was not named at all.
+- **`scan` and `check` speak Polish** unless the project says `"language": "en"` in `stonekeep.config.json` or the command has
+  `--lang en`. JSON and SARIF stay as they were. What the scanner says about a single broken file is still English.
+- **One meaning has one name in `przejrzystosc` and `wydanie`:** `--role`, `--reason`, `--due`, `--date`, `--datamap`, `--out`
+  and `--release` (the name of the new version). The old names work.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.
 - **The name of the project in a report** comes from the settings, from `package.json` and only then from the folder. One

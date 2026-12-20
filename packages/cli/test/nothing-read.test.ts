@@ -55,8 +55,8 @@ describe.each(Object.entries(PROJECTS))('%s', (_name, files) => {
     const dir = project(files);
     const r = await run(['scan', dir]);
     expect(r.code).toBe(EXIT_ERROR);
-    expect(r.stderr).toContain('No schema was read');
-    expect(r.stderr).toContain('Prisma');
+    expect(r.stderr).toContain('Nie odczytano żadnego schematu');
+    expect(r.stderr).toContain('Prism');
     expect(r.stderr).toContain('pg_dump --schema-only');
     expect(existsSync(join(dir, MAP))).toBe(false);
     const json = await run(['scan', dir, '--json']);
@@ -75,7 +75,9 @@ describe.each(Object.entries(PROJECTS))('%s', (_name, files) => {
     for (const format of ['text', 'github']) {
       const r = await run(['check', dir, '--format', format]);
       expect(r.code).toBe(EXIT_ERROR);
-      expect(r.stdout + r.stderr).toContain(map === undefined ? 'stonekeep' : 'No schema was read');
+      expect(r.stdout + r.stderr).toContain(
+        map === undefined ? 'stonekeep' : 'Nie odczytano żadnego schematu',
+      );
       expect(r.stdout).not.toMatch(/^OK/m);
     }
   });
@@ -144,7 +146,7 @@ it('the only schema file cannot be parsed: the reason is that file, and it is no
     const r = await run(['check', dir, ...more]);
     expect(r.code).toBe(EXIT_ERROR);
     expect(r.stdout).toContain('schema.prisma');
-    expect(r.stdout + r.stderr).not.toContain('No schema was read');
+    expect(r.stdout + r.stderr).not.toMatch(/No schema was read|Nie odczytano żadnego schematu/);
   }
 });
 

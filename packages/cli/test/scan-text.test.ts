@@ -110,8 +110,8 @@ describe('scan', () => {
     expect((await run('scan', '--lang', 'pl')).out).not.toContain('czujniki');
   });
 
-  it('says the same in English by default', async () => {
-    const { out } = await run('scan');
+  it('says the same in English when asked', async () => {
+    const { out } = await run('scan', '--lang', 'en');
     expect(out).toContain('its name says "pesel"');
     expect(out).toContain('Probable: 2.');
     expect(out).toContain('Confirmed by a person: 1');
