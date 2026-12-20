@@ -139,7 +139,7 @@ describe('stonekeep check', () => {
     const dir = copyFixture('prisma-app');
     const { code, stderr } = await run(['check', dir]);
     expect(code).toBe(EXIT_ERROR);
-    expect(stderr).toMatch(/Datamap not found/);
+    expect(stderr).toMatch(/Nie ma mapy danych/);
   });
 
   it('exits 2 on bad usage', async () => {
