@@ -36,7 +36,12 @@ export const MUTATIONS = [
     'compared before COMMIT',
   ],
   ['mysql.ts', "no(table, 'no_transactions');", '{ /* off */ }', 'a table without transactions'],
-  ['mysql.ts', "no(table, 'trigger_writes');", '{ /* off */ }', 'a trigger that writes'],
+  [
+    'mysql.ts',
+    '        if (!accepted.has(way) || !isSeen(',
+    '        if (false && !isSeen(',
+    'a way out is found before the start',
+  ],
   ['mysql.ts', "no(table, 'no_row_key');", '{ /* off */ }', 'rows of a table without any key'],
   ['mysql.ts', "no(table, 'versioned');", '{ /* off */ }', 'keeps its deleted rows', 'mariadb'],
   ['mysql.ts', "no(person, 'platform');", '{ /* off */ }', 'the database of'],
@@ -87,8 +92,8 @@ export const MUTATIONS = [
   ['mysql.ts', "['SELECT', 'TRIGGER'].every(", "['SELECT'].every(", 'no TRIGGER'],
   [
     'mysql-catalog.ts',
-    "return createHash('sha256').update(JSON.stringify(parts)).digest('hex');",
-    "return 'always the same';",
+    "parts.push(await codeMark(client));\n  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');",
+    "return 'always the same' + String(parts.length);",
     'whatever query the change comes before',
   ],
   [
@@ -130,5 +135,26 @@ export const MUTATIONS = [
     "await client.query('SET NAMES utf8mb4');",
     '',
     'init_connect with another character set',
+  ],
+  [
+    'mysql-triggers.ts',
+    '      const view = world.views.get(key);',
+    '      const view = undefined as Code | undefined;',
+    'a view that calls a writing function',
+  ],
+  [
+    'mysql-triggers.ts',
+    'SPACE_MATTERS.has(word) &&',
+    'false &&',
+    'behind which this server runs a stored function',
+  ],
+  ['mysql-triggers.ts', ' dumpfile ', ' ', 'INTO DUMPFILE'],
+  ['mysql-triggers.ts', ' outfile ', ' ', 'INTO OUTFILE'],
+  ['mysql-catalog.ts', 'LAST_ALTERED AS a', '1 AS a', 'a function that was changed between'],
+  [
+    'mysql.ts',
+    'const strange = grown.filter((g) => !accepts(g.table));',
+    'const strange: typeof grown = [];',
+    'an audit row into InnoDB',
   ],
 ];

@@ -32,7 +32,7 @@ Osobne konto do bazy, z prawami tylko do jednej bazy:
 
 ```sql
 CREATE USER 'stonekeep'@'127.0.0.1' IDENTIFIED BY '…';
-GRANT SELECT, TRIGGER ON `sklep`.* TO 'stonekeep'@'127.0.0.1';         -- podgląd i kopia
+GRANT SELECT, SHOW VIEW, TRIGGER ON `sklep`.* TO 'stonekeep'@'127.0.0.1';         -- podgląd i kopia
 GRANT UPDATE, DELETE ON `sklep`.* TO 'stonekeep'@'127.0.0.1';          -- dopiero dla --apply
 GRANT PROCESS ON *.* TO 'stonekeep'@'127.0.0.1';                       -- dopiero dla --apply
 ```

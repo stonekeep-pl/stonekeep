@@ -23,6 +23,7 @@ import {
   schemaMarkMysql,
 } from './mysql-catalog.js';
 import { render } from './mysql-sql.js';
+import { effectsOf, isSeen, keyOf, readWorld } from './mysql-triggers.js';
 import { PostgresConnector, type PostgresConnectorOptions, type Types } from './postgres.js';
 import { EngineStop, subjectNotUnique, type Surroundings } from './scope.js';
 import { peopleSql, shopConfig, shopOf, type ShopConfig, type ShopPerson } from './shop-config.js';
@@ -387,9 +388,48 @@ export class MysqlConnector extends PostgresConnector {
   protected override schemaMark(client: pg.Client): Promise<string> {
     return schemaMarkMysql(client, this.config.connection.schema);
   }
-  /** A trigger that writes or calls anything is refused as a whole: see `gate`. */
-  protected override unseen(): Promise<ScopeFinding[]> {
-    return Promise.resolve([]);
+  /** Tables that triggers of this run add rows to, with their size before: see `watch`. */
+  private readonly growing = new Map<string, { at: string; before: number }>();
+
+  protected override async unseen(
+    client: pg.Client,
+    firing: readonly ScopeFinding[],
+    around: Surroundings,
+    accepted: ReadonlySet<string>,
+  ): Promise<ScopeFinding[]> {
+    this.growing.clear();
+    if (firing.length === 0) return [];
+    const world = await readWorld(client);
+    const found = new Map<string, ScopeFinding>();
+    const names = new Map(
+      [...around.relations].map(([name, rel]) => [keyOf(rel.schema, rel.name), { name, rel }]),
+    );
+    for (const { table, trigger = '' } of firing) {
+      const rel = around.relations.get(table);
+      const code = world.triggers
+        .get(keyOf(rel?.schema ?? '', rel?.name ?? ''))
+        ?.find((t) => t.name === trigger);
+      const { ways, writes } = code ? effectsOf(code, world) : { ways: [trigger], writes: [] };
+      for (const way of ways)
+        if (!accepted.has(way) || !isSeen(way, rel?.schema ?? '', world))
+          found.set(`${table} ${way}`, {
+            table,
+            cause: 'unseen_function',
+            function: way,
+            rows: null,
+          });
+      for (const key of writes) {
+        const there = names.get(key);
+        if (there)
+          this.growing.set(there.name, { at: qt(there.rel.schema, there.rel.name), before: 0 });
+      }
+    }
+    return [...found.values()];
+  }
+  private async sizeOf(client: pg.Client, at: string): Promise<number> {
+    return Number(
+      (await client.query<{ n: string }>(`SELECT count(*) AS n FROM ${at}`)).rows[0]?.n,
+    );
   }
 
   /** A connector config for this shop, made from the tables that are really there. */
@@ -533,10 +573,6 @@ export class MysqlConnector extends PostgresConnector {
       if (kind?.kind !== 'BASE TABLE') no(table, 'versioned');
       if (identities?.get(table)?.types[0] === 'digest') no(table, 'no_row_key');
     }
-    const writers = around.triggers.filter(
-      (t) => t.writes === true && changing.has(t.table) && (t.onDelete || t.onUpdate),
-    );
-    for (const table of new Set(writers.map((t) => t.table))) no(table, 'trigger_writes');
     return out;
   }
 
@@ -579,6 +615,7 @@ export class MysqlConnector extends PostgresConnector {
 
   protected override async countsChanges(client: pg.Client): Promise<void> {
     await this.changedRows(client);
+    for (const t of this.growing.values()) t.before = await this.sizeOf(client, t.at);
   }
 
   /**
@@ -608,12 +645,32 @@ export class MysqlConnector extends PostgresConnector {
   }
 
   protected override watch(client: pg.Client): ReturnType<PostgresConnector['watch']> {
-    return Promise.resolve(async ({ done, effects }) => {
+    return Promise.resolve(async ({ done, effects }, accepts) => {
       const own = this.session?.changed ?? NaN;
       const cascades = [...effects.values()];
       const expected = own + cascades.reduce<number>((n, x) => n + (x ?? 0), 0);
       const found = await this.changedRows(client);
       if (found === expected && !cascades.includes(null)) return [];
+      // Rows that a trigger added, table by table. They have to explain the difference to the last row.
+      const grown: { table: string; rows: number }[] = [];
+      for (const [table, { at, before }] of this.growing) {
+        const rows = (await this.sizeOf(client, at)) - before + (done.get(table)?.deleted ?? 0);
+        if (rows !== 0) grown.push({ table, rows });
+      }
+      const explained =
+        !cascades.includes(null) &&
+        grown.length > 0 &&
+        grown.every((g) => g.rows > 0) &&
+        grown.reduce((n, g) => n + g.rows, 0) === found - expected;
+      const strange = grown.filter((g) => !accepts(g.table));
+      if (explained && strange.length === 0)
+        return grown.map((g) => ({ ...g, cause: 'trigger_table' as const }));
+      if (explained)
+        throw new EngineStop(
+          'unplanned_change',
+          `The deletion also added rows outside the plan, through a trigger: ${strange.map((g) => `${g.table} (${g.rows})`).join(', ')}. Everything was rolled back.`,
+          strange.map((g) => ({ ...g, cause: 'unplanned_change' })),
+        );
       const tables = [...done].filter(([, d]) => d.deleted + d.updated > 0).map(([t]) => t);
       throw new EngineStop(
         'unplanned_change',

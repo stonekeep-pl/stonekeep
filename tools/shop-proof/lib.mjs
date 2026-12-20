@@ -1,7 +1,7 @@
 /** What both proofs need: a throw-away database and folder, PHP, and a list of checks. */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -66,7 +66,9 @@ export function throwAway(name, needs, scripts) {
         : []),
       ...['opcache.enable_cli=1', `opcache.file_cache="${slash(join(dir, 'cache'))}"`],
       ...['memory_limit=512M', 'max_input_vars=20000', 'date.timezone=Europe/Warsaw'],
-      ...['display_errors=stderr', 'log_errors=0', 'zend.exception_ignore_args=1'],
+      // PrestaShop switches the display of errors off, so the log is the only place that names one.
+      ...['display_errors=stderr', 'log_errors=1', 'zend.exception_ignore_args=1'],
+      `error_log="${slash(join(dir, 'php.log'))}"`,
       'disable_functions=mail,fsockopen,pfsockopen',
     ].join('\n'),
   );
@@ -84,8 +86,16 @@ export function throwAway(name, needs, scripts) {
       ...{ env, input, cwd, encoding: 'utf8', maxBuffer: 50_000_000 },
     });
     // PrestaShop can end with an error after it said that it is installed.
-    if (r.status !== 0 && !(done && r.stdout.includes(done)))
-      throw new Error(`${script}: ${(r.stderr + r.stdout).replace(/<[^>]*>/g, '').slice(0, 900)}`);
+    if (r.status !== 0 && !(done && r.stdout.includes(done))) {
+      const log = join(dir, 'php.log');
+      const said = `${r.stderr}${r.stdout} ${existsSync(log) ? readFileSync(log, 'utf8').slice(-700) : ''}`;
+      const text = said
+        .replace(/<(?:style|script)[\s\S]*?<\/(?:style|script)>|<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ');
+      throw new Error(
+        `${script}, exit ${r.status ?? r.signal}: ${(text.trim() || said).slice(0, 900)}`,
+      );
+    }
     return r.stdout.trim();
   };
   const list = { passed: 0, failed: 0 };

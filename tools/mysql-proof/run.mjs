@@ -31,7 +31,7 @@ const GROUPS = {
   // written for these servers
   own: {
     files: [
-      ...['mysql', 'mysql-cloud', 'mysql-schema-change', 'own-values'].map(
+      ...['mysql', 'mysql-cloud', 'mysql-schema-change', 'mysql-triggers', 'own-values'].map(
         (name) => `${core}${name}.int.test.ts`,
       ),
       'packages/connectors/test/mysql-finish.int.test.ts',

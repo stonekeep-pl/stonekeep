@@ -89,7 +89,7 @@ export async function run<T = Record<string, unknown>>(
 
 let counter = 0;
 /** What the documentation asks for, no more. */
-export const RIGHTS = 'SELECT, UPDATE, DELETE, TRIGGER';
+export const RIGHTS = 'SELECT, SHOW VIEW, UPDATE, DELETE, TRIGGER';
 
 export interface Place {
   /** The login of the engine. */

@@ -350,45 +350,28 @@ export async function schemaMarkMysql(client: pg.Client, schema: string): Promis
     "/* schema mark */ SELECT TABLE_NAME AS t, CREATE_TIME AS at FROM information_schema.TABLES WHERE TABLE_SCHEMA = $1 AND TABLE_TYPE <> 'VIEW' ORDER BY TABLE_NAME",
     'SELECT TABLE_NAME AS t, COLUMN_NAME AS c, COLUMN_TYPE AS y, IS_NULLABLE AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = $1 ORDER BY TABLE_NAME, ORDINAL_POSITION',
     'SELECT TABLE_NAME AS t, CONSTRAINT_NAME AS k, REFERENCED_TABLE_NAME AS r, DELETE_RULE AS d FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = $1 ORDER BY TABLE_NAME, CONSTRAINT_NAME',
-    'SELECT EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS g, CREATED AS at, ACTION_TIMING AS w, EVENT_MANIPULATION AS e FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = $1 ORDER BY TRIGGER_NAME',
+    'SELECT EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS g, CREATED AS at, ACTION_TIMING AS w, EVENT_MANIPULATION AS e, ACTION_STATEMENT AS b, SQL_MODE AS m FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = $1 ORDER BY TRIGGER_NAME',
   ])
     parts.push((await client.query(text, [schema])).rows);
+  parts.push(await codeMark(client));
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 
-/** Functions that only calculate. A trigger with any other call may write somewhere. */
-const HARMLESS = new Set(
-  (
-    'abs ascii cast ceil ceiling char char_length character_length coalesce concat concat_ws convert curdate current_date ' +
-    'current_timestamp curtime date date_add date_format date_sub datediff day elseif exists find_in_set floor format from_unixtime ' +
-    'greatest hex if ifnull in insert instr interval isnull json_array json_contains json_extract json_object json_unquote ' +
-    'json_valid last_day lcase least left length localtime localtimestamp locate lower lpad ltrim md5 mid mod month now nullif ' +
-    'octet_length position rand regexp_replace repeat replace reverse right round rpad rtrim sha sha1 sha2 sign soundex space ' +
-    'str_to_date strcmp substr substring substring_index sysdate time timestamp timestampdiff trim truncate ucase ' +
-    'unix_timestamp upper utc_timestamp uuid values varchar when and or not then else while until return decimal year'
-  ).split(' '),
-);
-
 /**
- * Can this trigger change anything but the row it fires for? A trigger may write into a table without
- * transactions, where nothing can be taken back, so this is asked before the first change.
+ * A mark of every view and routine this login sees: the text, and for a routine whose text it may not read
+ * the moment of its last change.
  */
-export function triggerWrites(body: string): boolean {
-  // Code inside a comment that only some versions run, and a quoted name of a function.
-  if (/\/\*M?!|"\s*\(/.test(body)) return true;
-  const comment = String.raw`|/\*[\s\S]*?\*/|--[ \t][^\n]*|#[^\n]*`;
-  // Where a text ends depends on the sql_mode of the trigger, so both readings have to be harmless.
-  return [
-    String.raw`'(?:[^'\\]|''|\\[\s\S])*'|"(?:[^"\\]|""|\\[\s\S])*"`,
-    `'(?:[^']|'')*'|"(?:[^"]|"")*"`,
-  ].some((text) => writes(body.replace(new RegExp(text + comment, 'g'), " '' ")));
-}
-function writes(code: string): boolean {
-  if (/\b(?:update|delete|call|load|handler|do|execute|get_lock)\b/i.test(code)) return true;
-  if (/\b(?:insert|replace|truncate)\b(?!\s*\()/i.test(code)) return true;
-  return [...code.matchAll(/([\w$`.]+)\s*\(/g)].some(
-    ([, name = '']) => !HARMLESS.has(name.toLowerCase()) && !/^\d/.test(name),
-  );
+async function codeMark(client: pg.Client): Promise<string> {
+  const parts: unknown[] = [];
+  for (const text of [
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS n, VIEW_DEFINITION AS b, SECURITY_TYPE AS y FROM information_schema.VIEWS
+      WHERE ${ofUsers('TABLE_SCHEMA')} ORDER BY TABLE_SCHEMA, TABLE_NAME`,
+    `SELECT ROUTINE_SCHEMA AS s, ROUTINE_NAME AS n, ROUTINE_TYPE AS y, ROUTINE_DEFINITION AS b, SQL_MODE AS m,
+            CREATED AS c, LAST_ALTERED AS a
+       FROM information_schema.ROUTINES WHERE ${ofUsers('ROUTINE_SCHEMA')} ORDER BY ROUTINE_SCHEMA, ROUTINE_TYPE, ROUTINE_NAME`,
+  ])
+    parts.push((await client.query(text)).rows);
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 
 /** Every database this login sees, like every schema of PostgreSQL. */
@@ -412,9 +395,10 @@ export async function readSurroundingsMysql(
       required: [...(old?.required ?? []), ...(r.nullable === 'NO' ? [r.c] : [])],
     });
   }
-  const triggers = await client.query<Record<'s' | 't' | 'n' | 'e' | 'w' | 'b', string>>(
+  const texts = await codeMark(client);
+  const triggers = await client.query<Record<'s' | 't' | 'n' | 'e' | 'w' | 'b' | 'm', string>>(
     `SELECT EVENT_OBJECT_SCHEMA AS s, EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS n, EVENT_MANIPULATION AS e,
-            ACTION_TIMING AS w, ACTION_STATEMENT AS b
+            ACTION_TIMING AS w, ACTION_STATEMENT AS b, SQL_MODE AS m
        FROM information_schema.TRIGGERS WHERE ${ofUsers('EVENT_OBJECT_SCHEMA')}
       ORDER BY EVENT_OBJECT_SCHEMA, EVENT_OBJECT_TABLE, TRIGGER_NAME`,
   );
@@ -426,15 +410,15 @@ export async function readSurroundingsMysql(
       ...{ columns: k.columns, refColumns: k.refColumns },
       ...{ onDelete: k.onDelete, onUpdate: k.onUpdate },
     })),
-    triggers: triggers.rows.map(({ s, t, n, e, w, b }) => ({
+    triggers: triggers.rows.map(({ s, t, n, e, w, b, m }) => ({
       table: key(s, t),
       name: n,
       onDelete: e === 'DELETE',
       onUpdate: e === 'UPDATE',
+      // With the views and functions it can reach: the plan of a person is one about them too.
       definition: createHash('sha256')
-        .update(JSON.stringify([e, w, b]))
+        .update(JSON.stringify([e, w, b, m, texts]))
         .digest('hex'),
-      ...(triggerWrites(b) ? { writes: true as const } : {}),
     })),
     materialized: [],
   };

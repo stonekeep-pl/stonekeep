@@ -41,7 +41,7 @@ try {
       [
         ...[vitest, 'run', '--maxWorkers=1', '--config', 'tools/mysql-proof/guard.config.mjs'],
         ...['--reporter=json', `--outputFile=${report}`, '-t', filter],
-        ...['mysql', 'mysql-cloud', 'mysql-schema-change', 'own-values'].map(
+        ...['mysql', 'mysql-cloud', 'mysql-schema-change', 'mysql-triggers', 'own-values'].map(
           (name) => `packages/core/test/integration/${name}.int.test.ts`,
         ),
       ],

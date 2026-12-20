@@ -271,7 +271,7 @@ const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   needed_outside:
     'wiersze w innym schemacie wskazują wiersze z planu kluczem, który nie może być pusty; najpierw rozstrzygnij, co z nimi',
   unseen_function:
-    'wyzwalacz wywołuje funkcję, której skutków nie widać stąd i nie da się ich cofnąć (inny serwer, pliki, duże obiekty, kod w C). Osoba odpowiedzialna może ją zatwierdzić w retentionApprovals: connector: postgres, resource: trigger-function:<nazwa>',
+    'wyzwalacz robi coś, czego nie widać stąd albo nie da się cofnąć (inny serwer, plik, tabela bez transakcji, funkcja, której treści nie widać, kod w C). Osoba odpowiedzialna może to zatwierdzić w retentionApprovals: connector: postgres, resource: trigger-function:<nazwa>',
 };
 const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   organisation:
@@ -287,8 +287,6 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
     'to konto bazy nie pozwala sprawdzić, co naprawdę zmieniono, albo nie widzi całej bazy. Potrzebuje praw SELECT, UPDATE, DELETE i TRIGGER do tej bazy oraz PROCESS (GRANT PROCESS ON *.*)',
   no_transactions:
     'tabela nie ma transakcji (np. MyISAM), więc po błędzie nie dałoby się cofnąć zmian. Administrator może ją zmienić na InnoDB',
-  trigger_writes:
-    'wyzwalacz tej tabeli zapisuje w innym miejscu albo wywołuje funkcję, która może zapisywać. Nie da się z góry sprawdzić, co zmieni',
   platform:
     'to baza WordPressa lub PrestaShop. Te programy trzymają dane także w plikach, pamięci podręcznej i drugim magazynie zamówień, więc zapis wprost do bazy mógłby uszkodzić sklep. Usuń dane narzędziem sklepu, a potem porównaj wynik: stonekeep export --dry-run',
   no_row_key: 'tabela nie ma klucza, więc nie da się wskazać dokładnie tych wierszy',

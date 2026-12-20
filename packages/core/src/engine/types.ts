@@ -299,8 +299,6 @@ export type UnsupportedReason =
   | 'no_proof'
   /** MySQL and MariaDB: a table without transactions (MyISAM) would change. */
   | 'no_transactions'
-  /** MySQL and MariaDB: a trigger writes somewhere else or calls a function that may. */
-  | 'trigger_writes'
   /** MySQL and MariaDB: rows of a table without a key cannot be told apart. */
   | 'no_row_key'
   /** The database of WordPress or PrestaShop, which keep data outside of it too. */

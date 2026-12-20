@@ -195,8 +195,6 @@ interface TriggerInfo {
   onUpdate: boolean;
   /** Digest of the definition and, for a trigger, of the function body. */
   definition: string;
-  /** MySQL: it may change more than the row it fires for. */
-  writes?: true;
 }
 
 export interface Surroundings {

@@ -34,6 +34,9 @@ class WithoutGate extends MysqlConnector {
   protected override gate(): Promise<ScopeFinding[]> {
     return Promise.resolve([]);
   }
+  protected override unseen(): Promise<ScopeFinding[]> {
+    return Promise.resolve([]);
+  }
 }
 const KLIENCI = `CREATE TABLE klienci (id int PRIMARY KEY, imie varchar(60), email varchar(190));
   INSERT INTO klienci VALUES (1, 'k1', 'anna@example.test'), (2, 'k2', 'bartek@example.test');`;
@@ -111,7 +114,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
             new WithoutGate(options(p.url)).delete('1', 'delete', { dryRun: false }),
           ).rejects.toThrow('Database error');
           // and the engine does not even begin
-          expect((await look(p)).refusals?.map((f) => f.why)).toEqual(['trigger_writes']);
+          expect((await look(p)).refusals?.map((f) => f.function)).toEqual(['zrob']);
         }
         expect(await rows(p, 'SELECT * FROM zamowienia')).toEqual([
           { id: 1, klient_id: 1, opis: 'x' },

@@ -20,7 +20,6 @@ import {
 } from '../../src/engine/index.js';
 import type { Connection } from 'mysql2/promise';
 import { MysqlSession, changedInReport, grantsOn } from '../../src/engine/mysql.js';
-import { triggerWrites } from '../../src/engine/mysql-catalog.js';
 import { literal, render } from '../../src/engine/mysql-sql.js';
 import type { ScopeFinding } from '../../src/engine/types.js';
 import { CONNECTOR_YAML } from './harness.js';
@@ -44,6 +43,9 @@ const engine = (url: string, yaml = '', table = 'klienci', key = 'id'): MysqlCon
 /** With the check before the start switched off, to see the check before COMMIT at work. */
 class WithoutGate extends MysqlConnector {
   protected override gate(): Promise<ScopeFinding[]> {
+    return Promise.resolve([]);
+  }
+  protected override unseen(): Promise<ScopeFinding[]> {
     return Promise.resolve([]);
   }
 }
@@ -152,22 +154,6 @@ describe('without a server', () => {
       `SELECT "a$1", '$1', \`$1\` FROM t WHERE x = 'q' AND y IN (SELECT NULL FROM DUAL WHERE FALSE)`,
     );
     expect(() => render('SELECT $2', ['a'])).toThrow();
-  });
-
-  it.each([
-    ['SET NEW.zmieniono = NOW()', false],
-    ["BEGIN IF NEW.nip = 'insert' THEN SET NEW.nip = UPPER(TRIM(NEW.nip)); END IF; END", false],
-    ['INSERT INTO audyt VALUES (OLD.id)', true],
-    ['BEGIN CALL zapisz(OLD.id); END', true],
-    ['SET NEW.x = zapisz(OLD.id)', true],
-    ['SET NEW.x = `zapisz`(OLD.id)', true],
-    ['SET NEW.x = "zapisz"(OLD.id)', true],
-    ["BEGIN SET @a = '#'; UPDATE t SET x = 1; END", true],
-    ["BEGIN SET @a = '\\'; DELETE FROM t; SET @b = ''; END", true],
-    ['/*!50000 DELETE FROM t */', true],
-    ["SET NEW.x = REPLACE(NEW.x, 'a', 'b') -- UPDATE t", false],
-  ])('trigger %s: writes %s', (body, writes) => {
-    expect(triggerWrites(body)).toBe(writes);
   });
 
   it.each([
@@ -613,8 +599,8 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         p.admin,
         'CREATE TRIGGER slad AFTER DELETE ON klienci FOR EACH ROW INSERT INTO audyt (kto) VALUES (OLD.email)',
       );
-      expect(whys(await look(p))).toEqual(['klienci trigger_writes']);
-      await expect(go(p)).rejects.toEqual(stopped('scope_refused', 'trigger_writes'));
+      expect(whys(await look(p))).toEqual(['klienci unseen_function']);
+      await expect(go(p)).rejects.toMatchObject({ reason: 'scope_refused' });
       expect(await ids(p, 'audyt')).toEqual([]);
       expect(await ids(p, 'klienci')).toEqual([1, 2]);
     });

@@ -60,6 +60,9 @@ const places = async (...texts) =>
 
 try {
   say('installing…');
+  // A cleaner of temporary files takes out the old ones, and PHP then dies without a word.
+  if (!existsSync(join(process.env.PRESTASHOP, 'vendor', 'autoload.php')))
+    throw new Error('PRESTASHOP is not a complete shop: vendor/autoload.php is missing');
   cpSync(process.env.PRESTASHOP, env.SP_DIR, { recursive: true });
   await shop.create('utf8mb4');
   php('language.php');
