@@ -36,6 +36,8 @@ export interface DatabaseConnector {
   delete(subject: string, mode: DeleteMode, options: DeleteOptions): Promise<DeleteResult>;
   /** Needed to finish an erasure that an earlier run could not record. */
   checkErasure?(subject: string, transactionId: string): Promise<ErasureCheck>;
+  /** Asked once before `finishCode`, whose key depends on the server. Never fails. */
+  identify?(): Promise<void>;
   /** Keyed code for a later run, used when no post-erasure step makes one. */
   finishCode?(subject: string, context: string): string | undefined;
   /** The key as the database writes it, so that one person has one form everywhere. */
@@ -641,6 +643,7 @@ function overallStatus(reports: readonly ConnectorReport[]): DeletionReport['sta
  * change outside the plan stop the run before any provider is called (`stopped`).
  */
 export async function runDeletion(given: DeletionOptions): Promise<DeletionReport> {
+  await given.database.identify?.();
   // An approval for a database table must never match a record of a SaaS connector.
   const reserved = given.saas.find((c) => RESERVED_CONNECTOR_NAMES.includes(c.name));
   if (reserved) throw new StonekeepError('CONFIG', `Connector name "${reserved.name}" is reserved`);

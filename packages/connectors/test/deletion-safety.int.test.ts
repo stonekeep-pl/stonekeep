@@ -365,11 +365,22 @@ describe('a provider that failed can still be finished', () => {
     expect(said).not.toMatch(/żeby powtórzyć|mogła zaginąć|Odpowiedź zaginęła/);
   });
 
-  it('the code says nothing about the person without the password of the database', () => {
+  it('the code says nothing about the person without the password of the database', async () => {
     const open = new URL(url);
     open.password = '';
     expect(engine(yaml, open.href).finishCode('1', 'x')).toBeUndefined();
-    expect(engine().finishCode('1', 'x')).not.toBe(engine().finishCode('2', 'x'));
+    // The key depends on the server. Nobody gets a code made without asking it.
+    expect(() => engine().finishCode('1', 'x')).toThrow('identify()');
+    const [a, b] = [engine(), engine()];
+    await Promise.all([a.identify(), b.identify()]);
+    expect(a.finishCode('1', 'x')).toMatch(/^[0-9a-f]{32}$/);
+    expect(b.finishCode('1', 'x')).toBe(a.finishCode('1', 'x'));
+    expect(a.finishCode('2', 'x')).not.toBe(a.finishCode('1', 'x'));
+    const other = new URL(url);
+    other.password = 'another';
+    const c = engine(yaml, other.href);
+    await c.identify();
+    expect(c.finishCode('1', 'x')).not.toBe(a.finishCode('1', 'x'));
   });
 });
 

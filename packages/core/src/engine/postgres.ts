@@ -1,4 +1,3 @@
-import { createHmac } from 'node:crypto';
 import { resolve } from 'node:path';
 import pg from 'pg';
 import { dateInZone } from '../dsar/calendar.js';
@@ -19,6 +18,7 @@ import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
 import { andBelow, holdsPeople } from './others.js';
 import { askOwnership, outgrownAnswers, askRetention } from './ownership.js';
+import { passwordMark } from './password-key.js';
 import { placeInto, placeSteps, withBelow } from './places.js';
 import { goingRows, planRows, type RowId, type RowPlan, type StayReason } from './row-plan.js';
 import { buildStatements, type PlannedStep, type Statements } from './statements.js';
@@ -281,9 +281,36 @@ export class PostgresConnector implements Connector {
     });
   }
 
+  /** What this server says about itself, for the key of `finishCode`. Asked once. */
+  private place: string | undefined;
+
+  private async remember(client: pg.Client): Promise<void> {
+    this.place ??= (await this.serverMark(client)) ?? this.address();
+  }
+
+  private address(): string {
+    const { hostname, port, pathname } = new URL(this.url);
+    return JSON.stringify([hostname, port, pathname]);
+  }
+
+  /** Before `finishCode`. A server that does not answer is told by its address; the run reports the rest. */
+  async identify(): Promise<void> {
+    if (this.place !== undefined) return;
+    try {
+      await this.withClient('subject key', rawTypes, (client) => this.remember(client));
+    } catch {
+      try {
+        this.place ??= this.address();
+      } catch {
+        this.place ??= '';
+      }
+    }
+  }
+
   /**
-   * Keyed code that ties a subject to one run on one database. The key is the password of the
-   * connection: without it the code says nothing about the person. Undefined when there is none.
+   * Keyed code that ties a subject to one run on one database. The key is made, slowly, from the password
+   * of the connection: without it the code says nothing about the person, and trying passwords against a
+   * code is expensive. Undefined when there is no password.
    */
   finishCode(subject: string, context: string): string | undefined {
     let password: string;
@@ -293,11 +320,9 @@ export class PostgresConnector implements Connector {
       return undefined;
     }
     if (password === '') return undefined;
-    const key = createHmac('sha256', password).update('stonekeep/engine/finish/v1').digest();
-    return createHmac('sha256', key)
-      .update(JSON.stringify([subject, context]))
-      .digest('hex')
-      .slice(0, 32);
+    // A code made with another salt would fit nowhere, and nobody would learn why.
+    if (this.place === undefined) throw new Error('identify() has to come before finishCode()');
+    return passwordMark(password, this.place, [subject, context]);
   }
 
   private async withClient<T>(
@@ -397,6 +422,7 @@ export class PostgresConnector implements Connector {
           WHERE attrelid = to_regclass($1) AND attname = $2 AND NOT attisdropped`,
         [qt(this.config.connection.schema, table), key],
       );
+      await this.remember(client);
       const name = type.rows[0]?.t;
       if (name === undefined) return subject;
       const r = await client
@@ -1071,6 +1097,7 @@ export class PostgresConnector implements Connector {
       // Before BEGIN: a refused query would abort the transaction.
       const server = await this.serverMark(client);
       const place = server ?? (await this.planMark(client));
+      this.place ??= server ?? this.address();
       let decisions: Decision[] = [];
       let elsewhere: string[] = [];
       let more: Pick<
@@ -1440,6 +1467,7 @@ export class PostgresConnector implements Connector {
           retention = retentionVerdict(options.retention, { catalog, config, steps: counted, day });
         facts = planFacts({
           server: place,
+          secret: this.finishCode('', 'plan keys'),
           subject,
           keys,
           catalog,

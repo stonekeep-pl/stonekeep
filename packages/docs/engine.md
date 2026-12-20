@@ -292,6 +292,14 @@ In `anonymize` mode, step 3 becomes in-place anonymization of PII columns:
 Any database error rolls back the whole transaction. A second `delete` finds nobody and changes
 nothing.
 
+## What the codes give away
+
+The code of a plan, the code for `--finish-earlier-erasure` and the note of an interrupted run hold keyed marks of the
+person. The key is made from the password of the database with scrypt (128 MB and a good part of a second) and what the
+server says about itself. Whoever has a code but not the password cannot test whose it is, also with a list of e-mails
+or numbers, and trying passwords against a code is slow. Without a password (a local socket, `trust`) the mark in the
+plan rests on what the server says about itself, which is no secret: do not hand out plan codes of such a database.
+
 ## Retention rules
 
 With `retention: { rules: reguly.yaml }` the engine calculates the retention plan itself, inside the
