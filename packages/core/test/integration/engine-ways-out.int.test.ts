@@ -115,15 +115,33 @@ describe('the ways, with dblink itself', () => {
        ALTER TABLE dziennik ADD COLUMN m text; ALTER TABLE dziennik ALTER COLUMN m SET DEFAULT dblink_exec('a', 'b');
        CREATE VIEW zdalne AS SELECT dblink_exec('a', 'b') AS n;`,
     );
+    // Nothing runs on its way there: only what belongs to no table counts.
+    expect(await names()).toEqual(['operator ##(text,text)']);
+    await sql(url, trigger('PERFORM 1'));
     const found = await names();
     expect(found).toEqual([
       'default value for column m of table dziennik',
       'operator ##(text,text)',
       'rule _RETURN on view zdalne',
     ]);
-    const accepted = `retentionApprovals:\n${found.map((n) => `  - { connector: postgres, resource: 'trigger-function:${n}', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n`).join('')}`;
+    const accepted = `retentionApprovals:\n${found.map((n) => `  - { connector: postgres, resource: 'trigger-function:${n}', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n`).join('')}`;
     expect((await go(accepted, true)).refusals).toBeUndefined();
   });
+});
+
+it('what an extension does on its own table is its business, also when triggers of the shop run', async ({
+  skip,
+}) => {
+  if (!(await hasDblink())) return skip();
+  // As pg_cron does: its table, its trigger, its function.
+  await sql(
+    url,
+    `${SHOP} CREATE EXTENSION dblink; CREATE TABLE praca (id int, m text DEFAULT dblink_exec('a', 'b')); ALTER TABLE praca ENABLE ROW LEVEL SECURITY;
+     CREATE POLICY p ON praca USING (dblink_exec('a', 'b') IS NULL); ALTER EXTENSION dblink ADD TABLE praca;
+     CREATE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN OLD; END$$;
+     CREATE TRIGGER t AFTER DELETE ON zamowienia FOR EACH ROW EXECUTE FUNCTION w();`,
+  );
+  expect(await names()).toEqual([]);
 });
 
 describe('a function that runs when a row is only read', () => {
@@ -167,10 +185,20 @@ describe('a function that runs when a row is only read', () => {
     });
   });
 
+  it('the account alone is told apart from a function that has the rights of an administrator', async () => {
+    const built = (more: string): string =>
+      `CREATE FUNCTION raport(t text) RETURNS void LANGUAGE plpgsql ${more} AS $$BEGIN EXECUTE t; END$$;`;
+    const outside = async (): Promise<unknown> => (await go('', true)).refusals?.[0]?.outside;
+    await sql(url, `${SHOP} ${built('')}`);
+    expect(await outside()).toEqual(['COPY TO PROGRAM']);
+    await sql(url, `DROP FUNCTION raport; ${built('SECURITY DEFINER')}`);
+    expect(await outside()).toEqual(['COPY TO PROGRAM', 'COPY TO PROGRAM (SECURITY DEFINER)']);
+  });
+
   it('accepted by name it may run; where nothing runs on reading, the plan is shown with the refusal', async () => {
     await sql(url, HIDDEN);
     const accepted =
-      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:widzi', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n";
+      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:widzi', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n";
     await asApp(async (at) => {
       await connector(at, accepted).mentionsPerson('1', 'x');
       expect((await read()).length).toBeGreaterThan(0);

@@ -52,7 +52,6 @@ interface Fn {
   s: string;
   n: string;
   l: string;
-  trusted: string;
   body: string;
   strange: string;
 }
@@ -61,6 +60,11 @@ export async function unseenCode(
   client: pg.Client,
   schema: string,
   accepted: ReadonlySet<string>,
+  /**
+   * What the run changes, as `schema.table`, and whether a trigger or rule of it fires: that one may
+   * write into any other table. Missing: not known yet, so everything counts.
+   */
+  run?: { tables: ReadonlySet<string>; fires: boolean },
 ): Promise<ScopeFinding[]> {
   const installed = await client.query<{ n: string; e: string | null }>(
     `SELECT e.extname::text AS n, e.oid::text AS e FROM pg_extension e
@@ -68,15 +72,16 @@ export async function unseenCode(
         AND EXISTS (SELECT 1 FROM pg_depend d JOIN pg_proc p ON p.oid = d.objid JOIN pg_language l ON l.oid = p.prolang
                      WHERE d.classid = 'pg_proc'::regclass AND d.refclassid = 'pg_extension'::regclass
                        AND d.refobjid = e.oid AND d.deptype = 'e' AND l.lanname = 'c')
-     UNION ALL SELECT fdwname::text, NULL FROM pg_foreign_data_wrapper
+     UNION ALL SELECT f.fdwname::text, NULL FROM pg_foreign_data_wrapper f WHERE NOT ${OF_EXTENSION("'pg_foreign_data_wrapper'::regclass", 'f.oid')}
+        OR EXISTS (SELECT 1 FROM pg_foreign_server v WHERE v.srvfdw = f.oid)
      UNION ALL SELECT lanname::text, NULL FROM pg_language WHERE NOT lanpltrusted AND lanname NOT IN ('internal', 'c')
      UNION ALL SELECT $2, NULL WHERE ${MAY('current_user')}
-        OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-                    WHERE p.prosecdef AND ${USER('n')} AND ${MAY('p.proowner')})`,
+     UNION ALL SELECT $2 || ' (SECURITY DEFINER)', NULL WHERE EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                    WHERE p.prosecdef AND ${USER('n')} AND ${MAY('p.proowner')} AND NOT ${OF_EXTENSION("'pg_proc'::regclass", 'p.oid')})`,
     [INSIDE, BY_COPY],
   );
   const functions = await client.query<Fn>(
-    `SELECT p.oid::text AS oid, n.nspname::text AS s, p.proname::text AS n, l.lanname::text AS l, l.lanpltrusted::text AS trusted,
+    `SELECT p.oid::text AS oid, n.nspname::text AS s, p.proname::text AS n, l.lanname::text AS l,
             coalesce(p.prosrc, '') AS body,
             (l.lanname = 'c' AND ${LIBRARY} <> ALL (string_to_array($1, ' ')))::text AS strange
        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang
@@ -120,8 +125,7 @@ export async function unseenCode(
     );
     if (
       f.strange === 'true' ||
-      (f.l !== 'c' && f.l !== 'internal' && f.trusted !== 'true') ||
-      // `plperl`, `plv8`: trusted, and nobody here reads them.
+      // `plpython3u` may do anything; `plperl` and `plv8` are trusted, but nobody here reads them.
       !/^(?:sql|plpgsql|c|internal)$/.test(f.l) ||
       AWAY.test(text) ||
       copiesOut(f.body) ||
@@ -133,14 +137,29 @@ export async function unseenCode(
   // Operators, casts, defaults, checks, indexes, rules, views, policies, aggregates: the server knows what
   // they call, as long as no function with a body of text stands between, and those were looked at above.
   if (gates.length > 0) {
-    const using = await client.query<{ n: string }>(
-      `SELECT DISTINCT pg_describe_object(d.classid, d.objid, 0) AS n FROM pg_depend d
-        WHERE d.refclassid = 'pg_proc'::regclass AND d.refobjid = ANY ($1::oid[]) AND d.deptype <> 'e'
-          AND NOT ${OF_EXTENSION('d.classid', 'd.objid')}
+    // A trigger, a rule, a default, a check, a policy or an index belongs to a table and runs only when a
+    // row there changes. Those of an extension on its own table (the jobs of pg_cron) are its business.
+    const using = await client.query<{ n: string; at: string | null }>(
+      `SELECT DISTINCT x.n, n.nspname || '.' || c.relname AS at FROM (
+         SELECT pg_describe_object(d.classid, d.objid, 0) AS n, coalesce(
+                  (SELECT tgrelid FROM pg_trigger WHERE d.classid = 'pg_trigger'::regclass AND oid = d.objid),
+                  (SELECT ev_class FROM pg_rewrite WHERE d.classid = 'pg_rewrite'::regclass AND oid = d.objid),
+                  (SELECT adrelid FROM pg_attrdef WHERE d.classid = 'pg_attrdef'::regclass AND oid = d.objid),
+                  (SELECT nullif(conrelid, 0) FROM pg_constraint WHERE d.classid = 'pg_constraint'::regclass AND oid = d.objid),
+                  (SELECT polrelid FROM pg_policy WHERE d.classid = 'pg_policy'::regclass AND oid = d.objid),
+                  (SELECT indrelid FROM pg_index WHERE d.classid = 'pg_class'::regclass AND indexrelid = d.objid)) AS rel
+           FROM pg_depend d
+          WHERE d.refclassid = 'pg_proc'::regclass AND d.refobjid = ANY ($1::oid[]) AND d.deptype <> 'e'
+            AND NOT ${OF_EXTENSION('d.classid', 'd.objid')}) x
+         LEFT JOIN pg_class c ON c.oid = x.rel LEFT JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.oid IS NULL OR NOT ${OF_EXTENSION("'pg_class'::regclass", 'c.oid')}
         ORDER BY 1`,
       [`{${gates.map((g) => g.oid).join(',')}}`],
     );
-    for (const { n } of using.rows) if (!accepted.has(n)) found.add(n);
+    for (const { n, at } of using.rows) {
+      const idle = run !== undefined && !run.fires && at !== null && !run.tables.has(at);
+      if (!accepted.has(n) && !idle) found.add(n);
+    }
   }
   return [...found].sort().map((name) => ({
     table: name,
@@ -162,7 +181,7 @@ export async function assertReadable(
   accepted: ReadonlySet<string>,
 ): Promise<void> {
   const r = await client.query<{ on: string }>(
-    `SELECT (EXISTS (SELECT 1 FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid WHERE c.relrowsecurity AND row_security_active(c.oid))
+    `SELECT (EXISTS (SELECT 1 FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid WHERE c.relrowsecurity AND row_security_active(c.oid) AND NOT ${OF_EXTENSION("'pg_class'::regclass", 'c.oid')})
           OR EXISTS (SELECT 1 FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
                       WHERE a.attgenerated = 'v' AND ${USER('n')})
           OR EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_cast'::regclass AND d.refclassid = 'pg_proc'::regclass AND d.objid >= 16384

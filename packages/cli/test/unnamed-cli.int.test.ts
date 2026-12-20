@@ -297,13 +297,14 @@ describe('the base changes between the plan on the screen and the file', () => {
     const plain = Reflect.get(pg.Client.prototype, 'query') as Query;
     let begins = 0;
     Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
-      if (typeof args[0] === 'string' && args[0].startsWith('BEGIN') && ++begins === 2)
+      // The plan is rehearsed and made (1, 2), then the same for the file (3, 4).
+      if (typeof args[0] === 'string' && args[0].startsWith('BEGIN ISOLATION') && ++begins === 3)
         await plain.call(this, "INSERT INTO uwagi VALUES (2, 1, 'nowa')");
       return plain.apply(this, args);
     });
     try {
       const r = await run(EXPORT);
-      expect(begins).toBe(2);
+      expect(begins).toBe(4);
       expect(r.code).toBe(5);
       expect(r.stderr).toContain(
         'Od pokazania planu baza się zmieniła (uwagi). Nie utworzono pliku.',

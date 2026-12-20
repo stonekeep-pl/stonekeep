@@ -181,16 +181,35 @@ e-mail, phone or key of the person: an id column for her ids, a number column su
 numbers, whatever column the config uses as the key. With nothing to compare, the place stays open. Not there: the report says so. There: asked in every case, because one
 answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
 
+**A row that a key gives to somebody else is never deleted or copied as hers**, whatever is written in it and
+whatever is answered. Her phone in the note of another customer's order says nothing about whose order it is. The
+key counts also when nobody declared it, and over other tables: an item of that order, or the address the order
+points at. Such rows are named apart, with two answers: correct them by hand, and the request stays open, or leave
+them (`--place "zamowienia.notatka=leave"`), and the report says so. A yes to a row that
+belongs to nobody takes the rows below it as well, and the question says how many. Where a kept record hangs
+below, nothing of that place goes and the request stays open.
+
+**Nothing is left out in silence.** The result has a list (`looked`) of every relation and every column of the
+database, read from the catalog of the server and not from what the search walked through: tables, partitions,
+materialized views, tables on another server, views, in every schema. Each column was searched, is a key, cannot
+hold such a value (a date, a truth value), was answered in the config, belongs to an extension, or is open. A
+column that no rule speaks about is open, so a type nobody here has heard of cannot slip through. Every type is
+searched as the text it shows. A materialized view with a value of hers keeps the request open until it is
+refreshed. Her value in the row of another customer is named, and that customer is never offered for deletion.
+
 **Columns that do not say what they hold.** `dotyczy`, `ref` or `wystawil` may hold the number of a person.
 Her e-mail, phone, uuid, state and provider numbers are looked for in every column without a foreign key,
 whatever its name is, also inside a longer text or JSON (`_billing_address_index` of WooCommerce). Only values
 that nobody else in the table of people has count, so never a name, a street or a town: **a street address is
 not looked for**. Programs write the same value in other ways, and those are found too: `anna%40example.com`,
-`&#64;`, `\u0040`, a phone with spaces of any kind. E-mails and phones in rows that a key gives to her, such as
-the contact of one order, are looked for as well, at most 20 different ones; the result says how many were left.
+`&#64;`, `\u0040`, a phone with spaces of any kind. In the rows that a key gives to her, every
+text that is an e-mail or a phone by its form is looked for as well, whatever the column is called, at most 20
+different ones; the result says how many were left. One that two other people have too is the address of the
+shop: it is not looked for, and that is said (`shopWide`).
 Text in other schemas is searched when this role may read it, and only named: the plan never reaches there.
 Nobody can look into files (`bytea`), an index for searching or a table without rights. They are named once, until
 a person has said that they hold nobody's data (`notSearched`, or `unrelatedTables` for another schema). The
+search comes before the transaction that deletes, table by table, so nobody waits longer than one query takes. The
 search of all tables together
 may take `connection.searchTimeoutMs` (30 s); a table it did not reach is listed as `not_searched` and keeps the
 request open. A short number is looked for too, except where the name says that it is something else: an amount, a
@@ -226,8 +245,7 @@ nothing; the dry run still shows the plan.
 | One table of people, rows with a key to them, records below those rows                                                    | yes                          | yes                |
 | Staff and customers in one table                                                                                          | yes, with questions          | yes                |
 | Organisations and their people that point at each other (`users.tenant_id`, `tenants.owner_id`), composite keys to people | no, said before any question | yes                |
-| Partitioned tables                                                                                                        | yes                          | yes                |
-| Partitioned tables with triggers or rules                                                                                 | no                           | yes                |
+| Partitioned tables, also with triggers                                                                                    | yes                          | yes                |
 | Tables that inherit from a planned one (`INHERITS`) and hold rows of the person                                           | no                           | no                 |
 | Two tables that point at each other through keys that may not be empty                                                    | no                           | yes                |
 | PostgreSQL older than 13                                                                                                  | no                           | not tested         |
@@ -236,6 +254,10 @@ The whole test suite has run on PostgreSQL 14, 15, 16, 17 and 18, and on 17 comp
 `tools/postgres-proof/run.mjs` against your own server before you trust a deletion there.
 
 ## delete, step by step
+
+**Connect as the owner of the database, not as its administrator.** The owner may do all a deletion needs. An
+administrator (`postgres`) may also start programs on the server, so any function that puts a text together at
+run time could leave the transaction, and the deletion is refused until a person has read each of them.
 
 Everything below happens in one `READ COMMITTED` transaction. First the engine locks the row of the
 person (`SELECT … FOR UPDATE`, so the role needs the right to update that table). The key must name
@@ -278,7 +300,7 @@ person's records with `--retention-facts fakty.yaml` (the files of `stonekeep re
 still needs rows of a table the run would change stops it, names the rule and the table, and exits with
 code 5. Rules without facts stop it too. Rules for tables without rows of this person do not matter.
 
-`--override-retention "Decyzja IOD, sprawa RODO-2026-014"` runs once against the rules. The reason is
+`--override-retention "Decyzja administratora, sprawa RODO-2026-014"` runs once against the rules. The reason is
 required and is kept in the report, with the rules that were overridden; write no personal data in it.
 
 ## What a deletion may touch
@@ -325,7 +347,7 @@ retentionApprovals:
   - connector: postgres
     resource: 'trigger-table:audit.logged_actions' # schema.table, or only the table in your schema
     reference: 'ROPA: change log, kept 30 days'
-    approvedBy: IOD
+    approvedBy: właściciel sklepu
     approvedOn: '2026-12-16'
     reviewBy: '2027-12-16'
 ```
@@ -345,7 +367,7 @@ retentionApprovals:
   - connector: postgres
     resource: 'derived-column:customers.search_text'
     reference: 'filled by the trigger fill_search from name and e-mail'
-    approvedBy: IOD
+    approvedBy: właściciel sklepu
     approvedOn: '2026-12-20'
 ```
 

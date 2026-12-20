@@ -166,7 +166,7 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
     await sql(url, `${ORDERS} ${trigger('TRUNCATE notatki')}`);
     await expect(
       run(
-        "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:notatki', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n",
+        "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:notatki', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n",
       ),
     ).rejects.toEqual(stopped('unplanned_change'));
     await untouched();
@@ -181,7 +181,7 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
        CREATE TRIGGER t BEFORE DELETE ON skany FOR EACH ROW EXECUTE FUNCTION sprzataj();`,
     );
     const accepted =
-      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:sprzataj', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n";
+      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:sprzataj', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n";
     for (const yaml of ['', accepted]) {
       expect((await plan(yaml)).refusals).toEqual([
         { table: 'skany', cause: 'large_object_shared', rows: 1, columns: ['plik'] },
@@ -503,7 +503,7 @@ describe('11. a refusal with a sentence, and names with quotes', () => {
        ${write('arch.log')} CREATE TRIGGER t AFTER DELETE ON klienci FOR EACH ROW EXECUTE FUNCTION w();`,
     );
     const accepted =
-      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:arch.log', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n";
+      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:arch.log', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n";
     await expect(run(accepted)).rejects.toEqual(stopped('unplanned_change'));
     expect(await rows('SELECT n FROM arch.log')).toEqual([]);
     await sql(url, write('"arch.log"'));

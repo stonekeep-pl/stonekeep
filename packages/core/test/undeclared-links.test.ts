@@ -42,6 +42,38 @@ function links(tables: Record<string, string>, person: string): string[] {
     .sort();
 }
 
+describe('one word in singular and plural', () => {
+  it.each([
+    ['adres', 'adresy'],
+    ['wpis', 'wpisy'],
+    ['opis', 'opisy'],
+    ['zapis', 'zapisy'],
+    ['address', 'addresses'],
+    ['process', 'processes'],
+    ['status', 'statuses'],
+    ['kasa', 'kasy'],
+    ['klasa', 'klasy'],
+    ['watek', 'watki'],
+    ['przesylka', 'przesylki'],
+    ['zamowienie', 'zamowienia'],
+    ['category', 'categories'],
+    ['lease', 'leases'],
+    ['box', 'boxes'],
+  ])('%s_id leads to %s', (one, many) => {
+    expect(links({ klienci: 'id', [many]: 'id', sprawy: `id ${one}_id` }, 'klienci')).toEqual([
+      `sprawy.${one}_id -> ${many}`,
+    ]);
+  });
+
+  it.each([
+    ['kasa', 'kosy'],
+    ['adres', 'adaptery'],
+    ['bus', 'buty'],
+  ])('%s_id does not lead to %s', (one, other) => {
+    expect(links({ klienci: 'id', [other]: 'id', sprawy: `id ${one}_id` }, 'klienci')).toEqual([]);
+  });
+});
+
 describe('WooCommerce', () => {
   it('finds the tables behind the prefixes', () => {
     expect(

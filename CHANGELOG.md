@@ -93,6 +93,20 @@
   that also point at other people.
 - **Rows in which a person is only named** (`author_id`, with nobody else in the row) no longer leave a copy that
   calls itself complete. Pressing Enter is no answer: the manifest says where they are, until somebody says whose.
+- **"Complete" is said only when no place is left over.** The result lists every relation and column of the database
+  with what became of it. Three kinds of places were silent before: her address in JSON was found and then lost, so
+  one answer could close the request; a materialized view over a table that is not hers; and the address of an order
+  in a column whose name does not say e-mail. Tables on another server and unknown types are named now as well.
+- **Rows of other people are never offered for deletion because of a text.** Her phone in the note of somebody else's
+  order made the program offer that order as hers, and a yes deleted it. Such rows now always stay and are named. A
+  row holding only `1` in a column with texts no longer counts as hers either.
+- **The code of a plan goes by names.** A plan approved on one server holds after a dump and a restore; another major
+  version of PostgreSQL may give another code, and the refusal says so.
+- **The controller decides, the IOD advises.** Examples and hints about deletion and retention say so.
+- **One question about one table**, with the true number of rows for each column. A yes to a column of JSON no longer
+  ends in a database error.
+- **The search does not hold up the shop.** It runs before the transaction that deletes, table by table. Triggers on
+  partitioned tables are allowed. An extension that is merely installed (`pg_cron`) stops nothing.
 - **Her e-mail, phone and numbers are looked for in more places**: written as `anna%40example.com` or `&#64;`, in
   other schemas, in an index for searching, and also the contact of a single order. Files and tables without rights
   are named once as not searched, until a person has looked. A street address is not looked for. A number that only

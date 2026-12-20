@@ -278,8 +278,6 @@ const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
 const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   organisation:
     'ludzie i firma, do której należą, wskazują się nawzajem (pracownicy i klienci wielu firm w jednej tabeli). Takiej bazy usuwanie jeszcze nie obsługuje, bo z kluczy nie widać, czyje są dane. Możesz wyczyścić dane osoby w jej wierszu: --mode anonymize',
-  partition_trigger:
-    'tabela podzielona na partycje ma wyzwalacze. Takiej bazy usuwanie jeszcze nie obsługuje, bo nie sprawdzono, czy widać wszystkie skutki',
   server_version: 'serwer PostgreSQL jest starszy niż wersja 13, dla której to napisano',
 };
 const CASCADE_PL =
@@ -292,15 +290,16 @@ function unseenPl(found: readonly ScopeFinding[]): string {
   return (
     `W tej bazie jest coś, co sięga poza transakcję (${ways.join(', ')}), a wycofanie tego nie cofnie. ` +
     `Mogą z tego korzystać: ${names.join(', ')}. Wyzwalacz, reguła, wartość domyślna albo indeks może je uruchomić przy każdej zmianie wiersza. ` +
-    `Osoba odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${names
+    // Only where the account is the one reason: no dblink, and no function with the rights of an administrator.
+    (ways.every((w) => w === 'COPY TO PROGRAM')
+      ? `Najprościej: połącz się kontem właściciela bazy bez uprawnień administratora. Wtedy ${names.length === 1 ? 'ta funkcja nie może' : 'te funkcje nie mogą'} wyjść poza transakcję i nie trzeba ${names.length === 1 ? 'jej' : 'ich'} zatwierdzać. Albo: osoba`
+      : 'Osoba') +
+    ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${names
       .map(
         (n) =>
-          `{ connector: postgres, resource: '${`trigger-function:${n}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'IOD', approvedOn: 'RRRR-MM-DD' }`,
+          `{ connector: postgres, resource: '${`trigger-function:${n}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`,
       )
-      .join(', ')}].` +
-    (ways.every((w) => w === 'COPY TO PROGRAM')
-      ? ' Wystarczy też połączyć się rolą bez praw administratora.'
-      : '')
+      .join(', ')}].`
   );
 }
 
@@ -330,7 +329,7 @@ function refusalsPl(findings: unknown): string[] {
 
 /** The line that accepts columns a trigger fills from others. */
 const derivedLine = (columns: readonly string[]): string =>
-  `retentionApprovals: [${columns.map((c) => `{ connector: postgres, resource: '${`derived-column:${c}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'IOD', approvedOn: 'RRRR-MM-DD' }`).join(', ')}]`;
+  `retentionApprovals: [${columns.map((c) => `{ connector: postgres, resource: '${`derived-column:${c}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')}]`;
 
 /** A row that stays changed beyond the plan: what, probably why, and what a person can do. */
 function changedPl(f: ScopeFinding): string[] {

@@ -79,11 +79,27 @@ export interface HerValues {
   pattern: string | undefined;
   /** Columns of her rows with more values than were looked for. */
   left: { table: string; column: string; more: number }[];
+  /** Values in her rows that several other people have too: the shop's own. Not looked for. */
+  shared: { table: string; column: string; values: number }[];
 }
 
+/** A whole value that is an e-mail, or a phone: nine digits or more, with a prefix and the usual signs. */
+const IS_MAIL = /^[^\s@<>,;"']+@[^\s@<>,;"']+\.[a-z]{2,}$/i;
+const IS_PHONE = /^(?:\+|00)?[\d\s().\u00a0/-]{9,22}$/;
+const formOf = (value: string): 'mail' | 'phone' | undefined => {
+  if (IS_MAIL.test(value)) return 'mail';
+  const digits = value.replace(/\D/g, '');
+  return IS_PHONE.test(value) && digits.length >= 9 && digits.length <= 15 ? 'phone' : undefined;
+};
+/** Compared as it is looked for. */
+const normal = (kind: 'mail' | 'phone', value: string): string =>
+  kind === 'mail' ? value.toLowerCase() : value.replace(/\D/g, '').slice(-9);
+
 /**
- * The e-mail of one order, the second phone of a delivery: in rows that a key gives to her, in columns
- * the rules call an e-mail or a phone. A value that somebody else has in the table of people is not hers.
+ * The e-mail of one order, the second phone of a delivery: in rows that are certainly hers, every text that
+ * is an e-mail or a phone by its form, whatever the column is called (`faktura_email`, `do_wysylki`). What
+ * somebody else has in the table of people is not hers, and what stands in rows of several people is the
+ * address of the shop or of a warehouse.
  */
 async function valuesOfHerRows(
   client: pg.Client,
@@ -92,55 +108,91 @@ async function valuesOfHerRows(
   ids: RowIds,
   own: ReadonlyMap<string, ReadonlySet<RowId>>,
   subject: string,
-  pii: ReadonlyMap<string, readonly PiiColumn[]>,
-): Promise<{ patterns: string[]; left: HerValues['left'] }> {
+): Promise<{ patterns: string[]; left: HerValues['left']; shared: HerValues['shared'] }> {
   const { table: person, key } = config.subject;
   const same = (kind: 'mail' | 'phone', x: string): string =>
-    kind === 'mail' ? `lower(btrim(${x}))` : `right(regexp_replace(${x}, '\\D', '', 'g'), 9)`;
-  const kindOf = (rule: string): 'mail' | 'phone' | undefined =>
-    rule === 'email' ? 'mail' : rule === 'phone' ? 'phone' : undefined;
+    kind === 'mail'
+      ? `lower(btrim(${asText(x)}))`
+      : `right(regexp_replace(${asText(x)}, '\\D', '', 'g'), 9)`;
+  const isText = (udtName: string): boolean => /^(?:text|varchar|bpchar|citext)$/.test(udtName);
+  const textsOf = (table: string): string[] =>
+    (catalog.tables.get(table)?.columns ?? []).filter((c) => isText(c.udtName)).map((c) => c.name);
   const known = new Set<string>();
+  /** Her own address and phone come first and do not count. */
+  let counted = 0;
   const patterns: string[] = [];
   const left: HerValues['left'] = [];
-  const people = (pii.get(person) ?? []).filter((p) => kindOf(p.rule) !== undefined);
-  for (const [table, rows] of [...own].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (table === person || rows.size === 0) continue;
-    if (!personKeys(catalog, person, table).some((fk) => isOwner(catalog, config, fk))) continue;
-    for (const p of pii.get(table) ?? []) {
-      const kind = kindOf(p.rule);
-      const info = catalog.tables.get(table)?.columns.find((c) => c.name === p.column);
-      if (kind === undefined || p.question !== undefined || !info) continue;
-      if (!/^(?:text|varchar|bpchar|citext)$/.test(info.udtName)) continue;
-      const params: unknown[] = [subject];
-      const value = same(kind, asText(`t.${q(p.column)}`));
-      const others = people
-        .filter((o) => kindOf(o.rule) === kind)
-        .map((o) => `${same(kind, asText(`o.${q(o.column)}`))} = x.v`);
-      const r = await client.query<{ v: string; mine: string }>(
-        `SELECT x.v, EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} o WHERE o.${q(key)} = $1 AND (${others.join(' OR ') || 'false'}))::text AS mine
-           FROM (SELECT DISTINCT ${value} AS v FROM ${qt(catalog.schema, table)} t WHERE ${ids.among(table, rows, params)}) x
-          WHERE length(x.v) >= ${kind === 'mail' ? 6 : 9}
-            AND NOT EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} o WHERE o.${q(key)} IS DISTINCT FROM $1 AND (${others.join(' OR ') || 'false'}))
-          ORDER BY x.v`,
+  const shared: HerValues['shared'] = [];
+  const tables = [...own].sort(([a], [b]) =>
+    a === person ? -1 : b === person ? 1 : a < b ? -1 : 1,
+  );
+  for (const [table, rows] of tables) {
+    const owners = personKeys(catalog, person, table).filter((fk) => isOwner(catalog, config, fk));
+    if (rows.size === 0 || (table !== person && owners.length === 0)) continue;
+    for (const column of textsOf(table)) {
+      const params: unknown[] = [];
+      const at = qt(catalog.schema, table);
+      const r = await client.query<{ v: string }>(
+        `SELECT DISTINCT btrim(${asText(q(column))}) AS v FROM ${at} WHERE ${ids.among(table, rows, params)} AND length(btrim(${asText(q(column))})) BETWEEN 6 AND 254 ORDER BY 1`,
         params,
       );
       let more = 0;
-      for (const { v, mine } of r.rows) {
-        // Her own address is in the pattern already.
-        if (mine === 'true' || known.has(v)) continue;
-        const pattern = patternOf(kind, v);
+      let shop = 0;
+      const fresh = new Map<string, { kind: 'mail' | 'phone'; value: string }>();
+      for (const { v } of r.rows) {
+        const kind = formOf(v);
+        if (kind !== undefined && !known.has(normal(kind, v)))
+          fresh.set(normal(kind, v), { kind, value: v });
+      }
+      for (const kind of ['mail', 'phone'] as const) {
+        const these = [...fresh].filter(([, f]) => f.kind === kind).map(([n]) => n);
+        if (these.length === 0) continue;
+        // Somebody else in the table of people has it.
+        const people = await client.query<{ v: string }>(
+          `SELECT DISTINCT x.v FROM ${qt(catalog.schema, person)} o
+             CROSS JOIN LATERAL (VALUES ${
+               textsOf(person)
+                 .map((c) => `(${same(kind, `o.${q(c)}`)})`)
+                 .join(', ') || "('')"
+             }) x (v)
+            WHERE o.${q(key)} IS DISTINCT FROM $1 AND x.v = ANY ($2::text[])`,
+          [subject, these],
+        );
+        for (const { v } of people.rows) fresh.delete(v);
+        const rest = these.filter((n) => fresh.has(n));
+        // Two other people have rows with it: the address of the shop, of a parcel locker, of a company.
+        const [owner] = owners;
+        if (owner === undefined || rest.length === 0) continue;
+        const keys = owner.columns.map((c) => q(c)).join(', ');
+        const others: unknown[] = [rest];
+        const mine = ids.among(table, rows, others);
+        const many = await client.query<{ v: string }>(
+          `SELECT ${same(kind, q(column))} AS v FROM ${at}
+            WHERE ${same(kind, q(column))} = ANY ($1::text[]) AND NOT ${mine}
+            GROUP BY 1 HAVING count(DISTINCT (${keys})) >= 2`,
+          others,
+        );
+        for (const { v } of many.rows) {
+          fresh.delete(v);
+          shop++;
+        }
+      }
+      for (const [n, { kind, value }] of fresh) {
+        const pattern = patternOf(kind, value);
         if (pattern === undefined) continue;
-        if (known.size >= MOST) {
+        if (table !== person && counted >= MOST) {
           more++;
           continue;
         }
-        known.add(v);
+        if (table !== person) counted++;
+        known.add(n);
         patterns.push(pattern);
       }
-      if (more > 0) left.push({ table, column: p.column, more });
+      if (more > 0) left.push({ table, column, more });
+      if (shop > 0) shared.push({ table, column, values: shop });
     }
   }
-  return { patterns, left };
+  return { patterns, left, shared };
 }
 
 /** What points at her alone: values of her own row, and of rows that are certainly hers. */
@@ -189,33 +241,12 @@ export async function herPattern(
     if (pattern !== undefined) patterns.add(pattern);
   }
   const more = mine
-    ? await valuesOfHerRows(client, catalog, config, mine.ids, mine.own, subject, pii)
-    : { patterns: [], left: [] };
+    ? await valuesOfHerRows(client, catalog, config, mine.ids, mine.own, subject)
+    : { patterns: [], left: [], shared: [] };
   for (const pattern of more.patterns) patterns.add(pattern);
-  return { pattern: patterns.size > 0 ? [...patterns].join('|') : undefined, left: more.left };
-}
-
-/** The same query with a limit of its own. Undefined: the time is over, and nothing is known. */
-export async function withinTime<T>(
-  client: pg.Client,
-  end: number,
-  usual: number,
-  work: () => Promise<T>,
-): Promise<T | undefined> {
-  const left = end - Date.now();
-  if (left <= 0) return undefined;
-  await client.query('SAVEPOINT stonekeep_search');
-  try {
-    await client.query(`SET LOCAL statement_timeout = ${Math.max(1, Math.min(left, usual))}`);
-    const result = await work();
-    await client.query('RELEASE SAVEPOINT stonekeep_search');
-    return result;
-  } catch (error) {
-    // Takes back the limit as well.
-    await client.query('ROLLBACK TO SAVEPOINT stonekeep_search');
-    if ((error as { code?: string }).code === '57014') return undefined;
-    throw error;
-  } finally {
-    await client.query(`SET LOCAL statement_timeout = ${usual}`).catch(() => undefined);
-  }
+  return {
+    pattern: patterns.size > 0 ? [...patterns].join('|') : undefined,
+    left: more.left,
+    shared: more.shared,
+  };
 }

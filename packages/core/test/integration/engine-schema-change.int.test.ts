@@ -81,7 +81,8 @@ async function changeBefore(k: number, dryRun: boolean, start = BEFORE) {
       }
     }
     if (text.includes('schema mark')) marks++;
-    if (text.startsWith('BEGIN')) began = true;
+    // The run rehearses itself read-only first; there nothing can be changed.
+    if (text.startsWith('BEGIN') && !text.includes('READ ONLY')) began = true;
     const answer = await plain.apply(this, args);
     if (own && changed && text.startsWith('ROLLBACK')) await plain.call(this, AFTER);
     return answer;

@@ -25,7 +25,7 @@ export interface SubjectKey {
 export interface PlaceAnswer {
   table: string;
   column: string;
-  answer: 'hers' | 'not_hers';
+  answer: 'hers' | 'not_hers' | 'leave';
 }
 export interface Answers {
   config: ConfigDecision[];
@@ -90,10 +90,16 @@ const onlyNamed = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
 /** Files, an index of words, tables this role may not read: a person has to look, once. */
 const unseen = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter(
-    (u) => u.reason === 'not_searched' && (u.why === 'type' || u.why === 'no_rights'),
+    (u) =>
+      u.reason === 'not_searched' &&
+      u.why !== undefined &&
+      u.why !== 'time' &&
+      u.why !== 'too_many',
   );
+/** Tables the config does not know column by column are settled as a whole. */
+const wholeTable = (u: UncoveredTable): boolean => u.why === 'no_rights' || u.why === 'foreign';
 const unseenPl = (u: UncoveredTable): string =>
-  `${u.table} (${list(u.columns ?? [])})${u.why === 'no_rights' ? ': ta rola nie może tu czytać' : ''}`;
+  `${u.table} (${list(u.columns ?? [])})${u.why === 'no_rights' ? ': ta rola nie może tu czytać' : u.why === 'foreign' ? ': tabela na innym serwerze' : ''}`;
 
 const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter(
@@ -104,6 +110,15 @@ const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   );
 /** Her e-mail, phone or key was really found there. */
 const found = (u: UncoveredTable): boolean => (u.rows ?? 0) > 0 && (u.columns?.length ?? 0) > 0;
+
+/** Rows of somebody else in which something of hers is written. */
+const theirsPl = (u: UncoveredTable): string => {
+  const one = u.rows === 1;
+  return (
+    `${u.table}: ${rowsPl(u.rows ?? 0)} ${one ? 'należy' : 'należą'} do innych osób, a ${(u.columns?.length ?? 0) > 1 ? 'w kolumnach' : 'w kolumnie'} ${list(u.columns ?? [])} ` +
+    `${one ? 'są' : 'są w nich'} dane tej osoby (np. jej telefon, e-mail albo numer). Tych wierszy nie usuwam ani nie kopiuję.`
+  );
+};
 
 /** Rows nobody signed: the key to the row above says only where they are. */
 const unsignedPl = (d: Shared): string => {
@@ -195,7 +210,7 @@ export function printDecisions(
   for (const u of closed)
     io.stdout(
       `  ${unseenPl(u)}\n    ${
-        u.why === 'no_rights'
+        wholeTable(u)
           ? `unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', columns: [${columnsOf(u.table).map(quoted).join(', ')}] } }`
           : `tables: { ${quoted(u.table)}: { notSearched: [${(u.columns ?? []).map((c) => `{ column: ${quoted(c)}, reason: 'dlaczego' }`).join(', ')}] } }`
       }\n`,
@@ -231,13 +246,23 @@ export function printDecisions(
       `\nMiejsca, których nic nie łączy z osobą. Dopóki nikt ich nie oceni, ${forCopy ? 'kopia nie będzie pełna' : 'sprawy nie da się zamknąć'}:\n`,
     );
     for (const u of open) {
+      if (u.theirs) {
+        io.stdout(
+          `  ${theirsPl(u)}\n` +
+            (u.columns ?? [])
+              .map((c) => `    zostaw je, raport to zapisze: --place "${u.table}.${c}=leave"\n`)
+              .join(''),
+        );
+        continue;
+      }
       const columns = columnsOf(u.table);
       io.stdout(
         found(u)
           ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${kindsPl(u)}${belowPl(u.below)}\n`
           : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane${kindsPl(u)}\n`,
       );
-      const [column] = u.columns ?? [];
+      // A link is offered for a column it fits.
+      const column = u.links?.[0] ?? u.columns?.[0];
       if (u.kinds?.length && column !== undefined) {
         io.stdout(
           (found(u)
@@ -482,7 +507,7 @@ export async function askDecisions(
   }
 
   const settleUnseen = (u: UncoveredTable): void => {
-    if (u.why === 'no_rights')
+    if (wholeTable(u))
       out.config.push({
         table: u.table,
         unrelated: {
@@ -497,28 +522,6 @@ export async function askDecisions(
           notSearched: { column, reason: `Sprawdzone, nie ma tu danych tych osób, ${told}` },
         });
   };
-  if (closed.length > 0) {
-    const one = closed.length === 1;
-    const answer = await choose(
-      `Tu nie umiem szukać danych tej osoby (pliki, indeksy wyszukiwania, tabele bez prawa odczytu):\n${closed.map((u) => `     ${unseenPl(u)}\n`).join('')}Czy są tam dane osób?`,
-      [
-        `Nie wiem. ${forCopy ? 'Kopia nie będzie pełna.' : 'Sprawa zostanie otwarta.'}`,
-        `Sprawdzone: ${one ? 'nie ma tam' : 'nigdzie tam nie ma'} danych tych osób. Zapamiętaj.`,
-        ...(one ? [] : ['Zapytaj o każde miejsce osobno.']),
-      ],
-    );
-    if (answer === 2) closed.forEach(settleUnseen);
-    if (answer === 3)
-      for (const u of closed)
-        if (
-          (await choose(`${unseenPl(u)}. Czy są tam dane osób?`, [
-            'Nie wiem.',
-            'Sprawdzone: nie ma tam danych tych osób. Zapamiętaj.',
-          ])) === 2
-        )
-          settleUnseen(u);
-  }
-
   const settleHanging = (u: UncoveredTable, along: boolean): void => {
     const [column = ''] = u.columns ?? [];
     out.config.push(
@@ -553,71 +556,171 @@ export async function askDecisions(
     else if (answer !== 1) for (const u of hanging) settleHanging(u, answer === 2);
   }
 
-  for (const u of open) {
-    for (const column of u.columns ?? []) {
-      if (u.kinds?.length) {
-        const answer = await choose(
-          `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby.${kindsPl(u)}${belowPl(u.below)}`,
-          [
-            'Sprawdzę. Wiersze zostają, sprawa zostanie otwarta.',
-            'Sprawdzone, nie ma wśród nich jej wierszy: wszystkie zostają, raport to zapisze.',
-          ],
-        );
-        if (answer === 2) out.places.push({ table: u.table, column, answer: 'not_hers' });
-        continue;
-      }
-      const key = u.reason === 'looks_linked' && u.match !== undefined;
-      const id = u.reason === 'looks_linked' && !/mail$/i.test(column);
-      const guess = u.guess?.includes(column) === true;
-      // Her e-mail, phone or another value of hers alone: that never depends on the column.
-      const telling = !guess && u.values?.includes(column) === true;
+  /** What was found in one column, and what an answer about it saves. */
+  const about = (u: UncoveredTable, column: string) => {
+    const rows = u.hits?.find((h) => h.column === column)?.rows ?? u.rows ?? 0;
+    const guess = u.guess?.includes(column) === true;
+    // Her e-mail, phone or another value of hers alone: that never depends on the column.
+    const telling = !guess && u.values?.includes(column) === true;
+    const phone = /tel|phone|komork|mobile|gsm/i.test(column);
+    const id = u.reason === 'looks_linked' && !/mail$/i.test(column) && !phone;
+    return { rows, guess, telling, id, mail: /mail/i.test(column) };
+  };
+  const recordPl = (u: UncoveredTable): string =>
+    u.record !== undefined
+      ? `Uwaga: to wygląda na ${RECORDS[u.record]}. Prawo zwykle każe je przechowywać przez lata.\n`
+      : '';
+  const PLACE_OPEN = forCopy
+    ? 'Nie wiem. Nie ma ich w kopii, a archiwum to zapisze.'
+    : 'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.';
+  const withThem = (u: UncoveredTable): string =>
+    u.below?.length ? `, razem z tym, co od nich zależy (${byTable(u.below)})` : '';
+  const notHersPl = (u: UncoveredTable): string =>
+    u.below?.length
+      ? `To nie są jej dane, ani wiersze, które od nich zależą (${byTable(u.below)}): wszystkie zostają, raport to zapisze.`
+      : forCopy
+        ? 'To nie są jej dane: nie ma ich w kopii.'
+        : 'To nie są jej dane: wiersze zostają, raport to zapisze.';
+  const settlePlace = (u: UncoveredTable, column: string, answer: number): void => {
+    const { guess, rows } = about(u, column);
+    const fits = (u.links ?? u.columns ?? []).includes(column);
+    if (answer === 2 && u.reason === 'looks_linked' && u.match !== undefined && fits) {
+      out.config.push({
+        table: u.table,
+        link: { column, references: `${subject.table}.${u.match}` },
+      });
+      // With another key to the person, whose the rows are is a question of its own: it comes next.
+      if (!u.keyed)
+        out.config.push({ table: u.table, owner: [column], decided: { rows, on: today } });
+    } else if (answer === 3 && guess)
+      out.config.push({
+        table: u.table,
+        notPerson: { column, reason: `To nie jest numer osoby, ${told}` },
+      });
+    else if (answer === 2 || answer === 3)
+      out.places.push({ table: u.table, column, answer: answer === 2 ? 'hers' : 'not_hers' });
+  };
+  const onePlace = async (u: UncoveredTable, column: string): Promise<void> => {
+    if (u.theirs) {
+      const answer = await choose(theirsPl(u), [
+        forCopy
+          ? 'Nie wiem. Kopia nie będzie pełna.'
+          : 'Sprawdzę i poprawię ręcznie. Sprawa zostanie otwarta.',
+        forCopy
+          ? 'Zostaw je poza kopią: to sprawy innych osób. Archiwum to zapisze.'
+          : 'Zostaw je bez zmian: ten zapis jest potrzebny w sprawie innej osoby. Raport to zapisze.',
+      ]);
+      if (answer === 2)
+        for (const c of u.columns ?? [])
+          out.places.push({ table: u.table, column: c, answer: 'leave' });
+      return;
+    }
+    if (u.people) {
+      // Other customers. What is written there about her, somebody has to correct by hand.
       const answer = await choose(
-        (u.record !== undefined
-          ? `Uwaga: to wygląda na ${RECORDS[u.record]}. Prawo zwykle każe je przechowywać przez lata.\n`
-          : '') +
-          (guess
-            ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.`
-            : telling
-              ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} zawiera dane, które wskazują tylko tę osobę (np. jej e-mail, telefon albo numer), także wewnątrz dłuższego tekstu.`
-              : id
-                ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
-                : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
-          belowPl(u.below),
+        `${u.table}: ${inRowsPl(about(u, column).rows)} innych osób kolumna ${column} zawiera dane, które wskazują tę osobę. Tych wierszy nie usuwam ani nie kopiuję: to inni ludzie.`,
         [
           forCopy
-            ? 'Nie wiem. Nie ma ich w kopii, a archiwum to zapisze.'
-            : 'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.',
-          `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}.`,
-          guess
-            ? `Kolumna ${column} nigdy nie wskazuje osoby z tabeli ${subject.table}. Zapamiętaj.`
-            : u.below?.length
-              ? `To nie są jej dane, ani wiersze, które od nich zależą (${byTable(u.below)}): wszystkie zostają, raport to zapisze.`
-              : forCopy
-                ? 'To nie są jej dane: nie ma ich w kopii.'
-                : 'To nie są jej dane: wiersze zostają, raport to zapisze.',
+            ? 'Nie wiem. Kopia nie będzie pełna.'
+            : 'Sprawdzę i poprawię ręcznie. Sprawa zostanie otwarta.',
+          'Sprawdzone, to nie jej dane: wiersze zostają, raport to zapisze.',
         ],
       );
-      if (answer === 2 && key) {
-        out.config.push({
-          table: u.table,
-          link: { column, references: `${subject.table}.${u.match ?? subject.key}` },
-        });
-        // With another key to the person, whose the rows are is a question of its own: it comes next.
-        if (!u.keyed)
-          out.config.push({
-            table: u.table,
-            owner: [column],
-            decided: { rows: u.rows ?? 0, on: today },
-          });
-      } else if (answer === 3 && guess)
-        out.config.push({
-          table: u.table,
-          notPerson: { column, reason: `To nie jest numer osoby, ${told}` },
-        });
-      else if (answer !== 1)
-        out.places.push({ table: u.table, column, answer: answer === 2 ? 'hers' : 'not_hers' });
+      if (answer === 2) out.places.push({ table: u.table, column, answer: 'not_hers' });
+      return;
     }
+    if (u.kinds?.length) {
+      const answer = await choose(
+        `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby.${kindsPl(u)}${belowPl(u.below)}`,
+        [
+          'Sprawdzę. Wiersze zostają, sprawa zostanie otwarta.',
+          'Sprawdzone, nie ma wśród nich jej wierszy: wszystkie zostają, raport to zapisze.',
+        ],
+      );
+      if (answer === 2) out.places.push({ table: u.table, column, answer: 'not_hers' });
+      return;
+    }
+    const { rows, guess, telling, id, mail } = about(u, column);
+    const answer = await choose(
+      recordPl(u) +
+        (guess
+          ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.`
+          : telling
+            ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} zawiera dane, które wskazują tylko tę osobę (np. jej e-mail, telefon albo numer), także wewnątrz dłuższego tekstu.`
+            : id
+              ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
+              : `${u.table}: ${inRowsPl(rows)} jest ${mail ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
+        belowPl(u.below),
+      [
+        PLACE_OPEN,
+        `To jej dane: ${remove} ${rowsPl(rows)}${withThem(u)}.`,
+        guess
+          ? `Kolumna ${column} nigdy nie wskazuje osoby z tabeli ${subject.table}. Zapamiętaj.`
+          : notHersPl(u),
+      ],
+    );
+    settlePlace(u, column, answer);
+  };
+  for (const u of open) {
+    const columns = u.columns ?? [];
+    const [first] = columns;
+    if (first === undefined) continue;
+    if (u.theirs) {
+      await onePlace(u, first);
+      continue;
+    }
+    if (columns.length === 1 || u.kinds?.length || u.people) {
+      for (const column of columns) await onePlace(u, column);
+      continue;
+    }
+    // One table, one question: every column with its own number of rows.
+    const line = (column: string): string => {
+      const { rows, guess, telling, id, mail } = about(u, column);
+      const what = guess
+        ? 'jej numer, ale nazwa kolumny nie mówi, że chodzi o osobę'
+        : telling
+          ? 'dane, które wskazują tylko tę osobę (np. jej e-mail, telefon albo numer), także wewnątrz dłuższego tekstu'
+          : id
+            ? 'jej numer, ale baza nie mówi, że to ona'
+            : mail
+              ? 'jej adres e-mail'
+              : 'jej numer telefonu';
+      return `     ${column}: ${what} (${rowsPl(rows)})\n`;
+    };
+    const answer = await choose(
+      `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}Czyje to wiersze?`,
+      [
+        PLACE_OPEN,
+        `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}${withThem(u)}.`,
+        notHersPl(u),
+        'Zapytaj o każdą kolumnę osobno. Wiersz, o którym raz powiesz „to jej dane”, jest jej w całości.',
+      ],
+    );
+    if (answer === 4) for (const column of columns) await onePlace(u, column);
+    else for (const column of columns) settlePlace(u, column, answer);
   }
+  if (closed.length > 0) {
+    const one = closed.length === 1;
+    const answer = await choose(
+      `Tu nie umiem szukać danych tej osoby (pliki, indeksy wyszukiwania, tabele bez prawa odczytu):\n${closed.map((u) => `     ${unseenPl(u)}\n`).join('')}Czy są tam dane osób?`,
+      [
+        `Nie wiem. ${forCopy ? 'Kopia nie będzie pełna.' : 'Sprawa zostanie otwarta.'}`,
+        `Sprawdzone: ${one ? 'nie ma tam' : 'nigdzie tam nie ma'} danych tych osób. Zapamiętaj.`,
+        ...(one ? [] : ['Zapytaj o każde miejsce osobno.']),
+      ],
+    );
+    if (answer === 2) closed.forEach(settleUnseen);
+    if (answer === 3)
+      for (const u of closed)
+        if (
+          (await choose(`${unseenPl(u)}. Czy są tam dane osób?`, [
+            'Nie wiem.',
+            'Sprawdzone: nie ma tam danych tych osób. Zapamiętaj.',
+          ])) === 2
+        )
+          settleUnseen(u);
+  }
+
   const blindStays = forCopy
     ? 'Nie wiem, sprawdzę. Kopia będzie oznaczona jako niepełna.'
     : 'Nie wiem, sprawdzę. Sprawa zostanie otwarta.';

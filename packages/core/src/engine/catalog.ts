@@ -44,6 +44,8 @@ export interface Catalog {
   unclear?: UnclearKey[];
   /** Columns that are keys into another schema: links as well, although no table here is behind them. */
   outside?: { table: string; columns: string[] }[];
+  /** Materialized views and foreign tables of this schema: no tables, but they store rows. */
+  stored?: ReadonlySet<string>;
   /** Tables of other schemas in a widened catalog (`widen`), by their key there. */
   far?: ReadonlyMap<string, { schema: string; name: string }>;
 }
@@ -169,7 +171,18 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
       });
     }
   }
-  return { schema, tables, foreignKeys, ...(outside.length > 0 ? { outside } : {}) };
+  const stored = await client.query<{ t: string }>(
+    `SELECT c.relname::text AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = $1 AND c.relkind IN ('m', 'f') AND NOT c.relispartition`,
+    [schema],
+  );
+  return {
+    schema,
+    tables,
+    foreignKeys,
+    ...(outside.length > 0 ? { outside } : {}),
+    ...(stored.rows.length > 0 ? { stored: new Set(stored.rows.map((x) => x.t)) } : {}),
+  };
 }
 
 export function getColumn(table: TableInfo, name: string): ColumnInfo | undefined {
@@ -273,7 +286,8 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
   }
 
   for (const name of Object.keys(config.unrelatedTables))
-    if (!name.includes('.')) requireTable(name, `unrelatedTables.${name}`);
+    if (!name.includes('.') && raw.stored?.has(name) !== true)
+      requireTable(name, `unrelatedTables.${name}`);
   const keys = [...(config.useDatabaseForeignKeys ? raw.foreignKeys : []), ...fromConfig];
   for (const [name, { owner }] of Object.entries(config.tables)) {
     const names = new Set(keys.filter((fk) => fk.table === name).map(keyName));
@@ -315,5 +329,6 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     tables,
     foreignKeys: merged,
     ...(raw.outside ? { outside: raw.outside } : {}),
+    ...(raw.stored ? { stored: raw.stored } : {}),
   };
 }

@@ -260,7 +260,7 @@ describe('exactly the rows of the plan', () => {
 
   it('a trigger that deletes others in a planned table ends in a rollback (A03)', async () => {
     await sql(url, ORDERS + trigger(`DELETE FROM orders WHERE status = 'nowe'; RETURN OLD;`));
-    const accepted = `retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:orders', reference: x, approvedBy: IOD, approvedOn: '2026-01-01' }\n`;
+    const accepted = `retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:orders', reference: x, approvedBy: właściciel sklepu, approvedOn: '2026-01-01' }\n`;
     for (const yaml of ['', accepted])
       await expect(run(yaml)).rejects.toEqual(stopped('unplanned_change'));
     expect(await ids('orders')).toEqual([10, 20, 21]);

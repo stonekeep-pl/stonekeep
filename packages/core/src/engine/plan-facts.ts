@@ -56,7 +56,7 @@ export function planFacts(input: {
   keys: Readonly<Record<string, readonly string[]>>;
   catalog: Catalog;
   around: Surroundings;
-  /** The mark of the schema, with the text of all that runs by itself. */
+  /** The text of all that runs by itself, by names: the same after a dump and a restore. */
   mark: string;
   config: ConnectorConfig;
   pii: readonly PiiColumn[];

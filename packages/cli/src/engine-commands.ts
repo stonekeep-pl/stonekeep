@@ -87,7 +87,7 @@ export interface EngineFlags {
   retentionFacts?: string | undefined;
   /** Reason to run against the retention rules, kept in the report. */
   overrideRetention?: string | undefined;
-  /** `<table>.<column>=hers|not-hers`, repeatable: about a place without a link, for this request. */
+  /** `<table>.<column>=hers|not-hers|leave`, repeatable: about a place without a link, for this request. */
   place?: string[] | undefined;
   mode?: string | undefined;
   out?: string | undefined;
@@ -204,24 +204,50 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   only_named: 'ta osoba jest w tych wierszach tylko wskazana',
   not_readable: 'ta rola nie widzi wszystkich wierszy albo kolumn',
   inherited: 'tabela dziedzicząca: jej własnych kolumn nie ma w kopii',
+  materialized_view: 'widok zmaterializowany zawiera dane tej osoby, dopóki go nie odświeżysz',
   not_searched: 'zabrakło czasu na szukanie danych tej osoby (connection.searchTimeoutMs)',
   free_form: 'JSON albo XML bez powiązania z osobą, może zawierać wszystko',
   shared_rows: 'wiersze, które dotyczą też innych osób',
   linked_text: 'wiersze wskazują tę osobę, ich tekstu nikt nie wyczyścił',
 };
+/** What was left out on purpose, so that nobody takes it for looked at. */
+function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io): void {
+  const of = (r.looked ?? []).filter((t) => t.columns.some((c) => c.state === 'extension'));
+  if (of.length > 0)
+    io.stdout(
+      `Ustawienia zainstalowanych rozszerzeń, nie dane sklepu: ${of.map((t) => t.table).join(', ')}.\n`,
+    );
+  for (const s of r.shopWide ?? [])
+    io.stdout(
+      `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
+    );
+}
+/** Said every time: nobody should think that a name in a remark was looked for. */
+const SEARCHED_PL =
+  'Szukano e-maila, telefonu i numerów tej osoby. Imienia, nazwiska ani adresu w tekstach nie szukano.';
 /** Why a place was left as it is, with what is known about it. */
-const untouchedPl = (u: UncoveredTable): string =>
-  u.reason === 'other_schema' && u.rows !== undefined
-    ? `w innym schemacie: ${rowsPl(u.rows)} z danymi tej osoby. Plan tam nie sięga, usuń je ręcznie`
-    : u.reason !== 'not_searched'
-      ? UNTOUCHED[u.reason]
-      : u.why === 'type'
-        ? 'pliki albo indeks wyszukiwania: tu nie umiem szukać danych tej osoby'
-        : u.why === 'no_rights'
-          ? 'ta rola nie może tu czytać, więc nie szukano danych tej osoby'
-          : u.why === 'too_many'
-            ? `w jej wierszach jest za dużo różnych adresów i telefonów, ${u.more ?? 0} z nich nie szukano w innych tabelach`
-            : UNTOUCHED.not_searched;
+const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>> = {
+  time: 'zabrakło czasu na szukanie danych tej osoby, więc sprawa zostaje otwarta. Daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }',
+  type: 'pliki albo indeks wyszukiwania: tu nie umiem szukać danych tej osoby',
+  no_rights: 'ta rola nie może tu czytać, więc nie szukano danych tej osoby',
+  foreign: 'tabela na innym serwerze: nie szukano tu danych tej osoby',
+  unknown: 'nie umiem ocenić tej kolumny, więc nie szukano tu danych tej osoby',
+  too_many: 'w jej wierszach jest za dużo różnych adresów i telefonów',
+};
+const untouchedPl = (u: UncoveredTable): string => {
+  const n = rowsPl(u.rows ?? 0);
+  if (u.reason === 'materialized_view')
+    return `widok zmaterializowany, ${n} z danymi tej osoby. Odśwież go: REFRESH MATERIALIZED VIEW ${u.table}`;
+  if (u.reason === 'other_schema' && u.rows !== undefined)
+    return `w innym schemacie: ${n} z danymi tej osoby. Plan tam nie sięga, usuń je ręcznie`;
+  // Her address in a line of a log is no key to a person.
+  if (u.reason === 'looks_linked' && (u.values?.length ?? 0) > 0 && !u.guess?.length)
+    return `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
+  if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
+  return u.why === 'too_many'
+    ? `${NOT_SEARCHED.too_many}, ${u.more ?? 0} z nich nie szukano w innych tabelach`
+    : NOT_SEARCHED[u.why ?? 'time'];
+};
 const CHECK: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   link_cleared: 'poza planem, zniknie tylko powiązanie',
   linked_outside: 'poza planem, powiązane z osobą i bez zmian',
@@ -299,10 +325,16 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(`${line.trimEnd()}\n`);
   }
   for (const s of r.skipped) io.stdout(`  pominięto  ${s.table}.${s.column}: ${s.reason}\n`);
-  for (const f of r.refusals ?? [])
+  const unseen = (r.refusals ?? []).filter((f) => f.cause === 'unseen_function');
+  if (unseen.length > 0)
     io.stdout(
-      `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}\n`,
+      `  ODMOWA     ${unseen.map((f) => f.function ?? f.table).join(', ')}: ${REFUSED.unseen_function ?? ''}\n`,
     );
+  for (const f of r.refusals ?? [])
+    if (f.cause !== 'unseen_function')
+      io.stdout(
+        `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}\n`,
+      );
   for (const u of r.uncovered ?? [])
     io.stdout(
       `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
@@ -329,10 +361,14 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(`${p.table} (${p.columns.join(', ')}): sprawdzono, nie ma tu tej osoby.\n`);
   for (const p of r.judged ?? [])
     io.stdout(
-      p.through === undefined
-        ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`
-        : `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, choć wskazują wiersze tej osoby w tabeli ${p.through}. Tak postanowiono w konfiguracji (keepRows).\n`,
+      p.theirs
+        ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)} z danymi tej osoby, bo to wiersze innych osób. Tak postanowił człowiek.\n`
+        : p.through === undefined
+          ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`
+          : `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, choć wskazują wiersze tej osoby w tabeli ${p.through}. Tak postanowiono w konfiguracji (keepRows).\n`,
     );
+  io.stdout(`${SEARCHED_PL}\n`);
+  printLooked(r, io);
   printQuestions(r, io);
   printStaying(
     'Co zostaje w bazie w tabelach tej osoby (bez kluczy i pól technicznych):',
@@ -479,15 +515,17 @@ function printExportPlan(r: ExportResult, io: Io): void {
               ? `do sprawdzenia: ${rowsPl(u.rows ?? 0)}, bo ${(u.columns ?? []).join(', ')} wskazuje wiersze tej osoby w tabeli ${u.parent ?? ''}, a baza nie ma tu klucza obcego; nie ma ich w kopii`
               : u.reason === 'other_schema' && u.rows !== undefined
                 ? `${untouchedPl(u)}; nie ma ich w kopii`
-                : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
-                  ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
-                  : u.reason === 'not_readable' ||
-                      u.reason === 'inherited' ||
-                      u.reason === 'not_searched'
-                    ? untouchedPl(u)
-                    : u.kinds?.length
-                      ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
-                      : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+                : u.theirs
+                  ? `${untouchedPl(u)}; nie ma ich w kopii`
+                  : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
+                    ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
+                    : u.reason === 'not_readable' ||
+                        u.reason === 'inherited' ||
+                        u.reason === 'not_searched'
+                      ? untouchedPl(u)
+                      : u.kinds?.length
+                        ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+                        : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
   if (r.alsoOthers?.length)
@@ -500,8 +538,10 @@ function printExportPlan(r: ExportResult, io: Io): void {
     );
   for (const p of r.judged ?? [])
     io.stdout(
-      `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo ${p.through === undefined ? 'człowiek ocenił' : 'konfiguracja mówi (keepRows)'}, że to nie dane tej osoby.\n`,
+      `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo ${p.theirs ? 'to wiersze innych osób, choć są w nich dane tej osoby. Tak postanowił człowiek.' : p.through === undefined ? 'człowiek ocenił, że to nie dane tej osoby.' : 'konfiguracja mówi (keepRows), że to nie dane tej osoby.'}\n`,
     );
+  io.stdout(`${SEARCHED_PL}\n`);
+  printLooked(r, io);
   if (!r.complete)
     io.stdout(
       'Kopia nie jest pełna: ktoś musi sprawdzić miejsca wymienione wyżej. Archiwum to zapisze, a kod wyjścia to 4.\n',
@@ -745,13 +785,14 @@ interface Talk {
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
   return (values ?? []).map((v) => {
-    const m = /^([^.=]+)\.([^.=]+)=(hers|not-hers)$/.exec(v);
+    const m = /^([^.=]+)\.([^.=]+)=(hers|not-hers|leave)$/.exec(v);
     if (!m?.[1] || !m[2])
       throw new StonekeepError(
         'CONFIG',
-        '--place must look like <table>.<column>=hers or <table>.<column>=not-hers, as the dry run prints it',
+        '--place must look like <table>.<column>=hers, =not-hers or =leave, as the dry run prints it',
       );
-    return { table: m[1], column: m[2], answer: m[3] === 'hers' ? 'hers' : 'not_hers' };
+    const answer = m[3] === 'hers' || m[3] === 'leave' ? m[3] : 'not_hers';
+    return { table: m[1], column: m[2], answer };
   });
 }
 
@@ -787,6 +828,7 @@ async function settleDecisions(
       ...('column' in x ? [x.column] : []),
       ...('reason' in x && x.reason === 'undeclared_link' ? [x.columns, x.parent] : []),
       ...('reason' in x && x.reason === 'only_named' ? ['named'] : []),
+      ...('theirs' in x ? ['theirs'] : []),
     ]);
   const fresh = <T extends Question | UncoveredTable>(list: readonly T[]): T[] =>
     list.filter((x) => !asked.has(name(x)));

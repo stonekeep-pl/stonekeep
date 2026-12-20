@@ -48,6 +48,47 @@ export async function schemaMark(client: pg.Client, schema: string): Promise<str
   return r.rows[0]?.m ?? '';
 }
 
+/**
+ * The same by names, for the code of a plan. Object ids are right inside one run: a table made again under
+ * the same name is another one. After a dump and a restore they are all different, and nothing about the plan
+ * has changed. The stored forms of expressions hold ids and positions too, so the server writes them out;
+ * how it does that depends on `search_path`, and may differ between two versions of PostgreSQL.
+ */
+export async function schemaText(client: pg.Client): Promise<string> {
+  const before = await client.query<{ p: string; i: string }>(
+    "SELECT current_setting('search_path') AS p, current_setting('quote_all_identifiers') AS i",
+  );
+  const set = (path: string, quoted: string): Promise<unknown> =>
+    client.query(
+      "SELECT set_config('search_path', $1, true), set_config('quote_all_identifiers', $2, true)",
+      [path, quoted],
+    );
+  await set('pg_catalog', 'off');
+  const at = "format('%I.%I', n.nspname, c.relname)";
+  const r = await client.query<{ m: string }>(
+    `SELECT md5(coalesce(string_agg(x, ',' ORDER BY x COLLATE "C"), '')) AS m FROM (
+       SELECT concat_ws(' ', 'function', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), pg_get_userbyid(p.proowner), p.probin,
+                CASE WHEN p.prokind IN ('f', 'p') THEN pg_get_functiondef(p.oid) ELSE pg_get_function_result(p.oid) END) AS x
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE ${USER}
+       UNION ALL SELECT concat_ws(' ', 'aggregate', pg_describe_object(d.classid, d.objid, 0), pg_describe_object(d.refclassid, d.refobjid, 0))
+         FROM pg_depend d JOIN pg_proc p ON d.classid = 'pg_proc'::regclass AND d.objid = p.oid JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.prokind = 'a' AND d.refclassid = 'pg_proc'::regclass AND ${USER}
+       UNION ALL SELECT concat_ws(' ', 'uses', pg_describe_object(classid, objid, 0), pg_describe_object(refclassid, refobjid, 0)) FROM pg_depend
+         WHERE classid IN ('pg_operator'::regclass, 'pg_cast'::regclass) AND objid >= 16384
+       UNION ALL SELECT concat_ws(' ', 'extension', extname, extversion) FROM pg_extension
+       UNION ALL SELECT concat_ws(' ', 'server', srvname) FROM pg_foreign_server
+       UNION ALL SELECT concat_ws(' ', 'rule', ${at}, r.rulename, r.ev_enabled::text, pg_get_ruledef(r.oid)) FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class JOIN pg_namespace n ON n.oid = c.relnamespace WHERE ${USER}
+       UNION ALL SELECT concat_ws(' ', 'default', ${at}, a.attname, pg_get_expr(d.adbin, d.adrelid)) FROM pg_attrdef d JOIN pg_class c ON c.oid = d.adrelid JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum WHERE ${USER}
+       UNION ALL SELECT concat_ws(' ', 'check', ${at}, k.conname, pg_get_constraintdef(k.oid)) FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE k.contype = 'c' AND ${USER}
+       UNION ALL SELECT concat_ws(' ', 'index', pg_get_indexdef(i.indexrelid)) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE (i.indexprs IS NOT NULL OR i.indpred IS NOT NULL) AND ${USER}
+       UNION ALL SELECT concat_ws(' ', 'trigger', g.tgenabled::text, pg_get_triggerdef(g.oid)) FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE NOT g.tgisinternal AND ${USER}
+       UNION ALL SELECT concat_ws(' ', 'policy', ${at}, o.polname, o.polcmd::text, pg_get_expr(o.polqual, o.polrelid), pg_get_expr(o.polwithcheck, o.polrelid)) FROM pg_policy o JOIN pg_class c ON c.oid = o.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+     ) all_parts`,
+  );
+  const { p = '', i = 'off' } = before.rows[0] ?? {};
+  await set(p, i);
+  return r.rows[0]?.m ?? '';
+}
+
 export const schemaChanged = (): EngineStop =>
   new EngineStop(
     'schema_changed',

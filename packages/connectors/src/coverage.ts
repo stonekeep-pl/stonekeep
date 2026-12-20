@@ -224,7 +224,7 @@ export interface RetentionApproval {
   resource: string;
   /** Where the basis is documented, e.g. `ROPA: faktury` or a policy id. No personal data. */
   reference: string;
-  /** Role that approved it, e.g. `IOD`. Not a person's name. */
+  /** Role that approved it, e.g. `właściciel sklepu`: the controller decides, the IOD advises. Not a person's name. */
   approvedBy: string;
   /** ISO date (YYYY-MM-DD). */
   approvedOn: string;

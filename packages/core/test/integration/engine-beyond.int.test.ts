@@ -42,7 +42,7 @@ const go = (
   }).delete('1', mode, { dryRun });
 const rows = (query: string): Promise<Record<string, unknown>[]> => sql(url, query);
 const accept = (...names: string[]): string =>
-  `retentionApprovals:\n${names.map((n) => `  - { connector: postgres, resource: '${n}', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n`).join('')}`;
+  `retentionApprovals:\n${names.map((n) => `  - { connector: postgres, resource: '${n}', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n`).join('')}`;
 /** An ordinary program: it may read and write its tables, and is no administrator of the server. */
 const asApp = <T>(
   work: (at: string) => Promise<T>,

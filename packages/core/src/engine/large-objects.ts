@@ -115,6 +115,8 @@ export async function onlyHersGone(
   );
   const there = new Set(left.rows.map((r) => r.o));
   const gone = [...hers].filter(([o]) => !there.has(o)).map(([, n]) => n);
-  if (gone.length !== objects.del || gone.includes(null)) return false;
+  if (gone.length !== objects.del) return false;
+  // An object this role may not open counts as no page, so the sum does not fit, which is a rollback. The
+  // sum also holds against somebody who deletes pages by hand: a shorter object is seen above already.
   return gone.reduce<number>((sum, n) => sum + (n ?? 0), 0) === pages.del;
 }

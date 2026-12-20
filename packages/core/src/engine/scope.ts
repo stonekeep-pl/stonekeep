@@ -232,6 +232,19 @@ interface Relation {
   required: string[];
   /** Tables that inherit from it without being its partitions. */
   heirs: Key[];
+  /** Made by an installed extension: its settings. */
+  extension: boolean;
+}
+/** A relation that stores rows and is no table here: the plan never changes it. */
+interface Stored {
+  schema: string;
+  name: string;
+  kind: 'materialized view' | 'foreign table';
+  readable: boolean;
+  /** A view made WITH NO DATA holds nothing and cannot be read. */
+  populated: boolean;
+  extension: boolean;
+  fields: { name: string; type: string }[];
 }
 interface TriggerInfo {
   table: Key;
@@ -250,8 +263,15 @@ export interface Surroundings {
   triggers: readonly TriggerInfo[];
   /** Materialized views with the tables they are built from, also through plain views. */
   materialized: readonly { view: Key; table: Key }[];
+  /** Materialized views and tables on another server, in every schema. */
+  stored: ReadonlyMap<Key, Stored>;
 }
 
+/** A row of a partition belongs to the table that the plan names. */
+const ROOT =
+  'CASE WHEN c.relispartition THEN (SELECT x.relname FROM pg_class x WHERE x.oid = pg_partition_root(c.oid)) ELSE c.relname END';
+const OF_EXTENSION =
+  "EXISTS (SELECT 1 FROM pg_depend e WHERE e.classid = 'pg_class'::regclass AND e.objid = c.oid AND e.deptype = 'e')";
 const USER_SCHEMA = (alias: string): string =>
   `${alias}.nspname <> 'information_schema' AND ${alias}.nspname !~ '^pg_'`;
 
@@ -280,9 +300,10 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
     c: { name: string; type: string; full: boolean }[] | null;
     h: { s: string; t: string }[] | null;
     o: string | null;
+    x: boolean;
   }>(
     `SELECT json_build_object('s', n.nspname, 't', c.relname, 'rls', row_security_active(c.oid),
-              'p', c.relispartition,
+              'p', c.relispartition, 'x', ${OF_EXTENSION},
               'o', CASE WHEN c.relkind = 'p' OR c.relispartition THEN (SELECT x.relname FROM pg_class x WHERE x.oid = pg_partition_root(c.oid)) END, 'r', has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT'),
               'h', (WITH RECURSIVE down AS (
                       SELECT i.inhrelid AS id FROM pg_inherits i WHERE i.inhparent = c.oid
@@ -333,14 +354,15 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
     f: string;
   }>(
     // tgtype: 8 = DELETE, 16 = UPDATE. Disabled and replica-only triggers do not fire here.
-    `SELECT json_build_object('s', n.nspname, 't', c.relname, 'n', g.tgname,
+    // The copies on the partitions of a trigger of the whole table have a parent (tgparentid).
+    `SELECT json_build_object('s', n.nspname, 't', ${ROOT}, 'n', g.tgname,
               'd', (g.tgtype & 8) <> 0, 'u', (g.tgtype & 16) <> 0,
               'w', p.prosrc ~* '\\m(pg_notify|notify)\\M' OR p.proname = 'triggered_change_notification',
               'f', md5(pg_get_triggerdef(g.oid) || p.prosrc)) AS j
        FROM pg_trigger g JOIN pg_proc p ON p.oid = g.tgfoid JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE NOT g.tgisinternal AND g.tgenabled IN ('O', 'A')
+      WHERE NOT g.tgisinternal AND g.tgenabled IN ('O', 'A') AND coalesce(to_jsonb(g) ->> 'tgparentid', '0') = '0'
      UNION ALL
-     SELECT json_build_object('s', n.nspname, 't', c.relname, 'n', r.rulename,
+     SELECT json_build_object('s', n.nspname, 't', ${ROOT}, 'n', r.rulename,
               'd', r.ev_type = '4', 'u', r.ev_type = '2', 'w', pg_get_ruledef(r.oid) ~* '\\m(pg_notify|notify)\\M', 'f', md5(pg_get_ruledef(r.oid))) AS j
        FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE c.relkind IN ('r', 'p') AND r.ev_enabled IN ('O', 'A')`,
@@ -360,7 +382,38 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
        JOIN pg_class t ON t.oid = deep.used JOIN pg_namespace tn ON tn.oid = t.relnamespace
       WHERE t.relkind IN ('r', 'p')`,
   );
+  const stored = await rows<{
+    s: string;
+    t: string;
+    k: string;
+    r: boolean;
+    p: boolean;
+    x: boolean;
+    c: { name: string; type: string }[] | null;
+  }>(
+    `SELECT json_build_object('s', n.nspname, 't', c.relname, 'k', c.relkind, 'p', c.relispopulated, 'x', ${OF_EXTENSION},
+              'r', has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT'),
+              'c', (SELECT json_agg(json_build_object('name', a.attname, 'type', y.typname) ORDER BY a.attnum)
+                      FROM pg_attribute a JOIN pg_type y ON y.oid = a.atttypid
+                     WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped)) AS j
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.relkind IN ('m', 'f') AND NOT c.relispartition AND ${USER_SCHEMA('n')}`,
+  );
   return {
+    stored: new Map(
+      stored.map((m) => [
+        key(m.s, m.t),
+        {
+          schema: m.s,
+          name: m.t,
+          kind: m.k === 'm' ? ('materialized view' as const) : ('foreign table' as const),
+          readable: m.r,
+          populated: m.p,
+          extension: m.x,
+          fields: m.c ?? [],
+        },
+      ]),
+    ),
     relations: new Map(
       relations.map((r) => [
         key(r.s, r.t),
@@ -375,6 +428,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
           fields: (r.c ?? []).map(({ name, type }) => ({ name, type })),
           required: (r.c ?? []).filter((c) => c.full).map((c) => c.name),
           heirs: (r.h ?? []).map((h) => key(h.s, h.t)),
+          extension: r.x,
         },
       ]),
     ),
@@ -572,8 +626,13 @@ export async function analyseScope(
     ...steps.filter((s) => s.action !== 'delete').map((s) => s.table),
     ...effects.keys(),
   ]);
+  const said = new Set<string>();
   for (const t of around.triggers)
-    if ((t.onDelete && erased.has(t.table)) || (t.onUpdate && updated.has(t.table)))
+    if (
+      ((t.onDelete && erased.has(t.table)) || (t.onUpdate && updated.has(t.table))) &&
+      // One name on several partitions is one trigger to look at.
+      said.size < said.add(`${t.table} ${t.name}`).size
+    )
       sideEffects.push({
         table: t.table,
         cause: 'trigger',

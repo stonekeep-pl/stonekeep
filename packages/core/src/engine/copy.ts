@@ -15,7 +15,7 @@ import { hangingRows } from './hanging.js';
 import { andBelow } from './others.js';
 import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
-import { lookInPlaces } from './places.js';
+import type { Looked, ToLook } from './looking.js';
 import { planRows, type RowId, type RowIds } from './row-plan.js';
 import { q } from './sql.js';
 import type {
@@ -27,7 +27,6 @@ import type {
   UncoveredTable,
 } from './types.js';
 import { keysWithoutLink, rowsSharedByValue } from './unclear-rows.js';
-import { guessedColumns } from './unnamed.js';
 
 type Rows = Map<string, Set<RowId>>;
 const add = (to: Rows, table: string, rows: Iterable<RowId>): void => {
@@ -50,6 +49,8 @@ export interface CopyPlan {
   alsoOthers: NonNullable<ExportResult['alsoOthers']>;
   leftOut: NonNullable<ExportResult['leftOut']>;
   notFound: NonNullable<DeleteResult['notFound']>;
+  looked: NonNullable<DeleteResult['looked']>;
+  shopWide: NonNullable<DeleteResult['shopWide']>;
   judged: NonNullable<DeleteResult['judged']>;
 }
 
@@ -64,6 +65,8 @@ export async function planCopy(
   uncoveredOf: (scopes: ReadonlyMap<string, Scope>) => UncoveredTable[],
   answers: NonNullable<DeleteOptions['places']>,
   unsure: readonly string[],
+  /** Looks for her values in rows no key gives to her. */
+  look: (what: Omit<ToLook, 'around'>) => Promise<Looked>,
   /** Tables that inherit from a table here: their rows show up in it without their own columns. */
   heirs: ReadonlyMap<string, readonly { name: string; at: string }[]> = new Map(),
 ): Promise<CopyPlan> {
@@ -93,6 +96,8 @@ export async function planCopy(
     alsoOthers: [],
     leftOut: [],
     notFound: [],
+    looked: [],
+    shopWide: [],
     judged: [],
   };
   // Whose the rows are comes first: every other question is about her rows.
@@ -247,24 +252,29 @@ export async function planCopy(
 
   // --- rows that no key gives to her
   const uncovered = uncoveredOf(scopes);
-  const places = await lookInPlaces(
-    client,
+  const { places, elsewhere, looked, guesses } = await look({
     catalog,
-    asCopy,
-    uncovered,
-    [...pii.values()].flat(),
+    config,
+    forPlaces: asCopy,
+    ids,
     subject,
+    byTable: pii,
+    uncovered: uncovered.filter((u) => u.reason !== 'other_schema'),
+    elsewhere: uncovered.filter((u) => u.reason === 'other_schema'),
     answers,
-    new Map(
+    forCopy: true,
+    own,
+    known: new Map(
       [...catalog.tables.keys()].flatMap((t) =>
         own.has(t) || personKeys(catalog, person, t).length > 0
           ? [[t, new Set([...(own.get(t) ?? []), ...(unowned.get(t) ?? [])])]]
           : [],
       ),
     ),
-    await guessedColumns(client, catalog, config, ids, own, subject, pii),
-  );
-  plan.uncovered.push(...places.open);
+  });
+  plan.uncovered.push(...places.open, ...elsewhere);
+  plan.looked = looked;
+  plan.shopWide = guesses.shared;
   plan.notFound = places.notFound;
   plan.judged = places.judged;
   for (const place of places.hers)

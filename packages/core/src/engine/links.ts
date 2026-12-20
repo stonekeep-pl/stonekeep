@@ -13,7 +13,15 @@ import { q, qt } from './sql.js';
 
 /** `wątek` and `wątki`, `przesyłka` and `przesyłki`, `category` and `categories`: one root. */
 const root = (word: string): string => {
-  const w = word.replace(/s$/, '').replace(/[aeiouy]+$/, '');
+  // `adres` and `adresy`, `address` and `addresses`: an `s` may be the plural or the word itself, so both
+  // ends go as long as enough is left to tell `kasa` from `kosa`.
+  let w = word;
+  for (;;) {
+    const bare = w.replace(/[aeiouy]+$/, '');
+    const next = bare !== w ? bare : w.replace(/s$/, '');
+    if (next === w || next.length < 3) break;
+    w = next;
+  }
   return w.replace(/e([^aeiouy])$/, '$1');
 };
 /** A row above in the same table. */
@@ -78,6 +86,8 @@ export interface Pointer {
   refColumn: string;
   /** Can be compared as they are; otherwise one of them is a text and both are compared as one. */
   sameType: boolean;
+  /** Only rows there with this value: the orders among the posts of WordPress. */
+  where?: { column: string; value: string };
 }
 
 /**
@@ -173,7 +183,17 @@ export function pointers(
       };
       const { words } = named;
       const tried = [words, words.replace(ROLE, ''), words.replace(WHICH, '')].map(fits);
-      return (tried.find((f) => f.length > 0) ?? []).flatMap(({ t }) => {
+      const whose = tried.find((f) => f.length > 0);
+      // A known product, not a guess: WooCommerce kept its orders in `wp_posts` before it had a table.
+      const posts = called.find(
+        (f) => f.p === phrase('posts') && f.t.columns.some((c) => c.name === 'post_type'),
+      );
+      if (whose === undefined && posts && phrase(named.words) === phrase('order'))
+        return to(posts.t.name, keyOf(posts.t.name)).map((p) => ({
+          ...p,
+          where: { column: 'post_type', value: 'shop_order' },
+        }));
+      return (whose ?? []).flatMap(({ t }) => {
         const number = [...(unique.get(t.name) ?? [])].find((c) => NUMBER.test(normalizeName(c)));
         return to(t.name, named.kind === 'number' ? (number ?? keyOf(t.name)) : keyOf(t.name));
       });
@@ -187,7 +207,9 @@ export function impliedKeys(catalog: Catalog, config: ConnectorConfig): ForeignK
   return all
     .filter(
       (p) =>
-        p.sameType && all.filter((x) => x.table === p.table && x.column === p.column).length === 1,
+        p.sameType &&
+        p.where === undefined &&
+        all.filter((x) => x.table === p.table && x.column === p.column).length === 1,
     )
     .map((p) => ({
       name: `implied ${p.table}.${p.column}`,

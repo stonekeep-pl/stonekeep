@@ -24,7 +24,7 @@ const approval = (resource: string, over: Partial<RetentionApproval> = {}): Rete
   connector: 'postgres',
   resource,
   reference: 'ROPA: faktury',
-  approvedBy: 'IOD',
+  approvedBy: 'właściciel sklepu',
   approvedOn: '2026-01-10',
   ...over,
 });

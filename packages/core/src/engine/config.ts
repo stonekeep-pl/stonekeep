@@ -247,7 +247,7 @@ export const connectorConfigSchema = z
             resource: z.string().trim().min(1),
             /** Where the basis is documented. No personal data. */
             reference: z.string().trim().min(1),
-            /** Role that approved it, e.g. `IOD`. Not a person's name. */
+            /** Role that approved it, e.g. `właściciel sklepu`: the controller decides, the IOD advises. Not a person's name. */
             approvedBy: z.string().trim().min(1),
             approvedOn: isoDate,
             reviewBy: isoDate.optional(),

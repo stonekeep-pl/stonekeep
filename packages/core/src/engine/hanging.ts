@@ -40,8 +40,10 @@ export async function hangingRows(
     if (settledUnrelated(config, p.table, info.columns)) continue;
     const params: unknown[] = [];
     const cast = p.sameType ? '' : '::text';
+    if (p.where) params.push(p.where.value);
+    const kind = p.where ? ` WHERE r.${q(p.where.column)}::text = $${params.length}` : '';
     const conditions = [
-      `c.${q(p.column)}${cast} IN (SELECT r.${q(p.refColumn)}${cast} FROM (SELECT * FROM ${qt(schema, p.refTable)} WHERE ${ids.among(p.refTable, above, params)}) r)`,
+      `c.${q(p.column)}${cast} IN (SELECT r.${q(p.refColumn)}${cast} FROM (SELECT * FROM ${qt(schema, p.refTable)} WHERE ${ids.among(p.refTable, above, params)}) r${kind})`,
       only(p.table, params),
     ];
     const mine = new Set([...(known.get(p.table) ?? []), ...(gone.get(p.table) ?? [])]);

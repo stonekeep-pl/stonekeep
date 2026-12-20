@@ -72,6 +72,35 @@ describe('a number that only happens to be hers', () => {
   });
 });
 
+describe('a find is never lost because the table is listed for another reason', () => {
+  it('JSON: the rows are named, and where nothing was found it stays a question', async () => {
+    await sql(
+      url,
+      `${K} CREATE TABLE notatki (id int PRIMARY KEY, dane jsonb); INSERT INTO notatki VALUES (1, '{"kontakt": {"email": "anna.kowalska@example.pl"}}'), (2, '{}');`,
+    );
+    expect(open(await plan(), 'notatki')).toMatchObject([
+      { reason: 'looks_linked', columns: ['dane'], values: ['dane'], rows: 1 },
+    ]);
+    expect((await engine().export('1', { dryRun: true })).complete).toBe(false);
+    await sql(url, 'DELETE FROM notatki WHERE id = 1');
+    expect(open(await plan(), 'notatki')).toEqual([
+      { table: 'notatki', reason: 'free_form', columns: ['dane'] },
+    ]);
+  });
+
+  it('a table kept with its invoice: her address in the row of somebody else is named as well', async () => {
+    await sql(
+      url,
+      `${K} CREATE TABLE faktury (id int PRIMARY KEY, klient_id int REFERENCES klienci (id)); INSERT INTO faktury VALUES (1, 1), (2, 2);
+       CREATE TABLE pozycje (id int PRIMARY KEY, faktura_id int NOT NULL REFERENCES faktury (id), opis text); INSERT INTO pozycje VALUES (1, 1, 'x'), (2, 2, 'dla anna.kowalska@example.pl');`,
+    );
+    const r = await plan("tables: { faktury: { retain: { reason: 'x' } } }\n");
+    expect(open(r, 'pozycje')).toContainEqual(
+      expect.objectContaining({ reason: 'looks_linked', columns: ['opis'], rows: 1 }),
+    );
+  });
+});
+
 describe('other places', () => {
   it('a text in another schema is searched, and named with the rows', async () => {
     await sql(
@@ -103,9 +132,15 @@ describe('other places', () => {
       async (at) => {
         const r = await plan('', at);
         expect(open(r, 'tajne.notatki')).toEqual([
-          { table: 'tajne.notatki', reason: 'not_searched', columns: ['tresc'], why: 'no_rights' },
+          {
+            table: 'tajne.notatki',
+            reason: 'not_searched',
+            columns: ['id', 'tresc'],
+            why: 'no_rights',
+          },
         ]);
-        expect(open(r, 'tajne.liczby')).toEqual([]);
+        // A phone fits into a number as well.
+        expect(open(r, 'tajne.liczby')).toMatchObject([{ why: 'no_rights', columns: ['id', 'n'] }]);
         const settled =
           "unrelatedTables: { tajne.notatki: { reason: 'sprawdził administrator', columns: [id, tresc] } }\n";
         expect(open(await plan(settled, at), 'tajne.notatki')).toEqual([]);
@@ -241,6 +276,24 @@ describe('what the server keeps or compares in its own way', () => {
       { id: 2, klient_id: 2, polecil_id: null, kwota: 250 },
       { id: 3, klient_id: 2, polecil_id: 2, kwota: 70 },
     ]);
+  });
+
+  it.each([
+    [
+      'a row of somebody else removed and written again',
+      'CREATE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN DELETE FROM zamowienia WHERE id = 3; INSERT INTO zamowienia VALUES (3, 2, 2, 70); RETURN OLD; END$$; CREATE TRIGGER t AFTER DELETE ON klienci FOR EACH ROW EXECUTE FUNCTION w();',
+    ],
+    [
+      'a trigger that fires when the row arrives in its new place',
+      'CREATE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN NEW.kwota := 0; RETURN NEW; END$$; CREATE TRIGGER t BEFORE INSERT ON z2 FOR EACH ROW EXECUTE FUNCTION w();',
+    ],
+  ])('the move with %s is a rollback', async (_name, ddl) => {
+    await sql(url, `${PARTED} ${ddl}`);
+    const before = await orders();
+    await expect(engine(OWNER).delete('1', 'delete', { dryRun: false })).rejects.toMatchObject({
+      reason: 'unplanned_change',
+    });
+    expect(await orders()).toEqual(before);
   });
 
   it('the same move with a row of somebody else removed on the way is still a rollback', async () => {

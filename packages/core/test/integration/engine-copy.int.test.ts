@@ -67,6 +67,65 @@ const ORDERS = `${USERS}
   INSERT INTO orders VALUES (1, 1, 2, 'hers, names bartek'), (2, 1, NULL, 'only hers'), (3, 2, NULL, 'of bartek');
   INSERT INTO items VALUES (1, 1, 'item one'), (2, 2, 'item two'), (3, 3, 'item of bartek');`;
 
+describe('a column the scanner states with the record and does not ask about', () => {
+  // `as: 'record'`: an amount, a count, a date. No field of the map, and no financial data.
+  const email = {
+    id: 'users.email',
+    entity: 'users',
+    field: 'email',
+    category: 'contact',
+    rule: 'email',
+    confidence: 1,
+    source: 'sql' as const,
+    location: { file: 'schema.sql', line: 1 },
+  };
+  const SHOP = `CREATE TABLE users (id int PRIMARY KEY, email text, saldo numeric, punkty int);
+    INSERT INTO users VALUES (1, 'anna@example.test', 1234.56, 777), (2, 'bartek@example.test', 98.76, 5);
+    CREATE TABLE orders (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), kwota numeric, sztuk int, kiedy date);
+    INSERT INTO orders VALUES (1, 1, 4321.09, 33, '2026-02-03'), (2, 2, 11.22, 1, '2026-02-04');`;
+  const mapped = (): PostgresConnector =>
+    new PostgresConnector({
+      config: parseConnectorConfig(
+        'version: 1\nconnector: postgres\nsubject: { table: users, key: id }\n',
+        CONNECTOR_YAML,
+      ).config,
+      url,
+      pii: {
+        ...pii,
+        datamap: {
+          version: 1,
+          fields: [email],
+          settled: { 'users.saldo': 'closed', 'orders.kwota': 'closed' },
+        },
+      },
+    });
+
+  it('is in the copy like the rest of her row, and only hers', async () => {
+    await sql(url, SHOP);
+    const file = join(dir, `copy-${++n}.zip`);
+    const r = await mapped().export('1', { outFile: file });
+    expect(r.complete).toBe(true);
+    const text = Object.entries(unzipSync(readFileSync(file)))
+      .filter(([name]) => name.startsWith('data/'))
+      .map(([, f]) => strFromU8(f))
+      .join('\n');
+    for (const hers of ['1234.56', '777', '4321.09', '33', '2026-02-03'])
+      expect(text).toContain(hers);
+    for (const his of ['98.76', '11.22', '2026-02-04']) expect(text).not.toContain(his);
+  });
+
+  it('goes with her row in a deletion, and the rows of others keep theirs', async () => {
+    await sql(url, SHOP);
+    await mapped().delete('1', 'delete', { dryRun: false });
+    expect(await sql(url, 'SELECT id, saldo::text AS s, punkty FROM users')).toEqual([
+      { id: 2, s: '98.76', punkty: 5 },
+    ]);
+    expect(await sql(url, 'SELECT id, kwota::text AS k, sztuk FROM orders')).toEqual([
+      { id: 2, k: '11.22', sztuk: 1 },
+    ]);
+  });
+});
+
 describe('her rows that also name somebody else', () => {
   const orders = (action: 'keep' | 'leave_out'): string =>
     `tables: { orders: { ${rowsOf('polecony_id', action)} } }\n`;

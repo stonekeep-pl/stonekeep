@@ -193,6 +193,17 @@ describe('only a name that points to the table counts', () => {
     ).toEqual([['wp_postmeta', 'post_id', 'wp_posts', 'id', 1]]);
   });
 
+  it('order_id leads to the orders among the posts of WordPress, not to a page of hers', async () => {
+    expect(
+      await found(
+        `CREATE TABLE klienci (id int PRIMARY KEY, imie text); INSERT INTO klienci VALUES (1, 'k1');
+         CREATE TABLE wp_posts (id int PRIMARY KEY, post_type text, klient_id int REFERENCES klienci (id)); INSERT INTO wp_posts VALUES (5, 'shop_order', 1), (6, 'page', 1);
+         CREATE TABLE wp_woocommerce_order_items (order_item_id int PRIMARY KEY, order_id int, nazwa text); INSERT INTO wp_woocommerce_order_items VALUES (1, 5, 'kubek'), (2, 6, 'x');
+         CREATE TABLE wp_options (option_id int PRIMARY KEY, nazwa text); CREATE TABLE wp_terms (term_id int PRIMARY KEY, nazwa text);`,
+      ),
+    ).toEqual([['wp_woocommerce_order_items', 'order_id', 'wp_posts', 'id', 1]]);
+  });
+
   it('a number people write is compared with the number, not with the id', async () => {
     expect(
       await found(
