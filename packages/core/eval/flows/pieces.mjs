@@ -147,14 +147,53 @@ function isOneValue(code, text, isPhp, depth = 0) {
   return [...filled, ...set].every((x) => isOneValue(x, text, isPhp, depth + 1));
 }
 
-/** What a fix took away and should not have. */
-export function wrongPieces(before, after, file) {
-  const isPhp = /\.(?:php|phtml|inc)$/i.test(file);
+const HEAD =
+  /(?:function\s*\*?\s*([\w$]+)\s*|(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?|^\s*(?:(?:public|private|protected|static|async)\s+)*([\w$]+)\s*)\(([^()]*)\)\s*(?::\s*[^{=]+)?(?:=>|\{)/gm;
+
+/**
+ * A parameter stands for whatever the callers give. When the calls in the project give different things,
+ * taking it away inside the function takes away the other things too.
+ */
+function isGivenByAll(name, piece, before, texts) {
+  for (const m of before.matchAll(HEAD)) {
+    const params = m[4].split(',').map((p) =>
+      p
+        .trim()
+        .replace(/\s*[:=?].*$/s, '')
+        .replace(/^.*\s(?=\$)/, ''),
+    );
+    const i = params.indexOf(name);
+    const fn = m[1] ?? m[2] ?? m[3];
+    if (i < 0 || /^(?:if|for|while|switch|catch)$/.test(fn)) continue;
+    const start = m.index + m[0].length;
+    if (!expression(before, m[0].endsWith('{') ? start - 1 : start).includes(piece)) continue;
+    const given = new Set();
+    for (const text of texts)
+      for (const c of text.matchAll(new RegExp(`(?<!function\\s)(?<![\\w$])${fn}\\(`, 'g'))) {
+        if (text === before && c.index >= m.index && c.index < start) continue;
+        let at = c.index + c[0].length;
+        for (let n = 0; n < i; n++) at += expression(text, at).length + 1;
+        const arg = expression(text, at).trim();
+        // `order.phone` and `o!.phone` give the same field
+        given.add(/(?:\.|->)\s*(\w+)(?:\(\))?$/.exec(arg)?.[1] ?? arg);
+      }
+    if (given.size > 1) return false;
+  }
+  return true;
+}
+
+/** What a fix took away and should not have. `texts`: all files of the project. */
+export function wrongPieces(before, after, file, texts = [before]) {
+  const isPhp = /\.(?:php\d?|phtml|inc|module|install|theme|profile|engine)$/i.test(file);
   // a set keeps equal values once: with the same text for each of them its size is another one
   const sets = [...after.matchAll(/\.add\(\s*'\[pominięto\]'\s*\)/g)].map((m) => m[0]);
   const wrong = removed(before, after).filter((piece) => {
     const value = valueOf(piece);
-    return value !== '' && value !== OMITTED && !isOneValue(value, before, isPhp);
+    if (value === '' || value === OMITTED) return false;
+    const isName = /^\$?[\p{L}_$][\p{L}\p{N}_$]*$/u.test(value);
+    return (
+      !isOneValue(value, before, isPhp) || (isName && !isGivenByAll(value, piece, before, texts))
+    );
   });
   return [...wrong, ...sets];
 }

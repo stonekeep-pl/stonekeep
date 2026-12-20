@@ -242,6 +242,10 @@ async function fix(
     io.stdout(
       `Zmiana jest poza samym wywołaniem (${result.shared.map((l) => `${l.file}:${l.line}`).join(', ')}). Sprawdź, czy ten tekst nie jest potrzebny w miejscu, którego analiza nie widzi.\n`,
     );
+  for (const { name, places } of result.usedBy)
+    io.stdout(
+      `Funkcja ${name}, którą zmienia poprawka, jest wywoływana w kilku miejscach: ${listed(places)}. Zmiana obejmie każde z nich.\n`,
+    );
   if (!apply) {
     io.stdout(`Nic nie zapisano. Aby zapisać: stonekeep flows --popraw ${id} --zastosuj\n`);
     return 0;
@@ -269,16 +273,31 @@ function whyNoFix(refused: NonNullable<PathFix['refused']>): string {
     return 'Tej ścieżki Stonekeep nie poprawi automatycznie. Poprawki przygotowuje tylko dla dzienników i zapytań do usług AI, gdy widać w kodzie, które pole usunąć.\n';
   if (refused.why === 'still_there')
     return 'Żadna z prostych poprawek nie usuwa tej ścieżki, więc nic nie zapisano. Trzeba ją poprawić ręcznie.\n';
-  const others = refused.others.slice(0, 10).map((r) => {
-    const at = r.places.slice(0, 3).map((p) => `${p.file}:${p.line}`);
-    const what = r.id === undefined ? `${r.title}, przekazywane dalej` : r.title;
-    return `- ${what} (${at.join(', ')})`;
-  });
-  const more = refused.others.length - others.length;
-  return `Nie da się usunąć tylko tej ścieżki, więc nic nie zapisano. Te same dane trafiają też tutaj i poprawka by to zmieniła:
-${others.join('\n')}${more > 0 ? `\n- i jeszcze ${more}` : ''}
+  const lines =
+    refused.why === 'unsafe'
+      ? refused.obstacles.map(({ why, title, places }) => {
+          if (why === 'test')
+            return `- od tej wartości zależy warunek, długość albo liczba (${listed(places)})`;
+          if (why === 'callers')
+            return `- funkcja ${title} dostaje w innych miejscach coś innego (${listed(places)})`;
+          return `- tą samą drogą idzie też: ${title} (${listed(places)})`;
+        })
+      : refused.others.map((r) => `- ${r.title} (${listed(r.places)})`);
+  const more = lines.length - 10;
+  const head =
+    refused.why === 'unsafe'
+      ? 'Nie ma miejsca, w którym da się bezpiecznie usunąć tylko to pole, więc nic nie zapisano. Przeszkody:'
+      : 'Poprawka zmieniłaby też inne dane, więc nic nie zapisano. Zmieniłoby się to, co trafia tutaj:';
+  return `${head}
+${lines.slice(0, 10).join('\n')}${more > 0 ? `\n- i jeszcze ${more}` : ''}
 Przygotuj osobne dane dla dziennika albo usługi AI, a te zostaw bez zmian.
 `;
 }
+
+const listed = (places: readonly { file: string; line: number }[]): string =>
+  places
+    .slice(0, 5)
+    .map((p) => `${p.file}:${p.line}`)
+    .join(', ') + (places.length > 5 ? ` i jeszcze ${places.length - 5}` : '');
 
 const BOM = Buffer.from([0xef, 0xbb, 0xbf]);

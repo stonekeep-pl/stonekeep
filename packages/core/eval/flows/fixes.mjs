@@ -33,6 +33,11 @@ const sum = {
   otherPathsChanged: 0,
   moreThanTheFieldGone: 0,
 };
+/** Texts of all code files of a project. */
+const codeOf = (root) =>
+  readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((f) => /\.(?:[cm]?[jt]sx?|php|inc|module)$/.test(f))
+    .map((f) => readFileSync(join(root, f), 'utf8'));
 const form = (f) => `${f.variant}|${f.alsoAt.length}`;
 const rest = (report, id) =>
   report.findings
@@ -79,7 +84,12 @@ for (const set of values.set)
       sum.fixed++;
       if (fix.shared.length > 0) sum.fixedOutsideTheCall++;
       for (const [fileName, text] of fix.files) {
-        for (const gone of wrongPieces(fix.before.get(fileName) ?? '', text, fileName)) {
+        for (const gone of wrongPieces(
+          fix.before.get(fileName) ?? '',
+          text,
+          fileName,
+          codeOf(root),
+        )) {
           sum.moreThanTheFieldGone++;
           console.log('GONE', JSON.stringify(gone), name);
         }

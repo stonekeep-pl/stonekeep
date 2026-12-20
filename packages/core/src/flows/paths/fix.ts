@@ -51,6 +51,8 @@ const NAME_PATH = /^\$?[\p{L}_$][\p{L}\p{N}_$]*(?:(?:\??\.|->)[\p{L}_$][\p{L}\p{
 const NOT_AN_OBJECT = /^(?:[[{'"`\d]|function\b|async\b|new\b|\(?[^()]*\)?\s*=>)/;
 
 type TextOf = (file: string) => string | undefined;
+/** Drupal keeps PHP in files of its own kinds. */
+export const PHP_FILE = /\.(?:php\d?|phtml|inc|module|install|theme|profile|engine)$/i;
 
 const inside = (a: Pos, b: Pos): boolean =>
   a.file === b.file && a.start >= b.start && a.end <= b.end;
@@ -58,10 +60,18 @@ const same = (a: Pos, b: Pos): boolean =>
   a.file === b.file && a.start === b.start && a.end === b.end;
 
 /** All edits that could take the field out on this path, the least intrusive first. */
-export function candidates(raw: RawFinding, textOf: TextOf): Edit[] {
+export function candidates(
+  raw: RawFinding,
+  textOf: TextOf,
+  isPure: (name: string) => boolean,
+): Edit[] {
   const { taint, arg, sink } = raw;
   if (sink.kind !== 'log' && sink.kind !== 'ai') return [];
   if (taint.field.field === '*') return [];
+  // what came out of code that cannot be seen may be anything: a text, a list, another field
+  if (taint.review === true || taint.limits.includes('opaque_call')) return [];
+  // two parts of one text have it, and only the way of one of them is known
+  if (taint.isTwice === true) return [];
   const out: Edit[] = [];
   const add = (e: Edit | undefined): void => {
     if (e && !out.some((x) => x.start === e.start && x.end === e.end && x.text === e.text))
@@ -73,16 +83,17 @@ export function candidates(raw: RawFinding, textOf: TextOf): Edit[] {
   const ctx: Ctx = {
     raw,
     textOf,
-    isPhp: arg.file.toLowerCase().endsWith('.php'),
+    isPhp: PHP_FILE.test(arg.file),
+    isPure,
     isWhole,
     own: isWhole ? [...(isList ? [LIST] : []), taint.field.field] : [],
   };
-  for (const e of editsAt(arg, steps, ctx, true)) add(e);
+  for (const e of editsAt(arg, steps, ctx, true, false)) add(e);
   // the same in the functions the value came through: at their call, not inside them
   for (let i = steps.length - 1; i >= 0; i--) {
     const s = steps[i];
     if (s?.kind === 'argument')
-      for (const e of editsAt(s.pos, steps.slice(0, i), ctx, false)) add(e);
+      for (const e of editsAt(s.pos, steps.slice(0, i), ctx, false, s.isHolder === true)) add(e);
   }
   // where the text or the object was put together, the last such place first
   const containers = steps.filter(isContainer);
@@ -116,19 +127,24 @@ interface Ctx {
   raw: RawFinding;
   textOf: TextOf;
   isPhp: boolean;
+  /** A call of this name only works out its result. */
+  isPure: (name: string) => boolean;
   /** The record is passed on as it is; the field is named nowhere in the code. */
   isWhole: boolean;
   /** Keys of the field inside that record. */
   own: readonly string[];
 }
 
-const isContainer = (s: Step): boolean =>
-  s.kind === 'property' ||
-  (s.kind === 'element' && s.isPut === true) ||
-  s.kind === 'spread' ||
-  s.kind === 'template' ||
-  s.kind === 'concat' ||
-  s.kind === 'mix';
+/** A step that put the value into a text, an object or a list. */
+export const isContainer = (s: Step): boolean =>
+  // where an object was put before the field was read from it, the object stands and not the field
+  s.isHolder !== true &&
+  (s.kind === 'property' ||
+    (s.kind === 'element' && s.isPut === true) ||
+    s.kind === 'spread' ||
+    s.kind === 'template' ||
+    s.kind === 'concat' ||
+    s.kind === 'mix');
 
 const isIndex = (key: string): boolean => key === LIST || /^\d+$/.test(key);
 const sameKeys = (a: readonly string[], b: readonly string[]): boolean =>
@@ -147,6 +163,8 @@ function* editsAt(
   steps: readonly Step[],
   ctx: Ctx,
   isSink: boolean,
+  /** The object stands here from which the field is read later on. */
+  isObjectHere: boolean,
 ): Generator<Edit | undefined> {
   const all = steps.filter(isContainer);
   const elsewhere = all.filter((s) => !inside(s.pos, place));
@@ -162,12 +180,11 @@ function* editsAt(
   if (!first && isReadOut(all, all.length, slice(place, ctx.textOf), ctx)) {
     if (ctx.isWhole) yield* leaveOutOf(place, ctx.own, ctx);
     // an object of such values is more than the value
-    else if (
-      within.length === 0 &&
-      (isSink || canBeText(ctx)) &&
-      isFieldAlone(slice(place, ctx.textOf), ctx.isPhp)
-    )
-      yield edit(place, place, `'${OMITTED}'`, undefined, ctx);
+    // (what a helper wraps around it later does not matter where it is called)
+    else if (!isObjectHere && (isSink ? within.length === 0 : canBeText(ctx))) {
+      const by = inPlaceOf(slice(place, ctx.textOf), ctx);
+      if (by !== undefined) yield edit(place, place, by, undefined, ctx);
+    }
     return;
   }
   // a text put together elsewhere has more in it than the field
@@ -259,6 +276,23 @@ export function isFieldAlone(code: string | undefined, isPhp: boolean): boolean 
     (m) => m[1] === undefined && m[3] === undefined && !/^(?:await|new)$/.test(m[2] ?? ''),
   );
   return new Set(roots.map((m) => m[2])).size <= 1;
+}
+
+/**
+ * A text for the value of this code; `undefined` when there is more in it than the field. A call that
+ * may do something else is still made, only its result is not used.
+ */
+function inPlaceOf(code: string | undefined, ctx: Ctx): string | undefined {
+  if (code === undefined || !isFieldAlone(code, ctx.isPhp)) return undefined;
+  if (doesNothingElse(code, ctx)) return `'${OMITTED}'`;
+  return ctx.isPhp ? undefined : `(${code.trim()}, '${OMITTED}')`;
+}
+
+function doesNothingElse(code: string, ctx: Ctx): boolean {
+  const bare = code.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, "''");
+  if (/\b(?:await|new)\b/.test(bare)) return false;
+  const calls = bare.matchAll(/([\p{L}_$][\p{L}\p{N}_$]*)\s*\(/gu);
+  return [...calls].every((m) => ctx.isPure(m[1] ?? ''));
 }
 
 /** A list, in a path of keys. */
@@ -380,7 +414,9 @@ function removeFrom(s: Step, isAi: boolean, ctx: Ctx): Edit | undefined {
   if (text === undefined) return undefined;
   const make = (pos: Pos, by: string): Edit => edit(pos, s.pos, by, undefined, ctx);
   const value = valueIn(s, ctx);
-  if (s.kind !== 'spread' && !isFieldAlone(value, ctx.isPhp)) return undefined;
+  const by = s.kind === 'spread' ? '' : inPlaceOf(value, ctx);
+  if (by === undefined) return undefined;
+  const isCallKept = by !== '' && by !== `'${OMITTED}'`;
   // an input of a function that may need a number or a list
   if (s.kind === 'mix' && s.name !== 'text') return undefined;
   const isOutside = !inside(s.pos, ctx.raw.arg);
@@ -388,21 +424,21 @@ function removeFrom(s: Step, isAi: boolean, ctx: Ctx): Edit | undefined {
     return undefined;
   switch (s.kind) {
     case 'template':
-      return make(s.pos, OMITTED);
+      return make(s.pos, isCallKept ? `\${${by}}` : OMITTED);
     case 'concat':
     case 'element':
     case 'mix':
-      return make(s.pos, `'${OMITTED}'`);
+      return make(s.pos, by);
     case 'spread':
       return ctx.isPhp ? undefined : leaveOutAfter(s.pos, s.name, ctx);
     case 'property': {
       // code that comes after may use it; a request has to have its texts
-      if (isOutside || (isAi && s.name !== undefined && REQUEST_KEYS.has(s.name))) {
+      if (isOutside || isCallKept || (isAi && s.name !== undefined && REQUEST_KEYS.has(s.name))) {
         const own = text.slice(s.pos.start, s.pos.end);
         const head = /^[^:=]+(?::|=>)\s*/.exec(own)?.[0];
         return head === undefined
-          ? make(s.pos, `${own}: '${OMITTED}'`)
-          : make({ ...s.pos, start: s.pos.start + head.length }, `'${OMITTED}'`);
+          ? make(s.pos, `${own}: ${by}`)
+          : make({ ...s.pos, start: s.pos.start + head.length }, by);
       }
       const behind = /^\s*,[^\S\n]*(?:\n[^\S\n]*)?/.exec(text.slice(s.pos.end, s.pos.end + 200));
       if (behind) return make({ ...s.pos, end: s.pos.end + behind[0].length }, '');

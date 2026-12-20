@@ -20,6 +20,7 @@ import {
 } from './apis.js';
 import { callGlobal, callLib, callPhp, construct } from './calls.js';
 import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
+import { isContainer } from './fix.js';
 import type { PathRecipient } from './report.js';
 import {
   EMPTY,
@@ -33,6 +34,8 @@ import {
   mergeAll,
   nameKey,
   signature,
+  asHolder,
+  calledFrom,
   keptInObject,
   retaint,
   taintKey,
@@ -103,6 +106,11 @@ export interface RawFinding {
   entry: string;
 }
 
+interface CallSite {
+  pos: Pos;
+  args: readonly Val[];
+}
+
 /** A place where a field leaves what can be followed: an unknown function, an answer, the page. */
 export interface Escape {
   taint: Taint;
@@ -130,6 +138,8 @@ interface Known {
   /** State of the shared values when it was followed, and the shared values it read. */
   at: number;
   reads: ReadonlySet<string>;
+  /** The result with the places of the arguments of other calls. */
+  from: Map<string, Val>;
   /** Last pass in which this was found to be still true. */
   pass: number;
   /** Depth of the call, when something inside was too deep to follow. */
@@ -214,6 +224,10 @@ export class Engine {
   private readonly contexts = new Map<string, number>();
   private readonly deferred = new Map<string, { raw: RawFinding; handle: string }>();
   private readonly gaps = new Map<string, { code: string; pos: Pos }>();
+  /** Conditions, lengths and counts that a value decides: a text in its place could turn them round. */
+  private readonly tests = new Map<string, Escape>();
+  /** The last arguments of each call of a function of the project. */
+  private readonly callers = new Map<string, Map<string, CallSite>>();
   /** Not reported: a fix must not change what goes there. */
   private readonly escapes = new Map<string, Escape>();
   /** Module variables and exports as the top level of their file leaves them. */
@@ -274,6 +288,7 @@ export class Engine {
     findings: RawFinding[];
     gaps: { code: string; pos: Pos }[];
     escapes: Escape[];
+    tests: Escape[];
     tooDeep: string[];
   } {
     const deferred = [...this.deferred.values()].map(({ raw, handle }): RawFinding => {
@@ -289,12 +304,33 @@ export class Engine {
       findings,
       gaps: [...this.gaps.values()],
       escapes: [...this.escapes.values()].filter(isReal),
+      tests: [...this.tests.values()].filter(isReal),
       tooDeep: [...this.tooDeep],
     };
   }
 
-  escape(v: Val, pos: Pos): void {
-    for (const taint of this.scalar(v, pos).t ?? []) {
+  /** `isWhole`: what is asked about is a list or a text with the value in it. */
+  tested(v: Val, pos: Pos, isWhole = false): void {
+    const t = isWhole && hasData(v) ? this.scalar(v, pos).t : v.t;
+    for (const taint of t ?? [])
+      this.tests.set(`${pos.file}|${pos.start}|${taintKey(taint)}`, { taint, pos });
+  }
+
+  /** The calls of a function, and whether each of them gives this field as this parameter. */
+  callsOf(fn: string, param?: number, field?: string): { pos: Pos; gives: boolean }[] {
+    return [...(this.callers.get(fn)?.values() ?? [])].map(({ pos, args }) => ({
+      pos,
+      gives:
+        param === undefined ||
+        (this.scalar(args[param] ?? EMPTY, pos).t ?? []).some((t) => fieldKey(t) === field),
+    }));
+  }
+
+  escape(v: Val, end: Pos, isReturn = false): void {
+    for (const taint of this.scalar(v, end).t ?? []) {
+      // the line that gives the value back says more than the head of the function
+      const last = isReturn ? taint.steps.filter((s) => s.kind === 'return').pop() : undefined;
+      const pos = last?.pos ?? end;
       const key = `${pos.file}|${pos.start}|${taintKey(taint)}`;
       if (!this.escapes.has(key)) this.escapes.set(key, { taint, pos });
     }
@@ -446,7 +482,7 @@ export class Engine {
     const self: Val = fn.cls !== undefined ? { inst: [fn.cls] } : EMPTY;
     const args = fn.params.map((p) => this.given(p, fn.id));
     // nobody in the project takes the result: it goes to whoever calls from outside
-    this.escape(this.invoke({ fn: fn.id }, args, [], self, fn.pos, undefined), fn.pos);
+    this.escape(this.invoke({ fn: fn.id }, args, [], self, fn.pos, undefined), fn.pos, true);
     this.followed.add(fn.id);
   }
 
@@ -701,7 +737,10 @@ export class Engine {
     if (v === EMPTY) return v;
     const parts: Val[] = [];
     const own = v.props?.get(name);
-    if (!own && CLEAN_PROPS.has(name)) return EMPTY;
+    if (!own && CLEAN_PROPS.has(name)) {
+      if (name === 'length' || name === 'size') this.tested(v, pos, true);
+      return EMPTY;
+    }
     if (own) parts.push(own);
     else if (v.elem) parts.push(v.elem);
     if (!own) for (const s of v.src ?? []) parts.push(this.readSrc(s, name, pos));
@@ -731,7 +770,7 @@ export class Engine {
       );
       if (t.length) parts.push(this.within({ t }, name));
     }
-    return withSteps(mergeAll(parts), v.steps);
+    return withSteps(mergeAll(parts), asHolder(v.steps));
   }
 
   /**
@@ -780,7 +819,7 @@ export class Engine {
     if (v.src?.length) parts.push({ src: v.src.map((s) => ({ ...s, list: undefined })) });
     if (v.t?.length) parts.push({ t: v.t });
     if (v.lib?.length) parts.push({ lib: v.lib });
-    return withSteps(mergeAll(parts), v.steps);
+    return withSteps(mergeAll(parts), asHolder(v.steps));
   }
 
   setProp(v: Val, name: string, value: Val): Val {
@@ -1057,7 +1096,7 @@ export class Engine {
       case 'block':
         return this.exec(s.body, frame);
       case 'if': {
-        this.eval(s.test, frame);
+        this.tested(this.eval(s.test, frame), s.test.pos);
         const before = frame.env;
         frame.env = new Map(before);
         const a = this.exec(s.then, frame);
@@ -1070,7 +1109,7 @@ export class Engine {
       case 'loop': {
         const before = new Map(frame.env);
         for (let i = 0; i < 2; i++) {
-          for (const h of s.head) this.eval(h, frame);
+          for (const h of s.head) this.tested(this.eval(h, frame), h.pos);
           if (s.each) {
             const value = this.element(this.eval(s.each.of, frame));
             if (s.each.key) this.bind(s.each.key, EMPTY, frame);
@@ -1196,10 +1235,17 @@ export class Engine {
         this.closures.set(e.fn, frame);
         return { fns: [{ fn: e.fn, env: frame }] };
       case 'alt':
-        for (const x of e.evaluated ?? []) this.eval(x, frame);
-        return mergeAll(e.options.map((o) => this.eval(o, frame)));
+        for (const x of e.evaluated ?? []) this.tested(this.eval(x, frame), x.pos);
+        return mergeAll(
+          e.options.map((o, i) => {
+            const v = this.eval(o, frame);
+            // `a ?? b`, `a || b`: a decides which one it is
+            if (!e.evaluated && i < e.options.length - 1) this.tested(v, o.pos);
+            return v;
+          }),
+        );
       case 'bool':
-        for (const x of e.parts) this.eval(x, frame);
+        for (const x of e.parts) this.tested(this.eval(x, frame), x.pos, true);
         return EMPTY;
       case 'arith':
         return this.mixed(
@@ -1290,7 +1336,12 @@ export class Engine {
         ? retaint(x, { tf: [...x.tf, how] })
         : x;
     });
-    return compact({ t: merge({}, { t: whole }).t, names });
+    const count = new Map<string, number>();
+    for (const x of whole) count.set(fieldKey(x), (count.get(fieldKey(x)) ?? 0) + 1);
+    const marked = whole.map((x) =>
+      (count.get(fieldKey(x)) ?? 0) > 1 ? { ...x, isTwice: true } : x,
+    );
+    return compact({ t: merge({}, { t: marked }).t, names });
   }
 
   private property(e: Extract<Expr, { k: 'prop' }>, frame: Frame): Val {
@@ -1390,6 +1441,7 @@ export class Engine {
    * replaced by a text; any other function may need a number or a list there, so nothing is cut.
    */
   private mixed(result: Val, from: readonly Input[], name: string): Val {
+    if (TESTS.test(shortName(name))) for (const x of from) this.tested(x.v, x.pos, true);
     if (!result.t?.length || result.props || result.elem || result.src) return result;
     const others = from.filter((x) => !isConstant(x.e));
     const isText =
@@ -1455,7 +1507,10 @@ export class Engine {
       const emit = (taint: Taint, within: readonly string[]): void => {
         const found = asQuestion(taint);
         const { field, tf, review } = found;
-        const key = [field.entity, field.field, tf.map((x) => x.kind).join(), review === true];
+        // two ways into one call, `${o.phone} ${dane.tel}`, are two places for a fix
+        const put = found.steps.find(isContainer)?.pos;
+        const way = put ? `${put.file}:${put.start}` : '';
+        const key = [field.entity, field.field, tf.map((x) => x.kind).join(), review === true, way];
         if (done.has(key.join('|'))) return;
         done.add(key.join('|'));
         const raw: RawFinding = {
@@ -1471,7 +1526,7 @@ export class Engine {
             handle,
           });
         else {
-          const id = `${pos.file}|${pos.start}|${what.kind}|${what.api}|${what.recipient.name}|${taintKey(found)}`;
+          const id = `${pos.file}|${pos.start}|${what.kind}|${what.api}|${what.recipient.name}|${way}|${taintKey(found)}`;
           const old = this.findings.get(id);
           if (!old || old.taint.steps.length > found.steps.length) this.findings.set(id, raw);
         }
@@ -1697,6 +1752,11 @@ export class Engine {
     if (!fn) return EMPTY;
     this.options.tick();
     if (caller && caller.fn.id !== fn.id) this.invoked.add(fn.id);
+    if (caller) {
+      const sites = this.callers.get(fn.id) ?? new Map<string, CallSite>();
+      sites.set(`${pos.file}|${pos.start}`, { pos, args });
+      this.callers.set(fn.id, sites);
+    }
     const depth = (caller?.depth ?? 0) + 1;
     // the top level of a file is run anew in each pass; a stored function belongs to the last run
     const made = ref.env as Frame | undefined;
@@ -1715,7 +1775,7 @@ export class Engine {
     if (known && (known.cut === undefined || depth >= known.cut) && this.fresh(known)) {
       this.alsoRead(known.reads);
       this.giveBack(fn, known.out, exprs, caller);
-      return this.returned(known.ret, pos, caller, fn);
+      return this.returned(this.givenTo(known, fn, args, exprs), pos, caller, fn);
     }
     if (this.active.has(key)) return EMPTY;
     if (depth > MAX_DEPTH) {
@@ -1745,7 +1805,11 @@ export class Engine {
         const at = exprs[i]?.pos ?? p.pattern.pos;
         const kind = exprs[i] ? 'argument' : 'callback';
         const name = p.pattern.k === 'bind' ? p.pattern.name : undefined;
-        let v = withStep(bound[i] ?? EMPTY, step(kind, at, caller ?? frame, name));
+        let v = withStep(bound[i] ?? EMPTY, {
+          ...step(kind, at, caller ?? frame, name),
+          to: fn.id,
+          param: i,
+        });
         // whoever calls from outside the project may leave the argument out
         if (p.default && (caller === undefined || (isEmpty(v) && v.str === undefined)))
           v = merge(v, this.eval(p.default, frame));
@@ -1768,6 +1832,7 @@ export class Engine {
     );
     const ret = mergeAll(frame.rets);
     const result: Known = {
+      from: new Map(),
       fn: fn.id,
       ret: fn.returns && isEmpty(ret) ? this.fromHint(fn.returns, fn.pos) : ret,
       out: out.some((o) => o !== undefined) ? out : undefined,
@@ -1785,6 +1850,24 @@ export class Engine {
   /** An object of the project keeps data in its fields. */
   private holdsData(self: Val): boolean {
     return (self.inst ?? []).some((c) => this.fieldsOf(c).some((v) => hasData(v)));
+  }
+
+  /** A kept result shows the way through the call it was made for; this is another call. */
+  private givenTo(known: Known, fn: Fn, args: readonly Val[], exprs: readonly Arg[]): Val {
+    if (exprs.length === 0 || !hasData(known.ret)) return known.ret;
+    const key = exprs.map((x) => `${x.pos.file}:${x.pos.start}`).join('|');
+    const old = known.from.get(key);
+    if (old) return old;
+    const made = calledFrom(known.ret, {
+      fn: fn.id,
+      places: fn.params.map((_, i) => exprs[i]?.pos),
+      args,
+      wayOf: (param, t) =>
+        this.scalar(args[param] ?? EMPTY, fn.pos).t?.find((x) => fieldKey(x) === fieldKey(t))
+          ?.steps,
+    });
+    known.from.set(key, made);
+    return made;
   }
 
   private returned(v: Val, pos: Pos, caller: Frame | undefined, fn: Fn): Val {
@@ -1911,6 +1994,10 @@ function asQuestion(t: Taint): Taint {
   if (why.length === 0 && !t.limits.includes('opaque_call')) return t;
   return retaint(t, { limits: [...new Set([...t.limits, ...why])], review: true });
 }
+
+/** Functions whose answer depends on whether a value is there, how long it is or how many there are. */
+const TESTS =
+  /^(?:filter|some|every|find\w*|includes|indexof|lastindexof|startswith|endswith|match|test|search|localecompare|boolean|isnan|count|sizeof|empty|isset|strlen|mb_strlen|is_\w+|in_array|array_filter|array_unique|array_search|filter_var|preg_match|strpos|stripos|str_contains|str_starts_with|str_ends_with|strcmp)$/;
 
 interface Input {
   e: Expr;

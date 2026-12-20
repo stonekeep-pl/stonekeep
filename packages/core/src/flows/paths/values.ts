@@ -37,6 +37,11 @@ export type StepKind =
 export interface Step {
   /** `mix`: one of several inputs of a call or a sum. Only for fixes, not in the report. */
   kind: StepKind | 'mix';
+  /** The step was made by the object that the value was then read from: there it is the whole object. */
+  isHolder?: boolean | undefined;
+  /** `argument`: the function it went into, and as which parameter. */
+  to?: string | undefined;
+  param?: number | undefined;
   /** The steps that came before this one were too many and are not kept. */
   isCut?: boolean | undefined;
   /** `element`: the value was put into a list or an object here, as opposed to read out of one. */
@@ -74,6 +79,8 @@ export interface Taint {
   review?: boolean | undefined;
   /** See {@link SrcObj.given}. */
   given?: string | undefined;
+  /** The same field stands in another part of the same text too, and only one way is kept. */
+  isTwice?: boolean | undefined;
   /** How many objects of the project it was kept in on its way: their fields are shared by a class. */
   objects?: number | undefined;
   /** Kept by {@link taintKey}. */
@@ -283,6 +290,62 @@ export function withStep(v: Val, step: Step): Val {
   const steps = v.steps ? [...v.steps, step] : [step];
   shorten(steps, 8, MAX_STEPS);
   return { ...v, steps };
+}
+
+const HOLDERS = new WeakMap<Step[], Step[]>();
+
+/** The way of an object, for a value that is read out of it. */
+export function asHolder(steps: Step[] | undefined): Step[] | undefined {
+  if (!steps) return undefined;
+  const old = HOLDERS.get(steps);
+  if (old) return old;
+  const made = steps.map((s) => ({ ...s, isHolder: true }));
+  HOLDERS.set(steps, made);
+  return made;
+}
+
+/** A call that a kept result is used for again. */
+export interface OtherCall {
+  fn: string;
+  places: readonly (Pos | undefined)[];
+  args: readonly Val[];
+  /** The way on which the same field comes into this call as this parameter. */
+  wayOf(param: number, t: Taint): Step[] | undefined;
+}
+
+/**
+ * The same result for another call of the function. What happened before the call is another way: the
+ * kept one leads through the arguments of the call that was followed first.
+ */
+export function calledFrom(v: Val, call: OtherCall, depth = 0): Val {
+  if (depth > 4 || (!v.t && !v.props && !v.elem && !v.steps)) return v;
+  const move = (steps: Step[], t?: Taint): Step[] => {
+    const k = steps.findLastIndex((s) => s.to === call.fn && s.kind === 'argument');
+    const at = steps[k];
+    const param = at?.param ?? -1;
+    const pos = call.places[param];
+    if (!at || !pos) return steps;
+    const rest = [{ ...at, pos }, ...steps.slice(k + 1)];
+    if (at.isHolder === true) {
+      // the object came in and the field was read from it here
+      let from = k;
+      while (from > 0 && steps[from - 1]?.isHolder === true) from--;
+      return [...steps.slice(0, from), ...(asHolder(call.args[param]?.steps) ?? []), ...rest];
+    }
+    const before = t ? call.wayOf(param, t) : (call.args[param]?.steps ?? []);
+    return [...(before ?? steps.slice(0, k)), ...rest];
+  };
+  const t = v.t?.map((x) => {
+    const steps = move(x.steps, x);
+    return steps === x.steps ? x : { ...x, steps };
+  });
+  return compact({
+    ...v,
+    t,
+    steps: v.steps && move(v.steps),
+    props: v.props && new Map([...v.props].map(([k, x]) => [k, calledFrom(x, call, depth + 1)])),
+    elem: v.elem && calledFrom(v.elem, call, depth + 1),
+  });
 }
 
 /** Steps of an enclosing value given to a value taken out of it. */

@@ -7,13 +7,13 @@
  */
 import {
   analysePathsWithSites,
-  safeEdits,
   type AnalysePathsOptions,
   type PathAnalysis,
   type Reach,
 } from './analyse.js';
-import { applyEdits, candidates, unifiedDiff, type Edit } from './fix.js';
+import { applyEdits, unifiedDiff, type Edit } from './fix.js';
 import type { PathFinding, PathLocation, PathReport } from './report.js';
+import type { Obstacle, UsedBy } from './rules.js';
 
 const MAX_ROUNDS = 8;
 /** Every try is a new analysis of the project. */
@@ -31,39 +31,48 @@ export interface PathFix {
   diff: string;
   /** Places outside the log or AI call: other code may use the changed text. */
   shared: PathLocation[];
+  /** Functions that are changed and that other places call too. */
+  usedBy: UsedBy[];
   /** Why there is no fix. */
   refused?:
     | {
         /** `no_edit`: not a log or an AI request, or the place cannot be cut by a small edit. */
-        why: 'no_edit' | 'changes_others' | 'still_there';
-        /** What the edits that were tried would have changed besides the path. */
+        why: 'no_edit' | 'unsafe' | 'changes_others' | 'still_there';
+        /** `unsafe`: what stands in the way of the edit that comes closest. */
+        obstacles: Obstacle[];
+        /** `changes_others`: what the edit that comes closest would change besides the path. */
         others: Reach[];
       }
     | undefined;
 }
 
+type Why = NonNullable<PathFix['refused']>['why'];
+
 export async function prepareFix(options: AnalysePathsOptions, id: string): Promise<PathFix> {
   const target = (await analysePathsWithSites(options)).report.findings.filter((f) => f.id === id);
-  const none = (why: 'no_edit' | 'changes_others' | 'still_there', others: Reach[] = []) => ({
+  const none = (why: Why, more: { others?: Reach[]; obstacles?: Obstacle[] } = {}): PathFix => ({
     id,
     target,
     files: new Map<string, string>(),
     before: new Map<string, string>(),
     diff: '',
     shared: [],
-    refused: { why, others },
+    usedBy: [],
+    refused: { why, others: more.others ?? [], obstacles: more.obstacles ?? [] },
   });
   if (target.length === 0) return none('no_edit');
   const start = await analysePathsWithSites({ ...options, everyField: true });
-  let isCut = false;
-  const inTheWay = new Map<string, Reach>();
+  const blocked = inTheWay(start, id);
+  if (blocked === 'no_edit') return none('no_edit');
+  if (blocked.length > 0) return none('unsafe', { obstacles: blocked });
+  let least: Reach[] | undefined;
   const tried = new Set<string>();
   for (let rank = 0, tries = 0; rank < 12 && tries < MAX_TRIES; rank++) {
     const done = await attempt(options, start, id, rank, tried);
     if (done === 'no_more') break;
     if (done === 'known') continue;
     tries++;
-    const { overlay, shared, now } = done;
+    const { overlay, shared, usedBy, now } = done;
     const others = changed(start.reach, now.reach, id);
     const isGone = ![...now.reach.values()].some((r) => r.id === id);
     const isRead = now.report.coverage.unread.length <= start.report.coverage.unread.length;
@@ -76,18 +85,32 @@ export async function prepareFix(options: AnalysePathsOptions, id: string): Prom
         before,
         diff: [...overlay].map(([f, t]) => unifiedDiff(f, before.get(f) ?? '', t)).join(''),
         shared,
+        usedBy: [...usedBy.values()],
       };
     }
-    isCut = true;
-    if (isRead) for (const r of others) inTheWay.set(`${r.id ?? ''}|${r.title}`, r);
+    if (isRead && others.length > 0 && (!least || others.length < least.length)) least = others;
   }
-  if (inTheWay.size > 0) return none('changes_others', [...inTheWay.values()]);
-  return none(isCut ? 'still_there' : 'no_edit');
+  return least ? none('changes_others', { others: least }) : none('still_there');
+}
+
+/** Why no edit is safe: for the first place without one, what the closest edit runs into. */
+function inTheWay(a: PathAnalysis, id: string): Obstacle[] | 'no_edit' {
+  for (const s of a.sites.values()) {
+    if (s.id !== id) continue;
+    for (const raw of s.raws) {
+      const all = a.rules.candidates(raw).map((e) => a.rules.obstacles(e, raw, id));
+      const [closest] = all.sort((x, y) => x.length - y.length);
+      if (!closest) return 'no_edit';
+      if (closest.length > 0) return closest;
+    }
+  }
+  return [];
 }
 
 interface Attempt {
   overlay: Map<string, string>;
   shared: PathLocation[];
+  usedBy: Map<string, UsedBy>;
   now: PathAnalysis;
 }
 
@@ -101,6 +124,7 @@ async function attempt(
 ): Promise<Attempt | 'no_more' | 'known'> {
   const overlay = new Map<string, string>();
   const shared: PathLocation[] = [];
+  const usedBy = new Map<string, UsedBy>();
   let now = start;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const { edits, more } = editsFor(now, id, rank);
@@ -111,7 +135,11 @@ async function attempt(
       tried.add(key);
     }
     if (edits.length === 0) break;
-    for (const e of edits) if (e.shared) shared.push(placeOf(now.texts.get(e.file) ?? '', e));
+    for (const e of edits) {
+      if (e.shared) shared.push(placeOf(now.texts.get(e.file) ?? '', e));
+      const by = now.rules.usedBy(e);
+      if (by) usedBy.set(by.name, by);
+    }
     let isChanged = false;
     for (const file of new Set(edits.map((e) => e.file))) {
       const text = now.texts.get(file);
@@ -124,23 +152,17 @@ async function attempt(
     if (!isChanged) break;
     now = await analysePathsWithSites({ ...options, overlay, everyField: true });
   }
-  return { overlay, shared, now };
+  return { overlay, shared, usedBy, now };
 }
 
-/** One edit for each place of the path: safe ones by what the steps say, else the closest one. */
+/** One safe edit for each place of the path; a place without one stays, and then there is no fix. */
 function editsFor(a: PathAnalysis, id: string, rank: number): { edits: Edit[]; more: boolean } {
-  const everywhere = [
-    ...[...a.sites.values()].flatMap((s) => s.raws.map((raw) => ({ id: s.id, raw }))),
-    ...a.escapes.map((raw) => ({ id: undefined, raw })),
-  ];
   const out = new Map<string, Edit>();
   let more = false;
   for (const s of a.sites.values()) {
     if (s.id !== id) continue;
     for (const raw of s.raws) {
-      const safe = safeEdits(raw, id, everywhere, a.texts);
-      // none is safe by the steps: trying them shows what stands in the way
-      const list = safe.length > 0 ? safe : candidates(raw, (f) => a.texts.get(f));
+      const list = a.rules.safe(raw, id);
       more ||= rank < list.length;
       const e = list[Math.min(rank, list.length - 1)];
       if (e) out.set(`${e.file}|${e.start}|${e.end}`, e);

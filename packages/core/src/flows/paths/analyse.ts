@@ -24,7 +24,8 @@ import {
   type RawFinding,
   type Target,
 } from './engine.js';
-import { candidates, crosses, type Edit } from './fix.js';
+import { PHP_FILE } from './fix.js';
+import { EditRules } from './rules.js';
 import { emptyProgram, type Pos } from './ir.js';
 import type { FieldRef, Taint } from './values.js';
 import { lowerPhp } from './php-front.js';
@@ -55,7 +56,6 @@ const MAX_PLACES = 20;
 const JS_FILE = /\.(?:[cm]?js|jsx)$/i;
 const TS_FILE = /\.(?:[cm]?ts|tsx)$/i;
 const DECLARATIONS = /\.d\.(?:[^/]+\.)?[cm]?ts$/i;
-const PHP_FILE = /\.(?:php|phtml|inc)$/i;
 const TEST_FILE =
   /(?:^|\/)(?:__tests__|__mocks__|tests?|spec|e2e)\/|\.(?:test|spec|cy|stories)\.[cm]?[jt]sx?$|Test\.php$/;
 const LIBRARY_FILE = /[.-]min\.[cm]?js$/i;
@@ -106,7 +106,8 @@ export interface PathAnalysis {
   sites: ReadonlyMap<string, FindingSites>;
   /** Everything that arrives anywhere, to see what a fix changed. */
   reach: ReadonlyMap<string, Reach>;
-  escapes: readonly Escape[];
+  /** What an edit may do without changing anything else. */
+  rules: EditRules;
   /** Texts of the files that were read. */
   texts: ReadonlyMap<string, string>;
 }
@@ -211,10 +212,17 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
 
   const scope = options.scope ?? projectScope(root, config);
   const escapes = engine?.result().escapes ?? [];
-  const { findings, sites, reach } = toFindings(raws, escapes, scope, project.texts, entities);
+  const rules = new EditRules({
+    program,
+    texts: project.texts,
+    escapes,
+    tests: engine?.result().tests ?? [],
+    callsOf: (fn, param, field) => engine?.callsOf(fn, param, field) ?? [],
+  });
+  const { findings, sites, reach } = toFindings(raws, escapes, scope, rules, entities);
   const report: PathReport = { version: 2, kind: 'possible_paths', scope, findings, coverage };
   if (warnings.length > 0) report.warnings = warnings;
-  return { report, sites, reach, escapes, texts: project.texts };
+  return { report, sites, reach, rules, texts: project.texts };
 }
 
 /** Files that were not read for a reason that leaves the result open. */
@@ -312,7 +320,11 @@ function readProject(
     out.gaps.push({ code, pos: { file, line: 1, column: 1, start: 0, end: 0 } });
   };
   // `.git` and the caches hold no code of the project
-  for (const dir of skipped) if (!basename(dir).startsWith('.')) skip('excluded_folder', dir);
+  for (const dir of skipped) {
+    const name = basename(dir);
+    const isCi = name === '.github' || name === '.gitlab';
+    if (!name.startsWith('.') || (isCi && hasCode(root, dir))) skip('excluded_folder', dir);
+  }
   for (const file of paths) {
     const isPhp = PHP_FILE.test(file);
     const isTs = TS_FILE.test(file) && !DECLARATIONS.test(file);
@@ -360,6 +372,13 @@ function readProject(
     .map(([extension, files]) => ({ extension, files }))
     .sort((a, b) => b.files - a.files || compareStrings(a.extension, b.extension));
   return out;
+}
+
+/** Scripts of the CI are code too. */
+function hasCode(root: string, dir: string): boolean {
+  return listFiles(join(root, dir), [], () => undefined).some((f) =>
+    [PHP_FILE, TS_FILE, JS_FILE].some((x) => x.test(f)),
+  );
 }
 
 /** A link to a folder or to a code file that is not read at its real place either. */
@@ -629,7 +648,7 @@ function toFindings(
   raws: readonly RawFinding[],
   escapes: readonly Escape[],
   scope: PathReport['scope'],
-  texts: ReadonlyMap<string, string>,
+  rules: EditRules,
   entities: Entities,
 ): { findings: PathFinding[]; sites: Map<string, FindingSites>; reach: Map<string, Reach> } {
   const reach = new Map<string, Reach>();
@@ -691,17 +710,14 @@ function toFindings(
     groups.set(variant, group);
   }
   const findings: PathFinding[] = [];
-  const everywhere = [
-    ...[...groups.values()].flatMap((g) => g.raws.map((raw) => ({ id: g.id, raw }))),
-    ...escapes.map((raw) => ({ id: undefined, raw })),
-  ];
+  rules.findings = [...groups.values()].flatMap((g) => g.raws.map((raw) => ({ id: g.id, raw })));
   // a fix has to reach every place of the path, also one that is only a question and not shown
   const isFixable = new Map<string, boolean>();
   const canFix = (id: string): boolean => {
     let can = isFixable.get(id);
     if (can === undefined) {
       const places = everyPlace.get(id) ?? [];
-      can = places.every((raw) => safeEdits(raw, id, everywhere, texts).length > 0);
+      can = places.every((raw) => rules.safe(raw, id).length > 0);
       isFixable.set(id, can);
     }
     return can;
@@ -742,18 +758,6 @@ function toFindings(
       compareStrings(a.variant, b.variant),
   );
   return { findings, sites, reach };
-}
-
-/** Edits for this path that, as far as the steps say, change no other one. */
-export function safeEdits(
-  raw: RawFinding,
-  id: string,
-  everywhere: readonly { id: string | undefined; raw: RawFinding | Escape }[],
-  texts: ReadonlyMap<string, string>,
-): Edit[] {
-  return candidates(raw, (file) => texts.get(file)).filter(
-    (e) => !everywhere.some((x) => x.id !== id && crosses(e, x.raw)),
-  );
 }
 
 function toFinding(
