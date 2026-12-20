@@ -182,10 +182,12 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
     });
 
     it('runs in one transaction: a failure rolls back every step', async () => {
-      // A key from another schema without ON DELETE: the last DELETE fails.
+      // The last DELETE fails, and nothing the engine could read beforehand says so.
       await sql(
         url,
-        'CREATE SCHEMA crm; CREATE TABLE crm.n (user_id int REFERENCES public.users (id)); INSERT INTO crm.n VALUES (1)',
+        `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN RAISE EXCEPTION 'no' USING ERRCODE = 'foreign_key_violation'; END $$;
+         CREATE TRIGGER refuse BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION refuse();`,
       );
       const error = await connector()
         .delete('1', 'delete', { dryRun: false })
@@ -199,6 +201,20 @@ describe(`Postgres connector (${process.env.STONEKEEP_TEST_DATABASE_URL ? 'exter
       expect((await sql(url, 'SELECT user_id FROM invoices WHERE id = 100'))[0]).toEqual({
         user_id: 1,
       });
+    });
+
+    it('a key from another schema that has to stay is seen before the first step', async () => {
+      await sql(
+        url,
+        'CREATE SCHEMA crm; CREATE TABLE crm.n (user_id int REFERENCES public.users (id)); INSERT INTO crm.n VALUES (1)',
+      );
+      await expect(connector().delete('1', 'delete', { dryRun: false })).rejects.toMatchObject({
+        reason: 'scope_refused',
+        findings: [expect.objectContaining({ cause: 'needed_outside', rows: 1 })],
+      });
+      expect(await count('users', 'id = 1')).toBe(1);
+      expect(await count('orders', 'user_id = 1')).toBe(2);
+      expect(await count('order_items')).toBe(4);
     });
   });
 

@@ -18,6 +18,10 @@ export type Subject = Pick<
 > & {
   /** For `users.*`: categories of the fields of that object. */
   categories?: readonly string[];
+  /** For `users.*`: ids of the fields of that object, in every schema that has the table. */
+  members?: readonly string[] | undefined;
+  /** Ids of the fields that a name in the rules may mean. */
+  meantBy?: ((name: string) => readonly string[]) | undefined;
 };
 
 /** Kinds that bring data somewhere it was not. A ban is about these and not about what goes away. */
@@ -36,12 +40,17 @@ const BANNED_KINDS: ReadonlySet<string> = new Set([
 function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'no' {
   if (!BANNED_KINDS.has(s.kind)) return 'no';
   const whole = s.fieldId.endsWith('.*') ? s.fieldId.slice(0, -1) : undefined;
+  const means = (name: string): readonly string[] => s.meantBy?.(name) ?? [];
   const field =
     ban.fields.includes(s.fieldId) ||
+    // a short name that fits fields of two schemas forbids both: a ban must not get lost
+    ban.fields.some((f) => means(f).includes(s.fieldId)) ||
     (s.category !== undefined && ban.categories.includes(s.category));
   const inside =
     whole !== undefined &&
-    (ban.fields.some((f) => f.startsWith(whole)) ||
+    (ban.fields.some(
+      (f) => f.startsWith(whole) || means(f).some((id) => s.members?.includes(id) === true),
+    ) ||
       (s.categories ?? []).some((c) => ban.categories.includes(c)));
   if (!field && !inside) return 'no';
   const anywhere = ban.sinks.length + ban.recipients.length === 0;
@@ -54,6 +63,12 @@ function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'no' {
     if (!there) return s.sink === 'unknown' ? 'maybe' : 'no';
   }
   return field && s.certain !== false ? 'yes' : 'maybe';
+}
+
+/** An exception is for one field. A short name that fits several excuses none of them. */
+function exempts(name: string, s: Subject): boolean {
+  const ids = s.meantBy?.(name) ?? [];
+  return ids.length > 0 ? ids.length === 1 && ids[0] === s.fieldId : name === s.fieldId;
 }
 
 const receiver = (s: Subject): string =>
@@ -75,7 +90,7 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
       .filter(
         (e) =>
           e.rule === rule &&
-          e.field === s.fieldId &&
+          exempts(e.field, s) &&
           // both ways: an exception for the field says nothing about a recipient and the reverse
           recipientKey(e.recipient) === receiver(s) &&
           s.sink !== 'unknown',

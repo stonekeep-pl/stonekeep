@@ -20,8 +20,10 @@ const site = join(tu, '..');
  * the product, the rules and their words are most of what grows. It loads on this page only, and the page
  * must work as one file without a network, so nothing can be fetched later. The rules come in a short
  * notation (zasady.mjs) and the parts of the libraries that no scan uses are left out.
+ * 120 KB since 2026-12-20: a blind test showed one personal column in four passing without a word, and the
+ * vocabulary that repairs it is a third larger.
  */
-export const LIMIT_GZIP = 110 * 1024;
+export const LIMIT_GZIP = 120 * 1024;
 
 /** Types of zod that no schema here uses. A schema that starts to use one fails as soon as it is loaded. */
 const ZOD_NIEUZYWANE =
@@ -108,6 +110,11 @@ const zamienniki = {
   setup(b) {
     b.onResolve({ filter: /^node:(fs|path|crypto)$/ }, (a) => ({
       path: join(tu, 'zamiast', `${a.path.slice(5)}.js`),
+    }));
+    // the page does not analyse code, so it takes the section `flows` as it is; `stonekeep` checks it
+    b.onLoad({ filter: /[\\/]core[\\/]src[\\/]flows[\\/]config\.ts$/ }, () => ({
+      contents: "import * as z from 'zod';\nexport const flowsConfigSchema = z.unknown();",
+      loader: 'ts',
     }));
     // `import { z }` drags every type of zod along; a namespace import takes what is used
     b.onLoad({ filter: /[\\/](core|connectors)[\\/]src[\\/].*\.ts$/ }, (a) => ({

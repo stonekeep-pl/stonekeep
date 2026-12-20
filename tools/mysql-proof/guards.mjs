@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MUTATIONS } from '../mysql-mutations.mjs';
+import { GROUPS } from './groups.mjs';
 
 const say = (text) => process.stdout.write(`${text}\n`);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -41,9 +42,7 @@ try {
       [
         ...[vitest, 'run', '--maxWorkers=1', '--config', 'tools/mysql-proof/guard.config.mjs'],
         ...['--reporter=json', `--outputFile=${report}`, '-t', filter],
-        ...['mysql', 'mysql-cloud', 'mysql-schema-change', 'mysql-triggers', 'own-values'].map(
-          (name) => `packages/core/test/integration/${name}.int.test.ts`,
-        ),
+        ...GROUPS.own.files,
       ],
       {
         cwd: root,

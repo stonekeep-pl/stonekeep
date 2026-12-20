@@ -24,7 +24,7 @@ const approval = (resource: string, over: Partial<RetentionApproval> = {}): Rete
   connector: 'postgres',
   resource,
   reference: 'ROPA: faktury',
-  approvedBy: 'IOD',
+  approvedBy: 'właściciel sklepu',
   approvedOn: '2026-01-10',
   ...over,
 });
@@ -181,6 +181,7 @@ describe('a request is not closed by accident', () => {
     const r = await run('1', { approvals: [approval('invoices')] });
     // Half a deletion is none: everything is rolled back, and the table is named.
     expect(r.stopped).toMatchObject({ reason: 'rows_stayed', tables: ['support_tickets'] });
+    expect(r.stopped?.messagePl).toContain('wyzwalacz soft (tabela support_tickets)');
     expect(await all()).toEqual(before);
     expect(await sql(url, 'SELECT 1 FROM users WHERE id = 1')).toHaveLength(1);
     expect(r.request.decision).toBe('open');
@@ -238,7 +239,7 @@ describe('a request is not closed by accident', () => {
     );
   });
 
-  it('reads back anonymised values: a trigger that restores them is noticed', async () => {
+  it('reads back anonymised values: a trigger that restores them undoes the whole run', async () => {
     await sql(
       url,
       'CREATE FUNCTION undo() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN OLD; END $$',
@@ -247,12 +248,17 @@ describe('a request is not closed by accident', () => {
       url,
       'CREATE TRIGGER undo BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION undo()',
     );
-    const coverage = databaseCoverage(await anonymize());
-    expect(coverage.find((c) => c.resource === 'users')).toMatchObject({
-      state: 'unknown',
-      reason: 'still_present',
-      count: 1,
+    const all = (): Promise<unknown[]> =>
+      sql(
+        url,
+        'SELECT u::text FROM users u UNION ALL SELECT t::text FROM support_tickets t ORDER BY 1',
+      );
+    const before = await all();
+    await expect(anonymize()).rejects.toMatchObject({
+      reason: 'rows_stayed',
+      findings: [{ table: 'users', rows: 1, trigger: 'undo' }],
     });
+    expect(await all()).toEqual(before);
   });
 
   it('anonymisation asks nothing about linked tables that can hold no text', async () => {

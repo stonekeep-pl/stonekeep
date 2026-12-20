@@ -30,7 +30,7 @@ const git = (...args: string[]) =>
       stdio: 'pipe',
     },
   ).toString();
-const write = (file: string, text: string) => {
+const write = (file: string, text: string | Buffer) => {
   mkdirSync(dirname(join(dir, file)), { recursive: true });
   writeFileSync(join(dir, file), text);
 };
@@ -131,6 +131,40 @@ it('says what nobody has answered, and what a new field does not prove', async (
     'Nowe pola, których nazwa nie mówi, co w nich jest: 1. To: uwagi (users).',
   );
   expect(verifyReportFolder(join(dir, 'r')).ok).toBe(true);
+});
+
+it('names what nobody has assessed, old and new, and says who has the exact places', async () => {
+  write(
+    'baza/0.sql',
+    'CREATE TABLE klienci (id int, email text, pokoj text);\nCREATE TABLE wpisy_qx (id int, miara_qz int);\n',
+  );
+  await run('scan');
+  commit('wcześniej');
+  git('tag', '-f', 'A');
+  write('baza/9.sql', 'CREATE TABLE wpisy_qz (id int, zmienna_qw int);\n');
+  await run('scan');
+  commit('teraz');
+  const r = await release('r', '--technical', 't');
+  const said = r.json.notChecked.sentences.join('\n');
+  expect(said).toContain(
+    'Pola z poprzedniej wersji, o których nikt jeszcze nie powiedział, co w nich jest: 2. To: pokoj (klienci), uwagi (users).',
+  );
+  expect(said).toContain('Nowe tabele, których nikt jeszcze nie ocenił: 1. To: wpisy qz.');
+  expect(said).toContain('Tabele z poprzedniej wersji bez oceny: 1. To: wpisy qx.');
+  expect(said).toContain('Miejsca z poprzedniej wersji, których program nie umie odczytać: 1.');
+  expect(said).toContain('w pliku szczegoly-techniczne.txt');
+  expect(r.json.notChecked.new).toBe(1);
+  const details = readFileSync(join(dir, 't', 'szczegoly-techniczne.txt'), 'utf8');
+  for (const name of ['klienci.pokoj', 'users.uwagi', 'wpisy_qx', 'wpisy_qz', 'models/opinia.js'])
+    expect(details).toContain(name);
+  // without that folder the report does not point to a file that nobody has
+  const alone = (await release('r2')).json.notChecked.sentences.join('\n');
+  expect(alone).not.toContain('szczegoly-techniczne');
+  expect(alone).toContain('Dokładne miejsca poda zespół programistów.');
+  // `pr` says the same about the same version
+  const { out } = await run('pr', '--base', 'A');
+  expect(out).toContain('[nowe] Tabela „wpisy_qz”');
+  expect(out).toMatch(/^ {2}Tabela „wpisy_qx”/m);
 });
 
 it('keeps paths, commits and people out of the report and puts them in the technical folder', async () => {
@@ -287,5 +321,62 @@ describe('two clients', () => {
     expect(states(wisla.json)).toEqual(['open pesel (users)']);
     expect(wisla.html).not.toContain('weryfikacja');
     expect(odra.json.entries[0]?.key).not.toBe(wisla.json.entries[0]?.key);
+  });
+});
+
+describe('the earlier version had no data map', () => {
+  // the first report that an agency shows to its client: an old shop, Stonekeep added today
+  const firstReport = async (
+    old: Record<string, string | Buffer>,
+    now: Record<string, string> = {},
+  ) => {
+    git('rm', '-q', '-r', '.');
+    for (const [file, text] of Object.entries(old)) write(file, text);
+    commit('v1.4.0');
+    git('tag', '-f', 'A');
+    for (const [file, text] of Object.entries(now)) write(file, text);
+    write('baza/2.sql', 'ALTER TABLE klienci ADD COLUMN pesel char(11);\n');
+    rmSync(join(dir, 'baza/stary.sql'), { force: true });
+    expect((await run('scan')).code).toBe(0);
+    commit('Stonekeep i pesel');
+    return release('r1');
+  };
+  const SHOP = 'CREATE TABLE klienci (id int, email text, imie text);\n';
+
+  it('compares with the schema of that version: only what came since is new', async () => {
+    const r = await firstReport({ 'baza/1.sql': SHOP });
+    expect(r.json.entries.map((e) => `${e.what}: ${e.about}`)).toEqual([
+      'Nowe dane: pesel (klienci)',
+    ]);
+    expect(r.html).toContain('Poprzednia wersja nie miała spisu danych');
+    expect(r.html).not.toContain('email');
+    const pr = await run('pr', '--base', 'A');
+    expect(pr.out).toContain('porównano schematy obu wersji');
+    expect(pr.out).not.toContain('wszystkie pola są nowe');
+  });
+
+  it('a part of it cannot be read: a first list, and nothing in it is called new', async () => {
+    const r = await firstReport({
+      'baza/1.sql': SHOP,
+      'baza/stary.sql': Buffer.from([0, 1, 2, 0, 255, 0]),
+    });
+    expect(r.json.entries.map((e) => e.what)).toEqual(
+      Array.from({ length: 3 }, () => 'Dane w pierwszym spisie'),
+    );
+    expect(r.html).toContain('To pierwszy spis danych, a nie porównanie.');
+    expect(r.html).not.toContain('Nowe dane');
+    expect((await run('pr', '--base', 'A')).out).toContain(
+      'To pierwszy spis, a nie porównanie: wersja bazowa nie miała mapy danych',
+    );
+  });
+
+  it('that version had no schema here at all: a first list too', async () => {
+    const r = await firstReport(
+      { README: 'Baza jest w innym systemie.\n' },
+      { 'baza/1.sql': SHOP },
+    );
+    expect(new Set(r.json.entries.map((e) => e.what))).toEqual(
+      new Set(['Dane w pierwszym spisie']),
+    );
   });
 });

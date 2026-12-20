@@ -1,0 +1,1886 @@
+{
+  "version": 1,
+  "part": "dev-2",
+  "comment": "Synthetic tables with labelled columns, written by an independent author who had not seen the rules, the classifier, its tests or the earlier sets. Measured once as a blind control set on 2026-12-19, development data since. Two thirds (dev-2-open) may be read while the rules change; the other third (dev-2-held, chosen by a hash of the table name in run.mjs) may only be measured. Line: `column type -> label`, then optionally ` -- comment in the schema`. Label: a category, `none` (must not be reported) or `ambiguous` (undecidable from the schema alone; counted apart).",
+  "tables": [
+    {
+      "lang": "pl",
+      "table": "fk_kontrahenci",
+      "columns": [
+        "id_kontrahenta int -> none",
+        "symbol varchar(20) -> none -- skrot uzywany na wydrukach",
+        "nazwa_pelna varchar(250) -> none -- pełna nazwa firmy z KRS",
+        "regon varchar(14) -> none",
+        "krs char(10) -> none",
+        "osoba_kontaktowa varchar(100) -> identity",
+        "tel_os_kont varchar(20) -> contact",
+        "limit_kredytu decimal(12,2) -> none",
+        "termin_platnosci_dni smallint -> none",
+        "blokada tinyint -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "fk_jdg",
+      "columns": [
+        "id int -> none",
+        "firma varchar(200) -> identity -- nazwa działalności, zawsze z nazwiskiem właściciela",
+        "wlasciciel varchar(120) -> identity",
+        "nip_wl char(10) -> government_id -- NIP osoby prowadzącej jednoosobową działalność",
+        "adres_prowadzenia varchar(200) -> location",
+        "pkd_glowne varchar(8) -> ambiguous",
+        "forma_opodatkowania varchar(20) -> ambiguous",
+        "data_rozpoczecia date -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "dekrety",
+      "columns": [
+        "id bigint -> none",
+        "nr_dowodu varchar(30) -> none -- numer dowodu księgowego",
+        "konto_wn varchar(20) -> none",
+        "konto_ma varchar(20) -> none",
+        "kwota numeric(14,2) -> none",
+        "opis_dekretu varchar(200) -> none",
+        "okres char(7) -> none",
+        "zaksiegowal_id int -> none",
+        "zatwierdzony boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "rejestr_vat_sprzedaz",
+      "columns": [
+        "lp int -> none",
+        "numer_faktury varchar(40) -> none",
+        "data_wystawienia date -> none",
+        "data_sprzedazy date -> none",
+        "stawka varchar(5) -> none",
+        "netto numeric(12,2) -> none",
+        "vat numeric(12,2) -> none",
+        "kod_gtu varchar(6) -> none",
+        "jpk_wyslany boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "delegacje",
+      "columns": [
+        "id serial -> none",
+        "pracownik varchar(100) -> identity",
+        "cel_wyjazdu varchar(200) -> none",
+        "miejscowosc_doc varchar(80) -> ambiguous",
+        "data_wyjazdu timestamp -> none",
+        "data_powrotu timestamp -> none",
+        "srodek_transportu varchar(30) -> none",
+        "nr_rej_pojazdu varchar(10) -> identity -- prywatny samochód pracownika",
+        "pojemnosc_silnika int -> none",
+        "stawka_za_km numeric(5,4) -> none",
+        "zaliczka numeric(10,2) -> financial"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "KP_place_skladniki",
+      "columns": [
+        "id int -> none",
+        "id_prac int -> none",
+        "wynagr_zasadnicze numeric(10,2) -> financial",
+        "premia numeric(10,2) -> financial",
+        "potracenie_komornicze numeric(10,2) -> financial -- zajęcie wynagrodzenia",
+        "skl_zus_prac numeric(10,2) -> financial",
+        "rach_do_przelewu varchar(32) -> financial",
+        "miesiac smallint -> none",
+        "rok smallint -> none",
+        "ulga_26 boolean -> ambiguous"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "kadry_pracownicy",
+      "columns": [
+        "prac_id int -> none",
+        "nazwisko_rodowe varchar(60) -> identity",
+        "imie_ojca varchar(40) -> identity",
+        "data_ur date -> demographic",
+        "miejsce_ur varchar(60) -> demographic",
+        "stan_cywilny varchar(20) -> demographic",
+        "wyksztalcenie varchar(40) -> other",
+        "stanowisko varchar(80) -> other",
+        "nr_dow_os varchar(9) -> government_id",
+        "urzad_skarbowy varchar(80) -> ambiguous",
+        "data_zatrudnienia date -> other",
+        "etat numeric(3,2) -> other"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "kadry_zwolnienia",
+      "columns": [
+        "id int -> none",
+        "id_pracownika int -> none",
+        "od_dnia date -> health",
+        "do_dnia date -> health",
+        "kod_zwolnienia char(1) -> health -- A, B, C, D wg ZLA",
+        "seria_nr_zla varchar(12) -> health",
+        "czy_szpital boolean -> health",
+        "zalacznik varchar(255) -> health"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "kadry_rodzina_zus",
+      "columns": [
+        "id int -> none",
+        "prac_id int -> none",
+        "imie_dziecka varchar(50) -> identity",
+        "pesel_dz char(11) -> government_id",
+        "st_pokrewienstwa varchar(20) -> other",
+        "stopien_niepelnospr varchar(20) -> health",
+        "data_zgloszenia date -> none",
+        "na_utrzymaniu boolean -> ambiguous"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "zwiazki_potracenia",
+      "columns": [
+        "id int -> none",
+        "pracownik_id int -> none",
+        "organizacja varchar(100) -> special_category -- nazwa związku zawodowego",
+        "skladka_kwota numeric(8,2) -> special_category",
+        "data_przystapienia date -> special_category",
+        "legitymacja_nr varchar(20) -> special_category"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "dzialy",
+      "columns": [
+        "id int -> none",
+        "kod_dzialu varchar(10) -> none",
+        "nazwa varchar(80) -> none",
+        "email_dzialu varchar(80) -> none -- np. kadry@, biuro@",
+        "mpk varchar(12) -> none",
+        "budzet_roczny numeric(14,2) -> none",
+        "tel_wewn varchar(5) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "rcp_odbicia",
+      "columns": [
+        "id bigint -> none",
+        "karta_rfid varchar(16) -> identity -- karta przypisana do pracownika",
+        "czytnik_id int -> none",
+        "kierunek char(1) -> none",
+        "czas_odbicia timestamp -> none",
+        "zdjecie_z_kamery varchar(255) -> identity",
+        "korekta boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "rcp_czytniki",
+      "columns": [
+        "id int -> none",
+        "nazwa varchar(40) -> none",
+        "adres_ip varchar(15) -> none -- IP czytnika w sieci lokalnej",
+        "lokalizacja varchar(80) -> none",
+        "firmware varchar(20) -> none",
+        "ostatni_kontakt timestamp -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "przychodnia_pacjent",
+      "columns": [
+        "pac_id int -> none",
+        "pac_nazw varchar(60) -> identity",
+        "pac_im varchar(40) -> identity",
+        "pac_plec char(1) -> demographic",
+        "pac_pesel varchar(11) -> government_id",
+        "pac_tel1 varchar(20) -> contact",
+        "pac_miasto varchar(60) -> location",
+        "pac_kod char(6) -> location",
+        "oddz_nfz char(2) -> ambiguous",
+        "gr_krwi varchar(8) -> health",
+        "upowazniona_osoba varchar(120) -> identity",
+        "deklaracja_poz boolean -> ambiguous",
+        "data_zgonu date -> ambiguous"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "przychodnia_wizyty",
+      "columns": [
+        "id int -> none",
+        "pac_id int -> none",
+        "lekarz_id int -> none",
+        "slot_start timestamp -> none",
+        "gabinet_nr varchar(6) -> none",
+        "wywiad text -> health",
+        "badanie_przedm text -> health",
+        "rozp_icd varchar(8) -> health",
+        "zalecenia_txt text -> health",
+        "typ_wizyty varchar(20) -> ambiguous",
+        "uwagi_rej varchar(300) -> health -- uwagi rejestratorki o pacjencie",
+        "oplacona boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "przychodnia_slownik_icd",
+      "columns": [
+        "kod varchar(8) -> none",
+        "nazwa_choroby varchar(250) -> none",
+        "rozdzial varchar(10) -> none",
+        "aktywny boolean -> none",
+        "wersja varchar(10) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "lab_wyniki",
+      "columns": [
+        "id bigint -> none",
+        "zlecenie_nr varchar(20) -> none",
+        "probka_kod varchar(24) -> ambiguous",
+        "badanie_kod varchar(12) -> health",
+        "wynik varchar(50) -> health",
+        "jednostka varchar(15) -> none",
+        "norma_od numeric(10,3) -> none",
+        "norma_do numeric(10,3) -> none",
+        "flaga char(2) -> health",
+        "opis_diagnosty text -> health"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "stomatolog_zeby",
+      "columns": [
+        "id int -> none",
+        "pacjent int -> none",
+        "nr_zeba smallint -> health",
+        "stan varchar(30) -> health",
+        "znieczulenie varchar(40) -> health",
+        "rtg_plik varchar(255) -> health",
+        "alergia_lateks boolean -> health",
+        "koszt_mat numeric(8,2) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "gabinet_psychologiczny_sesje",
+      "columns": [
+        "id int -> none",
+        "klient_id int -> none",
+        "data_sesji date -> none",
+        "nr_sesji smallint -> none",
+        "notatka text -> health",
+        "temat varchar(200) -> health",
+        "leki varchar(200) -> health",
+        "stawka numeric(8,2) -> none",
+        "faktura boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "apteka_towary",
+      "columns": [
+        "id int -> none",
+        "nazwa_leku varchar(200) -> none",
+        "substancja_czynna varchar(200) -> none",
+        "dawka varchar(30) -> none",
+        "ean varchar(13) -> none",
+        "refundacja varchar(10) -> none",
+        "producent varchar(120) -> none",
+        "stan_mag int -> none",
+        "data_waznosci date -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "szkola_uczniowie",
+      "columns": [
+        "id int -> none",
+        "nr_w_dzienniku smallint -> ambiguous",
+        "nazwisko varchar(60) -> identity",
+        "imie_drugie varchar(40) -> identity",
+        "klasa_id int -> none",
+        "pesel_ucznia char(11) -> government_id",
+        "opinia_ppp boolean -> health -- orzeczenie poradni psych.-ped.",
+        "religia_etyka varchar(10) -> special_category -- R = religia, E = etyka, N = nie uczęszcza",
+        "obywatelstwo varchar(40) -> demographic",
+        "mail_rodzica varchar(120) -> contact",
+        "tel_mamy varchar(15) -> contact",
+        "tel_taty varchar(15) -> contact"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "szkola_oceny",
+      "columns": [
+        "id int -> none",
+        "uczen_id int -> none",
+        "przedmiot_id int -> none",
+        "ocena varchar(3) -> other",
+        "waga smallint -> none",
+        "komentarz varchar(300) -> other",
+        "semestr smallint -> none",
+        "data_wpisu date -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "szkola_przedmioty",
+      "columns": [
+        "id int -> none",
+        "nazwa varchar(80) -> none",
+        "skrot varchar(10) -> none",
+        "liczba_godz int -> none",
+        "nauczyciel_prowadzacy varchar(100) -> identity",
+        "sala varchar(10) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "szkola_stolowka",
+      "columns": [
+        "id int -> none",
+        "uczen_id int -> none",
+        "dieta varchar(40) -> ambiguous",
+        "turnus smallint -> none",
+        "dni_tygodnia varchar(20) -> none",
+        "dofinansowanie_mops boolean -> financial",
+        "oplata numeric(8,2) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "uwagi_wychowawcze",
+      "columns": [
+        "id int -> none",
+        "id_ucznia int -> none",
+        "tresc text -> other",
+        "punkty smallint -> other",
+        "data_uwagi date -> none",
+        "wystawil varchar(80) -> identity",
+        "powiadomiono_rodzica boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "silownia_karnety",
+      "columns": [
+        "id int -> none",
+        "klubowicz_id int -> none",
+        "typ_karnetu varchar(30) -> none",
+        "wazny_od date -> none",
+        "wazny_do date -> none",
+        "cena numeric(8,2) -> none",
+        "zamrozony boolean -> none",
+        "nr_szafki varchar(5) -> none",
+        "pin_wejscia char(4) -> credential"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "silownia_klubowicze",
+      "columns": [
+        "id int -> none",
+        "imie_nazwisko varchar(120) -> identity",
+        "ksywka varchar(30) -> identity",
+        "fota varchar(200) -> identity",
+        "odcisk_palca bytea -> special_category -- wzorzec do bramki wejściowej",
+        "waga_startowa numeric(5,1) -> health",
+        "bmi numeric(4,1) -> health",
+        "przeciwwskazania text -> health",
+        "kom_alarmowy varchar(15) -> contact",
+        "skad_wie_o_nas varchar(50) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "silownia_sprzet",
+      "columns": [
+        "id int -> none",
+        "nazwa varchar(80) -> none",
+        "marka varchar(40) -> none",
+        "nr_seryjny varchar(40) -> none",
+        "max_obciazenie int -> none",
+        "data_przegladu date -> none",
+        "serwisant_firma varchar(100) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "warsztat_zlecenia",
+      "columns": [
+        "nr_zlecenia varchar(15) -> none",
+        "klient varchar(120) -> identity -- wartość domyślna",
+        "telefon varchar(20) -> contact",
+        "marka_model varchar(80) -> none",
+        "nr_rej varchar(10) -> identity",
+        "vin char(17) -> identity",
+        "przebieg_km int -> none",
+        "opis_usterki text -> none",
+        "mechanik varchar(60) -> identity",
+        "wartosc_robocizny numeric(10,2) -> none",
+        "wartosc_czesci numeric(10,2) -> none",
+        "status_zl varchar(20) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "warsztat_czesci",
+      "columns": [
+        "id int -> none",
+        "indeks varchar(30) -> none",
+        "nazwa varchar(150) -> none",
+        "producent varchar(80) -> none",
+        "pasuje_do_modelu varchar(200) -> none",
+        "cena_zakupu numeric(10,2) -> none",
+        "lokalizacja_regal varchar(12) -> none",
+        "min_stan int -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "warsztat_opony_depozyt",
+      "columns": [
+        "id int -> none",
+        "nr_rejestr varchar(10) -> identity",
+        "wlasciciel_opon varchar(100) -> identity",
+        "rozmiar varchar(20) -> none",
+        "bieznik_mm numeric(3,1) -> none",
+        "dot char(4) -> none",
+        "regal varchar(6) -> none",
+        "data_przyjecia date -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "zn_lokale",
+      "columns": [
+        "id_lokalu int -> none",
+        "adres_budynku varchar(150) -> ambiguous",
+        "nr_lokalu varchar(6) -> ambiguous",
+        "metraz numeric(6,2) -> none",
+        "pietro smallint -> none",
+        "udzial numeric(8,6) -> none",
+        "licznik_wody varchar(20) -> none",
+        "kw_numer varchar(20) -> other -- numer księgi wieczystej lokalu mieszkalnego"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "zn_wlasciciele",
+      "columns": [
+        "id int -> none",
+        "lokal_id int -> none",
+        "nazwiska varchar(150) -> identity",
+        "adr_koresp varchar(200) -> location",
+        "mail varchar(100) -> contact",
+        "liczba_osob smallint -> ambiguous",
+        "nr_konta_zwroty varchar(28) -> financial",
+        "saldo numeric(10,2) -> financial",
+        "pelnomocnik varchar(120) -> identity"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "zn_naliczenia",
+      "columns": [
+        "id int -> none",
+        "lokal_id int -> none",
+        "skladnik varchar(40) -> none",
+        "ilosc numeric(10,3) -> none",
+        "stawka numeric(8,4) -> none",
+        "kwota numeric(10,2) -> ambiguous",
+        "okres date -> none",
+        "zaleglosc boolean -> ambiguous"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "zn_usterki",
+      "columns": [
+        "id int -> none",
+        "lokal_id int -> none",
+        "zglaszajacy varchar(100) -> identity",
+        "tel_zglaszajacego varchar(20) -> contact",
+        "opis text -> ambiguous",
+        "priorytet smallint -> none",
+        "firma_wykonujaca varchar(120) -> none",
+        "koszt numeric(10,2) -> none",
+        "kod_do_domofonu varchar(12) -> ambiguous"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "kurier_przesylki",
+      "columns": [
+        "nr_listu varchar(24) -> ambiguous",
+        "nadawca_firma varchar(120) -> none",
+        "odb_nazwa varchar(120) -> identity -- odbiorca",
+        "odb_ulica varchar(100) -> location",
+        "odb_kod char(6) -> location",
+        "odb_tel varchar(20) -> contact",
+        "uwagi_dla_kuriera varchar(200) -> ambiguous",
+        "waga_kg numeric(6,2) -> none",
+        "gabaryt char(1) -> none",
+        "paczkomat_kod varchar(10) -> ambiguous",
+        "pobranie_kwota numeric(10,2) -> none",
+        "kod_odbioru char(6) -> credential -- jednorazowy kod dla odbiorcy",
+        "podpis_odbiorcy bytea -> identity"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "kurier_punkty",
+      "columns": [
+        "kod varchar(10) -> none",
+        "nazwa varchar(80) -> none",
+        "ulica varchar(80) -> none",
+        "miasto varchar(60) -> none",
+        "kod_poczt char(6) -> none",
+        "szerokosc numeric(9,6) -> none",
+        "dlugosc numeric(9,6) -> none",
+        "godziny_otwarcia varchar(60) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "kurier_kurierzy",
+      "columns": [
+        "id int -> none",
+        "login varchar(30) -> identity",
+        "nazw_imie varchar(100) -> identity",
+        "tel_sluzbowy varchar(15) -> contact",
+        "rejon varchar(20) -> none",
+        "gps_lat numeric(9,6) -> location -- ostatnia pozycja kuriera",
+        "gps_lng numeric(9,6) -> location",
+        "nr_prawa_jazdy varchar(20) -> government_id",
+        "kat_pj varchar(10) -> other",
+        "ocena_srednia numeric(3,2) -> other",
+        "pin_terminala varchar(6) -> credential"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "flota_pojazdy",
+      "columns": [
+        "id int -> none",
+        "rejestracja varchar(10) -> none -- samochody firmowe",
+        "marka varchar(30) -> none",
+        "model_pojazdu varchar(40) -> none",
+        "rok_prod smallint -> none",
+        "polisa_oc varchar(30) -> none",
+        "data_bad_tech date -> none",
+        "norma_spalania numeric(4,1) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "flota_przejazdy",
+      "columns": [
+        "id bigint -> none",
+        "pojazd_id int -> none",
+        "kierowca_id int -> none",
+        "punkt_start varchar(100) -> location",
+        "punkt_koniec varchar(100) -> location",
+        "predkosc_max smallint -> other",
+        "trasa_gpx text -> location -- ślad GPS kierowcy",
+        "litry numeric(6,2) -> none",
+        "cel_prywatny boolean -> ambiguous"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "parafia_kartoteka",
+      "columns": [
+        "id int -> none",
+        "rodzina_id int -> none",
+        "nazwisko_i_imie varchar(120) -> identity",
+        "data_chrztu date -> special_category",
+        "data_bierzmowania date -> special_category",
+        "slub_koscielny boolean -> special_category",
+        "przyjal_ksiedza boolean -> special_category -- wizyta duszpasterska",
+        "ofiara_kwota numeric(8,2) -> financial",
+        "wspolnota varchar(60) -> special_category",
+        "ulica_i_nr varchar(80) -> location",
+        "uwagi_proboszcza text -> special_category"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "parafia_intencje",
+      "columns": [
+        "id int -> none",
+        "data_mszy date -> none",
+        "godzina varchar(5) -> none",
+        "tresc_intencji varchar(300) -> special_category",
+        "zamawiajacy varchar(100) -> identity",
+        "kaplan varchar(80) -> identity",
+        "ofiara numeric(8,2) -> financial"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "stow_czlonkowie",
+      "columns": [
+        "nr_czlonkowski int -> ambiguous",
+        "imie varchar(40) -> identity",
+        "nazwisko varchar(60) -> identity",
+        "email varchar(120) -> contact",
+        "skladka_oplacona boolean -> ambiguous",
+        "funkcja varchar(60) -> other",
+        "data_uchwaly date -> none",
+        "nr_uchwaly varchar(20) -> none",
+        "rekomendacja_1 varchar(100) -> identity -- członek wprowadzający"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "partia_kolo_czlonkowie",
+      "columns": [
+        "id int -> none",
+        "osoba_id int -> none",
+        "kolo varchar(60) -> special_category",
+        "data_wstapienia date -> special_category",
+        "nr_legitymacji varchar(15) -> special_category",
+        "kandydowal_w varchar(100) -> special_category",
+        "status_czl varchar(20) -> special_category"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "klub_zawodnicy",
+      "columns": [
+        "id int -> none",
+        "zawodnik varchar(100) -> identity",
+        "rocznik smallint -> demographic",
+        "pozycja varchar(20) -> none",
+        "nr_koszulki smallint -> none",
+        "nr_licencji_pzpn varchar(20) -> identity",
+        "badania_wazne_do date -> ambiguous",
+        "kontuzje text -> health",
+        "opiekun_prawny varchar(100) -> identity",
+        "wzrost_cm smallint -> ambiguous",
+        "noga varchar(10) -> ambiguous"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "klub_mecze",
+      "columns": [
+        "id int -> none",
+        "przeciwnik varchar(80) -> none",
+        "data_meczu timestamp -> none",
+        "miejsce varchar(80) -> none",
+        "wynik varchar(7) -> none",
+        "sedzia varchar(80) -> identity",
+        "widzow int -> none",
+        "sezon varchar(9) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "klub_druzyny",
+      "columns": [
+        "id int -> none",
+        "nazwa varchar(60) -> none",
+        "kategoria_wiekowa varchar(10) -> none",
+        "liga varchar(40) -> none",
+        "barwy varchar(40) -> none",
+        "trener varchar(80) -> identity",
+        "stadion_adres varchar(150) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "rekrut_kandydaci",
+      "columns": [
+        "id int -> none",
+        "imie_i_nazwisko varchar(120) -> identity",
+        "cv_plik varchar(255) -> other",
+        "oczekiwania_fin numeric(10,2) -> financial",
+        "linkedin varchar(200) -> contact",
+        "zgoda_przyszle boolean -> none",
+        "notatki_po_rozmowie text -> other",
+        "poprz_pracodawca varchar(120) -> other",
+        "zrodlo varchar(30) -> none",
+        "etap varchar(30) -> ambiguous",
+        "niekaralnosc_oswiadczenie boolean -> other"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "rekrut_ogloszenia",
+      "columns": [
+        "id int -> none",
+        "tytul varchar(120) -> none",
+        "miasto varchar(60) -> none",
+        "widelki_od numeric(10,2) -> none",
+        "widelki_do numeric(10,2) -> none",
+        "opis text -> none",
+        "wymagania text -> none",
+        "mail_do_aplikacji varchar(100) -> none -- skrzynka ogólna rekrutacji",
+        "opublikowano timestamp -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "przetargi",
+      "columns": [
+        "id int -> none",
+        "nr_sprawy varchar(30) -> none",
+        "nazwa_zamowienia varchar(400) -> none",
+        "zamawiajacy varchar(200) -> none",
+        "adres_zamawiajacego varchar(200) -> none",
+        "cpv varchar(10) -> none",
+        "wartosc_szac numeric(14,2) -> none",
+        "termin_skladania timestamp -> none",
+        "wadium numeric(12,2) -> none",
+        "platforma_url varchar(255) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "przetargi_kluczowy_personel",
+      "columns": [
+        "id int -> none",
+        "oferta_id int -> none",
+        "osoba varchar(100) -> identity",
+        "nr_uprawnien varchar(30) -> government_id -- uprawnienia budowlane",
+        "specjalnosc varchar(60) -> other",
+        "lata_dosw smallint -> other",
+        "podstawa_dysponowania varchar(80) -> ambiguous",
+        "rola varchar(60) -> other"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "przetargi_oferty",
+      "columns": [
+        "id int -> none",
+        "przetarg_id int -> none",
+        "wykonawca varchar(200) -> ambiguous",
+        "cena_brutto numeric(14,2) -> none",
+        "gwarancja_mc smallint -> none",
+        "miejsce_rank smallint -> none",
+        "odrzucona boolean -> none",
+        "powod_odrzucenia text -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "crm_leady",
+      "columns": [
+        "id int -> none",
+        "nazwa_leada varchar(120) -> ambiguous",
+        "imie_kontaktu varchar(50) -> identity",
+        "stanowisko_kontaktu varchar(80) -> other",
+        "tel_kom varchar(20) -> contact",
+        "www varchar(150) -> none",
+        "notatka_handlowca text -> ambiguous",
+        "szansa_proc smallint -> none",
+        "wartosc_szansy numeric(12,2) -> none",
+        "handlowiec_id int -> none",
+        "nastepny_krok varchar(100) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "crm_szablony_maili",
+      "columns": [
+        "id int -> none",
+        "nazwa_szablonu varchar(80) -> none",
+        "temat_maila varchar(200) -> none",
+        "tresc_html text -> none",
+        "nadawca_domyslny varchar(100) -> ambiguous",
+        "jezyk char(2) -> none",
+        "aktywny boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "crm_rozmowy",
+      "columns": [
+        "id bigint -> none",
+        "klient_id int -> none",
+        "nr_dzwoniacego varchar(20) -> contact",
+        "nagranie_url varchar(255) -> other",
+        "transkrypcja text -> other",
+        "czas_trwania_s int -> none",
+        "kierunek varchar(3) -> none",
+        "kolejka varchar(30) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "hotel_pokoje",
+      "columns": [
+        "nr_pokoju varchar(6) -> none",
+        "typ varchar(20) -> none",
+        "liczba_lozek smallint -> none",
+        "pietro smallint -> none",
+        "widok varchar(20) -> none",
+        "cena_doba numeric(8,2) -> none",
+        "nazwa_marketingowa varchar(60) -> none -- np. Pokój Marii"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "hotel_rezerwacje",
+      "columns": [
+        "id int -> none",
+        "gosc_nazwisko varchar(80) -> identity",
+        "gosc_email varchar(120) -> contact",
+        "kraj_pochodzenia varchar(40) -> demographic",
+        "seria_nr_dok varchar(20) -> government_id",
+        "przyjazd date -> none",
+        "wyjazd date -> none",
+        "dieta_alergie varchar(200) -> health",
+        "karta_ost4 char(4) -> financial",
+        "kod_rabatowy varchar(20) -> none",
+        "parking_nr_rej varchar(10) -> identity"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "salon_kosmetyczny_wizyty",
+      "columns": [
+        "id int -> none",
+        "klientka varchar(100) -> identity",
+        "usluga_id int -> none",
+        "kosmetyczka varchar(60) -> identity",
+        "start_wizyty timestamp -> none",
+        "koniec_wizyty timestamp -> none",
+        "kolor_farby varchar(30) -> ambiguous",
+        "ciaza boolean -> health",
+        "sms_wyslany boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "usr_konta",
+      "columns": [
+        "id int -> none",
+        "usr_login varchar(40) -> identity",
+        "usr_haslo varchar(255) -> credential -- md5, do zmiany!!!",
+        "usr_mail varchar(120) -> contact",
+        "rola varchar(20) -> none",
+        "ost_logowanie timestamp -> none",
+        "ost_ip varchar(45) -> online_identifier",
+        "token_resetu varchar(64) -> credential",
+        "kod_sms_2fa varchar(6) -> credential",
+        "ilosc_prob smallint -> none",
+        "motyw varchar(10) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "logi_systemowe",
+      "columns": [
+        "id bigint -> none",
+        "poziom varchar(8) -> none",
+        "modul varchar(40) -> none",
+        "komunikat text -> ambiguous",
+        "ip_klienta varchar(45) -> online_identifier",
+        "ua varchar(300) -> online_identifier -- user agent przegladarki",
+        "utworzono timestamp -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "mag_magazyny",
+      "columns": [
+        "id int -> none",
+        "kod varchar(8) -> none",
+        "nazwa varchar(60) -> none",
+        "ulica varchar(80) -> none",
+        "kod_pocztowy char(6) -> none",
+        "miejscowosc varchar(60) -> none",
+        "telefon_rampa varchar(15) -> none",
+        "pojemnosc_palet int -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "mag_towary",
+      "columns": [
+        "id int -> none",
+        "symbol varchar(30) -> none",
+        "nazwa varchar(200) -> none",
+        "jm varchar(5) -> none",
+        "ean13 char(13) -> none",
+        "waga_brutto numeric(8,3) -> none",
+        "wymiary varchar(30) -> none",
+        "kolor varchar(20) -> none",
+        "rozmiar varchar(10) -> none",
+        "stawka_vat varchar(4) -> none",
+        "opis text -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "windykacja_sprawy",
+      "columns": [
+        "id int -> none",
+        "dluznik varchar(150) -> identity -- osoba fizyczna",
+        "kwota_dlugu numeric(12,2) -> financial",
+        "sygn_akt varchar(40) -> other",
+        "komornik varchar(100) -> identity",
+        "sytuacja_majatkowa text -> financial",
+        "data_wezwania date -> none",
+        "odsetki numeric(10,2) -> financial",
+        "bik_wpis boolean -> financial"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "umowy_zlecenia",
+      "columns": [
+        "id int -> none",
+        "zleceniobiorca varchar(120) -> identity",
+        "pesel varchar(11) -> government_id",
+        "nr_paszportu varchar(15) -> government_id",
+        "karta_pobytu varchar(15) -> government_id",
+        "narodowosc varchar(40) -> ambiguous",
+        "student boolean -> other",
+        "kwota_brutto numeric(10,2) -> financial",
+        "przedmiot_umowy varchar(250) -> none",
+        "skan_umowy varchar(255) -> other"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "ankiety_odpowiedzi",
+      "columns": [
+        "id int -> none",
+        "ankieta_id int -> none",
+        "pytanie_id int -> none",
+        "odpowiedz_txt text -> ambiguous",
+        "wiek_przedzial varchar(10) -> ambiguous",
+        "plec varchar(10) -> ambiguous",
+        "utworzono timestamp -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "biblioteka_wypozyczenia",
+      "columns": [
+        "id int -> none",
+        "czytelnik_id int -> none",
+        "tytul varchar(250) -> none",
+        "autor varchar(150) -> none -- autor książki",
+        "isbn varchar(17) -> none",
+        "data_wyp date -> none",
+        "data_zwrotu date -> none",
+        "kara numeric(6,2) -> ambiguous"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "bibl_czytelnicy",
+      "columns": [
+        "nr_karty_bibl varchar(12) -> ambiguous",
+        "nazwisko_czyt varchar(60) -> identity",
+        "adr_zam varchar(150) -> location",
+        "data_urodz date -> demographic",
+        "pin_katalogu varchar(6) -> credential",
+        "kategoria varchar(20) -> none",
+        "zablokowany boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "noclegownia_podopieczni",
+      "columns": [
+        "id int -> none",
+        "pseudonim varchar(40) -> identity",
+        "imie varchar(40) -> identity",
+        "powod_bezdomnosci text -> other",
+        "uzaleznienia varchar(100) -> health",
+        "wyrok_karny boolean -> other",
+        "zaswiadczenie_krk varchar(255) -> other",
+        "lozko varchar(5) -> none",
+        "przyjety_dnia date -> none",
+        "kurator_sadowy varchar(100) -> identity"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "kontrola_dostepu_bio",
+      "columns": [
+        "id int -> none",
+        "osoba_id int -> none",
+        "szablon_twarzy bytea -> special_category",
+        "probka_glosu varchar(255) -> special_category",
+        "skan_teczowki bytea -> special_category",
+        "jakosc_probki smallint -> none",
+        "algorytm varchar(20) -> none",
+        "zarejestrowano timestamp -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "ochrona_ksiega_gosci",
+      "columns": [
+        "id int -> none",
+        "gosc varchar(100) -> identity",
+        "firma_goscia varchar(100) -> ambiguous",
+        "do_kogo varchar(100) -> identity",
+        "nr_identyfikatora varchar(10) -> none",
+        "godz_wejscia timestamp -> none",
+        "godz_wyjscia timestamp -> none",
+        "tablica_rej varchar(10) -> identity",
+        "podpis_img varchar(200) -> identity"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "ochrona_incydenty",
+      "columns": [
+        "id int -> none",
+        "data_zd timestamp -> none",
+        "miejsce varchar(80) -> none",
+        "opis_zdarzenia text -> ambiguous",
+        "sprawca varchar(120) -> identity",
+        "mandat_nr varchar(20) -> other",
+        "policja_powiadomiona boolean -> none",
+        "straty_pln numeric(10,2) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "dieta_catering_zamowienia",
+      "columns": [
+        "id int -> none",
+        "uzytkownikId int -> none",
+        "planDiety varchar(40) -> ambiguous",
+        "kalorycznosc int -> none",
+        "wykluczenia varchar(200) -> health",
+        "adresDostawy varchar(200) -> location",
+        "kodDoKlatki varchar(10) -> ambiguous",
+        "godzinaDo varchar(5) -> none",
+        "cenaDzien numeric(8,2) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "fundacja_darczyncy",
+      "columns": [
+        "id int -> none",
+        "darczynca varchar(150) -> identity",
+        "kwota_wplaty numeric(10,2) -> financial",
+        "nr_rach_wplacajacego varchar(34) -> financial",
+        "tytul_wplaty varchar(140) -> ambiguous",
+        "cel_id int -> none",
+        "anonimowo boolean -> none",
+        "blik_tel varchar(15) -> contact"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "osp_druhowie",
+      "columns": [
+        "id int -> none",
+        "druh varchar(100) -> identity",
+        "stopien varchar(40) -> other",
+        "grupa_krwi varchar(6) -> health",
+        "szczepienie_wzw boolean -> health",
+        "nr_helmu varchar(8) -> none",
+        "data_wstapienia date -> none",
+        "kurs_kpp_do date -> other"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "ustawienia_firmy",
+      "columns": [
+        "id int -> none",
+        "nazwa_firmy varchar(200) -> none",
+        "nip varchar(13) -> none",
+        "rachunek_bankowy varchar(32) -> none -- konto firmowe do faktur",
+        "email_kontaktowy varchar(100) -> none",
+        "telefon_biuro varchar(20) -> none",
+        "logo_url varchar(255) -> none",
+        "smtp_haslo varchar(100) -> none",
+        "inspektor_odo varchar(100) -> identity -- imię i nazwisko IOD",
+        "strona_www varchar(120) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "weterynarz_wizyty",
+      "columns": [
+        "id int -> none",
+        "imie_zwierzaka varchar(40) -> none",
+        "gatunek varchar(20) -> none",
+        "wlasciciel varchar(100) -> identity",
+        "diagnoza text -> none",
+        "nr_chipa varchar(15) -> ambiguous",
+        "waga numeric(5,2) -> none",
+        "data_szczepienia date -> none",
+        "tel_wlasc varchar(15) -> contact"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "rezerwacja_kortow",
+      "columns": [
+        "id int -> none",
+        "kort_nr smallint -> none",
+        "rezerwujacy varchar(100) -> identity",
+        "telefon_kont varchar(20) -> contact",
+        "start_at timestamp -> none",
+        "end_at timestamp -> none",
+        "multisport_nr varchar(20) -> ambiguous",
+        "oplacone boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "tbl_Uzytkownicy",
+      "columns": [
+        "Id int -> none",
+        "UserImie varchar(50) -> identity",
+        "UserNaziwsko varchar(80) -> identity",
+        "Emial varchar(120) -> contact",
+        "HasloHash varchar(200) -> credential",
+        "NumerTel varchar(20) -> contact",
+        "DataUr date -> demographic",
+        "CzyAktywny boolean -> none",
+        "GrupaId int -> none",
+        "UlicaNrDomu varchar(120) -> location",
+        "KodPoczt varchar(6) -> location",
+        "CreatedAt timestamp -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "poradnia_uzaleznien",
+      "columns": [
+        "id int -> none",
+        "kod_pacjenta varchar(12) -> ambiguous",
+        "substancja varchar(60) -> health",
+        "dlugosc_abstyn_dni int -> health",
+        "skierowanie_sad boolean -> other",
+        "terapeuta varchar(80) -> identity",
+        "wspoluzaleznieni varchar(200) -> health",
+        "grupa_wsparcia varchar(40) -> health",
+        "nastepna_wizyta timestamp -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "kb_artykuly",
+      "columns": [
+        "id int -> none",
+        "tytul varchar(200) -> none",
+        "tresc text -> none",
+        "kategoria_id int -> none",
+        "wyswietlenia int -> none",
+        "opublikowany boolean -> none",
+        "slug varchar(200) -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "sms_wysylka",
+      "columns": [
+        "id bigint -> none",
+        "nr_odb varchar(15) -> contact",
+        "tresc_sms varchar(480) -> ambiguous",
+        "nadpis varchar(11) -> none",
+        "status_dor varchar(20) -> none",
+        "koszt_gr int -> none",
+        "wyslano_at timestamp -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "odczyty_licznikow",
+      "columns": [
+        "id bigint -> none",
+        "licznik_nr varchar(20) -> none",
+        "stan numeric(12,3) -> none",
+        "data_odczytu date -> none",
+        "typ_medium varchar(10) -> none",
+        "bledny boolean -> none"
+      ]
+    },
+    {
+      "lang": "pl",
+      "table": "ubezpieczenia_polisy",
+      "columns": [
+        "nr_polisy varchar(20) -> ambiguous",
+        "ubezpieczony varchar(120) -> identity",
+        "pesel_ubezp varchar(11) -> government_id",
+        "suma_ubezp numeric(12,2) -> financial",
+        "uposazony varchar(120) -> identity",
+        "choroby_przewlekle text -> health",
+        "zawod_ryzyko varchar(60) -> other",
+        "skladka_mies numeric(8,2) -> financial",
+        "agent_kod varchar(10) -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "wp_woo_customer_lookup",
+      "columns": [
+        "customer_id bigint -> none",
+        "username varchar(60) -> identity",
+        "first_name varchar(255) -> identity",
+        "last_name varchar(255) -> identity",
+        "date_last_active timestamp -> none",
+        "country char(2) -> location",
+        "postcode varchar(20) -> location",
+        "city varchar(100) -> location",
+        "state varchar(100) -> location"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "wp_usermeta_flat",
+      "columns": [
+        "umeta_id bigint -> none",
+        "user_id bigint -> none",
+        "nickname varchar(80) -> identity",
+        "description text -> other -- biographical info",
+        "session_tokens text -> credential",
+        "show_admin_bar_front varchar(5) -> none",
+        "locale varchar(10) -> none",
+        "billing_phone varchar(30) -> contact"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "wp_comments",
+      "columns": [
+        "comment_ID bigint -> none",
+        "comment_post_ID bigint -> none",
+        "comment_author varchar(255) -> identity",
+        "comment_author_email varchar(100) -> contact",
+        "comment_author_IP varchar(100) -> online_identifier",
+        "comment_date timestamp -> none",
+        "comment_content text -> ambiguous",
+        "comment_karma int -> none",
+        "comment_approved varchar(20) -> none",
+        "comment_agent varchar(255) -> online_identifier"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "ps_address",
+      "columns": [
+        "id_address int -> none",
+        "id_country int -> none",
+        "alias varchar(32) -> ambiguous",
+        "company varchar(255) -> none",
+        "lastname varchar(255) -> identity",
+        "address1 varchar(128) -> location",
+        "other text -> ambiguous",
+        "phone_mobile varchar(32) -> contact",
+        "dni varchar(16) -> government_id -- national identification number",
+        "active boolean -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "ps_product_lang",
+      "columns": [
+        "id_product int -> none",
+        "id_lang int -> none",
+        "name varchar(128) -> none",
+        "description_short text -> none",
+        "link_rewrite varchar(128) -> none",
+        "meta_title varchar(128) -> none",
+        "available_now varchar(255) -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "ps_manufacturer",
+      "columns": [
+        "id_manufacturer int -> none",
+        "name varchar(64) -> none",
+        "date_add timestamp -> none",
+        "date_upd timestamp -> none",
+        "active boolean -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "ps_connections",
+      "columns": [
+        "id_connections int -> none",
+        "id_guest int -> none",
+        "id_page int -> none",
+        "ip_address bigint -> online_identifier",
+        "http_referer varchar(255) -> ambiguous",
+        "date_add timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "employees_hr",
+      "columns": [
+        "emp_no int -> ambiguous",
+        "full_name varchar(120) -> identity",
+        "job_title varchar(80) -> other",
+        "dept_code varchar(8) -> none",
+        "base_salary numeric(10,2) -> financial",
+        "salary_iban varchar(34) -> financial",
+        "marital_status varchar(20) -> demographic",
+        "ethnicity varchar(40) -> special_category",
+        "termination_reason text -> other",
+        "line_manager varchar(120) -> identity"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "job_titles",
+      "columns": [
+        "id int -> none",
+        "title varchar(80) -> none",
+        "pay_grade varchar(5) -> none",
+        "min_salary numeric(10,2) -> none",
+        "max_salary numeric(10,2) -> none",
+        "flsa_exempt boolean -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "performance_reviews",
+      "columns": [
+        "id int -> none",
+        "employee_id int -> none",
+        "reviewer_comments text -> other",
+        "rating numeric(3,1) -> other",
+        "period varchar(10) -> none",
+        "signed_at timestamp -> none",
+        "bonus_awarded numeric(10,2) -> financial"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "clinic_prescriptions",
+      "columns": [
+        "id int -> none",
+        "patient_id int -> none",
+        "drug_name varchar(120) -> health",
+        "dosage varchar(60) -> health",
+        "refills smallint -> ambiguous",
+        "prescriber varchar(120) -> identity",
+        "issued_on date -> none",
+        "pharmacy_id int -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "clinic_rooms",
+      "columns": [
+        "id int -> none",
+        "room_name varchar(40) -> none",
+        "floor smallint -> none",
+        "phone_ext varchar(6) -> none",
+        "equipment text -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "patient_intake",
+      "columns": [
+        "id int -> none",
+        "mrn varchar(20) -> identity -- medical record number",
+        "chief_complaint text -> health",
+        "allergies text -> health",
+        "smoker boolean -> health",
+        "insurance_member_id varchar(30) -> identity",
+        "emergency_contact_phone varchar(20) -> contact",
+        "next_of_kin varchar(120) -> identity",
+        "gender_identity varchar(30) -> special_category",
+        "sexual_orientation varchar(30) -> special_category",
+        "blood_pressure varchar(9) -> health"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "iot_devices",
+      "columns": [
+        "device_id varchar(36) -> none",
+        "model varchar(40) -> none",
+        "mac_address varchar(17) -> none",
+        "installed_at_site varchar(80) -> none",
+        "firmware_ver varchar(12) -> none",
+        "battery_pct smallint -> none",
+        "last_seen timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "wearable_readings",
+      "columns": [
+        "id bigint -> none",
+        "member_id int -> none",
+        "device_uuid varchar(36) -> online_identifier -- wristband worn by the member",
+        "heart_rate smallint -> health",
+        "steps int -> health",
+        "sleep_minutes int -> health",
+        "recorded_at timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "fleet_drivers",
+      "columns": [
+        "id int -> none",
+        "driver_name varchar(120) -> identity",
+        "licence_no varchar(20) -> government_id",
+        "licence_expiry date -> ambiguous",
+        "penalty_points smallint -> other",
+        "home_depot varchar(60) -> none",
+        "last_lat numeric(9,6) -> location",
+        "last_lon numeric(9,6) -> location",
+        "mobile_imei varchar(15) -> online_identifier"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "vehicle_telemetry",
+      "columns": [
+        "id bigint -> none",
+        "vehicle_id int -> none",
+        "speed_kmh smallint -> none",
+        "fuel_level numeric(5,2) -> none",
+        "engine_temp numeric(5,1) -> none",
+        "odometer int -> none",
+        "ts timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "helpdesk_tickets",
+      "columns": [
+        "id int -> none",
+        "subject varchar(200) -> ambiguous",
+        "body text -> ambiguous",
+        "requester_email varchar(120) -> contact",
+        "assignee_id int -> none",
+        "priority varchar(10) -> none",
+        "sla_due timestamp -> none",
+        "tags varchar(200) -> none",
+        "satisfaction smallint -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "helpdesk_canned_replies",
+      "columns": [
+        "id int -> none",
+        "title varchar(100) -> none",
+        "body text -> none",
+        "author_team varchar(40) -> none",
+        "usage_count int -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "mobile_push_tokens",
+      "columns": [
+        "id int -> none",
+        "userId int -> none",
+        "fcmToken varchar(255) -> online_identifier",
+        "advertisingId varchar(36) -> online_identifier",
+        "platform varchar(10) -> none",
+        "appVersion varchar(12) -> none",
+        "createdAt timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "user_profiles",
+      "columns": [
+        "id int -> none",
+        "displayName varchar(60) -> identity",
+        "avatarUrl varchar(255) -> identity",
+        "dob date -> demographic",
+        "bio text -> other",
+        "twitterHandle varchar(40) -> contact",
+        "homeTown varchar(80) -> location",
+        "timeZone varchar(40) -> none",
+        "darkMode boolean -> none",
+        "gender varchar(12) -> demographic"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "auth_credentials",
+      "columns": [
+        "id int -> none",
+        "account_id int -> none",
+        "password_hash varchar(255) -> credential",
+        "totp_secret varchar(64) -> credential",
+        "recovery_codes text -> credential",
+        "algo varchar(20) -> none",
+        "security_answer varchar(120) -> credential",
+        "rotated_at timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "login_history",
+      "columns": [
+        "id bigint -> none",
+        "account_id int -> none",
+        "src_addr varchar(45) -> online_identifier -- where the login came from",
+        "browser_fingerprint varchar(64) -> online_identifier",
+        "cookie_id varchar(64) -> online_identifier",
+        "outcome varchar(12) -> none",
+        "attempted_at timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "payments",
+      "columns": [
+        "id int -> none",
+        "amount numeric(10,2) -> none",
+        "currency char(3) -> none",
+        "card_holder varchar(120) -> identity",
+        "card_last4 char(4) -> financial",
+        "card_expiry char(5) -> financial",
+        "payer_iban varchar(34) -> financial",
+        "gateway_ref varchar(60) -> none",
+        "status varchar(20) -> none",
+        "refunded_at timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "email_campaigns",
+      "columns": [
+        "id int -> none",
+        "campaign_name varchar(120) -> none",
+        "subject_line varchar(200) -> none",
+        "from_email varchar(120) -> none -- shared sender, e.g. news@",
+        "sent_count int -> none",
+        "open_rate numeric(5,2) -> none",
+        "scheduled_at timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "email_campaign_opens",
+      "columns": [
+        "id bigint -> none",
+        "campaign_id int -> none",
+        "recipient varchar(120) -> contact",
+        "opened_at timestamp -> none",
+        "user_agent varchar(255) -> online_identifier",
+        "geo_city varchar(80) -> location",
+        "click_url varchar(500) -> ambiguous"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "lease_tenants",
+      "columns": [
+        "id int -> none",
+        "tenant_name varchar(120) -> identity",
+        "unit_no varchar(10) -> location",
+        "monthly_rent numeric(10,2) -> financial",
+        "guarantor varchar(120) -> identity",
+        "income_declared numeric(10,2) -> financial",
+        "pets varchar(60) -> ambiguous",
+        "passport_no varchar(20) -> government_id",
+        "move_in date -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "properties_listing",
+      "columns": [
+        "id int -> none",
+        "headline varchar(150) -> none",
+        "street_address varchar(150) -> ambiguous",
+        "latitude numeric(9,6) -> ambiguous",
+        "longitude numeric(9,6) -> ambiguous",
+        "bedrooms smallint -> none",
+        "asking_price numeric(12,2) -> none",
+        "agent_phone varchar(20) -> contact",
+        "energy_class char(1) -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "phone_catalog",
+      "columns": [
+        "sku varchar(20) -> none",
+        "phone_name varchar(80) -> none",
+        "phone_model varchar(40) -> none",
+        "screen_size numeric(3,1) -> none",
+        "face_id boolean -> none",
+        "storage_gb int -> none",
+        "release_date date -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "event_attendees",
+      "columns": [
+        "id int -> none",
+        "event_id int -> none",
+        "badge_name varchar(80) -> identity",
+        "company varchar(120) -> ambiguous",
+        "dietary_requirements varchar(200) -> health",
+        "wheelchair_access boolean -> health",
+        "t_shirt_size varchar(4) -> none",
+        "qr_code varchar(64) -> ambiguous",
+        "checked_in boolean -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "volunteers_register",
+      "columns": [
+        "id int -> none",
+        "volunteer varchar(120) -> identity",
+        "religious_affiliation varchar(60) -> special_category",
+        "criminal_record_check varchar(40) -> other",
+        "trade_union varchar(60) -> special_category",
+        "political_party varchar(60) -> special_category",
+        "place_of_birth varchar(80) -> demographic",
+        "nationality varchar(40) -> demographic",
+        "hours_total int -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "chat_messages",
+      "columns": [
+        "id bigint -> none",
+        "room_id int -> none",
+        "sender_id int -> none",
+        "msg text -> other",
+        "attachment_path varchar(255) -> ambiguous",
+        "sent_at timestamp -> none",
+        "edited boolean -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "suppliers",
+      "columns": [
+        "id int -> none",
+        "supplier_name varchar(150) -> none",
+        "vat_number varchar(20) -> none",
+        "hq_address varchar(200) -> none",
+        "account_manager varchar(100) -> identity",
+        "account_manager_email varchar(120) -> contact",
+        "lead_time_days smallint -> none",
+        "rating numeric(2,1) -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "tax_filings",
+      "columns": [
+        "id int -> none",
+        "taxpayer_name varchar(120) -> identity",
+        "tin varchar(20) -> government_id -- personal tax number",
+        "ssn varchar(11) -> government_id",
+        "annual_income numeric(12,2) -> financial",
+        "filing_year smallint -> none",
+        "dependants smallint -> other",
+        "refund_iban varchar(34) -> financial"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "country_codes",
+      "columns": [
+        "iso2 char(2) -> none",
+        "country_name varchar(80) -> none",
+        "nationality_label varchar(80) -> none",
+        "phone_prefix varchar(6) -> none",
+        "eu_member boolean -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "parish_members",
+      "columns": [
+        "id int -> none",
+        "surname varchar(80) -> identity",
+        "baptism_date date -> special_category",
+        "confession varchar(40) -> special_category",
+        "weekly_envelope_no int -> none",
+        "household_head boolean -> ambiguous",
+        "pledge_amount numeric(10,2) -> financial",
+        "visit_notes text -> special_category -- pastor's private notes"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "library_loans",
+      "columns": [
+        "id int -> none",
+        "borrower_email varchar(120) -> contact",
+        "book_title varchar(250) -> none",
+        "author_name varchar(150) -> none -- author of the book",
+        "due_on date -> none",
+        "renewals smallint -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "smart_locks",
+      "columns": [
+        "id int -> none",
+        "lock_serial varchar(30) -> none",
+        "master_code varchar(12) -> none",
+        "door_label varchar(40) -> none",
+        "battery_low boolean -> none",
+        "installed_on date -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "lock_access_codes",
+      "columns": [
+        "id int -> none",
+        "lock_id int -> none",
+        "guest_name varchar(100) -> identity",
+        "door_pin varchar(8) -> credential",
+        "valid_from timestamp -> none",
+        "valid_until timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "school_staff",
+      "columns": [
+        "id int -> none",
+        "fname varchar(50) -> identity",
+        "lname varchar(50) -> identity",
+        "home_addr varchar(200) -> location",
+        "work_email varchar(120) -> contact",
+        "extension varchar(6) -> contact",
+        "qualification varchar(80) -> other",
+        "sick_days_ytd smallint -> health",
+        "union_member boolean -> special_category"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "student_support_plans",
+      "columns": [
+        "id int -> none",
+        "student_id int -> none",
+        "learning_difficulty varchar(120) -> health",
+        "accommodations text -> health",
+        "reviewed_on date -> none",
+        "social_worker varchar(100) -> identity"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "gym_body_scans",
+      "columns": [
+        "id int -> none",
+        "member_no int -> none",
+        "body_fat_pct numeric(4,1) -> health",
+        "resting_hr smallint -> health",
+        "scan_image varchar(255) -> health",
+        "machine_id int -> none",
+        "taken_at timestamp -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "parcel_tracking_events",
+      "columns": [
+        "id bigint -> none",
+        "tracking_no varchar(30) -> ambiguous",
+        "event_code varchar(10) -> none",
+        "hub_city varchar(80) -> none",
+        "scanned_at timestamp -> none",
+        "signed_by varchar(80) -> identity",
+        "pod_photo varchar(255) -> ambiguous"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "property_maintenance",
+      "columns": [
+        "id int -> none",
+        "building_name varchar(80) -> none",
+        "contractor varchar(120) -> ambiguous",
+        "job_desc text -> none",
+        "quoted_price numeric(10,2) -> none",
+        "tenant_phone varchar(20) -> contact",
+        "completed boolean -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "recruitment_applicants",
+      "columns": [
+        "id int -> none",
+        "applicant varchar(120) -> identity",
+        "resume_url varchar(255) -> other",
+        "current_salary numeric(10,2) -> financial",
+        "visa_status varchar(40) -> demographic",
+        "github_profile varchar(200) -> contact",
+        "interviewer_feedback text -> other",
+        "disability_declared boolean -> health",
+        "stage varchar(20) -> ambiguous"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "payroll_runs",
+      "columns": [
+        "id int -> none",
+        "run_date date -> none",
+        "company_iban varchar(34) -> none",
+        "total_gross numeric(14,2) -> none",
+        "headcount int -> none",
+        "locked boolean -> none"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "payslips",
+      "columns": [
+        "id int -> none",
+        "run_id int -> none",
+        "employee_no varchar(10) -> ambiguous",
+        "gross_pay numeric(10,2) -> financial",
+        "net_pay numeric(10,2) -> financial",
+        "garnishment numeric(10,2) -> financial",
+        "bank_acct varchar(34) -> financial",
+        "pdf_path varchar(255) -> financial"
+      ]
+    },
+    {
+      "lang": "en",
+      "table": "genealogy_dna_kits",
+      "columns": [
+        "id int -> none",
+        "kit_barcode varchar(24) -> ambiguous",
+        "user_id int -> none",
+        "haplogroup varchar(20) -> special_category",
+        "raw_markers text -> special_category",
+        "ethnic_estimate varchar(200) -> special_category",
+        "lab_batch varchar(20) -> none"
+      ]
+    }
+  ]
+}

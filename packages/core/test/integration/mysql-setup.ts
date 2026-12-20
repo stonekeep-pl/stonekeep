@@ -42,7 +42,10 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
     /nearly the same key/,
     'two such keys cannot be in one table here: "an address with other accents"',
   ],
-  [/however it was typed \(A17\)/, 'a key of the type uuid; numbers: "the way a number is typed"'],
+  [
+    /however it was typed \(A17\)|^the key typed in capital letters/,
+    'a key of the type uuid; numbers: "the way a number is typed"',
+  ],
   [
     /a key that is no number is an error/,
     'a text is no error for a number here, only nobody: "which person"',
@@ -52,7 +55,20 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
     /^sanitizes real database errors|^10\. the copy is planned/,
     'works inside of the driver of PostgreSQL: see "10" in mysql-cloud.int.test.ts',
   ],
-  [/\(without a database password\)/, 'PGPASSWORD is a thing of PostgreSQL'],
+  [
+    /^a deletion, a plan and a copy look before|^a migration gets its lock while|^a row of hers that comes meanwhile|^rows a person called hers are read again|^rows of the plan are left out of the search|^a config with a name the database does not have/,
+    'works inside of the driver or the catalog of PostgreSQL: the same in mysql-search.int.test.ts',
+  ],
+  [
+    /^no file, exit 5, and the table is named/,
+    'changes the base through the driver of PostgreSQL: the same in mysql-copy-cli.int.test.ts',
+  ],
+  [/^varchar\(80\)\[\]/, 'no arrays here: JSON, which stands for them, is searched like any text'],
+  [/^a logical replication slot/, 'there are no slots here'],
+  [
+    /\(without a database password\)|without a password in the address/,
+    'PGPASSWORD is a thing of PostgreSQL',
+  ],
   [/another database is noticed/, 'the name of the database is a part of the config here'],
 ];
 

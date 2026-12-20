@@ -23,6 +23,18 @@ export function typed(text: string, env: Io['env']): string {
   return text.replace(/(^|[\s`("„])stonekeep (?=[a-z])/gm, `$1${typedCommand(env)} `);
 }
 
+/**
+ * An error that nobody foresaw. The command has no result, so it must not end like one that has: exit
+ * code 1 means that something was found.
+ */
+export function unexpected(error: unknown, io: Io): number {
+  const { name, stack } = error instanceof Error ? error : new Error(String(error));
+  io.stderr(
+    `error: Nieoczekiwany błąd programu (${name}). Wynik nie powstał. Zgłoś to z tekstem poniżej: https://github.com/stonekeep-pl/stonekeep/issues\n${stack ?? ''}\n`,
+  );
+  return 2;
+}
+
 /** Run a command whose messages and errors name commands as they can be typed. */
 export function speaking<T>(io: Io, run: (io: Io) => T): T {
   try {

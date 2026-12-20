@@ -30,3 +30,7 @@ packages/site/test/makieta
 packages/site
 examples/sklep-wisla/raporty/
 examples/ankieta-dostawcy/wynik
+
+# Measured code: labels belong to lines, and the held-out sets stay as their authors wrote them
+packages/core/eval/flows/dev
+packages/core/eval/flows/control-*

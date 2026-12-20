@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import type { ConnectorConfig } from '../../src/engine/config.js';
+import type { Catalog } from '../../src/engine/catalog.js';
 
 /**
  * Postgres for integration tests, in order of preference:
@@ -10,6 +12,9 @@ import pg from 'pg';
  *     fallback for machines without Docker. Set `STONEKEEP_TEST_REQUIRE_DOCKER=1`
  *     (CI does) to fail instead of falling back.
  */
+/** For tests of packages that do not depend on it themselves. */
+export { pg };
+
 export type Backend = 'external' | 'testcontainers' | 'pglite';
 
 export interface PgHarness {
@@ -138,6 +143,23 @@ async function pgliteHarness(): Promise<PgHarness> {
       for (const close of [...running]) await close();
     },
   };
+}
+
+/** The tables as the engine of this server sees them. `read`: how PostgreSQL is asked. */
+export async function catalogOf(
+  url: string,
+  config: ConnectorConfig,
+  read: (client: pg.Client) => Promise<Catalog>,
+): Promise<Catalog> {
+  if (process.env.STONEKEEP_TEST_ENGINE !== undefined)
+    return (await import('./mysql-harness.js')).mysqlCatalog(url, config);
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await read(client);
+  } finally {
+    await client.end();
+  }
 }
 
 export async function startHarness(): Promise<PgHarness> {

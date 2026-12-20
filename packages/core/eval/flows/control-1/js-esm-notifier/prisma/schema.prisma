@@ -1,0 +1,34 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Klient {
+  id        Int      @id @default(autoincrement())
+  email     String
+  telefon   String?
+  imie      String
+  nazwisko  String
+  miasto    String?
+  ip_zakupu String?
+  zamowienia Zamowienie[]
+}
+
+model Zamowienie {
+  id               Int     @id @default(autoincrement())
+  numer_zamowienia String
+  kwota            Float
+  status           String
+  klientId         Int
+  klient           Klient  @relation(fields: [klientId], references: [id])
+}
+
+model Powiadomienie {
+  id      Int     @id @default(autoincrement())
+  adresat String?
+  tresc   String?
+}

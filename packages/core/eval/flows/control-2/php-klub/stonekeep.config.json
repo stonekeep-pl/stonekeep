@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "KLUB_MAILER_URL": { "name": "newsletter-klubu", "kind": "external_service" }
+    }
+  }
+}

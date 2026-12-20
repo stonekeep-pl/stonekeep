@@ -94,6 +94,16 @@
         {
           "words": ["mobile", "@person.pl|@person.en"],
           "confidence": 0.75
+        },
+        {
+          "words": ["kom"],
+          "alone": true,
+          "type": "string",
+          "confidence": 0.7
+        },
+        {
+          "words": ["number", "doer-call"],
+          "confidence": 0.75
         }
       ],
       "formats": ["phone", "tel"],
@@ -101,7 +111,8 @@
       "tableDoubts": ["catalog"],
       "typeAdjustments": {
         "date": -0.5
-      }
+      },
+      "exclude": ["(^|_)komork[a-z]+_organizacyjn"]
     },
     {
       "id": "person-name",
@@ -232,7 +243,7 @@
           "words": ["@person.pl|@person.en"],
           "head": true,
           "type": "string",
-          "not": "id number code agent account state communicator secret key token",
+          "not": "id number code agent account state communicator secret key token city region country postcode gender medfact medctx finfact finctx eduother conduct result image recording scan",
           "confidence": 0.55
         },
         {
@@ -249,10 +260,60 @@
           "type": "string",
           "not": "id",
           "confidence": 0.55
+        },
+        {
+          "words": ["name"],
+          "alone": true,
+          "not": "@person.pl @person.en",
+          "table": "@person.pl|@person.en",
+          "confidence": 0.35
+        },
+        {
+          "words": ["doer"],
+          "alone": true,
+          "type": "string",
+          "not": "id number date time",
+          "confidence": 0.7
+        },
+        {
+          "words": ["role-of-person"],
+          "head": true,
+          "type": "string",
+          "not": "id number code agent account state communicator secret key token",
+          "confidence": 0.7
+        },
+        {
+          "pattern": "(^|_)next_of_kin$",
+          "confidence": 0.7
+        },
+        {
+          "pattern": "^(assigned_to|assignee|referred_by|reported_by)$",
+          "confidence": 0.7
+        },
+        {
+          "pattern": "(^|_)(signed|prescribed|received|examined|reported|requested|performed|witnessed|interviewed|taught|referred|diagnosed|treated|collected|accompanied|authorized|authorised|supervised|prepared|recorded|handled|inspected|delivered|sold|cleaned|driven|written|led|accepted|picked_up)_by(_name)?$",
+          "confidence": 0.7
+        },
+        {
+          "pattern": "(^|_)(przez_kogo|do_kogo|od_kogo|dla_kogo|kto_[a-z]+|komu|kogo)$",
+          "confidence": 0.65
+        },
+        {
+          "words": ["recording|image"],
+          "near": "@person.pl|@person.en|badge",
+          "confidence": 0.5
+        },
+        {
+          "words": ["image", "signature"],
+          "confidence": 0.6
+        },
+        {
+          "pattern": "(^|_)(?!created|updated|modified|deleted|changed|synced|imported|generated|locked|grouped|ordered|sorted|owned|caused|followed|powered|managed_by_system)[a-z]+ed_by(_name)?$",
+          "confidence": 0.6
         }
       ],
       "doubts": ["thing", "company", "technical", "reference"],
-      "tableDoubts": ["catalog"],
+      "tableDoubts": ["catalog", "animal"],
       "typeAdjustments": {
         "date": -0.5,
         "number": -0.5,
@@ -716,6 +777,38 @@
           "alone": true,
           "type": "string",
           "confidence": 0.4
+        },
+        {
+          "words": ["series", "number", "document"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["insurance", "member|number"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["nhs|nino"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["series", "number", "idcard"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["document", "idcard"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["driving", "number"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["idcard", "last4"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["insurance", "number"],
+          "confidence": 0.55
         }
       ],
       "tableDoubts": ["catalog"]
@@ -930,6 +1023,80 @@
         {
           "words": ["balance", "debt|credit"],
           "confidence": 0.75
+        },
+        {
+          "words": ["grossnet"],
+          "table": "pay",
+          "confidence": 0.75
+        },
+        {
+          "words": ["amount"],
+          "alone": true,
+          "table": "pay",
+          "confidence": 0.7
+        },
+        {
+          "words": ["bonus"],
+          "table": "pay",
+          "confidence": 0.75
+        },
+        {
+          "words": ["taxform"],
+          "table": "pay",
+          "confidence": 0.7
+        },
+        {
+          "words": ["account"],
+          "alone": true,
+          "type": "string",
+          "table": "staff|pay",
+          "confidence": 0.75
+        },
+        {
+          "words": ["finfact"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["finctx"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["grossnet"],
+          "table": "contractkind|pay|finfact|staff|employment",
+          "confidence": 0.5
+        },
+        {
+          "words": ["grossnet", "pay"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["amount"],
+          "table": "debt|pay",
+          "confidence": 0.5
+        },
+        {
+          "words": ["image|route|document"],
+          "table": "pay|finfact",
+          "confidence": 0.5
+        },
+        {
+          "words": ["credit", "check"],
+          "confidence": 0.75
+        },
+        {
+          "words": ["tax", "code"],
+          "table": "pay|finfact|staff",
+          "confidence": 0.55
+        },
+        {
+          "words": ["grossnet"],
+          "table": "pay|finfact",
+          "confidence": 0.6
+        },
+        {
+          "words": ["budget"],
+          "near": "@person.pl|@person.en",
+          "confidence": 0.5
         }
       ],
       "doubts": ["thing", "company", "technical", "reference"],
@@ -1092,6 +1259,36 @@
           "words": ["location"],
           "alone": true,
           "confidence": 0.35
+        },
+        {
+          "words": ["city|region|country|postcode"],
+          "near": "@person.pl|@person.en|first|last|im|nazw",
+          "confidence": 0.5
+        },
+        {
+          "words": ["code"],
+          "near": "street|city",
+          "alone": true,
+          "not": "proof @person.pl @person.en",
+          "type": "string",
+          "confidence": 0.5
+        },
+        {
+          "words": ["route|place|spot", "point"],
+          "near": "@person.pl|@person.en",
+          "confidence": 0.6
+        },
+        {
+          "words": ["waypoint"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["place", "residence-cut"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["plot"],
+          "confidence": 0.5
         }
       ],
       "exclude": [
@@ -1219,6 +1416,21 @@
         {
           "words": ["number", "deviceid"],
           "confidence": 0.87
+        },
+        {
+          "words": ["mac"],
+          "alone": true,
+          "near": "ip|deviceid|adverts",
+          "confidence": 0.7
+        },
+        {
+          "words": ["remoteid"],
+          "confidence": 0.7
+        },
+        {
+          "words": ["browser|session|sid"],
+          "near": "@person.pl|@person.en|ip|user|agent",
+          "confidence": 0.5
         }
       ],
       "formats": ["ipv4", "ipv6"],
@@ -1279,7 +1491,7 @@
         }
       ],
       "doubts": ["thing", "technical"],
-      "tableDoubts": ["thing", "catalog"]
+      "tableDoubts": ["thing", "catalog", "animal"]
     },
     {
       "id": "demographic",
@@ -1395,10 +1607,40 @@
         {
           "words": ["appearance"],
           "confidence": 0.5
+        },
+        {
+          "words": ["children"],
+          "alone": true,
+          "type": "number",
+          "confidence": 0.45
+        },
+        {
+          "words": ["job"],
+          "alone": true,
+          "type": "string",
+          "table": "staff",
+          "confidence": 0.6
+        },
+        {
+          "words": ["demfact"],
+          "confidence": 0.55
+        },
+        {
+          "words": ["country", "origin"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["visa|migration-status"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["lang-of-person"],
+          "near": "@person.pl|@person.en|first|last|birth",
+          "confidence": 0.55
         }
       ],
       "doubts": ["thing", "technical", "reference"],
-      "tableDoubts": ["thing", "catalog"],
+      "tableDoubts": ["thing", "catalog", "animal"],
       "typeAdjustments": {
         "boolean": 0
       }
@@ -1484,6 +1726,43 @@
         {
           "words": ["criminal"],
           "confidence": 0.88
+        },
+        {
+          "words": ["orient"],
+          "alone": true,
+          "type": "string",
+          "near": "religion|political|ethnic|gender|sexual",
+          "confidence": 0.6
+        },
+        {
+          "words": ["faith"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["party|membership"],
+          "table": "party|political|union",
+          "confidence": 0.5
+        },
+        {
+          "words": ["state|role-word|unit-word|candidacy|number|date"],
+          "table": "party|political|union",
+          "confidence": 0.5
+        },
+        {
+          "words": ["party", "preference|affiliation"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["union", "pay|deduction|contribution"],
+          "confidence": 0.85
+        },
+        {
+          "words": ["persecution"],
+          "confidence": 0.8
+        },
+        {
+          "words": ["pastoral"],
+          "confidence": 0.6
         }
       ],
       "typeAdjustments": {
@@ -1515,6 +1794,18 @@
         {
           "words": ["genetic"],
           "confidence": 0.95
+        },
+        {
+          "words": ["sample|template|image", "bodypart|voiceword"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["genmark"],
+          "confidence": 0.95
+        },
+        {
+          "words": ["bodypart", "hash|scan|sample"],
+          "confidence": 0.9
         }
       ],
       "tableDoubts": ["catalog"],
@@ -1537,7 +1828,7 @@
         },
         {
           "pattern": "^(weight|height|weight_kg|height_cm|waga|wzrost)$",
-          "confidence": 0.4
+          "confidence": 0.35
         },
         {
           "words": ["diagnosis"],
@@ -1775,7 +2066,7 @@
         {
           "words": ["body"],
           "alone": true,
-          "confidence": 0.4
+          "confidence": 0.35
         },
         {
           "words": ["body|vital|scan", "bodyword"],
@@ -1809,12 +2100,48 @@
           "words": ["diet"],
           "alone": true,
           "confidence": 0.5
+        },
+        {
+          "words": ["body"],
+          "alone": true,
+          "near": "stature|blood|diagnosis|disease|medicine|allergy",
+          "confidence": 0.55
+        },
+        {
+          "words": ["stature"],
+          "alone": true,
+          "near": "body",
+          "confidence": 0.55
+        },
+        {
+          "words": ["medfact"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["medctx"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["examination|result|topic|note|state-word|flagword"],
+          "table": "healthplace|medical|psych|medfact",
+          "confidence": 0.55
+        },
+        {
+          "words": ["image|recording|scan"],
+          "table": "healthplace|medical|medfact|bodymeasure|body|bodyword",
+          "confidence": 0.55
+        },
+        {
+          "words": ["leave|sick"],
+          "alone": true,
+          "confidence": 0.5
         }
       ],
       "typeAdjustments": {
         "boolean": 0
       },
-      "tableDoubts": ["catalog"]
+      "tableDoubts": ["catalog", "animal"],
+      "usual": "peak"
     },
     {
       "id": "credential",
@@ -1966,6 +2293,19 @@
         {
           "words": ["slogan", "@person.pl|@person.en|username|hash|salt"],
           "confidence": 0.88
+        },
+        {
+          "words": ["pin"],
+          "type": "string",
+          "confidence": 0.6
+        },
+        {
+          "words": ["door", "pin"],
+          "confidence": 0.9
+        },
+        {
+          "words": ["code", "proof"],
+          "confidence": 0.6
         }
       ],
       "doubts": ["technical", "reference"],
@@ -2105,7 +2445,7 @@
         }
       ],
       "doubts": ["thing", "company", "technical", "reference"],
-      "tableDoubts": ["catalog"],
+      "tableDoubts": ["catalog", "animal"],
       "typeAdjustments": {
         "date": -0.5,
         "number": -0.5
@@ -2137,7 +2477,8 @@
       "tableDoubts": ["catalog"],
       "typeAdjustments": {
         "date": -0.5
-      }
+      },
+      "exclude": ["(^|_)komork[a-z]+_organizacyjn"]
     },
     {
       "id": "cee-address",
@@ -2183,6 +2524,30 @@
         {
           "pattern": "(^|_)(adresu|adresy|adresow|ulicy|kodu_pocztowego|kody_pocztowe|miejsca_zamieszkania)($|_)",
           "confidence": 0.8
+        },
+        {
+          "words": ["number|flat|house|post"],
+          "alone": true,
+          "not": "@person.pl @person.en",
+          "near": "street|postcode",
+          "confidence": 0.6
+        },
+        {
+          "words": ["code"],
+          "alone": true,
+          "not": "@person.pl @person.en",
+          "near": "street|city",
+          "confidence": 0.6
+        },
+        {
+          "words": ["addressline"],
+          "alone": true,
+          "near": "postcode|city|street",
+          "confidence": 0.65
+        },
+        {
+          "pattern": "(^|_)(ostatnia|biezaca|aktualna)_pozycja$",
+          "confidence": 0.65
         }
       ],
       "exclude": ["(^|_)(adres|adresa)_(ip|url|www|e_?mail|mac|serwera|server)($|_)"],
@@ -2214,7 +2579,7 @@
           "confidence": 0.85
         }
       ],
-      "tableDoubts": ["thing", "catalog"],
+      "tableDoubts": ["thing", "catalog", "animal"],
       "typeAdjustments": {
         "boolean": 0
       }
@@ -2311,7 +2676,7 @@
       "typeAdjustments": {
         "boolean": 0
       },
-      "tableDoubts": ["catalog"]
+      "tableDoubts": ["catalog", "animal"]
     },
     {
       "id": "cee-financial",
@@ -2388,7 +2753,7 @@
         }
       ],
       "doubts": ["thing", "company", "technical", "reference"],
-      "tableDoubts": ["catalog"],
+      "tableDoubts": ["catalog", "animal"],
       "typeAdjustments": {
         "date": -0.5,
         "number": -0.5
@@ -2452,7 +2817,7 @@
           "confidence": 0.8
         }
       ],
-      "tableDoubts": ["thing", "catalog"]
+      "tableDoubts": ["thing", "catalog", "animal"]
     },
     {
       "id": "eu-government-id",
@@ -2508,6 +2873,46 @@
       "typeAdjustments": {
         "boolean": 0
       }
+    },
+    {
+      "id": "personal-fact",
+      "category": "other",
+      "match": [
+        {
+          "words": ["eduother"],
+          "confidence": 0.45
+        },
+        {
+          "words": ["conduct"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["points"],
+          "table": "eduother|conduct|school|penalty",
+          "confidence": 0.5
+        },
+        {
+          "words": ["topic|note", "interview"],
+          "confidence": 0.6
+        },
+        {
+          "words": ["recording"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["scan|image", "contractkind|document"],
+          "confidence": 0.5
+        },
+        {
+          "words": ["workfact"],
+          "confidence": 0.45
+        }
+      ],
+      "doubts": ["thing", "company", "technical", "reference"],
+      "tableDoubts": ["thing", "company", "catalog", "animal"],
+      "typeAdjustments": {
+        "date": -0.3
+      }
     }
   ],
   "words": {
@@ -2540,10 +2945,10 @@
       "staffno": "ewidencyjn~ kadrow~ personnel",
       "cv": "cv resume zyciorys~ curriculum lebenslauf",
       "covering": "motywacyjn~ motivation covering",
-      "email": "email emails mail mails maila maile mailem mailow~ mejl~ eml courriel correo",
+      "email": "email emails mail mails maila maile mailem mailow~ mejl~ eml courriel correo rcpt",
       "electronic": "elektroniczn~ electronic electronica",
       "post": "poczta poczty poczt pocztow~ pocz postal post",
-      "phone": "phone phones telephone telephones telefon~ telefonem telefoniczn~ tel telef telefone telefono msisdn cellphone handynummer telefonnummer mobilnummer telefonszam fon komork~ komorkow~ stacjonarn~ fax faks~ whatsapp",
+      "phone": "phone phones telephone telephones telefon~ telefonem telefoniczn~ tel telef telefone telefono msisdn cellphone handynummer telefonnummer mobilnummer telefonszam fon komork~ komorkow~ stacjonarn~ fax faks~ whatsapp dial",
       "mobile": "mobile cell kom komorkow~ mobil mobiln~ handy",
       "sms": "sms",
       "contact": "contact kontakt~ kontaktow~ ice",
@@ -2551,10 +2956,10 @@
       "address": "address addresses adres~ adr addr adresa anschrift adresse wohnanschrift",
       "street": "street ulic~ ul strasse strada utca ulice ulici",
       "house": "domu budynk~ house building posesji hausnummer haus dum",
-      "flat": "lokalu mieszkani~ flat apartment apt lok mieszk suite wohnung byt",
+      "flat": "lokalu mieszkani~ flat apartment apt lok mieszk suite wohnung byt lokal",
       "floor": "pietro pietra klatka klatki floor staircase",
       "postcode": "postcode zip zipcode plz postleitzahl psc pna",
-      "city": "city town miast~ miejscowosc~ oras localitate stadt wohnort mesto obec",
+      "city": "city town miast~ miejscowosc~ oras localitate stadt wohnort mesto obec mia wies wsi village",
       "region": "region state province county district powiat~ gmin~ wojewodztw~ woj dzielnic~ osiedl~ judet bundesland",
       "country": "country kraj~ panstw~ land tara countrycode",
       "latitude": "lat latitude szerokosc",
@@ -2582,11 +2987,11 @@
       "language": "language jezyk~ tongue",
       "native": "native mother ojczyst~",
       "pesel": "pesel peselu pesele",
-      "idcard": "dowod dowodu dowody dowodow ausweis ausweises personalausweis obcansky",
+      "idcard": "dowod dowodu dowody dowodow ausweis ausweises personalausweis obcansky tozs tozsam dow dowosob",
       "personalid": "osobist~ tozsamosc~ identity tozsam",
       "series": "seri~ series",
       "passport": "passport passports paszport~ pasz reisepass pasaport pasu pase",
-      "driving": "jazdy driving driver drivers prawko jazd fuehrerschein fuhrerschein ridicsky",
+      "driving": "jazdy driving driver drivers prawko jazd fuehrerschein fuhrerschein ridicsky prawka prawojazdy",
       "license": "license licence licenses licences prawo prawa licencj~ uprawnieni~ uprawnien pwz npwz certyfikat~ certificate uprawn",
       "pwz": "pwz npwz",
       "nip": "nip nipu",
@@ -2607,7 +3012,7 @@
       "creditcard": "kreditkarte kreditkartennummer creditcard cardnumber pan",
       "cvv": "cvv cvc cvv2 cvc2",
       "expiry": "expiry expiration expires exp waznosc~ waznosci wazna wazny",
-      "pay": "salary salaries wage wages wynagrodzeni~ pensj~ placa placy zarobk~ zarobek uposazeni~ gehalt lohn salariu mzda payroll honorari~ stypendi~ emerytur~ rentow~ zasilek zasilk~ wyplat~ ekwiwalent~ nadgodzin~ nadliczbow~ overtime dniowk~ tantiem~ odpraw~ severance ryczalt~ renta renty pension pensions retirement swiadczeni~ benefit benefits zasadnicz~ zaszeregowani~ earning remuneration stipend allowance plat mzdy",
+      "pay": "salary salaries wage wages wynagrodzeni~ pensj~ placa placy zarobk~ zarobek uposazeni~ gehalt lohn salariu mzda payroll honorari~ stypendi~ emerytur~ rentow~ zasilek zasilk~ wyplat~ ekwiwalent~ nadgodzin~ nadliczbow~ overtime dniowk~ tantiem~ odpraw~ severance ryczalt~ renta renty pension pensions retirement swiadczeni~ benefit benefits zasadnicz~ zaszeregowani~ earning remuneration stipend allowance plat mzdy pay payrun",
       "income": "income dochod~ dochod earnings venit einkommen zarobkow~ przychod przychodu przychody",
       "bonus": "premia premie premii bonus bonusu prowizj~ dodatek dodatku commission nagroda nagrody napiwk~ tip tips zaliczk~ advance",
       "rate": "rate stawk~",
@@ -2637,7 +3042,7 @@
       "health": "zdrowi~ health zdrowotn~ gesundheit sanatate",
       "leave": "zwolnieni~ absencj~ leave absence absences nieobecnosc~",
       "holiday": "urlop~ vacation urlopow~",
-      "sickleave": "l4 ezla zla",
+      "sickleave": "l4 ezla zla zwolnieniezla l4ezla",
       "sick": "sick chorobow~ lekarski~ macierzynski~ maternity kranken",
       "psych": "psychiatr~ psychiatryczn~ psycholog~ psychologiczn~ psychiczn~ mental uzalezni~ uzaleznieni~ addiction depresj~ terapi~ therapy nalog~ psychotropow~ samobojcz~ suicide wypaleni~ burnout detoks~ odwyk~",
       "operation": "zabieg~ operacj~ surgery surgeries hospitalizacj~ hospitalization leczeni~ treatment rehabilitacj~ kuracj~ cesarsk~ poronieni~ miscarriage przeszczep~ transplant dializ~ dialysis amputacj~",
@@ -2664,8 +3069,8 @@
       "ethnic": "etniczn~ rasow~ ethnic ethnicity racial narodowosc~ narodowosciow~ etn romsk~ nationalitat",
       "biometric": "biometri~ biometryczn~ biometric biometrics",
       "fingerprint": "fingerprint fingerprints odcisk~ papilarn~ daktyloskop~",
-      "bodypart": "palec palc~ twarzy twarz face facial iris teczowk~ dloni siatkowk~ retina glosu voice finger teczowka",
-      "scan": "skan~ scan wzorzec wzorc~ wzor wzoru template encoding embedding geometri~ geometry vector vectors wektor~ descriptor deskryptor~",
+      "bodypart": "palec palc~ twarzy twarz face facial iris teczowk~ dloni siatkowk~ retina glosu voice finger teczowka fingers palm vein hand dlon palce odcisk~ zyl~",
+      "scan": "skan~ scan wzorzec wzorc~ wzor wzoru template encoding embedding geometri~ geometry vector vectors wektor~ descriptor deskryptor~ tpl tmpl",
       "genetic": "genetyczn~ genetic dna genom~ genotyp~",
       "criminal": "criminal karaln~ karalnosc~ niekaralnosc~ niekaraln~ skazani~ skazan~ conviction convictions przestepstw~ wykroczeni~ wyrok~ vorstrafen mandat~ krk areszt~ arrest arrested zarzut~ probation kuratorsk~ odsiadk~ wiezieni~ prison",
       "password": "password passwords passwd pwd pass passwort passcode passphrase parola heslo senha kennwort hesla",
@@ -2691,10 +3096,10 @@
       "useragent": "useragent ua",
       "user": "user",
       "agent": "agent",
-      "browser": "browser przegladark~",
+      "browser": "browser przegladark~ przegladarka",
       "adverts": "reklamow~ advertising ad ads marketingow~",
       "tracking": "tracking sledzeni~ sledzac~ visitor odwiedzajac~ anonymous piwik matomo",
-      "session": "session sesj~ sid sitzung",
+      "session": "session sesj~ sid sitzung sesja sesji",
       "push": "push fcm apns",
       "external": "external zewnetrzn~ ext",
       "provider": "stripe paypal payu przelewy24 p24 tpay allegro google apple facebook github gitlab microsoft azure auth0 firebase keycloak cognito okta mailchimp hubspot salesforce pipedrive zendesk intercom freshdesk baselinker shopify woocommerce magento klaviyo sendgrid twilio braintree adyen quickbooks fakturownia ifirma infakt",
@@ -2833,30 +3238,88 @@
       "network": "sieciow~ network",
       "patient": "pacjent~ pacjentk~ patient patients chory chorego",
       "time": "czas~ godzin~ time hour hours termin~",
-      "slogan": "haslo hasla haslem hasel hasle"
+      "slogan": "haslo hasla haslem hasel hasle",
+      "staff": "pracownik~ pracownic~ kadr~ kadry zatrudnion~ personel~ zaloga zalogi employee employees staff personnel",
+      "grossnet": "brutto netto gross net",
+      "amount": "kwota kwoty amount",
+      "stature": "wzrost~",
+      "peak": "max min maks",
+      "kom": "kom",
+      "doer": "wystawil~ sporzadzil~ zatwierdzil~ podpisal~ zglosil~ wprowadzil~ sprawdzil~ zaakceptowal~ wykonal~ przygotowal~ skontrolowal~ przekazal~ przyjal wydal przypisan~ podal podala dodal dodala odebral odebrala wydala przyjela zlecil zlecila polecil obsluzyl obsluzyla dostarczyl dostarczyla zamowil zamowila zaplacil zaplacila potwierdzil potwierdzila odrzucil anulowal edytowal edytowala wpisal wpisala zmierzyl zmierzyla pobral pobrala nadal nadala opisal opisala ocenil ocenila zbadal zbadala leczyl prowadzil prowadzila kontrolowal nadzorowal sprzedal sprzedala kupil kupila odwolal przeprowadzil przeprowadzila przeszkolil zaszczepil posprzatal naprawil naprawila zwrocil wypozyczyl zameldowal autoryzowal upowaznil poswiadczyl",
+      "role-of-person": "kierownik~ kierowniczk~ dyrektor~ dyrektork~ prezes~ wlasciciel~ opiekun~ lekarz~ lekark~ trener~ instruktor~ nauczyciel~ handlowiec handlowc~ manager supervisor guardian",
+      "addressline": "line1 line2 line3",
+      "orient": "orientacj~ orientation",
+      "unit": "organizacyjn~",
+      "vet": "weterynarz~ weterynaryjn~ vet veterinary zwierz~ zwierzak~ pet pets animal animals pies psy kot koty konie horses stajni~ bydl~ bydlo krow~ krowa cielet~ ciele trzod~ swini~ owc~ owca owiec koz~ drob drobiu kur~ ptak~ ryb~ ryba pszczol~ ul ule hodowl~ hodowlan~ stado stada stad schronisk~ cattle cow cows calf calves herd livestock sheep goat goats pig pigs poultry bird birds fish fishes bee bees hive hives flock kennel kennels stable stables breeding wildlife sighting sightings species",
+      "occupier": "tenant tenants",
+      "medfact": "rehabilitacj~ rehab rehabilitation fizjoterapi~ physiotherapy physio znieczulen~ znieczulenie anesthesia anaesthesia anaesthetic protez~ proteza prosthesis prosthetic denture dentures ortez~ uzebien~ zab zeba zeby zebow tooth teeth ortodont~ orthodontic tetno tetna puls pulsu pulse heartrate bpm saturacj~ spo2 oxygen glukoz~ glucose glikemi~ cholesterol~ morfologi~ hemoglobin~ haemoglobin mocz~ urine goraczk~ fever goraczka ciaz~ porod~ karmien~ breastfeeding miesiaczk~ menstrual menstruation antykoncepcj~ contraception ginekolog~ gynecolog~ kardiolog~ cardiolog~ neurolog~ okulist~ ortoped~ onkolog~ dermatolog~ laryngolog~ endokrynolog~ urolog~ dysgrafi~ dyskalkuli~ niedoslu~ niedowidz~ glasses okular~ okulary hearing sluchow~ abstynenc~ abstynencja abstyn abstinence wspoluzaleznien~ wspoluzaleznion~ uzaleznien~ addict addicted addictions substancj~ narkotyk~ narcotic narcotics alkohol~ alcohol drug drugs opioid~ nikotyn~ nicotine papieros~ tytoni~ tobacco smoker smoking palacz~ palacy drinking uzywk~ blizn~ scar scars amputacj~ amputation zlamani~ fracture fractures sanatori~ karetk~ ambulance psychoterapi~ psychotherapy mentalhealth ptsd anxiety depression stres stresu stress seizure seizures epileps~ epilepsy astm~ asthma cukrzyc~ diabetes diabetic hiv covid szczepion~ vaccinated immunization immunisation quarantine kwarantann~ wheeze inhaler epipen cewnik~ catheter kroplowk~ zastrzyk~ injection injections tabletki pigulk~ pills gluten~ laktoz~ nietoleranc~ intolerance intolerances dyslektyk~ autystyczn~ autistic impairment impairments impaired learningdifficulty accommodations iep sen niesamodzieln~ lezac~ cewnikowan~ odlezyn~ demencj~ dementia alzheimer~ opatrun~ rekonwalescenc~ hospicj~ hospice paliatywn~ palliative triage anamnesis anamnez~ rtg xray mri usg ekg ecg eeg tomografi~ przewlekl~ chronic przebyt~ psychotechniczn~ psychotechnika bpsys bpdia systolic diastolic skurczow~ rozkurczow~ hba1c insulinow~ ekuz nfzcode porodu ciazow~ trymestr~ trimester gestational newborn noworod~ birthweight apgar miesiaczkow~ owulacj~ ovulation fertility nieplodn~ ivf poronien~ miscarriage stoma insulinoopor~ nadcisnien~ hypertension udar~ stroke zawal~ infarct rak nowotwor~ tumor tumour cancer oncologist chemoterapi~ chemotherapy dializ~ dialysis przeszczep~ transplant rozrusznik~ pacemaker inhalator~ sluchowy wzroku wada wady okularow~ soczewk~ lenses dioptr~ diopter prescriptionlenses alergen~ allergen allergens uczulen~ uczulony uczulona celiaki~ coeliac celiac zatruci~ oparzeni~ burns stluczen~ siniak~ bruise bruises krwotok~ omdlen~ fainting dusznosc~ kaszel kaszlu cough wysypk~ rash skory lupiez trychologi~ botoks~ masaz~ rentgen~ zgryz~ implantolog~ wycisk~ leczeniakanalowe prophylaxis therapies counselling counseling psychoedukacj~ icd icd10 dsm diagnosed sph cyl sfera dioptrie fototyp~ phototype psychotest~ przeciwwsk nowotworow~ onkologiczn~ krwiodawc~ spiroment~ audiogram~ audiometr~ ortoptyk~ ultrasound biopsy biopsj~ wymazu referralreason",
+      "medctx": "wywiad~ zabieg~ zabiegi terapi~ leczeni~ leczenie treatment treatments cisnieni~ cisnienie temperatur~ dolegliwosc~ zalecen~ zalecenia objaw~ objawy samopoczuci~ steps kroki calories kalori~ kcal macro macros nawodnieni~ resting fat tluszcz~ miesn~ muscle orzeczeni~ orzeczenie wzw skierowani~ skierowanie refill refills chief flare slab~ oslabien~ wypadku urazow~ szpital hospital hospitalized hospitalised niezdoln~ niezdolnosc incapacity limitation limitations restriction restrictions przeciwwskazan~ sensitivity sensitivities condition conditions ailment ailments prognosis vitals reakcj~ pain bol bolu bole wsparci~ wsparcie recovery relapse nawrot~ mobility chorob fizyczn~ kondycj~ tetnospoczynkowe hydration recoveryscore vo2max vo2 hrv cadence posture postawyciala sylwetk~ masaciala bodyfat bmr tdee obwod obwodu waist hips chest biceps dyskwalifikacj~ dyskwalifikacja",
+      "healthplace": "przychodnia przychodni przychodnie poradni~ poradnia gabinet~ lab laborator~ clinic clinics intake stomatolog~ psycholog~ dentist dentystyczn~ apteczn~ nfz zoz medycyn~ pielegniars~ rehabil~ ortodoncj~",
+      "note": "uwaga uwagi notatk~ notatka note notes opis opisu komentarz~ remarks comment comments summary podsumowani~ epikryz~",
+      "topic": "temat tematu tematy topic topics watek watku watki",
+      "state-word": "stan stanu condition",
+      "flagword": "flag flags flaga flagi abnormal critical",
+      "finfact": "zapomog~ zapomoga dofinansowani~ dofinansowanie alimen~ alimony potracen~ potracenie potracenia stypendi~ scholarship scholarships bursary odsetk~ odsetki odsetek windykac~ egzekuc~ egzekucyjn~ garnishment garnishments levy majatk~ majatek majatkow~ oszczednosc~ savings zarob~ zarobk~ pobory poborow payslip payslips paycheck payout payouts pays paygrade netpay grosspay withholding deduction deductions bik krd erif biuroinformacji kredyt~ kredyt pozyczk~ pozyczka loan loans mortgage hipotek~ hipoteka hipoteczn~ niewyplacaln~ insolvency insolvent creditworthiness zasilek zasilku socjaln~ becikow~ komornicz~ nalezn~ wadium wynagrodz~ solvency affordability repayments instalments installments underwriting ppk ppe pit2 ike ikze kup potraceniakomornicze shares shareholding shareholdings equity dividend dividends dywidend~ pensionscheme studentloan taxcode taxrefund superannuation bonuses arrear wierzyteln~ poreczen~ zastaw~ foreclosure iou pozyczkow~ kredytow~ raty ratalnie ratalna splacon~ nadpodaz nrb bankrupt upadlosc~ payrun payroll wyplaty wyplacie creditcheck przychodow~",
+      "finctx": "wplat~ wplata wplaty wplacon~ wyplacon~ skladk~ skladka skladki dues ofiara ofiary ofiare taca offering offerings tithe tithes pledge pledges czesne czesnego tuition kaucja niedoplat~ nadplat~ nadplata reimbursement reimbursements expenses wydatk~ wydatki finansow~ finans~ fin financial finances oczekiwan~ declared saldo salda outstanding owed owes wplac~ dotacj~ dotacja subwenc~ subsidy subsidies ulg~ ulga relief concession nagrod~ nagroda award awards prize winnings wygran~ wygrana",
+      "spot": "punkt~ punkt point",
+      "point": "start koniec end origin destination",
+      "waypoint": "skad dokad destination dropoff dojazd~ przystank~ przystanek pobyt~ whereabouts geolokalizacj~ geofence homebase pickupaddress dropofflocation miejscepostoju postojow~ lastposition geotag checkinlocation",
+      "signedby": "signedby",
+      "eduother": "ocena oceny ocen ocene stopien stopnia grade grades gpa marks mark swiadectw~ swiadectwo osiagniec~ osiagniecia achievement achievements kwalifikacj~ kwalifikacje qualification qualifications certyfikat~ certyfikaty certification certifications uprawnien~ uprawnienia kurs kursu kursy szkoleni~ dyplom~ diploma licencj~ licencja performance evaluation evaluations competency ranking sprawdzian~ egzamin~ zaliczen~ kat belt pas pasa gi rekordy personalbest pb handicap czasowka wynikowka testscore examscore essay thesis dyplomow~ specjalizacj~ specialization specialisation faculty wydzialu major kierunekstudiow uczelni~ uprawnieniabudowlane licenceclass endorsement endorsements patent patenty sternik odznak~ rankinglevel",
+      "points": "punkty punktow punkt points score scores",
+      "conduct": "zachowani~ zachowanie behaviour behavior conduct discipline nagan~ upomnien~ spoznieni~ spoznienia lateness tardy tardies nieobecn~ truancy wagar~ suspension suspensions expulsion przewinien~ wykroczen~ wykroczenie mandat~ mandat offence offense offences fine violation violations infraction predkosc~ speeding konflikt~ conflict pokrewienstw~ pokrewienstwa relationship kinship sygnatur~ sygn sygnatura akt akta docket casefile funkcj~ funkcja duties obowiazk~ obowiazki stanowisk~ stanowisko rank ranks opinia opinii recommendation recommended motywacj~ motivation zainteresowan~ zainteresowania interests interest hobbies transkrypcj~ transkrypcja transcript transcription student studenta studiuje bezdomnosc~ bezdomnosci ubostw~ przemoc~ przemocy violence przesladowan~ domestic custody rozwod~ divorce separacj~ adopcj~ adoption pieczy piecza zastepczy~ widzen~ cv resume zyciorys~ portfolio skillset bio biography biogram~ experience doswiadczeni~ doswiadczenie seniority tenure stazu staz detention detentions homeroom swietlic~ ostrzezenie wychowawcz~ sytuacj~ sytuacja sytuacji frekwencyjn~ eksmisj~ eviction evicted sentiment braking overspeed harsh voted vote votes glosowan~ glosowal glosowala absolutorium skreslen~ skreslenie wykluczen~ wykluczenie wystapien~ wystapienie screenshot screenshots zrzut zrzutu tachograf~ tachograph obecny obecna nieobecny present absent noshow reputation trust sumienn~ punktualn~ punctuality attitude postaw~ postawa charakterystyk~ charakterystyka predyspozycj~ potential talent strengths weaknesses mocne slabe ambicj~ sytuacjarodzinna patologi~ zaniedban~ neglect abuse",
+      "faith": "intencj~ intencja modlitw~ modlitwa prayer prayers sakrament~ sakramenty sacrament sacraments malzenstwokosc chrzciel~ rozgrzeszen~ spowied~ spowiedzi pielgrzymk~ rekolekcj~ bierzmowan~ bierzmowanie baptized baptised communion halal kosher koszern~ ramadan diecezj~ diocese koled~ koleda koledy duszpastersk~ niesakramentaln~ chrzestn~ chrztu slubow~ konkordat~ etyk~ parish rozaniec roz~ godparents christening nikah barmitzvah batmitzvah synagog~ zbor zboru wyznawc~ neofit~ apostazj~",
+      "membership": "legitymacj~ legitymacja przynaleznosc~ wstapien~ wstapienia joined membership czlonkostw~",
+      "unit-word": "kolo kola okreg~ struktur~ chapter branch",
+      "role-word": "funkcja funkcji status role",
+      "candidacy": "kandydowal~ kandydatur~ kandydowal candidacy ballot mandat",
+      "voiceword": "glos glosu glosow~ voice voiceprint",
+      "genmark": "haplogroup~ haplogrup~ haplotype genotyp~ genotype genome genom~ dna rna snp snps markers markery allele alleles chromosom~ chromosome",
+      "demfact": "rocznik~ rocznik birthyear pochodzenia wdowiec samotn~ singleparent rodzin~ rodzinn~ rodzinnej familystatus",
+      "doer-call": "dzwoniac~ dzwoniacego caller callerid msisdn rozmowc~",
+      "workfact": "etat etatu etaty wypowiedzen~ wypowiedzenie stazow~ urlop~ urlopu urlopow~ probation pto vacation vacations overtime nadgodzin~ zaszeregowan~ bhp zatrudnieni~ zatrudnienie employment rozwiazani~ delegowan~ telepraca workpermit permit tshirt awans~ awansu rezygnacj~ resignation rehire payband salaryband jobgrade zastepstw~ dyspozycyjnosc~",
+      "remoteid": "anydesk teamviewer rustdesk fcm apns pushid installid",
+      "nhs": "nhs",
+      "nino": "nino ni",
+      "check": "check sprawdzenie sprawdzeni~",
+      "budget": "budget budzet~",
+      "preference": "preference preferences preferencj~",
+      "persecution": "persecution przesladowan~",
+      "pastoral": "pastoral duszpastersk~",
+      "residence-cut": "zam zamel zamieszk",
+      "plot": "dzialk~ dzialka obreb~ obreb plot plots",
+      "sid": "sid sessid sessionid",
+      "migration-status": "asylum azyl~ immigration pobytu pobytow~ refugee uchodzc~",
+      "lang-of-person": "languages jezyki mothertongue"
     },
     "person": {
-      "pl": "klient~ klientk~ uzytkownik~ osob~ osobow~ pacjent~ pacjentk~ pracownik~ pracownic~ zatrudnion~ czlonek czlonk~ kandydat~ uczen uczni~ uczniow student~ sluchacz~ kursant~ opiekun~ opiekunk~ rodzic~ matk~ matka ojciec ojca ojcu dzieck~ dziecko dzieci corka corki syn syna malzon~ malzonek malzonk~ wspolmalzon~ partner partnerk~ zona zony maz meza babcia babci dziadek dziadk~ brat brata siostra siostry krewn~ wlasciciel~ nadawc~ odbiorc~ adresat~ kupujac~ sprzedajac~ nabywc~ platnik~ posiadacz~ lokator~ najemc~ wynajmujac~ mieszkaniec mieszkanc~ lekarz~ pielegniark~ poloz~ farmaceut~ nauczyciel~ wykladowc~ wychowawc~ kierowc~ pasazer~ gosc goscia goscie gosci subskrybent~ ubezpieczon~ ubezpieczajac~ poszkodowan~ swiadek swiadk~ pozwan~ oskarzon~ podejrzan~ pokrzywdzon~ spadkobierc~ beneficjent~ darczync~ dawc~ dawca wolontariusz~ uczestnik~ uczestnicz~ abonent~ zglaszajac~ wnioskodawc~ pelnomocnik~ upowaznion~ autor~ odwiedzajac~ kontakt~ administrator~ prezes~ dyrektor~ kierownik~ przelozon~ przedsiebiorc~ jdg zamawiajac~ wspolnik~ podopieczn~ zawodnik~ zawodniczk~ kurier~ trener~ instruktor~ dluznik~ wierzyciel~ kredytobiorc~ wspolkredytobiorc~ pozyczkobiorc~ poreczyciel~ zyrant~ leasingobiorc~ wspollokator~ rezydent~ cudzoziemc~ emeryt~ rencist~ konsument~ stazyst~ praktykant~ zolnierz~ czytelnik~ recenzent~ handlowc~ handlowiec przedstawiciel~ rodzenstw~ agentk~ posrednik~ klubowicz~ rekrut~ rezerwujac~ agenci agenta agentow agentem deponent~ oglaszajac~ obywatel~ petent~ interesant~ klientek dzierzawc~ wychowan~ absolwent~ doktorant~ pensjonariusz~ kuracjusz~ turyst~ podrozn~ uczennic~ nauczycielk~ lekark~ asystent~ sekretark~ kasjer~ mechanik~ mechanic~ ratownik~ funkcjonariusz~ artyst~ adwokat~ notariusz~ sedzia sedziego biegly bieglego bieglym rzeczoznawc~ mediator~ zleceniodawc~ zleceniobiorc~ opiniodawc~ graczy gracz~ gracza spacerowicz~ kibic~ mowc~ prelegent~ wspolwlasciciel~ wspolpracownik~ narzeczon~ konkubin~ kuzyn~ wnuk wnuka wnuczk~ tesc~ zmarl~ zmarly kl sasiad~ sasiadk~ domownik~ spadkodawc~ oskarzyciel~ opiekunow rodzicow dzieciom klientami kolega kolezank~ znajom~ przyjaciel~ chrzestn~ swiadkowa szef szefa przewodnik~ dostawczyni listonosz~ sprzataczk~ ochroniarz~ strazak~ policjant~ ksiadz ksiedza parafian~ wiern~ pensjonarius~ wczasowicz~ letnik~ podatnik~ swiadczeniobiorc~ bezrobotn~ wspolokator~ wyborc~ radny radnego posel posla uprawnion~ sygnatariusz~ zaufan~ lekarki pacjentki klientki powodk~ nieletni~ maloletni~ uczestniczka narzeczona dziewczyn~ chlopiec chlopc~ seniora senior seniorzy niani~ niania opiekuj~ lokatork~ studentk~ kandydatk~ autork~ kierowniczk~ dyrektork~ kuzynk~ pasierb~ ojczym~ macoch~ siostrzen~ bratan~ dziadkowie tesciow~ szwagier szwagr~",
-      "en": "user users usr customer customers cust client clients person persons people patient patients employee employees emp staff member members candidate candidates applicant applicants pupil pupils student students guardian guardians carer caregiver parent parents mother father child children kid kids son daughter spouse husband wife sibling owner owners sender recipient recipients buyer buyers seller sellers payer payee holder cardholder resident residents doctor doctors physician nurse nurses teacher teachers driver drivers passenger passengers guest guests visitor visitors subscriber subscribers insured witness defendant plaintiff heir beneficiary donor donors volunteer volunteers participant participants attendee attendees author authors contact contacts lead leads admin admins player players traveler traveller travelers travellers borrower borrowers courier couriers trainer trainers coach instructor instructors citizen citizens voter voters invitee inviter signer signatory profile profiles account accounts kunde kunden benutzer nutzer mitarbeiter clienti utilizator~ utilizatori angajat~ angajati pacienti zakaznik zakaznici uzivatel uzivatele zamestnanec zamestnanci individual individuals prospect prospects reviewer reviewers manager managers supervisor colleague relative relatives mechanic mechanics agents clubber debtor debtors creditor guarantor lawyer lawyers judge official officials tourist tourists graduate graduates alumni speaker speakers performer artist artists deceased nanny babysitter roommate colleagues prijemce prijemci klienti rider riders neighbor neighbour friend friends boss roommates taxpayer refugee soldier beneficiaries policyholder policyholders nextofkin attorney therapist dentist caregivers babysitters requester patientin angestellte angestellter schueler eltern vater mutter kind ehepartner besitzer inhaber empfaenger absender pacient klient studenti ucitel rodic rodice opatrovnik majitel juvenile minor minors girlfriend boyfriend fiance grandparent grandmother grandfather stepfather stepmother ward dependents dependent dependant dependants signee"
+      "pl": "klient~ klientk~ uzytkownik~ osob~ osobow~ pacjent~ pacjentk~ pracownik~ pracownic~ zatrudnion~ czlonek czlonk~ kandydat~ uczen uczni~ uczniow student~ sluchacz~ kursant~ opiekun~ opiekunk~ rodzic~ matk~ matka ojciec ojca ojcu dzieck~ dziecko dzieci corka corki syn syna malzon~ malzonek malzonk~ wspolmalzon~ partner partnerk~ zona zony maz meza babcia babci dziadek dziadk~ brat brata siostra siostry krewn~ wlasciciel~ nadawc~ odbiorc~ adresat~ kupujac~ sprzedajac~ nabywc~ platnik~ posiadacz~ lokator~ najemc~ wynajmujac~ mieszkaniec mieszkanc~ lekarz~ pielegniark~ poloz~ farmaceut~ nauczyciel~ wykladowc~ wychowawc~ kierowc~ pasazer~ gosc goscia goscie gosci subskrybent~ ubezpieczon~ ubezpieczajac~ poszkodowan~ swiadek swiadk~ pozwan~ oskarzon~ podejrzan~ pokrzywdzon~ spadkobierc~ beneficjent~ darczync~ dawc~ dawca wolontariusz~ uczestnik~ uczestnicz~ abonent~ zglaszajac~ wnioskodawc~ pelnomocnik~ upowaznion~ autor~ odwiedzajac~ kontakt~ administrator~ prezes~ dyrektor~ kierownik~ przelozon~ przedsiebiorc~ jdg zamawiajac~ wspolnik~ podopieczn~ zawodnik~ zawodniczk~ kurier~ trener~ instruktor~ dluznik~ wierzyciel~ kredytobiorc~ wspolkredytobiorc~ pozyczkobiorc~ poreczyciel~ zyrant~ leasingobiorc~ wspollokator~ rezydent~ cudzoziemc~ emeryt~ rencist~ konsument~ stazyst~ praktykant~ zolnierz~ czytelnik~ recenzent~ handlowc~ handlowiec przedstawiciel~ rodzenstw~ agentk~ posrednik~ klubowicz~ rekrut~ rezerwujac~ agenci agenta agentow agentem deponent~ oglaszajac~ obywatel~ petent~ interesant~ klientek dzierzawc~ wychowan~ absolwent~ doktorant~ pensjonariusz~ kuracjusz~ turyst~ podrozn~ uczennic~ nauczycielk~ lekark~ asystent~ sekretark~ kasjer~ mechanik~ mechanic~ ratownik~ funkcjonariusz~ artyst~ adwokat~ notariusz~ sedzia sedziego biegly bieglego bieglym rzeczoznawc~ mediator~ zleceniodawc~ zleceniobiorc~ opiniodawc~ graczy gracz~ gracza spacerowicz~ kibic~ mowc~ prelegent~ wspolwlasciciel~ wspolpracownik~ narzeczon~ konkubin~ kuzyn~ wnuk wnuka wnuczk~ tesc~ zmarl~ zmarly kl sasiad~ sasiadk~ domownik~ spadkodawc~ oskarzyciel~ opiekunow rodzicow dzieciom klientami kolega kolezank~ znajom~ przyjaciel~ chrzestn~ swiadkowa szef szefa przewodnik~ dostawczyni listonosz~ sprzataczk~ ochroniarz~ strazak~ policjant~ ksiadz ksiedza parafian~ wiern~ pensjonarius~ wczasowicz~ letnik~ podatnik~ swiadczeniobiorc~ bezrobotn~ wspolokator~ wyborc~ radny radnego posel posla uprawnion~ sygnatariusz~ zaufan~ lekarki pacjentki klientki powodk~ nieletni~ maloletni~ uczestniczka narzeczona dziewczyn~ chlopiec chlopc~ seniora senior seniorzy niani~ niania opiekuj~ lokatork~ studentk~ kandydatk~ autork~ kierowniczk~ dyrektork~ kuzynk~ pasierb~ ojczym~ macoch~ siostrzen~ bratan~ dziadkowie tesciow~ szwagier szwagr~ respondent~ ankietowan~ klienci pacjenci kandydaci studenci kursanci konsumenci abonenci asystenci praktykanci rezydenci pac prac ucz czl klub zaw wlasc najem druh druhna druhny druhow kaplan~ proboszcz~ wikar~ wikariusz~ ministrant~ chorzyst~ katechet~ pedagog~ wozn~ portier~ dozorc~ konserwator~ serwisant~ monter~ brygadzist~ majster~ rolnik~ mysliw~ wedkarz~ harcerz~ druzynow~ skarbnik~ sekretarz~ wojt~ burmistrz~ soltys~ aplikant~ kapitan~ bramkarz~ terapeut~ psychoterapeut~ fizjoterapeut~ logoped~ kosmetyczk~ fryzjer~ fryzjerk~ stylistk~ manikiurzyst~ masazyst~ sprawc~ kurator~ komornik~ zastepc~ zmiennik~ przewodnicz~ rodzin~ potomek potomk~ wdow~ wdowiec rozwodnik~ sierot~ kombatant~ osadzon~ wiezn~ wiezien migrant~ uchodzc~ bezdomn~ dluzniczk~ windykator~ ankieter~ rachmistrz~ kontroler~ patrolow~ dyspozytor~ magazynier~ spawacz~ operatork~ obsadz~ jezdz~ jezdziec zaginion~ poszukiwan~ mlodziez~ przedszkolak~ zlobkowicz~ kolonist~ obozowicz~ podroznik~ zaloganc~ wplacajac~ ofiarodawc~ fundator~ intencjodawc~ skazan~ sprzatajac~ lektor~ egzaminator~ egzaminowan~ promotor~ recenzentk~ dysponent~ pochowan~ oferent~ beneficjenci poreczyciel zleceniobiorcy najemcy wspolnajemc~ podnajemc~ wspollokatorzy licytant~ licytujac~ oddajac~ przekazujac~ odpowiedzialn~ zmieniajac~ dyzurn~ instalator~ kolezanka stroz~ sprzedawc~ sprzedawca doradc~ doradca koordynator~ specjalist~ referent~ inspektor~ audytor~ kierowcow animator~ wolontariuszk~ wykonujac~ prowadzac~ oceniajac~ opiniujac~ odbierajac~ zatwierdzajac~ dowodc~ diagnost~ reprezentant~ adoptujac~ wchodzac~ zastawc~ obserwator~ gospodyni gospodyn~ domownicy pilot~ tlumacz~ bieglych rodzenstwo przysposabiajac~",
+      "en": "user users usr customer customers cust client clients person persons people patient patients employee employees emp staff member members candidate candidates applicant applicants pupil pupils student students guardian guardians carer caregiver parent parents mother father child children kid kids son daughter spouse husband wife sibling owner owners sender recipient recipients buyer buyers seller sellers payer payee holder cardholder resident residents doctor doctors physician nurse nurses teacher teachers driver drivers passenger passengers guest guests visitor visitors subscriber subscribers insured witness defendant plaintiff heir beneficiary donor donors volunteer volunteers participant participants attendee attendees author authors contact contacts lead leads admin admins player players traveler traveller travelers travellers borrower borrowers courier couriers trainer trainers coach instructor instructors citizen citizens voter voters invitee inviter signer signatory profile profiles account accounts kunde kunden benutzer nutzer mitarbeiter clienti utilizator~ utilizatori angajat~ angajati pacienti zakaznik zakaznici uzivatel uzivatele zamestnanec zamestnanci individual individuals prospect prospects reviewer reviewers manager managers supervisor colleague relative relatives mechanic mechanics agents clubber debtor debtors creditor guarantor lawyer lawyers judge official officials tourist tourists graduate graduates alumni speaker speakers performer artist artists deceased nanny babysitter roommate colleagues prijemce prijemci klienti rider riders neighbor neighbour friend friends boss roommates taxpayer refugee soldier beneficiaries policyholder policyholders nextofkin attorney therapist dentist caregivers babysitters requester patientin angestellte angestellter schueler eltern vater mutter kind ehepartner besitzer inhaber empfaenger absender pacient klient studenti ucitel rodic rodice opatrovnik majitel juvenile minor minors girlfriend boyfriend fiance grandparent grandmother grandfather stepfather stepmother ward dependents dependent dependant dependants signee respondent respondents prescriber prescribers therapists psychologist counselor counsellor cosmetologist beautician hairdresser barber stylist groomer janitor caretaker landlord landlady technician assignee approver occupant occupants lessee lessor worker workers contributor contributors pledger parishioner parishioners clergy priest pastor minister godparent godfather godmother sponsor scout scouts athlete athletes skipper crew inmate detainee offender suspect victim victims perpetrator caseworker claimant claimants apprentice trainee trainees intern interns freelancer bidder bidders signers stepchild orphan widow widower foster survivor passholder cyclist commuter operator dispatcher proctor examiner invigilator referee umpire lender lenders investor investors shareholder shareholders director directors founder cofounder representative rep reps salesperson salesman salesrep occupier cosigner coapplicant applicant2 homeowner homeowners housemate inspector surveyor auditor advisor adviser consultant coordinator specialist salesagent cashier waiter waitress chef guard guards officer officers watchman concierge operators engineer engineers tutor tutors mentor mentors mentee pupilname alumnus delegate delegates chairperson chairman treasurer secretary trustee trustees godchild bride groom observer observers attn witnesses leadtenant interpreter translator pilot pilots captain breeder keeper handler adopter adopters fosterer beneficiaryname undersigned addressee consignee notary executor"
+    },
+    "animal": {
+      "pl": "zwierz~ zwierzeta zwierzat pies psa psy psow kot kota koty kotow szczeniak~ konie koni",
+      "en": "dog dogs cat cats pet pets puppy puppies kitten kittens animal animals horse horses"
     },
     "company": {
-      "pl": "firm~ firma spolk~ spolek organizacj~ instytucj~ przedsiebiorstw~ bank banku banki bankow korporacj~ urzad urzedu urzedy fundacj~ stowarzyszeni~ kontrahent~ dostawc~ producent~ podwykonawc~ wykonawc~ szkol~ szkola uczeln~ uczelnia szpital~ przychodni~ klinik~ hotel~ agencj~ agencja hurtowni~ oddzial~ placowk~ filia filii filie wspolnot~ wspolnota spoldzielni~ spoldzielnia recepcj~ recepcja central~ centrala infolini~ infolinia sekretariat~ dyspozytorni~ dyspozytornia klub~ siedzib~ siedziba",
+      "pl": "firm~ firma spolk~ spolek organizacj~ instytucj~ przedsiebiorstw~ bank banku banki bankow korporacj~ urzad urzedu urzedy fundacj~ stowarzyszeni~ kontrahent~ dostawc~ producent~ podwykonawc~ wykonawc~ szkol~ szkola uczeln~ uczelnia szpital~ przychodni~ klinik~ hotel~ agencj~ agencja hurtowni~ oddzial~ placowk~ filia filii filie wspolnot~ wspolnota spoldzielni~ spoldzielnia recepcj~ recepcja central~ centrala infolini~ infolinia sekretariat~ dyspozytorni~ dyspozytornia klub~ siedzib~ siedziba kontrahenci producenci",
       "en": "company companies organization organizations organisation organisations org orgs corporation corporations business businesses supplier suppliers vendor vendors manufacturer manufacturers contractor contractors agency agencies school schools university universities hospital hospitals clinic clinics hotels banks office offices branch branches merchant merchants partners employer tenant tenants reception helpdesk hotline switchboard headquarters hq club clubs supportline"
     },
     "thing": {
-      "pl": "produkt~ towar~ artykul~ magazyn~ sklep~ punkt~ serwer~ serwis~ plik~ zalacznik~ kategori~ uslug~ projekt~ zespol zespolu zespoly dzial dzialu dzialy rola role rol roli uprawnieni~ walut~ faktur~ kampani~ wydarzeni~ obiekt~ nieruchomosc~ maszyn~ sprzet~ kurs kursu kursy lekcj~ przedmiot~ raport~ model~ czesc czesci wersj~ ustawieni~ parametr~ etykiet~ tag tagi tagow pozycj~ jednostk~ biur~ biuro lotnisk~ dworzec dworca dworce przystanek przystank~ stacj~ sala sali sale pokoj~ pokoje pakiet~ taryf~ cennik~ kanal~ kolejk~ zadani~ zasob~ bufor~ system~ systemow~ aplikacj~ modul~ menu funkcj~ kolumn~ baza bazy silownia silowni restauracj~ sekcj~ regal~ partia partii drukark~ skrytk~ paczkomat~ apteka apteki aptek ubrani~ odziez~ obuwi~ buty czujnik~ ksiazk~ ksiazka zabawk~ roslin~ zwierz~ zwierzeta zwierzat pies psa psy kot kota koty danie dania dan potraw~ ogloszeni~ artykuly kolekcj~ gatunk~ gatunek przekierowan~ przekierowania statystyk~ statystyka stanowisk~ encyklopedi~ krzyzowk~ leksykon~ uklad ukladu uklady wakat~ etat etatu etaty laptop~ komputer~ pojazd~ samochod~ silnik~ budynk~ budynek dzialk~ dzialka konkurs~ zajecia zajec turniej~ mecz~ mecz film~ plyt~ gry gra sensor~ urzadzeniowych zwierzak~ narzedzi~ surowc~ material~ skladnik~ przepis~ opakowani~ palet~ kontener~ budow~ domen~ artefakt~ zbior~ kolor~ rozmiar~ egzamin~ zawody zawodow rozgrywk~ kategoryzacj~ ogolne parking~ wagon~ lot lotu loty lotow polaczeni~ stoisk~ wystaw~",
+      "pl": "produkt~ towar~ artykul~ magazyn~ sklep~ punkt~ serwer~ serwis~ plik~ zalacznik~ kategori~ uslug~ projekt~ zespol zespolu zespoly dzial dzialu dzialy rola role rol roli uprawnieni~ walut~ faktur~ kampani~ wydarzeni~ obiekt~ nieruchomosc~ maszyn~ sprzet~ kurs kursu kursy lekcj~ przedmiot~ raport~ model~ czesc czesci wersj~ ustawieni~ parametr~ etykiet~ tag tagi tagow pozycj~ jednostk~ biur~ biuro lotnisk~ dworzec dworca dworce przystanek przystank~ stacj~ sala sali sale pokoj~ pokoje pakiet~ taryf~ cennik~ kanal~ kolejk~ zadani~ zasob~ bufor~ system~ systemow~ aplikacj~ modul~ menu funkcj~ kolumn~ baza bazy silownia silowni restauracj~ sekcj~ regal~ drukark~ skrytk~ paczkomat~ apteka apteki aptek ubrani~ odziez~ obuwi~ buty czujnik~ ksiazk~ ksiazka zabawk~ roslin~ danie dania dan potraw~ ogloszeni~ artykuly kolekcj~ gatunk~ gatunek przekierowan~ przekierowania statystyk~ statystyka stanowisk~ encyklopedi~ krzyzowk~ leksykon~ uklad ukladu uklady wakat~ etat etatu etaty laptop~ komputer~ pojazd~ samochod~ silnik~ budynk~ budynek dzialk~ dzialka konkurs~ zajecia zajec turniej~ mecz~ mecz film~ plyt~ gry gra sensor~ urzadzeniowych zwierzak~ narzedzi~ surowc~ material~ skladnik~ przepis~ opakowani~ palet~ kontener~ budow~ domen~ artefakt~ zbior~ kolor~ rozmiar~ egzamin~ zawody zawodow rozgrywk~ kategoryzacj~ ogolne parking~ wagon~ lot lotu loty lotow polaczeni~ stoisk~ wystaw~",
       "en": "product products item items category categories tag tags role roles permission permissions plan plans setting settings config configs configuration configurations migration migrations feature features brand brands locale locales sku skus variant variants coupon coupons warehouse warehouses stock inventory menu menus page pages queue queues metric metrics server servers service services statuses attribute attributes option options label labels color colors colour colours size sizes material materials team teams project projects workspace workspaces department departments store stores shop shops cities regions states provinces countries currencies languages file files image images column columns database databases host hosts event events job jobs task tasks model models report reports dashboard dashboards folder folders board boards link links pixel chart charts survey surveys dataset datasets app apps module modules plugin plugins workflow workflows pipeline pipelines channel channels website websites domain domains bucket buckets webhook webhooks tool tools prompt prompts monitor monitors automation automations skill skills form forms room rooms station stations airport airports gym gyms course courses lesson lessons subject subjects package packages build builds release releases theme themes widget widgets block blocks section sections node nodes cluster clusters printer restaurant restaurants pharmacy pharmacies book books artikel produkte kategorie dateien clothes clothing garment garments shoes sensor sensors iot gpio animal animals pet pets dish dishes recipe recipes listing listings redirect redirects statistics stats apparel encyclopedia crossword layout layouts position positions vacancy vacancies laptop laptops computer computers vehicle vehicles engine building buildings game games movie movies contest contests tournament match matches film films gadget hardware ingredient ingredients machine machines container containers pallet pallets flight flights train trains parking exhibition auction auctions assets artefacts artifact artifacts bot bots robot robots camera cameras ticket_types currency species breed breeds plant plants vocabulary glossary"
     },
-    "about": "wizyt~ wizyta visits visit appointment appointments logowani~ logins login sesj~ sesja session sessions rekrutacj~ recruitment kadry kadr hr payroll place absencj~ absences zwolnieni~ zapis~ enrollment enrollments enrolment karnet~ rezerwacj~ rezerwacja booking bookings reservation reservations wniosk~ wniosek skarg~ badani~ examinations pomiar~ measurements trening~ workout workouts ankiet~ ankieta kwestionariusz~ questionnaire questionnaires odpowiedz~ responses recept~ prescriptions szczepieni~ vaccinations wypadk~ wypadek accidents szkod~ polis~ polisa policies umow~ umowa kyc verification verifications meldunk~ najem najmu rentals testament~ pozyczk~ kredyt~ loans zgod~ zgoda consents newsletter~ czlonkostw~ memberships przejazd~ rides trips podroz~ hospitalizacj~ konsultacj~ consultations diet~ obecnosc~ attendance oceny grades",
+    "about": "wizyt~ wizyta visits visit appointment appointments logowani~ logins login sesj~ sesja session sessions rekrutacj~ recruitment kadry kadr hr payroll place absencj~ absences zwolnieni~ zapis~ enrollment enrollments enrolment karnet~ rezerwacj~ rezerwacja booking bookings reservation reservations wniosk~ wniosek skarg~ badani~ examinations pomiar~ measurements trening~ workout workouts ankiet~ ankieta kwestionariusz~ questionnaire questionnaires odpowiedz~ responses recept~ prescriptions szczepieni~ vaccinations wypadk~ wypadek accidents szkod~ polis~ polisa policies umow~ umowa kyc verification verifications meldunk~ najem najmu rentals testament~ pozyczk~ kredyt~ loans zgod~ zgoda consents newsletter~ czlonkostw~ memberships przejazd~ rides trips podroz~ hospitalizacj~ konsultacj~ consultations diet~ obecnosc~ attendance oceny grades odbic~ odbicia zakup~ wypozyczen~ wejsc~ wejscia wyjscia kontrol~ ocen~ ocena nieobecnosc~ delegacj~ sluzb~ dyzur~ grafik~ spotkan~ rozmow~ rozmowa zgloszen~ incydent~ intencj~ intencje sakrament~ zbiork~ darowizn~ wplat~ wplaty skladk~ skladki naliczen~ rozliczen~ wyplat~ wyplaty przelew~ zaleglosc~ windykacj~ spraw~ sprawy mandat~ interwencj~ zlecen~ usterk~ napraw~ wywiad~ posilk~ stolowk~ wycieczk~ zapisy turnus~ kolonii obozy zawody start~ licytacj~ ofert~ oferty wadi~ wadia calls call tickets ticket complaints complaint incidents incident enrolments checkins checkin shifts shift timesheets timesheet payslips payslip donations pledges claims claim cases assessments assessment evaluations appraisals reviews screenings screening readings scans interviews referrals admissions discharges leaves inspections repairs intake outreach consults treatments treatment leases tenancies bids tenders koled~ wizytacj~ wypadki szkody kolizj~ jazdy dyzury obecnosci frekwencj~ uczestnictw~ glosowan~ walne kwestur~ wypozyczenia najmy meldunki zadluzenia eksmisj~ zgody pelnomocnictw~ uprawnien~ szkolen~ bhp awans~ urlop~ urlopy zastepstw~ nadgodzin~ evictions violations trainings certifications vacations overtime attendances registrations signups applications submissions submission votes rsvps checkouts activities activity interactions interaction touchpoints followups",
     "dictionary": "medicine profession jobtitle country city region language religion disease degree education first last citizenship vaccination allergy school",
-    "catalog": "rodzaje rodzajow typy typow slownik~ dictionary dictionaries lookup enum enums szablon~ template templates tlumaczeni~ translations translation i18n komunikat~ katalog~ catalog catalogue types norma normy cennik~ fixtures seeds",
-    "carrier": "device devices urzadzeni~ address addresses adres~ contact contacts kontakt~ data dane danych daneosobowe info information details szczegoly profile profiles profil~ konto konta account accounts archive archiwum archiwaln~ backup history historia record records entity dto table tbl dict old new tmp temp view row base main primary lista list listy kartotek~ rejestr~ ewidencj~ karta karty kart identity card cards aktywni",
-    "never": "count counter counts total max min quota quotas liczb~ ilosc~ licznik~ suma format~ formatu regex regexp pattern wymagan~ widoczn~ placeholder algorithm algorytm~ wyslan~ wysylan~ domysln~ sredni~ srednia przecietn~ average avg mean median~ required requires l minimaln~ maksymaln~ minimum maximum percentage",
+    "catalog": "rodzaje rodzajow typy typow slownik~ dictionary dictionaries enum enums szablon~ template templates tlumaczeni~ translations translation i18n komunikat~ katalog~ catalog catalogue types norma normy cennik~ fixtures seeds",
+    "carrier": "device devices urzadzeni~ address addresses adres~ contact contacts kontakt~ data dane danych daneosobowe info information details szczegoly profile profiles profil~ konto konta account accounts archive archiwum archiwaln~ backup history historia record records entity dto table tbl dict old new tmp temp view row base main primary lista list listy kartotek~ rejestr~ ewidencj~ karta karty kart identity card cards aktywni lookup export eksport ksiega ksiegi kolo kol",
+    "never": "count counter counts total max min quota quotas liczb~ ilosc~ licznik~ suma format~ formatu regex regexp pattern wymagan~ widoczn~ placeholder algorithm algorytm~ wyslan~ wysylan~ domysln~ sredni~ srednia przecietn~ average avg mean median~ required requires l minimaln~ maksymaln~ minimum maximum percentage jakosc~ quality kompletnosc~ dokladnosc~ accuracy",
     "neverAfter": "verified confirmed validated enabled disabled opt optin opted consent consents zgoda provider visibility public visible sent changed updated created reset resets length limit limits limit~ regex label placeholder required mask masked attempts attempt proba version wersja algorithm potwierdzon~ zweryfikowan~ zmienion~ utworzon~ aktywny aktywna aktywne wlaczon~ wylaczon~ status type typ kind rodzaj~ allowed allow dozwolon~ invalid valid bounced bounce complaint unsubscribed expired wygasl~ potwierdzenie weryfikacja zmiana",
     "technical": "template templates szablon~ subject temat~ campaign kampani~ queue kolejk~ transport transports smtp imap pop3 settings setting ustawieni~ konfiguracj~ config report reports raport~ notification notifications powiadomieni~ preference preferences domain domains domen~ server serwer~ host prefix suffix validation walidacj~ rule rules regul~ column kolumn~ field pole pola index url www link~ webhook redirect log logs trigger handler service generator expires expired expiry expiration wygasa wygasni~ expire ttl size sort filter mode tryb~ error blad bledu bledy schema parser ksiegow~ syntetyczn~ analityczn~ endpoint method cache sync synchronizacj~ import export batch hook stopk~ stopka footer header naglowk~ naglowek docelow~ zrodlow~ target source i2c",
-    "system": "sygnatur~ sygnatura brutto netto scope scopes grant redirect callback endpoint uri logo icon banner brand dark light layout theme onboarding trial billing period billed invoice invoiced subscription subscribed unsubscribed seat seats paid payment refund refunded credits credit sms push app apps device browser os platform permission permissions signing signed sign order ordered reminder remind notified read unread seen viewed opened clicked joined invited accepted rejected approved declined completed cancelled canceled scheduled rescheduled processed processing pending failed failure retry retries retried expired expiring suspended banned disabled closed finished started ended activity active login logins logout signin signup registered registration setup digest weekly monthly daily week weeks hour hours minute minutes second seconds timezone buffer interval duration frequency limit limits max min default current previous next first last recurring recurrence dynamic custom generated auto automatic manual internal public private hidden pinned starred archived merged split copied cloned feature features beta experiment variant ab test tests mock debug trace span logs log error errors warning cache cached queue queued bounce bounced transient permanent general delivery delivered method methods mode option options input inputs output outputs request requests response responses header headers body html text markdown content format encoding locale translation translations ical calendar event events booking slot slots room board card widget page pages route path slug link links url urls web webhook webhooks client server host port domain subdomain api sdk cli bot agent model models prompt prompts dataset team teams org organisation organization member members role roles group groups project projects workspace department company tenant owner flags attribute attributes filter filters query search sorting columns visible envelope template templates version revision snapshot hash checksum signature algorithm iv cipher encrypted key keys secret created updated deleted modified added removed synced at on by timestamp status state stage step phase type kind class flag inactive enabled locked blocked published draft sort ordering position priority index rank code lang language languages tz currency color settings config preferences notifications notification count total number amount price score level points plan tier source channel origin category tags tag label metadata meta payload data json extra properties params etag file files size width height length start end from until valid expires begin finish due deadline time date day month year id ids uuid guid ref reference external provider integration sync import export batch job etl utworzono utworzenia utworzony utworzyl zmieniono zmodyfikowano modyfikacji zmiany aktualizacji zaktualizowano dodano dodania usunieto usuniecia usuniety wpisu zapisu rejestracji aktywny aktywna aktywne aktywnosci nieaktywny zablokowany zablokowane domyslny widoczny opublikowany stan statusu typ typu rodzaj rodzaju rola roli klasa poziom etap wersja kolejnosc lp priorytet kod klucz jezyk jezyka waluta waluty strefa czasowa grupa kategoria zrodlo kanal ustawienia powiadomienia powiadomien liczba ilosc suma kwota cena wartosc numer nr daty czas godzina od do koniec rozpoczecia zakonczenia waznosci wazny termin ostatnia ostatnie ostatni pierwszy logowania logowanie plik pliku sciezka rozmiar parametry dane flaga zgoda zgody regulamin regulaminu newsletter consent consents terms accepted_at gdpr rodo marketing logged",
+    "system": "brutto netto scope scopes grant redirect callback endpoint uri logo icon banner brand dark light layout theme onboarding trial billing period billed invoice invoiced subscription subscribed unsubscribed seat seats paid payment refund refunded credits credit sms push app apps device browser os platform permission permissions signing signed sign order ordered reminder remind notified read unread seen viewed opened clicked joined invited accepted rejected approved declined completed cancelled canceled scheduled rescheduled processed processing pending failed failure retry retries retried expired expiring suspended banned disabled closed finished started ended activity active login logins logout signin signup registered registration setup digest weekly monthly daily week weeks hour hours minute minutes second seconds timezone buffer interval duration frequency limit limits max min default current previous next first last recurring recurrence dynamic custom generated auto automatic manual internal public private hidden pinned starred archived merged split copied cloned feature features beta experiment variant ab test tests mock debug trace span logs log error errors warning cache cached queue queued bounce bounced transient permanent general delivery delivered method methods mode option options input inputs output outputs request requests response responses header headers body html text markdown content format encoding locale translation translations ical calendar event events booking slot slots room board card widget page pages route path slug link links url urls web webhook webhooks client server host port domain subdomain api sdk cli bot agent model models prompt prompts dataset team teams org organisation organization member members role roles group groups project projects workspace department company tenant owner flags attribute attributes filter filters query search sorting columns visible envelope template templates version revision snapshot hash checksum signature algorithm iv cipher encrypted key keys secret created updated deleted modified added removed synced at on by timestamp status state stage step phase type kind class flag inactive enabled locked blocked published draft sort ordering priority index rank lang language languages tz currency color settings config preferences notifications notification count total number amount price plan tier source channel origin category tags tag label metadata meta payload data json extra properties params etag file files size width height length start end from until valid expires begin finish due deadline time date day month year id ids uuid guid ref reference external provider integration sync import export batch job etl utworzono utworzenia utworzony utworzyl zmieniono zmodyfikowano modyfikacji zmiany aktualizacji zaktualizowano dodano dodania usunieto usuniecia usuniety wpisu zapisu rejestracji aktywny aktywna aktywne aktywnosci nieaktywny zablokowany zablokowane domyslny widoczny opublikowany statusu typ typu rodzaj rodzaju rola roli klasa poziom etap wersja kolejnosc lp priorytet klucz jezyk jezyka waluta waluty strefa czasowa grupa kategoria zrodlo kanal ustawienia powiadomienia powiadomien liczba ilosc suma kwota cena wartosc numer nr daty czas godzina od do koniec rozpoczecia zakonczenia waznosci wazny termin ostatnia ostatnie ostatni pierwszy logowania logowanie plik pliku sciezka rozmiar parametry dane flaga zgoda zgody regulamin regulaminu newsletter consent consents terms accepted_at gdpr rodo marketing logged motyw motywu motywy",
     "question": "is has have should can allow allows enable disable show hide czy ma needs require requires use uses",
     "filler": "i of the a an do z ze na w we o od dla and or und de la le lub to for by in on at per e s new old current primary secondary main alt alternative alternatywn~ other another additional dodatkow~ drugi druga drugie drugiego pierwsz~ second third aktualn~ biezac~ poprzedni~ previous prywatn~ private sluzbow~ firmow~ work personal osobist~ domow~ home txt fld sz vc db tbl col val wartosc raw hash hashed encrypted enc normalized plain text cm kg mm proc percent procent pct prawn~ ustawow~ legal zastepcz~ faktyczn~ sluzb sluz pry pryw",
-    "freeText": "uwaga uwagi uwag notatk~ notatka note notes komentarz~ comment comments opis opisu opisy opisow~ description descriptions adnotacj~ remarks remark bemerkung bemerkungen wiadomosc~ message messages tresc tresci body content contents tekst~ text feedback opini~ opinia powod powodu reason uzasadnieni~ szczegoly details about bio wypowiedz~ zapis~ zapisk~ transcript transkrypcj~ observatii poznamka poznamky beschreibung informacje memo obserwacj~ zalecen~ zgloszeni~ przebieg~ transkrypcja rozmow~ chat czat konwersacj~ conversation correspondence wypowiedzi"
+    "freeText": "uwaga uwagi uwag notatk~ notatka note notes komentarz~ comment comments opis opisu opisy opisow~ description descriptions adnotacj~ remarks remark bemerkung bemerkungen wiadomosc~ message messages tresc tresci body content contents tekst~ text feedback opini~ opinia powod powodu reason uzasadnieni~ szczegoly details about bio wypowiedz~ zapis~ zapisk~ transcript transkrypcj~ observatii poznamka poznamky beschreibung informacje memo obserwacj~ zalecen~ zgloszeni~ przebieg~ transkrypcja rozmow~ chat czat konwersacj~ conversation correspondence wypowiedzi przebieg wywiad zalecenia zalecen przedmiotowe transkrypt wspomnien~ wspomnienia dziennik~ dziennika diary journal story letter coverletter motivation statement zeznani~ zeznanie testimony reklamacj~ skarga skargi review reviews rekomendacja observation observations narrative summary streszczeni~ wyjasnien~ wyjasnienie explanation",
+    "module": "szkola przedszkole zlobek klub fundacja przychodnia poradnia gabinet klinika szpital stomatolog psycholog apteka lab hotel pensjonat silownia fitness basen parafia kosciol stow stowarzyszenie osp kadry place hr crm erp wms mes tms wp woo ps prestashop magento drupal joomla shop sklep flota warsztat serwis kurier logistyka zn wm spoldzielnia wspolnota nieruchomosc windykacja rekrut rekrutacja biblioteka bibl ochrona noclegownia dps mops gops urzad gmina rezerwacja salon weterynarz vet clinic hospital school gym club church parish library property fleet warehouse helpdesk support sales billing finance payroll legal insurance auth iam acl app core sys tbl dbo usr mod ext cms blog forum lms elearning kurs partia zwiazek zwiazki sad kancelaria przetarg przetargi zamowienia event events travel biuro agencja studio",
+    "telling": "complaint bodypart voiceword symptom disease diagnosis medicine blood pregnancy vaccination allergy disability religion political union trade criminal password pin secret points psych injury disorder orientation sexual pay income bonus debt rent deposit donation claim receivable image recording signature result score country city region children gender education profession jobtitle job skill training penalty insurance medical medfact medctx finfact finctx eduother conduct faith membership lifeevent party place-of-life death birth age sickleave sick leave session location address staffno limit balance wealth deduction social body stature vital sample dose examination diet habit interview references signedby topic occupier workfact remoteid waypoint faith unit-word candidacy genmark employment holiday attendance behaviour seniority hire dismissal marriage household native hobby lifestyle mood sleep"
   }
 }

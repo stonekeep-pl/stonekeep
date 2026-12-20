@@ -3,7 +3,7 @@
 //   node packages/site/test/podglad-przegladarki.mjs
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -116,7 +116,7 @@ describe('the built page', () => {
     assert.ok(html === (await strona()), 'run: node packages/site/podglad/buduj.mjs');
     // 110 KB, more than any other page: here finding more fields is the product, the rules load on this
     // page only, and it has to work as one file without a network. See LIMIT_GZIP.
-    assert.equal(LIMIT_GZIP, 110 * 1024);
+    assert.equal(LIMIT_GZIP, 120 * 1024);
     assert.ok(gzipSync(html).length <= LIMIT_GZIP, `${gzipSync(html).length} B`);
   });
 
@@ -155,6 +155,16 @@ describe('the built page', () => {
     };
     assert.deepEqual(rozpakuj(JSON.parse(JSON.stringify(spakuj(obce)))), wzorzec(obce));
     assert.equal(rozpakuj(spakuj(obce)).words.forms.mail, '2fa 2fb email emails mail');
+    const nowe = {
+      version: 1,
+      rules: [
+        { id: 'zażółć', match: [{ words: ['a'], near: 'b|c', table: 'd', confidence: 0.5 }] },
+        { id: 'y', match: [{ words: ['a'], nowyKlucz: { co: '\u0001 & 😀' }, confidence: 0.5 }] },
+      ],
+    };
+    assert.deepEqual(rozpakuj(spakuj(nowe)), wzorzec(nowe));
+    // one worker: other rules after these are read again
+    assert.deepEqual(rozpakuj(spakuj(obce)), wzorzec(obce));
   });
 
   it('has words for every category of the rules', () => {
@@ -315,6 +325,29 @@ describe('the same result as the CLI', () => {
       assert.equal(a.pytania.length, b.toCheck.length);
       assert.equal(a.warnings.length, b.warnings.length);
     });
+
+  it('says which old name is unclear, in the words of the CLI', async () => {
+    const wpis = {
+      id: 'users.email',
+      entity: 'users',
+      field: 'email',
+      category: 'contact',
+      rule: 'email',
+      confidence: 0.95,
+      source: 'sql',
+      location: { file: '1.sql', line: 1 },
+    };
+    const dir = zapisz({
+      '1.sql': 'CREATE TABLE auth.users (email text);\nCREATE TABLE app.users (email text);\n',
+      'stonekeep-datamap.json': JSON.stringify({ version: 1, fields: [wpis] }),
+      'stonekeep.config.json': JSON.stringify({ overrides: { 'users.email': { ignore: true } } }),
+    });
+    const a = await schemat(wczytaj(dir));
+    const r = spawnSync(process.execPath, [CLI, 'check', dir], { encoding: 'utf8' });
+    const zdania = a.warnings.filter((w) => w.includes('pasuje do kilku pól'));
+    assert.equal(zdania.length, 2);
+    for (const z of zdania) assert.ok(r.stdout.includes(z), z);
+  });
 
   it('the file of the result is the map that the CLI writes and accepts', async () => {
     const dir = zapisz(PIEC);

@@ -21,47 +21,11 @@ import { createRequire } from 'node:module';
 import { release, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { GROUPS } from './groups.mjs';
 
 const say = (text) => process.stdout.write(`${text}\n`);
 const complain = (text) => process.stderr.write(`${text}\n`);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const core = 'packages/core/test/integration/';
-
-const GROUPS = {
-  // written for these servers
-  own: {
-    files: [
-      ...['mysql', 'mysql-cloud', 'mysql-schema-change', 'mysql-triggers', 'own-values'].map(
-        (name) => `${core}${name}.int.test.ts`,
-      ),
-      'packages/connectors/test/mysql-finish.int.test.ts',
-    ],
-  },
-  // written for PostgreSQL; what only PostgreSQL has is skipped by name, with the reason
-  shared: {
-    config: 'vitest.mysql.config.ts',
-    files: [
-      ...[
-        ...['answers', 'cloud', 'copy', 'export-others', 'kinds', 'others', 'ownership'],
-        ...['plan', 'questions', 'rows', 'scope', 'unnamed'],
-      ].map((name) => `${core}engine-${name}.int.test.ts`),
-      `${core}engine.int.test.ts`,
-    ],
-  },
-  // the command line, which is what a person uses; its configs get the engine of this server
-  cli: {
-    config: 'vitest.mysql.config.ts',
-    files: [
-      ...['answers-linked', 'decisions', 'delete-plan', 'delete-safety', 'engine-cli'],
-      ...['engine-questions-cli', 'evidence-cli', 'export-plan', 'five-shops', 'request-status'],
-      ...['saas-cli', 'unnamed-cli'],
-    ].map((name) => `packages/cli/test/${name}.int.test.ts`),
-  },
-  random: {
-    config: 'vitest.mysql.config.ts',
-    files: ['random-shops', 'random-shapes'].map((name) => `packages/cli/test/${name}.int.test.ts`),
-  },
-};
 
 const asked = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const url = process.env.SERVER_URL;

@@ -17,6 +17,8 @@ export interface Code {
   mode: string;
   /** Names a SET may change besides the declared ones. */
   params?: readonly string[];
+  /** Its text is hidden and it was changed within the last two seconds. */
+  fresh?: boolean;
 }
 /** Everything a name in a trigger can mean. Keys are `schema.name` in small letters. */
 export interface World {
@@ -380,9 +382,19 @@ export function isSeen(way: string, schema: string, world: World): boolean {
   const key = way.includes('.') ? way.toLowerCase() : keyOf(schema, way);
   return (
     world.routines.has(key) ||
-    world.views.has(key) ||
+    // A view has no time of its last change, so only its text can tell.
+    (world.views.get(key)?.body ?? '') !== '' ||
     [...world.triggers.values()].some((list) => list.some((t) => t.name === way))
   );
+}
+
+/**
+ * Without the right to read its text only the time tells that a function was changed, and the server keeps
+ * that in whole seconds: two changes within one second look like none. So the last one has to be older.
+ */
+export function isFresh(way: string, schema: string, world: World): boolean {
+  const key = way.includes('.') ? way.toLowerCase() : keyOf(schema, way);
+  return world.routines.get(key)?.fresh === true;
 }
 
 /** Tables that live on this server. A question to any other engine can travel to another one. */
@@ -405,8 +417,9 @@ export async function readWorld(client: pg.Client): Promise<World> {
   const views = await rows<'s' | 'n' | 'b'>(
     `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS n, VIEW_DEFINITION AS b FROM information_schema.VIEWS WHERE ${users('TABLE_SCHEMA')}`,
   );
-  const routines = await rows<'s' | 'n' | 'b' | 'm'>(
-    `SELECT ROUTINE_SCHEMA AS s, ROUTINE_NAME AS n, ROUTINE_DEFINITION AS b, SQL_MODE AS m
+  const routines = await rows<'s' | 'n' | 'b' | 'm' | 'f'>(
+    `SELECT ROUTINE_SCHEMA AS s, ROUTINE_NAME AS n, ROUTINE_DEFINITION AS b, SQL_MODE AS m,
+            LAST_ALTERED > NOW() - INTERVAL 2 SECOND AS f
        FROM information_schema.ROUTINES WHERE ${users('ROUTINE_SCHEMA')}`,
   );
   const params = await rows<'s' | 'n' | 'p'>(
@@ -441,6 +454,7 @@ export async function readWorld(client: pg.Client): Promise<World> {
         keyOf(r.s ?? '', r.n ?? ''),
         {
           ...named(r.s, r.n, r.b, r.m ?? ''),
+          fresh: r.b === null && r.f !== '0',
           params: params.flatMap((p) => (p.s === r.s && p.n === r.n && p.p !== null ? [p.p] : [])),
         },
       ]),

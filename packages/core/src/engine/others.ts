@@ -77,6 +77,8 @@ export interface RowsOfOthers {
   names: Map<string, Map<RowId, Set<string>>>;
   /** Her rows that point at somebody else or hang below such a row, whatever was decided. */
   mentions: Map<string, Map<RowId, string>>;
+  /** Rows that a row naming somebody else points at, directly or over others: his reply to her comment. */
+  holds: Map<string, Set<RowId>>;
 }
 
 export async function rowsOfOthers(
@@ -89,6 +91,8 @@ export async function rowsOfOthers(
   isPeople: (table: string) => boolean,
   /** Rows that only a text gives to somebody else. See `signedByOthers`. */
   signed: ReadonlyMap<string, ReadonlyMap<RowId, Unsigned>> = new Map(),
+  /** Ask only about these rows; `own` then says what else is hers on the way. */
+  start: ReadonlyMap<string, ReadonlySet<RowId>> = own,
 ): Promise<RowsOfOthers> {
   const { foreignKeys } = catalog;
   const sql = sqlOf(catalog);
@@ -209,7 +213,7 @@ export async function rowsOfOthers(
       const params: unknown[] = [];
       const among = ids.among(table, rows, params);
       params.push(keysFor(known, column).map((h) => h.value));
-      const value = sql.trim(sql.text(q(column)));
+      const value = sql.trim(sql.asText(q(column)));
       const r = await client.query<{ k: string }>(
         `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${sql.someone(value)}${onlyDigits(catalog, config, table, column) ? ` AND ${sql.onlyDigits(value)}` : ''} AND NOT ${sql.anyOf(value, params.length)}`,
         params,
@@ -277,7 +281,7 @@ export async function rowsOfOthers(
   };
   for (const [table, list] of signed)
     for (const [row, { column }] of list) mark(at(table, row), column);
-  for (const [table, rows] of own) {
+  for (const [table, rows] of start) {
     if (!active(table)) continue;
     await up(table, rows);
     await down(table, rows);
@@ -299,6 +303,7 @@ export async function rowsOfOthers(
     his: new Map(),
     names: new Map(),
     mentions: new Map(),
+    holds: new Map(),
   };
   const note = (to: Map<string, Map<RowId, string>>, node: string, name: string): void => {
     if (!mine(node) || !active(tableOf(node))) return;
@@ -306,6 +311,18 @@ export async function rowsOfOthers(
     to.set(tableOf(node), list);
     if (!list.has(rowOf(node))) list.set(rowOf(node), name);
   };
+  const under = new Set(pointedAt.keys());
+  for (let front = [...marks.keys(), ...under]; front.length > 0;) {
+    const next = front
+      .flatMap((node) => (parents.get(node) ?? []).map((l) => l.parent))
+      .filter((node) => !under.has(node));
+    next.forEach((node) => under.add(node));
+    front = [...new Set(next)];
+  }
+  for (const node of under) {
+    const list = out.holds.get(tableOf(node)) ?? new Set<RowId>();
+    out.holds.set(tableOf(node), list.add(rowOf(node)));
+  }
   const closed = (node: string): boolean => mine(node) && decided(tableOf(node));
   for (const [node, name] of his) note(out.his, node, name);
 

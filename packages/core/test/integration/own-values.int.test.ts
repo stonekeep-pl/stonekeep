@@ -7,11 +7,11 @@ import type pg from 'pg';
 import { sqlOf } from '../../src/engine/dialect.js';
 import { MysqlConnector, loadEngineContext, parseConnectorConfig } from '../../src/engine/index.js';
 import { mariadb, mysql as plain } from '../../src/engine/mysql-catalog.js';
-import { bareOf, patternOf } from '../../src/engine/own-values.js';
+import { herValue, type HerValue } from '../../src/engine/own-values.js';
 import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
 import { mysqlHarness, run, SERVERS } from './mysql-harness.js';
 
-type Kind = Parameters<typeof patternOf>[0];
+type Kind = Parameters<typeof herValue>[0];
 const CASES: readonly { kind: Kind; value: string; yes: string[]; no: string[] }[] = [
   {
     kind: 'mail',
@@ -23,6 +23,14 @@ const CASES: readonly { kind: Kind; value: string; yes: string[]; no: string[] }
       'a:1:{s:5:"email";s:19:"anna.n+sklep@x-y.pl";}',
       'Proszę pisać na anna.n+sklep@x-y.pl.',
       'pierwsza linia\nanna.n+sklep@x-y.pl\ntrzecia',
+      // As other programs write it: in an address, in HTML, in JSON.
+      '/konto?mail=anna.n%2Bsklep%40x-y.pl&x=1',
+      'mail%3Danna.n%2bsklep%40x-y.pl',
+      '<a>anna.n&#43;sklep&#64;x-y.pl</a>',
+      '<a>anna.n&plus;sklep&commat;x-y.pl</a>',
+      '<a>anna.n&#0000043;sklep&#0000064;x-y.pl</a>',
+      '<a>anna.n&#x2B;sklep&#x0040;x-y.pl</a>',
+      '{"e":"anna.n\\u002bsklep\\u0040x-y.pl"}',
     ],
     no: [
       'hanna.n+sklep@x-y.pl',
@@ -48,6 +56,10 @@ const CASES: readonly { kind: Kind; value: string; yes: string[]; no: string[] }
       '0048600100200',
       '(48) 600.100.200',
       '+49 600100200',
+      'tel. +48\u00a0600\u2013100\u2013200.',
+      'tel=600%20100%20200',
+      '600&nbsp;100&#160;200',
+      '{"t":"600\\u00a0100\\u00a0200"}',
     ],
     no: ['6001002001', '1600100200', '600100201', '600 100 20'],
   },
@@ -65,7 +77,8 @@ const CASES: readonly { kind: Kind; value: string; yes: string[]; no: string[] }
   },
 ];
 const texts = CASES.flatMap(({ kind, value, yes, no }) => {
-  const hers = { pattern: patternOf(kind, value) ?? '', bare: [bareOf(kind, value)] };
+  const one = herValue(kind, value) as HerValue;
+  const hers = { pattern: one.pattern, each: [one] };
   return [
     ...yes.map((text) => ({ hers, text, fits: true })),
     ...no.map((text) => ({ hers, text, fits: false })),
@@ -87,7 +100,7 @@ describe('PostgreSQL', () => {
       const params: unknown[] = [text];
       const [r] = await sql<{ x: string }>(
         url,
-        `SELECT (${sqlOf({}).matches('$1::text', hers, params)})::text AS x`,
+        `SELECT (${sqlOf({}).matches('$1', hers, params)})::text AS x`,
         params,
       );
       found.push([text, r?.x === 'true']);
@@ -127,24 +140,28 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   ])('finds her values in exactly these texts: %s', async (_, type) => {
     const p = await harness.place();
     await run(p.admin, `CREATE TABLE t (id int PRIMARY KEY, v ${type})`);
-    for (const [i, { text }] of texts.entries())
+    // The long dash is not among the signs of latin2, so such a text cannot be in that column.
+    const here = texts.filter(({ text }) => !type.includes('latin2') || !text.includes('\u2013'));
+    expect(texts.length - here.length).toBe(type.includes('latin2') ? 1 : 0);
+    for (const [i, { text }] of here.entries())
       await run(p.admin, 'INSERT INTO t VALUES (?, ?)', [i, text]);
     const found = await session(p.url).inside(async (client) => {
       const out: unknown[] = [];
-      for (const [i, { text, hers }] of texts.entries()) {
+      for (const [i, { text, hers }] of here.entries()) {
         const params: unknown[] = [i];
         const r = await client.query<{ x: string }>(
-          `SELECT ${mysql.yesNo(mysql.matches(mysql.text('"v"'), hers, params))} AS x FROM t WHERE id = $1`,
+          `SELECT ${mysql.yesNo(mysql.matches('"v"', hers, params))} AS x FROM t WHERE id = $1`,
           params,
         );
         out.push([text, r.rows[0]?.x === 'true']);
       }
       return out;
     });
-    expect(found).toEqual(wanted);
+    expect(found).toEqual(here.map((t) => [t.text, t.fits]));
   });
 
-  it.each([2001, 60_000, 3_000_000])(
+  // Up to 10,000 signs MySQL compares the pattern, above that the bare value.
+  it.each([2001, 9_800, 10_100, 60_000, 3_000_000])(
     'finds every one of them behind %i signs of other text too',
     async (length) => {
       const p = await harness.place();
@@ -161,7 +178,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         for (const [i, { text, hers }] of there.entries()) {
           const params: unknown[] = [i];
           const r = await client.query(
-            `SELECT 1 AS x FROM t WHERE id = $1 AND ${mysql.matches(mysql.text('"v"'), hers, params)}`,
+            `SELECT 1 AS x FROM t WHERE id = $1 AND ${mysql.matches('"v"', hers, params)}`,
             params,
           );
           if (r.rows.length === 1) out.push(text);
@@ -179,13 +196,11 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       p.admin,
       "CREATE TABLE t (id int PRIMARY KEY, v longtext); INSERT INTO t VALUES (1, 'ba\u017fia@x.pl'), (2, 'BASIA@x.pl');",
     );
-    const hers = { pattern: patternOf('mail', 'basia@x.pl') ?? '', bare: ['basia@xpl'] };
+    const one = herValue('mail', 'basia@x.pl') as HerValue;
+    const hers = { pattern: one.pattern, each: [one] };
     const params: unknown[] = [];
     const r = await session(p.url).inside((client) =>
-      client.query(
-        `SELECT id FROM t WHERE ${mysql.matches(mysql.text('"v"'), hers, params)}`,
-        params,
-      ),
+      client.query(`SELECT id FROM t WHERE ${mysql.matches('"v"', hers, params)}`, params),
     );
     expect(r.rows).toEqual([{ id: '2' }]);
   });

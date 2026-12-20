@@ -1,0 +1,127 @@
+/**
+ * What a person does on a shop with MySQL or MariaDB, through the command line and nothing else: look at the
+ * plan of a copy and get the file, look at the plan of a deletion and run it with its code. For a while no
+ * confirmed copy could be made on these servers, and every test of the connector alone was green.
+ */
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  mysqlHarness,
+  run as sql,
+  SERVERS,
+  type Place,
+} from '../../core/test/integration/mysql-harness.js';
+import { MysqlSession } from '../../core/src/engine/mysql.js';
+import { EXIT_STOPPED } from '../src/engine-commands.js';
+import { main, type Io } from '../src/index.js';
+
+const { strFromU8, unzipSync } = createRequire(new URL('../../core/package.json', import.meta.url))(
+  'fflate',
+) as typeof import('fflate');
+const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, email varchar(190), imie varchar(60));
+  INSERT INTO klienci VALUES (1, 'anna@example.test', 'Anna'), (2, 'bartek@example.test', 'Bartek');
+  CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL, adres varchar(190), FOREIGN KEY (klient_id) REFERENCES klienci (id));
+  INSERT INTO zamowienia VALUES (10, 1, 'ulica Anny'), (11, 1, 'Łódź, Żabia 1'), (20, 2, 'ulica Bartka');`;
+const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
+  ?.value as MysqlSession['query'];
+
+describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
+  const harness = mysqlHarness(server);
+  const dir = mkdtempSync(join(tmpdir(), `stonekeep-copy-${server.name}-`));
+  const zip = join(dir, 'kopia.zip');
+  let p: Place;
+  afterAll(async () => {
+    await harness.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  beforeEach(async () => {
+    rmSync(zip, { force: true });
+    p = await harness.place();
+    await sql(p.admin, SHOP);
+    writeFileSync(
+      join(dir, 'stonekeep.connector.yaml'),
+      `version: 1\nconnector: ${server.name}\nsubject: { table: klienci, key: id }\n`,
+    );
+    writeFileSync(join(dir, 'stonekeep-datamap.json'), JSON.stringify({ version: 1, fields: [] }));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const run = async (
+    ...argv: string[]
+  ): Promise<{ code: number; stdout: string; stderr: string }> => {
+    let [stdout, stderr] = ['', ''];
+    const code = await main(argv, {
+      stdout: (t) => (stdout += t),
+      stderr: (t) => (stderr += t),
+      cwd: dir,
+      env: { STONEKEEP_DATABASE_URL: p.url, KTO: '1' },
+    } satisfies Io);
+    return { code, stdout, stderr };
+  };
+  const EXPORT = ['export', '--subject-env', 'KTO'];
+  const DELETE = ['delete', '--subject-env', 'KTO'];
+  const inZip = (): string =>
+    Object.values(unzipSync(readFileSync(zip)))
+      .map((f) => strFromU8(f))
+      .join('\n');
+  const people = async (): Promise<unknown[]> =>
+    (await sql<{ id: number }>(p.admin, 'SELECT id FROM klienci ORDER BY id')).map((r) => r.id);
+
+  it('a copy: the plan, then the file with her rows and nobody else in it', async () => {
+    const dry = await run(...EXPORT, '--dry-run');
+    expect([dry.code, dry.stderr, existsSync(zip)]).toEqual([0, '', false]);
+    expect(dry.stdout).toMatch(/zamowienia +2 wiersze/);
+    expect(dry.stdout).toContain(`to konto widzi bazy: ${p.name}`);
+    const real = await run(...EXPORT, '-o', 'kopia.zip');
+    expect([real.code, real.stderr, existsSync(zip)]).toEqual([0, '', true]);
+    for (const hers of ['anna@example.test', 'ulica Anny', 'Łódź, Żabia 1'])
+      expect(inZip()).toContain(hers);
+    expect(inZip()).not.toMatch(/bartek|Bartka/i);
+  });
+
+  it('a copy: a row that came after the plan was shown stops it, and no file is made', async () => {
+    let transactions = 0;
+    vi.spyOn(MysqlSession.prototype, 'query').mockImplementation(async function (
+      this: MysqlSession,
+      ...args
+    ) {
+      const text = typeof args[0] === 'string' ? args[0] : args[0].text;
+      // Two for the plan on the screen (the rehearsal and the plan itself), then those of the file.
+      if (text.startsWith('START TRANSACTION') && (transactions += 1) === 3)
+        await sql(p.admin, "INSERT INTO zamowienia VALUES (12, 1, 'nowe')");
+      return plain.apply(this, args);
+    });
+    const r = await run(...EXPORT, '-o', 'kopia.zip');
+    expect([transactions > 2, r.code, existsSync(zip)]).toEqual([true, EXIT_STOPPED, false]);
+    expect(r.stderr).toContain('Od pokazania planu baza się zmieniła (zamowienia)');
+  });
+
+  it('a deletion: the plan, its code, the run with that code, and the same code a second time', async () => {
+    const dry = await run(...DELETE, '--mode', 'delete');
+    const code = /plan1-[0-9a-z]+-[0-9a-f]+-[0-9a-f]+/.exec(dry.stdout)?.[0] ?? '';
+    expect([dry.code, dry.stderr, code === '']).toEqual([0, '', false]);
+    expect(await people()).toEqual([1, 2]);
+    const real = await run(...DELETE, '--mode', 'delete', '--apply', '--plan', code);
+    expect(real.code).toBe(0);
+    // Said as soon as COMMIT was answered, for a run that dies before its report.
+    expect(real.stderr).toMatch(/^Jeśli ten przebieg [^\n]*--finish-earlier-erasure \S+\n$/);
+    expect(real.stdout).toContain(server.name === 'mariadb' ? '[MariaDB]' : '[MySQL]');
+    expect(await people()).toEqual([2]);
+    expect(await sql(p.admin, 'SELECT id FROM zamowienia')).toEqual([{ id: 20 }]);
+    await run(...DELETE, '--mode', 'delete', '--apply', '--plan', code);
+    expect(await people()).toEqual([2]);
+  });
+
+  it('a deletion: a code of a plan that is not true any more changes nothing', async () => {
+    const dry = await run(...DELETE, '--mode', 'delete');
+    const code = /plan1-[0-9a-z]+-[0-9a-f]+-[0-9a-f]+/.exec(dry.stdout)?.[0] ?? '';
+    await sql(p.admin, "INSERT INTO zamowienia VALUES (12, 1, 'nowe')");
+    const real = await run(...DELETE, '--mode', 'delete', '--apply', '--plan', code);
+    expect([real.code, await people()]).toEqual([EXIT_STOPPED, [1, 2]]);
+  });
+});

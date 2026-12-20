@@ -1,0 +1,10 @@
+model Zgloszenie {
+  id       Int    @id
+  imie     String
+  nazwisko String
+  telefon  String
+  email    String
+  tresc    String
+  priorytet Int
+  @@map("zgloszenia")
+}

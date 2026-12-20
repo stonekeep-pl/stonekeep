@@ -1,0 +1,17 @@
+model Order {
+  id     Int     @id @default(autoincrement())
+  number String
+  phone  String
+  email  String
+  total  Decimal
+  @@map("orders")
+}
+
+model Zamowienie {
+  id      Int     @id @default(autoincrement())
+  numer   String
+  telefon String
+  email   String
+  kwota   Decimal
+  @@map("zamowienia")
+}

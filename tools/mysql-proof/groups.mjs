@@ -1,0 +1,78 @@
+/**
+ * Which tests prove MySQL and MariaDB. `packages/core/test/mysql-groups.test.ts` fails when a suite with a
+ * database is neither in a group nor left out here with a reason: seven new ones once stood in no group, and
+ * a run without them was green.
+ */
+const at = (folder, names) => names.map((name) => `packages/${folder}/${name}.int.test.ts`);
+const core = 'core/test/integration';
+
+export const GROUPS = {
+  // written for these servers
+  own: {
+    files: [
+      ...at(core, [
+        ...['mysql', 'mysql-cloud', 'mysql-schema-change', 'mysql-search', 'mysql-staying'],
+        ...['mysql-triggers', 'own-values'],
+      ]),
+      ...at('connectors/test', ['mysql-finish']),
+      ...at('cli/test', ['mysql-copy-cli']),
+    ],
+  },
+  // written for PostgreSQL; what only PostgreSQL has is skipped by name, with the reason
+  shared: {
+    config: 'vitest.mysql.config.ts',
+    files: at(core, [
+      ...['engine', 'engine-answers', 'engine-beyond', 'engine-cloud', 'engine-copy'],
+      ...['engine-everything', 'engine-export-others', 'engine-kinds', 'engine-locks'],
+      ...['engine-others', 'engine-ownership', 'engine-plan', 'engine-questions', 'engine-rows'],
+      ...['engine-scope', 'engine-search', 'engine-theirs', 'engine-undeclared'],
+      ...['engine-unnamed', 'engine-ways-out', 'retention-plan', 'retention-support'],
+    ]),
+  },
+  // the command line, which is what a person uses; its configs get the engine of this server
+  cli: {
+    config: 'vitest.mysql.config.ts',
+    files: at('cli/test', [
+      ...['answers-linked', 'decisions', 'delete-plan', 'delete-safety', 'engine-cli'],
+      ...['engine-questions-cli', 'evidence-cli', 'export-plan', 'five-shops', 'places-cli'],
+      ...['request-status', 'saas-cli', 'time-limit', 'unnamed-cli'],
+    ]),
+  },
+  // a request from the first lookup to its end, with stand-ins for the services
+  flow: {
+    config: 'vitest.mysql.config.ts',
+    files: [
+      ...at(core, ['recovery-flow']),
+      ...at('connectors/test', [
+        ...['closure', 'deletion-safety', 'dsar-flow', 'orchestrator', 'plan-and-account'],
+        ...['provider-first-look'],
+      ]),
+    ],
+  },
+  random: {
+    config: 'vitest.mysql.config.ts',
+    files: at('cli/test', ['random-shops', 'random-shapes', 'random-answers']),
+  },
+};
+
+/** Suites with a database that do not run here, and why. */
+export const LEFT_OUT = {
+  ...Object.fromEntries(
+    at(core, ['mask', 'breach', 'breach-count']).map((f) => [
+      f,
+      'masking and the breach report work only with PostgreSQL, and say so on the other servers',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at(core, ['postgres-proof', 'engine-schema-change']).map((f) => [
+      f,
+      'works inside of the driver of PostgreSQL: mysql.int and mysql-schema-change.int do it here',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at('connectors/test', ['connection-loss']).map((f) => [
+      f,
+      'speaks the protocol of PostgreSQL itself: "lost before" and "lost after COMMIT" in mysql.int are its counterpart',
+    ]),
+  ),
+};

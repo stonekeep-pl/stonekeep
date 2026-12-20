@@ -6,16 +6,17 @@
  */
 import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
-import type { Catalog } from './catalog.js';
+import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf } from './dialect.js';
-import { buildScopes, pointsAt, type Scope } from './graph.js';
+import { buildScopes, isOwner, pointsAt, type Scope } from './graph.js';
 import { herKeys, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
+import { hangingRows } from './hanging.js';
 import { andBelow } from './others.js';
 import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
-import { lookInPlaces } from './places.js';
+import type { Looked, ToLook } from './looking.js';
 import { planRows, type RowId, type RowIds } from './row-plan.js';
 import { q } from './sql.js';
 import type {
@@ -27,7 +28,6 @@ import type {
   UncoveredTable,
 } from './types.js';
 import { keysWithoutLink, rowsSharedByValue } from './unclear-rows.js';
-import { guessedColumns } from './unnamed.js';
 
 type Rows = Map<string, Set<RowId>>;
 const add = (to: Rows, table: string, rows: Iterable<RowId>): void => {
@@ -39,6 +39,8 @@ const add = (to: Rows, table: string, rows: Iterable<RowId>): void => {
 export interface CopyPlan {
   ids: RowIds;
   scopes: ReadonlyMap<string, Scope>;
+  /** Her rows in the tables a key leads to. */
+  own: ReadonlyMap<string, ReadonlySet<RowId>>;
   decisions: (Decision | CopyDecision)[];
   uncovered: UncoveredTable[];
   /** Rows of the scopes that are not in the copy. */
@@ -48,6 +50,8 @@ export interface CopyPlan {
   alsoOthers: NonNullable<ExportResult['alsoOthers']>;
   leftOut: NonNullable<ExportResult['leftOut']>;
   notFound: NonNullable<DeleteResult['notFound']>;
+  looked: NonNullable<DeleteResult['looked']>;
+  shopWide: NonNullable<DeleteResult['shopWide']>;
   judged: NonNullable<DeleteResult['judged']>;
 }
 
@@ -61,6 +65,9 @@ export async function planCopy(
   /** Tables that may hold her data and that no key leads to. */
   uncoveredOf: (scopes: ReadonlyMap<string, Scope>) => UncoveredTable[],
   answers: NonNullable<DeleteOptions['places']>,
+  unsure: readonly string[],
+  /** Looks for her values in rows no key gives to her. */
+  look: (what: Omit<ToLook, 'around'>) => Promise<Looked>,
   /** Tables that inherit from a table here: their rows show up in it without their own columns. */
   heirs: ReadonlyMap<string, readonly { name: string; at: string }[]> = new Map(),
 ): Promise<CopyPlan> {
@@ -83,6 +90,7 @@ export async function planCopy(
   const plan: CopyPlan = {
     ids,
     scopes,
+    own,
     decisions: [],
     uncovered: [],
     skip: new Map(),
@@ -90,12 +98,18 @@ export async function planCopy(
     alsoOthers: [],
     leftOut: [],
     notFound: [],
+    looked: [],
+    shopWide: [],
     judged: [],
   };
   // Whose the rows are comes first: every other question is about her rows.
-  plan.decisions = (await askOwnership(client, catalog, config, rows, subject)).filter(
-    (d) => d.kind === 'owner',
-  );
+  plan.decisions = (await askOwnership(client, catalog, config, rows, subject)).flatMap((d) => {
+    if (d.kind !== 'owner' || unsure.includes(d.table)) return [];
+    const open = d.keys.filter(
+      (k) => config.tables[d.table]?.copyRows.some((c) => c.column === k.name) !== true,
+    );
+    return open.length > 0 ? [{ ...d, keys: open }] : [];
+  });
   if (plan.decisions.length > 0) return plan;
 
   // --- rows of hers that say something about others
@@ -176,7 +190,7 @@ export async function planCopy(
   plan.skip = skip;
 
   // --- rows below hers where the column of the person is empty
-  const known = await herKeys(client, catalog, config, subject);
+  const herNumbers = await herKeys(client, catalog, config, subject);
   const value = (c: string): string => sql.trim(sql.text(q(c)));
   const nobodyElse = (table: string, params: unknown[]): string =>
     [
@@ -187,7 +201,7 @@ export async function planCopy(
       ...keysWithoutLink(catalog, config, table)
         .filter((c) => !/(?:mail|email)$/.test(normalizeName(c)))
         .map((c) => {
-          params.push(keysFor(known, c).map((k) => k.value));
+          params.push(keysFor(herNumbers, c).map((k) => k.value));
           return `(${sql.noOne(value(c))} OR ${sql.anyOf(value(c), params.length)})`;
         }),
     ].join(' AND ');
@@ -240,24 +254,29 @@ export async function planCopy(
 
   // --- rows that no key gives to her
   const uncovered = uncoveredOf(scopes);
-  const places = await lookInPlaces(
-    client,
+  const { places, elsewhere, looked, guesses } = await look({
     catalog,
-    asCopy,
-    uncovered,
-    [...pii.values()].flat(),
+    config,
+    forPlaces: asCopy,
+    ids,
     subject,
+    byTable: pii,
+    uncovered: uncovered.filter((u) => u.reason !== 'other_schema'),
+    elsewhere: uncovered.filter((u) => u.reason === 'other_schema'),
     answers,
-    new Map(
+    forCopy: true,
+    own,
+    known: new Map(
       [...catalog.tables.keys()].flatMap((t) =>
         own.has(t) || personKeys(catalog, person, t).length > 0
           ? [[t, new Set([...(own.get(t) ?? []), ...(unowned.get(t) ?? [])])]]
           : [],
       ),
     ),
-    await guessedColumns(client, catalog, config, ids, own, subject, pii),
-  );
-  plan.uncovered.push(...places.open);
+  });
+  plan.uncovered.push(...places.open, ...elsewhere);
+  plan.looked = looked;
+  plan.shopWide = guesses.shared;
   plan.notFound = places.notFound;
   plan.judged = places.judged;
   for (const place of places.hers)
@@ -274,7 +293,71 @@ export async function planCopy(
         t,
         [...l].filter((r) => own.get(t)?.has(r) !== true),
       );
+
+  // --- rows in which she is only named, and nobody else: whose else should they be?
+  const onlyNamed: Rows = new Map();
+  for (const table of catalog.tables.keys()) {
+    if (table === person || config.tables[table]?.exclude === true) continue;
+    const keys = personKeys(catalog, person, table);
+    const isHer = (fk: ForeignKeyInfo): string =>
+      pointsAt(schema, fk, `${q(config.subject.key)} = $1`);
+    for (const fk of keys.filter((k) => !isOwner(catalog, config, k))) {
+      // Another column that only says who did something makes it nobody's either.
+      const nobody = keys
+        .filter((k) => k !== fk && isOwner(catalog, config, k))
+        .map(
+          (k) =>
+            `(${k.columns.map((c) => `${q(c)} IS NULL`).join(' OR ')} OR coalesce(${isHer(k)}, false))`,
+        );
+      const rowsHere = await ids.select(
+        client,
+        table,
+        [isHer(fk), ...nobody].join(' AND '),
+        subject,
+      );
+      const these = [...rowsHere].filter(
+        (r) =>
+          own.get(table)?.has(r) !== true &&
+          his.get(table)?.has(r) !== true &&
+          unowned.get(table)?.has(r) !== true &&
+          extra.get(table)?.has(r) !== true &&
+          onlyNamed.get(table)?.has(r) !== true,
+      );
+      if (these.length === 0) continue;
+      const column = keyName(fk);
+      const answer = said(table, column);
+      if (answer === 'keep') {
+        for (const [t, l] of await andBelow(
+          client,
+          catalog,
+          ids,
+          undefined,
+          new Map([[table, new Set(these)]]),
+          nobodyElse,
+        ))
+          add(
+            extra,
+            t,
+            [...l].filter((r) => own.get(t)?.has(r) !== true),
+          );
+        continue;
+      }
+      add(onlyNamed, table, these);
+      const found = { table, columns: [...fk.columns], rows: these.length };
+      if (answer === 'leave_out') plan.judged.push(found);
+      else plan.uncovered.push({ ...found, reason: 'only_named' });
+    }
+  }
   plan.extra = extra;
+
+  // --- rows that hang on rows of the copy through a column nobody declared as a key
+  const inside = without(own);
+  for (const [t, l] of extra) add(inside, t, l);
+  const known = new Map([...own].map(([t, l]) => [t, new Set(l)]));
+  for (const [t, l] of unowned) add(known, t, l);
+  const hanging = await hangingRows(client, catalog, config, ids, inside, known, nobodyElse);
+  plan.uncovered.push(...hanging.open);
+  plan.judged = [...plan.judged, ...hanging.kept];
 
   // --- rows of somebody else, and rows that a shared value gives to several people
   const every = buildScopes(catalog, config, { stopAtRetained: false });
@@ -293,7 +376,12 @@ export async function planCopy(
     const others = new Set(his.get(table));
     if (direct.length > 0)
       for (const r of outside(await ids.select(client, table, direct.join(' OR '), subject)))
-        if (!shared.includes(r) && extra.get(table)?.has(r) !== true) others.add(r);
+        if (
+          !shared.includes(r) &&
+          extra.get(table)?.has(r) !== true &&
+          onlyNamed.get(table)?.has(r) !== true
+        )
+          others.add(r);
     if (others.size > 0)
       plan.uncovered.push({ table, reason: 'shared_rows', rows: others.size, settled: true });
   }

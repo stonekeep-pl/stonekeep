@@ -336,7 +336,7 @@ describe('advice after a partial failure', () => {
     const report = await run({ postErasure: [consentLedgerStep(ledger)] });
     expect(await exists()).toBe(true);
     expect(report.stopped?.reason).toBe('rows_stayed');
-    expect(report.stopped?.messagePl).toContain('Wszystko wycofano');
+    expect(report.stopped?.messagePl).toContain('Zmiany w tej bazie wycofano');
     expect(codeOf(report.hints)).toBe('');
     expect(ledger.status('1')).toMatchObject({ erased: false });
 

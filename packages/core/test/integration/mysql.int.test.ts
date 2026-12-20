@@ -136,7 +136,11 @@ describe('without a server', () => {
         Reflect.set(this, 'session', { changed: 6 });
         const client = { query: () => Promise.resolve({ rows: answers.shift() ?? [] }) };
         return this.watch(client as never).then((compare) =>
-          compare({ schema: 's', done: new Map(), effects: new Map() }, () => false, false),
+          compare(
+            { schema: 's', done: new Map(), effects: new Map(), relations: new Map() },
+            () => false,
+            () => Promise.resolve(false),
+          ),
         );
       }
     }
@@ -1234,13 +1238,17 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       try {
         const places = [{ table: 'daleko', column: 'email', answer: 'hers' as const }];
         const dry = await look(p);
-        expect(dry.uncovered).toContainEqual({ table: 'daleko', reason: 'other_server' });
+        expect(dry.uncovered).toContainEqual(
+          expect.objectContaining({ table: 'daleko', reason: 'not_searched', why: 'foreign' }),
+        );
         const done = await engine(p.url)
           .delete('1', 'delete', { dryRun: false, places })
           .catch((e: unknown) => e as Error);
         // Done without it, or refused: in no case is it touched.
         if (!(done instanceof Error))
-          expect(done.uncovered).toContainEqual({ table: 'daleko', reason: 'other_server' });
+          expect(done.uncovered).toContainEqual(
+            expect.objectContaining({ table: 'daleko', reason: 'not_searched', why: 'foreign' }),
+          );
         const copy = await engine(p.url).export('1', { dryRun: true });
         if (!(done instanceof Error)) expect(copy).toBeDefined();
       } catch (e) {
@@ -1279,8 +1287,8 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       const p = await shop();
       for (const { notes } of [await look(p), await engine(p.url).export('1', { dryRun: true })]) {
         const names = (notes ?? []).find((n) => n.kind === 'databases')?.name?.split(', ') ?? [];
-        // MariaDB gives everybody a database called test, and then it belongs into the sentence.
-        expect(names.filter((n) => n !== 'test')).toEqual([p.name]);
+        // The empty database test, which MariaDB shows to everybody, says nothing.
+        expect(names).toEqual([p.name]);
         expect(names).not.toContain(unseen.name);
       }
     });
@@ -1296,6 +1304,8 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       await run(server.admin, 'SET GLOBAL slow_query_log = 1');
       await run(server.admin, `GRANT EVENT ON "${p.name.replaceAll('_', '\\_')}".* TO ${p.login}`);
       const { notes } = await look(p);
+      const [bin] = await run<{ v: number }>(server.admin, 'SELECT @@GLOBAL.log_bin AS v');
+      expect((notes ?? []).some((n) => n.kind === 'binary_log')).toBe(Number(bin?.v) === 1);
       expect(notes).toContainEqual({ kind: 'event', name: 'co_noc' });
       expect(notes).toContainEqual({ kind: 'slow_log' });
       for (const s of back.splice(0)) await run(server.admin, s);

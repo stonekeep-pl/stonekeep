@@ -1,0 +1,9 @@
+{
+  "flows": {
+    "targets": {
+      "NEWSLETTER_URL": { "name": "newsletter-imprezy", "kind": "external_service" },
+      "PRINTER_URL": { "name": "drukarka-identyfikatorow", "kind": "own_service" },
+      "WAITLIST_URL": { "name": "lista-oczekujacych", "kind": "external_service" }
+    }
+  }
+}

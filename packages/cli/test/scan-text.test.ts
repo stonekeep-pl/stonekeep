@@ -65,6 +65,51 @@ describe('scan', () => {
     expect(out).toContain('To nie dowód');
   });
 
+  it('puts many questions about one table together, with one decision for them', async () => {
+    writeFileSync(
+      join(dir, 'db/b.sql'),
+      'CREATE TABLE wizyty (id int, pacjent_id int, zmienna_qx text, uwagi text, kolor_qz text, updated_at timestamp);\n',
+    );
+    const { out } = await run('scan', '--lang', 'pl');
+    expect(out).toMatch(/ {2}wizyty {2}db\/b\.sql:1 {2}3 pola do sprawdzenia:/);
+    // a free text is offered as personal data; only names that nobody knows may be ignored, with a reason
+    const offered = [...out.matchAll(/"(wizyty\.[^"]+)": (\{ .+ \})$/gm)].map((m) => [m[1], m[2]]);
+    expect(offered).toEqual([
+      ['wizyty.uwagi', '{ "category": "other" }'],
+      ['wizyty.{kolor_qz,zmienna_qx}', '{ "ignore": true, "note": "powód: " }'],
+    ]);
+
+    // what the screen shows can be pasted, and it settles these columns and no other
+    const pasted = offered.map(([name, what]) => `"${name}": ${what}`).join(', ');
+    writeFileSync(join(dir, 'stonekeep.config.json'), `{ "overrides": { ${pasted} } }`);
+    expect((await run('scan', '--lang', 'pl')).out).not.toMatch(/kolor_qz|zmienna_qx/);
+    writeFileSync(
+      join(dir, 'db/b.sql'),
+      'CREATE TABLE wizyty (id int, pacjent_id int, zmienna_qx text, uwagi text, kolor_qz text, nowa_qy text);\n',
+    );
+    expect((await run('scan', '--lang', 'pl')).out).toContain('wizyty.nowa_qy');
+  });
+
+  it('names a table nobody has assessed, with the line that settles it', async () => {
+    writeFileSync(
+      join(dir, 'db/b.sql'),
+      'CREATE TABLE czujniki (id int, odczyt_qx text, prog_qy int);\n',
+    );
+    const { out } = await run('scan', '--lang', 'pl');
+    expect(out).toContain('Tabele nieocenione: 1.');
+    const line = '"czujniki.{odczyt_qx,prog_qy}": { "ignore": true, "note": "powód: " }';
+    expect(out).toContain(line);
+    const check = await run('check', '--lang', 'pl');
+    expect(check.out).toContain('Tabele nieocenione: 1.');
+    const json = JSON.parse((await run('check', '--format', 'json')).out) as {
+      decisionsLeft: number;
+    };
+    // klienci with its questions, and czujniki
+    expect(json.decisionsLeft).toBe(2);
+    writeFileSync(join(dir, 'stonekeep.config.json'), `{"overrides":{${line}}}`);
+    expect((await run('scan', '--lang', 'pl')).out).not.toContain('czujniki');
+  });
+
   it('says the same in English by default', async () => {
     const { out } = await run('scan');
     expect(out).toContain('its name says "pesel"');

@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   Masker,
+  applyConfig,
   childrenFirst,
   csvCell,
   defaultStrategy,
   parentsFirst,
   parseConnectorConfig,
+  type Catalog,
   type ColumnInfo,
   type ForeignKeyInfo,
 } from '../src/engine/index.js';
+import { qt } from '../src/engine/sql.js';
 
 const col = (over: Partial<ColumnInfo> = {}): ColumnInfo => ({
   name: 'email',
@@ -44,10 +47,6 @@ describe('connector config (zod-validated YAML)', () => {
   it.each([
     ['unknown keys', `${minimal}typo: 1\n`],
     ['inline connection URLs', `${minimal}connection: { url: "postgres://u:p@h/db" }\n`],
-    [
-      'SQL injection in identifiers',
-      'version: 1\nconnector: postgres\nsubject: { table: "users; drop table x", key: id }\n',
-    ],
     ['retaining the subject table', `${minimal}tables: { users: { retain: { reason: x } } }\n`],
     [
       'bad FK references',
@@ -56,6 +55,30 @@ describe('connector config (zod-validated YAML)', () => {
     ['unknown mask strategies', `${minimal}mask: { columns: { users.email: scramble } }\n`],
   ])('rejects %s', (_, yaml) => {
     expect(() => parseConnectorConfig(yaml)).toThrow(/Invalid connector config/);
+  });
+
+  // PostgreSQL allows such a name in quotes, so only the database can say whether it is one.
+  it('rejects SQL injection in identifiers: a name the database does not have', () => {
+    const raw: Catalog = { schema: 'public', tables: new Map(), foreignKeys: [] };
+    const users = { name: 'users', primaryKey: ['id'], columns: [] };
+    raw.tables.set('users', users);
+    const head = 'version: 1\nconnector: postgres\nsubject: ';
+    for (const [yaml, sentence] of [
+      [
+        `${head}{ table: "users; drop table x", key: id }\n`,
+        'table "users; drop table x" not found in schema "public"',
+      ],
+      [
+        `${head}{ table: users, key: "id; drop table x" }\n`,
+        'column "users.id; drop table x" not found',
+      ],
+      [
+        `${head}{ table: users, key: id }\ntables: { "x\\"; drop table x; --": { exclude: true } }\n`,
+        'table "x"; drop table x; --" not found in schema "public"',
+      ],
+    ] as const)
+      expect(() => applyConfig(raw, parseConnectorConfig(yaml).config)).toThrow(sentence);
+    expect(qt('public', 'x"; drop table x; --')).toBe('"public"."x""; drop table x; --"');
   });
 
   it.each([

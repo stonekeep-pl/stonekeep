@@ -17,3 +17,42 @@ export type {
 } from './types.js';
 export { flowMessage, renderFlowsMarkdown } from './render.js';
 export { flowsToSarif, type FlowSarifLog } from './sarif.js';
+export {
+  PATHS_TIME_BUDGET_MS,
+  analysePaths,
+  isIncomplete,
+  projectScope,
+  type AnalysePathsOptions,
+} from './paths/analyse.js';
+export { openBase, type BaseVersion } from './paths/base.js';
+export { comparePaths } from './paths/compare.js';
+export {
+  DECISIONS_FILENAME,
+  applyDecisions,
+  decide,
+  openFindings,
+  parseDecisions,
+  pathTitle,
+  type PathDecision,
+  type PathDecisions,
+} from './paths/decisions.js';
+export { prepareFix, type PathFix } from './paths/repair.js';
+export { pathMessage, renderPath, renderPaths, renderPathsForClient } from './paths/render.js';
+export { pathsToSarif, type PathSarifLog } from './paths/sarif.js';
+export { PATH_LIMITS } from './paths/report.js';
+export type {
+  CoverageItem,
+  FieldBasis,
+  PathCertainty,
+  PathComparison,
+  PathCoverage,
+  PathFinding,
+  PathLimit,
+  PathLocation,
+  PathRecipient,
+  PathReport,
+  PathSinkKind,
+  RecipientKind,
+  StepKind,
+  TransformKind,
+} from './paths/report.js';

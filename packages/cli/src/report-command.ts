@@ -168,6 +168,7 @@ function createChange(flags: ReportFlags, io: Io): number {
     unsure: {
       toCheck: checked.toCheck.map((f) => ({ ...f, why: say.why[f.why] })),
       notRead: checked.notChecked.map((n) => ({ ...n, what: say.what(n) })),
+      notAssessed: checked.notAssessed.length,
     },
     decidedOn: decisionDates(io.cwd),
   });

@@ -12,11 +12,13 @@
  * and the day is over. Renewing it is possible in a pull request that changes nothing else.
  */
 import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
+import { fieldFinder } from '../identity.js';
+import { fieldsNamed, withNamesOf } from '../map-diff.js';
 import { compareStrings } from '../text.js';
 import type { DataMapField, Location } from '../types.js';
 import { fileSubject } from './policy-file.js';
 import type { NetworkCall } from './network.js';
-import type { UnreadFile } from './unread.js';
+import { unreadGaps, type UnreadFile } from './unread.js';
 import { merge, recipientKey, transferId, unmerge, weakest } from './transfers.js';
 import {
   DECISIONS,
@@ -55,7 +57,7 @@ export interface LoadedChangePolicy {
 
 export interface ReviewChangesInput {
   scope: Scope;
-  comparedWith: { label: string; commit?: string | undefined };
+  comparedWith: ChangeReview['comparedWith'];
   base: ChangeSide;
   head: ChangeSide;
   /** Result of the older review of map and `stonekeep.policy.yaml`. Its blocking rules stay in force. */
@@ -67,6 +69,8 @@ export interface ReviewChangesInput {
   /** Rules after the merge of this change. */
   proposed?: LoadedChangePolicy | undefined;
   unchecked?: readonly Unchecked[] | undefined;
+  /** Ids of new columns that are only stated with the record of a person. */
+  record?: readonly string[] | undefined;
   /** Files of this change that nothing has read. */
   unread?: readonly UnreadFile[] | undefined;
   /** New or changed calls to the network that the settings do not describe. */
@@ -96,27 +100,51 @@ const EXPLAINED: ReadonlySet<ChangeKind> = new Set([
 export const CHANGE_REVIEW_POLICY_FILE = 'stonekeep.change-policy.yaml';
 
 export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
-  const { base, head, accepted, proposed, today } = input;
+  const { head, accepted, proposed, today } = input;
+  // The base may be from before the names had a schema. One name for one field, in all of it.
+  const named = fieldsNamed(head.snapshot, input.base.snapshot);
+  const base: ChangeSide = named
+    ? {
+        ...input.base,
+        snapshot: withNamesOf(head.snapshot, input.base.snapshot),
+        transfers: merge(
+          unmerge(input.base.transfers).flatMap((t) => {
+            const [f, ...more] = named(t.fieldId);
+            return more.length > 0 ? [] : [{ ...t, fieldId: f?.id ?? t.fieldId }];
+          }),
+        ),
+      }
+    : input.base;
   const ai = new Set(
     [accepted, proposed].flatMap((p) => p?.policy.aiRecipients ?? []).map(recipientKey),
   );
   const isAi = (t: Transfer): boolean => t.ai === true || ai.has(recipientKey(t.recipient));
   const fieldsBefore = byId(base.snapshot.map.fields);
   const fieldsNow = byId(head.snapshot.map.fields);
-  const categoriesOf = (id: string): string[] | undefined =>
+  /** `users.*` from the code names no schema: the fields of every table with that name. */
+  const membersOf = (id: string): DataMapField[] | undefined =>
     id.endsWith('.*')
-      ? [
-          ...new Set(
-            [...fieldsNow.values()]
-              .filter((f) => f.id.startsWith(id.slice(0, -1)))
-              .map((f) => f.category),
-          ),
-        ]
+      ? [...fieldsNow.values()].filter(
+          (f) => f.entity === id.slice(0, -2) || f.id.startsWith(id.slice(0, -1)),
+        )
       : undefined;
+  const find = fieldFinder([
+    ...fieldsNow.values(),
+    ...(head.snapshot.hidden ?? []).map((h) => h.field),
+    ...(input.unmapped ?? []),
+    ...fieldsBefore.values(),
+  ]);
+  const meantBy = (name: string): string[] => find(name).map((f) => f.id);
 
   const judge = (raw: Raw): ChangeItem => {
-    const categories = raw.categories ?? categoriesOf(raw.fieldId);
-    const subject: Subject = { ...raw, ...(categories && { categories }) };
+    const members = membersOf(raw.fieldId);
+    const categories = raw.categories ?? (members && [...new Set(members.map((f) => f.category))]);
+    const subject: Subject = {
+      ...raw,
+      ...(categories && { categories }),
+      members: members?.map((f) => f.id),
+      meantBy,
+    };
     const one = (policy: ChangePolicy | undefined): Verdict => {
       if (raw.fixed !== undefined) return { decision: raw.fixed, because: raw.kind };
       const v = verdictOf(subject, policy, today);
@@ -513,7 +541,20 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     if (broken) problems.push(item);
   }
 
-  const gaps = [...(input.gaps ?? [])];
+  // An exception of the client settles one named file, when the rules of both versions have it.
+  const excused = new Set(
+    items
+      .filter((i) =>
+        [i.accepted, i.proposed].every(
+          (v) => v.because === 'unread-file' && v.exception?.state === 'valid',
+        ),
+      )
+      .map((i) => i.fieldId),
+  );
+  const gaps = [
+    ...(input.gaps ?? []),
+    ...unreadGaps((input.unread ?? []).filter((u) => u.meant && !excused.has(fileSubject(u.file)))),
+  ];
   const sorted = unique(items).sort(
     (a, b) =>
       DECISIONS.indexOf(b.decision) - DECISIONS.indexOf(a.decision) ||
@@ -522,6 +563,15 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   );
   const decision = sorted.reduce<Decision>((d, i) => stricter(d, i.decision), 'show');
   const notes = [...(input.notes ?? [])];
+  for (const name of new Set(
+    [accepted, proposed].flatMap((p) => p?.policy.exceptions ?? []).map((e) => e.field),
+  )) {
+    const ids = meantBy(name);
+    if (ids.length > 1)
+      notes.push(
+        `Wyjątek „${name}” pasuje do kilku pól: ${ids.join(', ')}. Nie działa dla żadnego z nich, dopóki nie wpiszesz pełnej nazwy.`,
+      );
+  }
   if (
     accepted &&
     proposed &&
@@ -548,6 +598,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       questions: unique(questions.map(judge)),
     },
     unchecked: [...(input.unchecked ?? [])],
+    ...(input.record?.length && { record: [...input.record] }),
     unread: [...(input.unread ?? [])],
     policy: {
       accepted: accepted?.ref ?? null,

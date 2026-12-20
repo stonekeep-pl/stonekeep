@@ -8,9 +8,17 @@
  */
 import { check } from './check.js';
 import { loadConfig } from './config.js';
-import { createDataMap, readDataMap, serializeDataMap } from './datamap.js';
-import { collectSchemaFields, fieldId, scan } from './scanner.js';
-import type { DataMapField, FieldToCheck, NotChecked, Reason } from './types.js';
+import { createDataMap, readDataMap, serializeDataMap, settledTypes } from './datamap.js';
+import { ambiguousText } from './identity.js';
+import { scan } from './scanner.js';
+import type {
+  DataMapField,
+  FieldToCheck,
+  NotChecked,
+  PassedOver,
+  Reason,
+  TableToAssess,
+} from './types.js';
 
 export { DEFAULT_EXCLUDED_DIRS } from './files.js';
 export { MAX_FILE_BYTES } from './scanner.js';
@@ -27,6 +35,10 @@ export interface Analysis {
   reasons: Record<string, Reason>;
   /** Fields nobody can judge by their name: a person has to look. */
   toCheck: FieldToCheck[];
+  /** Tables in which nothing speaks of people and nobody has said so. */
+  notAssessed: TableToAssess[];
+  /** Tables and columns passed over by their structure. */
+  passedOver: PassedOver[];
   /** Places that were seen and not read. */
   notChecked: NotChecked[];
   /** All the other fields. The scan asks nothing about them, which does not make them harmless. */
@@ -37,6 +49,7 @@ export interface Analysis {
   nothingRead: boolean;
   /** Schema files that could not be read (English, as the CLI prints them). */
   incomplete: string[];
+  /** English, as the CLI prints them, except the ones about an unclear old name: those are Polish. */
   warnings: string[];
   /** Compared with the `stonekeep-datamap.json` among the files. Missing: there was none. */
   changes?: {
@@ -63,16 +76,16 @@ export function analyse(
   return {
     fields: result.fields,
     reasons: result.reasons,
-    toCheck: result.toCheck,
+    toCheck: (compared ?? result).toCheck,
+    notAssessed: result.notAssessed,
+    passedOver: result.passedOver,
     notChecked: result.notChecked,
-    others: [
-      ...new Set(collectSchemaFields(config).fields.map((f) => fieldId(f.entity, f.field))),
-    ].filter((id) => !known.has(id)),
+    others: [...new Set(result.identities.map((f) => f.id))].filter((id) => !known.has(id)),
     filesScanned: result.filesScanned,
     schemaFieldCount: result.schemaFieldCount,
     nothingRead: result.schemaFieldCount === 0,
     incomplete: result.incomplete,
-    warnings: result.warnings,
+    warnings: [...result.warnings, ...(compared ?? result).ambiguous.map(ambiguousText)],
     ...(compared
       ? {
           changes: {
@@ -86,6 +99,6 @@ export function analyse(
           },
         }
       : {}),
-    dataMap: serializeDataMap(createDataMap(result.fields)),
+    dataMap: serializeDataMap(createDataMap(result.fields, config, settledTypes(result.settled))),
   };
 }

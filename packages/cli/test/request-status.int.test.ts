@@ -31,7 +31,7 @@ retentionApprovals:
   - connector: postgres
     resource: invoices
     reference: "ROPA: faktury"
-    approvedBy: IOD
+    approvedBy: właściciel sklepu
     approvedOn: "2020-01-01"
 `;
 const P24 = `

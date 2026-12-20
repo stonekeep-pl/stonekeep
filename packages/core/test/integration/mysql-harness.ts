@@ -13,7 +13,9 @@
  */
 import mysql from 'mysql2/promise';
 import { getCurrentTest } from 'vitest/suite';
-import { TESTED_SERVERS, type TestedServer } from '../../src/engine/mysql.js';
+import { applyConfig, type Catalog } from '../../src/engine/catalog.js';
+import type { ConnectorConfig } from '../../src/engine/config.js';
+import { MysqlConnector, TESTED_SERVERS, type TestedServer } from '../../src/engine/mysql.js';
 import type { PgHarness } from './harness.js';
 
 /**
@@ -40,7 +42,8 @@ if (process.env.STONEKEEP_TEST_REQUIRE_MYSQL === '1' && SERVERS.length < 2)
   throw new Error('STONEKEEP_TEST_MYSQL_URL and STONEKEEP_TEST_MARIADB_URL are required');
 
 /** The same session settings as an ordinary shop, but with quotes as in the other suites. */
-const MODE = "SET SESSION sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES,STRICT_TRANS_TABLES'";
+const MODE =
+  "SET SESSION sql_mode = 'ANSI_QUOTES,PIPES_AS_CONCAT,NO_BACKSLASH_ESCAPES,STRICT_TRANS_TABLES'";
 
 /** Sessions a failed test left open hold locks that the clean-up would wait for. */
 const sessions = new Set<mysql.Connection>();
@@ -196,12 +199,30 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
     'partitions are declared otherwise: see "a partitioned table" in mysql.int.test.ts',
   ],
   [/DROP CONSTRAINT|ALTER (?:COLUMN )?\w+ SET NOT NULL/i, 'another way to change a table'],
+  [
+    /pg_available_extensions|current_setting/i,
+    'extensions of PostgreSQL: the ways out of these servers are in mysql-triggers.int.test.ts',
+  ],
+  [/\btext\[\]/i, 'no arrays here: JSON, which stands for them, is searched like any text'],
+  [/CREATE PUBLICATION/i, 'replicas follow the binary log here, and no table says so'],
+  [/\btsvector\b/i, 'no such type: columns of files are in mysql-search.int.test.ts'],
 ];
 function onlyPostgres(text: string): void {
   const reason = ONLY_POSTGRES.find(([pattern]) => pattern.test(text))?.[1];
   if (reason === undefined) return;
   getCurrentTest()?.context.skip(reason);
   throw new Error(reason); // outside of a test there is nothing to skip
+}
+
+export function mysqlCatalog(url: string, config: ConnectorConfig): Promise<Catalog> {
+  class Reader extends MysqlConnector {
+    read(): Promise<Catalog> {
+      return this.withClient('discover', {} as never, async (client) =>
+        applyConfig(await this.introspect(client), this.config),
+      );
+    }
+  }
+  return new Reader({ config, url, pii: { datamap: undefined } as never }).read();
 }
 
 export async function dropTables(url: string): Promise<void> {
@@ -243,6 +264,8 @@ const TYPES: readonly [RegExp, string][] = [
   [/\buuid\b(?!\()/gi, 'char(36)'],
   [/\binet\b/gi, 'varchar(45)'],
   [/\bbytea\b/gi, 'blob'],
+  // Without places it would round to whole numbers here.
+  [/\bnumeric\b(?!\s*\()/gi, 'decimal(20,2)'],
 ];
 
 let named = 0;
@@ -276,7 +299,7 @@ export function translate(text: string): string {
             // A key needs a length, and an index of utf8mb4 may be 3072 bytes long.
             if (
               /\b(?:REFERENCES|PRIMARY|UNIQUE|DEFAULT)\b/i.test(column) ||
-              /mail|_id\b/i.test(column)
+              /mail|_id\b|^city\b/i.test(column)
             )
               column = column.replace(/\btext\b/i, 'varchar(190)');
             // MariaDB knows no name for a CHECK behind a column.
@@ -311,6 +334,9 @@ export function translate(text: string): string {
             : `${String(head)}ADD COLUMN ${String(column)} ${` ${String(rest)}`.replace(LINK, '').trim()}, ADD FOREIGN KEY (${String(column)}) REFERENCES ${link[1] ?? ''} ${link[2] ?? '(id)'}${link[3] ?? ''}`;
         },
       )
+      .replace(/\bcurrent_database\(\)/gi, 'DATABASE()')
+      .replace(/(ADD COLUMN \w+ )money\b/gi, '$1decimal(20,2)')
+      .replace(/(ADD COLUMN \w+ )text( UNIQUE)/gi, '$1varchar(190)$2')
       .replace(/'(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)Z'/g, "'$1 $2'")
       .replace(/('(?:[^']|'')*')::\w+/g, '$1')
       .replace(/::(?:text|int|bigint)\b/g, '')

@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "VIDEO_URL": { "name": "wideo", "kind": "external_service" } } } }

@@ -788,10 +788,12 @@ function createNames(input: ReportInput, resources: readonly ConnectorCoverage[]
     system,
     resource: (connector, id) => ({ ...resource(connector, id), system: system(connector) }),
     field(fieldId) {
-      // `<entity>.<field>`, where both parts may hold dots. A known table decides first.
-      const entity = [...tables]
-        .filter((t) => fieldId.startsWith(`${t}.`))
-        .sort((a, b) => b.length - a.length)[0];
+      // `<entity>.<field>`, where both parts may hold dots, perhaps with a schema or a data
+      // source in front. A known table decides first.
+      const longest = [...tables].sort((a, b) => b.length - a.length);
+      const entity =
+        longest.find((t) => fieldId.startsWith(`${t}.`)) ??
+        longest.find((t) => fieldId.includes(`.${t}.`) || fieldId.includes(`/${t}.`));
       return table(entity ?? fieldId.split('.')[0] ?? fieldId);
     },
     recipient(name) {

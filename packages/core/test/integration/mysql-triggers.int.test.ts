@@ -6,7 +6,7 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   MysqlConnector,
   loadEngineContext,
@@ -14,11 +14,14 @@ import {
   type DeleteOptions,
   type DeleteResult,
 } from '../../src/engine/index.js';
+import { MysqlSession } from '../../src/engine/mysql.js';
 import { CALCULATE, effectsOf } from '../../src/engine/mysql-triggers.js';
 import { CONNECTOR_YAML } from './harness.js';
 import { mysqlHarness, open, run, SERVERS, type Place } from './mysql-harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
+const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
+  ?.value as MysqlSession['query'];
 const dir = mkdtempSync(join(tmpdir(), 'sk-mysql-triggers-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -118,6 +121,8 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       await expect(go(p, approve('trigger-function:inna'))).rejects.toMatchObject({
         reason: 'scope_refused',
       });
+      // Its text is hidden, so it has to be older than the seconds in which a change could go unnoticed.
+      await new Promise((ok) => setTimeout(ok, 3100));
       const r = await go(p, approve('trigger-function:zapisz'));
       expect(r.steps.at(-1)).toMatchObject({ table: 'klienci', rows: 1 });
       expect(await left(p, 'slad')).toBe(1);
@@ -191,6 +196,60 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       ]);
     },
   );
+
+  it('an accepted function whose text is hidden has to be older than one second', async () => {
+    const p = await shop(
+      'CREATE FUNCTION licz (x int) RETURNS int DETERMINISTIC RETURN x + 1',
+      ON_HER('SET @x = licz(OLD.id)'),
+    );
+    await mayCall(p);
+    const yaml = approve('trigger-function:licz');
+    const why = async (): Promise<unknown[]> =>
+      ((await engine(p, yaml).delete('1', 'delete')).refusals ?? []).map((f) => [f.cause, f.why]);
+    // The server answers the same question about the last hour, so nothing depends on how fast this computer is.
+    let asked = 0;
+    const replace = vi.spyOn(MysqlSession.prototype, 'query').mockImplementation(async function (
+      this: MysqlSession,
+      ...args
+    ) {
+      const [text, ...rest] = args;
+      if (typeof text !== 'string' || !text.includes('LAST_ALTERED > NOW()'))
+        return plain.apply(this, args);
+      asked += 1;
+      return plain.call(this, text.replace('INTERVAL 2 SECOND', 'INTERVAL 1 HOUR'), ...rest);
+    });
+    try {
+      expect(await why()).toEqual([['not_supported', 'just_changed']]);
+      await expect(go(p, yaml)).rejects.toMatchObject({ reason: 'scope_refused' });
+    } finally {
+      replace.mockRestore();
+    }
+    expect([asked > 1, await left(p, 'klienci')]).toEqual([true, 2]);
+    await new Promise((ok) => setTimeout(ok, 3100));
+    expect(await why()).toEqual([]);
+  });
+
+  it('a view whose text is hidden cannot be accepted, because nobody would notice a change', async () => {
+    const p = await shop(
+      WRITER('zapisz'),
+      "CREATE VIEW podstep AS SELECT zapisz('anna@example.test') AS v",
+      ON_HER('SET @x = (SELECT v FROM podstep LIMIT 1)'),
+    );
+    await run(
+      server.admin,
+      `REVOKE SHOW VIEW ON "${p.name.replaceAll('_', '\\_')}".* FROM ${p.login}`,
+    );
+    await expect(go(p, approve('trigger-function:podstep'))).rejects.toMatchObject({
+      reason: 'scope_refused',
+    });
+    expect([await left(p, 'klienci'), await left(p, 'slad')]).toEqual([2, 0]);
+  });
+
+  it('a table a trigger writes into can be accepted with its database in front', async () => {
+    const p = await shop(ON_HER('INSERT INTO audyt (kto) VALUES (OLD.id)'));
+    const r = await go(p, approve(`trigger-table:${p.name}.audyt`));
+    expect(r.sideEffects).toContainEqual({ table: 'audyt', cause: 'trigger_table', rows: 1 });
+  });
 
   it('a function that was changed between the plan and the run is another plan', async () => {
     const p = await shop(

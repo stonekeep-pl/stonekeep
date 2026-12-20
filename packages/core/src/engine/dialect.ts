@@ -4,11 +4,12 @@
  * `sql` is one of PostgreSQL.
  */
 import type pg from 'pg';
+import type { PlaceRow } from './account.js';
 import type { Catalog, ColumnInfo, ForeignKeyInfo } from './catalog.js';
 import type { FarKey } from './links.js';
 import type { Hers } from './own-values.js';
 import type { Guard } from './settle.js';
-import { q, qList, qTuple } from './sql.js';
+import { asText, q, qList, qTuple } from './sql.js';
 
 /** How the rows of one table are told apart. */
 export interface Identity {
@@ -20,6 +21,10 @@ export interface Identity {
 
 export interface Dialect {
   text: (value: string) => string;
+  /** Text for patterns, for functions on text and for DISTINCT: letter by letter, whatever the column does. */
+  asText: (value: string) => string;
+  /** Several columns as one thing inside `count(DISTINCT …)`. */
+  together: (columns: readonly string[]) => string;
   trim: (value: string) => string;
   /** The last nine digits. */
   phone: (value: string) => string;
@@ -30,8 +35,8 @@ export interface Dialect {
   same: (a: string, b: string) => string;
   /** Without the signs people put between digits, in small letters. */
   bareNumber: (value: string) => string;
-  /** Is one of her values in this text, read in small letters? Adds to `params`. */
-  matches: (value: string, hers: Hers, params: unknown[]) => string;
+  /** Is one of her values in this column, read as text in small letters? Adds to `params`. */
+  matches: (column: string, hers: Hers, params: unknown[]) => string;
   /** Does this key lead anywhere? Shops on MySQL write 0 for "nobody", because they have no NULL there. */
   given: (column: string) => string;
   nobody: (column: string) => string;
@@ -61,6 +66,10 @@ export interface Dialect {
 export interface OtherServer {
   introspect: (client: pg.Client, schema: string) => Promise<Catalog>;
   farKeys: (client: pg.Client) => Promise<FarKey[]>;
+  /** Columns that are unique by themselves, as pairs of table and column. */
+  unique: (client: pg.Client, schema: string) => Promise<{ t: string; c: string }[]>;
+  /** Every column of every table and view this login sees: for the list of all places. */
+  places: (client: pg.Client) => Promise<PlaceRow[]>;
   /** The queries of `work` with `limit` ms each, then `usual` again. Undefined: the time was over. */
   withinTime: <T>(
     client: pg.Client,
@@ -71,6 +80,12 @@ export interface OtherServer {
   identities: (client: pg.Client, catalog: Catalog) => Promise<ReadonlyMap<string, Identity>>;
   /** CHECK constraints and unique indexes a new value has to pass. */
   guards: (client: pg.Client, schema: string) => Promise<Guard[]>;
+  /** Digest of one value, also of bytes. */
+  print: (column: string) => string;
+  /** One number for all these digests together, whatever the order of the rows. */
+  sumOf: (digest: string) => string;
+  /** Nobody else may write into rows that are compared: there is no telling whose change it was. */
+  locks: { change: string; keep: string };
   /** Does no new value of a unique index meet another one? `rows`: condition for the changed rows. */
   noClash: (from: string, rows: string, keys: readonly string[], select: string) => string;
   /** A new value with the collation of its column, as it will have there. */
@@ -82,6 +97,8 @@ export interface OtherServer {
 
 const postgres: Dialect = {
   text: (v) => `${v}::text`,
+  asText,
+  together: (columns) => `(${columns.join(', ')})`,
   trim: (v) => `btrim(${v})`,
   phone: (v) => `right(regexp_replace(${v}, '\\D', '', 'g'), 9)`,
   onlyDigits: (v) => `${v} ~ '^[0-9]+$'`,
@@ -89,15 +106,15 @@ const postgres: Dialect = {
   differs: (a, b) => `${a} IS DISTINCT FROM ${b}`,
   same: (a, b) => `${a} = ${b}`,
   bareNumber: (v) => `lower(regexp_replace(${v}, '[ .()/-]', '', 'g'))`,
-  matches: (v, { pattern }, params) => `lower(${v}) ~ $${params.push(pattern)}::text`,
+  matches: (c, { pattern }, params) => `lower(${asText(c)}) ~ $${params.push(pattern)}::text`,
   given: (column) => `${column} IS NOT NULL`,
   nobody: (column) => `${column} IS NULL`,
   someone: (text) => `${text} <> ''`,
   noOne: (text) => `coalesce(${text}, '') = ''`,
-  written: (v) => `lower(regexp_replace(btrim(${v}::text), '\\s+', ' ', 'g'))`,
+  written: (v) => `lower(regexp_replace(btrim(${asText(v)}), '\\s+', ' ', 'g'))`,
   both: (a, b) => `(${a}::text || ' ' || ${b}::text)`,
   some: (condition) => `bool_or(${condition})`,
-  notOnlyDigits: (v) => `${v}::text !~ '^\\s*[0-9]*\\s*$'`,
+  notOnlyDigits: (v) => `${asText(v)} !~ '^\\s*[0-9]*\\s*$'`,
   yesNo: (condition) => `(${condition})::text`,
   countIf: (condition) => `count(*) FILTER (WHERE ${condition})::text`,
   every: (condition) => `bool_and(${condition})`,

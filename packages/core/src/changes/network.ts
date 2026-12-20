@@ -7,6 +7,8 @@
  */
 import { createHash } from 'node:crypto';
 import type ts from 'typescript';
+import { StonekeepError } from '../errors.js';
+import { isComponentFile } from './component.js';
 import type { DataMap } from '../types.js';
 import { flowsConfigSchema, type FlowsConfigInput } from '../flows/config.js';
 import { loadTypeScript, type FileContext, type TypeScript } from '../flows/internal.js';
@@ -65,8 +67,15 @@ export async function changedNetworkCalls(
   now: readonly SourceText[],
   settings: readonly FlowsConfigInput[],
   map: DataMap,
-): Promise<{ calls: NetworkCall[]; unreadable: string[] }> {
-  if (now.length === 0 || settings.length === 0) return { calls: [], unreadable: [] };
+): Promise<{
+  calls: NetworkCall[];
+  /** Files of `now` with syntax errors. */
+  unreadable: string[];
+  /** Nested too deeply for the stack, in either version. */
+  unfinished: { before: string[]; now: string[] };
+}> {
+  const unfinished = { before: [] as string[], now: [] as string[] };
+  if (now.length === 0 || settings.length === 0) return { calls: [], unreadable: [], unfinished };
   const ts = await loadTypeScript();
   const configs = settings.map((s) => flowsConfigSchema.parse(s));
   const read = (source: SourceText): Found[] | undefined => {
@@ -87,13 +96,23 @@ export async function changedNetworkCalls(
     });
     return [...new Map(all.map((c) => [`${c.at} ${c.call.via}`, c])).values()];
   };
+  /** One file must not end the whole comparison. The error is dropped: it could quote the source. */
+  const guarded = (source: SourceText, side: 'before' | 'now'): Found[] | undefined => {
+    try {
+      return read(source);
+    } catch (error) {
+      if (error instanceof StonekeepError) throw error;
+      unfinished[side].push(source.path);
+      return [];
+    }
+  };
   const old = new Map<string, number>();
   for (const source of before)
-    for (const { key } of read(source) ?? []) old.set(key, (old.get(key) ?? 0) + 1);
+    for (const { key } of guarded(source, 'before') ?? []) old.set(key, (old.get(key) ?? 0) + 1);
   const calls: NetworkCall[] = [];
   const unreadable: string[] = [];
   for (const source of now) {
-    const found = read(source);
+    const found = guarded(source, 'now');
     if (found === undefined) {
       unreadable.push(source.path);
       continue;
@@ -104,7 +123,7 @@ export async function changedNetworkCalls(
       else calls.push(call);
     }
   }
-  return { calls, unreadable };
+  return { calls, unreadable, unfinished };
 }
 
 interface Found {
@@ -116,7 +135,10 @@ interface Found {
 /** Undefined for a file with syntax errors: a repaired tree may mislead. */
 function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | undefined {
   const { diagnostics = [] } = ts.transpileModule(text, {
-    fileName: path,
+    // code in a declaration file runs like any other, and the compiler would not even look at it
+    fileName: isComponentFile(path)
+      ? `${path}.ts`
+      : path.replace(/\.d\.((?:[^/]+\.)?[cm]?ts)$/i, '.$1'),
     reportDiagnostics: true,
     compilerOptions: { target: ts.ScriptTarget.Latest, jsx: ts.JsxEmit.Preserve },
   });

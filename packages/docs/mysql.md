@@ -78,7 +78,7 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
   równe, zatrzymują pracę. Wiersze z adresem, który różni się tylko zapisem, są wymienione i zostają.
 - **Długie teksty.** Adresu, telefonu i numerów tej osoby program szuka także w środku dłuższych tekstów, np. w
   `_billing_address_index` WooCommerce. MySQL nie radzi sobie ze wzorcem w bardzo długim tekście, dlatego powyżej
-  2000 znaków liczy się sama wartość: może pojawić się jedno pytanie za dużo, ale nic nie ginie. Gdy zabraknie czasu
+  10 000 znaków liczy się sama wartość: może pojawić się jedno pytanie za dużo, ale nic nie ginie. Gdy zabraknie czasu
   albo serwer przerwie szukanie, tabela jest na liście jako nieprzeszukana.
 - **Zmiana tabel w trakcie.** Jeśli ktoś zmieni strukturę tabel podczas pracy programu, program się zatrzyma (kod 5)
   i niczego nie zmieni.
@@ -102,11 +102,34 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
   szukanymi wartościami, np. z e-mailem tej osoby. Plan o tym uprzedza. Wyłącz dziennik na czas pracy albo go potem usuń.
 - **Wyzwalacze.** Program czyta ich treść do końca: tabele, widoki i funkcje, do których sięgają. Jeśli czegoś nie
   rozumie albo nie da się tego cofnąć (plik, tabela MyISAM, nieznana funkcja), odmawia i podaje nazwę. Osoba odpowiedzialna
-  może ją zatwierdzić: `trigger-function:<nazwa>`. Funkcję musi przy tym widzieć konto programu (prawo EXECUTE), inaczej
+  może ją zatwierdzić: `trigger-function:<nazwa>`. Funkcję musi przy tym widzieć konto programu (prawo EXECUTE, albo
+  lepiej prawo do jej treści: w MySQL 8 `SHOW_ROUTINE`, w MariaDB `SELECT` na `mysql.proc`), inaczej
   nikt by nie zauważył, że ją później zmieniono. Zapis do zwykłej tabeli InnoDB, np. dziennika zmian, zatwierdza się przez
   `trigger-table:<tabela>`; dotyczy to tylko dopisywania wierszy.
+- **Funkcja zmieniona przed chwilą.** Bez prawa do jej treści program poznaje zmianę tylko po czasie, a serwer zapisuje
+  go w pełnych sekundach. Dlatego odmawia, gdy zmieniono ją w ostatnich dwóch sekundach. Zrób plan jeszcze raz za chwilę.
 - **Zdarzenia (EVENT)** działają osobno i w swoim czasie. Plan je wymienia, jeśli konto ma prawo EVENT.
-- **Czego nie widać:** replik, kopii zapasowych i dziennika binarnego.
+- **Czego nie widać:** replik, kopii zapasowych i tego, kto czyta dziennik binarny.
+
+## Czego tu nie ma, a jest w PostgreSQL
+
+Silnik jest jeden, a jego testy powstały dla PostgreSQL. Te, które dotyczą rzeczy nieznanych MySQL i MariaDB, są tu
+pomijane z podaniem powodu. Tabela mówi, czy to samo zagrożenie ma na tych serwerach inną postać.
+
+| W PostgreSQL                                                     | Czy zagrożenie jest też tutaj                                           | Co robi program                                                                      |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| rozszerzenia i funkcje, które sięgają poza transakcję (`dblink`) | tak: zapis do pliku, tabela MyISAM, funkcja UDF, `NEXT VALUE FOR`       | czyta wyzwalacze do końca i odmawia z nazwą; sekwencję tylko wymienia                |
+| tabele z innego serwera (`postgres_fdw`)                         | tak: FEDERATED, CONNECT, Spider                                         | nie czyta ich i nie zmienia, wymienia jako nieprzeszukane                            |
+| wyzwalacz budzi inny program (`NOTIFY`)                          | nie ma `NOTIFY`, ale zdarzenia (EVENT) działają same                    | wymienia zdarzenia, jeśli konto ma prawo EVENT                                       |
+| publikacje i sloty replikacji trzymają stare wiersze             | tak: dziennik binarny, repliki i programy, które go czytają             | mówi, że dziennik jest włączony. **Kto go czyta, tego nie widać: sprawdź to osobno** |
+| widok zmaterializowany                                           | nie ma; jego rolę pełnią zwykłe tabele odświeżane zdarzeniem            | przeszukuje je jak każdą tabelę                                                      |
+| duże obiekty, czyli pliki wskazywane numerem                     | nie ma; pliki leżą w kolumnach BLOB i znikają razem z wierszem          | kolumny BLOB w cudzych wierszach wymienia jako nieprzeszukane                        |
+| row level security ukrywa wiersze                                | inaczej: serwer ukrywa tabele i kolumny, do których konto nie ma praw   | kopia nie jest pełna, program podaje brakujące polecenie GRANT                       |
+| licznik zmian wyłączony (`track_counts`)                         | tak: bez prawa PROCESS nie widać, ile wierszy zmieniono                 | odmawia, zanim cokolwiek zmieni                                                      |
+| wyzwalacz na jednej partycji, tabele dziedziczące                | nie ma                                                                  | nic                                                                                  |
+| kolumna z indeksem słów (`tsvector`)                             | nie ma; indeks FULLTEXT nie jest kolumną i zmienia się razem z wierszem | nic                                                                                  |
+| jeden numer osoby w kilku okresach (PostgreSQL 18)               | tak, w MariaDB (`WITHOUT OVERLAPS`)                                     | odmawia, bo numer wskazuje kilka wierszy                                             |
+| maskowanie kopii bazy i raport naruszenia                        | nie dotyczy                                                             | te polecenia działają tylko z PostgreSQL i mówią o tym                               |
 
 ## Testy na własnym serwerze
 

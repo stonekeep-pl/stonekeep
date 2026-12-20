@@ -373,20 +373,6 @@ describe('ordinary structures that stopped working', () => {
     expect(await ids('o')).toEqual([3]);
   });
 
-  it('a partitioned table with triggers is refused and explained', async () => {
-    await sql(
-      url,
-      `${USERS}
-       CREATE TABLE o (id int, r int, user_id int REFERENCES users (id), PRIMARY KEY (id, r)) PARTITION BY LIST (r);
-       CREATE TABLE o1 PARTITION OF o FOR VALUES IN (1); INSERT INTO o VALUES (1, 1, 1);
-       CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN OLD; END $$;
-       CREATE TRIGGER t BEFORE DELETE ON o FOR EACH ROW EXECUTE FUNCTION f();`,
-    );
-    expect((await plan()).refusals).toEqual([
-      { table: 'o', cause: 'not_supported', why: 'partition_trigger', rows: null },
-    ]);
-  });
-
   it('a default address: two tables that point at each other', async () => {
     await sql(
       url,
@@ -446,6 +432,21 @@ describe('a place without a link (C07)', () => {
     const carol = await engine().delete('3', 'delete', { dryRun: true });
     expect(carol.uncovered).toEqual([]);
     expect(carol.notFound).toEqual([{ table: 'newsletter', columns: ['email'] }]);
+  });
+
+  it('her address inside a longer text of the same column counts too', async () => {
+    await sql(url, `${NEWS} INSERT INTO newsletter VALUES (3, 'Anna <a@example.test>');`);
+    expect((await plan()).uncovered).toEqual([
+      {
+        table: 'newsletter',
+        reason: 'not_linked',
+        columns: ['email'],
+        values: ['email'],
+        rows: 2,
+      },
+    ]);
+    await sql(url, 'DELETE FROM newsletter WHERE id = 1');
+    expect((await plan()).uncovered).toMatchObject([{ columns: ['email'], rows: 1 }]);
   });
 
   it('is settled for one person at a time', async () => {

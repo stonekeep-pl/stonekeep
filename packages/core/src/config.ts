@@ -13,6 +13,8 @@ import {
 } from './rules.js';
 
 export const CONFIG_FILENAME = 'stonekeep.config.json';
+/** What `stonekeep migracja --apply` keeps of the files it changes. */
+export const MIGRATION_BACKUP_FILENAME = 'stonekeep-mapa-kopia.json';
 export const DEFAULT_DATAMAP_FILENAME = 'stonekeep-datamap.json';
 
 const overrideSchema = z
@@ -29,6 +31,25 @@ const overrideSchema = z
     message: 'an override needs either "category" or "ignore": true',
   });
 
+/** The map is committed and shown in reports: one line, and no mailbox of a person. */
+const nameSchema = z.string().regex(/^[^\p{Cc}@]{1,120}$/u);
+
+/** `wizyty.{wywiad, uwagi}` -> `wizyty.wywiad`, `wizyty.uwagi`. Any other id is itself. */
+export function idsOfKey(key: string): string[] {
+  const [, table, columns] = /^(.+)\{([^{}]+)\}$/.exec(key) ?? [];
+  if (table === undefined || columns === undefined) return [key];
+  return columns.split(',').map((c) => table + c.trim());
+}
+
+/** A decision about one column is stronger than one about several. */
+function expandKeys<T>(overrides: Record<string, T>): Record<string, T> {
+  const all = Object.entries(overrides).map(([key, o]) => [idsOfKey(key), o, key] as const);
+  return Object.fromEntries([
+    ...all.filter(([ids, , key]) => ids[0] !== key).flatMap(([ids, o]) => ids.map((id) => [id, o])),
+    ...all.filter(([ids, , key]) => ids[0] === key).map(([, o, key]) => [key, o]),
+  ]) as Record<string, T>;
+}
+
 export const configSchema = z
   .object({
     $schema: z.string().optional(),
@@ -43,7 +64,18 @@ export const configSchema = z
     /** Glob patterns (relative to the scan root) to skip. */
     exclude: z.array(z.string().min(1)).default([]),
     /** Per-field decisions keyed by datamap id (`Entity.field`). */
-    overrides: z.record(z.string().min(1), overrideSchema).default({}),
+    /** `users.handle`, or several columns of a table: `wizyty.{wywiad,uwagi}`. */
+    overrides: z.record(z.string().min(1), overrideSchema).default({}).transform(expandKeys),
+    /** Whose project this is. Written into the data map; a map with another name is refused. */
+    organization: nameSchema.optional(),
+    project: nameSchema.optional(),
+    /**
+     * Several databases or projects in one repository: a name and the files of each. Fields of
+     * `panel` get ids such as `panel/users.email`. The first match counts.
+     */
+    sources: z
+      .record(z.string().regex(/^[a-z0-9_-]+$/), z.array(z.string().min(1)).min(1))
+      .default({}),
     /** Optional data-flow analysis (`stonekeep flows`). Not used by `scan` and `check`. */
     flows: flowsConfigSchema.optional(),
   })
@@ -63,6 +95,10 @@ export interface ResolvedConfig {
   exclude: string[];
   overrides: Record<string, FieldOverride>;
   ruleSet: RuleSet;
+  organization?: string | undefined;
+  project?: string | undefined;
+  /** Name of a data source -> globs of its files. */
+  sources: Record<string, string[]>;
   /** Section `flows`, when the project has one. */
   flows?: FlowsConfigInput;
 }
@@ -96,6 +132,9 @@ export function resolveConfig(root: string, raw: unknown, configFile?: string): 
     exclude: cfg.exclude,
     overrides: cfg.overrides,
     ruleSet: compileRuleSet(rulesFile, cfg.extraRules),
+    organization: cfg.organization,
+    project: cfg.project,
+    sources: cfg.sources,
     ...(cfg.flows !== undefined ? { flows: cfg.flows } : {}),
   };
 }

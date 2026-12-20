@@ -270,19 +270,21 @@ const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   shared_key: 'wiersze łączy z osobą wartość, którą ma też inna osoba, więc nie wiadomo, czyje są',
   needed_outside:
     'wiersze w innym schemacie wskazują wiersze z planu kluczem, który nie może być pusty; najpierw rozstrzygnij, co z nimi',
-  unseen_function:
-    'wyzwalacz robi coś, czego nie widać stąd albo nie da się cofnąć (inny serwer, plik, tabela bez transakcji, funkcja, której treści nie widać, kod w C). Osoba odpowiedzialna może to zatwierdzić w retentionApprovals: connector: postgres, resource: trigger-function:<nazwa>',
+  large_object_shared:
+    'duży obiekt (plik w bazie), który wskazuje wiersz tej osoby, wskazuje też wiersz, który zostaje, a działa tu wyzwalacz, który może go usunąć. Nadaj tym wierszom osobne obiekty',
+  no_replica_identity:
+    'tabela jest publikowana (replikacja logiczna) razem z usuwaniem, ale nie ma REPLICA IDENTITY, więc serwer odmówi usunięcia. Ustaw ją: ALTER TABLE ... REPLICA IDENTITY',
 };
 const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   organisation:
     'ludzie i firma, do której należą, wskazują się nawzajem (pracownicy i klienci wielu firm w jednej tabeli). Takiej bazy usuwanie jeszcze nie obsługuje, bo z kluczy nie widać, czyje są dane. Możesz wyczyścić dane osoby w jej wierszu: --mode anonymize',
-  partition_trigger:
-    'tabela podzielona na partycje ma wyzwalacze. Takiej bazy usuwanie jeszcze nie obsługuje, bo nie sprawdzono, czy widać wszystkie skutki',
   server_version: 'serwer PostgreSQL jest starszy niż wersja 13, dla której to napisano',
   server_untested:
     'na tej wersji serwera usuwania nie sprawdzono. Zmiany działają tylko na dokładnie sprawdzonych wersjach: MySQL 8.4.7 i MariaDB 11.4.14 w systemie Windows. Podgląd i kopia danych działają',
   cluster:
     'to klaster Galera. Zmiany zatwierdza kilka serwerów naraz, a tego nie sprawdzono. Podgląd i kopia danych działają',
+  just_changed:
+    'funkcję, którą uruchamia wyzwalacz, zmieniono przed chwilą, a to konto nie widzi jej treści. Zrób plan jeszcze raz za kilka sekund',
   no_proof:
     'to konto bazy nie pozwala sprawdzić, co naprawdę zmieniono, albo nie widzi całej bazy. Potrzebuje praw SELECT, UPDATE, DELETE i TRIGGER do tej bazy oraz PROCESS (GRANT PROCESS ON *.*)',
   no_transactions:
@@ -295,11 +297,33 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';
 
+/** All functions once, and one block that accepts them after a person has read them. */
+function unseenPl(found: readonly ScopeFinding[]): string {
+  const names = found.map((f) => f.function ?? f.table);
+  const ways = [...new Set(found.flatMap((f) => f.outside ?? []))];
+  return (
+    `W tej bazie jest coś, co sięga poza transakcję (${ways.join(', ')}), a wycofanie tego nie cofnie. ` +
+    `Mogą z tego korzystać: ${names.join(', ')}. Wyzwalacz, reguła, wartość domyślna albo indeks może je uruchomić przy każdej zmianie wiersza. ` +
+    // Only where the account is the one reason: no dblink, and no function with the rights of an administrator.
+    (ways.every((w) => w === 'COPY TO PROGRAM')
+      ? `Najprościej: połącz się kontem właściciela bazy bez uprawnień administratora. Wtedy ${names.length === 1 ? 'ta funkcja nie może' : 'te funkcje nie mogą'} wyjść poza transakcję i nie trzeba ${names.length === 1 ? 'jej' : 'ich'} zatwierdzać. Albo: osoba`
+      : 'Osoba') +
+    ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${names
+      .map(
+        (n) =>
+          `{ connector: postgres, resource: '${`trigger-function:${n}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`,
+      )
+      .join(', ')}].`
+  );
+}
+
 /** One clause for each reason, with its tables. */
 function refusalsPl(findings: unknown): string[] {
   if (!Array.isArray(findings)) return [];
   const groups = new Map<string, Set<string>>();
+  const unseen = (findings as ScopeFinding[]).filter((f) => f.cause === 'unseen_function');
   for (const f of findings as ScopeFinding[]) {
+    if (f.cause === 'unseen_function') continue;
     const why =
       (f.why !== undefined ? UNSUPPORTED_PL[f.why] : undefined) ??
       REFUSED_PL[f.cause] ??
@@ -307,22 +331,52 @@ function refusalsPl(findings: unknown): string[] {
     groups.set(
       why,
       (groups.get(why) ?? new Set()).add(
-        f.function === undefined ? f.table : `${f.table} (${f.function})`,
+        f.publication === undefined ? f.table : `${f.table} (publikacja ${f.publication})`,
       ),
     );
   }
-  return [...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.`);
+  return [
+    ...[...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.`),
+    ...(unseen.length > 0 ? [unseenPl(unseen)] : []),
+  ];
+}
+
+/** The line that accepts columns a trigger fills from others. */
+const derivedLine = (columns: readonly string[]): string =>
+  `retentionApprovals: [${columns.map((c) => `{ connector: postgres, resource: '${`derived-column:${c}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')}]`;
+
+/** A row that stays changed beyond the plan: what, probably why, and what a person can do. */
+function changedPl(f: ScopeFinding): string[] {
+  if (f.columns === undefined) return [];
+  const where = `tabela ${f.table}, ${f.columns.length === 1 ? 'kolumna' : 'kolumny'} ${f.columns.join(', ')}`;
+  if (f.holds === true)
+    return [
+      `Zatwierdzona kolumna po tym przebiegu nadal zawiera dane tej osoby: ${where}. Wyzwalacz nie wylicza jej z wyczyszczonych danych, więc popraw go.`,
+    ];
+  if (f.by === 'other')
+    return [
+      `Ktoś zmienił w tym samym czasie wiersz, który zostaje: ${where}. Uruchom jeszcze raz.`,
+    ];
+  const trigger = f.trigger === undefined ? 'wyzwalacz' : `wyzwalacz ${f.trigger}`;
+  const rows =
+    f.rows === null ? '' : `, wierszy: ${f.rows}, w tym wierszy innych osób: ${f.others ?? 0}`;
+  return [
+    `W wierszach, które zostają, zmieniło się coś, czego plan nie zmienia: ${where}${rows}. Zapewne robi to ${trigger}${f.by === 'either' ? ' albo ktoś zmienił ten wiersz w tym samym czasie; uruchom jeszcze raz' : ''}. ` +
+      `Jeśli wyzwalacz tylko wylicza tę kolumnę z innych, osoba odpowiedzialna może to zatwierdzić${(f.others ?? 0) > 0 ? ' (dotyczy to też wierszy innych osób)' : ''}: ${derivedLine(f.columns.map((c) => `${f.table}.${c}`))}. W przeciwnym razie wyłącz go na czas usuwania.`,
+  ];
 }
 
 interface StopDetails {
   names?: readonly string[];
   /** What differs from the plan, or why the rules forbid the run. */
   why?: readonly string[];
+  /** Columns, as `table.column`, that a person may accept as filled by a trigger. */
+  accept?: readonly string[];
 }
 
 function stoppedRun(
   reason: StoppedRun['reason'],
-  { names = [], why = [] }: StopDetails = {},
+  { names = [], why = [], accept = [] }: StopDetails = {},
 ): StoppedRun {
   const list = names.join(', ');
   const messagePl = {
@@ -333,14 +387,17 @@ function stoppedRun(
     decision_needed: `Ktoś musi najpierw rozstrzygnąć, czyje są wiersze albo czy wolno usunąć dokumenty: ${list}. ${NOTHING_PL} Pytania i gotowe odpowiedzi do konfiguracji pokazuje próba bez --apply.`,
     clock_differs: `Zegar tego komputera i zegar bazy różnią się o więcej niż dwa dni. ${NOTHING_PL} Od dat zależy, co wolno usunąć, więc najpierw ustaw właściwy czas.`,
     schema_changed: `Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). ${NOTHING_PL} Poczekaj na koniec zmian i zrób nowy plan: uruchom próbę bez --apply.`,
-    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. Zapewne wyzwalacz tylko oznacza je jako usunięte. Wszystko wycofano i nie wywołano żadnego dostawcy. Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.`,
+    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. ${why.length > 0 ? `Zapewne robi to wyzwalacz ${why.join(', ')}.` : 'Zapewne ktoś zmienił je w tym czasie.'} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. ${accept.length > 0 ? `Jeśli wyzwalacz tylko wylicza to z innych kolumn, osoba odpowiedzialna może to zatwierdzić: ${derivedLine(accept)}. W przeciwnym razie wyłącz go na czas usuwania.` : why.length > 0 ? 'Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.' : 'Uruchom próbę bez --apply i obejrzyj nowy plan.'}`,
     identity_shared: `Ten sam identyfikator ma w bazie też inna osoba: ${list}. ${NOTHING_PL} Usunięcie u dostawcy skasowałoby i jej dane. Rozdziel konta u dostawcy albo popraw identyfikator przy tej osobie w bazie.`,
     provider_not_ready: `Dostawca nie jest gotowy. ${NOTHING_PL} ${why.join(' ')}`,
-    unplanned_change: `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Wszystko wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
+    unplanned_change:
+      why.length > 0
+        ? `${why.join(' ')} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy.`
+        : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
     plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. Uruchom próbę bez --apply, obejrzyj nowy plan i użyj jego kodu.`,
     retention_forbids: `Reguły przechowywania nie pozwalają na to usunięcie${list === '' ? '' : `: ${list}`}. ${NOTHING_PL} ${why.join(' ')} Osoba odpowiedzialna może raz postanowić inaczej: --override-retention "powód i numer sprawy".`,
     account_changed: `Klucz otwiera inne konto dostawcy niż zaakceptowane: ${list}. ${NOTHING_PL} Sprawdź klucz. Jeśli konto zmieniono celowo, zaakceptuj nowe (--accept-account).`,
-    changes_not_counted: `Serwer nie powiedział, ile wierszy zmieniono, więc nie widać zmian spoza planu. Wszystko wycofano i nie wywołano żadnego dostawcy. PostgreSQL: włącz track_counts dla tej roli. MySQL i MariaDB: konto potrzebuje prawa PROCESS, a na bardzo obciążonym serwerze spróbuj później.`,
+    changes_not_counted: `Serwer nie powiedział, ile wierszy zmieniono, więc nie widać zmian spoza planu. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. PostgreSQL: włącz track_counts dla tej roli. MySQL i MariaDB: konto potrzebuje prawa PROCESS, a na bardzo obciążonym serwerze spróbuj później.`,
   }[reason];
   return {
     reason,
@@ -1038,6 +1095,27 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
               ...stoppedRun(engineStop, {
                 names: tables,
                 ...(engineStop === 'scope_refused' ? { why: refusalsPl(findings) } : {}),
+                ...(engineStop === 'unplanned_change'
+                  ? {
+                      why: (findings as ScopeFinding[]).flatMap(changedPl),
+                    }
+                  : {}),
+                ...(engineStop === 'rows_stayed'
+                  ? {
+                      why: (findings as ScopeFinding[]).flatMap((f) =>
+                        f.trigger === undefined
+                          ? []
+                          : [
+                              `${f.trigger} (tabela ${f.table}${f.columns === undefined ? '' : `, ${f.columns.length === 1 ? 'kolumna' : 'kolumny'} ${f.columns.join(', ')}`})`,
+                            ],
+                      ),
+                      accept: (findings as ScopeFinding[]).flatMap((f) =>
+                        f.trigger === undefined
+                          ? []
+                          : (f.columns ?? []).map((c) => `${f.table}.${c}`),
+                      ),
+                    }
+                  : {}),
               }),
               ...(tables.length > 0 ? { tables } : {}),
               ...(engineStop === 'decision_needed' ? { decisions: [...(decisions ?? [])] } : {}),

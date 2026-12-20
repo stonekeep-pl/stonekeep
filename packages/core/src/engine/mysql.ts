@@ -11,10 +11,10 @@ import { normalizeName } from '../normalize.js';
 import { loadOptional } from '../optional.js';
 import { getColumn, type Catalog, type TableInfo } from './catalog.js';
 import { ANSWER_MARGIN_MS } from './commit.js';
-import type { ConnectorConfig } from './config.js';
 import { valueKind } from './coltypes.js';
 import { exactly, type Dialect } from './dialect.js';
 import {
+  codeMark,
   introspectMysql,
   isMaria,
   mysql,
@@ -25,14 +25,18 @@ import {
   schemaMarkMysql,
 } from './mysql-catalog.js';
 import { render } from './mysql-sql.js';
-import { effectsOf, isSeen, keyOf, readWorld } from './mysql-triggers.js';
-import { PostgresConnector, type PostgresConnectorOptions, type Types } from './postgres.js';
+import { effectsOf, isFresh, isSeen, keyOf, readWorld } from './mysql-triggers.js';
+import {
+  PostgresConnector,
+  type Gate,
+  type PostgresConnectorOptions,
+  type Types,
+} from './postgres.js';
 import { EngineStop, subjectNotUnique, type Surroundings } from './scope.js';
 import { peopleSql, shopConfig, shopOf, type ShopConfig, type ShopPerson } from './shop-config.js';
 import { exportTypes, q, qt, sanitizeDbError } from './sql.js';
 import {
   CONFIRMED_BY_RUN,
-  type DeleteMode,
   type ErasureCheck,
   type RunNote,
   type ScopeFinding,
@@ -378,7 +382,8 @@ export class MysqlConnector extends PostgresConnector {
   }
   private notes: RunNote[] = [];
   private withNotes<T extends object>(result: T): T {
-    return this.notes.length > 0 ? { ...result, notes: this.notes } : result;
+    // The same object: a copy that a person confirmed is known by the result of its dry run.
+    return this.notes.length > 0 ? Object.assign(result, { notes: this.notes }) : result;
   }
   override async delete(
     ...args: Parameters<PostgresConnector['delete']>
@@ -409,6 +414,17 @@ export class MysqlConnector extends PostgresConnector {
     if (r.rows.length > 1) throw subjectNotUnique();
     return r.rows[0]?.same === '1';
   }
+  protected override schemaText(client: pg.Client): Promise<string> {
+    return codeMark(client);
+  }
+  /** No publication and no slot here. Replicas follow the binary log, and what they filter nobody sees. */
+  protected override copies(): ReturnType<PostgresConnector['copies']> {
+    return Promise.resolve({ refusals: [], sideEffects: [] });
+  }
+  /** Files lie in the row itself and go with it. */
+  protected override largeObjects(): ReturnType<PostgresConnector['largeObjects']> {
+    return Promise.resolve({ hers: new Map(), shared: [], blind: false });
+  }
   protected override schemaMark(client: pg.Client): Promise<string> {
     return schemaMarkMysql(client, this.config.connection.schema);
   }
@@ -417,8 +433,7 @@ export class MysqlConnector extends PostgresConnector {
 
   protected override async unseen(
     client: pg.Client,
-    firing: readonly ScopeFinding[],
-    around: Surroundings,
+    { firing, around }: Parameters<PostgresConnector['unseen']>[1],
     accepted: ReadonlySet<string>,
   ): Promise<ScopeFinding[]> {
     this.growing.clear();
@@ -441,6 +456,14 @@ export class MysqlConnector extends PostgresConnector {
           found.set(`${table} ${way}`, {
             table,
             cause: 'unseen_function',
+            function: way,
+            rows: null,
+          });
+        else if (isFresh(way, rel?.schema ?? '', world))
+          found.set(`${table} ${way}`, {
+            table,
+            cause: 'not_supported',
+            why: 'just_changed',
             function: way,
             rows: null,
           });
@@ -554,15 +577,9 @@ export class MysqlConnector extends PostgresConnector {
 
   // ------------------------------------------------------------- may it run?
 
-  protected override async gate(
-    client: pg.Client,
-    catalog: Catalog,
-    config: ConnectorConfig,
-    around: Surroundings,
-    changing: ReadonlySet<string>,
-    mode: DeleteMode,
-  ): Promise<ScopeFinding[]> {
-    const out = await super.gate(client, catalog, config, around, changing, mode);
+  protected override async gate(client: pg.Client, run: Gate): Promise<ScopeFinding[]> {
+    const { catalog, config, around, changing } = run;
+    const out = await super.gate(client, run);
     const { schema } = catalog;
     const no = (table: string, why: UnsupportedReason): void => {
       out.push({ table, cause: 'not_supported', rows: null, why });

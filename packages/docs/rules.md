@@ -96,13 +96,58 @@ it can be only one known word, and one letter may be missing or swapped in a lon
 | `head`           | The word is what the column is, not what it belongs to: `lekarz_prowadzacy`     |
 | `not`            | Concepts that give the name another meaning (`dowod` with `zakup` is a receipt) |
 | `type`, `table`  | Only for this coarse type, or only when the table name holds this concept       |
+| `near`           | Only when another column of the same table holds this concept                   |
 
 The other words of the name count too. `never` and `neverAfter` list words that make a field say something
 _about_ the data (`email_count`). With `doubts` a rule is dropped when the name also speaks of a `thing`, a
 `company`, something `technical` or a `reference`; `tableDoubts` does the same for the table. `catalog`,
 `about` and `dictionary` describe tables. `freeText` and `system` decide what `scan` asks you to look at.
 
-A rules file without `words` works as before.
+### Nothing is passed over in silence
+
+One finding, one question or one key to a person makes a table **a table about people**. Then every column of it is
+found, asked about ("look yourself"), or only keeps the row in order. The last is decided by what the column does, not
+by its word:
+
+- a key: declared with `PRIMARY KEY` or `REFERENCES`, by a Prisma relation, or a number named like one;
+- the dates of the row (`created_at`), a version or sort counter, a plain flag of the program (`is_active`).
+
+A `hash` is a question, because it may be one of an e-mail or a PESEL. So is a key that says it is the number of an
+account, or the number of the person the row is about (`klienci.nr`).
+
+A room, a position, a scan or a badge number is a question there.
+
+**Part of the record.** A column whose name _and_ type say how much, how many, when or of which kind (`kwota`, `ilosc`,
+`data_wizyty`, `invoice_no`, `priority varchar(10)`) is stated once for the table and not asked about one by one. It is data of
+that person like the rest of the row, for a copy and for a deletion. Not stated but asked about: a text that can hold a
+sentence, a name that nobody knows, a bare `data` in a table of people, and everything about a life, health, beliefs, status
+in a country or money of a person. A table that is itself about health, beliefs or pay has no such columns.
+
+**An amount** is financial data only when its name or its table says pay, debt, balance or income (`saldo`, `wyplaty.kwota`).
+Otherwise it is part of the record. Where a row is a person (`pracownicy.kwota`) it is a question, because it may be pay.
+
+What leads to an order belongs to the person who ordered, also two keys away: the lines, the payment, the return. Keys are
+followed by their declaration, and by their name where nothing is declared.
+
+Any other table is **not assessed**. That is no answer: `scan` and `check` count such tables and print the line that
+settles one, `"czujniki.{odczyt,prog}": { "ignore": true }`. A new column brings the table back. Tables of goods and lists
+of codes are left out by their structure: every column is a price, an amount or a label, **and** there is a sign that it
+is such a list: another table refers to it, or it has a price or a unit. An invitation with a name and a code has no such
+sign, and the lines of an order belong to the person who ordered; both are not assessed.
+
+What was left out is named, in one line each: lists of things, tables of keys, columns that keep the rows in order. In
+the JSON it is `passedOver`.
+
+A column that you settled with `ignore` comes back when its type lets in more than it did: a number that became a text,
+a text that became JSON. The map keeps the type (`settled`); a map without it asks nothing. `stonekeep scan` writes the new
+type down, and the change of the map stands in the pull request.
+
+- `decisionsLeft` in the JSON counts tables, because one decision settles a table.
+- `module` lists first words that name a part of the program: `klub_zawodnicy` are people, not a club.
+- The telephone or the IP address of a department, a warehouse or a device is a question: it may be the number of one
+  employee.
+- `mask`, `delete` and `breach` do **not** use this list. They read a question as "yes", so they ask only where
+  something speaks for personal data.
 
 ## Built-in categories
 
@@ -131,7 +176,8 @@ field names: what must be found, in which category, and what must not be reporte
 fails on any miss, wrong category or false alarm. When you find a field the scanner got wrong in a
 real schema, add it there first, then change the rules.
 
-[`packages/core/eval`](../core/eval/README.md) measures Polish field names on a larger synthetic
+[`packages/core/eval`](../core/eval/README.md) also measures names that only the table, the neighbours or a
+comment make clear, per language and category. It measures Polish field names on a larger synthetic
 corpus in all five formats, with a held-out part that was not used to tune the rules.
 
 ## Customising
@@ -143,7 +189,9 @@ There are three ways to customise classification in `stonekeep.config.json`:
   the built-in rules; a weaker one competes with them by confidence.
 - **Replace the whole rule set.** Set `"rulesFile": "path/to/rules.json"`.
 - **Decide individual fields.** Use `overrides`, for example
-  `{ "users.handle": { "ignore": true, "note": "..." } }`.
+  `{ "users.handle": { "ignore": true, "note": "..." } }`. When two schemas have the table, write the full
+  id, e.g. `auth.users.handle`: a short one that fits several fields decides about none of them. One decision
+  may name several columns of a table: `wizyty.{wywiad,uwagi}`. A column added later is asked about again.
 
 Notes in overrides are committed to your repository and appear in code review, so don't put
 personal data in them.

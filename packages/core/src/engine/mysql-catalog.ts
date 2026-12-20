@@ -12,6 +12,7 @@ import { matchesMaria, mysqlFragments } from './mysql-sql.js';
 import { isLocal } from './mysql-triggers.js';
 import { farKey, type FarKey } from './links.js';
 import type { Relation, Surroundings } from './scope.js';
+import type { PlaceRow } from './account.js';
 import type { Guard } from './settle.js';
 import type { RunNote } from './types.js';
 import { q } from './sql.js';
@@ -269,6 +270,36 @@ export const REGEX_LIMIT = 1139;
 /** The statement took too long (both servers), or the pattern did. */
 const TOO_LONG = new Set([REGEX_LIMIT, 1969, 3024, 3698, 3699]);
 
+type MapValue<M> = M extends ReadonlyMap<unknown, infer V> ? V : never;
+
+/** Every column of every table and view, read apart from what the search walks through. */
+async function readPlaces(client: pg.Client): Promise<PlaceRow[]> {
+  const kinds = await client.query<{ s: string; t: string; k: string; e: string | null }>(
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t, TABLE_TYPE AS k, ENGINE AS e FROM information_schema.TABLES
+      WHERE ${ofUsers('TABLE_SCHEMA')}`,
+  );
+  const kindOf = new Map(
+    kinds.rows.map(({ s, t, k, e }) => [
+      JSON.stringify([s, t]),
+      /view/i.test(k) ? 'v' : isLocal(e ?? '') ? 'r' : 'f',
+    ]),
+  );
+  const columns = await client.query<
+    Record<'s' | 't' | 'c' | 'type' | 'full', string> & { expression: string | null }
+  >(
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS type, COLUMN_TYPE AS full,
+            GENERATION_EXPRESSION AS expression
+       FROM information_schema.COLUMNS WHERE ${ofUsers('TABLE_SCHEMA')}
+      ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION`,
+  );
+  return columns.rows.map(({ s, t, c, type, full, expression }) => ({
+    ...{ s, t, c, p: 'false', e: 'false' },
+    k: kindOf.get(JSON.stringify([s, t])) ?? 'r',
+    ty: typeName({ type, full, json: false }),
+    g: String((expression ?? '') !== ''),
+  }));
+}
+
 /** The transaction goes on after such an error: only the statement ends. Both servers were asked. */
 async function withinTime<T>(
   client: pg.Client,
@@ -306,6 +337,16 @@ export const mysql: Dialect = {
     introspect: (client, schema) => introspectMysql(client, schema),
     farKeys: readFarKeys,
     withinTime,
+    unique: async (client, schema) =>
+      (
+        await client.query<{ t: string; c: string }>(
+          `SELECT TABLE_NAME AS t, MAX(COLUMN_NAME) AS c FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = $1 AND NON_UNIQUE = 0
+            GROUP BY TABLE_NAME, INDEX_NAME HAVING count(*) = 1 AND MAX(COLUMN_NAME) IS NOT NULL AND MAX(SUB_PART) IS NULL`,
+          [schema],
+        )
+      ).rows,
+    places: readPlaces,
   },
 };
 
@@ -315,12 +356,10 @@ export const mariadb: Dialect = { ...mysql, matches: matchesMaria };
 export async function introspectMysql(client: pg.Client, schema: string): Promise<Catalog> {
   const json = jsonColumns(await readChecks(client, schema));
   const tables = new Map<string, TableInfo>();
-  const remote = new Map<string, { name: string; columns: { name: string }[] }>();
+  const stored = new Set<string>();
   for (const r of await readColumns(client, only(schema))) {
     if (!isLocal(r.engine)) {
-      const far = remote.get(r.t) ?? { name: r.t, columns: [] };
-      far.columns.push({ name: r.c });
-      remote.set(r.t, far);
+      stored.add(r.t);
       continue;
     }
     const table = tables.get(r.t) ?? { name: r.t, columns: [], primaryKey: [] };
@@ -355,7 +394,7 @@ export async function introspectMysql(client: pg.Client, schema: string): Promis
   return {
     ...{ schema, tables, foreignKeys, sql },
     ...(outside.length > 0 ? { outside } : {}),
-    ...(remote.size > 0 ? { remote: [...remote.values()] } : {}),
+    ...(stored.size > 0 ? { stored } : {}),
   };
 }
 
@@ -448,18 +487,22 @@ export async function readNotes(client: pg.Client, schema: string): Promise<RunN
     [schema],
   );
   const [logs] = (
-    await client.query<Record<'all' | 'slow', string>>(
-      'SELECT @@GLOBAL.general_log AS "all", @@GLOBAL.slow_query_log AS "slow"',
+    await client.query<Record<'all' | 'slow' | 'bin', string>>(
+      'SELECT @@GLOBAL.general_log AS "all", @@GLOBAL.slow_query_log AS "slow", @@GLOBAL.log_bin AS "bin"',
     )
   ).rows;
   const databases = await client.query<{ n: string }>(
-    `SELECT SCHEMA_NAME AS n FROM information_schema.SCHEMATA WHERE ${ofUsers('SCHEMA_NAME')} ORDER BY SCHEMA_NAME`,
+    `SELECT SCHEMA_NAME AS n FROM information_schema.SCHEMATA WHERE ${ofUsers('SCHEMA_NAME')}
+        -- MariaDB shows its empty database "test" to everybody
+        AND (SCHEMA_NAME <> 'test' OR EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'test'))
+      ORDER BY SCHEMA_NAME`,
   );
   return [
     { kind: 'databases', name: databases.rows.map((r) => r.n).join(', ') },
     ...events.rows.map(({ n }): RunNote => ({ kind: 'event', name: n })),
     ...(logs?.all === '1' ? [{ kind: 'general_log' as const }] : []),
     ...(logs?.slow === '1' ? [{ kind: 'slow_log' as const }] : []),
+    ...(logs?.bin === '1' ? [{ kind: 'binary_log' as const }] : []),
   ];
 }
 
@@ -467,7 +510,7 @@ export async function readNotes(client: pg.Client, schema: string): Promise<RunN
  * A mark of every view and routine this login sees: the text, and for a routine whose text it may not read
  * the moment of its last change.
  */
-async function codeMark(client: pg.Client): Promise<string> {
+export async function codeMark(client: pg.Client): Promise<string> {
   const parts: unknown[] = [];
   for (const text of [
     `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS n, VIEW_DEFINITION AS b, SECURITY_TYPE AS y FROM information_schema.VIEWS
@@ -490,11 +533,23 @@ export async function readSurroundingsMysql(
   const key = (s: string, t: string): string =>
     s === schema ? t : farKey(s, t, (k) => here.has(k));
   const relations = new Map<string, Relation>();
+  /** FEDERATED, CONNECT, Spider: a search would fetch every row over the network, and no rollback reaches there. */
+  const stored = new Map<string, MapValue<Surroundings['stored']>>();
   for (const r of all) {
-    const old = relations.get(key(r.s, r.t));
     const field = { name: r.c, type: typeName({ ...r, json: false }) };
+    if (!isLocal(r.engine)) {
+      const far = stored.get(key(r.s, r.t));
+      stored.set(key(r.s, r.t), {
+        ...{ schema: r.s, name: r.t, kind: 'foreign table', populated: true, extension: false },
+        readable: (far?.readable ?? true) && r.rights.includes('select'),
+        fields: [...(far?.fields ?? []), field],
+      });
+      continue;
+    }
+    const old = relations.get(key(r.s, r.t));
     relations.set(key(r.s, r.t), {
       ...{ schema: r.s, name: r.t, rowSecurity: false, partition: false, heirs: [] },
+      extension: false,
       readable: (old?.readable ?? true) && r.rights.includes('select'),
       columns: [...(old?.columns ?? []), r.c],
       fields: [...(old?.fields ?? []), field],
@@ -521,11 +576,13 @@ export async function readSurroundingsMysql(
       name: n,
       onDelete: e === 'DELETE',
       onUpdate: e === 'UPDATE',
+      notifies: false,
       // With the views and functions it can reach: the plan of a person is one about them too.
       definition: createHash('sha256')
         .update(JSON.stringify([e, w, b, m, texts]))
         .digest('hex'),
     })),
     materialized: [],
+    stored,
   };
 }

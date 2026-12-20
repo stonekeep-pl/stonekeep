@@ -13,8 +13,25 @@ export interface ScanTexts {
   because: (reason: Reason) => string;
   probable: (n: number) => string;
   confirmed: (n: number) => string;
-  toCheck: (n: number) => string;
+  toCheck: (n: number, tables: number) => string;
   toCheckHow: string;
+  /** Heading of a table with several open columns. */
+  questions: (n: number) => string;
+  oneDecision: string;
+  asPersonal: string;
+  /** Stands where the person writes why. */
+  noteHere: string;
+  notAssessed: (n: number) => string;
+  notAssessedHow: string;
+  passedThings: (tables: string) => string;
+  passedKeys: (tables: string) => string;
+  passedOrder: (columns: string) => string;
+  /** Said once, when the map first goes to version 2. */
+  newVersion: string;
+  /** The map went back to version 1 behind our back. */
+  olderWrote: string;
+  passedRecord: (tables: string) => string;
+  moreTables: (n: number) => string;
   why: Record<FieldToCheck['why'], string>;
   maybe: (category: string) => string;
   notChecked: (n: number) => string;
@@ -96,6 +113,8 @@ export const why: ScanTexts['why'] = {
   free_text: 'wolny tekst, ludzie mogą tu wpisać dane osobowe',
   unclear: 'nazwa może oznaczać dane osobowe, a tabela tego nie rozstrzyga',
   unrecognised: 'nierozpoznane, w tabeli o ludziach',
+  retyped:
+    'decyzja dotyczyła węższego typu, teraz zmieści się tu więcej; jest nadal słuszna? wystarczy nowa mapa (stonekeep scan)',
 };
 
 export const PL: ScanTexts = {
@@ -119,10 +138,30 @@ export const PL: ScanTexts = {
     `Prawdopodobne: ${n}. Rozpoznane po nazwie, typie lub formacie. Nikt ich jeszcze nie potwierdził.`,
   confirmed: (n) =>
     `Potwierdzone przez człowieka: ${n} (kategoria wpisana w stonekeep.config.json).`,
-  toCheck: (n) =>
-    `Sprawdź sam: ${n} ${plFields(n)}, których nazwa nie rozstrzyga. Nie liczą się jako znalezione i nie blokują sprawdzenia:`,
+  toCheck: (n, tables) =>
+    `Sprawdź sam: ${n} ${plFields(n)}, których nazwa nie rozstrzyga (tabele: ${tables}). Nie liczą się jako znalezione i nie blokują sprawdzenia:`,
   toCheckHow:
     'To dane osobowe? Wpisz „category” w „overrides” w stonekeep.config.json. To nie są dane osobowe? Wpisz „ignore”: true.',
+  questions: (n) => `${n} ${plFields(n)} do sprawdzenia:`,
+  asPersonal: 'dane osobowe:',
+  oneDecision: 'bez danych osobowych (zostaw tylko te, których jesteś pewien, i napisz dlaczego):',
+  noteHere: 'powód: ',
+  notAssessed: (n) =>
+    `Tabele nieocenione: ${n}. Nic w nich nie wskazuje na ludzi, ale nikt tego jeszcze nie potwierdził:`,
+  notAssessedHow:
+    'Nie ma tam danych osobowych? Wklej wiersz do „overrides” w stonekeep.config.json. Nowa kolumna w takiej tabeli wróci jako pytanie.',
+  passedThings: (tables) =>
+    `Pominięte jako listy rzeczy: ${tables}. Nic nie trzeba robić. Jeśli w którejś są dane ludzi, wpisz jej kolumny do „overrides” w stonekeep.config.json.`,
+  passedKeys: (tables) => `Tabele z samymi kluczami i datami zapisu: ${tables}.`,
+  passedRecord: (tables) =>
+    `Dane wpisu o osobie, bez osobnych pytań: ${tables}. To też dane tej osoby: liczą się przy kopii i usuwaniu. Jeśli któraś kolumna mówi coś więcej, nadaj jej kategorię w „overrides”.`,
+  newVersion:
+    'Mapa danych ma teraz wersję 2, bo zapisuje typy kolumn, o których zdecydowano. Stonekeep 0.9.0 nie przeczyta już tej mapy, więc w jednym zespole używajcie jednej wersji. Powrót: stonekeep migracja --undo (kopia: stonekeep-mapa-kopia.json).',
+  olderWrote:
+    'Mapę zapisała starsza wersja Stonekeep i usunęła z niej typy kolumn, o których zdecydowano. Uruchom „stonekeep scan” w tej wersji i zapisz mapę, a starszą zaktualizuj u wszystkich.',
+  passedOrder: (columns) =>
+    `Kolumny uznane za porządkowe (klucze, daty zapisu, liczniki): ${columns}.`,
+  moreTables: (n) => `  ... i jeszcze tabele: ${n} (pełna lista: --json)`,
   maybe: (category) => ` (może: ${category})`,
   notChecked: (n) =>
     `Nie sprawdzono: ${n}. Te miejsca Stonekeep widział, ale nie umie ich odczytać:`,

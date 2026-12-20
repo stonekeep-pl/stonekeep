@@ -1,10 +1,12 @@
 import { parseArgs } from 'node:util';
-import { existsSync } from 'node:fs';
-import { posix, relative, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, posix, relative, resolve } from 'node:path';
 import {
+  MIGRATION_BACKUP_FILENAME,
   MissingPackageError,
   StonekeepError,
   VERSION,
+  ambiguousText,
   byReviewPriority,
   check,
   createDataMap,
@@ -13,25 +15,33 @@ import {
   oneQuestionPerField,
   printable,
   readDataMap,
+  refuseForeignMap,
+  reopened,
+  settledTypes,
   reviewPriority,
   scan,
+  serializeDataMap,
   renderReviewMarkdown,
   reviewMessage,
   toSarif,
   writeDataMap,
   type CheckResult,
+  type DataMap,
   type DataMapField,
   type Reason,
+  type ResolvedConfig,
 } from '@stonekeep/core/scan';
 // Commands are imported where they run: a static import here slows down every start.
 import { typed, typedCommand } from './hint.js';
 import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
+import { saveForUndo } from './undo-copy.js';
 import {
   because,
   categoryName,
   isLang,
+  decisionsLeft,
   openLines,
   stateLines,
   textsOf,
@@ -101,7 +111,9 @@ Usage:
   stonekeep report sign <folder> --key <file>   Sign a report folder (also: report create ... --key <file>)
   stonekeep report verify <folder> --public-key <file.pub> | --fingerprint <fp>   Signature + files; exit 10-15 on failure
   stonekeep retention plan --rules <f> --facts <f> [--request]   What may be erased and what stays; calculates only
-  stonekeep flows [path]     Where mapped fields go inside a function: logs and one HTTP client (questions, not leaks)
+  stonekeep flows [path] [--base <folder|git ref>] [--fail-on-new]   Possible paths of personal data in TS, JS and PHP code: logs, AI, analytics, HTTP, files
+  stonekeep flows [path] --pokaz <id> | --popraw <id> [--zastosuj]   One path in full; a fix as a diff, written only with --zastosuj
+  stonekeep flows [path] --akceptuj <id> --wlasciciel <who> --uzasadnienie <why> --do <date>   Accept one path, for this project only
   stonekeep mask             Clone production into staging with personal data replaced by fakes
   stonekeep breach --tables a,b   Breach impact (records, data subjects, categories) + Art. 33 draft
   stonekeep breach-card      Breach decision card in Polish: facts, two assessments, a person's decision, history
@@ -111,6 +123,7 @@ Usage:
   stonekeep evidence verify-ledger      Verify the whole consent ledger (chain + signed head)
   stonekeep setup            Propose stonekeep.connector.yaml with AI from schema metadata (diff + confirm)
   stonekeep skill            Write SKILL.md (instructions for AI coding agents)
+  stonekeep migracja [path]  Write full field names (schema, source) into the map and the decisions; preview first
   stonekeep odlacz [path]    Remove what init created and nobody changed; asks first (alias: detach)
 
 Options (scan):
@@ -143,6 +156,12 @@ Options (init):
                          Its decisions, notes and folder names stay there
       --force            Overwrite files that already exist
       --dry-run          Show what would be written
+
+Options (migracja):
+      --apply            Write the new names; the old files go to stonekeep-mapa-kopia.json. Without it: a preview
+      --undo             Put the old files back, unless somebody changed the new ones since
+      --labels <file>    Also the names for the client's report; give it again with --undo
+      --zakazy-pelne     Full names in bans too. A ban keeps its short name otherwise, to cover later tables
 
 Options (odlacz):
       --dry-run          Only show the files; the default in CI and without a terminal
@@ -281,6 +300,35 @@ interface CommonFlags {
   config?: string | undefined;
 }
 
+/**
+ * Writes over an old or a damaged map, as always, but not over the map of another project. Returns the
+ * map that was there.
+ */
+function refuseToReplace(config: ResolvedConfig): DataMap | undefined {
+  let map: DataMap;
+  try {
+    map = readDataMap(config.datamapPath);
+  } catch {
+    return undefined;
+  }
+  refuseForeignMap(map, config, config.datamapPath);
+  return map;
+}
+
+/**
+ * The copy that the first map of version 2 left is there, and the map is of version 1 again: somebody has
+ * run an older program since, and its map has lost the types of the settled columns.
+ */
+const wroteBack = (root: string, map: DataMap): boolean => {
+  if (map.version !== 1) return false;
+  try {
+    const text = readFileSync(join(root, MIGRATION_BACKUP_FILENAME), 'utf8');
+    return (JSON.parse(text) as { madeBy?: unknown }).madeBy === 'scan';
+  } catch {
+    return false;
+  }
+};
+
 function runScan(
   path: string,
   flags: CommonFlags & { out?: string | undefined; dryRun: boolean; json: boolean; lang: Lang },
@@ -291,11 +339,28 @@ function runScan(
     configPath: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
     datamapPath: flags.out !== undefined ? resolve(io.cwd, flags.out) : undefined,
   });
-  const result = scan(config);
-  const map = createDataMap(result.fields);
+  const before = flags.dryRun ? undefined : refuseToReplace(config);
+  const scanned = scan(config);
+  const result = {
+    ...scanned,
+    toCheck: [...scanned.toCheck, ...reopened(before, scanned.settled)],
+  };
+  const map = createDataMap(result.fields, config, settledTypes(result.settled));
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
+  const said: string[] = [];
   if (!flags.dryRun && !nothing) {
+    const copy = join(root, MIGRATION_BACKUP_FILENAME);
+    if (before?.version === 1 && map.version === 2) {
+      if (wroteBack(root, before)) said.push(textsOf(flags.lang).olderWrote);
+      else if (!existsSync(copy)) {
+        const old = readFileSync(config.datamapPath, 'utf8');
+        saveForUndo(copy, [
+          { path: relative(root, config.datamapPath), before: old, after: serializeDataMap(map) },
+        ]);
+        said.push(textsOf(flags.lang).newVersion);
+      }
+    }
     writeDataMap(config.datamapPath, map);
     refreshCreated(root, config.datamapPath);
   }
@@ -313,7 +378,12 @@ function runScan(
           // `fields` are probable unless their rule is "override": then a person decided
           reasons: result.reasons,
           toCheck: result.toCheck,
+          notAssessed: result.notAssessed,
+          passedOver: result.passedOver,
+          /** Tables that wait for a person: one decision settles one of them. */
+          decisionsLeft: decisionsLeft(result.toCheck, result.notAssessed),
           notChecked: result.notChecked,
+          ambiguous: result.ambiguous,
         },
         null,
         2,
@@ -323,6 +393,8 @@ function runScan(
   }
 
   for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const line of said) io.stderr(`${line}\n`);
+  for (const a of result.ambiguous) io.stderr(`${printable(ambiguousText(a))}\n`);
   if (nothing) {
     for (const w of result.incomplete) io.stderr(`error: ${printable(w)}\n`);
     io.stderr(
@@ -341,7 +413,7 @@ function runScan(
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, flags.lang, result.reasons));
   io.stdout(stateLines(map.fields, flags.lang));
-  io.stdout(openLines(result.toCheck, result.notChecked, flags.lang));
+  io.stdout(openLines(result, flags.lang));
   io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
   io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
@@ -429,7 +501,12 @@ function printCheck(
           incomplete: result.incomplete,
           reasons: result.reasons,
           toCheck: result.toCheck,
+          notAssessed: result.notAssessed,
+          passedOver: result.passedOver,
+          /** Tables that wait for a person: one decision settles one of them. */
+          decisionsLeft: decisionsLeft(result.toCheck, result.notAssessed),
           notChecked: result.notChecked,
+          ambiguous: result.ambiguous,
           ...(review
             ? {
                 review: { base: review.baseLabel, baseHadMap: review.baseHadMap, ...review.result },
@@ -482,6 +559,14 @@ function printCheck(
         '\nFix the files above, list them under "exclude" in stonekeep.config.json if they hold no schema, or pass --allow-incomplete.\n',
       );
   }
+  for (const a of result.ambiguous) io.stdout(`${printable(ambiguousText(a))}\n`);
+  if (result.ambiguous.some((a) => a.where === 'map'))
+    io.stdout(
+      typed(
+        'Pełne nazwy pól w mapie i w decyzjach: stonekeep migracja (najpierw podgląd)\n',
+        io.env,
+      ),
+    );
   const t = textsOf(lang);
   if (result.unmapped.length > 0) {
     io.stdout(`${t.unmapped(result.unmapped.length)}\n`);
@@ -504,7 +589,7 @@ function printCheck(
   if (result.ok) {
     io.stdout(`${t.ok(result.detected, result.filesScanned)}\n`);
   }
-  io.stdout(openLines(result.toCheck, result.notChecked, lang));
+  io.stdout(openLines(result, lang));
   if (review) {
     if (format === 'github') {
       for (const n of review.result.notes ?? []) {
@@ -560,6 +645,7 @@ async function runCheck(
     strict: flags.strict,
     allowIncomplete: flags.allowIncomplete,
   });
+  if (wroteBack(root, datamap)) io.stderr(`${textsOf(flags.lang).olderWrote}\n`);
   // `--allow-incomplete` accepts a gap in what was read, not that nothing was read.
   const nothing = result.nothingRead === true;
   const allowIncomplete = flags.allowIncomplete && !nothing;
@@ -643,6 +729,8 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         'override-retention': { type: 'string' },
         mode: { type: 'string' },
         apply: { type: 'boolean', default: false },
+        undo: { type: 'boolean', default: false },
+        'zakazy-pelne': { type: 'boolean', default: false },
         truncate: { type: 'boolean', default: false },
         'require-closable': { type: 'boolean', default: false },
         decisions: { type: 'string' },
@@ -667,6 +755,15 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         'request-ref': { type: 'string' },
         'identity-confirmed': { type: 'boolean', default: false },
         base: { type: 'string' },
+        'fail-on-new': { type: 'boolean', default: false },
+        pokaz: { type: 'string' },
+        popraw: { type: 'string' },
+        zastosuj: { type: 'boolean', default: false },
+        akceptuj: { type: 'string' },
+        wlasciciel: { type: 'string' },
+        uzasadnienie: { type: 'string' },
+        do: { type: 'string' },
+        engine: { type: 'string' },
         model: { type: 'string' },
         offline: { type: 'boolean', default: false },
         preview: { type: 'boolean', default: false },
@@ -958,6 +1055,16 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             config: values.config !== undefined ? resolve(io.cwd, values.config) : undefined,
             datamap: values.datamap !== undefined ? resolve(io.cwd, values.datamap) : undefined,
             format: values.json ? 'json' : values.format,
+            base: values.base,
+            failOnNew: values['fail-on-new'],
+            show: values.pokaz,
+            fix: values.popraw,
+            apply: values.zastosuj,
+            accept: values.akceptuj,
+            owner: values.wlasciciel,
+            reason: values.uzasadnienie,
+            until: values.do,
+            engine: values.engine,
           },
           io,
         );
@@ -1014,6 +1121,22 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             from: values.from,
             dryRun: values['dry-run'],
             force: values.force,
+          },
+          io,
+        );
+      }
+      case 'migracja':
+      case 'migrate-map': {
+        const { runMigrateCommand } = await import('./migrate-command.js');
+        return runMigrateCommand(
+          path,
+          {
+            config: values.config,
+            datamap: values.datamap,
+            labels: values.labels,
+            narrowBans: values['zakazy-pelne'],
+            apply: values.apply,
+            undo: values.undo,
           },
           io,
         );

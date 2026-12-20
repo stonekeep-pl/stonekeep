@@ -12,7 +12,7 @@ export default mergeConfig(
   base,
   defineConfig({
     test: {
-      include: ['packages/{core,cli}/test/**/*.int.test.ts'],
+      include: ['packages/{core,cli,connectors}/test/**/*.int.test.ts'],
       setupFiles: ['packages/core/test/integration/mysql-setup.ts'],
     },
   }),

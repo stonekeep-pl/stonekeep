@@ -40,11 +40,13 @@ export async function herKeys(
     if (catalog.foreignKeys.some((fk) => fk.table === person && fk.columns.includes(name)))
       continue;
     const r = await client.query<{ v: string | null }>(
-      `SELECT ${sqlOf(catalog).text(q(name))} AS v FROM ${qt(catalog.schema, person)} WHERE ${q(key)} = $1`,
+      `SELECT DISTINCT ${sqlOf(catalog).text(q(name))} AS v FROM ${qt(catalog.schema, person)} WHERE ${q(key)} = $1`,
       [subject],
     );
-    const v = r.rows[0]?.v?.trim();
-    if (v !== undefined && v !== '') out.push({ column: name, value: v, type: column.udtName });
+    for (const { v } of r.rows) {
+      const value = v?.trim() ?? '';
+      if (value !== '') out.push({ column: name, value, type: column.udtName });
+    }
   }
   return out;
 }

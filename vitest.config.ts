@@ -8,6 +8,11 @@ const pkg = (p: string): string => fileURLToPath(new URL(`./packages/${p}`, impo
 const nodeMajor = Number(process.versions.node.split('.')[0]);
 const execArgv = nodeMajor >= 22 ? ['--no-experimental-webstorage'] : [];
 
+// Node reads a proxy from the environment before any file, so the workers have to start without one.
+for (const name of Object.keys(process.env))
+  if (/(?<!^no)_proxy$/i.test(name) || name === 'NODE_USE_ENV_PROXY')
+    Reflect.deleteProperty(process.env, name);
+
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
   resolve: {

@@ -28,6 +28,8 @@ export interface ExportManifest {
   missing?: { table: string; rows?: number; columns?: string[] }[];
   /** Rows the controller decided to leave out, because they also concern somebody else. */
   leftOut?: { table: string; rows: number; columns: string[] }[];
+  /** Rows in this copy that also point at other people, with the columns that do. To be read before it is given out. */
+  alsoOthers?: { table: string; rows: number; columns: string[] }[];
   tables: { table: string; rows: number; files: string[] }[];
   files: ManifestFile[];
 }
@@ -74,7 +76,7 @@ function safeFileName(table: string): string {
 export function buildExportZip(
   tables: readonly ExportTable[],
   generatedAt: Date,
-  scope: Pick<ExportManifest, 'complete' | 'missing' | 'leftOut'> = {},
+  scope: Pick<ExportManifest, 'complete' | 'missing' | 'leftOut' | 'alsoOthers'> = {},
 ): { zip: Uint8Array; manifest: ExportManifest } {
   const mtime = generatedAt;
   const entries: Zippable = {};

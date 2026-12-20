@@ -651,7 +651,9 @@ describe('flows: the pass over a project', () => {
       'a.tsx': LOGS,
       'sub/c.mts': LOGS,
       'sub/skip.ts': LOGS,
+      // a bundler runs the code in a declaration file too
       'types.d.ts': LOGS,
+      'only.d.ts': 'export interface User { email: string }\nexport declare const u: User;',
       'script.js': LOGS,
       'node_modules/x/index.ts': LOGS,
       'dist/d.ts': LOGS,
@@ -663,8 +665,9 @@ describe('flows: the pass over a project', () => {
       { file: 'a.tsx', line: 5 },
       { file: 'b.ts', line: 5 },
       { file: 'sub/c.mts', line: 5 },
+      { file: 'types.d.ts', line: 5 },
     ]);
-    expect(result.filesAnalysed).toBe(4);
+    expect(result.filesAnalysed).toBe(5);
     expect(result.incomplete).toEqual([]);
     expect(await analyseFlowsWith(reads, options)).toEqual(result);
 
@@ -913,6 +916,7 @@ describe('flows: configuration', () => {
   it('fills in defaults and is stable when parsed twice', () => {
     const once = flowsConfigSchema.parse({ http: { client: 'axios' } });
     expect(once).toEqual({
+      targets: {},
       models: {},
       modelModules: {},
       loggers: [],
@@ -941,7 +945,11 @@ describe('flows: configuration', () => {
   const PASTED = 'https://x.example/?token=CANARY';
   it.each<[string, unknown, RegExp]>([
     ['the section', PASTED, /flows: expected object/],
-    ['a key of the section', { [PASTED]: 1 }, /flows: only "models"/],
+    [
+      'a key of the section',
+      { [PASTED]: 1 },
+      /flows: only "organization", "project", "targets", "models"/,
+    ],
     ['models', { models: PASTED }, /flows\.models: expected an object/],
     ['a type name', { models: { [PASTED]: 'users' } }, /flows\.models: key no\. 1/],
     ['an entity', { models: { User: { url: PASTED } } }, /flows\.models\.User: expected string/],

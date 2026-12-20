@@ -50,10 +50,10 @@ export interface Catalog {
   unclear?: UnclearKey[];
   /** Missing: PostgreSQL. */
   sql?: Dialect;
-  /** Tables whose rows live on another server (FEDERATED, CONNECT, Spider). Nobody reads them here. */
-  remote?: { name: string; columns: { name: string }[] }[];
   /** Columns that are keys into another schema: links as well, although no table here is behind them. */
   outside?: { table: string; columns: string[] }[];
+  /** Materialized views and foreign tables of this schema: no tables, but they store rows. */
+  stored?: ReadonlySet<string>;
   /** Tables of other schemas in a widened catalog (`widen`), by their key there. */
   far?: ReadonlyMap<string, { schema: string; name: string }>;
 }
@@ -91,6 +91,13 @@ function textArray(value: string[] | string | null): string[] {
   return inner.split(',').map((s) => s.replace(/^"|"$/g, '').replace(/\\(.)/g, '$1'));
 }
 
+/**
+ * `FOREIGN KEY (osoba_id, PERIOD okres)` (PostgreSQL 18): the period has to lie inside, not to be equal,
+ * so a row belongs to the person by the other columns. A primary key keeps its period: it tells rows apart.
+ */
+export const WHOLE = (k: string, columns: string, position: string): string =>
+  `NOT (${k}.contype = 'f' AND coalesce(to_jsonb(${k}) ->> 'conperiod', 'false') = 'true' AND ${position} = cardinality(${columns}))`;
+
 /** Read tables, columns, primary keys and foreign keys of one schema. Never reads table data. */
 export async function introspect(client: pg.Client, schema: string): Promise<Catalog> {
   const columns = await client.query<ColumnRow>(
@@ -111,10 +118,12 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
             ARRAY(SELECT a.attname::text
                     FROM unnest(con.conkey) WITH ORDINALITY k(attnum, ord)
                     JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+                   WHERE ${WHOLE('con', 'con.conkey', 'k.ord')}
                    ORDER BY k.ord)::text[] AS cols,
             ARRAY(SELECT a.attname::text
                     FROM unnest(con.confkey) WITH ORDINALITY k(attnum, ord)
                     JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
+                   WHERE ${WHOLE('con', 'con.confkey', 'k.ord')}
                    ORDER BY k.ord)::text[] AS ref_cols,
             con.confdeltype::text AS confdeltype, con.confupdtype::text AS confupdtype
        FROM pg_constraint con
@@ -170,7 +179,18 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
       });
     }
   }
-  return { schema, tables, foreignKeys, ...(outside.length > 0 ? { outside } : {}) };
+  const stored = await client.query<{ t: string }>(
+    `SELECT c.relname::text AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = $1 AND c.relkind IN ('m', 'f') AND NOT c.relispartition`,
+    [schema],
+  );
+  return {
+    schema,
+    tables,
+    foreignKeys,
+    ...(outside.length > 0 ? { outside } : {}),
+    ...(stored.rows.length > 0 ? { stored: new Set(stored.rows.map((x) => x.t)) } : {}),
+  };
 }
 
 export function getColumn(table: TableInfo, name: string): ColumnInfo | undefined {
@@ -186,7 +206,12 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
   const problems: string[] = [];
   const requireTable = (name: string, where: string): TableInfo | undefined => {
     const t = raw.tables.get(name);
-    if (!t) problems.push(`${where}: table "${name}" not found in schema "${raw.schema}"`);
+    if (!t)
+      problems.push(
+        raw.stored?.has(name) === true
+          ? `${where}: "${name}" is no table of this database. Its rows live on another server, or it is a materialized view, so nothing can be planned for it here.`
+          : `${where}: table "${name}" not found in schema "${raw.schema}"`,
+      );
     return t;
   };
   const requireColumns = (
@@ -222,6 +247,16 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
       info,
       t.copyRows.flatMap((c) => c.column.split('+')),
       `tables.${name}.copyRows`,
+    );
+    requireColumns(
+      info,
+      t.keepRows.map((k) => k.column),
+      `tables.${name}.keepRows`,
+    );
+    requireColumns(
+      info,
+      t.notSearched.map((n) => n.column),
+      `tables.${name}.notSearched`,
     );
     requireColumns(
       info,
@@ -265,7 +300,7 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
   }
 
   for (const name of Object.keys(config.unrelatedTables))
-    if (!name.includes('.') && raw.remote?.some((t) => t.name === name) !== true)
+    if (!name.includes('.') && raw.stored?.has(name) !== true)
       requireTable(name, `unrelatedTables.${name}`);
   const keys = [...(config.useDatabaseForeignKeys ? raw.foreignKeys : []), ...fromConfig];
   for (const [name, { owner }] of Object.entries(config.tables)) {
@@ -309,6 +344,6 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     foreignKeys: merged,
     ...(raw.sql ? { sql: raw.sql } : {}),
     ...(raw.outside ? { outside: raw.outside } : {}),
-    ...(raw.remote ? { remote: raw.remote } : {}),
+    ...(raw.stored ? { stored: raw.stored } : {}),
   };
 }

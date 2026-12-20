@@ -190,7 +190,13 @@ describe('what a name cannot say is a question, not a finding', () => {
       'locale',
       'sort_order:int',
     );
-    expect(toCheck).toEqual({ wskaznik_qx: 'unrecognised', pole7: 'unrecognised' });
+    // only keys, the dates of the row, counters and plain flags need no question
+    expect(toCheck).toEqual({
+      wskaznik_qx: 'unrecognised',
+      pole7: 'unrecognised',
+      status: 'unrecognised',
+      locale: 'unrecognised',
+    });
   });
 
   it('nothing is asked about things', () => {
@@ -205,11 +211,14 @@ describe('what a name cannot say is a question, not a finding', () => {
       found: {},
       toCheck: { nip: 'unclear', reception_phone: 'unclear' },
     });
-    expect(judge('warehouses', 'user_id:int', 'adres', 'capacity:int').toCheck).toEqual({
+    // the key leads to a person; how much fits in is a part of the record and no question
+    expect(judge('warehouses', 'user_id:int', 'adres', 'capacity:int', 'qzw:int').toCheck).toEqual({
       adres: 'unclear',
+      qzw: 'unrecognised',
     });
     expect(judge('klienci', 'adres_magazynu', 'email_template').toCheck).toEqual({
       adres_magazynu: 'unclear',
+      email_template: 'unrecognised',
     });
     // nobody is involved: the address of a building is no question
     expect(judge('warehouses', 'adres', 'capacity:int').toCheck).toEqual({});

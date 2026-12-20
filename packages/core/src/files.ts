@@ -62,12 +62,21 @@ function folderProblem(error: unknown): string {
   return code ?? errorMessage(error);
 }
 
+/** What a listing leaves out, for callers that have to say so. */
+export interface LeftOut {
+  /** A symbolic link (or a junction) that is not excluded. */
+  onLink?: (rel: string) => void;
+  /** A folder left out by default, see {@link DEFAULT_EXCLUDED_DIRS}. */
+  onSkipped?: (dirRel: string) => void;
+}
+
 /** Recursively list files under `root` as sorted POSIX relative paths. Symlinks are not followed. */
 export function listFiles(
   root: string,
   exclude: readonly string[] = [],
   /** Called with the relative path of a directory that could not be listed; it is then skipped. */
   onUnreadable?: (dirRel: string, error: unknown) => void,
+  leftOut: LeftOut = {},
 ): string[] {
   const excluded = exclude.map(globToRegExp);
   const skipDirs = new Set(DEFAULT_EXCLUDED_DIRS);
@@ -91,8 +100,11 @@ export function listFiles(
     for (const entry of entries) {
       const rel = dirRel ? `${dirRel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
-        if (skipDirs.has(entry.name) || isExcluded(rel)) continue;
-        walk(join(dirAbs, entry.name), rel);
+        if (isExcluded(rel)) continue;
+        if (skipDirs.has(entry.name)) leftOut.onSkipped?.(rel);
+        else walk(join(dirAbs, entry.name), rel);
+      } else if (entry.isSymbolicLink()) {
+        if (!skipDirs.has(entry.name) && !isExcluded(rel)) leftOut.onLink?.(rel);
       } else if (entry.isFile() && !isExcluded(rel)) {
         out.push(rel);
       }

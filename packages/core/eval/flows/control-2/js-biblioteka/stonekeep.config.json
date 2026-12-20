@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "SMS_API": { "name": "sms-biblioteka", "kind": "external_service" }
+    }
+  }
+}

@@ -6,9 +6,13 @@
  * documents, lock files and settings. A kind of file that nobody has thought of is named.
  */
 
+import { isComponentFile } from './component.js';
+
 export const UNREAD_REASONS = [
   /** A programming or template language that is not analysed. */
   'language',
+  /** A component whose script was read and whose markup changed. */
+  'markup',
   /** A kind of file that this program does not know. */
   'unknown-type',
   /** A schema in a form that is not read. */
@@ -28,6 +32,8 @@ export const UNREAD_REASONS = [
   'submodule',
   /** Out of time or too deeply nested. */
   'not-finished',
+  /** Code that was read before, or that code imports, under a name or in a place that is not read. */
+  'renamed',
 ] as const;
 export type UnreadReason = (typeof UNREAD_REASONS)[number];
 
@@ -36,6 +42,8 @@ export interface UnreadFile {
   reason: UnreadReason;
   /** Name of the language, the form or the directory. Ours, never text of the file. */
   name?: string | undefined;
+  /** It should have been read, or this very change put it out of the check: a gap and not a remark. */
+  meant?: true | undefined;
 }
 
 const LANGUAGES: Readonly<Record<string, string>> = {
@@ -111,9 +119,13 @@ const extensionOf = (path: string): string =>
 
 /** Analysed by the flow analysis when the project has the section `flows`. */
 export const isTypeScript = (path: string): boolean =>
-  /\.(?:[cm]?ts|tsx)$/i.test(path) && !isDeclaration(path);
-/** Types only: nothing in it runs. */
-const isDeclaration = (path: string): boolean => /\.d\.(?:[^/]+\.)?[cm]?ts$/i.test(path);
+  isTypeScriptFile(path) && !isDeclarationFile(path);
+/** Also a declaration file: its name promises types, and only its text can tell. */
+export const isTypeScriptFile = (path: string): boolean => /\.(?:[cm]?ts|tsx)$/i.test(path);
+export const isDeclarationFile = (path: string): boolean => /\.d\.(?:[^/]+\.)?[cm]?ts$/i.test(path);
+/** May hold TypeScript, so the analysis is asked to read it. */
+export const isCodeFile = (path: string): boolean =>
+  isTypeScriptFile(path) || isComponentFile(path);
 /** Read by the schema reader. */
 export const isSchemaSource = (path: string): boolean => /\.(?:sql|prisma)$/i.test(path);
 
@@ -128,7 +140,7 @@ export function kindOfFile(
   | { kind: 'quiet' | 'typescript' | 'schema' }
   | { kind: 'code'; name: string }
   | { kind: 'unknown'; name: string } {
-  if (isDeclaration(path)) return { kind: 'quiet' };
+  if (isDeclarationFile(path)) return { kind: 'quiet' };
   if (isTypeScript(path)) return { kind: 'typescript' };
   if (isSchemaSource(path)) return { kind: 'schema' };
   const name = nameOf(path);
@@ -152,6 +164,8 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
   switch (reason) {
     case 'language':
       return `${name ?? 'ten język'}: tego języka Stonekeep nie czyta`;
+    case 'markup':
+      return `${name ?? 'komponent'}: przeczytano skrypt, a zmienionej części poza nim Stonekeep nie czyta`;
     case 'unknown-type':
       return `nieznany rodzaj pliku${name ? ` (${name})` : ''}`;
     case 'form':
@@ -173,10 +187,51 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
     case 'link':
       return 'dowiązanie do innego pliku';
     case 'submodule':
-      return 'osobne repozytorium (submodule)';
+      return `osobne repozytorium (submodule)${name ? `, ${name}` : ''}; kodu z tego modułu nikt tu nie sprawdził`;
     case 'not-finished':
       return 'analizy nie udało się dokończyć';
+    case 'renamed':
+      return 'to kod, a jego nowa nazwa albo miejsce są poza kontrolą';
   }
+}
+
+/** The reason where it is the change that put the file out of the check. */
+const BY_THIS_CHANGE: Partial<Record<UnreadReason, string>> = {
+  language: 'skrypt przestał być w TypeScript, więc Stonekeep go już nie czyta',
+  excluded: 'wyłączono go z kontroli w tej zmianie (exclude)',
+  submodule: 'osobne repozytorium (submodule) dodano w tej zmianie',
+};
+/** What to do about a file that should have been read. */
+const TO_DO: Partial<Record<UnreadReason, string>> = {
+  language: 'Przywróć lang="ts" w znaczniku script.',
+  excluded: 'Zapisz exclude osobną zmianą, którą ktoś zatwierdzi.',
+  submodule: 'Sprawdź to repozytorium osobno.',
+  binary: 'Usuń z niego znaki, które nie są tekstem.',
+  renamed: 'Przywróć nazwę i miejsce, w których Stonekeep czyta kod.',
+  size: 'Podziel go na mniejsze.',
+  syntax: 'Popraw go i uruchom sprawdzenie jeszcze raz.',
+  link: 'Prowadzi do kodu spoza projektu, którego nikt tu nie sprawdził: dodaj ten kod do projektu albo sprawdź go osobno.',
+  'not-finished':
+    'Uruchom sprawdzenie jeszcze raz, gdy komputer jest mniej obciążony. Jeśli to się powtórzy, podziel plik na mniejsze.',
+};
+
+/** The first names, and how many are not shown. */
+export const someFiles = (files: readonly string[]): string =>
+  files.slice(0, 5).join(', ') + (files.length > 5 ? ` i jeszcze ${files.length - 5}` : '');
+
+/** One sentence per reason, with the number of files. */
+export function unreadGaps(files: readonly UnreadFile[]): string[] {
+  const byReason = new Map<UnreadReason, UnreadFile[]>();
+  for (const f of files) byReason.set(f.reason, [...(byReason.get(f.reason) ?? []), f]);
+  return [...byReason.values()].map((group) => {
+    const names = someFiles(group.map((f) => f.file));
+    const [first] = group;
+    const which =
+      group.length === 1
+        ? `zmienionego pliku: ${names}`
+        : `zmienionych plików (${group.length}): ${names}`;
+    return `Nie odczytano ${which}. Powód: ${first ? (BY_THIS_CHANGE[first.reason] ?? unreadReason(first)) : ''}. ${(first && TO_DO[first.reason]) ?? ''} Plik przejrzany ręcznie można dopuścić wyjątkiem unread-file w zasadach klienta.`;
+  });
 }
 
 const few = (n: number): boolean => n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);

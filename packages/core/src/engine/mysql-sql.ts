@@ -4,6 +4,7 @@ import { StonekeepError } from '../errors.js';
 import type { ColumnInfo } from './catalog.js';
 import { valueKind } from './coltypes.js';
 import { exactly, type Dialect, type OtherServer } from './dialect.js';
+import { SIGNS, type HerValue } from './own-values.js';
 import { q } from './sql.js';
 
 /** A value that is not sent as text: digits, or bytes as hexadecimal digits. */
@@ -72,20 +73,57 @@ const HEX = `LEFT(SHA2(CONCAT('${randomBytes(16).toString('hex')}', UUID(), RAND
 const dateOf = (column: ColumnInfo): string =>
   column.udtName === 'timestamptz' ? '1971-01-01' : '1900-01-01';
 
-/** Compared letter by letter: the collation of a column would also decide what a pattern fits. */
-const inSmallLetters = (text: string): string =>
-  `(LOWER(CONVERT(${text} USING utf8mb4)) COLLATE utf8mb4_bin)`;
+/** Letter by letter: the collation of a column would also decide what is equal and what a pattern fits. */
+const exactText = (v: string): string =>
+  `(CONVERT(CAST(${v} AS CHAR) USING utf8mb4) COLLATE utf8mb4_bin)`;
+const inSmallLetters = (column: string): string =>
+  `(LOWER(${exactText(column)}) COLLATE utf8mb4_bin)`;
+
+/** What other programs write instead of a sign, in small letters, and what it stands for. */
+const WRITTEN: readonly (readonly [string, string])[] = [
+  // Zeros in front: `&#0000064;`. Each turn takes one away.
+  ...Array.from({ length: 5 }, () => ['&#0', '&#'] as const),
+  ...Array.from({ length: 4 }, () => ['&#x0', '&#x'] as const),
+  ...['%40', '&#64;', '&#x40;', '&commat;', '\\u0040'].map((x) => [x, '@'] as const),
+  ...['%2b', '&#43;', '&#x2b;', '&plus;', '\\u002b'].map((x) => [x, '+'] as const),
+  ...['%c2%a0', '%a0', '%20', '&nbsp;', '&#160;', '&#xa0;', '\\u00a0', ...Array.from(SIGNS)].map(
+    (x) => [x, ''] as const,
+  ),
+];
+/** A text as bytes in small letters, without the signs people write between digits. */
+const loose = (column: string): string =>
+  WRITTEN.reduce(
+    (x, [from, to]) => `REPLACE(${x}, ${literal(from)}, '${to}')`,
+    `CAST(${inSmallLetters(column)} AS BINARY)`,
+  );
+/** PCRE writes a sign by its number in another way than PostgreSQL and ICU. */
+const forPcre = (pattern: string): string =>
+  pattern.replace(/(\\\\)|\\u([0-9a-f]{4})/g, (found, pair?: string, hex?: string) =>
+    pair === undefined ? `\\x{${hex ?? ''}}` : found,
+  );
 /**
  * MariaDB reads a pattern in a text of any length quickly, and takes minutes to take signs out of one.
  * When a pattern reaches a limit it says "no" with a warning: `MysqlSession` makes an error of that.
  */
-export const matchesMaria: Dialect['matches'] = (v, { pattern }, params) =>
-  `${inSmallLetters(v)} REGEXP $${params.push(pattern)}`;
+export const matchesMaria: Dialect['matches'] = (v, { each }, params) =>
+  `(${each.map((h) => fits(v, { ...h, pattern: forPcre(h.pattern) }, params)).join(' OR ')})`;
 
-type Fragments = Pick<OtherServer, 'noClash' | 'inColumn' | 'anonymous' | 'isAnonymous'>;
+/** A pattern is tried at every sign of a text, so a piece of the value is looked for first. */
+const fits = (column: string, { pattern, core }: HerValue, params: unknown[]): string => {
+  const text = inSmallLetters(column);
+  const there = core === '' ? '' : `LOCATE($${params.push(core)}, ${text}) > 0 AND `;
+  return `(${there}${text} REGEXP $${params.push(pattern)})`;
+};
+
+type Fragments = Pick<
+  OtherServer,
+  'noClash' | 'inColumn' | 'anonymous' | 'isAnonymous' | 'print' | 'sumOf' | 'locks'
+>;
 
 export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   text: (v) => `CAST(${v} AS CHAR)`,
+  asText: exactText,
+  together: (columns) => columns.join(', '),
   trim: (v) => `TRIM(${v})`,
   phone: (v) => `RIGHT(REGEXP_REPLACE(${v}, '[^0-9]', ''), 9)`,
   onlyDigits: (v) => `${v} REGEXP '^[0-9]+$'`,
@@ -93,18 +131,14 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   differs: (a, b) => `NOT (${exactly(a)} <=> ${exactly(b)})`,
   same: (a, b) => `${exactly(a)} = ${exactly(b)}`,
   bareNumber: (v) => `LOWER(REGEXP_REPLACE(${v}, '[ .()/-]', ''))`,
-  // MySQL gives up on a pattern in a text of 50,000 signs. A longer one is searched for the bare value,
-  // in bytes: that finds more, never less.
-  matches: (v, { pattern, bare }, params) => {
-    const text = [' ', '.', '(', ')', '/', '-'].reduce(
-      (x, sign) => `REPLACE(${x}, '${sign}', '')`,
-      `CAST(${inSmallLetters(v)} AS BINARY)`,
-    );
-    const fits = `${inSmallLetters(v)} REGEXP $${params.push(pattern)}`;
-    const has = bare
-      .map((b) => `LOCATE(CAST($${params.push(b)} AS BINARY), ${text}) > 0`)
-      .join(' OR ');
-    return `(CASE WHEN CHAR_LENGTH(${v}) <= 2000 THEN ${fits} ELSE ${has} END)`;
+  // MySQL gives up on a long pattern in a long text, and says so: twenty values in one pattern end at 3,000
+  // signs, one value alone works at 20,000. So each value goes by itself, and a longer text is searched for
+  // the bare value, in bytes: that finds more, never less.
+  matches: (v, { each }, params) => {
+    const short = each.map((h) => fits(v, h, params));
+    // LIMIT keeps the server from writing the long expression into every comparison again.
+    const has = `(SELECT ${each.map((h) => `LOCATE(CAST($${params.push(h.bare)} AS BINARY), loose.t) > 0`).join(' OR ')} FROM (SELECT ${loose(v)} AS t LIMIT 1) loose)`;
+    return `(CASE WHEN CHAR_LENGTH(CAST(${v} AS CHAR)) <= 10000 THEN (${short.join(' OR ')}) ELSE ${has} END)`;
   },
   given: (column) => `(${column} IS NOT NULL AND CAST(${column} AS CHAR) <> '0')`,
   nobody: (column) => `(${column} IS NULL OR CAST(${column} AS CHAR) = '0')`,
@@ -133,6 +167,10 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
     return `${single ? left : `(${left})`} IN $${params.length}`;
   },
   other: {
+    print: (c) => `IFNULL(SHA2(${c}, 256), '-')`,
+    sumOf: (d) =>
+      `CAST(SUM(CAST(CONV(LEFT(SHA2(${d}, 256), 15), 16, 10) AS DECIMAL(20, 0))) AS CHAR)`,
+    locks: { change: ' FOR UPDATE', keep: ' LOCK IN SHARE MODE' },
     noClash: (from, rows, keys, select) => {
       const n = `(SELECT ${select} FROM ${from} WHERE ${rows}) n`;
       const filled = keys.map((k) => `n.${q(k)} IS NOT NULL`).join(' AND ');

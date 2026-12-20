@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "RESTAURACJA_URL": { "name": "restauracje", "kind": "own_service" } } } }

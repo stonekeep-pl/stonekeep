@@ -69,12 +69,16 @@ export function otherSchemas(
   pii: PiiContext,
   linked: ReadonlySet<string>,
 ): UncoveredTable[] {
-  const unknown = Object.keys(config.unrelatedTables).filter((t) => !around.relations.has(t));
+  const unknown = Object.keys(config.unrelatedTables).filter(
+    (t) => !around.relations.has(t) && !around.stored.has(t),
+  );
   if (unknown.length > 0)
     throw new StonekeepError('CONFIG', `unrelatedTables: no such table: ${unknown.join(', ')}`);
   const out: UncoveredTable[] = [];
   for (const [table, rel] of around.relations) {
-    if (rel.schema === catalog.schema || rel.partition || linked.has(table)) continue;
+    // The settings of an extension (the jobs of pg_cron) are no data of the shop.
+    if (rel.schema === catalog.schema || rel.partition || rel.extension || linked.has(table))
+      continue;
     if (settledUnrelated(config, table, rel.fields)) continue;
     const { found, questions } = judgeTable({ name: rel.name, columns: rel.fields }, pii);
     const columns = new Set([

@@ -47,8 +47,27 @@ files ──► parsers ──► SchemaField[] ──► classifier (rules JSON
    say that all personal data is mapped. Fix the file, add it to `exclude`, or pass
    `--allow-incomplete`.
 
-Field identity is `Entity.field`, which is independent of file and line. Moving a column definition
-therefore doesn't break `check`.
+Field identity does not depend on file and line, so moving a column definition doesn't break `check`. It
+has six parts:
+
+| Part                  | From                                                    | Where it is written             |
+| --------------------- | ------------------------------------------------------- | ------------------------------- |
+| organisation, project | `organization`, `project` in `stonekeep.config.json`    | head of the map                 |
+| data source           | `sources` in the config: a name and the files of each   | `dataSource`, id `panel/…`      |
+| schema                | `CREATE TABLE auth.users`, `USE`, `@@schema`, `schema:` | `schema`, id `auth.users.email` |
+| table, column         | the schema file                                         | `entity`, `field`               |
+
+The default schema (`public`, `dbo`, `main`) stays out of the id unless another schema has a table of the
+same name. A map is written as version 1 as long as no field needs more than table and column and the config
+names no owner and no column is settled with `ignore`; otherwise as version 2. Stonekeep 0.9.0 reads version 1 only and refuses version 2.
+
+A shorter id (`users.email`) from an old map or decision counts when it fits one field of the code. When it
+fits several, it counts for none of them, and `check` says so. `stonekeep migracja` rewrites the names in
+the map, the config, the policy and the record: a preview, `--apply` with a backup, `--undo`. A map that
+names another organisation or project than the config is refused.
+
+Limits: `flows` and the transparency links still name a table without its schema. A code-first entity
+(TypeORM, Prisma) that declares no schema is another field than the same table in SQL under a named schema.
 
 ## Invariants
 

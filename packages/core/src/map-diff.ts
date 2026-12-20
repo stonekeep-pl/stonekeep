@@ -15,6 +15,7 @@
  *    they hide is asked about as a new field.
  *  - without a policy on either side nothing blocks: there are only questions.
  */
+import { fieldFinder } from './identity.js';
 import { normalizeName } from './normalize.js';
 import { expiredExceptions, isExcepted, policyGaps } from './policy.js';
 import {
@@ -39,10 +40,11 @@ type Draft = Omit<ReviewFinding, 'blocking'>;
 
 /** Compare two snapshots. The same input gives the same findings in the same order. */
 export function reviewChanges(
-  base: ReviewSnapshot,
+  earlier: ReviewSnapshot,
   head: ReviewSnapshot,
   options: ReviewOptions,
 ): ReviewResult {
+  const base = withNamesOf(head, earlier);
   const before = indexFields(base.map);
   const after = indexFields(head.map);
   // A field that a new setting or marker hides is asked about like any other new field. Otherwise
@@ -132,6 +134,66 @@ export function reviewChanges(
 
 // ---------------------------------------------------------------------------
 // Map
+
+/** The fields of the head that a name of the base can mean. Undefined: the names cannot differ. */
+export function fieldsNamed(
+  head: ReviewSnapshot,
+  base: ReviewSnapshot,
+): ((id: string) => DataMapField[]) | undefined {
+  if (base.map.version !== 1 || head.map.version !== 2) return undefined;
+  return fieldFinder([...head.map.fields, ...(head.hidden ?? []).map((h) => h.field)]);
+}
+
+/**
+ * `users.email` in an old map and `auth.users.email` in the new one are the same field, as long as
+ * the old name fits no other field. Otherwise a migration would look like a new field.
+ *
+ * An old entry that fits several fields says nothing about any of them, so it is left out and noted:
+ * all of them are new. Kept, it would be one more field, with its own paths and its own "removed".
+ */
+export function withNamesOf<T extends ReviewSnapshot>(head: ReviewSnapshot, base: T): T {
+  const find = fieldsNamed(head, base);
+  if (!find) return base;
+  const unclear = (id: string): boolean => find(id).length > 1;
+  const renamed = (id: string): string => (unclear(id) ? id : (find(id)[0]?.id ?? id));
+  const keys = <T>(of: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(Object.entries(of).map(([id, value]) => [renamed(id), value]));
+  const { map, policy, connectorRecipients, notes = [] } = base;
+  const left = map.fields.map((f) => f.id).filter(unclear);
+  return {
+    ...base,
+    map: {
+      ...map,
+      fields: map.fields
+        .filter((f) => !unclear(f.id))
+        .map((f) => {
+          const now = find(f.id)[0];
+          if (!now) return f;
+          const { id, schema, dataSource } = now;
+          // the whole identity: with the id alone it would count as a second field of that name
+          return {
+            ...f,
+            id,
+            ...(schema !== undefined && { schema }),
+            ...(dataSource !== undefined && { dataSource }),
+          };
+        }),
+    },
+    ...(policy && {
+      policy: {
+        ...policy,
+        fields: keys(policy.fields),
+        exceptions: policy.exceptions.map((e) => ({ ...e, field: renamed(e.field) })),
+      },
+    }),
+    ...(connectorRecipients && {
+      connectorRecipients: keys(
+        Object.fromEntries(Object.entries(connectorRecipients).filter(([id]) => !unclear(id))),
+      ),
+    }),
+    ...(left.length > 0 && { notes: [...notes, { code: 'base-name-unclear', items: left }] }),
+  };
+}
 
 /**
  * A damaged or hand-edited map can hold an id twice. The loader refuses that in the head version.

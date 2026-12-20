@@ -96,9 +96,16 @@ describe('1. the copy is for one person', () => {
       `CREATE TABLE klienci (id int NOT NULL, imie text); INSERT INTO klienci VALUES (2, 'k2');
        CREATE TABLE klienci_firmowi (nip text) INHERITS (klienci); INSERT INTO klienci_firmowi VALUES (1, 'firma 1', '123');`,
     );
+    const named = { table: 'klienci_firmowi', reason: 'inherited', rows: 1 };
     const { r } = await copy();
     expect(r.complete).toBe(false);
-    expect(r.uncovered?.map((u) => u.table)).toContain('klienci_firmowi');
+    expect(r.uncovered).toContainEqual(named);
+    // Also when somebody once said that the table has nothing to do with people: her row is in it.
+    const settled = await copy(
+      'unrelatedTables: { klienci_firmowi: { reason: x, columns: [id, imie, nip] } }\n',
+    );
+    expect(settled.r.complete).toBe(false);
+    expect(settled.r.uncovered).toEqual([named]);
   });
 
   it('a breach counts both people behind one key', async () => {
@@ -159,13 +166,13 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
     await sql(url, `${ORDERS} ${trigger('TRUNCATE notatki')}`);
     await expect(
       run(
-        "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:notatki', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n",
+        "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:notatki', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n",
       ),
     ).rejects.toEqual(stopped('unplanned_change'));
     await untouched();
   });
 
-  it('a large object that a trigger unlinks is refused before the start, by the name of the function', async () => {
+  it('a large object that a row of somebody else names too is refused before the start, whoever was accepted', async () => {
     await sql(
       url,
       `${K} CREATE TABLE skany (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id) ON DELETE CASCADE, plik oid);
@@ -173,17 +180,17 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
        CREATE FUNCTION sprzataj() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM lo_unlink(OLD.plik); RETURN OLD; END$$;
        CREATE TRIGGER t BEFORE DELETE ON skany FOR EACH ROW EXECUTE FUNCTION sprzataj();`,
     );
-    const r = await plan();
-    expect(r.refusals).toContainEqual(
-      expect.objectContaining({ table: 'skany', cause: 'unseen_function', function: 'sprzataj' }),
-    );
-    await expect(run()).rejects.toEqual(stopped('scope_refused'));
+    const accepted =
+      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:sprzataj', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n";
+    for (const yaml of ['', accepted]) {
+      expect((await plan(yaml)).refusals).toEqual([
+        { table: 'skany', cause: 'large_object_shared', rows: 1, columns: ['plik'] },
+      ]);
+      await expect(run(yaml)).rejects.toEqual(stopped('scope_refused'));
+    }
     expect(await rows('SELECT oid::int AS o FROM pg_largeobject_metadata')).toEqual([
       { o: 424242 },
     ]);
-    const accepted =
-      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:sprzataj', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n";
-    expect(causes(await plan(accepted))).toEqual([]);
   });
 
   it('a language that is not trusted is refused by its name in the catalog', async () => {
@@ -198,17 +205,15 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
     ]);
   });
 
-  it('a function that calls another one is looked into as well; an ordinary audit trigger is not refused', async () => {
+  it('a function that nothing seems to call is looked at as well; an ordinary audit trigger is not refused', async () => {
     await sql(
       url,
-      `${ORDERS} CREATE FUNCTION gleboko(o oid) RETURNS void LANGUAGE plpgsql AS $$BEGIN PERFORM lo_unlink(o); END$$;
-       ${trigger('PERFORM gleboko(1)')}`,
+      `${ORDERS} CREATE FOREIGN DATA WRAPPER zdalny; CREATE TABLE dziennik (co text, kto int);
+       CREATE FUNCTION gleboko() RETURNS void LANGUAGE plpgsql AS $$BEGIN PERFORM http_post('x'); END$$;
+       ${trigger("EXECUTE format('INSERT INTO %I (co, kto) VALUES (%L, $1)', 'dziennik', TG_OP) USING OLD.id")}`,
     );
-    expect(causes(await plan())).toEqual(['zamowienia unseen_function']);
-    await sql(
-      url,
-      'CREATE OR REPLACE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN NEW := NULL; RETURN OLD; END$$;',
-    );
+    expect((await plan()).refusals?.map((f) => f.function)).toEqual(['gleboko']);
+    await sql(url, 'DROP FUNCTION gleboko()');
     expect(causes(await plan())).toEqual([]);
   });
 });
@@ -433,6 +438,37 @@ it('9. two tables whose names become the same file name both reach the copy', as
   for (const f of files) expect(Object.keys(zip)).toContain(f);
 });
 
+it('a config with a name the database does not have is refused, and nothing of it runs as SQL', async () => {
+  const bad = ['klienci; DROP TABLE x', 'klienci"; DROP TABLE x; --'];
+  for (const name of bad) {
+    await sql(
+      url,
+      'DROP TABLE IF EXISTS klienci, x; CREATE TABLE klienci (id int PRIMARY KEY); CREATE TABLE x (id int);',
+    );
+    for (const yaml of [
+      `subject: { table: ${JSON.stringify(name)}, key: id }\n`,
+      `subject: { table: klienci, key: ${JSON.stringify(name)} }\n`,
+      `subject: { table: klienci, key: id }\ntables: { klienci: { keep: [{ column: ${JSON.stringify(name)}, reason: x }] } }\n`,
+    ]) {
+      const c = new PostgresConnector({
+        config: parseConnectorConfig(`version: 1\nconnector: postgres\n${yaml}`, CONNECTOR_YAML)
+          .config,
+        url,
+        pii: { ...pii, datamap: undefined },
+      });
+      await c.canonicalKey('1').catch(() => undefined);
+      await c.mentionsPerson('1', 'x').catch(() => undefined);
+      await expect(c.delete('1', 'delete', { dryRun: false })).rejects.toMatchObject({
+        code: 'CONFIG',
+      });
+      await expect(c.export('1', { dryRun: true })).rejects.toMatchObject({ code: 'CONFIG' });
+      expect(await sql(url, "SELECT to_regclass('x') IS NOT NULL AS there")).toEqual([
+        { there: true },
+      ]);
+    }
+  }
+});
+
 describe('11. a refusal with a sentence, and names with quotes', () => {
   it('rows of another schema that need hers are named by the dry run and refused', async () => {
     await sql(
@@ -443,6 +479,36 @@ describe('11. a refusal with a sentence, and names with quotes', () => {
       expect.objectContaining({ table: 'arch.wiadomosci', cause: 'needed_outside', rows: 1 }),
     );
     await expect(run()).rejects.toEqual(stopped('scope_refused'));
+  });
+
+  it('a table called "arch.notatki" is not the table notatki of the schema arch', async () => {
+    await sql(
+      url,
+      `${K} CREATE SCHEMA arch; CREATE TABLE arch.notatki (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id));
+       INSERT INTO arch.notatki VALUES (1, 1), (2, 2);
+       CREATE TABLE "arch.notatki" (id int PRIMARY KEY, tresc text); INSERT INTO "arch.notatki" VALUES (1, 'of k2');`,
+    );
+    expect((await plan()).refusals).toEqual([
+      expect.objectContaining({ table: '"arch"."notatki"', cause: 'needed_outside', rows: 1 }),
+    ]);
+    await expect(run()).rejects.toEqual(stopped('scope_refused'));
+  });
+
+  it('accepting what a trigger writes to "arch.log" says nothing about the table log of arch', async () => {
+    const write = (table: string): string =>
+      `CREATE OR REPLACE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN INSERT INTO ${table} VALUES (1); RETURN OLD; END$$;`;
+    await sql(
+      url,
+      `${K} CREATE SCHEMA arch; CREATE TABLE arch.log (n int); CREATE TABLE "arch.log" (n int);
+       ${write('arch.log')} CREATE TRIGGER t AFTER DELETE ON klienci FOR EACH ROW EXECUTE FUNCTION w();`,
+    );
+    const accepted =
+      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-table:arch.log', reference: x, approvedBy: właściciel sklepu, approvedOn: 2026-01-01 }\n";
+    await expect(run(accepted)).rejects.toEqual(stopped('unplanned_change'));
+    expect(await rows('SELECT n FROM arch.log')).toEqual([]);
+    await sql(url, write('"arch.log"'));
+    await run(accepted);
+    expect(await rows('SELECT n FROM "arch.log"')).toEqual([{ n: 1 }]);
   });
 
   it('a table name with quotes can be decided about and deleted from', async () => {
