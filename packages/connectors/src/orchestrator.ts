@@ -306,19 +306,34 @@ const CASCADE_PL =
 function unseenPl(found: readonly ScopeFinding[]): string {
   const names = found.map((f) => f.function ?? f.table);
   const ways = [...new Set(found.flatMap((f) => f.outside ?? []))];
+  const of = (state: ScopeFinding['accepted']): string[] =>
+    found.filter((f) => f.accepted === state).map((f) => f.function ?? f.table);
+  const [changed, unmarked] = [of('changed'), of('unmarked')];
+  const blind = found.filter((f) => f.blind).map((f) => f.function ?? f.table);
   return (
     `W tej bazie jest coś, co sięga poza transakcję (${ways.join(', ')}), a wycofanie tego nie cofnie. ` +
-    `Mogą z tego korzystać: ${names.join(', ')}. Wyzwalacz, reguła, wartość domyślna albo indeks może je uruchomić przy każdej zmianie wiersza. ` +
+    `Mogą z tego korzystać: ${names.join(', ')}. ` +
+    (changed.length > 0
+      ? `${changed.length === 1 ? 'Zmieniona' : 'Zmienione'} od akceptacji: ${changed.join(', ')}. Przeczytaj ${changed.length === 1 ? 'ją' : 'je'} jeszcze raz. `
+      : '') +
+    (unmarked.length > 0
+      ? `Bez znacznika treści w konfiguracji: ${unmarked.join(', ')}. Wpis z samą nazwą nie wystarcza, bo nie mówi, co wtedy przeczytano. `
+      : '') +
+    `Wyzwalacz, reguła, wartość domyślna albo indeks może je uruchomić przy każdej zmianie wiersza. ` +
     // Only where the account is the one reason: no dblink, and no function with the rights of an administrator.
     (ways.every((w) => w === 'COPY TO PROGRAM')
       ? `Najprościej: połącz się kontem właściciela bazy bez uprawnień administratora. Wtedy ${names.length === 1 ? 'ta funkcja nie może' : 'te funkcje nie mogą'} wyjść poza transakcję i nie trzeba ${names.length === 1 ? 'jej' : 'ich'} zatwierdzać. Albo: osoba`
       : 'Osoba') +
-    ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${names
+    ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${found
+      .map((f) => f.accept ?? f.function ?? f.table)
       .map(
         (n) =>
           `{ connector: postgres, resource: '${`trigger-function:${n}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`,
       )
-      .join(', ')}].`
+      .join(', ')}].` +
+    (blind.length > 0
+      ? ` Co uruchamia ${blind.join(', ')}, tego nazwy w treści nie pokazują (EXECUTE albo biblioteka w C), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
+      : '')
   );
 }
 

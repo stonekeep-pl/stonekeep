@@ -8,10 +8,18 @@
 import type pg from 'pg';
 import { buildsText, copiesOut, readable } from './built-text.js';
 import type { ConnectorConfig } from './config.js';
+import {
+  acceptances,
+  definitionsOfFunctions,
+  definitionsOfObjects,
+  digest,
+  markOf,
+  type Definition,
+} from './fingerprint.js';
 import { scopeRefused } from './scope.js';
 import type { ScopeFinding } from './types.js';
 
-/** How a person accepts a function nobody here can look into: its exact name. */
+/** How a person accepts a function nobody here can look into: its exact name and the mark of its text. */
 export const FUNCTION_PREFIX = 'trigger-function:';
 
 export function acceptedFunctions(config: ConnectorConfig, today: string): ReadonlySet<string> {
@@ -115,14 +123,51 @@ export async function unseenCode(
   );
   const far = new Set(remote.rows.map((r) => r.n.toLowerCase()));
 
-  const found = new Set<string>();
+  const said = acceptances(accepted);
+  const out: ScopeFinding[] = [];
+  const open = (name: string, mark: string, blind: boolean): void => {
+    const before = said.get(name);
+    if (before?.has(mark) === true) return;
+    out.push({
+      table: name,
+      cause: 'unseen_function',
+      function: name,
+      accept: `${name}#${mark}`,
+      ...(before !== undefined
+        ? { accepted: [...before].some((m) => m !== undefined) ? 'changed' : 'unmarked' }
+        : {}),
+      ...(blind ? { blind: true as const } : {}),
+      outside: ways,
+      rows: null,
+    });
+  };
+  const texts = await definitionsOfFunctions(
+    client,
+    functions.rows.map((f) => f.oid),
+  );
+  const all = new Map<string, Definition & { words: Set<string> }>();
+  const named = new Map<string, Definition[]>();
+  const found = new Map<string, string>();
   for (const f of functions.rows) {
     const name = f.s === schema ? f.n : `${f.s}.${f.n}`;
-    if (accepted.has(name)) continue;
+    const key = JSON.stringify([f.s, f.n]);
     const text = f.l === 'c' || f.l === 'internal' ? '' : readable(f.body);
     const names = new Set(
       [...text.matchAll(/[\p{L}_][\p{L}\p{N}_$]*/gu)].map((m) => m[0].toLowerCase()),
     );
+    const inC = f.l === 'c' || f.l === 'internal';
+    const hidden = inC || !/^(?:sql|plpgsql)$/.test(f.l) || names.has('execute');
+    const here = all.get(key);
+    if (here === undefined) {
+      const fresh = { key, parts: [texts.get(f.oid) ?? ''], words: new Set(names), blind: hidden };
+      all.set(key, fresh);
+      const bare = f.n.toLowerCase();
+      named.set(bare, [...(named.get(bare) ?? []), fresh]);
+    } else {
+      here.parts.push(texts.get(f.oid) ?? '');
+      names.forEach((w) => here.words.add(w));
+      here.blind ||= hidden;
+    }
     if (
       f.strange === 'true' ||
       // `plpython3u` may do anything; `plperl` and `plv8` are trusted, but nobody here reads them.
@@ -132,16 +177,25 @@ export async function unseenCode(
       [...names].some((w) => gate.has(w) || far.has(w)) ||
       buildsText(f.body, far.size > 0)
     )
-      found.add(name);
+      found.set(name, key);
+  }
+  for (const [name, key] of found) {
+    const { mark, blind } = markOf(key, all, named);
+    open(name, mark, blind);
   }
   // Operators, casts, defaults, checks, indexes, rules, views, policies, aggregates: the server knows what
   // they call, as long as no function with a body of text stands between, and those were looked at above.
   if (gates.length > 0) {
     // A trigger, a rule, a default, a check, a policy or an index belongs to a table and runs only when a
     // row there changes. Those of an extension on its own table (the jobs of pg_cron) are its business.
-    const using = await client.query<{ n: string; at: string | null }>(
-      `SELECT DISTINCT x.n, n.nspname || '.' || c.relname AS at FROM (
-         SELECT pg_describe_object(d.classid, d.objid, 0) AS n, coalesce(
+    const using = await client.query<{
+      n: string;
+      at: string | null;
+      classid: string;
+      objid: string;
+    }>(
+      `SELECT DISTINCT x.n, x.classid, x.objid, n.nspname || '.' || c.relname AS at FROM (
+         SELECT pg_describe_object(d.classid, d.objid, 0) AS n, d.classid::text AS classid, d.objid::text AS objid, coalesce(
                   (SELECT tgrelid FROM pg_trigger WHERE d.classid = 'pg_trigger'::regclass AND oid = d.objid),
                   (SELECT ev_class FROM pg_rewrite WHERE d.classid = 'pg_rewrite'::regclass AND oid = d.objid),
                   (SELECT adrelid FROM pg_attrdef WHERE d.classid = 'pg_attrdef'::regclass AND oid = d.objid),
@@ -156,18 +210,15 @@ export async function unseenCode(
         ORDER BY 1`,
       [`{${gates.map((g) => g.oid).join(',')}}`],
     );
-    for (const { n, at } of using.rows) {
-      const idle = run !== undefined && !run.fires && at !== null && !run.tables.has(at);
-      if (!accepted.has(n) && !idle) found.add(n);
-    }
+    const counts = using.rows.filter(
+      ({ at }) => !(run !== undefined && !run.fires && at !== null && !run.tables.has(at)),
+    );
+    const defs = await definitionsOfObjects(client, counts);
+    // What such a function in C does, no catalog tells; one of an extension goes by its name.
+    for (const { n, classid, objid } of counts)
+      open(n, digest([n, defs.get(`${classid} ${objid}`) ?? '']), true);
   }
-  return [...found].sort().map((name) => ({
-    table: name,
-    cause: 'unseen_function',
-    function: name,
-    outside: ways,
-    rows: null,
-  }));
+  return out.sort((a, b) => (a.table < b.table ? -1 : 1));
 }
 
 /**
