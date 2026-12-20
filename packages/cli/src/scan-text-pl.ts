@@ -13,11 +13,14 @@ export interface ScanTexts {
   because: (reason: Reason) => string;
   probable: (n: number) => string;
   confirmed: (n: number) => string;
-  toCheck: (n: number) => string;
+  toCheck: (n: number, tables: number) => string;
   toCheckHow: string;
   /** Heading of a table with several open columns. */
   questions: (n: number) => string;
   oneDecision: string;
+  notAssessed: (n: number) => string;
+  notAssessedHow: string;
+  moreTables: (n: number) => string;
   why: Record<FieldToCheck['why'], string>;
   maybe: (category: string) => string;
   notChecked: (n: number) => string;
@@ -122,12 +125,17 @@ export const PL: ScanTexts = {
     `Prawdopodobne: ${n}. Rozpoznane po nazwie, typie lub formacie. Nikt ich jeszcze nie potwierdził.`,
   confirmed: (n) =>
     `Potwierdzone przez człowieka: ${n} (kategoria wpisana w stonekeep.config.json).`,
-  toCheck: (n) =>
-    `Sprawdź sam: ${n} ${plFields(n)}, których nazwa nie rozstrzyga. Nie liczą się jako znalezione i nie blokują sprawdzenia:`,
+  toCheck: (n, tables) =>
+    `Sprawdź sam: ${n} ${plFields(n)}, których nazwa nie rozstrzyga (tabele: ${tables}). Nie liczą się jako znalezione i nie blokują sprawdzenia:`,
   toCheckHow:
     'To dane osobowe? Wpisz „category” w „overrides” w stonekeep.config.json. To nie są dane osobowe? Wpisz „ignore”: true.',
   questions: (n) => `${n} ${plFields(n)} do sprawdzenia:`,
-  oneDecision: 'jedna decyzja dla kilku pól, zostaw w nawiasie te, których dotyczy:',
+  oneDecision: 'jedna decyzja dla tabeli, zostaw w nawiasie kolumny bez danych osobowych:',
+  notAssessed: (n) =>
+    `Tabele nieocenione: ${n}. Nic w nich nie wskazuje na ludzi, ale nikt tego jeszcze nie potwierdził:`,
+  notAssessedHow:
+    'Nie ma tam danych osobowych? Wklej wiersz do „overrides” w stonekeep.config.json. Nowa kolumna w takiej tabeli wróci jako pytanie.',
+  moreTables: (n) => `  ... i jeszcze tabele: ${n} (pełna lista: --json)`,
   maybe: (category) => ` (może: ${category})`,
   notChecked: (n) =>
     `Nie sprawdzono: ${n}. Te miejsca Stonekeep widział, ale nie umie ich odczytać:`,

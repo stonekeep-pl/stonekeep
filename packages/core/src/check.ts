@@ -2,7 +2,14 @@ import type { ResolvedConfig } from './config.js';
 import { refuseForeignMap } from './datamap.js';
 import { identityKey, matchMap, type AmbiguousId } from './identity.js';
 import { scan } from './scanner.js';
-import type { DataMap, DataMapField, FieldToCheck, NotChecked, Reason } from './types.js';
+import type {
+  DataMap,
+  DataMapField,
+  FieldToCheck,
+  NotChecked,
+  Reason,
+  TableToAssess,
+} from './types.js';
 
 export interface CategoryChange {
   id: string;
@@ -38,6 +45,8 @@ export interface CheckResult {
   reasons: Record<string, Reason>;
   /** Fields a person has to look at (free text, unknown names). Never blocking. */
   toCheck: FieldToCheck[];
+  /** Tables nobody has assessed yet. Never blocking, always counted. */
+  notAssessed: TableToAssess[];
   /** Places that were seen and not read, without a known loss. Never blocking. */
   notChecked: NotChecked[];
   /**
@@ -109,6 +118,7 @@ export function check(
     incomplete: current.incomplete,
     reasons: current.reasons,
     toCheck: current.toCheck,
+    notAssessed: current.notAssessed,
     notChecked: current.notChecked,
     ambiguous: [...ambiguous, ...current.ambiguous],
   };

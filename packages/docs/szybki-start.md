@@ -43,7 +43,8 @@ w `stonekeep.config.json`:
 ```
 
 albo komentarz `-- stonekeep-ignore` w linii z kolumną. Jedna decyzja może dotyczyć kilku kolumn tabeli, np.
-`"wizyty.{wywiad,uwagi}"`; `scan` podaje gotowy wpis, gdy pytań o jedną tabelę jest więcej. Zatwierdź pliki w repozytorium. Od teraz CI
+`"wizyty.{wywiad,uwagi}"`; `scan` podaje gotowy wpis dla każdej tabeli, która czeka na decyzję. Są wśród nich tabele
+„nieocenione”: nic w nich nie wskazuje na ludzi, ale ktoś musi to raz potwierdzić. Zatwierdź pliki w repozytorium. Od teraz CI
 pokaże czerwoną kontrolę w pull requeście, który dodaje nowe dane osobowe bez wpisu w mapie. Żeby
 blokowała scalenie, ustaw ją w GitHub jako wymaganą (Settings, Rules, required status checks).
 

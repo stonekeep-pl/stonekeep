@@ -8,6 +8,7 @@ import {
   leadsToPerson,
   mayBeNobodys,
   needsALook,
+  reasonToAsk,
   type Question,
   type ClassifyInput,
 } from './classifier.js';
@@ -18,9 +19,11 @@ import {
   fieldFinder,
   identify,
   identityKey,
+  tableId,
   type AmbiguousId,
   type FieldIdentity,
 } from './identity.js';
+import { keepsOrder, listsThings } from './roles.js';
 import { ROPA_FILENAME } from './ropa.js';
 import { compareStrings } from './text.js';
 import { parsePrisma } from './parsers/prisma.js';
@@ -28,7 +31,15 @@ import { parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
 import { classHeads, looksLikeTypeOrm, parseTypeOrm } from './parsers/typeorm.js';
 import { mayBeUnsupported, unsupportedForm } from './parsers/unsupported.js';
-import type { DataMapField, FieldToCheck, NotChecked, Reason, SchemaField } from './types.js';
+import type {
+  Classification,
+  DataMapField,
+  FieldToCheck,
+  NotChecked,
+  Reason,
+  SchemaField,
+  TableToAssess,
+} from './types.js';
 
 /** Skip very large files (generated dumps, bundles). */
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -66,6 +77,8 @@ export interface ScanResult {
    * people). Neither found nor cleared, sorted by id. They do not block `check`.
    */
   toCheck: FieldToCheck[];
+  /** Tables in which nothing speaks of people, until somebody has said so. They do not block `check`. */
+  notAssessed: TableToAssess[];
   /** What the parsers saw and could not read, without a known loss. Does not block `check`. */
   notChecked: NotChecked[];
   /** Every schema field the parsers found (PII or not). */
@@ -285,7 +298,11 @@ function tablesAboutPeople(
       /^(?:thing|company)$/.test(entityKind(f.entity, config.ruleSet, false));
     const telling = !ofPlace && (!ofThings || !isDictionary(f.entity, config.ruleSet));
     if (c && c.confidence >= CLEAR && OF_PEOPLE.has(c.category) && telling) found.set(table, true);
-    else if (leadsToPerson(namesOf(f), f.rawType, config.ruleSet)) found.set(table, 'linked');
+    else if (
+      leadsToPerson(namesOf(f), f.rawType, config.ruleSet) ||
+      (f.references !== undefined && entityKind(f.references, config.ruleSet, false) === 'person')
+    )
+      found.set(table, 'linked');
   }
   return found;
 }
@@ -420,6 +437,46 @@ function resolveOverrides(
   return { overrideOf, ambiguous };
 }
 
+/**
+ * Nothing is passed over. One finding, one question or one key to a person makes a table one about people,
+ * and then every column of it is found, asked about, or only keeps the row in order. Any other table is
+ * "not assessed" until a person has said that it holds nothing personal, unless its structure shows goods
+ * or a list of codes.
+ */
+function everyColumn(
+  columns: readonly { f: SchemaField; id: string }[],
+  state: {
+    about: (f: SchemaField) => boolean;
+    told: (id: string) => boolean;
+    decided: (id: string) => boolean;
+    ask: (f: SchemaField, id: string) => void;
+  },
+): TableToAssess[] {
+  const tables = new Map<string, { f: SchemaField; id: string }[]>();
+  for (const c of columns) {
+    const table = tables.get(tableKey(c.f));
+    if (table) table.push(c);
+    else tables.set(tableKey(c.f), [c]);
+  }
+  const out: TableToAssess[] = [];
+  for (const table of tables.values()) {
+    const [first] = table;
+    if (!first) continue;
+    const open = table.filter(
+      ({ f, id }) => !state.told(id) && !state.decided(id) && !keepsOrder(f),
+    );
+    if (state.about(first.f) || table.some(({ id }) => state.told(id)))
+      for (const { f, id } of open) state.ask(f, id);
+    else if (open.length > 0 && !listsThings(open.map(({ f }) => f)))
+      out.push({
+        table: tableId({ ...placeOf(first.f), id: first.id }),
+        columns: [...new Set(open.map(({ f }) => f.field))],
+        location: first.f.location,
+      });
+  }
+  return out;
+}
+
 /** The findings, and apart from them the fields a person has to look at. */
 export function judgeFields(
   fields: readonly SchemaField[],
@@ -428,7 +485,7 @@ export function judgeFields(
   linked: ReadonlySet<string> = new Set(),
   /** With the fields that a marker hides: a short name may mean one of them too. */
   all: readonly SchemaField[] = fields,
-  /** See `ClassifyInput.onlyLikely`: for commands that change data. */
+  /** Ask only where something speaks for personal data: for commands that change data. */
   onlyLikely?: true,
 ): {
   found: DataMapField[];
@@ -436,6 +493,7 @@ export function judgeFields(
   reasons: Record<string, Reason>;
   ambiguous: AmbiguousId[];
   identities: FieldIdentity[];
+  notAssessed: TableToAssess[];
 } {
   const byId = new Map<string, DataMapField>();
   const toCheck = new Map<string, FieldToCheck>();
@@ -449,6 +507,7 @@ export function judgeFields(
   }));
   const idOf = new Map(all.map((f, i) => [f, identities[i]?.id ?? '']));
   const { overrideOf, ambiguous } = resolveOverrides(config.overrides, identities);
+  const inputs = new Map<string, { input: ClassifyInput; auto: Classification | undefined }>();
   const ordered = [...fields].sort(
     (a, b) => compareStrings(a.location.file, b.location.file) || a.location.line - b.location.line,
   );
@@ -465,10 +524,10 @@ export function judgeFields(
       ...tableOf(f),
       people: people.get(tableKey(f)) ?? (linked.has(f.entity) ? 'linked' : false),
       near: near.get(f),
-      onlyLikely,
       comment: f.comment,
     };
     const auto = classify(input, config.ruleSet);
+    inputs.set(id, { input, auto });
     const classification =
       override?.category !== undefined
         ? {
@@ -489,7 +548,8 @@ export function judgeFields(
       const question: Question | undefined = open
         ? { why: 'unclear', category: classification.category }
         : needsALook(input, auto, config.ruleSet);
-      if (question)
+      // what the schema declares is stronger than what a name resembles
+      if (question && (onlyLikely || !keepsOrder(f)))
         toCheck.set(id, {
           id,
           entity: f.entity,
@@ -513,6 +573,31 @@ export function judgeFields(
     });
     if (classification.reason) reasons[id] = classification.reason;
   }
+  const notAssessed = onlyLikely
+    ? []
+    : everyColumn(
+        ordered.map((f) => ({ f, id: idOf.get(f) ?? fieldId(f.entity, f.field) })),
+        {
+          about: (f) =>
+            people.has(tableKey(f)) ||
+            /^(?:person|about)$/.test(entityKind(f.entity, config.ruleSet, false)),
+          told: (id) => byId.has(id) || toCheck.has(id),
+          decided: (id) => overrideOf.has(id),
+          ask: (f, id) => {
+            const input = inputs.get(id);
+            toCheck.set(id, {
+              id,
+              entity: f.entity,
+              field: f.field,
+              ...(input
+                ? reasonToAsk(input.input, input.auto, config.ruleSet)
+                : { why: 'unrecognised' as const }),
+              source: f.source,
+              location: f.location,
+            });
+          },
+        },
+      );
   const sorted = <T extends { id: string }>(found: Iterable<T>): T[] =>
     [...found].sort((a, b) => compareStrings(a.id, b.id));
   return {
@@ -521,6 +606,7 @@ export function judgeFields(
     reasons,
     ambiguous,
     identities,
+    notAssessed,
   };
 }
 
@@ -528,7 +614,7 @@ export function judgeFields(
 export function scan(config: ResolvedConfig): ScanResult {
   const collected = collectSchemaFields(config);
   // before equal ids are merged: a marker on one definition says nothing about the other
-  const { found, toCheck, reasons, ambiguous, identities } = judgeFields(
+  const { found, toCheck, reasons, ambiguous, identities, notAssessed } = judgeFields(
     applyInlineIgnores(collected.fields, config),
     config,
     undefined,
@@ -538,6 +624,7 @@ export function scan(config: ResolvedConfig): ScanResult {
     fields: found,
     reasons,
     toCheck,
+    notAssessed,
     notChecked: collected.notChecked,
     schemaFieldCount: collected.fields.length,
     filesScanned: collected.filesScanned,

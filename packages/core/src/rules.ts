@@ -108,16 +108,8 @@ export const wordsSchema = z
     system: z.string().default(''),
     /** First words of table names that name a part of the program: `szkola_oceny`, `wp_comments`. */
     module: z.string().default(''),
-    /** Time, amounts of goods, prices, places in a hall: a reason to ask nothing about the column. */
-    plain: z.string().default(''),
     /**
-     * Concepts of tables in which a date or a yes/no already says something about the person: the
-     * days of a sick leave, the day somebody joined a party.
-     */
-    delicate: z.string().default(''),
-    /**
-     * Concepts that are never passed over in a table about people, also when the word is listed under
-     * `system` or as a thing: `score`, `image`.
+     * Concepts that count like an unknown word where nothing else explains a column: `complaint`.
      */
     telling: z.string().default(''),
     /** Names of free-text fields: nobody can tell from the name what people write there. */
@@ -208,8 +200,6 @@ export interface RuleSet {
   dictionary?: ReadonlySet<string>;
   /** Concepts that are a question in a table about people, whatever else the word may mean. */
   telling?: ReadonlySet<string>;
-  /** Concepts of tables where only keys and bookkeeping say nothing about the person. */
-  delicate?: ReadonlySet<string>;
 }
 
 export const DEFAULT_RULES_URL = new URL('../rules/default-rules.json', import.meta.url);
@@ -327,12 +317,10 @@ export function compileRuleSet(file: RulesFile, extraRules: readonly unknown[] =
   };
   const words = file.words;
   if (words) {
-    const { forms, person, animal, company, thing, dictionary, telling, delicate, ...lists } =
-      words;
+    const { forms, person, animal, company, thing, dictionary, telling, ...lists } = words;
     const concepts = (text: string) => new Set(text.split(/\s+/).filter((w) => w.length > 0));
     ruleSet.dictionary = concepts(dictionary);
     ruleSet.telling = concepts(telling);
-    ruleSet.delicate = concepts(delicate);
     ruleSet.vocabulary = compileVocabulary({
       ...forms,
       '@person.pl': person.pl,

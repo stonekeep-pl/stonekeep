@@ -115,18 +115,20 @@ describe('labelled context sets', () => {
     expect(micro.recall).toBeGreaterThanOrEqual(0.96);
   });
 
-  it.each([['dev-2-open'], ['dev-2-held']])(
-    '%s: what is personal is found or asked about, and the list stays bearable',
+  it.each([['dev-2-open'], ['dev-2-held'], ['dev-3-open'], ['dev-3-held']])(
+    '%s: nothing personal is silent, for at most one decision per table',
     async (part) => {
       const runner = '../eval/context/run.mjs';
       const { measure, summary } = (await import(runner)) as {
         measure: (part: string, api: typeof core) => unknown[];
-        summary: (results: unknown[]) => Record<'reached' | 'anyRecall' | 'vainPer100', number>;
+        summary: (
+          results: unknown[],
+        ) => Record<'reached' | 'silent' | 'decisions' | 'tables', number>;
       };
-      const { reached, anyRecall, vainPer100 } = summary(measure(part, core));
+      const { reached, silent, decisions, tables } = summary(measure(part, core));
       expect(reached).toBeGreaterThanOrEqual(0.95);
-      expect(anyRecall).toBeGreaterThanOrEqual(0.75);
-      expect(vainPer100).toBeLessThanOrEqual(12);
+      expect(silent).toBeLessThanOrEqual(0.01);
+      expect(decisions).toBeLessThanOrEqual(tables);
     },
   );
 

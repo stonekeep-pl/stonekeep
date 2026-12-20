@@ -14,9 +14,10 @@
 - **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses
   and devices is reported less often, unclear names in tables about people more often. The tax number of a
   business partner (`kontrahenci.nip`) is now a question instead of a finding.
-- **No column of a table about people is passed over in silence.** It is found, asked about, or harmless for a
-  stated reason (a key, bookkeeping, known words of goods and time). The list of questions is longer; it is
-  grouped per table, and one decision settles several columns: `"wizyty.{wywiad,uwagi}": { "ignore": true }`.
+- **No column of a table about people is passed over in silence.** It is found, asked about, or only keeps the
+  row in order (keys, dates of the row, counters, plain flags). **Any other table is "not assessed"** until a person
+  has said once that it holds nothing personal. The list is longer; it is grouped per table, and one decision settles
+  a table: `"wizyty.{wywiad,uwagi}": { "ignore": true }`. `scan`, `check` and `init` count the tables that wait.
   `mask`, `delete` and `breach` keep the narrow list, because they read a question as "yes".
 - **The telephone or IP address of a department, a warehouse or a device is now a question**, not a finding. An
   entry in an existing map stays valid.

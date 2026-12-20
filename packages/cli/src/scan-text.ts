@@ -9,6 +9,7 @@ import {
   type FieldToCheck,
   type NotChecked,
   type Reason,
+  type TableToAssess,
 } from '@stonekeep/core/scan';
 import { EN } from './scan-text-en.js';
 import { PL, type ScanTexts } from './scan-text-pl.js';
@@ -47,62 +48,95 @@ export function stateLines(fields: readonly DataMapField[], lang: Lang): string 
   );
 }
 
-/** From here on the questions about one table share a row and one decision. */
+/** From here on the questions about one table share a row. */
 const GROUPED = 3;
+/** More tables than this are only counted. */
+const TABLES = 12;
 
-/** The first questions, those of a table together when there are many of them. */
-function byTable(toCheck: readonly FieldToCheck[]): FieldToCheck[][] {
-  const tables = new Map<string, FieldToCheck[]>();
-  for (const f of toCheck) tables.set(tableOf(f), [...(tables.get(tableOf(f)) ?? []), f]);
-  let left = SHOWN;
-  return [...tables.values()].flatMap((all) => {
-    const shown = all.slice(0, left);
-    left -= shown.length;
-    return shown.length >= GROUPED ? [shown] : shown.map((f) => [f]);
-  });
-}
+const decision = (table: string, columns: readonly string[]): string =>
+  columns.length === 1
+    ? `"${printable(`${table}.${columns[0] ?? ''}`)}": { "ignore": true }`
+    : `"${printable(table)}.{${columns.map(printable).join(',')}}": { "ignore": true }`;
 
 /** `auth.users` of `auth.users.email`. */
 const tableOf = (f: FieldToCheck): string =>
   f.id.endsWith(`.${f.field}`) ? f.id.slice(0, -f.field.length - 1) : f.entity;
 
-function questions(fields: readonly FieldToCheck[], lang: Lang): string {
+/** A table is settled by one decision, so its questions stand together. */
+function byTable(toCheck: readonly FieldToCheck[]): FieldToCheck[][] {
+  const tables = new Map<string, FieldToCheck[]>();
+  for (const f of toCheck) tables.set(tableOf(f), [...(tables.get(tableOf(f)) ?? []), f]);
+  return [...tables.values()];
+}
+
+/** How many tables wait for a person: that is the work, not the number of columns. */
+export const decisionsLeft = (
+  toCheck: readonly FieldToCheck[],
+  notAssessed: readonly TableToAssess[],
+): number => byTable(toCheck).length + notAssessed.length;
+
+function questions(all: readonly FieldToCheck[], lang: Lang): string {
   const t = TEXT[lang];
-  const [first] = fields;
-  if (!first) return '';
   const hint = (f: FieldToCheck): string =>
     f.category !== undefined ? t.maybe(t.category(f.category)) : '';
-  if (fields.length === 1)
-    return `  ${printable(first.id)}  ${at(first.location)}  ${t.why[first.why]}${hint(first)}\n`;
-  const name = printable(tableOf(first));
+  if (all.length < GROUPED)
+    return all
+      .map((f) => `  ${printable(f.id)}  ${at(f.location)}  ${t.why[f.why]}${hint(f)}\n`)
+      .join('');
+  const [first] = all;
+  if (!first) return '';
+  // what is more likely personal comes first, and is not cut off
+  const order = ['unclear', 'free_text', 'unrecognised'] as const;
+  const sorted = order.flatMap((why) => all.filter((f) => f.why === why));
+  const shown = sorted.slice(0, SHOWN);
   const row = (why: FieldToCheck['why']): string => {
-    const some = fields.filter((f) => f.why === why);
+    const some = shown.filter((f) => f.why === why);
     const names = some.map((f) => printable(f.field) + hint(f)).join(', ');
     return some.length > 0 ? `    ${names}: ${t.why[why]}\n` : '';
   };
   return (
-    `  ${name}  ${at(first.location)}  ${t.questions(fields.length)}\n` +
-    (['unclear', 'free_text', 'unrecognised'] as const).map(row).join('') +
-    `    ${t.oneDecision} "${name}.{${fields.map((f) => printable(f.field)).join(',')}}": { "ignore": true }\n`
+    `  ${printable(tableOf(first))}  ${at(first.location)}  ${t.questions(all.length)}\n` +
+    order.map(row).join('') +
+    (all.length > SHOWN ? `  ${t.more(all.length - SHOWN)}\n` : '') +
+    `    ${t.oneDecision} ${decision(
+      tableOf(first),
+      shown.map((f) => f.field),
+    )}\n`
   );
 }
 
-/** "Look yourself" and "not checked", each only when there is something to say. */
+/** "Look yourself", "not assessed" and "not checked", each only when there is something to say. */
 export function openLines(
   toCheck: readonly FieldToCheck[],
   notChecked: readonly NotChecked[],
+  notAssessed: readonly TableToAssess[],
   lang: Lang,
 ): string {
   const t = TEXT[lang];
   let out = '';
-  if (toCheck.length > 0)
+  if (toCheck.length > 0) {
+    const tables = byTable(toCheck);
     out +=
-      `\n${t.toCheck(toCheck.length)}\n` +
-      byTable(toCheck)
+      `\n${t.toCheck(toCheck.length, tables.length)}\n` +
+      tables
+        .slice(0, TABLES)
         .map((fields) => questions(fields, lang))
         .join('') +
-      (toCheck.length > SHOWN ? `${t.more(toCheck.length - SHOWN)}\n` : '') +
+      (tables.length > TABLES ? `${t.moreTables(tables.length - TABLES)}\n` : '') +
       `${t.toCheckHow}\n`;
+  }
+  if (notAssessed.length > 0)
+    out +=
+      `\n${t.notAssessed(notAssessed.length)}\n` +
+      notAssessed
+        .slice(0, TABLES)
+        .map(
+          ({ table, columns, location }) =>
+            `  ${printable(table)}  ${at(location)}  ${decision(table, columns)}\n`,
+        )
+        .join('') +
+      (notAssessed.length > TABLES ? `${t.moreTables(notAssessed.length - TABLES)}\n` : '') +
+      `${t.notAssessedHow}\n`;
   if (notChecked.length > 0)
     out +=
       `\n${t.notChecked(notChecked.length)}\n` +

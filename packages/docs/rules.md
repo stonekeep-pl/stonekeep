@@ -105,21 +105,25 @@ _about_ the data (`email_count`). With `doubts` a rule is dropped when the name 
 
 ### Nothing is passed over in silence
 
-In a table about people, or one with a key that leads to a person, every column ends in one of three ways:
-it is **found**, it is a **question** ("look yourself"), or there is a reason to call it harmless. The reasons
-are: a key, a date of bookkeeping, or a name in which every word is listed as harmless (`system`, `technical`,
-`thing`, `plain`). Anything else is a question, also when nobody knows the word.
+One finding, one question or one key to a person makes a table **a table about people**. Then every column of it is
+found, asked about ("look yourself"), or only keeps the row in order. The last is decided by what the column does, not
+by its word:
 
-- `plain` lists words of time, goods, prices and places in a hall. `telling` lists concepts that are never
-  explained away by such a word (`ocena_srednia`). In a table of a `delicate` subject, such as sick leave,
-  even a date is a question.
+- a key: declared with `PRIMARY KEY` or `REFERENCES`, by a Prisma relation, or a number named like one;
+- the dates of the row (`created_at`), a version or sort counter, a plain flag of the program (`is_active`).
+
+A room, a position, an amount, the date of a letter, a scan or a badge number is a question there.
+
+Any other table is **not assessed**. That is no answer: `scan` and `check` count such tables and print the line that
+settles one, `"czujniki.{odczyt,prog}": { "ignore": true }`. A new column brings the table back. Tables of goods and lists
+of codes are left out by their structure: every column is a price, an amount or a label.
+
+- `decisionsLeft` in the JSON counts tables, because one decision settles a table.
 - `module` lists first words that name a part of the program: `klub_zawodnicy` are people, not a club.
-- The telephone or the IP address of a department, a warehouse or a device is a question: it may be the number
-  of one employee.
-- `mask`, `delete` and `breach` do **not** use the long list. They read a question as "yes", so they ask only
-  where something speaks for personal data.
-
-A rules file without `words` works as before.
+- The telephone or the IP address of a department, a warehouse or a device is a question: it may be the number of one
+  employee.
+- `mask`, `delete` and `breach` do **not** use this list. They read a question as "yes", so they ask only where
+  something speaks for personal data.
 
 ## Built-in categories
 

@@ -43,6 +43,11 @@ export function niesprawdzone(a, odmowy) {
   return [
     ...nieodczytane(a),
     ...a.incomplete.filter((m) => !m.startsWith('No schema was read')).map(poPolsku),
+    ...(a.notAssessed.length > 0
+      ? [
+          `Tabele nieocenione: ${a.notAssessed.length} (${a.notAssessed.map((t) => t.table).join(', ')}). Nic w nich nie wskazuje na ludzi, ale nikt tego nie potwierdził`,
+        ]
+      : []),
     ...odmowy.map((o) => `Nie otwarto: ${o.ile}. Powód: ${ODMOWY[o.powod]}`),
     'Wartości w bazie: ta kontrola czyta tylko nazwy pól',
     'Kod programu, dzienniki zdarzeń, poczta, arkusze i usługi z zewnątrz',

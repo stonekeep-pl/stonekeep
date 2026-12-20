@@ -7,6 +7,7 @@ const FIELD = /^(\w+)\s+(\w+)(?:\(([^)]*)\))?(\[\])?(\?)?(.*)$/;
 const SCALAR = /^(?:String|Boolean|Int|BigInt|Float|Decimal|DateTime|Json|Bytes|Unsupported)$/;
 /** `@db.Inet`: the type in the database can say more than `String`. */
 const NATIVE_TYPE = /@db\.(\w+)/;
+const RELATION_KEYS = /@relation\([^)]*\bfields\s*:\s*\[([^\]]*)\]/;
 const TABLE_MAP = /^\s*@@map\(\s*(?:name\s*:\s*)?"([^"]+)"\s*\)/m;
 /** `@@schema("auth")` */
 const SCHEMA_ATTR = /^\s*@@schema\(\s*(?:map\s*:\s*)?"([^"]+)"\s*\)/m;
@@ -83,6 +84,9 @@ export function parsePrisma(
       if (block.kind === 'enum') continue;
       const table = TABLE_MAP.exec(block.body)?.[1];
       const schema = SCHEMA_ATTR.exec(block.body)?.[1];
+      /** `@relation(fields: [authorId], references: [id])`: the column and the model it leads to. */
+      const keys = new Map<string, string>();
+      const own: SchemaField[] = [];
       let offset = block.bodyStart;
       for (const rawLine of block.body.split('\n')) {
         const lineOffset = offset;
@@ -102,7 +106,11 @@ export function parsePrisma(
         }
         const type = m[2];
         const kind = kindOf(type, file.path);
-        if (kind === 'relation') continue;
+        if (kind === 'relation') {
+          for (const key of RELATION_KEYS.exec(line)?.[1]?.split(',') ?? [])
+            keys.set(key.trim(), type);
+          continue;
+        }
         if (kind === undefined && !SCALAR.test(type))
           skipped({
             ...at,
@@ -123,8 +131,14 @@ export function parsePrisma(
         if (schema !== undefined) field.schema = schema;
         const native = NATIVE_TYPE.exec(m[6] ?? '')?.[1];
         if (native !== undefined) field.nativeType = native;
-        fields.push(withComment(field, commentAt(at.line)));
+        if (/@id\b/.test(m[6] ?? '')) field.primaryKey = true;
+        own.push(withComment(field, commentAt(at.line)));
       }
+      for (const field of own) {
+        const target = keys.get(field.field);
+        if (target !== undefined) field.references = target;
+      }
+      fields.push(...own);
     }
   }
   return fields;

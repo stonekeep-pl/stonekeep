@@ -41,6 +41,10 @@ export interface SchemaField {
   rawType?: string;
   /** JSON Schema / OpenAPI `format`, e.g. `email`. */
   format?: string;
+  /** The table a foreign key leads to, as the schema says it. */
+  references?: string;
+  /** The schema declares it the primary key, alone or with other columns. */
+  primaryKey?: true;
   source: SourceKind;
   location: Location;
   /**
@@ -119,6 +123,18 @@ export interface FieldToCheck {
   /** What it may be, when the name gives a hint. */
   category?: string;
   source: SourceKind;
+  location: Location;
+}
+
+/**
+ * A table in which nothing speaks of people. That is no answer: somebody has to say once that it holds
+ * no personal data, for the columns it has then.
+ */
+export interface TableToAssess {
+  /** As in the ids of its fields: `app.zlecenia`. */
+  table: string;
+  /** Columns nobody has decided about, without keys and bookkeeping. */
+  columns: string[];
   location: Location;
 }
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Measures how well fields are recognised in their table: name, neighbours and comment together.
 // Usage: node packages/core/eval/context/run.mjs [--part <name>] [--errors] [--json <file>]
-// Parts: dev, dev-2-open, dev-2-held, control. `--errors` lists the misses of dev and dev-2-open only.
+// Parts: dev, dev-2-open, dev-2-held, dev-3-open, dev-3-held, control. `--errors` lists the misses of dev
+// and of the open parts only.
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,16 +12,19 @@ import { score } from '../metrics.mjs';
 /** `nr text -> contact -- numer telefonu` */
 const LINE = /^(\S+) (.+) -> (\S+?)(?: -- (.+))?$/;
 
-const OPEN = ['dev', 'dev-2-open'];
-/** A third of dev-2, fixed before anybody who changes the rules had read the set. */
-const isHeld = (table) =>
-  parseInt(createHash('sha256').update(`dev-2:${table}`).digest('hex').slice(0, 8), 16) % 3 === 0;
+const PARTS = ['dev', 'dev-2-open', 'dev-2-held', 'dev-3-open', 'dev-3-held', 'control'];
+const OPEN = ['dev', 'dev-2-open', 'dev-3-open'];
+/** A third of the set, fixed before anybody who changes the rules had read the set. */
+const isHeld = (file, table) =>
+  parseInt(createHash('sha256').update(`${file}:${table}`).digest('hex').slice(0, 8), 16) % 3 === 0;
 
 export function readSet(part) {
   const [, file, half] = /^(.+?)(?:-(open|held))?$/.exec(part);
   const url = new URL(`./${file}.json`, import.meta.url);
   const { tables } = JSON.parse(readFileSync(url, 'utf8'));
-  const wanted = tables.filter((t) => half === undefined || isHeld(t.table) === (half === 'held'));
+  const wanted = tables.filter(
+    (t) => half === undefined || isHeld(file, t.table) === (half === 'held'),
+  );
   return wanted.flatMap(({ lang, table, columns }) => [
     {
       lang,
@@ -48,7 +52,8 @@ export function measure(part, core) {
     const dir = mkdtempSync(join(tmpdir(), 'stonekeep-context-'));
     try {
       writeFileSync(join(dir, 'schema.sql'), toSql(t), 'utf8');
-      const { fields, toCheck, identities } = core.scan(core.loadConfig(dir));
+      const { fields, toCheck, identities, notAssessed } = core.scan(core.loadConfig(dir));
+      const open = new Set(notAssessed.flatMap((x) => x.columns));
       const read = new Set(identities.map((f) => f.field));
       const found = new Map(fields.map((f) => [f.field, f.category]));
       const asked = new Set(toCheck.map((f) => f.field));
@@ -57,6 +62,8 @@ export function measure(part, core) {
         predicted: found.get(c.field) ?? null,
         asked: asked.has(c.field),
         table: t.table,
+        /** In a table that waits for one decision as a whole. */
+        unassessed: open.has(c.field),
         // a column the parser drops counts as missed here, whoever is to blame
         parsed: true,
         lost: !read.has(c.field),
@@ -84,6 +91,18 @@ export function summary(results) {
     anyRecall: part(right, personal.length),
     /** Personal columns that reach a person: found, or on the list to look at. */
     reached: part(personal.filter((r) => r.predicted !== null || r.asked).length, personal.length),
+    /** Personal columns nobody hears about, not even through their table. */
+    silent: part(
+      personal.filter((r) => r.predicted === null && !r.asked && !r.unassessed).length,
+      personal.length,
+    ),
+    tables: new Set(results.map((r) => r.table)).size,
+    /** The work: one decision settles the questions of a table, or the table as a whole. */
+    decisions: new Set(results.filter((r) => r.asked || r.unassessed).map((r) => r.table)).size,
+    /** Of these, tables without any personal column. */
+    decisionsInVain: [
+      ...new Set(results.filter((r) => r.asked || r.unassessed).map((r) => r.table)),
+    ].filter((table) => !results.some((r) => r.table === table && r.case.expected !== null)).length,
     /** Questions about columns that are not personal, for every 100 columns. */
     vainPer100: part(
       100 * clear.filter((r) => r.case.expected === null && r.asked).length,
@@ -105,9 +124,7 @@ async function main(argv) {
   const out = (line) => process.stdout.write(`${line}\n`);
   const report = {};
   out('Synthetic tables, not real-world accuracy.');
-  for (const part of value('--part')
-    ? [value('--part')]
-    : ['dev', 'dev-2-open', 'dev-2-held', 'control']) {
+  for (const part of value('--part') ? [value('--part')] : PARTS) {
     const all = measure(part, core);
     report[part] = { all: summary(all) };
     for (const lang of ['pl', 'en'])
@@ -117,6 +134,8 @@ async function main(argv) {
         `\n${part} / ${group}: P ${f3(s.micro.precision)}  R ${f3(s.micro.recall)}  F1 ${f3(s.micro.f1)}  ` +
           `TP ${s.micro.tp} FP ${s.micro.fp} FN ${s.micro.fn}  false alarms ${s.falseAlarms}/${s.negatives}\n` +
           `  personal at all: P ${f3(s.anyPrecision)}  R ${f3(s.anyRecall)}  found or asked ${f3(s.reached)};  ` +
+          `silent ${f3(s.silent)}\n` +
+          `  decisions: ${s.decisions} for ${s.tables} tables, ${s.decisionsInVain} of them about tables without personal data; ` +
           `for 100 columns: asked ${s.askedPer100.toFixed(1)}, in vain ${s.vainPer100.toFixed(1)}\n` +
           `  missed ${s.missed} (${s.lost} columns lost by the parser), of them on the list to look at ${s.missedButAsked}; asked in vain ${s.askedInVain}; ` +
           `ambiguous ${s.ambiguous.total}, reported ${s.ambiguous.flagged}`,

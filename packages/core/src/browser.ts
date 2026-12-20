@@ -11,7 +11,7 @@ import { loadConfig } from './config.js';
 import { createDataMap, readDataMap, serializeDataMap } from './datamap.js';
 import { ambiguousText } from './identity.js';
 import { scan } from './scanner.js';
-import type { DataMapField, FieldToCheck, NotChecked, Reason } from './types.js';
+import type { DataMapField, FieldToCheck, NotChecked, Reason, TableToAssess } from './types.js';
 
 export { DEFAULT_EXCLUDED_DIRS } from './files.js';
 export { MAX_FILE_BYTES } from './scanner.js';
@@ -28,6 +28,8 @@ export interface Analysis {
   reasons: Record<string, Reason>;
   /** Fields nobody can judge by their name: a person has to look. */
   toCheck: FieldToCheck[];
+  /** Tables in which nothing speaks of people and nobody has said so. */
+  notAssessed: TableToAssess[];
   /** Places that were seen and not read. */
   notChecked: NotChecked[];
   /** All the other fields. The scan asks nothing about them, which does not make them harmless. */
@@ -66,6 +68,7 @@ export function analyse(
     fields: result.fields,
     reasons: result.reasons,
     toCheck: result.toCheck,
+    notAssessed: result.notAssessed,
     notChecked: result.notChecked,
     others: [...new Set(result.identities.map((f) => f.id))].filter((id) => !known.has(id)),
     filesScanned: result.filesScanned,

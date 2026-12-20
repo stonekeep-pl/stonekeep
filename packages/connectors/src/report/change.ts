@@ -42,6 +42,8 @@ export interface ChangeReportInput {
   review: ReviewResult;
   /** What the scanner leaves to a person, with the reason as a sentence. */
   unsure: {
+    /** Tables nobody has assessed. */
+    notAssessed?: number | undefined;
     toCheck: readonly {
       id: string;
       entity: string;
@@ -332,6 +334,11 @@ function scopeOf(input: ChangeReportInput, added: readonly ChangedField[]): Chan
         ? ['Data części decyzji: nie ma jej w historii projektu']
         : []),
       'Wartości w bazie: raport powstał z nazw pól',
+      ...((input.unsure.notAssessed ?? 0) > 0
+        ? [
+            `Tabele, w których nic nie wskazuje na ludzi i których nikt jeszcze nie ocenił: ${input.unsure.notAssessed}`,
+          ]
+        : []),
       'Pola, o które program nie pyta, np. techniczne: oceniono je tylko po nazwie',
       'Kod programu, dzienniki zdarzeń, poczta, arkusze i kopie zapasowe',
       'Czy decyzja jest zgodna z prawem i kto ją zatwierdził: raport pokazuje tylko, co zapisano',

@@ -36,6 +36,7 @@ import {
   because,
   categoryName,
   isLang,
+  decisionsLeft,
   openLines,
   stateLines,
   textsOf,
@@ -333,6 +334,9 @@ function runScan(
           // `fields` are probable unless their rule is "override": then a person decided
           reasons: result.reasons,
           toCheck: result.toCheck,
+          notAssessed: result.notAssessed,
+          /** Tables that wait for a person: one decision settles one of them. */
+          decisionsLeft: decisionsLeft(result.toCheck, result.notAssessed),
           notChecked: result.notChecked,
           ambiguous: result.ambiguous,
         },
@@ -363,7 +367,7 @@ function runScan(
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, flags.lang, result.reasons));
   io.stdout(stateLines(map.fields, flags.lang));
-  io.stdout(openLines(result.toCheck, result.notChecked, flags.lang));
+  io.stdout(openLines(result.toCheck, result.notChecked, result.notAssessed, flags.lang));
   io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
   io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
@@ -451,6 +455,9 @@ function printCheck(
           incomplete: result.incomplete,
           reasons: result.reasons,
           toCheck: result.toCheck,
+          notAssessed: result.notAssessed,
+          /** Tables that wait for a person: one decision settles one of them. */
+          decisionsLeft: decisionsLeft(result.toCheck, result.notAssessed),
           notChecked: result.notChecked,
           ambiguous: result.ambiguous,
           ...(review
@@ -535,7 +542,7 @@ function printCheck(
   if (result.ok) {
     io.stdout(`${t.ok(result.detected, result.filesScanned)}\n`);
   }
-  io.stdout(openLines(result.toCheck, result.notChecked, lang));
+  io.stdout(openLines(result.toCheck, result.notChecked, result.notAssessed, lang));
   if (review) {
     if (format === 'github') {
       for (const n of review.result.notes ?? []) {

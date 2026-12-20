@@ -164,6 +164,8 @@ export function createStonekeepMcpServer(options: StonekeepMcpOptions): McpServe
             why: f.why,
             location: `${f.location.file}:${f.location.line}`,
           })),
+          // Nothing in these tables speaks of people, and nobody has confirmed it.
+          notAssessed: result.notAssessed.map((t) => ({ table: t.table, columns: t.columns })),
           notChecked: result.notChecked,
           // Read errors quote absolute paths.
           warnings: result.warnings.map((w) => workspace.redact(w)),
