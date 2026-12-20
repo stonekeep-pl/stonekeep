@@ -184,10 +184,17 @@ answer says nothing about the next person (`--place "newsletter.email=hers"` or 
 **Columns that do not say what they hold.** `dotyczy`, `ref` or `wystawil` may hold the number of a person.
 Her e-mail, phone, uuid, state and provider numbers are looked for in every column without a foreign key,
 whatever its name is, also inside a longer text or JSON (`_billing_address_index` of WooCommerce). Only values
-that nobody else in the table of people has count, so never a name or a town. The search of all tables together
+that nobody else in the table of people has count, so never a name, a street or a town: **a street address is
+not looked for**. Programs write the same value in other ways, and those are found too: `anna%40example.com`,
+`&#64;`, `\u0040`, a phone with spaces of any kind. E-mails and phones in rows that a key gives to her, such as
+the contact of one order, are looked for as well, at most 20 different ones; the result says how many were left.
+Text in other schemas is searched when this role may read it, and only named: the plan never reaches there.
+Nobody can look into files (`bytea`), an index for searching or a table without rights. They are named once, until
+a person has said that they hold nobody's data (`notSearched`, or `unrelatedTables` for another schema). The
+search of all tables together
 may take `connection.searchTimeoutMs` (30 s); a table it did not reach is listed as `not_searched` and keeps the
 request open. A short number is looked for too, except where the name says that it is something else: an amount, a
-state, an order of things, the key of a table that exists. Where her value is found, the request stays open
+state, an order of things, the key of a table that exists (`post_id` where there is `wp_posts`). Where her value is found, the request stays open
 and the plan names the column and the rows (`guess`). Nobody else is asked about it. One line settles a
 column for good, for numbers only; her other values are still looked for there. A table marked in
 `unrelatedTables` or `exclude` is not searched:
@@ -195,6 +202,7 @@ column for good, for numbers only; her other values are still looked for there. 
 ```yaml
 tables:
   stock: { notPerson: [{ column: shelf, reason: 'a number of a shelf' }] }
+  photos: { notSearched: [{ column: content, reason: 'pictures of goods' }] }
 ```
 
 Tables nobody can search, such as other schemas, stay open until somebody decided. That decision counts only
@@ -297,7 +305,8 @@ triggers, rules, materialized views and row level security from `pg_catalog`, in
   variable are not. The refusal lists all of them once. A person may accept each by name after reading it:
   `retentionApprovals` with `resource: 'trigger-function:<name>'`.
 - A large object (a file in the database) that a row of the person names and a row that stays names too, when a
-  trigger runs on these tables. No acceptance lifts that.
+  trigger or rule runs on these tables; without one nothing touches the object, and it stays. No acceptance
+  lifts that.
 - A table in a publication that publishes deletions but has no replica identity: the server would refuse.
 
 **Rolled back before COMMIT** (exit code 5): fewer rows gone than planned (a trigger that only marks them as
@@ -351,6 +360,7 @@ are looked for in that column, and one hit ends in a rollback all the same.
 | A trigger or rule on a table that changes. It may copy data                 | `trigger:<table>.<name>`          |
 | A table a trigger wrote into, accepted as above                             | `trigger-table:<table>`           |
 | A column a trigger filled, accepted as above                                | `derived-column:<table>.<column>` |
+| A logical replication slot: its reader still gets the deleted rows          | `replication-slot:<name>`         |
 | A publication that does not pass on the deletion: subscribers keep the rows | `publication:<name>.<table>`      |
 | A table outside the plan whose link is only cleared (`SET NULL`)            | `<schema.table>`                  |
 | A table outside the plan that stays linked to the person                    | `<schema.table>`                  |
@@ -358,11 +368,11 @@ are looked for in that column, and one hit ends in a rollback all the same.
 | A table with row level security that applies to this role                   | `<table>`                         |
 | A table or columns this role has no rights to                               | `<table>`                         |
 
-**What it cannot see:** what an accepted function does elsewhere, a call that the text of a trigger puts together
-only while it runs, `NOTIFY`, replicas and backups. It also cannot tell that a table without a
+**What it cannot see:** what an accepted function does elsewhere, what a program does that is woken by `NOTIFY`,
+replicas and backups. It also cannot tell that a table without a
 foreign key and without personal-data column names (an old JSON change log, for example) already
-holds copies from before this run. Nor does it see a person who is only mentioned inside a longer text: her
-address in a log line or in somebody else's order, her name in a remark. A short number in a text column
+holds copies from before this run, unless her e-mail, phone or number is in them. Nor does it see a person who is
+only mentioned inside a longer text by name or by a street address. A short number in a text column
 beside words, and one in a column called like an amount, are not found either. Run as a role that sees every table, and check those places by hand.
 The server must count changes (`track_counts`, on by default); otherwise the run is refused.
 

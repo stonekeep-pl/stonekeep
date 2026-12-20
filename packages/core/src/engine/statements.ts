@@ -186,13 +186,8 @@ export function buildStatements(input: {
     return (
       [...rows].some((r) => plan.own.get(table)?.has(r) === true) &&
       cutsOf(table).every((c) => (place.get(c.fk.refTable) ?? -1) > here) &&
-      catalog.foreignKeys.some(
-        (fk) =>
-          fk.refTable === table &&
-          fk.table !== table &&
-          (place.get(fk.table) ?? Infinity) < here &&
-          goingRows(plan, fk.table).length > 0,
-      )
+      // Not only its own parts: what goes may hang on it through rows that stay.
+      input.order.slice(0, Math.max(0, here)).some((t) => goingRows(plan, t).length > 0)
     );
   };
   if (mode === 'delete')

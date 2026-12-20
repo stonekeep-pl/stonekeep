@@ -39,6 +39,8 @@ const add = (to: Rows, table: string, rows: Iterable<RowId>): void => {
 export interface CopyPlan {
   ids: RowIds;
   scopes: ReadonlyMap<string, Scope>;
+  /** Her rows in the tables a key leads to. */
+  own: ReadonlyMap<string, ReadonlySet<RowId>>;
   decisions: (Decision | CopyDecision)[];
   uncovered: UncoveredTable[];
   /** Rows of the scopes that are not in the copy. */
@@ -83,6 +85,7 @@ export async function planCopy(
   const plan: CopyPlan = {
     ids,
     scopes,
+    own,
     decisions: [],
     uncovered: [],
     skip: new Map(),

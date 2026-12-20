@@ -59,12 +59,14 @@ async function changeBefore(k: number, dryRun: boolean, start = BEFORE) {
   let changed = false;
   let asked = '';
   let early = false;
+  let looks = 0;
   Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
     const text = textOf(args[0]);
     n++;
     if (n === k && marks < 3 && !text.startsWith('COMMIT') && (!own || began)) {
       asked = text;
       early = marks === 0;
+      looks = marks;
       if (own) {
         await plain.call(this, AFTER);
         changed = true;
@@ -98,23 +100,26 @@ async function changeBefore(k: number, dryRun: boolean, start = BEFORE) {
       (e: unknown) => (e as { reason?: string }).reason ?? (e as Error).message,
     );
   Reflect.set(pg.Client.prototype, 'query', plain);
-  return { result, changed, asked, early, queries: n };
+  return { result, changed, asked, early, looks, marks, queries: n };
 }
 
 const everywhere = async (dryRun: boolean): Promise<{ stops: number; wrong: string[] }> => {
-  const { queries } = await changeBefore(-1, dryRun);
+  const { queries, marks: all } = await changeBefore(-1, dryRun);
   // `kupujacy_id` does not say that the row is hers, so a real run on the new tables asks first.
   const ordinary = (await changeBefore(-1, dryRun, AFTER)).result;
   expect(ordinary).toBe(dryRun ? 'done' : 'decision_needed');
   const wrong: string[] = [];
   let stops = 0;
   for (let k = 1; k <= queries; k++) {
-    const { result, changed, asked, early } = await changeBefore(k, dryRun);
+    const { result, changed, asked, early, looks } = await changeBefore(k, dryRun);
     if (!changed) {
       if (result !== 'done') wrong.push(`${k}: not changed, yet ${result}`);
       continue;
     }
     if (result === 'schema_changed') stops++;
+    // Between two looks: nobody may be told that this was an ordinary run.
+    else if (result === 'done' && !early && looks < all)
+      wrong.push(`${k}: done, although the tables changed before ${asked.slice(0, 80)}`);
     // Late in the run every table is locked on a server. In the one session of PGlite the change is made
     // by the transaction itself, so the checks before COMMIT find it first and blame the run.
     else if (harness.backend === 'pglite' && ['rows_stayed', 'unplanned_change'].includes(result))

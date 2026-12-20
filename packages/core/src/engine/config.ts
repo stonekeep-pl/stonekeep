@@ -151,6 +151,8 @@ const tableSchema = z
      * values that point at her alone are looked for there all the same.
      */
     notPerson: z.array(keepSchema).default([]),
+    /** Columns of files or of an index for searching that a person looked into: nobody's data there. */
+    notSearched: z.array(keepSchema).default([]),
     /** Value for a link that has to be cleared and may not be NULL, e.g. the id of "nobody". */
     placeholder: z.record(ident, z.union([z.string(), z.number()])).default({}),
     /** Looks like accounting or medical records and may be deleted all the same: why. */
@@ -423,6 +425,8 @@ export type ConfigDecision =
     }
   /** Rows that point to rows of hers through this column stay. */
   | { table: string; keepRows: { column: string; reason: string } }
+  /** Nobody can look into this column, and a person says that it holds nobody's data. */
+  | { table: string; notSearched: { column: string; reason: string } }
   /** This column never holds the number of a person. */
   | { table: string; notPerson: { column: string; reason: string } };
 
@@ -484,6 +488,9 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
     } else if ('keepRows' in d) {
       if (doc.hasIn(at('keepRows'))) doc.addIn(at('keepRows'), doc.createNode(d.keepRows));
       else doc.setIn(at('keepRows'), doc.createNode([d.keepRows]));
+    } else if ('notSearched' in d) {
+      if (doc.hasIn(at('notSearched'))) doc.addIn(at('notSearched'), doc.createNode(d.notSearched));
+      else doc.setIn(at('notSearched'), doc.createNode([d.notSearched]));
     } else if ('notPerson' in d) {
       if (doc.hasIn(at('notPerson'))) doc.addIn(at('notPerson'), doc.createNode(d.notPerson));
       else doc.setIn(at('notPerson'), doc.createNode([d.notPerson]));

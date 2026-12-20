@@ -118,6 +118,20 @@ describe('PrestaShop', () => {
       expect([column, to(column)]).toEqual([column, []]);
   });
 
+  it('a word in front says which one, a table of guests makes guest_id a key', () => {
+    const shop = {
+      klienci: 'id imie:text',
+      zamowienia: 'id klient_id',
+      goscie: 'id',
+      guests: 'id',
+      zwroty: 'id powiazane_zamowienie_id guest_id autor_id',
+    };
+    expect(links(shop, 'klienci')).toEqual([
+      'zwroty.guest_id -> guests',
+      'zwroty.powiazane_zamowienie_id -> zamowienia',
+    ]);
+  });
+
   it('a state without a table of its own is no order', () => {
     const rest = Object.fromEntries(Object.entries(SHOP).filter(([t]) => t !== 'ps_order_state'));
     expect(links(rest, 'ps_customer').filter((l) => l.includes('id_order_state'))).toEqual([]);

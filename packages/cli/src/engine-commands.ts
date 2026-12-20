@@ -208,11 +208,26 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   shared_rows: 'wiersze, które dotyczą też innych osób',
   linked_text: 'wiersze wskazują tę osobę, ich tekstu nikt nie wyczyścił',
 };
+/** Why a place was left as it is, with what is known about it. */
+const untouchedPl = (u: UncoveredTable): string =>
+  u.reason === 'other_schema' && u.rows !== undefined
+    ? `w innym schemacie: ${rowsPl(u.rows)} z danymi tej osoby. Plan tam nie sięga, usuń je ręcznie`
+    : u.reason !== 'not_searched'
+      ? UNTOUCHED[u.reason]
+      : u.why === 'type'
+        ? 'pliki albo indeks wyszukiwania: tu nie umiem szukać danych tej osoby'
+        : u.why === 'no_rights'
+          ? 'ta rola nie może tu czytać, więc nie szukano danych tej osoby'
+          : u.why === 'too_many'
+            ? `w jej wierszach jest za dużo różnych adresów i telefonów, ${u.more ?? 0} z nich nie szukano w innych tabelach`
+            : UNTOUCHED.not_searched;
 const CHECK: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   link_cleared: 'poza planem, zniknie tylko powiązanie',
   linked_outside: 'poza planem, powiązane z osobą i bez zmian',
   trigger: 'wyzwalacz albo reguła, może kopiować dane',
   trigger_table: 'zapis wyzwalacza, przyjęty w konfiguracji',
+  replication_slot: 'slot replikacji odda jeszcze usunięte wiersze temu, kto go czyta',
+  replication_slots_hidden: 'ta rola nie widzi slotów replikacji: sprawdź je jako administrator',
   publication_keeps: 'publikacja nie przekazuje usunięcia: odbiorcy zachowają wiersze',
   derived_column: 'kolumna wyliczona przez wyzwalacz, przyjęta w konfiguracji',
   materialized_view: 'widok zmaterializowany, trzyma kopię do odświeżenia',
@@ -289,7 +304,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     );
   for (const u of r.uncovered ?? [])
     io.stdout(
-      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${UNTOUCHED[u.reason]}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
+      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
     );
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
@@ -461,15 +476,17 @@ function printExportPlan(r: ExportResult, io: Io): void {
             ? `${onlyNamedPl(u).slice(u.table.length + 2)} Nie ma ${u.rows === 1 ? 'go' : 'ich'} w kopii, bo nikt nie powiedział, czyj${u.rows === 1 ? ' jest' : 'e są'}`
             : u.reason === 'undeclared_link'
               ? `do sprawdzenia: ${rowsPl(u.rows ?? 0)}, bo ${(u.columns ?? []).join(', ')} wskazuje wiersze tej osoby w tabeli ${u.parent ?? ''}, a baza nie ma tu klucza obcego; nie ma ich w kopii`
-              : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
-                ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
-                : u.reason === 'not_readable' ||
-                    u.reason === 'inherited' ||
-                    u.reason === 'not_searched'
-                  ? UNTOUCHED[u.reason]
-                  : u.kinds?.length
-                    ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
-                    : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+              : u.reason === 'other_schema' && u.rows !== undefined
+                ? `${untouchedPl(u)}; nie ma ich w kopii`
+                : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
+                  ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
+                  : u.reason === 'not_readable' ||
+                      u.reason === 'inherited' ||
+                      u.reason === 'not_searched'
+                    ? untouchedPl(u)
+                    : u.kinds?.length
+                      ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+                      : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
   if (r.alsoOthers?.length)

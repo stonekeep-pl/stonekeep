@@ -11,7 +11,7 @@ import { herKeys, keysFor, onlyDigits } from './her-keys.js';
 import { keyName, namesPerson, personKeys } from './key-names.js';
 import { at as tableAt } from './links.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
-import { q, qt } from './sql.js';
+import { asText, q, qt } from './sql.js';
 import { keysWithoutLink } from './unclear-rows.js';
 import type { Unsigned } from './unnamed.js';
 
@@ -205,7 +205,7 @@ export async function rowsOfOthers(
       const params: unknown[] = [];
       const among = ids.among(table, rows, params);
       params.push(keysFor(known, column).map((h) => h.value));
-      const value = `btrim(${q(column)}::text)`;
+      const value = `btrim(${asText(q(column))})`;
       const r = await client.query<{ k: string }>(
         `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${value} <> ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ~ '^[0-9]+$'` : ''} AND NOT ${value} = ANY ($${params.length}::text[])`,
         params,

@@ -26,7 +26,8 @@ import { buildStatements, type PlannedStep, type Statements } from './statements
 import { guessedColumns } from './unnamed.js';
 import { isMissing, schemaChanged, schemaMark } from './schema-mark.js';
 import { largeObjectsOf, onlyHersGone } from './large-objects.js';
-import { publications } from './replication.js';
+import { searchElsewhere } from './elsewhere.js';
+import { publications, replicationSlots } from './replication.js';
 import { readSystemChanges } from './unseen.js';
 import { acceptedFunctions, assertReadable, unseenCode } from './ways-out.js';
 import { unsupported } from './unsupported.js';
@@ -672,6 +673,24 @@ export class PostgresConnector implements Connector {
             ),
           ),
         );
+        const names = new Set(
+          [...around.relations].flatMap(([t, rel]) => (rel.schema === schema ? [] : [t])),
+        );
+        const { pattern } = await herPattern(client, catalog, config, subject, byTable, {
+          ids: copy.ids,
+          own: copy.own,
+        });
+        copy.uncovered = [
+          ...copy.uncovered.filter((u) => !names.has(u.table)),
+          ...(await searchElsewhere(
+            client,
+            around,
+            catalog,
+            config,
+            pattern,
+            copy.uncovered.filter((u) => names.has(u.table)),
+          )),
+        ];
         plan = copy;
         if (copy.decisions.length > 0 && !dryRun) throw decisionNeeded(copy.decisions);
         layout = Object.fromEntries(
@@ -1181,7 +1200,25 @@ export class PostgresConnector implements Connector {
         const linked = new Set(
           around.foreignKeys.filter((fk) => scopes.has(fk.parent)).map((fk) => fk.child),
         );
-        uncovered.push(...otherSchemas(around, catalog, config, this.pii, linked));
+        // Read before anything is cleared: the rows that stay are looked into with it afterwards.
+        const values = await herPattern(
+          client,
+          catalog,
+          config,
+          subject,
+          this.piiByTable(catalog).byTable,
+          { ids, own: rows.own },
+        );
+        uncovered.push(
+          ...(await searchElsewhere(
+            client,
+            around,
+            catalog,
+            config,
+            values.pattern,
+            otherSchemas(around, catalog, config, this.pii, linked),
+          )),
+        );
         const scope = await analyseScope(
           client,
           {
@@ -1192,7 +1229,12 @@ export class PostgresConnector implements Connector {
             ids,
             going,
             steps,
-            uncovered: new Set(uncovered.map((u) => u.table)),
+            // What was found in a text of another schema says nothing about rows a key links to her.
+            uncovered: new Set(
+              uncovered
+                .filter((u) => u.reason !== 'other_schema' || u.rows === undefined)
+                .map((u) => u.table),
+            ),
           },
           around,
         );
@@ -1211,7 +1253,7 @@ export class PostgresConnector implements Connector {
           named((a) => a !== 'delete'),
         );
         refusals.push(...published.refusals);
-        sideEffects.push(...published.sideEffects);
+        sideEffects.push(...published.sideEffects, ...(await replicationSlots(client)));
         const large = await largeObjectsOf(client, schema, around, ids, going);
         // Without a trigger nothing touches the objects: they stay, and the result says so.
         if (scope.sideEffects.some((f) => f.cause === 'trigger')) refusals.push(...large.shared);
@@ -1291,9 +1333,9 @@ export class PostgresConnector implements Connector {
           }
         }
         elsewhere = await idsElsewhere(client, catalog, config, subject);
-        const values = await rowsSharedByValue(client, catalog, scopes, config, subject);
-        refusals.push(...values.shared);
-        sideEffects.push(...values.similar);
+        const sharedValues = await rowsSharedByValue(client, catalog, scopes, config, subject);
+        refusals.push(...sharedValues.shared);
+        sideEffects.push(...sharedValues.similar);
 
         const unlinked = new Map<string, Set<RowId>>();
         for (const { fk, rows: cutRows } of rows.cuts) {
@@ -1408,13 +1450,7 @@ export class PostgresConnector implements Connector {
               effects: scope.effects.keys(),
               own: rows.own,
               accepted: acceptedColumns(config, day),
-              hers: await herPattern(
-                client,
-                catalog,
-                config,
-                subject,
-                this.piiByTable(catalog).byTable,
-              ),
+              hers: values.pattern,
             });
 
         const firing = around.triggers.filter((t) =>

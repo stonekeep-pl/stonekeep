@@ -9,7 +9,7 @@ import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import type { RowId, RowIds } from './row-plan.js';
 import type { Surroundings } from './scope.js';
-import { q, qt } from './sql.js';
+import { asText, q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import type { ScopeFinding } from './types.js';
 
@@ -226,7 +226,7 @@ export async function watchRowsThatStay(
         const among = ids.among(table, rows.keys(), params);
         if (hers !== undefined) params.push(hers);
         const r = await client.query<{ k: string; v: string | null; h: string }>(
-          `SELECT ${ids.id(table)} AS k, lower(${q(c)}::text) AS v, ${hers === undefined ? 'false' : `coalesce(lower(${q(c)}::text) ~ $${params.length}::text, false)`}::text AS h
+          `SELECT ${ids.id(table)} AS k, lower(${q(c)}::text) AS v, ${hers === undefined ? 'false' : `coalesce(lower(${asText(q(c))}) ~ $${params.length}::text, false)`}::text AS h
              FROM ${qt(ids.schema, table)} WHERE ${among}`,
           params,
         );
@@ -246,7 +246,8 @@ export async function watchRowsThatStay(
   const whole = new Set([...input.effects, ...[...planned.keys()].filter((t) => !ids.lasting(t))]);
   for (const table of whole) {
     const rel = around.relations.get(table);
-    if (!rel?.readable || triggers(table).length === 0) continue;
+    // A row that moves to another partition is a new row there, so it is looked at without a trigger too.
+    if (!rel?.readable || (triggers(table).length === 0 && rel.root !== table)) continue;
     const free = new Set([
       ...(follow.get(table) ?? []),
       ...[...(planned.get(table)?.values() ?? [])].flatMap((c) => [...c]),

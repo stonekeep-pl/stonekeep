@@ -87,9 +87,20 @@ export const onlyNamedPl = (u: UncoveredTable): string =>
 const onlyNamed = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter((u) => u.reason === 'only_named');
 
+/** Files, an index of words, tables this role may not read: a person has to look, once. */
+const unseen = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
+  uncovered.filter(
+    (u) => u.reason === 'not_searched' && (u.why === 'type' || u.why === 'no_rights'),
+  );
+const unseenPl = (u: UncoveredTable): string =>
+  `${u.table} (${list(u.columns ?? [])})${u.why === 'no_rights' ? ': ta rola nie może tu czytać' : ''}`;
+
 const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
-  uncovered.filter((u) =>
-    ['looks_linked', 'other_schema', 'not_linked', 'free_form'].includes(u.reason),
+  uncovered.filter(
+    (u) =>
+      ['looks_linked', 'other_schema', 'not_linked', 'free_form'].includes(u.reason) &&
+      // Found in another schema: there is nothing to decide, only to delete there by hand.
+      !(u.reason === 'other_schema' && u.rows !== undefined),
   );
 /** Her e-mail, phone or key was really found there. */
 const found = (u: UncoveredTable): boolean => (u.rows ?? 0) > 0 && (u.columns?.length ?? 0) > 0;
@@ -176,6 +187,19 @@ export function printDecisions(
         `    to jej dane, ${forCopy ? 'do kopii' : 'usuń'} ${k.rows}:${' '.repeat(Math.max(1, 13 - String(k.rows).length))}tables: { ${quoted(d.table)}: { owner: [${[...d.owned, k.name].map(quoted).join(', ')}] } }${k.others > 0 ? `   (${k.others} z nich dotyczy też innych osób)` : ''}\n`,
       );
   }
+  const closed = unseen(uncovered);
+  if (closed.length > 0)
+    io.stdout(
+      `\nTu nie umiem szukać danych tej osoby. Dopóki nikt tego nie sprawdzi, ${forCopy ? 'kopia nie będzie pełna' : 'sprawy nie da się zamknąć'}. Jeśli nie ma tam danych osób:\n`,
+    );
+  for (const u of closed)
+    io.stdout(
+      `  ${unseenPl(u)}\n    ${
+        u.why === 'no_rights'
+          ? `unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', columns: [${columnsOf(u.table).map(quoted).join(', ')}] } }`
+          : `tables: { ${quoted(u.table)}: { notSearched: [${(u.columns ?? []).map((c) => `{ column: ${quoted(c)}, reason: 'dlaczego' }`).join(', ')}] } }`
+      }\n`,
+    );
   const naming = onlyNamed(uncovered);
   if (naming.length > 0)
     io.stdout('\nCzyje to wiersze? Dopóki nikt nie odpowie, kopia nie będzie pełna:\n');
@@ -278,7 +302,16 @@ export async function askDecisions(
   const told = `decyzja w terminalu ${today}`;
   const hanging = hangs(uncovered);
   const naming = onlyNamed(uncovered);
-  if (decisions.length + open.length + blind.length + hanging.length + naming.length === 0)
+  const closed = unseen(uncovered);
+  if (
+    decisions.length +
+      open.length +
+      blind.length +
+      hanging.length +
+      naming.length +
+      closed.length ===
+    0
+  )
     return out;
 
   /** The number of the answer. Anything unclear is asked again and then means the safe answer. */
@@ -446,6 +479,44 @@ export async function askDecisions(
     );
     if (answer === 4) for (const d of copies) await oneCopy(d);
     else if (answer !== 1) for (const d of copies) put(d, answer === 3);
+  }
+
+  const settleUnseen = (u: UncoveredTable): void => {
+    if (u.why === 'no_rights')
+      out.config.push({
+        table: u.table,
+        unrelated: {
+          reason: `Sprawdzone, nie ma tu danych tych osób, ${told}`,
+          columns: [...columnsOf(u.table)],
+        },
+      });
+    else
+      for (const column of u.columns ?? [])
+        out.config.push({
+          table: u.table,
+          notSearched: { column, reason: `Sprawdzone, nie ma tu danych tych osób, ${told}` },
+        });
+  };
+  if (closed.length > 0) {
+    const one = closed.length === 1;
+    const answer = await choose(
+      `Tu nie umiem szukać danych tej osoby (pliki, indeksy wyszukiwania, tabele bez prawa odczytu):\n${closed.map((u) => `     ${unseenPl(u)}\n`).join('')}Czy są tam dane osób?`,
+      [
+        `Nie wiem. ${forCopy ? 'Kopia nie będzie pełna.' : 'Sprawa zostanie otwarta.'}`,
+        `Sprawdzone: ${one ? 'nie ma tam' : 'nigdzie tam nie ma'} danych tych osób. Zapamiętaj.`,
+        ...(one ? [] : ['Zapytaj o każde miejsce osobno.']),
+      ],
+    );
+    if (answer === 2) closed.forEach(settleUnseen);
+    if (answer === 3)
+      for (const u of closed)
+        if (
+          (await choose(`${unseenPl(u)}. Czy są tam dane osób?`, [
+            'Nie wiem.',
+            'Sprawdzone: nie ma tam danych tych osób. Zapamiętaj.',
+          ])) === 2
+        )
+          settleUnseen(u);
   }
 
   const settleHanging = (u: UncoveredTable, along: boolean): void => {

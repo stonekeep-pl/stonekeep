@@ -229,6 +229,11 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     );
     requireColumns(
       info,
+      t.notSearched.map((n) => n.column),
+      `tables.${name}.notSearched`,
+    );
+    requireColumns(
+      info,
       t.notPerson.map((n) => n.column),
       `tables.${name}.notPerson`,
     );

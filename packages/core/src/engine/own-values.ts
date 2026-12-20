@@ -10,7 +10,10 @@ import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys } from './her-keys.js';
 import type { PiiColumn } from './pii.js';
-import { q, qt } from './sql.js';
+import { personKeys } from './key-names.js';
+import { isOwner } from './graph.js';
+import type { RowId, RowIds } from './row-plan.js';
+import { asText, q, qt } from './sql.js';
 
 const MAIL = /(?:^|_)(?:e_?)?mail(?:e|s)?$/;
 const PHONE = /(?:^|_)(?:telefon\w*|tel|phone\w*|mobile|komorka|komorkowy|gsm)(?:_|$)/;
@@ -68,14 +71,88 @@ export function patternOf(
     : undefined;
 }
 
-/** One pattern for all her values, or undefined when nothing identifies her alone. */
+/** So many different addresses and phones of her orders are looked for. What is left is said. */
+export const MOST = 20;
+
+export interface HerValues {
+  /** One pattern for all her values, or undefined when nothing identifies her alone. */
+  pattern: string | undefined;
+  /** Columns of her rows with more values than were looked for. */
+  left: { table: string; column: string; more: number }[];
+}
+
+/**
+ * The e-mail of one order, the second phone of a delivery: in rows that a key gives to her, in columns
+ * the rules call an e-mail or a phone. A value that somebody else has in the table of people is not hers.
+ */
+async function valuesOfHerRows(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  ids: RowIds,
+  own: ReadonlyMap<string, ReadonlySet<RowId>>,
+  subject: string,
+  pii: ReadonlyMap<string, readonly PiiColumn[]>,
+): Promise<{ patterns: string[]; left: HerValues['left'] }> {
+  const { table: person, key } = config.subject;
+  const same = (kind: 'mail' | 'phone', x: string): string =>
+    kind === 'mail' ? `lower(btrim(${x}))` : `right(regexp_replace(${x}, '\\D', '', 'g'), 9)`;
+  const kindOf = (rule: string): 'mail' | 'phone' | undefined =>
+    rule === 'email' ? 'mail' : rule === 'phone' ? 'phone' : undefined;
+  const known = new Set<string>();
+  const patterns: string[] = [];
+  const left: HerValues['left'] = [];
+  const people = (pii.get(person) ?? []).filter((p) => kindOf(p.rule) !== undefined);
+  for (const [table, rows] of [...own].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (table === person || rows.size === 0) continue;
+    if (!personKeys(catalog, person, table).some((fk) => isOwner(catalog, config, fk))) continue;
+    for (const p of pii.get(table) ?? []) {
+      const kind = kindOf(p.rule);
+      const info = catalog.tables.get(table)?.columns.find((c) => c.name === p.column);
+      if (kind === undefined || p.question !== undefined || !info) continue;
+      if (!/^(?:text|varchar|bpchar|citext)$/.test(info.udtName)) continue;
+      const params: unknown[] = [subject];
+      const value = same(kind, asText(`t.${q(p.column)}`));
+      const others = people
+        .filter((o) => kindOf(o.rule) === kind)
+        .map((o) => `${same(kind, asText(`o.${q(o.column)}`))} = x.v`);
+      const r = await client.query<{ v: string; mine: string }>(
+        `SELECT x.v, EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} o WHERE o.${q(key)} = $1 AND (${others.join(' OR ') || 'false'}))::text AS mine
+           FROM (SELECT DISTINCT ${value} AS v FROM ${qt(catalog.schema, table)} t WHERE ${ids.among(table, rows, params)}) x
+          WHERE length(x.v) >= ${kind === 'mail' ? 6 : 9}
+            AND NOT EXISTS (SELECT 1 FROM ${qt(catalog.schema, person)} o WHERE o.${q(key)} IS DISTINCT FROM $1 AND (${others.join(' OR ') || 'false'}))
+          ORDER BY x.v`,
+        params,
+      );
+      let more = 0;
+      for (const { v, mine } of r.rows) {
+        // Her own address is in the pattern already.
+        if (mine === 'true' || known.has(v)) continue;
+        const pattern = patternOf(kind, v);
+        if (pattern === undefined) continue;
+        if (known.size >= MOST) {
+          more++;
+          continue;
+        }
+        known.add(v);
+        patterns.push(pattern);
+      }
+      if (more > 0) left.push({ table, column: p.column, more });
+    }
+  }
+  return { patterns, left };
+}
+
+/** What points at her alone: values of her own row, and of rows that are certainly hers. */
 export async function herPattern(
   client: pg.Client,
   catalog: Catalog,
   config: ConnectorConfig,
   subject: string,
   pii: ReadonlyMap<string, readonly PiiColumn[]>,
-): Promise<string | undefined> {
+  /** Her rows in the tables of the plan. */
+  mine?: { ids: RowIds; own: ReadonlyMap<string, ReadonlySet<RowId>> },
+): Promise<HerValues> {
   const { table, key } = config.subject;
   const at = qt(catalog.schema, table);
   const rules = new Map((pii.get(table) ?? []).map((p) => [p.column, p.rule]));
@@ -93,10 +170,10 @@ export async function herPattern(
     // Compared as it is looked for: two spellings of one phone are one phone.
     const same = (alias: string): string =>
       kind === 'phone'
-        ? `right(regexp_replace(${alias}.${q(name)}::text, '\\D', '', 'g'), 9)`
+        ? `right(regexp_replace(${asText(`${alias}.${q(name)}`)}, '\\D', '', 'g'), 9)`
         : kind === 'number'
-          ? `lower(regexp_replace(${alias}.${q(name)}::text, '[ .()/-]', '', 'g'))`
-          : `lower(btrim(${alias}.${q(name)}::text))`;
+          ? `lower(regexp_replace(${asText(`${alias}.${q(name)}`)}, '[ .()/-]', '', 'g'))`
+          : `lower(btrim(${asText(`${alias}.${q(name)}`)}))`;
     const r = await client.query<{ v: string | null; n: string }>(
       `SELECT DISTINCT p.${q(name)}::text AS v, (SELECT count(*) FROM ${at} o WHERE ${same('o')} = ${same('p')} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
          FROM ${at} p WHERE p.${q(key)} = $1`,
@@ -111,7 +188,11 @@ export async function herPattern(
     const pattern = patternOf('text', k.value);
     if (pattern !== undefined) patterns.add(pattern);
   }
-  return patterns.size > 0 ? [...patterns].join('|') : undefined;
+  const more = mine
+    ? await valuesOfHerRows(client, catalog, config, mine.ids, mine.own, subject, pii)
+    : { patterns: [], left: [] };
+  for (const pattern of more.patterns) patterns.add(pattern);
+  return { pattern: patterns.size > 0 ? [...patterns].join('|') : undefined, left: more.left };
 }
 
 /** The same query with a limit of its own. Undefined: the time is over, and nothing is known. */

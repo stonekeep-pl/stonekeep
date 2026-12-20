@@ -13,7 +13,7 @@ import { andBelow } from './others.js';
 import { recordKind } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import { RowIds, type RowId } from './row-plan.js';
-import { q, qt } from './sql.js';
+import { asText, q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import { noGuesses, type Guesses } from './unnamed.js';
 import type { DeleteMode, DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
@@ -67,8 +67,19 @@ export async function lookInPlaces(
         columns: [...g.numbers, ...g.values],
       })),
     ...guesses.notSearched
-      .filter((t) => !uncovered.some((u) => u.table === t))
-      .map((table): UncoveredTable => ({ table, reason: 'not_searched' })),
+      // Out of time: a table listed for another reason is open already.
+      .filter((n) => n.why !== 'time' || !uncovered.some((u) => u.table === n.table))
+      // What was found in an index for searching is said with the rows.
+      .map((n) => ({
+        ...n,
+        columns: n.columns?.filter((c) => guessed.get(n.table)?.values.includes(c) !== true),
+      }))
+      .filter((n) => n.columns === undefined || n.columns.length > 0)
+      .map(({ columns, ...n }): UncoveredTable => ({
+        ...n,
+        reason: 'not_searched',
+        ...(columns ? { columns } : {}),
+      })),
   ];
   const places = listed.filter(isPlace);
   if (places.length === 0) return { ...out, open: listed };
@@ -88,8 +99,8 @@ export async function lookInPlaces(
   for (const kind of ['email', 'phone'] as const)
     for (const column of of(person, kind)) {
       const r = await client.query<{ v: string | null; n: string }>(
-        `SELECT DISTINCT ${SAME[kind](`p.${q(column)}::text`)} AS v,
-                (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](`o.${q(column)}::text`)} = ${SAME[kind](`p.${q(column)}::text`)} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
+        `SELECT DISTINCT ${SAME[kind](asText(`p.${q(column)}`))} AS v,
+                (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](asText(`o.${q(column)}`))} = ${SAME[kind](asText(`p.${q(column)}`))} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
            FROM ${qt(schema, person)} p WHERE p.${q(key)} = $1`,
         [subject],
       );
@@ -166,7 +177,7 @@ export async function lookInPlaces(
             ? keysFor(known, column).map((h) => h.value)
             : values.filter((v) => v.kind === kind).map((v) => v.value),
         );
-        where = `${SAME[kind](`${q(column)}::text`)} = ANY ($1::text[])`;
+        where = `${SAME[kind](asText(q(column)))} = ANY ($1::text[])`;
       }
       const r = await client.query<{ k: string }>(
         `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${where}`,

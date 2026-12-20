@@ -45,3 +45,28 @@ export async function publications(
     }
   return { refusals, sideEffects };
 }
+
+/**
+ * A logical slot holds back the log until its reader has taken it, and the log has the old values of every
+ * deleted row. Who reads it, and when, is not seen from here.
+ */
+export async function replicationSlots(client: pg.Client): Promise<ScopeFinding[]> {
+  await client.query('SAVEPOINT stonekeep_slots');
+  try {
+    const r = await client.query<{ n: string; p: string | null; a: string }>(
+      `SELECT slot_name::text AS n, plugin::text AS p, active::text AS a FROM pg_replication_slots
+        WHERE slot_type = 'logical' AND database = current_database() ORDER BY 1`,
+    );
+    await client.query('RELEASE SAVEPOINT stonekeep_slots');
+    return r.rows.map(({ n, p, a }) => ({
+      table: n,
+      cause: 'replication_slot',
+      plugin: p ?? '?',
+      active: a === 'true',
+      rows: null,
+    }));
+  } catch {
+    await client.query('ROLLBACK TO SAVEPOINT stonekeep_slots');
+    return [{ table: 'pg_replication_slots', cause: 'replication_slots_hidden', rows: null }];
+  }
+}

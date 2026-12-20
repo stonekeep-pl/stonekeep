@@ -98,6 +98,17 @@ describe('deletion', () => {
     ).rejects.toThrow(/pozycje\.zamowienia_id/);
   });
 
+  it('a row of hers that goes by its own key is not named a second time', async () => {
+    await sql(
+      url,
+      `${K} CREATE TABLE uwagi (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), zamowienie_id int);
+       INSERT INTO uwagi VALUES (1, 1, 10), (2, 1, 11);`,
+    );
+    const r = await run();
+    expect(hanging(r)).toEqual([]);
+    expect(await ids('uwagi')).toEqual([]);
+  });
+
   it('nothing is said when no row hangs on hers', async () => {
     await sql(url, `${ITEMS} DELETE FROM pozycje WHERE zamowienie_id IN (10, 11);`);
     const r = await run();
@@ -198,6 +209,7 @@ describe('only a name that points to the table counts', () => {
        CREATE TABLE wydruki (id int PRIMARY KEY, sku text); INSERT INTO wydruki VALUES (1, 'P-77');`;
     expect(await found(goods('UNIQUE'))).toEqual([['wydruki', 'sku', 'projekty', 'sku', 1]]);
     expect(await found(goods(''))).toEqual([]);
+    expect(await found(`${goods('')} CREATE INDEX ON projekty (sku);`)).toEqual([]);
   });
 
   it('equal numbers under other names say nothing', async () => {

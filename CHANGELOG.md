@@ -9,6 +9,8 @@
   owner of the map (`organization`, `project`) are part of the identity. Such a map is written as version 2,
   which 0.9.0 refuses; other projects keep version 1 and their ids. Maps of 0.9.0 are read. An old name
   that fits several fields counts for none of them, and `check` says so in Polish.
+- **A deletion plan approved before this version has to be looked at again.** The code of a plan now also holds
+  the text of everything that runs by itself in the database, so an old code never fits.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
 - **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses
@@ -85,6 +87,10 @@
   that also point at other people.
 - **Rows in which a person is only named** (`author_id`, with nobody else in the row) no longer leave a copy that
   calls itself complete. Pressing Enter is no answer: the manifest says where they are, until somebody says whose.
+- **Her e-mail, phone and numbers are looked for in more places**: written as `anna%40example.com` or `&#64;`, in
+  other schemas, in an index for searching, and also the contact of a single order. Files and tables without rights
+  are named once as not searched, until a person has looked. A street address is not looked for. A number that only
+  happens to be hers (`post_id`) is no question any more. A logical replication slot keeps the request open.
 - **Functions that can reach another server, a file or a program are looked at, all of them**, where something is
   installed that lets them: an operator, a default or a policy may start them as well as a trigger. Each may be
   accepted by name. A large object goes only with the row that names it, a publication that does not pass on

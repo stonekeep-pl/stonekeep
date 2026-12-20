@@ -159,7 +159,7 @@ export interface UncoveredTable {
     | 'not_readable'
     /** Export: her row lives in a table that inherits, with columns the copy does not have. */
     | 'inherited'
-    /** The search for her values ran out of time before this table. */
+    /** Her values were not looked for here, or not all of them: see `why`. */
     | 'not_searched'
     /** Anonymization: rows with a key to the person whose text nobody cleared. */
     | 'linked_text';
@@ -177,6 +177,12 @@ export interface UncoveredTable {
   settled?: true;
   /** Of `columns`: those whose name says nothing about a person; only her value was found there. */
   guess?: string[];
+  /**
+   * For `not_searched`: out of `time`, a `type` nobody can look into (files, an index of words),
+   * `no_rights`, or `too_many` values in her rows, `more` of which were not looked for.
+   */
+  why?: 'time' | 'type' | 'no_rights' | 'too_many';
+  more?: number;
   /** Of `columns`: those with a value that points at her alone, also inside a longer text. */
   values?: string[];
   /** The table also has a foreign key to the table of people. */
@@ -301,6 +307,9 @@ export interface ScopeFinding {
   others?: number;
   /** For `no_replica_identity` and `publication_keeps`. */
   publication?: string;
+  /** For `replication_slot`: who writes the stream, and whether somebody reads it now. */
+  plugin?: string;
+  active?: boolean;
   /** For `trigger`: it wakes another program (NOTIFY), and what that does is not seen here. */
   notifies?: true;
   /** The accepted column still holds a value of hers after the run. */
@@ -361,6 +370,10 @@ export type ScopeCause =
   | 'trigger_table'
   /** A publication without `delete` (or `update`): subscribers keep the rows as they are. */
   | 'publication_keeps'
+  /** A logical replication slot: whoever reads it still gets the deleted rows with their old values. */
+  | 'replication_slot'
+  /** This role may not see whether there are such slots. */
+  | 'replication_slots_hidden'
   /** A trigger filled this column from others, and a person accepted exactly this column. */
   | 'derived_column'
   /** Rows to be deleted point at large objects (`oid`), which stay in the database. */

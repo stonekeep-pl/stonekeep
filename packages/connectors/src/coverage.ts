@@ -101,6 +101,8 @@ export const COVERAGE_CAUSES = [
   'derived_column',
   'trigger_notifies',
   'publication_keeps',
+  'replication_slot',
+  'replication_slots_hidden',
   'materialized_view',
   'row_security',
   'no_rights',
@@ -462,11 +464,13 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
           ? `trigger:${f.table}.${f.trigger ?? '?'}`
           : f.cause === 'trigger_table'
             ? `trigger-table:${f.table}`
-            : f.cause === 'publication_keeps'
-              ? `publication:${f.publication ?? '?'}.${f.table}`
-              : f.cause === 'derived_column'
-                ? `derived-column:${f.table}.${(f.columns ?? []).join('+')}`
-                : f.table,
+            : f.cause === 'replication_slot'
+              ? `replication-slot:${f.table}`
+              : f.cause === 'publication_keeps'
+                ? `publication:${f.publication ?? '?'}.${f.table}`
+                : f.cause === 'derived_column'
+                  ? `derived-column:${f.table}.${(f.columns ?? []).join('+')}`
+                  : f.table,
       state: 'unknown',
       reason: 'not_covered',
       count: f.rows,
@@ -890,6 +894,10 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Sprawdź, co robi wyzwalacz albo reguła: może kopiować dane poza bazę lub wysyłać powiadomienia. Potem zatwierdź, dlaczego to dopuszczalne',
   trigger_notifies:
     'Wyzwalacz powiadamia inny program (NOTIFY). Co on zrobi po zakończeniu, tego stąd nie widać i nie da się cofnąć: sprawdź, kto nasłuchuje. Potem zatwierdź, dlaczego to dopuszczalne',
+  replication_slot:
+    'Logiczny slot replikacji oddaje jeszcze usunięte wiersze z ich starymi wartościami temu, kto go czyta. Ustal, kto to jest, usuń dane tej osoby u niego albo usuń nieużywany slot, i zapisz wynik',
+  replication_slots_hidden:
+    'Ta rola nie widzi slotów replikacji, więc nie wiadomo, czy ktoś jeszcze odbierze usunięte wiersze. Sprawdź to jako administrator bazy (pg_replication_slots) i zapisz wynik',
   publication_keeps:
     'Publikacja tej tabeli nie przekazuje usunięcia albo zmiany, więc odbiorcy replikacji nadal mają wiersze tej osoby. Usuń je tam i zapisz wynik',
   derived_column:

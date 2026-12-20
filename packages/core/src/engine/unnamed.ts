@@ -11,14 +11,16 @@ import type { ConnectorConfig } from './config.js';
 import { herKeys } from './her-keys.js';
 import { namesSomebody, namesTable, bareName, personKeys } from './key-names.js';
 import { herPattern, withinTime } from './own-values.js';
+import { pointers } from './links.js';
 import type { PiiColumn } from './pii.js';
 import type { RowId, RowIds } from './row-plan.js';
-import { q, qt } from './sql.js';
+import { asText, q, qt } from './sql.js';
+import type { UncoveredTable } from './types.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 
 /** Compared the way people write: letter case and spaces do not count. */
 const written = (column: string): string =>
-  `lower(regexp_replace(btrim(${column}::text), '\\s+', ' ', 'g'))`;
+  `lower(regexp_replace(btrim(${asText(column)}), '\\s+', ' ', 'g'))`;
 const normal = (value: string): string => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 const isNumber = (c: ColumnInfo): boolean => /^int[248]$/.test(c.udtName);
@@ -205,7 +207,16 @@ const ELSEWHERE =
   /^(?:parent|nadrzedn\w*|root|external|ext|legacy|old|stare?|remote|zewnetrzn\w*)(?:_|$)/;
 
 /** Can a short number in this column be the number of a person? Only a name that proves it can not. */
-function mayBePerson(catalog: Catalog, config: ConnectorConfig, table: string, c: string): boolean {
+function mayBePerson(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  table: string,
+  c: string,
+  /** Columns whose name leads to another table that is there, as `table column`. */
+  elsewhere: ReadonlySet<string>,
+): boolean {
+  // `post_id` where there is `wp_posts`: customers and posts both count from 1.
+  if (elsewhere.has(`${table} ${c}`)) return false;
   const name = normalizeName(c);
   const words = name.split('_').filter((w) => w !== '');
   // `numer_klienta`, `nr_osoby`
@@ -227,15 +238,37 @@ export interface Guess {
 }
 export interface Guesses {
   found: Guess[];
-  /** Tables the search did not reach in time. */
-  notSearched: string[];
+  /** What the search did not reach or cannot look into, with the reason. */
+  notSearched: {
+    table: string;
+    columns?: string[];
+    why: NonNullable<UncoveredTable['why']>;
+    more?: number;
+  }[];
   /** Condition for the rows of a column found so; adds its value to `params`. */
   match: (column: string, params: unknown[]) => string;
 }
 export const noGuesses: Guesses = { found: [], notSearched: [], match: () => 'false' };
 
 const isLongText = (c: ColumnInfo): boolean =>
-  isText(c) || /^(?:uuid|jsonb?|xml|hstore|_text|_varchar)$/.test(c.udtName);
+  isText(c) || /^(?:uuid|jsonb?|xml|hstore|_text|_varchar|tsvector)$/.test(c.udtName);
+
+/**
+ * Columns nobody can look into: files, and an index for searching that keeps only words. Not where a key
+ * says whose the row is, nor where the database makes the index of the row itself.
+ */
+function filesOf(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  table: string,
+  planned: boolean,
+): string[] {
+  if (planned || personKeys(catalog, config.subject.table, table).length > 0) return [];
+  const settled = new Set(config.tables[table]?.notSearched.map((n) => n.column));
+  return (catalog.tables.get(table)?.columns ?? [])
+    .filter((c) => /^(?:bytea|tsvector)$/.test(c.udtName) && !c.generated && !settled.has(c.name))
+    .map((c) => c.name);
+}
 
 /**
  * Her number, e-mail, phone and other values of hers in rows that the plan does not know. Looked up in
@@ -257,7 +290,8 @@ export async function guessedColumns(
   const short = (await herKeys(client, catalog, config, subject))
     .map((k) => k.value)
     .filter((v) => /^\d+$/.test(v) && !isLongNumber(v));
-  const pattern = await herPattern(client, catalog, config, subject, pii);
+  const { pattern, left } = await herPattern(client, catalog, config, subject, pii, { ids, own });
+  const elsewhere = new Set(pointers(catalog, config).map((p) => `${p.table} ${p.column}`));
   const isNumbers = (column: string, params: unknown[]): string => {
     params.push(short);
     return `btrim(${q(column)}::text) = ANY ($${params.length}::text[])`;
@@ -265,14 +299,21 @@ export async function guessedColumns(
   const isHers = (column: string, params: unknown[]): string => {
     if (pattern === undefined) return 'false';
     params.push(pattern);
-    return `lower(${q(column)}::text) ~ $${params.length}::text`;
+    return `lower(${asText(q(column))}) ~ $${params.length}::text`;
   };
   const found: Guess[] = [];
-  const notSearched: string[] = [];
+  const notSearched: Guesses['notSearched'] = left.map(({ table, column, more }) => ({
+    table,
+    columns: [column],
+    why: 'too_many',
+    more,
+  }));
   for (const [table, info] of [...catalog.tables].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const settings = config.tables[table];
     if (table === person || settings?.exclude === true) continue;
     if (settledUnrelated(config, table, info.columns)) continue;
+    const files = filesOf(catalog, config, table, own.has(table));
+    if (files.length > 0) notSearched.push({ table, columns: files, why: 'type' });
     // `pesel` or `phone` holding "1": the rules know what that is, and it is no number of a person here.
     // A column they call a person (`wystawil`) may well hold one.
     const understood = new Set(
@@ -293,7 +334,7 @@ export async function guessedColumns(
         !/^(?:id|pk|uuid|guid|row_?id)$/.test(normalizeName(c.name)) &&
         !understood.has(c.name) &&
         settings?.notPerson.some((n) => n.column === c.name) !== true &&
-        mayBePerson(catalog, config, table, c.name),
+        mayBePerson(catalog, config, table, c.name, elsewhere),
     );
     // A column the plan or the search by name already compares is not asked about twice.
     const values = info.columns.filter(
@@ -323,7 +364,7 @@ export async function guessedColumns(
         // A column of text holds numbers of persons only when it holds nothing but numbers.
         if (!l.strong && isText(l.c)) {
           const words = await client.query(
-            `SELECT 1 FROM ${at} WHERE ${q(l.c.name)}::text !~ '^\\s*[0-9]*\\s*$' LIMIT 1`,
+            `SELECT 1 FROM ${at} WHERE ${asText(q(l.c.name))} !~ '^\\s*[0-9]*\\s*$' LIMIT 1`,
           );
           if ((words.rowCount ?? 0) > 0) continue;
         }
@@ -331,7 +372,7 @@ export async function guessedColumns(
       }
       return hit;
     });
-    if (hits === undefined) notSearched.push(table);
+    if (hits === undefined) notSearched.push({ table, why: 'time' });
     else if (hits.numbers.length + hits.values.length > 0) found.push(hits);
   }
   return {

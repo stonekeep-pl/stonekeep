@@ -767,7 +767,13 @@ export async function assertOnlyPlanned(
   for (const [table, now] of found) {
     const done = plan.done.get(table);
     const effect = plan.effects.get(table);
-    const gone = Math.max(0, now.del - (done?.deleted ?? 0));
+    // Cutting the link a table is divided by moves the row: the server counts a row gone and a row added
+    // instead of one changed. The numbers have to fit exactly, and `staying.ts` compares the content.
+    const rel = plan.relations.get(table);
+    const missing = rel?.root === table ? (done?.updated ?? 0) + (effect ?? 0) - now.upd : 0;
+    const moved = missing > 0 && now.ins === missing ? missing : 0;
+    const gone = Math.max(0, now.del - moved - (done?.deleted ?? 0));
+    const added = now.ins - moved;
     // Links this role cannot count: the finding about them keeps the request open.
     let more = effect === null ? 0 : now.upd - (done?.updated ?? 0) - (effect ?? 0);
     if (more > 0 && done?.id !== undefined)
@@ -775,7 +781,7 @@ export async function assertOnlyPlanned(
         more,
         await strangersChanged(client, qt(plan.schema, table), done.id, done.rows),
       );
-    const extra = gone + Math.max(0, more) + now.ins;
+    const extra = gone + Math.max(0, more) + added;
     if (extra === 0) continue;
     if (gone === 0 && now.names.some(accepts))
       accepted.push({ table, cause: 'trigger_table', rows: extra });
