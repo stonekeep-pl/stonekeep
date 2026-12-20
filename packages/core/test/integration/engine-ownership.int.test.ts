@@ -584,7 +584,14 @@ describe('the copy for one person (A19)', () => {
     ).export('1', { dryRun: true });
     expect(asked.decisions).toEqual([
       { kind: 'copy', table: 'orders', column: 'obsluguje_id', rows: 1, why: 'names_other' },
-      { kind: 'copy', table: 'wiadomosci', column: 'od_id', rows: 1, why: 'names_other' },
+      {
+        kind: 'copy',
+        table: 'wiadomosci',
+        column: 'od_id',
+        rows: 1,
+        why: 'names_other',
+        below: [{ table: 'zalaczniki', rows: 1 }],
+      },
     ]);
     const rows = (column: string, action: string): string =>
       `copyRows: [{ column: ${column}, action: ${action}, reason: x }]`;

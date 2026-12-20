@@ -317,7 +317,8 @@ The plan comes first: what goes in, what is left out and why. Then one of three 
 
 **Rows of hers that also point at somebody else**, such as an order with `polecony_id`, are a question once
 for each column: keep them or leave them out. A copy for one person may harm another (Art. 15(4)), and
-without the rows it is narrower. That is a decision of the controller; the program gives no legal advice.
+without the rows it is narrower. The question names what hangs below them. In the terminal, Enter means
+"not yet": no file. That is a decision of the controller; the program gives no legal advice.
 Lines below such a row follow it. The same question is asked about rows below hers in which the column of
 the person is empty.
 

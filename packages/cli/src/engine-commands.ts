@@ -1088,7 +1088,7 @@ export async function runEngineCommand(
           if (flags.json) out(seen);
           else
             io.stdout(
-              'Nie utworzono pliku: najpierw trzeba rozstrzygnąć, czyje są wiersze w tabelach wymienionych wyżej.\n',
+              'Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n',
             );
           return EXIT_STOPPED;
         }

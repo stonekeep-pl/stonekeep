@@ -124,21 +124,48 @@ export async function planCopy(
   const left = await andBelow(client, catalog, ids, own, leave);
   const isOut = (table: string, r: RowId): boolean =>
     his.get(table)?.has(r) === true || left.get(table)?.has(r) === true;
-  const ask = (table: string, column: string, why: CopyDecision['why'], n: number): void => {
-    if (n > 0) plan.decisions.push({ kind: 'copy', table, column, rows: n, why });
+  const ask = (
+    table: string,
+    column: string,
+    why: CopyDecision['why'],
+    these: readonly RowId[],
+    under: ReadonlyMap<string, ReadonlySet<RowId>>,
+  ): void => {
+    const start = new Set(these);
+    const below = [...under]
+      .map(([t, list]) => ({
+        table: t,
+        rows: [...list].filter((r) => !isOut(t, r) && !(t === table && start.has(r))).length,
+      }))
+      .filter((b) => b.rows > 0)
+      .sort((a, b) => (a.table < b.table ? -1 : 1));
+    plan.decisions.push({
+      kind: 'copy',
+      table,
+      column,
+      rows: these.length,
+      why,
+      ...(below.length > 0 ? { below } : {}),
+    });
   };
   for (const [table, list] of [...names].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const open = new Map<string, number>();
+    const open = new Map<string, RowId[]>();
     for (const [r, columns] of list) {
       if (isOut(table, r)) continue;
       for (const c of columns)
-        if (said(table, c) === undefined) open.set(c, (open.get(c) ?? 0) + 1);
+        if (said(table, c) === undefined) open.set(c, [...(open.get(c) ?? []), r]);
     }
     const unsigned = new Set(
       [...(rows.signed.get(table)?.values() ?? [])].flatMap((s) => (s.unsigned ? [s.column] : [])),
     );
-    for (const [column, n] of [...open].sort())
-      ask(table, column, unsigned.has(column) ? 'unsigned' : 'names_other', n);
+    for (const [column, these] of [...open].sort(([a], [b]) => (a < b ? -1 : 1)))
+      ask(
+        table,
+        column,
+        unsigned.has(column) ? 'unsigned' : 'names_other',
+        these,
+        await andBelow(client, catalog, ids, own, new Map([[table, new Set(these)]])),
+      );
   }
   const skip: Rows = new Map();
   for (const [t, list] of [...his, ...left]) add(skip, t, list);
@@ -182,23 +209,29 @@ export async function planCopy(
     add(unowned, table, these);
     const column = keyName(key);
     const answer = said(table, column);
-    if (answer === undefined) ask(table, column, 'nobody', these.length);
+    // With what hangs below them and points at nobody else. Rows of hers are in the copy anyway.
+    const all = await andBelow(
+      client,
+      catalog,
+      ids,
+      undefined,
+      new Map([[table, new Set(these)]]),
+      nobodyElse,
+    );
+    const follow: Rows = new Map();
+    for (const [t, l] of all)
+      add(
+        follow,
+        t,
+        [...l].filter((r) => own.get(t)?.has(r) !== true),
+      );
+    if (answer === undefined) ask(table, column, 'nobody', these, follow);
     else if (answer === 'leave_out')
-      plan.leftOut.push({ table, rows: these.length, columns: [column] });
-    else
-      for (const [t, l] of await andBelow(
-        client,
-        catalog,
-        ids,
-        undefined,
-        new Map([[table, new Set(these)]]),
-        nobodyElse,
-      ))
-        add(
-          extra,
-          t,
-          [...l].filter((r) => own.get(t)?.has(r) !== true),
-        );
+      for (const [t, l] of follow) {
+        if (l.size > 0)
+          plan.leftOut.push({ table: t, rows: l.size, columns: t === table ? [column] : [] });
+      }
+    else for (const [t, l] of follow) add(extra, t, l);
   }
 
   // --- rows that no key gives to her

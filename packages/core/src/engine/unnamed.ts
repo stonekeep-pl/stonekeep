@@ -202,7 +202,8 @@ const MEASURE = new Set(
     'rok year miesiac month dzien day dni days tydzien week godzina hour hours godziny minuta minuty minutes sekundy seconds ms czas duration time timeout termin wiek age ttl ' +
     'wersja version revision rev seq sequence kolejnosc order sort position pozycja poz lp index idx no nr numer number poziom level rank priority priorytet waznosc ' +
     'status state type typ kind rodzaj flag flags flaga mode tryb role rola aktywny active enabled deleted kod code zip port http bytes bajty grosze gr cents centy ' +
-    'pietro floor rzad row kolumna miejsce miejsca seats strona page pages strony proba proby attempts retries retry sku ean isbn indeks symbol barcode hash token slug wyswietlenia views clicks klikniecia likes dislikes glosy votes'
+    'pietro floor rzad row kolumna miejsce miejsca seats strona page pages strony proba proby attempts retries retry sku ean isbn indeks symbol barcode hash token slug ' +
+    'method metoda warehouse magazyn shelf polka regal channel kanal source zrodlo lang language jezyk currency waluta country kraj region category kategoria brand marka color kolor variant wariant group grupa package paczka carrier przewoznik wyswietlenia views clicks klikniecia likes dislikes glosy votes'
   ).split(' '),
 );
 /** The place of a row in its own table, or the number of something at another system. */

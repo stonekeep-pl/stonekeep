@@ -131,7 +131,9 @@ describe('delete', () => {
 describe('export', () => {
   const ORDERS = `${USERS}
     CREATE TABLE orders (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), polecony_id int REFERENCES users (id), opis text);
-    INSERT INTO orders VALUES (1, 1, 2, 'z polecenia'), (2, 1, NULL, 'zwykle');`;
+    CREATE TABLE pozycje (id int PRIMARY KEY, order_id int NOT NULL REFERENCES orders (id), opis text);
+    INSERT INTO orders VALUES (1, 1, 2, 'z polecenia'), (2, 1, NULL, 'zwykle');
+    INSERT INTO pozycje VALUES (1, 1, 'kubek z polecenia');`;
   const manifest = () =>
     JSON.parse(strFromU8(unzipSync(readFileSync(zip))['manifest.json'] ?? new Uint8Array())) as {
       complete: boolean;
@@ -157,21 +159,37 @@ describe('export', () => {
       expect(r.stdout).toContain(`copyRows: [{ column: polecony_id, action: ${action}`);
   });
 
-  it('Enter leaves the rows out, says so, and is asked once', async () => {
+  it('Enter is no answer: no file, code 5, nothing saved; the question names what follows', async () => {
     await sql(url, ORDERS);
     const r = await run(EXPORT, []);
+    expect(r.code).toBe(5);
+    expect(existsSync(zip)).toBe(false);
+    expect(yaml()).not.toContain('copyRows');
+    expect(r.stdout).toContain('1. Jeszcze nie wiem. Plik nie powstanie.');
+    expect(r.stdout).toContain('Pomiń te wiersze i to, co od nich zależy: pozycje: 1 wiersz.');
+  });
+
+  it('"leave out" is kept for the next time, and the archive says so', async () => {
+    await sql(url, ORDERS);
+    const r = await run(EXPORT, ['2']);
     expect(r.code).toBe(0);
     expect(r.stdout).toContain(
       'Pominięte decyzją administratora: orders, 1 wiersz (polecony_id). Powiedz tej osobie, że część danych pominięto.',
     );
     expect(text()).not.toContain('z polecenia');
-    expect(manifest()).toMatchObject({ complete: true, leftOut: [{ table: 'orders', rows: 1 }] });
+    expect(manifest()).toMatchObject({
+      complete: true,
+      leftOut: [
+        { table: 'orders', rows: 1 },
+        { table: 'pozycje', rows: 1 },
+      ],
+    });
     expect((await run(EXPORT, [])).asked).toEqual([]);
   });
 
   it('"keep" puts them in, with a warning before the file', async () => {
     await sql(url, ORDERS);
-    const r = await run(EXPORT, ['2']);
+    const r = await run(EXPORT, ['3']);
     expect(r.code).toBe(0);
     expect(text()).toContain('z polecenia');
     expect(r.stdout.indexOf('UWAGA: w kopii są też wiersze')).toBeLessThan(

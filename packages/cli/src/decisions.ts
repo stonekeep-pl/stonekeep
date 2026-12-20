@@ -91,6 +91,8 @@ const copyPl = (d: CopyDecision): string =>
     : d.why === 'unsigned'
       ? `${d.table}: ${rowsPl(d.rows)} pod wierszami tej osoby i nic nie mówi, kto je wpisał (${d.column}).`
       : `${d.table}: ${rowsPl(d.rows)} pod wierszami tej osoby, ale kolumna osoby (${d.column}) jest w nich pusta.`;
+const withBelow = (d: CopyDecision): string =>
+  d.below?.length ? ` i to, co od nich zależy: ${byTable(d.below)}` : '';
 const COPY_WHY =
   'Kopia dla jednej osoby może naruszyć prawa innej, a bez tych wierszy będzie węższa. Decyduje administrator danych. Program nie udziela porady prawnej.';
 
@@ -137,7 +139,7 @@ export function printDecisions(
     const line = (action: string, reason: string): string =>
       `tables: { ${quoted(d.table)}: { copyRows: [{ column: ${quoted(d.column)}, action: ${action}, reason: '${reason}' }] } }`;
     io.stdout(
-      `  ${copyPl(d)}\n` +
+      `  ${copyPl(d)}${d.below?.length ? ` Od nich zależy: ${byTable(d.below)}.` : ''}\n` +
         `    pomiń w kopii:   ${line('leave_out', 'dlaczego')}\n` +
         `    zostaw w kopii:  ${line('keep', 'dlaczego wolno')}\n`,
     );
@@ -338,24 +340,26 @@ export async function askDecisions(
   };
   const oneCopy = async (d: CopyDecision): Promise<void> => {
     const answer = await choose(`${copyPl(d)}\n${COPY_WHY}`, [
-      'Pomiń te wiersze. Archiwum to zapisze, a Ty powiedz tej osobie, że część pominięto.',
-      `Zostaw je w kopii: ${rowsPl(d.rows)}.`,
+      'Jeszcze nie wiem. Plik nie powstanie.',
+      `Pomiń te wiersze${withBelow(d)}. Archiwum to zapisze, a Ty powiedz tej osobie, że część pominięto.`,
+      `Zostaw je w kopii${withBelow(d)}.`,
     ]);
-    put(d, answer === 2);
+    if (answer !== 1) put(d, answer === 3);
   };
   const [copy] = copies;
   if (copy && copies.length === 1) await oneCopy(copy);
   else if (copy) {
     const answer = await choose(
-      `Czy te wiersze mają trafić do kopii?\n${copies.map((d) => `     ${copyPl(d)}\n`).join('')}${COPY_WHY}`,
+      `Czy te wiersze mają trafić do kopii?\n${copies.map((d) => `     ${copyPl(d)}${d.below?.length ? ` Od nich zależy: ${byTable(d.below)}.` : ''}\n`).join('')}${COPY_WHY}`,
       [
+        'Jeszcze nie wiem. Plik nie powstanie.',
         'Pomiń je wszystkie. Archiwum to zapisze, a Ty powiedz tej osobie, że część pominięto.',
         'Zostaw wszystkie w kopii.',
         'Zapytaj o każdą kolumnę osobno.',
       ],
     );
-    if (answer === 3) for (const d of copies) await oneCopy(d);
-    else for (const d of copies) put(d, answer === 2);
+    if (answer === 4) for (const d of copies) await oneCopy(d);
+    else if (answer !== 1) for (const d of copies) put(d, answer === 3);
   }
 
   for (const u of open) {
@@ -372,7 +376,7 @@ export async function askDecisions(
         continue;
       }
       const key = u.reason === 'looks_linked' && u.match !== undefined;
-      const id = u.reason === 'looks_linked';
+      const id = u.reason === 'looks_linked' && !/mail$/i.test(column);
       const guess = u.guess?.includes(column) === true;
       const answer = await choose(
         (u.record !== undefined
@@ -385,13 +389,17 @@ export async function askDecisions(
               : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
           belowPl(u.below),
         [
-          'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.',
+          forCopy
+            ? 'Nie wiem. Nie ma ich w kopii, a archiwum to zapisze.'
+            : 'Nie wiem. Wiersze zostają, sprawa zostanie otwarta.',
           `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}.`,
           guess
             ? `Kolumna ${column} nigdy nie wskazuje osoby z tabeli ${subject.table}. Zapamiętaj.`
             : u.below?.length
               ? `To nie są jej dane, ani wiersze, które od nich zależą (${byTable(u.below)}): wszystkie zostają, raport to zapisze.`
-              : 'To nie są jej dane: wiersze zostają, raport to zapisze.',
+              : forCopy
+                ? 'To nie są jej dane: nie ma ich w kopii.'
+                : 'To nie są jej dane: wiersze zostają, raport to zapisze.',
         ],
       );
       if (answer === 2 && key) {
@@ -415,6 +423,9 @@ export async function askDecisions(
         out.places.push({ table: u.table, column, answer: answer === 2 ? 'hers' : 'not_hers' });
     }
   }
+  const blindStays = forCopy
+    ? 'Nie wiem, sprawdzę. Kopia będzie oznaczona jako niepełna.'
+    : 'Nie wiem, sprawdzę. Sprawa zostanie otwarta.';
   const unrelated = (u: UncoveredTable): void => {
     const columns = columnsOf(u.table);
     if (columns.length > 0)
@@ -429,7 +440,7 @@ export async function askDecisions(
     const answer = await choose(
       `${where(u)}: nic nie łączy tej tabeli z osobą i nie umiem sprawdzić, czy są tu jej dane.`,
       [
-        'Nie wiem, sprawdzę. Sprawa zostanie otwarta.',
+        blindStays,
         `Nie ma tu danych osób z tabeli ${subject.table}. Zapamiętaj, dopóki tabela się nie zmieni.`,
       ],
     );
@@ -441,7 +452,7 @@ export async function askDecisions(
     const answer = await choose(
       `Nic nie łączy tych tabel z osobą i nie umiem sprawdzić, czy są w nich jej dane:\n${blind.map((u) => `     ${where(u)}\n`).join('')}Co z nimi?`,
       [
-        'Nie wiem, sprawdzę. Sprawa zostanie otwarta.',
+        blindStays,
         `W żadnej nie ma danych osób z tabeli ${subject.table}. Zapamiętaj, dopóki tabele się nie zmienią.`,
         'Zapytaj o każdą osobno.',
       ],

@@ -220,6 +220,8 @@ export interface CopyDecision {
    * nothing says who wrote them · `nobody`: rows below hers in which the column of the person is empty.
    */
   why: 'names_other' | 'unsigned' | 'nobody';
+  /** Rows of hers below them, which follow the answer. Missing: none. */
+  below?: { table: string; rows: number }[];
 }
 
 /** A column that is cleared although nobody is sure that it holds personal data. */

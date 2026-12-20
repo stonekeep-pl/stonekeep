@@ -236,13 +236,17 @@ describe('rows that may be hers and are not in the copy are named (generator F01
        INSERT INTO marks VALUES (1, 2, 'below nobody'), (2, 4, 'below bartek');`,
     );
     expect((await engine().export('1', { dryRun: true })).decisions).toEqual([
-      { kind: 'copy', table: 'parcels', column: 'user_id', rows: 1, why: 'nobody' },
+      expect.objectContaining({ table: 'parcels', column: 'user_id', rows: 1, why: 'nobody' }),
     ]);
     const { r, text } = await copy(
       'tables: { parcels: { copyRows: [{ column: user_id, action: leave_out, reason: x }] } }\n',
     );
     expect(text).not.toContain('of nobody');
-    expect(r.leftOut).toEqual([{ table: 'parcels', rows: 1, columns: ['user_id'] }]);
+    // With the mark below it; the mark below the parcel of Bartek is nobody's business here.
+    expect(r.leftOut).toEqual([
+      { table: 'marks', rows: 1, columns: [] },
+      { table: 'parcels', rows: 1, columns: ['user_id'] },
+    ]);
   });
 
   it('a column without a foreign key beside a key that does not say whose the row is', async () => {

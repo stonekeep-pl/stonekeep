@@ -210,8 +210,8 @@ describe('a column without a key and without a name that says "a person"', () =>
     await sql(
       url,
       `${USERS} CREATE TABLE magazyny (id int PRIMARY KEY, nazwa text);
-       CREATE TABLE stany (id int PRIMARY KEY, magazyn_id int, ilosc int, cena int, vat_stawka int, kolejnosc int, status int, wersja int, rok int, parent_id int, sku text);
-       INSERT INTO magazyny VALUES (1, 'm'); INSERT INTO stany VALUES (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, '1');`,
+       CREATE TABLE stany (id int PRIMARY KEY, magazyn_id int, ilosc int, cena int, vat_stawka int, kolejnosc int, status int, wersja int, rok int, parent_id int, sku text, warehouse int, payment_method int);
+       INSERT INTO magazyny VALUES (1, 'm'); INSERT INTO stany VALUES (1, 1, 1, 1, 1, 1, 1, 1, 1, 1, '1', 1, 1);`,
     );
     expect((await plan()).uncovered ?? []).toEqual([]);
   });

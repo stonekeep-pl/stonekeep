@@ -75,7 +75,14 @@ describe('her rows that also name somebody else', () => {
     await sql(url, ORDERS);
     const r = await dry();
     expect(r.decisions).toEqual([
-      { kind: 'copy', table: 'orders', column: 'polecony_id', rows: 1, why: 'names_other' },
+      {
+        kind: 'copy',
+        table: 'orders',
+        column: 'polecony_id',
+        rows: 1,
+        why: 'names_other',
+        below: [{ table: 'items', rows: 1 }],
+      },
     ]);
     expect(r.complete).toBe(false);
     const file = join(dir, 'never.zip');
@@ -178,7 +185,14 @@ describe('her rows that also name somebody else', () => {
        INSERT INTO marks VALUES (1, 2, 'below nobody'), (2, 3, 'below bartek');`,
     );
     expect((await dry()).decisions).toEqual([
-      { kind: 'copy', table: 'parcels', column: 'user_id', rows: 1, why: 'nobody' },
+      {
+        kind: 'copy',
+        table: 'parcels',
+        column: 'user_id',
+        rows: 1,
+        why: 'nobody',
+        below: [{ table: 'marks', rows: 1 }],
+      },
     ]);
     const parcels = (a: 'keep' | 'leave_out'): string =>
       `tables: { parcels: { ${rowsOf('user_id', a)} } }\n`;
@@ -188,7 +202,10 @@ describe('her rows that also name somebody else', () => {
     expect(kept.r.complete).toBe(true);
     const out = await copy(parcels('leave_out'));
     expect(out.text).not.toContain('nobody');
-    expect(out.r.leftOut).toEqual([{ table: 'parcels', rows: 1, columns: ['user_id'] }]);
+    expect(out.r.leftOut).toEqual([
+      { table: 'marks', rows: 1, columns: [] },
+      { table: 'parcels', rows: 1, columns: ['user_id'] },
+    ]);
   });
 });
 
