@@ -218,7 +218,7 @@ describe('stonekeep ropa', () => {
     const res = await run(['ropa', dir, '--strict', '-o', out]);
     expect(res.code).toBe(EXIT_UNMAPPED);
     expect(res.stderr).toContain('Entity "Profile" holds personal data');
-    expect(readFileSync(out, 'utf8')).toContain('## Open points for the DPO');
+    expect(readFileSync(out, 'utf8')).toContain('## Open points for the controller');
     expect((await run(['ropa', dir, '--lang', 'de'])).code).toBe(EXIT_ERROR);
   });
 });

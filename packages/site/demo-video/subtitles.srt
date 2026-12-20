@@ -1,10 +1,10 @@
 1
 00:00:00,300 --> 00:00:05,700
-Zgodność z RODO, której nie widać.
+Obowiązki RODO, które łatwiej wypełnić.
 
 2
 00:00:06,300 --> 00:00:14,700
-Siedemdziesiąt dwie godziny na zgłoszenie wycieku. Miesiąc na odpowiedź klientowi. Kara do dwudziestu milionów euro.
+Siedemdziesiąt dwie godziny od stwierdzenia naruszenia, jeśli trzeba je zgłosić. Miesiąc na odpowiedź klientowi. Kary mogą sięgać milionów euro.
 
 3
 00:00:15,300 --> 00:00:23,700
@@ -16,7 +16,7 @@ Klient prosi o usunięcie danych? Widzisz plan, zatwierdzasz, a Stonekeep czyśc
 
 5
 00:00:33,300 --> 00:00:41,700
-Wyciek? Zegar rusza, a Stonekeep przygotowuje zgłoszenie do UODO, zanim miną siedemdziesiąt dwie godziny.
+Naruszenie? Podajesz chwilę stwierdzenia, a Stonekeep liczy termin i przygotowuje szkic zgłoszenia.
 
 6
 00:00:42,300 --> 00:00:49,700
@@ -24,7 +24,7 @@ Dokumenty po polsku, uzupełnione danymi z Twojej firmy. Gotowe do druku.
 
 7
 00:00:50,300 --> 00:00:55,700
-Jedna konsola. Siedem narzędzi. Bez prawnika w każdym kroku.
+Jedna konsola. Siedem narzędzi. Decyzje zostają po Twojej stronie.
 
 8
 00:00:56,300 --> 00:01:01,700

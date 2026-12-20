@@ -59,7 +59,7 @@ Opcje wspólne:
   --json                Wynik maszynowy (powiazania, rozbieznosci, zalegle)
   --zmien --powod "…"   Zmiana wcześniejszej decyzji; stara wartość zostaje w historii
 
-Rola w --kto to rola (np. IOD, właściciel sklepu), nie nazwisko i nie adres e-mail.
+Rola w --kto to rola (np. właściciel sklepu), nie nazwisko i nie adres e-mail.
 To narzędzie porównuje pliki. Nie ocenia, czy informacja jest zgodna z prawem.
 `;
 

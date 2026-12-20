@@ -8,7 +8,7 @@
       "from": 0,
       "to": 6,
       "screen": "Pierwszy ekran z gilloszem",
-      "vo": "Zgodność z RODO, której nie widać."
+      "vo": "Obowiązki RODO, które łatwiej wypełnić."
     },
     {
       "id": 2,
@@ -16,7 +16,7 @@
       "from": 6,
       "to": 15,
       "screen": "Trzy liczby: 72 godziny, 1 miesiąc, 20 mln euro",
-      "vo": "Siedemdziesiąt dwie godziny na zgłoszenie wycieku. Miesiąc na odpowiedź klientowi. Kara do dwudziestu milionów euro."
+      "vo": "Siedemdziesiąt dwie godziny od stwierdzenia naruszenia, jeśli trzeba je zgłosić. Miesiąc na odpowiedź klientowi. Kary mogą sięgać milionów euro."
     },
     {
       "id": 3,
@@ -40,7 +40,7 @@
       "from": 33,
       "to": 42,
       "screen": "Scena Wyciek: odliczanie 72 godzin i lista kroków",
-      "vo": "Wyciek? Zegar rusza, a Stonekeep przygotowuje zgłoszenie do UODO, zanim miną siedemdziesiąt dwie godziny."
+      "vo": "Naruszenie? Podajesz chwilę stwierdzenia, a Stonekeep liczy termin i przygotowuje szkic zgłoszenia."
     },
     {
       "id": 6,
@@ -56,7 +56,7 @@
       "from": 50,
       "to": 56,
       "screen": "Lista siedmiu narzędzi",
-      "vo": "Jedna konsola. Siedem narzędzi. Bez prawnika w każdym kroku."
+      "vo": "Jedna konsola. Siedem narzędzi. Decyzje zostają po Twojej stronie."
     },
     {
       "id": 8,

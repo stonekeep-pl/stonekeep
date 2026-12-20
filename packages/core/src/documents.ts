@@ -94,7 +94,24 @@ function rightsFor(bases: readonly LegalBasis[]): string[] {
   return rights;
 }
 
+/** The bases that decide whether giving data is obligatory; the others say nothing about it. */
+const REQUIREMENT_BASES: readonly LegalBasis[] = ['contract', 'legal_obligation', 'consent'];
+
+/** Purposes that describe direct marketing: the objection of Art. 21(2) to (4) GDPR has to be told then. */
+const MARKETING = /marketing|handlow|newsletter|reklam|promocj/i;
+
+export function servesMarketing(a: { name: string; purposes: readonly string[] }): boolean {
+  return [a.name, ...a.purposes].some((s) => MARKETING.test(s));
+}
+
 function requirementText(bases: readonly LegalBasis[]): string {
+  // One sentence about all the data is true only when one basis stands behind it
+  // (Art. 13(2)(e) GDPR; a recruitment set mixes a statutory list with consent).
+  if (bases.filter((b) => REQUIREMENT_BASES.includes(b)).length > 1) {
+    return FILL(
+      'osobno dla każdej podstawy: które dane są wymagane ustawą (podaj przepis), które są potrzebne do umowy, a które podaje się dobrowolnie, i co się stanie, gdy ktoś ich nie poda',
+    );
+  }
   if (bases.includes('contract')) {
     return 'Podanie danych jest dobrowolne, ale niezbędne do zawarcia i wykonania umowy. Bez nich nie możemy świadczyć usługi.';
   }
@@ -164,11 +181,13 @@ function informationClause(input: DocumentPackInput): DraftFile {
       '',
       `**Przekazywanie poza Europejski Obszar Gospodarczy:** ${
         a.transfers.length === 0
-          ? 'nie przekazujemy danych do państw trzecich.'
+          ? FILL(
+              'sprawdź u każdego dostawcy i wybierz: „Nie przekazujemy danych poza Europejski Obszar Gospodarczy.” albo podaj państwo i podstawę przekazania',
+            )
           : a.transfers
               .map(
                 (t) =>
-                  `${t.country} (zabezpieczenie: ${t.safeguard ?? FILL('mechanizm z rozdziału V RODO')}; kopię zabezpieczeń możesz uzyskać, pisząc na adres kontaktowy administratora)`,
+                  `${val(t.country, 'państwo, do którego przekazujesz dane')} (zabezpieczenie: ${val(t.safeguard, 'mechanizm z rozdziału V RODO')}; kopię zabezpieczeń możesz uzyskać, pisząc na adres kontaktowy administratora)`,
               )
               .join('; ')
       }`,
@@ -182,11 +201,19 @@ function informationClause(input: DocumentPackInput): DraftFile {
       ...rightsFor(a.legalBasis).map((r) => `- ${r}`),
       '',
     );
+    if (servesMarketing(a)) {
+      out.push(
+        '**Sprzeciw wobec marketingu.** Jeśli przetwarzamy Twoje dane na potrzeby marketingu bezpośredniego, możesz w każdej chwili wnieść sprzeciw, także wobec profilowania związanego z takim marketingiem. Nie musisz podawać przyczyn, a my przestaniemy używać danych w tym celu (art. 21 ust. 2 i 3 RODO).',
+        '',
+      );
+    }
   }
   out.push(
     '## Zautomatyzowane decyzje',
     '',
-    `Nie podejmujemy decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu, w tym profilowaniu, które wywoływałyby wobec Ciebie skutki prawne. ${FILL('zmień, jeśli to nieprawda (art. 22 RODO)')}`,
+    FILL(
+      'sprawdź i wybierz: „Nie podejmujemy decyzji opartych wyłącznie na zautomatyzowanym przetwarzaniu, w tym profilowaniu, które wywołują wobec Ciebie skutki prawne lub w podobny sposób istotnie na Ciebie wpływają.” albo opisz takie decyzje (art. 22 RODO)',
+    ),
     '',
   );
   return {
@@ -218,7 +245,7 @@ Obsługa wniosku jest bezpłatna. Przy wnioskach ewidentnie nieuzasadnionych lub
 2. **Weryfikacja tożsamości.** Jeśli masz uzasadnione wątpliwości, poproś o dodatkowe informacje (art. 12 ust. 6 RODO). Wybierz najmniej inwazyjny sposób, np. zalogowanie na konto albo link na znany adres e-mail. Kopia dowodu co do zasady jest nadmierna. Samo pytanie o tożsamość nie zatrzymuje automatycznie terminu: podstawę zapisuje administrator.
 3. **Ustalenie zakresu.** Sprawdź, gdzie są dane osoby: \`stonekeep discover\` pokazuje tabele i powiązania, mapa danych pokazuje kolumny.
 4. **Realizacja.**
-   - Dostęp i kopia danych (art. 15): \`stonekeep export --subject-env SUBJECT_ID -o eksport.zip\`. Do kopii dołącz informacje z art. 15 ust. 1 (cele, kategorie, odbiorcy, okres przechowywania, prawa).
+   - Dostęp i kopia danych (art. 15): \`stonekeep export --subject-env SUBJECT_ID -o eksport.zip\`. Do kopii dołącz informacje z art. 15 ust. 1 i 2 (cele, kategorie, konkretni odbiorcy, okres przechowywania, prawa, źródło danych, zautomatyzowane decyzje, zabezpieczenia przy przekazaniu poza EOG).
    - Sprostowanie (art. 16): popraw dane i potwierdź osobie.
    - Dostęp i usunięcie w jednym wniosku: najpierw wydaj kopię, potem usuwaj.
    - Usunięcie (art. 17): \`stonekeep delete --subject-env SUBJECT_ID\` pokazuje plan (próba), \`--apply\` wykonuje. Dane, które musisz zachować (np. faktury z przepisów podatkowych), Stonekeep odłącza od osoby zgodnie z regułami retencji. Wyjątki od prawa do usunięcia: art. 17 ust. 3 RODO (m.in. obowiązek prawny, ustalenie, dochodzenie lub obrona roszczeń).
@@ -252,8 +279,9 @@ Informacje o przetwarzaniu:
 
 - cele przetwarzania: ${FILL('cele')};
 - kategorie danych: ${FILL('kategorie danych')};
-- odbiorcy lub kategorie odbiorców: ${FILL('odbiorcy')};
+- odbiorcy danych (konkretne nazwy; same kategorie tylko wtedy, gdy odbiorców nie da się ustalić): ${FILL('odbiorcy')};
 - okres przechowywania: ${FILL('okres lub kryteria')};
+- przekazywanie do państw trzecich lub organizacji międzynarodowych i zabezpieczenia (art. 15 ust. 2 RODO): ${FILL('„nie przekazujemy” albo państwo i zabezpieczenie')};
 - źródło danych, jeśli nie zebraliśmy ich od Pani/Pana: ${FILL('źródło albo „dane zebraliśmy bezpośrednio od Pani/Pana”')};
 - zautomatyzowane podejmowanie decyzji, w tym profilowanie: ${FILL('nie stosujemy / opis')}.
 
@@ -267,9 +295,9 @@ ${sign}`,
 ${to}
 Dzień dobry,
 
-informujemy, że zgodnie z Pani/Pana wnioskiem z dnia ${FILL('data wniosku')} usunęliśmy Pani/Pana dane osobowe z naszych systemów w dniu ${FILL('data wykonania')}.
+informujemy, że zgodnie z Pani/Pana wnioskiem z dnia ${FILL('data wniosku')} usunęliśmy Pani/Pana dane osobowe w zakresie: ${FILL('jakie dane i z jakich systemów')}, w dniu ${FILL('data wykonania')}.
 
-${FILL('jeśli część danych zachowano: „Zachowaliśmy wyłącznie dane, których przechowywanie nakazują przepisy prawa (' + 'np. dokumenty księgowe), na podstawie art. 17 ust. 3 lit. b RODO. Dane te nie są wykorzystywane w innym celu i zostaną usunięte po upływie wymaganego okresu.”')}
+${FILL('jeśli część danych zachowano: „Nie usunęliśmy: [jakie dane]. Zachowujemy je do [data lub kryterium], ponieważ [konkretny przepis, art. 17 ust. 3 lit. b RODO, albo konkretne roszczenia, art. 17 ust. 3 lit. e RODO]. W tym zakresie nie możemy spełnić wniosku. Przysługuje Pani/Panu skarga do Prezesa Urzędu Ochrony Danych Osobowych oraz prawo do skorzystania ze środków ochrony prawnej przed sądem.”')}
 
 ${FILL('wybierz jedno: „O usunięciu poinformowaliśmy odbiorców, którym ujawniliśmy dane (art. 19 RODO).” albo „Nie ujawnialiśmy danych żadnym odbiorcom.” albo wyjaśnij, że poinformowanie okazało się niemożliwe lub wymagałoby niewspółmiernie dużego wysiłku')}
 ${sign}`,
@@ -418,10 +446,10 @@ ${recipients.length > 0 ? `**Odbiorcy z Twojego rejestru do sprawdzenia:**\n\n${
 
 ## Jeśli to Ty jesteś podmiotem przetwarzającym
 
-Freelancer lub software house, który utrzymuje system klienta i ma dostęp do jego danych, jest podmiotem przetwarzającym. Wtedy:
+Freelancer lub software house, który utrzymuje system klienta i ma dostęp do jego danych, jest zwykle podmiotem przetwarzającym. Wtedy:
 
 - podpisz z klientem umowę powierzenia (powyższa lista działa w obie strony);
-- prowadź rejestr kategorii czynności przetwarzania dokonywanych w imieniu administratora (art. 30 ust. 2 RODO);
+- prowadź rejestr kategorii czynności przetwarzania dokonywanych w imieniu administratora (art. 30 ust. 2 RODO), chyba że korzystasz ze zwolnienia z art. 30 ust. 5;
 - o naruszeniu informuj klienta bez zbędnej zwłoki (art. 33 ust. 2 RODO);
 - pracuj na danych zamaskowanych, gdy to możliwe: \`stonekeep mask\` tworzy kopię bazy bez prawdziwych danych.
 `;
@@ -450,7 +478,7 @@ ${rows.length > 0 ? rows.join('\n') : `| ${FILL('czynność')} | ${FILL('tabele'
 - **kopiach zapasowych:** ${FILL('jak długo trzymasz backupy i jak usuwasz z nich dane po wniosku o usunięcie')};
 - **logach aplikacji i serwera** (adresy IP, e-maile w logach): ${FILL('np. 30–90 dni')};
 - **środowiskach testowych:** nie kopiuj danych produkcyjnych; użyj \`stonekeep mask\`.
-${sensitive.length > 0 ? `\nTabele z danymi szczególnych kategorii wymagają szczególnie krótkich okresów i ograniczonego dostępu: ${sensitive.map((e) => `\`${e}\``).join(', ')}.\n` : ''}`;
+${sensitive.length > 0 ? `\nTabele z danymi szczególnych kategorii wymagają przesłanki z art. 9 ust. 2 RODO i ograniczonego dostępu. Okres ustal według celu i przepisów, które Cię dotyczą: ${sensitive.map((e) => `\`${e}\``).join(', ')}.\n` : ''}`;
   return { path: 'okresy-przechowywania.md', title: 'Okresy przechowywania', content };
 }
 
@@ -471,7 +499,7 @@ ${files.map((f) => `- [${f.title}](${f.path})`).join('\n')}
 | Zawiadomienie osób przy wysokim ryzyku | bez zbędnej zwłoki | art. 34 ust. 1 RODO |
 | Informacja przy zbieraniu danych | w momencie zbierania | art. 13 ust. 1 RODO |
 
-Kary: za naruszenie praw osób, zasad przetwarzania i przekazywania danych do państw trzecich do ${(RODO_FACTS.maxFineEur / 1_000_000).toFixed(0)} mln euro lub ${RODO_FACTS.maxFinePercent}% rocznego światowego obrotu (art. 83 ust. 5 RODO); za naruszenie obowiązków administratora i podmiotu przetwarzającego (m.in. art. 25–39, w tym zgłoszenie naruszenia) do ${(RODO_FACTS.maxFineLowerEur / 1_000_000).toFixed(0)} mln euro lub ${RODO_FACTS.maxFineLowerPercent}% (art. 83 ust. 4 RODO). W praktyce organ bierze pod uwagę m.in. charakter naruszenia, współpracę i podjęte środki (art. 83 ust. 2).
+Kary: za naruszenie praw osób, zasad przetwarzania i przekazywania danych do państw trzecich do ${(RODO_FACTS.maxFineEur / 1_000_000).toFixed(0)} mln euro, a w przypadku przedsiębiorstwa do ${RODO_FACTS.maxFinePercent}% rocznego światowego obrotu, przy czym zastosowanie ma kwota wyższa (art. 83 ust. 5 RODO); za naruszenie obowiązków administratora i podmiotu przetwarzającego (m.in. art. 8, 11, 25–39, 42 i 43, w tym zgłoszenie naruszenia) do ${(RODO_FACTS.maxFineLowerEur / 1_000_000).toFixed(0)} mln euro, a w przypadku przedsiębiorstwa do ${RODO_FACTS.maxFineLowerPercent}%, także według kwoty wyższej (art. 83 ust. 4 RODO). W praktyce organ bierze pod uwagę m.in. charakter naruszenia, współpracę i podjęte środki (art. 83 ust. 2).
 
 ## Źródła prawa
 

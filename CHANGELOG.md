@@ -4,6 +4,20 @@
 
 ### Breaking or visible changes
 
+- **Make the documents again if you made them with an earlier version.** A review of every legal statement against the
+  sources found sentences that said more than anyone had checked. The information clause no longer says
+  "we do not transfer data to third countries" when the record has no transfer (it asks you to check each provider), tells
+  of the objection against direct marketing in a paragraph of its own where the data serve marketing, and asks for the
+  answer to "do you have to give the data" per basis when there are several. The letter on access asks for named
+  recipients and for transfers (Art. 15(1)(c) and (2)); the letter on erasure no longer says that all data were erased
+  and carries the reasons, the complaint and the court when a part is kept. Fines, the freelancer's role, the DPIA
+  and the periods for special categories are worded as the articles are. The record of processing and the advice say
+  that the record is the controller's, not the DPO's, and that an agreement under Art. 28 is needed with whoever
+  processes on your behalf, not with every recipient. In `Moja firma` the shop keeps data for claims under a legitimate
+  interest, not under the contract, and "E-mail sending" is two answers: a provider in the EEA (no transfer) and one
+  outside it. **An answer saved earlier is still read, but it is shown as unknown** and the console asks you to
+  choose again. Decisions on deletion are the controller's: examples and help texts name the shop owner, not the DPO.
+  Run `stonekeep dokumenty --force` and `stonekeep ropa` again and fill the new `[UZUPEŁNIJ: ...]` fields.
 - **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one
   decision. Now the schema (SQL, Prisma, TypeORM), a named data source (`sources` in the config) and the
   owner of the map (`organization`, `project`) are part of the identity. Such a map is written as version 2,

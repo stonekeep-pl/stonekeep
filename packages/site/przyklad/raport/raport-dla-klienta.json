@@ -28,9 +28,9 @@
       "status": "kept",
       "text": "Dane zostają zgodnie z decyzją.",
       "confirmation": {
-        "by": "IOD (przykład)",
+        "by": "właściciel sklepu (przykład)",
         "on": "2026-12-01",
-        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie, do potwierdzenia przez IOD)"
+        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie). Opinia IOD: w dokumentacji sklepu"
       }
     },
     {
@@ -51,9 +51,9 @@
       "status": "kept",
       "text": "Dane zostają zgodnie z decyzją.",
       "confirmation": {
-        "by": "IOD (przykład)",
+        "by": "właściciel sklepu (przykład)",
         "on": "2026-12-01",
-        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie, do potwierdzenia przez IOD)"
+        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie). Opinia IOD: w dokumentacji sklepu"
       }
     },
     {
@@ -90,12 +90,12 @@
   "decisions": [
     {
       "what": "zamówienia (baza sklepu)",
-      "by": "IOD (przykład)",
+      "by": "właściciel sklepu (przykład)",
       "on": "2026-12-01"
     },
     {
       "what": "faktury (baza sklepu)",
-      "by": "IOD (przykład)",
+      "by": "właściciel sklepu (przykład)",
       "on": "2026-12-01"
     }
   ],
