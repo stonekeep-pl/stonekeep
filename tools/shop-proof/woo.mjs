@@ -12,7 +12,7 @@
  */
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { here, last, root, throwAway } from './lib.mjs';
+import { here, last, root, say, throwAway } from './lib.mjs';
 import { search } from './search.mjs';
 
 const shop = throwAway('woo', ['WORDPRESS', 'WOOCOMMERCE'], 'woo');
@@ -44,7 +44,7 @@ const places = async (...texts) =>
 const content = () => shop.content(/options$|actionscheduler/);
 
 try {
-  console.log('installing…');
+  say('installing…');
   cpSync(WORDPRESS, site, { recursive: true });
   cpSync(WOOCOMMERCE, join(site, 'wp-content/plugins/woocommerce'), { recursive: true });
   cpSync(
@@ -54,8 +54,8 @@ try {
   );
   cpSync(join(here, 'woo/wp-config.php'), join(site, 'wp-config.php'));
   await shop.create('utf8mb4');
-  console.log(php('install.php'));
-  console.log(php('activate.php'));
+  say(php('install.php'));
+  say(php('activate.php'));
   writeFileSync(env.SP_LOG, '');
 
   for (const [mode, storage] of [
@@ -72,7 +72,7 @@ try {
       { mode: 'both_in_sync', authoritative: 'hpos', secondCopy: 'in_sync', ordersPendingSync: 0 },
     ],
   ]) {
-    console.log(`\n== orders: ${mode}`);
+    say(`\n== orders: ${mode}`);
     php('seed.php', [mode]);
     const made = last(php('people.php'));
     const { anna } = made.users;
@@ -161,7 +161,7 @@ try {
     );
   }
 
-  console.log('\n== more than ten orders (WooCommerce issue 70568)');
+  say('\n== more than ten orders (WooCommerce issue 70568)');
   php('seed.php', ['hpos']);
   const many = last(php('people.php', ['12']));
   const total = many.orders.account.length + 1;
@@ -169,9 +169,7 @@ try {
   php('native.php', ['erase', EMAIL, 'yes']);
   const skipped = report(many.users.anna);
   const still = counts(skipped).orders;
-  console.log(
-    `       the eraser of WooCommerce left ${still} of ${total} orders after one complete run`,
-  );
+  say(`       the eraser of WooCommerce left ${still} of ${total} orders after one complete run`);
   check('the new report shows what was skipped', still > 0, true);
 
   const log = readFileSync(env.SP_LOG, 'utf8')

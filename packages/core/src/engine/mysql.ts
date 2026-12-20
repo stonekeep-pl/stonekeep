@@ -77,8 +77,11 @@ export class MysqlSession {
       const [result] = (await this.connection.query(options)) as [unknown, FieldPacket[]];
       if (Array.isArray(result))
         return { rows: result as Record<string, unknown>[], rowCount: result.length };
-      const { affectedRows, changedRows } = result as ResultSetHeader & { changedRows?: number };
-      this.changed += /^\s*UPDATE\b/i.test(text) ? (changedRows ?? 0) : affectedRows;
+      const { affectedRows, info } = result as ResultSetHeader;
+      // An UPDATE answers with the rows it found; only "Changed: n" says how many are different now.
+      this.changed += /^\s*UPDATE\b/i.test(text)
+        ? Number(/\bchanged:\s*(\d+)/i.exec(info)?.[1] ?? 0)
+        : affectedRows;
       return { rows: [], rowCount: affectedRows };
     } catch (error) {
       const { errno, code, sqlState } = error as {

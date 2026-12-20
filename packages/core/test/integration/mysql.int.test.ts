@@ -215,10 +215,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         'tables: { klienci: { anonymize: [urodzony, ostatni_ip, adres, pesel, data_urodzenia, imie, nazwisko] } }\n';
       const r = await engine(p.url, yaml).delete('1', 'anonymize', { dryRun: false });
       expect(r.steps).toMatchObject([{ table: 'klienci', rows: 1, remaining: 0 }]);
-      const [row] = await run<Record<string, unknown>>(
-        p.admin,
-        'SELECT * FROM klienci WHERE id = 1',
-      );
+      const [row] = await run(p.admin, 'SELECT * FROM klienci WHERE id = 1');
       expect(row?.email).toMatch(/^anon_[0-9a-f]{32}@anonymized\.invalid$/);
       expect(row).toMatchObject({
         telefon: null,
@@ -768,9 +765,9 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       );
       // somebody else asks all the time, which keeps the old answer alive
       const busy = await open(server.admin);
-      let on = true;
+      const others = { ask: true };
       const asking = (async () => {
-        while (on) await busy.query('SELECT count(*) FROM information_schema.INNODB_TRX');
+        while (others.ask) await busy.query('SELECT count(*) FROM information_schema.INNODB_TRX');
       })();
       try {
         const error = await bare(p)
@@ -780,7 +777,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
           (error as { reason?: string }).reason,
         );
       } finally {
-        on = false;
+        others.ask = false;
         await asking;
         await busy.end();
       }
@@ -961,7 +958,8 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         let armed = false;
         client.on('data', (data) => {
           // MySQL puts the number of query attributes in front of the text.
-          if (!/^\x03(?:\0\x01)?COMMIT/.test(data.subarray(4).toString('latin1')))
+          const sent = data.subarray(4).toString('latin1');
+          if (!['\x03COMMIT', '\x03\0\x01COMMIT'].some((start) => sent.startsWith(start)))
             return void upstream.write(data);
           armed = true;
           if (when === 'after') upstream.write(data);
@@ -1099,10 +1097,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         'anonymize',
         { dryRun: false },
       );
-      const [row] = await run<Record<string, unknown>>(
-        p.admin,
-        'SELECT * FROM klienci WHERE id = 1',
-      );
+      const [row] = await run(p.admin, 'SELECT * FROM klienci WHERE id = 1');
       expect(row).toMatchObject({ telefon: '600', rok: 1990 });
       expect(String(row?.email)).toMatch(/^anon_/);
       expect(r.skipped.map((s) => s.column)).toEqual(expect.arrayContaining(['telefon', 'rok']));

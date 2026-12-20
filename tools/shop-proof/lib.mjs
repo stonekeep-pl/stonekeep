@@ -7,6 +7,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** One line on the screen. */
+export const say = (text) => process.stdout.write(`${text}\n`);
+export const complain = (text) => process.stderr.write(`${text}\n`);
+
 export const here = dirname(fileURLToPath(import.meta.url));
 export const root = join(here, '..', '..');
 const mysql = createRequire(join(root, 'packages/core/package.json'))('mysql2/promise');
@@ -16,12 +20,12 @@ const { PHP = 'php', PHP_EXT, STONEKEEP_TEST_MARIADB_URL: ADMIN } = process.env;
 export function throwAway(name, needs, scripts) {
   const missing = [...needs, 'STONEKEEP_TEST_MARIADB_URL'].filter((v) => !process.env[v]);
   if (missing.length > 0) {
-    console.error(`Set ${missing.join(', ')}. See the top of this file.`);
+    complain(`Set ${missing.join(', ')}. See the top of this file.`);
     process.exit(2);
   }
   const admin = new URL(ADMIN);
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(admin.hostname)) {
-    console.error('Only a test server on this computer: the script creates and drops a database.');
+    complain('Only a test server on this computer: the script creates and drops a database.');
     process.exit(2);
   }
   const id = `${name}_${process.pid.toString(36)}_${Date.now().toString(36)}`;
@@ -88,11 +92,9 @@ export function throwAway(name, needs, scripts) {
   const check = (what, got, wanted) => {
     const ok = JSON.stringify(got) === JSON.stringify(wanted);
     list[ok ? 'passed' : 'failed'] += 1;
-    console.log(`${ok ? 'OK    ' : 'FAILED'} ${what}`);
+    say(`${ok ? 'OK    ' : 'FAILED'} ${what}`);
     if (!ok)
-      console.log(
-        `         got    ${JSON.stringify(got)}\n         wanted ${JSON.stringify(wanted)}`,
-      );
+      say(`         got    ${JSON.stringify(got)}\n         wanted ${JSON.stringify(wanted)}`);
   };
   return {
     ...{ dir, env, sql, php, check },
@@ -115,14 +117,14 @@ export function throwAway(name, needs, scripts) {
       return sums.map((s) => `${s.Table} ${s.Checksum}`);
     },
     async end() {
-      if (process.env.KEEP === '1') console.log(`kept: ${dir} ${env.SP_DB}`);
+      if (process.env.KEEP === '1') say(`kept: ${dir} ${env.SP_DB}`);
       else {
         await sql(
           `DROP DATABASE IF EXISTS ${env.SP_DB}; DROP USER IF EXISTS ${env.SP_USER}@'127.0.0.1'`,
         );
         rmSync(dir, { recursive: true, force: true });
       }
-      console.log(`\n${list.passed} passed, ${list.failed} failed`);
+      say(`\n${list.passed} passed, ${list.failed} failed`);
       process.exitCode = list.failed === 0 && list.passed > 0 ? 0 : 1;
     },
   };

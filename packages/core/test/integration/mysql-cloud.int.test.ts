@@ -229,6 +229,24 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect((await look(p)).uncovered?.map((u) => u.table)).toContain('wp_postmeta');
   });
 
+  it('7: an answer that clears a shared row names the rows below that it clears too', async () => {
+    const p = await base(`
+      CREATE TABLE zwroty (id int PRIMARY KEY, klient_id int, drugi_klient_id int, uwagi varchar(60), FOREIGN KEY (klient_id) REFERENCES klienci (id), FOREIGN KEY (drugi_klient_id) REFERENCES klienci (id));
+      CREATE TABLE zamowienia (id int PRIMARY KEY, zwroty_id int, uwagi varchar(60), FOREIGN KEY (zwroty_id) REFERENCES zwroty (id));
+      INSERT INTO zwroty VALUES (3, 1, 2, 'x'); INSERT INTO zamowienia VALUES (3, 3, 'y');`);
+    const owner = 'tables: { zwroty: { owner: [klient_id]';
+    const asked = await new MysqlConnector(options(p.url, `${owner} } }\n`)).delete(
+      '1',
+      'anonymize',
+    );
+    const answer = `${owner}, sharedRows: { action: delete, reason: test } } }\n`;
+    await new MysqlConnector(options(p.url, answer)).delete('1', 'anonymize', { dryRun: false });
+    const [below] = await rows(p, 'SELECT uwagi FROM zamowienia');
+    const named = JSON.stringify(asked.decisions ?? []).includes('zamowienia');
+    // Either the row below keeps its text, or the question said that it goes.
+    expect(below?.uwagi === 'y' || named).toBe(true);
+  });
+
   it('9: two tables whose names differ by a Polish letter are both in the copy', async () => {
     const p = await base(`
       CREATE TABLE "zamówienia" (id int PRIMARY KEY, klient_id int, FOREIGN KEY (klient_id) REFERENCES klienci (id));

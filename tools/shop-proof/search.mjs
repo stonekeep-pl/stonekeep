@@ -43,5 +43,5 @@ export async function search(url, texts) {
 if (process.argv[1]?.endsWith('search.mjs')) {
   const [, , url, ...texts] = process.argv;
   for (const [place, found] of Object.entries(await search(url, texts)))
-    console.log(`${place}  ${found}`);
+    process.stdout.write(`${place}  ${found}\n`);
 }

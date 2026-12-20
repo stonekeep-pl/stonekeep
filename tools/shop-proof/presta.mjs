@@ -16,7 +16,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { last, root, throwAway } from './lib.mjs';
+import { last, root, say, throwAway } from './lib.mjs';
 import { search } from './search.mjs';
 
 const shop = throwAway('presta', ['PRESTASHOP'], 'presta');
@@ -59,7 +59,7 @@ const places = async (...texts) =>
   Object.keys(await search(url, texts)).map((p) => p.slice(PREFIX.length));
 
 try {
-  console.log('installing…');
+  say('installing…');
   cpSync(process.env.PRESTASHOP, env.SP_DIR, { recursive: true });
   await shop.create('utf8mb4');
   php('language.php');
@@ -80,10 +80,10 @@ try {
   );
   const made = last(php('people.php'));
   const { anna, guest, second, bartek } = made.who;
-  console.log(`PrestaShop ${made.version}`);
+  say(`PrestaShop ${made.version}`);
   const before = await shop.content();
 
-  console.log('\n== what Stonekeep finds');
+  say('\n== what Stonekeep finds');
   const found = JSON.parse(
     stonekeep(['shop', 'find', '--subject-env', 'KTO', '--json'], {
       KTO: ` ${EMAIL.toUpperCase()}`,
@@ -113,10 +113,21 @@ try {
       .filter((s) => s.rows > 0)
       .map((s) => [s.table.slice(PREFIX.length), s.rows]),
   );
-  check('the plan counts every record of hers, and keeps the orders', rows, {
-    ...{ orders: 2, connections: 1, address: 1, cart: 2 },
-    ...{ customer_group: 1, customer_thread: 1, guest: 1, product_comment: 1, customer: 1 },
-  });
+  check('the plan counts every record of hers, and keeps the orders', Object.entries(rows).sort(), [
+    ...[
+      ['address', 1],
+      ['cart', 2],
+      ['connections', 1],
+      ['customer', 1],
+      ['customer_group', 1],
+    ],
+    ...[
+      ['customer_thread', 1],
+      ['guest', 1],
+      ['orders', 2],
+      ['product_comment', 1],
+    ],
+  ]);
   const open = part(plan, 'uncovered');
   check(
     'the table of a courier module is named with her one row',
@@ -159,6 +170,12 @@ try {
   stonekeep(['export', '--subject-env', 'KTO', '-o', zip], { KTO: String(anna) });
   const files = unzipSync(readFileSync(zip));
   const copy = (table) => JSON.parse(strFromU8(files[`data/${PREFIX}${table}.json`])).rows.length;
+  // before PrestaShop itself starts again, because that writes its settings
+  check(
+    'looking and copying changed no table of the shop',
+    (await shop.content()).filter((x) => !before.includes(x)),
+    [],
+  );
   const native = last(php('native.php', ['export', String(anna)]));
   check(
     'the copy has the same orders, addresses, messages and visits as the one of PrestaShop',
@@ -169,13 +186,8 @@ try {
     .map((f) => strFromU8(f))
     .join('\n');
   check('nobody else is in the copy', /bartek/i.test(text), false);
-  check(
-    'looking and copying changed no table of the shop',
-    (await shop.content()).filter((x) => !before.includes(x)),
-    [],
-  );
 
-  console.log('\n== what the GDPR module of PrestaShop does');
+  say('\n== what the GDPR module of PrestaShop does');
   php('native.php', ['delete', String(anna)]);
   const left = await places(EMAIL, '600100200', 'Polna 1', '5260250274');
   const address = await shop.sql(

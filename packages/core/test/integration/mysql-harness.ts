@@ -207,7 +207,7 @@ function parts(list: string): string[] {
     if (token === '(') depth += 1;
     if (token === ')') depth -= 1;
     if (token === ',' && depth === 0) out.push('');
-    else out[out.length - 1] += token;
+    else out.push((out.pop() ?? '') + token);
   }
   return out.map((p) => p.trim());
 }

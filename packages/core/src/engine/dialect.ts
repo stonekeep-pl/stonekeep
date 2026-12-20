@@ -17,51 +17,51 @@ export interface Identity {
 }
 
 export interface Dialect {
-  text(value: string): string;
-  trim(value: string): string;
+  text: (value: string) => string;
+  trim: (value: string) => string;
   /** The last nine digits. */
-  phone(value: string): string;
-  onlyDigits(value: string): string;
+  phone: (value: string) => string;
+  onlyDigits: (value: string) => string;
   /** Is this text, letter by letter, one of the list in parameter `place`? */
-  anyOf(value: string, place: number): string;
-  differs(a: string, b: string): string;
+  anyOf: (value: string, place: number) => string;
+  differs: (a: string, b: string) => string;
   /** Does this key lead anywhere? Shops on MySQL write 0 for "nobody", because they have no NULL there. */
-  given(column: string): string;
-  nobody(column: string): string;
+  given: (column: string) => string;
+  nobody: (column: string) => string;
   /** The same for a key as text. */
-  someone(text: string): string;
-  noOne(text: string): string;
+  someone: (text: string) => string;
+  noOne: (text: string) => string;
   /** In small letters, with one space between words. */
-  written(expression: string): string;
+  written: (expression: string) => string;
   /** Two texts with a space between them. */
-  both(a: string, b: string): string;
-  some(condition: string): string;
+  both: (a: string, b: string) => string;
+  some: (condition: string) => string;
   /** Is there anything but one number in this text? */
-  notOnlyDigits(value: string): string;
-  yesNo(condition: string): string;
-  countIf(condition: string): string;
-  every(condition: string): string;
+  notOnlyDigits: (value: string) => string;
+  yesNo: (condition: string) => string;
+  countIf: (condition: string) => string;
+  every: (condition: string) => string;
   /** Digest of some columns of a row. */
-  digest(columns: readonly string[]): string;
+  digest: (columns: readonly string[]) => string;
   /** The id of a row as JSON text. `at`: alias with a dot, or nothing. */
-  rowId(identity: Identity, at: string): string;
+  rowId: (identity: Identity, at: string) => string;
   /** Condition for exactly these rows; adds its values to `params`. */
-  among(identity: Identity, rows: readonly string[][], params: unknown[]): string;
+  among: (identity: Identity, rows: readonly string[][], params: unknown[]) => string;
   /** What PostgreSQL does not need, because the engine was written for it. */
   other?: OtherServer;
 }
 
 export interface OtherServer {
-  identities(client: pg.Client, catalog: Catalog): Promise<ReadonlyMap<string, Identity>>;
+  identities: (client: pg.Client, catalog: Catalog) => Promise<ReadonlyMap<string, Identity>>;
   /** CHECK constraints and unique indexes a new value has to pass. */
-  guards(client: pg.Client, schema: string): Promise<Guard[]>;
+  guards: (client: pg.Client, schema: string) => Promise<Guard[]>;
   /** Does no new value of a unique index meet another one? `rows`: condition for the changed rows. */
-  noClash(from: string, rows: string, keys: readonly string[], select: string): string;
+  noClash: (from: string, rows: string, keys: readonly string[], select: string) => string;
   /** A new value with the collation of its column, as it will have there. */
-  inColumn(value: string, column: string): string;
+  inColumn: (value: string, column: string) => string;
   /** Replaces a value for good; `undefined`: the type has no such value. */
-  anonymous(column: ColumnInfo, rule: string): string | undefined;
-  isAnonymous(column: ColumnInfo, ref: string): string;
+  anonymous: (column: ColumnInfo, rule: string) => string | undefined;
+  isAnonymous: (column: ColumnInfo, ref: string) => string;
 }
 
 const postgres: Dialect = {
