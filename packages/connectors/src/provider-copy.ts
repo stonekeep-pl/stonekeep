@@ -36,7 +36,10 @@ export const isWholeCopy = (r: ProviderCopyResult): boolean =>
   (r.state === 'copied' || r.state === 'nothing_found') && r.missingPl.length === 0;
 
 export async function copyFromProviders(o: {
-  database: Pick<DatabaseConnector, 'lookupSubject' | 'sharedWithOthers' | 'finishCode'>;
+  database: Pick<
+    DatabaseConnector,
+    'lookupSubject' | 'sharedWithOthers' | 'identify' | 'finishCode'
+  >;
   saas: readonly SaasConnector[];
   subject: string;
   identityOverrides?: Readonly<Record<string, SubjectIdentity>>;
@@ -45,6 +48,8 @@ export async function copyFromProviders(o: {
   /** Makes the marks in that list. Default: the key of the database. */
   keyed?: (subject: string, context: string) => string | undefined;
 }): Promise<ProviderCopyResult[]> {
+  // The key of its marks depends on the server.
+  if (o.keyed === undefined) await o.database.identify?.();
   const columns = columnsFor(o.saas);
   const row = columns.length > 0 ? await o.database.lookupSubject(o.subject, columns) : null;
   return Promise.all(
