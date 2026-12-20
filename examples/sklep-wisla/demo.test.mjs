@@ -20,7 +20,7 @@ import { performance } from 'node:perf_hooks';
 import { tmpdir } from 'node:os';
 import * as nodeModule from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import { clearTimeout, setTimeout } from 'node:timers';
+import { clearInterval, clearTimeout, setInterval, setTimeout } from 'node:timers';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -62,6 +62,7 @@ import { appendFileSync } from 'node:fs';
 const log = (o) => appendFileSync(__LOG__, JSON.stringify(o) + '\\n');
 const loop = (h) => h === undefined || h === null || h === '' || h === 'localhost' || h === '::1' || h === '::' || h === '0.0.0.0' || /^127\\./.test(h) || h === '::ffff:127.0.0.1';
 log({ t: 'start', pid: process.pid });
+process.on('exit', () => log({ t: 'exit', pid: process.pid }));
 const connect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...args) {
   let a = args[0];
@@ -146,7 +147,7 @@ async function uruchom(
   const wszystkie = [preload];
   dodatkowe.forEach((tekst, i) => {
     const plik = join(prywatny, '..', `dodatek-${i}-${Math.random().toString(36).slice(2)}.mjs`);
-    writeFileSync(plik, tekst);
+    writeFileSync(plik, tekst.replace('__LOG__', JSON.stringify(log)));
     wszystkie.push(plik);
   });
   Object.assign(env, srodowisko);
@@ -158,7 +159,7 @@ async function uruchom(
   }
   const t0 = performance.now();
   const dziecko = spawn(process.execPath, [DEMO, ...args], { cwd, env, windowsHide: true });
-  naStart?.(dziecko);
+  naStart?.(dziecko, log);
   let stdout = '';
   let stderr = '';
   dziecko.stdout.on('data', (d) => (stdout += d));
@@ -189,6 +190,17 @@ const zyje = (pid) => {
   }
 };
 const czekaj = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/**
+ * Processes that started and did not report their own end. A number alone proves nothing: Windows soon gives the
+ * number of a finished process to another program. Who was killed cannot report, so those are looked up.
+ */
+const bezKonca = ({ zdarzenia }) => {
+  const ile = (t, pid) => zdarzenia.filter((z) => z.t === t && z.pid === pid).length;
+  const pidy = new Set(zdarzenia.filter((z) => z.t === 'start').map((z) => z.pid));
+  return [...pidy].filter((pid) => ile('start', pid) > ile('exit', pid));
+};
+/** The demo has started its second command: it is in the middle of its work, on a fast and on a slow computer. */
+const wTrakcie = (log) => readFileSync(log, 'utf8').split('"start"').length > 3;
 const polacz = (port) =>
   new Promise((ok) => {
     const s = net.connect({ port, host: '127.0.0.1' });
@@ -557,7 +569,7 @@ async function zepsuty(nazwa, psuj, { kod = 1, tresc, opcje = {} } = {}) {
     'staging folder left behind',
   );
   assert.deepEqual(readdirSync(r.prywatny), [], 'temporary files left in TMP');
-  for (const pid of new Set(r.zdarzenia.filter((z) => z.t === 'start').map((z) => z.pid))) {
+  for (const pid of bezKonca(r)) {
     for (let i = 0; i < 10 && zyje(pid); i++) await czekaj(300);
     assert.equal(zyje(pid), false, 'process left behind');
   }
@@ -680,7 +692,7 @@ describe('8. interruption', () => {
       'staging folder left behind',
     );
     assert.deepEqual(readdirSync(r.prywatny), [], 'temporary files left in TMP');
-    for (const pid of new Set(r.zdarzenia.filter((z) => z.t === 'start').map((z) => z.pid))) {
+    for (const pid of bezKonca(r)) {
       for (let i = 0; i < 15 && zyje(pid); i++) await czekaj(300);
       assert.equal(zyje(pid), false, 'process left behind');
     }
@@ -688,12 +700,19 @@ describe('8. interruption', () => {
 
   test('SIGINT handler (emitted by a timer in the demo process): exit 130, nothing left', async () => {
     const sygnal = `
-if (process.env.SKLEP_SIGINT_MS) setTimeout(() => process.emit('SIGINT'), Number(process.env.SKLEP_SIGINT_MS)).unref();
+import { readFileSync } from 'node:fs';
+if (process.env.SKLEP_SIGINT && process.argv[1]?.endsWith('demo.mjs')) {
+  const t = setInterval(() => {
+    if (readFileSync(__LOG__, 'utf8').split('"start"').length <= 3) return;
+    clearInterval(t);
+    process.emit('SIGINT');
+  }, 20).unref();
+}
 `;
     const out = join(tmpBase, 'wyniki-sigint', 'wynik');
     const r = await uruchom(['--out', out], {
       dodatkowe: [sygnal],
-      srodowisko: { SKLEP_SIGINT_MS: '4000' },
+      srodowisko: { SKLEP_SIGINT: '1' },
     });
     assert.equal(r.kod, 130, r.stderr);
     assert.match(r.stderr, /Przerwano/);
@@ -711,7 +730,14 @@ if (process.env.SKLEP_SIGINT_MS) setTimeout(() => process.emit('SIGINT'), Number
     async () => {
       const out = join(tmpBase, 'wyniki-sigint2', 'wynik');
       const r = await uruchom(['--out', out], {
-        naStart: (d) => setTimeout(() => d.kill('SIGINT'), 4000),
+        naStart: (d, log) => {
+          const t = setInterval(() => {
+            if (!wTrakcie(log)) return;
+            clearInterval(t);
+            d.kill('SIGINT');
+          }, 20);
+          d.on('close', () => clearInterval(t));
+        },
       });
       assert.equal(r.kod, 130, r.stderr);
       await sprzatnieto(r, out);

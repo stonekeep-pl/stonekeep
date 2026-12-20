@@ -470,10 +470,10 @@ describe('after a backup was restored', () => {
       '2026-12-20',
     ]);
     expect(r.code).toBe(0);
-    expect(r.out).toContain('6 pól czeka na ponowny przegląd');
+    expect(r.out).toContain('8 pól czeka na ponowny przegląd');
     expect(r.out).toContain('wznowienie.md');
     expect(r.out).toContain('stonekeep retention plan');
-    expect(state().reviews.filter((x) => x.reason === 'restore')).toHaveLength(6);
+    expect(state().reviews.filter((x) => x.reason === 'restore')).toHaveLength(8);
     const q = await pz(['rozbieznosci']);
     expect(q.out).toContain('przywrócenie kopii zapasowej');
     expect(q.out).toContain('przywrócono kopię zapasową z dnia 2026-12-10');
@@ -483,7 +483,7 @@ describe('after a backup was restored', () => {
     expect(late.code).toBe(1);
     expect(late.out).toContain('ponowny przegląd po zmianie: users.email');
     expect((await pz(['przeglad', 'users.email', '--kto', 'IOD'])).code).toBe(0);
-    expect(state().reviews.filter((x) => x.closedOn === undefined)).toHaveLength(5);
+    expect(state().reviews.filter((x) => x.closedOn === undefined)).toHaveLength(7);
   });
 
   it('restore of chosen fields only; future date, missing date and unknown field are errors', async () => {

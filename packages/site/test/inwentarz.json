@@ -398,7 +398,7 @@
       },
       "form": {
         "id": "demoForm",
-        "novalidate": true,
+        "novalidate": false,
         "fields": [
           {
             "tag": "input",
@@ -804,6 +804,10 @@
     {
       "id": "index.html JSON-LD SoftwareApplication.description",
       "powod": "2026-12-16: „zatrzymuje build” jest prawdą tylko z kontrolą w CI, zdanie „Nowe pole bez wpisu w mapie nie przejdzie kontroli.” zawsze (S142). Oczekiwany opis zmieniony razem ze stroną, porównanie JSON-LD działa dalej."
+    },
+    {
+      "id": "index.html form novalidate",
+      "powod": "2026-12-17: bez JavaScript formularz bez action wysłałby imię i adres e-mail w adresie strony (GET). Teraz ma method=post i action=mailto:, więc atrybut novalidate zdejmuje skrypt strony (form.noValidate = true), a bez skryptu sprawdza formularz przeglądarka."
     }
   ]
 }

@@ -20,6 +20,21 @@ export interface FieldPolicy {
   recipients?: readonly string[] | undefined;
   /** Activity id in `stonekeep.ropa.yaml`. */
   activity?: string | undefined;
+  /** How long the field is kept, in the owner's words. */
+  retention?: string | undefined;
+  /** Does the information given to people have to be reviewed because of this field? */
+  noticeReview?: NoticeReview | undefined;
+}
+
+/** An honest answer that decides nothing: the question stays open. */
+export const UNDETERMINED = 'nie ustalono';
+export const NOTICE_REVIEW = ['tak', 'nie', UNDETERMINED] as const;
+export type NoticeReview = (typeof NOTICE_REVIEW)[number];
+
+/** `nie ustalono` written in any case, also with a full stop. An empty answer is another thing. */
+export function isUndetermined(answer: string | undefined): boolean {
+  const flat = (answer ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return flat === UNDETERMINED || flat === `${UNDETERMINED}.`;
 }
 
 export const REVIEW_RULES = [
@@ -139,6 +154,8 @@ export const REVIEW_NOTES = [
   'policy-misplaced',
   /** The base branch blocks more rules now than where this branch started. */
   'rules-newer',
+  /** The version to compare with is the checked version itself, so no change can be seen. */
+  'base-is-head',
 ] as const;
 
 /** Something the reader must know before trusting the list of findings. */

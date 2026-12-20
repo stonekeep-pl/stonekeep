@@ -116,5 +116,13 @@ export {
 export { renderClientReportHtml } from './report/client-html.js';
 export { buildChangeReport, type ChangeReportInput } from './report/change.js';
 export { changeStateWord, renderChangeReportHtml } from './report/change-html.js';
+export {
+  buildReleaseReport,
+  parseReleaseReport,
+  type ReleaseEntry,
+  type ReleaseReport,
+  type ReleaseReportInput,
+} from './report/release.js';
+export { releaseStateWord, renderReleaseReportHtml } from './report/release-html.js';
 export { renderTechnicalAppendixHtml } from './report/technical-html.js';
 export { collectReportContext, type ReportContext } from './report/context.js';

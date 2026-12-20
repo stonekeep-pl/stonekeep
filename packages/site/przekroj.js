@@ -71,6 +71,7 @@ const done = $('#formDone');
 const name = $('#f-name');
 const email = $('#f-email');
 const consent = $('#f-consent');
+form.noValidate = true; // the messages below replace the ones of the browser; without this script the browser checks the form itself
 
 // the message stands under its own field (#e-…, named in aria-describedby); #formMsg says it aloud and shows only what belongs to no field
 const errorOf = (field) => field && $('#' + field.id.replace('f-', 'e-'));

@@ -79,6 +79,8 @@ Usage:
   stonekeep init [path]      Start here: scan, write datamap, config, ROPA template and CI workflow
   stonekeep scan [path]      Detect PII fields and write stonekeep-datamap.json
   stonekeep check [path]     Fail (exit 1) if the code has PII fields missing from the datamap
+  stonekeep pr --base <ref>  New fields, recipients and AI transfers judged by the client's rules (Polish; see pr --help)
+  stonekeep wydanie --base <ref>  Report of a release for the client (Polish; see wydanie --help)
   stonekeep policy [path] --init   Start a record of purposes, owners and recipients per field
   stonekeep porady [path]    RODO advice for this project, with article references (alias: advise)
   stonekeep dokumenty [path] Polish RODO document pack in ./rodo: information clause, procedures, letters (alias: documents)
@@ -93,11 +95,15 @@ Usage:
   stonekeep report create --client <c> --project <p> --case <n> -o <folder>   Polish report about a person's request + technical appendix
   stonekeep report verify <folder>   Have the files of a report changed?
   stonekeep przejrzystosc    Privacy notice vs data map: links, version diff, discrepancy queue, overdue reviews (Polish; alias: transparency)
+  stonekeep report keygen -o <file>  New Ed25519 signing key (private + .pub + fingerprint); offline
+  stonekeep report sign <folder> --key <file>   Sign a report folder (also: report create ... --key <file>)
+  stonekeep report verify <folder> --public-key <file.pub> | --fingerprint <fp>   Signature + files; exit 10-15 on failure
   stonekeep retention plan --rules <f> --facts <f> [--request]   What may be erased and what stays; calculates only
   stonekeep flows [path]     Where mapped fields go inside a function: logs and one HTTP client (questions, not leaks)
   stonekeep mask             Clone production into staging with personal data replaced by fakes
   stonekeep breach --tables a,b   Breach impact (records, data subjects, categories) + Art. 33 draft
   stonekeep breach-card      Breach decision card in Polish: facts, two assessments, a person's decision, history
+  stonekeep ankieta import|status|zaproponuj|dowod|odpowiedz|eksport|pakiet|weryfikuj   Ankiety klientów i dostawców: dowody, luki, pakiet z sumami SHA-256 (alias: questionnaire)
   stonekeep evidence export <subject>   Verifiable consent history (JSON chain segment)
   stonekeep evidence verify <file>      Verify an exported evidence segment
   stonekeep evidence verify-ledger      Verify the whole consent ledger (chain + signed head)
@@ -599,6 +605,8 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'przechowywanie',
   'report',
   'raport',
+  'ankieta',
+  'questionnaire',
 ]);
 
 export async function main(argv: readonly string[], io: Io = defaultIo()): Promise<number> {
@@ -606,6 +614,14 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
     // own options and Polish help: see `stonekeep przejrzystosc --help`
     const { runTransparencyCommand } = await import('./transparency-command.js');
     return runTransparencyCommand(argv.slice(1), io);
+  }
+  if (argv[0] === 'pr' || argv[0] === 'zmiany') {
+    const { runPrCommand } = await import('./pr-command.js');
+    return runPrCommand(argv.slice(1), io);
+  }
+  if (argv[0] === 'wydanie' || argv[0] === 'release') {
+    const { runReleaseCommand } = await import('./release-command.js');
+    return runReleaseCommand(argv.slice(1), io);
   }
   let parsed;
   try {
@@ -643,7 +659,6 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         received: { type: 'string' },
         due: { type: 'string' },
         confirm: { type: 'string', multiple: true },
-        evidence: { type: 'string' },
         'with-providers': { type: 'boolean', default: false },
         role: { type: 'string' },
         client: { type: 'string' },
@@ -654,6 +669,10 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         labels: { type: 'string' },
         demonstration: { type: 'boolean', default: false },
         'manifest-sha256': { type: 'string' },
+        key: { type: 'string' },
+        'public-key': { type: 'string' },
+        fingerprint: { type: 'string' },
+        'passphrase-env': { type: 'string' },
         rules: { type: 'string' },
         facts: { type: 'string' },
         request: { type: 'boolean', default: false },
@@ -678,6 +697,16 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         discovered: { type: 'string' },
         card: { type: 'string' },
         entry: { type: 'string' },
+        questionnaire: { type: 'string' },
+        status: { type: 'string' },
+        evidence: { type: 'string', multiple: true },
+        note: { type: 'string' },
+        answer: { type: 'string' },
+        scope: { type: 'string' },
+        'valid-until': { type: 'string' },
+        revision: { type: 'string' },
+        zip: { type: 'boolean', default: false },
+        'nadpisz-nowsze': { type: 'boolean', default: false },
         template: { type: 'boolean', default: false },
         'confirm-deadline-change': { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
@@ -761,6 +790,39 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         io,
       );
     }
+    if (command === 'ankieta' || command === 'questionnaire') {
+      const { runQuestionnaireCommand } = await import('./ankieta-command.js');
+      return runQuestionnaireCommand(
+        rest,
+        {
+          questionnaire: values.questionnaire,
+          status: values.status,
+          evidence: values.evidence,
+          note: values.note,
+          answer: values.answer,
+          scope: values.scope,
+          validUntil: values['valid-until'],
+          revision: values.revision,
+          role: values.role,
+          client: values.client,
+          project: values.project,
+          format: values.format,
+          out: values.out,
+          date: values.date,
+          manifestSha256: values['manifest-sha256'],
+          key: values.key,
+          passphraseEnv: values['passphrase-env'],
+          publicKey: values['public-key'],
+          fingerprint: values.fingerprint,
+          zip: values.zip,
+          overrideNewer: values['nadpisz-nowsze'],
+          strict: values.strict,
+          json: values.json,
+          dryRun: values['dry-run'],
+        },
+        io,
+      );
+    }
     if (command === 'report' || command === 'raport') {
       const { runReportCommand } = await import('./report-command.js');
       return runReportCommand(
@@ -777,6 +839,11 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           out: values.out,
           demonstration: values.demonstration,
           manifestSha256: values['manifest-sha256'],
+          key: values.key,
+          publicKey: values['public-key'],
+          fingerprint: values.fingerprint,
+          passphraseEnv: values['passphrase-env'],
+          force: values.force,
         },
         io,
       );
@@ -801,7 +868,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           due: values.due,
           confirm: values.confirm,
           role: values.role,
-          evidence: values.evidence,
+          evidence: values.evidence?.join(', '),
         },
         io,
       );

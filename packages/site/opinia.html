@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Twoja opinia · Stonekeep</title>
+    <meta
+      name="description"
+      content="Przetestowałeś Stonekeep? Powiedz nam, co działa, a czego brakuje. Opinię możesz wysłać anonimowo, zajmuje to dwie minuty."
+    />
+    <meta name="theme-color" content="#ece8df" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:site_name" content="Stonekeep" />
+    <meta property="og:title" content="Twoja opinia · Stonekeep" />
+    <meta
+      property="og:description"
+      content="Przetestowałeś Stonekeep? Powiedz nam, co działa, a czego brakuje."
+    />
+    <!--if:siteUrl-->
+    <link rel="canonical" href="{{siteUrl}}/opinia.html" />
+    <meta property="og:url" content="{{siteUrl}}/opinia.html" />
+    <meta property="og:image" content="{{siteUrl}}/og-przekroj.png" />
+    <!--/if:siteUrl-->
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="znak.svg" type="image/svg+xml" />
+    <link rel="icon" href="znak-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="znak-180.png" />
+    <link rel="manifest" href="znak.webmanifest" />
+    <link
+      rel="preload"
+      href="fonts/jost-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <!--strony:styl-->
+  </head>
+  <body class="kontakt">
+    <!--strony:naglowek-->
+    <main id="tresc">
+      <div class="rama uklad">
+        <section class="wstep" aria-labelledby="o-h">
+          <p class="kicker">Wersja testowa · Twoja opinia</p>
+          <h1 id="o-h">Co działa, a&nbsp;co trzeba poprawić?</h1>
+          <p class="lead">
+            Dopiero zbieramy pierwsze opinie, więc każda ma realny wpływ na to, co zbudujemy dalej.
+            Zajmie to około dwóch minut.
+          </p>
+          <p class="p">
+            Imię i&nbsp;adres e-mail podajesz dobrowolnie. Bez nich opinia dociera do nas anonimowo,
+            ale nie możemy na nią odpisać.
+          </p>
+          <p class="mala">
+            Wolisz napisać wprost?<!--if:contactEmail-->
+            <a href="mailto:{{contactEmail}}">{{contactEmail}}</a><!--/if:contactEmail-->.
+          </p>
+        </section>
+
+        <section class="panel" aria-labelledby="o-f">
+          <h2 id="o-f" class="sr">Formularz opinii</h2>
+          <p class="bez-js mala">
+            Ten formularz działa bez JavaScript tylko przez Twój program pocztowy: przycisk otworzy
+            gotową wiadomość do <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>. Nic nie
+            wychodzi z tej strony, dopóki sam jej nie wyślesz.
+          </p>
+          <form
+            class="form"
+            id="fb"
+            method="post"
+            action="mailto:{{contactEmail}}"
+            enctype="text/plain"
+            aria-describedby="msg"
+          >
+            <fieldset class="field" aria-describedby="e-rating">
+              <legend><span class="num">01</span> Jak oceniasz Stonekeep?</legend>
+              <div class="stars" id="stars">
+                <input type="radio" name="rating" id="r1" value="1" /><label for="r1" title="1 z 5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg><span class="sr">1 z 5</span></label>
+                <input type="radio" name="rating" id="r2" value="2" /><label for="r2" title="2 z 5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg><span class="sr">2 z 5</span></label>
+                <input type="radio" name="rating" id="r3" value="3" /><label for="r3" title="3 z 5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg><span class="sr">3 z 5</span></label>
+                <input type="radio" name="rating" id="r4" value="4" /><label for="r4" title="4 z 5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg><span class="sr">4 z 5</span></label>
+                <input type="radio" name="rating" id="r5" value="5" /><label for="r5" title="5 z 5"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg><span class="sr">5 z 5</span></label>
+              </div>
+              <div class="scale" aria-hidden="true"><span>Słabo</span><span>Świetnie</span></div>
+              <p class="err" id="e-rating" hidden></p>
+            </fieldset>
+            <fieldset class="field">
+              <legend><span class="num">02</span> Co przetestowałeś? <small>(opcjonalnie)</small></legend>
+              <div class="chips" id="tried">
+                <label><input type="checkbox" value="init" /><span><code>init</code></span></label>
+                <label><input type="checkbox" value="scan" /><span><code>scan</code></span></label>
+                <label><input type="checkbox" value="check" /><span><code>check</code></span></label>
+                <label><input type="checkbox" value="porady" /><span><code>porady</code></span></label>
+                <label><input type="checkbox" value="dokumenty" /><span><code>dokumenty</code></span></label>
+                <label><input type="checkbox" value="delete / mask" /><span><code>delete</code> / <code>mask</code></span></label>
+                <label><input type="checkbox" value="GitHub Action" /><span>GitHub Action</span></label>
+                <label><input type="checkbox" value="konsola i API" /><span>Konsola i API</span></label>
+              </div>
+            </fieldset>
+            <div class="field">
+              <label for="env">Środowisko <small>(opcjonalnie)</small></label>
+              <input id="env" name="env" type="text" maxlength="200" placeholder="np. Node 22, Windows 11" />
+            </div>
+            <div class="field">
+              <label for="worked"><span class="num">03</span> Co działa dobrze? <small>(opcjonalnie)</small></label>
+              <textarea id="worked" name="worked" rows="4" maxlength="1200" aria-describedby="c-worked"></textarea>
+              <p class="count" id="c-worked" data-for="worked">0 / 1200</p>
+            </div>
+            <div class="field">
+              <label for="missing"><span class="num">04</span> Czego zabrakło lub co było niejasne? <small>(opcjonalnie)</small></label>
+              <textarea id="missing" name="missing" rows="4" maxlength="1200" aria-describedby="c-missing"></textarea>
+              <p class="count" id="c-missing" data-for="missing">0 / 1200</p>
+            </div>
+            <fieldset class="field">
+              <legend><span class="num">05</span> Chcesz, żebyśmy odpisali? <small>(opcjonalnie)</small></legend>
+              <div class="field">
+                <label for="f-name">Imię</label>
+                <input id="f-name" name="name" type="text" maxlength="120" autocomplete="name" />
+              </div>
+              <div class="field">
+                <label for="f-email">E-mail</label>
+                <input id="f-email" name="email" type="email" maxlength="200" autocomplete="email" aria-describedby="e-email" />
+                <p class="err" id="e-email" hidden></p>
+              </div>
+            </fieldset>
+            <div class="hp" aria-hidden="true">
+              <label for="f-hp">Nie wypełniaj tego pola</label>
+              <input id="f-hp" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <div class="field zgoda">
+              <label class="consent" for="f-consent">
+                <input id="f-consent" type="checkbox" aria-describedby="e-consent" />
+                <span>
+                  Zgadzam się, aby administrator<!--if:company.name--> ({{company.name}}<!--if:company.address-->,
+                  {{company.address}}<!--/if:company.address-->)<!--/if:company.name-->
+                  odpisał na ten adres e-mail. Dane posłużą wyłącznie do odpowiedzi na opinię
+                  (art.&nbsp;6&nbsp;ust.&nbsp;1 lit.&nbsp;a&nbsp;RODO) i&nbsp;usuniemy je po
+                  zakończeniu kontaktu. Zgodę możesz cofnąć w&nbsp;każdej chwili. Zgoda jest
+                  potrzebna tylko wtedy, gdy podajesz adres e-mail. Szczegóły i&nbsp;Twoje prawa:
+                  <a href="polityka-prywatnosci.html" target="_blank" rel="noopener"
+                    >polityka prywatności</a
+                  >.
+                </span>
+              </label>
+              <p class="err" id="e-consent" hidden></p>
+            </div>
+            <div class="wysylka">
+              <button type="submit" class="przycisk wybrany" id="go">Wyślij opinię</button>
+            </div>
+            <p class="mala">Opinia trafia bezpośrednio do założyciela. Nie ma cookies ani śledzenia.</p>
+            <p class="form-msg" id="msg" role="status" aria-live="polite"></p>
+          </form>
+          <div class="form-done" id="formDone" hidden tabindex="-1">
+            <h2 id="formDoneTitle">Dziękujemy za opinię.</h2>
+            <p id="formDoneText">Przeczytamy ją osobiście i&nbsp;uwzględnimy przy planowaniu kolejnych zmian.</p>
+            <p class="mala" id="formDoneMail" hidden>
+              <a id="formDoneLink" href="mailto:{{contactEmail}}">Otwórz przygotowaną wiadomość</a>
+            </p>
+            <p><a href="./">Wróć na stronę główną</a></p>
+          </div>
+        </section>
+      </div>
+    </main>
+    <!--strony:stopka-->
+    <script id="site-config" type="application/json">
+      { "demoEndpoint": "{{raw:demoEndpoint}}", "contactEmail": "{{raw:contactEmail}}" }
+    </script>
+    <script src="skrypty/kontakt.js" defer></script>
+  </body>
+</html>

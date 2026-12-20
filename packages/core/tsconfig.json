@@ -11,6 +11,7 @@
       "@stonekeep/core/connector-config": ["./src/engine/config.ts"],
       "@stonekeep/core/retention": ["./src/retention/index.ts"],
       "@stonekeep/core/recovery": ["./src/recovery/index.ts"],
+      "@stonekeep/core/signing": ["./src/signing/index.ts"],
       "@stonekeep/core/consent": ["./src/consent/index.ts"]
     }
   },

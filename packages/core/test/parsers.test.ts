@@ -98,6 +98,41 @@ INSERT INTO t (note) VALUES ('secret@example.com');`,
     expect([...new Set(fields.map((f) => f.field))].sort()).toEqual(['email', 'id', 'pesel']);
     expect(notes).toHaveLength(1);
   });
+
+  it('reads columns named key, index, period, exclude, fulltext and spatial, and still skips the index lines', () => {
+    const names = (sql: string): string[] =>
+      parseSql([{ path: 'm.sql', content: sql }]).map((f) => f.field);
+    // legal names without quotes in PostgreSQL and SQLite; they used to vanish without a word
+    expect(
+      names(
+        `CREATE TABLE t (id int, key varchar(64), index int, period varchar(10) NOT NULL, exclude boolean,
+         fulltext text, spatial numeric(9,6), last int);`,
+      ),
+    ).toEqual(['id', 'key', 'index', 'period', 'exclude', 'fulltext', 'spatial', 'last']);
+    expect(
+      names(
+        `CREATE TABLE t (key varchar(max), period daterange CHECK (period IS NOT NULL), index enum('a','b'));
+         ALTER TABLE t ADD key2 int, ADD COLUMN fulltext text; ALTER TABLE t ADD exclude text;`,
+      ),
+    ).toEqual(['key', 'period', 'index', 'key2', 'fulltext', 'exclude']);
+    // and these are no columns
+    expect(
+      names(
+        `CREATE TABLE t (a int, b int, KEY (a), KEY idx_a (a), KEY idx_b(b) USING BTREE, INDEX ix USING btree (a, b),
+         KEY low ((lower(a))), KEY \`key\` (\`a\`(10)), FULLTEXT KEY ft (a), FULLTEXT (a), SPATIAL INDEX sp (b),
+         INDEX ix2 NONCLUSTERED (a), EXCLUDE USING gist (a WITH =), EXCLUDE (a WITH =),
+         PERIOD FOR SYSTEM_TIME (a, b), PRIMARY KEY (a), UNIQUE (b), CHECK (a > 0), CONSTRAINT c UNIQUE (a));
+         ALTER TABLE t ADD KEY k (a), ADD INDEX (b), ADD FULLTEXT INDEX f (a), ADD UNIQUE KEY u (a);
+         ALTER TABLE t DROP KEY k, DROP INDEX ix, DROP PRIMARY KEY, DROP CONSTRAINT c;`,
+      ),
+    ).toEqual(['a', 'b']);
+    expect(
+      names(
+        `CREATE TABLE t (a int, key text, period text, index text);
+         ALTER TABLE t DROP COLUMN key; ALTER TABLE t DROP COLUMN IF EXISTS period CASCADE; ALTER TABLE t DROP index;`,
+      ),
+    ).toEqual(['a']);
+  });
 });
 
 describe('parsePrisma', () => {

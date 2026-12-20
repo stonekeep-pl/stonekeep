@@ -155,6 +155,17 @@ describe('check --base', () => {
 });
 
 /** Every way to let PESEL in without a word that the review of this feature found. */
+describe('check --base: a version compared with itself', () => {
+  it('is said, not shown as "no changes"', async () => {
+    for (const base of ['HEAD', 'main']) {
+      const r = await run('check', '--base', base);
+      expect(r.code).toBe(0); // CI on the base branch itself does this with every push
+      expect(r.out).toContain('Porównano wersję z nią samą');
+      expect(r.out).not.toContain('brak zmian względem');
+    }
+  });
+});
+
 describe('check --base: what a pull request cannot hide', () => {
   const PESEL = 'ALTER TABLE users ADD COLUMN numer_pesel char(11);\n';
   const config = (value: object) => write('stonekeep.config.json', JSON.stringify(value));

@@ -1,0 +1,186 @@
+/**
+ * The only door through which findings reach the rules. Declared recipients (schema side) and paths
+ * in the code become the same `Transfer`, so a rule written for one works for the other.
+ *
+ * `transfersFromFlows` is the adapter of today's `core/src/flows`, `transfersFromPaths` the one of the
+ * announced format version 2. The rules never see the analysis itself.
+ */
+import type { FlowFinding } from '../flows/types.js';
+import type { ReviewSnapshot } from '../review-types.js';
+import { compareStrings } from '../text.js';
+import type { DataMap } from '../types.js';
+import { PROTECTIONS, type Place, type Scope, type Sink, type Transfer } from './types.js';
+
+/** `Kurier ` and `kurier` are one recipient. */
+export const recipientKey = (name: string | undefined): string =>
+  (name ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** JSON, so that no character of a name can make two different things look alike. */
+export const transferId = (
+  scope: Scope,
+  fieldId: string,
+  sink: Sink,
+  recipient: string | undefined,
+): string =>
+  JSON.stringify([scope.organization ?? '', scope.project, fieldId, sink, recipientKey(recipient)]);
+
+const SINK_OF = {
+  application_log: 'log',
+  own_service: 'own',
+  external_service: 'external',
+  unknown: 'unknown',
+} as const;
+
+/** Paths found by `analyseFlows`. */
+export function transfersFromFlows(
+  findings: readonly FlowFinding[],
+  scope: Scope,
+  map: DataMap,
+): Transfer[] {
+  const category = new Map(map.fields.map((f) => [f.id, f.category]));
+  return merge(
+    findings.map(({ source, sink, certainty, limits }) => {
+      const to: Sink = SINK_OF[sink.recipient];
+      return {
+        origin: 'code' as const,
+        scope,
+        fieldId: source.fieldId,
+        category: category.get(source.fieldId),
+        sink: to,
+        recipient: sink.recipientName,
+        place: {
+          ...sink.location,
+          protection: limits.includes('possibly_masked') ? ('unclear' as const) : ('none' as const),
+          certain: certainty === 'followed',
+        },
+      };
+    }),
+  );
+}
+
+/**
+ * The part of a finding of `stonekeep flows --format json`, version 2, that rules need. Written down
+ * here and not imported: that analysis is developed on its own, and only its format is agreed.
+ */
+export interface PathFindingV2 {
+  kind: 'possible_path';
+  source: { entity: string; field: string; category?: string | undefined };
+  transformations: readonly { kind: 'mask' | 'hash' | 'encrypt' }[];
+  sink: {
+    kind: 'log' | 'ai' | 'analytics' | 'http' | 'storage' | 'export';
+    recipient: { name: string; kind: string };
+    location: { file: string; line: number };
+  };
+  alsoAt: readonly { file: string; line: number }[];
+  certainty: 'followed' | 'uncertain' | 'needs_review';
+}
+
+/** Paths in format version 2. */
+export function transfersFromPaths(findings: readonly PathFindingV2[], scope: Scope): Transfer[] {
+  const sinkOf = ({ kind, recipient }: PathFindingV2['sink']): Sink => {
+    // a constant or a computed address: nobody has said who that is, so an exception cannot either
+    if (recipient.kind === 'unnamed' || recipient.kind === 'unknown') return 'unknown';
+    if (recipient.kind === 'own_service') return 'own';
+    if (kind === 'http' || kind === 'ai') return 'external';
+    return kind;
+  };
+  return merge(
+    findings.flatMap(({ source, transformations, sink, alsoAt, certainty }) => {
+      const to = sinkOf(sink);
+      const protection = transformations.some((t) => t.kind !== 'mask')
+        ? ('hashed' as const)
+        : transformations.length > 0
+          ? ('masked' as const)
+          : ('none' as const);
+      return [sink.location, ...alsoAt].map(({ file, line }) => ({
+        origin: 'code' as const,
+        scope,
+        fieldId: `${source.entity}.${source.field}`,
+        category: source.category,
+        sink: to,
+        ...(to !== 'log' &&
+          sink.recipient.kind !== 'unknown' && { recipient: sink.recipient.name }),
+        ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && { ai: true as const }),
+        place: { file, line, protection, certain: certainty === 'followed' },
+      }));
+    }),
+  );
+}
+
+/** Recipients that the policy and the connectors of one version name for a field. */
+export function transfersFromSchema(snapshot: ReviewSnapshot, scope: Scope): Transfer[] {
+  const fields = new Map(snapshot.map.fields.map((f) => [f.id, f]));
+  const named = new Map<string, readonly string[]>();
+  for (const id of fields.keys()) {
+    const policy =
+      snapshot.policy && Object.hasOwn(snapshot.policy.fields, id)
+        ? snapshot.policy.fields[id]
+        : undefined;
+    named.set(id, policy?.recipients ?? []);
+  }
+  for (const [id, list] of Object.entries(snapshot.connectorRecipients ?? {}))
+    named.set(id, [...(named.get(id) ?? []), ...list]);
+  return merge(
+    [...named].flatMap(([id, list]) =>
+      list
+        .filter((name) => recipientKey(name) !== '')
+        .map((recipient) => ({
+          origin: 'schema' as const,
+          scope,
+          fieldId: id,
+          category: fields.get(id)?.category,
+          sink: 'external' as const,
+          recipient,
+          place: {
+            ...(fields.get(id)?.location ?? { file: '', line: 0 }),
+            protection: 'none' as const,
+            certain: true,
+          },
+        })),
+    ),
+  );
+}
+
+/** One transfer per field and recipient, with all its places. */
+export function merge(
+  list: readonly (Omit<Transfer, 'id' | 'places'> & { place: Place })[],
+): Transfer[] {
+  const out = new Map<string, Transfer & { places: Place[] }>();
+  for (const { place, ...t } of list) {
+    const id = transferId(t.scope, t.fieldId, t.sink, t.recipient);
+    const known = out.get(id);
+    if (!known) out.set(id, { ...t, id, places: [place] });
+    else if (
+      !known.places.some(
+        (p) =>
+          p.file === place.file &&
+          p.line === place.line &&
+          p.protection === place.protection &&
+          p.certain === place.certain,
+      )
+    )
+      known.places.push(place);
+  }
+  return [...out.values()]
+    .map((t) => ({
+      ...t,
+      places: t.places.sort((a, b) => compareStrings(a.file, b.file) || a.line - b.line),
+    }))
+    .sort((a, b) => compareStrings(a.id, b.id));
+}
+
+/** Back to one entry per place, e.g. to join the lists of two analyses with `merge`. */
+export const unmerge = (
+  list: readonly Transfer[],
+): (Omit<Transfer, 'id' | 'places'> & { place: Place })[] =>
+  list.flatMap(({ origin, scope, fieldId, category, sink, recipient, ai, places }) =>
+    places.map((place) => ({ origin, scope, fieldId, category, sink, recipient, ai, place })),
+  );
+
+export const weakest = (t: Transfer): Place =>
+  t.places.reduce((a, b) =>
+    PROTECTIONS.indexOf(b.protection) < PROTECTIONS.indexOf(a.protection) ||
+    (b.protection === a.protection && b.certain && !a.certain)
+      ? b
+      : a,
+  );

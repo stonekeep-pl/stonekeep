@@ -1,0 +1,190 @@
+/**
+ * Files that a change touched and that nothing here has read. A green result must not look like a
+ * checked one, so every such file is named with the reason.
+ *
+ * Only files that cannot carry a data flow are left out, by a closed list: pictures, fonts, styles,
+ * documents, lock files and settings. A kind of file that nobody has thought of is named.
+ */
+
+export const UNREAD_REASONS = [
+  /** A programming or template language that is not analysed. */
+  'language',
+  /** A kind of file that this program does not know. */
+  'unknown-type',
+  /** A schema in a form that is not read. */
+  'form',
+  'syntax',
+  'size',
+  'binary',
+  /** `@generated` at the top: the analysis skips it. */
+  'generated',
+  /** Left out by `exclude` in the settings. */
+  'excluded',
+  /** In a directory that is never read, such as `dist`. */
+  'directory',
+  /** TypeScript in a project without the section `flows`. */
+  'settings',
+  'link',
+  'submodule',
+  /** Out of time or too deeply nested. */
+  'not-finished',
+] as const;
+export type UnreadReason = (typeof UNREAD_REASONS)[number];
+
+export interface UnreadFile {
+  file: string;
+  reason: UnreadReason;
+  /** Name of the language, the form or the directory. Ours, never text of the file. */
+  name?: string | undefined;
+}
+
+const LANGUAGES: Readonly<Record<string, string>> = {
+  JavaScript: 'js mjs cjs jsx',
+  TypeScript: 'ts mts cts tsx',
+  Vue: 'vue',
+  Svelte: 'svelte',
+  Astro: 'astro',
+  MDX: 'mdx',
+  PHP: 'php phtml php5 inc',
+  Python: 'py pyw pyi ipynb',
+  Ruby: 'rb erb rake haml slim',
+  Java: 'java jsp',
+  Kotlin: 'kt kts',
+  Scala: 'scala sc',
+  Groovy: 'groovy gradle',
+  Go: 'go',
+  'C#': 'cs csx cshtml razor',
+  'Visual Basic': 'vb vbs bas',
+  'F#': 'fs fsx',
+  Rust: 'rs',
+  Swift: 'swift',
+  'Objective-C': 'm mm',
+  'C i C++': 'c cc cpp cxx h hh hpp',
+  Perl: 'pl pm',
+  Lua: 'lua',
+  Dart: 'dart',
+  Elixir: 'ex exs eex heex',
+  Erlang: 'erl',
+  Clojure: 'clj cljs cljc',
+  R: 'r rmd',
+  Delphi: 'pas dpr',
+  ABAP: 'abap',
+  COBOL: 'cbl cob',
+  'skrypt powłoki': 'sh bash zsh fish ksh',
+  PowerShell: 'ps1 psm1',
+  'skrypt Windows': 'bat cmd',
+  'szablon strony': 'ejs hbs handlebars mustache twig liquid njk pug jinja j2 tpl ftl vm',
+  GraphQL: 'graphql gql',
+};
+const LANGUAGE_OF = new Map(
+  Object.entries(LANGUAGES).flatMap(([name, exts]) => exts.split(' ').map((e) => [e, name])),
+);
+
+/** Shown in the guide: `packages/docs/zmiany.md`. */
+const QUIET_EXTENSIONS = new Set(
+  [
+    'png jpg jpeg gif webp avif bmp ico icns svg tif tiff psd ai fig sketch',
+    'woff woff2 ttf otf eot',
+    'mp3 mp4 wav ogg webm mov avi',
+    'css scss sass less styl pcss',
+    'md markdown rst adoc asciidoc txt pdf doc docx odt rtf tex',
+    'lock lockb sum',
+    'json json5 jsonc yaml yml toml ini cfg conf properties env xml xsd xsl csv tsv po pot mo strings resx sarif',
+    'map snap',
+  ].flatMap((x) => x.split(' ')),
+);
+/** Without an extension, or with one that says nothing. */
+const QUIET_NAMES =
+  /^(?:\..+|licen[cs]e|copying|notice|authors|contributors|codeowners|readme|changelog|version|dockerfile|containerfile|makefile|procfile|go\.mod|dockerfile\..+)$/i;
+const CODE_NAMES: Readonly<Record<string, string>> = {
+  jenkinsfile: 'Groovy',
+  vagrantfile: 'Ruby',
+  rakefile: 'Ruby',
+  gemfile: 'Ruby',
+};
+/** A page is a document until it runs something or sends a form. */
+const ACTIVE_PAGE = /<script\b|<form\b|\son[a-z]+\s*=|\{\{|<\?|<%/i;
+
+const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+const extensionOf = (path: string): string =>
+  /\.([^.]+)$/.exec(nameOf(path))?.[1]?.toLowerCase() ?? '';
+
+/** Analysed by the flow analysis when the project has the section `flows`. */
+export const isTypeScript = (path: string): boolean =>
+  /\.(?:[cm]?ts|tsx)$/i.test(path) && !isDeclaration(path);
+/** Types only: nothing in it runs. */
+const isDeclaration = (path: string): boolean => /\.d\.(?:[^/]+\.)?[cm]?ts$/i.test(path);
+/** Read by the schema reader. */
+export const isSchemaSource = (path: string): boolean => /\.(?:sql|prisma)$/i.test(path);
+
+/**
+ * What kind of file this is for the question "could data leave here?". `text` gives the beginning of
+ * the file and is asked only when the name does not settle it; undefined for a binary file.
+ */
+export function kindOfFile(
+  path: string,
+  text: () => string | undefined,
+):
+  | { kind: 'quiet' | 'typescript' | 'schema' }
+  | { kind: 'code'; name: string }
+  | { kind: 'unknown'; name: string } {
+  if (isDeclaration(path)) return { kind: 'quiet' };
+  if (isTypeScript(path)) return { kind: 'typescript' };
+  if (isSchemaSource(path)) return { kind: 'schema' };
+  const name = nameOf(path);
+  const ext = extensionOf(path);
+  const named = CODE_NAMES[name.toLowerCase()];
+  if (named !== undefined) return { kind: 'code', name: named };
+  if (ext === 'html' || ext === 'htm' || ext === 'xhtml')
+    return ACTIVE_PAGE.test(text() ?? '')
+      ? { kind: 'code', name: 'HTML ze skryptem lub formularzem' }
+      : { kind: 'quiet' };
+  const language =
+    name.startsWith('.') && name.indexOf('.', 1) < 0 ? undefined : LANGUAGE_OF.get(ext);
+  if (language !== undefined) return { kind: 'code', name: language };
+  if (QUIET_NAMES.test(name) || QUIET_EXTENSIONS.has(ext)) return { kind: 'quiet' };
+  if (text()?.startsWith('#!') === true) return { kind: 'code', name: 'skrypt' };
+  return { kind: 'unknown', name: ext === '' ? '' : `.${ext}`.slice(0, 20) };
+}
+
+/** The reason as the end of a sentence, in Polish. */
+export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name'>): string {
+  switch (reason) {
+    case 'language':
+      return `${name ?? 'ten język'}: tego języka Stonekeep nie czyta`;
+    case 'unknown-type':
+      return `nieznany rodzaj pliku${name ? ` (${name})` : ''}`;
+    case 'form':
+      return name ?? 'schemat w postaci, której Stonekeep nie czyta';
+    case 'syntax':
+      return 'błąd składni';
+    case 'size':
+      return 'plik jest za duży';
+    case 'binary':
+      return 'to nie jest plik tekstowy';
+    case 'generated':
+      return 'oznaczony jako wygenerowany';
+    case 'excluded':
+      return 'pominięty w ustawieniach (exclude)';
+    case 'directory':
+      return `katalog ${name ?? ''}, którego Stonekeep nie czyta`;
+    case 'settings':
+      return 'projekt nie ma sekcji flows, więc kodu nie sprawdzono';
+    case 'link':
+      return 'dowiązanie do innego pliku';
+    case 'submodule':
+      return 'osobne repozytorium (submodule)';
+    case 'not-finished':
+      return 'analizy nie udało się dokończyć';
+  }
+}
+
+const few = (n: number): boolean => n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);
+
+/** `2 zmienione pliki nie zostały sprawdzone` */
+export const unreadCount = (n: number): string =>
+  n === 1
+    ? '1 zmieniony plik nie został sprawdzony'
+    : few(n)
+      ? `${n} zmienione pliki nie zostały sprawdzone`
+      : `${n} zmienionych plików nie zostało sprawdzonych`;

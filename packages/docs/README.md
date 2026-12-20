@@ -4,11 +4,14 @@
 - [Usunięcie z projektu (PL)](usuwanie.md): `stonekeep odlacz`, co zostaje i dlaczego
 - [Szybki start (PL)](szybki-start.md): `stonekeep init` i pierwsze kroki z RODO w pięć minut
 - [Decyzje o polach (PL)](decyzje.md): `stonekeep check --base`, po co są dane i kto je dostaje
+- [Zmiana w pull requeście i raport wydania (PL)](zmiany.md): `stonekeep pr`, zasady klienta, wyjątki, `stonekeep wydanie`
 - [Przepływ pól w kodzie (PL)](flows.md): `stonekeep flows`, dokąd trafia pole w jednej funkcji
 - [Integracje (PL)](integracje.md): co Stonekeep robi w Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse i Fakturowni
 - [Przechowywanie (PL)](przechowywanie.md): `stonekeep retention plan`, co zostaje i dlaczego
 - [Informacja a mapa danych (PL)](przejrzystosc.md): `stonekeep przejrzystosc`, powiązania, wersje informacji, kolejka rozbieżności, zaległe przeglądy
+- [Podpis raportu (PL)](podpis-raportu.md): `stonekeep report keygen`, `sign`, `verify --public-key`, czego podpis nie dowodzi
 - [WooCommerce (PL)](woocommerce.md): lokalny raport ze sklepu, tylko odczyt, wersja nieprzetestowana
+- [Ankiety klientów i dostawców (PL)](ankiety.md): `stonekeep ankieta`, dowody z terminem, luki, pakiet z sumami SHA-256
 - [Kopie zamówienia (PL)](zamowienia.md): sklep, Base i Allegro dla jednego numeru zamówienia
 - [Wznowienie po awarii (PL)](wznowienie.md): prototyp, niepodłączony do polecenia `delete`
 - [Porady, dokumenty i źródła prawa (PL)](prawo.md): `stonekeep porady`, `stonekeep dokumenty`, linki do RODO i UODO
