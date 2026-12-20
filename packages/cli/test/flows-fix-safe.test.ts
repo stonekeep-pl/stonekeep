@@ -245,6 +245,87 @@ export async function a() {
     expect(r.out).not.toContain("forEach(('[pominięto]')");
   });
 
+  it('what is no personal data still arrives: the number, the text around it, a second input', async () => {
+    const CASES: Record<string, [string, string[]]> = {
+      'a text made by a function': [
+        `const tekst = (nr: string, tel: string) => \`Zamówienie \${nr}, tel. \${tel}\`;
+export async function a(id: number) {
+  const order = await prisma.order.findUnique({ where: { id } });
+  if (order) await openai.chat.completions.create({ model: 'm', messages: [{ role: 'user', content: tekst(order.number, order.phone) }] });
+}`,
+        ['Zamówienie ${nr}'],
+      ],
+      'a list joined to a text': [
+        `export async function a(id: number) {
+  const order = await prisma.order.findUnique({ where: { id } });
+  if (!order) return;
+  const czesci = [order.number, order.phone].join(' / ');
+  logger.info(czesci);
+}`,
+        ['order.number', "' / '"],
+      ],
+      'several inputs of one function': [
+        `import { format } from 'node:util';
+export async function a(id: number) {
+  const order = await prisma.order.findUnique({ where: { id } });
+  if (order) logger.info(format('Nr %s, tel %s, o %s', order.number, order.phone, Date.now()));
+}`,
+        ['order.number', 'Date.now()', 'Nr %s'],
+      ],
+      'a value with a counter': [
+        `let licznik = 0;
+export async function a(id: number) {
+  const order = await prisma.order.findUnique({ where: { id } });
+  licznik += 1;
+  if (order) logger.info({ opis: order.phone + ' #' + licznik });
+}`,
+        ["' #' + licznik"],
+      ],
+      'one of two values': [
+        `export async function a(id: number) {
+  const order = await prisma.order.findUnique({ where: { id } });
+  if (order) logger.info({ kto: order.phone ?? order.number });
+}`,
+        ['order.number'],
+      ],
+    };
+    for (const [what, [code, stays]] of Object.entries(CASES)) {
+      await project({ 'src/a.ts': `${HEAD}${code}\n` });
+      const f = (await paths()).find((x) => x.source.field === 'phone');
+      expect([what, f !== undefined]).toEqual([what, true]);
+      const r = await run('flows', 'p', '--popraw', f?.id ?? '', '--zastosuj');
+      expect([what, r.code === 0]).toEqual([what, f?.fixable]);
+      for (const part of stays)
+        expect([what, source('src/a.ts')]).toEqual([what, expect.stringContaining(part)]);
+      if (r.code === 0) expect((await paths()).map((x) => x.source.field)).not.toContain('phone');
+      expectValid('src/a.ts');
+    }
+  });
+
+  it('PHP: texts joined with a dot, and several inputs', async () => {
+    const file = `<?php
+function zapisz($id) {
+    $order = wc_get_order($id);
+    $nr = licz_numer($id);
+    $tekst = $nr . ' / ' . $order->get_billing_phone();
+    error_log($tekst);
+    syslog(LOG_INFO, sprintf('Nr %s, tel %s', $nr, $order->get_billing_phone()));
+    trigger_error(json_encode(['opis' => $nr . $order->get_billing_phone(), 'nr' => $nr]));
+}
+`;
+    await project({ 'a.php': file });
+    const phones = (await paths()).filter((x) => x.source.field.endsWith('phone'));
+    expect(phones).toHaveLength(3);
+    for (const f of phones) {
+      const r = await run('flows', 'p', '--popraw', f.id, '--zastosuj');
+      expect(r.code === 0).toBe(f.fixable);
+    }
+    // only the phone may go: each number, each text around it and each key are still there
+    const now = source('a.php');
+    for (const part of ["$nr . ' / '", "'Nr %s, tel %s', $nr, ", "'opis' => $nr . ", "'nr' => $nr"])
+      expect(now).toContain(part);
+  });
+
   it('what is marked fixable can be fixed', async () => {
     await project({
       'src/a.ts': `${HEAD}

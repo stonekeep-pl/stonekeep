@@ -1,7 +1,8 @@
 /**
  * Prepares a fix: edits the texts in memory, analyses the project again with them and compares
- * everything that arrives anywhere. A fix is offered only when this path is gone and nothing else
- * changed: the courier who shares a helper with the log still has to get the phone number.
+ * everything that arrives anywhere, fields that are not personal included. A fix is offered only when
+ * this path is gone and nothing else changed: the courier who shares a helper with the log still has to
+ * get the phone number, and the AI service still has to get the number of the order.
  * Writing to disk is a separate decision of the caller.
  */
 import {
@@ -42,8 +43,7 @@ export interface PathFix {
 }
 
 export async function prepareFix(options: AnalysePathsOptions, id: string): Promise<PathFix> {
-  const start = await analysePathsWithSites(options);
-  const target = start.report.findings.filter((f) => f.id === id);
+  const target = (await analysePathsWithSites(options)).report.findings.filter((f) => f.id === id);
   const none = (why: 'no_edit' | 'changes_others' | 'still_there', others: Reach[] = []) => ({
     id,
     target,
@@ -54,6 +54,7 @@ export async function prepareFix(options: AnalysePathsOptions, id: string): Prom
     refused: { why, others },
   });
   if (target.length === 0) return none('no_edit');
+  const start = await analysePathsWithSites({ ...options, everyField: true });
   let isCut = false;
   const inTheWay = new Map<string, Reach>();
   const tried = new Set<string>();
@@ -121,7 +122,7 @@ async function attempt(
       overlay.set(file, next);
     }
     if (!isChanged) break;
-    now = await analysePathsWithSites({ ...options, overlay });
+    now = await analysePathsWithSites({ ...options, overlay, everyField: true });
   }
   return { overlay, shared, now };
 }

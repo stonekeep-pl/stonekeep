@@ -35,7 +35,10 @@ export type StepKind =
   | 'transform';
 
 export interface Step {
-  kind: StepKind;
+  /** `mix`: one of several inputs of a call or a sum. Only for fixes, not in the report. */
+  kind: StepKind | 'mix';
+  /** The record that was read is a list of records. */
+  list?: boolean | undefined;
   pos: Pos;
   /** Variable, property, parameter or function name; identifiers only. */
   name?: string | undefined;

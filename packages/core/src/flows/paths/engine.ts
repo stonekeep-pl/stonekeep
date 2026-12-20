@@ -54,6 +54,8 @@ export interface FieldJudgement {
   basis: FieldBasis;
   rule?: string | undefined;
   schemaFile?: string | undefined;
+  /** No personal field. Judged only when a fix is checked, to see whatever else it takes away. */
+  plain?: boolean | undefined;
   /** The name alone is telling, whoever the owner is: `phone`, not `user` or `city`. */
   strong?: boolean | undefined;
 }
@@ -582,6 +584,11 @@ export class Engine {
       : { field: ref, steps, tf: [], limits: [], given };
   }
 
+  private personal(entity: string | undefined, field: string): FieldJudgement | undefined {
+    const j = this.options.classify(entity, field);
+    return j?.plain === true ? undefined : j;
+  }
+
   /** Read a named field of a source record. */
   readSrc(s: SrcObj, rawName: string, pos: Pos): Val {
     const name = rawName.replace(/^_+/, '');
@@ -623,6 +630,7 @@ export class Engine {
     // `visit.patient` is the record behind the relation, whatever its name suggests
     if (!judged || (related !== undefined && judged.basis === 'name_rule')) return { src: [part] };
     const t = [this.taint(judged, s.entity, name, s.origin, pos, s)];
+    if (judged.plain === true) return { t, src: [part] };
     // an address can be an object with fields of its own
     return person && related === undefined ? { t, src: [{ ...part, kind: 'nested' }] } : { t };
   }
@@ -646,7 +654,7 @@ export class Engine {
   /** The personal fields of a record that is passed on whole. */
   private readonly expand = (s: SrcObj, at: Pos | undefined): Taint[] => {
     if (s.kind === 'nested' || s.kind === 'presta_params') return [];
-    const steps: Step[] = [{ kind: 'read', pos: s.pos, name: s.entity }];
+    const steps: Step[] = [{ kind: 'read', pos: s.pos, name: s.entity, list: s.list }];
     if (s.spread) steps.push({ kind: 'spread', pos: s.spread });
     else if (at) steps.push({ kind: 'serialise', pos: at });
     if ((s.kind === 'formdata' || s.kind === 'request') && s.fields === undefined)
@@ -710,7 +718,7 @@ export class Engine {
         (x) =>
           !x.limits.includes('opaque_call') ||
           CARRIER_PROPS.has(name) ||
-          this.options.classify(undefined, name) !== undefined,
+          this.personal(undefined, name) !== undefined,
       );
       if (t.length) parts.push(this.within({ t }, name));
     }
@@ -722,7 +730,7 @@ export class Engine {
    * field inside says more. A word that is sure in itself (`address`) also speaks for what is in it.
    */
   private within(v: Val, name: string): Val {
-    const named = (field: string) => this.options.classify(undefined, field);
+    const named = (field: string) => this.personal(undefined, field);
     const inner = named(name);
     const t = (v.t ?? []).flatMap((x): Taint[] => {
       const { field } = x;
@@ -1172,7 +1180,11 @@ export class Engine {
         for (const x of e.parts) this.eval(x, frame);
         return EMPTY;
       case 'arith':
-        return this.scalar(mergeAll(e.parts.map((x) => this.eval(x, frame))), e.pos);
+        return this.mixed(
+          this.scalar(mergeAll(e.parts.map((x) => this.eval(x, frame))), e.pos),
+          e.parts.map((x) => ({ e: x, pos: x.pos, v: this.eval(x, frame) })),
+          '',
+        );
       case 'assign': {
         let v = this.eval(e.value, frame);
         if (e.op !== '=') {
@@ -1338,6 +1350,23 @@ export class Engine {
     }));
   }
 
+  /**
+   * A text or a number made of several inputs (`sprintf('%s %s', number, phone)`): each field keeps the
+   * place of the input it came in by, so that a fix can leave out this input and not the whole.
+   */
+  private mixed(result: Val, from: readonly Input[], name: string): Val {
+    if (!result.t?.length || result.props || result.elem || result.src) return result;
+    const others = from.filter((x) => !isConstant(x.e));
+    const isText = /printf|format|implode|join|concat|^_[_enx]+$/i.test(name) && from.length > 1;
+    if (others.length < 2 && !isText) return result;
+    const keys = others.map((x) => new Set((this.scalar(x.v, x.pos).t ?? []).map(fieldKey)));
+    return mapTaints(result, (t) => {
+      const i = keys.findIndex((k) => k.has(fieldKey(t)));
+      const at = others[i];
+      return at ? { ...t, steps: [...t.steps, { kind: 'mix', pos: at.pos }] } : t;
+    });
+  }
+
   private args(args: readonly Arg[], frame: Frame): Val[] {
     return args.map((a) => this.eval(a.e, frame));
   }
@@ -1442,13 +1471,17 @@ export class Engine {
     if (callee.k === 'global' && frame.fn.lang === 'php') {
       const own = this.program.phpFunctions.get(shortName(callee.name));
       if (own !== undefined) return this.invoke({ fn: own }, args, e.args, EMPTY, e.pos, frame);
-      return callPhp(this, callee.name, e, args, frame);
+      return this.mixed(
+        callPhp(this, callee.name, e, args, frame),
+        inputs(e.args, args),
+        callee.name,
+      );
     }
     if (!fn.lib?.length && (hasData(fn) || callee.k !== 'var') && frame.fn.lang === 'php') {
       if (args.some((a) => hasData(a))) this.gap('dynamic_call', e.pos);
       return EMPTY;
     }
-    return callGlobal(this, fn, e, args, frame);
+    return this.mixed(callGlobal(this, fn, e, args, frame), inputs(e.args, args), name ?? '');
   }
 
   private request(api: string, e: CallExpr, args: readonly Val[], frame: Frame): Val {
@@ -1511,7 +1544,11 @@ export class Engine {
       !receiver.lib?.some((l) => l.path.length > 1 || l.pkg === 'php')
     )
       return this.log(last, e.args, args, e.pos, frame);
-    return callLib(this, receiver, method, e, args, frame);
+    return this.mixed(
+      callLib(this, receiver, method, e, args, frame),
+      [{ e: callee.obj, pos: callee.obj.pos, v: receiver }, ...inputs(e.args, args)],
+      method,
+    );
   }
 
   /** `Order.findByPk(…)`, `Order.create(…)` on a class of the project that is an ORM model. */
@@ -1809,6 +1846,19 @@ function holdsClosure(v: Val, depth = 0): boolean {
   for (const p of v.props?.values() ?? []) if (holdsClosure(p, depth + 1)) return true;
   return v.elem !== undefined && holdsClosure(v.elem, depth + 1);
 }
+
+interface Input {
+  e: Expr;
+  pos: Pos;
+  v: Val;
+}
+
+const inputs = (args: readonly Arg[], vals: readonly Val[]): Input[] =>
+  args.map((a, i) => ({ e: a.e, pos: a.pos, v: vals[i] ?? EMPTY }));
+
+/** Written in the code, or a library itself: nothing is lost with it. */
+const isConstant = (e: Expr): boolean =>
+  e.k === 'lit' || e.k === 'fn' || e.k === 'import' || e.k === 'global' || e.k === 'class';
 
 const fieldKey = (t: Taint): string => `${t.field.entity}\u0000${t.field.field}`;
 

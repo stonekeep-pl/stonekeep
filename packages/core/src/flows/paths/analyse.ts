@@ -74,6 +74,8 @@ export interface AnalysePathsOptions {
   overrides?: Readonly<Record<string, FieldOverride>> | undefined;
   exclude?: readonly string[] | undefined;
   timeBudgetMs?: number | undefined;
+  /** Every field counts and not only personal ones: the check of a fix has to see what else is lost. */
+  everyField?: boolean | undefined;
   /** `false`: no result is kept between passes. Only for the test that this changes nothing. */
   reuse?: boolean | undefined;
   /** Texts to use instead of the files on disk: an edit is checked before it is written. */
@@ -565,6 +567,10 @@ function fieldJudge(
 ): (entity: string | undefined, field: string) => FieldJudgement | undefined {
   const { ruleSet, overrides = {} } = options;
   const cache = new Map<string, FieldJudgement | undefined>();
+  const other: FieldJudgement | undefined =
+    options.everyField === true
+      ? { category: 'other', basis: 'name_rule', plain: true }
+      : undefined;
   const judge = (entity: string | undefined, field: string): FieldJudgement | undefined => {
     const mapped = entity === undefined ? undefined : entities.of(entity);
     if (mapped !== undefined) {
@@ -600,7 +606,7 @@ function fieldJudge(
   };
   return (entity, field) => {
     const key = `${entity ?? ''}\u0000${field}`;
-    if (!cache.has(key)) cache.set(key, judge(entity, field));
+    if (!cache.has(key)) cache.set(key, judge(entity, field) ?? other);
     return cache.get(key);
   };
 }
@@ -751,6 +757,7 @@ function toFinding(
   const location = place(sink.pos);
   const path: PathFinding['path'] = [];
   for (const s of taint.steps) {
+    if (s.kind === 'mix') continue;
     const here = place(s.pos);
     const last = path[path.length - 1];
     if (last && last.step === s.kind && samePlace(last.location, here)) continue;

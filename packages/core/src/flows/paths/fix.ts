@@ -2,6 +2,10 @@
  * Edits that take one field out of a log entry or an AI request. Only these two kinds of sinks: a field
  * sent to a courier or written to the database is there for a purpose, and only a person can tell.
  *
+ * Only the field itself may go. What stands at the place has to be this field and nothing else: in a
+ * text, a list or a call with several inputs the one part is cut, and where the parts were put together
+ * somewhere else, the edit is made there or not at all.
+ *
  * A path can usually be cut in several places. `candidates` lists them, the one closest to the sink
  * first: the same value then keeps working everywhere else. `crosses` says whether an edit would also
  * change another path. Whether a fix really takes away this path and nothing else is decided by a new
@@ -61,18 +65,25 @@ export function candidates(raw: RawFinding, textOf: TextOf): Edit[] {
       out.push(e);
   };
   const steps = taint.steps.slice(1);
-  const ctx: Ctx = { raw, textOf, isPhp: arg.file.toLowerCase().endsWith('.php') };
-  for (const e of editsAt(arg, steps, raw.within, ctx)) add(e);
+  const isWhole = taint.limits.includes('whole_object');
+  const isList = taint.steps[0]?.list === true;
+  const ctx: Ctx = {
+    raw,
+    textOf,
+    isPhp: arg.file.toLowerCase().endsWith('.php'),
+    isWhole,
+    own: isWhole ? [...(isList ? [LIST] : []), taint.field.field] : [],
+  };
+  for (const e of editsAt(arg, steps, ctx, true)) add(e);
   // the same in the functions the value came through: at their call, not inside them
   for (let i = steps.length - 1; i >= 0; i--) {
     const s = steps[i];
-    if (s?.kind !== 'argument') continue;
-    for (let drop = 0; drop <= raw.within.length; drop++)
-      for (const e of editsAt(s.pos, steps.slice(0, i), raw.within.slice(drop), ctx)) add(e);
+    if (s?.kind === 'argument')
+      for (const e of editsAt(s.pos, steps.slice(0, i), ctx, false)) add(e);
   }
   // where the text or the object was put together
   const first = steps.find((s) => isContainer(s));
-  if (first) add(removeFrom(first, sink.kind === 'ai', ctx));
+  if (first) for (const e of cut(first, ctx)) add(e);
   return out;
 }
 
@@ -99,46 +110,110 @@ interface Ctx {
   raw: RawFinding;
   textOf: TextOf;
   isPhp: boolean;
+  /** The record is passed on as it is; the field is named nowhere in the code. */
+  isWhole: boolean;
+  /** Keys of the field inside that record. */
+  own: readonly string[];
 }
 
-const TEXT = new Set(['template', 'concat']);
 const isContainer = (s: Step): boolean =>
-  s.kind === 'property' || s.kind === 'element' || s.kind === 'spread' || TEXT.has(s.kind);
+  s.kind === 'property' ||
+  s.kind === 'element' ||
+  s.kind === 'spread' ||
+  s.kind === 'template' ||
+  s.kind === 'concat' ||
+  s.kind === 'mix';
 
-/** `keys`: where the field sits in the value that stands at `place`, from outside in. */
+const isIndex = (key: string): boolean => key === LIST || /^\d+$/.test(key);
+const sameKeys = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((k, i) => k === b[i] || (isIndex(k) && isIndex(b[i] ?? '')));
+
+/** Keys that objects put around a value, from outside in. */
+const keysOf = (containers: readonly Step[]): string[] =>
+  [...containers]
+    .reverse()
+    .flatMap((s) => (s.kind === 'spread' ? [] : [s.kind === 'property' ? (s.name ?? LIST) : LIST]));
+
+/**
+ * Edits of the value that stands at `place`. `steps` lead to it, from inside out. `isSink`: it is the
+ * argument of the sink, and `raw.within` says how it looks there.
+ */
 function* editsAt(
   place: Pos,
   steps: readonly Step[],
-  keys: readonly string[],
   ctx: Ctx,
+  isSink: boolean,
 ): Generator<Edit | undefined> {
-  const isAi = ctx.raw.sink.kind === 'ai';
-  const here = steps.filter((s) => isContainer(s) && inside(s.pos, place));
-  // properties written out in the call itself, from outside in
-  let at = place;
-  let holder: Step | undefined;
-  let rest = keys;
-  for (const s of [...here].reverse()) {
-    if (s.kind !== 'property' && s.kind !== 'element') continue;
-    const key = s.kind === 'element' ? LIST : s.name;
-    if (rest[0] !== key && !(s.kind === 'element' && /^\d+$/.test(rest[0] ?? ''))) continue;
-    if (!inside(s.pos, at)) continue;
-    holder = s;
-    at = s.pos;
-    rest = rest.slice(1);
-  }
-  const spread = here.find((s) => s.kind === 'spread' && inside(s.pos, at));
-  if (spread && rest.length === 1 && !ctx.isPhp) yield leaveOutAfter(spread.pos, rest[0], ctx);
-  if (rest.length > 0) {
-    if (!spread) yield leaveOut(at, rest, ctx);
+  const all = steps.filter(isContainer);
+  const elsewhere = all.filter((s) => !inside(s.pos, place));
+  const here = all.slice(elsewhere.length);
+  // the value went through this place, out and in again
+  if (here.some((s) => !inside(s.pos, place))) return;
+  const { within } = ctx.raw;
+  const [first] = here;
+  if (elsewhere.length === 0) {
+    if (first) yield* cut(first, ctx);
+    else if (ctx.isWhole) yield* leaveOutOf(place, ctx.own, ctx);
+    // an object of such values is more than the value
+    else if (within.length === 0 && isFieldAlone(slice(place, ctx.textOf), ctx.isPhp))
+      yield edit(place, place, `'${OMITTED}'`, undefined, ctx);
     return;
   }
-  const text = here.find((s) => TEXT.has(s.kind) && inside(s.pos, at));
-  // `JSON.stringify(order)`: leave the field out of the object, not the whole text
-  yield* ofSerialised(text?.pos ?? at, ctx);
-  if (text) yield removeFrom(text, isAi, ctx);
-  else if (holder) yield removeFrom(holder, isAi, ctx);
-  else if (slice(at, ctx.textOf) !== undefined) yield edit(at, at, `'${OMITTED}'`, undefined, ctx);
+  // a text put together elsewhere has more in it than the field
+  if (elsewhere.some((s) => s.kind !== 'property' && s.kind !== 'spread' && s.kind !== 'element'))
+    return;
+  const keys = [...keysOf(elsewhere), ...ctx.own];
+  const path = [...keysOf(here), ...keys];
+  const isObject = isSink ? sameKeys(path, within) : sameKeys(keys, within.slice(-keys.length));
+  const at = first?.pos ?? place;
+  if (isObject && first?.kind === 'spread') {
+    if (keys.length === 1 && !ctx.isPhp) yield leaveOutAfter(first.pos, keys[0], ctx);
+  } else if (isObject && (!first || first.kind === 'property' || first.kind === 'element'))
+    yield leaveOut(at, keys, ctx);
+  yield ofSerialised(at, keys, ctx);
+}
+
+/** Take the field out at the innermost text, object or list it was put into. */
+function* cut(s: Step, ctx: Ctx): Generator<Edit | undefined> {
+  if (!ctx.isWhole) yield removeFrom(s, ctx.raw.sink.kind === 'ai', ctx);
+  else if (s.kind === 'spread') {
+    if (!ctx.isPhp && ctx.own.length === 1) yield leaveOutAfter(s.pos, ctx.own[0], ctx);
+  } else if (s.kind === 'property' || s.kind === 'element') yield* leaveOutOf(s.pos, ctx.own, ctx);
+  else yield ofSerialised(s.pos, ctx.own, ctx);
+}
+
+function* leaveOutOf(pos: Pos, keys: readonly string[], ctx: Ctx): Generator<Edit | undefined> {
+  // it arrives as an object, or it is a plain variable and what is in it is known
+  if (ctx.raw.within.length > 0) yield leaveOut(pos, keys, ctx);
+  yield ofSerialised(pos, keys, ctx);
+}
+
+/**
+ * Is this piece of code one field and nothing more? One variable with its properties, calls with
+ * nothing but constants next to it, a constant to fall back to. Anything else may carry other data.
+ */
+export function isFieldAlone(code: string | undefined, isPhp: boolean): boolean {
+  if (code === undefined) return false;
+  let s = code.trim();
+  if (/[`{}]/.test(s.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, ''))) return false;
+  s = s
+    .replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, '0')
+    .replace(/([(,]\s*)\/(?:[^/\\\n]|\\.)+\/[a-z]*/g, '$10')
+    .replace(/(?<![\p{L}\p{N}_$.])-?\d+(?:\.\d+)?/gu, '0')
+    .replace(/(?:\?\?|\|\|)\s*(?:0|null|undefined)(?![\p{L}\p{N}_$(.])/gu, '')
+    .replace(/(?:^|(?<=[(\s]))\((?:string|int)\)/g, '')
+    .replace(/,\s*(?:0|true|false|null)(?=\s*[,)])/g, '')
+    .replace(/\(\s*0\s*,/g, '(')
+    // in PHP a dot joins two texts
+    .replace(/\./g, isPhp ? '+' : '.')
+    .replace(/\?\+|\?\.|\?->|->|::/g, '.')
+    .replace(/!(?=\s*[.)]|$)/g, '');
+  if (/[^\p{L}\p{N}_$.()[\]\s\\]/u.test(s)) return false;
+  const words = [...s.matchAll(/(\.\s*)?([\p{L}_$][\p{L}\p{N}_$]*)(\s*\()?/gu)];
+  const roots = words.filter(
+    (m) => m[1] === undefined && m[3] === undefined && !/^(?:await|new)$/.test(m[2] ?? ''),
+  );
+  return new Set(roots.map((m) => m[2])).size <= 1;
 }
 
 /** A list, in a path of keys. */
@@ -171,25 +246,23 @@ function leaveOutAfter(pos: Pos, key: string | undefined, ctx: Ctx): Edit | unde
 }
 
 /** The text of an object written by one call: the field is taken out of what it gets. */
-function* ofSerialised(pos: Pos, ctx: Ctx): Generator<Edit | undefined> {
+function ofSerialised(pos: Pos, keys: readonly string[], ctx: Ctx): Edit | undefined {
   const whole = slice(pos, ctx.textOf);
-  const call = whole === undefined ? null : SERIALISERS.exec(whole);
-  if (whole === undefined || !call) return;
-  const from = call[0].length;
-  const value = (/^[^,()]+/.exec(whole.slice(from))?.[0] ?? '').trimEnd();
-  if (!NAME_PATH.test(value)) return;
-  const { taint } = ctx.raw;
-  const inner: Pos = { ...pos, start: pos.start + from, end: pos.start + from + value.length };
-  const names = taint.steps.flatMap((s) =>
-    s.kind === 'property' && s.name !== undefined && !inside(s.pos, pos) ? [s.name] : [],
+  if (whole === undefined) return undefined;
+  // `dane: JSON.stringify(order)`, `${JSON.stringify(order)}`
+  const head = /^(?:(?:[\p{L}_$][\p{L}\p{N}_$]*|'[^']*'|"[^"]*")\s*(?::|=>)\s*|\$\{\s*)?/u.exec(
+    whole,
   );
-  const isWhole = taint.limits.includes('whole_object');
-  const keys = isWhole ? [...names.reverse(), taint.field.field] : names.reverse();
-  for (let drop = 0; drop < keys.length; drop++) {
-    const e = leaveOut(inner, keys.slice(drop), ctx);
-    // what is shown as changed is the text as a whole
-    if (e) yield { ...e, at: pos };
-  }
+  const start = head?.[0].length ?? 0;
+  const call = SERIALISERS.exec(whole.slice(start));
+  if (!call) return undefined;
+  const from = start + call[0].length;
+  const value = (/^[^,()]+/.exec(whole.slice(from))?.[0] ?? '').trimEnd();
+  if (!NAME_PATH.test(value)) return undefined;
+  const inner: Pos = { ...pos, start: pos.start + from, end: pos.start + from + value.length };
+  const e = leaveOut(inner, keys, ctx);
+  // what is shown as changed is the text as a whole
+  return e && { ...e, at: pos };
 }
 const SERIALISERS = /^(?:JSON\.stringify|json_encode|wp_json_encode)\(\s*/;
 
@@ -207,7 +280,8 @@ function leaveOut(pos: Pos, keys: readonly string[], ctx: Ctx): Edit | undefined
   const from = named?.[0].length ?? 0;
   const value = whole.slice(from);
   const isName = NAME_PATH.test(value);
-  if (!isName && (NOT_AN_OBJECT.test(value) || (isProperty && !named))) return undefined;
+  if (!isName && (NOT_AN_OBJECT.test(value) || (isProperty && !named) || SERIALISERS.test(value)))
+    return undefined;
   const span: Pos = { ...pos, start: pos.start + from };
   const isShorthand = isProperty && !named;
   if (isPhp) {
@@ -241,11 +315,20 @@ function removeFrom(s: Step, isAi: boolean, ctx: Ctx): Edit | undefined {
   const text = ctx.textOf(s.pos.file);
   if (text === undefined) return undefined;
   const make = (pos: Pos, by: string): Edit => edit(pos, s.pos, by, undefined, ctx);
+  const piece = text.slice(s.pos.start, s.pos.end);
+  const value =
+    s.kind === 'template'
+      ? piece.replace(/^\$?\{|\}$/g, '')
+      : s.kind === 'property'
+        ? piece.replace(/^(?:[\p{L}_$][\p{L}\p{N}_$]*|'[^']*'|"[^"]*")\s*(?:=>|:(?!:))\s*/u, '')
+        : piece;
+  if (s.kind !== 'spread' && !isFieldAlone(value, ctx.isPhp)) return undefined;
   switch (s.kind) {
     case 'template':
       return make(s.pos, OMITTED);
     case 'concat':
     case 'element':
+    case 'mix':
       return make(s.pos, `'${OMITTED}'`);
     case 'spread':
       return ctx.isPhp ? undefined : leaveOutAfter(s.pos, s.name, ctx);
