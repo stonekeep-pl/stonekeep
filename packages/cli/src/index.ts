@@ -38,6 +38,7 @@ import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
 import { saveForUndo } from './undo-copy.js';
+import { parserProblemPl } from './parser-pl.js';
 import {
   because,
   categoryName,
@@ -169,7 +170,7 @@ Options (odlacz):
       --apply            Remove without a question
 
 Options (porady):
-      --lang <l>         pl | en (default: pl)
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
       --format <fmt>     text | markdown | json (default: text)
   -o, --out <file>       Write to a file
       --strict           Exit 1 when there is high-severity advice
@@ -195,7 +196,7 @@ Options (breach):
                          time of the alert; e.g. 2026-11-08T10:30 (Polish time) or 2026-11-08T09:30:00Z.
                          Starts the 72 hours; without it they are not calculated
       --discovered <ts>  Older name of --aware
-      --lang <l>         en | pl (default: en)
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
       --ropa <file>      DPO contact source (default: stonekeep.ropa.yaml next to the connector, if present)
   -o, --out <file>       Write the report to a file
       --json             Machine-readable impact instead of Markdown
@@ -345,11 +346,13 @@ const wroteBack = (root: string, map: DataMap): boolean => {
 const languageOf = (asked: Lang | undefined, config: ResolvedConfig): Lang =>
   asked ?? config.language ?? 'pl';
 
-/** The scanner speaks English. Its longest sentence is the one that a new project meets first. */
-const inLanguage = (problems: readonly string[], t: ReturnType<typeof textsOf>): string[] =>
-  problems.map((p) =>
-    t.nothingRead !== '' && p.startsWith('No schema was read') ? t.nothingRead : p,
-  );
+/** The scanner speaks English; JSON and SARIF keep its words. */
+const inLanguage = (problems: readonly string[], lang: Lang): string[] =>
+  lang === 'en'
+    ? [...problems]
+    : problems.map((p) =>
+        p.startsWith('No schema was read') ? textsOf(lang).nothingRead : parserProblemPl(p),
+      );
 
 function runScan(
   path: string,
@@ -421,16 +424,18 @@ function runScan(
     return nothing ? EXIT_ERROR : EXIT_OK;
   }
 
-  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const w of inLanguage(result.warnings, lang))
+    io.stderr(`${lang === 'pl' ? 'uwaga' : 'warning'}: ${printable(w)}\n`);
   for (const line of said) io.stderr(`${line}\n`);
   for (const a of result.ambiguous) io.stderr(`${printable(ambiguousText(a))}\n`);
   if (nothing) {
-    for (const w of inLanguage(result.incomplete, t)) io.stderr(`error: ${printable(w)}\n`);
+    for (const w of inLanguage(result.incomplete, lang)) io.stderr(`error: ${printable(w)}\n`);
     io.stderr(openLines(result, lang)); // a schema that was seen and is not read
     io.stderr(`${existsSync(config.datamapPath) ? t.mapLeft : t.mapNotWritten}\n`);
     return EXIT_ERROR;
   }
-  for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
+  for (const w of inLanguage(result.incomplete, lang))
+    io.stderr(`${lang === 'pl' ? 'nie odczytano' : 'incomplete'}: ${printable(w)}\n`);
   if (result.incomplete.length > 0) io.stderr(`${t.notWhole}\n`);
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
@@ -553,7 +558,7 @@ function printCheck(
   }
 
   if (format === 'github') {
-    for (const problem of inLanguage(result.incomplete, t)) {
+    for (const problem of inLanguage(result.incomplete, lang)) {
       io.stdout(
         `::${allowIncomplete ? 'warning' : 'error'} title=Stonekeep::${ghEscapeData(printable(problem))}\n`,
       );
@@ -580,12 +585,14 @@ function printCheck(
     }
   }
 
-  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const w of inLanguage(result.warnings, lang))
+    io.stderr(`${lang === 'pl' ? 'uwaga' : 'warning'}: ${printable(w)}\n`);
   if (result.incomplete.length > 0) {
     io.stdout(
       `${allowIncomplete ? 'WARN' : 'FAIL'}  ${t.unreadSources(result.incomplete.length)}\n`,
     );
-    for (const problem of inLanguage(result.incomplete, t)) io.stdout(`  ${printable(problem)}\n`);
+    for (const problem of inLanguage(result.incomplete, lang))
+      io.stdout(`  ${printable(problem)}\n`);
     if (!allowIncomplete) io.stdout(`\n${t.unreadHow}\n`);
   }
   for (const a of result.ambiguous) io.stdout(`${printable(ambiguousText(a))}\n`);

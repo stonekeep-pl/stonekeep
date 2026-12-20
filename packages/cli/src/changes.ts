@@ -79,6 +79,7 @@ import {
   type Unchecked,
   type UnreadFile,
 } from '@stonekeep/core';
+import { parserProblemPl } from './parser-pl.js';
 import { reviewAgainst, type ReviewWithVersions } from './review-command.js';
 import { because, textsOf } from './scan-text.js';
 
@@ -227,7 +228,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   if (checked.nothingRead) gaps.push('Nie odczytano żadnego schematu bazy danych');
   if (options.allowIncomplete !== true)
     for (const item of checked.incomplete.slice(0, 20))
-      gaps.push(`Nie odczytano pliku schematu: ${item}`);
+      gaps.push(`Nie odczytano pliku schematu: ${parserProblemPl(item)}`);
   for (const n of [...(base.notes ?? [])]) {
     if (n.code === 'base-map-elsewhere')
       gaps.push(
@@ -288,7 +289,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     // accepted by whoever runs the check, and still not read
     ...(options.allowIncomplete === true ? checked.incomplete : []).map((item): Unchecked => ({
       kind: 'file',
-      text: `Nie odczytano pliku schematu: ${item}`,
+      text: `Nie odczytano pliku schematu: ${parserProblemPl(item)}`,
       isNew: true,
     })),
     ...checked.notChecked.map((n): Unchecked => ({

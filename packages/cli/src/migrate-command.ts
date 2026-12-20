@@ -22,6 +22,7 @@ import { refreshCreated } from './created-files.js';
 import { speaking } from './hint.js';
 import { saveForUndo, type SavedFile } from './undo-copy.js';
 import type { Io } from './index.js';
+import { parserProblemPl } from './parser-pl.js';
 
 export interface MigrateFlags {
   config?: string | undefined;
@@ -136,7 +137,8 @@ function migrate(path: string, flags: MigrateFlags, io: Io): number {
 
   // A field that was not read could be the second one a short name fits.
   if (result.incomplete.length > 0) {
-    for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
+    for (const w of result.incomplete)
+      io.stderr(`nie odczytano: ${printable(parserProblemPl(w))}\n`);
     io.stderr(
       'Nie wszystkie schematy dało się przeczytać, więc nie wiadomo, czy stare nazwy są jednoznaczne. Niczego nie zapisano. Popraw te pliki albo dopisz je do „exclude”.\n',
     );

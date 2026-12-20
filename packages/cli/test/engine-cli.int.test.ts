@@ -158,11 +158,11 @@ describe('stonekeep breach', () => {
     const aware = ['--aware', '2026-11-08T09:30:00Z'];
     const res = await run(['breach', '--tables', 'orders', '--json', '-o', out, ...aware]);
     expect(res.code).toBe(EXIT_OK);
-    expect(res.stdout).toMatch(/Wrote .*breach\.json: \d+ records, 2 data subjects/);
-    expect(res.stdout).toContain('If notification is required, 72 hours end at 2026-11-11 10:30');
+    expect(res.stdout).toMatch(/Zapisano .*breach\.json: \d+ wiersz[ey]?, osoby: 2,/);
+    expect(res.stdout).toContain('72 godziny kończą się 2026-11-11 10:30');
     expect(existsSync(out)).toBe(true);
 
-    expect((await run(['breach'])).stderr).toMatch(/Missing --tables/);
+    expect((await run(['breach'])).stderr).toMatch(/Podaj tabele.*--tables/);
     expect((await run(['breach', '--tables', 'nope'])).stderr).toMatch(/Unknown table/);
     expect((await run(['breach', '--tables', 'users', '--aware', 'yesterday'])).code).toBe(
       EXIT_ERROR,
@@ -173,7 +173,7 @@ describe('stonekeep breach', () => {
     const { code, stdout, stderr } = await run(['breach', '--tables', 'orders', '--json']);
     expect(code).toBe(EXIT_OK);
     expect(JSON.parse(stdout)).toMatchObject({ awareAt: null, discoveredAt: null, notifyBy: null });
-    expect(stderr).toMatch(/--aware not given/);
+    expect(stderr).toMatch(/bez --aware nie policzono 72 godzin/);
 
     const md = await run(['breach', '--tables', 'orders', '--lang', 'pl']);
     expect(md.stdout).toContain('nie wyliczono, bo nie podano, kiedy administrator stwierdził');
@@ -183,7 +183,7 @@ describe('stonekeep breach', () => {
     const at = '2026-11-08T09:30:00Z';
     const old = await run(['breach', '--tables', 'orders', '--json', '--discovered', at]);
     expect(old.code).toBe(EXIT_OK);
-    expect(old.stderr).toMatch(/--discovered is the older name of --aware/);
+    expect(old.stderr).toMatch(/--discovered to dawna nazwa --aware/);
     expect(JSON.parse(old.stdout)).toMatchObject({
       awareAt: '2026-11-08T09:30:00.000Z',
       discoveredAt: '2026-11-08T09:30:00.000Z',
