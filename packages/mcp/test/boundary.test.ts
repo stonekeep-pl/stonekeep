@@ -550,10 +550,10 @@ describe('what a stranger wrote in the project', () => {
   it('comes in parts that fit, say what is missing and together hold everything', async () => {
     // 1 MB of schema used to come back as one answer of 6 MB.
     const tables = Array.from(
-      { length: 120 },
+      { length: 360 },
       (_, t) =>
         `CREATE TABLE customers_${t} (id INT PRIMARY KEY, email TEXT, phone TEXT, ${Array.from(
-          { length: 40 },
+          { length: 12 },
           (_, c) => `attribute_number_${c}_of_${t} TEXT`,
         ).join(', ')});`,
     );
@@ -581,14 +581,14 @@ describe('what a stranger wrote in the project', () => {
     expect(scanned[0]?.leftOut).toHaveProperty('personalDataFields');
     const found = scanned.flatMap((p) => p.personalDataFields?.map((f) => f.id) ?? []);
     expect(new Set(found).size).toBe(found.length);
-    for (const t of [0, 60, 119]) expect(found).toContain(`customers_${t}.email`);
+    for (const t of [0, 180, 359]) expect(found).toContain(`customers_${t}.email`);
     // A list that begins on a later part is not shown as empty.
     expect(scanned.every((p) => p.personalDataFields?.length !== 0)).toBe(true);
 
     const plan = await all('plan_compliance_yaml');
     expect(plan.length).toBeGreaterThan(1);
     const yaml = plan.flatMap((p) => (p.yaml === undefined ? [] : [p.yaml])).join('\n');
-    expect(yaml).toContain('customers_119.email: email');
+    expect(yaml).toContain('customers_359.email: email');
   }, 120_000);
 
   it('does not repeat one endless name in full', async () => {
