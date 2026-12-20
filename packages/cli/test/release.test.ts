@@ -128,7 +128,7 @@ it('says what nobody has answered, and what a new field does not prove', async (
   expect(r.html).not.toMatch(/art\.|obowiązek prawny|zgoda/i);
   expect(r.json.notChecked.new).toBe(2);
   expect(r.html).toContain(
-    'Nowe pola, których nazwa nie mówi, co w nich jest: 1. To: uwagi (users).',
+    'Nowe dane, których nazwa nie mówi, co w nich jest: 1. To: uwagi (users).',
   );
   expect(verifyReportFolder(join(dir, 'r')).ok).toBe(true);
 });
@@ -389,4 +389,37 @@ it('the second report of a committed project is about the same version, and says
   expect(second.json.next.map((n) => n.what).join()).toContain('przysyła następny raport');
   write('baza/9.sql', 'CREATE TABLE nowa (id int);\n');
   expect((await release('r3')).json.to.label).toContain('nie ma jeszcze w repozytorium');
+});
+
+describe('words of the owner (review of the owner reading)', () => {
+  it('says that nothing blocks and that questions wait, in the report and in what the command prints', async () => {
+    const r = await release('r');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('Nic nie blokuje, ale 1 pytanie czeka');
+    expect(r.html.replace(/\s+/g, ' ')).toContain('Nic nie blokuje, ale 1 pytanie czeka');
+    expect(r.out).not.toContain('Suma manifestu');
+    expect(r.out).toContain('Suma kontrolna raportu (SHA-256)');
+  });
+
+  it('names the data that this version no longer keeps', async () => {
+    write('baza/2.sql', 'ALTER TABLE users ADD COLUMN pesel char(11);\n');
+    await run('scan');
+    const r = await release('r', '--base', 'B');
+    const fact = r.json.facts.find((f) =>
+      f.startsWith('Dane, których ta wersja już nie przechowuje'),
+    );
+    expect(fact).toBe('Dane, których ta wersja już nie przechowuje: 1. To: uwagi (users)');
+  });
+
+  it('does not name data where nothing is gone', async () => {
+    const r = await release('r');
+    expect(r.json.facts.join()).not.toContain('już nie przechowuje');
+  });
+
+  it('puts client, version and date in the footer of the printed page', async () => {
+    const r = await release('r', '--release', '1.5.0');
+    expect(r.html).toMatch(
+      /@bottom-left\{content:"Sklep Wisła · wersja [^"]+ · \d{1,2} \p{L}+ \d{4}"/u,
+    );
+  });
 });
