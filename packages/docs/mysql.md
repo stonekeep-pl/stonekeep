@@ -51,7 +51,8 @@ w adresie. Z innego komputera dopisz `?ssl=1`: połączenie jest wtedy szyfrowan
 
 Przed zatwierdzeniem zmian program pyta serwer, ile wierszy ta transakcja naprawdę zmieniła, łącznie z
 wyzwalaczami i kaskadami, i porównuje to z planem. Serwer odpowiada tylko kontu z prawem PROCESS. To samo
-prawo pokazuje klucze obce z innych baz na tym serwerze. Bez niego nikt nie zauważyłby usunięcia cudzego
+prawo pokazuje klucze obce z innych baz na tym serwerze. Program monitorujący, który stale odczytuje transakcje, w
+tym nie przeszkadza. Bez niego nikt nie zauważyłby usunięcia cudzego
 wiersza, więc `--apply` się nie zacznie. Prawo TRIGGER jest potrzebne, bo bez niego serwer nie mówi, że jakieś
 wyzwalacze w ogóle są. Na hostingu współdzielonym PROCESS zwykle nie dostaniesz. Zostaje wtedy podgląd i
 kopia danych.
@@ -85,9 +86,10 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
 - **Klucze obce, których nie ma.** MyISAM wyrzuca klucz obcy bez słowa, a MySQL 8.4 ignoruje `REFERENCES` dopisane
   przy kolumnie. Program widzi tylko to, co zapisał serwer. Kolumny o nazwach takich jak `klient_id`, które nie
   mają klucza, wymienia i przeszukuje. Powiązanie dopiszesz w `tables.<tabela>.foreignKeys`.
+- **Awaria dostawcy po usunięciu z bazy.** Raport podaje kod do `--finish-earlier-erasure`, jak przy PostgreSQL.
 - **Przerwane połączenie.** Jeśli zerwie się w chwili COMMIT, program mówi „nie wiadomo”. Te serwery nie pamiętają, co
-  się stało z transakcją, więc `--finish-earlier-erasure` tu nie działa: sprawdź, czy tej osoby już nie ma, i
-  dokończ u dostawców ręcznie.
+  się stało z transakcją, więc w tym jednym przypadku kodu nie ma: sprawdź, czy tej osoby już nie ma, i dokończ u
+  dostawców ręcznie.
 - **Kilka baz na jednym serwerze.** Każda baza, którą konto widzi, jest traktowana jak osobny schemat i trafia do
   listy miejsc do sprawdzenia. Dlatego konto powinno widzieć tylko jedną.
 - **Czego nie widać:** replik, kopii zapasowych, dziennika binarnego, funkcji UDF i plików.

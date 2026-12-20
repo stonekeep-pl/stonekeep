@@ -27,7 +27,13 @@ import { PostgresConnector, type PostgresConnectorOptions, type Types } from './
 import { EngineStop, subjectNotUnique, type Surroundings } from './scope.js';
 import { peopleSql, shopConfig, shopOf, type ShopConfig, type ShopPerson } from './shop-config.js';
 import { exportTypes, q, qt, sanitizeDbError } from './sql.js';
-import type { DeleteMode, ErasureCheck, ScopeFinding, UnsupportedReason } from './types.js';
+import {
+  CONFIRMED_BY_RUN,
+  type DeleteMode,
+  type ErasureCheck,
+  type ScopeFinding,
+  type UnsupportedReason,
+} from './types.js';
 
 /**
  * Exactly what the tests ran on. Anything else may be looked at and is refused for a change: an
@@ -179,12 +185,36 @@ const notProven = (): EngineStop =>
   new EngineStop(
     'changes_not_counted',
     'The server did not say how many rows this transaction changed, so a change outside the plan ' +
-      'would go unnoticed. Nothing was changed. The login needs the PROCESS privilege.',
+      'would go unnoticed. Nothing was changed. The login needs the PROCESS privilege, and a server ' +
+      'with very many open transactions does not list them all: try again when it is less busy.',
   );
+
+/**
+ * The same number from the report of InnoDB, which is made anew for every question. It is a text with
+ * statements of other people in it, so it counts only when exactly one transaction is ours.
+ */
+export function changedInReport(report: string, connection: string): number | undefined {
+  const ours = report
+    .split(/^---TRANSACTION /m)
+    .slice(1)
+    .flatMap((part) => {
+      const lines = part.split(/\r?\n/);
+      const at = lines.findIndex((l) => /^(?:MySQL|MariaDB) thread id \d+,/.test(l));
+      return at > 0 && lines[at]?.split(/[ ,]/)[3] === connection ? [lines.slice(0, at)] : [];
+    });
+  const [lines, second] = ours;
+  if (lines === undefined || second !== undefined) return undefined;
+  const entries = lines.flatMap((l) => /(?:^|, )undo log entries (\d+)$/.exec(l)?.[1] ?? []);
+  return entries.length > 1 ? undefined : Number(entries[0] ?? 0);
+}
 
 export class MysqlConnector extends PostgresConnector {
   protected override readonly sql: Dialect = mysql;
   private maria = false;
+  /** What really answered, not what the config says. */
+  override get server(): 'mysql' | 'mariadb' {
+    return this.maria ? 'mariadb' : 'mysql';
+  }
   private session: MysqlSession | undefined;
 
   constructor(options: PostgresConnectorOptions) {
@@ -222,6 +252,7 @@ export class MysqlConnector extends PostgresConnector {
       this.maria = session.maria = await isMaria(client);
       const lockSeconds = Math.max(1, Math.ceil(lockTimeoutMs / 1000));
       // Any of these can be set for the whole server, and some of them change what a statement does.
+      await client.query('SET NAMES utf8mb4');
       for (const setting of [
         "sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES,STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION'",
         'autocommit = 1',
@@ -243,6 +274,15 @@ export class MysqlConnector extends PostgresConnector {
             ['information_schema_stats_expiry = 0']),
       ])
         await client.query(`SET SESSION ${setting}`);
+      // `init_connect` of the server can set another one, and then a copy has `?` instead of `Ł`.
+      const sets = await client.query<Record<'a' | 'b' | 'c', string>>(
+        'SELECT @@character_set_client AS a, @@character_set_connection AS b, @@character_set_results AS c',
+      );
+      if (Object.values(sets.rows[0] ?? {}).some((x) => x !== 'utf8mb4') || sets.rows.length !== 1)
+        throw new StonekeepError(
+          'DATABASE',
+          'The server does not keep the character set utf8mb4 for this connection, so letters would be lost. Nothing was read or changed.',
+        );
       this.session = session;
       return await fn(client);
     } catch (error) {
@@ -306,15 +346,16 @@ export class MysqlConnector extends PostgresConnector {
     return this.serverMark(client);
   }
 
-  /** These servers do not remember what became of a transaction, so nobody can ask them later. */
+  /** These servers do not remember what became of a transaction: see `CONFIRMED_BY_RUN`. */
   protected override transactionId(): Promise<undefined> {
     return Promise.resolve(undefined);
   }
-  override async checkErasure(subject: string): Promise<ErasureCheck> {
+  override async checkErasure(subject: string, transactionId: string): Promise<ErasureCheck> {
     return this.withClient('erasure check', exportTypes, async (client) => ({
       server: await this.serverMark(client),
       subjectFound: await this.onePerson(client, subject),
-      transaction: 'unknown' as const,
+      transaction:
+        transactionId === CONFIRMED_BY_RUN ? ('committed' as const) : ('unknown' as const),
     }));
   }
 
@@ -542,10 +583,11 @@ export class MysqlConnector extends PostgresConnector {
   /**
    * Every row that this transaction changed in any InnoDB table, by a statement, a trigger or a
    * cascade, as the server counts it for its own rollback. The server keeps its answer for a while
-   * and gives it to everybody, so an answer counts only when it shows this very question.
+   * and gives it to everybody, so an answer counts only when it shows this very question. While a
+   * monitor asks all the time, the kept answer is never renewed: then the report of InnoDB is read.
    */
   private async changedRows(client: pg.Client): Promise<number> {
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       await wait(110 + Math.floor(Math.random() * 60));
       const mark = randomBytes(12).toString('hex');
       const r = await client.query<{ n: string; fresh: string }>(
@@ -553,6 +595,13 @@ export class MysqlConnector extends PostgresConnector {
            FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID()`,
       );
       if (r.rows[0]?.fresh === '1') return Number(r.rows[0].n);
+    }
+    const id = (await client.query<{ id: string }>('SELECT CONNECTION_ID() AS id')).rows[0]?.id;
+    for (let i = 0; i < 5; i += 1) {
+      const r = await client.query<{ Status: string }>('SHOW ENGINE INNODB STATUS');
+      const n = changedInReport(r.rows[0]?.Status ?? '', id ?? '');
+      if (n !== undefined) return n;
+      await wait(200);
     }
     throw notProven();
   }

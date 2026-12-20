@@ -24,7 +24,15 @@ export interface PendingErasure {
   complete: boolean;
   /** Names this transaction on this server. Missing when the server does not tell. */
   transaction?: { server: string; id: string };
+  /** Instead of `transaction`, for a server that forgets it: good only once COMMIT was confirmed. */
+  afterCommit?: { server: string; id: string };
 }
+
+/**
+ * Stands in a finish code for the number of a transaction when the server cannot be asked about it
+ * later (MySQL, MariaDB). Such a code is made only after the server confirmed COMMIT.
+ */
+export const CONFIRMED_BY_RUN = '0';
 
 /** Digests and counts a plan depends on. See `plan-facts.ts`. */
 export interface PlanFacts {
@@ -344,6 +352,8 @@ export type ScopeCause =
   | 'no_rights';
 
 export interface DeleteResult {
+  /** The kind of database server, when it is not PostgreSQL. */
+  server?: 'mysql' | 'mariadb';
   /** Dry run only: why the real run will refuse. A real run throws `EngineStop` instead. */
   refusals?: ScopeFinding[];
   /**

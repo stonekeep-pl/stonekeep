@@ -2,7 +2,7 @@
 /**
  * Runs every test of the engine for MySQL and MariaDB on one server, and says what that server is.
  *
- *   SERVER_URL=mysql://root:password@127.0.0.1:3306/ node tools/mysql-proof/run.mjs [own|shared|random …]
+ *   SERVER_URL=mysql://root:password@127.0.0.1:3306/ node tools/mysql-proof/run.mjs [own|shared|cli|random …]
  *
  * The login must be allowed to create databases and logins and to set global variables: an administrator
  * of a TEST server that nobody else uses. The tests make databases `sk_sklepy_*` and logins `sk_s_*` and
@@ -30,9 +30,12 @@ const core = 'packages/core/test/integration/';
 const GROUPS = {
   // written for these servers
   own: {
-    files: ['mysql', 'mysql-cloud', 'mysql-schema-change', 'own-values'].map(
-      (name) => `${core}${name}.int.test.ts`,
-    ),
+    files: [
+      ...['mysql', 'mysql-cloud', 'mysql-schema-change', 'own-values'].map(
+        (name) => `${core}${name}.int.test.ts`,
+      ),
+      'packages/connectors/test/mysql-finish.int.test.ts',
+    ],
   },
   // written for PostgreSQL; what only PostgreSQL has is skipped by name, with the reason
   shared: {
@@ -44,6 +47,15 @@ const GROUPS = {
       ].map((name) => `${core}engine-${name}.int.test.ts`),
       `${core}engine.int.test.ts`,
     ],
+  },
+  // the command line, which is what a person uses; its configs get the engine of this server
+  cli: {
+    config: 'vitest.mysql.config.ts',
+    files: [
+      ...['answers-linked', 'decisions', 'delete-plan', 'delete-safety', 'engine-cli'],
+      ...['engine-questions-cli', 'evidence-cli', 'export-plan', 'five-shops', 'request-status'],
+      ...['saas-cli', 'unnamed-cli'],
+    ].map((name) => `packages/cli/test/${name}.int.test.ts`),
   },
   random: {
     config: 'vitest.mysql.config.ts',

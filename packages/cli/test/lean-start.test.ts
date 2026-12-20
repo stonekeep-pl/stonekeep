@@ -301,7 +301,11 @@ process.on('exit', () => process.stderr.write('\\nLOADED ' + JSON.stringify(seen
         'version: 1\nconnector: mysql\nsubject: { table: klienci, key: id }\n',
       );
       const env = { STONEKEEP_DATABASE_URL: 'mysql://u:p@127.0.0.1:1/sklep' };
-      const missing = start(['discover'], { cwd: dir, hidden: ['mysql2'], env });
+      const missing = start(['discover'], {
+        cwd: dir,
+        hidden: ['mysql2', '@faker-js/faker'],
+        env,
+      });
       expect(missing.code).toBe(2);
       expect(missing.stderr).toContain('brakuje pakietów: mysql2, @faker-js/faker');
       expect(missing.stderr).toContain('mysql2@3');

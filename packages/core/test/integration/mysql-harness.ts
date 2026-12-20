@@ -231,7 +231,7 @@ function parts(list: string): string[] {
 }
 
 const LINK =
-  /\s+REFERENCES\s+("[^"]+"|[^\s(]+)\s*(\([^)]*\))?((?:\s+ON (?:DELETE|UPDATE) (?:CASCADE|SET NULL|RESTRICT|NO ACTION))*)/i;
+  /\s+REFERENCES\s+("(?:[^"]|"")+"|[^\s(]+)\s*(\([^)]*\))?((?:\s+ON (?:DELETE|UPDATE) (?:CASCADE|SET NULL|RESTRICT|NO ACTION))*)/i;
 
 const TYPES: readonly [RegExp, string][] = [
   [/\bbigserial\b/gi, 'bigint AUTO_INCREMENT'],
@@ -265,7 +265,7 @@ export function translate(text: string): string {
         },
       )
       .replace(
-        /CREATE TABLE ((?:"[^"]+"|[^\s("])+)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi,
+        /CREATE TABLE ((?:"(?:[^"]|"")+"|[^\s("])+)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi,
         (_, name, body) => {
           const keys: string[] = [];
           const columns = parts(String(body)).map((part) => {
@@ -305,5 +305,6 @@ export function translate(text: string): string {
       .replace(/::(?:text|int|bigint)\b/g, '')
       .replace(/CREATE INDEX ON (\w+) \((\w+)\)/gi, 'CREATE INDEX i_$1_$2 ON $1 ($2)')
       .replace(/;\s*ANALYZE\s*;?\s*$/i, '')
+      .replace(/ ~ '/g, " REGEXP '")
   );
 }

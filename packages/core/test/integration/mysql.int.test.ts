@@ -19,7 +19,7 @@ import {
   type DeleteResult,
 } from '../../src/engine/index.js';
 import type { Connection } from 'mysql2/promise';
-import { MysqlSession, grantsOn } from '../../src/engine/mysql.js';
+import { MysqlSession, changedInReport, grantsOn } from '../../src/engine/mysql.js';
 import { triggerWrites } from '../../src/engine/mysql-catalog.js';
 import { literal, render } from '../../src/engine/mysql-sql.js';
 import type { ScopeFinding } from '../../src/engine/types.js';
@@ -101,6 +101,29 @@ describe('without a server', () => {
     await expect(session.query('DELETE FROM klienci')).rejects.toThrow('gave up this transaction');
     await session.query('ROLLBACK');
     expect(sent).toEqual(['PROBE', 'ROLLBACK']);
+  });
+
+  describe('the report of InnoDB', () => {
+    const one = (id: number, rows: string, query: string): string =>
+      `---TRANSACTION ${id}00, ACTIVE 0 sec\n7 lock struct(s), heap size 1128, 7 row lock(s)${rows}\nMySQL thread id ${id}, OS thread handle 1, query id 5 localhost root\n${query}\n`;
+    it.each([
+      [
+        'ours among others',
+        one(8, ', undo log entries 9', 'x') + one(7, ', undo log entries 3', 'y'),
+        3,
+      ],
+      ['no change yet', one(7, '', 'SELECT 1'), 0],
+      ['a longer number of somebody else', one(77, ', undo log entries 9', 'x'), undefined],
+      ['cut off', '---TRANSACTION 700, ACTIVE 0 sec\n', undefined],
+      [
+        'a statement that looks like ours',
+        one(7, ', undo log entries 3', 'y') +
+          one(8, '', `SELECT '\n${one(7, ', undo log entries 6', '')}'`),
+        undefined,
+      ],
+    ])('%s', (_, report, rows) => {
+      expect(changedInReport(report, '7')).toBe(rows);
+    });
   });
 
   it('takes no old answer of the server about changed rows, also when its number fits', async () => {
@@ -763,6 +786,27 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(rows.map((r) => r.klient_email.slice(0, 5))).toEqual(['anon_', 'anon_', 'b@x.t']);
     });
 
+    it('a monitor that reads the transactions all the time does not stop an honest deletion', async () => {
+      const p = await shop();
+      const busy = await open(server.admin);
+      const others = { ask: true };
+      const asking = (async () => {
+        while (others.ask) await busy.query('SELECT count(*) FROM information_schema.INNODB_TRX');
+      })();
+      try {
+        expect(steps(await go(p))).toEqual([
+          'pozycje delete 3',
+          'zamowienia delete 2',
+          'klienci delete 1',
+        ]);
+      } finally {
+        others.ask = false;
+        await asking;
+        await busy.end();
+      }
+      expect(await ids(p, 'klienci')).toEqual([2]);
+    }, 60_000);
+
     it('the server’s old answer about this transaction is not taken for a new one', async () => {
       const p = await shop(
         `${SHOP} CREATE TABLE audyt (id int AUTO_INCREMENT PRIMARY KEY, kto varchar(190));`,
@@ -781,9 +825,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         const error = await bare(p)
           .delete('1', 'delete', { dryRun: false })
           .catch((e: unknown) => e);
-        expect(['unplanned_change', 'changes_not_counted']).toContain(
-          (error as { reason?: string }).reason,
-        );
+        expect((error as { reason?: string }).reason).toBe('unplanned_change');
       } finally {
         others.ask = false;
         await asking;
@@ -1002,7 +1044,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
           expect(await ids(p, 'klienci')).toEqual(when === 'before' ? [1, 2] : [2]);
         });
         // These servers do not remember the transaction, and the engine does not pretend they do.
-        expect(await engine(p.url).checkErasure('1')).toMatchObject({
+        expect(await engine(p.url).checkErasure('1', '4711')).toMatchObject({
           subjectFound: when === 'before',
           transaction: 'unknown',
         });
@@ -1093,6 +1135,25 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       );
       expect(steps(r)).toEqual(['pozycje delete 3', 'zamowienia delete 2', 'klienci delete 1']);
       expect(await ids(p, 'klienci')).toEqual([2]);
+    });
+
+    it('init_connect with another character set loses no letter of a copy', async () => {
+      const p = await shop(
+        "CREATE TABLE klienci (id int PRIMARY KEY, imie varchar(60)); INSERT INTO klienci VALUES (1, 'Łucja Żółć');",
+      );
+      back = ["SET GLOBAL init_connect = ''"];
+      await run(server.admin, "SET GLOBAL init_connect = 'SET character_set_results = latin1'");
+      const outFile = join(dir, `${name}-litery.zip`);
+      await engine(p.url).export('1', { outFile });
+      for (const s of back.splice(0)) await run(server.admin, s);
+      expect(
+        strFromU8(unzipSync(readFileSync(outFile))['data/klienci.csv'] ?? new Uint8Array()),
+      ).toContain('Łucja Żółć');
+    });
+
+    it('a report names the server that answered', async () => {
+      const p = await shop();
+      expect((await look(p)).server).toBe(name);
     });
 
     it('a CHECK and a unique index that refuse a placeholder are seen before the change', async () => {

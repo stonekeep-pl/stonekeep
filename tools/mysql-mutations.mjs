@@ -113,4 +113,17 @@ export const MUTATIONS = [
     '(LOWER(CONVERT(${text} USING utf8mb4)) COLLATE utf8mb4_general_ci)',
     'exactly these texts',
   ],
+  ['mysql.ts', 'if (n !== undefined) return n;', '', 'a monitor that reads the transactions'],
+  [
+    'mysql.ts',
+    'if (lines === undefined || second !== undefined) return undefined;',
+    'if (lines === undefined) return undefined;',
+    'a statement that looks like ours',
+  ],
+  [
+    'mysql.ts',
+    "await client.query('SET NAMES utf8mb4');",
+    '',
+    'init_connect with another character set',
+  ],
 ];

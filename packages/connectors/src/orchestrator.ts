@@ -340,7 +340,7 @@ function stoppedRun(
     plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. Uruchom próbę bez --apply, obejrzyj nowy plan i użyj jego kodu.`,
     retention_forbids: `Reguły przechowywania nie pozwalają na to usunięcie${list === '' ? '' : `: ${list}`}. ${NOTHING_PL} ${why.join(' ')} Osoba odpowiedzialna może raz postanowić inaczej: --override-retention "powód i numer sprawy".`,
     account_changed: `Klucz otwiera inne konto dostawcy niż zaakceptowane: ${list}. ${NOTHING_PL} Sprawdź klucz. Jeśli konto zmieniono celowo, zaakceptuj nowe (--accept-account).`,
-    changes_not_counted: `Serwer nie liczy zmienionych wierszy (track_counts), więc nie widać zmian spoza planu. Wszystko wycofano i nie wywołano żadnego dostawcy. Włącz track_counts dla tej roli.`,
+    changes_not_counted: `Serwer nie powiedział, ile wierszy zmieniono, więc nie widać zmian spoza planu. Wszystko wycofano i nie wywołano żadnego dostawcy. PostgreSQL: włącz track_counts dla tej roli. MySQL i MariaDB: konto potrzebuje prawa PROCESS, a na bardzo obciążonym serwerze spróbuj później.`,
   }[reason];
   return {
     reason,
@@ -928,9 +928,12 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
   const beforeCommit = (state: PendingErasure): void => {
     pending = state;
     log({ type: 'phase', phase: 'commit' });
-    const { subjectFound, complete, transaction } = state;
+    if (state.transaction) issue(state, state.transaction);
+  };
+  const issue = (state: PendingErasure, transaction: { server: string; id: string }): void => {
+    const { subjectFound, complete } = state;
     // A person who was never there, or is there still, must not get a code.
-    if (options.mode !== 'delete' || !subjectFound || !complete || !transaction) return;
+    if (options.mode !== 'delete' || !subjectFound || !complete) return;
     const systems = options.saas.map((c) => c.name).sort();
     code = finishCode(
       options,
@@ -960,6 +963,9 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       beforeCommit,
     }),
   );
+  // A server that forgets its transactions: COMMIT was answered, and this run is the only witness.
+  if (db.ok && !dryRun && pending?.afterCommit !== undefined && db.value.unverified !== true)
+    issue(pending, pending.afterCommit);
   if (db.ok) verdict = db.value.retention;
   else verdict = verdictOf(db.error);
   if (db.ok && db.value.subjectFound === false && !earlier) {

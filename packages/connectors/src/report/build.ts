@@ -1371,6 +1371,7 @@ function toTechnical(
     connectors: (input.deletion?.report.connectors ?? []).map((c) => ({
       name: identifier(c.connector),
       type: identifier(c.type),
+      ...(c.database?.server !== undefined ? { server: c.database.server } : {}),
       checkedAgainst: checkedAgainst(
         input.capabilities?.find((x) => x.type === c.type)?.capabilities,
       ),

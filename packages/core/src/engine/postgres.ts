@@ -81,6 +81,7 @@ import type {
   StepReport,
   UncoveredTable,
 } from './types.js';
+import { CONFIRMED_BY_RUN } from './types.js';
 
 export type Types = typeof rawTypes | typeof exportTypes;
 
@@ -195,6 +196,10 @@ export class PostgresConnector implements Connector {
   protected readonly config: ConnectorConfig;
   protected readonly url: string;
   protected readonly sql: Dialect = sqlOf({});
+  /** The kind of server behind a report. Absent in the results of PostgreSQL, as it always was. */
+  get server(): 'mysql' | 'mariadb' | undefined {
+    return undefined;
+  }
   private readonly pii: PiiContext;
   private readonly log: EngineLogger;
 
@@ -1513,6 +1518,9 @@ export class PostgresConnector implements Connector {
             subjectFound,
             complete: out.every((s) => (s.remaining ?? 0) === 0),
             ...(server !== undefined && id !== undefined ? { transaction: { server, id } } : {}),
+            ...(server !== undefined && id === undefined
+              ? { afterCommit: { server, id: CONFIRMED_BY_RUN } }
+              : {}),
           });
         }
         return out;
@@ -1553,6 +1561,7 @@ export class PostgresConnector implements Connector {
       }
       return {
         operation: 'delete' as const,
+        ...(this.server !== undefined ? { server: this.server } : {}),
         ...(unverified ? { unverified } : {}),
         mode,
         dryRun,

@@ -369,7 +369,10 @@ function printDeletionReport(r: DeletionReport, io: Io): void {
     `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n\n`,
   );
   for (const c of r.connectors) {
-    io.stdout(`[${c.connector}] ${CONNECTOR_PL[c.status]} (${c.durationMs} ms)\n`);
+    const server = { mysql: 'MySQL', mariadb: 'MariaDB', none: c.connector }[
+      c.database?.server ?? 'none'
+    ];
+    io.stdout(`[${server}] ${CONNECTOR_PL[c.status]} (${c.durationMs} ms)\n`);
     if (c.database) printDelete(c.database, io);
     for (const s of c.steps ?? [])
       io.stdout(

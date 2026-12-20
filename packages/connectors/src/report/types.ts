@@ -172,7 +172,13 @@ export interface TechnicalAppendix {
   commit: string | null;
   dataMap: { version: number; sha256: string } | null;
   policy: { version: number; sha256: string } | null;
-  connectors: { name: string; type: string; checkedAgainst: string }[];
+  /** `server`: the kind of database, when it is not PostgreSQL. */
+  connectors: {
+    name: string;
+    type: string;
+    server?: 'mysql' | 'mariadb';
+    checkedAgainst: string;
+  }[];
   resources: {
     connector: string;
     resource: string;
