@@ -1217,7 +1217,7 @@ describe('a case that ended without the work', () => {
       nextDate: { on: '2026-12-31' },
     });
     expect(before.html).toContain('rozstrzyga prawnik');
-    expect(before.html).toContain('Obiecany termin odpowiedzi końcowej: 2027-01-20');
+    expect(before.html).toContain('Obiecany termin odpowiedzi końcowej: 20 stycznia 2027');
     expect(before.html).not.toContain('odpowiedź dostawcy płatności');
 
     const late = on('2027-01-21');

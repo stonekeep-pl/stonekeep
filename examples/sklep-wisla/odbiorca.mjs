@@ -39,7 +39,7 @@ const PLIKI = ['pokaz.html', 'raport-ryzyko', 'raport-poprawka'];
  * Zdania na stronie opisują tylko ten przykład. Gdy ktoś zmieni jego pliki, np. wyśle telefon przez funkcję
  * z innego pliku, program może tego nie zobaczyć, a strona powiedziałaby nieprawdę. Wtedy strona nie powstaje.
  */
-const SUMA_PRZYKLADU = '7c4f3e1582e090c4ed959df929b19b9e2c7407ca9780814437caa1df4a035d4d';
+const SUMA_PRZYKLADU = 'f5ba151f913c31d410f6ba19f43ca383694f4ef1fc57fdbaad421ef740ba8c2a';
 const ZRODLA = [
   'projekt/migracje',
   'projekt/retencja/reguly.yaml',

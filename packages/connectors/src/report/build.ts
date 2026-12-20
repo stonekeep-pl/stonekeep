@@ -219,7 +219,10 @@ export function buildReports(given: ReportInput): BuiltReports {
     view.answeredOn !== undefined &&
     items.every((i) => i.status !== 'to_complete');
   if (simulation && !assessment?.nextActions.some((a) => a.code === 'apply_plan'))
-    tasks.push([ROLE.engineer, 'Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu']);
+    tasks.unshift([
+      ROLE.engineer,
+      'Wykonaj wniosek naprawdę: ten raport pochodzi z próby lub pokazu',
+    ]);
   // An open report without a task would leave the owner with nothing to do about it.
   else if (!settled && tasks.length === 0)
     tasks.push([ROLE.handler, 'Ustal, czego brakuje, żeby zamknąć wniosek']);
@@ -236,7 +239,7 @@ export function buildReports(given: ReportInput): BuiltReports {
     caseNumber,
     createdOn: today,
     state: simulation ? 'simulation' : openTasks.length === 0 ? closedAs : 'to_complete',
-    results: toResults(view),
+    results: toResults(view, simulation),
     interim: view?.interim
       ? {
           text: view.interim.textPl,
@@ -1134,7 +1137,7 @@ function caseTasks(
 }
 
 /** One line per requested right. "Closed" says nothing about whether it was carried out. */
-function toResults(view: CaseView | undefined): ClientReport['results'] {
+function toResults(view: CaseView | undefined, simulation: boolean): ClientReport['results'] {
   return RIGHT_IDS.flatMap((id) => {
     const result = view?.results[id];
     if (!view || result === undefined) return [];
@@ -1147,7 +1150,8 @@ function toResults(view: CaseView | undefined): ClientReport['results'] {
     return [
       {
         right: withoutBrackets(RIGHTS[id].labelPl) ?? id,
-        result: RIGHT_RESULT_PL[result],
+        // Beside "wykonano" nobody may have to look for the word that it was a show.
+        result: `${simulation && result !== 'open' ? 'w symulacji ' : ''}${RIGHT_RESULT_PL[result]}`,
         fulfilled: result === 'carried_out',
         reason: causes.length > 0 ? [...new Set(causes)].join(', ') : null,
       },

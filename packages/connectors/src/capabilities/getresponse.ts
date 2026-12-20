@@ -59,7 +59,7 @@ export const getresponseCapabilities: PluginCapabilities = {
     },
     {
       resource: 'inactive_contact',
-      labelPl: 'Kontakty usunięte (lista nieaktywnych)',
+      labelPl: 'Ślad po usuniętych kontaktach (lista nieaktywnych)',
       operations: {
         search: {
           api: 'not_documented',

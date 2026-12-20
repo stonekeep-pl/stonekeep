@@ -489,7 +489,8 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
         wisla.repo,
         0,
         ...['report', 'create', '--client', WISLA.nazwa, '--project', WISLA.id],
-        ...['--case', 'WISLA-DEMO-1', '--deletion', przebiegu, '--demonstration', '-o', raport],
+        ...['--labels', join(HERE, 'projekt/nazwy.yaml'), '--case', 'WISLA-DEMO-1'],
+        ...['--deletion', przebiegu, '--demonstration', '-o', raport],
         ...[...wiecej, ...decyzje],
       );
       const osoba = join(dom, 'osoba-do-sprawdzenia.txt');

@@ -3,9 +3,8 @@
  * requests, every value escaped, black on white so that it prints as it looks.
  */
 import { UNDETERMINED, unreadCount } from '@stonekeep/core';
-import { dayPl } from './change-html.js';
 import { CSS, list, or, section, shape } from './client-html.js';
-import { cssString, esc } from './escape.js';
+import { cssString, dayPl, esc } from './escape.js';
 import { ANSWERS, type Answer, type ReleaseEntry, type ReleaseReport } from './release.js';
 
 const ASK: Record<Answer, string> = {
@@ -101,17 +100,16 @@ ${e.category ? `<p class="rodzaj">${esc(e.category)}</p>` : ''}${rows}${exceptio
 }
 
 const EXTRA = `
-.state .w{white-space:normal}
 .zm{border:.8pt solid #161616;padding:1.8mm 2.6mm;margin:0 0 2mm;break-inside:avoid}
 .zm.stopped{border-width:2.2pt}.zm.settled{border-color:#777}
 .zm header{display:flex;align-items:baseline;gap:2.4mm}.zm h3{font:700 11pt/1.2 Georgia,"Times New Roman","Noto Serif",serif;margin:0;flex:1}
 .zm .nr{font-weight:600;min-width:6mm}.zm .do{font-weight:400}.zm p{margin:.8mm 0 0}.zm .rodzaj{color:#333}
-.odp{display:grid;grid-template-columns:repeat(5,1fr);gap:0 3mm;margin:1.2mm 0 0}.odp div{border-top:.5pt solid #777;padding-top:.6mm}
+.odp{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 3mm;margin:1.2mm 0 0}.odp div{border-top:.5pt solid #777;padding-top:.6mm}
 .odp dt{display:block;font-weight:400;color:#333}.odp dt::after{content:none}.odp dd{display:block}.odp dd::after{content:none}
 .brak{font-weight:700;border-bottom:1.4pt solid #161616}
 .lepiej{border-left:3pt double #161616;padding:0 0 0 3mm}
 @media screen{body{font-size:15px;line-height:1.45}.page,.page p,.page li,.page dt,.page dd,.meta,.foot{font-size:15px}.page h1{font-size:27px}.page h2{font-size:19px;margin:0 0 8px;padding-top:8px}.zm h3{font-size:17px}.page section{margin-bottom:22px}.badge{font-size:14px}.state .w{font-size:22px}.zm{padding:12px 14px}}
-@media screen and (max-width:760px){.page{padding:18px 16px;margin:0}.odp{grid-template-columns:1fr 1fr;gap:8px 14px}.zm header{flex-wrap:wrap}.zm h3{flex:1 1 12em}}
+@media screen and (max-width:760px){.page{padding:18px 16px;margin:0}.odp{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}.zm header{flex-wrap:wrap}.zm h3{flex:1 1 12em}}
 `;
 
 export function renderReleaseReportHtml(r: ReleaseReport): string {
