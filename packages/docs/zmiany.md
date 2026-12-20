@@ -239,7 +239,7 @@ Program nie rozpoznaje imion i nazwisk wpisanych w odpowiedziach. Przeczytaj rap
 
 Przykład do uruchomienia: [Sklep Wisła, dwa wydania](../../examples/sklep-wisla/README.md#dwa-wydania).
 
-## Plik dla panelu agencji i odpowiedzi IOD
+## Plik dla panelu agencji i odpowiedzi klienta
 
 Agencja, która prowadzi sprawy w panelu, przenosi wyniki plikiem. Stonekeep niczego nie wysyła, a panel nie zapisuje
 niczego w repozytorium.
@@ -249,9 +249,12 @@ stonekeep panel plik --typ wydanie --project sklep-wisla --folder raport --techn
 stonekeep panel odpowiedzi odpowiedzi.json --project sklep-wisla --technical raport-dla-programistow --sha256 <suma z panelu>
 ```
 
-Drugie polecenie pokazuje decyzje IOD. Z `--apply` dopisuje dopuszczone pola do `stonekeep.policy.yaml`; komentarze i
+O celach, odbiorcach i okresach decyduje klient jako administrator danych (art. 4 pkt 7 i art. 24 RODO). W panelu zapisuje
+to osoba, którą do tego upoważnił. IOD doradza (art. 39) i może dodać opinię. Drugie polecenie pokazuje te odpowiedzi i
+opinię. Opinia niczego sama nie zmienia. Z `--apply` dopisuje dopuszczone pola do `stonekeep.policy.yaml`; komentarze i
 wcześniejsze wpisy zostają. Kod 1 oznacza, że coś jest niedopuszczone, nieustalone albo bez odpowiedzi. Zakazu klienta
-z `stonekeep.change-policy.yaml` odpowiedź IOD nie znosi.
+z `stonekeep.change-policy.yaml` odpowiedź w panelu nie znosi. Plik ze starszego panelu, w którym odpowiadał IOD, też się
+otworzy, a polecenie powie, kto według niego odpowiedział.
 
 - `--typ sprawa` pakuje raport z usunięcia (`--raport`), ocenę sprawy (`--ocena`) i folder raportu. Wymaga `--osoba`:
   pliku z danymi osoby, po jednej wartości w wierszu. Plik zostaje na komputerze. Program odmawia, gdy do panelu trafiłby

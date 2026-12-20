@@ -478,6 +478,45 @@ describe('panel odpowiedzi', () => {
     expect(policy()).toBe(POLICY);
   });
 
+  it('a file from before: the IOD answered, and that is said; nothing else changes', async () => {
+    const r = await answer();
+    expect(r.out).toContain('Odpowiada: IOD');
+    expect(r.out).toContain('upewnij się, że to decyzja klienta');
+    expect(r.out).toContain('Opinii IOD nie ma w pliku');
+  });
+
+  it('a new file: the controller answers, the opinion of the IOD stands beside it and changes nothing', async () => {
+    const old = await answer();
+    const file = JSON.parse(sample('odpowiedzi')) as Record<string, unknown> & {
+      answers: { role: string }[];
+    };
+    for (const a of file.answers) a.role = 'administrator danych';
+    file['opinia'] = { role: 'IOD', ocena: 'odradzam', text: 'Odradzam Z2.', on: '2026-12-20' };
+    file['uzasadnienieMimoOpinii'] = 'Kurier musi zadzwonić.';
+    const r = await ask(JSON.stringify(file), sha(JSON.stringify(file)));
+    expect(r.code).toBe(old.code);
+    expect(r.out).toContain('Odpowiada: administrator danych');
+    expect(r.out).not.toContain('upewnij się');
+    expect(r.out).toContain('Opinia IOD z 2026-12-20: odradzam. Odradzam Z2.');
+    expect(r.out).toContain('Administrator danych zdecydował mimo opinii: Kurier musi zadzwonić.');
+    const items = (t: string) => t.split('\n').filter((l) => /^ {2}\[/.test(l));
+    expect(items(r.out)).toEqual(items(old.out));
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    ['a fourth word', { ocena: 'zakazuję' }, /Opinia IOD w pliku/],
+    ['no text', { text: ' ' }, /Opinia IOD w pliku/],
+    ['another role', { role: 'programista' }, /Opinia IOD w pliku/],
+    ['somebody in the text', { text: 'prosi jan.obcy@example.test' }, /dane osoby/],
+  ])('an opinion that cannot be read is refused: %s', async (_, more, why) => {
+    const file = JSON.parse(sample('odpowiedzi')) as Record<string, unknown>;
+    const good = { role: 'IOD', ocena: 'odradzam', text: 'Odradzam Z2.', on: '2026-12-20' };
+    file['opinia'] = { ...good, ...(more as object) };
+    const r = await ask(JSON.stringify(file), sha(JSON.stringify(file)), '--apply');
+    expect(policy()).toBe(POLICY);
+    expect([r.code, why.test(r.err)]).toEqual([2, true]);
+  });
+
   it('the IOD does not lift a ban of the client; without one everything allowed gives 0', async () => {
     const banned = await answer(allowAll);
     expect(banned.code).toBe(1);
@@ -495,11 +534,11 @@ describe('panel odpowiedzi', () => {
 
   it.each<[string, (a: Answers, first: Answer) => unknown, RegExp]>([
     ['another project', (a) => (a.project = 'ksiegarnia-fala'), /innego projektu/],
-    ['another change', (a) => (a.inReplyTo.sha256 = sha('x')), /inną wersję zmiany/],
+    ['another change', (a) => (a.inReplyTo.sha256 = sha('x')), /innej wersji zmiany/],
     ['another field than the item', (_, f) => (f.fieldId = 'users.email'), /spoza tej zmiany/],
     ['an answer given twice', (a, f) => a.answers.push(f), /dwa razy/],
     ['a decision without a reason', (_, f) => (f.reason = ' '), /uzasadnienia/],
-    ['another role', (_, f) => (f.role = 'developer'), /roli IOD/],
+    ['another role', (_, f) => (f.role = 'developer'), /nowszy Stonekeep/],
     ['an unknown decision', (_, f) => (f.decision = 'chyba tak'), /Nieznana decyzja/],
     ['an unknown setting', (_, f) => (f.policy = { category: 'x' }), /nieznane ustawienie/],
     [

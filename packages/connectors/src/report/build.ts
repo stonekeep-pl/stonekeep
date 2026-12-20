@@ -922,7 +922,7 @@ function toItem(
 function describe(r: ConnectorCoverage): string {
   switch (r.state) {
     case 'executed':
-      return 'System przyjął usunięcie lub zanonimizowanie danych.';
+      return 'System przyjął usunięcie lub wyczyszczenie danych.';
     case 'no_match':
       return 'Sprawdzono: nie ma tu danych tej osoby.';
     case 'planned':

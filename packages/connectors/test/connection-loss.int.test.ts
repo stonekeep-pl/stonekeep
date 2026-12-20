@@ -402,7 +402,7 @@ describe('advice after a partial failure', () => {
       expect(hints).toContain('mogła zaginąć już po zmianie u dostawcy');
       expect(hints).toContain('--saas-identity-env');
       expect(hints).toContain(
-        mode === 'delete' ? 'nie ma już w bazie' : 'już w bazie zanonimizowane',
+        mode === 'delete' ? 'nie ma już w bazie' : 'już w bazie wyczyszczone',
       );
     },
   );

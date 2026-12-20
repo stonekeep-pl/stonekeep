@@ -222,7 +222,7 @@ describe('Fakturownia', () => {
     expect(stateOf(out, 'client_card')).toMatchObject([{ state: 'retained', count: 1 }]);
     expect(stateOf(out, 'client_contact')).toMatchObject([{ state: 'executed', count: 1 }]);
     expect(out.note).toContain('faktur nie zmieniamy ani nie usuwamy');
-    expect(out.retained[0]?.reason).toContain('zatwierdza osoba odpowiedzialna');
+    expect(out.retained[0]?.reason).toContain('zatwierdza administrator danych');
   });
 
   it('a client without invoices: the card goes', async () => {

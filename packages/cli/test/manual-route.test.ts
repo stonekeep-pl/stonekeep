@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { addDays, dateInZone, parseRequestDecisions } from '@stonekeep/core';
+import { addDays, dateInZone, parseRequestDecisions, responseDeadline } from '@stonekeep/core';
 import { assessRequest, type AssessableReport } from '@stonekeep/connectors';
 import { main } from '../src/index.js';
 
@@ -184,5 +184,13 @@ describe('manual steps of a request', () => {
     const r = await status(...ASSIGN, '--due', addDays(today, 50));
     expect(r.code).toBe(4);
     expect(r.stderr).toContain('art. 12 ust. 3 RODO');
+  });
+
+  it('three months after the request are the end: a later day is refused, and nothing is written', async () => {
+    const last = responseDeadline(`${today}T12:00:00Z`, { extended: true }).deadline;
+    const late = await status(...ASSIGN, '--due', addDays(last, 1));
+    expect([late.code, late.stderr.includes(`czyli do ${last}`)]).toEqual([2, true]);
+    const within = await status(...ASSIGN, '--due', last);
+    expect(within.stderr).toContain(`najwyżej o dwa miesiące, czyli do ${last}`);
   });
 });

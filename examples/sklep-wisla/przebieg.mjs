@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Two clients of one agency, from a change of the schema to a closed request, with the real CLI:
-// the CI files of GitHub and GitLab, the decision of the IOD, the map and the notice, a questionnaire,
+// the CI files of GitHub and GitLab, the decision of the owner and the opinion of the IOD, the map and the notice, a questionnaire,
 // a request with a service that refuses, and the report. Everything runs on this computer and every
 // person is invented. Each sentence printed rests on a check: when the run does not do what the story
 // says, it stops with an error.
@@ -67,8 +67,14 @@ export function sprawdz(warunek, co) {
 // ---------------------------------------------------------------------------
 // People
 
-/** What the IOD of Sklep Wisła decides, and why. Typed into a panel, or into the file of the example. */
-export function decyzjeIod(entries) {
+/** What the IOD of Sklep Wisła advises. The owner decides: she is the controller, the IOD is not. */
+export const OPINIA_IOD = {
+  ocena: 'odradzam',
+  text: 'Odradzam numer PESEL i wysyłanie telefonu do usługi AI: nikt nie podał celu. Telefon dla kuriera nie budzi uwag.',
+};
+
+/** What the owner of Sklep Wisła decides, and why. Typed into a panel, or into the file of the example. */
+export function decyzjeWlascicielki(entries) {
   const nie = (reason) => ({ decision: 'niedopuszczone', reason });
   return entries.map((e) => {
     if (e.ai) return nie('Sklep nie zgodził się na wysyłanie danych klientów do usług AI.');
@@ -89,8 +95,8 @@ export function decyzjeIod(entries) {
   });
 }
 
-/** The IOD played by the example: writes the file that a panel would give out. */
-function odpowiedziIod({ klient, details, commit, folder }) {
+/** The owner played by the example: writes the file that a panel would give out. */
+function odpowiedziWlascicielki({ klient, details, commit, folder }) {
   const entries = json(details).entries.filter((e) => e.decision !== 'show');
   const now = new Date().toISOString();
   const file = {
@@ -101,27 +107,30 @@ function odpowiedziIod({ klient, details, commit, folder }) {
     project: klient.id,
     createdAt: now,
     inReplyTo: { type: 'wydanie', sha256: sha256(readFileSync(details)), commit },
-    answers: decyzjeIod(entries).map((d, i) => ({
+    opinia: { role: 'IOD', ...OPINIA_IOD, on: now.slice(0, 10) },
+    answers: decyzjeWlascicielki(entries).map((d, i) => ({
       entryId: entries[i].id,
       no: entries[i].no,
       fieldId: entries[i].fieldId,
       recipient: entries[i].recipient ?? null,
       ...d,
-      role: 'IOD',
+      role: 'administrator danych',
       decidedOn: now.slice(0, 10),
     })),
   };
   const text = `${JSON.stringify(file, null, 2)}\n`;
-  const plik = join(folder, 'odpowiedzi-iod.json');
+  const plik = join(folder, 'odpowiedzi.json');
   writeFileSync(plik, text);
   return { plik, sha256: sha256(text) };
 }
 
 export const LUDZIE = {
-  opis: 'Panelu agencji tu nie ma: decyzje IOD podaje sam przykład.',
-  /** A file for the panel is ready. Returns the answers of the IOD when there are any. */
+  opis: 'Panelu agencji tu nie ma: decyzje właścicielki i opinię IOD podaje sam przykład.',
+  /** A file for the panel is ready. Returns the answers of the owner when there are any. */
   wydanie: async (dane) =>
-    dane.klient.id === WISLA.id ? odpowiedziIod(dane) : undefined /* nobody has answered yet */,
+    dane.klient.id === WISLA.id
+      ? odpowiedziWlascicielki(dane)
+      : undefined /* nobody has answered yet */,
   /** The fingerprint of the key that signs the files of this client. */
   klucz: async () => undefined,
   ankieta: async () => undefined,
@@ -249,10 +258,25 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
   const potwierdzInformacje = async (wersja) => {
     const nowe = await powiazania(wersja);
     for (const id of nowe)
-      await stonekeep(wisla.repo, 0, 'przejrzystosc', 'potwierdz', id, '--kto', 'IOD');
+      await stonekeep(
+        wisla.repo,
+        0,
+        'przejrzystosc',
+        'potwierdz',
+        id,
+        '--kto',
+        'właścicielka sklepu',
+      );
     return nowe.length;
   };
-  const info = ['przejrzystosc', 'import', 'informacja.md', '--kto', 'IOD', '--wersja'];
+  const info = [
+    'przejrzystosc',
+    'import',
+    'informacja.md',
+    '--kto',
+    'właścicielka sklepu',
+    '--wersja',
+  ];
   await stonekeep(wisla.repo, 0, ...info, '1');
   sprawdz((await potwierdzInformacje('1')) > 0, 'informacja ma powiązania z polami');
   await stonekeep(wisla.repo, 0, 'przejrzystosc', 'rozbieznosci');
@@ -334,10 +358,10 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
     );
     krok('Księgarnia Fala, GitLab CI: pole jest w mapie, ale nikt o nim nie zdecydował', ci.code);
 
-    // --- 3. the IOD
-    czesc('3. Sprawdzenie trafia do IOD');
+    // --- 3. the IOD advises, the owner decides
+    czesc('3. IOD doradza, właścicielka sklepu decyduje');
     say(`   ${ludzie.opis}`);
-    /** The release report, the file for the panel, and the answers when the IOD gave them. */
+    /** The release report, the file for the panel, and the answers when the owner gave them. */
     const doIod = async (k) => {
       const folder = join(k.raporty, 'wydanie');
       const detale = join(k.raporty, 'wydanie-dla-programistow');
@@ -364,7 +388,7 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
       return { detale, odpowiedzi };
     };
     const czeka = await doIod(fala);
-    sprawdz(czeka.odpowiedzi === undefined, 'IOD księgarni jeszcze nie odpowiedział');
+    sprawdz(czeka.odpowiedzi === undefined, 'w księgarni nikt jeszcze nie odpowiedział');
     const { detale, odpowiedzi } = await doIod(wisla);
     const iod = ['panel', 'odpowiedzi', odpowiedzi.plik, '--technical', detale, '--sha256'];
     const obcy = await stonekeep(fala.repo, 2, ...iod, odpowiedzi.sha256, '--project', FALA.id);
@@ -379,10 +403,13 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
       decyzje.includes('orders.telefon_odbiorcy') && !decyzje.includes('users.pesel'),
       'do zasad trafiło tylko dopuszczone pole',
     );
-    sprawdz(tekst.includes('[niedopuszczone]'), 'IOD czegoś nie dopuścił');
+    sprawdz(tekst.includes('[niedopuszczone]'), 'właścicielka czegoś nie dopuściła');
+    // A panel from before that knows no opinion. The file of this example always has one.
+    if (json(odpowiedzi.plik).opinia)
+      sprawdz(/Opinia IOD z [\d-]+: odradzam/.test(tekst), 'opinia IOD stoi obok decyzji');
     krok('Sklep Wisła: telefon dopuszczony z celem i terminem; PESEL i usługa AI nie', 1);
 
-    // The developer does what the IOD decided: no PESEL, nothing to the AI service, no phone in the log.
+    // The developer does what the owner decided: no PESEL, nothing to the AI service, no phone in the log.
     cpSync(join(HERE, 'wydania/po-decyzji/src'), join(wisla.repo, 'src'), { recursive: true });
     const zamien = (plik, co, na) => {
       const f = join(wisla.repo, plik);
@@ -416,12 +443,20 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
     await stonekeep(
       wisla.repo,
       0,
-      ...['przejrzystosc', 'potwierdz', '--przeniesione', '--wersja', '2', '--kto', 'IOD'],
+      ...[
+        'przejrzystosc',
+        'potwierdz',
+        '--przeniesione',
+        '--wersja',
+        '2',
+        '--kto',
+        'właścicielka sklepu',
+      ],
     );
     sprawdz((await potwierdzInformacje('2')) > 0, 'nowe zdania czekały na człowieka');
     await stonekeep(wisla.repo, 0, 'przejrzystosc', 'rozbieznosci');
     krok('Nowa wersja informacji: zdania potwierdzone, kolejka rozbieżności pusta', 0);
-    wisla.wyslij('Decyzje IOD, informacja w wersji 2');
+    wisla.wyslij('Decyzje właścicielki, informacja w wersji 2');
     ci = github();
     sprawdz(ci.code === 0 && ci.steps.length === 3, `GitHub po decyzjach\n${ci.steps.at(-1).text}`);
     krok('Sklep Wisła, GitHub Actions: po decyzjach ta sama kontrola przechodzi', ci.code);
@@ -563,8 +598,8 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
       `Przejrzane pliki: ${pliki}, razem z historią obu repozytoriów. Niczego o drugim kliencie; baza księgarni bez zmian`,
     );
     const ostatnieCi = gitlab();
-    sprawdz(ostatnieCi.code === 1, 'zmiana księgarni nadal czeka na jej IOD');
-    krok('Decyzja IOD sklepu nie odblokowała zmiany w księgarni', ostatnieCi.code);
+    sprawdz(ostatnieCi.code === 1, 'zmiana księgarni nadal czeka na jej właściciela');
+    krok('Decyzja w sklepie nie odblokowała zmiany w księgarni', ostatnieCi.code);
   } finally {
     await baza.close();
   }

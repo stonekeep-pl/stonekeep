@@ -103,7 +103,7 @@ node examples/sklep-wisla/przebieg.mjs --reset --out wynik
 Jedno polecenie, około dwóch minut: Sklep Wisła (GitHub Actions) i Księgarnia Fala (GitLab CI), oba z klientem numer 1.
 
 1. Zmiana schematu przechodzi przez pliki CI obu klientów i zostaje zatrzymana.
-2. IOD sklepu odpowiada, a programista stosuje się do decyzji. IOD księgarni jeszcze nie odpowiedział, więc jej zmiana czeka.
+2. IOD sklepu doradza, właścicielka decyduje, a programista stosuje się do decyzji. W księgarni nikt jeszcze nie odpowiedział, więc jej zmiana czeka.
 3. Nowe pole trafia do mapy danych i do informacji dla osób, razem z okresem przechowywania.
 4. Ankieta od kontrahenta: odpowiedź bez dowodu jest odrzucona.
 5. Wniosek o usunięcie z odmową usługi i wznowieniem (opisany wyżej), potem podpisany raport.
@@ -113,7 +113,7 @@ Najpierw sprawdza wersje Node i gita, bash, zbudowane pakiety, port i wolne miej
 `--reset` usuwa tylko pliki, które utworzył przebieg. Twoje pliki zostają, także w podfolderach: program je wymienia.
 
 **Maszyny GitHuba i GitLaba nie biorą udziału.** Skrypty z plików CI działają w bashu tego komputera, a `npx` uruchamia
-zbudowane tu CLI. Decyzje IOD podaje sam przykład.
+zbudowane tu CLI. Decyzje właścicielki i opinię IOD podaje sam przykład.
 
 ## Czego przykład nie dowodzi
 

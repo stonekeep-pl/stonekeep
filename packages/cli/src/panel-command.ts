@@ -1,5 +1,5 @@
 /**
- * `stonekeep panel`: one file for the agency panel, and the answers of the IOD back from it. A person
+ * `stonekeep panel`: one file for the agency panel, and the answers of the controller back from it. A person
  * carries the files: nothing is sent, and the panel never writes into a repository. The reports go into
  * the file byte for byte, with the signature that `report sign` makes.
  */
@@ -54,7 +54,7 @@ Plik do panelu:
   stonekeep panel plik --typ wydanie --project <p> --folder <raport> --technical <szczegóły> -o <plik.json>
   stonekeep panel plik --typ ankieta --project <p> --folder <pakiet> -o <plik.json>
 
-Odpowiedzi IOD z panelu:
+Odpowiedzi administratora danych (klienta) z panelu, z opinią IOD, jeśli ją dał:
   stonekeep panel odpowiedzi <plik.json> --project <p> --sha256 <suma z panelu> --technical <szczegóły> [--apply]
 
 Opcje:
@@ -245,7 +245,10 @@ function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
     listed(files, 'manifest.json', ['raport-wydania.json']);
     if (object(details, DETAILS)['clientReport'] !== sha256(manifest))
       refuse('Szczegóły techniczne i raport pochodzą z dwóch różnych poleceń.');
-    return { files, says: [`Suma szczegółów, na które odpowiada IOD: ${sha256(details)}`] };
+    return {
+      files,
+      says: [`Suma szczegółów, których dotyczą odpowiedzi z panelu: ${sha256(details)}`],
+    };
   }
   const run = object(take('raport.json', need(flags, 'raport')), '--raport');
   const status = object(take('ocena.json', need(flags, 'ocena')), '--ocena');
@@ -274,7 +277,7 @@ function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
     files,
     says: [
       typeof plan === 'string'
-        ? `Kod planu: ${plan}. Panel zamknie wniosek tylko wtedy, gdy IOD zatwierdził ten kod.`
+        ? `Kod planu: ${plan}. Panel zamknie wniosek tylko wtedy, gdy zatwierdzono w nim ten kod.`
         : 'W raporcie nie ma kodu planu, więc panel nie zamknie wniosku.',
       status['decision'] === 'closable' && run['dryRun'] === false
         ? 'Według oceny usunięcie można zamknąć.'
@@ -441,6 +444,41 @@ function toPanel(flags: Flags, io: Io): number {
 const POLICY_KEYS = new Set(['purpose', 'owner', 'recipients', 'retention', 'noticeReview']);
 const DECISIONS = new Set<unknown>(['dopuszczone', 'niedopuszczone', 'nie ustalono']);
 
+/**
+ * Who answers: the controller, through a person it authorised. Files from before that say `IOD`; they are
+ * read and shown as what they say.
+ */
+const ROLES = ['administrator danych', 'IOD'] as const;
+const OPINIONS: readonly unknown[] = ['bez uwag', 'z uwagami', 'odradzam'];
+
+/** The opinion of the IOD about the whole file, as lines. It is shown and never changes an answer. */
+function opinionIn(bridge: Json): string[] {
+  const given = bridge['opinia'];
+  const despite = bridge['uzasadnienieMimoOpinii'];
+  if (despite !== undefined && typeof despite !== 'string')
+    refuse('Uzasadnienie mimo opinii IOD nie jest tekstem.');
+  if (given === undefined) return ['Opinii IOD nie ma w pliku.'];
+  const { role, ocena, text: said, on } = isObject(given) ? given : {};
+  const text = typeof said === 'string' ? said.trim() : undefined;
+  if (
+    role !== 'IOD' ||
+    !OPINIONS.includes(ocena) ||
+    text === undefined ||
+    (text === '' && ocena !== 'bez uwag') ||
+    typeof on !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(on)
+  )
+    return refuse(
+      'Opinia IOD w pliku jest niepełna albo ma postać, której ta wersja nie zna. Pobierz plik z panelu jeszcze raz albo użyj nowszego Stonekeep.',
+    );
+  return [
+    `Opinia IOD z ${on}: ${String(ocena)}${text === '' ? '' : `. ${text}`}`,
+    ...(typeof despite === 'string' && despite.trim() !== ''
+      ? [`Administrator danych zdecydował mimo opinii: ${despite.trim()}`]
+      : []),
+  ];
+}
+
 interface Entry {
   id: string;
   no: string;
@@ -505,12 +543,14 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
   const details = read(io, join(need(flags, 'technical'), DETAILS), DETAILS);
   const reply = bridge['inReplyTo'];
   if (!isObject(reply) || reply['sha256'] !== sha256(details))
-    refuse('IOD odpowiedział na inną wersję zmiany.');
+    refuse('Odpowiedzi dotyczą innej wersji zmiany.');
+  const opinion = opinionIn(bridge);
 
   const entries = object(details, DETAILS)['entries'] as Entry[];
   const open = new Map<unknown, Entry>(entries.map((x) => [x.id, x]));
   const fields: Record<string, FieldPolicy> = {};
   const lines: string[] = [];
+  const answeredBy = new Set<(typeof ROLES)[number]>();
   let stopped = 0;
   for (const a of answers) {
     const entry = isObject(a) ? open.get(a['entryId']) : undefined;
@@ -519,7 +559,12 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
     open.delete(entry.id);
     const { decision, reason, policy } = a;
     if (!DECISIONS.has(decision)) refuse('Nieznana decyzja w odpowiedziach z panelu.');
-    if (a['role'] !== 'IOD') refuse('Odpowiedź nie pochodzi od roli IOD.');
+    const role = ROLES.find((r) => r === a['role']);
+    if (role === undefined)
+      return refuse(
+        `Pozycja ${entry.no}: odpowiedź podaje rolę, której ta wersja nie zna. Może pochodzić z nowszego panelu: wtedy odczyta ją nowszy Stonekeep.`,
+      );
+    answeredBy.add(role);
     const why = typeof reason === 'string' ? reason.trim() : '';
     if (decision !== 'nie ustalono' && why === '')
       refuse(`Pozycja ${entry.no}: decyzja nie ma uzasadnienia.`);
@@ -531,7 +576,9 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
     }
     if (entry.decision === 'block') {
       stopped += 1;
-      lines.push('      Zatrzymuje ją zasada klienta. IOD jej nie znosi: wyjątek wpisuje klient.');
+      lines.push(
+        '      Zatrzymuje ją zasada klienta. Odpowiedź w panelu jej nie znosi: wyjątek wpisuje klient.',
+      );
     }
     if (policy === undefined) continue;
     if (entry.kind !== 'new-field' || !isObject(policy))
@@ -541,7 +588,7 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
     const ban = bannedRecipient(entry, policy, io);
     if (ban !== undefined)
       refuse(
-        `Pozycja ${entry.no}: odbiorcy „${printable(ban.recipient)}” zabrania zasada klienta „${ban.rule}” (${CHANGE_POLICY_FILENAME}). Odpowiedź IOD jej nie znosi. Niczego nie zapisano.`,
+        `Pozycja ${entry.no}: odbiorcy „${printable(ban.recipient)}” zabrania zasada klienta „${ban.rule}” (${CHANGE_POLICY_FILENAME}). Odpowiedź w panelu jej nie znosi. Niczego nie zapisano.`,
       );
     fields[entry.fieldId] = policy;
   }
@@ -574,14 +621,19 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
       : '';
   const day = typeof made === 'string' ? `, plik z ${printable(made).slice(0, 40)}` : '';
   io.stdout(
-    `Odpowiedzi IOD według pliku z panelu${day}:\n${signed}${lines.map((l) => `${printable(l)}\n`).join('')}` +
+    `Odpowiedzi według pliku z panelu${day}. Odpowiada: ${[...answeredBy].join(', ') || 'nikt'}\n` +
+      (answeredBy.has('IOD')
+        ? 'Według tego pliku odpowiedział IOD. O celach i odbiorcach decyduje administrator danych (klient), a IOD doradza (art. 38 i 39 RODO): upewnij się, że to decyzja klienta.\n'
+        : '') +
+      opinion.map((l) => `${printable(l)}\n`).join('') +
+      `${signed}${lines.map((l) => `${printable(l)}\n`).join('')}` +
       (names.length === 0
         ? 'Nie ma odpowiedzi do zapisania.\n'
         : flags.apply
           ? `Zapisano w ${policyName}: ${names.join(', ')}\n`
           : `Do zapisania w ${policyName}: ${names.join(', ')}. Niczego nie zapisano: dodaj --apply.\n`) +
       'Suma dowodzi, że pliku nie zmieniono. Nie dowodzi, kto go przygotował: plik z panelu nie ma podpisu.\n' +
-      'Jeśli IOD zmienił potem zdanie, ten plik o tym nie wie. Porównaj datę z panelem.\n',
+      'Jeśli ktoś zmienił potem zdanie, ten plik o tym nie wie. Porównaj datę z panelem.\n',
   );
   return stopped + unanswered.length > 0 ? 1 : 0;
 }

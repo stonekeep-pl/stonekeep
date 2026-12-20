@@ -28,22 +28,22 @@
       "status": "kept",
       "text": "Dane zostają zgodnie z decyzją.",
       "confirmation": {
-        "by": "IOD (przykład)",
+        "by": "właścicielka sklepu (przykład)",
         "on": "2026-12-01",
-        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie, do potwierdzenia przez IOD)"
+        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie, do potwierdzenia przez właścicielkę sklepu)"
       }
     },
     {
       "label": "lista wysyłkowa",
       "system": "baza sklepu",
       "status": "done",
-      "text": "System przyjął usunięcie lub zanonimizowanie danych."
+      "text": "System przyjął usunięcie lub wyczyszczenie danych."
     },
     {
       "label": "klienci",
       "system": "baza sklepu",
       "status": "done",
-      "text": "System przyjął usunięcie lub zanonimizowanie danych."
+      "text": "System przyjął usunięcie lub wyczyszczenie danych."
     },
     {
       "label": "faktury",
@@ -51,16 +51,16 @@
       "status": "kept",
       "text": "Dane zostają zgodnie z decyzją.",
       "confirmation": {
-        "by": "IOD (przykład)",
+        "by": "właścicielka sklepu (przykład)",
         "on": "2026-12-01",
-        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie, do potwierdzenia przez IOD)"
+        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie, do potwierdzenia przez właścicielkę sklepu)"
       }
     },
     {
       "label": "zapisane karty",
       "system": "PayU",
       "status": "done",
-      "text": "System przyjął usunięcie lub zanonimizowanie danych."
+      "text": "System przyjął usunięcie lub wyczyszczenie danych."
     },
     {
       "label": "Zapisane tokeny BLIK",
@@ -97,12 +97,12 @@
   "decisions": [
     {
       "what": "zamówienia (baza sklepu)",
-      "by": "IOD (przykład)",
+      "by": "właścicielka sklepu (przykład)",
       "on": "2026-12-01"
     },
     {
       "what": "faktury (baza sklepu)",
-      "by": "IOD (przykład)",
+      "by": "właścicielka sklepu (przykład)",
       "on": "2026-12-01"
     }
   ],

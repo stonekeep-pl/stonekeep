@@ -220,7 +220,7 @@ export const stripeCapabilities: PluginCapabilities = {
   ],
   limitsPl: [
     'Wszystkie testy działają na lokalnej atrapie Stripe, nie na prawdziwym Stripe.',
-    'Klient nie jest usuwany, tylko anonimizowany; Stripe może zachować historię i dane w fakturach.',
+    'Klient nie jest usuwany. Stonekeep czyści imię, e-mail, telefon, opis, adresy i metadane, a identyfikator klienta, historia i dane w fakturach mogą zostać w Stripe. To, co zostaje, nadal może być danymi osobowymi.',
     'Pola „nazwa osoby” (individual_name) i „nazwa firmy” (business_name) klienta nie są czyszczone.',
     'Płatności i obciążenia są tylko liczone. Płatności gości nie da się wyszukać po kliencie: trzeba je sprawdzić w panelu.',
     'Inni klienci z tym samym adresem e-mail są wymieniani, ale bez potwierdzenia człowieka nie są zmieniani.',

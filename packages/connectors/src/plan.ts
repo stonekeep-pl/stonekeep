@@ -34,7 +34,7 @@ const PART_PL: Readonly<Record<Part, string>> = {
   rows: 'liczba wierszy osoby albo same wiersze',
   accounts: 'wpisy tej osoby u dostawcy, konto dostawcy albo lista systemów',
   person: 'osoba albo jej identyfikatory',
-  mode: 'sposób wykonania (usunięcie lub anonimizacja, opcje)',
+  mode: 'sposób wykonania (usunięcie lub wyczyszczenie danych, opcje)',
 };
 
 export interface PlanAccount {

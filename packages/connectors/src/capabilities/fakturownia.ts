@@ -83,7 +83,7 @@ export const fakturowniaCapabilities: PluginCapabilities = {
           implemented: false,
           verified: 'none',
           notePl:
-            'Celowo nie: art. 112 ustawy o VAT każe przechowywać faktury do przedawnienia podatku. Podstawę i okres zatwierdza osoba odpowiedzialna.',
+            'Celowo nie: przepisy podatkowe każą przechowywać faktury (art. 112, 112a i 112aa ustawy o VAT), a okres zależy m.in. od tego, czy faktura jest w KSeF. Podstawę i okres zatwierdza osoba odpowiedzialna.',
         },
       },
     },

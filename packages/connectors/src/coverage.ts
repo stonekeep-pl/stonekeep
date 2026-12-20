@@ -225,7 +225,7 @@ export interface RetentionApproval {
   resource: string;
   /** Where the basis is documented, e.g. `ROPA: faktury` or a policy id. No personal data. */
   reference: string;
-  /** Role that approved it, e.g. `IOD`. Not a person's name. */
+  /** Role that approved it, e.g. `właściciel sklepu`: the controller decides, a DPO advises. Not a person's name. */
   approvedBy: string;
   /** ISO date (YYYY-MM-DD). */
   approvedOn: string;
@@ -243,7 +243,7 @@ export interface ManualConfirmation {
   resource: string;
   /** `id` of the report it belongs to. A confirmation never counts for another request. */
   report: string;
-  /** Role that confirms it, e.g. `IOD`. Not a person's name. */
+  /** Role that confirms it, e.g. `osoba techniczna`. Not a person's name. */
   confirmedBy: string;
   /** ISO date (YYYY-MM-DD), not before the day of the run. */
   confirmedOn: string;

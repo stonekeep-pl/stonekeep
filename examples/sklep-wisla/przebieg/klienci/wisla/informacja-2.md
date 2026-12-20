@@ -19,5 +19,5 @@ Przykład z danymi wymyślonymi.
 
 - Dane zamówienia: 3 lata (`orders.adres_dostawy`, `orders.kwota`).
 - Telefon odbiorcy paczki: 1 rok od dostawy (`orders.telefon_odbiorcy`).
-- Faktury: 5 lat, licząc od końca roku wystawienia (`invoices.numer`, `invoices.wystawiona`, `invoices.nabywca_nazwa`, `invoices.nabywca_adres`, `invoices.nabywca_nip`).
+- Faktury: do upływu terminu przedawnienia zobowiązania podatkowego, zwykle 5 lat od końca roku, w którym upłynął termin płatności podatku, przykład (`invoices.numer`, `invoices.wystawiona`, `invoices.nabywca_nazwa`, `invoices.nabywca_adres`, `invoices.nabywca_nip`).
 - Adres na liście wysyłkowej: 400 dni po ostatniej wysyłce (`newsletter.email`).

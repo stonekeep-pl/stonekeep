@@ -1267,7 +1267,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         'Identyfikatory zewnętrzne podaj przez zmienną środowiskową ' +
         '(--saas-identity-env <system>.<pole>=<ZMIENNA>, np. stripe.customerId=STRIPE_ID)';
       if (options.mode !== 'delete')
-        hints.push(`Identyfikatory tej osoby są już w bazie zanonimizowane. ${ids}.`);
+        hints.push(`Identyfikatory tej osoby są już w bazie wyczyszczone. ${ids}.`);
       else
         hints.push(
           'Identyfikatorów tej osoby nie ma już w bazie. ' +

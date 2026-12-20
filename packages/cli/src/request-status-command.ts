@@ -234,10 +234,17 @@ function newEntries(
       'CONFIG',
       `The day ${dueOn} has passed, so nobody can do it until then. Give --due (Termin minął: podaj nowy w --due.)`,
     );
-  if (dueOn > period.deadline)
+  if (dueOn > period.deadline) {
+    const max = responseDeadline(`${flags.received}T12:00:00Z`, { extended: true }).deadline;
+    if (dueOn > max)
+      throw new StonekeepError(
+        'CONFIG',
+        `Niczego nie zapisano. ${dueOn} to za późno: odpowiedź można przedłużyć najwyżej o dwa miesiące, czyli do ${max} (art. 12 ust. 3 RODO). Podaj w --due wcześniejszy dzień. (The law allows two more months at most.)`,
+      );
     io.stderr(
-      `uwaga: ${dueOn} to więcej niż miesiąc od wpływu wniosku (${period.deadline}). Osoba musi dostać wcześniej zawiadomienie o przedłużeniu z powodem (art. 12 ust. 3 RODO).\n`,
+      `uwaga: ${dueOn} to więcej niż miesiąc od wpływu wniosku (${period.deadline}). Przedłużenie jest możliwe tylko z uwagi na skomplikowany charakter żądania lub liczbę żądań, najwyżej o dwa miesiące, czyli do ${max}. Osoba musi dostać zawiadomienie z przyczyną w ciągu pierwszego miesiąca (art. 12 ust. 3 RODO).\n`,
     );
+  }
   const chosen = flags.step
     ? pick(steps, flags.step, '--step')
     : steps.filter((s) => s.state !== 'confirmed' && s.assignedTo === undefined);

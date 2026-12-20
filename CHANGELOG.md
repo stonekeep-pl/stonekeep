@@ -16,6 +16,12 @@
   data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the
   panel gets the list. The address of GetResponse in our own instruction no longer stops a file. A report that changed
   after the case report, or an assessment that does not follow from the report, is refused.
+- **Who decides:** the controller, so the client; the IOD advises. `stonekeep panel odpowiedzi` reads answers of the
+  role `administrator danych` and shows the opinion of the IOD beside them. The opinion changes no answer. Files of an
+  older panel, where the IOD answered, are still read, and the command says so. The examples tell it the same way.
+- **Legal texts checked against the sources of 20 December 2026:** invoices in KSeF have their own period (art. 112aa),
+  the example counts five years from the end of the year in which the tax was due, what stays in Stripe is no longer
+  called anonymised, and `request-status --due` refuses a day later than the three months of art. 12(3).
 - **`stonekeep init`** leads once through `scan`, `check`, `flows`, `pr` and `wydanie`, with commands that fit this
   project, and says which name the report will use and where it comes from. Its CI files name one version of Stonekeep,
   and judge every pull or merge request with `pr`. A file of an older version keeps working; `init` says what it lacks.

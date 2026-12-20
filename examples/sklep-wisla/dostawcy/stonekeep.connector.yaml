@@ -25,37 +25,37 @@ retentionApprovals:
   - connector: postgres
     resource: invoices
     reference: PRZYKLAD-faktury
-    approvedBy: IOD (przykład)
+    approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
   - connector: postgres
     resource: orders
     reference: PRZYKLAD-zamowienia
-    approvedBy: IOD (przykład)
+    approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
   - connector: fakturownia
     resource: invoice
     reference: PRZYKLAD-faktury
-    approvedBy: IOD (przykład)
+    approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
   - connector: fakturownia
     resource: client_card
     reference: PRZYKLAD-faktury
-    approvedBy: IOD (przykład)
+    approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
   - connector: fakturownia
     resource: invoice_not_linked
     reference: PRZYKLAD-karta-do-kazdej-faktury
-    approvedBy: IOD (przykład)
+    approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
   - connector: getresponse
     resource: inactive_contact
     reference: PRZYKLAD-60-dni
-    approvedBy: IOD (przykład)
+    approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
   - connector: payu
     resource: order
     reference: PRZYKLAD-platnosci
-    approvedBy: IOD (przykład)
+    approvedBy: właścicielka sklepu (przykład)
     approvedOn: 2026-12-01
 saas:
   - type: getresponse

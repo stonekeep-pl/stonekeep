@@ -20,7 +20,7 @@ export const auth0Capabilities: PluginCapabilities = {
           api: 'documented',
           implemented: true,
           verified: 'mock',
-          notePl: 'Usuwa profil bez cofnięcia. Anonimizacja też usuwa.',
+          notePl: 'Usuwa profil bez cofnięcia, także w trybie czyszczenia danych (anonymize).',
         },
         confirm: {
           api: 'unknown',

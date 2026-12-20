@@ -511,7 +511,7 @@ class FakturowniaConnector implements SaasConnector {
                 resource: 'invoice',
                 count: invoiceCount,
                 reason:
-                  'zostaje: art. 112 ustawy o VAT każe przechowywać faktury do przedawnienia podatku; okres zatwierdza osoba odpowiedzialna, np. księgowość z IOD',
+                  'zostaje: przepisy podatkowe każą przechowywać faktury (art. 112, 112a i 112aa ustawy o VAT); okres zatwierdza administrator danych, np. po konsultacji z księgowością',
               },
               {
                 resource: 'client_card',
