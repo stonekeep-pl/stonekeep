@@ -888,6 +888,30 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(await ids(p, 'zamowienia')).toEqual([20]);
     });
 
+    it('an order added behind the lock, because the shop checks no keys, is not taken by a cascade', async () => {
+      const p = await shop();
+      let late: Promise<unknown> = Promise.resolve();
+      const end = await go(p, '', '1', {
+        confirm: () => {
+          late = run(
+            p.admin,
+            "SET SESSION foreign_key_checks = 0; INSERT INTO zamowienia VALUES (12, 1, 'nowe')",
+          );
+          return [];
+        },
+      }).then(
+        () => 'done',
+        (e: unknown) => (e as { reason?: string }).reason ?? (e as Error).message,
+      );
+      await late;
+      // Added before the deletion: seven rows instead of six. Added after it: an order of nobody.
+      if (end !== 'done') {
+        expect(end).toMatch(/unplanned_change|ER_LOCK/);
+        expect(await ids(p, 'klienci')).toEqual([1, 2]);
+      }
+      expect(await ids(p, 'zamowienia')).toContain(12);
+    });
+
     it('a changed plan stops before the first change', async () => {
       const p = await shop();
       const dry = await look(p);
@@ -1037,8 +1061,30 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         `SET GLOBAL ${setting} = ${typeof old?.v === 'string' && !/^\d+$/.test(old.v) ? `'${old.v}'` : String(old?.v)}`,
       ];
       await run(server.admin, `SET GLOBAL ${setting} = ${value}`);
-      const r = await go(p);
+      let here: string | undefined;
+      class Asked extends MysqlConnector {
+        protected override async sameDay(
+          ...[client]: Parameters<MysqlConnector['countsChanges']>
+        ): Promise<void> {
+          const q = await client.query<{ v: string }>(`SELECT @@SESSION.${setting} AS v`);
+          here = q.rows[0]?.v;
+          return super.sameDay(client);
+        }
+      }
+      const r = await new Asked({
+        config: configOf(),
+        url: p.url,
+        pii: { ...pii, datamap: undefined },
+      }).delete('1', 'delete', { dryRun: false });
       for (const s of back.splice(0)) await run(server.admin, s);
+      // The result alone proves little: whether a setting bites can depend on the plan of a query.
+      expect(here).toMatch(
+        {
+          sql_select_limit: /^\d{19,}$/,
+          completion_type: /^(?:0|NO_CHAIN)$/,
+          sql_safe_updates: /^0$/,
+        }[setting] ?? /^1$/,
+      );
       expect(steps(r)).toEqual(['pozycje delete 3', 'zamowienia delete 2', 'klienci delete 1']);
       expect(await ids(p, 'klienci')).toEqual([2]);
     });

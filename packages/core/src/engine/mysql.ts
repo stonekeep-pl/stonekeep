@@ -195,6 +195,8 @@ export class MysqlConnector extends PostgresConnector {
         'completion_type = 0',
         'foreign_key_checks = 1',
         'unique_checks = 1',
+        // MySQL would refuse a deletion by key when it finds a full scan cheaper.
+        'sql_safe_updates = 0',
         'sql_select_limit = 18446744073709551615',
         'sql_big_selects = 1',
         `innodb_lock_wait_timeout = ${lockSeconds}`,

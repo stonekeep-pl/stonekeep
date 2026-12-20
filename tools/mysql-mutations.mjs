@@ -1,0 +1,32 @@
+/** [file in engine/, what stands there, what stands there instead, tests that have to fail (-t)] */
+export const MUTATIONS = [
+  ['mysql.ts', "r.rows.length === 1 && r.rows[0]?.same !== '1' ? 0 : r.rows.length", 'r.rows.length', 'which person'],
+  ['dialect.ts', '  if (fk.exact !== true) return loose;', '  return loose;', 'which rows'],
+  ['mysql-sql.ts', 'anyOf: (v, place) => `(${exactly(v)} IN $${place})`', 'anyOf: (v, place) => `(${v} IN $${place})`', 'a place without a link is searched'],
+  ['mysql-sql.ts', "values.length === 0 ? '(SELECT NULL FROM DUAL WHERE FALSE)'", "values.length === 0 ? '(NULL)'", 'without a server'],
+  ['row-plan.ts', 'if (fk.table === fk.refTable && !catalog.sql?.other) continue;', 'if (fk.table === fk.refTable) continue;', 'a tree'],
+  ['mysql.ts', "if (r.rows[0]?.fresh === '1') return Number(r.rows[0].n);", 'if (r.rows[0]) return Number(r.rows[0].n);', 'takes no old answer'],
+  ['mysql.ts', 'if (found === expected && !cascades.includes(null)) return [];', 'return [];', 'compared before COMMIT'],
+  ['mysql.ts', "no(table, 'no_transactions');", '{ /* off */ }', 'a table without transactions'],
+  ['mysql.ts', "no(table, 'trigger_writes');", '{ /* off */ }', 'a trigger that writes'],
+  ['mysql.ts', "no(table, 'no_row_key');", '{ /* off */ }', 'rows of a table without any key'],
+  ['mysql.ts', "no(table, 'versioned');", '{ /* off */ }', 'keeps its deleted rows'],
+  ['mysql.ts', "no(person, 'platform');", '{ /* off */ }', 'the database of'],
+  ['mysql.ts', "no(person, 'server_untested');", '{ /* off */ }', 'not exactly one of the tested'],
+  ['mysql.ts', "no(person, 'no_proof');", '{ /* off */ }', 'refused before the first change'],
+  ['mysql.ts', "        'sql_select_limit = 18446744073709551615',\n", '', 'sql_select_limit'],
+  ['mysql.ts', "        'sql_safe_updates = 0',\n", '', 'sql_safe_updates'],
+  ['mysql.ts', "        'foreign_key_checks = 1',\n", '', 'foreign_key_checks'],
+  ['mysql.ts', "        'completion_type = 0',\n", '', 'completion_type'],
+  ['mysql.ts', "        'autocommit = 1',\n", '', 'autocommit'],
+  ['mysql.ts', "if (this.lost && text !== 'ROLLBACK')", 'if (false as boolean)', 'gave up the transaction'],
+  ['mysql.ts', 'if (ROLLED_BACK.has((error as { errno?: number }).errno ?? 0)) throw error;', 'throw error;', 'lost'],
+  ['mysql.ts', "readOnly ? 'REPEATABLE READ' : 'READ COMMITTED'", "'REPEATABLE READ'", 'added while the run waited'],
+  ['mysql.ts', "${lock ? ' FOR UPDATE' : ''}", '', 'two sessions'],
+  ['mysql-sql.ts', "given: (column) => `(${column} IS NOT NULL AND CAST(${column} AS CHAR) <> '0')`", 'given: (column) => `${column} IS NOT NULL`', '0 in the column'],
+  ['mysql-sql.ts', 'inColumn: (value, column) => `CASE WHEN TRUE THEN ${value} ELSE ${column} END`', 'inColumn: (value) => value', 'a CHECK and a unique index'],
+  ['key-names.ts', '    (turned !== undefined &&', '    (false && turned !== undefined &&', 'a second person in id_klienta'],
+  ['mysql.ts', "['SELECT', 'TRIGGER'].every(", "['SELECT'].every(", 'no TRIGGER'],
+];
+if (process.argv[2] === 'count') console.log(MUTATIONS.length);
+if (process.argv[2] === 'filter') console.log(MUTATIONS[Number(process.argv[3])][3]);
