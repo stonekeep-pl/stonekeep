@@ -19,7 +19,7 @@ const temps: string[] = [];
 afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true })));
 
 /** Downloaded only by people who use the command that needs it. */
-const OPTIONAL = ['@anthropic-ai/sdk', '@faker-js/faker', 'better-sqlite3', 'pg'];
+const OPTIONAL = ['@anthropic-ai/sdk', '@faker-js/faker', 'better-sqlite3', 'mysql2', 'pg'];
 
 interface Manifest {
   dependencies?: Record<string, string>;
@@ -54,7 +54,7 @@ describe('what the first run downloads', () => {
 
   it('names the others as optional peers, so npm does not fetch them', () => {
     for (const [name, peers] of [
-      ['core', ['@faker-js/faker', 'better-sqlite3', 'pg']],
+      ['core', ['@faker-js/faker', 'better-sqlite3', 'mysql2', 'pg']],
       ['ai', ['@anthropic-ai/sdk']],
     ] as const) {
       const m = manifest(name);
@@ -175,7 +175,7 @@ describe('a package that is not installed', () => {
         throw notFound('pg', false);
       }),
     ).toBeUndefined();
-    for (const name of ['pg', '@faker-js/faker', 'better-sqlite3'] as const)
+    for (const name of ['pg', 'mysql2', '@faker-js/faker', 'better-sqlite3'] as const)
       expect(otherVersion(name), `${name} of this repository`).toBeUndefined();
     const text = howToAdd(
       new MissingPackageError(['pg', '@faker-js/faker'], { found: '@faker-js/faker 9.0.0' }),
@@ -290,6 +290,26 @@ process.on('exit', () => process.stderr.write('\\nLOADED ' + JSON.stringify(seen
     expect(r.stderr).not.toContain('tajny-klucz');
     expect(r.stderr).not.toMatch(/\bat .*\.js/);
   });
+
+  it.skipIf(!hooks)(
+    'asks for the driver of the database the config names, and only for that one',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'stonekeep-lean-'));
+      temps.push(dir);
+      writeFileSync(
+        join(dir, 'stonekeep.connector.yaml'),
+        'version: 1\nconnector: mysql\nsubject: { table: klienci, key: id }\n',
+      );
+      const env = { STONEKEEP_DATABASE_URL: 'mysql://u:p@127.0.0.1:1/sklep' };
+      const missing = start(['discover'], { cwd: dir, hidden: ['mysql2'], env });
+      expect(missing.code).toBe(2);
+      expect(missing.stderr).toContain('brakuje pakietów: mysql2, @faker-js/faker');
+      expect(missing.stderr).toContain('mysql2@3');
+      const other = start(['discover'], { cwd: dir, hidden: ['pg'], env });
+      expect(other.stderr).not.toContain('brakuje');
+      expect(other.stderr).toContain('ECONNREFUSED');
+    },
+  );
 
   it.skipIf(!hooks)('asks for the SDK before it says that it sends anything', () => {
     const r = start(['setup'], { hidden: OPTIONAL });

@@ -29,6 +29,9 @@ export function namesPerson(column: string, subjectTable: string): boolean {
 /** Words for somebody who did something or whom something concerns. Never enough to delete a row. */
 const SOMEBODY =
   /^(?:owner|wlasciciel|author|autor|creator|tworca|sender|nadawca|recipient|receiver|odbiorca|buyer|seller|kupujacy|nabywca|sprzedawca|actor|assignee|agent|employee|pracownik|lekarz|doctor|opiekun|contact|kontakt|guest|gosc|profile|profil|lead|reporter|requester|subject|worker|staff|manager|od|do|from|to)$/;
+/** The same people in the case Polish uses after "number of": `id_klienta`, `klienta_id`. */
+const WHOSE =
+  /^(?:klienta|klientki|uzytkownika|pacjenta|osoby|konta|czlonka|abonenta|subskrybenta|kursanta|ucznia|studenta|kupujacego|odbiorcy|nadawcy|pracownika|lekarza|goscia|autora)$/;
 const DID = /(?:^|_)(?:by|przez)(?:_id)?$/;
 
 /** `created_by`, `dodane_przez`. */
@@ -37,10 +40,17 @@ export const isDeed = (column: string): boolean => DID.test(normalizeName(column
 /** A column without a foreign key that may hold the key of a person: worth looking for hers. */
 export const namesSomebody = (column: string, subjectTable: string): boolean => {
   const name = bareName(column);
+  // `id_customer`, `id_klienta`: shops and older Polish programs put the word first.
+  const turned = /^id_(.+)$/.exec(normalizeName(column))?.[1];
   return (
     namesPerson(column, subjectTable) ||
     DID.test(normalizeName(column)) ||
-    (name !== normalizeName(column) && SOMEBODY.test(name))
+    (name !== normalizeName(column) && (SOMEBODY.test(name) || WHOSE.test(name))) ||
+    (turned !== undefined &&
+      (PERSON.test(turned) ||
+        SOMEBODY.test(turned) ||
+        WHOSE.test(turned) ||
+        namesTable(turned, subjectTable)))
   );
 };
 

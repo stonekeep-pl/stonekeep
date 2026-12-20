@@ -240,7 +240,21 @@ export type UnsupportedReason =
   /** A partitioned table of the plan has triggers or rules. */
   | 'partition_trigger'
   /** The server is older than the oldest version this was written for. */
-  | 'server_version';
+  | 'server_version'
+  /** MySQL and MariaDB: not exactly a version and system this was tested on. */
+  | 'server_untested'
+  /** MySQL and MariaDB: this login cannot prove what a run changes, or may not see everything. */
+  | 'no_proof'
+  /** MySQL and MariaDB: a table without transactions (MyISAM) would change. */
+  | 'no_transactions'
+  /** MySQL and MariaDB: a trigger writes somewhere else or calls a function that may. */
+  | 'trigger_writes'
+  /** MySQL and MariaDB: rows of a table without a key cannot be told apart. */
+  | 'no_row_key'
+  /** The database of WordPress or PrestaShop, which keep data outside of it too. */
+  | 'platform'
+  /** MariaDB: the table keeps its deleted rows (`WITH SYSTEM VERSIONING`). */
+  | 'versioned';
 export type ScopeCause =
   /** ON DELETE CASCADE into a table the plan does not name. Refused. */
   | 'cascade_outside_plan'

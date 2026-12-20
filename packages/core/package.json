@@ -67,6 +67,7 @@
   "peerDependencies": {
     "@faker-js/faker": "^10.6.0",
     "better-sqlite3": "^12.11.1",
+    "mysql2": "^3.27.0",
     "pg": "^8.23.1",
     "typescript": ">=5.0.0"
   },
@@ -75,6 +76,9 @@
       "optional": true
     },
     "better-sqlite3": {
+      "optional": true
+    },
+    "mysql2": {
       "optional": true
     },
     "pg": {
@@ -87,6 +91,7 @@
   "devDependencies": {
     "@faker-js/faker": "^10.6.0",
     "better-sqlite3": "^12.11.1",
+    "mysql2": "^3.27.0",
     "pg": "^8.23.1"
   },
   "keywords": [

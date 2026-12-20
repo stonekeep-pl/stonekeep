@@ -6,6 +6,7 @@ import { judgeTable } from '../scanner.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import { pointsAt, type Scope } from './graph.js';
 import { namesSomebody } from './key-names.js';
 import type { PiiContext } from './pii.js';
@@ -86,7 +87,7 @@ export async function idsElsewhere(
     .filter((c) => PROVIDER.test(normalizeName(c)) && !used.includes(JSON.stringify(c)));
   if (columns.length === 0) return [];
   const r = await client.query<Record<string, string>>(
-    `SELECT ${columns.map((c, i) => `(${q(c)} IS NOT NULL)::text AS c${i}`).join(', ')} FROM ${qt(catalog.schema, table)} WHERE ${q(key)} = $1`,
+    `SELECT ${columns.map((c, i) => `${sqlOf(catalog).yesNo(`${q(c)} IS NOT NULL`)} AS c${i}`).join(', ')} FROM ${qt(catalog.schema, table)} WHERE ${q(key)} = $1`,
     [subject],
   );
   return columns.filter((_, i) => r.rows[0]?.[`c${i}`] === 'true').sort();
@@ -113,7 +114,8 @@ export async function rowsSharedByValue(
     const info = catalog.tables.get(t)?.columns.find((x) => x.name === c);
     return info !== undefined && valueKind(info) === 'text';
   };
-  const loose = (c: string): string => `lower(btrim(${q(c)}::text))`;
+  const sql = sqlOf(catalog);
+  const loose = (c: string): string => `lower(${sql.trim(sql.text(q(c)))})`;
   const count = async (table: string, where: string): Promise<number> => {
     const r = await client.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM ${qt(schema, table)} WHERE ${where}`,
@@ -126,7 +128,7 @@ export async function rowsSharedByValue(
   if (isText(person.table, person.key)) {
     const rows = await count(
       person.table,
-      `${loose(person.key)} = lower(btrim($1)) AND ${q(person.key)} <> $1`,
+      `${loose(person.key)} = lower(${sql.trim('$1')}) AND ${q(person.key)} <> $1`,
     );
     if (rows > 0)
       similar.push({ table: person.table, cause: 'similar_key', rows, columns: [person.key] });

@@ -6,6 +6,7 @@
 import type pg from 'pg';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { joined, sqlOf, type Dialect, type Identity } from './dialect.js';
 import { isOwner, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { rowsOfOthers } from './others.js';
@@ -15,13 +16,6 @@ import { q, qt } from './sql.js';
 export type RowId = string;
 export type Rows = ReadonlySet<RowId>;
 
-interface Identity {
-  columns: string[];
-  types: string[];
-  /** False: the place of a row, which changes with every update. */
-  lasting: boolean;
-}
-
 /** Name for the id of a row in a subquery; no column of anybody is called like that. */
 export const ROW = '"stonekeep: row"';
 
@@ -30,9 +24,13 @@ export class RowIds {
   private constructor(
     readonly schema: string,
     private readonly identities: ReadonlyMap<string, Identity>,
+    private readonly sql: Dialect,
   ) {}
 
   static async read(client: pg.Client, catalog: Catalog): Promise<RowIds> {
+    const sql = sqlOf(catalog);
+    if (sql.other)
+      return new RowIds(catalog.schema, await sql.other.identities(client, catalog), sql);
     const types = await client.query<{ t: string; c: string; y: string }>(
       `SELECT t.relname AS t, a.attname AS c, format_type(a.atttypid, a.atttypmod) AS y
          FROM pg_attribute a JOIN pg_class t ON t.oid = a.attrelid JOIN pg_namespace n ON n.oid = t.relnamespace
@@ -59,7 +57,7 @@ export class RowIds {
           : { columns: ['tableoid', 'ctid'], types: ['oid', 'tid'], lasting: false },
       );
     }
-    return new RowIds(catalog.schema, identities);
+    return new RowIds(catalog.schema, identities, sql);
   }
 
   private of(table: string): Identity {
@@ -78,20 +76,12 @@ export class RowIds {
   /** The id of a row as an expression. */
   id(table: string, alias?: string): string {
     const at = alias === undefined ? '' : `${alias}.`;
-    return `json_build_array(${this.of(table)
-      .columns.map((c) => `${at}${c}::text`)
-      .join(', ')})::text`;
+    return this.sql.rowId(this.of(table), at);
   }
   /** Condition for exactly these rows; adds its values to `params`. */
   among(table: string, rows: Iterable<RowId>, params: unknown[]): string {
-    const { columns, types } = this.of(table);
     const values = [...rows].map((r) => JSON.parse(r) as string[]);
-    const first = params.length + 1;
-    types.forEach((_, i) => params.push(values.map((v) => v[i])));
-    const [type = 'text'] = types;
-    return columns.length === 1
-      ? `${columns[0] ?? ''} = ANY ($${first}::${type}[])`
-      : `(${columns.join(', ')}) IN (SELECT * FROM unnest(${types.map((t, i) => `$${first + i}::${t}[]`).join(', ')}))`;
+    return this.sql.among(this.of(table), values, params);
   }
   /** Ids of the rows a condition selects. `$1` is the key of the person. */
   async select(
@@ -215,7 +205,7 @@ export async function planRows(
     const r = await client.query<{ c: string; p: string }>(
       `SELECT ${ids.id(fk.table, 'c')} AS c, p.${ROW} AS p FROM ${qt(schema, fk.table)} c
          JOIN (SELECT ${wanted}, ${ids.id(fk.refTable)} AS ${ROW} FROM ${qt(schema, fk.refTable)} WHERE ${ownPredicate(fk.refTable)}) p
-           ON ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')}`,
+           ON ${joined(fk)}`,
       [subject],
     );
     links.push({ fk, pairs: r.rows.map((x) => [x.c, x.p]) });
@@ -347,7 +337,8 @@ export async function planRows(
       const left = [...rows].filter((r) => gone.has(r)).length;
       if (left > 0) dangling.push({ fk, rows: left });
     }
-    if (fk.table === fk.refTable) continue;
+    // PostgreSQL looks at keys when the statement is over, so rows of one table may go together.
+    if (fk.table === fk.refTable && !catalog.sql?.other) continue;
     if ((place.get(fk.table) ?? -1) < (place.get(fk.refTable) ?? -1)) continue;
     const loop = new Set(
       pairs.filter(([c, p]) => goes(fk.refTable, p) && goes(fk.table, c)).map(([c]) => c),

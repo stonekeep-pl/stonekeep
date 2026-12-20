@@ -2,6 +2,7 @@
 import { anonymizeExpression, looksAnonymized } from './anonymize.js';
 import type { Catalog, TableInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import type { Scope } from './graph.js';
 import type { PiiColumn } from './pii.js';
 import { goingRows, type Cut, type RowId, type RowPlan } from './row-plan.js';
@@ -42,6 +43,7 @@ const changesOf = (cuts: readonly Cut[]): Change[] =>
 
 /** One UPDATE for all links of one table, so that no row is touched twice. */
 function updateStep(
+  catalog: Catalog,
   plan: RowPlan,
   table: string,
   changes: readonly Change[],
@@ -72,7 +74,8 @@ function updateStep(
     const among = ids.among(table, c.rows, seen);
     if (c.value === null) return `(${among} AND ${q(c.column)} IS NOT NULL)`;
     seen.push(String(c.value));
-    return `(${among} AND ${q(c.column)}::text IS DISTINCT FROM $${seen.length})`;
+    const sql = sqlOf(catalog);
+    return `(${among} AND ${sql.differs(sql.text(q(c.column)), `$${seen.length}`)})`;
   });
   return {
     sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`,
@@ -123,7 +126,7 @@ export function buildStatements(input: {
     const anonymize = retain.anonymize.flatMap((name) => {
       const column = info(table).columns.find((c) => c.name === name);
       const rule = byTable.get(table)?.find((p) => p.column === name)?.rule ?? 'config';
-      const expression = column ? anonymizeExpression(column, rule) : undefined;
+      const expression = column ? anonymizeExpression(column, rule, catalog) : undefined;
       if (expression !== undefined) return [{ column: name, expression }];
       skipped.push({
         table,
@@ -150,6 +153,7 @@ export function buildStatements(input: {
       reason: retain.reason,
       rows: [...own],
       ...updateStep(
+        catalog,
         plan,
         table,
         changes.filter((c) => c.rows.size > 0),
@@ -175,7 +179,7 @@ export function buildStatements(input: {
         action: 'detach',
         columns: [...new Set(changes.map((c) => c.column))],
         rows: [...rows],
-        ...updateStep(plan, table, changes, rows, []),
+        ...updateStep(catalog, plan, table, changes, rows, []),
       });
     }
 
@@ -242,7 +246,7 @@ export function buildStatements(input: {
         continue;
       }
       const choice = choices.get(`${table.name}.${column.name}`);
-      const expression = expressionFor(column, p.rule, choice);
+      const expression = expressionFor(catalog, column, p.rule, choice);
       if (expression === undefined) {
         skipped.push({
           table: table.name,
@@ -254,7 +258,7 @@ export function buildStatements(input: {
       }
       changes.push(`${q(column.name)} = ${expression}`);
       columns.push(column.name);
-      checks.push(looksAnonymized(chosen(column, choice), q(column.name)));
+      checks.push(looksAnonymized(chosen(column, choice), q(column.name), catalog));
       draft.push({ column, rule: p.rule, question: unsure });
       if (p.question !== undefined)
         questions.push({ table: table.name, column: column.name, why: p.question });

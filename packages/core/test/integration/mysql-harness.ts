@@ -1,0 +1,221 @@
+/**
+ * Real MySQL and MariaDB servers for the integration tests, with synthetic data only:
+ *
+ *   STONEKEEP_TEST_MYSQL_URL    admin URL of MySQL 8.4.7
+ *   STONEKEEP_TEST_MARIADB_URL  admin URL of MariaDB 11.4.14
+ *
+ * There is no substitute for a server, so without these the tests are skipped by name, and
+ * `STONEKEEP_TEST_REQUIRE_MYSQL=1` makes that a failure. Each test gets a database and a login of its
+ * own, which has only the rights the documentation asks for. Both are dropped at the end.
+ *
+ * `STONEKEEP_TEST_ENGINE=mysql|mariadb` runs the suites written for PostgreSQL on one of these
+ * servers: `vitest run --config vitest.mysql.config.ts`.
+ */
+import mysql from 'mysql2/promise';
+import type { PgHarness } from './harness.js';
+
+export interface MysqlServer {
+  name: 'mysql' | 'mariadb';
+  admin: string;
+}
+export const SERVERS: readonly MysqlServer[] = (
+  [
+    ['mysql', process.env.STONEKEEP_TEST_MYSQL_URL],
+    ['mariadb', process.env.STONEKEEP_TEST_MARIADB_URL],
+  ] as const
+).flatMap(([name, admin]) => (admin ? [{ name, admin }] : []));
+
+if (process.env.STONEKEEP_TEST_REQUIRE_MYSQL === '1' && SERVERS.length < 2)
+  throw new Error('STONEKEEP_TEST_MYSQL_URL and STONEKEEP_TEST_MARIADB_URL are required');
+
+/** The same session settings as an ordinary shop, but with quotes as in the other suites. */
+const MODE = "SET SESSION sql_mode = 'ANSI_QUOTES,STRICT_TRANS_TABLES'";
+
+/** Sessions a failed test left open hold locks that the clean-up would wait for. */
+const sessions = new Set<mysql.Connection>();
+
+export async function open(url: string): Promise<mysql.Connection> {
+  const u = new URL(url);
+  const connection = await mysql.createConnection({
+    host: u.hostname,
+    port: Number(u.port),
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    ...(u.pathname.length > 1 ? { database: decodeURIComponent(u.pathname.slice(1)) } : {}),
+    multipleStatements: true,
+    charset: 'utf8mb4',
+    supportBigNumbers: true,
+    bigNumberStrings: false,
+    dateStrings: true,
+    allowPublicKeyRetrieval: true,
+  });
+  connection.on('error', () => undefined);
+  sessions.add(connection);
+  connection.once('end', () => sessions.delete(connection));
+  await connection.query(MODE);
+  return connection;
+}
+
+/** Several statements, or one with rows. `raw`: not the dialect of the other suites. */
+export async function run<T = Record<string, unknown>>(
+  url: string,
+  text: string,
+  params?: unknown[],
+): Promise<T[]> {
+  const connection = await open(url);
+  try {
+    const [rows] = await connection.query(text, params);
+    return (Array.isArray(rows) ? rows : []) as T[];
+  } finally {
+    await connection.end();
+  }
+}
+
+let counter = 0;
+/** What the documentation asks for, no more. */
+export const RIGHTS = 'SELECT, UPDATE, DELETE, TRIGGER';
+
+export interface Place {
+  /** The login of the engine. */
+  url: string;
+  /** The same database as an administrator. */
+  admin: string;
+  name: string;
+  user: string;
+}
+
+export interface MysqlHarness extends PgHarness {
+  place(options?: { collation?: string; rights?: string; process?: boolean }): Promise<Place>;
+}
+
+export function mysqlHarness(server: MysqlServer): MysqlHarness {
+  const made: Place[] = [];
+  const at = (name: string, user?: string): string => {
+    const u = new URL(server.admin);
+    u.pathname = `/${name}`;
+    if (user !== undefined) {
+      u.username = user;
+      u.password = 'proof';
+    }
+    return u.href;
+  };
+  const place: MysqlHarness['place'] = async ({
+    collation = 'utf8mb4_unicode_ci',
+    rights = RIGHTS,
+    process: sees = true,
+  } = {}) => {
+    const id = `${process.pid.toString(36)}_${Date.now().toString(36)}_${(counter += 1)}`;
+    const name = `sk_sklepy_${id}`;
+    const user = `sk_s_${id}`;
+    await run(
+      server.admin,
+      `CREATE DATABASE "${name}" CHARACTER SET utf8mb4 COLLATE ${collation};
+       CREATE USER '${user}'@'127.0.0.1' IDENTIFIED BY 'proof';
+       GRANT ${rights} ON "${name.replaceAll('_', '\\_')}".* TO '${user}'@'127.0.0.1';
+       ${sees ? `GRANT PROCESS ON *.* TO '${user}'@'127.0.0.1';` : ''}`,
+    );
+    const it = { url: at(name, user), admin: at(name), name, user };
+    made.push(it);
+    return it;
+  };
+  return {
+    backend: 'external',
+    place,
+    newDatabase: async () => {
+      const it = await place();
+      admins.set(it.url, it.admin);
+      return it.url;
+    },
+    async stop() {
+      for (const s of sessions) s.destroy();
+      sessions.clear();
+      for (const { name, user } of made.splice(0))
+        await run(
+          server.admin,
+          `DROP DATABASE IF EXISTS "${name}"; DROP USER IF EXISTS '${user}'@'127.0.0.1'`,
+        ).catch(() => undefined);
+    },
+  };
+}
+
+/** Tests of the other suites know one address; they create tables as an administrator. */
+const admins = new Map<string, string>();
+
+export const sqlHere = <T>(url: string, text: string, params?: unknown[]): Promise<T[]> =>
+  run<T>(admins.get(url) ?? url, translate(text).replace(/\$\d+/g, '?'), params);
+
+export async function dropTables(url: string): Promise<void> {
+  const at = admins.get(url) ?? url;
+  const tables = await run<{ t: string }>(
+    at,
+    'SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()',
+  );
+  if (tables.length > 0)
+    await run(
+      at,
+      `SET SESSION foreign_key_checks = 0; DROP TABLE ${tables.map((x) => `"${x.t}"`).join(', ')}`,
+    );
+}
+
+/** Parts of a list, without commas inside brackets or texts. */
+function parts(list: string): string[] {
+  const out: string[] = [''];
+  let depth = 0;
+  for (const token of list.match(/'(?:[^']|'')*'|[\s\S]/g) ?? []) {
+    if (token === '(') depth += 1;
+    if (token === ')') depth -= 1;
+    if (token === ',' && depth === 0) out.push('');
+    else out[out.length - 1] += token;
+  }
+  return out.map((p) => p.trim());
+}
+
+const TYPES: readonly [RegExp, string][] = [
+  [/\bbigserial\b/gi, 'bigint AUTO_INCREMENT'],
+  [/\bserial\b/gi, 'int AUTO_INCREMENT'],
+  [/\b(\w*int\w*)\s+GENERATED (?:ALWAYS|BY DEFAULT) AS IDENTITY/gi, '$1 AUTO_INCREMENT'],
+  [/\btimestamptz\b/gi, 'datetime'],
+  [/\btimestamp\b/gi, 'datetime'],
+  [/\bjsonb\b/gi, 'json'],
+  [/\buuid\b(?!\()/gi, 'char(36)'],
+  [/\binet\b/gi, 'varchar(45)'],
+  [/\bbytea\b/gi, 'blob'],
+];
+
+/**
+ * The simple DDL of the other suites for these servers. A key written behind a column is moved to
+ * the end of the table, because MySQL 8.4 reads `REFERENCES` there and ignores it without a word.
+ */
+export function translate(text: string): string {
+  return text
+    .replace(
+      /CREATE TABLE ([^\s(]+)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi,
+      (_, name, body) => {
+        const keys: string[] = [];
+        const columns = parts(String(body)).map((part) => {
+          if (/^(?:PRIMARY|UNIQUE|FOREIGN|CONSTRAINT|CHECK)\b/i.test(part)) return part;
+          let column = part;
+          for (const [from, to] of TYPES) column = column.replace(from, to);
+          // A key needs a length, and an index of utf8mb4 may be 3072 bytes long.
+          if (
+            /\b(?:REFERENCES|PRIMARY|UNIQUE|DEFAULT)\b/i.test(column) ||
+            /mail|_id\b/i.test(column)
+          )
+            column = column.replace(/\btext\b/i, 'varchar(190)');
+          const link =
+            /\s+REFERENCES\s+([^\s(]+)\s*(\([^)]*\))?((?:\s+ON (?:DELETE|UPDATE) (?:CASCADE|SET NULL|RESTRICT|NO ACTION))*)/i;
+          const found = link.exec(column);
+          if (found) {
+            const own = /^("[^"]+"|\S+)/.exec(column)?.[0] ?? '';
+            keys.push(
+              `FOREIGN KEY (${own}) REFERENCES ${found[1] ?? ''} ${found[2] ?? '(id)'}${found[3] ?? ''}`,
+            );
+            column = column.replace(link, '');
+          }
+          return column;
+        });
+        return `CREATE TABLE ${String(name)} (${[...columns, ...keys].join(', ')})`;
+      },
+    )
+    .replace(/('(?:[^']|'')*')::\w+/g, '$1');
+}

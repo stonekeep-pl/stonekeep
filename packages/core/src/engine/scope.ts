@@ -7,6 +7,7 @@ import type pg from 'pg';
 import { StonekeepError } from '../errors.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import type { Scope } from './graph.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { q, qList, qTuple, qt } from './sql.js';
@@ -122,7 +123,7 @@ interface ForeignKey {
   onDelete: string;
   onUpdate: string;
 }
-interface Relation {
+export interface Relation {
   schema: string;
   name: string;
   /** Row level security filters what this role sees. */
@@ -144,6 +145,8 @@ interface TriggerInfo {
   onUpdate: boolean;
   /** Digest of the definition and, for a trigger, of the function body. */
   definition: string;
+  /** MySQL: it may change more than the row it fires for. */
+  writes?: true;
 }
 
 export interface Surroundings {
@@ -655,12 +658,13 @@ export async function contentOf(
   table: string,
   rows: readonly RowId[],
   columns: readonly string[],
+  catalog: Catalog,
 ): Promise<ReadonlyMap<RowId, string>> {
   if (rows.length === 0 || columns.length === 0 || !ids.lasting(table)) return new Map();
   const params: unknown[] = [];
   const among = ids.among(table, rows, params);
   const r = await client.query<{ k: string; h: string }>(
-    `SELECT ${ids.id(table)} AS k, md5(ROW(${columns.map(q).join(', ')})::text) AS h FROM ${qt(ids.schema, table)} WHERE ${among}`,
+    `SELECT ${ids.id(table)} AS k, ${sqlOf(catalog).digest(columns)} AS h FROM ${qt(ids.schema, table)} WHERE ${among}`,
     params,
   );
   return new Map(r.rows.map((x) => [x.k, x.h]));

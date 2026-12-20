@@ -6,6 +6,7 @@
 import type pg from 'pg';
 import { anonymizeExpression } from './anonymize.js';
 import type { Catalog, ColumnInfo } from './catalog.js';
+import { sqlOf } from './dialect.js';
 import { q, qt } from './sql.js';
 
 /** How one column gets its new value. Columns that are not named keep the usual choice. */
@@ -22,7 +23,7 @@ export interface Draft {
   columns: readonly { column: ColumnInfo; rule: string; question: boolean }[];
 }
 
-interface Guard {
+export interface Guard {
   table: string;
   name: string;
   columns: string[];
@@ -62,12 +63,13 @@ const LIMITS = {
 
 /** `NULL` or a placeholder, whatever the column gets with this choice. */
 export function expressionFor(
+  catalog: Catalog,
   column: ColumnInfo,
   rule: string,
   choice: Choice | undefined,
 ): string | undefined {
   if (choice?.use === 'nothing') return undefined;
-  return anonymizeExpression(chosen(column, choice), rule);
+  return anonymizeExpression(chosen(column, choice), rule, catalog);
 }
 
 /** A nullable column that has to take a placeholder is treated like one that is NOT NULL. */
@@ -80,17 +82,19 @@ export async function settlePlaceholders(
   drafts: readonly Draft[],
 ): Promise<Choices> {
   const { schema } = catalog;
+  const { other, every } = sqlOf(catalog);
   const choices = new Map<string, Choice>();
   if (!drafts.some((d) => d.columns.length > 0)) return choices;
   const read = async <T>(text: string): Promise<T[]> =>
     (await client.query<{ j: string | T }>(text, [schema])).rows.map((r) =>
       typeof r.j === 'string' ? (JSON.parse(r.j) as T) : r.j,
     );
-  const guards = await read<Guard>(GUARDS);
+  const guards = other ? await other.guards(client, schema) : await read<Guard>(GUARDS);
   const types = new Map<string, { type: string; domain: boolean }>(
-    (await read<{ table: string; column: string; type: string; domain: boolean }>(TYPES)).map(
-      (t) => [`${t.table}.${t.column}`, t],
-    ),
+    (other
+      ? []
+      : await read<{ table: string; column: string; type: string; domain: boolean }>(TYPES)
+    ).map((t) => [`${t.table}.${t.column}`, t]),
   );
   /** `undefined`: the database could not answer. The transaction goes on. */
   const ask = async (
@@ -101,7 +105,7 @@ export async function settlePlaceholders(
     try {
       const r = await client.query<{ ok: unknown }>(text, [...params]);
       const ok = r.rows[0]?.ok;
-      return ok === true || ok === 't';
+      return ok === true || ok === 't' || ok === '1';
     } catch {
       await client.query('ROLLBACK TO SAVEPOINT stonekeep_probe');
       return undefined;
@@ -114,15 +118,16 @@ export async function settlePlaceholders(
     const key = (c: string): string => `${table}.${c}`;
     const from = qt(schema, table);
     const value = (c: Draft['columns'][number]): string | undefined => {
-      const expr = expressionFor(c.column, c.rule, choices.get(key(c.column.name)));
+      const expr = expressionFor(catalog, c.column, c.rule, choices.get(key(c.column.name)));
       const type = types.get(key(c.column.name))?.type;
+      if (expr !== undefined && other) return other.inColumn(expr, q(c.column.name));
       return expr === undefined || type === undefined ? expr : `(${expr})::${type}`;
     };
     /** The next choice for a column that was refused. False: there is none left. */
     const retreat = (c: Draft['columns'][number], why: string): boolean => {
       const now = choices.get(key(c.column.name));
       if (now?.use === 'nothing' || value(c) === undefined) return false;
-      const placeholder = anonymizeExpression({ ...c.column, nullable: false }, c.rule);
+      const placeholder = anonymizeExpression({ ...c.column, nullable: false }, c.rule, catalog);
       choices.set(
         key(c.column.name),
         now === undefined && c.column.nullable && placeholder !== undefined
@@ -155,12 +160,14 @@ export async function settlePlaceholders(
           const row = `SELECT ${select(all.map((c) => c.name))} FROM ${from} WHERE ${predicate}`;
           return (
             (await ask(
-              `SELECT coalesce(bool_and((${guard.check}) IS NOT FALSE), true) AS ok FROM (${row}) AS ${q(table)}`,
+              `SELECT coalesce(${every(`(${guard.check}) IS NOT FALSE`)}, true) AS ok FROM (${row}) AS ${q(table)}`,
               params,
             )) === false
           );
         }
         const keys = guard.columns;
+        if (other)
+          return (await ask(other.noClash(from, predicate, keys, select(keys)), params)) === false;
         const same = guard.nullsEqual ? 'IS NOT DISTINCT FROM' : '=';
         const filled = guard.nullsEqual
           ? 'true'

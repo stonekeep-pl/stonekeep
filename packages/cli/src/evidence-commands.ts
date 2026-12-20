@@ -22,6 +22,15 @@ export function hasLedger(connectorPath: string): boolean {
   }
 }
 
+/** The driver for the database of this connector config. One that cannot be read is judged later. */
+export function databaseDriver(connectorPath: string): 'pg' | 'mysql2' {
+  try {
+    return loadConnectorConfig(connectorPath).config.connector === 'postgres' ? 'pg' : 'mysql2';
+  } catch {
+    return 'pg';
+  }
+}
+
 /** Open the consent ledger configured in the connector YAML. */
 export async function openConfiguredLedger(
   connectorPath: string,

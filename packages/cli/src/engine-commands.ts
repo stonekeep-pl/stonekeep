@@ -49,7 +49,7 @@ import {
   type PlaceAnswer,
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
-import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
+import { databaseDriver, hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
 import { explainLeftRun, leftRuns, startJournal } from './run-journal.js';
 import type { Io } from './index.js';
@@ -1020,9 +1020,15 @@ export async function runEngineCommand(
     throw new StonekeepError('CONFIG', '--require-closable works only with `stonekeep delete`');
   }
   const connectorPath = resolve(io.cwd, flags.connector ?? CONNECTOR_CONFIG_FILENAME);
+  const driver = databaseDriver(connectorPath);
+  if (driver === 'mysql2' && (command === 'mask' || command === 'breach'))
+    throw new StonekeepError(
+      'CONFIG',
+      `\`stonekeep ${command}\` działa tylko z bazą PostgreSQL. Niczego nie odczytano ani nie zmieniono.`,
+    );
   const engine = await loadOptional(
     [
-      'pg',
+      driver,
       '@faker-js/faker',
       ...(command === 'delete' && hasLedger(connectorPath) ? (['better-sqlite3'] as const) : []),
     ],

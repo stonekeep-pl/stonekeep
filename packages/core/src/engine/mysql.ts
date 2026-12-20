@@ -1,0 +1,577 @@
+/**
+ * The engine on MySQL and MariaDB. Every decision about rows is made by the same code as for
+ * PostgreSQL; here is only what these servers do differently. The evidence is in
+ * `test/integration/mysql-*.int.test.ts`, which run on both servers.
+ */
+import { randomBytes } from 'node:crypto';
+import type { Connection, FieldPacket, QueryOptions, ResultSetHeader } from 'mysql2/promise';
+import type pg from 'pg';
+import { CommitUnknownError, StonekeepError } from '../errors.js';
+import { normalizeName } from '../normalize.js';
+import { loadOptional } from '../optional.js';
+import { getColumn, type Catalog, type TableInfo } from './catalog.js';
+import { ANSWER_MARGIN_MS } from './commit.js';
+import type { ConnectorConfig } from './config.js';
+import { valueKind } from './coltypes.js';
+import { exactly, type Dialect } from './dialect.js';
+import { introspectMysql, isMaria, mysql, readSurroundingsMysql } from './mysql-catalog.js';
+import { render } from './mysql-sql.js';
+import { PostgresConnector, type PostgresConnectorOptions, type Types } from './postgres.js';
+import { EngineStop, type Surroundings } from './scope.js';
+import { shopConfig, shopOf, type ShopConfig } from './shop-config.js';
+import { exportTypes, q, qt, sanitizeDbError } from './sql.js';
+import type { DeleteMode, ErasureCheck, ScopeFinding, UnsupportedReason } from './types.js';
+
+/**
+ * Exactly what the tests ran on. Anything else may be looked at and is refused for a change: an
+ * older server counts, locks or cascades in its own way, and a name in lower case is a different
+ * thing on Linux. Run the tests of this folder on another system before you add a line.
+ */
+export const TESTED_SERVERS = [
+  { server: 'MySQL', version: '8.4.7', system: 'Win64' },
+  { server: 'MariaDB', version: '11.4.14', system: 'Win64' },
+] as const;
+
+/** Errors by which the server says that COMMIT did not happen: deadlock and lost certification. */
+const ROLLED_BACK = new Set([1213, 3101]);
+/** After these the transaction, or a part of it, is gone, whatever the next statement would do. */
+const TRANSACTION_LOST = new Set([1205, 1213, 1317, 1969, 3024, 3101]);
+
+interface Answer {
+  rows: Record<string, unknown>[];
+  rowCount: number;
+}
+
+/**
+ * One connection that answers like the driver of PostgreSQL: text values, `$1`, `rowCount`. It also
+ * counts what its own statements changed, for the comparison before COMMIT.
+ */
+export class MysqlSession {
+  /** Rows really changed since the transaction began, without triggers and cascades. */
+  changed = 0;
+  maria = false;
+  private lost = false;
+
+  constructor(
+    private readonly connection: Connection,
+    private readonly timeoutMs: number,
+  ) {
+    // Without a listener a lost connection ends the process.
+    connection.on('error', () => (this.lost = true));
+  }
+
+  async query(
+    input: string | { text: string; values?: unknown[]; query_timeout?: number },
+    params: readonly unknown[] = [],
+  ): Promise<Answer> {
+    const { text, values = params } = typeof input === 'string' ? { text: input } : input;
+    // A server that gave up a transaction runs the next statement on its own and keeps it.
+    if (this.lost && text !== 'ROLLBACK')
+      throw new StonekeepError('DATABASE', 'The database gave up this transaction');
+    const options: QueryOptions = {
+      sql: render(text, values),
+      typeCast: (field) => field.string('utf8'),
+      timeout: this.timeoutMs + ANSWER_MARGIN_MS,
+    };
+    try {
+      const [result] = (await this.connection.query(options)) as [unknown, FieldPacket[]];
+      if (Array.isArray(result))
+        return { rows: result as Record<string, unknown>[], rowCount: result.length };
+      const { affectedRows, changedRows } = result as ResultSetHeader & { changedRows?: number };
+      this.changed += /^\s*UPDATE\b/i.test(text) ? (changedRows ?? 0) : affectedRows;
+      return { rows: [], rowCount: affectedRows };
+    } catch (error) {
+      const { errno, code, sqlState } = error as {
+        errno?: number;
+        code?: string;
+        sqlState?: string;
+      };
+      if (sqlState === undefined || TRANSACTION_LOST.has(errno ?? 0)) this.lost = true;
+      // The text of the server can hold values. The code and the number cannot.
+      throw Object.assign(new Error('database error'), {
+        errno,
+        // The driver knows the names of MySQL; MariaDB counts its own errors on from 1900.
+        code: this.maria && (errno ?? 0) >= 1900 ? `MARIADB_${errno}` : (code ?? 'unknown'),
+        ...(sqlState !== undefined ? { severity: 'ERROR' } : {}),
+      });
+    }
+  }
+
+  begin(): void {
+    this.changed = 0;
+  }
+}
+
+/** `Connection` options from a URL. Nothing else of the URL reaches the driver. */
+function address(url: string): {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  database: string;
+  ssl?: { rejectUnauthorized: true };
+  allowPublicKeyRetrieval?: true;
+} {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new StonekeepError('CONFIG', 'The database URL cannot be read');
+  }
+  if (u.protocol !== 'mysql:' && u.protocol !== 'mariadb:')
+    throw new StonekeepError('CONFIG', 'The database URL must start with mysql:// or mariadb://');
+  const database = decodeURIComponent(u.pathname.slice(1));
+  if (database === '')
+    throw new StonekeepError('CONFIG', 'The database URL must name the database: …/database');
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  return {
+    host,
+    port: Number(u.port || 3306),
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    database,
+    ...(/^(?:1|true|require|verify)/.test(u.searchParams.get('ssl') ?? '')
+      ? { ssl: { rejectUnauthorized: true as const } }
+      : {}),
+    // Nobody stands between this program and the same computer; elsewhere the driver refuses.
+    ...(/^(?:127\.0\.0\.1|localhost|::1)$/.test(host)
+      ? { allowPublicKeyRetrieval: true as const }
+      : {}),
+  };
+}
+
+const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
+
+const notProven = (): EngineStop =>
+  new EngineStop(
+    'changes_not_counted',
+    'The server did not say how many rows this transaction changed, so a change outside the plan ' +
+      'would go unnoticed. Nothing was changed. The login needs the PROCESS privilege.',
+  );
+
+export class MysqlConnector extends PostgresConnector {
+  protected override readonly sql: Dialect = mysql;
+  private maria = false;
+  private session: MysqlSession | undefined;
+
+  constructor(options: PostgresConnectorOptions) {
+    const { connection } = options.config;
+    super({
+      ...options,
+      config: {
+        ...options.config,
+        // `public` is the default for PostgreSQL. Here a schema is a database.
+        connection:
+          connection.schema === 'public'
+            ? { ...connection, schema: address(options.url).database }
+            : connection,
+      },
+    });
+  }
+
+  protected override async withClient<T>(
+    context: string,
+    _types: Types,
+    fn: (client: pg.Client) => Promise<T>,
+  ): Promise<T> {
+    const driver = await loadOptional(['mysql2'], () => import('mysql2/promise'));
+    const { statementTimeoutMs, lockTimeoutMs } = this.config.connection;
+    let connection: Connection | undefined;
+    try {
+      connection = await driver.createConnection({
+        ...address(this.url),
+        charset: 'utf8mb4',
+        connectTimeout: 10_000,
+        enableKeepAlive: true,
+      });
+      const session = new MysqlSession(connection, statementTimeoutMs);
+      const client = session as unknown as pg.Client;
+      this.maria = session.maria = await isMaria(client);
+      const lockSeconds = Math.max(1, Math.ceil(lockTimeoutMs / 1000));
+      // Any of these can be set for the whole server, and some of them change what a statement does.
+      for (const setting of [
+        "sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES,STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION'",
+        'autocommit = 1',
+        'completion_type = 0',
+        'foreign_key_checks = 1',
+        'unique_checks = 1',
+        'sql_safe_updates = 0',
+        'sql_select_limit = 18446744073709551615',
+        'sql_big_selects = 1',
+        `innodb_lock_wait_timeout = ${lockSeconds}`,
+        `lock_wait_timeout = ${lockSeconds}`,
+        this.maria
+          ? `max_statement_time = ${statementTimeoutMs / 1000}`
+          : `max_execution_time = ${statementTimeoutMs}`,
+        ...(this.maria ? ['check_constraint_checks = 1'] : []),
+      ])
+        await client.query(`SET SESSION ${setting}`);
+      this.session = session;
+      return await fn(client);
+    } catch (error) {
+      throw sanitizeDbError(error, context);
+    } finally {
+      // `end` waits for the answer to a statement that may never come.
+      await Promise.race([connection?.end().catch(() => undefined), wait(1000)]);
+      connection?.destroy();
+    }
+  }
+
+  protected override async transaction<T>(
+    client: pg.Client,
+    begin: string,
+    fn: () => Promise<T>,
+    unchanged: () => boolean = () => false,
+  ): Promise<T> {
+    const readOnly = begin.includes('READ ONLY');
+    await client.query(
+      `SET TRANSACTION ISOLATION LEVEL ${readOnly ? 'REPEATABLE READ' : 'READ COMMITTED'}`,
+    );
+    await client.query(
+      `START TRANSACTION ${readOnly ? 'WITH CONSISTENT SNAPSHOT, READ ONLY' : 'READ WRITE'}`,
+    );
+    this.session?.begin();
+    try {
+      const result = await fn();
+      if (readOnly || unchanged()) await client.query('ROLLBACK').catch(() => undefined);
+      else
+        await client.query('COMMIT').catch((error: unknown) => {
+          if (ROLLED_BACK.has((error as { errno?: number }).errno ?? 0)) throw error;
+          throw new CommitUnknownError('the deletion');
+        });
+      return result;
+    } catch (error) {
+      if (!(error instanceof CommitUnknownError))
+        await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    }
+  }
+
+  protected override serverMark(client: pg.Client): Promise<string | undefined> {
+    const { host, port, database } = address(this.url);
+    const { table, key } = this.config.subject;
+    return client
+      .query<Record<string, string>>(
+        `SELECT ${this.maria ? '@@server_uid' : '@@server_uuid'} AS id, @@hostname AS host, @@port AS port`,
+      )
+      .then(
+        ({ rows: [r] }) =>
+          r === undefined
+            ? undefined
+            : JSON.stringify([
+                ...[r.id, r.host, r.port, host, port, database],
+                ...[this.config.connection.schema, table, key],
+              ]),
+        () => undefined,
+      );
+  }
+  protected override planMark(client: pg.Client): Promise<string | undefined> {
+    return this.serverMark(client);
+  }
+
+  /** These servers do not remember what became of a transaction, so nobody can ask them later. */
+  protected override transactionId(): Promise<undefined> {
+    return Promise.resolve(undefined);
+  }
+  override async checkErasure(subject: string): Promise<ErasureCheck> {
+    return this.withClient('erasure check', exportTypes, async (client) => ({
+      server: await this.serverMark(client),
+      subjectFound: (await this.findSubject(client, subject, false)) > 0,
+      transaction: 'unknown' as const,
+    }));
+  }
+
+  protected override introspect(client: pg.Client): Promise<Catalog> {
+    return introspectMysql(client, this.config.connection.schema);
+  }
+  protected override surroundings(client: pg.Client): Promise<Surroundings> {
+    return readSurroundingsMysql(client, this.config.connection.schema);
+  }
+
+  /**
+   * `=` finds `WĄS@x` for `was@x` and 7 for `7 stones`. A row that is only similar is nobody, and two
+   * similar rows are too many: the conditions of the plan use the same `=`.
+   */
+  protected override async findSubject(
+    client: pg.Client,
+    subject: string,
+    lock: boolean,
+  ): Promise<number> {
+    const { table, key } = this.config.subject;
+    const r = await client.query<{ same: string }>(
+      `SELECT ${exactly(q(key))} = ${exactly('$1')} AS same FROM ${qt(this.config.connection.schema, table)}
+        WHERE ${q(key)} = $1 LIMIT 2${lock ? ' FOR UPDATE' : ''}`,
+      [subject],
+    );
+    return r.rows.length === 1 && r.rows[0]?.same !== '1' ? 0 : r.rows.length;
+  }
+
+  /** A connector config for this shop, made from the tables that are really there. */
+  shop(): Promise<ShopConfig | undefined> {
+    return this.withClient('shop config', exportTypes, async (client) =>
+      shopConfig(await this.introspect(client)),
+    );
+  }
+
+  override async canonicalKey(subject: string): Promise<string> {
+    const { table, key } = this.config.subject;
+    return this.withClient('subject key', exportTypes, async (client) => {
+      const info = (await this.introspect(client)).tables.get(table);
+      const type = info && getColumn(info, key)?.udtName;
+      if (type === 'uuid') return subject.trim().toLowerCase();
+      return /^int[248]$/.test(type ?? '') && /^\s*[+-]?\d+\s*$/.test(subject)
+        ? BigInt(subject.trim().replace(/^\+/, '')).toString()
+        : subject;
+    });
+  }
+
+  override async mentionsPerson(subject: string, text: string): Promise<boolean> {
+    const { table, key } = this.config.subject;
+    return this.withClient('reason check', exportTypes, async (client) => {
+      const info = (await this.introspect(client)).tables.get(table);
+      const columns = (info?.columns ?? []).filter((c) => valueKind(c) === 'text');
+      const r = await client.query<Record<string, string | null>>(
+        `SELECT ${[key, ...columns.map((c) => c.name)].map(q).join(', ')} FROM ${qt(this.config.connection.schema, table)} WHERE ${q(key)} = $1 LIMIT 1`,
+        [subject],
+      );
+      const words = (value: string): string[] =>
+        normalizeName(value)
+          .split('_')
+          .filter(
+            (w) => w.length >= 4 && !/^(?:true|false|null|aktywny|active|klient|user)$/.test(w),
+          );
+      const said = new Set(words(text));
+      return columns.some((c) => words(r.rows[0]?.[c.name] ?? '').some((w) => said.has(w)));
+    });
+  }
+
+  override async lookupSubject(
+    subject: string,
+    columns: readonly string[],
+  ): Promise<Record<string, string | null> | null> {
+    if (columns.length > 0 && !(await this.isThere(subject))) return null;
+    return super.lookupSubject(subject, columns);
+  }
+
+  override async export(
+    ...[subject, options]: Parameters<PostgresConnector['export']>
+  ): ReturnType<PostgresConnector['export']> {
+    if (!(await this.isThere(subject)))
+      throw new StonekeepError(
+        'CONFIG',
+        'Nobody has exactly this key. This database also finds keys that only look similar, so nothing was read.',
+      );
+    return super.export(subject, options);
+  }
+  private async isThere(subject: string): Promise<boolean> {
+    const n = await this.withClient('subject lookup', exportTypes, (client) =>
+      this.findSubject(client, subject, false),
+    );
+    if (n > 1)
+      throw new EngineStop(
+        'subject_not_unique',
+        'More than one person has this key, or one that this database calls equal. Nothing was read.',
+      );
+    return n === 1;
+  }
+
+  protected override async readRows(
+    client: pg.Client,
+    info: TableInfo,
+    from: string,
+    params: unknown[],
+  ): Promise<Record<string, unknown>[]> {
+    // `*` leaves out invisible columns, and bytes are no text.
+    const select = info.columns.map((c) =>
+      c.udtName === 'bytea' ? `CONCAT('\\x', LOWER(HEX(${q(c.name)}))) AS ${q(c.name)}` : q(c.name),
+    );
+    const { rows } = await client.query<Record<string, string | null>>(
+      `SELECT ${select.join(', ')} FROM ${from}`,
+      params,
+    );
+    return rows.map((r) =>
+      Object.fromEntries(
+        info.columns.map(({ name, udtName }) => [name, lossless(r[name] ?? null, udtName)]),
+      ),
+    );
+  }
+
+  protected override async sameDay(client: pg.Client): Promise<void> {
+    const r = await client.query<{ t: string }>('SELECT UNIX_TIMESTAMP() AS t');
+    if (Math.abs(Number(r.rows[0]?.t ?? 0) * 1000 - Date.now()) > 2 * 86_400_000)
+      throw new EngineStop(
+        'clock_differs',
+        'The clock of this computer and the clock of the database are more than two days apart. Nothing was changed. Set the right time first: dates decide what may be deleted.',
+      );
+  }
+
+  override assessBreach(): Promise<never> {
+    return Promise.reject(
+      new StonekeepError('CONFIG', '`breach` works only with PostgreSQL. Nothing was read.'),
+    );
+  }
+
+  // ------------------------------------------------------------- may it run?
+
+  protected override async gate(
+    client: pg.Client,
+    catalog: Catalog,
+    config: ConnectorConfig,
+    around: Surroundings,
+    changing: ReadonlySet<string>,
+    mode: DeleteMode,
+  ): Promise<ScopeFinding[]> {
+    const out = await super.gate(client, catalog, config, around, changing, mode);
+    const { schema } = catalog;
+    const no = (table: string, why: UnsupportedReason): void => {
+      out.push({ table, cause: 'not_supported', rows: null, why });
+    };
+    const person = config.subject.table;
+
+    const [server] = (
+      await client.query<{ v: string; os: string; about: string }>(
+        'SELECT VERSION() AS v, @@version_compile_os AS os, @@version_comment AS about',
+      )
+    ).rows;
+    const cluster = await client.query(
+      "SHOW VARIABLES WHERE Variable_name = 'wsrep_on' AND Value = 'ON'",
+    );
+    const known = TESTED_SERVERS.some(
+      (t) =>
+        server?.os === t.system &&
+        server.about.startsWith(t.server) &&
+        server.v === (t.server === 'MariaDB' ? `${t.version}-MariaDB` : t.version),
+    );
+    if (!known || (cluster.rowCount ?? 0) > 0) no(person, 'server_untested');
+    if (shopOf(catalog)) no(person, 'platform');
+    if (!(await this.seesEverything(client, schema, around))) no(person, 'no_proof');
+
+    const kinds = new Map(
+      (
+        await client.query<{ t: string; kind: string; engine: string | null }>(
+          'SELECT TABLE_NAME AS t, TABLE_TYPE AS kind, ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = $1',
+          [schema],
+        )
+      ).rows.map((r) => [r.t, r]),
+    );
+    const identities = await mysql.other?.identities(client, catalog);
+    for (const table of [...changing].sort()) {
+      const kind = kinds.get(table);
+      if (kind?.engine?.toLowerCase() !== 'innodb') no(table, 'no_transactions');
+      if (kind?.kind !== 'BASE TABLE') no(table, 'versioned');
+      if (identities?.get(table)?.types[0] === 'digest') no(table, 'no_row_key');
+    }
+    const writers = around.triggers.filter(
+      (t) => t.writes === true && changing.has(t.table) && (t.onDelete || t.onUpdate),
+    );
+    for (const table of new Set(writers.map((t) => t.table))) no(table, 'trigger_writes');
+    return out;
+  }
+
+  /**
+   * `information_schema` leaves out what a login has no right to, so a trigger, a table or a key from
+   * another database could be there unseen. PROCESS shows all foreign keys of the server.
+   */
+  private async seesEverything(
+    client: pg.Client,
+    schema: string,
+    around: Surroundings,
+  ): Promise<boolean> {
+    if (!/^[\w-]+$/.test(schema)) return false; // the list below writes other names in a code of its own
+    // MySQL answers the question about foreign keys without PROCESS, but not the one before COMMIT.
+    const counts = await client
+      .query('SELECT 1 FROM information_schema.INNODB_TRX LIMIT 1')
+      .catch(() => undefined);
+    if (!counts) return false;
+    const role = (await client.query<{ r: string | null }>('SELECT CURRENT_ROLE() AS r')).rows[0]
+      ?.r;
+    const using = !this.maria && role != null && role !== 'NONE' ? ` USING ${role}` : '';
+    const grants = await client.query<Record<string, string>>(
+      `SHOW GRANTS FOR CURRENT_USER()${using}`,
+    );
+    const rights = grants.rows.map((r) => Object.values(r)[0] ?? '');
+    if (!['SELECT', 'TRIGGER'].every((right) => grantsOn(rights, right, schema))) return false;
+    const name = `${schema.replaceAll('-', '@002d')}/`;
+    const keys = await client
+      .query<{ n: string }>(
+        `SELECT count(*) AS n FROM information_schema.${this.maria ? 'INNODB_SYS_FOREIGN' : 'INNODB_FOREIGN'}
+          WHERE LEFT(REF_NAME, $2) = $1 OR LEFT(REF_NAME, $4) = $3`,
+        [name, name.length, `${schema}/`, schema.length + 1],
+      )
+      .catch(() => undefined);
+    const seen = around.foreignKeys.filter((fk) => !fk.parent.includes('.')).length;
+    return Number(keys?.rows[0]?.n ?? -1) === seen;
+  }
+
+  // ----------------------------------------------------------- what changed?
+
+  protected override async countsChanges(client: pg.Client): Promise<void> {
+    await this.changedRows(client);
+  }
+
+  /**
+   * Every row that this transaction changed in any InnoDB table, by a statement, a trigger or a
+   * cascade, as the server counts it for its own rollback. The server keeps its answer for a while
+   * and gives it to everybody, so an answer counts only when it shows this very question.
+   */
+  private async changedRows(client: pg.Client): Promise<number> {
+    for (let i = 0; i < 40; i += 1) {
+      await wait(110 + Math.floor(Math.random() * 60));
+      const mark = randomBytes(12).toString('hex');
+      const r = await client.query<{ n: string; fresh: string }>(
+        `SELECT /* ${mark} */ trx_rows_modified AS n, trx_query LIKE '%${mark}%' AS fresh
+           FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID()`,
+      );
+      if (r.rows[0]?.fresh === '1') return Number(r.rows[0].n);
+    }
+    throw notProven();
+  }
+
+  protected override watch(client: pg.Client): ReturnType<PostgresConnector['watch']> {
+    return Promise.resolve(async ({ done, effects }) => {
+      const own = this.session?.changed ?? NaN;
+      const cascades = [...effects.values()];
+      const expected = own + cascades.reduce<number>((n, x) => n + (x ?? 0), 0);
+      const found = await this.changedRows(client);
+      if (found === expected && !cascades.includes(null)) return [];
+      const tables = [...done].filter(([, d]) => d.deleted + d.updated > 0).map(([t]) => t);
+      throw new EngineStop(
+        'unplanned_change',
+        `The deletion changed ${found} rows and the plan explains ${expected}, probably through a trigger or a cascade of: ${tables.join(', ')}. Everything was rolled back.`,
+        tables.map((table) => ({ table, cause: 'unplanned_change', rows: found - expected })),
+      );
+    });
+  }
+}
+
+/** Do these GRANT lines give a right to every table of a database? A line nobody understands: no. */
+export function grantsOn(lines: readonly string[], right: string, database: string): boolean {
+  if (lines.some((l) => !l.startsWith('GRANT '))) return false; // partial revokes
+  return lines.some((line) => {
+    const [, rights = '', scope = ''] =
+      /^GRANT (.+?) ON (\*|[`"](?:[^`"])+[`"])\.\* TO /.exec(line) ?? [];
+    const pattern = scope
+      .replace(/^[`"]|[`"]$/g, '')
+      .replace(/[.+?^${}()|[\]]/g, '\\$&')
+      .replace(/\\\\?([_%])|([_%])/g, (_, plain?: string, wild?: string) =>
+        wild === undefined ? (plain ?? '') : wild === '%' ? '.*' : '.',
+      );
+    return (
+      (scope === '*' || (scope !== '' && new RegExp(`^${pattern}$`, 'i').test(database))) &&
+      (rights === 'ALL PRIVILEGES' || rights.split(', ').includes(right))
+    );
+  });
+}
+
+/** The same values as a copy from PostgreSQL: numbers and JSON as such where nothing is lost. */
+function lossless(value: string | null, type: string): unknown {
+  if (value === null) return null;
+  if (type === 'bool') return /^[01]$/.test(value) ? value === '1' : Number(value);
+  if (/^(?:int[24]|float[48])$/.test(type)) return Number(value);
+  if (type !== 'json') return value;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}

@@ -269,6 +269,18 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   partition_trigger:
     'tabela podzielona na partycje ma wyzwalacze. Takiej bazy usuwanie jeszcze nie obsługuje, bo nie sprawdzono, czy widać wszystkie skutki',
   server_version: 'serwer PostgreSQL jest starszy niż wersja 13, dla której to napisano',
+  server_untested:
+    'na tej wersji serwera usuwania nie sprawdzono. Zmiany działają tylko na dokładnie sprawdzonych wersjach: MySQL 8.4.7 i MariaDB 11.4.14 w systemie Windows. Podgląd i kopia danych działają',
+  no_proof:
+    'to konto bazy nie pozwala sprawdzić, co naprawdę zmieniono, albo nie widzi całej bazy. Potrzebuje praw SELECT, UPDATE, DELETE i TRIGGER do tej bazy oraz PROCESS (GRANT PROCESS ON *.*)',
+  no_transactions:
+    'tabela nie ma transakcji (np. MyISAM), więc po błędzie nie dałoby się cofnąć zmian. Administrator może ją zmienić na InnoDB',
+  trigger_writes:
+    'wyzwalacz tej tabeli zapisuje w innym miejscu albo wywołuje funkcję, która może zapisywać. Nie da się z góry sprawdzić, co zmieni',
+  platform:
+    'to baza WordPressa lub PrestaShop. Te programy trzymają dane także w plikach, pamięci podręcznej i drugim magazynie zamówień, więc zapis wprost do bazy mógłby uszkodzić sklep. Usuń dane narzędziem sklepu, a potem porównaj wynik: stonekeep export --dry-run',
+  no_row_key: 'tabela nie ma klucza, więc nie da się wskazać dokładnie tych wierszy',
+  versioned: 'tabela zachowuje usunięte wiersze (WITH SYSTEM VERSIONING), więc dane by zostały',
 };
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';

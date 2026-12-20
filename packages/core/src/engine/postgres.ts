@@ -1,16 +1,18 @@
 import { createHmac } from 'node:crypto';
 import { resolve } from 'node:path';
-import pg from 'pg';
+import type pg from 'pg';
 import { dateInZone } from '../dsar/calendar.js';
 import { summarizeBreach, type BreachImpact, type BreachTableImpact } from '../breach.js';
 import { CommitUnknownError, StonekeepError } from '../errors.js';
 import { normalizeName } from '../normalize.js';
+import { loadOptional } from '../optional.js';
 import { ANSWER_MARGIN_MS, commit, tolerateConnectionLoss } from './commit.js';
 
 import { ROW_ALIAS, SUBJECT_ALIAS, subjectRowsSql } from './breach.js';
 import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './bundle.js';
-import { applyConfig, introspect, type Catalog } from './catalog.js';
+import { applyConfig, introspect, type Catalog, type TableInfo } from './catalog.js';
 import { emptyTable, type ConnectorConfig } from './config.js';
+import { sqlOf, type Dialect } from './dialect.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
@@ -46,6 +48,8 @@ import {
   subjectNotUnique,
   subjectSql,
   type Done,
+  type OwnEffects,
+  type Surroundings,
 } from './scope.js';
 import { isLink, resolvePiiColumns, stayingIn, type PiiColumn, type PiiContext } from './pii.js';
 import { settlePlaceholders, type Choices } from './settle.js';
@@ -72,7 +76,7 @@ import type {
   UncoveredTable,
 } from './types.js';
 
-type Types = typeof rawTypes | typeof exportTypes;
+export type Types = typeof rawTypes | typeof exportTypes;
 
 export interface PostgresConnectorOptions {
   config: ConnectorConfig;
@@ -161,10 +165,14 @@ function unrelatedButLinked(
     : `unrelatedTables.${table}: tabela wisi kluczem obcym ${key} pod wierszami tej osoby, więc nie można jej uznać za niezwiązaną. Usuń ten wpis: jej wiersze wejdą do planu jak wiersze tabeli ${fk.refTable}`;
 }
 
-/** Postgres implementation of the Stonekeep connector interface. */
+/**
+ * The engine, and how it talks to PostgreSQL. `MysqlConnector` replaces the protected methods and
+ * nothing else, so every decision about rows is made in one place.
+ */
 export class PostgresConnector implements Connector {
-  private readonly config: ConnectorConfig;
-  private readonly url: string;
+  protected readonly config: ConnectorConfig;
+  protected readonly url: string;
+  protected readonly sql: Dialect = sqlOf({});
   private readonly pii: PiiContext;
   private readonly log: EngineLogger;
 
@@ -180,7 +188,7 @@ export class PostgresConnector implements Connector {
    * An address alone is not enough (tunnels), and neither is the identifier: a copy restored from a
    * snapshot keeps it. Undefined when the server refuses to answer.
    */
-  private serverMark(client: pg.Client): Promise<string | undefined> {
+  protected serverMark(client: pg.Client): Promise<string | undefined> {
     return this.markOf(
       client,
       `(SELECT system_identifier FROM pg_control_system()),
@@ -192,7 +200,7 @@ export class PostgresConnector implements Connector {
    * For a plan, which lives for days and not for ever: a server that hides its identifier is told by
    * the moment it was started. After a restart the plan has to be made again.
    */
-  private async planMark(client: pg.Client): Promise<string | undefined> {
+  protected async planMark(client: pg.Client): Promise<string | undefined> {
     return (
       (await this.serverMark(client)) ??
       (await this.markOf(client, 'pg_postmaster_start_time(), current_database()'))
@@ -265,12 +273,13 @@ export class PostgresConnector implements Connector {
       .slice(0, 32);
   }
 
-  private async withClient<T>(
+  protected async withClient<T>(
     context: string,
     types: Types,
     fn: (client: pg.Client) => Promise<T>,
   ): Promise<T> {
-    const client = new pg.Client({
+    const { default: driver } = await loadOptional(['pg'], () => import('pg'));
+    const client = new driver.Client({
       connectionString: this.url,
       types,
       application_name: 'stonekeep',
@@ -288,7 +297,7 @@ export class PostgresConnector implements Connector {
   }
 
   /** Run `fn` in a transaction; roll back on any error. */
-  private async transaction<T>(
+  protected async transaction<T>(
     client: pg.Client,
     begin: string,
     fn: () => Promise<T>,
@@ -314,8 +323,79 @@ export class PostgresConnector implements Connector {
     }
   }
 
-  private async catalog(client: pg.Client): Promise<Catalog> {
-    const all = applyConfig(await introspect(client, this.config.connection.schema), this.config);
+  protected introspect(client: pg.Client): Promise<Catalog> {
+    return introspect(client, this.config.connection.schema);
+  }
+  protected surroundings(client: pg.Client): Promise<Surroundings> {
+    return readSurroundings(client, this.config.connection.schema);
+  }
+  /** How many rows have this key: 0, 1, or 2 for "more". With `lock` nobody else can change them. */
+  protected async findSubject(client: pg.Client, subject: string, lock: boolean): Promise<number> {
+    const { table, key } = this.config.subject;
+    const found = await client.query(subjectSql(this.config.connection.schema, table, key, lock), [
+      subject,
+    ]);
+    return found.rowCount ?? 0;
+  }
+  protected sameDay(client: pg.Client): Promise<void> {
+    return assertSameDay(client);
+  }
+  /** Why a deletion cannot run here, whatever the plan says. */
+  protected async gate(
+    client: pg.Client,
+    catalog: Catalog,
+    config: ConnectorConfig,
+    around: Surroundings,
+    changing: ReadonlySet<string>,
+    mode: DeleteMode,
+  ): Promise<ScopeFinding[]> {
+    return mode === 'delete' ? unsupported(client, catalog, config, around, changing) : [];
+  }
+  /** Asked before the first change: will the server tell what was changed? */
+  protected countsChanges(client: pg.Client): Promise<void> {
+    return assertChangesCounted(client);
+  }
+  /** Notes what was changed before, and gives the check that runs after the last change. */
+  protected async watch(
+    client: pg.Client,
+  ): Promise<
+    (
+      plan: { schema: string; done: ReadonlyMap<string, Done>; effects: OwnEffects },
+      accepts: (table: string) => boolean,
+    ) => Promise<ScopeFinding[]>
+  > {
+    const before = await readCounters(client);
+    return (plan, accepts) => assertOnlyPlanned(client, before, plan, accepts);
+  }
+  /** The number by which the server can say later whether this transaction was committed. */
+  protected async transactionId(client: pg.Client): Promise<string | undefined> {
+    return (await client.query<{ id: string }>('SELECT txid_current()::text AS id')).rows[0]?.id;
+  }
+  /** All rows of one table for a copy, with lossless values. */
+  protected async readRows(
+    client: pg.Client,
+    _table: TableInfo,
+    from: string,
+    params: unknown[],
+  ): Promise<Record<string, unknown>[]> {
+    const rows: Record<string, unknown>[] = [];
+    await client.query(
+      `DECLARE stonekeep_export NO SCROLL CURSOR FOR SELECT * FROM ${from}`,
+      params,
+    );
+    for (;;) {
+      const batch = await client.query<Record<string, unknown>>(
+        `FETCH ${EXPORT_FETCH} FROM stonekeep_export`,
+      );
+      rows.push(...batch.rows);
+      if (batch.rows.length < EXPORT_FETCH) break;
+    }
+    await client.query('CLOSE stonekeep_export');
+    return rows;
+  }
+
+  protected async catalog(client: pg.Client): Promise<Catalog> {
+    const all = applyConfig(await this.introspect(client), this.config);
     return withoutUnclearKeys(client, all, this.config);
   }
 
@@ -384,7 +464,7 @@ export class PostgresConnector implements Connector {
       for (const { column, value } of values) {
         const r = await client.query(
           `SELECT 1 FROM ${qt(this.config.connection.schema, table)}
-            WHERE lower(btrim(${q(column)}::text)) = lower(btrim($2)) AND ${q(key)} IS DISTINCT FROM $1 LIMIT 1`,
+            WHERE lower(${this.sql.trim(this.sql.text(q(column)))}) = lower(${this.sql.trim('$2')}) AND ${this.sql.differs(q(key), '$1')} LIMIT 1`,
           [subject, value],
         );
         if ((r.rowCount ?? 0) > 0) out.push(column);
@@ -696,19 +776,7 @@ export class PostgresConnector implements Connector {
               });
             } else {
               const order = info.primaryKey.length > 0 ? ` ORDER BY ${qList(info.primaryKey)}` : '';
-              const rows: Record<string, unknown>[] = [];
-              await client.query(
-                `DECLARE stonekeep_export NO SCROLL CURSOR FOR SELECT * FROM ${from}${order}`,
-                params,
-              );
-              for (;;) {
-                const batch = await client.query<Record<string, unknown>>(
-                  `FETCH ${EXPORT_FETCH} FROM stonekeep_export`,
-                );
-                rows.push(...batch.rows);
-                if (batch.rows.length < EXPORT_FETCH) break;
-              }
-              await client.query('CLOSE stonekeep_export');
+              const rows = await this.readRows(client, info, `${from}${order}`, params);
               out.push({ table: scope.table, columns: info.columns.map((c) => c.name), rows });
             }
             this.log({
@@ -874,7 +942,7 @@ export class PostgresConnector implements Connector {
   ): Promise<{ table: string; key: string; parent: string }[]> {
     if (Object.keys(config.unrelatedTables).length === 0) return [];
     return this.withClient('unrelated tables', rawTypes, async (client) => {
-      const all = applyConfig(await introspect(client, config.connection.schema), config);
+      const all = applyConfig(await this.introspect(client), config);
       const catalog = await withoutUnclearKeys(client, all, config);
       const reachable = buildScopes(catalog, config, { stopAtRetained: false });
       return Object.keys(config.unrelatedTables)
@@ -959,7 +1027,7 @@ export class PostgresConnector implements Connector {
       const begin = dryRun
         ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'
         : 'BEGIN ISOLATION LEVEL READ COMMITTED';
-      const { table: subjectTable, key: subjectKey } = this.config.subject;
+      const { table: subjectTable } = this.config.subject;
       const { schema } = this.config.connection;
       const sideEffects: ScopeFinding[] = [];
       let refusals: ScopeFinding[] = [];
@@ -981,18 +1049,16 @@ export class PostgresConnector implements Connector {
       let needed = false;
       const work = async (): Promise<StepReport[]> => {
         const out: StepReport[] = [];
-        const counters = dryRun ? undefined : await readCounters(client);
-        await assertSameDay(client);
+        const onlyPlanned = dryRun ? undefined : await this.watch(client);
+        await this.sameDay(client);
         const catalog = await this.catalog(client);
         let { config } = this;
         // A second operator waits here and then finds nobody.
-        const found = await client
-          .query(subjectSql(schema, subjectTable, subjectKey, !dryRun), [subject])
-          .catch((error: unknown) => {
-            throw isDatabaseError(error) ? sanitizeDbError(error, 'subject lock') : error;
-          });
-        if ((found.rowCount ?? 0) > 1) throw subjectNotUnique();
-        subjectFound = (found.rowCount ?? 0) > 0;
+        const found = await this.findSubject(client, subject, !dryRun).catch((error: unknown) => {
+          throw isDatabaseError(error) ? sanitizeDbError(error, 'subject lock') : error;
+        });
+        if (found > 1) throw subjectNotUnique();
+        subjectFound = found > 0;
         let plan = await this.plan(client, catalog, mode, subject, config);
         const earlier = await outgrownAnswers(client, catalog, config, plan.rows, subject);
         if (earlier.before.size > 0) {
@@ -1012,7 +1078,7 @@ export class PostgresConnector implements Connector {
             ...(reason !== undefined ? { reason } : {}),
           }));
 
-        const around = await readSurroundings(client, schema);
+        const around = await this.surroundings(client);
         const going = new Map([...rows.stay.keys()].map((t) => [t, goingRows(rows, t)]));
         // Her rows that stay, each group with the reason.
         for (const [table, list] of rows.stay) {
@@ -1121,16 +1187,16 @@ export class PostgresConnector implements Connector {
             rows: null,
             columns: [...fk.columns],
           });
-        if (mode === 'delete')
-          refusals.push(
-            ...(await unsupported(
-              client,
-              catalog,
-              config,
-              around,
-              new Set(steps.filter((s) => s.rows.length > 0).map((s) => s.table)),
-            )),
-          );
+        refusals.push(
+          ...(await this.gate(
+            client,
+            catalog,
+            config,
+            around,
+            new Set(steps.filter((s) => s.rows.length > 0).map((s) => s.table)),
+            mode,
+          )),
+        );
         // Nobody is asked about a database where the answers would change nothing.
         if (refusals.some((f) => f.cause === 'not_supported')) {
           decisions = [];
@@ -1286,7 +1352,7 @@ export class PostgresConnector implements Connector {
             throw retentionForbids(retentionFindings(retention));
           const differences = options.confirm?.(facts) ?? [];
           if (differences.length > 0) throw planChanged(differences);
-          await assertChangesCounted(client);
+          await this.countsChanges(client);
           for (const [table, own] of rows.own) {
             const kept = config.tables[table]?.retain
               ? [...own]
@@ -1304,7 +1370,7 @@ export class PostgresConnector implements Connector {
         }
         const before = new Map<string, ReadonlyMap<RowId, string>>();
         for (const [table, r] of records)
-          before.set(table, await contentOf(client, ids, table, r.rows, r.columns));
+          before.set(table, await contentOf(client, ids, table, r.rows, r.columns, catalog));
 
         for (const step of steps) {
           const planned = step.rows.length;
@@ -1353,28 +1419,21 @@ export class PostgresConnector implements Connector {
             dryRun,
           });
         }
-        if (counters) {
+        if (onlyPlanned) {
           const accepted = acceptedTriggerTables(config, day);
           sideEffects.push(
-            ...(await assertOnlyPlanned(
-              client,
-              counters,
-              { schema, done, effects: scope.effects },
-              (table) => accepted.has(table),
+            ...(await onlyPlanned({ schema, done, effects: scope.effects }, (table) =>
+              accepted.has(table),
             )),
           );
           for (const [table, r] of records) {
-            const now = await contentOf(client, ids, table, r.rows, r.columns);
+            const now = await contentOf(client, ids, table, r.rows, r.columns, catalog);
             const other = [...(before.get(table) ?? [])].filter(([k, h]) => now.get(k) !== h);
             if (other.length > 0) throw recordChanged(table, other.length);
           }
         }
         if (!dryRun && options.beforeCommit) {
-          const id =
-            server !== undefined
-              ? (await client.query<{ id: string }>('SELECT txid_current()::text AS id')).rows[0]
-                  ?.id
-              : undefined;
+          const id = server !== undefined ? await this.transactionId(client) : undefined;
           options.beforeCommit({
             subjectFound,
             complete: out.every((s) => (s.remaining ?? 0) === 0),

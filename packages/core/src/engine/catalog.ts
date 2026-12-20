@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { StonekeepError } from '../errors.js';
 import { configForeignKeys, type ConnectorConfig } from './config.js';
+import type { Dialect } from './dialect.js';
 import { keyName } from './key-names.js';
 import type { UnclearKey } from './kinds.js';
 
@@ -34,6 +35,11 @@ export interface ForeignKeyInfo {
   onDelete: string;
   onUpdate: string;
   source: 'database' | 'config';
+  /**
+   * Compare letter by letter. Set for keys of the config where the server would call similar texts
+   * equal; a key of the database links what the database itself says.
+   */
+  exact?: true;
 }
 
 export interface Catalog {
@@ -42,6 +48,8 @@ export interface Catalog {
   foreignKeys: ForeignKeyInfo[];
   /** Keys of the config that are not followed: the column holds numbers of several kinds of things. */
   unclear?: UnclearKey[];
+  /** Missing: PostgreSQL. */
+  sql?: Dialect;
 }
 
 interface ColumnRow {
@@ -226,6 +234,7 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
       onDelete: 'a',
       onUpdate: 'a',
       source: 'config' as const,
+      ...(raw.sql ? { exact: true as const } : {}),
     };
   });
 
@@ -272,5 +281,10 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     ...dbKeys,
     ...fromConfig.filter((fk) => !seen.has(`${fk.table}(${fk.columns.join(',')})->${fk.refTable}`)),
   ];
-  return { schema: raw.schema, tables, foreignKeys: merged };
+  return {
+    schema: raw.schema,
+    tables,
+    foreignKeys: merged,
+    ...(raw.sql ? { sql: raw.sql } : {}),
+  };
 }

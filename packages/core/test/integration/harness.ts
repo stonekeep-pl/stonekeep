@@ -134,6 +134,13 @@ async function pgliteHarness(): Promise<PgHarness> {
 }
 
 export async function startHarness(): Promise<PgHarness> {
+  const other = process.env.STONEKEEP_TEST_ENGINE;
+  if (other !== undefined) {
+    const { mysqlHarness, SERVERS } = await import('./mysql-harness.js');
+    const server = SERVERS.find((s) => s.name === other);
+    if (!server) throw new Error(`no server for STONEKEEP_TEST_ENGINE=${other}`);
+    return mysqlHarness(server);
+  }
   const external = process.env.STONEKEEP_TEST_DATABASE_URL;
   if (external) return serverDatabases(external, 'external', () => Promise.resolve());
   try {
@@ -157,6 +164,8 @@ export async function sql<T extends pg.QueryResultRow = Record<string, unknown>>
   text: string,
   params?: unknown[],
 ): Promise<T[]> {
+  if (/^(?:mysql|mariadb):/.test(url))
+    return (await import('./mysql-harness.js')).sqlHere<T>(url, text, params);
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
@@ -166,6 +175,12 @@ export async function sql<T extends pg.QueryResultRow = Record<string, unknown>>
   } finally {
     await client.end();
   }
+}
+
+/** The same database as if it were new. */
+export async function emptied(url: string): Promise<void> {
+  if (/^(?:mysql|mariadb):/.test(url)) await (await import('./mysql-harness.js')).dropTables(url);
+  else await sql(url, 'DROP SCHEMA public CASCADE; CREATE SCHEMA public');
 }
 
 let roles = 0;

@@ -6,6 +6,7 @@ import type pg from 'pg';
 import type { Catalog } from './catalog.js';
 import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf, type Dialect } from './dialect.js';
 import { herKeys, keysFor } from './her-keys.js';
 import { namesSomebody, personKeys } from './key-names.js';
 import { otherKinds } from './kinds.js';
@@ -30,12 +31,12 @@ export interface Places {
 }
 
 /** Compared the way people write them: letter case and spaces do not count, nor does `+48`. */
-const SAME = {
-  email: (x: string) => `lower(btrim(${x}))`,
-  phone: (x: string) => `right(regexp_replace(${x}, '\\D', '', 'g'), 9)`,
-  key: (x: string) => `btrim(${x})`,
-} as const;
-type Kind = keyof typeof SAME;
+const sameAs = (sql: Dialect) => ({
+  email: (x: string) => `lower(${sql.trim(x)})`,
+  phone: (x: string) => sql.phone(x),
+  key: (x: string) => sql.trim(x),
+});
+type Kind = keyof ReturnType<typeof sameAs>;
 
 export async function lookInPlaces(
   client: pg.Client,
@@ -49,6 +50,8 @@ export async function lookInPlaces(
   own: ReadonlyMap<string, ReadonlySet<RowId>> = new Map(),
 ): Promise<Places> {
   const { schema } = catalog;
+  const sql = sqlOf(catalog);
+  const SAME = sameAs(sql);
   const { table: person, key } = config.subject;
   const out: Places = { open: [], hers: [], notFound: [], judged: [] };
   const places = uncovered.filter((u) => u.reason === 'looks_linked' || u.reason === 'not_linked');
@@ -69,8 +72,8 @@ export async function lookInPlaces(
   for (const kind of ['email', 'phone'] as const)
     for (const column of of(person, kind)) {
       const r = await client.query<{ v: string | null; n: string }>(
-        `SELECT ${SAME[kind](`p.${q(column)}::text`)} AS v,
-                (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](`o.${q(column)}::text`)} = ${SAME[kind](`p.${q(column)}::text`)})::text AS n
+        `SELECT ${SAME[kind](sql.text(`p.${q(column)}`))} AS v,
+                ${sql.text(`(SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](sql.text(`o.${q(column)}`))} = ${SAME[kind](sql.text(`p.${q(column)}`))})`)} AS n
            FROM ${qt(schema, person)} p WHERE p.${q(key)} = $1`,
         [subject],
       );
@@ -131,7 +134,7 @@ export async function lookInPlaces(
     const found: { column: string; rows: RowId[] }[] = [];
     for (const { column, kind } of look) {
       const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${SAME[kind](`${q(column)}::text`)} = ANY ($1::text[])`,
+        `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${sql.anyOf(SAME[kind](sql.text(q(column))), 1)}`,
         [
           kind === 'key'
             ? keysFor(known, column).map((h) => h.value)

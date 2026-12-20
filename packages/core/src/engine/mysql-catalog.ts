@@ -1,0 +1,338 @@
+/**
+ * What MySQL and MariaDB say about their tables. `information_schema` hides everything this login has
+ * no right to, without a word, so `mysql-proof.ts` checks the rights first.
+ */
+import { createHash } from 'node:crypto';
+import type pg from 'pg';
+import type { Catalog, ForeignKeyInfo, TableInfo } from './catalog.js';
+import type { Dialect, Identity } from './dialect.js';
+import { mysqlFragments } from './mysql-sql.js';
+import type { Relation, Surroundings } from './scope.js';
+import type { Guard } from './settle.js';
+import { q } from './sql.js';
+
+const SYSTEM = `('information_schema', 'performance_schema', 'mysql', 'sys')`;
+
+/** The names the engine knows, which are those of PostgreSQL. */
+function typeName(column: { type: string; full: string; json: boolean }): string {
+  const { type } = column;
+  if (column.json) return 'json';
+  if (/^tinyint\(1\)/.test(column.full)) return 'bool';
+  if (/^(?:tiny|medium|long)?text$/.test(type)) return 'text';
+  if (/^(?:(?:tiny|medium|long)?blob|(?:var)?binary)$/.test(type)) return 'bytea';
+  return TYPES[type] ?? type;
+}
+const TYPES: Readonly<Record<string, string>> = {
+  char: 'bpchar',
+  tinyint: 'int2',
+  smallint: 'int2',
+  year: 'int2',
+  mediumint: 'int4',
+  int: 'int4',
+  bigint: 'int8',
+  decimal: 'numeric',
+  float: 'float4',
+  double: 'float8',
+  datetime: 'timestamp',
+  timestamp: 'timestamptz',
+  inet4: 'inet',
+  inet6: 'inet',
+};
+
+interface ColumnRow {
+  s: string;
+  t: string;
+  c: string;
+  type: string;
+  full: string;
+  nullable: string;
+  length: string | null;
+  extra: string;
+  expression: string | null;
+  rights: string;
+}
+
+const readColumns = async (client: pg.Client, where: string): Promise<ColumnRow[]> =>
+  (
+    await client.query<ColumnRow>(
+      `SELECT c.TABLE_SCHEMA AS s, c.TABLE_NAME AS t, c.COLUMN_NAME AS c, c.DATA_TYPE AS type, c.COLUMN_TYPE AS full,
+              c.IS_NULLABLE AS nullable, c.CHARACTER_MAXIMUM_LENGTH AS length, c.EXTRA AS extra,
+              c.GENERATION_EXPRESSION AS expression, c.PRIVILEGES AS rights
+         FROM information_schema.COLUMNS c
+         JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+        WHERE t.TABLE_TYPE IN ('BASE TABLE', 'SYSTEM VERSIONED') AND ${where}
+        ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION`,
+    )
+  ).rows;
+
+/** MariaDB keeps JSON in a text column with a CHECK. */
+const jsonColumns = (checks: readonly { t: string; clause: string }[]): ReadonlySet<string> =>
+  new Set(
+    checks.flatMap(({ t, clause }) => {
+      const c = /^\(?json_valid\([`"]([^`"]+)[`"]\)\)?$/i.exec(clause)?.[1];
+      return c === undefined ? [] : [JSON.stringify([t, c])];
+    }),
+  );
+
+const readChecks = async (
+  client: pg.Client,
+  schema: string,
+): Promise<{ t: string; name: string; clause: string }[]> =>
+  (
+    await client.query<{ t: string; name: string; clause: string }>(
+      (await isMaria(client))
+        ? `SELECT TABLE_NAME AS t, CONSTRAINT_NAME AS name, CHECK_CLAUSE AS clause
+             FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = $1`
+        : `SELECT k.TABLE_NAME AS t, c.CONSTRAINT_NAME AS name, c.CHECK_CLAUSE AS clause
+         FROM information_schema.CHECK_CONSTRAINTS c
+         JOIN information_schema.TABLE_CONSTRAINTS k
+           ON k.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND k.CONSTRAINT_TYPE = 'CHECK'
+        WHERE c.CONSTRAINT_SCHEMA = $1`,
+      [schema],
+    )
+  ).rows.map((r) => ({
+    ...r,
+    // MySQL escapes the whole text once more, and this session has no escapes in texts.
+    clause: /\\'/.test(r.clause)
+      ? r.clause.replace(/\\([\s\S])/g, '$1').replaceAll("\\'", "''")
+      : r.clause,
+  }));
+
+export const isMaria = async (client: pg.Client): Promise<boolean> =>
+  /mariadb/i.test((await client.query<{ v: string }>('SELECT VERSION() AS v')).rows[0]?.v ?? '');
+
+interface Key {
+  name: string;
+  s: string;
+  t: string;
+  columns: string[];
+  rs: string;
+  rt: string;
+  refColumns: string[];
+  onDelete: string;
+  onUpdate: string;
+}
+
+const CODES: Readonly<Record<string, string>> = {
+  CASCADE: 'c',
+  'SET NULL': 'n',
+  'SET DEFAULT': 'd',
+  RESTRICT: 'r',
+  'NO ACTION': 'a',
+};
+
+async function readKeys(client: pg.Client, where: string): Promise<Key[]> {
+  const r = await client.query<
+    Record<'name' | 's' | 't' | 'c' | 'rs' | 'rt' | 'rc' | 'd' | 'u', string>
+  >(
+    `SELECT k.CONSTRAINT_NAME AS name, k.TABLE_SCHEMA AS s, k.TABLE_NAME AS t, k.COLUMN_NAME AS c,
+            k.REFERENCED_TABLE_SCHEMA AS rs, k.REFERENCED_TABLE_NAME AS rt, k.REFERENCED_COLUMN_NAME AS rc,
+            r.DELETE_RULE AS d, r.UPDATE_RULE AS u
+       FROM information_schema.KEY_COLUMN_USAGE k
+       JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+         ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME
+      WHERE k.REFERENCED_TABLE_NAME IS NOT NULL AND ${where}
+      ORDER BY k.TABLE_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
+  );
+  const keys = new Map<string, Key>();
+  for (const { name, s, t, c, rs, rt, rc, d, u } of r.rows) {
+    const id = JSON.stringify([s, t, name]);
+    const key = keys.get(id) ?? {
+      ...{ name, s, t, rs, rt, columns: [], refColumns: [] },
+      onDelete: CODES[d] ?? 'a',
+      onUpdate: CODES[u] ?? 'a',
+    };
+    key.columns.push(c);
+    key.refColumns.push(rc);
+    keys.set(id, key);
+  }
+  return [...keys.values()];
+}
+
+/** Columns that name one row: the primary key, else a unique index without prefixes and NULLs. */
+async function readIdentities(
+  client: pg.Client,
+  catalog: Catalog,
+): Promise<ReadonlyMap<string, Identity>> {
+  const r = await client.query<{ t: string; i: string; c: string | null; part: string | null }>(
+    `SELECT TABLE_NAME AS t, INDEX_NAME AS i, COLUMN_NAME AS c, SUB_PART AS part
+       FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = $1 AND NON_UNIQUE = 0
+      ORDER BY TABLE_NAME, INDEX_NAME = 'PRIMARY' DESC, INDEX_NAME, SEQ_IN_INDEX`,
+    [catalog.schema],
+  );
+  const out = new Map<string, Identity>();
+  for (const [name, table] of catalog.tables) {
+    const typeOf = (c: string): string => {
+      const type = table.columns.find((x) => x.name === c)?.udtName ?? '';
+      if (/^(?:int[248]|numeric|bool)$/.test(type)) return 'digits';
+      if (type === 'bytea') return 'bytes';
+      // The text of these is not the value itself.
+      return /^(?:float[48]|bit|json)$|geo|point|polygon|line/.test(type) ? 'unsafe' : 'text';
+    };
+    const indexes = [...new Set(r.rows.filter((x) => x.t === name).map((x) => x.i))];
+    const usable = indexes.find((i) =>
+      r.rows
+        .filter((x) => x.t === name && x.i === i)
+        .every(
+          ({ c, part }) =>
+            c !== null &&
+            part === null &&
+            typeOf(c) !== 'unsafe' &&
+            table.columns.find((x) => x.name === c)?.nullable === false,
+        ),
+    );
+    const columns = r.rows.flatMap((x) =>
+      x.t === name && x.i === usable && x.c !== null ? [x.c] : [],
+    );
+    out.set(
+      name,
+      usable === undefined
+        ? { columns: table.columns.map((c) => q(c.name)), types: ['digest'], lasting: false }
+        : { columns: columns.map(q), types: columns.map(typeOf), lasting: usable === 'PRIMARY' },
+    );
+  }
+  return out;
+}
+
+async function readGuards(client: pg.Client, schema: string): Promise<Guard[]> {
+  const unique = await client.query<{ t: string; i: string; c: string | null }>(
+    `SELECT TABLE_NAME AS t, INDEX_NAME AS i, COLUMN_NAME AS c FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA = $1 AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY'
+      ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`,
+    [schema],
+  );
+  const guards = new Map<string, Guard>();
+  for (const { t, i, c } of unique.rows) {
+    const id = JSON.stringify([t, i]);
+    const guard = guards.get(id) ?? { table: t, name: i, columns: [] };
+    if (c !== null) guard.columns.push(c);
+    guards.set(id, guard);
+  }
+  return [
+    ...(await readChecks(client, schema)).map(({ t, name, clause }) => ({
+      table: t,
+      name,
+      columns: [...clause.matchAll(/[`"]([^`"]+)[`"]/g)].map((m) => m[1] ?? ''),
+      check: clause,
+    })),
+    ...guards.values(),
+  ];
+}
+
+export const mysql: Dialect = {
+  ...mysqlFragments,
+  other: { ...mysqlFragments.other, identities: readIdentities, guards: readGuards },
+};
+
+/** Tables, columns, primary keys and foreign keys of one database. Never reads table data. */
+export async function introspectMysql(client: pg.Client, schema: string): Promise<Catalog> {
+  const here = `c.TABLE_SCHEMA = '${schema.replaceAll("'", "''")}'`;
+  const json = jsonColumns(await readChecks(client, schema));
+  const tables = new Map<string, TableInfo>();
+  for (const r of await readColumns(client, here)) {
+    const table = tables.get(r.t) ?? { name: r.t, columns: [], primaryKey: [] };
+    tables.set(r.t, table);
+    table.columns.push({
+      name: r.c,
+      dataType: r.type,
+      udtName: typeName({ ...r, json: json.has(JSON.stringify([r.t, r.c])) }),
+      nullable: r.nullable === 'YES',
+      maxLength: r.length === null ? null : Number(r.length),
+      identity: r.extra.includes('auto_increment') ? 'BY DEFAULT' : null,
+      generated: (r.expression ?? '') !== '',
+    });
+  }
+  const primary = await client.query<{ t: string; c: string }>(
+    `SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA = $1 AND INDEX_NAME = 'PRIMARY' ORDER BY TABLE_NAME, SEQ_IN_INDEX`,
+    [schema],
+  );
+  for (const { t, c } of primary.rows) tables.get(t)?.primaryKey.push(c);
+  const foreignKeys = (await readKeys(client, `k.TABLE_SCHEMA = '${schema.replaceAll("'", "''")}'`))
+    .filter((k) => k.rs === schema && tables.has(k.t) && tables.has(k.rt))
+    .map(({ name, t, columns, rt, refColumns, onDelete, onUpdate }): ForeignKeyInfo => ({
+      ...{ name, table: t, columns, refTable: rt, refColumns, onDelete, onUpdate },
+      source: 'database',
+    }));
+  return { schema, tables, foreignKeys, sql: mysql };
+}
+
+/** Functions that only calculate. A trigger with any other call may write somewhere. */
+const HARMLESS = new Set(
+  (
+    'abs ascii cast ceil ceiling char char_length character_length coalesce concat concat_ws convert curdate current_date ' +
+    'current_timestamp curtime date date_add date_format date_sub datediff day elseif exists find_in_set floor format from_unixtime ' +
+    'greatest hex if ifnull in insert instr interval isnull json_array json_contains json_extract json_object json_unquote ' +
+    'json_valid last_day lcase least left length localtime localtimestamp locate lower lpad ltrim md5 mid mod month now nullif ' +
+    'octet_length position rand regexp_replace repeat replace reverse right round rpad rtrim sha sha1 sha2 sign soundex space ' +
+    'str_to_date strcmp substr substring substring_index sysdate time timestamp timestampdiff trim truncate ucase ' +
+    'unix_timestamp upper utc_timestamp uuid values varchar when and or not then else while until return decimal year'
+  ).split(' '),
+);
+
+/**
+ * Can this trigger change anything but the row it fires for? A trigger may write into a table without
+ * transactions, where nothing can be taken back, so this is asked before the first change.
+ */
+export function triggerWrites(body: string): boolean {
+  // Code inside a comment that only some versions run, and a quoted name of a function.
+  if (/\/\*M?!|"\s*\(/.test(body)) return true;
+  const comment = String.raw`|/\*[\s\S]*?\*/|--[ \t][^\n]*|#[^\n]*`;
+  // Where a text ends depends on the sql_mode of the trigger, so both readings have to be harmless.
+  return [
+    String.raw`'(?:[^'\\]|''|\\[\s\S])*'|"(?:[^"\\]|""|\\[\s\S])*"`,
+    `'(?:[^']|'')*'|"(?:[^"]|"")*"`,
+  ].some((text) => writes(body.replace(new RegExp(text + comment, 'g'), " '' ")));
+}
+function writes(code: string): boolean {
+  if (/\b(?:update|delete|call|load|handler|do|execute|get_lock)\b/i.test(code)) return true;
+  if (/\b(?:insert|replace|truncate)\b(?!\s*\()/i.test(code)) return true;
+  return [...code.matchAll(/([\w$`.]+)\s*\(/g)].some(
+    ([, name = '']) => !HARMLESS.has(name.toLowerCase()) && !/^\d/.test(name),
+  );
+}
+
+/** Every database this login sees, like every schema of PostgreSQL. */
+export async function readSurroundingsMysql(
+  client: pg.Client,
+  schema: string,
+): Promise<Surroundings> {
+  const key = (s: string, t: string): string => (s === schema ? t : `${s}.${t}`);
+  const relations = new Map<string, Relation>();
+  for (const r of await readColumns(client, `c.TABLE_SCHEMA NOT IN ${SYSTEM}`)) {
+    const old = relations.get(key(r.s, r.t));
+    const field = { name: r.c, type: typeName({ ...r, json: false }) };
+    relations.set(key(r.s, r.t), {
+      ...{ schema: r.s, name: r.t, rowSecurity: false, partition: false, heirs: [] },
+      readable: (old?.readable ?? true) && r.rights.includes('select'),
+      columns: [...(old?.columns ?? []), r.c],
+      fields: [...(old?.fields ?? []), field],
+    });
+  }
+  const triggers = await client.query<Record<'s' | 't' | 'n' | 'e' | 'w' | 'b', string>>(
+    `SELECT EVENT_OBJECT_SCHEMA AS s, EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS n, EVENT_MANIPULATION AS e,
+            ACTION_TIMING AS w, ACTION_STATEMENT AS b
+       FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA NOT IN ${SYSTEM}
+      ORDER BY EVENT_OBJECT_SCHEMA, EVENT_OBJECT_TABLE, TRIGGER_NAME`,
+  );
+  return {
+    relations,
+    foreignKeys: (await readKeys(client, `k.TABLE_SCHEMA NOT IN ${SYSTEM}`)).map((k) => ({
+      child: key(k.s, k.t),
+      parent: key(k.rs, k.rt),
+      ...{ columns: k.columns, refColumns: k.refColumns },
+      ...{ onDelete: k.onDelete, onUpdate: k.onUpdate },
+    })),
+    triggers: triggers.rows.map(({ s, t, n, e, w, b }) => ({
+      table: key(s, t),
+      name: n,
+      onDelete: e === 'DELETE',
+      onUpdate: e === 'UPDATE',
+      definition: createHash('sha256')
+        .update(JSON.stringify([e, w, b]))
+        .digest('hex'),
+      ...(triggerWrites(b) ? { writes: true as const } : {}),
+    })),
+    materialized: [],
+  };
+}

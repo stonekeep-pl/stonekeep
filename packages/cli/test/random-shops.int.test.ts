@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { emptied, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
 
 const PARTS = 6;
@@ -116,10 +116,11 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
     for (let i = 0; i < EACH; i++) {
       const seed = 20261217 + part * EACH + i;
       const { ddl, tables } = shop(seed);
-      await sql(url, `DROP SCHEMA public CASCADE; CREATE SCHEMA public; ${ddl}`);
+      await emptied(url);
+      await sql(url, ddl);
       writeFileSync(
         file,
-        'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n',
+        `version: 1\nconnector: ${process.env.STONEKEEP_TEST_ENGINE ?? 'postgres'}\nsubject: { table: klienci, key: id }\n`,
       );
       let out = '';
       const io: Io = {
@@ -157,5 +158,8 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
     expect(wrong).toEqual([]);
   },
   // A real server writes every schema to its disk.
-  process.env.STONEKEEP_TEST_DATABASE_URL === undefined ? 120_000 : 600_000,
+  process.env.STONEKEEP_TEST_DATABASE_URL === undefined &&
+    process.env.STONEKEEP_TEST_ENGINE === undefined
+    ? 120_000
+    : 600_000,
 );

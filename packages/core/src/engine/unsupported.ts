@@ -59,6 +59,7 @@ export async function unsupported(
   );
   for (const table of [...triggers].sort()) if (changing.has(table)) no(table, 'partition_trigger');
 
+  if (catalog.sql) return out; // `mysql.ts` has its own list of versions
   const r = await client.query<{ v: string }>("SELECT current_setting('server_version_num') AS v");
   if (Number(r.rows[0]?.v ?? 0) < OLDEST) no(person, 'server_version');
   return out;

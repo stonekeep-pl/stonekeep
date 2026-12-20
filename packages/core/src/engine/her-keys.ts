@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import { isDeed } from './key-names.js';
 import { q, qt } from './sql.js';
 
@@ -39,7 +40,7 @@ export async function herKeys(
     if (catalog.foreignKeys.some((fk) => fk.table === person && fk.columns.includes(name)))
       continue;
     const r = await client.query<{ v: string | null }>(
-      `SELECT ${q(name)}::text AS v FROM ${qt(catalog.schema, person)} WHERE ${q(key)} = $1`,
+      `SELECT ${sqlOf(catalog).text(q(name))} AS v FROM ${qt(catalog.schema, person)} WHERE ${q(key)} = $1`,
       [subject],
     );
     const v = r.rows[0]?.v?.trim();

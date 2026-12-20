@@ -7,6 +7,7 @@ import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import { bareName, keyName, namesTable } from './key-names.js';
 import { q, qt } from './sql.js';
 
@@ -52,7 +53,7 @@ export async function otherKinds(
   const kind = kindColumn(catalog.tables.get(table)?.columns ?? [], column);
   if (kind === undefined) return undefined;
   const r = await client.query<{ v: string }>(
-    `SELECT DISTINCT ${q(kind)}::text AS v FROM ${qt(catalog.schema, table)}
+    `SELECT DISTINCT ${sqlOf(catalog).text(q(kind))} AS v FROM ${qt(catalog.schema, table)}
       WHERE ${q(kind)} IS NOT NULL AND ${q(column)} IS NOT NULL`,
   );
   // `klient`, `Klienci`, `App\Models\User`

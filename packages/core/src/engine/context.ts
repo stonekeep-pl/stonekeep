@@ -5,6 +5,7 @@ import { readDataMap } from '../datamap.js';
 import { StonekeepError } from '../errors.js';
 import { loadConnectorConfig, type LoadedConnectorConfig } from './config.js';
 import type { PiiContext } from './pii.js';
+import { MysqlConnector } from './mysql.js';
 import { PostgresConnector } from './postgres.js';
 import type { EngineLogger } from './types.js';
 
@@ -49,13 +50,15 @@ export function requireEnv(
   return value;
 }
 
+/** The engine for the server the config names. */
 export function createPostgresConnector(
   ctx: EngineContext,
   env: Readonly<Record<string, string | undefined>>,
   logger?: EngineLogger,
 ): PostgresConnector {
   const { config } = ctx.connector;
-  return new PostgresConnector({
+  const Engine = config.connector === 'postgres' ? PostgresConnector : MysqlConnector;
+  return new Engine({
     config,
     url: requireEnv(env, config.connection.urlEnv, 'database URL'),
     pii: ctx.pii,

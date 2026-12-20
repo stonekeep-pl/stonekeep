@@ -9,6 +9,7 @@ import { normalizeName } from '../normalize.js';
 import type { RetentionPolicy } from '../retention/types.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import { isOwner, pointsAt, type Scope } from './graph.js';
 import { isClearKey, keyName, namesPerson, personKeys } from './key-names.js';
 import { goingRows, type RowPlan } from './row-plan.js';
@@ -87,7 +88,7 @@ export async function askOwnership(
             `(${k.columns.map((c) => `${q(c)} IS NOT NULL`).join(' AND ')} AND NOT coalesce(${pointsAt(catalog.schema, k, `${q(config.subject.key)} = $1`)}, false))`,
         );
       const r = await client.query<{ n: string; o: string }>(
-        `SELECT count(*)::text AS n, count(*) FILTER (WHERE ${others.length > 0 ? others.join(' OR ') : 'false'})::text AS o
+        `SELECT count(*)::text AS n, ${sqlOf(catalog).countIf(others.length > 0 ? others.join(' OR ') : 'false')} AS o
            FROM ${qt(catalog.schema, table)} WHERE ${hers}`,
         [subject],
       );

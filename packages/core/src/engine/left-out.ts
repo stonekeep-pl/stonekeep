@@ -7,6 +7,7 @@ import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import { herKeys, keysFor } from './her-keys.js';
 import { personKeys } from './key-names.js';
 import { andBelow } from './others.js';
@@ -32,10 +33,11 @@ export async function leftOut(
     keysWithoutLink(catalog, config, table).filter(
       (c) => !/(?:mail|email)$/.test(normalizeName(c)),
     );
-  const value = (column: string): string => `btrim(${q(column)}::text)`;
+  const sql = sqlOf(catalog);
+  const value = (column: string): string => sql.trim(sql.text(q(column)));
   const hers = (column: string, params: unknown[]): string => {
     params.push(keysFor(known, column).map((k) => k.value));
-    return `${value(column)} = ANY ($${params.length}::text[])`;
+    return sql.anyOf(value(column), params.length);
   };
   const linked = (table: string): string[] => [
     ...new Set(personKeys(catalog, person, table).flatMap((fk) => fk.columns)),

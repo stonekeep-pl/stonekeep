@@ -1,8 +1,9 @@
 import { StonekeepError } from '../errors.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { linkedTo } from './dialect.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
-import { q, qList, qTuple, qt } from './sql.js';
+import { q, qt } from './sql.js';
 
 const MAX_DEPTH = 16;
 
@@ -40,7 +41,7 @@ export function isOwner(catalog: Catalog, config: ConnectorConfig, fk: ForeignKe
 
 /** `(a, b) IN (SELECT x, y FROM parent WHERE …)`: the rows that point at these parents. */
 export const pointsAt = (schema: string, fk: ForeignKeyInfo, parent: string): string =>
-  `${qTuple(fk.columns)} IN (SELECT ${qList(fk.refColumns)} FROM ${qt(schema, fk.refTable)} WHERE ${parent})`;
+  linkedTo(fk, qt(schema, fk.refTable), parent);
 
 /**
  * Find every table that holds rows belonging to the subject by walking

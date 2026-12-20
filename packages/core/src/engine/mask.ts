@@ -1,5 +1,6 @@
-import pg from 'pg';
+import type pg from 'pg';
 import { CommitUnknownError, StonekeepError } from '../errors.js';
+import { loadOptional } from '../optional.js';
 import { commit, tolerateConnectionLoss } from './commit.js';
 import {
   applyConfig,
@@ -165,7 +166,8 @@ export function planMask(source: Catalog, config: ConnectorConfig, pii: PiiConte
 }
 
 async function connect(url: string, context: string): Promise<pg.Client> {
-  const client = new pg.Client({
+  const { default: driver } = await loadOptional(['pg'], () => import('pg'));
+  const client = new driver.Client({
     connectionString: url,
     types: rawTypes,
     application_name: 'stonekeep-mask',

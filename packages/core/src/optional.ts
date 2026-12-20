@@ -9,6 +9,7 @@ import { StonekeepError } from './errors.js';
 /** Name and the major version Stonekeep is tested with (see `peerDependencies`). */
 export const OPTIONAL_PACKAGES = {
   pg: 8,
+  mysql2: 3,
   '@faker-js/faker': 10,
   'better-sqlite3': 12,
   '@anthropic-ai/sdk': 1,

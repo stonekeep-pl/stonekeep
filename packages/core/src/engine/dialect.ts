@@ -1,0 +1,100 @@
+/**
+ * The places where the SQL of the engine differs between servers. What the engine decides is written
+ * once; only these fragments and the reading of the catalog are not the same. A catalog without
+ * `sql` is one of PostgreSQL.
+ */
+import type pg from 'pg';
+import type { Catalog, ColumnInfo, ForeignKeyInfo } from './catalog.js';
+import type { Guard } from './settle.js';
+import { q, qList, qTuple } from './sql.js';
+
+/** How the rows of one table are told apart. */
+export interface Identity {
+  columns: string[];
+  types: string[];
+  /** False: the id changes with the row, e.g. its place. */
+  lasting: boolean;
+}
+
+export interface Dialect {
+  text(value: string): string;
+  trim(value: string): string;
+  /** The last nine digits. */
+  phone(value: string): string;
+  onlyDigits(value: string): string;
+  /** Is this text, letter by letter, one of the list in parameter `place`? */
+  anyOf(value: string, place: number): string;
+  differs(a: string, b: string): string;
+  yesNo(condition: string): string;
+  countIf(condition: string): string;
+  every(condition: string): string;
+  /** Digest of some columns of a row. */
+  digest(columns: readonly string[]): string;
+  /** The id of a row as JSON text. `at`: alias with a dot, or nothing. */
+  rowId(identity: Identity, at: string): string;
+  /** Condition for exactly these rows; adds its values to `params`. */
+  among(identity: Identity, rows: readonly string[][], params: unknown[]): string;
+  /** What PostgreSQL does not need, because the engine was written for it. */
+  other?: OtherServer;
+}
+
+export interface OtherServer {
+  identities(client: pg.Client, catalog: Catalog): Promise<ReadonlyMap<string, Identity>>;
+  /** CHECK constraints and unique indexes a new value has to pass. */
+  guards(client: pg.Client, schema: string): Promise<Guard[]>;
+  /** Does no new value of a unique index meet another one? `rows`: condition for the changed rows. */
+  noClash(from: string, rows: string, keys: readonly string[], select: string): string;
+  /** A new value with the collation of its column, as it will have there. */
+  inColumn(value: string, column: string): string;
+  /** Replaces a value for good; `undefined`: the type has no such value. */
+  anonymous(column: ColumnInfo, rule: string): string | undefined;
+  isAnonymous(column: ColumnInfo, ref: string): string;
+}
+
+const postgres: Dialect = {
+  text: (v) => `${v}::text`,
+  trim: (v) => `btrim(${v})`,
+  phone: (v) => `right(regexp_replace(${v}, '\\D', '', 'g'), 9)`,
+  onlyDigits: (v) => `${v} ~ '^[0-9]+$'`,
+  anyOf: (v, place) => `${v} = ANY ($${place}::text[])`,
+  differs: (a, b) => `${a} IS DISTINCT FROM ${b}`,
+  yesNo: (condition) => `(${condition})::text`,
+  countIf: (condition) => `count(*) FILTER (WHERE ${condition})::text`,
+  every: (condition) => `bool_and(${condition})`,
+  digest: (columns) => `md5(ROW(${columns.map(q).join(', ')})::text)`,
+  rowId: ({ columns }, at) =>
+    `json_build_array(${columns.map((c) => `${at}${c}::text`).join(', ')})::text`,
+  among: ({ columns, types }, rows, params) => {
+    const first = params.length + 1;
+    types.forEach((_, i) => params.push(rows.map((v) => v[i])));
+    const [type = 'text'] = types;
+    return columns.length === 1
+      ? `${columns[0] ?? ''} = ANY ($${first}::${type}[])`
+      : `(${columns.join(', ')}) IN (SELECT * FROM unnest(${types.map((t, i) => `$${first + i}::${t}[]`).join(', ')}))`;
+  },
+};
+
+export const sqlOf = (catalog: Pick<Catalog, 'sql'>): Dialect => catalog.sql ?? postgres;
+
+/**
+ * Letter by letter, for MySQL and MariaDB: there `=` follows the collation of the column, so
+ * `was@x`, `wąs@x` and `WAS@x ` can be equal, and the text `7 stones` is equal to the number 7.
+ */
+export const exactly = (value: string): string => `CAST(CONVERT(${value} USING utf8mb4) AS BINARY)`;
+
+/** Both ends of a link, compared the way the link itself is. See `ForeignKeyInfo.exact`. */
+export const joined = (fk: ForeignKeyInfo, child = 'c', parent = 'p'): string =>
+  fk.columns
+    .flatMap((c, i) => {
+      const [a, b] = [`${child}.${q(c)}`, `${parent}.${q(fk.refColumns[i] ?? '')}`];
+      return [`${a} = ${b}`, ...(fk.exact === true ? [`${exactly(a)} = ${exactly(b)}`] : [])];
+    })
+    .join(' AND ');
+
+/** `(a, b) IN (SELECT x, y FROM parent WHERE …)`. */
+export const linkedTo = (fk: ForeignKeyInfo, parent: string, where: string): string => {
+  const loose = `${qTuple(fk.columns)} IN (SELECT ${qList(fk.refColumns)} FROM ${parent} WHERE ${where})`;
+  if (fk.exact !== true) return loose;
+  const of = (columns: readonly string[]): string => columns.map((c) => exactly(q(c))).join(', ');
+  return `(${loose} AND (${of(fk.columns)}) IN (SELECT ${of(fk.refColumns)} FROM ${parent} WHERE ${where}))`;
+};
