@@ -129,7 +129,7 @@ Options (scan):
   -o, --out <file>       Datamap output path (default: <path>/stonekeep-datamap.json)
       --dry-run          Print results without writing the datamap
       --json             Print machine-readable JSON
-      --lang <l>         en | pl (default: en): language of the list, the reasons and the open questions
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
 
 Options (check):
   -c, --config <file>    Config file
@@ -137,7 +137,7 @@ Options (check):
       --format <fmt>     text | json | github | sarif | markdown (default: github on GitHub Actions, else
                          text); markdown is the Polish summary for a pull request and needs --base
       --strict           Also fail on stale entries and category changes
-      --lang <l>         en | pl (default: en): language of the reasons and the open questions
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
       --allow-incomplete Pass even when some schema files could not be read or parsed
       --base <ref>       Also ask the owner about changes since this git version (local, e.g. origin/main):
                          new fields without a purpose, changed meaning, new recipients. Questions only,
@@ -327,9 +327,24 @@ const wroteBack = (root: string, map: DataMap): boolean => {
   }
 };
 
+/** What the person asked for now, then what the project has settled, then Polish. */
+const languageOf = (asked: Lang | undefined, config: ResolvedConfig): Lang =>
+  asked ?? config.language ?? 'pl';
+
+/** The scanner speaks English. Its longest sentence is the one that a new project meets first. */
+const inLanguage = (problems: readonly string[], t: ReturnType<typeof textsOf>): string[] =>
+  problems.map((p) =>
+    t.nothingRead !== '' && p.startsWith('No schema was read') ? t.nothingRead : p,
+  );
+
 function runScan(
   path: string,
-  flags: CommonFlags & { out?: string | undefined; dryRun: boolean; json: boolean; lang: Lang },
+  flags: CommonFlags & {
+    out?: string | undefined;
+    dryRun: boolean;
+    json: boolean;
+    lang?: Lang | undefined;
+  },
   io: Io,
 ): number {
   const root = resolve(io.cwd, path);
@@ -337,6 +352,8 @@ function runScan(
     configPath: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
     datamapPath: flags.out !== undefined ? resolve(io.cwd, flags.out) : undefined,
   });
+  const lang = languageOf(flags.lang, config);
+  const t = textsOf(lang);
   const before = flags.dryRun ? undefined : refuseToReplace(config);
   const scanned = scan(config);
   const result = {
@@ -350,13 +367,13 @@ function runScan(
   if (!flags.dryRun && !nothing) {
     const copy = join(root, MIGRATION_BACKUP_FILENAME);
     if (before?.version === 1 && map.version === 2) {
-      if (wroteBack(root, before)) said.push(textsOf(flags.lang).olderWrote);
+      if (wroteBack(root, before)) said.push(t.olderWrote);
       else if (!existsSync(copy)) {
         const old = readFileSync(config.datamapPath, 'utf8');
         saveForUndo(copy, [
           { path: relative(root, config.datamapPath), before: old, after: serializeDataMap(map) },
         ]);
-        said.push(textsOf(flags.lang).newVersion);
+        said.push(t.newVersion);
       }
     }
     writeDataMap(config.datamapPath, map);
@@ -394,24 +411,17 @@ function runScan(
   for (const line of said) io.stderr(`${line}\n`);
   for (const a of result.ambiguous) io.stderr(`${printable(ambiguousText(a))}\n`);
   if (nothing) {
-    for (const w of result.incomplete) io.stderr(`error: ${printable(w)}\n`);
-    io.stderr(
-      existsSync(config.datamapPath)
-        ? 'The existing data map was left as it is.\n'
-        : 'No data map was written.\n',
-    );
+    for (const w of inLanguage(result.incomplete, t)) io.stderr(`error: ${printable(w)}\n`);
+    io.stderr(openLines(result, lang)); // a schema that was seen and is not read
+    io.stderr(`${existsSync(config.datamapPath) ? t.mapLeft : t.mapNotWritten}\n`);
     return EXIT_ERROR;
   }
   for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
-  if (result.incomplete.length > 0)
-    io.stderr(
-      'The scan does not cover the whole repository: fix the files above or list them under "exclude". `stonekeep check` fails until then.\n',
-    );
-  const t = textsOf(flags.lang);
+  if (result.incomplete.length > 0) io.stderr(`${t.notWhole}\n`);
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
-  if (map.fields.length > 0) io.stdout(fieldRows(map.fields, flags.lang, result.reasons));
-  io.stdout(stateLines(map.fields, flags.lang));
-  io.stdout(openLines(result, flags.lang));
+  if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
+  io.stdout(stateLines(map.fields, lang));
+  io.stdout(openLines(result, lang));
   io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
   io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
@@ -466,6 +476,7 @@ function printCheck(
   review?: Review,
   printReview?: (review: Review, io: Io) => void,
 ): void {
+  const t = textsOf(lang);
   const nothing = result.nothingRead === true;
   if (format === 'sarif') {
     const log = toSarif(result, strict, review?.result, { pathPrefix: review?.pathPrefix });
@@ -519,7 +530,7 @@ function printCheck(
   }
 
   if (format === 'github') {
-    for (const problem of result.incomplete) {
+    for (const problem of inLanguage(result.incomplete, t)) {
       io.stdout(
         `::${allowIncomplete ? 'warning' : 'error'} title=Stonekeep::${ghEscapeData(printable(problem))}\n`,
       );
@@ -529,7 +540,7 @@ function printCheck(
         ghAnnotation(
           'error',
           f,
-          `Unmapped personal data field "${f.id}" (category: ${f.category}, confidence ${f.confidence.toFixed(2)}). Run \`stonekeep scan\` and commit stonekeep-datamap.json, or add an override in stonekeep.config.json.`,
+          t.unmappedField(f.id, categoryName(f.category, lang), f.confidence.toFixed(2)),
           review?.pathPrefix,
         ),
       );
@@ -539,7 +550,7 @@ function printCheck(
         ghAnnotation(
           strict ? 'error' : 'warning',
           c.field,
-          `"${c.id}" is mapped as ${c.mapped} but now detected as ${c.detected}.`,
+          t.changedField(c.id, categoryName(c.mapped, lang), categoryName(c.detected, lang)),
           review?.pathPrefix,
         ),
       );
@@ -549,13 +560,10 @@ function printCheck(
   for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
   if (result.incomplete.length > 0) {
     io.stdout(
-      `${allowIncomplete ? 'WARN' : 'FAIL'}  ${result.incomplete.length} schema source${result.incomplete.length === 1 ? '' : 's'} could not be read, so the check does not cover the whole repository:\n`,
+      `${allowIncomplete ? 'WARN' : 'FAIL'}  ${t.unreadSources(result.incomplete.length)}\n`,
     );
-    for (const problem of result.incomplete) io.stdout(`  ${printable(problem)}\n`);
-    if (!allowIncomplete)
-      io.stdout(
-        '\nFix the files above, list them under "exclude" in stonekeep.config.json if they hold no schema, or pass --allow-incomplete.\n',
-      );
+    for (const problem of inLanguage(result.incomplete, t)) io.stdout(`  ${printable(problem)}\n`);
+    if (!allowIncomplete) io.stdout(`\n${t.unreadHow}\n`);
   }
   for (const a of result.ambiguous) io.stdout(`${printable(ambiguousText(a))}\n`);
   if (result.ambiguous.some((a) => a.where === 'map'))
@@ -565,7 +573,6 @@ function printCheck(
         io.env,
       ),
     );
-  const t = textsOf(lang);
   if (result.unmapped.length > 0) {
     io.stdout(`${t.unmapped(result.unmapped.length)}\n`);
     io.stdout(fieldRows(result.unmapped, lang, result.reasons));
@@ -573,14 +580,12 @@ function printCheck(
   }
   if (result.stale.length > 0) {
     io.stdout(
-      `${strict ? 'FAIL' : 'WARN'}  ${result.stale.length} datamap entr${result.stale.length === 1 ? 'y no longer exists' : 'ies no longer exist'} in code (run \`${typedCommand(io.env)} scan\` to refresh):\n`,
+      `${strict ? 'FAIL' : 'WARN'}  ${t.stale(result.stale.length, `\`${typedCommand(io.env)} scan\``)}\n`,
     );
     io.stdout(fieldRows(result.stale, lang));
   }
   if (result.changed.length > 0) {
-    io.stdout(
-      `${strict ? 'FAIL' : 'WARN'}  ${result.changed.length} field${result.changed.length === 1 ? '' : 's'} changed category:\n`,
-    );
+    io.stdout(`${strict ? 'FAIL' : 'WARN'}  ${t.changed(result.changed.length)}\n`);
     for (const c of result.changed)
       io.stdout(`  ${printable(c.id)}: ${c.mapped} -> ${c.detected}\n`);
   }
@@ -613,7 +618,7 @@ async function runCheck(
     strict: boolean;
     allowIncomplete: boolean;
     base?: string | undefined;
-    lang: Lang;
+    lang?: Lang | undefined;
   },
   io: Io,
 ): Promise<number> {
@@ -638,12 +643,13 @@ async function runCheck(
     configPath: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
     datamapPath: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
   });
+  const lang = languageOf(flags.lang, config);
   const datamap = readDataMap(config.datamapPath);
   const result = check(config, datamap, {
     strict: flags.strict,
     allowIncomplete: flags.allowIncomplete,
   });
-  if (wroteBack(root, datamap)) io.stderr(`${textsOf(flags.lang).olderWrote}\n`);
+  if (wroteBack(root, datamap)) io.stderr(`${textsOf(lang).olderWrote}\n`);
   // `--allow-incomplete` accepts a gap in what was read, not that nothing was read.
   const nothing = result.nothingRead === true;
   const allowIncomplete = flags.allowIncomplete && !nothing;
@@ -655,16 +661,7 @@ async function runCheck(
           config: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
           datamap: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
         });
-  printCheck(
-    result,
-    format,
-    flags.strict,
-    allowIncomplete,
-    io,
-    flags.lang,
-    review,
-    reviews?.printReview,
-  );
+  printCheck(result, format, flags.strict, allowIncomplete, io, lang, review, reviews?.printReview);
   if (nothing) return EXIT_ERROR;
   return result.ok && review?.result.ok !== false ? EXIT_OK : EXIT_UNMAPPED;
 }
@@ -1009,12 +1006,12 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         io,
       );
     }
-    const lang = values.lang ?? 'en';
-    if ((command === 'scan' || command === 'check') && !isLang(lang)) {
+    const { lang } = values;
+    if ((command === 'scan' || command === 'check') && lang !== undefined && !isLang(lang)) {
       io.stderr(`error: unknown --lang "${lang}" (expected pl or en)\n`);
       return EXIT_ERROR;
     }
-    const spoken: Lang = isLang(lang) ? lang : 'en';
+    const spoken = lang !== undefined && isLang(lang) ? lang : undefined;
     switch (command) {
       case 'scan':
         return runScan(

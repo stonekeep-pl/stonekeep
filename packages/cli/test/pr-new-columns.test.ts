@@ -85,6 +85,16 @@ describe('a new column with a common name', () => {
       ),
     );
     expect(r.fresh).toContain('users.uwagi');
+    const said = 'Wygląda na zmianę nazwy tabeli: orders → zamowienia.';
+    expect(r.review.notes.filter((n) => n.startsWith(said))).toHaveLength(1);
+  });
+
+  it('says nothing about a name that changed when another table only came', async () => {
+    const r = await after({ '1.sql': ORDERS + USERS() }, () =>
+      write('2.sql', 'CREATE TABLE zwroty (id int, user_id int, email text, uwagi text);\n'),
+    );
+    expect(r.fresh).toEqual(['zwroty.uwagi']);
+    expect(r.review.notes.join()).not.toContain('zmianę nazwy');
   });
 
   it('is new in a file that moved, and what only moved is not', async () => {

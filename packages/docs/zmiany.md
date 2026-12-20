@@ -212,7 +212,7 @@ Polecenia `check`, `diff` i `report` mają te same kody co dotąd.
 ## Raport wydania dla klienta
 
 ```bash
-stonekeep wydanie --base v1.4.0 --client "Sklep Wisła" --version 1.5.0 -o raport --technical raport-dla-programistow
+stonekeep wydanie --base v1.4.0 --client "Sklep Wisła" --release 1.5.0 -o raport --technical raport-dla-programistow
 ```
 
 Raport jest krótki i po polsku: wersje, zmiany, odpowiedzi, otwarte pytania i następny krok. Nie ma w nim ścieżek,

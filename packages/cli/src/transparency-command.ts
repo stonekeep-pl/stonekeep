@@ -3,7 +3,7 @@
  *
  * Works on local files only: the notice, the data map, the policy, the record of processing, the
  * retention rules and `stonekeep.transparency.json`. Nothing is sent anywhere. Every decision needs
- * the role of the person who takes it (`--kto`), and every change is added to the history.
+ * the role of the person who takes it (`--role`), and every change is added to the history.
  *
  * Exit codes: 0 done (or nothing open), 1 something is open (`rozbieznosci`, `zalegle`),
  * 2 an error: a missing or broken file, an unknown field, a conflicting decision.
@@ -20,6 +20,7 @@ import {
   writeFileAtomic,
 } from '@stonekeep/core';
 import type { Io } from './index.js';
+import { withNewNames } from './option-names.js';
 
 const HELP = `stonekeep przejrzystosc: informacja o przetwarzaniu danych a mapa danych (alias: transparency)
 
@@ -29,60 +30,60 @@ Stonekeep tylko PROPONUJE powiązania z odwołań, które napisał autor informa
 Potwierdza je człowiek. Odpowiedź „nie ustalono" jest dozwolona i zostaje na liście otwartych spraw.
 
 Użycie:
-  stonekeep przejrzystosc import <plik> --wersja <oznaczenie> --kto <rola>   Wczytaj wersję informacji
+  stonekeep przejrzystosc import <plik> --release <oznaczenie> --role <rola>
+                                                          Wczytaj wersję informacji
   stonekeep przejrzystosc zdania [wersja]                 Zdania wersji z ich identyfikatorami
-  stonekeep przejrzystosc powiazania [--wersja <w>]       Powiązania i ich stan
-  stonekeep przejrzystosc potwierdz <id> --kto <rola>     Potwierdź powiązanie
-  stonekeep przejrzystosc potwierdz --przeniesione --wersja <w> --kto <rola>
+  stonekeep przejrzystosc powiazania [--release <w>]      Powiązania i ich stan
+  stonekeep przejrzystosc potwierdz <id> --role <rola>    Potwierdź powiązanie
+  stonekeep przejrzystosc potwierdz --przeniesione --release <w> --role <rola>
                                                           Potwierdź naraz powiązania, których zdanie nie zmieniło się od wersji, w której je potwierdzono
-  stonekeep przejrzystosc odrzuc <id> --kto <rola>        Odrzuć powiązanie
-  stonekeep przejrzystosc nie-ustalono <id> --kto <rola>  Zapisz „nie ustalono" (sprawa zostaje otwarta)
-  stonekeep przejrzystosc powiaz <wersja> <zdanie> <pole> --kto <rola> [--rodzaj cel|odbiorcy|okres|podstawa|inne]
+  stonekeep przejrzystosc odrzuc <id> --role <rola>       Odrzuć powiązanie
+  stonekeep przejrzystosc nie-ustalono <id> --role <rola> Zapisz „nie ustalono" (sprawa zostaje otwarta)
+  stonekeep przejrzystosc powiaz <wersja> <zdanie> <pole> --role <rola> [--rodzaj cel|odbiorcy|okres|podstawa|inne]
                                                           Powiązanie dodane ręcznie (od razu potwierdzone)
   stonekeep przejrzystosc porownaj <wersja-A> <wersja-B>  Co się zmieniło między wersjami informacji
-  stonekeep przejrzystosc rozbieznosci [--wersja <w>]     Kolejka rozbieżności (kod 1, gdy coś jest otwarte)
-  stonekeep przejrzystosc zalegle [--na-dzien RRRR-MM-DD] Zaległe zadania (kod 1, gdy coś jest po terminie)
+  stonekeep przejrzystosc rozbieznosci [--release <w>]    Kolejka rozbieżności (kod 1, gdy coś jest otwarte)
+  stonekeep przejrzystosc zalegle [--date RRRR-MM-DD]     Zaległe zadania (kod 1, gdy coś jest po terminie)
   stonekeep przejrzystosc eksport [--out <plik.md>]       Proponowane zmiany informacji (Markdown, po polsku)
-  stonekeep przejrzystosc przeglad <pole> --kto <rola>    Zamknij ponowny przegląd pola
-  stonekeep przejrzystosc po-przywroceniu --kopia <RRRR-MM-DD> --kto <rola> [--pola a,b] [--termin <data>]
+  stonekeep przejrzystosc przeglad <pole> --role <rola>   Zamknij ponowny przegląd pola
+  stonekeep przejrzystosc po-przywroceniu --kopia <RRRR-MM-DD> --role <rola> [--pola a,b] [--due <data>]
                                                           Po odtworzeniu kopii zapasowej: ponowny przegląd pól
   stonekeep przejrzystosc historia                        Historia decyzji (kto, kiedy, co, poprzednia wartość)
 
-Opcje wspólne:
-  --projekt <katalog>   Katalog projektu (domyślnie bieżący)
-  --mapa <plik>         Mapa danych (domyślnie z konfiguracji projektu: stonekeep-datamap.json)
+Polecenie uruchom w folderze projektu. Opcje wspólne:
+  -d, --datamap <plik>  Mapa danych (domyślnie z konfiguracji projektu: stonekeep-datamap.json)
   --stan <plik>         Plik z powiązaniami i historią (domyślnie stonekeep.transparency.json)
   --polityka <plik>     Polityka pól (domyślnie stonekeep.policy.yaml, jeśli jest)
   --rejestr <plik>      Rejestr czynności przetwarzania (domyślnie stonekeep.ropa.yaml, jeśli jest)
   --reguly <plik>       Reguły przechowywania (domyślnie stonekeep.retention.yaml albo retencja/reguly.yaml)
-  --na-dzien <data>     Dzień, na który liczyć terminy (domyślnie dziś, strefa Europe/Warsaw)
+  --date <data>         Dzień, na który liczyć terminy (domyślnie dziś, strefa Europe/Warsaw)
   --json                Wynik maszynowy (powiazania, rozbieznosci, zalegle)
-  --zmien --powod "…"   Zmiana wcześniejszej decyzji; stara wartość zostaje w historii
+  --zmien --reason "…"   Zmiana wcześniejszej decyzji; stara wartość zostaje w historii
 
-Rola w --kto to rola (np. IOD, właściciel sklepu), nie nazwisko i nie adres e-mail.
+Rola w --role to rola (np. IOD, właściciel sklepu), nie nazwisko i nie adres e-mail.
 To narzędzie porównuje pliki. Nie ocenia, czy informacja jest zgodna z prawem.
 `;
 
 const OPTIONS = {
   projekt: { type: 'string' },
-  mapa: { type: 'string' },
+  datamap: { type: 'string', short: 'd' },
   stan: { type: 'string' },
   polityka: { type: 'string' },
   rejestr: { type: 'string' },
   reguly: { type: 'string' },
-  wersja: { type: 'string' },
+  release: { type: 'string' },
   format: { type: 'string' },
-  kto: { type: 'string' },
+  role: { type: 'string' },
   uwaga: { type: 'string' },
-  powod: { type: 'string' },
+  reason: { type: 'string' },
   zmien: { type: 'boolean', default: false },
   przeniesione: { type: 'boolean', default: false },
   rodzaj: { type: 'string' },
   kopia: { type: 'string' },
   pola: { type: 'string' },
-  termin: { type: 'string' },
+  due: { type: 'string' },
   out: { type: 'string', short: 'o' },
-  'na-dzien': { type: 'string' },
+  date: { type: 'string' },
   json: { type: 'boolean', default: false },
   help: { type: 'boolean', short: 'h', default: false },
 } as const;
@@ -104,7 +105,12 @@ interface Ctx {
 }
 
 function parse(args: readonly string[]) {
-  return parseArgs({ args: [...args], allowPositionals: true, strict: true, options: OPTIONS });
+  return parseArgs({
+    args: withNewNames('przejrzystosc', args),
+    allowPositionals: true,
+    strict: true,
+    options: OPTIONS,
+  });
 }
 
 const shown = (io: Io, p: string): string => relative(io.cwd, p) || p;
@@ -137,7 +143,7 @@ function readText(io: Io, file: string): { text: string; path: string } {
 function loadMap(c: Ctx) {
   const v = c.values;
   const config = loadConfig(c.root, {
-    datamapPath: v.mapa !== undefined ? resolve(c.io.cwd, v.mapa) : undefined,
+    datamapPath: v.datamap !== undefined ? resolve(c.io.cwd, v.datamap) : undefined,
   });
   return readDataMap(config.datamapPath);
 }
@@ -159,7 +165,7 @@ function loadFacts(c: Ctx, map: ReturnType<typeof loadMap>) {
   });
 }
 
-const role = (c: Ctx): string => t.checkRole(c.values.kto);
+const role = (c: Ctx): string => t.checkRole(c.values.role);
 const out = (c: Ctx, text: string): void => c.io.stdout(text);
 const need = (list: readonly string[], n: number, usage: string): void => {
   if (list.length !== n)
@@ -171,14 +177,14 @@ function today(c: Ctx): string {
 }
 
 function cmdImport(c: Ctx, args: readonly string[]): number {
-  need(args, 1, 'import <plik> --wersja <oznaczenie> --kto <rola>');
+  need(args, 1, 'import <plik> --release <oznaczenie> --role <rola>');
   const file = args[0] as string;
   const who = role(c);
-  const label = c.values.wersja;
+  const label = c.values.release;
   if (label === undefined) {
     throw new StonekeepError(
       'CONFIG',
-      'Podaj oznaczenie wersji informacji: --wersja <oznaczenie>, np. --wersja 2026-03.',
+      'Podaj oznaczenie wersji informacji: --release <oznaczenie>, np. --release 2026-03.',
     );
   }
   const format =
@@ -255,15 +261,15 @@ function cmdLinks(c: Ctx): number {
     out(c, `${JSON.stringify(state.links, null, 2)}\n`);
     return 0;
   }
-  out(c, t.renderLinksPl(state, c.values.wersja));
+  out(c, t.renderLinksPl(state, c.values.release));
   return 0;
 }
 
 function cmdCarried(c: Ctx): number {
   const who = role(c);
-  const label = c.values.wersja;
+  const label = c.values.release;
   if (label === undefined) {
-    throw new StonekeepError('CONFIG', 'Podaj wersję informacji: --wersja <oznaczenie>.');
+    throw new StonekeepError('CONFIG', 'Podaj wersję informacji: --release <oznaczenie>.');
   }
   const map = loadMap(c);
   const facts = loadFacts(c, map);
@@ -311,12 +317,12 @@ function cmdDecide(
   need(
     args,
     1,
-    `${{ confirmed: 'potwierdz', rejected: 'odrzuc', undetermined: 'nie-ustalono' }[to]} <id> --kto <rola>`,
+    `${{ confirmed: 'potwierdz', rejected: 'odrzuc', undetermined: 'nie-ustalono' }[to]} <id> --role <rola>`,
   );
   const who = role(c);
   const map = loadMap(c);
   const facts = loadFacts(c, map);
-  const note = c.values.powod ?? c.values.uwaga;
+  const note = c.values.reason ?? c.values.uwaga;
   const result = t.decideLink(t.readState(c.statePath), {
     id: args[0] as string,
     to,
@@ -344,7 +350,7 @@ function cmdDecide(
 }
 
 function cmdLink(c: Ctx, args: readonly string[]): number {
-  need(args, 3, 'powiaz <wersja> <zdanie> <pole> --kto <rola>');
+  need(args, 3, 'powiaz <wersja> <zdanie> <pole> --role <rola>');
   const who = role(c);
   const aspect =
     c.values.rodzaj !== undefined
@@ -395,7 +401,7 @@ function cmdQueue(c: Ctx): number {
   const { notice, items } = t.computeQueue(state, {
     map,
     facts: facts.fields,
-    ...(c.values.wersja !== undefined ? { notice: c.values.wersja } : {}),
+    ...(c.values.release !== undefined ? { notice: c.values.release } : {}),
   });
   out(
     c,
@@ -426,7 +432,7 @@ function cmdExport(c: Ctx): number {
   const { notice, items } = t.computeQueue(state, {
     map,
     facts: facts.fields,
-    ...(c.values.wersja !== undefined ? { notice: c.values.wersja } : {}),
+    ...(c.values.release !== undefined ? { notice: c.values.release } : {}),
   });
   const md = t.renderProposalsMarkdown(notice, items, today(c));
   if (c.values.out !== undefined) {
@@ -438,7 +444,7 @@ function cmdExport(c: Ctx): number {
 }
 
 function cmdReview(c: Ctx, args: readonly string[]): number {
-  need(args, 1, 'przeglad <pole> --kto <rola>');
+  need(args, 1, 'przeglad <pole> --role <rola>');
   const who = role(c);
   const map = loadMap(c);
   const facts = loadFacts(c, map);
@@ -459,7 +465,7 @@ function cmdReview(c: Ctx, args: readonly string[]): number {
 }
 
 function cmdRestore(c: Ctx, args: readonly string[]): number {
-  need(args, 0, 'po-przywroceniu --kopia <RRRR-MM-DD> --kto <rola>');
+  need(args, 0, 'po-przywroceniu --kopia <RRRR-MM-DD> --role <rola>');
   const who = role(c);
   if (c.values.kopia === undefined) {
     throw new StonekeepError('CONFIG', 'Podaj datę kopii, którą przywrócono: --kopia RRRR-MM-DD.');
@@ -475,7 +481,7 @@ function cmdRestore(c: Ctx, args: readonly string[]): number {
     now: c.now,
     map,
     fields: pola,
-    due: c.values.termin,
+    due: c.values.due,
   });
   t.writeState(c.statePath, state);
   out(
@@ -497,7 +503,7 @@ function cmdRestore(c: Ctx, args: readonly string[]): number {
   );
   out(
     c,
-    '  3. Zamykaj przeglądy po kolei: stonekeep przejrzystosc przeglad <pole> --kto <rola>.\n',
+    '  3. Zamykaj przeglądy po kolei: stonekeep przejrzystosc przeglad <pole> --role <rola>.\n',
   );
   out(c, 'Lista: stonekeep przejrzystosc rozbieznosci\n');
   return 0;
@@ -529,10 +535,10 @@ export function runTransparencyCommand(
     return values.help || sub === 'help' ? 0 : 2;
   }
   try {
-    const day = values['na-dzien'];
+    const day = values.date;
     const now =
       nowOverride ??
-      (day !== undefined ? new Date(`${t.checkDate(day, '--na-dzien')}T12:00:00Z`) : new Date());
+      (day !== undefined ? new Date(`${t.checkDate(day, '--date')}T12:00:00Z`) : new Date());
     const root = resolve(io.cwd, values.projekt ?? '.');
     const c: Ctx = {
       io,

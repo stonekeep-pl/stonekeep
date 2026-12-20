@@ -167,8 +167,26 @@ numbers that count**, not those of the sets above, which were read while the rul
   that is 2 questions more (183 for 181), both about a personal column, and none on the other sets. A level and a school class
   are still only stated. This is no new measurement of the goal.
 - The set is open from now on. 88 of its tables, chosen by a hash of the table name, are development data (`dev-4-open`), and
-  nothing measured on them is blind. The other 83 stay closed, so that one later change can be measured once on tables that
-  nobody has seen. They come from the same author and the same day, so that will not be a blind test in the full sense either.
+  nothing measured on them is blind.
+
+The other 83 tables, with 169 personal columns, stayed closed for one more measurement, before and after the change above
+(d6e889d). They come from the same author and the same day, so this is not a blind test in the full sense either.
+
+| Closed half, measured once                     | before        | d6e889d       |
+| ---------------------------------------------- | ------------- | ------------- |
+| Found, whatever the category: P / R            | 0.800 / 0.544 | 0.800 / 0.544 |
+| Found with the right category: P / R           | 0.670 / 0.456 | 0.670 / 0.456 |
+| **Found or asked by column** (goal 0.95)       | 0.834         | **0.846**     |
+| The same, with tables that wait to be assessed | 0.982         | 0.994         |
+| Silent                                         | 0             | 0             |
+| Questions                                      | 169           | 171           |
+
+- **The goal is missed by more here.** Found or asked is 0.912 with Polish names and 0.746 with English names: 17 of the 67
+  English personal columns stand in tables that wait for one decision as a whole. All of them are named.
+- Found wrongly: 23 of 379 columns that are not personal.
+- Weakest kinds, by the share that is found: `other` 0.286, location 0.333, special category 0.400, credential 0.400, health
+  0.455.
+- This half is used up too. The next measurement needs a set by somebody else.
 
 ## Results of the first corpus (2026-12-15)
 

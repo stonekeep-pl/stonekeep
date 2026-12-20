@@ -69,6 +69,8 @@ export const configSchema = z
     /** Whose project this is. Written into the data map; a map with another name is refused. */
     organization: nameSchema.optional(),
     project: nameSchema.optional(),
+    /** Of what `scan` and `check` say; `--lang` is stronger. Polish without it. */
+    language: z.enum(['pl', 'en']).optional(),
     /**
      * Several databases or projects in one repository: a name and the files of each. Fields of
      * `panel` get ids such as `panel/users.email`. The first match counts.
@@ -97,6 +99,7 @@ export interface ResolvedConfig {
   ruleSet: RuleSet;
   organization?: string | undefined;
   project?: string | undefined;
+  language?: 'pl' | 'en' | undefined;
   /** Name of a data source -> globs of its files. */
   sources: Record<string, string[]>;
   /** Section `flows`, when the project has one. */
@@ -134,6 +137,7 @@ export function resolveConfig(root: string, raw: unknown, configFile?: string): 
     ruleSet: compileRuleSet(rulesFile, cfg.extraRules),
     organization: cfg.organization,
     project: cfg.project,
+    language: cfg.language,
     sources: cfg.sources,
     ...(cfg.flows !== undefined ? { flows: cfg.flows } : {}),
   };

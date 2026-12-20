@@ -177,13 +177,13 @@ export function checkRole(role: string | undefined): string {
   if (value === '') {
     throw new StonekeepError(
       'CONFIG',
-      'Podaj rolę osoby, która podejmuje decyzję: --kto "<rola>", np. --kto IOD. Rola, nie nazwisko.',
+      'Podaj rolę osoby, która podejmuje decyzję: --role "<rola>", np. --role IOD. Rola, nie nazwisko.',
     );
   }
   if (value.length > 80 || EMAIL.test(value) || UNSAFE.test(value)) {
     throw new StonekeepError(
       'CONFIG',
-      'Rola w --kto ma mieć najwyżej 80 znaków, jedną linię i nie może zawierać adresu e-mail. Wpisz rolę, nie osobę.',
+      'Rola w --role ma mieć najwyżej 80 znaków, jedną linię i nie może zawierać adresu e-mail. Wpisz rolę, nie osobę.',
     );
   }
   return value;
