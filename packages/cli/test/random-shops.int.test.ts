@@ -95,21 +95,23 @@ function shop(seed: number): { ddl: string; tables: Table[] } {
 }
 
 let harness: PgHarness;
-let url: string;
-const dir = mkdtempSync(join(tmpdir(), 'stonekeep-random-'));
-const file = join(dir, 'stonekeep.connector.yaml');
+const all = mkdtempSync(join(tmpdir(), 'stonekeep-random-'));
 beforeAll(async () => {
   harness = await startHarness();
-  url = await harness.newDatabase();
 }, 60_000);
 afterAll(async () => {
   await harness.stop();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(all, { recursive: true, force: true });
 });
 
 it.each(Array.from({ length: PARTS }, (_, i) => i))(
   `${EACH} random databases, part %i: nobody else loses a row, nothing is called finished too early`,
   async (part) => {
+    // Vitest does not stop a part that is out of time. With a database and a folder of its own it
+    // cannot change the result of the next one.
+    const url = await harness.newDatabase();
+    const dir = mkdtempSync(join(all, `part-${part}-`));
+    const file = join(dir, 'stonekeep.connector.yaml');
     const wrong: string[] = [];
     for (let i = 0; i < EACH; i++) {
       const seed = 20261217 + part * EACH + i;
@@ -133,14 +135,18 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
       );
       if (![0, 4, 5].includes(code))
         wrong.push(
-          `seed ${seed}: exit ${code} ${/error: .*|Zatrzymano: .*|\[(?:CONFIG|DATABASE)\].*/.exec(out)?.[0] ?? out.slice(-300)}`,
+          `seed ${seed}: exit ${code} ${/błąd: .*|Zatrzymano: .*|\[(?:CONFIG|DATABASE)\].*/.exec(out)?.[0] ?? out.slice(-300)}`,
         );
       for (const { name, rows } of tables) {
         const left = new Set(
           (await sql<{ id: number }>(url, `SELECT id FROM ${name}`)).map((r) => r.id),
         );
         for (const { id, owners } of rows) {
-          const onlyHers = owners.size === 1 && owners.has('klienci 1');
+          // The employee who handled a row of a customer does not own it: `pracownicy` has no key to
+          // the customers, so it is a separate table of employees. A row of nobody else but an
+          // employee is not hers.
+          const customers = [...owners].filter((o) => !o.startsWith('pracownicy '));
+          const onlyHers = customers.length === 1 && customers[0] === 'klienci 1';
           if (!left.has(id) && !onlyHers)
             wrong.push(`seed ${seed}: ${name} ${id} of ${[...owners].join(' and ')} is gone`);
           if (left.has(id) && onlyHers && code === 0)
@@ -150,5 +156,6 @@ it.each(Array.from({ length: PARTS }, (_, i) => i))(
     }
     expect(wrong).toEqual([]);
   },
-  120_000,
+  // A real server writes every schema to its disk.
+  process.env.STONEKEEP_TEST_DATABASE_URL === undefined ? 120_000 : 600_000,
 );

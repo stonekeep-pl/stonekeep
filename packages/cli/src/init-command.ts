@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
+  ambiguousText,
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
   POLICY_FILENAME,
@@ -9,7 +10,9 @@ import {
   createDataMap,
   draftPolicy,
   errorMessage,
+  identityKey,
   loadConfig,
+  matchMap,
   printable,
   readDataMap,
   resolveConfig,
@@ -21,7 +24,7 @@ import {
 } from '@stonekeep/core';
 import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
 import { speaking } from './hint.js';
-import { openLines } from './scan-text.js';
+import { decisionsLeft, openLines } from './scan-text.js';
 import { readTemplate, type Template } from './template-config.js';
 import type { Io } from './index.js';
 
@@ -81,6 +84,8 @@ const T = {
     dryRun: 'Tryb próbny: nic nie zostanie zapisane.',
     noSchemas:
       'Nie odczytano żadnego schematu. Nie znaleziono plików schematów, które Stonekeep zna (migracje SQL, Prisma, TypeORM, JSON Schema, OpenAPI), albo nie ma w nich tabel ani modeli. Niczego nie zapisano.\nModeli Django, Rails, Laravel i Hibernate ani plików XML Liquibase Stonekeep nie czyta. Zapisz schemat jako SQL, np. `pg_dump --schema-only`, `manage.py sqlmigrate` albo `liquibase update-sql`, i uruchom ponownie.\nUruchom `stonekeep init` w katalogu projektu albo podaj ścieżkę: `stonekeep init ./backend`.',
+    waiting: (n: number) =>
+      `Tabele, które czekają na decyzję człowieka: ${n}. Na jedną tabelę wystarcza jedna.`,
     scanned: (files: number, fields: number, pii: number, open: number, unread: number) =>
       `Przeskanowane pliki: ${files}. Pola w schematach: ${fields}, z danymi osobowymi: ${pii}, nierozpoznane: ${open}${unread > 0 ? `, nieodczytane miejsca: ${unread}` : ''}.`,
     found: 'Znalezione kategorie danych osobowych:',
@@ -152,6 +157,8 @@ const T = {
     dryRun: 'Dry run: nothing will be written.',
     noSchemas:
       'No schema was read: no schema files Stonekeep knows (SQL migrations, Prisma, TypeORM, JSON Schema, OpenAPI), or they define no table or model. Nothing was written.\nDjango, Rails, Laravel and Hibernate models and Liquibase XML are not read. Export the schema to SQL, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`, and run again.\nRun `stonekeep init` in your project folder or pass a path: `stonekeep init ./backend`.',
+    waiting: (n: number) =>
+      `Tables that wait for a decision of a person: ${n}. One decision is enough for a table.`,
     scanned: (files: number, fields: number, pii: number, open: number, unread: number) =>
       `Scanned ${files} file(s): ${fields} fields, ${pii} with personal data, ${open} not recognised${unread > 0 ? `, ${unread} place${unread === 1 ? '' : 's'} not read` : ''}.`,
     found: 'Categories of personal data found:',
@@ -321,7 +328,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
     io.stderr(`${t.noSchemas}\n`);
     return 2;
   }
-  const fresh: DataMap = createDataMap(result.fields);
+  const fresh: DataMap = createDataMap(result.fields, config);
 
   // Everything that can refuse comes before the first write.
   const repo = gitRoot(root);
@@ -344,6 +351,9 @@ function init(path: string, flags: InitFlags, io: Io): number {
     `${t.scanned(result.filesScanned, result.schemaFieldCount, fresh.fields.length, result.toCheck.length, result.notChecked.length)}\n`,
   );
 
+  const waiting = decisionsLeft(result.toCheck, result.notAssessed);
+  if (waiting > 0) io.stdout(`${t.waiting(waiting)}\n`);
+
   const byCategory = new Map<string, number>();
   for (const f of fresh.fields) byCategory.set(f.category, (byCategory.get(f.category) ?? 0) + 1);
   if (byCategory.size > 0) {
@@ -358,7 +368,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
   }
   // Questions for a person, apart from what was found. They block nothing; `init` itself has no --json.
   io.stdout(
-    openLines(result.toCheck, result.notChecked, lang).replaceAll(
+    openLines(result.toCheck, result.notChecked, result.notAssessed, lang).replaceAll(
       ': --json)',
       ': stonekeep scan --json)',
     ),
@@ -470,8 +480,10 @@ function init(path: string, flags: InitFlags, io: Io): number {
   if (gitlabSnippet !== undefined) io.stdout(`\n${t.gitlab}\n\n${gitlabSnippet}`);
 
   // 3. Next steps
-  const mapped = new Set((saved ?? fresh).fields.map((f) => f.id));
-  const missing = fresh.fields.filter((f) => !mapped.has(f.id) && !config.overrides[f.id]);
+  const { entryOf, ambiguous } = matchMap(saved ?? fresh, result.identities);
+  for (const a of [...ambiguous, ...result.ambiguous])
+    io.stderr(`${printable(ambiguousText(a))}\n`);
+  const missing = fresh.fields.filter((f) => !entryOf.has(identityKey(f)) && f.rule !== 'override');
   // A threshold or a replaced rule of the template may find less here than the rules of Stonekeep.
   const usual = template ? scan(resolveConfig(root, {})).fields : [];
   const seen = new Set(fresh.fields.map((f) => f.id));

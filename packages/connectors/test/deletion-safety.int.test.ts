@@ -168,7 +168,7 @@ describe('a typed id of another person', () => {
     const id = 'cus_nobodyhas1';
     const r = await run({ subject: '3', identityOverrides: { stripe: { customerId: id } } });
     expect(calls[0]?.customerId).toBe(id);
-    expect(r.hints.join(' ')).toContain('stripe.customerId could not be compared');
+    expect(r.hints.join(' ')).toContain('stripe.customerId nie dało się porównać z bazą');
   });
 
   it.each([true, false])(
@@ -263,7 +263,7 @@ describe('database first', () => {
       status: 'skipped',
       coverage: [{ reason: 'not_started' }],
     });
-    expect(r.hints.join(' ')).toContain('No provider was called');
+    expect(r.hints.join(' ')).toContain('Nie wywołano żadnego dostawcy');
   });
 
   it('a change outside the plan: rolled back, named, no provider called', async () => {

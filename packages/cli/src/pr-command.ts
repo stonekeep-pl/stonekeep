@@ -19,7 +19,7 @@ import {
   type ChangeReview,
 } from '@stonekeep/core';
 import { compareRevisions } from './changes.js';
-import { typed } from './hint.js';
+import { typed, unexpected } from './hint.js';
 import type { Io } from './index.js';
 
 const FORMATS = ['text', 'markdown', 'json', 'sarif', 'github', 'gitlab'] as const;
@@ -130,7 +130,6 @@ export async function runPrCommand(args: readonly string[], io: Io): Promise<num
     if (!changes.ok) return 1;
     return values['przeglad-zatrzymuje'] && changes.decision === 'review' ? 1 : 0;
   } catch (error) {
-    if (error instanceof StonekeepError) return fail(error.message);
-    throw error;
+    return error instanceof StonekeepError ? fail(error.message) : unexpected(error, io);
   }
 }

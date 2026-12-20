@@ -1,5 +1,13 @@
 /** Two shops of one agency, with the same file and the same field: a decision counts for one only. */
-import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,6 +96,52 @@ describe('decisions about paths', () => {
     expect((await run(...args)).code).toBe(0);
     // an accepted path is still shown
     expect((await report('sklep-1')).findings).toHaveLength(all.findings.length);
+  });
+
+  it('a migration that adds a table of the same name makes no new path', async () => {
+    const files = {
+      'prisma/schema.prisma': 'model Klient {\n  id Int @id\n  telefon String\n}\n',
+      'a.ts': `import { PrismaClient } from '@prisma/client';
+const prisma = new PrismaClient();
+export async function a(id: number) {
+  const k = await prisma.klient.findUnique({ where: { id } });
+  console.log(k?.telefon);
+}
+`,
+      'stonekeep.config.json': '{"flows": {"organization": "agencja", "project": "p"}}',
+    };
+    for (const root of ['przed', 'p'])
+      for (const [file, text] of Object.entries(files)) {
+        mkdirSync(join(dir, root, 'prisma'), { recursive: true });
+        writeFileSync(join(dir, root, file), text);
+      }
+    for (const root of ['przed', 'p']) expect((await run('scan', root)).code).toBe(0);
+    const before = await report('p');
+    expect(before.findings).toHaveLength(1);
+    const id = before.findings[0]?.id ?? '';
+    expect((await accept('p', id)).code).toBe(0);
+
+    mkdirSync(join(dir, 'p/db'));
+    writeFileSync(
+      join(dir, 'p/db/001.sql'),
+      'CREATE SCHEMA crm;\nCREATE TABLE crm.klient (id int, telefon text, email text);\n',
+    );
+    expect((await run('scan', 'p')).code).toBe(0);
+    expect(readFileSync(join(dir, 'p/stonekeep-datamap.json'), 'utf8')).toContain('db/001.sql');
+    const after = await report('p');
+    expect(after.findings.map((f) => [f.id, f.variant])).toEqual(
+      before.findings.map((f) => [f.id, f.variant]),
+    );
+    expect(after.decisions).toEqual({
+      accepted: [expect.objectContaining({ id })],
+      ignored: [],
+    });
+    const r = await run('flows', 'p', '--base', 'przed', '--fail-on-new', '--format', 'json');
+    expect([r.code, r.err]).toEqual([0, '']);
+    const { comparison } = JSON.parse(r.out) as {
+      comparison: { new: unknown[]; removed: unknown[]; unchanged: string[] };
+    };
+    expect(comparison).toMatchObject({ new: [], removed: [], unchanged: [id] });
   });
 
   it('needs a named scope, an owner and a date in the future', async () => {

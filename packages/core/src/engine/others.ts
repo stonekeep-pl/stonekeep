@@ -21,6 +21,27 @@ const IDENTITY = /(?:^|-)(?:person-name|government-id|date-of-birth)$/;
 export const ORGANISATION =
   /(?:^|_)(?:workspaces?|tenants?|organi[sz]ations?|organizacj[ae]|compan(?:y|ies)|firm[ay]|shops?|stores?|sklepy?|teams?|zespol(?:y)?|agenc(?:y|ies)|agencj[ae]|clinics?|klinik[ai]|schools?|szkol[ay]|spolk[ai])$/;
 
+/** Employees of the business. Whom they served is no part of their own data. */
+const STAFF =
+  /(?:^|_)(?:pracowni(?:k|cy)|employees?|staff|workers?|personel|personnel|kurier(?:zy)?|couriers?|kierow(?:ca|cy)|drivers?|handlowcy|sprzedawcy|konsultan(?:t|ci)|consultants?)$/;
+
+/**
+ * A table of the employees, apart from the people of the request: called so, no key from it to the
+ * table of people, and the request is not about an employee. A row that also names the employee who
+ * handled it (`zamowienia.pracownik_id`) is still the row of the customer. Anything else stays a
+ * second table of people, whose rows are somebody else's.
+ */
+export function isStaff(catalog: Catalog, config: ConnectorConfig, table: string): boolean {
+  const person = config.subject.table;
+  return (
+    table !== person &&
+    STAFF.test(normalizeName(table)) &&
+    !STAFF.test(normalizeName(person)) &&
+    !ORGANISATION.test(normalizeName(person)) &&
+    !catalog.foreignKeys.some((fk) => fk.table === table && fk.refTable === person)
+  );
+}
+
 /** Is this another table of people? */
 export function holdsPeople(
   catalog: Catalog,
@@ -41,6 +62,14 @@ export interface RowsOfOthers {
   shared: Map<string, Map<RowId, string>>;
   /** Rows that stay only because such a row of hers stays. Nothing to ask: they follow it. */
   follow: Map<string, Map<RowId, string>>;
+  /**
+   * Her rows that point at somebody else where no decision about keys into her table can say whose
+   * they are: a column without a foreign key, or a key into another table of people. Retained tables
+   * included. A copy for her leaves them out.
+   */
+  strangers: Map<string, Map<RowId, string>>;
+  /** Her rows that point at somebody else or hang below such a row, whatever was decided. */
+  mentions: Map<string, Map<RowId, string>>;
 }
 
 export async function rowsOfOthers(
@@ -60,6 +89,7 @@ export async function rowsOfOthers(
   const decided = (t: string): boolean => config.tables[t]?.sharedRows?.action === 'delete';
 
   const known = await herKeys(client, catalog, config, subject);
+  const staff = (t: string): boolean => isStaff(catalog, config, t);
   const withKey = (t: string): boolean => personKeys(catalog, person, t).length > 0;
   /** Columns called like the key of a person that nobody declared as one. */
   const loose = new Map(
@@ -92,6 +122,7 @@ export async function rowsOfOthers(
           fk !== without &&
           fk.refTable !== table &&
           !path.includes(fk.refTable) &&
+          !staff(fk.refTable) &&
           (isPeople(fk.refTable) || leads(fk.refTable, undefined, [...path, table])),
       );
     if (without === undefined && path.length === 0) above.set(table, found);
@@ -117,6 +148,8 @@ export async function rowsOfOthers(
   const links: { child: string; parent: string; fk: ForeignKeyInfo }[] = [];
   /** Rows that point at another person themselves. */
   const marks = new Map<string, string>();
+  /** The same, by a column without a foreign key or by a key into another table of people. */
+  const strange = new Map<string, string>();
   /** Her rows that a person or an organisation stands behind from below. */
   const pointedAt = new Map<string, string>();
 
@@ -163,12 +196,15 @@ export async function rowsOfOthers(
         `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${among} AND ${value} <> ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ~ '^[0-9]+$'` : ''} AND NOT ${value} = ANY ($${params.length}::text[])`,
         params,
       );
-      for (const { k } of r.rows) if (!marks.has(at(table, k))) marks.set(at(table, k), column);
+      for (const { k } of r.rows) {
+        if (!marks.has(at(table, k))) marks.set(at(table, k), column);
+        if (!strange.has(at(table, k))) strange.set(at(table, k), column);
+      }
     }
     // Every filled key counts, also one the config calls no ownership: "not hers" is not "nobody's".
     for (const fk of foreignKeys) {
       if (fk.table !== table || fk.refTable === table) continue;
-      if (!isPeople(fk.refTable) && !leads(fk.refTable)) continue;
+      if (staff(fk.refTable) || (!isPeople(fk.refTable) && !leads(fk.refTable))) continue;
       if (fk.refTable === person) {
         const params: unknown[] = [subject];
         const among = ids.among(table, rows, params);
@@ -187,6 +223,7 @@ export async function rowsOfOthers(
       for (const { c, p } of found) {
         if (isPeople(fk.refTable) && !isOwn(fk.refTable, p)) {
           if (!marks.has(at(table, c))) marks.set(at(table, c), keyName(fk));
+          if (!strange.has(at(table, c))) strange.set(at(table, c), keyName(fk));
           continue;
         }
         links.push({ child: at(table, c), parent: at(fk.refTable, p), fk });
@@ -237,7 +274,18 @@ export async function rowsOfOthers(
     over.push(l);
     parents.set(l.child, over);
   }
-  const out: RowsOfOthers = { shared: new Map(), follow: new Map() };
+  const out: RowsOfOthers = {
+    shared: new Map(),
+    follow: new Map(),
+    strangers: new Map(),
+    mentions: new Map(),
+  };
+  for (const [node, name] of strange) {
+    if (!mine(node) || tableOf(node) === person) continue;
+    const list = out.strangers.get(tableOf(node)) ?? new Map<RowId, string>();
+    out.strangers.set(tableOf(node), list);
+    if (!list.has(rowOf(node))) list.set(rowOf(node), name);
+  }
   const note = (to: Map<string, Map<RowId, string>>, node: string, name: string): void => {
     if (!mine(node) || !active(tableOf(node))) return;
     const list = to.get(tableOf(node)) ?? new Map<RowId, string>();
@@ -248,7 +296,10 @@ export async function rowsOfOthers(
 
   // Down the keys: what hangs below a row of somebody else is somebody else's too.
   const touched = new Set(marks.keys());
-  for (const [node, name] of marks) note(out.shared, node, name);
+  for (const [node, name] of marks) {
+    note(out.shared, node, name);
+    note(out.mentions, node, name);
+  }
   let open = [...touched].filter((n) => !closed(n));
   while (open.length > 0) {
     const next: string[] = [];
@@ -256,6 +307,7 @@ export async function rowsOfOthers(
       for (const { child, fk } of children.get(node) ?? []) {
         if (touched.has(child)) continue;
         touched.add(child);
+        note(out.mentions, child, keyName(fk));
         const follows = mine(node) && active(tableOf(node));
         note(follows ? out.follow : out.shared, child, keyName(fk));
         if (!closed(child)) next.push(child);
@@ -277,6 +329,54 @@ export async function rowsOfOthers(
         if (!closed(parent)) next.push(parent);
       }
     open = next;
+  }
+  return out;
+}
+
+/**
+ * These rows and the rows of hers that hang below them, through every key. What hangs below a row of
+ * somebody else is about that row too.
+ */
+export async function andBelow(
+  client: pg.Client,
+  catalog: Catalog,
+  ids: RowIds,
+  /** Only rows of these; `undefined`: any row. */
+  own: ReadonlyMap<string, ReadonlySet<RowId>> | undefined,
+  start: ReadonlyMap<string, ReadonlyMap<RowId, unknown> | ReadonlySet<RowId>>,
+  /** Without `own`: only rows that meet this condition, and only what hangs below them. */
+  only: (table: string, params: unknown[]) => string = () => 'true',
+): Promise<Map<string, Set<RowId>>> {
+  const out = new Map([...start].map(([t, rows]) => [t, new Set<RowId>(rows.keys())]));
+  let frontier = new Map([...out].map(([t, rows]) => [t, new Set(rows)]));
+  while (frontier.size > 0) {
+    const next = new Map<string, Set<RowId>>();
+    for (const [parent, rows] of frontier)
+      for (const fk of catalog.foreignKeys) {
+        const mine = own?.get(fk.table);
+        if (fk.refTable !== parent || rows.size === 0 || (own && (!mine || mine.size === 0)))
+          continue;
+        if (!catalog.tables.has(fk.table)) continue;
+        const params: unknown[] = [];
+        const child = mine ? ids.among(fk.table, mine, params) : `(${only(fk.table, params)})`;
+        const above = ids.among(parent, rows, params);
+        const r = await client.query<{ k: string }>(
+          `SELECT ${ids.id(fk.table)} AS k FROM ${qt(catalog.schema, fk.table)}
+            WHERE ${child} AND (${fk.columns.map(q).join(', ')}) IN
+              (SELECT ${fk.refColumns.map(q).join(', ')} FROM ${qt(catalog.schema, parent)} WHERE ${above})`,
+          params,
+        );
+        for (const { k } of r.rows) {
+          const seen = out.get(fk.table) ?? new Set<RowId>();
+          out.set(fk.table, seen);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const fresh = next.get(fk.table) ?? new Set<RowId>();
+          fresh.add(k);
+          next.set(fk.table, fresh);
+        }
+      }
+    frontier = next;
   }
   return out;
 }

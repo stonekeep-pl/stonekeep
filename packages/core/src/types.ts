@@ -27,6 +27,10 @@ export interface SchemaField {
   entity: string;
   /** Field/column name (dotted path for nested JSON/OpenAPI properties). */
   field: string;
+  /** Database schema, when the source names one (`auth.users`). */
+  schema?: string | undefined;
+  /** Name from `sources` in the config: one of several databases or projects in the repository. */
+  dataSource?: string | undefined;
   /** Physical column name when it differs from `field` (Prisma `@map`, TypeORM `name`). */
   columnName?: string;
   /** Physical table name when it differs from `entity` (Prisma `@@map`, TypeORM `@Entity('x')`). */
@@ -37,6 +41,10 @@ export interface SchemaField {
   rawType?: string;
   /** JSON Schema / OpenAPI `format`, e.g. `email`. */
   format?: string;
+  /** The table a foreign key leads to, as the schema says it. */
+  references?: string;
+  /** The schema declares it the primary key, alone or with other columns. */
+  primaryKey?: true;
   source: SourceKind;
   location: Location;
   /**
@@ -118,17 +126,34 @@ export interface FieldToCheck {
   location: Location;
 }
 
+/**
+ * A table in which nothing speaks of people. That is no answer: somebody has to say once that it holds
+ * no personal data, for the columns it has then.
+ */
+export interface TableToAssess {
+  /** As in the ids of its fields: `app.zlecenia`. */
+  table: string;
+  /** Columns nobody has decided about, without keys and bookkeeping. */
+  columns: string[];
+  location: Location;
+}
+
 /** One entry in stonekeep-datamap.json. */
 export interface DataMapField extends Omit<Classification, 'reason'> {
-  /** Stable identifier: `<entity>.<field>`. */
+  /** Stable identifier: `<entity>.<field>`, with the schema and the data source where needed. */
   id: string;
   entity: string;
   field: string;
+  schema?: string | undefined;
+  dataSource?: string | undefined;
   source: SourceKind;
   location: Location;
 }
 
 export interface DataMap {
-  version: 1;
+  /** 2 when something in it needs more than `<entity>.<field>`; otherwise 1, as in 0.9.0. */
+  version: 1 | 2;
+  organization?: string | undefined;
+  project?: string | undefined;
   fields: DataMapField[];
 }

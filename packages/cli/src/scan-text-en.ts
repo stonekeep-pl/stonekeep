@@ -40,8 +40,8 @@ export const EN: ScanTexts = {
   probable: (n) =>
     `Probable: ${n}. Recognised by name, type or format. Nobody has confirmed them yet.`,
   confirmed: (n) => `Confirmed by a person: ${n} (category set in stonekeep.config.json).`,
-  toCheck: (n) =>
-    `Look yourself: ${n} field${n === 1 ? '' : 's'} whose name does not settle it. Not counted as found, does not stop the check:`,
+  toCheck: (n, tables) =>
+    `Look yourself: ${n} field${n === 1 ? '' : 's'} whose name does not settle it (${tables} table${tables === 1 ? '' : 's'}). Not counted as found, does not stop the check:`,
   toCheckHow:
     'Personal data? Set its "category" under "overrides" in stonekeep.config.json. Not personal? Set "ignore": true.',
   why: {
@@ -49,6 +49,13 @@ export const EN: ScanTexts = {
     unclear: 'the name can mean personal data, the table does not settle it',
     unrecognised: 'not recognised, in a table about people',
   },
+  questions: (n) => `${n} fields to look at:`,
+  oneDecision: 'one decision for the table, keep the columns without personal data:',
+  notAssessed: (n) =>
+    `Tables not assessed: ${n}. Nothing in them speaks of people, and nobody has confirmed that yet:`,
+  notAssessedHow:
+    'No personal data there? Paste the line into "overrides" in stonekeep.config.json. A new column in such a table comes back as a question.',
+  moreTables: (n) => `  ... and ${n} more tables (full list: --json)`,
   maybe: (category) => ` (perhaps ${category})`,
   notChecked: (n) =>
     `Not checked: ${n} place${n === 1 ? '' : 's'} Stonekeep saw and could not read:`,

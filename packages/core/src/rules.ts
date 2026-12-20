@@ -29,8 +29,10 @@ const matchSchema = z.union([
       not: z.string().optional(),
       /** Only for columns of this coarse type. */
       type: coarseTypeSchema.optional(),
-      /** Only when the table name holds this concept. */
+      /** Only when the table name holds this concept; `a|b` means either. */
       table: z.string().min(1).optional(),
+      /** Only when another field of the table holds this concept: `nr` next to `ulica`. */
+      near: z.string().min(1).optional(),
       confidence: z.number().min(0).max(1),
     })
     .strict(),
@@ -53,7 +55,7 @@ export const ruleSchema = z
     /** Other words that speak against this rule. Needs `words`. */
     doubts: z.array(z.enum(DOUBTS)).default([]),
     /** The same for the table: `adres` in `magazyny` is the address of a building. */
-    tableDoubts: z.array(z.enum(['thing', 'company', 'catalog'])).default([]),
+    tableDoubts: z.array(z.enum(['thing', 'company', 'catalog', 'animal'])).default([]),
     /** Concepts that are normal here and raise no doubt (`photo_url`). */
     usual: z.string().default(''),
     /** Column types that hold such data whatever the name is (`inet`), and how sure that is. */
@@ -77,6 +79,8 @@ export const wordsSchema = z
     forms: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), z.string()),
     /** Words for people, companies and things, for table names and for the rest of a name. */
     person: twoLanguages,
+    /** A thing with a first name, a sex and illnesses of its own, none of them personal data. */
+    animal: twoLanguages,
     company: twoLanguages,
     thing: twoLanguages,
     /** Tables of events in the life of a person: `wizyty`, `logins`. A weak sign. */
@@ -102,6 +106,12 @@ export const wordsSchema = z
     filler: z.string().default(''),
     /** Bookkeeping of the program: `created_at`, `sort_order`. Never a question for a person. */
     system: z.string().default(''),
+    /** First words of table names that name a part of the program: `szkola_oceny`, `wp_comments`. */
+    module: z.string().default(''),
+    /**
+     * Concepts that count like an unknown word where nothing else explains a column: `complaint`.
+     */
+    telling: z.string().default(''),
     /** Names of free-text fields: nobody can tell from the name what people write there. */
     freeText: z.string().default(''),
   })
@@ -149,7 +159,8 @@ export interface WordsMatcher {
   head: boolean;
   not: Set<string>;
   type: CoarseType | undefined;
-  table: string | undefined;
+  table: string[] | undefined;
+  near: string[] | undefined;
   confidence: number;
 }
 
@@ -187,6 +198,8 @@ export interface RuleSet {
   vocabulary?: Vocabulary;
   /** Concepts that name a dictionary table. */
   dictionary?: ReadonlySet<string>;
+  /** Concepts that are a question in a table about people, whatever else the word may mean. */
+  telling?: ReadonlySet<string>;
 }
 
 export const DEFAULT_RULES_URL = new URL('../rules/default-rules.json', import.meta.url);
@@ -259,7 +272,8 @@ export function compileRule(rule: z.output<typeof ruleSchema>): CompiledRule {
               head: m.head,
               not: new Set((m.not ?? '').split(/\s+/).filter((w) => w.length > 0)),
               type: m.type,
-              table: m.table,
+              table: m.table?.split('|'),
+              near: m.near?.split('|'),
               confidence: m.confidence,
             },
           ]
@@ -303,12 +317,16 @@ export function compileRuleSet(file: RulesFile, extraRules: readonly unknown[] =
   };
   const words = file.words;
   if (words) {
-    const { forms, person, company, thing, dictionary, ...lists } = words;
-    ruleSet.dictionary = new Set(dictionary.split(/\s+/).filter((w) => w.length > 0));
+    const { forms, person, animal, company, thing, dictionary, telling, ...lists } = words;
+    const concepts = (text: string) => new Set(text.split(/\s+/).filter((w) => w.length > 0));
+    ruleSet.dictionary = concepts(dictionary);
+    ruleSet.telling = concepts(telling);
     ruleSet.vocabulary = compileVocabulary({
       ...forms,
       '@person.pl': person.pl,
       '@person.en': person.en,
+      '@animal.pl': animal.pl,
+      '@animal.en': animal.en,
       '@company.pl': company.pl,
       '@company.en': company.en,
       '@thing.pl': thing.pl,

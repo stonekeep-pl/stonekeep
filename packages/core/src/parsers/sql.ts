@@ -103,6 +103,8 @@ const CHANGE_COLUMN = new RegExp(
 const RENAME_TABLE = new RegExp(String.raw`^rename\s+to\s+(${QNAME})`, 'iu');
 const COLUMN_DEF = new RegExp(String.raw`^(${IDENT})(?:\s+([\s\S]*))?$`, 'u');
 
+const REFERENCES = new RegExp(String.raw`\breferences\s+(${QNAME})`, 'iu');
+const KEY_COLUMNS = /\b((?:primary|foreign)\s+key)\b[^()]*\(([^()]*)\)/i;
 /** Reserved words: unquoted at the start of a line they always begin a table constraint. */
 const CONSTRAINT_WORDS = new Set(['constraint', 'primary', 'foreign', 'unique', 'check', 'like']);
 /** Words that begin an index or a constraint, and are also legal column names (PostgreSQL, SQLite). */
@@ -236,6 +238,8 @@ interface ColumnState {
   file: string;
   line: number;
   comment?: string | undefined;
+  references?: string | undefined;
+  primaryKey?: true | undefined;
   /** A view only repeats this column of a table that was read. */
   repeated?: true;
 }
@@ -398,7 +402,25 @@ export function parseSql(
         file: file.path,
         line: lines.lineAt(offset),
         comment: inlineComment(rest, offset + ident.length),
+        references: referred(rest),
+        ...(/\bprimary\s+key\b/i.test(rest ?? '') && { primaryKey: true as const }),
       });
+    };
+    const referred = (text: string | undefined): string | undefined => {
+      const target = REFERENCES.exec(text ?? '')?.[1];
+      return target === undefined ? undefined : tableName(target);
+    };
+    /** `PRIMARY KEY (a, b)` and `FOREIGN KEY (a) REFERENCES t`, in the table or added later. */
+    const declareKeys = (table: TableState, constraint: string): void => {
+      const key = KEY_COLUMNS.exec(constraint);
+      if (!key?.[1] || key[2] === undefined) return;
+      const target = referred(constraint);
+      for (const name of key[2].split(',')) {
+        const column = table.columns.get(unquote(name.trim()).toLowerCase());
+        if (!column) continue;
+        if (/^primary/i.test(key[1])) column.primaryKey = true;
+        else if (target !== undefined) column.references = target;
+      }
     };
     /** MySQL: `name text COMMENT '...'`. The text comes from the source, the masked copy is empty. */
     const inlineComment = (rest: string | undefined, from: number): string | undefined => {
@@ -446,6 +468,7 @@ export function parseSql(
       }
     };
     const addColumnList = (table: TableState, body: string, bodyOffset: number): void => {
+      const constraints: string[] = [];
       for (const item of splitTopLevel(body, ',', bodyOffset)) {
         const like = LIKE_ITEM.exec(item.text);
         if (like?.[1] !== undefined) {
@@ -462,9 +485,13 @@ export function parseSql(
           );
           continue;
         }
-        if (isConstraint(def[1], def[2])) continue;
+        if (isConstraint(def[1], def[2])) {
+          constraints.push(item.text);
+          continue;
+        }
         addColumn(table, def[1], def[2], item.offset);
       }
+      for (const text of constraints) declareKeys(table, text);
     };
 
     const newTable = (qname: string, kind: TableState['kind']): TableState => ({
@@ -677,6 +704,9 @@ export function parseSql(
         let verb: 'add' | 'drop' | undefined;
         for (const action of splitTopLevel(alter[2], ',', actionsStart)) {
           const targets = changed(name, place, scope);
+          // `pg_dump` adds every key this way
+          if (/^add\b/i.test(action.text))
+            for (const table of targets) declareKeys(table, action.text);
           /** Where a new column goes. A table nobody created yet is known from here on. */
           const receiver = (): TableState => {
             const known = targets.at(-1);
@@ -855,6 +885,17 @@ export function parseSql(
     }
   }
 
+  /**
+   * `USE a` and `USE b` keep two tables apart as two schemas do. One database is not named: its
+   * name belongs to the server, not to the schema, and would change every id.
+   */
+  const schemaOf = ({ name, scope }: TableState): string | undefined => {
+    const same = all(name).filter((t) => t.scope.schema === scope.schema);
+    const databases = new Set(same.map((t) => t.scope.database).filter((d) => d !== undefined));
+    if (databases.size < 2 || scope.database === undefined) return scope.schema;
+    return [scope.database, scope.schema].filter((s) => s !== undefined).join('.');
+  };
+
   const fields: SchemaField[] = [];
   for (const definitions of tables.values()) {
     const question = describeDefinitions(
@@ -863,6 +904,7 @@ export function parseSql(
     if (question !== undefined) note(question);
   }
   for (const table of [...tables.values()].flat()) {
+    const schema = schemaOf(table);
     for (const col of table.columns.values()) {
       if (col.repeated) continue;
       const field: SchemaField = {
@@ -872,6 +914,9 @@ export function parseSql(
         location: { file: col.file, line: col.line },
       };
       if (col.rawType !== undefined) field.rawType = col.rawType;
+      if (schema !== undefined) field.schema = schema;
+      if (col.references !== undefined) field.references = col.references;
+      if (col.primaryKey) field.primaryKey = true;
       fields.push(withComment(field, col.comment));
     }
   }

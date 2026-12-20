@@ -142,7 +142,7 @@ export function runQuestionnaireCommand(
       const created = qn.createQuestionnaire(read.table, {
         title: flags.project ?? `Ankieta: ${basename(inputPath, extname(inputPath))}`,
         customer: flags.client ?? '',
-        createdAt: clock(flags).slice(0, 10),
+        createdAt: qn.dayOf(clock(flags)),
         sourceFile: basename(inputPath),
         sourceFormat: read.format,
         sourceSha256: qn.sha256Of(bytes),
@@ -233,7 +233,7 @@ export function runQuestionnaireCommand(
         source,
         sha256: hash,
         version: flags.revision ?? '1',
-        collectedAt: ctx.now.slice(0, 10),
+        collectedAt: qn.dayOf(ctx.now),
         validUntil: qn.checkDate(flags.validUntil, '--valid-until'),
         role,
         scope: flags.scope.trim(),

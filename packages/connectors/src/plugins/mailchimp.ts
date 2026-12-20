@@ -158,7 +158,7 @@ class MailchimpConnector implements SaasConnector {
             count: null,
           },
         ],
-        note: 'no e-mail available for the subject',
+        note: 'brak adresu e-mail tej osoby',
       };
     }
     const hash = createHash('md5').update(email).digest('hex');
@@ -223,7 +223,7 @@ class MailchimpConnector implements SaasConnector {
       steps: [{ action: 'delete', resource: 'subscriber', count: deleted }],
       retained: [],
       coverage,
-      ...(deleted === 0 ? { note: 'subscriber not found in the configured audiences' } : {}),
+      ...(deleted === 0 ? { note: 'nie ma tej osoby na wpisanych listach Mailchimp' } : {}),
     };
   }
 }

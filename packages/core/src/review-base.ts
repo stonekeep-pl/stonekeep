@@ -31,6 +31,7 @@ import {
 import { createDataMap, parseDataMap } from './datamap.js';
 import { CONNECTOR_CONFIG_FILENAME } from './engine/config.js';
 import { StonekeepError, errorMessage } from './errors.js';
+import { fieldFinder, identityKey, matchMap } from './identity.js';
 import { normalizeName } from './normalize.js';
 import { POLICY_FILENAME, parsePolicy, policyFieldLines } from './policy.js';
 import { DEFAULT_EXCLUDED_DIRS, listFiles } from './files.js';
@@ -58,7 +59,6 @@ import {
   classifyFields,
   collectSchemaFields,
   decodeSource,
-  fieldId,
   scan,
 } from './scanner.js';
 import { compareStrings } from './text.js';
@@ -154,10 +154,11 @@ export function loadSnapshot(
   };
 
   const notes: ReviewNote[] = [];
-  const found = against ? scan(against.config).fields : [];
-  const mapped = new Set(snapshot.map.fields.map((f) => f.id));
+  const scanned = against && scan(against.config);
+  const found = scanned?.fields ?? [];
+  const { entryOf } = matchMap(snapshot.map, scanned?.identities ?? []);
   // Wider than `check`, which is content with a field that only has an override.
-  const unlisted = found.filter((f) => !mapped.has(f.id)).map((f) => f.id);
+  const unlisted = found.filter((f) => !entryOf.has(identityKey(f))).map((f) => f.id);
   if (unlisted.length > 0) notes.push({ code: 'map-outdated', items: unlisted });
   const nextToMap = join(dirname(version.label(mapPath)), POLICY_FILENAME);
   if (!snapshot.policy && nextToMap !== version.label(POLICY_FILENAME) && existsSync(nextToMap)) {
@@ -407,7 +408,7 @@ function readableEntries(text: string): DataMapField[] {
   const entries = text.match(/\{[^{}]*"location"\s*:\s*\{[^{}]*\}[^{}]*\}/g) ?? [];
   return entries.flatMap((entry) => {
     try {
-      return parseDataMap({ version: 1, fields: [JSON.parse(entry)] }, 'entry').fields;
+      return parseDataMap({ version: 2, fields: [JSON.parse(entry)] }, 'entry').fields;
     } catch {
       return [];
     }
@@ -494,6 +495,9 @@ function readSettings(
       { digest: String(config.minConfidence), shown: String(config.minConfidence) },
     ],
     ['exclude', { digest: canonical([...new Set(config.exclude)].sort(compareStrings)) }],
+    ...(Object.keys(config.sources).length === 0
+      ? []
+      : [['sources', { digest: canonical(config.sources) }] as [string, ScanSetting]]),
     ...(rulesPath === undefined
       ? []
       : [['rulesFile', { digest: canonical(rulesFile ?? null) }] as [string, ScanSetting]]),
@@ -559,10 +563,14 @@ function hiddenFields(
   const before = new Map(Object.entries(base.settings ?? {}));
   const after = new Map(Object.entries(head.settings ?? {}));
   // A new override makes `check` accept a field that the map does not list: that hides it too.
-  const seen = found.filter(({ id }) => {
-    const key = `overrides.${id}`;
-    return after.get(key)?.digest === before.get(key)?.digest;
-  });
+  const find = fieldFinder(found);
+  const decided = new Set(
+    [...new Set([...before.keys(), ...after.keys()])]
+      .filter((key) => key.startsWith('overrides.'))
+      .filter((key) => after.get(key)?.digest !== before.get(key)?.digest)
+      .flatMap((key) => find(key.slice('overrides.'.length)).map((f) => f.id)),
+  );
+  const seen = found.filter((f) => !decided.has(f.id));
   const known = new Set([...head.map.fields, ...seen].map((f) => f.id));
   const left = classifyFields(collectSchemaFields(asBefore).fields, asBefore).filter(
     (f) => !known.has(f.id),
@@ -584,7 +592,9 @@ function hiddenFields(
     const marked = (path: string, text: string | undefined): boolean =>
       text !== undefined &&
       parseOne(path, text).some(
-        (f) => fieldId(f.entity, f.field) === field.id && hasMarker(text, f.location.line),
+        (f) =>
+          identityKey({ ...f, dataSource: field.dataSource }) === identityKey(field) &&
+          hasMarker(text, f.location.line),
       );
     const old =
       marked(file, earlier(file)) ||
@@ -983,6 +993,30 @@ export function changedFiles(
   for (const path of added.toString('utf8').split('\0'))
     if (path !== '') note(path, { deleted: false, mode: '100644' });
   return { inside, outside };
+}
+
+/**
+ * Files and folders of the project that git ignores, with `/`. They are on this computer only: no
+ * commit has them, so they are no part of any change. A folder stands for all that is in it.
+ */
+export function ignoredPaths(rootDir: string): string[] {
+  const { root, repository } = openRepository(rootDir);
+  const listed = git(repository, [
+    'ls-files',
+    '--others',
+    '--ignored',
+    '--exclude-standard',
+    '--directory',
+    '-z',
+  ]);
+  if (failed(listed)) return []; // then they count, which asks more and not less
+  const prefix = toPosix(relative(repository, root));
+  const inside = prefix === '' ? '' : `${prefix}/`;
+  return listed
+    .toString('utf8')
+    .split('\0')
+    .filter((path) => path.startsWith(inside) && path.length > inside.length)
+    .map((path) => path.slice(inside.length).replace(/\/$/, ''));
 }
 
 /**

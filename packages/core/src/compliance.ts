@@ -525,6 +525,15 @@ const CONSOLE_ACTION: Record<LegalLanguage, Record<string, { action: string; lin
       action:
         'Poproś programistę, żeby sprawdził, czy PESEL jest naprawdę potrzebny, i zaszyfrował tę kolumnę.',
     },
+    idNumber: {
+      action:
+        'Poproś programistę, żeby sprawdził, czy te numery są naprawdę potrzebne, i zaszyfrował tę kolumnę.',
+    },
+    taxNumber: {
+      action:
+        'Sprawdź, czy wśród tych firm są osoby prowadzące działalność. Jeśli tak, zaznacz w „Moja firma”, do czego służą te dane.',
+      link: '/firma',
+    },
     plainPassword: {
       action:
         'Pilnie poproś programistę, żeby przechowywał hasła jako skrót (bcrypt lub argon2) i wymusił zmianę haseł.',
@@ -563,6 +572,15 @@ const CONSOLE_ACTION: Record<LegalLanguage, Record<string, { action: string; lin
     },
     nationalId: {
       action: 'Ask your developer whether PESEL is really needed and to encrypt that column.',
+    },
+    idNumber: {
+      action:
+        'Ask your developer whether these numbers are really needed and to encrypt that column.',
+    },
+    taxNumber: {
+      action:
+        'Check whether there are sole traders among these companies. If so, tick in “My company” what this data is used for.',
+      link: '/firma',
     },
     plainPassword: {
       action:

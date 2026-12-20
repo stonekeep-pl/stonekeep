@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { StonekeepError } from '../errors.js';
 import { configForeignKeys, type ConnectorConfig } from './config.js';
 import { keyName } from './key-names.js';
+import type { UnclearKey } from './kinds.js';
 
 export interface ColumnInfo {
   name: string;
@@ -39,6 +40,8 @@ export interface Catalog {
   schema: string;
   tables: Map<string, TableInfo>;
   foreignKeys: ForeignKeyInfo[];
+  /** Keys of the config that are not followed: the column holds numbers of several kinds of things. */
+  unclear?: UnclearKey[];
 }
 
 interface ColumnRow {

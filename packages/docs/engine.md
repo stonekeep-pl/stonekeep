@@ -105,6 +105,11 @@ Rows below such a row (`order_items`) go with it. Everything else **stays**: row
 link may not be empty, the row it needs stays too, also the row of the person, and the request stays open;
 `--mode anonymize` then clears her row in place.
 
+A question about a shared row and the last warning (`alsoOthers`) also name the rows below it that would go
+with it. A separate table of employees (`pracownicy`, `employees`, `staff` and similar names, without a key
+to the customers) does not make the order somebody else's. When the request is about an employee, or the
+name is another one, the cautious rule stays.
+
 The plan says this and asks, once for each table where the person has such rows (so a later request can bring
 a question about a table that had none before): in a terminal in words, in a script with lines for the
 config and exit code 5. The first answer, Enter and "yes" always mean what the plan does by itself. Deleting
@@ -123,7 +128,8 @@ tables:
 Rows that also point at another person are deleted only with `sharedRows`. The plan then says how many
 before the last question, and the report keeps it (`alsoOthers`). A key inside the table of people
 (`referred_by`, `manager_id`) is never ownership. An `export` leaves out rows that also belong to somebody
-else and says how many (Art. 15(4)).
+else and says how many (Art. 15(4)). It shows its plan, what goes in and what is left out, before it writes
+the file. An open question stops it without a file (exit code 5).
 
 **Records a law may order to keep** (invoices, medical records; told by the name of the table or by columns
 such as `invoice_number`, `kwota_brutto`, `diagnosis`) are not deleted without a decision: `retain`,
@@ -138,6 +144,12 @@ table is `link:<table>`, kept, and somebody has to look at the text once: `reten
 **Answers grow old.** The terminal writes down for how many rows somebody said "delete" (`decided`). When a
 later person has more than ten times as many rows, or more than 50, the plan does the safe thing again and
 the question comes back with the earlier answer. Lines you write yourself count for any number.
+
+**One number, several kinds of people.** Next to a column such as `osoba_id` there may be `osoba_typ`
+(`owner_type`, `rodzaj_osoby`), because customer 1 and supplier 1 share the number. A key that the config
+declares over such a column is not followed while some row names another kind than the table it leads to:
+the rows stay out of the copy and out of the deletion, and the place is listed with `kinds`. If the column
+means something else, write `owner` for the table yourself next to `foreignKeys`.
 
 **Places without a link** (`newsletter.email`, `basket.user_id` without a foreign key) are searched for the
 e-mail, phone or key of the person: an id column for her ids, a number column such as `customer_no` for her
@@ -272,6 +284,14 @@ foreign key (`concerns`). Run as a role that sees every table, and check those p
 The server must count changes (`track_counts`, on by default); otherwise the run is refused.
 
 ## export
+
+Her own rows may name somebody else: an order with `polecony_id`, or the lines below it. They stay in the copy,
+and `alsoOthers` (a line starting with `UWAGA` on the screen) lists the tables, rows and columns. Look at them
+before you give the copy out.
+
+Rows that may be hers but say nothing certain are left out and counted in `uncovered` (`looks_linked` with
+`rows`): the person column is empty and the row hangs below hers, or only a column without a foreign key
+holds her number.
 
 The export reads inside a `REPEATABLE READ READ ONLY` transaction, so it's a consistent snapshot.
 The ZIP contains:

@@ -42,6 +42,8 @@ export interface ChangeReportInput {
   review: ReviewResult;
   /** What the scanner leaves to a person, with the reason as a sentence. */
   unsure: {
+    /** Tables nobody has assessed. */
+    notAssessed?: number | undefined;
     toCheck: readonly {
       id: string;
       entity: string;
@@ -298,6 +300,7 @@ function gapOf(note: ReviewNote): string[] {
       return [`Plik z decyzjami leży w złym miejscu i nie został odczytany: ${items}`];
     case 'base-is-head': // in the scope, where it stands beside "nothing has changed"
     case 'map-category-differs':
+    case 'base-name-unclear': // nothing is missing: the fields are in the report, as new ones
     case 'base-map-moved':
     case 'base-rules-adopted':
     case 'rules-newer':
@@ -332,6 +335,11 @@ function scopeOf(input: ChangeReportInput, added: readonly ChangedField[]): Chan
         ? ['Data części decyzji: nie ma jej w historii projektu']
         : []),
       'Wartości w bazie: raport powstał z nazw pól',
+      ...((input.unsure.notAssessed ?? 0) > 0
+        ? [
+            `Tabele, w których nic nie wskazuje na ludzi i których nikt jeszcze nie ocenił: ${input.unsure.notAssessed}`,
+          ]
+        : []),
       'Pola, o które program nie pyta, np. techniczne: oceniono je tylko po nazwie',
       'Kod programu, dzienniki zdarzeń, poczta, arkusze i kopie zapasowe',
       'Czy decyzja jest zgodna z prawem i kto ją zatwierdził: raport pokazuje tylko, co zapisano',
