@@ -273,6 +273,8 @@ const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   unseen_function:
     'wyzwalacz wywołuje funkcję, której skutków nie widać stąd i nie da się ich cofnąć (inny serwer, pliki, duże obiekty, kod w C). Osoba odpowiedzialna może ją zatwierdzić w retentionApprovals: connector: postgres, resource: trigger-function:<nazwa>',
 };
+const BUILT_PL =
+  'funkcja wyzwalacza wykonuje polecenie składane dopiero w czasie działania, a w tej bazie jest coś, co sięga poza transakcję, więc nie widać, co zrobi, i nie wszystko dałoby się cofnąć. Osoba odpowiedzialna może sprawdzić tę jedną funkcję i zatwierdzić ją po nazwie w retentionApprovals: connector: postgres, resource: trigger-function:<nazwa>. Jeśli chodzi tylko o COPY TO PROGRAM, wystarczy połączyć się rolą bez praw administratora';
 const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   organisation:
     'ludzie i firma, do której należą, wskazują się nawzajem (pracownicy i klienci wielu firm w jednej tabeli). Takiej bazy usuwanie jeszcze nie obsługuje, bo z kluczy nie widać, czyje są dane. Możesz wyczyścić dane osoby w jej wierszu: --mode anonymize',
@@ -290,12 +292,14 @@ function refusalsPl(findings: unknown): string[] {
   for (const f of findings as ScopeFinding[]) {
     const why =
       (f.why !== undefined ? UNSUPPORTED_PL[f.why] : undefined) ??
-      REFUSED_PL[f.cause] ??
+      (f.outside !== undefined ? BUILT_PL : REFUSED_PL[f.cause]) ??
       CASCADE_PL;
     groups.set(
       why,
       (groups.get(why) ?? new Set()).add(
-        f.function === undefined ? f.table : `${f.table} (${f.function})`,
+        f.function === undefined
+          ? f.table
+          : `${f.table} (${f.function}${f.outside === undefined ? '' : `; w bazie jest: ${f.outside.join(', ')}`})`,
       ),
     );
   }
@@ -321,14 +325,17 @@ function stoppedRun(
     decision_needed: `Ktoś musi najpierw rozstrzygnąć, czyje są wiersze albo czy wolno usunąć dokumenty: ${list}. ${NOTHING_PL} Pytania i gotowe odpowiedzi do konfiguracji pokazuje próba bez --apply.`,
     clock_differs: `Zegar tego komputera i zegar bazy różnią się o więcej niż dwa dni. ${NOTHING_PL} Od dat zależy, co wolno usunąć, więc najpierw ustaw właściwy czas.`,
     schema_changed: `Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). ${NOTHING_PL} Poczekaj na koniec zmian i zrób nowy plan: uruchom próbę bez --apply.`,
-    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. ${why.length > 0 ? `Zapewne robi to wyzwalacz ${why.join(', ')}.` : 'Zapewne ktoś zmienił je w tym czasie.'} Wszystko wycofano i nie wywołano żadnego dostawcy. ${why.length > 0 ? 'Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.' : 'Uruchom próbę bez --apply i obejrzyj nowy plan.'}`,
+    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. ${why.length > 0 ? `Zapewne robi to wyzwalacz ${why.join(', ')}.` : 'Zapewne ktoś zmienił je w tym czasie.'} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. ${why.length > 0 ? 'Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.' : 'Uruchom próbę bez --apply i obejrzyj nowy plan.'}`,
     identity_shared: `Ten sam identyfikator ma w bazie też inna osoba: ${list}. ${NOTHING_PL} Usunięcie u dostawcy skasowałoby i jej dane. Rozdziel konta u dostawcy albo popraw identyfikator przy tej osobie w bazie.`,
     provider_not_ready: `Dostawca nie jest gotowy. ${NOTHING_PL} ${why.join(' ')}`,
-    unplanned_change: `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Wszystko wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
+    unplanned_change:
+      why.length > 0
+        ? `W wierszach, które zostają, zmieniło się coś, czego plan nie zmienia: ${why.join('; ')}. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Sprawdź, co robi ten wyzwalacz, albo wyłącz go na czas usuwania.`
+        : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
     plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. Uruchom próbę bez --apply, obejrzyj nowy plan i użyj jego kodu.`,
     retention_forbids: `Reguły przechowywania nie pozwalają na to usunięcie${list === '' ? '' : `: ${list}`}. ${NOTHING_PL} ${why.join(' ')} Osoba odpowiedzialna może raz postanowić inaczej: --override-retention "powód i numer sprawy".`,
     account_changed: `Klucz otwiera inne konto dostawcy niż zaakceptowane: ${list}. ${NOTHING_PL} Sprawdź klucz. Jeśli konto zmieniono celowo, zaakceptuj nowe (--accept-account).`,
-    changes_not_counted: `Serwer nie liczy zmienionych wierszy (track_counts), więc nie widać zmian spoza planu. Wszystko wycofano i nie wywołano żadnego dostawcy. Włącz track_counts dla tej roli.`,
+    changes_not_counted: `Serwer nie liczy zmienionych wierszy (track_counts), więc nie widać zmian spoza planu. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Włącz track_counts dla tej roli.`,
   }[reason];
   return {
     reason,
@@ -1011,6 +1018,17 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
               ...stoppedRun(engineStop, {
                 names: tables,
                 ...(engineStop === 'scope_refused' ? { why: refusalsPl(findings) } : {}),
+                ...(engineStop === 'unplanned_change'
+                  ? {
+                      why: (findings as ScopeFinding[]).flatMap((f) =>
+                        f.columns === undefined
+                          ? []
+                          : [
+                              `tabela ${f.table}, kolumny ${f.columns.join(', ')}${f.trigger === undefined ? '' : `, wyzwalacz ${f.trigger}`}`,
+                            ],
+                      ),
+                    }
+                  : {}),
                 ...(engineStop === 'rows_stayed'
                   ? {
                       why: (findings as ScopeFinding[]).flatMap((f) =>

@@ -268,6 +268,11 @@ export interface ScopeFinding {
   cause: ScopeCause;
   /** Name of the trigger or rule, for `trigger` and, where there is one, for `rows_stayed`. */
   trigger?: string;
+  /**
+   * For `unseen_function`: the function runs text put together at run time, and these can reach outside
+   * the transaction: extensions, foreign servers, languages, COPY to a program.
+   */
+  outside?: string[];
   /** Name of the function, for `unseen_function`. */
   function?: string;
   /** Id of the rule and its last day, for `retention`. */

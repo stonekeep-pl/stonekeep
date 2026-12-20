@@ -16,7 +16,7 @@ import {
   type DeleteResult,
   type ExportManifest,
 } from '../../src/engine/index.js';
-import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+import { CONNECTOR_YAML, asRole, sql, startHarness, type PgHarness } from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
 let harness: PgHarness;
@@ -207,12 +207,30 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
        CREATE TRIGGER t BEFORE DELETE ON skany FOR EACH ROW EXECUTE FUNCTION po_cichu();`,
     );
     const before = await scans();
-    expect(causes(await plan())).toEqual([]);
-    await expect(run()).rejects.toMatchObject({
-      reason: 'unplanned_change',
-      message: expect.stringContaining('large objects') as string,
-    });
-    expect(await scans()).toEqual(before);
+    // As an administrator, who may start programs, such a function is refused before the start.
+    expect(causes(await plan())).toEqual(['skany unseen_function']);
+    await asRole(
+      harness,
+      url,
+      (role) =>
+        `GRANT USAGE ON SCHEMA public TO ${role}; GRANT ALL ON ALL TABLES IN SCHEMA public TO ${role}; ALTER LARGE OBJECT 424242 OWNER TO ${role};`,
+      async (at) => {
+        const program = new PostgresConnector({
+          config: parseConnectorConfig(
+            'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n',
+            CONNECTOR_YAML,
+          ).config,
+          url: at,
+          pii: { ...pii, datamap: undefined },
+        });
+        expect(causes(await program.delete('1', 'delete', { dryRun: true }))).toEqual([]);
+        await expect(program.delete('1', 'delete', { dryRun: false })).rejects.toMatchObject({
+          reason: 'unplanned_change',
+          message: expect.stringContaining('large objects') as string,
+        });
+        expect(await scans()).toEqual(before);
+      },
+    );
   });
 
   it('a language that is not trusted is refused by its name in the catalog', async () => {

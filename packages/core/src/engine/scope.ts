@@ -38,7 +38,10 @@ export type EngineStopReason =
   /** The server does not count changed rows, so nobody could notice an unplanned change. */
   | 'changes_not_counted';
 
-/** The engine stopped on purpose. Nothing was changed, or everything was rolled back. */
+/** Only this can be promised: what a trigger did through another connection is not undone. */
+const UNDONE = 'The transaction in this database was rolled back.';
+
+/** The engine stopped on purpose. Nothing was changed, or the transaction was rolled back. */
 export class EngineStop extends StonekeepError {
   readonly reason: EngineStopReason;
   /** Identifiers and counts only. */
@@ -81,7 +84,7 @@ export const rowsStayed = (
   const names = [...new Set(left.flatMap((l) => on(l.table)))];
   return new EngineStop(
     'rows_stayed',
-    `The database kept rows that the plan deletes or changes: ${left.map((l) => `${l.table} (${l.rows})`).join(', ')}. ${names.length > 0 ? `Probably through the trigger ${names.join(', ')}` : 'Probably somebody changed them in the meantime'}. Everything was rolled back.`,
+    `The database kept rows that the plan deletes or changes: ${left.map((l) => `${l.table} (${l.rows})`).join(', ')}. ${names.length > 0 ? `Probably through the trigger ${names.join(', ')}` : 'Probably somebody changed them in the meantime'}. ${UNDONE}`,
     left.map(({ table, rows }) => ({
       table,
       cause: 'rows_stayed',
@@ -554,11 +557,16 @@ export async function analyseScope(
   return { refusals, sideEffects, effects };
 }
 
-export const recordChanged = (table: string, rows: number): EngineStop =>
+export const recordChanged = (found: readonly ScopeFinding[]): EngineStop =>
   new EngineStop(
     'unplanned_change',
-    `Something else than the planned columns changed in records that are kept, probably through a trigger: ${table} (${rows}). Everything was rolled back.`,
-    [{ table, cause: 'unplanned_change', rows }],
+    `Something else than the planned columns changed in rows that stay, probably through a trigger: ${found
+      .map(
+        (f) =>
+          `${f.table} (${(f.columns ?? []).join(', ')}${f.trigger === undefined ? '' : `; trigger ${f.trigger}`})`,
+      )
+      .join(', ')}. ${UNDONE}`,
+    found,
   );
 
 /**
@@ -657,7 +665,7 @@ export async function assertOnlyPlanned(
   if (other.length > 0)
     throw new EngineStop(
       'unplanned_change',
-      `The deletion also changed something else than rows, probably through a trigger (TRUNCATE, DDL or large objects): ${other.join(', ')}. Everything was rolled back.`,
+      `The deletion also changed something else than rows, probably through a trigger (TRUNCATE, DDL or large objects): ${other.join(', ')}. ${UNDONE}`,
       other.map((table) => ({ table, cause: 'unplanned_change', rows: null })),
     );
   const changed = [...(await readCounters(client)).values()].flatMap((now) => {
@@ -735,7 +743,7 @@ export async function assertOnlyPlanned(
     throw new EngineStop(
       'unplanned_change',
       `The deletion also changed rows outside the plan, probably through a trigger: ${unplanned.map((u) => u.seen).join(', ')}. ` +
-        'Everything was rolled back.',
+        UNDONE,
       unplanned.map(({ table, cause, rows }) => ({ table, cause, rows })),
     );
   }
@@ -755,27 +763,6 @@ async function strangersChanged(
     `SELECT ${id} AS k FROM ${from} WHERE age(xmin) <= 0`,
   );
   return r.rows.filter((x) => !known.has(x.k)).length;
-}
-
-/**
- * Kept records as they are, without the columns the plan changes and without "last changed". Compared
- * before and after: a trigger may rewrite the amount of an invoice that the plan only detaches.
- */
-export async function contentOf(
-  client: pg.Client,
-  ids: RowIds,
-  table: string,
-  rows: readonly RowId[],
-  columns: readonly string[],
-): Promise<ReadonlyMap<RowId, string>> {
-  if (rows.length === 0 || columns.length === 0 || !ids.lasting(table)) return new Map();
-  const params: unknown[] = [];
-  const among = ids.among(table, rows, params);
-  const r = await client.query<{ k: string; h: string }>(
-    `SELECT ${ids.id(table)} AS k, md5(ROW(${columns.map(q).join(', ')})::text) AS h FROM ${qt(ids.schema, table)} WHERE ${among}`,
-    params,
-  );
-  return new Map(r.rows.map((x) => [x.k, x.h]));
 }
 
 /** How a person accepts that a trigger writes into one table: the exact name, no pattern. */

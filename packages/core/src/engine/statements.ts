@@ -18,6 +18,8 @@ export interface PlannedStep {
   /** Missing when the step changes nothing: a retained record whose link has to stay. */
   sql?: string;
   params: unknown[];
+  /** Columns the step changes, and in which rows. Missing for a deletion. */
+  touches?: { columns: readonly string[]; rows: ReadonlySet<RowId> }[];
   /** Counts rows that are still there, or still hold the old value, after `sql`. */
   check?: { sql: string; params: unknown[] };
 }
@@ -47,10 +49,14 @@ function updateStep(
   changes: readonly Change[],
   rows: ReadonlySet<RowId>,
   anonymize: readonly { column: string; expression: string }[],
-): Pick<PlannedStep, 'sql' | 'params' | 'check'> {
+): Pick<PlannedStep, 'sql' | 'params' | 'check' | 'touches'> {
   const { ids } = plan;
   const params: unknown[] = [];
   const sets: string[] = [];
+  const touches = [
+    ...changes.map((c) => ({ columns: [c.column], rows: c.rows })),
+    ...(anonymize.length > 0 ? [{ columns: anonymize.map((a) => a.column), rows }] : []),
+  ];
   for (const column of new Set(changes.map((c) => c.column))) {
     const cases = changes
       .filter((c) => c.column === column)
@@ -66,7 +72,11 @@ function updateStep(
   if (sets.length === 0) return { params: [] };
   const where = ids.among(table, rows, params);
   if (!ids.lasting(table))
-    return { sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`, params };
+    return {
+      sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`,
+      params,
+      touches,
+    };
   const seen: unknown[] = [];
   const left = changes.map((c) => {
     const among = ids.among(table, c.rows, seen);
@@ -77,6 +87,7 @@ function updateStep(
   return {
     sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`,
     params,
+    touches,
     ...(left.length > 0
       ? {
           check: {
@@ -305,6 +316,7 @@ export function buildStatements(input: {
       rows,
       sql: `UPDATE ${at} SET ${changes.join(', ')} WHERE ${among}`,
       params,
+      touches: [{ columns, rows: new Set(rows) }],
       ...(again
         ? {
             check: {

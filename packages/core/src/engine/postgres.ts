@@ -9,6 +9,7 @@ import { ANSWER_MARGIN_MS, commit, tolerateConnectionLoss } from './commit.js';
 
 import { ROW_ALIAS, SUBJECT_ALIAS, subjectRowsSql } from './breach.js';
 import { planCopy, type CopyPlan } from './copy.js';
+import { watchRowsThatStay } from './staying.js';
 import { hangingRows } from './hanging.js';
 import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './bundle.js';
 import { applyConfig, introspect, type Catalog } from './catalog.js';
@@ -41,7 +42,6 @@ import {
   assertChangesCounted,
   assertOnlyPlanned,
   assertSameDay,
-  contentOf,
   decisionNeeded,
   planChanged,
   readCounters,
@@ -98,12 +98,6 @@ const NO_TEXT =
   /^(int2|int4|int8|numeric|money|float4|float8|bool|uuid|timestamp|timestamptz|time|timetz|interval)$/;
 
 const EXPORT_FETCH = 1000;
-
-/** Written by the database or the program at every change: `updated_at`, `data_modyfikacji`. */
-const isLastChanged = (column: string): boolean =>
-  /(?:^|_)(?:updated|modified|changed|last_update|edited|zmodyfikowano|modyfikacji|zmiany|zmieniono|aktualizacji|zaktualizowano|lock_version|row_version)(?:_|$)/.test(
-    normalizeName(column),
-  );
 
 const countOf = async (
   client: pg.Client,
@@ -1164,15 +1158,14 @@ export class PostgresConnector implements Connector {
         );
         ({ refusals } = scope);
         sideEffects.push(...scope.sideEffects);
-        refusals.push(
-          ...(await unseenFunctions(
-            client,
-            schema,
-            scope.sideEffects.filter((f) => f.cause === 'trigger'),
-            around,
-            acceptedFunctions(config, day),
-          )),
+        const unseen = await unseenFunctions(
+          client,
+          schema,
+          scope.sideEffects.filter((f) => f.cause === 'trigger'),
+          around,
+          acceptedFunctions(config, day),
         );
+        refusals.push(...unseen.refusals);
         for (const fk of rows.stuck)
           refusals.push({
             table: fk.table,
@@ -1337,8 +1330,8 @@ export class PostgresConnector implements Connector {
           steps: counted,
           retention,
         });
-        /** Kept records with the columns nobody may change. */
-        const records = new Map<string, { rows: RowId[]; columns: string[] }>();
+        /** Records that are kept, also those the plan does not touch. */
+        const records = new Map<string, RowId[]>();
         if (!dryRun) {
           if (retention && !retention.allowed && retention.overridden !== true)
             throw retentionForbids(retentionFindings(retention));
@@ -1351,18 +1344,19 @@ export class PostgresConnector implements Connector {
               : [...(rows.stay.get(table) ?? [])].flatMap(([r, s]) =>
                   s.reason === 'kept' ? [r] : [],
                 );
-            const planned = new Set(
-              steps.filter((s) => s.table === table).flatMap((s) => s.columns),
-            );
-            const columns = (catalog.tables.get(table)?.columns ?? [])
-              .map((c) => c.name)
-              .filter((c) => !planned.has(c) && !isLastChanged(c));
-            if (kept.length > 0) records.set(table, { rows: kept, columns });
+            if (kept.length > 0) records.set(table, kept);
           }
         }
-        const before = new Map<string, ReadonlyMap<RowId, string>>();
-        for (const [table, r] of records)
-          before.set(table, await contentOf(client, ids, table, r.rows, r.columns));
+        const changedOnTheWay = dryRun
+          ? undefined
+          : await watchRowsThatStay(client, {
+              catalog,
+              around,
+              ids,
+              steps,
+              kept: records,
+              effects: scope.effects.keys(),
+            });
 
         const firing = around.triggers.filter((t) =>
           steps.some(
@@ -1438,15 +1432,12 @@ export class PostgresConnector implements Connector {
               (table) => accepted.has(table),
               {
                 before: system,
-                largeObjects: [...acceptedFunctions(config, day)].length > 0,
+                largeObjects: unseen.largeObjects,
               },
             )),
           );
-          for (const [table, r] of records) {
-            const now = await contentOf(client, ids, table, r.rows, r.columns);
-            const other = [...(before.get(table) ?? [])].filter(([k, h]) => now.get(k) !== h);
-            if (other.length > 0) throw recordChanged(table, other.length);
-          }
+          const other = (await changedOnTheWay?.()) ?? [];
+          if (other.length > 0) throw recordChanged(other);
         }
         // Every table this run touched is locked by now, so the same mark means nothing moved.
         if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
