@@ -188,6 +188,40 @@ The other 83 tables, with 169 personal columns, stayed closed for one more measu
   0.455.
 - This half is used up too. The next measurement needs a set by somebody else.
 
+## A second sealed set (2026-12-20, commit 1b5de1c)
+
+130 tables of 24 imaginary organisations with 993 columns, written without contact with the tool. Each half was measured once.
+
+| Found or asked by column (goal 0.95) | Set above     | This set      |
+| ------------------------------------ | ------------- | ------------- |
+| Whole set                            | 0.906         | not given     |
+| Open half                            | not given     | 0.954         |
+| Closed half                          | 0.846         | 0.990         |
+| Closed half, Polish / English names  | 0.912 / 0.746 | 0.971 / 1.000 |
+| Silent                               | 0             | 0             |
+
+- **The goal is met on this set and was missed on the one above. The sets differ in how hard they are.** There is no average of the
+  two, and neither number alone says how good the tool is.
+- Closed half, found whatever the category: P 0.809, R 0.686. With the right category: P 0.753, R 0.639.
+- Only stated with the record of a person, so told but not asked about: 5 columns in the open half and 2 in the closed one.
+- **What the number hides: every table asks for a person.** On the five open sets together a person has to look at 371 of 371 tables,
+  and 88 of these hold nobody. In this set all 56 tables about things ask for a decision: 32 wait as a whole, 6 are asked about by
+  column, and 18 have a field that is reported wrongly. Asking everywhere is a cheap way to miss nothing, and somebody with 80 tables
+  stops reading. The next goal is to be quiet where nobody is, not to find more.
+- **How far the labels can be trusted.** The author labelled the set twice in one session. After it was frozen, a second labeller,
+  who saw neither those labels nor the tool, labelled all 993 columns from a shuffled list: 966 are equal (97.3 %, kappa 0.951). Where
+  at least one of the two saw personal data, 326 of 353 are equal (92.4 %). They differ in 20 columns on whether the column is personal
+  at all; without these, found or asked is 0.979 (open) and 0.989 (closed). The labels were not changed by it. Both labellers are
+  language models of the same family, and no person and no lawyer has checked the labels.
+- The open half, 64 tables, is development data from now on.
+
+### A candidate that stayed out
+
+299 English words for roles, trades, family and parties to a case, and the number or reference of a person as a key (`guest_no`,
+`student_ref`), written by the author of the rules from memory. It was measured on this set by somebody else, and the rule for
+keeping it had been written before. Found or asked is the same with and without it (0.954 and 0.990). One or two columns move from
+asked to found, and it asks 7 more questions about things in the open half (49 for 42). It is in no release.
+
 ## Results of the first corpus (2026-12-15)
 
 Since 2026-12-16 all parts of this corpus are close to the top (P 0.978, R 0.978), which mostly shows that
