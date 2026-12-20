@@ -93,9 +93,9 @@ async function maySend(
       'SAFETY',
       lang === 'en'
         ? 'Nothing was sent: without a terminal there is nobody to ask whether the names of the schema may go to an AI service. ' +
-          'Read the text (stonekeep setup --preview), then run the command with --send, or use --offline, which sends nothing.'
+            'Read the text (stonekeep setup --preview), then run the command with --send, or use --offline, which sends nothing.'
         : 'Nic nie wysłano: bez terminala nie ma kogo zapytać, czy nazwy ze schematu mogą trafić do usługi AI. ' +
-        'Przeczytaj treść (stonekeep setup --preview), a potem uruchom polecenie z --send albo użyj --offline, który niczego nie wysyła.',
+            'Przeczytaj treść (stonekeep setup --preview), a potem uruchom polecenie z --send albo użyj --offline, który niczego nie wysyła.',
     );
   const preview = previewSend(sent.metadata, {
     ...(model !== undefined ? { model } : {}),
@@ -111,8 +111,9 @@ async function maySend(
     );
     if (!/^(?:poka[zż]|show)$/i.test(answer.trim())) return isYes(answer);
     io.stdout(
-      lang === 'en' ? `\n${renderPayload(preview)}\n` :
-      `\n${renderPreviewPl(preview)}${suggestionPl(suggestSensitiveNames(sent.metadata))}\n`,
+      lang === 'en'
+        ? `\n${renderPayload(preview)}\n`
+        : `\n${renderPreviewPl(preview)}${suggestionPl(suggestSensitiveNames(sent.metadata))}\n`,
     );
   }
 }

@@ -1,12 +1,5 @@
 /** Consent decisions that arrive twice, late or in another order than they were made. */
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -180,7 +173,9 @@ function oldLedger(name: string, entries: readonly RecordInput[] = []): string {
     for (const e of entries) now.record(e);
     const from = (now as unknown as { db: Database.Database }).db;
     const copy = (table: string, columns: string): void => {
-      const rows = from.prepare<[], Record<string, unknown>>(`SELECT ${columns} FROM ${table}`).all();
+      const rows = from
+        .prepare<[], Record<string, unknown>>(`SELECT ${columns} FROM ${table}`)
+        .all();
       const to = old.prepare(
         `INSERT INTO ${table} (${columns}) VALUES (${columns.replace(/\w+/g, '@$&')})`,
       );

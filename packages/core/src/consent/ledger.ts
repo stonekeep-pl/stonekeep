@@ -643,39 +643,39 @@ export class ConsentLedger {
           );
     const [eventRef] = eventRefs;
     return this.write((): LedgerEntry => {
-        // A ledger of 0.9.0 knows no events yet.
-        if (eventRefs.length > 0 && (!this.old || this.columns().has('event_ref'))) {
-          const known = this.db
-            .prepare<string[], Row>(
-              `SELECT * FROM consent_entries WHERE event_ref IN (${eventRefs.map(() => '?').join(', ')}) LIMIT 1`,
-            )
-            .get(...eventRefs);
-          if (known) {
-            if (known.action !== null && known.action !== input.action)
-              throw new StonekeepError(
-                'SAFETY',
-                'This event id is already in the ledger with the opposite decision',
-              );
-            return rowToEntry(known);
-          }
+      // A ledger of 0.9.0 knows no events yet.
+      if (eventRefs.length > 0 && (!this.old || this.columns().has('event_ref'))) {
+        const known = this.db
+          .prepare<string[], Row>(
+            `SELECT * FROM consent_entries WHERE event_ref IN (${eventRefs.map(() => '?').join(', ')}) LIMIT 1`,
+          )
+          .get(...eventRefs);
+        if (known) {
+          if (known.action !== null && known.action !== input.action)
+            throw new StonekeepError(
+              'SAFETY',
+              'This event id is already in the ledger with the opposite decision',
+            );
+          return rowToEntry(known);
         }
-        if (occurredAt !== undefined) {
-          const erasure = this.rowsOf(refs, `AND action = 'erased'`).at(-1);
-          if (erasure?.recorded_at != null && notAfter(occurredAt, erasure.recorded_at))
-            return rowToEntry(erasure);
-        }
-        return this.append({
-          subject,
-          purpose: input.purpose,
-          action: input.action,
-          recordedAt: now.toISOString(),
-          ...(input.policyVersion !== undefined ? { policyVersion: input.policyVersion } : {}),
-          ...(input.source !== undefined ? { source: input.source } : {}),
-          ...(occurredAt !== undefined ? { occurredAt } : {}),
-          ...(input.sequence !== undefined ? { sequence: input.sequence } : {}),
-          ...(eventRef !== undefined ? { eventRef } : {}),
-        });
+      }
+      if (occurredAt !== undefined) {
+        const erasure = this.rowsOf(refs, `AND action = 'erased'`).at(-1);
+        if (erasure?.recorded_at != null && notAfter(occurredAt, erasure.recorded_at))
+          return rowToEntry(erasure);
+      }
+      return this.append({
+        subject,
+        purpose: input.purpose,
+        action: input.action,
+        recordedAt: now.toISOString(),
+        ...(input.policyVersion !== undefined ? { policyVersion: input.policyVersion } : {}),
+        ...(input.source !== undefined ? { source: input.source } : {}),
+        ...(occurredAt !== undefined ? { occurredAt } : {}),
+        ...(input.sequence !== undefined ? { sequence: input.sequence } : {}),
+        ...(eventRef !== undefined ? { eventRef } : {}),
       });
+    });
   }
 
   /**
@@ -691,33 +691,33 @@ export class ConsentLedger {
     const refs = this.refs(subjectId);
     const [subject] = refs;
     return this.write(() => {
-        const live = this.rowsOf(refs, 'AND redacted = 0');
-        const last = live.at(-1);
-        if (last?.action === 'erased' && live.every((r) => r.action === 'erased')) {
-          return { entry: rowToEntry(last), redacted: 0, alreadyErased: true };
-        }
-        const recordedAt = this.now().toISOString();
-        const erase = (ref: string): LedgerEntry =>
-          this.append({
-            subject: ref,
-            purpose: '*',
-            action: 'erased',
-            recordedAt,
-            source: options.source ?? 'stonekeep-delete',
-          });
-        const entry = erase(subject);
-        // An entry may only be redacted when an erasure of its own pseudonym follows it.
-        for (const ref of refs.slice(1)) if (live.some((r) => r.subject === ref)) erase(ref);
-        const redacted = this.db
-          .prepare(
-            `UPDATE consent_entries
+      const live = this.rowsOf(refs, 'AND redacted = 0');
+      const last = live.at(-1);
+      if (last?.action === 'erased' && live.every((r) => r.action === 'erased')) {
+        return { entry: rowToEntry(last), redacted: 0, alreadyErased: true };
+      }
+      const recordedAt = this.now().toISOString();
+      const erase = (ref: string): LedgerEntry =>
+        this.append({
+          subject: ref,
+          purpose: '*',
+          action: 'erased',
+          recordedAt,
+          source: options.source ?? 'stonekeep-delete',
+        });
+      const entry = erase(subject);
+      // An entry may only be redacted when an erasure of its own pseudonym follows it.
+      for (const ref of refs.slice(1)) if (live.some((r) => r.subject === ref)) erase(ref);
+      const redacted = this.db
+        .prepare(
+          `UPDATE consent_entries
                 SET redacted = 1, purpose = NULL, action = NULL, recorded_at = NULL, policy_version = NULL, source = NULL,
                     occurred_at = NULL, sequence = NULL
               WHERE subject IN (${refs.map(() => '?').join(', ')}) AND redacted = 0 AND seq < ?`,
-          )
-          .run(...refs, entry.seq).changes;
-        return { entry, redacted, alreadyErased: false };
-      });
+        )
+        .run(...refs, entry.seq).changes;
+      return { entry, redacted, alreadyErased: false };
+    });
   }
 
   /**
