@@ -13,6 +13,13 @@ vi.mock('../../src/engine/index.js', async (original) => {
 const ONLY_POSTGRES: readonly [RegExp, string][] = [
   [/masked copy|runMask|mask/i, 'masking works only with PostgreSQL'],
   [/breach/i, 'the breach report works only with PostgreSQL'],
+  [/without a primary key/, 'such a table is refused here: "rows of a table without any key"'],
+  [
+    /nearly the same key/,
+    'two such keys cannot be in one table here: "an address with other accents"',
+  ],
+  [/however it was typed \(A17\)/, 'a key of the type uuid; numbers: "the way a number is typed"'],
+  [/another database is noticed/, 'the name of the database is a part of the config here'],
 ];
 
 beforeEach((context) => {

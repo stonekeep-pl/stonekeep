@@ -85,7 +85,7 @@ const PRESTA: readonly Link[] = [
 const DICTIONARIES = new Set(
   (
     'attachment_lang attribute_group_lang attribute_lang authorized_application carrier carrier_tax_rules_group_shop ' +
-    'cart_rule_lang category_lang cms_category_lang cms_role_lang configuration_kpi contact_lang country_lang currency_lang ' +
+    'cart_rule_lang category_lang cms_category_lang cms_role_lang configuration_kpi contact_lang country country_lang currency_lang ' +
     'customization_field_lang feature_flag feature_lang gender_lang group_lang hook hook_alias lang layered_filter link_block_lang ' +
     'module operating_system order_message_lang order_return_state_lang order_state_lang product product_comment_criterion_lang ' +
     'product_country_tax product_lang product_shop profile_lang quick_access_lang risk_lang smarty_cache specific_price_rule ' +

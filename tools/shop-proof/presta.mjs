@@ -12,7 +12,7 @@
  * (KEEP=1 leaves them). Exit 0: every check passed.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -114,7 +114,7 @@ try {
       .map((s) => [s.table.slice(PREFIX.length), s.rows]),
   );
   check('the plan counts every record of hers, and keeps the orders', rows, {
-    ...{ orders: 2, connections: 1, customer_message: 1, address: 1, cart: rows.cart },
+    ...{ orders: 2, connections: 1, address: 1, cart: 2 },
     ...{ customer_group: 1, customer_thread: 1, guest: 1, product_comment: 1, customer: 1 },
   });
   const open = part(plan, 'uncovered');
@@ -136,7 +136,26 @@ try {
     ['platform'],
   );
 
+  check(
+    'a message without an author is a question, because staff answers are in the same table',
+    open.find((u) => u.table === `${PREFIX}customer_message`)?.reason,
+    'shared_rows',
+  );
   const zip = join(work, 'kopia.zip');
+  const asked = stonekeep(['export', '--subject-env', 'KTO', '-o', zip], { KTO: String(anna) });
+  check(
+    'the copy asks about it first and writes no file',
+    [asked.code, existsSync(zip)],
+    [5, false],
+  );
+  // somebody read the message and says that it is hers
+  writeFileSync(
+    join(work, 'stonekeep.connector.yaml'),
+    config.out.replace(
+      `  ${PREFIX}customer_message:\n`,
+      `  ${PREFIX}customer_message:\n    copyRows: [{ column: message, action: keep, reason: napisała to klientka }]\n`,
+    ),
+  );
   stonekeep(['export', '--subject-env', 'KTO', '-o', zip], { KTO: String(anna) });
   const files = unzipSync(readFileSync(zip));
   const copy = (table) => JSON.parse(strFromU8(files[`data/${PREFIX}${table}.json`])).rows.length;

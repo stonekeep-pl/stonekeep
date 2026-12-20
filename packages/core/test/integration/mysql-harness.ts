@@ -12,6 +12,7 @@
  * servers: `vitest run --config vitest.mysql.config.ts`.
  */
 import mysql from 'mysql2/promise';
+import { getCurrentTest } from 'vitest/suite';
 import type { PgHarness } from './harness.js';
 
 export interface MysqlServer {
@@ -46,6 +47,8 @@ export async function open(url: string): Promise<mysql.Connection> {
     charset: 'utf8mb4',
     supportBigNumbers: true,
     bigNumberStrings: false,
+    typeCast: (field, next) =>
+      field.type === 'LONGLONG' && field.name !== 'n' ? bigAsText(field.string()) : next(),
     dateStrings: true,
     allowPublicKeyRetrieval: true,
   });
@@ -55,6 +58,9 @@ export async function open(url: string): Promise<mysql.Connection> {
   await connection.query(MODE);
   return connection;
 }
+
+const bigAsText = (v: string | null): string | number | null =>
+  v !== null && v.length > 9 ? v : v === null ? null : Number(v);
 
 /** Several statements, or one with rows. `raw`: not the dialect of the other suites. */
 export async function run<T = Record<string, unknown>>(
@@ -141,8 +147,44 @@ export function mysqlHarness(server: MysqlServer): MysqlHarness {
 /** Tests of the other suites know one address; they create tables as an administrator. */
 const admins = new Map<string, string>();
 
-export const sqlHere = <T>(url: string, text: string, params?: unknown[]): Promise<T[]> =>
-  run<T>(admins.get(url) ?? url, translate(text).replace(/\$\d+/g, '?'), params);
+export const sqlHere = async <T>(url: string, text: string, params?: unknown[]): Promise<T[]> => {
+  onlyPostgres(text);
+  return run<T>(admins.get(url) ?? url, translate(text).replace(/\$\d+/g, '?'), params);
+};
+
+/**
+ * Statements about things only PostgreSQL has. The test that needs one is skipped by name, with the
+ * reason. `CREATE SCHEMA` above all: here it would make a database outside of our own names.
+ */
+const ONLY_POSTGRES: readonly [RegExp, string][] = [
+  [
+    /CREATE SCHEMA/i,
+    'a schema is a database here: mysql.int.test.ts has a second database of its own',
+  ],
+  [
+    /plpgsql|CREATE RULE|CREATE FUNCTION/i,
+    'a trigger in plpgsql: see "compared before COMMIT" in mysql.int.test.ts',
+  ],
+  [
+    /CREATE ROLE|ALTER ROLE|ROW LEVEL SECURITY/i,
+    'roles and row level security: see "no PROCESS" and "no TRIGGER" in mysql.int.test.ts',
+  ],
+  [
+    /INHERITS\s*\(|CREATE DOMAIN|MATERIALIZED VIEW|track_counts|num_nonnulls|\boid\b/i,
+    'does not exist here',
+  ],
+  [
+    /PARTITION (?:BY|OF)/i,
+    'partitions are declared otherwise: see "a partitioned table" in mysql.int.test.ts',
+  ],
+  [/DROP CONSTRAINT|ALTER (?:COLUMN )?\w+ SET NOT NULL/i, 'another way to change a table'],
+];
+function onlyPostgres(text: string): void {
+  const reason = ONLY_POSTGRES.find(([pattern]) => pattern.test(text))?.[1];
+  if (reason === undefined) return;
+  getCurrentTest()?.context.skip(reason);
+  throw new Error(reason); // outside of a test there is nothing to skip
+}
 
 export async function dropTables(url: string): Promise<void> {
   const at = admins.get(url) ?? url;
@@ -242,5 +284,8 @@ export function translate(text: string): string {
       )
       .replace(/'(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)Z'/g, "'$1 $2'")
       .replace(/('(?:[^']|'')*')::\w+/g, '$1')
+      .replace(/::(?:text|int|bigint)\b/g, '')
+      .replace(/CREATE INDEX ON (\w+) \((\w+)\)/gi, 'CREATE INDEX i_$1_$2 ON $1 ($2)')
+      .replace(/;\s*ANALYZE\s*;?\s*$/i, '')
   );
 }
