@@ -9,7 +9,8 @@ import { ANSWER_MARGIN_MS, commit, tolerateConnectionLoss } from './commit.js';
 
 import { ROW_ALIAS, SUBJECT_ALIAS, subjectRowsSql } from './breach.js';
 import { planCopy, type CopyPlan } from './copy.js';
-import { watchRowsThatStay } from './staying.js';
+import { herPattern } from './own-values.js';
+import { acceptedColumns, watchRowsThatStay } from './staying.js';
 import { hangingRows } from './hanging.js';
 import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './bundle.js';
 import { applyConfig, introspect, type Catalog } from './catalog.js';
@@ -24,7 +25,10 @@ import { goingRows, planRows, type RowId, type RowPlan, type StayReason } from '
 import { buildStatements, type PlannedStep, type Statements } from './statements.js';
 import { guessedColumns } from './unnamed.js';
 import { isMissing, schemaChanged, schemaMark } from './schema-mark.js';
-import { acceptedFunctions, readSystemChanges, unseenFunctions } from './unseen.js';
+import { largeObjectsOf, onlyHersGone } from './large-objects.js';
+import { publications } from './replication.js';
+import { readSystemChanges } from './unseen.js';
+import { acceptedFunctions, assertReadable, unseenCode } from './ways-out.js';
 import { unsupported } from './unsupported.js';
 import {
   idsElsewhere,
@@ -99,6 +103,9 @@ const NO_TEXT =
   /^(int2|int4|int8|numeric|money|float4|float8|bool|uuid|timestamp|timestamptz|time|timetz|interval)$/;
 
 const EXPORT_FETCH = 1000;
+
+/** What looks at the structure only and reads no row of any table. */
+const CATALOG_ONLY: ReadonlySet<string> = new Set(['subject key', 'discover', 'unrelated tables']);
 
 const countOf = async (
   client: pg.Client,
@@ -298,6 +305,12 @@ export class PostgresConnector implements Connector {
     tolerateConnectionLoss(client);
     try {
       await client.connect();
+      if (!CATALOG_ONLY.has(context))
+        await assertReadable(
+          client,
+          this.config.connection.schema,
+          acceptedFunctions(this.config, dateInZone(new Date().toISOString())),
+        );
       return await fn(client);
     } catch (error) {
       throw sanitizeDbError(error, context);
@@ -845,6 +858,7 @@ export class PostgresConnector implements Connector {
         choices,
         order,
         subject,
+        derived: acceptedColumns(config, dateInZone(new Date().toISOString())),
       });
     let statements = make(new Map());
     const choices = await settlePlaceholders(client, catalog, statements.drafts);
@@ -1184,14 +1198,23 @@ export class PostgresConnector implements Connector {
         );
         ({ refusals } = scope);
         sideEffects.push(...scope.sideEffects);
-        const unseen = await unseenFunctions(
+        refusals.push(...(await unseenCode(client, schema, acceptedFunctions(config, day))));
+        const named = (action: (a: StepReport['action']) => boolean): string[] => [
+          ...new Set(
+            steps.filter((s) => s.rows.length > 0 && action(s.action)).map((s) => s.table),
+          ),
+        ];
+        const published = await publications(
           client,
           schema,
-          scope.sideEffects.filter((f) => f.cause === 'trigger'),
-          around,
-          acceptedFunctions(config, day),
+          named((a) => a === 'delete'),
+          named((a) => a !== 'delete'),
         );
-        refusals.push(...unseen.refusals);
+        refusals.push(...published.refusals);
+        sideEffects.push(...published.sideEffects);
+        const large = await largeObjectsOf(client, schema, around, ids, going);
+        // Without a trigger nothing touches the objects: they stay, and the result says so.
+        if (scope.sideEffects.some((f) => f.cause === 'trigger')) refusals.push(...large.shared);
         for (const fk of rows.stuck)
           refusals.push({
             table: fk.table,
@@ -1240,20 +1263,20 @@ export class PostgresConnector implements Connector {
           if (n > 0) sideEffects.push({ table: fk.table, cause: 'link_cleared', rows: n });
         }
         for (const [name, list] of going) {
-          const large = (catalog.tables.get(name)?.columns ?? [])
+          const objects = (catalog.tables.get(name)?.columns ?? [])
             .filter((c) => c.udtName === 'oid' || c.udtName === 'lo')
             .map((c) => c.name);
           const params: unknown[] = [];
           const among = ids.among(name, list, params);
-          if (large.length > 0) {
+          if (objects.length > 0) {
             const n = await ids.count(
               client,
               name,
-              `${among} AND (${large.map((c) => `${q(c)} IS NOT NULL`).join(' OR ')})`,
+              `${among} AND (${objects.map((c) => `${q(c)} IS NOT NULL`).join(' OR ')})`,
               params,
             );
             if (n > 0)
-              sideEffects.push({ table: name, cause: 'large_object', rows: n, columns: large });
+              sideEffects.push({ table: name, cause: 'large_object', rows: n, columns: objects });
           }
           for (const heir of around.relations.get(name)?.heirs ?? []) {
             const rel = around.relations.get(heir);
@@ -1349,6 +1372,7 @@ export class PostgresConnector implements Connector {
           keys,
           catalog,
           around,
+          mark,
           config,
           pii: plan.pii,
           skipped,
@@ -1382,6 +1406,15 @@ export class PostgresConnector implements Connector {
               steps,
               kept: records,
               effects: scope.effects.keys(),
+              own: rows.own,
+              accepted: acceptedColumns(config, day),
+              hers: await herPattern(
+                client,
+                catalog,
+                config,
+                subject,
+                this.piiByTable(catalog).byTable,
+              ),
             });
 
         const firing = around.triggers.filter((t) =>
@@ -1389,6 +1422,18 @@ export class PostgresConnector implements Connector {
             (s) => s.table === t.table && (s.action === 'delete' ? t.onDelete : t.onUpdate),
           ),
         );
+        /** Which of the cleared columns a trigger filled again. */
+        const stayed = async (
+          { table, parts = [] }: (typeof steps)[number],
+          n: number,
+        ): Promise<{ table: string; rows: number; columns?: string[] }> => {
+          const columns: string[] = [];
+          for (const { column, check } of parts)
+            if ((await countOf(client, check)) > 0) columns.push(column);
+          return { table, rows: n, ...(columns.length > 0 ? { columns } : {}) };
+        };
+        // The last look before the first change: what runs by itself is still what was looked at.
+        if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
         for (const step of steps) {
           const planned = step.rows.length;
           let changed = planned;
@@ -1412,7 +1457,7 @@ export class PostgresConnector implements Connector {
           }
           // Stop here: the next step would fail on a key of the rows that are still there.
           if (remaining !== undefined && remaining > 0)
-            throw rowsStayed([{ table: step.table, rows: remaining }], firing);
+            throw rowsStayed([await stayed(step, remaining)], firing);
           if (changed > planned)
             throw planChanged([`${step.table} ${step.action}: ${planned} -> ${changed}`]);
           const here = done.get(step.table);
@@ -1442,11 +1487,11 @@ export class PostgresConnector implements Connector {
         if (counters) {
           // Deferred triggers run now; then every row of the plan has to be gone or changed.
           await client.query('SET CONSTRAINTS ALL IMMEDIATE');
-          const left: { table: string; rows: number }[] = [];
+          const left: { table: string; rows: number; columns?: string[] }[] = [];
           for (const step of steps) {
             if (!step.check || step.rows.length === 0) continue;
             const still = await countOf(client, step.check);
-            if (still > 0) left.push({ table: step.table, rows: still });
+            if (still > 0) left.push(await stayed(step, still));
           }
           if (left.length > 0) throw rowsStayed(left, firing);
           const accepted = acceptedTriggerTables(config, day);
@@ -1458,12 +1503,13 @@ export class PostgresConnector implements Connector {
               (table) => accepted.has(table),
               {
                 before: system,
-                largeObjects: unseen.largeObjects,
+                onlyHers: (changes) => onlyHersGone(client, large, changes),
               },
             )),
           );
-          const other = (await changedOnTheWay?.()) ?? [];
-          if (other.length > 0) throw recordChanged(other);
+          const onTheWay = await changedOnTheWay?.();
+          if (onTheWay && onTheWay.refused.length > 0) throw recordChanged(onTheWay.refused);
+          sideEffects.push(...(onTheWay?.accepted ?? []));
         }
         // Every table this run touched is locked by now, so the same mark means nothing moved.
         if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();

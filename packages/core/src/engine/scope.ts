@@ -5,13 +5,13 @@
  */
 import type pg from 'pg';
 import { StonekeepError } from '../errors.js';
-import type { Catalog } from './catalog.js';
+import { WHOLE, type Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import type { Scope } from './graph.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { q, qList, qTuple, qt } from './sql.js';
 import { farKey } from './links.js';
-import { otherChanges, type SystemChanges } from './unseen.js';
+import { otherChanges, type LargeChanges, type SystemChanges } from './unseen.js';
 import type { CopyDecision, Decision, DeleteMode, ScopeFinding, StepAction } from './types.js';
 
 export type EngineStopReason =
@@ -75,7 +75,7 @@ export const subjectNotFound = (): EngineStop =>
 
 /** Rows the plan deletes or changes are as they were. Half a deletion is none. */
 export const rowsStayed = (
-  left: readonly { table: string; rows: number }[],
+  left: readonly { table: string; rows: number; columns?: string[] }[],
   /** Triggers and rules that fire on these steps. */
   triggers: readonly { table: string; name: string }[],
 ): EngineStop => {
@@ -84,18 +84,35 @@ export const rowsStayed = (
   const names = [...new Set(left.flatMap((l) => on(l.table)))];
   return new EngineStop(
     'rows_stayed',
-    `The database kept rows that the plan deletes or changes: ${left.map((l) => `${l.table} (${l.rows})`).join(', ')}. ${names.length > 0 ? `Probably through the trigger ${names.join(', ')}` : 'Probably somebody changed them in the meantime'}. ${UNDONE}`,
-    left.map(({ table, rows }) => ({
+    `The database kept rows that the plan deletes or changes: ${left.map((l) => `${l.table} (${l.rows}${l.columns?.length ? `; ${l.columns.join(', ')}` : ''})`).join(', ')}. ${names.length > 0 ? `Probably through the trigger ${names.join(', ')}` : 'Probably somebody changed them in the meantime'}. ${UNDONE}`,
+    left.map(({ table, rows, columns }) => ({
       table,
       cause: 'rows_stayed',
       rows,
+      ...(columns?.length ? { columns } : {}),
       ...(on(table).length > 0 ? { trigger: on(table).join(', ') } : {}),
     })),
   );
 };
 
+/** `PRIMARY KEY (id, okres WITHOUT OVERLAPS)`: several rows with one id are one person over several periods. */
+async function overPeriods(
+  client: pg.Client,
+  schema: string,
+  { table, key }: { table: string; key: string },
+): Promise<boolean> {
+  const r = await client.query(
+    `SELECT 1 FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = $1 AND c.relname = $2 AND k.contype IN ('p', 'u') AND cardinality(k.conkey) = 2
+        AND to_jsonb(k) ->> 'conperiod' = 'true'
+        AND (SELECT attname FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum = k.conkey[1]) = $3`,
+    [schema, table, key],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
 /**
- * Who is this about? Exactly one row, and the same rule for everything that is done for one person.
+ * Who is this about? Exactly one person, and the same rule for everything that is done for one person.
  * False: nobody has the key.
  */
 export async function onePerson(
@@ -106,8 +123,9 @@ export async function onePerson(
   lock = false,
 ): Promise<boolean> {
   const found = await client.query(subjectSql(schema, subject.table, subject.key, lock), [value]);
-  if ((found.rowCount ?? 0) > 1) throw subjectNotUnique();
-  return (found.rowCount ?? 0) > 0;
+  const n = found.rowCount ?? 0;
+  if (n > 1 && !(await overPeriods(client, schema, subject))) throw subjectNotUnique();
+  return n > 0;
 }
 
 const listTables = (findings: readonly ScopeFinding[]): string =>
@@ -121,7 +139,11 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   needed_outside:
     'rows of another schema point at rows of the plan and their link may not be empty',
   unseen_function:
-    'a trigger calls something whose effects cannot be seen or undone here (another server, files, large objects, code in C); a person may accept it in retentionApprovals as trigger-function:<name>',
+    'something installed here can leave the transaction, and these functions or objects may use it; a person may accept each by name in retentionApprovals as trigger-function:<name>',
+  large_object_shared:
+    'a large object that a row of this person names is named by a row that stays as well, and a trigger runs here',
+  no_replica_identity:
+    'the table publishes its deletions but has no replica identity, so the server refuses them (REPLICA IDENTITY)',
 };
 const CASCADE = 'the database would also delete rows outside the plan (ON DELETE CASCADE)';
 
@@ -216,6 +238,8 @@ interface TriggerInfo {
   name: string;
   onDelete: boolean;
   onUpdate: boolean;
+  /** Wakes another program, which does whatever it does after COMMIT. */
+  notifies: boolean;
   /** Digest of the definition and, for a trigger, of the function body. */
   definition: string;
 }
@@ -287,10 +311,12 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
               'd', k.confdeltype, 'u', k.confupdtype,
               'c', (SELECT json_agg(a.attname ORDER BY x.ord)
                       FROM unnest(k.conkey) WITH ORDINALITY x(num, ord)
-                      JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = x.num),
+                      JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = x.num
+                     WHERE ${WHOLE('k', 'k.conkey', 'x.ord')}),
               'rc', (SELECT json_agg(a.attname ORDER BY x.ord)
                        FROM unnest(k.confkey) WITH ORDINALITY x(num, ord)
-                       JOIN pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = x.num)) AS j
+                       JOIN pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = x.num
+                      WHERE ${WHOLE('k', 'k.confkey', 'x.ord')})) AS j
        FROM pg_constraint k
        JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
        JOIN pg_class rc ON rc.oid = k.confrelid JOIN pg_namespace rn ON rn.oid = rc.relnamespace
@@ -303,17 +329,19 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
     n: string;
     d: boolean;
     u: boolean;
+    w: boolean;
     f: string;
   }>(
     // tgtype: 8 = DELETE, 16 = UPDATE. Disabled and replica-only triggers do not fire here.
     `SELECT json_build_object('s', n.nspname, 't', c.relname, 'n', g.tgname,
               'd', (g.tgtype & 8) <> 0, 'u', (g.tgtype & 16) <> 0,
+              'w', p.prosrc ~* '\\m(pg_notify|notify)\\M' OR p.proname = 'triggered_change_notification',
               'f', md5(pg_get_triggerdef(g.oid) || p.prosrc)) AS j
        FROM pg_trigger g JOIN pg_proc p ON p.oid = g.tgfoid JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE NOT g.tgisinternal AND g.tgenabled IN ('O', 'A')
      UNION ALL
      SELECT json_build_object('s', n.nspname, 't', c.relname, 'n', r.rulename,
-              'd', r.ev_type = '4', 'u', r.ev_type = '2', 'f', md5(pg_get_ruledef(r.oid))) AS j
+              'd', r.ev_type = '4', 'u', r.ev_type = '2', 'w', pg_get_ruledef(r.oid) ~* '\\m(pg_notify|notify)\\M', 'f', md5(pg_get_ruledef(r.oid))) AS j
        FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE c.relkind IN ('r', 'p') AND r.ev_enabled IN ('O', 'A')`,
   );
@@ -363,6 +391,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
       name: t.n,
       onDelete: t.d,
       onUpdate: t.u,
+      notifies: t.w,
       definition: t.f,
     })),
     materialized: materialized.map((m) => ({ view: key(m.s, m.v), table: key(m.ts, m.t) })),
@@ -545,7 +574,13 @@ export async function analyseScope(
   ]);
   for (const t of around.triggers)
     if ((t.onDelete && erased.has(t.table)) || (t.onUpdate && updated.has(t.table)))
-      sideEffects.push({ table: t.table, cause: 'trigger', trigger: t.name, rows: null });
+      sideEffects.push({
+        table: t.table,
+        cause: 'trigger',
+        trigger: t.name,
+        ...(t.notifies ? { notifies: true as const } : {}),
+        rows: null,
+      });
 
   // 4. Copies and places this role cannot look into.
   const changing = new Set([...erased, ...updated, ...(mode === 'anonymize' ? scopes.keys() : [])]);
@@ -568,12 +603,17 @@ export async function analyseScope(
 export const recordChanged = (found: readonly ScopeFinding[]): EngineStop =>
   new EngineStop(
     'unplanned_change',
-    `Something else than the planned columns changed in rows that stay, probably through a trigger: ${found
-      .map(
-        (f) =>
-          `${f.table} (${(f.columns ?? []).join(', ')}${f.trigger === undefined ? '' : `; trigger ${f.trigger}`})`,
-      )
-      .join(', ')}. ${UNDONE}`,
+    `${found
+      .map((f) => {
+        const where = `${f.table} (${(f.columns ?? []).join(', ')})`;
+        const trigger = f.trigger === undefined ? 'a trigger' : `the trigger ${f.trigger}`;
+        return f.holds === true
+          ? `An accepted column still holds a value of this person: ${where}`
+          : f.by === 'other'
+            ? `Somebody else changed a row that stays at the same time: ${where}. Run it again`
+            : `Something else than the planned columns changed in rows that stay: ${where}, probably through ${trigger}${f.by === 'either' ? ', or somebody changed the row at the same time' : ''}`;
+      })
+      .join('. ')}. ${UNDONE}`,
     found,
   );
 
@@ -666,10 +706,10 @@ export async function assertOnlyPlanned(
     relations: Surroundings['relations'];
   },
   accepts: (table: Key) => boolean,
-  system: { before: SystemChanges; largeObjects: boolean },
+  system: { before: SystemChanges; onlyHers: (changes: LargeChanges) => Promise<boolean> },
 ): Promise<ScopeFinding[]> {
   await client.query('SET CONSTRAINTS ALL IMMEDIATE');
-  const other = await otherChanges(client, system.before, system.largeObjects);
+  const other = await otherChanges(client, system.before, system.onlyHers);
   if (other.length > 0)
     throw new EngineStop(
       'unplanned_change',

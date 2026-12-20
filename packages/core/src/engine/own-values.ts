@@ -15,14 +15,31 @@ import { q, qt } from './sql.js';
 const MAIL = /(?:^|_)(?:e_?)?mail(?:e|s)?$/;
 const PHONE = /(?:^|_)(?:telefon\w*|tel|phone\w*|mobile|komorka|komorkowy|gsm)(?:_|$)/;
 const NUMBER_RULE = /(?:^|-)(?:government-id|person-number|tax-number|external-account)$/;
-/** Digits people write with spaces, dashes or dots between them. */
-const GAP = '[ .()/-]*';
+/**
+ * The same value as other programs write it: `anna%40x.pl` in an address, `&#64;` in HTML, `\u0040` in
+ * JSON. The text is compared in small letters.
+ */
+const written = (sign: string, hex: string, names: readonly string[]): string =>
+  `(?:${[sign, `%${hex}`, `&#0*${String(parseInt(hex, 16))};`, `&#x0*${hex};`, ...names, `\\\\u00${hex}`].join('|')})`;
+const AT = written('@', '40', ['&commat;']);
+const PLUS = written('\\+', '2b', ['&plus;']);
+/** An escape before a value is no letter of it: `%3Danna@x.pl`, `\nanna@x.pl`. */
+const ESCAPE = '%[0-9a-f]{2}|\\\\[nrtbf]|\\\\u[0-9a-f]{4}';
+/** What people and programs write between digits: spaces of every kind, dashes, dots, brackets. */
+const BETWEEN =
+  '[ \\t\\r\\n.()/\\u00a0\\u1680\\u2000-\\u200b\\u2010-\\u2015\\u202f\\u205f\\u2060\\u3000\\ufeff-]';
+const GAP = `(?:${BETWEEN}|%20|%a0|%c2%a0|&nbsp;|&#160;|&#xa0;|\\\\u00a0)*`;
 
 const escaped = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, '\\$&');
+const mailbox = (v: string): string =>
+  v
+    .split('@')
+    .map((part) => part.split('+').map(escaped).join(PLUS))
+    .join(AT);
 const apart = (digits: string): string => digits.split('').join(GAP);
 /** Digits alone: not a piece of a longer number. */
 const digitsOf = (digits: string, prefix = ''): string =>
-  `(?:^|[^0-9])${prefix}${apart(digits)}(?:$|[^0-9])`;
+  `(?:^|[^0-9]|${ESCAPE})${prefix}${apart(digits)}(?:$|[^0-9])`;
 
 /** A pattern of PostgreSQL for one value, matched against the text in small letters. */
 export function patternOf(
@@ -33,7 +50,7 @@ export function patternOf(
   if (kind === 'mail')
     // Not `hanna@x.pl` for `anna@x.pl`, nor `anna@x.pl.example`; a full stop may end the sentence.
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
-      ? `(?:^|[^a-z0-9._%+-])${escaped(v)}(?:$|[^a-z0-9.-]|\\.(?:$|[^a-z0-9]))`
+      ? `(?:^|[^a-z0-9._%+-]|${ESCAPE})${mailbox(v)}(?:$|[^a-z0-9.-]|\\.(?:$|[^a-z0-9]))`
       : undefined;
   const digits = v.replace(/\D/g, '');
   if (kind === 'phone') {
@@ -42,7 +59,7 @@ export function patternOf(
     // front make it another number.
     const own = digits.slice(0, -9).replace(/^0+/, '');
     const bare = [...new Set(['48', ...(own === '' ? [] : [own])])].join('|');
-    return digitsOf(digits.slice(-9), `(?:(?:(?:\\+|00)[0-9]{1,3}|${bare})${GAP})?`);
+    return digitsOf(digits.slice(-9), `(?:(?:(?:${PLUS}|00)${GAP}[0-9]{1,3}|${bare})${GAP})?`);
   }
   if (/^[\d\s.()/-]+$/.test(v)) return digits.length >= 7 ? digitsOf(digits) : undefined;
   // `cus_9f3a`, a uuid, `AB123456`: long, and no word of a language.
@@ -81,14 +98,14 @@ export async function herPattern(
           ? `lower(regexp_replace(${alias}.${q(name)}::text, '[ .()/-]', '', 'g'))`
           : `lower(btrim(${alias}.${q(name)}::text))`;
     const r = await client.query<{ v: string | null; n: string }>(
-      `SELECT p.${q(name)}::text AS v, (SELECT count(*) FROM ${at} o WHERE ${same('o')} = ${same('p')})::text AS n
+      `SELECT DISTINCT p.${q(name)}::text AS v, (SELECT count(*) FROM ${at} o WHERE ${same('o')} = ${same('p')} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
          FROM ${at} p WHERE p.${q(key)} = $1`,
       [subject],
     );
-    const v = r.rows[0]?.v;
-    if (v === null || v === undefined || r.rows[0]?.n !== '1') continue;
-    const pattern = patternOf(kind, v);
-    if (pattern !== undefined) patterns.add(pattern);
+    for (const { v, n } of r.rows) {
+      const pattern = v === null || n !== '0' ? undefined : patternOf(kind, v);
+      if (pattern !== undefined) patterns.add(pattern);
+    }
   }
   for (const k of await herKeys(client, catalog, config, subject)) {
     const pattern = patternOf('text', k.value);

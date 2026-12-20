@@ -81,6 +81,13 @@ function textArray(value: string[] | string | null): string[] {
   return inner.split(',').map((s) => s.replace(/^"|"$/g, '').replace(/\\(.)/g, '$1'));
 }
 
+/**
+ * `FOREIGN KEY (osoba_id, PERIOD okres)` (PostgreSQL 18): the period has to lie inside, not to be equal,
+ * so a row belongs to the person by the other columns. A primary key keeps its period: it tells rows apart.
+ */
+export const WHOLE = (k: string, columns: string, position: string): string =>
+  `NOT (${k}.contype = 'f' AND coalesce(to_jsonb(${k}) ->> 'conperiod', 'false') = 'true' AND ${position} = cardinality(${columns}))`;
+
 /** Read tables, columns, primary keys and foreign keys of one schema. Never reads table data. */
 export async function introspect(client: pg.Client, schema: string): Promise<Catalog> {
   const columns = await client.query<ColumnRow>(
@@ -101,10 +108,12 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
             ARRAY(SELECT a.attname::text
                     FROM unnest(con.conkey) WITH ORDINALITY k(attnum, ord)
                     JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+                   WHERE ${WHOLE('con', 'con.conkey', 'k.ord')}
                    ORDER BY k.ord)::text[] AS cols,
             ARRAY(SELECT a.attname::text
                     FROM unnest(con.confkey) WITH ORDINALITY k(attnum, ord)
                     JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
+                   WHERE ${WHOLE('con', 'con.confkey', 'k.ord')}
                    ORDER BY k.ord)::text[] AS ref_cols,
             con.confdeltype::text AS confdeltype, con.confupdtype::text AS confupdtype
        FROM pg_constraint con

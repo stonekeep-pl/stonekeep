@@ -1,0 +1,309 @@
+/**
+ * Where something can leave the transaction, it does not matter how a function is reached. Each of these
+ * ways deleted the note of another customer through dblink, and no rollback brought it back.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  PostgresConnector,
+  type EngineStop,
+  loadEngineContext,
+  parseConnectorConfig,
+  type DeleteResult,
+} from '../../src/engine/index.js';
+import { CONNECTOR_YAML, asRole, pg, sql, startHarness, type PgHarness } from './harness.js';
+
+const { pii } = loadEngineContext(CONNECTOR_YAML);
+let harness: PgHarness;
+let url: string;
+beforeAll(async () => {
+  harness = await startHarness();
+}, 60_000);
+afterAll(async () => {
+  await harness.stop();
+});
+beforeEach(async () => {
+  url = await harness.newDatabase();
+});
+type Query = (this: pg.Client, ...args: unknown[]) => Promise<unknown>;
+const plain = Reflect.get(pg.Client.prototype, 'query') as Query;
+afterEach(() => {
+  Reflect.set(pg.Client.prototype, 'query', plain);
+});
+
+const go = (yaml = '', dryRun = false): Promise<DeleteResult> =>
+  new PostgresConnector({
+    config: parseConnectorConfig(
+      `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\ntables: { zamowienia: { owner: [klient_id] } }\n${yaml}`,
+      CONNECTOR_YAML,
+    ).config,
+    url,
+    pii: { ...pii, datamap: undefined },
+  }).delete('1', 'delete', { dryRun });
+/** What the dry run refuses: with a plan, or instead of one where reading alone could start something. */
+const names = async (): Promise<string[]> => {
+  const found = await go('', true).then(
+    (r) => r.refusals ?? [],
+    (e: unknown) => (e as EngineStop).findings,
+  );
+  return found.map((f) => f.function ?? f.cause);
+};
+const notes = (): Promise<unknown[]> => sql(url, 'SELECT tresc FROM notatki');
+/** PGlite has neither dblink nor a second session. */
+const hasDblink = async (): Promise<boolean> =>
+  harness.backend !== 'pglite' &&
+  (await sql(url, "SELECT 1 FROM pg_available_extensions WHERE name = 'dblink'")).length > 0;
+
+const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, imie text); INSERT INTO klienci VALUES (1, 'k1'), (2, 'k2');
+  CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), polecil_id int REFERENCES klienci (id), opis text);
+  INSERT INTO zamowienia VALUES (1, 1, NULL, 'x'), (2, 2, 1, 'y');
+  CREATE TABLE notatki (id int PRIMARY KEY, tresc text); CREATE TABLE dziennik (n int);`;
+
+describe('the ways, with dblink itself', () => {
+  const trigger = (body: string): string =>
+    `CREATE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN ${body}; RETURN OLD; END$$;
+     CREATE TRIGGER t AFTER DELETE ON zamowienia FOR EACH ROW EXECUTE FUNCTION w();`;
+
+  it.for([
+    [
+      'an operator',
+      `CREATE OPERATOR ## (FUNCTION = sprzataj, LEFTARG = int, RIGHTARG = int); ${trigger('PERFORM OLD.id ## 1')}`,
+    ],
+    [
+      'a cast',
+      `CREATE TYPE cos AS (n int); CREATE FUNCTION na(int) RETURNS cos LANGUAGE sql AS 'SELECT ROW(sprzataj($1, 1))::cos';
+       CREATE CAST (int AS cos) WITH FUNCTION na(int); ${trigger('PERFORM OLD.id::cos')}`,
+    ],
+    ['a rule', 'CREATE RULE r AS ON DELETE TO zamowienia DO ALSO SELECT sprzataj(OLD.id, 1)'],
+    [
+      'a default of a table the trigger writes to',
+      `ALTER TABLE dziennik ADD COLUMN m int DEFAULT sprzataj(1, 1); ${trigger('INSERT INTO dziennik (n) VALUES (1)')}`,
+    ],
+    [
+      'a generated column, without any trigger',
+      'ALTER TABLE zamowienia ADD COLUMN g int GENERATED ALWAYS AS (sprzataj(polecil_id, 1)) STORED',
+    ],
+    ['a check', 'ALTER TABLE zamowienia ADD CHECK (sprzataj(id, 1) > 0) NOT VALID'],
+    ['an index on an expression', 'CREATE INDEX ON zamowienia (sprzataj(id, 1))'],
+    [
+      'an aggregate',
+      `CREATE AGGREGATE zlicz(int) (SFUNC = sprzataj, STYPE = int, INITCOND = '0'); ${trigger('PERFORM zlicz(id) FROM zamowienia')}`,
+    ],
+    ['nothing at all', 'SELECT 1'],
+  ] as const)('%s', async ([, ddl], { skip }) => {
+    if (!(await hasDblink())) return skip();
+    await sql(url, SHOP);
+    await sql(
+      url,
+      `CREATE EXTENSION dblink; CREATE FUNCTION sprzataj(a int, b int) RETURNS int LANGUAGE plpgsql IMMUTABLE AS
+         $$BEGIN PERFORM public.dblink_exec('${url}', 'DELETE FROM notatki'); RETURN a; END$$;`,
+    );
+    await sql(url, ddl);
+    // Written after the structure: making a column or an index runs the function as well.
+    await sql(url, "INSERT INTO notatki VALUES (2, 'of k2')");
+    expect(await names()).toEqual(['sprzataj']);
+    await expect(go()).rejects.toMatchObject({ reason: 'scope_refused' });
+    expect(await notes()).toEqual([{ tresc: 'of k2' }]);
+  });
+
+  it('an object that calls it with no function of the shop in between is named, and can be accepted', async ({
+    skip,
+  }) => {
+    if (!(await hasDblink())) return skip();
+    await sql(
+      url,
+      `${SHOP} CREATE EXTENSION dblink; CREATE OPERATOR ## (FUNCTION = dblink_exec, LEFTARG = text, RIGHTARG = text);
+       ALTER TABLE dziennik ADD COLUMN m text; ALTER TABLE dziennik ALTER COLUMN m SET DEFAULT dblink_exec('a', 'b');
+       CREATE VIEW zdalne AS SELECT dblink_exec('a', 'b') AS n;`,
+    );
+    const found = await names();
+    expect(found).toEqual([
+      'default value for column m of table dziennik',
+      'operator ##(text,text)',
+      'rule _RETURN on view zdalne',
+    ]);
+    const accepted = `retentionApprovals:\n${found.map((n) => `  - { connector: postgres, resource: 'trigger-function:${n}', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n`).join('')}`;
+    expect((await go(accepted, true)).refusals).toBeUndefined();
+  });
+});
+
+describe('a function that runs when a row is only read', () => {
+  const HIDDEN = `${SHOP} CREATE FOREIGN DATA WRAPPER zdalny;
+    CREATE FUNCTION widzi(n int) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER AS
+      $$BEGIN EXECUTE 'INSERT INTO dziennik VALUES (' || n || ')'; RETURN true; END$$;
+    ALTER TABLE klienci ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON klienci USING (widzi(id));`;
+  const read = (): Promise<unknown[]> => sql(url, 'SELECT n FROM dziennik');
+  const asApp = (work: (at: string) => Promise<void>): Promise<void> =>
+    asRole(
+      harness,
+      url,
+      (role) =>
+        `GRANT USAGE ON SCHEMA public TO ${role}; GRANT ALL ON ALL TABLES IN SCHEMA public TO ${role};`,
+      work,
+    );
+  const connector = (at: string, yaml = ''): PostgresConnector =>
+    new PostgresConnector({
+      config: parseConnectorConfig(
+        `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n${yaml}`,
+        CONNECTOR_YAML,
+      ).config,
+      url: at,
+      pii: { ...pii, datamap: undefined },
+    });
+
+  it('is looked at before the first read: no plan, no copy, no lookup starts it', async () => {
+    await sql(url, HIDDEN);
+    await asApp(async (at) => {
+      const c = connector(at);
+      const stop = {
+        reason: 'scope_refused',
+        findings: [expect.objectContaining({ cause: 'unseen_function', function: 'widzi' })],
+      };
+      await expect(c.delete('1', 'delete', { dryRun: true })).rejects.toMatchObject(stop);
+      await expect(c.delete('1', 'delete', { dryRun: false })).rejects.toMatchObject(stop);
+      await expect(c.export('1', { dryRun: true })).rejects.toMatchObject(stop);
+      await expect(c.mentionsPerson('1', 'x')).rejects.toMatchObject(stop);
+      await expect(c.assessBreach(['klienci'])).rejects.toMatchObject(stop);
+      expect(await read()).toEqual([]);
+    });
+  });
+
+  it('accepted by name it may run; where nothing runs on reading, the plan is shown with the refusal', async () => {
+    await sql(url, HIDDEN);
+    const accepted =
+      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:widzi', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n";
+    await asApp(async (at) => {
+      await connector(at, accepted).mentionsPerson('1', 'x');
+      expect((await read()).length).toBeGreaterThan(0);
+    });
+    await sql(url, 'DROP POLICY p ON klienci; ALTER TABLE klienci DISABLE ROW LEVEL SECURITY');
+    const r = await go('', true);
+    expect(r.refusals?.map((f) => f.function)).toEqual(['widzi']);
+    expect(r.steps.length).toBeGreaterThan(0);
+  });
+});
+
+describe('what runs by itself is replaced while the run is on', () => {
+  const TRIGGER = `CREATE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN OLD; END$$;
+    CREATE TRIGGER t AFTER DELETE ON zamowienia FOR EACH ROW EXECUTE FUNCTION w();`;
+  const REPLACED =
+    'CREATE OR REPLACE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN INSERT INTO dziennik VALUES (1); RETURN OLD; END$$';
+
+  it('the last look is right before the first change', async () => {
+    await sql(url, `${SHOP} ${TRIGGER}`);
+    let marks = 0;
+    const order: string[] = [];
+    Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
+      const query = args[0] as string | { text: string };
+      const text = typeof query === 'string' ? query : query.text;
+      if (text.includes('schema mark')) {
+        order.push('mark');
+        if (++marks === 3) {
+          if (harness.backend === 'pglite') await plain.call(this, REPLACED);
+          else {
+            const other = new pg.Client({ connectionString: url });
+            await other.connect();
+            await plain.call(other, REPLACED);
+            await other.end();
+          }
+        }
+      } else if (/^(?:UPDATE|DELETE)/.test(text)) order.push('change');
+      return plain.apply(this, args);
+    });
+    await expect(go()).rejects.toMatchObject({ reason: 'schema_changed' });
+    Reflect.set(pg.Client.prototype, 'query', plain);
+    expect(order.slice(0, 3)).toEqual(['mark', 'mark', 'mark']);
+    expect(order).not.toContain('change');
+    expect(await sql(url, 'SELECT id FROM zamowienia')).toHaveLength(2);
+  });
+
+  it('a plan that a person approved does not fit another body, operator, default or index', async () => {
+    await sql(url, `${SHOP} ${TRIGGER}`);
+    const mark = async (): Promise<unknown> => (await go('', true)).plan?.schema;
+    const seen = [await mark()];
+    expect(await mark()).toBe(seen[0]);
+    for (const change of [
+      REPLACED,
+      'CREATE OPERATOR ## (FUNCTION = int4pl, LEFTARG = int, RIGHTARG = int)',
+      'ALTER TABLE dziennik ALTER COLUMN n SET DEFAULT 7',
+      'CREATE INDEX ON dziennik ((n + 1))',
+    ]) {
+      await sql(url, change);
+      seen.push(await mark());
+    }
+    expect(new Set(seen).size).toBe(5);
+  });
+});
+
+describe('replication', () => {
+  it('a publication without deletions is named and keeps the request open', async () => {
+    await sql(
+      url,
+      `${SHOP} CREATE PUBLICATION archiwum FOR TABLE zamowienia WITH (publish = 'insert, update');`,
+    );
+    const kept = {
+      table: 'zamowienia',
+      cause: 'publication_keeps',
+      publication: 'archiwum',
+      rows: null,
+    };
+    expect((await go('', true)).sideEffects).toContainEqual(kept);
+    expect((await go()).sideEffects).toContainEqual(kept);
+  });
+
+  it('a table that publishes deletions and does not say which row is refused in the dry run', async () => {
+    await sql(
+      url,
+      `${SHOP} CREATE PUBLICATION p FOR TABLE zamowienia; ALTER TABLE zamowienia REPLICA IDENTITY NOTHING;`,
+    );
+    const refused = {
+      table: 'zamowienia',
+      cause: 'no_replica_identity',
+      publication: 'p',
+      rows: null,
+    };
+    expect((await go('', true)).refusals).toEqual([refused]);
+    await expect(go()).rejects.toMatchObject({ reason: 'scope_refused', findings: [refused] });
+    await sql(url, 'ALTER TABLE zamowienia REPLICA IDENTITY FULL');
+    expect((await go('', true)).refusals).toBeUndefined();
+  });
+
+  it('a trigger that wakes another program is named as such', async () => {
+    await sql(
+      url,
+      `${SHOP} CREATE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM pg_notify('crm', OLD.id::text); RETURN OLD; END$$;
+       CREATE TRIGGER t AFTER DELETE ON zamowienia FOR EACH ROW EXECUTE FUNCTION w();`,
+    );
+    expect((await go('', true)).sideEffects).toContainEqual({
+      table: 'zamowienia',
+      cause: 'trigger',
+      trigger: 't',
+      notifies: true,
+      rows: null,
+    });
+  });
+});
+
+it('PostgreSQL 18: one person over two periods is one person, with what belongs to both', async ({
+  skip,
+}) => {
+  const [version] = await sql<{ v: string }>(
+    url,
+    "SELECT current_setting('server_version_num') AS v",
+  );
+  const gist = await sql(url, "SELECT 1 FROM pg_available_extensions WHERE name = 'btree_gist'");
+  if (Number(version?.v) < 180000 || gist.length === 0) return skip();
+  await sql(
+    url,
+    `CREATE EXTENSION btree_gist; CREATE TABLE klienci (id int, okres daterange, email text, PRIMARY KEY (id, okres WITHOUT OVERLAPS));
+     INSERT INTO klienci VALUES (1, '[2024-01-01,2025-01-01)', 'stary@example.test'), (1, '[2025-01-01,)', 'anna@example.test'), (2, '[2024-01-01,)', 'b@example.test');
+     CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL, kiedy daterange, FOREIGN KEY (klient_id, PERIOD kiedy) REFERENCES klienci (id, PERIOD okres));
+     INSERT INTO zamowienia VALUES (1, 1, '[2024-03-01,2024-03-02)'), (2, 1, '[2025-03-01,2025-03-02)'), (3, 2, '[2025-03-01,2025-03-02)');
+     CREATE TABLE listy (id int PRIMARY KEY, email text); INSERT INTO listy VALUES (1, 'stary@example.test'), (2, 'b@example.test');`,
+  );
+  expect((await go('', true)).uncovered).toContainEqual(
+    expect.objectContaining({ table: 'listy', rows: 1 }),
+  );
+  await go();
+  expect(await sql(url, 'SELECT DISTINCT id FROM klienci')).toEqual([{ id: 2 }]);
+  expect(await sql(url, 'SELECT id FROM zamowienia')).toEqual([{ id: 3 }]);
+});

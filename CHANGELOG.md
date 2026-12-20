@@ -63,6 +63,10 @@
   that also point at other people.
 - **Rows in which a person is only named** (`author_id`, with nobody else in the row) no longer leave a copy that
   calls itself complete. Pressing Enter is no answer: the manifest says where they are, until somebody says whose.
+- **Functions that can reach another server, a file or a program are looked at, all of them**, where something is
+  installed that lets them: an operator, a default or a policy may start them as well as a trigger. Each may be
+  accepted by name. A large object goes only with the row that names it, a publication that does not pass on
+  deletions keeps the request open, and a column a trigger fills from others can be accepted (`derived-column:`).
 - **What a rollback does not bring back is refused**, and every column the plan does not change in a row that stays
   has to be the same before COMMIT: a trigger emptied the order of another customer when his link was cut.
 - **Rows that hang on deleted rows through a column nobody declared as a key are named**, for example order items

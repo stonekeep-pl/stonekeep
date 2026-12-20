@@ -6,13 +6,14 @@
 import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog } from './catalog.js';
+import type { ConnectorConfig } from './config.js';
 import type { RowId, RowIds } from './row-plan.js';
 import type { Surroundings } from './scope.js';
 import { q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import type { ScopeFinding } from './types.js';
 
-/** Written by the database or the program at every change: `updated_at`, `data_modyfikacji`. */
+/** Written at every change: `updated_at`, `data_modyfikacji`. Only a time is: a text may hold anything. */
 const isLastChanged = (column: string): boolean =>
   /(?:^|_)(?:updated|modified|changed|last_update|edited|zmodyfikowano|modyfikacji|zmiany|zmieniono|aktualizacji|zaktualizowano|lock_version|row_version)(?:_|$)/.test(
     normalizeName(column),
@@ -43,7 +44,38 @@ function followers(around: Surroundings, steps: readonly PlannedStep[]): Map<str
   return out;
 }
 
+/** How a person accepts a column that a trigger fills from others, `derived-column:klienci.szukaj`. */
+export const DERIVED_PREFIX = 'derived-column:';
+
+/** `table.column`; the acceptance has a reason, a role and dates like all others. */
+export function acceptedColumns(config: ConnectorConfig, today: string): ReadonlySet<string> {
+  return new Set(
+    config.retentionApprovals
+      .filter(
+        (a) =>
+          a.connector === 'postgres' &&
+          a.resource.startsWith(DERIVED_PREFIX) &&
+          a.approvedOn <= today &&
+          (a.reviewBy === undefined || a.reviewBy >= today),
+      )
+      .map((a) => a.resource.slice(DERIVED_PREFIX.length)),
+  );
+}
+
+export interface Changed {
+  /** What nobody planned and nobody accepted, or an accepted column that still holds her value. */
+  refused: ScopeFinding[];
+  /** Columns a trigger filled, accepted by name. */
+  accepted: ScopeFinding[];
+}
 type Look = () => Promise<ScopeFinding[]>;
+/** Written by this transaction. Its savepoints have numbers of their own, which are still open. */
+const OURS = `(CASE WHEN age(xmin) <= 0 THEN coalesce(txid_status(txid_current() - age(xmin)), '') = 'in progress' ELSE false END)`;
+/** Words worth looking for: a number or two letters are in every text. */
+const words = (value: string | null): string[] =>
+  value === null
+    ? []
+    : [value.trim().toLowerCase()].filter((v) => v.length >= 3 && !/^[\d\s.,:+-]*$/.test(v));
 
 /** Reads the rows as they are now. The answer compares them with what they are by then. */
 export async function watchRowsThatStay(
@@ -57,9 +89,14 @@ export async function watchRowsThatStay(
     kept: ReadonlyMap<string, readonly RowId[]>;
     /** Tables whose rows the database changes by itself. */
     effects: Iterable<string>;
+    own: ReadonlyMap<string, ReadonlySet<RowId>>;
+    /** Columns a person accepted, as `table.column`. */
+    accepted: ReadonlySet<string>;
+    /** A pattern for her values, read before anything is cleared. */
+    hers: string | undefined;
   },
-): Promise<Look> {
-  const { catalog, around, ids, steps, kept } = input;
+): Promise<() => Promise<Changed>> {
+  const { catalog, around, ids, steps, kept, accepted, hers } = input;
   const gone = new Map<string, Set<RowId>>();
   for (const s of steps) if (s.action === 'delete') add(gone, s.table, s.rows);
   const follow = followers(around, steps);
@@ -92,12 +129,19 @@ export async function watchRowsThatStay(
     ...(triggers(table).length > 0 ? { trigger: triggers(table).join(', ') } : {}),
   });
   /** The database derives these from the row itself. */
-  const derived = (table: string, column: string): boolean => {
-    const info = catalog.tables.get(table)?.columns.find((c) => c.name === column);
-    const type =
-      info?.udtName ?? around.relations.get(table)?.fields.find((f) => f.name === column)?.type;
-    return info?.generated === true || type === 'tsvector' || isLastChanged(column);
-  };
+  const typeOf = (table: string, column: string): string =>
+    catalog.tables.get(table)?.columns.find((c) => c.name === column)?.udtName ??
+    around.relations.get(table)?.fields.find((f) => f.name === column)?.type ??
+    '';
+  const derived = (table: string, column: string): boolean =>
+    catalog.tables.get(table)?.columns.find((c) => c.name === column)?.generated === true ||
+    (/^(?:timestamp|timestamptz|date|time|timetz)$/.test(typeOf(table, column)) &&
+      isLastChanged(column));
+  /** An index for searching follows the text it was made of, but it does not vanish. */
+  const shown = (table: string, column: string): string =>
+    typeOf(table, column) === 'tsvector'
+      ? `(${q(column)} IS NOT NULL)::text`
+      : `${q(column)}::text`;
 
   const looks: Look[] = [];
   for (const [table, rows] of planned) {
@@ -105,28 +149,95 @@ export async function watchRowsThatStay(
       .map((c) => c.name)
       .filter((c) => !derived(table, c) && follow.get(table)?.has(c) !== true);
     if (!ids.lasting(table) || columns.length === 0) continue;
-    const read = async (): Promise<Map<RowId, string[]>> => {
+    interface Row {
+      h: string[];
+      ours: boolean;
+    }
+    const read = async (
+      these: Iterable<RowId>,
+      lock: boolean,
+      into = new Map<RowId, Row>(),
+    ): Promise<Map<RowId, Row>> => {
       const params: unknown[] = [];
-      const among = ids.among(table, [...rows.keys()], params);
-      const r = await client.query<{ k: string; h: string }>(
-        `SELECT ${ids.id(table)} AS k, concat_ws(',', ${columns.map((c) => `coalesce(md5(${q(c)}::text), '-')`).join(', ')}) AS h
-           FROM ${qt(ids.schema, table)} WHERE ${among}`,
+      const among = ids.among(table, these, params);
+      const r = await client.query<{ k: string; h: string; o: string }>(
+        `SELECT ${ids.id(table)} AS k, concat_ws(',', ${columns.map((c) => `coalesce(md5(${shown(table, c)}), '-')`).join(', ')}) AS h, ${OURS}::text AS o
+           FROM ${qt(ids.schema, table)} WHERE ${among}${lock ? ' FOR NO KEY UPDATE' : ''}`,
         params,
       );
-      return new Map(r.rows.map((x) => [x.k, x.h.split(',')]));
+      for (const x of r.rows) into.set(x.k, { h: x.h.split(','), ours: x.o === 'true' });
+      return into;
     };
-    const before = await read();
-    looks.push(async () => {
-      const now = await read();
-      const other = new Set<string>();
-      let n = 0;
-      for (const [id, old] of before) {
-        const free = rows.get(id);
-        const here = columns.filter((c, i) => free?.has(c) !== true && now.get(id)?.[i] !== old[i]);
-        if (here.length > 0) n++;
-        for (const c of here) other.add(c);
+    const ours = [...rows].filter(([, c]) => c.size > 0).map(([id]) => id);
+    const rest = [...rows].filter(([, c]) => c.size === 0).map(([id]) => id);
+    // The plan changes these anyway. Locked now, so that nobody else can write into them on the way.
+    const before = ours.length > 0 ? await read(ours, true) : new Map<RowId, Row>();
+    if (rest.length > 0) await read(rest, false, before);
+
+    const free = columns.filter((c) => accepted.has(`${table}.${c}`));
+    /** What the accepted columns may not hold afterwards: the old text of what is cleared in the row. */
+    const old = new Map<RowId, string[]>();
+    if (free.length > 0) {
+      const cleared = [...new Set([...rows.values()].flatMap((c) => [...c]))];
+      const params: unknown[] = [];
+      const r = await client.query<{ k: string; v: string }>(
+        `SELECT ${ids.id(table)} AS k, json_build_array(${cleared.length > 0 ? cleared.map((c) => `${q(c)}::text`).join(', ') : "''"})::text AS v
+           FROM ${qt(ids.schema, table)} WHERE ${ids.among(table, rows.keys(), params)}`,
+        params,
+      );
+      for (const x of r.rows) {
+        const values = JSON.parse(x.v) as (string | null)[];
+        const here = rows.get(x.k);
+        old.set(
+          x.k,
+          values.flatMap((v, i) => (here?.has(cleared[i] ?? '') === true ? words(v) : [])),
+        );
       }
-      return n > 0 ? [finding(table, n, other)] : [];
+    }
+    looks.push(async () => {
+      const now = await read(rows.keys(), false);
+      const out: ScopeFinding[] = [];
+      const changed = {
+        trigger: new Map<string, Set<RowId>>(),
+        other: new Map<string, Set<RowId>>(),
+      };
+      for (const [id, was] of before) {
+        const planned = rows.get(id);
+        const is = now.get(id);
+        for (const [i, c] of columns.entries())
+          if (planned?.has(c) !== true && is?.h[i] !== was.h[i])
+            add(is?.ours === false ? changed.other : changed.trigger, c, [id]);
+      }
+      const about = (found: ReadonlyMap<string, ReadonlySet<RowId>>, these: readonly string[]) => {
+        const all = new Set(these.flatMap((c) => [...(found.get(c) ?? [])]));
+        const others = [...all].filter((id) => input.own.get(table)?.has(id) !== true).length;
+        return { ...finding(table, all.size, these), others };
+      };
+      const open = [...changed.trigger.keys()].filter((c) => !free.includes(c));
+      if (open.length > 0) out.push(about(changed.trigger, open));
+      if (changed.other.size > 0) {
+        const found = about(changed.other, [...changed.other.keys()]);
+        // Nobody is to look at a trigger for what another program did.
+        delete found.trigger;
+        out.push({ ...found, by: 'other' });
+      }
+      for (const c of free) {
+        const params: unknown[] = [];
+        const among = ids.among(table, rows.keys(), params);
+        if (hers !== undefined) params.push(hers);
+        const r = await client.query<{ k: string; v: string | null; h: string }>(
+          `SELECT ${ids.id(table)} AS k, lower(${q(c)}::text) AS v, ${hers === undefined ? 'false' : `coalesce(lower(${q(c)}::text) ~ $${params.length}::text, false)`}::text AS h
+             FROM ${qt(ids.schema, table)} WHERE ${among}`,
+          params,
+        );
+        const holding = r.rows.filter(
+          (x) => x.h === 'true' || old.get(x.k)?.some((v) => x.v?.includes(v) === true) === true,
+        );
+        if (holding.length > 0) out.push({ ...finding(table, holding.length, [c]), holds: true });
+        else if (changed.trigger.has(c))
+          out.push({ ...about(changed.trigger, [c]), cause: 'derived_column' });
+      }
+      return out;
     });
   }
 
@@ -155,7 +266,7 @@ export async function watchRowsThatStay(
       const rest =
         leaving && leaving.size > 0 ? ` WHERE NOT (${ids.among(table, leaving, params)})` : '';
       const r = await client.query<Record<string, string | null>>(
-        `SELECT ${columns.map((c, i) => `sum(('x' || left(md5(coalesce('=' || ${q(c)}::text, '-')), 15))::bit(60)::bigint)::text AS c${i}`).join(', ')}
+        `SELECT ${columns.map((c, i) => `sum(('x' || left(md5(coalesce('=' || ${shown(table, c)}, '-')), 15))::bit(60)::bigint)::text AS c${i}`).join(', ')}
            FROM ${qt(rel.schema, rel.name)}${rest}`,
         params,
       );
@@ -165,12 +276,20 @@ export async function watchRowsThatStay(
     looks.push(async () => {
       const now = await read();
       const other = columns.filter((_, i) => now[`c${i}`] !== before[`c${i}`]);
-      return other.length > 0 ? [finding(table, null, other)] : [];
+      // A sum over the table does not say who wrote the row.
+      return other.length > 0 ? [{ ...finding(table, null, other), by: 'either' }] : [];
     });
   }
   return async () => {
     const out: ScopeFinding[] = [];
     for (const look of looks) out.push(...(await look()));
-    return out.filter((f, i) => out.findIndex((x) => x.table === f.table) === i);
+    const refused = out.filter((f) => f.cause === 'unplanned_change');
+    return {
+      // The rows say more than the sum over the same table.
+      refused: refused.filter(
+        (f) => f.by !== 'either' || !refused.some((x) => x.table === f.table && x.by !== 'either'),
+      ),
+      accepted: out.filter((f) => f.cause === 'derived_column'),
+    };
   };
 }

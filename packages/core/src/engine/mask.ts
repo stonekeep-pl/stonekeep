@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { dateInZone } from '../dsar/calendar.js';
 import { CommitUnknownError, StonekeepError } from '../errors.js';
 import { commit, tolerateConnectionLoss } from './commit.js';
 import {
@@ -16,6 +17,7 @@ import { linkedTables, resolvePiiColumns, stayingIn, type PiiContext } from './p
 import { q, qList, qt, rawTypes, sanitizeDbError } from './sql.js';
 import { Masker, defaultStrategy } from './strategies.js';
 import type { EngineLogger, StayingColumn } from './types.js';
+import { acceptedFunctions, assertReadable } from './ways-out.js';
 
 export const MIN_MASK_SECRET_LENGTH = 16;
 const MAX_PARAMS = 60_000;
@@ -221,6 +223,11 @@ export async function runMask(options: MaskOptions): Promise<MaskResult> {
       );
     }
     const schema = config.connection.schema;
+    await assertReadable(
+      source,
+      schema,
+      acceptedFunctions(config, dateInZone(new Date().toISOString())),
+    );
     const sourceCatalog = applyConfig(await introspect(source, schema), config);
     const targetCatalog = await introspect(target, schema);
     const plan = planMask(sourceCatalog, config, options.pii);

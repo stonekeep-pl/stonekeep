@@ -98,6 +98,9 @@ export const COVERAGE_CAUSES = [
   'linked_outside',
   'trigger',
   'trigger_table',
+  'derived_column',
+  'trigger_notifies',
+  'publication_keeps',
   'materialized_view',
   'row_security',
   'no_rights',
@@ -459,11 +462,19 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
           ? `trigger:${f.table}.${f.trigger ?? '?'}`
           : f.cause === 'trigger_table'
             ? `trigger-table:${f.table}`
-            : f.table,
+            : f.cause === 'publication_keeps'
+              ? `publication:${f.publication ?? '?'}.${f.table}`
+              : f.cause === 'derived_column'
+                ? `derived-column:${f.table}.${(f.columns ?? []).join('+')}`
+                : f.table,
       state: 'unknown',
       reason: 'not_covered',
       count: f.rows,
-      ...(isCause(f.cause) ? { cause: f.cause } : {}),
+      ...(f.notifies === true
+        ? { cause: 'trigger_notifies' as const }
+        : isCause(f.cause)
+          ? { cause: f.cause }
+          : {}),
     });
   }
   for (const s of result.skipped) {
@@ -877,6 +888,12 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Tabela spoza planu jest powiązana z osobą i została bez zmian: sprawdź, czy są w niej jej dane',
   trigger:
     'Sprawdź, co robi wyzwalacz albo reguła: może kopiować dane poza bazę lub wysyłać powiadomienia. Potem zatwierdź, dlaczego to dopuszczalne',
+  trigger_notifies:
+    'Wyzwalacz powiadamia inny program (NOTIFY). Co on zrobi po zakończeniu, tego stąd nie widać i nie da się cofnąć: sprawdź, kto nasłuchuje. Potem zatwierdź, dlaczego to dopuszczalne',
+  publication_keeps:
+    'Publikacja tej tabeli nie przekazuje usunięcia albo zmiany, więc odbiorcy replikacji nadal mają wiersze tej osoby. Usuń je tam i zapisz wynik',
+  derived_column:
+    'wyzwalacz wyliczył tę kolumnę na nowo, co zatwierdzono w konfiguracji; po przebiegu nie ma w niej danych tej osoby',
   trigger_table:
     'Wyzwalacz zapisał coś w tej tabeli podczas usuwania: sprawdź, czy nie jest to kopia danych osoby',
   materialized_view:

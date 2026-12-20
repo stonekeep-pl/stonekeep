@@ -22,6 +22,8 @@ export interface PlannedStep {
   touches?: { columns: readonly string[]; rows: ReadonlySet<RowId> }[];
   /** Counts rows that are still there, or still hold the old value, after `sql`. */
   check?: { sql: string; params: unknown[] };
+  /** The same for each column that is cleared, to say which one came back. */
+  parts?: { column: string; check: { sql: string; params: unknown[] } }[];
 }
 
 export interface Statements {
@@ -109,6 +111,8 @@ export function buildStatements(input: {
   choices: Choices;
   order: readonly string[];
   subject: string;
+  /** Columns a trigger fills, accepted as `table.column`: left to it, and looked into afterwards. */
+  derived: ReadonlySet<string>;
 }): Statements {
   const { catalog, config, mode, scopes, plan, byTable, choices, subject } = input;
   const { ids } = plan;
@@ -250,7 +254,7 @@ export function buildStatements(input: {
     const kept = new Set(settings[table.name]?.keep.map((k) => k.column));
     for (const p of byTable.get(table.name) ?? []) {
       const column = table.columns.find((c) => c.name === p.column);
-      if (!column) continue;
+      if (!column || input.derived.has(`${table.name}.${column.name}`)) continue;
       const unsure = p.question !== undefined;
       // A person decided about what nobody was sure of. `staying` names it.
       if (unsure && kept.has(column.name)) continue;
@@ -323,6 +327,13 @@ export function buildStatements(input: {
               sql: `SELECT count(*)::text AS n FROM ${at} WHERE (${again.where}) AND NOT (${checks.join(' AND ')})`,
               params: again.params,
             },
+            parts: columns.map((column, i) => ({
+              column,
+              check: {
+                sql: `SELECT count(*)::text AS n FROM ${at} WHERE (${again.where}) AND NOT (${checks[i] ?? 'true'})`,
+                params: again.params,
+              },
+            })),
           }
         : {}),
     });

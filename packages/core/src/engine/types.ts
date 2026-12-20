@@ -297,6 +297,16 @@ export interface ScopeFinding {
   rows: number | null;
   /** The columns in question. For `link_cleared`: text that stays in the rows. */
   columns?: string[];
+  /** For `unplanned_change` in rows that stay and for `derived_column`: of `rows`, those of other people. */
+  others?: number;
+  /** For `no_replica_identity` and `publication_keeps`. */
+  publication?: string;
+  /** For `trigger`: it wakes another program (NOTIFY), and what that does is not seen here. */
+  notifies?: true;
+  /** The accepted column still holds a value of hers after the run. */
+  holds?: true;
+  /** Another transaction wrote the row (`other`), or nobody can tell it from a trigger (`either`). */
+  by?: 'other' | 'either';
   /** For `not_supported`. */
   why?: UnsupportedReason;
 }
@@ -317,6 +327,10 @@ export type ScopeCause =
   | 'needed_outside'
   /** A trigger calls a function whose effects nobody can see here; `function` names it. Refused. */
   | 'unseen_function'
+  /** A large object that her rows name is named by a row that stays as well. Refused. */
+  | 'large_object_shared'
+  /** The table publishes deletions without saying which row it was: the server would refuse. */
+  | 'no_replica_identity'
   /** Rows of the plan that were still there before COMMIT. Rolled back. */
   | 'rows_stayed'
   /** Changed although the plan does not name it, found before COMMIT. Rolled back. */
@@ -345,6 +359,10 @@ export type ScopeCause =
   | 'trigger'
   /** A trigger wrote into this table and a person accepted that by name. */
   | 'trigger_table'
+  /** A publication without `delete` (or `update`): subscribers keep the rows as they are. */
+  | 'publication_keeps'
+  /** A trigger filled this column from others, and a person accepted exactly this column. */
+  | 'derived_column'
   /** Rows to be deleted point at large objects (`oid`), which stay in the database. */
   | 'large_object'
   /** Holds a copy of a changed table until it is refreshed. */

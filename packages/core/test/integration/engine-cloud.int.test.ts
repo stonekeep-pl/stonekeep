@@ -16,7 +16,7 @@ import {
   type DeleteResult,
   type ExportManifest,
 } from '../../src/engine/index.js';
-import { CONNECTOR_YAML, asRole, sql, startHarness, type PgHarness } from './harness.js';
+import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
 let harness: PgHarness;
@@ -172,7 +172,7 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
     await untouched();
   });
 
-  it('a large object that a trigger unlinks is refused before the start, by the name of the function', async () => {
+  it('a large object that a row of somebody else names too is refused before the start, whoever was accepted', async () => {
     await sql(
       url,
       `${K} CREATE TABLE skany (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id) ON DELETE CASCADE, plik oid);
@@ -180,57 +180,17 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
        CREATE FUNCTION sprzataj() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM lo_unlink(OLD.plik); RETURN OLD; END$$;
        CREATE TRIGGER t BEFORE DELETE ON skany FOR EACH ROW EXECUTE FUNCTION sprzataj();`,
     );
-    const r = await plan();
-    expect(r.refusals).toContainEqual(
-      expect.objectContaining({ table: 'skany', cause: 'unseen_function', function: 'sprzataj' }),
-    );
-    await expect(run()).rejects.toEqual(stopped('scope_refused'));
+    const accepted =
+      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:sprzataj', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n";
+    for (const yaml of ['', accepted]) {
+      expect((await plan(yaml)).refusals).toEqual([
+        { table: 'skany', cause: 'large_object_shared', rows: 1, columns: ['plik'] },
+      ]);
+      await expect(run(yaml)).rejects.toEqual(stopped('scope_refused'));
+    }
     expect(await rows('SELECT oid::int AS o FROM pg_largeobject_metadata')).toEqual([
       { o: 424242 },
     ]);
-    const accepted =
-      "retentionApprovals:\n  - { connector: postgres, resource: 'trigger-function:sprzataj', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n";
-    expect(causes(await plan(accepted))).toEqual([]);
-  });
-
-  it('a large object unlinked under a name nobody can read beforehand is seen before COMMIT', async () => {
-    const scans = async (): Promise<unknown> => [
-      await rows('SELECT oid::int AS o FROM pg_largeobject_metadata ORDER BY 1'),
-      await rows("SELECT convert_from(lo_get(424242), 'UTF8') AS scan"),
-      await rows('SELECT id FROM skany ORDER BY id'),
-    ];
-    await sql(
-      url,
-      `${K} CREATE TABLE skany (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), plik oid);
-       SELECT lo_from_bytea(424242, 'scan'::bytea); INSERT INTO skany VALUES (1, 1, 424242), (2, 2, 424242);
-       CREATE FUNCTION po_cichu() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN EXECUTE 'SELECT lo_' || 'unlink($1)' USING OLD.plik; RETURN OLD; END$$;
-       CREATE TRIGGER t BEFORE DELETE ON skany FOR EACH ROW EXECUTE FUNCTION po_cichu();`,
-    );
-    const before = await scans();
-    // As an administrator, who may start programs, such a function is refused before the start.
-    expect(causes(await plan())).toEqual(['skany unseen_function']);
-    await asRole(
-      harness,
-      url,
-      (role) =>
-        `GRANT USAGE ON SCHEMA public TO ${role}; GRANT ALL ON ALL TABLES IN SCHEMA public TO ${role}; ALTER LARGE OBJECT 424242 OWNER TO ${role};`,
-      async (at) => {
-        const program = new PostgresConnector({
-          config: parseConnectorConfig(
-            'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n',
-            CONNECTOR_YAML,
-          ).config,
-          url: at,
-          pii: { ...pii, datamap: undefined },
-        });
-        expect(causes(await program.delete('1', 'delete', { dryRun: true }))).toEqual([]);
-        await expect(program.delete('1', 'delete', { dryRun: false })).rejects.toMatchObject({
-          reason: 'unplanned_change',
-          message: expect.stringContaining('large objects') as string,
-        });
-        expect(await scans()).toEqual(before);
-      },
-    );
   });
 
   it('a language that is not trusted is refused by its name in the catalog', async () => {
@@ -245,17 +205,15 @@ describe('2 and 3. what a trigger does beside rows is seen before COMMIT, or ref
     ]);
   });
 
-  it('a function that calls another one is looked into as well; an ordinary audit trigger is not refused', async () => {
+  it('a function that nothing seems to call is looked at as well; an ordinary audit trigger is not refused', async () => {
     await sql(
       url,
-      `${ORDERS} CREATE FUNCTION gleboko(o oid) RETURNS void LANGUAGE plpgsql AS $$BEGIN PERFORM lo_unlink(o); END$$;
-       ${trigger('PERFORM gleboko(1)')}`,
+      `${ORDERS} CREATE FOREIGN DATA WRAPPER zdalny; CREATE TABLE dziennik (co text, kto int);
+       CREATE FUNCTION gleboko() RETURNS void LANGUAGE plpgsql AS $$BEGIN PERFORM http_post('x'); END$$;
+       ${trigger("EXECUTE format('INSERT INTO %I (co, kto) VALUES (%L, $1)', 'dziennik', TG_OP) USING OLD.id")}`,
     );
-    expect(causes(await plan())).toEqual(['zamowienia unseen_function']);
-    await sql(
-      url,
-      'CREATE OR REPLACE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN NEW := NULL; RETURN OLD; END$$;',
-    );
+    expect((await plan()).refusals?.map((f) => f.function)).toEqual(['gleboko']);
+    await sql(url, 'DROP FUNCTION gleboko()');
     expect(causes(await plan())).toEqual([]);
   });
 });

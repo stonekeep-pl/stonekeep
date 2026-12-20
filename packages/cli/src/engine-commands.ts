@@ -187,7 +187,9 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   inherited_table: 'dziedziczy po tabeli z planu i ma wiersze tej osoby',
   shared_key: 'wartość, która łączy wiersze z osobą, ma też ktoś inny',
   needed_outside: 'ma wiersze, które wskazują wiersze z planu i nie mogą zostać bez nich',
-  unseen_function: 'wyzwalacz wywołuje funkcję, której skutków stąd nie widać',
+  unseen_function: 'funkcja może sięgnąć poza transakcję, a tego wycofanie nie cofnie',
+  large_object_shared: 'duży obiekt wskazuje też wiersz, który zostaje',
+  no_replica_identity: 'publikowana tabela bez REPLICA IDENTITY: serwer odmówi usunięcia',
 };
 const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   excluded: 'wyłączona w konfiguracji',
@@ -211,6 +213,8 @@ const CHECK: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   linked_outside: 'poza planem, powiązane z osobą i bez zmian',
   trigger: 'wyzwalacz albo reguła, może kopiować dane',
   trigger_table: 'zapis wyzwalacza, przyjęty w konfiguracji',
+  publication_keeps: 'publikacja nie przekazuje usunięcia: odbiorcy zachowają wiersze',
+  derived_column: 'kolumna wyliczona przez wyzwalacz, przyjęta w konfiguracji',
   materialized_view: 'widok zmaterializowany, trzyma kopię do odświeżenia',
   row_security: 'zabezpieczenia wierszy mogą coś ukrywać przed tą rolą',
   no_rights: 'ta rola nie widzi tabeli albo części kolumn',
@@ -1106,7 +1110,9 @@ export async function runEngineCommand(
           ? undefined
           : error.reason === 'plan_changed'
             ? `Od pokazania planu baza się zmieniła (${error.findings.map((f) => f.table).join(', ')}). Nie utworzono pliku. Uruchom polecenie jeszcze raz i obejrzyj nowy plan.`
-            : EXPORT_STOPS[error.reason];
+            : error.reason === 'scope_refused'
+              ? `Nie utworzono pliku: samo czytanie tabel uruchamia tu funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
+              : EXPORT_STOPS[error.reason];
       try {
         const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
         for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {

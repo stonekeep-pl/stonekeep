@@ -88,16 +88,15 @@ export async function lookInPlaces(
   for (const kind of ['email', 'phone'] as const)
     for (const column of of(person, kind)) {
       const r = await client.query<{ v: string | null; n: string }>(
-        `SELECT ${SAME[kind](`p.${q(column)}::text`)} AS v,
-                (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](`o.${q(column)}::text`)} = ${SAME[kind](`p.${q(column)}::text`)})::text AS n
+        `SELECT DISTINCT ${SAME[kind](`p.${q(column)}::text`)} AS v,
+                (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](`o.${q(column)}::text`)} = ${SAME[kind](`p.${q(column)}::text`)} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
            FROM ${qt(schema, person)} p WHERE p.${q(key)} = $1`,
         [subject],
       );
-      const v = r.rows[0]?.v;
-      // A value of two people says nothing about whose a row is.
-      if (v !== null && v !== undefined && v.length >= 5 && r.rows[0]?.n === '1')
-        values.push({ kind, value: v });
-      else if (v !== null && v !== undefined && v !== '') values.push({ kind, value: '' });
+      for (const { v, n } of r.rows)
+        // A value of two people says nothing about whose a row is.
+        if (v !== null && v.length >= 5 && n === '0') values.push({ kind, value: v });
+        else if (v !== null && v !== '') values.push({ kind, value: '' });
     }
 
   for (const place of listed) {

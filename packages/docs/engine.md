@@ -224,8 +224,8 @@ nothing; the dry run still shows the plan.
 | Two tables that point at each other through keys that may not be empty                                                    | no                           | yes                |
 | PostgreSQL older than 13                                                                                                  | no                           | not tested         |
 
-The tests run on PostgreSQL 17 compiled to WebAssembly. Run `tools/postgres-proof/run.mjs` against a server of
-your own version before you trust a deletion there.
+The whole test suite has run on PostgreSQL 14, 15, 16, 17 and 18, and on 17 compiled to WebAssembly. Run
+`tools/postgres-proof/run.mjs` against your own server before you trust a deletion there.
 
 ## delete, step by step
 
@@ -233,8 +233,10 @@ Everything below happens in one `READ COMMITTED` transaction. First the engine l
 person (`SELECT … FOR UPDATE`, so the role needs the right to update that table). The key must name
 **exactly one row**. Nobody, or more than one person, stops the run before any change, and a dry run
 says the same. The CLI then exits with code 5. So does a run during which somebody changed the tables (a
-migration): the schema is compared before the catalog is read, after the lock and before COMMIT. A second operator waits for the lock and then finds
-nobody.
+migration): the schema, with the text of everything that runs by itself (functions, operators, defaults, checks,
+indexes), is compared before the catalog is read, after the lock, right before the first change and before
+COMMIT. A function replaced in the milliseconds between that look and the change is not seen: nothing can lock
+it. A second operator waits for the lock and then finds nobody.
 
 1. **Retain.** For each retained table, a single `UPDATE` sets every column that links a row to the
    subject to the configured `reference`, using `CASE`, so links to other people stay intact. The
@@ -285,14 +287,23 @@ triggers, rules, materialized views and row level security from `pg_catalog`, in
 
 - A table that inherits from a planned one (`INHERITS`) and holds rows of this person.
 - Rows of another schema that point at rows of the plan with a link that may not be empty.
-- A trigger that calls something whose effects nobody can see or take back from here: `dblink`, a foreign
-  table, files, large objects (`lo_manage`, `lo_unlink`), an untrusted language, or a trigger function in C.
-  Functions it calls and triggers of tables it names are looked into as well. The refusal names the function.
-  A person may accept exactly that one: `retentionApprovals` with `resource: 'trigger-function:<name>'`.
+- Functions that can leave the transaction, where something installed lets them: `dblink`, a foreign data
+  wrapper, any extension with code in C that is not known to stay inside, an untrusted language, or a role
+  that may start programs (`COPY … TO PROGRAM`; an administrator always may). A rollback does not bring back
+  what they did. How they are reached does not matter: a trigger, an operator, a cast, a default, a generated
+  column, a check or an index may run them at any change of a row. So every function of the database is looked
+  at, and one is refused when it names such a way out or runs a text put together at run time. A constant text
+  with only `%I` and `%L` filled in, like the common audit trigger, is an ordinary statement; `%s`, `||` and a
+  variable are not. The refusal lists all of them once. A person may accept each by name after reading it:
+  `retentionApprovals` with `resource: 'trigger-function:<name>'`.
+- A large object (a file in the database) that a row of the person names and a row that stays names too, when a
+  trigger runs on these tables. No acceptance lifts that.
+- A table in a publication that publishes deletions but has no replica identity: the server would refuse.
 
 **Rolled back before COMMIT** (exit code 5): fewer rows gone than planned (a trigger that only marks them as
 deleted, or a row that changed hands meanwhile), and anything a trigger changed beside rows: `TRUNCATE`, DDL,
-large objects. The server counts those in its own tables. Also: the plan fixes which rows go and which change, by primary
+large objects. The server counts those in its own tables. Only large objects that rows of the person name, and
+no other row, may go, whole; where the role cannot open them, nobody can tell, and it is a rollback. Also: the plan fixes which rows go and which change, by primary
 key. The engine runs deferred triggers, asks the server how many rows this transaction deleted, changed
 and added in every table (`pg_stat_xact_all_tables`) and compares that with the plan. One row more ends
 in a rollback that names the table and both numbers. There is no switch that turns this off. The dry run
@@ -312,18 +323,40 @@ retentionApprovals:
 
 This allows rows to be added or updated there. It never allows rows to be deleted there.
 
+A trigger that calls `NOTIFY` is named as such. Another program listens, and what it does after COMMIT is not
+seen from here and cannot be undone: find out who listens before you approve it.
+
+**A row that stays keeps every column the plan does not change**: the order of somebody else that only loses
+its link to her, a kept record, her own row whose personal columns are cleared. A difference ends in a
+rollback that names table, columns and trigger. Generated columns, `tsvector` and "last changed" columns may
+follow. A column that a trigger fills from others, such as a text for searching, is accepted by name:
+
+```yaml
+retentionApprovals:
+  - connector: postgres
+    resource: 'derived-column:customers.search_text'
+    reference: 'filled by the trigger fill_search from name and e-mail'
+    approvedBy: IOD
+    approvedOn: '2026-12-20'
+```
+
+It covers rows of other people whose link is cut as well; the stop says how many. After the run her values
+are looked for in that column, and one hit ends in a rollback all the same.
+
 **Done, but the request stays open** until a person checks and approves the name in
 `retentionApprovals` (`sideEffects`):
 
-| What                                                             | Name to approve          |
-| ---------------------------------------------------------------- | ------------------------ |
-| A trigger or rule on a table that changes. It may copy data      | `trigger:<table>.<name>` |
-| A table a trigger wrote into, accepted as above                  | `trigger-table:<table>`  |
-| A table outside the plan whose link is only cleared (`SET NULL`) | `<schema.table>`         |
-| A table outside the plan that stays linked to the person         | `<schema.table>`         |
-| A materialized view over a changed table, until it is refreshed  | `<schema.view>`          |
-| A table with row level security that applies to this role        | `<table>`                |
-| A table or columns this role has no rights to                    | `<table>`                |
+| What                                                                        | Name to approve                   |
+| --------------------------------------------------------------------------- | --------------------------------- |
+| A trigger or rule on a table that changes. It may copy data                 | `trigger:<table>.<name>`          |
+| A table a trigger wrote into, accepted as above                             | `trigger-table:<table>`           |
+| A column a trigger filled, accepted as above                                | `derived-column:<table>.<column>` |
+| A publication that does not pass on the deletion: subscribers keep the rows | `publication:<name>.<table>`      |
+| A table outside the plan whose link is only cleared (`SET NULL`)            | `<schema.table>`                  |
+| A table outside the plan that stays linked to the person                    | `<schema.table>`                  |
+| A materialized view over a changed table, until it is refreshed             | `<schema.view>`                   |
+| A table with row level security that applies to this role                   | `<table>`                         |
+| A table or columns this role has no rights to                               | `<table>`                         |
 
 **What it cannot see:** what an accepted function does elsewhere, a call that the text of a trigger puts together
 only while it runs, `NOTIFY`, replicas and backups. It also cannot tell that a table without a
