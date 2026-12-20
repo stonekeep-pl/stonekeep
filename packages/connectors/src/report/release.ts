@@ -511,6 +511,14 @@ export function buildReleaseReport(input: ReleaseReportInput): {
           },
         ]
       : []),
+    ...(waiting.length > 0
+      ? [
+          {
+            who: 'zespół programistów',
+            what: 'zapisuje odpowiedzi i przysyła następny raport, w którym widać, co już ustalono',
+          },
+        ]
+      : []),
   ];
   const { client, project } = input;
   return {

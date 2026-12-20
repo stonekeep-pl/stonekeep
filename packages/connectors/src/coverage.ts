@@ -7,7 +7,7 @@
  *
  * Everything here carries identifiers and counts only, never personal data.
  */
-import { dateInZone } from '@stonekeep/core';
+import { PILOT, dateInZone } from '@stonekeep/core';
 import type { DeleteResult } from '@stonekeep/core/engine';
 import { z } from 'zod';
 
@@ -1042,7 +1042,12 @@ export const describeStatePl = (r: Pick<ResourceCoverage, 'state' | 'reason' | '
         ? 'powiązanie usunięte, treść została'
         : 'powiązanie usunięte, wiersz został';
 
-export function describeNextActionPl(a: NextAction): string {
+/** The trial version refuses `--apply`, so it must not be told as the next step. */
+export const PILOT_ENDS_PL =
+  'Obejrzyj plan. Wersja pilotażowa kończy się na nim, a wykona go dopiero pełna wersja';
+
+export function describeNextActionPl(a: NextAction, pilot: boolean = PILOT): string {
+  if (pilot && a.code === 'apply_plan') return PILOT_ENDS_PL;
   const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');
   const text =
     (a.cause !== undefined ? CAUSE_PL[a.cause] : ACTION_PL[a.code]) +

@@ -134,7 +134,11 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
       today: day,
       from: { label: base, on: on(review.base.commit) },
       to: {
-        label: values.release ?? (context.dirty ? 'wersja robocza' : 'bieżąca wersja'),
+        label:
+          values.release ??
+          (context.dirty
+            ? 'wersja ze zmianami, których nie ma jeszcze w repozytorium'
+            : 'bieżąca wersja'),
         on: context.dirty ? null : on(context.commit),
       },
       review: changes,

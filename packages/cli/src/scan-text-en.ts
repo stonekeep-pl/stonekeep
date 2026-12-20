@@ -63,7 +63,7 @@ export const EN: ScanTexts = {
     `Passed over as lists of things: ${tables}. Nothing to do. If one of them holds data about people, put its columns into "overrides" in stonekeep.config.json.`,
   passedKeys: (tables) => `Tables with nothing but keys and the time of writing: ${tables}.`,
   passedRecord: (tables) =>
-    `Part of the record of a person, without a question each: ${tables}. This is data of that person too: it counts for a copy and a deletion. If a column says more, give it a category under "overrides".`,
+    `Amounts, dates and the like in tables about people: ${tables}. There is nothing to decide. They belong to the person of the row, so a copy and a deletion cover them. If one says more, give it a category under "overrides".`,
   nothingRead: '',
   notWhole:
     'The scan does not cover the whole repository: fix the files above or list them under "exclude". `stonekeep check` fails until then.',

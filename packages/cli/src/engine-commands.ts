@@ -824,12 +824,22 @@ function printAccounts(accounts: readonly ShownAccount[], io: Io): void {
     );
 }
 
+/** What a person can do with the plan: in the trial version nothing, and it says so. */
+export function nextAfterPlan(
+  plan: { code: string; expiresAt: string },
+  pilot: boolean = PILOT,
+): string {
+  return pilot
+    ? '\nTu kończy się wersja pilotażowa: pokazuje plan i niczego nie usuwa. Pełna wersja zapyta o zgodę, wykona dokładnie ten plan i zapisze dowód.\n'
+    : `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
+        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}\n`;
+}
+
 function printPlanCode(report: DeletionReport, io: Io): void {
   const { plan } = report;
   if (!plan || !report.dryRun || report.stopped) return;
   io.stdout(
-    `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
-      `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}\n` +
+    nextAfterPlan(plan) +
       (plan.coversPerson
         ? ''
         : 'Uwaga: kod nie obejmuje osoby, bo połączenie z bazą nie ma hasła i nie ma rejestru zgód. Sprawdź klucz sam.\n'),
@@ -1363,7 +1373,9 @@ export async function runEngineCommand(
                   : seen,
               );
             else
-              io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
+              io.stdout(
+                `Próba: wiersze, które objęłaby kopia: ${seen.totalRows}. Nie zapisano pliku.\n`,
+              );
             return seen.complete && servicesComplete ? 0 : EXIT_NOT_CLOSABLE;
           }
           if (flags.out === undefined)
