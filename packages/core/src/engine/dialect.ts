@@ -27,8 +27,17 @@ export interface Dialect {
   differs(a: string, b: string): string;
   /** Does this key lead anywhere? Shops on MySQL write 0 for "nobody", because they have no NULL there. */
   given(column: string): string;
+  nobody(column: string): string;
   /** The same for a key as text. */
   someone(text: string): string;
+  noOne(text: string): string;
+  /** In small letters, with one space between words. */
+  written(expression: string): string;
+  /** Two texts with a space between them. */
+  both(a: string, b: string): string;
+  some(condition: string): string;
+  /** Is there anything but one number in this text? */
+  notOnlyDigits(value: string): string;
   yesNo(condition: string): string;
   countIf(condition: string): string;
   every(condition: string): string;
@@ -63,7 +72,13 @@ const postgres: Dialect = {
   anyOf: (v, place) => `${v} = ANY ($${place}::text[])`,
   differs: (a, b) => `${a} IS DISTINCT FROM ${b}`,
   given: (column) => `${column} IS NOT NULL`,
+  nobody: (column) => `${column} IS NULL`,
   someone: (text) => `${text} <> ''`,
+  noOne: (text) => `coalesce(${text}, '') = ''`,
+  written: (v) => `lower(regexp_replace(btrim(${v}::text), '\\s+', ' ', 'g'))`,
+  both: (a, b) => `(${a}::text || ' ' || ${b}::text)`,
+  some: (condition) => `bool_or(${condition})`,
+  notOnlyDigits: (v) => `${v}::text !~ '^\\s*[0-9]*\\s*$'`,
   yesNo: (condition) => `(${condition})::text`,
   countIf: (condition) => `count(*) FILTER (WHERE ${condition})::text`,
   every: (condition) => `bool_and(${condition})`,

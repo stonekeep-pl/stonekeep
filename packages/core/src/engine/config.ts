@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
-import { isMap, parse as parseYaml, parseDocument } from 'yaml';
+import { isMap, isSeq, parse as parseYaml, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from '../errors.js';
 import { formatZodError } from '../rules.js';
@@ -118,6 +118,26 @@ const tableSchema = z
       .object({ action: z.enum(['delete', 'keep']), reason: z.string().trim().min(1) })
       .strict()
       .optional(),
+    /**
+     * A copy for the person: what happens to the rows this column makes doubtful. They point at
+     * somebody else too, or the column of the person is empty in them. A decision of the controller.
+     */
+    copyRows: z
+      .array(
+        z
+          .object({
+            column: keyRef,
+            action: z.enum(['keep', 'leave_out']),
+            reason: z.string().trim().min(1),
+          })
+          .strict(),
+      )
+      .default([]),
+    /**
+     * Columns that never hold the number of a person, although the engine cannot tell that from the
+     * name. Without it her number found there keeps every request open.
+     */
+    notPerson: z.array(keepSchema).default([]),
     /** Value for a link that has to be cleared and may not be NULL, e.g. the id of "nobody". */
     placeholder: z.record(ident, z.union([z.string(), z.number()])).default({}),
     /** Looks like accounting or medical records and may be deleted all the same: why. */
@@ -381,7 +401,14 @@ export type ConfigDecision =
   | { table: string; erase: string; decided?: DecidedFor }
   /** `null`: an earlier answer that does not hold any more is taken out. */
   | { table: string; unrelated: { reason: string; columns: readonly string[] } | null }
-  | { table: string; link: { column: string; references: string } };
+  | { table: string; link: { column: string; references: string } }
+  /** Put the rows of this column into a copy or leave them out. */
+  | {
+      table: string;
+      copyRows: { column: string; action: 'keep' | 'leave_out'; reason: string };
+    }
+  /** This column never holds the number of a person. */
+  | { table: string; notPerson: { column: string; reason: string } };
 
 /** The text of a config with the answers written in. Comments and the order of keys stay. */
 export function withDecisions(yamlText: string, decisions: readonly ConfigDecision[]): string {
@@ -430,7 +457,18 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
     else if ('sharedRows' in d) doc.setIn(at('sharedRows'), doc.createNode(d.sharedRows));
     else if ('retain' in d) doc.setIn(at('retain'), doc.createNode({ reason: d.retain }));
     else if ('erase' in d) doc.setIn(at('erase'), d.erase);
-    else if (doc.hasIn(at('foreignKeys'))) doc.addIn(at('foreignKeys'), doc.createNode(d.link));
+    else if ('copyRows' in d) {
+      const list = doc.getIn(at('copyRows'), true);
+      const same = isSeq(list)
+        ? list.items.findIndex((x) => isMap(x) && x.get('column') === d.copyRows.column)
+        : -1;
+      if (same >= 0) doc.setIn([...at('copyRows'), same], doc.createNode(d.copyRows));
+      else if (isSeq(list)) doc.addIn(at('copyRows'), doc.createNode(d.copyRows));
+      else doc.setIn(at('copyRows'), doc.createNode([d.copyRows]));
+    } else if ('notPerson' in d) {
+      if (doc.hasIn(at('notPerson'))) doc.addIn(at('notPerson'), doc.createNode(d.notPerson));
+      else doc.setIn(at('notPerson'), doc.createNode([d.notPerson]));
+    } else if (doc.hasIn(at('foreignKeys'))) doc.addIn(at('foreignKeys'), doc.createNode(d.link));
     else doc.setIn(at('foreignKeys'), doc.createNode([d.link]));
   }
   const text = doc.toString({ lineWidth: 0 });

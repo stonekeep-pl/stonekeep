@@ -22,6 +22,12 @@ export interface ExportManifest {
   generator: string;
   generatedAt: string;
   hashAlgorithm: 'sha256';
+  /** Missing in copies of 0.9.0 and older: nobody checked then. */
+  complete?: boolean;
+  /** Where rows of the person may be that are not in this copy. */
+  missing?: { table: string; rows?: number; columns?: string[] }[];
+  /** Rows the controller decided to leave out, because they also concern somebody else. */
+  leftOut?: { table: string; rows: number; columns: string[] }[];
   tables: { table: string; rows: number; files: string[] }[];
   files: ManifestFile[];
 }
@@ -68,6 +74,7 @@ function safeFileName(table: string): string {
 export function buildExportZip(
   tables: readonly ExportTable[],
   generatedAt: Date,
+  scope: Pick<ExportManifest, 'complete' | 'missing' | 'leftOut'> = {},
 ): { zip: Uint8Array; manifest: ExportManifest } {
   const mtime = generatedAt;
   const entries: Zippable = {};
@@ -99,6 +106,7 @@ export function buildExportZip(
     generator: `stonekeep ${VERSION}`,
     generatedAt: generatedAt.toISOString(),
     hashAlgorithm: 'sha256',
+    ...scope,
     tables: manifestTables,
     files: [...files],
   };

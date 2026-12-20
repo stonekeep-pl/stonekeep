@@ -9,6 +9,8 @@ import type { ConnectorConfig } from './config.js';
 import { joined, sqlOf, type Dialect, type Identity } from './dialect.js';
 import { isOwner, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
+import type { PiiColumn } from './pii.js';
+import { signedByOthers, type Unsigned } from './unnamed.js';
 import { rowsOfOthers } from './others.js';
 import { q, qt } from './sql.js';
 
@@ -149,10 +151,13 @@ export interface RowPlan {
   stay: ReadonlyMap<string, ReadonlyMap<RowId, Stay>>;
   /** Her rows that also point at somebody else, whatever was decided, by table and key. */
   shared: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
-  /** Of them, those that no decision about keys into her table covers. See `rowsOfOthers`. */
-  strangers: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  /** Rows of somebody else below hers, and what each row of hers says about others: `rowsOfOthers`. */
+  his: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  names: ReadonlyMap<string, ReadonlyMap<RowId, ReadonlySet<string>>>;
   /** Her rows that point at somebody else or hang below such a row. See `rowsOfOthers`. */
   mentions: ReadonlyMap<string, ReadonlyMap<RowId, string>>;
+  /** Rows that a text gives to somebody else, or that nothing signs. See `signedByOthers`. */
+  signed: ReadonlyMap<string, ReadonlyMap<RowId, Unsigned>>;
   cuts: readonly Cut[];
   /** Both rows go, but the one that points is deleted later: its link is cut before. */
   loops: readonly Cut[];
@@ -184,6 +189,7 @@ export async function planRows(
   /** Order in which the tables are emptied. */
   order: readonly string[],
   isPeople: (table: string) => boolean,
+  pii: ReadonlyMap<string, readonly PiiColumn[]>,
 ): Promise<RowPlan> {
   const { schema } = catalog;
   const ids = await RowIds.read(client, catalog);
@@ -236,7 +242,8 @@ export async function planRows(
       }
     }
   }
-  const { shared, follow, strangers, mentions } = await rowsOfOthers(
+  const signed = await signedByOthers(client, catalog, config, ids, own, subject, pii);
+  const { shared, follow, his, names, mentions } = await rowsOfOthers(
     client,
     catalog,
     config,
@@ -244,6 +251,7 @@ export async function planRows(
     own,
     subject,
     isPeople,
+    signed,
   );
   for (const [list, asked] of [
     [shared, true],
@@ -347,5 +355,5 @@ export async function planRows(
     if (values) loops.push({ fk, rows: loop, values });
     else stuck.push(fk);
   }
-  return { ids, own, stay, shared, strangers, mentions, cuts, loops, stuck, dangling };
+  return { ids, own, stay, shared, his, names, mentions, signed, cuts, loops, stuck, dangling };
 }

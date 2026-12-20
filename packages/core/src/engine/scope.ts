@@ -11,7 +11,7 @@ import { sqlOf } from './dialect.js';
 import type { Scope } from './graph.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { q, qList, qTuple, qt } from './sql.js';
-import type { Decision, DeleteMode, ScopeFinding, StepAction } from './types.js';
+import type { CopyDecision, Decision, DeleteMode, ScopeFinding, StepAction } from './types.js';
 
 export type EngineStopReason =
   /** The key fits more than one row. */
@@ -85,13 +85,14 @@ export const scopeRefused = (findings: readonly ScopeFinding[]): EngineStop =>
     findings,
   );
 
-export const decisionNeeded = (decisions: readonly Decision[]): EngineStop =>
+export const decisionNeeded = (decisions: readonly (Decision | CopyDecision)[]): EngineStop =>
   new EngineStop(
     'decision_needed',
     `A person has to decide first about: ${[...new Set(decisions.map((d) => d.table))].join(', ')}. ` +
       'Nothing was changed. The dry run lists the questions; the answers go into the connector config.',
     [],
-    decisions,
+    // Questions about a copy are for the export alone; its dry run lists them.
+    decisions.filter((d) => d.kind !== 'copy'),
   );
 
 export const planChanged = (differences: readonly string[]): EngineStop =>
