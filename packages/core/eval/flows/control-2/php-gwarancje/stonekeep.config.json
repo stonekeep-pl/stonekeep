@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "GW_SERVICE_URL": { "name": "serwis-gwarancyjny", "kind": "external_service" }
+    }
+  }
+}

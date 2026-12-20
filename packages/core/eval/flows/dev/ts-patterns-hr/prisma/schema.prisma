@@ -1,0 +1,11 @@
+model Employee {
+  id         Int    @id
+  first_name String
+  last_name  String
+  pesel      String
+  iban       String
+  work_email String
+  seats      Int
+  team       String
+  @@map("employees")
+}

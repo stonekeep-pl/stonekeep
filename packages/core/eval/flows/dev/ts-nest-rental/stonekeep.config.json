@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "insurer.url": { "name": "ubezpieczyciel", "kind": "external_service" } } } }

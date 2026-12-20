@@ -1,0 +1,30 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Student {
+  id               Int          @id @default(autoincrement())
+  firstName        String
+  lastName         String
+  pesel            String?
+  parentEmail      String
+  parentPhone      String
+  city             String?
+  className        String
+  average          Float        @default(0)
+  enrollmentStatus String       @default("active")
+  attendance       Attendance[]
+}
+
+model Attendance {
+  id        Int     @id @default(autoincrement())
+  studentId Int
+  day       String
+  present   Boolean
+  student   Student @relation(fields: [studentId], references: [id])
+}

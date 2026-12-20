@@ -1,0 +1,8 @@
+{
+  "flows": {
+    "targets": {
+      "HR_WEBHOOK_URL": { "name": "hr-webhook", "kind": "own_service" },
+      "CALENDAR_URL": { "name": "kalendarz-rozmow", "kind": "external_service" }
+    }
+  }
+}

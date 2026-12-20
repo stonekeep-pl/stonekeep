@@ -1,0 +1,20 @@
+model Patient {
+  id        Int     @id @default(autoincrement())
+  firstName String
+  lastName  String
+  pesel     String
+  phone     String
+  email     String
+  city      String
+  room      Int
+  status    String
+  visits    Visit[]
+}
+
+model Visit {
+  id        Int     @id @default(autoincrement())
+  code      String
+  diagnosis String
+  patient   Patient @relation(fields: [patientId], references: [id])
+  patientId Int
+}

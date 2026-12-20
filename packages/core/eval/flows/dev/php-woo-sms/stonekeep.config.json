@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "SMS_API_URL": { "name": "bramka-sms", "kind": "external_service" } } } }

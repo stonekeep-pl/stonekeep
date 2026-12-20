@@ -1,0 +1,29 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Rodzic {
+  id        Int       @id @default(autoincrement())
+  email     String
+  phone     String
+  firstName String
+  lastName  String
+  iban      String?
+  dzieci    Dziecko[]
+}
+
+model Dziecko {
+  id        Int    @id @default(autoincrement())
+  firstName String
+  lastName  String
+  pesel     String
+  diagnosis String?
+  grupa     String
+  rodzic    Rodzic @relation(fields: [rodzicId], references: [id])
+  rodzicId  Int
+}

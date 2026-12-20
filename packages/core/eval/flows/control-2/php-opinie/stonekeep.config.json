@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "OPINIE_API_URL": { "name": "moderacja-opinii", "kind": "external_service" }
+    }
+  }
+}

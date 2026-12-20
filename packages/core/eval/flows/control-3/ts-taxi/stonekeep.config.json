@@ -1,0 +1,9 @@
+{
+  "flows": {
+    "targets": {
+      "DRIVER_PUSH_URL": { "name": "kierowcy", "kind": "own_service" },
+      "MAPY_URL": { "name": "mapy", "kind": "external_service" },
+      "ARCHIWUM_URL": { "name": "archiwum", "kind": "own_service" }
+    }
+  }
+}

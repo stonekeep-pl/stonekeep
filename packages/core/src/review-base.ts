@@ -819,12 +819,12 @@ const REPOSITORY_VARIABLES = [
   'GIT_NAMESPACE',
 ];
 
-interface GitFailure {
+export interface GitFailure {
   stderr: string;
 }
 
 /** Run git without a shell. Returns the failure, because each step explains it differently. */
-function git(root: string, args: readonly string[], input?: string): Buffer | GitFailure {
+export function git(root: string, args: readonly string[], input?: string): Buffer | GitFailure {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...Object.fromEntries(REPOSITORY_VARIABLES.map((name) => [name, undefined])),
@@ -860,7 +860,7 @@ function git(root: string, args: readonly string[], input?: string): Buffer | Gi
   }
 }
 
-function failed(result: Buffer | GitFailure): result is GitFailure {
+export function failed(result: Buffer | GitFailure): result is GitFailure {
   return !Buffer.isBuffer(result);
 }
 
@@ -872,7 +872,7 @@ function line(output: Buffer): string {
  * Commit ids, branches, tags and suffixes such as `HEAD~1` pass. Options, ranges (`a..b`), paths
  * (`ref:file`) and exclusions (`^ref`) are not a version.
  */
-function assertRef(ref: string): void {
+export function assertRef(ref: string): void {
   const ok = ref !== '' && !/^[-^]|\.\.|[\s\p{Cc}:?*[\\]/u.test(ref);
   if (!ok) {
     throw new StonekeepError(

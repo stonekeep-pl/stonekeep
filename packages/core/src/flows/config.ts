@@ -51,8 +51,29 @@ const targetSchema = z
   })
   .strict('only "name" and "kind" are allowed');
 
+const recipientSchema = z
+  .object({
+    name: z.string().min(1).max(80).regex(PLAIN, 'use a plain name, not an address'),
+    kind: z.enum(['own_service', 'external_service', 'ai_service', 'analytics']),
+  })
+  .strict('only "name" and "kind" are allowed');
+
+const scopeName = z.string().min(1).max(120).regex(PLAIN, 'use a plain name, not an address');
+
 const sectionSchema = z
   .object({
+    /** Whose project it is. Decisions about paths count only for this organisation and project. */
+    organization: scopeName.optional(),
+    project: scopeName.optional(),
+    /**
+     * Constant or environment variable that holds an address -> who receives the data, e.g.
+     * `{ "KURIER_URL": { "name": "kurier", "kind": "external_service" } }`.
+     */
+    targets: identifierRecord(
+      recipientSchema,
+      DOTTED,
+      'a constant name; write the name used in the code, not an address',
+    ).default({}),
     /** Type name in the code -> entity in the data map, e.g. `{ "Customer": "customers" }`. */
     models: identifierRecord(z.string().min(1), IDENTIFIER, 'a type name').default({}),
     /**
@@ -82,7 +103,9 @@ const sectionSchema = z
       .strict('only "client" and "targets" are allowed')
       .optional(),
   })
-  .strict('only "models", "modelModules", "loggers" and "http" are allowed');
+  .strict(
+    'only "organization", "project", "targets", "models", "modelModules", "loggers" and "http" are allowed',
+  );
 
 export type FlowsConfigInput = z.input<typeof sectionSchema>;
 export type FlowsConfig = z.output<typeof sectionSchema>;
