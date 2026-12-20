@@ -105,9 +105,10 @@ describe('a changed file that nobody read', () => {
     write('web/strona.html', '<form action="https://f.example.invalid"></form>\n');
     commit('B');
     const { code, review } = await pr();
-    // two of them were meant to be read, so nobody can say that the change is fine
+    // three of them were meant to be read, so nobody can say that the change is fine
     expect(code).toBe(1);
     expect(review.gaps.map((g) => g.split(':')[1])).toEqual([
+      expect.stringMatching(/^ dist\/b\.ts\. Powód$/),
       expect.stringMatching(/^ src\/duzy\.ts\. Powód$/),
       expect.stringMatching(/^ src\/urwany\.ts\. Powód$/),
     ]);
@@ -164,7 +165,7 @@ describe('a changed file that nobody read', () => {
     mkdirSync(join(dir, 'stare'));
     git('mv', 'src/kurs.ts', 'stare/kurs.ts');
     commit('B');
-    expect(files((await pr()).review)).toEqual(['excluded stare/kurs.ts']);
+    expect(files((await pr()).review)).toEqual(['renamed stare/kurs.ts']);
   });
 
   it('TypeScript counts as unread in a project that does not check its code', async () => {

@@ -264,8 +264,22 @@ export const CHANGE_LIMITS =
 
 const policyLine = (r: ChangeReview): string => {
   const { accepted, proposed, changed } = r.policy;
-  if (!accepted && !proposed)
-    return `Projekt nie ma pliku ${CHANGE_POLICY_FILENAME}, więc nic z tej listy samo nie zatrzymuje zmiany.`;
+  if (!accepted && !proposed) {
+    // without rules of the client a change is still stopped: by the map, the older policy or a gap
+    const blocks = of(r, 'block');
+    const reasons = [
+      ...(blocks.some((i) => i.kind === 'unmapped-field')
+        ? ['pola, których nie ma w mapie danych']
+        : []),
+      ...(blocks.some((i) => i.because.startsWith('stonekeep.policy.yaml:'))
+        ? ['reguły blocking w stonekeep.policy.yaml']
+        : []),
+      ...(r.gaps.length > 0 ? ['niepełne porównanie'] : []),
+    ];
+    return reasons.length === 0
+      ? `Projekt nie ma pliku ${CHANGE_POLICY_FILENAME}, więc nic z tej listy samo nie zatrzymuje zmiany.`
+      : `Zmianę zatrzymują ${reasons.join(', i ')}, a nie zasady klienta: projekt nie ma pliku ${CHANGE_POLICY_FILENAME}.`;
+  }
   if (!accepted) return `Zasady dodano w tej zmianie (wersja ${plain(proposed?.revision ?? '')}).`;
   if (!changed) return `Zasady: wersja ${plain(accepted.revision)}.`;
   return `Zasady z gałęzi bazowej: wersja ${plain(accepted.revision)}. W tej zmianie: ${proposed ? `wersja ${plain(proposed.revision)}` : 'plik usunięto'}. Liczy się surowsza decyzja z obu.`;

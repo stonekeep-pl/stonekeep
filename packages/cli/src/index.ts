@@ -15,6 +15,8 @@ import {
   printable,
   readDataMap,
   refuseForeignMap,
+  reopened,
+  settledTypes,
   reviewPriority,
   scan,
   renderReviewMarkdown,
@@ -302,15 +304,19 @@ interface CommonFlags {
   config?: string | undefined;
 }
 
-/** Writes over an old or a damaged map, as always, but not over the map of another project. */
-function refuseToReplace(config: ResolvedConfig): void {
+/**
+ * Writes over an old or a damaged map, as always, but not over the map of another project. Returns the
+ * map that was there.
+ */
+function refuseToReplace(config: ResolvedConfig): DataMap | undefined {
   let map: DataMap;
   try {
     map = readDataMap(config.datamapPath);
   } catch {
-    return;
+    return undefined;
   }
   refuseForeignMap(map, config, config.datamapPath);
+  return map;
 }
 
 function runScan(
@@ -323,9 +329,13 @@ function runScan(
     configPath: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
     datamapPath: flags.out !== undefined ? resolve(io.cwd, flags.out) : undefined,
   });
-  if (!flags.dryRun) refuseToReplace(config);
-  const result = scan(config);
-  const map = createDataMap(result.fields, config);
+  const before = flags.dryRun ? undefined : refuseToReplace(config);
+  const scanned = scan(config);
+  const result = {
+    ...scanned,
+    toCheck: [...scanned.toCheck, ...reopened(before, scanned.settled)],
+  };
+  const map = createDataMap(result.fields, config, settledTypes(result.settled));
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
   if (!flags.dryRun && !nothing) {
@@ -347,6 +357,7 @@ function runScan(
           reasons: result.reasons,
           toCheck: result.toCheck,
           notAssessed: result.notAssessed,
+          passedOver: result.passedOver,
           /** Tables that wait for a person: one decision settles one of them. */
           decisionsLeft: decisionsLeft(result.toCheck, result.notAssessed),
           notChecked: result.notChecked,
@@ -379,7 +390,7 @@ function runScan(
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, flags.lang, result.reasons));
   io.stdout(stateLines(map.fields, flags.lang));
-  io.stdout(openLines(result.toCheck, result.notChecked, result.notAssessed, flags.lang));
+  io.stdout(openLines(result, flags.lang));
   io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
   io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
@@ -468,6 +479,7 @@ function printCheck(
           reasons: result.reasons,
           toCheck: result.toCheck,
           notAssessed: result.notAssessed,
+          passedOver: result.passedOver,
           /** Tables that wait for a person: one decision settles one of them. */
           decisionsLeft: decisionsLeft(result.toCheck, result.notAssessed),
           notChecked: result.notChecked,
@@ -554,7 +566,7 @@ function printCheck(
   if (result.ok) {
     io.stdout(`${t.ok(result.detected, result.filesScanned)}\n`);
   }
-  io.stdout(openLines(result.toCheck, result.notChecked, result.notAssessed, lang));
+  io.stdout(openLines(result, lang));
   if (review) {
     if (format === 'github') {
       for (const n of review.result.notes ?? []) {

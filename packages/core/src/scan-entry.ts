@@ -8,6 +8,7 @@ export type {
   DataMapField,
   FieldToCheck,
   NotChecked,
+  PassedOver,
   Reason,
   TableToAssess,
 } from './types.js';
@@ -16,8 +17,15 @@ export { MissingPackageError, packageSpecs } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
 export { CONFIG_FILENAME, loadConfig, type ResolvedConfig } from './config.js';
 export { ROPA_FILENAME } from './ropa.js';
-export { scan } from './scanner.js';
-export { createDataMap, readDataMap, refuseForeignMap, writeDataMap } from './datamap.js';
+export { scan, type ScanResult } from './scanner.js';
+export {
+  createDataMap,
+  readDataMap,
+  refuseForeignMap,
+  reopened,
+  settledTypes,
+  writeDataMap,
+} from './datamap.js';
 export { ambiguousText } from './identity.js';
 export { check, type CheckResult } from './check.js';
 export { toSarif } from './sarif.js';

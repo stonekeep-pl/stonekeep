@@ -112,11 +112,23 @@ by its word:
 - a key: declared with `PRIMARY KEY` or `REFERENCES`, by a Prisma relation, or a number named like one;
 - the dates of the row (`created_at`), a version or sort counter, a plain flag of the program (`is_active`).
 
+A `hash` is a question, because it may be one of an e-mail or a PESEL. So is a key that says it is the number of an
+account, or the number of the person the row is about (`klienci.nr`).
+
 A room, a position, an amount, the date of a letter, a scan or a badge number is a question there.
 
 Any other table is **not assessed**. That is no answer: `scan` and `check` count such tables and print the line that
 settles one, `"czujniki.{odczyt,prog}": { "ignore": true }`. A new column brings the table back. Tables of goods and lists
-of codes are left out by their structure: every column is a price, an amount or a label.
+of codes are left out by their structure: every column is a price, an amount or a label, **and** there is a sign that it
+is such a list: another table refers to it, or it has a price or a unit. An invitation with a name and a code has no such
+sign, and the lines of an order belong to the person who ordered; both are not assessed.
+
+What was left out is named, in one line each: lists of things, tables of keys, columns that keep the rows in order. In
+the JSON it is `passedOver`.
+
+A column that you settled with `ignore` comes back when its type lets in more than it did: a number that became a text,
+a text that became JSON. The map keeps the type (`settled`); a map without it asks nothing. `stonekeep scan` writes the new
+type down, and the change of the map stands in the pull request.
 
 - `decisionsLeft` in the JSON counts tables, because one decision settles a table.
 - `module` lists first words that name a part of the program: `klub_zawodnicy` are people, not a club.

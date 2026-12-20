@@ -56,6 +56,8 @@ export {
 } from './scanner.js';
 export {
   createDataMap,
+  reopened,
+  settledTypes,
   parseDataMap,
   readDataMap,
   refuseForeignMap,

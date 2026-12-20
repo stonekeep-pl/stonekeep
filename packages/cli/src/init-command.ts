@@ -18,6 +18,7 @@ import {
   resolveConfig,
   ropaTemplate,
   scan,
+  settledTypes,
   writeDataMap,
   writeFileAtomic,
   type DataMap,
@@ -328,7 +329,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
     io.stderr(`${t.noSchemas}\n`);
     return 2;
   }
-  const fresh: DataMap = createDataMap(result.fields, config);
+  const fresh: DataMap = createDataMap(result.fields, config, settledTypes(result.settled));
 
   // Everything that can refuse comes before the first write.
   const repo = gitRoot(root);
@@ -367,12 +368,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
     io.stdout(`${t.noPii}\n`);
   }
   // Questions for a person, apart from what was found. They block nothing; `init` itself has no --json.
-  io.stdout(
-    openLines(result.toCheck, result.notChecked, result.notAssessed, lang).replaceAll(
-      ': --json)',
-      ': stonekeep scan --json)',
-    ),
-  );
+  io.stdout(openLines(result, lang).replaceAll(': --json)', ': stonekeep scan --json)'));
 
   // 2. Files
   const lines: string[] = [];
