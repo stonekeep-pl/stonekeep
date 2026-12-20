@@ -56,6 +56,8 @@ export const PATH_LIMITS = [
   'dynamic_target',
   /** It was kept in several objects on its way, so it may be another value by now. */
   'many_objects',
+  /** The way is so long that its middle is not in `path`. */
+  'long_way',
 ] as const;
 export type PathLimit = (typeof PATH_LIMITS)[number];
 

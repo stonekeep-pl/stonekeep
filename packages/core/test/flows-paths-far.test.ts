@@ -70,6 +70,41 @@ function h() {
   expect(gaps(r)).toContain('many_objects');
 });
 
+it('an object kept in a list of another object counts as a second one', async () => {
+  const r = await run(
+    'a.php',
+    `<?php
+class Meta { public $value; function __construct($v) { $this->value = $v; } }
+class Order {
+    public $meta = [];
+    function dodaj($klucz, $v) { $this->meta[$klucz] = new Meta($v); }
+    function daj($klucz) { return $this->meta[$klucz]->value; }
+}
+function h($klucz) {
+    $o = new Order();
+    $o->dodaj('adres', $_POST['email']);
+    error_log($o->daj($klucz));
+}
+`,
+  );
+  expect(found(r)).toEqual(['email log needs_review many_objects']);
+});
+
+it('a way whose middle is left out is a question that says so', async () => {
+  const count = 30;
+  const r = await run(
+    'a.ts',
+    `export function h(req: import('express').Request) {
+  const a0 = req.body.email;
+${Array.from({ length: count }, (_, i) => `  const a${i + 1} = a${i};`).join('\n')}
+  console.log(a${count});
+}
+`,
+  );
+  expect(found(r)).toEqual(['email log needs_review long_way']);
+  expect(renderPaths(r)).toContain('nie zachował jej środka');
+});
+
 it('a queue kept in a service is still found', async () => {
   const r = await run(
     'a.ts',

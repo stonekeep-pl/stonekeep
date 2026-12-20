@@ -37,6 +37,8 @@ export type StepKind =
 export interface Step {
   /** `mix`: one of several inputs of a call or a sum. Only for fixes, not in the report. */
   kind: StepKind | 'mix';
+  /** The steps that came before this one were too many and are not kept. */
+  isCut?: boolean | undefined;
   /** `element`: the value was put into a list or an object here, as opposed to read out of one. */
   isPut?: boolean | undefined;
   /** The record that was read is a list of records. */
@@ -267,11 +269,19 @@ export function compact(v: Val): Val {
   return out;
 }
 
+/** Leaves out the middle of a long way, and says so at the place. */
+function shorten(steps: Step[], head: number, max: number): void {
+  if (steps.length <= max) return;
+  steps.splice(head, steps.length - max);
+  const next = steps[head];
+  if (next) steps[head] = { ...next, isCut: true };
+}
+
 /** A step for the whole value. */
 export function withStep(v: Val, step: Step): Val {
   if (isEmpty(v)) return v;
   const steps = v.steps ? [...v.steps, step] : [step];
-  if (steps.length > MAX_STEPS) steps.splice(8, steps.length - MAX_STEPS);
+  shorten(steps, 8, MAX_STEPS);
   return { ...v, steps };
 }
 
@@ -279,7 +289,7 @@ export function withStep(v: Val, step: Step): Val {
 export function withSteps(v: Val, steps: Step[] | undefined): Val {
   if (!steps?.length || isEmpty(v)) return v;
   const all = v.steps ? [...v.steps, ...steps] : [...steps];
-  if (all.length > MAX_STEPS) all.splice(8, all.length - MAX_STEPS);
+  shorten(all, 8, MAX_STEPS);
   return { ...v, steps: all };
 }
 
@@ -335,7 +345,7 @@ export function collect(v: Val, into: Inside): void {
     const whole = (t: Taint): Taint => {
       if (steps.length === 0 && opened < 2) return t;
       const way = [...t.steps, ...steps];
-      if (way.length > MAX_WAY) way.splice(MAX_WAY / 2, way.length - MAX_WAY);
+      shorten(way, MAX_WAY / 2, MAX_WAY);
       // an object inside an object: one more on the way
       return opened < 2
         ? { ...t, steps: way }

@@ -89,6 +89,7 @@ const LIMIT_TEXT: Readonly<Record<PathLimit, string>> = {
   unknown_fields: 'z kodu nie wynika, jakie pola są w środku',
   origin_guessed:
     'nikt w projekcie nie wywołuje tej funkcji, więc pochodzenie danych wynika z nazwy',
+  long_way: 'droga jest tak długa, że raport nie zachował jej środka',
   many_objects:
     'po drodze wartość przechodzi przez kilka obiektów, więc na końcu może to być już inna wartość',
   dynamic_target: 'adres odbiorcy powstaje w trakcie działania albo nie ma nazwy w kodzie',

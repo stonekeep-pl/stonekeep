@@ -1895,15 +1895,21 @@ function holdsClosure(v: Val, depth = 0): boolean {
 }
 
 /**
- * Followed through a function nobody knows, or through more than one object: it may be this value and
- * it may be another one. That is a question for a person and no finding.
+ * Followed through a function nobody knows, through more than one object, or over a way so long that its
+ * middle is not kept: it may be this value and it may be another one. That is a question for a person
+ * and no finding.
  */
 function asQuestion(t: Taint): Taint {
-  const isFar = (t.objects ?? 0) > 1;
-  if (!isFar && !t.limits.includes('opaque_call')) return t;
-  const limits =
-    isFar && !t.limits.includes('many_objects') ? [...t.limits, 'many_objects'] : t.limits;
-  return retaint(t, { limits, review: true });
+  // an object kept in another one: the value lies in the inner one and is read through both
+  const kept = new Set(
+    t.steps.flatMap((s) => (s.kind === 'field' ? [`${s.pos.file}|${s.pos.start}`] : [])),
+  );
+  const why = [
+    ...((t.objects ?? 0) > 1 || kept.size > 1 ? ['many_objects'] : []),
+    ...(t.steps.some((s) => s.isCut === true) ? ['long_way'] : []),
+  ];
+  if (why.length === 0 && !t.limits.includes('opaque_call')) return t;
+  return retaint(t, { limits: [...new Set([...t.limits, ...why])], review: true });
 }
 
 interface Input {
