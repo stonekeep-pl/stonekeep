@@ -10,7 +10,7 @@ import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys } from './her-keys.js';
 import { namesSomebody, namesTable, bareName, personKeys } from './key-names.js';
-import { herPattern, holdsHers, type Hers } from './own-values.js';
+import { herPattern, holdsHers, type HerValues, type Hers } from './own-values.js';
 import { inTime, limited } from './short-reads.js';
 import { pointers } from './links.js';
 import type { PiiColumn } from './pii.js';
@@ -252,6 +252,8 @@ export interface Guesses {
   pattern: Hers | undefined;
   /** Values of her rows that are the shop's own, and were not looked for. */
   shared: { table: string; column: string; values: number }[];
+  /** What was read of her own row a moment ago: `HerValues`. A second look reads it again. */
+  checked: HerValues['checked'];
   /** The time ended before it was known what points at her alone: no table was searched. */
   late: boolean;
   /**
@@ -266,6 +268,7 @@ export const noGuesses: Guesses = {
   searched: new Map(),
   pattern: undefined,
   shared: [],
+  checked: new Map(),
   late: false,
   match: () => 'false',
 };
@@ -313,7 +316,7 @@ export async function guessedColumns(
   const short = (await herKeys(client, catalog, config, subject))
     .map((k) => k.value)
     .filter((v) => /^\d+$/.test(v) && !isLongNumber(v));
-  const { pattern, left, shared, late } = await herPattern(
+  const { pattern, left, shared, checked, late } = await herPattern(
     client,
     catalog,
     config,
@@ -427,6 +430,7 @@ export async function guessedColumns(
     searched,
     pattern,
     shared,
+    checked,
     late,
     notSearched,
     match: (column, params, numbers) =>

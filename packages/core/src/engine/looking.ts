@@ -169,7 +169,7 @@ export async function takeOver(
   const certain = new Set(w.answers.filter((a) => a.answer === 'hers').map((a) => a.table));
   if (certain.size === 0) return before.result;
   const { guesses, places } = before.result;
-  const now = await placesOf(client, w, guesses, end, certain);
+  const now = await placesOf(client, w, { ...guesses, checked: new Map() }, end, certain);
   const others = <T extends { table: string }>(list: readonly T[]): T[] =>
     list.filter((x) => !certain.has(x.table));
   return {

@@ -11,6 +11,7 @@ import { namesSomebody, personKeys } from './key-names.js';
 import { otherKinds } from './kinds.js';
 import { widen } from './links.js';
 import { andBelow, holdsPeople, rowsOfOthers } from './others.js';
+import { named } from './own-values.js';
 import { recordKind } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import { RowIds, type RowId } from './row-plan.js';
@@ -171,6 +172,15 @@ export async function lookInPlaces(
     ];
     for (const kind of ['email', 'phone'] as const)
       for (const column of of(person, kind)) {
+        // Asked already, with everything else about the table of people in one read.
+        const before = guesses.checked.get(
+          named({ column, kind: kind === 'email' ? 'mail' : kind }),
+        );
+        if (before) {
+          for (const { is, shared } of before)
+            values.push({ kind, value: !shared && is.length >= 5 ? is : '' });
+          continue;
+        }
         const r = await client.query<{ v: string | null; n: string }>(
           `SELECT DISTINCT ${SAME[kind](asText(`p.${q(column)}`))} AS v,
                 (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](asText(`o.${q(column)}`))} = ${SAME[kind](asText(`p.${q(column)}`))} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n

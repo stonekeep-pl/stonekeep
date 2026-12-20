@@ -113,6 +113,9 @@
 - **`connection.searchTimeoutMs` is one limit for the whole search of one run.** Every part of the search used to start
   its own, and reading the rows that were found had none, so a run could take several times as long as the config says.
   On a large database more tables may be named as not reached; give the search more time there.
+- **The search reads each table fewer times.** A short comparison goes before the long pattern, the table of people is
+  read once for everything somebody else may have too. A dry run in the terminal searches once. The
+  same places and the same spellings are looked for.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
