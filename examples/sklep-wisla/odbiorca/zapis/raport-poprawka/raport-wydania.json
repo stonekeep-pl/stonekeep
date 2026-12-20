@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "kind": "release",
+  "simulation": true,
+  "title": "Dane osobowe w nowej wersji",
+  "client": "Sklep Wisła",
+  "project": "Sklep internetowy",
+  "createdOn": "2026-12-20",
+  "from": {
+    "label": "przed",
+    "on": "2026-12-20"
+  },
+  "to": {
+    "label": "po poprawce",
+    "on": "2026-12-20"
+  },
+  "fromKey": "a8d33ef169401dda",
+  "scopeKey": "78b94631b948ec64",
+  "state": "no_change",
+  "gaps": [],
+  "entries": [],
+  "facts": [],
+  "since": {
+    "on": "2026-12-20",
+    "settled": [],
+    "gone": [
+      "Dane mogą trafić do usługi AI: telefon (klienci), Asystent Fala"
+    ],
+    "stillOpen": 0,
+    "appeared": []
+  },
+  "notChecked": {
+    "new": 0,
+    "files": 0,
+    "sentences": [
+      "Drogę danych w programie sprawdzono tylko częściowo: w plikach TypeScript i w obrębie pojedynczych funkcji.",
+      "Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami."
+    ]
+  },
+  "next": [
+    {
+      "who": "właścicielka sklepu",
+      "what": "czyta raport i potwierdza, że opis się zgadza"
+    }
+  ]
+}

@@ -19,7 +19,6 @@ import {
 import { CONNECTOR_CONFIG_FILENAME } from '@stonekeep/core/connector-config';
 import type {
   ConfigDecision,
-  Decision,
   DeleteMode,
   DeleteResult,
   DiscoveryResult,

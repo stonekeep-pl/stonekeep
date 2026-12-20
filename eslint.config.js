@@ -17,6 +17,7 @@ export default tseslint.config(
       '**/playwright-report/**',
       'packages/site/artboard/**', // sketches of the redesign, not part of the build
       'examples/sklep-wisla/wydania/**', // code of the invented shop: input of the example, not ours
+      'examples/sklep-wisla/odbiorca/{ryzyko,poprawka}/**',
     ],
   },
   js.configs.recommended,

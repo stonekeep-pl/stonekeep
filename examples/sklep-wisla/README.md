@@ -60,6 +60,25 @@ Wynik trafia do `wynik-wydania/<stan>` (inny folder: `--out`). Ponowne uruchomie
 Raporty dla klienta: [przed decyzją](raporty/przed-decyzja/raport-wydania.html) i [po decyzji](raporty/po-decyzji/raport-wydania.html).
 Odświeża je `node examples/sklep-wisla/wydania.mjs raporty`, a test sprawdza, że są dokładnie tym, co daje kod.
 
+## Ten sam schemat, nowy odbiorca (90 sekund)
+
+```bash
+node examples/sklep-wisla/odbiorca.mjs --out pokaz
+node examples/sklep-wisla/odbiorca.mjs --out pokaz --reset
+```
+
+Po około 15 sekundach powstaje `pokaz/pokaz.html`: trzy stany na jednym ekranie. W bazie nie przybywa żadna kolumna.
+Programista dodaje tylko plik, który wysyła telefon klienta do asystenta AI. Strona pokazuje zmianę w kodzie, całe wyjście
+`stonekeep pr` i słowa raportu dla klienta. Nic nie jest wpisane ręcznie: gdy program odpowie inaczej, strona nie powstanie.
+
+- **0–20 s, Było:** „Kod wysyła telefon klienta do jednego odbiorcy, do kuriera. Tak ustalił sklep.”
+- **20–60 s, Ryzyko:** „Ktoś dodał asystenta AI. Baza się nie zmieniła, więc przegląd bazy nic by nie pokazał. Program
+  czyta też kod: widzi nowego odbiorcę i zatrzymuje zmianę, bo sklep tego zakazał.”
+- **60–90 s, Poprawione:** „Asystent dostaje status zamówienia, bez telefonu. Raport dla klienta mówi, co wycofano.”
+
+Gdy coś się nie uruchamia, otwórz [zapis](odbiorca/zapis/pokaz.html). Działa bez serwera i ma na górze datę.
+Nie mów, że program znajdzie każde wysłanie danych. Czyta TypeScript, po jednej funkcji naraz.
+
 ## Jeden wniosek w czterech usługach
 
 ```bash
@@ -102,4 +121,4 @@ zbudowane tu CLI. Decyzje IOD podaje sam przykład.
 - Że okresy przechowywania są właściwe dla Twojej firmy.
 - Że sprawa jest załatwiona: krok w Przelewy24 pozostaje do zrobienia i raport mówi to wprost.
 
-Test: `node --test examples/sklep-wisla/*.test.mjs examples/sklep-wisla/dostawcy/*.test.mjs`. Opowieść na 90 sekund: [scenariusz-90s.md](scenariusz-90s.md).
+Test: `node --test examples/sklep-wisla/*.test.mjs examples/sklep-wisla/*/*.test.mjs`. Opowieść na 90 sekund: [scenariusz-90s.md](scenariusz-90s.md).
