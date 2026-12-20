@@ -193,7 +193,9 @@ class GetresponseConnector implements SaasConnector {
       records,
       undecided,
       missingPl: [
-        'historia otwarć i kliknięć oraz treść zgód (panel GetResponse, karta kontaktu)',
+        ...(targets.length > 0
+          ? ['historia otwarć i kliknięć oraz treść zgód (panel GetResponse, karta kontaktu)']
+          : []),
         ...(others > 0 ? [`kontakty z tym adresem, których nie wskazano: ${others}`] : []),
       ],
     };

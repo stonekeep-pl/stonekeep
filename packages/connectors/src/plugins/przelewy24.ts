@@ -10,6 +10,12 @@ import {
   type SaasOutcome,
   type SaasPlugin,
 } from '../types.js';
+import { sandboxStaysSandbox } from './shared.js';
+
+const HOSTS = {
+  production: 'https://secure.przelewy24.pl',
+  sandbox: 'https://sandbox.przelewy24.pl',
+};
 
 /**
  * Przelewy24 (Poland) connector, https://developers.przelewy24.pl/.
@@ -34,14 +40,10 @@ export const przelewy24ConfigSchema = z
     environment: z.enum(['sandbox', 'production']).default('sandbox'),
     apiBase: z.string().url().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(sandboxStaysSandbox(HOSTS));
 
 export type Przelewy24Config = z.output<typeof przelewy24ConfigSchema>;
-
-const HOSTS = {
-  production: 'https://secure.przelewy24.pl',
-  sandbox: 'https://sandbox.przelewy24.pl',
-};
 
 function p24ErrorCode(body: unknown): string | undefined {
   if (typeof body !== 'object' || body === null) return undefined;

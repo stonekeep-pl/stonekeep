@@ -15,7 +15,9 @@ import {
   type SaasPlugin,
   type SubjectIdentity,
 } from '../types.js';
-import { TEST_DATA } from './shared.js';
+import { TEST_DATA, sandboxStaysSandbox } from './shared.js';
+
+const HOSTS = { production: 'https://secure.payu.com', sandbox: 'https://secure.snd.payu.com' };
 
 /**
  * PayU (Poland) connector, https://developers.payu.com/europe/.
@@ -52,11 +54,11 @@ export const payuConfigSchema = z
     environment: z.enum(['sandbox', 'production']).default('sandbox'),
     apiBase: z.string().url().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(sandboxStaysSandbox(HOSTS));
 
 export type PayuConfig = z.output<typeof payuConfigSchema>;
 
-const HOSTS = { production: 'https://secure.payu.com', sandbox: 'https://secure.snd.payu.com' };
 const RETENTION_REASON =
   'Orders and payments are kept as accounting records (tax and anti-money-laundering rules)';
 

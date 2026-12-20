@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { ResourceCoverage } from '../coverage.js';
 import { HttpError, type HttpClientOptions } from '../http.js';
 import type { PluginContext } from '../types.js';
@@ -66,6 +67,29 @@ export async function unlessForbidden<T>(read: Promise<T>): Promise<T | undefine
     throw error;
   }
 }
+
+const hostOf = (url: string): string => new URL(url).hostname.replace(/\.$/, '');
+
+/**
+ * An entry marked as a sandbox (the default) must not reach real people because of its address. It is
+ * refused when the config is read, so before any request and before the key is resolved.
+ */
+export const sandboxStaysSandbox =
+  (hosts: { production: string }) =>
+  (c: { environment: string; apiBase?: string | undefined }, ctx: z.RefinementCtx): void => {
+    if (
+      c.environment === 'sandbox' &&
+      c.apiBase !== undefined &&
+      hostOf(c.apiBase) === hostOf(hosts.production)
+    )
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['apiBase'],
+        message:
+          'this is the production address, but the entry is a sandbox. Remove apiBase, or set environment: production ' +
+          '(adres produkcyjny w konfiguracji oznaczonej jako testowa)',
+      });
+  };
 
 /** A test key or a sandbox: nothing it finds or misses is about real people. */
 export const TEST_DATA: ResourceCoverage = open('live_data', 'test_mode');
