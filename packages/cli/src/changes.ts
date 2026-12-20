@@ -41,10 +41,14 @@ import {
   ignoredPaths,
   isSchemaSource,
   isTypeScriptFile,
+  isCodeFile,
+  isComponentFile,
   kindOfFile,
   listFiles,
   loadConfig,
   mergeTransfers,
+  partsOf,
+  typeScriptIn,
   parseChangePolicy,
   parseRetentionPolicy,
   policyRef,
@@ -211,9 +215,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   }
 
   const unseen = ignored.size === 0 ? [] : listFiles(config.root, [], () => undefined);
-  const skipped = unseen.filter(
-    (f) => (isSchemaSource(f) || isTypeScriptFile(f)) && within(ignored, f),
-  );
+  const skipped = unseen.filter((f) => (isSchemaSource(f) || isCodeFile(f)) && within(ignored, f));
   if (skipped.length > 0)
     notes.push(
       `Pominięto pliki, które git ignoruje, bo nie są częścią zmiany: ${someFiles(skipped)}.`,
@@ -579,7 +581,7 @@ async function codeTransfers(
     const copied =
       base.commit === undefined
         ? undefined
-        : copyBaseFiles(config.root, base.commit, isTypeScriptFile, folder);
+        : copyBaseFiles(config.root, base.commit, isCodeFile, folder);
     const out = { before: [] as Transfer[], now: [] as Transfer[] };
     const { lost, outside } = compareLists(config.root, copied, base, changed);
     const unread = { before: new Set<string>(), now: new Set<string>() };
@@ -637,18 +639,20 @@ async function codeTransfers(
     const readNow = changed.filter(
       (f) =>
         !f.deleted &&
-        isTypeScriptFile(f.path) &&
+        isCodeFile(f.path) &&
         f.mode !== '120000' &&
         leftOut(f.path, different) === undefined,
     );
     const textOf = (root: string, path: string): { path: string; text: string }[] => {
-      const text = sourceText(join(root, path));
+      const source = sourceText(join(root, path));
+      const text = source === undefined ? undefined : typeScriptIn(path, source);
       return text === undefined ? [] : [{ path, text }];
     };
     const texts = readNow.flatMap((f) => {
       const text = textOf(config.root, f.path);
       // read a moment ago and not now: the calls in it are not known
-      if (text.length === 0 && !within(unread.now, f.path))
+      const gone = text.length === 0 && sourceText(join(config.root, f.path)) === undefined;
+      if (gone && !within(unread.now, f.path))
         [unread, unfinished].forEach((m) => m.now.add(f.path));
       return text;
     });
@@ -668,7 +672,7 @@ async function codeTransfers(
         new Set(here.map((f) => f.path)),
         changed.some((f) => {
           const [was, now] = [textOf(folder, f.movedFrom ?? f.path), textOf(config.root, f.path)];
-          return isTypeScriptFile(f.path) && turnsTypes(was[0]?.text ?? '', now[0]?.text ?? '');
+          return isCodeFile(f.path) && turnsTypes(was[0]?.text ?? '', now[0]?.text ?? '');
         }),
       ),
     ];
@@ -693,7 +697,7 @@ async function codeTransfers(
         })),
         {
           kind: 'code',
-          text: `Kod: przeczytane pliki TypeScript: ${filesRead}, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.`,
+          text: `Kod: przeczytane pliki TypeScript: ${filesRead}, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.${changed.some((f) => isComponentFile(f.path)) ? ' Z komponentów Vue, Svelte i Astro przeczytano tylko skrypt w TypeScript.' : ''}`,
           isNew: false,
         },
       ],
@@ -728,7 +732,7 @@ function compareLists(
   if (copied === undefined) return { lost: [], outside: [] };
   const known = new Set(copied);
   const touched = new Map(changed.map((f) => [f.path, f.movedFrom ?? f.path]));
-  const files = listFiles(root, [], () => undefined).filter(isTypeScriptFile);
+  const files = listFiles(root, [], () => undefined).filter(isCodeFile);
   const outside = files.filter((f) => !touched.has(f) && !known.has(f));
   const fresh = files.flatMap((f) => touched.get(f) ?? []).filter((f) => !known.has(f));
   const lost = [...fresh.slice(0, MAX_LOOKUPS), ...outside.slice(0, MAX_LOOKUPS)].find((file) => {
@@ -876,7 +880,7 @@ function leadsToReadFile(
   return (
     !to.startsWith('..') &&
     !isAbsolute(to) &&
-    (isTypeScriptFile(to) || isSchemaSource(to)) &&
+    (isCodeFile(to) || isSchemaSource(to)) &&
     leftOut(to, settings) === undefined &&
     existsSync(join(root, to)) &&
     !lstatSync(join(root, to)).isSymbolicLink()
@@ -911,22 +915,28 @@ function unreadFiles(
   allowIncomplete: boolean,
 ): UnreadFile[] {
   const checksCode = code.settings.length > 0;
-  const wasRead = (path: string): boolean =>
-    checksCode && isTypeScriptFile(path) && leftOut(path, code.settings) === undefined;
-  const gone = changed.filter((f) => f.deleted && wasRead(f.path)).map((f) => f.path);
+  const now = (path: string): string | undefined => sourceText(join(config.root, path));
+  const earlier = (path: string): string | undefined => base.readFile(path);
+  /** Is the code of this file read? Of a component only its text can tell: it needs a script in TypeScript. */
+  const isRead = (path: string, textOf: (path: string) => string | undefined): boolean => {
+    if (!checksCode || !isCodeFile(path) || leftOut(path, code.settings) !== undefined)
+      return false;
+    return !isComponentFile(path) || typeScriptIn(path, textOf(path) ?? '') !== undefined;
+  };
+  const gone = changed.filter((f) => f.deleted && isRead(f.path, earlier)).map((f) => f.path);
   const imported = new Set(
     changed
-      .filter((f) => !f.deleted && wasRead(f.path))
+      .filter((f) => !f.deleted && isRead(f.path, now))
       .flatMap((f) =>
-        [...(sourceText(join(config.root, f.path)) ?? '').matchAll(IMPORTS)].map(([, to = '']) =>
+        [...(now(f.path) ?? '').matchAll(IMPORTS)].map(([, to = '']) =>
           posix.join(posix.dirname(f.path), to),
         ),
       ),
   );
   /** Code that was read, or is imported as code, and now stands where nobody reads it. */
   const takenOut = (f: ChangedFile): boolean => {
-    if (wasRead(f.path)) return false;
-    if (f.movedFrom !== undefined) return wasRead(f.movedFrom);
+    if (isRead(f.path, now)) return false;
+    if (f.movedFrom !== undefined) return isRead(f.movedFrom, earlier);
     if (isTypeScriptFile(f.path)) return gone.some((g) => nameOf(g) === nameOf(f.path));
     if (ASSET.test(f.path)) return false;
     // another language under its own name is said to be one: that is for the rules of the client
@@ -934,8 +944,15 @@ function unreadFiles(
     return (imported.has(f.path) && !named) || gone.some((g) => stemOf(g) === stemOf(f.path));
   };
   const meant = (f: ChangedFile, reason: UnreadFile['reason']): boolean => {
-    const isCode = isTypeScriptFile(f.path) && checksCode;
+    const isCode =
+      checksCode &&
+      (isComponentFile(f.path)
+        ? isRead(f.path, now) || isRead(f.path, earlier)
+        : isTypeScriptFile(f.path));
     switch (reason) {
+      case 'language':
+        // a component that lost its script sends nothing from it
+        return isCode && /<script\b/i.test(now(f.path) ?? '');
       case 'size':
       case 'syntax':
       case 'not-finished':
@@ -968,6 +985,23 @@ function unreadFiles(
       reason: reason === 'generated' && within(code.unfinished, path) ? 'not-finished' : reason,
     };
   };
+  /** The script of a component is read, the markup is not: it is named when this change touched it. */
+  const ofComponent = (
+    path: string,
+    kind: ReturnType<typeof kindOfFile>,
+  ): Pick<UnreadFile, 'reason' | 'name'> | undefined => {
+    const name = 'name' in kind ? { name: kind.name } : {};
+    const text = now(path);
+    if (text === undefined) return notRead(join(config.root, path));
+    const { code: script, rest } = partsOf(path, text);
+    if (script === undefined) return { reason: 'language', ...name };
+    if (!checksCode) return { reason: 'settings' };
+    const out = skipped(path) ?? leftOut(path, code.settings);
+    if (out) return out;
+    return rest === partsOf(path, earlier(path) ?? '').rest
+      ? undefined
+      : { reason: 'markup', ...name };
+  };
   const why = (
     path: string,
     mode: string,
@@ -989,6 +1023,7 @@ function unreadFiles(
     if (form !== undefined) return { reason: 'form', name: form };
     if (kind.kind === 'quiet') return undefined;
     if (isLink) return { reason: 'link' };
+    if (isComponentFile(path)) return ofComponent(path, kind);
     if (kind.kind === 'code') return { reason: 'language', name: kind.name };
     if (kind.kind === 'unknown') return { reason: 'unknown-type', name: kind.name };
     const out = leftOut(path, kind.kind === 'schema' ? [config] : code.settings);

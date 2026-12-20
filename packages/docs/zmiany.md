@@ -107,8 +107,9 @@ z oznaczeniem `@generated` i także plik `.d.ts`, jeśli oprócz deklaracji jest
 Brakiem jest za to kod, który dopiero ta zmiana wyjmuje spod kontroli: dopisuje znak, który nie jest tekstem, przenosi
 plik do pominiętego katalogu, zmienia `.ts` na inną nazwę albo dodaje osobne repozytorium (submodule).
 
-Komponentów Vue, Svelte i Astro program jeszcze nie czyta, także gdy mają `<script lang="ts">`. Są na liście jako inny
-język.
+Z komponentów Vue i Svelte `stonekeep pr` czyta `<script lang="ts">`, a z komponentów Astro część między znacznikami `---`
+i skrypty. Wyglądu strony nie czyta, choć i tam można wywołać funkcję, więc gdy zmiana go dotyczy, komponent jest na liście.
+Komponent ze skryptem w JavaScript jest na niej jako inny język. `stonekeep flows` komponentów jeszcze nie czyta.
 
 Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze.
 

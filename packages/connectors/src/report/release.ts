@@ -155,6 +155,7 @@ const TOGETHER: Partial<
 /** Why a file was not read, in the words of the client. */
 const UNREAD: Readonly<Record<UnreadReason, string>> = {
   language: 'napisane w języku, którego Stonekeep nie czyta',
+  markup: 'przeczytano tylko skrypt, a nie wygląd strony',
   'unknown-type': 'nieznany rodzaj pliku',
   form: 'opis bazy w postaci, której Stonekeep nie czyta',
   syntax: 'z błędem, przez który nie da się ich odczytać',

@@ -25,6 +25,8 @@
   says pay, debt, balance or income, so `donations.amount` leaves the map. Amounts of contributions, deductions and bonuses
   stay questions, and so do gross and net without goods, an order or an invoice. Lines, payments and returns belong to the
   person who ordered, by the names of the keys too. `pr` and `wydanie` name such columns that are new in one line.
+- **`pr` and `wydanie` read the TypeScript in Vue, Svelte and Astro components**, on the right lines. The markup is not read:
+  a component whose markup changed is named, and one whose script stops being TypeScript in the change stops it.
 - **The first comparison is a comparison.** Where the earlier version had no data map, `pr` and `wydanie` read its schema
   instead of calling every field new. Where that cannot be done, the report says that it is a first list.
 - **A column settled with `ignore` comes back when its type lets in more**, such as an amount that became a text. The
