@@ -29,9 +29,16 @@ export function namesPerson(column: string, subjectTable: string): boolean {
 /** Words for somebody who did something or whom something concerns. Never enough to delete a row. */
 const SOMEBODY =
   /^(?:owner|wlasciciel|author|autor|creator|tworca|sender|nadawca|recipient|receiver|odbiorca|buyer|seller|kupujacy|nabywca|sprzedawca|actor|assignee|agent|employee|pracownik|lekarz|doctor|opiekun|contact|kontakt|guest|gosc|profile|profil|lead|reporter|requester|subject|worker|staff|manager|od|do|from|to)$/;
-/** The same people in the case Polish uses after "number of": `id_klienta`, `klienta_id`. */
-const WHOSE =
-  /^(?:klienta|klientki|uzytkownika|pacjenta|osoby|konta|czlonka|abonenta|subskrybenta|kursanta|ucznia|studenta|kupujacego|odbiorcy|nadawcy|pracownika|lekarza|goscia|autora)$/;
+/**
+ * The same people in the case Polish uses after "number of": `id_klienta`, `klienta_id`. Some of these are
+ * also names of tables: `konta_id` leads to a table `konta` where there is one. See `givesWay`.
+ */
+export const WHOSE: ReadonlySet<string> = new Set(
+  (
+    'klienta klientki uzytkownika pacjenta osoby konta czlonka abonenta subskrybenta kursanta ucznia studenta ' +
+    'kupujacego odbiorcy nadawcy pracownika lekarza goscia autora'
+  ).split(' '),
+);
 const DID = /(?:^|_)(?:by|przez)(?:_id)?$/;
 
 /** `created_by`, `dodane_przez`. */
@@ -39,18 +46,34 @@ export const isDeed = (column: string): boolean => DID.test(normalizeName(column
 
 /** A column without a foreign key that may hold the key of a person: worth looking for hers. */
 export const namesSomebody = (column: string, subjectTable: string): boolean => {
+  return saysSomebody(column, subjectTable) || byItsForm(column, subjectTable);
+};
+const saysSomebody = (column: string, subjectTable: string): boolean => {
+  const name = bareName(column);
+  return (
+    namesPerson(column, subjectTable) ||
+    DID.test(normalizeName(column)) ||
+    (name !== normalizeName(column) && SOMEBODY.test(name))
+  );
+};
+const byItsForm = (column: string, subjectTable: string): boolean => {
   const name = bareName(column);
   // `id_customer`, `id_klienta`: shops and older Polish programs put the word first. Only clear words:
   // `id_contact` of PrestaShop is a department and `id_guest` a visit.
   const turned = /^id_(.+)$/.exec(normalizeName(column))?.[1];
   return (
-    namesPerson(column, subjectTable) ||
-    DID.test(normalizeName(column)) ||
-    (name !== normalizeName(column) && (SOMEBODY.test(name) || WHOSE.test(name))) ||
+    (name !== normalizeName(column) && WHOSE.has(name)) ||
     (turned !== undefined &&
-      (PERSON.test(turned) || WHOSE.test(turned) || namesTable(turned, subjectTable)))
+      (PERSON.test(turned) || WHOSE.has(turned) || namesTable(turned, subjectTable)))
   );
 };
+
+/**
+ * Only the form of the name speaks of a person, so a table that is called exactly so comes first. Otherwise a
+ * new word in the list above takes the link to that table away, and a person's "this is hers" counts for nothing.
+ */
+export const givesWay = (column: string, subjectTable: string): boolean =>
+  byItsForm(column, subjectTable) && !saysSomebody(column, subjectTable);
 
 /** One name for a whole key. Parts of a composite key are no key of their own. */
 export const keyName = (fk: Pick<ForeignKeyInfo, 'columns'>): string => fk.columns.join('+');

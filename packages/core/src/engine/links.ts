@@ -9,7 +9,7 @@ import { normalizeName } from '../normalize.js';
 import { introspect, type Catalog, type ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf, type OtherServer } from './dialect.js';
-import { namesSomebody } from './key-names.js';
+import { givesWay, namesSomebody } from './key-names.js';
 import { q, qt } from './sql.js';
 
 /** `wątek` and `wątki`, `przesyłka` and `przesyłki`, `category` and `categories`: one root. */
@@ -129,7 +129,8 @@ export function pointers(
       // `guest_id` may be a person, and where there is a table of guests it is a key to it.
       const exactly = named === undefined ? [] : called.filter((f) => f.p === phrase(named.words));
       if (
-        (namesSomebody(column.name, person) && (strict || exactly.length === 0)) ||
+        (namesSomebody(column.name, person) &&
+          (exactly.length === 0 || (strict && !givesWay(column.name, person)))) ||
         UP_TO.test(n) ||
         config.tables[table.name]?.notPerson.some((x) => x.column === column.name) === true ||
         catalog.foreignKeys.some(

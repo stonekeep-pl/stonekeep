@@ -292,6 +292,12 @@ export function translate(text: string): string {
         /CREATE TABLE ((?:"(?:[^"]|"")+"|[^\s("])+)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi,
         (_, name, body) => {
           const keys: string[] = [];
+          // Columns of a key that is written behind them: `PRIMARY KEY (kod, nr)`.
+          const inKey = new Set(
+            [...String(body).matchAll(/\b(?:PRIMARY KEY|UNIQUE)\s*\(([^()]*)\)/gi)].flatMap((m) =>
+              (m[1] ?? '').split(',').map((c) => c.trim()),
+            ),
+          );
           const columns = parts(String(body)).map((part) => {
             if (/^(?:PRIMARY|UNIQUE|FOREIGN|CONSTRAINT|CHECK)\b/i.test(part)) return part;
             let column = part;
@@ -299,7 +305,8 @@ export function translate(text: string): string {
             // A key needs a length, and an index of utf8mb4 may be 3072 bytes long.
             if (
               /\b(?:REFERENCES|PRIMARY|UNIQUE|DEFAULT)\b/i.test(column) ||
-              /mail|_id\b|^city\b/i.test(column)
+              /mail|_id\b|^city\b/i.test(column) ||
+              inKey.has(/^("[^"]+"|\S+)/.exec(column)?.[0] ?? '')
             )
               column = column.replace(/\btext\b/i, 'varchar(190)');
             // MariaDB knows no name for a CHECK behind a column.

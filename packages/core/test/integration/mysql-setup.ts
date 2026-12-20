@@ -63,6 +63,10 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
     /^no file, exit 5, and the table is named/,
     'changes the base through the driver of PostgreSQL: the same in mysql-copy-cli.int.test.ts',
   ],
+  [
+    /^a column that no part of the search claims is left over/,
+    'asks the catalog of PostgreSQL itself: "every column of every table and view" in mysql-search.int.test.ts',
+  ],
   [/^varchar\(80\)\[\]/, 'no arrays here: JSON, which stands for them, is searched like any text'],
   [/^a logical replication slot/, 'there are no slots here'],
   [
