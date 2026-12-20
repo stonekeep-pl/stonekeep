@@ -12,6 +12,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MysqlConnector,
   TESTED_SERVERS,
+  type TestedServer,
   loadEngineContext,
   parseConnectorConfig,
   type DeleteOptions,
@@ -110,7 +111,7 @@ describe('without a server', () => {
         Reflect.set(this, 'session', { changed: 6 });
         const client = { query: () => Promise.resolve({ rows: answers.shift() ?? [] }) };
         return this.watch(client as never).then((compare) =>
-          compare({ schema: 's', done: new Map(), effects: new Map() }, () => false),
+          compare({ schema: 's', done: new Map(), effects: new Map() }, () => false, false),
         );
       }
     }
@@ -316,9 +317,9 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         const p = await shop();
         expect((await go(p, '', who)).subjectFound).toBe(false);
         expect(await ids(p, 'klienci')).toEqual([1, 2]);
-        await expect(engine(p.url).export(who, { dryRun: true })).rejects.toThrow(
-          'exactly this key',
-        );
+        await expect(engine(p.url).export(who, { dryRun: true })).rejects.toMatchObject({
+          reason: 'subject_not_found',
+        });
         expect(await engine(p.url).lookupSubject(who, ['email'])).toBeNull();
       },
     );
@@ -595,14 +596,17 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       });
     });
 
-    it('a trigger that puts the old value back is found, and the request stays open', async () => {
+    it('a trigger that puts the old value back is found, and everything is rolled back', async () => {
       const p = await shop(SHOP);
       await run(
         p.admin,
         'CREATE TRIGGER wroc BEFORE UPDATE ON klienci FOR EACH ROW SET NEW.email = OLD.email',
       );
-      const r = await engine(p.url).delete('1', 'anonymize', { dryRun: false });
-      expect(r.steps.find((s) => s.table === 'klienci')?.remaining).toBe(1);
+      const before = await run(p.admin, 'SELECT * FROM klienci ORDER BY id');
+      await expect(engine(p.url).delete('1', 'anonymize', { dryRun: false })).rejects.toMatchObject(
+        { reason: 'rows_stayed' },
+      );
+      expect(await run(p.admin, 'SELECT * FROM klienci ORDER BY id')).toEqual(before);
     });
 
     it.each([
@@ -633,7 +637,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       // Seen: named as what it is.
       await run(
         server.admin,
-        `GRANT ${RIGHTS} ON "${other.name.replaceAll('_', '\\_')}".* TO '${p.user}'@'127.0.0.1'`,
+        `GRANT ${RIGHTS} ON "${other.name.replaceAll('_', '\\_')}".* TO ${p.login}`,
       );
       expect((await look(p)).refusals).toEqual([
         { table: `${other.name}.punkty`, cause: 'cascade_outside_plan', rows: 1 },
@@ -682,16 +686,20 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       ]);
     });
 
-    it('a server that is not exactly one of the tested ones', async () => {
+    it.each([
+      ['version', '8.4.6'],
+      ['system', 'Haiku'],
+      ['build', 'made at home'],
+    ] as const)('a server that is not exactly one of the tested ones: %s', async (what, other) => {
       const p = await shop(SHOP);
-      const list = TESTED_SERVERS as unknown as { version: string }[];
-      const versions = list.map((t) => t.version);
-      list.forEach((t) => (t.version = '8.4.6'));
+      const list = TESTED_SERVERS as TestedServer[];
+      const before = list.map((t) => ({ ...t }));
+      list.forEach((t) => (t[what] = other));
       try {
         expect(whys(await look(p))).toEqual(['klienci server_untested']);
         await expect(go(p)).rejects.toEqual(stopped('scope_refused', 'server_untested'));
       } finally {
-        list.forEach((t, i) => (t.version = versions[i] ?? ''));
+        list.splice(0, list.length, ...before);
       }
       expect(await ids(p, 'klienci')).toEqual([1, 2]);
     });

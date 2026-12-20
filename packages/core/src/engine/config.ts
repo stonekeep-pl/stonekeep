@@ -8,15 +8,22 @@ import { formatZodError } from '../rules.js';
 export const CONNECTOR_CONFIG_FILENAME = 'stonekeep.connector.yaml';
 
 /** SQL identifiers accepted in config. They are always quoted when used in SQL. */
-const NAME = String.raw`[\p{L}_](?:[\p{L}\p{M}\p{N}_$ -]*[\p{L}\p{M}\p{N}_$])?`;
+// PostgreSQL allows any character in a quoted name. A dot and a plus have a meaning of their own here.
+const NAME = String.raw`[^\p{Cc}\p{Z}.+](?:[^\p{Cc}.+]*[^\p{Cc}\p{Z}.+])?`;
 const ident = z
   .string()
   .max(63)
   .regex(
     new RegExp(`^${NAME}$`, 'u'),
-    'must be the name of a table or column (letters, digits, _, $, -, spaces)',
+    'must be the name of a table or column (no dot, plus or control character)',
   );
 /** A whole key: `user_id`, or `tenant_id+user_id` for a key of two columns. */
+/** The name of a whole table may hold a dot too: `"sklep.zam"` in one schema. */
+const tableName = z
+  .string()
+  .min(1)
+  .max(63)
+  .regex(/^[^\p{Cc}]+$/u, 'must be the name of a table (no control characters)');
 const keyRef = z
   .string()
   .regex(
@@ -135,7 +142,8 @@ const tableSchema = z
       .default([]),
     /**
      * Columns that never hold the number of a person, although the engine cannot tell that from the
-     * name. Without it her number found there keeps every request open.
+     * name. Without it her number found there keeps every request open. Her e-mail, phone and other
+     * values that point at her alone are looked for there all the same.
      */
     notPerson: z.array(keepSchema).default([]),
     /** Value for a link that has to be cleared and may not be NULL, e.g. the id of "nobody". */
@@ -172,6 +180,8 @@ export const connectorConfigSchema = z
         schema: ident.default('public'),
         statementTimeoutMs: z.number().int().positive().default(60_000),
         lockTimeoutMs: z.number().int().positive().default(10_000),
+        /** For the search of her values outside the plan, all tables together. */
+        searchTimeoutMs: z.number().int().positive().default(30_000),
       })
       .strict()
       .default({}),
@@ -180,7 +190,7 @@ export const connectorConfigSchema = z
     datamap: z.string().min(1).default('stonekeep-datamap.json'),
     /** Merge foreign keys discovered in the database catalog with configured ones. */
     useDatabaseForeignKeys: z.boolean().default(true),
-    tables: z.record(ident, tableSchema).default({}),
+    tables: z.record(tableName, tableSchema).default({}),
     /**
      * Tables that a person looked at: they hold nothing about the people of `subject`. The name
      * (`schema.table` for another schema), why, and the columns the table had then. When the columns

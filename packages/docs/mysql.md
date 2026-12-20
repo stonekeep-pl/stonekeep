@@ -75,6 +75,12 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
 - **Porównywanie tekstów.** Dla serwera `was@x.pl`, `WAS@x.pl` i `wąs@x.pl` mogą być równe. Program porównuje
   litera po literze. Klucz, który jest tylko podobny, nie znajduje nikogo. Dwa klucze, które serwer uważa za
   równe, zatrzymują pracę. Wiersze z adresem, który różni się tylko zapisem, są wymienione i zostają.
+- **Długie teksty.** Adresu, telefonu i numerów tej osoby program szuka także w środku dłuższych tekstów, np. w
+  `_billing_address_index` WooCommerce. MySQL nie radzi sobie ze wzorcem w bardzo długim tekście, dlatego powyżej
+  2000 znaków liczy się sama wartość: może pojawić się jedno pytanie za dużo, ale nic nie ginie. Gdy zabraknie czasu
+  albo serwer przerwie szukanie, tabela jest na liście jako nieprzeszukana.
+- **Zmiana tabel w trakcie.** Jeśli ktoś zmieni strukturę tabel podczas pracy programu, program się zatrzyma (kod 5)
+  i niczego nie zmieni.
 - **Liczby w tekście.** Dla serwera tekst `7 sztuk` równa się liczbie 7. Dla programu nie.
 - **Klucze obce, których nie ma.** MyISAM wyrzuca klucz obcy bez słowa, a MySQL 8.4 ignoruje `REFERENCES` dopisane
   przy kolumnie. Program widzi tylko to, co zapisał serwer. Kolumny o nazwach takich jak `klient_id`, które nie
@@ -90,10 +96,21 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
 
 Tylko dane testowe. Testy tworzą własne bazy `sk_sklepy_…` i konta `sk_s_…` i na końcu je usuwają.
 
+Jedno polecenie uruchamia wszystko na podanym serwerze, a na końcu wypisuje wersję, system i wynik:
+
+```bash
+SERVER_URL=mysql://root:…@127.0.0.1:3306/ node tools/mysql-proof/run.mjs
+```
+
+Konto musi być administratorem serwera testowego, którego nikt inny nie używa: testy na chwilę zmieniają jego
+ustawienia. Kod 0 oznacza, że przeszło wszystko. Wtedy i tylko wtedy polecenie wypisuje wiersz do `TESTED_SERVERS`.
+Jeden przebieg dotyczy jednej wersji, jednego wydania i jednego systemu: pakiet z Ubuntu to inny serwer niż obraz
+Dockera o tym samym numerze.
+
+Czy każde zabezpieczenie ma test, który go pilnuje, sprawdza drugie polecenie. Wyłącza je po kolei, tylko w pamięci:
+
 ```bash
 export STONEKEEP_TEST_MYSQL_URL=mysql://root:…@127.0.0.1:3307/
 export STONEKEEP_TEST_MARIADB_URL=mysql://root:…@127.0.0.1:3306/
-pnpm exec vitest run packages/core/test/integration/mysql.int.test.ts
-STONEKEEP_TEST_ENGINE=mysql pnpm exec vitest run --config vitest.mysql.config.ts
-STONEKEEP_TEST_ENGINE=mariadb pnpm exec vitest run --config vitest.mysql.config.ts
+node tools/mysql-proof/guards.mjs
 ```

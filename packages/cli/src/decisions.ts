@@ -65,7 +65,7 @@ export const kindsPl = (u: UncoveredTable): string =>
     ? ` Kolumna ${list(u.kinds)} mówi, z której tabeli jest ten numer, a są tu różne, więc ten sam numer może mieć ktoś inny. Takich wierszy nie usuwam ani nie kopiuję: sprawdź je ręcznie.`
     : '';
 const quoted = (name: string): string =>
-  /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name}'`;
+  /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name.replaceAll("'", "''")}'`;
 
 const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter((u) =>
@@ -273,7 +273,9 @@ export async function askDecisions(
 
   for (const d of shared) {
     const along = d.below?.length
-      ? ` Razem z nimi mogą zniknąć wiersze pod nimi: ${byTable(d.below)}.`
+      ? clears
+        ? ` Razem z nimi zostaną wyczyszczone wiersze pod nimi: ${byTable(d.below)}.`
+        : ` Razem z nimi mogą zniknąć wiersze pod nimi: ${byTable(d.below)}.`
       : '';
     const answer = await choose(`${d.table}: ${sharedPl(d)}${belowPl(d.below)}${earlierPl(d)}`, [
       'Zostaw te wiersze. Zniknie tylko powiązanie z tą osobą, jeśli może być puste. Sprawa zostanie otwarta.',
@@ -378,15 +380,19 @@ export async function askDecisions(
       const key = u.reason === 'looks_linked' && u.match !== undefined;
       const id = u.reason === 'looks_linked' && !/mail$/i.test(column);
       const guess = u.guess?.includes(column) === true;
+      // Her e-mail, phone or another value of hers alone: that never depends on the column.
+      const telling = !guess && u.values?.includes(column) === true;
       const answer = await choose(
         (u.record !== undefined
           ? `Uwaga: to wygląda na ${RECORDS[u.record]}. Prawo zwykle każe je przechowywać przez lata.\n`
           : '') +
           (guess
-            ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer, e-mail albo login tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.`
-            : id
-              ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
-              : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
+            ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.`
+            : telling
+              ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} zawiera dane, które wskazują tylko tę osobę (np. jej e-mail, telefon albo numer), także wewnątrz dłuższego tekstu.`
+              : id
+                ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
+                : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
           belowPl(u.below),
         [
           forCopy

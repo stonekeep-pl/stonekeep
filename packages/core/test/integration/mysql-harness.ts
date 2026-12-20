@@ -13,7 +13,17 @@
  */
 import mysql from 'mysql2/promise';
 import { getCurrentTest } from 'vitest/suite';
+import { TESTED_SERVERS, type TestedServer } from '../../src/engine/mysql.js';
 import type { PgHarness } from './harness.js';
+
+/**
+ * A server that `tools/mysql-proof/run.mjs` tries: treated as a tested one by these tests alone. The
+ * program itself knows no such switch.
+ */
+if (process.env.STONEKEEP_TEST_CANDIDATE)
+  (TESTED_SERVERS as TestedServer[]).push(
+    JSON.parse(process.env.STONEKEEP_TEST_CANDIDATE) as TestedServer,
+  );
 
 export interface MysqlServer {
   name: 'mysql' | 'mariadb';
@@ -88,6 +98,8 @@ export interface Place {
   admin: string;
   name: string;
   user: string;
+  /** The login as GRANT wants it, with the address from which the server sees this computer. */
+  login: string;
 }
 
 export interface MysqlHarness extends PgHarness {
@@ -113,14 +125,19 @@ export function mysqlHarness(server: MysqlServer): MysqlHarness {
     const id = `${process.pid.toString(36)}_${Date.now().toString(36)}_${(counter += 1)}`;
     const name = `sk_sklepy_${id}`;
     const user = `sk_s_${id}`;
+    const [me] = await run<{ h: string }>(
+      server.admin,
+      "SELECT SUBSTRING_INDEX(USER(), '@', -1) AS h",
+    );
+    const login = `'${user}'@'${me?.h ?? ''}'`;
     await run(
       server.admin,
       `CREATE DATABASE "${name}" CHARACTER SET utf8mb4 COLLATE ${collation};
-       CREATE USER '${user}'@'127.0.0.1' IDENTIFIED BY 'proof';
-       GRANT ${rights} ON "${name.replaceAll('_', '\\_')}".* TO '${user}'@'127.0.0.1';
-       ${sees ? `GRANT PROCESS ON *.* TO '${user}'@'127.0.0.1';` : ''}`,
+       CREATE USER ${login} IDENTIFIED BY 'proof';
+       GRANT ${rights} ON "${name.replaceAll('_', '\\_')}".* TO ${login};
+       ${sees ? `GRANT PROCESS ON *.* TO ${login};` : ''}`,
     );
-    const it = { url: at(name, user), admin: at(name), name, user };
+    const it = { url: at(name, user), admin: at(name), name, user, login };
     made.push(it);
     return it;
   };
@@ -135,11 +152,11 @@ export function mysqlHarness(server: MysqlServer): MysqlHarness {
     async stop() {
       for (const s of sessions) s.destroy();
       sessions.clear();
-      for (const { name, user } of made.splice(0))
+      for (const { name, login } of made.splice(0))
         await run(
           server.admin,
           // A key from another database of the same test would keep this one alive.
-          `SET SESSION foreign_key_checks = 0; DROP DATABASE IF EXISTS "${name}"; DROP USER IF EXISTS '${user}'@'127.0.0.1'`,
+          `SET SESSION foreign_key_checks = 0; DROP DATABASE IF EXISTS "${name}"; DROP USER IF EXISTS ${login}`,
         ).catch(() => undefined);
     },
   };
@@ -196,7 +213,7 @@ export async function dropTables(url: string): Promise<void> {
   if (tables.length > 0)
     await run(
       at,
-      `SET SESSION foreign_key_checks = 0; DROP TABLE ${tables.map((x) => `"${x.t}"`).join(', ')}`,
+      `SET SESSION foreign_key_checks = 0; DROP TABLE ${tables.map((x) => `"${x.t.replaceAll('"', '""')}"`).join(', ')}`,
     );
 }
 

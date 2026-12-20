@@ -175,14 +175,14 @@ describe('a request is not closed by accident', () => {
       url,
       `CREATE TRIGGER soft BEFORE DELETE ON support_tickets FOR EACH ROW EXECUTE FUNCTION keep()`,
     );
+    const all = async (): Promise<unknown[]> =>
+      await sql(url, 'SELECT id, requester_id FROM support_tickets ORDER BY id');
+    const before = await all();
     const r = await run('1', { approvals: [approval('invoices')] });
-    const kept = await sql(url, 'SELECT 1 FROM support_tickets WHERE requester_id = 1');
-    expect(kept.length).toBeGreaterThan(0);
-    expect(stateOf(r, 'support_tickets')).toMatchObject({
-      state: 'unknown',
-      reason: 'still_present',
-      count: kept.length,
-    });
+    // Half a deletion is none: everything is rolled back, and the table is named.
+    expect(r.stopped).toMatchObject({ reason: 'rows_stayed', tables: ['support_tickets'] });
+    expect(await all()).toEqual(before);
+    expect(await sql(url, 'SELECT 1 FROM users WHERE id = 1')).toHaveLength(1);
     expect(r.request.decision).toBe('open');
   });
 

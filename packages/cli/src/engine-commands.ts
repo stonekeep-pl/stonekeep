@@ -107,6 +107,16 @@ export interface EngineFlags {
   ropa?: string | undefined;
 }
 
+/** Why there is no copy, when the engine stopped on purpose. */
+const EXPORT_STOPS: Readonly<Partial<Record<string, string>>> = {
+  subject_not_found:
+    'Nie znaleziono osoby o tym kluczu. Nie utworzono pliku. Sprawdź klucz i to, czy dane usunięto wcześniej.',
+  subject_not_unique:
+    'Pod tym kluczem jest więcej niż jedna osoba. Nie utworzono pliku. Ustaw w subject.key kolumnę z wartością niepowtarzalną.',
+  schema_changed:
+    'Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). Nie utworzono pliku. Poczekaj na koniec zmian i spróbuj ponownie.',
+};
+
 const DRY_RUN_NOTE = 'PRÓBA: niczego nie zmieniono.';
 const MODE_PL: Readonly<Record<DeleteMode, string>> = {
   delete: 'usuwanie',
@@ -175,6 +185,8 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   not_supported: 'takiej bazy usuwanie jeszcze nie obsługuje (powód niżej)',
   inherited_table: 'dziedziczy po tabeli z planu i ma wiersze tej osoby',
   shared_key: 'wartość, która łączy wiersze z osobą, ma też ktoś inny',
+  needed_outside: 'ma wiersze, które wskazują wiersze z planu i nie mogą zostać bez nich',
+  unseen_function: 'wyzwalacz wywołuje funkcję, której skutków stąd nie widać',
 };
 const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   excluded: 'wyłączona w konfiguracji',
@@ -183,6 +195,9 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   no_known_fields: 'wiersze tej osoby bez znanej kolumny',
   looks_linked: 'kolumna wygląda na klucz osoby, ale nie jest kluczem obcym',
   other_schema: 'inny schemat, może zawierać dane osobowe',
+  not_readable: 'ta rola nie widzi wszystkich wierszy albo kolumn',
+  inherited: 'tabela dziedzicząca: jej własnych kolumn nie ma w kopii',
+  not_searched: 'zabrakło czasu na szukanie danych tej osoby (connection.searchTimeoutMs)',
   free_form: 'JSON albo XML bez powiązania z osobą, może zawierać wszystko',
   shared_rows: 'wiersze, które dotyczą też innych osób',
   linked_text: 'wiersze wskazują tę osobę, ich tekstu nikt nie wyczyścił',
@@ -433,9 +448,11 @@ function printExportPlan(r: ExportResult, io: Io): void {
             : `${rowsPl(u.rows ?? 0)} może być też czyjeś${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
           : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
             ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
-            : u.kinds?.length
-              ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
-              : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+            : u.reason === 'not_readable' || u.reason === 'inherited' || u.reason === 'not_searched'
+              ? UNTOUCHED[u.reason]
+              : u.kinds?.length
+                ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+                : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
   if (r.alsoOthers?.length)
@@ -1069,50 +1086,60 @@ export async function runEngineCommand(
     }
     case 'export': {
       const subject = subjectFrom(flags, io);
-      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place) };
-      for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
-        const copy = engine.createPostgresConnector(now, io.env, logger);
-        // Whose rows are these? Asked before the file is made, not after.
-        const { places } = talk;
-        const seen = await copy.export(subject, { dryRun: true, places });
-        const decisions = seen.decisions ?? [];
-        const uncovered = (seen.uncovered ?? []).filter((u) => u.settled !== true);
-        if (
-          await settleDecisions(
-            now,
-            connectorPath,
-            { decisions, uncovered, layout: seen.layout ?? {} },
-            talk,
-            flags,
-            io,
-            true,
+      const stopPl = (error: unknown): string | undefined =>
+        error instanceof engine.EngineStop ? EXPORT_STOPS[error.reason] : undefined;
+      try {
+        const talk: Talk = { asked: new Set(), places: placesFrom(flags.place) };
+        for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
+          const copy = engine.createPostgresConnector(now, io.env, logger);
+          // Whose rows are these? Asked before the file is made, not after.
+          const { places } = talk;
+          const seen = await copy.export(subject, { dryRun: true, places });
+          const decisions = seen.decisions ?? [];
+          const uncovered = (seen.uncovered ?? []).filter((u) => u.settled !== true);
+          if (
+            await settleDecisions(
+              now,
+              connectorPath,
+              { decisions, uncovered, layout: seen.layout ?? {} },
+              talk,
+              flags,
+              io,
+              true,
+            )
           )
-        )
-          continue;
-        if (decisions.length > 0) {
-          if (flags.json) out(seen);
-          else
-            io.stdout(
-              'Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n',
+            continue;
+          if (decisions.length > 0) {
+            if (flags.json) out(seen);
+            else
+              io.stdout(
+                'Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n',
+              );
+            return EXIT_STOPPED;
+          }
+          // No file without a plan: what goes in and what is left out is said before it exists.
+          if (!flags.json) printExportPlan(seen, io);
+          if (flags.dryRun) {
+            if (flags.json) out(seen);
+            else
+              io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
+            return seen.complete ? 0 : EXIT_NOT_CLOSABLE;
+          }
+          if (flags.out === undefined)
+            throw new StonekeepError(
+              'CONFIG',
+              'Nie utworzono pliku: podaj, gdzie zapisać kopię (-o kopia.zip), albo obejrzyj sam plan (--dry-run). (export requires an output file or --dry-run)',
             );
-          return EXIT_STOPPED;
+          const r = await copy.export(subject, { outFile: resolve(io.cwd, flags.out), places });
+          if (flags.json) out(r);
+          else printExportFile(r, seen, io);
+          return r.complete ? 0 : EXIT_NOT_CLOSABLE;
         }
-        // No file without a plan: what goes in and what is left out is said before it exists.
-        if (!flags.json) printExportPlan(seen, io);
-        if (flags.dryRun) {
-          if (flags.json) out(seen);
-          else io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
-          return seen.complete ? 0 : EXIT_NOT_CLOSABLE;
-        }
-        if (flags.out === undefined)
-          throw new StonekeepError(
-            'CONFIG',
-            'Nie utworzono pliku: podaj, gdzie zapisać kopię (-o kopia.zip), albo obejrzyj sam plan (--dry-run). (export requires an output file or --dry-run)',
-          );
-        const r = await copy.export(subject, { outFile: resolve(io.cwd, flags.out), places });
-        if (flags.json) out(r);
-        else printExportFile(r, seen, io);
-        return r.complete ? 0 : EXIT_NOT_CLOSABLE;
+      } catch (error) {
+        const why = stopPl(error);
+        if (why === undefined) throw error;
+        io.stderr(`${why}\n`);
+        return EXIT_STOPPED;
       }
     }
     case 'delete':

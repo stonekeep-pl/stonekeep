@@ -54,10 +54,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   /** A second database that the login of the engine sees too. */
   const neighbour = async (p: Place): Promise<string> => {
     const { name } = await harness.place();
-    await run(
-      server.admin,
-      `GRANT ${RIGHTS} ON "${name.replaceAll('_', '\\_')}".* TO '${p.user}'@'127.0.0.1'`,
-    );
+    await run(server.admin, `GRANT ${RIGHTS} ON "${name.replaceAll('_', '\\_')}".* TO ${p.login}`);
     return name;
   };
   let files = 0;
@@ -318,7 +315,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   it('11: a copy for a key that nobody has is refused', async () => {
     const p = await base('');
     await expect(new MysqlConnector(options(p.url)).export('77', { dryRun: true })).rejects.toThrow(
-      'Nobody has exactly this key',
+      'Nobody has this key',
     );
   });
 });

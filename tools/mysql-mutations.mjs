@@ -1,11 +1,6 @@
 /** [file in engine/, what stands there, what stands there instead, tests that have to fail (-t)] */
 export const MUTATIONS = [
-  [
-    'mysql.ts',
-    "r.rows.length === 1 && r.rows[0]?.same !== '1' ? 0 : r.rows.length",
-    'r.rows.length',
-    'which person',
-  ],
+  ['mysql.ts', "return r.rows[0]?.same === '1';", 'return r.rows.length === 1;', 'which person'],
   ['dialect.ts', '  if (fk.exact !== true) return loose;', '  return loose;', 'which rows'],
   [
     'mysql-sql.ts',
@@ -87,4 +82,35 @@ export const MUTATIONS = [
     'a second person in id_klienta',
   ],
   ['mysql.ts', "['SELECT', 'TRIGGER'].every(", "['SELECT'].every(", 'no TRIGGER'],
+  [
+    'mysql-catalog.ts',
+    "return createHash('sha256').update(JSON.stringify(parts)).digest('hex');",
+    "return 'always the same';",
+    'whatever query the change comes before',
+  ],
+  [
+    'mysql.ts',
+    'if (warnings.some((w) => w.Code === REGEX_LIMIT))',
+    'if (false as boolean)',
+    'a pattern that reached a limit',
+  ],
+  [
+    'mysql-sql.ts',
+    'CHAR_LENGTH(${v}) <= 2000 THEN',
+    'CHAR_LENGTH(${v}) <= 2000000000 THEN',
+    'finds every one of them behind',
+  ],
+  ['mysql.ts', ' && !this.mayEnd.has(errno ?? 0)', '', 'a search that ran out of time'],
+  [
+    'mysql-catalog.ts',
+    '.filter((k) => k.s !== k.rs)',
+    '.filter(() => false as boolean)',
+    'the same when the thread is in another database',
+  ],
+  [
+    'mysql-sql.ts',
+    '(LOWER(CONVERT(${text} USING utf8mb4)) COLLATE utf8mb4_bin)',
+    '(LOWER(CONVERT(${text} USING utf8mb4)) COLLATE utf8mb4_general_ci)',
+    'exactly these texts',
+  ],
 ];

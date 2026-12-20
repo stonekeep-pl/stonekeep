@@ -11,15 +11,23 @@ import { sqlOf } from './dialect.js';
 import type { Scope } from './graph.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { q, qList, qTuple, qt } from './sql.js';
+import { farKey } from './links.js';
+import { otherChanges, type SystemChanges } from './unseen.js';
 import type { CopyDecision, Decision, DeleteMode, ScopeFinding, StepAction } from './types.js';
 
 export type EngineStopReason =
+  /** Nobody has this key. Only a copy says it like this; a deletion reports it. */
+  | 'subject_not_found'
+  /** Rows of the plan are still there, e.g. because a trigger only marks them as deleted. */
+  | 'rows_stayed'
   /** The key fits more than one row. */
   | 'subject_not_unique'
   /** The database itself would delete rows outside the plan. */
   | 'scope_refused'
   /** The database, the config or the rows differ from the plan a person saw. */
   | 'plan_changed'
+  /** Somebody changed the tables while the run was reading them. */
+  | 'schema_changed'
   /** A retention rule of the customer still needs rows of this run. */
   | 'retention_forbids'
   /** A person has to say first whose rows these are, or whether documents may go. */
@@ -57,6 +65,36 @@ export const subjectNotUnique = (): EngineStop =>
     'More than one person has this key. Nothing was changed. Choose a key column that is unique.',
   );
 
+export const subjectNotFound = (): EngineStop =>
+  new EngineStop(
+    'subject_not_found',
+    'Nobody has this key. Nothing was written. Check the key, and whether the data were deleted earlier.',
+  );
+
+/** Rows the plan deletes or changes are as they were. Half a deletion is none. */
+export const rowsStayed = (left: readonly { table: string; rows: number }[]): EngineStop =>
+  new EngineStop(
+    'rows_stayed',
+    `The database kept rows that the plan deletes or changes, probably through a trigger: ${left.map((l) => `${l.table} (${l.rows})`).join(', ')}. Everything was rolled back.`,
+    left.map(({ table, rows }) => ({ table, cause: 'rows_stayed', rows })),
+  );
+
+/**
+ * Who is this about? Exactly one row, and the same rule for everything that is done for one person.
+ * False: nobody has the key.
+ */
+export async function onePerson(
+  client: pg.Client,
+  schema: string,
+  subject: { table: string; key: string },
+  value: string,
+  lock = false,
+): Promise<boolean> {
+  const found = await client.query(subjectSql(schema, subject.table, subject.key, lock), [value]);
+  if ((found.rowCount ?? 0) > 1) throw subjectNotUnique();
+  return (found.rowCount ?? 0) > 0;
+}
+
 const listTables = (findings: readonly ScopeFinding[]): string =>
   [...new Set(findings.map((f) => f.table))].join(', ');
 
@@ -65,6 +103,10 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   inherited_table: 'a table that inherits from a planned one holds rows of this person',
   shared_key: 'rows are found by a value that another person has too',
   not_supported: 'this kind of database is not supported for a deletion',
+  needed_outside:
+    'rows of another schema point at rows of the plan and their link may not be empty',
+  unseen_function:
+    'a trigger calls something whose effects cannot be seen or undone here (another server, files, large objects, code in C); a person may accept it in retentionApprovals as trigger-function:<name>',
 };
 const CASCADE = 'the database would also delete rows outside the plan (ON DELETE CASCADE)';
 
@@ -75,7 +117,12 @@ export function refusalText(findings: readonly ScopeFinding[]): string {
     const why = REFUSED[f.cause] ?? CASCADE;
     groups.set(why, [...(groups.get(why) ?? []), f]);
   }
-  return [...groups].map(([why, list]) => `${why}: ${listTables(list)}`).join('; ');
+  return [...groups]
+    .map(([why, list]) => {
+      const names = [...new Set(list.flatMap((f) => f.function ?? []))];
+      return `${why}: ${listTables(list)}${names.length > 0 ? ` (${names.join(', ')})` : ''}`;
+    })
+    .join('; ');
 }
 
 export const scopeRefused = (findings: readonly ScopeFinding[]): EngineStop =>
@@ -136,6 +183,8 @@ export interface Relation {
   root?: Key;
   columns: string[];
   fields: { name: string; type: string }[];
+  /** Columns that may not be empty. */
+  required: string[];
   /** Tables that inherit from it without being its partitions. */
   heirs: Key[];
 }
@@ -163,7 +212,16 @@ const USER_SCHEMA = (alias: string): string =>
 
 /** Reads identifiers only. Works the same for a role without rights to the tables. */
 export async function readSurroundings(client: pg.Client, schema: string): Promise<Surroundings> {
-  const key = (s: string, t: string): Key => (s === schema ? t : `${s}.${t}`);
+  const literal = new Set(
+    (
+      await client.query<{ t: string }>(
+        "SELECT c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1 AND c.relkind IN ('r', 'p') AND strpos(c.relname, '.') > 0",
+        [schema],
+      )
+    ).rows.map((r) => r.t),
+  );
+  const key = (s: string, t: string): Key =>
+    s === schema ? t : farKey(s, t, (k) => literal.has(k));
   const rows = async <T>(text: string): Promise<T[]> =>
     (await client.query<{ j: string | T }>(text)).rows.map((r) =>
       typeof r.j === 'string' ? (JSON.parse(r.j) as T) : r.j,
@@ -174,7 +232,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
     rls: boolean;
     r: boolean;
     p: boolean;
-    c: { name: string; type: string }[] | null;
+    c: { name: string; type: string; full: boolean }[] | null;
     h: { s: string; t: string }[] | null;
     o: string | null;
   }>(
@@ -187,7 +245,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
                     SELECT json_agg(json_build_object('s', hn.nspname, 't', h.relname))
                       FROM down JOIN pg_class h ON h.oid = down.id JOIN pg_namespace hn ON hn.oid = h.relnamespace
                      WHERE NOT h.relispartition),
-              'c', (SELECT json_agg(json_build_object('name', a.attname, 'type', y.typname) ORDER BY a.attnum)
+              'c', (SELECT json_agg(json_build_object('name', a.attname, 'type', y.typname, 'full', a.attnotnull) ORDER BY a.attnum)
                       FROM pg_attribute a JOIN pg_type y ON y.oid = a.atttypid
                      WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped)) AS j
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -265,7 +323,8 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
           partition: r.p,
           ...(r.o !== null ? { root: key(r.s, r.o) } : {}),
           columns: (r.c ?? []).map((c) => c.name),
-          fields: r.c ?? [],
+          fields: (r.c ?? []).map(({ name, type }) => ({ name, type })),
+          required: (r.c ?? []).filter((c) => c.full).map((c) => c.name),
           heirs: (r.h ?? []).map((h) => key(h.s, h.t)),
         },
       ]),
@@ -403,6 +462,27 @@ export async function analyseScope(
         !erased.has(fk.child)
       )
         refuse(fk.child, null);
+
+  // Rows of another schema that need a row of the plan: the database would refuse in the middle.
+  const filled = (fk: ForeignKey): boolean => {
+    const rel = around.relations.get(fk.child);
+    return (
+      fk.onDelete === 'a' ||
+      fk.onDelete === 'r' ||
+      rel?.required.some((c) => fk.columns.includes(c)) === true
+    );
+  };
+  const needing = edgesInto(
+    (fk) =>
+      fk.onDelete !== 'c' &&
+      erased.has(fk.parent) &&
+      around.relations.get(fk.child)?.schema !== catalog.schema &&
+      filled(fk),
+  );
+  for (const [table, edges] of needing) {
+    const rows = await countRows(table, edges);
+    if (rows !== null && rows > 0) refusals.push({ table, cause: 'needed_outside', rows });
+  }
 
   // 2. Links the database clears, and linked tables that stay as they are.
   const cleared = edgesInto(
@@ -544,8 +624,9 @@ export interface Done {
  * deletes its own rows and reads back that they are gone; with equal numbers nobody else's are.
  * More updates than planned are fine only when all rows changed and still there are of the plan.
  *
- * It does not see what leaves this database or is not a row of a table: dblink and foreign servers,
- * NOTIFY, files, TRUNCATE inside a trigger, backups and replicas.
+ * TRUNCATE, DDL and large objects are no rows of a table, but the server counts what they change in
+ * its own tables: see `otherChanges`. What leaves this database (another server, files, NOTIFY,
+ * backups, replicas) is not seen here; functions that do that are refused before the start.
  *
  * `accepts` tells whether a person accepted writes of a trigger into exactly this table.
  */
@@ -554,8 +635,16 @@ export async function assertOnlyPlanned(
   before: Counters,
   plan: { schema: string; done: ReadonlyMap<Key, Done>; effects: OwnEffects },
   accepts: (table: Key) => boolean,
+  system: { before: SystemChanges; largeObjects: boolean },
 ): Promise<ScopeFinding[]> {
   await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+  const other = await otherChanges(client, system.before, system.largeObjects);
+  if (other.length > 0)
+    throw new EngineStop(
+      'unplanned_change',
+      `The deletion also changed something else than rows, probably through a trigger (TRUNCATE, DDL or large objects): ${other.join(', ')}. Everything was rolled back.`,
+      other.map((table) => ({ table, cause: 'unplanned_change', rows: null })),
+    );
   const changed = [...(await readCounters(client)).values()].flatMap((now) => {
     const old = before.get(now.id);
     const d = {
@@ -587,7 +676,7 @@ export async function assertOnlyPlanned(
   for (const c of changed) {
     const keys = names.rows
       .filter((n) => n.id === c.id)
-      .map((n) => (n.s === plan.schema ? n.t : `${n.s}.${n.t}`));
+      .map((n) => (n.s === plan.schema ? n.t : farKey(n.s, n.t, (k) => plan.done.has(k))));
     // created inside this transaction and already gone: no name
     const table = keys.find((k) => plan.done.has(k) || plan.effects.has(k)) ?? keys[0] ?? '?';
     const sum = found.get(table) ?? { ins: 0, upd: 0, del: 0, names: [] };

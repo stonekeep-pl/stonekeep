@@ -67,7 +67,17 @@ const HEX = 'LOWER(HEX(RANDOM_BYTES(16)))';
 const dateOf = (column: ColumnInfo): string =>
   column.udtName === 'timestamptz' ? '1971-01-01' : '1900-01-01';
 
-type Fragments = Omit<OtherServer, 'identities' | 'guards'>;
+/** Compared letter by letter: the collation of a column would also decide what a pattern fits. */
+const inSmallLetters = (text: string): string =>
+  `(LOWER(CONVERT(${text} USING utf8mb4)) COLLATE utf8mb4_bin)`;
+/**
+ * MariaDB reads a pattern in a text of any length quickly, and takes minutes to take signs out of one.
+ * When a pattern reaches a limit it says "no" with a warning: `MysqlSession` makes an error of that.
+ */
+export const matchesMaria: Dialect['matches'] = (v, { pattern }, params) =>
+  `${inSmallLetters(v)} REGEXP $${params.push(pattern)}`;
+
+type Fragments = Pick<OtherServer, 'noClash' | 'inColumn' | 'anonymous' | 'isAnonymous'>;
 
 export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   text: (v) => `CAST(${v} AS CHAR)`,
@@ -76,6 +86,21 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   onlyDigits: (v) => `${v} REGEXP '^[0-9]+$'`,
   anyOf: (v, place) => `(${exactly(v)} IN $${place})`,
   differs: (a, b) => `NOT (${exactly(a)} <=> ${exactly(b)})`,
+  same: (a, b) => `${exactly(a)} = ${exactly(b)}`,
+  bareNumber: (v) => `LOWER(REGEXP_REPLACE(${v}, '[ .()/-]', ''))`,
+  // MySQL gives up on a pattern in a text of 50,000 signs. A longer one is searched for the bare value,
+  // in bytes: that finds more, never less.
+  matches: (v, { pattern, bare }, params) => {
+    const text = [' ', '.', '(', ')', '/', '-'].reduce(
+      (x, sign) => `REPLACE(${x}, '${sign}', '')`,
+      `CAST(${inSmallLetters(v)} AS BINARY)`,
+    );
+    const fits = `${inSmallLetters(v)} REGEXP $${params.push(pattern)}`;
+    const has = bare
+      .map((b) => `LOCATE(CAST($${params.push(b)} AS BINARY), ${text}) > 0`)
+      .join(' OR ');
+    return `(CASE WHEN CHAR_LENGTH(${v}) <= 2000 THEN ${fits} ELSE ${has} END)`;
+  },
   given: (column) => `(${column} IS NOT NULL AND CAST(${column} AS CHAR) <> '0')`,
   nobody: (column) => `(${column} IS NULL OR CAST(${column} AS CHAR) = '0')`,
   someone: (text) => `${text} NOT IN ('', '0')`,

@@ -86,8 +86,19 @@ export function buildExportZip(
   };
 
   const manifestTables: ExportManifest['tables'] = [];
+  // `zamówienia` and `zam_wienia` become one name; Windows does not tell large letters either.
+  const taken = new Set<string>();
+  const fileFor = (table: string): string => {
+    const name = safeFileName(table);
+    for (let i = 1; ; i++) {
+      const free = i === 1 ? name : `${name}~${i}`;
+      if (taken.has(free.toLowerCase())) continue;
+      taken.add(free.toLowerCase());
+      return free;
+    }
+  };
   for (const t of tables) {
-    const base = `data/${safeFileName(t.table)}`;
+    const base = `data/${fileFor(t.table)}`;
     add(
       `${base}.json`,
       `${JSON.stringify({ table: t.table, columns: t.columns, rows: t.rows }, null, 2)}\n`,

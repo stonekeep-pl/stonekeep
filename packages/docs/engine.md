@@ -132,6 +132,10 @@ Rows that also point at another person are deleted only with `sharedRows`. The p
 before the last question, and the report keeps it (`alsoOthers`). A key inside the table of people
 (`referred_by`, `manager_id`) is never ownership. An `export` asks its own questions, see below.
 
+A row is followed over every link that can lead to a person: also to a row of the same table (a reply), into
+another schema, and over a column called like the key of a table (`watek_id` and a table `watki`) that nobody
+declared as one. That view is for questions only. What the plan deletes goes by declared keys.
+
 **Rows that nobody's key signs.** A reply below her thread may have been written by anybody. In a table
 without a key to people, a row that is hers only through the row above it is such a shared row when
 
@@ -169,11 +173,15 @@ numbers, whatever column the config uses as the key. With nothing to compare, th
 answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
 
 **Columns that do not say what they hold.** `dotyczy`, `ref` or `wystawil` may hold the number of a person.
-Her e-mail, login, uuid or long number is looked for in every column without a foreign key, whatever its
-name is. A short number is looked for too, except where the name says that it is something else: an amount, a
+Her e-mail, phone, uuid, state and provider numbers are looked for in every column without a foreign key,
+whatever its name is, also inside a longer text or JSON (`_billing_address_index` of WooCommerce). Only values
+that nobody else in the table of people has count, so never a name or a town. The search of all tables together
+may take `connection.searchTimeoutMs` (30 s); a table it did not reach is listed as `not_searched` and keeps the
+request open. A short number is looked for too, except where the name says that it is something else: an amount, a
 state, an order of things, the key of a table that exists. Where her value is found, the request stays open
 and the plan names the column and the rows (`guess`). Nobody else is asked about it. One line settles a
-column for good; a table marked in `unrelatedTables` or `exclude` is not searched:
+column for good, for numbers only; her other values are still looked for there. A table marked in
+`unrelatedTables` or `exclude` is not searched:
 
 ```yaml
 tables:
@@ -215,7 +223,8 @@ your own version before you trust a deletion there.
 Everything below happens in one `READ COMMITTED` transaction. First the engine locks the row of the
 person (`SELECT … FOR UPDATE`, so the role needs the right to update that table). The key must name
 **exactly one row**. Nobody, or more than one person, stops the run before any change, and a dry run
-says the same. The CLI then exits with code 5. A second operator waits for the lock and then finds
+says the same. The CLI then exits with code 5. So does a run during which somebody changed the tables (a
+migration): the schema is compared before the catalog is read, after the lock and before COMMIT. A second operator waits for the lock and then finds
 nobody.
 
 1. **Retain.** For each retained table, a single `UPDATE` sets every column that links a row to the
@@ -266,8 +275,15 @@ triggers, rules, materialized views and row level security from `pg_catalog`, in
   database deleted them.
 
 - A table that inherits from a planned one (`INHERITS`) and holds rows of this person.
+- Rows of another schema that point at rows of the plan with a link that may not be empty.
+- A trigger that calls something whose effects nobody can see or take back from here: `dblink`, a foreign
+  table, files, large objects (`lo_manage`, `lo_unlink`), an untrusted language, or a trigger function in C.
+  Functions it calls and triggers of tables it names are looked into as well. The refusal names the function.
+  A person may accept exactly that one: `retentionApprovals` with `resource: 'trigger-function:<name>'`.
 
-**Rolled back before COMMIT** (exit code 5): the plan fixes which rows go and which change, by primary
+**Rolled back before COMMIT** (exit code 5): fewer rows gone than planned (a trigger that only marks them as
+deleted, or a row that changed hands meanwhile), and anything a trigger changed beside rows: `TRUNCATE`, DDL,
+large objects. The server counts those in its own tables. Also: the plan fixes which rows go and which change, by primary
 key. The engine runs deferred triggers, asks the server how many rows this transaction deleted, changed
 and added in every table (`pg_stat_xact_all_tables`) and compares that with the plan. One row more ends
 in a rollback that names the table and both numbers. There is no switch that turns this off. The dry run
@@ -300,8 +316,8 @@ This allows rows to be added or updated there. It never allows rows to be delete
 | A table with row level security that applies to this role        | `<table>`                |
 | A table or columns this role has no rights to                    | `<table>`                |
 
-**What it cannot see:** `dblink`, foreign servers and extensions that call other systems, `NOTIFY`,
-files, `TRUNCATE` inside a trigger, replicas and backups. It also cannot tell that a table without a
+**What it cannot see:** what an accepted function does elsewhere, a call that the text of a trigger puts together
+only while it runs, `NOTIFY`, replicas and backups. It also cannot tell that a table without a
 foreign key and without personal-data column names (an old JSON change log, for example) already
 holds copies from before this run. Nor does it see a person who is only mentioned inside a longer text: her
 address in a log line or in somebody else's order, her name in a remark. A short number in a text column

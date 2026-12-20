@@ -135,6 +135,12 @@ export interface UncoveredTable {
     | 'other_schema'
     | 'free_form'
     | 'shared_rows'
+    /** Export: row level security may hide rows, or this role may not see all columns. */
+    | 'not_readable'
+    /** Export: her row lives in a table that inherits, with columns the copy does not have. */
+    | 'inherited'
+    /** The search for her values ran out of time before this table. */
+    | 'not_searched'
     /** Anonymization: rows with a key to the person whose text nobody cleared. */
     | 'linked_text';
   parent?: string;
@@ -151,6 +157,8 @@ export interface UncoveredTable {
   settled?: true;
   /** Of `columns`: those whose name says nothing about a person; only her value was found there. */
   guess?: string[];
+  /** Of `columns`: those with a value that points at her alone, also inside a longer text. */
+  values?: string[];
   /** The table also has a foreign key to the table of people. */
   keyed?: true;
   /** Rows of other tables that hang on the rows found here and on nothing of hers. */
@@ -255,6 +263,8 @@ export interface ScopeFinding {
   cause: ScopeCause;
   /** Name of the trigger or rule, for `trigger`. */
   trigger?: string;
+  /** Name of the function, for `unseen_function`. */
+  function?: string;
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;
@@ -292,6 +302,12 @@ export type ScopeCause =
   | 'cascade_outside_plan'
   /** The same into a table with `exclude: true`. Refused. */
   | 'cascade_into_excluded'
+  /** Another schema holds rows that need a row of the plan. Refused. */
+  | 'needed_outside'
+  /** A trigger calls a function whose effects nobody can see here; `function` names it. Refused. */
+  | 'unseen_function'
+  /** Rows of the plan that were still there before COMMIT. Rolled back. */
+  | 'rows_stayed'
   /** Changed although the plan does not name it, found before COMMIT. Rolled back. */
   | 'unplanned_change'
   /** A retention rule of the customer still needs these rows. Refused. */

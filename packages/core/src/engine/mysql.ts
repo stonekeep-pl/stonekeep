@@ -14,10 +14,17 @@ import { ANSWER_MARGIN_MS } from './commit.js';
 import type { ConnectorConfig } from './config.js';
 import { valueKind } from './coltypes.js';
 import { exactly, type Dialect } from './dialect.js';
-import { introspectMysql, isMaria, mysql, readSurroundingsMysql } from './mysql-catalog.js';
+import {
+  introspectMysql,
+  isMaria,
+  mysql,
+  readSurroundingsMysql,
+  REGEX_LIMIT,
+  schemaMarkMysql,
+} from './mysql-catalog.js';
 import { render } from './mysql-sql.js';
 import { PostgresConnector, type PostgresConnectorOptions, type Types } from './postgres.js';
-import { EngineStop, type Surroundings } from './scope.js';
+import { EngineStop, subjectNotUnique, type Surroundings } from './scope.js';
 import { peopleSql, shopConfig, shopOf, type ShopConfig, type ShopPerson } from './shop-config.js';
 import { exportTypes, q, qt, sanitizeDbError } from './sql.js';
 import type { DeleteMode, ErasureCheck, ScopeFinding, UnsupportedReason } from './types.js';
@@ -25,12 +32,22 @@ import type { DeleteMode, ErasureCheck, ScopeFinding, UnsupportedReason } from '
 /**
  * Exactly what the tests ran on. Anything else may be looked at and is refused for a change: an
  * older server counts, locks or cascades in its own way, and a name in lower case is a different
- * thing on Linux. Run the tests of this folder on another system before you add a line.
+ * thing on Linux. `tools/mysql-proof/run.mjs` runs the tests on a server and prints its line; a line
+ * goes in here only after a run in which everything passed. Compared as a whole: a package of a
+ * distribution is another build.
  */
-export const TESTED_SERVERS = [
-  { server: 'MySQL', version: '8.4.7', system: 'Win64' },
-  { server: 'MariaDB', version: '11.4.14', system: 'Win64' },
-] as const;
+export interface TestedServer {
+  /** `VERSION()`. */
+  version: string;
+  /** `@@version_compile_os`. */
+  system: string;
+  /** `@@version_comment`. */
+  build: string;
+}
+export const TESTED_SERVERS: readonly TestedServer[] = [
+  { version: '8.4.7', system: 'Win64', build: 'MySQL Community Server - GPL' },
+  { version: '11.4.14-MariaDB', system: 'Win64', build: 'MariaDB Server' },
+];
 
 /** Errors by which the server says that COMMIT did not happen: deadlock and lost certification. */
 const ROLLED_BACK = new Set([1213, 3101]);
@@ -50,6 +67,8 @@ export class MysqlSession {
   /** Rows really changed since the transaction began, without triggers and cascades. */
   changed = 0;
   maria = false;
+  /** Errors that end only a statement of the search, and that the search expects. */
+  mayEnd: ReadonlySet<number> = new Set();
   private lost = false;
 
   constructor(
@@ -75,6 +94,13 @@ export class MysqlSession {
     };
     try {
       const [result] = (await this.connection.query(options)) as [unknown, FieldPacket[]];
+      if (this.maria && text.includes(' REGEXP ')) {
+        const [warnings] = (await this.connection.query('SHOW WARNINGS')) as unknown as [
+          { Code: number }[],
+        ];
+        if (warnings.some((w) => w.Code === REGEX_LIMIT))
+          throw Object.assign(new Error(), { errno: REGEX_LIMIT, sqlState: '42000' });
+      }
       if (Array.isArray(result))
         return { rows: result as Record<string, unknown>[], rowCount: result.length };
       const { affectedRows, info } = result as ResultSetHeader;
@@ -89,7 +115,11 @@ export class MysqlSession {
         code?: string;
         sqlState?: string;
       };
-      if (sqlState === undefined || TRANSACTION_LOST.has(errno ?? 0)) this.lost = true;
+      if (
+        sqlState === undefined ||
+        (TRANSACTION_LOST.has(errno ?? 0) && !this.mayEnd.has(errno ?? 0))
+      )
+        this.lost = true;
       // The text of the server can hold values. The code and the number cannot.
       throw Object.assign(new Error('database error'), {
         errno,
@@ -207,7 +237,10 @@ export class MysqlConnector extends PostgresConnector {
         this.maria
           ? `max_statement_time = ${statementTimeoutMs / 1000}`
           : `max_execution_time = ${statementTimeoutMs}`,
-        ...(this.maria ? ['check_constraint_checks = 1'] : []),
+        ...(this.maria
+          ? ['check_constraint_checks = 1', "default_regex_flags = ''"]
+          : // Otherwise the time a table was made can be a day old.
+            ['information_schema_stats_expiry = 0']),
       ])
         await client.query(`SET SESSION ${setting}`);
       this.session = session;
@@ -280,7 +313,7 @@ export class MysqlConnector extends PostgresConnector {
   override async checkErasure(subject: string): Promise<ErasureCheck> {
     return this.withClient('erasure check', exportTypes, async (client) => ({
       server: await this.serverMark(client),
-      subjectFound: (await this.findSubject(client, subject, false)) > 0,
+      subjectFound: await this.onePerson(client, subject),
       transaction: 'unknown' as const,
     }));
   }
@@ -296,18 +329,26 @@ export class MysqlConnector extends PostgresConnector {
    * `=` finds `WĄS@x` for `was@x` and 7 for `7 stones`. A row that is only similar is nobody, and two
    * similar rows are too many: the conditions of the plan use the same `=`.
    */
-  protected override async findSubject(
+  protected override async onePerson(
     client: pg.Client,
     subject: string,
-    lock: boolean,
-  ): Promise<number> {
+    lock = false,
+  ): Promise<boolean> {
     const { table, key } = this.config.subject;
     const r = await client.query<{ same: string }>(
       `SELECT ${exactly(q(key))} = ${exactly('$1')} AS same FROM ${qt(this.config.connection.schema, table)}
         WHERE ${q(key)} = $1 LIMIT 2${lock ? ' FOR UPDATE' : ''}`,
       [subject],
     );
-    return r.rows.length === 1 && r.rows[0]?.same !== '1' ? 0 : r.rows.length;
+    if (r.rows.length > 1) throw subjectNotUnique();
+    return r.rows[0]?.same === '1';
+  }
+  protected override schemaMark(client: pg.Client): Promise<string> {
+    return schemaMarkMysql(client, this.config.connection.schema);
+  }
+  /** A trigger that writes or calls anything is refused as a whole: see `gate`. */
+  protected override unseen(): Promise<ScopeFinding[]> {
+    return Promise.resolve([]);
   }
 
   /** A connector config for this shop, made from the tables that are really there. */
@@ -365,36 +406,6 @@ export class MysqlConnector extends PostgresConnector {
       const said = new Set(words(text));
       return columns.some((c) => words(r.rows[0]?.[c.name] ?? '').some((w) => said.has(w)));
     });
-  }
-
-  override async lookupSubject(
-    subject: string,
-    columns: readonly string[],
-  ): Promise<Record<string, string | null> | null> {
-    if (columns.length > 0 && !(await this.isThere(subject))) return null;
-    return super.lookupSubject(subject, columns);
-  }
-
-  override async export(
-    ...[subject, options]: Parameters<PostgresConnector['export']>
-  ): ReturnType<PostgresConnector['export']> {
-    if (!(await this.isThere(subject)))
-      throw new StonekeepError(
-        'CONFIG',
-        'Nobody has exactly this key. This database also finds keys that only look similar, so nothing was read.',
-      );
-    return super.export(subject, options);
-  }
-  private async isThere(subject: string): Promise<boolean> {
-    const n = await this.withClient('subject lookup', exportTypes, (client) =>
-      this.findSubject(client, subject, false),
-    );
-    if (n > 1)
-      throw new EngineStop(
-        'subject_not_unique',
-        'More than one person has this key, or one that this database calls equal. Nothing was read.',
-      );
-    return n === 1;
   }
 
   protected override async readRows(
@@ -459,10 +470,7 @@ export class MysqlConnector extends PostgresConnector {
       "SHOW VARIABLES WHERE Variable_name = 'wsrep_on' AND Value = 'ON'",
     );
     const known = TESTED_SERVERS.some(
-      (t) =>
-        server?.os === t.system &&
-        server.about.startsWith(t.server) &&
-        server.v === (t.server === 'MariaDB' ? `${t.version}-MariaDB` : t.version),
+      (t) => server?.v === t.version && server.os === t.system && server.about === t.build,
     );
     if (!known || (cluster.rowCount ?? 0) > 0) no(person, 'server_untested');
     if (shopOf(catalog)) no(person, 'platform');

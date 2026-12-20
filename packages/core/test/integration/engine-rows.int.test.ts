@@ -291,7 +291,7 @@ describe('the accounting names rows, not numbers (C02)', () => {
     expect(await sql(url, 'SELECT count(*)::int AS n FROM szczegoly')).toEqual([{ n: 10 }]);
   });
 
-  it('a row that changed hands during the run is not deleted any more', async () => {
+  it('a row that changed hands during the run is not deleted, and the run takes everything back', async () => {
     await sql(
       url,
       ORDERS +
@@ -300,9 +300,14 @@ describe('the accounting names rows, not numbers (C02)', () => {
           'AFTER DELETE ON koszyk FOR EACH STATEMENT',
         ),
     );
-    const r = await run();
-    expect(await ids('orders')).toEqual([10, 20]);
-    expect(r.steps.find((s) => s.table === 'orders')).toMatchObject({ rows: 0, remaining: 1 });
+    // One row fewer than planned: links already cut for it would belong to somebody else.
+    await expect(run()).rejects.toEqual(stopped('rows_stayed'));
+    expect(await sql(url, 'SELECT * FROM orders ORDER BY id')).toEqual([
+      { id: 10, user_id: 1 },
+      { id: 20, user_id: 2 },
+    ]);
+    expect(await ids('koszyk')).toEqual([1]);
+    expect(await ids('users')).toEqual([1, 2, 3]);
   });
 
   it('a relation only the config knows does not keep the person', async () => {

@@ -234,13 +234,17 @@ export function buildStatements(input: {
         ? 'primary key column'
         : isFkChild
           ? 'foreign key column (updated via its parent)'
-          : referencedBy.some((fk) => fk.onUpdate !== 'c')
-            ? 'referenced by a foreign key without ON UPDATE CASCADE'
-            : column.generated
-              ? 'generated column'
-              : kept.has(column.name)
-                ? 'personal data that the config keeps'
-                : undefined;
+          : catalog.outside?.some(
+                (fk) => fk.table === table.name && fk.columns.includes(column.name),
+              ) === true
+            ? 'foreign key column into another schema'
+            : referencedBy.some((fk) => fk.onUpdate !== 'c')
+              ? 'referenced by a foreign key without ON UPDATE CASCADE'
+              : column.generated
+                ? 'generated column'
+                : kept.has(column.name)
+                  ? 'personal data that the config keeps'
+                  : undefined;
       if (reason !== undefined) {
         skipped.push({ table: table.name, column: column.name, reason });
         continue;

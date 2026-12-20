@@ -10,6 +10,7 @@ import type { ConnectorConfig } from './config.js';
 import { joined, sqlOf } from './dialect.js';
 import { herKeys, keysFor, onlyDigits } from './her-keys.js';
 import { keyName, namesPerson, personKeys } from './key-names.js';
+import { at as tableAt } from './links.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
 import { q, qt } from './sql.js';
 import { keysWithoutLink } from './unclear-rows.js';
@@ -89,8 +90,9 @@ export async function rowsOfOthers(
   /** Rows that only a text gives to somebody else. See `signedByOthers`. */
   signed: ReadonlyMap<string, ReadonlyMap<RowId, Unsigned>> = new Map(),
 ): Promise<RowsOfOthers> {
-  const { schema, foreignKeys } = catalog;
+  const { foreignKeys } = catalog;
   const sql = sqlOf(catalog);
+  const where = (table: string): string => tableAt(catalog, table);
   const person = config.subject.table;
   const active = (t: string): boolean =>
     t !== person && own.has(t) && config.tables[t]?.retain === undefined;
@@ -170,7 +172,7 @@ export async function rowsOfOthers(
   const filled = (fk: ForeignKeyInfo): string =>
     fk.columns.map((c) => sql.given(`c.${q(c)}`)).join(' AND ');
   const withId = (table: string): string =>
-    `${ids.id(table)} AS ${ROW}, ${qt(schema, table)}.* FROM ${qt(schema, table)}`;
+    `${ids.id(table)} AS ${ROW}, ${where(table)}.* FROM ${where(table)}`;
   const pairs = async (
     fk: ForeignKeyInfo,
     side: 'c' | 'p',
@@ -209,7 +211,7 @@ export async function rowsOfOthers(
       params.push(keysFor(known, column).map((h) => h.value));
       const value = sql.trim(sql.text(q(column)));
       const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${among} AND ${sql.someone(value)}${onlyDigits(catalog, config, table, column) ? ` AND ${sql.onlyDigits(value)}` : ''} AND NOT ${sql.anyOf(value, params.length)}`,
+        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${sql.someone(value)}${onlyDigits(catalog, config, table, column) ? ` AND ${sql.onlyDigits(value)}` : ''} AND NOT ${sql.anyOf(value, params.length)}`,
         params,
       );
       for (const { k } of r.rows) {
@@ -219,14 +221,15 @@ export async function rowsOfOthers(
     }
     // Every filled key counts, also one the config calls no ownership: "not hers" is not "nobody's".
     for (const fk of foreignKeys) {
-      if (fk.table !== table || fk.refTable === table) continue;
+      // A reply to a ticket in the same table; people who point at each other are no rows of hers.
+      if (fk.table !== table || (fk.refTable === table && table === person)) continue;
       if (staff(fk.refTable) || (!isPeople(fk.refTable) && !leads(fk.refTable))) continue;
       if (fk.refTable === person) {
         const params: unknown[] = [subject];
         const among = ids.among(table, rows, params);
         const r = await client.query<{ k: string }>(
           `SELECT c.${ROW} AS k FROM (SELECT ${withId(table)} WHERE ${among}) c
-            WHERE ${filled(fk)} AND NOT EXISTS (SELECT 1 FROM ${qt(schema, person)} p WHERE p.${q(config.subject.key)} = $1
+            WHERE ${filled(fk)} AND NOT EXISTS (SELECT 1 FROM ${where(person)} p WHERE p.${q(config.subject.key)} = $1
               AND ${joined(fk)})`,
           params,
         );
@@ -250,7 +253,7 @@ export async function rowsOfOthers(
     const rows = fresh(seenDown, table, all);
     if (rows.size === 0) return;
     for (const fk of foreignKeys) {
-      if (fk.refTable !== table || fk.table === table) continue;
+      if (fk.refTable !== table || (fk.table === table && table === person)) continue;
       const firm = ORGANISATION.test(normalizeName(table));
       if (!matters(fk) && !firm) continue;
       const keptOnPurpose = config.tables[fk.table]?.retain !== undefined;

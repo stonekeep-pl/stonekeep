@@ -11,6 +11,7 @@ import type { ConnectorConfig } from './config.js';
 import { sqlOf } from './dialect.js';
 import { herKeys } from './her-keys.js';
 import { namesSomebody, namesTable, bareName, personKeys } from './key-names.js';
+import { herPattern, withinTime } from './own-values.js';
 import type { PiiColumn } from './pii.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { q, qt } from './sql.js';
@@ -33,13 +34,9 @@ interface Herself {
   sure: ReadonlySet<string>;
   /** Everything written in her row. A first name is there too, so one match proves nothing. */
   all: ReadonlySet<string>;
-  numbers: readonly string[];
-  /** Long enough to mean her wherever they are found. */
-  long: readonly string[];
 }
 
-/** A short number is in every table; a long value is nowhere by chance. */
-const MIN_LONG = 5;
+/** A short number is in every table; a long one is nowhere by chance. */
 const isLongNumber = (value: string): boolean => /^\d{7,}$/.test(value);
 
 async function herself(
@@ -87,14 +84,9 @@ async function herself(
     );
     if (r.rows[0]?.n === '1') sure.add(value);
   }
-  const mails = names.filter(holdsMail).map((c) => own.get(c) ?? '');
   return {
     sure,
     all: new Set([...own.values(), ...sure]),
-    numbers: [...new Set(keys.map((k) => k.value).filter((v) => /^\d+$/.test(v)))],
-    long: [...new Set([...keys.map((k) => normal(k.value)), ...mails])].filter(
-      (v) => (v.length >= MIN_LONG && !/^\d+$/.test(v)) || isLongNumber(v),
-    ),
   };
 }
 
@@ -109,6 +101,8 @@ const SIGNED = new RegExp(
 /** Where people write to each other. Remarks and descriptions (`uwagi`, `opis`) are not here. */
 const SPEECH =
   /(?:^|_)(?:tresc|content|body|message|wiadomosc|komentarz|comment|reply|odpowiedz|text|tekst|wpis|opinia|recenzja|review)$/;
+const NAMES_PERSON =
+  /(?:person-name|username|social-handle|employment|external-account|person-number|court-party)$/;
 const NAME_RULE = /(?:^|-)(?:person-name|username|social-handle|email)$/;
 
 export interface Unsigned {
@@ -236,17 +230,27 @@ function mayBePerson(catalog: Catalog, config: ConnectorConfig, table: string, c
 
 export interface Guess {
   table: string;
-  columns: string[];
+  /** Columns that may hold the number of a person: a short number equal to hers was found. */
+  numbers: string[];
+  /** Columns in which a value that points at her alone was found, also inside a longer text. */
+  values: string[];
 }
 export interface Guesses {
   found: Guess[];
-  /** What was looked for, as it is compared. */
-  values: string[];
+  /** Tables the search did not reach in time. */
+  notSearched: string[];
+  /** Condition for the rows of a column found so; adds its value to `params`. */
+  match: (column: string, params: unknown[]) => string;
 }
+export const noGuesses: Guesses = { found: [], notSearched: [], match: () => 'false' };
+
+const isLongText = (c: ColumnInfo): boolean =>
+  isText(c) || /^(?:uuid|jsonb?|xml|hstore|_text|_varchar)$/.test(c.udtName);
 
 /**
- * Columns without a key and without a telling name that hold her number, e-mail or login in a row that
- * the plan does not know. Looked up in the data, so nobody else is asked about them.
+ * Her number, e-mail, phone and other values of hers in rows that the plan does not know. Looked up in
+ * the data, so nobody else is asked about them. The search has a limit of time: a table it did not
+ * reach is named, never passed over.
  */
 export async function guessedColumns(
   client: pg.Client,
@@ -259,71 +263,89 @@ export async function guessedColumns(
 ): Promise<Guesses> {
   const person = config.subject.table;
   const sql = sqlOf(catalog);
-  const her = await herself(client, catalog, config, subject);
+  const { searchTimeoutMs, statementTimeoutMs } = config.connection;
+  const end = Date.now() + searchTimeoutMs;
+  const short = (await herKeys(client, catalog, config, subject))
+    .map((k) => k.value)
+    .filter((v) => /^\d+$/.test(v) && !isLongNumber(v));
+  const hers = await herPattern(client, catalog, config, subject, pii);
+  const isNumbers = (column: string, params: unknown[]): string => {
+    params.push(short);
+    return sql.anyOf(sql.trim(sql.text(q(column))), params.length);
+  };
+  const isHers = (column: string, params: unknown[]): string => {
+    return hers === undefined ? 'false' : sql.matches(sql.text(q(column)), hers, params);
+  };
   const found: Guess[] = [];
+  const notSearched: string[] = [];
   for (const [table, info] of [...catalog.tables].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const settings = config.tables[table];
     if (table === person || settings?.exclude === true) continue;
     if (settledUnrelated(config, table, info.columns)) continue;
-    const known = new Set(
-      (pii.get(table) ?? []).filter((p) => /^(?:email|phone)$/.test(p.rule)).map((p) => p.column),
-    );
     // `pesel` or `phone` holding "1": the rules know what that is, and it is no number of a person here.
+    // A column they call a person (`wystawil`) may well hold one.
     const understood = new Set(
-      (pii.get(table) ?? []).filter((p) => p.question === undefined).map((p) => p.column),
+      (pii.get(table) ?? [])
+        .filter((p) => p.question === undefined && !NAMES_PERSON.test(p.rule))
+        .map((p) => p.column),
     );
-    const look = info.columns.flatMap(
-      (c): { name: string; values: string[]; digits: boolean }[] => {
-        if (
-          known.has(c.name) ||
-          namesSomebody(c.name, person) ||
-          settings?.notPerson.some((n) => n.column === c.name) === true ||
-          catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(c.name))
-        )
-          return [];
+    const isKey = (c: string): boolean =>
+      catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(c));
+    const numbers = info.columns.filter(
+      (c) =>
+        (isNumber(c) || isText(c)) &&
+        short.length > 0 &&
+        !isKey(c.name) &&
+        !namesSomebody(c.name, person) &&
         // `id` is the number of the row itself, also in a table that declares no primary key.
-        const own =
-          (info.primaryKey.length === 1 && info.primaryKey[0] === c.name) ||
-          /^(?:id|pk|uuid|guid|row_?id)$/.test(normalizeName(c.name));
-        const may = !own && !understood.has(c.name) && mayBePerson(catalog, config, table, c.name);
-        if (isNumber(c)) {
-          const values = her.numbers.filter((v) => isLongNumber(v) || may);
-          return values.length > 0 ? [{ name: c.name, values, digits: false }] : [];
-        }
-        if (!isText(c) && c.udtName !== 'uuid') return [];
-        const short = isText(c) && may ? her.numbers.filter((v) => !isLongNumber(v)) : [];
-        return [
-          ...(her.long.length > 0 ? [{ name: c.name, values: [...her.long], digits: false }] : []),
-          ...(short.length > 0 ? [{ name: c.name, values: short, digits: true }] : []),
-        ];
-      },
+        !(info.primaryKey.length === 1 && info.primaryKey[0] === c.name) &&
+        !/^(?:id|pk|uuid|guid|row_?id)$/.test(normalizeName(c.name)) &&
+        !understood.has(c.name) &&
+        settings?.notPerson.some((n) => n.column === c.name) !== true &&
+        mayBePerson(catalog, config, table, c.name),
     );
-    if (look.length === 0) continue;
+    // A column the plan or the search by name already compares is not asked about twice.
+    const values = info.columns.filter(
+      (c) =>
+        hers !== undefined &&
+        (isLongText(c) || isNumber(c) || c.udtName === 'numeric') &&
+        !isKey(c.name) &&
+        !keysWithoutLink(catalog, config, table).includes(c.name),
+    );
+    if (numbers.length + values.length === 0) continue;
     const params: unknown[] = [];
-    const hit = look.map((l) => {
-      params.push(l.values);
-      return sql.anyOf(`lower(${sql.trim(sql.text(q(l.name)))})`, params.length);
-    });
+    const look = [
+      ...numbers.map((c) => ({ c, strong: false, sql: isNumbers(c.name, params) })),
+      ...values.map((c) => ({ c, strong: true, sql: isHers(c.name, params) })),
+    ];
     const mine = own.get(table);
     const rest = mine && mine.size > 0 ? ` AND NOT ${ids.among(table, mine, params)}` : '';
     const at = qt(catalog.schema, table);
-    const r = await client.query<Record<string, boolean | string | null>>(
-      `SELECT ${hit.map((h, i) => `${sql.yesNo(sql.some(h))} AS c${i}`).join(', ')} FROM ${at} WHERE (${hit.join(' OR ')})${rest}`,
-      params,
-    );
-    const columns = new Set<string>();
-    for (const [i, l] of look.entries()) {
-      if (r.rows[0]?.[`c${i}`] !== 'true') continue;
-      // A column of text holds numbers of persons only when it holds nothing but numbers.
-      if (l.digits) {
-        const words = await client.query(
-          `SELECT 1 FROM ${at} WHERE ${sql.notOnlyDigits(q(l.name))} LIMIT 1`,
-        );
-        if ((words.rowCount ?? 0) > 0) continue;
+    const hits = await withinTime(client, sql, end, statementTimeoutMs, async () => {
+      const r = await client.query<Record<string, string | null>>(
+        `SELECT ${look.map((l, i) => `${sql.yesNo(sql.some(l.sql))} AS c${i}`).join(', ')} FROM ${at} WHERE (${look.map((l) => l.sql).join(' OR ')})${rest}`,
+        params,
+      );
+      const hit: Guess = { table, numbers: [], values: [] };
+      for (const [i, l] of look.entries()) {
+        if (r.rows[0]?.[`c${i}`] !== 'true') continue;
+        // A column of text holds numbers of persons only when it holds nothing but numbers.
+        if (!l.strong && isText(l.c)) {
+          const words = await client.query(
+            `SELECT 1 FROM ${at} WHERE ${sql.notOnlyDigits(q(l.c.name))} LIMIT 1`,
+          );
+          if ((words.rowCount ?? 0) > 0) continue;
+        }
+        (l.strong ? hit.values : hit.numbers).push(l.c.name);
       }
-      columns.add(l.name);
-    }
-    if (columns.size > 0) found.push({ table, columns: [...columns] });
+      return hit;
+    });
+    if (hits === undefined) notSearched.push(table);
+    else if (hits.numbers.length + hits.values.length > 0) found.push(hits);
   }
-  return { found, values: [...new Set([...her.numbers, ...her.long])] };
+  return {
+    found,
+    notSearched,
+    match: (column, params) => `(${isNumbers(column, params)} OR ${isHers(column, params)})`,
+  };
 }

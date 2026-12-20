@@ -5,6 +5,8 @@
  */
 import type pg from 'pg';
 import type { Catalog, ColumnInfo, ForeignKeyInfo } from './catalog.js';
+import type { FarKey } from './links.js';
+import type { Hers } from './own-values.js';
 import type { Guard } from './settle.js';
 import { q, qList, qTuple } from './sql.js';
 
@@ -25,6 +27,11 @@ export interface Dialect {
   /** Is this text, letter by letter, one of the list in parameter `place`? */
   anyOf: (value: string, place: number) => string;
   differs: (a: string, b: string) => string;
+  same: (a: string, b: string) => string;
+  /** Without the signs people put between digits, in small letters. */
+  bareNumber: (value: string) => string;
+  /** Is one of her values in this text, read in small letters? Adds to `params`. */
+  matches: (value: string, hers: Hers, params: unknown[]) => string;
   /** Does this key lead anywhere? Shops on MySQL write 0 for "nobody", because they have no NULL there. */
   given: (column: string) => string;
   nobody: (column: string) => string;
@@ -52,6 +59,15 @@ export interface Dialect {
 }
 
 export interface OtherServer {
+  introspect: (client: pg.Client, schema: string) => Promise<Catalog>;
+  farKeys: (client: pg.Client) => Promise<FarKey[]>;
+  /** The queries of `work` with `limit` ms each, then `usual` again. Undefined: the time was over. */
+  withinTime: <T>(
+    client: pg.Client,
+    limit: number,
+    usual: number,
+    work: () => Promise<T>,
+  ) => Promise<T | undefined>;
   identities: (client: pg.Client, catalog: Catalog) => Promise<ReadonlyMap<string, Identity>>;
   /** CHECK constraints and unique indexes a new value has to pass. */
   guards: (client: pg.Client, schema: string) => Promise<Guard[]>;
@@ -71,6 +87,9 @@ const postgres: Dialect = {
   onlyDigits: (v) => `${v} ~ '^[0-9]+$'`,
   anyOf: (v, place) => `${v} = ANY ($${place}::text[])`,
   differs: (a, b) => `${a} IS DISTINCT FROM ${b}`,
+  same: (a, b) => `${a} = ${b}`,
+  bareNumber: (v) => `lower(regexp_replace(${v}, '[ .()/-]', '', 'g'))`,
+  matches: (v, { pattern }, params) => `lower(${v}) ~ $${params.push(pattern)}::text`,
   given: (column) => `${column} IS NOT NULL`,
   nobody: (column) => `${column} IS NULL`,
   someone: (text) => `${text} <> ''`,

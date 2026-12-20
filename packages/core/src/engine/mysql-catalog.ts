@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import type { Catalog, ForeignKeyInfo, TableInfo } from './catalog.js';
 import type { Dialect, Identity } from './dialect.js';
-import { mysqlFragments } from './mysql-sql.js';
+import { matchesMaria, mysqlFragments } from './mysql-sql.js';
+import { farKey, type FarKey } from './links.js';
 import type { Relation, Surroundings } from './scope.js';
 import type { Guard } from './settle.js';
 import { q } from './sql.js';
@@ -175,14 +176,22 @@ async function readIdentities(
   client: pg.Client,
   catalog: Catalog,
 ): Promise<ReadonlyMap<string, Identity>> {
-  const r = await client.query<{ t: string; i: string; c: string | null; part: string | null }>(
-    `SELECT TABLE_NAME AS t, INDEX_NAME AS i, COLUMN_NAME AS c, SUB_PART AS part
-       FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = $1 AND NON_UNIQUE = 0
-      ORDER BY TABLE_NAME, INDEX_NAME = 'PRIMARY' DESC, INDEX_NAME, SEQ_IN_INDEX`,
-    [catalog.schema],
+  const schemas = new Set([
+    catalog.schema,
+    ...[...(catalog.far?.values() ?? [])].map((f) => f.schema),
+  ]);
+  const r = await client.query<
+    Record<'s' | 't' | 'i', string> & Record<'c' | 'part', string | null>
+  >(
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t, INDEX_NAME AS i, COLUMN_NAME AS c, SUB_PART AS part
+       FROM information_schema.STATISTICS WHERE TABLE_SCHEMA IN $1 AND NON_UNIQUE = 0
+      ORDER BY TABLE_SCHEMA, TABLE_NAME, INDEX_NAME = 'PRIMARY' DESC, INDEX_NAME, SEQ_IN_INDEX`,
+    [[...schemas]],
   );
   const out = new Map<string, Identity>();
   for (const [name, table] of catalog.tables) {
+    const place = catalog.far?.get(name) ?? { schema: catalog.schema, name };
+    const here = r.rows.filter((x) => x.s === place.schema && x.t === place.name);
     const typeOf = (c: string): string => {
       const type = table.columns.find((x) => x.name === c)?.udtName ?? '';
       if (/^(?:int[248]|numeric|bool)$/.test(type)) return 'digits';
@@ -190,10 +199,10 @@ async function readIdentities(
       // The text of these is not the value itself.
       return /^(?:float[48]|bit|json)$|geo|point|polygon|line/.test(type) ? 'unsafe' : 'text';
     };
-    const indexes = [...new Set(r.rows.filter((x) => x.t === name).map((x) => x.i))];
+    const indexes = [...new Set(here.map((x) => x.i))];
     const usable = indexes.find((i) =>
-      r.rows
-        .filter((x) => x.t === name && x.i === i)
+      here
+        .filter((x) => x.i === i)
         .every(
           ({ c, part }) =>
             c !== null &&
@@ -202,9 +211,7 @@ async function readIdentities(
             table.columns.find((x) => x.name === c)?.nullable === false,
         ),
     );
-    const columns = r.rows.flatMap((x) =>
-      x.t === name && x.i === usable && x.c !== null ? [x.c] : [],
-    );
+    const columns = here.flatMap((x) => (x.i === usable && x.c !== null ? [x.c] : []));
     out.set(
       name,
       usable === undefined
@@ -240,10 +247,61 @@ async function readGuards(client: pg.Client, schema: string): Promise<Guard[]> {
   ];
 }
 
+/** Keys from one database into another that this login sees. */
+const readFarKeys = async (client: pg.Client): Promise<FarKey[]> =>
+  (await readKeys(client, ofUsers))
+    .filter((k) => k.s !== k.rs)
+    .map(({ name, s, t, rs, rt, columns, refColumns }) => ({
+      ...{ n: name, s, t, rs, rt },
+      ...{ c: JSON.stringify(columns), rc: JSON.stringify(refColumns) },
+    }));
+
+/** A warning of MariaDB: the pattern reached a limit, and the answer "no" means nothing. */
+export const REGEX_LIMIT = 1139;
+/** The statement took too long (both servers), or the pattern did. */
+const TOO_LONG = new Set([REGEX_LIMIT, 1969, 3024, 3698, 3699]);
+
+/** The transaction goes on after such an error: only the statement ends. Both servers were asked. */
+async function withinTime<T>(
+  client: pg.Client,
+  limit: number,
+  usual: number,
+  work: () => Promise<T>,
+): Promise<T | undefined> {
+  const session = client as unknown as { mayEnd: ReadonlySet<number> };
+  const maria = await isMaria(client);
+  const set = (ms: number): Promise<unknown> =>
+    client.query(
+      maria
+        ? `SET SESSION max_statement_time = ${ms / 1000}`
+        : `SET SESSION max_execution_time = ${ms}`,
+    );
+  await set(Math.max(1, Math.floor(limit)));
+  session.mayEnd = TOO_LONG;
+  try {
+    return await work();
+  } catch (error) {
+    if (TOO_LONG.has((error as { errno?: number }).errno ?? 0)) return undefined;
+    throw error;
+  } finally {
+    session.mayEnd = new Set();
+    await set(usual).catch(() => undefined);
+  }
+}
+
 export const mysql: Dialect = {
   ...mysqlFragments,
-  other: { ...mysqlFragments.other, identities: readIdentities, guards: readGuards },
+  other: {
+    ...mysqlFragments.other,
+    identities: readIdentities,
+    guards: readGuards,
+    introspect: (client, schema) => introspectMysql(client, schema),
+    farKeys: readFarKeys,
+    withinTime,
+  },
 };
+
+export const mariadb: Dialect = { ...mysql, matches: matchesMaria };
 
 /** Tables, columns, primary keys and foreign keys of one database. Never reads table data. */
 export async function introspectMysql(client: pg.Client, schema: string): Promise<Catalog> {
@@ -268,13 +326,34 @@ export async function introspectMysql(client: pg.Client, schema: string): Promis
     [schema],
   );
   for (const { t, c } of primary.rows) tables.get(t)?.primaryKey.push(c);
-  const foreignKeys = (await readKeys(client, only(schema)))
+  const keys = await readKeys(client, only(schema));
+  const sql = (await isMaria(client)) ? mariadb : mysql;
+  const outside = keys
+    .filter((k) => k.rs !== schema && tables.has(k.t))
+    .map(({ t, columns }) => ({ table: t, columns }));
+  const foreignKeys = keys
     .filter((k) => k.rs === schema && tables.has(k.t) && tables.has(k.rt))
     .map(({ name, t, columns, rt, refColumns, onDelete, onUpdate }): ForeignKeyInfo => ({
       ...{ name, table: t, columns, refTable: rt, refColumns, onDelete, onUpdate },
       source: 'database',
     }));
-  return { schema, tables, foreignKeys, sql: mysql };
+  return { schema, tables, foreignKeys, sql, ...(outside.length > 0 ? { outside } : {}) };
+}
+
+/**
+ * The same for this schema before and after: nobody changed a table meanwhile. `CREATE_TIME` also
+ * changes when a table was dropped and made again under its name.
+ */
+export async function schemaMarkMysql(client: pg.Client, schema: string): Promise<string> {
+  const parts: unknown[] = [];
+  for (const text of [
+    "/* schema mark */ SELECT TABLE_NAME AS t, CREATE_TIME AS at FROM information_schema.TABLES WHERE TABLE_SCHEMA = $1 AND TABLE_TYPE <> 'VIEW' ORDER BY TABLE_NAME",
+    'SELECT TABLE_NAME AS t, COLUMN_NAME AS c, COLUMN_TYPE AS y, IS_NULLABLE AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = $1 ORDER BY TABLE_NAME, ORDINAL_POSITION',
+    'SELECT TABLE_NAME AS t, CONSTRAINT_NAME AS k, REFERENCED_TABLE_NAME AS r, DELETE_RULE AS d FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = $1 ORDER BY TABLE_NAME, CONSTRAINT_NAME',
+    'SELECT EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS g, CREATED AS at, ACTION_TIMING AS w, EVENT_MANIPULATION AS e FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = $1 ORDER BY TRIGGER_NAME',
+  ])
+    parts.push((await client.query(text, [schema])).rows);
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 
 /** Functions that only calculate. A trigger with any other call may write somewhere. */
@@ -317,9 +396,12 @@ export async function readSurroundingsMysql(
   client: pg.Client,
   schema: string,
 ): Promise<Surroundings> {
-  const key = (s: string, t: string): string => (s === schema ? t : `${s}.${t}`);
+  const all = await readColumns(client, ofUsers);
+  const here = new Set(all.filter((r) => r.s === schema).map((r) => r.t));
+  const key = (s: string, t: string): string =>
+    s === schema ? t : farKey(s, t, (k) => here.has(k));
   const relations = new Map<string, Relation>();
-  for (const r of await readColumns(client, ofUsers)) {
+  for (const r of all) {
     const old = relations.get(key(r.s, r.t));
     const field = { name: r.c, type: typeName({ ...r, json: false }) };
     relations.set(key(r.s, r.t), {
@@ -327,6 +409,7 @@ export async function readSurroundingsMysql(
       readable: (old?.readable ?? true) && r.rights.includes('select'),
       columns: [...(old?.columns ?? []), r.c],
       fields: [...(old?.fields ?? []), field],
+      required: [...(old?.required ?? []), ...(r.nullable === 'NO' ? [r.c] : [])],
     });
   }
   const triggers = await client.query<Record<'s' | 't' | 'n' | 'e' | 'w' | 'b', string>>(
