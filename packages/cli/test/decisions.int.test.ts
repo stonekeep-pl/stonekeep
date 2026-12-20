@@ -31,7 +31,7 @@ beforeEach(async () => {
      CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), obsluguje_id int REFERENCES klienci (id));
      CREATE TABLE faktury (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), numer text);
      CREATE TABLE koszyk (id int PRIMARY KEY, klient_id int, produkt text);
-     CREATE SCHEMA crm; CREATE TABLE crm.osoby (id int, pesel text);
+     CREATE SCHEMA crm; CREATE TABLE crm.osoby (id int, pesel text); INSERT INTO crm.osoby VALUES (7, '0');
      INSERT INTO klienci VALUES (1, 'a@example.test'), (2, 'b@example.test');
      INSERT INTO zamowienia VALUES (10, 1, NULL), (20, 2, 1);
      INSERT INTO faktury VALUES (100, 1, 'FV/1'); INSERT INTO koszyk VALUES (7, 1, 'x'), (8, 2, 'y');`,

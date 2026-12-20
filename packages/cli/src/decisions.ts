@@ -94,7 +94,9 @@ const unseen = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
       u.reason === 'not_searched' &&
       u.why !== undefined &&
       u.why !== 'time' &&
-      u.why !== 'too_many',
+      u.why !== 'too_many' &&
+      // The program should have looked there. Nobody may be offered to end the search of such a column.
+      u.why !== 'unknown',
   );
 /** Tables the config does not know column by column are settled as a whole. */
 const wholeTable = (u: UncoveredTable): boolean => u.why === 'no_rights' || u.why === 'foreign';

@@ -35,6 +35,7 @@ export async function searchElsewhere(
   const end = Date.now() + searchTimeoutMs;
   const searched: Elsewhere['searched'] = new Map();
   const found = new Map<string, UncoveredTable>();
+  const vacant = new Set<string>();
   const places = [
     ...[...around.relations].flatMap(([table, rel]) =>
       rel.schema === catalog.schema || rel.partition
@@ -50,7 +51,6 @@ export async function searchElsewhere(
   ].sort((a, b) => (a.table < b.table ? -1 : 1));
   for (const { table, rel, kind, readable } of places) {
     if (settledUnrelated(config, table, rel.fields)) continue;
-    const open = listed.some((u) => u.table === table);
     // A key to a row of the plan is looked after where links are counted, and the database keeps it right.
     const columns = rel.fields
       .filter(
@@ -63,7 +63,7 @@ export async function searchElsewhere(
     const files = rel.fields.filter((f) => isFile(f.type)).map((f) => f.name);
     const name = (why: NonNullable<UncoveredTable['why']>, these: string[]): void => {
       // The settings of an extension are its own business, unless something of hers is found there.
-      if (!open && !rel.extension && these.length > 0)
+      if (!rel.extension && these.length > 0)
         found.set(table, { table, reason: 'not_searched', columns: these, why });
     };
     if (!readable) {
@@ -74,6 +74,17 @@ export async function searchElsewhere(
     if (kind === 'foreign table') {
       name('foreign', [...columns, ...files]);
       continue;
+    }
+    // Called like a table about people, and without a row: there is nothing to look at and nothing to ask.
+    if (listed.some((u) => u.table === table)) {
+      const empty = await withinTime(client, end, statementTimeoutMs, (reader) =>
+        reader.query(`SELECT 1 FROM ${qt(rel.schema, rel.name)} LIMIT 1`),
+      );
+      if (empty?.rowCount === 0) {
+        vacant.add(table);
+        searched.set(table, new Set(rel.fields.map((f) => f.name)));
+        continue;
+      }
     }
     name('type', files);
     if (columns.length === 0) continue;
@@ -93,7 +104,7 @@ export async function searchElsewhere(
       ),
     );
     if (r === undefined) {
-      if (!open) found.set(table, { table, reason: 'not_searched', why: 'time' });
+      found.set(table, { table, reason: 'not_searched', why: 'time' });
       continue;
     }
     searched.set(table, new Set(columns));
@@ -112,5 +123,6 @@ export async function searchElsewhere(
     });
   }
   // What was found says more than a name.
-  return { open: [...listed.filter((u) => !found.has(u.table)), ...found.values()], searched };
+  const names = listed.filter((u) => !found.has(u.table) && !vacant.has(u.table));
+  return { open: [...names, ...found.values()], searched };
 }

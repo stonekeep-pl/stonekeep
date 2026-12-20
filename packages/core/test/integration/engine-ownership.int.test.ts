@@ -452,7 +452,7 @@ describe('places nobody connected with the person', () => {
     CREATE TABLE wiadomosci (id int PRIMARY KEY, user_id int, tresc text);
     CREATE TABLE zdjecia (id int PRIMARY KEY, owner_type text, owner_id int, plik text);
     CREATE TABLE waluty (id int PRIMARY KEY, kod text);
-    CREATE SCHEMA crm; CREATE TABLE crm.users (id int PRIMARY KEY, pesel text); CREATE TABLE crm.stawki (id int, stawka numeric);
+    CREATE SCHEMA crm; CREATE TABLE crm.users (id int PRIMARY KEY, pesel text); INSERT INTO crm.users VALUES (7, '0'); CREATE TABLE crm.stawki (id int, stawka numeric);
     INSERT INTO wiadomosci VALUES (7, 1, 'x'), (8, 2, 'y'); INSERT INTO zdjecia VALUES (1, 'User', 1, 'x');`;
 
   it('are named, also in another schema, and keep the request open (A07, A08)', async () => {

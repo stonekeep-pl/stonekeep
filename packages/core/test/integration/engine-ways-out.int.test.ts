@@ -58,6 +58,15 @@ const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, imie text); INSERT INTO 
   INSERT INTO zamowienia VALUES (1, 1, NULL, 'x'), (2, 2, 1, 'y');
   CREATE TABLE notatki (id int PRIMARY KEY, tresc text); CREATE TABLE dziennik (n int);`;
 
+/** The server connects to itself. In a container it has another port than the one mapped outside. */
+const fromInside = async (): Promise<string> => {
+  const [here] = await sql<{ p: number }>(url, 'SELECT inet_server_port() AS p');
+  const inside = new URL(url);
+  inside.hostname = '127.0.0.1';
+  inside.port = String(here?.p ?? inside.port);
+  return inside.href;
+};
+
 describe('the ways, with dblink itself', () => {
   const trigger = (body: string): string =>
     `CREATE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN ${body}; RETURN OLD; END$$;
@@ -95,7 +104,7 @@ describe('the ways, with dblink itself', () => {
     await sql(
       url,
       `CREATE EXTENSION dblink; CREATE FUNCTION sprzataj(a int, b int) RETURNS int LANGUAGE plpgsql IMMUTABLE AS
-         $$BEGIN PERFORM public.dblink_exec('${url}', 'DELETE FROM notatki'); RETURN a; END$$;`,
+         $$BEGIN PERFORM public.dblink_exec('${await fromInside()}', 'DELETE FROM notatki'); RETURN a; END$$;`,
     );
     await sql(url, ddl);
     // Written after the structure: making a column or an index runs the function as well.
@@ -217,29 +226,46 @@ describe('what runs by itself is replaced while the run is on', () => {
     'CREATE OR REPLACE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN INSERT INTO dziennik VALUES (1); RETURN OLD; END$$';
 
   it('the last look is right before the first change', async () => {
-    await sql(url, `${SHOP} ${TRIGGER}`);
-    let marks = 0;
     const order: string[] = [];
-    Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
-      const query = args[0] as string | { text: string };
-      const text = typeof query === 'string' ? query : query.text;
-      if (text.includes('schema mark')) {
-        order.push('mark');
-        if (++marks === 3) {
-          if (harness.backend === 'pglite') await plain.call(this, REPLACED);
-          else {
-            const other = new pg.Client({ connectionString: url });
-            await other.connect();
-            await plain.call(other, REPLACED);
-            await other.end();
+    /** Replaces the function before this look, counted over the whole run. */
+    const watch = (at?: number): void => {
+      order.length = 0;
+      let marks = 0;
+      Reflect.set(
+        pg.Client.prototype,
+        'query',
+        async function (this: pg.Client, ...args: unknown[]) {
+          const query = args[0] as string | { text: string };
+          const text = typeof query === 'string' ? query : query.text;
+          const look = text.includes('schema mark');
+          order.push(look ? 'mark' : /^(?:UPDATE|DELETE)/.test(text) ? 'change' : 'other');
+          if (look && ++marks === at) {
+            if (harness.backend === 'pglite') await plain.call(this, REPLACED);
+            else {
+              const other = new pg.Client({ connectionString: url });
+              await other.connect();
+              await plain.call(other, REPLACED);
+              await other.end();
+            }
           }
-        }
-      } else if (/^(?:UPDATE|DELETE)/.test(text)) order.push('change');
-      return plain.apply(this, args);
-    });
+          return plain.apply(this, args);
+        },
+      );
+    };
+    await sql(url, `${SHOP} ${TRIGGER}`);
+    watch();
+    await go();
+    const first = order.indexOf('change');
+    // Nothing is asked between the look and the change, so nothing can slip in unseen.
+    expect(order[first - 1]).toBe('mark');
+    const last = order.slice(0, first).filter((x) => x === 'mark').length;
+
+    Reflect.set(pg.Client.prototype, 'query', plain);
+    url = await harness.newDatabase();
+    await sql(url, `${SHOP} ${TRIGGER}`);
+    watch(last);
     await expect(go()).rejects.toMatchObject({ reason: 'schema_changed' });
     Reflect.set(pg.Client.prototype, 'query', plain);
-    expect(order.slice(0, 3)).toEqual(['mark', 'mark', 'mark']);
     expect(order).not.toContain('change');
     expect(await sql(url, 'SELECT id FROM zamowienia')).toHaveLength(2);
   });

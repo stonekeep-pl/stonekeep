@@ -107,6 +107,9 @@
   row holding only `1` in a column with texts no longer counts as hers either.
 - **The code of a plan goes by names.** A plan approved on one server holds after a dump and a restore; another major
   version of PostgreSQL may give another code, and the refusal says so.
+- **A table the search did not reach in time is named for that**, before any other reason, and nothing else is asked
+  about it. No ready line is offered any more that would end the search of a column the program can read. An empty
+  table of another schema, such as the template of `pg_partman`, holds nothing open.
 - **The controller decides, the IOD advises.** Examples and hints about deletion and retention say so.
 - **One question about one table**, with the true number of rows for each column. A yes to a column of JSON no longer
   ends in a database error.

@@ -283,7 +283,10 @@ function filesOf(
   if (planned || personKeys(catalog, config.subject.table, table).length > 0) return [];
   const settled = new Set(config.tables[table]?.notSearched.map((n) => n.column));
   return (catalog.tables.get(table)?.columns ?? [])
-    .filter((c) => /^(?:bytea|tsvector)$/.test(c.udtName) && !c.generated && !settled.has(c.name))
+    .filter(
+      (c) =>
+        (isFile(c.udtName) || c.udtName === 'tsvector') && !c.generated && !settled.has(c.name),
+    )
     .map((c) => c.name);
 }
 
