@@ -75,6 +75,8 @@ export interface EngineOptions {
   /** Extra HTTP client named in the configuration. */
   httpClient?: string | undefined;
   targets: ReadonlyMap<string, Target>;
+  /** `false`: every pass starts from nothing. For the test that both ways find the same. */
+  reuse?: boolean | undefined;
   /** Called often; throws when the time is up. */
   tick(): void;
 }
@@ -115,8 +117,27 @@ export interface Frame {
 
 type CallExpr = Extract<Expr, { k: 'call' }>;
 
+/** What a function of the project gave for certain arguments. */
+interface Known {
+  fn: string;
+  ret: Val;
+  out: (Val | undefined)[] | undefined;
+  /** State of the shared values when it was followed, and the shared values it read. */
+  at: number;
+  reads: ReadonlySet<string>;
+  /** Last pass in which this was found to be still true. */
+  pass: number;
+  /** Depth of the call, when something inside was too deep to follow. */
+  cut: number | undefined;
+  /** It got a function made elsewhere, which may hold other values in the next pass. */
+  closures: boolean;
+}
+
 const MAX_DEPTH = 14;
-const MAX_PASSES = 4;
+const MAX_PASSES = 8;
+/** A result that read more places of shared state than this counts as reading all of it. */
+const MAX_READS = 400;
+const ALL = '*';
 /** Different arguments a function is followed with in one pass. */
 const MAX_CONTEXTS = 48;
 const CLEAN_PROPS = new Set(['length', 'size', 'constructor', 'prototype']);
@@ -179,19 +200,29 @@ export class Engine {
   /** Addresses of curl handles, filled as they are set. */
   private readonly handles = new Map<string, TargetName[]>();
   /** Columns of tables defined in code (Drizzle, Sequelize). */
-  readonly tables = new Map<string, ReadonlySet<string>>();
+  private readonly tables = new Map<string, readonly string[]>();
   /** Callbacks of WordPress hooks by name, for `do_action`. */
-  readonly hooks = new Map<string, Val>();
+  private readonly hooks = new Map<string, Val>();
   private readonly findings = new Map<string, RawFinding>();
   private readonly contexts = new Map<string, number>();
   private readonly deferred = new Map<string, { raw: RawFinding; handle: string }>();
   private readonly gaps = new Map<string, { code: string; pos: Pos }>();
   /** Not reported: a fix must not change what goes there. */
   private readonly escapes = new Map<string, Escape>();
+  /** Module variables and exports as the top level of their file leaves them. */
   private readonly globals = new Map<string, Val>();
+  /** What functions wrote into them: `let last = null` runs again in each pass and must not lose it. */
+  private readonly written = new Map<string, Val>();
   private readonly fields = new Map<string, Map<string, Val>>();
   private readonly modules = new Map<string, Frame>();
-  private readonly memo = new Map<string, { ret: Val; out: (Val | undefined)[] | undefined }>();
+  private readonly memo = new Map<string, Known>();
+  /** Shared values (class fields, module variables, hooks) and the version they last changed in. */
+  private readonly changed = new Map<string, number>();
+  private reads: Set<string> | undefined;
+  private cuts = 0;
+  /** Module variables set by the module that runs now, with their value before. */
+  private setNow: Map<string, Val | undefined> | undefined;
+  private readonly baseLists = new Map<string, Cls[]>();
   private readonly active = new Set<string>();
   private readonly invoked = new Set<string>();
   /** Functions made inside others, with the frame they were last made in. */
@@ -203,6 +234,7 @@ export class Engine {
   /** Functions entered from the top in this pass. */
   private readonly followed = new Set<string>();
   private isDone = false;
+  private isSettled = false;
   private entry = '';
 
   constructor(readonly options: EngineOptions) {
@@ -214,7 +246,7 @@ export class Engine {
     for (this.pass = 0; this.pass < MAX_PASSES; this.pass++) {
       const before = this.version;
       this.followed.clear();
-      this.memo.clear();
+      if (this.options.reuse === false) this.memo.clear();
       this.contexts.clear();
       for (const id of this.program.modules)
         this.shielded(this.program.fns.get(id)?.file, () => this.runModule(id));
@@ -223,7 +255,8 @@ export class Engine {
       for (const fn of this.program.fns.values()) this.shielded(fn.file, () => this.runEntry(fn));
       for (const [id, env] of [...this.closures])
         this.shielded(env.fn.file, () => this.runClosure(id, env));
-      if (this.version === before) break;
+      this.isSettled = this.version === before;
+      if (this.isSettled) break;
     }
     this.isDone = true;
     return this.result();
@@ -260,22 +293,84 @@ export class Engine {
     }
   }
 
+  // ---------------------------------------------------------------- shared state
+
+  private touch(key: string): void {
+    this.reads?.add(key);
+  }
+
+  private bump(key: string): void {
+    this.changed.set(key, ++this.version);
+  }
+
+  /** Nothing that the result was made from has changed since. */
+  private fresh(k: Known): boolean {
+    if (k.pass === this.pass) return true;
+    // a function made elsewhere may hold other values now
+    if (k.closures || !this.isTrue(k)) return false;
+    k.pass = this.pass;
+    return true;
+  }
+
+  private isTrue(k: Known): boolean {
+    if (k.reads.has(ALL)) return this.version === k.at;
+    for (const key of k.reads) if ((this.changed.get(key) ?? 0) > k.at) return false;
+    return true;
+  }
+
+  private alsoRead(reads: ReadonlySet<string>): void {
+    const mine = this.reads;
+    if (!mine || mine.has(ALL)) return;
+    if (mine.size + reads.size > MAX_READS * 2) mine.add(ALL);
+    else for (const key of reads) mine.add(key);
+  }
+
+  private table(name: string): readonly string[] {
+    this.touch(`t ${name}`);
+    return this.tables.get(name) ?? [];
+  }
+
+  addTable(name: string, columns: readonly string[]): void {
+    if (this.tables.get(name)?.join() === columns.join()) return;
+    this.tables.set(name, columns);
+    this.bump(`t ${name}`);
+  }
+
+  hook(name: string): Val | undefined {
+    this.touch(`h ${name}`);
+    return this.hooks.get(name);
+  }
+
+  addHook(name: string, callback: Val): void {
+    const old = this.hooks.get(name);
+    const next = merge(old, callback);
+    if (old && signature(old) === signature(next)) return;
+    this.hooks.set(name, next);
+    this.bump(`h ${name}`);
+  }
+
   gap(code: string, pos: Pos): void {
     this.gaps.set(`${code}|${pos.file}|${pos.start}`, { code, pos });
   }
 
   /**
    * What was still to do when the time ran out. In the first pass: functions nobody came to. Later
-   * every function was followed once, and these were to be followed again, because values kept in class
-   * fields or module variables had changed.
+   * every function was followed once, and these read class fields or module variables that have
+   * changed since.
    */
   unfinished(): { isFirst: boolean; fns: Fn[] } {
-    const fns = this.isDone
-      ? []
-      : [...this.program.fns.values()].filter(
+    if (this.isDone && this.isSettled) return { isFirst: false, fns: [] };
+    const all = [...this.program.fns.values()];
+    if (!this.isDone && this.pass === 0)
+      return {
+        isFirst: true,
+        fns: all.filter(
           (fn) => (fn.module === true || this.isEntry(fn)) && !this.followed.has(fn.id),
-        );
-    return { isFirst: this.pass === 0, fns };
+        ),
+      };
+    const stale = new Set<string>();
+    for (const k of this.memo.values()) if (!this.isTrue(k)) stale.add(k.fn);
+    return { isFirst: false, fns: all.filter((fn) => stale.has(fn.id)) };
   }
 
   private isEntry(fn: Fn): boolean {
@@ -302,7 +397,18 @@ export class Engine {
     this.entry = id;
     const frame = newFrame(fn, undefined, EMPTY, 0);
     this.modules.set(fn.file, frame);
-    this.exec(fn.body, frame);
+    const before = new Map<string, Val | undefined>();
+    this.setNow = before;
+    try {
+      this.exec(fn.body, frame);
+    } finally {
+      this.setNow = undefined;
+    }
+    // `let x = a; x = b`: only the value at the end counts as a change
+    for (const [sym, old] of before) {
+      const now = this.globals.get(sym) ?? EMPTY;
+      if (!old || signature(old) !== signature(now)) this.bump(`g ${sym}`);
+    }
     this.followed.add(id);
   }
 
@@ -524,7 +630,7 @@ export class Engine {
   /** Fields a record is known to have. */
   private namesOf(s: SrcObj): readonly string[] {
     if (s.mapEntity !== undefined) return this.options.fieldsOf(s.mapEntity);
-    return s.fields ?? KNOWN_ENTITY_FIELDS[s.entity] ?? [...(this.tables.get(s.entity) ?? [])];
+    return s.fields ?? KNOWN_ENTITY_FIELDS[s.entity] ?? this.table(s.entity);
   }
 
   /** Is this name given by the record, whatever the object had under it before? */
@@ -703,11 +809,17 @@ export class Engine {
 
   // ---------------------------------------------------------------- classes
 
-  private bases(id: string, seen = new Set<string>()): Cls[] {
+  private bases(id: string): Cls[] {
+    let list = this.baseLists.get(id);
+    if (!list) this.baseLists.set(id, (list = this.basesOf(id, new Set())));
+    return list;
+  }
+
+  private basesOf(id: string, seen: Set<string>): Cls[] {
     const cls = this.program.classes.get(id);
     if (!cls || seen.has(id)) return [];
     seen.add(id);
-    return [cls, ...cls.bases.flatMap((b) => this.bases(b, seen))];
+    return [cls, ...cls.bases.flatMap((b) => this.basesOf(b, seen))];
   }
 
   private accessor(id: string, kind: 'getters' | 'setters', name: string): string | undefined {
@@ -721,6 +833,7 @@ export class Engine {
   private getField(id: string, name: string): Val | undefined {
     let out: Val | undefined;
     for (const c of this.bases(id)) {
+      this.touch(`f ${c.id} ${name}`);
       const v = this.fields.get(c.id)?.get(name);
       if (v) out = merge(out, v);
     }
@@ -728,9 +841,12 @@ export class Engine {
   }
 
   private readonly fieldsOf = (id: string): Val[] =>
-    this.bases(id).flatMap((c) =>
-      [...(this.fields.get(c.id) ?? [])].filter(([k]) => !k.startsWith('::')).map(([, v]) => v),
-    );
+    this.bases(id).flatMap((c) => {
+      this.touch(`F ${c.id}`);
+      return [...(this.fields.get(c.id) ?? [])]
+        .filter(([k]) => !k.startsWith('::'))
+        .map(([, v]) => v);
+    });
 
   private setField(id: string, name: string, value: Val): void {
     let store = this.fields.get(id);
@@ -739,8 +855,8 @@ export class Engine {
     const next = old ? merge(old, value) : value;
     if (old && signature(old) === signature(next)) return;
     store.set(name, next);
-    // calls already followed are entered again in the next pass
-    this.version++;
+    this.bump(`f ${id} ${name}`);
+    this.bump(`F ${id}`);
   }
 
   methods(v: Val, name: string): FnRef[] {
@@ -771,10 +887,15 @@ export class Engine {
   private getVar(sym: string, frame: Frame): Val {
     for (let f: Frame | undefined = frame; f; f = f.parent) {
       const v = f.env.get(sym);
+      if (f.fn.module === true) {
+        this.touch(`g ${sym}`);
+        const later = this.written.get(sym);
+        if (v ?? later) return merge(v, later);
+      }
       if (v) return v;
       if (f.fn.locals.has(sym)) break;
     }
-    return this.globals.get(sym) ?? EMPTY;
+    return this.shared(sym) ?? EMPTY;
   }
 
   private setVar(sym: string, v: Val, frame: Frame): void {
@@ -788,13 +909,23 @@ export class Engine {
     this.setGlobal(sym, v, false);
   }
 
+  private shared(sym: string): Val | undefined {
+    this.touch(`g ${sym}`);
+    const own = this.globals.get(sym);
+    const later = this.written.get(sym);
+    return own && later ? merge(own, later) : (own ?? later);
+  }
+
+  /** `strong`: set at the top level of the file, so it replaces what was there. */
   setGlobal(sym: string, v: Val, strong: boolean): void {
-    const old = this.globals.get(sym);
+    const store = strong ? this.globals : this.written;
+    const old = store.get(sym);
     const next = strong || !old ? v : merge(old, v);
     if (old && signature(old) === signature(next)) return;
-    this.globals.set(sym, next);
-    // calls already followed are entered again in the next pass
-    this.version++;
+    store.set(sym, next);
+    if (strong && this.setNow) {
+      if (!this.setNow.has(sym)) this.setNow.set(sym, old);
+    } else this.bump(`g ${sym}`);
   }
 
   assignTo(target: Expr, v: Val, frame: Frame): void {
@@ -1075,7 +1206,7 @@ export class Engine {
         return EMPTY;
       }
       case 'ns': {
-        const all = this.globals.get(`exports:${e.file}`) ?? EMPTY;
+        const all = this.shared(`exports:${e.file}`) ?? EMPTY;
         if (e.name === undefined) return all;
         // `import x from './commonjs'` is the whole of `module.exports`
         if (e.name === 'default' && all.props?.has('default') !== true) return all;
@@ -1179,7 +1310,7 @@ export class Engine {
         src: [{ kind: 'formdata', entity: 'request', origin: 'request', basis: 'known_api', pos }],
       };
     if (name === '$_ENV') return { lib: [{ pkg: 'js', path: ['process', 'env'] }] };
-    const stored = this.globals.get(`php:${name}`);
+    const stored = this.shared(`php:${name}`);
     if (stored) return named(stored, name);
     const known: Val = { lib: [{ pkg: 'php', path: [name] }] };
     return named(known, name);
@@ -1484,7 +1615,9 @@ export class Engine {
     this.options.tick();
     if (caller && caller.fn.id !== fn.id) this.invoked.add(fn.id);
     const depth = (caller?.depth ?? 0) + 1;
-    const env = ref.env as Frame | undefined;
+    // the top level of a file is run anew in each pass; a stored function belongs to the last run
+    const made = ref.env as Frame | undefined;
+    const env = made?.fn.module === true ? (this.modules.get(made.fn.file) ?? made) : made;
     const me = fn.arrow === true ? EMPTY : (ref.self ?? self);
     const bound = fn.params.map((p, i): Val => {
       if (p.rest === true) return compact({ elem: mergeAll(args.slice(i)) });
@@ -1496,12 +1629,14 @@ export class Engine {
     const key = `${fn.id}|${bound.map((b) => signature(b)).join('#')}|${signature(me)}`;
     const isClosure = env !== undefined && env.fn.module !== true;
     const known = isClosure ? undefined : this.memo.get(key);
-    if (known) {
+    if (known && (known.cut === undefined || depth >= known.cut) && this.fresh(known)) {
+      this.alsoRead(known.reads);
       this.giveBack(fn, known.out, exprs, caller);
       return this.returned(known.ret, pos, caller, fn);
     }
     if (this.active.has(key)) return EMPTY;
     if (depth > MAX_DEPTH) {
+      this.cuts++;
       if (bound.some((b) => hasData(b)) || caught(env) || this.holdsData(me))
         this.gap('depth_limit', pos);
       return EMPTY;
@@ -1516,6 +1651,11 @@ export class Engine {
     this.active.add(key);
     const module = this.modules.get(fn.file);
     const frame = newFrame(fn, env ?? module, me, depth);
+    const outer = this.reads;
+    const reads = new Set<string>();
+    this.reads = reads;
+    const at = this.version;
+    const cuts = this.cuts;
     try {
       fn.params.forEach((p, i) => {
         // a callback is called by code that is not here: the place is the parameter, not an argument
@@ -1533,6 +1673,8 @@ export class Engine {
       this.exec(fn.body, frame);
     } finally {
       this.active.delete(key);
+      this.reads = outer;
+      this.alsoRead(reads);
     }
     const out = fn.params.map((p) =>
       p.pattern.k === 'bind' &&
@@ -1542,9 +1684,15 @@ export class Engine {
         : undefined,
     );
     const ret = mergeAll(frame.rets);
-    const result = {
+    const result: Known = {
+      fn: fn.id,
       ret: fn.returns && isEmpty(ret) ? this.fromHint(fn.returns, fn.pos) : ret,
       out: out.some((o) => o !== undefined) ? out : undefined,
+      at,
+      reads: reads.size > MAX_READS ? new Set([ALL]) : reads,
+      pass: this.pass,
+      cut: this.cuts > cuts ? depth : undefined,
+      closures: bound.some((b) => holdsClosure(b)),
     };
     if (!isClosure) this.memo.set(key, result);
     this.giveBack(fn, result.out, exprs, caller);
@@ -1647,6 +1795,19 @@ function markGiven(v: Val, fn: string): Val {
     src: v.src?.map((s) => ({ ...s, given: fn })),
     t: v.t?.map((t) => ({ ...t, given: fn })),
   });
+}
+
+function holdsClosure(v: Val, depth = 0): boolean {
+  if (
+    v.fns?.some((f) => {
+      const env = f.env as Frame | undefined;
+      return (env !== undefined && env.fn.module !== true) || f.self !== undefined;
+    })
+  )
+    return true;
+  if (depth > 3) return false;
+  for (const p of v.props?.values() ?? []) if (holdsClosure(p, depth + 1)) return true;
+  return v.elem !== undefined && holdsClosure(v.elem, depth + 1);
 }
 
 const fieldKey = (t: Taint): string => `${t.field.entity}\u0000${t.field.field}`;

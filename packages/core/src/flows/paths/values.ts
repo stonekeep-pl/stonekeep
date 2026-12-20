@@ -159,9 +159,20 @@ export function isEmpty(v: Val): boolean {
   );
 }
 
-export function taintKey(t: Taint): string {
-  return `${t.field.entity}\u0000${t.field.field}\u0000${t.tf.map((x) => x.kind).join(',')}\u0000${t.review === true ? 1 : 0}\u0000${t.given ?? ''}`;
+/** Values never change after they are made, so what is computed from one can be kept with it. */
+function kept<K extends object>(make: (x: K) => string): (x: K) => string {
+  const known = new WeakMap<K, string>();
+  return (x) => {
+    let s = known.get(x);
+    if (s === undefined) known.set(x, (s = make(x)));
+    return s;
+  };
 }
+
+export const taintKey = kept(
+  (t: Taint): string =>
+    `${t.field.entity}\u0000${t.field.field}\u0000${t.tf.map((x) => x.kind).join(',')}\u0000${t.review === true ? 1 : 0}\u0000${t.given ?? ''}`,
+);
 
 function unionBy<T>(
   a: T[] | undefined,
@@ -183,8 +194,10 @@ function unionBy<T>(
   return out ?? a;
 }
 
-const srcKey = (s: SrcObj): string =>
-  `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}`;
+const srcKey = kept(
+  (s: SrcObj): string =>
+    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}`,
+);
 const libKey = (l: Lib): string =>
   `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${(l.names ?? []).map(nameKey).join(',')}`;
 export const nameKey = (n: TargetName): string =>
@@ -313,6 +326,15 @@ export function hasData(v: Val, depth = 0): boolean {
 
 /** A short, stable text of what a value is, for memoising calls. Never holds steps or positions. */
 export function signature(v: Val, depth = 0): string {
+  const known = SIGNATURES[Math.min(depth, 3)];
+  let s = known?.get(v);
+  if (s === undefined) known?.set(v, (s = sign(v, depth)));
+  return s;
+}
+
+const SIGNATURES = [0, 1, 2, 3].map(() => new WeakMap<Val, string>());
+
+function sign(v: Val, depth: number): string {
   if (v === EMPTY || isEmpty(v))
     return v.nullish === true ? 'n' : v.str !== undefined ? `s${v.str}` : '0';
   const parts: string[] = [];

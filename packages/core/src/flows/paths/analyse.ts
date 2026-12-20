@@ -74,6 +74,8 @@ export interface AnalysePathsOptions {
   overrides?: Readonly<Record<string, FieldOverride>> | undefined;
   exclude?: readonly string[] | undefined;
   timeBudgetMs?: number | undefined;
+  /** `false`: no result is kept between passes. Only for the test that this changes nothing. */
+  reuse?: boolean | undefined;
   /** Texts to use instead of the files on disk: an edit is checked before it is written. */
   overlay?: ReadonlyMap<string, string> | undefined;
   /** Use this scope instead of the one of the project: a base version is compared as the same project. */
@@ -178,8 +180,11 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
         ...Object.entries(config.targets),
       ]),
       tick: stage(1).tick,
+      reuse: options.reuse,
     });
     raws = engine.run().findings;
+    // the number of passes is limited: say so when values were still changing
+    for (const fn of engine.unfinished().fns) gaps.push({ code: NOT_SETTLED, pos: fn.pos });
   } catch (error) {
     if (!(error instanceof FlowBudgetError)) throw error;
     // what was found so far stands; the rest is unknown, not clean

@@ -381,7 +381,7 @@ function libCall(
   }
   if (pkg === 'sequelize' && last === 'define' && first.str !== undefined) {
     const columns = args[1]?.props;
-    if (columns) eng.tables.set(first.str, new Set(columns.keys()));
+    if (columns) eng.addTable(first.str, [...columns.keys()]);
     return { lib: [{ pkg, path: ['Model'], entity: first.str }] };
   }
   if (pkg === '@prisma/client' && last === '$transaction') {
@@ -498,7 +498,7 @@ function drizzle(eng: Engine, l: Lib, last: string, e: CallExpr, args: readonly 
   const first = args[0] ?? EMPTY;
   if (/Table$/.test(l.path[0] ?? '') && first.str !== undefined) {
     const columns = args[1]?.props;
-    if (columns) eng.tables.set(first.str, new Set(columns.keys()));
+    if (columns) eng.addTable(first.str, [...columns.keys()]);
     return { lib: [{ pkg: l.pkg, path: ['table'], entity: first.str }] };
   }
   if (last === 'insert' || last === 'update' || last === 'delete') {
@@ -1000,7 +1000,7 @@ export function callPhp(
         eng.gap('dynamic_hook', pos);
       return EMPTY;
     }
-    eng.hooks.set(first.str, merge(eng.hooks.get(first.str), callback));
+    eng.addHook(first.str, callback);
     const values = hookValues(eng, first.str, pos);
     // what an unknown hook gives is not known: the function is then read on its own
     if (values) eng.callback(callback, values, pos, frame);
@@ -1011,7 +1011,7 @@ export function callPhp(
     const ret =
       first.str === undefined
         ? EMPTY
-        : eng.callback(eng.hooks.get(first.str), args.slice(1), pos, frame);
+        : eng.callback(eng.hook(first.str), args.slice(1), pos, frame);
     return name === 'do_action' ? EMPTY : merge(second, ret);
   }
   if (
