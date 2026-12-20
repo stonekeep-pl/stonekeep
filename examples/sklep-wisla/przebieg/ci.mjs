@@ -40,7 +40,8 @@ function standIns(dir) {
   script('stonekeep', run);
   script(
     'npx',
-    `[ "$1" = --yes ] && shift\ncase "$1" in stonekeep|@stonekeep/cli|@stonekeep/cli@*) shift; ${run} ;; esac\n` +
+    // `-p <package>` names what npx installs; here it only has to be one of the two we use.
+    `[ "$1" = --yes ] && shift\nwhile [ "$1" = -p ]; do case "$2" in @stonekeep/cli@*|typescript@5) shift 2 ;; *) echo "npx -p $2: nieznany pakiet" >&2; exit 127 ;; esac; done\ncase "$1" in stonekeep|@stonekeep/cli|@stonekeep/cli@*) shift; ${run} ;; esac\n` +
       `echo "npx $1: w tym przebiegu działa tylko stonekeep" >&2; exit 127`,
   );
   script(
@@ -102,11 +103,16 @@ function actionStep(given, values, cli) {
   return { script: step.run, env };
 }
 
-/** `repo`: a fresh clone of the pushed branch. `base`: the branch the pull request goes into. */
-export function runGithub({ repo, file, base, bash, env }) {
+/**
+ * `repo`: a fresh clone of the pushed branch. `base`: the branch the pull request goes into. `event`:
+ * `pull_request` or `push`. Without `fetch-depth: 0` the caller gives a clone without history.
+ */
+export function runGithub({ repo, file, base, bash, env, event = 'pull_request' }) {
   const workflow = parse(readFileSync(join(repo, file), 'utf8'));
-  if (!('pull_request' in (workflow.on ?? {})))
-    throw new Error(`${file}: workflow nie działa dla pull requestów`);
+  if (!(event in (workflow.on ?? {})))
+    throw new Error(
+      `${file}: workflow nie działa dla ${event === 'pull_request' ? 'pull requestów' : `zdarzenia ${event}`}`,
+    );
   const jobs = Object.values(workflow.jobs ?? {});
   if (jobs.length !== 1) throw new Error(`${file}: ten przebieg zna workflow z jednym zadaniem`);
   const summary = join(repo, '.git', 'podsumowanie-ci.md');
@@ -115,8 +121,8 @@ export function runGithub({ repo, file, base, bash, env }) {
   writeFileSync(output, '');
   const github = {
     GITHUB_ACTIONS: 'true',
-    GITHUB_EVENT_NAME: 'pull_request',
-    GITHUB_BASE_REF: base,
+    GITHUB_EVENT_NAME: event,
+    GITHUB_BASE_REF: event === 'pull_request' ? base : '',
     GITHUB_STEP_SUMMARY: posix(summary),
     GITHUB_OUTPUT: posix(output),
   };
@@ -126,6 +132,11 @@ export function runGithub({ repo, file, base, bash, env }) {
   try {
     for (const step of jobs[0].steps) {
       const name = step.name ?? step.uses ?? String(step.run).trim();
+      if (step.if !== undefined) {
+        const [, wanted] = /^github\.event_name == '(\w+)'$/.exec(step.if) ?? [];
+        if (wanted === undefined) throw new Error(`${file}: nieobsługiwany warunek ${step.if}`);
+        if (wanted !== event) continue;
+      }
       if (/^actions\/(checkout|setup-node)@/.test(step.uses ?? '')) continue;
       if (step.uses === undefined) {
         steps.push({ name, ...ci.script(expand(step.run, values), repo, github) });

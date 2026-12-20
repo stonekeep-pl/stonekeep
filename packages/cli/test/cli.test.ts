@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { VERSION } from '@stonekeep/core/scan';
 import { EXIT_ERROR, EXIT_OK, EXIT_UNMAPPED, main, type Io } from '../src/index.js';
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
@@ -270,10 +271,11 @@ describe('stonekeep init', () => {
     const res = await run(['init', join(repo, 'backend'), '--ci', 'github']);
     expect(res.code).toBe(EXIT_OK);
     const wf = readFileSync(join(repo, '.github', 'workflows', 'stonekeep.yml'), 'utf8');
-    expect(wf).toContain('npx --yes @stonekeep/cli check backend');
+    expect(wf).toContain(`npx --yes @stonekeep/cli@${VERSION} check backend`);
+    expect(wf).toContain('stonekeep pr backend --base');
 
     const gl = await run(['init', join(repo, 'backend'), '--ci', 'gitlab', '--lang', 'en']);
-    expect(gl.stdout).toContain('stonekeep:\n  image: node:20');
+    expect(gl.stdout).toContain('stonekeep:\n  image: node:22');
   });
 
   it('explains what to do when there are no schema files', async () => {

@@ -140,3 +140,23 @@ it('a damaged list stops everything before it starts', async () => {
   expect([r.code, r.stderr.includes('jest uszkodzony')]).toEqual([2, true]);
   expect(ids()).toHaveLength(2);
 });
+
+it('a config that knows only the address: the dry run proposes the two lines, with the reason', async () => {
+  const before = readFileSync(yamlPath, 'utf8');
+  try {
+    const line = 'identity: { email: { column: email }, name: { column: full_name } }';
+    expect(before).toContain(line);
+    writeFileSync(yamlPath, before.replace(line, 'identity: { email: { column: email } }'));
+    const look = await run(['delete', '--subject', '1']);
+    expect(look.stdout).toContain(
+      'w sekcji identity: name: { column: full_name }, phone: { column: phone }',
+    );
+    expect(look.stdout).toContain('Sam adres e-mail nie dowodzi, czyj to wpis');
+    // and it is true: the real run asks
+    expect((await run(DELETE)).code).toBe(5);
+    expect(ids()).toHaveLength(2);
+  } finally {
+    writeFileSync(yamlPath, before);
+  }
+  expect((await run(['delete', '--subject', '1'])).stdout).not.toContain('w sekcji identity');
+});

@@ -1,6 +1,6 @@
 import type { ResolvedConfig } from './config.js';
 import { refuseForeignMap, reopened } from './datamap.js';
-import { identityKey, matchMap, type AmbiguousId } from './identity.js';
+import { identityKey, matchMap, type AmbiguousId, type FieldIdentity } from './identity.js';
 import { scan } from './scanner.js';
 import type {
   DataMap,
@@ -59,6 +59,16 @@ export interface CheckResult {
    * person says which one was meant.
    */
   ambiguous: AmbiguousId[];
+  /** Entries of the map that fit one field under a shorter name than it has now. They still count. */
+  oldNames: number;
+}
+
+/** How many entries of `map` have an older, shorter name than the field they stand for. */
+export function oldNames(map: DataMap, identities: readonly FieldIdentity[]): number {
+  const now = new Map(identities.map((f) => [identityKey(f), f.id]));
+  return [...matchMap(map, identities).entryOf].filter(
+    ([key, e]) => (now.get(key) ?? e.id) !== e.id,
+  ).length;
 }
 
 export interface CheckOptions {
@@ -128,5 +138,6 @@ export function check(
     settled: current.settled,
     notChecked: current.notChecked,
     ambiguous: [...ambiguous, ...current.ambiguous],
+    oldNames: oldNames(datamap, current.identities),
   };
 }

@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import {
   ambiguousText,
   CONFIG_FILENAME,
@@ -12,9 +13,11 @@ import {
   draftPolicy,
   errorMessage,
   identityKey,
+  listFiles,
   loadConfig,
   matchMap,
   printable,
+  projectScope,
   readDataMap,
   resolveConfig,
   ropaTemplate,
@@ -109,10 +112,25 @@ const T = {
     gitlab:
       'GitLab: dodaj do .gitlab-ci.yml zadanie poniżej (Stonekeep nie zmienia istniejącego pliku):',
     next: 'Co dalej:',
-    step1: (datamap: string) =>
-      `Przejrzyj ${datamap}: to lista pól z danymi osobowymi. Błędne wyniki popraw w ${CONFIG_FILENAME} ("overrides") albo komentarzem stonekeep-ignore.`,
-    step2: (ropa: string) =>
-      `Uzupełnij ${ropa} (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa -o rejestr.md`,
+    step1: (datamap: string, path: string) =>
+      `Przejrzyj ${datamap}: to lista pól z danymi osobowymi. Błędne wyniki popraw w ${CONFIG_FILENAME} ("overrides") albo komentarzem stonekeep-ignore, potem odśwież listę: stonekeep scan${path}`,
+    stepCheck: (path: string) =>
+      `Sprawdź, czy lista jest pełna (to samo robi CI): stonekeep check${path} --lang pl`,
+    stepFlows: (path: string, seen: string) =>
+      `Zobacz, dokąd kod może przekazywać te dane${seen === '' ? '' : `. W projekcie widać: ${seen}`}. Polecenie zaproponuje nazwy odbiorców i zapisze je w ${CONFIG_FILENAME}: stonekeep flows${path} --init`,
+    seen: { ai: 'usługa AI', log: 'dziennik', http: 'zapytania HTTP', analytics: 'analityka' },
+    stepPr: (path: string, base: string) =>
+      `Następną zmianę zrób na osobnej gałęzi i zobacz, co robi z danymi: stonekeep pr${path} --base ${base}`,
+    stepRelease: (base: string, project: string, from: string, folder: string) =>
+      `Przed wydaniem, gdy zmiany są już w repozytorium, przygotuj raport dla klienta${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: stonekeep wydanie --base ${base} --client "Nazwa klienta" -o raport\n     Projekt nazywa się w raporcie „${project}” (${from}). Inną nazwę podasz w --project.`,
+    nameFrom: { folder: 'nazwa folderu', config: `z pliku ${CONFIG_FILENAME}` },
+    alsoPackage: (name: string) => `nazwa folderu; w package.json jest „${name}”`,
+    later: 'Dokumentacja RODO, gdy będzie czas:',
+    oldWorkflow: (file: string) =>
+      `Plik ${file} utworzyła starsza wersja: nie podaje wersji Stonekeep albo nie ocenia zmian (pr). Nadal działa i nie zmieniono go. Nową treść wpisze: stonekeep init --ci github --force (pokaże każdy usunięty wiersz)`,
+    noRules: `Dopóki nie ma zasad klienta w pliku stonekeep.change-policy.yaml, „pr” pokazuje zmiany i niczego nie zatrzymuje.`,
+    step2: (ropa: string, path: string) =>
+      `Uzupełnij ${ropa} (cele, podstawy prawne, okresy przechowywania), potem: stonekeep ropa${path} -o rejestr.md`,
     template: (rules: string, blocking: string) =>
       `Z szablonu przeszły reguły rozpoznawania: ${rules}; reguły blokujące: ${blocking}.`,
     templateCheck: 'Sprawdź, czy żadna z tych reguł nie wskazuje tamtego klienta.',
@@ -148,9 +166,10 @@ const T = {
       `W zapisanej mapie brakuje ${n} ${n === 1 ? 'pola' : 'pól'} z danymi osobowymi: ${ids}. Kontrola będzie czerwona. Ustal, po co je zbieracie, potem: stonekeep scan`,
     mapBroken: (file: string, why: string) =>
       `Mapy danych ${file} nie da się odczytać, np. po przerwanym zapisie. Niczego nie zmieniono. Odtwórz ją z Git albo utwórz od nowa: stonekeep scan\n(${why})`,
-    step4: 'Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady',
-    step5:
-      'Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty',
+    step4: (path: string) =>
+      `Sprawdź porady dla projektu (z odwołaniami do RODO): stonekeep porady${path}`,
+    step5: (path: string) =>
+      `Wygeneruj wzory dokumentów (klauzula informacyjna, procedury, pisma): stonekeep dokumenty${path}`,
     disclaimer:
       'Klasyfikacja jest heurystyczna i wymaga przeglądu. Stonekeep pomaga w obowiązkach RODO, ale nie gwarantuje zgodności z prawem.',
   },
@@ -181,10 +200,25 @@ const T = {
     gitlab:
       'GitLab: add the job below to .gitlab-ci.yml (Stonekeep does not change an existing file):',
     next: 'Next steps:',
-    step1: (datamap: string) =>
-      `Review ${datamap}: the fields that hold personal data. Fix wrong results in ${CONFIG_FILENAME} ("overrides") or with a stonekeep-ignore comment.`,
-    step2: (ropa: string) =>
-      `Fill in ${ropa} (purposes, legal bases, retention), then: stonekeep ropa -o ropa.md`,
+    step1: (datamap: string, path: string) =>
+      `Review ${datamap}: the fields that hold personal data. Fix wrong results in ${CONFIG_FILENAME} ("overrides") or with a stonekeep-ignore comment, then refresh the list: stonekeep scan${path}`,
+    stepCheck: (path: string) =>
+      `Check that the list is complete (CI does the same): stonekeep check${path}`,
+    stepFlows: (path: string, seen: string) =>
+      `See where the code may send these data${seen === '' ? '' : `. The project uses: ${seen}`}. The command proposes names of the recipients and writes them to ${CONFIG_FILENAME}: stonekeep flows${path} --init`,
+    seen: { ai: 'AI service', log: 'log', http: 'HTTP requests', analytics: 'analytics' },
+    stepPr: (path: string, base: string) =>
+      `Make the next change on a branch of its own and see what it does to the data (Polish output): stonekeep pr${path} --base ${base}`,
+    stepRelease: (base: string, project: string, from: string, folder: string) =>
+      `Before a release, when the changes are committed, make the report for the client, in Polish${folder === '' ? '' : ` (run it in the folder ${folder})`}: stonekeep wydanie --base ${base} --client "Client name" -o raport\n     The report calls the project "${project}" (${from}). Give another name with --project.`,
+    nameFrom: { folder: 'name of the folder', config: `from ${CONFIG_FILENAME}` },
+    alsoPackage: (name: string) => `name of the folder; package.json says "${name}"`,
+    later: 'GDPR documents, when there is time:',
+    oldWorkflow: (file: string) =>
+      `${file} was made by an older version: it names no version of Stonekeep or does not judge changes (pr). It still works and was not changed. To replace it: stonekeep init --ci github --force (shows every line it removes)`,
+    noRules: `Until the rules of the client stand in stonekeep.change-policy.yaml, "pr" shows changes and stops nothing.`,
+    step2: (ropa: string, path: string) =>
+      `Fill in ${ropa} (purposes, legal bases, retention), then: stonekeep ropa${path} -o ropa.md`,
     template: (rules: string, blocking: string) =>
       `Taken from the template: detection rules: ${rules}; blocking rules: ${blocking}.`,
     templateCheck: 'Check that none of these rules points at the other client.',
@@ -220,8 +254,9 @@ const T = {
       `The saved map lacks ${n} personal data field${n === 1 ? '' : 's'}: ${ids}. The check will be red. Decide what they are for, then: stonekeep scan`,
     mapBroken: (file: string, why: string) =>
       `The data map ${file} cannot be read, e.g. after an interrupted write. Nothing was changed. Restore it from Git or create it again: stonekeep scan\n(${why})`,
-    step4: 'Get advice for this project, with GDPR references: stonekeep porady --lang en',
-    step5: 'Generate document templates (Polish): stonekeep dokumenty',
+    step4: (path: string) =>
+      `Get advice for this project, with GDPR references: stonekeep porady${path} --lang en`,
+    step5: (path: string) => `Generate document templates (Polish): stonekeep dokumenty${path}`,
     disclaimer:
       'Classification is heuristic and needs review. Stonekeep helps with GDPR duties; it does not guarantee legal compliance.',
   },
@@ -276,6 +311,63 @@ function lostLines(before: string, after: string): string[] {
     return n === 0 && line.trim() !== '';
   });
 }
+
+/** Packages of a project that say what its code talks to. */
+const PACKAGES: readonly (readonly [kind: 'http' | 'ai' | 'log' | 'analytics', name: RegExp])[] = [
+  ['http', /^(?:axios|got|ky|node-fetch|undici|superagent|ofetch)$/],
+  [
+    'ai',
+    /^(?:openai|ai|@anthropic-ai\/sdk|@google\/(?:genai|generative-ai)|@mistralai\/mistralai|cohere-ai|groq-sdk|ollama|langchain|@langchain\/.+)$/,
+  ],
+  ['log', /^(?:pino|winston|bunyan|log4js|loglevel|@sentry\/.+)$/],
+  ['analytics', /^(?:posthog-.+|mixpanel(?:-browser)?|@amplitude\/.+|@segment\/.+)$/],
+];
+
+function seenPackages(root: string, words: Record<string, string>): string {
+  try {
+    const { dependencies = {} } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, unknown>;
+    };
+    return Object.keys(dependencies)
+      .flatMap((name) => {
+        const kind = PACKAGES.find(([, p]) => p.test(name))?.[0];
+        return kind === undefined ? [] : [`${printable(name)} (${words[kind] ?? kind})`];
+      })
+      .join(', ');
+  } catch {
+    return ''; // no package.json, or not one that can be read: nothing depends on it
+  }
+}
+
+/** What a change and a release are compared with, as it can be typed. */
+function comparedWith(repo: string): { branch: string; release: string } {
+  const git = (...args: string[]): string | undefined => {
+    try {
+      return execFileSync('git', ['-C', repo, ...args], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 10_000,
+      }).trim();
+    } catch {
+      return undefined;
+    }
+  };
+  const known = ['origin/main', 'origin/master', 'main', 'master'].find(
+    (b) => git('rev-parse', '--verify', '--quiet', `${b}^{commit}`) !== undefined,
+  );
+  // before the first commit there is only the name of the branch
+  const current = known ?? git('symbolic-ref', '--short', 'HEAD') ?? 'main';
+  const typable = (name: string | undefined): name is string =>
+    name !== undefined && /^[\w./-]+$/.test(name);
+  const branch = typable(current) ? current : 'main';
+  // what the client has now, when the project marks its releases
+  const tag = git('describe', '--tags', '--abbrev=0');
+  return { branch, release: typable(tag) ? tag : branch };
+}
+
+/** One word for a shell of every system, or nothing when the project is the current folder. */
+const wordOf = (path: string): string =>
+  path === '.' ? '' : /^[\w./@-]+$/.test(path) ? ` ${path}` : ` "${path}"`;
 
 const SHOWN_IDS = 5;
 
@@ -422,6 +514,8 @@ function init(path: string, flags: InitFlags, io: Io): number {
 
   /** Why CI does not check this project. Empty: it does. */
   const unguarded: string[] = [];
+  /** True as it stands; the check works all the same. */
+  const notes: string[] = [];
   let gitlabSnippet: string | undefined;
   if (workflow) {
     switch (workflow.kind) {
@@ -434,7 +528,8 @@ function init(path: string, flags: InitFlags, io: Io): number {
         break;
       case 'covered':
         if (workflow.content !== undefined) write(workflow.file, workflow.content);
-        else lines.push(`  = ${shown(workflow.file)}  (${t.kept})`);
+        if (workflow.old === true && !flags.force) notes.push(t.oldWorkflow(shown(workflow.file)));
+        if (workflow.content === undefined) lines.push(`  = ${shown(workflow.file)}  (${t.kept})`);
         break;
       case 'other':
         write(workflow.file, workflow.content);
@@ -509,20 +604,55 @@ function init(path: string, flags: InitFlags, io: Io): number {
     ...unguarded,
   ];
   if (problems.length > 0) io.stdout(`\n${problems.map((p) => `! ${p}`).join('\n')}\n`);
+  if (notes.length > 0) io.stdout(`\n${notes.join('\n')}\n`);
 
   const datamapName = shown(config.datamapPath) || DEFAULT_DATAMAP_FILENAME;
   const guarded = problems.length === 0 && ci !== 'none' ? ` ${t.guarded(ci)}` : '';
+  const at = wordOf(shown(root));
+  const isCode = (f: string): boolean => /\.(?:[cm]?[jt]sx?|php)$/i.test(f) && !/\.d\.ts$/i.test(f);
+  const base = repo === undefined ? undefined : comparedWith(repo);
+  const scope = projectScope(root, {
+    targets: {},
+    models: {},
+    modelModules: {},
+    loggers: [],
+    ...(config.project !== undefined ? { project: config.project } : {}),
+  });
+  const folder = basename(root);
+  const nameFrom =
+    scope.projectFrom === 'package' && scope.project !== folder
+      ? t.alsoPackage(printable(scope.project))
+      : t.nameFrom.folder;
   const steps = flags.dryRun
     ? [t.dryNext]
     : [
-        t.step1(datamapName),
-        t.step2(shown(join(root, ROPA_FILENAME))),
-        ...(repo !== undefined ? [`${t.commit}${guarded}`] : []),
-        t.step4,
-        t.step5,
+        t.step1(datamapName, at),
+        t.stepCheck(at),
+        ...(listFiles(root, config.exclude).some(isCode)
+          ? [t.stepFlows(at, seenPackages(root, t.seen))]
+          : []),
+        ...(base !== undefined
+          ? [
+              `${t.commit}${guarded}`,
+              `${t.stepPr(at, base.branch)}\n     ${t.noRules}`,
+              t.stepRelease(
+                base.release,
+                printable(folder),
+                nameFrom,
+                at === '' ? '' : shown(root),
+              ),
+            ]
+          : []),
       ];
+  const later = flags.dryRun
+    ? []
+    : [t.step2(shown(join(root, ROPA_FILENAME)), at), t.step4(at), t.step5(at)];
+  const numbered = (list: readonly string[], from: number): string =>
+    list.map((s, i) => `  ${from + i}. ${s}\n`).join('');
   io.stdout(
-    `\n${t.next}\n${steps.map((s, i) => `  ${i + 1}. ${s}\n`).join('')}\n${t.disclaimer}\n`,
+    `\n${t.next}\n${numbered(steps, 1)}` +
+      (later.length > 0 ? `\n${t.later}\n${numbered(later, steps.length + 1)}` : '') +
+      `\n${t.disclaimer}\n`,
   );
   return 0;
 }

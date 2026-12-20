@@ -51,6 +51,7 @@ import {
   type Question,
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
+import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, readRecords, saveRecords } from './records-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
@@ -991,6 +992,8 @@ async function runDelete(
       return;
     }
     printDeletionReport(report, io);
+    const hint = report.dryRun ? identityHint(ctx) : undefined;
+    if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);
     printPlanCode(report, io);
   };

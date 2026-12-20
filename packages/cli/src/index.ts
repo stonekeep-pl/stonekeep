@@ -13,6 +13,7 @@ import {
   errorMessage,
   loadConfig,
   oneQuestionPerField,
+  oldNames,
   printable,
   readDataMap,
   refuseForeignMap,
@@ -111,6 +112,7 @@ Usage:
   stonekeep report verify <folder> --public-key <file.pub> | --fingerprint <fp>   Signature + files; exit 10-15 on failure
   stonekeep retention plan --rules <f> --facts <f> [--request]   What may be erased and what stays; calculates only
   stonekeep flows [path] [--base <folder|git ref>] [--fail-on-new]   Possible paths of personal data in TS, JS and PHP code: logs, AI, analytics, HTTP, files
+  stonekeep flows [path] --init   Write the section "flows" with the recipients found in the code, as a proposal, and show the paths
   stonekeep flows [path] --pokaz <id> | --popraw <id> [--zastosuj]   One path in full; a fix as a diff, written only with --zastosuj
   stonekeep flows [path] --akceptuj <id> --wlasciciel <who> --uzasadnienie <why> --do <date>   Accept one path, for this project only
   stonekeep mask             Clone production into staging with personal data replaced by fakes
@@ -423,6 +425,8 @@ function runScan(
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, flags.lang, result.reasons));
   io.stdout(stateLines(map.fields, flags.lang));
   io.stdout(openLines(result, flags.lang));
+  // `scan` writes the full names into the map; the decisions in the other files keep the short ones.
+  if (before !== undefined && oldNames(before, result.identities) > 0) io.stdout(`\n${oldMap(io)}`);
   io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
   io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
@@ -464,6 +468,13 @@ function sarifNothingRead(log: object, incomplete: readonly string[], prefix?: s
     })),
   };
 }
+
+/** A map from before the full names: one line that leads to the command for it. */
+const oldMap = (io: Io): string =>
+  typed(
+    'Mapa albo decyzje mają jeszcze krótkie nazwy pól. Pełne nazwy wpisze: stonekeep migracja (najpierw podgląd)\n',
+    io.env,
+  );
 
 type Format = 'text' | 'json' | 'github' | 'sarif' | 'markdown';
 
@@ -569,13 +580,7 @@ function printCheck(
       );
   }
   for (const a of result.ambiguous) io.stdout(`${printable(ambiguousText(a))}\n`);
-  if (result.ambiguous.some((a) => a.where === 'map'))
-    io.stdout(
-      typed(
-        'Pełne nazwy pól w mapie i w decyzjach: stonekeep migracja (najpierw podgląd)\n',
-        io.env,
-      ),
-    );
+  if (result.oldNames > 0 || result.ambiguous.some((a) => a.where === 'map')) io.stdout(oldMap(io));
   const t = textsOf(lang);
   if (result.unmapped.length > 0) {
     io.stdout(`${t.unmapped(result.unmapped.length)}\n`);
@@ -1095,6 +1100,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             owner: values.wlasciciel,
             reason: values.uzasadnienie,
             until: values.do,
+            init: values.init,
             engine: values.engine,
           },
           io,

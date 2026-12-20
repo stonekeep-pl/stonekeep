@@ -80,7 +80,13 @@ export {
   type MigrationItem,
   type MigrationPlan,
 } from './map-migration.js';
-export { check, type CheckOptions, type CheckResult, type CategoryChange } from './check.js';
+export {
+  check,
+  oldNames,
+  type CheckOptions,
+  type CheckResult,
+  type CategoryChange,
+} from './check.js';
 export { toSarif, type SarifLog, type SarifReviewOptions } from './sarif.js';
 export * from './review-types.js';
 export { reviewChanges, withNamesOf } from './map-diff.js';

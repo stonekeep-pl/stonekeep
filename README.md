@@ -230,11 +230,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # pr compares with the target branch
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npx --yes @stonekeep/cli check
+      - if: github.event_name == 'pull_request'
+        run: npx --yes -p @stonekeep/cli -p typescript@5 stonekeep pr --base "origin/$GITHUB_BASE_REF" --format github
 ```
+
+`stonekeep init` writes this file with the version of Stonekeep in it, so that the whole team uses the same one. The
+last step is new after 0.9.0: it shows what the change does to personal data, and it stops the change only when
+`stonekeep.change-policy.yaml` says so.
 
 On GitHub Actions, unmapped fields show up as inline `::error` annotations on the migration or schema
 line that introduced them. To block merges, mark the `pii-check` job as a **required status check**

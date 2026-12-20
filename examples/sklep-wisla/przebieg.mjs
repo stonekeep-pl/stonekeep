@@ -345,6 +345,7 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
         k.repo,
         1,
         ...['wydanie', '--base', 'origin/main', '--client', k.nazwa, '--project', k.id],
+        ...['--labels', join(HERE, 'wydania/nazwy.yaml')],
         ...['--demonstration', '-o', folder, '--technical', detale],
       );
       const plik = join(k.doPanelu, 'wydanie.json');

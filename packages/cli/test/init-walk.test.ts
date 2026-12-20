@@ -1,0 +1,252 @@
+/** A new user does what `init` prints, one command after another, in a real repository. */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { VERSION } from '@stonekeep/core/scan';
+import { checkedPaths, gitlabJob, githubWorkflow, isOldWorkflow } from '../src/ci.js';
+import { typed } from '../src/hint.js';
+import { main, type Io } from '../src/index.js';
+
+const temps: string[] = [];
+afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true, maxRetries: 5 })));
+const put = (dir: string, path: string, text: string): void => {
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  writeFileSync(join(dir, path), text);
+};
+const git = (dir: string, ...args: string[]): string =>
+  execFileSync(
+    'git',
+    ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'core.autocrlf=false', ...args],
+    { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+const SHOP = {
+  'db/001.sql':
+    'CREATE TABLE customers (id integer PRIMARY KEY, email text NOT NULL, phone varchar(32));\n',
+  'package.json': JSON.stringify({
+    name: 'maly-sklep',
+    dependencies: { axios: '1', pino: '9', openai: '4', react: '19' },
+  }),
+  'src/customer.ts': 'export interface Customer { id: number; email: string; phone: string }\n',
+  'src/notify.ts': `import axios from 'axios';
+import type { Customer } from './customer';
+const COURIER_API_URL = process.env.COURIER_API_URL ?? '';
+export async function notify(customer: Customer): Promise<void> {
+  await axios.post(COURIER_API_URL, { phone: customer.phone });
+}
+`,
+};
+function shop({
+  at = '.',
+  files = SHOP,
+  branch = 'main',
+}: { at?: string; files?: Readonly<Record<string, string>>; branch?: string } = {}): string {
+  const dir = mkdtempSync(join(tmpdir(), 'stonekeep-walk-'));
+  temps.push(dir);
+  for (const [path, text] of Object.entries(files)) put(join(dir, at), path, text);
+  git(dir, 'init', '-q', '-b', branch);
+  return dir;
+}
+async function run(cwd: string, argv: readonly string[], env: Io['env'] = {}) {
+  let out = '';
+  let err = '';
+  const io: Io = { stdout: (t) => (out += t), stderr: (t) => (err += t), cwd, env };
+  return { code: await main(argv, io), out, err };
+}
+/** The commands under "Co dalej", as a shell would split them. */
+function commands(text: string): string[][] {
+  const next = text.slice(text.indexOf('Co dalej:'));
+  return [
+    ...next.matchAll(
+      /(?<![\w@5] )(?<=[ (])stonekeep(?:\.cmd)? ((?:[a-z]+)(?: (?:"[^"]*"|[^\s"()]+))*)/g,
+    ),
+  ].map((m) => (m[1]?.match(/"[^"]*"|\S+/g) ?? []).map((w) => w.replace(/^"|"$|[.,]$/g, '')));
+}
+
+describe('the steps that init prints', () => {
+  it.each([
+    ['the current folder', '.'],
+    ['a folder with a space', 'apps/Mały Sklep'],
+  ])(
+    'work one after another: %s',
+    async (_, at) => {
+      const dir = shop({ at });
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-qm', 'sklep');
+      const first = await run(dir, ['init', ...(at === '.' ? [] : [at]), '--ci', 'github']);
+      expect([first.code, first.err]).toEqual([0, '']);
+      const list = commands(first.out);
+      expect(list.map(([name]) => name)).toEqual([
+        ...['scan', 'check', 'flows', 'pr', 'wydanie'],
+        ...['ropa', 'porady', 'dokumenty'],
+      ]);
+      const said = first.out;
+      expect(said).toContain('axios (zapytania HTTP), pino (dziennik), openai (usługa AI)');
+      expect(said).not.toContain('react');
+      for (const argv of list) {
+        // The sentence about a release names the folder to run it in.
+        const cwd = argv[0] === 'wydanie' ? join(dir, at) : dir;
+        const r = await run(cwd, argv);
+        expect([argv.join(' '), r.code, r.err.includes('error')]).toEqual([
+          argv.join(' '),
+          0,
+          false,
+        ]);
+        if (argv[0] !== 'flows') continue;
+        expect(r.out).toContain('COURIER_API_URL -> „courier”, firma zewnętrzna?  src/notify.ts');
+        const config = JSON.parse(readFileSync(join(dir, at, 'stonekeep.config.json'), 'utf8')) as {
+          flows: unknown;
+          overrides: unknown;
+        };
+        expect(config.flows).toEqual({
+          targets: { COURIER_API_URL: { name: 'courier', kind: 'external_service' } },
+        });
+        expect(config.overrides).toEqual({});
+        // "Zatwierdź pliki w repozytorium."
+        git(dir, 'add', '-A');
+        git(dir, 'commit', '-qm', 'stonekeep');
+        // "Następną zmianę zrób na osobnej gałęzi"
+        git(dir, 'switch', '-qc', 'zmiana');
+        put(join(dir, at), 'db/002.sql', 'ALTER TABLE customers ADD COLUMN city text;\n');
+        expect((await run(dir, ['scan', ...(at === '.' ? [] : [at])])).code).toBe(0);
+        git(dir, 'add', '-A');
+        git(dir, 'commit', '-qm', 'miasto');
+      }
+      const report = readFileSync(join(dir, at, 'raport/raport-wydania.json'), 'utf8');
+      const project = basename(join(dir, at));
+      expect(JSON.parse(report)).toMatchObject({
+        project,
+        client: 'Nazwa klienta',
+        state: 'to_decide',
+      });
+      expect(report).toContain('city');
+      expect(said).toContain(`Projekt nazywa się w raporcie „${project}”`);
+      expect(said).toContain('w package.json jest „maly-sklep”');
+    },
+    120_000,
+  );
+
+  it('a change on another branch is compared with the branch that is there', async () => {
+    const dir = shop({ branch: 'glowna' });
+    const before = await run(dir, ['init', '--ci', 'none']);
+    expect(before.out).toContain('pr --base glowna');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-qm', 'sklep');
+    git(dir, 'branch', '-m', 'master');
+    git(dir, 'switch', '-qc', 'zmiana');
+    expect((await run(dir, ['init', '--ci', 'none'])).out).toContain('pr --base master');
+    git(dir, 'tag', 'v1.4.0', 'master');
+    const tagged = (await run(dir, ['init', '--ci', 'none'])).out;
+    expect(tagged).toContain('pr --base master');
+    expect(tagged).toContain('wydanie --base v1.4.0');
+  });
+
+  it('without code there is nothing to follow, without Git nothing to compare', async () => {
+    const dir = shop({ files: { 'db/001.sql': SHOP['db/001.sql'] } });
+    const names = commands((await run(dir, ['init', '--ci', 'none'])).out).map(([n]) => n);
+    expect(names).not.toContain('flows');
+    expect(names).toContain('pr');
+    rmSync(join(dir, '.git'), { recursive: true, force: true });
+    const bare = commands((await run(dir, ['init', '--ci', 'none'])).out).map(([n]) => n);
+    expect(bare).toEqual(['scan', 'check', 'ropa', 'porady', 'dokumenty']);
+  });
+});
+
+describe('flows before and after the section', () => {
+  it('without it: one command, in Polish; with recipients already there: nothing is changed', async () => {
+    const dir = shop();
+    await run(dir, ['init', '--ci', 'none']);
+    const missing = run(dir, ['flows']);
+    expect((await missing).code).toBe(2);
+    expect((await missing).err).toMatch(
+      /nie ma jeszcze sekcji "flows".*stonekeep(\.cmd)? flows --init/,
+    );
+    expect((await run(dir, ['flows', '--init'])).code).toBe(0);
+    const config = readFileSync(join(dir, 'stonekeep.config.json'), 'utf8');
+    const again = await run(dir, ['flows', '--init']);
+    expect([again.code, again.err.includes('ma już odbiorców')]).toEqual([2, true]);
+    expect(readFileSync(join(dir, 'stonekeep.config.json'), 'utf8')).toBe(config);
+  });
+});
+
+describe('a map from before the full names', () => {
+  it('scan and check lead to one command in one line, and stop saying so once it is done', async () => {
+    const dir = shop({ files: { 'db/1.sql': 'CREATE TABLE auth.users (id int, email text);\n' } });
+    await run(dir, ['init', '--ci', 'none']);
+    const map = join(dir, 'stonekeep-datamap.json');
+    const full = readFileSync(map, 'utf8');
+    expect(full).toContain('"auth.users.email"');
+    const says = (text: string): number => text.match(/stonekeep(?:\.cmd)? migracja/g)?.length ?? 0;
+    expect(says((await run(dir, ['check'])).out)).toBe(0);
+
+    const old = JSON.parse(full) as { version: number; fields: Record<string, unknown>[] };
+    const short = old.fields.map((f) => {
+      const rest = Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'schema'));
+      return { ...rest, id: 'users.email' };
+    });
+    writeFileSync(map, JSON.stringify({ ...old, version: 1, fields: short }));
+    const check = await run(dir, ['check']);
+    expect([check.code, says(check.out)]).toEqual([0, 1]);
+    expect(says((await run(dir, ['scan'])).out)).toBe(1);
+    expect(says((await run(dir, ['scan'])).out)).toBe(0);
+  });
+});
+
+describe('commands that read code, after npx', () => {
+  const env = { npm_command: 'exec' };
+  it('bring the compiler along, and a text that was changed once stays', () => {
+    const once = typed(
+      'potem: stonekeep flows --init, stonekeep check, (stonekeep pr --base main)',
+      env,
+      'linux',
+    );
+    const cli = `@stonekeep/cli@${VERSION}`;
+    expect(once).toBe(
+      `potem: npx -p ${cli} -p typescript@5 stonekeep flows --init, npx ${cli} check, (npx -p ${cli} -p typescript@5 stonekeep pr --base main)`,
+    );
+    expect(typed(once, env, 'linux')).toBe(once);
+    expect(typed('stonekeep wydanie', {}, 'win32')).toBe('stonekeep.cmd wydanie');
+  });
+});
+
+describe('the CI files', () => {
+  const both = (path: string): string[] => [githubWorkflow(path, 'pl'), gitlabJob(path)];
+
+  it('name one version, check the map and judge the change', () => {
+    for (const text of both('')) {
+      expect(text.match(/@stonekeep\/cli@\S+/g)).toEqual(
+        Array(2).fill(`@stonekeep/cli@${VERSION}`),
+      );
+      expect(text).toMatch(/stonekeep pr --base "/);
+      expect(text).toContain('-p typescript@5');
+      expect(isOldWorkflow(text)).toBe(false);
+    }
+    // a name of a branch never becomes a part of the script
+    expect(githubWorkflow('', 'pl')).not.toContain('${{');
+    expect(githubWorkflow('', 'pl')).toContain('fetch-depth: 0');
+    expect(gitlabJob('')).toContain('GIT_DEPTH: 0');
+  });
+
+  it('a folder with a space is one word in both commands, and it is still recognised', () => {
+    for (const text of both('apps/Mały Sklep')) {
+      expect(text).toContain("check 'apps/Mały Sklep'");
+      expect(text).toContain("stonekeep pr 'apps/Mały Sklep' --base");
+      expect(checkedPaths(text)).toEqual(['apps/Mały Sklep']);
+    }
+  });
+
+  it('a file of an older version is left alone and named, once and not as a problem', async () => {
+    const dir = shop();
+    const old = githubWorkflow('', 'pl')
+      .replaceAll(`@${VERSION}`, '')
+      .replace(/ {6}- if:[\s\S]*$/, '');
+    put(dir, '.github/workflows/stonekeep.yml', old);
+    const r = await run(dir, ['init']);
+    expect(r.out).toContain('utworzyła starsza wersja');
+    expect(r.out).not.toContain('! ');
+    expect(readFileSync(join(dir, '.github/workflows/stonekeep.yml'), 'utf8')).toBe(old);
+    expect((await run(dir, ['init', '--force'])).out).toContain('Usunięte wiersze');
+    expect((await run(dir, ['init'])).out).not.toContain('utworzyła starsza wersja');
+  });
+});

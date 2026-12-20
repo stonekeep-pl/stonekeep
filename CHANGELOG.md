@@ -15,6 +15,13 @@
   data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the
   panel gets the list. The address of GetResponse in our own instruction no longer stops a file. A report that changed
   after the case report, or an assessment that does not follow from the report, is refused.
+- **`stonekeep init`** leads once through `scan`, `check`, `flows`, `pr` and `wydanie`, with commands that fit this
+  project, and says which name the report will use and where it comes from. Its CI files name one version of Stonekeep,
+  and judge every pull or merge request with `pr`. A file of an older version keeps working; `init` says what it lacks.
+- **`stonekeep flows --init`** writes the section `flows` with the recipients that the code names, as a proposal.
+  Without the section, `flows` says so in Polish. `scan` and `check` point to `stonekeep migracja` when the map is old.
+- **The dry run of `delete`** names the services that are searched by the address alone, and proposes the lines
+  `identity.name` and `identity.phone` with the columns of this project, so that fewer records have to be asked about.
 - **Reports for a client:** dates read "20 grudnia 2026" everywhere, verdicts and headings are never broken inside a word,
   and a simulation says so beside each result.
 - **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one
