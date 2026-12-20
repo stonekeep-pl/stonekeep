@@ -4,6 +4,17 @@
 
 ### Breaking or visible changes
 
+- **`report verify` says which report lies there:** client, project, kind, case or release and the Polish time, before the
+  good news. A signature is just as valid on the report of another client or on an older one. With `--client`, `--case` or
+  `--release` a difference is an error with exit code 16. A signature that nobody checked is called unchecked, and another
+  `--manifest-sha256` means "another report or a changed one".
+- **The report for the client says only what is known:** a decision stands at the table it was made for, and a table that
+  stays along with another one says so; the words of a decision are called a reason, not a proof. An error of a service
+  is shown with its number and with what is known about the data, also in the appendix. A connection that was checked only against a
+  stand-in is called that in the client's report. A case that says "done" for a run that is still open reads "w toku",
+  with the contradiction named.
+- **One judgement for a run:** `request-status`, `report create` and `panel sprawa` ask the same function. So
+  `request-status` also counts a step that the connector has and the run left out, and "brak" is no proof there either.
 - **A record at a service is no longer taken for hers because of the address alone.** Stripe, Auth0, Mailchimp,
   GetResponse and Fakturownia deleted the only record with her e-mail; it could be somebody else's, for example after a
   restored backup. Now only the same full name proves whose it is (`identity.name` in the connector config), and only when nothing

@@ -18,7 +18,8 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   PROVIDER_CONTACTS,
-  assessRequest,
+  createDefaultRegistry,
+  judgeRun,
   type AssessableReport,
   type ManualConfirmation,
   type RequestAssessment,
@@ -305,9 +306,9 @@ function assessedFrom(files: Files): void {
   const status = object(files.get('ocena.json') ?? '', '--ocena');
   const listOf = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isObject) : []);
   const judged = listOf(status['resources']);
-  const saved = isObject(run.request) ? listOf(run.request['resources']) : [];
-  const again = assessRequest(run, {
-    approvals: [...saved, ...judged].flatMap((r) =>
+  const again = judgeRun(run, {
+    capabilities: createDefaultRegistry().listCapabilities(),
+    approvals: judged.flatMap((r) =>
       isObject(r['approval']) ? [r['approval'] as unknown as RetentionApproval] : [],
     ),
     confirmations: judged.flatMap((r) =>

@@ -16,9 +16,9 @@ import {
   confirmedPl,
   describeStatePl,
   DECISION_PL,
-  assessRequest,
   createDefaultRegistry,
   describeNextActionPl,
+  judgeRun,
   manualRoute,
   type AssessableReport,
   type ManualConfirmation,
@@ -386,20 +386,11 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
 
   // Incomplete or badly dated entries do not count; the assessment checks each of them.
   // Approvals from the connector config are already in the report; they need not be repeated.
-  const saved: unknown = (report as { request?: { resources?: unknown } | null }).request
-    ?.resources;
-  const recorded = (Array.isArray(saved) ? (saved as unknown[]) : []).filter(
-    (r): r is RequestAssessment['resources'][number] => typeof r === 'object' && r !== null,
-  );
-  const fromReport = recorded.flatMap((r) => (r.approval ? [r.approval] : []));
   const approvals = decisions.retentionApprovals as unknown as RetentionApproval[];
   const confirmations = decisions.confirmations as unknown as ManualConfirmation[];
+  const capabilities = createDefaultRegistry().listCapabilities();
   const assess = (a: RetentionApproval[], c: ManualConfirmation[]): RequestAssessment =>
-    assessRequest(report, {
-      approvals: [...fromReport, ...a],
-      confirmations: c,
-      savedFile: true,
-    });
+    judgeRun(report, { approvals: a, confirmations: c, capabilities, savedFile: true });
   const request = assess(approvals, confirmations);
   const manualSteps = manualRoute(request, {
     reportId: report.id,
@@ -409,7 +400,7 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
         c ? [[c.connector, c.type]] : [],
       ),
     ),
-    capabilities: createDefaultRegistry().listCapabilities(),
+    capabilities,
     tasks: decisions.tasks,
     today,
   });

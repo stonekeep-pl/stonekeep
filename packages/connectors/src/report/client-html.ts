@@ -66,8 +66,10 @@ export function list(values: readonly string[], empty: string): string {
 function itemRow(item: ClientItem): string {
   const st = ITEM[item.status] ?? ITEM.to_complete;
   const key = ITEM[item.status] ? item.status : 'to_complete';
+  // Words of a decision say why something stays. They prove nothing.
+  const [who, what] = key === 'kept' ? ['Decyzja:', 'Uzasadnienie:'] : ['Potwierdza:', 'Dowód:'];
   const proof = item.confirmation
-    ? ` <p class="proof"><span>Potwierdza:</span> ${or(item.confirmation.by, 'brak roli')}, ${day(item.confirmation.on)}. <span>Dowód:</span> ${or(item.confirmation.evidence, 'nie wskazano')}</p>`
+    ? ` <p class="proof"><span>${who}</span> ${or(item.confirmation.by, 'brak roli')}, ${day(item.confirmation.on)}. <span>${what}</span> ${or(item.confirmation.evidence, 'nie wskazano')}</p>`
     : '';
   // Still a thing to complete, but the reader must not take it for a step somebody planned.
   const unknown = key === 'to_complete' && item.unknown ? '<b>Wynik nieznany.</b> ' : '';
