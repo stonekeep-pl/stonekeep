@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import {
+  PILOT,
   StonekeepError,
   ROPA_FILENAME,
   describeInstant,
@@ -1083,11 +1084,29 @@ async function runDelete(
   return exitCode(report);
 }
 
+/**
+ * In the pilot kit nothing writes: no deletion, no masking, no file with somebody's data. Asked before
+ * anything is loaded or connected. A plan without changes stays.
+ */
+export function refusedInPilot(
+  command: string,
+  flags: Pick<EngineFlags, 'apply' | 'dryRun'>,
+  pilot: boolean = PILOT,
+): string | undefined {
+  if (!pilot) return undefined;
+  const writes = command === 'export' ? !flags.dryRun : flags.apply;
+  return writes
+    ? `W wersji pilotażowej Stonekeep tylko czyta projekt i pokazuje plan. Usuwania i kopii danych jeszcze nie oddajemy. Niczego nie zmieniono. Sam plan: to samo polecenie ${command === 'export' ? 'z --dry-run' : 'bez --apply'}.`
+    : undefined;
+}
+
 export async function runEngineCommand(
   command: string,
   flags: EngineFlags,
   io: Io,
 ): Promise<number> {
+  const refused = refusedInPilot(command, flags);
+  if (refused !== undefined) throw new StonekeepError('SAFETY', refused);
   if (flags.requireClosable === true && command !== 'delete') {
     throw new StonekeepError('CONFIG', '--require-closable works only with `stonekeep delete`');
   }

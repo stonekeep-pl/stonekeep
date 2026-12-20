@@ -115,9 +115,10 @@ const extensionOf = (path: string): string =>
 
 /** Analysed by the flow analysis when the project has the section `flows`. */
 export const isTypeScript = (path: string): boolean =>
-  /\.(?:[cm]?ts|tsx)$/i.test(path) && !isDeclaration(path);
-/** Types only: nothing in it runs. */
-const isDeclaration = (path: string): boolean => /\.d\.(?:[^/]+\.)?[cm]?ts$/i.test(path);
+  isTypeScriptFile(path) && !isDeclarationFile(path);
+/** Also a declaration file: its name promises types, and only its text can tell. */
+export const isTypeScriptFile = (path: string): boolean => /\.(?:[cm]?ts|tsx)$/i.test(path);
+export const isDeclarationFile = (path: string): boolean => /\.d\.(?:[^/]+\.)?[cm]?ts$/i.test(path);
 /** Read by the schema reader. */
 export const isSchemaSource = (path: string): boolean => /\.(?:sql|prisma)$/i.test(path);
 
@@ -132,7 +133,7 @@ export function kindOfFile(
   | { kind: 'quiet' | 'typescript' | 'schema' }
   | { kind: 'code'; name: string }
   | { kind: 'unknown'; name: string } {
-  if (isDeclaration(path)) return { kind: 'quiet' };
+  if (isDeclarationFile(path)) return { kind: 'quiet' };
   if (isTypeScript(path)) return { kind: 'typescript' };
   if (isSchemaSource(path)) return { kind: 'schema' };
   const name = nameOf(path);
@@ -187,17 +188,12 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
 
 /** The reason where it is the change that put the file out of the check. */
 const BY_THIS_CHANGE: Partial<Record<UnreadReason, string>> = {
-  generated: 'plik oznaczono w tej zmianie jako wygenerowany',
   excluded: 'wyłączono go z kontroli w tej zmianie (exclude)',
-  directory: 'dodano go w tej zmianie do katalogu, którego Stonekeep nie czyta',
   submodule: 'osobne repozytorium (submodule) dodano w tej zmianie',
 };
 /** What to do about a file that should have been read. */
 const TO_DO: Partial<Record<UnreadReason, string>> = {
-  generated:
-    'Usuń ten znacznik, a katalog z wygenerowanym kodem wpisz do exclude osobną zmianą, którą ktoś zatwierdzi.',
   excluded: 'Zapisz exclude osobną zmianą, którą ktoś zatwierdzi.',
-  directory: 'Przenieś kod do katalogu, który Stonekeep czyta.',
   submodule: 'Sprawdź to repozytorium osobno.',
   binary: 'Usuń z niego znaki, które nie są tekstem.',
   renamed: 'Przywróć nazwę i miejsce, w których Stonekeep czyta kod.',

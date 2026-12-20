@@ -75,7 +75,6 @@
     "sentences": [
       "Pliki zmienione w tej wersji, których nie sprawdzono: 1 (opis bazy w postaci, której Stonekeep nie czyta: 1). Mogą z nich wychodzić dane osobowe.",
       "Nowe pola, których nazwa nie mówi, co w nich jest: 1. To: uwagi do zamówienia (zamówienia). Programista powinien powiedzieć, co tam trafia.",
-      "Pola z poprzedniej wersji, o których nikt jeszcze nie powiedział, co w nich jest: 1. To: zgoda od (lista wysyłkowa).",
       "Dokładne miejsca są w pliku szczegoly-techniczne.txt, który ma zespół programistów.",
       "Drogę danych w programie sprawdzono tylko częściowo: w plikach TypeScript i w obrębie pojedynczych funkcji.",
       "Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami."

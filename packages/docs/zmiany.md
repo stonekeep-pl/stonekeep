@@ -91,9 +91,8 @@ Wynik bez zatrzymania dotyczy tylko plików, które program przeczytał. Każdy 
 a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone”. Powody:
 
 - język, którego Stonekeep nie czyta (np. JavaScript, PHP, Python), albo nieznany rodzaj pliku,
-- plik, który już wcześniej był oznaczony jako wygenerowany,
-- plik w miejscu pominiętym w ustawieniach (`exclude`) wersji bazowej albo obecny już wcześniej w katalogu, którego
-  program nie czyta (np. `dist`, `vendor`),
+- plik w miejscu pominiętym w ustawieniach (`exclude`) wersji bazowej albo schemat w katalogu, którego program nie czyta
+  (np. `dist`, `vendor`),
 - TypeScript w projekcie bez sekcji `flows`.
 
 Inaczej jest z plikiem TypeScript, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, prowadzi
@@ -102,9 +101,14 @@ jako dowiązanie do kodu spoza projektu, jest zbyt zagnieżdżony, nie dał się
 zasady. Plik przejrzany ręcznie możesz dopuścić wyjątkiem `unread-file` z terminem. Zmienione pliki są czytane najpierw.
 Niezmieniony plik, na który zabrakło czasu, jest tylko wymieniony.
 
-Tak samo jest z kodem, który dopiero ta zmiana wyjmuje spod kontroli: dopisuje `@generated` albo znak, który nie jest
-tekstem, dodaje plik TypeScript do `dist` lub `node_modules`, przenosi go do pominiętego katalogu, zmienia `.ts` na inną
-nazwę albo dodaje osobne repozytorium (submodule).
+Zmieniony plik TypeScript, który jest w repozytorium, program czyta zawsze: także w `dist`, `build` lub `vendor`, także
+z oznaczeniem `@generated` i także plik `.d.ts`, jeśli oprócz deklaracji jest w nim kod.
+
+Brakiem jest za to kod, który dopiero ta zmiana wyjmuje spod kontroli: dopisuje znak, który nie jest tekstem, przenosi
+plik do pominiętego katalogu, zmienia `.ts` na inną nazwę albo dodaje osobne repozytorium (submodule).
+
+Komponentów Vue, Svelte i Astro program jeszcze nie czyta, także gdy mają `<script lang="ts">`. Są na liście jako inny
+język.
 
 Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze.
 

@@ -111,6 +111,11 @@ const zamienniki = {
     b.onResolve({ filter: /^node:(fs|path|crypto)$/ }, (a) => ({
       path: join(tu, 'zamiast', `${a.path.slice(5)}.js`),
     }));
+    // the page does not analyse code, so it takes the section `flows` as it is; `stonekeep` checks it
+    b.onLoad({ filter: /[\\/]core[\\/]src[\\/]flows[\\/]config\.ts$/ }, () => ({
+      contents: "import * as z from 'zod';\nexport const flowsConfigSchema = z.unknown();",
+      loader: 'ts',
+    }));
     // `import { z }` drags every type of zod along; a namespace import takes what is used
     b.onLoad({ filter: /[\\/](core|connectors)[\\/]src[\\/].*\.ts$/ }, (a) => ({
       contents: readFileSync(a.path, 'utf8').replace(

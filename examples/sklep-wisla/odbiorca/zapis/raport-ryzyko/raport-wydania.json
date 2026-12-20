@@ -38,8 +38,6 @@
     "new": 0,
     "files": 0,
     "sentences": [
-      "Pola z poprzedniej wersji, o których nikt jeszcze nie powiedział, co w nich jest: 1. To: zgoda od (lista wysyłkowa).",
-      "Dokładne miejsca poda zespół programistów.",
       "Drogę danych w programie sprawdzono tylko częściowo: w plikach TypeScript i w obrębie pojedynczych funkcji.",
       "Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami."
     ]

@@ -4,6 +4,7 @@ import {
   ambiguousText,
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
+  PILOT,
   POLICY_FILENAME,
   StonekeepError,
   ROPA_FILENAME,
@@ -334,7 +335,8 @@ function init(path: string, flags: InitFlags, io: Io): number {
   // Everything that can refuse comes before the first write.
   const repo = gitRoot(root);
   const projectPath = repo !== undefined ? posix(relative(repo, root)) : '';
-  const ci: Ci = ciFlag === 'auto' ? detectCi(root, repo) : (ciFlag as Ci);
+  // the workflow would fetch the version on npm, which is another one; the kit has files of its own
+  const ci: Ci = ciFlag !== 'auto' ? (ciFlag as Ci) : PILOT ? 'none' : detectCi(root, repo);
   const workflow = ci === 'github' ? planWorkflow(repo ?? root, projectPath, lang) : undefined;
   const keepMap = existsSync(config.datamapPath) && !flags.force;
   let saved: DataMap | undefined;

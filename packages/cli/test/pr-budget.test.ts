@@ -183,14 +183,14 @@ describe('a changed file that was not read in time', () => {
     expect(r.ok).toBe(false);
   });
 
-  it('a generated file stays a remark, as the rules of the project decide', async () => {
+  it('a changed file is read although it is marked as generated', async () => {
     const p = project(
       { 'src/wysylka.ts': `// @generated\n${sends('SMS_URL')}` },
       { 'src/wysylka.ts': `// @generated\n${QUIET}` },
     );
     const r = await p.pr();
-    expect(r.unread).toEqual([{ file: 'src/wysylka.ts', reason: 'generated' }]);
-    expect([r.code, r.gaps]).toEqual([0, []]);
+    expect([r.unread, r.gaps]).toEqual([[], []]);
+    expect(ways(r)).toEqual(['block new-recipient sms']);
   });
 });
 

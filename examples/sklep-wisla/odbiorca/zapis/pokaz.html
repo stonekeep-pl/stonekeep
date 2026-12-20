@@ -64,10 +64,7 @@ footer p{margin:0}
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep check --lang pl
 OK    Stonekeep check: pola z danymi osobowymi: 11, wszystkie są w mapie danych (przeczytane pliki: 3)
 
-Sprawdź sam: 1 pole, których nazwa nie rozstrzyga (tabele: 1). Nie liczą się jako znalezione i nie blokują sprawdzenia:
-  newsletter.zgoda_od  migracje/001_start.sql:37  nierozpoznane, w tabeli o ludziach
-To dane osobowe? Wpisz „category” w „overrides” w stonekeep.config.json. To nie są dane osobowe? Wpisz „ignore”: true.
-
+Dane wpisu o osobie, bez osobnych pytań: newsletter (zgoda_od). To też dane tej osoby: liczą się przy kopii i usuwaniu. Jeśli któraś kolumna mówi coś więcej, nadaj jej kategorię w „overrides”.
 Kolumny uznane za porządkowe (klucze, daty zapisu, liczniki): id, created_at, user_id, order_id.</pre>
 </section>
 <section id="ryzyko" aria-labelledby="h-ryzyko">
@@ -80,8 +77,7 @@ Kolumny uznane za porządkowe (klucze, daty zapisu, liczniki): id, created_at, u
 Dane osobowe w tej zmianie (względem przed)
 Zmiana zatrzymana (zablokowane: 1).
 <strong class="powod">  [zablokuj] Dane mogą trafić do usługi AI: „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala” (zakaz „kontakt-nie-do-ai”). Decyzja: zablokuj. Czy to pole jest tam potrzebne? Jeśli nie, usuń je z zapytania.  src/pomoc.ts:6</strong>
-Nie sprawdzono (2):
-  Pole „newsletter.zgoda_od”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:37
+Nie sprawdzono (1):
   Kod: przeczytane pliki TypeScript: 5, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.
 Zasady: wersja „2026-12-01”.
 Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie nie dowodzi, że dane wysłano. Wynik nie ocenia zgodności z prawem i nie wskazuje podstawy prawnej.</pre>
@@ -95,8 +91,7 @@ Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie 
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep pr --base przed
 Dane osobowe w tej zmianie (względem przed)
 Bez zmian w danych osobowych, które widać w sprawdzonych plikach.
-Nie sprawdzono (2):
-  Pole „newsletter.zgoda_od”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:37
+Nie sprawdzono (1):
   Kod: przeczytane pliki TypeScript: 5, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.
 Zasady: wersja „2026-12-01”.
 Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie nie dowodzi, że dane wysłano. Wynik nie ocenia zgodności z prawem i nie wskazuje podstawy prawnej.</pre>
