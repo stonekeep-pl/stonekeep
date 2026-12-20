@@ -42,6 +42,8 @@ runs:
   using: composite
   steps:
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      # whoever installed the program has chosen the Node.js for it
+      if: inputs.cli == ''
       with:
         node-version: '^20.19.0' # a runner may keep an older 20, which the CLI refuses
     - id: check
