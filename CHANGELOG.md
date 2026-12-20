@@ -92,6 +92,10 @@
   and `--release` (the name of the new version). The old names work.
 - **An earlier report in the project folder is no change of the project**, so the next report of a release no longer calls a
   committed version a draft. Reports that wait for answers say how these come back into the next one.
+- **`porady` and `breach` follow the same order for the language** as `scan` and `check`. `breach` spoke English by default.
+  What the parser says about a broken file, and the refusals of `delete`, `mask`, `export`, `breach` and `request-status`, are in
+  Polish. JSON and SARIF keep the words of the parser.
+- **`panel` has the option names of the other commands:** `--type`, `--report`, `--status`, `--person`. The old names work.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.
 - **The name of the project in a report** comes from the settings, from `package.json` and only then from the folder. One

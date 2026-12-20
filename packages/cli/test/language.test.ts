@@ -53,3 +53,15 @@ it('speaks the language of the settings, and --lang is stronger', async () => {
   write('stonekeep.config.json', '{ "language": "de" }');
   expect((await run('scan')).code).toBe(2);
 });
+
+it('porady follow the same order', async () => {
+  write('a.sql', 'CREATE TABLE klienci (id int, email text, pesel text);\n');
+  await run('scan');
+  expect((await run('porady')).out).toContain('stonekeep');
+  const polish = (await run('porady', '--format', 'markdown')).out;
+  write('stonekeep.config.json', '{ "language": "en" }');
+  const english = (await run('porady', '--format', 'markdown')).out;
+  expect(english).not.toBe(polish);
+  expect((await run('porady', '--format', 'markdown', '--lang', 'en')).out).toBe(english);
+  expect((await run('porady', '--format', 'markdown', '--lang', 'pl')).out).toBe(polish);
+});

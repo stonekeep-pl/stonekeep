@@ -331,9 +331,9 @@ describe('panel plik', () => {
 
   it('a case needs the values to look for; an empty list is not one', async () => {
     const without = CASE.filter((a) => a !== '--osoba' && a !== 'osoba.txt');
-    expect((await run(...without)).err).toContain('Podaj --osoba');
+    expect((await run(...without)).err).toContain('Podaj --person');
     put('osoba.txt', '\n  \n');
-    expect((await run(...CASE)).err).toContain('--osoba jest pusty');
+    expect((await run(...CASE)).err).toContain('--person jest pusty');
   });
 
   it.each<[string, () => void, RegExp]>([
