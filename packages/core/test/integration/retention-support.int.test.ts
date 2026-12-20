@@ -369,6 +369,30 @@ describe('mandatory_table_deleted and dependents', () => {
     expect(await s.rows('order_items')).toEqual([]);
     expect(await s.rows('users', 'id = 1')).toEqual([]);
   });
+  it('a row below an order that has to stay is deleted, and no trigger is blamed (smallest case of the random runs)', async () => {
+    const url = await harness.newDatabase();
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY); INSERT INTO klienci VALUES (1), (2);
+       CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id)); INSERT INTO zamowienia VALUES (6, 1);
+       CREATE TABLE uwagi (id int PRIMARY KEY, zamowienie_id int REFERENCES zamowienia (id)); INSERT INTO uwagi VALUES (3, 6);
+       CREATE TABLE linie (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), zamowienie_id int NOT NULL REFERENCES zamowienia (id)); INSERT INTO linie VALUES (4, NULL, 6);`,
+    );
+    const { config } = parseConnectorConfig(
+      `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\ntables: { linie: { sharedRows: { action: keep, reason: x } } }\n`,
+      CONNECTOR_YAML,
+    );
+    const r = await new PostgresConnector({ config, url, pii }).delete('1', 'delete', {
+      dryRun: false,
+    });
+    expect(r.steps.every((s) => (s.remaining ?? 0) === 0)).toBe(true);
+    const left = await Promise.all(
+      ['klienci', 'zamowienia', 'uwagi', 'linie'].map(
+        async (t) => await sql(url, `SELECT * FROM ${t}`),
+      ),
+    );
+    expect([left[0], left[2]?.length === 0 || left[1]?.length === 1]).toEqual([[{ id: 2 }], true]);
+  });
   it('negative: invoice lines are kept although they are also reachable through order items', async () => {
     const s = await scenario(
       INVOICES +

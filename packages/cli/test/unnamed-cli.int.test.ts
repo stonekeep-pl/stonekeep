@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { pg, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-unnamed-'));
@@ -33,10 +33,11 @@ beforeEach(async () => {
 /** `answers`: a person at the terminal; `undefined`: a script. */
 async function run(args: string[], answers?: string[]) {
   let stdout = '';
+  let stderr = '';
   const asked: string[] = [];
   const io: Io = {
     stdout: (t) => (stdout += t),
-    stderr: () => undefined,
+    stderr: (t) => (stderr += t),
     cwd: dir,
     env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
     ...(answers
@@ -48,7 +49,8 @@ async function run(args: string[], answers?: string[]) {
         }
       : {}),
   };
-  return { code: await main([...args, '--subject-env', 'KTO'], io), stdout, asked };
+  const code = await main([...args, '--subject-env', 'KTO'], io);
+  return { code, stdout, stderr, asked };
 }
 const DELETE = ['delete', '--apply', '--require-closable'];
 const EXPORT = ['export', '-o', 'kopia.zip'];
@@ -282,5 +284,67 @@ describe('rows that hang on hers through a column nobody declared', () => {
     expect(lines).toContain("keepRows: [{ column: zamowienie_id, reason: 'dlaczego' }]");
     const r = await run(EXPORT, ['2']);
     expect(r.code).toBe(0);
+  });
+});
+
+describe('the base changes between the plan on the screen and the file', () => {
+  it('no file, exit 5, and the table is named', async () => {
+    await sql(
+      url,
+      `${USERS} CREATE TABLE uwagi (id int PRIMARY KEY, user_id int REFERENCES users (id), tresc text); INSERT INTO uwagi VALUES (1, 1, 'x');`,
+    );
+    type Query = (this: pg.Client, ...args: unknown[]) => Promise<unknown>;
+    const plain = Reflect.get(pg.Client.prototype, 'query') as Query;
+    let begins = 0;
+    Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
+      if (typeof args[0] === 'string' && args[0].startsWith('BEGIN') && ++begins === 2)
+        await plain.call(this, "INSERT INTO uwagi VALUES (2, 1, 'nowa')");
+      return plain.apply(this, args);
+    });
+    try {
+      const r = await run(EXPORT);
+      expect(begins).toBe(2);
+      expect(r.code).toBe(5);
+      expect(r.stderr).toContain(
+        'Od pokazania planu baza się zmieniła (uwagi). Nie utworzono pliku.',
+      );
+      expect(existsSync(zip)).toBe(false);
+    } finally {
+      Reflect.set(pg.Client.prototype, 'query', plain);
+    }
+    expect((await run(EXPORT)).code).toBe(0);
+  });
+});
+
+describe('a copy of rows in which she is only named', () => {
+  const POSTS = `${USERS} CREATE TABLE wpisy (id int PRIMARY KEY, opis text, autor_id int NOT NULL REFERENCES users (id)); INSERT INTO wpisy VALUES (1, 'jej', 1), (2, 'jego', 2);`;
+
+  it('Enter is no answer that completes a copy: exit 4, named, and asked once', async () => {
+    await sql(url, POSTS);
+    const r = await run(EXPORT, []);
+    expect(r.code).toBe(4);
+    expect(r.asked).toHaveLength(1);
+    expect(r.stdout).toContain(
+      'wpisy: 1 wiersz, w którym ta osoba jest tylko wskazana (autor_id). Nie ma go w kopii',
+    );
+    expect(r.stdout).toContain('Kopia nie jest pełna');
+    expect(r.stdout).not.toContain('innych osób');
+    // The next run asks again: nobody has answered.
+    const later = await run(EXPORT, ['2']);
+    expect(later.code).toBe(0);
+    expect((await run(EXPORT)).code).toBe(0);
+  });
+
+  it('"not hers" and "hers" settle it in one answer', async () => {
+    await sql(url, POSTS);
+    const not = await run(EXPORT, ['2']);
+    expect([not.code, not.asked.length]).toEqual([0, 1]);
+    expect(yaml()).toContain('action: leave_out');
+    writeFileSync(file, 'version: 1\nconnector: postgres\nsubject: { table: users, key: id }\n');
+    const hers = await run(EXPORT, ['3']);
+    expect([hers.code, hers.asked.length]).toEqual([0, 1]);
+    expect(
+      strFromU8(unzipSync(readFileSync(zip))['data/wpisy.json'] ?? new Uint8Array()),
+    ).toContain('"jej"');
   });
 });

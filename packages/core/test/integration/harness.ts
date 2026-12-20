@@ -10,6 +10,9 @@ import pg from 'pg';
  *     fallback for machines without Docker. Set `STONEKEEP_TEST_REQUIRE_DOCKER=1`
  *     (CI does) to fail instead of falling back.
  */
+/** For tests of packages that do not depend on it themselves. */
+export { pg };
+
 export type Backend = 'external' | 'testcontainers' | 'pglite';
 
 export interface PgHarness {

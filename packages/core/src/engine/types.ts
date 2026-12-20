@@ -86,6 +86,16 @@ export interface ExportOptions extends OperationOptions {
   now?: Date;
   /** What a person said for this one request about rows without a link. */
   places?: DeleteOptions['places'];
+  /**
+   * Tables where a person was asked whose the rows are and did not know. The file is made without the
+   * rows and is not complete. Nothing is decided by it, neither for the next copy nor for a deletion.
+   */
+  unsure?: readonly string[];
+  /**
+   * The dry run of this same connector that a person saw. When other rows would go into the file now,
+   * or another warning belongs to them, there is no file (`plan_changed`).
+   */
+  confirmed?: ExportResult;
 }
 
 export type StepAction = 'retain' | 'detach' | 'delete' | 'anonymize';
@@ -140,6 +150,11 @@ export interface UncoveredTable {
      * rows hold the `match` of rows there that go, are cleared or are copied.
      */
     | 'undeclared_link'
+    /**
+     * Export: rows with her number in `columns`, where the name of the column does not say that the row
+     * is hers, and nobody else is named in them.
+     */
+    | 'only_named'
     /** Export: row level security may hide rows, or this role may not see all columns. */
     | 'not_readable'
     /** Export: her row lives in a table that inherits, with columns the copy does not have. */

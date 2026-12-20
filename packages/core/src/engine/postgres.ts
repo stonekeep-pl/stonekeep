@@ -42,6 +42,7 @@ import {
   assertChangesCounted,
   assertOnlyPlanned,
   assertSameDay,
+  copyChanged,
   decisionNeeded,
   planChanged,
   readCounters,
@@ -597,13 +598,21 @@ export class PostgresConnector implements Connector {
 
   // ------------------------------------------------------------------ export
 
+  /** Dry runs of copies, so that the file can be held against what a person saw. Never printed. */
+  private readonly shown = new WeakMap<ExportResult, ReadonlyMap<string, string>>();
+
   async export(subject: string, options: ExportOptions = {}): Promise<ExportResult> {
     const dryRun = options.dryRun ?? false;
     if (!dryRun && options.outFile === undefined) {
       throw new StonekeepError('CONFIG', 'export requires an output file (or dryRun: true)');
     }
+    const shown = options.confirmed === undefined ? undefined : this.shown.get(options.confirmed);
+    if (options.confirmed !== undefined && shown === undefined)
+      throw new StonekeepError('CONFIG', 'confirmed: only a dry run of the same connector counts');
     let plan: CopyPlan | undefined;
     let layout: Record<string, string[]> = {};
+    /** What is in the copy, table by table: which rows, not what they say. */
+    const inside = new Map<string, string>();
     const tables = await this.withClient('export', exportTypes, async (client) => {
       const { schema } = this.config.connection;
       const mark = await schemaMark(client, schema);
@@ -633,6 +642,7 @@ export class PostgresConnector implements Connector {
             ];
           },
           options.places ?? [],
+          options.unsure ?? [],
           new Map(
             [...around.relations].flatMap(([table, rel]) =>
               rel.schema === schema && rel.heirs.length > 0
@@ -679,11 +689,16 @@ export class PostgresConnector implements Connector {
           const from = `${qt(catalog.schema, scope.table)} WHERE ((${scope.predicate})${
             left && left.size > 0 ? ` AND NOT ${ids.among(scope.table, left, params)}` : ''
           })${more && more.size > 0 ? ` OR ${ids.among(scope.table, more, params)}` : ''}`;
+          // A row without a lasting key is known by what it says.
+          const row = ids.lasting(scope.table)
+            ? `${ids.id(scope.table)}::text`
+            : `md5(${qt(catalog.schema, scope.table)}.*::text)`;
+          const r = await client.query<{ n: string; h: string | null }>(
+            `SELECT count(*)::text AS n, md5(string_agg(k, ',' ORDER BY k COLLATE "C")) AS h FROM (SELECT ${row} AS k FROM ${from}) x`,
+            params,
+          );
+          inside.set(scope.table, `${r.rows[0]?.n ?? '0'} ${r.rows[0]?.h ?? ''}`);
           if (dryRun) {
-            const r = await client.query<{ n: string }>(
-              `SELECT count(*)::text AS n FROM ${from}`,
-              params,
-            );
             out.push({
               table: scope.table,
               columns: [],
@@ -748,6 +763,16 @@ export class PostgresConnector implements Connector {
       ...(decisions.length > 0 ? { decisions } : {}),
       ...(dryRun && uncovered.length > 0 ? { layout } : {}),
     };
+    // A warning belongs to what is in the file, so a changed one counts like a changed row.
+    for (const x of [...uncovered, ...alsoOthers, ...leftOut, ...judged, ...notFound])
+      inside.set(x.table, `${inside.get(x.table) ?? ''} ${JSON.stringify(x)}`);
+    if (dryRun) this.shown.set(result, inside);
+    if (shown !== undefined) {
+      const other = [...new Set([...shown.keys(), ...inside.keys()])]
+        .filter((t) => shown.get(t) !== inside.get(t))
+        .sort();
+      if (other.length > 0) throw copyChanged(other);
+    }
     if (dryRun || options.outFile === undefined) return result;
 
     const { zip } = buildExportZip(tables, options.now ?? new Date(), {
@@ -762,6 +787,7 @@ export class PostgresConnector implements Connector {
           }
         : {}),
       ...(leftOut.length > 0 ? { leftOut } : {}),
+      ...(alsoOthers.length > 0 ? { alsoOthers } : {}),
     });
     const file = resolve(options.outFile);
     writeFileAtomic(file, zip);

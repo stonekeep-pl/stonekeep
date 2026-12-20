@@ -200,13 +200,15 @@ it('her address in a newsletter is asked about in every case, and only where it 
 it('an export asks whose the rows are before it writes a file', async () => {
   const r = await run(['export', '--subject-env', 'KTO', '-o', 'kopia.zip']);
   expect(r.code).toBe(5);
-  expect(r.stdout).toContain('owner: [klient_id]');
+  expect(r.stdout).toContain(
+    "to nie jej wiersze: tables: { zamowienia: { copyRows: [{ column: obsluguje_id, action: leave_out, reason: 'dlaczego' }] } }",
+  );
   expect(() => readFileSync(join(dir, 'kopia.zip'))).toThrow();
-  // Whose the orders are is answered; the basket with her number and the other schema are not.
+  // Nobody knows whose the orders are: nothing is saved, so the next copy asks again.
   const asked = await run(['export', '--subject-env', 'KTO', '-o', 'kopia.zip'], ['1']);
   expect(asked.code).toBe(4);
   expect(asked.stdout).toContain('Kopia nie jest pełna');
   expect(readFileSync(join(dir, 'kopia.zip')).length).toBeGreaterThan(100);
-  const full = await run(['export', '--subject-env', 'KTO', '-o', 'kopia.zip'], ['2', '2']);
+  const full = await run(['export', '--subject-env', 'KTO', '-o', 'kopia.zip'], ['2', '2', '2']);
   expect(full.code).toBe(0);
 });

@@ -163,6 +163,14 @@ export const planChanged = (differences: readonly string[]): EngineStop =>
     `The run would not do what the plan says: ${differences.join('; ')}. Nothing was changed.`,
   );
 
+/** Between the plan a person saw and the file, other rows or other warnings. */
+export const copyChanged = (tables: readonly string[]): EngineStop =>
+  new EngineStop(
+    'plan_changed',
+    `The copy would not hold what the plan showed: ${tables.join(', ')}. No file was written.`,
+    tables.map((table) => ({ table, cause: 'unplanned_change', rows: null })),
+  );
+
 export const retentionForbids = (findings: readonly ScopeFinding[]): EngineStop =>
   new EngineStop(
     'retention_forbids',

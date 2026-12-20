@@ -343,8 +343,10 @@ The plan comes first: what goes in, what is left out and why. Then one of three 
 | 4         | The file is there, but rows of the person may be missing. The screen and the manifest say where. |
 | 5         | No file: a question is open.                                                                     |
 
-**Rows of hers that also point at somebody else**, such as an order with `polecony_id`, are a question once
-for each column: keep them or leave them out. A copy for one person may harm another (Art. 15(4)), and
+**Rows of hers in which a column also names somebody else**, such as an order with `polecony_id`, are a
+question once for each column: keep them or leave them out. A row of hers that only hangs below a row of
+somebody else, such as her reply to his ticket, is in the copy without a question; `alsoOthers` and the
+manifest name it, to be read before the copy is given out. A copy for one person may harm another (Art. 15(4)), and
 without the rows it is narrower. The question names what hangs below them. In the terminal, Enter means
 "not yet": no file. That is a decision of the controller; the program gives no legal advice.
 Lines below such a row follow it. The same question is asked about rows below hers in which the column of
@@ -362,6 +364,13 @@ because nothing is open any more.
 
 **Rows of somebody else** are never in the copy and do not make it incomplete: a comment with his number
 under her post, an order she only packed. They are listed in `uncovered` with `settled`.
+
+**Rows in which she is only named** (`wpisy.autor_id`, with nobody else in the row) are not in the copy, and
+the copy is not complete until somebody says whose they are: `copyRows` with `leave_out` (not hers) or
+`keep`. Enter is no answer. That such rows stay in a deletion (`owner: []`) says nothing about a copy.
+
+**What the plan showed is what the file holds.** When other rows or other warnings belong to the copy by the
+time it is written, there is no file (exit code 5).
 
 **Places without a link** are searched as before a deletion. Found there: the copy is incomplete (code 4)
 until somebody says whose the rows are, in the terminal or with `--place`.

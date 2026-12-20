@@ -119,7 +119,7 @@ describe('PrestaShop', () => {
   });
 
   it('a state without a table of its own is no order', () => {
-    const { ps_order_state: _gone, ...rest } = SHOP;
+    const rest = Object.fromEntries(Object.entries(SHOP).filter(([t]) => t !== 'ps_order_state'));
     expect(links(rest, 'ps_customer').filter((l) => l.includes('id_order_state'))).toEqual([]);
   });
 });

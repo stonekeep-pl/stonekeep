@@ -30,6 +30,8 @@ export interface PlaceAnswer {
 export interface Answers {
   config: ConfigDecision[];
   places: PlaceAnswer[];
+  /** Copy: tables where somebody did not know whose the rows are. For this one request. */
+  unsure: string[];
 }
 
 /** `1 wiersz`, `3 wiersze`, `12 wierszy`. */
@@ -78,6 +80,12 @@ const hangPl = (u: UncoveredTable, forCopy: boolean): string => {
     `Baza nie ma tu klucza obcego: sądzę tak po nazwie kolumny i po równych wartościach (${u.parent ?? ''}.${u.match ?? ''}).`
   );
 };
+
+/** A copy: rows with her number in a column that does not say the row is hers, and with nobody else. */
+export const onlyNamedPl = (u: UncoveredTable): string =>
+  `${u.table}: ${rowsPl(u.rows ?? 0)}, w ${u.rows === 1 ? 'którym' : 'których'} ta osoba jest tylko wskazana (${list(u.columns ?? [])}).`;
+const onlyNamed = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
+  uncovered.filter((u) => u.reason === 'only_named');
 
 const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter((u) =>
@@ -159,11 +167,26 @@ export function printDecisions(
   for (const d of owner) {
     io.stdout(
       `  ${d.table}: ta osoba jest wpisana w kolumnie ${d.keys.map((k) => `${list(k.columns)} (${rowsPl(k.rows)})`).join(', ')}, ale nazwa nie mówi, że to jej dane.\n` +
-        `    zostaw wiersze, usuń jej ślad: tables: { ${quoted(d.table)}: { owner: [${d.owned.map(quoted).join(', ')}] } }\n`,
+        (forCopy
+          ? `    to nie jej wiersze: tables: { ${quoted(d.table)}: { copyRows: [${d.keys.map((k) => `{ column: ${quoted(k.name)}, action: leave_out, reason: 'dlaczego' }`).join(', ')}] } }\n`
+          : `    zostaw wiersze, usuń jej ślad: tables: { ${quoted(d.table)}: { owner: [${d.owned.map(quoted).join(', ')}] } }\n`),
     );
     for (const k of d.keys)
       io.stdout(
         `    to jej dane, ${forCopy ? 'do kopii' : 'usuń'} ${k.rows}:${' '.repeat(Math.max(1, 13 - String(k.rows).length))}tables: { ${quoted(d.table)}: { owner: [${[...d.owned, k.name].map(quoted).join(', ')}] } }${k.others > 0 ? `   (${k.others} z nich dotyczy też innych osób)` : ''}\n`,
+      );
+  }
+  const naming = onlyNamed(uncovered);
+  if (naming.length > 0)
+    io.stdout('\nCzyje to wiersze? Dopóki nikt nie odpowie, kopia nie będzie pełna:\n');
+  for (const u of naming) {
+    const column = quoted((u.columns ?? []).join('+'));
+    for (const [said, action] of [
+      ['to nie jej wiersze', 'leave_out'],
+      ['do kopii', 'keep'],
+    ] as const)
+      io.stdout(
+        `${action === 'leave_out' ? `  ${onlyNamedPl(u)}\n` : ''}    ${said}: tables: { ${quoted(u.table)}: { copyRows: [{ column: ${column}, action: ${action}, reason: 'dlaczego' }] } }\n`,
       );
   }
   const hanging = hangs(uncovered);
@@ -248,13 +271,15 @@ export async function askDecisions(
   forCopy = false,
 ): Promise<Answers> {
   const remove = forCopy ? 'dodaj do kopii' : clears ? 'wyczyść' : 'usuń';
-  const out: Answers = { config: [], places: [] };
+  const out: Answers = { config: [], places: [], unsure: [] };
   const { records, shared, owner, copies } = byHarm(decisions);
   const open = places(uncovered).filter(found);
   const blind = places(uncovered).filter((u) => !found(u));
   const told = `decyzja w terminalu ${today}`;
   const hanging = hangs(uncovered);
-  if (decisions.length + open.length + blind.length + hanging.length === 0) return out;
+  const naming = onlyNamed(uncovered);
+  if (decisions.length + open.length + blind.length + hanging.length + naming.length === 0)
+    return out;
 
   /** The number of the answer. Anything unclear is asked again and then means the safe answer. */
   const choose = async (question: string, answers: readonly string[]): Promise<number> => {
@@ -314,17 +339,49 @@ export async function askDecisions(
     });
   }
 
+  /** Whose rows are these, for a copy? Only a clear answer makes it complete. */
+  const ONLY_NAMED = [
+    'Nie wiem. Nie ma ich w kopii, a archiwum to zapisze: kopia nie będzie pełna.',
+    'To nie jej wiersze: ona tylko coś w nich zrobiła albo prowadziła. Zapamiętaj.',
+    'Dodaj je do kopii. Zapamiętaj.',
+  ];
+  const settleNamed = (table: string, column: string, answer: number): void => {
+    if (answer !== 1)
+      out.config.push({
+        table,
+        copyRows: { column, action: answer === 3 ? 'keep' : 'leave_out', reason: told },
+      });
+  };
+  for (const u of naming)
+    settleNamed(
+      u.table,
+      (u.columns ?? []).join('+'),
+      await choose(`${onlyNamedPl(u)} Czyje to wiersze?`, ONLY_NAMED),
+    );
+
   const separately = async (d: Owner): Promise<void> => {
     const hers: Owner['keys'] = [];
+    if (forCopy) {
+      for (const k of d.keys)
+        settleNamed(
+          d.table,
+          k.name,
+          await choose(
+            `${d.table}: ${rowsPl(k.rows)} ${/wiersze$/.test(rowsPl(k.rows)) ? 'łączą' : 'łączy'} z tą osobą kolumna ${list(k.columns)}.${earlierPl(d)}`,
+            ONLY_NAMED,
+          ),
+        );
+      // Whatever was not answered stays open in this copy. For a deletion nothing is decided here.
+      out.unsure.push(d.table);
+      return;
+    }
     for (const k of d.keys) {
       const answer = await choose(
         `${d.table}: ${rowsPl(k.rows)} ${/wiersze$/.test(rowsPl(k.rows)) ? 'łączą' : 'łączy'} z tą osobą kolumna ${list(k.columns)}.${earlierPl(d)}`,
         [
-          forCopy
-            ? 'Ta osoba jest w nich tylko wpisana: to nie jej wiersze, nie ma ich w kopii. Przy usuwaniu zostaną, zniknie jej ślad.'
-            : k.required
-              ? 'Ta osoba jest w nich tylko wpisana: wiersze zostają razem z jej wpisem, bo ta kolumna nie może być pusta. Sprawa zostanie otwarta.'
-              : 'Ta osoba jest w nich tylko wpisana: wiersze zostają, znika jej ślad.',
+          k.required
+            ? 'Ta osoba jest w nich tylko wpisana: wiersze zostają razem z jej wpisem, bo ta kolumna nie może być pusta. Sprawa zostanie otwarta.'
+            : 'Ta osoba jest w nich tylko wpisana: wiersze zostają, znika jej ślad.',
           `To jej własne dane: ${remove} ${rowsPl(k.rows)}.${k.others > 0 ? ` Inne osoby są wpisane w ${k.others} z nich: o to zapytam jeszcze raz.` : ''}`,
         ],
       );
@@ -348,14 +405,15 @@ export async function askDecisions(
         .join('')}Co z tymi wierszami?`,
       [
         forCopy
-          ? 'We wszystkich: to nie jej wiersze, nie ma ich w kopii. Przy usuwaniu zostaną, zniknie jej ślad.'
+          ? 'Nie wiem. Nie ma ich w kopii, a archiwum to zapisze: kopia nie będzie pełna.'
           : owner.some((d) => d.keys.some((k) => k.required))
             ? 'We wszystkich: wiersze zostają, znika jej ślad. Gdzie kolumna nie może być pusta, zostaje też jej wpis, a sprawa będzie otwarta.'
             : 'We wszystkich: wiersze zostają, znika jej ślad.',
         'Zapytaj o każdą tabelę osobno.',
       ],
     );
-    if (answer === 1)
+    if (answer === 1 && forCopy) out.unsure.push(...owner.map((d) => d.table));
+    else if (answer === 1)
       for (const d of owner) out.config.push({ table: d.table, owner: [...d.owned] });
     else for (const d of owner) await separately(d);
   }

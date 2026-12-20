@@ -58,6 +58,13 @@
 - Table and column names with quotes and other signs can be decided about in the config. A table called
   `"sklep.zam"` is no longer taken for the table `zam` of the schema `sklep`.
 - `breach` counts people, not keys: two people with one key are two.
+- **A copy holds exactly what its plan showed.** The file was read again after the plan, and a row that came in
+  between went out without its warning. Now there is no file then (exit code 5), and `manifest.json` names the rows
+  that also point at other people.
+- **Rows in which a person is only named** (`author_id`, with nobody else in the row) no longer leave a copy that
+  calls itself complete. Pressing Enter is no answer: the manifest says where they are, until somebody says whose.
+- **What a rollback does not bring back is refused**, and every column the plan does not change in a row that stays
+  has to be the same before COMMIT: a trigger emptied the order of another customer when his link was cut.
 - **Rows that hang on deleted rows through a column nobody declared as a key are named**, for example order items
   without a foreign key. They stayed behind a request that ended as done. They still stay until one answer settles
   the column (`foreignKeys` or `keepRows`); until then the request is open and a copy is not complete.

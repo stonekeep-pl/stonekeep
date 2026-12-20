@@ -307,3 +307,108 @@ it('an answer about a column replaces the earlier one, and columns that are not 
     /orders\.polecona_id/,
   );
 });
+
+describe('the copy is judged by what is in it', () => {
+  const SHOP = `CREATE TABLE users (id int PRIMARY KEY, email text); INSERT INTO users VALUES (1, 'a@example.test'), (2, 'b@example.test');
+    CREATE TABLE posts (id int PRIMARY KEY, user_id int REFERENCES users (id), tekst text); INSERT INTO posts VALUES (1, 1, 'jej'), (2, 2, 'jego');
+    CREATE TABLE comments (id int PRIMARY KEY, user_id int REFERENCES users (id), post_id int REFERENCES posts (id), tekst text);
+    INSERT INTO comments VALUES (1, 1, 1, 'x'), (2, 1, 2, 'y');
+    CREATE TABLE bez_klucza (user_id int REFERENCES users (id), tekst text); INSERT INTO bez_klucza VALUES (1, 'x');`;
+
+  it('the manifest names the rows that point at other people', async () => {
+    await sql(url, SHOP);
+    const { r, manifest } = await copy();
+    expect(r.alsoOthers).toEqual([{ table: 'comments', rows: 1, columns: ['post_id'] }]);
+    expect(manifest.alsoOthers).toEqual(r.alsoOthers);
+    await sql(url, 'DELETE FROM comments WHERE id = 2');
+    expect((await copy()).manifest).not.toHaveProperty('alsoOthers');
+  });
+
+  it.each([
+    ['a row more', "INSERT INTO comments VALUES (3, 1, 1, 'z')", 'comments'],
+    [
+      'another row instead',
+      "UPDATE comments SET user_id = 2 WHERE id = 1; INSERT INTO comments VALUES (3, 1, 1, 'z')",
+      'comments',
+    ],
+    [
+      'a row that now points at somebody else',
+      'UPDATE comments SET post_id = 2 WHERE id = 1',
+      'comments',
+    ],
+    ['another row in a table without a key', "UPDATE bez_klucza SET tekst = 'inny'", 'bez_klucza'],
+    [
+      'a new place nobody looked at',
+      "CREATE TABLE skargi (id int PRIMARY KEY, email text); INSERT INTO skargi VALUES (1, 'a@example.test')",
+      'skargi',
+    ],
+  ])('%s after the plan was confirmed: no file', async (_name, change, table) => {
+    await sql(url, SHOP);
+    const e = engine();
+    const confirmed = await e.export('1', { dryRun: true });
+    expect(JSON.stringify(confirmed)).not.toMatch(/[0-9a-f]{32}/);
+    await sql(url, change);
+    const outFile = join(dir, `never-${++n}.zip`);
+    await expect(e.export('1', { outFile, confirmed })).rejects.toMatchObject({
+      reason: 'plan_changed',
+      findings: [expect.objectContaining({ table })],
+    });
+    expect(() => readFileSync(outFile)).toThrow();
+  });
+
+  it('nothing changed, or only in rows of other people: the file is made', async () => {
+    await sql(url, SHOP);
+    const e = engine();
+    const confirmed = await e.export('1', { dryRun: true });
+    await sql(
+      url,
+      "INSERT INTO comments VALUES (9, 2, 2, 'jego'); UPDATE posts SET tekst = 'nowy' WHERE id = 1",
+    );
+    const r = await e.export('1', { outFile: join(dir, `copy-${++n}.zip`), confirmed });
+    expect(r.file).toBeDefined();
+    await expect(
+      engine().export('1', { outFile: join(dir, 'never.zip'), confirmed }),
+    ).rejects.toMatchObject({ code: 'CONFIG' });
+  });
+});
+
+describe('rows in which she is only named', () => {
+  const POSTS = `CREATE TABLE users (id int PRIMARY KEY, email text); INSERT INTO users VALUES (1, 'a@example.test'), (2, 'b@example.test');
+    CREATE TABLE wpisy (id int PRIMARY KEY, opis text, autor_id int NOT NULL REFERENCES users (id)); INSERT INTO wpisy VALUES (1, 'jej', 1), (2, 'jego', 2);`;
+  const named = { table: 'wpisy', reason: 'only_named', columns: ['autor_id'], rows: 1 };
+
+  it('"not her rows" for a deletion leaves the copy open, and the manifest says where', async () => {
+    await sql(url, POSTS);
+    const { r, manifest } = await copy('tables: { wpisy: { owner: [] } }\n');
+    expect(r.complete).toBe(false);
+    expect(r.uncovered).toEqual([named]);
+    expect(manifest).toMatchObject({
+      complete: false,
+      missing: [{ table: 'wpisy', rows: 1, columns: ['autor_id'] }],
+    });
+  });
+
+  it('an explicit answer about the copy settles it, either way', async () => {
+    await sql(url, POSTS);
+    const not = await copy(`tables: { wpisy: { ${rowsOf('autor_id', 'leave_out')} } }\n`);
+    expect(not.r.complete).toBe(true);
+    expect(not.r.judged).toEqual([{ table: 'wpisy', columns: ['autor_id'], rows: 1 }]);
+    expect(not.text).not.toContain('"jej"');
+    const hers = await copy(`tables: { wpisy: { owner: [], ${rowsOf('autor_id', 'keep')} } }\n`);
+    expect(hers.r.complete).toBe(true);
+    expect(hers.text).toContain('"jej"');
+    expect(hers.text).not.toContain('"jego"');
+  });
+
+  it('a row that names somebody else as well is his, and needs no answer', async () => {
+    await sql(
+      url,
+      `${POSTS} DROP TABLE wpisy; CREATE TABLE zamowienia (id int PRIMARY KEY, user_id int REFERENCES users (id), pakowal_id int REFERENCES users (id)); INSERT INTO zamowienia VALUES (1, 2, 1), (2, NULL, 1);`,
+    );
+    const { r } = await copy('tables: { zamowienia: { owner: [user_id] } }\n');
+    expect(r.uncovered).toEqual([
+      { table: 'zamowienia', reason: 'only_named', columns: ['pakowal_id'], rows: 1 },
+      { table: 'zamowienia', reason: 'shared_rows', rows: 1, settled: true },
+    ]);
+  });
+});
