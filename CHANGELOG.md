@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Before you update from 0.9.0
+
+In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
+
+- **A CI job written by `init` of 0.9.0 takes this version on the day it is published.** It runs `npx --yes @stonekeep/cli check`
+  without a version. The wider rules find fields that 0.9.0 passed over (for example `saldo`, `darowizna`, `wywiad`), so
+  `check` can exit 1 on code nobody changed. Run it locally first; then add the fields with `scan`, or pin the version in the
+  workflow. `init --ci github --force` writes a pinned workflow and keeps the old file beside it.
+- **0.9.0 refuses files that this version has written:** a data map of version 2, `"language"` in `stonekeep.config.json`, and
+  `owner`, `sharedRows` or `unrelatedTables` in `stonekeep.connector.yaml` (the answers of a dry run in a terminal). Every
+  command of 0.9.0 that reads them exits 2. Commit the files before you update, and let the whole team update together.
+- **Scripts that read the text of `check` lose their numbers:** "personal data fields detected" is now "pola z danymi osobowymi: N".
+  Read `--format json` (`ok`, `unmapped`) or the exit code.
+
 ### Breaking or visible changes
 
 - **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only
