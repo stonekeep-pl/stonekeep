@@ -534,7 +534,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
 const spokenRecipient = (name: string): string => flat(name).slice(0, 80);
 
 /** The part after the colon names files. The engineers have it in the technical file. */
-const withoutPlace = (gap: string): string => gap.split(':')[0]?.replace(/ \([^)]*\)/g, '') ?? gap;
+const withoutPlace = (gap: string): string => gap.replace(/ \([^)]*\)/g, '').split(':')[0] ?? gap;
 
 /** Reads `raport-wydania.json` again. Refuses anything else than a report of this kind and version. */
 export function parseReleaseReport(text: string): ReleaseReport {

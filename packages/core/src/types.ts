@@ -142,11 +142,13 @@ export interface TableToAssess {
 /**
  * What a scan passed over on its own, by the structure and not by a decision. It needs no answer; the
  * reader can object. `things`: goods or a list of codes. `order`: columns that only keep the rows in
- * order. `keys`: a table that has no other columns.
+ * order. `keys`: a table that has no other columns. `record`: in a table about people, columns that say how
+ * much, how many, when or of which kind. They are data of that person like the rest of the row, for a copy
+ * and for a deletion; they are only not asked about one by one.
  */
 export interface PassedOver {
   table: string;
-  as: 'things' | 'order' | 'keys';
+  as: 'things' | 'order' | 'keys' | 'record';
   columns: string[];
 }
 
@@ -173,10 +175,13 @@ export interface DataMap {
 }
 
 /**
- * How much a column can hold. `closed`: a number, a date, a flag, a key or a fixed list. `text`:
- * whatever somebody types. `any`: JSON or bytes.
+ * How much a column can hold. `closed`: a number, a date, a flag, a key or a fixed list. `short`: a text
+ * of at most 50 characters, a code rather than a sentence. `text`: whatever somebody types. `any`: JSON,
+ * XML, bytes or a list of texts. `address`: an IP or MAC address or a point on a map, which say something
+ * about a person by themselves.
  */
-export type Openness = 'closed' | 'text' | 'any';
+export const OPENNESS = ['closed', 'short', 'text', 'any', 'address'] as const;
+export type Openness = (typeof OPENNESS)[number];
 
 /** A column that a decision or a marker settled as holding nothing personal. */
 export interface SettledColumn extends Omit<FieldToCheck, 'why' | 'category'> {

@@ -40,7 +40,17 @@ export function normalizeName(name: string): string {
 
 /** How much a column of this type can hold. Undefined: the source does not say. */
 export function openness(rawType: string | undefined): Openness | undefined {
-  if (/^(?:uuid|uniqueidentifier|enum|inet|cidr)\b/i.test(rawType ?? '')) return 'closed';
+  const raw = (rawType ?? '').trim();
+  if (/^(?:uuid|uniqueidentifier|enum)\b/i.test(raw)) return 'closed';
+  if (/^(?:inet|cidr|macaddr8?|point|geometry|geography)\b/i.test(raw)) return 'address';
+  if (/^(?:hstore|xml)\b/i.test(raw)) return 'any';
+  if (/^tsvector\b/i.test(raw)) return 'text';
+  if (/\[\s*\d*\s*\]|\barray\b/i.test(raw)) {
+    const each = openness(raw.replace(/\[\s*\d*\s*\]|\barray\b/gi, ''));
+    return each === 'closed' ? 'closed' : 'any';
+  }
+  const size = /^(?:n?var)?char(?:acter)?(?:\s+varying)?\s*\(\s*(\d+)/i.exec(raw);
+  if (size !== null && Number(size[1]) <= 50) return 'short';
   const type = coarseType(rawType);
   if (type === 'unknown') return undefined;
   return type === 'string' ? 'text' : type === 'json' || type === 'binary' ? 'any' : 'closed';

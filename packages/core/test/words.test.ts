@@ -211,10 +211,10 @@ describe('what a name cannot say is a question, not a finding', () => {
       found: {},
       toCheck: { nip: 'unclear', reception_phone: 'unclear' },
     });
-    // the key leads to a person, so every column of the row is asked about
-    expect(judge('warehouses', 'user_id:int', 'adres', 'capacity:int').toCheck).toEqual({
+    // the key leads to a person; how much fits in is a part of the record and no question
+    expect(judge('warehouses', 'user_id:int', 'adres', 'capacity:int', 'qzw:int').toCheck).toEqual({
       adres: 'unclear',
-      capacity: 'unrecognised',
+      qzw: 'unrecognised',
     });
     expect(judge('klienci', 'adres_magazynu', 'email_template').toCheck).toEqual({
       adres_magazynu: 'unclear',

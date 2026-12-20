@@ -123,10 +123,12 @@ describe('labelled context sets', () => {
         measure: (part: string, api: typeof core) => unknown[];
         summary: (
           results: unknown[],
-        ) => Record<'reached' | 'silent' | 'decisions' | 'tables', number>;
+        ) => Record<'reached' | 'stated' | 'silent' | 'decisions' | 'tables', number>;
       };
-      const { reached, silent, decisions, tables } = summary(measure(part, core));
-      expect(reached).toBeGreaterThanOrEqual(0.95);
+      const { reached, stated, silent, decisions, tables } = summary(measure(part, core));
+      // stated with the record of the person is told, but nobody is asked: it has a limit of its own
+      expect(reached + stated).toBeGreaterThanOrEqual(0.95);
+      expect(stated).toBeLessThanOrEqual(0.02);
       expect(silent).toBeLessThanOrEqual(0.01);
       expect(decisions).toBeLessThanOrEqual(tables);
     },

@@ -30,6 +30,7 @@ import {
   PHP_FILE,
   TS_FILE,
   isBundle,
+  isCodeFile,
   skippedKind,
 } from './files.js';
 import { digest } from './ids.js';
@@ -78,6 +79,11 @@ export interface AnalysePathsOptions {
   timeBudgetMs?: number | undefined;
   /** Clock of the limit, in milliseconds. Only for tests. */
   now?: (() => number) | undefined;
+  /**
+   * Read these too, whatever their folder (`dist`, `vendor`) or a mark `@generated` says: the files of a
+   * change that git keeps. Only `exclude`, a test and a minified library are left out.
+   */
+  always?: readonly string[] | undefined;
   /** Called with each file whose text was read: what is not named was not seen at all. */
   onRead?: ((file: string) => void) | undefined;
   /** Read and followed before the others: if the time is short, it goes to these files. */
@@ -141,7 +147,13 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     );
   const stage = stages(options.timeBudgetMs ?? PATHS_TIME_BUDGET_MS, options.now);
 
-  const project = readProject(root, options.exclude ?? [], options.overlay, options.onRead);
+  const project = readProject(
+    root,
+    options.exclude ?? [],
+    options.overlay,
+    options.onRead,
+    options.always,
+  );
   const { coverage, gaps } = project;
   if (options.first !== undefined) {
     const wanted = new Set(options.first);
@@ -332,6 +344,7 @@ function readProject(
   exclude: readonly string[],
   overlay?: ReadonlyMap<string, string>,
   onRead?: (file: string) => void,
+  always: readonly string[] = [],
 ): ProjectFiles {
   const coverage: PathCoverage = {
     files: { ts: 0, js: 0, php: 0 },
@@ -364,7 +377,10 @@ function readProject(
   // scripts of the CI are code of the project like any other
   const leftOut = exclude.map(globToRegExp);
   for (const dir of skipped.filter((x) => CI_DIR.test(basename(x)))) list(dir);
-  out.paths = out.paths.filter((f) => !leftOut.some((x) => x.test(f))).sort(compareStrings);
+  const wanted = new Set(always.filter(isCodeFile));
+  out.paths = [...new Set([...out.paths, ...wanted])]
+    .filter((f) => !leftOut.some((x) => x.test(f)))
+    .sort(compareStrings);
   for (const file of links)
     if (leadsToUnreadCode(root, file)) coverage.unread.push({ file, reason: 'link' });
   const other = new Map<string, number>();
@@ -375,7 +391,9 @@ function readProject(
   for (const dir of skipped) if (!basename(dir).startsWith('.')) skip('excluded_folder', dir);
   for (const file of out.paths) {
     const isPhp = PHP_FILE.test(file);
-    const isTs = TS_FILE.test(file) && !DECLARATIONS.test(file);
+    const isTs = TS_FILE.test(file);
+    // whether it holds code is seen when it has been parsed
+    const isTypes = DECLARATIONS.test(file);
     const isJs = JS_FILE.test(file);
     if (!isPhp && !isTs && !isJs) {
       const ext = OTHER_CODE.exec(file)?.[0].toLowerCase();
@@ -389,11 +407,16 @@ function readProject(
     }
     const text = overlay?.get(file) ?? readSource(root, file);
     if (typeof text !== 'string') {
-      coverage.unread.push({ file, reason: text.reason });
+      // one that nobody changed holds types, as its name says
+      if (!isTypes || wanted.has(file)) coverage.unread.push({ file, reason: text.reason });
       continue;
     }
     onRead?.(file);
-    if (/^\s*(?:\/\/|\/?\*+).*@generated\b/m.test(text.slice(0, 4096))) {
+    if (
+      !wanted.has(file) &&
+      !isTypes &&
+      /^\s*(?:\/\/|\/?\*+).*@generated\b/m.test(text.slice(0, 4096))
+    ) {
       coverage.unread.push({ file, reason: 'generated' });
       continue;
     }
@@ -406,10 +429,11 @@ function readProject(
       coverage.files.php++;
       out.php.push({ file, text });
     } else {
-      if (isTs) coverage.files.ts++;
-      else coverage.files.js++;
+      if (isTs && !isTypes) coverage.files.ts++;
+      else if (!isTypes) coverage.files.js++;
       out.ts.push({ file, text });
-      out.known.add(file);
+      // an import finds a declaration file by its own name only
+      if (!isTypes) out.known.add(file);
     }
     out.texts.set(file, text);
   }

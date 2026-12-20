@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { VERSION, packageSpecs, type MissingPackageError } from '@stonekeep/core/scan';
+import { PILOT, VERSION, packageSpecs, type MissingPackageError } from '@stonekeep/core/scan';
 
 /** What each command does with the packages it asks for. */
 const PURPOSE: Readonly<Record<string, string>> = {
@@ -54,8 +54,16 @@ export function howToAdd(
     platform: process.platform,
     version: VERSION,
   },
+  pilot: boolean = PILOT,
 ): string {
   const one = error.packages.length === 1;
+  // the kit has no npm behind it, and these parts are left out on purpose
+  if (pilot)
+    return [
+      `w zestawie pilotażowym nie ma części: ${error.packages.join(', ')}. Niczego nie zmieniono.`,
+      `Dlaczego: „stonekeep ${command}” ${PURPOSE[command] ?? 'potrzebuje jej do pracy'}, a zestaw ma działać na każdym systemie i bez internetu.`,
+      `Co zrobić: ${command === 'setup' ? 'użyj „stonekeep setup --offline”' : 'pomiń to polecenie; będzie działać w zwykłym wydaniu'}.`,
+    ].join('\n');
   return [
     error.found === undefined
       ? `brakuje ${one ? 'pakietu' : 'pakietów'}: ${error.packages.join(', ')}. Niczego nie zmieniono.`

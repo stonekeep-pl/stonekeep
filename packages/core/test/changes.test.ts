@@ -539,7 +539,7 @@ describe('transfersFromPaths (format version 2)', () => {
       expect([r.decision, r.ok, r.complete]).toEqual(['review', false, false]);
       expect(r.gaps).toEqual([
         expect.stringMatching(
-          /Zakaz dotyczy auth\.users\.telefon, a kod nie mówi.*flows\.models: User: auth\.users\./,
+          /łamie zakaz klienta: zakaz dotyczy auth\.users\.telefon, a kod nie mówi.*flows\.models: User: auth\.users\./,
         ),
       ]);
     });

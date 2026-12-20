@@ -134,7 +134,8 @@ interface Found {
 /** Undefined for a file with syntax errors: a repaired tree may mislead. */
 function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | undefined {
   const { diagnostics = [] } = ts.transpileModule(text, {
-    fileName: path,
+    // code in a declaration file runs like any other, and the compiler would not even look at it
+    fileName: path.replace(/\.d\.((?:[^/]+\.)?[cm]?ts)$/i, '.$1'),
     reportDiagnostics: true,
     compilerOptions: { target: ts.ScriptTarget.Latest, jsx: ts.JsxEmit.Preserve },
   });

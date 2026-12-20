@@ -623,7 +623,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
 
 /**
  * A ban on one of several tables that the code may mean. Nobody knows whether it is broken, so it is
- * neither a violation nor a green result; one line of the settings or an exception settles it.
+ * neither a violation nor a green result; one line of the settings or an exception settles it. The client
+ * reads only what stands before the colon.
  */
 function unsettledGaps(items: readonly ChangeItem[]): string[] {
   const out = new Set<string>();
@@ -634,7 +635,7 @@ function unsettledGaps(items: readonly ChangeItem[]): string[] {
     const where = i.location ? ` (${i.location.file}:${i.location.line})` : '';
     const type = i.model ?? i.fieldId.split('.').slice(-2)[0] ?? '';
     out.add(
-      `Nie wiadomo, czy ta zmiana łamie zakaz. Zakaz dotyczy ${open.join(', ')}, a kod nie mówi, czy to ta tabela${where}. Wskaż tabelę w flows.models: ${type}: ${first.slice(0, first.lastIndexOf('.'))}.`,
+      `Nie wiadomo, czy ta zmiana łamie zakaz klienta: zakaz dotyczy ${open.join(', ')}, a kod nie mówi, czy to ta tabela${where}. Wskaż tabelę w flows.models: ${type}: ${first.slice(0, first.lastIndexOf('.'))}.`,
     );
   }
   return [...out];

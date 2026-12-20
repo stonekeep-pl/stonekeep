@@ -29,14 +29,19 @@ const FLAG = set(
     'usuniete archived archiwalny archiwalna visible hidden widoczny widoczna published opublikowany ' +
     'opublikowana locked default domyslny domyslna synced exported imported draft is czy flag flaga',
 );
+/** How much of something, for goods and for a record alike. */
+const COUNTED = set(
+  'qty quantity ilosc vat tax rate stawka podatek rabat discount cents grosze net gross netto brutto min max',
+);
+/** Of which kind, for goods and for a record alike. */
+const SORTS = set(
+  'type typ rodzaj category kategoria status stan currency waluta size rozmiar color kolor model',
+);
 /** What only goods have, and how a list of goods or codes calls its entries. */
 const SOLD = set(
   'price prices cena ceny sku ean isbn stock magazyn magazynowy mag jednostka jm unit',
 );
-const GOODS = set(
-  'qty quantity ilosc producent producer manufacturer brand marka vat tax rate stawka podatek rabat ' +
-    'discount weight waga',
-);
+const GOODS = set('producent producer manufacturer brand marka weight waga');
 /** What somebody ordered, asked for or gave back belongs to that person, whatever its columns are. */
 const ORDERED = set(
   'order orders zamowienie zamowienia zamowien zlecenie zlecenia zlecen request requests wniosek wniosku ' +
@@ -46,10 +51,7 @@ const ORDERED = set(
     'rezerwacja rezerwacje rezerwacji purchase purchases zakup zakupy zakupu sale sales sprzedaz umowa ' +
     'umowy contract contracts',
 );
-const LABEL = set(
-  'name nazwa title tytul code kod symbol skrot label slug type typ rodzaj category kategoria status stan ' +
-    'currency waluta cents grosze net gross netto brutto min max size rozmiar color kolor model',
-);
+const LABEL = set('name nazwa title tytul code kod symbol skrot label slug');
 
 const split = (name: string): string[] =>
   normalizeName(name)
@@ -89,6 +91,88 @@ export function keepsOrder(f: SchemaField, ofPerson = false): boolean {
   return false;
 }
 
+/** How much or how many, for a number. A weight or a height is left out: of a person it is about health. */
+const MEASURE = set(
+  'kwota kwoty amount total sum suma razem wartosc value cena ceny price koszt koszty cost costs oplata fee kurs procent percent pct proc udzial zaliczka zadatek deposit doplata subtotal zaplacono paid liczba count licznik counter sztuk szt items pozycji litry litrow liters km przebieg mileage distance dystans metraz powierzchnia area m2 pojemnosc capacity dlugosc length szerokosc width pietro floor czas trwania duration minuty minutes godziny godzin hours dni days rok year miesiac month tydzien week kwartal quarter okres period semestr sezon season kolejnosc pozycja position rzad row sektor sector miejsce seat limit zl pln eur usd gr jednostkowa unit per za kg start stop od do from to poczatkowy koncowy poczatkowe koncowe l ml g mm cm mb bytes bajty masa gramatura porcji porcje opak opakowan zebrano uzyto widzow headcount robocizny czesci materialow mat laczna laczny srednia godz osobogodziny',
+);
+/** Of a row that is a person this may be pay or a debt. */
+const SUM = set('kwota kwoty amount total sum suma razem wartosc value');
+/** What happened to the paper and not to the person, for a yes or no. */
+const PAID = set(
+  'paid oplacone oplacona oplacony zaplacone zaplacona sent wyslano wyslany wyslane approved zatwierdzone ' +
+    'zatwierdzony zatwierdzona processed przetworzono completed zrealizowano closed zamkniete cancelled canceled ' +
+    'wycofana anulowane returned zwrocone refunded printed wydrukowane',
+);
+/** Money that a person has or looks for, whatever the table is. */
+const HERS = set('budzet budget');
+/** Which of a short list, for a short text. */
+const KIND = set(
+  'state kind jednostka unit jm priorytet priority poziom level klasa class tryb mode zrodlo source kanal channel marka brand wersja version kolejka queue etap stage faza phase sektor sector',
+);
+/** Ordinary words for a moment that the vocabulary would take for something about a life. */
+const MOMENT = set('declared zgloszenia sesji');
+/** The number of a paper or a place, not of a person: `nr_faktury`, `room_no`. */
+const NUMBERED = set(
+  'faktury faktura fv invoice zamowienia order paragonu receipt rezerwacji booking reservation zlecenia job ' +
+    'przesylki shipment parcel tracking pokoju pok room sali stolika table partii batch lot serii linii line ' +
+    'uchwaly dostawy delivery dokumentu dok document wydania issue po',
+);
+
+/** What the vocabulary of the rules knows about a name, without the words of the lists here. */
+export type Meaning =
+  /** Every word is known, and none of them speaks of a person's life, health, beliefs or money. */
+  'ordinary' | 'telling' | 'unknown';
+
+/**
+ * Does this column only complete the record of a person: how much, how many, when, of which kind? Then it
+ * is stated once for the table and not asked about one by one. It is data of that person all the same. The
+ * name and the type have to say it together: a text called `kwota` can hold anything, and a name that
+ * nobody knows is a question whatever its type is.
+ */
+export function completesRecord(
+  f: SchemaField,
+  table: {
+    /** A row is a person. */
+    ofPerson: boolean;
+    /** The table itself is about health, beliefs, pay or crime: what it counts is the point of it. */
+    sensitive: boolean;
+  },
+  meaningOf: (words: readonly string[]) => Meaning,
+): boolean {
+  const words = wordsOf(f).filter((w) => !/^\d+$/.test(w));
+  const type = coarseType(f.nativeType ?? f.rawType);
+  const left = (...lists: ReadonlySet<string>[]): string[] =>
+    words.filter((w) => !lists.some((l) => l.has(w)));
+  const ordinary = (rest: readonly string[]): boolean =>
+    rest.length === 0 || meaningOf(rest) === 'ordinary';
+  if (type === 'date' || f.format === 'date-time') {
+    // in a table of people a bare `data` may be the date of birth
+    if (table.ofPerson && within(words, set('data date'))) return false;
+    // the type says that it is a moment; the name only has to say nothing about a life
+    return !table.sensitive && meaningOf(left(MOMENT, WRITTEN, TIME)) !== 'telling';
+  }
+  if (table.sensitive) return false;
+  const numbered =
+    words.length > 1 && words.some((w) => GIVEN.has(w) || w === 'kod' || w === 'code');
+  if (numbered && !words.some((w) => ACCOUNT.has(w) || /^(?:rejestr|registration|plate)/.test(w))) {
+    return ordinary(left(GIVEN, NUMBERED, set('kod code')));
+  }
+  if (type === 'number' && words.some((w) => HERS.has(w) || (table.ofPerson && SUM.has(w))))
+    return false;
+  if (type === 'number')
+    return (
+      words.length > 0 &&
+      left(MEASURE, COUNTED).length < words.length &&
+      ordinary(left(MEASURE, COUNTED))
+    );
+  if (type === 'boolean') return left(FLAG, PAID, set('is has czy ma')).length === 0;
+  if (type !== 'string') return false;
+  // a text of any length can hold a sentence
+  const short = /\(\s*(\d+)/.exec(f.rawType ?? '');
+  const limited = /enum/i.test(f.rawType ?? '') || (short !== null && Number(short[1]) <= 50);
+  return limited && left(KIND, SORTS).length < words.length && ordinary(left(KIND, SORTS));
+}
+
 /** `kategoria_id` and `kategorie`: one word in another form. */
 function sameWord(a: string, b: string): boolean {
   let n = 0;
@@ -103,7 +187,7 @@ interface Key {
   stem: string[];
 }
 export interface TableShape {
-  /** Is it about people? */
+  /** Is it about people? `followOrders` finds more of them. */
   about: boolean;
   name: string[];
   keys: Key[];
@@ -125,6 +209,19 @@ export function shapeOf(
   return { about, name: split(entity), keys };
 }
 
+/**
+ * `stawka_vat_id` where the schema has `stawki_vat`: a key to that table, whatever its words resemble. The
+ * table is judged on its own.
+ */
+export function keysTo(tables: readonly string[]): (f: SchemaField) => boolean {
+  const names = [...new Set(tables)].map(split);
+  return (f) => {
+    if (f.references !== undefined || !wordsOf(f).some((w) => KEY.has(w))) return false;
+    const stem = wordsOf(f).filter((w) => !KEY.has(w));
+    return stem.length > 0 && names.some((name) => leadsTo({ stem }, name));
+  };
+}
+
 /** Does this key lead to that table? By what the schema declares, otherwise by the name. */
 function leadsTo({ to, stem }: Key, name: readonly string[]): boolean {
   if (to !== undefined) return to === name.join();
@@ -133,27 +230,64 @@ function leadsTo({ to, stem }: Key, name: readonly string[]): boolean {
 }
 
 /**
- * Goods or a list of codes by its structure: every open column is a price, an amount or a label. That is
- * not enough, because an invitation has a name and a code too. There has to be a sign as well: another
- * table refers to it, or it has a price or a unit. What belongs to an order, a request or a person is no
- * such list: the lines of an order say what somebody bought.
+ * What somebody ordered, paid, sent back or put into a basket belongs to that person, also two keys away:
+ * the line leads to the order, and the order to the customer. Marks such tables as being about people.
  */
-export function listsThings(
-  table: TableShape,
-  open: readonly SchemaField[],
-  all: readonly TableShape[],
-): boolean {
-  const words = open.map(wordsOf);
-  if (!words.every((w) => within(w, SOLD, GOODS, LABEL))) return false;
-  const named = [
-    ...table.name,
-    ...table.keys.flatMap((k) => [...k.stem, ...(k.to?.split(',') ?? [])]),
-  ];
-  if (named.some((w) => ORDERED.has(w))) return false;
-  const others = all.filter((t) => t !== table);
-  if (others.some((t) => t.about && table.keys.some((k) => leadsTo(k, t.name)))) return false;
-  return (
-    words.some((w) => w.some((x) => SOLD.has(x))) ||
-    others.some((t) => t.keys.some((k) => leadsTo(k, table.name)))
-  );
+export function followOrders(all: readonly TableShape[]): void {
+  const ordered = new Set(all.filter((t) => t.name.some((w) => ORDERED.has(w))));
+  for (let found = true; found;) {
+    found = false;
+    for (const t of all) {
+      if (t.about) continue;
+      const of = [...ordered].find(
+        (o) => o !== t && o.about && t.keys.some((k) => leadsTo(k, o.name)),
+      );
+      if (!of) continue;
+      t.about = true;
+      ordered.add(t);
+      found = true;
+    }
+  }
+}
+
+/**
+ * Goods and lists of codes by their structure: every open column is a price, an amount or a label. That is
+ * not enough, because an invitation has a name and a code too. There has to be a sign as well: another
+ * table refers to it, it has a price or a unit, or all its keys lead to such lists (a stock of goods in a
+ * warehouse). What belongs to an order, a request or a person is no such list.
+ */
+export function listsOfThings(
+  tables: readonly { shape: TableShape; open: readonly SchemaField[] }[],
+): ReadonlySet<TableShape> {
+  const out = new Set<TableShape>();
+  const likely = tables.filter(({ shape, open }) => {
+    if (shape.about || open.length === 0) return false;
+    if (!open.map(wordsOf).every((w) => within(w, SOLD, GOODS, LABEL, COUNTED, SORTS)))
+      return false;
+    const named = [
+      ...shape.name,
+      ...shape.keys.flatMap((k) => [...k.stem, ...(k.to?.split(',') ?? [])]),
+    ];
+    if (named.some((w) => ORDERED.has(w))) return false;
+    return !tables.some(
+      ({ shape: t }) => t !== shape && t.about && shape.keys.some((k) => leadsTo(k, t.name)),
+    );
+  });
+  for (const { shape, open } of likely) {
+    const sold = open.map(wordsOf).some((w) => w.some((x) => SOLD.has(x)));
+    const referred = tables.some(
+      ({ shape: t }) => t !== shape && t.keys.some((k) => leadsTo(k, shape.name)),
+    );
+    if (sold || referred) out.add(shape);
+  }
+  for (let size = -1; size !== out.size;) {
+    size = out.size;
+    for (const { shape } of likely)
+      if (
+        shape.keys.length > 0 &&
+        shape.keys.every((k) => [...out].some((t) => leadsTo(k, t.name)))
+      )
+        out.add(shape);
+  }
+  return out;
 }

@@ -6,6 +6,8 @@
  * Imports between files of the project are resolved here, with the aliases of `tsconfig.json` and the
  * names of workspace packages.
  */
+import { holdsCode } from '../analyse.js';
+import { DECLARATIONS } from './files.js';
 import { own } from './own.js';
 import type ts from 'typescript';
 import { FlowBudgetError } from '../internal.js';
@@ -133,6 +135,8 @@ export function lowerTypeScript(options: TsFrontOptions): {
     const source = unlessTooDeep(() =>
       ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true),
     );
+    // a declaration file that only declares has nothing to follow
+    if (source && DECLARATIONS.test(file) && !holdsCode(ts, source)) continue;
     if (source) sources.set(file, source);
     else tooDeep.push(file);
   }

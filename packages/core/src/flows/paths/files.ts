@@ -16,6 +16,10 @@ export const CI_DIR = /^\.git(?:hub|lab)$/;
 export const isAnalysedCode = (path: string): boolean =>
   [PHP_FILE, JS_FILE, TS_FILE].some((x) => x.test(path)) && !DECLARATIONS.test(path);
 
+/** Also a declaration file: its name promises types, and only its text can tell. */
+export const isCodeFile = (path: string): boolean =>
+  [PHP_FILE, JS_FILE, TS_FILE].some((x) => x.test(path));
+
 /** Code that is left out because of its name. */
 export const skippedKind = (path: string): 'test' | 'library' | undefined =>
   TEST_FILE.test(path) ? 'test' : LIBRARY_FILE.test(path) ? 'library' : undefined;

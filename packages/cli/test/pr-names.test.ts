@@ -327,6 +327,31 @@ describe('stonekeep migracja and the files of the client', () => {
     ]);
   });
 
+  it('a ban on one of two tables: the client reads that nobody knows, and no file or code name', async () => {
+    const p = project({
+      'db/2.sql': APP.replace('email text', 'email text, telefon text'),
+      'stonekeep.change-policy.yaml': RULES.replace('[users.telefon]', '[auth.users.telefon]'),
+    });
+    await p.run('scan');
+    p.write('src/wysylka.ts', CODE('  await axios.post(SMS_URL, { tel: user.telefon });\n'));
+    p.commit();
+    const r = await p.pr();
+    const [gap = '', ...more] = r.gaps;
+    expect([r.ok, r.complete, more]).toEqual([false, false, []]);
+    expect(gap).toContain('src/wysylka.ts:');
+    expect(gap).toContain('Wskaż tabelę w flows.models: User: auth.users.');
+
+    await p.run('wydanie', '--base', 'main', '--client', 'Sklep Wisła', '-o', 'raport');
+    const text = p.read('raport/raport-wydania.json');
+    const report = JSON.parse(text) as ReleaseReport;
+    expect([report.state, report.gaps]).toEqual([
+      'incomplete',
+      ['Nie wiadomo, czy ta zmiana łamie zakaz klienta'],
+    ]);
+    for (const page of [text, p.read('raport/raport-wydania.html')])
+      expect(page).not.toMatch(/wysylka|flows\.models|auth\.users/);
+  });
+
   it('leaves an unclear name open and says what it does until then', async () => {
     const p = project({
       'db/2.sql': APP.replace('email text', 'email text, telefon text'),

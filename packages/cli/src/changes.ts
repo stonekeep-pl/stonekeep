@@ -38,7 +38,7 @@ import {
   globToRegExp,
   ignoredPaths,
   isSchemaSource,
-  isAnalysedCode,
+  isCodeFile,
   isBundle,
   kindOfFile,
   listFiles,
@@ -205,9 +205,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   }
 
   const unseen = ignored.size === 0 ? [] : listFiles(config.root, [], () => undefined);
-  const skipped = unseen.filter(
-    (f) => (isSchemaSource(f) || isAnalysedCode(f)) && within(ignored, f),
-  );
+  const skipped = unseen.filter((f) => (isSchemaSource(f) || isCodeFile(f)) && within(ignored, f));
   if (skipped.length > 0)
     notes.push(
       `Pominięto pliki, które git ignoruje, bo nie są częścią zmiany: ${someFiles(skipped)}.`,
@@ -480,13 +478,18 @@ async function codeTransfers(
   let temp: string | undefined;
   try {
     const folder = (temp = mkdtempSync(join(tmpdir(), 'stonekeep-base-')));
+    const touched = new Set(changed.map((f) => f.movedFrom ?? f.path));
     const copied =
       base.commit === undefined
         ? undefined
         : copyBaseFiles(
             config.root,
             base.commit,
-            (f) => isAnalysedCode(f) || CODE_SETTINGS.test(f),
+            // a folder such as `vendor` can hold thousands of files: only those of the change are read there
+            (f) =>
+              (isCodeFile(f) || CODE_SETTINGS.test(f)) &&
+              (!f.split('/').some((part) => NEVER_READ.has(part) && !CI_DIR.test(part)) ||
+                touched.has(f)),
             folder,
           );
     const out = { before: [] as Transfer[], now: [] as Transfer[] };
@@ -495,8 +498,10 @@ async function codeTransfers(
     const unfinished = { before: new Set<string>(), now: new Set<string>() };
     const here = changed.filter((f) => !f.deleted);
     const first = {
-      before: changed.map((f) => f.movedFrom ?? f.path),
-      now: here.map((f) => f.path),
+      // a new file has no earlier version that could be missed
+      before: changed.map((f) => f.movedFrom ?? f.path).filter((f) => copied?.includes(f) === true),
+      // a link leads somewhere else, and another repository is no file
+      now: here.filter((f) => f.mode.startsWith('100')).map((f) => f.path),
     };
     const nameNow = new Map(here.flatMap((f) => (f.movedFrom ? [[f.movedFrom, f.path]] : [])));
     const nameBefore = new Map([...nameNow].map(([was, now]) => [now, was]));
@@ -507,7 +512,7 @@ async function codeTransfers(
     const seen = { before: new Set<string>(), now: new Set<string>() };
     const unsettled = new Set<string>();
     const touches = (f: ChangedFile): boolean =>
-      [f.path, f.movedFrom ?? f.path].some((p) => isAnalysedCode(p) || CODE_SETTINGS.test(p));
+      [f.path, f.movedFrom ?? f.path].some((p) => isCodeFile(p) || CODE_SETTINGS.test(p));
     const isSame =
       copied !== undefined && !changed.some(touches) && lost.length === 0 && outside.length === 0;
     const inReport: PathReport['scope'] = {
@@ -533,6 +538,7 @@ async function codeTransfers(
           overrides: config.overrides,
           exclude,
           first: first[side],
+          always: first[side],
           onRead: (f) => seen[side].add(f),
           scope: inReport,
         });
@@ -576,9 +582,8 @@ async function codeTransfers(
     // that there is one, so every changed file has to be confirmed as read.
     for (const f of here)
       if (
-        isAnalysedCode(f.path) &&
-        f.mode !== '120000' &&
-        f.mode !== '160000' &&
+        isCodeFile(f.path) &&
+        f.mode.startsWith('100') &&
         leftOut(f.path, different) === undefined &&
         !seen.now.has(f.path) &&
         !within(unread.now, f.path)
@@ -689,7 +694,7 @@ function compareLists(
   if (copied === undefined) return { lost: [], outside: [] };
   const known = new Set(copied);
   const touched = new Map(changed.map((f) => [f.path, f.movedFrom ?? f.path]));
-  const files = listFiles(root, [], () => undefined).filter(isAnalysedCode);
+  const files = listFiles(root, [], () => undefined).filter(isCodeFile);
   const outside = files.filter((f) => !touched.has(f) && !known.has(f));
   const fresh = files.flatMap((f) => touched.get(f) ?? []).filter((f) => !known.has(f));
   const lost = [...fresh.slice(0, MAX_LOOKUPS), ...outside.slice(0, MAX_LOOKUPS)].find((file) => {
@@ -758,7 +763,7 @@ function unfinishedGaps(
     );
   if (unsettled.size > 0)
     gaps.push(
-      `Zabrakło czasu, żeby prześledzić do końca wartości przekazywane między funkcjami, np. w: ${someFiles([...unsettled].sort())}. ${AGAIN}`,
+      `Zabrakło czasu, żeby prześledzić do końca wartości przekazywane między funkcjami: np. w ${someFiles([...unsettled].sort())}. ${AGAIN}`,
     );
   return gaps;
 }
@@ -791,9 +796,12 @@ const NEVER_READ = new Set(DEFAULT_EXCLUDED_DIRS);
 const CODE_SETTINGS = /(?:^|\/)(?:package|[jt]sconfig[^/]*)\.json$/i;
 /** Code with calls that `changedNetworkCalls` can read. */
 const isScript = (path: string): boolean =>
-  isAnalysedCode(path) && /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(path);
+  isCodeFile(path) && /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(path);
 
-/** Left out by a directory that is never read, or by `exclude` in the settings of both versions. */
+/**
+ * Left out by `exclude` in the settings of both versions, or a schema in a directory that is never read.
+ * Code has no such directory: what a change brings and git keeps is read, also in `dist` or `vendor`.
+ */
 function leftOut(
   path: string,
   settings: readonly Pick<CodeSettings, 'exclude'>[],
@@ -801,9 +809,10 @@ function leftOut(
   const directory = path
     .split('/')
     .slice(0, -1)
-    .find((part) => NEVER_READ.has(part) && !(CI_DIR.test(part) && isAnalysedCode(path)));
-  if (directory !== undefined) return { reason: 'directory', name: directory };
-  const kind = isAnalysedCode(path) ? skippedKind(path) : undefined;
+    .find((part) => NEVER_READ.has(part));
+  if (directory !== undefined && isSchemaSource(path))
+    return { reason: 'directory', name: directory };
+  const kind = isCodeFile(path) ? skippedKind(path) : undefined;
   if (kind !== undefined) return { reason: kind };
   const excluded = settings.every((s) => s.exclude.some((g) => globToRegExp(g).test(path)));
   return settings.length > 0 && excluded ? { reason: 'excluded' } : undefined;
@@ -827,7 +836,7 @@ function leadsToReadFile(
   return (
     !to.startsWith('..') &&
     !isAbsolute(to) &&
-    (isAnalysedCode(to) || isSchemaSource(to)) &&
+    (isCodeFile(to) || isSchemaSource(to)) &&
     leftOut(to, settings) === undefined &&
     existsSync(join(root, to)) &&
     !lstatSync(join(root, to)).isSymbolicLink()
@@ -836,7 +845,7 @@ function leadsToReadFile(
 
 /** What code imports as data or style, not as more code. */
 const ASSET =
-  /\.(?:css|scss|sass|less|styl|pcss|json5?|jsonc|ya?ml|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|pdf|html?|d\.[cm]?ts)$/i;
+  /\.(?:css|scss|sass|less|styl|pcss|json5?|jsonc|ya?ml|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|pdf|html?)$/i;
 const IMPORTS = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](\.{1,2}\/[^'"\n]+)['"]/g;
 const GENERATED = /@generated\b/;
 const folderOf = (path: string): string => path.slice(0, path.lastIndexOf('/') + 1);
@@ -849,7 +858,8 @@ const stemOf = (path: string): string => path.replace(/(?:\.d)?\.[^./]+$/, '');
  *
  * Whatever keeps a file from being read can be written by the same change. So the question is not how
  * harmless the reason sounds but who put the file out of the check. What was outside before, or was
- * never meant to be read, is a remark; what this change puts outside is a gap (`meant`).
+ * never meant to be read, is a remark; what this change puts outside is a gap (`meant`). A folder such as
+ * `dist`, a mark `@generated` and the name of a declaration file put nothing outside: such a file is read.
  */
 function unreadFiles(
   config: ResolvedConfig,
@@ -862,7 +872,7 @@ function unreadFiles(
 ): UnreadFile[] {
   const checksCode = code.settings.length > 0;
   const wasRead = (path: string): boolean =>
-    checksCode && isAnalysedCode(path) && leftOut(path, code.settings) === undefined;
+    checksCode && isCodeFile(path) && leftOut(path, code.settings) === undefined;
   const gone = changed.filter((f) => f.deleted && wasRead(f.path)).map((f) => f.path);
   const imported = new Set(
     changed
@@ -877,7 +887,7 @@ function unreadFiles(
   const takenOut = (f: ChangedFile): boolean => {
     if (wasRead(f.path)) return false;
     if (f.movedFrom !== undefined) return wasRead(f.movedFrom);
-    if (isAnalysedCode(f.path))
+    if (isCodeFile(f.path))
       return (
         gone.some((g) => nameOf(g) === nameOf(f.path)) ||
         // a program that imports a "test" runs it
@@ -889,7 +899,7 @@ function unreadFiles(
     return (imported.has(f.path) && !named) || gone.some((g) => stemOf(g) === stemOf(f.path));
   };
   const meant = (f: ChangedFile, reason: UnreadFile['reason']): boolean => {
-    const isCode = isAnalysedCode(f.path) && checksCode;
+    const isCode = isCodeFile(f.path) && checksCode;
     const before = f.movedFrom ?? f.path;
     switch (reason) {
       case 'size':
@@ -897,10 +907,6 @@ function unreadFiles(
       case 'not-finished':
       case 'binary':
         return isCode;
-      case 'generated':
-        return isCode && !GENERATED.test((base.readFile(before) ?? '').slice(0, 4096));
-      case 'directory':
-        return isCode && f.modeBefore === undefined;
       case 'library':
         // by its name it was never meant to be read; by its long lines it may have been read before
         return (
@@ -950,7 +956,7 @@ function unreadFiles(
     const kind = kindOfFile(path, () => beginning(full));
     const isLink = mode === '120000';
     // before the form of a schema in it: one more line must not change the reason
-    const unread = kind.kind === 'analysed' && !isLink ? skipped(path) : undefined;
+    const unread = isCodeFile(path) && !isLink ? skipped(path) : undefined;
     if (unread) return unread;
     const form = forms.get(path);
     if (form !== undefined) return { reason: 'form', name: form };
