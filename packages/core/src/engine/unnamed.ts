@@ -109,6 +109,8 @@ const SIGNED = new RegExp(
 /** Where people write to each other. Remarks and descriptions (`uwagi`, `opis`) are not here. */
 const SPEECH =
   /(?:^|_)(?:tresc|content|body|message|wiadomosc|komentarz|comment|reply|odpowiedz|text|tekst|wpis|opinia|recenzja|review)$/;
+const NAMES_PERSON =
+  /(?:person-name|username|social-handle|employment|external-account|person-number|court-party)$/;
 const NAME_RULE = /(?:^|-)(?:person-name|username|social-handle|email)$/;
 
 export interface Unsigned {
@@ -258,8 +260,11 @@ export async function guessedColumns(
       (pii.get(table) ?? []).filter((p) => /^(?:email|phone)$/.test(p.rule)).map((p) => p.column),
     );
     // `pesel` or `phone` holding "1": the rules know what that is, and it is no number of a person here.
+    // A column they call a person (`wystawil`) may well hold one.
     const understood = new Set(
-      (pii.get(table) ?? []).filter((p) => p.question === undefined).map((p) => p.column),
+      (pii.get(table) ?? [])
+        .filter((p) => p.question === undefined && !NAMES_PERSON.test(p.rule))
+        .map((p) => p.column),
     );
     const look = info.columns.flatMap(
       (c): { name: string; values: string[]; digits: boolean }[] => {

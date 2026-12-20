@@ -219,7 +219,7 @@ describe('a column without a key and without a name that says "a person"', () =>
   it('the number of a row itself is no person, also where no primary key is declared', async () => {
     await sql(
       url,
-      `${USERS} CREATE TABLE logowania (id int, opis text); INSERT INTO logowania VALUES (1, 'x'), (2, 'y');`,
+      `${USERS} CREATE TABLE ustawienia (id int, klucz text); INSERT INTO ustawienia VALUES (1, 'x'), (2, 'y');`,
     );
     expect((await plan()).uncovered ?? []).toEqual([]);
   });
