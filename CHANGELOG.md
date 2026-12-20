@@ -116,6 +116,8 @@
 - **`porady` and `breach` follow the same order for the language** as `scan` and `check`. `breach` spoke English by default.
   What the parser says about a broken file, and the refusals of `delete`, `mask`, `export`, `breach` and `request-status`, are in
   Polish. JSON and SARIF keep the words of the parser.
+- **Without a data map, or with a damaged one, the commands say in Polish what to do.** It is the first thing that somebody new
+  can meet. `--lang en` and `language` in the configuration keep the English sentence.
 - **`panel` has the option names of the other commands:** `--type`, `--report`, `--status`, `--person`. The old names work.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.

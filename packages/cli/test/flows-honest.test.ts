@@ -211,6 +211,6 @@ class Agencja extends Module {
     });
     const r = await run('flows', 'p');
     expect(r.code).toBe(2);
-    expect(r.err).toMatch(/Datamap not found[^]*stonekeep(?:\.cmd)? scan/);
+    expect(r.err).toMatch(/Nie ma mapy danych[^]*stonekeep(?:\.cmd)? scan/);
   });
 });
