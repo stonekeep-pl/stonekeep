@@ -417,26 +417,31 @@ export function markIn(
   const add = (kind: string, c: Code): void => {
     const key = `${kind} ${bare(c).toLowerCase()}`;
     const read = tokens(c.body, c.mode);
-    const words = new Set(
-      (
-        read ??
-        [...c.body.matchAll(/[\p{L}_][\p{L}\p{N}_$]*/gu)].map((m) => ({
-          kind: 'word',
-          value: m[0],
-        }))
-      )
-        .filter((t) => t.kind === 'word' || t.kind === 'name')
-        .map((t) => t.value.toLowerCase()),
-    );
+    const list =
+      read ??
+      [...c.body.matchAll(/[\p{L}_][\p{L}\p{N}_$]*/gu)].map((m) => ({ kind: 'word', value: m[0] }));
+    const isName = (t: { kind: string } | undefined): boolean =>
+      t?.kind === 'word' || t?.kind === 'name';
+    // A name means the thing in the database of this text, or in the one written in front of it. Another
+    // database of the server can have a function called the same, and that one decides nothing here.
+    const words = new Set<string>();
+    list.forEach((t, i) => {
+      if (!isName(t)) return;
+      const front =
+        list[i - 1]?.value === '.' && isName(list[i - 2]) ? list[i - 2]?.value : undefined;
+      words.add(keyOf(front ?? c.schema, t.value));
+      // A function from a library stands in no database.
+      if (front === undefined) words.add(keyOf('', t.value));
+    });
     const definition: Definition = {
       key,
       parts: [JSON.stringify([c.mode, plain(c), c.facts ?? []])],
       words,
-      blind: c.body === '',
+      blind: c.body === '' || read === undefined,
     };
     all.set(key, definition);
     if (kind !== 'trigger') {
-      const name = c.name.toLowerCase();
+      const name = keyOf(c.schema, c.name);
       named.set(name, [...(named.get(name) ?? []), definition]);
     }
   };

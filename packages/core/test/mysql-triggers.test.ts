@@ -83,6 +83,26 @@ describe('the mark of an accepted definition', () => {
     );
   });
 
+  it('a function called the same in another database decides nothing, unless the text names it there', () => {
+    const at = (more: readonly Code[]): World => ({
+      engines: new Map(),
+      views: new Map(),
+      routines: byName([
+        code('zapisz', 'RETURN dalej(1) + inna.obok(1)'),
+        code('dalej', 'RETURN 1'),
+        code('obok', 'RETURN 1', { schema: 'inna' }),
+        ...more,
+      ]),
+      triggers: new Map(),
+    });
+    const { mark } = markIn('zapisz', 'sklep', at([]));
+    const mine = (...more: Code[]): boolean => markIn('zapisz', 'sklep', at(more)).mark === mark;
+    expect(mine(code('dalej', 'RETURN 2', { schema: 'inna' }))).toBe(true);
+    expect(mine(code('obok', 'RETURN 2'))).toBe(true);
+    expect(mine(code('dalej', 'RETURN 2'))).toBe(false);
+    expect(mine(code('obok', 'RETURN 2', { schema: 'inna' }))).toBe(false);
+  });
+
   it('two databases whose names differ only by case: neither text counts as known', () => {
     const twice: World = {
       ...world,
