@@ -10,6 +10,7 @@ import {
   NOT_CARRIED_OUT_PL,
   RIGHTS,
   RIGHT_IDS,
+  PILOT,
   RIGHT_RESULT_PL,
   StonekeepError,
   dateInZone,
@@ -25,6 +26,7 @@ import {
 } from '@stonekeep/core';
 import type { Operation, PluginCapabilities } from '../capabilities.js';
 import {
+  PILOT_ENDS_PL,
   assessRequest,
   type AssessableConnector,
   type AssessableReport,
@@ -162,7 +164,7 @@ export function buildReports(given: ReportInput): BuiltReports {
   const tasks: Task[] = [
     ...(assessment?.nextActions ?? []).flatMap((a): Task[] => {
       const [owner, text] = ACTION[a.code];
-      if (a.code === 'apply_plan') return [[owner, text]];
+      if (a.code === 'apply_plan') return [[owner, PILOT ? PILOT_ENDS_PL : text]];
       // The file itself is wrong, not one system of it.
       if (a.cause === 'report_inconsistent' && a.connector === undefined)
         return [[ROLE.engineer, WRONG_FILE]];

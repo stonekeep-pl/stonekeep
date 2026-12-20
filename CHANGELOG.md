@@ -62,6 +62,8 @@
   `--lang en`. JSON and SARIF stay as they were. What the scanner says about a single broken file is still English.
 - **One meaning has one name in `przejrzystosc` and `wydanie`:** `--role`, `--reason`, `--due`, `--date`, `--datamap`, `--out`
   and `--release` (the name of the new version). The old names work.
+- **An earlier report in the project folder is no change of the project**, so the next report of a release no longer calls a
+  committed version a draft. Reports that wait for answers say how these come back into the next one.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.
 - **The name of the project in a report** comes from the settings, from `package.json` and only then from the folder. One
