@@ -210,6 +210,8 @@
   paths or technical names, and a separate folder for the engineers. `--previous` says what was settled.
 - `stonekeep.policy.yaml` takes `retention` and `noticeReview`, and "nie ustalono" as an answer that keeps
   the question open. Version 0.9 refuses these two keys.
+- **A pilot kit** (`pnpm kit`): one signed ZIP with which somebody installs and tries Stonekeep without npm and without the
+  internet, on every system that Node.js serves. `pnpm test:kit` proves it.
 - `check --base` says when a version was compared with itself.
 - `init`, the report of a change (`report create --base`) and the page podglad.html show the open questions of
   the scan (`toCheck`) and the places that were not read (`notChecked`) apart from what was found. They block
