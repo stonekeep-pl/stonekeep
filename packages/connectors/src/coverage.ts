@@ -135,6 +135,10 @@ export type CoverageCause = (typeof COVERAGE_CAUSES)[number];
  */
 const STANDING: Readonly<Record<CoverageCause, boolean>> = {
   answer_lost: false,
+  // Each is about the record of one person at a service.
+  still_there: false,
+  owner_not_confirmed: false,
+  decided_other: false,
   account_not_confirmed: false,
   test_mode: false,
   other_records: false,

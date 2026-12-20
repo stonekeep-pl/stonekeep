@@ -154,7 +154,7 @@ describe('Mailchimp delete-permanent', () => {
         resources: [{ state: 'unknown', reason: 'not_measured', cause: 'answer_lost' }],
         nextActions: [{ code: 'check_with_provider', connector: 'mailchimp' }],
       });
-      expect(a.nextActions.map(describeNextActionPl).join()).toContain('Nie ponawiaj');
+      expect(a.nextActions.map((a) => describeNextActionPl(a)).join()).toContain('Nie ponawiaj');
       // After looking at the provider a person can settle it, which an error never allows.
       const confirmation = {
         connector: 'mailchimp',
