@@ -177,7 +177,7 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
     case 'link':
       return 'dowiązanie do innego pliku';
     case 'submodule':
-      return 'osobne repozytorium (submodule)';
+      return `osobne repozytorium (submodule)${name ? `, ${name}` : ''}; kodu z tego modułu nikt tu nie sprawdził`;
     case 'not-finished':
       return 'analizy nie udało się dokończyć';
     case 'renamed':

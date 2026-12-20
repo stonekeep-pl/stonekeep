@@ -233,6 +233,36 @@ describe('a change that puts its own file outside the check', () => {
     expect(review.unread.map((u) => `${u.reason} ${u.file}`)).toEqual(unread);
     expect([code, review.gaps]).toEqual([0, []]);
   });
+  it('a submodule that points to another commit is a remark that names both', async () => {
+    const at = (commit: string) => (dir: string) => {
+      git(dir, 'update-index', '--add', '--cacheinfo', `160000,${commit.repeat(40)},lib/x`);
+      mkdirSync(join(dir, 'lib/x'), { recursive: true });
+      git(dir, 'commit', '-q', '-m', 'x');
+    };
+    const dir = mkdtempSync(join(tmpdir(), 'stonekeep-hiding-'));
+    temps.push(dir);
+    cpSync(template, dir, { recursive: true });
+    at('a')(dir);
+    git(dir, 'switch', '-q', '-c', 'zmiana');
+    at('b')(dir);
+    let out = '';
+    const io = { stdout: (t: string) => (out += t), stderr: () => undefined, env: {}, cwd: dir };
+    expect(await main(['pr', '--base', 'main'], io)).toBe(0);
+    expect(out).toContain('„lib/x”');
+    expect(out).toContain('z aaaaaaa na bbbbbbb');
+    expect(out).toContain('kodu z tego modułu nikt tu nie sprawdził');
+  });
+  it('every new code file in an excluded place is named, with their number', async () => {
+    const now = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [`stare/n${n}.ts`, LEAK]));
+    const { code, review } = await pr(
+      { 'stare/a.ts': 'export {};\n' },
+      { ...now, 'stare/w.js': 'x();\n', 'stare/a.ts': LEAK },
+    );
+    expect(code).toBe(0);
+    expect(review.notes.join('\n')).toContain(
+      `Nowe pliki z kodem w miejscach pominiętych w ustawieniach (8): ${Object.keys(now).join(', ')}, stare/w.js.`,
+    );
+  });
   it('exclude added to settings that checked the code before hides nothing', async () => {
     const { code, review } = await pr(
       {},

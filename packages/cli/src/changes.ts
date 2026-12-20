@@ -298,6 +298,23 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     checked.incomplete,
     options.allowIncomplete === true,
   );
+  // The place is the choice of the project, so these are no gap. Still nobody has read them, and a file
+  // that was moved there, changed and renamed in one step can only be seen here.
+  const aside = changed.filter(
+    (f) =>
+      !f.deleted &&
+      f.modeBefore === undefined &&
+      f.movedFrom === undefined &&
+      /^(?:typescript|code)$/.test(kindOfFile(f.path, () => undefined).kind) &&
+      leftOut(f.path, code.settings)?.reason === 'excluded',
+  );
+  if (aside.length > 0)
+    notes.push(
+      `Nowe pliki z kodem w miejscach pominiętych w ustawieniach (${aside.length}): ${aside
+        .map((f) => f.path)
+        .sort()
+        .join(', ')}. Nikt ich tu nie sprawdził.`,
+    );
   gaps.push(...code.gaps);
   const listed = new Set(unread.map((u) => u.file));
   unchecked.push(...code.unchecked.filter((u) => u.file === undefined || !listed.has(u.file)));
@@ -857,9 +874,18 @@ function unreadFiles(
       reason: reason === 'generated' && within(code.unfinished, path) ? 'not-finished' : reason,
     };
   };
-  const why = (path: string, mode: string): Pick<UnreadFile, 'reason' | 'name'> | undefined => {
+  const why = (
+    path: string,
+    mode: string,
+    commits?: ChangedFile['commits'],
+  ): Pick<UnreadFile, 'reason' | 'name'> | undefined => {
     const full = join(config.root, path);
-    if (mode === '160000') return { reason: 'submodule' };
+    if (mode === '160000') {
+      // git gives zeros for a commit that is checked out and not recorded yet
+      const short = (id: string): string => (/^0+$/.test(id) ? 'niezapisany' : id.slice(0, 7));
+      const name = commits && `z ${short(commits.before)} na ${short(commits.now)}`;
+      return { reason: 'submodule', ...(name !== undefined && { name }) };
+    }
     const kind = kindOfFile(path, () => beginning(full));
     const isLink = mode === '120000';
     // before the form of a schema in it: one more line must not change the reason
@@ -880,7 +906,7 @@ function unreadFiles(
   return changed
     .filter((f) => !f.deleted)
     .flatMap((f) => {
-      const now = takenOut(f) ? { reason: 'renamed' as const } : why(f.path, f.mode);
+      const now = takenOut(f) ? { reason: 'renamed' as const } : why(f.path, f.mode, f.commits);
       if (now === undefined) return [];
       // only moved, and it was not read before either: this change brings nothing
       if (f.movedFrom !== undefined && why(f.movedFrom, f.mode) !== undefined) return [];
