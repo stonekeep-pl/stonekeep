@@ -108,8 +108,8 @@ export function zbuduj(out, { dzien = dzis(), zapis = false } = {}) {
   /** Dokąd kod wysyła telefon klienta, według programu. */
   const dokad = () =>
     JSON.parse(stonekeep(0, 'flows', '--json').tekst)
-      .findings.filter((f) => f.source.fieldId === 'users.telefon')
-      .map((f) => f.sink.recipientName);
+      .findings.filter((f) => f.source.fieldIds.includes('users.telefon'))
+      .map((f) => f.sink.recipient.name);
 
   git('init', '-q', '-b', 'main');
   for (const [z, na] of [

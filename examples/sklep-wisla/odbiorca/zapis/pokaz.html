@@ -62,14 +62,10 @@ footer p{margin:0}
 <h3>Co widzi klient</h3><div class="raport"><p class="cicho">Przed zmianą nie ma czego raportować. To punkt odniesienia.</p></div>
 <h3>Co odpowiada program <span class="kodw">kod 0</span></h3>
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep check --lang pl
-OK    Stonekeep check: pola z danymi osobowymi: 8, wszystkie są w mapie danych (przeczytane pliki: 3)
+OK    Stonekeep check: pola z danymi osobowymi: 11, wszystkie są w mapie danych (przeczytane pliki: 3)
 
-Sprawdź sam: 5 pól, których nazwa nie rozstrzyga (tabele: 3). Nie liczą się jako znalezione i nie blokują sprawdzenia:
-  invoices.numer  migracje/001_start.sql:25  nierozpoznane, w tabeli o ludziach
-  invoices.wystawiona  migracje/001_start.sql:29  nierozpoznane, w tabeli o ludziach
+Sprawdź sam: 1 pole, których nazwa nie rozstrzyga (tabele: 1). Nie liczą się jako znalezione i nie blokują sprawdzenia:
   newsletter.zgoda_od  migracje/001_start.sql:37  nierozpoznane, w tabeli o ludziach
-  orders.kwota  migracje/001_start.sql:17  nierozpoznane, w tabeli o ludziach
-  orders.status  migracje/001_start.sql:18  nierozpoznane, w tabeli o ludziach
 To dane osobowe? Wpisz „category” w „overrides” w stonekeep.config.json. To nie są dane osobowe? Wpisz „ignore”: true.
 
 Kolumny uznane za porządkowe (klucze, daty zapisu, liczniki): id, created_at, user_id, order_id.</pre>
@@ -84,12 +80,8 @@ Kolumny uznane za porządkowe (klucze, daty zapisu, liczniki): id, created_at, u
 Dane osobowe w tej zmianie (względem przed)
 Zmiana zatrzymana (zablokowane: 1).
 <strong class="powod">  [zablokuj] Dane mogą trafić do usługi AI: „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala” (zakaz „kontakt-nie-do-ai”). Decyzja: zablokuj. Czy to pole jest tam potrzebne? Jeśli nie, usuń je z zapytania.  src/pomoc.ts:6</strong>
-Nie sprawdzono (6):
-  Pole „invoices.numer”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:25
-  Pole „invoices.wystawiona”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:29
+Nie sprawdzono (2):
   Pole „newsletter.zgoda_od”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:37
-  Pole „orders.kwota”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:17
-  Pole „orders.status”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:18
   Kod: przeczytane pliki TypeScript: 5, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.
 Zasady: wersja „2026-12-01”.
 Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie nie dowodzi, że dane wysłano. Wynik nie ocenia zgodności z prawem i nie wskazuje podstawy prawnej.</pre>
@@ -103,12 +95,8 @@ Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie 
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep pr --base przed
 Dane osobowe w tej zmianie (względem przed)
 Bez zmian w danych osobowych, które widać w sprawdzonych plikach.
-Nie sprawdzono (6):
-  Pole „invoices.numer”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:25
-  Pole „invoices.wystawiona”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:29
+Nie sprawdzono (2):
   Pole „newsletter.zgoda_od”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:37
-  Pole „orders.kwota”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:17
-  Pole „orders.status”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:18
   Kod: przeczytane pliki TypeScript: 5, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.
 Zasady: wersja „2026-12-01”.
 Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie nie dowodzi, że dane wysłano. Wynik nie ocenia zgodności z prawem i nie wskazuje podstawy prawnej.</pre>

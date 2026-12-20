@@ -10,6 +10,9 @@ export const httpOptions = ({ logger, http }: PluginContext): Partial<HttpClient
   ...http,
 });
 
+/** Only a read, and the same read ends the same way: neither "run again" nor "the answer is lost" fits. */
+export class EndlessListError extends StonekeepError {}
+
 /**
  * Every row of a list that ends with a page that is not full. When a full page brings nothing new,
  * the provider ignores the page number: the list is not known to be complete, so it is refused. It is
@@ -37,7 +40,7 @@ export async function allPages<T extends object>(
     if (list.length < perPage) return rows;
     if (rows.size === before) throw unexpected();
     if (page >= MAX_PAGES || rows.size >= MAX_ROWS)
-      throw new StonekeepError(
+      throw new EndlessListError(
         'IO',
         `The list at the provider does not end: stopped after ${page} pages and ${rows.size} entries. Nothing was changed there ` +
           '(lista u dostawcy nie ma końca, więc nie wiadomo, czy jest pełna; niczego tam nie zmieniono)',

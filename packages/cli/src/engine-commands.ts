@@ -350,7 +350,8 @@ function parseSaasIdentities(
   return out;
 }
 
-function printDeletionReport(r: DeletionReport, io: Io): void {
+/** Exported for its test: no stand-in of a service keeps a record that it says is gone. */
+export function printDeletionReport(r: DeletionReport, io: Io): void {
   const label = r.stopped
     ? 'ZATRZYMANO'
     : { completed: 'ZAKOŃCZONO', partial: 'CZĘŚCIOWY BŁĄD', failed: 'BŁĄD' }[r.status];
@@ -358,7 +359,11 @@ function printDeletionReport(r: DeletionReport, io: Io): void {
     `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n\n`,
   );
   for (const c of r.connectors) {
-    io.stdout(`[${c.connector}] ${CONNECTOR_PL[c.status]} (${c.durationMs} ms)\n`);
+    // The service said yes, and the record can still be read there. That is not "done".
+    const left = c.coverage?.some((x) => x.cause === 'still_there') === true;
+    io.stdout(
+      `[${c.connector}] ${left ? 'NIE USUNIĘTO, wpis nadal jest u dostawcy' : CONNECTOR_PL[c.status]} (${c.durationMs} ms)\n`,
+    );
     if (c.database) printDelete(c.database, io);
     for (const s of c.steps ?? [])
       io.stdout(

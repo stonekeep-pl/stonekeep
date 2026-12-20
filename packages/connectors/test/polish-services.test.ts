@@ -151,7 +151,9 @@ describe('GetResponse', () => {
         return json(Array.from({ length: 100 }, (_, i) => contact(`p${pages}x${i}`)));
       }),
     );
-    await expect(erase({ email: ALICE })).rejects.toThrow('nie ma końca');
+    const error: unknown = await erase({ email: ALICE }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ message: expect.stringContaining('nie ma końca') as string });
+    expect(describeError(error)).toMatchObject({ code: 'list_without_end' });
     expect(pages).toBe(500);
     expect(ids()).toEqual(['cAlice', 'cBob']);
   }, 60_000);

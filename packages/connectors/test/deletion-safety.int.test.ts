@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { EndlessListError } from '../src/plugins/shared.js';
 import { PostgresConnector, loadEngineContext, parseConnectorConfig } from '@stonekeep/core/engine';
 import {
   CONNECTOR_YAML,
@@ -351,6 +352,17 @@ describe('a provider that failed can still be finished', () => {
     await expect(run({ ...typed, subject: '2', finishEarlierErasure: code })).rejects.toThrow(
       'not issued',
     );
+  });
+
+  it('a list that never ends is no lost change, and running again is not the advice', async () => {
+    const error = new EndlessListError('IO', 'lista u dostawcy nie ma końca');
+    const { status, hints } = await run({
+      saas: [provider({ erase: () => Promise.reject(error) })],
+    });
+    expect(status).toBe('partial');
+    const said = hints.join(' ');
+    expect(said).toContain('Lista u dostawcy nie ma końca: stripe');
+    expect(said).not.toMatch(/żeby powtórzyć|mogła zaginąć|Odpowiedź zaginęła/);
   });
 
   it('the code says nothing about the person without the password of the database', () => {

@@ -23,6 +23,7 @@ import {
 import { HttpError, type WriteOutcome } from './http.js';
 import type { PostErasureStep } from './ledger-step.js';
 import { asAgreed, comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
+import { EndlessListError } from './plugins/shared.js';
 import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from './types.js';
 
 /** What the orchestrator needs from the database side (PostgresConnector satisfies it). */
@@ -213,6 +214,8 @@ export interface DeletionOptions {
 }
 
 /** Convert any failure into a report-safe shape (no response bodies, no values). */
+const ENDLESS_LIST = 'list_without_end';
+
 export function describeError(error: unknown): ConnectorError {
   if (error instanceof HttpError) {
     return {
@@ -227,6 +230,7 @@ export function describeError(error: unknown): ConnectorError {
   if (reason !== undefined) return { message: (error as StonekeepError).message, code: reason };
   if (error instanceof CommitUnknownError)
     return { message: error.message, code: 'commit_outcome_unknown' };
+  if (error instanceof EndlessListError) return { message: error.message, code: ENDLESS_LIST };
   if (error instanceof StonekeepError) return { message: error.message, code: error.code };
   const name = error instanceof Error ? error.name : typeof error;
   return { message: `Unexpected ${name}` };
@@ -1188,11 +1192,19 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         'Najpierw sprawdź u dostawcy, potem potwierdź wynik w pliku decyzji request-status albo uruchom ponownie.',
     );
   }
-  if (failedSaas.length > 0) {
+  const endless = reports.filter((r) => r.error?.code === ENDLESS_LIST).map((r) => r.connector);
+  if (endless.length > 0)
     hints.push(
-      `Uruchom ponownie, żeby powtórzyć: ${failedSaas.join(', ')}. Odpowiedź mogła zaginąć już po zmianie u dostawcy, ` +
-        'więc przed zamknięciem wniosku porównaj raport ze stanem u dostawcy.',
+      `Lista u dostawcy nie ma końca: ${endless.join(', ')}. To był tylko odczyt i niczego tam nie zmieniono, więc samo ponowne uruchomienie nie pomoże. ` +
+        'Sprawdź w panelu dostawcy, ile jest wpisów tej osoby, i zgłoś to dostawcy. Uruchom ponownie, gdy lista będzie się kończyć.',
     );
+  if (failedSaas.length > 0) {
+    const again = failedSaas.filter((n) => !endless.includes(n));
+    if (again.length > 0)
+      hints.push(
+        `Uruchom ponownie, żeby powtórzyć: ${again.join(', ')}. Odpowiedź mogła zaginąć już po zmianie u dostawcy, ` +
+          'więc przed zamknięciem wniosku porównaj raport ze stanem u dostawcy.',
+      );
     if (!dryRun && db.ok) {
       const ids =
         'Identyfikatory zewnętrzne podaj przez zmienną środowiskową ' +
