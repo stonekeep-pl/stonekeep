@@ -2,7 +2,8 @@ import { readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type ts from 'typescript';
 import { StonekeepError } from '../errors.js';
-import { listFiles } from '../files.js';
+import { isDeclarationFile, isTypeScriptFile } from '../changes/unread.js';
+import { globToRegExp, listFiles } from '../files.js';
 import { formatZodError } from '../rules.js';
 import { MAX_FILE_BYTES, decodeSource } from '../scanner.js';
 import { compareStrings } from '../text.js';
@@ -36,6 +37,11 @@ export interface AnalyseFlowsOptions {
   timeBudgetMs?: number | undefined;
   /** Read before all the others, e.g. the files of a change: what time runs out for comes last. */
   first?: readonly string[] | undefined;
+  /**
+   * Read these too, whatever their folder (`dist`, `vendor`) or a mark `@generated` says: the files of
+   * a change that git keeps. Only `exclude` leaves them out.
+   */
+  always?: readonly string[] | undefined;
   /**
    * Called for a file that is in `incomplete` only because the analysis did not get to its end: out
    * of time, nested too deeply, or the file (or a folder) could not be opened at that moment.
@@ -94,8 +100,18 @@ export async function analyseFlowsWith(
     incomplete.add(file);
     options.onUnfinished?.(file);
   };
-  const paths = listFiles(root, options.exclude ?? [], unfinished).filter(isTypeScriptSource);
-  const known = new Set(paths);
+  const leftOut = (options.exclude ?? []).map(globToRegExp);
+  const always = new Set(
+    (options.always ?? []).filter((f) => isTypeScriptFile(f) && !leftOut.some((re) => re.test(f))),
+  );
+  const paths = [
+    ...new Set([
+      ...listFiles(root, options.exclude ?? [], unfinished).filter(isTypeScriptFile),
+      ...always,
+    ]),
+  ];
+  // what an import can lead to: a declaration file is found by its own name only
+  const known = new Set(paths.filter((f) => !isDeclarationFile(f)));
   const wanted = options.files && new Set(options.files);
   const early = new Set(options.first);
   // The disk lists files in an order of its own. What is left out must not depend on that.
@@ -126,22 +142,26 @@ export async function analyseFlowsWith(
       unfinished(file);
       continue;
     }
+    // a declaration file that nobody changed and that cannot be read holds types, as its name says
+    const types = isDeclarationFile(file) && !always.has(file);
     const text = readSource(root, file, unfinished);
+    if (text === undefined && types) continue;
     if (text === undefined) {
       incomplete.add(file);
       continue;
     }
     // A source needs a type by name. Most files of a project have none and need no syntax tree.
     if (!models.typeNames.some((name) => text.includes(name))) {
-      analysis.filesAnalysed++;
+      if (!isDeclarationFile(file)) analysis.filesAnalysed++;
       continue;
     }
-    if (isGenerated(text)) {
+    if (isGenerated(text) && !always.has(file) && !isDeclarationFile(file)) {
       incomplete.add(file);
       continue;
     }
     try {
       const sourceFile = parseSource(ts, file, text);
+      if (isDeclarationFile(file) && sourceFile && !holdsCode(ts, sourceFile)) continue;
       if (sourceFile === undefined) {
         incomplete.add(file);
         continue;
@@ -177,8 +197,48 @@ export async function analyseFlowsWith(
   return analysis;
 }
 
-function isTypeScriptSource(path: string): boolean {
-  return /\.(?:[cm]?ts|tsx)$/i.test(path) && !/\.d\.(?:[^/]+\.)?[cm]?ts$/i.test(path);
+/**
+ * Does a declaration file do anything? Its name promises types only, but a bundler runs what stands in
+ * it, and the compiler says nothing with `skipLibCheck`. A body, a statement or a value that is made is
+ * code; a constant (`declare const version = '1.0'`) is not.
+ */
+export function holdsCode(ts: TypeScript, root: ts.SourceFile): boolean {
+  const constant = (e: ts.Expression | undefined): boolean =>
+    e === undefined ||
+    ts.isLiteralExpression(e) ||
+    e.kind === ts.SyntaxKind.TrueKeyword ||
+    e.kind === ts.SyntaxKind.FalseKeyword ||
+    e.kind === ts.SyntaxKind.NullKeyword ||
+    (ts.isPrefixUnaryExpression(e) && ts.isLiteralExpression(e.operand)) ||
+    ts.isIdentifier(e) ||
+    (ts.isPropertyAccessExpression(e) && constant(e.expression));
+  const declares = (node: ts.Statement): boolean => {
+    if (ts.isVariableStatement(node))
+      return node.declarationList.declarations.every((d) => constant(d.initializer));
+    if (ts.isFunctionDeclaration(node)) return node.body === undefined;
+    if (ts.isClassDeclaration(node))
+      return node.members.every(
+        (m) =>
+          !ts.isClassStaticBlockDeclaration(m) &&
+          (ts.isPropertyDeclaration(m) ? constant(m.initializer) : !isFunctionWithBody(ts, m)),
+      );
+    if (ts.isModuleDeclaration(node))
+      return node.body === undefined || !ts.isModuleBlock(node.body)
+        ? true
+        : node.body.statements.every(declares);
+    if (ts.isExportAssignment(node)) return constant(node.expression);
+    return (
+      ts.isInterfaceDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isEnumDeclaration(node) ||
+      ts.isImportDeclaration(node) ||
+      ts.isImportEqualsDeclaration(node) ||
+      ts.isExportDeclaration(node) ||
+      ts.isNamespaceExportDeclaration(node) ||
+      ts.isEmptyStatement(node)
+    );
+  };
+  return !root.statements.every(declares);
 }
 
 /** Text of a file, or `undefined` when it is too large, binary or unreadable. */

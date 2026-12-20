@@ -72,13 +72,17 @@ describe('scan', () => {
     );
     const { out } = await run('scan', '--lang', 'pl');
     expect(out).toMatch(/ {2}wizyty {2}db\/b\.sql:1 {2}3 pola do sprawdzenia:/);
-    const decision = /"(wizyty\.\{[^}]+\})": \{ "ignore": true \}/.exec(out)?.[1] ?? '';
-    expect(decision).toBe('wizyty.{uwagi,kolor_qz,zmienna_qx}');
+    // a free text is offered as personal data; only names that nobody knows may be ignored, with a reason
+    const offered = [...out.matchAll(/"(wizyty\.[^"]+)": (\{ .+ \})$/gm)].map((m) => [m[1], m[2]]);
+    expect(offered).toEqual([
+      ['wizyty.uwagi', '{ "category": "other" }'],
+      ['wizyty.{kolor_qz,zmienna_qx}', '{ "ignore": true, "note": "powód: " }'],
+    ]);
 
     // what the screen shows can be pasted, and it settles these columns and no other
-    const config = { overrides: { [decision]: { ignore: true } } };
-    writeFileSync(join(dir, 'stonekeep.config.json'), JSON.stringify(config));
-    expect((await run('scan', '--lang', 'pl')).out).not.toContain('wizyty');
+    const pasted = offered.map(([name, what]) => `"${name}": ${what}`).join(', ');
+    writeFileSync(join(dir, 'stonekeep.config.json'), `{ "overrides": { ${pasted} } }`);
+    expect((await run('scan', '--lang', 'pl')).out).not.toMatch(/kolor_qz|zmienna_qx/);
     writeFileSync(
       join(dir, 'db/b.sql'),
       'CREATE TABLE wizyty (id int, pacjent_id int, zmienna_qx text, uwagi text, kolor_qz text, nowa_qy text);\n',
@@ -93,7 +97,7 @@ describe('scan', () => {
     );
     const { out } = await run('scan', '--lang', 'pl');
     expect(out).toContain('Tabele nieocenione: 1.');
-    const line = '"czujniki.{odczyt_qx,prog_qy}": { "ignore": true }';
+    const line = '"czujniki.{odczyt_qx,prog_qy}": { "ignore": true, "note": "powód: " }';
     expect(out).toContain(line);
     const check = await run('check', '--lang', 'pl');
     expect(check.out).toContain('Tabele nieocenione: 1.');

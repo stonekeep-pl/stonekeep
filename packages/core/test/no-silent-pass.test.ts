@@ -35,11 +35,15 @@ const scan = (
     source: 'sql' as const,
     location: { file: 'a.sql', line: i + 1 },
   }));
-  const { found, toCheck, notAssessed } = judgeFields(fields, { ...config, ...more });
+  const { found, toCheck, notAssessed, passedOver } = judgeFields(fields, { ...config, ...more });
   return {
     found: found.map((f) => f.field),
     asked: toCheck.map((f) => f.field),
     tables: notAssessed.map(({ table, columns }) => ({ table, columns })),
+    /** Only where there is one: most of these tests are about the other three answers. */
+    ...(passedOver.some((p) => p.as === 'record') && {
+      record: passedOver.filter((p) => p.as === 'record').flatMap((p) => p.columns),
+    }),
   };
 };
 
@@ -57,12 +61,13 @@ describe('a table about people', () => {
   it('one finding, one question or one key to a person is enough, then every column is told', () => {
     expect(scan('wpisy_qx', 'email', 'pokoj', 'kwota:numeric', 'rola')).toMatchObject({
       found: ['email'],
-      asked: ['kwota', 'pokoj', 'rola'],
+      asked: ['pokoj', 'rola'],
     });
-    expect(scan('wpisy_qx', 'pacjent_id:int', 'pokoj', 'kwota:numeric').asked).toEqual([
-      'kwota',
-      'pokoj',
-    ]);
+    // the amount is told as well, with the record and not as a question
+    expect(scan('wpisy_qx', 'pacjent_id:int', 'pokoj', 'kwota:numeric')).toMatchObject({
+      asked: ['pokoj'],
+      record: ['kwota'],
+    });
     // the name says nothing, the schema does
     const sql =
       'CREATE TABLE osoby (id int PRIMARY KEY); CREATE TABLE wpisy_qx (os int REFERENCES osoby, pokoj text);';
@@ -72,16 +77,15 @@ describe('a table about people', () => {
   });
 
   it('what is ordinary elsewhere is not harmless here', () => {
-    const columns = [
-      'stanowisko_nr',
-      'nr_dzialki',
-      'liczba_osob:int',
+    const columns = ['stanowisko_nr', 'nr_dzialki', 'liczba_osob:int', 'skan', 'nr_identyfikatora'];
+    const { found, asked, record } = scan(
+      'wpisy_qx',
+      'pacjent_id:int',
+      ...columns,
       'data_pisma:date',
-      'skan',
-      'nr_identyfikatora',
-    ];
-    const { found, asked } = scan('wpisy_qx', 'pacjent_id:int', ...columns);
+    );
     expect([...found, ...asked].sort()).toEqual(columns.map((c) => c.split(':')[0]).sort());
+    expect(record).toEqual(['data_pisma']);
   });
 
   it('asks nothing about a column that only keeps the row in order', () => {
@@ -224,14 +228,54 @@ describe('a settled column that can hold more than before', () => {
   const map = createDataMap(found, {}, settledTypes(settled));
   it('comes back as a question', () => {
     const kept = parseDataMap(JSON.parse(serializeDataMap(map)), 'mapa');
-    expect(kept.settled).toEqual({ 'wpisy_qx.kwota': 'closed', 'wpisy_qx.opis': 'text' });
+    expect(kept.settled).toEqual({ 'wpisy_qx.kwota': 'closed', 'wpisy_qx.opis': 'short' });
     for (const [columns, back] of [
-      ['kwota numeric(10,2), opis text', []],
-      ['kwota text, opis text', ['wpisy_qx.kwota']],
+      ['kwota numeric(10,2), opis varchar(30)', []],
+      ['kwota text, opis varchar(20)', ['wpisy_qx.kwota']],
       ['kwota int, opis jsonb', ['wpisy_qx.opis']],
       ['kwota bytea, opis int', ['wpisy_qx.kwota']],
     ] as const)
       expect(reopened(kept, judged(columns).settled).map((f) => f.id)).toEqual(back);
+  });
+  it('comes back for every type that lets in more, or that is an address or a place', () => {
+    const again = (from: string, to: string): boolean => {
+      const { found: f, settled: s } = judged(`kwota ${from}, opis int`);
+      return reopened(
+        createDataMap(f, {}, settledTypes(s)),
+        judged(`kwota ${to}, opis int`).settled,
+      ).some((x) => x.id === 'wpisy_qx.kwota');
+    };
+    for (const to of [
+      'text',
+      'citext',
+      'json',
+      'jsonb',
+      'bytea',
+      'hstore',
+      'xml',
+      'inet',
+      'cidr',
+      'macaddr',
+      'point',
+      'tsvector',
+      'text[]',
+      'varchar(255)',
+    ])
+      expect(again('numeric(10,2)', to), to).toBe(true);
+    for (const to of ['text', 'varchar(255)', 'text[]'])
+      expect(again('varchar(10)', to), to).toBe(true);
+    for (const [from, to] of [
+      ['numeric(10,2)', 'numeric(12,4)'],
+      ['int', 'bigint'],
+      ['int', 'int[]'],
+      ['varchar(10)', 'varchar(20)'],
+      ['text', 'varchar(20)'],
+      ['text', 'int'],
+      ['inet', 'inet'],
+      ['jsonb', 'text'],
+      ['date', 'timestamp'],
+    ] as const)
+      expect(again(from, to), `${from} -> ${to}`).toBe(false);
   });
   it('asks nothing where the map is older, and leaves such a map as it was', () => {
     const old = createDataMap([]);

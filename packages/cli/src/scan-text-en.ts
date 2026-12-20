@@ -52,7 +52,9 @@ export const EN: ScanTexts = {
       'settled for a narrower type, and now it can hold more; still right? a new map is enough (stonekeep scan)',
   },
   questions: (n) => `${n} fields to look at:`,
-  oneDecision: 'one decision for the table, keep the columns without personal data:',
+  asPersonal: 'personal data:',
+  oneDecision: 'no personal data (keep only those you are sure of, and write why):',
+  noteHere: 'reason: ',
   notAssessed: (n) =>
     `Tables not assessed: ${n}. Nothing in them speaks of people, and nobody has confirmed that yet:`,
   notAssessedHow:
@@ -60,6 +62,12 @@ export const EN: ScanTexts = {
   passedThings: (tables) =>
     `Passed over as lists of things: ${tables}. Nothing to do. If one of them holds data about people, put its columns into "overrides" in stonekeep.config.json.`,
   passedKeys: (tables) => `Tables with nothing but keys and the time of writing: ${tables}.`,
+  passedRecord: (tables) =>
+    `Part of the record of a person, without a question each: ${tables}. This is data of that person too: it counts for a copy and a deletion. If a column says more, give it a category under "overrides".`,
+  newVersion:
+    'The data map is of version 2 now, because it keeps the types of the columns that were decided about. Stonekeep 0.9.0 cannot read it any more, so use one version in one team. The way back: stonekeep migracja --undo (copy: stonekeep-mapa-kopia.json).',
+  olderWrote:
+    'An older Stonekeep wrote this data map and dropped the types of the columns that were decided about. Run "stonekeep scan" with this version, commit the map, and update the older one everywhere.',
   passedOrder: (columns) =>
     `Columns taken as keeping the rows in order (keys, time of writing, counters): ${columns}.`,
   moreTables: (n) => `  ... and ${n} more tables (full list: --json)`,

@@ -115,7 +115,19 @@ by its word:
 A `hash` is a question, because it may be one of an e-mail or a PESEL. So is a key that says it is the number of an
 account, or the number of the person the row is about (`klienci.nr`).
 
-A room, a position, an amount, the date of a letter, a scan or a badge number is a question there.
+A room, a position, a scan or a badge number is a question there.
+
+**Part of the record.** A column whose name _and_ type say how much, how many, when or of which kind (`kwota`, `ilosc`,
+`data_wizyty`, `invoice_no`, `priority varchar(10)`) is stated once for the table and not asked about one by one. It is data of
+that person like the rest of the row, for a copy and for a deletion. Not stated but asked about: a text that can hold a
+sentence, a name that nobody knows, a bare `data` in a table of people, and everything about a life, health, beliefs, status
+in a country or money of a person. A table that is itself about health, beliefs or pay has no such columns.
+
+**An amount** is financial data only when its name or its table says pay, debt, balance or income (`saldo`, `wyplaty.kwota`).
+Otherwise it is part of the record. Where a row is a person (`pracownicy.kwota`) it is a question, because it may be pay.
+
+What leads to an order belongs to the person who ordered, also two keys away: the lines, the payment, the return. Keys are
+followed by their declaration, and by their name where nothing is declared.
 
 Any other table is **not assessed**. That is no answer: `scan` and `check` count such tables and print the line that
 settles one, `"czujniki.{odczyt,prog}": { "ignore": true }`. A new column brings the table back. Tables of goods and lists

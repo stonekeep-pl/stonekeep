@@ -11,6 +11,7 @@ export { changedNetworkCalls, type NetworkCall, type SourceText } from './networ
 export {
   isSchemaSource,
   isTypeScript,
+  isTypeScriptFile,
   someFiles,
   kindOfFile,
   unreadCount,

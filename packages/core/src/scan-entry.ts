@@ -15,13 +15,19 @@ export type {
 export { StonekeepError, errorMessage } from './errors.js';
 export { MissingPackageError, packageSpecs } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
-export { CONFIG_FILENAME, loadConfig, type ResolvedConfig } from './config.js';
+export {
+  CONFIG_FILENAME,
+  MIGRATION_BACKUP_FILENAME,
+  loadConfig,
+  type ResolvedConfig,
+} from './config.js';
 export { ROPA_FILENAME } from './ropa.js';
 export { scan, type ScanResult } from './scanner.js';
 export {
   createDataMap,
   readDataMap,
   refuseForeignMap,
+  serializeDataMap,
   reopened,
   settledTypes,
   writeDataMap,
@@ -36,4 +42,4 @@ export {
   reviewPriority,
 } from './review-types.js';
 export { renderReviewMarkdown, reviewMessage } from './review-render.js';
-export { VERSION } from './version.js';
+export { PILOT, VERSION } from './version.js';
