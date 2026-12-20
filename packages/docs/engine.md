@@ -21,6 +21,9 @@ inside a read-only transaction and write nothing.
 
 ## Connector config: `stonekeep.connector.yaml`
 
+`connector` is `postgres`, `mysql` or `mariadb`. Everything below is about PostgreSQL; what is different
+on the other two, and which versions may be changed at all, is in [mysql.md](mysql.md) (PL).
+
 | Key                                  | Meaning                                                                                                                            |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `connection.urlEnv`                  | Env var holding the connection URL. Inline URLs are rejected                                                                       |
@@ -334,7 +337,8 @@ identical staging data.
 
 ## Known limitations
 
-- Only Postgres is supported, and only one schema per config.
+- One schema (in MySQL: one database) per config. `mask` and `breach` work only with PostgreSQL. What is
+  different on MySQL and MariaDB: [mysql.md](mysql.md) (PL).
 - Foreign-key cycles between different tables aren't supported for masking. Self-references are
   supported.
 - Rules read names, not contents. Free text is cleared or masked when its name says so (`notes`,

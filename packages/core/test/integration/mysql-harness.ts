@@ -29,7 +29,7 @@ if (process.env.STONEKEEP_TEST_REQUIRE_MYSQL === '1' && SERVERS.length < 2)
   throw new Error('STONEKEEP_TEST_MYSQL_URL and STONEKEEP_TEST_MARIADB_URL are required');
 
 /** The same session settings as an ordinary shop, but with quotes as in the other suites. */
-const MODE = "SET SESSION sql_mode = 'ANSI_QUOTES,STRICT_TRANS_TABLES'";
+const MODE = "SET SESSION sql_mode = 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES,STRICT_TRANS_TABLES'";
 
 /** Sessions a failed test left open hold locks that the clean-up would wait for. */
 const sessions = new Set<mysql.Connection>();
@@ -170,6 +170,9 @@ function parts(list: string): string[] {
   return out.map((p) => p.trim());
 }
 
+const LINK =
+  /\s+REFERENCES\s+("[^"]+"|[^\s(]+)\s*(\([^)]*\))?((?:\s+ON (?:DELETE|UPDATE) (?:CASCADE|SET NULL|RESTRICT|NO ACTION))*)/i;
+
 const TYPES: readonly [RegExp, string][] = [
   [/\bbigserial\b/gi, 'bigint AUTO_INCREMENT'],
   [/\bserial\b/gi, 'int AUTO_INCREMENT'],
@@ -188,8 +191,9 @@ const TYPES: readonly [RegExp, string][] = [
  */
 export function translate(text: string): string {
   return text
+    .replace(/^\s*--[^\n]*$/gm, '')
     .replace(
-      /CREATE TABLE ([^\s(]+)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi,
+      /CREATE TABLE ((?:"[^"]+"|[^\s("])+)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi,
       (_, name, body) => {
         const keys: string[] = [];
         const columns = parts(String(body)).map((part) => {
@@ -202,20 +206,28 @@ export function translate(text: string): string {
             /mail|_id\b/i.test(column)
           )
             column = column.replace(/\btext\b/i, 'varchar(190)');
-          const link =
-            /\s+REFERENCES\s+([^\s(]+)\s*(\([^)]*\))?((?:\s+ON (?:DELETE|UPDATE) (?:CASCADE|SET NULL|RESTRICT|NO ACTION))*)/i;
-          const found = link.exec(column);
+          const found = LINK.exec(column);
           if (found) {
             const own = /^("[^"]+"|\S+)/.exec(column)?.[0] ?? '';
             keys.push(
               `FOREIGN KEY (${own}) REFERENCES ${found[1] ?? ''} ${found[2] ?? '(id)'}${found[3] ?? ''}`,
             );
-            column = column.replace(link, '');
+            column = column.replace(LINK, '');
           }
           return column;
         });
         return `CREATE TABLE ${String(name)} (${[...columns, ...keys].join(', ')})`;
       },
     )
+    .replace(
+      /(ALTER TABLE \S+ )ADD (?:COLUMN )?(?!FOREIGN|CONSTRAINT)("[^"]+"|\w+) ([^;]*?\sREFERENCES\s[^;]*)/gi,
+      (_, head, column, rest) => {
+        const link = LINK.exec(` ${String(rest)}`);
+        return link === null
+          ? `${String(head)}ADD ${String(column)} ${String(rest)}`
+          : `${String(head)}ADD COLUMN ${String(column)} ${` ${String(rest)}`.replace(LINK, '').trim()}, ADD FOREIGN KEY (${String(column)}) REFERENCES ${link[1] ?? ''} ${link[2] ?? '(id)'}${link[3] ?? ''}`;
+      },
+    )
+    .replace(/'(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)Z'/g, "'$1 $2'")
     .replace(/('(?:[^']|'')*')::\w+/g, '$1');
 }

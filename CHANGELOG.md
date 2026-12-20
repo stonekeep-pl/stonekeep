@@ -177,6 +177,18 @@
 
 ### New
 
+- **MySQL and MariaDB** for `discover`, `export` and `delete` (`connector: mysql` or `mariadb`, package
+  `mysql2@3`). Looking and copying work on every version. `delete --apply` works only on the exact versions
+  the tests ran on: MySQL 8.4.7 and MariaDB 11.4.14 on Windows; anywhere else it shows the plan and refuses.
+  It also refuses tables without transactions, triggers that write somewhere, and logins that cannot prove
+  what a run changed. See `packages/docs/mysql.md`.
+- **`stonekeep shop config`** prints a connector config for the database of WooCommerce or PrestaShop, with
+  its table prefix and the relations these shops do not declare. Writing straight into such a database is
+  always refused: use the tool of the shop.
+- **The WooCommerce report plugin 0.2.0** ran on a real local shop in every order storage. It now names the
+  fields and tables that extensions added. Still not tested on a live shop.
+- **Columns such as `id_customer` or `id_klienta`** without a foreign key are looked at like `customer_id`.
+  Until now a table with nothing else to notice was not mentioned. They never decide whose a row is.
 - **`stonekeep pr --base <ref>`** (alias `zmiany`) judges what a change does to personal data: new fields,
   recipients, transfers to AI, removed masking, retention. The client sets the rules in
   `stonekeep.change-policy.yaml`: show, require a review, block. Exceptions need an owner, a reason, one
