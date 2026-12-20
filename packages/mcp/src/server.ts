@@ -166,6 +166,8 @@ export function createStonekeepMcpServer(options: StonekeepMcpOptions): McpServe
           })),
           // Nothing in these tables speaks of people, and nobody has confirmed it.
           notAssessed: result.notAssessed.map((t) => ({ table: t.table, columns: t.columns })),
+          // Passed over by their structure: lists of things, tables of keys, columns that keep order.
+          passedOver: result.passedOver,
           notChecked: result.notChecked,
           // Read errors quote absolute paths.
           warnings: result.warnings.map((w) => workspace.redact(w)),

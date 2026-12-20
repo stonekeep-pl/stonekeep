@@ -9,6 +9,8 @@ import {
   type FieldToCheck,
   type NotChecked,
   type Reason,
+  type PassedOver,
+  type ScanResult,
   type TableToAssess,
 } from '@stonekeep/core/scan';
 import { EN } from './scan-text-en.js';
@@ -86,7 +88,7 @@ function questions(all: readonly FieldToCheck[], lang: Lang): string {
   const [first] = all;
   if (!first) return '';
   // what is more likely personal comes first, and is not cut off
-  const order = ['unclear', 'free_text', 'unrecognised'] as const;
+  const order = ['retyped', 'unclear', 'free_text', 'unrecognised'] as const;
   const sorted = order.flatMap((why) => all.filter((f) => f.why === why));
   const shown = sorted.slice(0, SHOWN);
   const row = (why: FieldToCheck['why']): string => {
@@ -105,11 +107,34 @@ function questions(all: readonly FieldToCheck[], lang: Lang): string {
   );
 }
 
+/** What was passed over without a question: the reader sees it and can object. */
+function passedLines(passedOver: readonly PassedOver[], lang: Lang): string {
+  const t = TEXT[lang];
+  const tables = (as: PassedOver['as']): string =>
+    passedOver
+      .filter((p) => p.as === as)
+      .map((p) => printable(p.table))
+      .join(', ');
+  const order = [
+    ...new Set(passedOver.filter((p) => p.as === 'order').flatMap((p) => p.columns)),
+  ].map(printable);
+  const rest = order.length > SHOWN ? `, ${t.more(order.length - SHOWN).trim()}` : '';
+  const lines = [
+    tables('things') && t.passedThings(tables('things')),
+    tables('keys') && t.passedKeys(tables('keys')),
+    order.length > 0 && t.passedOrder(order.slice(0, SHOWN).join(', ') + rest),
+  ].filter(Boolean);
+  return lines.length > 0 ? `\n${lines.join('\n')}\n` : '';
+}
+
 /** "Look yourself", "not assessed" and "not checked", each only when there is something to say. */
 export function openLines(
-  toCheck: readonly FieldToCheck[],
-  notChecked: readonly NotChecked[],
-  notAssessed: readonly TableToAssess[],
+  {
+    toCheck,
+    notChecked,
+    notAssessed,
+    passedOver,
+  }: Pick<ScanResult, 'toCheck' | 'notChecked' | 'notAssessed' | 'passedOver'>,
   lang: Lang,
 ): string {
   const t = TEXT[lang];
@@ -142,7 +167,7 @@ export function openLines(
       `\n${t.notChecked(notChecked.length)}\n` +
       listed(notChecked, (n) => `  ${at(n)}  ${printable(t.what(n))}\n`, lang) +
       `${t.notCheckedHow}\n`;
-  return out;
+  return out + passedLines(passedOver, lang);
 }
 
 /** The sentences themselves, for the lines that `scan` and `check` put together. */

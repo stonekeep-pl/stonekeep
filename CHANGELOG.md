@@ -18,7 +18,10 @@
   row in order (keys, dates of the row, counters, plain flags). **Any other table is "not assessed"** until a person
   has said once that it holds nothing personal. The list is longer; it is grouped per table, and one decision settles
   a table: `"wizyty.{wywiad,uwagi}": { "ignore": true }`. `scan`, `check` and `init` count the tables that wait.
-  `mask`, `delete` and `breach` keep the narrow list, because they read a question as "yes".
+  `mask`, `delete` and `breach` keep the narrow list, because they read a question as "yes". Lists of goods and codes,
+  tables of keys and columns that keep the rows in order are named in the output (`passedOver`).
+- **A column settled with `ignore` comes back when its type lets in more**, such as an amount that became a text. The
+  map keeps the type, so a project with such decisions gets a map of version 2. Older maps ask nothing.
 - **The telephone or IP address of a department, a warehouse or a device is now a question**, not a finding. An
   entry in an existing map stays valid.
 - **The advice no longer speaks of PESEL for a field that holds only a NIP** or a document number. Each kind

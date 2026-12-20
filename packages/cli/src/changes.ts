@@ -47,6 +47,7 @@ import {
   policyRef,
   readDataMap,
   readFileAt,
+  reopened,
   resolveMergeBase,
   reviewMessage,
   reviewRevisions,
@@ -251,6 +252,17 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       file: f.location.file,
       line: f.location.line,
       isNew: !(base.readFile(f.location.file) ?? '').includes(f.field),
+    })),
+    // settled for another type: after `scan` the new map holds the new one, and only the base still knows
+    ...reopened(
+      base.map,
+      checked.settled.filter((s) => !checked.toCheck.some((f) => f.id === s.id)),
+    ).map((f): Unchecked => ({
+      kind: 'field',
+      text: `Pole „${f.id}”: ${say.why[f.why]}`,
+      file: f.location.file,
+      line: f.location.line,
+      isNew: true,
     })),
     ...checked.notAssessed.map(({ table, location }): Unchecked => ({
       kind: 'table',
