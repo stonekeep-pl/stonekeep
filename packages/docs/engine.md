@@ -292,6 +292,31 @@ In `anonymize` mode, step 3 becomes in-place anonymization of PII columns:
 Any database error rolls back the whole transaction. A second `delete` finds nobody and changes
 nothing.
 
+## What an approval settles
+
+`retentionApprovals` hold for every case, so they settle only what is the same for every person: that a table is kept,
+what a trigger does, that a table outside of the plan holds nothing personal. They never settle a fact of one run: the
+search had no time, no right to read, or failed, or her own value was found in a row. They never settle an unchecked
+part of a table of the plan either, and the people themselves are one. Such a place has its own next step
+(`check_unsearched`).
+
+Give the search more time before the deletion. Afterwards her address is gone from the database, and no further run can
+look for it. What is left then is a person who looks, for this one report:
+
+```yaml
+# sprawa.yaml, for: stonekeep request-status raport.json --decisions sprawa.yaml
+version: 1
+confirmations:
+  - report: 'the id of the report'
+    connector: postgres
+    resource: dziennik
+    confirmedBy: właściciel sklepu # a role, no name
+    confirmedOn: '2026-12-20'
+    evidence: 'searched in a copy of the table, case RODO-2026-014'
+```
+
+The result says then that a person checked the place and not the program.
+
 ## What the codes give away
 
 The code of a plan, the code for `--finish-earlier-erasure` and the note of an interrupted run hold keyed marks of the

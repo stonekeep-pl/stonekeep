@@ -152,6 +152,9 @@
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
+- **An approval of a table no longer closes a case in which nobody searched it.** A search without time, a missing right
+  and a failure are facts of one run. They have their own next step, and only a person who looked can settle them, for
+  one report. The report says then that a person checked and not the program.
 - **A function is accepted with its text, not by its name alone.** The refusal prints a line with a mark of the
   definition. When the function, or one it calls by name, is another one later, it is refused again and the refusal
   says so. Where nobody can follow the calls (`EXECUTE`, a library in C), it says that only a date for the next look
