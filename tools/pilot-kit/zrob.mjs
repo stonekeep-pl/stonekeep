@@ -39,6 +39,8 @@ const OURS = ['core', 'connectors', 'ai', 'cli'];
  * @anthropic-ai/sdk sends data out. The instruction says so.
  */
 const OPTIONAL = ['typescript', 'pg', '@faker-js/faker'];
+/** The release that the kit is a trial of. The repository keeps its own number until then. */
+const NEXT = '0.10.0';
 const NATIVE = /\.(?:node|so|dylib|dll)$|(?:^|\/)binding\.gyp$/;
 const windows = process.platform === 'win32';
 
@@ -133,7 +135,35 @@ function folderOf(name, from) {
   }
 }
 
-function collect(work) {
+/** A text in a packed file that has to be there once: otherwise the switch would be silently lost. */
+function rewrite(files, path, from, to) {
+  const parts = files.get(path)?.toString('utf8').split(from) ?? [];
+  if (parts.length !== 2)
+    throw new Error(`${path} does not hold "${from}" once, so the kit cannot be marked`);
+  files.set(path, Buffer.from(parts.join(to)));
+}
+
+/**
+ * Our packages get the version of the kit, so that no program with other code calls itself by the number
+ * on npm, and the switch that keeps the kit from changing a database.
+ */
+function mark(manifest, files, version) {
+  if (manifest.name === '@stonekeep/core') {
+    rewrite(files, 'dist/version.js', `VERSION = '${manifest.version}'`, `VERSION = '${version}'`);
+    rewrite(files, 'dist/version.js', 'PILOT = false', 'PILOT = true');
+    rewrite(
+      files,
+      'dist/version.d.ts',
+      `VERSION = "${manifest.version}"`,
+      `VERSION = "${version}"`,
+    );
+  }
+  manifest.version = version;
+  for (const name of Object.keys(manifest.dependencies ?? {}))
+    if (name.startsWith('@stonekeep/')) manifest.dependencies[name] = version;
+}
+
+function collect(work, version) {
   const packages = new Map();
   const queue = [];
   for (const name of OURS) {
@@ -141,6 +171,7 @@ function collect(work) {
     const file = readdirSync(work).find((f) => f.startsWith(`stonekeep-${name}-`));
     const files = filesOfTarball(readFileSync(join(work, file)));
     const manifest = JSON.parse(files.get('package.json'));
+    mark(manifest, files, version);
     // pnpm writes the packages of the workspace in the order in which it happens to resolve them
     const inOrder = Object.entries(manifest.dependencies ?? {}).sort(([a], [b]) => compare(a, b));
     manifest.dependencies = Object.fromEntries(inOrder);
@@ -262,11 +293,11 @@ async function main() {
   try {
     const packs = join(work, 'pack');
     mkdirSync(packs);
-    const packages = collect(packs);
-    const version = packages.get('@stonekeep/cli').manifest.version;
+    const version = `${NEXT}-pilot.g${commit.slice(0, 7)}${changed ? '.roboczy' : ''}`;
+    const packages = collect(packs, version);
     const when = new Date(run('git', ['show', '-s', '--format=%cI', 'HEAD']));
     const date = when.toISOString().slice(0, 10);
-    const name = `stonekeep-zestaw-${version}-${commit.slice(0, 7)}${changed ? '-roboczy' : ''}`;
+    const name = `stonekeep-zestaw-${version}`;
     const kit = join(work, name);
     const write = (path, body) => {
       const file = join(kit, ...path.split('/'));
@@ -313,6 +344,7 @@ async function main() {
     const signed = signFolder(kit, {
       privateKey,
       meta: {
+        toolVersion: version,
         project: `Stonekeep ${version}, zestaw pilotażowy`,
         createdAt: when,
         revisions: { head: commit },

@@ -36,4 +36,4 @@ export {
   reviewPriority,
 } from './review-types.js';
 export { renderReviewMarkdown, reviewMessage } from './review-render.js';
-export { VERSION } from './version.js';
+export { PILOT, VERSION } from './version.js';

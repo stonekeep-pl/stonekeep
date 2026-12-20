@@ -151,17 +151,30 @@ try {
   const before = own();
   r = stonekeep('--version');
   check('--version', r.code === 0 && r.out.trim() === facts.version, r.all);
-  r = stonekeep('init', '--ci', 'none');
+  check(
+    'the number is the one of a trial and names the commit',
+    facts.version.startsWith(`0.10.0-pilot.g${facts.commit.slice(0, 7)}`),
+    facts.version,
+  );
+  r = stonekeep('init');
   const written = own().filter((f) => !before.includes(f));
   check(
-    'init writes the data map',
-    r.code === 0 && written.includes('stonekeep-datamap.json'),
+    'init writes the data map, and no workflow that would fetch another version from npm',
+    r.code === 0 &&
+      written.includes('stonekeep-datamap.json') &&
+      !written.some((f) => f.startsWith('.github/')),
     `${r.all}\n${written.join('\n')}`,
   );
   r = stonekeep('scan');
   check('scan finds users.telefon', r.code === 0 && r.out.includes('users.telefon'), r.all);
   r = stonekeep('check');
   check('check passes', r.code === 0, r.all);
+  r = stonekeep('check', '--format', 'sarif');
+  check(
+    'the results name this version of the tool',
+    r.out.includes(facts.version),
+    r.out.slice(0, 300),
+  );
   r = stonekeep('odlacz', '--apply');
   check(
     'odlacz leaves the project as it was',
@@ -188,13 +201,37 @@ try {
   r = run(launcher, ['evidence', 'verify-ledger'], { cwd: project, env: closed, shell: windows });
   check(
     'what needs better-sqlite3 says so in a sentence',
-    r.code === 2 && r.err.includes('better-sqlite3') && !/\n\s+at /.test(r.err),
+    r.code === 2 &&
+      r.err.includes('w zestawie pilotażowym nie ma części: better-sqlite3') &&
+      !/\n\s+at /.test(r.err),
+    r.all,
+  );
+  const inKit = (...args) => run(launcher, args, { cwd: project, env: closed, shell: windows });
+  for (const args of [
+    ['delete', '--subject', '1', '--apply'],
+    ['delete', '--subject', '1', '--apply', '--plan', 'abc', '--json'],
+    ['mask', '--apply'],
+    ['export', '--subject', '1', '-o', 'kopia.zip'],
+  ]) {
+    const files = own().join();
+    r = inKit(...args);
+    const ok = r.code === 2 && r.err.includes('W wersji pilotażowej Stonekeep tylko czyta');
+    const untouched = !r.err.includes('ECONNREFUSED') && own().join() === files;
+    check(`refuses, before it connects: stonekeep ${args.join(' ')}`, ok && untouched, r.all);
+  }
+  // the ledger of consents needs the part that is left out, and a plan has to look into it
+  const connector = join(project, 'stonekeep.connector.yaml');
+  writeFileSync(connector, readFileSync(connector, 'utf8').replace(/^consent:.*\n/m, ''));
+  r = inKit('delete', '--subject', '1');
+  check(
+    'the plan of a deletion is still made',
+    r.all.includes('ECONNREFUSED') && r.all.includes('niczego nie zmieniono'),
     r.all,
   );
   rmSync(join(project, 'stonekeep.connector.yaml'));
 
   // 3. A change: pr and the report for the client
-  stonekeep('init', '--ci', 'none');
+  stonekeep('init');
   writeFileSync(join(project, 'stonekeep.config.json'), FLOWS);
   git('add', '-A');
   git('commit', '-q', '-m', 'stonekeep');

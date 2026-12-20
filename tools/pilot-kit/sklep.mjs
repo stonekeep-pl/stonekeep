@@ -127,6 +127,7 @@ export function shop(dir, env) {
     'src/user.ts': 'export interface User { email: string; telefon: string }\n',
     'src/wysylka.ts':
       "import type { User } from './user';\nexport const adres = (user: User) => user.email;\n",
+    '.github/CODEOWNERS': '* @sklep/zespol\n',
     'README.md': 'Sklep wymyślony na potrzeby próby.\n',
   });
   const g = git(dir, env);

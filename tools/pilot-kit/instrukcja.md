@@ -1,9 +1,15 @@
 # Stonekeep {{version}}: zestaw pilotażowy
 
-Zestaw zrobiono z kodu o oznaczeniu `{{commit}}` z dnia {{date}}. To wersja do wypróbowania, nie wydanie: numer
-{{version}} ma też wersja w rejestrze npm, a w tym zestawie są nowsze zmiany. Przy pytaniach podawaj oznaczenie kodu.
+To wersja do wypróbowania, a nie ta, którą można pobrać z npm. Zrobiono ją z kodu o oznaczeniu `{{commit}}` z dnia {{date}}.
+Jej numer to {{version}}; podaj go, gdy o coś pytasz.
 
 Nie potrzebujesz npm ani internetu. Potrzebujesz Node.js 20.19, 22.13, 24 albo nowszego (`node --version`).
+
+## Czego jeszcze nie robić
+
+- **Nie usuwaj tym danych.** Wersja pilotażowa tylko czyta projekt i pokazuje plan. Polecenia, które zmieniłyby bazę albo
+  zapisały kopię danych osoby (`delete --apply`, `mask --apply`, `export -o`), odmówią.
+- **Nie zaczynaj od prawdziwych danych klientów.** Do pierwszej próby weź projekt bez połączenia z bazą produkcyjną.
 
 ## 1. Sprawdź, co dostałeś
 
@@ -31,6 +37,9 @@ Nic nie jest zapisywane poza tym folderem. Zmieniony, brakujący lub dodatkowy p
 
 ## 3. Pierwszy raport
 
+Co dzieje się z kodem i danymi: program czyta pliki projektu na tym komputerze, niczego nie wysyła i zapisuje tylko te pliki,
+które wymieni. Nie czyta wartości z bazy, dopóki sam nie podasz jej adresu.
+
 Przejdź do folderu projektu (repozytorium git). Zamiast `stonekeep` wpisz ścieżkę, którą podał instalator.
 
 ```
@@ -57,18 +66,19 @@ Na koniec usuń folder zestawu i plik ZIP. Raporty, które zrobiłeś, zostają 
 
 ## Na jakich komputerach to działa
 
-Windows, macOS i Linux, na procesorach x64 i ARM. W zestawie nie ma części kompilowanych dla jednego systemu, więc jest jeden
-dla wszystkich. Na Node.js starszym niż wymagany instalator zatrzyma się i powie, czego brakuje.
+Sprawdzone: Windows 11 na procesorze x64. Powinno działać także na Linuksie i macOS, bo w zestawie nie ma części
+kompilowanych dla jednego systemu, ale tego nikt z nas jeszcze nie sprawdził. Daj nam znać.
+Na Node.js starszym niż wymagany instalator zatrzyma się i powie, czego brakuje.
 
 ## Czego w zestawie nie ma
 
-- **better-sqlite3** (część kompilowana): bez niego nie działają `stonekeep evidence`, rejestr zgód i pokazanie osób do
-  ponownego usunięcia po odtworzeniu kopii. Program powie o tym jednym zdaniem.
+- **better-sqlite3** (część kompilowana): bez niego nie działają `stonekeep evidence`, rejestr zgód (w projekcie z
+  rejestrem także plan usunięcia) i pokazanie osób do ponownego usunięcia po odtworzeniu kopii. Program powie o tym jednym zdaniem.
 - **@anthropic-ai/sdk**: polecenia z AI (`setup`) wysyłałyby opis schematu na zewnątrz, więc nie ma ich w zestawie.
 - Serwer MCP i komponenty React.
 
 Zestaw nie łączy się z internetem. Wyjątki to tylko polecenia, które same służą do połączenia z Twoją bazą lub usługą
-(`discover`, `export`, `delete`, `mask`), i robią to dopiero po podaniu jej adresu.
+(`discover`, `breach` i plany `export`, `delete`, `mask`), i robią to dopiero po podaniu jej adresu.
 
 Stonekeep pomaga pilnować danych osobowych. Nie gwarantuje zgodności z prawem i nie zastępuje porady prawnej.
 
@@ -77,4 +87,4 @@ Stonekeep pomaga pilnować danych osobowych. Nie gwarantuje zgodności z prawem 
 - `SUMY.txt`: suma SHA-256 każdego pliku, do sprawdzenia także bez Stonekeep (`sha256sum -c SUMY.txt`)
 - `podpis-manifest.json` i `podpis-manifest.sig`: lista plików i jej podpis (Ed25519)
 - `LICENCJE.md`: licencje Stonekeep i bibliotek
-- `paczki`: {{count}} paczek, te same, które trafiają do npm
+- `paczki`: {{count}} paczek z programem i bibliotekami
