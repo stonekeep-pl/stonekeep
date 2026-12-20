@@ -162,6 +162,8 @@ Options (init):
 Options (migracja):
       --apply            Write the new names; the old files go to stonekeep-mapa-kopia.json. Without it: a preview
       --undo             Put the old files back, unless somebody changed the new ones since
+      --rename <a=b>     A table or a field has another name: Klient=Customer, Klient.telefon=Customer.phone
+                         (repeatable). Its decisions, exceptions, bans and labels go along
       --labels <file>    Also the names for the client's report; give it again with --undo
       --zakazy-pelne     Full names in bans too. A ban keeps its short name otherwise, to cover later tables
 
@@ -342,6 +344,15 @@ const wroteBack = (root: string, map: DataMap): boolean => {
   }
 };
 
+/** Earlier names stay in the map as long as their field is in the code. */
+const namesKept = (
+  before: DataMap | undefined,
+  now: readonly { id: string }[],
+): DataMap['renamed'] => {
+  const ids = new Set(now.map((f) => f.id));
+  return Object.fromEntries(Object.entries(before?.renamed ?? {}).filter(([id]) => ids.has(id)));
+};
+
 /** What the person asked for now, then what the project has settled, then Polish. */
 const languageOf = (asked: Lang | undefined, config: ResolvedConfig): Lang =>
   asked ?? config.language ?? 'pl';
@@ -377,7 +388,12 @@ function runScan(
     ...scanned,
     toCheck: [...scanned.toCheck, ...reopened(before, scanned.settled)],
   };
-  const map = createDataMap(result.fields, config, settledTypes(result.settled));
+  const map = createDataMap(
+    result.fields,
+    config,
+    settledTypes(result.settled),
+    namesKept(before, result.identities),
+  );
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
   const said: string[] = [];
@@ -754,6 +770,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         apply: { type: 'boolean', default: false },
         undo: { type: 'boolean', default: false },
         'zakazy-pelne': { type: 'boolean', default: false },
+        rename: { type: 'string', multiple: true },
         truncate: { type: 'boolean', default: false },
         'require-closable': { type: 'boolean', default: false },
         decisions: { type: 'string' },
@@ -1181,6 +1198,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             datamap: values.datamap,
             labels: values.labels,
             narrowBans: values['zakazy-pelne'],
+            rename: values.rename,
             apply: values.apply,
             undo: values.undo,
           },

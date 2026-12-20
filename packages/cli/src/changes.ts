@@ -265,13 +265,13 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       if (!(error instanceof StonekeepError)) throw error;
       gaps.push(`Nie ustalono, które pliki zmieniono: ${reason(error)}`);
     }
-  const { inBase, tables } = schemaOfBase(config, base, checked, touched);
+  const { inBase, hadName, tables } = schemaOfBase(config, base, checked, touched);
   const identityOf = new Map(checked.identities.map((f) => [f.id, f]));
   /** New, when the base had none of these columns. One of them is enough for a table to be old. */
   const since = (ids: readonly string[]): Pick<Unchecked, 'isNew' | 'unsure'> => {
     const was = ids.map((id) => {
       const f = identityOf.get(id);
-      return f && inBase(f);
+      return f && (hadName(head.map.renamed?.[id]?.from) || inBase(f));
     });
     if (was.includes(true)) return { isNew: false };
     return was.includes(false) ? { isNew: true } : { isNew: true, unsure: true };
@@ -356,7 +356,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   if (unchecked.some((u) => u.isNew && (u.kind === 'field' || u.kind === 'table')))
     for (const [was, is] of renamedTables(tables(), columnsByTable(checked.identities)))
       notes.push(
-        `Wygląda na zmianę nazwy tabeli: ${was} → ${is}. Jej kolumny są dlatego na liście jako nowe.`,
+        `Wygląda na zmianę nazwy tabeli: ${was} → ${is}. Jej kolumny są dlatego na liście jako nowe. Jeśli to ta sama tabela, przenieś decyzje: stonekeep migracja --rename ${was}=${is}`,
       );
   const code = await codeTransfers(config, base, head.map, scope, changed);
   const unread = unreadFiles(
@@ -437,6 +437,8 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     },
     findings: review.result,
     unmapped: checked.unmapped,
+    // a part that was not read could hold the field
+    ...(checked.incomplete.length === 0 && { identities: checked.identities }),
     accepted,
     proposed,
     unchecked,
@@ -518,16 +520,24 @@ function schemaOfBase(
   checked: CheckResult,
   /** Names of the changed files, before and now. Undefined: nobody knows which ones changed. */
   touched: readonly string[] | undefined,
-): { inBase: (f: FieldIdentity) => boolean | undefined; tables: () => Tables } {
+): {
+  inBase: (f: FieldIdentity) => boolean | undefined;
+  /** Had it a field with this name, which a person has changed since? */
+  hadName: (name: string | undefined) => boolean;
+  tables: () => Tables;
+} {
   const none = (): Tables => new Map();
-  if (base.commit === undefined) return { inBase: () => undefined, tables: none };
+  if (base.commit === undefined)
+    return { inBase: () => undefined, hadName: () => false, tables: none };
   if (touched?.some((f) => MAY_HOLD_SCHEMA.test(f)) === false)
-    return { inBase: () => true, tables: none };
+    return { inBase: () => true, hadName: () => false, tables: none };
   const unread = (r: Pick<CheckResult, 'incomplete' | 'notChecked'>): string[] => [
     ...r.incomplete,
     ...r.notChecked.map((n) => `${n.kind} ${n.file} ${n.what}`),
   ];
-  let kept: { known: ReadonlySet<string>; whole: boolean; tables: Tables } | undefined;
+  let kept:
+    | { known: ReadonlySet<string>; whole: boolean; tables: Tables; names: ReadonlySet<string> }
+    | undefined;
   const read = () =>
     (kept ??= readSchemaOf(config, base, base.scanRules, (earlier) => {
       const schema = collectSchemaFields(earlier);
@@ -535,11 +545,13 @@ function schemaOfBase(
       return {
         known: new Set(schema.fields.map(identityKey)),
         tables: columnsByTable(schema.fields),
+        names: new Set(schema.fields.map((f) => `${f.entity}.${f.field}`)),
         whole: unread(schema).every((line) => today.has(line)),
       };
     }));
   return {
     inBase: (f) => read().known.has(identityKey(f)) || (read().whole ? false : undefined),
+    hadName: (name) => name !== undefined && read().names.has(name),
     tables: () => read().tables,
   };
 }
