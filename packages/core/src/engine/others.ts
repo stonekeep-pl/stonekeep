@@ -156,7 +156,7 @@ export async function rowsOfOthers(
   const pointedAt = new Map<string, string>();
 
   const filled = (fk: ForeignKeyInfo): string =>
-    fk.columns.map((c) => `c.${q(c)} IS NOT NULL`).join(' AND ');
+    fk.columns.map((c) => sql.given(`c.${q(c)}`)).join(' AND ');
   const withId = (table: string): string =>
     `${ids.id(table)} AS ${ROW}, ${qt(schema, table)}.* FROM ${qt(schema, table)}`;
   const pairs = async (
@@ -197,7 +197,7 @@ export async function rowsOfOthers(
       params.push(keysFor(known, column).map((h) => h.value));
       const value = sql.trim(sql.text(q(column)));
       const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${among} AND ${value} <> ''${onlyDigits(catalog, config, table, column) ? ` AND ${sql.onlyDigits(value)}` : ''} AND NOT ${sql.anyOf(value, params.length)}`,
+        `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${among} AND ${sql.someone(value)}${onlyDigits(catalog, config, table, column) ? ` AND ${sql.onlyDigits(value)}` : ''} AND NOT ${sql.anyOf(value, params.length)}`,
         params,
       );
       for (const { k } of r.rows) {

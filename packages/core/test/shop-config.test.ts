@@ -53,25 +53,25 @@ describe('a connector config for a shop', () => {
 });
 
 describe('a key that begins with "id"', () => {
-  it.each([
-    'id_customer',
-    'id_klienta',
-    'id_klient',
-    'klienta_id',
-    'id_uzytkownika',
-    'id_osoby',
-    'id_employee',
-    'id_guest',
-  ])('%s is looked at', (column) => {
-    expect(namesSomebody(column, 'klienci')).toBe(true);
-  });
+  it.each(['id_customer', 'id_klienta', 'id_klient', 'klienta_id', 'id_uzytkownika', 'id_osoby'])(
+    '%s is looked at',
+    (column) => {
+      expect(namesSomebody(column, 'klienci')).toBe(true);
+    },
+  );
   it('but never decides by itself whose a row is', () => {
     expect(namesPerson('id_klienta', 'klienci')).toBe(false);
   });
-  it.each(['id_order', 'id_product', 'id_zamowienia', 'id', 'identyfikator', 'id_shop'])(
-    '%s is not a person',
-    (column) => {
-      expect(namesSomebody(column, 'klienci')).toBe(false);
-    },
-  );
+  it.each([
+    'id_guest',
+    'id_contact',
+    'id_order',
+    'id_product',
+    'id_zamowienia',
+    'id',
+    'identyfikator',
+    'id_shop',
+  ])('%s is not a person', (column) => {
+    expect(namesSomebody(column, 'klienci')).toBe(false);
+  });
 });

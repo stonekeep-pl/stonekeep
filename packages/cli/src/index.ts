@@ -92,6 +92,7 @@ Usage:
   stonekeep zamowienia plan <file>   Copies of one order in the shop, Base and Allegro (alias: orders); offline
   stonekeep shop plan <report.json>  Plan for one request from a local WooCommerce report (alias: sklep); offline
   stonekeep shop config              Print a connector config for the database of WooCommerce or PrestaShop (alias: sklep konfiguracja)
+  stonekeep shop find --subject-env EMAIL   Accounts and guests of that shop with one address: ids and counts only (alias: sklep szukaj)
   stonekeep report create --client <c> --base <ref> -o <folder>   What a change brings: new data, gone data, open decisions (Polish)
   stonekeep report create --client <c> --project <p> --case <n> -o <folder>   Polish report about a person's request + technical appendix
   stonekeep report verify <folder>   Have the files of a report changed?
@@ -749,8 +750,10 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
       return runOrdersCommand(rest, { role: values.role, json: values.json }, io);
     }
     if (command === 'shop' || command === 'sklep') {
-      const { runShopCommand, runShopConfig } = await import('./shop-command.js');
+      const { runShopCommand, runShopConfig, runShopSearch } = await import('./shop-command.js');
       if (rest[0] === 'konfiguracja' || rest[0] === 'config') return await runShopConfig(rest, io);
+      if (rest[0] === 'szukaj' || rest[0] === 'find')
+        return await runShopSearch(rest, { env: values['subject-env'], json: values.json }, io);
       return runShopCommand(
         rest,
         {

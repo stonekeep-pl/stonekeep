@@ -119,7 +119,7 @@ $g->add() || fail( 'guest row' );
 Db::getInstance()->insert( 'connections', array( 'id_shop' => 1, 'id_shop_group' => 1, 'id_guest' => (int) $g->id, 'id_page' => 1, 'ip_address' => ip2long( '198.51.100.7' ), 'date_add' => date( 'Y-m-d H:i:s' ), 'http_referer' => '' ) );
 
 // A module that does not take part in GDPR at all.
-Db::getInstance()->execute( 'CREATE TABLE ' . _DB_PREFIX_ . 'kurier_paczki (id_paczka int AUTO_INCREMENT PRIMARY KEY, id_customer int, telefon varchar(20)) ENGINE=InnoDB' );
+Db::getInstance()->execute( 'CREATE TABLE IF NOT EXISTS ' . _DB_PREFIX_ . 'kurier_paczki (id_paczka int AUTO_INCREMENT PRIMARY KEY, id_customer int, telefon varchar(20)) ENGINE=InnoDB' );
 foreach ( array( 'anna', 'bartek' ) as $k ) {
 	Db::getInstance()->insert( 'kurier_paczki', array( 'id_customer' => $who[ $k ], 'telefon' => '600100200' ) );
 }

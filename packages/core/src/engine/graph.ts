@@ -1,7 +1,7 @@
 import { StonekeepError } from '../errors.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
-import { linkedTo } from './dialect.js';
+import { linkedTo, sqlOf } from './dialect.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { q, qt } from './sql.js';
 
@@ -129,7 +129,7 @@ export function buildScopes(
           return [
             ...(scope.via.length > 1
               ? [
-                  `(${fk.columns.map((c) => `${q(c)} IS NOT NULL`).join(' AND ')} AND NOT coalesce(${pointsAt(schema, fk, hers)}, false))`,
+                  `(${fk.columns.map((c) => sqlOf(catalog).given(q(c))).join(' AND ')} AND NOT coalesce(${pointsAt(schema, fk, hers)}, false))`,
                 ]
               : []),
             // an e-mail or another value that two people have

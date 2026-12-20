@@ -21,6 +21,7 @@
 - [Breach response](breach.md): `stonekeep breach`, affected records and people, Art. 33 draft, console page
 - [Data engine](engine.md): connector config, export, delete/anonymize with retention, masking
 - [MySQL i MariaDB](mysql.md) (PL): sprawdzone wersje, prawa konta, czego program odmawia
+- [PrestaShop](prestashop.md) (PL): podgląd i kopia danych klienta, co zostawia moduł RODO
 - [SaaS connectors](connectors.md): Stripe, Auth0, PayU, Przelewy24, Mailchimp, secrets, retries, the deletion orchestrator
 - [Consent](consent.md): tamper-evident ledger, evidence, erasure hook, React SDK
 - [HTTP API](server.md): approval workflow, keys, audit log, webhooks, Docker

@@ -190,44 +190,57 @@ const TYPES: readonly [RegExp, string][] = [
  * the end of the table, because MySQL 8.4 reads `REFERENCES` there and ignores it without a word.
  */
 export function translate(text: string): string {
-  return text
-    .replace(/^\s*--[^\n]*$/gm, '')
-    .replace(
-      /CREATE TABLE ((?:"[^"]+"|[^\s("])+)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi,
-      (_, name, body) => {
-        const keys: string[] = [];
-        const columns = parts(String(body)).map((part) => {
-          if (/^(?:PRIMARY|UNIQUE|FOREIGN|CONSTRAINT|CHECK)\b/i.test(part)) return part;
-          let column = part;
-          for (const [from, to] of TYPES) column = column.replace(from, to);
-          // A key needs a length, and an index of utf8mb4 may be 3072 bytes long.
-          if (
-            /\b(?:REFERENCES|PRIMARY|UNIQUE|DEFAULT)\b/i.test(column) ||
-            /mail|_id\b/i.test(column)
-          )
-            column = column.replace(/\btext\b/i, 'varchar(190)');
-          const found = LINK.exec(column);
-          if (found) {
-            const own = /^("[^"]+"|\S+)/.exec(column)?.[0] ?? '';
-            keys.push(
-              `FOREIGN KEY (${own}) REFERENCES ${found[1] ?? ''} ${found[2] ?? '(id)'}${found[3] ?? ''}`,
-            );
-            column = column.replace(LINK, '');
-          }
-          return column;
-        });
-        return `CREATE TABLE ${String(name)} (${[...columns, ...keys].join(', ')})`;
-      },
-    )
-    .replace(
-      /(ALTER TABLE \S+ )ADD (?:COLUMN )?(?!FOREIGN|CONSTRAINT)("[^"]+"|\w+) ([^;]*?\sREFERENCES\s[^;]*)/gi,
-      (_, head, column, rest) => {
-        const link = LINK.exec(` ${String(rest)}`);
-        return link === null
-          ? `${String(head)}ADD ${String(column)} ${String(rest)}`
-          : `${String(head)}ADD COLUMN ${String(column)} ${` ${String(rest)}`.replace(LINK, '').trim()}, ADD FOREIGN KEY (${String(column)}) REFERENCES ${link[1] ?? ''} ${link[2] ?? '(id)'}${link[3] ?? ''}`;
-      },
-    )
-    .replace(/'(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)Z'/g, "'$1 $2'")
-    .replace(/('(?:[^']|'')*')::\w+/g, '$1');
+  return (
+    text
+      .replace(/^\s*--[^\n]*$/gm, '')
+      // counters of PostgreSQL; here they follow the rows by themselves
+      .replace(/SELECT setval\([^;]*;/gi, '')
+      .replace(
+        /\bgenerate_series\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)\s+(?:AS\s+)?(\w+)/gi,
+        (_, from, to, name) => {
+          const digit = (i: number): string =>
+            `(SELECT ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `${d * 10 ** i} AS d`).join(' UNION ALL SELECT ')}) d${i}`;
+          const sum = [0, 1, 2, 3, 4].map((i) => `d${i}.d`).join(' + ');
+          return `(SELECT ${sum} AS ${String(name)} FROM ${[0, 1, 2, 3, 4].map(digit).join(', ')} HAVING ${String(name)} BETWEEN ${String(from)} AND ${String(to)}) ${String(name)}`;
+        },
+      )
+      .replace(
+        /CREATE TABLE ((?:"[^"]+"|[^\s("])+)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi,
+        (_, name, body) => {
+          const keys: string[] = [];
+          const columns = parts(String(body)).map((part) => {
+            if (/^(?:PRIMARY|UNIQUE|FOREIGN|CONSTRAINT|CHECK)\b/i.test(part)) return part;
+            let column = part;
+            for (const [from, to] of TYPES) column = column.replace(from, to);
+            // A key needs a length, and an index of utf8mb4 may be 3072 bytes long.
+            if (
+              /\b(?:REFERENCES|PRIMARY|UNIQUE|DEFAULT)\b/i.test(column) ||
+              /mail|_id\b/i.test(column)
+            )
+              column = column.replace(/\btext\b/i, 'varchar(190)');
+            const found = LINK.exec(column);
+            if (found) {
+              const own = /^("[^"]+"|\S+)/.exec(column)?.[0] ?? '';
+              keys.push(
+                `FOREIGN KEY (${own}) REFERENCES ${found[1] ?? ''} ${found[2] ?? '(id)'}${found[3] ?? ''}`,
+              );
+              column = column.replace(LINK, '');
+            }
+            return column;
+          });
+          return `CREATE TABLE ${String(name)} (${[...columns, ...keys].join(', ')})`;
+        },
+      )
+      .replace(
+        /(ALTER TABLE \S+ )ADD (?:COLUMN )?(?!FOREIGN|CONSTRAINT)("[^"]+"|\w+) ([^;]*?\sREFERENCES\s[^;]*)/gi,
+        (_, head, column, rest) => {
+          const link = LINK.exec(` ${String(rest)}`);
+          return link === null
+            ? `${String(head)}ADD ${String(column)} ${String(rest)}`
+            : `${String(head)}ADD COLUMN ${String(column)} ${` ${String(rest)}`.replace(LINK, '').trim()}, ADD FOREIGN KEY (${String(column)}) REFERENCES ${link[1] ?? ''} ${link[2] ?? '(id)'}${link[3] ?? ''}`;
+        },
+      )
+      .replace(/'(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)Z'/g, "'$1 $2'")
+      .replace(/('(?:[^']|'')*')::\w+/g, '$1')
+  );
 }

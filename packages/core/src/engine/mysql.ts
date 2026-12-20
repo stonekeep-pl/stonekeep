@@ -18,7 +18,7 @@ import { introspectMysql, isMaria, mysql, readSurroundingsMysql } from './mysql-
 import { render } from './mysql-sql.js';
 import { PostgresConnector, type PostgresConnectorOptions, type Types } from './postgres.js';
 import { EngineStop, type Surroundings } from './scope.js';
-import { shopConfig, shopOf, type ShopConfig } from './shop-config.js';
+import { peopleSql, shopConfig, shopOf, type ShopConfig, type ShopPerson } from './shop-config.js';
 import { exportTypes, q, qt, sanitizeDbError } from './sql.js';
 import type { DeleteMode, ErasureCheck, ScopeFinding, UnsupportedReason } from './types.js';
 
@@ -311,6 +311,24 @@ export class MysqlConnector extends PostgresConnector {
     return this.withClient('shop config', exportTypes, async (client) =>
       shopConfig(await this.introspect(client)),
     );
+  }
+
+  /** Accounts and guests of this shop with one address. `undefined`: not a shop. */
+  shopPeople(email: string): Promise<ShopPerson[] | undefined> {
+    return this.withClient('shop search', exportTypes, async (client) => {
+      const catalog = await this.introspect(client);
+      const shop = shopOf(catalog);
+      if (!shop) return undefined;
+      const r = await client.query<
+        Record<'id' | 'guest' | 'orders', string> & { shop: string | null }
+      >(peopleSql(shop, catalog), [email]);
+      return r.rows.map((p) => ({
+        id: p.id,
+        guest: p.guest === '1',
+        ...(p.shop !== null ? { shop: p.shop } : {}),
+        orders: Number(p.orders),
+      }));
+    });
   }
 
   override async canonicalKey(subject: string): Promise<string> {

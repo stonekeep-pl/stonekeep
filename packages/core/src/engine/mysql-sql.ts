@@ -76,6 +76,8 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   onlyDigits: (v) => `${v} REGEXP '^[0-9]+$'`,
   anyOf: (v, place) => `(${exactly(v)} IN $${place})`,
   differs: (a, b) => `NOT (${exactly(a)} <=> ${exactly(b)})`,
+  given: (column) => `(${column} IS NOT NULL AND CAST(${column} AS CHAR) <> '0')`,
+  someone: (text) => `${text} NOT IN ('', '0')`,
   yesNo: (condition) => `CASE WHEN ${condition} THEN 'true' ELSE 'false' END`,
   countIf: (condition) => `count(CASE WHEN ${condition} THEN 1 END)`,
   every: (condition) => `MIN(${condition})`,

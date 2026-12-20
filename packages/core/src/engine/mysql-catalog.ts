@@ -11,7 +11,14 @@ import type { Relation, Surroundings } from './scope.js';
 import type { Guard } from './settle.js';
 import { q } from './sql.js';
 
-const SYSTEM = `('information_schema', 'performance_schema', 'mysql', 'sys')`;
+/** Which databases to read, as a condition on a column with the name of one. */
+type Which = (column: string) => string;
+const only =
+  (schema: string): Which =>
+  (column) =>
+    `${column} = '${schema.replaceAll("'", "''")}'`;
+const ofUsers: Which = (column) =>
+  `${column} NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')`;
 
 /** The names the engine knows, which are those of PostgreSQL. */
 function typeName(column: { type: string; full: string; json: boolean }): string {
@@ -52,18 +59,25 @@ interface ColumnRow {
   rights: string;
 }
 
-const readColumns = async (client: pg.Client, where: string): Promise<ColumnRow[]> =>
-  (
-    await client.query<ColumnRow>(
-      `SELECT c.TABLE_SCHEMA AS s, c.TABLE_NAME AS t, c.COLUMN_NAME AS c, c.DATA_TYPE AS type, c.COLUMN_TYPE AS full,
-              c.IS_NULLABLE AS nullable, c.CHARACTER_MAXIMUM_LENGTH AS length, c.EXTRA AS extra,
-              c.GENERATION_EXPRESSION AS expression, c.PRIVILEGES AS rights
-         FROM information_schema.COLUMNS c
-         JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
-        WHERE t.TABLE_TYPE IN ('BASE TABLE', 'SYSTEM VERSIONED') AND ${where}
-        ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION`,
-    )
-  ).rows;
+/**
+ * Each list is read on its own and put together here: MariaDB opens every table again for every row of
+ * a join inside `information_schema`, which took more than a minute in a shop with 276 tables.
+ */
+async function readColumns(client: pg.Client, which: Which): Promise<ColumnRow[]> {
+  const tables = await client.query<{ s: string; t: string }>(
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t FROM information_schema.TABLES
+      WHERE TABLE_TYPE IN ('BASE TABLE', 'SYSTEM VERSIONED') AND ${which('TABLE_SCHEMA')}`,
+  );
+  const real = new Set(tables.rows.map(({ s, t }) => JSON.stringify([s, t])));
+  const columns = await client.query<ColumnRow>(
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS type, COLUMN_TYPE AS full,
+            IS_NULLABLE AS nullable, CHARACTER_MAXIMUM_LENGTH AS length, EXTRA AS extra,
+            GENERATION_EXPRESSION AS expression, PRIVILEGES AS rights
+       FROM information_schema.COLUMNS WHERE ${which('TABLE_SCHEMA')}
+      ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION`,
+  );
+  return columns.rows.filter(({ s, t }) => real.has(JSON.stringify([s, t])));
+}
 
 /** MariaDB keeps JSON in a text column with a CHECK. */
 const jsonColumns = (checks: readonly { t: string; clause: string }[]): ReadonlySet<string> =>
@@ -121,32 +135,39 @@ const CODES: Readonly<Record<string, string>> = {
   'NO ACTION': 'a',
 };
 
-async function readKeys(client: pg.Client, where: string): Promise<Key[]> {
-  const r = await client.query<
-    Record<'name' | 's' | 't' | 'c' | 'rs' | 'rt' | 'rc' | 'd' | 'u', string>
-  >(
-    `SELECT k.CONSTRAINT_NAME AS name, k.TABLE_SCHEMA AS s, k.TABLE_NAME AS t, k.COLUMN_NAME AS c,
-            k.REFERENCED_TABLE_SCHEMA AS rs, k.REFERENCED_TABLE_NAME AS rt, k.REFERENCED_COLUMN_NAME AS rc,
-            r.DELETE_RULE AS d, r.UPDATE_RULE AS u
-       FROM information_schema.KEY_COLUMN_USAGE k
-       JOIN information_schema.REFERENTIAL_CONSTRAINTS r
-         ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND r.TABLE_NAME = k.TABLE_NAME
-      WHERE k.REFERENCED_TABLE_NAME IS NOT NULL AND ${where}
-      ORDER BY k.TABLE_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
+async function readKeys(client: pg.Client, which: Which): Promise<Key[]> {
+  const rules = await client.query<Record<'s' | 't' | 'name' | 'd' | 'u', string>>(
+    `SELECT CONSTRAINT_SCHEMA AS s, TABLE_NAME AS t, CONSTRAINT_NAME AS name, DELETE_RULE AS d, UPDATE_RULE AS u
+       FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE ${which('CONSTRAINT_SCHEMA')}`,
   );
-  const keys = new Map<string, Key>();
-  for (const { name, s, t, c, rs, rt, rc, d, u } of r.rows) {
-    const id = JSON.stringify([s, t, name]);
-    const key = keys.get(id) ?? {
-      ...{ name, s, t, rs, rt, columns: [], refColumns: [] },
-      onDelete: CODES[d] ?? 'a',
-      onUpdate: CODES[u] ?? 'a',
-    };
+  const keys = new Map<string, Key>(
+    rules.rows.map(({ s, t, name, d, u }) => [
+      JSON.stringify([s, t, name]),
+      {
+        ...{ name, s, t, rs: '', rt: '', columns: [], refColumns: [] },
+        onDelete: CODES[d] ?? 'a',
+        onUpdate: CODES[u] ?? 'a',
+      },
+    ]),
+  );
+  if (keys.size === 0) return [];
+  const columns = await client.query<Record<'s' | 't' | 'name' | 'c' | 'rs' | 'rt' | 'rc', string>>(
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t, CONSTRAINT_NAME AS name, COLUMN_NAME AS c,
+            REFERENCED_TABLE_SCHEMA AS rs, REFERENCED_TABLE_NAME AS rt, REFERENCED_COLUMN_NAME AS rc
+       FROM information_schema.KEY_COLUMN_USAGE
+      WHERE REFERENCED_TABLE_NAME IS NOT NULL AND ${which('TABLE_SCHEMA')}
+      ORDER BY TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION`,
+  );
+  for (const { s, t, name, c, rs, rt, rc } of columns.rows) {
+    const key = keys.get(JSON.stringify([s, t, name]));
+    if (!key) continue;
+    Object.assign(key, { rs, rt });
     key.columns.push(c);
     key.refColumns.push(rc);
-    keys.set(id, key);
   }
-  return [...keys.values()];
+  return [...keys.values()].sort((a, b) =>
+    JSON.stringify([a.s, a.t, a.name]) < JSON.stringify([b.s, b.t, b.name]) ? -1 : 1,
+  );
 }
 
 /** Columns that name one row: the primary key, else a unique index without prefixes and NULLs. */
@@ -226,10 +247,9 @@ export const mysql: Dialect = {
 
 /** Tables, columns, primary keys and foreign keys of one database. Never reads table data. */
 export async function introspectMysql(client: pg.Client, schema: string): Promise<Catalog> {
-  const here = `c.TABLE_SCHEMA = '${schema.replaceAll("'", "''")}'`;
   const json = jsonColumns(await readChecks(client, schema));
   const tables = new Map<string, TableInfo>();
-  for (const r of await readColumns(client, here)) {
+  for (const r of await readColumns(client, only(schema))) {
     const table = tables.get(r.t) ?? { name: r.t, columns: [], primaryKey: [] };
     tables.set(r.t, table);
     table.columns.push({
@@ -248,7 +268,7 @@ export async function introspectMysql(client: pg.Client, schema: string): Promis
     [schema],
   );
   for (const { t, c } of primary.rows) tables.get(t)?.primaryKey.push(c);
-  const foreignKeys = (await readKeys(client, `k.TABLE_SCHEMA = '${schema.replaceAll("'", "''")}'`))
+  const foreignKeys = (await readKeys(client, only(schema)))
     .filter((k) => k.rs === schema && tables.has(k.t) && tables.has(k.rt))
     .map(({ name, t, columns, rt, refColumns, onDelete, onUpdate }): ForeignKeyInfo => ({
       ...{ name, table: t, columns, refTable: rt, refColumns, onDelete, onUpdate },
@@ -299,7 +319,7 @@ export async function readSurroundingsMysql(
 ): Promise<Surroundings> {
   const key = (s: string, t: string): string => (s === schema ? t : `${s}.${t}`);
   const relations = new Map<string, Relation>();
-  for (const r of await readColumns(client, `c.TABLE_SCHEMA NOT IN ${SYSTEM}`)) {
+  for (const r of await readColumns(client, ofUsers)) {
     const old = relations.get(key(r.s, r.t));
     const field = { name: r.c, type: typeName({ ...r, json: false }) };
     relations.set(key(r.s, r.t), {
@@ -312,12 +332,12 @@ export async function readSurroundingsMysql(
   const triggers = await client.query<Record<'s' | 't' | 'n' | 'e' | 'w' | 'b', string>>(
     `SELECT EVENT_OBJECT_SCHEMA AS s, EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS n, EVENT_MANIPULATION AS e,
             ACTION_TIMING AS w, ACTION_STATEMENT AS b
-       FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA NOT IN ${SYSTEM}
+       FROM information_schema.TRIGGERS WHERE ${ofUsers('EVENT_OBJECT_SCHEMA')}
       ORDER BY EVENT_OBJECT_SCHEMA, EVENT_OBJECT_TABLE, TRIGGER_NAME`,
   );
   return {
     relations,
-    foreignKeys: (await readKeys(client, `k.TABLE_SCHEMA NOT IN ${SYSTEM}`)).map((k) => ({
+    foreignKeys: (await readKeys(client, ofUsers)).map((k) => ({
       child: key(k.s, k.t),
       parent: key(k.rs, k.rt),
       ...{ columns: k.columns, refColumns: k.refColumns },

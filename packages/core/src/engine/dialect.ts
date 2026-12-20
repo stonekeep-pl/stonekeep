@@ -25,6 +25,10 @@ export interface Dialect {
   /** Is this text, letter by letter, one of the list in parameter `place`? */
   anyOf(value: string, place: number): string;
   differs(a: string, b: string): string;
+  /** Does this key lead anywhere? Shops on MySQL write 0 for "nobody", because they have no NULL there. */
+  given(column: string): string;
+  /** The same for a key as text. */
+  someone(text: string): string;
   yesNo(condition: string): string;
   countIf(condition: string): string;
   every(condition: string): string;
@@ -58,6 +62,8 @@ const postgres: Dialect = {
   onlyDigits: (v) => `${v} ~ '^[0-9]+$'`,
   anyOf: (v, place) => `${v} = ANY ($${place}::text[])`,
   differs: (a, b) => `${a} IS DISTINCT FROM ${b}`,
+  given: (column) => `${column} IS NOT NULL`,
+  someone: (text) => `${text} <> ''`,
   yesNo: (condition) => `(${condition})::text`,
   countIf: (condition) => `count(*) FILTER (WHERE ${condition})::text`,
   every: (condition) => `bool_and(${condition})`,

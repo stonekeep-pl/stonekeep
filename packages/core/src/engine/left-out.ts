@@ -45,8 +45,10 @@ export async function leftOut(
   const nobodyElse = (table: string, params: unknown[]): string =>
     [
       'true',
-      ...linked(table).map((c) => `${q(c)} IS NULL`),
-      ...loose(table).map((c) => `(coalesce(${value(c)}, '') = '' OR ${hers(c, params)})`),
+      ...linked(table).map((c) => `NOT (${sql.given(q(c))})`),
+      ...loose(table).map(
+        (c) => `(NOT (${sql.someone(`coalesce(${value(c)}, '')`)}) OR ${hers(c, params)})`,
+      ),
     ].join(' AND ');
 
   const under = await andBelow(client, catalog, ids, undefined, copied, nobodyElse);

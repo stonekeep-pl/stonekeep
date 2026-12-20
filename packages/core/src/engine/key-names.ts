@@ -40,17 +40,15 @@ export const isDeed = (column: string): boolean => DID.test(normalizeName(column
 /** A column without a foreign key that may hold the key of a person: worth looking for hers. */
 export const namesSomebody = (column: string, subjectTable: string): boolean => {
   const name = bareName(column);
-  // `id_customer`, `id_klienta`: shops and older Polish programs put the word first.
+  // `id_customer`, `id_klienta`: shops and older Polish programs put the word first. Only clear words:
+  // `id_contact` of PrestaShop is a department and `id_guest` a visit.
   const turned = /^id_(.+)$/.exec(normalizeName(column))?.[1];
   return (
     namesPerson(column, subjectTable) ||
     DID.test(normalizeName(column)) ||
     (name !== normalizeName(column) && (SOMEBODY.test(name) || WHOSE.test(name))) ||
     (turned !== undefined &&
-      (PERSON.test(turned) ||
-        SOMEBODY.test(turned) ||
-        WHOSE.test(turned) ||
-        namesTable(turned, subjectTable)))
+      (PERSON.test(turned) || WHOSE.test(turned) || namesTable(turned, subjectTable)))
   );
 };
 
