@@ -378,6 +378,15 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(await ids(p, 'newsletter')).toEqual([2]);
     });
 
+    it('a table without any key and with `id_klienta`: named, searched, and never closed over', async () => {
+      const p = await shop(`${SHOP}
+        CREATE TABLE rabaty (id int PRIMARY KEY, id_klienta int, procent int) ENGINE=MyISAM;
+        INSERT INTO rabaty VALUES (1, 1, 5), (2, 2, 7);`);
+      expect((await look(p)).uncovered).toMatchObject([
+        { table: 'rabaty', reason: 'looks_linked', columns: ['id_klienta'], rows: 1 },
+      ]);
+    });
+
     it('a row that also names somebody else is asked about, with an empty list of her numbers too', async () => {
       const p = await shop(`${SHOP}
         CREATE TABLE paczki (id int PRIMARY KEY, klient_id int, odbiorca_id int, FOREIGN KEY (klient_id) REFERENCES klienci (id), FOREIGN KEY (odbiorca_id) REFERENCES klienci (id));
@@ -578,6 +587,36 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(steps(r)).toContain('wizyty delete 2');
       expect(whys(r)).toEqual(['wizyty no_row_key']);
       await expect(go(p)).rejects.toEqual(stopped('scope_refused', 'no_row_key'));
+    });
+
+    it.each([
+      [
+        'WordPress',
+        'wp_users',
+        'ID',
+        `CREATE TABLE wp_users (ID bigint unsigned PRIMARY KEY, user_login varchar(60), user_pass varchar(255), user_email varchar(100), user_activation_key varchar(255));
+         INSERT INTO wp_users VALUES (1, 'anna', '', 'anna@x.test', ''), (2, 'bartek', '', 'b@x.test', '');`,
+      ],
+      [
+        'PrestaShop',
+        'ps_customer',
+        'id_customer',
+        `CREATE TABLE ps_customer (id_customer int unsigned PRIMARY KEY, id_shop_group int, email varchar(190), secure_key varchar(32));
+         INSERT INTO ps_customer VALUES (1, 1, 'anna@x.test', ''), (2, 1, 'b@x.test', '');`,
+      ],
+    ])('the database of %s, in both modes', async (_, table, key, ddl) => {
+      const p = await shop(ddl);
+      for (const mode of ['delete', 'anonymize'] as const) {
+        expect(whys(await engine(p.url, '', table, key).delete('1', mode))).toEqual([
+          `${table} platform`,
+        ]);
+        await expect(
+          engine(p.url, '', table, key).delete('1', mode, { dryRun: false }),
+        ).rejects.toEqual(stopped('scope_refused', 'platform'));
+      }
+      expect(await run(p.admin, `SELECT * FROM ${table} WHERE ${key} = 1`)).toMatchObject([
+        { [table === 'wp_users' ? 'user_email' : 'email']: 'anna@x.test' },
+      ]);
     });
 
     it('a server that is not exactly one of the tested ones', async () => {

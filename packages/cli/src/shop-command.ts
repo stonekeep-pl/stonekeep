@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import {
   StonekeepError,
   buildWooPlan,
+  loadConfig,
+  loadOptional,
   parseWooReport,
   parseWooShopRules,
   renderWooPlanPl,
@@ -41,6 +43,39 @@ function readSmallFile(io: Io, file: string, what: string): string {
   } catch {
     throw new StonekeepError('IO', `${what} cannot be read`);
   }
+}
+
+/**
+ * `stonekeep shop config`: looks at the tables of a shop and prints a connector config for them.
+ * Reads the structure only, never a row, and writes no file.
+ */
+export async function runShopConfig(args: readonly string[], io: Io): Promise<number> {
+  if (args.length > 1) throw new StonekeepError('CONFIG', 'Usage: stonekeep shop config');
+  const engine = await loadOptional(
+    ['mysql2', '@faker-js/faker'],
+    () => import('@stonekeep/core/engine'),
+  );
+  const url = engine.requireEnv(io.env, 'STONEKEEP_DATABASE_URL', 'database URL');
+  const { config } = engine.parseConnectorConfig(
+    'version: 1\nconnector: mysql\nsubject: { table: x, key: x }\n',
+  );
+  const { ruleSet } = loadConfig(io.cwd);
+  const shop = await new engine.MysqlConnector({
+    config,
+    url,
+    pii: { datamap: undefined, ruleSet, minConfidence: 1, overrides: {} },
+  }).shop();
+  if (!shop)
+    throw new StonekeepError(
+      'CONFIG',
+      'To nie jest baza WooCommerce ani PrestaShop. Konfigurację napisz ręcznie: packages/docs/mysql.md',
+    );
+  io.stdout(shop.yaml);
+  io.stderr(
+    `Sklep: ${shop.platform === 'woocommerce' ? 'WooCommerce' : 'PrestaShop'}, przedrostek tabel: ${shop.prefix === '' ? '(brak)' : shop.prefix}\n` +
+      `Tabele spoza tej konfiguracji: ${shop.extensions.length}. Podgląd (stonekeep delete bez --apply) wymieni te, w których mogą być dane osoby.\n`,
+  );
+  return 0;
 }
 
 /**

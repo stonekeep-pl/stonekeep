@@ -1,15 +1,16 @@
 <?php
 /**
  * Plugin Name:       Stonekeep Report for WooCommerce
- * Description:       NIEPRZETESTOWANE na żywym sklepie. Jedna komenda WP-CLI: liczy dane jednej osoby w sklepie i wypisuje raport bez wartości. Niczego nie zmienia.
- * Version:           0.1.0
+ * Description:       Sprawdzone na lokalnym sklepie z danymi testowymi, NIEPRZETESTOWANE na żywym sklepie. Jedna komenda WP-CLI: liczy dane jednej osoby w sklepie i wypisuje raport bez wartości. Niczego nie zmienia.
+ * Version:           0.2.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Requires Plugins:  woocommerce
  * Author:            Stonekeep
  * License:           Apache-2.0
  *
- * NOT TESTED on a live shop: written from the source of WooCommerce 11.3.2 and WordPress 7.2.
+ * Tested with made-up customers on a local WooCommerce 11.3.2, WordPress 7.2, PHP 8.3.37 and MariaDB
+ * 11.4.14, in all order storages (tools/shop-proof). NOT TESTED on a live shop.
  *
  * By design: no admin page, no web address, no scheduled task, no stored setting, no file. The
  * report goes to standard output. Privacy exporters and erasers are listed by name, never run.
@@ -39,7 +40,7 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
  */
 final class Stonekeep_Report_Command {
 
-	const VERSION = '0.1.0';
+	const VERSION = '0.2.0';
 
 	/** With more orders the numbers are not reported at all: a partial number would mislead. */
 	const MAX_ORDERS = 500;
@@ -52,6 +53,7 @@ final class Stonekeep_Report_Command {
 		'woocommerce-customer-orders',
 		'woocommerce-customer-downloads',
 		'woocommerce-customer-tokens',
+		'woocommerce-shopper-lists',
 	);
 
 	const KNOWN_ERASERS = array(
@@ -61,7 +63,14 @@ final class Stonekeep_Report_Command {
 		'woocommerce-customer-downloads',
 		'woocommerce-customer-tokens',
 		'woocommerce-customer-stock-notifications',
+		'woocommerce-shopper-lists',
 	);
+
+	/** Fields of an account that WordPress and WooCommerce write themselves. */
+	const KNOWN_USER_META = '/^(?:nickname|first_name|last_name|description|rich_editing|syntax_highlighting|comment_shortcuts|admin_color|use_ssl|show_admin_bar_front|locale|dismissed_wp_pointers|session_tokens|community-events-location|infinite_scrolling|last_update|paying_customer|wc_last_active|(?:billing|shipping)_(?:first_name|last_name|company|address_1|address_2|city|postcode|country|state|phone|email|method)|_?wc_\w+|_woocommerce_\w+|_?(?:order_count|money_spent|last_order))$/D';
+
+	/** Columns by which a table of an extension may hold a person. */
+	const PERSON_COLUMN = '/(?:user|customer|client|klient|order|zamow|mail|phone|telefon|name|nazw|imie|address|adres|odbiorc|recipient|nip|pesel|(?:^|_)ip(?:_|$))/i';
 
 	/**
 	 * Wypisuje raport o danych jednej osoby: same liczby, bez wartości.
@@ -235,6 +244,7 @@ final class Stonekeep_Report_Command {
 		$limits = array(
 			'unregistered_statuses_not_checked',
 			'stock_notifications_not_counted',
+			'shopper_lists_not_counted',
 			'coupon_usage_not_counted',
 			'reviews_not_counted',
 			'logs_not_checked',
@@ -288,7 +298,7 @@ final class Stonekeep_Report_Command {
 					'count'  => $found['in_claims'],
 				),
 			) : null,
-			'unrecognised' => self::unrecognised(),
+			'unrecognised' => self::unrecognised( $user_id, $measured ? $found['meta'] : array() ),
 			'limits'       => $limits,
 		);
 	}
@@ -348,6 +358,7 @@ final class Stonekeep_Report_Command {
 			'in_claims'     => 0,
 			'other_emails'  => false,
 			'shared'        => 'no_signal',
+			'meta'          => array(),
 		);
 		$names = array();
 		$since = null === $months ? null : strtotime( '-' . $months . ' months' );
@@ -376,6 +387,10 @@ final class Stonekeep_Report_Command {
 			++$r[ 0 === $owner ? 'guest' : 'account' ];
 			if ( strtolower( $order->get_billing_email() ) !== $email ) {
 				$r['other_emails'] = true;
+			}
+			// Names only. WooCommerce leaves its own fields out of this list, so these are of extensions.
+			foreach ( $order->get_meta_data() as $meta ) {
+				$r['meta'][ (string) $meta->key ] = true;
 			}
 			$name = strtolower( trim( $order->get_billing_first_name() . ' ' . $order->get_billing_last_name() ) );
 			if ( '' !== $name ) {
@@ -528,8 +543,41 @@ final class Stonekeep_Report_Command {
 		return array() !== $ids;
 	}
 
-	/** Names of registered privacy tools and order types that WordPress and WooCommerce do not add. */
-	private static function unrecognised() {
+	/**
+	 * Tables with the prefix of this site that neither WordPress nor WooCommerce made and that have
+	 * columns which may hold a person. Names only: nobody here knows what the rows mean.
+	 */
+	private static function extension_tables() {
+		global $wpdb;
+		$known = array_merge( $wpdb->tables( 'all', true ), WC_Install::get_tables() );
+		$out   = array();
+		foreach ( (array) $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix ) . '%' ) ) as $table ) {
+			$name = substr( $table, strlen( $wpdb->prefix ) );
+			if ( in_array( $table, $known, true ) || 0 === strpos( $name, 'actionscheduler_' ) ) {
+				continue;
+			}
+			$columns = (array) $wpdb->get_col( 'SHOW COLUMNS FROM `' . str_replace( '`', '``', $table ) . '`' );
+			if ( array() === $columns || array() !== preg_grep( self::PERSON_COLUMN, $columns ) ) {
+				$out[] = $name;
+			}
+		}
+		return $out;
+	}
+
+	/** Fields of the account that some extension added. */
+	private static function account_fields( $user_id ) {
+		global $wpdb;
+		$out = array();
+		foreach ( $user_id > 0 ? array_keys( (array) get_user_meta( $user_id ) ) : array() as $key ) {
+			if ( ! preg_match( self::KNOWN_USER_META, (string) $key ) && 0 !== strpos( (string) $key, $wpdb->base_prefix ) ) {
+				$out[] = (string) $key;
+			}
+		}
+		return $out;
+	}
+
+	/** What WordPress and WooCommerce did not add: privacy tools, order types, fields, tables. */
+	private static function unrecognised( $user_id, $order_meta ) {
 		$omitted   = 0;
 		$exporters = apply_filters( 'wp_privacy_personal_data_exporters', array() );
 		$erasers   = apply_filters( 'wp_privacy_personal_data_erasers', array() );
@@ -537,6 +585,8 @@ final class Stonekeep_Report_Command {
 			'exporters'    => self::names( is_array( $exporters ) ? array_keys( $exporters ) : array(), self::KNOWN_EXPORTERS, $omitted ),
 			'erasers'      => self::names( is_array( $erasers ) ? array_keys( $erasers ) : array(), self::KNOWN_ERASERS, $omitted ),
 			'orderTypes'   => self::names( wc_get_order_types(), array( 'shop_order', 'shop_order_refund', 'shop_order_placehold' ), $omitted ),
+			'fields'       => self::names( array_merge( array_keys( $order_meta ), self::account_fields( $user_id ) ), array(), $omitted ),
+			'tables'       => self::names( self::extension_tables(), array(), $omitted ),
 			'omittedNames' => $omitted,
 		);
 	}
@@ -544,7 +594,7 @@ final class Stonekeep_Report_Command {
 	private static function names( $all, $known, &$omitted ) {
 		$out = array();
 		foreach ( array_diff( array_map( 'strval', $all ), $known ) as $name ) {
-			if ( count( $out ) < 200 && preg_match( '/^(?!(?:.*\d){6})[a-z0-9][a-z0-9._-]{0,79}$/iD', $name ) ) {
+			if ( count( $out ) < 200 && preg_match( '/^(?!(?:.*\d){6})[a-z0-9_][a-z0-9._-]{0,79}$/iD', $name ) ) {
 				$out[] = $name;
 			} else {
 				++$omitted;

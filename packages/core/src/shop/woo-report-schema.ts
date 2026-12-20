@@ -125,6 +125,8 @@ export const WOO_LIMITS = {
   /** Orders left in a status that no active plugin registers any more are not found. */
   unregistered_statuses_not_checked: ['report'],
   stock_notifications_not_counted: ['report'],
+  /** Saved shopping lists of an account, since WooCommerce 11. */
+  shopper_lists_not_counted: ['report'],
   coupon_usage_not_counted: ['report'],
   reviews_not_counted: ['report'],
   logs_not_checked: ['report'],
@@ -146,6 +148,7 @@ export const WOO_FAILED_SEARCH: readonly WooLimit[] = [
 export const WOO_NEVER_CHECKED: readonly WooLimit[] = [
   'unregistered_statuses_not_checked',
   'stock_notifications_not_counted',
+  'shopper_lists_not_counted',
   'coupon_usage_not_counted',
   'reviews_not_counted',
   'logs_not_checked',
@@ -169,6 +172,7 @@ export const WOO_KNOWN_EXPORTERS: readonly string[] = [
   'woocommerce-customer-orders',
   'woocommerce-customer-downloads',
   'woocommerce-customer-tokens',
+  'woocommerce-shopper-lists',
 ];
 export const WOO_KNOWN_ERASERS: readonly string[] = [
   'wordpress-comments',
@@ -177,6 +181,7 @@ export const WOO_KNOWN_ERASERS: readonly string[] = [
   'woocommerce-customer-downloads',
   'woocommerce-customer-tokens',
   'woocommerce-customer-stock-notifications',
+  'woocommerce-shopper-lists',
 ];
 
 /** Groups whose records can describe somebody other than the customer. */
@@ -201,7 +206,7 @@ const productVersion = z
 /** An identifier written by a programmer. No `@`, spaces or six digits: those may be a person. */
 const technicalName = z
   .string()
-  .regex(/^(?!(?:.*\d){6})[a-z0-9][a-z0-9._-]{0,79}$/i, 'not_a_technical_name');
+  .regex(/^(?!(?:.*\d){6})[a-z0-9_][a-z0-9._-]{0,79}$/i, 'not_a_technical_name');
 const uniqueNames = z
   .array(technicalName)
   .max(200)
@@ -295,6 +300,10 @@ const unrecognisedSchema = z
     erasers: uniqueNames,
     /** Order types of extensions, e.g. `shop_subscription`. Not included in `orders`. */
     orderTypes: uniqueNames,
+    /** Fields an extension added to the orders or the account of the person. Missing before 0.2.0. */
+    fields: uniqueNames.optional(),
+    /** Tables of extensions with columns that may hold a person. Missing before 0.2.0. */
+    tables: uniqueNames.optional(),
     /** Names left out because they did not look like technical names. */
     omittedNames: count,
   })

@@ -3,7 +3,7 @@ Contributors: stonekeep
 Tags: woocommerce, rodo, gdpr, privacy, wp-cli
 Requires at least: 6.5
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: Apache-2.0
 License URI: https://www.apache.org/licenses/LICENSE-2.0
 
@@ -11,13 +11,13 @@ Jedna komenda WP-CLI, która liczy dane jednej osoby w sklepie i wypisuje raport
 
 == Description ==
 
-NIEPRZETESTOWANE na żywym sklepie. Wtyczkę napisano na podstawie kodu WooCommerce 11.3.2 i WordPress 7.2, bez uruchamiania. Najpierw sprawdź ją na kopii sklepu (staging).
+Sprawdzone na lokalnym sklepie ze zmyślonymi klientami (WooCommerce 11.3.2, WordPress 7.2, PHP 8.3.37, MariaDB 11.4.14). NIEPRZETESTOWANE na żywym sklepie. Najpierw sprawdź ją na kopii sklepu (staging).
 
 Co robi:
 
 * dodaje komendę `wp stonekeep raport`,
 * liczy konto, zamówienia, zwroty, dostawy, notatki, zapisane płatności, pliki do pobrania, sesje i wpisy analityki,
-* wypisuje nazwy narzędzi prywatności zgłoszonych przez inne wtyczki.
+* wypisuje nazwy narzędzi prywatności, pól i tabel dodanych przez inne wtyczki.
 
 Czego nie robi:
 

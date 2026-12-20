@@ -3,10 +3,11 @@
 Wtyczka liczy w sklepie dane jednej osoby. Stonekeep robi z tego plan: co można rozważyć do usunięcia,
 co trzeba zachować, a o czym musi zdecydować człowiek. Ani wtyczka, ani Stonekeep niczego nie usuwają.
 
-> **NIEPRZETESTOWANE na żywym sklepie.** Wtyczkę napisano na podstawie kodu WooCommerce 11.3.2
-> i WordPress 7.2, bez uruchamiania PHP. Testy w repozytorium sprawdzają plan na przykładowych raportach
-> i treść pliku PHP. Nie dowodzą, że liczby z prawdziwego sklepu będą poprawne. Zacznij od kopii sklepu
-> i przejdź [listę kontrolną](#lista-kontrolna-na-kopii-sklepu).
+> **Sprawdzone lokalnie, NIEPRZETESTOWANE na żywym sklepie.** Wtyczkę uruchomiono na prawdziwej instalacji
+> WordPress 7.2, WooCommerce 11.3.2, PHP 8.3.37 i MariaDB 11.4.14, ze zmyślonymi klientami i w każdym
+> magazynie zamówień (`tools/shop-proof/woo.mjs`). Komendę uruchamiał tam zastępnik WP-CLI, bo samego WP-CLI
+> nie było. Nie sprawdzono innych wersji, sieci WordPress ani sklepu z prawdziwymi rozszerzeniami. Zacznij
+> od kopii sklepu i przejdź [listę kontrolną](#lista-kontrolna-na-kopii-sklepu).
 
 ## Co już masz w WordPressie
 
@@ -103,9 +104,44 @@ Gdy powodów jest kilka, wygrywa najostrożniejszy. Plan nigdy nie zamyka wniosk
 **Po usunięciu danych w WordPressie zrób nowy raport.** WooCommerce 11.3.2 może pominąć część zamówień,
 gdy osoba ma ich więcej niż 10: [zgłoszenie #70568](https://github.com/woocommerce/woocommerce/issues/70568).
 
+## Co naprawdę robi narzędzie WordPressa
+
+Zmierzone na lokalnym sklepie, z opcją WooCommerce „usuwaj dane osobowe z zamówień” włączoną:
+
+| Co                                                             | Wynik                                                                   |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Zamówienie **innego konta**, które podało ten sam adres e-mail | trafia do kopii danych i zostaje zanonimizowane razem z resztą          |
+| Zamówienie w realizacji                                        | też zostaje zanonimizowane, więc nie wiadomo, dokąd wysłać towar        |
+| Konto w WordPressie                                            | zostaje (login, e-mail); usuwa się je osobno                            |
+| Pola rozszerzeń w zamówieniu, np. NIP do faktury               | zostają, chyba że rozszerzenie samo je usuwa                            |
+| Tabele rozszerzeń, np. kuriera                                 | zostają                                                                 |
+| Zapisana karta, gdy wtyczka płatności jest wyłączona           | zostaje, a narzędzie o niej nie mówi                                    |
+| Wiersz klienta w analityce WooCommerce                         | zostaje                                                                 |
+| Więcej niż 10 zamówień                                         | po jednym pełnym przebiegu część zostaje nietknięta (zgłoszenie #70568) |
+
+Dlatego zrób raport **przed** usunięciem i **po** nim. Pierwszy pokazuje zamówienia innego konta, zamówienia
+w realizacji oraz nazwy pól i tabel rozszerzeń. Zapisz te nazwy: po anonimizacji zamówień nikt już nie
+powiąże ich z osobą.
+
+## Podgląd bazy sklepu
+
+```bash
+stonekeep shop config > stonekeep.connector.yaml   # adres bazy w STONEKEEP_DATABASE_URL
+stonekeep discover
+```
+
+Polecenie rozpoznaje WooCommerce po kolumnach, sam znajduje przedrostek tabel i wypisuje powiązania, których
+sklep nie deklaruje w bazie. Czyta strukturę, nie wiersze. Konfiguracja obejmuje konta i zamówienia w nowych
+tabelach (HPOS). Zamówień w starym magazynie (`wp_posts`) nie da się tak powiązać, bo numer klienta jest tam
+w polu tekstowym: policzy je tylko wtyczka.
+
+**Zapis do tej bazy jest zablokowany na stałe** (`delete --apply` kończy się kodem 5). WooCommerce trzyma dane
+także w drugim magazynie zamówień, w pamięci podręcznej i w plikach, więc usuwa się je w WordPressie.
+
 ## Czego raport nie obejmuje
 
-- danych rozszerzeń: wypisuje tylko nazwy zgłoszonych narzędzi i typów zamówień. Plan pokazuje nazwy
+- wartości i liczby danych rozszerzeń: wypisuje nazwy narzędzi, typów zamówień, pól w zamówieniach i na koncie
+  tej osoby oraz tabel, w których mogą być dane ludzi. Plan pokazuje nazwy
   złożone ze znanych słów, a resztę tylko liczy, bo nazwa może przypominać nazwisko lub telefon,
 - osób z więcej niż 500 zamówieniami: zamiast niepełnej liczby zobaczysz „nie policzono”,
 - zamówień gościa złożonych z dawnego adresu: zrób osobny raport dla tego adresu,
