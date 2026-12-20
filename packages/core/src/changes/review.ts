@@ -18,7 +18,7 @@ import { compareStrings } from '../text.js';
 import type { DataMapField, Location } from '../types.js';
 import { fileSubject } from './policy-file.js';
 import type { NetworkCall } from './network.js';
-import type { UnreadFile } from './unread.js';
+import { unreadGaps, type UnreadFile } from './unread.js';
 import { merge, recipientKey, transferId, unmerge, weakest } from './transfers.js';
 import {
   DECISIONS,
@@ -539,7 +539,20 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     if (broken) problems.push(item);
   }
 
-  const gaps = [...(input.gaps ?? [])];
+  // An exception of the client settles one named file, when the rules of both versions have it.
+  const excused = new Set(
+    items
+      .filter((i) =>
+        [i.accepted, i.proposed].every(
+          (v) => v.because === 'unread-file' && v.exception?.state === 'valid',
+        ),
+      )
+      .map((i) => i.fieldId),
+  );
+  const gaps = [
+    ...(input.gaps ?? []),
+    ...unreadGaps((input.unread ?? []).filter((u) => u.meant && !excused.has(fileSubject(u.file)))),
+  ];
   const sorted = unique(items).sort(
     (a, b) =>
       DECISIONS.indexOf(b.decision) - DECISIONS.indexOf(a.decision) ||

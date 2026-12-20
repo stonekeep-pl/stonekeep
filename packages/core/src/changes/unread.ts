@@ -36,6 +36,8 @@ export interface UnreadFile {
   reason: UnreadReason;
   /** Name of the language, the form or the directory. Ours, never text of the file. */
   name?: string | undefined;
+  /** By its language and the settings the analysis should have read it: a gap and not a remark. */
+  meant?: true | undefined;
 }
 
 const LANGUAGES: Readonly<Record<string, string>> = {
@@ -177,6 +179,34 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
     case 'not-finished':
       return 'analizy nie udało się dokończyć';
   }
+}
+
+/** What to do about a file that should have been read. */
+const TO_DO: Partial<Record<UnreadReason, string>> = {
+  size: 'Podziel go na mniejsze.',
+  syntax: 'Popraw go i uruchom sprawdzenie jeszcze raz.',
+  link: 'Prowadzi do kodu spoza projektu, którego nikt tu nie sprawdził: dodaj ten kod do projektu albo sprawdź go osobno.',
+  'not-finished':
+    'Uruchom sprawdzenie jeszcze raz, gdy komputer jest mniej obciążony. Jeśli to się powtórzy, podziel plik na mniejsze.',
+};
+
+/** The first names, and how many are not shown. */
+export const someFiles = (files: readonly string[]): string =>
+  files.slice(0, 5).join(', ') + (files.length > 5 ? ` i jeszcze ${files.length - 5}` : '');
+
+/** One sentence per reason, with the number of files. */
+export function unreadGaps(files: readonly UnreadFile[]): string[] {
+  const byReason = new Map<UnreadReason, UnreadFile[]>();
+  for (const f of files) byReason.set(f.reason, [...(byReason.get(f.reason) ?? []), f]);
+  return [...byReason.values()].map((group) => {
+    const names = someFiles(group.map((f) => f.file));
+    const [first] = group;
+    const which =
+      group.length === 1
+        ? `zmienionego pliku: ${names}`
+        : `zmienionych plików (${group.length}): ${names}`;
+    return `Nie odczytano ${which}. Powód: ${first ? unreadReason(first) : ''}. ${(first && TO_DO[first.reason]) ?? ''} Plik przejrzany ręcznie można dopuścić wyjątkiem unread-file w zasadach klienta.`;
+  });
 }
 
 const few = (n: number): boolean => n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);

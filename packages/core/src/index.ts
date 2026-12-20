@@ -85,6 +85,7 @@ export { reviewChanges, withNamesOf } from './map-diff.js';
 export {
   commitDate,
   changedFiles,
+  ignoredPaths,
   copyBaseFiles,
   type ChangedFile,
   readFileAt,

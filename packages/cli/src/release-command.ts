@@ -22,7 +22,7 @@ import {
   writeReportFolder,
 } from '@stonekeep/connectors';
 import { compareRevisions } from './changes.js';
-import { typed } from './hint.js';
+import { typed, unexpected } from './hint.js';
 import type { Io } from './index.js';
 
 const HELP = `stonekeep wydanie: raport dla klienta o danych osobowych w nowej wersji (alias: release)
@@ -136,7 +136,16 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
         on: context.dirty ? null : on(context.commit),
       },
       review: changes,
-      fields: [...review.base.map.fields, ...review.head.map.fields, ...checked.toCheck],
+      fields: [
+        ...review.base.map.fields,
+        ...review.head.map.fields,
+        ...checked.toCheck,
+        ...checked.notAssessed.map(({ table }) => {
+          const [entity = table, schema] = table.replace(/^.*\//, '').split('.').reverse();
+          return { id: `${table}.*`, entity, field: '*', ...(schema !== undefined && { schema }) };
+        }),
+      ],
+      technical: technical !== undefined,
       policy: review.head.policy,
       responsible: proposed?.policy.setBy,
       labels:
@@ -200,7 +209,6 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
     );
     return changes.ok && report.state !== 'incomplete' ? 0 : 1;
   } catch (error) {
-    if (error instanceof StonekeepError) return fail(error.message);
-    throw error;
+    return error instanceof StonekeepError ? fail(error.message) : unexpected(error, io);
   }
 }

@@ -91,14 +91,17 @@ Wynik bez zatrzymania dotyczy tylko plików, które program przeczytał. Każdy 
 a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone”. Powody:
 
 - język, którego Stonekeep nie czyta (np. JavaScript, PHP, Python), albo nieznany rodzaj pliku,
-- błąd składni, plik za duży, wygenerowany lub nietekstowy,
+- plik wygenerowany lub nietekstowy,
 - plik pominięty w ustawieniach (`exclude`) albo w katalogu, którego program nie czyta (np. `dist`, `vendor`),
 - TypeScript w projekcie bez sekcji `flows`.
 
-Inaczej jest z plikiem, którego odczytu program nie dokończył, bo zabrakło czasu (limit to 30 sekund na wersję), plik był
-zbyt zagnieżdżony albo nie dał się otworzyć. Wtedy porównanie jest niepełne i kod wyjścia to 1, bo w tym pliku może być
-to, czego zabraniają zasady. Zmienione pliki są czytane najpierw, więc zwykle wystarczy uruchomić sprawdzenie jeszcze raz.
+Inaczej jest z plikiem TypeScript, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, prowadzi
+jako dowiązanie do kodu spoza projektu, jest zbyt zagnieżdżony, nie dał się otworzyć albo zabrakło na niego czasu (limit to
+30 sekund na wersję). Wtedy porównanie jest niepełne i kod wyjścia to 1, bo w takim pliku może być to, czego zabraniają
+zasady. Plik przejrzany ręcznie możesz dopuścić wyjątkiem `unread-file` z terminem. Zmienione pliki są czytane najpierw.
 Niezmieniony plik, na który zabrakło czasu, jest tylko wymieniony.
+
+Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze.
 
 Na listę nie trafiają pliki, które nie wysyłają danych: obrazy, kroje pisma, nagrania, style, dokumenty (Markdown, AsciiDoc,
 tekst, PDF, Word), pliki blokady zależności, deklaracje `.d.ts`, strony HTML bez skryptu i formularza oraz ustawienia i dane
@@ -178,11 +181,11 @@ Przykładów CI nie uruchomiono na serwerach GitHuba i GitLaba. Testy sprawdzaj�
 
 ## Kody wyjścia
 
-| Kod | Znaczenie                                                                                            |
-| --- | ---------------------------------------------------------------------------------------------------- |
-| 0   | nic nie blokuje; zmiana może wymagać przeglądu                                                       |
-| 1   | coś blokuje albo porównanie jest niepełne: nieodczytany schemat, uszkodzone zasady na gałęzi bazowej |
-| 2   | polecenia nie dało się wykonać, np. błędny plik zasad albo nieznana wersja bazowa                    |
+| Kod | Znaczenie                                                                                                               |
+| --- | ----------------------------------------------------------------------------------------------------------------------- |
+| 0   | nic nie blokuje; zmiana może wymagać przeglądu                                                                          |
+| 1   | coś blokuje albo porównanie jest niepełne: nieodczytany schemat lub zmieniony plik, uszkodzone zasady na gałęzi bazowej |
+| 2   | polecenia nie dało się wykonać, np. błędny plik zasad, nieznana wersja bazowa albo nieoczekiwany błąd                   |
 
 Gdy wersja bazowa i sprawdzana to ten sam zapis w repozytorium, pierwsze zdanie wyniku to mówi, a kod wyjścia to 0. Tak działa
 każde uruchomienie na głównej gałęzi po scaleniu: te zmiany sprawdzono już w pull requeście. `stonekeep wydanie` uznaje

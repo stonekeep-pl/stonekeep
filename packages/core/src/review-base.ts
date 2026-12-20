@@ -996,6 +996,30 @@ export function changedFiles(
 }
 
 /**
+ * Files and folders of the project that git ignores, with `/`. They are on this computer only: no
+ * commit has them, so they are no part of any change. A folder stands for all that is in it.
+ */
+export function ignoredPaths(rootDir: string): string[] {
+  const { root, repository } = openRepository(rootDir);
+  const listed = git(repository, [
+    'ls-files',
+    '--others',
+    '--ignored',
+    '--exclude-standard',
+    '--directory',
+    '-z',
+  ]);
+  if (failed(listed)) return []; // then they count, which asks more and not less
+  const prefix = toPosix(relative(repository, root));
+  const inside = prefix === '' ? '' : `${prefix}/`;
+  return listed
+    .toString('utf8')
+    .split('\0')
+    .filter((path) => path.startsWith(inside) && path.length > inside.length)
+    .map((path) => path.slice(inside.length).replace(/\/$/, ''));
+}
+
+/**
  * Copies files of one commit to an empty directory, so that an analysis which needs a directory can
  * read the earlier version. Only blobs are read: nothing is checked out, no filter or hook runs and
  * the repository does not change. Files too large for the analysis of the working tree are left out

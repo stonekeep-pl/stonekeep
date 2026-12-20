@@ -155,7 +155,7 @@ describe('a changed file that was not read in time', () => {
       expect(r.gaps).toHaveLength(1);
       expect(r.gaps[0]).toContain('zmienionego pliku: src/wysylka.ts');
       expect(r.gaps[0]).toContain('Uruchom sprawdzenie jeszcze raz');
-      expect(r.unread).toEqual([{ file: 'src/wysylka.ts', reason: 'not-finished' }]);
+      expect(r.unread).toMatchObject([{ file: 'src/wysylka.ts', reason: 'not-finished' }]);
     }
     const { out } = await p.run('pr', '--base', 'main');
     expect(out).toContain('Nie wiadomo, bo porównanie jest niepełne');
@@ -170,7 +170,7 @@ describe('a changed file that was not read in time', () => {
     const text = readFileSync(join(p.dir, 'raport', 'raport-wydania.json'), 'utf8');
     const report = JSON.parse(text) as ReleaseReport;
     expect(report.state).toBe('incomplete');
-    expect(report.gaps).toEqual(['Nie dokończono odczytu zmienionego pliku']);
+    expect(report.gaps).toEqual(['Nie odczytano zmienionego pliku']);
     expect(text).not.toContain('wysylka.ts');
   });
 
@@ -179,7 +179,7 @@ describe('a changed file that was not read in time', () => {
     const p = project({ 'src/wysylka.ts': text });
     Object.assign(time, { base: none, head: none });
     const r = await p.pr();
-    expect(r.unread).toEqual([{ file: 'src/wysylka.ts', reason: 'not-finished' }]);
+    expect(r.unread).toMatchObject([{ file: 'src/wysylka.ts', reason: 'not-finished' }]);
     expect(r.ok).toBe(false);
   });
 
@@ -378,4 +378,19 @@ describe('the files of the earlier version', () => {
     expect(r.gaps).toEqual([]);
     expect(ways(r)).toContain('block new-recipient sms');
   });
+});
+
+it('a file that changes while the check is running makes it a result about another version', async () => {
+  const p = project({ 'src/wysylka.ts': sends('KURIER_URL') });
+  time.head = () => {
+    writeFileSync(join(p.dir, 'src/wysylka.ts'), sends('SMS_URL'));
+    return {};
+  };
+  const r = await p.pr();
+  expect(r.gaps.join()).toContain('W trakcie sprawdzania zmieniły się pliki');
+  expect(r.gaps.join()).toContain('src/wysylka.ts');
+  expect(r.code).toBe(1);
+  // the next run sees one version from beginning to end
+  time.head = enough;
+  expect((await p.pr()).gaps).toEqual([]);
 });

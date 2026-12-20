@@ -255,8 +255,7 @@ function resultOf(r: ChangeReview): string {
               ? 'Nic nie wymaga decyzji'
               : 'Bez zmian w danych osobowych, które widać w sprawdzonych plikach';
   const passing = block === 0 && review === 0 && r.complete;
-  const unread =
-    r.unread.length > 0 && !passing ? ` Poza tym ${unreadCount(r.unread.length)}.` : '';
+  const unread = r.unread.length > 0 && !passing ? ` ${unreadCount(r.unread.length)}.` : '';
   return `${lead}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}.${unread}`;
 }
 

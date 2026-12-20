@@ -60,15 +60,25 @@ export function reviewAgainst(
   ref: string,
   config: ResolvedConfig,
   check: CheckResult,
-  flags: { datamap?: string | undefined; config?: string | undefined } = {},
+  flags: {
+    datamap?: string | undefined;
+    config?: string | undefined;
+    /** Patterns that were left out of `check` too, besides those in the settings. */
+    leftOut?: readonly string[] | undefined;
+  } = {},
 ): ReviewWithVersions {
-  const base = loadBaseSnapshot({
+  const loaded = loadBaseSnapshot({
     root: config.root,
     ref: resolveMergeBase(config.root, ref),
     tip: ref,
     datamapPath: flags.datamap,
     configPath: flags.config,
   });
+  const { scanRules } = loaded;
+  const base = {
+    ...loaded,
+    scanRules: { ...scanRules, exclude: [...scanRules.exclude, ...(flags.leftOut ?? [])] },
+  };
   const head = loadSnapshot(
     config.root,
     { datamapPath: config.datamapPath, configPath: flags.config },

@@ -210,7 +210,7 @@ export interface ChangeItem {
 
 /** Something this comparison says nothing about. */
 export interface Unchecked {
-  kind: 'file' | 'field' | 'code';
+  kind: 'file' | 'field' | 'table' | 'code';
   text: string;
   file?: string | undefined;
   line?: number | undefined;

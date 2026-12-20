@@ -6,15 +6,17 @@ import { createHash } from 'node:crypto';
 import {
   closeSync,
   existsSync,
+  lstatSync,
   mkdtempSync,
   openSync,
   readFileSync,
   readSync,
+  readlinkSync,
   rmSync,
   statSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   CHANGE_POLICY_FILENAME,
   CONFIG_FILENAME,
@@ -33,6 +35,8 @@ import {
   decodeSource,
   errorMessage,
   globToRegExp,
+  ignoredPaths,
+  isSchemaSource,
   isTypeScript,
   kindOfFile,
   listFiles,
@@ -43,8 +47,10 @@ import {
   policyRef,
   readDataMap,
   readFileAt,
+  resolveMergeBase,
   reviewMessage,
   reviewRevisions,
+  someFiles,
   transfersFromFlows,
   transfersFromSchema,
   unmergeTransfers,
@@ -107,14 +113,39 @@ const slug = (name: string): string =>
 
 const unix = (text: string | undefined): string | undefined => text?.replace(/\r\n/g, '\n');
 
+/** The changed files with their content, to see that they stay the same until the end. */
+function stateOf(root: string, base: string): Map<string, string> | undefined {
+  try {
+    const { inside } = changedFiles(root, resolveMergeBase(root, base));
+    const digest = (path: string): string => {
+      try {
+        return createHash('sha256')
+          .update(readFileSync(join(root, path)))
+          .digest('hex');
+      } catch {
+        return ''; // deleted, a folder or not to be opened: the list itself says what it was
+      }
+    };
+    return new Map(inside.map((f) => [f.path, `${f.mode} ${f.deleted} ${digest(f.path)}`]));
+  } catch {
+    return undefined; // the comparison itself says what is wrong with the repository
+  }
+}
+
 export async function compareRevisions(root: string, options: CompareOptions): Promise<Compared> {
   const config = loadConfig(root, { configPath: options.config, datamapPath: options.datamap });
-  const checked = check(config, readDataMap(config.datamapPath), {
+  const atStart = stateOf(config.root, options.base);
+  const ignored = new Set(atStart === undefined ? [] : ignoredPaths(config.root));
+  // as patterns: the path itself, and what stands in it for a wildcard is any one character
+  const patterns = [...ignored].map((path) => `/${path.replace(/[*?]/g, '?')}`);
+  const visible = { ...config, exclude: [...config.exclude, ...patterns] };
+  const checked = check(visible, readDataMap(config.datamapPath), {
     allowIncomplete: options.allowIncomplete === true,
   });
   const review = reviewAgainst(options.base, config, checked, {
     config: options.config,
     datamap: options.datamap,
+    leftOut: patterns,
   });
   const { base, head } = review;
   const today = options.today ?? dateInZone(new Date().toISOString());
@@ -168,6 +199,15 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       );
   }
 
+  const unseen = ignored.size === 0 ? [] : listFiles(config.root, [], () => undefined);
+  const skipped = unseen.filter(
+    (f) => (isSchemaSource(f) || isTypeScript(f)) && within(ignored, f),
+  );
+  if (skipped.length > 0)
+    notes.push(
+      `Pominięto pliki, które git ignoruje, bo nie są częścią zmiany: ${someFiles(skipped)}.`,
+    );
+
   // --- what could not be compared --------------------------------------------------------------------
   const say = textsOf('pl');
   if (checked.nothingRead) gaps.push('Nie odczytano żadnego schematu bazy danych');
@@ -212,6 +252,13 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       line: f.location.line,
       isNew: !(base.readFile(f.location.file) ?? '').includes(f.field),
     })),
+    ...checked.notAssessed.map(({ table, location }): Unchecked => ({
+      kind: 'table',
+      text: `Tabela „${table}”: nic w niej nie wskazuje na ludzi, ale nikt jej jeszcze nie ocenił`,
+      file: location.file,
+      line: location.line,
+      isNew: !(base.readFile(location.file) ?? '').includes(table.replace(/^.*[./]/, '')),
+    })),
   ];
   let changed: ChangedFile[] = [];
   if (base.commit !== undefined)
@@ -236,9 +283,11 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     code,
     new Map(checked.notChecked.filter((n) => n.kind === 'form').map((n) => [n.file, say.what(n)])),
     checked.incomplete,
+    options.allowIncomplete === true,
   );
   gaps.push(...code.gaps);
-  unchecked.push(...code.unchecked);
+  const listed = new Set(unread.map((u) => u.file));
+  unchecked.push(...code.unchecked.filter((u) => u.file === undefined || !listed.has(u.file)));
 
   // --- how long data is kept -------------------------------------------------------------------------
   const retentionOf = (read: (file: string) => string | undefined, which: string) => {
@@ -254,6 +303,15 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   };
   const before = retentionOf((f) => base.readFile(f), 'wersja bazowa');
   const now = retentionOf(local, 'ta wersja');
+
+  const atEnd = stateOf(config.root, options.base);
+  const moved = [...new Set([...(atStart?.keys() ?? []), ...(atEnd?.keys() ?? [])])].filter(
+    (f) => atStart?.get(f) !== atEnd?.get(f),
+  );
+  if (moved.length > 0)
+    gaps.push(
+      `W trakcie sprawdzania zmieniły się pliki (${moved.length}): ${someFiles(moved)}. Wynik może dotyczyć innej wersji niż podana. Uruchom sprawdzenie jeszcze raz.`,
+    );
 
   const changes = reviewRevisions({
     scope,
@@ -461,6 +519,14 @@ async function codeTransfers(
         [unread, unfinished].forEach((m) => m.now.add(f.path));
       return text;
     });
+    const network = await changedNetworkCalls(
+      changed.flatMap((f) => textOf(folder, f.movedFrom ?? f.path)),
+      texts,
+      different.map((s) => s.flows),
+      map,
+    );
+    for (const side of ['before', 'now'] as const)
+      for (const f of network.unfinished[side]) [unread, unfinished].forEach((m) => m[side].add(f));
     const gaps = [
       ...lost,
       ...unfinishedGaps(
@@ -473,12 +539,6 @@ async function codeTransfers(
         }),
       ),
     ];
-    const network = await changedNetworkCalls(
-      changed.flatMap((f) => textOf(folder, f.movedFrom ?? f.path)),
-      texts,
-      different.map((s) => s.flows),
-      map,
-    );
     return {
       ...none,
       ...out,
@@ -595,13 +655,13 @@ function turnsTypes(before: string, now: string): boolean {
   return lines(before).some((line) => !kept.has(line));
 }
 
-const AGAIN =
-  'Uruchom sprawdzenie jeszcze raz, gdy komputer jest mniej obciążony. Jeśli to się powtórzy, podziel ten plik na mniejsze.';
+const AGAIN = 'Uruchom sprawdzenie jeszcze raz, gdy komputer jest mniej obciążony.';
 
 /**
- * What an analysis that did not end may hide. A changed file, always. An unchanged one only says
- * what it said before, because the analysis reads one function at a time: it stays a remark. The one
- * exception is a change that gives an imported type another meaning, see `turnsTypes`.
+ * What an analysis that did not end may hide, besides a changed file itself (see `unreadFiles`). An
+ * unchanged file only says what it said before, because the analysis reads one function at a time: it
+ * stays a remark. The one exception is a change that gives an imported type another meaning, see
+ * `turnsTypes`.
  *
  * An analysis that follows calls between files ends this: then a change here can open a path that
  * runs through an unchanged file, and every file that was not reached has to be a gap.
@@ -613,22 +673,20 @@ function unfinishedGaps(
   typesTurned: boolean,
 ): string[] {
   const gaps: string[] = [];
-  const was = (file: string): string => nameBefore.get(file) ?? file;
-  for (const file of changed) {
-    if (within(unfinished.now, file))
-      gaps.push(`Nie dokończono odczytu zmienionego pliku: ${file}. ${AGAIN}`);
-    // the same bytes as before: nothing in it is new
-    else if (within(unfinished.before, was(file)) && !nameBefore.has(file))
-      gaps.push(
-        `Nie dokończono odczytu wcześniejszej wersji pliku: ${file}. Nie wiadomo, które drogi danych są w nim nowe. ${AGAIN}`,
-      );
-  }
+  // with another name it has the same bytes as before: nothing in it is new
+  const older = [...changed].filter(
+    (f) => !within(unfinished.now, f) && within(unfinished.before, f) && !nameBefore.has(f),
+  );
+  if (older.length > 0)
+    gaps.push(
+      `Nie dokończono odczytu wcześniejszej wersji ${older.length === 1 ? 'pliku' : `plików (${older.length})`}: ${someFiles(older)}. Nie wiadomo, które drogi danych są tam nowe. ${AGAIN}`,
+    );
   const rest = typesTurned
     ? [...new Set([...unfinished.before, ...unfinished.now])].filter((f) => !changed.has(f)).sort()
     : [];
   if (rest.length > 0)
     gaps.push(
-      `Nie dokończono odczytu plików, dla których ta zmiana podmienia typ danych: ${rest.slice(0, 5).join(', ')}${rest.length > 5 ? ` i jeszcze ${rest.length - 5}` : ''}. Uruchom sprawdzenie jeszcze raz, gdy komputer jest mniej obciążony.`,
+      `Nie dokończono odczytu plików, dla których ta zmiana podmienia typ danych (${rest.length}): ${someFiles(rest)}. ${AGAIN}`,
     );
   return gaps;
 }
@@ -672,9 +730,38 @@ function leftOut(
   return settings.length > 0 && excluded ? { reason: 'excluded' } : undefined;
 }
 
+/** A link inside the project to a file that is read under its own name. */
+function leadsToReadFile(
+  root: string,
+  path: string,
+  settings: readonly Pick<CodeSettings, 'exclude'>[],
+): boolean {
+  const full = join(root, path);
+  let target: string | undefined;
+  try {
+    target = readlinkSync(full);
+  } catch {
+    target = sourceText(full)?.trim(); // Windows without links: the path stands in the file
+  }
+  if (!target) return false;
+  const to = relative(root, resolve(dirname(full), target)).replaceAll('\\', '/');
+  return (
+    !to.startsWith('..') &&
+    !isAbsolute(to) &&
+    (isTypeScript(to) || isSchemaSource(to)) &&
+    leftOut(to, settings) === undefined &&
+    existsSync(join(root, to)) &&
+    !lstatSync(join(root, to)).isSymbolicLink()
+  );
+}
+
 /**
  * Files of this change that nothing has read, each with the reason. A green result is about the
  * others only, so this list has to be complete: whatever is not known to be harmless is on it.
+ *
+ * One that the analysis is meant to read, by its language and the settings, is a gap whatever the
+ * reason (`meant`). Only what it was never meant to read stays a remark: another language, a binary
+ * or a generated file, and what the settings leave out.
  */
 function unreadFiles(
   config: ResolvedConfig,
@@ -682,7 +769,19 @@ function unreadFiles(
   code: CodeResult,
   forms: ReadonlyMap<string, string>,
   incomplete: readonly string[],
+  allowIncomplete: boolean,
 ): UnreadFile[] {
+  const meant = (path: string, reason: UnreadFile['reason']): boolean => {
+    const isCode = isTypeScript(path) && code.settings.length > 0;
+    if (reason === 'size' || reason === 'syntax' || reason === 'not-finished') return isCode;
+    // an unread schema file is a gap of `check` already, unless somebody accepted that
+    return (
+      reason === 'link' &&
+      (isCode || (isSchemaSource(path) && !allowIncomplete)) &&
+      leftOut(path, isCode ? code.settings : [config]) === undefined &&
+      !leadsToReadFile(config.root, path, isCode ? code.settings : [config])
+    );
+  };
   const why = (path: string, mode: string): Pick<UnreadFile, 'reason' | 'name'> | undefined => {
     const full = join(config.root, path);
     if (mode === '160000') return { reason: 'submodule' };
@@ -713,7 +812,7 @@ function unreadFiles(
       if (now === undefined) return [];
       // only moved, and it was not read before either: this change brings nothing
       if (f.movedFrom !== undefined && why(f.movedFrom, f.mode) !== undefined) return [];
-      return [{ file: f.path, ...now }];
+      return [{ file: f.path, ...now, ...(meant(f.path, now.reason) && { meant: true as const }) }];
     })
     .sort((a, b) => (a.file < b.file ? -1 : 1));
 }
