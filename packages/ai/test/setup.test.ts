@@ -186,6 +186,19 @@ describe('stonekeep setup (interactive diff)', () => {
       expect(a.calls()).toBe(0);
     });
 
+    it('speaks the language of the project', async () => {
+      writeFileSync(join(dir, 'stonekeep.config.json'), '{ "language": "en" }');
+      const a = answers('show', 'n');
+      expect(await a.run()).toMatchObject({ notSent: true });
+      expect(a.questions[0]).toContain('Send?');
+      expect(out).toMatch(/names of columns and fields: \d+/);
+      expect(out).toContain('"name":"users"');
+      expect(out).toContain('Nothing was sent');
+      expect(out).not.toMatch(/[ąćęłńóśźż]/);
+      await expect(a.run({ io: io() })).rejects.toThrow(/Nothing was sent.*--send/);
+      expect(a.calls()).toBe(0);
+    });
+
     it('asks nothing when nothing is sent', async () => {
       const a = answers('n');
       await a.run({ provider: heuristicProvider });

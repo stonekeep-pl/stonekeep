@@ -36,7 +36,7 @@ const styles = {
     zIndex: 2147483000,
   },
   actions: { display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '1rem' },
-  // Accept and reject get equal prominence (no dark patterns).
+  // Accept and reject get equal prominence.
   button: {
     flex: '1 1 auto',
     padding: '0.6rem 1rem',

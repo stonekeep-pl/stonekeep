@@ -20,7 +20,9 @@ import { PrivacyGuardError, assertSafeToSend } from './guard.js';
 import {
   previewBlocked,
   previewSend,
+  renderPayload,
   renderPreviewPl,
+  renderSendQuestionEn,
   renderSendQuestionPl,
   type SendPreview,
 } from './preview.js';
@@ -78,13 +80,21 @@ const suggestionPl = (names: readonly string[]): string =>
       'To podpowiedź na podstawie list słów; może pominąć ważną nazwę.\n';
 
 /** The names leave this device only after a person said so, here or with `--send`. */
-async function maySend(options: SetupOptions, sent: AliasedMetadata, model?: string) {
+async function maySend(
+  options: SetupOptions,
+  sent: AliasedMetadata,
+  lang: 'pl' | 'en',
+  model?: string,
+): Promise<boolean> {
   if (options.send === true) return true;
   const { io } = options;
   if (!io.ask)
     throw new StonekeepError(
       'SAFETY',
-      'Nic nie wysłano: bez terminala nie ma kogo zapytać, czy nazwy ze schematu mogą trafić do usługi AI. ' +
+      lang === 'en'
+        ? 'Nothing was sent: without a terminal there is nobody to ask whether the names of the schema may go to an AI service. ' +
+          'Read the text (stonekeep setup --preview), then run the command with --send, or use --offline, which sends nothing.'
+        : 'Nic nie wysłano: bez terminala nie ma kogo zapytać, czy nazwy ze schematu mogą trafić do usługi AI. ' +
         'Przeczytaj treść (stonekeep setup --preview), a potem uruchom polecenie z --send albo użyj --offline, który niczego nie wysyła.',
     );
   const preview = previewSend(sent.metadata, {
@@ -92,11 +102,16 @@ async function maySend(options: SetupOptions, sent: AliasedMetadata, model?: str
     aliases: sent.aliases,
   });
   if (preview.blocked) throw new PrivacyGuardError(preview.findings);
-  io.stdout(renderSendQuestionPl(preview));
+  io.stdout(lang === 'en' ? renderSendQuestionEn(preview) : renderSendQuestionPl(preview));
   for (;;) {
-    const answer = await io.ask('Wysłać? Wpisz „tak”, „nie” albo „pokaż” (dokładna treść): ');
-    if (!/^poka[zż]$/i.test(answer.trim())) return isYes(answer);
+    const answer = await io.ask(
+      lang === 'en'
+        ? 'Send? Type "y", "n" or "show" (the exact text): '
+        : 'Wysłać? Wpisz „tak”, „nie” albo „pokaż” (dokładna treść): ',
+    );
+    if (!/^(?:poka[zż]|show)$/i.test(answer.trim())) return isYes(answer);
     io.stdout(
+      lang === 'en' ? `\n${renderPayload(preview)}\n` :
       `\n${renderPreviewPl(preview)}${suggestionPl(suggestSensitiveNames(sent.metadata))}\n`,
     );
   }
@@ -167,7 +182,9 @@ function hideNames(metadata: SchemaMetadata, alias: SetupOptions['alias']): Alia
 export async function runSetup(options: SetupOptions): Promise<SetupResult> {
   const { io } = options;
   const datamap = readDataMap(options.datamapPath);
-  const fields = collectSchemaFields(loadConfig(options.root)).fields;
+  const config = loadConfig(options.root);
+  const lang = config.language ?? 'pl';
+  const fields = collectSchemaFields(config).fields;
   if (options.preview === true) {
     return runPreview(options, () => buildSchemaMetadata({ datamap, fields }));
   }
@@ -199,8 +216,12 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
         'Other forms of a hidden word may remain. Use --preview to read the exact text first.\n',
       );
     }
-    if (!(await maySend(options, sent, provider.model))) {
-      io.stdout('Nic nie wysłano i nic nie zapisano.\n');
+    if (!(await maySend(options, sent, lang, provider.model))) {
+      io.stdout(
+        lang === 'en'
+          ? 'Nothing was sent and nothing was saved.\n'
+          : 'Nic nie wysłano i nic nie zapisano.\n',
+      );
       return { saved: false, yaml: '', warnings: [], changed: false, notSent: true };
     }
     io.stderr(`Sending schema metadata only (${size}; no data values) to ${provider.name}...\n`);

@@ -211,7 +211,7 @@ Keep `purposes` outside the component (or in `useMemo`): a new list loads the st
 ### `<ConsentBanner>`
 
 - It's rendered while a decision is missing, and when the visitor opens the settings.
-- **Accept all** and **Reject all** are equally prominent, so there are no dark patterns.
+- **Accept all** and **Reject all** are equally prominent.
 - **Customize** shows per-purpose checkboxes. Required purposes are locked on.
 - A failed save shows an alert and leaves the banner open.
 - Style it with `className`, the CSS variables `--stonekeep-banner-*`, or `unstyled`.

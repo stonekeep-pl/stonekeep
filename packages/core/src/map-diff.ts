@@ -152,6 +152,60 @@ export function fieldsNamed(
  * all of them are new. Kept, it would be one more field, with its own paths and its own "removed".
  */
 export function withNamesOf<T extends ReviewSnapshot>(head: ReviewSnapshot, base: T): T {
+  return withRenames(head, withSchemas(head, base));
+}
+
+/**
+ * Earlier names of the base and what a person called them since. The record stands in the map of the change
+ * itself, so it counts only where the change did nothing else: the old field is gone, the new one was not
+ * there, and both hold the same kind of data. Otherwise one line could carry an approval to another field.
+ */
+export function renamesSince(
+  head: ReviewSnapshot,
+  base: ReviewSnapshot,
+): ReadonlyMap<string, DataMapField> {
+  const now = new Map(head.map.fields.map((f) => [f.id, f]));
+  const before = new Map(base.map.fields.map((f) => [f.id, f]));
+  return new Map(
+    Object.entries(head.map.renamed ?? {}).flatMap(([id, { from }]) => {
+      const [was, is] = [before.get(from), now.get(id)];
+      return was && is && !now.has(from) && !before.has(id) && was.category === is.category
+        ? [[from, is] as const]
+        : [];
+    }),
+  );
+}
+
+function withRenames<T extends ReviewSnapshot>(head: ReviewSnapshot, base: T): T {
+  const now = renamesSince(head, base);
+  if (now.size === 0) return base;
+  const named = (id: string): string => now.get(id)?.id ?? id;
+  const keys = <T>(of: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(Object.entries(of).map(([id, value]) => [named(id), value]));
+  const { map, policy, connectorRecipients } = base;
+  return {
+    ...base,
+    map: {
+      ...map,
+      fields: map.fields.map((f) => {
+        const is = now.get(f.id);
+        if (!is) return f;
+        const { id, entity, field, schema, dataSource } = is;
+        return { ...f, id, entity, field, schema, dataSource };
+      }),
+    },
+    ...(policy && {
+      policy: {
+        ...policy,
+        fields: keys(policy.fields),
+        exceptions: policy.exceptions.map((e) => ({ ...e, field: named(e.field) })),
+      },
+    }),
+    ...(connectorRecipients && { connectorRecipients: keys(connectorRecipients) }),
+  };
+}
+
+function withSchemas<T extends ReviewSnapshot>(head: ReviewSnapshot, base: T): T {
   const find = fieldsNamed(head, base);
   if (!find) return base;
   const unclear = (id: string): boolean => find(id).length > 1;

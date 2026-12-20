@@ -349,6 +349,7 @@ describe('the CI files', () => {
     expect(r.out).not.toContain('! ');
     expect(readFileSync(join(dir, '.github/workflows/stonekeep.yml'), 'utf8')).toBe(old);
     expect((await run(dir, ['init', '--force'])).out).toContain('Usunięte wiersze');
+    expect(readFileSync(join(dir, '.github/workflows/stonekeep.yml.kopia-1'), 'utf8')).toBe(old);
     expect((await run(dir, ['init'])).out).not.toContain('utworzyła starsza wersja');
   });
 });

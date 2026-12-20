@@ -51,6 +51,7 @@ import type {
   PassedOver,
   SettledColumn,
   TableToAssess,
+  Openness,
 } from './types.js';
 
 /** Skip very large files (generated dumps, bundles). */
@@ -117,6 +118,8 @@ export interface ScanResult {
   ambiguous: AmbiguousId[];
   /** Every schema field that was read, personal or not, as the data map would name it. */
   identities: FieldIdentity[];
+  /** How much each of them can hold, in the same order. */
+  holds: (Openness | undefined)[];
 }
 
 /**
@@ -767,6 +770,7 @@ export function scan(config: ResolvedConfig): ScanResult {
     ...(collected.fields.length === 0 ? { nothingRead: true } : {}),
     ambiguous,
     identities,
+    holds: collected.fields.map((f) => openness(typeOf(f))),
   };
 }
 

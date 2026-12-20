@@ -150,7 +150,7 @@ const LABELS: Record<string, string> = {
   copyDescription: 'co przekazano jako kopię danych i w jakiej formie',
   purposes: 'cele przetwarzania',
   categories: 'kategorie danych',
-  recipients: 'odbiorcy lub kategorie odbiorców',
+  recipients: 'konkretni odbiorcy; same kategorie tylko wtedy, gdy odbiorców nie da się ustalić',
   retention: 'okres przechowywania lub kryteria jego ustalenia',
   source: 'źródło danych, jeśli nie od osoby',
   thirdCountryTransfersApply:
@@ -521,7 +521,7 @@ function accessAnswer(c: Ctx): string {
       bullets([
         `cele przetwarzania: ${c.str('purposes')};`,
         `kategorie danych: ${c.str('categories')};`,
-        `odbiorcy lub kategorie odbiorców: ${c.str('recipients')};`,
+        `odbiorcy danych: ${c.str('recipients')};`,
         `okres przechowywania lub kryteria jego ustalenia: ${c.str('retention')};`,
         `źródło danych, jeśli nie pochodzą od osoby, której dotyczą: ${c.str('source')};`,
         transfersLine(c),

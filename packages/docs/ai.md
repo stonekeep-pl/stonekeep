@@ -37,7 +37,8 @@ The flow:
 3. **Ask before sending.** The command says to whom the names go, which model gets them, and how many names of
    tables and columns there are. Only `tak` or `y` sends them; `pokaż` prints the exact text, the same as `--preview`.
    Without a terminal there is nobody to ask: nothing is sent and the command ends with code 2, unless `--send`
-   is given. `--send` is an answer to this question only, never to the one about saving.
+   is given. The question is in the language of the project (`language` in `stonekeep.config.json`, otherwise Polish).
+   `--send` is an answer to this question only, never to the one about saving.
 4. **Get a proposal.** It's produced with structured outputs (`client.beta.messages.parse` with a
    zod schema), effort `high`, and server-side refusal fallback (`fallbacks: "default"`). Refusals
    and truncated responses are reported instead of being half-applied.

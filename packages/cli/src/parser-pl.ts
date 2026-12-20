@@ -1,0 +1,94 @@
+/**
+ * What the scanner says about a file it could not read, in Polish. The scanner itself speaks English: its
+ * sentences stand in JSON and SARIF, where programs read them, so they are turned here, where people do.
+ * A sentence that is not known stays as it is; `parser-pl.test.ts` finds every one that the sources can say.
+ */
+const AT = String.raw`(.+?) near line (\d+)`;
+const at = (file = '', line = ''): string => `${file}, wiersz ${line}`;
+const LIST = '(?:\\. (?:Split it, or list|List) it under "exclude" if it holds no schema)?';
+
+const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] = [
+  [
+    new RegExp(
+      `^A quote, comment or block opened in ${AT} is never closed: what follows it was not read$`,
+    ),
+    (f, l) =>
+      `${at(f, l)}: cudzysłów, komentarz lub blok nie ma końca, więc reszty pliku nie odczytano`,
+  ],
+  [
+    new RegExp(
+      `^Table "(.+)" in ${AT} takes its columns from "(.+)", which no file defines: they were not read$`,
+    ),
+    (t, f, l, s) =>
+      `${at(f, l)}: tabela „${t}” bierze kolumny z „${s}”, której nie ma w plikach, więc ich nie odczytano`,
+  ],
+  [
+    new RegExp(
+      `^Table "(.+)" in ${AT} is a partition of "(.+)", which no file defines: its columns were not read$`,
+    ),
+    (t, f, l, s) =>
+      `${at(f, l)}: tabela „${t}” jest częścią „${s}”, której nie ma w plikach, więc jej kolumn nie odczytano`,
+  ],
+  [
+    new RegExp(
+      `^Table "(.+)" in ${AT} is made by a query whose columns cannot all be told from the files: it was not read completely$`,
+    ),
+    (t, f, l) =>
+      `${at(f, l)}: tabela „${t}” powstaje z zapytania, a z plików nie wynikają wszystkie jej kolumny, więc odczytano ją tylko w części`,
+  ],
+  [
+    new RegExp(`^Unbalanced brackets in CREATE TABLE in ${AT}: its columns were not read$`),
+    (f, l) => `${at(f, l)}: w CREATE TABLE brakuje nawiasu, więc kolumn tej tabeli nie odczytano`,
+  ],
+  [
+    new RegExp(`^A CREATE TABLE in ${AT} was not understood: the columns of "(.+)" were not read$`),
+    (f, l, t) =>
+      `${at(f, l)}: nie udało się zrozumieć CREATE TABLE, więc kolumn tabeli „${t}” nie odczytano`,
+  ],
+  [
+    new RegExp(`^A CREATE TABLE in ${AT} was not understood: its columns were not read$`),
+    (f, l) =>
+      `${at(f, l)}: nie udało się zrozumieć CREATE TABLE, więc kolumn tej tabeli nie odczytano`,
+  ],
+  [
+    new RegExp(`^Could not parse a statement in ${AT}$`),
+    (f, l) => `${at(f, l)}: nie udało się odczytać polecenia SQL`,
+  ],
+  [
+    /^Could not parse (.+?): (?:class )?"(.+)" has no closing brace$/,
+    (f, what) => `${f}: „${what}” nie ma klamry zamykającej, więc pól nie odczytano`,
+  ],
+  [
+    /^Could not parse (.+?): it has syntax errors, so its fields were not read$/,
+    (f) => `${f}: błędy składni, więc pól nie odczytano`,
+  ],
+  [/^Could not parse (.+)$/, (f) => `${f}: nie udało się odczytać pliku`],
+  [
+    new RegExp(`^Skipped (.+?): larger than (\\d+) bytes${LIST}$`),
+    (f, n) =>
+      `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB). Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
+  ],
+  [
+    new RegExp(`^Skipped (.+?): not a text file${LIST}$`),
+    (f) => `${f}: to nie jest plik tekstowy. Jeśli nie ma w nim schematu, wpisz go w „exclude”`,
+  ],
+  [
+    /^Could not read directory (.+?): ([\s\S]+)$/,
+    (d, why) => `${d}: nie udało się otworzyć folderu (${why})`,
+  ],
+  [/^Could not read (.+?): ([\s\S]+)$/, (f, why) => `${f}: nie udało się otworzyć pliku (${why})`],
+  [/^Failed to parse (.+?): ([\s\S]+)$/, (what, why) => `Nie udało się odczytać: ${what} (${why})`],
+  [
+    /^(.+?) removes or renames something in table "(.+)", which is created only in (.+?)\. The paths look like two projects, so its fields were kept\. [\s\S]+$/,
+    (f, t, other) =>
+      `${f} usuwa lub zmienia coś w tabeli „${t}”, którą tworzy tylko ${other}. Ścieżki wyglądają na dwa projekty, więc jej pola zostały. Jeśli to jeden projekt, wpisz „ignore”: true przy starych polach w „overrides”`,
+  ],
+];
+
+export function parserProblemPl(sentence: string): string {
+  for (const [pattern, say] of SENTENCES) {
+    const found = pattern.exec(sentence);
+    if (found) return say(...found.slice(1));
+  }
+  return sentence;
+}

@@ -158,19 +158,19 @@ describe('manual steps of a request', () => {
     await status(...ASSIGN);
     expect((await steps()).map((s) => s.state)).toEqual(['assigned', 'assigned']);
     expect(readFileSync(DECISIONS, 'utf8')).toContain('# moja uwaga');
-    expect((await status(...ASSIGN)).stderr).toContain('Nothing to assign');
+    expect((await status(...ASSIGN)).stderr).toContain('Nie ma czego przydzielić');
   });
 
   it.each([
-    ['a step that is not there', confirm('przelewy24:nic'), 'not an open manual step'],
+    ['a step that is not there', confirm('przelewy24:nic'), 'nie jest otwartym krokiem'],
     [
       'a confirmation with an address in it',
       [...confirm('przelewy24:transaction').slice(0, -1), 'mail od anna@example.test'],
-      '--evidence needs',
+      'W --evidence podaj',
     ],
     ['a confirmation without a role', [...FILE, '--confirm', 'przelewy24:transaction'], '--role'],
     ['no day of receipt', [...FILE, '--assign-to', 'sklep'], '--received'],
-    ['a day in the past', [...ASSIGN, '--due', '2026-01-01'], 'has passed'],
+    ['a day in the past', [...ASSIGN, '--due', '2026-01-01'], 'już minął'],
     ['no decisions file', ['--assign-to', 'sklep', '--received', today], '--decisions'],
   ])('%s is refused and nothing is written', async (_n, args, message) => {
     const r = await status(...args);

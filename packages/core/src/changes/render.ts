@@ -81,7 +81,7 @@ const KIND: Readonly<Record<ChangeKind, { title: string; ask: string }>> = {
   },
   renamed: {
     title: 'Prawdopodobna zmiana nazwy pola',
-    ask: 'Czy to te same dane? Jeśli tak, przenieś decyzję na nową nazwę.',
+    ask: 'Czy to te same dane? Jeśli tak, przenieś decyzje: `stonekeep migracja --rename <stara nazwa>=<nowa nazwa>`.',
   },
   'control-changed': {
     title: 'Zmieniono zasady kontroli',
