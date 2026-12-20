@@ -39,6 +39,12 @@ export const ileNiewiadomych = (a) =>
     .filter(Boolean)
     .join(', ');
 
+const pominiete = (a, as, zdanie) => {
+  const t = a.passedOver.filter((p) => p.as === as);
+  const nazwy = new Set(t.flatMap((p) => (as === 'order' ? p.columns : p.table)));
+  return nazwy.size > 0 ? [`${zdanie}: ${[...nazwy].join(', ')}`] : [];
+};
+
 export function niesprawdzone(a, odmowy) {
   return [
     ...nieodczytane(a),
@@ -48,6 +54,9 @@ export function niesprawdzone(a, odmowy) {
           `Tabele nieocenione: ${a.notAssessed.length} (${a.notAssessed.map((t) => t.table).join(', ')}). Nic w nich nie wskazuje na ludzi, ale nikt tego nie potwierdził`,
         ]
       : []),
+    ...pominiete(a, 'things', 'Pominięte jako listy rzeczy'),
+    ...pominiete(a, 'keys', 'Tabele z samymi kluczami i datami zapisu'),
+    ...pominiete(a, 'order', 'Kolumny uznane za porządkowe'),
     ...odmowy.map((o) => `Nie otwarto: ${o.ile}. Powód: ${ODMOWY[o.powod]}`),
     'Wartości w bazie: ta kontrola czyta tylko nazwy pól',
     'Kod programu, dzienniki zdarzeń, poczta, arkusze i usługi z zewnątrz',

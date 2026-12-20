@@ -1,4 +1,4 @@
-import type { CoarseType } from './types.js';
+import type { CoarseType, Openness } from './types.js';
 
 /**
  * Normalize an identifier to lowercase snake_case so a single rule pattern
@@ -36,6 +36,14 @@ export function normalizeName(name: string): string {
       .filter((part) => part.length > 0)
       .join('_')
   );
+}
+
+/** How much a column of this type can hold. Undefined: the source does not say. */
+export function openness(rawType: string | undefined): Openness | undefined {
+  if (/^(?:uuid|uniqueidentifier|enum|inet|cidr)\b/i.test(rawType ?? '')) return 'closed';
+  const type = coarseType(rawType);
+  if (type === 'unknown') return undefined;
+  return type === 'string' ? 'text' : type === 'json' || type === 'binary' ? 'any' : 'closed';
 }
 
 /** Map a declared type from any supported source to a coarse type. */

@@ -1,5 +1,5 @@
 import type { ResolvedConfig } from './config.js';
-import { refuseForeignMap } from './datamap.js';
+import { refuseForeignMap, reopened } from './datamap.js';
 import { identityKey, matchMap, type AmbiguousId } from './identity.js';
 import { scan } from './scanner.js';
 import type {
@@ -8,6 +8,8 @@ import type {
   FieldToCheck,
   NotChecked,
   Reason,
+  PassedOver,
+  SettledColumn,
   TableToAssess,
 } from './types.js';
 
@@ -47,6 +49,9 @@ export interface CheckResult {
   toCheck: FieldToCheck[];
   /** Tables nobody has assessed yet. Never blocking, always counted. */
   notAssessed: TableToAssess[];
+  /** As in `ScanResult`. */
+  passedOver: PassedOver[];
+  settled: SettledColumn[];
   /** Places that were seen and not read, without a known loss. Never blocking. */
   notChecked: NotChecked[];
   /**
@@ -117,8 +122,10 @@ export function check(
     warnings: current.warnings,
     incomplete: current.incomplete,
     reasons: current.reasons,
-    toCheck: current.toCheck,
+    toCheck: [...current.toCheck, ...reopened(datamap, current.settled)],
     notAssessed: current.notAssessed,
+    passedOver: current.passedOver,
+    settled: current.settled,
     notChecked: current.notChecked,
     ambiguous: [...ambiguous, ...current.ambiguous],
   };

@@ -205,6 +205,7 @@ const WHY_ASKED: Readonly<Record<QuestionColumn['why'], string>> = {
   free_text: 'wolny tekst',
   unclear: 'nazwa może oznaczać dane osobowe',
   unrecognised: 'nieznana nazwa w tabeli o osobach',
+  retyped: 'zmieniony typ kolumny',
 };
 const WHY_STAYING: Readonly<Record<StayingColumn['cause'], string>> = {
   not_recognised: 'nie rozpoznano danych osobowych, sprawdź',

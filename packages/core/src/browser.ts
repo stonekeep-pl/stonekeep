@@ -8,10 +8,17 @@
  */
 import { check } from './check.js';
 import { loadConfig } from './config.js';
-import { createDataMap, readDataMap, serializeDataMap } from './datamap.js';
+import { createDataMap, readDataMap, serializeDataMap, settledTypes } from './datamap.js';
 import { ambiguousText } from './identity.js';
 import { scan } from './scanner.js';
-import type { DataMapField, FieldToCheck, NotChecked, Reason, TableToAssess } from './types.js';
+import type {
+  DataMapField,
+  FieldToCheck,
+  NotChecked,
+  PassedOver,
+  Reason,
+  TableToAssess,
+} from './types.js';
 
 export { DEFAULT_EXCLUDED_DIRS } from './files.js';
 export { MAX_FILE_BYTES } from './scanner.js';
@@ -30,6 +37,8 @@ export interface Analysis {
   toCheck: FieldToCheck[];
   /** Tables in which nothing speaks of people and nobody has said so. */
   notAssessed: TableToAssess[];
+  /** Tables and columns passed over by their structure. */
+  passedOver: PassedOver[];
   /** Places that were seen and not read. */
   notChecked: NotChecked[];
   /** All the other fields. The scan asks nothing about them, which does not make them harmless. */
@@ -67,8 +76,9 @@ export function analyse(
   return {
     fields: result.fields,
     reasons: result.reasons,
-    toCheck: result.toCheck,
+    toCheck: (compared ?? result).toCheck,
     notAssessed: result.notAssessed,
+    passedOver: result.passedOver,
     notChecked: result.notChecked,
     others: [...new Set(result.identities.map((f) => f.id))].filter((id) => !known.has(id)),
     filesScanned: result.filesScanned,
@@ -89,6 +99,6 @@ export function analyse(
           },
         }
       : {}),
-    dataMap: serializeDataMap(createDataMap(result.fields, config)),
+    dataMap: serializeDataMap(createDataMap(result.fields, config, settledTypes(result.settled))),
   };
 }

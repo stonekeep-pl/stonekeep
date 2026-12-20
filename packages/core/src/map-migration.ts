@@ -125,7 +125,13 @@ export function planMigration(input: MigrationInput): MigrationPlan {
     };
   });
   // An entry without a field stays: `check` names it, and `scan` is what clears the map.
-  const next = serializeDataMap(createDataMap([...moved, ...gone], owner));
+  const settled = Object.entries(map.settled ?? {}).map(([id, holds]) => {
+    const [f, ...more] = find(id);
+    return [f && more.length === 0 ? f.id : id, holds] as const;
+  });
+  const next = serializeDataMap(
+    createDataMap([...moved, ...gone], owner, Object.fromEntries(settled)),
+  );
   if (next !== serializeDataMap(map)) texts.map = next;
 
   for (const file of ['config', 'policy', 'ropa', 'changes', 'labels'] as const) {

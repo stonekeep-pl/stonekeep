@@ -59,7 +59,7 @@ has six parts:
 
 The default schema (`public`, `dbo`, `main`) stays out of the id unless another schema has a table of the
 same name. A map is written as version 1 as long as no field needs more than table and column and the config
-names no owner; otherwise as version 2. Stonekeep 0.9.0 reads version 1 only and refuses version 2.
+names no owner and no column is settled with `ignore`; otherwise as version 2. Stonekeep 0.9.0 reads version 1 only and refuses version 2.
 
 A shorter id (`users.email`) from an old map or decision counts when it fits one field of the code. When it
 fits several, it counts for none of them, and `check` says so. `stonekeep migracja` rewrites the names in

@@ -162,6 +162,7 @@ const UNREAD: Readonly<Record<UnreadReason, string>> = {
   link: 'prowadzą do innych plików',
   submodule: 'z osobnego projektu',
   'not-finished': 'analizy nie udało się dokończyć',
+  renamed: 'kod pod nazwą albo w miejscu, których Stonekeep nie czyta',
 };
 
 const digest = (...parts: readonly string[]): string =>
