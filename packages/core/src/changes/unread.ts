@@ -6,9 +6,13 @@
  * documents, lock files and settings. A kind of file that nobody has thought of is named.
  */
 
+import { isComponentFile } from './component.js';
+
 export const UNREAD_REASONS = [
   /** A programming or template language that is not analysed. */
   'language',
+  /** A component whose script was read and whose markup changed. */
+  'markup',
   /** A kind of file that this program does not know. */
   'unknown-type',
   /** A schema in a form that is not read. */
@@ -119,6 +123,9 @@ export const isTypeScript = (path: string): boolean =>
 /** Also a declaration file: its name promises types, and only its text can tell. */
 export const isTypeScriptFile = (path: string): boolean => /\.(?:[cm]?ts|tsx)$/i.test(path);
 export const isDeclarationFile = (path: string): boolean => /\.d\.(?:[^/]+\.)?[cm]?ts$/i.test(path);
+/** May hold TypeScript, so the analysis is asked to read it. */
+export const isCodeFile = (path: string): boolean =>
+  isTypeScriptFile(path) || isComponentFile(path);
 /** Read by the schema reader. */
 export const isSchemaSource = (path: string): boolean => /\.(?:sql|prisma)$/i.test(path);
 
@@ -157,6 +164,8 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
   switch (reason) {
     case 'language':
       return `${name ?? 'ten język'}: tego języka Stonekeep nie czyta`;
+    case 'markup':
+      return `${name ?? 'komponent'}: przeczytano skrypt, a zmienionej części poza nim Stonekeep nie czyta`;
     case 'unknown-type':
       return `nieznany rodzaj pliku${name ? ` (${name})` : ''}`;
     case 'form':
@@ -188,11 +197,13 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
 
 /** The reason where it is the change that put the file out of the check. */
 const BY_THIS_CHANGE: Partial<Record<UnreadReason, string>> = {
+  language: 'skrypt przestał być w TypeScript, więc Stonekeep go już nie czyta',
   excluded: 'wyłączono go z kontroli w tej zmianie (exclude)',
   submodule: 'osobne repozytorium (submodule) dodano w tej zmianie',
 };
 /** What to do about a file that should have been read. */
 const TO_DO: Partial<Record<UnreadReason, string>> = {
+  language: 'Przywróć lang="ts" w znaczniku script.',
   excluded: 'Zapisz exclude osobną zmianą, którą ktoś zatwierdzi.',
   submodule: 'Sprawdź to repozytorium osobno.',
   binary: 'Usuń z niego znaki, które nie są tekstem.',

@@ -23,6 +23,8 @@ import {
 
 const MAX_ROWS = 25;
 const MAX_LISTED = 10;
+/** The same words in the result of a change and in the report for a client. */
+export const RECORD_COLUMNS = 'Nowe kolumny wpisu o osobie, bez osobnego pytania';
 
 const KIND: Readonly<Record<ChangeKind, { title: string; ask: string }>> = {
   'unmapped-field': {
@@ -251,7 +253,7 @@ function resultOf(r: ChangeReview): string {
           ? 'Zmiana wymaga przeglądu'
           : r.unread.length > 0
             ? `Bez zatrzymania, ale ${unreadCount(r.unread.length)}`
-            : r.items.length > 0
+            : r.items.length > 0 || r.record !== undefined
               ? 'Nic nie wymaga decyzji'
               : 'Bez zmian w danych osobowych, które widać w sprawdzonych plikach';
   const passing = block === 0 && review === 0 && r.complete;
@@ -335,6 +337,7 @@ export function renderChangeMarkdown(r: ChangeReview): string {
     if (old.length > MAX_LISTED) out.push(`- i jeszcze ${old.length - MAX_LISTED}`);
     out.push('');
   }
+  if (r.record) out.push(`- ${recordLine(r.record, escapeCode)}`, '');
   if (r.unchecked.length + unread.length > 0) {
     const fresh = r.unchecked.filter((u) => u.isNew);
     out.push('### Nie sprawdzono', '');
@@ -372,6 +375,10 @@ const md = (s: string): string =>
     .replace(/[\\`*_[\]<>|#]/g, '\\$&')
     .replace(/\s+/g, ' ');
 
+/** Personal data without a question each: the reader sees what came and can object. */
+const recordLine = (ids: readonly string[], as: (s: string) => string): string =>
+  `${RECORD_COLUMNS}: ${ids.slice(0, MAX_LISTED).map(as).join(', ')}${ids.length > MAX_LISTED ? ` i jeszcze ${ids.length - MAX_LISTED}` : ''}. To też dane tej osoby: liczą się przy kopii i usuwaniu.`;
+
 export function renderChangeText(r: ChangeReview): string {
   const out = [
     `Dane osobowe w tej zmianie (względem ${printable(r.comparedWith.label)})`,
@@ -386,6 +393,7 @@ export function renderChangeText(r: ChangeReview): string {
     out.push('Było już wcześniej, nie blokuje tej zmiany:');
     for (const i of r.history.problems) out.push(`  ${changeSubject(i)}: ${why(i, plain)}`);
   }
+  if (r.record) out.push(`  ${recordLine(r.record, plain)}`);
   if (r.unchecked.length > 0) {
     out.push(`Nie sprawdzono (${r.unchecked.length}):`);
     for (const u of r.unchecked)

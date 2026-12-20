@@ -8,7 +8,9 @@ export {
   policyRef,
 } from './policy-file.js';
 export { changedNetworkCalls, type NetworkCall, type SourceText } from './network.js';
+export { isComponentFile, partsOf, typeScriptIn } from './component.js';
 export {
+  isCodeFile,
   isSchemaSource,
   isTypeScript,
   isTypeScriptFile,
@@ -36,6 +38,7 @@ export {
 } from './review.js';
 export {
   CHANGE_LIMITS,
+  RECORD_COLUMNS,
   changeMessage,
   changeResult,
   changeSubject,

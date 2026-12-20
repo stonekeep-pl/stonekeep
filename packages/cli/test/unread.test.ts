@@ -609,3 +609,67 @@ it('refuses an exception about files that does not name a file, or names a field
     expect((await pr()).code, `${rule} ${more}`).toBe(2);
   }
 });
+
+describe('Vue, Svelte and Astro', () => {
+  const COMPONENT = (script: string, markup = '<p>{{ user.imie }}</p>', lang = ' lang="ts"') =>
+    `<template>\n  ${markup}\n</template>\n\n<script setup${lang}>\nimport type { User } from '../src/user';\nconst props = defineProps<{ user: User }>();\n${script}</script>\n`;
+  const LOGS = 'function zapisz(user: User) {\n  console.log(user.telefon);\n}\n';
+  const before = (files: Record<string, string>) => {
+    git('switch', '-q', 'main');
+    for (const [file, text] of Object.entries(files)) write(file, text);
+    commit('komponenty');
+    git('switch', '-q', 'zmiana');
+    git('merge', '-q', '--no-edit', 'main');
+  };
+
+  it('a path in the script is found, on its line in the file', async () => {
+    before({ 'web/Konto.vue': COMPONENT('') });
+    write('web/Konto.vue', COMPONENT(`${LOGS}fetch('https://obcy.example.invalid/x');\n`));
+    const { review } = await pr();
+    const places = review.items.map((i) => `${i.kind} ${i.location?.file}:${i.location?.line}`);
+    expect(places).toContain('new-path web/Konto.vue:9');
+    expect(places).toContain('unknown-recipient web/Konto.vue:11');
+    // only the script changed, and it was read
+    expect(files(review)).toEqual([]);
+    expect(review.gaps).toEqual([]);
+    expect(review.unchecked.map((u) => u.text).join()).toContain('przeczytano tylko skrypt');
+  });
+
+  it('a change of the markup is named, because it can call something too', async () => {
+    before({ 'web/Konto.vue': COMPONENT(LOGS), 'web/Stary.svelte': '<script>a()</script>\n' });
+    write('web/Konto.vue', COMPONENT(LOGS, '<p @click="wyslij(user.telefon)">x</p>'));
+    write('web/Stary.svelte', '<script>b()</script>\n');
+    write('web/Nowy.astro', '---\nconst a = 1;\n---\n<p>{a}</p>\n');
+    const { code, review } = await pr();
+    expect(files(review)).toEqual([
+      'markup web/Konto.vue',
+      'markup web/Nowy.astro',
+      'language web/Stary.svelte',
+    ]);
+    expect([code, review.gaps]).toEqual([0, []]);
+    expect((await run('pr', '--base', 'main')).out).toContain('Vue: przeczytano skrypt');
+  });
+
+  it('a script that was read and no longer is stops the change', async () => {
+    before({ 'web/Konto.vue': COMPONENT(''), 'web/Opis.vue': COMPONENT('') });
+    write('web/Konto.vue', COMPONENT('console.log(props.user.telefon);\n', '<p>x</p>', ''));
+    write('web/Opis.vue', '<template><p>tekst</p></template>\n');
+    let r = await pr();
+    expect(files(r.review)).toEqual(['language web/Konto.vue', 'language web/Opis.vue']);
+    expect(r.code).toBe(1);
+    expect(r.review.gaps).toEqual([expect.stringContaining('web/Konto.vue. Powód: skrypt')]);
+    write('web/Konto.vue', COMPONENT('const x = {\n'));
+    r = await pr();
+    expect(files(r.review)).toContain('syntax web/Konto.vue');
+    expect(r.code).toBe(1);
+  });
+
+  it('only moved, it brings nothing', async () => {
+    before({ 'web/Konto.vue': COMPONENT(LOGS) });
+    mkdirSync(join(dir, 'app'));
+    git('mv', 'web/Konto.vue', 'app/Konto.vue');
+    commit('B');
+    const { code, review } = await pr();
+    expect([code, files(review), review.gaps]).toEqual([0, [], []]);
+  });
+});

@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
+  RECORD_COLUMNS,
   StonekeepError,
   UNDETERMINED,
   dataCategoryLabel,
@@ -64,6 +65,8 @@ export interface ReleaseReport {
   scopeKey: string;
   state: 'incomplete' | 'stopped' | 'to_decide' | 'settled' | 'no_change';
   gaps: string[];
+  /** The earlier version had no data map, see `comparedWith` of `ChangeReview`. */
+  firstList?: 'schema' | 'list' | undefined;
   entries: ReleaseEntry[];
   /** Further changes that ask nothing, as counted sentences. */
   facts: string[];
@@ -102,7 +105,7 @@ export interface ReleaseReportInput {
 
 /** In the words of the client. Kinds without a sentence are counted in `facts` or are technical. */
 const FIELD_KINDS: Partial<Record<ChangeKind, string>> = {
-  'unmapped-field': 'Nowe dane, których nie ma jeszcze w spisie',
+  'unmapped-field': 'Dane, których nie ma jeszcze w spisie',
   'new-field': 'Nowe dane',
   'new-field-decided': 'Nowe dane',
   renamed: 'Zmieniona nazwa danych',
@@ -110,6 +113,8 @@ const FIELD_KINDS: Partial<Record<ChangeKind, string>> = {
   'decision-changed': 'Zmieniono wcześniejszą decyzję',
   'retention-changed': 'Zmienił się okres przechowywania',
 };
+/** Without an earlier version to compare with, nothing in the list may be called new. */
+const ON_FIRST_LIST = 'Dane w pierwszym spisie';
 const WAY_KINDS: Partial<Record<ChangeKind, readonly [string, string]>> = {
   'new-recipient': ['Nowy odbiorca danych', 'Czy ta firma ma dostawać te dane i na jakiej umowie?'],
   'new-ai-transfer': [
@@ -150,6 +155,7 @@ const TOGETHER: Partial<
 /** Why a file was not read, in the words of the client. */
 const UNREAD: Readonly<Record<UnreadReason, string>> = {
   language: 'napisane w języku, którego Stonekeep nie czyta',
+  markup: 'przeczytano tylko skrypt, a nie wygląd strony',
   'unknown-type': 'nieznany rodzaj pliku',
   form: 'opis bazy w postaci, której Stonekeep nie czyta',
   syntax: 'z błędem, przez który nie da się ich odczytać',
@@ -309,7 +315,10 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       const asks = isRule || (i.decision !== 'show' && i.kind !== 'new-field');
       entries.push({
         ...base,
-        what: field,
+        what:
+          review.comparedWith.firstMap === 'list' && i.kind.startsWith('new-field')
+            ? ON_FIRST_LIST
+            : field,
         answers,
         state: stopped ? 'stopped' : missing || asks ? 'open' : 'settled',
         question: asks ? 'Kto zatwierdził tę zmianę i dlaczego?' : null,
@@ -412,15 +421,22 @@ export function buildReleaseReport(input: ReleaseReportInput): {
   const noCode = review.unchecked.some((u) => u.kind === 'code' && u.text.startsWith('Kodu nie'));
   const old = review.unchecked.filter((u) => !u.isNew);
   /** How many there are, and the first names: a number alone raises a question nobody answers. */
-  const listed = (what: string, all: readonly Unchecked[], kind: 'field' | 'table'): string[] => {
-    const some = all.filter((u) => u.kind === kind);
-    const names = some.slice(0, 5).map((u) => {
-      const id = /„([^”]+)”/.exec(u.text)?.[1] ?? '';
-      return kind === 'table' ? about(`${id}.*`, true) : about(id);
-    });
-    const rest = some.length > 5 ? ` i jeszcze ${some.length - 5}` : '';
-    return some.length > 0 ? [`${what}: ${some.length}. To: ${names.join(', ')}${rest}.`] : [];
-  };
+  const named5 = (what: string, all: readonly string[]): string[] =>
+    all.length > 0
+      ? [
+          `${what}: ${all.length}. To: ${all.slice(0, 5).join(', ')}${all.length > 5 ? ` i jeszcze ${all.length - 5}` : ''}`,
+        ]
+      : [];
+  const listed = (what: string, all: readonly Unchecked[], kind: 'field' | 'table'): string[] =>
+    named5(
+      what,
+      all
+        .filter((u) => u.kind === kind)
+        .map((u) => {
+          const id = /„([^”]+)”/.exec(u.text)?.[1] ?? '';
+          return kind === 'table' ? about(`${id}.*`, true) : about(id);
+        }),
+    ).map((s) => `${s}.`);
   const reasons = new Map<string, number>();
   for (const { reason } of unread)
     reasons.set(UNREAD[reason], (reasons.get(UNREAD[reason]) ?? 0) + 1);
@@ -508,8 +524,15 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       scopeKey,
       state,
       gaps,
+      ...(review.comparedWith.firstMap && { firstList: review.comparedWith.firstMap }),
       entries: list,
-      facts: [...counted].map(([text, n]) => `${text}: ${n}`),
+      facts: [
+        ...named5(
+          RECORD_COLUMNS,
+          (review.record ?? []).map((id) => about(id)),
+        ),
+        ...[...counted].map(([text, n]) => `${text}: ${n}`),
+      ],
       since: since ?? null,
       notChecked: {
         new: count('file') + count('field') + count('table') + unread.length,

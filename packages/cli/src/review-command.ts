@@ -19,6 +19,7 @@ import {
   withNamesOf,
   type BaseSnapshot,
   type CheckResult,
+  type DataMap,
   type ResolvedConfig,
   type ReviewNote,
   type ReviewResult,
@@ -65,6 +66,8 @@ export function reviewAgainst(
     config?: string | undefined;
     /** Patterns that were left out of `check` too, besides those in the settings. */
     leftOut?: readonly string[] | undefined;
+    /** What to compare with when the base has no map at all. */
+    insteadOfMap?: ((base: BaseSnapshot) => DataMap | undefined) | undefined;
   } = {},
 ): ReviewWithVersions {
   const loaded = loadBaseSnapshot({
@@ -78,6 +81,8 @@ export function reviewAgainst(
   const base = {
     ...loaded,
     scanRules: { ...scanRules, exclude: [...scanRules.exclude, ...(flags.leftOut ?? [])] },
+    ...(!loaded.baseMapFound &&
+      loaded.unmatched === undefined && { map: flags.insteadOfMap?.(loaded) ?? loaded.map }),
   };
   const head = loadSnapshot(
     config.root,
