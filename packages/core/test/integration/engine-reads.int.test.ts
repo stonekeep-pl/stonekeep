@@ -30,11 +30,16 @@ afterEach(() => {
 });
 
 /** A dry run and every query it sent that looks for a value in the whole of a table. */
-async function plan(): Promise<{ r: DeleteResult; reads: (table: string) => string[] }> {
-  const sent: string[] = [];
+async function plan(): Promise<{
+  r: DeleteResult;
+  sent: { text: string; values: unknown[] }[];
+  reads: (table: string) => string[];
+}> {
+  const sent: { text: string; values: unknown[] }[] = [];
   Reflect.set(pg.Client.prototype, 'query', function (this: pg.Client, ...args: unknown[]) {
-    const [first] = args;
-    sent.push(typeof first === 'string' ? first : ((first as { text?: string }).text ?? ''));
+    const [first, values = []] = args;
+    const text = typeof first === 'string' ? first : ((first as { text?: string }).text ?? '');
+    sent.push({ text, values: values as unknown[] });
     return plain.apply(this, args);
   });
   const r = await new PostgresConnector({
@@ -45,18 +50,42 @@ async function plan(): Promise<{ r: DeleteResult; reads: (table: string) => stri
     url,
     pii: { ...pii, datamap: undefined },
   }).delete('1', 'delete', { dryRun: true });
+  Reflect.set(pg.Client.prototype, 'query', plain);
   return {
     r,
+    sent,
     reads: (table) =>
-      sent.filter(
-        (t) =>
-          t.includes(`FROM "public"."${table}"`) && /LIKE ANY|lower\(btrim|regexp_replace/.test(t),
-      ),
+      sent
+        .map((x) => x.text)
+        .filter(
+          (t) =>
+            t.includes(`FROM "public"."${table}"`) &&
+            /LIKE ANY|lower\(btrim|regexp_replace/.test(t),
+        ),
   };
 }
 
 const K = `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text, telefon_domowy text);
   INSERT INTO klienci VALUES (1, 'anna@example.pl', '+48 600 700 800', '22 100 20 30'), (2, 'b@example.pl', '+48 500 100 200', '22 100 20 31');`;
+
+it('the server is told that few rows are hers, so it may read a large table with several processes', async () => {
+  await sql(
+    url,
+    `${K} CREATE TABLE wpisy (id int PRIMARY KEY, tresc text);
+     INSERT INTO wpisy SELECT g, CASE WHEN g = 7 THEN 'do anna@example.pl' ELSE 'wpis ' || g END FROM generate_series(1, 2000) g; ANALYZE wpisy;`,
+  );
+  const { r, sent } = await plan();
+  expect(r.uncovered).toContainEqual(expect.objectContaining({ table: 'wpisy', rows: 1 }));
+  const rows = sent.filter((x) => /^SELECT json_build_array[^]*"public"\."wpisy"/.test(x.text));
+  expect(rows.length).toBe(1);
+  const [{ text, values } = { text: '', values: [] }] = rows;
+  const [row] = await sql<Record<string, [{ Plan: { 'Plan Rows': number } }]>>(
+    url,
+    `EXPLAIN (FORMAT JSON) ${text}`,
+    values,
+  );
+  expect(row?.['QUERY PLAN']?.[0].Plan['Plan Rows']).toBeLessThan(100);
+});
 
 it('the table of people: once for her own row, once for what somebody else has too, once for her values', async () => {
   await sql(

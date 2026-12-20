@@ -433,9 +433,9 @@ export async function guessedColumns(
     checked,
     late,
     notSearched,
+    // Compared as a text: of a bare condition the server expects that half of the table meets it, and then it
+    // reads a large table with one process instead of several. The rows are the same.
     match: (column, params, numbers) =>
-      numbers
-        ? `(${isNumbers(column, params)} OR ${isHers(column, params)})`
-        : isHers(column, params),
+      `(${numbers ? `${isNumbers(column, params)} OR ` : ''}${isHers(column, params)})::text = 'true'`,
   };
 }

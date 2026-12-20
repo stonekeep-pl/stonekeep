@@ -115,7 +115,8 @@
   On a large database more tables may be named as not reached; give the search more time there.
 - **The search reads each table fewer times.** A short comparison goes before the long pattern, the table of people is
   read once for everything somebody else may have too. A dry run in the terminal searches once. The
-  same places and the same spellings are looked for.
+  same places and the same spellings are looked for. The rows that were found are read with several processes of the
+  server where it has them.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
