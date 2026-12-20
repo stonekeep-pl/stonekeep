@@ -153,7 +153,8 @@ Options:
 - `--strict`: also fail on stale entries and category changes.
 - `--allow-incomplete`: pass even when some schema files could not be read or parsed. By default
   `check` fails in that case, because a check that skipped part of the schema cannot say that all
-  personal data is mapped. The files are listed either way.
+  personal data is mapped. The files are listed either way. It also fails when the schemas have more than
+  25 MB together or reading takes more than two minutes: the rest is listed and not read.
 - `--lang pl|en`: language of the output (default: `language` in `stonekeep.config.json`, otherwise `pl`).
 
 ## CI/CD integration

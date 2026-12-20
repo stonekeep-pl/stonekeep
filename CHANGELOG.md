@@ -311,6 +311,10 @@
 - **Expressions of a project cannot hang a scan.** `^(a+)+$` in `extraRules`, a `rulesFile`, `exclude` or `sources` is
   matched in steps that are counted, not by trying every way. Back references (`\1`) are refused, and an expression
   has at most 2000 characters. Of several matches at one place the longest counts, also for `.*?`.
+- **All schemas of a project together have a limit:** 25 MB and two minutes for reading. What was not read is named
+  and the scan is incomplete: `check` ends with 1, unless `--allow-incomplete`. Judging the names has two minutes
+  too and ends with 2. JSON and YAML that can be no schema do not count. Files with many thousand tables are
+  read many times faster.
 
 ### One request through the shop, the newsletter, the invoices and the payments
 

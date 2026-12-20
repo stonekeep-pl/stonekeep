@@ -9,6 +9,7 @@ import {
   type Node,
   type YAMLMap,
 } from 'yaml';
+import { TimeUp, tick } from '../time-limit.js';
 import { withComment, type NotChecked, type SchemaField, type SourceKind } from '../types.js';
 import type { SourceFile } from './sql.js';
 
@@ -225,6 +226,7 @@ function walkSchema(w: Walker, node: YAMLMap, entity: string, prefix: string, de
     });
     return;
   }
+  tick();
   const place = `${entity}.${prefix}`;
   const walked = w.walked.get(place) ?? new Set();
   if (walked.has(node)) return;
@@ -495,6 +497,10 @@ function parseOne(w: Walker): void {
   walkNamedSchemas(w, getMap(w, root, '$defs'));
 }
 
+/** Without one of these words `parseOne` finds nothing in a document, whatever else is in it. */
+const SCHEMA_WORDS = /openapi|swagger|asyncapi|\$schema|properties|[iI]tems|\\[ux]/;
+export const mayBeSchema = (text: string): boolean => SCHEMA_WORDS.test(text);
+
 /**
  * Detect and parse JSON Schema and OpenAPI/Swagger documents (JSON or YAML, one or several
  * documents per file). Files that are neither (e.g. package.json, CI configs) yield no fields.
@@ -536,7 +542,8 @@ export function parseSchemaDocument(
         others: new Map(),
         used: new Set(),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof TimeUp) throw error;
       // e.g. an alias that points nowhere
       broken = true;
     }

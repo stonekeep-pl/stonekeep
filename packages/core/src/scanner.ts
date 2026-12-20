@@ -13,7 +13,7 @@ import {
   type ClassifyInput,
 } from './classifier.js';
 import { CONFIG_FILENAME, MIGRATION_BACKUP_FILENAME, type ResolvedConfig } from './config.js';
-import { errorMessage } from './errors.js';
+import { StonekeepError, errorMessage } from './errors.js';
 import { globToRegExp, leadsToSchema, listFiles } from './files.js';
 import {
   fieldFinder,
@@ -37,8 +37,9 @@ import {
 import { insideProject } from './project-path.js';
 import { ROPA_FILENAME } from './ropa.js';
 import { compareStrings } from './text.js';
+import { TimeUp, tick, withinTime } from './time-limit.js';
 import { parsePrisma } from './parsers/prisma.js';
-import { parseSchemaDocument } from './parsers/schema.js';
+import { mayBeSchema, parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
 import { classHeads, looksLikeTypeOrm, parseTypeOrm } from './parsers/typeorm.js';
 import { mayBeUnsupported, unsupportedForm } from './parsers/unsupported.js';
@@ -56,6 +57,24 @@ import type {
 
 /** Skip very large files (generated dumps, bundles). */
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Schemas of one project together. The largest real ones have a few megabytes; more comes from dumps of
+ * data, or from somebody who wants the check to run until the machine gives up.
+ */
+export const MAX_PROJECT_BYTES = 25 * 1024 * 1024;
+/** For reading the schemas, and once more for judging the names. An ordinary project needs a second. */
+export const MAX_SCAN_MS = 120_000;
+/** Databases allow 128 characters at most. A longer one is data, or made to be slow. */
+const MAX_NAME = 500;
+/** So many skipped files are named one by one. */
+const MAX_NAMED = 100;
+
+/** Smaller limits, for tests. */
+export interface ScanLimits {
+  bytes?: number;
+  ms?: number;
+}
 
 const nothingRead = (files: number): string =>
   `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
@@ -147,7 +166,10 @@ function toPosix(p: string): string {
 }
 
 /** Extract schema fields from every supported file under the config root. */
-export function collectSchemaFields(config: ResolvedConfig): {
+export function collectSchemaFields(
+  config: ResolvedConfig,
+  { bytes = MAX_PROJECT_BYTES, ms = MAX_SCAN_MS }: ScanLimits = {},
+): {
   fields: SchemaField[];
   filesScanned: number;
   warnings: string[];
@@ -215,6 +237,12 @@ export function collectSchemaFields(config: ResolvedConfig): {
     return true;
   };
 
+  const started = Date.now();
+  /** What is left for one step of the work. */
+  const left = (): number => Math.max(0, ms - (Date.now() - started));
+  let taken = 0;
+  const tooMuch: string[] = [];
+  const tooLate: string[] = [];
   let filesScanned = 0;
   const files = listFiles(
     config.root,
@@ -249,6 +277,10 @@ export function collectSchemaFields(config: ResolvedConfig): {
       if (mayBeUnsupported(rel)) noteUnsupported(rel, peek(rel));
       continue;
     }
+    if (left() === 0) {
+      tooLate.push(rel);
+      continue;
+    }
     const content = read(rel, bucket === sql || bucket === prisma);
     if (content === undefined) continue;
     if (bucket === typeorm && !looksLikeTypeOrm(content)) {
@@ -257,8 +289,26 @@ export function collectSchemaFields(config: ResolvedConfig): {
       continue;
     }
     if (bucket === schemaDocs && noteUnsupported(rel, content)) continue;
+    if (taken + content.length > bytes) {
+      // JSON and YAML that cannot be a schema is data, and how much there is of it does not matter
+      if (bucket !== schemaDocs || mayBeSchema(content)) tooMuch.push(rel);
+      continue;
+    }
+    if (bucket !== schemaDocs || mayBeSchema(content)) taken += content.length;
     bucket.push({ path: rel, content });
     filesScanned++;
+  }
+
+  for (const [names, why] of [
+    [
+      tooMuch,
+      `the schemas of this project have more than ${Math.round(bytes / 1024 / 1024)} MB together. List data and dumps under "exclude", or scan the parts of the project one by one`,
+    ],
+    [tooLate, 'the time for reading was up. Scan the parts of the project one by one'],
+  ] as const) {
+    for (const name of names.slice(0, MAX_NAMED)) incomplete.push(`Skipped ${name}: ${why}`);
+    if (names.length > MAX_NAMED)
+      incomplete.push(`Skipped ${names.length - MAX_NAMED} more files: ${why}`);
   }
 
   const fields: SchemaField[] = [];
@@ -269,8 +319,23 @@ export function collectSchemaFields(config: ResolvedConfig): {
   const safely = (label: string, fn: () => SchemaField[]): void => {
     try {
       // a loop, not a spread: a spread of a very large array overflows the call stack
-      for (const field of fn()) fields.push(field);
+      for (const field of withinTime(left(), fn)) {
+        const long = [
+          field.entity,
+          field.field.split('.').pop() ?? '',
+          field.columnName ?? '',
+        ].find((name) => name.length > MAX_NAME);
+        if (long === undefined) fields.push(field);
+        else
+          incomplete.push(
+            `A name of ${long.length} characters in ${field.location.file} near line ${field.location.line} was not judged: the longest that is read has ${MAX_NAME}`,
+          );
+      }
     } catch (error) {
+      if (error instanceof TimeUp) {
+        incomplete.push(`${label}: the time for reading was up, so they were not read to the end`);
+        return;
+      }
       incomplete.push(`Failed to parse ${label}: ${errorMessage(error)}`);
     }
   };
@@ -316,6 +381,7 @@ function tablesAboutPeople(
   const found = new Map<string, true | 'linked'>();
   const isKey = keysTo(fields.map((f) => f.entity));
   for (const f of fields) {
+    tick();
     const table = tableKey(f);
     if (found.get(table) === true) continue;
     const c = isKey(f)
@@ -633,6 +699,7 @@ export function judgeFields(
     (a, b) => compareStrings(a.location.file, b.location.file) || a.location.line - b.location.line,
   );
   for (const f of ordered) {
+    tick();
     const id = idOf.get(f) ?? fieldId(f.entity, f.field);
     if (byId.has(id)) continue;
     const override = overrideOf.get(id);
@@ -746,11 +813,18 @@ export function judgeFields(
 }
 
 /** Scan the configured root for personal data fields. Read-only; writes nothing. */
-export function scan(config: ResolvedConfig): ScanResult {
-  const collected = collectSchemaFields(config);
+export function scan(config: ResolvedConfig, limits: ScanLimits = {}): ScanResult {
+  const collected = collectSchemaFields(config, limits);
   // before equal ids are merged: a marker on one definition says nothing about the other
   const { found, toCheck, reasons, ambiguous, identities, notAssessed, passedOver, settled } =
-    judgeFields(applyInlineIgnores(collected.fields, config), config, undefined, collected.fields);
+    judgedInTime(limits.ms ?? MAX_SCAN_MS, collected.fields.length, () =>
+      judgeFields(
+        applyInlineIgnores(collected.fields, config),
+        config,
+        undefined,
+        collected.fields,
+      ),
+    );
   return {
     fields: found,
     reasons,
@@ -771,6 +845,19 @@ export function scan(config: ResolvedConfig): ScanResult {
     ambiguous,
     identities,
   };
+}
+
+/** Half of a judgement would look like a whole one, so this ends without a result. */
+function judgedInTime<T>(ms: number, count: number, judge: () => T): T {
+  try {
+    return withinTime(ms, judge);
+  } catch (error) {
+    if (!(error instanceof TimeUp)) throw error;
+    throw new StonekeepError(
+      'IO',
+      `Ocena nazw (${count}) trwała dłużej niż ${Math.round(ms / 1000)} s, więc została przerwana i nie ma wyniku. Skanuj części projektu osobno albo dopisz zrzuty danych do „exclude”.`,
+    );
+  }
 }
 
 const INLINE_IGNORE = /stonekeep-ignore/;
