@@ -54,6 +54,8 @@ export const PATH_LIMITS = [
   'unknown_fields',
   'origin_guessed',
   'dynamic_target',
+  /** It was kept in several objects on its way, so it may be another value by now. */
+  'many_objects',
 ] as const;
 export type PathLimit = (typeof PATH_LIMITS)[number];
 

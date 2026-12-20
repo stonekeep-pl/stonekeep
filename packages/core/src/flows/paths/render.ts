@@ -89,6 +89,8 @@ const LIMIT_TEXT: Readonly<Record<PathLimit, string>> = {
   unknown_fields: 'z kodu nie wynika, jakie pola są w środku',
   origin_guessed:
     'nikt w projekcie nie wywołuje tej funkcji, więc pochodzenie danych wynika z nazwy',
+  many_objects:
+    'po drodze wartość przechodzi przez kilka obiektów, więc na końcu może to być już inna wartość',
   dynamic_target: 'adres odbiorcy powstaje w trakcie działania albo nie ma nazwy w kodzie',
 };
 
@@ -112,6 +114,7 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   php_unsupported: 'konstrukcja PHP, której Stonekeep nie rozkłada',
   test_file: 'plik testów, pominięty',
   library_file: 'zminimalizowana biblioteka, pominięta',
+  many_objects: 'dane w obiektach zagnieżdżonych w kolejnych obiektach; dalej ich nie śledzono',
   not_settled:
     'zabrakło czasu, by ponownie prześledzić wartości z pól klas i zmiennych modułów; części ścieżek może brakować',
   excluded_folder: 'katalog z bibliotekami lub wynikiem budowania, pominięty',

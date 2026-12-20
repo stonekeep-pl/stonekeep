@@ -72,6 +72,10 @@ export interface Taint {
   review?: boolean | undefined;
   /** See {@link SrcObj.given}. */
   given?: string | undefined;
+  /** How many objects of the project it was kept in on its way: their fields are shared by a class. */
+  objects?: number | undefined;
+  /** Kept by {@link taintKey}. */
+  key?: string | undefined;
 }
 
 /** A record (or a list of them) from a source: reading a property of it gives a field. */
@@ -92,6 +96,8 @@ export interface SrcObj {
   vague?: boolean | undefined;
   /** Function whose parameter it stands for. It counts only while nobody calls that function. */
   given?: string | undefined;
+  /** See {@link Taint.objects}. */
+  objects?: number | undefined;
   /** It came in by `...x`: the place, for an edit. */
   spread?: Pos | undefined;
   pos: Pos;
@@ -174,10 +180,15 @@ function kept<K extends object>(make: (x: K) => string): (x: K) => string {
   };
 }
 
-export const taintKey = kept(
-  (t: Taint): string =>
-    `${t.field.entity}\u0000${t.field.field}\u0000${t.tf.map((x) => x.kind).join(',')}\u0000${t.review === true ? 1 : 0}\u0000${t.given ?? ''}`,
-);
+/** Copies that only got more steps keep their key; whoever changes what it is made of uses `retaint`. */
+export const taintKey = (t: Taint): string =>
+  (t.key ??= `${t.field.entity}\u0000${t.field.field}\u0000${t.tf.map((x) => x.kind).join(',')}\u0000${t.review === true ? 1 : 0}\u0000${t.given ?? ''}`);
+
+export const retaint = (t: Taint, change: Partial<Omit<Taint, 'key'>>): Taint => ({
+  ...t,
+  ...change,
+  key: undefined,
+});
 
 function unionBy<T>(
   a: T[] | undefined,
@@ -277,49 +288,100 @@ export function mapTaints(v: Val, f: (t: Taint) => Taint): Val {
   return { ...v, t: v.t.map(f) };
 }
 
-/** Everything a value carries as one scalar: what `JSON.stringify` or a string join produces. */
-export function flatten(
-  v: Val,
-  expand: (s: SrcObj, at: Pos | undefined) => Taint[],
-  at?: Pos,
-  fieldsOf?: (cls: string) => Iterable<Val>,
-): Val {
-  const t: Taint[] = [];
-  collect(v, [], 0, new Set(), (taint) => t.push(taint), expand, at, fieldsOf);
-  const merged = unionBy([], t, taintKey, MAX_TAINTS);
-  return compact({ t: merged, names: v.names });
+/** How {@link collect} looks into a value. */
+export interface Inside {
+  /** `within`: the keys the field sits under, from outside in; `[]` for an element of a list. */
+  emit(t: Taint, within: readonly string[]): void;
+  /** The taints of the personal fields of a source record that is passed whole. */
+  expand(s: SrcObj, at: Pos | undefined): Taint[];
+  at?: Pos | undefined;
+  /** Fields of an object of a class of the project. */
+  fieldsOf(cls: string): Iterable<Val>;
+  /** An object was not opened, because it sits too deep in others. */
+  onClosed?(cls: string): void;
 }
 
-/**
- * Every taint inside a value, with the steps of the containers it sits in. `expand` turns a source
- * record that is passed whole into the taints of its personal fields.
- */
-export function collect(
-  v: Val,
-  outer: Step[],
-  depth: number,
-  seen: Set<Val>,
-  /** `within`: the keys the field sits under, from outside in; `[]` for an element of a list. */
-  emit: (t: Taint, within: readonly string[]) => void,
-  expand: (s: SrcObj, at: Pos | undefined) => Taint[],
-  at?: Pos,
-  /** Fields of an object of a class of the project. */
-  fieldsOf?: (cls: string) => Iterable<Val>,
-  within: readonly string[] = [],
-): void {
-  if (seen.has(v) || depth > 8) return;
-  seen.add(v);
-  const steps = v.steps?.length ? [...v.steps, ...outer] : outer;
-  const whole = (t: Taint): Taint => (steps.length ? { ...t, steps: [...t.steps, ...steps] } : t);
-  const enter = (x: Val, key: string): void =>
-    collect(x, steps, depth + 1, seen, emit, expand, at, fieldsOf, [...within, key]);
-  for (const t of v.t ?? []) emit(whole(t), within);
-  for (const [k, p] of v.props ?? []) enter(p, k);
-  if (v.elem) enter(v.elem, '[]');
-  if (fieldsOf) for (const c of v.inst ?? []) for (const f of fieldsOf(c)) enter(f, '[]');
-  for (const s of v.src ?? [])
-    for (const t of expand(s, at))
-      emit(whole(t), [...within, ...(s.list === true ? ['[]'] : []), t.field.field]);
+/** An object that is passed whole, and the objects in its fields. What these hold is not opened. */
+const MAX_OPENED = 2;
+/** Steps kept of a long way: its beginning and its end. */
+const MAX_WAY = 40;
+
+/** Everything a value carries as one scalar: what `JSON.stringify` or a string join produces. */
+export function flatten(v: Val, into: Omit<Inside, 'emit'>): Val {
+  const t = new Map<string, Taint>();
+  collect(v, {
+    ...into,
+    emit: (taint) => {
+      const key = taintKey(taint);
+      if (t.size < MAX_TAINTS && !t.has(key)) t.set(key, taint);
+    },
+  });
+  return compact({ t: [...t.values()], names: v.names });
+}
+
+/** Every taint inside a value, with the steps of the containers it sits in. */
+export function collect(v: Val, into: Inside): void {
+  const seen = new Set<Val>();
+  const open = (
+    x: Val,
+    outer: Step[],
+    depth: number,
+    opened: number,
+    within: readonly string[],
+  ): void => {
+    if (seen.has(x) || depth > 8) return;
+    seen.add(x);
+    const steps = x.steps?.length ? [...x.steps, ...outer] : outer;
+    const whole = (t: Taint): Taint => {
+      if (steps.length === 0 && opened < 2) return t;
+      const way = [...t.steps, ...steps];
+      if (way.length > MAX_WAY) way.splice(MAX_WAY / 2, way.length - MAX_WAY);
+      // an object inside an object: one more on the way
+      return opened < 2
+        ? { ...t, steps: way }
+        : { ...t, steps: way, objects: (t.objects ?? 0) + opened - 1 };
+    };
+    for (const t of x.t ?? []) into.emit(whole(t), within);
+    for (const [k, p] of x.props ?? []) open(p, steps, depth + 1, opened, [...within, k]);
+    if (x.elem) open(x.elem, steps, depth + 1, opened, [...within, '[]']);
+    for (const c of x.inst ?? [])
+      if (opened < MAX_OPENED)
+        for (const f of into.fieldsOf(c)) open(f, steps, depth + 1, opened + 1, [...within, '[]']);
+      else into.onClosed?.(c);
+    for (const s of x.src ?? [])
+      for (const t of into.expand(s, into.at))
+        into.emit(whole(t), [...within, ...(s.list === true ? ['[]'] : []), t.field.field]);
+  };
+  open(v, [], 0, 0, []);
+}
+
+/** The same value after it was kept in a field of an object. */
+export function keptInObject(v: Val, depth = 0): Val {
+  if (depth > 6 || (!v.t && !v.src && !v.props && !v.elem)) return v;
+  return compact({
+    ...v,
+    t: v.t?.map((t) => ({ ...t, objects: (t.objects ?? 0) + 1 })),
+    src: v.src?.map((s) => ({ ...s, objects: (s.objects ?? 0) + 1 })),
+    props: v.props && new Map([...v.props].map(([k, x]) => [k, keptInObject(x, depth + 1)])),
+    elem: v.elem && keptInObject(v.elem, depth + 1),
+  });
+}
+
+/** The value without what has gone through more than `max` objects, and whether something is gone. */
+export function withoutFar(v: Val, max: number, depth = 0): { v: Val; isCut: boolean } {
+  if (depth > 6 || (!v.t && !v.src && !v.props && !v.elem)) return { v, isCut: false };
+  const near = (x: { objects?: number | undefined }): boolean => (x.objects ?? 0) <= max;
+  const t = v.t?.filter(near);
+  const src = v.src?.filter(near);
+  let isCut = t?.length !== v.t?.length || src?.length !== v.src?.length;
+  const inner = (x: Val): Val => {
+    const y = withoutFar(x, max, depth + 1);
+    isCut ||= y.isCut;
+    return y.v;
+  };
+  const props = v.props && new Map([...v.props].map(([k, x]) => [k, inner(x)]));
+  const elem = v.elem && inner(v.elem);
+  return { v: isCut ? compact({ ...v, t, src, props, elem }) : v, isCut };
 }
 
 export function hasData(v: Val, depth = 0): boolean {

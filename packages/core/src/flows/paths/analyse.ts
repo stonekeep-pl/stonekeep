@@ -653,6 +653,11 @@ function toFindings(
     raws.filter((r) => r.taint.review !== true).map((r) => `${at(r)}|${r.taint.field.category}`),
   );
   const certainSinks = new Set(raws.filter((r) => r.taint.review !== true).map(at));
+  const certainFields = new Set(
+    raws
+      .filter((r) => r.taint.review !== true)
+      .map((r) => `${at(r)}|${r.taint.field.entity}|${r.taint.field.field}`),
+  );
   const sites = new Map<string, FindingSites>();
   const groups = new Map<string, { id: string; raws: RawFinding[] }>();
   const everyPlace = new Map<string, RawFinding[]>();
@@ -673,7 +678,10 @@ function toFindings(
     if (places) places.push(r);
     else everyPlace.set(id, [r]);
     if (review === true) {
-      if (certain.has(`${at(r)}|${field.category}`)) continue;
+      // a guess adds nothing where this kind of data arrives anyway; a field that was really read does
+      const isGuess = r.taint.limits.includes('origin_guessed');
+      if (isGuess && certain.has(`${at(r)}|${field.category}`)) continue;
+      if (certainFields.has(`${at(r)}|${field.entity}|${field.field}`)) continue;
       if (field.field === '*' && certainSinks.has(at(r))) continue;
     }
     const kinds = [...new Set(tf.map((x) => x.kind))].sort();

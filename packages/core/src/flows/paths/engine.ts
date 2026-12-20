@@ -33,7 +33,10 @@ import {
   mergeAll,
   nameKey,
   signature,
+  keptInObject,
+  retaint,
   taintKey,
+  withoutFar,
   withStep,
   withSteps,
   type FieldBasis,
@@ -142,6 +145,8 @@ const MAX_READS = 400;
 const ALL = '*';
 /** Different arguments a function is followed with in one pass. */
 const MAX_CONTEXTS = 48;
+/** Objects a value is followed through. From the second one on, the path is a question. */
+const MAX_OBJECTS = 3;
 const CLEAN_PROPS = new Set(['length', 'size', 'constructor', 'prototype']);
 const REQUEST_PARTS = new Set([
   'body',
@@ -563,7 +568,7 @@ export class Engine {
     field: string,
     origin: string,
     pos: Pos,
-    s?: Pick<SrcObj, 'review' | 'given' | 'vague'>,
+    s?: Pick<SrcObj, 'review' | 'given' | 'vague' | 'objects'>,
   ): Taint {
     const ref: FieldRef = {
       entity,
@@ -576,12 +581,13 @@ export class Engine {
     };
     const steps: Step[] = [{ kind: 'read', pos, name: field }];
     const given = s?.given;
+    const objects = s?.objects;
     // nobody in the project calls the function, but a name like `phone` still says what it is
     if (s?.review === true && j.strong === true && s.vague !== true)
-      return { field: ref, steps, tf: [], limits: ['origin_guessed'], given };
+      return { field: ref, steps, tf: [], limits: ['origin_guessed'], given, objects };
     return s?.review === true
-      ? { field: ref, steps, tf: [], limits: ['origin_guessed'], review: true, given }
-      : { field: ref, steps, tf: [], limits: [], given };
+      ? { field: ref, steps, tf: [], limits: ['origin_guessed'], review: true, given, objects }
+      : { field: ref, steps, tf: [], limits: [], given, objects };
   }
 
   private personal(entity: string | undefined, field: string): FieldJudgement | undefined {
@@ -614,6 +620,7 @@ export class Engine {
             review: s.review,
             vague: s.vague,
             given: s.given,
+            objects: s.objects,
           }
         : s.kind === 'formdata' && person
           ? { ...s, pos, removed: undefined, only: undefined, fields: undefined }
@@ -626,6 +633,7 @@ export class Engine {
               review: s.review,
               vague: s.vague,
               given: s.given,
+              objects: s.objects,
             };
     // `visit.patient` is the record behind the relation, whatever its name suggests
     if (!judged || (related !== undefined && judged.basis === 'name_rule')) return { src: [part] };
@@ -672,6 +680,7 @@ export class Engine {
           limits: ['whole_object', 'unknown_fields'],
           review: true,
           given: s.given,
+          objects: s.objects,
         },
       ];
     const names = this.namesOf(s);
@@ -737,7 +746,11 @@ export class Engine {
       if (field.basis !== 'name_rule' || CARRIER_PROPS.has(name)) return [x];
       if (named(field.field)?.strong === true) return [x];
       return inner
-        ? [{ ...x, field: { ...field, field: name, category: inner.category, rule: inner.rule } }]
+        ? [
+            retaint(x, {
+              field: { ...field, field: name, category: inner.category, rule: inner.rule },
+            }),
+          ]
         : [];
     });
     return { t };
@@ -950,7 +963,11 @@ export class Engine {
     const holder = this.eval(target.obj, frame);
     const key = target.name ?? (target.key ? this.eval(target.key, frame).str : undefined);
     if (key !== undefined && (holder.inst?.length || holder.cls?.length)) {
-      const value = withStep(v, step('field', target.pos, frame, key));
+      // a class has one set of fields here, whatever number of objects there are: each stop in one makes
+      // it less sure that the value that comes out is the one that went in
+      const kept = withoutFar(keptInObject(v), MAX_OBJECTS);
+      if (kept.isCut) this.gap('many_objects', target.pos);
+      const value = withStep(kept.v, step('field', target.pos, frame, key));
       for (const c of holder.inst ?? []) {
         const setter = this.accessor(c, 'setters', key);
         if (setter !== undefined)
@@ -1270,7 +1287,7 @@ export class Engine {
     const whole = t.map((x) => {
       const how = masked.get(fieldKey(x));
       return how && !x.tf.includes(how) && !x.tf.some((y) => y.kind === 'mask')
-        ? { ...x, tf: [...x.tf, how] }
+        ? retaint(x, { tf: [...x.tf, how] })
         : x;
     });
     return compact({ t: merge({}, { t: whole }).t, names });
@@ -1297,7 +1314,7 @@ export class Engine {
     // `seller[field]`: one of the known fields, nobody knows which
     if ([...(obj.props?.keys() ?? [])].some((k) => !/^\d+$/.test(k)) && hasData(obj)) {
       this.gap('dynamic_property', e.pos);
-      return mapTaints(this.element(obj), (t) => ({ ...t, review: true }));
+      return mapTaints(this.element(obj), (t) => retaint(t, { review: true }));
     }
     return withStep(this.element(obj), step('element', e.pos, frame));
   }
@@ -1333,18 +1350,30 @@ export class Engine {
     return named(known, name);
   }
 
+  /** An object deep inside another one was not opened. What it holds is not followed, so it is named. */
+  private closed(cls: string, pos: Pos): void {
+    if (this.gaps.has(`many_objects|${pos.file}|${pos.start}`)) return;
+    if (this.holdsData({ inst: [cls] })) this.gap('many_objects', pos);
+  }
+
   /** The value as one text: everything it holds, records with all their personal fields. */
   scalar(v: Val, at: Pos): Val {
-    const flat = flatten(v, this.expand, at, this.fieldsOf);
+    const flat = flatten(v, {
+      expand: this.expand,
+      at,
+      fieldsOf: this.fieldsOf,
+      onClosed: (c) => this.closed(c, at),
+    });
     return flat.names ? compact({ t: flat.t }) : flat;
   }
 
   transform(v: Val, kind: TransformKind, via: string, pos: Pos): Val {
-    return mapTaints(this.scalar(v, pos), (t) => ({
-      ...t,
-      steps: [...t.steps, { kind: 'transform', pos, name: via }],
-      tf: t.tf.some((x) => x.kind === kind) ? t.tf : [...t.tf, { kind, via, pos }],
-    }));
+    return mapTaints(this.scalar(v, pos), (t) =>
+      retaint(t, {
+        steps: [...t.steps, { kind: 'transform', pos, name: via }],
+        tf: t.tf.some((x) => x.kind === kind) ? t.tf : [...t.tf, { kind, via, pos }],
+      }),
+    );
   }
 
   private opaque(v: Val, pos: Pos, frame: Frame, name?: string): Val {
@@ -1423,7 +1452,8 @@ export class Engine {
   ): void {
     for (const { v, pos: arg } of payload) {
       const done = new Set<string>();
-      const emit = (found: Taint, within: readonly string[]): void => {
+      const emit = (taint: Taint, within: readonly string[]): void => {
+        const found = asQuestion(taint);
         const { field, tf, review } = found;
         const key = [field.entity, field.field, tf.map((x) => x.kind).join(), review === true];
         if (done.has(key.join('|'))) return;
@@ -1446,7 +1476,13 @@ export class Engine {
           if (!old || old.taint.steps.length > found.steps.length) this.findings.set(id, raw);
         }
       };
-      collect(v, [], 0, new Set(), emit, this.expand, arg, this.fieldsOf);
+      collect(v, {
+        emit,
+        expand: this.expand,
+        at: arg,
+        fieldsOf: this.fieldsOf,
+        onClosed: (c) => this.closed(c, pos),
+      });
     }
   }
 
@@ -1802,14 +1838,15 @@ export class Engine {
             : undefined;
       if (kind !== undefined) return this.transform(data, kind, name, pos);
     }
-    if (!this.scalar(data, pos).t?.length) return EMPTY;
+    const flat = this.scalar(data, pos);
+    if (!flat.t?.length) return EMPTY;
     this.gap('unknown_call', pos);
-    this.escape(data, pos);
+    this.escape(flat, pos);
     if (name !== undefined && ACTION_NAME.test(name)) return EMPTY;
     // what comes out of a whole record is a question, unless the function only writes it out
     if (data.src?.length && !(name !== undefined && SERIALISE_NAME.test(name)))
       return { src: data.src.map((s) => ({ ...s, review: true, vague: true })) };
-    return this.opaque(data, pos, frame, name);
+    return this.opaque(flat, pos, frame, name);
   }
 
   addHandleNames(handle: string, names: readonly TargetName[]): void {
@@ -1840,7 +1877,7 @@ function markGiven(v: Val, fn: string): Val {
     props,
     elem: v.elem && markGiven(v.elem, fn),
     src: v.src?.map((s) => ({ ...s, given: fn })),
-    t: v.t?.map((t) => ({ ...t, given: fn })),
+    t: v.t?.map((t) => retaint(t, { given: fn })),
   });
 }
 
@@ -1855,6 +1892,18 @@ function holdsClosure(v: Val, depth = 0): boolean {
   if (depth > 3) return false;
   for (const p of v.props?.values() ?? []) if (holdsClosure(p, depth + 1)) return true;
   return v.elem !== undefined && holdsClosure(v.elem, depth + 1);
+}
+
+/**
+ * Followed through a function nobody knows, or through more than one object: it may be this value and
+ * it may be another one. That is a question for a person and no finding.
+ */
+function asQuestion(t: Taint): Taint {
+  const isFar = (t.objects ?? 0) > 1;
+  if (!isFar && !t.limits.includes('opaque_call')) return t;
+  const limits =
+    isFar && !t.limits.includes('many_objects') ? [...t.limits, 'many_objects'] : t.limits;
+  return retaint(t, { limits, review: true });
 }
 
 interface Input {
