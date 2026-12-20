@@ -8,8 +8,9 @@
  */
 import { isComponentFile } from '../../changes/component.js';
 import { holdsCode } from '../analyse.js';
-import { addresses } from './address.js';
+import { foreignForms, addresses } from './address.js';
 import { DECLARATIONS } from './files.js';
+import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
 import type ts from 'typescript';
 import { FlowBudgetError } from '../internal.js';
@@ -36,6 +37,10 @@ export interface SourceText {
 }
 
 export interface TsFrontOptions {
+  /** See `withTemplate` of `analyse.ts`. */
+  sentBy?: ReadonlyMap<string, ReadonlyMap<number, string>> | undefined;
+  /** Components whose text holds more than their script: the script alone. */
+  scriptOf?: ReadonlyMap<string, string> | undefined;
   ts: TypeScript;
   files: readonly SourceText[];
   /** All paths of the project, for resolving imports. */
@@ -90,6 +95,14 @@ export const IDENTIFIER_LIKE = /^[\p{L}_$][\p{L}\p{N}_$.:-]{0,79}$/u;
 const URL_HOST = /^https?:\/\/([a-z0-9.-]+)(?=$|[/:?#])/i;
 const MASK_TEXT =
   /^(?=.*[*•xX#])[*•xX#.\s-]+$|\*{2,}|•{2,}|^\[?(?:redacted|masked|hidden|ukryt[eoy])\]?$/i;
+
+/** The browser opens it by itself: see `ADDRESS_PROPS`. */
+const toAddress = (e: Expr, pos: Pos): Expr => ({
+  k: 'call',
+  pos,
+  callee: { k: 'global', pos, name: OPENED },
+  args: [{ e, pos }],
+});
 
 export function literalFacts(text: string): { str?: string; host?: string; mask?: boolean } {
   const host = URL_HOST.exec(text)?.[1]?.toLowerCase();
@@ -149,6 +162,21 @@ export function lowerTypeScript(options: TsFrontOptions): {
     sources.delete(worst);
     tooDeep.push(worst);
     checked = unlessTooDeep(() => check(ts, sources));
+  }
+  // one odd expression in a template may not take the script with it
+  const odd = [...checked.faulty].filter((x) => options.scriptOf?.has(x));
+  if (odd.length > 0) {
+    for (const x of odd)
+      sources.set(
+        x,
+        ts.createSourceFile(
+          compiled(x),
+          options.scriptOf?.get(x) ?? '',
+          ts.ScriptTarget.Latest,
+          true,
+        ),
+      );
+    checked = unlessTooDeep(() => check(ts, sources)) ?? checked;
   }
   const { checker, faulty } = checked;
   syntaxErrors.push(...faulty);
@@ -1010,6 +1038,7 @@ class FileLowering {
         param.typeName === 'Date'
       )
         param.isPlain = true;
+      if (p.type && this.isScalar(p.type)) param.isScalar = true;
       const decorator = decoratorName(ts, p);
       if (decorator === 'Body' || decorator === 'Query' || decorator === 'Param') {
         param.hint = { k: 'request_body' };
@@ -1436,11 +1465,23 @@ class FileLowering {
   }
 
   private expr(node: ts.Expression, name?: string, exportName?: string): Expr {
+    const form = this.options.sentBy?.get(this.file)?.get(node.getStart(this.source));
+    if (form !== undefined && this.ts.isParenthesizedExpression(node)) {
+      const pos = this.pos(node.expression);
+      const e = this.expr(node.expression);
+      return { k: 'tmpl', pos, parts: [e], partPos: [pos], concat: true, into: [form] };
+    }
     const { ts } = this;
     this.options.tick();
     const pos = this.pos(node);
     if (ts.isIdentifier(node)) return this.identifier(node);
-    if (ts.isStringLiteralLike(node)) return { k: 'lit', pos, ...literalFacts(node.text) };
+    if (ts.isStringLiteralLike(node))
+      return {
+        k: 'lit',
+        pos,
+        ...literalFacts(node.text),
+        ...(/^\.{0,2}\//.test(node.text) && { start: node.text.slice(0, 4) }),
+      };
     if (ts.isNumericLiteral(node)) {
       const n = Number(node.text);
       return Number.isInteger(n) && Math.abs(n) <= 5000
@@ -1494,6 +1535,7 @@ class FileLowering {
             (x) => literalFacts(x.text).mask === true,
           ) || undefined,
         host: complete ? host : undefined,
+        start: node.head.text.slice(0, 4),
         into: addresses(
           node.templateSpans.map((_, i) =>
             i === 0 ? node.head.text : (node.templateSpans[i - 1]?.literal.text ?? ''),
@@ -1574,12 +1616,45 @@ class FileLowering {
     return { k: 'lit', pos };
   }
 
+  /** `string`, `'a' | 'b'`, `keyof X`. */
+  private isScalar(type: ts.TypeNode): boolean {
+    const { ts } = this;
+    if (ts.isUnionTypeNode(type)) return type.types.every((x) => this.isScalar(x));
+    if (ts.isTypeOperatorNode(type)) return type.operator === ts.SyntaxKind.KeyOfKeyword;
+    return (
+      type.kind === ts.SyntaxKind.StringKeyword ||
+      type.kind === ts.SyntaxKind.UndefinedKeyword ||
+      ts.isLiteralTypeNode(type) ||
+      ts.isTemplateLiteralTypeNode(type)
+    );
+  }
+
   private jsx(node: ts.Node): Expr[] {
     const { ts } = this;
     const out: Expr[] = [];
+    const all = foreignForms(node.getText(this.source));
+    const start = node.getStart(this.source);
     const visit = (n: ts.Node): void => {
       if (ts.isJsxExpression(n)) {
-        if (n.expression) out.push(this.expr(n.expression));
+        if (n.expression) {
+          const pos = this.pos(n.expression);
+          const name = ts.isJsxAttribute(n.parent) ? n.parent.name.getText(this.source) : '';
+          const e = this.expr(n.expression);
+          const form = /^(?:value|defaultValue)$/.test(name)
+            ? all.find((x) => n.pos > start + x.from && n.pos < start + x.to)
+            : undefined;
+          if (form)
+            out.push({
+              k: 'tmpl',
+              pos,
+              parts: [e],
+              partPos: [pos],
+              concat: true,
+              into: [form.host],
+            });
+          else if (ADDRESS_PROPS.has(name)) out.push(toAddress(e, pos));
+          else out.push(e);
+        }
       } else if (ts.isJsxSpreadAttribute(n)) out.push(this.expr(n.expression));
       else ts.forEachChild(n, visit);
     };
@@ -1667,11 +1742,16 @@ class FileLowering {
           partPos: parts.map((x) => this.pos(x)),
           concat: true,
           host,
+          start: first.k === 'lit' ? first.start : undefined,
           into: addresses(
             parts.map((_, i) => {
               const before = parts[i - 1];
               return before && ts.isStringLiteralLike(before) ? before.text : '';
             }),
+            (i) => {
+              const x = parts[i];
+              return x !== undefined && ts.isStringLiteralLike(x);
+            },
           ),
         };
       }

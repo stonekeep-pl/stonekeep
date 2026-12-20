@@ -22,9 +22,17 @@ import {
 } from './apis.js';
 import { callGlobal, callLib, callPhp, construct } from './calls.js';
 import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
+import { createHash } from 'node:crypto';
+import { isOwnHost } from './address.js';
+import { ADDRESS_PROPS, INSIDE, SOCKETS } from './exits.js';
 import { isContainer } from './fix.js';
 import type { PathRecipient } from './report.js';
+import { serviceOfClass, type Service } from './services.js';
 import {
+  type Openness,
+  opennessOf,
+  lastKey,
+  isUnsaid,
   EMPTY,
   TEXT,
   collect,
@@ -98,6 +106,8 @@ export interface EngineOptions {
    * project that would be a question at every second log.
    */
   askIn?: ReadonlySet<string> | undefined;
+  /** The project gives its client of HTTP a base address: a path alone then says nothing. */
+  hasBaseAddress?: boolean | undefined;
   /** Remember whose values end at a gap. Only for `pr`: it has to open each value there. */
   wantsLost?: boolean | undefined;
   /** Called often; throws when the time is up. */
@@ -245,6 +255,10 @@ export class Engine {
   private readonly callers = new Map<string, Map<string, CallSite>>();
   /** Fields whose way ends at a gap. */
   private readonly lost = new Map<string, Escape>();
+  /** Calls whose result nobody uses: they are made for what they do. */
+  private readonly bare = new Set<string>();
+  /** Calls that are named already, as a package or a way out. */
+  readonly said = new Set<string>();
   /** Not reported: a fix must not change what goes there. */
   private readonly escapes = new Map<string, Escape>();
   /** Module variables and exports as the top level of their file leaves them. */
@@ -319,17 +333,19 @@ export class Engine {
       taint.given === undefined || !this.invoked.has(taint.given);
     const all = [...this.findings.values(), ...deferred].filter(isReal);
     // a call with the address written in its argument is reported itself, with this field in it
-    const calls = all.filter((f) => f.sink.kind !== 'log' && f.sink.api !== ADDRESS);
+    // a function nobody knows says less than the address: the rules of a client name the host
+    const isInside = (inner: RawFinding, outer: RawFinding): boolean =>
+      outer.arg.file === inner.arg.file &&
+      outer.arg.start <= inner.arg.start &&
+      outer.arg.end >= inner.arg.end &&
+      fieldKey(outer.taint) === fieldKey(inner.taint);
+    const isExit = (f: RawFinding): boolean => f.sink.recipient.basis === 'exit';
+    const written = all.filter((f) => f.sink.api === ADDRESS);
+    const calls = all.filter((f) => f.sink.kind !== 'log' && f.sink.api !== ADDRESS && !isExit(f));
     const findings = all.filter(
       (f) =>
-        f.sink.api !== ADDRESS ||
-        !calls.some(
-          (c) =>
-            c.arg.file === f.arg.file &&
-            c.arg.start <= f.arg.start &&
-            c.arg.end >= f.arg.end &&
-            fieldKey(c.taint) === fieldKey(f.taint),
-        ),
+        (f.sink.api !== ADDRESS || !calls.some((c) => isInside(f, c))) &&
+        (!isExit(f) || !written.some((w) => isInside(w, f))),
     );
     return {
       findings,
@@ -356,6 +372,38 @@ export class Engine {
         param === undefined ||
         (this.scalar(args[param] ?? EMPTY, pos).t ?? []).some((t) => fieldKey(t) === field),
     }));
+  }
+
+  /** A way out that the language brings along: to whom the address says, or else by its own name. */
+  exitSink(api: string, names: readonly TargetName[], written: readonly string[] = []): SinkTarget {
+    const what = this.httpSink(api, names, written);
+    if (what.recipient.kind !== 'unknown') return what;
+    const t = this.options.targets.get(api);
+    const recipient: PathRecipient = t
+      ? { name: t.name, kind: t.kind, basis: 'configuration' }
+      : { name: api, kind: 'unnamed', basis: 'exit' };
+    return { kind: 'http', api, recipient };
+  }
+
+  /** A package that is on no list, unless the config says who is behind it. */
+  packageSink(pkg: string): SinkTarget {
+    const t = this.options.targets.get(pkg);
+    const recipient: PathRecipient = t
+      ? { name: t.name, kind: t.kind, basis: 'configuration' }
+      : { name: `pakiet ${pkg}`, kind: 'unnamed', basis: 'package' };
+    return { kind: 'http', api: 'package', recipient };
+  }
+
+  /** A path without a server, and nobody has told the client of HTTP another one. */
+  isOwnPath(e: Expr | undefined, url: Val): boolean {
+    if (this.options.hasBaseAddress === true) return false;
+    const start = e?.k === 'tmpl' || e?.k === 'lit' ? (e.start ?? url.str) : url.str;
+    return start !== undefined && /^\.{0,2}\/(?!\/)/.test(start);
+  }
+
+  /** Is the call made for what it does, and not for what it gives back? */
+  isForEffect(e: Expr, method: string): boolean {
+    return this.bare.has(posKey(e.pos)) || ACTION_NAME.test(method);
   }
 
   escape(v: Val, end: Pos, isReturn = false): void {
@@ -622,13 +670,17 @@ export class Engine {
     )
       return TEXT;
     const name = p.pattern.k === 'bind' ? p.pattern.name : '';
+    const kept = p.typeName === undefined ? undefined : typedClient(p.typeName);
+    if (kept) return { lib: [kept] };
     const sdk = own(SDK_NAMES, name);
     if (sdk !== undefined) return { lib: [{ pkg: sdk, path: ['new'] }] };
     // `Record<string, string>` says nothing about what it is: the name of the variable does
     const typeName = p.typeName !== undefined && GENERIC.has(p.typeName) ? undefined : p.typeName;
     const entity = this.options.entityOf(typeName ?? name) ?? this.options.entityOf(name);
+    const said = entity === undefined ? opennessOf(name) : 'object';
     const src: SrcObj = {
       kind: 'nested',
+      open: p.isScalar || p.typeName === 'string' ? (said === 'free' ? said : 'piece') : said,
       model: typeName ?? (name === '' ? undefined : name),
       entity: entity ?? typeName ?? (name === '' ? 'parameter' : name),
       origin: 'parameter',
@@ -726,6 +778,7 @@ export class Engine {
           ? { ...s, pos, removed: undefined, only: undefined, fields: undefined }
           : {
               kind: 'nested',
+              open: opennessOf(name) ?? 'piece',
               entity: isRequest ? 'request' : `${s.entity}.${name}`,
               model: isRequest ? 'request' : `${s.model ?? s.entity}.${name}`,
               origin: s.origin,
@@ -1074,6 +1127,22 @@ export class Engine {
     if (target.k !== 'prop') return;
     const holder = this.eval(target.obj, frame);
     const key = target.name ?? (target.key ? this.eval(target.key, frame).str : undefined);
+    // `img.src = `${LICZNIK_URL}?e=${email}``; an address written in the code is seen in the text itself
+    if (
+      key !== undefined &&
+      ADDRESS_PROPS.has(key) &&
+      frame.fn.lang !== 'php' &&
+      v.t?.length &&
+      v.names?.length &&
+      !v.names.some((n) => n.k === 'endpoint')
+    )
+      this.sink(this.exitSink(key, v.names), [{ v, pos: target.pos }], target.pos, frame);
+    // `$mail->Body = …`: a mail is made by its fields
+    if (key !== undefined && /^(?:Body|AltBody|Subject)$/.test(key) && hasData(v))
+      for (const l of holder.lib ?? []) {
+        const service = l.pkg === 'php' ? serviceOfClass(l.path[0] ?? '') : undefined;
+        if (service) this.sink(serviceSink(service), [{ v, pos: target.pos }], target.pos, frame);
+      }
     if (key !== undefined && (holder.inst?.length || holder.cls?.length)) {
       // a class has one set of fields here, whatever number of objects there are: each stop in one makes
       // it less sure that the value that comes out is the one that went in
@@ -1160,13 +1229,17 @@ export class Engine {
       case 'let':
         this.bind(s.pattern, s.value ? this.eval(s.value, frame) : EMPTY, frame);
         return true;
-      case 'expr':
+      case 'expr': {
+        let bare = s.e;
+        while (bare.k === 'await') bare = bare.e;
+        this.bare.add(posKey(bare.pos));
         this.eval(s.e, frame);
         return !(
           s.e.k === 'call' &&
           s.e.callee.k === 'global' &&
           (s.e.callee.name === 'exit' || s.e.callee.name === 'die')
         );
+      }
       case 'ret':
         if (s.e) frame.rets.push(withStep(this.eval(s.e, frame), step('return', s.pos, frame)));
         return false;
@@ -1256,8 +1329,15 @@ export class Engine {
         return this.template(e, frame);
       case 'var': {
         const v = this.getVar(e.sym, frame);
-        const isPerson = isForeign(v) && this.options.entityOf(e.name) !== undefined;
-        return isOpen(v) || isPerson ? merge(v, this.unknown(e.name, e.pos, frame)) : v;
+        if (isOpen(v) || isForeign(v)) return merge(v, this.unknown(e.name, e.pos, frame));
+        // `const telefon = dane['x']`: the name of the variable says which field it probably is
+        const t =
+          this.options.askIn?.has(frame.fn.file) === true &&
+          isUnsaid(v) &&
+          !this.isRecord(v, e.name)
+            ? this.askedBy(e.name.replace(/^\$/, ''), e.pos)
+            : undefined;
+        return t ? merge(v, { t: [t] }) : v;
       }
       case 'global':
         return this.global(e.name, e.pos, frame);
@@ -1426,7 +1506,21 @@ export class Engine {
       // an unknown piece makes the whole text unknown
       const open = v.src?.filter(isUnknown) ?? [];
       if (isOpen(v) || open.length > 0) isText = false;
-      if (this.options.askIn) unknown.push(...open);
+      // a piece of a text is no object; a text that somebody writes stays one
+      if (this.options.askIn) {
+        const isJson = p.k === 'call';
+        unknown.push(
+          ...open.map((s) => ({
+            ...s,
+            open:
+              s.open === 'free' || (isJson && s.open === 'object') ? s.open : ('piece' as const),
+          })),
+        );
+        if (isForeign(v)) {
+          isText = false;
+          unknown.push(...(this.unknownAt(at, 'piece').src ?? []));
+        }
+      }
       if (p.k === 'lit' && v.mask === true) mask = true;
       // only the beginning of an address says where it leads
       if (i === 0) names ??= v.names;
@@ -1544,40 +1638,72 @@ export class Engine {
   }
 
   /** The value as one text: everything it holds, records with all their personal fields. */
-  scalar(v: Val, at: Pos): Val {
+  /** `whole`: the text holds all of an object, as JSON does. Otherwise an unknown value is a piece of it. */
+  scalar(v: Val, at: Pos, whole = false): Val {
     const asks = this.options.askIn?.has(at.file) === true;
     const asked: Taint[] = [];
-    const open = { isInside: false };
+    const open = new Set<Openness>();
     const flat = flatten(v, {
       expand: this.expand,
       at,
       fieldsOf: this.fieldsOf,
       onClosed: (c) => this.closed(c, at),
       onOpen: asks
-        ? (key) => {
-            const t = this.askedBy(key, at);
+        ? (x, within) => {
+            const t = this.askedBy(lastKey(within), at);
             if (t) asked.push(t);
-            else open.isInside = true;
+            else open.add(this.openness(x, within));
           }
         : undefined,
     });
     const made = flat.names ? compact({ t: flat.t }) : flat;
     if (!asks) return made;
-    if (asked.length === 0 && !open.isInside) return isOpen(made) ? TEXT : made;
+    if (asked.length === 0 && open.size === 0) return isOpen(made) ? TEXT : made;
+    const kind = whole && open.has('object') ? 'object' : open.has('free') ? 'free' : 'piece';
     return merge(
       made,
-      compact({ t: asked, src: open.isInside ? this.unknownAt(at).src : undefined }),
+      compact({ t: asked, src: open.size > 0 ? this.unknownAt(at, kind).src : undefined }),
     );
   }
 
   /** `{ telefon: x }`, and nobody knows what x is: the key says which field it probably is. */
+  private isRecord(v: Val, name: string): boolean {
+    return (
+      this.options.entityOf(name) !== undefined ||
+      v.src?.some((s) => this.options.entityOf(s.entity) !== undefined) === true
+    );
+  }
+
+  /** What an unknown value can be where it stands: see {@link Openness}. */
+  private openness(x: Val, within: readonly string[]): Openness {
+    const key = lastKey(within);
+    const byKey =
+      key === undefined
+        ? undefined
+        : this.options.entityOf(key) !== undefined
+          ? 'object'
+          : opennessOf(key);
+    const own: (Openness | undefined)[] = isOpen(x)
+      ? ['piece']
+      : x.src?.length
+        ? x.src.map((s) => s.open)
+        : (x.lib ?? []).map((l) => {
+            const name = l.path[l.path.length - 1] ?? '';
+            return name === '()' ? undefined : (opennessOf(name) ?? 'piece');
+          });
+    if (own.includes('object')) return 'object';
+    if (own.includes('free')) return 'free';
+    if (!own.includes(undefined)) return 'piece';
+    return key === undefined ? 'object' : (byKey ?? 'piece');
+  }
+
   private askedBy(key: string | undefined, pos: Pos): Taint | undefined {
     const judged = key === undefined ? undefined : this.personal(undefined, key);
     if (key === undefined || !judged) return undefined;
     return this.taint(judged, UNNAMED, key, 'parameter', pos, { review: true });
   }
 
-  private unknownAt(pos: Pos): Val {
+  private unknownAt(pos: Pos, open?: Openness): Val {
     return {
       src: [
         {
@@ -1586,6 +1712,7 @@ export class Engine {
           origin: 'parameter',
           basis: 'name_rule',
           review: true,
+          open,
           pos,
         },
       ],
@@ -1646,6 +1773,8 @@ export class Engine {
       if (t) return { name: t.name, kind: t.kind, basis: 'configuration' };
     }
     for (const n of names) {
+      const t = n.k === 'endpoint' ? targets.get(n.host) : undefined;
+      if (t) return { name: t.name, kind: t.kind, basis: 'configuration' };
       const known = n.k === 'endpoint' ? knownEndpoint(n.host) : undefined;
       if (known) return { name: known.name, kind: known.kind, basis: 'known_endpoint' };
     }
@@ -1654,7 +1783,26 @@ export class Engine {
     );
     return constant !== undefined
       ? { name: constant, kind: 'unnamed', basis: 'constant_name' }
-      : { name: 'nieustalony', kind: 'unknown', basis: 'none' };
+      : (this.writtenHost(names) ?? { name: 'nieustalony', kind: 'unknown', basis: 'none' });
+  }
+
+  /** `fetch('https://api.crm.example/contacts')`: nobody has said who that is, but the code has the address. */
+  private writtenHost(names: readonly TargetName[]): PathRecipient | undefined {
+    const host = names
+      .flatMap((n) => (n.k === 'endpoint' ? [n.host] : []))
+      .find((h) => !isOwnHost(h));
+    return host === undefined
+      ? undefined
+      : { name: this.hostName(host), kind: 'external_service', basis: 'written_address' };
+  }
+
+  /**
+   * A result of `flows` holds no address from the code, as the guide says: a number tells two of them apart.
+   * The rules of a client name a recipient by its host, so `pr` says it.
+   */
+  private hostName(host: string): string {
+    if (this.options.askIn !== undefined) return host;
+    return `adres wpisany w kodzie #${createHash('sha256').update(host).digest('hex').slice(0, 6)}`;
   }
 
   /** The address of another company, written in a page or a text. */
@@ -1667,7 +1815,7 @@ export class Engine {
           kind: known.kind,
           basis: targets.has(host) ? 'configuration' : 'known_endpoint',
         }
-      : { name: host, kind: 'external_service', basis: 'written_address' };
+      : { name: this.hostName(host), kind: 'external_service', basis: 'written_address' };
     return { kind: 'http', api: ADDRESS, recipient };
   }
 
@@ -1693,7 +1841,8 @@ export class Engine {
     for (const { v, pos: arg } of payload) {
       const done = new Set<string>();
       const asks = this.options.askIn?.has(arg.file) === true;
-      const state = { isNamed: false, isOpenInside: false };
+      const state = { isNamed: false };
+      const open = new Set<Openness>();
       const emit = (taint: Taint, within: readonly string[]): void => {
         state.isNamed = true;
         const found = asQuestion(taint);
@@ -1730,15 +1879,18 @@ export class Engine {
         fieldsOf: this.fieldsOf,
         onClosed: (c) => this.closed(c, pos),
         onOpen: asks
-          ? (key, within) => {
-              const t = this.askedBy(key, arg);
+          ? (x, within) => {
+              const t = this.askedBy(lastKey(within), arg);
               if (t) emit(t, within);
-              else state.isOpenInside = true;
+              else open.add(this.openness(x, within));
             }
           : undefined,
       });
-      // something goes there, and nobody knows what
-      if (!state.isNamed && state.isOpenInside) this.gap('unknown_value', arg);
+      // something goes there, and nobody knows what: is it perhaps data of a person?
+      if (!state.isNamed && open.size > 0) {
+        const speaks = open.has('object') || (open.has('free') && what.kind !== 'log');
+        this.gap(speaks ? 'unknown_value' : 'unknown_piece', arg);
+      }
     }
   }
 
@@ -2098,6 +2250,20 @@ export class Engine {
   }
 
   /** A call of something the engine knows nothing about. */
+  /** In a changed file: a function nobody knows is called for its effect, with a field of a person. */
+  private askAbout(name: string | undefined, v: Val, pos: Pos, frame: Frame): void {
+    if (this.options.askIn?.has(pos.file) !== true || name === undefined) return;
+    const last = name.split('.').pop() ?? name;
+    if (!this.bare.has(posKey(pos)) || INSIDE.test(last) || this.said.has(posKey(pos))) return;
+    const what = this.exitSink(name, []);
+    this.sink(
+      what,
+      [{ v: mapTaints({ t: v.t }, (t) => retaint(t, { review: true })), pos }],
+      pos,
+      frame,
+    );
+  }
+
   unknownCall(
     name: string | undefined,
     pos: Pos,
@@ -2126,6 +2292,7 @@ export class Engine {
     if (!flat.t?.length) return EMPTY;
     this.gap('unknown_call', pos);
     this.escape(flat, pos);
+    this.askAbout(name, flat, pos, frame);
     if (name !== undefined && ACTION_NAME.test(name)) return EMPTY;
     // what comes out of a whole record is a question, unless the function only writes it out
     if (data.src?.length && !(name !== undefined && SERIALISE_NAME.test(name)))
@@ -2138,6 +2305,18 @@ export class Engine {
     const seen = new Set(old.map(nameKey));
     this.handles.set(handle, [...old, ...names.filter((n) => !seen.has(nameKey(n)))]);
   }
+}
+
+const posKey = (p: Pos): string => `${p.file}:${p.start}`;
+
+/** `(ws: WebSocket)`, `HttpClientInterface $http`: the type says what it is. */
+function typedClient(type: string): Lib | undefined {
+  if (own(SOCKETS, type) !== undefined) return { pkg: 'js', path: [type, 'new'] };
+  if (/^\\?(?:GuzzleHttp\\)?ClientInterface$|^\\?GuzzleHttp\\Client$/.test(type))
+    return { pkg: 'php', path: ['GuzzleHttp\\Client', 'new'] };
+  if (/(?:^|\\)HttpClientInterface$/.test(type)) return { pkg: 'php', path: ['HttpClient', 'new'] };
+  if (/(?:^|\\)SoapClient$/.test(type)) return { pkg: 'php', path: ['SoapClient', 'new'] };
+  return undefined;
 }
 
 /** A client handed over as a parameter without a type, under the name of its SDK. */
@@ -2199,6 +2378,13 @@ function asQuestion(t: Taint): Taint {
 /** Functions whose answer depends on whether a value is there, how long it is or how many there are. */
 const TESTS =
   /^(?:filter|some|every|find\w*|includes|indexof|lastindexof|startswith|endswith|match|test|search|localecompare|boolean|isnan|count|sizeof|empty|isset|strlen|mb_strlen|is_\w+|in_array|array_filter|array_unique|array_search|filter_var|preg_match|strpos|stripos|str_contains|str_starts_with|str_ends_with|strcmp)$/;
+
+/** What goes to a company of the list. */
+export const serviceSink = ({ name, kind }: Service): SinkTarget => ({
+  kind: kind === 'analytics' ? 'analytics' : 'http',
+  api: name,
+  recipient: { name, kind, basis: 'sdk' },
+});
 
 const ADDRESS = 'address';
 /** Nothing in the code has a name for the object that the field is in. */

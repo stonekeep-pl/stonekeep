@@ -276,6 +276,10 @@ function resultOf(r: ChangeReview): string {
   return `${lead}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}.${unread}${open}`;
 }
 
+/** One line at the end: a check that speaks at every state and counter is switched off. */
+const otherLine = (r: ChangeReview): string =>
+  `Inne wartości bez treści w kodzie (np. identyfikatory, stany, liczby): ${r.otherOpenValues.reduce((n, x) => n + x.lines.length, 0)}. Nic nie wskazuje, że to dane osób. Pliki i wiersze: --format json, pole otherOpenValues.`;
+
 const OPEN_TITLE = 'Nie ustalono, co trafia do dziennika albo odbiorcy';
 
 export const CHANGE_LIMITS =
@@ -386,6 +390,7 @@ export function renderChangeMarkdown(r: ChangeReview): string {
   }
   for (const n of r.notes) out.push(`- **Uwaga.** ${md(n)}`);
   if (r.notes.length > 0) out.push('');
+  if (r.otherOpenValues.length > 0) out.push(otherLine(r), '');
   out.push(
     `${md(policyLine(r))} Porównano z ${escapeCode(r.comparedWith.label)}.`,
     '',
@@ -434,6 +439,7 @@ export function renderChangeText(r: ChangeReview): string {
       );
   }
   for (const n of r.notes) out.push(`  [uwaga] ${printable(n)}`);
+  if (r.otherOpenValues.length > 0) out.push(otherLine(r));
   out.push(policyLine(r), CHANGE_LIMITS);
   return `${out.join('\n')}\n`;
 }

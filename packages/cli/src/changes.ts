@@ -624,6 +624,7 @@ async function codeTransfers(
     const seen = { before: new Set<string>(), now: new Set<string>() };
     const lostWays = { before: [] as LostField[], now: [] as LostField[] };
     const unknownValues = { before: [] as Location[], now: [] as Location[] };
+    const unknownPieces = { before: [] as Location[], now: [] as Location[] };
     const unsettled = new Set<string>();
     const touches = (f: ChangedFile): boolean =>
       [f.path, f.movedFrom ?? f.path].some(
@@ -673,6 +674,7 @@ async function codeTransfers(
         for (const g of coverage.gaps)
           if (g.code === 'not_settled') for (const p of g.at) unsettled.add(p.file);
           else if (g.code === 'unknown_value') unknownValues[side].push(...g.at);
+          else if (g.code === 'unknown_piece') unknownPieces[side].push(...g.at);
         for (const w of warnings ?? [])
           unread[side].add(
             w.code === 'import_not_matched' ? w.location.file : `modelModules: ${w.type}`,
@@ -777,6 +779,7 @@ async function codeTransfers(
             (!unfinished.now.has(file) || here.some((f) => f.path === file)),
         })),
         ...newUnknown(unknownValues, nameNow),
+        ...newUnknown(unknownPieces, nameNow).map((u) => ({ ...u, isPiece: true as const })),
         {
           kind: 'code',
           text: `Kod: przeczytane pliki TypeScript, JavaScript i PHP: ${filesRead}, razem z przekazaniami między funkcjami i plikami. Innych języków ani kodu bibliotek nie sprawdzono.${changed.some((f) => isComponentFile(f.path)) ? ' Z komponentów Vue, Svelte i Astro przeczytano tylko skrypt w TypeScript.' : ''}`,

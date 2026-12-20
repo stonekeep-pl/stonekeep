@@ -4,7 +4,7 @@
  * `include` itself is not followed. Nothing is executed.
  */
 import { FlowBudgetError } from '../internal.js';
-import { addresses, hostBefore } from './address.js';
+import { isFormValue, foreignForms, addresses, hostBefore } from './address.js';
 import { PHP_RECORD_CLASSES } from './apis.js';
 import type {
   Arg,
@@ -135,6 +135,7 @@ class FileLowering {
 
   /** The page so far, outside of the code: an echo may stand in an address of it. */
   private html = '';
+  private readonly forms: ReturnType<typeof foreignForms>;
 
   constructor(
     private readonly options: PhpFrontOptions,
@@ -143,6 +144,7 @@ class FileLowering {
     private readonly tree: PhpFile,
   ) {
     this.program = options.program;
+    this.forms = foreignForms(text);
   }
 
   declare(): void {
@@ -382,7 +384,8 @@ class FileLowering {
         for (const x of s.exprs) {
           const e = this.expr(x);
           // what the page shows goes nowhere; what it puts into the address of another company does
-          const host = hostBefore(this.html);
+          const form = this.forms.find((f) => s.start > f.from && s.start < f.to);
+          const host = hostBefore(this.html) ?? (isFormValue(this.html) ? form?.host : undefined);
           this.html += 'x';
           if (host !== undefined)
             out.push({
@@ -802,6 +805,7 @@ class FileLowering {
               ? this.text.slice(before.start + 1, before.end - 1)
               : '';
           }),
+          (i) => parts[i]?.kind === 'string',
         ),
       };
     }

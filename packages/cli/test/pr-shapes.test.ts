@@ -33,8 +33,10 @@ async function analyse(file: string, text: string): Promise<PathReport> {
   }
 }
 const named = (r: PathReport): string[] => [...new Set(r.findings.map((f) => f.source.field))];
-const places = (r: PathReport): number =>
-  r.coverage.gaps.filter((g) => g.code === 'unknown_value').reduce((n, g) => n + g.count, 0);
+const count = (r: PathReport, code: RegExp): number =>
+  r.coverage.gaps.filter((g) => code.test(g.code)).reduce((n, g) => n + g.count, 0);
+/** Every place: those of the headline, and the quiet ones that stand in the JSON. */
+const places = (r: PathReport): number => count(r, /^unknown_(?:value|piece)$/);
 
 /** Where the open value comes from; it is called `X`. */
 const ORIGIN = {
@@ -122,6 +124,52 @@ describe('other ways to send it', () => {
     expect(named(await analyse('a.php', `<?php\n${code}\n`))).toEqual(['telefon']);
     const other = await analyse('a.php', `<?php\n${code.replaceAll("'telefon'", "'wynik'")}\n`);
     expect([named(other), places(other)]).toEqual([[], 1]);
+  });
+});
+
+describe('what can be data of a person is in the headline, the rest is counted', () => {
+  it.each([
+    ['a whole object', 'a.js', 'export const a = (dane) => console.log(dane);'],
+    ['one nobody has a word for', 'a.js', 'console.log(cos);'],
+    [
+      'a whole object as JSON',
+      'a.js',
+      "export const a = (dane) => console.log('x ' + JSON.stringify(dane));",
+    ],
+    [
+      'a body under a key',
+      'a.js',
+      'export const a = (dane) => axios.post(process.env.SMS_URL, { body: dane.body });',
+    ],
+    ['the answer of an unknown call', 'a.js', 'console.log(wczytaj());'],
+    [
+      'a free text that goes out',
+      'a.js',
+      'export const a = (pytanie) => fetch(process.env.SMS_URL, { body: JSON.stringify({ pytanie }) });',
+    ],
+    ['PHP, a whole array', 'a.php', '<?php error_log(json_encode($dane));'],
+  ])('%s', async (_name, file, text) => {
+    const r = await analyse(file, `${text}\n`);
+    expect([named(r), count(r, /^unknown_value$/)]).toEqual([[], 1]);
+  });
+
+  it.each([
+    [
+      'a state under its key',
+      'a.js',
+      'export const a = (id, status) => axios.post(process.env.SMS_URL, { id, status });',
+    ],
+    ['a part of a text', 'a.js', 'export const a = (wynik) => console.log(`gotowe: ${wynik}`);'],
+    ['the text of an error', 'a.js', 'export const a = (err) => console.error(err.message);'],
+    ['a typed text', 'a.ts', 'export const a = (opcja: string) => console.log(opcja);'],
+    ['PHP, a count', 'a.php', "<?php error_log('razem: ' . $n);"],
+  ])('%s', async (_name, file, text) => {
+    const r = await analyse(file, `${text}\n`);
+    expect([named(r), count(r, /^unknown_value$/), count(r, /^unknown_piece$/)]).toEqual([
+      [],
+      0,
+      1,
+    ]);
   });
 });
 

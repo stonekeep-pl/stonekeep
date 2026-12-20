@@ -3,6 +3,20 @@
  * the objects of WordPress, WooCommerce and PrestaShop. Each is a sink, a source, a transformation,
  * a function that passes its arguments on, or unknown.
  */
+import {
+  ADDRESS_PROPS,
+  BROWSER_CALLS,
+  NODE_EXITS,
+  OPENED,
+  PHP_MAILS,
+  PHP_OPENS,
+  PHP_SENDS,
+  PHP_SOCKETS,
+  SAYS_ADDRESS,
+  SOCKETS,
+  STREAM_WRITES,
+  WINDOWS,
+} from './exits.js';
 import { own } from './own.js';
 import {
   AI_SDK_PROVIDERS,
@@ -21,6 +35,7 @@ import {
   ormCalls,
 } from './apis.js';
 import {
+  serviceSink,
   LOGGER_OBJECT,
   REQUIRED,
   dotted,
@@ -36,6 +51,16 @@ import {
 import type { Expr, Pos } from './ir.js';
 import type { PathRecipient } from './report.js';
 import {
+  isHelper,
+  isPhpHelper,
+  serviceOfClass,
+  serviceOfPackage,
+  type Service,
+} from './services.js';
+import {
+  TEXT,
+  retaint,
+  mapTaints,
   EMPTY,
   compact,
   hasData,
@@ -184,11 +209,73 @@ export function callGlobal(
     if (known) out.push(known);
     else {
       const name = l.path[l.path.length - 1] === 'default' ? l.pkg : l.path[l.path.length - 1];
+      unlisted(eng, l.pkg, name ?? '', e, args, frame);
       out.push({ lib: [called(l)] }, eng.unknownCall(name, e.pos, EMPTY, args, frame));
     }
   }
   if (out.length > 0) return mergeAll(out);
   return eng.unknownCall(dotted(e.callee), e.pos, EMPTY, args, frame);
+}
+
+/** A way out that was opened before: `http.request(…)`, `fsockopen(…)`. Its path is the name of the way. */
+const EXIT = '\u0000exit';
+
+function leave(
+  eng: Engine,
+  api: string,
+  names: readonly TargetName[],
+  data: readonly { v: Val; pos: Pos }[],
+  e: CallExpr,
+  frame: Frame,
+): void {
+  eng.said.add(`${e.pos.file}:${e.pos.start}`);
+  eng.sink(eng.exitSink(api, names), data, e.pos, frame);
+}
+
+/** `{ hostname: 'api.example.com' }` of Node. */
+const hostNames = (v: Val): TargetName[] =>
+  ['hostname', 'host'].flatMap((k) => {
+    const x = v.props?.get(k);
+    return x?.str !== undefined && x.str.includes('.')
+      ? [{ k: 'endpoint' as const, host: x.str.toLowerCase() }]
+      : (x?.names ?? []);
+  });
+
+/** A call into a package of the list: what it is given goes to that company. */
+function toService(
+  eng: Engine,
+  service: Service,
+  method: string,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): void {
+  // a message of the company is checked there, nothing is sent
+  if (/^(?:constructEvent|verify|validate|webhook|parse)/i.test(method)) return;
+  eng.sink(serviceSink(service), payload(e.args, args), e.pos, frame);
+}
+
+/**
+ * A package that is on no list gets personal data. Nobody knows what it does with it, so it is a question
+ * that names the package. What only gives something back (`normalise(email)`) is followed further instead.
+ */
+function unlisted(
+  eng: Engine,
+  pkg: string,
+  method: string,
+  e: CallExpr,
+  args: readonly Val[],
+  frame: Frame,
+): void {
+  if (pkg === 'js' || pkg === 'php' || /^[.@~]\//.test(pkg) || isHelper(pkg)) return;
+  if (!eng.isForEffect(e, method)) return;
+  const asked = payload(e.args, args).flatMap(({ v, pos }) => {
+    const flat = eng.scalar(v, pos);
+    return flat.t?.length ? [{ v: mapTaints(flat, (t) => retaint(t, { review: true })), pos }] : [];
+  });
+  if (asked.length === 0) return;
+  eng.said.add(`${e.pos.file}:${e.pos.start}`);
+  eng.sink(eng.packageSink(pkg), asked, e.pos, frame);
 }
 
 /** A module called or constructed as a whole is its default export. */
@@ -209,6 +296,11 @@ export function callLib(
   frame: Frame,
 ): Val {
   const php = lang(frame) === 'php';
+  const from = e.callee.k === 'prop' ? dotted(e.callee.obj) : undefined;
+  if (!php && method === 'postMessage' && from !== undefined && WINDOWS.test(from)) {
+    leave(eng, 'postMessage', args[1]?.names ?? [], payload(e.args, args).slice(0, 1), e, frame);
+    return EMPTY;
+  }
   if (receiver.lib?.length) {
     const out: Val[] = [];
     for (const l of receiver.lib) {
@@ -222,6 +314,14 @@ export function callLib(
           : libCall(eng, callee, receiver, e, args, frame);
       if (known) out.push(known);
       else {
+        const root = l.path[0] ?? '';
+        const pkg =
+          l.pkg !== 'php'
+            ? l.pkg
+            : /.\\/.test(root) && !isPhpHelper(root)
+              ? root.replace(/^\\/, '').split('\\')[0]
+              : undefined;
+        if (pkg !== undefined) unlisted(eng, pkg, method, e, args, frame);
         const rest = eng.unknownCall(method, e.pos, { ...receiver, lib: undefined }, args, frame);
         out.push({ lib: l.path.length > 12 ? undefined : [called(callee)] }, rest);
       }
@@ -246,6 +346,16 @@ export function callLib(
   if (receiver.src?.length) {
     const known = sourceMethod(eng, receiver, method, e, args, frame);
     if (known) return known;
+  }
+  if (method === 'postMessage' && written !== undefined && WINDOWS.test(written)) {
+    leave(eng, 'postMessage', args[1]?.names ?? [], payload(e.args, args).slice(0, 1), e, frame);
+    return EMPTY;
+  }
+  if (!php && method === 'setAttribute' && ADDRESS_PROPS.has(first0(args).str ?? '')) {
+    const url = args[1] ?? EMPTY;
+    if (url.t?.length && url.names?.length && !url.names.some((n) => n.k === 'endpoint'))
+      leave(eng, first0(args).str ?? '', url.names, payload(e.args, args).slice(1), e, frame);
+    return EMPTY;
   }
   const builtin = php ? undefined : valueMethod(eng, receiver, method, e, args, frame);
   if (builtin) return builtin;
@@ -286,6 +396,20 @@ function libCall(
   const { pkg, path } = l;
   const last = path[path.length - 1] ?? '';
   const first = args[0] ?? EMPTY;
+  if (pkg === EXIT) {
+    const api = path[0] ?? '';
+    if (STREAM_WRITES.test(last)) leave(eng, api, l.names ?? [], payload(e.args, args), e, frame);
+    return { lib: [{ ...l, path: [api] }] };
+  }
+  const opened = own(NODE_EXITS, pkg.replace(/^node:/, ''));
+  if (opened?.opens.test(last) === true) {
+    const api = `${pkg.replace(/^node:/, '')}.${last}`;
+    const names = [...addressNames(first, e.args[0]?.e), ...hostNames(first)];
+    if (opened.isNow?.test(last) === true || hasData(mergeAll(args)))
+      leave(eng, api, names, payload(e.args, args), e, frame);
+    for (const a of args) if (a.fns?.length) eng.callback(a, [], e.pos, frame);
+    return { lib: [{ pkg: EXIT, path: [api], names }] };
+  }
   if (pkg === 'js') return jsGlobal(eng, path, e, args, frame, l);
 
   if (pkg === 'fastify' && path[path.length - 2] === 'log' && LOG_LEVELS.has(last))
@@ -396,6 +520,12 @@ function libCall(
     return EMPTY;
   }
 
+  const service = serviceOfPackage(pkg);
+  if (service) {
+    toService(eng, service, last, e, args, frame);
+    return { lib: [called(l)] };
+  }
+
   if (ROUTER_PKGS.has(pkg) && (ROUTE_METHODS.has(last) || last === 'route')) {
     if (args.some(holdsFunction)) route(eng, args, e.pos, frame);
     return { lib: [called(l)] };
@@ -462,6 +592,14 @@ function httpRequest(
     ...(args[0]?.props?.get('baseURL')?.names ?? []),
     ...(url.names ?? []),
   ];
+  // `/api/koszyk` is the server that the page itself came from
+  if (
+    base === undefined &&
+    names.length === 0 &&
+    !args.some((a) => a.props?.has('baseURL')) &&
+    eng.isOwnPath(e.args[0]?.e, url)
+  )
+    return EMPTY;
   eng.sink(
     eng.httpSink(api, names, writtenNames(e.args[0]?.e)),
     payload(e.args, args),
@@ -521,6 +659,8 @@ function drizzle(eng: Engine, l: Lib, last: string, e: CallExpr, args: readonly 
   }
   return { lib: [called(l)] };
 }
+
+const first0 = (args: readonly Val[]): Val => args[0] ?? EMPTY;
 
 /** Values put into a list one by one, each with its own place in the code. */
 const put = (
@@ -583,10 +723,41 @@ function jsGlobal(
   frame: Frame,
   l: Lib,
 ): Val | undefined {
+  // `window.fetch(…)`, `globalThis.open(…)`
+  if (
+    path.length > 1 &&
+    /^(?:window|globalThis|self|global)$/.test(path[0] ?? '') &&
+    path[1] !== 'postMessage'
+  )
+    return jsGlobal(eng, path.slice(1), e, args, frame, l);
   const [root = '', second = ''] = path;
   const last = path[path.length - 1] ?? '';
   const first = args[0] ?? EMPTY;
   const all = (): Val => eng.scalar(mergeAll(args), e.pos);
+  const socket = own(SOCKETS, root);
+  if (socket && path.includes('new')) {
+    if (socket.test(last)) {
+      const names = [...(l.names ?? []), ...(last === 'open' ? (args[1]?.names ?? []) : [])];
+      leave(eng, `${root}.${last}`, names, payload(e.args, args), e, frame);
+    }
+    return EMPTY;
+  }
+  const call = path.join('.').replace(/^jQuery\./, '$.');
+  const at = own(BROWSER_CALLS, call);
+  if (at !== undefined) {
+    const config = args[0]?.props?.get('url') ?? args[at] ?? EMPTY;
+    for (const a of args) if (a.fns?.length) eng.callback(a, [], e.pos, frame);
+    if (at >= 0 && eng.isOwnPath(e.args[at]?.e, config)) return EMPTY;
+    // an address written in the code is seen in the text itself
+    if (
+      args.length > 1 ||
+      at < 0 ||
+      args[0]?.props !== undefined ||
+      !config.names?.some((n) => n.k === 'endpoint')
+    )
+      leave(eng, call, config.names ?? [], payload(e.args, args), e, frame);
+    return EMPTY;
+  }
   switch (root) {
     case 'console':
       if (LOG_LEVELS.has(last) || last === 'dir' || last === 'table' || last === 'group')
@@ -596,12 +767,37 @@ function jsGlobal(
       if ((second === 'stdout' || second === 'stderr') && last === 'write')
         return eng.log(second, e.args, args, e.pos, frame);
       return EMPTY;
+    case OPENED: {
+      const url = args[0] ?? EMPTY;
+      if (url.t?.length && url.names?.length && !url.names.some((n) => n.k === 'endpoint'))
+        leave(eng, 'adres', url.names, payload(e.args, args), e, frame);
+      return EMPTY;
+    }
+    case 'axios':
+    case 'ky':
+    case 'got':
+      return libCall(
+        eng,
+        { ...l, pkg: root, path: ['default', ...path.slice(1)] },
+        EMPTY,
+        e,
+        args,
+        frame,
+      );
+    case 'fbq':
+      eng.sink(
+        { kind: 'analytics', api: 'fbq', recipient: sdk('meta', 'analytics') },
+        payload(e.args, args),
+        e.pos,
+        frame,
+      );
+      return EMPTY;
     case 'fetch':
       return httpRequest(eng, 'fetch', undefined, e, args, frame);
     case 'navigator':
-      return last === 'sendBeacon'
-        ? httpRequest(eng, 'sendBeacon', undefined, e, args, frame)
-        : EMPTY;
+      if (last === 'sendBeacon') return httpRequest(eng, 'sendBeacon', undefined, e, args, frame);
+      if (last !== 'share') return EMPTY;
+      break;
     case 'gtag':
     case 'ga':
       eng.sink(
@@ -612,7 +808,9 @@ function jsGlobal(
       );
       return EMPTY;
     case 'JSON':
-      return last === 'parse' ? first : withStep(all(), step('serialise', e.pos, frame));
+      return last === 'parse'
+        ? first
+        : withStep(eng.scalar(mergeAll(args), e.pos, true), step('serialise', e.pos, frame));
     case 'Object':
       if (last === 'assign') {
         const target = e.args[0]?.e;
@@ -923,11 +1121,23 @@ export function construct(
     const record = PHP_RECORD_CLASSES[shortName(name)];
     if (record) return { src: [eng.record(record.entity, record.origin, e.pos)] };
     return compact({
-      lib: [{ ...l, path: [...l.path, 'new'], names: optionNames(args) }],
+      lib: [
+        {
+          ...l,
+          path: [...l.path, 'new'],
+          names: shortName(name) === 'soapclient' ? args[0]?.names : optionNames(args),
+        },
+      ],
       elem: hasData(data) ? data : undefined,
     });
   }
   if (l.pkg === 'js') {
+    if (own(SOCKETS, name)) {
+      const names = args[0]?.names ?? [];
+      if (hasData(data) && !names.some((n) => n.k === 'endpoint'))
+        eng.sink(eng.exitSink(name, names), payload(e.args, args), e.pos, frame);
+      return { lib: [{ pkg: 'js', path: [name, 'new'], names }] };
+    }
     if (name === 'Function') eng.gap('eval', e.pos);
     if (name === 'Promise') {
       eng.callback(args[0], [], e.pos, frame);
@@ -1016,12 +1226,17 @@ export function callPhp(
   const sent = (from = 0): { v: Val; pos: Pos }[] => payload(e.args, args).slice(from);
   const all = (): Val => eng.scalar(mergeAll(args), pos);
 
+  const service = fullName.includes('\\') ? serviceOfClass(fullName) : undefined;
+  if (service) {
+    toService(eng, service, name, e, args, frame);
+    return EMPTY;
+  }
   if (name === 'echo') {
     eng.escape(mergeAll(args), pos);
     return EMPTY;
   }
   // the subject, the text and the headers; the first argument is whom the mail is for
-  if (name === 'mail' || name === 'wp_mail') {
+  if (PHP_MAILS.has(name)) {
     const recipient = { name: 'poczta e-mail', kind: 'external_service', basis: 'api' } as const;
     eng.sink({ kind: 'http', api: name, recipient }, sent(1), pos, frame);
     return EMPTY;
@@ -1091,10 +1306,33 @@ export function callPhp(
     return curl(eng, name, e, args, frame);
   if (name.startsWith('curl_')) return EMPTY;
 
+  if (name === 'stream_context_create') return first;
+  if (PHP_SOCKETS.has(name)) {
+    const names = addressNames(first, e.args[0]?.e);
+    if (name === 'popen') leave(eng, name, [], sent().slice(0, 1), e, frame);
+    return { lib: [{ pkg: 'php', path: [EXIT, name], names }] };
+  }
+  if (PHP_SENDS.has(name)) {
+    leave(eng, name, [], sent(), e, frame);
+    return EMPTY;
+  }
+  if (PHP_OPENS.has(name)) {
+    const names = addressNames(first, e.args[0]?.e);
+    const isAddress = names.some((n) => n.k === 'endpoint' || SAYS_ADDRESS.test(n.name));
+    // a value in an address that is written in the code is seen in the text itself
+    const data = names.some((n) => n.k === 'endpoint') ? sent(1) : sent();
+    if (isAddress || args.some((a) => a.props?.has('http')))
+      leave(eng, name, names, data, e, frame);
+    return /^(?:fopen|copy)$/.test(name) ? EMPTY : TEXT;
+  }
   if (name === 'file_put_contents' || name === 'fwrite' || name === 'fputs' || name === 'fputcsv') {
     const stream = first.lib?.[0]?.path[0] ?? '';
     if (stream === 'STDERR' || stream === 'STDOUT')
       return eng.log(stream.toLowerCase(), e.args, args, pos, frame);
+    if (stream === EXIT) {
+      leave(eng, first.lib?.[0]?.path[1] ?? name, first.lib?.[0]?.names ?? [], sent(1), e, frame);
+      return EMPTY;
+    }
     return fileWrite(eng, name, sent(), pos, frame);
   }
   if (
@@ -1216,7 +1454,9 @@ export function callPhp(
   }
   if (PHP_CLEAN.has(name)) return EMPTY;
   if (PHP_PASS.has(name) || PHP_ESCAPE.has(name) || KEEPS_ADDRESS.has(name)) {
-    const flat = all();
+    const isWhole =
+      /^(?:json_encode|wp_json_encode|print_r|var_export|serialize|http_build_query)$/.test(name);
+    const flat = eng.scalar(mergeAll(args), pos, isWhole);
     return KEEPS_ADDRESS.has(name) && first.names ? { ...flat, names: first.names } : flat;
   }
   if (
@@ -1297,6 +1537,11 @@ function phpMethod(
   const cls = shortName(root);
   const first = args[0] ?? EMPTY;
   const next: Lib = { ...l, path: [...l.path, method, '()'] };
+  const service = /.\\|^openpayu|^sendgrid/i.test(root) ? serviceOfClass(root) : undefined;
+  if (service) {
+    toService(eng, service, method, e, args, frame);
+    return { lib: [next] };
+  }
   const isLogger = cls === 'wc_logger' || /^(?:monolog\\)?.*logger$/i.test(root);
   if (cls === 'prestashoplogger' || cls === 'prestashoplog')
     return eng.log('PrestaShopLogger', e.args, args, pos, frame);
@@ -1405,6 +1650,22 @@ function phpMethod(
   const http =
     /(?:^|\\)(?:guzzlehttp\\)?(?:client|httpclient|curlhttpclient)$/i.test(root) ||
     cls === 'httpclient';
+  if (cls === 'httpclient' && method === 'create')
+    return { lib: [{ ...l, path: [root, 'new'], names: optionNames(args) }] };
+  if (cls === 'soapclient' && l.path.includes('new')) {
+    leave(eng, 'SoapClient', l.names ?? [], payload(e.args, args), e, frame);
+    return EMPTY;
+  }
+  // Laravel: `Mail::raw($text, …)`
+  if (
+    cls === 'mail' &&
+    l.path.length === 1 &&
+    /^(?:raw|html|plain|send|queue|later)$/.test(method)
+  ) {
+    const recipient = { name: 'poczta e-mail', kind: 'external_service', basis: 'api' } as const;
+    eng.sink({ kind: 'http', api: 'Mail', recipient }, payload(e.args, args), pos, frame);
+    return EMPTY;
+  }
   if (http && l.path.includes('new') && PHP_HTTP.has(method)) {
     const at = method.startsWith('request') ? 1 : 0;
     const url = args[at] ?? EMPTY;

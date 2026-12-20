@@ -229,6 +229,8 @@ export interface Unchecked {
   lines?: readonly number[] | undefined;
   /** `value`: something goes to a log or a recipient, and the code does not say what. */
   kind: 'file' | 'field' | 'table' | 'code' | 'value';
+  /** For `value`: nothing in the code suggests data of a person (a state, a count, the text of an error). */
+  isPiece?: true | undefined;
   text: string;
   file?: string | undefined;
   line?: number | undefined;
@@ -272,8 +274,10 @@ export interface ChangeReview {
   record?: string[] | undefined;
   /** Files of this change that were not read. Each is an item too, judged by the rules. */
   unread: UnreadFile[];
-  /** Places in changed files where something goes out and nobody knows what. */
+  /** Places in changed files where something goes out that can be data of a person, and nobody knows. */
   openValues: { file: string; lines: number[] }[];
+  /** The same for values that nothing connects with a person. They change no headline. */
+  otherOpenValues: { file: string; lines: number[] }[];
   policy: { accepted: PolicyRef | null; proposed: PolicyRef | null; changed: boolean };
   notes: string[];
 }

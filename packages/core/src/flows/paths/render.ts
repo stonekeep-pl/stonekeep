@@ -4,6 +4,7 @@
  * a possibility: the analysis reads the code and does not see what was sent.
  */
 import { own } from './own.js';
+import { SERVICES } from './services.js';
 import { nothingRead } from './analyse.js';
 import { escapeCode } from '../../review-render.js';
 import { configWarningText } from '../render.js';
@@ -120,6 +121,8 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   not_settled:
     'zabrakło czasu, by ponownie prześledzić wartości z pól klas i zmiennych modułów; części ścieżek może brakować',
   unknown_value: 'nie ustalono, co trafia do dziennika albo odbiorcy',
+  unknown_piece:
+    'do dziennika albo odbiorcy trafia wartość, której kod nie podaje; nic nie wskazuje na dane osobowe',
   component_markup: 'komponent Vue, Svelte lub Astro: przeczytano tylko skrypt, a znaczników nie',
   excluded_folder: 'katalog z bibliotekami lub wynikiem budowania, pominięty',
 };
@@ -182,6 +185,7 @@ const SERVICE_NAMES: Readonly<Record<string, string>> = {
   posthog: 'PostHog',
   mixpanel: 'Mixpanel',
   amplitude: 'Amplitude',
+  ...Object.fromEntries(SERVICES.map((s) => [s.name, s.label])),
 };
 
 /** A name that says something: not a variable (`wpdb.prefix`) and not our own word for the kind. */
@@ -193,6 +197,9 @@ function tellingName({ name, kind }: PathFinding['sink']['recipient']): string |
 }
 
 function recipient(f: PathFinding): string {
+  if (f.sink.recipient.basis === 'exit')
+    return `odbiorca nieustalony, dane wychodzą przez ${q(f.sink.recipient.name)}`;
+  if (f.sink.recipient.basis === 'package') return `nieznany odbiorca: ${q(f.sink.recipient.name)}`;
   const name = tellingName(f.sink.recipient);
   const kind = RECIPIENT_TEXT[f.sink.recipient.kind];
   return name === undefined ? kind : `${kind} ${q(name)}`;

@@ -45,6 +45,10 @@ export interface PathRecipient {
     | 'api'
     /** The host is written in the code, inside a page or a text. */
     | 'written_address'
+    /** A package that is on no list: only its name is known. */
+    | 'package'
+    /** A way out that the language brings along; the code does not say who is at its end. */
+    | 'exit'
     | 'none';
 }
 

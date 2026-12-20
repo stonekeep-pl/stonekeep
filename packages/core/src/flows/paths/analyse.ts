@@ -8,7 +8,7 @@ import { basename, join, resolve, sep } from 'node:path';
 import { classify } from '../../classifier.js';
 import type { FieldOverride } from '../../config.js';
 import { StonekeepError } from '../../errors.js';
-import { isComponentFile, typeScriptIn } from '../../changes/component.js';
+import { boundAddresses, isComponentFile, typeScriptIn } from '../../changes/component.js';
 import { DEFAULT_EXCLUDED_DIRS, globToRegExp, listFiles } from '../../files.js';
 import { formatZodError, type RuleSet } from '../../rules.js';
 import { MAX_FILE_BYTES, decodeSource } from '../../scanner.js';
@@ -24,7 +24,7 @@ import {
   type RawFinding,
   type Target,
 } from './engine.js';
-import { bladeToPhp, twigToPhp } from './address.js';
+import { foreignForms, bladeToPhp, twigToPhp } from './address.js';
 import {
   CI_DIR,
   DECLARATIONS,
@@ -195,6 +195,13 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     if (project.ts.length > 0) {
       const ts = await loadTypeScript();
       const done = lowerTypeScript({
+        sentBy: project.sentBy,
+        scriptOf: new Map(
+          [...project.sentBy.keys()].map((x) => [
+            x,
+            typeScriptIn(x, project.texts.get(x) ?? '') ?? '',
+          ]),
+        ),
         ts,
         files: project.ts,
         known: project.known,
@@ -231,6 +238,9 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       reuse: options.reuse,
       wantsLost: options.onLost !== undefined,
       askIn: options.askIn && new Set(options.askIn),
+      hasBaseAddress: [...project.texts.values()].some((x) =>
+        /\.defaults\s*(?:\.\s*baseURL|\[|=)/.test(x),
+      ),
     });
     raws = engine.run().findings;
     // the number of passes is limited: say so when values were still changing
@@ -368,6 +378,8 @@ interface ProjectFiles {
   ts: SourceText[];
   php: SourceText[];
   texts: Map<string, string>;
+  /** File -> place of an expression in its template -> the company whose form sends it. */
+  sentBy: Map<string, ReadonlyMap<number, string>>;
   coverage: PathCoverage;
   gaps: { code: string; pos: Pos }[];
 }
@@ -393,6 +405,7 @@ function readProject(
     ts: [],
     php: [],
     texts: new Map(),
+    sentBy: new Map(),
     coverage,
     gaps: [],
   };
@@ -453,16 +466,16 @@ function readProject(
     }
     onRead?.(file);
     const text = isComponent
-      ? typeScriptIn(file, source)
+      ? withTemplate(file, source, out.sentBy)
       : /\.blade\.php$/i.test(file)
         ? bladeToPhp(source)
         : source;
-    if (text === undefined) {
-      // a component in JavaScript, or of markup only
+    // a component in JavaScript, or of markup only: its script stays unread, whatever its template shows
+    if (isComponent && typeScriptIn(file, source) === undefined) {
       const ext = OTHER_CODE.exec(file)?.[0].toLowerCase() ?? '';
       other.set(ext, (other.get(ext) ?? 0) + 1);
-      continue;
     }
+    if (text === undefined) continue;
     if (isComponent) skip('component_markup', file);
     if (
       !wanted.has(file) &&
@@ -494,6 +507,28 @@ function readProject(
     .map(([extension, files]) => ({ extension, files }))
     .sort((a, b) => b.files - a.files || compareStrings(a.extension, b.extension));
   return out;
+}
+
+/** The script of a component and the addresses in its template, one over the other in their places. */
+function withTemplate(
+  file: string,
+  source: string,
+  sentBy: Map<string, ReadonlyMap<number, string>>,
+): string | undefined {
+  const script = typeScriptIn(file, source);
+  const all = foreignForms(source);
+  const bound = boundAddresses(
+    file,
+    source,
+    (at) => all.find((f) => at > f.from && at < f.to)?.host,
+  );
+  if (!bound) return script;
+  sentBy.set(file, bound.forms);
+  if (script === undefined) return bound.code;
+  let text = '';
+  for (let i = 0; i < source.length; i++)
+    text += /\s/.test(bound.code[i] ?? ' ') ? (script[i] ?? ' ') : (bound.code[i] ?? ' ');
+  return text;
 }
 
 /** A link to a folder or to a code file that is not read at its real place either. */

@@ -32,6 +32,8 @@ export type Expr =
       ambient?: boolean | undefined;
       /** `undefined` / `null`: used to tell `{ ...o, phone: undefined }`. */
       nullish?: boolean | undefined;
+      /** The first characters of a path, `/api`. */
+      start?: string | undefined;
     }
   /** Template string, interpolated PHP string or a chain of `+`/`.` with a string in it. */
   | {
@@ -44,6 +46,8 @@ export type Expr =
       partPos: Pos[];
       concat: boolean;
       host?: string | undefined;
+      /** The first characters, when they are written in the code. */
+      start?: string | undefined;
       /** For each part: the host of another company in whose address it is written. */
       into?: (string | undefined)[] | undefined;
     }
@@ -199,6 +203,8 @@ export interface Param {
   typeName?: string | undefined;
   /** A number, a flag or a date: no name, no address. */
   isPlain?: boolean | undefined;
+  /** A text or one of some words: a single value and no object. */
+  isScalar?: boolean | undefined;
   hint?: ParamHint | undefined;
 }
 

@@ -115,8 +115,40 @@ export interface SrcObj {
   objects?: number | undefined;
   /** It came in by `...x`: the place, for an edit. */
   spread?: Pos | undefined;
+  /** For a value that no code gives: what its name says about it. See {@link Openness}. */
+  open?: Openness | undefined;
   pos: Pos;
 }
+
+/**
+ * A value that no code gives can be data of a person when it is a whole `object` (`dane`, `body`) or a text
+ * that somebody writes (`free`: `pytanie`). A `piece` is a state, a number, a part of a text. Without a word
+ * of it the place decides: alone it may be an object, under a key it is what the key says.
+ */
+export type Openness = 'object' | 'free' | 'piece';
+export const HOLDER =
+  /^\$?(?:dane|data|body|payload|formularz|form|formData|input|req|request|zadanie|rekord|records?|rows?|wiersz|entry|wpis|object|obj|obiekt|values|fields|pola|osoba|person)$/i;
+const FREE =
+  /^\$?(?:pytanie|question|prompt|tresc|wiadomosc|message|uwagi|notatka|komentarz|comment|zapytanie)$/i;
+const SMALL =
+  /(?:^|[a-z_])(?:id|Id|ID|uuid|sku|status|state|stan|code|kod|type|typ|kind|rodzaj|count|total|ile|ilosc|liczba|razem|suma|index|indeks|page|strona|limit|offset|port|url|uri|path|sciezka|plik|file|folder|dir|katalog|time|czas|date|day|dzien|now|duration|err|error|exception|blad|wyjatek|reason|msg|komunikat|label|nazwa|version|wersja|env|flag|flaga|key|klucz|cena|price|kwota|amount|level|poziom|method|metoda|event|zdarzenie|action|akcja|channel|kanal|category|kategoria|lang|locale|waluta|currency|proba|attempt)$|^\$?(?:[a-z]|ms|od|do|ex|ok)$/;
+export const opennessOf = (name: string): Openness | undefined =>
+  HOLDER.test(name)
+    ? 'object'
+    : FREE.test(name)
+      ? 'free'
+      : SMALL.test(
+            name.replace(
+              /(?:Id|Status|Count|Url|Path|Date|Code|Type|Error|Key|Price)s?$/,
+              (x) => `_${x.toLowerCase().replace(/s$/, '')}`,
+            ),
+          )
+        ? 'piece'
+        : undefined;
+
+/** The last key a value stands under; a list adds none. */
+export const lastKey = (within: readonly string[]): string | undefined =>
+  within.filter((k) => k !== '[]').pop();
 
 /** An object of a package or a global API, by the way it was reached: `openai` `default.new.chat`. */
 export interface Lib {
@@ -278,7 +310,7 @@ function unionBy<T>(
 
 const srcKey = kept(
   (s: SrcObj): string =>
-    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}`,
+    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}`,
 );
 const libKey = (l: Lib): string =>
   `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${(l.names ?? []).map(nameKey).join(',')}`;
@@ -429,7 +461,7 @@ export interface Inside {
   /** Fields of an object of a class of the project. */
   fieldsOf(cls: string): Iterable<Val>;
   /** A value inside that no code gives, with the key it stands under. */
-  onOpen?: ((key: string | undefined, within: readonly string[]) => void) | undefined;
+  onOpen?: ((x: Val, within: readonly string[]) => void) | undefined;
   /** An object was not opened, because it sits too deep in others. */
   onClosed?(cls: string): void;
 }
@@ -476,7 +508,7 @@ export function collect(v: Val, into: Inside): void {
         : { ...t, steps: way, objects: (t.objects ?? 0) + opened - 1 };
     };
     for (const t of x.t ?? []) into.emit(whole(t), within);
-    if (into.onOpen && isUnsaid(x)) into.onOpen(within[within.length - 1], within);
+    if (into.onOpen && isUnsaid(x)) into.onOpen(x, within);
     for (const [k, p] of x.props ?? []) open(p, steps, depth + 1, opened, [...within, k]);
     if (x.elem) open(x.elem, steps, depth + 1, opened, [...within, '[]']);
     for (const c of x.inst ?? [])

@@ -114,14 +114,23 @@ i skrypty. Wyglądu strony nie czyta, choć i tam można wywołać funkcję, wi�
 Komponent ze skryptem w JavaScript jest na niej jako inny język. `stonekeep flows` czyta komponenty tak samo.
 
 Adres innej firmy wpisany w stronę albo w tekst, np. `<img src="https://licznik.example/p?e=…">`, to też przekazanie
-danych, jeśli trafia do niego pole osobowe. Program szuka takich adresów w TypeScript, JavaScript, PHP, Blade i Twig.
+danych, jeśli trafia do niego pole osobowe. Program szuka takich adresów w TypeScript, JavaScript, PHP, Blade i Twig, a w szablonie Vue w atrybutach
+`:src`, `:href` i `:action`.
 Strona, która tylko pokazuje pole, `mailto:`, `tel:` i adres własnego serwisu to nie przekazanie.
 
 Gdy w zmienionym pliku coś trafia do dziennika albo odbiorcy, a z kodu nie wynika, co to jest, program:
 
 - pyta o pole, jeśli wskazuje na nie nazwa (`$user->telefon`),
 - pyta o cały obiekt, jeśli jego nazwa pasuje do tabeli (`json_encode($user)`),
-- w pozostałych przypadkach podaje plik i wiersz na liście „Nie sprawdzono”.
+- podaje plik i wiersz, a w pierwszej linii liczbę miejsc, jeśli to cały obiekt (`dane`, `body`) albo tekst pisany przez
+  człowieka, który wychodzi z programu (`pytanie`),
+- w pozostałych przypadkach (identyfikatory, stany, liczby, daty, treść błędu) podaje na końcu jedną liczbę. Pliki i wiersze
+  są w wyniku JSON, w polu `otherOpenValues`.
+
+Wyjściem z programu jest też to, co daje sam język: w przeglądarce `WebSocket`, `postMessage`, `location`, formularz albo
+obrazek z adresem innej firmy, w Node `http`, `net`, `child_process`, w PHP `file_get_contents` z adresem, `fsockopen`,
+`SoapClient`, `exec`. Gdy pole osobowe dostaje funkcja, której program nie zna, pyta o nią z nazwy. Adres względny
+(`/api/…`) to własny serwer, nie odbiorca, chyba że projekt ustawia inny adres bazowy.
 
 Wartość bez typu, np. `u: any`, program ocenia według pola o tej samej nazwie i pisze, że to prawdopodobnie ono. To, na co
 klient się zgodził, przechodzi. Gdy pole jest objęte zakazem, wynik brzmi „nie wiadomo”, a kod wyjścia to 1.

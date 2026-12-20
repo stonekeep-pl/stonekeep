@@ -158,8 +158,6 @@ describe('a variable that no code here gives', () => {
   it.each([
     ['a.php', '<?php\nerror_log($cos);\n', 2],
     ['a.js', 'console.log(cos);\n', 1],
-    ['b.js', "console.log('start ' + cos);\n", 1],
-    ['c.js', 'const t = `start ${cos}`;\nconsole.log(t);\n', 2],
     ['src/a.ts', 'export const a = (cos: any) => {\n  console.log(cos);\n};\n', 2],
   ])('without a personal name it is named with its line (%s)', async (file, text, line) => {
     const r = await pr({ [file]: text });
@@ -169,6 +167,32 @@ describe('a variable that no code here gives', () => {
     expect((await r.run('pr', '--base', 'main')).out).toContain(
       'Bez zatrzymania, ale nie ustalono, co wychodzi z programu (miejsca: 1)',
     );
+  });
+
+  it.each([
+    ['b.js', "console.log('start ' + cos);\n", 1],
+    ['c.js', 'const t = `start ${cos}`;\nconsole.log(t);\n', 2],
+    ['a.php', "<?php\nerror_log('zamowien: ' . $n);\n", 2],
+    [
+      'src/a.ts',
+      'export const a = (id: string, stan: string) =>\n  fetch(process.env.SMS_URL!, { body: JSON.stringify({ id, stan }) });\n',
+      2,
+    ],
+  ])('a state, a count or a part of a text is one quiet line (%s)', async (file, text, line) => {
+    const r = await pr({ [file]: text });
+    expect([r.code, r.ways, r.unknown]).toEqual([0, [], []]);
+    expect(r.review.otherOpenValues).toEqual([{ file, lines: [line] }]);
+    const { out } = await r.run('pr', '--base', 'main');
+    expect(out).not.toMatch(/Nie ustalono|nie ustalono/);
+    expect(out).toContain('(np. identyfikatory, stany, liczby): 1.');
+  });
+
+  it('names the host and the ban on it, also inside of a function nobody knows', async () => {
+    const r = await pr({
+      'a.php': "<?php\nprzekaz_dalej('https://licznik.example.net/p?e=' . $user->email);\n",
+    });
+    expect(r.ways).toEqual(['review users.email external licznik.example.net']);
+    expect(r.found[0]?.accepted.mayBreak).toEqual(['bez-licznika']);
   });
 
   it('texts, numbers, what the code gives itself and the address of a mail are no question', async () => {

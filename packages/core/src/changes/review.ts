@@ -101,6 +101,14 @@ const EXPLAINED: ReadonlySet<ChangeKind> = new Set([
 
 export const CHANGE_REVIEW_POLICY_FILE = 'stonekeep.change-policy.yaml';
 
+const openIn = (
+  all: readonly Unchecked[] | undefined,
+  isPiece: boolean,
+): { file: string; lines: number[] }[] =>
+  (all ?? [])
+    .filter((u) => u.kind === 'value' && (u.isPiece === true) === isPiece)
+    .map(({ file = '', lines = [] }) => ({ file, lines: [...lines] }));
+
 export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   const { head, accepted, proposed, today } = input;
   // The base may be from before the names had a schema. One name for one field, in all of it.
@@ -639,9 +647,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     unchecked: [...(input.unchecked ?? [])],
     ...(input.record?.length && { record: [...input.record] }),
     unread: [...(input.unread ?? [])],
-    openValues: (input.unchecked ?? [])
-      .filter((u) => u.kind === 'value')
-      .map(({ file = '', lines = [] }) => ({ file, lines: [...lines] })),
+    openValues: openIn(input.unchecked, false),
+    otherOpenValues: openIn(input.unchecked, true),
     policy: {
       accepted: accepted?.ref ?? null,
       proposed: proposed?.ref ?? null,
