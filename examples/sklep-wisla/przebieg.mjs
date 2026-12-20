@@ -573,9 +573,18 @@ export function granica(out, historia) {
 }
 
 /** The command line: the check of the computer, the folder, the run. Shared with a run on a panel. */
-export async function polecenie({ domyslny, opcje = {}, wpisy = [], budowa = BUDOWA, porty, run }) {
+export async function polecenie({
+  domyslny,
+  args = process.argv.slice(2),
+  opcje = {},
+  wpisy = [],
+  budowa = BUDOWA,
+  porty,
+  run,
+}) {
   const say = (line) => process.stdout.write(`${line}\n`);
   const { values } = parseArgs({
+    args,
     options: { ...opcje, out: { type: 'string' }, reset: { type: 'boolean', default: false } },
   });
   const out = resolve(values.out ?? domyslny);
