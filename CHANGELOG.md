@@ -318,6 +318,8 @@
 - **Control characters in names are written as `\u001b`** by every command and in the files it makes. Only `scan`,
   `check` and `pr` did that.
 - **A folder without the right to write** gives one sentence and exit code 2, not a stack trace.
+- **An answer of a service longer than 10 MB is not read to its end** (`answer_too_large`). After a write it is
+  unknown whether the change was made, as after a lost answer.
 
 ### One request through the shop, the newsletter, the invoices and the payments
 
