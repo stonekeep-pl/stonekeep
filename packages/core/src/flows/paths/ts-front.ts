@@ -6,6 +6,7 @@
  * Imports between files of the project are resolved here, with the aliases of `tsconfig.json` and the
  * names of workspace packages.
  */
+import { own } from './own.js';
 import type ts from 'typescript';
 import { FlowBudgetError } from '../internal.js';
 import type { TypeScript } from '../internal.js';
@@ -845,7 +846,7 @@ class FileLowering {
     const { ts } = this;
     const pos = this.pos(id);
     const from = this.info.imports.get(name);
-    const entity = this.options.models[name] ?? this.options.entityOf(name);
+    const entity = own(this.options.models, name) ?? this.options.entityOf(name);
     const typeName = from && from.name !== 'default' && from.name !== '*' ? from.name : name;
     if (from) {
       const allowed = this.modules.allows(name, from.module, from.target, pos);
@@ -904,7 +905,14 @@ class FileLowering {
       const key = propertyName(ts, m.name);
       if (key === undefined) continue;
       fields.push(key);
-      this.typeHint(m.type, (h) => (props[key] = h), depth + 1);
+      this.typeHint(
+        m.type,
+        (h) => {
+          // `__proto__` would not become a key of the table
+          if (key !== '__proto__') props[key] = h;
+        },
+        depth + 1,
+      );
     }
     if (fields.length > 0) set({ k: 'shape', name, fields, props });
   }

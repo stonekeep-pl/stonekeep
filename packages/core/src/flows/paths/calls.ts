@@ -3,6 +3,7 @@
  * the objects of WordPress, WooCommerce and PrestaShop. Each is a sink, a source, a transformation,
  * a function that passes its arguments on, or unknown.
  */
+import { own } from './own.js';
 import {
   AI_SDK_PROVIDERS,
   LOGGER_PKGS,
@@ -288,7 +289,7 @@ function libCall(
 
   if (pkg === 'fastify' && path[path.length - 2] === 'log' && LOG_LEVELS.has(last))
     return eng.log('fastify', e.args, args, e.pos, frame);
-  const logger = pkg === LOGGER_OBJECT ? path[0] : LOGGER_PKGS[pkg];
+  const logger = pkg === LOGGER_OBJECT ? path[0] : own(LOGGER_PKGS, pkg);
   if (
     logger !== undefined &&
     LOG_LEVELS.has(last) &&
@@ -300,13 +301,13 @@ function libCall(
   const ai = aiCall(l);
   if (ai !== undefined) {
     const model = first.props?.get('model')?.lib?.[0]?.pkg ?? '';
-    const provider = ai === 'vercel' ? (AI_SDK_PROVIDERS[model] ?? 'ai-sdk') : ai.provider;
+    const provider = ai === 'vercel' ? (own(AI_SDK_PROVIDERS, model) ?? 'ai-sdk') : ai.provider;
     const own = eng.httpSink(provider, l.names ?? [], []).recipient;
     const recipient = own.basis === 'configuration' ? own : sdk(provider, 'ai_service');
     eng.sink({ kind: 'ai', api: provider, recipient }, payload(e.args, args), e.pos, frame);
     return EMPTY;
   }
-  if (AI_SDK_PROVIDERS[pkg] !== undefined) return { lib: [called(l)] };
+  if (own(AI_SDK_PROVIDERS, pkg) !== undefined) return { lib: [called(l)] };
 
   const analytics = analyticsCall(l);
   if (analytics !== undefined) {
@@ -1416,7 +1417,7 @@ function phpMethod(
   }
   if (method === 'fputcsv' || method === 'fwrite')
     return fileWrite(eng, method, payload(e.args, args), pos, frame);
-  const record = PHP_RECORD_CLASSES[cls];
+  const record = own(PHP_RECORD_CLASSES, cls);
   // `Customer::getByEmail()`, `Order::getByCartId()`: a static finder gives a record
   if (
     record &&

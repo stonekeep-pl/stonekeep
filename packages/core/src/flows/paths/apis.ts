@@ -2,7 +2,8 @@
  * What the engine knows about packages and global functions: which calls are sinks (logs, AI,
  * analytics, HTTP, storage, exports), which give records of personal data, which transform a value.
  *
- * Knowledge is matched on the way a value was reached from an import (`Lib`): package name and the
+ * Knowledge is matched on the way a value was reached from an import { own } from './own.js';
+import (`Lib`): package name and the
  * path of properties, calls (`()`) and constructions (`new`). A name alone counts only for globals of
  * the language (`console`, `fetch`, PHP functions) and for logger objects by convention.
  */
@@ -170,7 +171,7 @@ export function aiCall(lib: Lib): AiCall | 'vercel' | undefined {
     const method = path[path.length - 1] ?? '';
     if (LANGCHAIN_METHODS.has(method) || method === 'embedQuery' || method === 'embedDocuments') {
       const cls = path[0] ?? '';
-      return { provider: LANGCHAIN_PROVIDERS[cls] ?? `langchain:${cls}` };
+      return { provider: own(LANGCHAIN_PROVIDERS, cls) ?? `langchain:${cls}` };
     }
   }
   if (pkg === 'ai' && path.length === 1 && VERCEL_AI.has(path[0] ?? '')) return 'vercel';

@@ -5,6 +5,7 @@
  *
  * Nothing of the analysed project is executed. Where the engine cannot follow, it records a gap.
  */
+import { own } from './own.js';
 import {
   ENCRYPT_NAME,
   HASH_NAME,
@@ -549,7 +550,7 @@ export class Engine {
           entity: hint.name,
           origin: 'type',
           basis: 'name_rule',
-          fields: hint.fields.filter((f) => hint.props[f] === undefined),
+          fields: hint.fields.filter((f) => own(hint.props, f) === undefined),
           pos,
         };
         const one: Val = { src: [src], props: new Map(props) };
@@ -566,7 +567,7 @@ export class Engine {
   private guessed(p: Param): Val {
     const { pos } = p.pattern;
     const name = p.pattern.k === 'bind' ? p.pattern.name : '';
-    const sdk = SDK_NAMES[name];
+    const sdk = own(SDK_NAMES, name);
     if (sdk !== undefined) return { lib: [{ pkg: sdk, path: ['new'] }] };
     const entity = this.options.entityOf(p.typeName ?? name) ?? this.options.entityOf(name);
     const src: SrcObj = {
@@ -638,7 +639,7 @@ export class Engine {
     if (s.only !== undefined && !s.only.has(name) && !s.only.has(rawName)) return EMPTY;
     if (/^\d+$/.test(name)) return { src: [{ ...s, list: undefined }] };
     if (s.kind === 'presta_params') {
-      const cls = name === 'object' ? prestaObjectClass(s.entity) : PRESTA_PARAM_CLASSES[name];
+      const cls = name === 'object' ? prestaObjectClass(s.entity) : own(PRESTA_PARAM_CLASSES, name);
       return cls === undefined ? EMPTY : { src: [this.record(cls, 'prestashop', pos)] };
     }
     if (s.kind === 'request' && name !== 'ip') {
@@ -682,7 +683,7 @@ export class Engine {
   /** Fields a record is known to have. */
   private namesOf(s: SrcObj): readonly string[] {
     if (s.mapEntity !== undefined) return this.options.fieldsOf(s.mapEntity);
-    return s.fields ?? KNOWN_ENTITY_FIELDS[s.entity] ?? this.table(s.entity);
+    return s.fields ?? own(KNOWN_ENTITY_FIELDS, s.entity) ?? this.table(s.entity);
   }
 
   /** Is this name given by the record, whatever the object had under it before? */

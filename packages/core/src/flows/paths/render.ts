@@ -3,6 +3,7 @@
  * of the agency, who gets neither. No source text, value or address in either. A path is always named
  * a possibility: the analysis reads the code and does not see what was sent.
  */
+import { own } from './own.js';
 import { nothingRead } from './analyse.js';
 import { escapeCode } from '../../review-render.js';
 import { configWarningText } from '../render.js';
@@ -156,7 +157,8 @@ function meant(f: PathFinding): string {
   return `${fieldIds.slice(0, MAX_MEANT).map(q).join(' lub ')}${more > 0 ? ` i jeszcze ${more}` : ''}`;
 }
 
-const category = (f: PathFinding): string => CATEGORY_TEXT[f.source.category] ?? f.source.category;
+const category = (f: PathFinding): string =>
+  own(CATEGORY_TEXT, f.source.category) ?? f.source.category;
 
 /** Names people know the services by. */
 const SERVICE_NAMES: Readonly<Record<string, string>> = {
@@ -212,7 +214,7 @@ function plainRecipient(f: PathFinding): string {
     case 'external_service':
     case 'own_service': {
       // a name in the configuration was written by a person
-      const known = basis === 'configuration' ? name : (SERVICE_NAMES[name] ?? name);
+      const known = basis === 'configuration' ? name : (own(SERVICE_NAMES, name) ?? name);
       return `${RECIPIENT_TEXT[kind]}: ${q(known).slice(1, -1)}`;
     }
   }
@@ -393,7 +395,7 @@ function renderDecisions(out: string[], report: PathReport): void {
 /** The file or folder itself is the place. */
 const WHOLE_FILES = new Set(['test_file', 'library_file', 'excluded_folder']);
 
-const gapText = (g: CoverageItem): string => COVERAGE_TEXT[g.code] ?? g.code;
+const gapText = (g: CoverageItem): string => own(COVERAGE_TEXT, g.code) ?? g.code;
 
 function renderCoverage(out: string[], report: PathReport): void {
   const { files, unread, unsupported, gaps } = report.coverage;
