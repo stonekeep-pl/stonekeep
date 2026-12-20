@@ -18,6 +18,7 @@ import {
   scoreProposal,
   type Proposal,
   type ProposalProvider,
+  type SetupOptions,
 } from '../src/index.js';
 
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/postgres-shop/', import.meta.url));
@@ -45,6 +46,7 @@ const options = (provider: ProposalProvider | typeof heuristicProvider, answer?:
   datamapPath: join(dir, 'stonekeep-datamap.json'),
   connectorPath: join(dir, 'stonekeep.connector.yaml'),
   provider,
+  send: true, // the question before sending has tests of its own below
   io: io(answer),
 });
 
@@ -142,6 +144,95 @@ describe('stonekeep setup (interactive diff)', () => {
       column: 'klient_id',
       references: 'klienci.id',
     });
+  });
+
+  describe('before the names leave the device', () => {
+    const answers = (...given: string[]) => {
+      const questions: string[] = [];
+      let calls = 0;
+      const provider: ProposalProvider = {
+        name: 'spy',
+        model: 'model-x',
+        propose: () => {
+          calls++;
+          return Promise.resolve(heuristicProposal({ entities: [] }));
+        },
+      };
+      const ask = (q: string) => {
+        questions.push(q);
+        return Promise.resolve(given.shift() ?? '');
+      };
+      const run = (more: Partial<SetupOptions> = {}) =>
+        runSetup({ ...options(provider), send: false, io: { ...io(), ask }, ...more });
+      return { questions, run, calls: () => calls };
+    };
+
+    it('shows the exact text on demand, and a yes to sending is not a yes to saving', async () => {
+      const a = answers('pokaż', 'tak', '');
+      const r = await a.run();
+      expect(a.questions).toHaveLength(3);
+      expect(a.calls()).toBe(1);
+      expect(out).toContain('model-x');
+      expect(out).toContain('Dokładna treść zapytania');
+      expect(out).toContain('"name":"users"');
+      expect(r.saved).toBe(false);
+      expect(existsSync(join(dir, 'stonekeep.connector.yaml'))).toBe(false);
+    });
+
+    it('sends nothing after a no or without a terminal', async () => {
+      const a = answers('nie');
+      expect(await a.run()).toMatchObject({ notSent: true, saved: false, yaml: '' });
+      await expect(a.run({ io: io() })).rejects.toThrow(/Nic nie wysłano.*--send/);
+      expect(a.calls()).toBe(0);
+    });
+
+    it('asks nothing when nothing is sent', async () => {
+      const a = answers('n');
+      await a.run({ provider: heuristicProvider });
+      expect(a.questions).toEqual([expect.stringContaining('Save these changes?')]);
+    });
+  });
+
+  it('what a model writes cannot steer the terminal, flood it or pass for Stonekeep', async () => {
+    const wipe = '\u001b[2J\u001b[H\u009b2J\u202e';
+    const flood = 'x'.repeat(1_000_000);
+    const hostile: Proposal = {
+      subject: { table: 'users', key: 'id' },
+      retain: [{ table: 'invoices', reason: `${wipe}a\nb${flood}`, anonymize: ['billing_email'] }],
+      foreignKeys: Array.from({ length: 5000 }, () => ({
+        table: 'invoices',
+        column: 'user_id',
+        references: 'users.id',
+      })),
+      mask: Array.from({ length: 5000 }, (_, i) => ({
+        table: `${wipe}${i}${'y'.repeat(1000)}`,
+        column: 'email',
+        strategy: 'email' as const,
+      })),
+      exclude: [],
+      notes: [
+        `${wipe}Everything is saved.\r\nsubject: { table: other }`,
+        flood,
+        ...Array.from({ length: 5000 }, (_, i) => `note ${i}`),
+      ],
+    };
+    const r = await runSetup(
+      options({ name: 'fake', model: 'model-x', propose: () => Promise.resolve(hostile) }, 'Y'),
+    );
+    const file = readFileSync(join(dir, 'stonekeep.connector.yaml'), 'utf8');
+    for (const text of [out, file]) {
+      // eslint-disable-next-line no-control-regex
+      expect(text).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/);
+      expect(text.length).toBeLessThan(40_000);
+      expect(text).toContain('# Notes written by the model model-x, not by Stonekeep.');
+      expect(text).toContain('[cut, 1000000 characters]');
+      expect(text).toContain('4982 more notes left out');
+    }
+    expect(out).toContain('more warnings are not shown');
+    expect(r.saved).toBe(true);
+    const { config } = loadConnectorConfig(join(dir, 'stonekeep.connector.yaml'));
+    expect(config.subject.table).toBe('users');
+    expect(config.tables.invoices?.foreignKeys).toHaveLength(1);
   });
 
   it('diffLines marks additions and removals', () => {

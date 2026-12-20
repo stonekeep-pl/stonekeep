@@ -163,12 +163,23 @@ const FINDING_PL: Record<FindingKind, string> = {
 
 const list = (items: readonly string[]): string => items.map((i) => `  - ${i}\n`).join('');
 
-/** The preview for a person who decides whether the request may be sent. */
-export function renderPreviewPl(preview: SendPreview): string {
-  const anthropic = preview.destination.startsWith(`${DEFAULT_BASE_URL}/`);
-  const recipient = anthropic
+const recipientPl = (preview: SendPreview): string =>
+  preview.destination.startsWith(`${DEFAULT_BASE_URL}/`)
     ? `do firmy Anthropic, pod adres ${preview.destination}`
     : `pod adres ustawiony w ANTHROPIC_BASE_URL: ${preview.destination}`;
+
+/** What, to whom and how much, for the person who is asked whether it may be sent. */
+export function renderSendQuestionPl(preview: SendPreview): string {
+  return `
+Aby ułożyć propozycję, Stonekeep wyśle nazwy z Twojego schematu ${recipientPl(preview)} (model ${preview.model}).
+${list(preview.categories.map((c) => `${c.labelPl}: ${c.count}`))}Danych z bazy w tym nie ma, ale same nazwy też mogą coś ujawnić. Wysłanej treści nie da się cofnąć.
+Tryb --offline układa propozycję bez wysyłania, a --alias zastępuje wybrane nazwy pseudonimami.
+`;
+}
+
+/** The preview for a person who decides whether the request may be sent. */
+export function renderPreviewPl(preview: SendPreview): string {
+  const recipient = recipientPl(preview);
   const head = 'Podgląd wysyłki. Nic nie zostało wysłane ani zapisane.\n';
 
   if (preview.blocked) {

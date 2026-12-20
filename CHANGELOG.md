@@ -4,6 +4,8 @@
 
 ### Breaking or visible changes
 
+- **`stonekeep setup` asks before the names of the schema go to the AI service**, and says to whom and how many.
+  Without a terminal it sends nothing unless `--send` is given: a script that runs `setup` without `--offline` has to add it.
 - **The consent banner stores and sends nothing that recognises a visitor before a choice.** 0.9.0 made a random id with
   the first request. Now a visitor without an account gets one with the first consent; a refusal stays in the browser, without
   an id and without a request; after everything is withdrawn the id is removed. An existing backend has to answer a `GET` without
@@ -458,6 +460,9 @@
 
 ### Corrected
 
+- **`stonekeep setup` shows what the model wrote instead of obeying it.** Control characters in its notes could clear the
+  screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
+  terminal and in the file as the text of the model.
 - `ropa` and `dokumenty` printed yesterday's date between midnight and 1 or 2 a.m. in Poland.
 - A column added by `ALTER TABLE` in a file that sorts before the file that creates the table was lost
   without a warning. With `CREATE TABLE IF NOT EXISTS` the whole table was lost. Both are read now.

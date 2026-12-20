@@ -211,6 +211,8 @@ Options (breach-card); works on local files only and sends nothing:
 
 Options (setup):
       --preview          Show in Polish exactly what would leave this device; sends and saves nothing
+      --send             Send the names without asking first. Without a terminal nothing is sent unless
+                         this is given. Saving is always asked about
       --alias <names>    Replace these table/column names by pseudonyms before sending (comma-separated,
                          repeatable), or "suggested" for names that look telling. The map stays in memory
       --offline          Use local rules only; nothing is sent
@@ -788,6 +790,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         model: { type: 'string' },
         offline: { type: 'boolean', default: false },
         preview: { type: 'boolean', default: false },
+        send: { type: 'boolean', default: false },
         alias: { type: 'string', multiple: true },
         ropa: { type: 'string' },
         lang: { type: 'string' },
@@ -858,6 +861,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           out: values.out,
           offline: values.offline,
           preview: values.preview,
+          send: values.send,
           alias: values.alias,
         },
         io,

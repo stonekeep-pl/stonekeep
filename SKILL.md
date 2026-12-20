@@ -36,8 +36,9 @@ not guarantee legal compliance, so never claim that it does.
 - `stonekeep delete --subject-env VAR` **without** `--apply`: a dry run that shows what would be deleted
   or retained, with counts only.
 - `stonekeep mask` **without** `--apply`: a dry run of the staging clone plan.
-- `stonekeep setup`: proposes `stonekeep.connector.yaml` changes from schema metadata. It shows a diff and only
-  saves after a human types Y. Do not answer that prompt yourself.
+- `stonekeep setup`: proposes `stonekeep.connector.yaml` changes from schema metadata. It asks before
+  the names go to an AI service, then shows a diff, and only saves after a human types Y. Do not answer
+  these prompts yourself, and do not add `--send` unless a human told you to.
 - MCP server (`stonekeep-mcp`): `scan_codebase`, `plan_compliance_yaml`, `dry_run_delete`. There is
   deliberately no tool that executes a deletion. You see the subject key you pass to
   `dry_run_delete` and the counts it returns, so use it only with a key from a test database, or
