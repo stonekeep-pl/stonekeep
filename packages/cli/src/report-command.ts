@@ -11,6 +11,8 @@ import {
   parseCase,
   parseReportLabels,
   parseRequestDecisions,
+  printable,
+  printableText,
   readDataMap,
   type RequestDecisions,
   type ReviewResult,
@@ -130,7 +132,8 @@ const isChangeOnly = (flags: ReportFlags): boolean =>
   flags.caseFile === undefined &&
   flags.decisions === undefined;
 
-const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+/** The true names, each sign that could not be seen written as JSON writes it. */
+const json = (value: unknown): string => `${printableText(JSON.stringify(value, null, 2))}\n`;
 
 const KEEP_SUM =
   'Zapisz tę sumę poza folderem raportu, np. w zgłoszeniu. Bez niej nie wykryjesz podmiany pliku razem z manifestem.\n';
@@ -345,9 +348,6 @@ const PROBLEM_PL: Readonly<Record<VerifyProblem['code'], string>> = {
   mixed_projects: 'pliki należą do różnych projektów',
   mixed_reports: 'pliki należą do różnych spraw lub przebiegów',
 };
-/** File names come from the folder under test. */
-const printable = (s: string): string => s.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '?').slice(0, 200);
-
 function verify(dir: string, flags: ReportFlags, io: Io): number {
   if (flags.publicKey !== undefined || flags.fingerprint !== undefined)
     return verifySigned(dir, { ...flags, force: false }, io);

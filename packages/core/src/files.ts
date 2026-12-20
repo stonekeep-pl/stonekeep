@@ -1,6 +1,7 @@
 import { StonekeepError, errorMessage } from './errors.js';
 import { readdirSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
+import { globMatcher } from './pattern.js';
 import { compareStrings } from './text.js';
 
 /** Directories that never contain first-party schema definitions. */
@@ -26,34 +27,8 @@ export const DEFAULT_EXCLUDED_DIRS: readonly string[] = [
   'target',
 ];
 
-/**
- * Convert a gitignore-style glob to a RegExp over POSIX relative paths.
- * `**` spans directories, `*` and `?` stay within a segment. A pattern without
- * a `/` matches at any depth.
- */
-export function globToRegExp(glob: string): RegExp {
-  let pattern = glob.replace(/\\/g, '/').replace(/^\.\//, '');
-  const anchored = pattern.startsWith('/') || pattern.replace(/\/$/, '').includes('/');
-  pattern = pattern.replace(/^\//, '').replace(/\/$/, '');
-  let re = '';
-  for (let i = 0; i < pattern.length; i++) {
-    const c = pattern.charAt(i);
-    if (c === '*') {
-      if (pattern[i + 1] === '*') {
-        const slash = pattern[i + 2] === '/';
-        re += slash ? '(?:.*/)?' : '.*';
-        i += slash ? 2 : 1;
-      } else {
-        re += '[^/]*';
-      }
-    } else if (c === '?') {
-      re += '[^/]';
-    } else {
-      re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-    }
-  }
-  return new RegExp(`^${anchored ? '' : '(?:.*/)?'}${re}(?:/.*)?$`);
-}
+/** A glob of a project as something that can be asked about a path. Its cost has a limit, see there. */
+export const globToRegExp = globMatcher;
 
 function folderProblem(error: unknown): string {
   const code = (error as NodeJS.ErrnoException).code;

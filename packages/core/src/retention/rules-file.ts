@@ -1,4 +1,4 @@
-import { parse as parseYaml } from 'yaml';
+import { parseYamlText } from '../yaml-text.js';
 import { z } from 'zod';
 import { addDays } from '../dsar/calendar.js';
 import type { Catalog } from '../engine/catalog.js';
@@ -285,7 +285,7 @@ export type RetentionPolicyFile =
 function parseFile(source: string, what: string): unknown {
   try {
     // `core`: dates stay text, so a wrong one is reported instead of silently converted.
-    return parseYaml(source.replace(/^\uFEFF/, ''), { schema: 'core' });
+    return parseYamlText(source.replace(/^\uFEFF/, ''), { schema: 'core' });
   } catch {
     // The parser's message can quote the content.
     throw new StonekeepError('CONFIG', `${what} is not valid YAML or JSON`);

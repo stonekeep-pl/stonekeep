@@ -33,7 +33,7 @@ import {
   type ResolvedConfig,
 } from '@stonekeep/core/scan';
 // Commands are imported where they run: a static import here slows down every start.
-import { typed, typedCommand } from './hint.js';
+import { Interrupted, interrupted, readable, typed, typedCommand, unexpected } from './hint.js';
 import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
@@ -68,19 +68,52 @@ export interface Io {
   color?: boolean;
 }
 
-async function askTerminal(question: string): Promise<string> {
+/** Exported for the test: a terminal is two streams. */
+export async function askOn(
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+  question: string,
+): Promise<string> {
   const { createInterface } = await import('node:readline/promises');
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const rl = createInterface({ input, output });
   try {
-    return await rl.question(question);
+    // after Ctrl+D newer versions of Node.js reject the question, older ones never answer it
+    return await new Promise<string>((ok, fail) => {
+      rl.once('close', () => fail(new Interrupted()));
+      rl.question(question).then(ok, () => fail(new Interrupted()));
+    });
   } finally {
     rl.close();
   }
 }
+const askTerminal = (question: string): Promise<string> =>
+  askOn(process.stdin, process.stdout, question);
+
+const heard = new WeakSet<NodeJS.WriteStream>();
+
+/**
+ * `stonekeep report verify … | head` closes the pipe before the end. Then nobody reads the rest, and that is
+ * no error: the command goes on to its end, and its exit code stays the one of its result.
+ */
+function writerTo(stream: NodeJS.WriteStream): (text: string) => void {
+  if (!heard.has(stream)) {
+    heard.add(stream);
+    stream.on('error', (error: NodeJS.ErrnoException) => {
+      // Windows says EOF for the same
+      if (error.code === 'EPIPE' || error.code === 'EOF') return;
+      // the result did not arrive, e.g. on a full disk, so no exit code of a result may be given
+      process.once('exit', () => (process.exitCode = EXIT_ERROR));
+      if (stream !== process.stderr) unexpected(error, defaultIo());
+    });
+  }
+  return (text) => {
+    if (stream.writable) stream.write(text);
+  };
+}
 
 const defaultIo = (): Io => ({
-  stdout: (t) => process.stdout.write(t),
-  stderr: (t) => process.stderr.write(t),
+  stdout: writerTo(process.stdout),
+  stderr: writerTo(process.stderr),
   cwd: process.cwd(),
   env: process.env,
   ...(process.stdin.isTTY ? { ask: askTerminal } : {}),
@@ -132,6 +165,8 @@ Usage:
 
 Options (scan):
   -c, --config <file>    Config file (default: <path>/stonekeep.config.json, optional)
+  -d, --datamap <file>   The same as --out: the map may lie next to the project only when a person says so here.
+                         Also in check, flows, pr, wydanie, ropa, porady, dokumenty, policy, migracja
   -o, --out <file>       Datamap output path (default: <path>/stonekeep-datamap.json)
       --dry-run          Print results without writing the datamap
       --json             Print machine-readable JSON
@@ -271,6 +306,7 @@ Exit codes: 0 ok, 1 unmapped personal data found, 2 usage, configuration, safety
             3 partial failure (some connectors failed; see the report),
             4 delete --require-closable, request-status: the request cannot be closed yet; export: the copy has gaps,
             5 delete, also as a dry run: stopped on purpose, nothing was changed; "Zatrzymano" says why.
+              Also Ctrl+D at a question of any command.
 Stonekeep runs locally and sends no telemetry.
 `;
 
@@ -738,7 +774,16 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'questionnaire',
 ]);
 
-export async function main(argv: readonly string[], io: Io = defaultIo()): Promise<number> {
+export async function main(argv: readonly string[], given: Io = defaultIo()): Promise<number> {
+  const io = readable(given);
+  try {
+    return await run(argv, io);
+  } catch (error) {
+    return error instanceof Interrupted ? interrupted(io) : unexpected(error, io);
+  }
+}
+
+async function run(argv: readonly string[], io: Io): Promise<number> {
   if (argv[0] === 'przejrzystosc' || argv[0] === 'przejrzystość' || argv[0] === 'transparency') {
     // own options and Polish help: see `stonekeep przejrzystosc --help`
     const { runTransparencyCommand } = await import('./transparency-command.js');
@@ -1106,7 +1151,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           path,
           {
             config: values.config,
-            out: values.out,
+            out: values.out ?? values.datamap,
             dryRun: values['dry-run'],
             json: values.json,
             lang: spoken,
@@ -1156,6 +1201,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           resolve(io.cwd, path),
           {
             config: values.config !== undefined ? resolve(io.cwd, values.config) : undefined,
+            datamap: values.datamap !== undefined ? resolve(io.cwd, values.datamap) : undefined,
             init: values.init,
             dryRun: values['dry-run'],
           },
@@ -1169,6 +1215,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           path,
           {
             config: values.config,
+            datamap: values.datamap,
             lang: values.lang,
             format: values.format,
             out: values.out,
@@ -1184,6 +1231,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           path,
           {
             config: values.config,
+            datamap: values.datamap,
             out: values.out,
             date: values.date,
             force: values.force,

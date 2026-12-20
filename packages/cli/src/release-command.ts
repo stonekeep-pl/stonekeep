@@ -11,6 +11,8 @@ import {
   dateInZone,
   errorMessage,
   parseReportLabels,
+  printable,
+  printableText,
   renderChangeText,
 } from '@stonekeep/core';
 import {
@@ -45,6 +47,7 @@ Opcje:
   --release <nazwa>     Oznaczenie nowej wersji w raporcie, np. 1.5.0
   --previous <plik>     raport-wydania.json z poprzedniego raportu o tym samym wydaniu
   --labels <plik>       Nazwy tabel i pól zrozumiałe dla klienta
+  -d, --datamap <plik>  Mapa danych, jeśli leży obok projektu
   --demonstration       Oznacz raport jako przykład
 
 Kody wyjścia:
@@ -54,7 +57,8 @@ Kody wyjścia:
 `;
 
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
-const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+/** The true names, each sign that could not be seen written as JSON writes it. */
+const json = (value: unknown): string => `${printableText(JSON.stringify(value, null, 2))}\n`;
 
 /** Today, or the fixed moment that reproducible builds use. */
 function today(io: Io): string {
@@ -89,6 +93,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
         release: { type: 'string' },
         previous: { type: 'string' },
         labels: { type: 'string' },
+        datamap: { type: 'string', short: 'd' },
         demonstration: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
       },
@@ -124,6 +129,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
     const { config, changes, review, proposed, checked } = await compareRevisions(io.cwd, {
       base,
       today: day,
+      datamap: values.datamap === undefined ? undefined : resolve(io.cwd, values.datamap),
     });
     const context = collectReportContext(io.cwd);
     const on = (commit: string | null | undefined): string | null =>
@@ -192,25 +198,27 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
       );
       const lines = entries.map(
         (e) =>
-          `${e.no}  ${e.fieldId}${e.recipient ? ` -> ${e.recipient}` : ''}  ${e.location ? `${e.location.file}:${e.location.line}` : '-'}`,
+          `${e.no}  ${printable(`${e.fieldId}${e.recipient ? ` -> ${e.recipient}` : ''}  ${e.location ? `${e.location.file}:${e.location.line}` : '-'}`)}`,
       );
       writeFileSync(
         join(technical, 'szczegoly-techniczne.txt'),
-        `Dla zespołu programistów. Nie wysyłaj klientowi.\n\n${lines.join('\n')}\n\n${renderChangeText(changes)}`,
+        printableText(
+          `Dla zespołu programistów. Nie wysyłaj klientowi.\n\n${lines.join('\n')}\n\n${renderChangeText(changes)}`,
+        ),
         { flag: 'wx' },
       );
     }
     io.stdout(
       `Raport wydania: ${relative(io.cwd, target) || output}\n${releaseStateWord(report)}\n`,
     );
-    for (const gap of report.gaps) io.stdout(`  brakuje: ${gap}\n`);
+    for (const gap of report.gaps) io.stdout(`  brakuje: ${printable(gap)}\n`);
     for (const e of report.entries)
       io.stdout(
-        `  ${e.no} [${{ stopped: 'zatrzymane', open: 'do decyzji', settled: 'ustalone' }[e.state]}] ${e.what}: ${e.about}${e.to ? `, dokąd: ${e.to}` : ''}\n`,
+        `  ${e.no} [${{ stopped: 'zatrzymane', open: 'do decyzji', settled: 'ustalone' }[e.state]}] ${printable(`${e.what}: ${e.about}${e.to ? `, dokąd: ${e.to}` : ''}`)}\n`,
       );
     io.stdout(`Suma manifestu SHA-256: ${written.manifestSha256}\n`);
     // the report for the client names no files, and whoever runs this has to know which one
-    for (const gap of changes.gaps) io.stderr(`Dla zespołu: ${gap}\n`);
+    for (const gap of changes.gaps) io.stderr(`Dla zespołu: ${printable(gap)}\n`);
     io.stderr(
       'Uwaga: program nie rozpoznaje imion ani nazwisk. Przeczytaj raport, zanim go wyślesz.\n',
     );

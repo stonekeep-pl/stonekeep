@@ -115,7 +115,8 @@ Scans `path` (default `.`) and writes `stonekeep-datamap.json`:
 The output is deterministic: it's sorted and contains no timestamps, so a diff only shows real
 changes. Options:
 
-- `--out <file>`: write the datamap somewhere else.
+- `--datamap <file>`, `--out <file>`: write the datamap somewhere else. A map next to the project has to be named
+  here, and by `--datamap` in the other commands: the files of a project may only name files in its own folder.
 - `--config <file>`: use a different config file.
 - `--dry-run`: don't write anything.
 - `--json`: print machine-readable output.
@@ -152,7 +153,8 @@ Options:
 - `--strict`: also fail on stale entries and category changes.
 - `--allow-incomplete`: pass even when some schema files could not be read or parsed. By default
   `check` fails in that case, because a check that skipped part of the schema cannot say that all
-  personal data is mapped. The files are listed either way.
+  personal data is mapped. The files are listed either way. It also fails when the schemas have more than
+  25 MB together or reading takes more than two minutes: the rest is listed and not read.
 - `--lang pl|en`: language of the output (default: `language` in `stonekeep.config.json`, otherwise `pl`).
 
 ## CI/CD integration
@@ -298,11 +300,11 @@ This file is optional and lives at the scan root.
 
 | Key             | Meaning                                                                                      |
 | --------------- | -------------------------------------------------------------------------------------------- |
-| `datamap`       | Datamap path, relative to the scan root                                                      |
+| `datamap`       | Datamap path, relative to the scan root and inside of it                                     |
 | `minConfidence` | Fields that score below this aren't reported (default `0.5`)                                 |
 | `language`      | Language of `scan` and `check`: `pl` (default) or `en`. `--lang` overrides it                |
 | `exclude`       | Gitignore-style globs to skip. `node_modules`, `dist`, `.git` and similar are always skipped |
-| `rulesFile`     | **Replace** the built-in rules with your own rules file                                      |
+| `rulesFile`     | **Replace** the built-in rules with your own rules file of this project                      |
 | `extraRules`    | Add rules. A rule with the same `id` as a built-in rule replaces it                          |
 | `overrides`     | Per-field decisions keyed by datamap id (`Entity.field`). An override counts as "mapped"     |
 

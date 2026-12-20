@@ -154,6 +154,11 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
   in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
   today still comes first; the date enters after publication in the Official Journal.
+- **`delete` and `export` ask before they write your answers** into `stonekeep.connector.yaml`. They show the lines and
+  keep the file as it was beside it (`stonekeep.connector.yaml.kopia-1`). The dry run wrote them without a word and
+  ended with "niczego nie zmieniono"; it speaks of the database now and names the file. **0.9.0 does not read a file
+  with such answers** (`owner`, `sharedRows` and others): go back to the copy for it. Ctrl+D at a question ends the
+  command with exit code 5 and a sentence, not a stack trace.
 - **MCP `dry_run_delete`** without settings uses only the `stonekeep.connector.yaml` in the workspace
   root, with `STONEKEEP_DATABASE_URL` and no SaaS connectors. List other configs in
   `STONEKEEP_MCP_DRY_RUN` (the list replaces the default); `off` disables the tool.
@@ -386,6 +391,31 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   sentence and exits with 2 instead of starting, so CI on e.g. Node 20.10 or 21 needs a newer Node.
 - A Prisma model or TypeORM class without its closing brace is reported as incomplete, so `check`
   fails instead of passing over the fields in it.
+
+### A project that somebody else wrote
+
+- **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
+  not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
+  write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the
+  same option in `check`, `flows`, `pr`, `wydanie`, `ropa`, `porady`, `dokumenty`, `policy`, `migracja` and
+  `przejrzystosc`. `pr` and `wydanie` then compare with the schema of the earlier version, because a map outside of
+  the repository has no history. Settings given by `--config` from outside may also name files beside them. The
+  connector config of `delete` and `export` is written by the owner of the database and may name files anywhere, as
+  before. Nothing is written through a link that leads out, and a questionnaire attaches no evidence from outside.
+- **An error about a file that cannot be parsed says where, never what.** The parsers quoted the line.
+- **Expressions of a project cannot hang a scan.** `^(a+)+$` in `extraRules`, a `rulesFile`, `exclude` or `sources` is
+  matched in steps that are counted, not by trying every way. Back references (`\1`) are refused, and an expression
+  has at most 2000 characters. Of several matches at one place the longest counts, also for `.*?`.
+- **All schemas of a project together have a limit:** 25 MB and two minutes for reading. What was not read is named
+  and the scan is incomplete: `check` ends with 1, unless `--allow-incomplete`. Judging the names has two minutes
+  too and ends with 2. JSON and YAML that can be no schema do not count. Files with many thousand tables are
+  read many times faster.
+- **Control characters in names are written as `\u001b`** by every command and in the files it makes. Only `scan`,
+  `check` and `pr` did that.
+- **A reader that closes the pipe** (`stonekeep report verify ... | head`) ends the output without an error, and the exit
+  code stays the one of the result. It became 1 with a stack trace.
+- **An answer of a service longer than 10 MB is not read to its end** (`answer_too_large`). After a write it is
+  unknown whether the change was made, as after a lost answer.
 
 ### One request through the shop, the newsletter, the invoices and the payments
 

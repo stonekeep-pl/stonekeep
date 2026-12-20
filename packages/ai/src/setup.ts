@@ -2,11 +2,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import {
   StonekeepError,
   collectSchemaFields,
+  errorMessage,
   loadConfig,
+  parseYamlText,
   printable,
   readDataMap,
 } from '@stonekeep/core';
-import { parse as parseYaml } from 'yaml';
 import {
   aliasNames,
   restoreProposal,
@@ -234,7 +235,15 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
   let existing: Record<string, unknown> | undefined;
   if (existsSync(options.connectorPath)) {
     existingText = readFileSync(options.connectorPath, 'utf8');
-    const parsed: unknown = parseYaml(existingText);
+    let parsed: unknown;
+    try {
+      parsed = parseYamlText(existingText);
+    } catch (error) {
+      throw new StonekeepError(
+        'CONFIG',
+        `Cannot parse ${options.connectorPath}: ${errorMessage(error)}`,
+      );
+    }
     if (typeof parsed === 'object' && parsed !== null) existing = parsed as Record<string, unknown>;
   }
   const rendered = renderProposal(

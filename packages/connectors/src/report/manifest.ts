@@ -225,10 +225,17 @@ export function writeReportFolder(
     moveFolder(temp, target);
   } catch (error) {
     rmSync(temp, { recursive: true, force: true });
-    throw new StonekeepError('IO', `Cannot write the report folder: ${errorMessage(error)}`);
+    throw new StonekeepError(
+      'IO',
+      `Nie można zapisać folderu raportu ${target} (${codeOf(error)}). Sprawdź prawa do tego miejsca i wolne miejsce na dysku, i uruchom polecenie jeszcze raz`,
+    );
   }
   return { manifest, manifestSha256: sha256(text) };
 }
+
+/** The message of the system is English and quotes a name of our own. */
+const codeOf = (error: unknown): string =>
+  (error as NodeJS.ErrnoException).code ?? errorMessage(error);
 
 /** On Windows a virus scanner or an indexer may hold new files for a moment. */
 function moveFolder(from: string, to: string): void {
@@ -271,7 +278,7 @@ export function verifyReportFolder(dir: string, options: VerifyOptions = {}): Re
       else problems.push(...compareFolder(resolve(dir), manifest));
     }
   } catch (error) {
-    throw new StonekeepError('IO', `Cannot read the report folder: ${errorMessage(error)}`);
+    throw new StonekeepError('IO', `Nie można odczytać folderu raportu ${dir} (${codeOf(error)})`);
   }
   return {
     ok: problems.length === 0,
