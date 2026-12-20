@@ -460,6 +460,9 @@
 
 ### Corrected
 
+- **The MCP server marks names and texts of the project as untrusted data** in every answer and in its instructions, and
+  a long answer comes in parts (`part`) that say what is missing. 1 MB of schema used to give an answer of 6 MB. The
+  mark lowers the risk that a model obeys a column name; it does not remove it.
 - **`stonekeep setup` shows what the model wrote instead of obeying it.** Control characters in its notes could clear the
   screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
   terminal and in the file as the text of the model.
