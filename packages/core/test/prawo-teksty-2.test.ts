@@ -404,7 +404,9 @@ describe('both rules together: a basis nobody has named, and health data on expl
       ropaWith(activity({ legalBasis: ['TODO'], specialCategoryConditions: ['explicit_consent'] })),
     );
     expect(c).toContain('[UZUPEŁNIJ: podstawa prawna z art. 6 ust. 1 RODO]');
-    expect(c).toContain('cofnięcia w dowolnym momencie zgody na przetwarzanie danych szczególnych kategorii');
+    expect(c).toContain(
+      'cofnięcia w dowolnym momencie zgody na przetwarzanie danych szczególnych kategorii',
+    );
     expect(c).toContain('przenoszenia danych (art. 20 RODO)');
     expect(c).toContain('[UZUPEŁNIJ: prawa, które zależą od podstawy prawnej');
     expect(c).not.toContain('art. 21 RODO');

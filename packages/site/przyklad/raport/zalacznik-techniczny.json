@@ -4,13 +4,13 @@
   "simulation": true,
   "project": "sklep-wisla",
   "caseNumber": "WISLA-DEMO-1",
-  "runId": "140b9289-53f7-440f-9121-712577e1b2fa",
-  "deletionSha256": "420e413d5d3ef009b90fae958af94cbf89647fa2cd67bbd58130f4605db247bc",
+  "runId": "ef74f3c3-f1db-483e-91c9-e966144474d1",
+  "deletionSha256": "8a5a1257e4d859d7bc588f6beabd0e7e1a5da0cbe2a04d75b49f300a9f77e830",
   "tool": {
     "name": "@stonekeep/core",
     "version": "0.9.0"
   },
-  "commit": "e2da0ddc98ef7395274ff5d68977f129978491c6",
+  "commit": "16e5673e48f0068a0b491c0ff6645d3f6b33ea56",
   "dataMap": {
     "version": 1,
     "sha256": "6814655160c422055859c5577035f829bbe2eb8634381adacf0b1e34b295cdf6"
