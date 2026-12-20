@@ -222,6 +222,27 @@ The other 83 tables, with 169 personal columns, stayed closed for one more measu
 keeping it had been written before. Found or asked is the same with and without it (0.954 and 0.990). One or two columns move from
 asked to found, and it asks 7 more questions about things in the open half (49 for 42). It is in no release.
 
+### Two attempts to be quiet where nobody is (2026-12-20)
+
+On the five open sets 88 of 371 tables hold nobody, and a person has to look at all 371. The goals were written before each measurement:
+at least half less work on tables without people, nothing personal lost. **Both attempts missed the first goal and are in no release.**
+
+| Five open sets                                     | Before | 1. Quiet by itself | 2. One answer for a group |
+| -------------------------------------------------- | ------ | ------------------ | ------------------------- |
+| Tables without people that need a decision         | 88     | 85                 | 83, a group counts as one |
+| Tables that a person has to look at                | 371    | 368                | 365                       |
+| Personal columns passed over in silence, or signed | 0      | 0                  | 1 of 1,144                |
+
+1. A table is quiet when no column can hold a person (a number, a date, a short code, a known word for a thing) and something in it
+   speaks of a thing. Real tables nearly always have one column more: a description, a word nobody knows, a long text.
+2. Waiting tables without any hint of a person get one answer together. A free text, a possible name or a delicate word keeps a table
+   out of the group, and that is most of them.
+
+- **No group can halve it.** Only 55 of the 88 tables wait. The other 33 are asked about by column or have a field that is found wrongly.
+- **Looser rules pay with people.** With unknown long words in the group, about twice as many tables fit in, and so do a rota of bell
+  ringers and a list of pupils with extra time in an exam. This was worked out from the lists of columns, not measured.
+- Names alone do not prove that a table holds nobody. A third attempt needs another source, not another list of words.
+
 ## Results of the first corpus (2026-12-15)
 
 Since 2026-12-16 all parts of this corpus are close to the top (P 0.978, R 0.978), which mostly shows that
