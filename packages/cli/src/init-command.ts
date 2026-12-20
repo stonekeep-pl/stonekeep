@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
   ambiguousText,
@@ -29,7 +29,7 @@ import {
 import { nameOfProject } from './project-name.js';
 import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
 import { speaking } from './hint.js';
-import { decisionsLeft, openLines } from './scan-text.js';
+import { decisionsLeft, openLines, unknownCategoryLines } from './scan-text.js';
 import { readTemplate, type Template } from './template-config.js';
 import type { Io } from './index.js';
 
@@ -88,7 +88,7 @@ const T = {
     title: 'Stonekeep: konfiguracja projektu',
     dryRun: 'Tryb próbny: nic nie zostanie zapisane.',
     noSchemas:
-      'Nie odczytano żadnego schematu. Nie znaleziono plików schematów, które Stonekeep zna (migracje SQL, Prisma, TypeORM, JSON Schema, OpenAPI), albo nie ma w nich tabel ani modeli. Niczego nie zapisano.\nModeli Django, Rails, Laravel i Hibernate ani plików XML Liquibase Stonekeep nie czyta. Zapisz schemat jako SQL, np. `pg_dump --schema-only`, `manage.py sqlmigrate` albo `liquibase update-sql`, i uruchom ponownie.\nUruchom `stonekeep init` w katalogu projektu albo podaj ścieżkę: `stonekeep init ./backend`.',
+      'Nie odczytano żadnego schematu. Nie znaleziono plików schematów, które Stonekeep zna (migracje SQL, Prisma, TypeORM, JSON Schema, OpenAPI), albo nie ma w nich tabel ani modeli. Niczego nie zapisano.\nModeli Django, Rails, Laravel i Hibernate ani plików XML Liquibase Stonekeep nie czyta. Zapisz schemat jako SQL, np. `pg_dump --schema-only`, w Laravelu `php artisan schema:dump` (zapisze plik .sql w database/schema), `manage.py sqlmigrate` albo `liquibase update-sql`, i uruchom ponownie.\nUruchom `stonekeep init` w katalogu projektu albo podaj ścieżkę: `stonekeep init ./backend`.',
     waiting: (n: number) =>
       `Tabele, które czekają na decyzję człowieka: ${n}. Na jedną tabelę wystarcza jedna.`,
     scanned: (files: number, fields: number, pii: number, open: number, unread: number) =>
@@ -123,11 +123,15 @@ const T = {
       `Następną zmianę zrób na osobnej gałęzi i zobacz, co robi z danymi: stonekeep pr${path} --base ${base}`,
     stepRelease: (base: string, project: string, from: string, folder: string) =>
       `Przed wydaniem, gdy zmiany są już w repozytorium, przygotuj raport dla klienta${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: stonekeep wydanie --base ${base} --client "Nazwa klienta" -o raport\n     Projekt nazywa się w raporcie „${project}” (${from}). Inną nazwę podasz w --project.`,
+    copied: 'kopia dawnej treści',
+    wouldCopy: 'powstałaby kopia dawnej treści',
     nameFrom: {
       folder: 'nazwa folderu',
       package: 'z package.json',
       settings: `z pliku ${CONFIG_FILENAME}`,
     },
+    request: (folder: string) =>
+      `Gdy ktoś poprosi o kopię albo usunięcie swoich danych, program potrzebuje bazy${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: napisz ręcznie stonekeep.connector.yaml (packages/docs/engine.md) albo niech zaproponuje go stonekeep setup (najpierw zapyta, czy wysłać do usługi AI nazwy tabel i kolumn, bez danych; z --offline niczego nie wysyła). Potem stonekeep discover pokaże, co obejmie.`,
     later: 'Dokumentacja RODO, gdy będzie czas:',
     oldWorkflow: (file: string) =>
       `Plik ${file} utworzyła starsza wersja: nie podaje wersji Stonekeep albo nie ocenia zmian (pr). Nadal działa i nie zmieniono go. Nową treść wpisze: stonekeep init --ci github --force (pokaże każdy usunięty wiersz)`,
@@ -180,7 +184,7 @@ const T = {
     title: 'Stonekeep: project setup',
     dryRun: 'Dry run: nothing will be written.',
     noSchemas:
-      'No schema was read: no schema files Stonekeep knows (SQL migrations, Prisma, TypeORM, JSON Schema, OpenAPI), or they define no table or model. Nothing was written.\nDjango, Rails, Laravel and Hibernate models and Liquibase XML are not read. Export the schema to SQL, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`, and run again.\nRun `stonekeep init` in your project folder or pass a path: `stonekeep init ./backend`.',
+      'No schema was read: no schema files Stonekeep knows (SQL migrations, Prisma, TypeORM, JSON Schema, OpenAPI), or they define no table or model. Nothing was written.\nDjango, Rails, Laravel and Hibernate models and Liquibase XML are not read. Export the schema to SQL, e.g. `pg_dump --schema-only`, in Laravel `php artisan schema:dump` (writes a .sql file into database/schema), `manage.py sqlmigrate` or `liquibase update-sql`, and run again.\nRun `stonekeep init` in your project folder or pass a path: `stonekeep init ./backend`.',
     waiting: (n: number) =>
       `Tables that wait for a decision of a person: ${n}. One decision is enough for a table.`,
     scanned: (files: number, fields: number, pii: number, open: number, unread: number) =>
@@ -214,11 +218,15 @@ const T = {
       `Make the next change on a branch of its own and see what it does to the data (Polish output): stonekeep pr${path} --base ${base}`,
     stepRelease: (base: string, project: string, from: string, folder: string) =>
       `Before a release, when the changes are committed, make the report for the client, in Polish${folder === '' ? '' : ` (run it in the folder ${folder})`}: stonekeep wydanie --base ${base} --client "Client name" -o raport\n     The report calls the project "${project}" (${from}). Give another name with --project.`,
+    copied: 'copy of what was there',
+    wouldCopy: 'a copy of what is there would be kept',
     nameFrom: {
       folder: 'name of the folder',
       package: 'from package.json',
       settings: `from ${CONFIG_FILENAME}`,
     },
+    request: (folder: string) =>
+      `When somebody asks for a copy or the deletion of their data, the program needs the database${folder === '' ? '' : ` (run these in the folder ${folder})`}: write stonekeep.connector.yaml by hand (packages/docs/engine.md), or let stonekeep setup propose it (it first asks whether the names of tables and columns may go to an AI service, no data; with --offline it sends nothing). Then stonekeep discover shows what it covers.`,
     later: 'GDPR documents, when there is time:',
     oldWorkflow: (file: string) =>
       `${file} was made by an older version: it names no version of Stonekeep or does not judge changes (pr). It still works and was not changed. To replace it: stonekeep init --ci github --force (shows every line it removes)`,
@@ -485,6 +493,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
     `${t.scanned(result.filesScanned, result.schemaFieldCount, fresh.fields.length, result.toCheck.length, result.notChecked.length)}\n`,
   );
 
+  io.stdout(unknownCategoryLines(config, lang));
   const waiting = decisionsLeft(result.toCheck, result.notAssessed);
   if (waiting > 0) io.stdout(`${t.waiting(waiting)}\n`);
 
@@ -505,6 +514,14 @@ function init(path: string, flags: InitFlags, io: Io): number {
 
   // 2. Files
   const lines: string[] = [];
+  /** People write their decisions into these files, so what goes away stays beside them. */
+  const keepCopy = (file: string): void => {
+    let n = 1;
+    while (existsSync(`${file}.kopia-${n}`)) n++;
+    const copy = `${file}.kopia-${n}`;
+    if (!flags.dryRun) copyFileSync(file, copy, constants.COPYFILE_EXCL);
+    lines.push(`  + ${shown(copy)}  (${flags.dryRun ? t.wouldCopy : t.copied})`);
+  };
   const write = (file: string, content: string, kept: string = t.kept): void => {
     const exists = existsSync(file);
     if (exists && !flags.force) {
@@ -516,6 +533,8 @@ function init(path: string, flags: InitFlags, io: Io): number {
       lines.push(`  = ${shown(file)}  (${t.unchanged})`);
       return;
     }
+    const lost = before === undefined ? [] : lostLines(before, content);
+    if (lost.length > 0) keepCopy(file);
     if (!flags.dryRun) writeFileAtomic(file, content);
     const done = flags.dryRun
       ? exists
@@ -525,7 +544,6 @@ function init(path: string, flags: InitFlags, io: Io): number {
         ? t.overwritten
         : t.created;
     lines.push(`  + ${shown(file)}  (${done})`);
-    const lost = before === undefined ? [] : lostLines(before, content);
     if (lost.length > 0)
       lines.push(`      ${t.lost} (${lost.length}):`, ...lost.map((l) => `    - ${printable(l)}`));
   };
@@ -562,6 +580,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
         write(workflow.file, workflow.content);
         break;
       case 'repair':
+        if (existsSync(workflow.file)) keepCopy(workflow.file);
         if (!flags.dryRun) writeFileAtomic(workflow.file, workflow.content);
         lines.push(`  + ${shown(workflow.file)}  (${flags.dryRun ? t.wouldRepair : t.repaired})`);
         break;
@@ -682,6 +701,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
   io.stdout(
     `\n${t.next}\n${numbered(steps, 1)}` +
       (later.length > 0 ? `\n${t.later}\n${numbered(later, steps.length + 1)}` : '') +
+      (flags.dryRun ? '' : `\n${t.request(at === '' ? '' : shown(root))}\n`) +
       `\n${t.disclaimer}\n`,
   );
   return 0;

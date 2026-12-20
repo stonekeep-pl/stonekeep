@@ -92,6 +92,10 @@
     {
       "who": "zespół programistów",
       "what": "wyjaśnia, co jest w miejscach, których nie sprawdzono"
+    },
+    {
+      "who": "zespół programistów",
+      "what": "zapisuje odpowiedzi i przysyła następny raport, w którym widać, co już ustalono"
     }
   ]
 }

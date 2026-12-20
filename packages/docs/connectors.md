@@ -218,6 +218,19 @@ approve. The code of the plan covers these records and what happens to them. A r
 place of another one after the plan stops the run before the first change, and one that comes during the run stops that
 service.
 
+How the services compare the letters of an address, as their documentation says (read on 20 December 2026):
+
+| Service     | Letters                                                                   | Source                                                                                           |
+| ----------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Stripe      | capital and small letters differ                                          | [List all customers](https://docs.stripe.com/api/customers/list)                                 |
+| Auth0       | capital and small letters differ; its own accounts are kept in small ones | [Get users by email](https://auth0.com/docs/api/management/v2/users-by-email/get-users-by-email) |
+| Mailchimp   | the address in small letters leads to the member                          | [Methods and parameters](https://mailchimp.com/developer/marketing/docs/methods-parameters/)     |
+| GetResponse | nothing found about it; `exactMatch` promises the "exact value"           | [API reference](https://apireference.getresponse.com/)                                           |
+| Fakturownia | nothing found about it                                                    | [README of the API](https://github.com/fakturownia/API)                                          |
+
+Stonekeep searches for the address as the shop has it and in small letters, and says so when nobody is found. At
+GetResponse and Fakturownia "not found" therefore never means "not there": the step stays open until a person has looked.
+
 The answers are kept in `stonekeep.contacts.json` next to the config. Commit it: it protects other people also when
 the database comes back from a backup.
 

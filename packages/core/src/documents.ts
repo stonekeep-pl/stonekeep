@@ -8,6 +8,7 @@
  */
 import { LEGAL_SOURCES, RODO_FACTS } from './legal.js';
 import type { LegalBasis, RopaActivityConfig, RopaConfig } from './ropa.js';
+import { UNKNOWN_BASIS } from './ropa.js';
 import { SPECIAL_CATEGORIES } from './ropa.js';
 import { dataCategoryLabel, legalBasisLabel, specialConditionLabel } from './ropa-render.js';
 import { compareStrings } from './text.js';
@@ -134,10 +135,12 @@ function informationClause(input: DocumentPackInput): DraftFile {
   for (const a of acts) {
     out.push(`## ${isTodo(a.name) ? FILL('nazwa czynności przetwarzania') : a.name}`, '');
     const purposes = a.purposes.filter((p) => !isTodo(p));
+    // What nobody has decided is asked for, and nothing is concluded from it.
+    const bases = a.legalBasis.filter((b) => b !== UNKNOWN_BASIS);
     out.push(
       `**Cel:** ${purposes.length > 0 ? purposes.join('; ') : FILL('cel przetwarzania')}`,
       '',
-      `**Podstawa prawna:** ${a.legalBasis.map((b) => legalBasisLabel('pl', b)).join('; ')}`,
+      `**Podstawa prawna:** ${bases.length > 0 ? bases.map((b) => legalBasisLabel('pl', b)).join('; ') : FILL('podstawa prawna z art. 6 ust. 1 RODO')}`,
     );
     if (a.legalBasis.includes('legitimate_interests')) {
       out.push(
@@ -175,11 +178,16 @@ function informationClause(input: DocumentPackInput): DraftFile {
       '',
       `**Okres przechowywania:** ${val(a.retention, 'jak długo przechowujesz dane albo kryteria ustalania tego okresu')}`,
       '',
-      `**Czy musisz podać dane:** ${requirementText(a.legalBasis)}`,
+      `**Czy musisz podać dane:** ${requirementText(bases)}`,
       '',
       '**Twoje prawa.** Masz prawo do:',
       '',
-      ...rightsFor(a.legalBasis).map((r) => `- ${r}`),
+      ...rightsFor(bases).map((r) => `- ${r}`),
+      ...(bases.length < a.legalBasis.length
+        ? [
+            `- ${FILL('prawa, które zależą od podstawy prawnej: przenoszenie danych, sprzeciw, cofnięcie zgody')}`,
+          ]
+        : []),
       '',
     );
   }

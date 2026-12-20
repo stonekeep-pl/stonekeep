@@ -24,7 +24,7 @@ import {
 const MAX_ROWS = 25;
 const MAX_LISTED = 10;
 /** The same words in the result of a change and in the report for a client. */
-export const RECORD_COLUMNS = 'Nowe kolumny wpisu o osobie, bez osobnego pytania';
+export const RECORD_COLUMNS = 'Nowe kwoty, daty i podobne kolumny w tabelach o ludziach';
 
 const KIND: Readonly<Record<ChangeKind, { title: string; ask: string }>> = {
   'unmapped-field': {
@@ -377,7 +377,7 @@ const md = (s: string): string =>
 
 /** Personal data without a question each: the reader sees what came and can object. */
 const recordLine = (ids: readonly string[], as: (s: string) => string): string =>
-  `${RECORD_COLUMNS}: ${ids.slice(0, MAX_LISTED).map(as).join(', ')}${ids.length > MAX_LISTED ? ` i jeszcze ${ids.length - MAX_LISTED}` : ''}. To też dane tej osoby: liczą się przy kopii i usuwaniu.`;
+  `${RECORD_COLUMNS}: ${ids.slice(0, MAX_LISTED).map(as).join(', ')}${ids.length > MAX_LISTED ? ` i jeszcze ${ids.length - MAX_LISTED}` : ''}. Nie trzeba o nich decydować. Należą do osoby, której dotyczy wiersz, więc obejmuje je kopia danych i usunięcie.`;
 
 export function renderChangeText(r: ChangeReview): string {
   const out = [

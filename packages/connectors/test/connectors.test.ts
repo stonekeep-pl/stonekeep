@@ -347,7 +347,8 @@ describe('Stripe connector', () => {
         {
           resource: 'invoice',
           count: 3,
-          reason: 'Invoices are retained as accounting records for tax compliance',
+          reason:
+            'faktur się nie zmienia: są zachowywane jako dokumenty księgowe; to decyzja osoby odpowiedzialnej',
         },
       ],
       coverage: [

@@ -7,17 +7,22 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import {
-  formatFingerprint,
-  generateSigningKeyPair,
-} from '../../packages/core/dist/signing/index.js';
 
 const here = (name) => fileURLToPath(new URL(name, import.meta.url));
+for (const dist of ['core/dist/signing/index.js', 'cli/dist/index.js'])
+  if (!existsSync(here(`../../packages/${dist}`))) {
+    process.stderr.write(
+      `packages/${dist} is missing: run \`pnpm build\` first, then \`pnpm test:kit\`.\n`,
+    );
+    process.exit(1);
+  }
+const { formatFingerprint, generateSigningKeyPair } =
+  await import('../../packages/core/dist/signing/index.js');
 const work = mkdtempSync(join(tmpdir(), 'stonekeep-kit-test-'));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 5 }));
 const key = join(work, 'klucz');

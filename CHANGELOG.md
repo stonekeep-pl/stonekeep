@@ -37,6 +37,17 @@
   data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the
   panel gets the list. The address of GetResponse in our own instruction no longer stops a file. A report that changed
   after the case report, or an assessment that does not follow from the report, is refused.
+- **The period for an answer is a rule now, not advice** (art. 12(3)): `request-status --assign-to` keeps one day of
+  receipt for a case, refuses one in the future or after the run, and takes more than a month only with `--reason` and
+  `--told-on`. After a missed month a day is an internal one, at most 30 days ahead. The same is checked when the file is read.
+- **`init --force` loses nothing:** what it replaces stays beside the file as `.kopia-1`, `.kopia-2` and so on.
+- **The first day is easier:** a Laravel shop is told `php artisan schema:dump`; a place that cannot be written to is named
+  without a stack trace; a category that no rule knows is named and does not count as confirmed; and `init` ends with the
+  way to the request of a person (`setup`, `discover`).
+- **The template of the record knows no legal basis:** it says `TODO`, the record counts it as open, and the notice for
+  people asks for it instead of concluding something.
+- **"Not found" at GetResponse and Fakturownia is no "not there":** nobody says how they compare capital letters, so the
+  result names the forms that were searched.
 - **Who decides:** the controller, so the client; the IOD advises. `stonekeep panel odpowiedzi` reads answers of the
   role `administrator danych` and shows the opinion of the IOD beside them. The opinion changes no answer. Files of an
   older panel, where the IOD answered, are still read, and the command says so. The examples tell it the same way.
@@ -83,6 +94,8 @@
   `--lang en`. JSON and SARIF stay as they were. What the scanner says about a single broken file is still English.
 - **One meaning has one name in `przejrzystosc` and `wydanie`:** `--role`, `--reason`, `--due`, `--date`, `--datamap`, `--out`
   and `--release` (the name of the new version). The old names work.
+- **An earlier report in the project folder is no change of the project**, so the next report of a release no longer calls a
+  committed version a draft. Reports that wait for answers say how these come back into the next one.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.
 - **The name of the project in a report** comes from the settings, from `package.json` and only then from the folder. One
@@ -173,6 +186,9 @@
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
+- **An approval of a table no longer closes a case in which nobody searched it.** A search without time, a missing right
+  and a failure are facts of one run. They have their own next step, and only a person who looked can settle them, for
+  one report. The report says then that a person checked and not the program.
 - **A function is accepted with its text, not by its name alone.** The refusal prints a line with a mark of the
   definition. When the function, or one it calls by name, is another one later, it is refused again and the refusal
   says so. Where nobody can follow the calls (`EXECUTE`, a library in C), it says that only a date for the next look

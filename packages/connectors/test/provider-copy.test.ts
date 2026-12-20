@@ -118,3 +118,31 @@ describe('manual steps of the built-in connectors', () => {
     expect(manual.filter((m) => m.steps === 0)).toEqual([]);
   });
 });
+
+it('with stored answers the server is asked who it is before a mark is made', async () => {
+  // Like the engine: its key depends on the server, so a mark before `identify` would fit nowhere.
+  let place = '';
+  const order: string[] = [];
+  const db = {
+    ...database({ email: 'a@x.pl' }),
+    identify: () => {
+      order.push('identify');
+      place = 'server';
+      return Promise.resolve();
+    },
+    finishCode: () => {
+      if (place === '') throw new Error('identify() has to come before finishCode()');
+      order.push('mark');
+      return '0'.repeat(32);
+    },
+  };
+  const marks = { person: '1'.repeat(32), record: '2'.repeat(32), key: '0'.repeat(32) };
+  const known = [{ connector: 'mail', system: 'mail', answer: 'other' as const, ...marks }];
+  const [r] = await copyFromProviders({
+    ...{ database: db, saas: [connector('mail', found(1))], subject: '1', known },
+  });
+  expect(r?.error).toBeUndefined();
+  expect(r?.state).toBe('copied');
+  expect(order[0]).toBe('identify');
+  expect(order).toContain('mark');
+});

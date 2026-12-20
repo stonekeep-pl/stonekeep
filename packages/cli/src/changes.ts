@@ -339,7 +339,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       .filter((id) => since([id]).unsure)
       .map((id): Unchecked => ({
         kind: 'field',
-        text: `Pole „${id}”, które uzupełnia wpis o osobie`,
+        text: `Pole „${id}”: kwota, data lub podobna kolumna w tabeli o ludziach`,
         ...since([id]),
       })),
     ...(elsewhere.length > 0

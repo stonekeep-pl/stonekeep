@@ -41,12 +41,14 @@ import { saveForUndo } from './undo-copy.js';
 import {
   because,
   categoryName,
-  isLang,
   decisionsLeft,
+  isLang,
   openLines,
   stateLines,
   textsOf,
   type Lang,
+  unknownCategories,
+  unknownCategoryLines,
 } from './scan-text.js';
 
 const ENGINE_COMMANDS = new Set(['discover', 'export', 'delete', 'mask', 'breach']);
@@ -222,6 +224,7 @@ Options (setup):
 Options (request-status):
       --decisions <file> Approved bases, manual confirmations and who does what, YAML
       --assign-to <role> Give the manual steps to this role; written into the decisions file. Needs --received
+      --due <date>       More than a month after the request only with --reason <why> --told-on <date the person was told>
       --received <date>  Day the request arrived; the steps are due within the month for the answer
       --due <date>       Another day for the steps
       --step <s:r>       Only this step, e.g. przelewy24:transaction (repeatable)
@@ -368,6 +371,7 @@ function runScan(
     datamapPath: flags.out !== undefined ? resolve(io.cwd, flags.out) : undefined,
   });
   const lang = languageOf(flags.lang, config);
+  io.stderr(unknownCategoryLines(config, lang));
   const t = textsOf(lang);
   const before = flags.dryRun ? undefined : refuseToReplace(config);
   const scanned = scan(config);
@@ -435,7 +439,7 @@ function runScan(
   if (result.incomplete.length > 0) io.stderr(`${t.notWhole}\n`);
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
-  io.stdout(stateLines(map.fields, lang));
+  io.stdout(stateLines(map.fields, lang, unknownCategories(config)));
   io.stdout(openLines(result, lang));
   // `scan` writes the full names into the map; the decisions in the other files keep the short ones.
   if (before !== undefined && oldNames(before, result.identities) > 0) io.stdout(`\n${oldMap(io)}`);
@@ -662,6 +666,7 @@ async function runCheck(
     datamapPath: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
   });
   const lang = languageOf(flags.lang, config);
+  io.stderr(unknownCategoryLines(config, lang));
   const datamap = readDataMap(config.datamapPath);
   const result = check(config, datamap, {
     strict: flags.strict,
@@ -754,6 +759,8 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         'assign-to': { type: 'string' },
         step: { type: 'string', multiple: true },
         received: { type: 'string' },
+        reason: { type: 'string' },
+        'told-on': { type: 'string' },
         due: { type: 'string' },
         confirm: { type: 'string', multiple: true },
         'with-providers': { type: 'boolean', default: false },
@@ -974,6 +981,8 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           step: values.step,
           received: values.received,
           due: values.due,
+          reason: values.reason,
+          toldOn: values['told-on'],
           confirm: values.confirm,
           role: values.role,
           evidence: values.evidence?.join(', '),
