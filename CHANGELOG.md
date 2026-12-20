@@ -113,6 +113,10 @@
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
+- **A function is accepted with its text, not by its name alone.** The refusal prints a line with a mark of the
+  definition. When the function, or one it calls by name, is another one later, it is refused again and the refusal
+  says so. Where nobody can follow the calls (`EXECUTE`, a library in C), it says that only a date for the next look
+  helps.
 - **The controller decides, the IOD advises.** Examples and hints about deletion and retention say so.
 - **One question about one table**, with the true number of rows for each column. A yes to a column of JSON no longer
   ends in a database error.

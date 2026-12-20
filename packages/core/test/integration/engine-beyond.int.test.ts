@@ -91,8 +91,11 @@ describe('A. text put together at run time, where something can leave the transa
       expect(await refused(at)).toEqual([['w', ['zdalny']]]);
       await expect(go(at)).rejects.toMatchObject({ reason: 'scope_refused' });
       expect(await rows('SELECT id FROM zamowienia ORDER BY id')).toEqual([{ id: 1 }, { id: 2 }]);
-      expect(await refused(at, accept('trigger-function:w'))).toEqual([]);
-      await go(at, accept('trigger-function:w'));
+      const read = (await go(at, '', true)).refusals?.map(
+        (f) => `trigger-function:${f.accept ?? ''}`,
+      );
+      expect(await refused(at, accept(...(read ?? [])))).toEqual([]);
+      await go(at, accept(...(read ?? [])));
       expect(await rows('SELECT id FROM zamowienia')).toEqual([{ id: 2 }]);
     });
   });
