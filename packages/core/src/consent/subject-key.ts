@@ -45,3 +45,17 @@ export function similarKeys(id: string): string[] {
   if (number !== undefined) variants.push(number, `0${number}`, `${number}.0`);
   return [...new Set(variants)].filter((v) => v !== id && v !== '');
 }
+
+/** What the React SDK makes: a random UUID, or 32 hex digits in a browser without `randomUUID`. */
+const VISITOR_ID =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{32})$/;
+
+/**
+ * The ledger key for a logged-out visitor, from the header `x-stonekeep-consent-id`. Anybody can
+ * send any header, so the value is never a key by itself: with the number of a customer in it, a
+ * stranger would write consents for that customer. The prefix keeps visitors apart from the people
+ * of the database. `undefined` for anything the SDK does not make.
+ */
+export function anonymousSubject(header: string | null | undefined): string | undefined {
+  return typeof header === 'string' && VISITOR_ID.test(header) ? `anon:${header}` : undefined;
+}

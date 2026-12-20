@@ -372,6 +372,7 @@ describe('an allowed request', () => {
       datamapPath: loadConfig(dir).datamapPath,
       connectorPath: join(dir, 'stonekeep.connector.yaml'),
       provider,
+      send: true,
       io,
     });
 
@@ -471,7 +472,7 @@ describe('errors name the kind and the path, never the value', () => {
     );
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key-0000');
     const dir = copyShop();
-    const r = await run(['setup'], dir);
+    const r = await run(['setup', '--send'], dir);
     expect(r.code).toBe(2);
     expect(r.stderr).toContain('the AI provider request failed');
     expect(`${r.stdout}${r.stderr}`).not.toContain(leak);
@@ -518,6 +519,7 @@ describe('declining the diff writes nothing', () => {
       datamapPath: join(dir, 'stonekeep-datamap.json'),
       connectorPath: join(dir, 'stonekeep.connector.yaml'),
       provider,
+      send: true,
       io: {
         stdout: (t) => (out += t),
         stderr: (t) => (out += t),
@@ -605,6 +607,32 @@ describe('previewSend', () => {
     });
     expect(r.code).toBe(0);
     expect(r.stdout).toContain('support_tickets');
+    expect(tripwire.attempts).toEqual([]);
+    expect(snapshot(dir)).toEqual(before);
+  });
+
+  it('CLI setup asks first: no answer or a no sends nothing, only --send goes without asking', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key-0000');
+    const dir = copyShop();
+    const before = snapshot(dir);
+    const alone = await run(['setup'], dir);
+    expect(alone.code).toBe(2);
+    expect(alone.stderr).toContain('Nic nie wysłano');
+    expect(alone.stderr).toContain('--send');
+    for (const answer of ['', 'nie', 'yes please']) {
+      const questions: string[] = [];
+      const r = await run(['setup'], dir, {
+        ask: (q) => {
+          questions.push(q);
+          return Promise.resolve(answer);
+        },
+      });
+      expect(r.code).toBe(1);
+      expect(questions).toEqual([expect.stringContaining('Wysłać?')]);
+      expect(r.stdout).toContain('do firmy Anthropic, pod adres https://api.anthropic.com/');
+      expect(r.stdout).toMatch(/nazwy tabel i modeli: \d+\n.*nazwy kolumn i pól: \d+/);
+      expect(r.stdout).toContain('Nic nie wysłano');
+    }
     expect(tripwire.attempts).toEqual([]);
     expect(snapshot(dir)).toEqual(before);
   });

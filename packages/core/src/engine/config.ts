@@ -1,10 +1,8 @@
-import { closeSync, openSync, readSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { isMap, isSeq, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from '../errors.js';
 import { readOwnFile } from '../json-text.js';
-import { insideProject } from '../project-path.js';
 import { formatZodError } from '../rules.js';
 import { parseYamlText } from '../yaml-text.js';
 
@@ -211,7 +209,16 @@ export const connectorConfigSchema = z
           .string()
           .regex(new RegExp(`^${NAME}(?:\\.${NAME})?$`, 'u'), 'must be "table" or "schema.table"'),
         z
-          .object({ reason: z.string().trim().min(1), columns: z.array(z.string()).min(1) })
+          .object({
+            reason: z.string().trim().min(1),
+            columns: z.array(z.string()).min(1),
+            /** Day of the statement, and the role that made it. The report of every case shows both. */
+            on: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a day, YYYY-MM-DD')
+              .optional(),
+            by: z.string().trim().min(1).optional(),
+          })
           .strict(),
       )
       .default({}),
@@ -419,7 +426,10 @@ export type ConfigDecision =
   | { table: string; retain: string }
   | { table: string; erase: string; decided?: DecidedFor }
   /** `null`: an earlier answer that does not hold any more is taken out. */
-  | { table: string; unrelated: { reason: string; columns: readonly string[] } | null }
+  | {
+      table: string;
+      unrelated: { reason: string; columns: readonly string[]; on?: string; by?: string } | null;
+    }
   | { table: string; link: { column: string; references: string } }
   /** Put the rows of this column into a copy or leave them out. */
   | {
@@ -451,7 +461,12 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
       map(['unrelatedTables']);
       doc.setIn(
         ['unrelatedTables', d.table],
-        doc.createNode({ reason: unrelated.reason, columns: [...unrelated.columns] }),
+        doc.createNode({
+          reason: unrelated.reason,
+          ...(unrelated.on !== undefined ? { on: unrelated.on } : {}),
+          ...(unrelated.by !== undefined ? { by: unrelated.by } : {}),
+          columns: [...unrelated.columns],
+        }),
       );
       continue;
     }
@@ -505,6 +520,11 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
   return text;
 }
 
+/**
+ * What it names (the map, the rules, the ledger) may lie anywhere. The owner of the database writes this
+ * file and runs `delete` with it, often outside of the project. Nothing that looks at a foreign project
+ * follows it: `scan`, `check`, `pr` and `wydanie` read its text only, and the MCP server checks each path.
+ */
 export function loadConnectorConfig(path: string): LoadedConnectorConfig {
   const file = resolve(path);
   let text: string;
@@ -516,62 +536,7 @@ export function loadConnectorConfig(path: string): LoadedConnectorConfig {
       `Cannot read connector config ${file}: ${errorMessage(error)}`,
     );
   }
-  const loaded = parseConnectorConfig(text, file);
-  stayInProject(loaded, file);
-  return loaded;
-}
-
-/** The files that a connector config names lie in its folder: whoever wrote it may be anybody. */
-function stayInProject({ config, ledgerPath }: LoadedConnectorConfig, file: string): void {
-  const folder = dirname(file);
-  const refuse = (key: string, written: string, how: string): never => {
-    throw new StonekeepError(
-      'CONFIG',
-      `„${key}” w pliku ${file} wskazuje plik poza folderem tej konfiguracji: ${written}. ${how}`,
-    );
-  };
-  for (const [key, written] of [
-    ['datamap', config.datamap],
-    ['retention.rules', config.retention?.rules],
-  ] as const)
-    if (written !== undefined && insideProject([folder], written) === undefined)
-      refuse(
-        key,
-        written,
-        'Przenieś konfigurację konektora do folderu, w którym (albo pod którym) leży ten plik, i podaj ją przez --connector.',
-      );
-  // The consent ledger is the live database of the application, so it often lies outside of the
-  // repository. Then it has to be one already: nothing is created there and no other file is changed.
-  const ledger = config.consent?.ledger;
-  if (
-    ledger !== undefined &&
-    ledgerPath !== undefined &&
-    insideProject([folder], ledger) === undefined &&
-    !isLedger(ledgerPath)
-  )
-    refuse(
-      'consent.ledger',
-      ledger,
-      'Poza tym folderem może leżeć tylko istniejący rejestr zgód, a pod tą ścieżką go nie ma.',
-    );
-}
-
-/** The header of SQLite, and near it the statement that made the table of the ledger. */
-function isLedger(path: string): boolean {
-  // a UNC path is not even looked at: that contacts another computer
-  if (/^[\\/]{2}/.test(path)) return false;
-  let fd: number | undefined;
-  try {
-    fd = openSync(path, 'r');
-    const start = Buffer.alloc(64 * 1024);
-    const length = readSync(fd, start, 0, start.length, 0);
-    const text = start.toString('latin1', 0, length);
-    return text.startsWith('SQLite format 3\0') && text.includes('consent_entries');
-  } catch {
-    return false;
-  } finally {
-    if (fd !== undefined) closeSync(fd);
-  }
+  return parseConnectorConfig(text, file);
 }
 
 /** Normalized foreign key from config: `{ columns, refTable, refColumns }`. */

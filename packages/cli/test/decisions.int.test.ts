@@ -73,7 +73,7 @@ it('a script gets all questions at once, with lines that work, and exit code 5',
     'tables: { zamowienia: { owner: [klient_id, obsluguje_id] } }   (1 z nich dotyczy też innych osób)',
     "zachowaj: tables: { faktury: { retain: { reason: 'Dokumenty księgowe' } } }",
     'to jej dane: tables: { koszyk: { owner: klient_id, foreignKeys: [{ column: klient_id, references: klienci.id }] } }',
-    "unrelatedTables: { 'crm.osoby': { reason: 'dlaczego', columns: [id, pesel] } }",
+    "unrelatedTables: { 'crm.osoby': { reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola', columns: [id, pesel] } }",
   ])
     expect(r.stdout).toContain(line);
   expect((await run([...DELETE, '--json'])).code).toBe(5);

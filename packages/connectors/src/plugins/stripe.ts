@@ -26,6 +26,7 @@ import {
   basisOf,
   decidedPl,
   emailForms,
+  formsPl,
   idList,
   open,
   restOf,
@@ -86,7 +87,8 @@ export const stripeConfigSchema = z
 export type StripeConfig = z.output<typeof stripeConfigSchema>;
 
 const KEY_FORMAT = /^(sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/;
-const RETENTION_REASON = 'Invoices are retained as accounting records for tax compliance';
+const RETENTION_REASON =
+  'faktur się nie zmienia: są zachowywane jako dokumenty księgowe; to decyzja osoby odpowiedzialnej';
 const MAX_PAGES = 100;
 
 interface StripeObject {
@@ -499,7 +501,7 @@ class StripeConnector implements SaasConnector {
         note:
           found.undecided > 0
             ? `nie wiadomo, czy klient Stripe z tym adresem to ta osoba${whyPl(found)}; nikogo nie zmieniono${decidedPl(found.decided)}`
-            : `nie ma takiego klienta w Stripe (usunięty wcześniej albo nigdy go nie było)${decidedPl(found.decided)}`,
+            : `nie ma takiego klienta w Stripe (usunięty wcześniej albo nigdy go nie było)${formsPl(identity.email)}${decidedPl(found.decided)}`,
       };
     }
 
@@ -679,15 +681,11 @@ class StripeConnector implements SaasConnector {
           ...(invoicesComplete ? {} : { countKnown: false }),
           reason: RETENTION_REASON,
         },
-        ...keptRecords(
-          'payment',
-          paid.count,
-          'Payments are kept by Stripe; Stonekeep only counts them',
-        ),
+        ...keptRecords('payment', paid.count, 'płatności są tylko liczone i się ich nie zmienia'),
         ...keptRecords(
           'subscription',
           subs.active + subs.ended,
-          'Subscriptions are kept by Stripe; Stonekeep only counts them',
+          'subskrypcje są tylko liczone; Stonekeep nie kończy ich za sklep',
         ),
       ],
       coverage,

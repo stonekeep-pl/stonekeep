@@ -1370,6 +1370,10 @@ describe('Polish reply to an erasure request', () => {
     expect(text).toContain('nazwa nabywcy');
     expect(text).toContain('[NAZWA_POLA: invoices.buyer_address]');
     expect(text).toContain('31.12.2032');
+    // a real anonymisation is not promised: the data are erased or cleaned of personal data, by a way to be named
+    expect(text).toContain('usuniemy je albo wyczyścimy z nich dane osobowe');
+    expect(text).toContain('[PODSTAWA DO POTWIERDZENIA: sposób usunięcia lub wyczyszczenia]');
+    expect(text).not.toMatch(/anonimiz/i);
     const plain = text.replace(/\[[^\]]*\]/g, '');
     // Art. 12(4) GDPR: both remedies in plain text.
     expect(plain).toContain(RODO_FACTS.uodoAddress);

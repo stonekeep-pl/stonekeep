@@ -19,8 +19,10 @@ const MAX_OWN_FILE = 25 * 1024 * 1024;
 
 /** The text of a file that configures Stonekeep: the settings, the map, the record. */
 export function readOwnFile(path: string | URL): string {
-  if (statSync(path).size > MAX_OWN_FILE)
-    throw new Error(`larger than ${MAX_OWN_FILE / 1024 / 1024} MB`);
+  const found = statSync(path);
+  // a pipe would be waited for without end
+  if (!found.isFile()) throw new Error('not a file');
+  if (found.size > MAX_OWN_FILE) throw new Error(`larger than ${MAX_OWN_FILE / 1024 / 1024} MB`);
   return readFileSync(path, 'utf8');
 }
 

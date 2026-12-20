@@ -87,7 +87,8 @@ class Przelewy24Connector implements SaasConnector {
           resource: 'transaction',
           count: 0,
           countKnown: false,
-          reason: 'Przelewy24 keeps transactions as accounting records and offers no erase API',
+          reason:
+            'transakcje pozostają w Przelewy24, które nie ma w API usuwania; wniosek o usunięcie danych trzeba wysłać ręcznie',
         },
       ],
       // Nothing was asked or counted, in a real run and in a dry run alike.

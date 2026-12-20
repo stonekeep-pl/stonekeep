@@ -53,6 +53,7 @@ import type {
   PassedOver,
   SettledColumn,
   TableToAssess,
+  Openness,
 } from './types.js';
 
 /** Skip very large files (generated dumps, bundles). */
@@ -80,7 +81,7 @@ const nothingRead = (files: number): string =>
   `No schema was read: ${files === 0 ? 'no file of a known kind was found' : `${files} file${files === 1 ? '' : 's'} looked at, none defines a table or a model`}. ` +
   'Stonekeep reads SQL migrations (.sql), Prisma (.prisma), TypeORM entities (.ts), JSON Schema and OpenAPI (.json, .yaml). ' +
   'It does not read Django, Rails, Laravel or Hibernate models or Liquibase XML. Check the path and "exclude" in the config, ' +
-  'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, `manage.py sqlmigrate` or `liquibase update-sql`';
+  'or export the schema to SQL, commit it and run again, e.g. `pg_dump --schema-only`, in Laravel `php artisan schema:dump`, `manage.py sqlmigrate` or `liquibase update-sql`';
 
 const NON_SCHEMA_JSON = new Set([
   'package.json',
@@ -137,6 +138,8 @@ export interface ScanResult {
   ambiguous: AmbiguousId[];
   /** Every schema field that was read, personal or not, as the data map would name it. */
   identities: FieldIdentity[];
+  /** How much each of them can hold, in the same order. */
+  holds: (Openness | undefined)[];
 }
 
 /**
@@ -220,7 +223,9 @@ export function collectSchemaFields(
   const peek = (rel: string): string | undefined => {
     try {
       const abs = join(config.root, rel);
-      return statSync(abs).size > MAX_FILE_BYTES ? undefined : decodeSource(readFileSync(abs));
+      const found = statSync(abs);
+      if (!found.isFile() || found.size > MAX_FILE_BYTES) return undefined;
+      return decodeSource(readFileSync(abs));
     } catch {
       return undefined;
     }
@@ -844,6 +849,7 @@ export function scan(config: ResolvedConfig, limits: ScanLimits = {}): ScanResul
     ...(collected.fields.length === 0 ? { nothingRead: true } : {}),
     ambiguous,
     identities,
+    holds: collected.fields.map((f) => openness(typeOf(f))),
   };
 }
 

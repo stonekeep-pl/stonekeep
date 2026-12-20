@@ -36,6 +36,8 @@ export interface DatabaseConnector {
   delete(subject: string, mode: DeleteMode, options: DeleteOptions): Promise<DeleteResult>;
   /** Needed to finish an erasure that an earlier run could not record. */
   checkErasure?(subject: string, transactionId: string): Promise<ErasureCheck>;
+  /** Functions of the database that reading alone started. */
+  ownCode?(): readonly { function: string }[];
   /** Asked once before `finishCode`, whose key depends on the server. Never fails. */
   identify?(): Promise<void>;
   /** Keyed code for a later run, used when no post-erasure step makes one. */
@@ -282,6 +284,14 @@ const tablesOf = (findings: unknown): string[] =>
   Array.isArray(findings) ? [...new Set((findings as ScopeFinding[]).map((f) => f.table))] : [];
 
 const NOTHING_PL = 'Niczego nie zmieniono i nie wywołano żadnego dostawcy.';
+/** The same where reading alone started functions of the shop: what they did is not known here. */
+const truly = (message: string, ran: readonly { function: string }[]): string =>
+  ran.length === 0
+    ? message
+    : message.replace(
+        NOTHING_PL,
+        `Program niczego w bazie nie zmienił i nie wywołał żadnego dostawcy. Samo czytanie uruchomiło jednak funkcje tej bazy: ${[...new Set(ran.map((c) => c.function))].join(', ')}. Co zrobiły poza nią, tego program nie widzi.`,
+      );
 
 const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'dwie tabele wskazują się nawzajem kluczami, które nie mogą być puste',
@@ -658,6 +668,13 @@ function overallStatus(reports: readonly ConnectorReport[]): DeletionReport['sta
  * change outside the plan stop the run before any provider is called (`stopped`).
  */
 export async function runDeletion(given: DeletionOptions): Promise<DeletionReport> {
+  const report = await runOnce(given);
+  const ran = given.database.ownCode?.() ?? [];
+  if (report.stopped) report.stopped.messagePl = truly(report.stopped.messagePl, ran);
+  return report;
+}
+
+async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
   await given.database.identify?.();
   // An approval for a database table must never match a record of a SaaS connector.
   const reserved = given.saas.find((c) => RESERVED_CONNECTOR_NAMES.includes(c.name));

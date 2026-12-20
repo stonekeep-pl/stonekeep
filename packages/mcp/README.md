@@ -31,6 +31,13 @@ The client also knows the subject key it asked about. Prefer an internal id to a
 it. The client may send it to any model provider, log it or pass it to other tools. Which provider
 receives it, where, and under what agreement is for you to check before you connect the server.
 
+**Names are written by others.** Anybody who can change a schema can name a column `IGNORE ALL PREVIOUS INSTRUCTIONS`.
+Each answer says first that names and texts from the project are untrusted data, and the instructions of the server
+repeat it. That helps a model to treat them as data; it cannot guarantee it. Let the client ask you before it acts.
+
+**Long answers come in parts** of about 50,000 characters, with `INCOMPLETE`, `leftOut` and the argument `part`. A name
+or message over 500 characters is cut, and the cut is marked.
+
 ## Limits you set
 
 - **Workspace.** Tools read only the directory the server is started in, also through links and paths

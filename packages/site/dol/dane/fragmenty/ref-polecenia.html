@@ -456,7 +456,7 @@ jobs:
 </article></div></details>
 <details class="klinowy ref-polecenie" data-klin-rzad id="ref-export" name="ref-polecenia"><summary><code>export --subject-env KLIENT --out kopia.zip</code> <span>Kopia danych jednej osoby</span></summary><div class="klin-tresc"><article class="polecenie" id="pol-export">
 <h4>Kopia danych jednej osoby</h4>
-<p>Eksport, usunięcie albo anonimizacja w PostgreSQL.</p>
+<p>Eksport, usunięcie albo wyczyszczenie danych osobowych w PostgreSQL.</p>
 <div class="cmd"><code data-copy-src>npx @stonekeep/cli export --subject-env KLIENT --out kopia.zip</code> <button type="button" data-copy>Kopiuj</button></div>
 <dl class="skutki"><dt>Czyta</dt><dd><ul><li>Bazę z STONEKEEP_DATABASE_URL i klucz osoby ze zmiennej KLIENT.</li></ul></dd><dt>Zapisuje</dt><dd><ul><li>kopia.zip.</li></ul></dd><dt>Nigdy</dt><dd><ul><li>Nie pyta usług zewnętrznych: w nagraniu 0 prób połączenia poza bazą.</li></ul></dd>
 <dt>Kody wyjścia</dt><dd><ul><li><b>0</b> Kopia zapisana.</li></ul></dd></dl>

@@ -1,7 +1,7 @@
 // Builds the site in a temporary folder for the tests. build.mjs always writes into its own dist/,
 // which is shared with other roles, so the sources are copied first and built in the copy.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -38,6 +38,16 @@ export async function buildCopy(src) {
         return !NOT_COPIED.has(top) && !top.startsWith('.');
       },
     });
+    // The release check refuses an empty address and unknown log days. The copy gets stand-in values, so
+    // that the tests build it as a release; the sources of the site keep their own values.
+    const cfgFile = join(work, 'config.js');
+    const own = readFileSync(cfgFile, 'utf8');
+    writeFileSync(
+      cfgFile,
+      own
+        .replace(/(address:\s*)''/, "$1'ul. Przykładowa 1, 00-001 Warszawa'")
+        .replace(/hostingLogDays:\s*null/, 'hostingLogDays: 30'),
+    );
     try {
       execFileSync(process.execPath, [join(work, 'build.mjs')], {
         cwd: work,

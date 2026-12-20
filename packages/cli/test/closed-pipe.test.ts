@@ -2,8 +2,8 @@
  * `stonekeep … | head`: the reader goes away before the end. The exit code says what the command found, as if
  * somebody had read it all: CI must get neither a 1 from a crash nor a 0 instead of a 1.
  */
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -69,5 +69,18 @@ describe.skipIf(!('registerHooks' in nodeModule))('a reader that closes the pipe
     expect(r.code).toBe(code);
     expect((await piped(args, ['stdout', 'stderr'])).code).toBe(code);
     expect((await piped(args, [])).code).toBe(code);
+  });
+
+  it.skipIf(!existsSync('/dev/full'))('a result that did not arrive is no result', () => {
+    const full = openSync('/dev/full', 'w');
+    const r = spawnSync(
+      process.execPath,
+      ['--import', LOADER, '--input-type=module', '-e', RUN, 'scan', project(SCHEMA), '--dry-run'],
+      { input: 'go\n', stdio: ['pipe', full, 'pipe'] },
+    );
+    closeSync(full);
+    expect(r.status).toBe(2);
+    expect(r.stderr.toString()).toContain('(ENOSPC)');
+    expect(r.stderr.toString()).not.toMatch(/\n\s+at /);
   });
 });

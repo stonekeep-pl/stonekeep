@@ -9,19 +9,22 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  rmdirSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, describe, expect, it } from 'vitest';
+import { buildExportZip } from '../../core/src/engine/bundle.js';
 import { EXIT_ERROR, EXIT_OK, main, type Io } from '../src/index.js';
 
 const temps: string[] = [];
 const links: string[] = [];
 afterAll(() => {
-  for (const l of links) rmdirSync(l);
+  for (const l of links) unlinkSync(l);
   for (const t of temps) rmSync(t, { recursive: true, force: true });
 });
 
@@ -69,6 +72,7 @@ describe('files that a project names outside of itself', () => {
     ['Z:\\cudze.json', 'on another drive'],
     ['Z:cudze.json', 'on another drive, relative'],
     ['/etc/cudze.json', 'from the root'],
+    ['mapa\u0000.json', 'with a character that no system has in a name'],
   ])('"datamap": %s (%s) is refused, and nothing is written', async (datamap) => {
     const { top, dir, other } = place(config({ datamap }));
     for (const command of ['scan', 'check', 'porady', 'dokumenty', 'ropa']) {
@@ -130,6 +134,39 @@ describe('files that a project names outside of itself', () => {
       );
   });
 
+  it('pr and wydanie take a map next to the repository when a person names it', async () => {
+    const { top, dir } = place();
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-C', dir, '-c', 'user.name=x', '-c', 'user.email=x@example.test', ...args],
+        {
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a');
+    writeFileSync(
+      join(dir, 'db/schema.sql'),
+      SCHEMA.replace('email text', 'email text, pesel text'),
+    );
+    git('commit', '-q', '-a', '-m', 'b');
+    const map = join(top, 'mapa.json');
+    await run(['scan', dir, '--datamap', map], top);
+    // the map of today has the new field already, and has no history outside of the repository
+    const pr = await run(['pr', '--base', 'HEAD~1', '--datamap', map], dir);
+    expect(pr.code).toBe(EXIT_OK);
+    expect(pr.stdout).toContain('klienci.pesel');
+    expect(pr.stdout).not.toContain('„klienci.email”');
+    const out = join(top, 'raport');
+    const args = ['wydanie', '--base', 'HEAD~1', '--client', 'K', '-o', out, '--datamap', map];
+    const r = await run(args, dir);
+    expect(r.code).toBe(EXIT_OK);
+    expect(r.stdout).toContain('pesel');
+    expect(readdirSync(dir).sort()).toEqual(['.git', 'db']);
+  });
+
   it('"rulesFile" outside is refused before it is read, in English too', async () => {
     const { top, dir } = place(config({ rulesFile: '../cudze.json', language: 'en' }));
     for (const command of ['scan', 'check']) {
@@ -159,6 +196,28 @@ describe('files that a project names outside of itself', () => {
   });
 });
 
+describe.skipIf(process.platform === 'win32')('something that is no file', () => {
+  it.each([
+    ['a map', { datamap: 'rura' }, 'check'],
+    ['rules', { rulesFile: 'rura' }, 'scan'],
+  ])('a pipe named as %s is not waited for', async (_, value, command) => {
+    const { top, dir } = place(config(value));
+    execFileSync('mkfifo', [join(dir, 'rura')]);
+    const r = await run([command, dir], top);
+    expect(r.code).toBe(EXIT_ERROR);
+    expect(r.stderr).toContain('not a file');
+  });
+
+  it('a pipe behind $ref is a schema that is not there', async () => {
+    const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object' };
+    const { top, dir } = place({
+      'a.json': JSON.stringify({ ...schema, properties: { email: { $ref: 'rura' } } }),
+    });
+    execFileSync('mkfifo', [join(dir, 'rura')]);
+    expect((await run(['scan', dir], top)).code).toBe(EXIT_OK);
+  });
+});
+
 describe('a file that cannot be parsed', () => {
   it.each([
     ['stonekeep.config.json', 'scan'],
@@ -177,27 +236,20 @@ describe('a file that cannot be parsed', () => {
     expect(r.all).not.toContain('korzen');
   });
 
-  it('the connector config is not quoted, and names no file outside of its folder', async () => {
-    const { top, dir } = place({ 'stonekeep.connector.yaml': `${SECRET}: a: b\n` });
+  it('the connector config and the map that it names are not quoted', async () => {
+    const { dir } = place({ 'stonekeep.connector.yaml': `${SECRET}: a: b\n` });
     const broken = await run(['discover'], dir);
     expect(broken.code).toBe(EXIT_ERROR);
     expect(broken.all).not.toContain('TAJNE');
-    const start = 'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n';
-    for (const line of [
-      'datamap: ../cudze.json',
-      'retention: { rules: ../cudze.json }',
-      'consent: { ledger: ../cudze.json }',
-      'consent: { ledger: ../nowy.db }',
-    ]) {
-      writeFileSync(join(dir, 'stonekeep.connector.yaml'), `${start}${line}\n`);
-      const r = await run(['discover'], dir, {
-        STONEKEEP_DATABASE_URL: 'postgres://127.0.0.1:1/x',
-      });
-      expect(r.code, line).toBe(EXIT_ERROR);
-      expect(r.stderr, line).toContain('poza folderem tej konfiguracji');
-      expect(r.all).not.toContain('TAJNE');
-    }
-    expect(readdirSync(top).sort()).toEqual(['cudze.json', 'projekt']);
+    // the owner of the database may keep the map elsewhere, and what is wrong with it is said without its text
+    writeFileSync(
+      join(dir, 'stonekeep.connector.yaml'),
+      'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\ndatamap: ../cudze.json\n',
+    );
+    const r = await run(['discover'], dir, { STONEKEEP_DATABASE_URL: 'postgres://127.0.0.1:1/x' });
+    expect(r.code).toBe(EXIT_ERROR);
+    expect(r.stderr).toContain('cudze.json: not valid JSON');
+    expect(r.all).not.toContain('TAJNE');
   });
 });
 
@@ -274,9 +326,17 @@ describe('names with control characters', () => {
     'check',
     'check --format json',
     'check --format github',
+    'init --ci none',
+    'scan',
+    'migracja',
   ])('%s prints none of them raw and writes none into a file', async (command) => {
-    const { top, dir } = place({ 'stonekeep-datamap.json': MAP });
-    const before = new Set(readdirSync(dir));
+    const { top, dir } = place({
+      'stonekeep-datamap.json': MAP,
+      'db/zla.sql': `CREATE TABLE "${named}" (id int, pesel text, uwagi text);\n`,
+      // a decision with a category that no rule knows is named too
+      ...config({ overrides: { [`${named}.uwagi`]: { category: 'dziwna' } } }),
+    });
+    const before = new Set([...readdirSync(dir), 'zla.sql']);
     if (command.startsWith('ropa') && command !== 'ropa --init')
       await run(['ropa', dir, '--init'], top);
     const [name = '', ...rest] = command.split(' ');
@@ -301,6 +361,17 @@ describe('names with control characters', () => {
     expect(stale[0]?.entity).toBe(named);
   });
 
+  it('the copy for a person shows every sign in the names of columns', () => {
+    const column = `pole${named}`;
+    const table = { table: 'klienci', columns: [column], rows: [{ [column]: 'Anna' }] };
+    const files = unzipSync(buildExportZip([table], new Date('2026-01-01T00:00:00Z')).zip);
+    const text = (name: string): string => strFromU8(files[name] ?? new Uint8Array());
+    for (const name of Object.keys(files))
+      expect(text(name).replaceAll('\r\n', '\n'), name).not.toMatch(raw); // CSV ends its lines so
+    expect((JSON.parse(text('data/klienci.json')) as typeof table).columns).toEqual([column]);
+    expect(text('data/klienci.csv')).toContain('zdrowie\\u001b[2J');
+  });
+
   it('a file name that a person sees in an error is readable too', async () => {
     const { top, dir } = place(config({ datamap: `../${ESC}[2J.json` }));
     const r = await run(['scan', dir], top);
@@ -315,18 +386,30 @@ describe('a place where nothing can be written', () => {
     // a file where a folder is needed: refused on every system and for every user
     const r = await run(['scan', dir, '--out', join(dir, 'db/schema.sql/mapa.json')], top);
     expect(r.code).toBe(EXIT_ERROR);
-    expect(r.stderr).toMatch(/^error: Nie można zapisać „/);
+    expect(r.stderr).toMatch(
+      /^error: Nie można zapisać albo odczytać: .*(?:mapa\.json|schema\.sql) \(/,
+    );
     expect(r.stderr).not.toContain('Nieoczekiwany');
     expect(r.stderr).not.toMatch(/\n\s+at /);
     expect(r.stderr.trim().split('\n')).toHaveLength(1);
   });
 
+  it('a full disk names no file, and is said all the same', async () => {
+    const { unexpected } = await import('../src/hint.js');
+    let said = '';
+    const io: Io = { stdout: () => undefined, stderr: (t) => (said += t), cwd: '/p', env: {} };
+    const error = Object.assign(new Error('ENOSPC: x'), { code: 'ENOSPC', syscall: 'write' });
+    expect(unexpected(error, io)).toBe(EXIT_ERROR);
+    expect(said).toContain('(ENOSPC)');
+    expect(said).not.toContain(' at ');
+  });
+
   it.each([
-    ['EACCES', 'mkdir', 'nie masz do tego prawa'],
-    ['EPERM', 'open', 'nie masz do tego prawa'],
-    ['EROFS', 'open', 'ten dysk pozwala tylko czytać'],
-    ['ENOSPC', 'write', 'nie ma miejsca'],
-  ])('%s from the system (%s)', async (code, syscall, why) => {
+    ['EACCES', 'mkdir'],
+    ['EPERM', 'open'],
+    ['EROFS', 'open'],
+    ['ENOSPC', 'write'],
+  ])('%s from the system (%s)', async (code, syscall) => {
     const { unexpected } = await import('../src/hint.js');
     let said = '';
     const io: Io = { stdout: () => undefined, stderr: (t) => (said += t), cwd: '/p', env: {} };
@@ -336,9 +419,9 @@ describe('a place where nothing can be written', () => {
       path: '/p/stonekeep-datamap.json.tmp-0123456789ab',
     });
     expect(unexpected(error, io)).toBe(EXIT_ERROR);
-    expect(said).toContain(why);
+    expect(said).toContain('Nie można zapisać albo odczytać: ');
     expect(said).toContain(`(${code})`);
-    expect(said).toContain('stonekeep-datamap.json”');
+    expect(said).toContain('stonekeep-datamap.json (');
     expect(said).not.toContain('tmp-');
     expect(said).not.toContain(' at ');
   });

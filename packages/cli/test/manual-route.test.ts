@@ -158,19 +158,19 @@ describe('manual steps of a request', () => {
     await status(...ASSIGN);
     expect((await steps()).map((s) => s.state)).toEqual(['assigned', 'assigned']);
     expect(readFileSync(DECISIONS, 'utf8')).toContain('# moja uwaga');
-    expect((await status(...ASSIGN)).stderr).toContain('Nothing to assign');
+    expect((await status(...ASSIGN)).stderr).toContain('Nie ma czego przydzielić');
   });
 
   it.each([
-    ['a step that is not there', confirm('przelewy24:nic'), 'not an open manual step'],
+    ['a step that is not there', confirm('przelewy24:nic'), 'nie jest otwartym krokiem'],
     [
       'a confirmation with an address in it',
       [...confirm('przelewy24:transaction').slice(0, -1), 'mail od anna@example.test'],
-      '--evidence needs',
+      'W --evidence podaj',
     ],
     ['a confirmation without a role', [...FILE, '--confirm', 'przelewy24:transaction'], '--role'],
     ['no day of receipt', [...FILE, '--assign-to', 'sklep'], '--received'],
-    ['a day in the past', [...ASSIGN, '--due', '2026-01-01'], 'has passed'],
+    ['a day in the past', [...ASSIGN, '--due', '2026-01-01'], 'już minął'],
     ['no decisions file', ['--assign-to', 'sklep', '--received', today], '--decisions'],
   ])('%s is refused and nothing is written', async (_n, args, message) => {
     const r = await status(...args);
@@ -180,17 +180,98 @@ describe('manual steps of a request', () => {
     expect(() => readFileSync(DECISIONS)).toThrow();
   });
 
-  it('a day after the month of the answer is allowed, with a warning', async () => {
-    const r = await status(...ASSIGN, '--due', addDays(today, 50));
+  const EXTENDED = ['--reason', 'wiele wniosków naraz', '--told-on', today];
+  const decisions = () => parseRequestDecisions(readFileSync(DECISIONS, 'utf8'));
+  const reportFrom = (day: string): void =>
+    writeFileSync(
+      join(dir, 'raport.json'),
+      JSON.stringify({ ...report(), startedAt: `${day}T10:00:00.000Z` }),
+    );
+
+  it('more than a month needs a reason and the day on which the person was told', async () => {
+    const due = ['--due', addDays(today, 50)];
+    for (const some of [[], EXTENDED.slice(0, 2), EXTENDED.slice(2)]) {
+      const r = await status(...ASSIGN, ...due, ...some);
+      expect([r.code, /--reason.*--told-on/s.test(r.stderr)]).toEqual([2, true]);
+      expect(() => readFileSync(DECISIONS)).toThrow();
+    }
+    const r = await status(...ASSIGN, ...due, ...EXTENDED);
     expect(r.code).toBe(4);
-    expect(r.stderr).toContain('art. 12 ust. 3 RODO');
+    expect(decisions().extensions).toEqual([
+      { report: ID, personToldOn: today, reason: 'wiele wniosków naraz' },
+    ]);
+    expect(r.stdout).toContain(`przedłużono (wiele wniosków naraz), osobę zawiadomiono ${today}`);
+    expect(r.stdout).not.toContain('Terminy, które się nie zgadzają');
+  });
+
+  it('after a missed month nothing is extended: the date is only an internal one', async () => {
+    const received = addDays(today, -40);
+    const base = [...FILE, '--assign-to', 'sklep', '--received', received];
+    const args = [...base, '--due', addDays(today, 5)];
+    const told = await status(...args, ...EXTENDED);
+    expect([told.code, told.stderr.includes('w ciągu pierwszego miesiąca')]).toEqual([2, true]);
+    // the program proposes no day there
+    const open = await status(...base);
+    expect([open.code, open.stderr.includes('--due')]).toEqual([2, true]);
+    expect((await status(...base, '--due', addDays(today, 31))).code).toBe(2);
+    expect(() => readFileSync(DECISIONS)).toThrow();
+    const late = await status(...args);
+    expect(late.code).toBe(4);
+    for (const word of ['minął', 'prawo nie daje już czasu', 'bez zbędnej zwłoki', 'wewnętrzn'])
+      expect(late.stdout).toContain(word);
+    expect(late.stdout).not.toContain('przedłużono');
+  });
+
+  it('the request cannot arrive tomorrow, nor after the run that answers it', async () => {
+    const assign = [...FILE, '--assign-to', 'sklep', '--received'];
+    const future = await status(...assign, addDays(today, 1));
+    expect([future.code, future.stderr.includes('jeszcze nie nadszedł')]).toEqual([2, true]);
+    reportFrom(addDays(today, -5));
+    const after = await status(...assign, today);
+    expect([after.code, after.stderr.includes('późniejszy niż raport')]).toEqual([2, true]);
+    expect((await status(...assign, addDays(today, -5))).code).toBe(4);
+  });
+
+  it('one request has one day of receipt, kept once', async () => {
+    const early = addDays(today, -3);
+    reportFrom(today);
+    const first = [...FILE, '--assign-to', 'sklep', '--received', early];
+    await status(...first, '--step', 'przelewy24:transaction');
+    const other = await status(...ASSIGN, '--step', 'przelewy24:blik_alias');
+    expect([other.code, other.stderr.includes(`zapisano już ${early}`)]).toEqual([2, true]);
+    expect(decisions().tasks).toHaveLength(1);
+    // the day is known now, so nobody types it again
+    expect((await status(...FILE, '--assign-to', 'magazyn')).code).toBe(4);
+    expect(decisions().requests).toEqual([{ report: ID, receivedOn: early }]);
+    expect(decisions().tasks).toHaveLength(2);
+  });
+
+  it('the rule holds for a file that somebody edited, and the file is not called protected', async () => {
+    await status(...ASSIGN);
+    const written = readFileSync(DECISIONS, 'utf8');
+    writeFileSync(DECISIONS, written.replace(/dueOn: \S+/, 'dueOn: 2031-06-30'));
+    const r = await status(...FILE);
+    expect(r.stdout).toMatch(/Terminy, które się nie zgadzają[\s\S]*2031-06-30/);
+    expect(r.stdout).toContain('Plik decyzji też nie jest chroniony przed zmianą');
+    const json = JSON.parse((await status(...FILE, '--json')).stdout) as { dateProblems: string[] };
+    expect(json.dateProblems).toHaveLength(1);
+    const step = { report: ID, connector: 'przelewy24', resource: 'transaction' };
+    const task = { ...step, assignedTo: 'sklep', assignedOn: today, dueOn: '2031-06-30' };
+    // without the day of the request the longest period that is possible still holds
+    writeFileSync(DECISIONS, JSON.stringify({ version: 1, tasks: [task] }));
+    const old = await status(...FILE);
+    expect(old.stdout).toContain('2031-06-30');
+    expect(old.stdout).toContain('nie ma dnia wpływu wniosku');
+    const days = [today, addDays(today, -2)].map((receivedOn) => ({ report: ID, receivedOn }));
+    writeFileSync(DECISIONS, JSON.stringify({ version: 1, requests: days }));
+    expect((await status(...FILE)).stdout).toContain('dwa różne dni wpływu');
   });
 
   it('three months after the request are the end: a later day is refused, and nothing is written', async () => {
     const last = responseDeadline(`${today}T12:00:00Z`, { extended: true }).deadline;
     const late = await status(...ASSIGN, '--due', addDays(last, 1));
     expect([late.code, late.stderr.includes(`czyli do ${last}`)]).toEqual([2, true]);
-    const within = await status(...ASSIGN, '--due', last);
-    expect(within.stderr).toContain(`najwyżej o dwa miesiące, czyli do ${last}`);
+    const within = await status(...ASSIGN, '--due', last, ...EXTENDED);
+    expect(within.code).toBe(4);
   });
 });

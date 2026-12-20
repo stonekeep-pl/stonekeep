@@ -38,15 +38,18 @@ import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
 import { saveForUndo } from './undo-copy.js';
+import { parserProblemPl } from './parser-pl.js';
 import {
   because,
   categoryName,
-  isLang,
   decisionsLeft,
+  isLang,
   openLines,
   stateLines,
   textsOf,
   type Lang,
+  unknownCategories,
+  unknownCategoryLines,
 } from './scan-text.js';
 
 const ENGINE_COMMANDS = new Set(['discover', 'export', 'delete', 'mask', 'breach']);
@@ -97,7 +100,10 @@ function writerTo(stream: NodeJS.WriteStream): (text: string) => void {
     heard.add(stream);
     stream.on('error', (error: NodeJS.ErrnoException) => {
       // Windows says EOF for the same
-      if (error.code !== 'EPIPE' && error.code !== 'EOF') throw error;
+      if (error.code === 'EPIPE' || error.code === 'EOF') return;
+      // the result did not arrive, e.g. on a full disk, so no exit code of a result may be given
+      process.once('exit', () => (process.exitCode = EXIT_ERROR));
+      if (stream !== process.stderr) unexpected(error, defaultIo());
     });
   }
   return (text) => {
@@ -193,6 +199,8 @@ Options (init):
 Options (migracja):
       --apply            Write the new names; the old files go to stonekeep-mapa-kopia.json. Without it: a preview
       --undo             Put the old files back, unless somebody changed the new ones since
+      --rename <a=b>     A table or a field has another name: Klient=Customer, Klient.telefon=Customer.phone
+                         (repeatable). Its decisions, exceptions, bans and labels go along
       --labels <file>    Also the names for the client's report; give it again with --undo
       --zakazy-pelne     Full names in bans too. A ban keeps its short name otherwise, to cover later tables
 
@@ -201,7 +209,7 @@ Options (odlacz):
       --apply            Remove without a question
 
 Options (porady):
-      --lang <l>         pl | en (default: pl)
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
       --format <fmt>     text | markdown | json (default: text)
   -o, --out <file>       Write to a file
       --strict           Exit 1 when there is high-severity advice
@@ -227,7 +235,7 @@ Options (breach):
                          time of the alert; e.g. 2026-11-08T10:30 (Polish time) or 2026-11-08T09:30:00Z.
                          Starts the 72 hours; without it they are not calculated
       --discovered <ts>  Older name of --aware
-      --lang <l>         en | pl (default: en)
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
       --ropa <file>      DPO contact source (default: stonekeep.ropa.yaml next to the connector, if present)
   -o, --out <file>       Write the report to a file
       --json             Machine-readable impact instead of Markdown
@@ -243,6 +251,8 @@ Options (breach-card); works on local files only and sends nothing:
 
 Options (setup):
       --preview          Show in Polish exactly what would leave this device; sends and saves nothing
+      --send             Send the names without asking first. Without a terminal nothing is sent unless
+                         this is given. Saving is always asked about
       --alias <names>    Replace these table/column names by pseudonyms before sending (comma-separated,
                          repeatable), or "suggested" for names that look telling. The map stays in memory
       --offline          Use local rules only; nothing is sent
@@ -252,6 +262,7 @@ Options (setup):
 Options (request-status):
       --decisions <file> Approved bases, manual confirmations and who does what, YAML
       --assign-to <role> Give the manual steps to this role; written into the decisions file. Needs --received
+      --due <date>       More than a month after the request only with --reason <why> --told-on <date the person was told>
       --received <date>  Day the request arrived; the steps are due within the month for the answer
       --due <date>       Another day for the steps
       --step <s:r>       Only this step, e.g. przelewy24:transaction (repeatable)
@@ -373,15 +384,26 @@ const wroteBack = (root: string, map: DataMap): boolean => {
   }
 };
 
+/** Earlier names stay in the map as long as their field is in the code. */
+const namesKept = (
+  before: DataMap | undefined,
+  now: readonly { id: string }[],
+): DataMap['renamed'] => {
+  const ids = new Set(now.map((f) => f.id));
+  return Object.fromEntries(Object.entries(before?.renamed ?? {}).filter(([id]) => ids.has(id)));
+};
+
 /** What the person asked for now, then what the project has settled, then Polish. */
 const languageOf = (asked: Lang | undefined, config: ResolvedConfig): Lang =>
   asked ?? config.language ?? 'pl';
 
-/** The scanner speaks English. Its longest sentence is the one that a new project meets first. */
-const inLanguage = (problems: readonly string[], t: ReturnType<typeof textsOf>): string[] =>
-  problems.map((p) =>
-    t.nothingRead !== '' && p.startsWith('No schema was read') ? t.nothingRead : p,
-  );
+/** The scanner speaks English; JSON and SARIF keep its words. */
+const inLanguage = (problems: readonly string[], lang: Lang): string[] =>
+  lang === 'en'
+    ? [...problems]
+    : problems.map((p) =>
+        p.startsWith('No schema was read') ? textsOf(lang).nothingRead : parserProblemPl(p),
+      );
 
 function runScan(
   path: string,
@@ -399,6 +421,7 @@ function runScan(
     datamapPath: flags.out !== undefined ? resolve(io.cwd, flags.out) : undefined,
   });
   const lang = languageOf(flags.lang, config);
+  io.stderr(unknownCategoryLines(config, lang));
   const t = textsOf(lang);
   const before = flags.dryRun ? undefined : refuseToReplace(config);
   const scanned = scan(config);
@@ -406,7 +429,12 @@ function runScan(
     ...scanned,
     toCheck: [...scanned.toCheck, ...reopened(before, scanned.settled)],
   };
-  const map = createDataMap(result.fields, config, settledTypes(result.settled));
+  const map = createDataMap(
+    result.fields,
+    config,
+    settledTypes(result.settled),
+    namesKept(before, result.identities),
+  );
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
   const said: string[] = [];
@@ -453,20 +481,22 @@ function runScan(
     return nothing ? EXIT_ERROR : EXIT_OK;
   }
 
-  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const w of inLanguage(result.warnings, lang))
+    io.stderr(`${lang === 'pl' ? 'uwaga' : 'warning'}: ${printable(w)}\n`);
   for (const line of said) io.stderr(`${line}\n`);
   for (const a of result.ambiguous) io.stderr(`${printable(ambiguousText(a))}\n`);
   if (nothing) {
-    for (const w of inLanguage(result.incomplete, t)) io.stderr(`error: ${printable(w)}\n`);
+    for (const w of inLanguage(result.incomplete, lang)) io.stderr(`error: ${printable(w)}\n`);
     io.stderr(openLines(result, lang)); // a schema that was seen and is not read
     io.stderr(`${existsSync(config.datamapPath) ? t.mapLeft : t.mapNotWritten}\n`);
     return EXIT_ERROR;
   }
-  for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
+  for (const w of inLanguage(result.incomplete, lang))
+    io.stderr(`${lang === 'pl' ? 'nie odczytano' : 'incomplete'}: ${printable(w)}\n`);
   if (result.incomplete.length > 0) io.stderr(`${t.notWhole}\n`);
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
-  io.stdout(stateLines(map.fields, lang));
+  io.stdout(stateLines(map.fields, lang, unknownCategories(config)));
   io.stdout(openLines(result, lang));
   // `scan` writes the full names into the map; the decisions in the other files keep the short ones.
   if (before !== undefined && oldNames(before, result.identities) > 0) io.stdout(`\n${oldMap(io)}`);
@@ -585,7 +615,7 @@ function printCheck(
   }
 
   if (format === 'github') {
-    for (const problem of inLanguage(result.incomplete, t)) {
+    for (const problem of inLanguage(result.incomplete, lang)) {
       io.stdout(
         `::${allowIncomplete ? 'warning' : 'error'} title=Stonekeep::${ghEscapeData(printable(problem))}\n`,
       );
@@ -612,12 +642,14 @@ function printCheck(
     }
   }
 
-  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const w of inLanguage(result.warnings, lang))
+    io.stderr(`${lang === 'pl' ? 'uwaga' : 'warning'}: ${printable(w)}\n`);
   if (result.incomplete.length > 0) {
     io.stdout(
       `${allowIncomplete ? 'WARN' : 'FAIL'}  ${t.unreadSources(result.incomplete.length)}\n`,
     );
-    for (const problem of inLanguage(result.incomplete, t)) io.stdout(`  ${printable(problem)}\n`);
+    for (const problem of inLanguage(result.incomplete, lang))
+      io.stdout(`  ${printable(problem)}\n`);
     if (!allowIncomplete) io.stdout(`\n${t.unreadHow}\n`);
   }
   for (const a of result.ambiguous) io.stdout(`${printable(ambiguousText(a))}\n`);
@@ -693,6 +725,7 @@ async function runCheck(
     datamapPath: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
   });
   const lang = languageOf(flags.lang, config);
+  io.stderr(unknownCategoryLines(config, lang));
   const datamap = readDataMap(config.datamapPath);
   const result = check(config, datamap, {
     strict: flags.strict,
@@ -788,12 +821,15 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
         apply: { type: 'boolean', default: false },
         undo: { type: 'boolean', default: false },
         'zakazy-pelne': { type: 'boolean', default: false },
+        rename: { type: 'string', multiple: true },
         truncate: { type: 'boolean', default: false },
         'require-closable': { type: 'boolean', default: false },
         decisions: { type: 'string' },
         'assign-to': { type: 'string' },
         step: { type: 'string', multiple: true },
         received: { type: 'string' },
+        reason: { type: 'string' },
+        'told-on': { type: 'string' },
         due: { type: 'string' },
         confirm: { type: 'string', multiple: true },
         'with-providers': { type: 'boolean', default: false },
@@ -830,6 +866,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
         model: { type: 'string' },
         offline: { type: 'boolean', default: false },
         preview: { type: 'boolean', default: false },
+        send: { type: 'boolean', default: false },
         alias: { type: 'string', multiple: true },
         ropa: { type: 'string' },
         lang: { type: 'string' },
@@ -900,6 +937,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           out: values.out,
           offline: values.offline,
           preview: values.preview,
+          send: values.send,
           alias: values.alias,
         },
         io,
@@ -1012,6 +1050,8 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           step: values.step,
           received: values.received,
           due: values.due,
+          reason: values.reason,
+          toldOn: values['told-on'],
           confirm: values.confirm,
           role: values.role,
           evidence: values.evidence?.join(', '),
@@ -1214,6 +1254,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
             datamap: values.datamap,
             labels: values.labels,
             narrowBans: values['zakazy-pelne'],
+            rename: values.rename,
             apply: values.apply,
             undo: values.undo,
           },

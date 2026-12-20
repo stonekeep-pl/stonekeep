@@ -67,6 +67,7 @@ export {
   serializeDataMap,
   writeDataMap,
   type MapOwner,
+  letsInMore,
 } from './datamap.js';
 export {
   ambiguousText,
@@ -79,6 +80,7 @@ export {
 export {
   planMigration,
   type MigratedFile,
+  type Renames,
   type MigrationInput,
   type MigrationItem,
   type MigrationPlan,
@@ -107,6 +109,7 @@ export {
   type BaseSnapshot,
   type BaseSource,
   type SnapshotPaths,
+  mapWithName,
 } from './review-base.js';
 export { renderReviewMarkdown, reviewMessage, type ReviewRenderOptions } from './review-render.js';
 export {

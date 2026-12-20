@@ -319,7 +319,9 @@ export function parsePolicy(yamlText: string, source = '(inline)'): DataPolicy {
 export function readPolicy(path: string): DataPolicy {
   let text: string | undefined;
   try {
-    if (statSync(path).size > MAX_FILE_BYTES) {
+    const found = statSync(path);
+    if (!found.isFile()) throw new Error('not a file');
+    if (found.size > MAX_FILE_BYTES) {
       throw new Error(`larger than ${MAX_FILE_BYTES} bytes`);
     }
     text = decodeSource(readFileSync(path));

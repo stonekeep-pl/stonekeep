@@ -1,4 +1,6 @@
 /** What is special to GetResponse and Fakturownia. The stand-ins say nothing about the real services. */
+import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -99,6 +101,21 @@ describe('GetResponse', () => {
     expect(ids()).toHaveLength(3);
   });
 
+  it('her contact written in other letters is not found, and nobody says that there is none', async () => {
+    gr.contacts = [contact('cLoud', ALICE.toUpperCase())];
+    const out = await erase({ email: ALICE });
+    expect(ids()).toEqual(['cLoud']);
+    expect(stateOf(out, 'contact')).toMatchObject([
+      { state: 'unknown', reason: 'search_not_conclusive' },
+    ]);
+    expect(out.note).toContain('małymi literami');
+    // also when one was found: another one may be written differently
+    gr.contacts = [contact('cAlice'), contact('cLoud', ALICE.toUpperCase())];
+    const one = await erase({ email: ALICE });
+    expect(stateOf(one, 'contact')).toMatchObject([{ state: 'executed', count: 1 }]);
+    expect(stateOf(one, 'other_contact')).toMatchObject([{ reason: 'search_not_conclusive' }]);
+  });
+
   it('an id of somebody else changes nobody', async () => {
     const out = await erase({ email: ALICE, contactIds: 'cBob' });
     expect(ids()).toEqual(['cAlice', 'cBob']);
@@ -109,7 +126,7 @@ describe('GetResponse', () => {
     gr.contacts = [contact('cLonger', `x${ALICE}`)];
     server.use(http.get(`${GR}/contacts`, () => json(gr.contacts)));
     expect(stateOf(await erase({ email: ALICE }), 'contact')).toMatchObject([
-      { state: 'no_match' },
+      { state: 'unknown', reason: 'search_not_conclusive' },
     ]);
     expect(ids()).toEqual(['cLonger']);
   });
@@ -185,8 +202,16 @@ describe('GetResponse', () => {
     const out = await erase({ email: ALICE });
     expect(out.retained[0]?.reason).toContain('60 dni');
     const connectors = [{ connector: 'getresponse', type: 'getresponse', ...out }];
-    expect(assessRequest({ dryRun: false, connectors }).nextActions).toMatchObject([
-      { code: 'check_table', resource: 'inactive_contact', cause: 'out_of_reach' },
+    const { nextActions } = assessRequest({ dryRun: false, connectors });
+    expect(nextActions).toContainEqual(
+      expect.objectContaining({
+        ...{ code: 'check_table', resource: 'inactive_contact', cause: 'out_of_reach' },
+      }),
+    );
+    // and somebody looks whether the address stands there in other letters
+    expect(nextActions.map((a) => a.resource).sort()).toEqual([
+      'inactive_contact',
+      'other_contact',
     ]);
   });
 
@@ -256,6 +281,14 @@ describe('Fakturownia', () => {
     expect(fa.writes).toEqual([]);
   });
 
+  it('no card found by the address: only the written forms were searched, and that is said', async () => {
+    fa.cards = [];
+    const out = await erase({ email: ALICE });
+    const states = stateOf(out, 'client_card').map((c) => c.state);
+    expect(states.length > 0 && states.every((x) => x === 'unknown')).toBe(true);
+    expect(out.note).toContain('małymi literami');
+  });
+
   it('a person names the card; a card of somebody else is refused', async () => {
     fa.cards.push(card(103, { external_id: '' }));
     const out = await erase({ email: ALICE, clientIds: '103' });
@@ -284,7 +317,9 @@ describe('Fakturownia', () => {
       fa.ignoresSearch = true;
       const out = await erase(identity);
       expect(fa.writes).toEqual(['PUT /clients/101.json']);
-      expect(stateOf(out, 'other_client')).toMatchObject([{ state: 'no_match' }]);
+      expect(stateOf(out, 'other_client')).toMatchObject([
+        { state: 'unknown', reason: 'search_not_conclusive' },
+      ]);
       // Her number and nobody's card: not the only card that came back.
       fa.cards = fa.cards.slice(1);
       await erase(identity);
@@ -364,4 +399,15 @@ describe('Fakturownia', () => {
   it('needs an identifier in the config', async () => {
     await expect(connect({ ...faEntry, identity: {} })).rejects.toThrow('externalId or email');
   });
+});
+
+it('why something stays at a service is said in Polish: the owner of the shop reads it', () => {
+  const folder = fileURLToPath(new URL('../src/plugins/', import.meta.url));
+  const reasons = readdirSync(folder).flatMap((f) =>
+    [...readFileSync(folder + f, 'utf8').matchAll(/(?:reason:|REASON =)\s*'([^']* [^']*)'/g)].map(
+      (m) => m[1],
+    ),
+  );
+  expect(reasons.length).toBeGreaterThan(5);
+  expect(reasons.filter((r) => / (?:the|are|is|and|not|only) /.test(` ${r ?? ''} `))).toEqual([]);
 });

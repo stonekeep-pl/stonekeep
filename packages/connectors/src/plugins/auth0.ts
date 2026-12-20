@@ -24,6 +24,7 @@ import {
   basisOf,
   decidedPl,
   emailForms,
+  formsPl,
   fullName,
   idList,
   open,
@@ -372,7 +373,7 @@ class Auth0Connector implements SaasConnector {
             note:
               found.undecided > 0
                 ? `nie wiadomo, czy konto Auth0 z tym adresem należy do tej osoby${whyPl(found)}; nikogo nie usunięto${decidedPl(found.decided)}`
-                : `nie ma takiego użytkownika w Auth0 (usunięty wcześniej albo nigdy go nie było)${decidedPl(found.decided)}`,
+                : `nie ma takiego użytkownika w Auth0 (usunięty wcześniej albo nigdy go nie było)${formsPl(identity.email)}${decidedPl(found.decided)}`,
           }
         : {}),
     };

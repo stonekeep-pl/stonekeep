@@ -13,6 +13,7 @@ import {
   type RequestDecisions,
 } from '@stonekeep/core';
 import {
+  confirmedPl,
   describeStatePl,
   DECISION_PL,
   assessRequest,
@@ -25,6 +26,17 @@ import {
   type RequestAssessment,
   type RetentionApproval,
 } from '@stonekeep/connectors';
+import {
+  datesOf,
+  isMissed,
+  lastDay,
+  lastDayForStep,
+  missedPl,
+  noticeProblem,
+  receiptProblem,
+  taskProblems,
+  type RequestDates,
+} from './request-dates.js';
 import { readRunNote } from './run-journal.js';
 import type { Io } from './index.js';
 
@@ -56,7 +68,7 @@ export function printRequestAssessment(r: RequestAssessment, io: Io, reportId?: 
     const basis = c.approval
       ? `, podstawa: ${c.approval.reference} (${c.approval.approvedBy})`
       : c.confirmation
-        ? `, potwierdzono: ${c.confirmation.evidence} (${c.confirmation.confirmedBy}, ${c.confirmation.confirmedOn})`
+        ? `, ${confirmedPl(c)}: ${c.confirmation.evidence} (${c.confirmation.confirmedBy}, ${c.confirmation.confirmedOn})`
         : '';
     io.stdout(
       `  ${pad(c.connector, 12)} ${pad(c.resource, 20)} ${pad(describeStatePl(c), 26)} ${count}${basis}\n`,
@@ -86,25 +98,27 @@ export function reserveRunReport(
   const part = `${file}.part`;
   const mark = `${JSON.stringify({ kind: 'stonekeep-report-in-progress', startedAt: new Date().toISOString(), pid: process.pid })}\n`;
   try {
-    if (existsSync(file)) throw new Error('it already exists, and a report is never overwritten');
+    if (existsSync(file)) throw new Error('już istnieje, a raportu nigdy nie nadpisujemy');
     // Left by a run that was killed: its note next to the connector config tells the rest.
     if (existsSync(part) && !stillWritten(part)) rmSync(part);
     writeFileSync(part, mark, { flag: 'wx', mode: 0o600 });
   } catch (error) {
     throw new StonekeepError(
       'IO',
-      `Nothing was changed. Cannot create the report file: ${errorMessage(error)}`,
+      `Niczego nie zmieniono. Nie można utworzyć pliku raportu: ${errorMessage(error)}`,
     );
   }
   return {
     write(report) {
       const text = `${JSON.stringify(report, null, 2)}\n`;
       try {
-        if (existsSync(file)) throw new Error('somebody created it in the meantime');
+        if (existsSync(file)) throw new Error('ktoś utworzył go w tym czasie');
         writeFileAtomic(file, text);
-        io.stderr(`Report: ${relative(io.cwd, file) || file}\n`);
+        io.stderr(`Raport: ${relative(io.cwd, file) || file}\n`);
       } catch (error) {
-        io.stderr(`error: cannot write the report file (${errorMessage(error)}). It follows:\n`);
+        io.stderr(
+          `error: nie można zapisać pliku raportu (${errorMessage(error)}). Oto jego treść:\n`,
+        );
         io.stdout(text);
       }
       rmSync(part, { force: true });
@@ -127,7 +141,7 @@ function stillWritten(part: string): boolean {
 }
 
 function readFile(path: string, what: string): string {
-  if (!existsSync(path)) throw new StonekeepError('CONFIG', `${what} not found: ${path}`);
+  if (!existsSync(path)) throw new StonekeepError('CONFIG', `Nie ma pliku: ${what}, ${path}`);
   return readFileSync(path, 'utf8');
 }
 
@@ -171,6 +185,9 @@ export interface StatusFlags {
   /** Day the request arrived: the steps have to be done within its legal period. */
   received?: string | undefined;
   due?: string | undefined;
+  /** Why the period is extended, and on which day the person was told. Only together. */
+  reason?: string | undefined;
+  toldOn?: string | undefined;
   /** Steps that are done. Writes `confirmations` into the decisions file. */
   confirm?: string[] | undefined;
   role?: string | undefined;
@@ -183,7 +200,7 @@ function plainText(value: string | undefined, option: string): string {
   if (v === '' || v.length > 200 || looksPersonal(v))
     throw new StonekeepError(
       'CONFIG',
-      `${option} needs a role or a case number, without personal data (podaj rolę albo numer sprawy, bez danych osobowych)`,
+      `W ${option} podaj rolę albo numer sprawy, bez danych osobowych.`,
     );
   return v;
 }
@@ -194,10 +211,34 @@ function pick(steps: readonly ManualStep[], names: readonly string[], option: st
     if (!found)
       throw new StonekeepError(
         'CONFIG',
-        `${option} "${name}" is not an open manual step of this report. Open: ${steps.map(stepName).join(', ') || 'none'}`,
+        `${option}: „${name}” nie jest otwartym krokiem tego raportu. Otwarte: ${steps.map(stepName).join(', ') || 'nie ma'}`,
       );
     return found;
   });
+}
+
+function printDates(
+  dates: RequestDates,
+  problems: readonly string[],
+  steps: readonly ManualStep[],
+  today: string,
+  io: Io,
+): void {
+  const { receivedOn, extension } = dates;
+  if (receivedOn !== undefined) {
+    io.stdout(
+      isMissed(dates, today)
+        ? `\nWniosek wpłynął ${receivedOn}. ${missedPl(receivedOn)}\n`
+        : `\nWniosek wpłynął ${receivedOn}, odpowiedź najpóźniej ${lastDay(receivedOn, extension !== undefined)} (art. 12 ust. 3 RODO)${extension ? `: przedłużono (${extension.reason}), osobę zawiadomiono ${extension.personToldOn}` : ''}.\n`,
+    );
+  } else if (steps.some((s) => s.dueOn !== undefined))
+    io.stdout(
+      '\nW pliku decyzji nie ma dnia wpływu wniosku, więc terminów nie da się w pełni sprawdzić. Dopisz: requests: [{ report: <numer raportu>, receivedOn: <dzień> }]\n',
+    );
+  if (problems.length > 0)
+    io.stdout(
+      `Terminy, które się nie zgadzają (art. 12 ust. 3 RODO):\n${problems.map((p) => `  ${p}\n`).join('')}`,
+    );
 }
 
 /** New entries for the decisions file from `--assign-to` or `--confirm`. */
@@ -205,9 +246,13 @@ function newEntries(
   flags: StatusFlags,
   steps: readonly ManualStep[],
   report: string,
-  today: string,
-  io: Io,
-): { list: 'tasks' | 'confirmations'; entries: Record<string, string>[] } {
+  at: { today: string; reportDay: string | undefined },
+  dates: RequestDates,
+): {
+  list: 'tasks' | 'confirmations' | 'requests' | 'extensions';
+  entries: Record<string, string>[];
+}[] {
+  const { today } = at;
   const of = (s: ManualStep) => ({ report, connector: s.connector, resource: s.resource });
   if (flags.confirm) {
     const confirmedBy = plainText(flags.role, '--role');
@@ -218,33 +263,61 @@ function newEntries(
       confirmedOn: today,
       evidence,
     }));
-    return { list: 'confirmations', entries };
+    return [{ list: 'confirmations', entries }];
   }
   const assignedTo = plainText(flags.assignTo, '--assign-to');
-  if (flags.received === undefined)
+  const refuse = (message: string): never => {
+    throw new StonekeepError('CONFIG', `Niczego nie zapisano: ${message}.`);
+  };
+  if (dates.problems.length > 0)
+    refuse(`najpierw popraw plik decyzji, bo ${dates.problems.join('; ')}`);
+  const receivedOn = dates.receivedOn ?? flags.received;
+  if (receivedOn === undefined)
     throw new StonekeepError(
       'CONFIG',
-      '--assign-to needs --received <YYYY-MM-DD>, the day the request arrived: the month for the answer runs from it',
+      'Z --assign-to podaj --received <RRRR-MM-DD>, czyli dzień wpływu wniosku: od niego biegnie miesiąc na odpowiedź.',
     );
-  addDays(flags.received, 0); // a real day
-  const period = responseDeadline(`${flags.received}T12:00:00Z`);
-  const dueOn = flags.due === undefined ? period.recommendedDate : addDays(flags.due, 0);
+  addDays(receivedOn, 0); // a real day
+  if (flags.received !== undefined && flags.received !== receivedOn)
+    refuse(
+      `jeden wniosek ma jeden dzień wpływu. Dla tego raportu zapisano już ${receivedOn}, a podano ${flags.received}. Jeśli zapisany dzień jest błędny, popraw go w pliku decyzji (requests)`,
+    );
+  const notYet = receiptProblem(receivedOn, at);
+  if (notYet !== undefined) refuse(notYet);
+  // Both or neither: an extension without a reason, or that nobody was told of, is none.
+  const asks = flags.reason !== undefined || flags.toldOn !== undefined;
+  const HOW = `Dłuższy termin wymaga powodu i zawiadomienia osoby w ciągu pierwszego miesiąca: --reason "dlaczego" --told-on <dzień zawiadomienia>. Przedłużyć można najwyżej o dwa miesiące, czyli do ${lastDay(receivedOn, true)} (art. 12 ust. 3 RODO)`;
+  if (asks && (flags.reason === undefined || flags.toldOn === undefined)) refuse(HOW);
+  if (asks && dates.extension !== undefined)
+    refuse('przedłużenie jest już zapisane w pliku decyzji');
+  const added =
+    flags.reason !== undefined && flags.toldOn !== undefined
+      ? { personToldOn: addDays(flags.toldOn, 0), reason: plainText(flags.reason, '--reason') }
+      : undefined;
+  const untold = added && noticeProblem(added.personToldOn, receivedOn, today);
+  if (untold !== undefined) refuse(untold);
+  const extension = dates.extension ?? added;
+  const now: RequestDates = { receivedOn, ...(extension ? { extension } : {}), problems: [] };
+  const last = lastDayForStep(now, today);
+  if (isMissed(now, today) && flags.due === undefined)
+    refuse(
+      `${missedPl(receivedOn)} Podaj w --due dzień, który ustalacie u siebie, najpóźniej ${last}`,
+    );
+  const dueOn =
+    flags.due === undefined
+      ? responseDeadline(`${receivedOn}T12:00:00Z`, extension ? { extended: true } : {})
+          .recommendedDate
+      : addDays(flags.due, 0);
   if (dueOn < today)
-    throw new StonekeepError(
-      'CONFIG',
-      `The day ${dueOn} has passed, so nobody can do it until then. Give --due (Termin minął: podaj nowy w --due.)`,
+    throw new StonekeepError('CONFIG', `Dzień ${dueOn} już minął. Podaj nowy w --due.`);
+  if (dueOn > last)
+    refuse(
+      isMissed(now, today)
+        ? `${dueOn} to za późno. ${missedPl(receivedOn)} Najpóźniejszy dzień to ${last}`
+        : extension
+          ? `${dueOn} to za późno: odpowiedź można przedłużyć najwyżej o dwa miesiące, czyli do ${last} (art. 12 ust. 3 RODO)`
+          : `${dueOn} to więcej niż miesiąc od wpływu wniosku (${last}). ${HOW}`,
     );
-  if (dueOn > period.deadline) {
-    const max = responseDeadline(`${flags.received}T12:00:00Z`, { extended: true }).deadline;
-    if (dueOn > max)
-      throw new StonekeepError(
-        'CONFIG',
-        `Niczego nie zapisano. ${dueOn} to za późno: odpowiedź można przedłużyć najwyżej o dwa miesiące, czyli do ${max} (art. 12 ust. 3 RODO). Podaj w --due wcześniejszy dzień. (The law allows two more months at most.)`,
-      );
-    io.stderr(
-      `uwaga: ${dueOn} to więcej niż miesiąc od wpływu wniosku (${period.deadline}). Przedłużenie jest możliwe tylko z uwagi na skomplikowany charakter żądania lub liczbę żądań, najwyżej o dwa miesiące, czyli do ${max}. Osoba musi dostać zawiadomienie z przyczyną w ciągu pierwszego miesiąca (art. 12 ust. 3 RODO).\n`,
-    );
-  }
   const chosen = flags.step
     ? pick(steps, flags.step, '--step')
     : steps.filter((s) => s.state !== 'confirmed' && s.assignedTo === undefined);
@@ -252,10 +325,16 @@ function newEntries(
   if (taken.length > 0 || chosen.length === 0)
     throw new StonekeepError(
       'CONFIG',
-      `Nothing to assign. Change who does it in the decisions file${taken.length > 0 ? `: ${taken.join(', ')}` : ''}`,
+      `Nie ma czego przydzielić. Osobę zmienisz w pliku z decyzjami${taken.length > 0 ? `: ${taken.join(', ')}` : ''}`,
     );
   const entries = chosen.map((s) => ({ ...of(s), assignedTo, assignedOn: today, dueOn }));
-  return { list: 'tasks', entries };
+  return [
+    ...(dates.receivedOn === undefined
+      ? [{ list: 'requests' as const, entries: [{ report, receivedOn }] }]
+      : []),
+    ...(added ? [{ list: 'extensions' as const, entries: [{ report, ...added }] }] : []),
+    { list: 'tasks', entries },
+  ];
 }
 
 /**
@@ -266,37 +345,44 @@ function newEntries(
  */
 export function runRequestStatus(file: string, flags: StatusFlags, io: Io): number {
   let report: AssessableReport;
-  const text = readFile(resolve(io.cwd, file), 'Report');
+  const text = readFile(resolve(io.cwd, file), 'raport');
   if (text.trim() === '' || text.includes('"stonekeep-report-in-progress"') || readRunNote(text))
     throw new StonekeepError(
       'CONFIG',
-      'This is not a report: the run that started it was interrupted or is still running. ' +
-        'Run `stonekeep delete` for this person without --apply: it explains how far that run got. ' +
-        '(Przerwane usuwanie: ten plik nie jest raportem.)',
+      'Ten plik nie jest raportem: usuwanie, które go zaczęło, przerwano albo jeszcze trwa. ' +
+        'Uruchom stonekeep delete dla tej osoby bez --apply: powie, jak daleko doszło.',
     );
   try {
     report = JSON.parse(text) as AssessableReport;
   } catch (error) {
     if (error instanceof StonekeepError) throw error;
-    throw new StonekeepError('CONFIG', 'The report is not a JSON file');
+    throw new StonekeepError('CONFIG', 'Raport nie jest plikiem JSON.');
   }
   if (!Array.isArray((report as { connectors?: unknown } | null)?.connectors)) {
-    throw new StonekeepError('CONFIG', 'The file is not a report of `stonekeep delete --json`');
+    throw new StonekeepError(
+      'CONFIG',
+      'To nie jest raport z polecenia stonekeep delete (plik z -o albo wynik --json).',
+    );
   }
 
   const today = dateInZone(new Date().toISOString());
+  const { startedAt } = report as { startedAt?: unknown };
+  const reportDay =
+    typeof startedAt === 'string' && !Number.isNaN(Date.parse(startedAt))
+      ? dateInZone(startedAt)
+      : undefined;
   const writes = flags.assignTo !== undefined || flags.confirm !== undefined;
   if (flags.assignTo !== undefined && flags.confirm !== undefined)
-    throw new StonekeepError('CONFIG', 'Use --assign-to or --confirm, one at a time');
+    throw new StonekeepError('CONFIG', 'Podaj --assign-to albo --confirm, nie oba naraz.');
   if (writes && (flags.decisions === undefined || typeof report.id !== 'string'))
     throw new StonekeepError(
       'CONFIG',
-      '--assign-to and --confirm need --decisions <file.yaml> and a report with an id',
+      '--assign-to i --confirm wymagają --decisions <plik.yaml> i raportu, który ma identyfikator.',
     );
   const decisionsPath = resolve(io.cwd, flags.decisions ?? '');
   const decisions: RequestDecisions =
     flags.decisions === undefined || (writes && !existsSync(decisionsPath))
-      ? { retentionApprovals: [], confirmations: [], tasks: [] }
+      ? { retentionApprovals: [], confirmations: [], tasks: [], requests: [], extensions: [] }
       : parseRequestDecisions(readFile(decisionsPath, 'Decisions file'));
 
   // Incomplete or badly dated entries do not count; the assessment checks each of them.
@@ -328,10 +414,27 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
     tasks: decisions.tasks,
     today,
   });
+  const dates = datesOf(decisions, report.id, { today, reportDay });
+  const dateProblems = [
+    ...dates.problems,
+    ...taskProblems(
+      manualSteps
+        .filter((s) => s.state !== 'confirmed')
+        .map((s) => ({
+          name: stepName(s),
+          ...(s.assignedOn !== undefined ? { assignedOn: s.assignedOn } : {}),
+          ...(s.dueOn !== undefined ? { dueOn: s.dueOn } : {}),
+        })),
+      dates,
+      today,
+    ),
+  ];
   if (writes) {
-    const { list, entries } = newEntries(flags, manualSteps, report.id ?? '', today, io);
-    const before = existsSync(decisionsPath) ? readFileSync(decisionsPath, 'utf8') : undefined;
-    writeFileAtomic(decisionsPath, withRequestDecisions(before, list, entries));
+    const all = newEntries(flags, manualSteps, report.id ?? '', { today, reportDay }, dates);
+    const entries = all.at(-1)?.entries ?? [];
+    let text = existsSync(decisionsPath) ? readFileSync(decisionsPath, 'utf8') : undefined;
+    for (const { list, entries: more } of all) text = withRequestDecisions(text, list, more);
+    writeFileAtomic(decisionsPath, text ?? '');
     io.stderr(
       `Zapisano w ${relative(io.cwd, decisionsPath) || decisionsPath}: ${entries.map((e) => `${e.connector ?? ''}:${e.resource ?? ''}`).join(', ')}\n`,
     );
@@ -340,14 +443,30 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
   // The parts of the file were compared with each other, and that is all that can be said about it.
   if (flags.json)
     io.stdout(
-      `${JSON.stringify({ ...request, manualSteps, integrity: 'not_protected' }, null, 2)}\n`,
+      `${JSON.stringify(
+        {
+          ...request,
+          manualSteps,
+          ...(dates.receivedOn !== undefined ? { receivedOn: dates.receivedOn } : {}),
+          ...(dates.extension ? { extension: dates.extension } : {}),
+          dateProblems,
+          integrity: 'not_protected',
+        },
+        null,
+        2,
+      )}\n`,
     );
   else {
     printRequestAssessment(request, io, report.id);
     printManualRoute(manualSteps, io);
+    if (manualSteps.length > 0) printDates(dates, dateProblems, manualSteps, today, io);
     io.stdout(
       'Plik raportu nie jest chroniony przed zmianą: sprawdzono tylko, czy jego części do siebie pasują.\n',
     );
+    if (flags.decisions !== undefined)
+      io.stdout(
+        'Plik decyzji też nie jest chroniony przed zmianą: każdy, kto ma do niego dostęp, może wpisać w nim inną osobę, dzień lub dowód.\n',
+      );
   }
   // A decision counts when the result is different without it. The others are named, so that a
   // confirmation written for another report is not taken for an accepted one.

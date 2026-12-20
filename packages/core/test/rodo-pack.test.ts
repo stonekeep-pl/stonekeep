@@ -97,7 +97,7 @@ describe('adviseProject', () => {
         (a) => a.id === 'noRopa',
       )?.why ?? '';
     // The rule of today stays first: the act is signed (2026-12-16), not yet published.
-    expect(why('pl')).toMatch(/poniżej 250 pracowników/);
+    expect(why('pl')).toMatch(/mniej niż 250 osób/);
     expect(why('pl')).toMatch(/mniej niż 1000 osób/);
     expect(why('pl')).toMatch(/wysokie ryzyko/);
     expect(why('pl')).toMatch(/Gdy wejdzie w życie/);

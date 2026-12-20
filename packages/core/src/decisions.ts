@@ -10,6 +10,8 @@ const schema = z
     retentionApprovals: z.array(entry).default([]),
     confirmations: z.array(entry).default([]),
     tasks: z.array(entry).default([]),
+    requests: z.array(entry).default([]),
+    extensions: z.array(entry).default([]),
   })
   .strict();
 
@@ -19,12 +21,16 @@ export interface RequestDecisions {
   confirmations: Record<string, unknown>[];
   /** Who does a manual step and until when. */
   tasks: Record<string, unknown>[];
+  /** The day on which the request of a report arrived. One for each report. */
+  requests: Record<string, unknown>[];
+  /** Why the period was extended, and when the person was told. */
+  extensions: Record<string, unknown>[];
 }
 
 /** The decisions file with more entries. Comments and the entries that are there stay. */
 export function withRequestDecisions(
   yamlText: string | undefined,
-  list: 'tasks' | 'confirmations',
+  list: 'tasks' | 'confirmations' | 'requests' | 'extensions',
   entries: readonly Readonly<Record<string, unknown>>[],
 ): string {
   if (yamlText !== undefined) parseRequestDecisions(yamlText);
@@ -47,7 +53,7 @@ export function parseRequestDecisions(yamlText: string): RequestDecisions {
   if (!parsed.success) {
     throw new StonekeepError(
       'CONFIG',
-      'The decisions file needs `version: 1` and the lists `retentionApprovals`, `confirmations` and `tasks`',
+      'The decisions file needs `version: 1` and the lists `retentionApprovals`, `confirmations`, `tasks`, `requests` and `extensions`',
     );
   }
   return parsed.data;

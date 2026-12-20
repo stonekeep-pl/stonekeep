@@ -95,8 +95,9 @@ function loadProject(
   };
 }
 
-function parseLang(value: string | undefined): 'pl' | 'en' {
-  const v = value ?? 'pl';
+/** `--lang`, then `language` of the project, then Polish. */
+function parseLang(value: string | undefined, config: ResolvedConfig): 'pl' | 'en' {
+  const v = value ?? config.language ?? 'pl';
   if (v !== 'pl' && v !== 'en') {
     throw new StonekeepError('CONFIG', `unknown --lang "${v}" (expected pl or en)`);
   }
@@ -117,7 +118,6 @@ export const runAdviceCommand = (path: string, flags: AdviceFlags, io: Io): numb
   speaking(io, (spoken) => advise(path, flags, io, spoken));
 
 function advise(path: string, flags: AdviceFlags, plain: Io, io: Io): number {
-  const lang = parseLang(flags.lang);
   const format = flags.format ?? 'text';
   if (!['text', 'markdown', 'json'].includes(format)) {
     throw new StonekeepError(
@@ -126,6 +126,7 @@ function advise(path: string, flags: AdviceFlags, plain: Io, io: Io): number {
     );
   }
   const project = loadProject(path, io, flags);
+  const lang = parseLang(flags.lang, project.config);
   if (project.ropaError !== undefined) {
     io.stderr(
       lang === 'pl'

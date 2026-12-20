@@ -69,6 +69,15 @@ current head**, so a later withdrawal can't be quietly omitted.
 - Every other entry in the range appears as `{seq, prevHash, bodyHash, hash, redacted: true}`. That
   reveals neither the other person's pseudonym nor their content, but the chain still verifies.
 
+**Looking changes nothing.** `evidence export` and `evidence verify-ledger` open the ledger read only, so its
+checksum stays the same, and a file that may only be read is enough. A ledger that is not there is an error; it is not made.
+
+**A ledger of 0.9.0** gets three columns, an index and a new version of its append-only trigger with the first entry
+that is written into it, for example by `stonekeep delete --apply`, and not before. The file as it was stays beside it as
+`<ledger>.kopia-0.9.0`, and the command says so. Earlier entries, their hashes and the signed head of that moment verify
+in both files. The copy still holds what an erasure removed from the ledger: delete it when `verify-ledger` has confirmed
+the ledger. In your own program, `onUpgrade` tells you the name of the copy.
+
 `verifyEvidence()` and `stonekeep evidence verify <file>` check the format, the chain links,
 disclosed contents, subject ownership, that the segment ends at the head, and the derived status
 summary. Checking the head's MAC requires the ledger secret, so `stonekeep evidence verify-ledger`
@@ -81,7 +90,7 @@ When `consent:` is set in `stonekeep.connector.yaml`, `stonekeep delete --apply`
 
 ```yaml
 consent:
-  ledger: stonekeep-consent.db # relative to the config file; outside of its folder it has to exist already
+  ledger: stonekeep-consent.db # relative to the config file
   secretEnv: STONEKEEP_LEDGER_SECRET # >= 32 characters
 ```
 
@@ -142,17 +151,25 @@ same way. The ledger keeps only a hash, so it cannot search for similar keys.
 ## React SDK (`@stonekeep/react`)
 
 ```tsx
-import { ConsentBanner, ConsentProvider, useConsent } from '@stonekeep/react';
+import {
+  ConsentBanner,
+  ConsentProvider,
+  ConsentSettingsButton,
+  useConsent,
+} from '@stonekeep/react';
 
 const purposes = [
-  { id: 'necessary', label: 'Necessary', required: true },
-  { id: 'analytics', label: 'Analytics', description: 'Anonymous usage statistics' },
-  { id: 'marketing', label: 'Marketing' },
+  { id: 'necessary', label: 'Niezbędne', required: true },
+  { id: 'analytics', label: 'Statystyka', description: 'Które strony są czytane' },
+  { id: 'marketing', label: 'Reklama' },
 ];
 
-<ConsentProvider endpoint="/api/consent" purposes={purposes} policyVersion="2026-05">
+<ConsentProvider endpoint="/api/consent" purposes={purposes} policyVersion="2026-05" language="pl">
+  <ConsentBanner privacyPolicyUrl="/prywatnosc" />
   <App />
-  <ConsentBanner privacyPolicyUrl="/privacy" />
+  <footer>
+    <ConsentSettingsButton />
+  </footer>
 </ConsentProvider>;
 
 function AnalyticsLoader() {
@@ -161,20 +178,24 @@ function AnalyticsLoader() {
 }
 ```
 
+Keep `purposes` outside the component (or in `useMemo`): a new list loads the state again.
+
 ### What `useConsent()` returns
 
-| Field                         | Meaning                                                                      |
-| ----------------------------- | ---------------------------------------------------------------------------- |
-| `status`                      | `'loading'`, `'ready'` or `'error'`                                          |
-| `consents`                    | `{ [purpose]: true / false / undefined }`. `undefined` means not decided yet |
-| `isGranted(p)`                | Whether purpose `p` is granted                                               |
-| `needsDecision`               | Whether the banner should show                                               |
-| `pending`                     | Whether a save is in flight                                                  |
-| `error`                       | The last error, if any                                                       |
-| `grant(p)` / `withdraw(p)`    | Record a decision for one purpose or a list of purposes                      |
-| `acceptAll()` / `rejectAll()` | Record a decision for every optional purpose                                 |
-| `save(choices)`               | Apply several decisions at once                                              |
-| `refresh()`                   | Reload the current state from the backend                                    |
+| Field                                | Meaning                                                                      |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| `status`                             | `'loading'`, `'ready'` or `'error'`                                          |
+| `consents`                           | `{ [purpose]: true / false / undefined }`. `undefined` means not decided yet |
+| `isGranted(p)`                       | Whether purpose `p` is granted                                               |
+| `needsDecision`                      | Whether the question is still open                                           |
+| `pending`                            | Whether a save is in flight                                                  |
+| `error`                              | The last error, if any                                                       |
+| `grant(p)` / `withdraw(p)`           | Record a decision for one purpose or a list of purposes                      |
+| `acceptAll()` / `rejectAll()`        | Record a decision for every optional purpose                                 |
+| `save(choices)`                      | Apply several decisions at once                                              |
+| `refresh()`                          | Reload the current state from the backend                                    |
+| `openSettings()` / `closeSettings()` | Show the choices again in `<ConsentBanner>`, or hide them                    |
+| `settingsOpen`                       | Whether the visitor opened them                                              |
 
 ### Behaviour
 
@@ -184,26 +205,106 @@ function AnalyticsLoader() {
   are always on and never recorded.
 - **Policy versions.** If the stored decisions were made under a different `policyVersion`, the
   visitor is asked again.
+- **Only `true` and `false` are decisions.** Anything else the server gives as `granted`, such as `"yes"`, `1`
+  or `null`, means that the visitor is asked again, and until then nothing is granted.
 
 ### `<ConsentBanner>`
 
-- It's a labelled `role="dialog"`, rendered only while a decision is missing.
-- **Accept all** and **Reject all** are equally prominent, so there are no dark patterns.
+- It's rendered while a decision is missing, and when the visitor opens the settings.
+- **Accept all** and **Reject all** are equally prominent.
 - **Customize** shows per-purpose checkboxes. Required purposes are locked on.
 - A failed save shows an alert and leaves the banner open.
-- Text can be changed through props. Style it with `className`, the CSS variables
-  `--stonekeep-banner-*`, or `unstyled`.
+- Style it with `className`, the CSS variables `--stonekeep-banner-*`, or `unstyled`.
+
+**Changing the choice later.** Withdrawing has to be as easy as consenting (art. 7(3) RODO), and the text says that
+the choice can be changed, so the banner keeps that promise itself: after the choice a small button,
+`Ustawienia prywatności`, stays in the corner. It opens the same question with the current state, and one
+click on **Reject all** withdraws everything.
+
+- With `<ConsentSettingsButton>` on the page, for example in the footer, the corner stays empty. The banner has to be on
+  that page too, because it shows the settings.
+- To use a link or menu entry of your own, call `useConsent().openSettings()` in it and give the banner
+  `settingsButton={false}`. The banner cannot know that your link exists, so its text then promises nothing; say in
+  `description` where the settings are.
+
+**Keyboard and screen reader.** The banner is a labelled region (`role="region"`), not a dialog, because it does not
+block the page:
+
+- When the page loads it does not take the focus, and Tab leaves it like any other part of the page. Escape does nothing:
+  closing a question is neither a yes nor a no.
+- When the visitor opens the settings, the focus moves to the heading. Escape or **Close** closes them without a
+  change, and the focus goes back to the button that opened them.
+- Put `<ConsentBanner>` before the content, as in the example. It is at the bottom of the screen anyway, and a keyboard
+  then reaches it first.
+
+**Texts.** `language="pl"` and `language="en"` (the default) have all texts ready, and the components set their `lang`
+attribute. Replace any of them with `texts={{ title: '…' }}` on the provider; `CONSENT_TEXTS_PL` lists them all. For
+another language give all of them, because the missing ones are English. Names and descriptions of purposes are yours.
+
+### What is stored in the browser
+
+Without `anonymousId` the SDK stores nothing. The backend knows the visitor from its own session.
+
+With `anonymousId` (for visitors without an account; switch it off for a signed-in one, e.g. `anonymousId={!user}`):
+
+| When                          | What is in `localStorage`                                                                                                     | How long                                                                                                                                 | Why                                                                                                               |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Before a choice               | Nothing. The state is asked for without an id                                                                                 |                                                                                                                                          | There is nothing to prove yet                                                                                     |
+| After refusing everything     | `stonekeep.consentId.refused`: the refused purposes, the day and the policy version. No id, and nothing is sent to the server | 180 days, or until the policy version changes or the visitor consents. The note is removed on the first visit after that                 | So that the question does not come back on every page. Everybody who refused that day has the same note           |
+| After consenting to a purpose | `stonekeep.consentId`: a random UUID, sent in the header `x-stonekeep-consent-id` with every request to the endpoint          | Until everything is withdrawn or the visitor clears the browser. It has no end date; a new `policyVersion` asks again, under the same id | The controller has to be able to show the consent (art. 7(1) RODO), and the visitor has to be able to withdraw it |
+| After withdrawing everything  | The withdrawal is recorded under the id, then the id is removed and the note of a refusal takes its place                     | As for a refusal                                                                                                                         | Somebody who withdrew is recognisable no longer than somebody who never agreed                                    |
+
+`storageKey` changes the names. Without storage (private mode, blocked) a refusal holds for the open page and the question
+comes back on the next one; a consent is then sent without an id, and the backend should refuse what it cannot assign.
+
+The server learns of a refusal only when it already knows the visitor, by a session or an earlier consent. Do not
+count refusals with this endpoint. An id that 0.9.0 stored before any choice is removed on the next visit.
+
+**What the id proves.** That the same browser profile made the requests, and no more. Anybody at that
+computer can read, copy or change it, and a copied id works in another browser. So it shows "a browser with this id agreed on this day",
+never who the person was. The SDK ignores a stored value that it did not make itself (`aaaaaaaaaaaaaaaa`), but it
+cannot tell a copied UUID from its own. Whoever knows the id of a visitor can see and change the decisions of that visitor,
+as the visitor can, and nothing else, **as long as the backend uses the id for nothing else**: do not join it with
+orders, accounts or statistics, and do not use it as a key of a customer.
 
 ### Backend protocol
 
-| Request           | Body / response                                                               |
-| ----------------- | ----------------------------------------------------------------------------- |
-| `GET {endpoint}`  | Response: `{ purposes: { [id]: { granted, since } }, policyVersion? }`        |
-| `POST {endpoint}` | Body: `{ purpose, action: 'granted' \| 'withdrawn', policyVersion?, source }` |
+| Request           | Body / response                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `GET {endpoint}`  | Response: `{ purposes: { [id]: { granted, since, policyVersion? } }, policyVersion? }` |
+| `POST {endpoint}` | Body: `{ purpose, action: 'granted' \| 'withdrawn', policyVersion?, source }`          |
+
+A `GET` from somebody the backend does not know is normal. Answer `{ "purposes": {} }`, not an error, and do
+not make a cookie for it. `policyVersion` of a single decision goes before the one of the whole answer.
 
 **The SDK never sends a subject id**, in the URL or anywhere else. The backend identifies the caller
-from its own session cookie or `Authorization` header and records the decision in the ledger
-(`ledger.record({ subject: session.userId, … })`). For logged-out visitors, `anonymousId` sends a
-random UUID in the `x-stonekeep-consent-id` header. The UUID is kept in `localStorage`.
+from its own session cookie or `Authorization` header, and a visitor without an account by the header
+`x-stonekeep-consent-id`. Anybody can write anything into that header. Used as it is, the number or the UUID of a customer in it
+would record a consent for that customer, so pass it through `anonymousSubject`, which accepts only ids of the SDK
+and keeps visitors apart from the people of your database:
 
-The Stage 5 server implements this protocol. See `packages/docs/server.md`.
+```ts
+import { ConsentLedger, anonymousSubject } from '@stonekeep/core/consent';
+
+const ledger = ConsentLedger.open('stonekeep-consent.db', { secret: process.env.LEDGER_SECRET });
+
+// Express; `session` is how your application knows who is signed in.
+const who = (req) => req.session?.userId ?? anonymousSubject(req.get('x-stonekeep-consent-id'));
+
+app.get('/api/consent', (req, res) => {
+  const subject = who(req);
+  res.json({ purposes: subject === undefined ? {} : ledger.status(subject).purposes });
+});
+
+app.post('/api/consent', (req, res) => {
+  const subject = who(req);
+  if (subject === undefined) return res.status(400).json({ error: 'unknown visitor' });
+  const { purpose, action, policyVersion } = req.body;
+  ledger.record({ subject, purpose, action, policyVersion, source: 'banner' });
+  return res.json({ purposes: ledger.status(subject).purposes });
+});
+```
+
+This route belongs to your application. The Stonekeep server does not have it: its `POST /consent/records` and
+`POST /consent/query` take an API key and the subject in the body, so call them from your backend, never from a browser.
+See `packages/docs/server.md`.

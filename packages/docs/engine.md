@@ -28,7 +28,7 @@ inside a read-only transaction and write nothing.
 | `connection.statementTimeoutMs`      | `SET LOCAL statement_timeout` for every transaction                                                                                |
 | `connection.lockTimeoutMs`           | `SET LOCAL lock_timeout` for every transaction                                                                                     |
 | `subject.table`, `subject.key`       | Where a subject lives and the column that identifies it                                                                            |
-| `datamap`                            | Path to `stonekeep-datamap.json`, relative to the YAML file and inside of its folder                                               |
+| `datamap`                            | Path to `stonekeep-datamap.json`, relative to the YAML file                                                                        |
 | `useDatabaseForeignKeys`             | Merge foreign keys from `pg_constraint` with configured ones (default `true`)                                                      |
 | `tables.<t>.foreignKeys`             | Soft relations: `{ column, references: "parent.column" }`. Composite keys use lists                                                |
 | `tables.<t>.retain`                  | `reason`, `reference` (`null`, a literal, or a per-column map; not a person) and `anonymize` (columns)                             |
@@ -291,6 +291,55 @@ In `anonymize` mode, step 3 becomes in-place anonymization of PII columns:
 
 Any database error rolls back the whole transaction. A second `delete` finds nobody and changes
 nothing.
+
+## What a look may start
+
+A dry run, a search, a question and a copy only read. Reading can still start functions of your database. The rule:
+a function that is neither built in nor part of a harmless extension, and that nobody accepted with its text, is not
+started where that can be avoided. What cannot be avoided is named before the first table is read, and the result
+does not say "nothing was changed" then.
+
+| What we send                                                                                         | What of yours it could start                                                                  | What we do                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A placeholder tried against a `CHECK`, a domain or a unique index (`--mode anonymize`, kept records) | The functions of the `CHECK` and of the domain                                                | Not tried until somebody accepted each of them. The plan names the column, the rule, the functions and the line to write. With built-in functions only it is tried |
+| The key of the person, ids of rows                                                                   | The checks of a domain, if the value is turned into it                                        | Avoided: the value gets the type under the domain                                                                                                                  |
+| Every `SELECT` on a table                                                                            | Policies of row level security, also through a view they read                                 | Cannot be avoided. Named first                                                                                                                                     |
+| A column as text, and the copy itself                                                                | A function behind a cast; a generated column that is not stored                               | Cannot be avoided. Named first                                                                                                                                     |
+| Comparisons and built-in functions in our statements                                                 | An operator with the same sign, or a function with the same name, where your types fit better | Cannot be excluded. Named first, also when it may not run in the end                                                                                               |
+| Catalog queries                                                                                      | Nothing: the server writes out texts without running them                                     |                                                                                                                                                                    |
+| None                                                                                                 | Triggers, rules, defaults, checks in other columns, views, expression indexes                 | Not started by reading. We never read a view, and a materialized view only as it is stored                                                                         |
+
+Where something in the database can leave the transaction (`dblink`, a foreign server, a program), reading does not
+begin at all while one of the functions that could use it is not accepted.
+
+Open, because neither our code nor the documentation of PostgreSQL settles it: output and comparison functions of a
+data type that an unknown library brings. Such a library counts as a way out of the transaction, so the run stops
+there until a person accepted it.
+
+## What an approval settles
+
+`retentionApprovals` hold for every case, so they settle only what is the same for every person: that a table is kept,
+what a trigger does, that a table outside of the plan holds nothing personal. They never settle a fact of one run: the
+search had no time, no right to read, or failed, or her own value was found in a row. They never settle an unchecked
+part of a table of the plan either, and the people themselves are one. Such a place has its own next step
+(`check_unsearched`).
+
+Give the search more time before the deletion. Afterwards her address is gone from the database, and no further run can
+look for it. What is left then is a person who looks, for this one report:
+
+```yaml
+# sprawa.yaml, for: stonekeep request-status raport.json --decisions sprawa.yaml
+version: 1
+confirmations:
+  - report: 'the id of the report'
+    connector: postgres
+    resource: dziennik
+    confirmedBy: właściciel sklepu # a role, no name
+    confirmedOn: '2026-12-20'
+    evidence: 'searched in a copy of the table, case RODO-2026-014'
+```
+
+The result says then that a person checked the place and not the program.
 
 ## What the codes give away
 

@@ -12,6 +12,7 @@ import {
   type ArticleRef,
   type LegalLanguage,
 } from './legal.js';
+import { servesMarketing } from './documents.js';
 import { printable } from './review-types.js';
 import { buildRopa, SPECIAL_CATEGORIES, type RopaConfig } from './ropa.js';
 import type { DataMap, DataMapField } from './types.js';
@@ -55,7 +56,7 @@ type Catalog = Record<string, (arg: string) => Texts>;
 const PL: Catalog = {
   noRopa: () => ({
     title: 'Brak rejestru czynności przetwarzania',
-    why: `Administrator prowadzi rejestr czynności przetwarzania. Zwolnienie dla firm poniżej ${RODO_FACTS.ropaExemptionEmployees} pracowników nie obejmuje przetwarzania, które nie ma charakteru sporadycznego, więc w praktyce rejestr dotyczy prawie każdej aplikacji. Przepis się zmieni: 16 grudnia 2026 r. podpisano nowy art. 30 ust. 5. Gdy wejdzie w życie (20. dnia po ogłoszeniu w Dzienniku Urzędowym UE), firma, która zatrudnia mniej niż ${RODO_FACTS.ropaExemptionEmployeesAdopted} osób, będzie prowadzić rejestr tylko dla czynności, które mogą powodować wysokie ryzyko (art. 35), oraz tam, gdzie musi wyznaczyć inspektora (art. 37 ust. 1 lit. b lub c). Spis danych nadal pomaga odpowiadać na wnioski osób.`,
+    why: `Administrator prowadzi rejestr czynności przetwarzania. Zwolnienie dla podmiotów zatrudniających mniej niż ${RODO_FACTS.ropaExemptionEmployees} osób nie obejmuje przetwarzania, które nie ma charakteru sporadycznego, więc w praktyce rejestr dotyczy prawie każdej aplikacji. Przepis się zmieni: 16 grudnia 2026 r. podpisano nowy art. 30 ust. 5. Gdy wejdzie w życie (20. dnia po ogłoszeniu w Dzienniku Urzędowym UE), firma, która zatrudnia mniej niż ${RODO_FACTS.ropaExemptionEmployeesAdopted} osób, będzie prowadzić rejestr tylko dla czynności, które mogą powodować wysokie ryzyko (art. 35), oraz tam, gdzie musi wyznaczyć inspektora (art. 37 ust. 1 lit. b lub c). Spis danych nadal pomaga odpowiadać na wnioski osób.`,
     action:
       'Utwórz szablon: stonekeep ropa --init --lang pl, uzupełnij go i wygeneruj rejestr: stonekeep ropa -o rejestr.md',
   }),
@@ -114,7 +115,7 @@ const PL: Catalog = {
   }),
   special: (list) => ({
     title: 'Przetwarzasz dane o zdrowiu lub inne szczególne kategorie',
-    why: `Pola: ${list}. Wymagają przesłanki z art. 9 ust. 2, zwykle oceny skutków (DPIA) i mogą wymagać wyznaczenia inspektora ochrony danych, jeśli przetwarzanie odbywa się na dużą skalę.`,
+    why: `Pola: ${list}. Wymagają przesłanki z art. 9 ust. 2. Przy przetwarzaniu na dużą skalę potrzebna jest ocena skutków (DPIA), a jeśli to główna działalność, także inspektor ochrony danych. W innych przypadkach sprawdź, czy ryzyko jest wysokie (art. 35 ust. 1).`,
     action:
       'Sprawdź wykaz operacji wymagających DPIA opublikowany przez Prezesa UODO, ogranicz dostęp do tych kolumn i rozważ wyznaczenie IOD.',
   }),
@@ -137,8 +138,8 @@ const PL: Catalog = {
       'Określ okres przechowywania logów z adresami IP (np. 30–90 dni) i sprawdź baner cookies.',
   }),
   processors: (list) => ({
-    title: 'Odbiorcy danych: potrzebne umowy powierzenia',
-    why: `Odbiorcy w rejestrze: ${list}. Z każdym podmiotem przetwarzającym (hosting, mailing, księgowość, CRM) musisz mieć umowę powierzenia z elementami z art. 28 ust. 3.`,
+    title: 'Odbiorcy danych: sprawdź, z kim potrzebujesz umowy powierzenia',
+    why: `Odbiorcy w rejestrze: ${list}. Umowy z elementami z art. 28 ust. 3 wymaga ten, kto przetwarza dane w Twoim imieniu, np. hosting, system mailingowy lub biuro rachunkowe. Operator płatności albo kurier może być odrębnym administratorem: sprawdź jego regulamin. Wtedy potrzebujesz podstawy do przekazania danych, a nie umowy powierzenia.`,
     action:
       'Sprawdź umowy według listy kontrolnej: stonekeep dokumenty (plik umowa-powierzenia-checklista.md).',
   }),
@@ -146,6 +147,13 @@ const PL: Catalog = {
     title: 'Rozważ wyznaczenie inspektora ochrony danych (IOD)',
     why: 'Projekt przetwarza dane szczególnych kategorii, a rejestr nie wskazuje IOD. Wyznaczenie IOD jest obowiązkowe m.in. przy przetwarzaniu takich danych na dużą skalę jako głównej działalności.',
     action: `Oceń skalę przetwarzania; jeśli IOD jest wymagany, wyznacz go, zawiadom Prezesa UODO w ciągu ${RODO_FACTS.dpoNotifyDays} dni (art. 10 ustawy o ochronie danych osobowych, formularz elektroniczny) i dodaj sekcję dpo w stonekeep.ropa.yaml.`,
+  }),
+  directMarketing: (list) => ({
+    title:
+      'Oferty e-mailem, SMS-em lub telefonem: sprawdź zgodę z Prawa komunikacji elektronicznej',
+    why: `Czynności związane z marketingiem bez zgody jako podstawy: ${list}. Wysyłasz oferty e-mailem, SMS-em lub telefonicznie? Niezależnie od podstawy z RODO potrzebujesz uprzedniej zgody odbiorcy (art. 398 Prawa komunikacji elektronicznej). Zgoda z tej ustawy to coś innego niż podstawa z art. 6 RODO, więc jedno nie zastępuje drugiego. To wskazówka do sprawdzenia, nie rozstrzygnięcie: zakres przepisu zależy od rodzaju wiadomości i odbiorcy.`,
+    action:
+      'Sprawdź, jak zbierasz zgodę na takie wiadomości (osobny, niezaznaczony domyślnie wybór), i opisz ją w rejestrze. Przy wątpliwościach zapytaj prawnika.',
   }),
   noCi: () => ({
     title: 'Brak automatycznej kontroli w CI',
@@ -155,7 +163,7 @@ const PL: Catalog = {
   }),
   noDocuments: () => ({
     title: 'Przygotuj pakiet dokumentów RODO',
-    why: 'Mała firma też potrzebuje klauzuli informacyjnej, procedury obsługi wniosków i procedury naruszeń. Organ sprawdza, czy umiesz je pokazać.',
+    why: 'Także mała firma musi informować osoby, odpowiadać na wnioski i dokumentować naruszenia. Spisane procedury pomagają to wykazać (art. 5 ust. 2 RODO).',
     action: 'Wygeneruj wzory uzupełnione danymi z rejestru: stonekeep dokumenty',
   }),
 };
@@ -163,7 +171,7 @@ const PL: Catalog = {
 const EN: Catalog = {
   noRopa: () => ({
     title: 'No record of processing activities',
-    why: `Controllers keep a record of processing. The exemption for companies under ${RODO_FACTS.ropaExemptionEmployees} employees does not cover processing that is not occasional, so in practice it rarely applies to an application. The rule is about to change: a new Art. 30(5) was signed on 16 December 2026. Once it is in force (the 20th day after publication in the Official Journal), a company employing fewer than ${RODO_FACTS.ropaExemptionEmployeesAdopted} people keeps the record only for processing likely to result in a high risk (Art. 35) and where it must appoint a DPO (Art. 37(1)(b) or (c)). A list of your data still helps you answer requests.`,
+    why: `Controllers keep a record of processing. The exemption for bodies employing fewer than ${RODO_FACTS.ropaExemptionEmployees} people does not cover processing that is not occasional, so in practice it rarely applies to an application. The rule is about to change: a new Art. 30(5) was signed on 16 December 2026. Once it is in force (the 20th day after publication in the Official Journal), a company employing fewer than ${RODO_FACTS.ropaExemptionEmployeesAdopted} people keeps the record only for processing likely to result in a high risk (Art. 35) and where it must appoint a DPO (Art. 37(1)(b) or (c)). A list of your data still helps you answer requests.`,
     action:
       'Create the template with stonekeep ropa --init, fill it in, then run stonekeep ropa -o ropa.md',
   }),
@@ -222,7 +230,7 @@ const EN: Catalog = {
   }),
   special: (list) => ({
     title: 'You process health or other special-category data',
-    why: `Fields: ${list}. This needs an Art. 9(2) condition, usually a DPIA, and may require a DPO if processed on a large scale.`,
+    why: `Fields: ${list}. This needs an Art. 9(2) condition. Processing on a large scale needs a DPIA, and a DPO as well if it is your core activity. In other cases check whether the risk is high (Art. 35(1)).`,
     action:
       'Check the UODO list of operations requiring a DPIA, restrict access to these columns and consider appointing a DPO.',
   }),
@@ -245,8 +253,8 @@ const EN: Catalog = {
       'Set a retention period for logs with IP addresses (e.g. 30–90 days) and review the cookie banner.',
   }),
   processors: (list) => ({
-    title: 'Recipients: data processing agreements needed',
-    why: `Recipients in the record: ${list}. Every processor (hosting, mailing, accounting, CRM) needs an agreement with the Art. 28(3) elements.`,
+    title: 'Recipients: check where you need a processing agreement',
+    why: `Recipients in the record: ${list}. An agreement with the Art. 28(3) elements is needed with whoever processes data on your behalf, e.g. hosting, a mailing system or an accounting office. A payment operator or a courier may be a separate controller: check its terms. Then you need a basis for passing the data on, not a processing agreement.`,
     action:
       'Review agreements with the checklist from stonekeep dokumenty (umowa-powierzenia-checklista.md).',
   }),
@@ -254,6 +262,12 @@ const EN: Catalog = {
     title: 'Consider appointing a data protection officer (DPO)',
     why: 'The project processes special-category data and the record names no DPO. A DPO is mandatory, among others, when such data is processed on a large scale as a core activity.',
     action: `Assess the scale; if a DPO is required, appoint one, notify UODO within ${RODO_FACTS.dpoNotifyDays} days (Art. 10 of the Polish Data Protection Act, electronic form) and add the dpo section to stonekeep.ropa.yaml.`,
+  }),
+  directMarketing: (list) => ({
+    title: 'Offers by e-mail, SMS or phone: check the consent required by Polish telecom law',
+    why: `Activities that serve marketing without consent as their basis: ${list}. Do you send offers by e-mail, SMS or phone? Whatever the GDPR basis, Art. 398 of the Polish Electronic Communications Law requires the recipient's prior consent. That consent is not the Art. 6 GDPR basis, so one does not replace the other. This is a pointer to check, not a ruling: the scope depends on the kind of message and the recipient.`,
+    action:
+      'Check how you collect consent for such messages (a separate choice, not ticked by default) and describe it in the record. When in doubt, ask a lawyer.',
   }),
   noCi: () => ({
     title: 'No automated check in CI',
@@ -263,7 +277,7 @@ const EN: Catalog = {
   }),
   noDocuments: () => ({
     title: 'Prepare a RODO document pack',
-    why: 'Small companies also need an information notice, a data subject request procedure and a breach procedure. The supervisor checks that you can produce them.',
+    why: 'Even a small company has to inform people, answer their requests and document breaches. Written procedures help you show it (Art. 5(2) GDPR).',
     action: 'Generate templates prefilled from the record: stonekeep dokumenty',
   }),
 };
@@ -302,6 +316,7 @@ const REFS: Record<string, (lang: LegalLanguage) => string[]> = {
   online: (l) => [formatRecital(30, l), formatArticle(art(5, 1, 'e'), l)],
   processors: (l) => [formatArticle(art(28, 3), l)],
   noDpo: (l) => [formatArticle(art(37, 1), l), formatArticle(art(37, 7), l)],
+  directMarketing: () => ['art. 398 Prawa komunikacji elektronicznej'],
   noCi: (l) => [formatArticle(art(25, 1), l)],
   noDocuments: (l) => [
     formatArticle(art(5, 2), l),
@@ -323,7 +338,7 @@ function countTodos(value: unknown): number {
 }
 
 const short = (ids: string[], max = 5) =>
-  ids.slice(0, max).map(printable).join(', ') + (ids.length > max ? ` (+${ids.length - max})` : '');
+  ids.slice(0, max).join(', ') + (ids.length > max ? ` (+${ids.length - max})` : '');
 
 const NUMBER_ADVICE = [
   ['nationalId', 'medium'],
@@ -382,6 +397,10 @@ export function adviseProject(input: AdviceInput): Advice[] {
       (r) => !r.startsWith('TODO'),
     );
     if (recipients.length > 0) add('processors', 'medium', short(recipients, 4));
+    const marketing = input.ropa.activities
+      .filter((a) => servesMarketing(a) && !a.legalBasis.includes('consent'))
+      .map((a) => a.name);
+    if (marketing.length > 0) add('directMarketing', 'medium', short(marketing));
     const special = fields.some((f) => SPECIAL_CATEGORIES.has(f.category));
     if (special && !input.ropa.dpo) add('noDpo', 'medium');
   }
@@ -460,7 +479,7 @@ export function renderAdviceMarkdown(
     out.push(
       `## ${i + 1}. [${SEVERITY_LABEL[lang][a.severity]}] ${a.title}`,
       '',
-      a.why,
+      printable(a.why),
       '',
       `**${pl ? 'Co zrobić' : 'What to do'}:** ${a.action}`,
       '',
@@ -486,7 +505,7 @@ export function renderAdviceText(advice: readonly Advice[], lang: LegalLanguage 
   advice.forEach((a, i) => {
     lines.push(
       `${i + 1}. [${SEVERITY_LABEL[lang][a.severity]}] ${a.title}`,
-      `   ${a.why}`,
+      `   ${printable(a.why)}`,
       `   -> ${a.action}`,
       `   ${pl ? 'Podstawa' : 'Reference'}: ${a.refs.join(', ')}`,
       '',

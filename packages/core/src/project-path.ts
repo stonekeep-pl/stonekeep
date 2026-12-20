@@ -7,6 +7,14 @@ const within = (root: string, path: string): boolean => {
   return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 };
 
+function isThere(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return false; // behind a file that stands where a folder should be
+  }
+}
+
 /** Where a path really leads, links followed. Undefined when that cannot be said, as for a link to nowhere. */
 function realOf(path: string): string | undefined {
   const missing: string[] = [];
@@ -15,8 +23,7 @@ function realOf(path: string): string | undefined {
       return join(realpathSync(p), ...missing);
     } catch {
       // the end of a path may be missing: the file is written later. A link is never missing.
-      if (dirname(p) === p || lstatSync(p, { throwIfNoEntry: false }) !== undefined)
-        return undefined;
+      if (dirname(p) === p || isThere(p)) return undefined;
       missing.unshift(basename(p));
     }
   }
@@ -45,7 +52,8 @@ export function insideProject(
   written: string,
   base: string = folders[0] ?? '.',
 ): string | undefined {
-  if (sep === '/' && leavesOnWindows(written)) return undefined;
+  // no system has a file with NUL in its name, and the functions for files throw at one
+  if (written.includes('\0') || (sep === '/' && leavesOnWindows(written))) return undefined;
   const file = resolve(base, written);
   const real: { path?: string | undefined } = {};
   const inside = folders.some((folder) => {

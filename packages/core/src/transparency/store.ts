@@ -172,13 +172,13 @@ export function writeState(path: string, state: TransparencyState): void {
 const EMAIL = /[^\s@]@[^\s@]/;
 const UNSAFE = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 
-/** A role such as `IOD` or `właściciel sklepu`. Not an address, not a one-line-breaking text. */
+/** A role such as `właściciel sklepu` or `IOD`. Not an address, not a one-line-breaking text. */
 export function checkRole(role: string | undefined): string {
   const value = role?.trim() ?? '';
   if (value === '') {
     throw new StonekeepError(
       'CONFIG',
-      'Podaj rolę osoby, która podejmuje decyzję: --role "<rola>", np. --role IOD. Rola, nie nazwisko.',
+      'Podaj rolę osoby, która podejmuje decyzję: --role "<rola>", np. --role "właściciel sklepu" albo IOD, gdy tylko sprawdza zgodność. Rola, nie nazwisko.',
     );
   }
   if (value.length > 80 || EMAIL.test(value) || UNSAFE.test(value)) {

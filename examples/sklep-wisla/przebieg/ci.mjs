@@ -41,7 +41,7 @@ function standIns(dir) {
   script(
     'npx',
     // `-p <package>` names what npx installs; here it only has to be one of the two we use.
-    `[ "$1" = --yes ] && shift\nwhile [ "$1" = -p ]; do case "$2" in @stonekeep/cli@*|typescript@5) shift 2 ;; *) echo "npx -p $2: nieznany pakiet" >&2; exit 127 ;; esac; done\ncase "$1" in stonekeep|@stonekeep/cli|@stonekeep/cli@*) shift; ${run} ;; esac\n` +
+    `[ "$1" = --yes ] && shift\nwhile [ "$1" = -p ]; do case "$2" in @stonekeep/cli@*|typescript@5*) shift 2 ;; *) echo "npx -p $2: nieznany pakiet" >&2; exit 127 ;; esac; done\ncase "$1" in stonekeep|@stonekeep/cli|@stonekeep/cli@*) shift; ${run} ;; esac\n` +
       `echo "npx $1: w tym przebiegu działa tylko stonekeep" >&2; exit 127`,
   );
   script(

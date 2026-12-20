@@ -42,6 +42,7 @@ import {
 import { SIGNATURE_FILES } from '@stonekeep/core/signing';
 import { typed } from './hint.js';
 import type { Io } from './index.js';
+import { withNewNames } from './option-names.js';
 import { findPerson, sharesWord, tooShort, wordsOf, type Allowed } from './person-search.js';
 import { signReport } from './signing-commands.js';
 
@@ -50,21 +51,22 @@ const HELP = `stonekeep panel: pliki dla panelu agencji i odpowiedzi z panelu
 Polecenie niczego nie wysyła. Plik przenosi człowiek, a panel nie zapisuje niczego w repozytorium.
 
 Plik do panelu:
-  stonekeep panel plik --typ sprawa  --project <p> --raport <raport.json> --ocena <ocena.json> --folder <raport sprawy> --osoba <plik> -o <plik.json>
-  stonekeep panel plik --typ wydanie --project <p> --folder <raport> --technical <szczegóły> -o <plik.json>
-  stonekeep panel plik --typ ankieta --project <p> --folder <pakiet> -o <plik.json>
+  stonekeep panel plik --type sprawa  --project <p> --report <raport.json> --status <ocena.json> --folder <raport sprawy> --person <plik> -o <plik.json>
+  stonekeep panel plik --type wydanie --project <p> --folder <raport> --technical <szczegóły> -o <plik.json>
+  stonekeep panel plik --type ankieta --project <p> --folder <pakiet> -o <plik.json>
 
 Odpowiedzi administratora danych (klienta) z panelu, z opinią IOD, jeśli ją dał:
   stonekeep panel odpowiedzi <plik.json> --project <p> --sha256 <suma z panelu> --technical <szczegóły> [--apply]
 
 Opcje:
   --project <nazwa>        Adres projektu w panelu
-  --raport <plik>          Raport z wykonania: stonekeep delete … -o <plik>
-  --ocena <plik>           Ocena sprawy: stonekeep request-status … --json > <plik>
+  --report <plik>          Raport z wykonania: stonekeep delete … -o <plik>
+  --status <plik>          Ocena sprawy: stonekeep request-status … --json > <plik>
   --folder <folder>        Folder raportu (report create, wydanie) albo pakietu (ankieta pakiet)
   --technical <folder>     Szczegóły dla programistów z polecenia stonekeep wydanie
-  --osoba <plik>           Dane osoby, po jednej wartości w wierszu: e-mail, imię i nazwisko, numer klienta.
+  --person <plik>          Dane osoby, po jednej wartości w wierszu: e-mail, imię i nazwisko, numer klienta.
                            Plik zostaje na tym komputerze. Służy do sprawdzenia, czy nic z niego nie trafia do panelu
+  -o, --out <plik>         Plik, który przeniesiesz do panelu
   --key <plik>             Podpisz kluczem z polecenia stonekeep report keygen
   --passphrase-env <VAR>   Zmienna środowiskowa z hasłem klucza
   --policy <plik>          Plik z decyzjami o polach (domyślnie ${POLICY_FILENAME})
@@ -102,10 +104,10 @@ function notPersonal(
   refuse(
     {
       form: `${what}: w polu ${field} jest coś innego, niż wpisuje tam program. Przygotuj raport jeszcze raz i nie zmieniaj go ręcznie.`,
-      person: `${what}: są tu dane osoby (${field}). Wpisz rolę lub numer sprawy zamiast tej wartości. Przyczyną może być też jedno słowo z pliku --osoba, np. samo imię.`,
+      person: `${what}: są tu dane osoby (${field}). Wpisz rolę lub numer sprawy zamiast tej wartości. Przyczyną może być też jedno słowo z pliku --person, np. samo imię.`,
       // The value stays out of the message: it would end in the log of somebody's CI.
       unknown:
-        `${what}: są tu dane osoby albo inny adres e-mail lub długi numer (${field}). Nie ma tej wartości w pliku --osoba, więc program nie wie, czyja jest. ` +
+        `${what}: są tu dane osoby albo inny adres e-mail lub długi numer (${field}). Nie ma tej wartości w pliku --person, więc program nie wie, czyja jest. ` +
         'Dane osoby zastąp rolą albo numerem sprawy. Jeśli to dane samej firmy, np. jej NIP lub telefon, wpisz raz w stonekeep.config.json dokładnie tę wartość z tego pola i powód: ' +
         '"panel": { "allow": { "<wartość>": "<co to jest, np. NIP sklepu>" } }. Panel pokaże, co dopuszczono.',
     }[found.why],
@@ -150,32 +152,37 @@ function object(text: string, what: string): Json {
 
 function personFile(io: Io, file: string | undefined): string[] {
   if (file === undefined) return [];
-  const values = read(io, file, '--osoba')
+  const values = read(io, file, '--person')
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l !== '');
-  return values.length > 0 ? values : refuse('Plik --osoba jest pusty.');
+  return values.length > 0 ? values : refuse('Plik --person jest pusty.');
 }
 
 const text = { type: 'string' } as const;
 const OPTIONS = {
-  typ: text,
+  type: text,
   project: text,
-  raport: text,
-  ocena: text,
+  report: text,
+  status: text,
   folder: text,
   technical: text,
-  osoba: text,
+  person: text,
   key: text,
   'passphrase-env': text,
-  output: { type: 'string', short: 'o' },
+  out: { type: 'string', short: 'o' },
   sha256: text,
   policy: text,
   apply: { type: 'boolean', default: false },
   help: { type: 'boolean', short: 'h', default: false },
 } as const;
 const parse = (args: readonly string[]) =>
-  parseArgs({ args: [...args], strict: true, allowPositionals: true, options: OPTIONS });
+  parseArgs({
+    args: withNewNames('panel', args),
+    strict: true,
+    allowPositionals: true,
+    options: OPTIONS,
+  });
 type Flags = ReturnType<typeof parse>['values'];
 
 /** The value of an option that this command cannot do without. */
@@ -184,7 +191,7 @@ function need(flags: Flags, name: Exclude<keyof Flags, 'apply' | 'help'>): strin
   if (!value)
     throw new StonekeepError(
       'CONFIG',
-      `Podaj ${name === 'output' ? '-o' : `--${name}`}. Zobacz: stonekeep panel --help`,
+      `Podaj ${name === 'out' ? '-o' : `--${name}`}. Zobacz: stonekeep panel --help`,
     );
   return value;
 }
@@ -233,12 +240,12 @@ function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
     return content;
   };
   const folder = need(flags, 'folder');
-  if (flags.typ === 'ankieta') {
+  if (flags.type === 'ankieta') {
     const manifest = object(take('MANIFEST.json', join(folder, 'MANIFEST.json')), 'MANIFEST.json');
     if (manifest['kind'] !== 'stonekeep-ankieta-pakiet') refuse('To nie jest pakiet ankiety.');
     return { files, says: [] };
   }
-  if (flags.typ === 'wydanie') {
+  if (flags.type === 'wydanie') {
     const manifest = take('manifest.json', join(folder, 'manifest.json'));
     take('raport-wydania.json', join(folder, 'raport-wydania.json'));
     const details = take(DETAILS, join(need(flags, 'technical'), DETAILS));
@@ -250,28 +257,28 @@ function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
       says: [`Suma szczegółów, których dotyczą odpowiedzi z panelu: ${sha256(details)}`],
     };
   }
-  const run = object(take('raport.json', need(flags, 'raport')), '--raport');
-  const status = object(take('ocena.json', need(flags, 'ocena')), '--ocena');
+  const run = object(take('raport.json', need(flags, 'report')), '--report');
+  const status = object(take('ocena.json', need(flags, 'status')), '--status');
   const manifest = take('raport-sprawy/manifest.json', join(folder, 'manifest.json'));
   const client = 'raport-sprawy/raport-dla-klienta.json';
   take(client, join(folder, 'raport-dla-klienta.json'));
   const appendix = 'raport-sprawy/zalacznik-techniczny.json';
   const technical = object(take(appendix, join(folder, 'zalacznik-techniczny.json')), appendix);
   listed(files, 'raport-sprawy/manifest.json', [client, appendix]);
-  if (run['operation'] !== 'delete') refuse('--raport nie jest raportem z usunięcia.');
+  if (run['operation'] !== 'delete') refuse('--report nie jest raportem z usunięcia.');
   // Each part names its project, and the panel compares it with the address of the project.
   for (const part of ['raport-sprawy/manifest.json', client, appendix])
     namedAs(flags.project ?? '', object(files.get(part) ?? '', part)['project'], part);
   if (technical['runId'] !== run['id'])
-    refuse('Raport sprawy opisuje inne wykonanie niż --raport.');
+    refuse('Raport sprawy opisuje inne wykonanie niż --report.');
   const request = isObject(run['request']) ? run['request'] : {};
   if (resources(request['resources']) !== resources(status['resources']))
-    refuse('Ocena sprawy dotyczy innego wykonania niż --raport.');
+    refuse('Ocena sprawy dotyczy innego wykonania niż --report.');
   const plan = isObject(run['plan']) ? run['plan']['code'] : undefined;
   const sum = technical['deletionSha256'];
   if (typeof sum === 'string' && sum !== sha256(files.get('raport.json') ?? ''))
     refuse(
-      'Plik --raport zmienił się po przygotowaniu raportu sprawy. Wróć do pliku, który zapisało stonekeep delete, albo przygotuj raport sprawy jeszcze raz.',
+      'Plik --report zmienił się po przygotowaniu raportu sprawy. Wróć do pliku, który zapisało stonekeep delete, albo przygotuj raport sprawy jeszcze raz.',
     );
   return {
     files,
@@ -301,8 +308,8 @@ const canonical = (v: unknown): string =>
  * A byte that changed before the signature is signed like any other, so this is the place to notice it.
  */
 function assessedFrom(files: Files): void {
-  const run = object(files.get('raport.json') ?? '', '--raport') as unknown as AssessableReport;
-  const status = object(files.get('ocena.json') ?? '', '--ocena');
+  const run = object(files.get('raport.json') ?? '', '--report') as unknown as AssessableReport;
+  const status = object(files.get('ocena.json') ?? '', '--status');
   const listOf = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isObject) : []);
   const judged = listOf(status['resources']);
   const saved = isObject(run.request) ? listOf(run.request['resources']) : [];
@@ -364,13 +371,13 @@ function sign(files: Files, project: string, flags: Flags, io: Io): void {
 }
 
 function toPanel(flags: Flags, io: Io): number {
-  const { typ } = flags;
+  const { type: typ } = flags;
   if (typ !== 'sprawa' && typ !== 'wydanie' && typ !== 'ankieta')
-    throw new StonekeepError('CONFIG', 'Podaj --typ sprawa, wydanie albo ankieta.');
+    throw new StonekeepError('CONFIG', 'Podaj --type sprawa, wydanie albo ankieta.');
   const project = need(flags, 'project');
-  const output = need(flags, 'output');
+  const output = need(flags, 'out');
   // Only a case is about one person, and only the caller knows who that is.
-  const known = personFile(io, typ === 'sprawa' ? need(flags, 'osoba') : flags.osoba);
+  const known = personFile(io, typ === 'sprawa' ? need(flags, 'person') : flags.person);
   const { files, says } = collect(flags, io);
   // What the reports call the client and the project stands in all of them.
   const called = ['raport-sprawy/raport-dla-klienta.json', 'raport-wydania.json']
@@ -425,11 +432,11 @@ function toPanel(flags: Flags, io: Io): number {
       'Niczego nie wysłano: zaimportuj plik w panelu.\n',
   );
   io.stderr(
-    'Uwaga: program szuka adresów e-mail, długich numerów i wartości z pliku --osoba. Nazwisko znajdzie też w odmianie. Nie rozpozna innych osób, zdrobnień, przezwisk ani liczb zapisanych słowami. Przeczytaj plik, zanim go przekażesz.\n',
+    'Uwaga: program szuka adresów e-mail, długich numerów i wartości z pliku --person. Nazwisko znajdzie też w odmianie. Nie rozpozna innych osób, zdrobnień, przezwisk ani liczb zapisanych słowami. Przeczytaj plik, zanim go przekażesz.\n',
   );
   if (known.some((v) => sharesWord(v, names)))
     io.stderr(
-      'Uwaga: jedno ze słów z pliku --osoba stoi też w nazwie klienta lub projektu, więc samego tego słowa program nie szuka. Całego imienia i nazwiska szuka nadal.\n',
+      'Uwaga: jedno ze słów z pliku --person stoi też w nazwie klienta lub projektu, więc samego tego słowa program nie szuka. Całego imienia i nazwiska szuka nadal.\n',
     );
   if (known.some(tooShort))
     io.stderr(
@@ -537,7 +544,7 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
   )
     return refuse('To nie są odpowiedzi z panelu w znanej wersji.');
   if (bridge['project'] !== project) refuse('Odpowiedzi dotyczą innego projektu.');
-  notPersonal('odpowiedzi', bridge, personFile(io, flags.osoba), wordsOf(project), {
+  notPersonal('odpowiedzi', bridge, personFile(io, flags.person), wordsOf(project), {
     what: 'odpowiedzi z panelu',
   });
   const details = read(io, join(need(flags, 'technical'), DETAILS), DETAILS);

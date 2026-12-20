@@ -1,5 +1,5 @@
 /** Consent decisions that arrive twice, late or in another order than they were made. */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -156,16 +156,116 @@ describe('after an erasure', () => {
   });
 });
 
-it('opens a ledger written before events had an id, and still verifies it', () => {
-  const path = join(dir, 'old.db');
+/** The tables of 0.9.0. With `entries` also its trigger and a chain it wrote, with the signed head. */
+function oldLedger(name: string, entries: readonly RecordInput[] = []): string {
+  const path = join(dir, name);
   const old = new Database(path);
+  old.pragma('journal_mode = WAL');
   // The schema of 0.9.0.
   old.exec(`CREATE TABLE consent_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE consent_entries (seq INTEGER PRIMARY KEY CHECK (seq >= 1), subject TEXT NOT NULL, purpose TEXT,
       action TEXT CHECK (action IN ('granted', 'withdrawn', 'erased')), recorded_at TEXT, policy_version TEXT, source TEXT,
       redacted INTEGER NOT NULL DEFAULT 0 CHECK (redacted IN (0, 1)), content_hash TEXT NOT NULL, prev_hash TEXT NOT NULL, hash TEXT NOT NULL UNIQUE);
     CREATE TABLE consent_head (id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL, hash TEXT NOT NULL, mac TEXT NOT NULL);`);
+  if (entries.length > 0) {
+    // Entries without an event hash as 0.9.0 hashed them, so its file can be filled from a new one.
+    const now = ConsentLedger.open(':memory:', { secret: SECRET });
+    for (const e of entries) now.record(e);
+    const from = (now as unknown as { db: Database.Database }).db;
+    const copy = (table: string, columns: string): void => {
+      const rows = from
+        .prepare<[], Record<string, unknown>>(`SELECT ${columns} FROM ${table}`)
+        .all();
+      const to = old.prepare(
+        `INSERT INTO ${table} (${columns}) VALUES (${columns.replace(/\w+/g, '@$&')})`,
+      );
+      for (const row of rows) to.run(row);
+    };
+    copy('consent_meta', 'key, value');
+    copy('consent_head', 'id, seq, hash, mac');
+    copy(
+      'consent_entries',
+      'seq, subject, purpose, action, recorded_at, policy_version, source, redacted, content_hash, prev_hash, hash',
+    );
+    now.close();
+    old.exec(`CREATE TRIGGER consent_entries_append_only_update BEFORE UPDATE ON consent_entries
+      WHEN NOT (OLD.redacted = 0 AND NEW.redacted = 1) BEGIN SELECT RAISE(ABORT, 'append-only'); END;`);
+  }
   old.close();
+  return path;
+}
+
+describe('a ledger of 0.9.0', () => {
+  const ENTRIES: RecordInput[] = [
+    { subject: 's', purpose: 'marketing', action: 'granted', source: 'banner' },
+    { subject: 't', purpose: 'marketing', action: 'granted' },
+    { subject: 's', purpose: 'analytics', action: 'withdrawn' },
+  ];
+  const copies = (name: string) => readdirSync(dir).filter((f) => f.startsWith(`${name}.kopia`));
+  const upgrades: string[] = [];
+  const open = (path: string) =>
+    ConsentLedger.open(path, { secret: SECRET, onUpgrade: (copy) => upgrades.push(copy) });
+
+  it('is verified and exported without changing a byte, also when the file may only be read', () => {
+    const path = oldLedger('verify.db', ENTRIES);
+    const before = readFileSync(path);
+    const files = readdirSync(dir).sort();
+    chmodSync(path, 0o444);
+    const l = ConsentLedger.openReadOnly(path, { secret: SECRET });
+    expect(l.verify()).toEqual({ valid: true, entries: 3, headSeq: 3, errors: [] });
+    expect(verifyEvidence(l.exportEvidence('s')).valid).toBe(true);
+    l.close();
+    chmodSync(path, 0o644);
+    expect(readFileSync(path).equals(before)).toBe(true);
+    expect(readdirSync(dir).sort()).toEqual(files);
+  });
+
+  it('stays as it is when it is opened for writing and nothing is written', () => {
+    const path = oldLedger('idle.db', ENTRIES);
+    const before = readFileSync(path);
+    const l = open(path);
+    expect(l.status('s').purposes.marketing?.granted).toBe(true);
+    expect(l.verify().valid).toBe(true);
+    l.close();
+    expect(readFileSync(path).equals(before)).toBe(true);
+    expect(copies('idle.db')).toEqual([]);
+  });
+
+  it('is upgraded with the first entry, once, with a copy that still verifies', () => {
+    const path = oldLedger('write.db', ENTRIES);
+    const head = ConsentLedger.openReadOnly(path, { secret: SECRET }).exportEvidence('s').head;
+    upgrades.length = 0;
+    const l = open(path);
+    l.record({ subject: 's', purpose: 'marketing', action: 'withdrawn', eventId: 'e1' });
+    expect(upgrades).toEqual([`${path}.kopia-0.9.0`]);
+    l.record({ subject: 's', purpose: 'marketing', action: 'withdrawn', eventId: 'e1' });
+    l.recordErasure('s');
+    expect(l.verify()).toMatchObject({ valid: true, entries: 5 });
+    l.close();
+    const again = open(path);
+    again.record({ subject: 't', purpose: 'marketing', action: 'withdrawn' });
+    again.close();
+    expect(copies('write.db')).toEqual(['write.db.kopia-0.9.0']);
+
+    const copy = ConsentLedger.openReadOnly(`${path}.kopia-0.9.0`, { secret: SECRET });
+    expect(copy.verify()).toMatchObject({ valid: true, entries: 3 });
+    expect(copy.exportEvidence('s').head).toEqual(head); // the head that 0.9.0 signed
+    copy.close();
+  });
+
+  it('never replaces a copy that is already there', () => {
+    const path = oldLedger('twice.db', ENTRIES);
+    writeFileSync(`${path}.kopia-0.9.0`, 'somebody needs this');
+    const l = open(path);
+    l.recordErasure('t');
+    l.close();
+    expect(readFileSync(`${path}.kopia-0.9.0`, 'utf8')).toBe('somebody needs this');
+    expect(copies('twice.db')).toHaveLength(2);
+  });
+});
+
+it('opens a ledger written before events had an id, and still verifies it', () => {
+  const path = oldLedger('old.db');
   const first = ConsentLedger.open(path, { secret: SECRET });
   first.record({ subject: 's', purpose: 'marketing', action: 'granted' });
   first.record({

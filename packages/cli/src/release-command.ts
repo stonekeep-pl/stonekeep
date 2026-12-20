@@ -47,6 +47,7 @@ Opcje:
   --release <nazwa>     Oznaczenie nowej wersji w raporcie, np. 1.5.0
   --previous <plik>     raport-wydania.json z poprzedniego raportu o tym samym wydaniu
   --labels <plik>       Nazwy tabel i pól zrozumiałe dla klienta
+  -d, --datamap <plik>  Mapa danych, jeśli leży obok projektu
   --demonstration       Oznacz raport jako przykład
 
 Kody wyjścia:
@@ -56,7 +57,8 @@ Kody wyjścia:
 `;
 
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
-const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+/** The true names, each sign that could not be seen written as JSON writes it. */
+const json = (value: unknown): string => `${printableText(JSON.stringify(value, null, 2))}\n`;
 
 /** Today, or the fixed moment that reproducible builds use. */
 function today(io: Io): string {
@@ -91,6 +93,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
         release: { type: 'string' },
         previous: { type: 'string' },
         labels: { type: 'string' },
+        datamap: { type: 'string', short: 'd' },
         demonstration: { type: 'boolean', default: false },
         help: { type: 'boolean', short: 'h', default: false },
       },
@@ -126,6 +129,7 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
     const { config, changes, review, proposed, checked } = await compareRevisions(io.cwd, {
       base,
       today: day,
+      datamap: values.datamap === undefined ? undefined : resolve(io.cwd, values.datamap),
     });
     const context = collectReportContext(io.cwd);
     const on = (commit: string | null | undefined): string | null =>
@@ -136,7 +140,11 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
       today: day,
       from: { label: base, on: on(review.base.commit) },
       to: {
-        label: values.release ?? (context.dirty ? 'wersja robocza' : 'bieżąca wersja'),
+        label:
+          values.release ??
+          (context.dirty
+            ? 'wersja ze zmianami, których nie ma jeszcze w repozytorium'
+            : 'bieżąca wersja'),
         on: context.dirty ? null : on(context.commit),
       },
       review: changes,
