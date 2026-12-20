@@ -5,7 +5,7 @@ ledger (Stage 4) in a Fastify API. It adds a background queue, an approval workf
 keys, an audit log, and signed webhooks.
 
 ```bash
-stonekeep-server keys create --name dpo --role dpo        # prints the key once
+stonekeep-server keys create --name approver --role dpo    # prints the key once; the role is still called dpo in the key: give it to the person who decides for the controller
 stonekeep-server keys create --name helpdesk --role support
 stonekeep-server start --config stonekeep.server.yaml
 ```
@@ -131,7 +131,8 @@ port 8080. Configuration is in `deploy/stonekeep.server.yaml` and `deploy/stonek
 - **Container hardening:** the container runs as a non-root user with a read-only root filesystem
   and `no-new-privileges`.
 - **Keys:** create them with
-  `docker compose exec stonekeep node bin/stonekeep-server.js keys create --name dpo --role dpo --config /config/stonekeep.server.yaml`.
+  `docker compose exec stonekeep node bin/stonekeep-server.js keys create --name approver --role dpo --config /config/stonekeep.server.yaml`
+  (the role is still called `dpo` in the key; give it to the person who decides for the controller).
 
 ## Tests
 

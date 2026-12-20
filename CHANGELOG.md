@@ -16,7 +16,7 @@
   processes on your behalf, not with every recipient. In `Moja firma` the shop keeps data for claims under a legitimate
   interest, not under the contract, and "E-mail sending" is two answers: a provider in the EEA (no transfer) and one
   outside it. **An answer saved earlier is still read, but it is shown as unknown** and the console asks you to
-  choose again. Decisions on deletion are the controller's: examples and help texts name the shop owner, not the DPO.
+  choose again. Nothing in a text for customers is a note to the owner any more: every open question is an `[UZUPEŁNIJ: ...]` field.
   Run `stonekeep dokumenty --force` and `stonekeep ropa` again and fill the new `[UZUPEŁNIJ: ...]` fields.
 - **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one
   decision. Now the schema (SQL, Prisma, TypeORM), a named data source (`sources` in the config) and the

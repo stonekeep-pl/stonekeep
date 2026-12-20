@@ -71,7 +71,7 @@ describe('profileToRopa', () => {
     const newsletter = ropa?.activities.find((a) => a.id === 'newsletter');
     // A provider "outside the EEA" is not necessarily American: the country is left to fill in.
     expect(newsletter?.transfers[0]?.country).toMatch(/^TODO/);
-    expect(newsletter?.transfers[0]?.safeguard).toMatch(/Data Privacy Framework/);
+    expect(newsletter?.transfers[0]?.safeguard).toMatch(/decyzja Komisji Europejskiej/);
     expect(newsletter?.transfers[0]?.safeguard).toMatch(/standardowe klauzule umowne/);
     const invoices = ropa?.activities.find((a) => a.id === 'invoices');
     expect(invoices?.recipients).toEqual(

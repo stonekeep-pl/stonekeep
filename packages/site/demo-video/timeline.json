@@ -24,7 +24,7 @@
       "from": 15,
       "to": 24,
       "screen": "Scena Skan: kod, podświetlone pola, lista danych osobowych",
-      "vo": "Stonekeep najpierw czyta Twój kod i znajduje wszystkie dane osobowe: e-mail, telefon, PESEL, nawet dane o zdrowiu."
+      "vo": "Stonekeep najpierw czyta schematy w Twoim projekcie i wskazuje pola z danymi osobowymi: e-mail, telefon, PESEL, nawet dane o zdrowiu."
     },
     {
       "id": 4,
@@ -32,7 +32,7 @@
       "from": 24,
       "to": 33,
       "screen": "Scena Wniosek: plan usunięcia, zatwierdzenie",
-      "vo": "Klient prosi o usunięcie danych? Widzisz plan, zatwierdzasz, a Stonekeep czyści bazę, płatności i newsletter."
+      "vo": "Klient prosi o usunięcie? Zatwierdzasz plan, a Stonekeep usuwa dane z bazy i usług, a resztę wypisuje jako kroki."
     },
     {
       "id": 5,
@@ -48,7 +48,7 @@
       "from": 42,
       "to": 50,
       "screen": "Scena Dokumenty: klauzula wypełnia się danymi",
-      "vo": "Dokumenty po polsku, uzupełnione danymi z Twojej firmy. Gotowe do druku."
+      "vo": "Dokumenty po polsku, uzupełnione danymi z Twojej firmy. Do uzupełnienia i sprawdzenia."
     },
     {
       "id": 7,
@@ -56,7 +56,7 @@
       "from": 50,
       "to": 56,
       "screen": "Lista siedmiu narzędzi",
-      "vo": "Jedna konsola. Siedem narzędzi. Decyzje zostają po Twojej stronie."
+      "vo": "Jedna konsola. Siedem narzędzi. Decyzje zostają po stronie administratora danych."
     },
     {
       "id": 8,
@@ -80,7 +80,7 @@
       "from": 83.5,
       "to": 98,
       "screen": "Pięć systemów, przycisk Usuń moje dane, wyczyszczone cztery",
-      "vo": "Baza klientów, bramka płatnicza, newsletter, logi. Jeden przycisk i Stonekeep usuwa dane wszędzie, poza fakturą, którą zatrzymuje prawo."
+      "vo": "Baza klientów, bramka płatnicza, newsletter, logi. Zatwierdzasz plan, a Stonekeep usuwa dane z podłączonych systemów i mówi, co trzeba zrobić ręcznie. O fakturach decydujesz Ty."
     },
     {
       "id": 11,

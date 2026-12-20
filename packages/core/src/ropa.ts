@@ -50,6 +50,12 @@ export const SPECIAL_CATEGORIES: ReadonlySet<string> = new Set(['special_categor
 export const ROPA_LANGUAGES = ['en', 'pl'] as const;
 export type RopaLanguage = (typeof ROPA_LANGUAGES)[number];
 
+/**
+ * A transfer whose existence is not known (an answer saved before the choice of the provider's
+ * seat was asked). It is a question, not a country: documents turn it into a blank to fill in.
+ */
+export const TRANSFER_UNKNOWN = 'TODO: czy dostawca przekazuje dane poza EOG';
+
 const text = z.string().trim().min(1);
 const contactSchema = z.object({ name: text, contact: text }).strict();
 

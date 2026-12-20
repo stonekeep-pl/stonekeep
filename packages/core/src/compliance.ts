@@ -10,7 +10,13 @@
 import { z } from 'zod';
 import { adviseProject, type Advice } from './advice.js';
 import type { LegalLanguage } from './legal.js';
-import { SPECIAL_CATEGORIES, parseRopa, type LegalBasis, type RopaConfig } from './ropa.js';
+import {
+  SPECIAL_CATEGORIES,
+  TRANSFER_UNKNOWN,
+  parseRopa,
+  type LegalBasis,
+  type RopaConfig,
+} from './ropa.js';
 import { dataCategoryLabel } from './ropa-render.js';
 import { compareStrings } from './text.js';
 import type { DataMap } from './types.js';
@@ -56,7 +62,6 @@ export interface SecurityPreset {
  * not a continuation of the contract; it has to be named in the notice (Art. 13(1)(c), (d)).
  */
 const CLAIMS_PURPOSE = 'Ustalenie, dochodzenie lub obrona roszczeń';
-const CONFIRM_FOR_COMPANY = 'Potwierdź to dla swojej firmy.';
 
 export const ACTIVITY_PRESETS: ActivityPreset[] = [
   {
@@ -74,7 +79,8 @@ export const ACTIVITY_PRESETS: ActivityPreset[] = [
     ],
     legalBasis: ['contract', 'legitimate_interests'],
     dataSubjects: ['Klienci'],
-    retention: `Przez czas realizacji umowy, a potem, w niezbędnym zakresie, do upływu terminu przedawnienia konkretnych roszczeń (podstawa: prawnie uzasadniony interes). ${CONFIRM_FOR_COMPANY}`,
+    retention:
+      'Przez czas realizacji umowy, a potem, w niezbędnym zakresie, do upływu terminu przedawnienia roszczeń z tej umowy: [UZUPEŁNIJ: ile lat i od jakiego zdarzenia, np. od doręczenia; potwierdź to dla swojej firmy]',
     entityHint: /order|zamow|cart|koszyk|address|adres|shipping|dostaw|product|produkt/,
   },
   {
@@ -88,7 +94,8 @@ export const ACTIVITY_PRESETS: ActivityPreset[] = [
     purposes: ['Prowadzenie konta użytkownika i świadczenie usługi', CLAIMS_PURPOSE],
     legalBasis: ['contract', 'legitimate_interests'],
     dataSubjects: ['Użytkownicy'],
-    retention: `Do usunięcia konta, a potem, w niezbędnym zakresie, do upływu terminu przedawnienia konkretnych roszczeń (podstawa: prawnie uzasadniony interes). ${CONFIRM_FOR_COMPANY}`,
+    retention:
+      'Do usunięcia konta, a potem, w niezbędnym zakresie, do upływu terminu przedawnienia roszczeń z umowy o konto: [UZUPEŁNIJ: ile lat i od jakiego zdarzenia; potwierdź to dla swojej firmy]',
     entityHint: /user|uzytkown|account|konto|konta|profile|profil|login|session|klient|customer/,
   },
   {
@@ -137,7 +144,7 @@ export const ACTIVITY_PRESETS: ActivityPreset[] = [
     purposes: ['Odpowiedź na zapytania i obsługa zgłoszeń'],
     legalBasis: ['legitimate_interests'],
     dataSubjects: ['Osoby kontaktujące się z firmą'],
-    retention: 'Do załatwienia sprawy; sugerujemy usunięcie najpóźniej po 12 miesiącach',
+    retention: 'Do załatwienia sprawy, najdłużej [UZUPEŁNIJ: ile miesięcy; sugerujemy najwyżej 12]',
     entityHint: /contact|kontakt|message|wiadom|ticket|zgloszen|support|inquir|zapytan/,
   },
   {
@@ -151,7 +158,7 @@ export const ACTIVITY_PRESETS: ActivityPreset[] = [
     purposes: ['Analiza ruchu i ulepszanie serwisu'],
     legalBasis: ['consent'],
     dataSubjects: ['Odwiedzający stronę'],
-    retention: 'Do 14 miesięcy (typowe ustawienie narzędzi analitycznych)',
+    retention: '[UZUPEŁNIJ: ile miesięcy; sprawdź ustawienie narzędzia, często 14]',
     entityHint: /analytic|event|visit|tracking|pageview|log/,
   },
   {
@@ -202,7 +209,7 @@ export const SERVICE_PRESETS: ServicePreset[] = [
     transfer: {
       country: 'USA',
       safeguard:
-        'EU-US Data Privacy Framework lub standardowe klauzule umowne (sprawdź umowę dostawcy)',
+        'TODO: sprawdź u dostawcy i wybierz: „decyzja Komisji Europejskiej (EU-US Data Privacy Framework)” albo „standardowe klauzule umowne”',
     },
   },
   {
@@ -259,7 +266,7 @@ export const SERVICE_PRESETS: ServicePreset[] = [
     transfer: {
       country: 'TODO: państwo siedziby dostawcy (np. USA)',
       safeguard:
-        'EU-US Data Privacy Framework, jeśli dostawca jest na liście DPF, albo standardowe klauzule umowne',
+        'TODO: wybierz jedno: decyzja Komisji Europejskiej (dla USA tylko dostawca z listy DPF) albo standardowe klauzule umowne',
     },
   },
   {
@@ -278,7 +285,7 @@ export const SERVICE_PRESETS: ServicePreset[] = [
     recipient: MAILING_RECIPIENT,
     activities: MAILING_ACTIVITIES,
     transfer: {
-      country: 'TODO: czy dostawca ma siedzibę poza EOG; jeśli tak, w jakim państwie',
+      country: TRANSFER_UNKNOWN,
       safeguard: 'TODO: mechanizm z rozdziału V RODO, jeśli dane trafiają poza EOG',
     },
   },
@@ -296,7 +303,8 @@ export const SERVICE_PRESETS: ServicePreset[] = [
     activities: ['analytics'],
     transfer: {
       country: 'USA',
-      safeguard: 'EU-US Data Privacy Framework (sprawdź certyfikację dostawcy)',
+      safeguard:
+        'TODO: sprawdź u dostawcy i wybierz: „decyzja Komisji Europejskiej (EU-US Data Privacy Framework)” albo „standardowe klauzule umowne”',
     },
   },
   {
@@ -440,7 +448,13 @@ export function parseCompanyProfile(raw: unknown): CompanyProfile {
 export function profileToRopa(profile: CompanyProfile, datamap: DataMap): RopaConfig | undefined {
   const presets = ACTIVITY_PRESETS.filter((p) => profile.activities.includes(p.id));
   if (presets.length === 0) return undefined;
-  const services = SERVICE_PRESETS.filter((s) => profile.services.includes(s.id));
+  // A new answer about e-mail sending replaces the old one: the unknown transfer must not stay in the documents.
+  const hasNewMailing = ['mailing-eea', 'mailing-non-eea'].some((id) =>
+    profile.services.includes(id),
+  );
+  const services = SERVICE_PRESETS.filter(
+    (s) => profile.services.includes(s.id) && !(s.legacy && hasNewMailing),
+  );
   const entities = [...new Set(datamap.fields.map((f) => f.entity))].sort(compareStrings);
 
   // Each PII table goes to the first activity whose hint matches; the rest to the first activity.
@@ -709,7 +723,7 @@ export function assessCompliance(
       link: '/firma',
     });
   }
-  if (ropa && p.services.includes('mailing')) {
+  if (ropa && p.services.includes('mailing') && !p.services.some((s) => s.startsWith('mailing-'))) {
     const t = MAILING_UNKNOWN[lang];
     advice.push({
       id: 'mailingUnknown',

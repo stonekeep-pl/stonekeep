@@ -30,7 +30,7 @@
       "confirmation": {
         "by": "właściciel sklepu (przykład)",
         "on": "2026-12-01",
-        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie). Opinia IOD: w dokumentacji sklepu"
+        "evidence": "PRZYKLAD-retencja-zamowien (wymyślone odniesienie). Opinia IOD, jeśli jest wyznaczony: w dokumentacji sklepu"
       }
     },
     {
@@ -53,7 +53,7 @@
       "confirmation": {
         "by": "właściciel sklepu (przykład)",
         "on": "2026-12-01",
-        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie). Opinia IOD: w dokumentacji sklepu"
+        "evidence": "PRZYKLAD-retencja-faktur (wymyślone odniesienie). Opinia IOD, jeśli jest wyznaczony: w dokumentacji sklepu"
       }
     },
     {

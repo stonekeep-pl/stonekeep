@@ -109,8 +109,8 @@
       <p>
         Wystarczy wiadomość na <a href="mailto:{{contactEmail}}">{{contactEmail}}</a>. Odpowiemy bez
         zbędnej zwłoki, najpóźniej w ciągu miesiąca (art. 12 ust. 3). Jeśli sprawa będzie
-        skomplikowana, możemy przedłużyć ten termin o najwyżej dwa miesiące i powiemy Ci o tym w
-        pierwszym miesiącu.
+        skomplikowana, możemy przedłużyć ten termin o najwyżej dwa miesiące, a w pierwszym
+        miesiącu powiemy Ci o tym i o przyczynie.
       </p>
       <p>
         Masz też prawo wnieść skargę do Prezesa Urzędu Ochrony Danych Osobowych, ul. Stanisława
@@ -130,12 +130,28 @@
         formularza w statystykach.
       </p>
       <!--/if:analytics.src-->
+      <!--if:privacy.logDays-->
+      <p>
+        Serwer strony otrzymuje Twój adres IP, aby wysłać stronę. Dostawca hostingu przechowuje go
+        w logach przez {{privacy.hostingLogDays}} dni, aby zapewnić bezpieczeństwo strony. To nasz
+        prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Możesz wnieść sprzeciw z przyczyn
+        związanych z Twoją szczególną sytuacją (art. 21 RODO).
+      </p>
+      <!--/if:privacy.logDays-->
+      <!--if:privacy.logNone-->
+      <p>
+        Serwer strony otrzymuje Twój adres IP, aby wysłać stronę. Nie włączyliśmy logów odwiedzin:
+        adres IP służy tylko do wysłania strony i nie zostaje zapisany.
+      </p>
+      <!--/if:privacy.logNone-->
+      <!--if:privacy.logUnknown-->
       <p>
         Serwer strony otrzymuje Twój adres IP, aby wysłać stronę. Dostawca hostingu może
-        przechowywać go w logach przez czas wynikający z jego ustawień, w celu zapewnienia
-        bezpieczeństwa strony. To nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO).
-        Możesz wnieść sprzeciw z przyczyn związanych z Twoją szczególną sytuacją (art. 21 RODO).
+        przechowywać go w logach w celu zapewnienia bezpieczeństwa strony. To nasz prawnie
+        uzasadniony interes (art. 6 ust. 1 lit. f RODO). Okres przechowywania podamy tu przed
+        publikacją strony.
       </p>
+      <!--/if:privacy.logUnknown-->
 
       <h2>7. Zmiany</h2>
       <p>Gdy zmienimy sposób przetwarzania danych, zaktualizujemy tę stronę i datę na górze.</p>

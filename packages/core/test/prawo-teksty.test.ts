@@ -15,6 +15,7 @@ import {
   type DataMapField,
   type RopaInput,
 } from '../src/index.js';
+import { TRANSFER_UNKNOWN } from '../src/ropa.js';
 import { renderDsarTemplate, type DsarVariables } from '../src/dsar/templates-pl.js';
 import { checkRole } from '../src/transparency/store.js';
 
@@ -125,7 +126,7 @@ describe('transfers outside the EEA (Art. 13(1)(f) GDPR)', () => {
     const clause = pack(ropaWith(activity({ transfers: [{ country: 'TODO: państwo' }] })))(
       'klauzula-informacyjna.md',
     );
-    expect(clause).toContain('[UZUPEŁNIJ: państwo, do którego przekazujesz dane]');
+    expect(clause).toContain('[UZUPEŁNIJ: państwo]');
     expect(clause).not.toContain('TODO');
   });
 });
@@ -191,13 +192,22 @@ describe('"do you have to give the data" with several bases (Art. 13(2)(e) GDPR)
   it('one basis keeps its own sentence', () => {
     expect(clauseOf(['legal_obligation'])).toContain('Podanie danych jest wymogiem ustawowym');
     expect(clauseOf(['consent'])).toContain('Podanie danych jest dobrowolne.');
-    expect(clauseOf(['contract'])).toContain('niezbędne do zawarcia i wykonania umowy');
+    expect(clauseOf(['contract'])).toContain('bez nich nie możemy jej zawrzeć ani wykonać');
   });
 
   it('a legitimate interest next to the contract does not make the answer unknown', () => {
     const c = clauseOf(['contract', 'legitimate_interests']);
-    expect(c).toContain('niezbędne do zawarcia i wykonania umowy');
+    // The legitimate interest may be about other data (a survey, calls): the sentence says so.
+    expect(c).toContain('Dane potrzebne do zawarcia i wykonania umowy podajesz dobrowolnie');
+    expect(c).toContain('Podanie innych danych jest dobrowolne.');
     expect(c).not.toContain('osobno dla każdej podstawy');
+    expect(c).not.toContain('świadczyć usługi');
+  });
+
+  it('a statute together with a legitimate interest is asked per basis, not all declared obligatory', () => {
+    const c = clauseOf(['legal_obligation', 'legitimate_interests']);
+    expect(c).toContain('[UZUPEŁNIJ: osobno dla każdej podstawy:');
+    expect(c).not.toContain('Podanie danych jest wymogiem ustawowym');
   });
 });
 
@@ -247,11 +257,9 @@ describe('the shop presets (Art. 6(1)(b) and (f) GDPR)', () => {
     const shop = ropa?.activities.find((a) => a.id === 'shop');
     expect(shop?.purposes).toContain('Ustalenie, dochodzenie lub obrona roszczeń');
     expect(shop?.legalBasis).toEqual(['contract', 'legitimate_interests']);
-    expect(shop?.retention).toContain('prawnie uzasadniony interes');
-    expect(shop?.retention).toContain('Potwierdź to dla swojej firmy.');
-    expect(shop?.retention).not.toMatch(
-      /^Przez czas realizacji umowy, a następnie do upływu terminu przedawnienia roszczeń$/,
-    );
+    // No note to the owner outside a blank, and the period is a blank to fill: how many years.
+    expect(shop?.retention).toContain('[UZUPEŁNIJ: ile lat i od jakiego zdarzenia');
+    expect(shop?.retention).not.toMatch(/^[^[]*Potwierdź/);
   });
 
   it('leaves the invoices alone: the statute is their only basis', () => {
@@ -290,8 +298,10 @@ describe('e-mail sending: the provider in the EEA or outside it', () => {
   it('a provider outside the EEA writes a transfer with the safeguard of Chapter V', () => {
     const t = ropaFor(['mailing-non-eea'])?.activities[0]?.transfers ?? [];
     expect(t).toHaveLength(1);
-    expect(t[0]?.safeguard).toContain('jeśli dostawca jest na liście DPF');
+    // The choice is the owner's: a blank in the clause, not a condition printed to the customer.
+    expect(t[0]?.safeguard).toMatch(/^TODO: wybierz jedno:/);
     expect(t[0]?.safeguard).toContain('standardowe klauzule umowne');
+    expect(t[0]?.safeguard).not.toContain('jeśli dostawca jest na liście');
   });
 
   it('the wizard offers the two new answers and no longer the old one', () => {
@@ -312,13 +322,14 @@ describe('e-mail sending: the provider in the EEA or outside it', () => {
     expect(a?.recipients).toContain('Dostawca usług wysyłki e-mail (podmiot przetwarzający)');
     // It is a transfer waiting to be checked, not the absence of a transfer, and not a guess.
     expect(a?.transfers).toHaveLength(1);
-    expect(a?.transfers[0]?.country).toMatch(/^TODO/);
+    expect(a?.transfers[0]?.country).toBe(TRANSFER_UNKNOWN);
     expect(a?.transfers[0]?.country).not.toContain('USA');
     expect(a?.transfers[0]?.safeguard).toMatch(/^TODO/);
     const files = generateDocumentPack({ ropa, datamap, asOf: '2026-12-20' });
     const clause = files.find((f) => f.path === 'klauzula-informacyjna.md')?.content ?? '';
-    expect(clause).toContain('[UZUPEŁNIJ:');
-    expect(clause).not.toContain('Nie przekazujemy danych poza Europejski Obszar Gospodarczy.\n');
+    // The same blank as for an empty list: "no transfer" is offered to the owner, not assumed.
+    expect(clause).toContain('[UZUPEŁNIJ: sprawdź u każdego dostawcy i wybierz:');
+    expect(clause).not.toContain('(zabezpieczenie:');
   });
 
   it('the console asks the owner to check the old answer; a new answer does not ask', () => {
@@ -448,7 +459,8 @@ describe("the record of processing is the controller's", () => {
 describe('the role of a decision is not the DPO', () => {
   it('the example in the error names the shop owner', () => {
     expect(() => checkRole(undefined)).toThrow(/właściciel sklepu/);
-    expect(() => checkRole(undefined)).not.toThrow(/IOD/);
+    // A DPO who only checks the conformity of the information may be named, never as the one who decides.
+    expect(() => checkRole(undefined)).toThrow(/IOD, gdy tylko sprawdza zgodność/);
   });
 
   it('a role stays free text: any role passes, an address still does not', () => {

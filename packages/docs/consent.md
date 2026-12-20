@@ -188,7 +188,7 @@ function AnalyticsLoader() {
 ### `<ConsentBanner>`
 
 - It's a labelled `role="dialog"`, rendered only while a decision is missing.
-- **Accept all** and **Reject all** are equally prominent, so there are no dark patterns.
+- **Accept all** and **Reject all** are equally prominent.
 - **Customize** shows per-purpose checkboxes. Required purposes are locked on.
 - A failed save shows an alert and leaves the banner open.
 - Text can be changed through props. Style it with `className`, the CSS variables

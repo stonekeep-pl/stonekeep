@@ -8,7 +8,7 @@
  */
 import { LEGAL_SOURCES, RODO_FACTS } from './legal.js';
 import type { LegalBasis, RopaActivityConfig, RopaConfig } from './ropa.js';
-import { SPECIAL_CATEGORIES } from './ropa.js';
+import { SPECIAL_CATEGORIES, TRANSFER_UNKNOWN } from './ropa.js';
 import { dataCategoryLabel, legalBasisLabel, specialConditionLabel } from './ropa-render.js';
 import { compareStrings } from './text.js';
 import type { DataMap } from './types.js';
@@ -98,22 +98,43 @@ function rightsFor(bases: readonly LegalBasis[]): string[] {
 const REQUIREMENT_BASES: readonly LegalBasis[] = ['contract', 'legal_obligation', 'consent'];
 
 /** Purposes that describe direct marketing: the objection of Art. 21(2) to (4) GDPR has to be told then. */
-const MARKETING = /marketing|handlow|newsletter|reklam|promocj/i;
+// "reklam(?!acj)": a complaint ("reklamacja") is not an advertisement; "handlow" only after "informacj" or
+// "ofert" because a "spółka handlowa" is not a mailing. Words never give the whole answer, see `marketingQuestion`.
+const MARKETING =
+  /marketing|newsletter|mailing|\bsms\b|reklam(?!acj)|promoc|(informacj|ofert)\w* handlow|(wysy[łl]|przesy[łl]|prezent)\w* (\w+ )?ofert|rabat|lojalno|loyalty|discount|porzucon\w* koszyk|abandoned cart|rekomendacj\w* produkt|preferencj\w* zakup|kampani/i;
 
 export function servesMarketing(a: { name: string; purposes: readonly string[] }): boolean {
   return [a.name, ...a.purposes].some((s) => MARKETING.test(s));
 }
 
+/**
+ * Where no word said "marketing" but the basis is a legitimate interest or consent, the notice must
+ * not stay silent: the shop is asked whether the data are also used for direct marketing.
+ */
+function marketingQuestion(a: RopaActivityConfig): string | undefined {
+  if (servesMarketing(a)) return undefined;
+  if (!a.legalBasis.some((b) => b === 'legitimate_interests' || b === 'consent')) return undefined;
+  return FILL(
+    'czy używasz tych danych także do marketingu bezpośredniego (oferty, rabaty, przypomnienia o koszyku, rekomendacje)? Jeśli tak, wstaw osobny akapit o sprzeciwie wobec marketingu (art. 21 ust. 2 do 4 RODO). Jeśli nie, usuń to pole',
+  );
+}
+
 function requirementText(bases: readonly LegalBasis[]): string {
   // One sentence about all the data is true only when one basis stands behind it
   // (Art. 13(2)(e) GDPR; a recruitment set mixes a statutory list with consent).
-  if (bases.filter((b) => REQUIREMENT_BASES.includes(b)).length > 1) {
+  // A legitimate interest beside a statute may be about other data than the statute asks for.
+  const counted = bases.filter(
+    (b) =>
+      REQUIREMENT_BASES.includes(b) ||
+      (b === 'legitimate_interests' && bases.includes('legal_obligation')),
+  );
+  if (counted.length > 1) {
     return FILL(
       'osobno dla każdej podstawy: które dane są wymagane ustawą (podaj przepis), które są potrzebne do umowy, a które podaje się dobrowolnie, i co się stanie, gdy ktoś ich nie poda',
     );
   }
   if (bases.includes('contract')) {
-    return 'Podanie danych jest dobrowolne, ale niezbędne do zawarcia i wykonania umowy. Bez nich nie możemy świadczyć usługi.';
+    return 'Dane potrzebne do zawarcia i wykonania umowy podajesz dobrowolnie, ale bez nich nie możemy jej zawrzeć ani wykonać. Podanie innych danych jest dobrowolne.';
   }
   if (bases.includes('legal_obligation')) {
     return `Podanie danych jest wymogiem ustawowym: ${FILL('przepis, z którego wynika obowiązek')}.`;
@@ -124,6 +145,28 @@ function requirementText(bases: readonly LegalBasis[]): string {
   return FILL(
     'czy podanie danych jest wymogiem ustawowym lub umownym albo warunkiem zawarcia umowy oraz jakie są skutki ich niepodania',
   );
+}
+
+/** A blank that keeps the text of a `TODO: ...` value, so the shop is told what to decide. */
+function fillOf(s: string | undefined, generic: string): string {
+  if (!isTodo(s)) return s as string;
+  const what = (s ?? '').trim().replace(/^TODO:?\s*/, '');
+  return FILL(what === '' ? generic : what);
+}
+
+const NO_TRANSFER_CHECK = FILL(
+  'sprawdź u każdego dostawcy i wybierz: „Nie przekazujemy danych poza Europejski Obszar Gospodarczy.” albo podaj państwo i podstawę przekazania',
+);
+
+function transfersText(all: readonly RopaActivityConfig['transfers'][number][]): string {
+  const known = all.filter((t) => t.country !== TRANSFER_UNKNOWN);
+  if (known.length === 0) return NO_TRANSFER_CHECK;
+  const list = known.map(
+    (t) =>
+      `${fillOf(t.country, 'państwo, do którego przekazujesz dane')} (zabezpieczenie: ${fillOf(t.safeguard, 'mechanizm z rozdziału V RODO')}; kopię zabezpieczeń możesz uzyskać, pisząc na adres kontaktowy administratora)`,
+  );
+  // One known transfer must not hide the question about the other providers and their sub-processors.
+  return `${list.join('; ')}; ${FILL('sprawdź też pozostałych odbiorców i ich podwykonawców')}`;
 }
 
 function informationClause(input: DocumentPackInput): DraftFile {
@@ -179,18 +222,7 @@ function informationClause(input: DocumentPackInput): DraftFile {
           : `podmioty przetwarzające dane na nasze zlecenie, np. ${FILL('dostawca hostingu, poczty e-mail, systemu księgowego')}`
       }`,
       '',
-      `**Przekazywanie poza Europejski Obszar Gospodarczy:** ${
-        a.transfers.length === 0
-          ? FILL(
-              'sprawdź u każdego dostawcy i wybierz: „Nie przekazujemy danych poza Europejski Obszar Gospodarczy.” albo podaj państwo i podstawę przekazania',
-            )
-          : a.transfers
-              .map(
-                (t) =>
-                  `${val(t.country, 'państwo, do którego przekazujesz dane')} (zabezpieczenie: ${val(t.safeguard, 'mechanizm z rozdziału V RODO')}; kopię zabezpieczeń możesz uzyskać, pisząc na adres kontaktowy administratora)`,
-              )
-              .join('; ')
-      }`,
+      `**Przekazywanie poza Europejski Obszar Gospodarczy:** ${transfersText(a.transfers)}`,
       '',
       `**Okres przechowywania:** ${val(a.retention, 'jak długo przechowujesz dane albo kryteria ustalania tego okresu')}`,
       '',
@@ -203,9 +235,12 @@ function informationClause(input: DocumentPackInput): DraftFile {
     );
     if (servesMarketing(a)) {
       out.push(
-        '**Sprzeciw wobec marketingu.** Jeśli przetwarzamy Twoje dane na potrzeby marketingu bezpośredniego, możesz w każdej chwili wnieść sprzeciw, także wobec profilowania związanego z takim marketingiem. Nie musisz podawać przyczyn, a my przestaniemy używać danych w tym celu (art. 21 ust. 2 i 3 RODO).',
+        `**Sprzeciw wobec marketingu.** Jeśli przetwarzamy Twoje dane na potrzeby marketingu bezpośredniego, możesz w każdej chwili wnieść sprzeciw, także wobec profilowania związanego z takim marketingiem. Nie musisz podawać przyczyn, a my przestaniemy używać danych w tym celu (art. 21 ust. 2 i 3 RODO).${a.legalBasis.includes('consent') ? ' Jeśli wysyłkę opieramy na Twojej zgodzie, możesz ją też po prostu wycofać.' : ''}`,
         '',
       );
+    } else {
+      const q = marketingQuestion(a);
+      if (q) out.push(q, '');
     }
   }
   out.push(
@@ -418,6 +453,9 @@ ${FILL('data, podpis')}
   return { path: 'upowaznienie-do-przetwarzania.md', title: 'Upoważnienie', content };
 }
 
+/** The recipients the presets name as processors; the others (payments, couriers, hand-written) may be controllers. */
+const isProcessorLike = (r: string): boolean => /podmiot przetwarzający/i.test(r);
+
 function processorChecklist(input: DocumentPackInput): DraftFile {
   const recipients = [
     ...new Set(activities(input.ropa).flatMap((a) => a.recipients.filter((r) => !isTodo(r)))),
@@ -425,7 +463,7 @@ function processorChecklist(input: DocumentPackInput): DraftFile {
   const content = `${HEADER('Umowa powierzenia przetwarzania danych: lista kontrolna (art. 28 RODO)', input.asOf)}
 Umowę powierzenia zawierasz z każdym podmiotem, który przetwarza dane osobowe na Twoje zlecenie: hosting, poczta e-mail, newsletter, biuro rachunkowe, CRM, helpdesk, programista z dostępem do bazy produkcyjnej. Duzi dostawcy publikują gotowe umowy (DPA); sprawdź je według tej listy.
 
-${recipients.length > 0 ? `**Odbiorcy z Twojego rejestru do sprawdzenia:**\n\n${recipients.map((r) => `- [ ] ${r}`).join('\n')}\n` : ''}
+${recipients.length > 0 ? `**Odbiorcy z Twojego rejestru.** Najpierw ustal rolę każdego z nich. Umowę powierzenia zawierasz tylko z tym, kto przetwarza dane w Twoim imieniu. Operator płatności albo kurier może być odrębnym administratorem:\n\n${recipients.map((r) => `- [ ] ${r}: ${isProcessorLike(r) ? 'sprawdź umowę powierzenia' : 'sprawdź rolę w regulaminie dostawcy'}`).join('\n')}\n` : ''}
 ## Umowa musi określać (art. 28 ust. 3 RODO)
 
 - [ ] przedmiot i czas trwania przetwarzania
@@ -478,7 +516,7 @@ ${rows.length > 0 ? rows.join('\n') : `| ${FILL('czynność')} | ${FILL('tabele'
 - **kopiach zapasowych:** ${FILL('jak długo trzymasz backupy i jak usuwasz z nich dane po wniosku o usunięcie')};
 - **logach aplikacji i serwera** (adresy IP, e-maile w logach): ${FILL('np. 30–90 dni')};
 - **środowiskach testowych:** nie kopiuj danych produkcyjnych; użyj \`stonekeep mask\`.
-${sensitive.length > 0 ? `\nTabele z danymi szczególnych kategorii wymagają przesłanki z art. 9 ust. 2 RODO i ograniczonego dostępu. Okres ustal według celu i przepisów, które Cię dotyczą: ${sensitive.map((e) => `\`${e}\``).join(', ')}.\n` : ''}`;
+${sensitive.length > 0 ? `\nTabele z danymi szczególnych kategorii: ${sensitive.map((e) => `\`${e}\``).join(', ')}. Wymagają przesłanki z art. 9 ust. 2 RODO i ograniczonego dostępu. Okres ustal według celu i przepisów, które Cię dotyczą.\n` : ''}`;
   return { path: 'okresy-przechowywania.md', title: 'Okresy przechowywania', content };
 }
 
