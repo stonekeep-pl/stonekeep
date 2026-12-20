@@ -1,5 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { StonekeepError, collectSchemaFields, loadConfig, readDataMap } from '@stonekeep/core';
+import {
+  StonekeepError,
+  collectSchemaFields,
+  loadConfig,
+  printable,
+  readDataMap,
+} from '@stonekeep/core';
 import { parse as parseYaml } from 'yaml';
 import {
   aliasNames,
@@ -11,7 +17,15 @@ import {
 import { diffLines, renderDiff } from './diff.js';
 import { buildSchemaMetadata, type SchemaMetadata } from './metadata.js';
 import { PrivacyGuardError, assertSafeToSend } from './guard.js';
-import { previewBlocked, previewSend, renderPreviewPl, type SendPreview } from './preview.js';
+import {
+  previewBlocked,
+  previewSend,
+  renderPayload,
+  renderPreviewPl,
+  renderSendQuestionEn,
+  renderSendQuestionPl,
+  type SendPreview,
+} from './preview.js';
 import { buildPrompt } from './prompt.js';
 import type { Proposal } from './proposal.js';
 import type { ProposalProvider } from './providers.js';
@@ -35,6 +49,11 @@ export interface SetupOptions {
   /** Print what would be sent and stop: nothing is sent, nothing is saved. */
   preview?: boolean;
   /**
+   * A person has already agreed that the names go to the provider (`--send`). Without it `runSetup`
+   * asks, and sends nothing when there is nobody to ask.
+   */
+  send?: boolean;
+  /**
    * Names to replace by pseudonyms before sending (see `aliasNames`), or 'suggested' for the
    * names `suggestSensitiveNames` finds. Ignored by a local provider, which sends nothing.
    */
@@ -46,9 +65,61 @@ export interface SetupResult {
   yaml: string;
   warnings: string[];
   changed: boolean;
+  /** Set when the person said no to sending the names: there is no proposal then. */
+  notSent?: true;
   /** Set when `preview` was requested and the provider would send something. */
   preview?: SendPreview;
 }
+
+const isYes = (answer: string): boolean => /^(?:tak|y)$/i.test(answer.trim());
+
+const suggestionPl = (names: readonly string[]): string =>
+  names.length === 0
+    ? ''
+    : `\nTe nazwy mogą coś ujawnić, warto rozważyć ich ukrycie: ${names.join(', ')}\n` +
+      'To podpowiedź na podstawie list słów; może pominąć ważną nazwę.\n';
+
+/** The names leave this device only after a person said so, here or with `--send`. */
+async function maySend(
+  options: SetupOptions,
+  sent: AliasedMetadata,
+  lang: 'pl' | 'en',
+  model?: string,
+): Promise<boolean> {
+  if (options.send === true) return true;
+  const { io } = options;
+  if (!io.ask)
+    throw new StonekeepError(
+      'SAFETY',
+      lang === 'en'
+        ? 'Nothing was sent: without a terminal there is nobody to ask whether the names of the schema may go to an AI service. ' +
+            'Read the text (stonekeep setup --preview), then run the command with --send, or use --offline, which sends nothing.'
+        : 'Nic nie wysłano: bez terminala nie ma kogo zapytać, czy nazwy ze schematu mogą trafić do usługi AI. ' +
+            'Przeczytaj treść (stonekeep setup --preview), a potem uruchom polecenie z --send albo użyj --offline, który niczego nie wysyła.',
+    );
+  const preview = previewSend(sent.metadata, {
+    ...(model !== undefined ? { model } : {}),
+    aliases: sent.aliases,
+  });
+  if (preview.blocked) throw new PrivacyGuardError(preview.findings);
+  io.stdout(lang === 'en' ? renderSendQuestionEn(preview) : renderSendQuestionPl(preview));
+  for (;;) {
+    const answer = await io.ask(
+      lang === 'en'
+        ? 'Send? Type "y", "n" or "show" (the exact text): '
+        : 'Wysłać? Wpisz „tak”, „nie” albo „pokaż” (dokładna treść): ',
+    );
+    if (!/^(?:poka[zż]|show)$/i.test(answer.trim())) return isYes(answer);
+    io.stdout(
+      lang === 'en'
+        ? `\n${renderPayload(preview)}\n`
+        : `\n${renderPreviewPl(preview)}${suggestionPl(suggestSensitiveNames(sent.metadata))}\n`,
+    );
+  }
+}
+
+/** More than anybody reads: a model can invent any number of names. */
+const MAX_WARNINGS = 50;
 
 /** Columns hidden from the model that it left unmasked: easy to miss in the diff. */
 function unmaskedHidden(proposal: Proposal, metadata: SchemaMetadata, sent: AliasedMetadata) {
@@ -92,12 +163,7 @@ function runPreview(options: SetupOptions, build: () => SchemaMetadata): SetupRe
     preview = previewBlocked(error.findings, model);
   }
   io.stdout(renderPreviewPl(preview));
-  if (!preview.blocked && suggested.length > 0) {
-    io.stdout(
-      `\nTe nazwy mogą coś ujawnić, warto rozważyć ich ukrycie: ${suggested.join(', ')}\n` +
-        'To podpowiedź na podstawie list słów; może pominąć ważną nazwę.\n',
-    );
-  }
+  if (!preview.blocked) io.stdout(suggestionPl(suggested));
   return { ...nothing, preview };
 }
 
@@ -109,7 +175,7 @@ function hideNames(metadata: SchemaMetadata, alias: SetupOptions['alias']): Alia
 }
 
 /**
- * `stonekeep setup`: datamap -> schema metadata (guarded) -> provider ->
+ * `stonekeep setup`: datamap -> schema metadata (guarded) -> explicit yes to sending -> provider ->
  * validated YAML -> diff -> explicit "Y" -> save. Never saves without an
  * explicit yes, and never in a non-interactive session. With `preview` it stops after showing
  * the request.
@@ -117,7 +183,9 @@ function hideNames(metadata: SchemaMetadata, alias: SetupOptions['alias']): Alia
 export async function runSetup(options: SetupOptions): Promise<SetupResult> {
   const { io } = options;
   const datamap = readDataMap(options.datamapPath);
-  const fields = collectSchemaFields(loadConfig(options.root)).fields;
+  const config = loadConfig(options.root);
+  const lang = config.language ?? 'pl';
+  const fields = collectSchemaFields(config).fields;
   if (options.preview === true) {
     return runPreview(options, () => buildSchemaMetadata({ datamap, fields }));
   }
@@ -149,6 +217,14 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
         'Other forms of a hidden word may remain. Use --preview to read the exact text first.\n',
       );
     }
+    if (!(await maySend(options, sent, lang, provider.model))) {
+      io.stdout(
+        lang === 'en'
+          ? 'Nothing was sent and nothing was saved.\n'
+          : 'Nic nie wysłano i nic nie zapisano.\n',
+      );
+      return { saved: false, yaml: '', warnings: [], changed: false, notSent: true };
+    }
     io.stderr(`Sending schema metadata only (${size}; no data values) to ${provider.name}...\n`);
     proposal = restoreProposal(await provider.propose(prompt), sent.aliases);
     unmasked = unmaskedHidden(proposal, metadata, sent);
@@ -161,11 +237,23 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
     const parsed: unknown = parseYaml(existingText);
     if (typeof parsed === 'object' && parsed !== null) existing = parsed as Record<string, unknown>;
   }
-  const rendered = renderProposal(proposal, metadata, existing);
-  for (const id of unmasked) {
-    rendered.warnings.push(`mask: hidden column "${id}" is personal data but has no strategy`);
-  }
-  for (const w of rendered.warnings) io.stderr(`warning: ${w}\n`);
+  const rendered = renderProposal(
+    proposal,
+    metadata,
+    existing,
+    local ? {} : { model: provider.model ?? provider.name },
+  );
+  // First, so that no number of invented names pushes them out of sight.
+  rendered.warnings.unshift(
+    ...unmasked.map((id) => `mask: hidden column "${id}" is personal data but has no strategy`),
+  );
+  // What makes the file invalid is never cut off.
+  const invalid = rendered.warnings.filter((w) => w.startsWith('invalid:'));
+  const others = rendered.warnings.filter((w) => !w.startsWith('invalid:'));
+  for (const w of [...others.slice(0, MAX_WARNINGS), ...invalid])
+    io.stderr(`warning: ${printable(w)}\n`);
+  if (others.length > MAX_WARNINGS)
+    io.stderr(`warning: ${others.length - MAX_WARNINGS} more warnings are not shown\n`);
 
   const diff = diffLines(existingText, rendered.yaml);
   const changed = diff.some((l) => l.op !== ' ');
@@ -187,10 +275,10 @@ export async function runSetup(options: SetupOptions): Promise<SetupResult> {
     );
     return { saved: false, yaml: rendered.yaml, warnings: rendered.warnings, changed };
   }
-  const answer = (
-    await io.ask('\nSave these changes? Type "tak" or Y to save, anything else to cancel: ')
-  ).trim();
-  if (!/^(?:tak|y)$/i.test(answer)) {
+  const answer = await io.ask(
+    '\nSave these changes? Type "tak" or Y to save, anything else to cancel: ',
+  );
+  if (!isYes(answer)) {
     io.stdout('Cancelled: nothing was saved.\n');
     return { saved: false, yaml: rendered.yaml, warnings: rendered.warnings, changed };
   }
