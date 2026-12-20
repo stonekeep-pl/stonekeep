@@ -42,6 +42,7 @@ export const MADE: Readonly<Record<string, RegExp>> = {
   'raport-sprawy/manifest.json.runId': FORMS.run,
   'raport-sprawy/manifest.json.files[].sha256': FORMS.sum,
   'raport-sprawy/zalacznik-techniczny.json.runId': FORMS.run,
+  'raport-sprawy/zalacznik-techniczny.json.deletionSha256': FORMS.sum,
   'raport-sprawy/zalacznik-techniczny.json.commit': FORMS.commit,
   'raport-sprawy/zalacznik-techniczny.json.tool.version': FORMS.version,
   'raport-sprawy/zalacznik-techniczny.json.dataMap.sha256': FORMS.sum,
@@ -78,9 +79,21 @@ const RESUME_CODE = new RegExp(
   'g',
 );
 
-/** Without Polish marks and compatibility forms: `Faliński` and `Falinski` are one name. */
+/** Letters of other alphabets that look like ours, and the ones they look like, in the same order. */
+const ALIKE =
+  '\u0430\u0432\u0501\u0435\u04bb\u043d\u0456\u0458\u043a\u04cf\u043c\u043e\u0440\u051b\u0455\u0442\u0443\u051d\u0445\u0441\u0433\u043f\u0438\u03b1\u03b2\u03b5\u03b7\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4\u03c5\u03c7\u03c9\u03b3\u0131\u0251\u0261\u0142\u0410\u0412\u0415\u041d\u0406\u0408\u041a\u041c\u041e\u0420\u0405\u0422\u0423\u0425\u0421\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u0141';
+const OURS = 'abdehhijklmopqstywxcrnuabenikvoptuxwyiaglabehijkmopstyxcabezhikmnoptyxL';
+const TWIN = new Map(ALIKE.split('').map((c, i) => [c, OURS[i] ?? c]));
+/** Signs that take no place on the screen, and two that are only an empty place. */
+const UNSEEN = /[\p{Cf}\u115f\u1160\u2800\u3164\uffa0]|(?!\s)\p{Cc}/gu;
+
+/** As a person reads it: no invisible signs, marks or compatibility forms, one alphabet. */
 const plain = (text: string): string =>
-  text.normalize('NFKD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/Ł/g, 'L');
+  text
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(UNSEEN, '')
+    .replace(/\P{ASCII}/gu, (c) => TWIN.get(c) ?? c);
 
 /** `%40` is an `@`, also inside an address and when it was encoded twice. */
 function decoded(text: string): string {
@@ -97,37 +110,96 @@ const whole = (form: string): RegExp => new RegExp(`(?<![\\p{L}\\d])${form}(?![\
 /** An identifier so short that it stands everywhere: `1` in "pozycja 1" and "plik.js:1". */
 export const tooShort = (value: string): boolean => /^\d{1,2}$/.test(value.trim());
 
+const ENDING =
+  '(?:a|e|i|o|u|y|ie|em|iem|im|ym|am|om|ow|owi|owie|ami|ach|ego|iego|emu|iemu|ej|iej|ich|ych|imi|ymi)?';
+/** Before -e the last sound of many names changes: Marta, Marcie; Monika, Monice; Olga, Oldze. */
+const CHANGED: readonly (readonly [end: string, e: string])[] = [
+  ['st', 'sci'],
+  ['ch', 'sz'],
+  ['t', 'ci'],
+  ['d', 'dzi'],
+  ['k', 'c'],
+  ['g', 'dz'],
+  ['r', 'rz'],
+];
+/** Names that are also the everyday words of a report; they count only as they are written. */
+const EVERYDAY = /^(?:now|star|mal|dobr)[aeiy]$/i;
+/**
+ * A word of a name in any case of Polish grammar: "Krzemieniecka", "pani Krzemienieckiej", "Marka" for
+ * "Marek". By the stem, so it also accepts forms that nobody uses. `word` has only plain letters.
+ */
+function declined(word: string): string {
+  if (word.length < 3 || EVERYDAY.test(word)) return word;
+  const stem = word.replace(/[aeiouy]$/i, '');
+  const loose = stem.replace(/(?<=[^aeiouy])(i?)e(?=[bcdklmnprstwz]$)/i, '$1e?');
+  const [end, e] = CHANGED.find(([from]) => stem.toLowerCase().endsWith(from)) ?? [];
+  const other = end === undefined ? '' : `|${stem.slice(0, -end.length)}${e ?? ''}e`;
+  return `(?:${loose}${ENDING}${other})`;
+}
+/** Each word of a name in every case; whatever is not a letter as it stands. */
+const anyCase = (part: string): string =>
+  part.replace(/\p{L}+|[^\p{L}]+/gu, (x) => (/^\p{L}/u.test(x) ? declined(x) : escaped(x)));
+
+/** The digits of a phone or another long number, with and without the prefix of the country. */
+function digitsOf(value: string): string[] {
+  const v = plain(value).trim();
+  if (!/^[+\d][\d\s()./-]*$/.test(v)) return [];
+  const digits = v.replace(/\D/g, '').replace(/^00(?=\d{9})/, '');
+  if (digits.length < 7) return [];
+  return digits.length === 11 && digits.startsWith('48') ? [digits, digits.slice(2)] : [digits];
+}
+
 /**
  * One value of the person as it may be written: any white space between its words, turned round, with an
- * initial ("J. Nox", "Nox J."), and each word of a name from four letters on alone. A word that also
- * stands in the name of the client or the project does not count alone: it is in every report. A short
- * number counts as a whole text, after `=` and `#`, and after a word for a person or a number.
+ * initial ("J. Nox", "Nox J."), each word of a name from four letters on alone, and names in every case of
+ * Polish grammar. A word that also stands in the name of the client or the project does not count alone:
+ * it is in every report. A short number counts as a whole text, after `=` and `#`, and after a word for a
+ * person or a number. A long number counts with anything short between its digits.
  */
 function writtenForms(value: string, names: ReadonlySet<string>): RegExp[] {
   const v = plain(value).trim();
+  const long = digitsOf(v).map(
+    (d) =>
+      new RegExp(`(?<!\\d)(?:(?:00)?48\\D{0,12})?${d.split('').join('\\D{0,12}')}(?!\\d)`, 'u'),
+  );
   if (/^\d{1,8}$/.test(v))
     return [
       new RegExp(
         `^${v}$|(?:[=#]\\s*|(?<!\\p{L})(?:klien|osob|numer|nr|id)\\p{L}*\\.?\\s*(?::\\s*)?)${v}(?![\\p{L}\\d])`,
         'iu',
       ),
+      ...long,
     ];
-  const asWritten = v.split(/\s+/).map(escaped);
+  const isName = !v.includes('@') && !/\d/.test(v);
+  const asWritten = v.split(/\s+/).map(isName ? anyCase : escaped);
   const forms = [asWritten.join('\\s+')];
-  const words = v.includes('@') || /\d/.test(v) ? [] : (v.match(/\p{L}{2,}/gu) ?? []);
+  const words = isName ? (v.match(/\p{L}{2,}/gu) ?? []) : [];
   if (words.length > 1) forms.push([...asWritten].reverse().join(',?\\s+'));
   const short = words.slice(0, 6); // each pair: a long line would make thousands of patterns
   for (const a of short)
     for (const b of short)
       if (a !== b) {
-        const initial = a.slice(0, 1);
-        forms.push(`${initial}(?:\\.\\s*|\\s+)${b}`, `${b},?\\s+${initial}(?:\\.|(?![\\p{L}\\d]))`);
+        const [initial, name] = [a.slice(0, 1), declined(b)];
+        forms.push(
+          `${initial}(?:\\.\\s*|\\s+)${name}`,
+          `${name},?\\s+${initial}(?:\\.|(?![\\p{L}\\d]))`,
+        );
       }
-  const alone = (v.includes('@') ? [] : (v.match(/\p{L}{4,}/gu) ?? [])).filter(
-    (w) => !names.has(w.toLowerCase()),
-  );
-  return [...forms, ...alone].map(whole);
+  const alone = (v.includes('@') ? [] : (v.match(/\p{L}{4,}/gu) ?? []))
+    .map((w) => (isName ? declined(w) : w))
+    .filter((w) => !inNames(w, names));
+  return [...[...forms, ...alone].map(whole), ...long];
 }
+
+/** Does a word of the client or the project fit, in any case? */
+const inNames = (form: string, names: ReadonlySet<string>): boolean => {
+  const pattern = whole(form);
+  return [...names].some((n) => pattern.test(n));
+};
+/** A word of the person that is not looked for alone, because the client or the project has it too. */
+export const sharesWord = (value: string, names: ReadonlySet<string>): boolean =>
+  !value.includes('@') &&
+  (plain(value).match(/\p{L}{4,}/gu) ?? []).some((w) => inNames(declined(w), names));
 
 /** Pieces of `text` that may be base64, decoded. Sums and signatures decode to noise. */
 const fromBase64 = (text: string): string[] =>
@@ -141,8 +213,20 @@ const isShort = (value: string): boolean => /^\d{1,8}$/.test(value.trim());
 export interface Found {
   /** The field, without the value. */
   at: string;
-  /** `form`: a field of the program holds something that the program does not write. */
-  why: 'person' | 'form';
+  /**
+   * `person`: one of the values that the caller knows. `unknown`: an e-mail address or a long number of
+   * nobody knows whom. `form`: a field of the program holds something that the program does not write.
+   */
+  why: 'person' | 'unknown' | 'form';
+}
+
+/** This value and nothing longer: neither `a.kontakt@sklep.example` nor one more digit. */
+const exactly = (value: string): RegExp =>
+  new RegExp(`(?<![\\p{L}\\d@._%+-])${escaped(value)}(?![\\p{L}\\d@]|[._-][\\p{L}\\d])`, 'gu');
+/** Values that may stand in the file, and which of them were needed. */
+export interface Allowed {
+  values: readonly string[];
+  used: Set<string>;
 }
 
 /** The words of the names of a client and a project, as `findPerson` compares them. */
@@ -166,19 +250,34 @@ export function findPerson(
   value: unknown,
   known: readonly string[],
   names: ReadonlySet<string> = new Set(),
+  allowed: Allowed = { values: [], used: new Set() },
 ): Found | undefined {
   const forms = (values: readonly string[]): RegExp[] =>
     values.flatMap((v) => writtenForms(v, names));
   const all = forms(known);
   const long = forms(known.filter((v) => !isShort(v)));
   const numbers = new Set(known.map((v) => v.trim()).filter((v) => /^\d{3,}$/.test(v)));
+  /** Seven digits and more are no coincidence, also where the program counts bytes. */
+  const longNumbers = new Set(known.flatMap(digitsOf).map((d) => d.replace(/^0+/, '')));
   const says = (text: string, patterns: readonly RegExp[]): boolean => {
     const simple = plain(text);
     return patterns.some((p) => p.test(simple));
   };
   const isKnown = (text: string): boolean => {
-    const open = decoded(text);
+    const open = decoded(text.replace(UNSEEN, ''));
     return says(open, all) || fromBase64(open).some((t) => says(t, READABLE.test(t) ? all : long));
+  };
+  const personal = (t: string): boolean => looksPersonal(t) || looksPersonal(decoded(t));
+  /** The values of the person were looked for before this, so none of hers can be let through. */
+  const suspicious = (text: string): boolean => {
+    if (!personal(text)) return false;
+    let left = text;
+    for (const v of allowed.values) {
+      const without = left.replace(exactly(v), ' ');
+      if (without !== left) allowed.used.add(v);
+      left = without;
+    }
+    return personal(left);
   };
   const check = (text: string, at: string): Found | undefined => {
     if (isKnown(text)) return { at, why: 'person' };
@@ -186,23 +285,24 @@ export function findPerson(
     if (form !== undefined) return form.test(text) ? undefined : { at, why: 'form' };
     const searched =
       at === HINTS ? text.replace(RESUME_CODE, (_, names?: string) => ` x ${names ?? ''} `) : text;
-    return looksPersonal(searched) || looksPersonal(decoded(searched))
-      ? { at, why: 'person' }
-      : undefined;
+    const seen = searched.replace(UNSEEN, '');
+    return suspicious(seen) ? { at, why: 'unknown' } : undefined;
   };
   const walk = (v: unknown, at: string): Found | undefined => {
     if (typeof v === 'string') return check(v, at);
     // A number typed without quotes is still a number of somebody. One or two digits say nothing.
     if (typeof v === 'number') {
-      const personal = numbers.has(String(v)) || looksPersonal(String(v));
-      return personal && !MEASURES.test(at) ? { at, why: 'person' } : undefined;
+      if (longNumbers.has(String(v))) return { at, why: 'person' };
+      if (MEASURES.test(at)) return undefined;
+      if (numbers.has(String(v))) return { at, why: 'person' };
+      return suspicious(String(v)) ? { at, why: 'unknown' } : undefined;
     }
     if (typeof v !== 'object' || v === null) return undefined;
     const list = Array.isArray(v);
     for (const [key, inner] of Object.entries(v)) {
       // The place in a list is not a word that somebody wrote; the name of a field is.
       const found =
-        !list && (isKnown(key) || looksPersonal(decoded(key)))
+        !list && (isKnown(key) || personal(key))
           ? { at: `${at}.(nazwa)`, why: 'person' as const }
           : walk(inner, list ? `${at}[]` : `${at}.${key}`);
       if (found !== undefined) return found;

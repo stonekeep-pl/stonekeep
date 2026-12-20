@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, relative, resolve } from 'node:path';
 import {
@@ -269,6 +270,9 @@ function create(flags: ReportFlags, io: Io): number {
           deletion: {
             report: readJson(io, flags.deletion, 'Deletion report') as AssessableReport,
             savedFile: true,
+            sha256: createHash('sha256')
+              .update(read(io, flags.deletion, 'Deletion report'))
+              .digest('hex'),
           },
         }
       : {}),

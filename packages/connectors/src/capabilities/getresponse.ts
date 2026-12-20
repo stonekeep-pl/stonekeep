@@ -1,3 +1,4 @@
+import { GETRESPONSE_PRIVACY } from './contacts.js';
 import type { PluginCapabilities } from '../capabilities.js';
 
 /**
@@ -81,7 +82,7 @@ export const getresponseCapabilities: PluginCapabilities = {
             'Każdy raport o tym przypomina: zatwierdź to raz albo poproś o szybsze usunięcie.',
           stepsPl: [
             'Zdecyduj, czy wystarczy poczekać do 60 dni. Jeśli tak, osoba odpowiedzialna zatwierdza to raz w retentionApprovals.',
-            'Jeśli nie, napisz do obsługi GetResponse (privacy@getresponse.com) z prośbą o trwałe usunięcie kontaktu.',
+            `Jeśli nie, napisz do obsługi GetResponse (${GETRESPONSE_PRIVACY}) z prośbą o trwałe usunięcie kontaktu.`,
             'Zapisz numer zgłoszenia i datę odpowiedzi.',
           ],
         },

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { looksPersonal } from '@stonekeep/core';
 import { describe, expect, it } from 'vitest';
 import { commitLabel } from '../../connectors/src/report/context.js';
-import { FORMS, MADE, findPerson, wordsOf } from '../src/person-search.js';
+import { findPerson, FORMS, MADE, sharesWord, wordsOf } from '../src/person-search.js';
 
 /** The same hex digits on every computer and every day: the test must not depend on luck. */
 const hex = (seed: string): string => createHash('sha256').update(seed).digest('hex');
@@ -169,8 +169,8 @@ describe('a person beside such a value is found', () => {
 
   it('a hash that a person typed is searched as before, and so is a bare number', () => {
     const digits = commitOf(1).replace(/[a-f]/g, '7');
-    expect(findPerson('ocena.json', { note: digits }, [])?.why).toBe('person');
-    expect(findPerson('ocena.json', { reference: 85010112345 }, [])?.why).toBe('person');
+    expect(findPerson('ocena.json', { note: digits }, [])?.why).toBe('unknown');
+    expect(findPerson('ocena.json', { reference: 85010112345 }, [])?.why).toBe('unknown');
     expect(findPerson('ocena.json', { version: 1 }, ['1'])).toBeUndefined();
   });
 });
@@ -187,7 +187,6 @@ describe('a known value in other spellings', () => {
       'https://sklep.example/konto?e=teodozja.krzemieniecka%40example.test&x=1',
     ],
     ['encoded twice', 'teodozja.krzemieniecka%2540example.test'],
-    ['an unknown e-mail, percent-encoded', 'jan.obcy%40example.test'],
     ['base64', base64('teodozja.krzemieniecka@example.test')],
     ['base64 of more than the value', `token ${base64('imie=Teodozja Krzemieniecka;x')}`],
     ['base64 for addresses', Buffer.from('??Teodozja Krzemieniecka').toString('base64url')],
@@ -251,7 +250,7 @@ describe('a known value in other spellings', () => {
   });
 
   it.each([
-    ['part of a longer word', 'Teodozjanka i Krzemienieckiego'],
+    ['part of a longer word', 'Teodozjanka i Krzemieniczanin'],
     ['a longer number', '44710 i 14471'],
     ['a short word of a name', 'ul. Jan'],
     ['the domain of her e-mail', 'example test'],
@@ -265,6 +264,107 @@ describe('a known value in other spellings', () => {
       const text = `${hex(`z ${i}`)} ${Buffer.from(hex(`y ${i}`), 'hex').toString('base64')}`;
       expect(note(text)).toEqual(findPerson('ocena.json', { note: text }, []));
     }
+  });
+
+  it('an unknown e-mail, percent-encoded, is of nobody knows whom', () => {
+    expect(note('jan.obcy%40example.test')?.why).toBe('unknown');
+  });
+
+  describe('as Polish sentences and careless or sly typing write it', () => {
+    const KNOWN = ['Teodozja Krzemieniecka', '+48 600 100 200', '833'];
+    const why = (note: unknown, known = KNOWN, names?: ReadonlySet<string>) =>
+      findPerson('raport.json', { note }, known, names)?.why;
+
+    it.each([
+      ['Krzemieniecka', 'dane pani Krzemienieckiej usunięto'],
+      ['Krzemieniecka', 'rozmowa z panią Krzemieniecką'],
+      ['Krzemieniecka', 'państwo Krzemienieccy', false],
+      ['Teodozja Krzemieniecka', 'sprawa T. Krzemienieckiej'],
+      ['Teodozja Krzemieniecka', 'prosiła Teodozję o numer'],
+      ['Jan Nowak', 'umowa z Janem Nowakiem'],
+      ['Jan Nowak', 'wniosek Nowaka, Jana'],
+      ['Adam Kowalski', 'pismo do pana Kowalskiego'],
+      ['Anna Zielińska', 'zgoda Anny Zielińskiej'],
+      ['Anna Zielińska', 'rozmawiano z Anną'],
+      ['Marek Wróbel', 'telefon do Marka Wróbla'],
+      ['Monika Kozieł', 'przekazano Monice'],
+      ['Marta Lis', 'o pani Marcie'],
+      ['Olga Pietrucha', 'Oldze Pietrusze odpisano'],
+      ['Jerzy Cichy', 'dane Jerzego Cichego'],
+    ])('%s in "%s"', (name, text, found: boolean = true) => {
+      expect(why(text, [name])).toBe(found ? 'person' : undefined);
+    });
+
+    it('other words and other people are left alone', () => {
+      for (const text of [
+        'krzemień i krzemionka',
+        'Krzemieński',
+        'Nowakowska prowadzi sprawę',
+        'marka produktu: Fala',
+        'nowe dane w nowej wersji',
+        'koniec sprawy',
+      ])
+        expect([text, why(text, ['Teodozja Krzemieniecka', 'Jan Nowak', 'Nowa'])]).toEqual([
+          text,
+          undefined,
+        ]);
+    });
+
+    it('a word that the client has too is not looked for alone, in any case', () => {
+      const names = wordsOf('Meble Kowalscy', 'Sklep Kowalskiego');
+      expect(why('dane Kowalskiej', ['Ewa Kowalska'], names)).toBeUndefined();
+      expect(why('dane Ewy Kowalskiej', ['Ewa Kowalska'], names)).toBe('person');
+      expect(sharesWord('Ewa Kowalska', names)).toBe(true);
+      expect(sharesWord('Ewa Pietruszka', names)).toBe(false);
+    });
+
+    it.each([
+      ['a zero-width space', 'pani Krzemie\u200bniecka'],
+      ['a soft hyphen', 'pani Krzemie\u00adniecka'],
+      ['a filler that is an empty letter', 'pani Krzemie\u3164niecka'],
+      ['a control character', 'pani Krzemie\u0001niecka'],
+      ['Cyrillic letters', 'pani Krz\u0435mi\u0435ni\u0435ck\u0430'],
+      ['Cyrillic capitals', 'PANI \u041aRZ\u0415MI\u0415NIECK\u0410'],
+      ['Greek letters', 'pani Krzemienieck\u03b1'],
+      ['a dotless i', 'pani Krzem\u0131eniecka'],
+    ])('%s', (_, text) => {
+      expect(why(text)).toBe('person');
+    });
+
+    it('an ordinary text in another alphabet names nobody', () => {
+      expect(
+        why('\u0434\u0430\u043d\u043d\u044b\u0435 \u0443\u0434\u0430\u043b\u0435\u043d\u044b'),
+      ).toBeUndefined();
+    });
+
+    it('a phone with words between its parts, and with the prefix or without it', () => {
+      expect(why('zadzwoń 600, potem 100 i 200')).toBe('person');
+      expect(why('tel. 600-100-200')).toBe('person');
+      expect(why('0048 600100200')).toBe('person');
+      expect(why('600 sztuk, razem 100 paczek po 201')).toBeUndefined();
+      expect(why('od 1600 do 100200')).toBeUndefined();
+    });
+
+    it('her long number is found also where the program counts, a short one is not', () => {
+      const at = (key: string, value: number, known = KNOWN) =>
+        findPerson('raport.json', { [key]: value }, known)?.why;
+      for (const key of ['count', 'durationMs', 'bytes', 'status', 'size'])
+        expect([
+          key,
+          at(key, 600100200),
+          at(key, 48600100200),
+          at(key, 1234567, ['1234567']),
+        ]).toEqual([key, 'person', 'person', 'person']);
+      // a limit that is written down: 833 bytes and customer 833 look the same
+      expect(at('size', 833)).toBeUndefined();
+      expect(at('numer', 833)).toBe('person');
+    });
+
+    it('a limit that is written down: base64 inside base64', () => {
+      const once = (t: string) => Buffer.from(t).toString('base64');
+      expect(why(once('Teodozja Krzemieniecka'))).toBe('person');
+      expect(why(once(once('Teodozja Krzemieniecka')))).toBeUndefined();
+    });
   });
 
   it('a short number is not found by chance in what noise decodes to', () => {

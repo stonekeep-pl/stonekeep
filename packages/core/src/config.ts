@@ -78,6 +78,16 @@ export const configSchema = z
       .default({}),
     /** Optional data-flow analysis (`stonekeep flows`). Not used by `scan` and `check`. */
     flows: flowsConfigSchema.optional(),
+    /**
+     * `allow`: data of the company itself that may stand in a file for the agency panel, e.g. its tax
+     * number, and why. Exactly these values, and never one of the person the file is about.
+     */
+    panel: z
+      .object({
+        allow: z.record(z.string().trim().min(5).max(200), z.string().trim().min(3).max(200)),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -101,6 +111,8 @@ export interface ResolvedConfig {
   sources: Record<string, string[]>;
   /** Section `flows`, when the project has one. */
   flows?: FlowsConfigInput;
+  /** Own data of the company that may go to the agency panel -> why. */
+  panelAllow: Record<string, string>;
 }
 
 export interface LoadConfigOptions {
@@ -136,6 +148,7 @@ export function resolveConfig(root: string, raw: unknown, configFile?: string): 
     project: cfg.project,
     sources: cfg.sources,
     ...(cfg.flows !== undefined ? { flows: cfg.flows } : {}),
+    panelAllow: cfg.panel?.allow ?? {},
   };
 }
 

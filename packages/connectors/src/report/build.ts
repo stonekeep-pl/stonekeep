@@ -82,6 +82,8 @@ export interface ReportInput {
         report: AssessableReport;
         /** The unchanged file of `stonekeep delete`: then a part that was cut out of it is noticed. */
         savedFile?: boolean | undefined;
+        /** SHA-256 of that file. */
+        sha256?: string | undefined;
       }
     | undefined;
   /** Added to the approvals already recorded in the deletion report. */
@@ -1370,6 +1372,7 @@ function toTechnical(
     project: input.project,
     caseNumber: input.caseNumber,
     runId,
+    ...(input.deletion?.sha256 !== undefined ? { deletionSha256: input.deletion.sha256 } : {}),
     tool: { name: context.tool.name, version: context.tool.version },
     commit: commitLabel({ commit: context.commit, dirty: context.dirty === true }),
     dataMap: context.dataMap,

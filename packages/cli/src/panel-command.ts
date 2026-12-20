@@ -17,12 +17,21 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
+  PROVIDER_CONTACTS,
+  assessRequest,
+  type AssessableReport,
+  type ManualConfirmation,
+  type RequestAssessment,
+  type RetentionApproval,
+} from '@stonekeep/connectors';
+import {
   CHANGE_POLICY_FILENAME,
   POLICY_FILENAME,
   StonekeepError,
   VERSION,
   dateInZone,
   errorMessage,
+  loadConfig,
   parseChangePolicy,
   parsePolicy,
   printable,
@@ -33,7 +42,7 @@ import {
 import { SIGNATURE_FILES } from '@stonekeep/core/signing';
 import { typed } from './hint.js';
 import type { Io } from './index.js';
-import { findPerson, tooShort, wordsOf } from './person-search.js';
+import { findPerson, sharesWord, tooShort, wordsOf, type Allowed } from './person-search.js';
 import { signReport } from './signing-commands.js';
 
 const HELP = `stonekeep panel: pliki dla panelu agencji i odpowiedzi z panelu
@@ -85,15 +94,21 @@ function notPersonal(
   value: unknown,
   known: readonly string[],
   names: ReadonlySet<string>,
-  what = file,
+  { what = file, allowed }: { what?: string; allowed?: Allowed } = {},
 ): void {
-  const found = findPerson(file, value, known, names);
+  const found = findPerson(file, value, known, names, allowed);
   if (found === undefined) return;
   const field = found.at.slice(file.length + 1).replaceAll('[]', '') || 'treść';
   refuse(
-    found.why === 'form'
-      ? `${what}: w polu ${field} jest coś innego, niż wpisuje tam program. Przygotuj raport jeszcze raz i nie zmieniaj go ręcznie.`
-      : `${what}: są tu dane osoby albo długi numer (${field}). Wpisz rolę lub numer sprawy zamiast tej wartości. Przyczyną może być też jedno słowo z pliku --osoba, np. samo imię.`,
+    {
+      form: `${what}: w polu ${field} jest coś innego, niż wpisuje tam program. Przygotuj raport jeszcze raz i nie zmieniaj go ręcznie.`,
+      person: `${what}: są tu dane osoby (${field}). Wpisz rolę lub numer sprawy zamiast tej wartości. Przyczyną może być też jedno słowo z pliku --osoba, np. samo imię.`,
+      // The value stays out of the message: it would end in the log of somebody's CI.
+      unknown:
+        `${what}: są tu dane osoby albo inny adres e-mail lub długi numer (${field}). Nie ma tej wartości w pliku --osoba, więc program nie wie, czyja jest. ` +
+        'Dane osoby zastąp rolą albo numerem sprawy. Jeśli to dane samej firmy, np. jej NIP lub telefon, wpisz raz w stonekeep.config.json dokładnie tę wartość z tego pola i powód: ' +
+        '"panel": { "allow": { "<wartość>": "<co to jest, np. NIP sklepu>" } }. Panel pokaże, co dopuszczono.',
+    }[found.why],
   );
 }
 
@@ -250,6 +265,11 @@ function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
   if (resources(request['resources']) !== resources(status['resources']))
     refuse('Ocena sprawy dotyczy innego wykonania niż --raport.');
   const plan = isObject(run['plan']) ? run['plan']['code'] : undefined;
+  const sum = technical['deletionSha256'];
+  if (typeof sum === 'string' && sum !== sha256(files.get('raport.json') ?? ''))
+    refuse(
+      'Plik --raport zmienił się po przygotowaniu raportu sprawy. Wróć do pliku, który zapisało stonekeep delete, albo przygotuj raport sprawy jeszcze raz.',
+    );
   return {
     files,
     says: [
@@ -260,8 +280,62 @@ function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
         ? 'Według oceny usunięcie można zamknąć.'
         : 'Według oceny usunięcia nie można jeszcze zamknąć. Panel pokaże, czego brakuje.',
       `Raport sprawy, suma manifestu SHA-256: ${sha256(manifest)}`,
+      typeof sum === 'string'
+        ? 'Raport z wykonania to ten sam plik, z którego powstał raport sprawy.'
+        : 'Raport sprawy nie zna sumy raportu z wykonania, bo zrobiła go starsza wersja. Nikt nie sprawdził, czy ten plik zmieniono później.',
     ],
   };
+}
+
+/** The same content, whatever the order of the keys. */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_, x: unknown) =>
+    isObject(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+  );
+
+/**
+ * The assessment is worked out again from the report and from what people approved and confirmed in it.
+ * A byte that changed before the signature is signed like any other, so this is the place to notice it.
+ */
+function assessedFrom(files: Files): void {
+  const run = object(files.get('raport.json') ?? '', '--raport') as unknown as AssessableReport;
+  const status = object(files.get('ocena.json') ?? '', '--ocena');
+  const listOf = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isObject) : []);
+  const judged = listOf(status['resources']);
+  const saved = isObject(run.request) ? listOf(run.request['resources']) : [];
+  const again = assessRequest(run, {
+    approvals: [...saved, ...judged].flatMap((r) =>
+      isObject(r['approval']) ? [r['approval'] as unknown as RetentionApproval] : [],
+    ),
+    confirmations: judged.flatMap((r) =>
+      isObject(r['confirmation']) ? [r['confirmation'] as unknown as ManualConfirmation] : [],
+    ),
+    savedFile: true,
+  });
+  const parts: readonly (keyof RequestAssessment)[] = [
+    'decision',
+    'canConfirm',
+    'resources',
+    'nextActions',
+    'problems',
+  ];
+  /** A step is done when the resource it settles says the same. */
+  const confirmed = (list: Json[]): string[] => [
+    ...new Set(
+      list
+        .flatMap((x) => (isObject(x['confirmation']) ? [canonical(x['confirmation'])] : []))
+        .sort(),
+    ),
+  ];
+  const steps = listOf(status['manualSteps']);
+  if (
+    parts.some((k) => canonical(again[k]) !== canonical(status[k])) ||
+    canonical(confirmed(steps)) !== canonical(confirmed(judged)) ||
+    steps.some((s) => (s['state'] === 'confirmed') !== isObject(s['confirmation']))
+  )
+    refuse(
+      'Ocena nie wynika z tego raportu z wykonania: ktoś zmienił jeden z plików albo zatwierdzenie straciło ważność. Zrób ocenę jeszcze raz: stonekeep request-status <raport.json> --json',
+    );
 }
 
 /** The signature of `report sign` over the same files, made in a folder of its own. */
@@ -300,8 +374,22 @@ function toPanel(flags: Flags, io: Io): number {
     .map((path) => files.get(path))
     .flatMap((text) => (text === undefined ? [] : [object(text, 'raport')]));
   const names = wordsOf(project, ...called.flatMap((r) => [r['client'], r['project']]));
+  const { panelAllow } = loadConfig(io.cwd);
+  // What the program writes into its own instructions needs no line in the config.
+  const reasons: Readonly<Record<string, string>> = { ...panelAllow, ...PROVIDER_CONTACTS };
+  const allowed: Allowed = { values: Object.keys(reasons), used: new Set() };
   notPersonal('--project', project, known, names);
-  for (const [path, content] of files) notPersonal(path, object(content, path), known, names);
+  for (const [path, content] of files)
+    notPersonal(path, object(content, path), known, names, { allowed });
+  const letThrough = [...allowed.used].map((v) => ({ wartosc: v, powod: reasons[v] ?? '' }));
+  // A reason is typed by a person too.
+  notPersonal(
+    'stonekeep.config.json',
+    letThrough.map((x) => x.powod),
+    known,
+    names,
+  );
+  if (typ === 'sprawa') assessedFrom(files);
   if (flags.key !== undefined) sign(files, project, flags, io);
   const bridge = {
     kind: KIND,
@@ -311,6 +399,7 @@ function toPanel(flags: Flags, io: Io): number {
     project,
     createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     tool: { name: '@stonekeep/cli', version: VERSION },
+    ...(letThrough.length > 0 ? { dopuszczone: letThrough } : {}),
     files: [...files].map(([path, t]) => ({ path, sha256: sha256(t), text: t })),
   };
   const content = `${JSON.stringify(bridge, null, 2)}\n`;
@@ -320,16 +409,22 @@ function toPanel(flags: Flags, io: Io): number {
   io.stdout(
     `Plik dla panelu: ${output}\n${says.map((s) => `${s}\n`).join('')}` +
       `SHA-256 pliku: ${sha256(content)}\n` +
+      letThrough
+        .filter((x) => Object.hasOwn(panelAllow, x.wartosc))
+        .map(
+          (x) => `Dopuszczone w stonekeep.config.json: ${printable(x.powod)}. Panel to pokaże.\n`,
+        )
+        .join('') +
       (flags.key === undefined
         ? 'Plik nie ma podpisu. Panel pokaże go albo odrzuci, ale sprawy nim nie zamknie: do tego potrzebny jest --key i odcisk klucza zapisany w projekcie.\n'
         : 'Plik jest podpisany. Odcisk klucza przekaż agencji innym kanałem niż plik.\n' +
-          'Podpis obejmuje pliki takie, jakie są teraz. Nie dowodzi, że nikt nie zmienił ich wcześniej.\n') +
+          'Podpis mówi, kto podpisał te pliki. Nie mówi, że nikt nie zmienił ich wcześniej.\n') +
       'Niczego nie wysłano: zaimportuj plik w panelu.\n',
   );
   io.stderr(
-    'Uwaga: program szuka adresów e-mail, długich numerów i wartości z pliku --osoba. Innych imion i nazwisk nie rozpozna. Przeczytaj plik, zanim go przekażesz.\n',
+    'Uwaga: program szuka adresów e-mail, długich numerów i wartości z pliku --osoba. Nazwisko znajdzie też w odmianie. Nie rozpozna innych osób, zdrobnień, przezwisk ani liczb zapisanych słowami. Przeczytaj plik, zanim go przekażesz.\n',
   );
-  if (known.some((v) => [...wordsOf(v)].some((w) => w.length > 3 && names.has(w))))
+  if (known.some((v) => sharesWord(v, names)))
     io.stderr(
       'Uwaga: jedno ze słów z pliku --osoba stoi też w nazwie klienta lub projektu, więc samego tego słowa program nie szuka. Całego imienia i nazwiska szuka nadal.\n',
     );
@@ -404,13 +499,9 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
   )
     return refuse('To nie są odpowiedzi z panelu w znanej wersji.');
   if (bridge['project'] !== project) refuse('Odpowiedzi dotyczą innego projektu.');
-  notPersonal(
-    'odpowiedzi',
-    bridge,
-    personFile(io, flags.osoba),
-    wordsOf(project),
-    'odpowiedzi z panelu',
-  );
+  notPersonal('odpowiedzi', bridge, personFile(io, flags.osoba), wordsOf(project), {
+    what: 'odpowiedzi z panelu',
+  });
   const details = read(io, join(need(flags, 'technical'), DETAILS), DETAILS);
   const reply = bridge['inReplyTo'];
   if (!isObject(reply) || reply['sha256'] !== sha256(details))

@@ -4,6 +4,13 @@
 
 ### Breaking or visible changes
 
+- **`stonekeep panel plik` finds the person in more spellings:** names in every case of Polish grammar, invisible
+  characters, look-alike letters, a phone with words between its digits, a long number in every field. The company's own
+  data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the
+  panel gets the list. The address of GetResponse in our own instruction no longer stops a file. A report that changed
+  after the case report, or an assessment that does not follow from the report, is refused.
+- **Reports for a client:** dates read "20 grudnia 2026" everywhere, verdicts and headings are never broken inside a word,
+  and a simulation says so beside each result.
 - **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one
   decision. Now the schema (SQL, Prisma, TypeORM), a named data source (`sources` in the config) and the
   owner of the map (`organization`, `project`) are part of the identity. Such a map is written as version 2,

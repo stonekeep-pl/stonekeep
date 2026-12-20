@@ -34,6 +34,7 @@ export {
 } from './http.js';
 export { PLAN_HOURS, type AccountState, type PlanAccount, type PlanRecord } from './plan.js';
 export { ConnectorRegistry } from './registry.js';
+export { PROVIDER_CONTACTS } from './capabilities/contacts.js';
 export { manualRoute, manualTaskSchema, type ManualStep, type ManualTask } from './manual-route.js';
 export { copyFromProviders, isWholeCopy, type ProviderCopyResult } from './provider-copy.js';
 export { consentLedgerStep, type PostErasureStep } from './ledger-step.js';

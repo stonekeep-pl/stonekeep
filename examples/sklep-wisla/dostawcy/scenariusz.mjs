@@ -73,7 +73,9 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda, poPrzebiegu 
       .replace('__GETRESPONSE_URL__', uslugi.getresponseUrl)
       .replace('__FAKTUROWNIA_URL__', uslugi.fakturowniaUrl)
       .replace('__PAYU_URL__', platnosci.payuUrl)
-      .replace('__P24_URL__', platnosci.p24Url),
+      .replace('__P24_URL__', platnosci.p24Url)
+      // An approval from after the run counts for nothing, so the invented ones are of the day of the run.
+      .replaceAll('approvedOn: 2026-12-01', `approvedOn: ${dateInZone(new Date().toISOString())}`),
   );
 
   const env = {

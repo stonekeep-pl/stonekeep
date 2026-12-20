@@ -6,8 +6,19 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parsePublicKey, verifySignedFolder } from '@stonekeep/core/signing';
+import {
+  COVERAGE_CAUSES,
+  NEXT_ACTIONS,
+  createDefaultRegistry,
+  describeNextActionPl,
+} from '@stonekeep/connectors';
 import { main, type Io } from '../src/index.js';
 
+interface Assessment {
+  decision: string;
+  resources: { state: string; count: number | null }[];
+  manualSteps: { state: string; confirmation?: { evidence: string } }[];
+}
 interface Bridge {
   project: string;
   files: { path: string; sha256: string; text: string }[];
@@ -124,6 +135,136 @@ describe('panel plik', () => {
     const phone = `${hint}, tel. 000 000 191`;
     change('sprawa/raport.json', (r: { hints: string[] }) => (r.hints = [phone]));
     expect((await run(...CASE)).err).toContain('raport.json: są tu dane osoby');
+  });
+
+  it('every text that the program puts into its instructions passes, the addresses of providers too', async () => {
+    const texts = (v: unknown): string[] =>
+      typeof v === 'string'
+        ? [v]
+        : typeof v === 'object' && v !== null
+          ? Object.values(v).flatMap(texts)
+          : [];
+    const all = [
+      // Addresses of documents are no part of an instruction.
+      ...texts(createDefaultRegistry().listCapabilities()).filter((t) => !/^https?:/.test(t)),
+      ...NEXT_ACTIONS.flatMap((code) =>
+        COVERAGE_CAUSES.map((cause) => describeNextActionPl({ code, cause })),
+      ),
+    ];
+    expect(all.length).toBeGreaterThan(300);
+    expect(all.join(' ')).toContain('privacy@getresponse.com');
+    change(
+      'sprawa/ocena.json',
+      (o: { manualSteps: { instructionPl: string[] }[] }) =>
+        (first(o.manualSteps).instructionPl = [...new Set(all)]),
+    );
+    const r = await run(...CASE);
+    expect([r.code, r.err.includes('error')]).toEqual([0, false]);
+    // The panel learns of it from the file and needs no list of its own.
+    expect((JSON.parse(read('do-panelu.json')) as { dopuszczone: unknown }).dopuszczone).toEqual([
+      {
+        wartosc: 'privacy@getresponse.com',
+        powod: 'adres obsługi GetResponse z instrukcji programu',
+      },
+    ]);
+  });
+
+  describe("the company's own data, let through once in the config", () => {
+    const own = { 'kontakt@sklep-wisla.example': 'adres sklepu', '526-000-12-46': 'NIP sklepu' };
+    const say = (text: string) =>
+      change(
+        'sprawa/ocena.json',
+        (o: { manualSteps: { instructionPl: string[] }[] }) =>
+          (first(o.manualSteps).instructionPl = [text]),
+      );
+    const allow = (list: Record<string, string>) =>
+      put('stonekeep.config.json', JSON.stringify({ panel: { allow: list } }));
+
+    it('without the line it is refused: the field, and how to allow it, but not the value', async () => {
+      say('Napisz na kontakt@sklep-wisla.example, NIP 526-000-12-46');
+      const r = await run(...CASE);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain('ocena.json: są tu dane osoby albo inny adres');
+      expect(r.err).toContain('manualSteps.instructionPl');
+      expect(r.err).toContain('"panel": { "allow": {');
+      expect(r.err).not.toMatch(/kontakt@|526/);
+    });
+
+    it('with the line it passes, and the panel and the person are told', async () => {
+      say('Napisz na kontakt@sklep-wisla.example, NIP 526-000-12-46.');
+      allow({ ...own, '000-000-00-00': 'nigdzie nie stoi' });
+      const r = await run(...CASE);
+      expect(r.err).not.toContain('error');
+      expect(r.out).toContain('Dopuszczone w stonekeep.config.json: NIP sklepu');
+      expect((JSON.parse(read('do-panelu.json')) as { dopuszczone: unknown }).dopuszczone).toEqual(
+        Object.entries(own).map(([wartosc, powod]) => ({ wartosc, powod })),
+      );
+    });
+
+    it.each([
+      ['a longer address around it', 'jan.kontakt@sklep-wisla.example'],
+      ['another domain behind it', 'kontakt@sklep-wisla.example.org'],
+      ['one more digit', '526-000-12-461'],
+      ['somebody else beside it', 'kontakt@sklep-wisla.example, jan.obcy@example.test'],
+    ])('exactly this value: %s is refused', async (_, text) => {
+      allow(own);
+      say(text);
+      expect((await run(...CASE)).code).toBe(2);
+    });
+
+    it('the data of the person are refused always, also when the config names them', async () => {
+      allow({ 'teodozja.krzemieniecka@example.test': 'pomyłka' });
+      say('teodozja.krzemieniecka@example.test');
+      const r = await run(...CASE);
+      expect([r.code, r.err.includes('są tu dane osoby (')]).toEqual([2, true]);
+      allow({ 'kontakt@sklep-wisla.example': 'zgłosiła pani Krzemieniecka' });
+      say('kontakt@sklep-wisla.example');
+      expect((await run(...CASE)).err).toContain('stonekeep.config.json: są tu dane osoby');
+    });
+  });
+
+  it('a report that changed after the case report was made is not signed', async () => {
+    expect((await run(...CASE)).out).toContain('nie zna sumy raportu z wykonania');
+    rmSync(at('do-panelu.json'));
+    const sum = (text: string) => {
+      change(
+        'sprawa/raport-sprawy/zalacznik-techniczny.json',
+        (a: { deletionSha256: string }) => (a.deletionSha256 = sha(text)),
+      );
+      const appendix = read('sprawa/raport-sprawy/zalacznik-techniczny.json');
+      change(
+        'sprawa/raport-sprawy/manifest.json',
+        (m: { files: { path: string; sha256: string }[] }) =>
+          m.files
+            .filter((f) => f.path === 'zalacznik-techniczny.json')
+            .forEach((f) => (f.sha256 = sha(appendix))),
+      );
+    };
+    sum(read('sprawa/raport.json'));
+    expect((await run(...CASE)).out).toContain('to ten sam plik');
+    rmSync(at('do-panelu.json'));
+    put('sprawa/raport.json', `${read('sprawa/raport.json')} `);
+    const r = await run(...CASE);
+    expect([r.code, r.err.includes('zmienił się po przygotowaniu')]).toEqual([2, true]);
+  });
+
+  it.each<[string, (o: Assessment) => unknown]>([
+    ['the verdict', (o) => (o.decision = o.decision === 'open' ? 'closable' : 'open')],
+    ['a state', (o) => (first(o.resources).state = 'executed')],
+    ['a count', (o) => (first(o.resources).count = 77)],
+    [
+      'a confirmation that only the step has',
+      (o) => {
+        const step = o.manualSteps.find((s) => s.confirmation !== undefined);
+        if (step?.confirmation)
+          step.confirmation = { ...step.confirmation, evidence: 'inna sprawa' };
+      },
+    ],
+    ['a step that calls itself open', (o) => (first(o.manualSteps).state = 'assigned')],
+  ])('an assessment that does not follow from the report is refused: %s', async (_, edit) => {
+    change('sprawa/ocena.json', edit);
+    const r = await run(...CASE);
+    expect([r.code, r.err.includes('Ocena nie wynika z tego raportu')]).toEqual([2, true]);
   });
 
   it('refuses a key that stands twice: the first value would hide from everybody', async () => {

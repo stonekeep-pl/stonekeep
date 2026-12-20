@@ -168,6 +168,8 @@ export interface TechnicalAppendix {
   caseNumber: string;
   /** `id` of the deletion report. */
   runId: string | null;
+  /** SHA-256 of the file with the deletion report, so that a later change of it is noticed. */
+  deletionSha256?: string;
   tool: { name: string; version: string };
   commit: string | null;
   dataMap: { version: number; sha256: string } | null;
