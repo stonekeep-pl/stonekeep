@@ -110,7 +110,7 @@ Jedno polecenie, około dwóch minut: Sklep Wisła (GitHub Actions) i Księgarni
 6. Na końcu program szuka w plikach każdego klienta słów, które należą do drugiego.
 
 Najpierw sprawdza wersje Node i gita, bash, zbudowane pakiety, port i wolne miejsce, i wymienia wszystko, czego brakuje.
-`--reset` usuwa tylko folder ze znakiem, który program sam w nim zapisał, i odmawia, gdy ktoś dołożył tam swój plik.
+`--reset` usuwa tylko pliki, które utworzył przebieg. Twoje pliki zostają, także w podfolderach: program je wymienia.
 
 **Maszyny GitHuba i GitLaba nie biorą udziału.** Skrypty z plików CI działają w bashu tego komputera, a `npx` uruchamia
 zbudowane tu CLI. Decyzje IOD podaje sam przykład.

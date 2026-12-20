@@ -33,7 +33,7 @@ import {
 import { SIGNATURE_FILES } from '@stonekeep/core/signing';
 import { typed } from './hint.js';
 import type { Io } from './index.js';
-import { findPerson, tooShort } from './person-search.js';
+import { findPerson, tooShort, wordsOf } from './person-search.js';
 import { signReport } from './signing-commands.js';
 
 const HELP = `stonekeep panel: pliki dla panelu agencji i odpowiedzi z panelu
@@ -80,8 +80,14 @@ function refuse(message: string): never {
 }
 
 /** `file` is the name in the list of fields that the program fills; `what` is for the person. */
-function notPersonal(file: string, value: unknown, known: readonly string[], what = file): void {
-  const found = findPerson(file, value, known);
+function notPersonal(
+  file: string,
+  value: unknown,
+  known: readonly string[],
+  names: ReadonlySet<string>,
+  what = file,
+): void {
+  const found = findPerson(file, value, known, names);
   if (found === undefined) return;
   const field = found.at.slice(file.length + 1).replaceAll('[]', '') || 'treść';
   refuse(
@@ -289,8 +295,13 @@ function toPanel(flags: Flags, io: Io): number {
   // Only a case is about one person, and only the caller knows who that is.
   const known = personFile(io, typ === 'sprawa' ? need(flags, 'osoba') : flags.osoba);
   const { files, says } = collect(flags, io);
-  notPersonal('--project', project, known);
-  for (const [path, content] of files) notPersonal(path, object(content, path), known);
+  // What the reports call the client and the project stands in all of them.
+  const called = ['raport-sprawy/raport-dla-klienta.json', 'raport-wydania.json']
+    .map((path) => files.get(path))
+    .flatMap((text) => (text === undefined ? [] : [object(text, 'raport')]));
+  const names = wordsOf(project, ...called.flatMap((r) => [r['client'], r['project']]));
+  notPersonal('--project', project, known, names);
+  for (const [path, content] of files) notPersonal(path, object(content, path), known, names);
   if (flags.key !== undefined) sign(files, project, flags, io);
   const bridge = {
     kind: KIND,
@@ -318,6 +329,10 @@ function toPanel(flags: Flags, io: Io): number {
   io.stderr(
     'Uwaga: program szuka adresów e-mail, długich numerów i wartości z pliku --osoba. Innych imion i nazwisk nie rozpozna. Przeczytaj plik, zanim go przekażesz.\n',
   );
+  if (known.some((v) => [...wordsOf(v)].some((w) => w.length > 3 && names.has(w))))
+    io.stderr(
+      'Uwaga: jedno ze słów z pliku --osoba stoi też w nazwie klienta lub projektu, więc samego tego słowa program nie szuka. Całego imienia i nazwiska szuka nadal.\n',
+    );
   if (known.some(tooShort))
     io.stderr(
       'Uwaga: identyfikator z jednej lub dwóch cyfr stoi w wielu miejscach jako zwykła liczba. Program znajdzie go tylko po słowie (np. „klient 1”) albo po „=” i „#”. Sprawdź to sam.\n',
@@ -360,7 +375,7 @@ function bannedRecipient(
         fieldId: entry.fieldId,
         category: entry.category,
         sink: 'external',
-        ai: rules.aiRecipients.some((r) => same(r, recipient)),
+        ...(rules.aiRecipients.some((r) => same(r, recipient)) ? { ai: true as const } : {}),
         recipient,
         certain: true,
       },
@@ -389,7 +404,13 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
   )
     return refuse('To nie są odpowiedzi z panelu w znanej wersji.');
   if (bridge['project'] !== project) refuse('Odpowiedzi dotyczą innego projektu.');
-  notPersonal('odpowiedzi', bridge, personFile(io, flags.osoba), 'odpowiedzi z panelu');
+  notPersonal(
+    'odpowiedzi',
+    bridge,
+    personFile(io, flags.osoba),
+    wordsOf(project),
+    'odpowiedzi z panelu',
+  );
   const details = read(io, join(need(flags, 'technical'), DETAILS), DETAILS);
   const reply = bridge['inReplyTo'];
   if (!isObject(reply) || reply['sha256'] !== sha256(details))
@@ -455,9 +476,14 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
   if (flags.apply && names.length > 0) writeFileSync(policyPath, after);
 
   const made = bridge['createdAt'];
+  const about = bridge['podpisPlikuWydania'];
+  const signed =
+    typeof about === 'string'
+      ? `Podpis pliku o wydaniu, według panelu: ${printable(about).slice(0, 120)}\n`
+      : '';
   const day = typeof made === 'string' ? `, plik z ${printable(made).slice(0, 40)}` : '';
   io.stdout(
-    `Odpowiedzi IOD według pliku z panelu${day}:\n${lines.map((l) => `${printable(l)}\n`).join('')}` +
+    `Odpowiedzi IOD według pliku z panelu${day}:\n${signed}${lines.map((l) => `${printable(l)}\n`).join('')}` +
       (names.length === 0
         ? 'Nie ma odpowiedzi do zapisania.\n'
         : flags.apply

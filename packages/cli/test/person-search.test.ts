@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { looksPersonal } from '@stonekeep/core';
 import { describe, expect, it } from 'vitest';
 import { commitLabel } from '../../connectors/src/report/context.js';
-import { FORMS, MADE, findPerson } from '../src/person-search.js';
+import { FORMS, MADE, findPerson, wordsOf } from '../src/person-search.js';
 
 /** The same hex digits on every computer and every day: the test must not depend on luck. */
 const hex = (seed: string): string => createHash('sha256').update(seed).digest('hex');
@@ -201,6 +201,47 @@ describe('a known value in other spellings', () => {
     ['the same as text', '4471'],
   ])('%s', (_, text) => {
     expect(note(text)?.why).toBe('person');
+  });
+
+  it.each([
+    ['turned round', 'Nox Jan'],
+    ['turned round with a comma', 'Nox, Jan'],
+    ['an initial first', 'sprawa p. J. Nox'],
+    ['an initial without a space', 'J.Nox'],
+    ['an initial last', 'Nox J.'],
+    ['an initial last, without a dot', 'Nox J'],
+    ['the other word as the initial', 'Jan N.'],
+  ])('a short name, %s', (_, text) => {
+    expect(findPerson('ocena.json', { note: text }, ['Jan Nox'])?.why).toBe('person');
+  });
+
+  it.each(['J. Noxowski', 'Janek Nox2', 'T.K.', 'Nox', 'Jan', 'equinox jan'])(
+    'a short name is not "%s"',
+    (text) => {
+      expect(findPerson('ocena.json', { note: text }, ['Jan Nox'])).toBeUndefined();
+    },
+  );
+
+  it('a long line in the list of her data does not make thousands of patterns', () => {
+    const line = Array.from(
+      { length: 400 },
+      (_, i) => `ab${String.fromCharCode(97 + (i % 26))}`,
+    ).join(' ');
+    const texts = Array.from({ length: 2000 }, (_, i) => `zwykły tekst numer ${i}`);
+    const start = performance.now();
+    expect(findPerson('ocena.json', { texts }, [line])).toBeUndefined();
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 30_000);
+
+  it('a word of the name of the client does not count alone, the whole name does', () => {
+    const names = wordsOf('sklep-maja', 'Sklep Maja', 'Sklep Wisła');
+    const find = (person: string, text: string) =>
+      findPerson('raport.json', { note: text }, [person], names)?.why;
+    expect(find('Maja Nowak', 'Sklep Maja, sklep-maja')).toBeUndefined();
+    expect(find('Katarzyna Wisła', 'Sklep Wisła')).toBeUndefined();
+    for (const text of ['Maja Nowak', 'Nowak', 'M. Nowak', 'Nowak Maja', 'Maja N.'])
+      expect(find('Maja Nowak', text), text).toBe('person');
+    expect(find('Katarzyna Wisła', 'Katarzyna')).toBe('person');
   });
 
   it('a name without Polish marks is the same name, both ways', () => {

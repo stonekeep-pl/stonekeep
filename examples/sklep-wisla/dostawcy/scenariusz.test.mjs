@@ -1,5 +1,5 @@
 // The scenario from the built CLI, and each documented failure of the stand-ins with the built connectors.
-// Run: node --test examples/sklep-wisla/dostawcy/   (needs pnpm install && pnpm build first)
+// Run: node --test examples/sklep-wisla/dostawcy/scenariusz.test.mjs   (needs pnpm install && pnpm build first)
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';

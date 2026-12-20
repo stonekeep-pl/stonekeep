@@ -1,4 +1,4 @@
-// The check of the computer and the reset. Run: node --test examples/sklep-wisla/przebieg/
+// The check of the computer and the reset. Run: node --test examples/sklep-wisla/przebieg/srodowisko.test.mjs
 import assert from 'node:assert/strict';
 import {
   cpSync,
@@ -14,7 +14,16 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { MARK, findBash, makeFolder, nodeFits, reset, whatIsMissing } from './srodowisko.mjs';
+import {
+  MARK,
+  findBash,
+  makeFolder,
+  nodeFits,
+  opisResetu,
+  reset,
+  spisz,
+  whatIsMissing,
+} from './srodowisko.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'scenariusz-srodowisko-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -65,9 +74,13 @@ describe('what is missing', () => {
 
 describe('reset', () => {
   const made = () => {
-    const out = makeFolder(fresh(), ['wisla']);
+    const out = makeFolder(fresh());
     mkdirSync(join(out, 'wisla'));
     writeFileSync(join(out, 'wisla', 'raport.json'), '{}');
+    mkdirSync(join(out, 'projekt/.git/objects'), { recursive: true });
+    writeFileSync(join(out, 'projekt/.git/objects/ab'), 'x', { mode: 0o444 });
+    writeFileSync(join(out, 'projekt/.git/HEAD'), 'main');
+    spisz(out);
     return out;
   };
   const kept = (out) => assert.equal(existsSync(join(out, 'wisla', 'raport.json')), true);
@@ -76,16 +89,16 @@ describe('reset', () => {
     const out = made();
     reset(out);
     assert.equal(existsSync(out), false);
-    makeFolder(out, []);
+    makeFolder(out);
   });
 
   it('a folder that holds something is never taken over', () => {
     const out = made();
-    assert.throws(() => makeFolder(out, []), /nie jest pusty/);
+    assert.throws(() => makeFolder(out), /nie jest pusty/);
     const theirs = fresh();
     mkdirSync(theirs);
     writeFileSync(join(theirs, 'umowa.txt'), 'x');
-    assert.throws(() => makeFolder(theirs, []), /nie jest pusty/);
+    assert.throws(() => makeFolder(theirs), /nie jest pusty/);
   });
 
   for (const [name, prepare, why] of [
@@ -96,9 +109,14 @@ describe('reset', () => {
       /nie ma w nim znaku/,
     ],
     [
-      'somebody put a file into it',
-      (out) => writeFileSync(join(out, 'moje.txt'), 'x'),
-      /cudze pliki: moje\.txt/,
+      'the run was cut before it wrote its list',
+      (out) => {
+        rmSync(out, { recursive: true });
+        makeFolder(out);
+        mkdirSync(join(out, 'wisla'));
+        writeFileSync(join(out, 'wisla', 'raport.json'), '{}');
+      },
+      /nie ma spisu plików/,
     ],
   ])
     it(`refuses when ${name}`, () => {
@@ -107,6 +125,48 @@ describe('reset', () => {
       assert.throws(() => reset(out), why);
       kept(out);
     });
+
+  it('leaves every file and folder of a person, names them, and leaves the folder', () => {
+    const out = made();
+    writeFileSync(join(out, 'umowa.txt'), 'x');
+    writeFileSync(join(out, 'wisla', 'notatki.txt'), 'x');
+    mkdirSync(join(out, 'wisla', 'zdjecia'));
+    const r = reset(out);
+    assert.deepEqual(r.rest, ['umowa.txt', 'wisla/notatki.txt', 'wisla/zdjecia/']);
+    for (const f of ['umowa.txt', 'wisla/notatki.txt', 'wisla/zdjecia'])
+      assert.equal(existsSync(join(out, f)), true, f);
+    for (const f of ['wisla/raport.json', 'projekt', MARK])
+      assert.equal(existsSync(join(out, f)), false, f);
+    assert.match(opisResetu(r), /zostaje[\s\S]*umowa\.txt/);
+    // The mark is gone: nobody can call the folder ours again.
+    assert.throws(() => reset(out), /nie ma w nim znaku/);
+  });
+
+  it('a file of the run that a person changed is theirs now; what git rewrites is not', () => {
+    const out = made();
+    writeFileSync(join(out, 'wisla', 'raport.json'), '{"moje": true}');
+    writeFileSync(join(out, 'projekt/.git/HEAD'), 'inna gałąź');
+    assert.deepEqual(reset(out).rest, ['wisla/raport.json']);
+  });
+
+  it('does not follow a link inside: what it leads to stays', () => {
+    const out = made();
+    const theirs = fresh();
+    mkdirSync(theirs);
+    writeFileSync(join(theirs, 'zdjecie.jpg'), 'x');
+    symlinkSync(theirs, join(out, 'wisla', 'skrot'), 'junction');
+    assert.deepEqual(reset(out).rest, ['wisla/skrot']);
+    assert.equal(existsSync(join(theirs, 'zdjecie.jpg')), true);
+  });
+
+  it('a later list adds only what the program made, not what a person put in', () => {
+    const out = made();
+    writeFileSync(join(out, 'umowa.txt'), 'x');
+    mkdirSync(join(out, 'panel'));
+    writeFileSync(join(out, 'panel', 'agency.db'), 'x');
+    spisz(out, ['panel']);
+    assert.deepEqual(reset(out).rest, ['umowa.txt']);
+  });
 
   it('refuses a copy and a moved folder: the path and the name alone prove nothing', () => {
     const out = made();

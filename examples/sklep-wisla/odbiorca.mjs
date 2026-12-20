@@ -11,13 +11,16 @@
  * skrypt kończy się błędem i strona nie powstaje. Wszystkie dane są zmyślone, niczego nie wysyłamy.
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,12 +28,39 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { strona } from './odbiorca/strona.mjs';
-import { makeFolder, reset, whatIsMissing } from './przebieg/srodowisko.mjs';
+import { makeFolder, opisResetu, reset, spisz, whatIsMissing } from './przebieg/srodowisko.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, '../../packages/cli/bin/stonekeep.js');
 export const ZAPIS = join(HERE, 'odbiorca/zapis');
 const PLIKI = ['pokaz.html', 'raport-ryzyko', 'raport-poprawka'];
+
+/**
+ * Zdania na stronie opisują tylko ten przykład. Gdy ktoś zmieni jego pliki, np. wyśle telefon przez funkcję
+ * z innego pliku, program może tego nie zobaczyć, a strona powiedziałaby nieprawdę. Wtedy strona nie powstaje.
+ */
+const SUMA_PRZYKLADU = '7c4f3e1582e090c4ed959df929b19b9e2c7407ca9780814437caa1df4a035d4d';
+const ZRODLA = [
+  'projekt/migracje',
+  'projekt/retencja/reguly.yaml',
+  'wydania/a',
+  'wydania/nazwy.yaml',
+  'odbiorca/ryzyko',
+  'odbiorca/poprawka',
+];
+export function sumaPrzykladu(katalog = HERE) {
+  const pliki = ZRODLA.flatMap((z) => {
+    const f = join(katalog, z);
+    if (statSync(f).isFile()) return [z];
+    return readdirSync(f, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => relative(katalog, join(e.parentPath, e.name)).replaceAll('\\', '/'));
+  }).sort();
+  const h = createHash('sha256');
+  for (const p of pliki)
+    h.update(`${p}\n${readFileSync(join(katalog, p), 'utf8').replaceAll('\r\n', '\n')}\n`);
+  return h.digest('hex');
+}
 
 const dzis = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format();
 function sprawdz(warunek, co) {
@@ -39,6 +69,10 @@ function sprawdz(warunek, co) {
 
 /** Składa trzy stany w `out`. `dzien` (RRRR-MM-DD) trafia do raportów i na stronę. */
 export function zbuduj(out, { dzien = dzis(), zapis = false } = {}) {
+  if (sumaPrzykladu() !== SUMA_PRZYKLADU)
+    throw new Error(
+      `pliki przykładu są inne niż przygotowane, a zdania na stronie opisują tylko tamte. Przywróć pliki albo popraw zdania i wpisz nową sumę: ${sumaPrzykladu()}`,
+    );
   const projekt = join(out, 'projekt');
   mkdirSync(projekt, { recursive: true });
   const env = {
@@ -86,7 +120,11 @@ export function zbuduj(out, { dzien = dzis(), zapis = false } = {}) {
     cpSync(join(HERE, z), join(projekt, na), { recursive: true });
   run(process.execPath, [CLI, 'scan'], [0]);
   zapisz('przed');
-  const bylo = { id: 'bylo', polecenie: 'stonekeep check', ...stonekeep(0, 'check') };
+  const bylo = {
+    id: 'bylo',
+    polecenie: 'stonekeep check --lang pl',
+    ...stonekeep(0, 'check', '--lang', 'pl'),
+  };
   bylo.dokad = dokad();
   sprawdz(bylo.dokad.join() === 'Kurier Bałtyk', 'telefon trafia tylko do kuriera');
 
@@ -161,7 +199,7 @@ async function main() {
   });
   const out = resolve(values.out);
   const say = (line) => process.stdout.write(`${line}\n`);
-  if (values.reset) return say(`Usunięto: ${reset(out)}`);
+  if (values.reset) return say(opisResetu(reset(out)));
   const brak = await whatIsMissing({
     out,
     builds: [
@@ -177,8 +215,13 @@ async function main() {
     zapiszKopie();
     return say(`Odświeżono ${relative(process.cwd(), ZAPIS)}.`);
   }
-  makeFolder(out, ['projekt', ...PLIKI]);
-  const r = zbuduj(out);
+  makeFolder(out);
+  let r;
+  try {
+    r = zbuduj(out);
+  } finally {
+    spisz(out);
+  }
   for (const s of Object.values(r)) say(`${s.id}: ${s.polecenie} (kod ${s.kod})`);
   say(`\nOtwórz: ${join(out, 'pokaz.html')}\nPo pokazie: to samo polecenie z --reset.`);
 }

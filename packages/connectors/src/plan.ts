@@ -138,6 +138,24 @@ export function comparePlan(expected: unknown, now: PlanRecord, at: Date): strin
   );
 }
 
+/**
+ * The plan of a run that was checked against the one a person saw and agreed to: the same plan, so it
+ * keeps the code and the time of that one. Whoever approved the code has to find it in the report, also
+ * when the run starts hours later.
+ */
+export function asAgreed(expected: unknown, now: PlanRecord): PlanRecord {
+  const seen = typeof expected === 'string' ? expected : (expected as { code?: unknown }).code;
+  const code = CODE.exec(typeof seen === 'string' ? seen.trim() : '');
+  if (code === null) return now;
+  const issued = parseInt(code[1] ?? '', 36) * 60_000;
+  return {
+    ...now,
+    code: code[0],
+    issuedAt: new Date(issued).toISOString(),
+    expiresAt: new Date(issued + PLAN_HOURS * 3_600_000).toISOString(),
+  };
+}
+
 /** Only with the whole plan: the code holds no numbers. */
 function rowDifference(before: unknown, now: Readonly<Record<string, number>>): string {
   if (typeof before !== 'object' || before === null) return '';

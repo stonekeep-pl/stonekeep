@@ -36,6 +36,7 @@ h3{margin:14px 0 6px;font-size:13px;font-weight:600;color:var(--cichy)}
 small{font-size:13px;color:var(--cichy)}
 pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.42}
 .kod span{display:block}.plus{border-left:4px solid currentColor;padding-left:8px}.minus{opacity:.72;border-left:4px dotted currentColor;padding-left:8px}
+.powod{display:inline-block;font-size:15px;line-height:1.4;border-left:8px solid #ff7a55;padding:4px 0 4px 12px;margin:4px 0;background:#2c2620}
 .baza{margin:8px 0 0;font-weight:600}
 .wynik{border-top:1px solid currentColor;padding-top:8px}
 .kodw{display:inline-block;margin-left:8px;padding:1px 10px;font-size:15px;font-weight:700;color:#fff;background:var(--ok)}
@@ -59,8 +60,8 @@ footer p{margin:0}
 <div class="drogi"><p class="pole"><code>users.telefon</code></p><ul><li class="znany"><span class="linia" aria-hidden="true"></span><b>Kurier Bałtyk</b><small>dostarcza paczki</small></li></ul></div>
 
 <h3>Co odpowiada program <span class="kodw">kod 0</span></h3>
-<pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep check
-OK    Stonekeep check: 8 personal data fields detected, all mapped (3 files scanned)</pre>
+<pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep check --lang pl
+OK    Stonekeep check: pola z danymi osobowymi: 8, wszystkie są w mapie danych (przeczytane pliki: 3)</pre>
 <h3>Co widzi klient</h3><div class="raport"><p class="cicho">Przed zmianą nie ma czego raportować. To punkt odniesienia.</p></div>
 </section>
 <section id="ryzyko" aria-labelledby="h-ryzyko">
@@ -71,7 +72,7 @@ OK    Stonekeep check: 8 personal data fields detected, all mapped (3 files scan
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep pr --base przed
 Dane osobowe w tej zmianie (względem przed)
 Zmiana zatrzymana (zablokowane: 1).
-  [zablokuj] Dane mogą trafić do usługi AI: „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala” (zakaz „kontakt-nie-do-ai”). Decyzja: zablokuj. Czy to pole jest tam potrzebne? Jeśli nie, usuń je z zapytania.  src/pomoc.ts:6
+<strong class="powod">  [zablokuj] Dane mogą trafić do usługi AI: „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala” (zakaz „kontakt-nie-do-ai”). Decyzja: zablokuj. Czy to pole jest tam potrzebne? Jeśli nie, usuń je z zapytania.  src/pomoc.ts:6</strong>
 Nie sprawdzono (1):
   Kod: przeczytane pliki TypeScript: 5, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.
 Zasady: wersja „2026-12-01”.
@@ -79,8 +80,8 @@ Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie 
 <h3>Co widzi klient</h3><div class="raport"><p class="stan">Wersja zatrzymana</p><p><b>Dane mogą trafić do usługi AI:</b> telefon (klienci) → Asystent Fala.</p><p>Czy usługa AI ma dostawać te dane? Jeśli tak, na jakiej umowie?</p><p><a href="raport-ryzyko/raport-wydania.html">Cały raport dla klienta</a></p></div>
 </section>
 <section id="poprawka" aria-labelledby="h-poprawka">
-<h2 id="h-poprawka">Poprawione</h2><p class="zdanie">Asystent dostaje status zamówienia, ale już nie telefon.</p>
-<div class="drogi"><p class="pole"><code>users.telefon</code></p><ul><li class="znany"><span class="linia" aria-hidden="true"></span><b>Kurier Bałtyk</b><small>dostarcza paczki</small></li><li class="bylo"><span class="linia" aria-hidden="true"></span><b>Asystent Fala</b><small>już nie</small></li></ul></div>
+<h2 id="h-poprawka">Poprawione</h2><p class="zdanie">W kodzie nie widać już, żeby telefon trafiał do asystenta.</p>
+<div class="drogi"><p class="pole"><code>users.telefon</code></p><ul><li class="znany"><span class="linia" aria-hidden="true"></span><b>Kurier Bałtyk</b><small>dostarcza paczki</small></li><li class="bylo"><span class="linia" aria-hidden="true"></span><b>Asystent Fala</b><small>nie widać już</small></li></ul></div>
 <h3>Co zmienił programista</h3><pre class="kod" tabindex="0" aria-label="Zmiana w kodzie"><span class="minus">-import type { Klient, Zamowienie } from &#39;./modele&#39;;</span><span class="plus">+import type { Zamowienie } from &#39;./modele&#39;;</span><span class="minus">-export async function zapytajAsystenta(klient: Klient, zamowienie: Zamowienie): Promise&lt;void&gt; {</span><span class="minus">-  await axios.post(ASYSTENT_URL, { status: zamowienie.status, telefon: klient.telefon });</span><span class="plus">+export async function zapytajAsystenta(zamowienie: Zamowienie): Promise&lt;void&gt; {</span><span class="plus">+  await axios.post(ASYSTENT_URL, { status: zamowienie.status });</span></pre><p class="baza">Baza i mapa danych: bez zmian.</p>
 <h3>Co odpowiada program <span class="kodw">kod 0</span></h3>
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep pr --base przed
@@ -90,11 +91,11 @@ Nie sprawdzono (1):
   Kod: przeczytane pliki TypeScript: 5, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.
 Zasady: wersja „2026-12-01”.
 Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie nie dowodzi, że dane wysłano. Wynik nie ocenia zgodności z prawem i nie wskazuje podstawy prawnej.</pre>
-<h3>Co widzi klient</h3><div class="raport"><p class="stan">Nie widać zmian</p><p><b>Wycofano:</b> Dane mogą trafić do usługi AI: telefon (klienci), Asystent Fala.</p><p><a href="raport-poprawka/raport-wydania.html">Cały raport dla klienta</a></p></div>
+<h3>Co widzi klient</h3><div class="raport"><p class="stan">Nie widać zmian</p><p><b>Nie widać już zmiany:</b> Dane mogą trafić do usługi AI: telefon (klienci), Asystent Fala.</p><p><a href="raport-poprawka/raport-wydania.html">Cały raport dla klienta</a></p></div>
 </section>
 </main>
 <footer>
-<p><b>Czego to nie dowodzi.</b> Program czyta kod bez uruchamiania, po jednej funkcji naraz. Nie wie, czy dane naprawdę wysłano.</p>
+<p><b>Czego to nie dowodzi.</b> Program czyta kod bez uruchamiania, po jednej funkcji naraz. Wysłania przez funkcję z innego pliku może nie zobaczyć i nie wie, czy dane naprawdę wysłano.</p>
 <p>Zakaz wysyłania kontaktów do usług AI ustalił klient. Program go pilnuje, ale nie ocenia zgodności z prawem.</p>
 </footer>
 </body>

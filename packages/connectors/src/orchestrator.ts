@@ -22,7 +22,7 @@ import {
 } from './coverage.js';
 import { HttpError, type WriteOutcome } from './http.js';
 import type { PostErasureStep } from './ledger-step.js';
-import { comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
+import { asAgreed, comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
 import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from './types.js';
 
 /** What the orchestrator needs from the database side (PostgresConnector satisfies it). */
@@ -903,6 +903,8 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       dryRun || options.expectedPlan === undefined
         ? []
         : comparePlan(options.expectedPlan, plan, at);
+    if (!dryRun && options.expectedPlan !== undefined && differences.length === 0)
+      plan = asAgreed(options.expectedPlan, plan);
     return differences;
   };
   let verdict: RetentionVerdict | undefined;

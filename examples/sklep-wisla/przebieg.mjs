@@ -29,7 +29,14 @@ import { PGlite } from '@electric-sql/pglite';
 import '../../tools/test-network/local-only.mjs';
 import { przeprowadz } from './dostawcy/scenariusz.mjs';
 import { runGithub, runGitlab } from './przebieg/ci.mjs';
-import { findBash, makeFolder, reset, whatIsMissing } from './przebieg/srodowisko.mjs';
+import {
+  findBash,
+  makeFolder,
+  opisResetu,
+  reset,
+  spisz,
+  whatIsMissing,
+} from './przebieg/srodowisko.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -507,6 +514,11 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
         zgody.push(kodPlanu);
       },
       poPrzebiegu: async (przebiegu, nr) => {
+        // Whoever approved a code has to find exactly that code in the report of the run.
+        sprawdz(
+          json(przebiegu).plan.code === zgody.at(-1),
+          `raport ${nr} podaje zatwierdzony kod planu`,
+        );
         if (nr !== 1) return;
         const { plik } = await plikSprawy({ nr, przebiegu, kod: 4 });
         await ludzie.sprawa({ klient: wisla, plik, koniec: false });
@@ -594,7 +606,6 @@ export async function polecenie({
   domyslny,
   args = process.argv.slice(2),
   opcje = {},
-  wpisy = [],
   budowa = BUDOWA,
   porty,
   run,
@@ -606,17 +617,21 @@ export async function polecenie({
   });
   const out = resolve(values.out ?? domyslny);
   if (values.reset) {
-    say(`Usunięto wynik poprzedniego przebiegu: ${reset(out)}`);
+    say(opisResetu(reset(out)));
     return;
   }
   const brak = await whatIsMissing({ out, builds: budowa, ports: porty ?? [0] });
   if (brak.length > 0)
     throw new Error(`na tym komputerze brakuje:\n${brak.map((b) => `  - ${b}`).join('\n')}`);
-  makeFolder(out, [WISLA.id, FALA.id, 'wynik.json', ...wpisy]);
+  makeFolder(out);
   say('SYMULACJA. Firmy i osoby są zmyślone. Wszystko działa na tym komputerze.');
-  const { kroki, ...reszta } = await run({ out, say });
-  delete reszta.klienci;
-  writeFileSync(join(out, 'wynik.json'), `${JSON.stringify({ ...reszta, kroki }, null, 2)}\n`);
+  try {
+    const { kroki, ...reszta } = await run({ out, say });
+    delete reszta.klienci;
+    writeFileSync(join(out, 'wynik.json'), `${JSON.stringify({ ...reszta, kroki }, null, 2)}\n`);
+  } finally {
+    spisz(out); // also after a failure: the reset deletes only what is on this list
+  }
   say(`\nGotowe. Pliki: ${out}\nŻeby je usunąć, uruchom to samo polecenie z --reset.`);
 }
 

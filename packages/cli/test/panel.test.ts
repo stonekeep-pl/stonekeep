@@ -169,6 +169,18 @@ describe('panel plik', () => {
     expect((await run(...CASE)).err).not.toContain('z jednej lub dwóch cyfr');
   });
 
+  it('a customer whose surname is the name of the shop does not stop every file', async () => {
+    put('osoba.txt', 'Katarzyna Wisła\n');
+    const r = await run(...CASE);
+    expect([r.code, r.err.includes('stoi też w nazwie klienta')]).toEqual([0, true]);
+    rmSync(at('do-panelu.json'));
+    change(
+      'sprawa/ocena.json',
+      (o: Record<string, unknown>) => (o['uwaga'] = 'p. Wisła Katarzyna'),
+    );
+    expect((await run(...CASE)).code).toBe(2);
+  });
+
   it('looks at the names of entries too', async () => {
     change('sprawa/ocena.json', (o: Record<string, unknown>) => (o['klient 1'] = {}));
     expect((await run(...CASE)).err).toContain('ocena.json: są tu dane osoby');
@@ -282,6 +294,8 @@ describe('panel odpowiedzi', () => {
     expect(done.code).toBe(1);
     expect(done.out).toContain('Nie dowodzi, kto go przygotował');
     expect(done.out).toMatch(/plik z 20\d\d-\d\d-\d\dT/);
+    const noted = await answer((a) => Object.assign(a, { podpisPlikuWydania: 'bez podpisu' }));
+    expect(noted.out).toContain('Podpis pliku o wydaniu, według panelu: bez podpisu');
     for (const part of ['# Nasze decyzje.', 'purpose: konto # zostaje', 'Kurier Bałtyk'])
       expect(policy()).toContain(part);
     expect(policy()).toContain('orders.telefon_odbiorcy:');

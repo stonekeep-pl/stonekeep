@@ -1,9 +1,17 @@
 // The whole run from the built CLI, and the parts that could let it lie: the runner of the CI files and
 // the search for words of the other client.
-// Run: node --test examples/sklep-wisla/przebieg/   (needs pnpm install && pnpm build first)
+// Run: node --test examples/sklep-wisla/przebieg/przebieg.test.mjs   (needs pnpm install && pnpm build first)
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -136,11 +144,12 @@ describe('przebieg.mjs', () => {
     assert.equal(again.code, 1);
     assert.match(again.stderr, /nie jest pusty/);
 
-    writeFileSync(join(out, 'moje.txt'), 'x');
-    assert.match((await run('--reset', '--out', out)).stderr, /cudze pliki/);
-    assert.equal(existsSync(join(out, 'wynik.json')), true);
-    rmSync(join(out, 'moje.txt'));
-    assert.equal((await run('--reset', '--out', out)).code, undefined);
-    assert.equal(existsSync(out), false);
+    const moje = join(out, WISLA.id, 'raporty', 'moje.txt');
+    writeFileSync(moje, 'x');
+    const r = await run('--reset', '--out', out);
+    assert.equal(r.code, undefined, r.stderr);
+    assert.match(r.stdout, /zostaje[\s\S]*raporty\/moje\.txt/);
+    assert.equal(existsSync(moje), true);
+    assert.equal(readdirSync(out, { recursive: true }).length, 3); // the file and its two folders
   });
 });

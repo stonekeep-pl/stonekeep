@@ -1,7 +1,8 @@
 // What the scenario needs from this computer, and the folder it may delete again.
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -9,7 +10,9 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  rmdirSync,
   statfsSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:net';
@@ -101,30 +104,69 @@ const pairOf = (out) => join(dirname(out), `.${basename(out)}.stonekeep-scenariu
 function readMark(file) {
   try {
     const mark = JSON.parse(readFileSync(file, 'utf8'));
-    return mark?.kind === KIND && typeof mark.id === 'string' && Array.isArray(mark.entries)
-      ? mark
-      : undefined;
+    return mark?.kind === KIND && typeof mark.id === 'string' ? mark : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** A new folder with its mark. `entries`: the only names the scenario puts into it. */
-export function makeFolder(out, entries) {
+/** A new folder with its mark. What the run makes in it is written down by `spisz`. */
+export function makeFolder(out) {
   const path = resolve(out);
   if (existsSync(path) && readdirSync(path).length > 0)
     throw new Error(
       `Folder wyniku nie jest pusty: ${path}. Podaj inny (--out) albo usuń poprzedni wynik (--reset).`,
     );
   mkdirSync(path, { recursive: true });
-  const mark = { kind: KIND, id: randomUUID(), folder: realpathSync(path), entries };
+  const mark = { kind: KIND, id: randomUUID(), folder: realpathSync(path) };
   const text = `${JSON.stringify(mark, null, 2)}\n`;
   writeFileSync(join(path, MARK), text, { flag: 'wx' });
   writeFileSync(pairOf(path), text);
   return path;
 }
 
-/** Why this folder may not be deleted, or undefined. */
+/** The programs rewrite these on their own, so their content may differ from the list. */
+const ALIVE = /(^|\/)(\.git|zdalne\.git)\/|^panel\//;
+
+/** Every file and folder inside, with `/` between the names. A link is named and not followed. */
+function inside(root) {
+  const found = { files: [], folders: [], links: [] };
+  const walk = (dir) => {
+    for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const path = dir === '' ? e.name : `${dir}/${e.name}`;
+      if (e.isFile()) found.files.push(path);
+      else if (e.isDirectory()) {
+        found.folders.push(path);
+        walk(path);
+      } else found.links.push(path);
+    }
+  };
+  walk('');
+  return found;
+}
+const sum = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+/**
+ * Writes down what the run made: the only things that a reset may delete. Called at the end of a run,
+ * also of one that failed. The list stands beside the folder, not among the files. `pod`: add only what
+ * lies under these folders, when a program of ours worked there later. A person may have put files into
+ * the other folders in between.
+ */
+export function spisz(out, pod) {
+  const path = resolve(out);
+  const mark = readMark(pairOf(path));
+  if (mark === undefined || readMark(join(path, MARK))?.id !== mark.id) return;
+  const ours = (p) =>
+    p !== MARK && (pod === undefined || pod.some((d) => p === d || p.startsWith(`${d}/`)));
+  const { files, folders } = inside(path);
+  const before = pod === undefined ? {} : mark;
+  mark.files = { ...before.files };
+  for (const f of files.filter(ours)) mark.files[f] = sum(join(path, f));
+  mark.folders = [...new Set([...(before.folders ?? []), ...folders.filter(ours)])];
+  writeFileSync(pairOf(path), `${JSON.stringify(mark)}\n`);
+}
+
+/** Why nothing in this folder may be deleted, or undefined. */
 export function whyNotOurs(out) {
   const path = resolve(out);
   if (!existsSync(path)) return 'nie ma takiego folderu';
@@ -132,19 +174,59 @@ export function whyNotOurs(out) {
     return 'to nie jest zwykły folder';
   const mark = readMark(join(path, MARK));
   if (!mark) return 'nie ma w nim znaku tego scenariusza';
-  if (readMark(pairOf(path))?.id !== mark.id || mark.folder !== realpathSync(path))
+  const pair = readMark(pairOf(path));
+  if (pair?.id !== mark.id || pair.folder !== realpathSync(path))
     return 'jego znak pochodzi z innego miejsca (folder skopiowano albo przeniesiono)';
-  const foreign = readdirSync(path).filter((n) => n !== MARK && !mark.entries.includes(n));
-  if (foreign.length > 0) return `są w nim cudze pliki: ${foreign.join(', ')}`;
+  if (pair.files === undefined)
+    return 'nie ma spisu plików, bo przebieg przerwano w trakcie. Przejrzyj folder i usuń go sam';
   return undefined;
 }
 
-/** Deletes the folder only when it carries our mark, the mark has its pair, and nothing else is in it. */
+/** Deletes one file. Windows refuses the read-only objects of git at first. */
+function unlink(file) {
+  try {
+    unlinkSync(file);
+  } catch (error) {
+    if (error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
+    chmodSync(file, 0o666);
+    unlinkSync(file);
+  }
+}
+
+/**
+ * Deletes what the run made and nothing else. A file that a person added or changed stays, with its
+ * folder, and is named in `rest`.
+ */
 export function reset(out) {
   const path = resolve(out);
   const why = whyNotOurs(path);
   if (why !== undefined) throw new Error(`Niczego nie usunięto: ${path}: ${why}.`);
-  rmSync(path, { recursive: true, force: true, maxRetries: 5 });
+  const list = readMark(pairOf(path));
+  const now = inside(path);
+  const rest = [...now.links];
+  let deleted = 0;
+  for (const f of now.files) {
+    if (f === MARK) continue;
+    const known = Object.hasOwn(list.files, f) ? list.files[f] : undefined;
+    if (known !== undefined && (ALIVE.test(f) || known === sum(join(path, f)))) {
+      unlink(join(path, f));
+      deleted += 1;
+    } else rest.push(f);
+  }
+  const ours = new Set(list.folders);
+  // From the inside out, so that a folder is empty when its turn comes.
+  for (const d of now.folders.sort((a, b) => b.split('/').length - a.split('/').length)) {
+    if (readdirSync(join(path, d)).length > 0) continue;
+    if (ours.has(d)) rmdirSync(join(path, d));
+    else rest.push(`${d}/`);
+  }
+  rmSync(join(path, MARK), { force: true });
   rmSync(pairOf(path), { force: true });
-  return path;
+  if (readdirSync(path).length === 0) rmdirSync(path);
+  return { path, deleted, rest: rest.sort() };
 }
+
+export const opisResetu = ({ path, deleted, rest }) =>
+  rest.length === 0
+    ? `Usunięto wynik poprzedniego przebiegu: ${path}`
+    : `Usunięto pliki przebiegu: ${deleted}. Folder ${path} zostaje, bo są w nim inne lub zmienione pliki:\n${rest.map((r) => `  ${r}`).join('\n')}`;

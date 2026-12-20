@@ -200,6 +200,8 @@
 
 ### New
 
+- **The report of a run names the plan that was approved.** It used to write a code of its own, with the minute of
+  the run, so an approval given more than a minute earlier could not be matched with the report.
 - **A record that is still there after its deletion** is called that (`still_there`), and the run no longer ends
   "without technical errors": it counts as partial, exit 3. GetResponse and Fakturownia read back after each change.
 - **A list at a provider that never ends** stops the run after 500 pages or 50,000 entries, before anything is

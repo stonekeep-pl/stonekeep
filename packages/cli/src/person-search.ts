@@ -98,11 +98,12 @@ const whole = (form: string): RegExp => new RegExp(`(?<![\\p{L}\\d])${form}(?![\
 export const tooShort = (value: string): boolean => /^\d{1,2}$/.test(value.trim());
 
 /**
- * One value of the person as it may be written: any white space between its words, and each word of a
- * name alone, so also the surname, the name turned round or with an initial. A short number counts as a
- * whole text, after `=` and `#`, and after a word for a person or a number.
+ * One value of the person as it may be written: any white space between its words, turned round, with an
+ * initial ("J. Nox", "Nox J."), and each word of a name from four letters on alone. A word that also
+ * stands in the name of the client or the project does not count alone: it is in every report. A short
+ * number counts as a whole text, after `=` and `#`, and after a word for a person or a number.
  */
-function writtenForms(value: string): RegExp[] {
+function writtenForms(value: string, names: ReadonlySet<string>): RegExp[] {
   const v = plain(value).trim();
   if (/^\d{1,8}$/.test(v))
     return [
@@ -111,8 +112,21 @@ function writtenForms(value: string): RegExp[] {
         'iu',
       ),
     ];
-  const words = v.includes('@') ? [] : (v.match(/\p{L}{4,}/gu) ?? []);
-  return [whole(v.split(/\s+/).map(escaped).join('\\s+')), ...words.map(whole)];
+  const asWritten = v.split(/\s+/).map(escaped);
+  const forms = [asWritten.join('\\s+')];
+  const words = v.includes('@') || /\d/.test(v) ? [] : (v.match(/\p{L}{2,}/gu) ?? []);
+  if (words.length > 1) forms.push([...asWritten].reverse().join(',?\\s+'));
+  const short = words.slice(0, 6); // each pair: a long line would make thousands of patterns
+  for (const a of short)
+    for (const b of short)
+      if (a !== b) {
+        const initial = a.slice(0, 1);
+        forms.push(`${initial}(?:\\.\\s*|\\s+)${b}`, `${b},?\\s+${initial}(?:\\.|(?![\\p{L}\\d]))`);
+      }
+  const alone = (v.includes('@') ? [] : (v.match(/\p{L}{4,}/gu) ?? [])).filter(
+    (w) => !names.has(w.toLowerCase()),
+  );
+  return [...forms, ...alone].map(whole);
 }
 
 /** Text that stands in base64 inside `text`. Sums decode to noise, and a whole value is not found in it. */
@@ -128,13 +142,29 @@ export interface Found {
   why: 'person' | 'form';
 }
 
-/** The first place with something about a person. `file`: the name under which `MADE` knows it. */
+/** The words of the names of a client and a project, as `findPerson` compares them. */
+export const wordsOf = (...names: readonly unknown[]): ReadonlySet<string> =>
+  new Set(
+    names.flatMap((n) =>
+      typeof n === 'string'
+        ? (plain(n)
+            .toLowerCase()
+            .match(/\p{L}+/gu) ?? [])
+        : [],
+    ),
+  );
+
+/**
+ * The first place with something about a person. `file`: the name under which `MADE` knows it. `names`:
+ * words that belong to the client or the project.
+ */
 export function findPerson(
   file: string,
   value: unknown,
   known: readonly string[],
+  names: ReadonlySet<string> = new Set(),
 ): Found | undefined {
-  const patterns = known.flatMap(writtenForms);
+  const patterns = known.flatMap((v) => writtenForms(v, names));
   const numbers = new Set(known.map((v) => v.trim()).filter((v) => /^\d{3,}$/.test(v)));
   const isKnown = (text: string): boolean => {
     const open = decoded(text);

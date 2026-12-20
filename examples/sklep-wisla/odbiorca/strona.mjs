@@ -6,7 +6,7 @@ import { esc } from '../widok.mjs';
 const NAZWY = {
   bylo: ['Było', 'Kod wysyła telefon klienta tylko do kuriera.'],
   ryzyko: ['Ryzyko', 'Ktoś dodał asystenta AI i wysyła mu ten sam telefon.'],
-  poprawka: ['Poprawione', 'Asystent dostaje status zamówienia, ale już nie telefon.'],
+  poprawka: ['Poprawione', 'W kodzie nie widać już, żeby telefon trafiał do asystenta.'],
 };
 const STAN = { stopped: 'Wersja zatrzymana', no_change: 'Nie widać zmian' };
 const polska = (dzien) =>
@@ -24,7 +24,9 @@ function drogi(stan, poprzedni = []) {
         ? wiersz(k, 'nowy', 'nowy odbiorca, usługa AI')
         : wiersz(k, 'znany', 'dostarcza paczki'),
     ),
-    ...poprzedni.filter((k) => !stan.dokad.includes(k)).map((k) => wiersz(k, 'bylo', 'już nie')),
+    ...poprzedni
+      .filter((k) => !stan.dokad.includes(k))
+      .map((k) => wiersz(k, 'bylo', 'nie widać już')),
   ].join('')}</ul></div>`;
 }
 
@@ -41,9 +43,18 @@ function raport(r) {
         `<p><b>${esc(e.what)}:</b> ${esc(e.about)} → ${esc(e.to)}.</p><p>${esc(e.question)}</p>`,
     )
     .join('');
-  const wycofane = (r.since?.gone ?? []).map((g) => `<p><b>Wycofano:</b> ${esc(g)}.</p>`).join('');
+  const wycofane = (r.since?.gone ?? [])
+    .map((g) => `<p><b>Nie widać już zmiany:</b> ${esc(g)}.</p>`)
+    .join('');
   return `<p class="stan">${esc(STAN[r.state] ?? r.state)}</p>${tresc}${wycofane}<p><a href="${esc(r.plik)}">Cały raport dla klienta</a></p>`;
 }
+
+/** The whole output, as it was. The line that stopped the change has a bar, so it is seen from afar. */
+const wyjscie = (tekst) =>
+  tekst
+    .split('\n')
+    .map((l) => (/^\s*\[zablokuj\]/.test(l) ? `<strong class="powod">${esc(l)}</strong>` : esc(l)))
+    .join('\n');
 
 const CSS = `
 :root{--papier:#f2ede2;--tusz:#171410;--cichy:#5c5446;--linia:#c9bfa9;--alarm:#b3240c;--ok:#1f5c3d}
@@ -76,6 +87,7 @@ h3{margin:14px 0 6px;font-size:13px;font-weight:600;color:var(--cichy)}
 small{font-size:13px;color:var(--cichy)}
 pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.42}
 .kod span{display:block}.plus{border-left:4px solid currentColor;padding-left:8px}.minus{opacity:.72;border-left:4px dotted currentColor;padding-left:8px}
+.powod{display:inline-block;font-size:15px;line-height:1.4;border-left:8px solid #ff7a55;padding:4px 0 4px 12px;margin:4px 0;background:#2c2620}
 .baza{margin:8px 0 0;font-weight:600}
 .wynik{border-top:1px solid currentColor;padding-top:8px}
 .kodw{display:inline-block;margin-left:8px;padding:1px 10px;font-size:15px;font-weight:700;color:#fff;background:var(--ok)}
@@ -97,7 +109,7 @@ ${drogi(s, stany[i - 1]?.dokad)}
 ${s.diff ? `<h3>Co zmienił programista</h3>${kod(s.diff)}<p class="baza">Baza i mapa danych: bez zmian.</p>` : ''}
 <h3>Co odpowiada program <span class="kodw">kod ${s.kod}</span></h3>
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ ${esc(s.polecenie)}
-${esc(s.tekst)}</pre>
+${wyjscie(s.tekst)}</pre>
 <h3>Co widzi klient</h3><div class="raport">${raport(s.raport)}</div>
 </section>`;
   };
@@ -119,7 +131,7 @@ ${esc(s.tekst)}</pre>
 ${stany.map(sekcja).join('\n')}
 </main>
 <footer>
-<p><b>Czego to nie dowodzi.</b> Program czyta kod bez uruchamiania, po jednej funkcji naraz. Nie wie, czy dane naprawdę wysłano.</p>
+<p><b>Czego to nie dowodzi.</b> Program czyta kod bez uruchamiania, po jednej funkcji naraz. Wysłania przez funkcję z innego pliku może nie zobaczyć i nie wie, czy dane naprawdę wysłano.</p>
 <p>Zakaz wysyłania kontaktów do usług AI ustalił klient. Program go pilnuje, ale nie ocenia zgodności z prawem.</p>
 </footer>
 </body>

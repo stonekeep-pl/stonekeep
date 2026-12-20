@@ -1,10 +1,10 @@
 // Zapis w repozytorium musi być tym, co daje kod, a strona ma pokazywać wyjście programu w całości.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { ZAPIS, zbuduj } from './odbiorca.mjs';
+import { ZAPIS, sumaPrzykladu, zbuduj } from './odbiorca.mjs';
 import { esc } from './widok.mjs';
 
 let out;
@@ -46,7 +46,9 @@ test('trzy stany: ta sama baza, jeden nowy odbiorca, potem go nie ma', () => {
 });
 
 test('strona ma całe wyjście poleceń, datę i słowo „zapis”', () => {
-  for (const s of Object.values(r)) assert.ok(html.includes(esc(s.tekst)), s.id);
+  const bezZnaku = html.replace(/<strong class="powod">(.*?)<\/strong>/g, '$1');
+  for (const s of Object.values(r)) assert.ok(bezZnaku.includes(esc(s.tekst)), s.id);
+  assert.equal(html.match(/<strong class="powod">[^<]*\[zablokuj\]/g).length, 1);
   for (const e of r.ryzyko.raport.entries) assert.ok(html.includes(esc(e.question)));
   assert.match(html, /ZAPIS z dnia \d{1,2} \p{L}+ 20\d\d\./u);
 });
@@ -55,4 +57,16 @@ test('strona niczego nie pobiera i niczego nie obiecuje', () => {
   assert.doesNotMatch(html, /<script|https?:\/\/|url\(|@import/);
   assert.doesNotMatch(html, /zgodn(y|e|a|ość) z RODO|gwarant|KSC|NIS2/i);
   assert.doesNotMatch(html, /example\.test|[A-Z]:\\/);
+});
+
+test('zdania strony należą tylko do przygotowanych plików', () => {
+  const kopia = join(out, 'kopia');
+  for (const f of ['projekt', 'wydania', 'odbiorca'])
+    cpSync(new URL(f, import.meta.url), join(kopia, f), { recursive: true });
+  assert.equal(sumaPrzykladu(kopia), sumaPrzykladu());
+  // Telefon mógłby iść dalej przez funkcję z innego pliku, a program by tego nie zobaczył.
+  writeFileSync(join(kopia, 'odbiorca/poprawka/src/wyslij.ts'), 'export const x = 1;\n');
+  assert.notEqual(sumaPrzykladu(kopia), sumaPrzykladu());
+  assert.doesNotMatch(html, /już nie<|Wycofano zmianę/);
+  assert.match(html, /nie widać już/);
 });
