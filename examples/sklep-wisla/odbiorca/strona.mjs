@@ -107,10 +107,10 @@ export function strona({ dzien, zapis, stany }) {
 <h2 id="h-${s.id}">${nazwa}</h2><p class="zdanie">${zdanie}</p>
 ${drogi(s, stany[i - 1]?.dokad)}
 ${s.diff ? `<h3>Co zmienił programista</h3>${kod(s.diff)}<p class="baza">Baza i mapa danych: bez zmian.</p>` : ''}
+<h3>Co widzi klient</h3><div class="raport">${raport(s.raport)}</div>
 <h3>Co odpowiada program <span class="kodw">kod ${s.kod}</span></h3>
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ ${esc(s.polecenie)}
 ${wyjscie(s.tekst)}</pre>
-<h3>Co widzi klient</h3><div class="raport">${raport(s.raport)}</div>
 </section>`;
   };
   return `<!doctype html>

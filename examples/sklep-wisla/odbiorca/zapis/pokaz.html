@@ -59,39 +59,57 @@ footer p{margin:0}
 <h2 id="h-bylo">Było</h2><p class="zdanie">Kod wysyła telefon klienta tylko do kuriera.</p>
 <div class="drogi"><p class="pole"><code>users.telefon</code></p><ul><li class="znany"><span class="linia" aria-hidden="true"></span><b>Kurier Bałtyk</b><small>dostarcza paczki</small></li></ul></div>
 
+<h3>Co widzi klient</h3><div class="raport"><p class="cicho">Przed zmianą nie ma czego raportować. To punkt odniesienia.</p></div>
 <h3>Co odpowiada program <span class="kodw">kod 0</span></h3>
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep check --lang pl
-OK    Stonekeep check: pola z danymi osobowymi: 8, wszystkie są w mapie danych (przeczytane pliki: 3)</pre>
-<h3>Co widzi klient</h3><div class="raport"><p class="cicho">Przed zmianą nie ma czego raportować. To punkt odniesienia.</p></div>
+OK    Stonekeep check: pola z danymi osobowymi: 8, wszystkie są w mapie danych (przeczytane pliki: 3)
+
+Sprawdź sam: 5 pól, których nazwa nie rozstrzyga (tabele: 3). Nie liczą się jako znalezione i nie blokują sprawdzenia:
+  invoices.numer  migracje/001_start.sql:25  nierozpoznane, w tabeli o ludziach
+  invoices.wystawiona  migracje/001_start.sql:29  nierozpoznane, w tabeli o ludziach
+  newsletter.zgoda_od  migracje/001_start.sql:37  nierozpoznane, w tabeli o ludziach
+  orders.kwota  migracje/001_start.sql:17  nierozpoznane, w tabeli o ludziach
+  orders.status  migracje/001_start.sql:18  nierozpoznane, w tabeli o ludziach
+To dane osobowe? Wpisz „category” w „overrides” w stonekeep.config.json. To nie są dane osobowe? Wpisz „ignore”: true.</pre>
 </section>
 <section id="ryzyko" aria-labelledby="h-ryzyko">
 <h2 id="h-ryzyko">Ryzyko</h2><p class="zdanie">Ktoś dodał asystenta AI i wysyła mu ten sam telefon.</p>
 <div class="drogi"><p class="pole"><code>users.telefon</code></p><ul><li class="znany"><span class="linia" aria-hidden="true"></span><b>Kurier Bałtyk</b><small>dostarcza paczki</small></li><li class="nowy"><span class="linia" aria-hidden="true"></span><b>Asystent Fala</b><small>nowy odbiorca, usługa AI</small></li></ul></div>
 <h3>Co zmienił programista</h3><pre class="kod" tabindex="0" aria-label="Zmiana w kodzie"><span class="plus">+import axios from &#39;axios&#39;;</span><span class="plus">+import { ASYSTENT_URL } from &#39;./adresy&#39;;</span><span class="plus">+import type { Klient, Zamowienie } from &#39;./modele&#39;;</span><span class="plus">+export async function zapytajAsystenta(klient: Klient, zamowienie: Zamowienie): Promise&lt;void&gt; {</span><span class="plus">+  await axios.post(ASYSTENT_URL, { status: zamowienie.status, telefon: klient.telefon });</span><span class="plus">+}</span></pre><p class="baza">Baza i mapa danych: bez zmian.</p>
+<h3>Co widzi klient</h3><div class="raport"><p class="stan">Wersja zatrzymana</p><p><b>Dane mogą trafić do usługi AI:</b> telefon (klienci) → Asystent Fala.</p><p>Czy usługa AI ma dostawać te dane? Jeśli tak, na jakiej umowie?</p><p><a href="raport-ryzyko/raport-wydania.html">Cały raport dla klienta</a></p></div>
 <h3>Co odpowiada program <span class="kodw">kod 1</span></h3>
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep pr --base przed
 Dane osobowe w tej zmianie (względem przed)
 Zmiana zatrzymana (zablokowane: 1).
 <strong class="powod">  [zablokuj] Dane mogą trafić do usługi AI: „users.telefon” (Dane kontaktowe (e-mail, telefon)) → AI: „Asystent Fala” (zakaz „kontakt-nie-do-ai”). Decyzja: zablokuj. Czy to pole jest tam potrzebne? Jeśli nie, usuń je z zapytania.  src/pomoc.ts:6</strong>
-Nie sprawdzono (1):
+Nie sprawdzono (6):
+  Pole „invoices.numer”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:25
+  Pole „invoices.wystawiona”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:29
+  Pole „newsletter.zgoda_od”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:37
+  Pole „orders.kwota”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:17
+  Pole „orders.status”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:18
   Kod: przeczytane pliki TypeScript: 5, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.
 Zasady: wersja „2026-12-01”.
 Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie nie dowodzi, że dane wysłano. Wynik nie ocenia zgodności z prawem i nie wskazuje podstawy prawnej.</pre>
-<h3>Co widzi klient</h3><div class="raport"><p class="stan">Wersja zatrzymana</p><p><b>Dane mogą trafić do usługi AI:</b> telefon (klienci) → Asystent Fala.</p><p>Czy usługa AI ma dostawać te dane? Jeśli tak, na jakiej umowie?</p><p><a href="raport-ryzyko/raport-wydania.html">Cały raport dla klienta</a></p></div>
 </section>
 <section id="poprawka" aria-labelledby="h-poprawka">
 <h2 id="h-poprawka">Poprawione</h2><p class="zdanie">W kodzie nie widać już, żeby telefon trafiał do asystenta.</p>
 <div class="drogi"><p class="pole"><code>users.telefon</code></p><ul><li class="znany"><span class="linia" aria-hidden="true"></span><b>Kurier Bałtyk</b><small>dostarcza paczki</small></li><li class="bylo"><span class="linia" aria-hidden="true"></span><b>Asystent Fala</b><small>nie widać już</small></li></ul></div>
 <h3>Co zmienił programista</h3><pre class="kod" tabindex="0" aria-label="Zmiana w kodzie"><span class="minus">-import type { Klient, Zamowienie } from &#39;./modele&#39;;</span><span class="plus">+import type { Zamowienie } from &#39;./modele&#39;;</span><span class="minus">-export async function zapytajAsystenta(klient: Klient, zamowienie: Zamowienie): Promise&lt;void&gt; {</span><span class="minus">-  await axios.post(ASYSTENT_URL, { status: zamowienie.status, telefon: klient.telefon });</span><span class="plus">+export async function zapytajAsystenta(zamowienie: Zamowienie): Promise&lt;void&gt; {</span><span class="plus">+  await axios.post(ASYSTENT_URL, { status: zamowienie.status });</span></pre><p class="baza">Baza i mapa danych: bez zmian.</p>
+<h3>Co widzi klient</h3><div class="raport"><p class="stan">Nie widać zmian</p><p><b>Nie widać już zmiany:</b> Dane mogą trafić do usługi AI: telefon (klienci), Asystent Fala.</p><p><a href="raport-poprawka/raport-wydania.html">Cały raport dla klienta</a></p></div>
 <h3>Co odpowiada program <span class="kodw">kod 0</span></h3>
 <pre class="wynik" tabindex="0" aria-label="Wyjście polecenia">$ stonekeep pr --base przed
 Dane osobowe w tej zmianie (względem przed)
 Bez zmian w danych osobowych, które widać w sprawdzonych plikach.
-Nie sprawdzono (1):
+Nie sprawdzono (6):
+  Pole „invoices.numer”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:25
+  Pole „invoices.wystawiona”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:29
+  Pole „newsletter.zgoda_od”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:37
+  Pole „orders.kwota”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:17
+  Pole „orders.status”, którego nazwa nie rozstrzyga: nierozpoznane, w tabeli o ludziach  migracje/001_start.sql:18
   Kod: przeczytane pliki TypeScript: 5, po jednej funkcji naraz. Innych języków i przekazań między funkcjami nie sprawdzono.
 Zasady: wersja „2026-12-01”.
 Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie nie dowodzi, że dane wysłano. Wynik nie ocenia zgodności z prawem i nie wskazuje podstawy prawnej.</pre>
-<h3>Co widzi klient</h3><div class="raport"><p class="stan">Nie widać zmian</p><p><b>Nie widać już zmiany:</b> Dane mogą trafić do usługi AI: telefon (klienci), Asystent Fala.</p><p><a href="raport-poprawka/raport-wydania.html">Cały raport dla klienta</a></p></div>
 </section>
 </main>
 <footer>
