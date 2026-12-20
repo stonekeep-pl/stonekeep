@@ -278,7 +278,7 @@ describe('advice after a partial failure', () => {
     ledger.close();
   });
 
-  it('a person whom a deferred trigger brings back during COMMIT is not recorded as erased', async () => {
+  it('a person whom a deferred trigger brings back is found before COMMIT and not recorded as erased', async () => {
     const ledger = openLedger();
     await sql(
       url,
@@ -292,7 +292,7 @@ describe('advice after a partial failure', () => {
     );
     const report = await run({ postErasure: [consentLedgerStep(ledger)] });
     expect(await exists()).toBe(true);
-    expect(report.connectors.at(-1)?.status).toBe('skipped');
+    expect(report.stopped?.reason).toBe('rows_stayed');
     expect(report.request.canConfirm).toBe(false);
     expect(ledger.status('1').erased).toBe(false);
     ledger.close();
@@ -335,17 +335,17 @@ describe('advice after a partial failure', () => {
     await sql(url, 'CREATE TRIGGER k BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION keep()');
     const report = await run({ postErasure: [consentLedgerStep(ledger)] });
     expect(await exists()).toBe(true);
-    expect(report.connectors.at(-1)?.status).toBe('skipped');
-    expect(report.hints.join(' ')).toContain('nadal są w bazie');
+    expect(report.stopped?.reason).toBe('rows_stayed');
+    expect(report.stopped?.messagePl).toContain('Wszystko wycofano');
     expect(codeOf(report.hints)).toBe('');
     expect(ledger.status('1')).toMatchObject({ erased: false });
 
     await atProxy('drop-answer', async (at) => {
+      // It never comes to a COMMIT whose answer could be lost.
       const lost = await run({ database: engine(at), postErasure: [consentLedgerStep(ledger)] });
       expect(codeOf(lost.hints)).toBe('');
-      expect(lost.hints.join(' ')).toContain(
-        'Przed zatwierdzeniem (COMMIT) część wierszy tej osoby nadal była w bazie',
-      );
+      expect(lost.stopped?.reason).toBe('rows_stayed');
+      expect(await exists()).toBe(true);
     });
     ledger.close();
   });

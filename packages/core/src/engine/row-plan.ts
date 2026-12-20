@@ -346,7 +346,12 @@ export async function planRows(
     const always = retained(fk.table) && scopes.has(fk.table);
     const rows = new Set(
       pairs
-        .filter(([c, p]) => (always || goes(fk.refTable, p)) && !goes(fk.table, c))
+        // Somebody else's record in the same table keeps its link while the row it points at stays.
+        .filter(
+          ([c, p]) =>
+            ((always && own.get(fk.table)?.has(c) === true) || goes(fk.refTable, p)) &&
+            !goes(fk.table, c),
+        )
         .map(([c]) => c),
     );
     if (values && rows.size > 0) cuts.push({ fk, rows, values });

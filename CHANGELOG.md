@@ -51,6 +51,16 @@
 - **`export` asks about rows of the person that also point at somebody else**, once for each column: keep them
   or leave them out (`tables.<table>.copyRows`). Without an answer there is no file (exit code 5). It also
   searches places without a link, takes `--place`, and counts rows below hers with an empty person column.
+- **`export` refuses a key that names several people or nobody** (exit code 5), as `delete` does. With a key that
+  is not unique, the copy for one person held the data of both.
+- **A deletion that removes fewer rows than planned is rolled back.** A trigger that only marks rows as deleted
+  left the rows, but links of other people were already cut. Use `--mode anonymize` there.
+- **`TRUNCATE`, DDL and large objects changed by a trigger end in a rollback.** Triggers that reach out of the
+  database are refused before the start, by the name of the function (`trigger-function:<name>` accepts one).
+- A retained table no longer cuts links of other people's records to rows that stay.
+- Two tables whose names become the same file name both reach the copy; the copy is planned and read in one
+  snapshot.
+- **A migration during a run ends with a sentence and exit code 5**, not with a bare SQLSTATE. Nothing is changed.
 - An order is no longer somebody else's because an employee from a separate table handled it.
 - A `stonekeep.connector.yaml` of another `version` gets one message in English and Polish.
 - **The summary lines of `delete`, `export` and `mask` are in Polish** (`ZAKOŃCZONO`, `ZATRZYMANO`, `PRÓBA`),

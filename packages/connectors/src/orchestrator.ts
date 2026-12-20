@@ -77,6 +77,10 @@ export interface StoppedRun {
     | 'decision_needed'
     /** The clocks of this computer and of the database are days apart. */
     | 'clock_differs'
+    /** Somebody changed the tables of the database while the run was reading them. */
+    | 'schema_changed'
+    /** Rows of the plan were still there at the end, e.g. after a trigger that only marks them. */
+    | 'rows_stayed'
     /** Another person in the database has the same id at a provider, or the same e-mail. */
     | 'identity_shared'
     /** A provider cannot be changed as things are, e.g. because a subscription is running. */
@@ -241,6 +245,8 @@ const ENGINE_STOPS = [
   'retention_forbids',
   'decision_needed',
   'clock_differs',
+  'schema_changed',
+  'rows_stayed',
 ] as const;
 
 /**
@@ -262,6 +268,10 @@ const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'dwie tabele wskazują się nawzajem kluczami, które nie mogą być puste',
   inherited_table: 'tabela dziedzicząca po tabeli z planu ma wiersze tej osoby',
   shared_key: 'wiersze łączy z osobą wartość, którą ma też inna osoba, więc nie wiadomo, czyje są',
+  needed_outside:
+    'wiersze w innym schemacie wskazują wiersze z planu kluczem, który nie może być pusty; najpierw rozstrzygnij, co z nimi',
+  unseen_function:
+    'wyzwalacz wywołuje funkcję, której skutków nie widać stąd i nie da się ich cofnąć (inny serwer, pliki, duże obiekty, kod w C). Osoba odpowiedzialna może ją zatwierdzić w retentionApprovals: connector: postgres, resource: trigger-function:<nazwa>',
 };
 const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   organisation:
@@ -282,7 +292,12 @@ function refusalsPl(findings: unknown): string[] {
       (f.why !== undefined ? UNSUPPORTED_PL[f.why] : undefined) ??
       REFUSED_PL[f.cause] ??
       CASCADE_PL;
-    groups.set(why, (groups.get(why) ?? new Set()).add(f.table));
+    groups.set(
+      why,
+      (groups.get(why) ?? new Set()).add(
+        f.function === undefined ? f.table : `${f.table} (${f.function})`,
+      ),
+    );
   }
   return [...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.`);
 }
@@ -305,6 +320,8 @@ function stoppedRun(
     scope_refused: `${why.length > 0 ? why.join(' ') : `${list}: ${CASCADE_PL}.`} ${NOTHING_PL}`,
     decision_needed: `Ktoś musi najpierw rozstrzygnąć, czyje są wiersze albo czy wolno usunąć dokumenty: ${list}. ${NOTHING_PL} Pytania i gotowe odpowiedzi do konfiguracji pokazuje próba bez --apply.`,
     clock_differs: `Zegar tego komputera i zegar bazy różnią się o więcej niż dwa dni. ${NOTHING_PL} Od dat zależy, co wolno usunąć, więc najpierw ustaw właściwy czas.`,
+    schema_changed: `Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). ${NOTHING_PL} Poczekaj na koniec zmian i zrób nowy plan: uruchom próbę bez --apply.`,
+    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. Zapewne wyzwalacz tylko oznacza je jako usunięte. Wszystko wycofano i nie wywołano żadnego dostawcy. Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.`,
     identity_shared: `Ten sam identyfikator ma w bazie też inna osoba: ${list}. ${NOTHING_PL} Usunięcie u dostawcy skasowałoby i jej dane. Rozdziel konta u dostawcy albo popraw identyfikator przy tej osobie w bazie.`,
     provider_not_ready: `Dostawca nie jest gotowy. ${NOTHING_PL} ${why.join(' ')}`,
     unplanned_change: `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Wszystko wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
@@ -331,6 +348,8 @@ const ABORTED_AT = {
   account_changed: 'account',
   decision_needed: 'decision',
   clock_differs: 'scope',
+  schema_changed: 'scope',
+  rows_stayed: 'scope',
   identity_shared: 'identity',
   provider_not_ready: 'provider',
 } as const;

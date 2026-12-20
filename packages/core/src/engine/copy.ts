@@ -60,6 +60,8 @@ export async function planCopy(
   /** Tables that may hold her data and that no key leads to. */
   uncoveredOf: (scopes: ReadonlyMap<string, Scope>) => UncoveredTable[],
   answers: NonNullable<DeleteOptions['places']>,
+  /** Tables that inherit from a table here: their rows show up in it without their own columns. */
+  heirs: ReadonlyMap<string, readonly { name: string; at: string }[]> = new Map(),
 ): Promise<CopyPlan> {
   const person = config.subject.table;
   const { schema } = catalog;
@@ -301,6 +303,17 @@ export async function planCopy(
       rows: s.rows ?? 0,
       columns: s.columns ?? [],
     });
+
+  for (const [table, names] of heirs) {
+    if (!own.has(table)) continue;
+    for (const heir of names) {
+      const params: unknown[] = [];
+      const among = ids.among(table, own.get(table) ?? [], params);
+      const at = heir.at.replaceAll("'", "''");
+      const n = await ids.count(client, table, `${among} AND tableoid = '${at}'::regclass`, params);
+      if (n > 0) plan.uncovered.push({ table: heir.name, reason: 'inherited', rows: n });
+    }
+  }
 
   // --- what the one who gives it out has to know
   for (const [table, list] of left) {
