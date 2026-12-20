@@ -22,6 +22,7 @@ import {
   renderPath,
   renderPaths,
   renderPathsForClient,
+  scan,
   type AnalysePathsOptions,
   type PathDecision,
   type PathFix,
@@ -76,7 +77,7 @@ export async function runFlowsCommand(path: string, flags: FlowsFlags, io: Io): 
   const options: AnalysePathsOptions = {
     root: config.root,
     config: config.flows,
-    map: readDataMap(config.datamapPath),
+    ...mapOf(config, flags.datamap !== undefined),
     ruleSet: config.ruleSet,
     overrides: config.overrides,
     exclude: config.exclude,
@@ -137,6 +138,16 @@ async function runFirstEngine(config: Loaded, format: string, io: Io): Promise<n
   const unread = analysis.incomplete.length;
   if (unread > 0) io.stderr(`warning: ${unread} file(s) not analysed; their flows are unknown\n`);
   return unread + (analysis.warnings?.length ?? 0) === 0 ? 0 : 2;
+}
+
+/** A plugin of a shop has no schema of its own. Where there is one, the map has to be made first. */
+function mapOf(config: Loaded, isNamed: boolean): Pick<AnalysePathsOptions, 'map' | 'noSchema'> {
+  if (existsSync(config.datamapPath) || isNamed) return { map: readDataMap(config.datamapPath) };
+  const found = scan(config);
+  const onlyNoSchema = found.incomplete.every((x) => x.startsWith('No schema was read'));
+  if (found.nothingRead === true && onlyNoSchema)
+    return { map: { version: 1, fields: [] }, noSchema: true };
+  return { map: readDataMap(config.datamapPath) };
 }
 
 /** The base is read with the configuration of the new version: names of recipients have to agree. */

@@ -63,6 +63,8 @@ export interface AnalysePathsOptions {
   root: string;
   config: FlowsConfigInput;
   map: DataMap;
+  /** The map is empty because the project has no schema, not because the schema has no fields. */
+  noSchema?: boolean | undefined;
   ruleSet: RuleSet;
   overrides?: Readonly<Record<string, FieldOverride>> | undefined;
   exclude?: readonly string[] | undefined;
@@ -125,6 +127,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
 
   const project = readProject(root, options.exclude ?? [], options.overlay);
   const { coverage, gaps } = project;
+  if (options.noSchema === true) coverage.dataMap = 'none';
   const program = emptyProgram();
   const warnings: FlowConfigWarning[] = [];
   let raws: RawFinding[] = [];

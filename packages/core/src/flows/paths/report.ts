@@ -113,6 +113,8 @@ export interface CoverageItem {
 
 export interface PathCoverage {
   files: { ts: number; js: number; php: number };
+  /** The project has no schema, so fields are known by their names and by the API of the shop. */
+  dataMap?: 'none' | undefined;
   /** Not read: syntax error, too large, generated, unreadable, out of time. */
   unread: {
     file: string;
