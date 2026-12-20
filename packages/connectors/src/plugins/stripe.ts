@@ -26,6 +26,7 @@ import {
   basisOf,
   decidedPl,
   emailForms,
+  formsPl,
   idList,
   open,
   restOf,
@@ -499,7 +500,7 @@ class StripeConnector implements SaasConnector {
         note:
           found.undecided > 0
             ? `nie wiadomo, czy klient Stripe z tym adresem to ta osoba${whyPl(found)}; nikogo nie zmieniono${decidedPl(found.decided)}`
-            : `nie ma takiego klienta w Stripe (usunięty wcześniej albo nigdy go nie było)${decidedPl(found.decided)}`,
+            : `nie ma takiego klienta w Stripe (usunięty wcześniej albo nigdy go nie było)${formsPl(identity.email)}${decidedPl(found.decided)}`,
       };
     }
 

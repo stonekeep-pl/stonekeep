@@ -490,7 +490,8 @@ describe('client report', () => {
     const late = buildReports(input(report, { dsar: { case: extended }, today: '2027-01-30' }));
     expect(late.client.nextDate).toEqual({
       on: '2027-01-29',
-      meaning: 'Termin odpowiedzi osobie już minął.',
+      meaning:
+        'Termin odpowiedzi osobie już minął i prawo nie daje więcej czasu. Trzeba odpowiedzieć bez zbędnej zwłoki.',
     });
   });
 
@@ -1236,7 +1237,8 @@ describe('a case that ended without the work', () => {
     const late = on('2027-01-21');
     expect(late.client.nextDate).toEqual({
       on: '2027-01-04',
-      meaning: 'Termin odpowiedzi osobie już minął.',
+      meaning:
+        'Termin odpowiedzi osobie już minął i prawo nie daje więcej czasu. Trzeba odpowiedzieć bez zbędnej zwłoki.',
     });
     expect(late.html).toContain('nie został dotrzymany');
     expect(late.technical.interim?.sourceUrl).toMatch(/^https:/);

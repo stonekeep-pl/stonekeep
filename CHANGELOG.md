@@ -16,6 +16,14 @@
   data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the
   panel gets the list. The address of GetResponse in our own instruction no longer stops a file. A report that changed
   after the case report, or an assessment that does not follow from the report, is refused.
+- **The period for an answer is a rule now, not advice** (art. 12(3)): `request-status --assign-to` keeps one day of
+  receipt for a case, refuses one in the future or after the run, and takes more than a month only with `--reason` and
+  `--told-on`. After a missed month a day is an internal one, at most 30 days ahead. The same is checked when the file is read.
+- **`init --force` loses nothing:** what it replaces stays beside the file as `.kopia-1`, `.kopia-2` and so on.
+- **The template of the record knows no legal basis:** it says `TODO`, the record counts it as open, and the notice for
+  people asks for it instead of concluding something.
+- **"Not found" at GetResponse and Fakturownia is no "not there":** nobody says how they compare capital letters, so the
+  result names the forms that were searched.
 - **Who decides:** the controller, so the client; the IOD advises. `stonekeep panel odpowiedzi` reads answers of the
   role `administrator danych` and shows the opinion of the IOD beside them. The opinion changes no answer. Files of an
   older panel, where the IOD answered, are still read, and the command says so. The examples tell it the same way.

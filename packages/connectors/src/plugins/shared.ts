@@ -66,6 +66,19 @@ export function emailForms(...emails: readonly (string | null | undefined)[]): s
   return [...new Set(forms)];
 }
 
+/** What was searched for, see `emailForms`. Stripe and Auth0 compare letters; others do not say. */
+export const FORMS_PL = 'szukano adresu tylko tak, jak jest zapisany w sklepie, i małymi literami';
+/** Nothing about an address when only a number was looked up. */
+export const formsPl = (email: string | undefined): string =>
+  email === undefined || email === '' ? '' : `; ${FORMS_PL}`;
+/** For services whose documentation does not say how they compare an address (read 2026-12-20). */
+export const LETTERS_PL = `${FORMS_PL}, a dokumentacja dostawcy nie mówi, czy wielkość liter ma znaczenie`;
+
+/** Nothing more was found by the address, and the address may stand there in other letters. */
+export const notConclusive = (resource: string): ResourceCoverage => ({
+  ...{ resource, state: 'unknown', reason: 'search_not_conclusive', count: null },
+});
+
 /** Ids a person typed into one field, separated by commas or spaces. */
 export const idList = (value: string | undefined): string[] =>
   (value ?? '').split(/[\s,]+/).filter((id) => id !== '');
@@ -390,8 +403,11 @@ export function restOf(
   resource: string,
   found: Pick<Whose, 'others' | 'decided'>,
   dryRun: boolean,
+  /** False when the service may hold the address in letters that were not searched for. */
+  conclusive = true,
 ): ResourceCoverage[] {
-  if (found.others + found.decided === 0) return [coverageOfFound(resource, 0, dryRun)];
+  if (found.others + found.decided === 0)
+    return [conclusive ? coverageOfFound(resource, 0, dryRun) : notConclusive(resource)];
   return [
     ...(found.others > 0 ? [open(resource, 'other_records', found.others)] : []),
     ...(found.decided > 0 ? [open(resource, 'decided_other', found.decided)] : []),
