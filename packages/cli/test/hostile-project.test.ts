@@ -308,3 +308,38 @@ describe('names with control characters', () => {
     expect(r.all).not.toMatch(raw);
   });
 });
+
+describe('a place where nothing can be written', () => {
+  it('is said in a plain sentence with exit code 2, without a stack', async () => {
+    const { top, dir } = place();
+    // a file where a folder is needed: refused on every system and for every user
+    const r = await run(['scan', dir, '--out', join(dir, 'db/schema.sql/mapa.json')], top);
+    expect(r.code).toBe(EXIT_ERROR);
+    expect(r.stderr).toMatch(/^error: Nie można zapisać „/);
+    expect(r.stderr).not.toContain('Nieoczekiwany');
+    expect(r.stderr).not.toMatch(/\n\s+at /);
+    expect(r.stderr.trim().split('\n')).toHaveLength(1);
+  });
+
+  it.each([
+    ['EACCES', 'mkdir', 'nie masz do tego prawa'],
+    ['EPERM', 'open', 'nie masz do tego prawa'],
+    ['EROFS', 'open', 'ten dysk pozwala tylko czytać'],
+    ['ENOSPC', 'write', 'nie ma miejsca'],
+  ])('%s from the system (%s)', async (code, syscall, why) => {
+    const { unexpected } = await import('../src/hint.js');
+    let said = '';
+    const io: Io = { stdout: () => undefined, stderr: (t) => (said += t), cwd: '/p', env: {} };
+    const error = Object.assign(new Error(`${code}: x`), {
+      code,
+      syscall,
+      path: '/p/stonekeep-datamap.json.tmp-0123456789ab',
+    });
+    expect(unexpected(error, io)).toBe(EXIT_ERROR);
+    expect(said).toContain(why);
+    expect(said).toContain(`(${code})`);
+    expect(said).toContain('stonekeep-datamap.json”');
+    expect(said).not.toContain('tmp-');
+    expect(said).not.toContain(' at ');
+  });
+});

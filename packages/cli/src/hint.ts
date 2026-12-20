@@ -1,3 +1,4 @@
+import { relative } from 'node:path';
 import { StonekeepError, VERSION, printable, printableText } from '@stonekeep/core/scan';
 import type { Io } from './index.js';
 
@@ -55,11 +56,48 @@ export function readable(io: Io): Io {
   };
 }
 
+const DISK_PL: Readonly<Record<string, string>> = {
+  EACCES: 'nie masz do tego prawa',
+  EPERM: 'nie masz do tego prawa albo plik jest chroniony',
+  EROFS: 'ten dysk pozwala tylko czytać',
+  ENOSPC: 'na dysku nie ma miejsca',
+  EBUSY: 'plik jest zajęty przez inny program',
+  EMFILE: 'otwartych jest zbyt wiele plików',
+  EISDIR: 'to jest folder, a nie plik',
+  ENOTDIR: 'część tej ścieżki jest plikiem, a nie folderem',
+  ENOENT: 'nie ma takiego pliku albo folderu',
+  EEXIST: 'coś o tej nazwie już tam jest',
+  ENAMETOOLONG: 'ta ścieżka jest za długa',
+  ELOOP: 'dowiązania prowadzą w kółko',
+};
+/** Calls of the system that change something. The others read. */
+const WRITES =
+  /^(?:mkdir|mkdtemp|rename|unlink|rm|rmdir|write|copyfile|symlink|chmod|f(?:data)?sync)$/;
+
+/** A sentence for what the disk refused. Undefined for any other error. */
+function diskSentence(error: unknown, io: Io): string | undefined {
+  const { code, syscall, path } = (error ?? {}) as NodeJS.ErrnoException;
+  const why = code === undefined ? undefined : DISK_PL[code];
+  if (why === undefined || syscall === undefined || path === undefined) return undefined;
+  // a file is first written beside its place, under a name of our own
+  const temporary = /\.tmp-[0-9a-f]+$/;
+  const name = path.replace(temporary, '');
+  const near = relative(io.cwd, name);
+  const what =
+    WRITES.test(syscall) || temporary.test(path) ? 'Nie można zapisać' : 'Nie można otworzyć';
+  return `${what} „${printable(near !== '' && near.length < name.length ? near : name)}”: ${why} (${code}). Polecenie nie zostało ukończone. Sprawdź uprawnienia i miejsce na dysku, i uruchom je jeszcze raz.`;
+}
+
 /**
  * An error that nobody foresaw. The command has no result, so it must not end like one that has: exit
  * code 1 means that something was found.
  */
 export function unexpected(error: unknown, io: Io): number {
+  const disk = diskSentence(error, io);
+  if (disk !== undefined) {
+    io.stderr(`error: ${disk}\n`);
+    return 2;
+  }
   const { name, stack } = error instanceof Error ? error : new Error(String(error));
   io.stderr(
     `error: Nieoczekiwany błąd programu (${name}). Wynik nie powstał. Zgłoś to z tekstem poniżej: https://github.com/stonekeep-pl/stonekeep/issues\n${stack ?? ''}\n`,
