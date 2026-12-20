@@ -138,7 +138,8 @@ export function mysqlHarness(server: MysqlServer): MysqlHarness {
       for (const { name, user } of made.splice(0))
         await run(
           server.admin,
-          `DROP DATABASE IF EXISTS "${name}"; DROP USER IF EXISTS '${user}'@'127.0.0.1'`,
+          // A key from another database of the same test would keep this one alive.
+          `SET SESSION foreign_key_checks = 0; DROP DATABASE IF EXISTS "${name}"; DROP USER IF EXISTS '${user}'@'127.0.0.1'`,
         ).catch(() => undefined);
     },
   };
