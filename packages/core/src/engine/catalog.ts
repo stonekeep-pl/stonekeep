@@ -42,6 +42,12 @@ export interface Catalog {
   foreignKeys: ForeignKeyInfo[];
   /** Keys of the config that are not followed: the column holds numbers of several kinds of things. */
   unclear?: UnclearKey[];
+  /** Columns that are keys into another schema: links as well, although no table here is behind them. */
+  outside?: { table: string; columns: string[] }[];
+  /** Materialized views and foreign tables of this schema: no tables, but they store rows. */
+  stored?: ReadonlySet<string>;
+  /** Tables of other schemas in a widened catalog (`widen`), by their key there. */
+  far?: ReadonlyMap<string, { schema: string; name: string }>;
 }
 
 interface ColumnRow {
@@ -56,6 +62,8 @@ interface ColumnRow {
 }
 
 interface ConstraintRow {
+  /** The table it points at is in this schema. */
+  here: string | boolean;
   conname: string;
   contype: string;
   table_name: string;
@@ -75,6 +83,13 @@ function textArray(value: string[] | string | null): string[] {
   return inner.split(',').map((s) => s.replace(/^"|"$/g, '').replace(/\\(.)/g, '$1'));
 }
 
+/**
+ * `FOREIGN KEY (osoba_id, PERIOD okres)` (PostgreSQL 18): the period has to lie inside, not to be equal,
+ * so a row belongs to the person by the other columns. A primary key keeps its period: it tells rows apart.
+ */
+export const WHOLE = (k: string, columns: string, position: string): string =>
+  `NOT (${k}.contype = 'f' AND coalesce(to_jsonb(${k}) ->> 'conperiod', 'false') = 'true' AND ${position} = cardinality(${columns}))`;
+
 /** Read tables, columns, primary keys and foreign keys of one schema. Never reads table data. */
 export async function introspect(client: pg.Client, schema: string): Promise<Catalog> {
   const columns = await client.query<ColumnRow>(
@@ -91,13 +106,16 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
   );
   const constraints = await client.query<ConstraintRow>(
     `SELECT con.conname, con.contype, t.relname AS table_name, rt.relname AS ref_table,
+            (rn.nspname IS NULL OR rn.nspname = $1)::text AS here,
             ARRAY(SELECT a.attname::text
                     FROM unnest(con.conkey) WITH ORDINALITY k(attnum, ord)
                     JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
+                   WHERE ${WHOLE('con', 'con.conkey', 'k.ord')}
                    ORDER BY k.ord)::text[] AS cols,
             ARRAY(SELECT a.attname::text
                     FROM unnest(con.confkey) WITH ORDINALITY k(attnum, ord)
                     JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
+                   WHERE ${WHOLE('con', 'con.confkey', 'k.ord')}
                    ORDER BY k.ord)::text[] AS ref_cols,
             con.confdeltype::text AS confdeltype, con.confupdtype::text AS confupdtype
        FROM pg_constraint con
@@ -106,7 +124,6 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
        LEFT JOIN pg_class rt ON rt.oid = con.confrelid
        LEFT JOIN pg_namespace rn ON rn.oid = rt.relnamespace
       WHERE n.nspname = $1 AND con.contype IN ('p', 'f')
-        AND (con.contype = 'p' OR rn.nspname = $1)
       ORDER BY con.conname`,
     [schema],
   );
@@ -132,11 +149,14 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
   }
 
   const foreignKeys: ForeignKeyInfo[] = [];
+  const outside: { table: string; columns: string[] }[] = [];
   for (const row of constraints.rows) {
     const cols = textArray(row.cols);
     if (row.contype === 'p') {
       const table = tables.get(row.table_name);
       if (table) table.primaryKey = cols;
+    } else if (String(row.here) !== 'true') {
+      outside.push({ table: row.table_name, columns: cols });
     } else if (row.ref_table !== null && tables.has(row.table_name)) {
       // A table without rights is not in `tables`; `scope.ts` finds it and its keys.
       foreignKeys.push({
@@ -151,7 +171,18 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
       });
     }
   }
-  return { schema, tables, foreignKeys };
+  const stored = await client.query<{ t: string }>(
+    `SELECT c.relname::text AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = $1 AND c.relkind IN ('m', 'f') AND NOT c.relispartition`,
+    [schema],
+  );
+  return {
+    schema,
+    tables,
+    foreignKeys,
+    ...(outside.length > 0 ? { outside } : {}),
+    ...(stored.rows.length > 0 ? { stored: new Set(stored.rows.map((x) => x.t)) } : {}),
+  };
 }
 
 export function getColumn(table: TableInfo, name: string): ColumnInfo | undefined {
@@ -206,6 +237,16 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     );
     requireColumns(
       info,
+      t.keepRows.map((k) => k.column),
+      `tables.${name}.keepRows`,
+    );
+    requireColumns(
+      info,
+      t.notSearched.map((n) => n.column),
+      `tables.${name}.notSearched`,
+    );
+    requireColumns(
+      info,
       t.notPerson.map((n) => n.column),
       `tables.${name}.notPerson`,
     );
@@ -245,7 +286,8 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
   }
 
   for (const name of Object.keys(config.unrelatedTables))
-    if (!name.includes('.')) requireTable(name, `unrelatedTables.${name}`);
+    if (!name.includes('.') && raw.stored?.has(name) !== true)
+      requireTable(name, `unrelatedTables.${name}`);
   const keys = [...(config.useDatabaseForeignKeys ? raw.foreignKeys : []), ...fromConfig];
   for (const [name, { owner }] of Object.entries(config.tables)) {
     const names = new Set(keys.filter((fk) => fk.table === name).map(keyName));
@@ -282,5 +324,11 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     ...dbKeys,
     ...fromConfig.filter((fk) => !seen.has(`${fk.table}(${fk.columns.join(',')})->${fk.refTable}`)),
   ];
-  return { schema: raw.schema, tables, foreignKeys: merged };
+  return {
+    schema: raw.schema,
+    tables,
+    foreignKeys: merged,
+    ...(raw.outside ? { outside: raw.outside } : {}),
+    ...(raw.stored ? { stored: raw.stored } : {}),
+  };
 }

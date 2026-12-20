@@ -56,6 +56,8 @@ export function planFacts(input: {
   keys: Readonly<Record<string, readonly string[]>>;
   catalog: Catalog;
   around: Surroundings;
+  /** The text of all that runs by itself, by names: the same after a dump and a restore. */
+  mark: string;
   config: ConnectorConfig;
   pii: readonly PiiColumn[];
   skipped: readonly SkippedColumn[];
@@ -69,7 +71,7 @@ export function planFacts(input: {
   return {
     // A server that does not say who it is gives the same mark as any other such server.
     database: digest(input.server ?? 'unknown'),
-    schema: digest(schemaFacts(input.catalog, input.around)),
+    schema: digest([schemaFacts(input.catalog, input.around), input.mark]),
     config: digest({ ...Object.fromEntries(config), schema, urlEnv }),
     // What is known, what is only asked, what cannot be changed and what stays: a person saw it all.
     rules: digest([

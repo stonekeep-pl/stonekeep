@@ -45,6 +45,7 @@ import type {
 import {
   askDecisions,
   kindsPl,
+  onlyNamedPl,
   printDecisions,
   rowsPl,
   rowsStayPl,
@@ -90,7 +91,7 @@ export interface EngineFlags {
   retentionFacts?: string | undefined;
   /** Reason to run against the retention rules, kept in the report. */
   overrideRetention?: string | undefined;
-  /** `<table>.<column>=hers|not-hers`, repeatable: about a place without a link, for this request. */
+  /** `<table>.<column>=hers|not-hers|leave`, repeatable: about a place without a link, for this request. */
   place?: string[] | undefined;
   mode?: string | undefined;
   out?: string | undefined;
@@ -113,6 +114,16 @@ export interface EngineFlags {
   /** breach: ROPA file for the DPO contact (default: stonekeep.ropa.yaml next to the connector). */
   ropa?: string | undefined;
 }
+
+/** Why there is no copy, when the engine stopped on purpose. */
+const EXPORT_STOPS: Readonly<Partial<Record<string, string>>> = {
+  subject_not_found:
+    'Nie znaleziono osoby o tym kluczu. Nie utworzono pliku. Sprawdź klucz i to, czy dane usunięto wcześniej.',
+  subject_not_unique:
+    'Pod tym kluczem jest więcej niż jedna osoba. Nie utworzono pliku. Ustaw w subject.key kolumnę z wartością niepowtarzalną.',
+  schema_changed:
+    'Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). Nie utworzono pliku. Poczekaj na koniec zmian i spróbuj ponownie.',
+};
 
 const DRY_RUN_NOTE = 'PRÓBA: niczego nie zmieniono.';
 const MODE_PL: Readonly<Record<DeleteMode, string>> = {
@@ -182,6 +193,10 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   not_supported: 'takiej bazy usuwanie jeszcze nie obsługuje (powód niżej)',
   inherited_table: 'dziedziczy po tabeli z planu i ma wiersze tej osoby',
   shared_key: 'wartość, która łączy wiersze z osobą, ma też ktoś inny',
+  needed_outside: 'ma wiersze, które wskazują wiersze z planu i nie mogą zostać bez nich',
+  unseen_function: 'funkcja może sięgnąć poza transakcję, a tego wycofanie nie cofnie',
+  large_object_shared: 'duży obiekt wskazuje też wiersz, który zostaje',
+  no_replica_identity: 'publikowana tabela bez REPLICA IDENTITY: serwer odmówi usunięcia',
 };
 const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   excluded: 'wyłączona w konfiguracji',
@@ -190,15 +205,64 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   no_known_fields: 'wiersze tej osoby bez znanej kolumny',
   looks_linked: 'kolumna wygląda na klucz osoby, ale nie jest kluczem obcym',
   other_schema: 'inny schemat, może zawierać dane osobowe',
+  undeclared_link:
+    'wskazuje wiersze tej osoby przez kolumnę, której baza nie deklaruje jako klucza',
+  only_named: 'ta osoba jest w tych wierszach tylko wskazana',
+  not_readable: 'ta rola nie widzi wszystkich wierszy albo kolumn',
+  inherited: 'tabela dziedzicząca: jej własnych kolumn nie ma w kopii',
+  materialized_view: 'widok zmaterializowany zawiera dane tej osoby, dopóki go nie odświeżysz',
+  not_searched: 'zabrakło czasu na szukanie danych tej osoby (connection.searchTimeoutMs)',
   free_form: 'JSON albo XML bez powiązania z osobą, może zawierać wszystko',
   shared_rows: 'wiersze, które dotyczą też innych osób',
   linked_text: 'wiersze wskazują tę osobę, ich tekstu nikt nie wyczyścił',
+};
+/** What was left out on purpose, so that nobody takes it for looked at. */
+function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io): void {
+  const of = (r.looked ?? []).filter((t) => t.columns.some((c) => c.state === 'extension'));
+  if (of.length > 0)
+    io.stdout(
+      `Ustawienia zainstalowanych rozszerzeń, nie dane sklepu: ${of.map((t) => t.table).join(', ')}.\n`,
+    );
+  for (const s of r.shopWide ?? [])
+    io.stdout(
+      `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
+    );
+}
+/** Said every time: nobody should think that a name in a remark was looked for. */
+const SEARCHED_PL =
+  'Szukano e-maila, telefonu i numerów tej osoby. Imienia, nazwiska ani adresu w tekstach nie szukano.';
+/** Why a place was left as it is, with what is known about it. */
+const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>> = {
+  time: 'zabrakło czasu na szukanie danych tej osoby, więc sprawa zostaje otwarta. Daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }',
+  type: 'pliki albo indeks wyszukiwania: tu nie umiem szukać danych tej osoby',
+  no_rights: 'ta rola nie może tu czytać, więc nie szukano danych tej osoby',
+  foreign: 'tabela na innym serwerze: nie szukano tu danych tej osoby',
+  unknown: 'nie umiem ocenić tej kolumny, więc nie szukano tu danych tej osoby',
+  too_many: 'w jej wierszach jest za dużo różnych adresów i telefonów',
+};
+const untouchedPl = (u: UncoveredTable): string => {
+  const n = rowsPl(u.rows ?? 0);
+  if (u.reason === 'materialized_view')
+    return `widok zmaterializowany, ${n} z danymi tej osoby. Odśwież go: REFRESH MATERIALIZED VIEW ${u.table}`;
+  if (u.reason === 'other_schema' && u.rows !== undefined)
+    return `w innym schemacie: ${n} z danymi tej osoby. Plan tam nie sięga, usuń je ręcznie`;
+  // Her address in a line of a log is no key to a person.
+  if (u.reason === 'looks_linked' && (u.values?.length ?? 0) > 0 && !u.guess?.length)
+    return `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
+  if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
+  return u.why === 'too_many'
+    ? `${NOT_SEARCHED.too_many}, ${u.more ?? 0} z nich nie szukano w innych tabelach`
+    : NOT_SEARCHED[u.why ?? 'time'];
 };
 const CHECK: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   link_cleared: 'poza planem, zniknie tylko powiązanie',
   linked_outside: 'poza planem, powiązane z osobą i bez zmian',
   trigger: 'wyzwalacz albo reguła, może kopiować dane',
   trigger_table: 'zapis wyzwalacza, przyjęty w konfiguracji',
+  replication_slot: 'slot replikacji odda jeszcze usunięte wiersze temu, kto go czyta',
+  replication_slots_hidden: 'ta rola nie widzi slotów replikacji: sprawdź je jako administrator',
+  publication_keeps: 'publikacja nie przekazuje usunięcia: odbiorcy zachowają wiersze',
+  derived_column: 'kolumna wyliczona przez wyzwalacz, przyjęta w konfiguracji',
   materialized_view: 'widok zmaterializowany, trzyma kopię do odświeżenia',
   row_security: 'zabezpieczenia wierszy mogą coś ukrywać przed tą rolą',
   no_rights: 'ta rola nie widzi tabeli albo części kolumn',
@@ -267,13 +331,19 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(`${line.trimEnd()}\n`);
   }
   for (const s of r.skipped) io.stdout(`  pominięto  ${s.table}.${s.column}: ${s.reason}\n`);
-  for (const f of r.refusals ?? [])
+  const unseen = (r.refusals ?? []).filter((f) => f.cause === 'unseen_function');
+  if (unseen.length > 0)
     io.stdout(
-      `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}\n`,
+      `  ODMOWA     ${unseen.map((f) => f.function ?? f.table).join(', ')}: ${REFUSED.unseen_function ?? ''}\n`,
     );
+  for (const f of r.refusals ?? [])
+    if (f.cause !== 'unseen_function')
+      io.stdout(
+        `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}\n`,
+      );
   for (const u of r.uncovered ?? [])
     io.stdout(
-      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${UNTOUCHED[u.reason]}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
+      `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${untouchedPl(u)}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
     );
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
@@ -297,8 +367,14 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(`${p.table} (${p.columns.join(', ')}): sprawdzono, nie ma tu tej osoby.\n`);
   for (const p of r.judged ?? [])
     io.stdout(
-      `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`,
+      p.theirs
+        ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)} z danymi tej osoby, bo to wiersze innych osób. Tak postanowił człowiek.\n`
+        : p.through === undefined
+          ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`
+          : `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, choć wskazują wiersze tej osoby w tabeli ${p.through}. Tak postanowiono w konfiguracji (keepRows).\n`,
     );
+  io.stdout(`${SEARCHED_PL}\n`);
+  printLooked(r, io);
   printQuestions(r, io);
   printStaying(
     'Co zostaje w bazie w tabelach tej osoby (bez kluczy i pól technicznych):',
@@ -465,11 +541,23 @@ function printExportPlan(r: ExportResult, io: Io): void {
           ? u.settled
             ? `${rowsPl(u.rows ?? 0)} innych osób, nie ma ich w kopii`
             : `${rowsPl(u.rows ?? 0)} może być też czyjeś${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
-          : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
-            ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
-            : u.kinds?.length
-              ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
-              : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+          : u.reason === 'only_named'
+            ? `${onlyNamedPl(u).slice(u.table.length + 2)} Nie ma ${u.rows === 1 ? 'go' : 'ich'} w kopii, bo nikt nie powiedział, czyj${u.rows === 1 ? ' jest' : 'e są'}`
+            : u.reason === 'undeclared_link'
+              ? `do sprawdzenia: ${rowsPl(u.rows ?? 0)}, bo ${(u.columns ?? []).join(', ')} wskazuje wiersze tej osoby w tabeli ${u.parent ?? ''}, a baza nie ma tu klucza obcego; nie ma ich w kopii`
+              : u.reason === 'other_schema' && u.rows !== undefined
+                ? `${untouchedPl(u)}; nie ma ich w kopii`
+                : u.theirs
+                  ? `${untouchedPl(u)}; nie ma ich w kopii`
+                  : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
+                    ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
+                    : u.reason === 'not_readable' ||
+                        u.reason === 'inherited' ||
+                        u.reason === 'not_searched'
+                      ? untouchedPl(u)
+                      : u.kinds?.length
+                        ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+                        : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
   if (r.alsoOthers?.length)
@@ -482,20 +570,18 @@ function printExportPlan(r: ExportResult, io: Io): void {
     );
   for (const p of r.judged ?? [])
     io.stdout(
-      `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo człowiek ocenił, że to nie dane tej osoby.\n`,
+      `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo ${p.theirs ? 'to wiersze innych osób, choć są w nich dane tej osoby. Tak postanowił człowiek.' : p.through === undefined ? 'człowiek ocenił, że to nie dane tej osoby.' : 'konfiguracja mówi (keepRows), że to nie dane tej osoby.'}\n`,
     );
+  io.stdout(`${SEARCHED_PL}\n`);
+  printLooked(r, io);
   if (!r.complete)
     io.stdout(
       'Kopia nie jest pełna: ktoś musi sprawdzić miejsca wymienione wyżej. Archiwum to zapisze, a kod wyjścia to 4.\n',
     );
 }
 
-function printExportFile(r: ExportResult, plan: ExportResult, io: Io): void {
+function printExportFile(r: ExportResult, io: Io): void {
   const shown = r.file === undefined ? '' : relative(io.cwd, r.file) || r.file;
-  if (r.totalRows !== plan.totalRows)
-    io.stdout(
-      `Od pokazania planu baza się zmieniła: w kopii jest ${rowsPl(r.totalRows)}, w planie było ${rowsPl(plan.totalRows)}.\n`,
-    );
   io.stdout(`Zapisano ${shown} (${r.bytes ?? 0} B, sha256 ${r.sha256 ?? ''})\n`);
   io.stdout(
     'Archiwum zawiera dane osobowe tej osoby: przekaż je bezpiecznie i usuń kopie z tego komputera.\n',
@@ -758,18 +844,20 @@ interface Questions {
 interface Talk {
   asked: Set<string>;
   places: PlaceAnswer[];
+  unsure: string[];
 }
 
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
   return (values ?? []).map((v) => {
-    const m = /^([^.=]+)\.([^.=]+)=(hers|not-hers)$/.exec(v);
+    const m = /^([^.=]+)\.([^.=]+)=(hers|not-hers|leave)$/.exec(v);
     if (!m?.[1] || !m[2])
       throw new StonekeepError(
         'CONFIG',
-        '--place must look like <table>.<column>=hers or <table>.<column>=not-hers, as the dry run prints it',
+        '--place must look like <table>.<column>=hers, =not-hers or =leave, as the dry run prints it',
       );
-    return { table: m[1], column: m[2], answer: m[3] === 'hers' ? 'hers' : 'not_hers' };
+    const answer = m[3] === 'hers' || m[3] === 'leave' ? m[3] : 'not_hers';
+    return { table: m[1], column: m[2], answer };
   });
 }
 
@@ -799,7 +887,14 @@ async function settleDecisions(
   }
   // One answer may raise the next question about the same table, so the kind counts too.
   const name = (x: Question | UncoveredTable): string =>
-    JSON.stringify([x.table, 'kind' in x ? x.kind : 'place', ...('column' in x ? [x.column] : [])]);
+    JSON.stringify([
+      x.table,
+      'kind' in x ? x.kind : 'place',
+      ...('column' in x ? [x.column] : []),
+      ...('reason' in x && x.reason === 'undeclared_link' ? [x.columns, x.parent] : []),
+      ...('reason' in x && x.reason === 'only_named' ? ['named'] : []),
+      ...('theirs' in x ? ['theirs'] : []),
+    ]);
   const fresh = <T extends Question | UncoveredTable>(list: readonly T[]): T[] =>
     list.filter((x) => !asked.has(name(x)));
   const answers = await askDecisions(
@@ -813,8 +908,14 @@ async function settleDecisions(
     forCopy,
   );
   for (const x of [...questions.decisions, ...questions.uncovered]) asked.add(name(x));
+  // The same rows under another name once somebody pressed Enter: one question is enough.
+  if (forCopy)
+    for (const d of questions.decisions)
+      if (d.kind === 'owner') asked.add(JSON.stringify([d.table, 'place', 'named']));
   talk.places.push(...answers.places);
-  if (answers.config.length === 0) return answers.places.length > 0;
+  talk.unsure.push(...answers.unsure);
+  const forThisOne = answers.places.length + answers.unsure.length > 0;
+  if (answers.config.length === 0) return forThisOne;
   const engine = await import('@stonekeep/core/engine');
   const before = readFileSync(connectorPath, 'utf8');
   // "Nothing of these people here" cannot stand for a table that the other answers link to her:
@@ -866,7 +967,7 @@ async function settleDecisions(
       .map((table) => ({ table, sharedRows: null })),
     ...linked.filter((l) => !now.has(l.table)).map((l) => ({ table: l.table, unrelated: null })),
   ];
-  if (config.length === 0) return answers.places.length > 0;
+  if (config.length === 0) return forThisOne;
   writeFileAtomic(connectorPath, engine.withDecisions(before, config));
   io.stdout(
     `\nZapisano odpowiedzi (${config.length}) w ${relative(io.cwd, connectorPath) || connectorPath}.\n\n`,
@@ -893,7 +994,7 @@ async function runDelete(
   connectorPath: string,
   flags: EngineFlags,
   io: Io,
-  talk: Talk = { asked: new Set(), places: placesFrom(flags.place) },
+  talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] },
 ): Promise<number> {
   const engine = await import('@stonekeep/core/engine');
   const requested = flags.mode ?? 'delete';
@@ -1162,103 +1263,122 @@ export async function runEngineCommand(
     }
     case 'export': {
       const subject = subjectFrom(flags, io);
-      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place) };
-      for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
-        const copy = engine.createPostgresConnector(now, io.env, logger);
-        // Whose rows are these? Asked before the file is made, not after.
-        const { places } = talk;
-        const seen = await copy.export(subject, { dryRun: true, places });
-        const decisions = seen.decisions ?? [];
-        const uncovered = (seen.uncovered ?? []).filter((u) => u.settled !== true);
-        if (
-          await settleDecisions(
-            now,
-            connectorPath,
-            { decisions, uncovered, layout: seen.layout ?? {} },
-            talk,
-            flags,
-            io,
-            true,
+      const stopPl = (error: unknown): string | undefined =>
+        !(error instanceof engine.EngineStop)
+          ? undefined
+          : error.reason === 'plan_changed'
+            ? `Od pokazania planu baza się zmieniła (${error.findings.map((f) => f.table).join(', ')}). Nie utworzono pliku. Uruchom polecenie jeszcze raz i obejrzyj nowy plan.`
+            : error.reason === 'scope_refused'
+              ? `Nie utworzono pliku: samo czytanie tabel uruchamia tu funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
+              : EXPORT_STOPS[error.reason];
+      try {
+        const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
+        for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
+          const copy = engine.createPostgresConnector(now, io.env, logger);
+          // Whose rows are these? Asked before the file is made, not after.
+          const { places, unsure } = talk;
+          const seen = await copy.export(subject, { dryRun: true, places, unsure });
+          const decisions = seen.decisions ?? [];
+          const uncovered = (seen.uncovered ?? []).filter((u) => u.settled !== true);
+          if (
+            await settleDecisions(
+              now,
+              connectorPath,
+              { decisions, uncovered, layout: seen.layout ?? {} },
+              talk,
+              flags,
+              io,
+              true,
+            )
           )
-        )
-          continue;
-        if (decisions.length > 0) {
-          if (flags.json) out(seen);
-          else
+            continue;
+          if (decisions.length > 0) {
+            if (flags.json) out(seen);
+            else
+              io.stdout(
+                'Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n',
+              );
+            return EXIT_STOPPED;
+          }
+          // No file without a plan: what goes in and what is left out is said before it exists.
+          if (!flags.json) printExportPlan(seen, io);
+          const { saas } = now.connector.config;
+          let providers: ProviderCopyResult[] | undefined;
+          /** One service with a gap makes the whole copy incomplete, like one table. */
+          let servicesComplete = true;
+          if (flags.withProviders) {
+            const { copyFromProviders, createSaasConnectors, isWholeCopy } =
+              await import('@stonekeep/connectors');
+            const book = openRecords(
+              dirname(connectorPath),
+              passwordIn(io.env[now.connector.config.connection.urlEnv]),
+            );
+            providers = await copyFromProviders({
+              database: copy,
+              saas: await createSaasConnectors(saas, io.env),
+              subject: await copy.canonicalKey(subject),
+              identityOverrides: parseSaasIdentities(flags, io.env),
+              known: book.known(),
+              keyed: book.keyed,
+            });
+            servicesComplete = providers.every(isWholeCopy);
+            if (!flags.json) printProviderCopies(providers, servicesComplete, io);
+          } else if (saas.length > 0 && !flags.json)
             io.stdout(
-              'Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n',
+              'Kopia obejmuje tylko bazę. Dane z usług z konfiguracji (saas) dodaje --with-providers.\n',
             );
-          return EXIT_STOPPED;
-        }
-        // No file without a plan: what goes in and what is left out is said before it exists.
-        if (!flags.json) printExportPlan(seen, io);
-        const { saas } = now.connector.config;
-        let providers: ProviderCopyResult[] | undefined;
-        /** One service with a gap makes the whole copy incomplete, like one table. */
-        let servicesComplete = true;
-        if (flags.withProviders) {
-          const { copyFromProviders, createSaasConnectors, isWholeCopy } =
-            await import('@stonekeep/connectors');
-          const book = openRecords(
-            dirname(connectorPath),
-            passwordIn(io.env[now.connector.config.connection.urlEnv]),
-          );
-          providers = await copyFromProviders({
-            database: copy,
-            saas: await createSaasConnectors(saas, io.env),
-            subject: await copy.canonicalKey(subject),
-            identityOverrides: parseSaasIdentities(flags, io.env),
-            known: book.known(),
-            keyed: book.keyed,
-          });
-          servicesComplete = providers.every(isWholeCopy);
-          if (!flags.json) printProviderCopies(providers, servicesComplete, io);
-        } else if (saas.length > 0 && !flags.json)
-          io.stdout(
-            'Kopia obejmuje tylko bazę. Dane z usług z konfiguracji (saas) dodaje --with-providers.\n',
-          );
-        // The records are personal data: counts go to the screen, the rest only into the file.
-        const counted = providers?.map(({ records, ...p }) => ({ ...p, records: records.length }));
-        if (flags.dryRun) {
-          if (flags.json)
-            out(
-              counted
-                ? { ...seen, complete: seen.complete && servicesComplete, providers: counted }
-                : seen,
+          // The records are personal data: counts go to the screen, the rest only into the file.
+          const counted = providers?.map(({ records, ...p }) => ({
+            ...p,
+            records: records.length,
+          }));
+          if (flags.dryRun) {
+            if (flags.json)
+              out(
+                counted
+                  ? { ...seen, complete: seen.complete && servicesComplete, providers: counted }
+                  : seen,
+              );
+            else
+              io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
+            return seen.complete && servicesComplete ? 0 : EXIT_NOT_CLOSABLE;
+          }
+          if (flags.out === undefined)
+            throw new StonekeepError(
+              'CONFIG',
+              'Nie utworzono pliku: podaj, gdzie zapisać kopię (-o kopia.zip), albo obejrzyj sam plan (--dry-run). (export requires an output file or --dry-run)',
             );
-          else io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
-          return seen.complete && servicesComplete ? 0 : EXIT_NOT_CLOSABLE;
-        }
-        if (flags.out === undefined)
-          throw new StonekeepError(
-            'CONFIG',
-            'Nie utworzono pliku: podaj, gdzie zapisać kopię (-o kopia.zip), albo obejrzyj sam plan (--dry-run). (export requires an output file or --dry-run)',
-          );
-        const outFile = resolve(io.cwd, flags.out);
-        const servicesFile = `${outFile.replace(/\.zip$/i, '')}-uslugi.json`;
-        if (providers && existsSync(servicesFile))
-          throw new StonekeepError(
-            'CONFIG',
-            `Nie utworzono pliku: ${relative(io.cwd, servicesFile) || servicesFile} już istnieje. (The file exists and is never overwritten)`,
-          );
-        const r = await copy.export(subject, { outFile, places });
-        if (providers)
-          writeFileSync(
-            servicesFile,
-            `${JSON.stringify({ version: 1, complete: servicesComplete, providers }, null, 2)}\n`,
-            {
-              flag: 'wx',
-              mode: 0o600,
-            },
-          );
-        const complete = r.complete && servicesComplete;
-        if (flags.json) out(counted ? { ...r, complete, providers: counted, servicesFile } : r);
-        else {
-          printExportFile(r, seen, io);
+          const outFile = resolve(io.cwd, flags.out);
+          const servicesFile = `${outFile.replace(/\.zip$/i, '')}-uslugi.json`;
+          if (providers && existsSync(servicesFile))
+            throw new StonekeepError(
+              'CONFIG',
+              `Nie utworzono pliku: ${relative(io.cwd, servicesFile) || servicesFile} już istnieje. (The file exists and is never overwritten)`,
+            );
+          const r = await copy.export(subject, { outFile, places, unsure, confirmed: seen });
           if (providers)
-            io.stdout(`Dane od dostawców: ${relative(io.cwd, servicesFile) || servicesFile}\n`);
+            writeFileSync(
+              servicesFile,
+              `${JSON.stringify({ version: 1, complete: servicesComplete, providers }, null, 2)}\n`,
+              {
+                flag: 'wx',
+                mode: 0o600,
+              },
+            );
+          const complete = r.complete && servicesComplete;
+          if (flags.json) out(counted ? { ...r, complete, providers: counted, servicesFile } : r);
+          else {
+            printExportFile(r, io);
+            if (providers)
+              io.stdout(`Dane od dostawców: ${relative(io.cwd, servicesFile) || servicesFile}\n`);
+          }
+          return complete ? 0 : EXIT_NOT_CLOSABLE;
         }
-        return complete ? 0 : EXIT_NOT_CLOSABLE;
+      } catch (error) {
+        const why = stopPl(error);
+        if (why === undefined) throw error;
+        io.stderr(`${why}\n`);
+        return EXIT_STOPPED;
       }
     }
     case 'delete':

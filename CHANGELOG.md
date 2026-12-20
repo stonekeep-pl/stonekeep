@@ -36,6 +36,8 @@
   owner of the map (`organization`, `project`) are part of the identity. Such a map is written as version 2,
   which 0.9.0 refuses; other projects keep version 1 and their ids. Maps of 0.9.0 are read. An old name
   that fits several fields counts for none of them, and `check` says so in Polish.
+- **A deletion plan approved before this version has to be looked at again.** The code of a plan now also holds
+  the text of everything that runs by itself in the database, so an old code never fits.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
 - **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses
@@ -111,6 +113,59 @@
 - **`export` asks about rows of the person that also point at somebody else**, once for each column: keep them
   or leave them out (`tables.<table>.copyRows`). Without an answer there is no file (exit code 5). It also
   searches places without a link, takes `--place`, and counts rows below hers with an empty person column.
+- **Rows that answer somebody else are a question over every link**, not only over a declared key to another table:
+  an answer in the same table (`parent_id`), a thread in another schema, a column such as `watek_id` that nobody
+  declared. The answer of one person to another was deleted and the request closed.
+- `--mode anonymize` names the rows below shared rows that it clears as well.
+- Table and column names with quotes and other signs can be decided about in the config. A table called
+  `"sklep.zam"` is no longer taken for the table `zam` of the schema `sklep`.
+- `breach` counts people, not keys: two people with one key are two.
+- **A copy holds exactly what its plan showed.** The file was read again after the plan, and a row that came in
+  between went out without its warning. Now there is no file then (exit code 5), and `manifest.json` names the rows
+  that also point at other people.
+- **Rows in which a person is only named** (`author_id`, with nobody else in the row) no longer leave a copy that
+  calls itself complete. Pressing Enter is no answer: the manifest says where they are, until somebody says whose.
+- **"Complete" is said only when no place is left over.** The result lists every relation and column of the database
+  with what became of it. Three kinds of places were silent before: her address in JSON was found and then lost, so
+  one answer could close the request; a materialized view over a table that is not hers; and the address of an order
+  in a column whose name does not say e-mail. Tables on another server and unknown types are named now as well.
+- **Rows of other people are never offered for deletion because of a text.** Her phone in the note of somebody else's
+  order made the program offer that order as hers, and a yes deleted it. Such rows now always stay and are named. A
+  row holding only `1` in a column with texts no longer counts as hers either.
+- **The code of a plan goes by names.** A plan approved on one server holds after a dump and a restore; another major
+  version of PostgreSQL may give another code, and the refusal says so.
+- **The controller decides, the IOD advises.** Examples and hints about deletion and retention say so.
+- **One question about one table**, with the true number of rows for each column. A yes to a column of JSON no longer
+  ends in a database error.
+- **The search does not hold up the shop.** It runs before the transaction that deletes, table by table. Triggers on
+  partitioned tables are allowed. An extension that is merely installed (`pg_cron`) stops nothing.
+- **Her e-mail, phone and numbers are looked for in more places**: written as `anna%40example.com` or `&#64;`, in
+  other schemas, in an index for searching, and also the contact of a single order. Files and tables without rights
+  are named once as not searched, until a person has looked. A street address is not looked for. A number that only
+  happens to be hers (`post_id`) is no question any more. A logical replication slot keeps the request open.
+- **Functions that can reach another server, a file or a program are looked at, all of them**, where something is
+  installed that lets them: an operator, a default or a policy may start them as well as a trigger. Each may be
+  accepted by name. A large object goes only with the row that names it, a publication that does not pass on
+  deletions keeps the request open, and a column a trigger fills from others can be accepted (`derived-column:`).
+- **What a rollback does not bring back is refused**, and every column the plan does not change in a row that stays
+  has to be the same before COMMIT: a trigger emptied the order of another customer when his link was cut.
+- **Rows that hang on deleted rows through a column nobody declared as a key are named**, for example order items
+  without a foreign key. They stayed behind a request that ended as done. They still stay until one answer settles
+  the column (`foreignKeys` or `keepRows`); until then the request is open and a copy is not complete.
+- **Her own values are looked for inside longer texts and JSON too**, in tables the plan does not cover: e-mail,
+  phone in any spelling, state and provider numbers. WooCommerce keeps name, address, e-mail and phone of every
+  order in one string, and a request was closed while it stayed. The search has a limit of time and says which
+  tables it did not reach.
+- **`export` refuses a key that names several people or nobody** (exit code 5), as `delete` does. With a key that
+  is not unique, the copy for one person held the data of both.
+- **A deletion that removes fewer rows than planned is rolled back.** A trigger that only marks rows as deleted
+  left the rows, but links of other people were already cut. Use `--mode anonymize` there.
+- **`TRUNCATE`, DDL and large objects changed by a trigger end in a rollback.** Triggers that reach out of the
+  database are refused before the start, by the name of the function (`trigger-function:<name>` accepts one).
+- A retained table no longer cuts links of other people's records to rows that stay.
+- Two tables whose names become the same file name both reach the copy; the copy is planned and read in one
+  snapshot.
+- **A migration during a run ends with a sentence and exit code 5**, not with a bare SQLSTATE. Nothing is changed.
 - An order is no longer somebody else's because an employee from a separate table handled it.
 - A `stonekeep.connector.yaml` of another `version` gets one message in English and Polish.
 - **The summary lines of `delete`, `export` and `mask` are in Polish** (`ZAKOŃCZONO`, `ZATRZYMANO`, `PRÓBA`),

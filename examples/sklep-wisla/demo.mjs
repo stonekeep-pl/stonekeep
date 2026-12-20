@@ -84,7 +84,7 @@ function run(file, args, { cwd, env = {}, expect = [0] }) {
         else
           fail(
             new Error(
-              `${[file === process.execPath ? 'stonekeep' : file, ...args.filter((a) => a !== CLI)].join(' ')}: kod ${String(code)}\n${stderr || stdout.slice(-3000)}`,
+              `${[file === process.execPath ? 'stonekeep' : file, ...args.filter((a) => a !== CLI)].join(' ')}: kod ${String(code)}\n${`${stdout.slice(-3000)}\n${stderr}`.trim()}`,
             ),
           );
       },

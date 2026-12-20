@@ -2,14 +2,19 @@
  * What the engine cannot tie to a person keeps the request open (D01). A reply signed only with a text
  * and a column `dotyczy` without a key ended as "can be closed", and the reply of somebody else was gone.
  */
+import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   PostgresConnector,
+  applyConfig,
+  introspect,
   loadEngineContext,
   parseConnectorConfig,
   type DeleteOptions,
   type DeleteResult,
 } from '../../src/engine/index.js';
+import { RowIds } from '../../src/engine/row-plan.js';
+import { guessedColumns } from '../../src/engine/unnamed.js';
 import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
@@ -216,10 +221,59 @@ describe('a column without a key and without a name that says "a person"', () =>
     expect((await plan()).uncovered ?? []).toEqual([]);
   });
 
+  it('a column named after another table holds its keys; without that table it is a riddle', async () => {
+    const VISITS = `${USERS} CREATE TABLE terminy (id int PRIMARY KEY, salon_id int, pierwszy_salon_id int); INSERT INTO terminy VALUES (5, 1, 1);`;
+    await sql(url, VISITS);
+    expect((await plan()).uncovered).toMatchObject([
+      { table: 'terminy', columns: ['salon_id', 'pierwszy_salon_id'], rows: 1 },
+    ]);
+    await sql(url, 'CREATE TABLE salony (id int PRIMARY KEY, kolor text)');
+    expect((await plan()).uncovered).toEqual([]);
+  });
+
+  it('rows of the plan are left out of the search, so nothing is read twice for them', async () => {
+    await sql(
+      url,
+      `${USERS} CREATE TABLE zamowienia (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), kontakt text);
+       INSERT INTO zamowienia VALUES (10, 1, 'anna@example.test'), (20, 2, 'bartek@example.test');`,
+    );
+    const { config } = parseConnectorConfig(
+      'version: 1\nconnector: postgres\nsubject: { table: users, key: id }\n',
+      CONNECTOR_YAML,
+    );
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    try {
+      // The limit of time works with a savepoint.
+      await client.query('BEGIN');
+      const catalog = applyConfig(await introspect(client, 'public'), config);
+      const ids = await RowIds.read(client, catalog);
+      const r = await client.query<{ k: string }>(
+        `SELECT ${ids.id('zamowienia')} AS k FROM zamowienia WHERE user_id = 1`,
+      );
+      const email = {
+        column: 'email',
+        category: 'contact',
+        rule: 'email',
+        source: 'rules' as const,
+      };
+      const byTable = new Map([['users', [{ table: 'users', ...email }]]]);
+      const search = async (own: ReadonlyMap<string, ReadonlySet<string>>): Promise<unknown[]> =>
+        (await guessedColumns(client, catalog, config, ids, own, '1', byTable)).found;
+      expect(await search(new Map([['zamowienia', new Set(r.rows.map((x) => x.k))]]))).toEqual([]);
+      // the control: without the plan the same row is found
+      expect(await search(new Map())).toEqual([
+        { table: 'zamowienia', numbers: [], values: ['kontakt'] },
+      ]);
+    } finally {
+      await client.end();
+    }
+  });
+
   it('the number of a row itself is no person, also where no primary key is declared', async () => {
     await sql(
       url,
-      `${USERS} CREATE TABLE logowania (id int, opis text); INSERT INTO logowania VALUES (1, 'x'), (2, 'y');`,
+      `${USERS} CREATE TABLE ustawienia (id int, klucz text); INSERT INTO ustawienia VALUES (1, 'x'), (2, 'y');`,
     );
     expect((await plan()).uncovered ?? []).toEqual([]);
   });

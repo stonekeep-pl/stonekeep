@@ -23,7 +23,7 @@ const base =
     'datamap: stonekeep-datamap.json',
     `datamap: ${JSON.stringify(join(FIXTURE_DIR, 'stonekeep-datamap.json'))}`,
   ) +
-  `\nretentionApprovals:\n  - { connector: postgres, resource: invoices, reference: 'ROPA: faktury', approvedBy: IOD, approvedOn: '2026-01-01' }\n`;
+  `\nretentionApprovals:\n  - { connector: postgres, resource: invoices, reference: 'ROPA: faktury', approvedBy: właściciel sklepu, approvedOn: '2026-01-01' }\n`;
 const KEY = `sk_test_${'a'.repeat(24)}`;
 let harness: PgHarness;
 let url: string;
@@ -304,7 +304,7 @@ rules:
     expect(dry.stdout).toContain('orders (reguła ZAMOWIENIA)');
     expect(dry.stdout).toContain('--override-retention');
 
-    const reason = 'Decyzja IOD, sprawa RODO-2026-014';
+    const reason = 'Decyzja administratora, sprawa RODO-2026-014';
     const over = [...DELETE, '--override-retention', reason];
     const code = planCode((await run(over)).stdout);
     // The code of a run with an override does not open a run without it.

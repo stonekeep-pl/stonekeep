@@ -14,6 +14,12 @@ export function qList(columns: readonly string[]): string {
   return columns.map(q).join(', ');
 }
 
+/**
+ * A value as text for patterns and for functions on text. A column whose collation does not tell large
+ * letters from small ones refuses both (0A000), so the collation of the database is named.
+ */
+export const asText = (expression: string): string => `(${expression})::text COLLATE "default"`;
+
 /** `(a, b)` for composite keys, `a` for single columns. */
 export function qTuple(columns: readonly string[]): string {
   return columns.length === 1 ? q(columns[0] ?? '') : `(${qList(columns)})`;
