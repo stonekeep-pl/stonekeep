@@ -118,7 +118,8 @@ describe('transfers outside the EEA (Art. 13(1)(f) GDPR)', () => {
         activity({ transfers: [{ country: 'USA', safeguard: 'EU-US Data Privacy Framework' }] }),
       ),
     )('klauzula-informacyjna.md');
-    expect(clause).toContain('USA (zabezpieczenie: EU-US Data Privacy Framework;');
+    // a decision of the Commission: no copy of safeguards is promised (Art. 13(1)(f) GDPR)
+    expect(clause).toContain('USA (zabezpieczenie: EU-US Data Privacy Framework)');
     expect(clause).not.toContain('sprawdź u każdego dostawcy');
   });
 
