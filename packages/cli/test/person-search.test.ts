@@ -267,16 +267,24 @@ describe('a known value in other spellings', () => {
     }
   });
 
-  it('a short number is not found by chance in signatures, keys and sums', () => {
+  it('a short number is not found by chance in what noise decodes to', () => {
     const refused: string[] = [];
+    let tried = 0;
     for (let i = 0; i < 20_000; i++) {
       const noise = Buffer.from(hex(`s ${i}`) + hex(`t ${i}`), 'hex').toString('base64');
-      for (const id of ['1', '7', '12'])
-        if (findPerson('raport.json', { note: `podpis ${noise}` }, [id])?.why !== undefined)
-          if (findPerson('raport.json', { note: `podpis ${noise}` }, []) === undefined)
-            refused.push(`${id} ${noise}`);
+      for (const id of ['1', '7', '12']) {
+        // The letters themselves may read like "idDSWZl1". Signatures are made after the search, so
+        // the command never meets them; the panel leaves their two fields out.
+        const raw = new RegExp(`(?:klien|osob|numer|nr|id)\\p{L}*${id}(?![\\p{L}\\d])`, 'iu');
+        if (raw.test(noise) || findPerson('raport.json', { note: noise }, []) !== undefined)
+          continue;
+        tried++;
+        if (findPerson('raport.json', { note: noise }, [id]) !== undefined)
+          refused.push(`${id} ${noise}`);
+      }
     }
     expect(refused).toEqual([]);
+    expect(tried).toBeGreaterThan(50_000);
   }, 60_000);
 
   it('a short number in whole text that was encoded is found', () => {
