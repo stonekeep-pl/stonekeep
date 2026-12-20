@@ -30,6 +30,12 @@ describe('the sentence about IP addresses in server logs', () => {
     const html = page(withLogs(0));
     assert.match(html, /Nie włączyliśmy logów odwiedzin/);
     assert.doesNotMatch(html, /dni, aby zapewnić/);
+    // the legal basis stands next to it, and no promise that the hosting provider keeps nothing
+    assert.match(html, /art\. 6 ust\. 1 lit\. f RODO/);
+    assert.match(html, /art\. 21 RODO/);
+    assert.match(html, /sami nie przechowujemy Twojego adresu IP/);
+    assert.match(html, /Dostawca hostingu może zapisywać go we własnych dziennikach bezpieczeństwa/);
+    assert.doesNotMatch(html, /nie zostaje zapisany/);
   });
 
   it('while the number is not looked up (null) it is a plain sentence, not an invented period', () => {

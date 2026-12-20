@@ -37,13 +37,13 @@
       "label": "lista wysyłkowa",
       "system": "baza sklepu",
       "status": "done",
-      "text": "System przyjął usunięcie lub zanonimizowanie danych."
+      "text": "System przyjął usunięcie lub wyczyszczenie danych."
     },
     {
       "label": "klienci",
       "system": "baza sklepu",
       "status": "done",
-      "text": "System przyjął usunięcie lub zanonimizowanie danych."
+      "text": "System przyjął usunięcie lub wyczyszczenie danych."
     },
     {
       "label": "faktury",
@@ -60,7 +60,7 @@
       "label": "zapisane karty",
       "system": "PayU",
       "status": "done",
-      "text": "System przyjął usunięcie lub zanonimizowanie danych."
+      "text": "System przyjął usunięcie lub wyczyszczenie danych."
     },
     {
       "label": "Zapisane tokeny BLIK",

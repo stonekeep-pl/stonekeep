@@ -32,7 +32,7 @@
       "from": 24,
       "to": 33,
       "screen": "Scena Wniosek: plan usunięcia, zatwierdzenie",
-      "vo": "Klient prosi o usunięcie? Zatwierdzasz plan, a Stonekeep usuwa dane z bazy i usług, a resztę wypisuje jako kroki."
+      "vo": "Klient prosi o usunięcie? Zatwierdzasz plan, a Stonekeep usuwa dane z bazy i podłączonych usług, a resztę wypisuje jako kroki."
     },
     {
       "id": 5,
@@ -64,7 +64,7 @@
       "from": 56,
       "to": 62,
       "screen": "Turbijon: mechanizm w ruchu",
-      "vo": "Terminy i zmiany w kodzie pilnowane bez przerwy."
+      "vo": "Zmiany w kodzie sprawdzane w każdym pull requeście."
     },
     {
       "id": 9,

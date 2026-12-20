@@ -136,8 +136,9 @@ describe('answer to a request for access (Art. 15(1)(c) and (2) GDPR)', () => {
 
   it('asks for named recipients and for the transfer to third countries', () => {
     const letter = doc('odpowiedzi/dostep-do-danych.md');
+    // the instruction stands inside the blank, not in the sentence the person reads
     expect(letter).toContain(
-      'odbiorcy danych (konkretne nazwy; same kategorie tylko wtedy, gdy odbiorców nie da się ustalić)',
+      'odbiorcy danych: [UZUPEŁNIJ: konkretne nazwy; same kategorie tylko wtedy, gdy odbiorców nie da się ustalić]',
     );
     expect(letter).toContain('art. 15 ust. 2 RODO');
     expect(letter).not.toContain('odbiorcy lub kategorie odbiorców');

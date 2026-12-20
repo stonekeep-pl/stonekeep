@@ -12,6 +12,7 @@ import {
   type ArticleRef,
   type LegalLanguage,
 } from './legal.js';
+import { servesMarketing } from './documents.js';
 import { buildRopa, SPECIAL_CATEGORIES, type RopaConfig } from './ropa.js';
 import type { DataMap, DataMapField } from './types.js';
 
@@ -146,6 +147,13 @@ const PL: Catalog = {
     why: 'Projekt przetwarza dane szczególnych kategorii, a rejestr nie wskazuje IOD. Wyznaczenie IOD jest obowiązkowe m.in. przy przetwarzaniu takich danych na dużą skalę jako głównej działalności.',
     action: `Oceń skalę przetwarzania; jeśli IOD jest wymagany, wyznacz go, zawiadom Prezesa UODO w ciągu ${RODO_FACTS.dpoNotifyDays} dni (art. 10 ustawy o ochronie danych osobowych, formularz elektroniczny) i dodaj sekcję dpo w stonekeep.ropa.yaml.`,
   }),
+  directMarketing: (list) => ({
+    title:
+      'Oferty e-mailem, SMS-em lub telefonem: sprawdź zgodę z Prawa komunikacji elektronicznej',
+    why: `Czynności związane z marketingiem bez zgody jako podstawy: ${list}. Wysyłasz oferty e-mailem, SMS-em lub telefonicznie? Niezależnie od podstawy z RODO potrzebujesz uprzedniej zgody odbiorcy (art. 398 Prawa komunikacji elektronicznej). Zgoda z tej ustawy to coś innego niż podstawa z art. 6 RODO, więc jedno nie zastępuje drugiego. To wskazówka do sprawdzenia, nie rozstrzygnięcie: zakres przepisu zależy od rodzaju wiadomości i odbiorcy.`,
+    action:
+      'Sprawdź, jak zbierasz zgodę na takie wiadomości (osobny, niezaznaczony domyślnie wybór), i opisz ją w rejestrze. Przy wątpliwościach zapytaj prawnika.',
+  }),
   noCi: () => ({
     title: 'Brak automatycznej kontroli w CI',
     why: 'Bez kontroli w CI nowe kolumny z danymi osobowymi trafiają do produkcji bez przeglądu, a mapa danych i rejestr przestają być aktualne.',
@@ -254,6 +262,12 @@ const EN: Catalog = {
     why: 'The project processes special-category data and the record names no DPO. A DPO is mandatory, among others, when such data is processed on a large scale as a core activity.',
     action: `Assess the scale; if a DPO is required, appoint one, notify UODO within ${RODO_FACTS.dpoNotifyDays} days (Art. 10 of the Polish Data Protection Act, electronic form) and add the dpo section to stonekeep.ropa.yaml.`,
   }),
+  directMarketing: (list) => ({
+    title: 'Offers by e-mail, SMS or phone: check the consent required by Polish telecom law',
+    why: `Activities that serve marketing without consent as their basis: ${list}. Do you send offers by e-mail, SMS or phone? Whatever the GDPR basis, Art. 398 of the Polish Electronic Communications Law requires the recipient's prior consent. That consent is not the Art. 6 GDPR basis, so one does not replace the other. This is a pointer to check, not a ruling: the scope depends on the kind of message and the recipient.`,
+    action:
+      'Check how you collect consent for such messages (a separate choice, not ticked by default) and describe it in the record. When in doubt, ask a lawyer.',
+  }),
   noCi: () => ({
     title: 'No automated check in CI',
     why: 'Without a CI check new personal-data columns reach production unreviewed, and the data map and record go stale.',
@@ -301,6 +315,7 @@ const REFS: Record<string, (lang: LegalLanguage) => string[]> = {
   online: (l) => [formatRecital(30, l), formatArticle(art(5, 1, 'e'), l)],
   processors: (l) => [formatArticle(art(28, 3), l)],
   noDpo: (l) => [formatArticle(art(37, 1), l), formatArticle(art(37, 7), l)],
+  directMarketing: () => ['art. 398 Prawa komunikacji elektronicznej'],
   noCi: (l) => [formatArticle(art(25, 1), l)],
   noDocuments: (l) => [
     formatArticle(art(5, 2), l),
@@ -381,6 +396,10 @@ export function adviseProject(input: AdviceInput): Advice[] {
       (r) => !r.startsWith('TODO'),
     );
     if (recipients.length > 0) add('processors', 'medium', short(recipients, 4));
+    const marketing = input.ropa.activities
+      .filter((a) => servesMarketing(a) && !a.legalBasis.includes('consent'))
+      .map((a) => a.name);
+    if (marketing.length > 0) add('directMarketing', 'medium', short(marketing));
     const special = fields.some((f) => SPECIAL_CATEGORIES.has(f.category));
     if (special && !input.ropa.dpo) add('noDpo', 'medium');
   }

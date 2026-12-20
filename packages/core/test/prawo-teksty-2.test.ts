@@ -138,8 +138,9 @@ describe('no note to the owner stands in a text for customers', () => {
     );
     const files = generateDocumentPack({ ropa, datamap, asOf: '2026-12-20' });
     const clause = files.find((f) => f.path === 'klauzula-informacyjna.md')?.content ?? '';
-    // The clause starts with the page for the owner ("Klauzulę przekazujesz osobie..."): the sections come after.
-    const sections = clause.slice(clause.indexOf('## Kto przetwarza'));
+    // The whole clause, the introduction too: the page for the owner is a blank to take away.
+    const sections = clause;
+    expect(clause).toContain('[UZUPEŁNIJ: to wskazówka dla Ciebie, usuń ją przed publikacją.');
     expect(sections).toContain('Okres przechowywania');
     const text = outsideBlanks(sections);
     expect(text.match(NOTE)).toBeNull();
@@ -161,9 +162,34 @@ describe('no note to the owner stands in a text for customers', () => {
         generateDocumentPack({ ropa, datamap, asOf: '2026-12-20' }).find(
           (f) => f.path === 'klauzula-informacyjna.md',
         )?.content ?? '';
-      const sections = c.slice(c.indexOf('## Kto przetwarza'));
-      expect(outsideBlanks(sections).match(NOTE), p.id).toBeNull();
+      expect(outsideBlanks(c).match(NOTE), p.id).toBeNull();
     }
+  });
+
+  it('the letters to a customer hold no note to the owner outside [UZUPEŁNIJ] either', () => {
+    const ropa = profileToRopa(
+      parseCompanyProfile({
+        company: { name: 'S', email: 'a@b.pl' },
+        activities: ACTIVITY_PRESETS.map((a) => a.id),
+        services: SERVICE_PRESETS.map((s) => s.id),
+      }),
+      datamap,
+    );
+    const files = generateDocumentPack({ ropa, datamap, asOf: '2026-12-20' });
+    const letters = files.filter((f) => f.path.startsWith('odpowiedzi/'));
+    expect(letters.length).toBeGreaterThanOrEqual(3);
+    for (const f of letters) {
+      expect(outsideBlanks(f.content).match(NOTE), f.path).toBeNull();
+    }
+    // the check is real: the access letter does hold its instruction, but inside a blank
+    const access = letters.find((f) => f.path === 'odpowiedzi/dostep-do-danych.md')?.content ?? '';
+    expect(access).toContain('[UZUPEŁNIJ: konkretne nazwy;');
+    expect(outsideBlanks(access)).not.toContain('konkretne nazwy');
+    // the procedures are written to the owner by nature: only the instruction to the owner about the letters is checked
+    const proc = files.find((f) => f.path === 'procedura-wnioskow.md')?.content ?? '';
+    expect(proc).toBeTruthy();
+    expect(proc).not.toContain('Potwierdź to dla swojej firmy');
+    expect(proc).not.toContain('TODO');
   });
 
   it('the periods of shop, accounts, contact and analytics are blanks to fill', () => {
@@ -269,8 +295,8 @@ describe('the list of agreements', () => {
     expect(c).toContain(
       '- [ ] Dostawca hostingu (podmiot przetwarzający): sprawdź umowę powierzenia',
     );
-    expect(c).toContain('- [ ] Operator płatności: sprawdź rolę w regulaminie dostawcy');
-    expect(c).toContain('- [ ] Firma kurierska: sprawdź rolę w regulaminie dostawcy');
+    expect(c).toContain('- [ ] Operator płatności: sprawdź rolę w regulaminie lub umowie');
+    expect(c).toContain('- [ ] Firma kurierska: sprawdź rolę w regulaminie lub umowie');
   });
 });
 
@@ -301,5 +327,34 @@ describe('the table of special categories', () => {
       'Tabele z danymi szczególnych kategorii: `pacjenci`. Wymagają przesłanki z art. 9 ust. 2 RODO',
     );
     expect(c).not.toContain('które Cię dotyczą: `pacjenci`');
+  });
+});
+
+describe('health data given on explicit consent (Art. 13(2)(c) with Art. 9(2)(a) GDPR)', () => {
+  const WITHDRAW =
+    'cofnięcia w dowolnym momencie zgody na przetwarzanie danych szczególnych kategorii';
+  const explicit = { specialCategoryConditions: ['explicit_consent'] };
+  const health = clauseOf(ropaWith(activity({ legalBasis: ['contract'], ...explicit })));
+  const plain = clauseOf(ropaWith(activity({ legalBasis: ['contract'] })));
+
+  it('names the right to withdraw this consent, and portability', () => {
+    expect(health).toContain(WITHDRAW);
+    expect(health).toContain('art. 7 ust. 3 RODO');
+    expect(health).toContain('przenoszenia danych (art. 20 RODO)');
+  });
+
+  it('asks what is obligatory and what is given on consent, instead of one sentence', () => {
+    expect(health).toMatch(/\*\*Czy musisz podać dane:\*\* \[UZUPEŁNIJ: które dane są wymagane/);
+    expect(health).not.toContain(
+      'Dane potrzebne do zawarcia i wykonania umowy podajesz dobrowolnie',
+    );
+  });
+
+  it('says it once when consent is also the basis, and never without explicit consent', () => {
+    const both = clauseOf(ropaWith(activity({ legalBasis: ['consent'], ...explicit })));
+    expect(both.split(WITHDRAW).length - 1).toBe(1);
+    expect(both).not.toContain('cofnięcia zgody w dowolnym momencie');
+    expect(plain).not.toContain(WITHDRAW);
+    expect(plain).toContain('Dane potrzebne do zawarcia i wykonania umowy');
   });
 });

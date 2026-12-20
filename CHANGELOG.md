@@ -17,6 +17,9 @@
   interest, not under the contract, and "E-mail sending" is two answers: a provider in the EEA (no transfer) and one
   outside it. **An answer saved earlier is still read, but it is shown as unknown** and the console asks you to
   choose again. Nothing in a text for customers is a note to the owner any more: every open question is an `[UZUPEŁNIJ: ...]` field.
+  The clause names the right to withdraw consent for health data given on explicit consent (Art. 13(2)(c) with
+  Art. 9(2)(a)); the note to the owner at the head of the clause is a field to delete. A new advice points to Art. 398
+  of the Polish Electronic Communications Law for offers sent by e-mail, SMS or phone, whatever the GDPR basis.
   Run `stonekeep dokumenty --force` and `stonekeep ropa` again and fill the new `[UZUPEŁNIJ: ...]` fields.
 - **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one
   decision. Now the schema (SQL, Prisma, TypeORM), a named data source (`sources` in the config) and the

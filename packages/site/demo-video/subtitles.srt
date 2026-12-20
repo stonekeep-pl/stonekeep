@@ -12,7 +12,7 @@ Stonekeep najpierw czyta schematy w Twoim projekcie i wskazuje pola z danymi oso
 
 4
 00:00:24,300 --> 00:00:32,700
-Klient prosi o usunięcie? Zatwierdzasz plan, a Stonekeep usuwa dane z bazy i usług, a resztę wypisuje jako kroki.
+Klient prosi o usunięcie? Zatwierdzasz plan, a Stonekeep usuwa dane z bazy i podłączonych usług, a resztę wypisuje jako kroki.
 
 5
 00:00:33,300 --> 00:00:41,700
@@ -28,7 +28,7 @@ Jedna konsola. Siedem narzędzi. Decyzje zostają po stronie administratora dany
 
 8
 00:00:56,300 --> 00:01:01,700
-Terminy i zmiany w kodzie pilnowane bez przerwy.
+Zmiany w kodzie sprawdzane w każdym pull requeście.
 
 9
 00:01:02,300 --> 00:01:23,200

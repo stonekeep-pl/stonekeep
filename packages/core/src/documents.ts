@@ -70,14 +70,19 @@ function activities(ropa: RopaConfig | undefined): RopaActivityConfig[] {
   return ropa?.activities ?? [];
 }
 
-function rightsFor(bases: readonly LegalBasis[]): string[] {
+/** Health or other special-category data given on explicit consent (Art. 9(2)(a) GDPR). */
+function hasExplicitConsent(a: RopaActivityConfig): boolean {
+  return a.specialCategoryConditions.includes('explicit_consent');
+}
+
+function rightsFor(bases: readonly LegalBasis[], explicitConsent = false): string[] {
   const rights = [
     'dostępu do swoich danych i otrzymania ich kopii (art. 15 RODO),',
     'sprostowania danych (art. 16 RODO),',
     'usunięcia danych (art. 17 RODO),',
     'ograniczenia przetwarzania (art. 18 RODO),',
   ];
-  if (bases.includes('consent') || bases.includes('contract')) {
+  if (bases.includes('consent') || bases.includes('contract') || explicitConsent) {
     rights.push('przenoszenia danych (art. 20 RODO),');
   }
   if (bases.includes('legitimate_interests') || bases.includes('public_task')) {
@@ -85,7 +90,12 @@ function rightsFor(bases: readonly LegalBasis[]): string[] {
       'wniesienia sprzeciwu wobec przetwarzania z przyczyn związanych z Twoją szczególną sytuacją (art. 21 RODO),',
     );
   }
-  if (bases.includes('consent')) {
+  if (explicitConsent) {
+    // Art. 13(2)(c) GDPR names Art. 9(2)(a) next to Art. 6(1)(a); Art. 20(1)(a) names both as well.
+    rights.push(
+      'cofnięcia w dowolnym momencie zgody na przetwarzanie danych szczególnych kategorii, np. o zdrowiu, bez wpływu na zgodność z prawem przetwarzania przed jej cofnięciem (art. 7 ust. 3 RODO),',
+    );
+  } else if (bases.includes('consent')) {
     rights.push(
       'cofnięcia zgody w dowolnym momencie, bez wpływu na zgodność z prawem przetwarzania przed jej cofnięciem (art. 7 ust. 3 RODO),',
     );
@@ -119,7 +129,12 @@ function marketingQuestion(a: RopaActivityConfig): string | undefined {
   );
 }
 
-function requirementText(bases: readonly LegalBasis[]): string {
+function requirementText(bases: readonly LegalBasis[], explicitConsent = false): string {
+  if (explicitConsent) {
+    return FILL(
+      'które dane są wymagane ustawą (podaj przepis) albo potrzebne do umowy, a które, w tym dane o zdrowiu, podajesz na podstawie zgody, czyli dobrowolnie, i co się stanie, gdy ktoś ich nie poda',
+    );
+  }
   // One sentence about all the data is true only when one basis stands behind it
   // (Art. 13(2)(e) GDPR; a recruitment set mixes a statutory list with consent).
   // A legitimate interest beside a statute may be about other data than the statute asks for.
@@ -173,7 +188,9 @@ function informationClause(input: DocumentPackInput): DraftFile {
   const { ropa, asOf } = input;
   const out: string[] = [
     HEADER('Klauzula informacyjna (art. 13 RODO)', asOf),
-    'Klauzulę przekazujesz osobie w chwili zbierania od niej danych: w formularzu rejestracji, w polityce prywatności, w stopce e-maila albo w umowie. Jeśli dane pochodzą z innego źródła niż od osoby, stosuje się art. 14 RODO (podaj też kategorie danych i źródło).',
+    FILL(
+      'to wskazówka dla Ciebie, usuń ją przed publikacją. Klauzulę przekazujesz osobie w chwili zbierania od niej danych: w formularzu rejestracji, w polityce prywatności, w stopce e-maila albo w umowie. Jeśli dane pochodzą z innego źródła niż od osoby, stosuje się art. 14 RODO (podaj też kategorie danych i źródło)',
+    ),
     '',
     '## Kto przetwarza Twoje dane',
     '',
@@ -226,11 +243,11 @@ function informationClause(input: DocumentPackInput): DraftFile {
       '',
       `**Okres przechowywania:** ${val(a.retention, 'jak długo przechowujesz dane albo kryteria ustalania tego okresu')}`,
       '',
-      `**Czy musisz podać dane:** ${requirementText(a.legalBasis)}`,
+      `**Czy musisz podać dane:** ${requirementText(a.legalBasis, hasExplicitConsent(a))}`,
       '',
       '**Twoje prawa.** Masz prawo do:',
       '',
-      ...rightsFor(a.legalBasis).map((r) => `- ${r}`),
+      ...rightsFor(a.legalBasis, hasExplicitConsent(a)).map((r) => `- ${r}`),
       '',
     );
     if (servesMarketing(a)) {
@@ -314,7 +331,7 @@ Informacje o przetwarzaniu:
 
 - cele przetwarzania: ${FILL('cele')};
 - kategorie danych: ${FILL('kategorie danych')};
-- odbiorcy danych (konkretne nazwy; same kategorie tylko wtedy, gdy odbiorców nie da się ustalić): ${FILL('odbiorcy')};
+- odbiorcy danych: ${FILL('konkretne nazwy; same kategorie tylko wtedy, gdy odbiorców nie da się ustalić')};
 - okres przechowywania: ${FILL('okres lub kryteria')};
 - przekazywanie do państw trzecich lub organizacji międzynarodowych i zabezpieczenia (art. 15 ust. 2 RODO): ${FILL('„nie przekazujemy” albo państwo i zabezpieczenie')};
 - źródło danych, jeśli nie zebraliśmy ich od Pani/Pana: ${FILL('źródło albo „dane zebraliśmy bezpośrednio od Pani/Pana”')};
@@ -463,7 +480,7 @@ function processorChecklist(input: DocumentPackInput): DraftFile {
   const content = `${HEADER('Umowa powierzenia przetwarzania danych: lista kontrolna (art. 28 RODO)', input.asOf)}
 Umowę powierzenia zawierasz z każdym podmiotem, który przetwarza dane osobowe na Twoje zlecenie: hosting, poczta e-mail, newsletter, biuro rachunkowe, CRM, helpdesk, programista z dostępem do bazy produkcyjnej. Duzi dostawcy publikują gotowe umowy (DPA); sprawdź je według tej listy.
 
-${recipients.length > 0 ? `**Odbiorcy z Twojego rejestru.** Najpierw ustal rolę każdego z nich. Umowę powierzenia zawierasz tylko z tym, kto przetwarza dane w Twoim imieniu. Operator płatności albo kurier może być odrębnym administratorem:\n\n${recipients.map((r) => `- [ ] ${r}: ${isProcessorLike(r) ? 'sprawdź umowę powierzenia' : 'sprawdź rolę w regulaminie dostawcy'}`).join('\n')}\n` : ''}
+${recipients.length > 0 ? `**Odbiorcy z Twojego rejestru.** Najpierw ustal rolę każdego z nich. Umowę powierzenia zawierasz tylko z tym, kto przetwarza dane w Twoim imieniu. Operator płatności albo kurier może być odrębnym administratorem:\n\n${recipients.map((r) => `- [ ] ${r}: ${isProcessorLike(r) ? 'sprawdź umowę powierzenia' : 'sprawdź rolę w regulaminie lub umowie'}`).join('\n')}\n` : ''}
 ## Umowa musi określać (art. 28 ust. 3 RODO)
 
 - [ ] przedmiot i czas trwania przetwarzania

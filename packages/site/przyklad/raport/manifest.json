@@ -8,13 +8,13 @@
   "files": [
     {
       "path": "raport-dla-klienta.html",
-      "size": 13652,
-      "sha256": "385c07b740c98d8b07719190465eaf3152761e447ffe450d462323ac6b51223b"
+      "size": 13646,
+      "sha256": "adda72a7e700a652ae989be9071afdd3d7dca31b49fff7d12326f1cacbc39f70"
     },
     {
       "path": "raport-dla-klienta.json",
-      "size": 5043,
-      "sha256": "78106e620dbabe006e226755be5f429ea6194de142aa6892fe308e14f4426ad9"
+      "size": 5037,
+      "sha256": "4f6146089e8423fae540aec5df15f29432d9c301ad3a808f7ce00705ba45411e"
     },
     {
       "path": "zalacznik-techniczny.html",
