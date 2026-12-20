@@ -107,7 +107,9 @@ Usage:
   stonekeep report sign <folder> --key <file>   Sign a report folder (also: report create ... --key <file>)
   stonekeep report verify <folder> --public-key <file.pub> | --fingerprint <fp>   Signature + files; exit 10-15 on failure
   stonekeep retention plan --rules <f> --facts <f> [--request]   What may be erased and what stays; calculates only
-  stonekeep flows [path]     Where mapped fields go inside a function: logs and one HTTP client (questions, not leaks)
+  stonekeep flows [path] [--base <folder|git ref>] [--fail-on-new]   Possible paths of personal data in TS, JS and PHP code: logs, AI, analytics, HTTP, files
+  stonekeep flows [path] --pokaz <id> | --popraw <id> [--zastosuj]   One path in full; a fix as a diff, written only with --zastosuj
+  stonekeep flows [path] --akceptuj <id> --wlasciciel <who> --uzasadnienie <why> --do <date>   Accept one path, for this project only
   stonekeep mask             Clone production into staging with personal data replaced by fakes
   stonekeep breach --tables a,b   Breach impact (records, data subjects, categories) + Art. 33 draft
   stonekeep breach-card      Breach decision card in Polish: facts, two assessments, a person's decision, history
@@ -741,6 +743,15 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         'request-ref': { type: 'string' },
         'identity-confirmed': { type: 'boolean', default: false },
         base: { type: 'string' },
+        'fail-on-new': { type: 'boolean', default: false },
+        pokaz: { type: 'string' },
+        popraw: { type: 'string' },
+        zastosuj: { type: 'boolean', default: false },
+        akceptuj: { type: 'string' },
+        wlasciciel: { type: 'string' },
+        uzasadnienie: { type: 'string' },
+        do: { type: 'string' },
+        engine: { type: 'string' },
         model: { type: 'string' },
         offline: { type: 'boolean', default: false },
         preview: { type: 'boolean', default: false },
@@ -1044,6 +1055,16 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             config: values.config !== undefined ? resolve(io.cwd, values.config) : undefined,
             datamap: values.datamap !== undefined ? resolve(io.cwd, values.datamap) : undefined,
             format: values.json ? 'json' : values.format,
+            base: values.base,
+            failOnNew: values['fail-on-new'],
+            show: values.pokaz,
+            fix: values.popraw,
+            apply: values.zastosuj,
+            accept: values.akceptuj,
+            owner: values.wlasciciel,
+            reason: values.uzasadnienie,
+            until: values.do,
+            engine: values.engine,
           },
           io,
         );

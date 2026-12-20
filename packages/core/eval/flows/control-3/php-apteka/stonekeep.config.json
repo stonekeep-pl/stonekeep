@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "E_RECEPTA_URL": { "name": "e-recepta", "kind": "external_service" } } } }

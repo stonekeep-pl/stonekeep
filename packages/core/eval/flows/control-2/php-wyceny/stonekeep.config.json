@@ -1,0 +1,7 @@
+{
+  "flows": {
+    "targets": {
+      "WY_CRM_URL": { "name": "crm-hurtownia", "kind": "own_service" }
+    }
+  }
+}

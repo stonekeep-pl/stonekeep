@@ -1,0 +1,31 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Subscriber {
+  id        Int        @id @default(autoincrement())
+  firstName String
+  lastName  String
+  email     String
+  phone     String?
+  address1  String
+  postcode  String
+  city      String
+  plan      String     @default("basic")
+  status    String     @default("active")
+  shipments Shipment[]
+}
+
+model Shipment {
+  id           Int        @id @default(autoincrement())
+  subscriberId Int
+  boxCode      String
+  weightKg     Float
+  status       String     @default("packed")
+  subscriber   Subscriber @relation(fields: [subscriberId], references: [id])
+}

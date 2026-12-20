@@ -1,0 +1,1 @@
+{ "flows": { "targets": { "ZATWIERDZANIE_URL": { "name": "zatwierdzanie", "kind": "own_service" } } } }

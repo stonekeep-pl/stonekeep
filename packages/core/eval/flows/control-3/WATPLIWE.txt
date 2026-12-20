@@ -1,0 +1,21 @@
+Watpliwe etykiety (plik:linia - powod)
+
+ts-przedszkole/lib/eksport.ts:6 - d.rodzic.phone przez Prisma include (zagniezdzony rekord); czy to zrodlo zalezy od analizy
+ts-liczniki/src/service.ts:21 - hash przez funkcje projektu anonimowyId (createHash wewnatrz innego pliku)
+ts-liczniki/src/service.ts:20 - meterNo (numer licznika) uznany za niepersonalny, choc pozwala powiazac osobe
+ts-liczniki/src/service.ts:73 - dlugosc zaszyfrowanego tekstu: NONE (liczba z danych osobowych)
+ts-wycena/src/operat.ts:56 - update z data: { lastName, phone } gdzie wartosci to stale ('ANON', '000000000'): NONE
+ts-wycena/src/operat.ts:55 - zmienna nadpisana przed sinkiem
+ts-notariusz/src/server.ts:13 - dlugosc pesel: NONE
+ts-notariusz/src/server.ts:27 - pesel nadpisany stala po warunku na jego dlugosci
+ts-taxi/src/mapy.ts (opisTrasy) - let opis = p.fullName; nadpisane przed axios.post: NONE
+js-jedzenie/index.js:23 - swobodny tekst "notatka" z req.body: NONE (nazwa nie jest osobowa)
+js-jedzenie/index.js:31, 41 - Sequelize instancja .update(): NONE (stale / nie-osobowe pola)
+js-parafia/kolenda.js:11 - Object.keys(licznik).length: klucze to nazwiska, ale logowana jest tylko liczba
+js-parafia/index.js:23 - create({ data: body }) po delete body.pesel: REVIEW storage (pola nieznane)
+js-telemedycyna/src/app.js:46 - Set(...pesel).size: liczba, NONE
+php-presta-karty/karty.php:61 - substr(firstname, 0, 1) jako maska imienia (inicjal) - czy to [mask]
+php-woo-porzucone/src/Przypomnienia.php:51 - array_keys($dane): nazwy kluczy, nie wartosci: NONE
+php-apteka/src/Recepta/ReceptaService.php:40 - fputcsv po unset czterech kluczy; reszta tablicy to tylko 'ilosc': NONE
+php-apteka/src/Recepta/ReceptaService.php:26 - strlen($pesel) w danych http: NONE
+php-woo-przedsprzedaz/plugin.php:66 i php-woo-porzucone/src/Ajax.php, php-apteka/public/index.php - $$zmienna jako GAP (nazwa zmiennej z $_GET)

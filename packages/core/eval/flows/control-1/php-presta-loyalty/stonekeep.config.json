@@ -1,0 +1,8 @@
+{
+  "flows": {
+    "loggers": ["lojalnosc_log"],
+    "targets": {
+      "LOJALNOSC_PARTNER": { "name": "partner-lojalnosciowy", "kind": "external_service" }
+    }
+  }
+}

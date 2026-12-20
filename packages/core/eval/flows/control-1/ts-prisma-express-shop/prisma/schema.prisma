@@ -1,0 +1,31 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Order {
+  id              Int      @id @default(autoincrement())
+  numerZamowienia String   @unique
+  phone           String
+  email           String
+  firstName       String
+  lastName        String
+  city            String
+  postcode        String
+  total           Decimal
+  status          String
+  createdAt       DateTime @default(now())
+}
+
+model Shipment {
+  id             Int     @id @default(autoincrement())
+  recipientPhone String?
+  recipientName  String?
+  recipientCity  String?
+  kwota          Decimal?
+  status         String?
+}

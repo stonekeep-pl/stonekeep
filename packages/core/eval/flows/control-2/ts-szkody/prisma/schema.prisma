@@ -1,0 +1,30 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model PolicyHolder {
+  id        Int     @id @default(autoincrement())
+  firstName String
+  lastName  String
+  email     String
+  phone     String?
+  pesel     String
+  iban      String
+  city      String?
+  claims    Claim[]
+}
+
+model Claim {
+  id          Int          @id @default(autoincrement())
+  claimNumber String       @unique
+  status      String       @default("new")
+  kwota       Float
+  description String
+  holderId    Int
+  holder      PolicyHolder @relation(fields: [holderId], references: [id])
+}

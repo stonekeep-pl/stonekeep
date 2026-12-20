@@ -55,6 +55,7 @@ export function readdirSync(p, o) {
     name,
     isFile: () => !dir,
     isDirectory: () => dir,
+    isSymbolicLink: () => false,
   }));
 }
 const tylkoOdczyt = () => {

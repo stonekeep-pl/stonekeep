@@ -1,0 +1,8 @@
+{
+  "flows": {
+    "targets": {
+      "KURIER_API_URL": { "name": "kurier-express", "kind": "external_service" },
+      "ERP_ENDPOINT": { "name": "erp-sklepu", "kind": "own_service" }
+    }
+  }
+}
