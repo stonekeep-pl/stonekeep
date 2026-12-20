@@ -163,14 +163,14 @@ export const PL: ScanTexts = {
   notAssessed: (n) =>
     `Tabele nieocenione: ${n}. Nic w nich nie wskazuje na ludzi, ale nikt tego jeszcze nie potwierdził:`,
   notAssessedHow:
-    'Nie ma tam danych osobowych? Wklej wiersz do „overrides” w stonekeep.config.json. Nowa kolumna w takiej tabeli wróci jako pytanie.',
+    'Nie ma tam danych osobowych? Wklej wiersz do „overrides” w stonekeep.config.json. Są? Wpisz tam przy kolumnie „category”, np. "contact". Nowa kolumna w takiej tabeli wróci jako pytanie.',
   passedThings: (tables) =>
     `Pominięte jako listy rzeczy: ${tables}. Nic nie trzeba robić. Jeśli w którejś są dane ludzi, wpisz jej kolumny do „overrides” w stonekeep.config.json.`,
   passedKeys: (tables) => `Tabele z samymi kluczami i datami zapisu: ${tables}.`,
   passedRecord: (tables) =>
     `Kwoty, daty i podobne kolumny w tabelach o ludziach: ${tables}. Nie trzeba o nich decydować. Należą do osoby, której dotyczy wiersz, więc obejmuje je kopia danych i usunięcie. Jeśli któraś mówi coś więcej, nadaj jej kategorię w „overrides”.`,
   nothingRead:
-    'Nie odczytano żadnego schematu. Stonekeep czyta migracje SQL (.sql), Prismę (.prisma), encje TypeORM (.ts), JSON Schema i OpenAPI (.json, .yaml). Nie czyta modeli Django, Rails, Laravel ani Hibernate, ani Liquibase XML. Sprawdź ścieżkę i „exclude” w ustawieniach albo wyeksportuj schemat do SQL, dodaj go do projektu i uruchom polecenie jeszcze raz, np. „pg_dump --schema-only”, „manage.py sqlmigrate” albo „liquibase update-sql”',
+    'Nie odczytano żadnego schematu. Stonekeep czyta migracje SQL (.sql), Prismę (.prisma), encje TypeORM (.ts), JSON Schema i OpenAPI (.json, .yaml). Nie czyta modeli Django, Rails, Laravel ani Hibernate, ani Liquibase XML. Sprawdź ścieżkę i „exclude” w ustawieniach albo wyeksportuj schemat do SQL, dodaj go do projektu i uruchom polecenie jeszcze raz, np. „pg_dump --schema-only”, w Laravelu „php artisan schema:dump”, „manage.py sqlmigrate” albo „liquibase update-sql”',
   notWhole:
     'Skan nie obejmuje całego repozytorium: popraw pliki wymienione wyżej albo wpisz je w „exclude”. Do tego czasu „stonekeep check” kończy się błędem.',
   mapLeft: 'Dotychczasowa mapa danych została bez zmian.',

@@ -1,0 +1,74 @@
+/** What somebody meets on the first day: no schema that can be read, no right to write, open questions. */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { main } from '../src/index.js';
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'stonekeep-pierwszy-'));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+const put = (file: string, text: string): void => {
+  mkdirSync(dirname(join(dir, file)), { recursive: true });
+  writeFileSync(join(dir, file), text);
+};
+async function run(...args: string[]) {
+  const io = { out: '', err: '' };
+  const code = await main(args, {
+    stdout: (t) => (io.out += t),
+    stderr: (t) => (io.err += t),
+    cwd: dir,
+    env: {},
+  });
+  return { code, ...io, all: io.out + io.err };
+}
+const USERS = 'CREATE TABLE users (id int PRIMARY KEY, email text, full_name text);\n';
+
+it('a Laravel shop is told the one command that gives a schema Stonekeep reads', async () => {
+  put(
+    'database/migrations/2024_01_01_000000_create_users_table.php',
+    "<?php\nSchema::create('users', function ($table) { $table->string('email'); });\n",
+  );
+  const r = await run('init', '--ci', 'none');
+  expect(r.code).toBe(2);
+  expect(r.all).toContain('php artisan schema:dump');
+});
+
+it('a place that cannot be written to is named, without a stack trace', async () => {
+  put('db/1.sql', USERS);
+  put('.github', 'a file where a folder has to be\n');
+  const r = await run('init', '--ci', 'github');
+  expect(r.code).toBe(2);
+  expect(r.all).not.toMatch(/\n\s+at .*\(?.*:\d+:\d+\)?/);
+  expect(r.all).toMatch(/Nie można zapisać|nie da się zapisać/i);
+});
+
+it('tables that wait for a person are listed, with the way to decide', async () => {
+  put(
+    'db/1.sql',
+    `${USERS}CREATE TABLE parametry (id int PRIMARY KEY, wartosc text, uwagi2 text);\n`,
+  );
+  const { out } = await run('init', '--ci', 'none');
+  expect(out).toMatch(/czekają na decyzję człowieka: 1/);
+  expect(out).toMatch(/"parametry\.\{wartosc,uwagi2\}": \{ "ignore": true/);
+  expect(out).toMatch(/Są\? Wpisz tam przy kolumnie „category”/);
+});
+
+it('a category that nobody knows is named and does not count as confirmed', async () => {
+  put('db/1.sql', USERS);
+  put('stonekeep.config.json', '{ "overrides": { "users.email": { "category": "wymyslona" } } }\n');
+  const r = await run('scan');
+  expect(r.all).toMatch(/users\.email[^\n]*wymyslona/);
+  expect(r.all).toMatch(/nie zna/);
+  expect(r.all).not.toMatch(/Potwierdzone przez człowieka: [1-9]/);
+});
+
+it('after init there is a way to the request of a person', async () => {
+  put('db/1.sql', USERS);
+  const { out } = await run('init', '--ci', 'none');
+  expect(out).toMatch(/poprosi o kopię albo usunięcie/);
+  expect(out).toMatch(/stonekeep(?:\.cmd)? setup/);
+  expect(out).toMatch(/stonekeep(?:\.cmd)? discover/);
+});

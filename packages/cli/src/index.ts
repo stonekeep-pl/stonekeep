@@ -41,12 +41,14 @@ import { saveForUndo } from './undo-copy.js';
 import {
   because,
   categoryName,
-  isLang,
   decisionsLeft,
+  isLang,
   openLines,
   stateLines,
   textsOf,
   type Lang,
+  unknownCategories,
+  unknownCategoryLines,
 } from './scan-text.js';
 
 const ENGINE_COMMANDS = new Set(['discover', 'export', 'delete', 'mask', 'breach']);
@@ -367,6 +369,7 @@ function runScan(
     datamapPath: flags.out !== undefined ? resolve(io.cwd, flags.out) : undefined,
   });
   const lang = languageOf(flags.lang, config);
+  io.stderr(unknownCategoryLines(config, lang));
   const t = textsOf(lang);
   const before = flags.dryRun ? undefined : refuseToReplace(config);
   const scanned = scan(config);
@@ -434,7 +437,7 @@ function runScan(
   if (result.incomplete.length > 0) io.stderr(`${t.notWhole}\n`);
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
-  io.stdout(stateLines(map.fields, lang));
+  io.stdout(stateLines(map.fields, lang, unknownCategories(config)));
   io.stdout(openLines(result, lang));
   // `scan` writes the full names into the map; the decisions in the other files keep the short ones.
   if (before !== undefined && oldNames(before, result.identities) > 0) io.stdout(`\n${oldMap(io)}`);
@@ -661,6 +664,7 @@ async function runCheck(
     datamapPath: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
   });
   const lang = languageOf(flags.lang, config);
+  io.stderr(unknownCategoryLines(config, lang));
   const datamap = readDataMap(config.datamapPath);
   const result = check(config, datamap, {
     strict: flags.strict,
