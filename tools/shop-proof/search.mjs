@@ -5,12 +5,17 @@
  *   node search.mjs <mysql url> <text> [<text>…]
  */
 import { createRequire } from 'node:module';
+import { within } from './lib.mjs';
 
 const require = createRequire(new URL('../../packages/core/package.json', import.meta.url));
 const mysql = require('mysql2/promise');
 
 export async function search(url, texts) {
   const c = await mysql.createConnection({ uri: url, charset: 'utf8mb4' });
+  return within('the search of the whole database', c, () => look(c, texts));
+}
+
+async function look(c, texts) {
   try {
     const [columns] = await c.query(
       `SELECT c.TABLE_NAME AS t, c.COLUMN_NAME AS c FROM information_schema.COLUMNS c

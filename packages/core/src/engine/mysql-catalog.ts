@@ -452,7 +452,11 @@ export async function readNotes(client: pg.Client, schema: string): Promise<RunN
       'SELECT @@GLOBAL.general_log AS "all", @@GLOBAL.slow_query_log AS "slow"',
     )
   ).rows;
+  const databases = await client.query<{ n: string }>(
+    `SELECT SCHEMA_NAME AS n FROM information_schema.SCHEMATA WHERE ${ofUsers('SCHEMA_NAME')} ORDER BY SCHEMA_NAME`,
+  );
   return [
+    { kind: 'databases', name: databases.rows.map((r) => r.n).join(', ') },
     ...events.rows.map(({ n }): RunNote => ({ kind: 'event', name: n })),
     ...(logs?.all === '1' ? [{ kind: 'general_log' as const }] : []),
     ...(logs?.slow === '1' ? [{ kind: 'slow_log' as const }] : []),

@@ -1216,7 +1216,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
 
     it('a table of another server is named, never read and never changed, whatever the answer', async () => {
       const p = await shop(`${SHOP}
-        CREATE TABLE daleko (id int PRIMARY KEY, klient_id int, email varchar(190)); INSERT INTO daleko VALUES (1, 1, 'a@x.test');`);
+        CREATE TABLE daleko (id int PRIMARY KEY, klient_id int, email varchar(190)); INSERT INTO daleko VALUES (1, 1, 'anna@example.test');`);
       const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
         ?.value as MysqlSession['query'];
       const asked: string[] = [];
@@ -1251,6 +1251,38 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       }
       expect(asked.filter((text) => text.includes('daleko'))).toEqual([]);
       expect(await ids(p, 'daleko')).toEqual([1]);
+    });
+
+    it('a copy by a login that may not see everything is not complete, and names the missing right', async () => {
+      const p = await shop(
+        `${SHOP} CREATE TABLE zapiski (id int PRIMARY KEY, tresc text); INSERT INTO zapiski VALUES (1, 'pisać na anna@example.test');`,
+        { rights: 'USAGE' },
+      );
+      const give = (right: string, on: string): Promise<unknown> =>
+        run(server.admin, `GRANT ${right} ON ${on} TO ${p.login}`);
+      for (const t of ['klienci', 'zamowienia', 'pozycje'])
+        await give('SELECT', `"${p.name}"."${t}"`);
+      const few = await engine(p.url).export('1', { dryRun: true });
+      expect(few.complete).toBe(false);
+      const [blind] = (few.uncovered ?? []).filter((u) => u.table === '*');
+      expect(blind).toMatchObject({ table: '*', reason: 'not_readable' });
+      expect(blind?.grant).toContain(`.* TO ${p.login}`);
+      // The statement in the sentence is the one that helps.
+      await run(server.admin, (blind?.grant ?? '').replaceAll('`', '"'));
+      const all = await engine(p.url).export('1', { dryRun: true });
+      expect((all.uncovered ?? []).map((u) => u.table)).not.toContain('*');
+      expect((all.uncovered ?? []).map((u) => u.table)).toContain('zapiski');
+    });
+
+    it('the plan and the copy name the databases this login sees', async () => {
+      const unseen = await shop();
+      const p = await shop();
+      for (const { notes } of [await look(p), await engine(p.url).export('1', { dryRun: true })]) {
+        const names = (notes ?? []).find((n) => n.kind === 'databases')?.name?.split(', ') ?? [];
+        // MariaDB gives everybody a database called test, and then it belongs into the sentence.
+        expect(names.filter((n) => n !== 'test')).toEqual([p.name]);
+        expect(names).not.toContain(unseen.name);
+      }
     });
 
     it('events and logs of the server are named beside the plan', async () => {

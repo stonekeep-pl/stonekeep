@@ -357,6 +357,8 @@ export class PostgresConnector implements Connector {
   protected surroundings(client: pg.Client): Promise<Surroundings> {
     return readSurroundings(client, this.config.connection.schema);
   }
+  /** What this login may not see at all. PostgreSQL shows the names of everything to everybody. */
+  protected blind?(client: pg.Client): Promise<UncoveredTable[]>;
   /** A mark of the tables as they are now: see `schema-mark.ts`. */
   protected schemaMark(client: pg.Client): Promise<string> {
     return schemaMark(client, this.config.connection.schema);
@@ -716,6 +718,7 @@ export class PostgresConnector implements Connector {
         const { config } = this;
         const { byTable } = this.piiByTable(catalog);
         const around = await this.surroundings(client);
+        const blind = (await this.blind?.(client)) ?? [];
         const copy = await planCopy(
           client,
           catalog,
@@ -727,6 +730,7 @@ export class PostgresConnector implements Connector {
             const outside = this.uncovered(catalog, config, reachable, byTable);
             return [
               ...outside,
+              ...blind,
               ...hidden(around, catalog, reachable),
               ...looseKeys(catalog, config, reachable, outside),
               // No copy reaches into another schema, so a key from there to her settles nothing.

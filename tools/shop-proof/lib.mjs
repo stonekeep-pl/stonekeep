@@ -13,10 +13,16 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { clearTimeout } from 'node:timers';
 import { fileURLToPath } from 'node:url';
 
+/** The last line on the screen says where a proof was when its time was over. */
+let at = 'the start';
 /** One line on the screen. */
-export const say = (text) => process.stdout.write(`${text}\n`);
+export const say = (text) => {
+  if (text.trim() !== '') at = text.trim().split('\n').at(-1);
+  process.stdout.write(`${text}\n`);
+};
 export const complain = (text) => process.stderr.write(`${text}\n`);
 
 export const here = dirname(fileURLToPath(import.meta.url));
@@ -24,7 +30,39 @@ export const root = join(here, '..', '..');
 const mysql = createRequire(join(root, 'packages/core/package.json'))('mysql2/promise');
 const { PHP = 'php', PHP_EXT, STONEKEEP_TEST_MARIADB_URL: ADMIN } = process.env;
 
-/** `needs`: environment variables with the unpacked programs. */
+// Nothing here may wait for ever: one step has 15 minutes, the whole proof an hour.
+const { STEP_SECONDS = '900', PROOF_SECONDS = '3600' } = process.env;
+const end = Date.now() + Number(PROOF_SECONDS) * 1000;
+const left = () => Math.max(1, Math.min(Number(STEP_SECONDS) * 1000, end - Date.now()));
+let stopped;
+const over = (step, ms) => {
+  stopped = `the time is over (${Math.ceil(ms / 1000)} s) in the step: ${step}, after "${at}"`;
+  return new Error(stopped);
+};
+/** A program with a limit of time. A timer here could not stop it, because it would never get its turn. */
+export function run(step, program, args, options) {
+  const limit = left();
+  const r = spawnSync(program, args, { ...options, timeout: limit, killSignal: 'SIGKILL' });
+  if (r.error?.code === 'ETIMEDOUT') throw over(step, limit);
+  if (r.error) throw r.error;
+  return r;
+}
+/** The same for questions to the database. */
+export async function within(step, connection, work, limit = left()) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      connection.destroy();
+      reject(over(step, limit));
+    }, limit);
+  });
+  try {
+    return await Promise.race([work(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Is the unpacked program whole? Windows cleans its temporary folder by the date of the files, and an
  * archive gives back old dates: then PHP dies in the middle without a word.
@@ -39,6 +77,7 @@ export function whole(name, folder, files) {
   );
   process.exit(2);
 }
+/** `needs`: environment variables with the unpacked programs. */
 export function throwAway(name, needs, scripts) {
   const missing = [...needs, 'STONEKEEP_TEST_MARIADB_URL'].filter((v) => !process.env[v]);
   if (missing.length > 0) {
@@ -94,17 +133,21 @@ export function throwAway(name, needs, scripts) {
       'disable_functions=mail,fsockopen,pfsockopen',
     ].join('\n'),
   );
-  const sql = async (text) => {
+  const sql = async (text, limit) => {
     const c = await mysql.createConnection({ uri: ADMIN, multipleStatements: true });
-    try {
-      return (await c.query(text))[0];
-    } finally {
+    const ask = async () => {
+      const [rows] = await c.query(text);
       await c.end();
-    }
+      return rows;
+    };
+    return within(`SQL ${text.trim().slice(0, 40)}…`, c, ask, limit).catch((error) => {
+      c.destroy();
+      throw error;
+    });
   };
   const php = (script, args = [], { input = '', cwd, done } = {}) => {
-    const at = script.includes('/') ? script : join(here, scripts, script);
-    const r = spawnSync(PHP, ['-c', ini, at, ...args], {
+    const file = script.includes('/') ? script : join(here, scripts, script);
+    const r = run(`php ${script} ${args[0] ?? ''}`.trim(), PHP, ['-c', ini, file, ...args], {
       ...{ env, input, cwd, encoding: 'utf8', maxBuffer: 50_000_000 },
     });
     // PrestaShop can end with an error after it said that it is installed.
@@ -153,8 +196,14 @@ export function throwAway(name, needs, scripts) {
       else {
         await sql(
           `DROP DATABASE IF EXISTS ${env.SP_DB}; DROP USER IF EXISTS ${env.SP_USER}@'127.0.0.1'`,
+          // Cleaning up has a time of its own, also when that of the proof is over.
+          120_000,
         );
         rmSync(dir, { recursive: true, force: true });
+      }
+      if (stopped) {
+        list.failed += 1;
+        say(`FAILED ${stopped}`);
       }
       say(`\n${list.passed} passed, ${list.failed} failed`);
       process.exitCode = list.failed === 0 && list.passed > 0 ? 0 : 1;

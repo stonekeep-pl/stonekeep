@@ -184,12 +184,22 @@ function printDiscovery(r: DiscoveryResult, io: Io): void {
 const NOTE: Readonly<Record<RunNote['kind'], (name: string) => string>> = {
   event: (name) =>
     `zdarzenie ${name} działa w bazie samo, w swoim czasie, i może skopiować albo przywrócić dane. Sprawdź, co robi`,
+  databases: (names) =>
+    `to konto widzi bazy: ${names}. Jeśli dane tej osoby mogą być też w innej bazie, sprawdź ją osobno`,
   sequence: (name) =>
     `wyzwalacz pobiera numer z sekwencji ${name}. Ten numer nie wraca, gdy zmiany są wycofane`,
   general_log: () =>
     'serwer zapisuje każde zapytanie w dzienniku (general_log). Będą w nim też szukane wartości, np. e-mail tej osoby',
   slow_log: () =>
     'serwer zapisuje wolne zapytania w dzienniku (slow_query_log). Mogą w nim być szukane wartości, np. e-mail tej osoby',
+};
+/** Nobody can name a table that this login does not see; the missing right can be named. */
+const printBlind = (places: readonly UncoveredTable[] | undefined, io: Io): void => {
+  for (const u of places ?? [])
+    if (u.grant !== undefined)
+      io.stdout(
+        `  cała baza: to konto nie widzi wszystkich tabel, więc nikt nie wie, czego brakuje. Administrator może dać prawo: ${u.grant};\n`,
+      );
 };
 const printNotes = (notes: readonly RunNote[] | undefined, io: Io): void => {
   for (const n of notes ?? []) io.stdout(`  uwaga      ${NOTE[n.kind](n.name ?? '')}.\n`);
@@ -295,7 +305,8 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(
       `  ODMOWA     ${f.table}: ${REFUSED[f.cause] ?? 'baza skasowałaby tu wiersze poza planem'}${f.rows === null ? '' : ` (${rowsPl(f.rows)})`}\n`,
     );
-  for (const u of r.uncovered ?? [])
+  printBlind(r.uncovered, io);
+  for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined))
     io.stdout(
       `  bez zmian  ${u.table}${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}: ${UNTOUCHED[u.reason]}${u.parent !== undefined ? ` ${u.parent}` : ''}\n`,
     );
@@ -461,7 +472,8 @@ function printExportPlan(r: ExportResult, io: Io): void {
   const w = Math.max(5, ...r.tables.map((t) => t.table.length));
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
   printNotes(r.notes, io);
-  for (const u of r.uncovered ?? [])
+  printBlind(r.uncovered, io);
+  for (const u of (r.uncovered ?? []).filter((x) => x.grant === undefined))
     io.stdout(
       `  ${u.table}: ${
         u.reason === 'shared_rows'

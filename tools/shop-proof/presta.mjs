@@ -11,12 +11,11 @@
  * Local addresses only. The database, its login and the folder are made here and removed at the end
  * (KEEP=1 leaves them). Exit 0: every check passed.
  */
-import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { last, root, say, throwAway, whole } from './lib.mjs';
+import { last, root, run, say, throwAway, whole } from './lib.mjs';
 import { search } from './search.mjs';
 
 if (process.env.PRESTASHOP) whole('PrestaShop 8.2.9', process.env.PRESTASHOP, 23_779);
@@ -30,7 +29,8 @@ const work = join(dir, 'praca');
 mkdirSync(work);
 /** The command line of Stonekeep from its sources, with the rights of the shop's own login. */
 const stonekeep = (args, values = {}) => {
-  const r = spawnSync(
+  const r = run(
+    `stonekeep ${args.slice(0, 2).join(' ')}`,
     process.execPath,
     [
       ...['--import', pathToFileURL(join(root, 'packages/cli/test/sources-loader.mjs')).href],

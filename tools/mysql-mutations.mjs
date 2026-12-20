@@ -138,8 +138,8 @@ export const MUTATIONS = [
   ],
   [
     'mysql-triggers.ts',
-    '      const view = world.views.get(key);',
-    '      const view = undefined as Code | undefined;',
+    '    seen.add(id);\n    read(code);\n',
+    '    seen.add(id);\n',
     'a view that calls a writing function',
   ],
   [
@@ -150,7 +150,12 @@ export const MUTATIONS = [
   ],
   ['mysql-triggers.ts', ' dumpfile ', ' ', 'INTO DUMPFILE'],
   ['mysql-triggers.ts', ' outfile ', ' ', 'INTO OUTFILE'],
-  ['mysql-catalog.ts', 'LAST_ALTERED AS a', '1 AS a', 'a function that was changed between'],
+  [
+    'mysql-catalog.ts',
+    'CREATED AS c, LAST_ALTERED AS a',
+    '1 AS c, 1 AS a',
+    'a function that was changed between',
+  ],
   [
     'mysql.ts',
     'const strange = grown.filter((g) => !accepts(g.table));',
@@ -168,5 +173,11 @@ export const MUTATIONS = [
     "if (r?.n !== '1' && r?.n !== '2') return config;",
     'if (r) return config;',
     'names of tables are compared',
+  ],
+  [
+    'mysql.ts',
+    "if (grantsOn(await this.rights(client), 'SELECT', schema)) return [];",
+    'if (schema) return [];',
+    'may not see everything is not complete',
   ],
 ];

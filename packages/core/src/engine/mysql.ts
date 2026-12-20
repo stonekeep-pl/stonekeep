@@ -36,6 +36,7 @@ import {
   type ErasureCheck,
   type RunNote,
   type ScopeFinding,
+  type UncoveredTable,
   type UnsupportedReason,
 } from './types.js';
 
@@ -602,6 +603,28 @@ export class MysqlConnector extends PostgresConnector {
     return out;
   }
 
+  /** The GRANT lines of this login, with those of its roles. */
+  private async rights(client: pg.Client): Promise<string[]> {
+    const role = (await client.query<{ r: string | null }>('SELECT CURRENT_ROLE() AS r')).rows[0]
+      ?.r;
+    const using = !this.maria && role != null && role !== 'NONE' ? ` USING ${role}` : '';
+    const grants = await client.query<Record<string, string>>(
+      `SHOW GRANTS FOR CURRENT_USER()${using}`,
+    );
+    return grants.rows.map((r) => Object.values(r)[0] ?? '');
+  }
+  /** Tables and columns without a right are not even named, so a copy could call itself complete. */
+  protected override async blind(client: pg.Client): Promise<UncoveredTable[]> {
+    const { schema } = this.config.connection;
+    if (grantsOn(await this.rights(client), 'SELECT', schema)) return [];
+    const me = (await client.query<{ u: string }>('SELECT CURRENT_USER() AS u')).rows[0]?.u ?? '';
+    const at = me.lastIndexOf('@');
+    const part = (x: string): string => `'${x.replaceAll("'", "''")}'`;
+    const name = schema.replaceAll('`', '``').replace(/([_%])/g, '\\$1');
+    const grant = `GRANT SELECT, SHOW VIEW ON \`${name}\`.* TO ${part(me.slice(0, at))}@${part(me.slice(at + 1))}`;
+    return [{ table: '*', reason: 'not_readable', grant }];
+  }
+
   /**
    * `information_schema` leaves out what a login has no right to, so a trigger, a table or a key from
    * another database could be there unseen. PROCESS shows all foreign keys of the server.
@@ -617,13 +640,7 @@ export class MysqlConnector extends PostgresConnector {
       .query('SELECT 1 FROM information_schema.INNODB_TRX LIMIT 1')
       .catch(() => undefined);
     if (!counts) return false;
-    const role = (await client.query<{ r: string | null }>('SELECT CURRENT_ROLE() AS r')).rows[0]
-      ?.r;
-    const using = !this.maria && role != null && role !== 'NONE' ? ` USING ${role}` : '';
-    const grants = await client.query<Record<string, string>>(
-      `SHOW GRANTS FOR CURRENT_USER()${using}`,
-    );
-    const rights = grants.rows.map((r) => Object.values(r)[0] ?? '');
+    const rights = await this.rights(client);
     if (!['SELECT', 'TRIGGER'].every((right) => grantsOn(rights, right, schema))) return false;
     const name = `${schema.replaceAll('-', '@002d')}/`;
     const keys = await client

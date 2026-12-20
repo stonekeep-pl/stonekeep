@@ -126,7 +126,10 @@ export interface SkippedColumn {
 
 /** A table the operation did not touch although it may hold the subject's data. Never counted. */
 export interface UncoveredTable {
+  /** `*`: this login may not see the whole database, so nobody can say which tables are missing. */
   table: string;
+  /** For `*`: the statement that gives the missing right. */
+  grant?: string;
   /**
    * `excluded`: switched off in the config · `not_linked`: has personal-data `columns` but no relation
    * to the subject table · `kept_with_parent`: belongs to a retained table, named in `parent` ·
@@ -359,9 +362,10 @@ export type ScopeCause =
 export interface RunNote {
   /**
    * `event`: runs by itself, and may copy or bring back rows · `sequence`: a trigger takes a number, which
-   * no rollback gives back · `general_log`, `slow_log`: the server writes questions down, with her values.
+   * no rollback gives back · `general_log`, `slow_log`: the server writes questions down, with her values ·
+   * `databases`: all this login sees, so that a person notices one that is missing.
    */
-  kind: 'event' | 'sequence' | 'general_log' | 'slow_log';
+  kind: 'event' | 'sequence' | 'general_log' | 'slow_log' | 'databases';
   name?: string;
 }
 

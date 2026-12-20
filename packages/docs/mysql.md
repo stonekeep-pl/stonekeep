@@ -91,6 +91,8 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
 - **Przerwane połączenie.** Jeśli zerwie się w chwili COMMIT, program mówi „nie wiadomo”. Te serwery nie pamiętają, co
   się stało z transakcją, więc w tym jednym przypadku kodu nie ma: sprawdź, czy tej osoby już nie ma, i dokończ u
   dostawców ręcznie.
+- **Za małe prawa.** Serwer nie pokazuje tabel, do których konto nie ma praw. Bez prawa SELECT do całej bazy kopia nie
+  jest pełna (kod 4), a program podaje polecenie GRANT, którego brakuje.
 - **Kilka baz na jednym serwerze.** Każda baza, którą konto widzi, jest traktowana jak osobny schemat i trafia do
   listy miejsc do sprawdzenia. Dlatego konto powinno widzieć tylko jedną.
 - **Tabele z innego serwera** (FEDERATED, CONNECT, Spider). Program ich nie czyta, bo pobrałby przez sieć
