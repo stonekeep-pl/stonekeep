@@ -4,7 +4,7 @@
  *   node tools/npm-gate/version.mjs [--registry <url>]
  *
  * All public packages have one version; it is also in packages/core/src/version.ts (what `--version`
- * prints), in the tag (`npm-v1.2.3`, when a tag started the workflow) and as a section with text in
+ * prints), in action.yml (what the action runs), in the tag (`npm-v1.2.3`, when a tag started the workflow) and as a section with text in
  * CHANGELOG.md; and npm has none of them yet. Only reads, sends nothing but package names.
  * An answer other than "found" or "not found" fails: not knowing is not a yes. Exit 0 or 1.
  */
@@ -39,6 +39,9 @@ check(
 
 const printed = /VERSION = '([^']+)'/.exec(read('packages/core/src/version.ts'))?.[1];
 check('`stonekeep --version` prints it', printed === version, `version.ts says ${printed}`);
+
+const action = /^ {2}version:\n(?: {4}.*\n)*? {4}default: '([^']+)'/m.exec(read('action.yml'))?.[1];
+check('the GitHub Action runs it', action === version, `action.yml says ${action}`);
 
 const tag = process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME : undefined;
 if (tag !== undefined)

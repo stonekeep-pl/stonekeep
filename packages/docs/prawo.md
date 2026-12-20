@@ -23,7 +23,7 @@ Stonekeep sprawdza m.in.:
 | Przekazanie danych poza EOG bez zabezpieczenia | wysoki    | art. 44–46 RODO                |
 | PESEL, NIP, numer dowodu w bazie               | średni    | art. 5 ust. 1 lit. c, 32, 87   |
 | Dane finansowe                                 | średni    | art. 32 RODO                   |
-| Odbiorcy bez umów powierzenia                  | średni    | art. 28 ust. 3 RODO            |
+| Odbiorcy: sprawdź umowy powierzenia            | średni    | art. 28 ust. 3 RODO            |
 | Tabele z danymi poza rejestrem                 | średni    | art. 5, 6, 30 RODO             |
 | Brak IOD przy danych szczególnych kategorii    | średni    | art. 37 RODO                   |
 | Data urodzenia (usługi dla dzieci)             | niski     | art. 8 ust. 1 RODO             |

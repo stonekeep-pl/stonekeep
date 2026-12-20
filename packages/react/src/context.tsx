@@ -10,10 +10,12 @@ import {
 } from 'react';
 import {
   createConsentClient,
+  decisionOf,
   type ConsentClient,
   type ConsentClientOptions,
   type ConsentState,
 } from './client.js';
+import { consentTexts, type ConsentTexts } from './texts.js';
 
 export interface PurposeDefinition {
   /** Machine id sent to the backend, e.g. `analytics`. */
@@ -45,9 +47,27 @@ export interface UseConsentResult {
   /** Apply several decisions at once, e.g. from a preferences form. */
   save(choices: Readonly<Record<string, boolean>>): Promise<void>;
   refresh(): Promise<void>;
+  /** The visitor asked to see the choices again. `<ConsentBanner>` shows them. */
+  settingsOpen: boolean;
+  /** Show the choices again, e.g. from a link in the footer. */
+  openSettings: () => void;
+  closeSettings: () => void;
 }
 
 const ConsentContext = createContext<UseConsentResult | null>(null);
+
+/** What the parts of this package tell each other. Not part of the public hook. */
+interface ConsentUi {
+  texts: ConsentTexts;
+  language: string;
+  /** The site placed a `<ConsentSettingsButton>` of its own. */
+  buttonPlaced: boolean;
+  placeButton: () => () => void;
+  /** What had the focus when the settings were opened. */
+  opener: { current: Element | null };
+}
+
+const ConsentUiContext = createContext<ConsentUi | null>(null);
 
 export interface ConsentProviderProps extends ConsentClientOptions {
   purposes: readonly PurposeDefinition[];
@@ -55,6 +75,10 @@ export interface ConsentProviderProps extends ConsentClientOptions {
   policyVersion?: string;
   /** Recorded as `source` with each decision. Default `banner`. */
   source?: string;
+  /** Language of the texts and of their `lang` attribute: `pl` and `en` are built in. Default `en`. */
+  language?: string;
+  /** Own texts. For a language other than `pl` and `en` give all of them. */
+  texts?: Partial<ConsentTexts>;
   /** Inject a client (tests, custom transports). */
   client?: ConsentClient;
   children?: ReactNode;
@@ -66,12 +90,11 @@ function toConsents(
   policyVersion: string | undefined,
 ): Record<string, boolean | undefined> {
   const out: Record<string, boolean | undefined> = {};
-  const stale =
-    policyVersion !== undefined &&
-    state.policyVersion !== undefined &&
-    state.policyVersion !== policyVersion;
   for (const p of purposes) {
-    out[p.id] = p.required ? true : stale ? undefined : state.purposes[p.id]?.granted;
+    const decision = p.required ? true : decisionOf(state, p.id);
+    const version = state.purposes[p.id]?.policyVersion ?? state.policyVersion;
+    const stale = policyVersion !== undefined && version !== undefined && version !== policyVersion;
+    out[p.id] = stale && !p.required ? undefined : decision;
   }
   return out;
 }
@@ -81,6 +104,8 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
     purposes,
     policyVersion,
     source = 'banner',
+    language = 'en',
+    texts,
     children,
     client: injected,
     endpoint,
@@ -109,6 +134,9 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
     toConsents({ purposes: {} }, purposes, undefined),
   );
   const [pending, setPending] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [placedButtons, setPlacedButtons] = useState(0);
+  const opener = useRef<Element | null>(null);
   const latest = useRef(consents);
   latest.current = consents;
 
@@ -136,9 +164,14 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
         return def !== undefined && !def.required && latest.current[id] !== granted;
       });
       if (changes.length === 0) return;
+      // Consents first: an anonymous visitor gets an id with the first of them, and the refusals
+      // saved at the same moment belong to the same id.
+      changes.sort(([, a], [, b]) => Number(b) - Number(a));
       const previous = latest.current;
+      const next = { ...previous, ...Object.fromEntries(changes) };
+      const optional = purposes.filter((p) => !p.required).map((p) => p.id);
       // Optimistic update; rolled back if any request fails.
-      setConsents({ ...previous, ...Object.fromEntries(changes) });
+      setConsents(next);
       setPending((n) => n + 1);
       try {
         await Promise.all(
@@ -149,6 +182,11 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
             }),
           ),
         );
+        if (!optional.some((id) => next[id] === true))
+          client.nothingGranted?.(
+            optional.filter((id) => next[id] === false),
+            policyVersion !== undefined ? { policyVersion } : {},
+          );
         setError(undefined);
       } catch (e) {
         setConsents(previous);
@@ -160,6 +198,20 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
     },
     [client, purposes, policyVersion, source],
   );
+
+  const openSettings = useCallback(() => {
+    opener.current = document.activeElement;
+    setSettingsOpen(true);
+  }, []);
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
+  const placeButton = useCallback(() => {
+    setPlacedButtons((n) => n + 1);
+    return () => {
+      setPlacedButtons((n) => n - 1);
+    };
+  }, []);
 
   const value = useMemo<UseConsentResult>(() => {
     const list = (p: string | readonly string[]): readonly string[] =>
@@ -179,10 +231,39 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       rejectAll: () => save(Object.fromEntries(optional.map((id) => [id, false]))),
       save,
       refresh,
+      settingsOpen,
+      openSettings,
+      closeSettings,
     };
-  }, [status, error, purposes, consents, pending, save, refresh]);
+  }, [
+    status,
+    error,
+    purposes,
+    consents,
+    pending,
+    save,
+    refresh,
+    settingsOpen,
+    openSettings,
+    closeSettings,
+  ]);
 
-  return <ConsentContext.Provider value={value}>{children}</ConsentContext.Provider>;
+  const ui = useMemo<ConsentUi>(
+    () => ({
+      texts: { ...consentTexts(language), ...texts },
+      language,
+      buttonPlaced: placedButtons > 0,
+      placeButton,
+      opener,
+    }),
+    [language, texts, placedButtons, placeButton],
+  );
+
+  return (
+    <ConsentContext.Provider value={value}>
+      <ConsentUiContext.Provider value={ui}>{children}</ConsentUiContext.Provider>
+    </ConsentContext.Provider>
+  );
 }
 
 /** Read and change the visitor's consent. Must be used inside `<ConsentProvider>`. */
@@ -190,4 +271,10 @@ export function useConsent(): UseConsentResult {
   const ctx = useContext(ConsentContext);
   if (!ctx) throw new Error('useConsent must be used inside <ConsentProvider>');
   return ctx;
+}
+
+export function useConsentUi(): ConsentUi {
+  const ui = useContext(ConsentUiContext);
+  if (!ui) throw new Error('This component must be used inside <ConsentProvider>');
+  return ui;
 }

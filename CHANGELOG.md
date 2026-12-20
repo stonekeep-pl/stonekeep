@@ -13,8 +13,46 @@
   is shown with its number and with what is known about the data, also in the appendix. A connection that was checked only against a
   stand-in is called that in the client's report. A case that says "done" for a run that is still open reads "w toku",
   with the contradiction named.
-- **One judgement for a run:** `request-status`, `report create` and `panel sprawa` ask the same function. So
+- **One judgement for a run:** `request-status`, `report create` and `panel plik --typ sprawa` ask the same function. So
   `request-status` also counts a step that the connector has and the run left out, and "brak" is no proof there either.
+- **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only
+  and change no byte. The columns of this version are added with the first new entry, with a copy of the file beside it
+  (`.kopia-0.9.0`) and a sentence that says so. Entries, hashes and the signed head stay as they were.
+  `verify-ledger` without a ledger is now an error; it used to make an empty one and call it valid.
+- **The consent banner stores and sends nothing that recognises a visitor before a choice.** 0.9.0 made a random id with
+  the first request. Now a visitor without an account gets one with the first consent; a refusal stays in the browser, without
+  an id and without a request; after everything is withdrawn the id is removed. An existing backend has to answer a `GET` without
+  an id with `{ "purposes": {} }`. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
+  visitor from being taken for the key of a customer.
+- **The choice can be changed.** After it the banner leaves a button that opens the settings; `<ConsentSettingsButton>` or
+  `openSettings()` puts it where the site wants. Without any of them the text no longer promises a change.
+- **The banner is a region and no longer calls itself a dialog.** Tests and styles that look for `role="dialog"` have to
+  look for `region` or `data-stonekeep-banner`. It takes the focus only when the visitor opens it, and gives it back.
+- **All texts of the banner can be changed**, Polish ones are ready (`language="pl"`), and the language is marked.
+- **Only `true` and `false` from a consent server are decisions.** `"yes"` used to hide the question.
+- **`stonekeep setup` asks before the names of the schema go to the AI service**, and says to whom and how many.
+  Without a terminal it sends nothing unless `--send` is given: a script that runs `setup` without `--offline` has to add it.
+- **The GitHub Action runs the version of Stonekeep it belongs to** and no longer whatever is newest. `version: latest` still
+  does that when you write it.
+- **`stonekeep init`** names the default branch of the repository in the GitHub workflow instead of `main`, fixes the versions of
+  setup-node and TypeScript, and leaves no token behind after the checkout.
+- **Make the documents again if you made them with an earlier version.** A review of every legal statement against the
+  sources found sentences that said more than anyone had checked. The information clause no longer says
+  "we do not transfer data to third countries" when the record has no transfer (it asks you to check each provider), tells
+  of the objection against direct marketing in a paragraph of its own where the data serve marketing, and asks for the
+  answer to "do you have to give the data" per basis when there are several. The letter on access asks for named
+  recipients and for transfers (Art. 15(1)(c) and (2)); the letter on erasure no longer says that all data were erased
+  and carries the reasons, the complaint and the court when a part is kept. Fines, the freelancer's role, the DPIA
+  and the periods for special categories are worded as the articles are. The record of processing and the advice say
+  that the record is the controller's, not the DPO's, and that an agreement under Art. 28 is needed with whoever
+  processes on your behalf, not with every recipient. In `Moja firma` the shop keeps data for claims under a legitimate
+  interest, not under the contract, and "E-mail sending" is two answers: a provider in the EEA (no transfer) and one
+  outside it. **An answer saved earlier is still read, but it is shown as unknown** and the console asks you to
+  choose again. Nothing in a text for customers is a note to the owner any more: every open question is an `[UZUPEŁNIJ: ...]` field.
+  The clause names the right to withdraw consent for health data given on explicit consent (Art. 13(2)(c) with
+  Art. 9(2)(a)); the note to the owner at the head of the clause is a field to delete. A new advice points to Art. 398
+  of the Polish Electronic Communications Law for offers sent by e-mail, SMS or phone, whatever the GDPR basis.
+  Run `stonekeep dokumenty --force` and `stonekeep ropa` again and fill the new `[UZUPEŁNIJ: ...]` fields.
 - **A record at a service is no longer taken for hers because of the address alone.** Stripe, Auth0, Mailchimp,
   GetResponse and Fakturownia deleted the only record with her e-mail; it could be somebody else's, for example after a
   restored backup. Now only the same full name proves whose it is (`identity.name` in the connector config), and only when nothing
@@ -86,6 +124,10 @@
   and `--release` (the name of the new version). The old names work.
 - **An earlier report in the project folder is no change of the project**, so the next report of a release no longer calls a
   committed version a draft. Reports that wait for answers say how these come back into the next one.
+- **`porady` and `breach` follow the same order for the language** as `scan` and `check`. `breach` spoke English by default.
+  What the parser says about a broken file, and the refusals of `delete`, `mask`, `export`, `breach` and `request-status`, are in
+  Polish. JSON and SARIF keep the words of the parser.
+- **`panel` has the option names of the other commands:** `--type`, `--report`, `--status`, `--person`. The old names work.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.
 - **The name of the project in a report** comes from the settings, from `package.json` and only then from the folder. One
@@ -176,6 +218,11 @@
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
+- **A look starts no function of yours that nobody accepted.** A dry run of an anonymization tried its placeholders
+  against `CHECK` constraints and domains, and that ran the functions behind them. Now it says what it did not try. What
+  reading alone starts, such as a policy of row level security, is named before the first table is read, and the
+  result does not say "nothing was changed" then.
+- **The report names who declared a table unrelated**, with the day. The statement ends when the columns change.
 - **An approval of a table no longer closes a case in which nobody searched it.** A search without time, a missing right
   and a failure are facts of one run. They have their own next step, and only a person who looked can settle them, for
   one report. The report says then that a person checked and not the program.
@@ -474,6 +521,12 @@
 
 ### Corrected
 
+- **`stonekeep setup` shows what the model wrote instead of obeying it.** Control characters in its notes could clear the
+  screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
+  terminal and in the file as the text of the model.
+- **The MCP server marks names and texts of the project as untrusted data** in every answer and in its instructions, and
+  a long answer comes in parts (`part`) that say what is missing. 1 MB of schema used to give an answer of 6 MB. The
+  mark lowers the risk that a model obeys a column name; it does not remove it.
 - `ropa` and `dokumenty` printed yesterday's date between midnight and 1 or 2 a.m. in Poland.
 - A column added by `ALTER TABLE` in a file that sorts before the file that creates the table was lost
   without a warning. With `CREATE TABLE IF NOT EXISTS` the whole table was lost. Both are read now.

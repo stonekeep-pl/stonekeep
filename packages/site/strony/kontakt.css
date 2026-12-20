@@ -50,7 +50,7 @@
 /* the stars: the markup runs 1 to 5 in the order of the keys (Right = more); a star lights itself and every one before it */
 .stars{display:flex;gap:.15rem}
 .stars input{position:absolute;opacity:0;pointer-events:none}
-.stars label{display:grid;place-items:center;width:3.2rem;height:3.2rem;cursor:pointer;color:#11151759}
+.stars label{display:grid;place-items:center;width:3.2rem;height:3.2rem;cursor:pointer;color:#11151780}
 .stars svg{width:2.3rem;height:2.3rem;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
 .stars label:hover,.stars label:has(~ label:hover),.stars input:checked+label,.stars label:has(~ input:checked){color:var(--tusz)}
 .stars label:hover svg,.stars label:has(~ label:hover) svg,.stars input:checked+label svg,.stars label:has(~ input:checked) svg{fill:var(--limonka)}

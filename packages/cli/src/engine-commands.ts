@@ -6,6 +6,7 @@ import {
   ROPA_FILENAME,
   describeInstant,
   describePolicyIssuePl,
+  loadConfig,
   loadOptional,
   parseRetentionFacts,
   parseRetentionPolicy,
@@ -22,6 +23,7 @@ import type {
   ConfigDecision,
   DeleteMode,
   DeleteResult,
+  OwnCode,
   DiscoveryResult,
   EngineContext,
   EngineLogger,
@@ -126,6 +128,46 @@ const EXPORT_STOPS: Readonly<Partial<Record<string, string>>> = {
 };
 
 const DRY_RUN_NOTE = 'PRÓBA: niczego nie zmieniono.';
+const namesOf = (code: readonly { function: string }[]): string =>
+  [...new Set(code.map((c) => c.function))].join(', ');
+/** "Nothing was changed" is true only where nothing of the shop ran. */
+const dryRunNote = (ran: DeleteResult['ran']): string =>
+  ran?.length
+    ? `PRÓBA: program niczego w bazie nie zapisał. Uruchomiły się jednak funkcje tej bazy: ${namesOf(ran)}. Co zrobiły poza nią, tego program nie widzi.`
+    : DRY_RUN_NOTE;
+const WHY_RAN: Readonly<Record<OwnCode['why'], string>> = {
+  policy: 'zasada dostępu do wierszy',
+  generated: 'kolumna wyliczana przy czytaniu',
+  cast: 'zamiana typu na inny',
+  operator: 'własny operator',
+  name: 'nazwa funkcji wbudowanej',
+  check: 'warunek, na którym wypróbowano wartość zastępczą',
+};
+/** Said on the side of errors, so that it comes before the first table and also beside `--json`. */
+const tellOwnCode = (io: Io): EngineLogger => {
+  const told = new Set<string>();
+  return (e) => {
+    if (e.type !== 'own_code') return;
+    const names = e.functions.filter((f) => !told.has(f));
+    names.forEach((f) => told.add(f));
+    if (names.length > 0)
+      io.stderr(
+        `uwaga: samo czytanie tabel uruchamia funkcje tej bazy: ${names.join(', ')}. Tego nie da się ominąć. Jeśli nie wiesz, co robią, przerwij teraz.\n`,
+      );
+  };
+};
+function printOwnCode(r: Pick<DeleteResult, 'ran' | 'untried'>, io: Io): void {
+  for (const c of r.ran ?? [])
+    io.stdout(`Uruchomiono funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
+  for (const u of r.untried ?? [])
+    io.stdout(
+      `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. Warunek ${u.guard} uruchamia ${u.functions.join(', ')}, a funkcji tej bazy nikt jeszcze nie zaakceptował.${
+        u.accept.length > 0
+          ? ` Po przeczytaniu: ${u.accept.map((a) => `{ connector: postgres, resource: 'trigger-function:${a.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')} w retentionApprovals.`
+          : ''
+      }\n`,
+    );
+}
 const MODE_PL: Readonly<Record<DeleteMode, string>> = {
   delete: 'usuwanie',
   anonymize: 'czyszczenie danych',
@@ -149,15 +191,15 @@ function plural(n: number, word: string): string {
 /** The subject key is personal data: accept it from a flag or an env var, never print it. */
 function subjectFrom(flags: EngineFlags, io: Io): string {
   if (flags.subject !== undefined && flags.subjectEnv !== undefined) {
-    throw new StonekeepError('CONFIG', 'Use either --subject or --subject-env, not both');
+    throw new StonekeepError('CONFIG', 'Podaj --subject albo --subject-env, nie oba naraz.');
   }
   const value = flags.subjectEnv !== undefined ? io.env[flags.subjectEnv] : flags.subject;
   if (value === undefined || value.length === 0) {
     throw new StonekeepError(
       'CONFIG',
       flags.subjectEnv !== undefined
-        ? `Environment variable ${flags.subjectEnv} (subject key) is not set`
-        : 'Missing --subject <key> (or --subject-env <VAR>)',
+        ? `Zmienna środowiskowa ${flags.subjectEnv} (klucz osoby) nie jest ustawiona.`
+        : 'Podaj klucz osoby: --subject-env <ZMIENNA> albo --subject <klucz>.',
     );
   }
   return value;
@@ -180,11 +222,11 @@ function printDiscovery(r: DiscoveryResult, io: Io): void {
   const soft = r.foreignKeys.filter((fk) => fk.source === 'config');
   if (soft.length > 0) {
     io.stdout(
-      `Config relations: ${soft.map((fk) => `${fk.table}(${fk.columns.join(',')}) -> ${fk.refTable}`).join('; ')}\n`,
+      `Powiązania z konfiguracji: ${soft.map((fk) => `${fk.table}(${fk.columns.join(',')}) -> ${fk.refTable}`).join('; ')}\n`,
     );
   }
   if (r.unmatchedDatamap.length > 0) {
-    io.stdout(`Datamap entries with no matching column: ${r.unmatchedDatamap.join(', ')}\n`);
+    io.stdout(`Wpisy mapy danych bez kolumny w bazie: ${r.unmatchedDatamap.join(', ')}\n`);
   }
 }
 
@@ -348,6 +390,10 @@ function printDelete(r: DeleteResult, io: Io): void {
     );
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
+  for (const t of r.statements ?? [])
+    io.stdout(
+      `    ${t.table}: ${t.reason} (${t.on ?? 'bez daty'}, ${t.by ?? 'nie zapisano, kto'}). Przestaje obowiązywać, gdy zmienią się kolumny.\n`,
+    );
   for (const f of r.sideEffects ?? [])
     io.stdout(
       `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n`,
@@ -374,6 +420,7 @@ function printDelete(r: DeleteResult, io: Io): void {
           ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`
           : `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, choć wskazują wiersze tej osoby w tabeli ${p.through}. Tak postanowiono w konfiguracji (keepRows).\n`,
     );
+  printOwnCode(r, io);
   io.stdout(`${SEARCHED_PL}\n`);
   printLooked(r, io);
   printQuestions(r, io);
@@ -387,7 +434,7 @@ function printDelete(r: DeleteResult, io: Io): void {
       `UWAGA: ${rowsPl(r.alsoOthers.reduce((n, a) => n + a.rows, 0))} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} dotyczy też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
     );
   io.stdout(
-    `${r.dryRun ? DRY_RUN_NOTE : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
+    `${r.dryRun ? dryRunNote(r.ran) : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
   );
 }
 
@@ -401,20 +448,20 @@ function parseSaasIdentities(
     const m = /^([a-z][a-z0-9_-]*)\.([A-Za-z][A-Za-z0-9]*)=(.+)$/.exec(v);
     if (!m?.[1] || !m[2] || m[3] === undefined) throw new StonekeepError('CONFIG', usage);
     if (out[m[1]]?.[m[2]] !== undefined) {
-      throw new StonekeepError('CONFIG', `The identity ${m[1]}.${m[2]} is given twice`);
+      throw new StonekeepError('CONFIG', `Identyfikator ${m[1]}.${m[2]} podano dwa razy.`);
     }
     out[m[1]] = { ...out[m[1]], [m[2]]: resolveValue(m[3]) };
   };
   for (const v of flags.saasIdentity ?? []) {
     add(
       v,
-      '--saas-identity must look like <connector>.<field>=<value>, e.g. stripe.customerId=cus_123',
+      '--saas-identity ma postać <usługa>.<pole>=<wartość>, np. stripe.customerId=cus_123',
       (raw) => raw,
     );
   }
   for (const v of flags.saasIdentityEnv ?? []) {
     const usage =
-      '--saas-identity-env must look like <connector>.<field>=<VARIABLE>, e.g. stripe.customerId=STRIPE_ID';
+      '--saas-identity-env ma postać <usługa>.<pole>=<ZMIENNA>, np. stripe.customerId=STRIPE_ID';
     add(v, usage, (name) => {
       // The message never repeats `name`: somebody may have typed the value itself.
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new StonekeepError('CONFIG', usage);
@@ -422,7 +469,7 @@ function parseSaasIdentities(
       if (value === undefined || value === '') {
         throw new StonekeepError(
           'CONFIG',
-          'The environment variable named in --saas-identity-env is not set',
+          'Zmienna środowiskowa podana w --saas-identity-env nie jest ustawiona.',
         );
       }
       return value;
@@ -575,6 +622,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
     io.stdout(
       `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo ${p.theirs ? 'to wiersze innych osób, choć są w nich dane tej osoby. Tak postanowił człowiek.' : p.through === undefined ? 'człowiek ocenił, że to nie dane tej osoby.' : 'konfiguracja mówi (keepRows), że to nie dane tej osoby.'}\n`,
     );
+  printOwnCode(r, io);
   io.stdout(`${SEARCHED_PL}\n`);
   printLooked(r, io);
   if (!r.complete)
@@ -663,16 +711,16 @@ const REPORT_TIME_ZONE = 'Europe/Warsaw';
 function awarenessFrom(flags: EngineFlags, io: Io): Date | null {
   if (flags.discovered !== undefined) {
     if (flags.aware !== undefined) {
-      throw new StonekeepError('CONFIG', 'use --aware only; --discovered is its older name');
+      throw new StonekeepError('CONFIG', 'Podaj tylko --aware. --discovered to jego dawna nazwa.');
     }
     io.stderr(
-      'warning: --discovered is the older name of --aware. Give the time the controller became aware of the breach (stwierdzenie naruszenia), not the time of the alert.\n',
+      'uwaga: --discovered to dawna nazwa --aware. Podaj chwilę, w której administrator stwierdził naruszenie, a nie chwilę alarmu.\n',
     );
   }
   const value = flags.aware ?? flags.discovered;
   if (value === undefined) {
     io.stderr(
-      'warning: --aware not given, so the 72 hours were not calculated. If the breach has been established, they are already running.\n',
+      'uwaga: bez --aware nie policzono 72 godzin. Jeśli naruszenie już stwierdzono, ten czas biegnie.\n',
     );
     return null;
   }
@@ -691,11 +739,14 @@ async function runBreach(
     .map((t) => t.trim())
     .filter((t) => t.length > 0);
   if (tables.length === 0) {
-    throw new StonekeepError('CONFIG', 'Missing --tables <table,table,...> (the affected tables)');
+    throw new StonekeepError(
+      'CONFIG',
+      'Podaj tabele, których dotyczy naruszenie: --tables <tabela,tabela,...>',
+    );
   }
-  const lang = flags.lang ?? 'en';
+  const lang = flags.lang ?? loadConfig(dirname(connectorPath)).language ?? 'pl';
   if (lang !== 'en' && lang !== 'pl') {
-    throw new StonekeepError('CONFIG', `unknown --lang "${lang}" (expected en or pl)`);
+    throw new StonekeepError('CONFIG', `nieznany --lang „${lang}” (dozwolone: pl, en)`);
   }
   const awareAt = awarenessFrom(flags, io);
 
@@ -724,19 +775,30 @@ async function runBreach(
     const unclassified = impact.tables.filter((t) => t.columns.length === 0).length;
     if (unclassified > 0) {
       io.stderr(
-        `warning: no personal data columns detected in ${plural(unclassified, 'table')}; check by hand, the number of people may be too low\n`,
+        lang === 'pl'
+          ? `uwaga: tabele, w których nie rozpoznano danych osobowych: ${unclassified}. Sprawdź je, bo osób może być więcej.\n`
+          : `warning: no personal data columns detected in ${plural(unclassified, 'table')}; check by hand, the number of people may be too low\n`,
       );
     }
+    const people =
+      impact.subjects.min === impact.subjects.max
+        ? String(impact.subjects.min)
+        : `${impact.subjects.min}-${impact.subjects.max}`;
+    const shown = relative(io.cwd, file) || file;
+    const end =
+      impact.notifyBy === null ? undefined : describeInstant(impact.notifyBy, REPORT_TIME_ZONE);
     io.stdout(
-      `Wrote ${relative(io.cwd, file) || file}: ${plural(impact.records, 'record')}, ${
-        impact.subjects.min === impact.subjects.max
-          ? impact.subjects.min
-          : `${impact.subjects.min}-${impact.subjects.max}`
-      } data subjects, risk signal ${impact.risk}. ${
-        impact.notifyBy === null
-          ? 'The 72 hours were not calculated (no --aware).'
-          : `If notification is required, 72 hours end at ${describeInstant(impact.notifyBy, REPORT_TIME_ZONE)}.`
-      }\n`,
+      lang === 'pl'
+        ? `Zapisano ${shown}: ${rowsPl(impact.records)}, osoby: ${people}, ryzyko (wskazówka): ${impact.risk}. ${
+            end === undefined
+              ? 'Nie policzono 72 godzin (brak --aware).'
+              : `Jeśli zgłoszenie jest potrzebne, 72 godziny kończą się ${end}.`
+          }\n`
+        : `Wrote ${shown}: ${plural(impact.records, 'record')}, ${people} data subjects, risk signal ${impact.risk}. ${
+            end === undefined
+              ? 'The 72 hours were not calculated (no --aware).'
+              : `If notification is required, 72 hours end at ${end}.`
+          }\n`,
     );
   } else {
     io.stdout(output);
@@ -759,7 +821,7 @@ function planFrom(value: string, io: Io): unknown {
   if (plan === undefined)
     throw new StonekeepError(
       'CONFIG',
-      `--plan needs the code a dry run printed (plan1-…) or the file it wrote with -o. Nothing was changed`,
+      `--plan wymaga kodu, który wypisała próba (plan1-…), albo pliku, który zapisała z -o. Niczego nie zmieniono.`,
     );
   return plan;
 }
@@ -773,19 +835,19 @@ function retentionFrom(
     if (flags.retentionFacts !== undefined)
       throw new StonekeepError(
         'CONFIG',
-        '--retention-facts needs the rules: add "retention: { rules: <file> }" to the connector config',
+        '--retention-facts wymaga reguł: dopisz „retention: { rules: <plik> }” w konfiguracji łącznika.',
       );
     return undefined;
   }
   const read = (path: string, what: string): string => {
-    if (!existsSync(path)) throw new StonekeepError('CONFIG', `${what} not found: ${path}`);
+    if (!existsSync(path)) throw new StonekeepError('CONFIG', `Nie ma pliku: ${what}, ${path}`);
     return readFileSync(path, 'utf8');
   };
-  const rules = parseRetentionPolicy(read(rulesPath, 'Retention rules'));
+  const rules = parseRetentionPolicy(read(rulesPath, 'reguły przechowywania'));
   if (!rules.ok)
     throw new StonekeepError(
       'CONFIG',
-      `The retention rules are not valid, so nothing was changed:\n${rules.issues.map((x) => `  - ${describePolicyIssuePl(x)}`).join('\n')}`,
+      `Reguły przechowywania mają błędy, więc niczego nie zmieniono:\n${rules.issues.map((x) => `  - ${describePolicyIssuePl(x)}`).join('\n')}`,
     );
   return {
     policy: rules.policy,
@@ -867,7 +929,7 @@ function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
     if (!m?.[1] || !m[2])
       throw new StonekeepError(
         'CONFIG',
-        '--place must look like <table>.<column>=hers, =not-hers or =leave, as the dry run prints it',
+        '--place ma postać <tabela>.<kolumna>=hers, =not-hers albo =leave, tak jak wypisuje ją próba.',
       );
     const answer = m[3] === 'hers' || m[3] === 'leave' ? m[3] : 'not_hers';
     return { table: m[1], column: m[2], answer };
@@ -1012,17 +1074,19 @@ async function runDelete(
   const engine = await import('@stonekeep/core/engine');
   const requested = flags.mode ?? 'delete';
   if (requested !== 'delete' && requested !== 'anonymize')
-    throw new StonekeepError('CONFIG', '--mode must be "delete" or "anonymize"');
+    throw new StonekeepError('CONFIG', '--mode: dozwolone są „delete” i „anonymize”.');
   const mode: DeleteMode = requested;
   const typed = subjectFrom(flags, io);
   if (flags.plan !== undefined && !flags.apply)
-    throw new StonekeepError('CONFIG', '--plan belongs to --apply; a dry run makes a new plan');
+    throw new StonekeepError(
+      'CONFIG',
+      '--plan działa tylko razem z --apply. Próba robi nowy plan.',
+    );
   if (flags.apply && flags.plan === undefined && (!io.ask || flags.json))
     throw new StonekeepError(
       'CONFIG',
-      'Nothing was changed. --apply now needs the plan a person saw: run the same command without --apply, ' +
-        'look at the plan and add --plan <code>. In a script: code from "plan.code" of --json. ' +
-        '(Najpierw uruchom próbę bez --apply i podaj jej kod w --plan.)',
+      'Niczego nie zmieniono. --apply wymaga planu, który ktoś obejrzał: uruchom to samo polecenie bez --apply, ' +
+        'obejrzyj plan i podaj jego kod w --plan. W skrypcie: pole „plan.code” z wyniku --json.',
     );
 
   const { consentLedgerStep, createSaasConnectors, runDeletion, withAnswers } =
@@ -1036,7 +1100,7 @@ async function runDelete(
   if (strangers.length > 0)
     throw new StonekeepError(
       'CONFIG',
-      `--accept-account for unknown connector(s): ${strangers.join(', ')}`,
+      `--accept-account: nie ma takich usług w konfiguracji: ${strangers.join(', ')}`,
     );
   const known = readAccounts(dir);
   const replaced = Object.keys(given).filter(
@@ -1052,7 +1116,7 @@ async function runDelete(
   const ledgerSecret = config.consent
     ? engine.requireEnv(io.env, config.consent.secretEnv, 'consent ledger secret')
     : '';
-  const database = engine.createPostgresConnector(ctx, io.env);
+  const database = engine.createPostgresConnector(ctx, io.env, tellOwnCode(io));
   // A database that does not answer is reported by the run itself.
   const subject = await database.canonicalKey(typed).catch(() => typed);
   await database.identify();
@@ -1073,7 +1137,7 @@ async function runDelete(
     const skipLedger = dryRun && ledgerPath !== undefined && !existsSync(ledgerPath);
     const ledger =
       config.consent && !skipLedger
-        ? await openConfiguredLedger(connectorPath, io.env, { readOnly: dryRun })
+        ? await openConfiguredLedger(connectorPath, io.env, { readOnly: dryRun, say: io.stderr })
         : undefined;
     try {
       return await runDeletion({
@@ -1252,7 +1316,10 @@ export async function runEngineCommand(
   const refused = refusedInPilot(command, flags);
   if (refused !== undefined) throw new StonekeepError('SAFETY', refused);
   if (flags.requireClosable === true && command !== 'delete') {
-    throw new StonekeepError('CONFIG', '--require-closable works only with `stonekeep delete`');
+    throw new StonekeepError(
+      'CONFIG',
+      '--require-closable działa tylko z poleceniem stonekeep delete.',
+    );
   }
   const connectorPath = resolve(io.cwd, flags.connector ?? CONNECTOR_CONFIG_FILENAME);
   const engine = await loadOptional(
@@ -1269,7 +1336,7 @@ export async function runEngineCommand(
       `ostrzeżenie: nie ma mapy danych (${relative(io.cwd, ctx.connector.datamapPath)}); kolumny rozpoznaję tylko regułami. Najpierw uruchom \`stonekeep scan\`.\n`,
     );
   }
-  const logger: EngineLogger = () => undefined;
+  const logger = tellOwnCode(io);
   const out = (value: unknown): void => {
     io.stdout(`${JSON.stringify(value, null, 2)}\n`);
   };

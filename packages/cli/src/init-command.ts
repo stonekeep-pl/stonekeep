@@ -131,7 +131,7 @@ const T = {
       settings: `z pliku ${CONFIG_FILENAME}`,
     },
     request: (folder: string) =>
-      `Gdy ktoś poprosi o kopię albo usunięcie swoich danych, program potrzebuje bazy${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: napisz ręcznie stonekeep.connector.yaml (packages/docs/engine.md) albo niech zaproponuje go stonekeep setup (usługa AI dostaje nazwy tabel i kolumn, bez danych). Potem stonekeep discover pokaże, co obejmie.`,
+      `Gdy ktoś poprosi o kopię albo usunięcie swoich danych, program potrzebuje bazy${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: napisz ręcznie stonekeep.connector.yaml (packages/docs/engine.md) albo niech zaproponuje go stonekeep setup (najpierw zapyta, czy wysłać do usługi AI nazwy tabel i kolumn, bez danych; z --offline niczego nie wysyła). Potem stonekeep discover pokaże, co obejmie.`,
     later: 'Dokumentacja RODO, gdy będzie czas:',
     oldWorkflow: (file: string) =>
       `Plik ${file} utworzyła starsza wersja: nie podaje wersji Stonekeep albo nie ocenia zmian (pr). Nadal działa i nie zmieniono go. Nową treść wpisze: stonekeep init --ci github --force (pokaże każdy usunięty wiersz)`,
@@ -226,7 +226,7 @@ const T = {
       settings: `from ${CONFIG_FILENAME}`,
     },
     request: (folder: string) =>
-      `When somebody asks for a copy or the deletion of their data, the program needs the database${folder === '' ? '' : ` (run these in the folder ${folder})`}: write stonekeep.connector.yaml by hand (packages/docs/engine.md), or let stonekeep setup propose it (an AI service gets names of tables and columns, no data). Then stonekeep discover shows what it covers.`,
+      `When somebody asks for a copy or the deletion of their data, the program needs the database${folder === '' ? '' : ` (run these in the folder ${folder})`}: write stonekeep.connector.yaml by hand (packages/docs/engine.md), or let stonekeep setup propose it (it first asks whether the names of tables and columns may go to an AI service, no data; with --offline it sends nothing). Then stonekeep discover shows what it covers.`,
     later: 'GDPR documents, when there is time:',
     oldWorkflow: (file: string) =>
       `${file} was made by an older version: it names no version of Stonekeep or does not judge changes (pr). It still works and was not changed. To replace it: stonekeep init --ci github --force (shows every line it removes)`,
@@ -353,9 +353,9 @@ function seenPackages(root: string, words: Record<string, string>): string {
   }
 }
 
-/** What a change and a release are compared with, as it can be typed. */
-function comparedWith(repo: string): { branch: string; release: string } {
-  const git = (...args: string[]): string | undefined => {
+const gitIn =
+  (repo: string) =>
+  (...args: string[]): string | undefined => {
     try {
       return execFileSync('git', ['-C', repo, ...args], {
         encoding: 'utf8',
@@ -366,6 +366,30 @@ function comparedWith(repo: string): { branch: string; release: string } {
       return undefined;
     }
   };
+
+/**
+ * The branch that the hosting calls the default one. Git learns it with `clone`. Without that: the
+ * usual names, and in a repository with neither of them the branch somebody is on.
+ */
+function defaultBranch(repo: string): string {
+  const git = gitIn(repo);
+  const told = git('symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD');
+  const usual = ['main', 'master'].find((b) =>
+    [`refs/remotes/origin/${b}`, `refs/heads/${b}`].some(
+      (ref) => git('rev-parse', '--verify', '--quiet', ref) !== undefined,
+    ),
+  );
+  return (
+    told?.replace('refs/remotes/origin/', '') ||
+    usual ||
+    git('symbolic-ref', '--quiet', '--short', 'HEAD') ||
+    'main'
+  );
+}
+
+/** What a change and a release are compared with, as it can be typed. */
+function comparedWith(repo: string): { branch: string; release: string } {
+  const git = gitIn(repo);
   const known = ['origin/main', 'origin/master', 'main', 'master'].find(
     (b) => git('rev-parse', '--verify', '--quiet', `${b}^{commit}`) !== undefined,
   );
@@ -444,7 +468,15 @@ function init(path: string, flags: InitFlags, io: Io): number {
   const projectPath = repo !== undefined ? posix(relative(repo, root)) : '';
   // the workflow would fetch the version on npm, which is another one; the kit has files of its own
   const ci: Ci = ciFlag !== 'auto' ? (ciFlag as Ci) : PILOT ? 'none' : detectCi(root, repo);
-  const workflow = ci === 'github' ? planWorkflow(repo ?? root, projectPath, lang) : undefined;
+  const workflow =
+    ci === 'github'
+      ? planWorkflow(
+          repo ?? root,
+          projectPath,
+          lang,
+          repo === undefined ? 'main' : defaultBranch(repo),
+        )
+      : undefined;
   const keepMap = existsSync(config.datamapPath) && !flags.force;
   let saved: DataMap | undefined;
   if (keepMap) {

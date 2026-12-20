@@ -74,8 +74,8 @@ describe('Stonekeep MCP server', () => {
     expect(
       Object.fromEntries(tools.map((t) => [t.name, Object.keys(t.inputSchema.properties ?? {})])),
     ).toEqual({
-      scan_codebase: ['path'],
-      plan_compliance_yaml: ['path', 'connector'],
+      scan_codebase: ['path', 'part'],
+      plan_compliance_yaml: ['path', 'connector', 'part'],
       dry_run_delete: ['subject', 'mode', 'connector'],
     });
     expect([...TOOL_NAMES]).toEqual(tools.map((t) => t.name));

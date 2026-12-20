@@ -3,7 +3,7 @@
   "kind": "stonekeep-report",
   "project": "sklep-wisla",
   "caseNumber": "WISLA-DEMO-1",
-  "runId": "ebafdbba-6c77-4de8-bfba-ddc84ab31b28",
+  "runId": "ef74f3c3-f1db-483e-91c9-e966144474d1",
   "simulation": true,
   "files": [
     {
@@ -19,12 +19,12 @@
     {
       "path": "zalacznik-techniczny.html",
       "size": 6770,
-      "sha256": "eff8034ed9260ad395ccb2e754a9b717b264831133a89f9b55765384688e9277"
+      "sha256": "b0948c6d5b53db6cab7d3dcd27d07407d25f427e90e4d20b22aa0dd71a096e8a"
     },
     {
       "path": "zalacznik-techniczny.json",
       "size": 2920,
-      "sha256": "596db629833786cf3c7678a99f15f32c93756f1bdf0bcf96b3afc6bd5601c858"
+      "sha256": "77ee0fca0af99d27d6e9380e1feec2adf7b236fd29106ce0069be6b39ec2bd0d"
     }
   ]
 }

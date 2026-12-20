@@ -52,6 +52,13 @@ const card = (facts: Partial<BreachFactsInput> = {}): BreachCard =>
 const render = (c: BreachCard, now = NOW) => renderBreachCardPl(c, assessBreachCard(c, now));
 
 describe('Polish decision card', () => {
+  it('says what the program does with weekends, not what the law does for sure', () => {
+    const md = render(card());
+    expect(md).toContain('nie wydłużają tego wyliczenia');
+    expect(md).toContain('Program liczy ostrożnie, od minuty stwierdzenia.');
+    expect(md).not.toContain('nie wydłużają terminu');
+  });
+
   it('shows two separate assessments with reasons and leaves the decision to a person', () => {
     const md = render(card());
     const a = md.indexOf('## 4. Ocena A: zgłoszenie do organu nadzorczego (art. 33 RODO)');

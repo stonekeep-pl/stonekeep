@@ -46,6 +46,10 @@
     {
       "who": "właścicielka sklepu",
       "what": "decyduje o zmianach, które czekają na zgodę, albo prosi o ich wycofanie"
+    },
+    {
+      "who": "zespół programistów",
+      "what": "zapisuje odpowiedzi i przysyła następny raport, w którym widać, co już ustalono"
     }
   ]
 }

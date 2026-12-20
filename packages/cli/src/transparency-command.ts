@@ -60,7 +60,7 @@ Polecenie uruchom w folderze projektu. Opcje wspólne:
   --json                Wynik maszynowy (powiazania, rozbieznosci, zalegle)
   --zmien --reason "…"   Zmiana wcześniejszej decyzji; stara wartość zostaje w historii
 
-Rola w --role to rola (np. właściciel sklepu), nie nazwisko i nie adres e-mail.
+Rola w --role to rola (np. właściciel sklepu albo IOD, gdy tylko sprawdza zgodność), nie nazwisko i nie adres e-mail.
 To narzędzie porównuje pliki. Nie ocenia, czy informacja jest zgodna z prawem.
 `;
 

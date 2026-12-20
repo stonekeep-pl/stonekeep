@@ -208,7 +208,16 @@ export const connectorConfigSchema = z
           .string()
           .regex(new RegExp(`^${NAME}(?:\\.${NAME})?$`, 'u'), 'must be "table" or "schema.table"'),
         z
-          .object({ reason: z.string().trim().min(1), columns: z.array(z.string()).min(1) })
+          .object({
+            reason: z.string().trim().min(1),
+            columns: z.array(z.string()).min(1),
+            /** Day of the statement, and the role that made it. The report of every case shows both. */
+            on: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a day, YYYY-MM-DD')
+              .optional(),
+            by: z.string().trim().min(1).optional(),
+          })
           .strict(),
       )
       .default({}),
@@ -416,7 +425,10 @@ export type ConfigDecision =
   | { table: string; retain: string }
   | { table: string; erase: string; decided?: DecidedFor }
   /** `null`: an earlier answer that does not hold any more is taken out. */
-  | { table: string; unrelated: { reason: string; columns: readonly string[] } | null }
+  | {
+      table: string;
+      unrelated: { reason: string; columns: readonly string[]; on?: string; by?: string } | null;
+    }
   | { table: string; link: { column: string; references: string } }
   /** Put the rows of this column into a copy or leave them out. */
   | {
@@ -448,7 +460,12 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
       map(['unrelatedTables']);
       doc.setIn(
         ['unrelatedTables', d.table],
-        doc.createNode({ reason: unrelated.reason, columns: [...unrelated.columns] }),
+        doc.createNode({
+          reason: unrelated.reason,
+          ...(unrelated.on !== undefined ? { on: unrelated.on } : {}),
+          ...(unrelated.by !== undefined ? { by: unrelated.by } : {}),
+          columns: [...unrelated.columns],
+        }),
       );
       continue;
     }

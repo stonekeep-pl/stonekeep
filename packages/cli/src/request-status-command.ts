@@ -98,25 +98,27 @@ export function reserveRunReport(
   const part = `${file}.part`;
   const mark = `${JSON.stringify({ kind: 'stonekeep-report-in-progress', startedAt: new Date().toISOString(), pid: process.pid })}\n`;
   try {
-    if (existsSync(file)) throw new Error('it already exists, and a report is never overwritten');
+    if (existsSync(file)) throw new Error('już istnieje, a raportu nigdy nie nadpisujemy');
     // Left by a run that was killed: its note next to the connector config tells the rest.
     if (existsSync(part) && !stillWritten(part)) rmSync(part);
     writeFileSync(part, mark, { flag: 'wx', mode: 0o600 });
   } catch (error) {
     throw new StonekeepError(
       'IO',
-      `Nothing was changed. Cannot create the report file: ${errorMessage(error)}`,
+      `Niczego nie zmieniono. Nie można utworzyć pliku raportu: ${errorMessage(error)}`,
     );
   }
   return {
     write(report) {
       const text = `${JSON.stringify(report, null, 2)}\n`;
       try {
-        if (existsSync(file)) throw new Error('somebody created it in the meantime');
+        if (existsSync(file)) throw new Error('ktoś utworzył go w tym czasie');
         writeFileAtomic(file, text);
-        io.stderr(`Report: ${relative(io.cwd, file) || file}\n`);
+        io.stderr(`Raport: ${relative(io.cwd, file) || file}\n`);
       } catch (error) {
-        io.stderr(`error: cannot write the report file (${errorMessage(error)}). It follows:\n`);
+        io.stderr(
+          `error: nie można zapisać pliku raportu (${errorMessage(error)}). Oto jego treść:\n`,
+        );
         io.stdout(text);
       }
       rmSync(part, { force: true });
@@ -139,7 +141,7 @@ function stillWritten(part: string): boolean {
 }
 
 function readFile(path: string, what: string): string {
-  if (!existsSync(path)) throw new StonekeepError('CONFIG', `${what} not found: ${path}`);
+  if (!existsSync(path)) throw new StonekeepError('CONFIG', `Nie ma pliku: ${what}, ${path}`);
   return readFileSync(path, 'utf8');
 }
 
@@ -198,7 +200,7 @@ function plainText(value: string | undefined, option: string): string {
   if (v === '' || v.length > 200 || looksPersonal(v))
     throw new StonekeepError(
       'CONFIG',
-      `${option} needs a role or a case number, without personal data (podaj rolę albo numer sprawy, bez danych osobowych)`,
+      `W ${option} podaj rolę albo numer sprawy, bez danych osobowych.`,
     );
   return v;
 }
@@ -209,7 +211,7 @@ function pick(steps: readonly ManualStep[], names: readonly string[], option: st
     if (!found)
       throw new StonekeepError(
         'CONFIG',
-        `${option} "${name}" is not an open manual step of this report. Open: ${steps.map(stepName).join(', ') || 'none'}`,
+        `${option}: „${name}” nie jest otwartym krokiem tego raportu. Otwarte: ${steps.map(stepName).join(', ') || 'nie ma'}`,
       );
     return found;
   });
@@ -273,7 +275,7 @@ function newEntries(
   if (receivedOn === undefined)
     throw new StonekeepError(
       'CONFIG',
-      '--assign-to needs --received <YYYY-MM-DD>, the day the request arrived: the month for the answer runs from it (podaj w --received dzień wpływu wniosku)',
+      'Z --assign-to podaj --received <RRRR-MM-DD>, czyli dzień wpływu wniosku: od niego biegnie miesiąc na odpowiedź.',
     );
   addDays(receivedOn, 0); // a real day
   if (flags.received !== undefined && flags.received !== receivedOn)
@@ -307,10 +309,7 @@ function newEntries(
           .recommendedDate
       : addDays(flags.due, 0);
   if (dueOn < today)
-    throw new StonekeepError(
-      'CONFIG',
-      `The day ${dueOn} has passed, so nobody can do it until then. Give --due (Ten dzień już minął: podaj nowy w --due.)`,
-    );
+    throw new StonekeepError('CONFIG', `Dzień ${dueOn} już minął. Podaj nowy w --due.`);
   if (dueOn > last)
     refuse(
       isMissed(now, today)
@@ -326,7 +325,7 @@ function newEntries(
   if (taken.length > 0 || chosen.length === 0)
     throw new StonekeepError(
       'CONFIG',
-      `Nothing to assign. Change who does it in the decisions file${taken.length > 0 ? `: ${taken.join(', ')}` : ''}`,
+      `Nie ma czego przydzielić. Osobę zmienisz w pliku z decyzjami${taken.length > 0 ? `: ${taken.join(', ')}` : ''}`,
     );
   const entries = chosen.map((s) => ({ ...of(s), assignedTo, assignedOn: today, dueOn }));
   return [
@@ -346,22 +345,24 @@ function newEntries(
  */
 export function runRequestStatus(file: string, flags: StatusFlags, io: Io): number {
   let report: AssessableReport;
-  const text = readFile(resolve(io.cwd, file), 'Report');
+  const text = readFile(resolve(io.cwd, file), 'raport');
   if (text.trim() === '' || text.includes('"stonekeep-report-in-progress"') || readRunNote(text))
     throw new StonekeepError(
       'CONFIG',
-      'This is not a report: the run that started it was interrupted or is still running. ' +
-        'Run `stonekeep delete` for this person without --apply: it explains how far that run got. ' +
-        '(Przerwane usuwanie: ten plik nie jest raportem.)',
+      'Ten plik nie jest raportem: usuwanie, które go zaczęło, przerwano albo jeszcze trwa. ' +
+        'Uruchom stonekeep delete dla tej osoby bez --apply: powie, jak daleko doszło.',
     );
   try {
     report = JSON.parse(text) as AssessableReport;
   } catch (error) {
     if (error instanceof StonekeepError) throw error;
-    throw new StonekeepError('CONFIG', 'The report is not a JSON file');
+    throw new StonekeepError('CONFIG', 'Raport nie jest plikiem JSON.');
   }
   if (!Array.isArray((report as { connectors?: unknown } | null)?.connectors)) {
-    throw new StonekeepError('CONFIG', 'The file is not a report of `stonekeep delete --json`');
+    throw new StonekeepError(
+      'CONFIG',
+      'To nie jest raport z polecenia stonekeep delete (plik z -o albo wynik --json).',
+    );
   }
 
   const today = dateInZone(new Date().toISOString());
@@ -372,11 +373,11 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
       : undefined;
   const writes = flags.assignTo !== undefined || flags.confirm !== undefined;
   if (flags.assignTo !== undefined && flags.confirm !== undefined)
-    throw new StonekeepError('CONFIG', 'Use --assign-to or --confirm, one at a time');
+    throw new StonekeepError('CONFIG', 'Podaj --assign-to albo --confirm, nie oba naraz.');
   if (writes && (flags.decisions === undefined || typeof report.id !== 'string'))
     throw new StonekeepError(
       'CONFIG',
-      '--assign-to and --confirm need --decisions <file.yaml> and a report with an id',
+      '--assign-to i --confirm wymagają --decisions <plik.yaml> i raportu, który ma identyfikator.',
     );
   const decisionsPath = resolve(io.cwd, flags.decisions ?? '');
   const decisions: RequestDecisions =

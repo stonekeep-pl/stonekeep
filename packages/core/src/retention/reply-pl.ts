@@ -205,7 +205,7 @@ export function renderErasureReplyPl(
   if (dated.length > 0) {
     lines.push(
       '',
-      `Po tej dacie sprawdzimy, czy nie ma innego powodu zachowania tych danych, i usuniemy je albo zanonimizujemy: ${marker('sposób usunięcia')}.`,
+      `Po tej dacie sprawdzimy, czy nie ma innego powodu zachowania tych danych, i usuniemy je albo wyczyścimy z nich dane osobowe: ${marker('sposób usunięcia lub wyczyszczenia')}.`,
     );
   }
   if (dated.length < kept.length) {

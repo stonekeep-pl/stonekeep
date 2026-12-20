@@ -65,6 +65,10 @@ window.STONEKEEP_SITE = {
       'Amazon Web Services EMEA SARL (obsługa formularza i wysyłka wiadomości, Amazon SES, region Sztokholm)', // e.g. 'Formspree, Inc. (obsługa formularza)'
     email: 'OVH SAS (poczta e-mail)', // e.g. 'Google Ireland Ltd. (poczta e-mail)'
     retentionMonths: 12, // how long demo requests are kept at most after the last message
-    updated: '2026-12-17', // date shown on the policy; change it whenever the policy changes
+    // How long the hosting provider keeps the IP addresses of visitors in server logs. REQUIRED for a release:
+    // look it up in the settings of the hosting (e.g. the access logs of CloudFront). A number of days,
+    // or 0 when no access logs are kept. null = not looked up yet; the build refuses it. Never guess a number.
+    hostingLogDays: null,
+    updated: '2026-12-17', // date shown on the policy; set it to the day of the release and whenever the policy changes
   },
 };

@@ -1,12 +1,17 @@
 /**
  * Which value may replace personal data in a column of this database. NULL and the placeholders of
  * `anonymize.ts` fit the type; a CHECK, a unique index or a domain can still refuse them, and then
- * the whole run would be rolled back. So the new row is tried in a SELECT first, also in a dry run.
+ * the whole run would be rolled back. So the new row is tried in a SELECT first, also in a dry run. That
+ * starts the functions behind the rule. Where one of them belongs to the shop and nobody accepted it, the
+ * value is not tried, and the plan says so.
  */
 import type pg from 'pg';
 import { anonymizeExpression } from './anonymize.js';
 import type { Catalog, ColumnInfo } from './catalog.js';
+import { usedBy, type OwnCode } from './own-code.js';
 import { q, qt } from './sql.js';
+import type { UntriedValue } from './types.js';
+import type { Permission } from './ways-out.js';
 
 /** How one column gets its new value. Columns that are not named keep the usual choice. */
 export type Choice = { use: 'placeholder' } | { use: 'nothing'; why: string };
@@ -30,10 +35,18 @@ interface Guard {
   check?: string;
   /** NULLS NOT DISTINCT */
   nullsEqual?: boolean;
+  /** Functions of the shop that the rule starts. */
+  runs?: [schema: string, name: string][];
+}
+interface TypeInfo {
+  type: string;
+  domain: boolean;
+  /** Checks of the domain and of the domains under it that start functions of the shop. */
+  checks: { name: string; runs: [schema: string, name: string][] }[];
 }
 
 const GUARDS = `
-  SELECT json_build_object('table', t.relname, 'name', c.conname, 'check', pg_get_expr(c.conbin, c.conrelid),
+  SELECT json_build_object('table', t.relname, 'name', c.conname, 'check', pg_get_expr(c.conbin, c.conrelid), 'runs', ${usedBy("'pg_constraint'::regclass", 'c.oid')},
            'columns', (SELECT coalesce(json_agg(a.attname), '[]') FROM pg_attribute a
                         WHERE a.attrelid = t.oid AND a.attnum = ANY (c.conkey))) AS j
     FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
@@ -49,7 +62,13 @@ const GUARDS = `
 
 const TYPES = `
   SELECT json_build_object('table', t.relname, 'column', a.attname,
-           'type', format_type(a.atttypid, a.atttypmod), 'domain', y.typtype = 'd') AS j
+           'type', format_type(a.atttypid, a.atttypmod), 'domain', y.typtype = 'd',
+           'checks', CASE WHEN y.typtype <> 'd' THEN '[]'::json ELSE (
+              WITH RECURSIVE b (oid, kind, base) AS (
+                SELECT y.oid, y.typtype, y.typbasetype
+                UNION ALL SELECT z.oid, z.typtype, z.typbasetype FROM b JOIN pg_type z ON z.oid = b.base WHERE b.kind = 'd')
+              SELECT coalesce(json_agg(json_build_object('name', k.conname, 'runs', ${usedBy("'pg_constraint'::regclass", 'k.oid')}) ORDER BY k.conname), '[]')
+                FROM b JOIN pg_constraint k ON k.contypid = b.oid) END) AS j
     FROM pg_attribute a JOIN pg_class t ON t.oid = a.attrelid JOIN pg_namespace n ON n.oid = t.relnamespace
     JOIN pg_type y ON y.oid = a.atttypid
    WHERE n.nspname = $1 AND t.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped`;
@@ -74,24 +93,60 @@ export function expressionFor(
 export const chosen = (column: ColumnInfo, choice: Choice | undefined): ColumnInfo =>
   choice?.use === 'placeholder' ? { ...column, nullable: false } : column;
 
+export interface Settled {
+  choices: Choices;
+  untried: UntriedValue[];
+  /** Accepted functions that a try started. */
+  ran: OwnCode[];
+}
+
 export async function settlePlaceholders(
   client: pg.Client,
   catalog: Catalog,
   drafts: readonly Draft[],
-): Promise<Choices> {
+  permission: Permission,
+): Promise<Settled> {
   const { schema } = catalog;
   const choices = new Map<string, Choice>();
-  if (!drafts.some((d) => d.columns.length > 0)) return choices;
+  const untried: UntriedValue[] = [];
+  const ran: OwnCode[] = [];
+  if (!drafts.some((d) => d.columns.length > 0)) return { choices, untried, ran };
   const read = async <T>(text: string): Promise<T[]> =>
     (await client.query<{ j: string | T }>(text, [schema])).rows.map((r) =>
       typeof r.j === 'string' ? (JSON.parse(r.j) as T) : r.j,
     );
   const guards = await read<Guard>(GUARDS);
-  const types = new Map<string, { type: string; domain: boolean }>(
-    (await read<{ table: string; column: string; type: string; domain: boolean }>(TYPES)).map(
-      (t) => [`${t.table}.${t.column}`, t],
-    ),
+  const types = new Map<string, TypeInfo>(
+    (await read<TypeInfo & { table: string; column: string }>(TYPES)).map((t) => [
+      `${t.table}.${t.column}`,
+      t,
+    ]),
   );
+  /** May this rule be tried with a new value in these columns? A domain of theirs runs as well. */
+  const may = async (
+    table: string,
+    columns: readonly string[],
+    guard: { name: string; runs?: TypeInfo['checks'][number]['runs'] },
+  ): Promise<boolean> => {
+    const behind = [
+      { name: guard.name, runs: guard.runs ?? [] },
+      ...columns.flatMap((c) => types.get(`${table}.${c}`)?.checks ?? []),
+    ].filter((x) => x.runs.length > 0);
+    let free = true;
+    for (const { name, runs } of behind) {
+      const { functions, open, accept } = await permission.ask(runs);
+      if (open.length === 0) {
+        for (const f of functions)
+          if (!ran.some((x) => x.function === f && x.on === table))
+            ran.push({ function: f, on: table, why: 'check' });
+        continue;
+      }
+      free = false;
+      if (!untried.some((u) => u.table === table && u.guard === name))
+        untried.push({ table, columns: [...columns], guard: name, functions: open, accept });
+    }
+    return free;
+  };
   /** `undefined`: the database could not answer. The transaction goes on. */
   const ask = async (
     text: string,
@@ -136,7 +191,8 @@ export async function settlePlaceholders(
 
     for (const c of columns) {
       const type = types.get(key(c.column.name));
-      if (type?.domain !== true) continue;
+      if (type?.domain !== true || value(c) === undefined) continue;
+      if (!(await may(table, [c.column.name], { name: type.type }))) continue;
       for (let expr = value(c); expr !== undefined; expr = value(c)) {
         if ((await ask(`SELECT true AS ok FROM (SELECT ${expr}) x`)) === true) break;
         retreat(c, LIMITS.domain(type.type));
@@ -177,6 +233,8 @@ export async function settlePlaceholders(
         );
       };
       const why = guard.check === undefined ? LIMITS.unique(guard.name) : LIMITS.check(guard.name);
+      const changed = inGuard.filter((c) => value(c) !== undefined).map((c) => c.column.name);
+      if (changed.length === 0 || !(await may(table, changed, guard))) continue;
       while (await refused()) {
         // First another value, then what nobody is sure about, and only then what is known.
         const next =
@@ -187,5 +245,5 @@ export async function settlePlaceholders(
       }
     }
   }
-  return choices;
+  return { choices, untried, ran };
 }

@@ -174,6 +174,14 @@ export interface DataMap {
   fields: DataMapField[];
   /** Columns that a person settled as not personal, with how much they could hold then. */
   settled?: Readonly<Record<string, Openness>> | undefined;
+  /** Fields that a person gave the decisions of an earlier name, by their id of today. */
+  renamed?: Readonly<Record<string, RenamedField>> | undefined;
+}
+
+export interface RenamedField {
+  from: string;
+  /** YYYY-MM-DD */
+  on: string;
 }
 
 /**

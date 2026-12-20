@@ -20,6 +20,16 @@ export function qList(columns: readonly string[]): string {
  */
 export const asText = (expression: string): string => `(${expression})::text COLLATE "default"`;
 
+/**
+ * The type of a column as it is written, and for a domain the type under it: a value that is turned into a
+ * domain runs the checks of that domain, and those may be functions of the shop.
+ */
+export const plainType = (type: string, modifier: string): string =>
+  `(WITH RECURSIVE b (oid, kind, base) AS (
+      SELECT y.oid, y.typtype, y.typbasetype FROM pg_type y WHERE y.oid = ${type}
+      UNION ALL SELECT y.oid, y.typtype, y.typbasetype FROM b JOIN pg_type y ON y.oid = b.base WHERE b.kind = 'd')
+    SELECT CASE WHEN b.oid = ${type} THEN format_type(b.oid, ${modifier}) ELSE format_type(b.oid, -1) END FROM b WHERE b.kind <> 'd')`;
+
 /** `(a, b)` for composite keys, `a` for single columns. */
 export function qTuple(columns: readonly string[]): string {
   return columns.length === 1 ? q(columns[0] ?? '') : `(${qList(columns)})`;
