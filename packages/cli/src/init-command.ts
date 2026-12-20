@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
   ambiguousText,
   CONFIG_FILENAME,
@@ -17,7 +17,6 @@ import {
   loadConfig,
   matchMap,
   printable,
-  projectScope,
   readDataMap,
   resolveConfig,
   ropaTemplate,
@@ -27,6 +26,7 @@ import {
   writeFileAtomic,
   type DataMap,
 } from '@stonekeep/core';
+import { nameOfProject } from './project-name.js';
 import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
 import { speaking } from './hint.js';
 import { decisionsLeft, openLines } from './scan-text.js';
@@ -115,7 +115,7 @@ const T = {
     step1: (datamap: string, path: string) =>
       `Przejrzyj ${datamap}: to lista pól z danymi osobowymi. Błędne wyniki popraw w ${CONFIG_FILENAME} ("overrides") albo komentarzem stonekeep-ignore, potem odśwież listę: stonekeep scan${path}`,
     stepCheck: (path: string) =>
-      `Sprawdź, czy lista jest pełna (to samo robi CI): stonekeep check${path} --lang pl`,
+      `Sprawdź, czy lista jest pełna (to samo robi CI): stonekeep check${path}`,
     stepFlows: (path: string, seen: string) =>
       `Zobacz, dokąd kod może przekazywać te dane${seen === '' ? '' : `. W projekcie widać: ${seen}`}. Polecenie zaproponuje nazwy odbiorców i zapisze je w ${CONFIG_FILENAME}: stonekeep flows${path} --init`,
     seen: { ai: 'usługa AI', log: 'dziennik', http: 'zapytania HTTP', analytics: 'analityka' },
@@ -123,8 +123,11 @@ const T = {
       `Następną zmianę zrób na osobnej gałęzi i zobacz, co robi z danymi: stonekeep pr${path} --base ${base}`,
     stepRelease: (base: string, project: string, from: string, folder: string) =>
       `Przed wydaniem, gdy zmiany są już w repozytorium, przygotuj raport dla klienta${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: stonekeep wydanie --base ${base} --client "Nazwa klienta" -o raport\n     Projekt nazywa się w raporcie „${project}” (${from}). Inną nazwę podasz w --project.`,
-    nameFrom: { folder: 'nazwa folderu', config: `z pliku ${CONFIG_FILENAME}` },
-    alsoPackage: (name: string) => `nazwa folderu; w package.json jest „${name}”`,
+    nameFrom: {
+      folder: 'nazwa folderu',
+      package: 'z package.json',
+      settings: `z pliku ${CONFIG_FILENAME}`,
+    },
     later: 'Dokumentacja RODO, gdy będzie czas:',
     oldWorkflow: (file: string) =>
       `Plik ${file} utworzyła starsza wersja: nie podaje wersji Stonekeep albo nie ocenia zmian (pr). Nadal działa i nie zmieniono go. Nową treść wpisze: stonekeep init --ci github --force (pokaże każdy usunięty wiersz)`,
@@ -211,8 +214,11 @@ const T = {
       `Make the next change on a branch of its own and see what it does to the data (Polish output): stonekeep pr${path} --base ${base}`,
     stepRelease: (base: string, project: string, from: string, folder: string) =>
       `Before a release, when the changes are committed, make the report for the client, in Polish${folder === '' ? '' : ` (run it in the folder ${folder})`}: stonekeep wydanie --base ${base} --client "Client name" -o raport\n     The report calls the project "${project}" (${from}). Give another name with --project.`,
-    nameFrom: { folder: 'name of the folder', config: `from ${CONFIG_FILENAME}` },
-    alsoPackage: (name: string) => `name of the folder; package.json says "${name}"`,
+    nameFrom: {
+      folder: 'name of the folder',
+      package: 'from package.json',
+      settings: `from ${CONFIG_FILENAME}`,
+    },
     later: 'GDPR documents, when there is time:',
     oldWorkflow: (file: string) =>
       `${file} was made by an older version: it names no version of Stonekeep or does not judge changes (pr). It still works and was not changed. To replace it: stonekeep init --ci github --force (shows every line it removes)`,
@@ -382,11 +388,9 @@ export const runInitCommand = (path: string, flags: InitFlags, io: Io): number =
   speaking(io, (spoken) => init(path, flags, spoken));
 
 function init(path: string, flags: InitFlags, io: Io): number {
-  const rawLang = flags.lang ?? 'pl';
-  if (rawLang !== 'pl' && rawLang !== 'en') {
-    throw new StonekeepError('CONFIG', `unknown --lang "${rawLang}" (expected pl or en)`);
+  if (flags.lang !== undefined && flags.lang !== 'pl' && flags.lang !== 'en') {
+    throw new StonekeepError('CONFIG', `unknown --lang "${flags.lang}" (expected pl or en)`);
   }
-  const lang: Lang = rawLang;
   const ciFlag = flags.ci ?? 'auto';
   if (!['auto', 'github', 'gitlab', 'none'].includes(ciFlag)) {
     throw new StonekeepError(
@@ -394,11 +398,14 @@ function init(path: string, flags: InitFlags, io: Io): number {
       `unknown --ci "${ciFlag}" (expected auto, github, gitlab or none)`,
     );
   }
-  const t = T[lang];
   const root = resolve(io.cwd, path);
   if (!existsSync(root) || !statSync(root).isDirectory()) {
     throw new StonekeepError('CONFIG', `not a folder: ${root}`);
   }
+  // Like every command: what was asked for, then the settings of the project, then Polish.
+  const settled = flags.from === undefined ? loadConfig(root).language : undefined;
+  const lang: Lang = flags.lang ?? settled ?? 'pl';
+  const t = T[lang];
   const shown = (p: string) => posix(relative(io.cwd, p)) || '.';
 
   io.stdout(`${t.title}\n`);
@@ -611,23 +618,14 @@ function init(path: string, flags: InitFlags, io: Io): number {
   const at = wordOf(shown(root));
   const isCode = (f: string): boolean => /\.(?:[cm]?[jt]sx?|php)$/i.test(f) && !/\.d\.ts$/i.test(f);
   const base = repo === undefined ? undefined : comparedWith(repo);
-  const scope = projectScope(root, {
-    targets: {},
-    models: {},
-    modelModules: {},
-    loggers: [],
-    ...(config.project !== undefined ? { project: config.project } : {}),
-  });
-  const folder = basename(root);
-  const nameFrom =
-    scope.projectFrom === 'package' && scope.project !== folder
-      ? t.alsoPackage(printable(scope.project))
-      : t.nameFrom.folder;
+  const project = nameOfProject(config);
+  // A command that would speak another language than this text is printed with the language.
+  const spoken = lang === (config.language ?? 'pl') ? '' : ` --lang ${lang}`;
   const steps = flags.dryRun
     ? [t.dryNext]
     : [
-        t.step1(datamapName, at),
-        t.stepCheck(at),
+        t.step1(datamapName, `${at}${spoken}`),
+        t.stepCheck(`${at}${spoken}`),
         ...(listFiles(root, config.exclude).some(isCode)
           ? [t.stepFlows(at, seenPackages(root, t.seen))]
           : []),
@@ -637,8 +635,8 @@ function init(path: string, flags: InitFlags, io: Io): number {
               `${t.stepPr(at, base.branch)}\n     ${t.noRules}`,
               t.stepRelease(
                 base.release,
-                printable(folder),
-                nameFrom,
+                printable(project.name),
+                t.nameFrom[project.from],
                 at === '' ? '' : shown(root),
               ),
             ]

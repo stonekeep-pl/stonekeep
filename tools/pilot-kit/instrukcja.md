@@ -21,6 +21,9 @@ Zanim rozpakujesz plik ZIP, policz jego sumę i porównaj z tą, którą dostał
 
 Inna suma: nie rozpakowuj i napisz do nas.
 
+Rozpakowanie w systemie Linux: `unzip {{name}}.zip`. Gdy nie ma tego polecenia: `python3 -m zipfile -e {{name}}.zip .`
+(z kropką na końcu).
+
 ## 2. Zainstaluj
 
 W rozpakowanym folderze `{{name}}`:
@@ -33,7 +36,7 @@ Program sprawdzi podpis i każdy plik, pokaże odcisk klucza i się zatrzyma. Po
 Jeśli jest ten sam, uruchom polecenie, które wypisał, czyli `node instaluj.mjs --fingerprint "…"`.
 
 Stonekeep trafi do folderu `stonekeep` obok zestawu. Inny folder: `node instaluj.mjs C:\narzedzia\stonekeep --fingerprint "…"`.
-Nic nie jest zapisywane poza tym folderem. Zmieniony, brakujący lub dodatkowy plik zatrzymuje instalację.
+Nic nie jest zapisywane poza tym folderem. Przerwana instalacja niczego w nim nie zostawia: uruchom ją jeszcze raz. Zmieniony, brakujący lub dodatkowy plik zatrzymuje instalację.
 
 ## 3. Pierwszy raport
 
@@ -56,7 +59,14 @@ Gotowe pliki dla GitHub Actions i GitLab CI są w folderze `ci`.
 
 ## 4. Usuń
 
-W folderze projektu `stonekeep odlacz` cofa to, co zapisał `init`. Potem w folderze zestawu:
+Najpierw w folderze każdego projektu, w którym było `stonekeep init`:
+
+```
+stonekeep odlacz --apply
+```
+
+To usuwa pliki, które zapisał `init` i których nikt od tego czasu nie zmienił. Bez `--apply` polecenie pokazuje listę i pyta.
+Dopiero potem usuń program, w folderze zestawu:
 
 ```
 node instaluj.mjs --remove
@@ -66,8 +76,8 @@ Na koniec usuń folder zestawu i plik ZIP. Raporty, które zrobiłeś, zostają 
 
 ## Na jakich komputerach to działa
 
-Sprawdzone: Windows 11 na procesorze x64. Powinno działać także na Linuksie i macOS, bo w zestawie nie ma części
-kompilowanych dla jednego systemu, ale tego nikt z nas jeszcze nie sprawdził. Daj nam znać.
+Sprawdzone: Windows 11 (x64) i Linux (x64) z Node.js 20, 22 i 24. Na macOS nikt z nas tego jeszcze nie sprawdził. Zestaw
+nie ma części kompilowanych dla jednego systemu, więc powinien działać także tam. Daj nam znać.
 Na Node.js starszym niż wymagany instalator zatrzyma się i powie, czego brakuje.
 
 ## Czego w zestawie nie ma

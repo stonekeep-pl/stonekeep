@@ -22,10 +22,10 @@ const site = join(tu, '..');
  * notation (zasady.mjs) and the parts of the libraries that no scan uses are left out.
  * 120 KB since 2026-12-20: a blind test showed one personal column in four passing without a word, and the
  * vocabulary that repairs it is a third larger.
- * 128 KB, decided on the same day: whole words and Polish dates in the report, and the script of Vue, Svelte
- * and Astro, made the page 89 bytes longer than 120 KB.
+ * 128 KB since later that day: the 8 KB take 0.02 s more on a slow 4G and 0.1 s on 3G (processor six times slower), and the
+ * first text appears as early as before. Not a compressed block of its own: as text in the page it would be no shorter.
  */
-export const LIMIT_GZIP = 131_072;
+export const LIMIT_GZIP = 128 * 1024;
 
 /** Types of zod that no schema here uses. A schema that starts to use one fails as soon as it is loaded. */
 const ZOD_NIEUZYWANE =

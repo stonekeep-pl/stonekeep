@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { VERSION } from '@stonekeep/core/scan';
 import { checkedPaths, gitlabJob, githubWorkflow, isOldWorkflow } from '../src/ci.js';
@@ -114,15 +114,15 @@ describe('the steps that init prints', () => {
         git(dir, 'commit', '-qm', 'miasto');
       }
       const report = readFileSync(join(dir, at, 'raport/raport-wydania.json'), 'utf8');
-      const project = basename(join(dir, at));
+      // The same rule as the report: settings, package.json, folder.
+      const project = 'maly-sklep';
       expect(JSON.parse(report)).toMatchObject({
         project,
         client: 'Nazwa klienta',
         state: 'to_decide',
       });
       expect(report).toContain('city');
-      expect(said).toContain(`Projekt nazywa się w raporcie „${project}”`);
-      expect(said).toContain('w package.json jest „maly-sklep”');
+      expect(said).toContain(`Projekt nazywa się w raporcie „${project}” (z package.json)`);
     },
     120_000,
   );
@@ -167,6 +167,26 @@ describe('flows before and after the section', () => {
     const again = await run(dir, ['flows', '--init']);
     expect([again.code, again.err.includes('ma już odbiorców')]).toEqual([2, true]);
     expect(readFileSync(join(dir, 'stonekeep.config.json'), 'utf8')).toBe(config);
+  });
+});
+
+describe('the language', () => {
+  it('is the one asked for, then the one of the settings, then Polish', async () => {
+    const dir = shop({});
+    expect((await run(dir, ['init', '--dry-run'])).out).toContain('Co dalej');
+    put(dir, 'stonekeep.config.json', '{ "language": "en" }\n');
+    const settled = (await run(dir, ['init', '--ci', 'none'])).out;
+    expect(settled).toContain('Review stonekeep-datamap.json');
+    expect(settled).not.toContain('--lang en\n  2.'); // scan and check speak it without being asked
+    const asked = (await run(dir, ['init', '--ci', 'none', '--lang', 'pl'])).out;
+    expect(asked).toMatch(/stonekeep(?:\.cmd)? check --lang pl/);
+  });
+
+  it('a command that would speak another one is printed with the language', async () => {
+    const dir = shop({});
+    const { out } = await run(dir, ['init', '--ci', 'none', '--lang', 'en']);
+    expect(out).toMatch(/stonekeep(?:\.cmd)? check --lang en/);
+    expect((await run(dir, ['check', '--lang', 'en'])).out).not.toContain('Mapa');
   });
 });
 

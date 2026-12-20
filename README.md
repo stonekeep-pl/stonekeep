@@ -119,7 +119,7 @@ changes. Options:
 - `--config <file>`: use a different config file.
 - `--dry-run`: don't write anything.
 - `--json`: print machine-readable output.
-- `--lang pl|en`: language of the list and the reasons (default: `en`).
+- `--lang pl|en`: language of the output (default: `language` in `stonekeep.config.json`, otherwise `pl`).
 
 The result keeps four things apart:
 
@@ -153,7 +153,7 @@ Options:
 - `--allow-incomplete`: pass even when some schema files could not be read or parsed. By default
   `check` fails in that case, because a check that skipped part of the schema cannot say that all
   personal data is mapped. The files are listed either way.
-- `--lang pl|en`: language of the reasons and the open questions (default: `en`).
+- `--lang pl|en`: language of the output (default: `language` in `stonekeep.config.json`, otherwise `pl`).
 
 ## CI/CD integration
 
@@ -296,6 +296,7 @@ This file is optional and lives at the scan root.
 | --------------- | -------------------------------------------------------------------------------------------- |
 | `datamap`       | Datamap path, relative to the scan root                                                      |
 | `minConfidence` | Fields that score below this aren't reported (default `0.5`)                                 |
+| `language`      | Language of `scan` and `check`: `pl` (default) or `en`. `--lang` overrides it                |
 | `exclude`       | Gitignore-style globs to skip. `node_modules`, `dist`, `.git` and similar are always skipped |
 | `rulesFile`     | **Replace** the built-in rules with your own rules file                                      |
 | `extraRules`    | Add rules. A rule with the same `id` as a built-in rule replaces it                          |

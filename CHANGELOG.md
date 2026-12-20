@@ -23,7 +23,7 @@
   the example counts five years from the end of the year in which the tax was due, what stays in Stripe is no longer
   called anonymised, and `request-status --due` refuses a day later than the three months of art. 12(3).
 - **`stonekeep init`** leads once through `scan`, `check`, `flows`, `pr` and `wydanie`, with commands that fit this
-  project, and says which name the report will use and where it comes from. Its CI files name one version of Stonekeep,
+  project, and says which name the report will use and where it comes from. It speaks the language of the settings. Its CI files name one version of Stonekeep,
   and judge every pull or merge request with `pr`. A file of an older version keeps working; `init` says what it lacks.
 - **`stonekeep flows --init`** writes the section `flows` with the recipients that the code names, as a proposal.
   Without the section, `flows` says so in Polish. `scan` and `check` point to `stonekeep migracja` when the map is old.
@@ -56,6 +56,16 @@
   says pay, debt, balance or income, so `donations.amount` leaves the map. Amounts of contributions, deductions and bonuses
   stay questions, and so do gross and net without goods, an order or an invoice. Lines, payments and returns belong to the
   person who ordered, by the names of the keys too. `pr` and `wydanie` name such columns that are new in one line.
+- **A column is new in `pr` and `wydanie` when its table did not have it.** The name used to count as old when the same word
+  stood anywhere in that file, and a new column in a table that nobody has assessed was not named at all.
+- **`scan` and `check` speak Polish** unless the project says `"language": "en"` in `stonekeep.config.json` or the command has
+  `--lang en`. JSON and SARIF stay as they were. What the scanner says about a single broken file is still English.
+- **One meaning has one name in `przejrzystosc` and `wydanie`:** `--role`, `--reason`, `--due`, `--date`, `--datamap`, `--out`
+  and `--release` (the name of the new version). The old names work.
+- **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
+  project, and they say so now.
+- **The name of the project in a report** comes from the settings, from `package.json` and only then from the folder. One
+  line says which, unless somebody chose it.
 - **`pr` and `wydanie` read the TypeScript in Vue, Svelte and Astro components**, on the right lines. The markup is not read:
   a component whose markup changed is named, and one whose script stops being TypeScript in the change stops it.
 - **The first comparison is a comparison.** Where the earlier version had no data map, `pr` and `wydanie` read its schema

@@ -264,7 +264,7 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
         'przejrzystosc',
         'potwierdz',
         id,
-        '--kto',
+        '--role',
         'właścicielka sklepu',
       );
     return nowe.length;
@@ -273,9 +273,9 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
     'przejrzystosc',
     'import',
     'informacja.md',
-    '--kto',
+    '--role',
     'właścicielka sklepu',
-    '--wersja',
+    '--release',
   ];
   await stonekeep(wisla.repo, 0, ...info, '1');
   sprawdz((await potwierdzInformacje('1')) > 0, 'informacja ma powiązania z polami');
@@ -449,9 +449,9 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
         'przejrzystosc',
         'potwierdz',
         '--przeniesione',
-        '--wersja',
+        '--release',
         '2',
-        '--kto',
+        '--role',
         'właścicielka sklepu',
       ],
     );

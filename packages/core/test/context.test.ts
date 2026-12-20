@@ -115,7 +115,7 @@ describe('labelled context sets', () => {
     expect(micro.recall).toBeGreaterThanOrEqual(0.96);
   });
 
-  it.each([['dev-2-open'], ['dev-2-held'], ['dev-3-open'], ['dev-3-held']])(
+  it.each([['dev-2-open'], ['dev-2-held'], ['dev-3-open'], ['dev-3-held'], ['dev-4-open']])(
     '%s: nothing personal is silent, for at most one decision per table',
     async (part) => {
       const runner = '../eval/context/run.mjs';

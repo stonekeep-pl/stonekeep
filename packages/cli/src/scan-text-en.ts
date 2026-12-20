@@ -64,6 +64,21 @@ export const EN: ScanTexts = {
   passedKeys: (tables) => `Tables with nothing but keys and the time of writing: ${tables}.`,
   passedRecord: (tables) =>
     `Part of the record of a person, without a question each: ${tables}. This is data of that person too: it counts for a copy and a deletion. If a column says more, give it a category under "overrides".`,
+  nothingRead: '',
+  notWhole:
+    'The scan does not cover the whole repository: fix the files above or list them under "exclude". `stonekeep check` fails until then.',
+  mapLeft: 'The existing data map was left as it is.',
+  mapNotWritten: 'No data map was written.',
+  unreadSources: (n) =>
+    `${n} schema source${n === 1 ? '' : 's'} could not be read, so the check does not cover the whole repository:`,
+  unreadHow:
+    'Fix the files above, list them under "exclude" in stonekeep.config.json if they hold no schema, or pass --allow-incomplete.',
+  stale: (n, scan) =>
+    `${n} datamap entr${n === 1 ? 'y no longer exists' : 'ies no longer exist'} in code (run ${scan} to refresh):`,
+  changed: (n) => `${n} field${n === 1 ? '' : 's'} changed category:`,
+  unmappedField: (id, category, confidence) =>
+    `Unmapped personal data field "${id}" (category: ${category}, confidence ${confidence}). Run \`stonekeep scan\` and commit stonekeep-datamap.json, or add an override in stonekeep.config.json.`,
+  changedField: (id, was, is) => `"${id}" is mapped as ${was} but now detected as ${is}.`,
   newVersion:
     'The data map is of version 2 now, because it keeps the types of the columns that were decided about. Stonekeep 0.9.0 cannot read it any more, so use one version in one team. The way back: stonekeep migracja --undo (copy: stonekeep-mapa-kopia.json).',
   olderWrote:

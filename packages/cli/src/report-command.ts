@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import {
   StonekeepError,
   check,
@@ -41,6 +41,7 @@ import {
 } from './signing-commands.js';
 import { reviewAgainst } from './review-command.js';
 import { textsOf } from './scan-text.js';
+import { projectName } from './project-name.js';
 import type { Io } from './index.js';
 
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
@@ -150,7 +151,7 @@ function createChange(flags: ReportFlags, io: Io): number {
   const context = collectReportContext(io.cwd);
   const report = buildChangeReport({
     client,
-    project: flags.project ?? basename(resolve(io.cwd)),
+    project: flags.project ?? projectName(config, io),
     reference: flags.caseNumber,
     today: dateInZone(new Date().toISOString()),
     demonstration: flags.demonstration,

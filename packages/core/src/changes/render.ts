@@ -349,7 +349,7 @@ export function renderChangeMarkdown(r: ChangeReview): string {
       );
     for (const u of fresh.slice(0, MAX_LISTED))
       out.push(
-        `- **Nowe:** ${md(u.text)}${u.file ? `, ${escapeCode(`${u.file}${u.line ? `:${u.line}` : ''}`)}` : ''}`,
+        `- **${u.unsure ? 'Nie wiadomo, czy nowe' : 'Nowe'}:** ${md(u.text)}${u.file ? `, ${escapeCode(`${u.file}${u.line ? `:${u.line}` : ''}`)}` : ''}`,
       );
     if (fresh.length > MAX_LISTED) out.push(`- i jeszcze nowych: ${fresh.length - MAX_LISTED}`);
     const old = r.unchecked.filter((u) => !u.isNew);
@@ -398,7 +398,7 @@ export function renderChangeText(r: ChangeReview): string {
     out.push(`Nie sprawdzono (${r.unchecked.length}):`);
     for (const u of r.unchecked)
       out.push(
-        `  ${u.isNew ? '[nowe] ' : ''}${printable(u.text)}${u.file ? `  ${printable(u.file)}${u.line ? `:${u.line}` : ''}` : ''}`,
+        `  ${u.unsure ? '[nie wiadomo, czy nowe] ' : u.isNew ? '[nowe] ' : ''}${printable(u.text)}${u.file ? `  ${printable(u.file)}${u.line ? `:${u.line}` : ''}` : ''}`,
       );
   }
   for (const n of r.notes) out.push(`  [uwaga] ${printable(n)}`);
