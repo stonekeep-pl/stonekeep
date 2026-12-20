@@ -42,10 +42,15 @@
   here" that a key contradicts is not saved, and the reason is shown.
 - **"Delete the shared rows" covers only the rows it was asked about.** When a later answer says that more
   rows are the person's own, the earlier answer is taken back and asked again with all of them.
-- **`export` warns about rows of the person that also point at other people** (`alsoOthers` in the JSON). They
-  stay in the copy; look at them before you give it out.
-- **`export` no longer looks complete when rows may be missing:** rows below hers with an empty person column,
-  and rows where only a column without a foreign key holds her number, are counted and named.
+- **A row that only a text gives to somebody else is a question, not a deletion.** A reply in her thread
+  signed `autor: Bartek`, or signed by nobody, was deleted with "można zamknąć" and exit code 0. Her number in
+  a column such as `dotyczy` was not mentioned. Both now keep the request open and name the column and the
+  rows. Settle a column once with `sharedRows` or `notPerson`.
+- **`export` exits with 4 when the copy is not complete.** The file is written, and the screen and
+  `manifest.json` (`complete`, `missing`) say where rows may be missing. Scripts that expect 0 must decide.
+- **`export` asks about rows of the person that also point at somebody else**, once for each column: keep them
+  or leave them out (`tables.<table>.copyRows`). Without an answer there is no file (exit code 5). It also
+  searches places without a link, takes `--place`, and counts rows below hers with an empty person column.
 - An order is no longer somebody else's because an employee from a separate table handled it.
 - A `stonekeep.connector.yaml` of another `version` gets one message in English and Polish.
 - **The summary lines of `delete`, `export` and `mask` are in Polish** (`ZAKOŃCZONO`, `ZATRZYMANO`, `PRÓBA`),
@@ -164,8 +169,10 @@
 - **`fakturownia` never changes, cancels or deletes an invoice.** A client card with invoices stays and loses
   only its contact data; the invoices are compared before and after.
 - **`stonekeep export --with-providers`** also copies the person's data from the services that can give it
-  (GetResponse, Fakturownia) into `<name>-uslugi.json`, and names the others. Exit code 3 when a service failed
-  or when it is not clear whose the records are.
+  (GetResponse, Fakturownia) into `<name>-uslugi.json`, and names the others. One service that was not
+  read in full makes the whole copy incomplete: `complete: false` and exit code 4, as for the database.
+- **PayU and Przelewy24:** an entry marked as a sandbox, which is the default, is refused when `apiBase` is the
+  production address. Say `environment: production` when you mean it.
 - **Manual steps have an instruction, a person, a day and a confirmation.** `request-status --assign-to` and
   `--confirm` write them into the decisions file (`tasks`, `confirmations`). A missing confirmation keeps the
   request open. 0.9.0 refuses a decisions file with `tasks`.

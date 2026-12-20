@@ -199,6 +199,16 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     requireColumns(info, t.anonymize, `tables.${name}.anonymize`);
     const kept = t.keep.map((k) => k.column);
     requireColumns(info, kept, `tables.${name}.keep`);
+    requireColumns(
+      info,
+      t.copyRows.flatMap((c) => c.column.split('+')),
+      `tables.${name}.copyRows`,
+    );
+    requireColumns(
+      info,
+      t.notPerson.map((n) => n.column),
+      `tables.${name}.notPerson`,
+    );
 
     requireColumns(info, Object.keys(t.placeholder), `tables.${name}.placeholder`);
     if (t.retain) {

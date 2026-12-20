@@ -26,6 +26,8 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { addCaseEvent, dateInZone, viewCase } from '../../../packages/core/dist/index.js';
 import { STUB_ENV as PLATNOSCI_ENV, startStubs as startPlatnosci } from '../atrapy.mjs';
 import { otworzSprawe } from '../sprawa.mjs';
+// Refuses every connection that is not to this computer, here and in each `stonekeep` started below.
+import '../../../tools/test-network/local-only.mjs';
 import { STUB_ENV as USLUGI_ENV, startStubs as startUslugi } from './atrapy.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -136,6 +138,17 @@ async function scenariusz(work, stops) {
   const raport = (name) => JSON.parse(readFileSync(join(work, name), 'utf8'));
   const system = (r, name) => r.connectors.find((c) => c.connector === name);
 
+  // Asked in a process started like the CLI. 192.0.2.1 is reserved for documentation (RFC 5737): nobody
+  // is there, so even a broken guard reaches no service.
+  const proba = await new Promise((done) => {
+    const kod = "fetch('http://192.0.2.1/').catch((e) => console.log(e.cause?.message))";
+    execFile(process.execPath, ['-e', kod], { env, timeout: 10_000 }, (_e, stdout) => done(stdout));
+  });
+  sprawdz(
+    /tests stay on this computer/.test(proba),
+    'polecenia nie mogą łączyć się z innym komputerem',
+  );
+
   say('SYMULACJA. Klienci są zmyśleni, a wszystkie usługi to lokalne atrapy na 127.0.0.1.\n');
 
   // --- before any change
@@ -181,9 +194,9 @@ async function scenariusz(work, stops) {
   krok('Adres ma w GetResponse dwa kontakty z różnymi imionami: Stonekeep nie zgaduje i staje', 5);
 
   // --- show and copy
-  await stonekeep(['export', ...KTO, '--with-providers', '--dry-run'], { kod: 3 });
+  await stonekeep(['export', ...KTO, '--with-providers', '--dry-run'], { kod: 4 });
   await stonekeep(['export', ...KTO, '--with-providers', ...KONTAKT, '-o', 'kopia.zip'], {
-    kod: 0,
+    kod: 4,
   });
   const kopia = readFileSync(join(work, 'kopia-uslugi.json'), 'utf8');
   sprawdz(
@@ -191,11 +204,14 @@ async function scenariusz(work, stops) {
     'w kopii są jej faktury i kontakt',
   );
   sprawdz(
-    !/Wiktoria|Kazimierz|0002|link-do-faktury/.test(kopia),
-    'w kopii nie ma nikogo innego ani publicznych linków',
+    !/Wiktoria|Kazimierz|0002|link-do-faktury/.test(kopia) && JSON.parse(kopia).complete === false,
+    'w kopii nie ma nikogo innego ani publicznych linków i kopia nie udaje pełnej',
   );
   await bezZmian('kopia niczego nie zmienia');
-  krok('Człowiek wskazuje właściwy kontakt; kopia danych obejmuje bazę, newsletter i faktury', 0);
+  krok(
+    'Człowiek wskazuje właściwy kontakt; kopia obejmuje bazę, newsletter i faktury i mówi, że PayU i Przelewy24 trzeba dołączyć ręcznie',
+    4,
+  );
 
   // --- the run in which one service fails
   const plan = JSON.parse(

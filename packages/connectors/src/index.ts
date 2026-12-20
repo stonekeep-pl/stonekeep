@@ -35,7 +35,7 @@ export {
 export { PLAN_HOURS, type AccountState, type PlanAccount, type PlanRecord } from './plan.js';
 export { ConnectorRegistry } from './registry.js';
 export { manualRoute, manualTaskSchema, type ManualStep, type ManualTask } from './manual-route.js';
-export { copyFromProviders, type ProviderCopyResult } from './provider-copy.js';
+export { copyFromProviders, isWholeCopy, type ProviderCopyResult } from './provider-copy.js';
 export { consentLedgerStep, type PostErasureStep } from './ledger-step.js';
 export { stripePlugin, stripeConfigSchema, type StripeConfig } from './plugins/stripe.js';
 export { payuPlugin, payuConfigSchema, type PayuConfig } from './plugins/payu.js';

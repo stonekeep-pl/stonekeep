@@ -25,7 +25,7 @@ describe('scenariusz.mjs', () => {
     const wynik = JSON.parse(readFileSync(join(out, 'wynik.json'), 'utf8'));
     assert.deepEqual(
       wynik.kroki.map((k) => k.kod),
-      [2, 3, 5, 0, 3, 3, 0, 4, 4, 0],
+      [2, 3, 5, 4, 3, 3, 0, 4, 4, 0],
     );
     const files = ['wynik.json', 'raport-1.json', 'raport-3.json', 'decyzje.yaml'];
     const text = files.map((f) => readFileSync(join(out, f), 'utf8')).join();

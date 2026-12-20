@@ -84,6 +84,8 @@ export interface ExportOptions extends OperationOptions {
   outFile?: string;
   /** Clock override (tests). */
   now?: Date;
+  /** What a person said for this one request about rows without a link. */
+  places?: DeleteOptions['places'];
 }
 
 export type StepAction = 'retain' | 'detach' | 'delete' | 'anonymize';
@@ -145,6 +147,12 @@ export interface UncoveredTable {
   record?: 'accounting' | 'medical';
   /** `columns` hold numbers of several kinds of things, and these columns say of which. */
   kinds?: string[];
+  /** Export: nobody has to look. The rows belong to somebody else, or a decision about them is made. */
+  settled?: true;
+  /** Of `columns`: those whose name says nothing about a person; only her value was found there. */
+  guess?: string[];
+  /** The table also has a foreign key to the table of people. */
+  keyed?: true;
   /** Rows of other tables that hang on the rows found here and on nothing of hers. */
   below?: { table: string; rows: number }[];
 }
@@ -186,11 +194,35 @@ type DecisionAbout =
       table: string;
       rows: number;
       keys: string[];
+      /**
+       * Of `rows`: those that hang below a row of hers and where nothing says who wrote them. The
+       * others name somebody else, by a key or by a text such as `autor`.
+       */
+      unsigned?: number;
       /** Rows of other tables below them that the answer "delete" takes too. Missing: none. */
       below?: { table: string; rows: number }[];
     }
   /** Records a law may order to keep: `tables.<table>.retain` or `erase`. */
   | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number };
+
+/**
+ * A copy only: rows that a person has to put in or leave out, once for each column:
+ * `tables.<table>.copyRows`. Whoever gives out the copy decides; the program gives no legal advice.
+ */
+export interface CopyDecision {
+  kind: 'copy';
+  table: string;
+  /** As written in the config; `a+b` for a composite key. */
+  column: string;
+  rows: number;
+  /**
+   * `names_other`: rows of hers that also name somebody else · `unsigned`: messages below hers, and
+   * nothing says who wrote them · `nobody`: rows below hers in which the column of the person is empty.
+   */
+  why: 'names_other' | 'unsigned' | 'nobody';
+  /** Rows of hers below them, which follow the answer. Missing: none. */
+  below?: { table: string; rows: number }[];
+}
 
 /** A column that is cleared although nobody is sure that it holds personal data. */
 export interface QuestionColumn {
@@ -344,10 +376,20 @@ export interface ExportResult {
   totalRows: number;
   /** Tables that may hold data of the person and are not in the copy. */
   uncovered?: UncoveredTable[];
+  /** False: rows that may be hers are not in the copy, or a question is open. */
+  complete: boolean;
+  /** Rows a person decided to leave out. The person who asked should be told. */
+  leftOut?: { table: string; rows: number; columns: string[] }[];
+  /** Places without a link where her e-mail, phone or key was looked for, in vain. */
+  notFound?: NonNullable<DeleteResult['notFound']>;
+  /** Places a person judged for this one request: the rows there are not about the person. */
+  judged?: NonNullable<DeleteResult['judged']>;
+  /** Dry run only: all columns of the tables under `uncovered`. */
+  layout?: Record<string, string[]>;
   /** Rows of the copy that also point at other people, with the columns that do. */
   alsoOthers?: { table: string; rows: number; columns: string[] }[];
   /** Dry run only: whose rows these are has to be decided first. A real export throws. */
-  decisions?: Decision[];
+  decisions?: (Decision | CopyDecision)[];
   /** Absolute path of the written ZIP (not set in dry runs). */
   file?: string;
   /** SHA-256 of the ZIP file. */

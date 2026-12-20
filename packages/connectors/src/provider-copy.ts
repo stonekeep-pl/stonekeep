@@ -24,6 +24,10 @@ export interface ProviderCopyResult extends ProviderCopy {
   error?: ConnectorError;
 }
 
+/** Nothing of hers may be left at this service: it was read in full, and the connector names no gap. */
+export const isWholeCopy = (r: ProviderCopyResult): boolean =>
+  (r.state === 'copied' || r.state === 'nothing_found') && r.missingPl.length === 0;
+
 export async function copyFromProviders(o: {
   database: Pick<DatabaseConnector, 'lookupSubject' | 'sharedWithOthers'>;
   saas: readonly SaasConnector[];

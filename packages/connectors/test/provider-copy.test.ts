@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   copyFromProviders,
+  isWholeCopy,
   createDefaultRegistry,
   type ProviderCopy,
   type SaasConnector,
@@ -59,6 +60,24 @@ describe('copyFromProviders', () => {
     const r = await stateOf(c);
     expect(r?.state).toBe(state);
     expect(JSON.stringify(r?.error ?? {})).not.toContain('a@x.pl');
+  });
+
+  it('only a service read in full and without a gap gives a whole copy', async () => {
+    const answer = (records: number, missingPl: string[]) => () => ({
+      records: found(records)().records,
+      undecided: 0,
+      missingPl,
+    });
+    const whole = async (c: SaasConnector) => {
+      const r = await stateOf(c);
+      return r !== undefined && isWholeCopy(r);
+    };
+    expect(await whole(connector('a', answer(1, [])))).toBe(true);
+    expect(await whole(connector('a', answer(0, [])))).toBe(true);
+    expect(await whole(connector('a', answer(1, ['pliki PDF'])))).toBe(false);
+    expect(await whole(connector('a', found(0, 2)))).toBe(false);
+    expect(await whole(connector('a', () => new Error('x')))).toBe(false);
+    expect(await whole(connector('a'))).toBe(false);
   });
 
   it('does not ask without an identifier, or for a placeholder of an anonymised row', async () => {

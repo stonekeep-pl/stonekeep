@@ -239,7 +239,7 @@ Output never contains data values or the subject key.
 
 Exit codes: 0 ok, 1 unmapped personal data found, 2 usage, configuration, safety or database error,
             3 partial failure (some connectors failed; see the report),
-            4 delete --require-closable, request-status: the request cannot be closed yet,
+            4 delete --require-closable, request-status: the request cannot be closed yet; export: the copy has gaps,
             5 delete, also as a dry run: stopped on purpose, nothing was changed; "Zatrzymano" says why.
 Stonekeep runs locally and sends no telemetry.
 `;

@@ -42,7 +42,9 @@ stonekeep delete --subject-env ID --apply --plan <kod> -o raport.json
 
 `--with-providers` zapisuje obok archiwum plik `kopia-uslugi.json`. Dziś dane oddają łączniki GetResponse
 i Fakturownia. Przy pozostałych polecenie mówi, że trzeba je pobrać z panelu. Gdy nie wiadomo, czyj jest wpis, nie
-trafia on do kopii, a polecenie kończy się kodem 3.
+trafia on do kopii. Jeśli choć jednej usługi nie odczytano w całości, cała kopia jest niepełna: polecenie kończy się kodem 4,
+a pole `complete` ma wartość `false`. Tak jest też, gdy czegoś nie umie oddać sam łącznik (np. plików PDF faktur) albo gdy
+w konfiguracji jest PayU lub Przelewy24. Pole `complete` w archiwum ZIP mówi tylko o bazie.
 
 ### Gdy jedna usługa zawiedzie
 

@@ -127,9 +127,18 @@ tables:
 
 Rows that also point at another person are deleted only with `sharedRows`. The plan then says how many
 before the last question, and the report keeps it (`alsoOthers`). A key inside the table of people
-(`referred_by`, `manager_id`) is never ownership. An `export` leaves out rows that also belong to somebody
-else and says how many (Art. 15(4)). It shows its plan, what goes in and what is left out, before it writes
-the file. An open question stops it without a file (exit code 5).
+(`referred_by`, `manager_id`) is never ownership. An `export` asks its own questions, see below.
+
+**Rows that nobody's key signs.** A reply below her thread may have been written by anybody. In a table
+without a key to people, a row that is hers only through the row above it is such a shared row when
+
+- a text names somebody else as the author (`autor`, `author_name`, `nick`, `created_by`), or a message
+  (`tresc`, `body`, `comment` …) comes with somebody else's name or e-mail, or
+- there is a message and nothing says who wrote it (`unsigned` in the question).
+
+A row signed with her e-mail, login, number, or full name is hers, as long as nobody else in the table of
+people has the same value. A first name alone proves nothing. Goods, payments and addresses of an order are
+not asked about. One answer (`sharedRows`) settles the table.
 
 **Records a law may order to keep** (invoices, medical records; told by the name of the table or by columns
 such as `invoice_number`, `kwota_brutto`, `diagnosis`) are not deleted without a decision: `retain`,
@@ -155,6 +164,19 @@ means something else, write `owner` for the table yourself next to `foreignKeys`
 e-mail, phone or key of the person: an id column for her ids, a number column such as `customer_no` for her
 numbers, whatever column the config uses as the key. With nothing to compare, the place stays open. Not there: the report says so. There: asked in every case, because one
 answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
+
+**Columns that do not say what they hold.** `dotyczy`, `ref` or `wystawil` may hold the number of a person.
+Her e-mail, login, uuid or long number is looked for in every column without a foreign key, whatever its
+name is. A short number is looked for too, except where the name says that it is something else: an amount, a
+state, an order of things, the key of a table that exists. Where her value is found, the request stays open
+and the plan names the column and the rows (`guess`). Nobody else is asked about it. One line settles a
+column for good; a table marked in `unrelatedTables` or `exclude` is not searched:
+
+```yaml
+tables:
+  stock: { notPerson: [{ column: shelf, reason: 'a number of a shelf' }] }
+```
+
 Tables nobody can search, such as other schemas, stay open until somebody decided. That decision counts only
 while the table has the same columns:
 
@@ -278,20 +300,43 @@ This allows rows to be added or updated there. It never allows rows to be delete
 **What it cannot see:** `dblink`, foreign servers and extensions that call other systems, `NOTIFY`,
 files, `TRUNCATE` inside a trigger, replicas and backups. It also cannot tell that a table without a
 foreign key and without personal-data column names (an old JSON change log, for example) already
-holds copies from before this run. Nor does it see a person who is only written as text: her address inside a
-log line or in somebody else's order, an author typed by name, a key column with an unusual name and no
-foreign key (`concerns`). Run as a role that sees every table, and check those places by hand.
+holds copies from before this run. Nor does it see a person who is only mentioned inside a longer text: her
+address in a log line or in somebody else's order, her name in a remark. A short number in a text column
+beside words, and one in a column called like an amount, are not found either. Run as a role that sees every table, and check those places by hand.
 The server must count changes (`track_counts`, on by default); otherwise the run is refused.
 
 ## export
 
-Her own rows may name somebody else: an order with `polecony_id`, or the lines below it. They stay in the copy,
-and `alsoOthers` (a line starting with `UWAGA` on the screen) lists the tables, rows and columns. Look at them
-before you give the copy out.
+The plan comes first: what goes in, what is left out and why. Then one of three things happens:
 
-Rows that may be hers but say nothing certain are left out and counted in `uncovered` (`looks_linked` with
-`rows`): the person column is empty and the row hangs below hers, or only a column without a foreign key
-holds her number.
+| Exit code | Meaning                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| 0         | The copy is complete, as far as the config reaches.                                              |
+| 4         | The file is there, but rows of the person may be missing. The screen and the manifest say where. |
+| 5         | No file: a question is open.                                                                     |
+
+**Rows of hers that also point at somebody else**, such as an order with `polecony_id`, are a question once
+for each column: keep them or leave them out. A copy for one person may harm another (Art. 15(4)), and
+without the rows it is narrower. The question names what hangs below them. In the terminal, Enter means
+"not yet": no file. That is a decision of the controller; the program gives no legal advice.
+Lines below such a row follow it. The same question is asked about rows below hers in which the column of
+the person is empty.
+
+```yaml
+tables:
+  orders:
+    { copyRows: [{ column: polecony_id, action: leave_out, reason: 'names the other person' }] }
+```
+
+`keep`: the rows are in the copy and `alsoOthers` names them. `leave_out`: the manifest lists them under
+`leftOut`, and the person should be told that something was left out. The copy then counts as complete,
+because nothing is open any more.
+
+**Rows of somebody else** are never in the copy and do not make it incomplete: a comment with his number
+under her post, an order she only packed. They are listed in `uncovered` with `settled`.
+
+**Places without a link** are searched as before a deletion. Found there: the copy is incomplete (code 4)
+until somebody says whose the rows are, in the terminal or with `--place`.
 
 The export reads inside a `REPEATABLE READ READ ONLY` transaction, so it's a consistent snapshot.
 The ZIP contains:
@@ -300,7 +345,8 @@ The ZIP contains:
   are native; other values are Postgres text.
 - `data/<table>.csv`: RFC 4180. Cells starting with `= + - @` are prefixed with `'` to block
   spreadsheet formula injection.
-- `manifest.json`: generator, timestamp, row counts, and the size and SHA-256 of every data file.
+- `manifest.json`: generator, timestamp, row counts, `complete`, `missing` and `leftOut`, and the size and
+  SHA-256 of every data file.
 - `SHA256SUMS`: lists every file, including `manifest.json`. Check it with `sha256sum -c SHA256SUMS`.
 
 The file is written atomically with mode `0600`. The result reports the SHA-256 of the ZIP itself.

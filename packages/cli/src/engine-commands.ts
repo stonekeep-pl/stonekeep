@@ -48,6 +48,7 @@ import {
   rowsPl,
   rowsStayPl,
   type PlaceAnswer,
+  type Question,
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
@@ -435,7 +436,9 @@ function printExportPlan(r: ExportResult, io: Io): void {
     io.stdout(
       `  ${u.table}: ${
         u.reason === 'shared_rows'
-          ? `${u.rows ?? '?'} wierszy dotyczy też innej osoby${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
+          ? u.settled
+            ? `${rowsPl(u.rows ?? 0)} innych osób, nie ma ich w kopii`
+            : `${rowsPl(u.rows ?? 0)} może być też czyjeś${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
           : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
             ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
             : u.kinds?.length
@@ -447,8 +450,18 @@ function printExportPlan(r: ExportResult, io: Io): void {
     io.stdout(
       `UWAGA: w kopii są też wiersze, które wskazują inne osoby: ${r.alsoOthers.map((a) => `${a.table}: ${rowsPl(a.rows)} (${a.columns.join(', ')})`).join('; ')}. Przejrzyj je, zanim wydasz kopię.\n`,
     );
-  if (r.uncovered?.length)
-    io.stdout('Kopia nie będzie pełna, dopóki ktoś nie sprawdzi tabel wymienionych wyżej.\n');
+  for (const l of r.leftOut ?? [])
+    io.stdout(
+      `Pominięte decyzją administratora: ${l.table}, ${rowsPl(l.rows)}${l.columns.length > 0 ? ` (${l.columns.join(', ')})` : ''}. Powiedz tej osobie, że część danych pominięto.\n`,
+    );
+  for (const p of r.judged ?? [])
+    io.stdout(
+      `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo człowiek ocenił, że to nie dane tej osoby.\n`,
+    );
+  if (!r.complete)
+    io.stdout(
+      'Kopia nie jest pełna: ktoś musi sprawdzić miejsca wymienione wyżej. Archiwum to zapisze, a kod wyjścia to 4.\n',
+    );
 }
 
 function printExportFile(r: ExportResult, plan: ExportResult, io: Io): void {
@@ -475,7 +488,11 @@ const COPY_PL: Readonly<Record<ProviderCopyResult['state'], string>> = {
   failed: 'BŁĄD, danych nie ma w kopii',
 };
 
-function printProviderCopies(copies: readonly ProviderCopyResult[], io: Io): void {
+function printProviderCopies(
+  copies: readonly ProviderCopyResult[],
+  complete: boolean,
+  io: Io,
+): void {
   io.stdout('Dane u dostawców:\n');
   for (const c of copies) {
     const counts = new Map<string, number>();
@@ -486,6 +503,10 @@ function printProviderCopies(copies: readonly ProviderCopyResult[], io: Io): voi
     );
     for (const m of c.missingPl) io.stdout(`    poza kopią: ${m}\n`);
   }
+  if (!complete)
+    io.stdout(
+      'Kopia danych z usług nie jest pełna: uzupełnij ręcznie to, co wymieniono wyżej. Kod wyjścia to 4.\n',
+    );
 }
 
 function printMask(r: MaskResult, io: Io): void {
@@ -701,7 +722,7 @@ function printPlanCode(report: DeletionReport, io: Io): void {
 }
 
 interface Questions {
-  decisions: readonly Decision[];
+  decisions: readonly Question[];
   uncovered: readonly UncoveredTable[];
   layout: Readonly<Record<string, readonly string[]>>;
   /** No answer would make this database fit for a deletion, so nothing is asked. */
@@ -738,6 +759,8 @@ async function settleDecisions(
   talk: Talk,
   flags: EngineFlags,
   io: Io,
+  /** The questions are about a copy: nothing is deleted. */
+  forCopy = false,
 ): Promise<boolean> {
   const { asked } = talk;
   const columnsOf = (table: string): readonly string[] => questions.layout[table] ?? [];
@@ -745,13 +768,13 @@ async function settleDecisions(
   if (flags.json || questions.unsupported) return false;
   const { ask } = io;
   if (!ask) {
-    printDecisions(questions.decisions, questions.uncovered, subject, io, columnsOf);
+    printDecisions(questions.decisions, questions.uncovered, subject, io, columnsOf, forCopy);
     return false;
   }
   // One answer may raise the next question about the same table, so the kind counts too.
-  const name = (x: Decision | UncoveredTable): string =>
-    JSON.stringify([x.table, 'kind' in x ? x.kind : 'place']);
-  const fresh = <T extends Decision | UncoveredTable>(list: readonly T[]): T[] =>
+  const name = (x: Question | UncoveredTable): string =>
+    JSON.stringify([x.table, 'kind' in x ? x.kind : 'place', ...('column' in x ? [x.column] : [])]);
+  const fresh = <T extends Question | UncoveredTable>(list: readonly T[]): T[] =>
     list.filter((x) => !asked.has(name(x)));
   const answers = await askDecisions(
     fresh(questions.decisions),
@@ -761,6 +784,7 @@ async function settleDecisions(
     { ...io, ask },
     columnsOf,
     flags.mode === 'anonymize',
+    forCopy,
   );
   for (const x of [...questions.decisions, ...questions.uncovered]) asked.add(name(x));
   talk.places.push(...answers.places);
@@ -1080,29 +1104,31 @@ export async function runEngineCommand(
     }
     case 'export': {
       const subject = subjectFrom(flags, io);
-      const talk: Talk = { asked: new Set(), places: [] };
+      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place) };
       for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
         const copy = engine.createPostgresConnector(now, io.env, logger);
         // Whose rows are these? Asked before the file is made, not after.
-        const seen = await copy.export(subject, { dryRun: true });
+        const { places } = talk;
+        const seen = await copy.export(subject, { dryRun: true, places });
         const decisions = seen.decisions ?? [];
+        const uncovered = (seen.uncovered ?? []).filter((u) => u.settled !== true);
         if (
-          decisions.length > 0 &&
-          (await settleDecisions(
+          await settleDecisions(
             now,
             connectorPath,
-            { decisions, uncovered: [], layout: {} },
+            { decisions, uncovered, layout: seen.layout ?? {} },
             talk,
             flags,
             io,
-          ))
+            true,
+          )
         )
           continue;
         if (decisions.length > 0) {
           if (flags.json) out(seen);
           else
             io.stdout(
-              'Nie utworzono pliku: najpierw trzeba rozstrzygnąć, czyje są wiersze w tabelach wymienionych wyżej.\n',
+              'Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n',
             );
           return EXIT_STOPPED;
         }
@@ -1110,29 +1136,34 @@ export async function runEngineCommand(
         if (!flags.json) printExportPlan(seen, io);
         const { saas } = now.connector.config;
         let providers: ProviderCopyResult[] | undefined;
+        /** One service with a gap makes the whole copy incomplete, like one table. */
+        let servicesComplete = true;
         if (flags.withProviders) {
-          const { copyFromProviders, createSaasConnectors } = await import('@stonekeep/connectors');
+          const { copyFromProviders, createSaasConnectors, isWholeCopy } =
+            await import('@stonekeep/connectors');
           providers = await copyFromProviders({
             database: copy,
             saas: await createSaasConnectors(saas, io.env),
             subject: await copy.canonicalKey(subject),
             identityOverrides: parseSaasIdentities(flags, io.env),
           });
-          if (!flags.json) printProviderCopies(providers, io);
+          servicesComplete = providers.every(isWholeCopy);
+          if (!flags.json) printProviderCopies(providers, servicesComplete, io);
         } else if (saas.length > 0 && !flags.json)
           io.stdout(
             'Kopia obejmuje tylko bazę. Dane z usług z konfiguracji (saas) dodaje --with-providers.\n',
           );
-        const incomplete = providers?.some((p) =>
-          ['several_records', 'shared_identifier', 'failed'].includes(p.state),
-        );
-        const exit = incomplete === true ? EXIT_PARTIAL : 0;
         // The records are personal data: counts go to the screen, the rest only into the file.
         const counted = providers?.map(({ records, ...p }) => ({ ...p, records: records.length }));
         if (flags.dryRun) {
-          if (flags.json) out(counted ? { ...seen, providers: counted } : seen);
+          if (flags.json)
+            out(
+              counted
+                ? { ...seen, complete: seen.complete && servicesComplete, providers: counted }
+                : seen,
+            );
           else io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
-          return exit;
+          return seen.complete && servicesComplete ? 0 : EXIT_NOT_CLOSABLE;
         }
         if (flags.out === undefined)
           throw new StonekeepError(
@@ -1146,19 +1177,24 @@ export async function runEngineCommand(
             'CONFIG',
             `Nie utworzono pliku: ${relative(io.cwd, servicesFile) || servicesFile} już istnieje. (The file exists and is never overwritten)`,
           );
-        const r = await copy.export(subject, { outFile });
+        const r = await copy.export(subject, { outFile, places });
         if (providers)
-          writeFileSync(servicesFile, `${JSON.stringify({ version: 1, providers }, null, 2)}\n`, {
-            flag: 'wx',
-            mode: 0o600,
-          });
-        if (flags.json) out(counted ? { ...r, providers: counted, servicesFile } : r);
+          writeFileSync(
+            servicesFile,
+            `${JSON.stringify({ version: 1, complete: servicesComplete, providers }, null, 2)}\n`,
+            {
+              flag: 'wx',
+              mode: 0o600,
+            },
+          );
+        const complete = r.complete && servicesComplete;
+        if (flags.json) out(counted ? { ...r, complete, providers: counted, servicesFile } : r);
         else {
           printExportFile(r, seen, io);
           if (providers)
             io.stdout(`Dane od dostawców: ${relative(io.cwd, servicesFile) || servicesFile}\n`);
         }
-        return exit;
+        return complete ? 0 : EXIT_NOT_CLOSABLE;
       }
     }
     case 'delete':

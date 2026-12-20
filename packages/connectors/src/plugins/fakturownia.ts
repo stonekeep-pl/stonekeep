@@ -268,7 +268,9 @@ class FakturowniaConnector implements SaasConnector {
       records,
       undecided,
       missingPl: [
-        'pliki PDF faktur (pobierz je w panelu Fakturowni)',
+        ...(records.some((r) => r.resource === 'invoice')
+          ? ['pliki PDF faktur (pobierz je w panelu Fakturowni)']
+          : []),
         'faktury, których nie łączy z tą osobą karta klienta',
         ...(others > 0 ? [`inne karty z tym samym adresem e-mail: ${others}`] : []),
       ],
