@@ -459,7 +459,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       : []),
     noCode
       ? 'Nie sprawdzono, dokąd program wysyła dane: firmy zewnętrzne, usługi AI, dzienniki zdarzeń.'
-      : 'Drogę danych w programie sprawdzono w plikach TypeScript, JavaScript i PHP, także między funkcjami. Nie sprawdzono kodu bibliotek ani innych języków.',
+      : 'Drogę danych w programie sprawdzono w plikach TypeScript, JavaScript i PHP, także między funkcjami, ale tylko tam, gdzie program umiał ją prześledzić. Kodu bibliotek i innych języków nie sprawdzono.',
     'Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami.',
   ];
 

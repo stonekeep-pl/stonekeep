@@ -71,3 +71,9 @@ the code (`efff590`) and ran once after it (`a10669e`, 2026-12-19). Both new rul
   personal data. With the default rules the 6 files are only shown, and the 2 calls still ask.
 - Missed: `curl` started through `child_process`, and an automation scenario written in JSON.
 - The same author wrote the cases and the code, and knew both while working.
+
+## After `35ade00`
+
+`pr` uses the analysis of `stonekeep flows` version 2 from here on. Two known misses, a value returned from another
+function and a file in JavaScript, are stopped. The Python file is still not read and is named. The numbers above are
+of earlier versions; only these families were run again on this one.

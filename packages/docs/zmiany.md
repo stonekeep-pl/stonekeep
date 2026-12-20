@@ -4,7 +4,7 @@
 Pokazuje nowe pola z danymi osobowymi, nowych odbiorców, przekazania do usług AI, zdjęte maskowanie
 i zmienione okresy przechowywania. Każdą zmianę ocenia według zasad, które ustalił klient.
 
-Polecenie niczego nie wysyła i nie zmienia projektu. Pliki TypeScript z wersji bazowej zapisuje na czas
+Polecenie niczego nie wysyła i nie zmienia projektu. Pliki z kodem (TypeScript, JavaScript, PHP) z wersji bazowej zapisuje na czas
 pracy w folderze tymczasowym i potem go usuwa.
 
 Wynik to pytania do ludzi. Nowe pole nie dowodzi, że dane są już zbierane. Droga w kodzie nie dowodzi, że
@@ -104,7 +104,7 @@ zasady. Plik przejrzany ręcznie możesz dopuścić wyjątkiem `unread-file` z t
 Niezmieniony plik, na który zabrakło czasu, jest tylko wymieniony.
 
 Tak samo jest z kodem, który dopiero ta zmiana wyjmuje spod kontroli: dopisuje `@generated` albo znak, który nie jest
-tekstem, dodaje plik TypeScript do `dist` lub `node_modules`, przenosi go do pominiętego katalogu, zmienia `.ts` na inną
+tekstem, dodaje plik z kodem do `dist` lub `node_modules`, przenosi go do pominiętego katalogu, zmienia `.ts` na inną
 nazwę albo dodaje osobne repozytorium (submodule).
 
 Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze.
@@ -118,7 +118,7 @@ Plików spoza katalogu projektu program nie wymienia, bo mogą należeć do inne
 
 ### Połączenia, których nie opisują ustawienia
 
-W nowym lub zmienionym kodzie TypeScript program szuka też `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`,
+W nowym lub zmienionym kodzie TypeScript i JavaScript program szuka też `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`,
 `http.request`, innych bibliotek HTTP (np. `got`, `undici`) i bibliotek znanych usług (np. `openai`, `stripe`, `nodemailer`).
 Pyta wtedy, dokąd idzie połączenie. Nie twierdzi, że są w nim dane osobowe. Nie pyta o adresy własnej aplikacji, takie jak
 `/api/koszyk`, ani o kod, który się nie zmienił.
