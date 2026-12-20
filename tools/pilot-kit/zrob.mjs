@@ -141,6 +141,10 @@ function collect(work) {
     const file = readdirSync(work).find((f) => f.startsWith(`stonekeep-${name}-`));
     const files = filesOfTarball(readFileSync(join(work, file)));
     const manifest = JSON.parse(files.get('package.json'));
+    // pnpm writes the packages of the workspace in the order in which it happens to resolve them
+    const inOrder = Object.entries(manifest.dependencies ?? {}).sort(([a], [b]) => compare(a, b));
+    manifest.dependencies = Object.fromEntries(inOrder);
+    files.set('package.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
     packages.set(manifest.name, { manifest, files });
     queue.push([Object.keys(manifest.dependencies ?? {}), join(ROOT, 'packages', name)]);
   }

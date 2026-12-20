@@ -129,6 +129,18 @@ try {
     facts.packages.every((p) => licences.includes(`| ${p.name} | ${p.version} | ${p.licence} |`)),
   );
 
+  const unsorted = facts.packages.filter(({ name }) => {
+    if (!name.startsWith('@stonekeep/')) return false;
+    const file = join(app, 'node_modules', name, 'package.json');
+    const names = Object.keys(JSON.parse(readFileSync(file, 'utf8')).dependencies ?? {});
+    return names.join() !== [...names].sort().join();
+  });
+  check(
+    'the dependencies of our packages are in order, so that the kit is the same every time',
+    unsorted.length === 0,
+    unsorted.map((p) => p.name).join(', '),
+  );
+
   // 2. The invented shop, with the launcher that a person types
   const project = join(work, 'sklep');
   mkdirSync(project);
