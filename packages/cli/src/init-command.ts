@@ -345,9 +345,9 @@ function seenPackages(root: string, words: Record<string, string>): string {
   }
 }
 
-/** What a change and a release are compared with, as it can be typed. */
-function comparedWith(repo: string): { branch: string; release: string } {
-  const git = (...args: string[]): string | undefined => {
+const gitIn =
+  (repo: string) =>
+  (...args: string[]): string | undefined => {
     try {
       return execFileSync('git', ['-C', repo, ...args], {
         encoding: 'utf8',
@@ -358,6 +358,30 @@ function comparedWith(repo: string): { branch: string; release: string } {
       return undefined;
     }
   };
+
+/**
+ * The branch that the hosting calls the default one. Git learns it with `clone`. Without that: the
+ * usual names, and in a repository with neither of them the branch somebody is on.
+ */
+function defaultBranch(repo: string): string {
+  const git = gitIn(repo);
+  const told = git('symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD');
+  const usual = ['main', 'master'].find((b) =>
+    [`refs/remotes/origin/${b}`, `refs/heads/${b}`].some(
+      (ref) => git('rev-parse', '--verify', '--quiet', ref) !== undefined,
+    ),
+  );
+  return (
+    told?.replace('refs/remotes/origin/', '') ||
+    usual ||
+    git('symbolic-ref', '--quiet', '--short', 'HEAD') ||
+    'main'
+  );
+}
+
+/** What a change and a release are compared with, as it can be typed. */
+function comparedWith(repo: string): { branch: string; release: string } {
+  const git = gitIn(repo);
   const known = ['origin/main', 'origin/master', 'main', 'master'].find(
     (b) => git('rev-parse', '--verify', '--quiet', `${b}^{commit}`) !== undefined,
   );
@@ -436,7 +460,15 @@ function init(path: string, flags: InitFlags, io: Io): number {
   const projectPath = repo !== undefined ? posix(relative(repo, root)) : '';
   // the workflow would fetch the version on npm, which is another one; the kit has files of its own
   const ci: Ci = ciFlag !== 'auto' ? (ciFlag as Ci) : PILOT ? 'none' : detectCi(root, repo);
-  const workflow = ci === 'github' ? planWorkflow(repo ?? root, projectPath, lang) : undefined;
+  const workflow =
+    ci === 'github'
+      ? planWorkflow(
+          repo ?? root,
+          projectPath,
+          lang,
+          repo === undefined ? 'main' : defaultBranch(repo),
+        )
+      : undefined;
   const keepMap = existsSync(config.datamapPath) && !flags.force;
   let saved: DataMap | undefined;
   if (keepMap) {

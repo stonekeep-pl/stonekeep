@@ -4,6 +4,10 @@
 
 ### Breaking or visible changes
 
+- **The GitHub Action runs the version of Stonekeep it belongs to** and no longer whatever is newest. `version: latest` still
+  does that when you write it.
+- **`stonekeep init`** names the default branch of the repository in the GitHub workflow instead of `main`, fixes the versions of
+  setup-node and TypeScript, and leaves no token behind after the checkout.
 - **`stonekeep setup` asks before the names of the schema go to the AI service**, and says to whom and how many.
   Without a terminal it sends nothing unless `--send` is given: a script that runs `setup` without `--offline` has to add it.
 - **The consent banner stores and sends nothing that recognises a visitor before a choice.** 0.9.0 made a random id with

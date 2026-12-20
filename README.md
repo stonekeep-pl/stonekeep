@@ -191,6 +191,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: stonekeep-pl/stonekeep@v0
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
@@ -198,15 +200,15 @@ jobs:
           sarif_file: stonekeep.sarif
 ```
 
-| Input              | Default  | Meaning                                                                                        |
-| ------------------ | -------- | ---------------------------------------------------------------------------------------------- |
-| `path`             | `.`      | Directory to scan                                                                              |
-| `strict`           | `false`  | Also fail on stale datamap entries and category changes                                        |
-| `allow-incomplete` | `false`  | Pass even when some schema files could not be read                                             |
-| `sarif`            | `true`   | Write `stonekeep.sarif` for Code Scanning                                                      |
-| `version`          | `latest` | `@stonekeep/cli` version to run (pin it, e.g. `0.9.0`)                                         |
-| `base`             | empty    | Git ref to compare the map with (needs 0.10.0 or later; `fetch-depth: 0`)                      |
-| `cli`              | empty    | Path of an installed `stonekeep` to run instead of npx (to try a build before it is published) |
+| Input              | Default | Meaning                                                                                            |
+| ------------------ | ------- | -------------------------------------------------------------------------------------------------- |
+| `path`             | `.`     | Directory to scan                                                                                  |
+| `strict`           | `false` | Also fail on stale datamap entries and category changes                                            |
+| `allow-incomplete` | `false` | Pass even when some schema files could not be read                                                 |
+| `sarif`            | `true`  | Write `stonekeep.sarif` for Code Scanning                                                          |
+| `version`          | `0.9.0` | `@stonekeep/cli` version to run; each release of the action names its own. `latest` if you want it |
+| `base`             | empty   | Git ref to compare the map with (needs 0.10.0 or later; `fetch-depth: 0`)                          |
+| `cli`              | empty   | Path of an installed `stonekeep` to run instead of npx (to try a build before it is published)     |
 
 The action runs locally on the runner and reads schema definitions only, never data values. It runs `check`,
 which needs none of the extra packages of the database commands.
@@ -231,16 +233,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false # the next steps need no token
           fetch-depth: 0 # pr compares with the target branch
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: npx --yes @stonekeep/cli check
       - if: github.event_name == 'pull_request'
-        run: npx --yes -p @stonekeep/cli -p typescript@5 stonekeep pr --base "origin/$GITHUB_BASE_REF" --format github
+        run: npx --yes -p @stonekeep/cli -p typescript@5.9.3 stonekeep pr --base "origin/$GITHUB_BASE_REF" --format github
 ```
 
-`stonekeep init` writes this file with the version of Stonekeep in it, so that the whole team uses the same one. The
+`stonekeep init` writes this file with the version of Stonekeep and the default branch of your repository in it, so that
+the whole team uses the same one. The
 last step is new after 0.9.0: it shows what the change does to personal data, and it stops the change only when
 `stonekeep.change-policy.yaml` says so.
 
