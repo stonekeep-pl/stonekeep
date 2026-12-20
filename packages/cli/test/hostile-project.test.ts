@@ -162,6 +162,7 @@ describe('files that a project names outside of itself', () => {
 describe('a file that cannot be parsed', () => {
   it.each([
     ['stonekeep.config.json', 'scan'],
+    ['reguly.json', 'scan'],
     ['stonekeep-datamap.json', 'check'],
     ['stonekeep.ropa.yaml', 'ropa'],
     ['stonekeep.ropa.yaml', 'porady'],
@@ -197,5 +198,47 @@ describe('a file that cannot be parsed', () => {
       expect(r.all).not.toContain('TAJNE');
     }
     expect(readdirSync(top).sort()).toEqual(['cudze.json', 'projekt']);
+  });
+});
+
+describe('expressions of a project', () => {
+  // 2^30 ways through the old engine: about ten seconds for each time it is asked
+  const name = `${'a'.repeat(30)}b`;
+  const sql = `CREATE TABLE klienci (email text, ${name} text);\n`;
+  const rule = (pattern: string) => ({
+    id: 'wlasna',
+    category: 'contact',
+    match: [{ pattern, confidence: 0.9 }],
+  });
+
+  it.each([
+    ['extraRules', { extraRules: [rule('^(a+)+$')] }],
+    ['an exclude of a rule', { extraRules: [{ ...rule('^email$'), exclude: ['^(a|a)*$'] }] }],
+  ])('%s cannot make a scan run for ever', async (_, value) => {
+    const { top, dir } = place({ 'db/schema.sql': sql, ...config(value) });
+    const started = Date.now();
+    const r = await run(['scan', dir], top);
+    expect(r.code).toBe(EXIT_OK);
+    expect(r.stdout).toContain('klienci.email');
+    expect(Date.now() - started).toBeLessThan(8_000);
+  });
+
+  it('a back reference is refused with a sentence, and the expression is not quoted', async () => {
+    const { top, dir } = place(config({ extraRules: [rule('^(a+)\\1$')] }));
+    const r = await run(['scan', dir], top);
+    expect(r.code).toBe(EXIT_ERROR);
+    expect(r.stderr).toContain('rule "wlasna" match[0]');
+    expect(r.stderr).toContain('Zapisz je bez tego');
+  });
+
+  it('a glob with many stars is one step for each character', async () => {
+    const glob = `${'*a'.repeat(14)}*x`;
+    const { top, dir } = place({
+      ...config({ exclude: [glob, `${'**/'.repeat(20)}x`], sources: { a: [glob] } }),
+      [`db/${'a'.repeat(120)}.sql`]: SCHEMA,
+    });
+    const started = Date.now();
+    expect((await run(['scan', dir], top)).code).toBe(EXIT_OK);
+    expect(Date.now() - started).toBeLessThan(8_000);
   });
 });

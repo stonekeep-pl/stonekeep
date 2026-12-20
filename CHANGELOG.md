@@ -308,6 +308,9 @@
   of the project may also name files beside them. A consent ledger outside of the folder has to exist already.
   Nothing is written through a link that leads out, and a questionnaire attaches no evidence from outside.
 - **An error about a file that cannot be parsed says where, never what.** The parsers quoted the line.
+- **Expressions of a project cannot hang a scan.** `^(a+)+$` in `extraRules`, a `rulesFile`, `exclude` or `sources` is
+  matched in steps that are counted, not by trying every way. Back references (`\1`) are refused, and an expression
+  has at most 2000 characters. Of several matches at one place the longest counts, also for `.*?`.
 
 ### One request through the shop, the newsletter, the invoices and the payments
 

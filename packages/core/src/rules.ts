@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { StonekeepError, errorMessage } from './errors.js';
+import { StonekeepError } from './errors.js';
+import { readJson } from './json-text.js';
+import { safePattern, type Matcher } from './pattern.js';
 import { COARSE_TYPES, type CoarseType } from './types.js';
 import { compileVocabulary, type Vocabulary } from './words.js';
 
@@ -169,29 +170,29 @@ export interface CompiledRule {
   /** Written by the team (`extraRules`). Where it is clear, it wins over the built-in rules. */
   own?: true;
   category: string;
-  matchers: { re: RegExp; confidence: number }[];
+  matchers: { re: Matcher; confidence: number }[];
   wordMatchers: WordsMatcher[];
   doubts: Set<Doubt>;
   tableDoubts: Set<string>;
   usual: Set<string>;
   types: Set<string>;
   typeConfidence: number;
-  exclude: RegExp[];
+  exclude: Matcher[];
   formats: Set<string>;
   formatConfidence: number;
   typeAdjustments: Partial<Record<CoarseType, number>>;
 }
 
 export interface CompiledEntityHints {
-  person: RegExp[];
-  nonPerson: RegExp[];
+  person: Matcher[];
+  nonPerson: Matcher[];
   personBoost: number;
   nonPersonPenalty: number;
   ambiguousBelow: number;
 }
 
 export interface RuleSet {
-  ignore: RegExp[];
+  ignore: Matcher[];
   typeAdjustments: Partial<Record<CoarseType, number>>;
   rules: CompiledRule[];
   entityHints?: CompiledEntityHints;
@@ -204,16 +205,11 @@ export interface RuleSet {
 
 export const DEFAULT_RULES_URL = new URL('../rules/default-rules.json', import.meta.url);
 
-function compileRegex(pattern: string, where: string): RegExp {
-  try {
-    return new RegExp(pattern);
-  } catch (error) {
-    throw new StonekeepError(
-      'RULES',
-      `Invalid regular expression in ${where}: ${errorMessage(error)}`,
-    );
-  }
-}
+/** How an expression is made ready. `where` names its place for the message. */
+type Compile = (pattern: string, where: string) => Matcher;
+/** Our own rules are checked by our tests, and the engine of JavaScript is many times faster. */
+const trusted: Compile = (pattern) => new RegExp(pattern);
+const builtIn = new WeakSet<RulesFile>();
 
 function formatZodError(error: z.ZodError): string {
   return error.issues
@@ -233,23 +229,19 @@ export function parseRulesFile(json: unknown, source: string): RulesFile {
 }
 
 export function readRulesFile(path: string | URL): RulesFile {
-  let json: unknown;
-  try {
-    json = JSON.parse(readFileSync(path, 'utf8'));
-  } catch (error) {
-    throw new StonekeepError(
-      'RULES',
-      `Cannot read rules file ${String(path)}: ${errorMessage(error)}`,
-    );
-  }
-  return parseRulesFile(json, String(path));
+  return parseRulesFile(readJson(path, 'RULES', 'Cannot read rules file'), String(path));
 }
 
 export function loadDefaultRules(): RulesFile {
-  return readRulesFile(DEFAULT_RULES_URL);
+  const rules = readRulesFile(DEFAULT_RULES_URL);
+  builtIn.add(rules);
+  return rules;
 }
 
-export function compileRule(rule: z.output<typeof ruleSchema>): CompiledRule {
+export function compileRule(
+  rule: z.output<typeof ruleSchema>,
+  compile: Compile = safePattern,
+): CompiledRule {
   return {
     id: rule.id,
     category: rule.category,
@@ -257,7 +249,7 @@ export function compileRule(rule: z.output<typeof ruleSchema>): CompiledRule {
       'pattern' in m
         ? [
             {
-              re: compileRegex(m.pattern, `rule "${rule.id}" match[${i}]`),
+              re: compile(m.pattern, `rule "${rule.id}" match[${i}]`),
               confidence: m.confidence,
             },
           ]
@@ -284,7 +276,7 @@ export function compileRule(rule: z.output<typeof ruleSchema>): CompiledRule {
     usual: new Set(rule.usual.split(/\s+/).filter((w) => w.length > 0)),
     types: new Set(rule.types.map((t) => t.toLowerCase())),
     typeConfidence: rule.typeConfidence,
-    exclude: rule.exclude.map((p, i) => compileRegex(p, `rule "${rule.id}" exclude[${i}]`)),
+    exclude: rule.exclude.map((p, i) => compile(p, `rule "${rule.id}" exclude[${i}]`)),
     formats: new Set(rule.formats.map((f) => f.toLowerCase())),
     formatConfidence: rule.formatConfidence,
     typeAdjustments: rule.typeAdjustments ?? {},
@@ -306,13 +298,17 @@ export function compileRuleSet(file: RulesFile, extraRules: readonly unknown[] =
     }
     return parsed.data;
   });
+  // extra rules, and a rules file of a project, are written by whoever wrote the project
+  const compile = builtIn.has(file) ? trusted : safePattern;
   const byId = new Map(file.rules.map((r) => [r.id, r]));
   for (const extra of extras) byId.set(extra.id, extra);
   const ruleSet: RuleSet = {
-    ignore: file.ignore.map((p, i) => compileRegex(p, `ignore[${i}]`)),
+    ignore: file.ignore.map((p, i) => compile(p, `ignore[${i}]`)),
     typeAdjustments: file.typeAdjustments,
     rules: [...byId.values()].map((rule) =>
-      extras.includes(rule) ? { ...compileRule(rule), own: true as const } : compileRule(rule),
+      extras.includes(rule)
+        ? { ...compileRule(rule), own: true as const }
+        : compileRule(rule, compile),
     ),
   };
   const words = file.words;
@@ -337,8 +333,8 @@ export function compileRuleSet(file: RulesFile, extraRules: readonly unknown[] =
   const hints = file.entityHints;
   if (hints) {
     ruleSet.entityHints = {
-      person: hints.person.map((p, i) => compileRegex(p, `entityHints.person[${i}]`)),
-      nonPerson: hints.nonPerson.map((p, i) => compileRegex(p, `entityHints.nonPerson[${i}]`)),
+      person: hints.person.map((p, i) => compile(p, `entityHints.person[${i}]`)),
+      nonPerson: hints.nonPerson.map((p, i) => compile(p, `entityHints.nonPerson[${i}]`)),
       personBoost: hints.personBoost,
       nonPersonPenalty: hints.nonPersonPenalty,
       ambiguousBelow: hints.ambiguousBelow,

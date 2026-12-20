@@ -175,7 +175,7 @@ interface Hit {
 
 /** The words a regular expression matched, found by counting letters: the texts may differ in `_`. */
 function wordsInMatch(
-  match: RegExpExecArray,
+  match: { index: number; 0: string },
   text: string,
   words: readonly NameWord[],
 ): Set<number> {
