@@ -69,3 +69,32 @@ it.each(ESCAPED)('%s only escapes: the path stays certain', async (call) => {
     ['email', false],
   ]);
 });
+
+const aiServices = async (code: string): Promise<string[]> => {
+  writeFileSync(join(root, 'a.ts'), code);
+  const { ruleSet } = resolveConfig(root, {});
+  const r = await analysePaths({ root, config: {}, map: { version: 1, fields: [] }, ruleSet });
+  return r.findings.map((f) => `${f.source.field} ${f.sink.kind} ${f.sink.recipient.name}`);
+};
+const REQUEST = `import type { Request } from 'express';\n`;
+
+it.each([
+  ["import { openai as m } from '@ai-sdk/openai';", 'openai'],
+  ...NAMES.map((n) => [`import m from '${n}';`, 'ai-sdk']),
+])('Vercel AI SDK, %s', async (model, provider) => {
+  const found = await aiServices(`${REQUEST}import { generateText } from 'ai';
+${model}
+export const a = (req: Request) => generateText({ model: m('x'), prompt: req.body.email });
+`);
+  expect(found).toEqual([`email ai ${provider}`]);
+});
+
+it.each([['ChatOpenAI', 'openai'], ...NAMES.map((n) => [n, `langchain:${n}`])])(
+  'LangChain, class %s',
+  async (cls, provider) => {
+    const found = await aiServices(`${REQUEST}import { ${cls} as Chat } from '@langchain/openai';
+export const a = (req: Request) => new Chat({}).invoke(req.body.email);
+`);
+    expect(found).toEqual([`email ai ${provider}`]);
+  },
+);

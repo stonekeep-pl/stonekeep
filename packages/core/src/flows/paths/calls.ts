@@ -303,8 +303,8 @@ function libCall(
   if (ai !== undefined) {
     const model = first.props?.get('model')?.lib?.[0]?.pkg ?? '';
     const provider = ai === 'vercel' ? (own(AI_SDK_PROVIDERS, model) ?? 'ai-sdk') : ai.provider;
-    const own = eng.httpSink(provider, l.names ?? [], []).recipient;
-    const recipient = own.basis === 'configuration' ? own : sdk(provider, 'ai_service');
+    const named = eng.httpSink(provider, l.names ?? [], []).recipient;
+    const recipient = named.basis === 'configuration' ? named : sdk(provider, 'ai_service');
     eng.sink({ kind: 'ai', api: provider, recipient }, payload(e.args, args), e.pos, frame);
     return EMPTY;
   }

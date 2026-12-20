@@ -2,11 +2,11 @@
  * What the engine knows about packages and global functions: which calls are sinks (logs, AI,
  * analytics, HTTP, storage, exports), which give records of personal data, which transform a value.
  *
- * Knowledge is matched on the way a value was reached from an import { own } from './own.js';
-import (`Lib`): package name and the
+ * Knowledge is matched on the way a value was reached from an import (`Lib`): package name and the
  * path of properties, calls (`()`) and constructions (`new`). A name alone counts only for globals of
  * the language (`console`, `fetch`, PHP functions) and for logger objects by convention.
  */
+import { own } from './own.js';
 import type { Lib } from './values.js';
 
 export type PathSinkKind = 'log' | 'ai' | 'analytics' | 'http' | 'storage' | 'export';
