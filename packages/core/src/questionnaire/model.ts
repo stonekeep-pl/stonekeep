@@ -1,3 +1,4 @@
+import { dateInZone } from '../dsar/calendar.js';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { z } from 'zod';
@@ -223,7 +224,8 @@ export const answerOf = (q: QuestionnaireFile, id: string): Answer =>
 export const clone = <T>(value: T): T => structuredClone(value);
 
 /** `2026-12-17T10:00:00.000Z` → `2026-12-17`. */
-export const dayOf = (iso: string): string => iso.slice(0, 10);
+/** The calendar day in Poland: terms and decisions are dated by it, not by UTC. */
+export const dayOf = (iso: string): string => dateInZone(iso);
 
 export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
