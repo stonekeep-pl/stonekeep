@@ -85,6 +85,8 @@ export interface ErasureCheck {
   subjectFound: boolean;
   /** `unknown`: the server no longer knows this transaction, or never did. */
   transaction: 'committed' | 'aborted' | 'in progress' | 'unknown';
+  /** Not the server says so, but the run that made the code: see `CONFIRMED_BY_RUN`. */
+  byRun?: true;
 }
 
 export interface ExportOptions extends OperationOptions {
@@ -149,6 +151,8 @@ export interface UncoveredTable {
     | 'inherited'
     /** The search for her values ran out of time before this table. */
     | 'not_searched'
+    /** Its rows live on another server: a search would fetch all of them, and nothing there can be taken back. */
+    | 'other_server'
     /** Anonymization: rows with a key to the person whose text nobody cleared. */
     | 'linked_text';
   parent?: string;
@@ -351,7 +355,18 @@ export type ScopeCause =
   /** This role may not see the table, or some of its columns. */
   | 'no_rights';
 
+/** Something about the server a person should know beside a plan or a copy. Refuses nothing. */
+export interface RunNote {
+  /**
+   * `event`: runs by itself, and may copy or bring back rows · `sequence`: a trigger takes a number, which
+   * no rollback gives back · `general_log`, `slow_log`: the server writes questions down, with her values.
+   */
+  kind: 'event' | 'sequence' | 'general_log' | 'slow_log';
+  name?: string;
+}
+
 export interface DeleteResult {
+  notes?: RunNote[];
   /** The kind of database server, when it is not PostgreSQL. */
   server?: 'mysql' | 'mariadb';
   /** Dry run only: why the real run will refuse. A real run throws `EngineStop` instead. */
@@ -411,6 +426,7 @@ export interface ExportTableReport {
 
 export interface ExportResult {
   operation: 'export';
+  notes?: RunNote[];
   dryRun: boolean;
   tables: ExportTableReport[];
   totalRows: number;

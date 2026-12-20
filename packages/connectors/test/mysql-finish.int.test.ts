@@ -105,6 +105,21 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect(erased).toEqual([]);
   });
 
+  it('the code counts for 30 days', async () => {
+    const { down, erased, codes, go } = await shop();
+    await go();
+    down.now = false;
+    const code = codes[0] ?? '';
+    const after = (days: number) => () => new Date(Date.now() + days * 86_400_000);
+    await expect(go({ ...typed, finishEarlierErasure: code, now: after(31) })).rejects.toThrow(
+      'older than 30 days',
+    );
+    expect(erased).toEqual([]);
+    expect((await go({ ...typed, finishEarlierErasure: code, now: after(29) })).status).toBe(
+      'completed',
+    );
+  });
+
   it('a run that did not get the answer to COMMIT gives no code', async () => {
     class Lost extends MysqlConnector {
       override async delete(...a: Parameters<MysqlConnector['delete']>): Promise<DeleteResult> {

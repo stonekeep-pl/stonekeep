@@ -180,6 +180,18 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     });
   });
 
+  it.runIf(server.name === 'mariadb')(
+    'a number from a sequence is named, not refused',
+    async () => {
+      const p = await shop('CREATE SEQUENCE licznik', ON_HER('SET @x = NEXT VALUE FOR licznik'));
+      const r = await engine(p).delete('1', 'delete');
+      expect([r.refusals ?? [], r.notes]).toEqual([
+        [],
+        expect.arrayContaining([{ kind: 'sequence', name: 'licznik' }]),
+      ]);
+    },
+  );
+
   it('a function that was changed between the plan and the run is another plan', async () => {
     const p = await shop(
       'CREATE FUNCTION licz (x int) RETURNS int DETERMINISTIC RETURN x + 1',

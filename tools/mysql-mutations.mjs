@@ -157,4 +157,16 @@ export const MUTATIONS = [
     'const strange: typeof grown = [];',
     'an audit row into InnoDB',
   ],
+  [
+    'mysql-catalog.ts',
+    'if (!isLocal(r.engine)) {',
+    'if (false as boolean) {',
+    'a table of another server is named',
+  ],
+  [
+    'mysql-catalog.ts',
+    "if (r?.n !== '1' && r?.n !== '2') return config;",
+    'if (r) return config;',
+    'names of tables are compared',
+  ],
 ];

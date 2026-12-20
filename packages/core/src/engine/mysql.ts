@@ -18,6 +18,8 @@ import {
   introspectMysql,
   isMaria,
   mysql,
+  namesOfServer,
+  readNotes,
   readSurroundingsMysql,
   REGEX_LIMIT,
   schemaMarkMysql,
@@ -32,6 +34,7 @@ import {
   CONFIRMED_BY_RUN,
   type DeleteMode,
   type ErasureCheck,
+  type RunNote,
   type ScopeFinding,
   type UnsupportedReason,
 } from './types.js';
@@ -212,6 +215,7 @@ export function changedInReport(report: string, connection: string): number | un
 export class MysqlConnector extends PostgresConnector {
   protected override readonly sql: Dialect = mysql;
   private maria = false;
+  private named = false;
   /** What really answered, not what the config says. */
   override get server(): 'mysql' | 'mariadb' {
     return this.maria ? 'mariadb' : 'mysql';
@@ -285,6 +289,8 @@ export class MysqlConnector extends PostgresConnector {
           'The server does not keep the character set utf8mb4 for this connection, so letters would be lost. Nothing was read or changed.',
         );
       this.session = session;
+      if (!this.named) this.config = await namesOfServer(client, this.config);
+      this.named = true;
       return await fn(client);
     } catch (error) {
       throw sanitizeDbError(error, context);
@@ -355,16 +361,33 @@ export class MysqlConnector extends PostgresConnector {
     return this.withClient('erasure check', exportTypes, async (client) => ({
       server: await this.serverMark(client),
       subjectFound: await this.onePerson(client, subject),
-      transaction:
-        transactionId === CONFIRMED_BY_RUN ? ('committed' as const) : ('unknown' as const),
+      ...(transactionId === CONFIRMED_BY_RUN
+        ? { transaction: 'committed' as const, byRun: true as const }
+        : { transaction: 'unknown' as const }),
     }));
   }
 
   protected override introspect(client: pg.Client): Promise<Catalog> {
     return introspectMysql(client, this.config.connection.schema);
   }
-  protected override surroundings(client: pg.Client): Promise<Surroundings> {
-    return readSurroundingsMysql(client, this.config.connection.schema);
+  protected override async surroundings(client: pg.Client): Promise<Surroundings> {
+    const { schema } = this.config.connection;
+    this.notes = await readNotes(client, schema);
+    return readSurroundingsMysql(client, schema);
+  }
+  private notes: RunNote[] = [];
+  private withNotes<T extends object>(result: T): T {
+    return this.notes.length > 0 ? { ...result, notes: this.notes } : result;
+  }
+  override async delete(
+    ...args: Parameters<PostgresConnector['delete']>
+  ): ReturnType<PostgresConnector['delete']> {
+    return this.withNotes(await super.delete(...args));
+  }
+  override async export(
+    ...args: Parameters<PostgresConnector['export']>
+  ): ReturnType<PostgresConnector['export']> {
+    return this.withNotes(await super.export(...args));
   }
 
   /**
@@ -409,7 +432,9 @@ export class MysqlConnector extends PostgresConnector {
       const code = world.triggers
         .get(keyOf(rel?.schema ?? '', rel?.name ?? ''))
         ?.find((t) => t.name === trigger);
-      const { ways, writes } = code ? effectsOf(code, world) : { ways: [trigger], writes: [] };
+      const { ways, writes, sequences } = code
+        ? effectsOf(code, world)
+        : { ways: [trigger], writes: [], sequences: [] };
       for (const way of ways)
         if (!accepted.has(way) || !isSeen(way, rel?.schema ?? '', world))
           found.set(`${table} ${way}`, {
@@ -418,6 +443,7 @@ export class MysqlConnector extends PostgresConnector {
             function: way,
             rows: null,
           });
+      this.notes.push(...sequences.map((name): RunNote => ({ kind: 'sequence', name })));
       for (const key of writes) {
         const there = names.get(key);
         if (there)
@@ -458,8 +484,8 @@ export class MysqlConnector extends PostgresConnector {
   }
 
   override async canonicalKey(subject: string): Promise<string> {
-    const { table, key } = this.config.subject;
     return this.withClient('subject key', exportTypes, async (client) => {
+      const { table, key } = this.config.subject;
       const info = (await this.introspect(client)).tables.get(table);
       const type = info && getColumn(info, key)?.udtName;
       if (type === 'uuid') return subject.trim().toLowerCase();
@@ -470,8 +496,8 @@ export class MysqlConnector extends PostgresConnector {
   }
 
   override async mentionsPerson(subject: string, text: string): Promise<boolean> {
-    const { table, key } = this.config.subject;
     return this.withClient('reason check', exportTypes, async (client) => {
+      const { table, key } = this.config.subject;
       const info = (await this.introspect(client)).tables.get(table);
       const columns = (info?.columns ?? []).filter((c) => valueKind(c) === 'text');
       const r = await client.query<Record<string, string | null>>(

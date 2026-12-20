@@ -61,15 +61,15 @@ kopia danych.
 
 Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmienia.
 
-| Co                                                             | Dlaczego                                                                 |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| wersja spoza listy, klaster Galera                             | nikt tego nie sprawdził                                                  |
-| brak PROCESS albo TRIGGER, klucz obcy z bazy, której nie widać | nie da się udowodnić, co zmieniono                                       |
-| tabela MyISAM, Aria, MEMORY itp. w planie                      | nie ma transakcji, więc po błędzie nie da się niczego cofnąć             |
-| wyzwalacz, który zapisuje gdzie indziej lub woła funkcję       | mógłby pisać do tabeli bez transakcji; tu nie ma zgody `trigger-table:…` |
-| tabela bez klucza głównego i bez unikalnego indeksu            | nie da się wskazać dokładnie tych wierszy                                |
-| tabela `WITH SYSTEM VERSIONING` (MariaDB)                      | po usunięciu dane zostają w historii tabeli                              |
-| dwa wiersze, które wskazują się nawzajem i nie mogą przestać   | serwer sprawdza klucze po każdym wierszu, a nie na końcu jak PostgreSQL  |
+| Co                                                             | Dlaczego                                                                |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| wersja spoza listy, klaster Galera                             | nikt tego nie sprawdził                                                 |
+| brak PROCESS albo TRIGGER, klucz obcy z bazy, której nie widać | nie da się udowodnić, co zmieniono                                      |
+| tabela MyISAM, Aria, MEMORY itp. w planie                      | nie ma transakcji, więc po błędzie nie da się niczego cofnąć            |
+| wyzwalacz, którego program nie rozumie do końca                | plik, tabela bez transakcji, nieznana funkcja: można zatwierdzić nazwę  |
+| tabela bez klucza głównego i bez unikalnego indeksu            | nie da się wskazać dokładnie tych wierszy                               |
+| tabela `WITH SYSTEM VERSIONING` (MariaDB)                      | po usunięciu dane zostają w historii tabeli                             |
+| dwa wiersze, które wskazują się nawzajem i nie mogą przestać   | serwer sprawdza klucze po każdym wierszu, a nie na końcu jak PostgreSQL |
 
 ## Na co uważać
 
@@ -86,13 +86,25 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
 - **Klucze obce, których nie ma.** MyISAM wyrzuca klucz obcy bez słowa, a MySQL 8.4 ignoruje `REFERENCES` dopisane
   przy kolumnie. Program widzi tylko to, co zapisał serwer. Kolumny o nazwach takich jak `klient_id`, które nie
   mają klucza, wymienia i przeszukuje. Powiązanie dopiszesz w `tables.<tabela>.foreignKeys`.
-- **Awaria dostawcy po usunięciu z bazy.** Raport podaje kod do `--finish-earlier-erasure`, jak przy PostgreSQL.
+- **Awaria dostawcy po usunięciu z bazy.** Raport podaje kod do `--finish-earlier-erasure`, jak przy PostgreSQL. Jest
+  ważny 30 dni, bo serwer nie potwierdzi później tamtego usunięcia.
 - **Przerwane połączenie.** Jeśli zerwie się w chwili COMMIT, program mówi „nie wiadomo”. Te serwery nie pamiętają, co
   się stało z transakcją, więc w tym jednym przypadku kodu nie ma: sprawdź, czy tej osoby już nie ma, i dokończ u
   dostawców ręcznie.
 - **Kilka baz na jednym serwerze.** Każda baza, którą konto widzi, jest traktowana jak osobny schemat i trafia do
   listy miejsc do sprawdzenia. Dlatego konto powinno widzieć tylko jedną.
-- **Czego nie widać:** replik, kopii zapasowych, dziennika binarnego, funkcji UDF i plików.
+- **Tabele z innego serwera** (FEDERATED, CONNECT, Spider). Program ich nie czyta, bo pobrałby przez sieć
+  całą tabelę, i nic w nich nie zmienia, bo takich zmian nie da się cofnąć. Wymienia je jako tabele z innego serwera.
+  Sprawdź je tam, gdzie są.
+- **Dzienniki serwera.** Gdy włączony jest `general_log` albo `slow_query_log`, serwer zapisuje zapytania razem z
+  szukanymi wartościami, np. z e-mailem tej osoby. Plan o tym uprzedza. Wyłącz dziennik na czas pracy albo go potem usuń.
+- **Wyzwalacze.** Program czyta ich treść do końca: tabele, widoki i funkcje, do których sięgają. Jeśli czegoś nie
+  rozumie albo nie da się tego cofnąć (plik, tabela MyISAM, nieznana funkcja), odmawia i podaje nazwę. Osoba odpowiedzialna
+  może ją zatwierdzić: `trigger-function:<nazwa>`. Funkcję musi przy tym widzieć konto programu (prawo EXECUTE), inaczej
+  nikt by nie zauważył, że ją później zmieniono. Zapis do zwykłej tabeli InnoDB, np. dziennika zmian, zatwierdza się przez
+  `trigger-table:<tabela>`; dotyczy to tylko dopisywania wierszy.
+- **Zdarzenia (EVENT)** działają osobno i w swoim czasie. Plan je wymienia, jeśli konto ma prawo EVENT.
+- **Czego nie widać:** replik, kopii zapasowych i dziennika binarnego.
 
 ## Testy na własnym serwerze
 

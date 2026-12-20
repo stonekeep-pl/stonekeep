@@ -50,6 +50,8 @@ export interface Catalog {
   unclear?: UnclearKey[];
   /** Missing: PostgreSQL. */
   sql?: Dialect;
+  /** Tables whose rows live on another server (FEDERATED, CONNECT, Spider). Nobody reads them here. */
+  remote?: { name: string; columns: { name: string }[] }[];
   /** Columns that are keys into another schema: links as well, although no table here is behind them. */
   outside?: { table: string; columns: string[] }[];
   /** Tables of other schemas in a widened catalog (`widen`), by their key there. */
@@ -263,7 +265,8 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
   }
 
   for (const name of Object.keys(config.unrelatedTables))
-    if (!name.includes('.')) requireTable(name, `unrelatedTables.${name}`);
+    if (!name.includes('.') && raw.remote?.some((t) => t.name === name) !== true)
+      requireTable(name, `unrelatedTables.${name}`);
   const keys = [...(config.useDatabaseForeignKeys ? raw.foreignKeys : []), ...fromConfig];
   for (const [name, { owner }] of Object.entries(config.tables)) {
     const names = new Set(keys.filter((fk) => fk.table === name).map(keyName));
@@ -306,5 +309,6 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     foreignKeys: merged,
     ...(raw.sql ? { sql: raw.sql } : {}),
     ...(raw.outside ? { outside: raw.outside } : {}),
+    ...(raw.remote ? { remote: raw.remote } : {}),
   };
 }

@@ -28,6 +28,7 @@ import type {
   MaskResult,
   PostgresConnector,
   QuestionColumn,
+  RunNote,
   ScopeFinding,
   StayingColumn,
   UncoveredTable,
@@ -180,6 +181,20 @@ function printDiscovery(r: DiscoveryResult, io: Io): void {
   }
 }
 
+const NOTE: Readonly<Record<RunNote['kind'], (name: string) => string>> = {
+  event: (name) =>
+    `zdarzenie ${name} działa w bazie samo, w swoim czasie, i może skopiować albo przywrócić dane. Sprawdź, co robi`,
+  sequence: (name) =>
+    `wyzwalacz pobiera numer z sekwencji ${name}. Ten numer nie wraca, gdy zmiany są wycofane`,
+  general_log: () =>
+    'serwer zapisuje każde zapytanie w dzienniku (general_log). Będą w nim też szukane wartości, np. e-mail tej osoby',
+  slow_log: () =>
+    'serwer zapisuje wolne zapytania w dzienniku (slow_query_log). Mogą w nim być szukane wartości, np. e-mail tej osoby',
+};
+const printNotes = (notes: readonly RunNote[] | undefined, io: Io): void => {
+  for (const n of notes ?? []) io.stdout(`  uwaga      ${NOTE[n.kind](n.name ?? '')}.\n`);
+};
+
 const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'dwie tabele wskazują się nawzajem kluczami, które nie mogą być puste',
   not_supported: 'takiej bazy usuwanie jeszcze nie obsługuje (powód niżej)',
@@ -197,6 +212,8 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   other_schema: 'inny schemat, może zawierać dane osobowe',
   not_readable: 'ta rola nie widzi wszystkich wierszy albo kolumn',
   inherited: 'tabela dziedzicząca: jej własnych kolumn nie ma w kopii',
+  other_server:
+    'jej wiersze są na innym serwerze: nie przeszukano ich i niczego tam nie zmieniono, sprawdź je tam',
   not_searched: 'zabrakło czasu na szukanie danych tej osoby (connection.searchTimeoutMs)',
   free_form: 'JSON albo XML bez powiązania z osobą, może zawierać wszystko',
   shared_rows: 'wiersze, które dotyczą też innych osób',
@@ -288,6 +305,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(
       `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n`,
     );
+  printNotes(r.notes, io);
   if (r.subjectFound === false) {
     io.stdout('Nie ma osoby o tym kluczu: niczego nie próbowano zmienić.\n');
     return;
@@ -442,6 +460,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
   io.stdout('Plan kopii (klucza osoby nie pokazuję):\n');
   const w = Math.max(5, ...r.tables.map((t) => t.table.length));
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
+  printNotes(r.notes, io);
   for (const u of r.uncovered ?? [])
     io.stdout(
       `  ${u.table}: ${
@@ -451,7 +470,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
             : `${rowsPl(u.rows ?? 0)} może być też czyjeś${u.columns?.length ? ` (${u.columns.join(', ')})` : ''}, więc nie ma ich w kopii. Oceń je ręcznie`
           : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
             ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
-            : u.reason === 'not_readable' || u.reason === 'inherited' || u.reason === 'not_searched'
+            : ['not_readable', 'inherited', 'not_searched', 'other_server'].includes(u.reason)
               ? UNTOUCHED[u.reason]
               : u.kinds?.length
                 ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`

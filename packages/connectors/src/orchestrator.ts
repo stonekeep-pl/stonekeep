@@ -415,6 +415,9 @@ function whyNotRecorded(
   );
 }
 
+/** For a code of MySQL or MariaDB: as long as the law gives for an answer to the person. */
+const FINISH_DAYS = 30;
+
 /** Returns when the erasure was made. Without proof a wrong key would become a false record. */
 async function checkFinishCode(options: DeletionOptions, code: string): Promise<Date> {
   const [, run, transaction, time, systems] =
@@ -451,6 +454,12 @@ async function checkFinishCode(options: DeletionOptions, code: string): Promise<
   if (forgotten.length > 0)
     throw refuse(
       `The run that issued this code also covered: ${forgotten.join(', ')}. Put it back into the config, otherwise nobody will learn what happened there.`,
+    );
+  // Nobody but the code itself witnesses that deletion, so it does not count for ever.
+  const days = ((options.now?.() ?? new Date()).getTime() - Number(time)) / 86_400_000;
+  if (check.byRun === true && !(days <= FINISH_DAYS))
+    throw refuse(
+      `This code is older than ${FINISH_DAYS} days. Check at the providers by hand what is left of this person.`,
     );
   switch (check.transaction) {
     case 'committed':

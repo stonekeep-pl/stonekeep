@@ -5,11 +5,15 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
 import type { Catalog, ForeignKeyInfo, TableInfo } from './catalog.js';
+import { StonekeepError } from '../errors.js';
+import type { ConnectorConfig } from './config.js';
 import type { Dialect, Identity } from './dialect.js';
 import { matchesMaria, mysqlFragments } from './mysql-sql.js';
+import { isLocal } from './mysql-triggers.js';
 import { farKey, type FarKey } from './links.js';
 import type { Relation, Surroundings } from './scope.js';
 import type { Guard } from './settle.js';
+import type { RunNote } from './types.js';
 import { q } from './sql.js';
 
 /** Which databases to read, as a condition on a column with the name of one. */
@@ -58,6 +62,7 @@ interface ColumnRow {
   extra: string;
   expression: string | null;
   rights: string;
+  engine: string;
 }
 
 /**
@@ -65,19 +70,22 @@ interface ColumnRow {
  * a join inside `information_schema`, which took more than a minute in a shop with 276 tables.
  */
 async function readColumns(client: pg.Client, which: Which): Promise<ColumnRow[]> {
-  const tables = await client.query<{ s: string; t: string }>(
-    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t FROM information_schema.TABLES
+  const tables = await client.query<{ s: string; t: string; e: string | null }>(
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t, ENGINE AS e FROM information_schema.TABLES
       WHERE TABLE_TYPE IN ('BASE TABLE', 'SYSTEM VERSIONED') AND ${which('TABLE_SCHEMA')}`,
   );
-  const real = new Set(tables.rows.map(({ s, t }) => JSON.stringify([s, t])));
-  const columns = await client.query<ColumnRow>(
+  const real = new Map(tables.rows.map(({ s, t, e }) => [JSON.stringify([s, t]), e ?? '']));
+  const columns = await client.query<Omit<ColumnRow, 'engine'>>(
     `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS type, COLUMN_TYPE AS full,
             IS_NULLABLE AS nullable, CHARACTER_MAXIMUM_LENGTH AS length, EXTRA AS extra,
             GENERATION_EXPRESSION AS expression, PRIVILEGES AS rights
        FROM information_schema.COLUMNS WHERE ${which('TABLE_SCHEMA')}
       ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION`,
   );
-  return columns.rows.filter(({ s, t }) => real.has(JSON.stringify([s, t])));
+  return columns.rows.flatMap((r) => {
+    const engine = real.get(JSON.stringify([r.s, r.t]));
+    return engine === undefined ? [] : [{ ...r, engine }];
+  });
 }
 
 /** MariaDB keeps JSON in a text column with a CHECK. */
@@ -307,7 +315,14 @@ export const mariadb: Dialect = { ...mysql, matches: matchesMaria };
 export async function introspectMysql(client: pg.Client, schema: string): Promise<Catalog> {
   const json = jsonColumns(await readChecks(client, schema));
   const tables = new Map<string, TableInfo>();
+  const remote = new Map<string, { name: string; columns: { name: string }[] }>();
   for (const r of await readColumns(client, only(schema))) {
+    if (!isLocal(r.engine)) {
+      const far = remote.get(r.t) ?? { name: r.t, columns: [] };
+      far.columns.push({ name: r.c });
+      remote.set(r.t, far);
+      continue;
+    }
     const table = tables.get(r.t) ?? { name: r.t, columns: [], primaryKey: [] };
     tables.set(r.t, table);
     table.columns.push({
@@ -337,7 +352,11 @@ export async function introspectMysql(client: pg.Client, schema: string): Promis
       ...{ name, table: t, columns, refTable: rt, refColumns, onDelete, onUpdate },
       source: 'database',
     }));
-  return { schema, tables, foreignKeys, sql, ...(outside.length > 0 ? { outside } : {}) };
+  return {
+    ...{ schema, tables, foreignKeys, sql },
+    ...(outside.length > 0 ? { outside } : {}),
+    ...(remote.size > 0 ? { remote: [...remote.values()] } : {}),
+  };
 }
 
 /**
@@ -355,6 +374,89 @@ export async function schemaMarkMysql(client: pg.Client, schema: string): Promis
     parts.push((await client.query(text, [schema])).rows);
   parts.push(await codeMark(client));
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/**
+ * The config with the names of tables as the server has them. With `lower_case_table_names` 1 or 2 it finds
+ * `Klienci` under `klienci`, and so must we; with 0 those are two tables, and nothing is touched.
+ */
+export async function namesOfServer(
+  client: pg.Client,
+  config: ConnectorConfig,
+): Promise<ConnectorConfig> {
+  const [r] = (await client.query<{ n: string }>('SELECT @@lower_case_table_names AS n')).rows;
+  if (r?.n !== '1' && r?.n !== '2') return config;
+  const { rows } = await client.query<{ s: string; t: string }>(
+    `SELECT TABLE_SCHEMA AS s, TABLE_NAME AS t FROM information_schema.TABLES WHERE ${ofUsers('TABLE_SCHEMA')}`,
+  );
+  const own = config.connection.schema.toLowerCase();
+  const schema = rows.find((x) => x.s.toLowerCase() === own)?.s ?? config.connection.schema;
+  const real = new Map(
+    rows.flatMap(({ s, t }) => [
+      [`${s}.${t}`.toLowerCase(), `${s}.${t}`] as const,
+      ...(s === schema ? [[t.toLowerCase(), t] as const] : []),
+    ]),
+  );
+  const named = (name: string): string => real.get(name.toLowerCase()) ?? name;
+  /** `Klienci.id` */
+  const column = (reference: string): string => {
+    const dot = reference.lastIndexOf('.');
+    return dot < 0 ? reference : `${named(reference.slice(0, dot))}${reference.slice(dot)}`;
+  };
+  const keys = <T>(record: Readonly<Record<string, T>>, where: string): Record<string, T> => {
+    const out: Record<string, T> = {};
+    for (const [name, value] of Object.entries(record)) {
+      if (Object.hasOwn(out, named(name)))
+        throw new StonekeepError(
+          'CONFIG',
+          `${where}: "${name}" is there twice, only in another case`,
+        );
+      out[named(name)] = value;
+    }
+    return out;
+  };
+  return {
+    ...config,
+    connection: { ...config.connection, schema },
+    subject: { ...config.subject, table: named(config.subject.table) },
+    tables: Object.fromEntries(
+      Object.entries(keys(config.tables, 'tables')).map(([name, table]) => [
+        name,
+        {
+          ...table,
+          foreignKeys: table.foreignKeys.map((fk) => ({
+            ...fk,
+            references: Array.isArray(fk.references)
+              ? fk.references.map(column)
+              : column(fk.references),
+          })),
+        },
+      ]),
+    ),
+    unrelatedTables: keys(config.unrelatedTables, 'unrelatedTables'),
+    retentionApprovals: config.retentionApprovals.map((a) => {
+      const [, kind = '', table = a.resource] = /^(trigger-table:)(.+)$/.exec(a.resource) ?? [];
+      return a.connector === 'postgres' ? { ...a, resource: `${kind}${named(table)}` } : a;
+    }),
+  };
+}
+
+/** What works on this server by itself or writes down what is asked, for a sentence beside the plan. */
+export async function readNotes(client: pg.Client, schema: string): Promise<RunNote[]> {
+  const events = await client.query<{ n: string }>(
+    "SELECT EVENT_NAME AS n FROM information_schema.EVENTS WHERE EVENT_SCHEMA = $1 AND STATUS = 'ENABLED' ORDER BY EVENT_NAME",
+    [schema],
+  );
+  const [logs] = (
+    await client.query<Record<'all' | 'slow', string>>(
+      'SELECT @@GLOBAL.general_log AS "all", @@GLOBAL.slow_query_log AS "slow"',
+    )
+  ).rows;
+  return [
+    ...events.rows.map(({ n }): RunNote => ({ kind: 'event', name: n })),
+    ...(logs?.all === '1' ? [{ kind: 'general_log' as const }] : []),
+    ...(logs?.slow === '1' ? [{ kind: 'slow_log' as const }] : []),
+  ];
 }
 
 /**

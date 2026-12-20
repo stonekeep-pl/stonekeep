@@ -48,7 +48,7 @@ shopId: 3f0c2b0e-6d0a-4c53-9d57-0b7d5c1e8a11 # przykład, wstaw własny
 claimsPeriodMonths: 24 # przykład, okres ustala osoba odpowiedzialna w sklepie
 orderRetention:
   basis: 'ROPA: dokumenty sprzedaży' # gdzie opisano podstawę
-  approvedBy: IOD # rola, nie nazwisko
+  approvedBy: właściciel sklepu # rola, nie nazwisko; decyduje administrator danych, IOD doradza
 ```
 
 Reguły mogą tylko dodać ostrożności albo wskazać podstawę. Nigdy nie łagodzą decyzji. Stonekeep nie

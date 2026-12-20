@@ -12,9 +12,11 @@
  */
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { here, last, root, say, throwAway } from './lib.mjs';
+import { here, last, root, say, throwAway, whole } from './lib.mjs';
 import { search } from './search.mjs';
 
+if (process.env.WORDPRESS) whole('WordPress 7.2', process.env.WORDPRESS, 4_230);
+if (process.env.WOOCOMMERCE) whole('WooCommerce 11.3.2', process.env.WOOCOMMERCE, 5_454);
 const shop = throwAway('woo', ['WORDPRESS', 'WOOCOMMERCE'], 'woo');
 const { env, php, check, url } = shop;
 const { WORDPRESS, WOOCOMMERCE } = process.env;

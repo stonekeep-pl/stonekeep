@@ -1,7 +1,15 @@
 /** What both proofs need: a throw-away database and folder, PHP, and a list of checks. */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -17,6 +25,20 @@ const mysql = createRequire(join(root, 'packages/core/package.json'))('mysql2/pr
 const { PHP = 'php', PHP_EXT, STONEKEEP_TEST_MARIADB_URL: ADMIN } = process.env;
 
 /** `needs`: environment variables with the unpacked programs. */
+/**
+ * Is the unpacked program whole? Windows cleans its temporary folder by the date of the files, and an
+ * archive gives back old dates: then PHP dies in the middle without a word.
+ */
+export function whole(name, folder, files) {
+  const there = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) =>
+    f.isFile(),
+  ).length;
+  if (there >= files) return;
+  complain(
+    `${name}: ${there} of ${files} files are there, so it was cleaned up or not unpacked completely. Unpack it again, outside of the temporary folder: ${folder}`,
+  );
+  process.exit(2);
+}
 export function throwAway(name, needs, scripts) {
   const missing = [...needs, 'STONEKEEP_TEST_MARIADB_URL'].filter((v) => !process.env[v]);
   if (missing.length > 0) {

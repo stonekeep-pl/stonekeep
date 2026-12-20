@@ -1174,6 +1174,101 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       ).toContain('Łucja Żółć');
     });
 
+    it('names of tables are compared as the server compares them', async () => {
+      const [r] = await run<{ n: number }>(server.admin, 'SELECT @@lower_case_table_names AS n');
+      const p = await shop(
+        `CREATE TABLE "Klienci" (id int PRIMARY KEY, email varchar(190)); INSERT INTO "Klienci" VALUES (1, 'a@x.test'), (2, 'b@x.test');
+         CREATE TABLE "Meta" (id int PRIMARY KEY, kto int); INSERT INTO "Meta" VALUES (1, 1);`,
+      );
+      const yaml =
+        'tables: { META: { owner: [kto], foreignKeys: [{ column: kto, references: KLIENCI.id }] } }\n';
+      const wanted = engine(p.url, yaml, 'KLIENCI').delete('1', 'delete', { dryRun: false });
+      if (Number(r?.n) === 0) {
+        await expect(wanted).rejects.toThrow('not found in schema');
+        expect((await engine(p.url, '', 'Klienci').delete('1', 'delete')).totalRows).toBe(1);
+      } else {
+        expect((await wanted).steps.map((s) => [s.table.toLowerCase(), s.rows])).toEqual([
+          ['meta', 1],
+          ['klienci', 1],
+        ]);
+        await expect(
+          engine(p.url, 'tables: { Meta: {}, meta: {} }\n', 'Klienci').delete('1', 'delete'),
+        ).rejects.toThrow('is there twice');
+      }
+    });
+
+    it('a key over two columns keeps both of them when names are compared without case', async () => {
+      const [r] = await run<{ n: number }>(server.admin, 'SELECT @@lower_case_table_names AS n');
+      const p = await shop(
+        `CREATE TABLE klienci (id int, firma int, email varchar(190), PRIMARY KEY (id), UNIQUE (firma, id)); INSERT INTO klienci VALUES (1, 7, 'a@x.test'), (2, 8, 'b@x.test');
+         CREATE TABLE wpisy (id int PRIMARY KEY, firma int, kto int); INSERT INTO wpisy VALUES (1, 7, 1), (2, 8, 2);`,
+      );
+      const person = Number(r?.n) === 0 ? 'klienci' : 'Klienci';
+      const yaml = `tables: { wpisy: { foreignKeys: [{ column: [firma, kto], references: [${person}.firma, ${person}.id] }] } }\n`;
+      const { foreignKeys } = await engine(p.url, yaml, person).discover();
+      expect(foreignKeys).toContainEqual(
+        expect.objectContaining({
+          ...{ table: 'wpisy', columns: ['firma', 'kto'] },
+          ...{ refTable: 'klienci', refColumns: ['firma', 'id'] },
+        }),
+      );
+    });
+
+    it('a table of another server is named, never read and never changed, whatever the answer', async () => {
+      const p = await shop(`${SHOP}
+        CREATE TABLE daleko (id int PRIMARY KEY, klient_id int, email varchar(190)); INSERT INTO daleko VALUES (1, 1, 'a@x.test');`);
+      const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
+        ?.value as MysqlSession['query'];
+      const asked: string[] = [];
+      const spy = vi.spyOn(MysqlSession.prototype, 'query').mockImplementation(async function (
+        this: MysqlSession,
+        ...args
+      ) {
+        const text = typeof args[0] === 'string' ? args[0] : args[0].text;
+        if (!text.includes('information_schema')) asked.push(text);
+        const r = await plain.apply(this, args);
+        // No server here has such an engine, so its answer says that this table is one.
+        for (const row of r.rows) if (row.t === 'daleko' && 'e' in row) row.e = 'FEDERATED';
+        return r;
+      });
+      try {
+        const places = [{ table: 'daleko', column: 'email', answer: 'hers' as const }];
+        const dry = await look(p);
+        expect(dry.uncovered).toContainEqual({ table: 'daleko', reason: 'other_server' });
+        const done = await engine(p.url)
+          .delete('1', 'delete', { dryRun: false, places })
+          .catch((e: unknown) => e as Error);
+        // Done without it, or refused: in no case is it touched.
+        if (!(done instanceof Error))
+          expect(done.uncovered).toContainEqual({ table: 'daleko', reason: 'other_server' });
+        const copy = await engine(p.url).export('1', { dryRun: true });
+        if (!(done instanceof Error)) expect(copy).toBeDefined();
+      } catch (e) {
+        // After a real deletion nobody is left to copy.
+        if ((e as { reason?: string }).reason !== 'subject_not_found') throw e;
+      } finally {
+        spy.mockRestore();
+      }
+      expect(asked.filter((text) => text.includes('daleko'))).toEqual([]);
+      expect(await ids(p, 'daleko')).toEqual([1]);
+    });
+
+    it('events and logs of the server are named beside the plan', async () => {
+      const p = await shop();
+      await run(
+        p.admin,
+        'CREATE EVENT co_noc ON SCHEDULE EVERY 1 DAY DO DELETE FROM pozycje WHERE id = 0',
+      );
+      const [old] = await run<{ v: number }>(server.admin, 'SELECT @@GLOBAL.slow_query_log AS v');
+      back = [`SET GLOBAL slow_query_log = ${String(old?.v)}`];
+      await run(server.admin, 'SET GLOBAL slow_query_log = 1');
+      await run(server.admin, `GRANT EVENT ON "${p.name.replaceAll('_', '\\_')}".* TO ${p.login}`);
+      const { notes } = await look(p);
+      expect(notes).toContainEqual({ kind: 'event', name: 'co_noc' });
+      expect(notes).toContainEqual({ kind: 'slow_log' });
+      for (const s of back.splice(0)) await run(server.admin, s);
+    });
+
     it('a report names the server that answered', async () => {
       const p = await shop();
       expect((await look(p)).server).toBe(name);

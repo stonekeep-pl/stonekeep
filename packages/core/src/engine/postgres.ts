@@ -167,6 +167,7 @@ function hidden(
 ): UncoveredTable[] {
   return [...around.relations].flatMap(([table, rel]): UncoveredTable[] => {
     if (rel.schema !== catalog.schema || rel.partition) return [];
+    if (catalog.remote?.some((t) => t.name === rel.name) === true) return [];
     const seen = catalog.tables.get(rel.name);
     const blind = !seen || rel.columns.some((c) => !seen.columns.some((x) => x.name === c));
     return blind || (scopes.has(table) && rel.rowSecurity)
@@ -193,7 +194,7 @@ function unrelatedButLinked(
  * nothing else, so every decision about rows is made in one place.
  */
 export class PostgresConnector implements Connector {
-  protected readonly config: ConnectorConfig;
+  protected config: ConnectorConfig;
   protected readonly url: string;
   protected readonly sql: Dialect = sqlOf({});
   /** The kind of server behind a report. Absent in the results of PostgreSQL, as it always was. */
@@ -1008,6 +1009,9 @@ export class PostgresConnector implements Connector {
   ): UncoveredTable[] {
     const reachable = buildScopes(catalog, config, { stopAtRetained: false });
     const out: UncoveredTable[] = [];
+    for (const { name, columns } of catalog.remote ?? [])
+      if (!settledUnrelated(config, name, columns))
+        out.push({ table: name, reason: 'other_server' });
     for (const table of [...catalog.tables.keys()].sort()) {
       const settled = settledUnrelated(config, table, catalog.tables.get(table)?.columns ?? []);
       if (config.unrelatedTables[table] && reachable.has(table))
