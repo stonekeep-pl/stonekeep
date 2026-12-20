@@ -135,7 +135,8 @@ const tableSchema = z
       .default([]),
     /**
      * Columns that never hold the number of a person, although the engine cannot tell that from the
-     * name. Without it her number found there keeps every request open.
+     * name. Without it her number found there keeps every request open. Her e-mail, phone and other
+     * values that point at her alone are looked for there all the same.
      */
     notPerson: z.array(keepSchema).default([]),
     /** Value for a link that has to be cleared and may not be NULL, e.g. the id of "nobody". */
@@ -171,6 +172,8 @@ export const connectorConfigSchema = z
         schema: ident.default('public'),
         statementTimeoutMs: z.number().int().positive().default(60_000),
         lockTimeoutMs: z.number().int().positive().default(10_000),
+        /** For the search of her values outside the plan, all tables together. */
+        searchTimeoutMs: z.number().int().positive().default(30_000),
       })
       .strict()
       .default({}),

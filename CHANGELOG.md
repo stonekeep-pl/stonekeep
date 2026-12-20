@@ -51,6 +51,10 @@
 - **`export` asks about rows of the person that also point at somebody else**, once for each column: keep them
   or leave them out (`tables.<table>.copyRows`). Without an answer there is no file (exit code 5). It also
   searches places without a link, takes `--place`, and counts rows below hers with an empty person column.
+- **Her own values are looked for inside longer texts and JSON too**, in tables the plan does not cover: e-mail,
+  phone in any spelling, state and provider numbers. WooCommerce keeps name, address, e-mail and phone of every
+  order in one string, and a request was closed while it stayed. The search has a limit of time and says which
+  tables it did not reach.
 - **`export` refuses a key that names several people or nobody** (exit code 5), as `delete` does. With a key that
   is not unique, the copy for one person held the data of both.
 - **A deletion that removes fewer rows than planned is rolled back.** A trigger that only marks rows as deleted

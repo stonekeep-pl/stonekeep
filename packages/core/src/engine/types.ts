@@ -157,6 +157,8 @@ export interface UncoveredTable {
   settled?: true;
   /** Of `columns`: those whose name says nothing about a person; only her value was found there. */
   guess?: string[];
+  /** Of `columns`: those with a value that points at her alone, also inside a longer text. */
+  values?: string[];
   /** The table also has a foreign key to the table of people. */
   keyed?: true;
   /** Rows of other tables that hang on the rows found here and on nothing of hers. */

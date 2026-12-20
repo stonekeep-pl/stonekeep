@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
+import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   PostgresConnector,
@@ -232,6 +233,119 @@ describe('5 and 6. links of other people', () => {
     ]);
     expect(await rows('SELECT id FROM klienci ORDER BY id')).toEqual([{ id: 1 }, { id: 2 }]);
   });
+});
+
+describe('8. "done" means that her own values were looked for', () => {
+  const PEOPLE = `CREATE TABLE klienci (id int PRIMARY KEY, imie text, email text UNIQUE, telefon text, pesel text);
+    INSERT INTO klienci VALUES (1, 'k1', 'anna@example.test', '+48 600 100 200', '44051401359'), (2, 'k2', 'bob@example.test', NULL, NULL);`;
+
+  it.each([
+    ['an e-mail', "'Anna@example.test'"],
+    ['a phone written in another way', "'600-100-200'"],
+    ['an identifying number', "'44051401359'"],
+  ])('%s in a key/value table keeps the request open, without the value', async (_name, value) => {
+    await sql(
+      url,
+      `${PEOPLE} CREATE TABLE meta (id int PRIMARY KEY, klucz text, wartosc text); INSERT INTO meta VALUES (1, 'x', ${value}), (2, 'x', 'bob@example.test');`,
+    );
+    const r = await run();
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({ table: 'meta', columns: ['wartosc'], rows: 1 }),
+    );
+    expect(JSON.stringify(r)).not.toContain(value.slice(1, -1));
+    expect((await rows('SELECT id FROM meta')).length).toBe(2);
+  });
+
+  const meta = (value: string): string =>
+    `${PEOPLE} CREATE TABLE meta (id int PRIMARY KEY, klucz text, wartosc text);
+     INSERT INTO meta VALUES (1, '_billing_address_index', '${value}'), (2, '_billing_address_index', 'Jan Kowal Polna 1 Gdynia bob@example.test 601 200 300');`;
+  const found = async (yaml = ''): Promise<unknown> =>
+    (await plan(yaml)).uncovered?.find((u) => u.table === 'meta');
+
+  it.each([
+    [
+      'the index WooCommerce writes for every order',
+      'Anna Nowak Polna 1 00-950 Warszawa anna@example.test 600100200',
+    ],
+    ['only her e-mail, in another case and at the end of a sentence', 'Pisz na ANNA@Example.test.'],
+    ['only her phone, with a prefix and dashes', 'tel. +48 600-100-200, po 17'],
+    ['JSON', '{"billing":{"email":"anna@example.test"}}'],
+    ['an identifying number inside a sentence', 'PESEL: 44051401359 (dowod)'],
+  ])('inside a longer text: %s', async (_name, value) => {
+    await sql(url, meta(value));
+    expect(await found()).toMatchObject({ columns: ['wartosc'], values: ['wartosc'], rows: 1 });
+  });
+
+  it.each([
+    ['the address of somebody else that ends like hers', 'hanna@example.test'],
+    ['an address that goes on', 'anna@example.test.pl'],
+    ['a longer number', '9144051401359 i 1600100200'],
+    ['her first name and her town', 'k1, Warszawa'],
+  ])('is not taken for her: %s', async (_name, value) => {
+    await sql(url, meta(value));
+    expect(await found()).toBeUndefined();
+  });
+
+  it('a phone two people share says nothing about her alone', async () => {
+    await sql(
+      url,
+      `${meta('dom 600 100 200')} UPDATE klienci SET telefon = '600100200' WHERE id = 2;`,
+    );
+    expect(await found()).toBeUndefined();
+  });
+
+  it('"never the number of a person" does not hide her e-mail in the same column', async () => {
+    await sql(url, meta('anna@example.test'));
+    const never = "tables: { meta: { notPerson: [{ column: wartosc, reason: 'x' }] } }\n";
+    expect(await found(never)).toMatchObject({ columns: ['wartosc'], values: ['wartosc'] });
+  });
+
+  it('in a column of JSON, and in the copy as well', async () => {
+    await sql(
+      url,
+      `${PEOPLE} CREATE TABLE zdarzenia (id int PRIMARY KEY, dane jsonb); INSERT INTO zdarzenia VALUES (1, '{"kto": "anna@example.test"}'), (2, '{}');`,
+    );
+    expect((await plan()).uncovered).toContainEqual(
+      expect.objectContaining({ table: 'zdarzenia' }),
+    );
+    expect((await copy()).r.complete).toBe(false);
+  });
+
+  it('a search that ran out of time says so and keeps the request open', async () => {
+    await sql(
+      url,
+      `${PEOPLE} CREATE TABLE dziennik (id int PRIMARY KEY, wpis text); INSERT INTO dziennik SELECT g, repeat('x', 200) FROM generate_series(1, 20000) g;`,
+    );
+    const r = await plan('connection: { searchTimeoutMs: 1 }\n');
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({ table: 'dziennik', reason: 'not_searched' }),
+    );
+  });
+});
+
+it('10. the copy is planned and read in one moment: a second person written in between is not in it unnamed', async () => {
+  await sql(
+    url,
+    `${K} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), polecony_id int REFERENCES klienci (id), opis text);
+     INSERT INTO zamowienia VALUES (1, 1, NULL, 'x');`,
+  );
+  // The shop writes right before the transaction of the copy begins, after whatever came earlier.
+  const plain = Reflect.get(pg.Client.prototype, 'query') as (
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
+    if (typeof args[0] === 'string' && args[0].startsWith('BEGIN'))
+      await plain.call(this, 'UPDATE zamowienia SET polecony_id = 2');
+    return plain.apply(this, args);
+  });
+  try {
+    const r = await engine().export('1', { dryRun: true });
+    expect(r.decisions).toEqual([
+      { kind: 'copy', table: 'zamowienia', column: 'polecony_id', rows: 1, why: 'names_other' },
+    ]);
+  } finally {
+    Reflect.set(pg.Client.prototype, 'query', plain);
+  }
 });
 
 it('9. two tables whose names become the same file name both reach the copy', async () => {

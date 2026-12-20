@@ -15,7 +15,7 @@ import type { PiiColumn } from './pii.js';
 import { RowIds, type RowId } from './row-plan.js';
 import { q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
-import type { Guesses } from './unnamed.js';
+import { noGuesses, type Guesses } from './unnamed.js';
 import type { DeleteMode, DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
 
 export interface HersHere {
@@ -35,10 +35,8 @@ const SAME = {
   email: (x: string) => `lower(btrim(${x}))`,
   phone: (x: string) => `right(regexp_replace(${x}, '\\D', '', 'g'), 9)`,
   key: (x: string) => `btrim(${x})`,
-  /** Her number, e-mail or login in a column that does not say what it holds. */
-  guess: (x: string) => `lower(btrim(${x}))`,
 } as const;
-type Kind = keyof typeof SAME;
+type Kind = keyof typeof SAME | 'guess';
 
 export async function lookInPlaces(
   client: pg.Client,
@@ -50,14 +48,14 @@ export async function lookInPlaces(
   answers: NonNullable<DeleteOptions['places']>,
   /** Her rows in the tables of the plan. They are known already, so only other rows are looked for. */
   own: ReadonlyMap<string, ReadonlySet<RowId>> = new Map(),
-  guesses: Guesses = { found: [], values: [] },
+  guesses: Guesses = noGuesses,
 ): Promise<Places> {
   const { schema } = catalog;
   const { table: person, key } = config.subject;
   const out: Places = { open: [], hers: [], notFound: [], judged: [] };
   const isPlace = (u: UncoveredTable): boolean =>
     u.reason === 'looks_linked' || u.reason === 'not_linked';
-  const guessed = new Map(guesses.found.map((g) => [g.table, g.columns]));
+  const guessed = new Map(guesses.found.map((g) => [g.table, g]));
   const listed: UncoveredTable[] = [
     ...uncovered,
     // A table listed for another reason is open already.
@@ -66,8 +64,11 @@ export async function lookInPlaces(
       .map((g): UncoveredTable => ({
         table: g.table,
         reason: 'looks_linked',
-        columns: g.columns,
+        columns: [...g.numbers, ...g.values],
       })),
+    ...guesses.notSearched
+      .filter((t) => !uncovered.some((u) => u.table === t))
+      .map((table): UncoveredTable => ({ table, reason: 'not_searched' })),
   ];
   const places = listed.filter(isPlace);
   if (places.length === 0) return { ...out, open: listed };
@@ -130,8 +131,12 @@ export async function lookInPlaces(
     ].filter(({ kind, column }) =>
       kind === 'key' ? keysFor(known, column).length > 0 : values.some((v) => v.kind === kind),
     );
-    const riddles = guessed.get(table) ?? [];
-    look.push(...riddles.map((column) => ({ column, kind: 'guess' as const })));
+    const { numbers: riddles = [], values: telling = [] } = guessed.get(table) ?? {};
+    look.push(
+      ...[...new Set([...riddles, ...telling])]
+        .filter((c) => !look.some((l) => l.column === c))
+        .map((column) => ({ column, kind: 'guess' as const })),
+    );
     /** A column with the name of a key that nothing could be compared with. */
     const blind = keys.filter((c) => keysFor(known, c).length === 0);
     // A clear key of the same table says whose its rows are.
@@ -151,15 +156,20 @@ export async function lookInPlaces(
     }
     const found: { column: string; rows: RowId[] }[] = [];
     for (const { column, kind } of look) {
-      const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${SAME[kind](`${q(column)}::text`)} = ANY ($1::text[])`,
-        [
+      const params: unknown[] = [];
+      let where: string;
+      if (kind === 'guess') where = guesses.match(column, params);
+      else {
+        params.push(
           kind === 'key'
             ? keysFor(known, column).map((h) => h.value)
-            : kind === 'guess'
-              ? guesses.values
-              : values.filter((v) => v.kind === kind).map((v) => v.value),
-        ],
+            : values.filter((v) => v.kind === kind).map((v) => v.value),
+        );
+        where = `${SAME[kind](`${q(column)}::text`)} = ANY ($1::text[])`;
+      }
+      const r = await client.query<{ k: string }>(
+        `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${where}`,
+        params,
       );
       const rows = r.rows.map((x) => x.k).filter((k) => planned?.has(k) !== true);
       if (rows.length > 0) found.push({ column, rows });
@@ -195,7 +205,8 @@ export async function lookInPlaces(
     const [only] = left;
     const type = catalog.tables.get(table)?.columns.find((c) => c.name === only?.column)?.udtName;
     const match =
-      only && (keys.includes(only.column) || riddles.includes(only.column))
+      only &&
+      (keys.includes(only.column) || riddles.includes(only.column) || telling.includes(only.column))
         ? (keys.includes(only.column) ? keysFor(known, only.column) : known).find(
             (h) => h.type === type && h.column === key,
           )?.column
@@ -221,6 +232,9 @@ export async function lookInPlaces(
         ...(kinds.size > 0 ? { kinds: [...new Set(kinds.values())] } : {}),
         ...(left.some((l) => riddles.includes(l.column))
           ? { guess: left.map((l) => l.column).filter((c) => riddles.includes(c)) }
+          : {}),
+        ...(left.some((l) => telling.includes(l.column))
+          ? { values: left.map((l) => l.column).filter((c) => telling.includes(c)) }
           : {}),
         ...(personKeys(catalog, person, table).length > 0 ? { keyed: true as const } : {}),
         rows: these.size,

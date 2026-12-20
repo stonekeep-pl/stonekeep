@@ -166,11 +166,15 @@ numbers, whatever column the config uses as the key. With nothing to compare, th
 answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
 
 **Columns that do not say what they hold.** `dotyczy`, `ref` or `wystawil` may hold the number of a person.
-Her e-mail, login, uuid or long number is looked for in every column without a foreign key, whatever its
-name is. A short number is looked for too, except where the name says that it is something else: an amount, a
+Her e-mail, phone, uuid, state and provider numbers are looked for in every column without a foreign key,
+whatever its name is, also inside a longer text or JSON (`_billing_address_index` of WooCommerce). Only values
+that nobody else in the table of people has count, so never a name or a town. The search of all tables together
+may take `connection.searchTimeoutMs` (30 s); a table it did not reach is listed as `not_searched` and keeps the
+request open. A short number is looked for too, except where the name says that it is something else: an amount, a
 state, an order of things, the key of a table that exists. Where her value is found, the request stays open
 and the plan names the column and the rows (`guess`). Nobody else is asked about it. One line settles a
-column for good; a table marked in `unrelatedTables` or `exclude` is not searched:
+column for good, for numbers only; her other values are still looked for there. A table marked in
+`unrelatedTables` or `exclude` is not searched:
 
 ```yaml
 tables:

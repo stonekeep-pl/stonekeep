@@ -378,15 +378,19 @@ export async function askDecisions(
       const key = u.reason === 'looks_linked' && u.match !== undefined;
       const id = u.reason === 'looks_linked' && !/mail$/i.test(column);
       const guess = u.guess?.includes(column) === true;
+      // Her e-mail, phone or another value of hers alone: that never depends on the column.
+      const telling = !guess && u.values?.includes(column) === true;
       const answer = await choose(
         (u.record !== undefined
           ? `Uwaga: to wygląda na ${RECORDS[u.record]}. Prawo zwykle każe je przechowywać przez lata.\n`
           : '') +
           (guess
-            ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer, e-mail albo login tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.`
-            : id
-              ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
-              : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
+            ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.`
+            : telling
+              ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} zawiera dane, które wskazują tylko tę osobę (np. jej e-mail, telefon albo numer), także wewnątrz dłuższego tekstu.`
+              : id
+                ? `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
+                : `${u.table}: ${inRowsPl(u.rows ?? 0)} jest ${/mail/i.test(column) ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
           belowPl(u.below),
         [
           forCopy
