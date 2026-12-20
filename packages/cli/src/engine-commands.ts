@@ -22,6 +22,7 @@ import type {
   ConfigDecision,
   DeleteMode,
   DeleteResult,
+  OwnCode,
   DiscoveryResult,
   EngineContext,
   EngineLogger,
@@ -126,6 +127,46 @@ const EXPORT_STOPS: Readonly<Partial<Record<string, string>>> = {
 };
 
 const DRY_RUN_NOTE = 'PRÓBA: niczego nie zmieniono.';
+const namesOf = (code: readonly { function: string }[]): string =>
+  [...new Set(code.map((c) => c.function))].join(', ');
+/** "Nothing was changed" is true only where nothing of the shop ran. */
+const dryRunNote = (ran: DeleteResult['ran']): string =>
+  ran?.length
+    ? `PRÓBA: program niczego w bazie nie zapisał. Uruchomiły się jednak funkcje tej bazy: ${namesOf(ran)}. Co zrobiły poza nią, tego program nie widzi.`
+    : DRY_RUN_NOTE;
+const WHY_RAN: Readonly<Record<OwnCode['why'], string>> = {
+  policy: 'zasada dostępu do wierszy',
+  generated: 'kolumna wyliczana przy czytaniu',
+  cast: 'zamiana typu na inny',
+  operator: 'własny operator',
+  name: 'nazwa funkcji wbudowanej',
+  check: 'warunek, na którym wypróbowano wartość zastępczą',
+};
+/** Said on the side of errors, so that it comes before the first table and also beside `--json`. */
+const tellOwnCode = (io: Io): EngineLogger => {
+  const told = new Set<string>();
+  return (e) => {
+    if (e.type !== 'own_code') return;
+    const names = e.functions.filter((f) => !told.has(f));
+    names.forEach((f) => told.add(f));
+    if (names.length > 0)
+      io.stderr(
+        `uwaga: samo czytanie tabel uruchamia funkcje tej bazy: ${names.join(', ')}. Tego nie da się ominąć. Jeśli nie wiesz, co robią, przerwij teraz.\n`,
+      );
+  };
+};
+function printOwnCode(r: Pick<DeleteResult, 'ran' | 'untried'>, io: Io): void {
+  for (const c of r.ran ?? [])
+    io.stdout(`Uruchomiono funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
+  for (const u of r.untried ?? [])
+    io.stdout(
+      `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. Warunek ${u.guard} uruchamia ${u.functions.join(', ')}, a funkcji tej bazy nikt jeszcze nie zaakceptował.${
+        u.accept.length > 0
+          ? ` Po przeczytaniu: ${u.accept.map((a) => `{ connector: postgres, resource: 'trigger-function:${a.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')} w retentionApprovals.`
+          : ''
+      }\n`,
+    );
+}
 const MODE_PL: Readonly<Record<DeleteMode, string>> = {
   delete: 'usuwanie',
   anonymize: 'czyszczenie danych',
@@ -348,6 +389,10 @@ function printDelete(r: DeleteResult, io: Io): void {
     );
   if (r.unrelated?.length)
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
+  for (const t of r.statements ?? [])
+    io.stdout(
+      `    ${t.table}: ${t.reason} (${t.on ?? 'bez daty'}, ${t.by ?? 'nie zapisano, kto'}). Przestaje obowiązywać, gdy zmienią się kolumny.\n`,
+    );
   for (const f of r.sideEffects ?? [])
     io.stdout(
       `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n`,
@@ -374,6 +419,7 @@ function printDelete(r: DeleteResult, io: Io): void {
           ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`
           : `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, choć wskazują wiersze tej osoby w tabeli ${p.through}. Tak postanowiono w konfiguracji (keepRows).\n`,
     );
+  printOwnCode(r, io);
   io.stdout(`${SEARCHED_PL}\n`);
   printLooked(r, io);
   printQuestions(r, io);
@@ -387,7 +433,7 @@ function printDelete(r: DeleteResult, io: Io): void {
       `UWAGA: ${rowsPl(r.alsoOthers.reduce((n, a) => n + a.rows, 0))} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} dotyczy też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
     );
   io.stdout(
-    `${r.dryRun ? DRY_RUN_NOTE : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
+    `${r.dryRun ? dryRunNote(r.ran) : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
   );
 }
 
@@ -575,6 +621,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
     io.stdout(
       `${p.table} (${p.columns.join(', ')}): ${rowsPl(p.rows)} poza kopią, bo ${p.theirs ? 'to wiersze innych osób, choć są w nich dane tej osoby. Tak postanowił człowiek.' : p.through === undefined ? 'człowiek ocenił, że to nie dane tej osoby.' : 'konfiguracja mówi (keepRows), że to nie dane tej osoby.'}\n`,
     );
+  printOwnCode(r, io);
   io.stdout(`${SEARCHED_PL}\n`);
   printLooked(r, io);
   if (!r.complete)
@@ -1052,7 +1099,7 @@ async function runDelete(
   const ledgerSecret = config.consent
     ? engine.requireEnv(io.env, config.consent.secretEnv, 'consent ledger secret')
     : '';
-  const database = engine.createPostgresConnector(ctx, io.env);
+  const database = engine.createPostgresConnector(ctx, io.env, tellOwnCode(io));
   // A database that does not answer is reported by the run itself.
   const subject = await database.canonicalKey(typed).catch(() => typed);
   await database.identify();
@@ -1269,7 +1316,7 @@ export async function runEngineCommand(
       `ostrzeżenie: nie ma mapy danych (${relative(io.cwd, ctx.connector.datamapPath)}); kolumny rozpoznaję tylko regułami. Najpierw uruchom \`stonekeep scan\`.\n`,
     );
   }
-  const logger: EngineLogger = () => undefined;
+  const logger = tellOwnCode(io);
   const out = (value: unknown): void => {
     io.stdout(`${JSON.stringify(value, null, 2)}\n`);
   };
