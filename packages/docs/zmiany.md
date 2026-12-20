@@ -225,10 +225,12 @@ wcześniejsze wpisy zostają. Kod 1 oznacza, że coś jest niedopuszczone, nieus
 z `stonekeep.change-policy.yaml` odpowiedź IOD nie znosi.
 
 - `--typ sprawa` pakuje raport z usunięcia (`--raport`), ocenę sprawy (`--ocena`) i folder raportu. Wymaga `--osoba`:
-  pliku z danymi osoby, po jednej wartości w wierszu. Plik zostaje na komputerze, a program odmawia, gdy któraś z tych
-  wartości, adres e-mail albo długi numer trafiłyby do panelu. Innych imion i nazwisk nie rozpozna.
+  pliku z danymi osoby, po jednej wartości w wierszu. Plik zostaje na komputerze. Program odmawia, gdy do panelu trafiłby
+  adres e-mail, długi numer albo któraś z tych wartości, także zapisana inaczej: z `%40`, w base64, bez polskich znaków
+  albo samo nazwisko. Numeru z jednej lub dwóch cyfr nie rozpozna na pewno, a innych imion i nazwisk wcale.
 - `--typ ankieta` pakuje manifest pakietu z odpowiedziami na ankietę.
-- `--key` podpisuje plik. Bez podpisu panel nie wie, kto go przygotował.
+- `--key` podpisuje plik. Klucz tworzy `stonekeep report keygen -o klucz`, a jego odcisk administrator zapisuje w projekcie.
+  Bez podpisu panel pokaże plik o sprawie, ale jej nie zamknie.
 - Suma z `--sha256` dowodzi, że odpowiedzi nie zmieniono. Nie dowodzi, kto je przygotował.
 
 ## Czego kontrola nie widzi

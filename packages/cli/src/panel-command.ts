@@ -21,14 +21,15 @@ import {
   StonekeepError,
   VERSION,
   errorMessage,
-  looksPersonal,
   parsePolicy,
+  printable,
   withFieldPolicies,
   type FieldPolicy,
 } from '@stonekeep/core';
 import { SIGNATURE_FILES } from '@stonekeep/core/signing';
 import { typed } from './hint.js';
 import type { Io } from './index.js';
+import { findPerson, tooShort } from './person-search.js';
 import { signReport } from './signing-commands.js';
 
 const HELP = `stonekeep panel: pliki dla panelu agencji i odpowiedzi z panelu
@@ -74,59 +75,16 @@ function refuse(message: string): never {
   throw new StonekeepError('SAFETY', message);
 }
 
-// ---------------------------------------------------------------------------
-// Data of the person
-
-/** Sums and plan codes are long numbers to `looksPersonal`. A PESEL has no letter in it. */
-const HASH = /^(?=.*[a-f])[0-9a-f]{16,64}$|^[0-9a-f]{64}$|^plan\d+-[\w-]+$/;
-/** The code that resumes a run (`--finish-earlier-erasure`): it has a time in milliseconds inside. */
-const FINISH_CODE =
-  /(?<![\w-])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.\d{1,6}\.\d{13}\.[\w,-]+\.[0-9a-f]{32}(?!\w)/g;
-
-/**
- * A short number says nothing alone: `1` stands in "pozycja 1" and "plik.js:1". It counts as a whole
- * text, after `=` and `#`, and after a word for a person or a number.
- */
-const knownValue = (value: string): RegExp =>
-  /^\d{1,8}$/.test(value)
-    ? new RegExp(
-        `^${value}$|(?:[=#]\\s*|(?<!\\p{L})(?:klien|osob|numer|nr|id)\\p{L}*\\.?\\s*(?::\\s*)?)${value}(?![\\p{L}\\d])`,
-        'iu',
-      )
-    : new RegExp(
-        `(?<![\\p{L}\\d])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`,
-        'iu',
-      );
-
-/** Where a value about a person stands, without the value. Undefined when none was found. */
-function findPerson(value: unknown, known: readonly string[]): string | undefined {
-  const patterns = known.map((v) => knownValue(v.normalize('NFKC')));
-  const bad = (text: string): boolean => {
-    const plain = text.normalize('NFKC');
-    return (
-      patterns.some((p) => p.test(plain)) ||
-      (!HASH.test(text) && looksPersonal(text.replace(FINISH_CODE, ' x ')))
-    );
-  };
-  const walk = (v: unknown, at: string): string | undefined => {
-    if (typeof v === 'string') return bad(v) ? at : undefined;
-    if (typeof v !== 'object' || v === null) return undefined;
-    const list = Array.isArray(v); // the place in a list is not a word somebody wrote
-    for (const [key, inner] of Object.entries(v)) {
-      const found = !list && bad(key) ? `${at}.(nazwa)` : walk(inner, list ? at : `${at}.${key}`);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  };
-  return walk(value, '');
-}
-
-function notPersonal(value: unknown, known: readonly string[], what: string): void {
-  const at = findPerson(value, known);
-  if (at !== undefined)
-    refuse(
-      `${what}: są tu dane osoby albo długi numer (${at.slice(1) || 'treść'}). Wpisz rolę lub numer sprawy zamiast tej wartości.`,
-    );
+/** `file` is the name in the list of fields that the program fills; `what` is for the person. */
+function notPersonal(file: string, value: unknown, known: readonly string[], what = file): void {
+  const found = findPerson(file, value, known);
+  if (found === undefined) return;
+  const field = found.at.slice(file.length + 1).replaceAll('[]', '') || 'treść';
+  refuse(
+    found.why === 'form'
+      ? `${what}: w polu ${field} jest coś innego, niż wpisuje tam program. Przygotuj raport jeszcze raz i nie zmieniaj go ręcznie.`
+      : `${what}: są tu dane osoby albo długi numer (${field}). Wpisz rolę lub numer sprawy zamiast tej wartości. Przyczyną może być też jedno słowo z pliku --osoba, np. samo imię.`,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -140,6 +98,18 @@ function read(io: Io, file: string, what: string): string {
   return readFileSync(path, 'utf8');
 }
 
+const keysIn = (v: unknown): number =>
+  typeof v !== 'object' || v === null
+    ? 0
+    : Object.values(v).reduce<number>(
+        (n, x) => n + keysIn(x),
+        isObject(v) ? Object.keys(v).length : 0,
+      );
+
+/**
+ * A JSON object. A key that stands twice is refused: the parser keeps the second value, so nobody would
+ * see what is in the first. In valid JSON a text before a colon is always a key.
+ */
 function object(text: string, what: string): Json {
   let v: unknown;
   try {
@@ -147,7 +117,10 @@ function object(text: string, what: string): Json {
   } catch {
     v = undefined;
   }
-  return isObject(v) ? v : refuse(`To nie jest czytelny plik JSON: ${what}`);
+  if (!isObject(v)) return refuse(`To nie jest czytelny plik JSON: ${what}`);
+  let keys = 0;
+  for (const m of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)) if (m[1] !== undefined) keys += 1;
+  return keys === keysIn(v) ? v : refuse(`W pliku JSON ten sam klucz stoi dwa razy: ${what}`);
 }
 
 function personFile(io: Io, file: string | undefined): string[] {
@@ -250,6 +223,12 @@ function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
   const technical = object(take(appendix, join(folder, 'zalacznik-techniczny.json')), appendix);
   listed(files, 'raport-sprawy/manifest.json', [client, appendix]);
   if (run['operation'] !== 'delete') refuse('--raport nie jest raportem z usunięcia.');
+  // Each part names its project, and the panel compares it with the address of the project.
+  for (const part of ['raport-sprawy/manifest.json', client, appendix])
+    if (object(files.get(part) ?? '', part)['project'] !== flags.project)
+      refuse(
+        'Raport sprawy dotyczy innego projektu. Użyj tej samej nazwy --project w report create.',
+      );
   if (technical['runId'] !== run['id'])
     refuse('Raport sprawy opisuje inne wykonanie niż --raport.');
   const request = isObject(run['request']) ? run['request'] : {};
@@ -301,8 +280,8 @@ function toPanel(flags: Flags, io: Io): number {
   // Only a case is about one person, and only the caller knows who that is.
   const known = personFile(io, typ === 'sprawa' ? need(flags, 'osoba') : flags.osoba);
   const { files, says } = collect(flags, io);
-  notPersonal(project, known, '--project');
-  for (const [path, content] of files) notPersonal(object(content, path), known, path);
+  notPersonal('--project', project, known);
+  for (const [path, content] of files) notPersonal(path, object(content, path), known);
   if (flags.key !== undefined) sign(files, project, flags, io);
   const bridge = {
     kind: KIND,
@@ -322,13 +301,17 @@ function toPanel(flags: Flags, io: Io): number {
     `Plik dla panelu: ${output}\n${says.map((s) => `${s}\n`).join('')}` +
       `SHA-256 pliku: ${sha256(content)}\n` +
       (flags.key === undefined
-        ? 'Plik nie ma podpisu. Panel nie wie wtedy, kto go przygotował, i może go odrzucić.\n'
+        ? 'Plik nie ma podpisu. Panel pokaże go albo odrzuci, ale sprawy nim nie zamknie: do tego potrzebny jest --key i odcisk klucza zapisany w projekcie.\n'
         : 'Plik jest podpisany. Odcisk klucza przekaż agencji innym kanałem niż plik.\n') +
       'Niczego nie wysłano: zaimportuj plik w panelu.\n',
   );
   io.stderr(
     'Uwaga: program szuka adresów e-mail, długich numerów i wartości z pliku --osoba. Innych imion i nazwisk nie rozpozna. Przeczytaj plik, zanim go przekażesz.\n',
   );
+  if (known.some(tooShort))
+    io.stderr(
+      'Uwaga: identyfikator z jednej lub dwóch cyfr stoi w wielu miejscach jako zwykła liczba. Program znajdzie go tylko po słowie (np. „klient 1”) albo po „=” i „#”. Sprawdź to sam.\n',
+    );
   return 0;
 }
 
@@ -364,7 +347,7 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
   )
     return refuse('To nie są odpowiedzi z panelu w znanej wersji.');
   if (bridge['project'] !== project) refuse('Odpowiedzi dotyczą innego projektu.');
-  notPersonal(bridge, personFile(io, flags.osoba), 'odpowiedzi z panelu');
+  notPersonal('odpowiedzi', bridge, personFile(io, flags.osoba), 'odpowiedzi z panelu');
   const details = read(io, join(need(flags, 'technical'), DETAILS), DETAILS);
   const reply = bridge['inReplyTo'];
   if (!isObject(reply) || reply['sha256'] !== sha256(details))
@@ -424,14 +407,17 @@ function fromPanel(file: string, flags: Flags, io: Io): number {
   const after = withFieldPolicies(before, fields);
   if (flags.apply && names.length > 0) writeFileSync(policyPath, after);
 
+  const made = bridge['createdAt'];
+  const day = typeof made === 'string' ? `, plik z ${printable(made).slice(0, 40)}` : '';
   io.stdout(
-    `Odpowiedzi IOD według pliku z panelu:\n${lines.map((l) => `${l}\n`).join('')}` +
+    `Odpowiedzi IOD według pliku z panelu${day}:\n${lines.map((l) => `${printable(l)}\n`).join('')}` +
       (names.length === 0
         ? 'Nie ma odpowiedzi do zapisania.\n'
         : flags.apply
           ? `Zapisano w ${policyName}: ${names.join(', ')}\n`
           : `Do zapisania w ${policyName}: ${names.join(', ')}. Niczego nie zapisano: dodaj --apply.\n`) +
-      'Suma dowodzi, że pliku nie zmieniono. Nie dowodzi, kto go przygotował: plik z panelu nie ma podpisu.\n',
+      'Suma dowodzi, że pliku nie zmieniono. Nie dowodzi, kto go przygotował: plik z panelu nie ma podpisu.\n' +
+      'Jeśli IOD zmienił potem zdanie, ten plik o tym nie wie. Porównaj datę z panelem.\n',
   );
   return stopped + unanswered.length > 0 ? 1 : 0;
 }

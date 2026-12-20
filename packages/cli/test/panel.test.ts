@@ -126,6 +126,49 @@ describe('panel plik', () => {
     expect((await run(...CASE)).err).toContain('raport.json: są tu dane osoby');
   });
 
+  it('refuses a key that stands twice: the first value would hide from everybody', async () => {
+    const twice = read('sprawa/ocena.json').replace(
+      '{',
+      '{"uwaga": "jan.obcy@example.test", "uwaga": "",',
+    );
+    put('sprawa/ocena.json', twice);
+    const r = await run(...CASE);
+    expect([r.code, r.err.includes('ten sam klucz stoi dwa razy')]).toEqual([2, true]);
+  });
+
+  it('refuses the case files of another client, whatever part says so', async () => {
+    const r = await run(...CASE.map((a) => (a === 'sklep-wisla' ? 'ksiegarnia-fala' : a)));
+    expect([r.code, existsSync(at('do-panelu.json'))]).toEqual([2, false]);
+    expect(r.err).toContain('innego projektu');
+    // Only the manifest names another project; it carries the sums and has none of its own.
+    change('sprawa/raport-sprawy/manifest.json', (m: { project: string }) => (m.project = 'obcy'));
+    expect((await run(...CASE)).err).toContain('innego projektu');
+  });
+
+  it('a signed file binds raport.json and ocena.json: one changed byte is noticed', async () => {
+    await run('report', 'keygen', '-o', 'klucz');
+    expect((await run(...CASE, '--key', 'klucz')).code).toBe(0);
+    for (const f of (JSON.parse(read('do-panelu.json')) as Bridge).files)
+      put(`z/${f.path}`, f.text);
+    const publicKey = parsePublicKey(read('klucz.pub'));
+    for (const path of ['raport.json', 'ocena.json']) {
+      const before = read(`z/${path}`);
+      put(`z/${path}`, before.replace('{', '{ '));
+      expect(verifySignedFolder(at('z'), { publicKey }).problems).toEqual([
+        { code: 'changed_file', path },
+      ]);
+      put(`z/${path}`, before);
+    }
+    expect(verifySignedFolder(at('z'), { publicKey }).ok).toBe(true);
+  });
+
+  it('says that an identifier of one or two digits cannot be recognised safely', async () => {
+    expect((await run(...CASE)).err).toContain('z jednej lub dwóch cyfr');
+    put('osoba.txt', '4471\n');
+    rmSync(at('do-panelu.json'));
+    expect((await run(...CASE)).err).not.toContain('z jednej lub dwóch cyfr');
+  });
+
   it('looks at the names of entries too', async () => {
     change('sprawa/ocena.json', (o: Record<string, unknown>) => (o['klient 1'] = {}));
     expect((await run(...CASE)).err).toContain('ocena.json: są tu dane osoby');
@@ -238,11 +281,17 @@ describe('panel odpowiedzi', () => {
     const done = await answer(undefined, '--apply');
     expect(done.code).toBe(1);
     expect(done.out).toContain('Nie dowodzi, kto go przygotował');
+    expect(done.out).toMatch(/plik z 20\d\d-\d\d-\d\dT/);
     for (const part of ['# Nasze decyzje.', 'purpose: konto # zostaje', 'Kurier Bałtyk'])
       expect(policy()).toContain(part);
     expect(policy()).toContain('orders.telefon_odbiorcy:');
     expect(policy()).not.toContain('users.pesel');
     expect((await answer(undefined, '--apply')).code).toBe(1); // the same answer again is no conflict
+  });
+
+  it('a text from the file cannot move the cursor of the terminal', async () => {
+    const r = await answer((a) => (first(a.answers).reason = 'tak\u001b[2Jdalej'));
+    expect(r.out).not.toContain('\u001b');
   });
 
   it('a missing answer stays open', async () => {
