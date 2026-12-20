@@ -60,38 +60,15 @@ export function sprawdz(warunek, co) {
 // ---------------------------------------------------------------------------
 // People
 
-/** The IOD of Sklep Wisła, played by the example. Writes the file that a panel would give out. */
-function odpowiedziIod({ klient, details, commit, folder }) {
-  const { entries } = json(details);
-  const answers = entries.map((e) => {
-    const base = {
-      entryId: e.id,
-      no: e.no,
-      fieldId: e.fieldId,
-      recipient: e.recipient ?? null,
-      role: 'IOD',
-      decidedOn: new Date().toISOString().slice(0, 10),
-    };
-    if (e.ai)
-      return {
-        ...base,
-        decision: 'niedopuszczone',
-        reason: 'Sklep nie zgodził się na wysyłanie danych klientów do usług AI.',
-      };
+/** What the IOD of Sklep Wisła decides, and why. Typed into a panel, or into the file of the example. */
+export function decyzjeIod(entries) {
+  const nie = (reason) => ({ decision: 'niedopuszczone', reason });
+  return entries.map((e) => {
+    if (e.ai) return nie('Sklep nie zgodził się na wysyłanie danych klientów do usług AI.');
     if (e.fieldId === 'users.pesel')
-      return {
-        ...base,
-        decision: 'niedopuszczone',
-        reason: 'Nikt nie umie powiedzieć, po co sklepowi numer PESEL.',
-      };
-    if (e.kind !== 'new-field')
-      return {
-        ...base,
-        decision: 'niedopuszczone',
-        reason: 'Dziennik aplikacji nie potrzebuje numeru telefonu.',
-      };
+      return nie('Nikt nie umie powiedzieć, po co sklepowi numer PESEL.');
+    if (e.kind !== 'new-field') return nie('Dziennik aplikacji nie potrzebuje numeru telefonu.');
     return {
-      ...base,
       decision: 'dopuszczone',
       reason: 'Kurier musi zadzwonić do osoby, która odbiera paczkę.',
       policy: {
@@ -103,20 +80,31 @@ function odpowiedziIod({ klient, details, commit, folder }) {
       },
     };
   });
-  const text = `${JSON.stringify(
-    {
-      kind: 'stonekeep-most',
-      version: 1,
-      direction: 'z-panelu',
-      type: 'odpowiedzi',
-      project: klient.id,
-      createdAt: new Date().toISOString(),
-      inReplyTo: { type: 'wydanie', sha256: sha256(readFileSync(details)), commit },
-      answers,
-    },
-    null,
-    2,
-  )}\n`;
+}
+
+/** The IOD played by the example: writes the file that a panel would give out. */
+function odpowiedziIod({ klient, details, commit, folder }) {
+  const entries = json(details).entries.filter((e) => e.decision !== 'show');
+  const now = new Date().toISOString();
+  const file = {
+    kind: 'stonekeep-most',
+    version: 1,
+    direction: 'z-panelu',
+    type: 'odpowiedzi',
+    project: klient.id,
+    createdAt: now,
+    inReplyTo: { type: 'wydanie', sha256: sha256(readFileSync(details)), commit },
+    answers: decyzjeIod(entries).map((d, i) => ({
+      entryId: entries[i].id,
+      no: entries[i].no,
+      fieldId: entries[i].fieldId,
+      recipient: entries[i].recipient ?? null,
+      ...d,
+      role: 'IOD',
+      decidedOn: now.slice(0, 10),
+    })),
+  };
+  const text = `${JSON.stringify(file, null, 2)}\n`;
   const plik = join(folder, 'odpowiedzi-iod.json');
   writeFileSync(plik, text);
   return { plik, sha256: sha256(text) };
@@ -127,9 +115,12 @@ export const LUDZIE = {
   /** A file for the panel is ready. Returns the answers of the IOD when there are any. */
   wydanie: async (dane) =>
     dane.klient.id === WISLA.id ? odpowiedziIod(dane) : undefined /* nobody has answered yet */,
+  /** The fingerprint of the key that signs the files of this client. */
+  klucz: async () => undefined,
   ankieta: async () => undefined,
   /** Called before each change of data with the code of the plan. Throw to refuse. */
   zgoda: async () => undefined,
+  /** A file about the case, after the first run and after the last one (`koniec`). */
   sprawa: async () => undefined,
 };
 
@@ -259,6 +250,11 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
   sprawdz((await potwierdzInformacje('1')) > 0, 'informacja ma powiązania z polami');
   await stonekeep(wisla.repo, 0, 'przejrzystosc', 'rozbieznosci');
   for (const k of [wisla, fala]) k.wyslij('Stan początkowy');
+  const klucz = join(wisla.raporty, 'klucz-przykladowy');
+  const odcisk = /(?:[0-9A-F]{4} ){15}[0-9A-F]{4}/.exec(
+    await stonekeep(wisla.repo, 0, 'report', 'keygen', '-o', klucz),
+  )[0];
+  await ludzie.klucz({ klient: wisla, odcisk });
 
   const baza = await PGlite.create();
   try {
@@ -346,7 +342,9 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
       );
       const plik = join(k.doPanelu, 'wydanie.json');
       const typ = ['panel', 'plik', '--typ', 'wydanie', '--project', k.id];
-      await stonekeep(k.repo, 0, ...typ, '--folder', folder, '--technical', detale, '-o', plik);
+      const podpis = k === wisla ? ['--key', klucz] : [];
+      const skad = ['--folder', folder, '--technical', detale];
+      await stonekeep(k.repo, 0, ...typ, ...skad, ...podpis, '-o', plik);
       const details = join(detale, DETALE);
       const odpowiedzi = await ludzie.wydanie({
         klient: k,
@@ -456,7 +454,8 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
     rmSync(ruszony, { recursive: true });
     const plikAnkiety = join(wisla.doPanelu, 'ankieta.json');
     const typAnkieta = ['panel', 'plik', '--typ', 'ankieta', '--project', WISLA.id];
-    await stonekeep(wisla.repo, 0, ...typAnkieta, '--folder', pakiet, '-o', plikAnkiety);
+    const podpisany = ['--key', klucz, '-o', plikAnkiety];
+    await stonekeep(wisla.repo, 0, ...typAnkieta, '--folder', pakiet, ...podpisany);
     await ludzie.ankieta({ klient: wisla, plik: plikAnkiety });
     krok(
       `Pakiet gotowy: 1 z ${questions} odpowiedzi ma dowód, reszta czeka na ludzi. Zmieniony plik jest wykryty`,
@@ -469,6 +468,35 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
     );
     const wniosek = join(wisla.raporty, 'wniosek');
     const zgody = [];
+    /** The case report and the file for the panel about one run. `kod`: 0 when it can be closed. */
+    const plikSprawy = async ({ nr, przebiegu, kod, wiecej = [], decyzje = [] }) => {
+      const dom = join(wisla.raporty, `sprawa-${nr}`);
+      mkdirSync(dom);
+      const ocena = join(dom, 'ocena.json');
+      writeFileSync(
+        ocena,
+        await stonekeep(wisla.repo, kod, 'request-status', przebiegu, ...decyzje, '--json'),
+      );
+      const raport = join(dom, 'raport');
+      await stonekeep(
+        wisla.repo,
+        0,
+        ...['report', 'create', '--client', WISLA.nazwa, '--project', WISLA.id],
+        ...['--case', 'WISLA-DEMO-1', '--deletion', przebiegu, '--demonstration', '-o', raport],
+        ...[...wiecej, ...decyzje],
+      );
+      const osoba = join(dom, 'osoba-do-sprawdzenia.txt');
+      writeFileSync(osoba, `${OSOBA.join('\n')}\n`);
+      const plik = join(wisla.doPanelu, `sprawa-${nr}.json`);
+      await stonekeep(
+        wisla.repo,
+        0,
+        ...['panel', 'plik', '--typ', 'sprawa', '--project', WISLA.id, '--raport', przebiegu],
+        ...['--ocena', ocena, '--folder', raport, '--osoba', osoba, '--key', klucz, '-o', plik],
+      );
+      rmSync(osoba);
+      return { plik, raport };
+    };
     const sprawa = await przeprowadz({
       out: wniosek,
       projekt: wisla.repo,
@@ -477,6 +505,11 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
       zgoda: async (kodPlanu, nr) => {
         await ludzie.zgoda({ klient: wisla, kodPlanu, nr });
         zgody.push(kodPlanu);
+      },
+      poPrzebiegu: async (przebiegu, nr) => {
+        if (nr !== 1) return;
+        const { plik } = await plikSprawy({ nr, przebiegu, kod: 4 });
+        await ludzie.sprawa({ klient: wisla, plik, koniec: false });
       },
     });
     sprawdz(
@@ -490,29 +523,13 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
     // --- 7. the report
     czesc('7. Raport');
     writeFileSync(join(wniosek, 'sprawa.json'), `${JSON.stringify(sprawa.sprawa, null, 2)}\n`);
-    const raport = join(wisla.raporty, 'sprawa');
-    const klucz = join(wisla.raporty, 'klucz-przykladowy');
-    const ostatni = join(wniosek, 'raport-3.json');
-    await stonekeep(wisla.repo, 0, 'report', 'keygen', '-o', klucz);
-    await stonekeep(
-      wisla.repo,
-      0,
-      ...['report', 'create', '--client', WISLA.nazwa, '--project', WISLA.id],
-      ...['--case', 'WISLA-DEMO-1', '--deletion', ostatni, '--demonstration', '-o', raport],
-      ...['--case-file', join(wniosek, 'sprawa.json')],
-      ...['--decisions', join(wniosek, 'decyzje.yaml')],
-    );
-    const osoba = join(wisla.raporty, 'osoba-do-sprawdzenia.txt');
-    writeFileSync(osoba, `${OSOBA.join('\n')}\n`);
-    const plikSprawy = join(wisla.doPanelu, 'sprawa.json');
-    await stonekeep(
-      wisla.repo,
-      0,
-      ...['panel', 'plik', '--typ', 'sprawa', '--project', WISLA.id, '--raport', ostatni],
-      ...['--ocena', join(wniosek, 'ocena.json'), '--folder', raport, '--osoba', osoba],
-      ...['--key', klucz, '-o', plikSprawy],
-    );
-    rmSync(osoba);
+    const { plik, raport } = await plikSprawy({
+      nr: 3,
+      przebiegu: join(wniosek, 'raport-3.json'),
+      kod: 0,
+      wiecej: ['--case-file', join(wniosek, 'sprawa.json')],
+      decyzje: ['--decisions', join(wniosek, 'decyzje.yaml')],
+    });
     await stonekeep(wisla.repo, 0, 'report', 'sign', raport, '--key', klucz);
     const sprawdzPodpis = ['report', 'verify', raport, '--public-key', `${klucz}.pub`];
     await stonekeep(wisla.repo, 0, ...sprawdzPodpis);
@@ -521,7 +538,7 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
     writeFileSync(strona, `${przedtem.toString('utf8')} `);
     await stonekeep(wisla.repo, 10, ...sprawdzPodpis);
     writeFileSync(strona, przedtem);
-    await ludzie.sprawa({ klient: wisla, plik: plikSprawy, kodPlanu: zgody.at(-1), klucz });
+    await ludzie.sprawa({ klient: wisla, plik, koniec: true });
     krok('Raport sprawy podpisany. Jedna dopisana spacja unieważnia podpis', 10);
 
     // --- 8. the boundary

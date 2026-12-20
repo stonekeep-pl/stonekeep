@@ -41,9 +41,10 @@ const skrot = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex'
 /**
  * `projekt`: the shop as it is now (migracje/, stonekeep-datamap.json, stonekeep.connector.yaml).
  * `dane`: SQL with values for columns that the seed does not know yet.
+ * `poPrzebiegu(raport, nr)`: the report of each run that changed data, before the next one starts.
  * `zgoda(plan, nr)`: whoever has to agree to a plan before it is applied; it throws to refuse.
  */
-async function scenariusz({ work, stops, say, projekt, dane, zgoda }) {
+async function scenariusz({ work, stops, say, projekt, dane, zgoda, poPrzebiegu }) {
   const kroki = [];
   const krok = (co, kod) => {
     kroki.push({ co, kod });
@@ -295,6 +296,8 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda }) {
     3,
   );
 
+  await poPrzebiegu(join(work, 'raport-1.json'), 1);
+
   // --- the same case again
   const kod = /--finish-earlier-erasure (\S+)/.exec(jeden.hints.join(' '))?.[1];
   sprawdz(kod !== undefined, 'raport podaje kod dokończenia');
@@ -317,6 +320,7 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda }) {
     await stonekeep(['delete', ...DALEJ, '--apply', '--plan', p.plan.code, '-o', file], {
       kod: kodWyjscia,
     });
+    await poPrzebiegu(join(work, file), nr);
     return raport(file);
   };
   uslugi.faults.length = 0;
@@ -448,13 +452,14 @@ export async function przeprowadz({
   projekt = PROJEKT,
   dane = '',
   zgoda = async () => undefined,
+  poPrzebiegu = async () => undefined,
 }) {
   if (existsSync(out) && readdirSync(out).length > 0)
     throw new Error(`Folder wyniku nie jest pusty, wybierz inny: ${out}`);
   const work = mkdtempSync(join(tmpdir(), 'wisla-dostawcy-'));
   const stops = [];
   try {
-    const wynik = await scenariusz({ work, stops, say, projekt, dane, zgoda });
+    const wynik = await scenariusz({ work, stops, say, projekt, dane, zgoda, poPrzebiegu });
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, 'wynik.json'), `${JSON.stringify(wynik, null, 2)}\n`);
     for (const f of [

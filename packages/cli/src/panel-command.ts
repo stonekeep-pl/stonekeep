@@ -79,6 +79,9 @@ function refuse(message: string): never {
 
 /** Sums and plan codes are long numbers to `looksPersonal`. A PESEL has no letter in it. */
 const HASH = /^(?=.*[a-f])[0-9a-f]{16,64}$|^[0-9a-f]{64}$|^plan\d+-[\w-]+$/;
+/** The code that resumes a run (`--finish-earlier-erasure`): it has a time in milliseconds inside. */
+const FINISH_CODE =
+  /(?<![\w-])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.\d{1,6}\.\d{13}\.[\w,-]+\.[0-9a-f]{32}(?!\w)/g;
 
 /**
  * A short number says nothing alone: `1` stands in "pozycja 1" and "plik.js:1". It counts as a whole
@@ -100,7 +103,10 @@ function findPerson(value: unknown, known: readonly string[]): string | undefine
   const patterns = known.map((v) => knownValue(v.normalize('NFKC')));
   const bad = (text: string): boolean => {
     const plain = text.normalize('NFKC');
-    return patterns.some((p) => p.test(plain)) || (!HASH.test(text) && looksPersonal(text));
+    return (
+      patterns.some((p) => p.test(plain)) ||
+      (!HASH.test(text) && looksPersonal(text.replace(FINISH_CODE, ' x ')))
+    );
   };
   const walk = (v: unknown, at: string): string | undefined => {
     if (typeof v === 'string') return bad(v) ? at : undefined;

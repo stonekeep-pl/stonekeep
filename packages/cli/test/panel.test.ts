@@ -114,6 +114,18 @@ describe('panel plik', () => {
     expect((await run(...CASE)).code).toBe(0);
   }, 10_000);
 
+  it('the code of a partly failed run passes, a phone number beside it does not', async () => {
+    const code =
+      '663f584d-3e7c-4131-b26e-abd862a53149.739.1797716875235.fakturownia,payu.f600401732a8b16702f268bcfa7eed28';
+    const hint = `Uruchom razem z --finish-earlier-erasure ${code}`;
+    change('sprawa/raport.json', (r: { hints: string[] }) => (r.hints = [hint]));
+    expect((await run(...CASE)).code).toBe(0);
+    rmSync(at('do-panelu.json'));
+    const phone = `${hint}, tel. 000 000 191`;
+    change('sprawa/raport.json', (r: { hints: string[] }) => (r.hints = [phone]));
+    expect((await run(...CASE)).err).toContain('raport.json: są tu dane osoby');
+  });
+
   it('looks at the names of entries too', async () => {
     change('sprawa/ocena.json', (o: Record<string, unknown>) => (o['klient 1'] = {}));
     expect((await run(...CASE)).err).toContain('ocena.json: są tu dane osoby');
