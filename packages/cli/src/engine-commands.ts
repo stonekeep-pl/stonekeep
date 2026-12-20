@@ -1237,9 +1237,11 @@ async function runDelete(
     expectedPlan = seen.plan;
   }
 
+  /** The dry run nobody had to answer anything about is the result. A second one would say the same. */
+  let seenNow: DeletionReport | undefined;
   if (!flags.apply && !flags.json) {
-    const seen = await once(true);
-    if (await settleDecisions(ctx, connectorPath, questionsOf(seen), talk, flags, io))
+    seenNow = await once(true, expectedPlan !== undefined ? { expectedPlan } : {});
+    if (await settleDecisions(ctx, connectorPath, questionsOf(seenNow), talk, flags, io))
       return runDelete(engine.loadEngineContext(connectorPath), connectorPath, flags, io, talk);
   }
 
@@ -1250,24 +1252,26 @@ async function runDelete(
     : undefined;
   let report: DeletionReport;
   try {
-    report = await once(!flags.apply, {
-      ...(expectedPlan !== undefined ? { expectedPlan } : {}),
-      ...(journal
-        ? {
-            onFinishCode: (code) => {
-              journal.note({ phase: 'commit', finishCode: code });
-              io.stderr(
-                `Jeśli ten przebieg zatrzyma się przed raportem, dokończ albo zapisz usunięcie później: --finish-earlier-erasure ${code}\n`,
-              );
-            },
-            logger: (e) => {
-              if (e.type === 'phase' && (e.phase === 'commit' || e.phase === 'providers'))
-                journal.note({ phase: e.phase });
-              else if (e.type === 'provider') journal.provider(e.connector, e.state);
-            },
-          }
-        : {}),
-    });
+    report =
+      seenNow ??
+      (await once(!flags.apply, {
+        ...(expectedPlan !== undefined ? { expectedPlan } : {}),
+        ...(journal
+          ? {
+              onFinishCode: (code) => {
+                journal.note({ phase: 'commit', finishCode: code });
+                io.stderr(
+                  `Jeśli ten przebieg zatrzyma się przed raportem, dokończ albo zapisz usunięcie później: --finish-earlier-erasure ${code}\n`,
+                );
+              },
+              logger: (e) => {
+                if (e.type === 'phase' && (e.phase === 'commit' || e.phase === 'providers'))
+                  journal.note({ phase: e.phase });
+                else if (e.type === 'provider') journal.provider(e.connector, e.state);
+              },
+            }
+          : {}),
+      }));
   } catch (error) {
     file?.discard();
     journal?.close();

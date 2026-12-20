@@ -50,6 +50,8 @@ export interface Looked {
   elsewhere: UncoveredTable[];
   guesses: Guesses;
   looked: LookedAt[];
+  /** What is left of `searchTimeoutMs`, in ms: a second look of the same run gets no more than that. */
+  left: number;
 }
 
 /** Thrown by a rehearsal at the point where it would have to look. */
@@ -63,6 +65,7 @@ const placesOf = (
   client: pg.Client,
   w: ToLook,
   guesses: Guesses,
+  end: number,
   only?: ReadonlySet<string>,
 ): Promise<Places> =>
   lookInPlaces(
@@ -76,9 +79,28 @@ const placesOf = (
     w.known,
     guesses,
     only,
+    end,
   );
 
-export async function lookEverywhere(client: pg.Client, given: ToLook): Promise<Looked> {
+/**
+ * Nobody can say "there is nothing of hers here" about a table that was not read for lack of time. So nothing
+ * else is asked about it, unless rows of hers were found there.
+ */
+function onlyTime(open: readonly UncoveredTable[]): UncoveredTable[] {
+  const late = new Set(
+    open.filter((u) => u.reason === 'not_searched' && u.why === 'time').map((u) => u.table),
+  );
+  return open.filter(
+    (u) => !late.has(u.table) || u.reason === 'not_searched' || u.rows !== undefined,
+  );
+}
+
+export async function lookEverywhere(
+  client: pg.Client,
+  given: ToLook,
+  /** One moment for all tables, of every schema: whatever is not read by then is named. */
+  end: number = Date.now() + given.config.connection.searchTimeoutMs,
+): Promise<Looked> {
   // The settings of an extension are no data of the shop; what is found in them is named all the same.
   const w: ToLook = {
     ...given,
@@ -96,8 +118,9 @@ export async function lookEverywhere(client: pg.Client, given: ToLook): Promise<
     w.own,
     w.subject,
     w.byTable,
+    end,
   );
-  const places = await placesOf(client, w, guesses);
+  const places = await placesOf(client, w, guesses, end);
   const far = await searchElsewhere(
     client,
     w.around,
@@ -107,18 +130,14 @@ export async function lookEverywhere(client: pg.Client, given: ToLook): Promise<
     w.elsewhere,
     new Set([...w.own.keys(), w.config.subject.table]),
     w.forCopy,
+    end,
+    guesses.late,
   );
-  // Nobody can say "there is nothing of hers here" about a table that was not read for lack of time. So
-  // nothing else is asked about it, unless rows of hers were found there.
-  const late = new Set(
-    places.open.filter((u) => u.reason === 'not_searched' && u.why === 'time').map((u) => u.table),
-  );
-  places.open = places.open.filter(
-    (u) => !late.has(u.table) || u.reason === 'not_searched' || u.rows !== undefined,
-  );
+  places.open = onlyTime(places.open);
   const searched = new Map<string, ReadonlySet<string>>([...guesses.searched, ...far.searched]);
-  const { looked, left } = await accountFor(client, w, searched, [...places.open, ...far.open]);
-  return { guesses, places, elsewhere: [...far.open, ...left], looked };
+  const left = Math.max(0, end - Date.now());
+  const all = await accountFor(client, w, searched, [...places.open, ...far.open]);
+  return { guesses, places, elsewhere: [...far.open, ...all.left], looked: all.looked, left };
 }
 
 const rowsOf = (rows: Rows): unknown[] =>
@@ -135,25 +154,28 @@ const point = (w: ToLook): string =>
     [...w.catalog.tables.values()].map((t) => [t.name, t.columns.map((c) => [c.name, c.udtName])]),
   ]);
 
-/** Takes an earlier search over, or looks now. Rows a person called hers are always read now. */
+/**
+ * Takes an earlier search over, or looks now. Rows a person called hers are always read now. Both looks of a
+ * run have one limit together; the plan that is made between them does not count.
+ */
 export async function takeOver(
   client: pg.Client,
   w: ToLook,
   before: { what: ToLook; result: Looked } | undefined,
 ): Promise<Looked> {
-  if (before === undefined || point(before.what) !== point(w)) return lookEverywhere(client, w);
+  if (before === undefined) return lookEverywhere(client, w);
+  const end = Date.now() + before.result.left;
+  if (point(before.what) !== point(w)) return lookEverywhere(client, w, end);
   const certain = new Set(w.answers.filter((a) => a.answer === 'hers').map((a) => a.table));
   if (certain.size === 0) return before.result;
-  const { guesses, places, elsewhere, looked } = before.result;
-  const now = await placesOf(client, w, guesses, certain);
+  const { guesses, places } = before.result;
+  const now = await placesOf(client, w, { ...guesses, checked: new Map() }, end, certain);
   const others = <T extends { table: string }>(list: readonly T[]): T[] =>
     list.filter((x) => !certain.has(x.table));
   return {
-    guesses,
-    elsewhere,
-    looked,
+    ...before.result,
     places: {
-      open: [...others(places.open), ...now.open],
+      open: [...others(places.open), ...onlyTime(now.open)],
       hers: now.hers,
       notFound: [...others(places.notFound), ...now.notFound],
       judged: [...others(places.judged), ...now.judged],
