@@ -175,8 +175,7 @@ export function renderReleaseReportHtml(r: ReleaseReport): string {
 <p class="meta"><span><b>Klient:</b> ${or(r.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(r.project, 'nie wskazano')}</span><span><b>Nowa wersja:</b> ${day(r.to)}</span><span><b>Porównano z:</b> ${day(r.from)}</span><span><b>Data raportu:</b> ${dayPl(r.createdOn)}</span>${sim}</p>
 </header>
 <div class="state ${st.look}" role="group" aria-label="Wynik">${shape(st.shape)}<span class="w">${st.word}</span><p>${st.lead}<span class="tl">Do załatwienia: ${waiting.length}. Ustalone: ${settled.length}. Nowe miejsca bez sprawdzenia: ${r.notChecked.new}.</span></p></div>
-${r.firstList ? `<p>${FIRST_LIST[r.firstList]}</p>` : ''}
-${r.gaps.length > 0 ? section('s-gaps', 'Czego brakuje w tym raporcie', list(r.gaps, '')) : ''}
+${r.firstList ? `<p>${FIRST_LIST[r.firstList]}</p>\n` : ''}${r.gaps.length > 0 ? section('s-gaps', 'Czego brakuje w tym raporcie', list(r.gaps, '')) : ''}
 ${section('s-next', 'Co dalej', `<ul>${r.next.map((n) => `<li><b>${esc(n.who)}</b> ${esc(n.what)}.</li>`).join('')}</ul>`)}
 ${better}
 ${section('s-open', `Czeka na decyzję (${waiting.length})`, waiting.length > 0 ? waiting.map(entry).join('\n') : `<p class="nil">${r.state === 'incomplete' ? 'Nie wiadomo, bo raport jest niepełny.' : 'W sprawdzonej części nic nie czeka na decyzję.'}</p>`)}
