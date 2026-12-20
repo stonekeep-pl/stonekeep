@@ -174,20 +174,25 @@ account". The name of the account is shown in a terminal only, never in a report
 ### Whose record is it?
 
 The same address is never proof by itself: a mailbox is shared, inherited or mistyped, and what is deleted at a
-service is gone for somebody else. Stripe, Auth0, Mailchimp, GetResponse and Fakturownia follow one rule. A record
-belongs to the person without a question only when
+service is gone for somebody else. Stripe, Auth0, Mailchimp, GetResponse and Fakturownia follow one rule:
 
-- its id is linked in your database (`customerId`, `userId`, `externalId`) or named in this case, or
-- it has the same name or the same phone as your database, nothing in it contradicts, no other record has the address,
-  and there never was one.
+> Without a link by number in your database (`customerId`, `userId`, `externalId`) or a number named in this case, only
+> the same full name proves whose a record is, and only when nothing contradicts. A phone alone never proves, it can
+> only contradict: the address and the phone are exactly what a household shares.
 
-Map the columns, otherwise every record is asked about: `identity: { email: { column: email }, name: { column:
-full_name }, phone: { column: phone } }`. They are only compared and never lead to a record.
+Another record with the same address contradicts too, also one that was there earlier. The same name means the same
+words in any order; capitals, Polish marks and the titles Pan, Pani, Mr, Mrs, Ms, dr and inż. do not count. One word
+more or less is another name ("Alice i Bob Liddell"), and an address in the field of the name is no name.
 
-The same name means the same words in any order; capitals, Polish marks and the titles Pan, Pani, Mr, Mrs, Ms, dr and
-inż. do not count. One word more or less is another name ("Alice i Bob Liddell"), and an address in the field of the name
-is no name. Whatever contradicts weighs more: the same name with another phone is asked about, and so is the same phone
-with another name. `name` needs a column with the first name and the surname: a first name alone proves nothing.
+Map the column with the first name and the surname, otherwise every record is asked about. A first name alone proves
+nothing. The phone is optional. Both are only compared and never lead to a record:
+
+```yaml
+identity:
+  email: { column: email }
+  name: { column: full_name }
+  phone: { column: phone }
+```
 
 Otherwise the run stops before any change. Look the record up and answer with its number:
 `--saas-identity-env getresponse.contactIds=VAR` for hers, `getresponse.notContactIds=VAR` for somebody else's, also

@@ -90,9 +90,10 @@ const WHY_PL = {
   phone_differs: 'jest w nim inny telefon niż w bazie sklepu',
   one_word:
     'w bazie sklepu jest tylko jedno słowo imienia, a samo imię niczego nie dowodzi: wskaż w identity.name kolumnę z imieniem i nazwiskiem',
-  nothing_to_compare: 'nie ma w nim imienia, nazwiska ani telefonu, które dałoby się porównać',
+  nothing_to_compare:
+    'nie ma w nim imienia i nazwiska do porównania, a adres i telefon może dzielić cała rodzina',
   person_unknown:
-    'program nie zna imienia ani telefonu tej osoby: dopisz kolumnę identity.name albo identity.phone w konfiguracji łącznika',
+    'program nie zna imienia i nazwiska tej osoby: dopisz kolumnę identity.name w konfiguracji łącznika',
   earlier: 'wcześniej pod tym adresem był jeszcze inny wpis',
   unreadable:
     'zapisanych wcześniej odpowiedzi nie da się odczytać, np. po zmianie hasła bazy, więc mógł już ktoś powiedzieć, że to inna osoba',
@@ -168,18 +169,17 @@ function phoneSays(c: Candidate, person: SubjectIdentity): Word {
 }
 
 /**
- * Does the record say the same as the shop? Whatever contradicts weighs more than what fits: the same
- * name with another phone may be a mother and her daughter, the same phone with another name a couple.
- * What is missing contradicts nothing, and proves nothing.
+ * Does the record say the same as the shop? Only the same full name proves it, and only when nothing
+ * contradicts: the same name with another phone may be a mother and her daughter. The address and the
+ * phone are just what a household shares, so the same phone proves nothing; it can only contradict.
  */
 function fits(c: Candidate, person: SubjectIdentity): true | keyof typeof WHY_PL {
-  const [name, phone] = [nameSays(c, person), phoneSays(c, person)];
+  const name = nameSays(c, person);
   if (name === 'differs') return 'name_differs';
-  if (phone === 'differs') return 'phone_differs';
-  if (name === 'same' || phone === 'same') return true;
+  if (phoneSays(c, person) === 'differs') return 'phone_differs';
+  if (name === 'same') return true;
   const shop = nameIn(person['name'], asRead(person['email']))?.words.length ?? 0;
-  if (shop >= 2 || phoneIn(person['phone']) !== '') return 'nothing_to_compare';
-  return shop === 1 ? 'one_word' : 'person_unknown';
+  return shop >= 2 ? 'nothing_to_compare' : shop === 1 ? 'one_word' : 'person_unknown';
 }
 
 /**

@@ -192,7 +192,7 @@ export const stripeCapabilities: PluginCapabilities = {
       field: 'email',
       trust: 'probable',
       notePl:
-        'Filtr po e-mailu rozróżnia wielkość liter i nie obejmuje płatności gości, więc wynik może być niepełny. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem albo telefon, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
+        'Filtr po e-mailu rozróżnia wielkość liter i nie obejmuje płatności gości, więc wynik może być niepełny. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
     },
   ],
   permissions: [

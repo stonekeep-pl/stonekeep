@@ -128,7 +128,7 @@ export const fakturowniaCapabilities: PluginCapabilities = {
       field: 'email',
       trust: 'probable',
       notePl:
-        'Dokumentacja nie mówi, czy wyszukiwanie jest dokładne, więc Stonekeep porównuje adresy sam. Kilka kart albo kilka adresów na jednej karcie zatrzymuje usuwanie. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem albo telefon, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
+        'Dokumentacja nie mówi, czy wyszukiwanie jest dokładne, więc Stonekeep porównuje adresy sam. Kilka kart albo kilka adresów na jednej karcie zatrzymuje usuwanie. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
     },
   ],
   permissions: ['kod autoryzacyjny API konta (węższych uprawnień nie sprawdzono)'],

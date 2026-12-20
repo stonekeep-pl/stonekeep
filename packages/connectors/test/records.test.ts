@@ -61,12 +61,6 @@ describe('whose is a record with her address', () => {
     ],
     ['a title on one side', record('a', 'Pani dr Alice Liddell'), HER],
     ['an invisible sign', record('a', 'Alice\u200b Liddell'), HER],
-    ['the same phone, no name', record('a', null, '600-100-200'), HER],
-    [
-      'the same phone, the address as the name',
-      record('a', ALICE, '600 100 200'),
-      { ...HER, ...at },
-    ],
     ['name and phone', record('a', 'Alice Liddell', '0048600100200'), HER],
   ])('hers without a question: %s', (_, c, person) => {
     expect(whose([c], person, nobody)).toMatchObject({ hers: ['a'], undecided: 0 });
@@ -96,6 +90,24 @@ describe('whose is a record with her address', () => {
     ],
     ['no name, another phone', record('a', null, '600100201'), HER, 'phone_differs'],
     ['no name', record('a', null), HER, 'nothing_to_compare'],
+    [
+      'no name, the phone of the household',
+      record('a', null, '600-100-200'),
+      HER,
+      'nothing_to_compare',
+    ],
+    [
+      'the address as the name, the same phone',
+      record('a', ALICE, '600 100 200'),
+      { ...HER, ...at },
+      'nothing_to_compare',
+    ],
+    [
+      'the shop knows only her phone, and it is the same',
+      record('a', 'Henry Liddell', '600100200'),
+      { phone: HER.phone },
+      'person_unknown',
+    ],
     ['an empty name', record('a', '  '), HER, 'nothing_to_compare'],
     ['the address as the name', record('a', ALICE), { ...HER, ...at }, 'nothing_to_compare'],
     [
@@ -156,7 +168,7 @@ describe('pairs of two different people', () => {
   it('are never taken for one without a question', () => {
     let twins = 0;
     let hers = 0;
-    for (let seed = 1; seed <= 60_000; seed++) {
+    for (let seed = 1; seed <= 150_000; seed++) {
       const r = random(seed);
       const pick = <T>(list: readonly T[]): T => list[r(list.length)] as T;
       const she = { first: pick(FIRST), last: pick(LAST), phone: pick(PHONES) };
@@ -199,17 +211,8 @@ describe('pairs of two different people', () => {
       const note = JSON.stringify({ seed, person, name, phone: other.phone });
       // Nothing that is known on both sides may contradict …
       expect([note, phoneKnown && !samePhone]).toEqual([note, false]);
-      // … and either the names are equal, or the record has no name and the phone is the same.
-      const unnamed =
-        name === null ||
-        name === '' ||
-        name === email ||
-        (name === email.split('@')[0] && /[.]/.test(name));
-      if (!equal)
-        expect([
-          note,
-          samePhone && (unnamed || person.name === undefined || !person.name.includes(' ')),
-        ]).toEqual([note, true]);
+      // … and nothing but an equal name proves.
+      expect([note, equal]).toEqual([note, true]);
       if (equal && apart && name !== both) twins++;
     }
     expect(hers).toBeGreaterThan(1_000);

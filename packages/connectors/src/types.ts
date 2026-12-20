@@ -149,7 +149,7 @@ const ident = z.string().regex(/^[A-Za-z_][A-Za-z0-9_$]*$/, 'must be a column na
 /** `{ column: users.<column> }`: where an identity value lives on the subject row. */
 export const identityColumnSchema = z.object({ column: ident }).strict();
 
-/** Her name and phone in the shop, see `compareColumns`. */
+/** Her name and phone in the shop, see `compareColumns`. Only the name can prove; the phone can contradict. */
 export const personColumns = {
   name: identityColumnSchema.optional(),
   phone: identityColumnSchema.optional(),
