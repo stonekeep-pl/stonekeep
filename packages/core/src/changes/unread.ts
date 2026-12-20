@@ -28,6 +28,8 @@ export const UNREAD_REASONS = [
   'submodule',
   /** Out of time or too deeply nested. */
   'not-finished',
+  /** Code that was read before, or that code imports, under a name or in a place that is not read. */
+  'renamed',
 ] as const;
 export type UnreadReason = (typeof UNREAD_REASONS)[number];
 
@@ -36,7 +38,7 @@ export interface UnreadFile {
   reason: UnreadReason;
   /** Name of the language, the form or the directory. Ours, never text of the file. */
   name?: string | undefined;
-  /** By its language and the settings the analysis should have read it: a gap and not a remark. */
+  /** It should have been read, or this very change put it out of the check: a gap and not a remark. */
   meant?: true | undefined;
 }
 
@@ -178,11 +180,27 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
       return 'osobne repozytorium (submodule)';
     case 'not-finished':
       return 'analizy nie udało się dokończyć';
+    case 'renamed':
+      return 'to kod, a jego nowa nazwa albo miejsce są poza kontrolą';
   }
 }
 
+/** The reason where it is the change that put the file out of the check. */
+const BY_THIS_CHANGE: Partial<Record<UnreadReason, string>> = {
+  generated: 'plik oznaczono w tej zmianie jako wygenerowany',
+  excluded: 'wyłączono go z kontroli w tej zmianie (exclude)',
+  directory: 'dodano go w tej zmianie do katalogu, którego Stonekeep nie czyta',
+  submodule: 'osobne repozytorium (submodule) dodano w tej zmianie',
+};
 /** What to do about a file that should have been read. */
 const TO_DO: Partial<Record<UnreadReason, string>> = {
+  generated:
+    'Usuń ten znacznik, a katalog z wygenerowanym kodem wpisz do exclude osobną zmianą, którą ktoś zatwierdzi.',
+  excluded: 'Zapisz exclude osobną zmianą, którą ktoś zatwierdzi.',
+  directory: 'Przenieś kod do katalogu, który Stonekeep czyta.',
+  submodule: 'Sprawdź to repozytorium osobno.',
+  binary: 'Usuń z niego znaki, które nie są tekstem.',
+  renamed: 'Przywróć nazwę i miejsce, w których Stonekeep czyta kod.',
   size: 'Podziel go na mniejsze.',
   syntax: 'Popraw go i uruchom sprawdzenie jeszcze raz.',
   link: 'Prowadzi do kodu spoza projektu, którego nikt tu nie sprawdził: dodaj ten kod do projektu albo sprawdź go osobno.',
@@ -205,7 +223,7 @@ export function unreadGaps(files: readonly UnreadFile[]): string[] {
       group.length === 1
         ? `zmienionego pliku: ${names}`
         : `zmienionych plików (${group.length}): ${names}`;
-    return `Nie odczytano ${which}. Powód: ${first ? unreadReason(first) : ''}. ${(first && TO_DO[first.reason]) ?? ''} Plik przejrzany ręcznie można dopuścić wyjątkiem unread-file w zasadach klienta.`;
+    return `Nie odczytano ${which}. Powód: ${first ? (BY_THIS_CHANGE[first.reason] ?? unreadReason(first)) : ''}. ${(first && TO_DO[first.reason]) ?? ''} Plik przejrzany ręcznie można dopuścić wyjątkiem unread-file w zasadach klienta.`;
   });
 }
 
