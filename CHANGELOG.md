@@ -4,6 +4,17 @@
 
 ### Breaking or visible changes
 
+- **The consent banner stores and sends nothing that recognises a visitor before a choice.** 0.9.0 made a random id with
+  the first request. Now a visitor without an account gets one with the first consent; a refusal stays in the browser, without
+  an id and without a request; after everything is withdrawn the id is removed. An existing backend has to answer a `GET` without
+  an id with `{ "purposes": {} }`. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
+  visitor from being taken for the key of a customer.
+- **The choice can be changed.** After it the banner leaves a button that opens the settings; `<ConsentSettingsButton>` or
+  `openSettings()` puts it where the site wants. Without any of them the text no longer promises a change.
+- **The banner is a region and no longer calls itself a dialog.** Tests and styles that look for `role="dialog"` have to
+  look for `region` or `data-stonekeep-banner`. It takes the focus only when the visitor opens it, and gives it back.
+- **All texts of the banner can be changed**, Polish ones are ready (`language="pl"`), and the language is marked.
+- **Only `true` and `false` from a consent server are decisions.** `"yes"` used to hide the question.
 - **A record at a service is no longer taken for hers because of the address alone.** Stripe, Auth0, Mailchimp,
   GetResponse and Fakturownia deleted the only record with her e-mail; it could be somebody else's, for example after a
   restored backup. Now only the same full name proves whose it is (`identity.name` in the connector config), and only when nothing
