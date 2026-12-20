@@ -16,7 +16,7 @@ import {
   statSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import {
   CHANGE_POLICY_FILENAME,
   CONFIG_FILENAME,
@@ -47,6 +47,7 @@ import {
   policyRef,
   readDataMap,
   readFileAt,
+  reopened,
   resolveMergeBase,
   reviewMessage,
   reviewRevisions,
@@ -252,6 +253,17 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       line: f.location.line,
       isNew: !(base.readFile(f.location.file) ?? '').includes(f.field),
     })),
+    // settled for another type: after `scan` the new map holds the new one, and only the base still knows
+    ...reopened(
+      base.map,
+      checked.settled.filter((s) => !checked.toCheck.some((f) => f.id === s.id)),
+    ).map((f): Unchecked => ({
+      kind: 'field',
+      text: `Pole „${f.id}”: ${say.why[f.why]}`,
+      file: f.location.file,
+      line: f.location.line,
+      isNew: true,
+    })),
     ...checked.notAssessed.map(({ table, location }): Unchecked => ({
       kind: 'table',
       text: `Tabela „${table}”: nic w niej nie wskazuje na ludzi, ale nikt jej jeszcze nie ocenił`,
@@ -279,12 +291,30 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   const code = await codeTransfers(config, base, head.map, scope, changed);
   const unread = unreadFiles(
     config,
+    base,
     changed,
     code,
     new Map(checked.notChecked.filter((n) => n.kind === 'form').map((n) => [n.file, say.what(n)])),
     checked.incomplete,
     options.allowIncomplete === true,
   );
+  // The place is the choice of the project, so these are no gap. Still nobody has read them, and a file
+  // that was moved there, changed and renamed in one step can only be seen here.
+  const aside = changed.filter(
+    (f) =>
+      !f.deleted &&
+      f.modeBefore === undefined &&
+      f.movedFrom === undefined &&
+      /^(?:typescript|code)$/.test(kindOfFile(f.path, () => undefined).kind) &&
+      leftOut(f.path, code.settings)?.reason === 'excluded',
+  );
+  if (aside.length > 0)
+    notes.push(
+      `Nowe pliki z kodem w miejscach pominiętych w ustawieniach (${aside.length}): ${aside
+        .map((f) => f.path)
+        .sort()
+        .join(', ')}. Nikt ich tu nie sprawdził.`,
+    );
   gaps.push(...code.gaps);
   const listed = new Set(unread.map((u) => u.file));
   unchecked.push(...code.unchecked.filter((u) => u.file === undefined || !listed.has(u.file)));
@@ -755,64 +785,132 @@ function leadsToReadFile(
   );
 }
 
+/** What code imports as data or style, not as more code. */
+const ASSET =
+  /\.(?:css|scss|sass|less|styl|pcss|json5?|jsonc|ya?ml|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|pdf|html?|d\.[cm]?ts)$/i;
+const IMPORTS = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](\.{1,2}\/[^'"\n]+)['"]/g;
+const GENERATED = /@generated\b/;
+const folderOf = (path: string): string => path.slice(0, path.lastIndexOf('/') + 1);
+const nameOf = (path: string): string => path.slice(folderOf(path).length);
+const stemOf = (path: string): string => path.replace(/(?:\.d)?\.[^./]+$/, '');
+
 /**
  * Files of this change that nothing has read, each with the reason. A green result is about the
  * others only, so this list has to be complete: whatever is not known to be harmless is on it.
  *
- * One that the analysis is meant to read, by its language and the settings, is a gap whatever the
- * reason (`meant`). Only what it was never meant to read stays a remark: another language, a binary
- * or a generated file, and what the settings leave out.
+ * Whatever keeps a file from being read can be written by the same change. So the question is not how
+ * harmless the reason sounds but who put the file out of the check. What was outside before, or was
+ * never meant to be read, is a remark; what this change puts outside is a gap (`meant`).
  */
 function unreadFiles(
   config: ResolvedConfig,
+  base: ReviewWithVersions['base'],
   changed: readonly ChangedFile[],
   code: CodeResult,
   forms: ReadonlyMap<string, string>,
   incomplete: readonly string[],
   allowIncomplete: boolean,
 ): UnreadFile[] {
-  const meant = (path: string, reason: UnreadFile['reason']): boolean => {
-    const isCode = isTypeScript(path) && code.settings.length > 0;
-    if (reason === 'size' || reason === 'syntax' || reason === 'not-finished') return isCode;
-    // an unread schema file is a gap of `check` already, unless somebody accepted that
-    return (
-      reason === 'link' &&
-      (isCode || (isSchemaSource(path) && !allowIncomplete)) &&
-      leftOut(path, isCode ? code.settings : [config]) === undefined &&
-      !leadsToReadFile(config.root, path, isCode ? code.settings : [config])
-    );
+  const checksCode = code.settings.length > 0;
+  const wasRead = (path: string): boolean =>
+    checksCode && isTypeScript(path) && leftOut(path, code.settings) === undefined;
+  const gone = changed.filter((f) => f.deleted && wasRead(f.path)).map((f) => f.path);
+  const imported = new Set(
+    changed
+      .filter((f) => !f.deleted && wasRead(f.path))
+      .flatMap((f) =>
+        [...(sourceText(join(config.root, f.path)) ?? '').matchAll(IMPORTS)].map(([, to = '']) =>
+          posix.join(posix.dirname(f.path), to),
+        ),
+      ),
+  );
+  /** Code that was read, or is imported as code, and now stands where nobody reads it. */
+  const takenOut = (f: ChangedFile): boolean => {
+    if (wasRead(f.path)) return false;
+    if (f.movedFrom !== undefined) return wasRead(f.movedFrom);
+    if (isTypeScript(f.path)) return gone.some((g) => nameOf(g) === nameOf(f.path));
+    if (ASSET.test(f.path)) return false;
+    // another language under its own name is said to be one: that is for the rules of the client
+    const named = kindOfFile(f.path, () => undefined).kind === 'code';
+    return (imported.has(f.path) && !named) || gone.some((g) => stemOf(g) === stemOf(f.path));
   };
-  const why = (path: string, mode: string): Pick<UnreadFile, 'reason' | 'name'> | undefined => {
+  const meant = (f: ChangedFile, reason: UnreadFile['reason']): boolean => {
+    const isCode = isTypeScript(f.path) && checksCode;
+    const before = f.movedFrom ?? f.path;
+    switch (reason) {
+      case 'size':
+      case 'syntax':
+      case 'not-finished':
+      case 'binary':
+        return isCode;
+      case 'generated':
+        return isCode && !GENERATED.test((base.readFile(before) ?? '').slice(0, 4096));
+      case 'directory':
+        return isCode && f.modeBefore === undefined;
+      case 'excluded':
+        return (
+          isCode && !base.scanRules.exclude.some((pattern) => globToRegExp(pattern).test(f.path))
+        );
+      case 'submodule':
+        return f.modeBefore !== f.mode;
+      case 'link':
+        // an unread schema file is a gap of `check` already, unless somebody accepted that
+        return (
+          (isCode || (isSchemaSource(f.path) && !allowIncomplete)) &&
+          leftOut(f.path, isCode ? code.settings : [config]) === undefined &&
+          !leadsToReadFile(config.root, f.path, isCode ? code.settings : [config])
+        );
+      default:
+        return reason === 'renamed';
+    }
+  };
+  /** TypeScript that the analysis should have read and did not. */
+  const skipped = (path: string): Pick<UnreadFile, 'reason'> | undefined => {
+    if (code.broken.has(path)) return { reason: 'syntax' };
+    if (!within(code.skipped, path)) return undefined;
+    const { reason } = notRead(join(config.root, path));
+    // a word in the text must not turn a file that was cut off into a generated one
+    return {
+      reason: reason === 'generated' && within(code.unfinished, path) ? 'not-finished' : reason,
+    };
+  };
+  const why = (
+    path: string,
+    mode: string,
+    commits?: ChangedFile['commits'],
+  ): Pick<UnreadFile, 'reason' | 'name'> | undefined => {
     const full = join(config.root, path);
-    if (mode === '160000') return { reason: 'submodule' };
+    if (mode === '160000') {
+      // git gives zeros for a commit that is checked out and not recorded yet
+      const short = (id: string): string => (/^0+$/.test(id) ? 'niezapisany' : id.slice(0, 7));
+      const name = commits && `z ${short(commits.before)} na ${short(commits.now)}`;
+      return { reason: 'submodule', ...(name !== undefined && { name }) };
+    }
+    const kind = kindOfFile(path, () => beginning(full));
+    const isLink = mode === '120000';
+    // before the form of a schema in it: one more line must not change the reason
+    const unread = kind.kind === 'typescript' && !isLink ? skipped(path) : undefined;
+    if (unread) return unread;
     const form = forms.get(path);
     if (form !== undefined) return { reason: 'form', name: form };
-    const kind = kindOfFile(path, () => beginning(full));
     if (kind.kind === 'quiet') return undefined;
-    if (mode === '120000') return { reason: 'link' };
+    if (isLink) return { reason: 'link' };
     if (kind.kind === 'code') return { reason: 'language', name: kind.name };
     if (kind.kind === 'unknown') return { reason: 'unknown-type', name: kind.name };
     const out = leftOut(path, kind.kind === 'schema' ? [config] : code.settings);
     if (out) return out;
     if (kind.kind === 'schema')
       return incomplete.some((line) => line.includes(path)) ? notRead(full) : undefined;
-    if (code.settings.length === 0) return { reason: 'settings' };
-    if (code.broken.has(path)) return { reason: 'syntax' };
-    if (!within(code.skipped, path)) return undefined;
-    const { reason } = notRead(full);
-    // a word in the text must not turn a file that was cut off into a generated one
-    return {
-      reason: reason === 'generated' && within(code.unfinished, path) ? 'not-finished' : reason,
-    };
+    return checksCode ? undefined : { reason: 'settings' };
   };
   return changed
     .filter((f) => !f.deleted)
     .flatMap((f) => {
-      const now = why(f.path, f.mode);
+      const now = takenOut(f) ? { reason: 'renamed' as const } : why(f.path, f.mode, f.commits);
       if (now === undefined) return [];
       // only moved, and it was not read before either: this change brings nothing
       if (f.movedFrom !== undefined && why(f.movedFrom, f.mode) !== undefined) return [];
-      return [{ file: f.path, ...now, ...(meant(f.path, now.reason) && { meant: true as const }) }];
+      return [{ file: f.path, ...now, ...(meant(f, now.reason) && { meant: true as const }) }];
     })
     .sort((a, b) => (a.file < b.file ? -1 : 1));
 }
@@ -826,5 +924,5 @@ function notRead(path: string): Pick<UnreadFile, 'reason'> {
   }
   const text = sourceText(path);
   if (text === undefined) return { reason: 'binary' };
-  return { reason: /@generated\b/.test(text.slice(0, 4096)) ? 'generated' : 'not-finished' };
+  return { reason: GENERATED.test(text.slice(0, 4096)) ? 'generated' : 'not-finished' };
 }

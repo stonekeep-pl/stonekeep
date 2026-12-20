@@ -5,6 +5,11 @@ import {
   compileRuleSet,
   judgeFields,
   judgeTable,
+  createDataMap,
+  parseDataMap,
+  reopened,
+  serializeDataMap,
+  settledTypes,
   loadDefaultRules,
   parsePrisma,
   parseSql,
@@ -35,6 +40,16 @@ const scan = (
     found: found.map((f) => f.field),
     asked: toCheck.map((f) => f.field),
     tables: notAssessed.map(({ table, columns }) => ({ table, columns })),
+  };
+};
+
+/** A whole schema: what is asked about, what waits, and what was passed over. */
+const all = (sql: string) => {
+  const r = judgeFields(parseSql([{ path: 'a.sql', content: sql }]), config);
+  return {
+    asked: r.toCheck.map((f) => f.id),
+    tables: r.notAssessed.map((t) => t.table),
+    passed: r.passedOver.map((p) => `${p.as} ${p.table}: ${p.columns.join(', ')}`),
   };
 };
 
@@ -92,7 +107,8 @@ describe('a table about people', () => {
     const sql =
       'CREATE TABLE klienci (nr int PRIMARY KEY, grupa int, opieka int REFERENCES app.zespoly(id), CONSTRAINT x FOREIGN KEY (grupa) REFERENCES grupy (id), etap int);';
     const fields = parseSql([{ path: 'a.sql', content: sql }]);
-    expect(judgeFields(fields, config).toCheck.map((f) => f.field)).toEqual(['etap']);
+    // the number of a customer is the number of a person, also as a key
+    expect(judgeFields(fields, config).toCheck.map((f) => f.field)).toEqual(['etap', 'nr']);
     // as pg_dump writes them
     const dump =
       'CREATE TABLE app.wpisy_qx (nr integer NOT NULL, os integer, etap integer);\n' +
@@ -129,10 +145,99 @@ describe('a table in which nothing speaks of people', () => {
     expect(scan('towary', 'id:int', 'nazwa', 'ean', 'cena:numeric', 'stan_mag:int').tables).toEqual(
       [],
     );
-    expect(scan('slowniki', 'id:int', 'kod', 'nazwa').tables).toEqual([]);
+    const { tables, passed } = all(
+      'CREATE TABLE slowniki (id int, kod text, nazwa text); CREATE TABLE wpisy_qx (slownik_id int, miara_qz int);',
+    );
+    expect(tables).toEqual(['wpisy_qx']);
+    expect(passed).toContain('things slowniki: kod, nazwa');
     expect(scan('zlecenie_etap', 'zlecenie_id:int', 'etap_id:int').tables).toEqual([]);
     // the name of the table is no structure
     expect(scan('towary', 'id:int', 'nazwa', 'ean', 'odbior_qx').tables).toHaveLength(1);
+  });
+});
+
+describe('nothing is left out without a word', () => {
+  it('a table with a name and a code is no list of codes for want of anything else', () => {
+    const { tables, passed } = all(`
+      CREATE TABLE invitations (id int, name text, code text, status text);
+      CREATE TABLE zaproszenia (id int, nazwa text, kod text, status text);
+      CREATE TABLE vouchers (id int, code text, name text);
+      CREATE TABLE polecenia (id int, kod text, nazwa text, typ text);
+      CREATE TABLE zwroty (id int, nazwa text, ilosc int, cena numeric, status text);`);
+    expect(tables).toEqual(['invitations', 'zaproszenia', 'vouchers', 'polecenia', 'zwroty']);
+    expect(passed.filter((p) => p.startsWith('things'))).toEqual([]);
+  });
+
+  it('the lines of an order say what somebody bought, in both languages', () => {
+    const { tables } = all(`
+      CREATE TABLE pozycje_zamowien (zamowienie_id int, produkt_id int, nazwa text, ilosc int, cena_netto numeric, stawka_vat int);
+      CREATE TABLE pozycje_koszyka (id int, nazwa text, ilosc int, cena numeric);
+      CREATE TABLE cart_items (id int, cart_id int, name text, quantity int, unit_price numeric);
+      CREATE TABLE order_items (order_id int, sku text, name text, quantity int, unit_price numeric, tax_rate numeric);
+      CREATE TABLE linie_qx (id int, osoba_qx_id int, nazwa text, cena numeric);
+      CREATE TABLE osoba_qx (id int, email text);`);
+    expect(tables.sort()).toEqual([
+      'cart_items',
+      'order_items',
+      'pozycje_koszyka',
+      'pozycje_zamowien',
+    ]);
+  });
+
+  it('goods and codes are named, by a key with or without a declaration', () => {
+    const { tables, passed } = all(`
+      CREATE TABLE kategorie (id int, nazwa text);
+      CREATE TABLE produkty (id int, nazwa text, cena numeric, kategoria_id int);
+      CREATE TABLE kraje_qx (kod text PRIMARY KEY, nazwa text);
+      CREATE TABLE products (id int, name text, unit_price numeric, tax_rate numeric, pochodzenie text REFERENCES kraje_qx(kod));
+      CREATE TABLE produkt_kraj (produkt_id int, kraj_id int);`);
+    expect(tables).toEqual([]);
+    expect(passed).toEqual(
+      expect.arrayContaining([
+        'things kategorie: nazwa',
+        'things produkty: nazwa, cena',
+        'things kraje_qx: kod, nazwa',
+        'things products: name, unit_price, tax_rate',
+        'order produkty: id, kategoria_id',
+        'keys produkt_kraj: produkt_id, kraj_id',
+      ]),
+    );
+  });
+
+  it('a hash, a text called row and an account number keep no order', () => {
+    const { asked, passed } = all(`
+      CREATE TABLE konta_qx (id int, email text, hash text, row text, lp int, etag text);
+      CREATE TABLE wpisy_qx (nr int PRIMARY KEY, klient_id int, etap int);`);
+    expect(asked).toEqual(['konta_qx.hash', 'konta_qx.row', 'wpisy_qx.etap']);
+    expect(passed).toEqual(['order konta_qx: id, lp, etag', 'order wpisy_qx: nr, klient_id']);
+  });
+});
+
+describe('a settled column that can hold more than before', () => {
+  const overrides = { 'wpisy_qx.kwota': { ignore: true }, 'wpisy_qx.opis': { ignore: true } };
+  const judged = (columns: string) =>
+    judgeFields(
+      parseSql([{ path: 'a.sql', content: `CREATE TABLE wpisy_qx (id int, ${columns});` }]),
+      { ...config, overrides },
+    );
+  const { found, settled } = judged('kwota numeric, opis varchar(20)');
+  const map = createDataMap(found, {}, settledTypes(settled));
+  it('comes back as a question', () => {
+    const kept = parseDataMap(JSON.parse(serializeDataMap(map)), 'mapa');
+    expect(kept.settled).toEqual({ 'wpisy_qx.kwota': 'closed', 'wpisy_qx.opis': 'text' });
+    for (const [columns, back] of [
+      ['kwota numeric(10,2), opis text', []],
+      ['kwota text, opis text', ['wpisy_qx.kwota']],
+      ['kwota int, opis jsonb', ['wpisy_qx.opis']],
+      ['kwota bytea, opis int', ['wpisy_qx.kwota']],
+    ] as const)
+      expect(reopened(kept, judged(columns).settled).map((f) => f.id)).toEqual(back);
+  });
+  it('asks nothing where the map is older, and leaves such a map as it was', () => {
+    const old = createDataMap([]);
+    expect(old).toEqual({ version: 1, fields: [] });
+    expect(serializeDataMap(old)).not.toContain('settled');
+    expect(reopened(old, judged('kwota text').settled)).toEqual([]);
   });
 });
 

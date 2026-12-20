@@ -48,6 +48,8 @@ export const EN: ScanTexts = {
     free_text: 'free text, people may write personal data here',
     unclear: 'the name can mean personal data, the table does not settle it',
     unrecognised: 'not recognised, in a table about people',
+    retyped:
+      'settled for a narrower type, and now it can hold more; still right? a new map is enough (stonekeep scan)',
   },
   questions: (n) => `${n} fields to look at:`,
   oneDecision: 'one decision for the table, keep the columns without personal data:',
@@ -55,6 +57,11 @@ export const EN: ScanTexts = {
     `Tables not assessed: ${n}. Nothing in them speaks of people, and nobody has confirmed that yet:`,
   notAssessedHow:
     'No personal data there? Paste the line into "overrides" in stonekeep.config.json. A new column in such a table comes back as a question.',
+  passedThings: (tables) =>
+    `Passed over as lists of things: ${tables}. Nothing to do. If one of them holds data about people, put its columns into "overrides" in stonekeep.config.json.`,
+  passedKeys: (tables) => `Tables with nothing but keys and the time of writing: ${tables}.`,
+  passedOrder: (columns) =>
+    `Columns taken as keeping the rows in order (keys, time of writing, counters): ${columns}.`,
   moreTables: (n) => `  ... and ${n} more tables (full list: --json)`,
   maybe: (category) => ` (perhaps ${category})`,
   notChecked: (n) =>

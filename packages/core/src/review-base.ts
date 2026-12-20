@@ -933,6 +933,10 @@ export interface ChangedFile {
   deleted: boolean;
   /** As git has it: `100644`, `120000` a link, `160000` another repository. */
   mode: string;
+  /** The same in the commit; missing for a file that the commit does not have at this path. */
+  modeBefore?: string | undefined;
+  /** For another repository: the commit it pointed to, and the one it points to now. */
+  commits?: { before: string; now: string } | undefined;
 }
 
 /**
@@ -977,12 +981,17 @@ export function changedFiles(
   };
   const parts = raw.toString('utf8').split('\0');
   for (let i = 0; i + 1 < parts.length; i++) {
-    const m = /^:\d{6} (\d{6}) [0-9a-f]+ [0-9a-f]+ ([A-Z])/.exec(parts[i] ?? '');
+    const m = /^:(\d{6}) (\d{6}) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])/.exec(parts[i] ?? '');
     if (!m) throw unreadable(commit, 'unknown answer of git diff');
-    const [, mode = '', status = ''] = m;
+    const [, modeBefore = '', mode = '', before = '', now = '', status = ''] = m;
     const first = parts[++i] ?? '';
     if (status !== 'R' && status !== 'C') {
-      note(first, { deleted: status === 'D', mode });
+      note(first, {
+        deleted: status === 'D',
+        mode,
+        ...(status !== 'A' && { modeBefore }),
+        ...(mode === '160000' && modeBefore === mode && { commits: { before, now } }),
+      });
       continue;
     }
     const to = parts[++i] ?? '';

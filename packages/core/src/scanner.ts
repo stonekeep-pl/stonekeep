@@ -23,7 +23,8 @@ import {
   type AmbiguousId,
   type FieldIdentity,
 } from './identity.js';
-import { keepsOrder, listsThings } from './roles.js';
+import { openness } from './normalize.js';
+import { keepsOrder, listsThings, shapeOf } from './roles.js';
 import { ROPA_FILENAME } from './ropa.js';
 import { compareStrings } from './text.js';
 import { parsePrisma } from './parsers/prisma.js';
@@ -38,6 +39,8 @@ import type {
   NotChecked,
   Reason,
   SchemaField,
+  PassedOver,
+  SettledColumn,
   TableToAssess,
 } from './types.js';
 
@@ -79,6 +82,10 @@ export interface ScanResult {
   toCheck: FieldToCheck[];
   /** Tables in which nothing speaks of people, until somebody has said so. They do not block `check`. */
   notAssessed: TableToAssess[];
+  /** Passed over by structure, so that nothing is left out without a word. */
+  passedOver: PassedOver[];
+  /** Columns that a person settled as not personal, with the type they have now. */
+  settled: SettledColumn[];
   /** What the parsers saw and could not read, without a known loss. Does not block `check`. */
   notChecked: NotChecked[];
   /** Every schema field the parsers found (PII or not). */
@@ -450,31 +457,57 @@ function everyColumn(
     told: (id: string) => boolean;
     decided: (id: string) => boolean;
     ask: (f: SchemaField, id: string) => void;
+    /** A row of this table is a person. */
+    ofPerson: (f: SchemaField) => boolean;
   },
-): TableToAssess[] {
+): { notAssessed: TableToAssess[]; passedOver: PassedOver[] } {
   const tables = new Map<string, { f: SchemaField; id: string }[]>();
   for (const c of columns) {
     const table = tables.get(tableKey(c.f));
     if (table) table.push(c);
     else tables.set(tableKey(c.f), [c]);
   }
-  const out: TableToAssess[] = [];
-  for (const table of tables.values()) {
+  const notAssessed: TableToAssess[] = [];
+  const passedOver: PassedOver[] = [];
+  const all = [...tables.values()].flatMap((table) => {
     const [first] = table;
-    if (!first) continue;
-    const open = table.filter(
-      ({ f, id }) => !state.told(id) && !state.decided(id) && !keepsOrder(f),
+    if (!first) return [];
+    const about = state.about(first.f) || table.some(({ id }) => state.told(id));
+    const shape = shapeOf(
+      first.f.entity,
+      table.map(({ f }) => f),
+      about,
     );
-    if (state.about(first.f) || table.some(({ id }) => state.told(id)))
-      for (const { f, id } of open) state.ask(f, id);
-    else if (open.length > 0 && !listsThings(open.map(({ f }) => f)))
-      out.push({
-        table: tableId({ ...placeOf(first.f), id: first.id }),
-        columns: [...new Set(open.map(({ f }) => f.field))],
-        location: first.f.location,
+    return [{ table, first, shape, about }];
+  });
+  const shapes = all.map((t) => t.shape);
+  for (const { table, first, shape, about } of all) {
+    const name = tableId({ ...placeOf(first.f), id: first.id });
+    const ofPerson = state.ofPerson(first.f);
+    const waiting = table.filter(({ id }) => !state.told(id) && !state.decided(id));
+    const open = waiting.filter(({ f }) => !keepsOrder(f, ofPerson));
+    const order = waiting.filter((c) => !open.includes(c));
+    const names = (of: typeof table): string[] => [...new Set(of.map(({ f }) => f.field))];
+    if (order.length > 0)
+      passedOver.push({
+        table: name,
+        as: order.length === table.length ? 'keys' : 'order',
+        columns: names(order),
       });
+    const columns = names(open);
+    if (about) for (const { f, id } of open) state.ask(f, id);
+    else if (open.length === 0) continue;
+    else if (
+      listsThings(
+        shape,
+        open.map(({ f }) => f),
+        shapes,
+      )
+    )
+      passedOver.push({ table: name, as: 'things', columns });
+    else notAssessed.push({ table: name, columns, location: first.f.location });
   }
-  return out;
+  return { notAssessed, passedOver };
 }
 
 /** The findings, and apart from them the fields a person has to look at. */
@@ -494,12 +527,16 @@ export function judgeFields(
   ambiguous: AmbiguousId[];
   identities: FieldIdentity[];
   notAssessed: TableToAssess[];
+  passedOver: PassedOver[];
+  settled: SettledColumn[];
 } {
   const byId = new Map<string, DataMapField>();
   const toCheck = new Map<string, FieldToCheck>();
   const reasons: Record<string, Reason> = {};
   const people = tablesAboutPeople(fields, config);
   const near = nearby(fields, config);
+  const isPerson = (f: SchemaField): boolean =>
+    entityKind(f.entity, config.ruleSet, false) === 'person';
   const ids = identify(all);
   const identities = all.map((f, i): FieldIdentity => ({
     ...placeOf(f),
@@ -549,7 +586,7 @@ export function judgeFields(
         ? { why: 'unclear', category: classification.category }
         : needsALook(input, auto, config.ruleSet);
       // what the schema declares is stronger than what a name resembles
-      if (question && (onlyLikely || !keepsOrder(f)))
+      if (question && (onlyLikely || !keepsOrder(f, isPerson(f))))
         toCheck.set(id, {
           id,
           entity: f.entity,
@@ -573,14 +610,15 @@ export function judgeFields(
     });
     if (classification.reason) reasons[id] = classification.reason;
   }
-  const notAssessed = onlyLikely
-    ? []
+  const { notAssessed, passedOver } = onlyLikely
+    ? { notAssessed: [], passedOver: [] }
     : everyColumn(
         ordered.map((f) => ({ f, id: idOf.get(f) ?? fieldId(f.entity, f.field) })),
         {
           about: (f) =>
             people.has(tableKey(f)) ||
             /^(?:person|about)$/.test(entityKind(f.entity, config.ruleSet, false)),
+          ofPerson: isPerson,
           told: (id) => byId.has(id) || toCheck.has(id),
           decided: (id) => overrideOf.has(id),
           ask: (f, id) => {
@@ -598,6 +636,14 @@ export function judgeFields(
           },
         },
       );
+  // settled by a decision, or by a marker in the schema
+  const judged = new Set(fields);
+  const settled = all.flatMap((f): SettledColumn[] => {
+    const id = idOf.get(f) ?? '';
+    const holds = openness(typeOf(f));
+    if (holds === undefined || (judged.has(f) && overrideOf.get(id)?.ignore !== true)) return [];
+    return [{ id, ...placeOf(f), holds, source: f.source, location: f.location }];
+  });
   const sorted = <T extends { id: string }>(found: Iterable<T>): T[] =>
     [...found].sort((a, b) => compareStrings(a.id, b.id));
   return {
@@ -607,6 +653,8 @@ export function judgeFields(
     ambiguous,
     identities,
     notAssessed,
+    passedOver,
+    settled,
   };
 }
 
@@ -614,17 +662,15 @@ export function judgeFields(
 export function scan(config: ResolvedConfig): ScanResult {
   const collected = collectSchemaFields(config);
   // before equal ids are merged: a marker on one definition says nothing about the other
-  const { found, toCheck, reasons, ambiguous, identities, notAssessed } = judgeFields(
-    applyInlineIgnores(collected.fields, config),
-    config,
-    undefined,
-    collected.fields,
-  );
+  const { found, toCheck, reasons, ambiguous, identities, notAssessed, passedOver, settled } =
+    judgeFields(applyInlineIgnores(collected.fields, config), config, undefined, collected.fields);
   return {
     fields: found,
     reasons,
     toCheck,
     notAssessed,
+    passedOver,
+    settled,
     notChecked: collected.notChecked,
     schemaFieldCount: collected.fields.length,
     filesScanned: collected.filesScanned,
