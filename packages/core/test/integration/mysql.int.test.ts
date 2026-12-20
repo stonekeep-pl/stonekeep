@@ -282,6 +282,21 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(all).not.toMatch(/bartek|Radom/i);
     });
 
+    it('many rows of one person get placeholders that differ, also under a unique index', async () => {
+      const p = await shop(
+        `CREATE TABLE klienci (id int PRIMARY KEY, email varchar(190) NOT NULL);
+         CREATE TABLE adresy (id int PRIMARY KEY, klient_id int NOT NULL, email varchar(190) NOT NULL UNIQUE, FOREIGN KEY (klient_id) REFERENCES klienci (id));
+         INSERT INTO klienci VALUES (1, 'a@x.test'), (2, 'b@x.test');
+         INSERT INTO adresy VALUES (1, 1, 'a1@x.test'), (2, 1, 'a2@x.test'), (3, 1, 'a3@x.test'), (4, 2, 'b1@x.test');`,
+      );
+      await engine(p.url).delete('1', 'anonymize', { dryRun: false });
+      const left = await run<{ email: string }>(p.admin, 'SELECT email FROM adresy ORDER BY id');
+      const mine = left.slice(0, 3).map((r) => r.email);
+      for (const email of mine) expect(email).toMatch(/^anon_[0-9a-f]{32}@anonymized\.invalid$/);
+      expect(new Set(mine).size).toBe(3);
+      expect(left[3]?.email).toBe('b1@x.test');
+    });
+
     it('keeps an invoice by the rule, cuts its link, and compares it before and after', async () => {
       const p = await shop(`${SHOP}
         CREATE TABLE faktury (id int PRIMARY KEY, klient_id int, zamowienie_id int, numer varchar(20), kwota_brutto decimal(10,2), nabywca varchar(60),
@@ -723,6 +738,28 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         await expect(go(p)).rejects.toEqual(stopped('scope_refused', 'server_untested'));
       } finally {
         list.splice(0, list.length, ...before);
+      }
+      expect(await ids(p, 'klienci')).toEqual([1, 2]);
+    });
+
+    it('a cluster is refused as one, also on a tested version', async () => {
+      const p = await shop(SHOP);
+      const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
+        ?.value as MysqlSession['query'];
+      const spy = vi.spyOn(MysqlSession.prototype, 'query').mockImplementation(function (
+        this: MysqlSession,
+        ...args
+      ) {
+        const text = typeof args[0] === 'string' ? args[0] : args[0].text;
+        return text.includes('wsrep_on')
+          ? Promise.resolve({ rows: [{ Value: 'ON' }], rowCount: 1 })
+          : plain.apply(this, args);
+      });
+      try {
+        expect(whys(await look(p))).toEqual(['klienci cluster']);
+        await expect(go(p)).rejects.toEqual(stopped('scope_refused', 'cluster'));
+      } finally {
+        spy.mockRestore();
       }
       expect(await ids(p, 'klienci')).toEqual([1, 2]);
     });

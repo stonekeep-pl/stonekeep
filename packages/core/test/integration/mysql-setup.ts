@@ -52,10 +52,6 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
     /^sanitizes real database errors|^10\. the copy is planned/,
     'works inside of the driver of PostgreSQL: see "10" in mysql-cloud.int.test.ts',
   ],
-  [
-    /^name the column that does not let its value go/,
-    'MariaDB has no name for a CHECK of one column: "a CHECK and a unique index"',
-  ],
   [/\(without a database password\)/, 'PGPASSWORD is a thing of PostgreSQL'],
   [/another database is noticed/, 'the name of the database is a part of the config here'],
 ];

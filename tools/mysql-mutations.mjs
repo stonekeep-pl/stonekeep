@@ -1,4 +1,7 @@
-/** [file in engine/, what stands there, what stands there instead, tests that have to fail (-t)] */
+/**
+ * [file in engine/, what stands there, what stands there instead, tests that have to fail (-t), and
+ * the one server this is about, when it is not both]
+ */
 export const MUTATIONS = [
   ['mysql.ts', "return r.rows[0]?.same === '1';", 'return r.rows.length === 1;', 'which person'],
   ['dialect.ts', '  if (fk.exact !== true) return loose;', '  return loose;', 'which rows'],
@@ -35,7 +38,7 @@ export const MUTATIONS = [
   ['mysql.ts', "no(table, 'no_transactions');", '{ /* off */ }', 'a table without transactions'],
   ['mysql.ts', "no(table, 'trigger_writes');", '{ /* off */ }', 'a trigger that writes'],
   ['mysql.ts', "no(table, 'no_row_key');", '{ /* off */ }', 'rows of a table without any key'],
-  ['mysql.ts', "no(table, 'versioned');", '{ /* off */ }', 'keeps its deleted rows'],
+  ['mysql.ts', "no(table, 'versioned');", '{ /* off */ }', 'keeps its deleted rows', 'mariadb'],
   ['mysql.ts', "no(person, 'platform');", '{ /* off */ }', 'the database of'],
   ['mysql.ts', "no(person, 'server_untested');", '{ /* off */ }', 'not exactly one of the tested'],
   ['mysql.ts', "no(person, 'no_proof');", '{ /* off */ }', 'refused before the first change'],
@@ -93,12 +96,14 @@ export const MUTATIONS = [
     'if (warnings.some((w) => w.Code === REGEX_LIMIT))',
     'if (false as boolean)',
     'a pattern that reached a limit',
+    'mariadb',
   ],
   [
     'mysql-sql.ts',
     'CHAR_LENGTH(${v}) <= 2000 THEN',
     'CHAR_LENGTH(${v}) <= 2000000000 THEN',
     'finds every one of them behind',
+    'mysql',
   ],
   ['mysql.ts', ' && !this.mayEnd.has(errno ?? 0)', '', 'a search that ran out of time'],
   [
@@ -111,7 +116,7 @@ export const MUTATIONS = [
     'mysql-sql.ts',
     '(LOWER(CONVERT(${text} USING utf8mb4)) COLLATE utf8mb4_bin)',
     '(LOWER(CONVERT(${text} USING utf8mb4)) COLLATE utf8mb4_general_ci)',
-    'exactly these texts',
+    'a letter that only folds onto hers',
   ],
   ['mysql.ts', 'if (n !== undefined) return n;', '', 'a monitor that reads the transactions'],
   [

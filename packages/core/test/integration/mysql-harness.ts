@@ -245,6 +245,7 @@ const TYPES: readonly [RegExp, string][] = [
   [/\bbytea\b/gi, 'blob'],
 ];
 
+let named = 0;
 /**
  * The simple DDL of the other suites for these servers. A key written behind a column is moved to
  * the end of the table, because MySQL 8.4 reads `REFERENCES` there and ignores it without a word.
@@ -278,11 +279,21 @@ export function translate(text: string): string {
               /mail|_id\b/i.test(column)
             )
               column = column.replace(/\btext\b/i, 'varchar(190)');
+            // MariaDB knows no name for a CHECK behind a column.
+            const check =
+              /\s+(CONSTRAINT\s+\w+\s+CHECK\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))/i.exec(
+                column,
+              );
+            if (check) {
+              keys.push(check[1] ?? '');
+              column = column.replace(check[0], '');
+            }
             const found = LINK.exec(column);
             if (found) {
               const own = /^("[^"]+"|\S+)/.exec(column)?.[0] ?? '';
               keys.push(
-                `FOREIGN KEY (${own}) REFERENCES ${found[1] ?? ''} ${found[2] ?? '(id)'}${found[3] ?? ''}`,
+                // A name of its own: MySQL would give two that differ only by case, and refuse them.
+                `CONSTRAINT k${(named += 1)} FOREIGN KEY (${own}) REFERENCES ${found[1] ?? ''} ${found[2] ?? '(id)'}${found[3] ?? ''}`,
               );
               column = column.replace(LINK, '');
             }

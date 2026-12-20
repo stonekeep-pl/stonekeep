@@ -281,6 +281,8 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
   server_version: 'serwer PostgreSQL jest starszy niż wersja 13, dla której to napisano',
   server_untested:
     'na tej wersji serwera usuwania nie sprawdzono. Zmiany działają tylko na dokładnie sprawdzonych wersjach: MySQL 8.4.7 i MariaDB 11.4.14 w systemie Windows. Podgląd i kopia danych działają',
+  cluster:
+    'to klaster Galera. Zmiany zatwierdza kilka serwerów naraz, a tego nie sprawdzono. Podgląd i kopia danych działają',
   no_proof:
     'to konto bazy nie pozwala sprawdzić, co naprawdę zmieniono, albo nie widzi całej bazy. Potrzebuje praw SELECT, UPDATE, DELETE i TRIGGER do tej bazy oraz PROCESS (GRANT PROCESS ON *.*)',
   no_transactions:

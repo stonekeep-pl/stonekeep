@@ -173,6 +173,23 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     60_000,
   );
 
+  it('a letter that only folds onto hers is another letter', async () => {
+    const p = await harness.place();
+    await run(
+      p.admin,
+      "CREATE TABLE t (id int PRIMARY KEY, v longtext); INSERT INTO t VALUES (1, 'ba\u017fia@x.pl'), (2, 'BASIA@x.pl');",
+    );
+    const hers = { pattern: patternOf('mail', 'basia@x.pl') ?? '', bare: ['basia@xpl'] };
+    const params: unknown[] = [];
+    const r = await session(p.url).inside((client) =>
+      client.query(
+        `SELECT id FROM t WHERE ${mysql.matches(mysql.text('"v"'), hers, params)}`,
+        params,
+      ),
+    );
+    expect(r.rows).toEqual([{ id: '2' }]);
+  });
+
   it('a search that ran out of time is "not known", and the transaction goes on', async () => {
     const p = await harness.place();
     await run(

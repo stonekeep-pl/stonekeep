@@ -513,7 +513,8 @@ export class MysqlConnector extends PostgresConnector {
     const known = TESTED_SERVERS.some(
       (t) => server?.v === t.version && server.os === t.system && server.about === t.build,
     );
-    if (!known || (cluster.rowCount ?? 0) > 0) no(person, 'server_untested');
+    if ((cluster.rowCount ?? 0) > 0) no(person, 'cluster');
+    if (!known) no(person, 'server_untested');
     if (shopOf(catalog)) no(person, 'platform');
     if (!(await this.seesEverything(client, schema, around))) no(person, 'no_proof');
 

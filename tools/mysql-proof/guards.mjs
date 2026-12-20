@@ -25,10 +25,16 @@ const asked = process.argv.slice(2).map(Number);
 const numbers = asked.length > 0 ? asked : MUTATIONS.map((_, i) => i);
 const out = mkdtempSync(join(tmpdir(), 'stonekeep-guards-'));
 let missed = 0;
+let elsewhere = 0;
 try {
   for (const i of numbers) {
-    const [file, , , filter] = MUTATIONS[i] ?? [];
+    const [file, , , filter, only] = MUTATIONS[i] ?? [];
     if (file === undefined) throw new Error(`no guard ${i}`);
+    if (only !== undefined && !process.env[`STONEKEEP_TEST_${only.toUpperCase()}_URL`]) {
+      elsewhere += 1;
+      say(`not here ${i} ${file} "${filter}": only ${only} needs it`);
+      continue;
+    }
     const report = join(out, `${i}.json`);
     const run = spawnSync(
       process.execPath,
@@ -67,5 +73,6 @@ try {
 } finally {
   rmSync(out, { recursive: true, force: true });
 }
-say(missed === 0 ? `All ${numbers.length} were caught.` : `${missed} of ${numbers.length} not.`);
+const tried = numbers.length - elsewhere;
+say(missed === 0 ? `All ${tried} were caught.` : `${missed} of ${tried} not.`);
 process.exit(missed === 0 ? 0 : 1);

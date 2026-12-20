@@ -293,6 +293,8 @@ export type UnsupportedReason =
   | 'server_version'
   /** MySQL and MariaDB: not exactly a version and system this was tested on. */
   | 'server_untested'
+  /** MariaDB and MySQL in a Galera cluster, whatever the version. */
+  | 'cluster'
   /** MySQL and MariaDB: this login cannot prove what a run changes, or may not see everything. */
   | 'no_proof'
   /** MySQL and MariaDB: a table without transactions (MyISAM) would change. */

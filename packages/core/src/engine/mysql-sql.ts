@@ -1,4 +1,5 @@
 /** The SQL of MySQL and MariaDB. Both were tried; where they differ, the form both accept is used. */
+import { randomBytes } from 'node:crypto';
 import { StonekeepError } from '../errors.js';
 import type { ColumnInfo } from './catalog.js';
 import { valueKind } from './coltypes.js';
@@ -62,7 +63,11 @@ const digest = (columns: readonly string[]): string =>
   // Each column on its own first: one long text of all of them can be too long for the server.
   `SHA2(CONCAT_WS(',', ${columns.map((c) => `IFNULL(SHA2(${c}, 256), '-')`).join(', ')}), 256)`;
 
-const HEX = 'LOWER(HEX(RANDOM_BYTES(16)))';
+/**
+ * 32 digits by chance, other ones for every row. `RANDOM_BYTES` is missing in MariaDB before 10.10, so
+ * the part nobody can guess comes from here, and UUID() with RAND() makes each row different.
+ */
+const HEX = `LEFT(SHA2(CONCAT('${randomBytes(16).toString('hex')}', UUID(), RAND()), 256), 32)`;
 /** `TIMESTAMP` starts in 1970. */
 const dateOf = (column: ColumnInfo): string =>
   column.udtName === 'timestamptz' ? '1971-01-01' : '1900-01-01';

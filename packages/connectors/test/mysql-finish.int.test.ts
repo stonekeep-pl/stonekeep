@@ -13,7 +13,12 @@ import {
 import { CommitUnknownError } from '@stonekeep/core';
 import { CONNECTOR_YAML } from '../../core/test/integration/harness.js';
 import { mysqlHarness, run, SERVERS } from '../../core/test/integration/mysql-harness.js';
-import { runDeletion, type DeletionOptions, type SaasConnector } from '../src/index.js';
+import {
+  runDeletion,
+  type DeletionOptions,
+  type SaasConnector,
+  type SaasOutcome,
+} from '../src/index.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
 const provider = (down: { now: boolean }, erased: string[]): SaasConnector => ({
@@ -21,10 +26,11 @@ const provider = (down: { now: boolean }, erased: string[]): SaasConnector => ({
   type: 'stripe',
   identityColumns: { customerId: 'stripe_id' },
   verifyCredentials: () => Promise.resolve(),
-  erase: (identity) => {
+  erase: (identity): Promise<SaasOutcome> => {
     if (down.now) return Promise.reject(new Error('the provider is down'));
     erased.push(identity.customerId ?? '');
     return Promise.resolve({
+      status: 'succeeded',
       steps: [{ action: 'delete', resource: 'customer', count: 1 }],
       retained: [],
     });
