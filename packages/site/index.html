@@ -545,7 +545,7 @@
                   >
                 </li>
                 <li data-wiersz>
-                  <a href="#raport" data-wybierz-pole="orders.delivery_address"
+                  <a href="#raport" data-wybierz-pole="orders.delivery_address" tabindex="-1"
                     ><span class="pole">orders.delivery_address</span
                     ><span class="co">adres dostawy</span><span class="stan">w mapie</span
                     ><span class="sr">: pokaż w przykładzie poniżej</span></a
@@ -722,7 +722,7 @@
 
       <!-- ============ 2. CO ROBI STONEKEEP ============ -->
       <section class="d d-funkcje" id="funkcje" aria-labelledby="funkcje-h">
-        <div class="kadr" role="group" aria-labelledby="funkcje-h">
+        <div class="kadr">
           <picture class="szew szew-tynk" aria-hidden="true">
           <source media="(max-width: 47.99em)" srcset="kadry/dol/szew-tynk-wysoki.webp" width="780" height="260" />
           <img src="kadry/dol/szew-tynk-szeroki.webp" width="1920" height="330" loading="lazy" decoding="async" alt="" />
@@ -1338,7 +1338,7 @@
               Skaner, kontrola w CI, dokumenty i polecenia na bazie są otwarte (<span class="cale">Apache-2.0</span>). Skan działa na Twoim komputerze i czyta definicje tabel, nie wartości.
             </p>
           </header>
-          <div class="polecenia" id="polecenia" role="group" aria-labelledby="start-h">
+          <div class="polecenia" id="polecenia" role="group" aria-label="Wybór polecenia">
               <ol class="kroki" data-wybor="polecenie">
                 <li data-krok-polecenie="init">
                   <h3><label data-opcja="polecenie:init"><input type="radio" name="polecenie" value="init" checked data-js-tylko hidden /><span class="nr">1</span> <span class="tytul-kroku">Zmapuj dane w projekcie</span></label></h3>
