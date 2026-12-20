@@ -210,6 +210,27 @@ Program nie rozpoznaje imion i nazwisk wpisanych w odpowiedziach. Przeczytaj rap
 
 Przykład do uruchomienia: [Sklep Wisła, dwa wydania](../../examples/sklep-wisla/README.md#dwa-wydania).
 
+## Plik dla panelu agencji i odpowiedzi IOD
+
+Agencja, która prowadzi sprawy w panelu, przenosi wyniki plikiem. Stonekeep niczego nie wysyła, a panel nie zapisuje
+niczego w repozytorium.
+
+```bash
+stonekeep panel plik --typ wydanie --project sklep-wisla --folder raport --technical raport-dla-programistow -o do-panelu.json
+stonekeep panel odpowiedzi odpowiedzi.json --project sklep-wisla --technical raport-dla-programistow --sha256 <suma z panelu>
+```
+
+Drugie polecenie pokazuje decyzje IOD. Z `--apply` dopisuje dopuszczone pola do `stonekeep.policy.yaml`; komentarze i
+wcześniejsze wpisy zostają. Kod 1 oznacza, że coś jest niedopuszczone, nieustalone albo bez odpowiedzi. Zakazu klienta
+z `stonekeep.change-policy.yaml` odpowiedź IOD nie znosi.
+
+- `--typ sprawa` pakuje raport z usunięcia (`--raport`), ocenę sprawy (`--ocena`) i folder raportu. Wymaga `--osoba`:
+  pliku z danymi osoby, po jednej wartości w wierszu. Plik zostaje na komputerze, a program odmawia, gdy któraś z tych
+  wartości, adres e-mail albo długi numer trafiłyby do panelu. Innych imion i nazwisk nie rozpozna.
+- `--typ ankieta` pakuje manifest pakietu z odpowiedziami na ankietę.
+- `--key` podpisuje plik. Bez podpisu panel nie wie, kto go przygotował.
+- Suma z `--sha256` dowodzi, że odpowiedzi nie zmieniono. Nie dowodzi, kto je przygotował.
+
 ## Czego kontrola nie widzi
 
 - Poleceń uruchomionych z kodu, np. `curl` przez `child_process`, i zmiennej zmienionej poza funkcją, która wysyła.

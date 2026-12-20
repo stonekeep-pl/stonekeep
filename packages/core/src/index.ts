@@ -87,6 +87,7 @@ export {
   policyGaps,
   readPolicy,
   serializePolicy,
+  withFieldPolicies,
   type PolicyGaps,
 } from './policy.js';
 export {

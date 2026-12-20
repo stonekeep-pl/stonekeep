@@ -1,0 +1,450 @@
+/**
+ * `stonekeep panel`: one file for the agency panel, and the answers of the IOD back from it. A person
+ * carries the files: nothing is sent, and the panel never writes into a repository. The reports go into
+ * the file byte for byte, with the signature that `report sign` makes.
+ */
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import {
+  POLICY_FILENAME,
+  StonekeepError,
+  VERSION,
+  errorMessage,
+  looksPersonal,
+  parsePolicy,
+  withFieldPolicies,
+  type FieldPolicy,
+} from '@stonekeep/core';
+import { SIGNATURE_FILES } from '@stonekeep/core/signing';
+import { typed } from './hint.js';
+import type { Io } from './index.js';
+import { signReport } from './signing-commands.js';
+
+const HELP = `stonekeep panel: pliki dla panelu agencji i odpowiedzi z panelu
+
+Polecenie niczego nie wysyła. Plik przenosi człowiek, a panel nie zapisuje niczego w repozytorium.
+
+Plik do panelu:
+  stonekeep panel plik --typ sprawa  --project <p> --raport <raport.json> --ocena <ocena.json> --folder <raport sprawy> --osoba <plik> -o <plik.json>
+  stonekeep panel plik --typ wydanie --project <p> --folder <raport> --technical <szczegóły> -o <plik.json>
+  stonekeep panel plik --typ ankieta --project <p> --folder <pakiet> -o <plik.json>
+
+Odpowiedzi IOD z panelu:
+  stonekeep panel odpowiedzi <plik.json> --project <p> --sha256 <suma z panelu> --technical <szczegóły> [--apply]
+
+Opcje:
+  --project <nazwa>        Adres projektu w panelu
+  --raport <plik>          Raport z wykonania: stonekeep delete … -o <plik>
+  --ocena <plik>           Ocena sprawy: stonekeep request-status … --json > <plik>
+  --folder <folder>        Folder raportu (report create, wydanie) albo pakietu (ankieta pakiet)
+  --technical <folder>     Szczegóły dla programistów z polecenia stonekeep wydanie
+  --osoba <plik>           Dane osoby, po jednej wartości w wierszu: e-mail, imię i nazwisko, numer klienta.
+                           Plik zostaje na tym komputerze. Służy do sprawdzenia, czy nic z niego nie trafia do panelu
+  --key <plik>             Podpisz kluczem z polecenia stonekeep report keygen
+  --passphrase-env <VAR>   Zmienna środowiskowa z hasłem klucza
+  --policy <plik>          Plik z decyzjami o polach (domyślnie ${POLICY_FILENAME})
+  --apply                  Zapisz dopuszczone odpowiedzi w tym pliku. Bez tej opcji polecenie tylko je pokazuje
+
+Kody wyjścia:
+  0  plik powstał; odpowiedzi dopuszczają całą zmianę
+  1  odpowiedzi: coś jest niedopuszczone, nie ustalono albo nie ma odpowiedzi
+  2  odmowa: plik jest z innego projektu, zmieniony, niespójny albo zawiera dane osoby
+`;
+
+const MAX_BYTES = 2 * 1024 * 1024;
+const KIND = 'stonekeep-most';
+
+type Json = Record<string, unknown>;
+const sha256 = (data: string | Uint8Array): string =>
+  createHash('sha256').update(data).digest('hex');
+const isObject = (v: unknown): v is Json =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+function refuse(message: string): never {
+  throw new StonekeepError('SAFETY', message);
+}
+
+// ---------------------------------------------------------------------------
+// Data of the person
+
+/** Sums and plan codes are long numbers to `looksPersonal`. A PESEL has no letter in it. */
+const HASH = /^(?=.*[a-f])[0-9a-f]{16,64}$|^[0-9a-f]{64}$|^plan\d+-[\w-]+$/;
+
+/**
+ * A short number says nothing alone: `1` stands in "pozycja 1" and "plik.js:1". It counts as a whole
+ * text, after `=` and `#`, and after a word for a person or a number.
+ */
+const knownValue = (value: string): RegExp =>
+  /^\d{1,8}$/.test(value)
+    ? new RegExp(
+        `^${value}$|(?:[=#]|(?<!\\p{L})(?:klien|osob|numer|nr|id)\\p{L}*\\.?\\s*:?)\\s*${value}(?![\\p{L}\\d])`,
+        'iu',
+      )
+    : new RegExp(
+        `(?<![\\p{L}\\d])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d])`,
+        'iu',
+      );
+
+/** Where a value about a person stands, without the value. Undefined when none was found. */
+function findPerson(value: unknown, known: readonly string[]): string | undefined {
+  const patterns = known.map((v) => knownValue(v.normalize('NFKC')));
+  const bad = (text: string): boolean => {
+    const plain = text.normalize('NFKC');
+    return patterns.some((p) => p.test(plain)) || (!HASH.test(text) && looksPersonal(text));
+  };
+  const walk = (v: unknown, at: string): string | undefined => {
+    if (typeof v === 'string') return bad(v) ? at : undefined;
+    if (typeof v !== 'object' || v === null) return undefined;
+    const list = Array.isArray(v); // the place in a list is not a word somebody wrote
+    for (const [key, inner] of Object.entries(v)) {
+      const found = !list && bad(key) ? `${at}.(nazwa)` : walk(inner, list ? at : `${at}.${key}`);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return walk(value, '');
+}
+
+function notPersonal(value: unknown, known: readonly string[], what: string): void {
+  const at = findPerson(value, known);
+  if (at !== undefined)
+    refuse(
+      `${what}: są tu dane osoby albo długi numer (${at.slice(1) || 'treść'}). Wpisz rolę lub numer sprawy zamiast tej wartości.`,
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Reading
+
+function read(io: Io, file: string, what: string): string {
+  const path = resolve(io.cwd, file);
+  const found = existsSync(path) ? statSync(path) : undefined;
+  if (!found?.isFile()) throw new StonekeepError('CONFIG', `Nie ma pliku: ${what}`);
+  if (found.size > MAX_BYTES) throw new StonekeepError('CONFIG', `Plik jest za duży: ${what}`);
+  return readFileSync(path, 'utf8');
+}
+
+function object(text: string, what: string): Json {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    v = undefined;
+  }
+  return isObject(v) ? v : refuse(`To nie jest czytelny plik JSON: ${what}`);
+}
+
+function personFile(io: Io, file: string | undefined): string[] {
+  if (file === undefined) return [];
+  const values = read(io, file, '--osoba')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+  return values.length > 0 ? values : refuse('Plik --osoba jest pusty.');
+}
+
+const text = { type: 'string' } as const;
+const OPTIONS = {
+  typ: text,
+  project: text,
+  raport: text,
+  ocena: text,
+  folder: text,
+  technical: text,
+  osoba: text,
+  key: text,
+  'passphrase-env': text,
+  output: { type: 'string', short: 'o' },
+  sha256: text,
+  policy: text,
+  apply: { type: 'boolean', default: false },
+  help: { type: 'boolean', short: 'h', default: false },
+} as const;
+const parse = (args: readonly string[]) =>
+  parseArgs({ args: [...args], strict: true, allowPositionals: true, options: OPTIONS });
+type Flags = ReturnType<typeof parse>['values'];
+
+/** The value of an option that this command cannot do without. */
+function need(flags: Flags, name: Exclude<keyof Flags, 'apply' | 'help'>): string {
+  const value = flags[name];
+  if (!value)
+    throw new StonekeepError(
+      'CONFIG',
+      `Podaj ${name === 'output' ? '-o' : `--${name}`}. Zobacz: stonekeep panel --help`,
+    );
+  return value;
+}
+
+// ---------------------------------------------------------------------------
+// To the panel
+
+type Files = Map<string, string>;
+const DETAILS = 'szczegoly-techniczne.json';
+
+/** The manifest of a report names the sum of each of its files. */
+function listed(files: Files, manifest: string, paths: readonly string[]): void {
+  const list = object(files.get(manifest) ?? '', manifest)['files'];
+  for (const path of paths) {
+    const name = path.split('/').pop();
+    const sum = sha256(files.get(path) ?? '');
+    if (
+      !Array.isArray(list) ||
+      !list.some((f) => isObject(f) && f['path'] === name && f['sha256'] === sum)
+    )
+      refuse(`Plik ${path} zmienił się po przygotowaniu raportu. Przygotuj raport jeszcze raz.`);
+  }
+}
+
+const resources = (v: unknown): string =>
+  JSON.stringify(
+    (Array.isArray(v) ? v : [])
+      .map((r) => (isObject(r) ? `${String(r['connector'])}:${String(r['resource'])}` : ''))
+      .sort(),
+  );
+
+/** The files of one kind, checked against each other, and what to tell the person about them. */
+function collect(flags: Flags, io: Io): { files: Files; says: string[] } {
+  const files: Files = new Map();
+  const take = (path: string, file: string): string => {
+    const content = read(io, file, path);
+    files.set(path, content);
+    return content;
+  };
+  const folder = need(flags, 'folder');
+  if (flags.typ === 'ankieta') {
+    const manifest = object(take('MANIFEST.json', join(folder, 'MANIFEST.json')), 'MANIFEST.json');
+    if (manifest['kind'] !== 'stonekeep-ankieta-pakiet') refuse('To nie jest pakiet ankiety.');
+    return { files, says: [] };
+  }
+  if (flags.typ === 'wydanie') {
+    const manifest = take('manifest.json', join(folder, 'manifest.json'));
+    take('raport-wydania.json', join(folder, 'raport-wydania.json'));
+    const details = take(DETAILS, join(need(flags, 'technical'), DETAILS));
+    listed(files, 'manifest.json', ['raport-wydania.json']);
+    if (object(details, DETAILS)['clientReport'] !== sha256(manifest))
+      refuse('Szczegóły techniczne i raport pochodzą z dwóch różnych poleceń.');
+    return { files, says: [`Suma szczegółów, na które odpowiada IOD: ${sha256(details)}`] };
+  }
+  const run = object(take('raport.json', need(flags, 'raport')), '--raport');
+  const status = object(take('ocena.json', need(flags, 'ocena')), '--ocena');
+  const manifest = take('raport-sprawy/manifest.json', join(folder, 'manifest.json'));
+  const client = 'raport-sprawy/raport-dla-klienta.json';
+  take(client, join(folder, 'raport-dla-klienta.json'));
+  const appendix = 'raport-sprawy/zalacznik-techniczny.json';
+  const technical = object(take(appendix, join(folder, 'zalacznik-techniczny.json')), appendix);
+  listed(files, 'raport-sprawy/manifest.json', [client, appendix]);
+  if (run['operation'] !== 'delete') refuse('--raport nie jest raportem z usunięcia.');
+  if (technical['runId'] !== run['id'])
+    refuse('Raport sprawy opisuje inne wykonanie niż --raport.');
+  const request = isObject(run['request']) ? run['request'] : {};
+  if (resources(request['resources']) !== resources(status['resources']))
+    refuse('Ocena sprawy dotyczy innego wykonania niż --raport.');
+  const plan = isObject(run['plan']) ? run['plan']['code'] : undefined;
+  return {
+    files,
+    says: [
+      typeof plan === 'string'
+        ? `Kod planu: ${plan}. Panel zamknie wniosek tylko wtedy, gdy IOD zatwierdził ten kod.`
+        : 'W raporcie nie ma kodu planu, więc panel nie zamknie wniosku.',
+      status['decision'] === 'closable' && run['dryRun'] === false
+        ? 'Według oceny usunięcie można zamknąć.'
+        : 'Według oceny usunięcia nie można jeszcze zamknąć. Panel pokaże, czego brakuje.',
+      `Raport sprawy, suma manifestu SHA-256: ${sha256(manifest)}`,
+    ],
+  };
+}
+
+/** The signature of `report sign` over the same files, made in a folder of its own. */
+function sign(files: Files, project: string, flags: Flags, io: Io): void {
+  const dir = mkdtempSync(join(tmpdir(), 'stonekeep-panel-'));
+  try {
+    for (const [path, content] of files) {
+      const to = join(dir, ...path.split('/'));
+      mkdirSync(dirname(to), { recursive: true });
+      writeFileSync(to, content);
+    }
+    const silent: Io = { ...io, stdout: () => undefined };
+    signReport(
+      dir,
+      { key: flags.key, passphraseEnv: flags['passphrase-env'] },
+      { project },
+      silent,
+    );
+    for (const name of SIGNATURE_FILES) files.set(name, readFileSync(join(dir, name), 'utf8'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function toPanel(flags: Flags, io: Io): number {
+  const { typ } = flags;
+  if (typ !== 'sprawa' && typ !== 'wydanie' && typ !== 'ankieta')
+    throw new StonekeepError('CONFIG', 'Podaj --typ sprawa, wydanie albo ankieta.');
+  const project = need(flags, 'project');
+  const output = need(flags, 'output');
+  // Only a case is about one person, and only the caller knows who that is.
+  const known = personFile(io, typ === 'sprawa' ? need(flags, 'osoba') : flags.osoba);
+  const { files, says } = collect(flags, io);
+  notPersonal(project, known, '--project');
+  for (const [path, content] of files) notPersonal(object(content, path), known, path);
+  if (flags.key !== undefined) sign(files, project, flags, io);
+  const bridge = {
+    kind: KIND,
+    version: 1,
+    direction: 'do-panelu',
+    type: typ,
+    project,
+    createdAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+    tool: { name: '@stonekeep/cli', version: VERSION },
+    files: [...files].map(([path, t]) => ({ path, sha256: sha256(t), text: t })),
+  };
+  const content = `${JSON.stringify(bridge, null, 2)}\n`;
+  if (Buffer.byteLength(content) > MAX_BYTES)
+    refuse('Plik miałby ponad 2 MB. Panel go nie przyjmie.');
+  writeFileSync(resolve(io.cwd, output), content, { flag: 'wx' });
+  io.stdout(
+    `Plik dla panelu: ${output}\n${says.map((s) => `${s}\n`).join('')}` +
+      `SHA-256 pliku: ${sha256(content)}\n` +
+      (flags.key === undefined
+        ? 'Plik nie ma podpisu. Panel nie wie wtedy, kto go przygotował, i może go odrzucić.\n'
+        : 'Plik jest podpisany. Odcisk klucza przekaż agencji innym kanałem niż plik.\n') +
+      'Niczego nie wysłano: zaimportuj plik w panelu.\n',
+  );
+  io.stderr(
+    'Uwaga: program szuka adresów e-mail, długich numerów i wartości z pliku --osoba. Innych imion i nazwisk nie rozpozna. Przeczytaj plik, zanim go przekażesz.\n',
+  );
+  return 0;
+}
+
+// ---------------------------------------------------------------------------
+// From the panel
+
+const POLICY_KEYS = new Set(['purpose', 'owner', 'recipients', 'retention', 'noticeReview']);
+const DECISIONS = new Set<unknown>(['dopuszczone', 'niedopuszczone', 'nie ustalono']);
+
+interface Entry {
+  id: string;
+  no: string;
+  kind: string;
+  fieldId: string;
+  recipient?: string;
+  decision: string;
+}
+
+function fromPanel(file: string, flags: Flags, io: Io): number {
+  const sum = need(flags, 'sha256').trim().toLowerCase();
+  const project = need(flags, 'project');
+  const content = read(io, file, 'odpowiedzi z panelu');
+  if (sha256(content) !== sum)
+    refuse('Suma pliku jest inna niż podana. Plik zmieniono albo suma jest z innego pliku.');
+  const bridge = object(content, 'odpowiedzi z panelu');
+  const { answers } = bridge;
+  if (
+    bridge['kind'] !== KIND ||
+    bridge['version'] !== 1 ||
+    bridge['direction'] !== 'z-panelu' ||
+    bridge['type'] !== 'odpowiedzi' ||
+    !Array.isArray(answers)
+  )
+    return refuse('To nie są odpowiedzi z panelu w znanej wersji.');
+  if (bridge['project'] !== project) refuse('Odpowiedzi dotyczą innego projektu.');
+  notPersonal(bridge, personFile(io, flags.osoba), 'odpowiedzi z panelu');
+  const details = read(io, join(need(flags, 'technical'), DETAILS), DETAILS);
+  const reply = bridge['inReplyTo'];
+  if (!isObject(reply) || reply['sha256'] !== sha256(details))
+    refuse('IOD odpowiedział na inną wersję zmiany.');
+
+  const entries = object(details, DETAILS)['entries'] as Entry[];
+  const open = new Map<unknown, Entry>(entries.map((x) => [x.id, x]));
+  const fields: Record<string, FieldPolicy> = {};
+  const lines: string[] = [];
+  let stopped = 0;
+  for (const a of answers) {
+    const entry = isObject(a) ? open.get(a['entryId']) : undefined;
+    if (!isObject(a) || entry === undefined || a['fieldId'] !== entry.fieldId)
+      return refuse('Odpowiedź dotyczy pozycji spoza tej zmiany albo jest podana dwa razy.');
+    open.delete(entry.id);
+    const { decision, reason, policy } = a;
+    if (!DECISIONS.has(decision)) refuse('Nieznana decyzja w odpowiedziach z panelu.');
+    if (a['role'] !== 'IOD') refuse('Odpowiedź nie pochodzi od roli IOD.');
+    const why = typeof reason === 'string' ? reason.trim() : '';
+    if (decision !== 'nie ustalono' && why === '')
+      refuse(`Pozycja ${entry.no}: decyzja nie ma uzasadnienia.`);
+    const to = entry.recipient ? ` → ${entry.recipient}` : '';
+    lines.push(`  [${String(decision)}] ${entry.no} ${entry.fieldId}${to}${why && `: ${why}`}`);
+    if (decision !== 'dopuszczone') {
+      stopped += 1;
+      continue;
+    }
+    if (entry.decision === 'block') {
+      stopped += 1;
+      lines.push('      Zatrzymuje ją zasada klienta. IOD jej nie znosi: wyjątek wpisuje klient.');
+    }
+    if (policy === undefined) continue;
+    if (entry.kind !== 'new-field' || !isObject(policy))
+      return refuse('Cel, właściciel i okres mogą dotyczyć tylko nowego pola.');
+    if (Object.keys(policy).some((k) => !POLICY_KEYS.has(k)))
+      refuse('W odpowiedzi jest nieznane ustawienie pola.');
+    fields[entry.fieldId] = policy;
+  }
+  for (const x of open.values()) lines.push(`  [brak odpowiedzi] ${x.no} ${x.fieldId}`);
+
+  const policyName = flags.policy ?? POLICY_FILENAME;
+  const policyPath = resolve(io.cwd, policyName);
+  const before = existsSync(policyPath) ? readFileSync(policyPath, 'utf8') : undefined;
+  const present = before === undefined ? {} : parsePolicy(before, policyName).fields;
+  for (const [id, values] of Object.entries(fields))
+    for (const [key, value] of Object.entries(values)) {
+      const old = (present[id] as Json | undefined)?.[key];
+      if (old !== undefined && JSON.stringify(old) !== JSON.stringify(value))
+        refuse(
+          `${policyName}: pole ${id} ma już inną decyzję (${key}). Uzgodnijcie ją i zmieńcie wpis ręcznie.`,
+        );
+    }
+  const names = Object.keys(fields);
+  // Checked as a whole before anything is written.
+  const after = withFieldPolicies(before, fields);
+  if (flags.apply && names.length > 0) writeFileSync(policyPath, after);
+
+  io.stdout(
+    `Odpowiedzi IOD według pliku z panelu:\n${lines.map((l) => `${l}\n`).join('')}` +
+      (names.length === 0
+        ? 'Nie ma odpowiedzi do zapisania.\n'
+        : flags.apply
+          ? `Zapisano w ${policyName}: ${names.join(', ')}\n`
+          : `Do zapisania w ${policyName}: ${names.join(', ')}. Niczego nie zapisano: dodaj --apply.\n`) +
+      'Suma dowodzi, że pliku nie zmieniono. Nie dowodzi, kto go przygotował: plik z panelu nie ma podpisu.\n',
+  );
+  return stopped + open.size > 0 ? 1 : 0;
+}
+
+export function runPanelCommand(args: readonly string[], io: Io): number {
+  try {
+    const { values, positionals } = parse(args);
+    const [what, file, ...rest] = positionals;
+    if (values.help) {
+      io.stdout(typed(HELP, io.env));
+      return 0;
+    }
+    if (what === 'plik' && file === undefined) return toPanel(values, io);
+    if (what === 'odpowiedzi' && file !== undefined && rest.length === 0)
+      return fromPanel(file, values, io);
+    throw new StonekeepError(
+      'CONFIG',
+      'Podaj: plik albo odpowiedzi <plik.json>. Zobacz: stonekeep panel --help',
+    );
+  } catch (error) {
+    io.stderr(`error: ${typed(errorMessage(error), io.env)}\n`);
+    return 2;
+  }
+}

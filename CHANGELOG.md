@@ -200,6 +200,10 @@
 
 ### New
 
+- **`stonekeep panel plik` and `stonekeep panel odpowiedzi`**: one file for the agency panel (a case, a release
+  or a questionnaire; the reports byte for byte, signed with `--key`) and the decisions of the IOD back from it.
+  Nothing is sent. A file that holds an e-mail address, a long number or a value from `--osoba` is refused.
+  `--apply` adds the allowed answers to `stonekeep.policy.yaml` and never replaces another decision.
 - **`stonekeep pr --base <ref>`** (alias `zmiany`) judges what a change does to personal data: new fields,
   recipients, transfers to AI, removed masking, retention. The client sets the rules in
   `stonekeep.change-policy.yaml`: show, require a review, block. Exceptions need an owner, a reason, one
