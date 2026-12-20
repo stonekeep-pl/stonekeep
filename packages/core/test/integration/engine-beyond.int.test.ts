@@ -383,6 +383,29 @@ describe('a column that a trigger fills from others, accepted by name', () => {
     ]);
   });
 
+  it('the acceptance of one column says nothing about another one in the orders of other people', async () => {
+    await sql(
+      url,
+      `${PEOPLE.replace(', polecil_id int REFERENCES klienci (id) ON DELETE SET NULL', '').replaceAll(', NULL)', ')')}
+       CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), polecil_id int REFERENCES klienci (id), opis text, uwaga text);
+       INSERT INTO zamowienia VALUES (1, 1, NULL, 'x', ''), (2, 2, 1, 'y', ''), (3, 2, 1, 'z', '');
+       CREATE FUNCTION w() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN NEW.opis := NEW.opis || '!'; RETURN NEW; END$$;
+       CREATE TRIGGER licz BEFORE UPDATE ON zamowienia FOR EACH ROW EXECUTE FUNCTION w();`,
+    );
+    const yaml =
+      'tables: { zamowienia: { owner: [klient_id] } }\n' +
+      accept('derived-column:zamowienia.uwaga');
+    await expect(go(url, yaml)).rejects.toMatchObject({
+      reason: 'unplanned_change',
+      findings: [{ table: 'zamowienia', columns: ['opis'], rows: 2, others: 2 }],
+    });
+    expect(await rows('SELECT opis FROM zamowienia ORDER BY id')).toEqual([
+      { opis: 'x' },
+      { opis: 'y' },
+      { opis: 'z' },
+    ]);
+  });
+
   it('another column of the same table is not covered', async () => {
     await sql(
       url,
