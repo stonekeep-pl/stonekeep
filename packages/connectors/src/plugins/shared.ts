@@ -2,7 +2,13 @@ import { StonekeepError } from '@stonekeep/core';
 import { z } from 'zod';
 import { coverageOfFound, type ResourceCoverage } from '../coverage.js';
 import { HttpError, type HttpClientOptions } from '../http.js';
-import type { PluginContext, ProviderBlock, RecordHistory, SubjectIdentity } from '../types.js';
+import type {
+  PluginContext,
+  ProviderBlock,
+  RecordBasis,
+  RecordHistory,
+  SubjectIdentity,
+} from '../types.js';
 
 /** What a test or the caller may change in the HTTP client of a plugin. */
 export const httpOptions = ({ logger, http }: PluginContext): Partial<HttpClientOptions> => ({
@@ -64,6 +70,9 @@ export function emailForms(...emails: readonly (string | null | undefined)[]): s
 export const idList = (value: string | undefined): string[] =>
   (value ?? '').split(/[\s,]+/).filter((id) => id !== '');
 
+/** Instead of numbers: every record that was found, when nothing in them contradicts. */
+export const ALL_HERS = 'wszystkie';
+
 /** A record that a search by the address brought. */
 export interface Candidate {
   id: string;
@@ -74,6 +83,8 @@ export interface Candidate {
 
 export interface Whose {
   hers: string[];
+  /** Why those are hers. */
+  by?: RecordBasis | undefined;
   /** Other records with the address, about which nobody has decided. */
   others: number;
   /** Records about which a person said earlier that they are somebody else's. */
@@ -85,18 +96,21 @@ export interface Whose {
 
 const WHY_PL = {
   several: 'pasuje ich kilka',
+  same: 'jest ich kilka i żaden nie przeczy, że to ona, ale jeden adres mogą mieć dwie osoby o tym samym nazwisku',
   name_differs:
     'imię i nazwisko nie są w nim takie same jak w bazie sklepu (inne, niepełne albo dwóch osób)',
   phone_differs: 'jest w nim inny telefon niż w bazie sklepu',
   one_word:
-    'w bazie sklepu jest tylko jedno słowo imienia, a samo imię niczego nie dowodzi: wskaż w identity.name kolumnę z imieniem i nazwiskiem',
+    'w bazie sklepu jest tylko jedno słowo imienia, a samo imię niczego nie dowodzi: wskaż w identity.name kolumnę z imieniem i nazwiskiem albo dwie kolumny w identity.firstName i identity.lastName',
   nothing_to_compare:
     'nie ma w nim imienia i nazwiska do porównania, a adres i telefon może dzielić cała rodzina',
   person_unknown:
-    'program nie zna imienia i nazwiska tej osoby: dopisz kolumnę identity.name w konfiguracji łącznika',
+    'program nie zna imienia i nazwiska tej osoby: dopisz w konfiguracji łącznika kolumnę identity.name albo dwie: identity.firstName i identity.lastName',
   earlier: 'wcześniej pod tym adresem był jeszcze inny wpis',
   unreadable:
-    'zapisanych wcześniej odpowiedzi nie da się odczytać, np. po zmianie hasła bazy, więc mógł już ktoś powiedzieć, że to inna osoba',
+    'zapisanych wcześniej odpowiedzi nie da się odczytać, np. po zmianie hasła bazy, więc mógł już ktoś powiedzieć, że to inna osoba. Sama odpowiedź „nie jej” tu nie wystarczy: podaj numer jej wpisu, to działa zawsze',
+  moved:
+    'wcześniejsze odpowiedzi o tej osobie zapisano dla innego konta tej usługi, więc tutaj nie obowiązują',
 } as const;
 
 /** A name that a service keeps in two fields. */
@@ -142,6 +156,10 @@ const phoneIn = (v: unknown): string => {
   return digits.length < 7 ? '' : digits.slice(-9);
 };
 
+/** One column with the whole name, or two. */
+const shopName = (person: SubjectIdentity): string | undefined =>
+  person['name'] ?? fullName(person['firstName'], person['lastName']);
+
 type Word = 'same' | 'differs' | 'missing';
 
 /**
@@ -150,7 +168,7 @@ type Word = 'same' | 'differs' | 'missing';
  */
 function nameSays(c: Candidate, person: SubjectIdentity): Word {
   const address = asRead(person['email']);
-  const shop = nameIn(person['name'], address);
+  const shop = nameIn(shopName(person), address);
   const names = c.name.map((n) => nameIn(n, address)).filter((n) => n !== undefined);
   if (names.length === 0 || shop === undefined || shop.words.length === 0) return 'missing';
   // With one word the shop cannot prove anything, but it can see that the record names somebody else.
@@ -178,16 +196,19 @@ function fits(c: Candidate, person: SubjectIdentity): true | keyof typeof WHY_PL
   if (name === 'differs') return 'name_differs';
   if (phoneSays(c, person) === 'differs') return 'phone_differs';
   if (name === 'same') return true;
-  const shop = nameIn(person['name'], asRead(person['email']))?.words.length ?? 0;
+  const shop = nameIn(shopName(person), asRead(person['email']))?.words.length ?? 0;
   return shop >= 2 ? 'nothing_to_compare' : shop === 1 ? 'one_word' : 'person_unknown';
 }
+
+const contradicts = (says: ReturnType<typeof fits>): boolean =>
+  says === 'name_differs' || says === 'phone_differs';
 
 /**
  * Whose are the records that the search by the address brought? The address never decides by itself: a
  * mailbox is shared, inherited and mistyped, and what is deleted here is gone for somebody else.
  *
- * A record is hers when a person named it in this case, or when all of them say the same about her as the
- * shop does (`fits`) and there never was another candidate. Otherwise a person is asked. What a person
+ * A record is hers when a person named it in this case, or when it is the only one, says the same about her
+ * as the shop does (`fits`) and there never was another candidate. Otherwise a person is asked. What a person
  * said is not asked again: such a record is only counted.
  */
 export function whose(
@@ -198,7 +219,17 @@ export function whose(
 ): Whose {
   const none: Whose = { hers: [], others: 0, decided: 0, undecided: 0 };
   const isDecided = (c: Candidate): boolean => known?.isOther(c.id) === true;
-  if (said.hers.length > 0) {
+  if (said.hers.includes(ALL_HERS)) {
+    const rest = candidates.filter((c) => !isDecided(c) && !said.others.includes(c.id));
+    const against = rest.some((c) => !said.hers.includes(c.id) && contradicts(fits(c, person)));
+    if (!against && known?.readable !== false) {
+      for (const c of rest) known?.saw(c.id, 'hers');
+      for (const id of said.others)
+        if (candidates.some((c) => c.id === id)) known?.saw(id, 'other');
+      const decided = candidates.length - rest.length;
+      return { ...none, hers: rest.map((c) => c.id), by: 'named', decided };
+    }
+  } else if (said.hers.length > 0) {
     const hers = candidates.filter((c) => said.hers.includes(c.id)).map((c) => c.id);
     const rest = candidates.filter((c) => !hers.includes(c.id));
     for (const id of hers) known?.saw(id, 'hers');
@@ -207,7 +238,7 @@ export function whose(
     const sure = said.hers.every((id) => hers.includes(id));
     for (const c of rest) known?.saw(c.id, sure || said.others.includes(c.id) ? 'other' : 'open');
     const decided = rest.filter((c) => isDecided(c) || said.others.includes(c.id)).length;
-    return { ...none, hers, others: rest.length - decided, decided };
+    return { ...none, hers, by: 'named', others: rest.length - decided, decided };
   }
   for (const c of candidates) if (said.others.includes(c.id)) known?.saw(c.id, 'other');
   const rest = candidates.filter((c) => !isDecided(c) && !said.others.includes(c.id));
@@ -219,10 +250,13 @@ export function whose(
   };
   const answers = rest.map((c) => fits(c, person));
   const open = answers.find((a) => a !== true);
-  if (open !== undefined) return ask(rest.length > 1 ? 'several' : open);
   if (known?.readable === false) return ask('unreadable');
+  if (known?.moved === true) return ask('moved');
+  if (rest.length > 1) return ask(answers.some(contradicts) ? 'several' : 'same');
+  if (open !== undefined) return ask(open);
   if (decided > 0 || known?.hadOtherThan(rest.map((c) => c.id)) === true) return ask('earlier');
-  return { ...none, hers: rest.map((c) => c.id) };
+  const compared = rest.every((c) => phoneSays(c, person) === 'same');
+  return { ...none, hers: rest.map((c) => c.id), by: compared ? 'name' : 'name_only' };
 }
 
 /**
@@ -266,7 +300,7 @@ export function askWhose(
         `${at.service}: nie wiadomo, czy ${at.record} z adresem e-mail tej osoby należy do niej (wpisów: ${found.undecided}), bo ${WHY_PL[found.why ?? 'several']}. ` +
         'Ten sam adres może mieć ktoś inny, więc niczego nie zmieniono. ' +
         `Sprawdź to w panelu (${at.look}). Wpis tej osoby wskaż numerem: --saas-identity-env ${at.connector}.${field}=NAZWA_ZMIENNEJ. ` +
-        `Gdy należy do kogoś innego albo nie wiadomo do kogo: ${at.connector}.${not}=NAZWA_ZMIENNEJ. Kilka numerów oddziel przecinkiem. Stonekeep zapamięta tę odpowiedź.`,
+        `Gdy należy do kogoś innego albo nie wiadomo do kogo: ${at.connector}.${not}=NAZWA_ZMIENNEJ. Kilka numerów oddziel przecinkiem.${found.why === 'same' ? ` Gdy wszystkie są jej, wpisz w ${at.connector}.${field} zamiast numerów słowo ${ALL_HERS}.` : ''} Stonekeep zapamięta tę odpowiedź.`,
     },
   ];
 }
@@ -295,7 +329,7 @@ export const whyPl = (found: Pick<Whose, 'why'>): string =>
 export const decidedPl = (n: number): string =>
   n === 0
     ? ''
-    : `; nie ruszono wpisów (${n}), o których wcześniej zdecydowano, że należą do innej osoby`;
+    : `; nie ruszono wpisów (${n}), o których wcześniej zdecydowano, że należą do innej osoby (pomyłkę cofa podanie numeru wpisu jako wpisu tej osoby)`;
 
 /** Something about this resource is open, and `cause` tells the person what to do. */
 export const open = (

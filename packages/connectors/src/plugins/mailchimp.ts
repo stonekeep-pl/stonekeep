@@ -9,7 +9,7 @@ import {
   baseEntrySchema,
   columnsOf,
   identityColumnSchema,
-  personColumns,
+  nameColumns,
   type PluginContext,
   type ProviderAccount,
   type ProviderBlock,
@@ -56,7 +56,7 @@ export const mailchimpConfigSchema = z
     apiKey: secretRefSchema,
     /** Audience (list) ids to clean. */
     listIds: z.array(z.string().regex(/^[A-Za-z0-9]{6,20}$/)).min(1),
-    identity: z.object({ email: identityColumnSchema, name: personColumns.name }).strict(),
+    identity: z.object({ email: identityColumnSchema, ...nameColumns }).strict(),
   })
   .strict();
 
@@ -185,7 +185,9 @@ class MailchimpConnector implements SaasConnector {
       if (member) members.push(member);
     }
     const said = { hers: idList(identity.listIds), others: idList(identity.notListIds) };
-    return whose(members, identity, said, known);
+    const found = whose(members, identity, said, known);
+    for (const id of found.hers) known?.picks(id, found.by ?? 'named', 'delete');
+    return found;
   }
 
   async precheck(

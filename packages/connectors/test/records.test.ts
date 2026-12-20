@@ -36,7 +36,13 @@ const keyed =
 const history = (
   known: readonly KnownRecord[],
   o: { subject?: string; password?: string; system?: string | undefined } = {},
-) => historyOf(known, 'system' in o ? o.system : 'acct', o.subject ?? '1', keyed(o.password));
+) =>
+  historyOf(
+    known,
+    { connector: 'S', system: 'system' in o ? o.system : 'acct' },
+    o.subject ?? '1',
+    keyed(o.password),
+  );
 const HER = { name: 'Alice Liddell', phone: '+48 600 100 200' };
 const record = (id: string, name: string | null, phone?: string): Candidate => ({
   id,
@@ -220,7 +226,91 @@ describe('pairs of two different people', () => {
   });
 });
 
+describe('more than one record', () => {
+  const twins = [record('a', 'Alice Liddell'), record('b', 'Alice Liddell')];
+  const all = { hers: ['wszystkie'], others: [] };
+
+  it('is a question, also when each of them fits', () => {
+    const found = whose(twins, HER, nobody);
+    expect(found).toMatchObject({ hers: [], undecided: 2, why: 'same' });
+  });
+  it('one word answers for all of them, when nothing contradicts', () => {
+    expect(whose(twins, HER, all)).toMatchObject({ hers: ['a', 'b'], by: 'named' });
+    // Auth0 knows no name at one of two ways to sign in
+    expect(whose([...twins, record('c', null)], HER, all).hers).toEqual(['a', 'b', 'c']);
+  });
+  it.each<[string, Candidate]>([
+    ['another name', record('b', 'Henry Liddell')],
+    ['another phone', record('b', 'Alice Liddell', '600100299')],
+  ])('that word is not enough beside %s: the numbers are needed', (_, other) => {
+    const found = whose([record('a', 'Alice Liddell'), other], HER, all);
+    expect(found).toMatchObject({ hers: [], undecided: 2, why: 'several' });
+  });
+  it('that word never reaches a record about which somebody said "not hers"', () => {
+    const h = history([]);
+    whose(twins, HER, { hers: [], others: ['b'] }, h);
+    const later = whose(twins, HER, all, history(withAnswers([], h.notes())));
+    expect(later).toMatchObject({ hers: ['a'], decided: 1 });
+  });
+  it('that word is not enough when earlier answers cannot be read', () => {
+    const h = history([]);
+    whose(twins, HER, { hers: [], others: ['b'] }, h);
+    const changed = history(withAnswers([], h.notes()), { password: 'changed' });
+    expect(whose(twins, HER, all, changed)).toMatchObject({ hers: [], why: 'unreadable' });
+    // the number of her record is the way out, and it always works
+    expect(whose(twins, HER, { hers: ['a'], others: [] }, changed).hers).toEqual(['a']);
+  });
+});
+
+describe('a name in two columns', () => {
+  it('counts like one', () => {
+    const person = { firstName: 'Alice', lastName: 'Liddell' };
+    expect(whose([record('a', 'Liddell Alice')], person, nobody).hers).toEqual(['a']);
+    expect(whose([record('a', 'Henry Liddell')], person, nobody).why).toBe('name_differs');
+    expect(whose([record('a', 'Alice')], { firstName: 'Alice' }, nobody).why).toBe('one_word');
+  });
+});
+
+describe('what the plan holds about records', () => {
+  it('marks and reasons, never a number; after the check nothing else may be changed', () => {
+    const h = history([]);
+    h.picks('cAlice', 'name_only', 'delete');
+    h.picks('cTwin', 'name_only', 'delete');
+    expect(h.picked()).toEqual([{ basis: 'name_only', does: 'delete', count: 2 }]);
+    expect(h.planned()).toHaveLength(2);
+    expect(JSON.stringify([h.planned(), h.picked()])).not.toMatch(/cAlice|cTwin/);
+    h.settle();
+    h.picks('cAlice', 'name_only', 'delete');
+    expect(() => h.picks('cNew', 'name_only', 'delete')).toThrow('Uruchom nową próbę');
+    expect(() => h.picks('cAlice', 'name_only', 'anonymize')).toThrow('Uruchom nową próbę');
+    expect(h.picked()).toEqual([{ basis: 'name_only', does: 'delete', count: 2 }]);
+  });
+  it('nothing is keyed before it is needed: the key is slow on purpose', () => {
+    let asked = 0;
+    const h = historyOf([], { connector: 'S', system: 'acct' }, '1', () => String(++asked));
+    whose([], HER, nobody, h);
+    whose([record('a', 'Alice Liddell')], HER, nobody, h);
+    expect([h.readable, h.moved, asked]).toEqual([true, false, 0]);
+  });
+});
+
 describe('what a person said stays', () => {
+  it('answers for another account of the service do not count, and that is said', () => {
+    const known = first();
+    const now = history(known, { system: 'acct2' });
+    expect(now.readable).toBe(true);
+    expect(whose([record('a', 'Alice Liddell')], HER, nobody, now)).toMatchObject({
+      ...{ hers: [], undecided: 1, why: 'moved' },
+    });
+    // somebody else of the same shop has nothing to do with it
+    expect(history(known, { system: 'acct2', subject: '2' }).moved).toBe(false);
+    // a new answer for this account ends it
+    const said = history(known, { system: 'acct2' });
+    whose(both, HER, { hers: [], others: ['b'] }, said);
+    const later = withAnswers(known, said.notes());
+    expect(history(later, { system: 'acct2' }).moved).toBe(false);
+  });
+
   const both = [record('a', 'Alice Liddell'), record('b', 'Alice Liddell')];
   const first = (password?: string): KnownRecord[] => {
     const h = history([], password === undefined ? {} : { password });
@@ -351,6 +441,51 @@ describe('at the services', () => {
     const copy = await c.export?.(identity, history(known));
     expect(copy?.records).toEqual([]);
   });
+
+  it('Auth0: two ways to sign in are one question and one answer', async () => {
+    const auth0 = new FakeAuth0().seed();
+    Object.assign(auth0.users.get('google-oauth2|alice-g') ?? {}, { name: 'Alice Liddell' });
+    Object.assign(auth0.users.get('auth0|alice0001') ?? {}, { name: ALICE });
+    server.use(...auth0.handlers());
+    const c = await connect({
+      type: 'auth0',
+      domain: FakeAuth0.DOMAIN,
+      credentials: { clientId: 'env:A0_ID', clientSecret: 'env:A0_SECRET' },
+      identity: {
+        email: { column: 'email' },
+        firstName: { column: 'f' },
+        lastName: { column: 'l' },
+      },
+    });
+    const her = { email: ALICE, firstName: 'Alice', lastName: 'Liddell' };
+    const [block] = (await c.precheck?.(her)) ?? [];
+    expect(block?.messagePl).toContain('auth0.otherUserIds zamiast numerów słowo wszystkie');
+    await c.erase({ ...her, otherUserIds: 'wszystkie' }, 'delete', apply);
+    expect([...auth0.users.keys()]).toEqual(['auth0|bob0002']);
+  });
+
+  it.each(['GetResponse', 'Fakturownia'])(
+    '%s: a record that comes between the check and the deletion stops this service',
+    async (service) => {
+      const isGr = service === 'GetResponse';
+      gr.contacts = [contact('cAlice')];
+      fa.cards = [card(101, { external_id: '' })];
+      const c = await connect(
+        isGr ? grEntry : { ...faEntry, identity: { email: { column: 'email' } } },
+      );
+      const her = { email: ALICE, name: 'Alice Liddell' };
+      const known = history([]);
+      expect(await c.precheck?.(her, known)).toEqual([]);
+      known.settle();
+      // hers is gone, and a namesake has her address now
+      gr.contacts = [contact('cNew')];
+      fa.cards = [card(109, { external_id: '' })];
+      await expect(c.erase(her, 'delete', { ...apply, known })).rejects.toThrow(
+        'u tego dostawcy niczego nie zmieniono',
+      );
+      expect([gr.contacts.length, fa.cards.length, fa.writes]).toEqual([1, 1, []]);
+    },
+  );
 
   describe.each([
     ['a joint name', 'Alice i Bob Liddell'],

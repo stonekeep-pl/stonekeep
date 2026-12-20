@@ -146,6 +146,12 @@ const BROWSER = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 ].find((f) => f !== undefined && f !== '' && existsSync(f));
 
+// A green run must not hide that the pages were never measured.
+if (BROWSER === undefined)
+  process.stderr.write(
+    '[stonekeep tests] SKIPPED: no browser here, so nobody measured whether words of the client reports break. Name one in STONEKEEP_TEST_BROWSER.\n',
+  );
+
 /** Runs in the browser: every word of these parts has to stand in one line, and no page may be too wide. */
 const MEASURE = `
 const out = [];

@@ -24,7 +24,7 @@ import { HttpError, type WriteOutcome } from './http.js';
 import type { PostErasureStep } from './ledger-step.js';
 import { asAgreed, comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
 import { EndlessListError } from './plugins/shared.js';
-import { historyOf, type KnownRecord, type RecordAnswer } from './records.js';
+import { historyOf, type KnownRecord, type PickedRecords, type RecordAnswer } from './records.js';
 import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from './types.js';
 
 /** What the orchestrator needs from the database side (PostgresConnector satisfies it). */
@@ -98,6 +98,8 @@ export interface ConnectorReport {
   /** Postgres plan/result (identifiers and counts only). */
   database?: DeleteResult;
   steps?: SaasStep[];
+  /** Why records at the service were taken for hers, and what happens to them. */
+  records?: PickedRecords[];
   retained?: RetainedRecords[];
   note?: string;
   error?: ConnectorError;
@@ -206,6 +208,8 @@ export interface DeletionOptions {
    */
   records?: {
     known: readonly KnownRecord[];
+    /** Makes the marks in that list. Default: the key of the database. */
+    keyed?: (subject: string, context: string) => string | undefined;
     save?: (added: readonly RecordAnswer[]) => void;
   };
   /** Called for every connector, also in a dry run. */
@@ -864,14 +868,19 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       { status: 'skipped', durationMs: 0, note: 'nie rozpoczęto', coverage: notStarted() },
     );
   }
+  const byDatabase = (of: string, context: string): string | undefined =>
+    options.database.finishCode?.(of, context);
   const histories = options.saas.map((c, i) =>
     historyOf(
       options.records?.known ?? [],
-      // Without the account nobody knows which answers belong here.
-      accounts[i]?.state === 'unreadable' ? undefined : (accounts[i]?.mark ?? c.name),
+      {
+        connector: c.name,
+        // Without the account nobody knows which answers belong here.
+        system: accounts[i]?.state === 'unreadable' ? undefined : (accounts[i]?.mark ?? c.name),
+      },
       options.subject,
-      // Always the key of the database: the copy for the person reads the same list.
-      (of, context) => options.database.finishCode?.(of, context),
+      options.records?.keyed ?? byDatabase,
+      byDatabase,
     ),
   );
   // Before the database: what a provider will refuse must not be found out after it.
@@ -881,6 +890,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         timed(async () => (await c.precheck?.(identities[i] ?? {}, histories[i])) ?? []),
       ),
     );
+    for (const h of histories) h.settle();
     // Also when the run stops here: the answers, and that there was a question, must not be lost.
     const added = histories.flatMap((h) => h.notes());
     if (added.length > 0) options.records?.save?.(added);
@@ -923,6 +933,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       {
         facts,
         accounts: accounts.map((a) => ({ ...a, state: a.state as AccountState })),
+        records: histories.map((h) => h.planned()),
         person,
         mode: [
           options.mode,
@@ -1062,9 +1073,9 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
       error: { message, code: 'retention_forbids' },
     });
   }
-  if (db.ok && plan === undefined) {
-    // A dry run, or a run that finishes an earlier one and changes nothing in the database. With
-    // another `DatabaseConnector`, which did not ask, the change is made and can only be recorded.
+  if (db.ok && !dryRun && plan === undefined) {
+    // A run that finishes an earlier one and changes nothing in the database. With another
+    // `DatabaseConnector`, which did not ask, the change is made and can only be recorded.
     const differ = compare(db.value.plan);
     if (differ.length > 0 && db.value.subjectFound === false)
       return stop(
@@ -1088,6 +1099,8 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
     return r;
   };
   const saas = db.ok ? await Promise.all(options.saas.map(callProvider)) : [];
+  // The plan also covers which records at the services would be changed, and only now they are known.
+  if (db.ok && dryRun) compare(db.value.plan);
 
   const reports: ConnectorReport[] = [
     db.ok
@@ -1110,6 +1123,13 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
   options.saas.forEach((c, i) => {
     const r = saas[i];
     if (!r) return;
+    // A number that a person typed is no number from the database, whatever the field is called.
+    const inRow = Object.keys(identityFromRow(c, row)).some(
+      (f) => f !== 'email' && Object.hasOwn(c.identityColumns, f),
+    );
+    const picked = (histories[i]?.picked() ?? []).map((p) =>
+      p.basis === 'linked' && !inRow ? { ...p, basis: 'named' as const } : p,
+    );
     reports.push(
       r.ok
         ? {
@@ -1118,6 +1138,7 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
             status: r.value.status,
             durationMs: r.ms,
             steps: r.value.steps,
+            ...(picked.length > 0 ? { records: picked } : {}),
             retained: r.value.retained,
             ...(r.value.note !== undefined ? { note: r.value.note } : {}),
             ...(r.value.coverage

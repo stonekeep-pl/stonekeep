@@ -73,6 +73,14 @@ export interface ProviderBlock {
 }
 
 /**
+ * Why a record is taken for hers. `linked`: the shop keeps its number. `named`: a person named it in this
+ * case. `name`: same full name and phone. `name_only`: same full name, and no phone to compare.
+ */
+export type RecordBasis = 'linked' | 'named' | 'name' | 'name_only';
+/** `anonymize`: the record stays, and her data in it are emptied. */
+export type RecordFate = 'delete' | 'anonymize';
+
+/**
  * What is known from earlier about the records of one person at one service. The ids stay in memory: what
  * is kept are keyed marks (see `records.ts`).
  */
@@ -83,8 +91,15 @@ export interface RecordHistory {
   hadOtherThan(ids: readonly string[]): boolean;
   /** False when there are answers that nobody can read now, e.g. after a change of the password. */
   readonly readable: boolean;
+  /** There are answers about her, given for another account of this service. They do not count here. */
+  readonly moved: boolean;
   /** `other`: a person said so in this run. `open`: it was a candidate, and nobody has said anything. */
   saw(id: string, answer: 'hers' | 'other' | 'open'): void;
+  /**
+   * This record would be changed. Called for each one before the first change, in `precheck` and in
+   * `erase`: the plan covers them, and a real run throws here when one was not in it.
+   */
+  picks(id: string, basis: RecordBasis, does: RecordFate): void;
 }
 
 export interface SaasConnector {
@@ -149,9 +164,15 @@ const ident = z.string().regex(/^[A-Za-z_][A-Za-z0-9_$]*$/, 'must be a column na
 /** `{ column: users.<column> }`: where an identity value lives on the subject row. */
 export const identityColumnSchema = z.object({ column: ident }).strict();
 
+/** Her name in the shop: one column with the whole name, or two. */
+export const nameColumns = {
+  name: identityColumnSchema.optional(),
+  firstName: identityColumnSchema.optional(),
+  lastName: identityColumnSchema.optional(),
+};
 /** Her name and phone in the shop, see `compareColumns`. Only the name can prove; the phone can contradict. */
 export const personColumns = {
-  name: identityColumnSchema.optional(),
+  ...nameColumns,
   phone: identityColumnSchema.optional(),
 };
 

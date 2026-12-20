@@ -56,7 +56,8 @@ describePluginContract({
     fake: () => grFake([contact('c1'), contact('c2', ALICE, 'PROMO', 'Henry Liddell')]),
   },
   partial: {
-    identity: { email: ALICE, name: 'Alice Liddell' },
+    // Two records are a question, so a person has answered it.
+    identity: { email: ALICE, name: 'Alice Liddell', contactIds: 'wszystkie' },
     fake: () => grFake([contact('c1'), contact('c2', ALICE, 'PROMO')]),
   },
   incomplete: [

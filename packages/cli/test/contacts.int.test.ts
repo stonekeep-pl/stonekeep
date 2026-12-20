@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import {
@@ -21,6 +22,7 @@ import {
   GR_KEY,
   contact,
 } from '../../connectors/test/polish-fakes.js';
+import { identityHint } from '../src/identity-hint.js';
 import { main, type Io } from '../src/index.js';
 import { RECORDS_FILENAME } from '../src/records-file.js';
 import { needsPlan, planned } from './planned.js';
@@ -77,7 +79,10 @@ async function run(argv: string[]): Promise<{ code: number; stdout: string; stde
     stdout: (t) => (stdout += t),
     stderr: (t) => (stderr += t),
     cwd: dir,
-    env: { STONEKEEP_DATABASE_URL: url, GR_KEY, HERS: 'cAlice', NOT_HERS: 'cHenry' },
+    env: {
+      ...{ STONEKEEP_DATABASE_URL: url, GR_KEY },
+      ...{ HERS: 'cAlice', NOT_HERS: 'cHenry', ALL: 'wszystkie' },
+    },
   };
   const code = await main([...argv, '--connector', yamlPath], io);
   return { code, stdout, stderr };
@@ -107,10 +112,6 @@ it('the answer outlives the case and the database', async () => {
 it('a question that nobody answered is remembered too, and a look changes no file', async () => {
   const look = await run(['delete', '--subject', '1']);
   expect([look.code, existsSync(list)]).toEqual([0, false]);
-  expect((await run(DELETE)).code).toBe(0); // both say the same as the shop: hers
-  expect(ids()).toEqual([]);
-
-  await restore();
   gr.contacts = [contact('cAlice'), contact('cHenry', ALICE, 'PROMO', 'Henry Liddell')];
   const asked = await run(DELETE);
   expect([asked.code, ids().length]).toEqual([5, 2]);
@@ -134,8 +135,82 @@ it.each([
   expect([real.code, ids()]).toEqual([5, ['cOther']]);
 });
 
+const PICK_ALL = ['--saas-identity-env', 'getresponse.contactIds=ALL'];
+/** What a person looks at, and the code of that plan. */
+const plan = async (...more: string[]): Promise<{ text: string; code: string }> => {
+  const { stdout } = await run(['delete', '--subject', '1', ...more]);
+  return { text: stdout, code: /--plan (plan1-\S+)/.exec(stdout)?.[1] ?? 'none' };
+};
+
+it('two records with her full name: one question, and one word answers it', async () => {
+  const asked = await run(DELETE);
+  expect([asked.code, ids().length]).toEqual([5, 2]);
+  expect(asked.stdout).toContain('zamiast numerów słowo wszystkie');
+  const { text, code } = await plan(...PICK_ALL);
+  expect(text).toContain('dlaczego   2 wpisy do usunięcia: wskazany w tej sprawie');
+  // a third one with her name comes after the plan
+  gr.contacts.push(contact('cThird', ALICE, 'NEWS', 'Alice Liddell'));
+  const changed = await run([...DELETE, ...PICK_ALL, '--plan', code]);
+  expect([changed.code, ids().length]).toEqual([5, 3]);
+  expect(changed.stdout).toContain('To nie jest już plan, który był pokazany');
+  expect(changed.stdout).toContain('wpisy tej osoby u dostawcy');
+  gr.contacts.pop();
+  expect((await run([...DELETE, ...PICK_ALL, '--plan', code])).code).toBe(0);
+  expect(ids()).toEqual([]);
+});
+
+it('a namesake in the place of the record that was shown is not deleted with the old plan', async () => {
+  gr.contacts = [contact('cAlice')];
+  const { text, code } = await plan();
+  expect(text).toContain(
+    'dlaczego   1 wpis do usunięcia: wpis z tym adresem, to samo imię i nazwisko',
+  );
+  expect(text).toContain('może to być ktoś o tym samym imieniu i nazwisku');
+  expect(text).toMatch(/contact +1 wpis\n/);
+  gr.contacts = [contact('cNamesake')];
+  const r = await run([...DELETE, '--plan', code]);
+  expect([r.code, ids()]).toEqual([5, ['cNamesake']]);
+  expect(r.stdout).toContain('wpisy tej osoby u dostawcy');
+});
+
+it('a wrong "not hers" is taken back with the number of the record', async () => {
+  gr.contacts = [contact('cAlice')];
+  const wrong = await run([...DELETE, '--saas-identity-env', 'getresponse.notContactIds=HERS']);
+  expect([wrong.code, ids()]).toEqual([0, ['cAlice']]);
+  expect(wrong.stdout).toContain('pomyłkę cofa podanie numeru wpisu');
+  await restore();
+  const right = await run([...DELETE, '--saas-identity-env', 'getresponse.contactIds=HERS']);
+  expect([right.code, ids()]).toEqual([0, []]);
+  expect(JSON.parse(readFileSync(list, 'utf8'))).toMatchObject({ records: [] });
+});
+
+it('another account at the service: the earlier answers do not count, and that is said', async () => {
+  await run([...DELETE, '--saas-identity-env', 'getresponse.contactIds=HERS']);
+  await restore();
+  server.use(http.get(`${GR_HOST}/v3/accounts`, () => HttpResponse.json({ accountId: 'Other' })));
+  const r = await run(DELETE);
+  expect([r.code, ids()]).toEqual([5, ['cHenry']]);
+  expect(r.stdout).toContain('zapisano dla innego konta tej usługi');
+});
+
+it('the committed list is slow to guess a password against, and nobody makes it cheaper', async () => {
+  await run([...DELETE, '--saas-identity-env', 'getresponse.contactIds=HERS']);
+  const text = readFileSync(list, 'utf8');
+  const file = JSON.parse(text) as { kdf: { N: number; salt: string }; records: unknown[] };
+  expect(file.kdf).toMatchObject({ name: 'scrypt', N: 131_072, r: 8, p: 1 });
+  expect(file.kdf.salt).toMatch(/^[0-9a-f]{32}$/);
+  // another shop with the same password has another salt, so nothing is guessed for two at once
+  rmSync(list);
+  gr.contacts = [contact('cAlice'), contact('cHenry', ALICE, 'PROMO', 'Alice Liddell')];
+  await restore();
+  await run([...DELETE, '--saas-identity-env', 'getresponse.contactIds=HERS']);
+  expect((JSON.parse(readFileSync(list, 'utf8')) as typeof file).kdf.salt).not.toBe(file.kdf.salt);
+  writeFileSync(list, text.replace('131072', '1024'));
+  expect((await run(['delete', '--subject', '1'])).stderr).toContain('jest uszkodzony');
+});
+
 it('a damaged list stops everything before it starts', async () => {
-  writeFileSync(list, '{"version":1,"records":[{"answer":"other"}]}');
+  writeFileSync(list, '{"version":2,"records":[{"answer":"other"}]}');
   const r = await run(['delete', '--subject', '1']);
   expect([r.code, r.stderr.includes('jest uszkodzony')]).toEqual([2, true]);
   expect(ids()).toHaveLength(2);
@@ -159,4 +234,26 @@ it('a config that knows only the address: the dry run proposes the two lines, wi
     writeFileSync(yamlPath, before);
   }
   expect((await run(['delete', '--subject', '1'])).stdout).not.toContain('w sekcji identity');
+});
+
+it('a name in two columns: both lines are proposed, and one part alone is not', () => {
+  const hint = (...fields: string[]): string | undefined =>
+    identityHint({
+      connector: {
+        config: {
+          subject: { table: 'customers' },
+          saas: [{ type: 'stripe', identity: { email: { column: 'email' } } }],
+        },
+      },
+      pii: {
+        datamap: {
+          fields: fields.map((field) => ({ field, entity: 'customers', rule: 'person-name' })),
+        },
+      },
+    } as unknown as Parameters<typeof identityHint>[0]);
+  expect(hint('first_name', 'last_name')).toContain(
+    'firstName: { column: first_name }, lastName: { column: last_name }',
+  );
+  expect(hint('imie')).toContain('albo dwie kolumny (firstName i lastName)');
+  expect(hint('imie')).not.toContain('{ column: imie }');
 });

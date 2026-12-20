@@ -20,6 +20,7 @@ import {
   type SubjectIdentity,
 } from '../types.js';
 import {
+  ALL_HERS,
   allPages,
   askWhose,
   decidedPl,
@@ -78,6 +79,13 @@ interface Found extends Omit<Whose, 'hers'> {
   targets: string[];
   /** Named by a person and not there. */
   missing: number;
+}
+
+interface HerCard {
+  id: string;
+  invoices: Rows;
+  /** Contact fields that are not empty. */
+  contact: string[];
 }
 
 const PER_PAGE = 100;
@@ -220,7 +228,8 @@ class FakturowniaConnector implements SaasConnector {
         name: [c.name, fullName(c.first_name, c.last_name)],
         phones: [c.phone, c.mobile_phone],
       }));
-    if (named.length > 0) {
+    const everyCard = named.includes(ALL_HERS);
+    if (named.length > 0 && !everyCard) {
       const targets: string[] = [];
       for (const id of named) {
         if (!all.has(id)) {
@@ -242,7 +251,10 @@ class FakturowniaConnector implements SaasConnector {
         { hers: targets.length > 0 ? targets : named, others: notHers },
         known,
       );
-      return { targets, others, decided, undecided: 0, missing: named.length - targets.length };
+      return {
+        ...{ targets, others, decided, undecided: 0, by: 'named' },
+        missing: named.length - targets.length,
+      };
     }
     const email = identity.email?.trim().toLowerCase() ?? '';
     const onlyHers = (c: Partial<Row>): boolean => {
@@ -250,9 +262,10 @@ class FakturowniaConnector implements SaasConnector {
       return addresses.length === 0 || email === '' || addresses.join() === email;
     };
     if (!identity.externalId) {
-      const found = whose(candidates(all), identity, { hers: [], others: notHers }, known);
+      const said = { hers: everyCard ? [ALL_HERS] : [], others: notHers };
+      const found = whose(candidates(all), identity, said, known);
       // A card that also has the address of somebody else is a card of two people.
-      const mixed = found.hers.length > 1 || [...all.values()].some((c) => !onlyHers(c));
+      const mixed = [...all.values()].some((c) => !onlyHers(c));
       return mixed && found.hers.length > 0
         ? { ...found, targets: [], undecided: found.hers.length, why: 'several', missing: 0 }
         : { ...found, targets: found.hers, missing: 0 };
@@ -272,7 +285,26 @@ class FakturowniaConnector implements SaasConnector {
       known?.isOther(first[0]) === true;
     return doubtful
       ? { ...none, others: 0, undecided: byNumber.size, why: 'several' }
-      : { ...none, targets: [first[0]], others: rest.length - decided };
+      : { ...none, targets: [first[0]], by: 'linked', others: rest.length - decided };
+  }
+
+  /** Her cards with everything that decides what happens to them. Reads only. */
+  private async look(
+    identity: SubjectIdentity,
+    known?: RecordHistory,
+  ): Promise<{ found: Found; cards: HerCard[] }> {
+    const found = await this.find(identity, known);
+    const cards: HerCard[] = [];
+    for (const id of found.targets) {
+      const card = await this.card(id);
+      if (!card) throw this.unexpected(CLIENT);
+      const contact = CONTACT_FIELDS.filter((f) => filled(card[f]));
+      cards.push({ id, invoices: await this.invoices(id), contact });
+    }
+    for (const c of cards)
+      if (c.invoices.size === 0) known?.picks(c.id, found.by ?? 'named', 'delete');
+      else if (c.contact.length > 0) known?.picks(c.id, found.by ?? 'named', 'anonymize');
+    return { found, cards };
   }
 
   /** The filter is checked: without it the list would hold the invoices of everybody. */
@@ -292,7 +324,7 @@ class FakturowniaConnector implements SaasConnector {
     identity: SubjectIdentity,
     known?: RecordHistory,
   ): Promise<readonly ProviderBlock[]> {
-    const { targets, ...found } = await this.find(identity, known);
+    const { targets, ...found } = (await this.look(identity, known)).found;
     return askWhose(
       { ...found, hers: targets },
       {
@@ -349,15 +381,8 @@ class FakturowniaConnector implements SaasConnector {
         note: 'brak identyfikatora tej osoby w Fakturowni',
       };
     }
-    const found = await this.find(identity, known);
-    const cards: { id: string; invoices: Rows; contact: string[] }[] = [];
     // Everything is read before anything is changed.
-    for (const id of found.targets) {
-      const card = await this.card(id);
-      if (!card) throw this.unexpected(CLIENT);
-      const contact = CONTACT_FIELDS.filter((f) => filled(card[f]));
-      cards.push({ id, invoices: await this.invoices(id), contact });
-    }
+    const { found, cards } = await this.look(identity, known);
     const unused = cards.filter((c) => c.invoices.size === 0);
     const kept = cards.filter((c) => c.invoices.size > 0);
     const toEmpty = kept.filter((c) => c.contact.length > 0);
@@ -419,7 +444,9 @@ class FakturowniaConnector implements SaasConnector {
       coverage.push(
         open(
           'client_card',
-          found.why === 'several' ? 'several_records' : 'owner_not_confirmed',
+          found.undecided > 1 || found.why === 'several'
+            ? 'several_records'
+            : 'owner_not_confirmed',
           found.undecided,
         ),
       );

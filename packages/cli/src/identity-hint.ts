@@ -14,7 +14,8 @@ export function identityHint(ctx: EngineContext): string | undefined {
     const { identity } = entry as { identity?: unknown };
     if (typeof identity !== 'object' || identity === null) return false;
     const has = (field: string): boolean => Object.hasOwn(identity, field);
-    return has('email') && !has('name') && !LINKED.some(has);
+    const named = has('name') || (has('firstName') && has('lastName'));
+    return has('email') && !named && !LINKED.some(has);
   });
   if (blind.length === 0) return undefined;
   const table = plain(subject.table);
@@ -23,20 +24,28 @@ export function identityHint(ctx: EngineContext): string | undefined {
       .filter((f) => f.rule === rule)
       .filter((f) => [table, table.replace(/s$/, '')].includes(plain(f.entity)))
       .map((f) => f.field);
-  // One column has to hold the whole name: a first name alone is too little to tell two people apart.
-  const name = columns('person-name').find((c) =>
-    /^(?:name|fullname|displayname|imieinazwisko|imienazwisko|nazwiskoimie|nazwiskoiimie)$/.test(
-      plain(c),
-    ),
+  const named = (pattern: RegExp): string | undefined =>
+    columns('person-name').find((c) => pattern.test(plain(c)));
+  // A first name alone is too little to tell two people apart: the whole name, or both its parts.
+  const whole = named(
+    /^(?:name|fullname|displayname|imieinazwisko|imienazwisko|nazwiskoimie|nazwiskoiimie)$/,
   );
+  const first = named(/^(?:firstname|givenname|fname|imie)$/);
+  const last = named(/^(?:lastname|familyname|surname|lname|nazwisko)$/);
+  const name =
+    whole !== undefined
+      ? `name: { column: ${whole} }`
+      : first !== undefined && last !== undefined
+        ? `firstName: { column: ${first} }, lastName: { column: ${last} }`
+        : undefined;
   const [phone] = columns('phone');
   const lines = [
-    ...(name === undefined ? [] : [`name: { column: ${name} }`]),
+    ...(name === undefined ? [] : [name]),
     ...(phone === undefined ? [] : [`phone: { column: ${phone} }`]),
   ];
   const services = blind.map((s) => s.name ?? s.type).join(', ');
   const why = `Sam adres e-mail nie dowodzi, czyj to wpis, więc program zapyta o każdy wpis znaleziony w: ${services}.`;
   return name === undefined
-    ? `${why} Żeby pytał rzadziej, dopisz w konfiguracji łącznika, w sekcji identity, kolumnę z imieniem i nazwiskiem (name). Telefon jej nie zastąpi: dzieli go cała rodzina.`
+    ? `${why} Żeby pytał rzadziej, dopisz w konfiguracji łącznika, w sekcji identity, kolumnę z imieniem i nazwiskiem (name) albo dwie kolumny (firstName i lastName). Telefon jej nie zastąpi: dzieli go cała rodzina.`
     : `${why} Żeby pytał rzadziej, dopisz w konfiguracji łącznika, w sekcji identity: ${lines.join(', ')}. Te kolumny program tylko porównuje z wpisem.`;
 }

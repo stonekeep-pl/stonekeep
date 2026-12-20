@@ -19,6 +19,7 @@ import {
   type SubjectIdentity,
 } from '../types.js';
 import {
+  ALL_HERS,
   askWhose,
   decidedPl,
   emailForms,
@@ -235,7 +236,8 @@ class Auth0Connector implements SaasConnector {
     if (own && identity.userId) targets.add(identity.userId);
     // A person said that these are the same person too. They must be among what was found, so that
     // a mistyped id cannot reach somebody else.
-    for (const id of idList(identity.otherUserIds)) {
+    const named = idList(identity.otherUserIds);
+    for (const id of named.filter((n) => n !== ALL_HERS)) {
       if (!byEmail.has(id) && !targets.has(id))
         throw new StonekeepError(
           'SAFETY',
@@ -248,13 +250,15 @@ class Auth0Connector implements SaasConnector {
       identity,
       {
         linked: identity.userId !== undefined,
-        hers: [...targets],
+        hers: [...targets, ...named.filter((n) => n === ALL_HERS)],
         others: idList(identity.notUserIds),
-        said: idList(identity.otherUserIds).length > 0,
+        said: named.length > 0,
       },
       known,
     );
     for (const id of found.hers) targets.add(id);
+    for (const id of targets)
+      known?.picks(id, id === identity.userId ? 'linked' : (found.by ?? 'named'), 'delete');
     return {
       targets: [...targets],
       others: forms.length === 0 ? null : found.others,

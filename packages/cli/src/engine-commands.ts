@@ -36,6 +36,7 @@ import type {
 import type {
   DeletionOptions,
   DeletionReport,
+  PickedRecords,
   PostErasureStep,
   ProviderCopyResult,
   ShownAccount,
@@ -52,7 +53,7 @@ import {
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
 import { identityHint } from './identity-hint.js';
-import { RECORDS_FILENAME, readRecords, saveRecords } from './records-file.js';
+import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
 import { explainLeftRun, leftRuns, startJournal } from './run-journal.js';
@@ -354,6 +355,21 @@ function parseSaasIdentities(
 }
 
 /** Exported for its test: no stand-in of a service keeps a record that it says is gone. */
+/** "2" alone beside the word "contact" reads like the number of a contact. */
+const recordsPl = (n: number): string => {
+  const few = n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);
+  return `${n} ${n === 1 ? 'wpis' : few ? 'wpisy' : 'wpisów'}`;
+};
+/** Why a record was taken for hers. The person who approves the plan reads this. */
+const BASIS_PL: Readonly<Record<PickedRecords['basis'], string>> = {
+  linked: 'numer zapisany w bazie sklepu',
+  named: 'wskazany w tej sprawie',
+  name: 'wpis z tym adresem, to samo imię i nazwisko, ten sam telefon',
+  name_only:
+    'wpis z tym adresem, to samo imię i nazwisko. Telefonu nie porównano, więc może to być ktoś o tym samym imieniu i nazwisku',
+};
+const FATE_PL = { delete: 'usunięcia', anonymize: 'wyczyszczenia' } as const;
+
 export function printDeletionReport(r: DeletionReport, io: Io): void {
   const label = r.stopped
     ? 'ZATRZYMANO'
@@ -370,11 +386,13 @@ export function printDeletionReport(r: DeletionReport, io: Io): void {
     if (c.database) printDelete(c.database, io);
     for (const s of c.steps ?? [])
       io.stdout(
-        `  ${pad(s.action, 9)}  ${pad(s.resource, 15)}  ${s.countKnown === false ? 'nie policzono' : s.count}\n`,
+        `  ${pad(s.action, 9)}  ${pad(s.resource, 15)}  ${s.countKnown === false ? 'nie policzono' : recordsPl(s.count)}\n`,
       );
+    for (const p of c.records ?? [])
+      io.stdout(`  dlaczego   ${recordsPl(p.count)} do ${FATE_PL[p.does]}: ${BASIS_PL[p.basis]}\n`);
     for (const k of c.retained ?? [])
       io.stdout(
-        `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : k.count}  (${k.reason})\n`,
+        `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : recordsPl(k.count)}  (${k.reason})\n`,
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
     if (c.error) io.stdout(`  błąd: ${c.error.message}\n`);
@@ -915,6 +933,7 @@ async function runDelete(
       `uwaga: --accept-account zastępuje konto zaakceptowane wcześniej: ${replaced.map((n) => `${n}: ${printable(known[n] ?? '')} -> ${printable(given[n] ?? '')}`).join(', ')}\n`,
     );
   const accepted = { ...known, ...given };
+  const book = openRecords(dir, passwordIn(io.env[config.connection.urlEnv]));
   // A missing secret must show up now, not only at the real run.
   const ledgerSecret = config.consent
     ? engine.requireEnv(io.env, config.consent.secretEnv, 'consent ledger secret')
@@ -954,9 +973,10 @@ async function runDelete(
         identityOverrides: parseSaasIdentities(flags, io.env),
         acceptedAccounts: accepted,
         records: {
-          known: readRecords(dir),
+          known: book.known(),
+          keyed: book.keyed,
           save: (added) => {
-            const fresh = saveRecords(dir, added, withAnswers);
+            const fresh = book.save(added, withAnswers);
             if (fresh > 0)
               io.stderr(
                 `Zapamiętano wpisy u dostawców, które nie należą do tej osoby albo nie wiadomo czyje są: ${fresh}. Zatwierdź w repozytorium plik ${RECORDS_FILENAME}: chroni je także po przywróceniu bazy z kopii.\n`,
@@ -1179,12 +1199,17 @@ export async function runEngineCommand(
         if (flags.withProviders) {
           const { copyFromProviders, createSaasConnectors, isWholeCopy } =
             await import('@stonekeep/connectors');
+          const book = openRecords(
+            dirname(connectorPath),
+            passwordIn(io.env[now.connector.config.connection.urlEnv]),
+          );
           providers = await copyFromProviders({
             database: copy,
             saas: await createSaasConnectors(saas, io.env),
             subject: await copy.canonicalKey(subject),
             identityOverrides: parseSaasIdentities(flags, io.env),
-            known: readRecords(dirname(connectorPath)),
+            known: book.known(),
+            keyed: book.keyed,
           });
           servicesComplete = providers.every(isWholeCopy);
           if (!flags.json) printProviderCopies(providers, servicesComplete, io);

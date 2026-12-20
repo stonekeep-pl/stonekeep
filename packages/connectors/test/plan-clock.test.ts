@@ -17,6 +17,7 @@ const world = (rows: Record<string, number> = { 'orders delete': 2 }): PlanInput
     rows,
   },
   accounts: [{ connector: 'payu', state: 'accepted', mark: '0123456789abcdef' }],
+  records: [],
   person: 'p',
   mode: ['delete', false, false],
 });
@@ -26,6 +27,26 @@ const run = (agreed: PlanRecord, at: Date, now = world()): PlanRecord | string[]
   const differences = comparePlan(agreed.code, found, at);
   return differences.length > 0 ? differences : asAgreed(agreed.code, found);
 };
+
+describe('the plan covers the records at the services', () => {
+  const at = new Date('2026-12-20T07:13:00Z');
+  const withRecords = (...records: [string, string][]): PlanInput => ({
+    ...world(),
+    records: [records],
+  });
+  it.each<[string, PlanInput]>([
+    ['another record in its place', withRecords(['m2', 'delete'])],
+    ['one more', withRecords(['m1', 'delete'], ['m2', 'delete'])],
+    ['deleted instead of emptied', withRecords(['m1', 'anonymize'])],
+    ['gone', withRecords()],
+  ])('%s is another plan, and it says so', (_, now) => {
+    const agreed = makePlan(withRecords(['m1', 'delete']), at);
+    expect(run(agreed, at, now)).toEqual([
+      'wpisy tej osoby u dostawcy, konto dostawcy albo lista systemów',
+    ]);
+    expect(run(agreed, at, withRecords(['m1', 'delete']))).toMatchObject({ code: agreed.code });
+  });
+});
 
 describe('the report names the approved plan', () => {
   it.each([

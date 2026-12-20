@@ -61,9 +61,13 @@ describe('GetResponse', () => {
     });
   const ids = () => gr.contacts.map((c) => c.contactId);
 
-  it('deletes the contact on every configured list and leaves other lists and people alone', async () => {
+  it('one name on several lists: asks, and then deletes on every configured list and nowhere else', async () => {
     gr.contacts.push(contact('cPromo', ALICE, 'PROMO'), contact('cOld', ALICE, 'OLD'));
-    const out = await erase({ email: ALICE });
+    expect(stateOf(await erase({ email: ALICE }), 'contact')).toMatchObject([
+      { state: 'unknown', cause: 'several_records', count: 3 },
+    ]);
+    expect(ids()).toHaveLength(4);
+    const out = await erase({ email: ALICE, contactIds: 'wszystkie' });
     expect(ids()).toEqual(['cBob', 'cOld']);
     expect(stateOf(out, 'contact')).toMatchObject([{ state: 'executed', count: 2 }]);
     expect(stateOf(out, 'other_contact')).toMatchObject([{ cause: 'other_records', count: 1 }]);
@@ -129,7 +133,9 @@ describe('GetResponse', () => {
 
   it('reads every page', async () => {
     gr.contacts = Array.from({ length: 101 }, (_, i) => contact(`c${i}`, ALICE, `L${i}`));
-    const out = await erase({ email: ALICE });
+    const asked = await erase({ email: ALICE });
+    expect(stateOf(asked, 'contact')).toMatchObject([{ count: 101 }]);
+    const out = await erase({ email: ALICE, contactIds: 'wszystkie' });
     expect(stateOf(out, 'other_contact')).toMatchObject([{ count: 101 }]);
   });
 

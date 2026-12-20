@@ -8,8 +8,9 @@
   GetResponse and Fakturownia deleted the only record with her e-mail; it could be somebody else's, for example after a
   restored backup. Now only the same full name proves whose it is (`identity.name` in the connector config), and only when nothing
   contradicts, such as another phone (`identity.phone`) or another record with the address; or a person answers with the
-  number of the record. Without `identity.name` every such record is asked about. Answers "not hers" stay in
-  `stonekeep.contacts.json` as keyed marks and protect the record in every later case.
+  number of the record, or with `wszystkie` for all of them. A name may stand in two columns (`identity.firstName`,
+  `identity.lastName`). The dry run says why each record is taken for hers, and the code of the plan covers the records. Without `identity.name` every such record is asked about. Answers "not hers" stay in
+  `stonekeep.contacts.json` as marks with a slow key (scrypt) and protect the record in every later case.
 - **`stonekeep panel plik` finds the person in more spellings:** names in every case of Polish grammar, invisible
   characters, look-alike letters, a phone with words between its digits, a long number in every field. The company's own
   data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the
@@ -21,7 +22,7 @@
 - **`stonekeep flows --init`** writes the section `flows` with the recipients that the code names, as a proposal.
   Without the section, `flows` says so in Polish. `scan` and `check` point to `stonekeep migracja` when the map is old.
 - **The dry run of `delete`** names the services that are searched by the address alone, and proposes the lines
-  `identity.name` and `identity.phone` with the columns of this project, so that fewer records have to be asked about.
+  for the name and the phone with the columns of this project, so that fewer records have to be asked about.
 - **Reports for a client:** dates read "20 grudnia 2026" everywhere, verdicts and headings are never broken inside a word,
   and a simulation says so beside each result.
 - **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one

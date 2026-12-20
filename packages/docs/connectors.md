@@ -135,7 +135,8 @@ compares. Any difference stops the run with exit code 5 and is named:
 - the database or server, its structure, keys, triggers (with their bodies) and rights,
 - the connector config, the data map and the rules, the decision of the retention rules,
 - the rows of the person by table and action,
-- the provider accounts, the person and the ids used at the providers, the mode and the options.
+- the provider accounts, the records there that would be changed and what happens to them, the person and the ids used
+  at the providers, the mode and the options.
 
 `--plan report.json`, the file the dry run wrote with `-o`, also names the table and the numbers. The code
 is valid for 72 hours. It holds no personal data. It binds a run to a plan; it is **not a signature** and
@@ -177,10 +178,11 @@ The same address is never proof by itself: a mailbox is shared, inherited or mis
 service is gone for somebody else. Stripe, Auth0, Mailchimp, GetResponse and Fakturownia follow one rule:
 
 > Without a link by number in your database (`customerId`, `userId`, `externalId`) or a number named in this case, only
-> the same full name proves whose a record is, and only when nothing contradicts. A phone alone never proves, it can
-> only contradict: the address and the phone are exactly what a household shares.
+> the same full name proves whose a record is, and only when nothing contradicts and it is the only record. A phone
+> alone never proves, it can only contradict: the address and the phone are exactly what a household shares.
 
-Another record with the same address contradicts too, also one that was there earlier. The same name means the same
+More than one record with the address is a question, also when each has her name, and also when the other one was there
+only earlier. The same name means the same
 words in any order; capitals, Polish marks and the titles Pan, Pani, Mr, Mrs, Ms, dr and inż. do not count. One word
 more or less is another name ("Alice i Bob Liddell"), and an address in the field of the name is no name.
 
@@ -194,15 +196,35 @@ identity:
   phone: { column: phone }
 ```
 
+With two columns write `firstName: { column: first_name }` and `lastName: { column: last_name }` instead of `name`.
+
 Otherwise the run stops before any change. Look the record up and answer with its number:
 `--saas-identity-env getresponse.contactIds=VAR` for hers, `getresponse.notContactIds=VAR` for somebody else's, also
 when you do not know. The fields for the other services: `clientIds` / `notClientIds` (Fakturownia),
 `otherCustomerIds` / `notCustomerIds` (Stripe), `otherUserIds` / `notUserIds` (Auth0), `listIds` / `notListIds`
-(Mailchimp, the ids of the audiences).
+(Mailchimp, the ids of the audiences). When all records that were found are hers, write the word `wszystkie` instead of
+the numbers, e.g. for two ways to sign in at Auth0. It does not count when another name or phone contradicts, and it
+never reaches a record that somebody called not hers.
+
+The dry run says for each record why it is taken for hers: the number is in your database, a person named it in this
+case, or only the address and the full name fit. In the last case it may be somebody of the same name: look before you
+approve. The code of the plan covers these records and what happens to them. A record that appears, changes or takes the
+place of another one after the plan stops the run before the first change, and one that comes during the run stops that
+service.
 
 The answers are kept in `stonekeep.contacts.json` next to the config. Commit it: it protects other people also when
-the database comes back from a backup. It holds only marks made with the password of the database, no id and no
-address. After a change of that password nobody can read them, and Stonekeep asks about every record again.
+the database comes back from a backup.
+
+- **What the file holds:** keyed marks, no id, no address and no name. Whoever reads it sees how many answers there are,
+  for which service, on which day, and which of them are about the same person.
+- **What protects it:** the key is made from the password of the database with scrypt (128 MB for every guess) and a
+  random salt. That makes guessing slow, not impossible. A short or common password stays weak: whoever guesses it can
+  test which numbers of persons and records are in the file. Use a long random password, as for the database itself.
+- **A wrong "not hers"** is taken back by naming the record as hers, e.g. `getresponse.contactIds=VAR`.
+- **After a change of the database password** nobody can read the old answers, and Stonekeep asks about every record
+  found by the address. Give the number of her record; that always works, and "not hers" for another one is not enough.
+  To start over, delete the file in a commit of its own. Then only the rule above and the plan protect other people.
+- **Another account at the service:** earlier answers do not count there. Stonekeep says so and asks again.
 
 ### The four phases
 

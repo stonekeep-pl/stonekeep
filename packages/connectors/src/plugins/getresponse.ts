@@ -20,6 +20,7 @@ import {
   type SubjectIdentity,
 } from '../types.js';
 import {
+  ALL_HERS,
   allPages,
   askWhose,
   decidedPl,
@@ -160,12 +161,12 @@ class GetresponseConnector implements SaasConnector {
       known,
     );
     // An id that is not found changes nobody, and what was found instead stays open.
-    if (named.length > 0 || found.hers.length === 0) return { ...found, targets: found.hers };
-    const listOf = (id: string): string => contacts.get(id)?.campaign?.campaignId ?? '';
-    // Two contacts with one name on one list: one of them may be a relative of hers.
-    if (new Set(found.hers.map(listOf)).size < found.hers.length)
-      return { ...found, hers: [], targets: [], undecided: found.hers.length, why: 'several' };
-    const targets = found.hers.filter((id) => this.config.campaignIds.includes(listOf(id)));
+    const byNumber = named.length > 0 && !named.includes(ALL_HERS);
+    const targets = found.hers.filter(
+      (id) =>
+        byNumber || this.config.campaignIds.includes(contacts.get(id)?.campaign?.campaignId ?? ''),
+    );
+    for (const id of targets) known?.picks(id, found.by ?? 'named', 'delete');
     return { ...found, targets, others: found.others + found.hers.length - targets.length };
   }
 

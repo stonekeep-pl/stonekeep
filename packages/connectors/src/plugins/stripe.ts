@@ -21,6 +21,7 @@ import {
   type SubjectIdentity,
 } from '../types.js';
 import {
+  ALL_HERS,
   askWhose,
   decidedPl,
   emailForms,
@@ -310,7 +311,8 @@ class StripeConnector implements SaasConnector {
     if (own && own.deleted !== true) targets.set(own.id, own);
     // A person said that these are the same person too. They must be among what was found, so that
     // a mistyped id cannot reach somebody else.
-    for (const id of idList(identity.otherCustomerIds)) {
+    const named = idList(identity.otherCustomerIds);
+    for (const id of named.filter((n) => n !== ALL_HERS)) {
       const c = byEmail.get(id);
       if (!c && !targets.has(id))
         throw new StonekeepError(
@@ -327,9 +329,9 @@ class StripeConnector implements SaasConnector {
       identity,
       {
         linked: identity.customerId !== undefined,
-        hers: [...targets.keys()],
+        hers: [...targets.keys(), ...named.filter((n) => n === ALL_HERS)],
         others: idList(identity.notCustomerIds),
-        said: idList(identity.otherCustomerIds).length > 0,
+        said: named.length > 0,
       },
       known,
     );
@@ -337,6 +339,8 @@ class StripeConnector implements SaasConnector {
       const c = byEmail.get(id);
       if (c) targets.set(id, c);
     }
+    for (const id of targets.keys())
+      known?.picks(id, id === identity.customerId ? 'linked' : (found.by ?? 'named'), 'anonymize');
     return {
       targets: [...targets.values()],
       deletedInStripe: own?.deleted === true,

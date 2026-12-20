@@ -32,7 +32,7 @@ const PART_PL: Readonly<Record<Part, string>> = {
   config: 'konfiguracja łącznika',
   rules: 'kolumny z danymi osobowymi (mapa, reguły) albo decyzja reguł przechowywania',
   rows: 'liczba wierszy osoby albo same wiersze',
-  accounts: 'konto dostawcy albo lista systemów',
+  accounts: 'wpisy tej osoby u dostawcy, konto dostawcy albo lista systemów',
   person: 'osoba albo jej identyfikatory',
   mode: 'sposób wykonania (usunięcie lub anonimizacja, opcje)',
 };
@@ -76,6 +76,8 @@ const sorted = (o: Readonly<Record<string, unknown>>): [string, unknown][] =>
 export interface PlanInput {
   facts: PlanFacts | undefined;
   accounts: readonly PlanAccount[];
+  /** For each service: a keyed mark of every record that would be changed, and what happens to it. */
+  records: readonly (readonly (readonly [mark: string, does: string])[])[];
   /** Keyed code of the person and the ids used at the providers. */
   person: string | undefined;
   /** Everything else that decides how the run works. */
@@ -91,7 +93,7 @@ export function makePlan(input: PlanInput, issued: Date): PlanRecord {
     rules: [facts?.rules, facts?.retention],
     rows: [sorted(facts?.rows ?? {}), facts?.keys],
     // Accepting an account later changes the verdict, not what the run does.
-    accounts: input.accounts.map((a) => [a.connector, a.mark]),
+    accounts: input.accounts.map((a, i) => [a.connector, a.mark, input.records[i] ?? []]),
     person: input.person,
     mode: input.mode,
   };

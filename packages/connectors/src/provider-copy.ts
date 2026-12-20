@@ -42,6 +42,8 @@ export async function copyFromProviders(o: {
   identityOverrides?: Readonly<Record<string, SubjectIdentity>>;
   /** What people said earlier about records at the services, see `DeletionOptions.records`. */
   known?: readonly KnownRecord[];
+  /** Makes the marks in that list. Default: the key of the database. */
+  keyed?: (subject: string, context: string) => string | undefined;
 }): Promise<ProviderCopyResult[]> {
   const columns = columnsFor(o.saas);
   const row = columns.length > 0 ? await o.database.lookupSubject(o.subject, columns) : null;
@@ -65,9 +67,12 @@ export async function copyFromProviders(o: {
         const account = known.length > 0 ? await c.account?.().catch(() => null) : undefined;
         const history = historyOf(
           known,
-          account === null ? undefined : account ? markOf(c.type, account.id) : c.name,
+          {
+            connector: c.name,
+            system: account === null ? undefined : account ? markOf(c.type, account.id) : c.name,
+          },
           o.subject,
-          (of, context) => o.database.finishCode?.(of, context),
+          o.keyed ?? ((of, context) => o.database.finishCode?.(of, context)),
         );
         const copy = await c.export(identity, history);
         const state =
