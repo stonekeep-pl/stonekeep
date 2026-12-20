@@ -130,7 +130,7 @@ describe('a new column that is only stated with the record', () => {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
     dir = repo;
   });
-  const LINE = 'Nowe kolumny wpisu o osobie, bez osobnego pytania';
+  const LINE = 'Nowe kwoty, daty i podobne kolumny w tabelach o ludziach';
   const review = async () =>
     JSON.parse((await run('pr', '--base', 'A', '--format', 'json')).out) as ChangeReview;
 

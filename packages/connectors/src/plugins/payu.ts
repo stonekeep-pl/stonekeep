@@ -60,7 +60,7 @@ export const payuConfigSchema = z
 export type PayuConfig = z.output<typeof payuConfigSchema>;
 
 const RETENTION_REASON =
-  'Orders and payments are kept as accounting records (tax and anti-money-laundering rules)';
+  'zamówienia są zachowywane jako dokumenty księgowe i nie są ruszane; wymagają decyzji osoby odpowiedzialnej';
 
 interface PayuToken {
   access_token?: string;
@@ -280,7 +280,7 @@ class PayuConnector implements SaasConnector {
               {
                 resource: 'blik_token',
                 count: blik.count,
-                reason: 'PayU does not allow deleting BLIK tokens through the API',
+                reason: 'PayU nie pozwala usuwać tokenów BLIK przez API',
               },
             ]
           : []),

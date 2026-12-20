@@ -205,7 +205,7 @@ describe('Stripe: the other places of one person', () => {
       { state: 'unknown', cause: 'other_records', count: 1 },
     ]);
     expect(second.name).toBe('Anna Nowak');
-    expect(request.nextActions.map(describeNextActionPl).join(' ')).toContain(
+    expect(request.nextActions.map((a) => describeNextActionPl(a)).join(' ')).toContain(
       'inne wpisy z adresem e-mail',
     );
   });
@@ -321,7 +321,9 @@ describe('Stripe: test key and real data', () => {
     expect(await s.connector.precheck?.(ANNA)).toEqual([]); // test data throughout: may run
     const { request } = await judge(s.connector, ANNA);
     expect(request.decision).toBe('open');
-    expect(request.nextActions.map(describeNextActionPl).join(' ')).toContain('trybie testowym');
+    expect(request.nextActions.map((a) => describeNextActionPl(a)).join(' ')).toContain(
+      'trybie testowym',
+    );
   });
 
   it('a test key that does not know the customer of the row stops the run', async () => {
