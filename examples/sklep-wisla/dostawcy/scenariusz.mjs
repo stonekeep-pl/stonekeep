@@ -19,7 +19,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
@@ -33,37 +33,40 @@ import { STUB_ENV as USLUGI_ENV, startStubs as startUslugi } from './atrapy.mjs'
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROJEKT = resolve(HERE, '../projekt');
 const CLI = resolve(HERE, '../../../packages/cli/bin/stonekeep.js');
-const { values } = parseArgs({ options: { out: { type: 'string' } } });
-const out = resolve(values.out ?? 'sklep-wisla-dostawcy');
-
-const say = (line) => process.stdout.write(`${line}\n`);
-const kroki = [];
-function krok(co, kod) {
-  kroki.push({ co, kod });
-  say(`${String(kroki.length).padStart(2)}. ${co} (kod ${kod})`);
-}
 function sprawdz(warunek, co) {
   if (!warunek) throw new Error(`przebieg nie zgadza się z opowieścią: ${co}`);
 }
 const skrot = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 
-async function scenariusz(work, stops) {
+/**
+ * `projekt`: the shop as it is now (migracje/, stonekeep-datamap.json, stonekeep.connector.yaml).
+ * `zgoda(plan, nr)`: whoever has to agree to a plan before it is applied; it throws to refuse.
+ */
+async function scenariusz({ work, stops, say, projekt, zgoda }) {
+  const kroki = [];
+  const krok = (co, kod) => {
+    kroki.push({ co, kod });
+    say(`${String(kroki.length).padStart(2)}. ${co} (kod ${kod})`);
+  };
   const platnosci = await startPlatnosci();
   stops.push(() => platnosci.stop());
   const uslugi = await startUslugi();
   stops.push(() => uslugi.stop());
   const db = await PGlite.create();
   stops.push(() => db.close());
-  await db.exec(readFileSync(join(PROJEKT, 'migracje', '001_start.sql'), 'utf8'));
+  const migracje = join(projekt, 'migracje');
+  for (const f of readdirSync(migracje).sort())
+    await db.exec(readFileSync(join(migracje, f), 'utf8'));
   await db.exec(readFileSync(join(PROJEKT, 'dane', 'seed.sql'), 'utf8'));
   const server = new PGLiteSocketServer({ db, port: 0, host: '127.0.0.1' });
   await server.start();
   stops.push(() => server.stop());
 
-  cpSync(join(PROJEKT, 'stonekeep-datamap.json'), join(work, 'stonekeep-datamap.json'));
+  cpSync(join(projekt, 'stonekeep-datamap.json'), join(work, 'stonekeep-datamap.json'));
+  const connector = join(projekt === PROJEKT ? HERE : projekt, 'stonekeep.connector.yaml');
   writeFileSync(
     join(work, 'stonekeep.connector.yaml'),
-    readFileSync(join(HERE, 'stonekeep.connector.yaml'), 'utf8')
+    readFileSync(connector, 'utf8')
       .replace('__GETRESPONSE_URL__', uslugi.getresponseUrl)
       .replace('__FAKTUROWNIA_URL__', uslugi.fakturowniaUrl)
       .replace('__PAYU_URL__', platnosci.payuUrl)
@@ -227,6 +230,8 @@ async function scenariusz(work, stops) {
     },
     { service: 'fakturownia', method: 'PUT', path: /501/, times: 99, how: 503 },
   );
+  await zgoda(plan.plan.code, 1);
+  sprawdz((await stan()) === pierwotny, 'przed zgodą na plan nic się nie zmienia');
   await stonekeep(
     [
       'delete',
@@ -285,8 +290,9 @@ async function scenariusz(work, stops) {
       'payu.extCustomerId=KLIENT',
     ].flatMap((i) => ['--saas-identity-env', i]),
   ];
-  const dokoncz = async (file, kodWyjscia) => {
+  const dokoncz = async (file, kodWyjscia, nr) => {
     const p = JSON.parse((await stonekeep(['delete', ...DALEJ, '--json'], { kod: 0 })).stdout);
+    await zgoda(p.plan.code, nr);
     await stonekeep(['delete', ...DALEJ, '--apply', '--plan', p.plan.code, '-o', file], {
       kod: kodWyjscia,
     });
@@ -295,11 +301,11 @@ async function scenariusz(work, stops) {
   uslugi.faults.length = 0;
   uslugi.faults.push({ service: 'fakturownia', method: 'PUT', path: /501/, times: 1, how: 409 });
   const przed = uslugi.writes().length;
-  const dwa = await dokoncz('raport-2.json', 3);
+  const dwa = await dokoncz('raport-2.json', 3, 2);
   sprawdz(system(dwa, 'fakturownia').error.status === 409, 'konflikt jest w raporcie');
   krok('Pierwsze wznowienie: Fakturownia zgłasza konflikt (409), sprawa zostaje otwarta', 3);
 
-  const trzy = await dokoncz('raport-3.json', 0);
+  const trzy = await dokoncz('raport-3.json', 0, 3);
   sprawdz(
     uslugi
       .writes()
@@ -410,28 +416,43 @@ async function scenariusz(work, stops) {
       !/example\.test|Teodozja|kA1|demo-/.test(readFileSync(join(work, f), 'utf8')),
       `${f} nie zawiera danych osobowych ani sekretów`,
     );
+  writeFileSync(join(work, 'ocena.json'), `${JSON.stringify(ocena, null, 2)}\n`);
   return { symulacja: true, kroki, krokiReczne: reczne, drugiKlientBezZmian: true, sprawa };
 }
 
-async function main() {
+/** The whole case into the new folder `out`. */
+export async function przeprowadz({ out, say, projekt = PROJEKT, zgoda = async () => undefined }) {
   if (existsSync(out) && readdirSync(out).length > 0)
     throw new Error(`Folder wyniku nie jest pusty, wybierz inny: ${out}`);
   const work = mkdtempSync(join(tmpdir(), 'wisla-dostawcy-'));
   const stops = [];
   try {
-    const wynik = await scenariusz(work, stops);
+    const wynik = await scenariusz({ work, stops, say, projekt, zgoda });
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, 'wynik.json'), `${JSON.stringify(wynik, null, 2)}\n`);
-    for (const f of ['raport-1.json', 'raport-2.json', 'raport-3.json', 'decyzje.yaml'])
+    for (const f of [
+      'raport-1.json',
+      'raport-2.json',
+      'raport-3.json',
+      'decyzje.yaml',
+      'ocena.json',
+    ])
       cpSync(join(work, f), join(out, f));
     say(`\nDrugi klient: bez zmian. Raporty i decyzje: ${out}`);
+    return wynik;
   } finally {
     for (const stop of stops.reverse()) await Promise.resolve(stop()).catch(() => undefined);
     rmSync(work, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 
-main().catch((error) => {
-  process.stderr.write(`Symulacja nie doszła do końca: ${error.message}\n`);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values } = parseArgs({ options: { out: { type: 'string' } } });
+  przeprowadz({
+    out: resolve(values.out ?? 'sklep-wisla-dostawcy'),
+    say: (line) => process.stdout.write(`${line}\n`),
+  }).catch((error) => {
+    process.stderr.write(`Symulacja nie doszła do końca: ${error.message}\n`);
+    process.exitCode = 1;
+  });
+}

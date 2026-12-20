@@ -21,9 +21,7 @@
       "policy": {
         "purpose": "kurier dzwoni do osoby, która odbiera paczkę",
         "owner": "zespół zamówień",
-        "recipients": [
-          "Kurier Bałtyk"
-        ],
+        "recipients": ["Kurier Bałtyk"],
         "retention": "rok od dostawy",
         "noticeReview": "tak"
       },
