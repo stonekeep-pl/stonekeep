@@ -119,6 +119,7 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   many_objects: 'dane w obiektach zagnieżdżonych w kolejnych obiektach; dalej ich nie śledzono',
   not_settled:
     'zabrakło czasu, by ponownie prześledzić wartości z pól klas i zmiennych modułów; części ścieżek może brakować',
+  unknown_value: 'nie ustalono, co trafia do dziennika albo odbiorcy',
   component_markup: 'komponent Vue, Svelte lub Astro: przeczytano tylko skrypt, a znaczników nie',
   excluded_folder: 'katalog z bibliotekami lub wynikiem budowania, pominięty',
 };

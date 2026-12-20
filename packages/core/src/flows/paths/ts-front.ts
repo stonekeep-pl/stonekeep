@@ -8,6 +8,7 @@
  */
 import { isComponentFile } from '../../changes/component.js';
 import { holdsCode } from '../analyse.js';
+import { addresses } from './address.js';
 import { DECLARATIONS } from './files.js';
 import { own } from './own.js';
 import type ts from 'typescript';
@@ -1393,7 +1394,7 @@ class FileLowering {
     const value = d.initializer
       ? this.withType(this.expr(d.initializer, name, exportName), d.type)
       : ambient
-        ? this.withType({ k: 'lit', pos: this.pos(d) }, d.type)
+        ? this.withType({ k: 'lit', pos: this.pos(d), ambient: true }, d.type)
         : undefined;
     if (value?.k === 'class' && name !== undefined) this.info.exports.set(name, { cls: value.cls });
     out.push({ k: 'let', pos: this.pos(d), pattern, value });
@@ -1486,6 +1487,11 @@ class FileLowering {
             (x) => literalFacts(x.text).mask === true,
           ) || undefined,
         host: complete ? host : undefined,
+        into: addresses(
+          node.templateSpans.map((_, i) =>
+            i === 0 ? node.head.text : (node.templateSpans[i - 1]?.literal.text ?? ''),
+          ),
+        ),
       };
     }
     if (ts.isBinaryExpression(node)) return this.binary(node, pos);
@@ -1654,6 +1660,12 @@ class FileLowering {
           partPos: parts.map((x) => this.pos(x)),
           concat: true,
           host,
+          into: addresses(
+            parts.map((_, i) => {
+              const before = parts[i - 1];
+              return before && ts.isStringLiteralLike(before) ? before.text : '';
+            }),
+          ),
         };
       }
       case K.AmpersandAmpersandToken:

@@ -4,6 +4,8 @@ import { isComponentFile } from '../../changes/component.js';
 
 /** Drupal keeps PHP in files of its own kinds. */
 export const PHP_FILE = /\.(?:php\d?|phtml|inc|module|install|theme|profile|engine)$/i;
+/** Read only for the addresses that its markup is built with. */
+export const TWIG_FILE = /\.twig$/i;
 export const JS_FILE = /\.(?:[cm]?js|jsx)$/i;
 export const TS_FILE = /\.(?:[cm]?ts|tsx)$/i;
 /** Types only: nothing in it runs. */

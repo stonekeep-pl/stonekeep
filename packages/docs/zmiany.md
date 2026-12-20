@@ -111,7 +111,20 @@ plik do pominiętego katalogu, zmienia `.ts` na inną nazwę albo dodaje osobne 
 
 Z komponentów Vue i Svelte `stonekeep pr` czyta `<script lang="ts">`, a z komponentów Astro część między znacznikami `---`
 i skrypty. Wyglądu strony nie czyta, choć i tam można wywołać funkcję, więc gdy zmiana go dotyczy, komponent jest na liście.
-Komponent ze skryptem w JavaScript jest na niej jako inny język. `stonekeep flows` komponentów jeszcze nie czyta.
+Komponent ze skryptem w JavaScript jest na niej jako inny język. `stonekeep flows` czyta komponenty tak samo.
+
+Adres innej firmy wpisany w stronę albo w tekst, np. `<img src="https://licznik.example/p?e=…">`, to też przekazanie
+danych, jeśli trafia do niego pole osobowe. Program szuka takich adresów w TypeScript, JavaScript, PHP, Blade i Twig.
+Strona, która tylko pokazuje pole, `mailto:`, `tel:` i adres własnego serwisu to nie przekazanie.
+
+Gdy w zmienionym pliku coś trafia do dziennika albo odbiorcy, a z kodu nie wynika, co to jest, program:
+
+- pyta o pole, jeśli wskazuje na nie nazwa (`$user->telefon`),
+- pyta o cały obiekt, jeśli jego nazwa pasuje do tabeli (`json_encode($user)`),
+- w pozostałych przypadkach podaje plik i wiersz na liście „Nie sprawdzono”.
+
+Wartość bez typu, np. `u: any`, program ocenia według pola o tej samej nazwie i pisze, że to prawdopodobnie ono. To, na co
+klient się zgodził, przechodzi. Gdy pole jest objęte zakazem, wynik brzmi „nie wiadomo”, a kod wyjścia to 1.
 
 Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze.
 

@@ -28,6 +28,8 @@ export type Expr =
       regex?: boolean | undefined;
       /** A small whole number, e.g. how many characters `slice` keeps. */
       num?: number | undefined;
+      /** `declare const x: any`: the value comes from somewhere else. */
+      ambient?: boolean | undefined;
       /** `undefined` / `null`: used to tell `{ ...o, phone: undefined }`. */
       nullish?: boolean | undefined;
     }
@@ -42,6 +44,8 @@ export type Expr =
       partPos: Pos[];
       concat: boolean;
       host?: string | undefined;
+      /** For each part: the host of another company in whose address it is written. */
+      into?: (string | undefined)[] | undefined;
     }
   | { k: 'var'; pos: Pos; sym: string; name: string }
   /** A name no declaration of the project gives: `console`, `fetch`, `wc_get_order`, `$_POST`. */

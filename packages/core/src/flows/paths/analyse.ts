@@ -24,12 +24,14 @@ import {
   type RawFinding,
   type Target,
 } from './engine.js';
+import { bladeToPhp, twigToPhp } from './address.js';
 import {
   CI_DIR,
   DECLARATIONS,
   JS_FILE,
   PHP_FILE,
   TS_FILE,
+  TWIG_FILE,
   isBundle,
   isCodeFile,
   skippedKind,
@@ -85,6 +87,8 @@ export interface AnalysePathsOptions {
    * change that git keeps. Only `exclude`, a test and a minified library are left out.
    */
   always?: readonly string[] | undefined;
+  /** Files of a change. A value that nobody knows is asked about there, when it goes somewhere. */
+  askIn?: readonly string[] | undefined;
   /** Called with each file whose text was read: what is not named was not seen at all. */
   onRead?: ((file: string) => void) | undefined;
   /** Read and followed before the others: if the time is short, it goes to these files. */
@@ -214,6 +218,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       ]),
       tick: stage(1).tick,
       reuse: options.reuse,
+      askIn: options.askIn && new Set(options.askIn),
     });
     raws = engine.run().findings;
     // the number of passes is limited: say so when values were still changing
@@ -400,6 +405,12 @@ function readProject(
     if (!isPhp && !isTs && !isJs) {
       const ext = OTHER_CODE.exec(file)?.[0].toLowerCase();
       if (ext !== undefined) other.set(ext, (other.get(ext) ?? 0) + 1);
+      const twig = TWIG_FILE.test(file) ? readSource(root, file) : undefined;
+      const text = typeof twig === 'string' ? twigToPhp(twig) : '';
+      if (text.includes('<?')) {
+        out.php.push({ file, text });
+        out.texts.set(file, text);
+      }
       continue;
     }
     const kind = skippedKind(file);
@@ -414,7 +425,11 @@ function readProject(
       continue;
     }
     onRead?.(file);
-    const text = isComponent ? typeScriptIn(file, source) : source;
+    const text = isComponent
+      ? typeScriptIn(file, source)
+      : /\.blade\.php$/i.test(file)
+        ? bladeToPhp(source)
+        : source;
     if (text === undefined) {
       // a component in JavaScript, or of markup only
       const ext = OTHER_CODE.exec(file)?.[0].toLowerCase() ?? '';

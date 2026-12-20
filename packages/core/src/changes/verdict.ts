@@ -14,7 +14,16 @@ import {
 
 export type Subject = Pick<
   ChangeItem,
-  'kind' | 'fieldId' | 'maybe' | 'model' | 'category' | 'sink' | 'ai' | 'recipient' | 'certain'
+  | 'kind'
+  | 'fieldId'
+  | 'maybe'
+  | 'model'
+  | 'likely'
+  | 'category'
+  | 'sink'
+  | 'ai'
+  | 'recipient'
+  | 'certain'
 > & {
   /** For `users.*`: categories of the fields of that object. */
   categories?: readonly string[];
@@ -67,6 +76,8 @@ function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'which' | 'no'
     // an address that is made at run time may be the forbidden one
     if (!there) return s.sink === 'unknown' ? 'maybe' : 'no';
   }
+  // the value has no type: its name alone must not stop a change, and must not let it pass either
+  if (s.likely === true) return 'which';
   const isOneOfThem = byName && s.maybe?.every((id) => names(ban, s, id)) === false;
   if (isOneOfThem && (s.category === undefined || !ban.categories.includes(s.category)))
     return 'which';
@@ -94,7 +105,11 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
             {
               rule: ban.id,
               decision: m === 'yes' ? ('block' as const) : ('review' as const),
-              ...(m === 'which' && { unsettled: s.maybe?.filter((id) => names(ban, s, id)) ?? [] }),
+              ...(m === 'which' && {
+                unsettled: s.likely
+                  ? [s.fieldId]
+                  : (s.maybe?.filter((id) => names(ban, s, id)) ?? []),
+              }),
             },
           ];
     }),

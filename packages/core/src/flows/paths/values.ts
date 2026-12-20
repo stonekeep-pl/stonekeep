@@ -163,13 +163,25 @@ export interface Val {
   /** The literal is made of mask characters only. */
   mask?: boolean | undefined;
   regex?: boolean | undefined;
+  /** Written in the code or calculated there: nothing is known about it and nothing has to be asked. */
+  isText?: boolean | undefined;
 }
 
+export const TEXT: Val = Object.freeze({ isText: true });
 export const EMPTY: Val = Object.freeze({});
 
 const MAX_TAINTS = 48;
 const MAX_STEPS = 24;
 const MAX_LIST = 16;
+
+/** No code here says what it is. */
+export const isOpen = (v: Val): boolean =>
+  isEmpty(v) &&
+  v.isText !== true &&
+  v.str === undefined &&
+  v.mask !== true &&
+  v.regex !== true &&
+  v.nullish !== true;
 
 export function isEmpty(v: Val): boolean {
   return (
@@ -264,6 +276,7 @@ export function merge(a: Val | undefined, b: Val | undefined, depth = 0): Val {
     steps: a.steps ?? b.steps,
     nullish: a.nullish === true && b.nullish === true ? true : undefined,
     str: a.str === b.str ? a.str : undefined,
+    isText: a.isText === true && b.isText === true ? true : undefined,
   };
   return compact(out);
 }
@@ -501,7 +514,7 @@ const SIGNATURES = [0, 1, 2, 3].map(() => new WeakMap<Val, string>());
 
 function sign(v: Val, depth: number): string {
   if (v === EMPTY || isEmpty(v))
-    return v.nullish === true ? 'n' : v.str !== undefined ? `s${v.str}` : '0';
+    return v.nullish === true ? 'n' : v.str !== undefined ? `s${v.str}` : v.isText ? 'x' : '0';
   const parts: string[] = [];
   if (v.t?.length) parts.push(`t${v.t.map(taintKey).sort().join(';')}`);
   if (v.src?.length) parts.push(`s${v.src.map(srcKey).sort().join(';')}`);

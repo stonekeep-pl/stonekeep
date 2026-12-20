@@ -161,6 +161,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       fieldId: raw.fieldId,
       maybe: raw.maybe,
       model: raw.model,
+      likely: raw.likely,
       category: raw.category,
       sink: raw.sink,
       ai: raw.ai,
@@ -364,6 +365,13 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         recipientKey(b.recipient) === recipientKey(t.recipient) &&
         hadIt(b, t),
     );
+  /** A file and a table of the application are places and no recipients. */
+  const kindOfWay = (t: Transfer): ChangeKind =>
+    isAi(t)
+      ? 'new-ai-transfer'
+      : t.recipient !== undefined && t.sink !== 'storage' && t.sink !== 'export'
+        ? 'new-recipient'
+        : 'new-path';
   const about = (t: Transfer): Omit<Raw, 'kind'> => {
     const place = weakest(t);
     return {
@@ -371,6 +379,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       fieldId: t.fieldId,
       maybe: t.maybe,
       model: t.model,
+      likely: t.likely,
       category: t.category ?? fieldsNow.get(t.fieldId)?.category,
       sink: t.sink,
       recipient: t.recipient,
@@ -404,13 +413,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       const replaced = gone.find(
         (g) => g.fieldId === t.fieldId && g.sink === t.sink && g.recipient !== undefined,
       );
-      const kind: ChangeKind = agreed(t)
-        ? 'new-place'
-        : isAi(t)
-          ? 'new-ai-transfer'
-          : t.recipient !== undefined
-            ? 'new-recipient'
-            : 'new-path';
+      const kind: ChangeKind = agreed(t) ? 'new-place' : kindOfWay(t);
       const raw: Raw = {
         kind,
         ...about(t),
@@ -430,7 +433,14 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     const count = (x: Transfer, open: boolean): number =>
       x.places.filter((p) => (p.protection === 'none') === open).length;
     const lost = count(t, true) > count(was, true) && count(t, false) < count(was, false);
-    if (lost || (weakest(was).protection !== 'none' && place.protection === 'none')) {
+    // every masked place is still there, and the open one is in a file that had none: nobody took a mask away
+    const isElsewhere =
+      place.protection === 'none' &&
+      weakest(was).protection !== 'none' &&
+      !was.places.some((p) => p.file === place.file) &&
+      was.places.every((p) => t.places.some((q) => q.file === p.file));
+    if (isElsewhere) raws.push({ kind: kindOfWay(t), ...about(t) });
+    else if (lost || (weakest(was).protection !== 'none' && place.protection === 'none')) {
       raws.push({
         kind: 'masking-removed',
         ...about(t),
@@ -519,11 +529,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
           ),
       )
       .map((t): Raw => ({
-        kind: isAi(t)
-          ? 'new-ai-transfer'
-          : t.recipient !== undefined
-            ? 'new-recipient'
-            : 'new-path',
+        kind: kindOfWay(t),
         ...about(t),
       })),
     ...[...fieldsNow.values()]
@@ -638,7 +644,9 @@ function unsettledGaps(items: readonly ChangeItem[]): string[] {
     const where = i.location ? ` (${i.location.file}:${i.location.line})` : '';
     const type = i.model ?? i.fieldId.split('.').slice(-2)[0] ?? '';
     out.add(
-      `Nie wiadomo, czy ta zmiana łamie zakaz klienta: zakaz dotyczy ${open.join(', ')}, a kod nie mówi, czy to ta tabela${where}. Wskaż tabelę w flows.models: ${type}: ${first.slice(0, first.lastIndexOf('.'))}.`,
+      i.likely
+        ? `Nie wiadomo, czy ta zmiana łamie zakaz klienta: zakaz dotyczy ${open.join(', ')}, a wartość o tej nazwie nie ma w kodzie typu${where}. Nadaj jej typ i wskaż go w flows.models albo dopisz wyjątek.`
+        : `Nie wiadomo, czy ta zmiana łamie zakaz klienta: zakaz dotyczy ${open.join(', ')}, a kod nie mówi, czy to ta tabela${where}. Wskaż tabelę w flows.models: ${type}: ${first.slice(0, first.lastIndexOf('.'))}.`,
     );
   }
   return [...out];

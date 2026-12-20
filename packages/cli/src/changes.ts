@@ -21,6 +21,7 @@ import {
   CHANGE_POLICY_FILENAME,
   CONFIG_FILENAME,
   CI_DIR,
+  TWIG_FILE,
   DEFAULT_EXCLUDED_DIRS,
   MAX_FILE_BYTES,
   StonekeepError,
@@ -74,6 +75,7 @@ import {
   type FlowsConfigInput,
   type LoadedChangePolicy,
   type NetworkCall,
+  type Location,
   type ResolvedConfig,
   type RetentionState,
   type Scope,
@@ -590,7 +592,7 @@ async function codeTransfers(
             base.commit,
             // a folder such as `vendor` can hold thousands of files: only those of the change are read there
             (f) =>
-              (isCodeFile(f) || CODE_SETTINGS.test(f)) &&
+              (isCodeFile(f) || CODE_SETTINGS.test(f) || TWIG_FILE.test(f)) &&
               (!f.split('/').some((part) => NEVER_READ.has(part) && !CI_DIR.test(part)) ||
                 touched.has(f)),
             folder,
@@ -613,9 +615,12 @@ async function codeTransfers(
     const late = { before: new Set<string>(), now: new Set<string>() };
     const broken = new Set<string>();
     const seen = { before: new Set<string>(), now: new Set<string>() };
+    const unknownValues = { before: [] as Location[], now: [] as Location[] };
     const unsettled = new Set<string>();
     const touches = (f: ChangedFile): boolean =>
-      [f.path, f.movedFrom ?? f.path].some((p) => isCodeFile(p) || CODE_SETTINGS.test(p));
+      [f.path, f.movedFrom ?? f.path].some(
+        (p) => isCodeFile(p) || CODE_SETTINGS.test(p) || TWIG_FILE.test(p),
+      );
     const isSame =
       copied !== undefined && !changed.some(touches) && lost.length === 0 && outside.length === 0;
     const inReport: PathReport['scope'] = {
@@ -642,6 +647,7 @@ async function codeTransfers(
           exclude,
           first: first[side],
           always: first[side],
+          askIn: first[side],
           onRead: (f) => seen[side].add(f),
           scope: inReport,
         });
@@ -657,6 +663,7 @@ async function codeTransfers(
         }
         for (const g of coverage.gaps)
           if (g.code === 'not_settled') for (const p of g.at) unsettled.add(p.file);
+          else if (g.code === 'unknown_value') unknownValues[side].push(...g.at);
         for (const w of warnings ?? [])
           unread[side].add(
             w.code === 'import_not_matched' ? w.location.file : `modelModules: ${w.type}`,
@@ -677,9 +684,12 @@ async function codeTransfers(
         ...transfersFromPaths(
           [...before, ...seenIn(now, nameBefore, new Set([...missed.before, ...outside]))],
           scope,
+          map,
         ),
       );
-      out.now.push(...transfersFromPaths([...now, ...seenIn(before, nameNow, missed.now)], scope));
+      out.now.push(
+        ...transfersFromPaths([...now, ...seenIn(before, nameNow, missed.now)], scope, map),
+      );
     }
     // A file can be out of reach for a moment while the folder is listed. Then the analysis does not know
     // that there is one, so every changed file has to be confirmed as read.
@@ -753,6 +763,7 @@ async function codeTransfers(
             !unread.before.has(file) &&
             (!unfinished.now.has(file) || here.some((f) => f.path === file)),
         })),
+        ...newUnknown(unknownValues, nameNow),
         {
           kind: 'code',
           text: `Kod: przeczytane pliki TypeScript, JavaScript i PHP: ${filesRead}, razem z przekazaniami między funkcjami i plikami. Innych języków ani kodu bibliotek nie sprawdzono.${changed.some((f) => isComponentFile(f.path)) ? ' Z komponentów Vue, Svelte i Astro przeczytano tylko skrypt w TypeScript.' : ''}`,
@@ -806,6 +817,30 @@ function compareLists(
             `Git nie podał wszystkich plików wcześniejszej wersji: brakuje np. ${lost}. Drogi danych z takich plików mogą wyglądać na nowe. Uruchom sprawdzenie jeszcze raz.`,
           ],
   };
+}
+
+/** Values that go to a log or a recipient and that nobody can follow, in files that have more of them now. */
+function newUnknown(
+  found: { before: readonly Location[]; now: readonly Location[] },
+  nameNow: ReadonlyMap<string, string>,
+): Unchecked[] {
+  const places = new Map<string, Set<number>>();
+  for (const { file, line } of found.now)
+    places.set(file, (places.get(file) ?? new Set()).add(line));
+  return [...places].flatMap(([file, set]) => {
+    const was = found.before.filter((p) => (nameNow.get(p.file) ?? p.file) === file);
+    if (new Set(was.map((p) => p.line)).size >= set.size) return [];
+    const lines = [...set].sort((a, b) => a - b);
+    return [
+      {
+        kind: 'code' as const,
+        text: `Nie ustalono, co trafia do dziennika albo odbiorcy. Wiersze: ${lines.join(', ')}`,
+        file,
+        line: lines[0],
+        isNew: true,
+      },
+    ];
+  });
 }
 
 /** The set names the file or a folder it is in. */

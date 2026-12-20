@@ -37,7 +37,15 @@ export interface PathRecipient {
   name: string;
   kind: RecipientKind;
   /** How the recipient is known. A URL is never guessed at and never shown. */
-  basis: 'configuration' | 'sdk' | 'known_endpoint' | 'constant_name' | 'api' | 'none';
+  basis:
+    | 'configuration'
+    | 'sdk'
+    | 'known_endpoint'
+    | 'constant_name'
+    | 'api'
+    /** The host is written in the code, inside a page or a text. */
+    | 'written_address'
+    | 'none';
 }
 
 export type PathCertainty =

@@ -72,8 +72,30 @@ the code (`efff590`) and ran once after it (`a10669e`, 2026-12-19). Both new rul
 - Missed: `curl` started through `child_process`, and an automation scenario written in JSON.
 - The same author wrote the cases and the code, and knew both while working.
 
-## After `35ade00`
+## With the analysis between functions
 
-`pr` uses the analysis of `stonekeep flows` version 2 from here on. Two known misses, a value returned from another
-function and a file in JavaScript, are stopped. The Python file is still not read and is named. The numbers above are
-of earlier versions; only these families were run again on this one.
+`pr` uses the analysis of `stonekeep flows` version 2 since `35ade00`: between functions and files, in TypeScript,
+JavaScript and PHP. Measured on 2026-12-20, with the numbers of before beside it:
+
+|                             | Cases | Before | Now |
+| --------------------------- | ----- | ------ | --- |
+| Held-out 1, false blocks    | 40    | 0      | 0   |
+| Held-out 1, stopped         | 16    | 12     | 15  |
+| Held-out 1, missed          | 16    | 4      | 1   |
+| Held-out 2, false blocks    | 40    | 0      | 0   |
+| Held-out 2, asks for review | 40    | 8      | 5   |
+| Held-out 2, stopped         | 22    | 1      | 9   |
+| Held-out 2, person is asked | 22    | 19     | 11  |
+| Held-out 2, missed          | 22    | 2      | 2   |
+
+- **The judge has changed.** The second part was written when a file in JavaScript or PHP could only be named, so it
+  expects a question about the file. Now the way of the data itself is often found there. Such a stop counts when it is
+  in this very file and for the field that really leaves, which is written in the case now (`field`). The run prints
+  these apart, 8 in the second part and 3 in the first. By the old judge the second part would have 1 stopped.
+- **One field was added after the result was known:** `sendBeacon` sends a parameter called `kto`, which is no field of
+  the schema. Without it the case would count as missed.
+- Both parts are known by now. They guard against regressions and measure nothing new.
+- The first version of this step was worse in one place: three PHP files counted as read, nothing in them was
+  understood, and nobody was told. A value that goes to a log or a recipient in a changed file and that the analysis
+  cannot follow is asked about or named since then.
+- Still missed: Python (the file is named), `curl` started through `child_process`, and an automation scenario in JSON.

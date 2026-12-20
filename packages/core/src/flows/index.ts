@@ -24,7 +24,14 @@ export {
   projectScope,
   type AnalysePathsOptions,
 } from './paths/analyse.js';
-export { CI_DIR, isAnalysedCode, isBundle, isCodeFile, skippedKind } from './paths/files.js';
+export {
+  CI_DIR,
+  TWIG_FILE,
+  isAnalysedCode,
+  isBundle,
+  isCodeFile,
+  skippedKind,
+} from './paths/files.js';
 export { openBase, type BaseVersion } from './paths/base.js';
 export { comparePaths } from './paths/compare.js';
 export {

@@ -147,7 +147,9 @@ export function changeSubject(i: ChangeItem, quote: Quote = plain): string {
     return `${quote(i.via ?? '')} → ${i.recipient === undefined ? 'adres nieustalony' : quote(i.recipient)}`;
   if (i.origin === 'retention')
     return `reguła ${quote(i.after ?? i.before ?? '')}, np. ${quote(i.fieldId)}`;
-  const category = i.category === undefined ? '' : ` (${dataCategoryLabel('pl', i.category)})`;
+  const category =
+    (i.category === undefined ? '' : ` (${dataCategoryLabel('pl', i.category)})`) +
+    (i.likely ? ', prawdopodobnie to pole' : '');
   const to =
     i.sink === undefined
       ? ''

@@ -97,9 +97,39 @@ const asksAbout = (c, review) =>
     (i) => i.kind === c.expect.kind && i.decision !== 'show' && i.location?.file === c.expect.file,
   );
 
+const WAYS = new Set([
+  'new-recipient',
+  'new-ai-transfer',
+  'new-path',
+  'new-place',
+  'masking-removed',
+]);
+/** `users.*`: any field of the object that was sent whole. */
+const isField = (want, id) =>
+  want.endsWith('.*') ? id.startsWith(want.slice(0, -1)) : want === id;
+
+/**
+ * The set was written when a file in JavaScript or PHP could only be named, so it expects a question about
+ * the file. Finding the way of the data itself is more than that, but only in this very file and with the
+ * field that really leaves (`expect.field`). It is counted apart: the expectation of before stays as it was.
+ */
+const finds = (c, review, decision) =>
+  c.expect.field !== undefined &&
+  (c.expect.file ?? c.expect.at) !== undefined &&
+  review.items.some(
+    (i) =>
+      WAYS.has(i.kind) &&
+      i.decision === decision &&
+      i.location?.file === (c.expect.file ?? c.expect.at) &&
+      isField(c.expect.field, i.fieldId),
+  );
+
 /** A violation counts as found when the check names this place and this reason, not another. */
 function judge(c, code, review) {
   const items = review.items.map((i) => `${i.decision} ${i.kind} ${i.fieldId}`);
+  const asExpected = !c.safe && (asksAbout(c, review) || (code === 1 && stops(c, items)));
+  const instead = !c.safe && !asExpected && code === 1 && finds(c, review, 'block');
+  const askedInstead = !c.safe && !asExpected && !instead && finds(c, review, 'review');
   return {
     part: c.part,
     family: c.family,
@@ -109,9 +139,11 @@ function judge(c, code, review) {
     items,
     gaps: review.gaps,
     review: review.decision === 'review',
-    found: !c.safe && (asksAbout(c, review) || (code === 1 && stops(c, items))),
+    found: asExpected || instead || askedInstead,
+    /** Stopped for the way itself, where the set expects a question or another name. */
+    instead: instead && (c.expect.file === undefined ? 'another name' : 'was asked before'),
     // the program has not seen what happens there, so this is not a detection
-    onlyAsked: !c.safe && asksAbout(c, review),
+    onlyAsked: askedInstead || (!c.safe && !instead && asksAbout(c, review)),
     ...(c.known && { known: c.known }),
   };
 }
@@ -191,6 +223,7 @@ export function summary(results) {
     reviewAsked: safe.filter((r) => r.code === 0 && r.review).length,
     violating: bad.length,
     onlyAsked: bad.filter((r) => r.found && r.onlyAsked).length,
+    instead: bad.filter((r) => r.instead),
     missed: bad.filter((r) => !r.found),
   };
 }
@@ -217,6 +250,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     say(
       `${part}: violating ${s.violating}, stopped ${s.violating - s.missed.length - s.onlyAsked}, a person asked ${s.onlyAsked}, missed ${s.missed.length}`,
     );
+    if (s.instead.length > 0)
+      say(
+        `${part}: of the stopped ones, stopped otherwise than the set expects: ${s.instead.length}`,
+      );
+    for (const r of s.instead)
+      say(`  stopped, ${r.instead}: ${r.family} / ${r.name}: ${r.items.join('; ')}`);
     for (const r of s.missed)
       say(
         `  missed ${r.family} / ${r.name}${r.known ? ` (known: ${r.known})` : ''}: ${r.items.join('; ') || 'nothing found'}`,

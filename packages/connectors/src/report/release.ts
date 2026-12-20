@@ -124,6 +124,11 @@ const WAY_KINDS: Partial<Record<ChangeKind, readonly [string, string]>> = {
   'new-path': ['Nowe miejsce, w którym dane mogą się zapisać', 'Kto to czyta i jak długo to leży?'],
   'masking-removed': ['Danych już się nie zakrywa', 'Czy odbiorca ma widzieć pełną wartość?'],
 };
+/** The same kind of change, when the data leaves and the code does not say where to. */
+const TO_UNKNOWN = [
+  'Dane mogą wychodzić pod nieustalony adres',
+  'Dokąd trafiają te dane i na jakiej umowie?',
+] as const;
 const OTHER: Partial<Record<ChangeKind, string>> = {
   'control-changed': 'Zmieniono zasady kontroli',
   'exception-ended': 'Skończył się czas, na który dopuszczono przekazywanie danych',
@@ -305,7 +310,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       exception: exceptionOf(i),
     };
     const field = FIELD_KINDS[i.kind];
-    const way = WAY_KINDS[i.kind];
+    const way = i.kind === 'new-path' && i.sink === 'unknown' ? TO_UNKNOWN : WAY_KINDS[i.kind];
     const other = OTHER[i.kind];
     const fact = FACT[i.kind];
     const stopped = i.decision === 'block';

@@ -1020,6 +1020,12 @@ export function callPhp(
     eng.escape(mergeAll(args), pos);
     return EMPTY;
   }
+  // the subject, the text and the headers; the first argument is whom the mail is for
+  if (name === 'mail' || name === 'wp_mail') {
+    const recipient = { name: 'poczta e-mail', kind: 'external_service', basis: 'api' } as const;
+    eng.sink({ kind: 'http', api: name, recipient }, sent(1), pos, frame);
+    return EMPTY;
+  }
   if (name === 'error_log' || name === 'syslog' || name === 'trigger_error')
     return eng.log(name, e.args, args, pos, frame);
   if (name === 'add_action' || name === 'add_filter') {

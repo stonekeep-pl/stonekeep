@@ -49,6 +49,8 @@ export interface Transfer {
   maybe?: readonly string[] | undefined;
   /** Type or model in the code. */
   model?: string | undefined;
+  /** The value has no type in the code; only its name says which field it is. */
+  likely?: true | undefined;
   category?: string | undefined;
   sink: Sink;
   /** Name from the configuration or the policy. Missing: a log, or nobody knows. */
@@ -192,6 +194,8 @@ export interface ChangeItem {
   /** See {@link Transfer.maybe}. */
   maybe?: readonly string[] | undefined;
   model?: string | undefined;
+  /** Only the name of the value says that it is this field. */
+  likely?: true | undefined;
   category?: string | undefined;
   sink?: Sink | undefined;
   ai?: true | undefined;

@@ -91,8 +91,22 @@ export interface PathFindingV2 {
   certainty: 'followed' | 'uncertain' | 'needs_review';
 }
 
-/** Paths in format version 2. */
-export function transfersFromPaths(findings: readonly PathFindingV2[], scope: Scope): Transfer[] {
+/**
+ * Paths in format version 2. `map`: the fields that a value without a type can be, by its name:
+ * `u.telefon` is probably `users.telefon`.
+ */
+export function transfersFromPaths(
+  findings: readonly PathFindingV2[],
+  scope: Scope,
+  map?: DataMap,
+): Transfer[] {
+  const plain = (name: string): string => name.replace(/[_-]/g, '').toLowerCase();
+  const byName = new Map<string, DataMap['fields']>();
+  for (const f of map?.fields ?? []) {
+    const list = byName.get(plain(f.field));
+    if (list) list.push(f);
+    else byName.set(plain(f.field), [f]);
+  }
   const sinkOf = ({ kind, recipient }: PathFindingV2['sink']): Sink => {
     // a constant or a computed address: nobody has said who that is, so an exception cannot either
     if (recipient.kind === 'unnamed' || recipient.kind === 'unknown') return 'unknown';
@@ -109,7 +123,9 @@ export function transfersFromPaths(findings: readonly PathFindingV2[], scope: Sc
           ? ('masked' as const)
           : ('none' as const);
       // one entry for each table that fits: an exception and a decision are about one field
-      const ids = source.field === '*' ? [] : (source.fieldIds ?? []);
+      const meant = source.field === '*' ? [] : (source.fieldIds ?? []);
+      const guess = meant.length > 0 ? [] : (byName.get(plain(source.field)) ?? []);
+      const ids = meant.length > 0 ? meant : guess.map((f) => f.id);
       const names = ids.length > 0 ? ids : [`${source.entity}.${source.field}`];
       const places = [sink.location, ...alsoAt];
       return places.flatMap(({ file, line }) =>
@@ -119,7 +135,8 @@ export function transfersFromPaths(findings: readonly PathFindingV2[], scope: Sc
           fieldId,
           ...(ids.length > 1 && { maybe: ids }),
           ...(source.model !== undefined && { model: source.model }),
-          category: source.category,
+          ...(guess.length > 0 && { likely: true as const }),
+          category: guess.find((f) => f.id === fieldId)?.category ?? source.category,
           sink: to,
           ...(to !== 'log' &&
             sink.recipient.kind !== 'unknown' && { recipient: sink.recipient.name }),
@@ -195,12 +212,7 @@ export function merge(
 export const unmerge = (
   list: readonly Transfer[],
 ): (Omit<Transfer, 'id' | 'places'> & { place: Place })[] =>
-  list.flatMap(({ places, ...t }) =>
-    places.map((place) => {
-      const { id: _, ...rest } = t;
-      return { ...rest, place };
-    }),
-  );
+  list.flatMap(({ places, ...t }) => places.map((place) => ({ ...t, place })));
 
 export const weakest = (t: Transfer): Place =>
   t.places.reduce((a, b) =>
