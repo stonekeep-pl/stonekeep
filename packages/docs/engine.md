@@ -388,7 +388,11 @@ triggers, rules, materialized views and row level security from `pg_catalog`, in
   variable are not. The refusal lists all of them once. A person may accept each by name after reading it:
   `retentionApprovals` with `resource: 'trigger-function:<name>#<mark>'`. The refusal prints the whole line. The
   mark stands for the definition that was read: text, language, arguments, owner, `SECURITY DEFINER`, settings,
-  and the functions it calls by name. A changed one is refused again, with the new line. It is the same after a
+  and the functions it calls. It stands for the way to it as well: from the people and every table their keys lead
+  to, through triggers, rules, defaults, checks, domains, computed columns, indexes and policies, the functions
+  between, and the tables and views they read or write. So it asks again when something else can reach the
+  function, and stays quiet when a change lies beside that way. What stands in the data is not part of it. Every
+  run names the accepted functions. A changed one is refused again, with the new line. It is the same after a
   dump and a restore. Where a text is put together at run time or the code is a library in C, nobody can follow
   the calls: the refusal says so, and only `reviewBy` helps.
 - A large object (a file in the database) that a row of the person names and a row that stays names too, when a

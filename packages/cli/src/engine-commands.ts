@@ -156,6 +156,19 @@ const tellOwnCode = (io: Io): EngineLogger => {
       );
   };
 };
+/** Accepted once, named every time: what they do leaves the database and cannot be undone. */
+function printTrusted(r: Pick<DeleteResult, 'trusted'>, io: Io): void {
+  const all = r.trusted ?? [];
+  if (all.length === 0) return;
+  const blind = all.filter((t) => t.blind).map((t) => t.function);
+  io.stdout(
+    `Zaakceptowane, choć mogą sięgnąć poza transakcję: ${all.map((t) => t.function).join(', ')}. Ich treść i droga do nich są takie, jak przy akceptacji. Nie widać stąd, co jest w danych, które dostają.\n`,
+  );
+  if (blind.length > 0)
+    io.stdout(
+      `${blind.join(', ')}: część tej drogi powstaje dopiero podczas działania (EXECUTE) albo jest biblioteką w C, więc zmiany tam program nie zauważy. Pomaga tylko ponowne sprawdzenie w terminie (reviewBy).\n`,
+    );
+}
 function printOwnCode(r: Pick<DeleteResult, 'ran' | 'untried'>, io: Io): void {
   for (const c of r.ran ?? [])
     io.stdout(`Uruchomiono funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
@@ -420,6 +433,7 @@ function printDelete(r: DeleteResult, io: Io): void {
           ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`
           : `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, choć wskazują wiersze tej osoby w tabeli ${p.through}. Tak postanowiono w konfiguracji (keepRows).\n`,
     );
+  printTrusted(r, io);
   printOwnCode(r, io);
   io.stdout(`${SEARCHED_PL}\n`);
   printLooked(r, io);
