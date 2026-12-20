@@ -485,6 +485,23 @@ describe('at the services', () => {
     expect(copy?.records).toEqual([]);
   });
 
+  it('Stripe and Auth0 compare letters: when nobody is found they say which forms were searched', async () => {
+    const stripe = new FakeStripe().seed();
+    const auth0 = new FakeAuth0().seed();
+    server.use(...stripe.handlers(), ...auth0.handlers());
+    const identity = { email: { column: 'email' } };
+    const credentials = { clientId: 'env:A0_ID', clientSecret: 'env:A0_SECRET' };
+    for (const entry of [
+      { type: 'stripe', apiKey: 'env:STRIPE', identity },
+      { type: 'auth0', domain: FakeAuth0.DOMAIN, credentials, identity },
+    ]) {
+      const c = await connect(entry);
+      const out = await c.erase({ email: 'Nikt@example.test' }, 'delete', { dryRun: true });
+      expect([c.type, out.note]).toEqual([c.type, expect.stringContaining('małymi literami')]);
+      expect((out.coverage ?? []).map((x) => x.reason)).toContain('search_not_conclusive');
+    }
+  });
+
   it('Auth0: two ways to sign in are one question; the one without a name needs its number', async () => {
     const auth0 = new FakeAuth0().seed();
     Object.assign(auth0.users.get('google-oauth2|alice-g') ?? {}, { name: 'Alice Liddell' });

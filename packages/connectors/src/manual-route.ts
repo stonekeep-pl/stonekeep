@@ -39,6 +39,7 @@ export interface ManualStep {
   state: 'unassigned' | 'assigned' | 'overdue' | 'confirmed';
   instructionPl: string[];
   assignedTo?: string;
+  assignedOn?: string;
   dueOn?: string;
   confirmation?: ManualConfirmation;
 }
@@ -86,7 +87,9 @@ export function manualRoute(request: RequestAssessment, o: ManualRouteOptions): 
         (action
           ? [describeNextActionPl({ code: action, ...(r.cause ? { cause: r.cause } : {}) })]
           : []),
-      ...(task ? { assignedTo: task.assignedTo, dueOn: task.dueOn } : {}),
+      ...(task
+        ? { assignedTo: task.assignedTo, assignedOn: task.assignedOn, dueOn: task.dueOn }
+        : {}),
       ...(confirmation ? { confirmation } : {}),
     });
   }

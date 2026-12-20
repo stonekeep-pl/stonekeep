@@ -1,3 +1,4 @@
+import { UNKNOWN_BASIS } from './ropa.js';
 import type {
   LegalBasis,
   Ropa,
@@ -221,7 +222,7 @@ function activityTable(l: Labels, a: RopaActivity): string {
     [
       l.legalBasis,
       list(
-        a.legalBasis.map((b) => l.bases[b]),
+        a.legalBasis.map((b) => (b === UNKNOWN_BASIS ? b : l.bases[b])),
         l.none,
       ),
     ],

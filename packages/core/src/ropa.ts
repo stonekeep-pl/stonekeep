@@ -28,6 +28,8 @@ export const LEGAL_BASES = [
   'legitimate_interests',
 ] as const;
 export type LegalBasis = (typeof LEGAL_BASES)[number];
+/** Nobody has said yet what the legal basis is. The record then counts as unfinished. */
+export const UNKNOWN_BASIS = 'TODO';
 
 /** GDPR Art. 9(2) points (a)-(j). */
 export const SPECIAL_CATEGORY_CONDITIONS = [
@@ -73,7 +75,7 @@ const activitySchema = z
     id: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/, 'activity id must be lowercase kebab/snake case'),
     name: text,
     purposes: z.array(text).min(1),
-    legalBasis: z.array(z.enum(LEGAL_BASES)).min(1),
+    legalBasis: z.array(z.enum([...LEGAL_BASES, UNKNOWN_BASIS])).min(1),
     /** Required when the activity covers special-category or health data. */
     specialCategoryConditions: z.array(z.enum(SPECIAL_CATEGORY_CONDITIONS)).default([]),
     dataSubjects: z.array(text).min(1),
@@ -395,7 +397,7 @@ activities:
     purposes:
       - ${q('TODO: purpose', 'TODO: cel przetwarzania')}
     legalBasis:
-      - contract
+      - ${UNKNOWN_BASIS}
     dataSubjects:
       - ${q('TODO: e.g. customers', 'TODO: np. klienci')}
     entities:${list(entities, '      ')}    recipients: []

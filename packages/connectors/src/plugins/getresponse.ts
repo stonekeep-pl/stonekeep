@@ -28,6 +28,8 @@ import {
   emailForms,
   httpOptions,
   idList,
+  LETTERS_PL,
+  notConclusive,
   open,
   restOf,
   whose,
@@ -263,10 +265,12 @@ class GetresponseConnector implements SaasConnector {
         open('contact', undecided > 1 ? 'several_records' : 'owner_not_confirmed', undecided),
       );
     else {
-      if (confirmed > 0 || stillThere === 0)
+      if (targets.length === 0) coverage.push(notConclusive('contact'));
+      else if (confirmed > 0 || stillThere === 0)
         coverage.push(coverageOfFound('contact', confirmed, dryRun));
       if (stillThere > 0) coverage.push(open('contact', 'still_there', stillThere));
-      coverage.push(...restOf('other_contact', found, dryRun));
+      if (targets.length > 0 || found.others + found.decided > 0)
+        coverage.push(...restOf('other_contact', found, dryRun, false));
     }
     coverage.push({
       resource: 'inactive_contact',
@@ -296,7 +300,9 @@ class GetresponseConnector implements SaasConnector {
             note: `nie wiadomo, czy kontakt z tym adresem należy do tej osoby${whyPl(found)}; żadnego nie usunięto${decidedPl(found.decided)}`,
           }
         : targets.length === 0
-          ? { note: `nie ma tej osoby na wpisanych listach GetResponse${decidedPl(found.decided)}` }
+          ? {
+              note: `nie znaleziono tej osoby na wpisanych listach GetResponse; ${LETTERS_PL}${decidedPl(found.decided)}`,
+            }
           : found.decided > 0
             ? { note: `usunięto tylko kontakt tej osoby${decidedPl(found.decided)}` }
             : {}),

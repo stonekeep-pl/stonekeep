@@ -388,3 +388,25 @@ describe('copy of the safeguards of a transfer (Art. 13(1)(f) GDPR)', () => {
     expect(c.replace(/\[UZUPEŁNIJ:[^\]]*\]/g, '')).not.toContain(COPY);
   });
 });
+
+describe('both rules together: a basis nobody has named, and health data on explicit consent', () => {
+  it('asks for the basis and concludes no right from it', () => {
+    const c = clauseOf(ropaWith(activity({ legalBasis: ['TODO'] })));
+    expect(c).toContain('[UZUPEŁNIJ: podstawa prawna z art. 6 ust. 1 RODO]');
+    expect(c).toContain('[UZUPEŁNIJ: prawa, które zależą od podstawy prawnej');
+    expect(c).not.toContain('przenoszenia danych (art. 20 RODO)');
+    expect(c).not.toContain('art. 21 RODO');
+    expect(c).not.toContain('art. 7 ust. 3 RODO');
+  });
+
+  it('with explicit consent the rights that Art. 9(2)(a) itself brings stand, the rest stays a blank', () => {
+    const c = clauseOf(
+      ropaWith(activity({ legalBasis: ['TODO'], specialCategoryConditions: ['explicit_consent'] })),
+    );
+    expect(c).toContain('[UZUPEŁNIJ: podstawa prawna z art. 6 ust. 1 RODO]');
+    expect(c).toContain('cofnięcia w dowolnym momencie zgody na przetwarzanie danych szczególnych kategorii');
+    expect(c).toContain('przenoszenia danych (art. 20 RODO)');
+    expect(c).toContain('[UZUPEŁNIJ: prawa, które zależą od podstawy prawnej');
+    expect(c).not.toContain('art. 21 RODO');
+  });
+});

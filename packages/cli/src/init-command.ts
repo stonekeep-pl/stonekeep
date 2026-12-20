@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
   ambiguousText,
@@ -123,6 +123,8 @@ const T = {
       `Następną zmianę zrób na osobnej gałęzi i zobacz, co robi z danymi: stonekeep pr${path} --base ${base}`,
     stepRelease: (base: string, project: string, from: string, folder: string) =>
       `Przed wydaniem, gdy zmiany są już w repozytorium, przygotuj raport dla klienta${folder === '' ? '' : ` (uruchom w folderze ${folder})`}: stonekeep wydanie --base ${base} --client "Nazwa klienta" -o raport\n     Projekt nazywa się w raporcie „${project}” (${from}). Inną nazwę podasz w --project.`,
+    copied: 'kopia dawnej treści',
+    wouldCopy: 'powstałaby kopia dawnej treści',
     nameFrom: {
       folder: 'nazwa folderu',
       package: 'z package.json',
@@ -214,6 +216,8 @@ const T = {
       `Make the next change on a branch of its own and see what it does to the data (Polish output): stonekeep pr${path} --base ${base}`,
     stepRelease: (base: string, project: string, from: string, folder: string) =>
       `Before a release, when the changes are committed, make the report for the client, in Polish${folder === '' ? '' : ` (run it in the folder ${folder})`}: stonekeep wydanie --base ${base} --client "Client name" -o raport\n     The report calls the project "${project}" (${from}). Give another name with --project.`,
+    copied: 'copy of what was there',
+    wouldCopy: 'a copy of what is there would be kept',
     nameFrom: {
       folder: 'name of the folder',
       package: 'from package.json',
@@ -473,6 +477,14 @@ function init(path: string, flags: InitFlags, io: Io): number {
 
   // 2. Files
   const lines: string[] = [];
+  /** People write their decisions into these files, so what goes away stays beside them. */
+  const keepCopy = (file: string): void => {
+    let n = 1;
+    while (existsSync(`${file}.kopia-${n}`)) n++;
+    const copy = `${file}.kopia-${n}`;
+    if (!flags.dryRun) copyFileSync(file, copy, constants.COPYFILE_EXCL);
+    lines.push(`  + ${shown(copy)}  (${flags.dryRun ? t.wouldCopy : t.copied})`);
+  };
   const write = (file: string, content: string, kept: string = t.kept): void => {
     const exists = existsSync(file);
     if (exists && !flags.force) {
@@ -484,6 +496,8 @@ function init(path: string, flags: InitFlags, io: Io): number {
       lines.push(`  = ${shown(file)}  (${t.unchanged})`);
       return;
     }
+    const lost = before === undefined ? [] : lostLines(before, content);
+    if (lost.length > 0) keepCopy(file);
     if (!flags.dryRun) writeFileAtomic(file, content);
     const done = flags.dryRun
       ? exists
@@ -493,7 +507,6 @@ function init(path: string, flags: InitFlags, io: Io): number {
         ? t.overwritten
         : t.created;
     lines.push(`  + ${shown(file)}  (${done})`);
-    const lost = before === undefined ? [] : lostLines(before, content);
     if (lost.length > 0)
       lines.push(`      ${t.lost} (${lost.length}):`, ...lost.map((l) => `    - ${printable(l)}`));
   };
@@ -530,6 +543,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
         write(workflow.file, workflow.content);
         break;
       case 'repair':
+        if (existsSync(workflow.file)) keepCopy(workflow.file);
         if (!flags.dryRun) writeFileAtomic(workflow.file, workflow.content);
         lines.push(`  + ${shown(workflow.file)}  (${flags.dryRun ? t.wouldRepair : t.repaired})`);
         break;

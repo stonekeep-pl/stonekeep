@@ -951,6 +951,8 @@ function describe(r: ConnectorCoverage): string {
         return 'Nie potwierdzono, że klucz należy do konta Twojej firmy, więc brak danych niczego nie dowodzi.';
       if (r.cause === 'test_mode')
         return 'Usługa działała w trybie testowym: prawdziwych danych nie sprawdzono.';
+      if (r.reason === 'search_not_conclusive')
+        return 'Szukano po adresie e-mail w zapisanej postaci. Wpis z adresem zapisanym inaczej mógł zostać.';
       switch (r.reason) {
         case 'subject_not_found':
           return 'Nie znaleziono tej osoby. Nie wiadomo, czy dane usunięto wcześniej, czy wskazano niewłaściwy rekord.';
@@ -1175,7 +1177,12 @@ function toResults(view: CaseView | undefined, simulation: boolean): ClientRepor
 /** The date for the answer. An extension counts with the date the person was given. */
 function answerBy(view: CaseView, today: string): NonNullable<ClientReport['nextDate']> {
   const { dueDate, promisedUntil, deadline } = view;
-  if (view.overdue) return { on: dueDate, meaning: 'Termin odpowiedzi osobie już minął.' };
+  if (view.overdue)
+    return {
+      on: dueDate,
+      meaning:
+        'Termin odpowiedzi osobie już minął i prawo nie daje więcej czasu. Trzeba odpowiedzieć bez zbędnej zwłoki.',
+    };
   if (promisedUntil !== undefined)
     return { on: dueDate, meaning: 'Przedłużony termin odpowiedzi, który podano osobie.' };
   if (deadline.recommendedDate < today)

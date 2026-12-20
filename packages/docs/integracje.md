@@ -64,7 +64,14 @@ stonekeep request-status raport.json --decisions decyzje.yaml \
   --confirm przelewy24:transaction --role "kierownik sklepu" --evidence "zgłoszenie P24/14"
 ```
 
-- Termin wynika z dnia wpływu wniosku (miesiąc, ostatni dzień roboczy). Inny podasz w `--due`.
+- Termin wynika z dnia wpływu wniosku (miesiąc, ostatni dzień roboczy). Dzień wpływu zapisuje się raz dla całej sprawy.
+  Inny termin kroku podasz w `--due`.
+- Termin dłuższy niż miesiąc wymaga powodu i zawiadomienia osoby w ciągu tego miesiąca, najwyżej o dwa miesiące
+  (art. 12 ust. 3 RODO): dodaj `--reason "dlaczego" --told-on 2026-12-28`.
+- Gdy miesiąc już minął, niczego nie da się przedłużyć. Odpowiedz bez zbędnej zwłoki. Dzień w `--due` jest wtedy tylko
+  ustaleniem wewnętrznym, najwyżej 30 dni naprzód.
+- Plik decyzji nie jest chroniony przed zmianą. Program sprawdza te zasady także przy odczycie i wymienia terminy, które
+  się nie zgadzają.
 - `--step system:zasób` przydziela jeden krok innej osobie.
 - Wpisuj role i numery spraw, nie nazwiska. Adres e-mail lub długi numer zostanie odrzucony.
 - Przydzielenie niczego nie zamyka. Dopóki brakuje choć jednego potwierdzenia, polecenie kończy się kodem 4.

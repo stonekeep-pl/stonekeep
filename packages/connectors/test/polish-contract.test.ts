@@ -50,7 +50,8 @@ describePluginContract({
     'other_contact.search': { request: { method: 'GET', path: /^\/v3\/contacts$/ } },
     'inactive_contact.manual': { coverage: { state: 'unknown', resource: 'inactive_contact' } },
   },
-  absent: { identity: { email: 'nobody@wonderland-mail.net' }, expect: 'no_match' },
+  // Nobody knows how GetResponse compares letters, so "not found" is no "not there".
+  absent: { identity: { email: 'nobody@wonderland-mail.net' }, expect: 'not_executed' },
   ambiguous: {
     identity: { email: ALICE },
     fake: () => grFake([contact('c1'), contact('c2', ALICE, 'PROMO', 'Henry Liddell')]),
