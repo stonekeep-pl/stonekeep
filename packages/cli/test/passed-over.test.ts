@@ -55,12 +55,14 @@ it('states the record of a person once for the table, and says that it is data',
     'CREATE TABLE wizyty (id int, klient_id int, data_wizyty date, kwota numeric(10,2), opis text);\n',
   );
   const pl = (await run('scan', '--lang', 'pl')).out;
-  expect(pl).toContain('Dane wpisu o osobie, bez osobnych pytań: wizyty (data_wizyty, kwota).');
-  expect(pl).toContain('To też dane tej osoby');
+  expect(pl).toContain(
+    'Kwoty, daty i podobne kolumny w tabelach o ludziach: wizyty (data_wizyty, kwota).',
+  );
+  expect(pl).toContain('Należą do osoby, której dotyczy wiersz');
   expect(pl).toContain('wizyty.opis');
   const en = (await run('check', '--lang', 'en')).out;
   expect(en).toContain(
-    'Part of the record of a person, without a question each: wizyty (data_wizyty, kwota).',
+    'Amounts, dates and the like in tables about people: wizyty (data_wizyty, kwota).',
   );
 });
 

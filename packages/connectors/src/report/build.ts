@@ -10,6 +10,7 @@ import {
   NOT_CARRIED_OUT_PL,
   RIGHTS,
   RIGHT_IDS,
+  PILOT,
   RIGHT_RESULT_PL,
   StonekeepError,
   dateInZone,
@@ -25,9 +26,11 @@ import {
 } from '@stonekeep/core';
 import type { Operation, PluginCapabilities } from '../capabilities.js';
 import {
+  PILOT_ENDS_PL,
   assessRequest,
   type AssessableConnector,
   type AssessableReport,
+  confirmedPl,
   type ConnectorCoverage,
   type ManualConfirmation,
   type NextActionCode,
@@ -162,7 +165,7 @@ export function buildReports(given: ReportInput): BuiltReports {
   const tasks: Task[] = [
     ...(assessment?.nextActions ?? []).flatMap((a): Task[] => {
       const [owner, text] = ACTION[a.code];
-      if (a.code === 'apply_plan') return [[owner, text]];
+      if (a.code === 'apply_plan') return [[owner, PILOT ? PILOT_ENDS_PL : text]];
       // The file itself is wrong, not one system of it.
       if (a.cause === 'report_inconsistent' && a.connector === undefined)
         return [[ROLE.engineer, WRONG_FILE]];
@@ -867,7 +870,9 @@ function toItem(
       text:
         r.state === 'manual_required'
           ? 'Wykonano ręcznie i zapisano dowód.'
-          : 'Sprawdzono ręcznie i zapisano dowód.',
+          : confirmedPl(r) === 'potwierdzono'
+            ? 'Sprawdzono ręcznie i zapisano dowód.'
+            : 'Sprawdzono ręcznie, nie przez program, i zapisano dowód.',
       confirmation: {
         by: names.text(confirmation.confirmedBy, HIDDEN_ROLE),
         on: confirmation.confirmedOn,
@@ -974,6 +979,10 @@ const ACTION: Readonly<Record<NextActionCode, Task>> = {
     'Sprawdź, czy wskazano właściwą osobę i czy jej danych nie usunięto wcześniej',
   ],
   check_table: [ROLE.controller, 'Sprawdź dane spoza planu albo zatwierdź, dlaczego zostają'],
+  check_unsearched: [
+    ROLE.handler,
+    'Sprawdź ręcznie miejsca, których program nie przeszukał, i zapisz wynik dla tej sprawy',
+  ],
   check_remaining_rows: [ROLE.engineer, 'Wyjaśnij, dlaczego część danych pozostała'],
   start_connector: [ROLE.engineer, 'Uruchom obsługę tych danych'],
 };

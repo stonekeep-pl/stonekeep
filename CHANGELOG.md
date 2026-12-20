@@ -79,6 +79,8 @@
   `--lang en`. JSON and SARIF stay as they were. What the scanner says about a single broken file is still English.
 - **One meaning has one name in `przejrzystosc` and `wydanie`:** `--role`, `--reason`, `--due`, `--date`, `--datamap`, `--out`
   and `--release` (the name of the new version). The old names work.
+- **An earlier report in the project folder is no change of the project**, so the next report of a release no longer calls a
+  committed version a draft. Reports that wait for answers say how these come back into the next one.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.
 - **The name of the project in a report** comes from the settings, from `package.json` and only then from the folder. One
@@ -169,6 +171,9 @@
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
+- **An approval of a table no longer closes a case in which nobody searched it.** A search without time, a missing right
+  and a failure are facts of one run. They have their own next step, and only a person who looked can settle them, for
+  one report. The report says then that a person checked and not the program.
 - **A function is accepted with its text, not by its name alone.** The refusal prints a line with a mark of the
   definition. When the function, or one it calls by name, is another one later, it is refused again and the refusal
   says so. Where nobody can follow the calls (`EXECUTE`, a library in C), it says that only a date for the next look

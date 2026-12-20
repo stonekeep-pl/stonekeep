@@ -168,7 +168,7 @@ export const PL: ScanTexts = {
     `Pominięte jako listy rzeczy: ${tables}. Nic nie trzeba robić. Jeśli w którejś są dane ludzi, wpisz jej kolumny do „overrides” w stonekeep.config.json.`,
   passedKeys: (tables) => `Tabele z samymi kluczami i datami zapisu: ${tables}.`,
   passedRecord: (tables) =>
-    `Dane wpisu o osobie, bez osobnych pytań: ${tables}. To też dane tej osoby: liczą się przy kopii i usuwaniu. Jeśli któraś kolumna mówi coś więcej, nadaj jej kategorię w „overrides”.`,
+    `Kwoty, daty i podobne kolumny w tabelach o ludziach: ${tables}. Nie trzeba o nich decydować. Należą do osoby, której dotyczy wiersz, więc obejmuje je kopia danych i usunięcie. Jeśli któraś mówi coś więcej, nadaj jej kategorię w „overrides”.`,
   nothingRead:
     'Nie odczytano żadnego schematu. Stonekeep czyta migracje SQL (.sql), Prismę (.prisma), encje TypeORM (.ts), JSON Schema i OpenAPI (.json, .yaml). Nie czyta modeli Django, Rails, Laravel ani Hibernate, ani Liquibase XML. Sprawdź ścieżkę i „exclude” w ustawieniach albo wyeksportuj schemat do SQL, dodaj go do projektu i uruchom polecenie jeszcze raz, np. „pg_dump --schema-only”, „manage.py sqlmigrate” albo „liquibase update-sql”',
   notWhole:

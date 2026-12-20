@@ -51,8 +51,27 @@ stonekeep wydanie --base v1.4.0 --client "Nazwa klienta" -o raport
 ```
 
 - `init` czyta schemat bazy (SQL, Prisma, TypeORM, JSON Schema, OpenAPI) i zapisuje mapę danych osobowych.
-- `wydanie` porównuje projekt z wcześniejszą wersją. Zamiast `v1.4.0` wpisz tag, gałąź albo zapis z repozytorium,
+- `wydanie` porównuje projekt z wcześniejszą wersją. Zamiast `v1.4.0` wpisz tag, gałąź albo commit,
   np. `HEAD~20`. Raport dla klienta to `raport/raport-wydania.html`. Przeczytaj go, zanim go wyślesz.
+
+Gdy klient odpowie, wpisz odpowiedzi do pliku `stonekeep.policy.yaml` w folderze projektu. Plik z listą pól tworzy
+`stonekeep policy --init`. Czego klient jeszcze nie wie, zostaw jako `nie ustalono`:
+
+```yaml
+fields:
+  users.telefon:
+    purpose: kontakt w sprawie dostawy
+    owner: właścicielka sklepu
+    recipients: [kurier]
+    retention: rok od zakupu
+    noticeReview: tak
+```
+
+Potem zrób następny raport i wskaż poprzedni. Nowy pokaże, co już ustalono, a co nadal czeka:
+
+```
+stonekeep wydanie --base v1.4.0 --client "Nazwa klienta" --previous raport/raport-wydania.json -o raport-2
+```
 
 Potem, przy każdej zmianie: `stonekeep check` (czy mapa jest pełna) i `stonekeep pr --base main` (co zmiana robi z danymi).
 Gotowe pliki dla GitHub Actions i GitLab CI są w folderze `ci`.
@@ -97,4 +116,4 @@ Stonekeep pomaga pilnować danych osobowych. Nie gwarantuje zgodności z prawem 
 - `SUMY.txt`: suma SHA-256 każdego pliku, do sprawdzenia także bez Stonekeep (`sha256sum -c SUMY.txt`)
 - `podpis-manifest.json` i `podpis-manifest.sig`: lista plików i jej podpis (Ed25519)
 - `LICENCJE.md`: licencje Stonekeep i bibliotek
-- `paczki`: {{count}} paczek z programem i bibliotekami
+- `paczki`: program i biblioteki (liczba plików: {{count}})
