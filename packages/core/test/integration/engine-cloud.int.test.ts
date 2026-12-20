@@ -433,6 +433,37 @@ it('9. two tables whose names become the same file name both reach the copy', as
   for (const f of files) expect(Object.keys(zip)).toContain(f);
 });
 
+it('a config with a name the database does not have is refused, and nothing of it runs as SQL', async () => {
+  const bad = ['klienci; DROP TABLE x', 'klienci"; DROP TABLE x; --'];
+  for (const name of bad) {
+    await sql(
+      url,
+      'DROP TABLE IF EXISTS klienci, x; CREATE TABLE klienci (id int PRIMARY KEY); CREATE TABLE x (id int);',
+    );
+    for (const yaml of [
+      `subject: { table: ${JSON.stringify(name)}, key: id }\n`,
+      `subject: { table: klienci, key: ${JSON.stringify(name)} }\n`,
+      `subject: { table: klienci, key: id }\ntables: { klienci: { keep: [{ column: ${JSON.stringify(name)}, reason: x }] } }\n`,
+    ]) {
+      const c = new PostgresConnector({
+        config: parseConnectorConfig(`version: 1\nconnector: postgres\n${yaml}`, CONNECTOR_YAML)
+          .config,
+        url,
+        pii: { ...pii, datamap: undefined },
+      });
+      await c.canonicalKey('1').catch(() => undefined);
+      await c.mentionsPerson('1', 'x').catch(() => undefined);
+      await expect(c.delete('1', 'delete', { dryRun: false })).rejects.toMatchObject({
+        code: 'CONFIG',
+      });
+      await expect(c.export('1', { dryRun: true })).rejects.toMatchObject({ code: 'CONFIG' });
+      expect(await sql(url, "SELECT to_regclass('x') IS NOT NULL AS there")).toEqual([
+        { there: true },
+      ]);
+    }
+  }
+});
+
 describe('11. a refusal with a sentence, and names with quotes', () => {
   it('rows of another schema that need hers are named by the dry run and refused', async () => {
     await sql(

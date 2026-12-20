@@ -321,7 +321,7 @@ function stoppedRun(
     decision_needed: `Ktoś musi najpierw rozstrzygnąć, czyje są wiersze albo czy wolno usunąć dokumenty: ${list}. ${NOTHING_PL} Pytania i gotowe odpowiedzi do konfiguracji pokazuje próba bez --apply.`,
     clock_differs: `Zegar tego komputera i zegar bazy różnią się o więcej niż dwa dni. ${NOTHING_PL} Od dat zależy, co wolno usunąć, więc najpierw ustaw właściwy czas.`,
     schema_changed: `Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). ${NOTHING_PL} Poczekaj na koniec zmian i zrób nowy plan: uruchom próbę bez --apply.`,
-    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. Zapewne wyzwalacz tylko oznacza je jako usunięte. Wszystko wycofano i nie wywołano żadnego dostawcy. Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.`,
+    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. ${why.length > 0 ? `Zapewne robi to wyzwalacz ${why.join(', ')}.` : 'Zapewne ktoś zmienił je w tym czasie.'} Wszystko wycofano i nie wywołano żadnego dostawcy. ${why.length > 0 ? 'Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.' : 'Uruchom próbę bez --apply i obejrzyj nowy plan.'}`,
     identity_shared: `Ten sam identyfikator ma w bazie też inna osoba: ${list}. ${NOTHING_PL} Usunięcie u dostawcy skasowałoby i jej dane. Rozdziel konta u dostawcy albo popraw identyfikator przy tej osobie w bazie.`,
     provider_not_ready: `Dostawca nie jest gotowy. ${NOTHING_PL} ${why.join(' ')}`,
     unplanned_change: `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Wszystko wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
@@ -1011,6 +1011,13 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
               ...stoppedRun(engineStop, {
                 names: tables,
                 ...(engineStop === 'scope_refused' ? { why: refusalsPl(findings) } : {}),
+                ...(engineStop === 'rows_stayed'
+                  ? {
+                      why: (findings as ScopeFinding[]).flatMap((f) =>
+                        f.trigger === undefined ? [] : [`${f.trigger} (tabela ${f.table})`],
+                      ),
+                    }
+                  : {}),
               }),
               ...(tables.length > 0 ? { tables } : {}),
               ...(engineStop === 'decision_needed' ? { decisions: [...(decisions ?? [])] } : {}),

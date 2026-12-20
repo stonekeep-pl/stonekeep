@@ -71,12 +71,25 @@ export const subjectNotFound = (): EngineStop =>
   );
 
 /** Rows the plan deletes or changes are as they were. Half a deletion is none. */
-export const rowsStayed = (left: readonly { table: string; rows: number }[]): EngineStop =>
-  new EngineStop(
+export const rowsStayed = (
+  left: readonly { table: string; rows: number }[],
+  /** Triggers and rules that fire on these steps. */
+  triggers: readonly { table: string; name: string }[],
+): EngineStop => {
+  const on = (table: string): string[] =>
+    [...new Set(triggers.filter((t) => t.table === table).map((t) => t.name))].sort();
+  const names = [...new Set(left.flatMap((l) => on(l.table)))];
+  return new EngineStop(
     'rows_stayed',
-    `The database kept rows that the plan deletes or changes, probably through a trigger: ${left.map((l) => `${l.table} (${l.rows})`).join(', ')}. Everything was rolled back.`,
-    left.map(({ table, rows }) => ({ table, cause: 'rows_stayed', rows })),
+    `The database kept rows that the plan deletes or changes: ${left.map((l) => `${l.table} (${l.rows})`).join(', ')}. ${names.length > 0 ? `Probably through the trigger ${names.join(', ')}` : 'Probably somebody changed them in the meantime'}. Everything was rolled back.`,
+    left.map(({ table, rows }) => ({
+      table,
+      cause: 'rows_stayed',
+      rows,
+      ...(on(table).length > 0 ? { trigger: on(table).join(', ') } : {}),
+    })),
   );
+};
 
 /**
  * Who is this about? Exactly one row, and the same rule for everything that is done for one person.

@@ -155,6 +155,8 @@ export async function lookInPlaces(
       continue;
     }
     const found: { column: string; rows: RowId[] }[] = [];
+    /** Columns where a longer text, or another value of hers, says more than the address alone. */
+    const wider = new Set<string>();
     for (const { column, kind } of look) {
       const params: unknown[] = [];
       let where: string;
@@ -171,7 +173,17 @@ export async function lookInPlaces(
         `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${where}`,
         params,
       );
-      const rows = r.rows.map((x) => x.k).filter((k) => planned?.has(k) !== true);
+      const hits = new Set(r.rows.map((x) => x.k));
+      if (telling.includes(column)) {
+        const more: unknown[] = [];
+        const inside = await client.query<{ k: string }>(
+          `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${guesses.match(column, more)}`,
+          more,
+        );
+        if (kind === 'guess' || inside.rows.some((x) => !hits.has(x.k))) wider.add(column);
+        for (const x of inside.rows) hits.add(x.k);
+      }
+      const rows = [...hits].filter((k) => planned?.has(k) !== true);
       if (rows.length > 0) found.push({ column, rows });
     }
     if (planned && found.length === 0 && personKeys(catalog, person, table).length > 0) continue;
@@ -233,8 +245,8 @@ export async function lookInPlaces(
         ...(left.some((l) => riddles.includes(l.column))
           ? { guess: left.map((l) => l.column).filter((c) => riddles.includes(c)) }
           : {}),
-        ...(left.some((l) => telling.includes(l.column))
-          ? { values: left.map((l) => l.column).filter((c) => telling.includes(c)) }
+        ...(left.some((l) => wider.has(l.column))
+          ? { values: left.map((l) => l.column).filter((c) => wider.has(c)) }
           : {}),
         ...(personKeys(catalog, person, table).length > 0 ? { keyed: true as const } : {}),
         rows: these.size,

@@ -50,19 +50,21 @@ const textOf = (q: unknown): string =>
  * gives up when the tables are locked. PGlite has one session only: there the change is made inside
  * the transaction of the run, and made again after its rollback, as the other session would leave it.
  */
-async function changeBefore(k: number, dryRun: boolean) {
-  await sql(url, BEFORE);
+async function changeBefore(k: number, dryRun: boolean, start = BEFORE) {
+  await sql(url, start);
   const own = harness.backend === 'pglite';
   let n = 0;
   let marks = 0;
   let began = false;
   let changed = false;
   let asked = '';
+  let early = false;
   Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
     const text = textOf(args[0]);
     n++;
     if (n === k && marks < 3 && !text.startsWith('COMMIT') && (!own || began)) {
       asked = text;
+      early = marks === 0;
       if (own) {
         await plain.call(this, AFTER);
         changed = true;
@@ -96,15 +98,18 @@ async function changeBefore(k: number, dryRun: boolean) {
       (e: unknown) => String((e as { reason?: string }).reason ?? (e as Error).message),
     );
   Reflect.set(pg.Client.prototype, 'query', plain);
-  return { result, changed, asked, queries: n };
+  return { result, changed, asked, early, queries: n };
 }
 
 const everywhere = async (dryRun: boolean): Promise<{ stops: number; wrong: string[] }> => {
   const { queries } = await changeBefore(-1, dryRun);
+  // `kupujacy_id` does not say that the row is hers, so a real run on the new tables asks first.
+  const ordinary = (await changeBefore(-1, dryRun, AFTER)).result;
+  expect(ordinary).toBe(dryRun ? 'done' : 'decision_needed');
   const wrong: string[] = [];
   let stops = 0;
   for (let k = 1; k <= queries; k++) {
-    const { result, changed, asked } = await changeBefore(k, dryRun);
+    const { result, changed, asked, early } = await changeBefore(k, dryRun);
     if (!changed) {
       if (result !== 'done') wrong.push(`${k}: not changed, yet ${result}`);
       continue;
@@ -114,10 +119,12 @@ const everywhere = async (dryRun: boolean): Promise<{ stops: number; wrong: stri
     // by the transaction itself, so the checks before COMMIT find it first and blame the run.
     else if (harness.backend === 'pglite' && ['rows_stayed', 'unplanned_change'].includes(result))
       continue;
-    // Changed before the run looked at anything, or after its last look: an ordinary run.
-    else if (result !== 'done') wrong.push(`${k}: ${result}, before ${asked.slice(0, 80)}`);
+    // Changed before the run looked at anything: an ordinary run on the new tables. After its last look:
+    // an ordinary run on the old ones.
+    else if (result !== (early ? ordinary : 'done'))
+      wrong.push(`${k}: ${result}, before ${asked.slice(0, 80)}`);
     const people = await sql<{ id: number }>(url, 'SELECT id FROM klienci ORDER BY id');
-    if (result === 'schema_changed' && people[0]?.id !== 1)
+    if (result !== 'done' && people[0]?.id !== 1)
       wrong.push(`${k}: the person is gone after a stop`);
   }
   return { stops, wrong };

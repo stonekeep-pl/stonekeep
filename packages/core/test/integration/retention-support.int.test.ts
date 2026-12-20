@@ -364,6 +364,10 @@ describe('mandatory_table_deleted and dependents', () => {
     await s.run(false);
     expect(await s.rows('invoice_lines')).toHaveLength(1);
     expect(await s.rows('orders', 'id = 10')).toHaveLength(1);
+    // The order stays without her, but its items go: they are hers only through the order.
+    expect(await s.rows('orders', 'id = 10')).toMatchObject([{ user_id: null }]);
+    expect(await s.rows('order_items')).toEqual([]);
+    expect(await s.rows('users', 'id = 1')).toEqual([]);
   });
   it('negative: invoice lines are kept although they are also reachable through order items', async () => {
     const s = await scenario(

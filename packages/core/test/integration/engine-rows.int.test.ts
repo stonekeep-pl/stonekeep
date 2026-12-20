@@ -448,6 +448,21 @@ describe('a place without a link (C07)', () => {
     expect(carol.notFound).toEqual([{ table: 'newsletter', columns: ['email'] }]);
   });
 
+  it('her address inside a longer text of the same column counts too', async () => {
+    await sql(url, `${NEWS} INSERT INTO newsletter VALUES (3, 'Anna <a@example.test>');`);
+    expect((await plan()).uncovered).toEqual([
+      {
+        table: 'newsletter',
+        reason: 'not_linked',
+        columns: ['email'],
+        values: ['email'],
+        rows: 2,
+      },
+    ]);
+    await sql(url, 'DELETE FROM newsletter WHERE id = 1');
+    expect((await plan()).uncovered).toMatchObject([{ columns: ['email'], rows: 1 }]);
+  });
+
   it('is settled for one person at a time', async () => {
     await sql(url, NEWS);
     const not = await run('', {

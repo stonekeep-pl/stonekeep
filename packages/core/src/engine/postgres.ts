@@ -1357,6 +1357,11 @@ export class PostgresConnector implements Connector {
         for (const [table, r] of records)
           before.set(table, await contentOf(client, ids, table, r.rows, r.columns));
 
+        const firing = around.triggers.filter((t) =>
+          steps.some(
+            (s) => s.table === t.table && (s.action === 'delete' ? t.onDelete : t.onUpdate),
+          ),
+        );
         for (const step of steps) {
           const planned = step.rows.length;
           let changed = planned;
@@ -1380,7 +1385,7 @@ export class PostgresConnector implements Connector {
           }
           // Stop here: the next step would fail on a key of the rows that are still there.
           if (remaining !== undefined && remaining > 0)
-            throw rowsStayed([{ table: step.table, rows: remaining }]);
+            throw rowsStayed([{ table: step.table, rows: remaining }], firing);
           if (changed > planned)
             throw planChanged([`${step.table} ${step.action}: ${planned} -> ${changed}`]);
           const here = done.get(step.table);
@@ -1416,7 +1421,7 @@ export class PostgresConnector implements Connector {
             const still = await countOf(client, step.check);
             if (still > 0) left.push({ table: step.table, rows: still });
           }
-          if (left.length > 0) throw rowsStayed(left);
+          if (left.length > 0) throw rowsStayed(left, firing);
           const accepted = acceptedTriggerTables(config, day);
           sideEffects.push(
             ...(await assertOnlyPlanned(

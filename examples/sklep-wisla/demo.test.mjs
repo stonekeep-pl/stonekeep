@@ -611,7 +611,8 @@ describe('7. the demo refuses a story the run does not support', () => {
         (t) =>
           `${t}\nCREATE FUNCTION blokuj() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;\nCREATE TRIGGER t_blokuj BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION blokuj();\n`,
       ),
-      { tresc: NIEZGODNE },
+      // The deletion itself stops now, before the demo could find the user still there.
+      { tresc: /Baza zachowała wiersze[^\n]*users[^\n]*wyzwalacz t_blokuj/ },
     ));
 
   test('policy without blocking', () =>

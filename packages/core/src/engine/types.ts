@@ -261,7 +261,7 @@ export interface ScopeFinding {
   /** `schema.table`, or only `table` in the schema of the config. */
   table: string;
   cause: ScopeCause;
-  /** Name of the trigger or rule, for `trigger`. */
+  /** Name of the trigger or rule, for `trigger` and, where there is one, for `rows_stayed`. */
   trigger?: string;
   /** Name of the function, for `unseen_function`. */
   function?: string;

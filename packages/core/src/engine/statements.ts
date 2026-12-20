@@ -160,6 +160,26 @@ export function buildStatements(input: {
   }
 
   // 2. Links from rows that stay to rows that go, whoever the rows belong to.
+  const later = new Map<string, PlannedStep>();
+  const place = new Map(input.order.map((t, i) => [t, i]));
+  /**
+   * Her order stays, because a record needs it, but its items go. They are hers only through the order, so
+   * the order may lose its link to her only after them.
+   */
+  const waits = (table: string, rows: ReadonlySet<RowId>): boolean => {
+    const here = place.get(table) ?? -1;
+    return (
+      [...rows].some((r) => plan.own.get(table)?.has(r) === true) &&
+      cutsOf(table).every((c) => (place.get(c.fk.refTable) ?? -1) > here) &&
+      catalog.foreignKeys.some(
+        (fk) =>
+          fk.refTable === table &&
+          fk.table !== table &&
+          (place.get(fk.table) ?? Infinity) < here &&
+          goingRows(plan, fk.table).length > 0,
+      )
+    );
+  };
   if (mode === 'delete')
     for (const table of new Set([...plan.cuts, ...plan.loops].map((c) => c.fk.table))) {
       const own = settings[table]?.retain
@@ -170,18 +190,22 @@ export function buildStatements(input: {
         .filter((c) => c.rows.size > 0);
       const rows = new Set(changes.flatMap((c) => [...c.rows]));
       if (rows.size === 0) continue;
-      steps.push({
+      const step: PlannedStep = {
         table,
         action: 'detach',
         columns: [...new Set(changes.map((c) => c.column))],
         rows: [...rows],
         ...updateStep(plan, table, changes, rows, []),
-      });
+      };
+      if (waits(table, rows)) later.set(table, step);
+      else steps.push(step);
     }
 
   if (mode === 'delete') {
     // 3. Children first, the person last.
     for (const table of input.order) {
+      const cut = later.get(table);
+      if (cut) steps.push(cut);
       const rows = goingRows(plan, table);
       const params: unknown[] = [subject];
       const among = ids.among(table, rows, params);

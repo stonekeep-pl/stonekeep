@@ -353,10 +353,13 @@ export async function planRows(
     const always = retained(fk.table) && scopes.has(fk.table);
     const rows = new Set(
       pairs
-        // Somebody else's record in the same table keeps its link while the row it points at stays.
+        // Somebody else's record in the same table keeps its link to a row that stays, such as a note.
+        // A link straight to the person goes: it says that she handled the record.
         .filter(
           ([c, p]) =>
-            ((always && own.get(fk.table)?.has(c) === true) || goes(fk.refTable, p)) &&
+            ((always &&
+              (own.get(fk.table)?.has(c) === true || fk.refTable === config.subject.table)) ||
+              goes(fk.refTable, p)) &&
             !goes(fk.table, c),
         )
         .map(([c]) => c),
