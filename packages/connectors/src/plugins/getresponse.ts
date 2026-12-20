@@ -23,6 +23,7 @@ import {
   ALL_HERS,
   allPages,
   askWhose,
+  basisOf,
   decidedPl,
   emailForms,
   httpOptions,
@@ -168,7 +169,7 @@ class GetresponseConnector implements SaasConnector {
         named.includes(id) ||
         this.config.campaignIds.includes(contacts.get(id)?.campaign?.campaignId ?? ''),
     );
-    for (const id of targets) known?.picks(id, found.by ?? 'named', 'delete');
+    for (const id of targets) known?.picks(id, basisOf(found, id), 'delete');
     return { ...found, targets, others: found.others + found.hers.length - targets.length };
   }
 

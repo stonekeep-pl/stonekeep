@@ -23,6 +23,7 @@ import {
   ALL_HERS,
   allPages,
   askWhose,
+  basisOf,
   decidedPl,
   emailForms,
   fullName,
@@ -75,7 +76,7 @@ export type FakturowniaConfig = z.output<typeof fakturowniaConfigSchema>;
 type Row = Record<string, unknown> & { id: number | string };
 type Rows = Map<string, Partial<Row>>;
 
-interface Found extends Omit<Whose, 'hers'> {
+interface Found extends Omit<Whose, 'hers' | 'missing'> {
   targets: string[];
   /** Named by a person and not there. */
   missing: number;
@@ -245,14 +246,14 @@ class FakturowniaConnector implements SaasConnector {
         }
         targets.push(id);
       }
-      const { others, decided } = whose(
+      const { others, decided, differing } = whose(
         candidates(all),
         identity,
         { hers: targets.length > 0 ? targets : named, others: notHers },
         known,
       );
       return {
-        ...{ targets, others, decided, undecided: 0, by: 'named' },
+        ...{ targets, others, decided, undecided: 0, by: 'named', differing },
         missing: named.length - targets.length,
       };
     }
@@ -302,8 +303,8 @@ class FakturowniaConnector implements SaasConnector {
       cards.push({ id, invoices: await this.invoices(id), contact });
     }
     for (const c of cards)
-      if (c.invoices.size === 0) known?.picks(c.id, found.by ?? 'named', 'delete');
-      else if (c.contact.length > 0) known?.picks(c.id, found.by ?? 'named', 'anonymize');
+      if (c.invoices.size === 0) known?.picks(c.id, basisOf(found, c.id), 'delete');
+      else if (c.contact.length > 0) known?.picks(c.id, basisOf(found, c.id), 'anonymize');
     return { found, cards };
   }
 

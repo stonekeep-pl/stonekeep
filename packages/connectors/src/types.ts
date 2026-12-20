@@ -74,9 +74,9 @@ export interface ProviderBlock {
 
 /**
  * Why a record is taken for hers. `linked`: the shop keeps its number. `named`: a person named it in this
- * case. `name`: same full name and phone. `name_only`: same full name, and no phone to compare.
+ * case, `named_differs`: although it has another name. `name`: same full name and phone. `name_only`: same full name, and no phone to compare.
  */
-export type RecordBasis = 'linked' | 'named' | 'name' | 'name_only';
+export type RecordBasis = 'linked' | 'named' | 'named_differs' | 'name' | 'name_only';
 /** `anonymize`: the record stays, and her data in it are emptied. */
 export type RecordFate = 'delete' | 'anonymize';
 

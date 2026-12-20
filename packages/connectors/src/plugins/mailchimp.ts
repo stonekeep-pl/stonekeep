@@ -21,6 +21,7 @@ import {
 } from '../types.js';
 import {
   askWhose,
+  basisOf,
   decidedPl,
   fullName,
   idList,
@@ -186,7 +187,7 @@ class MailchimpConnector implements SaasConnector {
     }
     const said = { hers: idList(identity.listIds), others: idList(identity.notListIds) };
     const found = whose(members, identity, said, known);
-    for (const id of found.hers) known?.picks(id, found.by ?? 'named', 'delete');
+    for (const id of found.hers) known?.picks(id, basisOf(found, id), 'delete');
     return found;
   }
 

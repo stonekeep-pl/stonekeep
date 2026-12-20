@@ -27,6 +27,8 @@
   and judge every pull or merge request with `pr`. A file of an older version keeps working; `init` says what it lacks.
 - **`stonekeep flows --init`** writes the section `flows` with the recipients that the code names, as a proposal.
   Without the section, `flows` says so in Polish. `scan` and `check` point to `stonekeep migracja` when the map is old.
+- **An early end names the services.** When `export --with-providers` stops before they were asked, or after they were read
+  and before a file was written, it says which, also in `--json` (`providersNotAsked`).
 - **The dry run of `delete`** names the services that are searched by the address alone, and proposes the lines
   for the name and the phone with the columns of this project, so that fewer records have to be asked about.
 - **Reports for a client:** dates read "20 grudnia 2026" everywhere, verdicts and headings are never broken inside a word,

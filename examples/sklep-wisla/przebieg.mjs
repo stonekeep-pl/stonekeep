@@ -379,6 +379,8 @@ export async function przebieg({ out, say, ludzie = LUDZIE }) {
       await stonekeep(k.repo, 0, ...typ, ...skad, ...podpis, '-o', plik);
       const details = join(detale, DETALE);
       const odpowiedzi = await ludzie.wydanie({
+        /** The real command in the project of this client, for whoever wants to try a file. */
+        cli: (kod, ...args) => stonekeep(k.repo, kod, ...args),
         klient: k,
         plik,
         details,

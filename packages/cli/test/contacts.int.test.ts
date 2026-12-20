@@ -12,6 +12,7 @@ import {
   CONNECTOR_YAML,
   FIXTURE_DIR,
   loadFixture,
+  sql,
   startHarness,
   type PgHarness,
 } from '../../core/test/integration/harness.js';
@@ -187,7 +188,14 @@ it('the word covers her full name only: a record without a name stays, and so do
   const done = await run([...DELETE, ...PICK_ALL, ...rest]);
   expect([done.code, ids()]).toEqual([0, ['cNoName']]);
   // the word is an answer and no number to compare
-  expect(done.stdout).not.toContain('Podanego identyfikatora getresponse.contactIds nie dało się');
+  expect(done.stdout).not.toContain('nie dało się porównać z bazą');
+});
+
+it('a record named by its number although it has another name: the plan says so', async () => {
+  gr.contacts = [contact('cAlice', ALICE, 'NEWS', 'Jan Kowalski')];
+  const { text } = await plan('--saas-identity-env', 'getresponse.contactIds=HERS');
+  expect(text).toContain('wskazany w tej sprawie numerem, choć nazywa się inaczej');
+  expect(text).not.toContain('Kowalski');
 });
 
 it('a wrong "not hers" is taken back with the number of the record', async () => {
@@ -230,6 +238,17 @@ it('the committed list is slow to guess a password against, and nobody makes it 
   writeFileSync(list, newer.replace(/"madeBy": "[^"]+"/, '"madeBy": "0.12.1"'));
   expect(await look()).toContain('Użyj wersji 0.12.1 albo nowszej');
   expect(await look()).not.toContain('uszkodzony');
+});
+
+it('a deletion that ends early names the service that nobody asked', async () => {
+  await sql(
+    url,
+    `CREATE TABLE zlecenia (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), obsluguje_id int REFERENCES users (id));
+     INSERT INTO zlecenia VALUES (1, 1, NULL), (2, 2, 1);`,
+  );
+  const r = await run(['delete', '--subject', '1']);
+  expect([r.code, ids().length]).toEqual([5, 2]);
+  expect(r.stdout).toMatch(/\[getresponse\][^\n]*\n\s+informacja: nie rozpoczęto/);
 });
 
 it('a damaged list stops everything before it starts', async () => {

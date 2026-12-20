@@ -23,7 +23,7 @@ import {
 import { HttpError, type WriteOutcome } from './http.js';
 import type { PostErasureStep } from './ledger-step.js';
 import { asAgreed, comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
-import { ALL_HERS, EndlessListError, namesDisagree } from './plugins/shared.js';
+import { ALL_HERS, EndlessListError, idList, namesDisagree } from './plugins/shared.js';
 import { historyOf, type KnownRecord, type PickedRecords, type RecordAnswer } from './records.js';
 import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from './types.js';
 
@@ -895,9 +895,10 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
     for (const [field, typed] of Object.entries(options.identityOverrides?.[c.name] ?? {})) {
       const known = identity[field];
       if (typed === undefined || typed === '') continue;
-      // "All of them" is an answer and no number.
+      // "All of them" and "not hers" are answers: there is nothing in the database to compare them with.
       if (known === undefined) {
-        if (typed.trim() !== ALL_HERS) notCompared.push(`${c.name}.${field}`);
+        const answer = /^not[A-Z]\w*Ids$/.test(field) || idList(typed).includes(ALL_HERS);
+        if (!answer) notCompared.push(`${c.name}.${field}`);
       } else if (!sameIdentity(field, known, typed)) differing.push(`${c.name}.${field}`);
       identity[field] = typed;
     }

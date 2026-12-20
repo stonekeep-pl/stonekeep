@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { pg, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
 import { main } from '../src/index.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-export-providers-'));
@@ -114,4 +114,44 @@ it('an existing file of the services is not overwritten, and no ZIP is made', as
   expect(r.code).toBe(2);
   expect(readFileSync(file, 'utf8')).toBe('stara');
   expect(existsSync(zip)).toBe(false);
+});
+
+/** Two people in one order: whose it is, only a person can say. */
+const OPEN_QUESTION = `CREATE TABLE zamowienia (id int PRIMARY KEY, user_id int NOT NULL REFERENCES users (id), obsluguje_id int REFERENCES users (id));
+  INSERT INTO zamowienia VALUES (10, 1, NULL), (20, 2, 1);`;
+
+it('an early end names the services that nobody asked, on the screen and in JSON', async () => {
+  await sql(url, OPEN_QUESTION);
+  const r = await run(...ALL);
+  expect([r.code, existsSync(zip), existsSync(file)]).toEqual([5, false, false]);
+  expect(r.stdout + r.stderr).toContain('Nie zapytano usług: getresponse');
+  const json = await run(...ALL, '--json');
+  expect(json.code).toBe(5);
+  expect(JSON.parse(json.stdout)).toMatchObject({ providersNotAsked: ['getresponse'] });
+  // without the option nobody expects them
+  expect((await run('-o', 'kopia.zip')).stdout).not.toContain('Nie zapytano usług');
+});
+
+it('the base changes after the services were read: nobody says that they were not asked', async () => {
+  await sql(
+    url,
+    "CREATE TABLE uwagi (id int PRIMARY KEY, user_id int REFERENCES users (id), tresc text); INSERT INTO uwagi VALUES (1, 1, 'x');",
+  );
+  type Query = (this: pg.Client, ...args: unknown[]) => Promise<unknown>;
+  const plain = Reflect.get(pg.Client.prototype, 'query') as Query;
+  let begins = 0;
+  Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
+    // The plan is rehearsed and made (1, 2), then the same for the file (3, 4).
+    if (typeof args[0] === 'string' && args[0].startsWith('BEGIN ISOLATION') && ++begins === 3)
+      await plain.call(this, "INSERT INTO uwagi VALUES (2, 1, 'nowa')");
+    return plain.apply(this, args);
+  });
+  try {
+    const r = await run(...ALL);
+    expect([r.code, existsSync(zip), existsSync(file)]).toEqual([5, false, false]);
+    expect(r.stderr).toContain('Usługi odczytano (getresponse), ale ich danych też nie zapisano');
+    expect(r.stdout + r.stderr).not.toContain('Nie zapytano usług');
+  } finally {
+    Reflect.set(pg.Client.prototype, 'query', plain);
+  }
 });

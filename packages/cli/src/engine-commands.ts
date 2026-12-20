@@ -128,7 +128,7 @@ const EXPORT_STOPS: Readonly<Partial<Record<string, string>>> = {
 const DRY_RUN_NOTE = 'PRÓBA: niczego nie zmieniono.';
 const MODE_PL: Readonly<Record<DeleteMode, string>> = {
   delete: 'usuwanie',
-  anonymize: 'anonimizacja',
+  anonymize: 'czyszczenie danych',
 };
 const CONNECTOR_PL: Readonly<Record<DeletionReport['connectors'][number]['status'], string>> = {
   succeeded: 'gotowe',
@@ -321,7 +321,7 @@ const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> 
 
 function printDelete(r: DeleteResult, io: Io): void {
   io.stdout(
-    `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan anonimizacji'} (klucza osoby nie pokazuję):\n`,
+    `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan czyszczenia danych'} (klucza osoby nie pokazuję):\n`,
   );
   const w = Math.max(5, ...r.steps.map((s) => s.table.length));
   for (const s of r.steps) {
@@ -440,6 +440,8 @@ const recordsPl = (n: number): string => {
 const BASIS_PL: Readonly<Record<PickedRecords['basis'], string>> = {
   linked: 'numer zapisany w bazie sklepu',
   named: 'wskazany w tej sprawie',
+  named_differs:
+    'wskazany w tej sprawie numerem, choć nazywa się inaczej niż ta osoba w bazie sklepu. Sprawdź, czy to na pewno ona',
   name: 'wpis z tym adresem, to samo imię i nazwisko, ten sam telefon',
   name_only:
     'wpis z tym adresem, to samo imię i nazwisko. Telefonu nie porównano, więc może to być ktoś o tym samym imieniu i nazwisku',
@@ -1271,6 +1273,17 @@ export async function runEngineCommand(
             : error.reason === 'scope_refused'
               ? `Nie utworzono pliku: samo czytanie tabel uruchamia tu funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
               : EXPORT_STOPS[error.reason];
+      // An early end must not pass over them in silence: what do the services hold about her?
+      const services = flags.withProviders
+        ? ctx.connector.config.saas.map((c) => c.name ?? c.type)
+        : [];
+      let asked = false;
+      const servicesPl = (): string =>
+        services.length === 0
+          ? ''
+          : asked
+            ? `Usługi odczytano (${services.join(', ')}), ale ich danych też nie zapisano.\n`
+            : `Nie zapytano usług: ${services.join(', ')}. Ich danych o tej osobie nikt jeszcze nie sprawdził.\n`;
       try {
         const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
         for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
@@ -1293,10 +1306,11 @@ export async function runEngineCommand(
           )
             continue;
           if (decisions.length > 0) {
-            if (flags.json) out(seen);
+            if (flags.json)
+              out(services.length > 0 ? { ...seen, providersNotAsked: services } : seen);
             else
               io.stdout(
-                'Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n',
+                `Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n${servicesPl()}`,
               );
             return EXIT_STOPPED;
           }
@@ -1321,6 +1335,7 @@ export async function runEngineCommand(
               known: book.known(),
               keyed: book.keyed,
             });
+            asked = true;
             servicesComplete = providers.every(isWholeCopy);
             if (!flags.json) printProviderCopies(providers, servicesComplete, io);
           } else if (saas.length > 0 && !flags.json)
@@ -1377,7 +1392,7 @@ export async function runEngineCommand(
       } catch (error) {
         const why = stopPl(error);
         if (why === undefined) throw error;
-        io.stderr(`${why}\n`);
+        io.stderr(`${why}\n${servicesPl()}`);
         return EXIT_STOPPED;
       }
     }

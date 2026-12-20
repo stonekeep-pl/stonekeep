@@ -97,10 +97,16 @@ export interface Whose {
   why?: keyof typeof WHY_PL | undefined;
   /** Of the undecided ones: with her full name, without any name, with something that contradicts. */
   kinds?: { fitting: number; nameless: number; against: number } | undefined;
+  /** Numbers that a person typed beside the word, and that no record has. */
+  missing?: number | undefined;
+  /** Named by its number, although its name is another one than in the shop. */
+  differing?: readonly string[] | undefined;
 }
 
 const WHY_PL = {
   several: 'pasuje ich kilka',
+  nameless: 'jest ich kilka i nie każdy ma jej imię i nazwisko',
+  number_unknown: 'podanego numeru nie ma wśród znalezionych wpisów',
   not_covered: `słowo ${ALL_HERS} obejmuje tylko wpisy z jej imieniem i nazwiskiem, a są też inne`,
   same: 'jest ich kilka i żaden nie przeczy, że to ona, ale jeden adres mogą mieć dwie osoby o tym samym nazwisku',
   name_differs:
@@ -237,15 +243,23 @@ export function whose(
 ): Whose {
   const none: Whose = { hers: [], others: 0, decided: 0, undecided: 0 };
   const isDecided = (c: Candidate): boolean => known?.isOther(c.id) === true;
+  const differing = (ids: readonly string[]): string[] =>
+    candidates
+      .filter((c) => ids.includes(c.id) && fits(c, person) === 'name_differs')
+      .map((c) => c.id);
+  const missing = said.hers.filter(
+    (id) => id !== ALL_HERS && !candidates.some((c) => c.id === id),
+  ).length;
   if (said.hers.includes(ALL_HERS)) {
     const rest = candidates.filter((c) => !isDecided(c) && !said.others.includes(c.id));
     const covered = rest.every((c) => said.hers.includes(c.id) || fits(c, person) === true);
-    if (covered && known?.readable !== false) {
+    if (covered && missing === 0 && known?.readable !== false) {
       for (const c of rest) known?.saw(c.id, 'hers');
       for (const id of said.others)
         if (candidates.some((c) => c.id === id)) known?.saw(id, 'other');
       const decided = candidates.length - rest.length;
-      return { ...none, hers: rest.map((c) => c.id), by: 'named', decided };
+      const hers = rest.map((c) => c.id);
+      return { ...none, hers, by: 'named', differing: differing(hers), decided };
     }
   } else if (said.hers.length > 0) {
     const hers = candidates.filter((c) => said.hers.includes(c.id)).map((c) => c.id);
@@ -256,7 +270,10 @@ export function whose(
     const sure = said.hers.every((id) => hers.includes(id));
     for (const c of rest) known?.saw(c.id, sure || said.others.includes(c.id) ? 'other' : 'open');
     const decided = rest.filter((c) => isDecided(c) || said.others.includes(c.id)).length;
-    return { ...none, hers, by: 'named', others: rest.length - decided, decided };
+    return {
+      ...{ ...none, hers, by: 'named', differing: differing(hers) },
+      ...{ others: rest.length - decided, decided },
+    };
   }
   for (const c of candidates) if (said.others.includes(c.id)) known?.saw(c.id, 'other');
   const rest = candidates.filter((c) => !isDecided(c) && !said.others.includes(c.id));
@@ -270,13 +287,14 @@ export function whose(
       nameless: answers.filter((a) => a === 'nothing_to_compare').length,
       against: answers.filter(contradicts).length,
     };
-    return { ...none, decided, undecided: rest.length, why, kinds };
+    return { ...none, decided, undecided: rest.length, why, kinds, missing };
   };
   const open = answers.find((a) => a !== true);
   if (known?.readable === false) return ask('unreadable');
   if (known?.moved === true) return ask('moved');
-  if (said.hers.includes(ALL_HERS)) return ask('not_covered');
-  if (rest.length > 1) return ask(answers.some(contradicts) ? 'several' : 'same');
+  if (said.hers.includes(ALL_HERS)) return ask(missing > 0 ? 'number_unknown' : 'not_covered');
+  if (rest.length > 1)
+    return ask(answers.some(contradicts) ? 'several' : open === undefined ? 'same' : 'nameless');
   if (open !== undefined) return ask(open);
   if (decided > 0 || known?.hadOtherThan(rest.map((c) => c.id)) === true) return ask('earlier');
   const compared = rest.every((c) => phoneSays(c, person) === 'same');
@@ -293,7 +311,10 @@ export function whoseOf(
   at: { linked: boolean; hers: readonly string[]; others: readonly string[]; said: boolean },
   known?: RecordHistory,
 ): Whose {
-  if (at.said || !at.linked) return whose(candidates, person, at, known);
+  // The caller has checked the numbers. The record that the shop links may have no address at all.
+  const there = (id: string): boolean => id === ALL_HERS || candidates.some((c) => c.id === id);
+  const hers = at.hers.includes(ALL_HERS) ? at.hers.filter(there) : at.hers;
+  if (at.said || !at.linked) return whose(candidates, person, { ...at, hers }, known);
   const rest = candidates.filter((c) => !at.hers.includes(c.id));
   for (const c of rest) known?.saw(c.id, at.others.includes(c.id) ? 'other' : 'open');
   const decided = rest.filter(
@@ -349,6 +370,9 @@ export function askWhose(
       code: found.undecided > 1 ? 'several_records' : 'owner_not_confirmed',
       messagePl:
         `${at.service}: nie wiadomo, czy ${at.record} z adresem e-mail tej osoby należy do niej (wpisów: ${found.undecided}), bo ${WHY_PL[found.why ?? 'several']}. ` +
+        ((found.missing ?? 0) > 0
+          ? `Numerów, których nie ma żaden wpis z tym adresem: ${found.missing}. Sprawdź, czy nie ma w nich pomyłki i czy są z tej usługi. `
+          : '') +
         (found.undecided > 1 ? kindsPl(found.kinds) : '') +
         'Ten sam adres może mieć ktoś inny, więc niczego nie zmieniono. ' +
         `Sprawdź to w panelu (${at.look}). Wpis tej osoby wskaż numerem: --saas-identity-env ${at.connector}.${field}=NAZWA_ZMIENNEJ. ` +
@@ -356,6 +380,10 @@ export function askWhose(
     },
   ];
 }
+
+/** Why this record is taken for hers. The person who approves the plan reads it. */
+export const basisOf = (found: Pick<Whose, 'by' | 'differing'>, id: string): RecordBasis =>
+  found.differing?.includes(id) === true ? 'named_differs' : (found.by ?? 'named');
 
 /** What is open about the records that were not touched. */
 export function restOf(

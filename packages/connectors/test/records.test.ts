@@ -8,7 +8,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createSaasConnectors, type SaasConnector, type SaasOutcome } from '../src/index.js';
 import { historyOf, withAnswers, type KnownRecord } from '../src/records.js';
-import { askWhose, whose, type Candidate } from '../src/plugins/shared.js';
+import { askWhose, basisOf, whose, whyPl, type Candidate } from '../src/plugins/shared.js';
 import { FakeAuth0, FakeStripe, testHttp } from './fakes.js';
 import {
   ALICE,
@@ -254,11 +254,30 @@ describe('more than one record', () => {
     expect(whose([other], her, all).hers).toEqual([]);
     const withNumber = { hers: ['wszystkie', 'b'], others: [] };
     expect(whose(both, her, withNumber).hers).toEqual(['a', 'b']);
-    // a slip of the pen settles nothing
-    expect(whose(both, her, { hers: ['wszystkie', 'bb'], others: [] }).hers).toEqual([]);
+    // a slip of the pen settles nothing, and it is said
+    const slip = whose(both, her, { hers: ['wszystkie', 'bb'], others: [] });
+    expect(slip).toMatchObject({ hers: [], why: 'number_unknown', missing: 1 });
     expect(whose(both, her, { hers: ['wszystkie'], others: ['b'] })).toMatchObject({
       ...{ hers: ['a'], decided: 1, undecided: 0 },
     });
+  });
+  it('a number that nobody has stops the word also when it would cover the rest', () => {
+    const at = { service: 'S', record: 'wpis', look: 'x', connector: 'mail', field: 'contactIds' };
+    const found = whose(twins, HER, { hers: ['wszystkie', 'k999'], others: [] });
+    expect(found).toMatchObject({ hers: [], undecided: 2, missing: 1 });
+    const text = askWhose(found, at)[0]?.messagePl ?? '';
+    expect(text).toContain('Numerów, których nie ma żaden wpis z tym adresem: 1.');
+    expect(text).not.toContain('k999');
+  });
+  it('a record without a name is not called one with the same name', () => {
+    const found = whose([...twins, record('c', null)], HER, nobody);
+    expect(found.why).toBe('nameless');
+    expect(whyPl(found)).toContain('nie każdy ma jej imię i nazwisko');
+  });
+  it('a record named by its number although it has another name: the plan says so', () => {
+    const jan = record('j', 'Jan Kowalski');
+    const found = whose([jan, ...twins], HER, { hers: ['j', 'a'], others: [] });
+    expect([basisOf(found, 'j'), basisOf(found, 'a')]).toEqual(['named_differs', 'named']);
   });
   it('the question counts the kinds apart', () => {
     const found = whose([...twins, record('c', null), record('d', 'Henry Liddell')], HER, nobody);

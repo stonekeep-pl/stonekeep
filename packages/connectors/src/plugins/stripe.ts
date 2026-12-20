@@ -23,6 +23,7 @@ import {
 import {
   ALL_HERS,
   askWhose,
+  basisOf,
   decidedPl,
   emailForms,
   idList,
@@ -117,6 +118,7 @@ interface Found {
   undecided: number;
   why?: Whose['why'];
   kinds?: Whose['kinds'];
+  missing?: Whose['missing'];
 }
 
 /** Nothing is charged any more under these. Every other status, also an unknown one, is active. */
@@ -341,7 +343,7 @@ class StripeConnector implements SaasConnector {
       if (c) targets.set(id, c);
     }
     for (const id of targets.keys())
-      known?.picks(id, id === identity.customerId ? 'linked' : (found.by ?? 'named'), 'anonymize');
+      known?.picks(id, id === identity.customerId ? 'linked' : basisOf(found, id), 'anonymize');
     return {
       targets: [...targets.values()],
       deletedInStripe: own?.deleted === true,
@@ -350,6 +352,7 @@ class StripeConnector implements SaasConnector {
       undecided: found.undecided,
       why: found.why,
       kinds: found.kinds,
+      missing: found.missing,
     };
   }
 

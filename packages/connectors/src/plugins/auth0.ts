@@ -21,6 +21,7 @@ import {
 import {
   ALL_HERS,
   askWhose,
+  basisOf,
   decidedPl,
   emailForms,
   fullName,
@@ -101,6 +102,7 @@ interface Found {
   undecided: number;
   why?: Whose['why'];
   kinds?: Whose['kinds'];
+  missing?: Whose['missing'];
 }
 
 type Credentials =
@@ -259,7 +261,7 @@ class Auth0Connector implements SaasConnector {
     );
     for (const id of found.hers) targets.add(id);
     for (const id of targets)
-      known?.picks(id, id === identity.userId ? 'linked' : (found.by ?? 'named'), 'delete');
+      known?.picks(id, id === identity.userId ? 'linked' : basisOf(found, id), 'delete');
     return {
       targets: [...targets],
       others: forms.length === 0 ? null : found.others,
@@ -267,6 +269,7 @@ class Auth0Connector implements SaasConnector {
       undecided: found.undecided,
       why: found.why,
       kinds: found.kinds,
+      missing: found.missing,
     };
   }
 
