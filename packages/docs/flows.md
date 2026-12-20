@@ -84,8 +84,17 @@ stonekeep flows --popraw <numer> --zastosuj    # zapisuje
 Poprawka usuwa pole z wpisu do dziennika albo z zapytania do AI, a reszta zostaje. Ukrycie ostrzeżenia
 nie jest poprawką. Przed pokazaniem różnicy Stonekeep analizuje poprawiony kod jeszcze raz. Poprawkę
 proponuje tylko wtedy, gdy znika dokładnie ta jedna ścieżka, a wszystko inne trafia tam, gdzie trafiało.
-Jeśli dziennik i kurier korzystają z tej samej funkcji, zmiana obejmie samo wywołanie dziennika. Gdy
-takiego miejsca nie ma, Stonekeep wymienia, co by się zepsuło, i niczego nie zapisuje. Po zapisaniu uruchom testy projektu: Stonekeep nie wie, czy ktoś tego pola potrzebował.
+Jeśli dziennik i kurier korzystają z tej samej funkcji, zmiana obejmie samo wywołanie dziennika.
+
+Poprawki nie ma, gdy nie da się wykazać, że reszta zostanie bez zmian:
+
+- od wartości zależy warunek, długość albo liczba: tekst w miejscu pustej wartości mógłby je zmienić;
+- funkcja dostaje w innych miejscach coś innego;
+- wartość przeszła przez kod, którego analiza nie widzi, np. `eval` albo nieznaną funkcję;
+- w tym samym kawałku kodu jest coś więcej niż to pole.
+
+Stonekeep wymienia wtedy przeszkody i niczego nie zapisuje. Gdy poprawka zmienia funkcję wywoływaną
+w kilku miejscach, podgląd je wymienia. Po zapisaniu uruchom testy projektu: Stonekeep nie wie, czy ktoś tego pola potrzebował.
 
 ## Decyzja
 
@@ -140,6 +149,7 @@ Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w
 - dane przekazane do funkcji spoza projektu, których Stonekeep nie zna;
 - zapytania SQL wpisane w kodzie;
 - zbyt długie łańcuchy wywołań i zbyt głęboko zagnieżdżone funkcje;
+- dane w obiektach zagnieżdżonych w kolejnych obiektach, gdy droga jest zbyt długa, by ją śledzić;
 - pliki pominięte (testy, zminimalizowane biblioteki) i katalogi pominięte (`node_modules`, `vendor`,
   `build` i podobne);
 - pliki nieodczytane: z błędem składni, zbyt duże, zbyt głęboko zagnieżdżone, wygenerowane albo takie, na
@@ -148,6 +158,12 @@ Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w
 - pliki w językach, których ta analiza nie czyta.
 
 Te miejsca są **niesprawdzone**, a nie czyste.
+
+Gdy wartość przechodzi po drodze przez nieznaną funkcję albo przez więcej niż jeden obiekt, na końcu może to
+być już inna wartość. Taka ścieżka jest zawsze pytaniem do człowieka.
+
+Wtyczkę albo motyw analizuj osobno, bez kodu całego sklepu. Stonekeep zna zamówienia i klientów WooCommerce
+oraz PrestaShop z nazwy, a raport napisze, że samego sklepu nie czytał.
 
 Gdy trafia gdzieś cały obiekt i nie wiadomo, co w nim jest, np. `logger.info(req.body)`, raport pyta
 o to człowieka w części „Do sprawdzenia przez człowieka”.

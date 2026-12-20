@@ -197,6 +197,8 @@ class Agencja extends Module {
       expect(r.findings.map((f) => f.sink.kind)).toEqual(['log']);
       const text = await run('flows', 'p');
       expect(text.out).toContain('bez mapy danych');
+      // the plugin is read alone: the report says that the shop itself was not
+      expect(text.out).toMatch(new RegExp(`Kodu .*${shop}.* tu nie ma, więc go nie czytano`));
       const ai = await run('flows', 'p', '--fail-on-new', '--base', 'p');
       expect(ai.code).toBe(0);
     });

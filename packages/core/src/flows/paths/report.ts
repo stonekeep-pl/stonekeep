@@ -128,6 +128,11 @@ export interface PathCoverage {
   files: { ts: number; js: number; php: number };
   /** The project has no schema, so fields are known by their names and by the API of the shop. */
   dataMap?: 'none' | undefined;
+  /**
+   * Shops and frameworks the code is written for and that are not in it: a plugin analysed alone. Their
+   * orders, customers and functions are known by name; their own code was not read.
+   */
+  knownLibraries?: string[] | undefined;
   /** Not read: syntax error, too large, generated, unreadable, out of time. */
   unread: {
     file: string;

@@ -136,6 +136,8 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
   const project = readProject(root, options.exclude ?? [], options.overlay);
   const { coverage, gaps } = project;
   if (options.noSchema === true) coverage.dataMap = 'none';
+  const libraries = knownLibraries(project.php);
+  if (libraries.length > 0) coverage.knownLibraries = libraries;
   const program = emptyProgram();
   const warnings: FlowConfigWarning[] = [];
   let raws: RawFinding[] = [];
@@ -271,6 +273,28 @@ function stages(budget: number): (end: number) => StageClock {
 /** No code was read at all: the result says nothing, and least of all that there is no path. */
 export function nothingRead({ files }: PathCoverage): boolean {
   return files.ts + files.js + files.php === 0;
+}
+
+/** [name, how code uses it, what only its own code defines] */
+const LIBRARIES: readonly [string, RegExp, RegExp][] = [
+  [
+    'WooCommerce',
+    /\bwc_\w+\s*\(|\bWC_\w+|['"]woocommerce_\w+['"]/,
+    /\bfunction\s+wc_get_order\s*\(/,
+  ],
+  ['WordPress', /\badd_(?:action|filter)\s*\(|\bwp_\w+\s*\(/, /\bfunction\s+add_action\s*\(/],
+  [
+    'PrestaShop',
+    /\bextends\s+\\?Module(?:FrontController|AdminController)?\b|\bPrestaShopLogger::|\bTools::getValue\b/,
+    /\bclass\s+ToolsCore\b/,
+  ],
+];
+
+function knownLibraries(files: readonly SourceText[]): string[] {
+  return LIBRARIES.filter(
+    ([, uses, defines]) =>
+      files.some((f) => uses.test(f.text)) && !files.some((f) => defines.test(f.text)),
+  ).map(([name]) => name);
 }
 
 // -------------------------------------------------------------------- files

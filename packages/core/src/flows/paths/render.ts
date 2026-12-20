@@ -403,6 +403,11 @@ function renderCoverage(out: string[], report: PathReport): void {
     '',
     `Przeczytane pliki: TypeScript ${files.ts}, JavaScript ${files.js}, PHP ${files.php}.`,
   );
+  const libraries = report.coverage.knownLibraries ?? [];
+  if (libraries.length > 0)
+    out.push(
+      `Kodu ${libraries.join(' i ')} tu nie ma, więc go nie czytano. Zamówienia, klientów i funkcje tej platformy Stonekeep zna z nazwy i traktuje jak bibliotekę.`,
+    );
   if (report.coverage.dataMap === 'none')
     out.push(
       'Analiza bez mapy danych: w projekcie nie ma schematu bazy, który Stonekeep czyta. Pola osobowe rozpoznano po nazwach i po znanych obiektach sklepu.',
