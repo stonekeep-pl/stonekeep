@@ -14,7 +14,7 @@ import {
 
 export type Subject = Pick<
   ChangeItem,
-  'kind' | 'fieldId' | 'category' | 'sink' | 'ai' | 'recipient' | 'certain'
+  'kind' | 'fieldId' | 'maybe' | 'category' | 'sink' | 'ai' | 'recipient' | 'certain'
 > & {
   /** For `users.*`: categories of the fields of that object. */
   categories?: readonly string[];
@@ -36,8 +36,20 @@ const BANNED_KINDS: ReadonlySet<string> = new Set([
   'renamed',
 ]);
 
-/** Does the ban speak about this field and this way? `maybe`: nobody can tell from the code. */
-function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'no' {
+/** The possible fields that a ban names, when it names some of them and not all. */
+function someOf(ban: Prohibition, s: Subject): string[] {
+  const maybe = s.maybe ?? [];
+  const named = maybe.filter(
+    (id) => ban.fields.includes(id) || ban.fields.some((f) => s.meantBy?.(f).includes(id) === true),
+  );
+  return named.length < maybe.length ? named : [];
+}
+
+/**
+ * Does the ban speak about this field and this way? `maybe`: nobody can tell from the code.
+ * `which`: nobody can tell which table it is, and the ban is about one of them.
+ */
+function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'which' | 'no' {
   if (!BANNED_KINDS.has(s.kind)) return 'no';
   const whole = s.fieldId.endsWith('.*') ? s.fieldId.slice(0, -1) : undefined;
   const means = (name: string): readonly string[] => s.meantBy?.(name) ?? [];
@@ -45,6 +57,11 @@ function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'no' {
     ban.fields.includes(s.fieldId) ||
     // a short name that fits fields of two schemas forbids both: a ban must not get lost
     ban.fields.some((f) => means(f).includes(s.fieldId)) ||
+    // whichever of the tables it is, the ban names it
+    ((s.maybe?.length ?? 0) > 0 &&
+      s.maybe?.every(
+        (id) => ban.fields.includes(id) || ban.fields.some((f) => means(f).includes(id)),
+      )) ||
     (s.category !== undefined && ban.categories.includes(s.category));
   const inside =
     whole !== undefined &&
@@ -52,7 +69,8 @@ function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'no' {
       (f) => f.startsWith(whole) || means(f).some((id) => s.members?.includes(id) === true),
     ) ||
       (s.categories ?? []).some((c) => ban.categories.includes(c)));
-  if (!field && !inside) return 'no';
+  const some = field ? [] : someOf(ban, s);
+  if (!field && !inside && some.length === 0) return 'no';
   const anywhere = ban.sinks.length + ban.recipients.length === 0;
   if (!anywhere) {
     if (s.sink === undefined) return 'no'; // the field itself is allowed, only its way is not
@@ -62,6 +80,7 @@ function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'no' {
     // an address that is made at run time may be the forbidden one
     if (!there) return s.sink === 'unknown' ? 'maybe' : 'no';
   }
+  if (some.length > 0) return 'which';
   return field && s.certain !== false ? 'yes' : 'maybe';
 }
 
@@ -76,16 +95,22 @@ const receiver = (s: Subject): string =>
 
 export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: string): Verdict {
   const kind = s.kind as DecidableKind;
-  const rules: { rule: string; decision: Decision }[] = [
+  const rules: { rule: string; decision: Decision; unsettled?: string[] }[] = [
     { rule: kind, decision: policy?.decisions[kind] ?? DEFAULT_DECISIONS[kind] },
     ...(policy?.prohibitions ?? []).flatMap((ban) => {
       const m = matches(ban, s);
       return m === 'no'
         ? []
-        : [{ rule: ban.id, decision: m === 'yes' ? ('block' as const) : ('review' as const) }];
+        : [
+            {
+              rule: ban.id,
+              decision: m === 'yes' ? ('block' as const) : ('review' as const),
+              ...(m === 'which' && { unsettled: someOf(ban, s) }),
+            },
+          ];
     }),
   ];
-  const verdicts = rules.map(({ rule, decision }): Verdict => {
+  const verdicts = rules.map(({ rule, decision, unsettled }): Verdict => {
     const [last] = (policy?.exceptions ?? [])
       .filter(
         (e) =>
@@ -100,6 +125,7 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
     return {
       decision: valid ? 'show' : decision,
       because: rule,
+      ...(unsettled && !valid && { unsettled }),
       ...(last && {
         exception: { ...last, state: valid ? ('valid' as const) : ('ended' as const) },
       }),
@@ -112,7 +138,9 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
     .filter((v) => !(settled && v.because === kind && v.decision === 'review'))
     .reduce((a, b) =>
       a.decision === b.decision
-        ? a.exception === undefined && b.exception !== undefined
+        ? // a ban says more than the general question about the same change
+          a.unsettled === undefined &&
+          (b.unsettled !== undefined || (a.exception === undefined && b.exception !== undefined))
           ? b
           : a
         : stricter(a.decision, b.decision) === a.decision

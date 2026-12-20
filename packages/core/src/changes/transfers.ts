@@ -72,7 +72,14 @@ export function transfersFromFlows(
  */
 export interface PathFindingV2 {
   kind: 'possible_path';
-  source: { entity: string; field: string; category?: string | undefined };
+  source: {
+    entity: string;
+    field: string;
+    /** Every field of the data map that is meant. Older reports do not have it. */
+    fieldIds?: readonly string[] | undefined;
+    severalTables?: true | undefined;
+    category?: string | undefined;
+  };
   transformations: readonly { kind: 'mask' | 'hash' | 'encrypt' }[];
   sink: {
     kind: 'log' | 'ai' | 'analytics' | 'http' | 'storage' | 'export';
@@ -100,10 +107,17 @@ export function transfersFromPaths(findings: readonly PathFindingV2[], scope: Sc
         : transformations.length > 0
           ? ('masked' as const)
           : ('none' as const);
+      const ids = source.fieldIds ?? [];
+      const [only] = ids;
+      const isWhole = source.field === '*';
       return [sink.location, ...alsoAt].map(({ file, line }) => ({
         origin: 'code' as const,
         scope,
-        fieldId: `${source.entity}.${source.field}`,
+        fieldId:
+          ids.length === 1 && only !== undefined && !isWhole
+            ? only
+            : `${source.entity}.${source.field}`,
+        ...(source.severalTables === true && { maybe: ids }),
         category: source.category,
         sink: to,
         ...(to !== 'log' &&
@@ -177,8 +191,11 @@ export function merge(
 export const unmerge = (
   list: readonly Transfer[],
 ): (Omit<Transfer, 'id' | 'places'> & { place: Place })[] =>
-  list.flatMap(({ origin, scope, fieldId, category, sink, recipient, ai, places }) =>
-    places.map((place) => ({ origin, scope, fieldId, category, sink, recipient, ai, place })),
+  list.flatMap(({ places, ...t }) =>
+    places.map((place) => {
+      const { id: _, ...rest } = t;
+      return { ...rest, place };
+    }),
   );
 
 export const weakest = (t: Transfer): Place =>

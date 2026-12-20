@@ -45,6 +45,8 @@ export interface Transfer {
   scope: Scope;
   /** `users.phone`, or `users.*` for a whole object. */
   fieldId: string;
+  /** Ids of all fields it can be, when several tables fit and the code does not say which one it is. */
+  maybe?: readonly string[] | undefined;
   category?: string | undefined;
   sink: Sink;
   /** Name from the configuration or the policy. Missing: a log, or nobody knows. */
@@ -174,6 +176,8 @@ export interface Verdict {
   /** Id of a prohibition, a kind of change, or `stonekeep.policy.yaml:<rule>`. */
   because: string;
   exception?: (ChangeException & { state: 'valid' | 'ended' }) | undefined;
+  /** A ban names these fields, and the code does not say whether it is one of them. Not settled. */
+  unsettled?: readonly string[] | undefined;
 }
 
 export interface ChangeItem {
@@ -183,6 +187,8 @@ export interface ChangeItem {
   origin: 'schema' | 'code' | 'policy' | 'retention';
   /** For the kinds about a file: `file:<path>`. */
   fieldId: string;
+  /** See {@link Transfer.maybe}. */
+  maybe?: readonly string[] | undefined;
   category?: string | undefined;
   sink?: Sink | undefined;
   ai?: true | undefined;

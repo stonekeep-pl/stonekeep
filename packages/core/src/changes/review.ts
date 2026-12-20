@@ -157,6 +157,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       kind: raw.kind,
       origin: raw.origin,
       fieldId: raw.fieldId,
+      maybe: raw.maybe,
       category: raw.category,
       sink: raw.sink,
       ai: raw.ai,
@@ -356,6 +357,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     return {
       origin: t.origin,
       fieldId: t.fieldId,
+      maybe: t.maybe,
       category: t.category ?? fieldsNow.get(t.fieldId)?.category,
       sink: t.sink,
       recipient: t.recipient,
@@ -551,6 +553,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   );
   const gaps = [
     ...(input.gaps ?? []),
+    ...unsettledGaps(items),
     ...unreadGaps((input.unread ?? []).filter((u) => u.meant && !excused.has(fileSubject(u.file)))),
   ];
   const sorted = unique(items).sort(
@@ -604,6 +607,25 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     },
     notes,
   };
+}
+
+/**
+ * A ban on one of several tables that the code may mean. Nobody knows whether it is broken, so it is
+ * neither a violation nor a green result; one line of the settings or an exception settles it.
+ */
+function unsettledGaps(items: readonly ChangeItem[]): string[] {
+  const out = new Set<string>();
+  for (const i of items) {
+    const open = [...new Set([i.accepted, i.proposed].flatMap((v) => v.unsettled ?? []))];
+    const [first] = open;
+    if (first === undefined) continue;
+    const where = i.location ? ` (${i.location.file}:${i.location.line})` : '';
+    const [entity = ''] = i.fieldId.split('.');
+    out.add(
+      `Nie wiadomo, czy ta zmiana łamie zakaz. Zakaz dotyczy ${open.join(', ')}, a kod nie mówi, czy to ta tabela${where}. Wskaż tabelę w flows.models: ${entity}: ${first.slice(0, first.lastIndexOf('.'))}.`,
+    );
+  }
+  return [...out];
 }
 
 const at = ({ file, line }: Location): Location => ({ file, line });
