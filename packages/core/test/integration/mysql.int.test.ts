@@ -17,7 +17,8 @@ import {
   type DeleteOptions,
   type DeleteResult,
 } from '../../src/engine/index.js';
-import { grantsOn } from '../../src/engine/mysql.js';
+import type { Connection } from 'mysql2/promise';
+import { MysqlSession, grantsOn } from '../../src/engine/mysql.js';
 import { triggerWrites } from '../../src/engine/mysql-catalog.js';
 import { literal, render } from '../../src/engine/mysql-sql.js';
 import type { ScopeFinding } from '../../src/engine/types.js';
@@ -75,6 +76,51 @@ describe('without a server', () => {
     expect(literal({ digits: '9007199254740993' })).toBe('9007199254740993');
     expect(() => literal({ digits: '1 OR 1=1' })).toThrow();
     expect(() => literal(NaN)).toThrow();
+  });
+
+  it('runs nothing after the server gave up the transaction, also when the error was swallowed', async () => {
+    const sent: string[] = [];
+    const fake = {
+      on: () => fake,
+      query: ({ sql }: { sql: string }) => {
+        sent.push(sql);
+        return sql === 'PROBE'
+          ? Promise.reject(
+              Object.assign(new Error('x'), {
+                errno: 1213,
+                code: 'ER_LOCK_DEADLOCK',
+                sqlState: '40001',
+              }),
+            )
+          : Promise.resolve([[], []]);
+      },
+    };
+    const session = new MysqlSession(fake as unknown as Connection, 1000);
+    await session.query('PROBE').catch(() => undefined); // as a trial of a placeholder does
+    await expect(session.query('DELETE FROM klienci')).rejects.toThrow('gave up this transaction');
+    await session.query('ROLLBACK');
+    expect(sent).toEqual(['PROBE', 'ROLLBACK']);
+  });
+
+  it('takes no old answer of the server about changed rows, also when its number fits', async () => {
+    // 6 rows before the last trigger ran, 7 after it. The plan explains 6.
+    const answers = [[{ n: '6', fresh: '0' }], [{ n: '7', fresh: '1' }]];
+    class Watched extends MysqlConnector {
+      check(): Promise<unknown> {
+        Reflect.set(this, 'session', { changed: 6 });
+        const client = { query: () => Promise.resolve({ rows: answers.shift() ?? [] }) };
+        return this.watch(client as never).then((compare) =>
+          compare({ schema: 's', done: new Map(), effects: new Map() }, () => false),
+        );
+      }
+    }
+    await expect(
+      new Watched({
+        config: configOf(),
+        url: 'mysql://u:p@127.0.0.1:1/s',
+        pii: { ...pii, datamap: undefined },
+      }).check(),
+    ).rejects.toEqual(stopped('unplanned_change'));
   });
 
   it('replaces $1 only outside of names and texts', () => {
@@ -398,6 +444,26 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         'tables: { paczki: { owner: [klient_id], sharedRows: { action: keep, reason: test } } }\n';
       const kept = await look(p, yaml);
       expect(steps(kept)).toContain('paczki delete 1');
+    });
+
+    it('a second person in id_klienta, without a key, makes her row a question', async () => {
+      const p = await shop(`${SHOP}
+        CREATE TABLE darowizny (id int PRIMARY KEY, klient_id int, id_klienta int, FOREIGN KEY (klient_id) REFERENCES klienci (id));
+        INSERT INTO darowizny VALUES (1, 1, 2), (2, 1, 1);`);
+      expect((await look(p)).decisions).toMatchObject([
+        { kind: 'shared', table: 'darowizny', rows: 1, keys: ['id_klienta'] },
+      ]);
+    });
+
+    it('0 in the column of a person means nobody, not somebody else', async () => {
+      const p = await shop(`${SHOP}
+        CREATE TABLE bony (id int PRIMARY KEY, klient_id int, klient_polecajacy_id int NOT NULL DEFAULT 0);
+        INSERT INTO bony VALUES (1, 1, 0), (2, 1, 2), (3, 0, 0);`);
+      const yaml =
+        'tables: { bony: { foreignKeys: [{ column: klient_id, references: klienci.id }, { column: klient_polecajacy_id, references: klienci.id }], owner: [klient_id] } }\n';
+      const r = await look(p, yaml);
+      expect(steps(r)).toContain('bony delete 1');
+      expect(r.decisions).toMatchObject([{ kind: 'shared', table: 'bony', rows: 1 }]);
     });
 
     it('a tree of her own rows goes although the server checks keys row by row', async () => {
@@ -745,6 +811,18 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       await first.query('DELETE FROM klienci WHERE id = 1; COMMIT');
       expect(await second).toMatchObject({ subjectFound: false, totalRows: 0 });
       await first.end();
+    });
+
+    it('an order added while the run waited for the person is in the plan', async () => {
+      const p = await shop();
+      const first = await open(p.admin);
+      await first.query('START TRANSACTION; SELECT 1 FROM klienci WHERE id = 1 FOR UPDATE');
+      const ours = go(p);
+      await waiting(p);
+      await first.query("INSERT INTO zamowienia VALUES (12, 1, 'nowe'); COMMIT");
+      await first.end();
+      expect(steps(await ours)).toContain('zamowienia delete 3');
+      expect(await ids(p, 'zamowienia')).toEqual([20]);
     });
 
     it('two real runs at once: one erases, one finds nobody', async () => {

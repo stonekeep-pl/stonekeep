@@ -19,6 +19,11 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
     'two such keys cannot be in one table here: "an address with other accents"',
   ],
   [/however it was typed \(A17\)/, 'a key of the type uuid; numbers: "the way a number is typed"'],
+  [
+    /deleting twice does not throw/,
+    'a text is no error for a number here, only nobody: "which person"',
+  ],
+  [/replaces PII in place/, 'there is no type for addresses of computers in these tables'],
   [/another database is noticed/, 'the name of the database is a part of the config here'],
 ];
 

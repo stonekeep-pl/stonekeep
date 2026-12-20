@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name:       Stonekeep Report for WooCommerce
- * Description:       Sprawdzone na lokalnym sklepie z danymi testowymi, NIEPRZETESTOWANE na żywym sklepie. Jedna komenda WP-CLI: liczy dane jednej osoby w sklepie i wypisuje raport bez wartości. Niczego nie zmienia.
+ * Description:       NIEPRZETESTOWANE na żywym sklepie, sprawdzone na lokalnym z danymi testowymi. Jedna komenda WP-CLI: liczy dane jednej osoby w sklepie i wypisuje raport bez wartości. Niczego nie zmienia.
  * Version:           0.2.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
@@ -556,7 +556,7 @@ final class Stonekeep_Report_Command {
 			if ( in_array( $table, $known, true ) || 0 === strpos( $name, 'actionscheduler_' ) ) {
 				continue;
 			}
-			$columns = (array) $wpdb->get_col( 'SHOW COLUMNS FROM `' . str_replace( '`', '``', $table ) . '`' );
+			$columns = (array) $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', $table ) );
 			if ( array() === $columns || array() !== preg_grep( self::PERSON_COLUMN, $columns ) ) {
 				$out[] = $name;
 			}

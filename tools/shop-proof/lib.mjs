@@ -74,12 +74,13 @@ export function throwAway(name, needs, scripts) {
       await c.end();
     }
   };
-  const php = (script, args = [], { input = '', cwd } = {}) => {
+  const php = (script, args = [], { input = '', cwd, done } = {}) => {
     const at = script.includes('/') ? script : join(here, scripts, script);
     const r = spawnSync(PHP, ['-c', ini, at, ...args], {
       ...{ env, input, cwd, encoding: 'utf8', maxBuffer: 50_000_000 },
     });
-    if (r.status !== 0)
+    // PrestaShop can end with an error after it said that it is installed.
+    if (r.status !== 0 && !(done && r.stdout.includes(done)))
       throw new Error(`${script}: ${(r.stderr + r.stdout).replace(/<[^>]*>/g, '').slice(0, 900)}`);
     return r.stdout.trim();
   };

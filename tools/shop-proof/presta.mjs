@@ -76,7 +76,7 @@ try {
       ...['--name=Sklep', '--email=admin@example.test', `--password=Q${env.SP_PASSWORD}a1!`],
       ...['--fixtures=0', '--rewrite=0', '--ssl=0'],
     ],
-    { cwd: join(env.SP_DIR, 'install') },
+    { cwd: join(env.SP_DIR, 'install'), done: 'Installation successful' },
   );
   const made = last(php('people.php'));
   const { anna, guest, second, bartek } = made.who;
