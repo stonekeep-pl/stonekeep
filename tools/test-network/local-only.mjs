@@ -26,11 +26,29 @@ export function hostOf(args) {
   return typeof args[1] === 'string' ? args[1] : undefined;
 }
 
+/** `host:port` of a proxy address, or undefined. */
+function proxyAt(address) {
+  if (!URL.canParse(address)) return undefined;
+  const { hostname, port, protocol } = new URL(address);
+  return `${hostname.replace(/^\[|\]$/g, '')}:${port || (protocol === 'https:' ? 443 : 80)}`;
+}
+/** Where `connect(options)` or `connect(port, host)` goes, in the same form. */
+function targetOf(args) {
+  const first = Array.isArray(args[0]) ? args[0][0] : args[0];
+  const port = first !== null && typeof first === 'object' ? first.port : first;
+  return `${hostOf(args) || 'localhost'}:${port}`;
+}
+
 const connect = net.Socket.prototype.connect;
 if (connect[KEY] === undefined) {
+  // Node reads NODE_USE_ENV_PROXY before this file, so a request could still leave through a proxy on
+  // this computer. Its address is closed as well.
+  const proxies = new Set();
   const guarded = function (...args) {
-    const host = hostOf(args);
-    if (host === undefined || host === '' || LOCAL.test(host)) return connect.apply(this, args);
+    const proxy = proxies.has(targetOf(args));
+    const host = proxy ? `proxy ${targetOf(args)}` : hostOf(args);
+    if (!proxy && (host === undefined || host === '' || LOCAL.test(host)))
+      return connect.apply(this, args);
     if (!NEVER_EXISTS.test(host)) blocked.push(host);
     const error = Object.assign(
       new Error(`tests stay on this computer: no connection to ${host}`),
@@ -46,9 +64,12 @@ if (connect[KEY] === undefined) {
   net.Socket.prototype.connect = guarded;
 
   // a proxy on this computer would carry the request out
-  for (const name of Object.keys(process.env))
-    if (/^(?:https?|all)_proxy$/i.test(name) || name === 'NODE_USE_ENV_PROXY')
-      delete process.env[name];
+  for (const [name, value] of Object.entries(process.env))
+    if (/^(?:https?|all)_proxy$/i.test(name) || name === 'NODE_USE_ENV_PROXY') {
+      const address = proxyAt(value);
+      if (address !== undefined) proxies.add(address);
+      Reflect.deleteProperty(process.env, name);
+    }
   const options = process.env.NODE_OPTIONS ?? '';
   if (!options.includes(import.meta.url))
     process.env.NODE_OPTIONS = `${options} --import ${import.meta.url}`.trim();

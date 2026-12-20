@@ -1,7 +1,7 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { request } from 'node:https';
-import { type AddressInfo } from 'node:net';
+import { createServer as listen, type AddressInfo } from 'node:net';
 import { expect, it } from 'vitest';
 
 /** Kept by tools/test-network/local-only.mjs, which vitest.config.ts loads before every test file. */
@@ -29,6 +29,34 @@ it('a process that a test starts stays here too, and no proxy carries a request 
   expect(
     Object.keys(process.env).filter((k) => /_proxy$/i.test(k) && !/^no_proxy$/i.test(k)),
   ).toEqual([]);
+});
+
+it('a process that was started with a proxy on this computer does not use it', async () => {
+  let asked = 0;
+  const proxy = listen((socket) => {
+    asked++;
+    socket.destroy();
+  }).listen(0, '127.0.0.1');
+  await new Promise((done) => proxy.once('listening', done));
+  const { port } = proxy.address() as AddressInfo;
+  const child = spawn(
+    process.execPath,
+    ['-e', "fetch('https://api.getresponse.com/v3/contacts').catch(() => {})"],
+    {
+      env: {
+        ...process.env,
+        NODE_USE_ENV_PROXY: '1',
+        HTTPS_PROXY: `http://127.0.0.1:${port}`,
+      },
+    },
+  );
+  let said = '';
+  child.stderr.on('data', (text: Buffer) => (said += text.toString()));
+  expect(await new Promise((done) => child.once('close', done))).toBe(1);
+  // an older Node knows no such setting and tries the service itself
+  expect(said).toMatch(/tried to reach another computer: (?:proxy 127|api\.getresponse)/);
+  expect(asked).toBe(0);
+  await new Promise((done) => proxy.close(done));
 });
 
 it('reserved names fail without blame, and this computer stays reachable', async () => {
