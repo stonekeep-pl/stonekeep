@@ -13,8 +13,17 @@ export interface ScanTexts {
   because: (reason: Reason) => string;
   probable: (n: number) => string;
   confirmed: (n: number) => string;
-  toCheck: (n: number) => string;
+  toCheck: (n: number, tables: number) => string;
   toCheckHow: string;
+  /** Heading of a table with several open columns. */
+  questions: (n: number) => string;
+  oneDecision: string;
+  notAssessed: (n: number) => string;
+  notAssessedHow: string;
+  passedThings: (tables: string) => string;
+  passedKeys: (tables: string) => string;
+  passedOrder: (columns: string) => string;
+  moreTables: (n: number) => string;
   why: Record<FieldToCheck['why'], string>;
   maybe: (category: string) => string;
   notChecked: (n: number) => string;
@@ -96,6 +105,8 @@ export const why: ScanTexts['why'] = {
   free_text: 'wolny tekst, ludzie mogą tu wpisać dane osobowe',
   unclear: 'nazwa może oznaczać dane osobowe, a tabela tego nie rozstrzyga',
   unrecognised: 'nierozpoznane, w tabeli o ludziach',
+  retyped:
+    'decyzja dotyczyła węższego typu, teraz zmieści się tu więcej; jest nadal słuszna? wystarczy nowa mapa (stonekeep scan)',
 };
 
 export const PL: ScanTexts = {
@@ -119,10 +130,22 @@ export const PL: ScanTexts = {
     `Prawdopodobne: ${n}. Rozpoznane po nazwie, typie lub formacie. Nikt ich jeszcze nie potwierdził.`,
   confirmed: (n) =>
     `Potwierdzone przez człowieka: ${n} (kategoria wpisana w stonekeep.config.json).`,
-  toCheck: (n) =>
-    `Sprawdź sam: ${n} ${plFields(n)}, których nazwa nie rozstrzyga. Nie liczą się jako znalezione i nie blokują sprawdzenia:`,
+  toCheck: (n, tables) =>
+    `Sprawdź sam: ${n} ${plFields(n)}, których nazwa nie rozstrzyga (tabele: ${tables}). Nie liczą się jako znalezione i nie blokują sprawdzenia:`,
   toCheckHow:
     'To dane osobowe? Wpisz „category” w „overrides” w stonekeep.config.json. To nie są dane osobowe? Wpisz „ignore”: true.',
+  questions: (n) => `${n} ${plFields(n)} do sprawdzenia:`,
+  oneDecision: 'jedna decyzja dla tabeli, zostaw w nawiasie kolumny bez danych osobowych:',
+  notAssessed: (n) =>
+    `Tabele nieocenione: ${n}. Nic w nich nie wskazuje na ludzi, ale nikt tego jeszcze nie potwierdził:`,
+  notAssessedHow:
+    'Nie ma tam danych osobowych? Wklej wiersz do „overrides” w stonekeep.config.json. Nowa kolumna w takiej tabeli wróci jako pytanie.',
+  passedThings: (tables) =>
+    `Pominięte jako listy rzeczy: ${tables}. Nic nie trzeba robić. Jeśli w którejś są dane ludzi, wpisz jej kolumny do „overrides” w stonekeep.config.json.`,
+  passedKeys: (tables) => `Tabele z samymi kluczami i datami zapisu: ${tables}.`,
+  passedOrder: (columns) =>
+    `Kolumny uznane za porządkowe (klucze, daty zapisu, liczniki): ${columns}.`,
+  moreTables: (n) => `  ... i jeszcze tabele: ${n} (pełna lista: --json)`,
   maybe: (category) => ` (może: ${category})`,
   notChecked: (n) =>
     `Nie sprawdzono: ${n}. Te miejsca Stonekeep widział, ale nie umie ich odczytać:`,

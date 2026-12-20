@@ -28,6 +28,7 @@ export {
 export {
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
+  MIGRATION_BACKUP_FILENAME,
   configSchema,
   loadConfig,
   resolveConfig,
@@ -55,18 +56,38 @@ export {
 } from './scanner.js';
 export {
   createDataMap,
+  reopened,
+  settledTypes,
   parseDataMap,
   readDataMap,
+  refuseForeignMap,
   serializeDataMap,
   writeDataMap,
+  type MapOwner,
 } from './datamap.js';
+export {
+  ambiguousText,
+  fieldFinder,
+  identityKey,
+  matchMap,
+  type AmbiguousId,
+  type FieldIdentity,
+} from './identity.js';
+export {
+  planMigration,
+  type MigratedFile,
+  type MigrationInput,
+  type MigrationItem,
+  type MigrationPlan,
+} from './map-migration.js';
 export { check, type CheckOptions, type CheckResult, type CategoryChange } from './check.js';
 export { toSarif, type SarifLog, type SarifReviewOptions } from './sarif.js';
 export * from './review-types.js';
-export { reviewChanges } from './map-diff.js';
+export { reviewChanges, withNamesOf } from './map-diff.js';
 export {
   commitDate,
   changedFiles,
+  ignoredPaths,
   copyBaseFiles,
   type ChangedFile,
   readFileAt,

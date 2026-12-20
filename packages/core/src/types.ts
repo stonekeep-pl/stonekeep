@@ -27,6 +27,10 @@ export interface SchemaField {
   entity: string;
   /** Field/column name (dotted path for nested JSON/OpenAPI properties). */
   field: string;
+  /** Database schema, when the source names one (`auth.users`). */
+  schema?: string | undefined;
+  /** Name from `sources` in the config: one of several databases or projects in the repository. */
+  dataSource?: string | undefined;
   /** Physical column name when it differs from `field` (Prisma `@map`, TypeORM `name`). */
   columnName?: string;
   /** Physical table name when it differs from `entity` (Prisma `@@map`, TypeORM `@Entity('x')`). */
@@ -37,6 +41,10 @@ export interface SchemaField {
   rawType?: string;
   /** JSON Schema / OpenAPI `format`, e.g. `email`. */
   format?: string;
+  /** The table a foreign key leads to, as the schema says it. */
+  references?: string;
+  /** The schema declares it the primary key, alone or with other columns. */
+  primaryKey?: true;
   source: SourceKind;
   location: Location;
   /**
@@ -111,24 +119,68 @@ export interface FieldToCheck {
   id: string;
   entity: string;
   field: string;
-  why: 'free_text' | 'unclear' | 'unrecognised';
+  /** `retyped`: settled by a person when the column could hold less. */
+  why: 'free_text' | 'unclear' | 'unrecognised' | 'retyped';
   /** What it may be, when the name gives a hint. */
   category?: string;
   source: SourceKind;
   location: Location;
 }
 
+/**
+ * A table in which nothing speaks of people. That is no answer: somebody has to say once that it holds
+ * no personal data, for the columns it has then.
+ */
+export interface TableToAssess {
+  /** As in the ids of its fields: `app.zlecenia`. */
+  table: string;
+  /** Columns nobody has decided about, without keys and bookkeeping. */
+  columns: string[];
+  location: Location;
+}
+
+/**
+ * What a scan passed over on its own, by the structure and not by a decision. It needs no answer; the
+ * reader can object. `things`: goods or a list of codes. `order`: columns that only keep the rows in
+ * order. `keys`: a table that has no other columns.
+ */
+export interface PassedOver {
+  table: string;
+  as: 'things' | 'order' | 'keys';
+  columns: string[];
+}
+
 /** One entry in stonekeep-datamap.json. */
 export interface DataMapField extends Omit<Classification, 'reason'> {
-  /** Stable identifier: `<entity>.<field>`. */
+  /** Stable identifier: `<entity>.<field>`, with the schema and the data source where needed. */
   id: string;
   entity: string;
   field: string;
+  schema?: string | undefined;
+  dataSource?: string | undefined;
   source: SourceKind;
   location: Location;
 }
 
 export interface DataMap {
-  version: 1;
+  /** 2 when something in it needs more than `<entity>.<field>`; otherwise 1, as in 0.9.0. */
+  version: 1 | 2;
+  organization?: string | undefined;
+  project?: string | undefined;
   fields: DataMapField[];
+  /** Columns that a person settled as not personal, with how much they could hold then. */
+  settled?: Readonly<Record<string, Openness>> | undefined;
+}
+
+/**
+ * How much a column can hold. `closed`: a number, a date, a flag, a key or a fixed list. `text`:
+ * whatever somebody types. `any`: JSON or bytes.
+ */
+export type Openness = 'closed' | 'text' | 'any';
+
+/** A column that a decision or a marker settled as holding nothing personal. */
+export interface SettledColumn extends Omit<FieldToCheck, 'why' | 'category'> {
+  schema?: string | undefined;
+  dataSource?: string | undefined;
+  holds: Openness;
 }

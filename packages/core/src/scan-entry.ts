@@ -3,14 +3,30 @@
  * The main entry loads every part of the package (letters, orders, shops, breaches ...), which makes
  * up most of the time of a short command. Every name here is also exported by the main entry.
  */
-export type { DataMap, DataMapField, FieldToCheck, NotChecked, Reason } from './types.js';
+export type {
+  DataMap,
+  DataMapField,
+  FieldToCheck,
+  NotChecked,
+  PassedOver,
+  Reason,
+  TableToAssess,
+} from './types.js';
 export { StonekeepError, errorMessage } from './errors.js';
 export { MissingPackageError, packageSpecs } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
 export { CONFIG_FILENAME, loadConfig, type ResolvedConfig } from './config.js';
 export { ROPA_FILENAME } from './ropa.js';
-export { scan } from './scanner.js';
-export { createDataMap, readDataMap, writeDataMap } from './datamap.js';
+export { scan, type ScanResult } from './scanner.js';
+export {
+  createDataMap,
+  readDataMap,
+  refuseForeignMap,
+  reopened,
+  settledTypes,
+  writeDataMap,
+} from './datamap.js';
+export { ambiguousText } from './identity.js';
 export { check, type CheckResult } from './check.js';
 export { toSarif } from './sarif.js';
 export {

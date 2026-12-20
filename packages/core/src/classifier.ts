@@ -26,6 +26,8 @@ export interface ClassifyInput {
    * it tells `needsALook` what would be there if a person were behind the company.
    */
   anyOwner?: true | undefined;
+  /** Concepts in the names of the other fields of the table, see `conceptsNearby`. */
+  near?: ReadonlySet<string> | undefined;
   /** Comment on the field. Read when its name says nothing; never returned. */
   comment?: string | undefined;
 }
@@ -55,13 +57,9 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 const is = (word: NameWord, role: string): boolean => word.concepts.includes(role);
 
-const KINDS = ['thing', 'company', 'person'] as const;
-function kindOf(word: NameWord): { kind: EntityKind; polish: boolean } | undefined {
-  for (const kind of KINDS) {
-    if (is(word, `@${kind}.pl`)) return { kind, polish: true };
-    if (is(word, `@${kind}.en`)) return { kind, polish: false };
-  }
-  return undefined;
+const KINDS = ['animal', 'thing', 'company', 'person'] as const;
+function kindOf(word: NameWord): (typeof KINDS)[number] | undefined {
+  return KINDS.find((kind) => is(word, `@${kind}.pl`) || is(word, `@${kind}.en`));
 }
 
 /**
@@ -98,22 +96,35 @@ function judgeEntity(
   ruleSet: RuleSet,
   people: ClassifyInput['people'],
 ): EntityKind {
-  const words = entityWords(entity, ruleSet);
-  if (words.some((w) => is(w, '@catalog'))) return 'catalog';
+  const all = entityWords(entity, ruleSet);
+  if (all.some((w) => is(w, '@catalog'))) return 'catalog';
+  // `klub_zawodnicy`, `szkola_oceny`, `wp_comments`: the first word names a module of the program
+  const [first, ...rest] = all;
+  const says = rest.some((w) => kindOf(w) ?? is(w, '@about'));
+  // `firmy_klientow` are companies: the second word says whose
+  const owned = rest.some((w) => /ow$/.test(w.text));
+  const isModule =
+    first !== undefined &&
+    !owned &&
+    (is(first, '@module')
+      ? says || kindOf(first) === 'person'
+      : says && kindOf(first) === 'company');
+  const words = isModule && rest.length > 0 ? rest : all;
   const kinds = words.map(kindOf);
-  const polish = kinds.some((k) => k?.polish === true);
+  const polish = words.some(isPolish);
   const order = polish ? words.map((_, i) => i) : words.map((_, i) => words.length - 1 - i);
   for (const i of order) {
     const word = words[i];
     const kind = kinds[i];
-    if (kind) return kind.kind;
+    // `psy.imie`, `pets.birth_date`: every such field describes the animal
+    if (kind) return kind === 'animal' ? 'catalog' : kind;
     if (word && !is(word, '@carrier')) break;
   }
   const name = normalizeName(entity);
   const hints = ruleSet.entityHints;
   if (hints?.nonPerson.some((re) => re.test(name))) return 'thing';
   if (hints?.person.some((re) => re.test(name))) return 'person';
-  if (kinds.some((k) => k?.kind === 'person')) return 'unknown';
+  if (kinds.includes('person')) return 'unknown';
   if (people === false && isDictionary(entity, ruleSet)) return 'catalog';
   return words.some((w) => is(w, '@about')) ? 'about' : 'unknown';
 }
@@ -196,13 +207,14 @@ function assign(
   return undefined;
 }
 
-const isPersonWord = (w: NameWord): boolean => kindOf(w)?.kind === 'person';
+const isPolish = (w?: NameWord): boolean => w?.concepts.some((c) => c.endsWith('.pl')) === true;
+const isPersonWord = (w: NameWord): boolean => kindOf(w) === 'person';
 const isEmptyWord = (w: NameWord): boolean => is(w, '@filler') || /^\d+$/.test(w.text);
 
 /** Is the matched word the one the column is named after, and not its owner? */
 function isHead(words: readonly NameWord[], covered: ReadonlySet<number>): boolean {
   const meant = words.map((w, i) => ({ w, i })).filter(({ w }) => !isEmptyWord(w));
-  const polish = [...covered].some((i) => words[i]?.concepts.some((c) => c.endsWith('.pl')));
+  const polish = [...covered].some((i) => isPolish(words[i]));
   const head = polish ? meant[0] : meant[meant.length - 1];
   return head !== undefined && covered.has(head.i);
 }
@@ -229,10 +241,10 @@ function weigh(
     if (i === 0 && is(word, '@question')) minus += Math.abs(rule.typeAdjustments.boolean ?? DOUBT);
     if (is(word, '@technical')) doubts.add('technical');
     if (is(word, 'id')) doubts.add('reference');
-    const kind = kindOf(word)?.kind;
+    const kind = kindOf(word);
     if (kind === 'person') aboutPerson = true;
-    else if (kind === 'thing' && !anyOwner) doubts.add('thing');
     else if (kind === 'company' && !anyOwner) company = true;
+    else if (kind && !anyOwner) doubts.add('thing');
   }
   if (company && !aboutPerson) doubts.add('company');
   if ([...doubts].some((d) => rule.doubts.has(d))) return undefined;
@@ -265,14 +277,41 @@ export function classify(input: ClassifyInput, ruleSet: RuleSet): Classification
   const telling = typeName === undefined ? undefined : viewOf(typeName, ruleSet)?.concepts.size;
   if (typeName !== undefined && telling && ownType && typeName.toLowerCase() !== 'name')
     indirect(typeName, 'type');
-  if (input.comment !== undefined) {
-    const clause = input.comment.split(/[.,;:()\n]/)[0]?.trim() ?? '';
-    if (clause.length > 0 && clause.split(/\s+/).length <= COMMENT_WORDS && !/[@\d]/.test(clause))
-      indirect(clause, 'comment');
-  }
+  const clause = shortComment(input.comment);
+  if (clause !== undefined) indirect(clause, 'comment');
   return weaker.reduce((best, c) =>
     c !== undefined && (best === undefined || c.confidence > best.confidence) ? c : best,
   );
+}
+
+/**
+ * What the other fields of a table speak of, for the matchers with `near`. `names` holds the names
+ * of every field; the result has one set per field, without the words of the field itself.
+ */
+export function conceptsNearby(
+  names: readonly (readonly string[])[],
+  ruleSet: RuleSet,
+): ReadonlySet<string>[] {
+  const own = names.map(
+    (n) =>
+      new Set(
+        n
+          .flatMap((name) => ruleSet.vocabulary?.words(name, { guess: false }) ?? [])
+          .flatMap((w) => w.concepts),
+      ),
+  );
+  const count = new Map<string, number>();
+  for (const set of own) for (const c of set) count.set(c, (count.get(c) ?? 0) + 1);
+  return own.map(
+    (set) => new Set([...count].filter(([c, n]) => n > (set.has(c) ? 1 : 0)).map(([c]) => c)),
+  );
+}
+
+/** A short comment names the field; a longer one explains it, and its words may mean anything. */
+function shortComment(comment: string | undefined): string | undefined {
+  const clause = comment?.split(/[.,;:()\n]/)[0]?.trim() ?? '';
+  const short = clause.length > 0 && clause.split(/\s+/).length <= COMMENT_WORDS;
+  return short && !/[@\d]/.test(clause) ? clause : undefined;
 }
 
 /** `varchar (255)` -> `varchar`. No pattern: `\s*\(` is quadratic on a long run of spaces. */
@@ -301,6 +340,10 @@ function classifyNames(
       : (vocabulary?.words(input.entity, { guess: false }) ?? []).flatMap((w) => w.concepts),
   );
 
+  const said = shortComment(input.comment);
+  /** A short comment can say that the name means something else (`komórka organizacyjna`). */
+  const commentView = said === undefined ? undefined : viewOf(said, ruleSet);
+
   /** Moves a match that is ambiguous by name; a clear name (`email`) stays as it is. */
   const context = (
     score: number,
@@ -315,7 +358,8 @@ function classifyNames(
     if (input.people === true) return { plus: entityHints.personBoost / 2, from: 'fields' };
     if (kind === 'about' && score < DOUBTFUL)
       return { plus: entityHints.personBoost / 2, from: 'table' };
-    return { plus: input.people === undefined ? 0 : -NO_PEOPLE };
+    // a key that leads to a person (`pacjent_id`) is a sign of people too
+    return { plus: input.people === false ? -NO_PEOPLE : 0 };
   };
 
   const hitsOf = (rule: CompiledRule, view: NameView): Hit[] => {
@@ -332,14 +376,16 @@ function classifyNames(
       // an ambiguous name is settled by its own rules (`alone`), not by a small change
       let minus = score < CLEAR && around.minus === OTHER_WORDS ? 0 : around.minus;
       // the address of a warehouse or the tax number of a company is not about a person
-      const tableDoubt =
-        kind === 'person' || kind === 'unknown' || kind === 'about' ? undefined : kind;
+      const ofThings = kind === 'thing' || kind === 'company' || kind === 'catalog';
+      const tableDoubt = ofThings ? kind : tableConcepts.has('vet') ? 'animal' : undefined;
       if (
         tableDoubt &&
         input.anyOwner !== true &&
         !around.aboutPerson &&
         rule.tableDoubts.has(tableDoubt) &&
-        (kind === 'catalog' || score >= (entityHints?.ambiguousBelow ?? 0))
+        (kind === 'catalog' ||
+          tableDoubt === 'animal' ||
+          score >= (entityHints?.ambiguousBelow ?? 0))
       ) {
         doubts.push(tableDoubt);
         minus += DOUBT;
@@ -355,7 +401,8 @@ function classifyNames(
         },
       });
     };
-    if (view.texts.some((text) => rule.exclude.some((re) => re.test(text)))) return hits;
+    const texts = [...view.texts, ...(commentView?.texts ?? [])];
+    if (texts.some((text) => rule.exclude.some((re) => re.test(text)))) return hits;
     for (const text of view.texts) {
       for (const m of rule.matchers) {
         const match = m.re.exec(text);
@@ -366,8 +413,9 @@ function classifyNames(
       if (!m.words.every((some) => some.some((c) => view.concepts.has(c)))) continue;
       // a type nobody knows (a domain, a composite) may well hold text
       if (m.type !== undefined && m.type !== type && type !== 'unknown') continue;
-      if (m.table !== undefined && !tableConcepts.has(m.table)) continue;
-      if ([...m.not].some((c) => view.concepts.has(c))) continue;
+      if (m.table?.some((c) => tableConcepts.has(c)) === false) continue;
+      if (m.near?.some((c) => input.near?.has(c) === true) === false) continue;
+      if ([...m.not].some((c) => view.concepts.has(c) || commentView?.concepts.has(c))) continue;
       const covered = assign(m.words, words);
       if (!covered) continue;
       const matched = new Set([...covered].flatMap((i) => words[i]?.concepts ?? []));
@@ -432,6 +480,24 @@ export function leadsToPerson(
   });
 }
 
+/**
+ * The telephone of a warehouse or the IP address of a printer: contact data, and perhaps of nobody.
+ * It may be the number of one employee, so it is a question and not a finding.
+ */
+export function mayBeNobodys(
+  input: ClassifyInput,
+  found: Classification,
+  ruleSet: RuleSet,
+): boolean {
+  if (!/^(?:contact|online_identifier)$/.test(found.category) || input.people) return false;
+  const kind = entityKind(input.entity, ruleSet, false);
+  if (kind !== 'thing' && kind !== 'company') return false;
+  if (input.near?.has('@person.pl') || input.near?.has('@person.en')) return false;
+  return !input.names.some((name) =>
+    (ruleSet.vocabulary?.words(name, { guess: false }) ?? []).some(isPersonWord),
+  );
+}
+
 /** Why a person should look at a field that is no finding. */
 export type ToCheckReason =
   /** People write what they like here (`uwagi`, `notes`); the name cannot say what is inside. */
@@ -450,8 +516,9 @@ export interface Question {
 const CLEAR_ENOUGH = 0.7;
 
 /**
- * For a field that is no finding: is it a question for a person? Only where people are involved, and
- * never for the bookkeeping of the program, so that the list stays short enough to be read.
+ * For a field that is no finding: does something speak for personal data all the same? This is the whole
+ * list for a command that deletes or masks. It reads each question as "yes" and must not overwrite a
+ * column only because nobody knows its name; the scan asks about more, see `everyColumn` in `scanner.ts`.
  */
 export function needsALook(
   input: ClassifyInput,
@@ -492,17 +559,35 @@ export function needsALook(
   // Columns of a table that only happens to hold an email are asked about when they hold text.
   if (kind !== 'person' && !isText) return undefined;
   if (type === 'boolean' && all.some(about)) return undefined;
+  const tells = (w: NameWord): boolean => w.concepts.some((c) => ruleSet.telling?.has(c));
   // `email_template`: every word is known, and together they speak of a setting
   const explained = (words: readonly NameWord[]): boolean =>
-    words.length > 1 && about(words) && words.every((w) => w.concepts.length > 0);
+    words.length > 1 && about(words) && words.every((w) => w.concepts.length > 0 && !tells(w));
   if (all.every(explained)) return undefined;
   if (type === 'date' && input.names.some((n) => /(?:_at|_on|At|On)$/.test(n))) return undefined;
   // In a table named after people every word that is not bookkeeping is a question; in a table that
   // only holds an email, only a word nobody knows.
   const ordinary = (w: NameWord): boolean =>
-    is(w, '@system') || is(w, '@technical') || (kind !== 'person' && w.concepts.length > 0);
+    is(w, '@system') ||
+    is(w, '@technical') ||
+    (kind !== 'person' && w.concepts.length > 0 && !tells(w));
+
   const unknown = all.every((words) => !words.filter((w) => !isPersonWord(w)).every(ordinary));
   // `pole7`, `attr_3`: known words that say nothing at all
   const opaque = input.names.every((n) => /\d$/.test(n)) && all.every((words) => words.length <= 1);
   return unknown || opaque ? ask('unrecognised') : undefined;
+}
+
+/** Why the scan asks about a column that is neither found nor only keeps the row in order. */
+export function reasonToAsk(
+  input: ClassifyInput,
+  found: Classification | undefined,
+  ruleSet: RuleSet,
+): Question {
+  if (found) return { why: 'unclear', category: found.category };
+  const isText = /^(?:string|json|unknown)$/.test(coarseType(input.rawType));
+  const free = input.names.some((name) =>
+    (ruleSet.vocabulary?.words(name) ?? []).some((w) => is(w, '@freeText')),
+  );
+  return { why: isText && free ? 'free_text' : 'unrecognised' };
 }

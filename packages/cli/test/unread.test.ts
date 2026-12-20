@@ -3,7 +3,15 @@
  * the reason, and so is a call to the network that the settings do not describe.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -97,7 +105,13 @@ describe('a changed file that nobody read', () => {
     write('web/strona.html', '<form action="https://f.example.invalid"></form>\n');
     commit('B');
     const { code, review } = await pr();
-    expect(code).toBe(0);
+    // three of them were meant to be read, so nobody can say that the change is fine
+    expect(code).toBe(1);
+    expect(review.gaps.map((g) => g.split(':')[1])).toEqual([
+      expect.stringMatching(/^ dist\/b\.ts\. Powód$/),
+      expect.stringMatching(/^ src\/duzy\.ts\. Powód$/),
+      expect.stringMatching(/^ src\/urwany\.ts\. Powód$/),
+    ]);
     expect(files(review)).toEqual([
       'unknown-type dane/x.dziwne',
       'unknown-type dane/y.zip',
@@ -151,7 +165,7 @@ describe('a changed file that nobody read', () => {
     mkdirSync(join(dir, 'stare'));
     git('mv', 'src/kurs.ts', 'stare/kurs.ts');
     commit('B');
-    expect(files((await pr()).review)).toEqual(['excluded stare/kurs.ts']);
+    expect(files((await pr()).review)).toEqual(['renamed stare/kurs.ts']);
   });
 
   it('TypeScript counts as unread in a project that does not check its code', async () => {
@@ -188,6 +202,147 @@ describe('a changed file that nobody read', () => {
     const sarif = await run('pr', 'apps/sklep', '--base', 'main', '--format', 'sarif');
     expect(sarif.out).toContain('apps/sklep/web/a.js');
   });
+});
+
+describe('a changed file that was meant to be read and was not', () => {
+  const accepted = (more: string) => {
+    git('switch', '-q', 'main');
+    write('stonekeep.change-policy.yaml', RULES(more, '2'));
+    commit('zasady');
+    git('switch', '-q', 'zmiana');
+    git('merge', '-q', '--no-edit', 'main');
+  };
+  const LEAK =
+    "import type { User } from './user';\nexport const f = (u: User) => console.log(u.telefon);\n";
+  it('stops the change, with the reason and what to do', async () => {
+    for (const [text, reason, todo] of [
+      [`${LEAK}// ${'x'.repeat(MAX_FILE_BYTES)}\n`, 'plik jest za duży', 'Podziel'],
+      [`${LEAK}export const x = {\n`, 'błąd składni', 'Popraw'],
+      [
+        `${LEAK}export const x = ${'['.repeat(8000)}${']'.repeat(8000)};\n`,
+        'nie udało się dokończyć',
+        'podziel',
+      ],
+    ] as const) {
+      write('src/a.ts', text);
+      const { code, review } = await pr();
+      expect([code, review.ok], reason).toEqual([1, false]);
+      expect(review.gaps).toHaveLength(1);
+      expect(review.gaps[0]).toContain('Nie odczytano zmienionego pliku: src/a.ts');
+      expect(review.gaps[0]).toContain(reason);
+      expect(review.gaps[0]).toContain(todo);
+      const release = await run(
+        'wydanie',
+        '--base',
+        'main',
+        '--client',
+        'S',
+        '-o',
+        `r${reason.length}`,
+      );
+      expect(release.code).toBe(1);
+      expect(release.out).toContain('brakuje: Nie odczytano zmienionego pliku');
+    }
+  });
+
+  it('a link to code outside the project stops it, a link to a file that is read does not', async () => {
+    const link = (file: string, to: string) => {
+      rmSync(join(dir, file), { force: true });
+      try {
+        symlinkSync(to, join(dir, file));
+        git('add', file);
+      } catch {
+        // Windows without the right to make links: git keeps them as a file with the path in it
+        git('config', 'core.symlinks', 'false');
+        write(file, to);
+        const blob = git('hash-object', '-w', file).trim();
+        git('update-index', '--add', '--cacheinfo', `120000,${blob},${file}`);
+      }
+    };
+    link('src/wspolne.ts', '../../inny-projekt/wyslij.ts');
+    const out = await pr();
+    expect(files(out.review)).toEqual(['link src/wspolne.ts']);
+    expect(out.review.gaps.join()).toContain('kodu spoza projektu');
+    expect(out.code).toBe(1);
+    link('src/wspolne.ts', 'kurs.ts');
+    const inside = await pr();
+    expect([inside.code, inside.review.gaps]).toEqual([0, []]);
+  });
+
+  it('an exception settles one named file until its date', async () => {
+    const exception = (until: string) =>
+      `exceptions:\n  - { rule: unread-file, file: src/a.ts, owner: zespół, reason: przejrzany ręcznie, expiresOn: ${until} }\n`;
+    write('src/a.ts', 'export const x = {\n');
+    commit('B');
+    accepted(exception('2099-12-31'));
+    const r = await pr();
+    expect([r.code, r.review.gaps]).toEqual([0, []]);
+    // it is still not read, and the result says so
+    expect((await run('pr', '--base', 'main')).out).toContain('1 zmieniony plik nie został');
+    write('src/b.ts', 'export const x = {\n');
+    expect((await pr()).review.gaps.join()).toMatch(/pliku: src\/b\.ts/);
+    rmSync(join(dir, 'src/b.ts'));
+    accepted(exception('2020-01-01'));
+    expect((await pr()).code).toBe(1);
+  });
+
+  it('many of them are one gap with one count, the same in every form', async () => {
+    for (let i = 10; i < 22; i++) write(`src/n/${i}.ts`, 'export const x = {\n');
+    write('web/a.js', 'x();\n');
+    const { review } = await pr();
+    expect(review.gaps).toHaveLength(1);
+    expect(review.gaps[0]).toContain(
+      'Nie odczytano zmienionych plików (12): src/n/10.ts, src/n/11.ts, src/n/12.ts, src/n/13.ts, src/n/14.ts i jeszcze 7.',
+    );
+    const text = (await run('pr', '--base', 'main')).out;
+    expect(text.split('\n')[1]).toContain('13 zmienionych plików nie zostało sprawdzonych');
+    // a file is listed once
+    expect(text.match(/src\/n\/21\.ts/g)).toHaveLength(2);
+    const release = await run('wydanie', '--base', 'main', '--client', 'S', '-o', 'r');
+    expect(release.err).toContain('(12)');
+    const report = JSON.parse(
+      readFileSync(join(dir, 'r/raport-wydania.json'), 'utf8'),
+    ) as ReleaseReport;
+    expect(report.notChecked).toMatchObject({ new: 13, files: 13 });
+  });
+});
+
+it('a schema that git ignores is no part of the change, and that is said in one line', async () => {
+  git('switch', '-q', 'main');
+  write('.gitignore', 'gen/\n');
+  commit('gitignore');
+  write('gen/schema.sql', 'CREATE TABLE klienci (id int, pesel text, email text);\n');
+  write('gen/klient.ts', 'export const a = 1;\n');
+  for (const base of ['main', 'HEAD']) {
+    const r = await pr('--base', base);
+    expect([r.code, r.review.items, r.review.gaps]).toEqual([0, [], []]);
+    expect(r.review.notes.join('\n')).toContain(
+      'Pominięto pliki, które git ignoruje, bo nie są częścią zmiany: gen/klient.ts, gen/schema.sql.',
+    );
+  }
+  // a file that is not ignored is a part of it, committed or not
+  write('db/2.sql', 'CREATE TABLE klienci (id int, pesel text);\n');
+  expect((await pr()).code).toBe(1);
+});
+
+it('an unexpected error is no result: exit code 2 and a sentence', async () => {
+  for (const args of [
+    ['pr', '--base', 'main'],
+    ['wydanie', '--base', 'main', '--client', 'S', '-o', 'r'],
+  ]) {
+    let err = '';
+    const io: Io = {
+      stdout: () => {
+        throw new RangeError('Maximum call stack size exceeded');
+      },
+      stderr: (t) => (err += t),
+      cwd: dir,
+      env: {},
+    };
+    expect(await main(args, io), args[0]).toBe(2);
+    expect(err).toContain('Nieoczekiwany błąd');
+    expect(err).toContain('RangeError');
+  }
 });
 
 describe('the result', () => {

@@ -91,9 +91,22 @@ Wynik bez zatrzymania dotyczy tylko plików, które program przeczytał. Każdy 
 a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone”. Powody:
 
 - język, którego Stonekeep nie czyta (np. JavaScript, PHP, Python), albo nieznany rodzaj pliku,
-- błąd składni, plik za duży, wygenerowany lub nietekstowy,
-- plik pominięty w ustawieniach (`exclude`) albo w katalogu, którego program nie czyta (np. `dist`, `vendor`),
+- plik, który już wcześniej był oznaczony jako wygenerowany,
+- plik w miejscu pominiętym w ustawieniach (`exclude`) wersji bazowej albo obecny już wcześniej w katalogu, którego
+  program nie czyta (np. `dist`, `vendor`),
 - TypeScript w projekcie bez sekcji `flows`.
+
+Inaczej jest z plikiem TypeScript, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, prowadzi
+jako dowiązanie do kodu spoza projektu, jest zbyt zagnieżdżony, nie dał się otworzyć albo zabrakło na niego czasu (limit to
+30 sekund na wersję). Wtedy porównanie jest niepełne i kod wyjścia to 1, bo w takim pliku może być to, czego zabraniają
+zasady. Plik przejrzany ręcznie możesz dopuścić wyjątkiem `unread-file` z terminem. Zmienione pliki są czytane najpierw.
+Niezmieniony plik, na który zabrakło czasu, jest tylko wymieniony.
+
+Tak samo jest z kodem, który dopiero ta zmiana wyjmuje spod kontroli: dopisuje `@generated` albo znak, który nie jest
+tekstem, dodaje plik TypeScript do `dist` lub `node_modules`, przenosi go do pominiętego katalogu, zmienia `.ts` na inną
+nazwę albo dodaje osobne repozytorium (submodule).
+
+Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze.
 
 Na listę nie trafiają pliki, które nie wysyłają danych: obrazy, kroje pisma, nagrania, style, dokumenty (Markdown, AsciiDoc,
 tekst, PDF, Word), pliki blokady zależności, deklaracje `.d.ts`, strony HTML bez skryptu i formularza oraz ustawienia i dane
@@ -173,11 +186,15 @@ Przykładów CI nie uruchomiono na serwerach GitHuba i GitLaba. Testy sprawdzaj�
 
 ## Kody wyjścia
 
-| Kod | Znaczenie                                                                                            |
-| --- | ---------------------------------------------------------------------------------------------------- |
-| 0   | nic nie blokuje; zmiana może wymagać przeglądu                                                       |
-| 1   | coś blokuje albo porównanie jest niepełne: nieodczytany schemat, uszkodzone zasady na gałęzi bazowej |
-| 2   | polecenia nie dało się wykonać, np. błędny plik zasad albo nieznana wersja bazowa                    |
+| Kod | Znaczenie                                                                                                               |
+| --- | ----------------------------------------------------------------------------------------------------------------------- |
+| 0   | nic nie blokuje; zmiana może wymagać przeglądu                                                                          |
+| 1   | coś blokuje albo porównanie jest niepełne: nieodczytany schemat lub zmieniony plik, uszkodzone zasady na gałęzi bazowej |
+| 2   | polecenia nie dało się wykonać, np. błędny plik zasad, nieznana wersja bazowa albo nieoczekiwany błąd                   |
+
+Gdy wersja bazowa i sprawdzana to ten sam zapis w repozytorium, pierwsze zdanie wyniku to mówi, a kod wyjścia to 0. Tak działa
+każde uruchomienie na głównej gałęzi po scaleniu: te zmiany sprawdzono już w pull requeście. `stonekeep wydanie` uznaje
+taki raport za niepełny i kończy się kodem 1, bo klient wziąłby go za wynik.
 
 Polecenia `check`, `diff` i `report` mają te same kody co dotąd.
 
@@ -219,3 +236,18 @@ Przykład do uruchomienia: [Sklep Wisła, dwa wydania](../../examples/sklep-wisl
 
 Takie miejsca są na liście „Nie sprawdzono”, jeśli program je zauważy. Pomiar na zmyślonych zmianach, razem z listą
 pominiętych: [packages/cli/eval/pr](../cli/eval/pr/README.md).
+
+## Nazwy pól w zasadach
+
+Nazwę można wpisać krótko (`users.email`) albo w całości (`auth.users.email`, `panel/users.email`).
+
+- **Zakaz** z krótką nazwą obejmuje każde pole, którego może dotyczyć, także w drugim schemacie.
+- **Wyjątek** działa dla jednego pola. Krótka nazwa, która pasuje do kilku pól, nie zwalnia żadnego z nich, a wynik
+  to mówi.
+- Kod nie podaje schematu tabeli. Gdy dwa schematy mają tę samą tabelę i kolumnę, przekazanie liczy się dla obu pól.
+- `stonekeep migracja` wpisuje pełne nazwy także w wyjątkach w `stonekeep.change-policy.yaml`, a z `--labels <plik>`
+  również w pliku z nazwami do raportu.
+- **Zakazy migracja zostawia z krótką nazwą**, bo tylko taka obejmie też tabelę dodaną później. `--zakazy-pelne`
+  zawęża je do dzisiejszych pól.
+- Nazwa projektu może stać w `stonekeep.config.json` i w zasadach. Gdy są różne, `pr` o tym mówi: to mogą być zasady
+  innego projektu.

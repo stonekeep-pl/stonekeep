@@ -150,6 +150,8 @@ export const REVIEW_NOTES = [
   'base-rules-adopted',
   /** The base has maps or policies elsewhere and none can be matched, so none was compared. */
   'base-map-elsewhere',
+  /** Old names of the base map that fit several fields today, so all of those count as new. */
+  'base-name-unclear',
   /** A policy file next to the map is not read: its place is the project directory. */
   'policy-misplaced',
   /** The base branch blocks more rules now than where this branch started. */

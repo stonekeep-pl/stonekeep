@@ -124,11 +124,11 @@ export function describeDefinitions(all: readonly Definition[]): string | undefi
     `Table "${first.name}" is defined ${all.length} times (${some(files)}). The fields of all definitions are kept. ` +
     (differ.length > 0 ? `They differ: ${some(differ)}. ` : '') +
     (several
-      ? 'The data map has one entry per table and field, so it cannot tell the projects apart: scan each project folder on its own'
+      ? 'The data map has one entry per table and field, so it cannot tell the projects apart: scan each project folder on its own, or name them under "sources" in the config'
       : again
         ? 'It is created again without DROP TABLE, which a database refuses, so the first definition may be the real one. If the old one is gone, add DROP TABLE or list its file under "exclude"; if these are two databases, give each its own folder'
         : apart
-          ? 'They are in different schemas or databases, and the data map has one entry for all of them'
+          ? 'They are in different schemas or databases, so the data map keeps their fields apart'
           : 'Check which definition is current and list the old file under "exclude"')
   );
 }

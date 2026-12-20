@@ -28,6 +28,8 @@ export const UNREAD_REASONS = [
   'submodule',
   /** Out of time or too deeply nested. */
   'not-finished',
+  /** Code that was read before, or that code imports, under a name or in a place that is not read. */
+  'renamed',
 ] as const;
 export type UnreadReason = (typeof UNREAD_REASONS)[number];
 
@@ -36,6 +38,8 @@ export interface UnreadFile {
   reason: UnreadReason;
   /** Name of the language, the form or the directory. Ours, never text of the file. */
   name?: string | undefined;
+  /** It should have been read, or this very change put it out of the check: a gap and not a remark. */
+  meant?: true | undefined;
 }
 
 const LANGUAGES: Readonly<Record<string, string>> = {
@@ -173,10 +177,54 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
     case 'link':
       return 'dowiązanie do innego pliku';
     case 'submodule':
-      return 'osobne repozytorium (submodule)';
+      return `osobne repozytorium (submodule)${name ? `, ${name}` : ''}; kodu z tego modułu nikt tu nie sprawdził`;
     case 'not-finished':
       return 'analizy nie udało się dokończyć';
+    case 'renamed':
+      return 'to kod, a jego nowa nazwa albo miejsce są poza kontrolą';
   }
+}
+
+/** The reason where it is the change that put the file out of the check. */
+const BY_THIS_CHANGE: Partial<Record<UnreadReason, string>> = {
+  generated: 'plik oznaczono w tej zmianie jako wygenerowany',
+  excluded: 'wyłączono go z kontroli w tej zmianie (exclude)',
+  directory: 'dodano go w tej zmianie do katalogu, którego Stonekeep nie czyta',
+  submodule: 'osobne repozytorium (submodule) dodano w tej zmianie',
+};
+/** What to do about a file that should have been read. */
+const TO_DO: Partial<Record<UnreadReason, string>> = {
+  generated:
+    'Usuń ten znacznik, a katalog z wygenerowanym kodem wpisz do exclude osobną zmianą, którą ktoś zatwierdzi.',
+  excluded: 'Zapisz exclude osobną zmianą, którą ktoś zatwierdzi.',
+  directory: 'Przenieś kod do katalogu, który Stonekeep czyta.',
+  submodule: 'Sprawdź to repozytorium osobno.',
+  binary: 'Usuń z niego znaki, które nie są tekstem.',
+  renamed: 'Przywróć nazwę i miejsce, w których Stonekeep czyta kod.',
+  size: 'Podziel go na mniejsze.',
+  syntax: 'Popraw go i uruchom sprawdzenie jeszcze raz.',
+  link: 'Prowadzi do kodu spoza projektu, którego nikt tu nie sprawdził: dodaj ten kod do projektu albo sprawdź go osobno.',
+  'not-finished':
+    'Uruchom sprawdzenie jeszcze raz, gdy komputer jest mniej obciążony. Jeśli to się powtórzy, podziel plik na mniejsze.',
+};
+
+/** The first names, and how many are not shown. */
+export const someFiles = (files: readonly string[]): string =>
+  files.slice(0, 5).join(', ') + (files.length > 5 ? ` i jeszcze ${files.length - 5}` : '');
+
+/** One sentence per reason, with the number of files. */
+export function unreadGaps(files: readonly UnreadFile[]): string[] {
+  const byReason = new Map<UnreadReason, UnreadFile[]>();
+  for (const f of files) byReason.set(f.reason, [...(byReason.get(f.reason) ?? []), f]);
+  return [...byReason.values()].map((group) => {
+    const names = someFiles(group.map((f) => f.file));
+    const [first] = group;
+    const which =
+      group.length === 1
+        ? `zmienionego pliku: ${names}`
+        : `zmienionych plików (${group.length}): ${names}`;
+    return `Nie odczytano ${which}. Powód: ${first ? (BY_THIS_CHANGE[first.reason] ?? unreadReason(first)) : ''}. ${(first && TO_DO[first.reason]) ?? ''} Plik przejrzany ręcznie można dopuścić wyjątkiem unread-file w zasadach klienta.`;
+  });
 }
 
 const few = (n: number): boolean => n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);

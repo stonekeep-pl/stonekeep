@@ -866,6 +866,17 @@ describe('closed and open agree with the tasks', () => {
     });
   });
 
+  it.each(['users.phone', 'app.users.phone', 'panel/users.phone', 'panel/app.users.phone'])(
+    'names the table of %s for the client',
+    async (fieldId) => {
+      const findings = [{ rule: 'field-added' as const, fieldId, blocking: false }];
+      const { client } = buildReports(
+        input(await run(), { review: { result: { version: 1, findings, ok: true } } }),
+      );
+      expect(client.changes[0]?.text).toBe('Nowe dane osobowe: Konta klientów');
+    },
+  );
+
   it('shows every result as unknown unless the case names this run', async () => {
     const report = await run();
     const before = caseUntil(report.id, 'before_erase');

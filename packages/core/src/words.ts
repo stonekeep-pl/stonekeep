@@ -12,6 +12,17 @@ const ENDINGS = new Set(
     'ni nia nie niu'
   ).split(' '),
 );
+/** The last consonant of a stem changes when a word for people gets its plural: `zawodnicy`. */
+const PLURALS = [
+  ['cy', 'k'],
+  ['scy', 'sk'],
+  ['ci', 't'],
+  ['sci', 'st'],
+  ['rzy', 'r'],
+  ['dzy', 'g'],
+  ['dzi', 'd'],
+  ['si', 's'],
+] as const;
 const MIN_STEM = 3;
 /** A longer name is no name that a person wrote; it is not read as words. */
 const MAX_NAME = 200;
@@ -81,6 +92,12 @@ export function compileVocabulary(forms: Readonly<Record<string, string>>): Voca
       if (concepts && ENDINGS.has(word.slice(n))) return [...new Set([...whole, ...concepts])];
     }
     if (whole.length > 0) return whole;
+    for (const [ending, before] of PLURALS) {
+      const concepts = word.endsWith(ending)
+        ? stems.get(word.slice(0, -ending.length) + before)
+        : undefined;
+      if (concepts) return concepts;
+    }
     // an English plural nobody listed: `cardholders`
     const singular =
       word.length >= MIN_RUN && word.endsWith('s') ? exact.get(word.slice(0, -1)) : [];
