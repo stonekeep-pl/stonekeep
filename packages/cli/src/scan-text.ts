@@ -7,7 +7,6 @@ import {
   printable,
   type DataMapField,
   type FieldToCheck,
-  type NotChecked,
   type Reason,
   type PassedOver,
   type ScanResult,
