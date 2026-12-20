@@ -255,7 +255,7 @@ export function renderPath(f: PathFinding, full = true): string[] {
     `- **${fieldName(f).replace(/[`*<>|\n\r]/g, '')}** (${category(f)}) → ${SINK_TEXT[f.sink.kind]}: ${recipient(f)}`,
     `  - Miejsce: ${at(f.sink.location)} w ${q(f.sink.function)}, wywołanie ${q(f.sink.api)}`,
   ];
-  if (f.source.ambiguous === true)
+  if (f.source.severalTables === true)
     out.push(`  - Z kodu nie wynika, o którą tabelę chodzi: ${meant(f)}`);
   if (f.alsoAt.length > 0)
     out.push(
@@ -472,7 +472,7 @@ export function renderPathsForClient(report: PathReport): string {
             ? 'nowe, do decyzji'
             : 'do decyzji';
     const cells = [
-      f.source.ambiguous === true ? meant(f) : q(fieldName(f)),
+      f.source.severalTables === true ? meant(f) : q(fieldName(f)),
       category(f),
       plainRecipient(f),
       forms(f),

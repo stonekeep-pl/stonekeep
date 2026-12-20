@@ -177,7 +177,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       program,
       classify: judge,
       fieldsOf: (entity) => entities.fields(entity),
-      entityOf: (name) => entities.of(name),
+      entityOf: (name, origin) => entities.of(name, origin),
       loggers: new Set(config.loggers),
       httpClient: config.http?.client,
       targets: new Map<string, Target>([
@@ -518,6 +518,16 @@ export function projectScope(root: string, config: FlowsConfig): PathReport['sco
 
 // -------------------------------------------------------------------- fields
 
+/** Where the map has the models of an ORM from. */
+const SOURCE_OF: Partial<Record<string, string>> = { prisma: 'prisma', typeorm: 'typeorm' };
+
+/** One spelling of a model or a field: `Klient`, `klienci` in a path are no reason for another id. */
+const inCode = (name: string): string =>
+  name
+    .split('.')
+    .map((part) => nameForms(part).pop() ?? part)
+    .join('.');
+
 /** Entities of the data map by the names the code uses for them. */
 class Entities {
   readonly unknownTypes: string[] = [];
@@ -544,13 +554,40 @@ class Entities {
     }
   }
 
-  of(name: string): string | undefined {
+  /** `origin`: how the code reaches it. A Prisma model is none of the tables of an SQL file. */
+  of(name: string, origin?: string): string | undefined {
     if (this.byEntity.has(name)) return name;
     for (const form of nameForms(name.split('.').pop() ?? name)) {
       const found = this.byName.get(form);
-      if (found !== undefined) return found;
+      if (found === undefined) continue;
+      const source = SOURCE_OF[origin ?? ''];
+      if (source === undefined || this.chosen.has(found) || this.has(found, source)) return found;
+      const other = [...this.byEntity.keys()].find(
+        (x) => this.has(x, source) && nameForms(x.split('.').pop() ?? x).includes(form),
+      );
+      return other ?? found;
     }
     return undefined;
+  }
+
+  private has(entity: string, source: string): boolean {
+    return this.byEntity.get(entity)?.some((f) => f.source === source) === true;
+  }
+
+  /** Names that the map has for a word in the code: earlier ids of a path were made of them. */
+  namesFor({ entity, field, model }: FieldRef): [entity: string, field: string][] {
+    const forms = new Set(
+      [entity, model ?? entity].flatMap((x) => nameForms(x.split('.').pop() ?? x)),
+    );
+    const plain = squeeze(field);
+    const out: [string, string][] = [[entity, field]];
+    for (const [x, fields] of this.byEntity) {
+      if (!nameForms(x.split('.').pop() ?? x).some((form) => forms.has(form))) continue;
+      out.push([x, field]);
+      for (const f of fields) if (squeeze(f.field) === plain) out.push([x, f.field]);
+    }
+    if (model !== undefined) out.push([model, field]);
+    return out;
   }
 
   /**
@@ -567,9 +604,13 @@ class Entities {
           nameForms(e.split('.').pop() ?? e).some((form) => forms.has(form)),
         );
     const plain = squeeze(field);
-    const found = same
+    const all = same
       .flatMap((e) => this.byEntity.get(e) ?? [])
       .filter((f) => field === '*' || squeeze(f.field) === plain);
+    // the client of an ORM reads its own models, whatever tables have the same name elsewhere
+    const source = SOURCE_OF[origin];
+    const own = all.filter((f) => f.source === source);
+    const found = source !== undefined && own.length > 0 ? own : all;
     const tables = found.map((f) =>
       f.id.endsWith(`.${f.field}`) ? f.id.slice(0, -f.field.length - 1) : f.entity,
     );
@@ -668,6 +709,18 @@ function comparePlaces(a: PathLocation, b: PathLocation): number {
   return compareStrings(a.file, b.file) || a.line - b.line || a.column - b.column;
 }
 
+/** Ids that this path had before they were made of the code alone. */
+function formerIds(
+  id: string,
+  kinds: readonly string[],
+  idOf: (entity: string, field: string) => string,
+  names: readonly [string, string][],
+): [id: string, variant: string][] {
+  const ids = new Set(names.map(([entity, field]) => idOf(entity, field)));
+  ids.delete(id);
+  return [...ids].map((x) => [x, digest([x, ...kinds])]);
+}
+
 function toFindings(
   raws: readonly RawFinding[],
   escapes: readonly Escape[],
@@ -702,19 +755,24 @@ function toFindings(
       .map((r) => `${at(r)}|${r.taint.field.entity}|${r.taint.field.field}`),
   );
   const sites = new Map<string, FindingSites>();
-  const groups = new Map<string, { id: string; raws: RawFinding[] }>();
+  const groups = new Map<string, { id: string; raws: RawFinding[]; former: Map<string, string> }>();
   const everyPlace = new Map<string, RawFinding[]>();
   for (const r of raws) {
     const { field, review, tf } = r.taint;
-    const id = digest([
-      scope.organization,
-      scope.project,
-      field.entity,
-      field.field,
-      r.sink.kind,
-      r.sink.api,
-      r.sink.recipient.name,
-    ]);
+    const idOf = (entity: string, name: string): string =>
+      digest([
+        scope.organization,
+        scope.project,
+        entity,
+        name,
+        r.sink.kind,
+        r.sink.api,
+        r.sink.recipient.name,
+      ]);
+    // made of what the code says: a table that is added somewhere makes no new path
+    const id = idOf(inCode(field.model ?? field.entity), squeeze(field.field));
+    const kinds = [...new Set(tf.map((x) => x.kind))].sort();
+    const former = formerIds(id, kinds, idOf, entities.namesFor(field));
     const title = `${field.entity}.${field.field} -> ${r.sink.kind}:${r.sink.recipient.name}`;
     arrive(id, r.taint, r.sink.pos, title, id);
     const places = everyPlace.get(id);
@@ -727,9 +785,9 @@ function toFindings(
       if (certainFields.has(`${at(r)}|${field.entity}|${field.field}`)) continue;
       if (field.field === '*' && certainSinks.has(at(r))) continue;
     }
-    const kinds = [...new Set(tf.map((x) => x.kind))].sort();
     const variant = digest([id, ...kinds]);
-    const group = groups.get(variant) ?? { id, raws: [] };
+    const group = groups.get(variant) ?? { id, raws: [], former: new Map<string, string>() };
+    for (const [x, y] of former) group.former.set(x, y);
     group.raws.push(r);
     groups.set(variant, group);
   }
@@ -771,6 +829,7 @@ function toFindings(
         scope,
         fixable,
         entities.meanings(first.taint.field),
+        group.former,
       ),
     );
   }
@@ -792,6 +851,7 @@ function toFinding(
   scope: PathReport['scope'],
   fixable: boolean,
   means: { ids: string[]; tables: number },
+  former: ReadonlyMap<string, string>,
 ): PathFinding {
   const { taint, sink } = first;
   const { field } = taint;
@@ -826,6 +886,7 @@ function toFinding(
   return {
     id,
     variant,
+    ...(former.size > 0 ? { former: [...former].map(([x, y]) => ({ id: x, variant: y })) } : {}),
     kind: 'possible_path',
     source: {
       organization: scope.organization,
@@ -833,7 +894,7 @@ function toFinding(
       entity: field.entity,
       field: field.field,
       fieldIds: means.ids,
-      ...(means.tables > 1 ? { ambiguous: true as const } : {}),
+      ...(means.tables > 1 ? { severalTables: true as const } : {}),
       category: field.category,
       basis: field.basis,
       ...(field.rule !== undefined ? { rule: field.rule } : {}),

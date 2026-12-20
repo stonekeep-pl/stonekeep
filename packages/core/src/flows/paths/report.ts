@@ -70,6 +70,8 @@ export interface PathFinding {
   id: string;
   /** `id` and the transformations. Another `variant` with the same `id`: masking came or went. */
   variant: string;
+  /** Ids and variants this path had when they still followed the data map: decisions may name them. */
+  former?: { id: string; variant: string }[] | undefined;
   kind: 'possible_path';
   source: {
     organization: string;
@@ -83,7 +85,7 @@ export interface PathFinding {
      */
     fieldIds: string[];
     /** The ids belong to more than one table, and the code does not say which one it is. */
-    ambiguous?: true | undefined;
+    severalTables?: true | undefined;
     category: string;
     basis: FieldBasis;
     /** Rule that recognised the name, or the rule of the data map entry. */

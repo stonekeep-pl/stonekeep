@@ -79,7 +79,7 @@ export interface EngineOptions {
   /** Personal fields of an entity of the data map. */
   fieldsOf(entity: string): readonly string[];
   /** Entity of the data map for a name from the code (`order`, `orders`, `Order`). */
-  entityOf(name: string): string | undefined;
+  entityOf(name: string, origin?: string): string | undefined;
   loggers: ReadonlySet<string>;
   /** Extra HTTP client named in the configuration. */
   httpClient?: string | undefined;
@@ -572,6 +572,7 @@ export class Engine {
     const entity = this.options.entityOf(p.typeName ?? name) ?? this.options.entityOf(name);
     const src: SrcObj = {
       kind: 'nested',
+      model: p.typeName ?? (name === '' ? undefined : name),
       entity: entity ?? p.typeName ?? (name === '' ? 'parameter' : name),
       origin: 'parameter',
       basis: 'name_rule',
@@ -587,10 +588,11 @@ export class Engine {
   // ---------------------------------------------------------------- records
 
   record(entity: string, origin: string, pos: Pos, list = false): SrcObj {
-    const mapped = this.options.entityOf(entity);
+    const mapped = this.options.entityOf(entity, origin);
     return {
       kind: 'record',
       entity: mapped ?? entity,
+      model: entity,
       origin,
       basis: mapped !== undefined ? 'data_map' : 'known_api',
       mapEntity: mapped,
@@ -605,11 +607,12 @@ export class Engine {
     field: string,
     origin: string,
     pos: Pos,
-    s?: Pick<SrcObj, 'review' | 'given' | 'vague' | 'objects'>,
+    s?: Pick<SrcObj, 'review' | 'given' | 'vague' | 'objects' | 'model'>,
   ): Taint {
     const ref: FieldRef = {
       entity,
       field,
+      model: s?.model,
       category: j.category,
       basis: j.basis,
       origin,
@@ -654,6 +657,7 @@ export class Engine {
       related !== undefined
         ? {
             ...this.record(related, s.origin, pos),
+            model: name,
             review: s.review,
             vague: s.vague,
             given: s.given,
@@ -664,6 +668,7 @@ export class Engine {
           : {
               kind: 'nested',
               entity: isRequest ? 'request' : `${s.entity}.${name}`,
+              model: isRequest ? 'request' : `${s.model ?? s.entity}.${name}`,
               origin: s.origin,
               basis: 'name_rule',
               pos,
@@ -707,6 +712,7 @@ export class Engine {
         {
           field: {
             entity: s.entity,
+            model: s.model,
             field: '*',
             category: 'unknown',
             basis: 'known_api',

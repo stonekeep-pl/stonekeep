@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   analysePaths,
   applyDecisions,
+  comparePaths,
   decide,
   openFindings,
   parseDecisions,
@@ -74,7 +75,7 @@ describe('a field of two tables with one name', () => {
     expect(r.findings).toHaveLength(1);
     const [f] = r.findings;
     expect(f?.source.fieldIds).toEqual(['app.users.email', 'auth.users.email']);
-    expect(f?.source.ambiguous).toBe(true);
+    expect(f?.source.severalTables).toBe(true);
     expect(f?.certainty).toBe('followed');
     // the id does not depend on the map, so old decisions still find their path
     expect((await run(mapOf('users.email'))).findings[0]?.id).toBe(f?.id);
@@ -85,7 +86,7 @@ describe('a field of two tables with one name', () => {
   it('one table, no table and a request', async () => {
     const one = (await run(mapOf('users.email'))).findings[0]?.source;
     expect(one?.fieldIds).toEqual(['users.email']);
-    expect(one).not.toHaveProperty('ambiguous');
+    expect(one).not.toHaveProperty('severalTables');
     const none = (await run({ version: 1, fields: [] })).findings[0]?.source;
     expect(none?.fieldIds).toEqual([]);
     const request = await run(
@@ -108,10 +109,57 @@ describe('a field of two tables with one name', () => {
     const map = mapOf('User.email', 'users.email');
     expect((await run(map)).findings[0]?.source).toMatchObject({
       fieldIds: ['User.email', 'users.email'],
-      ambiguous: true,
+      severalTables: true,
     });
     const chosen = (await run(map, CODE, { users: 'users' })).findings[0]?.source;
     expect(chosen?.fieldIds).toEqual(['users.email']);
+  });
+});
+
+describe('the id of a path belongs to the code', () => {
+  const at = (source: 'sql' | 'prisma', ...ids: string[]): DataMap => {
+    const map = mapOf(...ids);
+    return { ...map, fields: map.fields.map((f) => ({ ...f, source })) };
+  };
+  const join2 = (a: DataMap, b: DataMap): DataMap => ({ ...a, fields: [...a.fields, ...b.fields] });
+  const KLIENT = CODE.replace('prisma.users', 'prisma.klient');
+
+  it('a migration that adds a table of the same name changes nothing', async () => {
+    const prisma = at('prisma', 'Klient.email', 'Klient.telefon');
+    const before = await run(prisma, KLIENT);
+    for (const more of [at('sql', 'crm.klient.email'), at('sql', 'crm.klienci.email')])
+      for (const map of [join2(prisma, more), join2(more, prisma)]) {
+        const after = await run(map, KLIENT);
+        expect(after.findings.map((f) => f.id)).toEqual(before.findings.map((f) => f.id));
+        expect(after.findings.map((f) => f.variant)).toEqual(before.findings.map((f) => f.variant));
+        // the client of Prisma reads the Prisma model and no table of an SQL file
+        expect(after.findings[0]?.source.fieldIds).toEqual(['Klient.email']);
+        expect(after.findings[0]?.source).not.toHaveProperty('severalTables');
+        const c = comparePaths(before, after, 'a');
+        expect([c.new, c.removed, c.unchanged.length]).toEqual([[], [], 1]);
+      }
+  });
+
+  it('is the same without a map and with one', async () => {
+    const ids = async (map: DataMap) => (await run(map, KLIENT)).findings.map((f) => f.id);
+    expect(await ids({ version: 1, fields: [] })).toEqual(await ids(at('prisma', 'Klient.email')));
+  });
+
+  it('a decision made under an earlier id still counts', async () => {
+    const map = at('prisma', 'Klient.email');
+    const r = await run(map, KLIENT);
+    const [f] = r.findings;
+    const [made] = decide(r, f?.id ?? '', by);
+    expect(f?.former?.length).toBeGreaterThan(0);
+    for (const old of f?.former ?? []) {
+      const { decisions } = parseDecisions(
+        { version: 1, decisions: [{ ...made, id: old.id, variant: old.variant }] },
+        'test',
+      );
+      const again = await run(map, KLIENT);
+      applyDecisions(again, decisions, TODAY);
+      expect([openFindings(again).length, again.decisions?.ignored]).toEqual([0, []]);
+    }
   });
 });
 

@@ -61,6 +61,8 @@ export interface FieldRef {
   /** Entity of the data map, or a known object (`WC_Order`, `request`). */
   entity: string;
   field: string;
+  /** The model as the code names it. The id of a path is made of it, so a new table changes no id. */
+  model?: string | undefined;
   category: string;
   basis: FieldBasis;
   /** Where the record came from: `prisma`, `typeorm`, `request`, `woocommerce`, `prestashop`, ... */
@@ -105,6 +107,8 @@ export interface SrcObj {
   vague?: boolean | undefined;
   /** Function whose parameter it stands for. It counts only while nobody calls that function. */
   given?: string | undefined;
+  /** See {@link FieldRef.model}. */
+  model?: string | undefined;
   /** See {@link Taint.objects}. */
   objects?: number | undefined;
   /** It came in by `...x`: the place, for an edit. */

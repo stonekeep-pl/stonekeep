@@ -85,9 +85,14 @@ export function decide(
   });
 }
 
+/** The path of the decision, by the id it has now or by one it had. */
+function isAbout(d: PathDecision, f: PathFinding | undefined): boolean {
+  return f?.id === d.id || f?.former?.some((x) => x.id === d.id) === true;
+}
+
 /** Nobody has agreed to a field that the decision does not name. */
 function covers(d: PathDecision, f: PathFinding | undefined): boolean {
-  if (d.fieldIds === undefined) return f?.source.ambiguous !== true;
+  if (d.fieldIds === undefined) return f?.source.severalTables !== true;
   const agreed = new Set(d.fieldIds);
   return f?.source.fieldIds.every((id) => agreed.has(id)) === true;
 }
@@ -100,18 +105,32 @@ export function applyDecisions(
 ): void {
   const { organization, project } = report.scope;
   const out: NonNullable<PathReport['decisions']> = { accepted: [], ignored: [] };
-  const variants = new Map(report.findings.map((f) => [f.variant, f]));
-  const ids = new Set(report.findings.map((f) => f.id));
+  const variants = new Map<string, PathFinding>();
+  const ids = new Set<string>();
+  // the earlier ids first, so that a present one always wins
+  for (const f of report.findings)
+    for (const x of f.former ?? []) {
+      variants.set(x.variant, f);
+      ids.add(x.id);
+    }
+  for (const f of report.findings) {
+    variants.set(f.variant, f);
+    ids.add(f.id);
+  }
   for (const d of decisions) {
     if (d.organization !== organization || d.project !== project)
       out.ignored.push({ id: d.id, why: 'other_scope' });
     else if (d.until < today) out.ignored.push({ id: d.id, why: 'expired' });
     else if (!ids.has(d.id)) out.ignored.push({ id: d.id, why: 'no_such_path' });
-    else if (variants.get(d.variant)?.id !== d.id)
+    else if (!isAbout(d, variants.get(d.variant)))
       out.ignored.push({ id: d.id, why: 'other_variant' });
     else if (!covers(d, variants.get(d.variant)))
       out.ignored.push({ id: d.id, why: 'other_fields' });
-    else out.accepted.push({ id: d.id, variant: d.variant, owner: d.owner, until: d.until });
+    else {
+      const f = variants.get(d.variant);
+      const { id, variant } = f ?? d;
+      out.accepted.push({ id, variant, owner: d.owner, until: d.until });
+    }
   }
   report.decisions = out;
 }
