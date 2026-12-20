@@ -173,13 +173,26 @@ const NO_TRANSFER_CHECK = FILL(
   'sprawdź u każdego dostawcy i wybierz: „Nie przekazujemy danych poza Europejski Obszar Gospodarczy.” albo podaj państwo i podstawę przekazania',
 );
 
+/** A transfer on a decision of the Commission has no safeguards to copy (Art. 13(1)(f) GDPR). */
+const COMMISSION_DECISION =
+  /decyzj\w* (Komisji|o stwierdzeniu)|stwierdzając\w* odpowiedni|adekwatn|adequacy|Data Privacy Framework|\bDPF\b/i;
+
 function transfersText(all: readonly RopaActivityConfig['transfers'][number][]): string {
   const known = all.filter((t) => t.country !== TRANSFER_UNKNOWN);
   if (known.length === 0) return NO_TRANSFER_CHECK;
-  const list = known.map(
-    (t) =>
-      `${fillOf(t.country, 'państwo, do którego przekazujesz dane')} (zabezpieczenie: ${fillOf(t.safeguard, 'mechanizm z rozdziału V RODO')}; kopię zabezpieczeń możesz uzyskać, pisząc na adres kontaktowy administratora)`,
-  );
+  const list = known.map((t) => {
+    const country = fillOf(t.country, 'państwo, do którego przekazujesz dane');
+    if (isTodo(t.safeguard)) {
+      // The copy of the safeguards (Art. 13(1)(f)) exists only for clauses or other safeguards, not for a decision of
+      // the Commission: the sentence stands inside the blank, for the owner to keep where it is true.
+      const what = fillOf(t.safeguard, 'mechanizm z rozdziału V RODO').slice(0, -1);
+      return `${country} (zabezpieczenie: ${what}. Jeśli wybierzesz standardowe klauzule umowne albo inne zabezpieczenie, a nie decyzję Komisji Europejskiej, dopisz: „kopię zabezpieczeń możesz uzyskać, pisząc na adres kontaktowy administratora”])`;
+    }
+    const copy = COMMISSION_DECISION.test(t.safeguard)
+      ? ''
+      : '; kopię zabezpieczeń możesz uzyskać, pisząc na adres kontaktowy administratora';
+    return `${country} (zabezpieczenie: ${t.safeguard}${copy})`;
+  });
   // One known transfer must not hide the question about the other providers and their sub-processors.
   return `${list.join('; ')}; ${FILL('sprawdź też pozostałych odbiorców i ich podwykonawców')}`;
 }

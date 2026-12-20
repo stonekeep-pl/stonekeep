@@ -358,3 +358,33 @@ describe('health data given on explicit consent (Art. 13(2)(c) with Art. 9(2)(a)
     expect(plain).toContain('Dane potrzebne do zawarcia i wykonania umowy');
   });
 });
+
+describe('copy of the safeguards of a transfer (Art. 13(1)(f) GDPR)', () => {
+  const COPY = 'kopię zabezpieczeń możesz uzyskać';
+  const withTransfer = (safeguard: string) =>
+    clauseOf(
+      ropaWith(
+        activity({
+          transfers: [{ country: 'USA', safeguard }],
+        }),
+      ),
+    );
+
+  it('is promised where standard clauses were chosen', () => {
+    expect(withTransfer('standardowe klauzule umowne')).toContain(`; ${COPY}`);
+  });
+
+  it('is not promised where a decision of the Commission stands behind the transfer', () => {
+    expect(withTransfer('decyzja Komisji Europejskiej (Data Privacy Framework)')).not.toContain(
+      COPY,
+    );
+  });
+
+  it('stands only inside the blank while the owner has not chosen', () => {
+    const c = withTransfer(
+      'TODO: wybierz jedno: decyzja Komisji Europejskiej albo standardowe klauzule umowne',
+    );
+    expect(c).toContain(COPY);
+    expect(c.replace(/\[UZUPEŁNIJ:[^\]]*\]/g, '')).not.toContain(COPY);
+  });
+});
