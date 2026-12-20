@@ -23,7 +23,9 @@
 - **Fewer questions.** Amounts, counts, dates and kinds in a table about people are stated once as part of the record and no
   longer asked about one by one; they stay data of that person. An amount is financial data only where the name or the table
   says pay, debt, balance or income, so `donations.amount` leaves the map. Lines, payments and returns belong to the person
-  who ordered, by the names of the keys too.
+  who ordered, by the names of the keys too. `pr` and `wydanie` name such columns that are new in one line.
+- **The first comparison is a comparison.** Where the earlier version had no data map, `pr` and `wydanie` read its schema
+  instead of calling every field new. Where that cannot be done, the report says that it is a first list.
 - **A column settled with `ignore` comes back when its type lets in more**, such as an amount that became a text. The
   map keeps the type, so a project with such decisions gets a map of version 2. Older maps ask nothing. `scan` says so
   once and keeps a copy for `migracja --undo`. **Do not mix this version and 0.9.0 in one team:** 0.9.0 refuses such a

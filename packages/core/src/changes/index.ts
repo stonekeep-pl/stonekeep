@@ -36,6 +36,7 @@ export {
 } from './review.js';
 export {
   CHANGE_LIMITS,
+  RECORD_COLUMNS,
   changeMessage,
   changeResult,
   changeSubject,

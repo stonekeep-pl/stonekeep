@@ -1,9 +1,10 @@
 // What a scan passes over is named, and a settled column comes back when its type lets in more.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { ReleaseReport } from '@stonekeep/connectors';
 import type { ChangeReview } from '@stonekeep/core';
 import { main } from '../src/index.js';
 
@@ -107,4 +108,73 @@ it('asks again about a settled amount that became a text: check, scan and pr', a
   ) as ChangeReview;
   const again = pr.unchecked.filter((u) => u.text.includes('wpisy_qx.miara_qz'));
   expect(again.map((u) => [u.kind, u.isNew])).toEqual([['field', true]]);
+});
+
+describe('a new column that is only stated with the record', () => {
+  const visits = 'CREATE TABLE wizyty (id int, klient_id int, data_wizyty date';
+  let repo: string;
+  beforeAll(async () => {
+    repo = dir;
+    dir = mkdtempSync(join(tmpdir(), 'stonekeep-nowe-'));
+    write('a.sql', `${visits});\nCREATE TABLE zakupy (id int, klient_id int, kwota numeric);\n`);
+    await run('scan');
+    git('init', '-q', '-b', 'main');
+    git('config', 'core.autocrlf', 'false');
+    git('add', '-A');
+    git('commit', '-qm', 'a');
+    git('tag', 'A');
+  });
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    dir = repo;
+  });
+  const LINE = 'Nowe kolumny wpisu o osobie, bez osobnego pytania';
+  const review = async () =>
+    JSON.parse((await run('pr', '--base', 'A', '--format', 'json')).out) as ChangeReview;
+
+  it('says nothing about the columns that were there, also in a new place', async () => {
+    const all = `${visits});\nCREATE TABLE zakupy (id int, klient_id int, kwota numeric);\n`;
+    write('a.sql', 'SELECT 1;\n');
+    write('b.sql', all);
+    await run('scan');
+    expect((await review()).record).toBeUndefined();
+    expect((await run('pr', '--base', 'A')).out).not.toContain(LINE);
+    rmSync(join(dir, 'b.sql'));
+    write('a.sql', all);
+  });
+
+  it('names it in `pr` without a question and without another exit code', async () => {
+    // `kwota` stands in the same file already, in another table; the other one comes by a new name
+    write('b.sql', 'ALTER TABLE wizyty ADD COLUMN kwota numeric;\n');
+    write('c.sql', 'ALTER TABLE zakupy RENAME COLUMN kwota TO cena;\n');
+    await run('scan');
+    git('add', '-A');
+    git('commit', '-qm', 'b');
+    const json = await review();
+    expect(json.record).toEqual(['wizyty.kwota', 'zakupy.cena']);
+    expect([json.items, json.unchecked.filter((u) => u.isNew), json.decision]).toEqual([
+      [],
+      [],
+      'show',
+    ]);
+    const text = await run('pr', '--base', 'A');
+    expect(text.code).toBe(0);
+    expect(text.out).toContain(`${LINE}: „wizyty.kwota”, „zakupy.cena”.`);
+    expect(text.out).not.toContain('Bez zmian w danych osobowych');
+    const md = (await run('pr', '--base', 'A', '--format', 'markdown')).out;
+    expect(md).toContain(`${LINE}: \`wizyty.kwota\`, \`zakupy.cena\`.`);
+  });
+
+  it('names it for the client, and does not call the data the same', async () => {
+    const r = await run('wydanie', '--base', 'A', '--client', 'Sklep', '-o', 'raport');
+    expect(r.code).toBe(0);
+    const html = readFileSync(join(dir, 'raport', 'raport-wydania.html'), 'utf8');
+    expect(html).toContain(`${LINE}: 2. To: kwota (wizyty), cena (zakupy).`);
+    expect(html).not.toContain('takie same jak w poprzedniej wersji');
+    expect(html).not.toContain('Nie widać zmian');
+    const json = JSON.parse(
+      readFileSync(join(dir, 'raport', 'raport-wydania.json'), 'utf8'),
+    ) as ReleaseReport;
+    expect([json.entries, json.notChecked.new]).toEqual([[], 0]);
+  });
 });

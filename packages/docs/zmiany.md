@@ -200,6 +200,9 @@ Gdy wersja bazowa i sprawdzana to ten sam zapis w repozytorium, pierwsze zdanie 
 każde uruchomienie na głównej gałęzi po scaleniu: te zmiany sprawdzono już w pull requeście. `stonekeep wydanie` uznaje
 taki raport za niepełny i kończy się kodem 1, bo klient wziąłby go za wynik.
 
+Nowe kolumny, które tylko uzupełniają wpis o osobie (kwota, data, liczba, rodzaj), wynik i raport wymieniają w jednym
+wierszu: „Nowe kolumny wpisu o osobie, bez osobnego pytania”. To też dane tej osoby. Kodu wyjścia nie zmieniają.
+
 Polecenia `check`, `diff` i `report` mają te same kody co dotąd.
 
 ## Raport wydania dla klienta
@@ -210,6 +213,10 @@ stonekeep wydanie --base v1.4.0 --client "Sklep Wisła" --version 1.5.0 -o rapor
 
 Raport jest krótki i po polsku: wersje, zmiany, odpowiedzi, otwarte pytania i następny krok. Nie ma w nim ścieżek,
 identyfikatorów wersji ani wartości danych. Szczegóły z plikami i wierszami są w osobnym folderze, pod tymi samymi numerami.
+
+Gdy wcześniejsza wersja nie miała mapy danych, program odczytuje jej schemat i porównuje z nim, więc nowe jest tylko to, czego
+wtedy nie było. Gdy tego schematu nie da się odczytać w całości, raport mówi, że to pierwszy spis, a nie porównanie, i niczego
+nie nazywa nowym.
 
 Odpowiedzi zapisz w `stonekeep.policy.yaml`:
 

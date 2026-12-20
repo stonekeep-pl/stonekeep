@@ -28,6 +28,8 @@ import {
   changedFiles,
   changedNetworkCalls,
   check,
+  classifyFields,
+  collectSchemaFields,
   configSchema,
   copyBaseFiles,
   createDataMap,
@@ -35,6 +37,7 @@ import {
   decodeSource,
   errorMessage,
   globToRegExp,
+  identityKey,
   ignoredPaths,
   isSchemaSource,
   isTypeScriptFile,
@@ -55,6 +58,7 @@ import {
   transfersFromFlows,
   transfersFromSchema,
   unmergeTransfers,
+  type BaseSnapshot,
   type ChangeReview,
   type ChangedFile,
   type FlowFinding,
@@ -143,10 +147,16 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   const checked = check(visible, readDataMap(config.datamapPath), {
     allowIncomplete: options.allowIncomplete === true,
   });
+  let firstMap: ChangeReview['comparedWith']['firstMap'];
   const review = reviewAgainst(options.base, config, checked, {
     config: options.config,
     datamap: options.datamap,
     leftOut: patterns,
+    insteadOfMap: (earlier) => {
+      const map = mapOfSchema(config, earlier);
+      firstMap = map ? 'schema' : 'list';
+      return map;
+    },
   });
   const { base, head } = review;
   const today = options.today ?? dateInZone(new Date().toISOString());
@@ -224,8 +234,14 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       gaps.push(`W wersji bazowej uszkodzone są pliki: ${n.items.join(', ')}`);
     if (n.code === 'base-name-unclear') notes.push(reviewMessage(n));
   }
-  if (!base.baseMapFound && !gaps.some((g) => g.startsWith('Nie wiadomo, z którą')))
-    notes.push('Wersja bazowa nie miała mapy danych, więc wszystkie pola są nowe.');
+  if (firstMap === 'schema')
+    notes.push(
+      `Wersja bazowa nie miała mapy danych, więc porównano schematy obu wersji. Mapa jest pierwszym spisem (pola: ${head.map.fields.length}) i nikt jej jeszcze nie porównał z wcześniejszą: przejrzyj ją w całości.`,
+    );
+  if (firstMap === 'list')
+    notes.push(
+      'To pierwszy spis, a nie porównanie: wersja bazowa nie miała mapy danych, a jej schematu nie udało się odczytać w całości. Nie wiadomo, które pola są nowe.',
+    );
   // Said in the first sentence and not a gap: CI does this with every push to the main branch, where
   // the changes have been checked in their pull requests. A red result there would tell nobody
   // anything and teach everybody to ignore it. A report for a client is another matter: see `wydanie`.
@@ -345,7 +361,12 @@ export async function compareRevisions(root: string, options: CompareOptions): P
 
   const changes = reviewRevisions({
     scope,
-    comparedWith: { label: options.base, commit: base.commit, ...(self && { self }) },
+    comparedWith: {
+      label: options.base,
+      commit: base.commit,
+      ...(self && { self }),
+      ...(firstMap && { firstMap }),
+    },
     base: {
       snapshot: base,
       transfers: mergeTransfers(
@@ -365,6 +386,8 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     accepted,
     proposed,
     unchecked,
+    // without the earlier schema nobody knows which ones are new, and the note says so
+    record: firstMap === 'list' ? [] : newRecordColumns(config, base, checked, changed),
     unread,
     network: code.network,
     recognised: Object.fromEntries(
@@ -375,6 +398,83 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     today,
   });
   return { config, checked, review, changes, proposed };
+}
+
+/** Nothing was compared when the earlier version had no room, so there is no result to show either. */
+function diskError(error: unknown): unknown {
+  const { code, syscall } = error as NodeJS.ErrnoException;
+  if (code === undefined || syscall === undefined) return error;
+  return new StonekeepError(
+    'IO',
+    `Nie udało się zapisać wcześniejszej wersji w folderze tymczasowym ${tmpdir()} (${code}). Zwolnij miejsce albo wskaż inny folder w zmiennej ${process.platform === 'win32' ? 'TEMP' : 'TMPDIR'} i uruchom polecenie jeszcze raz.`,
+    { cause: error },
+  );
+}
+
+/** What a schema can be read from. */
+const MAY_HOLD_SCHEMA = /\.(?:sql|prisma|[cm]?ts|json|ya?ml)$/i;
+
+/** Reads the schema that the base had. `rules` are the settings that it is read with. */
+function readSchemaOf<T>(
+  config: ResolvedConfig,
+  base: BaseSnapshot,
+  rules: Partial<ResolvedConfig>,
+  read: (config: ResolvedConfig) => T,
+): T {
+  let root: string | undefined;
+  try {
+    root = mkdtempSync(join(tmpdir(), 'stonekeep-schema-'));
+    if (base.commit !== undefined)
+      copyBaseFiles(config.root, base.commit, (f) => MAY_HOLD_SCHEMA.test(f), root);
+    const datamapPath = join(root, relative(config.root, config.datamapPath));
+    return read({ ...config, ...rules, root, datamapPath });
+  } catch (error) {
+    throw diskError(error);
+  } finally {
+    if (root !== undefined) rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+/**
+ * What the map of the base would have said, with the settings of today: there were no accepted ones.
+ * Undefined when that schema, or a part of it, is not read: then nobody knows what it held.
+ */
+function mapOfSchema(config: ResolvedConfig, base: BaseSnapshot): DataMap | undefined {
+  return readSchemaOf(config, base, {}, (earlier) => {
+    const { fields, incomplete, notChecked } = collectSchemaFields(earlier);
+    const whole = fields.length > 0 && incomplete.length === 0;
+    return whole && !notChecked.some((n) => n.kind === 'form')
+      ? createDataMap(classifyFields(fields, earlier))
+      : undefined;
+  });
+}
+
+/**
+ * Columns that complete the record of a person and that the base does not have. The schema of the base
+ * is read as a whole: a step that renames a column says nothing when it is read alone.
+ */
+function newRecordColumns(
+  config: ResolvedConfig,
+  base: BaseSnapshot,
+  checked: CheckResult,
+  changed: readonly ChangedFile[],
+): string[] {
+  const ids = new Set(
+    checked.passedOver
+      .filter((p) => p.as === 'record')
+      .flatMap((p) => p.columns.map((c) => `${p.table}.${c}`)),
+  );
+  if (ids.size === 0 || base.commit === undefined) return [];
+  if (!changed.some((f) => MAY_HOLD_SCHEMA.test(f.movedFrom ?? f.path))) return [];
+  const known = new Set(
+    readSchemaOf(config, base, base.scanRules, (earlier) =>
+      collectSchemaFields(earlier).fields.map(identityKey),
+    ),
+  );
+  return checked.identities
+    .filter((f) => ids.has(f.id) && !known.has(identityKey(f)))
+    .map((f) => f.id)
+    .sort();
 }
 
 function retentionState(text: string, file: string): RetentionState | undefined {
@@ -599,16 +699,7 @@ async function codeTransfers(
       ],
     };
   } catch (error) {
-    if (!(error instanceof StonekeepError)) {
-      const { code, syscall } = error as NodeJS.ErrnoException;
-      if (code === undefined || syscall === undefined) throw error;
-      // nothing was compared, so there is no result to show either
-      throw new StonekeepError(
-        'IO',
-        `Nie udało się zapisać wcześniejszej wersji w folderze tymczasowym ${tmpdir()} (${code}). Zwolnij miejsce albo wskaż inny folder w zmiennej ${process.platform === 'win32' ? 'TEMP' : 'TMPDIR'} i uruchom polecenie jeszcze raz.`,
-        { cause: error },
-      );
-    }
+    if (!(error instanceof StonekeepError)) throw diskError(error);
     // The project asked for this analysis. Without it nobody may read the result as "nothing new".
     return {
       ...none,

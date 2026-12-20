@@ -234,13 +234,24 @@ export interface ChangeReview {
   complete: boolean;
   gaps: string[];
   /** `self`: the base is the commit that is checked, so nothing that is committed can be seen as new. */
-  comparedWith: { label: string; commit?: string | undefined; self?: boolean | undefined };
+  comparedWith: {
+    label: string;
+    commit?: string | undefined;
+    self?: boolean | undefined;
+    /**
+     * The base had no data map. `schema`: its schema was read instead, so "new" is new. `list`: that
+     * could not be done in full, so this is the first list and nobody knows what is new in it.
+     */
+    firstMap?: 'schema' | 'list' | undefined;
+  };
   scope: Scope;
   /** What this change brings. */
   items: ChangeItem[];
   /** What was there before. Never blocks; `problems` break a rule of today. */
   history: { transfers: number; problems: ChangeItem[]; questions: ChangeItem[] };
   unchecked: Unchecked[];
+  /** New columns that complete the record of a person: personal, and not asked about one by one. */
+  record?: string[] | undefined;
   /** Files of this change that were not read. Each is an item too, judged by the rules. */
   unread: UnreadFile[];
   policy: { accepted: PolicyRef | null; proposed: PolicyRef | null; changed: boolean };
