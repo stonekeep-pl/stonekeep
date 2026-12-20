@@ -46,6 +46,8 @@ export interface Step {
   isCut?: boolean | undefined;
   /** `element`: the value was put into a list or an object here, as opposed to read out of one. */
   isPut?: boolean | undefined;
+  /** `element`: taken out by a key that the code does not say, so nobody knows which one it is. */
+  isPicked?: boolean | undefined;
   /** The record that was read is a list of records. */
   list?: boolean | undefined;
   pos: Pos;
@@ -442,6 +444,23 @@ export function keptInObject(v: Val, depth = 0): Val {
     props: v.props && new Map([...v.props].map(([k, x]) => [k, keptInObject(x, depth + 1)])),
     elem: v.elem && keptInObject(v.elem, depth + 1),
   });
+}
+
+/**
+ * One of the things in a box, and nobody knows which: `meta[key].value`. Where all of them are the same
+ * kind of thing, `sessions[id].phone`, that does not matter. Where they differ, it makes the value as
+ * unsure as one more object on its way does.
+ */
+export function oneOfMany(v: Val): Val {
+  // the stand-in for a parameter that nobody has given a value to says nothing about what is in there
+  const real = (v.src ?? []).filter((s) => s.given === undefined || s.origin !== 'parameter');
+  const kinds = new Set([
+    ...(v.t ?? []).map((t) => t.field.field),
+    ...real.map((s) => `src ${s.entity}`),
+    ...(v.props?.size ? ['object'] : []),
+    ...(v.elem ? ['list'] : []),
+  ]);
+  return kinds.size > 1 ? keptInObject(v) : v;
 }
 
 /** The value without what has gone through more than `max` objects, and whether something is gone. */
