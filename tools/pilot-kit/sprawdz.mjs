@@ -192,10 +192,12 @@ try {
     STONEKEEP_DATABASE_URL: 'postgres://u:p@127.0.0.1:1/x',
     STONEKEEP_CONSENT_SECRET: 'x'.repeat(40),
   };
+  // a closed port refuses; in a network without a route (the sealed proof on Linux) nothing is reachable
+  const triedToConnect = (text) => /ECONNREFUSED|ENETUNREACH|EHOSTUNREACH/.test(text);
   r = run(launcher, ['discover'], { cwd: project, env: closed, shell: windows });
   check(
     'the database commands reach for the database and miss no package',
-    r.code === 2 && !r.err.includes('brakuje pakiet') && r.err.includes('ECONNREFUSED'),
+    r.code === 2 && !r.err.includes('brakuje pakiet') && triedToConnect(r.err),
     r.all,
   );
   r = run(launcher, ['evidence', 'verify-ledger'], { cwd: project, env: closed, shell: windows });
@@ -216,7 +218,7 @@ try {
     const files = own().join();
     r = inKit(...args);
     const ok = r.code === 2 && r.err.includes('W wersji pilotażowej Stonekeep tylko czyta');
-    const untouched = !r.err.includes('ECONNREFUSED') && own().join() === files;
+    const untouched = !triedToConnect(r.all) && own().join() === files;
     check(`refuses, before it connects: stonekeep ${args.join(' ')}`, ok && untouched, r.all);
   }
   // the ledger of consents needs the part that is left out, and a plan has to look into it
@@ -225,7 +227,7 @@ try {
   r = inKit('delete', '--subject', '1');
   check(
     'the plan of a deletion is still made',
-    r.all.includes('ECONNREFUSED') && r.all.includes('niczego nie zmieniono'),
+    triedToConnect(r.all) && r.all.includes('niczego nie zmieniono'),
     r.all,
   );
   rmSync(join(project, 'stonekeep.connector.yaml'));
