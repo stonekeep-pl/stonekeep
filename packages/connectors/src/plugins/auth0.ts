@@ -100,6 +100,7 @@ interface Found {
   /** Accounts with the e-mail that may be somebody else's. Then `targets` is empty. */
   undecided: number;
   why?: Whose['why'];
+  kinds?: Whose['kinds'];
 }
 
 type Credentials =
@@ -265,6 +266,7 @@ class Auth0Connector implements SaasConnector {
       decided: found.decided,
       undecided: found.undecided,
       why: found.why,
+      kinds: found.kinds,
     };
   }
 

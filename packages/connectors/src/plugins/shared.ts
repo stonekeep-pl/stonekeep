@@ -70,7 +70,10 @@ export function emailForms(...emails: readonly (string | null | undefined)[]): s
 export const idList = (value: string | undefined): string[] =>
   (value ?? '').split(/[\s,]+/).filter((id) => id !== '');
 
-/** Instead of numbers: every record that was found, when nothing in them contradicts. */
+/**
+ * Instead of numbers: every record that has her full name and nothing against it. No other one, so that the
+ * word never does more than the question said. The rest needs a number beside it.
+ */
 export const ALL_HERS = 'wszystkie';
 
 /** A record that a search by the address brought. */
@@ -92,10 +95,13 @@ export interface Whose {
   /** Nobody knows whose these are. Then `hers` is empty. */
   undecided: number;
   why?: keyof typeof WHY_PL | undefined;
+  /** Of the undecided ones: with her full name, without any name, with something that contradicts. */
+  kinds?: { fitting: number; nameless: number; against: number } | undefined;
 }
 
 const WHY_PL = {
   several: 'pasuje ich kilka',
+  not_covered: `słowo ${ALL_HERS} obejmuje tylko wpisy z jej imieniem i nazwiskiem, a są też inne`,
   same: 'jest ich kilka i żaden nie przeczy, że to ona, ale jeden adres mogą mieć dwie osoby o tym samym nazwisku',
   name_differs:
     'imię i nazwisko nie są w nim takie same jak w bazie sklepu (inne, niepełne albo dwóch osób)',
@@ -160,6 +166,18 @@ const phoneIn = (v: unknown): string => {
 const shopName = (person: SubjectIdentity): string | undefined =>
   person['name'] ?? fullName(person['firstName'], person['lastName']);
 
+/** Both are mapped and say different things. `name` counts then, and the person has to know. */
+export function namesDisagree(person: SubjectIdentity): boolean {
+  const two = fullName(person['firstName'], person['lastName']);
+  if (person['name'] === undefined || two === '') return false;
+  const words = (text: string): string =>
+    wordsOf(asRead(text))
+      .filter((w) => !TITLES.has(w))
+      .sort()
+      .join(' ');
+  return words(person['name']) !== words(two);
+}
+
 type Word = 'same' | 'differs' | 'missing';
 
 /**
@@ -221,8 +239,8 @@ export function whose(
   const isDecided = (c: Candidate): boolean => known?.isOther(c.id) === true;
   if (said.hers.includes(ALL_HERS)) {
     const rest = candidates.filter((c) => !isDecided(c) && !said.others.includes(c.id));
-    const against = rest.some((c) => !said.hers.includes(c.id) && contradicts(fits(c, person)));
-    if (!against && known?.readable !== false) {
+    const covered = rest.every((c) => said.hers.includes(c.id) || fits(c, person) === true);
+    if (covered && known?.readable !== false) {
       for (const c of rest) known?.saw(c.id, 'hers');
       for (const id of said.others)
         if (candidates.some((c) => c.id === id)) known?.saw(id, 'other');
@@ -244,14 +262,20 @@ export function whose(
   const rest = candidates.filter((c) => !isDecided(c) && !said.others.includes(c.id));
   const decided = candidates.length - rest.length;
   if (rest.length === 0) return { ...none, decided };
+  const answers = rest.map((c) => fits(c, person));
   const ask = (why: keyof typeof WHY_PL): Whose => {
     for (const c of rest) known?.saw(c.id, 'open');
-    return { ...none, decided, undecided: rest.length, why };
+    const kinds = {
+      fitting: answers.filter((a) => a === true).length,
+      nameless: answers.filter((a) => a === 'nothing_to_compare').length,
+      against: answers.filter(contradicts).length,
+    };
+    return { ...none, decided, undecided: rest.length, why, kinds };
   };
-  const answers = rest.map((c) => fits(c, person));
   const open = answers.find((a) => a !== true);
   if (known?.readable === false) return ask('unreadable');
   if (known?.moved === true) return ask('moved');
+  if (said.hers.includes(ALL_HERS)) return ask('not_covered');
   if (rest.length > 1) return ask(answers.some(contradicts) ? 'several' : 'same');
   if (open !== undefined) return ask(open);
   if (decided > 0 || known?.hadOtherThan(rest.map((c) => c.id)) === true) return ask('earlier');
@@ -278,6 +302,33 @@ export function whoseOf(
   return { hers: [], others: rest.length - decided, decided, undecided: 0 };
 }
 
+const recordsPl = (n: number): string => {
+  const few = n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);
+  return `${n} ${n === 1 ? 'wpis' : few ? 'wpisy' : 'wpisów'}`;
+};
+
+/** What was found, kind by kind: the word answers for the first kind only. */
+function kindsPl(kinds: Whose['kinds']): string {
+  if (kinds === undefined) return '';
+  const { fitting, nameless, against } = kinds;
+  const byNumber = (n: number): string =>
+    n === 1
+      ? 'wskaż go numerem albo odpowiedz, że nie jest jej'
+      : 'każdy wskaż numerem albo odpowiedz, że nie jest jej';
+  const said = [
+    ...(fitting > 0
+      ? [`${recordsPl(fitting)} z jej imieniem i nazwiskiem (odpowiedz: ${ALL_HERS})`]
+      : []),
+    ...(nameless > 0 ? [`${recordsPl(nameless)} bez nazwiska (${byNumber(nameless)})`] : []),
+    ...(against > 0
+      ? [
+          `${recordsPl(against)} z innym albo niepełnym nazwiskiem lub z innym telefonem (${byNumber(against)})`,
+        ]
+      : []),
+  ];
+  return said.length === 0 ? '' : `Jest tam: ${said.join(', ')}. `;
+}
+
 /** The question for a person, before anything is changed. Never holds an id, a name or an address. */
 export function askWhose(
   found: Whose,
@@ -298,9 +349,10 @@ export function askWhose(
       code: found.undecided > 1 ? 'several_records' : 'owner_not_confirmed',
       messagePl:
         `${at.service}: nie wiadomo, czy ${at.record} z adresem e-mail tej osoby należy do niej (wpisów: ${found.undecided}), bo ${WHY_PL[found.why ?? 'several']}. ` +
+        (found.undecided > 1 ? kindsPl(found.kinds) : '') +
         'Ten sam adres może mieć ktoś inny, więc niczego nie zmieniono. ' +
         `Sprawdź to w panelu (${at.look}). Wpis tej osoby wskaż numerem: --saas-identity-env ${at.connector}.${field}=NAZWA_ZMIENNEJ. ` +
-        `Gdy należy do kogoś innego albo nie wiadomo do kogo: ${at.connector}.${not}=NAZWA_ZMIENNEJ. Kilka numerów oddziel przecinkiem.${found.why === 'same' ? ` Gdy wszystkie są jej, wpisz w ${at.connector}.${field} zamiast numerów słowo ${ALL_HERS}.` : ''} Stonekeep zapamięta tę odpowiedź.`,
+        `Gdy należy do kogoś innego albo nie wiadomo do kogo: ${at.connector}.${not}=NAZWA_ZMIENNEJ. Kilka numerów oddziel przecinkiem.${found.undecided > 1 && (found.kinds?.fitting ?? 0) > 0 ? ` Gdy wpisy z jej imieniem i nazwiskiem są jej, możesz wpisać w ${at.connector}.${field} zamiast numerów słowo ${ALL_HERS}. Numer innego jej wpisu dopisz po przecinku.` : ''} Stonekeep zapamięta tę odpowiedź.`,
     },
   ];
 }

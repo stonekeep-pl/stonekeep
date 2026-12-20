@@ -236,15 +236,39 @@ describe('more than one record', () => {
   });
   it('one word answers for all of them, when nothing contradicts', () => {
     expect(whose(twins, HER, all)).toMatchObject({ hers: ['a', 'b'], by: 'named' });
-    // Auth0 knows no name at one of two ways to sign in
-    expect(whose([...twins, record('c', null)], HER, all).hers).toEqual(['a', 'b', 'c']);
   });
-  it.each<[string, Candidate]>([
-    ['another name', record('b', 'Henry Liddell')],
-    ['another phone', record('b', 'Alice Liddell', '600100299')],
-  ])('that word is not enough beside %s: the numbers are needed', (_, other) => {
-    const found = whose([record('a', 'Alice Liddell'), other], HER, all);
-    expect(found).toMatchObject({ hers: [], undecided: 2, why: 'several' });
+  it.each<[string, Candidate, object]>([
+    ['another name', record('b', 'Henry Liddell'), { against: 1 }],
+    ['another phone', record('b', 'Alice Liddell', '600100299'), { against: 1 }],
+    ['a first name only', record('b', 'Alice'), { against: 1 }],
+    ['no name', record('b', null), { nameless: 1 }],
+    ['no name, with her phone', record('b', null, '600100200'), { nameless: 1 }],
+    ['the address as the name', record('b', ALICE), { nameless: 1 }],
+  ])('that word never covers %s: only its number settles it', (_, other, kinds) => {
+    const her = { ...HER, email: ALICE };
+    const both = [record('a', 'Alice Liddell'), other];
+    expect(whose(both, her, all)).toMatchObject({
+      ...{ hers: [], undecided: 2, why: 'not_covered' },
+      kinds: { fitting: 1, ...kinds },
+    });
+    expect(whose([other], her, all).hers).toEqual([]);
+    const withNumber = { hers: ['wszystkie', 'b'], others: [] };
+    expect(whose(both, her, withNumber).hers).toEqual(['a', 'b']);
+    // a slip of the pen settles nothing
+    expect(whose(both, her, { hers: ['wszystkie', 'bb'], others: [] }).hers).toEqual([]);
+    expect(whose(both, her, { hers: ['wszystkie'], others: ['b'] })).toMatchObject({
+      ...{ hers: ['a'], decided: 1, undecided: 0 },
+    });
+  });
+  it('the question counts the kinds apart', () => {
+    const found = whose([...twins, record('c', null), record('d', 'Henry Liddell')], HER, nobody);
+    const at = { service: 'S', record: 'wpis', look: 'x', connector: 'mail', field: 'contactIds' };
+    const text = askWhose(found, at)[0]?.messagePl ?? '';
+    expect(text).toContain(
+      '2 wpisy z jej imieniem i nazwiskiem (odpowiedz: wszystkie), 1 wpis bez nazwiska (wskaż go numerem albo odpowiedz, że nie jest jej), 1 wpis z innym',
+    );
+    const nameless = whose([record('c', null), record('e', null)], HER, nobody);
+    expect(askWhose(nameless, at)[0]?.messagePl).not.toContain('wszystkie');
   });
   it('that word never reaches a record about which somebody said "not hers"', () => {
     const h = history([]);
@@ -442,7 +466,7 @@ describe('at the services', () => {
     expect(copy?.records).toEqual([]);
   });
 
-  it('Auth0: two ways to sign in are one question and one answer', async () => {
+  it('Auth0: two ways to sign in are one question; the one without a name needs its number', async () => {
     const auth0 = new FakeAuth0().seed();
     Object.assign(auth0.users.get('google-oauth2|alice-g') ?? {}, { name: 'Alice Liddell' });
     Object.assign(auth0.users.get('auth0|alice0001') ?? {}, { name: ALICE });
@@ -461,6 +485,8 @@ describe('at the services', () => {
     const [block] = (await c.precheck?.(her)) ?? [];
     expect(block?.messagePl).toContain('auth0.otherUserIds zamiast numerów słowo wszystkie');
     await c.erase({ ...her, otherUserIds: 'wszystkie' }, 'delete', apply);
+    expect(auth0.users.size).toBe(3);
+    await c.erase({ ...her, otherUserIds: 'wszystkie,auth0|alice0001' }, 'delete', apply);
     expect([...auth0.users.keys()]).toEqual(['auth0|bob0002']);
   });
 
@@ -492,6 +518,10 @@ describe('at the services', () => {
     ['the address as the name', ALICE],
   ])('%s', (_n, name) => {
     const her = { email: ALICE, name: 'Alice Liddell' };
+    const FIELD: Record<string, string> = {
+      ...{ getresponse: 'contactIds', fakturownia: 'clientIds', mailchimp: 'listIds' },
+      ...{ stripe: 'otherCustomerIds', auth0: 'otherUserIds' },
+    };
     const asked = async (entry: Record<string, unknown>, left: () => unknown): Promise<void> => {
       const c = await connect(entry);
       const before = JSON.stringify(left());
@@ -501,6 +531,11 @@ describe('at the services', () => {
       const out = await c.erase(her, 'delete', apply);
       expect((out.coverage ?? []).map((x) => x.cause)).toContain('owner_not_confirmed');
       expect((out.coverage ?? []).map((x) => x.state)).not.toContain('executed');
+      expect(JSON.stringify(left())).toBe(before);
+      // the word answers for records with her full name, and this is none
+      const field = FIELD[c.type] ?? '';
+      expect(await c.precheck?.({ ...her, [field]: 'wszystkie' })).toHaveLength(1);
+      await c.erase({ ...her, [field]: 'wszystkie' }, 'delete', apply);
       expect(JSON.stringify(left())).toBe(before);
     };
     it('GetResponse asks', async () => {

@@ -116,6 +116,7 @@ interface Found {
   /** Customers with the e-mail that may be somebody else's. Then `targets` is empty. */
   undecided: number;
   why?: Whose['why'];
+  kinds?: Whose['kinds'];
 }
 
 /** Nothing is charged any more under these. Every other status, also an unknown one, is active. */
@@ -348,6 +349,7 @@ class StripeConnector implements SaasConnector {
       decided: found.decided,
       undecided: found.undecided,
       why: found.why,
+      kinds: found.kinds,
     };
   }
 

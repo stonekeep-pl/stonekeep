@@ -81,7 +81,7 @@ async function run(argv: string[]): Promise<{ code: number; stdout: string; stde
     cwd: dir,
     env: {
       ...{ STONEKEEP_DATABASE_URL: url, GR_KEY },
-      ...{ HERS: 'cAlice', NOT_HERS: 'cHenry', ALL: 'wszystkie' },
+      ...{ HERS: 'cAlice', NOT_HERS: 'cHenry', ALL: 'wszystkie', NO_NAME: 'cNoName' },
     },
   };
   const code = await main([...argv, '--connector', yamlPath], io);
@@ -173,6 +173,23 @@ it('a namesake in the place of the record that was shown is not deleted with the
   expect(r.stdout).toContain('wpisy tej osoby u dostawcy');
 });
 
+it('the word covers her full name only: a record without a name stays, and so does the question', async () => {
+  gr.contacts = [
+    ...[contact('cAlice'), contact('cMum', ALICE, 'PROMO', 'Alice Liddell')],
+    contact('cNoName', ALICE, 'NEWS', null),
+  ];
+  const r = await run([...DELETE, ...PICK_ALL]);
+  expect([r.code, ids().length]).toEqual([5, 3]);
+  expect(r.stdout).toContain(
+    '2 wpisy z jej imieniem i nazwiskiem (odpowiedz: wszystkie), 1 wpis bez nazwiska (wskaż go numerem',
+  );
+  const rest = ['--saas-identity-env', 'getresponse.notContactIds=NO_NAME'];
+  const done = await run([...DELETE, ...PICK_ALL, ...rest]);
+  expect([done.code, ids()]).toEqual([0, ['cNoName']]);
+  // the word is an answer and no number to compare
+  expect(done.stdout).not.toContain('Podanego identyfikatora getresponse.contactIds nie dało się');
+});
+
 it('a wrong "not hers" is taken back with the number of the record', async () => {
   gr.contacts = [contact('cAlice')];
   const wrong = await run([...DELETE, '--saas-identity-env', 'getresponse.notContactIds=HERS']);
@@ -206,7 +223,13 @@ it('the committed list is slow to guess a password against, and nobody makes it 
   await run([...DELETE, '--saas-identity-env', 'getresponse.contactIds=HERS']);
   expect((JSON.parse(readFileSync(list, 'utf8')) as typeof file).kdf.salt).not.toBe(file.kdf.salt);
   writeFileSync(list, text.replace('131072', '1024'));
-  expect((await run(['delete', '--subject', '1'])).stderr).toContain('jest uszkodzony');
+  const look = async (): Promise<string> => (await run(['delete', '--subject', '1'])).stderr;
+  expect(await look()).toContain('zapisała inna wersja Stonekeep');
+  // a newer format is not a damage: Git would bring back the same file
+  const newer = text.replace('"version": 2', '"version": 3');
+  writeFileSync(list, newer.replace(/"madeBy": "[^"]+"/, '"madeBy": "0.12.1"'));
+  expect(await look()).toContain('Użyj wersji 0.12.1 albo nowszej');
+  expect(await look()).not.toContain('uszkodzony');
 });
 
 it('a damaged list stops everything before it starts', async () => {
@@ -214,6 +237,21 @@ it('a damaged list stops everything before it starts', async () => {
   const r = await run(['delete', '--subject', '1']);
   expect([r.code, r.stderr.includes('jest uszkodzony')]).toEqual([2, true]);
   expect(ids()).toHaveLength(2);
+});
+
+it('a name that stands twice and differs: the one column counts, and the plan says so', async () => {
+  const before = readFileSync(yamlPath, 'utf8');
+  gr.contacts = [contact('cAlice')];
+  try {
+    const one = 'name: { column: full_name }';
+    const two = 'firstName: { column: email }, lastName: { column: phone }';
+    writeFileSync(yamlPath, before.replace(one, `${one}, ${two}`));
+    const look = await run(['delete', '--subject', '1']);
+    expect(look.stdout).toContain('Liczy się tylko identity.name');
+  } finally {
+    writeFileSync(yamlPath, before);
+  }
+  expect((await run(['delete', '--subject', '1'])).stdout).not.toContain('Liczy się tylko');
 });
 
 it('a config that knows only the address: the dry run proposes the two lines, with the reason', async () => {

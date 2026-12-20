@@ -161,10 +161,12 @@ class GetresponseConnector implements SaasConnector {
       known,
     );
     // An id that is not found changes nobody, and what was found instead stays open.
-    const byNumber = named.length > 0 && !named.includes(ALL_HERS);
+    const onlyNumbers = named.length > 0 && !named.includes(ALL_HERS);
     const targets = found.hers.filter(
       (id) =>
-        byNumber || this.config.campaignIds.includes(contacts.get(id)?.campaign?.campaignId ?? ''),
+        onlyNumbers ||
+        named.includes(id) ||
+        this.config.campaignIds.includes(contacts.get(id)?.campaign?.campaignId ?? ''),
     );
     for (const id of targets) known?.picks(id, found.by ?? 'named', 'delete');
     return { ...found, targets, others: found.others + found.hers.length - targets.length };

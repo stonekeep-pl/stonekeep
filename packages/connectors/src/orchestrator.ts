@@ -23,7 +23,7 @@ import {
 import { HttpError, type WriteOutcome } from './http.js';
 import type { PostErasureStep } from './ledger-step.js';
 import { asAgreed, comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
-import { EndlessListError } from './plugins/shared.js';
+import { ALL_HERS, EndlessListError, namesDisagree } from './plugins/shared.js';
 import { historyOf, type KnownRecord, type PickedRecords, type RecordAnswer } from './records.js';
 import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from './types.js';
 
@@ -821,8 +821,10 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
     for (const [field, typed] of Object.entries(options.identityOverrides?.[c.name] ?? {})) {
       const known = identity[field];
       if (typed === undefined || typed === '') continue;
-      if (known === undefined) notCompared.push(`${c.name}.${field}`);
-      else if (!sameIdentity(field, known, typed)) differing.push(`${c.name}.${field}`);
+      // "All of them" is an answer and no number.
+      if (known === undefined) {
+        if (typed.trim() !== ALL_HERS) notCompared.push(`${c.name}.${field}`);
+      } else if (!sameIdentity(field, known, typed)) differing.push(`${c.name}.${field}`);
       identity[field] = typed;
     }
     return identity;
@@ -1276,6 +1278,11 @@ export async function runDeletion(given: DeletionOptions): Promise<DeletionRepor
         );
     }
   }
+  const twoNames = options.saas.filter((_, i) => namesDisagree(identities[i] ?? {}));
+  if (twoNames.length > 0)
+    hints.push(
+      `Kolumna identity.name mówi przy tej osobie co innego niż identity.firstName i identity.lastName (${twoNames.map((c) => c.name).join(', ')}). Liczy się tylko identity.name. Sprawdź, która nazwa jest prawdziwa, i zostaw w konfiguracji jedną.`,
+    );
   if (notCompared.length > 0)
     hints.push(
       `Podanego identyfikatora ${notCompared.join(', ')} nie dało się porównać z bazą: nie ma go przy tej osobie. Upewnij się, czyj jest.`,

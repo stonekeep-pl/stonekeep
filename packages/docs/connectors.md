@@ -196,15 +196,21 @@ identity:
   phone: { column: phone }
 ```
 
-With two columns write `firstName: { column: first_name }` and `lastName: { column: last_name }` instead of `name`.
+With two columns write `firstName: { column: first_name }` and `lastName: { column: last_name }` instead of `name`. When both are
+set and say different things, `name` counts, and the dry run says so.
+
+How often it asks: in a made-up shop, 9 of 20 deletions asked with `name` or both its parts, and all 20 without. The mix
+of records was invented, so your shop will differ.
 
 Otherwise the run stops before any change. Look the record up and answer with its number:
 `--saas-identity-env getresponse.contactIds=VAR` for hers, `getresponse.notContactIds=VAR` for somebody else's, also
 when you do not know. The fields for the other services: `clientIds` / `notClientIds` (Fakturownia),
 `otherCustomerIds` / `notCustomerIds` (Stripe), `otherUserIds` / `notUserIds` (Auth0), `listIds` / `notListIds`
 (Mailchimp, the ids of the audiences). When all records that were found are hers, write the word `wszystkie` instead of
-the numbers, e.g. for two ways to sign in at Auth0. It does not count when another name or phone contradicts, and it
-never reaches a record that somebody called not hers.
+the numbers. It covers exactly the records with her full name and nothing against it, and it never reaches a record that
+somebody called not hers. A record without a name, with the address as its name, with another or an incomplete name
+stays a question: give its number, also beside the word (`wszystkie,12345`), or say that it is not hers. Two ways to
+sign in at Auth0 often are of both kinds.
 
 The dry run says for each record why it is taken for hers: the number is in your database, a person named it in this
 case, or only the address and the full name fit. In the last case it may be somebody of the same name: look before you
@@ -224,6 +230,9 @@ the database comes back from a backup.
 - **After a change of the database password** nobody can read the old answers, and Stonekeep asks about every record
   found by the address. Give the number of her record; that always works, and "not hers" for another one is not enough.
   To start over, delete the file in a commit of its own. Then only the rule above and the plan protect other people.
+- **The limit without this file:** when her own record is gone and the only one left belongs to somebody of the same
+  name, nothing but this file knows that. Without it that record is taken for hers. The dry run says then that only the
+  address and the name fit. That is why the file must not be deleted without a reason.
 - **Another account at the service:** earlier answers do not count there. Stonekeep says so and asks again.
 
 ### The four phases

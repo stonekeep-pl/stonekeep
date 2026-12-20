@@ -262,7 +262,7 @@ class FakturowniaConnector implements SaasConnector {
       return addresses.length === 0 || email === '' || addresses.join() === email;
     };
     if (!identity.externalId) {
-      const said = { hers: everyCard ? [ALL_HERS] : [], others: notHers };
+      const said = { hers: named, others: notHers };
       const found = whose(candidates(all), identity, said, known);
       // A card that also has the address of somebody else is a card of two people.
       const mixed = [...all.values()].some((c) => !onlyHers(c));

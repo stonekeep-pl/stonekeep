@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, scryptSync } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { StonekeepError, dateInZone, writeFileAtomic } from '@stonekeep/core';
+import { StonekeepError, VERSION, dateInZone, writeFileAtomic } from '@stonekeep/core';
 import type { KnownRecord, RecordAnswer, withAnswers } from '@stonekeep/connectors';
 
 export const RECORDS_FILENAME = 'stonekeep.contacts.json';
@@ -10,6 +10,7 @@ const NOTE =
 
 type Entry = KnownRecord & { on: string };
 const MARK = /^[0-9a-f]{32}$/;
+const FORMAT = 2;
 
 /** How the key of the marks is made from the password. Kept in the file: without it nobody can repeat it. */
 interface Kdf {
@@ -40,13 +41,29 @@ const isKdf = (v: unknown): v is Kdf => {
 function readFile(dir: string): { kdf: Kdf; records: Entry[] } | undefined {
   const file = join(dir, RECORDS_FILENAME);
   if (!existsSync(file)) return undefined;
-  let json = null as { version?: unknown; kdf?: unknown; records?: unknown } | null;
+  let json = null as {
+    version?: unknown;
+    madeBy?: unknown;
+    kdf?: unknown;
+    records?: unknown;
+  } | null;
   try {
     json = JSON.parse(readFileSync(file, 'utf8')) as typeof json;
   } catch {
     // said below
   }
-  const list = json?.version === 2 ? json.records : undefined;
+  const kdf = json?.kdf;
+  if (Array.isArray(json?.records) && typeof json.version === 'number')
+    // Without any cost it is damaged; with another cost it was made by another version, or changed.
+    if (json.version !== FORMAT || (kdf !== undefined && !isKdf(kdf))) {
+      const by = json.madeBy;
+      const known = typeof by === 'string' && /^\d[\w.+-]{0,40}$/.test(by);
+      throw new StonekeepError(
+        'CONFIG',
+        `Plik ${RECORDS_FILENAME} zapisała inna wersja Stonekeep i ta (${VERSION}) go nie odczyta, więc nie wiadomo, które wpisy u dostawców należą do innych osób. Niczego nie zmieniono. ${known ? `Użyj wersji ${by} albo nowszej` : 'Użyj nowszej wersji'}. Nie usuwaj tego pliku`,
+      );
+    }
+  const list = json?.records;
   const isMark = (v: unknown): boolean => v === null || (typeof v === 'string' && MARK.test(v));
   const good =
     Array.isArray(list) &&
@@ -60,7 +77,6 @@ function readFile(dir: string): { kdf: Kdf; records: Entry[] } | undefined {
         typeof e.on === 'string'
       );
     });
-  const kdf = json?.kdf;
   if (!good || !isKdf(kdf))
     throw new StonekeepError(
       'CONFIG',
@@ -122,7 +138,7 @@ export function openRecords(dir: string, password: string | undefined): RecordBo
       if (JSON.stringify(records) !== JSON.stringify(old))
         writeFileAtomic(
           join(dir, RECORDS_FILENAME),
-          `${JSON.stringify({ $comment: NOTE, version: 2, kdf, records }, null, 2)}\n`,
+          `${JSON.stringify({ $comment: NOTE, version: FORMAT, madeBy: VERSION, kdf, records }, null, 2)}\n`,
         );
       return Math.max(0, others(records) - others(old));
     },
