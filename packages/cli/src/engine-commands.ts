@@ -53,7 +53,7 @@ import {
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
-import { explainLeftRun, leftRuns, startJournal } from './run-journal.js';
+import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
 import type { Io } from './index.js';
 
 /** Some connectors failed while others succeeded (see the report). */
@@ -977,8 +977,12 @@ async function runDelete(
   const database = engine.createPostgresConnector(ctx, io.env);
   // A database that does not answer is reported by the run itself.
   const subject = await database.canonicalKey(typed).catch(() => typed);
-  const person = database.finishCode(subject, 'run-note');
-  for (const left of leftRuns(dir)) io.stderr(explainLeftRun(left, person));
+  await database.identify();
+  const marks: NoteMarks = {
+    person: database.finishCode(subject, 'run-note'),
+    key: database.finishCode('', 'run-note key'),
+  };
+  for (const left of leftRuns(dir)) io.stderr(explainLeftRun(left, marks));
 
   let shown: ShownAccount[] = [];
   const once = async (
@@ -1086,7 +1090,9 @@ async function runDelete(
 
   const file =
     flags.out !== undefined ? reserveRunReport(resolve(io.cwd, flags.out), io) : undefined;
-  const journal = flags.apply ? startJournal(dir, { mode, person, report: flags.out }) : undefined;
+  const journal = flags.apply
+    ? startJournal(dir, { mode, ...marks, report: flags.out })
+    : undefined;
   let report: DeletionReport;
   try {
     report = await once(!flags.apply, {
@@ -1123,9 +1129,10 @@ async function runDelete(
     );
   }
   // A finished run settles what an interrupted one about the same person left open.
-  if (flags.apply && !report.stopped && report.status === 'completed' && person !== undefined)
+  if (flags.apply && !report.stopped && report.status === 'completed' && marks.person !== undefined)
     for (const left of leftRuns(dir))
-      if (left.alive === false && left.note.person === person) rmSync(left.file, { force: true });
+      if (left.alive === false && left.note.person === marks.person)
+        rmSync(left.file, { force: true });
   show(report);
   return exitCode(report);
 }

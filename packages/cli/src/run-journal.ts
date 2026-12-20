@@ -25,11 +25,19 @@ export interface RunNote {
   phase: (typeof PHASES)[number];
   /** Keyed mark, comparable only with the password of the same database. */
   person?: string;
+  /** The same for nobody: where it differs, the key was another one and `person` says nothing. */
+  key?: string;
   finishCode?: string;
   /** Name of the report file that was asked for. */
   report?: string;
   /** Systems whose call began, and whether it came to an end. */
   providers: Record<string, 'started' | 'finished'>;
+}
+
+/** Both are missing without a password of the database. */
+export interface NoteMarks {
+  person: string | undefined;
+  key: string | undefined;
 }
 
 /** The file could be anything; nothing in it may reach the terminal unchecked. */
@@ -43,7 +51,7 @@ function isRunNote(value: unknown): value is RunNote {
     n.kind === 'stonekeep-run' &&
     n.version === 1 &&
     [n.id, n.startedAt, n.host, n.mode].every(plain) &&
-    [n.person, n.finishCode].every(optional) &&
+    [n.person, n.key, n.finishCode].every(optional) &&
     (n.report === undefined || typeof n.report === 'string') &&
     Number.isInteger(n.pid) &&
     PHASES.some((p) => p === n.phase) &&
@@ -64,7 +72,7 @@ const here = (): string => createHash('sha256').update(hostname()).digest('hex')
 
 export function startJournal(
   dir: string,
-  run: Pick<RunNote, 'mode'> & { person: string | undefined; report: string | undefined },
+  run: Pick<RunNote, 'mode'> & NoteMarks & { report: string | undefined },
 ): RunJournal {
   const id = randomBytes(4).toString('hex');
   const file = join(dir, `.stonekeep-run-${id}.json`);
@@ -78,6 +86,7 @@ export function startJournal(
     mode: run.mode,
     phase: 'started',
     ...(run.person !== undefined ? { person: run.person } : {}),
+    ...(run.key !== undefined ? { key: run.key } : {}),
     ...(run.report !== undefined ? { report: basename(run.report) } : {}),
     providers: {},
   };
@@ -160,13 +169,15 @@ export function leftRuns(dir: string): LeftRun[] {
 }
 
 /** What happened to a killed run and what to do now, in Polish. */
-export function explainLeftRun({ file, note, alive }: LeftRun, person: string | undefined): string {
+export function explainLeftRun({ file, note, alive }: LeftRun, now: NoteMarks): string {
   const who =
-    note.person === undefined || person === undefined
+    note.person === undefined || now.person === undefined
       ? 'nie wiadomo, czy dotyczyło tej samej osoby'
-      : note.person === person
-        ? 'dotyczyło TEJ SAMEJ osoby'
-        : 'dotyczyło innej osoby';
+      : note.key !== now.key
+        ? 'nie da się porównać, czy dotyczyło tej samej osoby: notatka jest ze starszej wersji programu albo baza ma od tego czasu inne hasło lub adres'
+        : note.person === now.person
+          ? 'dotyczyło TEJ SAMEJ osoby'
+          : 'dotyczyło innej osoby';
   const head = `${note.startedAt}, ${who}`;
   if (alive === true) return `Inne usuwanie nadal trwa (${head}). Poczekaj, aż się skończy.\n`;
   const open = Object.entries(note.providers)
