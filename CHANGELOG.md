@@ -209,7 +209,8 @@
   `unread-file` and `unknown-recipient` decide what follows. A changed TypeScript file that was meant to be
   read and was not (time, size, syntax, nesting, a link out of the project) makes the result incomplete:
   exit code 1, unless an exception of the client names the file. So does code that the change itself puts out of the
-  check: a new `@generated`, a NUL byte, a new name or place. Files that git ignores are no part of a change.
+  check: a NUL byte, a new name or an excluded place. A changed file that git keeps is read in every folder, with
+  `@generated` too, and a `.d.ts` that holds code is read as code. Files that git ignores are no part of a change.
 - **`stonekeep wydanie`** (alias `release`) writes a short Polish report of a release for the client, without
   paths or technical names, and a separate folder for the engineers. `--previous` says what was settled.
 - `stonekeep.policy.yaml` takes `retention` and `noticeReview`, and "nie ustalono" as an answer that keeps
