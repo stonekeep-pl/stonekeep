@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { request } from 'node:https';
 import { type AddressInfo } from 'node:net';
@@ -16,6 +17,18 @@ it('a forgotten interceptor cannot let a test reach a real service', async () =>
   expect(error.message).toContain('no connection to acme.fakturownia.pl');
   // remembered, so that the test itself would fail; taken back here, because it was the point
   expect(blocked.splice(0)).toEqual(['api.getresponse.com', 'acme.fakturownia.pl']);
+});
+
+it('a process that a test starts stays here too, and no proxy carries a request out', () => {
+  const child = spawnSync(process.execPath, [
+    '-e',
+    "require('node:net').connect(9, '192.0.2.1').on('error', () => {})",
+  ]);
+  expect(child.stderr.toString()).toContain('tried to reach another computer: 192.0.2.1');
+  expect(child.status).toBe(1);
+  expect(
+    Object.keys(process.env).filter((k) => /_proxy$/i.test(k) && !/^no_proxy$/i.test(k)),
+  ).toEqual([]);
 });
 
 it('reserved names fail without blame, and this computer stays reachable', async () => {

@@ -1,10 +1,14 @@
 /**
- * No test talks to another computer. Loaded before every test file (vitest.config.ts, `pnpm test:tools`).
+ * No test talks to another computer. Loaded before every test file (vitest.config.ts, `pnpm test:tools`)
+ * and, through NODE_OPTIONS, in every Node process that a test starts.
  *
  * The connectors are tested with invented answers, and an interceptor that another suite switched off once
  * let two runs reach real services. This stops the connection itself, whatever the test forgot: a socket to
  * a host that is not this computer fails before its name is looked up, and the host is remembered, so that
  * the test fails too. Names that can never exist (RFC 2606) fail quietly: tests use them on purpose.
+ *
+ * It is made against forgetting, not against a test that wants out: UDP, a DNS query by itself, a worker
+ * thread, a `lookup` of one's own for `localhost` and programs other than Node are not watched.
  */
 import net from 'node:net';
 
@@ -19,7 +23,7 @@ const NEVER_EXISTS = /(?:^|\.)(?:test|invalid|example|localhost|example\.(?:com|
 export function hostOf(args) {
   const first = Array.isArray(args[0]) ? args[0][0] : args[0];
   if (first !== null && typeof first === 'object') return first.path ? undefined : first.host;
-  return typeof args[1] === 'string' && /^\d+$/.test(String(first)) ? args[1] : undefined;
+  return typeof args[1] === 'string' ? args[1] : undefined;
 }
 
 const connect = net.Socket.prototype.connect;
@@ -40,4 +44,20 @@ if (connect[KEY] === undefined) {
   };
   guarded[KEY] = true;
   net.Socket.prototype.connect = guarded;
+
+  // a proxy on this computer would carry the request out
+  for (const name of Object.keys(process.env))
+    if (/^(?:https?|all)_proxy$/i.test(name) || name === 'NODE_USE_ENV_PROXY')
+      delete process.env[name];
+  const options = process.env.NODE_OPTIONS ?? '';
+  if (!options.includes(import.meta.url))
+    process.env.NODE_OPTIONS = `${options} --import ${import.meta.url}`.trim();
+  // where no hook looks after each test (a process that a test started, `node --test`)
+  process.on('exit', () => {
+    if (blocked.length === 0) return;
+    process.stderr.write(
+      `A test tried to reach another computer: ${[...new Set(blocked)].join(', ')}\n`,
+    );
+    process.exitCode ||= 1;
+  });
 }
