@@ -94,6 +94,8 @@ export interface EngineOptions {
    * project that would be a question at every second log.
    */
   askIn?: ReadonlySet<string> | undefined;
+  /** Remember whose values end at a gap. Only for `pr`: it has to open each value there. */
+  wantsLost?: boolean | undefined;
   /** Called often; throws when the time is up. */
   tick(): void;
 }
@@ -237,6 +239,8 @@ export class Engine {
   private readonly tests = new Map<string, Escape>();
   /** The last arguments of each call of a function of the project. */
   private readonly callers = new Map<string, Map<string, CallSite>>();
+  /** Fields whose way ends at a gap. */
+  private readonly lost = new Map<string, Escape>();
   /** Not reported: a fix must not change what goes there. */
   private readonly escapes = new Map<string, Escape>();
   /** Module variables and exports as the top level of their file leaves them. */
@@ -298,6 +302,7 @@ export class Engine {
     gaps: { code: string; pos: Pos }[];
     escapes: Escape[];
     tests: Escape[];
+    lost: Escape[];
     tooDeep: string[];
   } {
     const deferred = [...this.deferred.values()].map(({ raw, handle }): RawFinding => {
@@ -327,6 +332,7 @@ export class Engine {
       gaps: [...this.gaps.values()],
       escapes: [...this.escapes.values()].filter(isReal),
       tests: [...this.tests.values()].filter(isReal),
+      lost: [...this.lost.values()].filter(isReal),
       tooDeep: [...this.tooDeep],
     };
   }
@@ -414,8 +420,13 @@ export class Engine {
     this.bump(`h ${name}`);
   }
 
-  gap(code: string, pos: Pos): void {
+  /** `values`: what would have gone on from here. */
+  gap(code: string, pos: Pos, values: readonly Val[] = []): void {
     this.gaps.set(`${code}|${pos.file}|${pos.start}`, { code, pos });
+    if (this.options.wantsLost !== true) return;
+    for (const v of values)
+      for (const taint of this.scalar(v, pos).t ?? [])
+        this.lost.set(`${pos.file}|${pos.start}|${fieldKey(taint)}`, { taint, pos });
   }
 
   /**
@@ -1058,7 +1069,7 @@ export class Engine {
       // it less sure that the value that comes out is the one that went in
       // (what lies in a container that is put back was counted when it came in)
       const kept = withoutFar(isBack ? v : keptInObject(v), MAX_OBJECTS);
-      if (kept.isCut) this.gap('many_objects', target.pos);
+      if (kept.isCut) this.gap('many_objects', target.pos, [v]);
       const value = withStep(kept.v, step('field', target.pos, frame, key));
       for (const c of holder.inst ?? []) {
         const setter = this.accessor(c, 'setters', key);
@@ -1511,7 +1522,7 @@ export class Engine {
   /** An object deep inside another one was not opened. What it holds is not followed, so it is named. */
   private closed(cls: string, pos: Pos): void {
     if (this.gaps.has(`many_objects|${pos.file}|${pos.start}`)) return;
-    if (this.holdsData({ inst: [cls] })) this.gap('many_objects', pos);
+    if (this.holdsData({ inst: [cls] })) this.gap('many_objects', pos, [{ inst: [cls] }]);
   }
 
   /** The value as one text: everything it holds, records with all their personal fields. */
@@ -1705,7 +1716,7 @@ export class Engine {
       );
     }
     if (!fn.lib?.length && (hasData(fn) || callee.k !== 'var') && frame.fn.lang === 'php') {
-      if (args.some((a) => hasData(a))) this.gap('dynamic_call', e.pos);
+      if (args.some((a) => hasData(a))) this.gap('dynamic_call', e.pos, args);
       return EMPTY;
     }
     return this.mixed(callGlobal(this, fn, e, args, frame), inputs(e.args, args), name ?? '');
@@ -1722,7 +1733,7 @@ export class Engine {
     const args = this.args(e.args, frame);
     const method = callee.name ?? (callee.key ? this.eval(callee.key, frame).str : undefined);
     if (method === undefined) {
-      this.gap('dynamic_call', e.pos);
+      this.gap('dynamic_call', e.pos, args);
       return EMPTY;
     }
     const { loggers, httpClient } = this.options;
@@ -1907,14 +1918,14 @@ export class Engine {
     if (depth > MAX_DEPTH) {
       this.cuts++;
       if (bound.some((b) => hasData(b)) || caught(env) || this.holdsData(me))
-        this.gap('depth_limit', pos);
+        this.gap('depth_limit', pos, bound);
       return EMPTY;
     }
     const contexts = (this.contexts.get(fn.id) ?? 0) + 1;
     this.contexts.set(fn.id, contexts);
     if (contexts > MAX_CONTEXTS) {
       if (bound.some((b) => hasData(b)) || caught(env) || this.holdsData(me))
-        this.gap('depth_limit', pos);
+        this.gap('depth_limit', pos, bound);
       return EMPTY;
     }
     this.active.add(key);

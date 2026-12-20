@@ -1,9 +1,10 @@
 /** A value that nobody can follow, in a file of the change: asked about or named, never passed over. */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import type { ReleaseReport } from '@stonekeep/connectors';
 import type { ChangeReview } from '@stonekeep/core';
 import { main } from '../src/index.js';
 
@@ -85,6 +86,8 @@ async function pr(
   const review = JSON.parse(r.out) as ChangeReview;
   const found = review.items.filter((i) => i.origin === 'code' && i.sink !== undefined);
   return {
+    run,
+    read: (file: string) => readFileSync(join(dir, file), 'utf8'),
     code: r.code,
     review,
     found,
@@ -257,6 +260,79 @@ describe('a value without a type whose name is a field of the map', () => {
     expect([r.code, r.ways]).toEqual([1, ['block users.telefon external zakazany']]);
     expect(r.review.gaps).toEqual([]);
   });
+});
+
+describe('the report for the client', () => {
+  const report = async (r: Awaited<ReturnType<typeof pr>>) => {
+    await r.run('wydanie', '--base', 'main', '--client', 'Sklep', '-o', 'raport');
+    const html = r.read('raport/raport-wydania.html');
+    return { html, json: JSON.parse(r.read('raport/raport-wydania.json')) as ReleaseReport };
+  };
+
+  it('says that a doubtful way may break a ban, and says nothing of a ban where there is none', async () => {
+    const forbidden = await report(
+      await pr({
+        'src/a.ts':
+          'export const a = (user: any) => `<img src="https://licznik.example.net/p?e=${user.email}">`;\n',
+      }),
+    );
+    expect(forbidden.json.entries.map((e) => e.question)).toEqual([
+      'To może łamać zakaz klienta. Czy ta firma ma dostawać te dane i na jakiej umowie?',
+    ]);
+    expect(forbidden.html).toContain('To może łamać zakaz klienta.');
+    const free = await report(
+      await pr({ 'web/a.js': 'fetch(process.env.SMS_URL, { body: user.telefon });\n' }),
+    );
+    expect(free.json.entries.map((e) => e.question)).toEqual([
+      'Czy ta firma ma dostawać te dane i na jakiej umowie?',
+    ]);
+  });
+
+  it('counts the places where nobody knows what goes out, without a file', async () => {
+    const r = await pr({ 'web/a.js': 'console.log(cos);\nconsole.log(innego);\n' });
+    const { json, html } = await report(r);
+    const sentence =
+      'Miejsca, w których program coś wysyła albo zapisuje, a nie ustalono, czy są to dane osobowe: 2.';
+    expect(json.notChecked.sentences).toContain(sentence);
+    expect(html).toContain(sentence);
+    expect(html).not.toContain('a.js');
+    // and the people who can look have the place
+    const text = (await r.run('pr', '--base', 'main')).out;
+    expect(text).toMatch(/Nie ustalono, co trafia do dziennika albo odbiorcy\. Wiersze: 1, 2/);
+    expect(text).toContain('web/a.js');
+  });
+});
+
+describe('a way that ends where nobody can follow it', () => {
+  const ends = `import type { User } from './user';
+import { narzedzia } from 'nieznany-pakiet';
+export const a = (u: User, jak: string) => narzedzia[jak](u.telefon);
+`;
+  it('is a question with its place when the field is under a ban', async () => {
+    const r = await pr({ 'src/a.ts': ends });
+    expect(r.ways).toEqual(['review users.telefon unknown']);
+    expect(r.found[0]).toMatchObject({
+      because: 'bez-licznika',
+      location: { file: 'src/a.ts', line: 3 },
+    });
+  });
+
+  it('is none without a ban, and none when it was there before', async () => {
+    const other = RULES().replace('categories: [contact]', 'categories: [government_id]');
+    expect((await pr({ 'src/a.ts': ends }, other)).ways).toEqual([]);
+    const known = await pr({ 'src/a.ts': `${ends}export const b = 1;\n` }, RULES(), {
+      'src/a.ts': ends,
+    });
+    expect(known.ways).toEqual([]);
+  });
+});
+
+it('a call that is named with its field is not asked about a second time', async () => {
+  const r = await pr({
+    'src/a.ts':
+      "import type { User } from './user';\nexport const a = (u: User) => fetch(process.env.PARTNER_URL!, { method: 'POST', body: u.telefon });\n",
+  });
+  expect(r.review.items.filter((i) => i.location?.file === 'src/a.ts')).toHaveLength(1);
 });
 
 describe('the kind says what it is', () => {

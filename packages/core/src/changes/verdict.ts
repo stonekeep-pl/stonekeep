@@ -144,7 +144,8 @@ export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: s
       a.decision === b.decision
         ? // a ban says more than the general question about the same change
           a.unsettled === undefined &&
-          (b.unsettled !== undefined || (a.exception === undefined && b.exception !== undefined))
+          (b.unsettled !== undefined ||
+            (a.exception === undefined && (b.exception !== undefined || a.because === kind)))
           ? b
           : a
         : stricter(a.decision, b.decision) === a.decision

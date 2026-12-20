@@ -223,6 +223,8 @@ export interface ChangeItem {
 
 /** Something this comparison says nothing about. */
 export interface Unchecked {
+  /** How many places this one line stands for, when there are more. */
+  count?: number | undefined;
   kind: 'file' | 'field' | 'table' | 'code';
   text: string;
   file?: string | undefined;

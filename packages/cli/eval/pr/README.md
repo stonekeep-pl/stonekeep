@@ -75,7 +75,8 @@ the code (`efff590`) and ran once after it (`a10669e`, 2026-12-19). Both new rul
 ## With the analysis between functions
 
 `pr` uses the analysis of `stonekeep flows` version 2 since `35ade00`: between functions and files, in TypeScript,
-JavaScript and PHP. Measured on 2026-12-20, with the numbers of before beside it:
+JavaScript and PHP. "Now" was measured on 2026-12-20 on `a934890`, both parts in one run. "Before" is the first
+measurement of each part, from the sections above:
 
 |                             | Cases | Before | Now |
 | --------------------------- | ----- | ------ | --- |

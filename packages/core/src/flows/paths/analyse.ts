@@ -89,6 +89,8 @@ export interface AnalysePathsOptions {
   always?: readonly string[] | undefined;
   /** Files of a change. A value that nobody knows is asked about there, when it goes somewhere. */
   askIn?: readonly string[] | undefined;
+  /** Called with each field whose way ends at a place that cannot be followed. */
+  onLost?: ((lost: LostField) => void) | undefined;
   /** Called with each file whose text was read: what is not named was not seen at all. */
   onRead?: ((file: string) => void) | undefined;
   /** Read and followed before the others: if the time is short, it goes to these files. */
@@ -101,6 +103,15 @@ export interface AnalysePathsOptions {
   overlay?: ReadonlyMap<string, string> | undefined;
   /** Use this scope instead of the one of the project: a base version is compared as the same project. */
   scope?: PathReport['scope'] | undefined;
+}
+
+/** Nobody can tell where the value goes from here. */
+export interface LostField {
+  source: Pick<
+    PathFinding['source'],
+    'entity' | 'model' | 'field' | 'fieldIds' | 'severalTables' | 'category'
+  >;
+  location: PathLocation;
 }
 
 /** What the fix needs and the report does not say: offsets of the piece of code to change. */
@@ -218,6 +229,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       ]),
       tick: stage(1).tick,
       reuse: options.reuse,
+      wantsLost: options.onLost !== undefined,
       askIn: options.askIn && new Set(options.askIn),
     });
     raws = engine.run().findings;
@@ -247,6 +259,21 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
 
   const scope = options.scope ?? projectScope(root, config);
   const escapes = engine?.result().escapes ?? [];
+  for (const { taint, pos } of engine?.result().lost ?? []) {
+    const { entity, model, field, category } = taint.field;
+    const { ids, tables } = entities.meanings(taint.field);
+    options.onLost?.({
+      source: {
+        entity,
+        ...(model !== undefined && { model }),
+        field,
+        fieldIds: ids,
+        ...(tables > 1 && { severalTables: true as const }),
+        category,
+      },
+      location: place(pos),
+    });
+  }
   const rules = new EditRules({
     program,
     texts: project.texts,

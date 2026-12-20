@@ -678,7 +678,7 @@ function jsGlobal(
       return cryptoCall(eng, { ...l, path: path.slice(1) }, last, EMPTY, e, args);
     case 'eval':
     case 'Function':
-      eng.gap('eval', e.pos);
+      eng.gap('eval', e.pos, args);
       return EMPTY;
     case 'Reflect':
       eng.gap('reflection', e.pos);
@@ -1162,11 +1162,11 @@ export function callPhp(
     const fn = phpCallback(eng, first);
     const given = name === 'call_user_func' ? args.slice(1) : [...(second.props?.values() ?? [])];
     if (fn.fns) return eng.callback(fn, given, pos, frame);
-    eng.gap('dynamic_call', pos);
+    eng.gap('dynamic_call', pos, given);
     return EMPTY;
   }
   if (name === 'eval' || name === 'create_function') {
-    eng.gap('eval', pos);
+    eng.gap('eval', pos, args);
     return EMPTY;
   }
   if (name === 'extract') {

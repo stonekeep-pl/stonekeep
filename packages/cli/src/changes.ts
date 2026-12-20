@@ -62,6 +62,7 @@ import {
   reviewRevisions,
   skippedKind,
   someFiles,
+  transfersFromLost,
   transfersFromPaths,
   transfersFromSchema,
   unmergeTransfers,
@@ -76,6 +77,7 @@ import {
   type LoadedChangePolicy,
   type NetworkCall,
   type Location,
+  type LostField,
   type ResolvedConfig,
   type RetentionState,
   type Scope,
@@ -379,6 +381,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       transfers: mergeTransfers(
         unmergeTransfers([...transfersFromSchema(base, scope), ...code.before]),
       ),
+      lost: code.lost.before,
       retention: before,
     },
     head: {
@@ -386,6 +389,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       transfers: mergeTransfers(
         unmergeTransfers([...transfersFromSchema(head, scope), ...code.now]),
       ),
+      lost: code.lost.now,
       retention: now,
     },
     findings: review.result,
@@ -519,6 +523,8 @@ interface CodeSettings {
 interface CodeResult {
   before: Transfer[];
   now: Transfer[];
+  /** Ways in files of the change that end where nobody can follow them. */
+  lost: { before: Transfer[]; now: Transfer[] };
   gaps: string[];
   unchecked: Unchecked[];
   network: NetworkCall[];
@@ -546,6 +552,7 @@ async function codeTransfers(
   const none: CodeResult = {
     before: [],
     now: [],
+    lost: { before: [], now: [] },
     gaps: [],
     unchecked: [],
     network: [],
@@ -615,6 +622,7 @@ async function codeTransfers(
     const late = { before: new Set<string>(), now: new Set<string>() };
     const broken = new Set<string>();
     const seen = { before: new Set<string>(), now: new Set<string>() };
+    const lostWays = { before: [] as LostField[], now: [] as LostField[] };
     const unknownValues = { before: [] as Location[], now: [] as Location[] };
     const unsettled = new Set<string>();
     const touches = (f: ChangedFile): boolean =>
@@ -649,6 +657,7 @@ async function codeTransfers(
           always: first[side],
           askIn: first[side],
           onRead: (f) => seen[side].add(f),
+          onLost: (x) => lostWays[side].push(x),
           scope: inReport,
         });
         found[side] = findings;
@@ -747,6 +756,10 @@ async function codeTransfers(
     return {
       ...none,
       ...out,
+      lost: {
+        before: lostIn(lostWays.before, new Set(first.before), nameNow, scope, map),
+        now: lostIn(lostWays.now, new Set(first.now), new Map(), scope, map),
+      },
       gaps,
       network: network.calls,
       settings: different,
@@ -819,6 +832,25 @@ function compareLists(
   };
 }
 
+/** Under the name that the file has now, so that the two versions can be compared. */
+const lostIn = (
+  lost: readonly LostField[],
+  changed: ReadonlySet<string>,
+  names: ReadonlyMap<string, string>,
+  scope: Scope,
+  map: DataMap,
+): Transfer[] =>
+  transfersFromLost(
+    lost
+      .filter((x) => changed.has(x.location.file))
+      .map((x) => ({
+        ...x,
+        location: { ...x.location, file: names.get(x.location.file) ?? x.location.file },
+      })),
+    scope,
+    map,
+  );
+
 /** Values that go to a log or a recipient and that nobody can follow, in files that have more of them now. */
 function newUnknown(
   found: { before: readonly Location[]; now: readonly Location[] },
@@ -837,6 +869,7 @@ function newUnknown(
         text: `Nie ustalono, co trafia do dziennika albo odbiorcy. Wiersze: ${lines.join(', ')}`,
         file,
         line: lines[0],
+        count: lines.length,
         isNew: true,
       },
     ];

@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
+  CHANGE_KINDS,
   RECORD_COLUMNS,
   StonekeepError,
   UNDETERMINED,
@@ -333,7 +334,8 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     } else if (way) {
       // The person who answers for the field has named this recipient: that is the answer. Only this
       // one: another recipient, a log or an AI service that the rules forbid stays a question.
-      const named = i.decision !== 'block' && declares(i.fieldId, i.recipient);
+      const mayBreak = i.decision === 'review' && isBan(i.because);
+      const named = i.decision !== 'block' && !mayBreak && declares(i.fieldId, i.recipient);
       if (named && newFields.has(i.fieldId)) continue; // stands in the answers of the new field
       entries.push({
         ...base,
@@ -345,7 +347,12 @@ export function buildReleaseReport(input: ReleaseReportInput): {
               ? 'dziennik zdarzeń programu'
               : 'odbiorca nieustalony',
         state: stopped ? 'stopped' : i.decision === 'review' && !named ? 'open' : 'settled',
-        question: i.decision === 'show' || named ? null : way[1],
+        question:
+          i.decision === 'show' || named
+            ? null
+            : mayBreak
+              ? `To może łamać zakaz klienta. ${way[1]}`
+              : way[1],
       });
     } else if (other !== undefined && i.decision !== 'show') {
       entries.push({
@@ -424,6 +431,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     (u) => u.isNew && !(u.kind === 'file' && u.file !== undefined && named.has(u.file)),
   );
   const count = (kind: string): number => fresh.filter((u) => u.kind === kind).length;
+  const openPlaces = fresh.reduce((n, u) => n + (u.kind === 'code' ? (u.count ?? 0) : 0), 0);
   const oldFiles = review.unchecked.filter((u) => !u.isNew && u.kind === 'file').length;
   const noCode = review.unchecked.some((u) => u.kind === 'code' && u.text.startsWith('Kodu nie'));
   const old = review.unchecked.filter((u) => !u.isNew);
@@ -456,6 +464,11 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     ...(count('file') > 0
       ? [
           `Nowe miejsca, których program nie umie odczytać: ${count('file')}. Mogą tam być dane osobowe.`,
+        ]
+      : []),
+    ...(openPlaces > 0
+      ? [
+          `Miejsca, w których program coś wysyła albo zapisuje, a nie ustalono, czy są to dane osobowe: ${openPlaces}.`,
         ]
       : []),
     ...listed('Nowe pola, których nazwa nie mówi, co w nich jest', fresh, 'field').map(
@@ -558,6 +571,10 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     ),
   };
 }
+
+/** A ban of the client, and not the general question about this kind of change. */
+const isBan = (because: string): boolean =>
+  !(CHANGE_KINDS as readonly string[]).includes(because) && !because.includes(':');
 
 const spokenRecipient = (name: string): string => flat(name).slice(0, 80);
 

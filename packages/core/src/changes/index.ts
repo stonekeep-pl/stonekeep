@@ -22,6 +22,7 @@ export {
   merge as mergeTransfers,
   unmerge as unmergeTransfers,
   transfersFromFlows,
+  transfersFromLost,
   transfersFromPaths,
   transfersFromSchema,
   type PathFindingV2,

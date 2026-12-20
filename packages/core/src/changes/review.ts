@@ -21,6 +21,7 @@ import type { NetworkCall } from './network.js';
 import { unreadGaps, type UnreadFile } from './unread.js';
 import { merge, recipientKey, transferId, unmerge, weakest } from './transfers.js';
 import {
+  CHANGE_KINDS,
   DECISIONS,
   stricter,
   type ChangeItem,
@@ -48,6 +49,8 @@ export interface ChangeSide {
   /** Declared recipients and paths in the code, all in one list. */
   transfers: readonly Transfer[];
   retention?: RetentionState | undefined;
+  /** Fields whose way ends at a place that nobody can follow, in files of the change. */
+  lost?: readonly Transfer[] | undefined;
 }
 
 export interface LoadedChangePolicy {
@@ -480,10 +483,11 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       location: { file, line: 1 },
       unread: { reason, ...(name !== undefined && { name }) },
     });
-  // a field on its way to an address without a name is asked about already, at the same place
+  // a field on its way out is named already, with its recipient or without, at the same place
   const asked = new Set(
     head.transfers
-      .filter((t) => t.origin === 'code' && t.sink === 'unknown')
+      // a log on the same line is another place than the call
+      .filter((t) => t.origin === 'code' && t.sink !== 'log' && t.sink !== 'storage')
       .flatMap((t) => t.places.map((p) => `${p.file}:${p.line}`)),
   );
   for (const call of input.network ?? []) {
@@ -510,6 +514,19 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       location: { file: CHANGE_REVIEW_POLICY_FILE, line: 1 },
       ...(c.foreign && { fixed: 'block' as const }),
     });
+
+  // A way of a field under a ban that ends where nobody can follow it. Only a ban asks here: without one
+  // the gap in the list of what was not checked says enough.
+  const lostBefore = new Set(
+    (input.base.lost ?? []).flatMap((t) => t.places.map((p) => `${t.fieldId}|${p.file}`)),
+  );
+  const known = new Set(raws.filter((x) => x.sink !== undefined).map((x) => x.fieldId));
+  for (const t of input.head.lost ?? []) {
+    const places = t.places.filter((p) => !lostBefore.has(`${t.fieldId}|${p.file}`));
+    if (places.length === 0 || known.has(t.fieldId)) continue;
+    const raw: Raw = { kind: 'new-path', ...about({ ...t, places }) };
+    if (!(CHANGE_KINDS as readonly string[]).includes(judge(raw).because)) raws.push(raw);
+  }
 
   const items = raws.map(judge);
 

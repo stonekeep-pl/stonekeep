@@ -150,6 +150,32 @@ export function transfersFromPaths(
   );
 }
 
+/**
+ * Ways that end at a place nobody can follow. Where they go is unknown, so a ban can only ask. The rules
+ * use them for fields under a ban; for any other field the gap itself is enough.
+ */
+export function transfersFromLost(
+  lost: readonly {
+    source: PathFindingV2['source'];
+    location: { file: string; line: number };
+  }[],
+  scope: Scope,
+  map?: DataMap,
+): Transfer[] {
+  return transfersFromPaths(
+    lost.map(({ source, location }) => ({
+      kind: 'possible_path',
+      source,
+      transformations: [],
+      sink: { kind: 'http', recipient: { name: '', kind: 'unknown' }, location },
+      alsoAt: [],
+      certainty: 'needs_review',
+    })),
+    scope,
+    map,
+  );
+}
+
 /** Recipients that the policy and the connectors of one version name for a field. */
 export function transfersFromSchema(snapshot: ReviewSnapshot, scope: Scope): Transfer[] {
   const fields = new Map(snapshot.map.fields.map((f) => [f.id, f]));

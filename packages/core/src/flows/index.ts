@@ -23,6 +23,7 @@ export {
   isIncomplete,
   projectScope,
   type AnalysePathsOptions,
+  type LostField,
 } from './paths/analyse.js';
 export {
   CI_DIR,
