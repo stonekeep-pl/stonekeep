@@ -125,7 +125,8 @@ export function readZip(bytes: Uint8Array, limits: typeof ZIP_LIMITS = ZIP_LIMIT
 /** Write an archive. The time stamp is fixed, so the same parts give the same bytes. */
 export function writeZip(entries: readonly ZipEntry[]): Uint8Array {
   const files: Record<string, [Uint8Array, { level: 6; mtime: Date }]> = {};
-  const mtime = new Date(Date.UTC(2020, 0, 1, 0, 0, 0));
+  // a local date on purpose: fflate writes the local clock, so a UTC date would give other bytes in other time zones
+  const mtime = new Date(2020, 0, 1);
   for (const e of [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)))
     files[e.name] = [e.data, { level: 6, mtime }];
   return zipSync(files);
