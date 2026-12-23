@@ -34,7 +34,7 @@ export interface DatabaseConnector {
   delete(subject: string, mode: DeleteMode, options: DeleteOptions): Promise<DeleteResult>;
   /** Needed to finish an erasure that an earlier run could not record. */
   checkErasure?(subject: string, transactionId: string): Promise<ErasureCheck>;
-  /** Functions of the database that reading alone started. */
+  /** Functions of the database that reading alone may start. */
   ownCode?(): readonly { function: string }[];
   /** Asked once before `finishCode`, whose key depends on the server. Never fails. */
   identify?(): Promise<void>;
@@ -267,13 +267,13 @@ const tablesOf = (findings: unknown): string[] =>
   Array.isArray(findings) ? [...new Set((findings as ScopeFinding[]).map((f) => f.table))] : [];
 
 const NOTHING_PL = 'Niczego nie zmieniono i nie wywołano żadnego dostawcy.';
-/** The same where reading alone started functions of the shop: what they did is not known here. */
+/** The same where reading alone may have started functions of the shop: nobody here can tell. */
 const truly = (message: string, ran: readonly { function: string }[]): string =>
   ran.length === 0
     ? message
     : message.replace(
         NOTHING_PL,
-        `Program niczego w bazie nie zmienił i nie wywołał żadnego dostawcy. Samo czytanie uruchomiło jednak funkcje tej bazy: ${[...new Set(ran.map((c) => c.function))].join(', ')}. Co zrobiły poza nią, tego program nie widzi.`,
+        `Program niczego w bazie nie zmienił i nie wywołał żadnego dostawcy. Samo czytanie mogło jednak uruchomić funkcje tej bazy: ${[...new Set(ran.map((c) => c.function))].join(', ')}. Czy coś zrobiły poza nią, tego program nie widzi.`,
       );
 
 const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {

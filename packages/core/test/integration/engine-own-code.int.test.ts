@@ -136,6 +136,116 @@ describe('a value that would replace personal data is not tried where that runs 
   });
 });
 
+describe('a built-in function that runs a text is no proof that nothing of the shop runs', () => {
+  it.each([
+    [
+      'a query as text',
+      `query_to_xml('SELECT sprawdz(''x'')', true, true, '') IS NOT NULL AND email <> ''`,
+    ],
+    ['a table as text', `table_to_xml('slownik', true, true, '') IS NOT NULL AND email <> ''`],
+    ['a name nobody here knows', `pg_column_size(email) < 500`],
+    ['a setting that is changed', `set_config('stonekeep.proba', email, true) IS NOT NULL`],
+  ])('%s: the value is not tried, and a person may accept the rule', async (_name, check) => {
+    await sql(
+      url,
+      `${says('sprawdz', 't text', 'boolean', 'true')} CREATE TABLE slownik (n int);
+       CREATE TABLE klienci (id int PRIMARY KEY, email text NOT NULL); INSERT INTO klienci VALUES (1, 'ola@sklep.pl'), (2, 'jan@sklep.pl');
+       ALTER TABLE klienci ADD CONSTRAINT w CHECK (${check}) NOT VALID;`,
+    );
+    const r = await everyLook();
+    expect(r.heard).toEqual([]);
+    expect(r.anonymize.ran).toBeUndefined();
+    expect(r.anonymize.untried).toMatchObject([
+      { table: 'klienci', columns: ['email'], guard: 'w' },
+    ]);
+    const lines = r.anonymize.untried?.[0]?.accept ?? [];
+    expect(lines.some((l) => /^rule klienci\.w#[0-9a-f]{16}$/.test(l))).toBe(true);
+    // A function that stands only in the text of the rule has to be read as well.
+    expect(lines.some((l) => l.startsWith('sprawdz#'))).toBe(check.includes('sprawdz'));
+    const all = (l: readonly string[]): string =>
+      `retentionApprovals:\n${l.map((x) => accept(x).split('\n')[1] ?? '').join('\n')}\n`;
+    const yes = await connector(all(lines)).delete('1', 'anonymize', { dryRun: true });
+    expect(yes.untried).toBeUndefined();
+    expect(yes.ran?.length).toBeGreaterThan(0);
+    // The same name with another text is another rule.
+    await sql(
+      url,
+      `ALTER TABLE klienci DROP CONSTRAINT w; ALTER TABLE klienci ADD CONSTRAINT w CHECK (${check} AND id > 0) NOT VALID;`,
+    );
+    const changed = await connector(all(lines)).delete('1', 'anonymize', { dryRun: true });
+    expect(changed.untried).toMatchObject([{ guard: 'w' }]);
+  });
+
+  it.each([
+    `email ~ '^[^@]+@[^@]+$' AND length(trim(email)) > 2`,
+    `lower(email) <> '' AND email NOT IN ('a', 'b') AND coalesce(email, '') <> 'x'`,
+    `char_length(email) BETWEEN 1 AND 200 AND position('x' in email) >= 0`,
+    `email LIKE '%' AND (CASE WHEN email = 'q' THEN 1 ELSE 2 END) = 2`,
+    `split_part(email, '@', 1) <> '' AND email::varchar(300) IS NOT NULL`,
+  ])('an ordinary rule is tried as before: %s', async (check) => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text NOT NULL, CONSTRAINT w CHECK (${check})); INSERT INTO klienci VALUES (1, 'ola@sklep.pl'), (2, 'jan@sklep.pl');`,
+    );
+    const { anonymize } = await everyLook();
+    expect(anonymize.untried).toBeUndefined();
+  });
+
+  it('a policy that runs a text is named before the first table is read', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1, 'ola@sklep.pl');
+       ALTER TABLE klienci ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON klienci USING (pg_column_size(email) >= 0);`,
+    );
+    await asRole(
+      harness,
+      url,
+      (role) => `GRANT USAGE ON SCHEMA public TO ${role}; GRANT ALL ON klienci TO ${role};`,
+      async (at) => {
+        const r = await connector('', at).delete('1', 'delete', { dryRun: true });
+        expect(r.mayRun).toMatchObject([
+          { function: 'pg_column_size', why: 'policy', on: 'klienci' },
+        ]);
+      },
+    );
+  });
+
+  it('a policy that turns a value into a domain is named, because the checks of the domain run', async () => {
+    await sql(
+      url,
+      `${says('sprawdz', 't text', 'boolean', 'true')} CREATE DOMAIN adres AS text CHECK (sprawdz(VALUE));
+       CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1, 'ola@sklep.pl');
+       ALTER TABLE klienci ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON klienci USING (email::adres IS NOT NULL);`,
+    );
+    await asRole(
+      harness,
+      url,
+      (role) => `GRANT USAGE ON SCHEMA public TO ${role}; GRANT ALL ON klienci TO ${role};`,
+      async (at) => {
+        const r = await connector('', at).delete('1', 'delete', { dryRun: true });
+        expect(r.mayRun).toMatchObject([{ function: 'adres', why: 'policy', on: 'klienci' }]);
+      },
+    );
+  });
+
+  it('a policy that only compares is no reason to name anything', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, kto text DEFAULT current_user); INSERT INTO klienci VALUES (1, 'ola@sklep.pl', 'x');
+       ALTER TABLE klienci ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON klienci USING (kto = current_user OR coalesce(current_setting('app.kto', true), '') <> kto);`,
+    );
+    await asRole(
+      harness,
+      url,
+      (role) => `GRANT USAGE ON SCHEMA public TO ${role}; GRANT ALL ON klienci TO ${role};`,
+      async (at) => {
+        const r = await connector('', at).delete('1', 'delete', { dryRun: true });
+        expect(r.mayRun).toBeUndefined();
+      },
+    );
+  });
+});
+
 describe('nothing of the shop runs in any look', () => {
   it('a key whose type is a domain with a check of its own', async () => {
     await sql(
@@ -164,6 +274,7 @@ describe('nothing of the shop runs in any look', () => {
     );
     const r = await everyLook();
     expect(r.heard).toEqual([]);
+    expect(r.delete.mayRun).toBeUndefined();
     expect(r.delete.ran).toBeUndefined();
   });
 });
@@ -186,11 +297,11 @@ describe('what reading starts by itself is named, before a table is read', () =>
         const r = await connector('', at, (e) => {
           if (e.type === 'own_code') events.push(`${e.functions.join()}, heard ${heard.length}`);
         }).delete('1', 'delete', { dryRun: true });
-        expect(r.ran).toMatchObject([{ function: 'widzi', why: 'policy', on: 'klienci' }]);
+        expect(r.mayRun).toMatchObject([{ function: 'widzi', why: 'policy', on: 'klienci' }]);
         expect(events[0]).toBe('widzi, heard 0');
         expect([...new Set(heard)]).toEqual(['widzi']);
         const copy = await connector('', at).export('1', { dryRun: true });
-        expect(copy.ran).toMatchObject([{ function: 'widzi' }]);
+        expect(copy.mayRun).toMatchObject([{ function: 'widzi' }]);
       },
     );
   });
@@ -215,8 +326,11 @@ describe('what reading starts by itself is named, before a table is read', () =>
   ])('%s', async (_name, ddl, [fn, why]) => {
     await sql(url, `${SHOP} ${ddl}`);
     const r = await everyLook();
-    for (const result of [r.delete, r.anonymize, r.export])
-      expect(result.ran).toContainEqual(expect.objectContaining({ function: fn, why }));
+    for (const result of [r.delete, r.anonymize, r.export]) {
+      // Named as a possibility. That it ran is not said, because nobody here can tell.
+      expect(result.mayRun).toContainEqual(expect.objectContaining({ function: fn, why }));
+      expect((result as { ran?: unknown }).ran).toBeUndefined();
+    }
     // Nothing ran that was not named.
     expect(r.heard.filter((name) => name !== fn)).toEqual([]);
   });

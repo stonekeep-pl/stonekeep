@@ -118,7 +118,8 @@
   written with `BEGIN ATOMIC` are read now, and a function behind an operator of your own is followed. Before, such a
   body was not seen at all, also where it writes to a table on another server.
 - **A look starts no function of yours that nobody accepted.** A dry run of an anonymization tried its placeholders
-  against `CHECK` constraints and domains, and that ran the functions behind them. Now it says what it did not try. What
+  against `CHECK` constraints and domains, and that ran the functions behind them. Now a value is tried only where the
+  whole rule is known to compute and nothing else, and the plan says what it did not try. What
   reading alone starts, such as a policy of row level security, is named before the first table is read, and the
   result does not say "nothing was changed" then.
 - **The report names who declared a table unrelated**, with the day. The statement ends when the columns change.

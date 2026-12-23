@@ -78,3 +78,16 @@ it('the printed line is the whole answer, until the function is another one', as
   expect((await run(next)).code).toBe(0);
   expect(await sql(url, 'SELECT id FROM klienci')).toEqual([{ id: 2 }]);
 });
+
+it('what is only named in advance is printed as a possibility, not as something that happened', async () => {
+  url = await harness.newDatabase();
+  await sql(
+    url,
+    `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1, 'ola@sklep.pl'), (2, 'jan@sklep.pl');
+     CREATE TYPE stan AS ENUM ('a'); CREATE FUNCTION na_tekst(s stan) RETURNS text LANGUAGE sql AS $$SELECT 'a'$$; CREATE CAST (stan AS text) WITH FUNCTION na_tekst(stan);`,
+  );
+  const { out } = await run();
+  expect(out).toMatch(/uwaga: samo czytanie tabel może uruchomić funkcje tej bazy: [^.]*na_tekst/);
+  expect(out).not.toMatch(/uruchomiono|uruchomiły się|uruchomiło/i);
+  expect(out).not.toContain('niczego nie zmieniono');
+});

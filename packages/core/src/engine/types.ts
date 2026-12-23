@@ -425,8 +425,10 @@ export interface UntriedValue {
 }
 
 export interface DeleteResult {
-  /** Functions of the shop that this run started although it changed nothing with them. */
+  /** Functions in rules that a value was tried against. Every one was accepted before. */
   ran?: OwnCode[];
+  /** Named before the first table is read: reading may start them, and nobody can tell from here whether it did. */
+  mayRun?: OwnCode[];
   untried?: UntriedValue[];
   /** Accepted functions that can leave the transaction. Named in every run. */
   trusted?: TrustedFunction[];
@@ -501,8 +503,8 @@ export interface ExportTableReport {
 }
 
 export interface ExportResult {
-  /** Functions of the shop that reading its tables started. */
-  ran?: OwnCode[];
+  /** Named before the first table is read: reading may start them, and nobody can tell from here whether it did. */
+  mayRun?: OwnCode[];
   operation: 'export';
   dryRun: boolean;
   tables: ExportTableReport[];

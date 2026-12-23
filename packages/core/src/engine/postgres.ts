@@ -861,7 +861,7 @@ export class PostgresConnector implements Connector {
       ...(shopWide.length > 0 ? { shopWide } : {}),
       ...(decisions.length > 0 ? { decisions } : {}),
       ...(dryRun && uncovered.length > 0 ? { layout } : {}),
-      ...(this.started.length > 0 ? { ran: [...this.started] } : {}),
+      ...(this.started.length > 0 ? { mayRun: [...this.started] } : {}),
     };
     // A warning belongs to what is in the file, so a changed one counts like a changed row.
     for (const x of [...uncovered, ...alsoOthers, ...leftOut, ...judged, ...notFound])
@@ -1141,7 +1141,7 @@ export class PostgresConnector implements Connector {
       this.place ??= server ?? this.address();
       let decisions: Decision[] = [];
       let untried: UntriedValue[] = [];
-      let ran: readonly OwnCode[] = this.started;
+      let ran: readonly OwnCode[] = [];
       let elsewhere: string[] = [];
       let more: Pick<
         DeleteResult,
@@ -1189,7 +1189,7 @@ export class PostgresConnector implements Connector {
         const { rows, scopes } = plan;
         const { ids } = rows;
         ({ uncovered, staying, untried } = plan);
-        ran = [...this.started, ...plan.ran];
+        ({ ran } = plan);
         ({ steps, skipped, questions } = plan.statements);
         if (!subjectFound)
           return steps.map(({ table, action, columns, reason }): StepReport => ({
@@ -1747,6 +1747,7 @@ export class PostgresConnector implements Connector {
             }
           : {}),
         ...(ran.length > 0 ? { ran: [...ran] } : {}),
+        ...(this.started.length > 0 ? { mayRun: [...this.started] } : {}),
         ...(untried.length > 0 ? { untried } : {}),
         ...(sideEffects.length > 0 ? { sideEffects } : {}),
       };
