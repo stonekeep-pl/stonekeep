@@ -104,10 +104,10 @@
         </button>
         <pre class="wynik" aria-label="Wynik polecenia scan na przykładowym projekcie"><span class="polec">$ <span id="cmd-start">npx @stonekeep/cli@{{release.current}} <span class="nb">scan --dry-run</span></span>
 <!--strony:fuga--></span><span class="w1">Stonekeep scan: 2 files, 4 schema fields, 3 personal data fields
-</span><span class="w3" tabindex="0">  contact        users.email      migrations/001.sql:3  (email, 0.95)
-  identity       users.full_name  migrations/001.sql:4  (person-name, 0.90)
-  government_id  <span class="znalezione">users.pesel</span>      migrations/002.sql:1  (cee-government-id, 0.97)
-</span><span class="w1">Dry run: datamap not written.
+</span><span class="w3" tabindex="0">  contact        users.email<span class="o">      </span><span class="pl">migrations/001.sql:3  <span class="nb">(email, 0.95)</span>
+</span>  identity       users.full_name<span class="o">  </span><span class="pl">migrations/001.sql:4  <span class="nb">(person-name, 0.90)</span>
+</span>  government_id  <span class="znalezione">users.pesel</span><span class="o">      </span><span class="pl">migrations/002.sql:1  <span class="nb">(cee-government-id, 0.97)</span>
+</span></span><span class="w1">Dry run: datamap not written.
 Note: classification is heuristic and needs human review. Stonekeep helps you track personal data; it does not guarantee legal compliance.</span></pre>
         <p class="mala">
           Prawdziwy wynik opublikowanej wersji na wymyślonych plikach: 2 migracje, kod wyjścia 0, w
