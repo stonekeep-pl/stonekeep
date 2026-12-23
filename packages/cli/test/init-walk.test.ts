@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { VERSION } from '@stonekeep/core/scan';
 import { checkedPaths, gitlabJob, githubWorkflow, isOldWorkflow } from '../src/ci.js';
+import { versionFor } from '../src/first-version.js';
 import { typed } from '../src/hint.js';
 import { main, type Io } from '../src/index.js';
 
@@ -325,9 +326,11 @@ describe('commands that read code, after npx', () => {
       env,
       'linux',
     );
-    const cli = `@stonekeep/cli@${VERSION}`;
+    // `flows` and `pr` came after 0.9.0: npx has to fetch a version that knows them.
+    const cli = `@stonekeep/cli@${versionFor('pr')}`;
+    const old = `@stonekeep/cli@${VERSION}`;
     expect(once).toBe(
-      `potem: npx -p ${cli} -p typescript@5 stonekeep flows --init, npx ${cli} check, (npx -p ${cli} -p typescript@5 stonekeep pr --base main)`,
+      `potem: npx -p ${cli} -p typescript@5 stonekeep flows --init, npx ${old} check, (npx -p ${cli} -p typescript@5 stonekeep pr --base main)`,
     );
     expect(typed(once, env, 'linux')).toBe(once);
     expect(typed('stonekeep wydanie', {}, 'win32')).toBe('stonekeep.cmd wydanie');
@@ -350,7 +353,7 @@ describe('the CI files', () => {
   it('name one version, check the map and judge the change', () => {
     for (const text of both('')) {
       expect(text.match(/@stonekeep\/cli@\S+/g)).toEqual(
-        Array(2).fill(`@stonekeep/cli@${VERSION}`),
+        Array(2).fill(`@stonekeep/cli@${versionFor('pr')}`),
       );
       expect(text).toMatch(/stonekeep pr --base "/);
       expect(text).toContain('-p typescript@5');
@@ -421,7 +424,7 @@ describe('the CI files', () => {
   it('a file of an older version is left alone and named, once and not as a problem', async () => {
     const dir = shop();
     const old = githubWorkflow('', 'pl')
-      .replaceAll(`@${VERSION}`, '')
+      .replace(/@stonekeep\/cli@[\d.]+/g, '@stonekeep/cli')
       .replace(/ {6}- if:[\s\S]*$/, '');
     put(dir, '.github/workflows/stonekeep.yml', old);
     const r = await run(dir, ['init']);
