@@ -89,6 +89,38 @@
       type="image/webp"
       media="(min-width: 64em) and (min-aspect-ratio: 17/9)"
     />
+    <script>
+      // The stone of the lower sections is drawn in CSS, and a browser would fetch all of it at once with the first screen.
+      // A section takes its pictures two windows ahead, or at the touch of a link that leads to it. Without this script: all, as ever.
+      (function (h, blisko) {
+        if (!('IntersectionObserver' in window)) return;
+        h.dataset.czeka = '';
+        function wez(el) {
+          if (el) el.dataset.blisko = '';
+        }
+        function link(e) {
+          var a = e.target.closest && e.target.closest('a[href^="#"]'),
+            cel = a && a.hash.length > 1 && document.getElementById(a.hash.slice(1));
+          if (cel) (wez(cel.closest(blisko)), wez(cel.nextElementSibling));
+        }
+        ['pointerdown', 'focusin', 'click'].forEach(function (n) {
+          document.addEventListener(n, link, { capture: true, passive: true });
+        });
+        document.addEventListener('DOMContentLoaded', function () {
+          var io = new IntersectionObserver(
+            function (w) {
+              w.forEach(function (x) {
+                if (x.isIntersecting) (wez(x.target), io.unobserve(x.target));
+              });
+            },
+            { rootMargin: '200% 0px' },
+          );
+          document.querySelectorAll(blisko).forEach(function (el) {
+            io.observe(el);
+          });
+        });
+      })(document.documentElement, '.dol .d, .foot');
+    </script>
     <link rel="stylesheet" href="przekroj.css" />
     <link rel="stylesheet" href="przekroj-mobile.css" media="(max-width: 63.99em)" />
     <!--if:analytics.src-->

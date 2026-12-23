@@ -1102,6 +1102,19 @@ describe('weights (gzip level 6, upper bound; lab numbers, not field data)', () 
       .map((c) => c.trim().split(/\s+/)[0]);
   };
 
+  it('the pictures of the lower sections wait for the visitor, and without the script nothing waits', () => {
+    const html = distText('index.html');
+    const glowa = html.slice(0, html.indexOf('</head>'));
+    // only the script switches the waiting on, and it stands before the styles that ask for the pictures
+    assert.ok(glowa.indexOf("h.dataset.czeka = ''") > 0);
+    assert.ok(glowa.indexOf("h.dataset.czeka = ''") < glowa.search(/<style|rel="stylesheet"/));
+    assert.doesNotMatch(html, /<html[^>]*data-czeka/);
+    const css = readFileSync(new URL('../przekroj.css', import.meta.url), 'utf8');
+    const regula = css.slice(css.lastIndexOf('@media screen'));
+    for (const w of ['background-image', 'border-image-source', 'mask-image']) assert.ok(regula.includes(`${w}: none !important`), w);
+    for (const sel of regula.match(/^ {2}html.*$/gm)) assert.match(sel, /^ {2}html\[data-czeka\] :is\(\.dol \.d, \.foot\):not\(\[data-blisko\]\)/);
+  });
+
   it('first screen before the scene (HTML, CSS, fonts, the still, entry script) is at most 500 KB', (t) => {
     const parts = {
       'index.html': gz(readFileSync(join(dist, 'index.html'))),

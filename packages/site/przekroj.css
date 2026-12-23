@@ -1990,3 +1990,18 @@ body:has([data-scena-kadr][data-mrok='0']:not([data-stacja='przed'], [data-stacj
 body:has([data-scena-kadr][data-mrok='1']) {
   background: var(--noc);
 }
+
+/* a section farther than two windows asks for no picture yet (the script in the head of index.html takes this away in time) */
+@media screen {
+  html[data-czeka] :is(.dol .d, .foot):not([data-blisko]),
+  html[data-czeka] :is(.dol .d, .foot):not([data-blisko]) *,
+  html[data-czeka] :is(.dol .d, .foot):not([data-blisko]) *::before,
+  html[data-czeka] :is(.dol .d, .foot):not([data-blisko]) *::after,
+  html[data-czeka] :is(.dol .d, .foot):not([data-blisko])::before,
+  html[data-czeka] :is(.dol .d, .foot):not([data-blisko])::after {
+    background-image: none !important;
+    border-image-source: none !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+}
