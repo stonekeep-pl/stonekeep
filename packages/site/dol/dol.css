@@ -597,14 +597,11 @@ html[data-polecenie=init] .d-start li[data-krok-polecenie=init] code[data-copy-s
 .d-start>.cisza{display:block;position:relative;z-index:2;background:#c4bdaf}
 .d-start .regula.gha>summary h3{font:400 var(--srodek)/1.15 Jost,system-ui,sans-serif}
 .d-funkcje{overflow:clip}.d-funkcje .kadr,.d-funkcje .kadr>.tlo{overflow:visible}
-.d-faq{--fw:78vw;--fh:calc(var(--fw)*.3534)}
-.d.d-faq .faq-item[open]>.faq-a{position:relative;box-sizing:border-box;width:var(--fw);height:calc(var(--fh)*.745);margin:0 0 0 calc(-1*var(--os));padding:calc(var(--fh)*.045) 9vw 0 var(--os);background:url(../kadry/dol/raport-otwarty-szeroki.webp) 0 100%/100% var(--fh) no-repeat;clip-path:none;animation:none;color:var(--jasny);pointer-events:auto}
-.d.d-faq .faq-item[open]>.faq-a>p{margin:0;max-width:42em;font-size:max(19px,1.4vw);line-height:1.3;color:var(--jasny)}
+.d-faq{--fw:88vw}
+.d.d-faq .faq-item[open]>.faq-a{position:relative;box-sizing:border-box;width:var(--fw);margin:0 0 .6vw calc(-1*var(--os));padding:max(18px,1.45vw) 9vw max(8.6vw,132px) var(--os);background:url(../kadry/dol/szczelina-niska-szeroki.webp) 0 0/100% 100% no-repeat;clip-path:none;animation:none;color:var(--jasny);pointer-events:auto}
+.d.d-faq .faq-item[open]>.faq-a>p{margin:0;max-width:min(42em,58vw);font-size:max(19px,1.4vw);line-height:1.3;color:var(--jasny)}
 .d-faq .faq-a code{white-space:nowrap}
 .d-faq .faq-item[open]>summary{border-bottom:0}
-}
-@media (min-width:64em) and (max-width:1365px){
-.d-faq{--fw:92vw;--fh:calc(var(--fw)*.3534*1.25)}
 }
 .nisza{display:none}
 @media (min-width:64em){
@@ -691,7 +688,6 @@ html[data-dol=gotowe] .d-bezp .jeszcze[open]>:not(summary){color:var(--jasny)}
 .d-faq>.cisza{padding:6svh var(--os) 3svh}
 .d-faq .rozdzial-g{margin:0 0 4.5svh}
 .d-faq .faq-item>summary{font-size:min(1.9vw,3.8svh);line-height:1.14;padding:.22em 0;min-height:48px;align-items:center}
-.d.d-faq .faq-item[open]>.faq-a{height:calc(var(--fh)*.62);background-position:0 calc(var(--fh)*-.255)}
 .d-start>.cisza{padding:1svh var(--os) 3svh}.d-start .regula.gha>summary{min-height:56px}.d-start .cisza>.links-row{margin-top:2.2em}
 .d-naruszenie .kadr>.tlo::before{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(transparent 56%,rgba(40,37,32,.55) 66%,rgba(40,37,32,.55))}
 .d-naruszenie .ter{color:#fff}.d-naruszenie .ter .art{font-size:max(19px,.86em);color:inherit}
@@ -716,15 +712,15 @@ html[data-dol=gotowe] .d-funkcje .grupa[data-panel="etap:slad"],html[data-dol=go
 .dol :is(.faq-item,.regula:not(.porownaj))[open]>summary::before{display:none}
 .dol :is(.faq-item,.regula:not(.porownaj))[open]>summary::after{left:auto;right:3px;bottom:calc(50% - 8px);width:30px;height:16px;clip-path:polygon(52% 0,82% 34%,100% 72%,78% 100%,10% 94%,0 66%,24% 30%)}
 .dol .faq-item[open]>summary::after{bottom:0}
-.regula[open]:is(.gha,.terminy-wrap,.pelny)>:not(summary){position:relative;isolation:isolate;background:none;clip-path:none;animation:none;margin:-6.2vw 0 2vw calc(-1*var(--os));width:calc(100% + var(--os));max-width:none;box-sizing:border-box;padding:8.6vw 20vw 11.6vw var(--os);color:var(--jasny);pointer-events:none}
+.regula[open]:is(.gha,.terminy-wrap,.pelny)>:not(summary){position:relative;isolation:isolate;background:none;clip-path:none;animation:none;margin:0 0 2vw calc(-1*var(--os));width:calc(100% + var(--os));max-width:none;box-sizing:border-box;padding:2.4vw 15vw 9.4vw var(--os);color:var(--jasny);pointer-events:none}
 .regula[open]:is(.gha,.terminy-wrap,.pelny)>*>*{pointer-events:auto}
-.regula[open]:is(.gha,.terminy-wrap,.pelny)>:not(summary)::before{content:'';position:absolute;inset:0;z-index:-1;border:0 solid;border-image:url(../kadry/dol/raport-otwarty-szeroki.webp) 150 400 215 0 fill/9vw 24vw 12.9vw 0 stretch}
+.regula[open]:is(.gha,.terminy-wrap,.pelny)>:not(summary)::before{content:'';position:absolute;inset:0;z-index:-1;border:0 solid;border-image:url(../kadry/dol/szczelina-gleboka-szeroki.webp) 110 330 230 0 fill/5.8vw 17.4vw 12.1vw 0 stretch}
 .d-naruszenie .regula[open]>:not(summary)::before{filter:brightness(.6) sepia(.25)}
 .regula[open].pelny>.pelny-klin{padding-right:15vw}
 .pelny .trzy{grid-template-columns:1fr .9fr 1.4fr}
 .pelny pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px}.pelny pre>code{display:block;font-size:0}.pelny pre :is(.l,.sk){font-size:17px;padding-left:2ch;text-indent:-2ch}
 html[data-dol=gotowe] .d-bezp .jeszcze[open]>dl{position:absolute;right:calc(-1*var(--os));bottom:100%;width:round(100vw - var(--ax) + var(--dx),1px);box-sizing:border-box;margin:0;padding:2.6vw var(--os) 5.8vw 11vw;background:none;clip-path:none;animation:none;isolation:isolate;gap:.75em;font-size:var(--drobny);line-height:1.3;--dx:14vw}
-.d-bezp .jeszcze[open]>dl::before{content:'';position:absolute;inset:-1.6vw 0 0;z-index:-1;transform:scaleX(-1);border:0 solid;border-image:url(../kadry/dol/raport-otwarty-szeroki.webp) 150 400 215 0 fill/round(4vw,1px) round(10vw,1px) round(6vw,1px) 0 stretch}
+.d-bezp .jeszcze[open]>dl::before{content:'';position:absolute;inset:0;z-index:-1;transform:scaleX(-1);border:0 solid;border-image:url(../kadry/dol/szczelina-gleboka-szeroki.webp) 110 330 230 0 fill/round(2.9vw,1px) round(8.7vw,1px) round(6vw,1px) 0 stretch}
 .d-bezp:has(.jeszcze[open]) .cisza :is(.links,.op-przechodzi,.wstegi){visibility:hidden}
 .gha-klin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:0 4vw;font-size:var(--drobny)}
 .gha-klin .gha-code{background:none;padding:0}.gha-klin pre{font-size:max(17px,.95vw);line-height:1.36}

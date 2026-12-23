@@ -15,6 +15,8 @@ State 2026-12-16 evening: second version, dead pixels cleaned, calm grounds with
 | section | file (add `-szeroki`, `-tablet`, `-wysoki`) | states | object-position wide | colour of the lower edge |
 |---|---|---|---|---|
 | #raport | `raport-otwarty` (alpha, no tablet file: use szeroki) | closed = no picture, only the rule | see Anchors | transparent |
+| #faq | `szczelina-niska` (wide, alpha: a low crack that runs out into a point; stretched over the answer, 100% 100%) | open answer | the text ends above 55 % of the height | transparent |
+| folds (GitHub Actions, terminy, cały fragment, jeszcze cztery) | `szczelina-gleboka` (wide, alpha; border-image 110 330 230 0) | open fold | inside at a median of 36 of 255 | transparent |
 | #funkcje | `co-robi-znajdz`, `-wykonaj`, `-slad`; phone one file `co-robi-wszystkie` | the lamp on one material, the others faint. One pose, the bands do NOT change their width: the word would jump from one matter to the other, and the light says it better | not cover: width 100 %, 1920x1720 | the three bands run on; phone and tablet have their own `co-robi-wszystkie` |
 | #zakres | `zakres-4` (light reaches deep into the level of the person), `-3`, `-2`, `-1` (only the lip); raw rock stays faint in every state, it is out of reach. | lamp height | 50% 45% | #262626 |
 | #naruszenie | `naruszenie-00` (= 10:05), `-12`, `-24`, `-36`, `-48`, `-60`, `-72` | hours after the confirmation, every 12 h wide, every 24 h phone and tablet; fallback of the live sundial. 1920x1530: the first 1080 rows are the window, the rest is floor | 51.6%, floor line at row 793 | #504b42 |
