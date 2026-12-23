@@ -874,3 +874,4 @@ html[data-dol=gotowe] .d-zakres>.cisza{top:var(--cz)}
 /* the way that writes nothing, before the first command */
 .d.d-start .proba{margin-top:.45em}.d-start .proba a{font-weight:500}
 @media (min-width:64em){.d.d-start .proba{max-width:none}.d-start .kroki{padding-top:calc(var(--drobny)*1.8)}}
+.d-raport .u-ciebie{margin-top:.7em;font-size:var(--drobny);line-height:1.3}
