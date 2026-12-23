@@ -250,12 +250,12 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 
 /* ===== 10 formularz: zagłębienie po kamieniu (nisza-*), jedna oś tekstu, pola wykute w jego ścianie; ściana rośnie z formularzem */
 .dol .d-demo{--iw:max(48px,12vw);overflow:clip;background:linear-gradient(#e5ddd2,#dcd7cd 120vw,#cdc8bc)}
-.dol .d-demo .kadr{display:grid;padding:0;grid-template:minmax(44vw,auto) auto 37.7vw auto/minmax(0,1fr)}
-.dol .d-demo .nisza{display:grid;grid-area:1/1/4/-1;grid-template-rows:subgrid;z-index:-1;pointer-events:none}
+.dol .d-demo .kadr{display:grid;padding:0;grid-template:auto auto auto 37.7vw/minmax(0,1fr)}
+.dol .d-demo .nisza{display:grid;grid-area:1/1/5/-1;grid-template-rows:subgrid;z-index:-1;pointer-events:none}.dol .nisza>:first-child{grid-row:1/3}
 .dol .d-demo .nisza img{display:block;width:100%;height:0;min-height:100%;object-fit:fill}
 .dol .d-demo .kadr>:not(.nisza){grid-column:1}
 .dol .d-demo .kadr>h2{grid-row:1;padding:12vw var(--os) 0;align-self:start}
-.dol .d-demo .form{grid-row:2;max-width:none;gap:18px 4vw;padding:2vw 8vw 5vw var(--os)}
+.dol .d-demo .form{grid-row:3;max-width:none;gap:18px 4vw;padding:2vw 8vw 5vw var(--os)}
 .dol .d-demo .form>*{min-width:0}
 .dol .d-demo .form :is([data-komora]>label,legend){line-height:20px;padding:0 0 6px}.dol label{-webkit-user-select:none;user-select:none}
 .dol .d-demo .form .field :is(input:not([type]),[type=email],textarea){min-height:var(--iw);padding:0 .7em;font-size:max(18px,var(--opis))}
@@ -277,7 +277,7 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol .d-demo .consent input{width:28px;height:28px;margin:-.15em 0 0;appearance:none;border:1.5px solid;border-radius:0}
 .dol .d-demo .consent input:checked{background:var(--tusz);box-shadow:inset 0 0 0 5px #e5ddd2}
 .dol .d-demo .wysylka .przycisk{width:100%;justify-content:center;min-height:60px;font-size:var(--opis)}
-.dol .d-demo .kadr>.wst{grid-row:4;padding:4vw var(--os) 0;margin:0;font-size:var(--drobny)}
+.dol .d-demo .kadr>.wst{grid-row:2;padding:4vw var(--os) 6vw;margin:0;font-size:var(--drobny)}
 .dol .d-demo>.cisza{padding:8vw var(--os) 12vw;font-size:var(--drobny)}
 
 /* ===== stopka */
@@ -397,9 +397,9 @@ html[data-dol=gotowe] .d-bezp :is(.op-ustaw,.op-polecenie){padding-right:5vw}
 .dol .d-final .plyta>*::before{inset:0 -8px 0 0;clip-path:var(--pol-l)}
 .dol .d-final .plyta>*+*::before{inset:0 0 0 -8px;clip-path:var(--pol-p)}
 .dol .d-demo{--iw:54px}
-.dol .d-demo .kadr{grid-template-rows:auto auto 17vw auto}
+.dol .d-demo .kadr{grid-template-rows:auto auto auto 17vw}
 .dol .d-demo .nisza{width:112vw;margin-left:-12vw;--m:linear-gradient(transparent,#000 8vw,#000 calc(100% - 8vw),transparent);mask-image:var(--m)}
-.dol .d-demo .kadr>h2{padding:6vw var(--os) 5vw}
+.dol .d-demo .kadr>h2{padding:6vw var(--os) 0}.dol .d-demo .kadr>.wst{padding:2vw var(--os) 4vw}
 .dol .d-demo .form{grid-template-columns:repeat(2,minmax(0,1fr));padding:4vw 9vw 0 14vw}
 .dol .d-demo .form>:not([data-komora]){grid-column:1/-1}
 .dol .d-demo .wysylka{width:50%}
