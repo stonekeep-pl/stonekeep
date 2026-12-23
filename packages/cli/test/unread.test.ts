@@ -507,7 +507,10 @@ describe('a call to the network that the settings do not describe', () => {
   });
 
   it('an address added to the settings in the same change is still a question', async () => {
-    write('src/nowy.ts', "import axios from 'axios';\naxios.post(INNY_URL, {});\n");
+    write(
+      'src/nowy.ts',
+      "import axios from 'axios';\nexport const f = (dane: any) => axios.post(INNY_URL, dane);\n",
+    );
     write(
       'stonekeep.config.json',
       JSON.stringify({
