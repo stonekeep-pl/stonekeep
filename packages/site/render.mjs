@@ -8,7 +8,7 @@ import { kontrola, raportPrzykladowy } from './strony/raport.mjs';
 import { STRONY, oryginal } from './strony/oryginal.mjs';
 import { naglowek, stopka, styl } from './strony/wspolne.mjs';
 import { fuga } from './strony/kamien.mjs';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
 
@@ -252,3 +252,12 @@ export function validate(cfg) {
   }
   return { errors, warnings };
 }
+
+// Pictures that come later: in HTML <!--jest:name-->...<!--/jest:name-->, in CSS /*jest:name*/.../*/jest:name*/ stay only when
+// kadry/dol/name.webp exists; brak: is the opposite. So a new file is taken by its name and no page asks for a missing one.
+export const takePictures = (root, text) =>
+  text.replace(
+    /(?:<!--|\/\*)(jest|brak):([\w-]+)(?:-->|\*\/)([\s\S]*?)(?:<!--|\/\*)\/\1:\2(?:-->|\*\/)/g,
+    (_, kind, name, body) =>
+      existsSync(join(root, 'kadry/dol', `${name}.webp`)) === (kind === 'jest') ? body : '',
+  );
