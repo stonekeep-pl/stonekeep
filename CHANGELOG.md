@@ -13,6 +13,8 @@
   is shown with its number and with what is known about the data, also in the appendix. A connection that was checked only against a
   stand-in is called that in the client's report. A case that says "done" for a run that is still open reads "w toku",
   with the contradiction named.
+- **The GitLab job that `init` prints for copying is printed as it runs on the runner.** On Windows it said `stonekeep.cmd`,
+  and after `npx` it held a second `npx`; both broke the job.
 - **The day of receipt is shown beside every deadline** in `request-status`, because the deadline comes from it and anybody can change
   it in the decisions file. Fields that the program does not know there are named. A day that has not come is called that.
 - **One judgement for a run:** `request-status`, `report create` and `panel plik --typ sprawa` ask the same function. So
