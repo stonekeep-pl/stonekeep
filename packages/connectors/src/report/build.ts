@@ -1366,7 +1366,7 @@ function toScope(
   }
   if (standIn.length > 0)
     notChecked.push(
-      `Połączenie programu z tą usługą sprawdzono dotąd najwyżej na atrapie, czyli programie, który ją udaje, nie na prawdziwym koncie: ${standIn.join(', ')}. Zajrzyj do panelu usługi i sprawdź, czy wynik z tego raportu się zgadza`,
+      `${standIn.join(', ')}: połączenie programu z tą usługą sprawdzono dotąd najwyżej na atrapie, czyli programie, który ją udaje, nie na prawdziwym koncie. Zajrzyj do panelu usługi i sprawdź, czy wynik z tego raportu się zgadza`,
     );
   // After an anonymization some columns of the person's rows keep their value. Numbers only: names of
   // columns belong to the technical side, and the reason in the config is free text. Tables that are

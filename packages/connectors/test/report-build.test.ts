@@ -1194,7 +1194,7 @@ describe('what the owner of a small shop reads', () => {
         l.includes('prawdziwym koncie'),
       );
     expect(says(report)).toEqual([
-      'Połączenie programu z tą usługą sprawdzono dotąd najwyżej na atrapie, czyli programie, który ją udaje, nie na prawdziwym koncie: Przelewy24. Zajrzyj do panelu usługi i sprawdź, czy wynik z tego raportu się zgadza',
+      'Przelewy24: połączenie programu z tą usługą sprawdzono dotąd najwyżej na atrapie, czyli programie, który ją udaje, nie na prawdziwym koncie. Zajrzyj do panelu usługi i sprawdź, czy wynik z tego raportu się zgadza',
     ]);
     // What a person did at the provider does not hang on our connection.
     expect(says(await run())).toEqual([]);
