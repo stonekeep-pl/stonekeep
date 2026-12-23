@@ -3,13 +3,13 @@
   "kind": "stonekeep-report",
   "project": "sklep-wisla",
   "caseNumber": "WISLA-DEMO-1",
-  "runId": "4efdc1cd-c2a3-4998-93a4-e3bc3ea3c045",
+  "runId": "e90e4927-05a9-4e75-8e5e-249a08224479",
   "simulation": true,
   "files": [
     {
       "path": "raport-dla-klienta.html",
-      "size": 14657,
-      "sha256": "abbce0463a4d2ae59306ce394201ac73b90795354cddc8e848aceba59b6a6103"
+      "size": 14957,
+      "sha256": "1acce89755465d8893d52b41f6d980a4e8b311d1793f219d88ddb32a78426536"
     },
     {
       "path": "raport-dla-klienta.json",
@@ -19,12 +19,12 @@
     {
       "path": "zalacznik-techniczny.html",
       "size": 6770,
-      "sha256": "fa357f61ab9ee8d01fb9b7d529f01e975285c4a0e922bea263c0a4952452aae8"
+      "sha256": "bc0005b0a90607121ef8c5866a0a1f2d7e71ee6edf321868b9b0ec693168edb9"
     },
     {
       "path": "zalacznik-techniczny.json",
       "size": 2920,
-      "sha256": "5250e7a5297c0874261ba130f87a8cba41574383d694d6a7c758d6721c8d6395"
+      "sha256": "8002c2358aa9f40c136acd4e912db9e7ba8e70c3ed99fe032ce2235c23ce3425"
     }
   ]
 }

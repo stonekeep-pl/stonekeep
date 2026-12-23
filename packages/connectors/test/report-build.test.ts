@@ -732,7 +732,7 @@ describe('closed and open agree with the tasks', () => {
     const all = (report: DeletionReport, over: Partial<ReportInput> = {}) =>
       buildReports(input(report, { confirmations: confirmAll(report), ...over }));
     const row = (c: { items: { label: string }[] }) =>
-      c.items.find((i) => i.label.includes('bez powiązania'));
+      c.items.find((i) => i.label.includes('nie wskazują już tej osoby'));
 
     it('with text: the report is open and one person has to read it', async () => {
       const report = await run(unlinked(['uwagi_kanarek']));

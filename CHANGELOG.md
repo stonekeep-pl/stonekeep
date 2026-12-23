@@ -4,6 +4,9 @@
 
 ### Breaking or visible changes
 
+- **Reports use the words of their reader:** "Nic nie blokuje, ale N pytań czeka" while questions wait; data no longer
+  kept are named; a report about a request with nothing compared is called "Raport realizacji wniosku"; both reports say
+  what a signature does and does not show. The advice on offers names art. 398 ust. 1 and 2 of the Polish act.
 - **`report verify` says which report lies there:** client, project, kind, case or release and the Polish time, before the
   good news. A signature is just as valid on the report of another client or on an older one. With `--client`, `--case` or
   `--release` a difference is an error with exit code 16. A signature that nobody checked is called unchecked, and another
