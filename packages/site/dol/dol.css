@@ -231,9 +231,9 @@ html:not([data-wyslano=tak]) .next>li:first-child::after,html[data-wyslano=tak] 
 }
 .form-done{max-width:34em;padding:1em 0}
 .form-done h3{font-size:var(--srodek)}
-.foot{--sk:max(100vw,900px);position:relative;overflow:clip;background:linear-gradient(#cdc8bc calc(var(--sk)*.1),#1c1c1b 0);color:var(--jasny);padding:calc(var(--sk)*.137) var(--os) calc(var(--opis)*2.2);font-size:var(--drobny);--os:max(20px,5.2vw)}
-/* the page ends on the raw edge of the stone, lit from above: the rendered break of the other pages, turned over */
-.foot::before{content:'';position:absolute;top:0;left:0;width:var(--sk);height:calc(var(--sk)*.2106);background:url(../kadry/krawedz-dol-2x.webp) 0 0/100% 100% no-repeat;transform:scale(-1);pointer-events:none}
+.foot{--sk:max(100vw,900px);position:relative;overflow:clip;background:linear-gradient(#cdc8bc calc(var(--sk)*.075),#1c1c1b 0);color:var(--jasny);padding:calc(var(--sk)*.147) var(--os) calc(var(--opis)*2.2);font-size:var(--drobny);--os:max(20px,5.2vw)}
+/* the page ends on the raw edge of the stone, lit from above: the full-width break of our own render, cut out and turned over */
+.foot::before{content:'';position:absolute;top:0;left:0;width:var(--sk);height:calc(var(--sk)*.17);background:url(../kadry/dol/kamien-krawedz.webp) 0 0/100% auto no-repeat;pointer-events:none}
 .foot-in{position:relative}
 @media (forced-colors:active){.foot{background:Canvas}.foot::before{display:none}}
 .foot a{color:inherit;text-underline-offset:.28em;text-decoration-thickness:1.5px}
@@ -315,6 +315,15 @@ html:not([data-wyslano=tak]) .next>li:first-child::after,html[data-wyslano=tak] 
 .dol fieldset[data-wybor] label{position:relative}
 .dol fieldset[data-wybor]:not([data-wybor=zdarzenie]) label:has(i[data-slad-stan=tak]) input:not(:checked)+span{box-shadow:inset 0 -1.5px 0 rgba(235,231,220,.5)}
 .dol fieldset[data-wybor] :checked~i[data-slad]{display:none!important}
+/* eight cases to choose from: eight equal cells cut into the slab, the chosen one is a light plate */
+.dol .d-zakres{--kom:max(52px,2.9vw)}
+.dol .d-zakres fieldset[data-wybor]{display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:1px 0 0 1px}
+.dol .d-zakres fieldset[data-wybor] label{justify-content:center;min-height:var(--kom);margin:-1px 0 0 -1px;padding:.2em .5em;border:1px solid #85827a;background:rgb(235 231 220/.09);font-size:clamp(17px,1.17vw,30px);line-height:1.1;text-align:center;text-wrap:balance}
+.dol .d-zakres fieldset[data-wybor] label:hover{background:rgb(235 231 220/.2)}
+.dol .d-zakres fieldset[data-wybor] label:has(:checked){z-index:1;background:var(--jasny);border-color:var(--jasny);color:var(--tusz)}
+.dol .d-zakres fieldset[data-wybor] input:checked+span{box-shadow:none}
+.dol .d-zakres label:has(>input:focus-visible){z-index:2}
+@media (forced-colors:active){.dol .d-zakres fieldset[data-wybor] label:has(:checked){background:Highlight;color:HighlightText;forced-color-adjust:none}.dol .d-zakres fieldset[data-wybor] label:has(:checked) span{color:HighlightText!important;outline:0}}
 .dol [data-dol-slady]{max-width:34em;margin-bottom:1.4em}
 .dol [data-dol-slady] ul{display:flex;flex-wrap:wrap;gap:.2em 1em}
 .dol [data-dol-slady] li[data-slad-stan=nie]{display:none}
@@ -372,7 +381,7 @@ html[data-dol=gotowe] .d-zakres .sprawy{display:none}
 .kto-co-panele .poziomy{display:block;margin:0}
 .kto-co-panele .poziomy li{position:absolute;left:var(--os);width:56vw;margin:0;font-size:min(2.85vw,5.7svh);line-height:1.1;font-weight:370;letter-spacing:-.015em;text-wrap:balance}
 .kto-co-panele .poziomy li:nth-child(1){top:16.6svh}.kto-co-panele .poziomy li:nth-child(2){top:49svh}
-.d-zakres .kadr>fieldset[data-wybor]{position:absolute;left:var(--a2);right:var(--os);top:5.6svh;display:grid;grid-template-columns:calc(var(--a3) - var(--a2)) calc(var(--a4) - var(--a3)) 18.4vw auto;justify-content:start;gap:.35em 0;margin:0}
+.d-zakres .kadr>fieldset[data-wybor]{position:absolute;left:var(--a2);right:var(--os);top:5.6svh;margin:0}
 html[data-dol=gotowe] .d-zakres>.cisza{position:absolute;inset:0;display:block;padding:0;pointer-events:none;background:none}
 html[data-dol=gotowe] .d-zakres .wstep{position:absolute;left:var(--os);top:91svh;width:62vw;max-width:none;color:var(--jasny);font-size:var(--drobny);line-height:1.3;pointer-events:auto}
 }
@@ -471,7 +480,7 @@ html:not([data-dol=gotowe]) .d-zakres .stan-4{opacity:1}
 @media (min-width:64em){
 .d-bezp .wstep,.d-zakres .wstep{font-size:var(--opis);line-height:1.3}
 .kto-co-panele .poziomy b,.kto-co-panele .poziomy .et,.kto-co-panele li>b{letter-spacing:0;font-size:max(21px,1.12vw);font-weight:500}
-html[data-dol=gotowe] .d-zakres .wstep{left:var(--a2);top:max(17.4svh,5.6svh + 106px);width:min(calc(100vw - var(--a2) - var(--os)),46em);font-size:max(19px,1.05vw);line-height:1.3}
+html[data-dol=gotowe] .d-zakres .wstep{left:var(--a2);top:calc(5.6svh + 2*var(--kom) + .9em);width:min(calc(100vw - var(--a2) - var(--os)),46em);font-size:max(19px,1.05vw);line-height:1.3}
 }
 .dol .soon{background:none;box-shadow:none;border:0;border-bottom:1px solid currentColor;font-weight:500;padding:0;color:inherit;text-transform:none;letter-spacing:0;border-radius:0}
 @media (min-width:64em){
@@ -710,7 +719,7 @@ html[data-dol=gotowe] .d-funkcje .grupa[data-panel="etap:slad"],html[data-dol=go
 .d-naruszenie .ter .art{font-weight:700}
 .d-funkcje{background:linear-gradient(90deg,#242422 62.8%,#827d71 62.8%)}
 .kto-co-panele{pointer-events:none}.kto-co-panele li{pointer-events:auto}
-.d-zakres .kadr>fieldset[data-wybor]{z-index:2;justify-items:start}
+.d-zakres .kadr>fieldset[data-wybor]{z-index:2}
 .dol{--sp:#1c1a17;--sw:#fffdf6}
 .d-naruszenie{--sp:#ebe7dc;--sw:#0b0a08}.d-bezp .jeszcze[open]{z-index:2}
 .dol :is(.faq-item,.regula:not(.porownaj)),.faq-item:last-child{border:0}
@@ -852,7 +861,10 @@ html[data-dol=gotowe] .d-funkcje .grupa[data-panel="etap:wykonaj"]{padding-right
 .d-cennik .haslo .prawa,.of.p{left:69vw}.of .cena .wers{font-size:calc(var(--wers)*1.03)}.d-cennik .kadr{padding-top:51vw}.porownanie tr{grid-template-columns:var(--os) 22.4vw 1fr 25.4vw var(--os)}
 }
 @media screen and (min-width:64em){
-.d.d-zakres{--cz:6.2vw;margin-top:calc(-1*var(--cz));padding-top:var(--cz);z-index:1;-webkit-mask:linear-gradient(transparent,#000 var(--cz));mask:linear-gradient(transparent,#000 var(--cz))}
+.d.d-zakres{--cz:6.2vw;margin-top:calc(-1*var(--cz));padding-top:var(--cz);z-index:1;--rk:url(../kadry/dol/kamien-krawedz.webp) 0 0/100% 9vw no-repeat;-webkit-mask:var(--rk),linear-gradient(transparent 3.3vw,#000 4.4vw);mask:var(--rk),linear-gradient(transparent 3.3vw,#000 4.4vw)}
+/* the slab of this section lies over the end of the one before with its own broken rim */
+.d.d-zakres::before{content:'';position:absolute;inset:0 0 auto;height:9vw;z-index:1;background:var(--rk);filter:brightness(.72);pointer-events:none}
+@media print,(forced-colors:active){.d.d-zakres{-webkit-mask:none;mask:none}.d.d-zakres::before{display:none}}
 .d.d-zakres .kadr>.tlo{overflow:visible}
 .d-zakres .stan::before{content:'';position:absolute;inset:calc(-1*var(--cz)) 0 auto;height:calc(var(--cz) + 1px);transform:scaleY(-1);background:var(--ob) 50% calc((max(100svh,540px) - max(56.25vw,100svh,540px))*.45)/max(100vw,177.78svh,960px) auto no-repeat}
 .stan-1{--ob:url(../kadry/dol/zakres-1-szeroki.webp)}.stan-2{--ob:url(../kadry/dol/zakres-2-szeroki.webp)}.stan-3{--ob:url(../kadry/dol/zakres-3-szeroki.webp)}.stan-4{--ob:url(../kadry/dol/zakres-4-szeroki.webp)}
@@ -868,8 +880,8 @@ html[data-dol=gotowe] .d-zakres>.cisza{top:var(--cz)}
 .d.d-final{background:#e4dcd1}
 .dol>.d:not(.d-raport){scroll-margin-top:calc(-1*var(--hh))}
 }
-@media (min-width:64em) and (max-width:84.99em){.d-zakres .kadr>fieldset[data-wybor] label{font-size:17px}}
-@media (min-width:64em) and (max-width:74.99em){.d-zakres .kadr>fieldset[data-wybor]{left:30vw;grid-template-columns:repeat(4,max-content);justify-content:space-between}}
+
+@media (min-width:64em) and (max-width:74.99em){.d-zakres .kadr>fieldset[data-wybor]{left:30vw}}
 /* Plate of the commands: a rule between the output and what the command touches; under 1400 px there is no room for it. */
 @media (min-width:1400px){.d-start{--wt:1.62}html[data-dol=gotowe] .d-start .skutki{gap:.45em 1em;padding-top:1em;border-top:1px solid rgb(235 231 220/.34)}}
 @media (min-width:64em) and (max-width:1399px){.d.d-start .kadr>.polecenia>.plyta-term{top:calc(15.3vw - 40svh)}.d.d-start .plyta-term>div:last-child{top:31.6vw}.d-start .plyta-polecenie .kod{margin-top:.35em}}

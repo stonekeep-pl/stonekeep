@@ -90,8 +90,7 @@
 .dol .d-zakres .kadr>.tlo{display:none}
 .dol .d-zakres .kadr>h2{grid-row:1;padding:24vw var(--os) 0;color:var(--jasny)}
 .dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-row:3;padding:0 var(--os);margin:2vw 0 6vw;display:grid;grid-template-columns:1fr 1fr;gap:0 4vw}
-.dol .d-zakres fieldset[data-wybor] label{min-height:48px;font-size:var(--drobny);line-height:1.15;padding:.2em 0}
-.dol .d-zakres fieldset[data-wybor] label span{padding-bottom:5px}
+.dol .d-zakres fieldset[data-wybor]{grid-template-columns:1fr 1fr;gap:0;width:auto;margin:2vw var(--os) 6vw;padding:1px 0 0 1px}
 .dol .d-zakres .sprawy li{min-height:44px;display:flex;align-items:center}
 html[data-dol=gotowe] .dol .d-zakres .sprawy{display:none}
 .dol .d-zakres .kto-co-panele{grid-row:4;grid-column:1;background:linear-gradient(#262626,#26262600 26% 82%,#262626),var(--z) 0 0/100% auto no-repeat;position:relative}
@@ -340,7 +339,7 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol .d-funkcje .tlo .stan-wykonaj{margin-top:-10vw;background-position:0 -65.9vw;--m:linear-gradient(transparent,#000 8vw)}
 /* kto co robi */
 .dol .d-zakres .kadr>h2{padding-top:13vw}
-.dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-template-columns:repeat(4,auto);justify-content:space-between;gap:0 3vw;margin:1vw 0 0}
+.dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-template-columns:repeat(4,1fr)}.dol .d-zakres fieldset[data-wybor]{margin:1.5vw var(--os) 0}.dol .d-zakres .sprawy{gap:0 3vw;margin:1vw 0 0}
 .dol .d-zakres{--z1:url(../kadry/dol/zakres-1-tablet.webp);--z2:url(../kadry/dol/zakres-2-tablet.webp);--z3:url(../kadry/dol/zakres-3-tablet.webp);--z4:url(../kadry/dol/zakres-4-tablet.webp)}
 .dol .d-zakres .poziomy{grid-template-rows:minmax(46vw,auto) minmax(47vw,auto) minmax(34vw,auto)}
 .dol .d-zakres .poziomy li{font-size:var(--srodek);max-width:21em}
