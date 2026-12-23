@@ -336,6 +336,11 @@ export interface ScopeFinding {
   unread?: true;
   /** For `no_proof`: GRANT lines that match this database and do not give the right, as the server shows them. */
   grants?: string[];
+  /**
+   * `one`: the server takes the most specific line, and these are it (MySQL without a role). `each`: how the
+   * server adds lines up is not known here, so every matching line was asked, and these lack the right.
+   */
+  grantsBy?: 'one' | 'each';
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;
@@ -449,9 +454,10 @@ export interface RunNote {
   /**
    * `event`: runs by itself, and may copy or bring back rows · `sequence`: a trigger takes a number, which
    * no rollback gives back · `general_log`, `slow_log`: the server writes questions down, with her values ·
-   * `binary_log`: old values stay in it until it expires, and replicas read it.
+   * `binary_log`: old values stay in it until it expires, and replicas read it ·
+   * `events_unseen`: the server runs events, and those of databases this login does not see are not checked.
    */
-  kind: 'event' | 'sequence' | 'general_log' | 'slow_log' | 'binary_log';
+  kind: 'event' | 'sequence' | 'general_log' | 'slow_log' | 'binary_log' | 'events_unseen';
   name?: string;
 }
 

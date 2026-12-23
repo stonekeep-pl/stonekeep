@@ -718,26 +718,41 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(whys(await look(p))).toEqual(['klienci no_proof']);
     });
 
-    it.each(['a default role', 'a role in a role'])(
-      'rights only through %s, as hostings give them, are seen',
-      async (form) => {
-        const p = await shop(SHOP, { rights: 'USAGE' });
-        const exact = p.name.replaceAll('_', '\\_');
-        const role = `sk_r_${p.user.slice('sk_s_'.length)}`.slice(0, 30);
-        const roles = form === 'a role in a role' ? [role, `${role}_w`] : [role];
-        try {
-          await run(
-            server.admin,
-            `${roles.map((r) => `CREATE ROLE ${r}`).join('; ')}; GRANT ALL PRIVILEGES ON "${exact}".* TO ${roles.at(-1) ?? ''};
-             ${roles.length > 1 ? `GRANT ${roles[1] ?? ''} TO ${role};` : ''} GRANT ${role} TO ${p.login};
+    it.each([
+      'a default role',
+      'a role in a role',
+      'a role in a role in a role',
+      'a role with a space in its name, in a role',
+    ])('rights only through %s, as hostings give them, are seen', async (form) => {
+      const p = await shop(SHOP, { rights: 'USAGE' });
+      const exact = p.name.replaceAll('_', '\\_');
+      // The engine's own session has ANSI_QUOTES: MariaDB then writes these names in double quotes.
+      const base = `sk_r_${p.user.slice('sk_s_'.length)}`.slice(0, 26);
+      const role = form.includes('space') ? `"${base} x"` : base;
+      // Three levels: MariaDB lists the rights of the inner roles itself; nobody asks for them one by one.
+      const inner = form.includes('space')
+        ? [`"${base} w"`]
+        : form.includes('in a role in a role')
+          ? [`${base}_w`, `${base}_v`]
+          : form.includes('in a role')
+            ? [`${base}_w`]
+            : [];
+      const roles = [role, ...inner];
+      try {
+        await run(
+          server.admin,
+          `${roles.map((r) => `CREATE ROLE ${r}`).join('; ')}; GRANT ALL PRIVILEGES ON "${exact}".* TO ${roles.at(-1) ?? ''};
+             ${roles
+               .slice(1)
+               .map((r, i) => `GRANT ${r} TO ${roles[i] ?? ''};`)
+               .join(' ')} GRANT ${role} TO ${p.login};
              SET DEFAULT ROLE ${role} ${name === 'mysql' ? 'TO' : 'FOR'} ${p.login}`,
-          );
-          expect(whys(await look(p))).toEqual([]);
-        } finally {
-          for (const r of roles.reverse()) await run(server.admin, `DROP ROLE IF EXISTS ${r}`);
-        }
-      },
-    );
+        );
+        expect(whys(await look(p))).toEqual([]);
+      } finally {
+        for (const r of roles.reverse()) await run(server.admin, `DROP ROLE IF EXISTS ${r}`);
+      }
+    });
 
     it('the rights of an active role count, also where the login has more (H5)', async () => {
       const p = await shop(SHOP, { rights: 'USAGE' });
@@ -1287,6 +1302,22 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         expect(await open()).toBeUndefined();
       },
     );
+
+    it('events of databases this login does not see are said where the server runs events (He)', async () => {
+      const p = await shop();
+      const [old] = await run<{ v: string }>(server.admin, 'SELECT @@GLOBAL.event_scheduler AS v');
+      back = [`SET GLOBAL event_scheduler = ${old?.v === 'DISABLED' ? 'OFF' : String(old?.v)}`];
+      const unseen = async (): Promise<boolean> =>
+        ((await look(p)).notes ?? []).some((n) => n.kind === 'events_unseen');
+      await run(server.admin, 'SET GLOBAL event_scheduler = ON');
+      expect(await unseen()).toBe(true);
+      await run(server.admin, 'SET GLOBAL event_scheduler = OFF');
+      expect(await unseen()).toBe(false);
+      // A login that sees the events of every database has nothing to be told.
+      await run(server.admin, 'SET GLOBAL event_scheduler = ON');
+      await run(server.admin, `GRANT EVENT ON *.* TO ${p.login}`);
+      expect(await unseen()).toBe(false);
+    });
 
     it.each(globals)('%s = %s for everybody does not reach the run', async (setting, value) => {
       const p = await shop();

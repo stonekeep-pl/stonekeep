@@ -253,6 +253,8 @@ const NOTE: Readonly<Record<RunNote['kind'], (name: string) => string>> = {
     `wyzwalacz pobiera numer z sekwencji ${name}. Ten numer nie wraca, gdy zmiany są wycofane`,
   general_log: () =>
     'serwer zapisuje każde zapytanie w dzienniku (general_log). Będą w nim też szukane wartości, np. e-mail tej osoby',
+  events_unseen: () =>
+    'serwer uruchamia zdarzenia (event_scheduler), a to konto nie widzi zdarzeń wszystkich baz. Zdarzeń innych baz program nie sprawdził: każde z nich może w swoim czasie zmienić dane tej osoby',
   slow_log: () =>
     'serwer zapisuje wolne zapytania w dzienniku (slow_query_log). Mogą w nim być szukane wartości, np. e-mail tej osoby',
 };

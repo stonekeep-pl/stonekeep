@@ -306,6 +306,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         expect(refusals).toContainEqual(
           expect.objectContaining({
             why: 'no_proof',
+            grantsBy: 'each',
             grants: [
               expect.stringMatching(new RegExp(`^GRANT EVENT ON ["\`]${p.name}["\`]\\.\\* TO `)),
             ],

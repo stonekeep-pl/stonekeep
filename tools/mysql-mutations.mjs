@@ -361,4 +361,11 @@ export const MUTATIONS = [
     '',
     'the plan and the copy name the databases this login sees',
   ],
+  // He of the cloud, 23.12.2026.
+  [
+    'mysql.ts',
+    "if (await this.eventsUnseen(client)) this.notes.push({ kind: 'events_unseen' });",
+    '',
+    '(He)',
+  ],
 ];

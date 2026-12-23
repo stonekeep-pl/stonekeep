@@ -391,12 +391,14 @@ export class MysqlConnector extends PostgresConnector {
   protected override async surroundings(client: pg.Client): Promise<Surroundings> {
     const { schema } = this.config.connection;
     this.notes = await readNotes(client, schema);
+    if (await this.eventsUnseen(client)) this.notes.push({ kind: 'events_unseen' });
     this.seen = await readDatabases(client);
     return readSurroundingsMysql(client, schema);
   }
   private notes: RunNote[] = [];
-  /** GRANT lines that took a right away the last time it was asked. */
+  /** GRANT lines that took a right away the last time it was asked, and whether each matching line was asked. */
   private takenAway: string[] = [];
+  private byEachLine = false;
   /** Accepted functions with a hidden text that may run: what they write, no rollback has to take back. */
   private readonly unsure = new Map<string, string>();
   private seen: string[] = [];
@@ -660,7 +662,12 @@ export class MysqlConnector extends PostgresConnector {
         cause: 'not_supported',
         rows: null,
         why: 'no_proof',
-        ...(this.takenAway.length > 0 ? { grants: this.takenAway } : {}),
+        ...(this.takenAway.length > 0
+          ? {
+              grants: this.takenAway,
+              grantsBy: this.byEachLine ? ('each' as const) : ('one' as const),
+            }
+          : {}),
       });
 
     const kinds = new Map(
@@ -693,22 +700,12 @@ export class MysqlConnector extends PostgresConnector {
     if (!roles) return { lines: await show('CURRENT_USER()'), roles };
     // MySQL writes the rights of its roles into the lines of the login; MariaDB shows them only for the role.
     if (!this.maria) return { lines: await show(`CURRENT_USER() USING ${role}`), roles };
-    const lines = await show('CURRENT_USER()');
-    // A role may hold roles: theirs count as well, each once.
-    const seen = new Set<string>();
-    for (let next = [role]; next.length > 0;) {
-      const now = next.filter((r) => !seen.has(r));
-      now.forEach((r) => seen.add(r));
-      next = [];
-      for (const r of now) {
-        const of = await show(`\`${r.replaceAll('`', '``')}\``).catch(() => ['nobody knows']);
-        lines.push(...of);
-        for (const l of of) {
-          const inner = /^GRANT `((?:[^`]|``)+)` TO /.exec(l)?.[1];
-          if (inner !== undefined) next.push(inner.replaceAll('``', '`'));
-        }
-      }
-    }
+    // MariaDB lists the rights of the roles inside the current one by itself, levels deep. Asking for an inner role
+    // directly would need rights this login does not have, and a "no" of that would refuse for nothing.
+    const lines = [
+      ...(await show('CURRENT_USER()')),
+      ...(await show(`\`${role.replaceAll('`', '``')}\``).catch(() => ['nobody knows'])),
+    ];
     return { lines, roles };
   }
   /** With this setting MySQL has no wildcards in a grant, and so no sign that takes their meaning away. */
@@ -718,6 +715,16 @@ export class MysqlConnector extends PostgresConnector {
     );
     return r.rows[0]?.Value === 'ON';
   }
+  /** The server runs events, and this login sees only those of databases it has the right EVENT on. */
+  private async eventsUnseen(client: pg.Client): Promise<boolean> {
+    const r = await client.query<{ on: string }>('SELECT @@GLOBAL.event_scheduler AS "on"');
+    if (!/^(?:ON|1)$/i.test(r.rows[0]?.on ?? '')) return false;
+    const { lines } = await this.rights(client);
+    return !lines.some((line) => {
+      const [, rights = ''] = /^GRANT (.+?) ON \*\.\* TO /.exec(line) ?? [];
+      return rights === 'ALL PRIVILEGES' || rights.split(', ').includes('EVENT');
+    });
+  }
   private async holds(client: pg.Client, wanted: string[], schema: string): Promise<boolean> {
     const { lines, roles } = await this.rights(client);
     const plain = await this.plainNames(client);
@@ -725,6 +732,7 @@ export class MysqlConnector extends PostgresConnector {
       lacking(lines, right, schema, plain, this.maria ? 'mariadb' : 'mysql', roles),
     );
     this.takenAway = [...new Set(missing.flatMap((m) => m ?? []))];
+    this.byEachLine = this.maria || roles;
     return missing.every((m) => m === undefined);
   }
   /** Tables and columns without a right are not even named, so a copy could call itself complete. */
@@ -839,6 +847,11 @@ export class MysqlConnector extends PostgresConnector {
   }
 }
 
+/** A name as the server writes it: in backticks, or in double quotes where the session has ANSI_QUOTES. */
+const QUOTED = '(?:`(?:[^`]|``)+`|"(?:[^"]|"")+")';
+/** MariaDB writes the default role into SHOW GRANTS. That is no revoke. */
+const DEFAULT_ROLE = new RegExp(`^SET DEFAULT ROLE (?:${QUOTED}|NONE) FOR ${QUOTED}@${QUOTED}$`);
+
 /**
  * Do these GRANT lines give a right to every table of a database? A line nobody understands: no. Rights for
  * all databases (`*.*`) always count. Of the lines for one database MySQL takes one, the most specific: a name
@@ -868,7 +881,7 @@ export function lacking(
   roles = false,
 ): string[] | undefined {
   // MariaDB writes the default role into the list; that is no revoke.
-  const listed = lines.filter((l) => !/^SET DEFAULT ROLE (?:`(?:[^`]|``)*`|\S+) FOR \S+$/.test(l));
+  const listed = lines.filter((l) => !DEFAULT_ROLE.test(l));
   if (listed.some((l) => !l.startsWith('GRANT ')))
     return listed.filter((l) => !l.startsWith('GRANT ')); // partial revokes
   const rows = listed.flatMap((line) => {

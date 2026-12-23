@@ -396,11 +396,14 @@ function refusalsPl(findings: unknown): string[] {
   }
   // 4. The lines that take a right away, so that the owner knows what to change.
   const grants = [...new Set((findings as ScopeFinding[]).flatMap((f) => f.grants ?? []))];
+  const each = (findings as ScopeFinding[]).some((f) => f.grantsBy === 'each');
   return [
     ...[...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.`),
     ...(grants.length > 0
       ? [
-          `Serwer bierze pod uwagę ${grants.length === 1 ? 'ten wiersz' : 'te wiersze'}, choć ${grants.length === 1 ? 'pasuje' : 'pasują'} też do innych baz, i ${grants.length === 1 ? 'nie daje' : 'nie dają'} tego prawa: ${grants.join('; ')}. Popraw ${grants.length === 1 ? 'go' : 'je'} albo usuń.`,
+          each
+            ? `Do tej bazy pasuje kilka wierszy GRANT, a program nie umie rozróżnić, jak serwer łączy z nich prawa. Sprawdził więc każdy z osobna i ${grants.length === 1 ? 'ten nie daje' : 'te nie dają'} tego prawa: ${grants.join('; ')}. Daj potrzebne prawa w jednym wierszu dla tej bazy albo popraw ${grants.length === 1 ? 'ten' : 'te'}.`
+            : `Serwer bierze pod uwagę ${grants.length === 1 ? 'ten wiersz' : 'te wiersze'}, choć ${grants.length === 1 ? 'pasuje' : 'pasują'} też do innych baz, i ${grants.length === 1 ? 'nie daje' : 'nie dają'} tego prawa: ${grants.join('; ')}. Popraw ${grants.length === 1 ? 'go' : 'je'} albo usuń.`,
         ]
       : []),
     ...(unseen.length > 0 ? [unseenPl(unseen)] : []),
