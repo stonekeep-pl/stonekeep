@@ -45,7 +45,14 @@ export function collectReportContext(root: string): ReportContext {
   const status =
     commit === null
       ? null
-      : git(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=normal']);
+      : git(dir, [
+          'status',
+          '--porcelain=v1',
+          '-z',
+          '--untracked-files=normal',
+          // a submodule has its own config, with its own programs: its changes are its own report
+          '--ignore-submodules=all',
+        ]);
   return {
     tool: { name: '@stonekeep/core', version: VERSION },
     commit,

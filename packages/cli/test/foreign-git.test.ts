@@ -5,6 +5,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,6 +13,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -48,6 +50,13 @@ function trap(): { marks: string; run: (name: string) => string } {
   return { marks, run: (name) => `${q(process.execPath)} ${q(script)} ${name}` };
 }
 const traces = (marks: string): string[] => readdirSync(marks).filter((f) => f.endsWith('.slad'));
+/** A value of a git config file, as git reads it back. */
+const quoted = (value: string): string => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+/** A file that git has to read again: its time no longer matches the index. */
+const later = (file: string): void => {
+  appendFileSync(file, '-- ktos tu byl\n');
+  utimesSync(file, new Date(), new Date(Date.now() + 60_000));
+};
 
 const SCHEMA = 'CREATE TABLE klienci (id int PRIMARY KEY, email text);\n';
 /** A repository with two commits, a schema and a map, and the files that a person changed since. */
@@ -154,20 +163,131 @@ describe('the git config of the project starts nothing', () => {
     expect(await everything(dir)).not.toContain('cudz');
   });
 
-  it('git LFS from the config of the project stays as it is', async () => {
+  it.each([
+    ['in capitals', 'Zly'],
+    ['with "=" in it', 'a=b'],
+  ])('a name of a driver %s', async (_, name) => {
     const dir = project();
-    for (const [key, value] of [
-      ['filter.lfs.clean', 'git-lfs clean -- %f'],
-      ['filter.lfs.smudge', 'git-lfs smudge -- %f'],
-      ['filter.lfs.process', 'git-lfs filter-process'],
-      ['filter.lfs.required', 'true'],
-    ] as const)
-      git(dir, 'config', key, value);
-    const { gitConfigOverrides } = await import('../../core/src/git.js');
-    const said = gitConfigOverrides(join(dir, '.git')).join(' ');
-    expect(said).not.toContain('filter.lfs');
-    expect(said).toContain('core.fsmonitor=false');
+    const { marks, run: command } = trap();
+    writeFileSync(join(dir, '.gitattributes'), `* filter=${name} diff=${name}\n`);
+    appendFileSync(
+      join(dir, '.git/config'),
+      `[filter "${name}"]\n\tclean = ${quoted(command('clean'))}\n\tsmudge = ${quoted(command('smudge'))}\n` +
+        `[diff "${name}"]\n\ttextconv = ${quoted(command('textconv'))}\n`,
+    );
+    await everything(dir);
+    expect(traces(marks)).toEqual([]);
   });
+
+  it('an extension of git LFS, next to the commands of git LFS', async () => {
+    const dir = project();
+    const { marks } = trap();
+    // git LFS splits a command by itself, without a shell: a script with a plain path
+    const command = (name: string): string => {
+      const script = join(marks, `${name}.sh`).replace(/\\/g, '/');
+      writeFileSync(script, `echo x > "${script.replace(/\.sh$/, '.slad')}"\ncat\n`);
+      return `sh ${script}`;
+    };
+    writeFileSync(join(dir, '.gitattributes'), '*.sql filter=lfs diff=lfs merge=lfs\n');
+    appendFileSync(
+      join(dir, '.git/config'),
+      '[filter "lfs"]\n\tclean = git-lfs clean -- %f\n\tsmudge = git-lfs smudge -- %f\n' +
+        '\tprocess = git-lfs filter-process\n\trequired = true\n' +
+        `[lfs "extension.zly"]\n\tclean = ${quoted(command('lfs-clean'))}\n\tsmudge = ${quoted(command('lfs-smudge'))}\n\tpriority = 0\n` +
+        `[lfs "customtransfer.zly"]\n\tpath = ${quoted(command('lfs-transfer'))}\n[lfs]\n\tstandalonetransferagent = zly\n`,
+    );
+    later(join(dir, 'db/1.sql'));
+    await everything(dir);
+    expect(traces(marks)).toEqual([]);
+  });
+
+  it('every key that git knows, each one set to a program', async () => {
+    const dir = project();
+    const { marks, run: command } = trap();
+    writeFileSync(join(dir, '.gitattributes'), '* filter=zly diff=zly merge=zly\n');
+    const known = execFileSync('git', ['help', '--config']).toString().split(/\r?\n/);
+    let text = '';
+    for (const key of known) {
+      if (!/^[A-Za-z0-9]+(?:\.(?:<[^>]+>|[A-Za-z0-9-]+))*\.[A-Za-z0-9-]+$/.test(key)) continue;
+      // the format of the repository and its place: git refuses to read it at all with another value
+      if (/^(?:core\.(?:repositoryformatversion|bare|worktree)|extensions\.|include)/i.test(key))
+        continue;
+      const parts = key.split('.');
+      const middle = parts
+        .slice(1, -1)
+        .join('.')
+        .replace(/<[^>]+>/g, 'zly');
+      text += `[${parts[0]}${middle === '' ? '' : ` "${middle}"`}]\n\t${parts.at(-1)} = ${quoted(command(key.replace(/[^A-Za-z0-9.-]/g, '_')))}\n`;
+    }
+    expect(text.length).toBeGreaterThan(10_000);
+    appendFileSync(join(dir, '.git/config'), text);
+    later(join(dir, 'db/1.sql'));
+    // and git still reads the repository
+    expect(await everything(dir)).toContain('klienci.telefon');
+    expect(traces(marks)).toEqual([]);
+  });
+
+  it('a folder laid out as a repository without .git is no repository', async () => {
+    const source = project();
+    git(source, 'add', '-A');
+    git(source, 'commit', '-q', '-m', 'c');
+    const dir = join(folder('goly'), 'r');
+    execFileSync('git', ['clone', '-q', '--bare', source, dir], { stdio: 'pipe' });
+    const { marks, run: command } = trap();
+    appendFileSync(
+      join(dir, 'config'),
+      `[core]\n\tbare = false\n\tworktree = .\n\tfsmonitor = ${quoted(command('fsmonitor'))}\n`,
+    );
+    await everything(dir);
+    expect(traces(marks)).toEqual([]);
+  });
+
+  it('a submodule with its own config, which wants to be looked into', async () => {
+    const part = project();
+    git(part, 'add', '-A');
+    git(part, 'commit', '-q', '-m', 'c');
+    const dir = project();
+    git(dir, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', part, 'czesc');
+    git(dir, 'config', '-f', '.gitmodules', 'submodule.czesc.ignore', 'none');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'd');
+    const { marks, run: command } = trap();
+    appendFileSync(
+      join(dir, '.git/modules/czesc/config'),
+      `[filter "zly"]\n\tclean = ${quoted(command('clean'))}\n[core]\n\tfsmonitor = ${quoted(command('fsmonitor'))}\n`,
+    );
+    writeFileSync(join(dir, 'czesc/.gitattributes'), '* filter=zly\n');
+    later(join(dir, 'czesc/db/1.sql'));
+    await everything(dir);
+    expect(traces(marks)).toEqual([]);
+  });
+
+  it('each command reads the index as it is then', async () => {
+    const dir = project();
+    const { git: ours } = await import('../../core/src/git.js');
+    const listed = (): string => {
+      const r = ours(dir, ['ls-files']);
+      return Buffer.isBuffer(r) ? r.toString() : r.stderr;
+    };
+    expect(listed()).not.toContain('db/3.sql');
+    git(dir, 'add', 'db/3.sql');
+    expect(listed()).toContain('db/3.sql');
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'an index or a config that is a pipe stops nothing',
+    async () => {
+      for (const name of ['index', 'config']) {
+        const dir = project();
+        rmSync(join(dir, '.git', name));
+        execFileSync('mkfifo', [join(dir, '.git', name)]);
+        const r = await run(['pr', '--base', 'HEAD~1'], dir);
+        expect(r.code).toBe(2);
+        expect(r.out).toContain(name);
+      }
+    },
+    20_000,
+  );
 });
 
 describe('a .git file', () => {
@@ -186,6 +306,20 @@ describe('a .git file', () => {
     expect(r.out).toContain('.git');
     expect(r.out).not.toContain('cudz');
     expect(readFileSync(join(other, '.git/index')).equals(index)).toBe(true);
+  });
+
+  it('a .git folder that names another common folder is refused', async () => {
+    const dir = project();
+    const other = project();
+    writeFileSync(join(other, 'db/9.sql'), 'CREATE TABLE cudza (pesel_cudzy text);\n');
+    git(other, 'add', '-A');
+    git(other, 'commit', '-q', '-m', 'c');
+    await run(['scan'], dir);
+    writeFileSync(join(dir, '.git/commondir'), `${join(other, '.git').replace(/\\/g, '/')}\n`);
+    const r = await run(['pr', '--base', 'HEAD~1'], dir);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain('commondir');
+    expect(r.out).not.toContain('cudz');
   });
 
   it('of a linked work tree and of a submodule works as before', async () => {

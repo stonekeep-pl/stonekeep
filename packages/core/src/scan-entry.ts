@@ -13,6 +13,7 @@ export type {
   TableToAssess,
 } from './types.js';
 export { StonekeepError, errorMessage } from './errors.js';
+export { openGitRun } from './git.js';
 export { MissingPackageError, packageSpecs } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
 export { parseJsonText } from './json-text.js';

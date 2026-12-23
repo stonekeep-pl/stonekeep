@@ -1,27 +1,38 @@
 /**
  * Every git command of the program runs here. A project can come with its .git, as an archive or a copied
- * folder, and its own config could make git start a program (a filter, a monitor of the file system, a
- * converter for diffs), work on another folder or read another repository. So the program finds the
- * repository itself, accepts a `.git` file only where the other side points back, neutralises every key of
- * the repository's own config that can start a program, and lets git touch a copy of the index only.
+ * folder, and its config could make git start a program (a filter, a monitor of the file system, a converter
+ * for diffs, an extension of Git LFS), work on another folder or read another repository.
+ *
+ * So git never sees the config of the repository. Each run gets a git folder of its own in a temporary
+ * folder: HEAD, the refs and a copy of the index of the repository, its objects where they are, and a
+ * config written here. Of the repository's config only the few keys that git needs to read the repository
+ * the same way are taken over, each with a value checked here; the config of the person (global and system)
+ * gives the same keys and nothing else. No name of a driver, no command and no included file of anybody
+ * reaches git, so no list of forbidden keys has to be complete.
  */
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
+  statSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { StonekeepError } from './errors.js';
 
 const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+/** Files of refs copied for one run; more is no repository that a person keeps by hand. */
+const MAX_REF_FILES = 200_000;
 
-/** Variables that a git hook sets. They would point git at another repository or directory. */
+/** Variables that a git hook sets or a person exports. They would point git at another place or config. */
 const REPOSITORY_VARIABLES = [
   'GIT_DIR',
   'GIT_WORK_TREE',
@@ -34,11 +45,15 @@ const REPOSITORY_VARIABLES = [
   'GIT_CONFIG',
   'GIT_CONFIG_PARAMETERS',
   'GIT_CONFIG_COUNT',
+  'GIT_CONFIG_GLOBAL',
+  'GIT_CONFIG_SYSTEM',
+  'GIT_CONFIG_NOSYSTEM',
   'GIT_EXTERNAL_DIFF',
   'GIT_PAGER',
   'GIT_SSH',
   'GIT_SSH_COMMAND',
   'GIT_ASKPASS',
+  'GIT_CEILING_DIRECTORIES',
 ];
 
 export interface GitFailure {
@@ -49,14 +64,14 @@ export function failed(result: Buffer | GitFailure): result is GitFailure {
   return !Buffer.isBuffer(result);
 }
 
-/** The commands of Git LFS as `git lfs install --local` writes them: the same as in the global config. */
-const LFS = new Map([
-  ['filter.lfs.clean', 'git-lfs clean -- %f'],
-  ['filter.lfs.smudge', 'git-lfs smudge -- %f'],
-  ['filter.lfs.process', 'git-lfs filter-process'],
-]);
+/** The failure of a step that gives something else than the output of git. */
+const broken = (result: unknown): result is GitFailure =>
+  typeof result === 'object' && result !== null && 'stderr' in result && !Buffer.isBuffer(result);
 
-/** Keys whose value git starts as a program, whatever the repository says. */
+/**
+ * Given on the command line as well. With the config of the run they say nothing new; they hold where an
+ * older git does not know GIT_CONFIG_GLOBAL (2.32) and reads the config of the person.
+ */
 const ALWAYS = [
   'core.fsmonitor=false',
   'core.pager=cat',
@@ -70,144 +85,333 @@ const ALWAYS = [
   'core.untrackedCache=false',
   'protocol.allow=never',
   'log.showSignature=false',
+  'filter.lfs.clean=',
+  'filter.lfs.smudge=',
+  'filter.lfs.process=',
+  'filter.lfs.required=false',
+  // a submodule has a config of its own, which none of this replaces: git never goes into one
+  'submodule.recurse=false',
+  'diff.ignoreSubmodules=all',
+  'status.submoduleSummary=false',
 ];
 
-/**
- * `-c` arguments for the repository at `gitDir`. Named drivers of filters and diffs are defined by the keys
- * of the repository and its included files: each of them is emptied, which git reads as "no program".
- */
-export function gitConfigOverrides(gitDir: string): string[] {
-  const listed = run(['--git-dir', gitDir, 'config', '--list', '--show-scope', '-z'], {});
-  const own = failed(listed)
-    ? []
-    : listed
-        .toString('utf8')
-        .split('\0')
-        .reduce<[scope: string, key: string, value: string][]>((all, item, i, parts) => {
-          if (i % 2 === 1) {
-            const [key = '', ...value] = item.split('\n');
-            all.push([parts[i - 1] ?? '', key.toLowerCase(), value.join('\n')]);
-          }
-          return all;
-        }, [])
-        .filter(([scope]) => scope === 'local' || scope === 'worktree');
-  const out = [...ALWAYS, `core.hooksPath=${join(tmpdir(), 'stonekeep-bez-hakow')}`];
-  const drivers = (kind: string) =>
-    new Set(
-      own.flatMap(([, key]) => {
-        const name = new RegExp(`^${kind}\\.(.+)\\.[^.]+$`).exec(key)?.[1];
-        return name === undefined ? [] : [name];
-      }),
-    );
-  for (const name of drivers('filter')) {
-    const keys = ['clean', 'smudge', 'process'].map((k) => `filter.${name}.${k}`);
-    // the commands of Git LFS stay, and only when the repository says nothing else
-    if (keys.every((k) => own.every(([, key, value]) => key !== k || LFS.get(k) === value)))
-      continue;
-    out.push(...keys.map((k) => `${k}=`), `filter.${name}.required=false`);
-  }
-  for (const name of drivers('diff'))
-    out.push(`diff.${name}.textconv=`, `diff.${name}.command=`, `diff.${name}.cachetextconv=false`);
-  return out.flatMap((setting) => ['-c', setting]);
-}
+const BOOLEAN = /^(?:true|false|yes|no|on|off|1|0|)$/i;
+/** Keys that change how git reads the files of this repository, and the values they can have. */
+const TAKEN = new Map<string, RegExp>([
+  ['core.autocrlf', /^(?:true|false|yes|no|on|off|1|0|input|)$/i],
+  ['core.eol', /^(?:lf|crlf|native)$/i],
+  ['core.ignorecase', BOOLEAN],
+  ['core.filemode', BOOLEAN],
+  ['core.symlinks', BOOLEAN],
+  ['core.precomposeunicode', BOOLEAN],
+  ['core.longpaths', BOOLEAN],
+  ['core.sparsecheckout', BOOLEAN],
+  ['core.sparsecheckoutcone', BOOLEAN],
+  ['index.sparse', BOOLEAN],
+]);
+/** Only the repository says how it is stored. An extension git does not know makes it refuse to read. */
+const EXTENSION = /^extensions\.[a-z0-9]{1,40}$/;
+const EXTENSION_VALUE = /^[A-Za-z0-9._-]{1,64}$/;
+
+type Entry = [key: string, value: string];
 
 interface Repository {
   /** The top of the working tree. */
   top: string;
+  /** The git folder of this working tree: HEAD and the index. */
   gitDir: string;
+  /** The git folder with the config, the refs and the objects; the same one, except in a linked work tree. */
+  common: string;
+}
+
+/** A plain file, not a link, a pipe or a device: reading a pipe would wait forever. */
+function plainFile(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
+}
+const real = (path: string): string | undefined => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+};
+const refused = (text: string): StonekeepError => new StonekeepError('SAFETY', text);
+const OWN_COPY = 'Porównaj z kopią projektu z własnym folderem .git.';
+
+/** The common folder of a linked work tree, when it really holds this tree among its own. */
+function commonOf(gitDir: string, dotGit: string): string {
+  const file = join(gitDir, 'commondir');
+  if (!existsSync(file)) return gitDir;
+  if (!plainFile(file))
+    throw refused(`${file} nie jest zwykłym plikiem. Niczego nie odczytano. ${OWN_COPY}`);
+  const common = resolve(gitDir, readFileSync(file, 'utf8').trim());
+  if (real(dirname(gitDir)) !== real(join(common, 'worktrees')))
+    throw refused(
+      `Repozytorium wskazane przez ${dotGit} przenosi odczyt do innego repozytorium. Niczego z niego nie odczytano. ${OWN_COPY}`,
+    );
+  return common;
 }
 
 /** The folder of a `.git` file, when the repository it names says that this folder is one of its trees. */
 function linkedGitDir(dotGit: string, folder: string): string | undefined {
+  if (!plainFile(dotGit)) return undefined;
   const written = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(dotGit, 'utf8'))?.[1];
   if (written === undefined) return undefined;
   const gitDir = resolve(folder, written);
-  const real = (path: string): string | undefined => {
-    try {
-      return realpathSync(path);
-    } catch {
-      return undefined;
-    }
-  };
   // a linked work tree: `git worktree add` keeps the way back in `gitdir`
   const back = join(gitDir, 'gitdir');
-  if (existsSync(back)) {
+  if (plainFile(back)) {
     const named = readFileSync(back, 'utf8').trim();
     if (real(resolve(gitDir, named)) === real(dotGit)) return gitDir;
   }
   // a submodule: its repository lies in the one above and names this folder as its work tree
   const config = join(gitDir, 'config');
-  if (existsSync(config)) {
+  if (plainFile(config)) {
     const tree = /^\s*worktree\s*=\s*(.+?)\s*$/m.exec(readFileSync(config, 'utf8'))?.[1];
     if (tree !== undefined && real(resolve(gitDir, tree)) === real(folder)) return gitDir;
   }
   return undefined;
 }
 
-/** The repository of a folder, found without asking git; undefined outside of any. */
+/**
+ * The repository of a folder, found without asking git: only a `.git` folder or file counts, never a folder
+ * laid out as a repository by itself. Undefined outside of any.
+ */
 function repositoryOf(root: string): Repository | undefined {
   for (let folder = resolve(root); ; folder = dirname(folder)) {
     const dotGit = join(folder, '.git');
     const found = lstatSync(dotGit, { throwIfNoEntry: false });
-    if (found?.isDirectory()) return { top: folder, gitDir: dotGit };
+    if (found?.isDirectory()) {
+      // a `.git` folder of its own is the common folder; one that says otherwise reads somebody else's
+      if (existsSync(join(dotGit, 'commondir')))
+        throw refused(
+          `${dotGit} przenosi odczyt do innego repozytorium (plik commondir). Niczego z niego nie odczytano. ${OWN_COPY}`,
+        );
+      return { top: folder, gitDir: dotGit, common: dotGit };
+    }
     if (found?.isFile()) {
       const gitDir = linkedGitDir(dotGit, folder);
       if (gitDir === undefined)
-        throw new StonekeepError(
-          'SAFETY',
-          `Plik ${dotGit} wskazuje repozytorium, które nie uznaje tego folderu za swój: ani za drzewo robocze, ani za moduł. Niczego z niego nie odczytano. Porównaj z kopią projektu z własnym folderem .git.`,
+        throw refused(
+          `Plik ${dotGit} wskazuje repozytorium, które nie uznaje tego folderu za swój: ani za drzewo robocze, ani za moduł. Niczego z niego nie odczytano. ${OWN_COPY}`,
         );
-      return { top: folder, gitDir };
+      return { top: folder, gitDir, common: commonOf(gitDir, dotGit) };
     }
-    if (found?.isSymbolicLink())
-      throw new StonekeepError(
-        'SAFETY',
-        `${dotGit} jest dowiązaniem do innego miejsca. Niczego z niego nie odczytano. Porównaj z kopią projektu z własnym folderem .git.`,
+    if (found !== undefined)
+      throw refused(
+        `${dotGit} nie jest ani folderem, ani zwykłym plikiem (na przykład dowiązaniem do innego miejsca). Niczego z niego nie odczytano. ${OWN_COPY}`,
       );
     if (dirname(folder) === folder) return undefined;
   }
 }
 
-/** The copy of the index for git to read and to refresh, one for each repository of a run. */
-let copies: string | undefined;
-const copied = new Map<string, string>();
-function indexCopy(gitDir: string): string | undefined {
-  const index = join(gitDir, 'index');
-  if (!existsSync(index)) return undefined;
-  const known = copied.get(gitDir);
-  if (known !== undefined) return known;
-  if (copies === undefined) {
-    const made = mkdtempSync(join(tmpdir(), 'stonekeep-indeks-'));
-    copies = made;
-    process.once('exit', () => rmSync(made, { recursive: true, force: true }));
-  }
-  const copy = join(copies, `${copied.size}`);
-  copyFileSync(index, copy);
-  copied.set(gitDir, copy);
-  return copy;
+/** Entries of one config file as git reads it; `--no-includes`, so no other file is opened. */
+function entriesOf(args: readonly string[]): Entry[] | GitFailure {
+  const listed = run(['config', ...args, '--list', '-z'], {});
+  if (failed(listed)) return listed;
+  return listed
+    .toString('utf8')
+    .split('\0')
+    .filter((item) => item !== '')
+    .map((item): Entry => {
+      const [key = '', ...value] = item.split('\n');
+      // a key without `=` is a boolean that is true
+      return [key.toLowerCase(), value.length === 0 ? 'true' : value.join('\n')];
+    });
 }
 
-const settled = new Map<string, { args: string[]; env: Record<string, string> }>();
+/**
+ * The config of the run. From the person's system and global config and from the repository only the keys
+ * of TAKEN, from the repository also its format and extensions, each with a value that is checked here.
+ */
+function configOf(repo: Repository): string | GitFailure {
+  const local = join(repo.common, 'config');
+  if (!plainFile(local)) return { stderr: `${local} is not a regular file` };
+  const theirs = entriesOf(['--file', local, '--no-includes']);
+  if (broken(theirs)) return theirs;
+  const worktreeConfig = theirs.some(
+    ([key, value]) => key === 'extensions.worktreeconfig' && /^(?:true|yes|on|1)$/i.test(value),
+  );
+  const perTree = join(repo.gitDir, 'config.worktree');
+  let tree: Entry[] = [];
+  if (worktreeConfig && repo.gitDir !== repo.common && existsSync(perTree)) {
+    if (!plainFile(perTree)) return { stderr: `${perTree} is not a regular file` };
+    const read = entriesOf(['--file', perTree, '--no-includes']);
+    if (broken(read)) return read;
+    tree = read;
+  }
+  // the person's own config, includes and all; a missing file is no failure
+  const person = (['--system', '--global'] as const).flatMap((scope) => {
+    const read = entriesOf([scope, '--includes']);
+    return broken(read) ? [] : read;
+  });
+  const version =
+    theirs.filter(([key]) => key === 'core.repositoryformatversion').at(-1)?.[1] ?? '0';
+  if (!/^[01]$/.test(version))
+    return {
+      stderr: `unsupported repository format version ${JSON.stringify(version.slice(0, 20))}`,
+    };
+  const settings = new Map<string, string>();
+  for (const [key, value] of [...person, ...theirs, ...tree]) {
+    const allowed = TAKEN.get(key);
+    if (allowed?.test(value)) settings.set(key, value === '' ? 'true' : value);
+  }
+  const extensions = new Map<string, string>();
+  for (const [key, value] of theirs) {
+    if (!EXTENSION.test(key)) continue;
+    // an extension with a value that cannot be written here is one that git would read differently
+    if (!EXTENSION_VALUE.test(value))
+      return { stderr: `the repository has an extension that cannot be read: ${key}` };
+    extensions.set(key.slice('extensions.'.length), value);
+  }
+  const core = [...settings].filter(([key]) => key.startsWith('core.'));
+  const index = [...settings].filter(([key]) => key.startsWith('index.'));
+  const section = (name: string, keys: [string, string][]) =>
+    keys.length === 0 ? '' : `[${name}]\n${keys.map(([k, v]) => `\t${k} = ${v}\n`).join('')}`;
+  return (
+    `[core]\n\trepositoryformatversion = ${version}\n\tbare = false\n` +
+    core.map(([key, value]) => `\t${key.slice('core.'.length)} = ${value}\n`).join('') +
+    section(
+      'index',
+      index.map(([key, value]) => [key.slice('index.'.length), value]),
+    ) +
+    section('extensions', [...extensions])
+  );
+}
+
+/** Copies the plain files of a folder; links, pipes and devices stay behind. Returns how many it copied. */
+function copyPlain(from: string, to: string, budget: number): number {
+  let copied = 0;
+  const walk = (source: string, target: string): void => {
+    mkdirSync(target, { recursive: true });
+    for (const entry of readdirSync(source, { withFileTypes: true })) {
+      const path = join(source, entry.name);
+      if (entry.isDirectory()) walk(path, join(target, entry.name));
+      else if (entry.isFile()) {
+        if (++copied > budget) throw new RangeError('too many');
+        copyFileSync(path, join(target, entry.name));
+      }
+    }
+  };
+  if (lstatSync(from, { throwIfNoEntry: false })?.isDirectory()) walk(from, to);
+  return copied;
+}
+
+interface Prepared {
+  args: string[];
+  env: Record<string, string>;
+  folder: string;
+}
+
+/** The git folder of one run: what git needs to read the repository, and the config of the run. */
+function prepare(repo: Repository): Prepared | GitFailure {
+  const head = join(repo.gitDir, 'HEAD');
+  const index = join(repo.gitDir, 'index');
+  const objects = join(repo.common, 'objects');
+  for (const [path, needed] of [
+    [head, true],
+    [index, false],
+  ] as const) {
+    if (!existsSync(path) && !needed) continue;
+    if (!plainFile(path)) return { stderr: `${path} is not a regular file` };
+  }
+  if (!statSync(objects, { throwIfNoEntry: false })?.isDirectory())
+    return { stderr: `not a git repository: ${objects} is not a folder` };
+  const config = configOf(repo);
+  if (broken(config)) return config;
+  const folder = mkdtempSync(join(tmpdir(), 'stonekeep-git-'));
+  try {
+    writeFileSync(join(folder, 'config'), config);
+    writeFileSync(join(folder, 'pusty-config'), '');
+    mkdirSync(join(folder, 'objects'));
+    // the index is copied, so that git can refresh it without touching the repository
+    for (const name of ['HEAD', 'index', 'FETCH_HEAD', 'ORIG_HEAD', 'MERGE_HEAD'])
+      if (plainFile(join(repo.gitDir, name)))
+        copyFileSync(join(repo.gitDir, name), join(folder, name));
+    for (const name of ['packed-refs', 'shallow'])
+      if (plainFile(join(repo.common, name)))
+        copyFileSync(join(repo.common, name), join(folder, name));
+    let budget = MAX_REF_FILES;
+    for (const name of ['refs', 'reftable', 'info']) {
+      budget -= copyPlain(join(repo.common, name), join(folder, name), budget);
+    }
+    // a linked work tree keeps its own sparse checkout
+    if (repo.gitDir !== repo.common)
+      copyPlain(join(repo.gitDir, 'info'), join(folder, 'info'), budget);
+    mkdirSync(join(folder, 'refs'), { recursive: true });
+  } catch (error) {
+    rmSync(folder, { recursive: true, force: true });
+    if (error instanceof RangeError)
+      return { stderr: `the repository has more than ${MAX_REF_FILES} files of refs` };
+    throw error;
+  }
+  return {
+    folder,
+    args: [
+      ...ALWAYS.flatMap((setting) => ['-c', setting]),
+      '-c',
+      `core.hooksPath=${join(folder, 'bez-hakow')}`,
+      // An explicit git folder also turns off git's own check for a repository of another user
+      // (safe.directory). That is meant: the check guards against the config of such a repository, and
+      // git never reads it here.
+      '--git-dir',
+      folder,
+      '--work-tree',
+      repo.top,
+    ],
+    env: {
+      GIT_OBJECT_DIRECTORY: objects,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: join(folder, 'pusty-config'),
+    },
+  };
+}
+
+/** The folders of the open run, one for each repository; outside of a run each command gets its own. */
+let current: Map<string, Prepared> | undefined;
+const opened = new Set<Map<string, Prepared>>();
+const removeAll = (run: Map<string, Prepared>): void => {
+  for (const p of run.values()) rmSync(p.folder, { recursive: true, force: true });
+  run.clear();
+  opened.delete(run);
+};
+process.once('exit', () => [...opened].forEach(removeAll));
+
+/**
+ * Opens a run: until the returned function is called, the commands read the repository as it was at the
+ * first of them, and copy it once. A command line opens one for each command; a server for each request.
+ */
+export function openGitRun(): () => void {
+  const previous = current;
+  const run = new Map<string, Prepared>();
+  opened.add(run);
+  current = run;
+  return () => {
+    removeAll(run);
+    current = previous;
+  };
+}
 
 /** Run git without a shell. Returns the failure, because each step explains it differently. */
 export function git(root: string, args: readonly string[], input?: string): Buffer | GitFailure {
   const place = repositoryOf(root);
-  let own = place && settled.get(place.gitDir);
-  if (place && !own) {
-    const index = indexCopy(place.gitDir);
-    own = {
-      args: [
-        ...gitConfigOverrides(place.gitDir),
-        '--git-dir',
-        place.gitDir,
-        '--work-tree',
-        place.top,
-      ],
-      env: index === undefined ? {} : { GIT_INDEX_FILE: index },
-    };
-    settled.set(place.gitDir, own);
+  // where no `.git` is found, git is not asked: it would look for a repository by itself
+  if (place === undefined)
+    return { stderr: 'fatal: not a git repository (or any of the parent directories): .git' };
+  const key = `${place.gitDir}\0${place.top}`;
+  let own = current?.get(key);
+  const once = own === undefined && current === undefined;
+  if (own === undefined) {
+    const made = prepare(place);
+    if (broken(made)) return made;
+    own = made;
+    current?.set(key, own);
   }
-  return run([...(own?.args ?? []), '-C', root, '--no-pager', ...args], own?.env ?? {}, input);
+  try {
+    return run([...own.args, '-C', root, '--no-pager', ...args], own.env, input);
+  } finally {
+    if (once) rmSync(own.folder, { recursive: true, force: true });
+  }
 }
 
 function run(

@@ -14,6 +14,7 @@ import {
   loadConfig,
   oneQuestionPerField,
   oldNames,
+  openGitRun,
   printable,
   readDataMap,
   refuseForeignMap,
@@ -776,10 +777,14 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
 
 export async function main(argv: readonly string[], given: Io = defaultIo()): Promise<number> {
   const io = readable(given);
+  // one command reads the repository once; the panel serves for hours, so each request reads it anew
+  const close = argv[0] === 'panel' ? () => undefined : openGitRun();
   try {
     return await run(argv, io);
   } catch (error) {
     return error instanceof Interrupted ? interrupted(io) : unexpected(error, io);
+  } finally {
+    close();
   }
 }
 
