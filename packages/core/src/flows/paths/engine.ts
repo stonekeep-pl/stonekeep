@@ -22,7 +22,7 @@ import {
 } from './apis.js';
 import { callGlobal, callLib, callPhp, construct } from './calls.js';
 import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
-import { isOwnHost } from './address.js';
+import { NAMES_ADDRESS, OWN_ADDRESS, isOwnHost } from './address.js';
 import { ADDRESS_PROPS, INSIDE, SOCKETS } from './exits.js';
 import { isContainer } from './fix.js';
 import type { PathRecipient } from './report.js';
@@ -238,6 +238,8 @@ const LOGGER_LIBS = new Set([
   'tslog',
   '@nestjs/common',
 ]);
+/** A path on the own server, and not `//cdn.example.net`. */
+const OWN_PATH = /^\.{0,2}\/(?!\/)/;
 const ADDRESS_NAME = /url|uri|endpoint|host|api|adres|base|^[A-Z][A-Z0-9_]*$/i;
 
 export class Engine {
@@ -399,11 +401,16 @@ export class Engine {
     return { kind: 'http', api: 'package', recipient };
   }
 
+  /** Do the settings say who is behind this name? */
+  isTarget(name: string): boolean {
+    return this.options.targets.has(name);
+  }
+
   /** A path without a server, and nobody has told the client of HTTP another one. */
   isOwnPath(e: Expr | undefined, url: Val): boolean {
     if (this.options.hasBaseAddress === true) return false;
     const start = e?.k === 'tmpl' || e?.k === 'lit' ? (e.start ?? url.str) : url.str;
-    return start !== undefined && /^\.{0,2}\/(?!\/)/.test(start);
+    return url.isPath === true || (start !== undefined && OWN_PATH.test(start));
   }
 
   /** Is the call made for what it does, and not for what it gives back? */
@@ -1147,15 +1154,16 @@ export class Engine {
     const holder = this.eval(target.obj, frame);
     const key = target.name ?? (target.key ? this.eval(target.key, frame).str : undefined);
     // `img.src = `${LICZNIK_URL}?e=${email}``; an address written in the code is seen in the text itself
-    if (
-      key !== undefined &&
-      ADDRESS_PROPS.has(key) &&
-      frame.fn.lang !== 'php' &&
-      v.t?.length &&
-      v.names?.length &&
-      !v.names.some((n) => n.k === 'endpoint')
-    )
-      this.sink(this.exitSink(key, v.names), [{ v, pos: target.pos }], target.pos, frame);
+    if (key !== undefined && ADDRESS_PROPS.has(key) && frame.fn.lang !== 'php') {
+      const sent = this.addressWithData(undefined, v, target.pos);
+      if (sent)
+        this.sink(
+          this.exitSink(key, v.names ?? []),
+          [{ v: sent, pos: target.pos }],
+          target.pos,
+          frame,
+        );
+    }
     // `$mail->Body = …`: a mail is made by its fields
     if (key !== undefined && /^(?:Body|AltBody|Subject)$/.test(key) && hasData(v))
       for (const l of holder.lib ?? []) {
@@ -1369,7 +1377,8 @@ export class Engine {
           regex: e.regex,
           nullish: e.nullish,
         });
-        return this.options.askIn && isOpen(v) && e.ambient !== true ? TEXT : v;
+        const text = this.options.askIn && isOpen(v) && e.ambient !== true ? TEXT : v;
+        return OWN_PATH.test(e.start ?? '') ? { ...text, isPath: true } : text;
       }
       case 'tmpl':
         return this.template(e, frame);
@@ -1554,9 +1563,11 @@ export class Engine {
     let mask = e.mask === true;
     let names: TargetName[] | undefined =
       e.host !== undefined ? [{ k: 'endpoint', host: e.host }] : undefined;
+    const values: Val[] = [];
     e.parts.forEach((p, i) => {
       const at = e.partPos[i] ?? p.pos;
       const v = this.eval(p, frame);
+      values.push(v);
       // an unknown piece makes the whole text unknown
       const open = v.src?.filter(isUnknown) ?? [];
       if (isOpen(v) || open.length > 0) isText = false;
@@ -1579,9 +1590,7 @@ export class Engine {
       // only the beginning of an address says where it leads
       if (i === 0) names ??= v.names;
       t.push(...(this.scalar(withStep(this.scalar(v, at), step(kind, at, frame)), at).t ?? []));
-      const host = e.into?.[i];
-      if (host !== undefined)
-        this.sink(this.addressSink(host), [{ v: this.scalar(v, at), pos: at }], at, frame);
+      this.putInto(e.into?.[i], i, e.parts, values, at, frame);
     });
     // `user[0] + '***@' + host`: the pieces of one value around the mask are its masked form
     const masked = new Map(
@@ -1605,8 +1614,30 @@ export class Engine {
       t: merge({}, { t: marked }).t,
       names,
       isText: (isText && marked.length === 0) || undefined,
+      isPath: values[0]?.isPath,
       src: unknown,
     });
+  }
+
+  /** The piece `i` of a text stands in an address: `into` is its host, or the number of the piece with it. */
+  putInto(
+    into: string | number | undefined,
+    i: number,
+    parts: readonly (Expr | undefined)[],
+    values: readonly Val[],
+    at: Pos,
+    frame: Frame,
+  ): void {
+    const v = values[i] ?? EMPTY;
+    const what =
+      typeof into === 'number'
+        ? this.namedAddress(parts[into], values[into] ?? EMPTY, into !== i)
+        : into !== undefined
+          ? this.addressSink(into)
+          : undefined;
+    // the address itself is asked about only when it has got a value inside
+    if (what && (into !== i || v.t?.length))
+      this.sink(what, [{ v: this.scalar(v, at), pos: at }], at, frame);
   }
 
   private property(e: Extract<Expr, { k: 'prop' }>, frame: Frame): Val {
@@ -1622,6 +1653,9 @@ export class Engine {
       !obj.src
     )
       return this.transform(obj, 'mask', 'index', e.pos);
+    // `const a = new URL(X_URL); a.searchParams.set('e', email); a.href`: the address as a text
+    if (name === 'href' && obj.names?.length && !obj.src?.length)
+      return compact({ ...this.scalar(obj, e.pos), names: obj.names });
     if (name !== undefined) {
       // what an unknown call gives back: `api.get(id).phone`
       const isResult = isOpen(obj) && (e.obj.k === 'call' || e.obj.k === 'await');
@@ -1863,6 +1897,37 @@ export class Engine {
         }
       : { name: host, kind: 'external_service', basis: 'written_address' };
     return { kind: 'http', api: ADDRESS, recipient };
+  }
+
+  /** `url(${LICZNIK_URL}?e=…)`: the settings hold the address, and the code has a name for it. */
+  /**
+   * An address of somebody else with data in it, for a place that opens it. When the host is written in the
+   * code, a value beside it is seen in the text itself: here only what was put in by `searchParams.set`.
+   */
+  addressWithData(e: Expr | undefined, v: Val, at: Pos): Val | undefined {
+    if (!hasData(v)) return undefined;
+    if (v.names?.some((n) => n.k === 'endpoint') !== true)
+      return v.t?.length && this.namedAddress(e, v) ? v : undefined;
+    const t = this.scalar(v, at).t?.filter(
+      ({ steps }) => !steps.some((s) => /^(?:concat|template|mix)$/.test(s.kind)),
+    );
+    return t?.length ? { t, names: v.names } : undefined;
+  }
+
+  /** `byName`: the code has no value for it, only a name, `$this->url`. */
+  namedAddress(e: Expr | undefined, v: Val, byName = false): SinkTarget | undefined {
+    const written = byName && e ? dotted(e) : undefined;
+    const names: readonly TargetName[] = v.names?.length
+      ? v.names
+      : written !== undefined && NAMES_ADDRESS.test(written.split('.').pop() ?? '')
+        ? [{ k: 'const', name: written }]
+        : [];
+    // an address written in the code is seen in the text itself
+    if (names.length === 0 || names.some((n) => n.k === 'endpoint')) return undefined;
+    const isKnown = names.some((n) => n.k !== 'endpoint' && this.options.targets.has(n.name));
+    const isOwn =
+      this.isOwnPath(e, v) || names.some((n) => n.k !== 'endpoint' && OWN_ADDRESS.test(n.name));
+    return isOwn && !isKnown ? undefined : this.httpSink(ADDRESS, names, []);
   }
 
   httpSink(api: string, names: readonly TargetName[], written: readonly string[]): SinkTarget {

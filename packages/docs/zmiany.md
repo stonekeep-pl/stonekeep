@@ -66,6 +66,9 @@ w [`stonekeep.policy.yaml`](decyzje.md) działają jak dotąd.
 | `control-changed`                                             | zmienione zasady, wyjątki lub pominięcia                 | `wymagaj przeglądu` |
 | `moved`, `field-removed`, `recipient-removed`, `path-removed` | przeniesienie albo mniej danych                          | `pokaż`             |
 
+Gdy przy takim połączeniu (`unknown-recipient`) kod nie wskazuje na dane osób, wynik tylko je pokazuje i nie pyta.
+Jeśli chcesz pytania o każde nowe połączenie, wpisz `unknown-recipient: wymagaj przeglądu`.
+
 Zakaz (`prohibitions`) blokuje, gdy całą drogę widać w kodzie. Jeśli jej części nie da się odczytać, zmiana
 wymaga przeglądu. Zakaz bez `sinks` i `recipients` dotyczy samego istnienia pola.
 

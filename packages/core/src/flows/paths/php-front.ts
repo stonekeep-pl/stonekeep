@@ -4,7 +4,14 @@
  * `include` itself is not followed. Nothing is executed.
  */
 import { FlowBudgetError } from '../internal.js';
-import { isFormValue, foreignForms, addresses, hostBefore } from './address.js';
+import {
+  isFormValue,
+  foreignForms,
+  addresses,
+  hostBefore,
+  marker,
+  pieceBefore,
+} from './address.js';
 import { PHP_RECORD_CLASSES } from './apis.js';
 import type {
   Arg,
@@ -135,6 +142,8 @@ class FileLowering {
 
   /** The page so far, outside of the code: an echo may stand in an address of it. */
   private html = '';
+  /** What the page wrote so far, one for each marker in `html`. */
+  private readonly echoed: Expr[] = [];
   private readonly forms: ReturnType<typeof foreignForms>;
 
   constructor(
@@ -386,12 +395,23 @@ class FileLowering {
           // what the page shows goes nowhere; what it puts into the address of another company does
           const form = this.forms.find((f) => s.start > f.from && s.start < f.to);
           const host = hostBefore(this.html) ?? (isFormValue(this.html) ? form?.host : undefined);
-          this.html += 'x';
-          if (host !== undefined)
+          const at = host === undefined ? pieceBefore(this.html, this.echoed.length) : undefined;
+          const address =
+            at === undefined || at === this.echoed.length ? undefined : this.echoed[at];
+          this.html += marker(this.echoed.length);
+          this.echoed.push(e);
+          if (host !== undefined || at !== undefined)
             out.push({
               k: 'expr',
               pos,
-              e: { k: 'tmpl', pos, concat: true, parts: [e], partPos: [e.pos], into: [host] },
+              e: {
+                k: 'tmpl',
+                pos,
+                concat: true,
+                parts: address ? [address, e] : [e],
+                partPos: address ? [address.pos, e.pos] : [e.pos],
+                into: address ? [undefined, 0] : [host ?? 0],
+              },
             });
           const callee = { k: 'global', pos, name: 'echo' } as const;
           out.push({ k: 'expr', pos, e: { k: 'call', pos, callee, args: [{ e, pos: e.pos }] } });
@@ -605,6 +625,7 @@ class FileLowering {
           k: 'lit',
           pos,
           str: x.value ?? facts.str,
+          ...(/^\.{0,2}\//.test(raw) && { start: raw.slice(0, 4) }),
           host: x.host,
           mask: x.maskLike === true || facts.mask === true || undefined,
         };
@@ -776,7 +797,36 @@ class FileLowering {
       });
       return { k: 'obj', pos, props };
     }
-    return { k: 'call', pos, callee: this.expr(x.callee), args: this.args(x.args) };
+    const format =
+      x.callee.kind === 'name' ? this.formatOf(x.callee.name, x.args[0]?.value) : undefined;
+    return {
+      k: 'call',
+      pos,
+      callee: this.expr(x.callee),
+      args: this.args(x.args),
+      ...(format && { format }),
+    };
+  }
+
+  /** `sprintf('Location: %s?e=%s', X_URL, $email)`: the places of the arguments in the text. */
+  private formatOf(
+    name: string,
+    text: PhpExpr | undefined,
+  ): Extract<Expr, { k: 'call' }>['format'] {
+    if (!/^\\?s?printf$/i.test(name) || text?.kind !== 'string') return undefined;
+    const raw = this.text.slice(text.start + 1, text.end - 1);
+    const holes = [...raw.matchAll(/%(?:%|(?:(\d+)\$)?[-+0-9.]*[a-z])/gi)].filter(
+      (m) => m[0] !== '%%',
+    );
+    const from = holes.map((m, i) => (m[1] === undefined ? i + 1 : Number(m[1])));
+    const ends = holes.map((m) => m.index + m[0].length);
+    const into: (string | number | undefined)[] = [];
+    addresses(holes.map((m, i) => raw.slice(ends[i - 1] ?? 0, m.index)))?.forEach((at, i) => {
+      const n = from[i];
+      if (n !== undefined && at !== undefined && n < 100)
+        into[n] ??= typeof at === 'number' ? from[at] : at;
+    });
+    return { into, opens: holes[0]?.index === 0 && from[0] === 1 };
   }
 
   private binary(x: Extract<PhpExpr, { kind: 'binary' }>, pos: Pos): Expr {

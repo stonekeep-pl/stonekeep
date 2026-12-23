@@ -26,6 +26,7 @@ export type Subject = Pick<
   | 'ai'
   | 'recipient'
   | 'certain'
+  | 'isPlain'
 > & {
   /** For `users.*`: categories of the fields of that object. */
   categories?: readonly string[];
@@ -98,7 +99,11 @@ const receiver = (s: Subject): string =>
 export function verdictOf(s: Subject, policy: ChangePolicy | undefined, today: string): Verdict {
   const kind = s.kind as DecidableKind;
   const rules: { rule: string; decision: Decision; unsettled?: string[] }[] = [
-    { rule: kind, decision: policy?.decisions[kind] ?? DEFAULT_DECISIONS[kind] },
+    {
+      rule: kind,
+      // a connection without data of a person is worth a line and no question, unless the client asks for one
+      decision: policy?.decisions[kind] ?? (s.isPlain === true ? 'show' : DEFAULT_DECISIONS[kind]),
+    },
     ...(policy?.prohibitions ?? []).flatMap((ban) => {
       const m = matches(ban, s);
       return m === 'no'

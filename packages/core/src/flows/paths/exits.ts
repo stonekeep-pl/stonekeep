@@ -63,8 +63,22 @@ export const STREAM_WRITES = /^(?:write|end|send|request)$/;
 export const PHP_OPENS: ReadonlySet<string> = new Set(
   (
     'file_get_contents fopen file readfile copy get_headers get_meta_tags getimagesize ' +
-    'simplexml_load_file imagecreatefromjpeg imagecreatefrompng imagecreatefromwebp'
+    'simplexml_load_file imagecreatefromjpeg imagecreatefrompng imagecreatefromwebp imagecreatefromgif ' +
+    'imagecreatefrombmp imagecreatefromavif md5_file sha1_file hash_file parse_ini_file exif_read_data ' +
+    'highlight_file show_source download_url media_sideload_image'
   ).split(' '),
+);
+/** The same as classes, `new SplFileObject($url)`, with the one that redirects, and as methods of a document or a reader. */
+export const PHP_OPENING_CLASSES: ReadonlySet<string> = new Set(
+  'splfileobject imagick redirectresponse'.split(' '),
+);
+export const PHP_OPENING_METHODS: Readonly<Record<string, RegExp | undefined>> = {
+  domdocument: /^(?:load|loadHTMLFile)$/,
+  xmlreader: /^open$/,
+};
+/** Functions of PHP that send the browser of a visitor to an address. */
+export const PHP_REDIRECTS: ReadonlySet<string> = new Set(
+  'wp_redirect redirect redirect_to'.split(' '),
 );
 /** Functions of PHP that give a connection; `fwrite` to it leaves the program. */
 export const PHP_SOCKETS: ReadonlySet<string> = new Set(

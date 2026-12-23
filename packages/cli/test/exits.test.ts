@@ -83,6 +83,67 @@ describe('a browser', () => {
       'email',
     ],
     ['setAttribute', "el.setAttribute('src', `${process.env.SMS_URL}?e=${u.email}`);", 'email'],
+    ['Audio', 'new Audio(`${process.env.SMS_URL}?e=${u.email}`);', 'email'],
+    ['Worker', 'new Worker(`${process.env.SMS_URL}?e=${u.email}`);', 'email'],
+    ['attr of jQuery', "$('#a').attr('src', `${process.env.SMS_URL}?e=${u.email}`);", 'email'],
+    ['innerHTML', 'el.innerHTML = `<img src="${process.env.SMS_URL}?e=${u.email}">`;', 'email'],
+    [
+      'innerHTML from pieces',
+      `el.innerHTML = '<img src="' + process.env.SMS_URL + '?e=' + u.email + '">';`,
+      'email',
+    ],
+    [
+      'innerHTML with an address made before',
+      'const adres = `${process.env.SMS_URL}?e=${u.email}`; el.innerHTML = `<img src="${adres}">`;',
+      'email',
+    ],
+    [
+      'style.backgroundImage',
+      'el.style.backgroundImage = `url(${process.env.SMS_URL}?e=${u.email})`;',
+      'email',
+    ],
+    [
+      'style.cssText',
+      `el.style.cssText = "background:url('" + process.env.SMS_URL + '/' + u.email + "')";`,
+      'email',
+    ],
+    [
+      'style.setProperty',
+      "el.style.setProperty('background', `url(${process.env.SMS_URL}?e=${u.email})`);",
+      'email',
+    ],
+    [
+      'insertAdjacentHTML, the address in a constant',
+      "const SMS_URL = process.env.SMS_URL; el.insertAdjacentHTML('beforeend', `<a href='${SMS_URL}/p/${u.email}'>x</a>`);",
+      'email',
+    ],
+    [
+      'an address made as an object',
+      "const a = new URL(process.env.SMS_URL!); a.searchParams.set('e', u.email); el.src = a.toString();",
+      'email',
+    ],
+    [
+      'an address made as an object, read by href',
+      "const a = new URL(process.env.SMS_URL!); a.searchParams.set('e', u.email); window.location.href = a.href;",
+      'email',
+    ],
+    [
+      'an address made as an object, with the host in the code',
+      `const a = new URL('${HOST}/p'); a.searchParams.append('e', u.email); window.location.href = a.href;`,
+      'email',
+    ],
+    [
+      'a header of Node',
+      'el.writeHead(302, { Location: `${process.env.SMS_URL}?e=${u.email}` });',
+      'email',
+    ],
+    ['setHeader', "el.setHeader('Location', `${process.env.SMS_URL}?e=${u.email}`);", 'email'],
+    [
+      'redirect of Next',
+      "const { redirect } = require('next/navigation'); redirect(`${process.env.SMS_URL}?e=${u.email}`);",
+      'email',
+    ],
+    ['redirect of Express', 'el.redirect(302, `${process.env.SMS_URL}?e=${u.email}`);', 'email'],
   ])('%s', async (_name, code, field) => {
     const found = await ways(
       'a.ts',
@@ -143,7 +204,7 @@ describe('Node', () => {
 describe('PHP', () => {
   const T = "$_POST['telefon']";
   it.each([
-    ...'file_get_contents fopen file readfile copy get_headers get_meta_tags getimagesize simplexml_load_file imagecreatefromjpeg imagecreatefrompng imagecreatefromwebp'
+    ...'file_get_contents fopen file readfile copy get_headers get_meta_tags getimagesize simplexml_load_file imagecreatefromjpeg imagecreatefrompng imagecreatefromwebp imagecreatefromgif imagecreatefrombmp imagecreatefromavif md5_file sha1_file parse_ini_file exif_read_data highlight_file show_source download_url media_sideload_image wp_redirect redirect redirect_to'
       .split(' ')
       .map((f) => [f, `${f}(SMS_URL . '?tel=' . urlencode(${T}));`]),
     [
@@ -154,6 +215,32 @@ describe('PHP', () => {
       'a stream context',
       `$c = stream_context_create(['http' => ['method' => 'POST', 'content' => ${T}]]);\nfile_get_contents('https://sms.example.net/send', false, $c);`,
     ],
+    ['hash_file', `hash_file('sha256', SMS_URL . '?tel=' . ${T});`],
+    ['SplFileObject', `$f = new SplFileObject(SMS_URL . '?tel=' . ${T});`],
+    ['Imagick', `$f = new Imagick(SMS_URL . '?tel=' . ${T});`],
+    ['DOMDocument', `$d = new DOMDocument();\n$d->load(SMS_URL . '?tel=' . ${T});`],
+    ['XMLReader', `$d = new XMLReader();\n$d->open(SMS_URL . '?tel=' . ${T});`],
+    ['header', `header('Location: ' . SMS_URL . '?tel=' . ${T});`],
+    ['header, getenv', `header('Location: ' . getenv('SMS_URL') . '?tel=' . ${T});`],
+    ['header, in one text', `$a = SMS_URL;\nheader("Location: {$a}?tel={${T}}");`],
+    ['header, made before', `$a = SMS_URL . '?tel=' . ${T};\nheader('Location: ' . $a);`],
+    ['header, sprintf', `header(sprintf('Location: %s?tel=%s', SMS_URL, ${T}));`],
+    ['header, sprintf, numbers', `header(sprintf('Location: %2$s?tel=%1$s', ${T}, SMS_URL));`],
+    ['a text of sprintf', `$a = sprintf('<img src="${HOST}/p?tel=%s">', ${T});`],
+    ['an address of sprintf', `$f = new SplFileObject(sprintf('%s?tel=%s', SMS_URL, ${T}));`],
+    ['header, config', `header('Location: ' . config('sms.url') . '?tel=' . ${T});`],
+    [
+      'header, a field of a class',
+      `class A { private $url; function b() { header('Location: ' . $this->url . '?tel=' . ${T}); } }`,
+    ],
+    [
+      'header, a constant of a class',
+      `class A { const ADRES = 'x'; function b() { header('Location: ' . self::ADRES . '?tel=' . ${T}); } }`,
+    ],
+    ['header Refresh', `header('Refresh: 0; url=' . SMS_URL . '?tel=' . ${T});`],
+    ['RedirectResponse', `return new RedirectResponse(SMS_URL . '?tel=' . ${T});`],
+    ['curl_init', `$c = curl_init(SMS_URL . '?tel=' . ${T});\ncurl_exec($c);`],
+    ['redirect of Laravel', `return redirect()->away(SMS_URL . '?tel=' . ${T});`],
     ['fsockopen', `$s = fsockopen('a.example.net', 80);\nfwrite($s, ${T});`],
     ['pfsockopen', `$s = pfsockopen('a.example.net', 80);\nfputs($s, ${T});`],
     [
@@ -218,6 +305,16 @@ describe('markup that sends', () => {
       `<meta http-equiv="refresh" content="0;url=${HOST}/?e=<?= $user->email ?>">\n`,
     ],
     [
+      'an image, the address in a constant',
+      'a.php',
+      `<img src="<?= LICZNIK_URL ?>/p.gif?e=<?= $user->email ?>">\n`,
+    ],
+    [
+      'an image of Blade, the address in a constant',
+      'a.blade.php',
+      `<img src="{{ LICZNIK_URL }}/p.gif?e={{ $user->email }}">\n`,
+    ],
+    [
       'a form of React',
       'a.tsx',
       `${USER}export const A = ({ u }: { u: User }) => <form action="${HOST}/x"><input name="e" defaultValue={u.email} /></form>;\n`,
@@ -257,6 +354,31 @@ describe('markup that sends', () => {
       'a form of the own shop',
       'a.blade.php',
       '<form method="post" action="/konto"><input name="e" value="{{ $user->email }}"></form>\n',
+    ],
+    [
+      'a link to the application itself, by the name of its address',
+      'a.ts',
+      `${USER}export const a = (u: User) => \`<a href="\${process.env.APP_URL}/konto?e=\${u.email}">x</a>\`;\n`,
+    ],
+    [
+      'a text of an own page after its address',
+      'a.ts',
+      `${USER}export const a = (u: User) => \`<a href="\${process.env.X_URL}">\${u.email}</a>\`;\n`,
+    ],
+    [
+      'a path of the own server in a constant',
+      'a.ts',
+      `${USER}const KONTO = '/konto';\nexport const a = (u: User, el: any) => { el.innerHTML = \`<a href="\${KONTO}?e=\${u.email}">x</a>\`; el.redirect(\`\${KONTO}?e=\${u.email}\`); };\n`,
+    ],
+    [
+      'a redirect inside of the own shop',
+      'a.php',
+      "<?php\nheader('Location: /ok?e=' . $_POST['email']);\nheader('Location: ' . home_url('/ok') . '?e=' . $_POST['email']);\nwp_redirect(home_url('/ok?e=' . $_POST['email']));\nheader('Location: ' . $_SERVER['PHP_SELF'] . '?e=' . $_POST['email']);\n",
+    ],
+    [
+      'an address that is one name, and no street',
+      'a.ts',
+      'export const f = (adres: string) => fetch(adres);\n',
     ],
     [
       'a text beside the fields',

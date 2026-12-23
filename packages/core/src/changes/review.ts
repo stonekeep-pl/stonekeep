@@ -239,6 +239,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       certain: raw.certain,
       unread: raw.unread,
       via: raw.via,
+      isPlain: raw.isPlain,
       recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
       id: itemId(raw),
       decision: worse.decision,
@@ -566,6 +567,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       recipient: call.recipient,
       location: { file: call.file, line: call.line },
       via: call.via,
+      isPlain: call.isPlain,
     });
   }
 

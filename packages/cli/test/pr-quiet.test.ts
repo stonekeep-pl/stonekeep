@@ -2,11 +2,13 @@
  * Files as a shop changes them every day, without any data of people. A check that speaks at each of them is
  * switched off, so the headline of `pr` may not change for them. They were written before the rule was.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { analysePaths, resolveConfig, scan } from '@stonekeep/core';
+import { analysePaths, resolveConfig, scan, type ChangeReview } from '@stonekeep/core';
+import { main } from '../src/index.js';
 
 let root: string;
 beforeAll(() => {
@@ -167,6 +169,157 @@ const ORDINARY: [name: string, file: string, text: string][] = [
     "const gniazdo = new WebSocket('wss://ceny.example.net/strumien');\ngniazdo.addEventListener('open', () => gniazdo.send(JSON.stringify({ akcja: 'subskrybuj', kanal: 'ceny' })));\nexport const zmien = (kanal: string): void => gniazdo.send(JSON.stringify({ akcja: 'zmien', kanal }));\n",
   ],
 ];
+
+/** Connections that the settings do not describe, and no person in them. */
+const CONNECTIONS: [name: string, file: string, text: string][] = [
+  [
+    'stock from a warehouse',
+    'src/stany.ts',
+    'export async function stan(sku: string): Promise<number> {\n  const res = await fetch(`${process.env.MAGAZYN_URL}/stany/${sku}`);\n  const { ilosc } = (await res.json()) as { ilosc: number };\n  return ilosc;\n}\n',
+  ],
+  [
+    'rates of a currency',
+    'src/kursy.ts',
+    "import axios from 'axios';\nexport const kurs = async (waluta: string) =>\n  (await axios.get(`https://kursy.example.net/a/${waluta}`)).data.kurs;\n",
+  ],
+  [
+    'is the service alive',
+    'src/zdrowie.js',
+    "const https = require('https');\nmodule.exports = () => new Promise((ok, zle) => {\n  https.get(process.env.PLATNOSCI_URL + '/health', (res) => ok(res.statusCode === 200)).on('error', zle);\n});\n",
+  ],
+  [
+    'the map of the site for a search engine',
+    'src/mapa.ts',
+    "import got from 'got';\nconst WYSZUKIWARKA_URL = process.env.WYSZUKIWARKA_URL ?? '';\nexport const zglos = () => got.post(WYSZUKIWARKA_URL, { json: { mapa: 'https://sklep.example/sitemap.xml' } });\n",
+  ],
+  [
+    'a new price for a comparison site',
+    'src/porownywarka.ts',
+    "interface Produkt { sku: string; cena: number; dostepny: boolean }\nexport async function wyslij(p: Produkt): Promise<void> {\n  await fetch(process.env.POROWNYWARKA_URL!, {\n    method: 'POST',\n    headers: { 'content-type': 'application/json' },\n    body: JSON.stringify({ sku: p.sku, cena: p.cena, dostepny: p.dostepny }),\n  });\n}\n",
+  ],
+  [
+    'cache of a network of servers',
+    'src/cache.ts',
+    "export const wyczysc = (sciezki: string[]) =>\n  fetch(`https://cdn.example.net/strefy/${process.env.STREFA}/purge`, {\n    method: 'POST',\n    headers: { authorization: `Bearer ${process.env.CDN_TOKEN}` },\n    body: JSON.stringify({ files: sciezki }),\n  });\n",
+  ],
+  [
+    'a file for the browser',
+    'src/pobierz.js',
+    "export function pobierz(plik) {\n  const x = new XMLHttpRequest();\n  x.open('GET', 'https://pliki.example.net/' + plik);\n  x.responseType = 'blob';\n  x.send();\n}\n",
+  ],
+  [
+    'a message that a deployment ended',
+    'src/wdrozenie.ts',
+    "export const powiadom = (wersja: string) =>\n  fetch(process.env.CZAT_WEBHOOK!, { method: 'POST', body: JSON.stringify({ text: `Wdrożono ${wersja}` }) });\n",
+  ],
+];
+
+/** The headline of `pr` for one change with all of the files, each in a folder of its own. */
+async function throughPr(
+  files: readonly (readonly [string, string, string])[],
+  rules?: string,
+): Promise<ChangeReview> {
+  const dir = mkdtempSync(join(tmpdir(), 'stonekeep-quiet-pr-'));
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=A', '-c', 'user.email=a@example.com', ...args], {
+      cwd: dir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  const put = (file: string, text: string): void => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  const run = async (...args: string[]): Promise<string> => {
+    let [out, err] = ['', ''];
+    const io = { stdout: (t: string) => (out += t), stderr: (t: string) => (err += t) };
+    await main(args, { ...io, env: {}, cwd: dir });
+    if (out === '') throw new Error(err);
+    return out;
+  };
+  const commit = (): void => {
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '-m', 'x');
+  };
+  try {
+    git('init', '-q', '-b', 'main');
+    git('config', 'core.autocrlf', 'false');
+    put('db/1.sql', 'CREATE TABLE users (id int, email text, telefon text);\n');
+    put(
+      'stonekeep.config.json',
+      JSON.stringify({
+        flows: {
+          models: { User: 'users' },
+          targets: { KURIER_URL: { name: 'kurier', kind: 'external_service' } },
+        },
+      }),
+    );
+    if (rules !== undefined) put('stonekeep.change-policy.yaml', rules);
+    commit();
+    await run('scan');
+    commit();
+    git('switch', '-q', '-c', 'zmiana');
+    files.forEach(([, file, text], n) => put(`m${n}/${file}`, text));
+    commit();
+    return JSON.parse(await run('pr', '--base', 'main', '--format', 'json')) as ChangeReview;
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+/** Everything that puts a file into the headline. */
+const loudIn = (r: ChangeReview): string[] => [
+  ...r.gaps,
+  ...r.items
+    .filter((i) => i.decision !== 'show')
+    .map((i) => `${i.kind} ${i.location?.file} ${i.fieldId}`),
+  ...r.openValues.map((x) => `${x.file}:${x.lines.join()}`),
+];
+
+describe('through pr', () => {
+  it('ordinary files change no headline, and a connection without a person is a quiet line', async () => {
+    const r = await throughPr([...ORDINARY, ...CONNECTIONS]);
+    expect(loudIn(r)).toEqual([]);
+    const named = r.items.filter((i) => i.kind === 'unknown-recipient');
+    expect(named.length).toBeGreaterThanOrEqual(CONNECTIONS.length);
+    expect(named.every((i) => i.isPlain === true)).toBe(true);
+  }, 60_000);
+
+  const USER = 'interface User { email: string; telefon: string }\n';
+  const DATA: [name: string, file: string, text: string][] = [
+    [
+      'a field',
+      'a.ts',
+      `${USER}export const f = (u: User) => fetch(process.env.NOWY_URL!, { method: 'POST', body: u.telefon });\n`,
+    ],
+    [
+      'a field that is sent later in the function',
+      'a.ts',
+      `${USER}export function f(u: User) {\n  const x = new XMLHttpRequest();\n  x.open('POST', process.env.NOWY_URL!);\n  x.send(u.telefon);\n}\n`,
+    ],
+    [
+      'a value that nobody knows',
+      'a.ts',
+      "export const f = (dane: any) => fetch(process.env.NOWY_URL!, { method: 'POST', body: JSON.stringify(dane) });\n",
+    ],
+    [
+      'a whole form',
+      'a.ts',
+      "export const f = (form: HTMLFormElement) => fetch('https://nowy.example.net/x', { method: 'POST', body: new FormData(form) });\n",
+    ],
+  ];
+  it('the same connection with data, or with what nobody knows, stays a question', async () => {
+    const r = await throughPr(DATA);
+    const loud = loudIn(r).join('\n');
+    expect(DATA.filter((_, n) => !loud.includes(`m${n}/a.ts`)).map(([name]) => name)).toEqual([]);
+    expect(r.decision).toBe('review');
+  }, 60_000);
+
+  it('a client who wants a question about each connection gets it', async () => {
+    const rules =
+      "version: 1\nrevision: '1'\nproject: sklep\ndecisions:\n  unknown-recipient: wymagaj przeglądu\n";
+    const r = await throughPr(CONNECTIONS.slice(0, 2), rules);
+    expect(loudIn(r)).toHaveLength(2);
+  }, 60_000);
+});
 
 describe('ordinary files', () => {
   it('keep the headline calm: at most one of twenty speaks', async () => {

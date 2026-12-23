@@ -427,7 +427,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     const all = review.receives.find(
       (x) => (x.recipient === null ? LOG : spokenRecipient(x.recipient)) === to,
     );
-    const left = [...new Set((all?.fields ?? []).map(about))].filter((x) => x !== gone);
+    const left = [...new Set((all?.fields ?? []).map((id) => about(id)))].filter((x) => x !== gone);
     return left.length === 0
       ? ''
       : `, ale ${to === LOG ? 'do tego dziennika' : 'do tego odbiorcy'} nadal trafia: ${left.join(', ')}`;

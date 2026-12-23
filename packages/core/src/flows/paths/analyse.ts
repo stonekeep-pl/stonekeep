@@ -229,7 +229,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     unread(php.syntaxErrors, 'syntax');
     unread(php.tooDeep, 'too_deep');
     unread(php.late, 'time');
-    const judge = fieldJudge(options, entities);
+    const judge = fieldJudge(options, entities, config.models);
     engine = new Engine({
       program,
       classify: judge,
@@ -810,6 +810,7 @@ function openColumns(
 function fieldJudge(
   options: AnalysePathsOptions,
   entities: Entities,
+  models: Readonly<Record<string, string>>,
 ): (entity: string | undefined, field: string) => FieldJudgement | undefined {
   const { ruleSet, overrides = {} } = options;
   const cache = new Map<string, FieldJudgement | undefined>();
@@ -817,7 +818,7 @@ function fieldJudge(
     options.everyField === true
       ? { category: 'other', basis: 'name_rule', plain: true }
       : undefined;
-  const open = openColumns(options.unassessed, options.config.models);
+  const open = openColumns(options.unassessed, models);
   const judge = (entity: string | undefined, field: string): FieldJudgement | undefined => {
     const mapped = entity === undefined ? undefined : entities.of(entity);
     if (mapped !== undefined) {

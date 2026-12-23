@@ -39,22 +39,52 @@ export function foreignForms(text: string): { from: number; to: number; host: st
 export const isFormValue = (before: string): boolean =>
   /(?:\bvalue\s*=\s*(?:"[^"]*|'[^']*)|<textarea\b[^>]*>[^<]*)$/i.test(before.slice(-600));
 
-/** The same for each piece of a text; `before` is what stands between the last piece and
- * this one. In a chain of `+` the written texts are pieces too (`isText`), and no value stands for them.
+/** Stands for a value in a text, one letter for each, so that a later one finds the piece it follows. */
+export const marker = (i: number): string => String.fromCharCode(0xe000 + (i % 6000));
+
+/** What opens an address: an attribute of a page, `url(` of a style, a redirect in a header or a page. */
+const BEGINS =
+  /(?:\b(?:src|srcset|href|action|formaction|poster|ping|background|cite)\s*=\s*(?:\\?["'`])?\s*|\burl\(\s*(?:\\?["'`])?\s*|\blocation:\s*|;\s*url\s*=\s*["']?)(?:([\ue000-\uf8ff])[^\s"'<>`)\\]*)?$/i;
+
+/**
+ * `url(${LICZNIK_URL}?e=${email})`: the address is a value itself. The number of the piece that it begins
+ * with, which is `self` when nothing of it stands before this one.
+ */
+export function pieceBefore(text: string, self: number): number | undefined {
+  const m = BEGINS.exec(text.slice(-2000));
+  return m === null ? undefined : m[1] === undefined ? self : m[1].charCodeAt(0) - 0xe000;
+}
+
+/** What a name of an address says. */
+export const NAMES_ADDRESS = /url|uri|endpoint|host|origin|adres|address|link|href|webhook|domen/i;
+
+/** Names that frameworks give to the address of the application itself: a link to it is no other company. */
+export const OWN_ADDRESS =
+  /(?:^|[._]|PUBLIC_|VITE_)(?:APP|SITE|FRONTEND|HOME|NEXTAUTH|SELF)[_.]?(?:URL|URI|HOST|ORIGIN)$/i;
+
+/**
+ * The same for each piece of a text: a host, or the number of the piece that holds the address. `before` is
+ * what stands between the last piece and this one. In a chain of `+` the written texts are pieces too
+ * (`isText`), and no value stands for them.
  */
 export function addresses(
   before: readonly string[],
   isText: (i: number) => boolean = () => false,
-): (string | undefined)[] | undefined {
+): (string | number | undefined)[] | undefined {
   let text = '';
+  let marked = '';
   const hosts = before.map((x, i) => {
     text += x;
+    marked += x;
     const form = isFormValue(text)
       ? foreignForms(text).find((f) => f.to === text.length)
       : undefined;
     const host = hostBefore(text) ?? form?.host;
-    if (!isText(i)) text += 'x';
-    return host;
+    if (isText(i)) return host;
+    const piece = host === undefined ? pieceBefore(marked, i) : undefined;
+    text += 'x';
+    marked += marker(i);
+    return host ?? piece;
   });
   return hosts.some((h) => h !== undefined) ? hosts : undefined;
 }

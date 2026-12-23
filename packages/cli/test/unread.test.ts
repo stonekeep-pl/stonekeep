@@ -448,19 +448,27 @@ describe('a call to the network that the settings do not describe', () => {
     "import { get } from 'lodash';\nget({}, 'a');",
   ];
 
-  it('is asked about, each with the name or host that the code gives', async () => {
+  const QUESTION = 'decisions: { unknown-recipient: wymagaj przeglądu }\n';
+
+  it('is named, each with the name or host that the code gives, and asked about when the rules say so', async () => {
     ASKS.forEach(([text], n) => {
       write(`src/pyta/${n}.ts`, `${text}\nexport {};\n`);
     });
-    const { review } = await pr();
-    expect(
-      ASKS.map(([text], n) => [
+    const named = async () => {
+      const { review } = await pr();
+      return ASKS.map(([text], n) => [
         text,
         ...review.items
           .filter((i) => i.fieldId === `file:src/pyta/${n}.ts`)
           .map((i) => `${i.decision} ${i.kind} ${i.recipient ?? ''}`),
-      ]),
-    ).toEqual(ASKS.map(([text, recipient]) => [text, `review unknown-recipient ${recipient}`]));
+      ]);
+    };
+    const all = (decision: string) =>
+      ASKS.map(([text, recipient]) => [text, `${decision} unknown-recipient ${recipient}`]);
+    // nothing of a person is in any of them
+    expect(await named()).toEqual(all('show'));
+    write('stonekeep.change-policy.yaml', RULES(QUESTION, '2'));
+    expect(await named()).toEqual(all('review'));
   });
 
   it('is not one to the application itself, to a known target, or a namesake', async () => {
@@ -487,10 +495,15 @@ describe('a call to the network that the settings do not describe', () => {
 
   it('does not say that personal data goes there, and never shows the rest of the address', async () => {
     write('src/nowy.ts', "fetch('https://ktos:haslo@a.example.invalid/klucz?token=tajne');\n");
-    const { out } = await run('pr', '--base', 'main');
-    expect(out).toContain('Nieznany odbiorca: połączenie, którego nie opisują ustawienia');
-    expect(out).toContain('czy są w nim dane osobowe?');
-    expect(out).not.toMatch(/haslo|tajne|klucz/);
+    const calm = (await run('pr', '--base', 'main')).out;
+    write('stonekeep.change-policy.yaml', RULES(QUESTION, '2'));
+    const asked = (await run('pr', '--base', 'main')).out;
+    for (const out of [calm, asked]) {
+      expect(out).toContain('Nieznany odbiorca: połączenie, którego nie opisują ustawienia');
+      expect(out).toContain('w kodzie nie widać, żeby szły tam dane osób');
+      expect(out).not.toMatch(/haslo|tajne|klucz/);
+    }
+    expect(asked).toContain('czy są w nim dane osobowe?');
   });
 
   it('an address added to the settings in the same change is still a question', async () => {
@@ -580,7 +593,9 @@ describe('the report for the client', () => {
   });
 
   it('makes one question of many calls, without names from the code', async () => {
-    write('src/a.ts', 'fetch(process.env.PARTNER_URL!);\nfetch(process.env.DRUGI_URL!);\n');
+    const send = (name: string) =>
+      `export const ${name} = (dane: any) => fetch(process.env.${name}_URL!, { method: 'POST', body: JSON.stringify(dane) });\n`;
+    write('src/a.ts', send('PARTNER') + send('DRUGI'));
     commit('B');
     const r = await release();
     expect(r.json.entries.map((e) => `${e.no} ${e.state} ${e.what}: ${e.about}`)).toEqual([

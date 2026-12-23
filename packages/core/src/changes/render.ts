@@ -201,6 +201,7 @@ function why(i: ChangeItem, quote: Quote): string {
     ...(i.unread === undefined
       ? []
       : [quote === plain ? unreadReason(i.unread) : md(unreadReason(i.unread))]),
+    ...(i.isPlain ? ['w kodzie nie widać, żeby szły tam dane osób'] : []),
     because(v, quote),
     // the reason may be the general rule, and a ban of the client is in doubt all the same
     ...(v.mayBreak ?? [])

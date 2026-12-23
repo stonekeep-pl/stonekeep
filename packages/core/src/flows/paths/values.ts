@@ -201,6 +201,8 @@ export interface Val {
   regex?: boolean | undefined;
   /** Written in the code or calculated there: nothing is known about it and nothing has to be asked. */
   isText?: boolean | undefined;
+  /** A text that begins with a path of the own server: `const KONTO = '/konto'`. */
+  isPath?: boolean | undefined;
 }
 
 export const TEXT: Val = Object.freeze({ isText: true });
@@ -352,6 +354,7 @@ export function merge(a: Val | undefined, b: Val | undefined, depth = 0): Val {
     nullish: a.nullish === true && b.nullish === true ? true : undefined,
     str: a.str === b.str ? a.str : undefined,
     isText: a.isText === true && b.isText === true ? true : undefined,
+    isPath: a.isPath === true && b.isPath === true ? true : undefined,
   };
   return compact(out);
 }
@@ -593,7 +596,11 @@ const SIGNATURES = [0, 1, 2, 3].map(() => new WeakMap<Val, string>());
 
 function sign(v: Val, depth: number): string {
   if (v === EMPTY || isEmpty(v))
-    return v.nullish === true ? 'n' : v.str !== undefined ? `s${v.str}` : v.isText ? 'x' : '0';
+    return v.nullish === true
+      ? 'n'
+      : v.str !== undefined
+        ? `s${v.str}`
+        : `${v.isText ? 'x' : '0'}${v.isPath ? '/' : ''}`;
   const parts: string[] = [];
   if (v.t?.length) parts.push(`t${v.t.map(taintKey).sort().join(';')}`);
   if (v.src?.length) parts.push(`s${v.src.map(srcKey).sort().join(';')}`);
@@ -603,6 +610,7 @@ function sign(v: Val, depth: number): string {
   if (v.cls?.length) parts.push(`c${[...v.cls].sort().join(';')}`);
   if (v.names?.length) parts.push(`n${v.names.map(nameKey).sort().join(';')}`);
   if (v.str !== undefined) parts.push(`s${v.str}`);
+  if (v.isPath) parts.push('/');
   if (depth < 3) {
     if (v.props?.size)
       parts.push(

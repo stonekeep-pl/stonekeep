@@ -48,8 +48,11 @@ export type Expr =
       host?: string | undefined;
       /** The first characters, when they are written in the code. */
       start?: string | undefined;
-      /** For each part: the host of another company in whose address it is written. */
-      into?: (string | undefined)[] | undefined;
+      /**
+       * For each part: the host of another company in whose address it is written, or the number of the part
+       * that holds the address.
+       */
+      into?: (string | number | undefined)[] | undefined;
     }
   | { k: 'var'; pos: Pos; sym: string; name: string }
   /** A name no declaration of the project gives: `console`, `fetch`, `wc_get_order`, `$_POST`. */
@@ -78,6 +81,8 @@ export type Expr =
       pos: Pos;
       callee: Expr;
       args: Arg[];
+      /** For `sprintf`: where its arguments are written, as `into` of a text, and whether the first begins it. */
+      format?: { into?: (string | number | undefined)[] | undefined; opens: boolean } | undefined;
     }
   | { k: 'new'; pos: Pos; callee: Expr; args: Arg[]; cls?: string | undefined }
   | { k: 'obj'; pos: Pos; props: ObjProp[] }

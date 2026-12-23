@@ -734,6 +734,10 @@ async function codeTransfers(
     const unknownValues = { before: [] as Location[], now: [] as Location[] };
     const unknownPieces = { before: [] as Location[], now: [] as Location[] };
     const unsettled = new Set<string>();
+    /** Where a field of a person leaves the program in the new version. A log of its own is no such place. */
+    const goesOut: Location[] = [];
+    /** There are more unknown values than the list of places holds. */
+    let isCut = false;
     const touches = (f: ChangedFile): boolean =>
       [f.path, f.movedFrom ?? f.path].some(
         (p) => isCodeFile(p) || CODE_SETTINGS.test(p) || TWIG_FILE.test(p),
@@ -771,6 +775,10 @@ async function codeTransfers(
           scope: inReport,
         });
         found[side] = findings;
+        if (side === 'now')
+          for (const f of findings)
+            if (f.sink.kind !== 'log' && f.sink.kind !== 'storage')
+              goesOut.push(f.sink.location, ...f.alsoAt);
         for (const { file, reason: why } of coverage.unread) {
           unread[side].add(file);
           if (why === 'time' || why === 'too_deep') {
@@ -782,8 +790,10 @@ async function codeTransfers(
         }
         for (const g of coverage.gaps)
           if (g.code === 'not_settled') for (const p of g.at) unsettled.add(p.file);
-          else if (g.code === 'unknown_value') unknownValues[side].push(...g.at);
-          else if (g.code === 'unknown_piece') unknownPieces[side].push(...g.at);
+          else if (g.code === 'unknown_value') {
+            unknownValues[side].push(...g.at);
+            if (side === 'now' && g.more !== undefined) isCut = true;
+          } else if (g.code === 'unknown_piece') unknownPieces[side].push(...g.at);
         for (const w of warnings ?? [])
           unread[side].add(
             w.code === 'import_not_matched' ? w.location.file : `modelModules: ${w.type}`,
@@ -851,6 +861,15 @@ async function codeTransfers(
       different.map((s) => s.flows),
       map,
     );
+    const isRead = (file: string): boolean =>
+      seen.now.has(file) &&
+      !isCut &&
+      ![unread.now, unfinished.now, broken, unsettled].some((s) => within(s, file)) &&
+      !network.unreadable.includes(file);
+    const isPlain = ({ file, line, within: [from, to] = [line, line] }: NetworkCall): boolean =>
+      isRead(file) &&
+      !goesOut.some((p) => p.file === file && p.line >= from && p.line <= to) &&
+      !unknownValues.now.some((p) => p.file === file && p.line >= from && p.line <= to);
     for (const side of ['before', 'now'] as const)
       for (const f of network.unfinished[side]) [unread, unfinished].forEach((m) => m[side].add(f));
     const gaps = [
@@ -872,7 +891,7 @@ async function codeTransfers(
         now: lostIn(lostWays.now, new Set(first.now), new Map(), scope, map),
       },
       gaps,
-      network: network.calls,
+      network: network.calls.map((c) => (isPlain(c) ? { ...c, isPlain: true as const } : c)),
       settings: different,
       skipped: unread.now,
       unfinished: unfinished.now,

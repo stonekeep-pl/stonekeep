@@ -220,6 +220,8 @@ export interface ChangeItem {
   unread?: Pick<UnreadFile, 'reason' | 'name'> | undefined;
   /** For `unknown-recipient`: what makes the call, e.g. `fetch`. */
   via?: string | undefined;
+  /** For `unknown-recipient`: nothing in the code suggests that data of a person goes there. */
+  isPlain?: true | undefined;
   /** For a new field: why it was taken for personal data, as a sentence. */
   recognised?: string | undefined;
   /** The stricter of the two verdicts below. */

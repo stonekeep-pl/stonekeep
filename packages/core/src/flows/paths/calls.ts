@@ -3,13 +3,17 @@
  * the objects of WordPress, WooCommerce and PrestaShop. Each is a sink, a source, a transformation,
  * a function that passes its arguments on, or unknown.
  */
+import { NAMES_ADDRESS } from './address.js';
 import {
   ADDRESS_PROPS,
   BROWSER_CALLS,
   NODE_EXITS,
   OPENED,
   PHP_MAILS,
+  PHP_OPENING_CLASSES,
+  PHP_OPENING_METHODS,
   PHP_OPENS,
+  PHP_REDIRECTS,
   PHP_SENDS,
   PHP_SOCKETS,
   SAYS_ADDRESS,
@@ -232,6 +236,25 @@ function leave(
   eng.sink(eng.exitSink(api, names), data, e.pos, frame);
 }
 
+const isLocation = (header: string | undefined): boolean => header?.toLowerCase() === 'location';
+
+/** A person, or a program, is sent to an address that the settings hold, with a value in it. */
+function sendTo(
+  eng: Engine,
+  api: string,
+  e: CallExpr | NewExpr,
+  args: readonly Val[],
+  frame: Frame,
+): void {
+  args.forEach((v, i) => {
+    const arg = e.args[i];
+    const sent = arg && eng.addressWithData(arg.e, v, arg.pos);
+    if (!sent) return;
+    eng.said.add(`${e.pos.file}:${e.pos.start}`);
+    eng.sink(eng.exitSink(api, v.names ?? []), [{ v: sent, pos: arg.pos }], e.pos, frame);
+  });
+}
+
 /** `{ hostname: 'api.example.com' }` of Node. */
 const hostNames = (v: Val): TargetName[] =>
   ['hostname', 'host'].flatMap((k) => {
@@ -297,6 +320,16 @@ export function callLib(
 ): Val {
   const php = lang(frame) === 'php';
   const from = e.callee.k === 'prop' ? dotted(e.callee.obj) : undefined;
+  if (php ? /^(?:away|to|redirect|redirectTo)$/.test(method) : /^(?:redirect|load)$/.test(method))
+    sendTo(eng, method, e, args, frame);
+  if (!php && /^(?:setHeader|header|set|append)$/.test(method) && isLocation(first0(args).str))
+    sendTo(eng, 'Location', e, args, frame);
+  if (!php && method === 'writeHead')
+    for (const [k, v] of args[args.length - 1]?.props ?? []) {
+      const sent = isLocation(k) ? eng.addressWithData(undefined, v, e.pos) : undefined;
+      if (sent)
+        eng.sink(eng.exitSink('Location', v.names ?? []), [{ v: sent, pos: e.pos }], e.pos, frame);
+    }
   if (!php && method === 'postMessage' && from !== undefined && WINDOWS.test(from)) {
     leave(eng, 'postMessage', args[1]?.names ?? [], payload(e.args, args).slice(0, 1), e, frame);
     return EMPTY;
@@ -351,10 +384,15 @@ export function callLib(
     leave(eng, 'postMessage', args[1]?.names ?? [], payload(e.args, args).slice(0, 1), e, frame);
     return EMPTY;
   }
-  if (!php && method === 'setAttribute' && ADDRESS_PROPS.has(first0(args).str ?? '')) {
-    const url = args[1] ?? EMPTY;
-    if (url.t?.length && url.names?.length && !url.names.some((n) => n.k === 'endpoint'))
-      leave(eng, first0(args).str ?? '', url.names, payload(e.args, args).slice(1), e, frame);
+  if (
+    !php &&
+    /^(?:setAttribute|attr|prop)$/.test(method) &&
+    ADDRESS_PROPS.has(first0(args).str ?? '')
+  ) {
+    const sent = eng.addressWithData(e.args[1]?.e, args[1] ?? EMPTY, e.pos);
+    const pos = e.args[1]?.pos;
+    if (sent && pos)
+      leave(eng, first0(args).str ?? '', sent.names ?? [], [{ v: sent, pos }], e, frame);
     return EMPTY;
   }
   const builtin = php ? undefined : valueMethod(eng, receiver, method, e, args, frame);
@@ -396,6 +434,7 @@ function libCall(
   const { pkg, path } = l;
   const last = path[path.length - 1] ?? '';
   const first = args[0] ?? EMPTY;
+  if (/^(?:permanentR|r)edirect$/.test(last)) sendTo(eng, last, e, args, frame);
   if (pkg === EXIT) {
     const api = path[0] ?? '';
     if (STREAM_WRITES.test(last)) leave(eng, api, l.names ?? [], payload(e.args, args), e, frame);
@@ -578,6 +617,25 @@ function fileWrite(
   return EMPTY;
 }
 
+/**
+ * The address of a request when it is one name and no text: `(adres: string) => fetch(adres)` opens a page and
+ * tells of no street. Only what is put into it can be of a person.
+ */
+function wholeAddress(e: Expr | undefined, v: Val): Val {
+  if (e?.k !== 'var' && e?.k !== 'global' && e?.k !== 'prop') return v;
+  if (!NAMES_ADDRESS.test(dotted(e)?.split('.').pop() ?? '')) return v;
+  // a setting that no file of the project declares
+  if (e.k === 'global') return { names: v.names ?? [{ k: 'const', name: e.name }] };
+  const t = v.t?.filter(
+    ({ field, steps }) =>
+      field.category !== 'location' ||
+      field.basis !== 'name_rule' ||
+      steps.some((s) => s.kind === 'concat' || s.kind === 'template' || s.kind === 'mix'),
+  );
+  const src = v.src?.map((s) => (s.open === undefined ? s : { ...s, open: 'piece' as const }));
+  return compact({ ...v, t: t?.length ? t : undefined, src });
+}
+
 function httpRequest(
   eng: Engine,
   api: string,
@@ -595,14 +653,18 @@ function httpRequest(
   // `/api/koszyk` is the server that the page itself came from
   if (
     base === undefined &&
-    names.length === 0 &&
+    (names.length === 0 ||
+      (url.isPath === true && !names.some((n) => n.k !== 'endpoint' && eng.isTarget(n.name)))) &&
     !args.some((a) => a.props?.has('baseURL')) &&
     eng.isOwnPath(e.args[0]?.e, url)
   )
     return EMPTY;
   eng.sink(
     eng.httpSink(api, names, writtenNames(e.args[0]?.e)),
-    payload(e.args, args),
+    payload(
+      e.args,
+      args.map((a, i) => (i === 0 ? wholeAddress(e.args[0]?.e, a) : a)),
+    ),
     e.pos,
     frame,
   );
@@ -768,9 +830,8 @@ function jsGlobal(
         return eng.log(second, e.args, args, e.pos, frame);
       return EMPTY;
     case OPENED: {
-      const url = args[0] ?? EMPTY;
-      if (url.t?.length && url.names?.length && !url.names.some((n) => n.k === 'endpoint'))
-        leave(eng, 'adres', url.names, payload(e.args, args), e, frame);
+      const sent = eng.addressWithData(e.args[0]?.e, args[0] ?? EMPTY, e.pos);
+      if (sent) leave(eng, 'adres', sent.names ?? [], [{ v: sent, pos: e.pos }], e, frame);
       return EMPTY;
     }
     case 'axios':
@@ -1021,7 +1082,9 @@ function valueMethod(
   }
   if (CLEAN_METHODS.has(method)) return EMPTY;
   if (SAME_METHODS.has(method)) return receiver;
-  if (PASS_METHODS.has(method)) return eng.scalar(receiver, pos);
+  // `new URL(X_URL).toString()` is still that address
+  if (PASS_METHODS.has(method))
+    return compact({ ...eng.scalar(receiver, pos), names: receiver.names });
   return undefined;
 }
 
@@ -1118,6 +1181,7 @@ export function construct(
   if (!l) return hasData(data) ? { elem: data } : EMPTY;
   const name = l.path[l.path.length - 1] ?? '';
   if (l.pkg === 'php') {
+    if (PHP_OPENING_CLASSES.has(shortName(name))) sendTo(eng, name, e, args, frame);
     const record = PHP_RECORD_CLASSES[shortName(name)];
     if (record) return { src: [eng.record(record.entity, record.origin, e.pos)] };
     return compact({
@@ -1138,6 +1202,7 @@ export function construct(
         eng.sink(eng.exitSink(name, names), payload(e.args, args), e.pos, frame);
       return { lib: [{ pkg: 'js', path: [name, 'new'], names }] };
     }
+    if (/^(?:Audio|(?:Shared)?Worker)$/.test(name)) sendTo(eng, name, e, args, frame);
     if (name === 'Function') eng.gap('eval', e.pos);
     if (name === 'Promise') {
       eng.callback(args[0], [], e.pos, frame);
@@ -1231,6 +1296,12 @@ export function callPhp(
     toService(eng, service, name, e, args, frame);
     return EMPTY;
   }
+  if (e.format) {
+    const parts = e.args.map((a) => a.e);
+    e.format.into?.forEach((into, i) => {
+      if (e.args[i]) eng.putInto(into, i, parts, args, e.args[i].pos, frame);
+    });
+  }
   if (name === 'echo') {
     eng.escape(mergeAll(args), pos);
     return EMPTY;
@@ -1300,6 +1371,8 @@ export function callPhp(
   if (name === 'curl_init') {
     const handle = `${pos.file}:${pos.start}`;
     eng.addHandleNames(handle, addressNames(first, e.args[0]?.e));
+    if (hasData(first))
+      eng.sink(eng.httpSink('curl', [], []), sent().slice(0, 1), pos, frame, handle);
     return { lib: [{ pkg: 'php', path: ['curl'], handle }] };
   }
   if (name === 'curl_setopt' || name === 'curl_setopt_array')
@@ -1316,8 +1389,13 @@ export function callPhp(
     leave(eng, name, [], sent(), e, frame);
     return EMPTY;
   }
+  if (PHP_REDIRECTS.has(name)) {
+    sendTo(eng, name, e, args, frame);
+    return EMPTY;
+  }
   if (PHP_OPENS.has(name)) {
-    const names = addressNames(first, e.args[0]?.e);
+    const at = name === 'hash_file' ? 1 : 0;
+    const names = addressNames(args[at] ?? EMPTY, e.args[at]?.e);
     const isAddress = names.some((n) => n.k === 'endpoint' || SAYS_ADDRESS.test(n.name));
     // a value in an address that is written in the code is seen in the text itself
     const data = names.some((n) => n.k === 'endpoint') ? sent(1) : sent();
@@ -1416,9 +1494,9 @@ export function callPhp(
       eng.setGlobal(`php:${first.str}`, { names: second.names }, true);
     return EMPTY;
   }
-  if (name === 'getenv' || name === 'get_option') {
+  if (/^(?:getenv|get_option|config|env)$/.test(name)) {
     if (first.str === undefined) return EMPTY;
-    return { names: [{ k: name === 'getenv' ? 'env' : 'const', name: first.str }] };
+    return { names: [{ k: name.endsWith('env') ? 'env' : 'const', name: first.str }] };
   }
   if (name === 'array_merge' || name === 'array_replace') {
     return args.reduce((v, a) => eng.override(v, a, name === 'array_merge'), EMPTY);
@@ -1457,7 +1535,8 @@ export function callPhp(
     const isWhole =
       /^(?:json_encode|wp_json_encode|print_r|var_export|serialize|http_build_query)$/.test(name);
     const flat = eng.scalar(mergeAll(args), pos, isWhole);
-    return KEEPS_ADDRESS.has(name) && first.names ? { ...flat, names: first.names } : flat;
+    const address = e.format?.opens === true ? second : first;
+    return KEEPS_ADDRESS.has(name) && address.names ? { ...flat, names: address.names } : flat;
   }
   if (
     /^(?:do_settings|register_|wp_enqueue|wp_register|add_(?:menu|submenu|shortcode)|load_plugin|header|exit|die|http_response_code|wp_send_json|wp_die|setcookie|fopen|fclose|sleep|usleep|flush|ob_|session_)/.test(
@@ -1537,6 +1616,10 @@ function phpMethod(
   const cls = shortName(root);
   const first = args[0] ?? EMPTY;
   const next: Lib = { ...l, path: [...l.path, method, '()'] };
+  if (own(PHP_OPENING_METHODS, cls)?.test(method)) {
+    sendTo(eng, `${root}.${method}`, e, args, frame);
+    return EMPTY;
+  }
   const service = /.\\|^openpayu|^sendgrid/i.test(root) ? serviceOfClass(root) : undefined;
   if (service) {
     toService(eng, service, method, e, args, frame);
