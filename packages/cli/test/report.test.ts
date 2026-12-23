@@ -99,7 +99,7 @@ describe('stonekeep report', () => {
     expect(html).toContain('Do uzupełnienia');
     // The run left out a step that Przelewy24 has, and nobody asked for a comparison.
     expect(html).toContain('Aliasy BLIK');
-    expect(html).toContain('Wynik nieznany');
+    expect(html).toContain('Nie wiadomo, czy to wykonano');
     expect(html).toContain('Nie porównywano');
     expect(file('zalacznik-techniczny.html')).toContain('Nie porównano z poprzednią wersją');
     for (const text of [html, file('raport-dla-klienta.json')]) {

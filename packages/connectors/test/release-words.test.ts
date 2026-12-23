@@ -120,7 +120,9 @@ describe('the page itself', () => {
   it('speaks of the signature in words for somebody without a command line', () => {
     const t = flat(html);
     expect(t).toContain('Czy raport jest podpisany');
-    expect(t).toContain('podpis pokazuje, kto wystawił raport i że nic w nim nie zmieniono');
+    expect(t).toContain(
+      'podpis pokazuje, którym kluczem go podpisano i że nic w nim nie zmieniono',
+    );
     expect(t).toContain('nie pokazuje, że to najnowszy raport');
     expect(t).toContain('odcisk klucza');
   });

@@ -8,7 +8,9 @@ import type { ClientItem, ClientReport, ItemStatus } from './types.js';
  * carry a data value, so the page cannot either.
  */
 
-const TITLE = 'Raport zmian i realizacji wniosku';
+/** A report of changes only where changes were compared; otherwise it is about the request alone. */
+const titleOf = (report: ClientReport): string =>
+  report.changesCompared ? 'Raport zmian i realizacji wniosku' : 'Raport realizacji wniosku';
 
 const STATE: Record<ClientReport['state'], { word: string; shape: string; lead: string }> = {
   to_complete: {
@@ -72,7 +74,8 @@ function itemRow(item: ClientItem): string {
     ? ` <p class="proof"><span>${who}</span> ${or(item.confirmation.by, 'brak roli')}, ${day(item.confirmation.on)}. <span>${what}</span> ${or(item.confirmation.evidence, 'nie wskazano')}</p>`
     : '';
   // Still a thing to complete, but the reader must not take it for a step somebody planned.
-  const unknown = key === 'to_complete' && item.unknown ? '<b>Wynik nieznany.</b> ' : '';
+  const unknown =
+    key === 'to_complete' && item.unknown ? '<b>Nie wiadomo, czy to wykonano.</b> ' : '';
   return `<tr class="it ${key}">
 <th scope="row"><b>${or(item.label, 'bez nazwy')}</b><small>${or(item.system, 'system nie wskazany')}</small></th>
 <td class="stc"><span class="badge ${key}">${shape(st.shape)}${st.word}</span></td>
@@ -160,6 +163,7 @@ col.c1{width:30%}col.c2{width:18.5%}
 
 export function renderClientReportHtml(report: ClientReport): string {
   const sim = report.simulation || report.state === 'simulation';
+  const title = titleOf(report);
   const st = STATE[report.state] ?? STATE.to_complete;
   const stateKey = STATE[report.state] ? report.state : 'to_complete';
   const items = report.items
@@ -183,7 +187,7 @@ export function renderClientReportHtml(report: ClientReport): string {
   const itemsBody =
     items.length === 0
       ? '<p class="nil">Raport nie zawiera pozycji danych.</p>'
-      : `<table><colgroup><col class="c1"><col class="c2"><col></colgroup><thead><tr><th scope="col">Rodzaj danych i miejsce</th><th scope="col">Stan</th><th scope="col">Co zrobiono lub czego brakuje</th></tr></thead><tbody>${items.map(itemRow).join('')}</tbody></table>`;
+      : `<table aria-labelledby="s-items"><colgroup><col class="c1"><col class="c2"><col></colgroup><thead><tr><th scope="col">Rodzaj danych i miejsce</th><th scope="col">Stan</th><th scope="col">Co zrobiono lub czego brakuje</th></tr></thead><tbody>${items.map(itemRow).join('')}</tbody></table>`;
 
   const decisions =
     report.decisions.length === 0
@@ -198,7 +202,7 @@ export function renderClientReportHtml(report: ClientReport): string {
   const open =
     report.openTasks.length === 0
       ? '<p class="nil">Nic nie czeka na wykonanie.</p>'
-      : `<table><colgroup><col style="width:62%"><col style="width:24%"><col></colgroup><thead><tr><th scope="col">Zadanie</th><th scope="col">Kto</th><th scope="col">Do kiedy</th></tr></thead><tbody>${report.openTasks
+      : `<table aria-labelledby="s-open"><colgroup><col style="width:62%"><col style="width:24%"><col></colgroup><thead><tr><th scope="col">Zadanie</th><th scope="col">Kto</th><th scope="col">Do kiedy</th></tr></thead><tbody>${report.openTasks
           .map(
             (t) =>
               `<tr><th scope="row">${or(t.text, 'brak opisu')}</th><td>${or(t.owner, 'nie wskazano')}</td><td>${day(t.due, 'bez terminu')}</td></tr>`,
@@ -252,13 +256,13 @@ ${section('s-scope', 'Zakres sprawdzenia', scope)}`;
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<title>${TITLE}</title>
-<style>${CSS}@page{@top-left{content:"${TITLE} · sprawa ${cssString(report.caseNumber)}";font:9.5pt "Segoe UI",system-ui,sans-serif;color:#222;vertical-align:bottom;padding-bottom:1.6mm;border-bottom:.6pt solid #161616}${simBox}@bottom-left{content:"${cssString(report.client)}";font:9.5pt "Segoe UI",system-ui,sans-serif;color:#333}}</style>
+<title>${title}</title>
+<style>${CSS}@page{@top-left{content:"${title} · sprawa ${cssString(report.caseNumber)}";font:9.5pt "Segoe UI",system-ui,sans-serif;color:#222;vertical-align:bottom;padding-bottom:1.6mm;border-bottom:.6pt solid #161616}${simBox}@bottom-left{content:"${cssString(report.client)}";font:9.5pt "Segoe UI",system-ui,sans-serif;color:#333}}</style>
 </head>
 <body>
 <main class="page">
 <header>
-<h1>${TITLE}</h1>
+<h1>${title}</h1>
 <p class="meta"><span><b>Klient:</b> ${or(report.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(report.project, 'nie wskazano')}</span><span><b>Sprawa:</b> ${or(report.caseNumber, 'bez numeru')}</span><span><b>Data raportu:</b> ${day(report.createdOn)}</span>${sim && report.state !== 'simulation' ? '<span class="sim">Symulacja, nie dokument wykonania</span>' : ''}</p>
 </header>
 <div class="state ${stateKey}" role="group" aria-label="Stan sprawy">${shape(st.shape)}<span class="w">${st.word}</span><p>${lead}${results ? ` ${results}.` : ''}<span class="tl">${tally}</span></p></div>
@@ -266,7 +270,7 @@ ${section('s-open', `Co jest jeszcze otwarte${report.openCount ? ` (${report.ope
 ${section('s-changes', 'Co się zmieniło', changes)}
 ${systems}
 <div class="two">${section('s-roles', 'Role', roles)}${section('s-next', 'Następna data', next)}</div>
-<p class="foot"><b>Suma kontrolna.</b> Porównaj sumę SHA-256 manifestu z sumą, którą dostałeś osobno (opcja <code>--manifest-sha256</code>): pliki mogły zostać podmienione razem z manifestem. Suma nie wskazuje autora ani nie dowodzi, że dostawca usunął dane.</p>
+<p class="foot"><b>Suma kontrolna.</b> Porównaj sumę SHA-256 manifestu z sumą, którą dostałeś osobno (opcja <code>--manifest-sha256</code>): pliki mogły zostać podmienione razem z manifestem. Suma nie wskazuje autora ani nie dowodzi, że dostawca usunął dane. Podpis, jeśli go dołączono, to osobny plik podpis-manifest w tym samym folderze. Bez niego nic nie potwierdza, kto raport wystawił. Z samego podpisu nie wynika, czyj jest klucz: porównaj jego odcisk z odciskiem podanym Ci osobno.</p>
 </main>
 </body>
 </html>

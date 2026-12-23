@@ -264,7 +264,7 @@ export function buildReports(given: ReportInput): BuiltReports {
     version: REPORT_VERSION,
     kind: 'client',
     simulation,
-    title: 'Raport zmian i realizacji wniosku',
+    title: input.review ? 'Raport zmian i realizacji wniosku' : 'Raport realizacji wniosku',
     client: input.client.trim(),
     project,
     caseNumber,
@@ -696,8 +696,8 @@ function createNames(input: ReportInput, resources: readonly ConnectorCoverage[]
       const name = table(tableOf(connector, id));
       if (id.startsWith(LINK))
         return {
-          short: `${name.short}, wpisy bez powiązania`,
-          label: `${name.label} (wpisy bez powiązania z osobą)`,
+          short: `${name.short}, wpisy bez wskazania osoby`,
+          label: `${name.label} (wpisy zostają, ale nie wskazują już tej osoby)`,
         };
       if (!columns.has(pair(connector, id))) return name;
       return {

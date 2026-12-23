@@ -738,14 +738,14 @@ describe('closed and open agree with the tasks', () => {
       const report = await run(unlinked(['uwagi_kanarek']));
       const { client, technical } = all(report);
       expect(row(client)).toMatchObject({
-        label: 'Adresy dostawy (wpisy bez powiązania z osobą)',
+        label: 'Adresy dostawy (wpisy zostają, ale nie wskazują już tej osoby)',
         status: 'to_complete',
         text: 'Usunięto powiązanie z osobą, ale treść wpisów została i może o niej mówić. Nikt jej jeszcze nie sprawdził.',
       });
       expect(client.state).toBe('to_complete');
       expect(client.openTasks.filter((t) => t.text.startsWith('Sprawdź treść wpisów'))).toEqual([
         expect.objectContaining({
-          text: 'Sprawdź treść wpisów, które zostały: Adresy dostawy, wpisy bez powiązania (sklep)',
+          text: 'Sprawdź treść wpisów, które zostały: Adresy dostawy, wpisy bez wskazania osoby (sklep)',
           owner: 'osoba prowadząca sprawę',
         }),
       ]);
@@ -1476,7 +1476,7 @@ describe('a case without an erasure', () => {
     const { client } = buildReports(input(await run(), { dsar: { case: only('access') } }));
     expect(client.state).toBe('to_complete');
     for (const i of client.items) expect(i).toMatchObject({ status: 'to_complete', unknown: true });
-    expect(renderClientReportHtml(client)).toContain('Wynik nieznany');
+    expect(renderClientReportHtml(client)).toContain('Nie wiadomo, czy to wykonano');
   });
 
   it('still needs the report when an erasure was asked for', async () => {
