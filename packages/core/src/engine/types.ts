@@ -334,6 +334,8 @@ export interface ScopeFinding {
   blind?: true;
   /** MySQL and MariaDB: this login may start it and not read it, so nobody here has seen what it does. */
   unread?: true;
+  /** For `no_proof`: GRANT lines that match this database and do not give the right, as the server shows them. */
+  grants?: string[];
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;

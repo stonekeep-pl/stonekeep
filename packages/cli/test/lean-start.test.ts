@@ -4,7 +4,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import * as nodeModule from 'node:module';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -157,6 +157,26 @@ describe('a package that is not installed', () => {
     ).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(MissingPackageError);
     expect((error as MissingPackageError).packages).toEqual(['pg', '@faker-js/faker']);
+  });
+
+  it('names the package that is missing, not the ones it was given, when another one is missing', async () => {
+    // The engine for MySQL once loaded pg on the way, and a person was told to install mysql2, which was there.
+    const error = await loadOptional(['mysql2', '@faker-js/faker'], () =>
+      Promise.reject(notFound('pg')),
+    ).catch((e: unknown) => e);
+    expect((error as MissingPackageError).packages).toEqual(['pg']);
+  });
+
+  it('no file of the engine loads a database driver when it is imported', () => {
+    const engine = join(PACKAGES, 'core/src/engine');
+    const loads = readdirSync(engine)
+      .filter((f) => f.endsWith('.ts'))
+      .filter((f) =>
+        /^import (?!type )[^;]*from '(?:pg|mysql2(?:\/promise)?)';/m.test(
+          readFileSync(join(engine, f), 'utf8'),
+        ),
+      );
+    expect(loads).toEqual([]);
   });
 
   it('leaves other errors as they are', async () => {

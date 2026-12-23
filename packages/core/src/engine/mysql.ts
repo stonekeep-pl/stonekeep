@@ -393,6 +393,8 @@ export class MysqlConnector extends PostgresConnector {
     return readSurroundingsMysql(client, schema);
   }
   private notes: RunNote[] = [];
+  /** GRANT lines that took a right away the last time it was asked. */
+  private takenAway: string[] = [];
   /** Accepted functions with a hidden text that may run: what they write, no rollback has to take back. */
   private readonly unsure = new Map<string, string>();
   private withNotes<T extends object>(result: T): T {
@@ -642,7 +644,15 @@ export class MysqlConnector extends PostgresConnector {
     if ((cluster.rowCount ?? 0) > 0) no(person, 'cluster');
     if (!known) no(person, 'server_untested');
     if (shopOf(catalog)) no(person, 'platform');
-    if (!(await this.seesEverything(client, schema, around))) no(person, 'no_proof');
+    this.takenAway = [];
+    if (!(await this.seesEverything(client, schema, around)))
+      out.push({
+        table: person,
+        cause: 'not_supported',
+        rows: null,
+        why: 'no_proof',
+        ...(this.takenAway.length > 0 ? { grants: this.takenAway } : {}),
+      });
 
     const kinds = new Map(
       (
@@ -674,9 +684,23 @@ export class MysqlConnector extends PostgresConnector {
     if (!roles) return { lines: await show('CURRENT_USER()'), roles };
     // MySQL writes the rights of its roles into the lines of the login; MariaDB shows them only for the role.
     if (!this.maria) return { lines: await show(`CURRENT_USER() USING ${role}`), roles };
-    const own = await show('CURRENT_USER()');
-    const of = await show(`\`${role.replaceAll('`', '``')}\``).catch(() => ['nobody knows']);
-    return { lines: [...own, ...of], roles };
+    const lines = await show('CURRENT_USER()');
+    // A role may hold roles: theirs count as well, each once.
+    const seen = new Set<string>();
+    for (let next = [role]; next.length > 0;) {
+      const now = next.filter((r) => !seen.has(r));
+      now.forEach((r) => seen.add(r));
+      next = [];
+      for (const r of now) {
+        const of = await show(`\`${r.replaceAll('`', '``')}\``).catch(() => ['nobody knows']);
+        lines.push(...of);
+        for (const l of of) {
+          const inner = /^GRANT `((?:[^`]|``)+)` TO /.exec(l)?.[1];
+          if (inner !== undefined) next.push(inner.replaceAll('``', '`'));
+        }
+      }
+    }
+    return { lines, roles };
   }
   /** With this setting MySQL has no wildcards in a grant, and so no sign that takes their meaning away. */
   private async plainNames(client: pg.Client): Promise<boolean> {
@@ -688,9 +712,11 @@ export class MysqlConnector extends PostgresConnector {
   private async holds(client: pg.Client, wanted: string[], schema: string): Promise<boolean> {
     const { lines, roles } = await this.rights(client);
     const plain = await this.plainNames(client);
-    return wanted.every((right) =>
-      grantsOn(lines, right, schema, plain, this.maria ? 'mariadb' : 'mysql', roles),
+    const missing = wanted.map((right) =>
+      lacking(lines, right, schema, plain, this.maria ? 'mariadb' : 'mysql', roles),
     );
+    this.takenAway = [...new Set(missing.flatMap((m) => m ?? []))];
+    return missing.every((m) => m === undefined);
   }
   /** Tables and columns without a right are not even named, so a copy could call itself complete. */
   protected override async blind(client: pg.Client): Promise<UncoveredTable[]> {
@@ -813,7 +839,12 @@ export class MysqlConnector extends PostgresConnector {
  * every line that matches has it: never more than the server gives, sometimes one GRANT line too many.
  * Both servers were asked: `rights from several grants` in mysql.int.test.ts.
  */
-export function grantsOn(
+export function grantsOn(...args: Parameters<typeof lacking>): boolean {
+  return lacking(...args) === undefined;
+}
+
+/** The lines that take the right away: empty where nothing grants it at all. Undefined: it is granted. */
+export function lacking(
   lines: readonly string[],
   right: string,
   database: string,
@@ -826,15 +857,18 @@ export function grantsOn(
    * cloud), so as on MariaDB every line that matches has to hold the right.
    */
   roles = false,
-): boolean {
-  if (lines.some((l) => !l.startsWith('GRANT '))) return false; // partial revokes
-  const rows = lines.flatMap((line) => {
+): string[] | undefined {
+  // MariaDB writes the default role into the list; that is no revoke.
+  const listed = lines.filter((l) => !/^SET DEFAULT ROLE (?:`(?:[^`]|``)*`|\S+) FOR \S+$/.test(l));
+  if (listed.some((l) => !l.startsWith('GRANT ')))
+    return listed.filter((l) => !l.startsWith('GRANT ')); // partial revokes
+  const rows = listed.flatMap((line) => {
     const [, rights = '', scope = ''] =
       /^GRANT (.+?) ON (\*|[`"](?:[^`"])+[`"])\.\* TO /.exec(line) ?? [];
     if (scope === '') return [];
     const name = scope.replace(/^[`"]|[`"]$/g, '');
     const has = rights === 'ALL PRIVILEGES' || rights.split(', ').includes(right);
-    if (scope === '*') return [{ all: true, has, first: Infinity }];
+    if (scope === '*') return [{ all: true, has, first: Infinity, line }];
     // Where the first wildcard stands: the later, the more specific. None: a name.
     const wild = plain ? -1 : name.search(/(?<!\\)[_%]/);
     const pattern = name
@@ -843,17 +877,20 @@ export function grantsOn(
         w === undefined ? (sign ?? '') : w === '%' ? '.*' : '.',
       );
     const fits = plain ? name === database : new RegExp(`^${pattern}$`).test(database);
-    return fits ? [{ all: false, has, first: wild < 0 ? Infinity : wild }] : [];
+    return fits ? [{ all: false, has, first: wild < 0 ? Infinity : wild, line }] : [];
   });
-  if (rows.some((r) => r.all && r.has)) return true;
+  if (rows.some((r) => r.all && r.has)) return undefined;
   const own = rows.filter((r) => !r.all);
-  const most = (list: typeof own): boolean => {
+  const without = (list: typeof own): string[] | undefined =>
+    list.length > 0 && list.every((r) => r.has)
+      ? undefined
+      : list.filter((r) => !r.has).map((r) => r.line);
+  const most = (list: typeof own): string[] | undefined => {
     const top = Math.max(...list.map((r) => r.first));
-    const chosen = list.filter((r) => r.first === top);
-    return chosen.length > 0 && chosen.every((r) => r.has);
+    return without(list.filter((r) => r.first === top));
   };
   if (server === 'mysql' && !roles) return most(own);
-  return own.length > 0 && own.every((r) => r.has);
+  return without(own);
 }
 
 /** The same values as a copy from PostgreSQL: numbers and JSON as such where nothing is lost. */

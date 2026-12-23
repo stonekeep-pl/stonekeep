@@ -79,7 +79,10 @@ function refuseOtherVersion(packages: readonly OptionalPackage[]): void {
   if (found !== undefined) throw new MissingPackageError(packages, { found });
 }
 
-/** Load a module that needs `packages`; when one is missing, the error names all of them at once. */
+/**
+ * Load a module that needs `packages`; when one of them is missing, the error names all of them at once. When
+ * another one is missing, it names that one: telling somebody to install what is there helps nobody.
+ */
 export async function loadOptional<T>(
   packages: readonly OptionalPackage[],
   load: () => Promise<T>,
@@ -88,8 +91,11 @@ export async function loadOptional<T>(
   try {
     return await load();
   } catch (error) {
-    if (missingPackage(error) === undefined) throw error;
-    throw new MissingPackageError(packages, { cause: error });
+    const missing = missingPackage(error);
+    if (missing === undefined) throw error;
+    throw new MissingPackageError(packages.includes(missing) ? packages : [missing], {
+      cause: error,
+    });
   }
 }
 

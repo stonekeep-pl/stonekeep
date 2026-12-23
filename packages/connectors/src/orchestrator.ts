@@ -341,7 +341,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
   const open = found.filter((f) => f.accept !== undefined || f.outside !== undefined);
   const fixed = found.filter((f) => !open.includes(f)).map((f) => f.function ?? f.table);
   return (
-    `W tej bazie jest coś, co sięga poza transakcję (${ways.join(', ')}), a wycofanie tego nie cofnie. ` +
+    `W tej bazie jest coś, co sięga poza transakcję${ways.length > 0 ? ` (${ways.join(', ')})` : ''}, a wycofanie tego nie cofnie. ` +
     `Mogą z tego korzystać: ${names.join(', ')}. ` +
     (changed.length > 0
       ? `${changed.length === 1 ? 'Zmieniona' : 'Zmienione'} od akceptacji: ${changed.join(', ')}. Przeczytaj ${changed.length === 1 ? 'ją' : 'je'} jeszcze raz. `
@@ -360,7 +360,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
     (open.length === 0
       ? ''
       : // Only where the account is the one reason: no dblink, and no function with the rights of an administrator.
-        (ways.every((w) => w === 'COPY TO PROGRAM')
+        (ways.length > 0 && ways.every((w) => w === 'COPY TO PROGRAM')
           ? `Najprościej: połącz się kontem właściciela bazy bez uprawnień administratora. Wtedy ${names.length === 1 ? 'ta funkcja nie może' : 'te funkcje nie mogą'} wyjść poza transakcję i nie trzeba ${names.length === 1 ? 'jej' : 'ich'} zatwierdzać. Albo: osoba`
           : 'Osoba') +
         ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${open
@@ -394,8 +394,15 @@ function refusalsPl(findings: unknown): string[] {
       ),
     );
   }
+  // 4. The lines that take a right away, so that the owner knows what to change.
+  const grants = [...new Set((findings as ScopeFinding[]).flatMap((f) => f.grants ?? []))];
   return [
     ...[...groups].map(([why, tables]) => `${[...tables].join(', ')}: ${why}.`),
+    ...(grants.length > 0
+      ? [
+          `Serwer bierze pod uwagę ${grants.length === 1 ? 'ten wiersz' : 'te wiersze'}, choć ${grants.length === 1 ? 'pasuje' : 'pasują'} też do innych baz, i ${grants.length === 1 ? 'nie daje' : 'nie dają'} tego prawa: ${grants.join('; ')}. Popraw ${grants.length === 1 ? 'go' : 'je'} albo usuń.`,
+        ]
+      : []),
     ...(unseen.length > 0 ? [unseenPl(unseen)] : []),
   ];
 }

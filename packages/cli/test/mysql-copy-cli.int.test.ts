@@ -172,6 +172,9 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect(stdout).toContain(`ODMOWA     ${other.name}.p`);
     expect(stdout).toContain(`nie widzi jego treści: ${other.name}.p`);
     expect(stdout).not.toContain('trigger-function:');
+    // Nothing of PostgreSQL: no empty list of ways out, no advice about its owner.
+    expect(stdout).not.toContain('()');
+    expect(stdout).not.toContain('kontem właściciela');
   });
 
   it('a function this login may start and not read is said before and after (W3)', async () => {
@@ -195,6 +198,8 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     // Its text is hidden, so it has to be older than the seconds in which a change could go unnoticed.
     await new Promise((ok) => setTimeout(ok, 3100));
     const plan = await run(...DELETE, '--mode', 'delete');
+    // It has not run yet: the dry run may not say so.
+    expect(plan.stdout).not.toContain('Uruchomiły się');
     expect(plan.stdout).toContain(
       'Przy usuwaniu uruchomi się funkcja tej bazy f (klienci), której treści program nie widzi.',
     );

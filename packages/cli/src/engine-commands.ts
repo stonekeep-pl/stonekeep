@@ -132,10 +132,13 @@ const DRY_RUN_NOTE = 'PRÓBA: niczego nie zmieniono.';
 const namesOf = (code: readonly { function: string }[]): string =>
   [...new Set(code.map((c) => c.function))].join(', ');
 /** "Nothing was changed" is true only where nothing of the shop ran. */
-const dryRunNote = (ran: DeleteResult['ran']): string =>
-  ran?.length
+const dryRunNote = (all: DeleteResult['ran']): string => {
+  // `hidden` will run at the deletion: in a dry run it has not run. The plan says that by itself.
+  const ran = all?.filter((c) => c.why !== 'hidden');
+  return ran?.length
     ? `PRÓBA: program niczego w bazie nie zapisał. Uruchomiły się jednak funkcje tej bazy: ${namesOf(ran)}. Co zrobiły poza nią, tego program nie widzi.`
     : DRY_RUN_NOTE;
+};
 const WHY_RAN: Readonly<Record<OwnCode['why'], string>> = {
   policy: 'zasada dostępu do wierszy',
   generated: 'kolumna wyliczana przy czytaniu',

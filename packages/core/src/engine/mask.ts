@@ -1,4 +1,4 @@
-import pg from 'pg';
+import type pg from 'pg';
 import { dateInZone } from '../dsar/calendar.js';
 import { CommitUnknownError, StonekeepError } from '../errors.js';
 import { loadOptional } from '../optional.js';

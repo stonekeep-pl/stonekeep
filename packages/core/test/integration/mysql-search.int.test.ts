@@ -264,7 +264,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
 
     it('triggers, events and tables of a database that differs by an accent stay out', async () => {
       const p = await shop();
-      await run(server.admin, `GRANT EVENT ON "${p.name}".* TO ${p.login}`);
+      await run(server.admin, `GRANT EVENT ON "${p.name.replaceAll('_', '\\_')}".* TO ${p.login}`);
       const twin = p.name.replace('sklepy', 'sklepý');
       await beside(p, twin, async () => {
         const at = `"${twin}"`;
@@ -294,6 +294,23 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         );
         expect(left).toEqual([{ n: 2 }]);
       });
+    });
+
+    it('a grant that names this database only as a pattern counts as a pattern, and the refusal names it', async () => {
+      const p = await shop();
+      // `_` in a name of a grant matches any sign: MariaDB then takes every line that matches.
+      await run(server.admin, `GRANT EVENT ON "${p.name}".* TO ${p.login}`);
+      const refusals = (await engine(p).delete('1', 'delete')).refusals ?? [];
+      if (server.name === 'mysql') expect(refusals).toEqual([]);
+      else
+        expect(refusals).toContainEqual(
+          expect.objectContaining({
+            why: 'no_proof',
+            grants: [
+              expect.stringMatching(new RegExp(`^GRANT EVENT ON ["\`]${p.name}["\`]\\.\\* TO `)),
+            ],
+          }),
+        );
     });
 
     it('a database that only looks like one of the server is searched like any other', async () => {

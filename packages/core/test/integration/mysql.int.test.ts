@@ -718,6 +718,27 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(whys(await look(p))).toEqual(['klienci no_proof']);
     });
 
+    it.each(['a default role', 'a role in a role'])(
+      'rights only through %s, as hostings give them, are seen',
+      async (form) => {
+        const p = await shop(SHOP, { rights: 'USAGE' });
+        const exact = p.name.replaceAll('_', '\\_');
+        const role = `sk_r_${p.user.slice('sk_s_'.length)}`.slice(0, 30);
+        const roles = form === 'a role in a role' ? [role, `${role}_w`] : [role];
+        try {
+          await run(
+            server.admin,
+            `${roles.map((r) => `CREATE ROLE ${r}`).join('; ')}; GRANT ALL PRIVILEGES ON "${exact}".* TO ${roles.at(-1) ?? ''};
+             ${roles.length > 1 ? `GRANT ${roles[1] ?? ''} TO ${role};` : ''} GRANT ${role} TO ${p.login};
+             SET DEFAULT ROLE ${role} ${name === 'mysql' ? 'TO' : 'FOR'} ${p.login}`,
+          );
+          expect(whys(await look(p))).toEqual([]);
+        } finally {
+          for (const r of roles.reverse()) await run(server.admin, `DROP ROLE IF EXISTS ${r}`);
+        }
+      },
+    );
+
     it('the rights of an active role count, also where the login has more (H5)', async () => {
       const p = await shop(SHOP, { rights: 'USAGE' });
       await run(p.admin, 'CREATE TRIGGER widac BEFORE UPDATE ON klienci FOR EACH ROW SET @x = 1');
