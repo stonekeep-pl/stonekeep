@@ -5,7 +5,7 @@
  */
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ANONYMOUS_ID_HEADER,
   ConsentBanner,
@@ -23,7 +23,7 @@ const PURPOSES = [
   { id: 'analytics', label: 'Analytics' },
   { id: 'marketing', label: 'Marketing' },
 ];
-type Purposes = Record<string, { granted: boolean }>;
+type Purposes = Record<string, { granted: boolean; since?: string }>;
 
 /** What the backend really has, per id, and every request it got. */
 let ledger: Record<string, Purposes>;
@@ -255,7 +255,7 @@ describe('what the visitor sees', () => {
     await user.click(screen.getByRole('button', { name: 'Privacy settings' }));
     await user.click(screen.getByRole('button', { name: 'Reject all' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(
-      /withdrawal could not be saved. This page does not use the consent/,
+      /could not be saved yet. Neither this page nor the next ones in this browser use the consent/,
     );
     expect(seen.consents).toEqual({ analytics: true, marketing: true }); // what the backend knows
     expect([seen.isGranted('analytics'), seen.isGranted('marketing')]).toEqual([false, false]);
@@ -361,5 +361,398 @@ describe('what the visitor sees', () => {
     });
     await act(() => seen.rejectAll());
     expect(granted(OLD)).toEqual([]);
+  });
+});
+
+describe('a withdrawal on its way', () => {
+  const WAY = `${KEY}.choices`;
+  /** Purposes with a no that the backend has not confirmed. */
+  const waiting = () =>
+    (
+      JSON.parse(localStorage.getItem(WAY) ?? '[]') as {
+        purpose: string;
+        granted: boolean;
+        confirmed: boolean;
+      }[]
+    )
+      .filter((c) => !c.granted && !c.confirmed)
+      .map((c) => c.purpose);
+  let seen: UseConsentResult;
+  const Probe = () => {
+    seen = useConsent();
+    return null;
+  };
+  /** One page of the shop: a provider with the banner and its own client. */
+  const open = (net: Net) =>
+    render(
+      <ConsentProvider endpoint="/c" purposes={PURPOSES} client={tab(net)}>
+        <ConsentBanner />
+        <Probe />
+      </ConsentProvider>,
+    );
+  const ready = () =>
+    waitFor(() => {
+      expect(seen.status).toBe('ready');
+    });
+  const down = (net: Net) => {
+    net.post = () => Promise.reject(new TypeError('Failed to fetch'));
+  };
+  /** The visitor says no to analytics while the backend cannot be reached, and leaves the page. */
+  async function refusedOffline(): Promise<void> {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = { analytics: { granted: true }, marketing: { granted: true } };
+    const net = network();
+    const page = open(net);
+    await ready();
+    down(net);
+    await act(async () => {
+      await expect(seen.withdraw('analytics')).rejects.toThrow();
+    });
+    page.unmount();
+  }
+  const posts = () => log.filter((l) => !l.startsWith('GET'));
+
+  it('holds on the next page, and is sent again there without a click', async () => {
+    await refusedOffline();
+    expect(JSON.parse(localStorage.getItem(WAY) ?? '[]')).toEqual([
+      expect.objectContaining({
+        id: OLD,
+        purpose: 'analytics',
+        granted: false,
+        source: 'banner',
+        confirmed: false,
+      }),
+    ]);
+    log.length = 0;
+    open(network());
+    await ready();
+    expect(posts()).toEqual([`withdrawn analytics ${OLD}`]);
+    expect(granted(OLD)).toEqual(['marketing']);
+    expect(seen.consents.analytics).toBe(false);
+    expect(seen.unsaved).toEqual([]);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('when it fails again: not granted, and the corner button says so, without the banner', async () => {
+    await refusedOffline();
+    const net = network();
+    down(net);
+    open(net);
+    await ready();
+    expect(seen.isGranted('analytics')).toBe(false);
+    expect(seen.isGranted('marketing')).toBe(true);
+    expect(seen.unsaved).toEqual(['analytics']);
+    expect(screen.queryByRole('region')).toBeNull();
+    const corner = screen.getByRole('button', { name: /withdrawal not saved yet/ });
+    await userEvent.setup().click(corner);
+    expect(screen.getByRole('region')).toBeTruthy(); // where the same buttons repeat it
+    // and only once per page, also when the page asks the backend again
+    await act(() => seen.refresh());
+    expect(posts().filter((p) => p.startsWith('withdrawn'))).toHaveLength(2);
+  });
+
+  it('holds in the other tab at once', async () => {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = { analytics: { granted: true } };
+    const net = network();
+    open(net);
+    await ready();
+    expect(seen.isGranted('analytics')).toBe(true);
+    // another tab of the same browser keeps a no that has not arrived
+    localStorage.setItem(
+      WAY,
+      JSON.stringify([
+        {
+          id: OLD,
+          purpose: 'analytics',
+          granted: false,
+          at: new Date().toISOString(),
+          seq: Date.now(),
+          source: 'banner',
+          confirmed: false,
+        },
+      ]),
+    );
+    down(net);
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: WAY, newValue: '[]' }));
+    });
+    await waitFor(() => {
+      expect(seen.isGranted('analytics')).toBe(false);
+    });
+  });
+
+  it('gives way to a newer consent of the visitor', async () => {
+    await refusedOffline();
+    const net = network();
+    down(net);
+    open(net);
+    await ready();
+    net.post = undefined;
+    await act(() => seen.grant('analytics'));
+    expect(waiting()).toEqual([]);
+    cleanup();
+    log.length = 0;
+    open(network());
+    await ready();
+    expect(seen.isGranted('analytics')).toBe(true);
+    expect(posts()).toEqual([]);
+  });
+
+  it.each<[string, string | undefined, boolean]>([
+    ['a grant clearly newer than the no', new Date(Date.now() + 3_600_000).toISOString(), true],
+    [
+      'a grant a minute older or newer: the clocks may differ, so the no stands',
+      new Date(Date.now() + 60_000).toISOString(),
+      false,
+    ],
+    ['a grant without a time: in doubt the no stands', undefined, false],
+  ])('the backend shows %s', async (_name, since, newer) => {
+    await refusedOffline();
+    ledger[OLD] = {
+      ...ledger[OLD],
+      analytics: { granted: true, ...(since === undefined ? {} : { since }) },
+    };
+    const net = network();
+    down(net);
+    log.length = 0;
+    open(net);
+    await ready();
+    expect(seen.isGranted('analytics')).toBe(newer);
+    expect(posts()).toHaveLength(newer ? 0 : 1);
+    expect(waiting()).toEqual(newer ? [] : ['analytics']);
+  });
+
+  it('goes when it belongs to another id', async () => {
+    await refusedOffline();
+    const other = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
+    localStorage.setItem(KEY, other);
+    ledger[other] = { analytics: { granted: true } };
+    log.length = 0;
+    open(network());
+    await ready();
+    expect(seen.isGranted('analytics')).toBe(true);
+    expect(posts()).toEqual([]);
+    expect(localStorage.getItem(WAY)).toBeNull();
+  });
+
+  it('without storage holds in this page only, and the message says no more', async () => {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = { analytics: { granted: true }, marketing: { granted: false } };
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    try {
+      const net = network();
+      const user = userEvent.setup();
+      open(net);
+      await ready();
+      down(net);
+      await user.click(screen.getByRole('button', { name: 'Privacy settings' }));
+      await user.click(screen.getByRole('button', { name: 'Reject all' }));
+      const alert = (await screen.findByRole('alert')).textContent;
+      expect(alert).toMatch(/This page does not use the consent any more/);
+      expect(alert).not.toMatch(/next/);
+      expect(seen.isGranted('analytics')).toBe(false);
+      cleanup();
+      open(network());
+      await ready();
+      expect(seen.isGranted('analytics')).toBe(true); // the next page knows nothing of it
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it('two pages that send it again at once end in one state', async () => {
+    await refusedOffline();
+    log.length = 0;
+    const [one, two] = await Promise.all([tab().load(), tab().load()]);
+    // each page sends it at most once; whether the second still finds it depends on timing
+    expect(posts().length).toBeGreaterThanOrEqual(1);
+    expect(posts().length).toBeLessThanOrEqual(2);
+    expect(new Set(posts())).toEqual(new Set([`withdrawn analytics ${OLD}`]));
+    expect([one.purposes.analytics?.granted, two.purposes.analytics?.granted]).toEqual([
+      false,
+      false,
+    ]);
+    expect(granted(OLD)).toEqual(['marketing']);
+    expect(waiting()).toEqual([]);
+  });
+});
+
+describe('the last word of the visitor', () => {
+  let seen: UseConsentResult;
+  const Probe = () => {
+    seen = useConsent();
+    return null;
+  };
+  const open = (net: Net) =>
+    render(
+      <ConsentProvider endpoint="/c" purposes={PURPOSES} client={tab(net)}>
+        <ConsentBanner />
+        <Probe />
+      </ConsentProvider>,
+    );
+  const ready = () =>
+    waitFor(() => {
+      expect(seen.status).toBe('ready');
+    });
+  const bodies: Record<string, unknown>[] = [];
+  /** A network that also keeps what was sent. */
+  const recording = (): Net => {
+    const net = network();
+    const plain = net.fetch;
+    net.fetch = (url, init = {}) => {
+      if (typeof init.body === 'string')
+        bodies.push(JSON.parse(init.body) as Record<string, unknown>);
+      return plain(url, init);
+    };
+    return net;
+  };
+  beforeEach(() => {
+    bodies.length = 0;
+  });
+
+  it('travels with each decision: the moment and an order that no tab repeats', async () => {
+    const a = tab(recording());
+    await a.load();
+    await a.record('analytics', 'granted', META);
+    await a.record('analytics', 'withdrawn', META);
+    const [yes, no] = bodies;
+    expect(Date.parse(String(yes?.occurredAt))).toBeLessThanOrEqual(Date.now());
+    expect(Number(no?.sequence)).toBeGreaterThan(Number(yes?.sequence));
+  });
+
+  it('a yes that the backend applies after a newer no of another tab is undone', async () => {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = { analytics: { granted: false } };
+    const slow = network();
+    const { open: answer, opened } = gate();
+    // the backend applies the yes when its answer finally goes out, after the no
+    slow.post = async (apply) => (await opened, apply());
+    const one = tab(slow);
+    const two = tab();
+    await one.load();
+    await two.load();
+    const yes = one.record('analytics', 'granted', META);
+    await two.record('analytics', 'withdrawn', META);
+    answer();
+    await expect(yes).rejects.toThrow(/newer choice/);
+    expect(granted(OLD)).toEqual([]); // the visitor's last word
+    expect((await tab().load()).purposes.analytics?.granted).toBe(false);
+  });
+
+  it('in the page: the slow yes shows no error and no consent', async () => {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = { analytics: { granted: false }, marketing: { granted: false } };
+    const slow = network();
+    const { open: answer, opened } = gate();
+    slow.post = async (apply) => (await opened, apply());
+    open(slow);
+    await ready();
+    let saving: Promise<void> | undefined;
+    act(() => {
+      saving = seen.grant('analytics');
+    });
+    await tab().record('analytics', 'withdrawn', META); // another tab
+    await act(async () => {
+      answer();
+      await saving;
+    });
+    await waitFor(() => {
+      expect(seen.isGranted('analytics')).toBe(false);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(granted(OLD)).toEqual([]);
+  });
+
+  describe('without storage', () => {
+    const blocked = () => {
+      const spies = (['getItem', 'setItem', 'removeItem'] as const).map((m) =>
+        vi.spyOn(Storage.prototype, m).mockImplementation(() => {
+          throw new DOMException('denied', 'SecurityError');
+        }),
+      );
+      return () => {
+        for (const s of spies) s.mockRestore();
+      };
+    };
+
+    it('a withdrawal after a consent of this page is sent, under the id of that consent', async () => {
+      const restore = blocked();
+      try {
+        open(network());
+        await ready();
+        await act(() => seen.grant('analytics'));
+        const id = log.find((l) => l.startsWith('granted'))?.split(' ')[2] ?? '';
+        expect(id).toMatch(/^[0-9a-f-]{32,36}$/);
+        await act(() => seen.withdraw('analytics'));
+        expect(log.at(-1)).toBe(`withdrawn analytics ${id}`);
+        expect(granted(id)).toEqual([]);
+        expect(seen.isGranted('analytics')).toBe(false);
+      } finally {
+        restore();
+      }
+    });
+
+    it('after a reload it asks the backend, and withdraws what a cookie of the backend knows', async () => {
+      const net = network();
+      // the backend knows this visitor by its own cookie, not by the id
+      let cookie: Purposes = { analytics: { granted: true } };
+      net.get = () => Promise.resolve(json({ purposes: copy(cookie) }));
+      net.post = () => {
+        cookie = { analytics: { granted: false } };
+        return Promise.resolve(json({ purposes: copy(cookie) }));
+      };
+      const restore = blocked();
+      try {
+        open(net);
+        await ready();
+        expect(seen.isGranted('analytics')).toBe(true);
+        await act(() => seen.withdraw('analytics'));
+        expect(log.filter((l) => l.startsWith('withdrawn'))).toHaveLength(1);
+        expect(cookie.analytics?.granted).toBe(false);
+      } finally {
+        restore();
+      }
+    });
+  });
+
+  it.each<[string, (apply: () => Response) => Promise<Response>, boolean]>([
+    ['refused by the backend: the new id goes', () => Promise.resolve(json({}, 503)), false],
+    [
+      'without an answer: the backend may have it, so the id stays',
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      true,
+    ],
+  ])('a first consent %s', async (_name, broken, stays) => {
+    const net = network();
+    net.post = broken;
+    const a = tab(net);
+    await a.load();
+    await expect(a.record('analytics', 'granted', META)).rejects.toThrow();
+    expect(localStorage.getItem(KEY) !== null).toBe(stays);
+  });
+
+  it('a no that failed in one tab stops the consent in the other at once', async () => {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = { analytics: { granted: true }, marketing: { granted: false } };
+    const here = network();
+    open(here);
+    await ready();
+    expect(seen.isGranted('analytics')).toBe(true);
+    const there = network();
+    there.post = () => Promise.reject(new TypeError('Failed to fetch'));
+    here.post = there.post; // this page cannot reach it either
+    const other = tab(there);
+    await other.load();
+    await expect(other.record('analytics', 'withdrawn', META)).rejects.toThrow();
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: `${KEY}.choices`, newValue: '[]' }));
+    });
+    await waitFor(() => {
+      expect(seen.isGranted('analytics')).toBe(false);
+    });
+    expect(seen.unsaved).toEqual(['analytics']);
   });
 });

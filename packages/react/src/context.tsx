@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   ConsentRequestError,
+  ConsentSupersededError,
   createConsentClient,
   decisionOf,
   type ConsentClient,
@@ -74,6 +75,8 @@ interface ConsentUi {
   opener: { current: Element | null };
   /** The last choice was not confirmed by the backend, and the visitor has not answered since. */
   saveFailed: boolean;
+  /** The browser keeps the unconfirmed withdrawals for the next pages; otherwise they hold in this page. */
+  keptAway: boolean;
 }
 
 const ConsentUiContext = createContext<ConsentUi | null>(null);
@@ -147,6 +150,14 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
   const [saveFailed, setSaveFailed] = useState(false);
   /** Withdrawn by the visitor in this page and not (yet) confirmed by the backend. */
   const [withheld, setWithheld] = useState<ReadonlySet<string>>(new Set());
+  /** Withdrawals on their way that the browser keeps for the next pages too (see the client). */
+  const [away, setAway] = useState<readonly string[]>([]);
+  /** Withdrawn here or on its way: the same as `withheld` and `away`, readable inside `save`. */
+  const withheldNow = useRef<ReadonlySet<string>>(new Set());
+  withheldNow.current = new Set([...withheld, ...away]);
+  const readAway = useCallback(() => {
+    setAway(client.withdrawing?.() ?? []);
+  }, [client]);
   const [placedButtons, setPlacedButtons] = useState(0);
   const opener = useRef<Element | null>(null);
   const latest = useRef(consents);
@@ -176,6 +187,7 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
         ({ id }) => latest.current[id] !== undefined && latest.current[id] !== loaded[id],
       );
       setConsents(loaded);
+      readAway();
       setStatus('ready');
       setError(undefined);
     } catch (e) {
@@ -184,7 +196,7 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       setError(e instanceof Error ? e : new Error('Failed to load consent'));
       setStatus('error');
     }
-  }, [client, purposes, policyVersion]);
+  }, [client, purposes, policyVersion, readAway]);
 
   useEffect(() => {
     void refresh();
@@ -200,7 +212,10 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       const changes = Object.entries(choices).filter(([id, granted]) => {
         const def = known.get(id);
         return (
-          def !== undefined && !def.required && (unsure.current || latest.current[id] !== granted)
+          def !== undefined &&
+          !def.required &&
+          // a no on its way is no consent here, whatever the backend still shows
+          (unsure.current || latest.current[id] !== granted || withheldNow.current.has(id))
         );
       });
       if (changes.length === 0) return;
@@ -247,8 +262,14 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
           [],
           arrived.map(([id]) => id),
         );
-        const failed = results.find((r) => r.status === 'rejected');
-        if (failed !== undefined) throw failed.reason;
+        const failed = results.filter((r) => r.status === 'rejected');
+        // Replaced by a newer choice of the visitor in another tab: that one counts, nobody did wrong.
+        const real = failed.find((r) => !(r.reason instanceof ConsentSupersededError));
+        if (real !== undefined) throw real.reason;
+        if (failed.length > 0) {
+          loadAgain.current = true;
+          return;
+        }
         setError(undefined);
         await client.saved?.(
           Object.fromEntries(purposes.filter((p) => !p.required).map((p) => [p.id, after[p.id]])),
@@ -268,13 +289,14 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
         saves.current++;
         running.current--;
         setPending((n) => n - 1);
+        readAway();
         if (loadAgain.current && running.current === 0) {
           loadAgain.current = false;
           void refresh();
         }
       }
     },
-    [client, purposes, policyVersion, source, refresh],
+    [client, purposes, policyVersion, source, refresh, readAway],
   );
 
   const openSettings = useCallback(() => {
@@ -301,9 +323,10 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       error,
       purposes,
       consents,
-      isGranted: (purpose) => consents[purpose] === true && !withheld.has(purpose),
+      isGranted: (purpose) =>
+        consents[purpose] === true && !withheld.has(purpose) && !away.includes(purpose),
       unsaved: purposes
-        .filter((p) => withheld.has(p.id) && consents[p.id] === true)
+        .filter((p) => (withheld.has(p.id) || away.includes(p.id)) && consents[p.id] === true)
         .map((p) => p.id),
       needsDecision: status === 'ready' && optional.some((id) => consents[id] === undefined),
       pending: pending > 0,
@@ -323,6 +346,7 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
     purposes,
     consents,
     withheld,
+    away,
     pending,
     save,
     refresh,
@@ -339,8 +363,9 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       placeButton,
       opener,
       saveFailed,
+      keptAway: away.length > 0,
     }),
-    [language, texts, placedButtons, placeButton, saveFailed],
+    [language, texts, placedButtons, placeButton, saveFailed, away],
   );
 
   return (

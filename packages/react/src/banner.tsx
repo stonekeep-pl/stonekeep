@@ -94,7 +94,7 @@ const styles = {
  * the focus moves into it, Escape closes it, and the focus goes back to where it came from.
  */
 export function ConsentBanner(props: ConsentBannerProps): ReactNode {
-  const { texts, language, buttonPlaced, opener, saveFailed } = useConsentUi();
+  const { texts, language, buttonPlaced, opener, saveFailed, keptAway } = useConsentUi();
   const corner: SettingsCorner | undefined =
     props.settingsButton === false
       ? undefined
@@ -162,7 +162,7 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
         style={s({ ...styles.reopen, ...CORNERS[corner] })}
         onClick={consent.openSettings}
       >
-        {texts.settings}
+        {consent.unsaved.length > 0 ? texts.settingsUnsaved : texts.settings}
       </button>
     ) : null;
 
@@ -253,7 +253,11 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
 
       {saveFailed ? (
         <p role="alert" style={s(styles.alert)}>
-          {consent.unsaved.length > 0 ? texts.withdrawalFailed : texts.saveFailed}
+          {consent.unsaved.length === 0
+            ? texts.saveFailed
+            : keptAway
+              ? texts.withdrawalPending
+              : texts.withdrawalFailed}
         </p>
       ) : null}
 
@@ -337,6 +341,7 @@ export function useConsentSettingsLink(): () => void {
  */
 export function ConsentSettingsButton(props: ConsentSettingsButtonProps): ReactNode {
   const openSettings = useConsentSettingsLink();
+  const { unsaved } = useConsent();
   const { texts, language } = useConsentUi();
   return (
     <button
@@ -346,7 +351,7 @@ export function ConsentSettingsButton(props: ConsentSettingsButtonProps): ReactN
       {...(props.children === undefined ? { lang: language } : {})}
       onClick={openSettings}
     >
-      {props.children ?? texts.settings}
+      {props.children ?? (unsaved.length > 0 ? texts.settingsUnsaved : texts.settings)}
     </button>
   );
 }

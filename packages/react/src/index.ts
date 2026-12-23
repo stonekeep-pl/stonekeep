@@ -18,6 +18,7 @@ export { CONSENT_TEXTS_EN, CONSENT_TEXTS_PL, type ConsentTexts } from './texts.j
 export {
   ANONYMOUS_ID_HEADER,
   ConsentRequestError,
+  ConsentSupersededError,
   anonymousVisitorId,
   createConsentClient,
   type ConsentClient,

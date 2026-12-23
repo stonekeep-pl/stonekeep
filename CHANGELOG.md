@@ -33,8 +33,18 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   found all three links of a fixed bottom bar under it.
 - **The banner's link and error take the colour of its text** (or `--stonekeep-banner-link`, `--stonekeep-banner-error`). The
   link to the privacy policy kept the browser's blue on a dark banner: 1.56:1.
-- **A withdrawal counts in the page at once.** `isGranted()` is `false` from the click on, also when the backend has not
-  confirmed it; `consents` keeps the backend's state and `unsaved` lists such withdrawals.
+- **The visitor's last word wins.** Every decision carries the moment of the click and an order shared by the tabs
+  (`occurredAt`, `sequence`); pass both to the ledger and an answer that arrives late cannot replace a newer choice. For other
+  backends the SDK sends the newer choice again when a tab sees the late answer. One list in the browser
+  (`stonekeep.consentId.choices`) holds the last choice per purpose and whether it is confirmed.
+- **Without storage a withdrawal is never lost.** The id lives in the open page, so a withdrawal after a consent of this page
+  always goes to the backend; "nothing to withdraw" is concluded only from an answer of the backend. A first consent that the
+  backend refused takes its new id away again.
+- **A withdrawal counts at once, also on the next pages.** `isGranted()` is `false` from the click on, also when the backend has
+  not confirmed it; `consents` keeps the backend's state and `unsaved` lists such withdrawals. With `anonymousId` the browser
+  keeps the no on its way (in `stonekeep.consentId.choices`) until the backend confirms it: the next pages and the other tabs
+  do not use the consent and send the withdrawal again once. A newer consent, another id or a clearly newer grant at the
+  backend ends it. The settings button then says "withdrawal not saved yet" instead of showing the banner on every page.
 - **The choice can be changed.** After it the banner leaves a button that opens the settings; `<ConsentSettingsButton>` or
   `openSettings()` puts it where the site wants. Without any of them the text no longer promises a change.
 - **The banner is a region and no longer calls itself a dialog.** Tests and styles that look for `role="dialog"` have to

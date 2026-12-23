@@ -123,7 +123,15 @@ describe('useConsent', () => {
     });
     expect(result.current.pending).toBe(false);
     expect(backend.posts.map((p) => p.body)).toEqual([
-      { purpose: 'marketing', action: 'granted', source: 'banner', policyVersion: '2026-05' },
+      {
+        purpose: 'marketing',
+        action: 'granted',
+        source: 'banner',
+        policyVersion: '2026-05',
+        // the moment and the order of the click, so that a late answer cannot replace a newer choice
+        occurredAt: expect.any(String) as unknown,
+        sequence: expect.any(Number) as unknown,
+      },
     ]);
   });
 
