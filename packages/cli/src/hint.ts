@@ -21,12 +21,15 @@ export function typedCommand(
 /** These read code with the compiler of TypeScript. After `npx` it has to be named in the same command. */
 const READS_CODE = /^(?:flows|pr|zmiany|wydanie|release)$/;
 
-/** Replace `stonekeep <command>` in a message by what can be typed. A second time changes nothing. */
+/**
+ * Replace `stonekeep <command>` in a message by what can be typed. A second time changes nothing, and
+ * neither does a command that already names the compiler, also with a fixed version as in a CI file.
+ */
 export function typed(text: string, env: Io['env'], platform?: NodeJS.Platform): string {
   const plain = typedCommand(env, platform);
   const withCompiler = plain.replace(/^(npx\S*) (\S+)$/, '$1 -p $2 -p typescript@5 stonekeep');
   return text.replace(
-    /(?<!typescript@5 )(^|(?<!typescript@5)[\s`("„])stonekeep (?=([a-z]+))/gm,
+    /(?<!typescript@\d[\d.]* )(^|(?<!typescript@\d[\d.]*)[\s`("„])stonekeep (?=([a-z]+))/gm,
     (_, before: string, command: string) =>
       `${before}${READS_CODE.test(command) ? withCompiler : plain} `,
   );

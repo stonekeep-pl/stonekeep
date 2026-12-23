@@ -262,6 +262,16 @@ describe('commands that read code, after npx', () => {
     expect(typed(once, env, 'linux')).toBe(once);
     expect(typed('stonekeep wydanie', {}, 'win32')).toBe('stonekeep.cmd wydanie');
   });
+
+  it('leave the job printed for .gitlab-ci.yml as it runs there, on every system and after npx', () => {
+    // The runner is Linux and has no `stonekeep.cmd`; a second npx inside the job would be wrong too.
+    for (const path of ['', 'apps/Mały Sklep'])
+      for (const platform of ['win32', 'linux'] as const)
+        for (const how of [{}, env]) {
+          const job = gitlabJob(path);
+          expect(typed(job, how, platform), `${platform} ${JSON.stringify(how)}`).toBe(job);
+        }
+  });
 });
 
 describe('the CI files', () => {
