@@ -36,7 +36,6 @@ Operation to border: skan and ai-offline `zamknieta`; instalacja `wejscie`; ai `
 - co-robi szeroki (shares of WIDTH, because the height is free): word from x 5.6 to 94 %, its line at y 24.5 % of the width; verbs from y 34 %, entries from y 41 %; from y 45 % downwards the rock is calm and the light even. Borders of the materials between x 32 and 38 % and between 64 and 70 %: keep text inside 5.6 to 31 %, 39 to 62 %, 71.5 to 94.4 %.
 - zakres szeroki: shade for the sentence of level 2: y 43 to 51 %; level 3: y 71 to 79 %.
 - granica szeroki: lip x 54 to 61 %; `wyjscie` and `wejscie` y 46 to 60 % at x 63 %; `oba`: out y 33 to 45 %, in y 68 to 78 %.
-- nisza (from 1024 px, instead of formularz-ciemny-szeroki): `nisza-gora`, `nisza-srodek`, `nisza-dol` (1920x224, x184, x482), made by `prowadzenie/nisza.mjs`: the same hollow without its four chambers, rows 70-294, 294-478, 478-960. Drawn 112 vw wide, 12 vw to the left of the window; the middle band is stretched to the height of the form. The recesses of the fields are drawn by CSS. The split below takes its relief from the real rock of `co-robi-znajdz`; `tynk.webp` (384x384, grey 128 = nothing, soft-light) is the plaster laid over it at a fixed scale. `formularz-ciemny` stays only for the head of the privacy page. `final-szeroki` runs out into #e4dcd1 by itself; `szew-tynk-2-szeroki` is the cut above the prices.
 
 `final` alt: „Czarny kamień widziany z góry. Jego cień kładzie się na podłodze i ma szczelinę.”
 

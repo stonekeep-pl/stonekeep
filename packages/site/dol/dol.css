@@ -842,7 +842,7 @@ html[data-dol=gotowe] .d-funkcje .grupa[data-panel="etap:wykonaj"]{padding-right
 .d-cennik .haslo .prawa,.of.p{left:69vw}.of .cena .wers{font-size:calc(var(--wers)*1.03)}.d-cennik .kadr{padding-top:51vw}.porownanie tr{grid-template-columns:var(--os) 22.4vw 1fr 25.4vw var(--os)}
 }
 @media screen and (min-width:64em){
-.d.d-zakres{--cz:6.2vw;margin-top:calc(-1*var(--cz));padding-top:var(--cz);z-index:1;-webkit-mask:url(../kadry/dol/szew-skala-szeroki.webp) 0 0/100% 12vw no-repeat,linear-gradient(#000,#000) 0 11.8vw/100% 100% no-repeat;mask:url(../kadry/dol/szew-skala-szeroki.webp) 0 0/100% 12vw no-repeat,linear-gradient(#000,#000) 0 11.8vw/100% 100% no-repeat}
+.d.d-zakres{--cz:6.2vw;margin-top:calc(-1*var(--cz));padding-top:var(--cz);z-index:1;-webkit-mask:linear-gradient(transparent,#000 var(--cz));mask:linear-gradient(transparent,#000 var(--cz))}
 .d.d-zakres .kadr>.tlo{overflow:visible}
 .d-zakres .stan::before{content:'';position:absolute;inset:calc(-1*var(--cz)) 0 auto;height:calc(var(--cz) + 1px);transform:scaleY(-1);background:var(--ob) 50% calc((max(100svh,540px) - max(56.25vw,100svh,540px))*.45)/max(100vw,177.78svh,960px) auto no-repeat}
 .stan-1{--ob:url(../kadry/dol/zakres-1-szeroki.webp)}.stan-2{--ob:url(../kadry/dol/zakres-2-szeroki.webp)}.stan-3{--ob:url(../kadry/dol/zakres-3-szeroki.webp)}.stan-4{--ob:url(../kadry/dol/zakres-4-szeroki.webp)}
@@ -850,9 +850,9 @@ html[data-dol=gotowe] .d-funkcje .grupa[data-panel="etap:wykonaj"]{padding-right
 .d-zakres .kadr>.tlo::before{top:calc(-1*var(--cz));background:linear-gradient(rgba(18,18,17,.5) var(--cz),rgba(18,18,17,.32) calc(var(--cz) + 23svh),transparent calc(var(--cz) + 35svh))}
 html[data-dol=gotowe] .d-zakres>.cisza{top:var(--cz)}
 .d-zakres .kadr::after{content:'';position:absolute;inset:auto 0 -1px;height:11svh;z-index:-1;background:linear-gradient(rgb(33 31 27/0),#211f1b 92%)}
-.d-naruszenie .kadr::before{content:'';position:absolute;inset:-1px 0 auto;height:8.4vw;z-index:-1;background:#211f1b;transform:scaleX(-1);-webkit-mask:url(../kadry/dol/szew-tynk-szeroki.webp) 0 0/100% 100%;mask:url(../kadry/dol/szew-tynk-szeroki.webp) 0 0/100% 100%}
+.d-naruszenie .kadr::before{content:'';position:absolute;inset:-1px 0 auto;height:11vw;z-index:-1;background:linear-gradient(#211f1b,rgb(33 31 27/.72) 34%,rgb(33 31 27/.26) 70%,transparent)}
 .d-bezp .szew:not(.szew-dol){filter:brightness(.715)}
-.d-cennik .kadr::before{content:'';position:absolute;inset:-1px 0 auto;aspect-ratio:1920/330;z-index:-1;background:url(../kadry/dol/szew-tynk-2-szeroki.webp) 0 0/100% 100%}
+.d-cennik .kadr::before{content:'';position:absolute;inset:-1px 0 auto;height:14vw;z-index:-1;background:linear-gradient(#c4bdaf,rgb(196 189 175/.74) 32%,rgb(196 189 175/.28) 68%,transparent)}
 .d-faq{background:linear-gradient(#efebe4,var(--kreda) 14svh)}
 .d.d-final .kadr>.tlo{-webkit-mask-image:none;mask-image:none}.d.d-final .kadr{height:max(100svh,56.25vw)}
 .d.d-final{background:#e4dcd1}
