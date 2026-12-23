@@ -89,6 +89,38 @@
       type="image/webp"
       media="(min-width: 64em) and (min-aspect-ratio: 17/9)"
     />
+    <script>
+      // The stone of the lower sections is drawn in CSS, and a browser would fetch all of it at once with the first screen.
+      // A section takes its pictures two windows ahead, or at the touch of a link that leads to it. Without this script: all, as ever.
+      (function (h, blisko) {
+        if (!('IntersectionObserver' in window)) return;
+        h.dataset.czeka = '';
+        function wez(el) {
+          if (el) el.dataset.blisko = '';
+        }
+        function link(e) {
+          var a = e.target.closest && e.target.closest('a[href^="#"]'),
+            cel = a && a.hash.length > 1 && document.getElementById(a.hash.slice(1));
+          if (cel) (wez(cel.closest(blisko)), wez(cel.nextElementSibling));
+        }
+        ['pointerdown', 'focusin', 'click'].forEach(function (n) {
+          document.addEventListener(n, link, { capture: true, passive: true });
+        });
+        document.addEventListener('DOMContentLoaded', function () {
+          var io = new IntersectionObserver(
+            function (w) {
+              w.forEach(function (x) {
+                if (x.isIntersecting) (wez(x.target), io.unobserve(x.target));
+              });
+            },
+            { rootMargin: '200% 0px' },
+          );
+          document.querySelectorAll(blisko).forEach(function (el) {
+            io.observe(el);
+          });
+        });
+      })(document.documentElement, '.dol .d, .foot');
+    </script>
     <link rel="stylesheet" href="przekroj.css" />
     <link rel="stylesheet" href="przekroj-mobile.css" media="(max-width: 63.99em)" />
     <!--if:analytics.src-->
@@ -122,9 +154,11 @@
         </ul>
       </nav>
       <details class="menu" id="menu">
-        <summary>Menu</summary>
+        <summary><span class="otworz">Menu</span><span class="zamknij">Zamknij</span></summary>
         <nav aria-label="Sekcje, menu">
           <ul>
+            <li><a href="raport-przykladowy.html" data-cta="menu-raport">Przykładowy raport</a></li>
+            <li><a href="sprawdz-projekt.html" data-cta="menu-sprawdz">Sprawdź swój projekt</a></li>
             <li><a href="#funkcje">Narzędzia</a></li>
             <li><a href="#zakres">Zakres</a></li>
             <li><a href="#jak" data-cta="hero-how">Zobacz, jak to działa</a></li>
@@ -664,13 +698,10 @@
           </div>
           <div class="kol-p">
             <p class="raport-akcje">
-              <a class="przycisk" href="raport-przykladowy.html" data-cta="report-page">Zobacz przykładowy raport</a>
-              <button type="button" data-drukuj hidden>Drukuj przykład</button>
+              <a class="przycisk" href="sprawdz-projekt.html" data-cta="report-sprawdz">Sprawdź swój projekt</a>
               <a href="przyklad/index.html" data-cta="report-example">Cała historia sprawy</a>
-              <a href="sprawdz-projekt.html" data-cta="report-full">Wyjście poleceń krok po kroku</a>
-              <!--if:links.docs--><a href="{{links.docs}}" rel="noopener" data-cta="report-docs">Dokumentacja</a><!--/if:links.docs-->
-              
             </p>
+            <p class="u-ciebie"><a href="#bezpieczenstwo" data-cta="report-bezpieczenstwo">Do nas nie trafiają dane, klucze ani telemetria.</a></p>
           </div>
           <details class="regula pelny" name="">
             <summary>Cały fragment: schemat, mapa i wynik</summary>
@@ -1337,6 +1368,7 @@
             <p class="wstep">
               Skaner, kontrola w CI, dokumenty i polecenia na bazie są otwarte (<span class="cale">Apache-2.0</span>). Skan działa na Twoim komputerze i czyta definicje tabel, nie wartości.
             </p>
+            <p class="wstep proba"><a href="sprawdz-projekt.html#sam" data-cta="start-proba">Najpierw tylko zobacz wynik: polecenie próbne niczego nie zapisuje w projekcie.</a></p>
           </header>
           <div class="polecenia" id="polecenia" role="group" aria-label="Wybór polecenia">
               <ol class="kroki" data-wybor="polecenie">
@@ -1690,6 +1722,10 @@ jobs:
             <picture><source media="(max-width: 34.99em), (max-width: 47.99em) and (min-height: 30.01em)" srcset="kadry/dol/nisza-dol-wysoki.webp" width="780" height="294" /><img src="kadry/dol/nisza-dol-szeroki.webp" width="1920" height="482" loading="lazy" decoding="async" alt="" /></picture>
           </div>
           <h2 id="demo-h" class="haslo">Zobacz Stonekeep na swoim projekcie</h2>
+          <p class="opis wst">
+            20&nbsp;minut rozmowy. Uruchamiamy skan na Twoim repozytorium, u Ciebie na
+            ekranie, i zostawiamy listę porad.
+          </p>
               <form class="form" id="demoForm" method="post" action="mailto:{{contactEmail}}" enctype="text/plain" aria-describedby="formMsg">
                 <noscript><p class="hint" id="bez-skryptu">Bez JavaScript ten formularz otworzy Twój program pocztowy z gotową wiadomością do {{contactEmail}}. Nic nie wychodzi z tej strony, dopóki sam jej nie wyślesz.</p></noscript>
                 <div class="field" data-komora="1">
@@ -1798,10 +1834,6 @@ jobs:
                 </div>
                 <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
               </form>
-          <p class="opis wst">
-            20&nbsp;minut rozmowy. Uruchamiamy skan na Twoim repozytorium, u Ciebie na
-            ekranie, i zostawiamy listę porad.
-          </p>
         </div>
         <div class="cisza">
 <!--dol:slady-->

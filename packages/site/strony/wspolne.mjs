@@ -43,6 +43,9 @@ h3{font-size:1.25rem;line-height:1.25;letter-spacing:-.005em}
 .mala{font-size:max(17px,.95rem);color:var(--blada)}
 .przycisk{display:inline-flex;align-items:center;justify-content:center;min-height:3.2rem;padding:0 1.6rem;background:var(--tusz);color:var(--papier);text-decoration:none;border:0;border-radius:0;font:500 1.0625rem Jost,sans-serif;cursor:pointer}
 .przycisk:hover{background:#2a3134}
+/* the press, the same as on the first page: a step down and darker, never lime */
+.przycisk:active{background:#000}:is(summary,.menu a):active{opacity:.68}a:active{text-decoration-thickness:3px}
+@media (prefers-reduced-motion:no-preference){:is(.przycisk,summary):active{translate:0 2px}}
 .przycisk.wybrany{background:var(--limonka);color:var(--tusz)}.przycisk.wybrany:hover{background:#d6ff7a}
 /* płyta: dwie drogi klienta jako dwie połowy jednego kamienia (ta sama co w przekroj.css) */
 .plyta{--pol-l:polygon(0 0,calc(100% - 4.7px) 0%,calc(100% - 5.9px) 12.8%,calc(100% - 10.7px) 26.9%,calc(100% - 10.2px) 31.4%,calc(100% - 13px) 37.2%,calc(100% - 15.3px) 56.5%,calc(100% - 11.5px) 64.8%,calc(100% - 12.5px) 71.1%,calc(100% - 8.8px) 79.3%,calc(100% - 10.2px) 85.5%,calc(100% - 9.8px) 100%,0 100%);--pol-p:polygon(15.9px 0%,14.4px 12.8%,9.3px 26.9%,9.7px 31.4%,6.7px 37.2%,4.1px 56.5%,7.7px 64.8%,6.5px 71.1%,10.1px 79.3%,8.5px 85.5%,8.6px 100%,100% 100%,100% 0);--pol-g:polygon(0 0,100% 0,100% calc(100% - 9.8px),93.1% calc(100% - 9.2px),85.5% calc(100% - 10.2px),79.3% calc(100% - 8.7px),71.1% calc(100% - 12.5px),64.8% calc(100% - 11.5px),56.5% calc(100% - 15.2px),51.7% calc(100% - 13.8px),37.2% calc(100% - 13px),31.4% calc(100% - 10.2px),26.9% calc(100% - 10.6px),20% calc(100% - 7.6px),12.8% calc(100% - 5.8px),9.3% calc(100% - 6.3px),2.8% calc(100% - 4.7px),0% calc(100% - 4.6px));--pol-d:polygon(0% 15.8px,2.8% 15.6px,9.3% 13.9px,12.8% 14.3px,20% 12.4px,26.9% 9.2px,31.4% 9.6px,37.2% 6.7px,51.7% 5.6px,56.5% 4px,64.8% 7.6px,71.1% 6.5px,79.3% 10.1px,85.5% 8.5px,93.1% 9.3px,100% 8.6px,100% 100%,0 100%);--kamien-plyty:var(--tusz);position:relative;isolation:isolate;display:grid;grid-template-columns:1fr 1fr;width:max-content;max-width:100%}
@@ -65,6 +68,8 @@ p,li,td{text-wrap:pretty}.kicker{text-wrap:balance}
 .kamien::before{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 55%,#ffffff0d 55.2%,transparent 70%);pointer-events:none}
 .stopka{padding:2.5rem var(--m) 3rem;color:var(--blada);font-size:max(17px,.95rem)}
 .stopka nav{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;margin-bottom:.8rem}
+/* a finger: every link outside a sentence is 44 px high, and a link inside one is easier to hit without moving the lines */
+@media (pointer:coarse),(max-width:63.99em){:is(.znak,.stopka nav a,.linki a){display:inline-flex;align-items:center;min-height:2.75rem}.menu li a{min-height:2.75rem}.stopka nav{row-gap:0}.linki{row-gap:0!important}:is(p,li) a:not(.przycisk){padding-block:.68rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 `;
 
@@ -107,6 +112,7 @@ export const stopka = () => `
   <p>Stonekeep pomaga wypełniać obowiązki RODO, ale nie gwarantuje zgodności z prawem i nie zastępuje porady prawnej. Bez plików cookie.</p>
 </footer>
 <script>
+document.addEventListener('touchstart',function(){},{passive:true});/* iOS shows :active only then */
 (function(){var m=document.getElementById('menu');if(!m)return;document.addEventListener('keydown',function(e){if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}});m.addEventListener('click',function(e){if(e.target.closest('a'))m.open=false})})();
 </script>`;
 

@@ -427,3 +427,17 @@ Teksty pochodzą z nagrania wersji 0.9.0 na wymyślonym sklepie (`dol/dane/nagra
 - **Ślady wyborów:** bez nagłówka i listy; tylko rysy w zagłębieniu (atrybuty `data-slady`, `data-slad-stan`).
 - **Przycisk Kopiuj:** jedno polecenie bez numeru wersji; wersja przypięta tylko na `sprawdz-projekt.html`.
 
+## 19. Przegląd czytelności i telefonu (2026-12-23)
+
+Zdania nowe albo przeniesione; dowody w `site-claims.csv` (S156 i dalej). Zdania zatwierdzone wcześniej stoją słowo w słowo.
+
+- **raport-przykladowy.html, pierwszy przykład (nowy na górze):** `Przykładowy raport z kontroli, na wymyślonym projekcie`; `Jedno pole bez wpisu w mapie`, `Tak wygląda porównanie schematu z kodu z mapą danych.` (oba ze strony głównej, sekcja raportu); `Wersja 0.9.0 pokazuje wynik w terminalu, czyli w oknie poleceń.` (S140, bez drugiego zdania). Wiersze i wyjście programu pochodzą z danych sekcji raportu.
+- **raport-przykladowy.html, przedział:** `Drugi przykład: wniosek o usunięcie danych`. „w następnej wersji” stoi tylko pod nim.
+- **raport-przykladowy.html, tytuł i opis w wyszukiwarce:** `Przykładowy raport: jedno pole bez wpisu w mapie`; `Przykład do nauki na wymyślonym projekcie: kontrola znalazła pole bez wpisu w mapie danych. Drugi przykład: wniosek o usunięcie danych, który czeka na decyzje ludzi.`
+- **raport-przykladowy.html, zadania:** `Wszystkie 9 zadań jest w tych czterech wierszach.` (było „9 zadania są”).
+- **sprawdz-projekt.html, Zlecam to programiście:** przycisk `Wyślij programiście` (tylko gdy przeglądarka ma systemowe udostępnianie), obok `Kopiuj tekst`; oba nad listem.
+- **Menu na telefonie:** na początku `Przykładowy raport` i `Sprawdź swój projekt`, jak na pozostałych stronach; otwarte menu ma napis `Zamknij`.
+- **Zobacz Stonekeep na swoim projekcie:** `20 minut rozmowy. Uruchamiamy skan na Twoim repozytorium, u Ciebie na ekranie, i zostawiamy listę porad.` przeniesione spod formularza pod nagłówek.
+- **Trzy polecenia, bez konta:** nowe zdanie z odsyłaczem do `sprawdz-projekt.html#sam`, nad pierwszym poleceniem: `Najpierw tylko zobacz wynik: polecenie próbne niczego nie zapisuje w projekcie.` (S158)
+- **Raport z kontroli (#raport), pod przyciskiem:** `Do nas nie trafiają dane, klucze ani telemetria.` z odsyłaczem do sekcji „Co zostaje u Ciebie” (zdanie z tamtej sekcji, S159)
+- **Raport z kontroli (#raport), czynności:** jeden przycisk `Sprawdź swój projekt` i jeden odsyłacz `Cała historia sprawy`. Zniknęły stąd `Zobacz przykładowy raport` (jest na pierwszym ekranie i w menu), `Wyjście poleceń krok po kroku` i `Dokumentacja` (oba są w #start) oraz ukryty przycisk `Drukuj przykład`, którego nic nie włączało.

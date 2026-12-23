@@ -549,7 +549,6 @@ html[data-dol=gotowe] .d-naruszenie .artefakt .art{font:400 max(17px,.9em)/1.4 v
 .d-raport>.cisza>.regula{grid-column:1/-1;grid-row:2;margin:3svh 0 0}
 .d-raport .wstep{margin:0;max-width:44em;font-size:var(--drobny);line-height:1.3}
 .d-raport .raport-akcje{display:flex;flex-wrap:wrap;gap:.3em 1.6em;align-items:baseline;margin:0;font-size:var(--drobny)}
-.d-raport .raport-akcje .przycisk{min-height:44px}
 .pelny .trzy{grid-template-columns:1fr 1fr 1fr;gap:2.4vw}
 .d-raport .pelny .p-opis,.d-raport .pelny .przyklad-uwaga{max-width:46em;margin:.8em 0 0}
 }
@@ -636,14 +635,16 @@ html[data-polecenie=init] .d-start li[data-krok-polecenie=init] code[data-copy-s
 .form .zgoda{margin-top:1.8vw}.d-demo .form .consent{display:flex;max-width:none;padding:0;line-height:1.32}.d-demo .consent span{flex:1}.d-demo .consent input{--k:max(24px,var(--drobny)*1.1);width:var(--k);height:var(--k)}.form .zgoda .err{margin:.4em 0 0 calc(24px + .8em)}
 .form .wysylka{margin-top:1.8vw}.form .wysylka .przycisk{min-height:max(72px,2.7em);padding:0 3em;font-size:var(--opis)}
 .form-msg:not(.sr){grid-column:2;margin:0;font-weight:500}
-.d-demo .wst,.d-demo .next,.d-demo .demo-alt{grid-row:4;margin:0;max-width:none;font-size:var(--drobny);line-height:1.3}
-.d.d-demo .wst{font-size:var(--opis);left:auto}
+.d-demo .next,.d-demo .demo-alt{grid-row:4;margin:0;max-width:none;font-size:var(--drobny);line-height:1.3}
+/* what the meeting is stands between the heading and the form, in the band of wall above the niche */
+.d.d-demo .wst{grid-area:1/1/2/-1;align-self:end;margin:0 0 1.9vw;max-width:none;left:0;font-size:max(17px,min(var(--opis),1.42vw));line-height:1.3}
+.d-demo .next{grid-column:1/3}
 .d-demo .next{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.2em),1fr));gap:.6em 1.6vw}
 .nisza::before{content:'';position:absolute;inset:0;z-index:1;opacity:0;background:radial-gradient(46% 42% at 56% 46%,rgba(255,250,236,.62),transparent);transition:opacity 1200ms}
 html[data-wyslano=tak] .nisza::before{opacity:1}
 }
 @media (min-width:64em) and (max-width:89.99em){
-.d-demo .wst{grid-column:1/3}.d-demo .next{grid-area:5/1/6/-1;margin-top:2em}.d.d-demo .demo-alt{grid-area:4/3/5/4}
+.d-demo .next{grid-area:5/1/6/-1;margin-top:2em}.d.d-demo .demo-alt{grid-area:4/1/5/-1}
 }
 @media (min-width:64em) and (forced-colors:active){
 .d.d-demo{background:Canvas}.nisza{visibility:hidden}.d-demo .form .field :is(input:not([type=radio],[type=checkbox]),textarea,.seg,.chips span){border:1px solid;background:Field;box-shadow:none}.form [aria-invalid=true]{border-bottom-width:5px}.form :checked+span{outline:3px solid;outline-offset:-4px}.d-demo .form .wysylka .przycisk{border:2px solid}
@@ -864,3 +865,13 @@ html[data-dol=gotowe] .d-zakres>.cisza{top:var(--cz)}
 /* Plate of the commands: a rule between the output and what the command touches; under 1400 px there is no room for it. */
 @media (min-width:1400px){.d-start{--wt:1.62}html[data-dol=gotowe] .d-start .skutki{gap:.45em 1em;padding-top:1em;border-top:1px solid rgb(235 231 220/.34)}}
 @media (min-width:64em) and (max-width:1399px){.d.d-start .kadr>.polecenia>.plyta-term{top:calc(15.3vw - 40svh)}.d.d-start .plyta-term>div:last-child{top:31.6vw}.d-start .plyta-polecenie .kod{margin-top:.35em}}
+/* the press: what is touched gives way one step and goes darker, so a finger knows it was felt before the page answers; no lime, that is for what has been done */
+.dol .przycisk:active{background:#000}.dol :is(summary,.copy):active{opacity:.68}.dol :is(.seg,.chips) label:active span{filter:brightness(.88)}
+.dol a:not(.przycisk):active,.dol .copy.copy:active{text-decoration-thickness:3px}
+@media (prefers-reduced-motion:no-preference){.dol :is(.przycisk,.copy,summary):active,.dol :is(.seg,.chips) label:active span{translate:0 2px}}
+/* the way that writes nothing, before the first command */
+.d.d-start .proba{margin-top:.45em}.d-start .proba a{font-weight:500}
+@media (min-width:64em){.d.d-start .proba{max-width:none}.d-start .kroki{padding-top:calc(var(--drobny)*1.8)}}
+/* after the report: one action the size of the other buttons, one link, and what does not leave the visitor's computer */
+.dol .d-raport .raport-akcje{align-items:center}.d-raport .raport-akcje .przycisk{min-height:max(60px,2.7em);font-size:var(--opis);line-height:1.2}
+.d-raport .u-ciebie{margin-top:.7em;font-size:var(--drobny);line-height:1.3}
