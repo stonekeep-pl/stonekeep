@@ -126,7 +126,7 @@ table in `unrelatedTables` holds nobody, whatever its columns are called, unless
 
 Somebody who typed an entry of a list of the world in (`created_by` in countries, languages, currencies, regions,
 taxes) does not stand behind the rows that use it. The word has to be the whole name, apart from a prefix such as
-`ps_` that most tables have: `user_taxes` is no such list. Where a row holds her value and such an entry and nothing
+`ps_` that most tables have: `user_taxes` is no such list, also where most tables begin with `user_`. Where a row holds her value and such an entry and nothing
 else that says whose it is, the question names the key (`typedBy`).
 
 No list of words knows every table of people. So the lists that rows of other tables use, with a `name` and nothing

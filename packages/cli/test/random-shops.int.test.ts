@@ -148,8 +148,10 @@ function hang(
     ddl += `CREATE TABLE ${name} (id int PRIMARY KEY, ${columns}${above ? `, ${above}_id int ${roll() < 0.5 ? `REFERENCES ${above} (id)` : ''}` : ''});
       INSERT INTO ${name} SELECT g, ${values}${above ? ', g' : ''} FROM generate_series(1, 3) g;`;
     made.push(name);
-    for (const table of tables) {
-      if (roll() < 0.5) continue;
+    // A list that nobody points at may be a guest book, and that is asked about on purpose.
+    const first = Math.floor(roll() * tables.length);
+    for (const [at, table] of tables.entries()) {
+      if (at !== first && roll() < 0.5) continue;
       const declared = roll() < 0.5;
       const step = 1 + Math.floor(roll() * 2);
       // Shops without keys write 0 where nothing was chosen.
@@ -307,6 +309,8 @@ unrelatedTables: { pracownicy: { reason: 'sami pracownicy', columns: [id, imie] 
         ({ tables } = people);
         seen.people += people.hung;
       }
+      // The terminal writes the answers into the config; they were about the database before.
+      writeFileSync(file, yaml);
       if ((await enter(url, dir, file, seed, tables, wrong)) === 0) seen.closed++;
     }
     expect(wrong).toEqual([]);

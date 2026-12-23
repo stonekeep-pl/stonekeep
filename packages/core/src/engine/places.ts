@@ -103,7 +103,7 @@ async function rowsOfAnother(
   for (let next = [table], seen = new Set(next); next.length > 0;) {
     for (const t of next)
       for (const { name } of wide.tables.get(t)?.columns ?? [])
-        if (typedIn(wide, mine, t, name)) keys.push(`${t}.${name}`);
+        if (typedIn(wide, config, mine, t, name)) keys.push(`${t}.${name}`);
     next = [
       ...new Set(wide.foreignKeys.filter((k) => next.includes(k.table)).map((k) => k.refTable)),
     ].filter((t) => t !== person && !seen.has(t));

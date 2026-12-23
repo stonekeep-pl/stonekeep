@@ -57,11 +57,16 @@ const CARRIER = /^(?:carriers?|przewozni(?:k|cy))$/;
 const ALSO_LISTS = /(?:^|_)(?:kontakty|contacts?|konta|accounts?|profiles?|profile)$/;
 
 /** `id_tax` where there is a table `ps_tax`: the key of a list, and no number of the state. */
-function isKeyOfTable(catalog: Catalog, table: string, column: string): boolean {
+function isKeyOfTable(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  table: string,
+  column: string,
+): boolean {
   const type = catalog.tables.get(table)?.columns.find((c) => c.name === column)?.udtName ?? '';
   const name = normalizeName(column);
   const what = /^(.+)_id$/.exec(name)?.[1] ?? /^id_(.+)$/.exec(name)?.[1];
-  const plain = plainNames(catalog);
+  const plain = plainNames(catalog, config.subject.table);
   return (
     what !== undefined &&
     /^int[248]$/.test(type) &&
@@ -89,7 +94,7 @@ export function holdsPeople(
   const role = found.some((p) => p.role === true) || namesRole(table);
   if ((settled && !role) || catalog.foreignKeys.some((fk) => fk.table === table)) return false;
   const named = found.filter(
-    (p) => IDENTITY.test(p.rule) && !isKeyOfTable(catalog, table, p.column),
+    (p) => IDENTITY.test(p.rule) && !isKeyOfTable(catalog, config, table, p.column),
   );
   return (
     // Somebody wrote into the config or the data map that this column says who it is.
@@ -98,7 +103,8 @@ export function holdsPeople(
     (named.length > 0 &&
       (role ||
         // Every order has a carrier, and a carrier has a phone.
-        (!CARRIER.test(plainNames(catalog)(table)) && found.some((p) => BESIDE.test(p.rule))) ||
+        (!CARRIER.test(plainNames(catalog, config.subject.table)(table)) &&
+          found.some((p) => BESIDE.test(p.rule))) ||
         catalog.foreignKeys.some(
           (fk) =>
             fk.refTable === table && fk.columns.some((c) => namesSomebody(c, config.subject.table)),
@@ -131,7 +137,7 @@ export function touchingPeople(
       (p) =>
         !LABEL.test(normalizeName(p.column)) &&
         p.question === undefined &&
-        !isKeyOfTable(catalog, table, p.column),
+        !isKeyOfTable(catalog, config, table, p.column),
     ) || leads(table, new Set());
 }
 
@@ -151,7 +157,8 @@ export function usedLists(
     if (
       columns.length === 0 ||
       !columns.every(
-        (p) => LABEL.test(normalizeName(p.column)) || isKeyOfTable(catalog, table, p.column),
+        (p) =>
+          LABEL.test(normalizeName(p.column)) || isKeyOfTable(catalog, config, table, p.column),
       ) ||
       holdsPeople(catalog, config, table, rules)
     )
@@ -193,12 +200,13 @@ const OF_THE_WORLD =
 /** Columns that only say who typed an entry of such a list in. Not where rows of the list are hers. */
 export const typedIn = (
   catalog: Catalog,
+  config: ConnectorConfig,
   own: ReadonlyMap<string, ReadonlySet<RowId>>,
   table: string,
   column: string,
 ): boolean =>
   isDeed(column) &&
-  OF_THE_WORLD.test(plainNames(catalog)(table)) &&
+  OF_THE_WORLD.test(plainNames(catalog, config.subject.table)(table)) &&
   (own.get(table)?.size ?? 0) === 0;
 
 export interface RowsOfOthers {
@@ -237,7 +245,7 @@ export async function rowsOfOthers(
   /** Whoever typed a country in counts too: to tell a person over which key somebody stands there. */
   typists = false,
 ): Promise<RowsOfOthers> {
-  const passed = (t: string, c: string): boolean => !typists && typedIn(catalog, own, t, c);
+  const passed = (t: string, c: string): boolean => !typists && typedIn(catalog, config, own, t, c);
   const foreignKeys = catalog.foreignKeys.filter((fk) => !passed(fk.table, keyName(fk)));
   const where = (table: string): string => tableAt(catalog, table);
   const person = config.subject.table;

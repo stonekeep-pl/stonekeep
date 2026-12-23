@@ -32,8 +32,16 @@ export function countsThings(column: string): boolean {
 /**
  * `recyclable`, `is_gift`: yes or no, written as 1 and 0. It counts only in a column that holds nothing
  * else. That alone is not enough: a shop that writes 0 for "nobody" has only 0 and 1 in `polecajacy` too.
+ * Nor is the ending: `responsible` and `accountable` are people. So every such word is here by its name.
  */
-export const isFlag = (column: string): boolean =>
-  /^(?:is|has|can|czy)_|^(?:hidden|required|featured|aktywn[aey]|widoczn[aey]|domysln[aey]|wymagan[aey])$|(?:able|ible)$/.test(
-    normalizeName(column),
-  );
+const YES_NO = new Set(
+  (
+    'recyclable refundable returnable taxable downloadable shippable sellable saleable customizable ' +
+    'editable searchable sortable printable available visible hidden required featured ' +
+    'aktywna aktywne widoczny widoczna widoczne domyslny domyslna domyslne wymagany wymagana wymagane'
+  ).split(' '),
+);
+export const isFlag = (column: string): boolean => {
+  const name = normalizeName(column);
+  return YES_NO.has(name) || /^(?:is|has|can|czy)_/.test(name);
+};

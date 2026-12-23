@@ -21,7 +21,7 @@ it.each(
   (
     'polecajacy skladajacy wnioskujacy wysylajacy placacy zamawial zapisany patron submitted klient_nr ' +
     'nr_klienta kto dla ref strona klient owner user salon_id dotyczy wystawil unit display precision_by ' +
-    'scale_owner pos_id'
+    'scale_owner pos_id responsible accountable liable recoverable'
   ).split(' '),
 )('%s may be somebody', (name) =>
   expect([countsThings(name), isFlag(name)]).toEqual([false, false]),

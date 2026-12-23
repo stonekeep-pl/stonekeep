@@ -246,6 +246,18 @@ describe('a small number that only happens to equal hers', () => {
     expect(r.byChance).toBeUndefined();
   });
 
+  it.each(['responsible', 'accountable'])(
+    '%s is somebody, also with nothing but 0 and 1',
+    async (c) => {
+      await sql(url, `${currencies(c)} INSERT INTO currencies VALUES (8, 'EUR', 0);`);
+      const r = await plan();
+      expect(r.uncovered).toContainEqual(
+        expect.objectContaining({ table: 'currencies', columns: [c], rows: 1 }),
+      );
+      expect(r.byChance).toBeUndefined();
+    },
+  );
+
   it('a flag is chance while it holds only yes and no', async () => {
     for (const [other, chance] of [
       [0, [{ table: 'currencies', columns: ['recyclable'] }]],
@@ -318,6 +330,25 @@ it('the one who typed a tax of a user in is the one it is about, whatever list h
   expect(shared(r)).toEqual(['orders.x_id']);
   expect(going(r).payments).toBe(1);
 });
+
+it.each([
+  ['klienci', 'klient', ['podatki', 'adresy', 'zgody']],
+  ['users', 'user', ['taxes', 'countries', 'orders']],
+])(
+  'where most tables begin with the word for a person (%s), %s_ is no prefix of a program',
+  async (people, word, [list = '', ...more]) => {
+    await sql(
+      url,
+      `CREATE TABLE ${people} (id int PRIMARY KEY, email text); INSERT INTO ${people} VALUES (1, 'anna@example.test'), (2, 'b@example.test');
+       CREATE TABLE ${word}_${list} (id int PRIMARY KEY, created_by int REFERENCES ${people} (id)); INSERT INTO ${word}_${list} VALUES (7, 2);
+       ${more.map((t) => `CREATE TABLE ${word}_${t} (id int PRIMARY KEY);`).join(' ')}
+       CREATE TABLE wplaty (id int PRIMARY KEY, ${word}_id int NOT NULL REFERENCES ${people} (id), x_id int REFERENCES ${word}_${list} (id)); INSERT INTO wplaty VALUES (1, 1, 7);`,
+    );
+    const r = await plan('', people);
+    expect(shared(r)).toEqual(['wplaty.x_id']);
+    expect(going(r).wplaty).toBe(0);
+  },
+);
 
 it('a row with nothing but a country that somebody else typed in is a question that shows this key', async () => {
   for (const [who, typedBy] of [

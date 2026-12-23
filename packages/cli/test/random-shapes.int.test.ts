@@ -26,6 +26,7 @@ const KINDS = [
   'items without a key',
   'lists',
   'people like a list',
+  'words that deceive',
 ] as const;
 type Kind = (typeof KINDS)[number];
 
@@ -121,6 +122,26 @@ function shape(kind: Kind, seed: number): Shape {
       UPDATE zamowienia SET kraj_id = ${n(2)}, x_id = ${6 + n(2)};`;
     // Her orders name somebody: they may not go without a question.
     if (people) others.push("SELECT count(*)::int AS n FROM zamowienia WHERE opis = 'k1'");
+  }
+  if (kind === 'words that deceive') {
+    if (roll() < 0.5) {
+      // Most tables begin with the word for a person, and one of them is called like a list of the world.
+      const [list, ...more] = [
+        ['podatki', 'adresy', 'zgody'],
+        ['kraje', 'uwagi', 'rabaty'],
+        ['jezyki', 'znaczniki', 'zgody', 'adresy'],
+      ][Math.floor(roll() * 3)] ?? ['podatki'];
+      ddl += `CREATE TABLE klient_${list} (id int PRIMARY KEY, created_by int REFERENCES klienci (id)); INSERT INTO klient_${list} VALUES (7, 2), (8, 2);
+        ${more.map((t) => `CREATE TABLE klient_${t} (id int PRIMARY KEY);`).join(' ')}
+        ALTER TABLE zamowienia ADD COLUMN x_id int REFERENCES klient_${list} (id); UPDATE zamowienia SET x_id = ${6 + n(2)};`;
+      others.push("SELECT count(*)::int AS n FROM zamowienia WHERE opis = 'k1'");
+    } else {
+      // 0 for nobody, and she is customer 1.
+      const column = ['responsible', 'accountable', 'polecajacy', 'zapisany'][
+        Math.floor(roll() * 4)
+      ];
+      ddl += `CREATE TABLE ustalenia (id int PRIMARY KEY, ${column ?? ''} int); INSERT INTO ustalenia SELECT 10 + g, g % 2 FROM generate_series(1, ${1 + n(4)}) g;`;
+    }
   }
   if (kind === 'key and value') {
     const text = roll() < 0.5 ? 'anna@example.test' : 'k1 Polna 1 anna@example.test';
@@ -221,5 +242,6 @@ it('every kind ended as it can end, so nothing above looked at nothing', () => {
     'items without a key': '4',
     lists: '0',
     'people like a list': '4',
+    'words that deceive': '4',
   });
 });
