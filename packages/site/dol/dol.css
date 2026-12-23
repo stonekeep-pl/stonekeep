@@ -470,10 +470,10 @@ html[data-dol=gotowe] .d-funkcje .grupa dl{margin-top:1.2em}
 }
 .form input[name=size]:not(:checked)+span{color:var(--tusz)}
 @media (min-width:64em){
-.d-naruszenie{overflow:clip;--F:28.1vw}
+.d-naruszenie{overflow:clip;--F:37vw}
 .d-naruszenie .kadr{height:calc(var(--F) + 13.4vw)}
 html[data-dol=gotowe] .d-naruszenie .kadr{height:calc(var(--F) + 6.5vw)}
-.d.d-naruszenie .kadr>.tlo{inset:-13.2vw 0 auto 0;height:calc(100vw*1530/1920);-webkit-mask-image:none;mask-image:none;overflow:visible}
+.d.d-naruszenie .kadr>.tlo{inset:-4.3vw 0 auto 0;height:calc(100vw*1530/1920);-webkit-mask-image:none;mask-image:none;overflow:visible}
 .d-naruszenie .kadr>h2{top:3.7vw;margin:0}
 .ter{left:49.6vw;top:9.2vw;width:23vw}.ter .wers br{display:none}
 .ter .wers{font-size:4.9vw;line-height:1;white-space:nowrap}
