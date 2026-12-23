@@ -110,9 +110,19 @@ with it. A separate table of employees (`pracownicy`, `employees`, `staff` and s
 to the customers) does not make the order somebody else's. When the request is about an employee, or the
 name is another one, the cautious rule stays.
 
+**A row that its own key gives to another customer is his.** `klient_id = 2` in an order, with a key or without one,
+makes the order customer 2's, and no answer about something else pulls it in: not a link of the config written after a
+question about other rows, not a link the program infers, not a list she added an entry to. The plan does not take
+such a row over a link of the config unless a declared key reaches it from her too, and no link of the config is cut in
+it; it is named instead. A yes about a place holds the whole place when such a row hangs below it. A copy never holds
+it, whatever was answered, and says so. Her own pointer to a list (`kraj_id` in her row) is no number of hers.
+
 **A list that many share is nobody.** A country, a language, a currency, a state or a tax above her row is no
 question, with or without declared keys, and neither is what else hangs on that list: an employee who lives in the
-same country says nothing about her address. A table holds people when
+same country says nothing about her address. Evidence in the table itself outweighs every word in its name: a name that is no label (`nazwisko`, `first_name`), a
+birth date, a number of the state, an e-mail or a phone of its own make it a table of people, also where the name
+made the rules unsure (`zespol`, `sklep`, `workspace`). So a carrier with a phone of its own is asked about. A word
+decides only where there is no evidence. A table holds people when
 
 - it is the table of people, or its name is a role of a person (`agents`, `kierowcy`, `visitors`),
 - one of its columns can only be about a person: `nazwisko`, `first_name`, `full_name`, a birth date, a number of the

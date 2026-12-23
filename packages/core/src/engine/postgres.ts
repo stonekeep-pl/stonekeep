@@ -1264,7 +1264,16 @@ export class PostgresConnector implements Connector {
         const looked = await takeOver(client, what, before);
         const places = { ...looked.places, open: [...looked.places.open] };
         uncovered = places.open;
-        const mine = await withBelow(client, catalog, config, ids, places.hers, rows.own, going);
+        const mine = await withBelow(
+          client,
+          catalog,
+          config,
+          ids,
+          places.hers,
+          rows.own,
+          going,
+          subject,
+        );
         for (const { table, rows: list } of mine.held)
           uncovered.push({
             table,

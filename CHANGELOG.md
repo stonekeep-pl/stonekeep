@@ -51,6 +51,13 @@
   login does. `unrelatedTables` counts here too. A small number that equals hers in a column such as
   `currencies.decimals` is named (`byChance`) and no question; so are the lists in which no name was looked for
   (`lists`). A table without a row is named (`empty`) instead of asked about. A row that names another person stays one.
+- **No answer about something else deletes, changes or copies a row of another customer.** A row that its own key
+  gives to somebody else (`klient_id = 2`, with a key or without one) is never pulled in over a link of the config or
+  one the program infers, nor through a list she added an entry to; a copy never holds it. Her pointer to a list
+  (`kraj_id`) is no longer taken for a number of hers.
+- **Evidence of people in a table outweighs its name.** A birth date, a state number, a name that is no label, an own
+  e-mail or phone make a table one of people also when it is called `zespol`, `sklep` or `workspace`. A carrier with
+  a phone of its own is a question now.
 - **MCP `dry_run_delete`** without settings uses only the `stonekeep.connector.yaml` in the workspace
   root, with `STONEKEEP_DATABASE_URL` and no SaaS connectors. List other configs in
   `STONEKEEP_MCP_DRY_RUN` (the list replaces the default); `off` disables the tool.

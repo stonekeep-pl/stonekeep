@@ -3,6 +3,7 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { q, qList, qTuple, qt } from './sql.js';
+import { hisOwn } from './walls.js';
 
 const MAX_DEPTH = 16;
 
@@ -122,6 +123,14 @@ export function buildScopes(
     if (!done.has(table)) {
       const keys = scope.via.map((fk) => pointsAt(schema, fk, predicate(fk.refTable)));
       scope.predicate = keys.length === 1 ? (keys[0] ?? 'false') : `(${keys.join(' OR ')})`;
+      // A row of another customer reached only over a link of the config is his: see `walls.ts`.
+      const his = options.everyKey === true ? undefined : hisOwn(catalog, config, table);
+      if (his !== undefined && scope.via.some((fk) => fk.source !== 'database')) {
+        const declared = scope.via
+          .filter((fk) => fk.source === 'database')
+          .map((fk) => pointsAt(schema, fk, predicate(fk.refTable)));
+        scope.predicate = `(${scope.predicate} AND NOT (${his}${declared.length > 0 ? ` AND NOT coalesce((${declared.join(' OR ')}), false)` : ''}))`;
+      }
       if (options.onlyHers === true) {
         const others = scope.via.flatMap((fk) => {
           const hers = predicate(fk.refTable);

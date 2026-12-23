@@ -10,7 +10,7 @@ import type { ConnectorConfig } from './config.js';
 import { herKeys, keysFor, onlyDigits } from './her-keys.js';
 import { isDeed, keyName, namesPerson, namesRole, namesSomebody, personKeys } from './key-names.js';
 import { at as tableAt, impliedKeys, plainNames } from './links.js';
-import type { PiiColumn } from './pii.js';
+import { EVIDENCE, LABEL, type PiiColumn } from './pii.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
 import { asText, q, qt } from './sql.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
@@ -47,8 +47,6 @@ export function isStaff(catalog: Catalog, config: ConnectorConfig, table: string
 
 type Rules = ReadonlyMap<string, readonly PiiColumn[]>;
 
-/** What a list of countries has as well. Alone it names a thing; `nazwisko` or `full_name` never does. */
-const LABEL = /^(?:name|nazwa|title|tytul|label|etykieta)$/;
 /** What makes a person of a row that has a name: a way to reach or to recognise somebody. */
 const BESIDE =
   /(?:^|-)(?:email|phone|contact|postal-address|address|username|credential|person-number|financial)$/;
@@ -93,6 +91,15 @@ export function holdsPeople(
   const found = (rules.get(table) ?? []).filter((p) => p.question === undefined);
   const role = found.some((p) => p.role === true) || namesRole(table);
   if ((settled && !role) || catalog.foreignKeys.some((fk) => fk.table === table)) return false;
+  if (
+    (rules.get(table) ?? []).some(
+      (p) =>
+        EVIDENCE.test(p.rule) &&
+        !LABEL.test(normalizeName(p.column)) &&
+        !isKeyOfTable(catalog, config, table, p.column),
+    )
+  )
+    return true;
   const named = found.filter(
     (p) => IDENTITY.test(p.rule) && !isKeyOfTable(catalog, config, table, p.column),
   );

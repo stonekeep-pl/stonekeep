@@ -17,6 +17,7 @@ import { RowIds, type RowId } from './row-plan.js';
 import { asText, q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import { noGuesses, type Guesses } from './unnamed.js';
+import { hisOwn } from './walls.js';
 import type { DeleteMode, DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
 
 export interface HersHere {
@@ -57,7 +58,11 @@ async function rowsOfAnother(
   table: string,
   hits: ReadonlySet<RowId>,
   byKey: ReadonlySet<RowId>,
-): Promise<{ theirs: ReadonlySet<RowId>; typed: { rows: ReadonlySet<RowId>; keys: string[] } }> {
+): Promise<{
+  theirs: ReadonlySet<RowId>;
+  used: ReadonlySet<RowId>;
+  typed: { rows: ReadonlySet<RowId>; keys: string[] };
+}> {
   const { table: person, key } = config.subject;
   const rules = new Map<string, PiiColumn[]>();
   for (const p of pii) rules.set(p.table, [...(rules.get(p.table) ?? []), p]);
@@ -98,7 +103,10 @@ async function rowsOfAnother(
         out.add(row);
     return out;
   };
-  const theirs = judge(await find(false));
+  const first = await find(false);
+  const theirs = judge(first);
+  /** Rows that rows of somebody else point at: a list of languages, and she only added entries to it. */
+  const used = new Set([...theirs].filter((r) => first.holds.get(table)?.has(r) === true));
   const keys: string[] = [];
   for (let next = [table], seen = new Set(next); next.length > 0;) {
     for (const t of next)
@@ -110,7 +118,7 @@ async function rowsOfAnother(
     seen = new Set([...seen, ...next]);
   }
   const all = keys.length > 0 && theirs.size < hits.size ? judge(await find(true)) : theirs;
-  return { theirs, typed: { rows: new Set([...all].filter((r) => !theirs.has(r))), keys } };
+  return { theirs, used, typed: { rows: new Set([...all].filter((r) => !theirs.has(r))), keys } };
 }
 
 export async function lookInPlaces(
@@ -301,9 +309,13 @@ export async function lookInPlaces(
       (keys.includes(c) ? keysFor(known, c) : known).some(
         (h) => h.type === typeOf(c) && h.column === key,
       );
-    const { theirs, typed } =
+    const { theirs, used, typed } =
       table === person
-        ? { theirs: new Set<RowId>(), typed: { rows: new Set<RowId>(), keys: [] } }
+        ? {
+            theirs: new Set<RowId>(),
+            used: new Set<RowId>(),
+            typed: { rows: new Set<RowId>(), keys: [] },
+          }
         : await rowsOfAnother(
             client,
             wide,
@@ -323,7 +335,9 @@ export async function lookInPlaces(
       for (const f of found) {
         // A column that could be a link asks for that link. Then the plan knows these rows, and asks
         // about every one that also concerns somebody else.
-        if (kinds.has(f.column) || (fits(f.column) && answerOf(f.column) === undefined)) continue;
+        // Not where rows of others point at the rows: who added an entry to a list owns no list.
+        const link = fits(f.column) && !f.rows.some((r) => used.has(r));
+        if (kinds.has(f.column) || (link && answerOf(f.column) === undefined)) continue;
         const these = f.rows.filter((x) => theirs.has(x));
         if (these.length === 0) continue;
         f.rows = f.rows.filter((x) => !theirs.has(x));
@@ -419,6 +433,7 @@ export async function withBelow(
   own: ReadonlyMap<string, ReadonlySet<RowId>>,
   /** Rows the plan deletes already. */
   going: ReadonlyMap<string, readonly RowId[]>,
+  subject: string,
 ): Promise<{ go: HersHere[]; held: HersHere[] }> {
   const all = new Map<string, Set<RowId>>();
   const held: HersHere[] = [];
@@ -441,7 +456,16 @@ export async function withBelow(
         config.tables[table]?.retain !== undefined ||
         config.tables[table]?.exclude === true ||
         rows.some((r) => own.get(table)?.has(r) === true));
-    if (extra.some(stays)) {
+    // A row that its own key gives to another customer holds the whole place: a yes was not about him.
+    let his = false;
+    for (const { table, rows } of [place, ...extra]) {
+      const condition = hisOwn(catalog, config, table);
+      if (condition === undefined || rows.length === 0 || his) continue;
+      const params: unknown[] = [subject];
+      const among = ids.among(table, rows, params);
+      his = (await ids.matching(client, table, `${among} AND ${condition}`, params)).size > 0;
+    }
+    if (his || extra.some(stays)) {
       held.push(place);
       continue;
     }

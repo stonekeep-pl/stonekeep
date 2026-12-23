@@ -371,9 +371,9 @@ it('a row with nothing but a country that somebody else typed in is a question t
   }
 });
 
-it('a carrier with a phone is no person, a carrier with a surname is', async () => {
+it('a carrier with a phone of its own is asked about, as one with a surname is', async () => {
   for (const [column, asked] of [
-    ['phone', []],
+    ['phone', ['orders.x_id']],
     ['nazwisko', ['orders.x_id']],
   ] as const) {
     await sql(

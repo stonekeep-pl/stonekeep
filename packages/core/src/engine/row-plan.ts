@@ -12,6 +12,7 @@ import type { PiiColumn } from './pii.js';
 import { signedByOthers, type Unsigned } from './unnamed.js';
 import { widen } from './links.js';
 import { rowsOfOthers } from './others.js';
+import { hisOwn } from './walls.js';
 import { plainType, q, qt } from './sql.js';
 
 /** Primary key values as a JSON text, or the place of the row in a table without a key. */
@@ -364,10 +365,20 @@ export async function planRows(
         )
         .map(([c]) => c),
     );
+    // Only the config knows this link: the row of another customer keeps it, and that is said.
+    const his = fk.source === 'database' ? undefined : hisOwn(catalog, config, fk.table);
+    if (his !== undefined && rows.size > 0) {
+      const params: unknown[] = [subject];
+      const among = ids.among(fk.table, rows, params);
+      for (const r of await ids.matching(client, fk.table, `${among} AND ${his}`, params))
+        rows.delete(r);
+    }
     if (values && rows.size > 0) cuts.push({ fk, rows, values });
-    if (!values && fk.source === 'config') {
+    if (fk.source === 'config') {
       const gone = new Set(pairs.filter(([, p]) => goes(fk.refTable, p)).map(([c]) => c));
-      const left = [...rows].filter((r) => gone.has(r)).length;
+      const left = pairs.filter(
+        ([c]) => gone.has(c) && !goes(fk.table, c) && !(values && rows.has(c)),
+      ).length;
       if (left > 0) dangling.push({ fk, rows: left });
     }
     if (fk.table === fk.refTable) continue;

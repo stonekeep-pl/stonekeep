@@ -13,6 +13,7 @@ import { herKeys, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { hangingRows } from './hanging.js';
 import { andBelow, listsToName } from './others.js';
+import { hisOwn } from './walls.js';
 import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import type { Looked, ToLook } from './looking.js';
@@ -354,6 +355,17 @@ export async function planCopy(
       if (answer === 'leave_out') plan.judged.push(found);
       else plan.uncovered.push({ ...found, reason: 'only_named' });
     }
+  }
+  // However it came here, a row that its own key gives to another customer is no part of her copy.
+  for (const [t, list] of extra) {
+    const his = hisOwn(catalog, config, t);
+    if (his === undefined || list.size === 0) continue;
+    const params: unknown[] = [subject];
+    const among = ids.among(t, list, params);
+    const theirs = await ids.matching(client, t, `${among} AND ${his}`, params);
+    if (theirs.size === 0) continue;
+    for (const r of theirs) list.delete(r);
+    plan.uncovered.push({ table: t, reason: 'shared_rows', rows: theirs.size, settled: true });
   }
   plan.extra = extra;
 
