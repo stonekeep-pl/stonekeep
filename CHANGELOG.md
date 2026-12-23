@@ -13,6 +13,10 @@
   is shown with its number and with what is known about the data, also in the appendix. A connection that was checked only against a
   stand-in is called that in the client's report. A case that says "done" for a run that is still open reads "w toku",
   with the contradiction named.
+- **A command names a version that knows it.** The CI files of `init`, the commands after `npx` and the hint for a
+  missing package named 0.9.0 also for `pr`, `flows` and the other new commands, and the published 0.9.0 does not have
+  them: every merge request would have been red for the wrong reason. They now name 0.10.0, and until it is on npm the
+  files and `init` say that the job needs it.
 - **The GitLab job that `init` prints for copying is printed as it runs on the runner.** On Windows it said `stonekeep.cmd`,
   and after `npx` it held a second `npx`; both broke the job.
 - **The day of receipt is shown beside every deadline** in `request-status`, because the deadline comes from it and anybody can change

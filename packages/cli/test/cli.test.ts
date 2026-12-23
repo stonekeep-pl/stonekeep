@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { VERSION } from '@stonekeep/core/scan';
 import { EXIT_ERROR, EXIT_OK, EXIT_UNMAPPED, main, type Io } from '../src/index.js';
+import { versionFor } from '../src/first-version.js';
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 const BIN = fileURLToPath(new URL('../bin/stonekeep.js', import.meta.url));
@@ -271,7 +271,7 @@ describe('stonekeep init', () => {
     const res = await run(['init', join(repo, 'backend'), '--ci', 'github']);
     expect(res.code).toBe(EXIT_OK);
     const wf = readFileSync(join(repo, '.github', 'workflows', 'stonekeep.yml'), 'utf8');
-    expect(wf).toContain(`npx --yes @stonekeep/cli@${VERSION} check backend`);
+    expect(wf).toContain(`npx --yes @stonekeep/cli@${versionFor('pr')} check backend`);
     expect(wf).toContain('stonekeep pr backend --base');
 
     const gl = await run(['init', join(repo, 'backend'), '--ci', 'gitlab', '--lang', 'en']);

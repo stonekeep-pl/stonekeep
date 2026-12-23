@@ -1,4 +1,5 @@
 import { printable, StonekeepError, VERSION } from '@stonekeep/core/scan';
+import { versionFor } from './first-version.js';
 import type { Io } from './index.js';
 
 /**
@@ -26,12 +27,14 @@ const READS_CODE = /^(?:flows|pr|zmiany|wydanie|release)$/;
  * neither does a command that already names the compiler, also with a fixed version as in a CI file.
  */
 export function typed(text: string, env: Io['env'], platform?: NodeJS.Platform): string {
-  const plain = typedCommand(env, platform);
-  const withCompiler = plain.replace(/^(npx\S*) (\S+)$/, '$1 -p $2 -p typescript@5 stonekeep');
   return text.replace(
     /(?<!typescript@\d[\d.]* )(^|(?<!typescript@\d[\d.]*)[\s`("„])stonekeep (?=([a-z]+))/gm,
-    (_, before: string, command: string) =>
-      `${before}${READS_CODE.test(command) ? withCompiler : plain} `,
+    (_, before: string, command: string) => {
+      // npx fetches exactly the version that is named, so it has to know this command.
+      const plain = typedCommand(env, platform, versionFor(command));
+      const withCompiler = plain.replace(/^(npx\S*) (\S+)$/, '$1 -p $2 -p typescript@5 stonekeep');
+      return `${before}${READS_CODE.test(command) ? withCompiler : plain} `;
+    },
   );
 }
 
