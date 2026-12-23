@@ -114,7 +114,7 @@ describe('stonekeep delete with SaaS connectors', () => {
   it('rejects malformed --saas-identity values', async () => {
     const r = await run(['delete', '--subject', '1', '--saas-identity', 'stripe=cus_1']);
     expect(r.code).toBe(2);
-    expect(r.stderr).toMatch(/--saas-identity must look like/);
+    expect(r.stderr).toMatch(/--saas-identity ma postać <usługa>\.<pole>=<wartość>/);
   });
 
   it('--saas-identity-env never repeats a value typed by mistake', async () => {

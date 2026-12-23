@@ -435,6 +435,7 @@ export class ConsentLedger {
    * it, also when 0.9.0 made it; any attempt to record fails. The file must already be a ledger.
    */
   static openReadOnly(path: string, options: LedgerOptions): ConsentLedger {
+    loadSqlite(); // a missing package is said first: without it no ledger can be opened at all
     if (!existsSync(path))
       throw new StonekeepError('CONFIG', 'There is no consent ledger at the configured path');
     const db = openWithoutTrace(path);
