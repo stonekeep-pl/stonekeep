@@ -39,6 +39,11 @@ const ON_HER = (body: string, when = 'AFTER DELETE'): string =>
 const approve = (resource: string): string =>
   `retentionApprovals:\n  - { connector: postgres, resource: '${resource}', reference: x, approvedBy: IOD, approvedOn: 2026-01-01 }\n`;
 
+// Without a server the file would have no test at all, and that is an error, not a skip.
+if (SERVERS.length === 0)
+  it.skip('MySQL and MariaDB: not proven, no server was given (STONEKEEP_TEST_MYSQL_URL, STONEKEEP_TEST_MARIADB_URL)', () =>
+    undefined);
+
 describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   const harness = mysqlHarness(server);
   afterAll(() => harness.stop());
@@ -285,6 +290,23 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         'CREATE VIEW v AS SELECT x FROM w',
         ON_HER('INSERT INTO v VALUES (OLD.id)'),
       );
+      await mayRead(p);
+      await stays(p, 'v');
+    });
+
+    it('a view with the rights of its definer over a table without transactions of another database (Hd)', async () => {
+      const p = await shop(BARTEK);
+      const other = await harness.place();
+      await run(
+        other.admin,
+        `CREATE TABLE t (x int) ENGINE=MyISAM;
+         CREATE TRIGGER czysci AFTER INSERT ON t FOR EACH ROW DELETE FROM "${p.name}".slad WHERE kto = 'Bartek'`,
+      );
+      await run(
+        server.admin,
+        `CREATE DEFINER=CURRENT_USER SQL SECURITY DEFINER VIEW "${p.name}".v AS SELECT x FROM "${other.name}".t`,
+      );
+      await run(p.admin, ON_HER('INSERT INTO v VALUES (OLD.id)'));
       await mayRead(p);
       await stays(p, 'v');
     });

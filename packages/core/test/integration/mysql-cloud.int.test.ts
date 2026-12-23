@@ -41,6 +41,11 @@ class WithoutGate extends MysqlConnector {
 const KLIENCI = `CREATE TABLE klienci (id int PRIMARY KEY, imie varchar(60), email varchar(190));
   INSERT INTO klienci VALUES (1, 'k1', 'anna@example.test'), (2, 'k2', 'bartek@example.test');`;
 
+// Without a server the file would have no test at all, and that is an error, not a skip.
+if (SERVERS.length === 0)
+  it.skip('MySQL and MariaDB: not proven, no server was given (STONEKEEP_TEST_MYSQL_URL, STONEKEEP_TEST_MARIADB_URL)', () =>
+    undefined);
+
 describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   const harness = mysqlHarness(server);
   afterAll(() => harness.stop());

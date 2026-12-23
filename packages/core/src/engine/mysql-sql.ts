@@ -125,6 +125,7 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   asText: exactText,
   together: (columns) => columns.join(', '),
   trim: (v) => `TRIM(${v})`,
+  chars: (v) => `CHAR_LENGTH(${v})`,
   phone: (v) => `RIGHT(REGEXP_REPLACE(${v}, '[^0-9]', ''), 9)`,
   onlyDigits: (v) => `${v} REGEXP '^[0-9]+$'`,
   anyOf: (v, place) => `(${exactly(v)} IN $${place})`,

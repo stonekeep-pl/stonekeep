@@ -26,6 +26,8 @@ export interface Dialect {
   /** Several columns as one thing inside `count(DISTINCT …)`. */
   together: (columns: readonly string[]) => string;
   trim: (value: string) => string;
+  /** The number of characters, by the function of the server itself. */
+  chars: (value: string) => string;
   /** The last nine digits. */
   phone: (value: string) => string;
   onlyDigits: (value: string) => string;
@@ -100,6 +102,7 @@ const postgres: Dialect = {
   asText,
   together: (columns) => `(${columns.join(', ')})`,
   trim: (v) => `btrim(${v})`,
+  chars: (v) => `pg_catalog.char_length(${v})`,
   phone: (v) => `right(regexp_replace(${v}, '\\D', '', 'g'), 9)`,
   onlyDigits: (v) => `${v} ~ '^[0-9]+$'`,
   anyOf: (v, place) => `${v} = ANY ($${place}::text[])`,

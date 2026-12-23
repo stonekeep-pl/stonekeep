@@ -177,7 +177,7 @@ async function valuesOfHerRows(
       const params: unknown[] = [];
       const at = qt(catalog.schema, table);
       const r = await client.query<{ v: string }>(
-        `SELECT DISTINCT ${sql.trim(sql.asText(q(column)))} AS v FROM ${at} WHERE ${ids.among(table, rows, params)} AND char_length(${sql.trim(sql.asText(q(column)))}) BETWEEN 6 AND 254 ORDER BY 1`,
+        `SELECT DISTINCT ${sql.trim(sql.asText(q(column)))} AS v FROM ${at} WHERE ${ids.among(table, rows, params)} AND ${sql.chars(sql.trim(sql.asText(q(column))))} BETWEEN 6 AND 254 ORDER BY 1`,
         params,
       );
       let more = 0;

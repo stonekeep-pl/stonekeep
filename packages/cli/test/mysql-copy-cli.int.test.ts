@@ -28,6 +28,11 @@ const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, email varchar(190), imie
 const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
   ?.value as MysqlSession['query'];
 
+// Without a server the file would have no test at all, and that is an error, not a skip.
+if (SERVERS.length === 0)
+  it.skip('MySQL and MariaDB: not proven, no server was given (STONEKEEP_TEST_MYSQL_URL, STONEKEEP_TEST_MARIADB_URL)', () =>
+    undefined);
+
 describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   const harness = mysqlHarness(server);
   const dir = mkdtempSync(join(tmpdir(), `stonekeep-copy-${server.name}-`));

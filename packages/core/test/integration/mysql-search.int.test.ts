@@ -42,6 +42,11 @@ afterEach(() => {
 /** The query that goes through one table for her values. */
 const isSearch = (text: string): boolean => text.startsWith('SELECT CASE WHEN MAX(');
 
+// Without a server the file would have no test at all, and that is an error, not a skip.
+if (SERVERS.length === 0)
+  it.skip('MySQL and MariaDB: not proven, no server was given (STONEKEEP_TEST_MYSQL_URL, STONEKEEP_TEST_MARIADB_URL)', () =>
+    undefined);
+
 describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   const harness = mysqlHarness(server);
   afterAll(() => harness.stop());
