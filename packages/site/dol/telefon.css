@@ -280,7 +280,7 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol .d-demo>.cisza{padding:8vw var(--os) 12vw;font-size:var(--drobny)}
 
 /* ===== stopka */
-.foot{background:#1c1c1b url(../kadry/dol/stopka-wysoki.webp) 0 0/cover no-repeat;padding-top:max(26vw,calc(var(--opis)*2.4))}
+
 /* otwarta reguła: na ciemnej płycie leży tylko kod, zdania stoją w materiale sekcji */
 .dol :is(.wiecej,.jeszcze,.terminy-wrap)[open]>:not(summary),.dol .regula[open]>:is(p,.gha-klin){background:none;color:inherit;clip-path:none;padding:.4em 0 0;margin:0 0 1em}
 .dol .pelny pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;margin-bottom:.8em}.dol .pelny :is(.l,.sk){padding-left:2ch;text-indent:-2ch}
@@ -403,7 +403,7 @@ html[data-dol=gotowe] .d-bezp :is(.op-ustaw,.op-polecenie){padding-right:5vw}
 .dol .d-demo .form>:not([data-komora]){grid-column:1/-1}
 .dol .d-demo .wysylka{width:50%}
 .dol .d-demo>.cisza{display:grid;grid-template-columns:1fr 1fr;gap:0 6vw;padding:4vw var(--os) 8vw}
-.foot{padding-top:max(10vw,5.4em);background-image:url(../kadry/dol/stopka-szeroki.webp)}
+
 }
 /* ===== telefon na boku: okno niskie, obraz szeroki, tekst obok */
 @media (min-width:35em) and (max-height:30em){
@@ -480,10 +480,11 @@ html[data-dol=gotowe] .d-bezp .cisza>.links{grid-row:8}
 .dol .d-funkcje .grupa:nth-of-type(3){background:url(../kadry/dol/co-robi-pasmo-tynk-wysoki.webp) 0 0/100% auto}
 /*/jest:co-robi-pasmo-tynk-wysoki*/
 @media (min-width:48em){
+.foot-links{grid-template-columns:auto auto auto;justify-content:space-between;gap:0 3vw}
 /*jest:co-robi-wszystkie-tablet*/
 .dol .d-funkcje{--p:url(../kadry/dol/co-robi-wszystkie-tablet.webp)}
 /*/jest:co-robi-wszystkie-tablet*/
-.foot{background-image:url(../kadry/dol/stopka-tablet.webp)}
+
 }
 /* „Jak działa” staje na pierwszym akcie po pierwszym kadrze, pod przyklejoną głową */
 .js .kotwica-aktu{top:calc(var(--dlugosc)*18svh - 18svh + 52px)}

@@ -25,7 +25,7 @@ State 2026-12-16 evening: second version, dead pixels cleaned, calm grounds with
 | #cennik | `cennik` | one | not cover: width 100 %, 1920x1960 | #efebe4 |
 | #final | `final` | one | 64% 0% | #e4ded2 |
 | #demo | `nisza-gora`, `nisza-srodek`, `nisza-dol` (`-szeroki`, phone `-wysoki`, 780 px = the whole width) | one; the light is CSS | stretched, see Anchors | #cdc8bc, phone #d2cdc1 |
-| footer | `stopka` | one | 50% 0% | #161718 |
+| footer | none (`../krawedz-dol-2x.webp`, turned over) | one | 0% 0% | #1c1c1b |
 
 Case to lamp height in #zakres: 4 Baza PostgreSQL; 3 Nowe pole w kodzie, Stripe, Mailchimp i Auth0; 2 PayU, Faktury i kopie zapasowe, Naruszenie; 1 Przelewy24.
 Operation to border: skan and ai-offline `zamknieta`; instalacja `wejscie`; ai `wyjscie`; baza `oba`.
@@ -54,7 +54,7 @@ A seam is a picture with alpha that lies over the TOP of the next section (`posi
 Everywhere else a straight edge or a run of colour:
 - #funkcje to #zakres, #zakres to #naruszenie: dark goes into dark. Run of colour over at most 12 svh, no edge.
 - #start to #cennik, #cennik to #faq, #faq to #final, #final to #demo: one plaster wall. The colour changes by a run of 12 svh; the shadow in `final` leaves the window at the bottom and must not be cut by an edge with another colour.
-- #demo to footer: straight sawn edge, it is in the picture `stopka`.
+- #demo to footer: the raw break of the subpages (`kadry/krawedz-dol-2x.webp`), turned over in `.foot::before`, so the page ends on the edge of the stone.
 
 ## Colours above
 So that one wall goes on under two sections, these pictures BEGIN in the colour in which the section before ends; the section before must end in it too: `polecenia` #f5f2ea (after szew-skala), `cennik` #c4bdaf, `final` #f5f2ea, `formularz` #e4ded2, `naruszenie` #262626. #cennik ends in #efebe4, #faq is #f5f2ea: let the FAQ ground run from one to the other over 12 svh.

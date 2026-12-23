@@ -231,12 +231,15 @@ html:not([data-wyslano=tak]) .next>li:first-child::after,html[data-wyslano=tak] 
 }
 .form-done{max-width:34em;padding:1em 0}
 .form-done h3{font-size:var(--srodek)}
-.foot{position:relative;background:#161718;color:var(--jasny);padding:calc(var(--opis)*2.4) var(--os);font-size:var(--drobny);--os:max(20px,6vw)}
-.foot::before{content:'';position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,#4a4a47,#a9a69c 40%,#4a4a47)}
+.foot{--sk:max(100vw,900px);position:relative;overflow:clip;background:linear-gradient(#cdc8bc calc(var(--sk)*.1),#1c1c1b 0);color:var(--jasny);padding:calc(var(--sk)*.137) var(--os) calc(var(--opis)*2.2);font-size:var(--drobny);--os:max(20px,5.2vw)}
+/* the page ends on the raw edge of the stone, lit from above: the rendered break of the other pages, turned over */
+.foot::before{content:'';position:absolute;top:0;left:0;width:var(--sk);height:calc(var(--sk)*.2106);background:url(../kadry/krawedz-dol-2x.webp) 0 0/100% 100% no-repeat;transform:scale(-1);pointer-events:none}
+.foot-in{position:relative}
+@media (forced-colors:active){.foot{background:Canvas}.foot::before{display:none}}
 .foot a{color:inherit;text-underline-offset:.28em;text-decoration-thickness:1.5px}
 .foot .nazwa-dol{font-size:var(--srodek);font-weight:370;text-decoration:none}
 .foot-in{display:grid;gap:1.4em;width:auto;max-width:none;margin:0;padding:0}
-.foot-links{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:.4em 1.6em}
+.foot-links{display:grid;grid-template-columns:1fr 1fr;gap:1.6em 5vw}.foot-links ul{list-style:none;margin:0;padding:0}.foot-links p{margin:0 0 .3em;font-weight:500}.foot-links a{text-wrap:balance;text-decoration-color:rgb(235 231 220/.45)}.foot-links a:hover{text-decoration-color:currentColor}
 .foot-links a{min-height:44px;display:inline-flex;align-items:center}
 .foot-co,.foot-note{max-width:34em;opacity:.9}
 @media (min-width:64em){
@@ -294,7 +297,7 @@ html:not([data-wyslano=tak]) .next>li:first-child::after,html[data-wyslano=tak] 
 .d-final .kadr>.tlo{z-index:0}
 .cisza-zd{left:var(--os);bottom:12svh;max-width:11em;font-size:var(--haslo)}
 .d-final .plyta{left:var(--os);bottom:4svh;margin:0}
-.foot-in{grid-template-columns:1fr auto;gap:2em 4vw}.foot-links{justify-content:flex-end}
+.foot-in{grid-template-columns:calc(var(--a2) - var(--os)) 1fr;grid-template-rows:auto 1fr;gap:1.6em 0}.foot-in>div{padding-right:3vw}.foot-links{grid-area:1/2/3/3;grid-template-columns:calc(var(--a3) - var(--a2)) calc(var(--a4) - var(--a3)) 1fr;gap:0}.foot-links a{padding-right:1em}.foot-note{grid-column:1;padding-right:4vw}
 }
 @media (forced-colors:active){
 .d,.d .kadr{background:Canvas;color:CanvasText}.tlo{display:none}.klin-w,.regula[open]>:not(summary),.faq-item[open]>.faq-a{background:Canvas;color:CanvasText;border:1px solid}.brak,.soon{border:1px solid}.pasmo-tynk{background:Canvas}

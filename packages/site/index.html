@@ -1875,20 +1875,31 @@ jobs:
           <!--/if:company.name-->
         </div>
         <nav class="foot-links" aria-label="Stopka">
-          <a href="#naruszenie">Gdy dojdzie do naruszenia</a>
-          <a href="#bezpieczenstwo">Co zostaje u&nbsp;Ciebie</a>
-          <a href="polityka-prywatnosci.html">Polityka prywatności</a>
-          <!--if:links.github--><a href="{{links.github}}" rel="noopener" data-cta="foot-github"
-            >GitHub</a
-          ><!--/if:links.github-->
-          <!--if:links.npm--><a href="{{links.npm}}" rel="noopener" data-cta="foot-npm">npm</a
-          ><!--/if:links.npm-->
-          <!--if:links.docs--><a href="{{links.docs}}" rel="noopener" data-cta="foot-docs"
-            >Dokumentacja</a
-          ><!--/if:links.docs-->
-          <!--if:contactEmail--><a href="mailto:{{contactEmail}}" data-cta="foot-email"
-            >{{contactEmail}}</a
-          ><!--/if:contactEmail-->
+          <div>
+            <p id="foot-produkt">Produkt</p>
+            <ul aria-labelledby="foot-produkt">
+              <li><a href="sprawdz-projekt.html" data-cta="foot-sprawdz">Sprawdź swój projekt</a></li>
+              <li><a href="#cennik">Cennik</a></li>
+              <!--if:links.docs--><li><a href="{{links.docs}}" rel="noopener" data-cta="foot-docs">Dokumentacja</a></li><!--/if:links.docs-->
+              <!--if:links.github--><li><a href="{{links.github}}" rel="noopener" data-cta="foot-github">GitHub</a></li><!--/if:links.github-->
+              <!--if:links.npm--><li><a href="{{links.npm}}" rel="noopener" data-cta="foot-npm">npm</a></li><!--/if:links.npm-->
+            </ul>
+          </div>
+          <div>
+            <p id="foot-zaufanie">Zaufanie</p>
+            <ul aria-labelledby="foot-zaufanie">
+              <li><a href="#bezpieczenstwo">Co zostaje u&nbsp;Ciebie</a></li>
+              <li><a href="#naruszenie">Gdy dojdzie do naruszenia</a></li>
+              <li><a href="polityka-prywatnosci.html">Polityka prywatności</a></li>
+            </ul>
+          </div>
+          <div>
+            <p id="foot-kontakt">Kontakt</p>
+            <ul aria-labelledby="foot-kontakt">
+              <li><a href="#demo" data-cta="foot-demo">Umów demo</a></li>
+              <!--if:contactEmail--><li><a href="mailto:{{contactEmail}}" data-cta="foot-email">{{contactEmail}}</a></li><!--/if:contactEmail-->
+            </ul>
+          </div>
         </nav>
         <p class="foot-note">
           Stonekeep pomaga wypełniać obowiązki RODO, ale nie gwarantuje zgodności z prawem i nie
