@@ -111,6 +111,7 @@ export {
   type SnapshotPaths,
   mapWithName,
 } from './review-base.js';
+export { failed as gitFailed, git, type GitFailure } from './git.js';
 export { renderReviewMarkdown, reviewMessage, type ReviewRenderOptions } from './review-render.js';
 export {
   POLICY_FILENAME,

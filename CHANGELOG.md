@@ -394,6 +394,7 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### A project that somebody else wrote
 
+- **The .git of a project starts nothing.** `pr`, `wydanie`, `report create` and `init` ran programs that the repository's own config names: `core.fsmonitor`, filters, `textconv` and the external diff, also from an included file. Each such key of the repository is now emptied for these commands, and git sees only a copy of the index. The commands of Git LFS stay. A `.git` file that leads to another repository is refused with a sentence; linked work trees and submodules, whose repository points back, work as before.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
   not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
   write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the
