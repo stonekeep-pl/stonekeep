@@ -32,8 +32,9 @@
   "notChecked": {
     "new": 0,
     "files": 0,
+    "open": 0,
     "sentences": [
-      "Drogę danych w programie sprawdzono tylko częściowo: w plikach TypeScript i w obrębie pojedynczych funkcji.",
+      "Drogę danych w programie sprawdzono w plikach TypeScript, JavaScript i PHP, także między funkcjami, ale tylko tam, gdzie program umiał ją prześledzić. Kodu bibliotek i innych języków nie sprawdzono.",
       "Nie sprawdzono baz danych, kopii zapasowych, ustawień na serwerze ani umów z odbiorcami."
     ]
   },

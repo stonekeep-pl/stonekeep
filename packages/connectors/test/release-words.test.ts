@@ -12,19 +12,18 @@ const entry = (
   state: ReleaseReport['entries'][number]['state'],
   what: string,
   about = 'telefon (zamówienia)',
-): ReleaseReport['entries'][number] =>
-  ({
-    no,
-    key: no,
-    state,
-    what,
-    about,
-    to: null,
-    category: null,
-    answers: null,
-    exception: null,
-    question: state === 'settled' ? null : 'Pytanie?',
-  }) as ReleaseReport['entries'][number];
+): ReleaseReport['entries'][number] => ({
+  no,
+  key: no,
+  state,
+  what,
+  about,
+  to: null,
+  category: null,
+  answers: null,
+  exception: null,
+  question: state === 'settled' ? null : 'Pytanie?',
+});
 
 const report = (over: Partial<ReleaseReport> = {}): ReleaseReport => ({
   version: 1,
@@ -46,7 +45,7 @@ const report = (over: Partial<ReleaseReport> = {}): ReleaseReport => ({
   ],
   facts: [],
   since: null,
-  notChecked: { new: 0, files: 0, sentences: [] },
+  notChecked: { new: 0, files: 0, open: 0, sentences: [] },
   next: [{ who: 'Administrator danych', what: 'odpowiada na pytania' }],
   ...over,
 });
@@ -127,10 +126,16 @@ describe('the page itself', () => {
   });
 
   it('keeps the words that had to be asked about out of the page', () => {
-    const t = renderReleaseReportHtml(report({ notChecked: { new: 2, files: 0, sentences: [] } }));
+    const answered = {
+      ...entry('Z1', 'open', 'Nowe dane'),
+      answers: { purpose: 'a', owner: 'b', recipients: 'c', retention: 'd', noticeReview: 'e' },
+    };
+    const t = renderReleaseReportHtml(
+      report({ entries: [answered], notChecked: { new: 2, files: 0, open: 0, sentences: [] } }),
+    );
     expect(t).not.toContain('Nowe miejsca bez sprawdzenia');
     expect(t).not.toContain('>Informacja dla osób<');
-    expect(t).toContain('Nowe rzeczy, których nikt jeszcze nie przejrzał: 2');
+    expect(t).toContain('Dane, tabele i pliki, których nikt jeszcze nie przejrzał: 2');
     expect(t).toContain('Tekst dla osób, których dane dotyczą');
   });
 });

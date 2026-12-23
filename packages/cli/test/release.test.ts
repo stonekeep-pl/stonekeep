@@ -402,13 +402,15 @@ describe('words of the owner (review of the owner reading)', () => {
   });
 
   it('names the data that this version no longer keeps', async () => {
-    write('baza/2.sql', 'ALTER TABLE users ADD COLUMN pesel char(11);\n');
+    // `pesel` is in the data map; a column that nobody assessed (`uwagi`) never was, so it cannot be "gone"
+    write('baza/2.sql', 'ALTER TABLE users ADD COLUMN uwagi text;\n');
     await run('scan');
-    const r = await release('r', '--base', 'B');
+    const r = await release('r', '--base', 'HEAD');
     const fact = r.json.facts.find((f) =>
       f.startsWith('Dane, których ta wersja już nie przechowuje'),
     );
-    expect(fact).toBe('Dane, których ta wersja już nie przechowuje: 1. To: uwagi (users)');
+    expect(fact).toBe('Dane, których ta wersja już nie przechowuje: 1. To: pesel (users)');
+    expect(r.html).toContain('Dane, których ta wersja już nie przechowuje: 1. To: pesel (users).');
   });
 
   it('does not name data where nothing is gone', async () => {

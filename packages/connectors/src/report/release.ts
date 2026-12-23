@@ -300,6 +300,8 @@ export function buildReleaseReport(input: ReleaseReportInput): {
   );
   const entries: (Omit<ReleaseEntry, 'no'> & { item: ChangeItem })[] = [];
   const counted = new Map<string, number>();
+  /** What is gone, by name: "1" alone makes the owner ask which. */
+  const gone = new Map<string, string[]>();
   for (const i of review.items) {
     const base = {
       item: i,
@@ -383,7 +385,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
         state: same.some((x) => x.decision === 'block') ? 'stopped' : 'open',
         question: group.question,
       });
-    } else if (fact !== undefined) counted.set(fact, (counted.get(fact) ?? 0) + 1);
+    } else if (fact !== undefined) gone.set(fact, [...(gone.get(fact) ?? []), base.about]);
   }
   const rank = { stopped: 0, open: 1, settled: 2 };
   entries.sort((a, b) => rank[a.state] - rank[b.state]);
@@ -564,6 +566,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
           RECORD_COLUMNS,
           (review.record ?? []).map((id) => about(id)),
         ),
+        ...[...gone].flatMap(([text, names]) => named5(text, [...new Set(names)])),
         ...[...counted].map(([text, n]) => `${text}: ${n}`),
       ],
       since: since ?? null,

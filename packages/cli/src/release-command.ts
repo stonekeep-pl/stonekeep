@@ -208,7 +208,9 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
       io.stdout(
         `  ${e.no} [${{ stopped: 'zatrzymane', open: 'do decyzji', settled: 'ustalone' }[e.state]}] ${e.what}: ${e.about}${e.to ? `, dokąd: ${e.to}` : ''}\n`,
       );
-    io.stdout(`Suma manifestu SHA-256: ${written.manifestSha256}\n`);
+    io.stdout(
+      `Suma kontrolna raportu (SHA-256): ${written.manifestSha256}\nZapisz ją albo wyślij klientowi osobno: pozwala sprawdzić, że raport nie został zmieniony.\n`,
+    );
     // the report for the client names no files, and whoever runs this has to know which one
     for (const gap of changes.gaps) io.stderr(`Dla zespołu: ${gap}\n`);
     io.stderr(
