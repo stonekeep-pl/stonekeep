@@ -28,7 +28,8 @@ createServer((req, res) => {
   if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory())
     file = join(root, 'index.html');
   // The example report is written from the demo data, so it is not a file here.
-  const page = path.replace(/^[\\/]/, '');
+  // `/` is the home page and has to go the same way, or its ready fragments stay out.
+  const page = path.replace(/^[\\/]/, '') || 'index.html';
   if (pages.includes(page)) {
     res.writeHead(200, { 'content-type': types['.html'] });
     return res.end(render(template(root, page), loadConfig(root)));
