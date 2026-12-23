@@ -50,6 +50,8 @@ export async function searchElsewhere(
     })),
   ].sort((a, b) => (a.table < b.table ? -1 : 1));
   for (const { table, rel, kind, readable } of places) {
+    // Its parts are in this list themselves.
+    if (kind === 'parts') continue;
     if (settledUnrelated(config, table, rel.fields)) continue;
     // A key to a row of the plan is looked after where links are counted, and the database keeps it right.
     const columns = rel.fields
@@ -57,7 +59,8 @@ export async function searchElsewhere(
         (f) =>
           canHoldValue(f.type) &&
           !isFile(f.type) &&
-          !around.foreignKeys.some((fk) => fk.child === table && fk.columns.includes(f.name)),
+          (kind === 'foreign table' ||
+            !around.foreignKeys.some((fk) => fk.child === table && fk.columns.includes(f.name))),
       )
       .map((f) => f.name);
     const files = rel.fields.filter((f) => isFile(f.type)).map((f) => f.name);

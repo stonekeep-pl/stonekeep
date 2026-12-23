@@ -4,6 +4,7 @@
  * of the shop behind the migration.
  */
 import type pg from 'pg';
+import { NOTHING_FOREIGN } from './parts.js';
 
 interface Limits {
   statementTimeoutMs: number;
@@ -20,7 +21,7 @@ async function alone<T>(
   await client.query('BEGIN READ ONLY');
   try {
     await client.query(`SET LOCAL statement_timeout = ${statementTimeoutMs}`);
-    await client.query(`SET LOCAL lock_timeout = ${lockTimeoutMs}`);
+    await client.query(`SET LOCAL lock_timeout = ${lockTimeoutMs}; ${NOTHING_FOREIGN}`);
     const result = await work();
     // Nothing was written. A COMMIT is sent only where its answer matters.
     await client.query('ROLLBACK');

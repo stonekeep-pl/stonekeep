@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import pg from 'pg';
+import { NOTHING_FOREIGN, letTriggersReachThem } from './parts.js';
 import { dateInZone } from '../dsar/calendar.js';
 import { summarizeBreach, type BreachImpact, type BreachTableImpact } from '../breach.js';
 import { CommitUnknownError, StonekeepError } from '../errors.js';
@@ -413,7 +414,9 @@ export class PostgresConnector implements Connector {
       await client.query(
         `SET LOCAL statement_timeout = ${this.config.connection.statementTimeoutMs}`,
       );
-      await client.query(`SET LOCAL lock_timeout = ${this.config.connection.lockTimeoutMs}`);
+      await client.query(
+        `SET LOCAL lock_timeout = ${this.config.connection.lockTimeoutMs}; ${NOTHING_FOREIGN}`,
+      );
       const result = await fn();
       if (unchanged()) await client.query('ROLLBACK').catch(() => undefined);
       else if (begin.includes('READ ONLY')) await client.query('COMMIT');
@@ -1157,6 +1160,8 @@ export class PostgresConnector implements Connector {
       let facts: PlanFacts | undefined;
       let retention: RetentionVerdict | undefined;
       let subjectFound = false as boolean;
+      /** Somebody accepted code that may write to another server. */
+      let reachesOut = false as boolean;
       // Before BEGIN: a refused query would abort the transaction.
       const server = await this.serverMark(client);
       const place = server ?? (await this.planMark(client));
@@ -1388,6 +1393,7 @@ export class PostgresConnector implements Connector {
           },
         );
         refusals.push(...unseen.refused);
+        reachesOut = unseen.trusted.length > 0;
         const named = (action: (a: StepReport['action']) => boolean): string[] => [
           ...new Set(
             steps.filter((s) => s.rows.length > 0 && action(s.action)).map((s) => s.table),
@@ -1609,6 +1615,7 @@ export class PostgresConnector implements Connector {
         };
         // The last look before the first change: what runs by itself is still what was looked at.
         if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
+        if (!dryRun && reachesOut) await letTriggersReachThem(client);
         for (const step of steps) {
           const planned = step.rows.length;
           let changed = planned;

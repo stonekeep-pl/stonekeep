@@ -123,6 +123,11 @@
   reading alone starts, such as a policy of row level security, is named before the first table is read, and the
   result does not say "nothing was changed" then.
 - **The report names who declared a table unrelated**, with the day. The statement ends when the columns change.
+- **Nothing of ours reaches a part of a table on another server.** A partition or an inheriting table can be a foreign
+  table. A search of the local table went into it: the e-mail of the person was sent to the other server, and after an
+  answer about the table a deletion removed rows there, reported like rows of your own. Now the local parts are read one
+  by one, the foreign part is named as a place the program cannot search, and no answer about the whole table is taken.
+  A server that knows how (PostgreSQL 13 and newer with the updates of August 2024) refuses such tables to us as well.
 - **"It stays, because ..." no longer closes a table that the program can never search**: files, an index of words, a
   table on another server. Say once that nobody is in there (`unrelatedTables` or `notSearched`, with `on` and `by`), or
   let a person look for the one case. For a table on another server the statement ends when it leads somewhere else.

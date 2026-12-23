@@ -4,6 +4,7 @@
  * everything here is read from `pg_catalog`, which shows every object to everybody.
  */
 import type pg from 'pg';
+import { isDivided, isPart, readThrough } from './parts.js';
 import { StonekeepError } from '../errors.js';
 import { WHOLE, type Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
@@ -239,7 +240,8 @@ interface Relation {
 interface Stored {
   schema: string;
   name: string;
-  kind: 'materialized view' | 'foreign table';
+  /** `parts`: a partitioned table with a part on another server. It holds no row itself. */
+  kind: 'materialized view' | 'foreign table' | 'parts';
   /**
    * Of a foreign table: its server, and a mark of the options that say where it leads. Not the options
    * themselves: with some wrappers a password is among them, and this goes into the config.
@@ -273,8 +275,7 @@ export interface Surroundings {
 }
 
 /** A row of a partition belongs to the table that the plan names. */
-const ROOT =
-  'CASE WHEN c.relispartition THEN (SELECT x.relname FROM pg_class x WHERE x.oid = pg_partition_root(c.oid)) ELSE c.relname END';
+const ROOT = `CASE WHEN c.relispartition THEN (SELECT x.relname FROM pg_class x WHERE x.oid = ${readThrough('c')}) ELSE c.relname END`;
 const OF_EXTENSION =
   "EXISTS (SELECT 1 FROM pg_depend e WHERE e.classid = 'pg_class'::regclass AND e.objid = c.oid AND e.deptype = 'e')";
 const USER_SCHEMA = (alias: string): string =>
@@ -308,8 +309,8 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
     x: boolean;
   }>(
     `SELECT json_build_object('s', n.nspname, 't', c.relname, 'rls', row_security_active(c.oid),
-              'p', c.relispartition, 'x', ${OF_EXTENSION},
-              'o', CASE WHEN c.relkind = 'p' OR c.relispartition THEN (SELECT x.relname FROM pg_class x WHERE x.oid = pg_partition_root(c.oid)) END, 'r', has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT'),
+              'p', ${isPart('c')}, 'x', ${OF_EXTENSION},
+              'o', CASE WHEN c.relkind = 'p' OR c.relispartition THEN (SELECT x.relname FROM pg_class x WHERE x.oid = ${readThrough('c')}) END, 'r', has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT'),
               'h', (WITH RECURSIVE down AS (
                       SELECT i.inhrelid AS id FROM pg_inherits i WHERE i.inhparent = c.oid
                       UNION SELECT i.inhrelid FROM pg_inherits i JOIN down ON i.inhparent = down.id)
@@ -320,7 +321,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
                       FROM pg_attribute a JOIN pg_type y ON y.oid = a.atttypid
                      WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped)) AS j
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE c.relkind IN ('r', 'p') AND ${USER_SCHEMA('n')}`,
+      WHERE c.relkind IN ('r', 'p') AND NOT ${isDivided('c.oid')} AND ${USER_SCHEMA('n')}`,
   );
   const foreignKeys = await rows<{
     s: string;
@@ -365,7 +366,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
               'w', p.prosrc ~* '\\m(pg_notify|notify)\\M' OR p.proname = 'triggered_change_notification',
               'f', md5(pg_get_triggerdef(g.oid) || p.prosrc)) AS j
        FROM pg_trigger g JOIN pg_proc p ON p.oid = g.tgfoid JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE NOT g.tgisinternal AND g.tgenabled IN ('O', 'A') AND coalesce(to_jsonb(g) ->> 'tgparentid', '0') = '0'
+      WHERE NOT g.tgisinternal AND g.tgenabled IN ('O', 'A') AND (coalesce(to_jsonb(g) ->> 'tgparentid', '0') = '0' OR (c.relispartition AND NOT ${isPart('c')}))
      UNION ALL
      SELECT json_build_object('s', n.nspname, 't', ${ROOT}, 'n', r.rulename,
               'd', r.ev_type = '4', 'u', r.ev_type = '2', 'w', pg_get_ruledef(r.oid) ~* '\\m(pg_notify|notify)\\M', 'f', md5(pg_get_ruledef(r.oid))) AS j
@@ -404,16 +405,17 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
                       FROM pg_attribute a JOIN pg_type y ON y.oid = a.atttypid
                      WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped)) AS j
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE c.relkind IN ('m', 'f') AND NOT c.relispartition AND ${USER_SCHEMA('n')}`,
+      WHERE (c.relkind IN ('m', 'f') OR (c.relkind IN ('r', 'p') AND ${isDivided('c.oid')})) AND ${USER_SCHEMA('n')}`,
   );
   return {
     stored: new Map(
-      stored.map((m) => [
+      stored.map((m): [Key, Stored] => [
         key(m.s, m.t),
         {
           schema: m.s,
           name: m.t,
-          kind: m.k === 'm' ? ('materialized view' as const) : ('foreign table' as const),
+          // The rows of an inheriting table show up in the one above, so that one is as closed as they are.
+          kind: m.k === 'm' ? 'materialized view' : m.k === 'p' ? 'parts' : 'foreign table',
           readable: m.r,
           populated: m.p,
           extension: m.x,

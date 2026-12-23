@@ -330,6 +330,12 @@ search had no time, no right to read, or failed, or her own value was found in a
 part of a table of the plan either, and the people themselves are one. Such a place has its own next step
 (`check_unsearched`).
 
+A table can have a part on another server: a foreign table that is one of its partitions or inherits from it. A
+statement about the whole table would go there too. So the program does not read, copy or change such a table as a
+whole. Its partitions in your database are tables of their own in the plan, and the foreign part is a place to say
+something about, like any table on another server. A table with a foreign heir is not read either, also not its own rows:
+it is named as such a place, and where a key of it with `ON DELETE CASCADE` leads to the person, the deletion is refused.
+
 "It stays, because ..." does not say that nobody is in there. So an approval closes no table that the program can never
 search: files (`bytea`), an index of words, a table on another server. There are two ways. Say it once about the table,
 with the day and the role; the report of every case shows it, and it ends when the columns change, or the place a
