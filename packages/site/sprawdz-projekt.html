@@ -125,6 +125,18 @@ Note: classification is heuristic and needs human review. Stonekeep helps you tr
               Skopiuj poniższy tekst i wyślij go osobie, która zna projekt. Zawiera wersję,
               polecenie, to, co czyta i czego nie robi, oraz co ma odesłać.
             </p>
+            <div class="wyslij">
+              <button
+                type="button"
+                class="przycisk kopiuj"
+                id="kopiuj-zlecenie"
+                data-kopiuj="#zlecenie-tekst"
+                data-status="#st-zlecenie"
+              >
+                Kopiuj tekst
+              </button>
+              <p class="kopiuj-st" id="st-zlecenie" role="status" aria-live="polite"></p>
+            </div>
             <div class="zlecenie" id="zlecenie">
               <pre
                 id="zlecenie-tekst"
@@ -141,16 +153,6 @@ Co robi: czyta pliki schematu (migracje SQL, Prisma, TypeORM, JSON Schema, OpenA
 Czego nie robi: nie czyta wartości z bazy, nie zmienia kodu, nie ocenia zgodności z RODO. Rozpoznaje pola po nazwach, więc wynik trzeba przejrzeć.
 
 Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i informację, jakich formatów schematów używamy. Jeśli wynik to 0 pól, też mi to odeślij.</pre>
-              <button
-                type="button"
-                class="przycisk kopiuj"
-                id="kopiuj-zlecenie"
-                data-kopiuj="#zlecenie-tekst"
-                data-status="#st-zlecenie"
-              >
-                Kopiuj tekst
-              </button>
-              <p class="kopiuj-st" id="st-zlecenie" role="status" aria-live="polite"></p>
             </div>
             <p class="mala">
               Bez JavaScript: zaznacz tekst (trzy kliknięcia w akapit) i skopiuj skrótem Ctrl+C.
@@ -398,6 +400,21 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
             else zaznacz(src);
           });
         });
+        // where the system can share, the text goes straight to a message: the system's own sheet, only after a tap, nothing to us
+        var kopiuj = document.getElementById('kopiuj-zlecenie');
+        if (navigator.share) {
+          var wyslij = document.createElement('button');
+          wyslij.type = 'button';
+          wyslij.id = 'wyslij-zlecenie';
+          wyslij.className = 'przycisk';
+          wyslij.textContent = 'Wyślij programiście';
+          kopiuj.before(wyslij);
+          wyslij.addEventListener('click', function () {
+            navigator.share({ text: document.getElementById('zlecenie-tekst').textContent.trim() }).catch(function (e) {
+              if (e.name !== 'AbortError') kopiuj.click();
+            });
+          });
+        }
         document.querySelectorAll('[data-kopiuj]').forEach(function (b) {
           b.addEventListener('click', function () {
             var el = document.querySelector(b.dataset.kopiuj),
