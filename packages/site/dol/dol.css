@@ -549,7 +549,6 @@ html[data-dol=gotowe] .d-naruszenie .artefakt .art{font:400 max(17px,.9em)/1.4 v
 .d-raport>.cisza>.regula{grid-column:1/-1;grid-row:2;margin:3svh 0 0}
 .d-raport .wstep{margin:0;max-width:44em;font-size:var(--drobny);line-height:1.3}
 .d-raport .raport-akcje{display:flex;flex-wrap:wrap;gap:.3em 1.6em;align-items:baseline;margin:0;font-size:var(--drobny)}
-.d-raport .raport-akcje .przycisk{min-height:44px}
 .pelny .trzy{grid-template-columns:1fr 1fr 1fr;gap:2.4vw}
 .d-raport .pelny .p-opis,.d-raport .pelny .przyklad-uwaga{max-width:46em;margin:.8em 0 0}
 }
@@ -874,4 +873,6 @@ html[data-dol=gotowe] .d-zakres>.cisza{top:var(--cz)}
 /* the way that writes nothing, before the first command */
 .d.d-start .proba{margin-top:.45em}.d-start .proba a{font-weight:500}
 @media (min-width:64em){.d.d-start .proba{max-width:none}.d-start .kroki{padding-top:calc(var(--drobny)*1.8)}}
+/* after the report: one action the size of the other buttons, one link, and what does not leave the visitor's computer */
+.dol .d-raport .raport-akcje{align-items:center}.d-raport .raport-akcje .przycisk{min-height:max(60px,2.7em);font-size:var(--opis);line-height:1.2}
 .d-raport .u-ciebie{margin-top:.7em;font-size:var(--drobny);line-height:1.3}
