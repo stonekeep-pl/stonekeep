@@ -696,7 +696,7 @@ export function judgeFields(
   const identities = all.map((f, i): FieldIdentity => ({
     ...placeOf(f),
     id: ids[i] ?? fieldId(f.entity, f.field),
-    type: typeOf(f),
+    type: f.fullType ?? typeOf(f),
   }));
   const idOf = new Map(all.map((f, i) => [f, identities[i]?.id ?? '']));
   const { overrideOf, ambiguous } = resolveOverrides(config.overrides, identities);

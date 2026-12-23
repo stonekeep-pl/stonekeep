@@ -69,11 +69,15 @@ function roomIn(rawType: string | undefined): number | undefined {
 /**
  * Can a column of the new type hold something that the old one could not, so that an answer about the old
  * one says too little? A date that became a text, or a code that became a sentence. Not a few characters
- * more, another kind of number, or a long text without its limit. A type nobody knows says nothing.
+ * more, another kind of number, or a long text without its limit. JSON, XML or a list where there was none
+ * asks. A type nobody knows says nothing.
  */
 export function holdsMore(was: string | undefined, is: string | undefined): boolean {
   const [before, now] = [roomIn(was), roomIn(is)];
-  if (before === undefined || now === undefined || now <= before) return false;
+  if (before === undefined || now === undefined) return false;
+  // a structure holds many values where a text held one
+  if (openness(is) === 'any' && openness(was) !== 'any') return true;
+  if (now <= before) return false;
   if (before === 0) return true;
   return now === Infinity ? before <= 200 : before <= 50 && now >= 3 * before;
 }

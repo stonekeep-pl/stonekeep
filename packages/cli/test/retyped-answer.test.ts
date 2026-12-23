@@ -67,6 +67,7 @@ describe('an answer about a field whose type changed', () => {
     ['varchar(6)', 'text'],
     ['int', 'varchar(80)'],
     ['date', 'jsonb'],
+    ['varchar(255)', 'jsonb'],
   ])('%s that became %s is asked about again, with the old answer', async (from, to) => {
     await was(from);
     await becomes(to);
@@ -135,5 +136,100 @@ describe('an answer about a field whose type changed', () => {
     const entry = report.entries.find((e) => e.about.startsWith('data urodzenia'));
     expect(entry?.what).toBe('Typ pola zmienił się od odpowiedzi: date → text');
     expect([entry?.state, entry?.answers?.purpose]).toEqual(['open', 'rabat urodzinowy']);
+  });
+});
+
+describe('a type that SQL does not spell out, or a new name that comes with it', () => {
+  const answerFor = (id: string) =>
+    write(
+      'stonekeep.policy.yaml',
+      `version: 1\nfields:\n  ${id}:\n    purpose: rabat urodzinowy\n    owner: kierownik sklepu\n`,
+    );
+  async function step(files: Record<string, string>, message: string) {
+    for (const [file, text] of Object.entries(files)) write(file, text);
+    await run('scan');
+    commit(message);
+  }
+  async function asks(from: string, to: string) {
+    const { out } = await run('pr', '--base', 'main');
+    expect(out).toContain(`typ pola zmienił się od odpowiedzi: ${from} → ${to}`);
+    expect(out).toContain('rabat urodzinowy');
+  }
+  const branch = () => git('switch', '-q', '-c', 'zmiana');
+
+  it('a column renamed and retyped in a migration', async () => {
+    answerFor('klienci.data_ur');
+    await step({ 'a.sql': 'CREATE TABLE klienci (id int, email text, data_ur date);\n' }, 'A');
+    branch();
+    await step(
+      {
+        'b.sql':
+          'ALTER TABLE klienci RENAME COLUMN data_ur TO opis_urodzin;\nALTER TABLE klienci ALTER COLUMN opis_urodzin TYPE text;\n',
+      },
+      'B',
+    );
+    await asks('date', 'text');
+  });
+
+  it('a column renamed and retyped in place', async () => {
+    answerFor('klienci.data_ur');
+    await step({ 'a.sql': 'CREATE TABLE klienci (id int, email text, data_ur date);\n' }, 'A');
+    branch();
+    await step({ 'a.sql': 'CREATE TABLE klienci (id int, email text, opis_urodzin text);\n' }, 'B');
+    await asks('date', 'text');
+  });
+
+  it('a length in Prisma', async () => {
+    answerFor('Klient.pesel');
+    const prisma = (type: string) => `model Klient {\n  id Int @id\n  pesel ${type}\n}\n`;
+    await step({ 'schema.prisma': prisma('String @db.Char(11)') }, 'A');
+    branch();
+    await step({ 'schema.prisma': prisma('String') }, 'B');
+    await asks('Char(11)', 'String');
+  });
+
+  it('a length in TypeORM', async () => {
+    answerFor('Klient.pesel');
+    const entity = (column: string) =>
+      `import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';\n@Entity()\nexport class Klient {\n  @PrimaryGeneratedColumn() id: number;\n  @Column(${column}) pesel: string;\n}\n`;
+    await step({ 'klient.entity.ts': entity("{ type: 'varchar', length: 11 }") }, 'A');
+    branch();
+    await step({ 'klient.entity.ts': entity("'text'") }, 'B');
+    await asks('varchar(11)', 'text');
+  });
+
+  it('an enum of PostgreSQL', async () => {
+    answerFor('klienci.plec');
+    await step(
+      {
+        'a.sql':
+          "CREATE TYPE plec_t AS ENUM ('k', 'm');\nCREATE TABLE klienci (id int, email text, plec plec_t);\n",
+      },
+      'A',
+    );
+    branch();
+    await step({ 'a.sql': 'CREATE TABLE klienci (id int, email text, plec text);\n' }, 'B');
+    await asks('enum', 'text');
+  });
+
+  it('a domain that changed while the column stayed', async () => {
+    answerFor('klienci.pesel');
+    const sql = (type: string) =>
+      `CREATE DOMAIN pesel_t AS ${type};\nCREATE TABLE klienci (id int, email text, pesel pesel_t);\n`;
+    await step({ 'a.sql': sql('char(11)') }, 'A');
+    branch();
+    await step({ 'a.sql': sql('text') }, 'B');
+    await asks('char(11)', 'text');
+  });
+
+  it.each([
+    ['telefon', 'varchar(20)', 'varchar(64)'],
+    ['email', 'varchar(100)', 'text'],
+  ])('%s from %s to %s asks nobody: its form is known', async (column, from, to) => {
+    answerFor(`klienci.${column}`);
+    await step({ 'a.sql': `CREATE TABLE klienci (id int, ${column} ${from});\n` }, 'A');
+    branch();
+    await step({ 'a.sql': `CREATE TABLE klienci (id int, ${column} ${to});\n` }, 'B');
+    expect((await run('pr', '--base', 'main')).out).not.toContain('typ pola zmienił się');
   });
 });

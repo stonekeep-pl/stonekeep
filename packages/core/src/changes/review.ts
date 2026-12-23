@@ -12,6 +12,7 @@
  * and the day is over. Renewing it is possible in a pull request that changes nothing else.
  */
 import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
+import { coarseType, holdsMore } from '../normalize.js';
 import { isUndetermined } from '../review-types.js';
 import { fieldFinder, type FieldIdentity } from '../identity.js';
 import { fieldsNamed, withNamesOf, renamesSince } from '../map-diff.js';
@@ -69,8 +70,16 @@ export interface ReviewChangesInput {
   accepted?: LoadedChangePolicy | undefined;
   /** Every field of the code, when all of it was read: an exception for another one decides nothing. */
   identities?: readonly FieldIdentity[] | undefined;
-  /** Fields whose type can hold more than in the base. It matters only where somebody had answered. */
-  retyped?: readonly { id: string; before: string; after: string }[] | undefined;
+  /**
+   * Types of the columns in the base and now. `earlier`: the name the field had in the base, when it is new
+   * here. An answer about a type that can hold less is an earlier one.
+   */
+  types?:
+    | {
+        before: (id: string, earlier: string | undefined) => string | undefined;
+        now: (id: string) => string | undefined;
+      }
+    | undefined;
   /** Rules after the merge of this change. */
   proposed?: LoadedChangePolicy | undefined;
   unchecked?: readonly Unchecked[] | undefined;
@@ -310,9 +319,22 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       });
   }
   // the answer was about a date, and the column is a text now: an answer of today has to say so
-  for (const { id, before, after } of input.retyped ?? []) {
-    const [was, is] = [fieldsBefore.get(id), fieldsNow.get(id)];
-    const [a, b] = [answers(base.snapshot, id), answers(head.snapshot, id)];
+  for (const id of input.types ? fieldsNow.keys() : []) {
+    // a new name in this change: the answer stands under the earlier one, in both versions
+    const earlier = renamed.get(id);
+    const [before, after] = [input.types?.before(id, earlier), input.types?.now(id)];
+    if (before === undefined || after === undefined || !holdsMore(before, after)) continue;
+    const was = fieldsBefore.get(earlier ?? id) ?? fieldsBefore.get(id);
+    const is = fieldsNow.get(id);
+    // a telephone or an e-mail has its form: more room alone changes nothing, a structure does
+    const formed = (is ?? was)?.category === 'contact' && coarseType(after) === 'string';
+    if (formed) continue;
+    const a =
+      answers(base.snapshot, id) ??
+      (earlier === undefined ? undefined : answers(base.snapshot, earlier));
+    const b =
+      answers(head.snapshot, id) ??
+      (earlier === undefined ? undefined : answers(head.snapshot, earlier));
     const said = [
       ['cel', a?.purpose],
       ['odpowiada', a?.owner],

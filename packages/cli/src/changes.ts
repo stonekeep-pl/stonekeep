@@ -37,7 +37,6 @@ import {
   decodeSource,
   errorMessage,
   globToRegExp,
-  holdsMore,
   identityKey,
   ignoredPaths,
   isSchemaSource,
@@ -445,14 +444,15 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     ...(checked.incomplete.length === 0 && { identities: checked.identities }),
     accepted,
     proposed,
-    retyped: hasAnswers
-      ? checked.identities.flatMap((f) => {
-          const was = typeBefore(f, head.map.renamed?.[f.id]?.from);
-          return was !== undefined && f.type !== undefined && holdsMore(was, f.type)
-            ? [{ id: f.id, before: was, after: f.type }]
-            : [];
-        })
-      : [],
+    ...(hasAnswers && {
+      types: {
+        before: (id: string, earlier: string | undefined) => {
+          const f = identityOf.get(id);
+          return f && typeBefore(f, head.map.renamed?.[id]?.from ?? earlier);
+        },
+        now: (id: string) => identityOf.get(id)?.type,
+      },
+    }),
     unchecked,
     record: record
       .filter((id) => {
@@ -576,7 +576,10 @@ function schemaOfBase(
         // by identity, and by the plain name for a field that has another one now
         types: new Map(
           schema.fields.flatMap((f) =>
-            [identityKey(f), `${f.entity}.${f.field}`].map((k) => [k, f.nativeType ?? f.rawType]),
+            [identityKey(f), `${f.entity}.${f.field}`].map((k) => [
+              k,
+              f.fullType ?? f.nativeType ?? f.rawType,
+            ]),
           ),
         ),
         whole: unread(schema).every((line) => today.has(line)),

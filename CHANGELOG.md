@@ -134,7 +134,10 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   can meet. `--lang en` and `language` in the configuration keep the English sentence.
 - **An answer goes stale when the column can hold more.** A date that became a text, or a code that became a sentence: `pr` and the
   report of a release say "typ pola zmienił się od odpowiedzi: date → text", show the earlier answer, and a person decides again. A few
-  characters more, `int` to `bigint` or a narrower type ask nobody.
+  characters more, `int` to `bigint` or a narrower type ask nobody, and neither does more room for a telephone or an e-mail, which
+  have their form. JSON, XML or a list where there was a plain value asks, also after `varchar(255)`. Lengths in Prisma
+  (`@db.Char(11)`) and TypeORM (`length: 11`), enums and domains of PostgreSQL are read for this; recognition does not change. A
+  column that gets a new name and a new type in one change is asked about with its earlier answer.
 - **`panel` has the option names of the other commands:** `--type`, `--report`, `--status`, `--person`. The old names work.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.
