@@ -220,10 +220,10 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol .d-cennik :is(h2,.of,.porownaj,.founder){position:relative;z-index:1}
 .dol .d-cennik .kadr>h2{grid-column:1/-1;grid-row:1;padding-top:11vw}
 .dol .d-cennik .of{grid-row:3;margin-top:0;align-self:start}
-.dol .d-cennik .of.l{grid-column:1}.dol .d-cennik .of.p{grid-column:2}
+.dol .d-cennik .of.p a{padding:0 .8em 0 1.15em}.dol .d-cennik .of.l{grid-column:1}.dol .d-cennik .of.p{grid-column:2}
 .dol .d-cennik .of .cena .wers{font-size:min(13.4vw,4.75rem)}
 .dol .d-cennik .of .cena .opis{font-size:var(--drobny);line-height:1.25}
-.dol .d-cennik .of a{display:inline-flex;align-items:center;min-height:48px;margin-top:.2em;font-size:var(--opis)}
+.dol .d-cennik .of a{min-height:52px;margin-top:.5em;padding:0 1.15em 0 .8em;white-space:nowrap;font-size:max(17px,min(var(--opis),4.6vw))}
 .dol .d-cennik .porownaj{grid-column:1/-1;grid-row:4;margin-top:8vw}
 .dol .d-cennik .porownaj .porownanie{font-size:var(--drobny)}
 .dol .d-cennik .porownanie tr{grid-template-columns:1fr 1fr;gap:.2em 4vw;padding:.8em 0}

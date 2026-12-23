@@ -59,4 +59,4 @@ Everywhere else a straight edge or a run of colour:
 ## Colours above
 So that one wall goes on under two sections, these pictures BEGIN in the colour in which the section before ends; the section before must end in it too: `polecenia` #f5f2ea (after szew-skala), `cennik` #c4bdaf, `final` #f5f2ea, `formularz` #e4ded2, `naruszenie` #262626. #cennik ends in #efebe4, #faq is #f5f2ea: let the FAQ ground run from one to the other over 12 svh.
 The floor line of the dusk picture: 41.3 % of the width (wide), 134.5 % (phone), 93.1 % (tablet) below its top.
-- cennik (all three sizes): the fall of light on the pale face and the sheen on the polished one were laid in afterwards in a 2D canvas; the mask comes from the pixels of the picture itself, wall, shadow and outline are untouched.
+- cennik (all three sizes and `cennik-pokoj-wysoki`): the fall of light on the pale face and the sheen on the polished one were laid in afterwards in a 2D canvas; the mask comes from the pixels of the picture itself, wall, shadow and outline are untouched.
