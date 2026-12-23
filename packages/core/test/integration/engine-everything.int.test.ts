@@ -150,13 +150,17 @@ describe('every place of the database is in the list', () => {
       `${K} CREATE TABLE tajna (id int PRIMARY KEY, tresc text); CREATE MATERIALIZED VIEW tajny_raport AS SELECT * FROM tajna;
        CREATE FOREIGN DATA WRAPPER nic; CREATE SERVER daleko FOREIGN DATA WRAPPER nic; CREATE FOREIGN TABLE zdalna (id int, tresc text) SERVER daleko;`,
     );
-    const settled =
-      "unrelatedTables: { zdalna: { reason: 'x', columns: [id, tresc] }, tajny_raport: { reason: 'x', columns: [id, tresc] } }\n";
+    const settledWith = (source: string): string =>
+      `unrelatedTables: { zdalna: { reason: 'x', ${source}columns: [id, tresc] }, tajny_raport: { reason: 'x', columns: [id, tresc] } }\n`;
     const r = await plan();
+    const source = open(r, 'zdalna')[0]?.source ?? '';
+    expect(source).toMatch(/^daleko#[0-9a-f]{16}$/);
     expect(open(r, 'zdalna')).toEqual([
-      { table: 'zdalna', reason: 'not_searched', columns: ['id', 'tresc'], why: 'foreign' },
+      { table: 'zdalna', reason: 'not_searched', columns: ['id', 'tresc'], why: 'foreign', source },
     ]);
-    expect(open(await plan(settled), 'zdalna')).toEqual([]);
+    expect(open(await plan(settledWith(`source: '${source}', `)), 'zdalna')).toEqual([]);
+    // Without the place it leads to, nobody can tell whether it is still the same one.
+    expect(open(await plan(settledWith('')), 'zdalna')).toHaveLength(1);
     await asRole(
       harness,
       url,

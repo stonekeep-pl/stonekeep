@@ -411,7 +411,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
   for (const t of r.statements ?? [])
     io.stdout(
-      `    ${t.table}: ${t.reason} (${t.on ?? 'bez daty'}, ${t.by ?? 'nie zapisano, kto'}). Przestaje obowiązywać, gdy zmienią się kolumny.\n`,
+      `    ${t.table}${t.column !== undefined ? `.${t.column}` : ''}: ${t.reason} (${t.on ?? 'bez daty'}, ${t.by ?? 'nie zapisano, kto'}). Przestaje obowiązywać, gdy zmienią się kolumny.\n`,
     );
   for (const f of r.sideEffects ?? [])
     io.stdout(

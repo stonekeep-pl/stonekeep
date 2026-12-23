@@ -47,6 +47,19 @@ export const looseKeys = (
     return columns.length > 0 ? [{ table, reason: 'looks_linked', columns }] : [];
   });
 
+/**
+ * Without statements about tables on another server that lead somewhere else now. Their columns may be the
+ * same, and the table behind them another one.
+ */
+export function currentStatements(config: ConnectorConfig, around: Surroundings): ConnectorConfig {
+  const still = Object.entries(config.unrelatedTables).filter(
+    ([table, said]) => (around.stored.get(table)?.source ?? undefined) === said.source,
+  );
+  return still.length === Object.keys(config.unrelatedTables).length
+    ? config
+    : { ...config, unrelatedTables: Object.fromEntries(still) };
+}
+
 /** A decision about a table counts as long as the table has the columns it had then. */
 export const settledUnrelated = (
   config: ConnectorConfig,

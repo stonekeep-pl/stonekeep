@@ -123,6 +123,12 @@
   reading alone starts, such as a policy of row level security, is named before the first table is read, and the
   result does not say "nothing was changed" then.
 - **The report names who declared a table unrelated**, with the day. The statement ends when the columns change.
+- **"It stays, because ..." no longer closes a table that the program can never search**: files, an index of words, a
+  table on another server. Say once that nobody is in there (`unrelatedTables` or `notSearched`, with `on` and `by`), or
+  let a person look for the one case. For a table on another server the statement ends when it leads somewhere else.
+- **A confirmation of such a look says how, in a sentence, and belongs to its report.** "x" is refused. The number of a
+  report moved into the report of somebody else closes nothing. A report written by an older version has no seal: run
+  the dry run and the deletion again for such a place.
 - **An approval of a table no longer closes a case in which nobody searched it.** A search without time, a missing right
   and a failure are facts of one run. They have their own next step, and only a person who looked can settle them, for
   one report. The report says then that a person checked and not the program.

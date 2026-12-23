@@ -325,10 +325,35 @@ there until a person accepted it.
 ## What an approval settles
 
 `retentionApprovals` hold for every case, so they settle only what is the same for every person: that a table is kept,
-what a trigger does, that a table outside of the plan holds nothing personal. They never settle a fact of one run: the
+what a trigger does. They never settle a fact of one run: the
 search had no time, no right to read, or failed, or her own value was found in a row. They never settle an unchecked
 part of a table of the plan either, and the people themselves are one. Such a place has its own next step
 (`check_unsearched`).
+
+"It stays, because ..." does not say that nobody is in there. So an approval closes no table that the program can never
+search: files (`bytea`), an index of words, a table on another server. There are two ways. Say it once about the table,
+with the day and the role; the report of every case shows it, and it ends when the columns change, or the place a
+table on another server leads to:
+
+```yaml
+unrelatedTables:
+  partner_prices:
+    {
+      reason: 'prices only',
+      on: '2026-12-20',
+      by: właściciel sklepu,
+      source: 'partner#1f0c5a7be2d94c36',
+      columns: [id, price],
+    }
+tables:
+  products:
+    {
+      notSearched:
+        [{ column: photo, reason: 'pictures of goods', on: '2026-12-20', by: właściciel sklepu }],
+    }
+```
+
+Or a person looks for the one case, as below, and says how in a sentence.
 
 Give the search more time before the deletion. Afterwards her address is gone from the database, and no further run can
 look for it. What is left then is a person who looks, for this one report:

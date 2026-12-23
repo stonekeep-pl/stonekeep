@@ -37,6 +37,7 @@ import {
   looseKeys,
   otherSchemas,
   rowsSharedByValue,
+  currentStatements,
   settledUnrelated,
 } from './unclear-rows.js';
 import { planFacts, retentionFindings, retentionVerdict } from './plan-facts.js';
@@ -94,6 +95,7 @@ import type {
   StepReport,
   UncoveredTable,
   UntriedValue,
+  Statement,
 } from './types.js';
 
 type Types = typeof rawTypes | typeof exportTypes;
@@ -193,6 +195,26 @@ const columnsOf = (around: Surroundings, table: string): string[] =>
       around.stored.get(table)?.fields.map((f) => f.name) ??
       []),
   ].sort();
+
+/** What people said about tables, and about columns nobody can search, in the order of their names. */
+function statementsOf(config: ConnectorConfig): Statement[] {
+  const said = (x: { reason: string; on?: string | undefined; by?: string | undefined }) => ({
+    reason: x.reason,
+    ...(x.on !== undefined ? { on: x.on } : {}),
+    ...(x.by !== undefined ? { by: x.by } : {}),
+  });
+  return [
+    ...Object.entries(config.unrelatedTables).map(([table, x]) => ({ table, ...said(x) })),
+    ...Object.entries(config.tables).flatMap(([table, t]) =>
+      t.notSearched.map((x) => ({ table, column: x.column, ...said(x) })),
+    ),
+  ].sort((a, b) => (a.table < b.table ? -1 : 1));
+}
+/** For a question about a table on another server: where it leads. */
+const withSource = (u: UncoveredTable, around: Surroundings): UncoveredTable => {
+  const source = u.why === 'foreign' ? around.stored.get(u.table)?.source : undefined;
+  return source === undefined ? u : { ...u, source };
+};
 
 /** Why a table of `unrelatedTables` cannot be one: the key that leads to it from the person. */
 function unrelatedButLinked(
@@ -713,9 +735,9 @@ export class PostgresConnector implements Connector {
         const catalog = await this.catalog(client);
         if (!(await onePerson(client, schema, this.config.subject, subject)))
           throw subjectNotFound();
-        const { config } = this;
         const { byTable } = this.piiByTable(catalog);
         const around = await readSurroundings(client, catalog.schema);
+        const config = currentStatements(this.config, around);
         const copy = await planCopy(
           client,
           catalog,
@@ -1141,6 +1163,7 @@ export class PostgresConnector implements Connector {
       this.place ??= server ?? this.address();
       let decisions: Decision[] = [];
       let untried: UntriedValue[] = [];
+      const said = statementsOf(this.config);
       let ran: readonly OwnCode[] = [];
       let elsewhere: string[] = [];
       let more: Pick<
@@ -1201,6 +1224,7 @@ export class PostgresConnector implements Connector {
           }));
 
         const around = await readSurroundings(client, schema);
+        config = currentStatements(config, around);
         const going = new Map([...rows.stay.keys()].map((t) => [t, goingRows(rows, t)]));
         // Her rows that stay, each group with the reason.
         for (const [table, list] of rows.stay) {
@@ -1309,7 +1333,7 @@ export class PostgresConnector implements Connector {
         const hanging = await hangingRows(client, catalog, config, ids, gone, rows.own);
         uncovered.push(...hanging.open);
         const judged = [...places.judged, ...hanging.kept];
-        uncovered.push(...looked.elsewhere);
+        uncovered.push(...looked.elsewhere.map((u) => withSource(u, around)));
         const scope = await analyseScope(
           client,
           {
@@ -1734,18 +1758,9 @@ export class PostgresConnector implements Connector {
         ...(elsewhere.length > 0 ? { elsewhere } : {}),
         ...more,
         ...(Object.keys(this.config.unrelatedTables).length > 0
-          ? {
-              unrelated: Object.keys(this.config.unrelatedTables).sort(),
-              statements: Object.entries(this.config.unrelatedTables)
-                .map(([table, { reason, on, by }]) => ({
-                  table,
-                  reason,
-                  ...(on !== undefined ? { on } : {}),
-                  ...(by !== undefined ? { by } : {}),
-                }))
-                .sort((a, b) => (a.table < b.table ? -1 : 1)),
-            }
+          ? { unrelated: Object.keys(this.config.unrelatedTables).sort() }
           : {}),
+        ...(said.length > 0 ? { statements: said } : {}),
         ...(ran.length > 0 ? { ran: [...ran] } : {}),
         ...(this.started.length > 0 ? { mayRun: [...this.started] } : {}),
         ...(untried.length > 0 ? { untried } : {}),

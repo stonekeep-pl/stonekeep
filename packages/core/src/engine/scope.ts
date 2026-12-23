@@ -240,6 +240,11 @@ interface Stored {
   schema: string;
   name: string;
   kind: 'materialized view' | 'foreign table';
+  /**
+   * Of a foreign table: its server, and a mark of the options that say where it leads. Not the options
+   * themselves: with some wrappers a password is among them, and this goes into the config.
+   */
+  source?: string;
   readable: boolean;
   /** A view made WITH NO DATA holds nothing and cannot be read. */
   populated: boolean;
@@ -389,9 +394,11 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
     r: boolean;
     p: boolean;
     x: boolean;
+    o: string | null;
     c: { name: string; type: string }[] | null;
   }>(
     `SELECT json_build_object('s', n.nspname, 't', c.relname, 'k', c.relkind, 'p', c.relispopulated, 'x', ${OF_EXTENSION},
+              'o', (SELECT v.srvname || '#' || left(encode(sha256(convert_to(json_build_array(v.srvname, (SELECT array_agg(u.x ORDER BY u.x) FROM unnest(v.srvoptions) u(x)), (SELECT array_agg(u.x ORDER BY u.x) FROM unnest(f.ftoptions) u(x)))::text, 'UTF8')), 'hex'), 16) FROM pg_foreign_table f JOIN pg_foreign_server v ON v.oid = f.ftserver WHERE f.ftrelid = c.oid),
               'r', has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT'),
               'c', (SELECT json_agg(json_build_object('name', a.attname, 'type', y.typname) ORDER BY a.attnum)
                       FROM pg_attribute a JOIN pg_type y ON y.oid = a.atttypid
@@ -411,6 +418,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
           populated: m.p,
           extension: m.x,
           fields: m.c ?? [],
+          ...(m.o !== null ? { source: m.o } : {}),
         },
       ]),
     ),

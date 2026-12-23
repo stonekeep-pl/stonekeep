@@ -215,9 +215,14 @@ export function printDecisions(
     io.stdout(
       `  ${unseenPl(u)}\n    ${
         wholeTable(u)
-          ? `unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola', columns: [${columnsOf(u.table).map(quoted).join(', ')}] } }`
-          : `tables: { ${quoted(u.table)}: { notSearched: [${(u.columns ?? []).map((c) => `{ column: ${quoted(c)}, reason: 'dlaczego' }`).join(', ')}] } }`
-      }\n`,
+          ? `unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola', ${u.source !== undefined ? `source: ${quoted(u.source)}, ` : ''}columns: [${columnsOf(u.table).map(quoted).join(', ')}] } }`
+          : `tables: { ${quoted(u.table)}: { notSearched: [${(u.columns ?? []).map((c) => `{ column: ${quoted(c)}, reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola' }`).join(', ')}] } }`
+      }\n` +
+        `    Jeśli dane mogą tu być, sprawdź to w tej sprawie i zapisz po przebiegu (request-status raport.json --decisions plik.yaml): confirmations: [{ report: 'numer raportu', connector: postgres, resource: ${quoted(u.table)}, confirmedBy: 'rola', confirmedOn: 'RRRR-MM-DD', evidence: 'jak sprawdzono, całym zdaniem' }]\n`,
+    );
+  if (closed.length > 0)
+    io.stdout(
+      '  Zatwierdzenie „zostaje, bo …” (retentionApprovals) tu nie wystarcza: nie mówi, czy są tam dane ludzi.\n',
     );
   const naming = onlyNamed(uncovered);
   if (naming.length > 0)
@@ -518,6 +523,7 @@ export async function askDecisions(
           reason: 'Sprawdzone, nie ma tu danych tych osób',
           on: today,
           by: AT_TERMINAL,
+          ...(u.source !== undefined ? { source: u.source } : {}),
           columns: [...columnsOf(u.table)],
         },
       });
@@ -525,7 +531,12 @@ export async function askDecisions(
       for (const column of u.columns ?? [])
         out.config.push({
           table: u.table,
-          notSearched: { column, reason: `Sprawdzone, nie ma tu danych tych osób, ${told}` },
+          notSearched: {
+            column,
+            reason: 'Sprawdzone, nie ma tu danych tych osób',
+            on: today,
+            by: AT_TERMINAL,
+          },
         });
   };
   const settleHanging = (u: UncoveredTable, along: boolean): void => {
@@ -708,7 +719,7 @@ export async function askDecisions(
   if (closed.length > 0) {
     const one = closed.length === 1;
     const answer = await choose(
-      `Tu nie umiem szukać danych tej osoby (pliki, indeksy wyszukiwania, tabele bez prawa odczytu):\n${closed.map((u) => `     ${unseenPl(u)}\n`).join('')}Czy są tam dane osób?`,
+      `Tu nie umiem szukać danych tej osoby (pliki, indeksy wyszukiwania, tabele bez prawa odczytu):\n${closed.map((u) => `     ${unseenPl(u)}\n`).join('')}Zdanie „zostaje, bo …” tu nie wystarcza. Czy są tam dane osób?`,
       [
         `Nie wiem. ${forCopy ? 'Kopia nie będzie pełna.' : 'Sprawa zostanie otwarta.'}`,
         `Sprawdzone: ${one ? 'nie ma tam' : 'nigdzie tam nie ma'} danych tych osób. Zapamiętaj.`,

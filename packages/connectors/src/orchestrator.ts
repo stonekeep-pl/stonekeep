@@ -19,6 +19,7 @@ import {
   type RequestAssessment,
   type ResourceCoverage,
   type RetentionApproval,
+  sealOf,
 } from './coverage.js';
 import { HttpError, type WriteOutcome } from './http.js';
 import type { PostErasureStep } from './ledger-step.js';
@@ -119,6 +120,8 @@ const notStarted = (): ResourceCoverage[] => [
 export interface DeletionReport {
   /** Random id of this run. Manual confirmations refer to it. */
   id: string;
+  /** Ties the id to the plan and so to the person. See `sealOf`. */
+  seal?: string;
   operation: 'delete';
   mode: DeleteMode;
   dryRun: boolean;
@@ -624,6 +627,7 @@ function overallStatus(reports: readonly ConnectorReport[]): DeletionReport['sta
  */
 export async function runDeletion(given: DeletionOptions): Promise<DeletionReport> {
   const report = await runOnce(given);
+  report.seal = sealOf(report);
   const ran = given.database.ownCode?.() ?? [];
   if (report.stopped) report.stopped.messagePl = truly(report.stopped.messagePl, ran);
   return report;
