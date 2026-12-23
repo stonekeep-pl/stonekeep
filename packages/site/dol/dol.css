@@ -235,7 +235,8 @@ html:not([data-wyslano=tak]) .next>li:first-child::after,html[data-wyslano=tak] 
 .foot-links a{min-height:44px;display:inline-flex;align-items:center}
 .foot-co,.foot-note{max-width:34em;opacity:.9}
 @media (min-width:64em){
-.dol,.foot{--os:5.6vw;--wers:min(7.64vw,15.28svh);--haslo:min(4.5vw,9svh);--srodek:min(2.55vw,5.1svh);--opis:max(19px,min(1.4vw,2.8svh));--drobny:clamp(17px,min(1.12vw,2.24svh),44px);--lip:12px}
+/* four axes for every column of text: margin, 39, 53 and 66 vw; only text tied to a place in a picture stands elsewhere */
+.dol,.foot{--os:5.6vw;--a2:39vw;--a3:53vw;--a4:66vw;--haslo-m:min(3.16vw,6.32svh);--wers:min(7.64vw,15.28svh);--haslo:min(4.5vw,9svh);--srodek:min(2.55vw,5.1svh);--opis:max(19px,min(1.4vw,2.8svh));--drobny:clamp(17px,min(1.12vw,2.24svh),44px);--lip:12px}
 .d .kadr{display:block;height:max(100svh,540px);padding:0;isolation:isolate}
 .d .kadr>*{position:absolute}
 .d .kadr>.tlo{position:absolute;inset:0;margin:0;width:auto;z-index:-2}
@@ -261,8 +262,8 @@ html:not([data-wyslano=tak]) .next>li:first-child::after,html[data-wyslano=tak] 
 .matryca td::before{display:none}.matryca thead{position:static;inline-size:auto;block-size:auto;overflow:visible;clip-path:none;display:table-header-group}
 .matryca thead tr{border-top:0;padding-bottom:.6em}.matryca th[scope=col]{text-align:left;font-weight:500;font-size:var(--drobny);opacity:.85}
 .d-bezp{--op:56.5% 48%;--fade:0}
-.d-bezp .kadr>h2{inset:0;font-size:var(--haslo)}.d-bezp h2 span{position:absolute;top:7.4svh;margin:0;padding:0;background:none}
-.d-bezp .lewa{left:var(--os);width:9em}.d-bezp .prawa{left:63.6vw;width:7.4em;color:var(--tusz);background:none;margin:0;padding:0}
+.d-bezp .kadr>h2{inset:0;font-size:min(5.45vw,10.9svh);line-height:1}.d-bezp h2 span{position:absolute;top:7.4svh;margin:0;padding:0;background:none}
+.d-bezp .lewa{left:var(--os);width:9em}.d-bezp .prawa{left:var(--a4);width:7.4em;color:var(--tusz);background:none;margin:0;padding:0}
 .oper{left:var(--os);top:37svh;margin:0;gap:0;line-height:1.62}
 .zost{left:var(--os);top:82svh;max-width:24em;margin:0}.zost .et{margin-bottom:.35em}
 .wych{left:63.6vw;width:17em;top:48.6svh;font-size:min(1.95vw,3.9svh);line-height:1.16;margin:0;padding:0;background:none}
@@ -687,7 +688,7 @@ html[data-dol=gotowe] .d-bezp .jeszcze[open]>:not(summary){color:var(--jasny)}
 .d-cennik>.cisza{position:relative;z-index:1;background:none;padding:0 var(--os) 4svh}
 .d-cennik .founder{margin:0}
 .d-faq>.cisza{padding:6svh var(--os) 3svh}
-.d-faq .rozdzial-g{margin:0 0 4.5svh}
+.d-faq .rozdzial-g{margin:0 0 4.5svh}.d-faq h2.haslo{font-size:var(--haslo-m)}
 .d-faq .faq-item>summary{font-size:min(1.9vw,3.8svh);line-height:1.14;padding:.22em 0;min-height:48px;align-items:center}
 .d-start>.cisza{padding:1svh var(--os) 3svh}.d-start .regula.gha>summary{min-height:56px}.d-start .cisza>.links-row{margin-top:2.2em}
 .d-naruszenie .kadr>.tlo::before{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(transparent 56%,rgba(40,37,32,.55) 66%,rgba(40,37,32,.55))}
