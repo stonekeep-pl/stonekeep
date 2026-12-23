@@ -871,3 +871,6 @@ html[data-dol=gotowe] .d-zakres>.cisza{top:var(--cz)}
 .dol .przycisk:active{background:#000}.dol :is(summary,.copy):active{opacity:.68}.dol :is(.seg,.chips) label:active span{filter:brightness(.88)}
 .dol a:not(.przycisk):active,.dol .copy.copy:active{text-decoration-thickness:3px}
 @media (prefers-reduced-motion:no-preference){.dol :is(.przycisk,.copy,summary):active,.dol :is(.seg,.chips) label:active span{translate:0 2px}}
+/* the way that writes nothing, before the first command */
+.d.d-start .proba{margin-top:.45em}.d-start .proba a{font-weight:500}
+@media (min-width:64em){.d.d-start .proba{max-width:none}.d-start .kroki{padding-top:calc(var(--drobny)*1.8)}}
