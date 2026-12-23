@@ -191,7 +191,7 @@ export interface UncoveredTable {
    * `no_rights`, a `foreign` table on another server, `too_many` values in her rows, `more` of which were
    * not looked for, or `unknown`: no rule of this program says anything about the column.
    */
-  why?: 'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'unknown';
+  why?: 'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'objects' | 'unknown';
   /** For `foreign`: where the table leads, for a statement about it. */
   source?: string;
   more?: number;

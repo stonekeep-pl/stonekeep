@@ -4,13 +4,13 @@
  * hers name, and no row that stays. Whoever is accepted to do it does not change that.
  */
 import type pg from 'pg';
+import { objectColumns } from './object-places.js';
 import type { RowId, RowIds } from './row-plan.js';
 import type { Surroundings } from './scope.js';
 import { q, qt } from './sql.js';
 import type { ScopeFinding } from './types.js';
 import type { LargeChanges } from './unseen.js';
 
-const NAMES_ONE = /^(?:oid|lo)$/;
 /** How a column of objects appears in a plan. */
 export interface LargeObjects {
   /** Objects that rows of hers name and rows that stay do not, with the number of pages, if readable. */
@@ -28,13 +28,11 @@ export async function largeObjectsOf(
   ids: RowIds,
   going: ReadonlyMap<string, readonly RowId[]>,
 ): Promise<LargeObjects> {
-  const places = [...around.relations].flatMap(([table, rel]) =>
-    rel.partition
-      ? []
-      : rel.fields
-          .filter((f) => NAMES_ONE.test(f.type))
-          .map((f) => ({ table, rel, column: f.name })),
-  );
+  // An array is left out: nothing here tells which of its objects belongs to whom.
+  const places = (await objectColumns(client, around)).flatMap(({ table, column, as }) => {
+    const rel = around.relations.get(table);
+    return rel === undefined || as === 'any' ? [] : [{ table, rel, column }];
+  });
   const own = new Map<string, { table: string; column: string }>();
   for (const { table, column } of places) {
     const rows = going.get(table) ?? [];

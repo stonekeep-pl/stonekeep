@@ -337,7 +337,7 @@ something about, like any table on another server. A table with a foreign heir i
 it is named as such a place, and where a key of it with `ON DELETE CASCADE` leads to the person, the deletion is refused.
 
 "It stays, because ..." does not say that nobody is in there. So an approval closes no table that the program can never
-search: files (`bytea`), an index of words, a table on another server. There are two ways. Say it once about the table,
+search: files (`bytea`, large objects), an index of words, a table on another server. There are two ways. Say it once about the table,
 with the day and the role; the report of every case shows it, and it ends when the columns change, or the place a
 table on another server leads to:
 

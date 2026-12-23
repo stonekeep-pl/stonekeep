@@ -101,9 +101,10 @@ const unseen = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
       u.why !== 'unknown',
   );
 /** Tables the config does not know column by column are settled as a whole. */
-const wholeTable = (u: UncoveredTable): boolean => u.why === 'no_rights' || u.why === 'foreign';
+const wholeTable = (u: UncoveredTable): boolean =>
+  u.why === 'no_rights' || u.why === 'foreign' || u.why === 'objects';
 const unseenPl = (u: UncoveredTable): string =>
-  `${u.table} (${list(u.columns ?? [])})${u.why === 'no_rights' ? ': ta rola nie może tu czytać' : u.why === 'foreign' ? ': tabela na innym serwerze' : ''}`;
+  `${u.table} (${list(u.columns ?? [])})${u.why === 'no_rights' ? ': ta rola nie może tu czytać' : u.why === 'foreign' ? ': tabela na innym serwerze' : u.why === 'objects' ? ': duże obiekty, czyli pliki w bazie, których nie wskazuje żadna kolumna typu oid' : ''}`;
 
 const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter(

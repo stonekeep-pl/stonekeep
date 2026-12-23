@@ -4,6 +4,7 @@
  * everything here is read from `pg_catalog`, which shows every object to everybody.
  */
 import type pg from 'pg';
+import { LOOSE, LOOSE_FIELDS } from './object-places.js';
 import { isDivided, isPart, readThrough } from './parts.js';
 import { StonekeepError } from '../errors.js';
 import { WHOLE, type Catalog } from './catalog.js';
@@ -241,7 +242,8 @@ interface Stored {
   schema: string;
   name: string;
   /** `parts`: a partitioned table with a part on another server. It holds no row itself. */
-  kind: 'materialized view' | 'foreign table' | 'parts';
+  /** `objects`: large objects, for a statement about those that no column names. */
+  kind: 'materialized view' | 'foreign table' | 'parts' | 'objects';
   /**
    * Of a foreign table: its server, and a mark of the options that say where it leads. Not the options
    * themselves: with some wrappers a password is among them, and this goes into the config.
@@ -408,8 +410,20 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
       WHERE (c.relkind IN ('m', 'f') OR (c.relkind IN ('r', 'p') AND ${isDivided('c.oid')})) AND ${USER_SCHEMA('n')}`,
   );
   return {
-    stored: new Map(
-      stored.map((m): [Key, Stored] => [
+    stored: new Map([
+      [
+        LOOSE,
+        {
+          schema: 'pg_catalog',
+          name: 'pg_largeobject',
+          kind: 'objects',
+          readable: false,
+          populated: true,
+          extension: false,
+          fields: LOOSE_FIELDS,
+        },
+      ],
+      ...stored.map((m): [Key, Stored] => [
         key(m.s, m.t),
         {
           schema: m.s,
@@ -423,7 +437,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
           ...(m.o !== null ? { source: m.o } : {}),
         },
       ]),
-    ),
+    ]),
     relations: new Map(
       relations.map((r) => [
         key(r.s, r.t),

@@ -128,6 +128,10 @@
   answer about the table a deletion removed rows there, reported like rows of your own. Now the local parts are read one
   by one, the foreign part is named as a place the program cannot search, and no answer about the whole table is taken.
   A server that knows how (PostgreSQL 13 and newer with the updates of August 2024) refuses such tables to us as well.
+- **Large objects are named.** A column of type `oid` (or `lo`, a domain over them, an array) holds only the number of a
+  file inside the database, so the search passed it without a word and the request could be closed. Such a column is a
+  place the program cannot search now, as a `bytea` is, where its numbers lead to objects. Objects that no such column
+  names are one place of their own, `pg_catalog.pg_largeobject`. A number that leads to nothing asks nothing.
 - **"It stays, because ..." no longer closes a table that the program can never search**: files, an index of words, a
   table on another server. Say once that nobody is in there (`unrelatedTables` or `notSearched`, with `on` and `by`), or
   let a person look for the one case. For a table on another server the statement ends when it leads somewhere else.

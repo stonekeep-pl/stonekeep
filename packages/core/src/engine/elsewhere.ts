@@ -50,8 +50,8 @@ export async function searchElsewhere(
     })),
   ].sort((a, b) => (a.table < b.table ? -1 : 1));
   for (const { table, rel, kind, readable } of places) {
-    // Its parts are in this list themselves.
-    if (kind === 'parts') continue;
+    // Its parts are in this list themselves, and large objects are looked at in `object-places.ts`.
+    if (kind === 'parts' || kind === 'objects') continue;
     if (settledUnrelated(config, table, rel.fields)) continue;
     // A key to a row of the plan is looked after where links are counted, and the database keeps it right.
     const columns = rel.fields

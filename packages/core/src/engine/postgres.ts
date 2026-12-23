@@ -25,6 +25,7 @@ import { goingRows, planRows, type RowId, type RowPlan, type StayReason } from '
 import { buildStatements, type PlannedStep, type Statements } from './statements.js';
 import { isMissing, schemaChanged, schemaMark, schemaText } from './schema-mark.js';
 import { largeObjectsOf, onlyHersGone } from './large-objects.js';
+import { objectColumns } from './object-places.js';
 import { Rehearsed, lookEverywhere, takeOver, type Looked, type ToLook } from './looking.js';
 import { shortly } from './short-reads.js';
 import { publications, replicationSlots } from './replication.js';
@@ -1448,9 +1449,15 @@ export class PostgresConnector implements Connector {
           );
           if (n > 0) sideEffects.push({ table: fk.table, cause: 'link_cleared', rows: n });
         }
+        const naming = await objectColumns(client, around);
         for (const [name, list] of going) {
           const objects = (catalog.tables.get(name)?.columns ?? [])
-            .filter((c) => c.udtName === 'oid' || c.udtName === 'lo')
+            .filter(
+              (c) =>
+                c.udtName === 'oid' ||
+                c.udtName === 'lo' ||
+                naming.some((x) => x.table === name && x.column === c.name),
+            )
             .map((c) => c.name);
           const params: unknown[] = [];
           const among = ids.among(name, list, params);

@@ -15,11 +15,13 @@ import { accountFor, type LookedAt } from './account.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { searchElsewhere } from './elsewhere.js';
+import { objectPlaces } from './object-places.js';
 import type { PiiColumn } from './pii.js';
 import { lookInPlaces, type Places } from './places.js';
 import type { RowId, RowIds } from './row-plan.js';
 import type { Surroundings } from './scope.js';
 import type { DeleteOptions, UncoveredTable } from './types.js';
+import { settledUnrelated } from './unclear-rows.js';
 import { guessedColumns, type Guesses } from './unnamed.js';
 
 type Rows = ReadonlyMap<string, ReadonlySet<RowId>>;
@@ -116,9 +118,23 @@ export async function lookEverywhere(client: pg.Client, given: ToLook): Promise<
   places.open = places.open.filter(
     (u) => !late.has(u.table) || u.reason === 'not_searched' || u.rows !== undefined,
   );
+  const objects = await objectPlaces(client, w.around, w.config, w.known);
+  // A statement about the whole place, as for a table on another server.
+  const unsaid = objects.filter(
+    (u) =>
+      !settledUnrelated(
+        w.config,
+        u.table,
+        w.around.stored.get(u.table)?.fields ?? w.around.relations.get(u.table)?.fields ?? [],
+      ),
+  );
   const searched = new Map<string, ReadonlySet<string>>([...guesses.searched, ...far.searched]);
-  const { looked, left } = await accountFor(client, w, searched, [...places.open, ...far.open]);
-  return { guesses, places, elsewhere: [...far.open, ...left], looked };
+  const { looked, left } = await accountFor(client, w, searched, [
+    ...places.open,
+    ...far.open,
+    ...unsaid,
+  ]);
+  return { guesses, places, elsewhere: [...far.open, ...unsaid, ...left], looked };
 }
 
 const rowsOf = (rows: Rows): unknown[] =>
