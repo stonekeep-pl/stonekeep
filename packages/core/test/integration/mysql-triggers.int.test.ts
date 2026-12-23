@@ -32,8 +32,8 @@ const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, email varchar(190), zmie
   INSERT INTO klienci (id, email) VALUES (1, 'anna@example.test'), (2, 'b@example.test');
   INSERT INTO zamowienia VALUES (10, 1), (11, 1), (20, 2);`;
 /** A function that leaves her e-mail in a table without transactions. */
-const WRITER = (name: string): string =>
-  `CREATE FUNCTION \`${name}\` (x varchar(190)) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO slad VALUES (x); RETURN 1; END`;
+const WRITER = (name: string, into = 'slad'): string =>
+  `CREATE FUNCTION \`${name}\` (x varchar(190)) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO ${into} VALUES (x); RETURN 1; END`;
 const ON_HER = (body: string, when = 'AFTER DELETE'): string =>
   `CREATE TRIGGER t ${when} ON klienci FOR EACH ROW ${body}`;
 const approve = (resource: string): string =>
@@ -62,8 +62,14 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   const left = async (p: Place, table: string): Promise<unknown> =>
     (await run<{ n: number }>(p.admin, `SELECT count(*) AS n FROM ${table}`))[0]?.n;
   /** Refused by the dry run and by the run, by this name, and nothing happened. */
-  const refused = async (p: Place, name: string): Promise<void> => {
-    const finding = { table: 'klienci', cause: 'unseen_function', function: name, rows: null };
+  const refused = async (p: Place, name: string, why?: 'beyond'): Promise<void> => {
+    const finding = {
+      table: 'klienci',
+      cause: why === undefined ? 'unseen_function' : 'not_supported',
+      function: name,
+      rows: null,
+      ...(why === undefined ? {} : { why }),
+    };
     expect((await engine(p).delete('1', 'delete')).refusals).toContainEqual(
       expect.objectContaining(finding),
     );
@@ -127,11 +133,15 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         'CREATE TRIGGER dalej AFTER INSERT ON audyt FOR EACH ROW INSERT INTO slad VALUES (NEW.kto)',
         ON_HER('INSERT INTO audyt (kto) VALUES (OLD.id)'),
       );
-      await refused(p, 'dalej');
+      await refused(p, 'slad', 'beyond');
     });
 
     it('a person can accept exactly this function, and no other', async () => {
-      const p = await shop(WRITER('zapisz'), ON_HER('SET @x = zapisz(OLD.email)'));
+      // Its text is hidden, so it may not write anything here: what it writes would stop the run.
+      const p = await shop(
+        'CREATE FUNCTION zapisz (x varchar(190)) RETURNS int DETERMINISTIC RETURN length(x)',
+        ON_HER('SET @x = zapisz(OLD.email)'),
+      );
       // Not while this login does not even see it: nobody would notice that it was changed.
       expect(await lines(p)).toEqual(['']);
       await expect(go(p, approve('trigger-function:zapisz'))).rejects.toMatchObject({
@@ -147,13 +157,12 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(here).toEqual([expect.stringMatching(/^zapisz#[0-9a-f]{16}$/)]);
       const r = await go(p, pasted(here));
       expect(r.steps.at(-1)).toMatchObject({ table: 'klienci', rows: 1 });
-      expect(await left(p, 'slad')).toBe(1);
     });
   });
 
   describe('what was accepted is the text, and not the name', () => {
     const CALLS = (body: string): string =>
-      `CREATE FUNCTION zapisz (x varchar(190)) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO slad VALUES (x); RETURN ${body}; END`;
+      `CREATE FUNCTION zapisz (x varchar(190)) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN SET SESSION sql_safe_updates = 0; RETURN ${body}; END`;
     const BEHIND = (n: number): string =>
       `CREATE FUNCTION dalej (x int) RETURNS int DETERMINISTIC RETURN x + ${n}`;
     const place = async (): Promise<Place> => {
@@ -174,7 +183,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       await run(p.admin, `DROP FUNCTION zapisz; ${CALLS('dalej(2)')}`);
       expect(await state(p, was)).toEqual([['zapisz', 'changed']]);
       await expect(go(p, was)).rejects.toMatchObject({ reason: 'scope_refused' });
-      expect([await left(p, 'klienci'), await left(p, 'slad')]).toEqual([2, 0]);
+      expect(await left(p, 'klienci')).toBe(2);
       await run(p.admin, `DROP FUNCTION zapisz; ${CALLS('dalej(1)')}`);
       // Readable, so no second has to pass: the text says it all.
       expect(await state(p, was)).toEqual([]);
@@ -228,6 +237,85 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       const first = await here();
       expect(first).toEqual([expect.stringMatching(/^zapisz#[0-9a-f]{16}$/)]);
       expect(await here()).toEqual(first);
+    });
+  });
+
+  describe('a write nobody can see to the end is never settled by accepting the trigger', () => {
+    const BARTEK = "INSERT INTO slad VALUES ('Bartek')";
+    /** Everything the refusals offer to accept, pasted in, as often as new lines come. */
+    const acceptAll = async (p: Place): Promise<string> => {
+      const taken = new Set<string>();
+      for (let round = 0; round < 3; round += 1) {
+        const fresh = (await lines(p, pasted([...taken]))).filter((l) => l !== '' && !taken.has(l));
+        if (fresh.length === 0) break;
+        fresh.forEach((l) => taken.add(l));
+      }
+      return pasted([...taken]);
+    };
+    const stays = async (p: Place, target: string): Promise<void> => {
+      const yaml = await acceptAll(p);
+      expect((await engine(p, yaml).delete('1', 'delete')).refusals).toContainEqual(
+        expect.objectContaining({ cause: 'not_supported', why: 'beyond', function: target }),
+      );
+      await expect(go(p, yaml)).rejects.toMatchObject({ reason: 'scope_refused' });
+      expect(await run(p.admin, 'SELECT kto FROM slad')).toEqual([{ kto: 'Bartek' }]);
+      expect(await left(p, 'klienci')).toBe(2);
+    };
+
+    it('a view of another database that this login may only write into (H1)', async () => {
+      const p = await shop(BARTEK);
+      const other = await harness.place();
+      await run(
+        other.admin,
+        `CREATE TABLE w (x int) ENGINE=InnoDB;
+         CREATE TRIGGER czysci AFTER INSERT ON w FOR EACH ROW DELETE FROM "${p.name}".slad WHERE kto = 'Bartek';
+         CREATE VIEW v AS SELECT x FROM w`,
+      );
+      await run(server.admin, `GRANT SELECT, INSERT ON "${other.name}".v TO ${p.login}`);
+      await run(p.admin, ON_HER(`INSERT INTO "${other.name}".v VALUES (OLD.id)`));
+      await mayRead(p);
+      await stays(p, `${other.name}.v`);
+    });
+
+    it('a view of its own database, also where its text and its table can be read', async () => {
+      const p = await shop(
+        BARTEK,
+        'CREATE TABLE w (x int) ENGINE=InnoDB',
+        "CREATE TRIGGER czysci AFTER INSERT ON w FOR EACH ROW DELETE FROM slad WHERE kto = 'Bartek'",
+        'CREATE VIEW v AS SELECT x FROM w',
+        ON_HER('INSERT INTO v VALUES (OLD.id)'),
+      );
+      await mayRead(p);
+      await stays(p, 'v');
+    });
+
+    it('straight into a table without transactions', async () => {
+      const p = await shop(BARTEK, ON_HER("DELETE FROM slad WHERE kto = 'Bartek'"));
+      await stays(p, 'slad');
+    });
+
+    it('through an accepted function whose text this login may read', async () => {
+      const p = await shop(
+        BARTEK,
+        "CREATE FUNCTION czysc (x int) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN DELETE FROM slad WHERE kto = 'Bartek'; RETURN x; END",
+        ON_HER('SET @x = czysc(OLD.id)'),
+      );
+      await mayRead(p);
+      await stays(p, 'slad');
+    });
+
+    it('a stopped run does not say that everything was taken back where a hidden function ran', async () => {
+      const p = await shop(
+        'CREATE TABLE wpisy (x varchar(190)) ENGINE=InnoDB',
+        WRITER('zapisz', 'wpisy'),
+        ON_HER('SET @x = zapisz(OLD.email)'),
+      );
+      await mayCall(p);
+      await new Promise((ok) => setTimeout(ok, 3100));
+      // Accepted with a text nobody here reads; the row in `wpisy` is not accepted, so the run stops.
+      const stop = await go(p, pasted(await lines(p))).catch((e: unknown) => e);
+      expect(stop).toMatchObject({ reason: 'unplanned_change', partly: ['zapisz'] });
+      expect([await left(p, 'klienci'), await left(p, 'wpisy')]).toEqual([2, 0]);
     });
   });
 

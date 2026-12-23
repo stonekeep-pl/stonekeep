@@ -376,7 +376,12 @@ export type UnsupportedReason =
   /** The database of WordPress or PrestaShop, which keep data outside of it too. */
   | 'platform'
   /** MariaDB: the table keeps its deleted rows (`WITH SYSTEM VERSIONING`). */
-  | 'versioned';
+  | 'versioned'
+  /**
+   * MySQL and MariaDB: a trigger writes into a view, a table without transactions or something this login does
+   * not see. Nobody can tell what happens there, and accepting the trigger does not change that.
+   */
+  | 'beyond';
 export type ScopeCause =
   /** ON DELETE CASCADE into a table the plan does not name. Refused. */
   | 'cascade_outside_plan'

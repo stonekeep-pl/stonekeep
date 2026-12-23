@@ -132,7 +132,7 @@ describe('understood, and nothing leaves the transaction', () => {
     'SET @x = (SELECT 1 FROM DUAL)',
     'SET @x = lower (OLD.email)',
   ])('%s', (body) => {
-    expect(of(body)).toEqual({ ways: [], writes: [], sequences: [] });
+    expect(of(body)).toEqual({ ways: [], writes: [], beyond: [], sequences: [] });
   });
 
   it('a space before the bracket is nothing where the trigger was made with IGNORE_SPACE', () => {
@@ -155,9 +155,15 @@ describe('writes that the server counts are named by their table', () => {
     ['DELETE FROM zamowienia WHERE klient_id = OLD.id', ['sklep.zamowienia']],
     ['SET @x = dodaj(OLD.email)', ['sklep.audyt']],
   ])('%s', (body, writes) => {
-    expect(of(body)).toEqual({ ways: [], writes, sequences: [] });
+    expect(of(body)).toEqual({ ways: [], writes, beyond: [], sequences: [] });
   });
 });
+
+/** What a person could accept, and after it, in brackets, what nobody can: a write that is not seen to the end. */
+const named = (body: string, more: Partial<Code> = {}): string[] => {
+  const { ways, beyond } = of(body, more);
+  return [...ways, ...beyond.map((b) => `[${b}]`)];
+};
 
 describe('a way out, or not understood: named', () => {
   it.each([
@@ -165,9 +171,9 @@ describe('a way out, or not understood: named', () => {
     [
       'a view that calls a writing function',
       'SET @x = (SELECT v FROM podstep LIMIT 1)',
-      ['zapisz'],
+      ['[slad]'],
     ],
-    ['a stored function called like a built-in one', 'SET @x = now (OLD.email)', ['now']],
+    ['a stored function called like a built-in one', 'SET @x = now (OLD.email)', ['[slad]']],
     [
       'a built-in name with a space, when nobody sees a stored one',
       'SET @x = curdate ()',
@@ -175,15 +181,15 @@ describe('a way out, or not understood: named', () => {
     ],
     ['a file', "SELECT OLD.email INTO OUTFILE '/tmp/x'", ['t']],
     ['a file, written otherwise', "SELECT OLD.email INTO DUMPFILE '/tmp/x'", ['t']],
-    ['a name without a space, because such a function is there', 'SET @x = NOW()', ['now']],
+    ['a name without a space, because such a function is there', 'SET @x = NOW()', ['[slad]']],
     // tables
-    ['a table without transactions', 'INSERT INTO slad VALUES (OLD.email)', ['t']],
+    ['a table without transactions', 'INSERT INTO slad VALUES (OLD.email)', ['[slad]']],
     [
       'several tables, one of them without transactions',
       'UPDATE audyt, slad SET audyt.x = 1',
-      ['t'],
+      ['[slad]'],
     ],
-    ['a table nobody sees', 'INSERT INTO cudza.tabela VALUES (1)', ['t']],
+    ['a table nobody sees', 'INSERT INTO cudza.tabela VALUES (1)', ['[cudza.tabela]']],
     ['a table that is read and that nobody sees', 'SET @x = (SELECT 1 FROM cudza.tabela)', ['t']],
     ['a table on another server', 'SET @x = (SELECT 1 FROM audyt, daleko)', ['t']],
     ['the same behind a view with brackets', 'SET @x = (SELECT 1 FROM zlaczony)', ['zlaczony']],
@@ -192,11 +198,11 @@ describe('a way out, or not understood: named', () => {
       'SET @x = (SELECT 1 FROM niewidoczny)',
       ['niewidoczny'],
     ],
-    ['a trigger behind the table it writes into', 'INSERT INTO lancuch VALUES (1)', ['dalej']],
+    ['a trigger behind the table it writes into', 'INSERT INTO lancuch VALUES (1)', ['[slad]']],
     // calls
     ['an unknown function', 'SET NEW.x = obca(OLD.id)', ['obca']],
     ['a function of another database', 'SET NEW.x = inna.obca(OLD.id)', ['inna.obca']],
-    ['a database called like the new row', 'SET @x = new.zapisz(1)', ['zapisz']],
+    ['a database called like the new row', 'SET @x = new.zapisz(1)', ['[slad]']],
     ['a quoted name', 'SET NEW.x = `concat`(OLD.id)', ['concat']],
     ['a word that is not reserved', 'SET NEW.x = offset (OLD.id)', ['offset']],
     ['a function whose text this login may not read', 'SET NEW.x = ukryta(1)', ['ukryta']],
@@ -219,18 +225,18 @@ describe('a way out, or not understood: named', () => {
     ['the same of MariaDB', 'SET @x = 1 /*M!100100 + zapisz(1) */', ['t']],
     ['a text that does not end', "SET @x = 'abc", ['t']],
   ])('%s', (_, body, ways) => {
-    expect(of(body).ways).toEqual(ways);
+    expect(named(body)).toEqual(ways);
   });
 
   it('quotes are read as the trigger was made', () => {
     // With ANSI_QUOTES "zapisz" is a name; without it, a text.
-    expect(of('SET @x = "zapisz"(1)', { mode: 'ANSI_QUOTES' }).ways).toEqual(['zapisz']);
-    expect(of(String.raw`BEGIN SET @a = '\\'; DELETE FROM slad; SET @b = ''; END`).ways).toEqual([
-      't',
+    expect(named('SET @x = "zapisz"(1)', { mode: 'ANSI_QUOTES' })).toEqual(['[slad]']);
+    expect(named(String.raw`BEGIN SET @a = '\\'; DELETE FROM slad; SET @b = ''; END`)).toEqual([
+      '[slad]',
     ]);
     const hidden = String.raw`BEGIN SET @a = '\'; DELETE FROM slad; SET @b = '; END`;
-    expect(of(hidden).ways).toEqual([]);
-    expect(of(hidden, { mode: 'NO_BACKSLASH_ESCAPES' }).ways).toEqual(['t']);
+    expect(named(hidden)).toEqual([]);
+    expect(named(hidden, { mode: 'NO_BACKSLASH_ESCAPES' })).toEqual(['t']);
   });
 
   it('a function that calls itself ends', () => {
@@ -242,6 +248,7 @@ describe('a way out, or not understood: named', () => {
     expect(of('SET @x = NEXTVAL(licznik)')).toEqual({
       ways: [],
       writes: [],
+      beyond: [],
       sequences: ['licznik'],
     });
   });

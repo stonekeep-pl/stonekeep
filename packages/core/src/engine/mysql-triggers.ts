@@ -42,6 +42,11 @@ export interface Effects {
   ways: string[];
   /** InnoDB tables that get rows or lose them, as `schema.name`. */
   writes: string[];
+  /**
+   * Written into, and nobody can see what happens there to the end: a view, a table without transactions, or
+   * something this login does not see. Accepting a trigger or a function never covers these.
+   */
+  beyond: string[];
   sequences: string[];
 }
 
@@ -164,6 +169,7 @@ const MODIFIERS = words('delayed high_priority ignore into low_priority quick');
 export function effectsOf(trigger: Code, world: World): Effects {
   const ways = new Set<string>();
   const writes = new Set<string>();
+  const beyond = new Set<string>();
   const sequences = new Set<string>();
   const seen = new Set<string>();
 
@@ -230,7 +236,9 @@ export function effectsOf(trigger: Code, world: World): Effects {
     const writesTo = (parts: readonly string[]): void => {
       const key = keyFor(parts);
       if (world.engines.get(key)?.toLowerCase() !== 'innodb') {
-        out();
+        // Not the name of the trigger: accepting that would also accept what happens behind this name.
+        const name = parts.length > 1 ? parts.join('.') : `${code.schema}.${parts[0] ?? ''}`;
+        beyond.add(name.startsWith(home) ? name.slice(home.length) : name);
         return;
       }
       writes.add(key);
@@ -382,6 +390,7 @@ export function effectsOf(trigger: Code, world: World): Effects {
   return {
     ways: [...ways].sort(),
     writes: [...writes].sort(),
+    beyond: [...beyond].sort(),
     sequences: [...sequences].sort(),
   };
 }

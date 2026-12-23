@@ -66,7 +66,8 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
 | wersja spoza listy, klaster Galera                             | nikt tego nie sprawdził                                                 |
 | brak PROCESS albo TRIGGER, klucz obcy z bazy, której nie widać | nie da się udowodnić, co zmieniono                                      |
 | tabela MyISAM, Aria, MEMORY itp. w planie                      | nie ma transakcji, więc po błędzie nie da się niczego cofnąć            |
-| wyzwalacz, którego program nie rozumie do końca                | plik, tabela bez transakcji, nieznana funkcja: można zatwierdzić nazwę  |
+| wyzwalacz, którego program nie rozumie do końca                | plik albo nieznana funkcja: można zatwierdzić nazwę                     |
+| wyzwalacz, który zapisuje do widoku, MyISAM albo niewidocznego | nie wiadomo, co dzieje się dalej: zatwierdzić się nie da                |
 | tabela bez klucza głównego i bez unikalnego indeksu            | nie da się wskazać dokładnie tych wierszy                               |
 | tabela `WITH SYSTEM VERSIONING` (MariaDB)                      | po usunięciu dane zostają w historii tabeli                             |
 | dwa wiersze, które wskazują się nawzajem i nie mogą przestać   | serwer sprawdza klucze po każdym wierszu, a nie na końcu jak PostgreSQL |
@@ -101,7 +102,9 @@ Podgląd mówi o tym od razu, `--apply` kończy się kodem 5 i niczego nie zmien
 - **Dzienniki serwera.** Gdy włączony jest `general_log` albo `slow_query_log`, serwer zapisuje zapytania razem z
   szukanymi wartościami, np. z e-mailem tej osoby. Plan o tym uprzedza. Wyłącz dziennik na czas pracy albo go potem usuń.
 - **Wyzwalacze.** Program czyta ich treść do końca: tabele, widoki i funkcje, do których sięgają. Jeśli czegoś nie
-  rozumie albo nie da się tego cofnąć (plik, tabela MyISAM, nieznana funkcja), odmawia i podaje nazwę. Osoba odpowiedzialna
+  rozumie albo nie da się tego cofnąć (plik, nieznana funkcja), odmawia i podaje nazwę. Zapisu do widoku, do tabeli bez
+  transakcji (np. MyISAM) albo do miejsca, którego konto nie widzi, nie można zatwierdzić: program nie sprawdzi, co dzieje się
+  dalej, a wycofanie tego nie cofnie. Zmień wtedy wyzwalacz. W pozostałych przypadkach osoba odpowiedzialna
   może ją zatwierdzić: wkleja do `retentionApprovals` wiersz z odmowy, `trigger-function:<nazwa>#<16 znaków>`.
   Znaki po `#` to skrót treści tej funkcji i wszystkiego, co ona wywołuje po nazwie. Po każdej zmianie program pyta
   znowu. Taka sama baza odtworzona pod inną nazwą ma te same znaki. Funkcję musi przy tym widzieć konto programu (prawo EXECUTE, albo

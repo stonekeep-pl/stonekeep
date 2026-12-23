@@ -119,7 +119,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
 
   it('an accepted function: the printed line is the whole answer, until the function is another one', async () => {
     const WRITER = (n: number): string =>
-      `CREATE FUNCTION wyslij (x int) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO slad VALUES (x); RETURN ${n}; END`;
+      `CREATE FUNCTION wyslij (x int) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN SET SESSION sql_safe_updates = 0; RETURN x + ${n}; END`;
     await sql(
       p.admin,
       `CREATE TABLE slad (kto int) ENGINE=MyISAM; ${WRITER(1)}; CREATE TRIGGER t AFTER DELETE ON klienci FOR EACH ROW SET @x = wyslij(OLD.id)`,

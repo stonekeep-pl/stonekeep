@@ -281,8 +281,8 @@ export const MUTATIONS = [
   ],
   [
     'mysql.ts',
-    '(plain ? name === database : ',
-    '(false ? name === database : ',
+    'const fits = plain ? name === database',
+    'const fits = false ? name === database',
     'a name in a grant is the name itself',
     'mysql',
   ],
@@ -299,5 +299,38 @@ export const MUTATIONS = [
     'const empty = await withinTime(client, sql, end,',
     'const empty = await withinTime(client, end,',
     'is empty is no question',
+  ],
+  // H1 and H3 of the cloud, 20.12.2026.
+  [
+    'mysql-triggers.ts',
+    'beyond.add(name.startsWith(home) ? name.slice(home.length) : name);',
+    'out();',
+    'never settled by accepting the trigger',
+  ],
+  [
+    'mysql.ts',
+    'for (const name of beyond)',
+    'for (const name of [] as string[])',
+    'never settled by accepting the trigger',
+  ],
+  [
+    'mysql.ts',
+    'if (error instanceof EngineStop && this.unsure.size > 0)',
+    'if (false)',
+    'where a hidden function ran',
+  ],
+  [
+    'mysql.ts',
+    "if (server === 'mysql') return most(own);",
+    "if (server === 'mysql') return own.some((r) => r.has);",
+    'count as this server counts them',
+    'mysql',
+  ],
+  [
+    'mysql.ts',
+    'return own.length > 0 && own.every((r) => r.has);',
+    'return own.some((r) => r.has);',
+    'count as this server counts them',
+    'mariadb',
   ],
 ];

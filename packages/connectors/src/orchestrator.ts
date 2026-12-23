@@ -322,6 +322,8 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
     'to baza WordPressa lub PrestaShop. Te programy trzymają dane także w plikach, pamięci podręcznej i drugim magazynie zamówień, więc zapis wprost do bazy mógłby uszkodzić sklep. Usuń dane narzędziem sklepu, a potem porównaj wynik: stonekeep export --dry-run',
   no_row_key: 'tabela nie ma klucza, więc nie da się wskazać dokładnie tych wierszy',
   versioned: 'tabela zachowuje usunięte wiersze (WITH SYSTEM VERSIONING), więc dane by zostały',
+  beyond:
+    'wyzwalacz zapisuje do widoku, do tabeli bez transakcji albo do miejsca, którego to konto nie widzi. Co dzieje się dalej, tego program nie sprawdzi, a wycofanie tego nie cofnie, więc zatwierdzenie wyzwalacza tu nie pomaga. Zmień wyzwalacz albo wyłącz go na czas usuwania',
 };
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';
@@ -416,13 +418,20 @@ interface StopDetails {
   why?: readonly string[];
   /** Columns, as `table.column`, that a person may accept as filled by a trigger. */
   accept?: readonly string[];
+  /** Accepted functions with a hidden text that ran: what they wrote elsewhere stays. */
+  partly?: readonly string[];
 }
 
 function stoppedRun(
   reason: StoppedRun['reason'],
-  { names = [], why = [], accept = [] }: StopDetails = {},
+  { names = [], why = [], accept = [], partly = [] }: StopDetails = {},
 ): StoppedRun {
   const list = names.join(', ');
+  // Only where everything that ran is known. A function with a hidden text may have written past the rollback.
+  const undone =
+    partly.length === 0
+      ? 'Zmiany w tej bazie wycofano'
+      : `Zmiany w tabelach z transakcjami wycofano, ale zatwierdzone funkcje ${partly.join(', ')} mają treść, której program nie widzi: to, co zapisały gdzie indziej, mogło zostać`;
   const messagePl = {
     subject_not_found: `Nie znaleziono osoby o tym kluczu. ${NOTHING_PL} Sprawdź klucz i to, czy dane usunięto wcześniej. Jeśli wcześniejszy przebieg usunął tę osobę, a późniejszy krok się nie udał, powtórz polecenie z kodem, który wtedy wypisano (--finish-earlier-erasure).`,
     subject_not_unique: `Pod tym kluczem jest więcej niż jedna osoba. ${NOTHING_PL} Ustaw w subject.key kolumnę z wartością niepowtarzalną.`,
@@ -431,17 +440,17 @@ function stoppedRun(
     decision_needed: `Ktoś musi najpierw rozstrzygnąć, czyje są wiersze albo czy wolno usunąć dokumenty: ${list}. ${NOTHING_PL} Pytania i gotowe odpowiedzi do konfiguracji pokazuje próba bez --apply.`,
     clock_differs: `Zegar tego komputera i zegar bazy różnią się o więcej niż dwa dni. ${NOTHING_PL} Od dat zależy, co wolno usunąć, więc najpierw ustaw właściwy czas.`,
     schema_changed: `Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). ${NOTHING_PL} Poczekaj na koniec zmian i zrób nowy plan: uruchom próbę bez --apply.`,
-    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. ${why.length > 0 ? `Zapewne robi to wyzwalacz ${why.join(', ')}.` : 'Zapewne ktoś zmienił je w tym czasie.'} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. ${accept.length > 0 ? `Jeśli wyzwalacz tylko wylicza to z innych kolumn, osoba odpowiedzialna może to zatwierdzić: ${derivedLine(accept)}. W przeciwnym razie wyłącz go na czas usuwania.` : why.length > 0 ? 'Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.' : 'Uruchom próbę bez --apply i obejrzyj nowy plan.'}`,
+    rows_stayed: `Baza zachowała wiersze, które plan usuwa albo zmienia: ${list}. ${why.length > 0 ? `Zapewne robi to wyzwalacz ${why.join(', ')}.` : 'Zapewne ktoś zmienił je w tym czasie.'} ${undone} i nie wywołano żadnego dostawcy. ${accept.length > 0 ? `Jeśli wyzwalacz tylko wylicza to z innych kolumn, osoba odpowiedzialna może to zatwierdzić: ${derivedLine(accept)}. W przeciwnym razie wyłącz go na czas usuwania.` : why.length > 0 ? 'Wyczyść w nich dane: to samo polecenie z --mode anonymize, albo wyłącz ten wyzwalacz na czas usuwania.' : 'Uruchom próbę bez --apply i obejrzyj nowy plan.'}`,
     identity_shared: `Ten sam identyfikator ma w bazie też inna osoba: ${list}. ${NOTHING_PL} Usunięcie u dostawcy skasowałoby i jej dane. Rozdziel konta u dostawcy albo popraw identyfikator przy tej osobie w bazie.`,
     provider_not_ready: `Dostawca nie jest gotowy. ${NOTHING_PL} ${why.join(' ')}`,
     unplanned_change:
       why.length > 0
-        ? `${why.join(' ')} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy.`
-        : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
+        ? `${why.join(' ')} ${undone} i nie wywołano żadnego dostawcy.`
+        : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. ${undone} i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
     plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. Uruchom próbę bez --apply, obejrzyj nowy plan i użyj jego kodu.`,
     retention_forbids: `Reguły przechowywania nie pozwalają na to usunięcie${list === '' ? '' : `: ${list}`}. ${NOTHING_PL} ${why.join(' ')} Osoba odpowiedzialna może raz postanowić inaczej: --override-retention "powód i numer sprawy".`,
     account_changed: `Klucz otwiera inne konto dostawcy niż zaakceptowane: ${list}. ${NOTHING_PL} Sprawdź klucz. Jeśli konto zmieniono celowo, zaakceptuj nowe (--accept-account).`,
-    changes_not_counted: `Serwer nie powiedział, ile wierszy zmieniono, więc nie widać zmian spoza planu. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. PostgreSQL: włącz track_counts dla tej roli. MySQL i MariaDB: konto potrzebuje prawa PROCESS, a na bardzo obciążonym serwerze spróbuj później.`,
+    changes_not_counted: `Serwer nie powiedział, ile wierszy zmieniono, więc nie widać zmian spoza planu. ${undone} i nie wywołano żadnego dostawcy. PostgreSQL: włącz track_counts dla tej roli. MySQL i MariaDB: konto potrzebuje prawa PROCESS, a na bardzo obciążonym serwerze spróbuj później.`,
   }[reason];
   return {
     reason,
@@ -1176,9 +1185,10 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
   const engineStop = db.ok ? undefined : stopReason(db.error);
   if (!db.ok && engineStop !== undefined) {
     const error = describeError(db.error);
-    const { findings, decisions } = db.error as {
+    const { findings, decisions, partly } = db.error as {
       findings?: unknown;
       decisions?: readonly Decision[];
+      partly?: readonly string[];
     };
     const tables =
       engineStop === 'decision_needed'
@@ -1192,6 +1202,7 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
           : {
               ...stoppedRun(engineStop, {
                 names: tables,
+                ...(partly === undefined ? {} : { partly }),
                 ...(engineStop === 'scope_refused' ? { why: refusalsPl(findings) } : {}),
                 ...(engineStop === 'unplanned_change'
                   ? {

@@ -334,6 +334,8 @@ export class MysqlConnector extends PostgresConnector {
     } catch (error) {
       if (!(error instanceof CommitUnknownError))
         await client.query('ROLLBACK').catch(() => undefined);
+      if (error instanceof EngineStop && this.unsure.size > 0)
+        error.partly = [...this.unsure].sort();
       throw error;
     }
   }
@@ -383,6 +385,8 @@ export class MysqlConnector extends PostgresConnector {
     return readSurroundingsMysql(client, schema);
   }
   private notes: RunNote[] = [];
+  /** Accepted functions with a hidden text that may run: what they write, no rollback has to take back. */
+  private readonly unsure = new Set<string>();
   private withNotes<T extends object>(result: T): T {
     // The same object: a copy that a person confirmed is known by the result of its dry run.
     return this.notes.length > 0 ? Object.assign(result, { notes: this.notes }) : result;
@@ -439,6 +443,7 @@ export class MysqlConnector extends PostgresConnector {
     accepted: ReadonlySet<string>,
   ): Promise<ScopeFinding[]> {
     this.growing.clear();
+    this.unsure.clear();
     if (firing.length === 0) return [];
     const world = await readWorld(client);
     const found = new Map<string, ScopeFinding>();
@@ -451,14 +456,24 @@ export class MysqlConnector extends PostgresConnector {
       const code = world.triggers
         .get(keyOf(rel?.schema ?? '', rel?.name ?? ''))
         ?.find((t) => t.name === trigger && t.schema === rel?.schema && t.table === rel.name);
-      const { ways, writes, sequences } = code
+      const { ways, writes, beyond, sequences } = code
         ? effectsOf(code, world)
-        : { ways: [trigger], writes: [], sequences: [] };
+        : { ways: [trigger], writes: [], beyond: [], sequences: [] };
+      for (const name of beyond)
+        found.set(`${table} ${name}`, {
+          table,
+          cause: 'not_supported',
+          why: 'beyond',
+          function: name,
+          rows: null,
+        });
       for (const way of ways) {
         const schema = rel?.schema ?? '';
         const seen = isSeen(way, schema, world);
         const { mark, blind } = markIn(way, schema, world);
         const before = said.get(way);
+        // Accepted, and what it does is hidden: a stopped run cannot say that all of it was taken back.
+        if (seen && blind && before?.has(mark) === true) this.unsure.add(way);
         if (!seen || before?.has(mark) !== true)
           found.set(`${table} ${way}`, {
             table,
@@ -654,7 +669,9 @@ export class MysqlConnector extends PostgresConnector {
   private async holds(client: pg.Client, wanted: string[], schema: string): Promise<boolean> {
     const lines = await this.rights(client);
     const plain = await this.plainNames(client);
-    return wanted.every((right) => grantsOn(lines, right, schema, plain));
+    return wanted.every((right) =>
+      grantsOn(lines, right, schema, plain, this.maria ? 'mariadb' : 'mysql'),
+    );
   }
   /** Tables and columns without a right are not even named, so a copy could call itself complete. */
   protected override async blind(client: pg.Client): Promise<UncoveredTable[]> {
@@ -768,31 +785,51 @@ export class MysqlConnector extends PostgresConnector {
   }
 }
 
-/** Do these GRANT lines give a right to every table of a database? A line nobody understands: no. */
+/**
+ * Do these GRANT lines give a right to every table of a database? A line nobody understands: no. Rights for
+ * all databases (`*.*`) always count. Of the lines for one database MySQL takes one, the most specific: a name
+ * before a pattern, and a pattern whose first wildcard comes later before one where it comes earlier; equally
+ * specific lines count only together. MariaDB follows no rule that its answers let us write down: with a name and
+ * `sk%` it took the name alone, with a name and a longer pattern it added both. So there a right counts only where
+ * every line that matches has it: never more than the server gives, sometimes one GRANT line too many.
+ * Both servers were asked: `rights from several grants` in mysql.int.test.ts.
+ */
 export function grantsOn(
   lines: readonly string[],
   right: string,
   database: string,
   /** With `partial_revokes` a name in a grant is the name itself: `_`, `%` and also `\\` are plain signs. */
   plain = false,
+  /** Unknown is MySQL: it gives less. */
+  server: 'mysql' | 'mariadb' = 'mysql',
 ): boolean {
   if (lines.some((l) => !l.startsWith('GRANT '))) return false; // partial revokes
-  return lines.some((line) => {
+  const rows = lines.flatMap((line) => {
     const [, rights = '', scope = ''] =
       /^GRANT (.+?) ON (\*|[`"](?:[^`"])+[`"])\.\* TO /.exec(line) ?? [];
+    if (scope === '') return [];
     const name = scope.replace(/^[`"]|[`"]$/g, '');
+    const has = rights === 'ALL PRIVILEGES' || rights.split(', ').includes(right);
+    if (scope === '*') return [{ all: true, has, first: Infinity }];
+    // Where the first wildcard stands: the later, the more specific. None: a name.
+    const wild = plain ? -1 : name.search(/(?<!\\)[_%]/);
     const pattern = name
       .replace(/[.+?^${}()|[\]]/g, '\\$&')
-      .replace(/\\\\?([_%])|([_%])/g, (_, sign?: string, wild?: string) =>
-        wild === undefined ? (sign ?? '') : wild === '%' ? '.*' : '.',
+      .replace(/\\\\?([_%])|([_%])/g, (_, sign?: string, w?: string) =>
+        w === undefined ? (sign ?? '') : w === '%' ? '.*' : '.',
       );
-    return (
-      (scope === '*' ||
-        (scope !== '' &&
-          (plain ? name === database : new RegExp(`^${pattern}$`).test(database)))) &&
-      (rights === 'ALL PRIVILEGES' || rights.split(', ').includes(right))
-    );
+    const fits = plain ? name === database : new RegExp(`^${pattern}$`).test(database);
+    return fits ? [{ all: false, has, first: wild < 0 ? Infinity : wild }] : [];
   });
+  if (rows.some((r) => r.all && r.has)) return true;
+  const own = rows.filter((r) => !r.all);
+  const most = (list: typeof own): boolean => {
+    const top = Math.max(...list.map((r) => r.first));
+    const chosen = list.filter((r) => r.first === top);
+    return chosen.length > 0 && chosen.every((r) => r.has);
+  };
+  if (server === 'mysql') return most(own);
+  return own.length > 0 && own.every((r) => r.has);
 }
 
 /** The same values as a copy from PostgreSQL: numbers and JSON as such where nothing is lost. */

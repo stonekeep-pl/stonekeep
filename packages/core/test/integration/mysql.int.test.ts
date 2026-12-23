@@ -171,7 +171,7 @@ describe('without a server', () => {
     [['GRANT SELECT, TRIGGER ON `sklep`.`klienci` TO `u`@`h`'], false],
     [['GRANT ALL PRIVILEGES ON *.* TO `u`@`h`', 'REVOKE SELECT ON `sklep`.* FROM `u`@`h`'], false],
   ])('%j gives TRIGGER on the whole database: %s', (lines, yes) => {
-    expect(grantsOn(lines, 'TRIGGER', 'sklep')).toBe(yes);
+    expect(grantsOn(lines, 'TRIGGER', 'sklep', false, 'mariadb')).toBe(yes);
   });
 
   it('with partial revokes a sign in a grant is that sign and no wildcard', () => {
@@ -623,7 +623,8 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         p.admin,
         'CREATE TRIGGER slad AFTER DELETE ON klienci FOR EACH ROW INSERT INTO audyt (kto) VALUES (OLD.email)',
       );
-      expect(whys(await look(p))).toEqual(['klienci unseen_function']);
+      // Named by the table, and accepting the trigger would not help: see mysql-triggers.int.test.ts.
+      expect(whys(await look(p))).toEqual(['klienci beyond']);
       await expect(go(p)).rejects.toMatchObject({ reason: 'scope_refused' });
       expect(await ids(p, 'audyt')).toEqual([]);
       expect(await ids(p, 'klienci')).toEqual([1, 2]);
@@ -655,6 +656,66 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         { reason: 'rows_stayed' },
       );
       expect(await run(p.admin, 'SELECT * FROM klienci ORDER BY id')).toEqual(before);
+    });
+
+    it('rights from several grants count as this server counts them (H3)', async () => {
+      const p = await shop(SHOP, { rights: 'USAGE' });
+      await run(p.admin, 'CREATE TRIGGER widac BEFORE UPDATE ON klienci FOR EACH ROW SET @x = 1');
+      const exact = p.name.replaceAll('_', '\\_');
+      const prefix = p.name.slice(0, p.name.lastIndexOf('_') + 1).replaceAll('_', '\\_');
+      const cases: [string, string][][] = [
+        [
+          [exact, 'SELECT, SHOW VIEW, UPDATE, DELETE'],
+          [`${prefix}%`, 'TRIGGER'],
+        ],
+        [
+          [exact, 'SELECT, TRIGGER'],
+          [`${prefix}%`, 'SELECT'],
+        ],
+        [
+          [`${prefix}%`, 'TRIGGER'],
+          ['sk%', 'SELECT'],
+        ],
+        [
+          ['sk%', 'SELECT, TRIGGER'],
+          [exact, 'SELECT'],
+        ],
+        [[`${prefix}%`, 'SELECT, TRIGGER']],
+      ];
+      for (const grants of cases) {
+        await run(
+          server.admin,
+          `REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${p.login}; ${grants.map(([on, rights]) => `GRANT ${rights} ON "${on}".* TO ${p.login}`).join('; ')}`,
+        );
+        const c = await open(p.url);
+        try {
+          const [shown] = await c.query('SHOW GRANTS FOR CURRENT_USER()');
+          const lines = (shown as Record<string, string>[]).map((r) => Object.values(r)[0] ?? '');
+          const reads = await c.query('SELECT 1 FROM klienci LIMIT 1').then(
+            () => true,
+            () => false,
+          );
+          const [seen] = await c.query(
+            'SELECT count(*) AS n FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?',
+            [p.name],
+          );
+          const real = [reads, Number((seen as { n: number }[])[0]?.n) > 0];
+          // Asked of the server itself, so nothing here is guessed. MariaDB: never more than it gives.
+          const said = ['SELECT', 'TRIGGER'].map((r) => grantsOn(lines, r, p.name, false, name));
+          expect([grants, name === 'mysql' ? said : said.map((s, i) => s && real[i])]).toEqual([
+            grants,
+            name === 'mysql' ? real : said,
+          ]);
+        } finally {
+          await c.end();
+        }
+      }
+      // The case from the cloud, to the end: MySQL shows no trigger, so nobody could prove the result.
+      await run(
+        server.admin,
+        `REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${p.login}; GRANT SELECT, SHOW VIEW, UPDATE, DELETE ON "${exact}".* TO ${p.login}; GRANT TRIGGER ON "${prefix}%".* TO ${p.login}; GRANT PROCESS ON *.* TO ${p.login}`,
+      );
+      expect(whys(await look(p))).toEqual(['klienci no_proof']);
     });
 
     it.each([

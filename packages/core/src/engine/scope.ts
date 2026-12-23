@@ -47,6 +47,8 @@ export class EngineStop extends StonekeepError {
   /** Identifiers and counts only. */
   readonly findings: readonly ScopeFinding[];
   readonly decisions: readonly Decision[];
+  /** Accepted functions whose text nobody here could read ran in the rolled back transaction. */
+  partly?: readonly string[];
   constructor(
     reason: EngineStopReason,
     message: string,
