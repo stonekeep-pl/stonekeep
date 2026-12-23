@@ -504,7 +504,8 @@ html[data-styk] .rozdzial-sceny :is(.scena,.akty){margin-bottom:-100svh}
 html[data-styk] .d-raport{--lw:13vw;--t:calc(100svh - var(--raport) - (100svh - var(--raport) - 68px)*var(--otw));margin-top:-100svh;z-index:2;background:none;scroll-margin-top:-76svh}
 html[data-styk] .dol .d-funkcje{z-index:2}
 html[data-styk] .styk{pointer-events:none}
-html[data-styk] .styk::after{content:'';display:block;height:100svh}
+/* the height the open strip will need is kept from the start: a jump from the menu to a section below stops where it should */
+html[data-styk] .styk::after{content:'';display:block;height:calc(100svh + (1 - var(--otw,0))*(var(--kh,0)*1px + 4*(var(--R) - var(--wiersz)) - 100svh + var(--raport) + 68px))}
 html[data-styk]:not([data-styk="3"]) .styk *{scroll-margin:-95svh 0 95svh}
 html[data-styk="3"] .styk .rz{scroll-margin-bottom:80svh}
 html[data-styk] .d-raport .kadr{position:sticky;top:0;padding-top:var(--t);opacity:0;background:none}
