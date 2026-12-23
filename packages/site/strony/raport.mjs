@@ -139,7 +139,7 @@ ${naglowek('raport')}
 
   <section class="rzedy" aria-labelledby="dl-h">
     <h2 id="dl-h">Dlaczego otwarta, kto robi krok i do kiedy</h2>
-    <p class="mala">Termin przy każdym kroku to ostatni dzień na odpowiedź osobie. Wszystkie ${j.openCount} zadania są w tych czterech wierszach.</p>
+    <p class="mala">Termin przy każdym kroku to ostatni dzień na odpowiedź osobie. Wszystkie ${zad(j.openCount)} ${/zadania$/.test(zad(j.openCount)) ? 'są' : 'jest'} w tych czterech wierszach.</p>
     <ol>${wiersze}</ol>
   </section>
 
