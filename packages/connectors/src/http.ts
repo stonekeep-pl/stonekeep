@@ -10,6 +10,7 @@
  * - Errors carry status and a vendor error code only, never response text,
  *   which can echo personal data.
  * - Never follows a redirect: it would carry the key, or the data of a person, to another host.
+ * - Stops reading an answer that is larger than any real one (`MAX_ANSWER_BYTES`).
  * - A 2xx answer to a write counts only when it proves the change (`HttpRequest.proves`).
  */
 
@@ -119,11 +120,39 @@ export interface HttpClientOptions {
   errorCode?: (body: unknown) => string | undefined;
   retry?: Partial<RetryPolicy>;
   timeoutMs?: number;
+  /** Default `MAX_ANSWER_BYTES`. */
+  maxAnswerBytes?: number;
   logger?: HttpLogger;
   /** Injectable for tests. */
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
   now?: () => number;
+}
+
+/**
+ * The longest list we ask for has 100 records. A service that sends more than this is broken, or is not
+ * the service: without a limit it could fill the memory of the computer that runs the request.
+ */
+export const MAX_ANSWER_BYTES = 10 * 1024 * 1024;
+
+/** The text of an answer, or undefined as soon as it is longer than the limit. Counted as unpacked. */
+async function textWithin(response: Response, limit: number): Promise<string | undefined> {
+  if (response.body === null) return '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for (;;) {
+    const { done, value } = (await reader.read()) as { done: boolean; value?: Uint8Array };
+    if (done) return text + decoder.decode();
+    size += value?.byteLength ?? 0;
+    if (size > limit) {
+      // closes the connection; how that ends says nothing new
+      reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 }
 
 const SAFE_CODE = /^[A-Za-z0-9_.:-]{1,64}$/;
@@ -230,6 +259,7 @@ export class HttpClient {
     const now = this.opts.now ?? Date.now;
     const idempotent = req.idempotent ?? (req.method === 'GET' || req.method === 'DELETE');
     const log = this.opts.logger ?? (() => undefined);
+    const limit = this.opts.maxAnswerBytes ?? MAX_ANSWER_BYTES;
     let reauthorized = false;
     const write = req.method !== 'GET' && req.noAuth !== true;
     /** Once an attempt may have been carried out, a later refusal proves nothing about it. */
@@ -258,8 +288,29 @@ export class HttpClient {
           signal: AbortSignal.timeout(this.opts.timeoutMs ?? 30_000),
         });
         // The answer can also break off here, after the server has acted.
-        text = response.status === 204 ? '' : await response.text();
+        const read = response.status === 204 ? '' : await textWithin(response, limit);
+        if (read === undefined) {
+          log({
+            type: 'http',
+            connector,
+            method: req.method,
+            path: req.path,
+            status: response.status,
+            attempt,
+          });
+          throw new HttpError({
+            connector,
+            operation,
+            attempts: attempt,
+            reason: `an answer of more than ${Math.round(limit / 1024 / 1024)} MB, which was not read to its end`,
+            code: 'answer_too_large',
+            // the server may have made the change before it began to answer
+            ...(write ? { outcome: 'unknown' } : {}),
+          });
+        }
+        text = read;
       } catch (error) {
+        if (error instanceof HttpError) throw error;
         mayBeDone = write;
         const redirected = isRedirect(error);
         const canRetry = idempotent && !redirected && attempt < this.policy.maxAttempts;

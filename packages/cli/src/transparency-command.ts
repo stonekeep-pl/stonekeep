@@ -15,6 +15,7 @@ import {
   StonekeepError,
   errorMessage,
   loadConfig,
+  ownFile,
   readDataMap,
   transparency as t,
   writeFileAtomic,
@@ -545,7 +546,10 @@ export function runTransparencyCommand(
       root,
       now,
       values,
-      statePath: resolve(io.cwd, values.stan ?? resolve(root, t.TRANSPARENCY_FILENAME)),
+      statePath:
+        values.stan !== undefined
+          ? resolve(io.cwd, values.stan)
+          : ownFile(root, resolve(root, t.TRANSPARENCY_FILENAME)),
     };
     switch (sub) {
       case 'import':

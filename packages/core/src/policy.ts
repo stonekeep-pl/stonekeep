@@ -15,7 +15,13 @@ import { Document, LineCounter, Scalar, isMap, isScalar, isSeq, parseDocument } 
 import type { Node, ToStringOptions } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from './errors.js';
-import { NOTICE_REVIEW, REVIEW_RULES, isUndetermined } from './review-types.js';
+import {
+  NOTICE_REVIEW,
+  REVIEW_RULES,
+  isUndetermined,
+  printable,
+  printableText,
+} from './review-types.js';
 import type {
   DataPolicy,
   FieldPolicy,
@@ -313,7 +319,9 @@ export function parsePolicy(yamlText: string, source = '(inline)'): DataPolicy {
 export function readPolicy(path: string): DataPolicy {
   let text: string | undefined;
   try {
-    if (statSync(path).size > MAX_FILE_BYTES) {
+    const found = statSync(path);
+    if (!found.isFile()) throw new Error('not a file');
+    if (found.size > MAX_FILE_BYTES) {
       throw new Error(`larger than ${MAX_FILE_BYTES} bytes`);
     }
     text = decodeSource(readFileSync(path));
@@ -467,11 +475,13 @@ export function draftPolicy(map: DataMap, blocking: readonly ReviewRule[] = []):
   if (isMap(entries)) {
     for (const { key } of entries.items) {
       if (key instanceof Scalar) {
+        // between double quotes the text below writes such a character as YAML does
+        if (printable(String(key.value)) !== key.value) key.type = 'QUOTE_DOUBLE';
         key.commentBefore = ` Wykryta kategoria: ${categories.get(String(key.value)) ?? ''}`;
       }
     }
   }
-  return doc.toString(YAML_FORMAT);
+  return printableText(doc.toString(YAML_FORMAT));
 }
 
 /** Lines (from 1, both ends included) that hold the decision of each field. Empty on a broken file. */

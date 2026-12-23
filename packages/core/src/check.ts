@@ -1,7 +1,7 @@
 import type { ResolvedConfig } from './config.js';
 import { refuseForeignMap, reopened } from './datamap.js';
 import { identityKey, matchMap, type AmbiguousId, type FieldIdentity } from './identity.js';
-import { scan } from './scanner.js';
+import { scan, type ScanLimits } from './scanner.js';
 import type {
   DataMap,
   DataMapField,
@@ -78,6 +78,8 @@ export interface CheckOptions {
   strict?: boolean;
   /** Pass even when some schema sources could not be read. They are still listed. */
   allowIncomplete?: boolean;
+  /** See `scan`. */
+  limits?: ScanLimits;
 }
 
 /** Compare the current code against a committed datamap. */
@@ -87,7 +89,7 @@ export function check(
   options: CheckOptions = {},
 ): CheckResult {
   refuseForeignMap(datamap, config, config.datamapPath);
-  const current = scan(config);
+  const current = scan(config, options.limits);
   const { entryOf, ambiguous } = matchMap(datamap, current.identities);
 
   const unmapped = current.fields.filter(

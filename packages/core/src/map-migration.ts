@@ -12,6 +12,7 @@ import { createDataMap, serializeDataMap, type MapOwner } from './datamap.js';
 import { moveDecisions, parseDecisions, DECISIONS_FILENAME } from './flows/paths/decisions.js';
 import type { PathReport } from './flows/paths/report.js';
 import { fieldFinder, identityKey, matchMap, tableId, type FieldIdentity } from './identity.js';
+import { printable } from './review-types.js';
 import type { DataMap } from './types.js';
 
 /** `changes`: the rules of the client for a pull request. `labels`: names for the client's report. */
@@ -285,7 +286,12 @@ export function planMigration(input: MigrationInput): MigrationPlan {
           });
           const beside =
             isRenamed && renames
-              ? noteBeside(file, text, node, `wcześniej ${id}, nazwa zmieniona ${renames.on}`)
+              ? noteBeside(
+                  file,
+                  text,
+                  node,
+                  `wcześniej ${printable(id)}, nazwa zmieniona ${renames.on}`,
+                )
               : undefined;
           if (beside) edits.push(beside);
         }

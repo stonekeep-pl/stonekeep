@@ -1,4 +1,10 @@
-import { loadConfig, printable, StonekeepError, VERSION } from '@stonekeep/core/scan';
+import {
+  loadConfig,
+  printable,
+  printableText,
+  StonekeepError,
+  VERSION,
+} from '@stonekeep/core/scan';
 import type { Io } from './index.js';
 
 /**
@@ -32,17 +38,51 @@ export function typed(text: string, env: Io['env'], platform?: NodeJS.Platform):
   );
 }
 
+/** The two colours of the diff in `stonekeep setup`, and only where the terminal has colours. */
+const COLOURS = /(\x1b\[(?:0|31|32)m)/; // eslint-disable-line no-control-regex
+
+/**
+ * Names of fields, tables and files come from the project. An escape sequence in one could clear the
+ * screen or write over a result, so nothing that a command prints is left raw.
+ */
+export function readable(io: Io): Io {
+  const clean = (text: string): string =>
+    io.color === true
+      ? text
+          .split(COLOURS)
+          .map((part, i) => (i % 2 === 0 ? printableText(part) : part))
+          .join('')
+      : printableText(text);
+  return {
+    ...io,
+    stdout: (t) => io.stdout(clean(t)),
+    stderr: (t) => io.stderr(clean(t)),
+    ...(io.ask ? { ask: (q) => io.ask?.(clean(q)) ?? Promise.resolve('') } : {}),
+  };
+}
+
+/** Ctrl+D at a question. It is an answer: stop here. */
+export class Interrupted extends Error {}
+
+/** `done`: what was saved before, if anything. The same exit code as any other stop on purpose. */
+export function interrupted(io: Io, done = 'Niczego nie zmieniono.'): number {
+  io.stderr(`\nPrzerwano. ${done}\n`);
+  return 5;
+}
+
 const FILE_CODES = new Set([
   ...['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'ENOTDIR', 'EEXIST', 'EISDIR', 'EBUSY'],
+  ...['EMFILE', 'ENAMETOOLONG', 'ELOOP'],
 ]);
 
 /** A place on the disk that does not allow it is no fault of the program: say which, without a stack trace. */
 function fileProblem(error: unknown): string | undefined {
-  const { code, path } = (error ?? {}) as { code?: unknown; path?: unknown };
-  if (typeof code !== 'string' || !FILE_CODES.has(code) || typeof path !== 'string')
-    return undefined;
+  const { code, path, syscall } = (error ?? {}) as NodeJS.ErrnoException;
+  if (code === undefined || !FILE_CODES.has(code) || syscall === undefined) return undefined;
+  // a file is first written beside its place, under a name of our own. A full disk names no file.
+  const name = path?.replace(/\.tmp-[0-9a-f]+$/, '') ?? 'plik wyniku';
   return (
-    `Nie można zapisać albo odczytać: ${printable(path)} (${code}). Sprawdź prawa do tego miejsca, wolne miejsce na dysku ` +
+    `Nie można zapisać albo odczytać: ${printable(name)} (${code}). Sprawdź prawa do tego miejsca, wolne miejsce na dysku ` +
     'i to, czy plik nie stoi tam, gdzie ma być folder. Co zapisano wcześniej, zostało'
   );
 }

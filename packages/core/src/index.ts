@@ -10,6 +10,9 @@ export {
   type OptionalPackage,
 } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
+export { parseJsonText } from './json-text.js';
+export { parseYamlText } from './yaml-text.js';
+export { insideProject, ownFile } from './project-path.js';
 export { normalizeName, coarseType } from './normalize.js';
 export { classify, type ClassifyInput } from './classifier.js';
 export {

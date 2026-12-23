@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { StonekeepError } from '@stonekeep/core';
+import { StonekeepError, ownFile } from '@stonekeep/core';
 import type { Io } from './index.js';
 
 export interface AiFlags {
@@ -38,7 +38,10 @@ export async function runAiCommand(
 ): Promise<number> {
   const ai = await import('@stonekeep/ai');
   if (command === 'skill') {
-    const file = resolve(io.cwd, flags.out ?? 'SKILL.md');
+    const file =
+      flags.out === undefined
+        ? ownFile(io.cwd, resolve(io.cwd, 'SKILL.md'))
+        : resolve(io.cwd, flags.out);
     writeFileSync(file, ai.renderSkillMd(), 'utf8');
     io.stdout(`Wrote ${relative(io.cwd, file) || file}\n`);
     return 0;
