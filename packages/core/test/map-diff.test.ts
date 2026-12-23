@@ -722,7 +722,12 @@ describe('loadBaseSnapshot: git', () => {
     expect(loadBaseSnapshot({ root: app, ref: 'HEAD' }).map.fields).toEqual([email]);
     expect(count('../../wspólne/map.json')).toBe(2);
     expect(count(join(root, 'wspólne', 'map.json'))).toBe(2);
-    expect(() => count(join(tempDir(), 'map.json'))).toThrow(/outside the git repository/);
+    // a map next to the repository has no earlier version: the base says so, and the map of today is not taken for it
+    const beside = join(tempDir(), 'map.json');
+    writeFileSync(beside, mapText(email, phone));
+    const base = loadBaseSnapshot({ root: app, ref: 'HEAD', datamapPath: beside });
+    expect(base.baseMapFound).toBe(false);
+    expect(base.map.fields).toEqual([]);
   });
 
   it('says that the version had no map, also when its directory did not exist', () => {
