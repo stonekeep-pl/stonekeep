@@ -1026,6 +1026,15 @@ describe('no forbidden things (contract of the redesign)', () => {
     assert.deepEqual(bad, []);
   });
 
+  it('the menu starts with the two ways on every page, and its open sheet can be scrolled', () => {
+    for (const f of ['index.html', 'raport-przykladowy.html', 'sprawdz-projekt.html']) {
+      const menu = distText(f).split('id="menu"')[1].split('</details>')[0];
+      const cele = [...menu.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+      assert.deepEqual(cele.slice(0, 2), ['raport-przykladowy.html', 'sprawdz-projekt.html'], f);
+    }
+    assert.match(css, /\.menu\[open\] nav\s*\{[^}]*overflow-y:\s*auto/);
+  });
+
   it('CSS does not lock the page scroll (no overflow:hidden on html or body)', () => {
     assert.doesNotMatch(
       css,

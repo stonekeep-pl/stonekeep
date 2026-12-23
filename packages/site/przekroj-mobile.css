@@ -16,21 +16,35 @@
 .menu summary::-webkit-details-marker {
   display: none;
 }
+.menu .zamknij,
+.menu[open] .otworz {
+  display: none;
+}
+.menu[open] .zamknij {
+  display: inline;
+}
+/* open: a sheet over the page. The logo and the button stay where they were, only the list scrolls, the page under it stands */
 .menu[open] {
   position: fixed;
   inset: 0;
   z-index: 50;
   background: var(--kosc);
   color: var(--tusz);
-  padding: 0.4rem var(--m);
 }
 .menu[open] summary {
   position: absolute;
   right: var(--m);
-  top: 0.5rem;
+  top: 0;
+  height: var(--hh);
+  display: flex;
+  align-items: center;
 }
 .menu[open] nav {
-  margin-top: 4.5rem;
+  position: absolute;
+  inset: var(--hh) 0 0;
+  padding: 0.6rem var(--m) 1.4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .menu[open] ul {
   list-style: none;
@@ -40,14 +54,29 @@
 }
 .menu[open] a {
   display: block;
-  padding: 0.7rem 0;
-  font-size: 1.9rem;
+  padding: 0.5rem 0;
+  font-size: clamp(1.35rem, 3.6svh, 1.9rem);
   font-weight: 500;
   letter-spacing: -0.02em;
   text-decoration: none;
 }
+.menu[open] li:nth-child(3) {
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1.5px solid;
+}
+body:has(.menu[open]) {
+  overflow: hidden;
+}
 body:has(.menu[open]) .glowa {
   background: transparent;
+  transform: none;
+  transition: none;
+}
+body:has(.menu[open]) .glowa .nazwa {
+  position: relative;
+  z-index: 51;
+  color: var(--tusz);
 }
 .trio,
 .kroki > li,

@@ -29,9 +29,16 @@ document.addEventListener('click', (e) => {
 
 /* ---------- menu ---------- */
 const menu = $('#menu');
-menu.addEventListener('click', (e) => {
+// The sheet lies over the page: while it is open only the logo and the menu answer, for the keyboard and a screen reader too.
+menu.addEventListener('toggle', () => {
+  if (menu.open) $('nav', menu).scrollTop = 0;
+  for (const el of document.body.children)
+    if (!el.contains(menu) && el.tagName !== 'SCRIPT') el.inert = menu.open;
+});
+menu.closest('.glowa').addEventListener('click', (e) => {
   if (e.target.closest('a')) menu.open = false;
 });
+matchMedia('(min-width: 64em)').addEventListener('change', () => (menu.open = false));
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && menu.open) {
     menu.open = false;
