@@ -11,7 +11,7 @@ import { namesSomebody, personKeys } from './key-names.js';
 import { otherKinds } from './kinds.js';
 import { widen } from './links.js';
 import { andBelow, holdsPeople, rowsOfOthers } from './others.js';
-import { named } from './own-values.js';
+import { likeOf, named, same } from './own-values.js';
 import { recordKind } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import { RowIds, type RowId } from './row-plan.js';
@@ -35,9 +35,9 @@ export interface Places {
 
 /** Compared the way people write them: letter case and spaces do not count, nor does `+48`. */
 const SAME = {
-  email: (x: string) => `lower(btrim(${x}))`,
-  phone: (x: string) => `right(regexp_replace(${x}, '\\D', '', 'g'), 9)`,
-  key: (x: string) => `btrim(${x})`,
+  email: (x: string) => same('mail', x),
+  phone: (x: string) => same('phone', x),
+  key: (x: string) => `btrim(${asText(x)})`,
 } as const;
 type Kind = keyof typeof SAME | 'guess';
 
@@ -182,8 +182,8 @@ export async function lookInPlaces(
           continue;
         }
         const r = await client.query<{ v: string | null; n: string }>(
-          `SELECT DISTINCT ${SAME[kind](asText(`p.${q(column)}`))} AS v,
-                (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](asText(`o.${q(column)}`))} = ${SAME[kind](asText(`p.${q(column)}`))} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
+          `SELECT DISTINCT ${SAME[kind](`p.${q(column)}`)} AS v,
+                (SELECT count(*) FROM ${qt(schema, person)} o WHERE ${SAME[kind](`o.${q(column)}`)} = ${SAME[kind](`p.${q(column)}`)} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})::text AS n
            FROM ${qt(schema, person)} p WHERE p.${q(key)} = $1`,
           [subject],
         );
@@ -266,7 +266,12 @@ export async function lookInPlaces(
             ? keysFor(known, column).map((h) => h.value)
             : values.filter((v) => v.kind === kind).map((v) => v.value),
         );
-        where = `${SAME[kind](asText(q(column)))} = ANY ($1::text[])`;
+        where = `${SAME[kind](q(column))} = ANY ($1::text[])`;
+        if (kind === 'phone') {
+          // The costly comparison only where the digits are there at all.
+          params.push(values.filter((v) => v.kind === kind).map((v) => likeOf(kind, v.value)));
+          where = `CASE WHEN lower(${asText(q(column))}) LIKE ANY ($2::text[]) THEN ${where} ELSE false END`;
+        }
       }
       const r = await client.query<{ k: string }>(
         `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${where}`,

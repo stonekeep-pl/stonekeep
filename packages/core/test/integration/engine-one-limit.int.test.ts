@@ -83,6 +83,9 @@ it('the tables of this schema use it up: the rows there and the other schemas ar
   const r = await plan();
   // `a_wpisy` was read, but nobody could look whose the rows are any more.
   expect(late(r).sort()).toEqual(ALL);
+  // What was read of it does not make it searched.
+  const states = r.looked?.flatMap((t) => t.columns.map((c) => c.state)) ?? [];
+  expect(states).not.toContain('searched');
   // Lack of time comes before every other reason, and no table is named twice.
   expect((r.uncovered ?? []).map((u) => [u.table, u.reason]).sort()).toEqual(
     ALL.map((t) => [t, 'not_searched']),
@@ -132,6 +135,9 @@ it('and when the first one left nothing, the table is named and its rows are sti
   takes(/bool_or[^]*FROM "crm"\."wpisy"/, LIMIT + 1);
   const r = await engine().delete('1', 'delete', { dryRun: false, places: hers });
   expect(late(r)).toEqual(['newsletter']);
+  const searched = (r.looked ?? []).filter((t) => t.columns.some((c) => c.state === 'searched'));
+  expect(searched.map((t) => t.table)).not.toContain('newsletter');
+  expect(searched.map((t) => t.table)).toContain('z_wpisy');
   expect((await sql(url, 'SELECT id FROM newsletter')).length).toBe(1);
   expect(await sql(url, 'SELECT id FROM klienci')).toEqual([{ id: 2 }]);
 });

@@ -34,7 +34,46 @@ const BETWEEN =
   '[ \\t\\r\\n.()/\\u00a0\\u1680\\u2000-\\u200b\\u2010-\\u2015\\u202f\\u205f\\u2060\\u3000\\ufeff-]';
 const GAP = `(?:${BETWEEN}|%20|%a0|%c2%a0|&nbsp;|&#160;|&#xa0;|\\\\u00a0)*`;
 
-const escaped = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, '\\$&');
+/**
+ * The text is made small by the server, in the way of its locale, and her value here. `İ` becomes `i` or an
+ * `i` with a dot over it, `I` a Turkish `ı`, `Σ` one of two letters, and with the locale C no letter beyond
+ * ASCII changes at all. So a letter stands for all its forms, and nobody has to know the locale. Signs that the
+ * encoding of the database may lack are written as escapes.
+ */
+const FORMS = ['i\u0131\u0130', '\u03c3\u03c2\u03a3', '\u00df\u1e9e'];
+const code = (letter: string): string =>
+  letter <= '\u007f' ? letter : `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`;
+const letterOf = (letter: string): string => {
+  const same = FORMS.find((f) => f.includes(letter));
+  const forms = same
+    ? same.split('')
+    : letter > '\u007f'
+      ? [letter.toUpperCase(), letter.toLowerCase()].filter((x) => x.length === 1)
+      : [];
+  const others = [...new Set(forms)].filter((x) => x !== letter).map(code);
+  if (others.length === 0) return letter;
+  return `(?:${[letter, ...others].join('|')})${same?.startsWith('i') === true ? '\\u0307?' : ''}`;
+};
+/** Small letters; the dot that JavaScript leaves over the `i` of `İ` is a part of that letter. */
+const small = (value: string): string =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/i\u0307/g, 'i');
+const escaped = (text: string): string =>
+  text.replace(/[^]/gu, (c) => (/[\p{L}\p{N}]/u.test(c) ? letterOf(c) : `\\${c}`));
+
+/**
+ * `600 700 800 wew. 12`, `ext. 12`, `x12`, `#12`: the number of a desk behind the phone. The same text is a
+ * pattern of PostgreSQL and of JavaScript, for small letters. What is left has to be a number people call,
+ * at least one of a town; otherwise nothing is cut.
+ */
+const DESK = '([0-9])[^0-9a-z]*(?:wew[^0-9]*|ext[^0-9]*|[wx#][^0-9a-z]*)[0-9]{1,6}[^0-9]*$';
+const digitsIn = (value: string): string => value.replace(/\D/g, '');
+const withoutDesk = (value: string): string => {
+  const cut = value.replace(new RegExp(DESK, 'i'), '$1');
+  return digitsIn(cut).length >= 7 ? cut : value;
+};
 const mailbox = (v: string): string =>
   v
     .split('@')
@@ -50,7 +89,7 @@ export function patternOf(
   kind: 'mail' | 'phone' | 'number' | 'text',
   value: string,
 ): string | undefined {
-  const v = value.trim().toLowerCase();
+  const v = small(kind === 'phone' ? withoutDesk(value) : value);
   if (kind === 'mail')
     // Not `hanna@x.pl` for `anna@x.pl`, nor `anna@x.pl.example`; a full stop may end the sentence.
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
@@ -58,7 +97,8 @@ export function patternOf(
       : undefined;
   const digits = v.replace(/\D/g, '');
   if (kind === 'phone') {
-    if (digits.length < 9) return undefined;
+    // Too short for a phone of today: as it stands, the number of a town without its prefix.
+    if (digits.length < 9) return digits.length >= 7 ? digitsOf(digits) : undefined;
     // A prefix is marked as one, or it is the Polish one or that of her own record. Any other digits in
     // front make it another number.
     const own = digits.slice(0, -9).replace(/^0+/, '');
@@ -72,6 +112,9 @@ export function patternOf(
     : undefined;
 }
 
+/** The pieces of a text whose letters look the same in every locale; between them anything may stand. */
+const certain = (text: string): string[] => text.split(/[^\u0020-\u007e]|i/);
+
 /**
  * A cheap look before the long pattern, for `LIKE`. It is true wherever the pattern matches: between the
  * parts of an address and between the digits of a number anything may stand, but the parts and the digits
@@ -79,20 +122,19 @@ export function patternOf(
  * Whoever changes `patternOf` changes this too; the test makes its texts out of the pattern itself.
  */
 export function likeOf(kind: 'mail' | 'phone' | 'number' | 'text', value: string): string {
-  const v = value.trim().toLowerCase();
+  const v = small(kind === 'phone' ? withoutDesk(value) : value);
   const digits = v.replace(/\D/g, '');
   const parts =
     kind === 'mail'
-      ? v.split(/[@+]/)
+      ? v.split(/[@+]/).flatMap(certain)
       : kind === 'phone'
         ? digits.slice(-9).split('')
         : /^[\d\s.()/-]+$/.test(v)
           ? digits.split('')
           : kind === 'number'
-            ? // Compared without its separators as well, and a Greek letter may get another small form then.
-              // Leaving such letters out only lets more rows through.
-              v.replace(/[^\u0020-\u007e]/g, '').split('')
-            : [v];
+            ? // Compared without its separators as well.
+              certain(v).join('').split('')
+            : certain(v);
   return `%${parts
     .filter((p) => p !== '')
     .map((p) => p.replace(/[\\%_]/g, '\\$&'))
@@ -143,20 +185,20 @@ const IS_MAIL = /^[^\s@<>,;"']+@[^\s@<>,;"']+\.[a-z]{2,}$/i;
 const IS_PHONE = /^(?:\+|00)?[\d\s().\u00a0/-]{9,22}$/;
 const formOf = (value: string): 'mail' | 'phone' | undefined => {
   if (IS_MAIL.test(value)) return 'mail';
-  const digits = value.replace(/\D/g, '');
-  return IS_PHONE.test(value) && digits.length >= 9 && digits.length <= 15 ? 'phone' : undefined;
+  const phone = withoutDesk(value);
+  const digits = digitsIn(phone);
+  return IS_PHONE.test(phone) && digits.length >= 9 && digits.length <= 15 ? 'phone' : undefined;
 };
-/** Compared as it is looked for. */
-const normal = (kind: 'mail' | 'phone', value: string): string =>
-  kind === 'mail' ? value.toLowerCase() : value.replace(/\D/g, '').slice(-9);
-
-/** The same value in two spellings is one value. */
-const same = (kind: Kind, x: string): string =>
-  kind === 'mail'
+/** The same value in two spellings is one value. Always made by the server, on both sides of a comparison. */
+export const same = (kind: Kind, x: string): string => {
+  const digits = (text: string): string => `regexp_replace(${text}, '\\D', '', 'g')`;
+  const phone = `regexp_replace(lower(${asText(x)}), '${DESK}', '\\1')`;
+  return kind === 'mail'
     ? `lower(btrim(${asText(x)}))`
     : kind === 'phone'
-      ? `right(regexp_replace(${asText(x)}, '\\D', '', 'g'), 9)`
+      ? `right(CASE WHEN length(${digits(phone)}) >= 7 THEN ${digits(phone)} ELSE ${digits(asText(x))} END, 9)`
       : `lower(regexp_replace(${asText(x)}, '[ .()/-]', '', 'g'))`;
+};
 
 type Kind = 'mail' | 'phone' | 'number';
 interface Compared {
@@ -242,14 +284,14 @@ async function writtenInHerRows(
     if (rows.size === 0 || (table !== person && owner === undefined)) continue;
     for (const column of textsOf(catalog, table)) {
       const params: unknown[] = [];
-      const r = await client.query<{ v: string }>(
-        `SELECT DISTINCT btrim(${asText(q(column))}) AS v FROM ${qt(catalog.schema, table)} WHERE ${ids.among(table, rows, params)} AND length(btrim(${asText(q(column))})) BETWEEN 6 AND 254 ORDER BY 1`,
+      const r = await client.query<{ v: string; m: string; p: string }>(
+        `SELECT DISTINCT btrim(${asText(q(column))}) AS v, ${same('mail', q(column))} AS m, ${same('phone', q(column))} AS p FROM ${qt(catalog.schema, table)} WHERE ${ids.among(table, rows, params)} AND length(btrim(${asText(q(column))})) BETWEEN 6 AND 254 ORDER BY 1`,
         params,
       );
       const values = new Map<string, { kind: 'mail' | 'phone'; value: string }>();
-      for (const { v } of r.rows) {
+      for (const { v, m, p } of r.rows) {
         const kind = formOf(v);
-        if (kind !== undefined) values.set(normal(kind, v), { kind, value: v });
+        if (kind !== undefined) values.set(kind === 'mail' ? m : p, { kind, value: v });
       }
       const by = table === person ? [] : (owner?.columns ?? []);
       if (values.size > 0) out.push({ table, rows, column, by, values });

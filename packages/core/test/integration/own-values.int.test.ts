@@ -48,3 +48,36 @@ it('finds every row the pattern alone finds, value by value and all values at on
   const where = holdsHers(all, params)('tresc');
   expect(await rows(where, params)).toEqual(await rows(alone, [all.pattern]));
 }, 120_000);
+
+it('in every locale of the server, whatever letters the text and her own row are written in', async () => {
+  const there = await sql<{ n: string }>(
+    url,
+    `SELECT DISTINCT collname::text AS n FROM pg_collation WHERE collencoding IN (-1, pg_char_to_encoding(getdatabaseencoding())) AND collname IN ('C', 'pl-x-icu', 'tr-x-icu', 'de-x-icu', 'el-x-icu', 'en-x-icu', 'pl_PL', 'tr_TR', 'pg_c_utf8', 'pg_unicode_fast')`,
+  );
+  expect(there.map((x) => x.n)).toContain('C');
+  const written = [
+    'İLKER.Işık@example.com.tr',
+    'ilker@example.com.tr',
+    'ILKER@example.com.tr',
+    'Jörg.Straße@example.de',
+    'STRAẞE@example.de',
+    'ΟΔΟΣ@example.gr',
+    'Żaneta.ŁĄCKA@przykład.pl',
+  ];
+  for (const { n } of there)
+    for (const value of written) {
+      const hers = { pattern: patternOf('mail', value) ?? '', like: [likeOf('mail', value)] };
+      const params: unknown[] = [];
+      const where = holdsHers(hers, params)('t').replaceAll('"default"', `"${n}"`);
+      params.push(value);
+      const [r] = await sql<Record<'as' | 'lowered' | 'json', boolean>>(
+        url,
+        `SELECT bool_and(${where}) FILTER (WHERE k = 1) AS as, bool_and(${where}) FILTER (WHERE k = 2) AS lowered,
+                bool_and(${where}) FILTER (WHERE k = 3) AS json
+           FROM (SELECT 1, $3::text UNION ALL SELECT 2, lower($3::text COLLATE "${n}")
+                 UNION ALL SELECT 3, json_build_object('e', $3::text)::text) x (k, t)`,
+        params,
+      );
+      expect([n, value, r]).toEqual([n, value, { as: true, lowered: true, json: true }]);
+    }
+});

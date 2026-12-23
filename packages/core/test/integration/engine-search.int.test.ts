@@ -309,3 +309,38 @@ describe('what the server keeps or compares in its own way', () => {
     expect(await orders()).toEqual(before);
   });
 });
+
+describe('letters and phones that programs write in more than one way', () => {
+  it.each(['İLKER@example.com.tr', 'Straße.SÖZ@example.de', 'ΟΔΟΣ@example.gr'])(
+    '%s is found in the identical text, and in her orders',
+    async (mail) => {
+      await sql(
+        url,
+        `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1, '${mail}'), (2, 'b@example.pl'), (3, 'c@example.pl');
+         CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), kontakt text);
+         INSERT INTO zamowienia VALUES (1, 1, 'x${mail}'), (2, 1, 'SKLEP.${mail}'), (3, 2, 'sklep.${mail}'), (4, 3, 'SKLEP.${mail}');
+         CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'do ${mail}'), (2, 'do x${mail}'), (3, 'nic');`,
+      );
+      const r = await plan();
+      expect(open(r, 'wpisy')).toMatchObject([{ columns: ['tresc'], rows: 2 }]);
+      // Two other people have it in their orders, so it is the address of the shop.
+      expect(r.shopWide).toEqual([{ table: 'zamowienia', column: 'kontakt', values: 1 }]);
+    },
+  );
+
+  it('a phone with the number of a desk is the same phone, hers and that of somebody else', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '600 700 800 wew. 12'), (2, 'b@example.pl', '500 100 200');
+       CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'dzwonić 600-700-800'), (2, 'nr 070080012');
+       CREATE TABLE newsletter (id int PRIMARY KEY, telefon text); INSERT INTO newsletter VALUES (1, '+48600700800'), (2, '600 700 800 ext 7'), (3, '070080012');`,
+    );
+    const r = await plan();
+    expect(open(r, 'wpisy')).toMatchObject([{ columns: ['tresc'], rows: 1 }]);
+    expect(open(r, 'newsletter')).toMatchObject([{ columns: ['telefon'], rows: 2 }]);
+    // A company with one phone and many desks: it points at nobody alone.
+    await sql(url, "UPDATE klienci SET telefon = '600700800 w. 3' WHERE id = 2");
+    expect(open(await plan(), 'wpisy')).toEqual([]);
+  });
+});

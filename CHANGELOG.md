@@ -117,6 +117,13 @@
   read once for everything somebody else may have too. A dry run in the terminal searches once. The
   same places and the same spellings are looked for. The rows that were found are read with several processes of the
   server where it has them.
+- **An address is found in the letters of every locale.** `İLKER@…`, `Straße@…` or a Greek address was made small here in
+  one way and by the database in another, and then not found even in the identical text. The same holds for databases with
+  the locale C, where a large `Ż` stays large.
+- **A phone with an extension is the phone.** `600 700 800 wew. 12` was looked for as 070 080 012. What follows `wew.`,
+  `w.`, `ext.`, `x` or `#` is left out now, here and in the rows of other people: several customers behind the phone of one
+  company no longer count as one person. A number of 7 or 8 digits is looked for as it stands.
+- **A table that ran out of time is in one list only.** It could stand among the searched tables as well.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.

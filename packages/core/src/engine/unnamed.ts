@@ -79,7 +79,8 @@ async function herself(
         value: `${own.get(a) ?? ''} ${own.get(b) ?? ''}`,
         where: written(`(${q(a)}::text || ' ' || ${q(b)}::text)`),
       });
-  const sure = new Set(keys.map((k) => normal(k.value)));
+  // As the server writes it: it made the other side small too.
+  const sure = new Set(keys.map((k) => own.get(k.column) ?? normal(k.value)));
   for (const { value, where } of candidates) {
     const r = await client.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM ${at} WHERE ${where} = $1`,

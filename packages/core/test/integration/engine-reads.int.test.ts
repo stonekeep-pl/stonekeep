@@ -99,7 +99,9 @@ it('the table of people: once for her own row, once for what somebody else has t
     expect.objectContaining({ table: 'newsletter', rows: 2, columns: ['email', 'telefon'] }),
   );
   // By her key, one for each column: no read of the table.
-  const whole = reads('klienci').filter((t) => !/ WHERE "id" = \$1$/.test(t));
+  const whole = reads('klienci').filter(
+    (t) => !/ WHERE "id" = \$1$/.test(t) && !t.startsWith('SELECT DISTINCT btrim'),
+  );
   expect(whole.length, whole.join('\n\n')).toBe(2);
   // Values of two columns, and whether they are the address of the shop: one read. Then her values.
   const orders = reads('zamowienia').filter((t) => !/SELECT DISTINCT btrim/.test(t));
