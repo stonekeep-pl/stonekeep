@@ -522,6 +522,11 @@ describe('the example pages', () => {
     assert.deepEqual(problems, []);
   });
 
+  it('links outside a sentence are 44 px high for a finger on every subpage', () => {
+    for (const f of ['raport-przykladowy.html', 'sprawdz-projekt.html', 'demo.html', 'opinia.html'])
+      assert.match(distText(f), /@media \(pointer:coarse\),\(max-width:63\.99em\)\{:is\(\.znak,\.stopka nav a,\.linki a\)\{[^}]*min-height:2\.75rem/, f);
+  });
+
   it('the example report shows first what the published version does, and the next version only under the divider', async () => {
     const html = distText('raport-przykladowy.html');
     const [pierwszy, drugi] = html.slice(html.indexOf('<main')).split('Drugi przykład:');

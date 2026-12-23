@@ -40,8 +40,8 @@ h1,.hero>h2{margin:.1rem 0 .7rem}
 .kroki{display:grid;gap:.45rem;margin-top:.4rem;padding-left:1.7rem}
 .kroki li{line-height:1.42}
 .kroki .o{font-weight:600}.kroki .d{white-space:nowrap}
-.pelne{margin-top:.35rem;padding-left:1.7rem;font-size:max(17px,.97rem);color:var(--blada)}
-.pelne summary{cursor:pointer;width:max-content;max-width:100%}.pelne ul{list-style:disc;padding-left:1.2rem;margin-top:.3rem}
+.pelne{margin-top:0;padding-left:1.7rem;font-size:max(17px,.97rem);color:var(--blada)}
+.pelne summary{cursor:pointer;width:max-content;max-width:100%;padding-block:.6rem}.pelne ul{list-style:disc;padding-left:1.2rem;margin-top:.3rem}
 /* closed / standing / unlit */
 .pozycje{display:grid;gap:1rem}
 .dwie h2,.niesprawdzono h2{font-size:clamp(1.7rem,2.55vw,3.2rem);font-weight:400;margin-bottom:1rem}

@@ -295,7 +295,7 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol :is(.faq-item,.regula)[open]>summary::before{display:none}
 .dol :is(.faq-item,.regula)[open]>summary::after{left:auto;right:3px;bottom:calc(50% - 8px);width:30px;height:16px;clip-path:polygon(52% 0,82% 34%,100% 72%,78% 100%,10% 94%,0 66%,24% 30%)}
 /* dotyk i wąskie okna */
-.dol :is(.links,.founder,.raport-akcje,.u-ciebie,.proba) a,.foot a{min-height:44px;display:inline-flex;align-items:center}
+.dol :is(.links,.founder,.raport-akcje,.u-ciebie,.proba) a,.foot a{min-height:44px;display:inline-flex;align-items:center}.dol .demo-alt a{padding-block:10px}
 
 @media (max-width:374px){.dol .d-raport :is(.rz code,pre){letter-spacing:-.06em}.dol .d-naruszenie :is(.godz,fieldset[data-wybor]){grid-template-columns:1fr 1.3fr 1fr;gap:8px 0}.dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-template-columns:1fr}.dol .d-zakres .poziomy li{font-size:1.1875rem}}
 .dol .d-final .kadr>.tlo{--m:linear-gradient(transparent,#000 9vw)}

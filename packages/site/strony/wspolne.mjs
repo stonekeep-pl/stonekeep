@@ -68,6 +68,8 @@ p,li,td{text-wrap:pretty}.kicker{text-wrap:balance}
 .kamien::before{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 55%,#ffffff0d 55.2%,transparent 70%);pointer-events:none}
 .stopka{padding:2.5rem var(--m) 3rem;color:var(--blada);font-size:max(17px,.95rem)}
 .stopka nav{display:flex;flex-wrap:wrap;gap:.4rem 1.6rem;margin-bottom:.8rem}
+/* a finger: every link outside a sentence is 44 px high, and a link inside one is easier to hit without moving the lines */
+@media (pointer:coarse),(max-width:63.99em){:is(.znak,.stopka nav a,.linki a){display:inline-flex;align-items:center;min-height:2.75rem}.menu li a{min-height:2.75rem}.stopka nav{row-gap:0}.linki{row-gap:0!important}:is(p,li) a:not(.przycisk){padding-block:.68rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 `;
 
