@@ -258,9 +258,9 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol .d-demo .form>*{min-width:0}
 .dol .d-demo .form :is([data-komora]>label,legend){line-height:20px;padding:0 0 6px}.dol label{-webkit-user-select:none;user-select:none}
 .dol .d-demo .form .field :is(input:not([type]),[type=email],textarea){min-height:var(--iw);padding:0 .7em;font-size:max(18px,var(--opis))}
-.dol .d-demo .form .field :is(input:not([type]),[type=email],textarea,.seg){border-bottom:1.5px solid var(--tusz);background:linear-gradient(#979080,#a8a191);box-shadow:inset 0 5px 7px -3px #28221899,inset 5px 0 7px -4px #28221873,0 1.5px 0 #fffcf499;color:#0c0f10}
+.dol .d-demo .form .field :is(input:not([type]),[type=email],textarea,.seg){border-bottom:1.5px solid var(--tusz);background:linear-gradient(#d3cbba,#e4ddce);box-shadow:inset 0 5px 7px -3px #28221880,inset 5px 0 7px -4px #28221859,0 1.5px 0 #fffcf499;color:#0c0f10}
 .dol .d-demo .form .field textarea{padding-block:.5em;min-height:5em}
-.dol .d-demo[data-p-imie=tak] #f-name,.dol .d-demo[data-p-email=tak] #f-email,.dol .d-demo[data-p-firma=tak] #f-company,.dol .d-demo[data-p-wiadomosc=tak] #f-msg,.dol .d-demo .seg :checked+span{background:#ebe5d8}
+.dol .d-demo[data-p-imie=tak] #f-name,.dol .d-demo[data-p-email=tak] #f-email,.dol .d-demo[data-p-firma=tak] #f-company,.dol .d-demo[data-p-wiadomosc=tak] #f-msg{background:#fffdf6;border-bottom-width:4px}.dol .d-demo .seg :checked+span{background:var(--tusz);color:var(--jasny);box-shadow:none}
 .dol .d-demo .form .err{line-height:1.2;color:#5b1108}.dol .d-demo .form .field input[aria-invalid=true]{border-bottom:5px solid #5b1108}
 .dol .d-demo :is(.seg,.chips) label{min-height:48px;min-width:44px;padding:0}
 .dol .d-demo .form .seg{display:grid;grid-template-columns:1.5fr repeat(3,1fr);gap:0}
