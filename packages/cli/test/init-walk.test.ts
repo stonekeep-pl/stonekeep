@@ -279,6 +279,11 @@ describe('the CI files', () => {
     // a name of a branch never becomes a part of the script
     expect(githubWorkflow('', 'pl')).not.toContain('${{');
     // what runs does not change from one day to the next
+    // what is not pinned says so, and how to do it
+    expect(githubWorkflow('', 'pl')).toMatch(
+      /# v4 to znacznik[\s\S]*skrót commitu[\s\S]*checkout@v4/,
+    );
+    expect(githubWorkflow('', 'en')).toMatch(/# v4 is a tag[\s\S]*commit hash[\s\S]*checkout@v4/);
     for (const text of both('')) expect(text).toMatch(/-p typescript@\d+\.\d+\.\d+ /);
     expect(githubWorkflow('', 'pl')).toMatch(/actions\/setup-node@[0-9a-f]{40} # v\d+\.\d+\.\d+\n/);
     expect(githubWorkflow('', 'pl')).toMatch(

@@ -75,7 +75,7 @@ checksum stays the same, and a file that may only be read is enough. A ledger th
 **A ledger of 0.9.0** gets three columns, an index and a new version of its append-only trigger with the first entry
 that is written into it, for example by `stonekeep delete --apply`, and not before. The file as it was stays beside it as
 `<ledger>.kopia-0.9.0`, and the command says so. Earlier entries, their hashes and the signed head of that moment verify
-in both files. The copy still holds what an erasure removed from the ledger: delete it when `verify-ledger` has confirmed
+in both files. When the first entry cannot be written, nothing changes and no copy stays. The copy still holds what an erasure removed from the ledger: delete it when `verify-ledger` has confirmed
 the ledger. In your own program, `onUpgrade` tells you the name of the copy.
 
 `verifyEvidence()` and `stonekeep evidence verify <file>` check the format, the chain links,

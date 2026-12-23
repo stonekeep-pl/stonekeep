@@ -529,7 +529,7 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
   terminal and in the file as the text of the model.
 - **The MCP server marks names and texts of the project as untrusted data** in every answer and in its instructions, and
-  a long answer comes in parts (`part`) that say what is missing. 1 MB of schema used to give an answer of 6 MB. The
+  a long answer comes in parts (`part`) that say what is missing and notice (`mark`) when the project changed between them. 1 MB of schema used to give an answer of 6 MB. The
   mark lowers the risk that a model obeys a column name; it does not remove it.
 - `ropa` and `dokumenty` printed yesterday's date between midnight and 1 or 2 a.m. in Poland.
 - A column added by `ALTER TABLE` in a file that sorts before the file that creates the table was lost

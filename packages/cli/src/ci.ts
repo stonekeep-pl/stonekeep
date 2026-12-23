@@ -137,6 +137,13 @@ jobs:
   pii-check${suffix}:
     runs-on: ubuntu-latest
     steps:
+${
+  lang === 'pl'
+    ? `      # v4 to znacznik, który właściciel akcji może przestawić na inny kod. Żeby go przypiąć, wpisz zamiast v4
+      # pełny skrót commitu wydania z github.com/actions/checkout/releases, tak jak niżej przy setup-node.`
+    : `      # v4 is a tag, which the owner of the action can move to other code. To pin it, write the full commit hash
+      # of a release from github.com/actions/checkout/releases instead of v4, as setup-node has below.`
+}
       - uses: actions/checkout@v4
         with:
           persist-credentials: false # ${lang === 'pl' ? 'kolejne kroki nie potrzebują tokenu' : 'the next steps need no token'}
