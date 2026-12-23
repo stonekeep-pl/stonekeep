@@ -20,6 +20,7 @@
 .polec .fuga{left:calc(-1*var(--x));right:auto;width:100vw;top:auto;bottom:0;height:2.6rem;translate:none}
 .nb{white-space:nowrap}
 .znalezione{box-shadow:0 3px 0 var(--limonka)}
+.zwrot .przycisk:active{background:#cfcabd}
 /* two ways */
 .droga{position:relative;z-index:3;padding:2.4rem var(--x)}
 .start+.droga{padding-top:30vw}
@@ -33,7 +34,7 @@
 .passo{display:flex;gap:.9rem}.krok-n{flex:none;font-weight:400}
 .wiersz{display:flex;width:max-content;max-width:100%;background:#20201e;color:var(--kreda);margin:1rem 0 .2rem}
 .wiersz code{flex:1;min-width:0;padding:.85rem 1.1rem;font-size:max(17px,.95rem);user-select:all;overflow-wrap:anywhere}
-.wiersz .przycisk{min-height:0;background:var(--papier);color:var(--tusz);border:1.5px solid #20201e}.wiersz .przycisk:hover{background:#fff}
+.wiersz .przycisk{min-height:0;background:var(--papier);color:var(--tusz);border:1.5px solid #20201e}.wiersz .przycisk:hover{background:#fff}.wiersz .przycisk:active{background:#cfcabd}
 #sam h3{font-weight:500}
 /* what the terminal says stands in the stone, what it means lies beside it in the light */
 .w-skale{margin:2.4rem calc(-1*var(--x)) 0}.w-skale h3{padding:0 var(--x);margin:0 0 1rem}.w-skale .linie{gap:0;margin:0}

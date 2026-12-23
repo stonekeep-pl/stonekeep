@@ -378,6 +378,7 @@ Odeślij mi: cały wynik polecenia (sam tekst), wynik &quot;node -v&quot; i info
     <script>
       (function () {
         document.documentElement.classList.add('js');
+        document.addEventListener('touchstart', function () {}, { passive: true }); // iOS shows :active only then
         document.querySelectorAll('[data-copy][hidden]').forEach(function (b) {
           b.hidden = false;
         });

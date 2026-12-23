@@ -865,4 +865,7 @@ html[data-dol=gotowe] .d-zakres>.cisza{top:var(--cz)}
 @media (min-width:64em) and (max-width:84.99em){
 .d-zakres .kadr>:is(fieldset[data-wybor],.sprawy){left:30vw;font-size:17px;gap:.6em .9em}.d-zakres .kadr>fieldset[data-wybor] label{font-size:17px}
 }
-
+/* the press: what is touched gives way one step and goes darker, so a finger knows it was felt before the page answers; no lime, that is for what has been done */
+.dol .przycisk:active{background:#000}.dol :is(summary,.copy):active{opacity:.68}.dol :is(.seg,.chips) label:active span{filter:brightness(.88)}
+.dol a:not(.przycisk):active,.dol .copy.copy:active{text-decoration-thickness:3px}
+@media (prefers-reduced-motion:no-preference){.dol :is(.przycisk,.copy,summary):active,.dol :is(.seg,.chips) label:active span{translate:0 2px}}

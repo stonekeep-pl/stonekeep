@@ -27,6 +27,9 @@ document.addEventListener('click', (e) => {
   if (a) track('CTA', { where: a.dataset.cta });
 });
 
+// iOS shows the pressed state (:active) only on a page that listens to touch
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 /* ---------- menu ---------- */
 const menu = $('#menu');
 // The sheet lies over the page: while it is open only the logo and the menu answer, for the keyboard and a screen reader too.
