@@ -531,7 +531,7 @@ html[data-styk]:not([data-styk="0"]) .przypis,html:is([data-styk="2"],[data-styk
 @media screen and (forced-colors:none){.dol .d-start .plyta-polecenie{background:linear-gradient(#2b2b2a,#2b2b2a) 50%/84% calc(100% - 42vw) no-repeat}}
 @media screen and (min-width:48em) and (forced-colors:none){.dol .d-start .plyta-polecenie{background-size:84% calc(100% - 20vw)}}
 /* kolory wymuszone: same znaki, wybrane ma obwódkę */
-@media (forced-colors:active){.foot,.foot *,.dol .d,.dol .d :not(.przycisk){color:CanvasText!important;text-shadow:none!important}
-.foot,.dol .d,.dol .d :is(.kadr,.cisza,fieldset,.godz,.dojdzie,.grupa,.kto-co-panele,.plyta-term>div,.tlo *){background:none!important}
+@media print,(forced-colors:active){.foot,.foot *,.dol .d,.dol .d :not(.przycisk){color:CanvasText!important;text-shadow:none!important}
+.foot,.dol .d,.dol .d :is(.kadr,.cisza,fieldset,.godz,.dojdzie,.grupa,.kto-co-panele,.plyta-term>div,.gha-code,.tlo *){background:none!important}
 .dol .d::before,.dol .d::after,.dol .kadr::before,.dol .szew,.dol .tlo,.dol .tlo *,.dol .plyta-polecenie::before,.dol .klin-obraz,.dol .nisza{display:none!important}
 .dol :is(.faq-a,.pelny-klin,.plyta-polecenie){border-image:none!important}.dol .d input:checked+span{outline:2px solid;outline-offset:2px}.dol .d-demo .consent input{appearance:auto}.dol .d-demo .form :is(.field>input,textarea,.seg,.seg span){border:1px solid;box-shadow:none;background:none!important}.dol summary::after{background:CanvasText!important;forced-color-adjust:none}.dol summary::before{display:none!important}}
