@@ -104,7 +104,7 @@ html[data-dol=gotowe] .dol .d-zakres .sprawy{display:none}
 .dol .d-zakres .poziomy{display:grid;grid-template-rows:minmax(69.2vw,auto) minmax(75.8vw,auto) minmax(52vw,auto);gap:0;margin:0}
 .dol .d-zakres .poziomy li{margin:0;padding:5vw var(--os) 0;color:var(--jasny);font-size:max(1.25rem,6.67vw);line-height:1.12;letter-spacing:-.012em;font-weight:370;text-wrap:balance;text-shadow:0 0 .5em #141414e6,0 0 .15em #141414cc}
 .dol .d-zakres .poziomy li:nth-child(n+2){padding-top:0}
-.dol .d-zakres .poziomy li:nth-child(2){margin-top:-4vw}.dol .d-zakres .poziomy li:nth-child(3){padding-bottom:14vw}
+.dol .d-zakres .poziomy li:nth-child(2){margin-top:3.5vw}.dol .d-zakres .poziomy li:nth-child(3){padding-bottom:14vw}
 .dol .d-zakres .poziomy b{display:block;letter-spacing:0;margin-bottom:.3em}
 .dol .d-zakres .wstep{grid-row:2;grid-column:1;margin:0;padding:3vw var(--os) 2vw;max-width:none}
 .dol .d-zakres .matryca{grid-row:5;padding:0 var(--os)}
@@ -345,7 +345,7 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol .d-zakres .poziomy{grid-template-rows:minmax(46vw,auto) minmax(47vw,auto) minmax(34vw,auto)}
 .dol .d-zakres .poziomy li{font-size:var(--srodek);max-width:21em}
 .dol .d-zakres .poziomy li:nth-child(1){padding-top:15vw}
-.dol .d-zakres .poziomy li:nth-child(n+2){margin:0;padding-bottom:0}
+.dol .d-zakres .poziomy li:nth-child(n+2){margin:0;padding:3.6vw var(--os) 0}
 .dol .d-zakres .wstep{padding-block:1.5vw;max-width:44em}
 /* naruszenie */
 .dol .d-naruszenie{--gs:110vw;--gx:-9vw}
