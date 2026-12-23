@@ -59,7 +59,7 @@ import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-fi
 import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { databaseDriver, hasLedger, openConfiguredLedger } from './evidence-commands.js';
-import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
+import { printRequestAssessment, reserveRunReport, systemPl } from './request-status-command.js';
 import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
 import type { Io } from './index.js';
 
@@ -249,8 +249,6 @@ const NOTE: Readonly<Record<RunNote['kind'], (name: string) => string>> = {
     `zdarzenie ${name} działa w bazie samo, w swoim czasie, i może skopiować albo przywrócić dane. Sprawdź, co robi`,
   binary_log: () =>
     'serwer prowadzi dziennik binarny. Dawne dane tej osoby zostaną w nim, aż wygaśnie, i trafiają do replik oraz programów, które go czytają. Sprawdź, kto to jest',
-  databases: (names) =>
-    `to konto widzi bazy: ${names}. Jeśli dane tej osoby mogą być też w innej bazie, sprawdź ją osobno`,
   sequence: (name) =>
     `wyzwalacz pobiera numer z sekwencji ${name}. Ten numer nie wraca, gdy zmiany są wycofane`,
   general_log: () =>
@@ -266,13 +264,20 @@ const printBlind = (places: readonly UncoveredTable[] | undefined, io: Io): void
         `  cała baza: to konto nie widzi wszystkich tabel, więc nikt nie wie, czego brakuje. Administrator może dać prawo: ${u.grant};\n`,
       );
 };
+/** What is complete, and for what. The server does not say that there is a database this login may not see. */
+const printDatabases = (names: readonly string[] | undefined, io: Io): void => {
+  if (names?.length)
+    io.stdout(
+      `Przeszukano tylko bazy, które widzi to konto: ${names.join(', ')}. O innych bazach na tym serwerze wynik nic nie mówi.\n`,
+    );
+};
 const printNotes = (notes: readonly RunNote[] | undefined, io: Io): void => {
   for (const n of notes ?? []) io.stdout(`  uwaga      ${NOTE[n.kind](n.name ?? '')}.\n`);
 };
 
 const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'dwie tabele wskazują się nawzajem kluczami, które nie mogą być puste',
-  not_supported: 'takiej bazy usuwanie jeszcze nie obsługuje (powód niżej)',
+  not_supported: 'tu usuwanie się nie uruchomi (powód niżej)',
   inherited_table: 'dziedziczy po tabeli z planu i ma wiersze tej osoby',
   shared_key: 'wartość, która łączy wiersze z osobą, ma też ktoś inny',
   needed_outside: 'ma wiersze, które wskazują wiersze z planu i nie mogą zostać bez nich',
@@ -546,9 +551,7 @@ export function printDeletionReport(r: DeletionReport, io: Io): void {
     `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n\n`,
   );
   for (const c of r.connectors) {
-    const server = { mysql: 'MySQL', mariadb: 'MariaDB', none: c.connector }[
-      c.database?.server ?? 'none'
-    ];
+    const server = systemPl(c.connector, r.connectors);
     // The service said yes, and the record can still be read there. That is not "done".
     const left = c.coverage?.some((x) => x.cause === 'still_there') === true;
     io.stdout(
@@ -587,7 +590,7 @@ const TECHNICAL_PL: Readonly<Record<DeletionReport['status'], string>> = {
 function printRequestStatus(r: DeletionReport, io: Io): void {
   if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
-  printRequestAssessment(r.request, io, r.id);
+  printRequestAssessment(r.request, r.connectors, io, r.id);
   if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
     io.stdout(
       'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
@@ -648,13 +651,13 @@ function printExportPlan(r: ExportResult, io: Io): void {
                   ? `${untouchedPl(u)}; nie ma ich w kopii`
                   : u.reason === 'looks_linked' && u.rows !== undefined && !u.kinds?.length
                     ? `do sprawdzenia: ${rowsPl(u.rows)}, bo nie wiadomo, czy to jej dane (${(u.columns ?? []).join(', ')}); nie ma ich w kopii`
-                    : u.reason === 'not_readable' ||
-                        u.reason === 'inherited' ||
-                        u.reason === 'not_searched'
-                      ? untouchedPl(u)
-                      : u.kinds?.length
-                        ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
-                        : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
+                    : u.reason === 'not_readable'
+                      ? `${untouchedPl(u)}${u.columns?.length ? `: ${u.columns.join(', ')}` : ''}`
+                      : u.reason === 'inherited' || u.reason === 'not_searched'
+                        ? untouchedPl(u)
+                        : u.kinds?.length
+                          ? `może zawierać dane tej osoby (${(u.columns ?? []).join(', ')}).${kindsPl(u)} Nie ma jej w kopii`
+                          : `może zawierać dane tej osoby, ale ${u.reason === 'excluded' ? 'jest wyłączona w konfiguracji' : 'nie ma powiązania z osobą'}; nie ma jej w kopii`
       }\n`,
     );
   if (r.alsoOthers?.length)
@@ -676,6 +679,7 @@ function printExportPlan(r: ExportResult, io: Io): void {
     io.stdout(
       'Kopia nie jest pełna: ktoś musi sprawdzić miejsca wymienione wyżej. Archiwum to zapisze, a kod wyjścia to 4.\n',
     );
+  printDatabases(r.databases, io);
 }
 
 function printExportFile(r: ExportResult, io: Io): void {

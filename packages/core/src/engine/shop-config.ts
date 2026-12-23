@@ -80,7 +80,8 @@ const PRESTA: readonly Link[] = [
 /**
  * Dictionaries of PrestaShop 8.2.9: names of taxes, countries, products and pages. Looked through in a
  * real installation, by exact name, so a table of an extension is never taken for one of them. What may
- * hold people (`log`, `mail`, `order_payment`, `employee`, `store`) is not here on purpose.
+ * hold people (`log`, `mail`, `order_payment`, `employee`, `store`) is not here on purpose, and neither are
+ * `admin_filter` and `request_sql`: a filter or a question somebody saved can have the name of a customer.
  */
 const DICTIONARIES = new Set(
   (
@@ -95,8 +96,19 @@ const DICTIONARIES = new Set(
 );
 
 const tableNames = (catalog: Catalog): string[] => [...catalog.tables.keys()];
+/** Tables of PrestaShop 8.2.9 that look like people and hold no customer, each with its reason for the config. */
+const NO_CUSTOMER: Readonly<Record<string, string>> = {
+  contact: 'działy sklepu, do których piszą klienci, i adresy tych działów',
+  currency: 'waluty sklepu',
+  specific_price_rule_condition: 'warunki promocji, np. kategoria albo producent',
+  webservice_account: 'klucze programów, które łączą się ze sklepem',
+};
+
 const has = (catalog: Catalog, table: string, ...columns: string[]): boolean =>
   columns.every((c) => catalog.tables.get(table)?.columns.some((x) => x.name === c));
+
+const reasonOf = (table: string): string | undefined =>
+  DICTIONARIES.has(table) ? 'słownik PrestaShop' : NO_CUSTOMER[table];
 
 export function shopOf(catalog: Catalog): Shop | undefined {
   for (const t of tableNames(catalog)) {
@@ -175,7 +187,7 @@ export function shopConfig(catalog: Catalog): ShopConfig | undefined {
     ({ name }) =>
       platform === 'prestashop' &&
       name.startsWith(prefix) &&
-      DICTIONARIES.has(name.slice(prefix.length)),
+      reasonOf(name.slice(prefix.length)) !== undefined,
   );
   if (settled.length > 0)
     lines.push(
@@ -183,7 +195,7 @@ export function shopConfig(catalog: Catalog): ShopConfig | undefined {
       'unrelatedTables:',
       ...settled.map(
         ({ name, columns }) =>
-          `  ${name}: { reason: słownik PrestaShop, columns: [${columns.map((c) => c.name).join(', ')}] }`,
+          `  ${name}: { reason: '${reasonOf(name.slice(prefix.length)) ?? ''}', columns: [${columns.map((c) => c.name).join(', ')}] }`,
       ),
     );
   const own = new Set((platform === 'woocommerce' ? WOO : PRESTA).flatMap((l) => [l[0], l[2]]));
@@ -193,6 +205,6 @@ export function shopConfig(catalog: Catalog): ShopConfig | undefined {
     extensions: tableNames(catalog)
       .filter((t) => t.startsWith(prefix))
       .map((t) => t.slice(prefix.length))
-      .filter((t) => !own.has(t) && !DICTIONARIES.has(t)),
+      .filter((t) => !own.has(t) && reasonOf(t) === undefined),
   };
 }

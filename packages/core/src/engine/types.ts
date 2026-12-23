@@ -449,10 +449,9 @@ export interface RunNote {
   /**
    * `event`: runs by itself, and may copy or bring back rows · `sequence`: a trigger takes a number, which
    * no rollback gives back · `general_log`, `slow_log`: the server writes questions down, with her values ·
-   * `binary_log`: old values stay in it until it expires, and replicas read it ·
-   * `databases`: all this login sees, so that a person notices one that is missing.
+   * `binary_log`: old values stay in it until it expires, and replicas read it.
    */
-  kind: 'event' | 'sequence' | 'general_log' | 'slow_log' | 'binary_log' | 'databases';
+  kind: 'event' | 'sequence' | 'general_log' | 'slow_log' | 'binary_log';
   name?: string;
 }
 
@@ -469,6 +468,8 @@ export interface UntriedValue {
 
 export interface DeleteResult {
   notes?: RunNote[];
+  /** As in `ExportResult`: the result says nothing about any other database of the server. */
+  databases?: string[];
   /** The kind of database server, when it is not PostgreSQL. */
   server?: 'mysql' | 'mariadb';
   /** Functions of the shop that this run started although it changed nothing with them. */
@@ -556,6 +557,11 @@ export interface ExportResult {
   uncovered?: UncoveredTable[];
   /** False: rows that may be hers are not in the copy, or a question is open. */
   complete: boolean;
+  /**
+   * MySQL and MariaDB: the databases this login could see. `complete` holds for these: a server does not even
+   * say that there is another one.
+   */
+  databases?: string[];
   /** Rows a person decided to leave out. The person who asked should be told. */
   leftOut?: { table: string; rows: number; columns: string[] }[];
   /** Places without a link where her e-mail, phone or key was looked for, in vain. */

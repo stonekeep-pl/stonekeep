@@ -199,9 +199,9 @@ function hidden(
   return [...around.relations].flatMap(([table, rel]): UncoveredTable[] => {
     if (rel.schema !== catalog.schema || rel.partition) return [];
     const seen = catalog.tables.get(rel.name);
-    const blind = !seen || rel.columns.some((c) => !seen.columns.some((x) => x.name === c));
-    return blind || (scopes.has(table) && rel.rowSecurity)
-      ? [{ table, reason: 'not_readable' }]
+    const columns = rel.columns.filter((c) => seen?.columns.some((x) => x.name === c) !== true);
+    return columns.length > 0 || !seen || (scopes.has(table) && rel.rowSecurity)
+      ? [{ table, reason: 'not_readable', ...(seen && columns.length > 0 ? { columns } : {}) }]
       : [];
   });
 }
@@ -439,6 +439,8 @@ export class PostgresConnector implements Connector {
   protected surroundings(client: pg.Client): Promise<Surroundings> {
     return readSurroundings(client, this.config.connection.schema);
   }
+  /** The databases a search went through, where a login may not see all of them. */
+  protected readonly searchedDatabases?: () => string[];
   /** What this login may not see at all. PostgreSQL shows the names of everything to everybody. */
   protected blind?(client: pg.Client): Promise<UncoveredTable[]>;
   /** A mark of the tables as they are now: see `schema-mark.ts`. */
@@ -977,6 +979,7 @@ export class PostgresConnector implements Connector {
     const { notFound = [], judged = [], looked = [], shopWide = [] } = plan ?? {};
     const missing = uncovered.filter((u) => u.settled !== true);
     const complete = decisions.length === 0 && missing.length === 0;
+    const databases = this.searchedDatabases?.() ?? [];
     const result: ExportResult = {
       operation: 'export',
       dryRun,
@@ -985,6 +988,7 @@ export class PostgresConnector implements Connector {
       ...(uncovered.length > 0 ? { uncovered } : {}),
       ...(alsoOthers.length > 0 ? { alsoOthers } : {}),
       complete,
+      ...(databases.length > 0 ? { databases } : {}),
       ...(leftOut.length > 0 ? { leftOut } : {}),
       ...(notFound.length > 0 ? { notFound } : {}),
       ...(judged.length > 0 ? { judged } : {}),
@@ -1008,6 +1012,7 @@ export class PostgresConnector implements Connector {
 
     const { zip } = buildExportZip(tables, options.now ?? new Date(), {
       complete,
+      ...(databases.length > 0 ? { databases } : {}),
       ...(missing.length > 0
         ? {
             missing: missing.map(({ table, rows, columns }) => ({

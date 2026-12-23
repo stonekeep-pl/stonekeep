@@ -51,6 +51,32 @@ describe('a connector config for a shop', () => {
     expect(config.tables.sklep7_wc_orders?.retain?.reason).toContain('DO UZUPEŁNIENIA');
     expect(shop?.extensions).toEqual(['paczki_kurier']);
   });
+
+  it('settles the tables of PrestaShop without a customer, each with its reason, and no other', () => {
+    const shop = shopConfig(
+      catalog({
+        ps_customer: ['id_customer', 'id_shop_group', 'secure_key', 'email'],
+        ps_customer_thread: ['id_customer_thread', 'id_customer', 'id_contact'],
+        ps_contact: ['id_contact', 'email', 'customer_service', 'position'],
+        ps_currency: ['id_currency', 'precision'],
+        // A saved filter can hold the name of a customer, and an employee can be one.
+        ps_admin_filter: ['id', 'employee', 'filter'],
+        ps_request_sql: ['id_request_sql', 'name', 'sql'],
+        ps_employee: ['id_employee', 'email'],
+        ps_mail: ['id_mail', 'recipient'],
+      }),
+    );
+    const { config } = parseConnectorConfig(shop?.yaml ?? '');
+    expect(
+      Object.entries(config.unrelatedTables).map(([t, x]) => [t, x.reason, x.columns.length]),
+    ).toEqual([
+      ['ps_contact', expect.stringContaining('działy sklepu'), 4],
+      ['ps_currency', 'waluty sklepu', 2],
+    ]);
+    expect([...(shop?.extensions ?? [])].sort()).toEqual([
+      ...['admin_filter', 'employee', 'mail', 'request_sql'],
+    ]);
+  });
 });
 
 describe('a word for people that is also the name of a table', () => {

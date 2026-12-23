@@ -1444,11 +1444,32 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect((all.uncovered ?? []).map((u) => u.table)).toContain('zapiski');
     });
 
+    it('a column this login may only change is named, and the run goes on without it', async () => {
+      const p = await shop(
+        `${SHOP} CREATE TABLE karty (id int PRIMARY KEY, opis text, tajne text); INSERT INTO karty VALUES (1, 'x', 'anna@example.test');`,
+        { rights: 'USAGE' },
+      );
+      const give = (right: string, table: string): Promise<unknown> =>
+        run(server.admin, `GRANT ${right} ON "${p.name}"."${table}" TO ${p.login}`);
+      for (const t of ['klienci', 'zamowienia', 'pozycje']) await give('SELECT', t);
+      await give('SELECT (id, opis), UPDATE (tajne)', 'karty');
+      const r = await engine(p.url).export('1', { dryRun: true });
+      expect(r.complete).toBe(false);
+      expect(r.uncovered).toContainEqual({
+        table: 'karty',
+        reason: 'not_readable',
+        columns: ['tajne'],
+      });
+      // The list of places does not call it searched either.
+      const karty = (r.looked ?? []).find((x) => x.table === 'karty');
+      expect(karty?.columns.find((c) => c.name === 'tajne')?.state).toBe('open');
+    });
+
     it('the plan and the copy name the databases this login sees', async () => {
       const unseen = await shop();
       const p = await shop();
-      for (const { notes } of [await look(p), await engine(p.url).export('1', { dryRun: true })]) {
-        const names = (notes ?? []).find((n) => n.kind === 'databases')?.name?.split(', ') ?? [];
+      for (const r of [await look(p), await engine(p.url).export('1', { dryRun: true })]) {
+        const names = r.databases ?? [];
         // The empty database test, which MariaDB shows to everybody, says nothing.
         expect(names).toEqual([p.name]);
         expect(names).not.toContain(unseen.name);

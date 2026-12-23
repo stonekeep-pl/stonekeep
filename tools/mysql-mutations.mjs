@@ -343,4 +343,22 @@ export const MUTATIONS = [
   ],
   ['mysql.ts', '...(isUnread(way, schema, world) ? { unread: true as const } : {}),', '', 'W3'],
   ['mysql.ts', 'if (this.unsure.size === 0) return result;', 'return result;', 'W3'],
+  [
+    'mysql-catalog.ts',
+    "if (!r.rights.includes('select')) continue;",
+    '',
+    'a column this login may only change is named',
+  ],
+  [
+    'postgres.ts',
+    '...(seen && columns.length > 0 ? { columns } : {})',
+    '',
+    'a column this login may only change is named',
+  ],
+  [
+    'mysql.ts',
+    'this.seen = await readDatabases(client);',
+    '',
+    'the plan and the copy name the databases this login sees',
+  ],
 ];

@@ -81,12 +81,21 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     const dry = await run(...EXPORT, '--dry-run');
     expect([dry.code, dry.stderr, existsSync(zip)]).toEqual([0, '', false]);
     expect(dry.stdout).toMatch(/zamowienia +2 wiersze/);
-    expect(dry.stdout).toContain(`to konto widzi bazy: ${p.name}`);
+    const only = `Przeszukano tylko bazy, które widzi to konto: ${p.name}. O innych bazach`;
+    expect(dry.stdout).toContain(only);
     const real = await run(...EXPORT, '-o', 'kopia.zip');
     expect([real.code, real.stderr, existsSync(zip)]).toEqual([0, '', true]);
     for (const hers of ['anna@example.test', 'ulica Anny', 'Łódź, Żabia 1'])
       expect(inZip()).toContain(hers);
     expect(inZip()).not.toMatch(/bartek|Bartka/i);
+    // Who opens the file later reads there for which databases "complete" was said.
+    const manifest = Object.entries(unzipSync(readFileSync(zip))).find(([f]) =>
+      f.endsWith('manifest.json'),
+    );
+    expect(JSON.parse(strFromU8(manifest?.[1] ?? new Uint8Array()))).toMatchObject({
+      complete: true,
+      databases: [p.name],
+    });
   });
 
   it('a copy: a row that came after the plan was shown stops it, and no file is made', async () => {
@@ -115,7 +124,11 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect(real.code).toBe(0);
     // Said as soon as COMMIT was answered, for a run that dies before its report.
     expect(real.stderr).toMatch(/^Jeśli ten przebieg [^\n]*--finish-earlier-erasure \S+\n$/);
-    expect(real.stdout).toContain(server.name === 'mariadb' ? '[MariaDB]' : '[MySQL]');
+    const label = server.name === 'mariadb' ? 'MariaDB' : 'MySQL';
+    expect(real.stdout).toContain(`[${label}]`);
+    // The list of the request names the same server; only lines to paste say `connector: postgres`.
+    expect(real.stdout).toMatch(new RegExp(`^  ${label} +klienci `, 'm'));
+    expect(real.stdout).not.toMatch(/^ {2}postgres /m);
     expect(await people()).toEqual([2]);
     expect(await sql(p.admin, 'SELECT id FROM zamowienia')).toEqual([{ id: 20 }]);
     await run(...DELETE, '--mode', 'delete', '--apply', '--plan', code);

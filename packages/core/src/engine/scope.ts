@@ -137,7 +137,7 @@ const REFUSED: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
   key_loop: 'two tables point at each other through keys that may not be empty',
   inherited_table: 'a table that inherits from a planned one holds rows of this person',
   shared_key: 'rows are found by a value that another person has too',
-  not_supported: 'this kind of database is not supported for a deletion',
+  not_supported: 'a deletion is not supported here',
   needed_outside:
     'rows of another schema point at rows of the plan and their link may not be empty',
   unseen_function:

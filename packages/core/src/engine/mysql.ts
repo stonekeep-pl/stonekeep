@@ -20,6 +20,7 @@ import {
   isMaria,
   mysql,
   namesOfServer,
+  readDatabases,
   readNotes,
   readSurroundingsMysql,
   REGEX_LIMIT,
@@ -390,6 +391,7 @@ export class MysqlConnector extends PostgresConnector {
   protected override async surroundings(client: pg.Client): Promise<Surroundings> {
     const { schema } = this.config.connection;
     this.notes = await readNotes(client, schema);
+    this.seen = await readDatabases(client);
     return readSurroundingsMysql(client, schema);
   }
   private notes: RunNote[] = [];
@@ -397,9 +399,16 @@ export class MysqlConnector extends PostgresConnector {
   private takenAway: string[] = [];
   /** Accepted functions with a hidden text that may run: what they write, no rollback has to take back. */
   private readonly unsure = new Map<string, string>();
+  private seen: string[] = [];
+  protected override readonly searchedDatabases = (): string[] => this.seen;
   private withNotes<T extends object>(result: T): T {
     // The same object: a copy that a person confirmed is known by the result of its dry run.
-    return this.notes.length > 0 ? Object.assign(result, { notes: this.notes }) : result;
+    const databases = this.searchedDatabases();
+    return Object.assign(
+      result,
+      this.notes.length > 0 ? { notes: this.notes } : {},
+      databases.length > 0 ? { databases } : {},
+    );
   }
   override async delete(
     ...args: Parameters<PostgresConnector['delete']>

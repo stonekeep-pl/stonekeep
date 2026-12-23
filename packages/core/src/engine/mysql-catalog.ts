@@ -378,6 +378,9 @@ export async function introspectMysql(client: pg.Client, schema: string): Promis
       stored.add(r.t);
       continue;
     }
+    // The server shows a column that this login may only change. Reading it would end the whole run, so it is
+    // left out here and named as a place nobody could look into.
+    if (!r.rights.includes('select')) continue;
     const table = tables.get(r.t) ?? { name: r.t, columns: [], primaryKey: [] };
     tables.set(r.t, table);
     table.columns.push({
@@ -496,6 +499,15 @@ export async function namesOfServer(
   };
 }
 
+/** Every database this login sees, but the empty `test` that MariaDB shows to everybody. */
+export async function readDatabases(client: pg.Client): Promise<string[]> {
+  const { rows } = await client.query<{ n: string }>(
+    `SELECT SCHEMA_NAME AS n FROM information_schema.SCHEMATA WHERE ${ofUsers('SCHEMA_NAME')}
+        AND (SCHEMA_NAME <> 'test' OR EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'test'))`,
+  );
+  return rows.map((r) => r.n).sort();
+}
+
 /** What works on this server by itself or writes down what is asked, for a sentence beside the plan. */
 export async function readNotes(client: pg.Client, schema: string): Promise<RunNote[]> {
   const events = await client.query<{ n: string }>(
@@ -507,14 +519,7 @@ export async function readNotes(client: pg.Client, schema: string): Promise<RunN
       'SELECT @@GLOBAL.general_log AS "all", @@GLOBAL.slow_query_log AS "slow", @@GLOBAL.log_bin AS "bin"',
     )
   ).rows;
-  const databases = await client.query<{ n: string }>(
-    `SELECT SCHEMA_NAME AS n FROM information_schema.SCHEMATA WHERE ${ofUsers('SCHEMA_NAME')}
-        -- MariaDB shows its empty database "test" to everybody
-        AND (SCHEMA_NAME <> 'test' OR EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'test'))
-      ORDER BY SCHEMA_NAME`,
-  );
   return [
-    { kind: 'databases', name: databases.rows.map((r) => r.n).join(', ') },
     ...events.rows.map(({ n }): RunNote => ({ kind: 'event', name: n })),
     ...(logs?.all === '1' ? [{ kind: 'general_log' as const }] : []),
     ...(logs?.slow === '1' ? [{ kind: 'slow_log' as const }] : []),

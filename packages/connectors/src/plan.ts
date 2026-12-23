@@ -28,8 +28,7 @@ type Part = (typeof PARTS)[number];
 
 const PART_PL: Readonly<Record<Part, string>> = {
   database: 'inna baza danych albo inny serwer',
-  schema:
-    'struktura bazy (tabele, klucze, wyzwalacze, funkcje lub prawa) albo główna wersja serwera PostgreSQL',
+  schema: 'struktura bazy (tabele, klucze, wyzwalacze, funkcje lub prawa) albo wersja serwera bazy',
   config: 'konfiguracja łącznika',
   rules: 'kolumny z danymi osobowymi (mapa, reguły) albo decyzja reguł przechowywania',
   rows: 'liczba wierszy osoby albo same wiersze',

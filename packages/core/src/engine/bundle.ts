@@ -24,6 +24,8 @@ export interface ExportManifest {
   hashAlgorithm: 'sha256';
   /** Missing in copies of 0.9.0 and older: nobody checked then. */
   complete?: boolean;
+  /** MySQL and MariaDB: the databases the login could see. What is said here holds for these and for no other. */
+  databases?: string[];
   /** Where rows of the person may be that are not in this copy. */
   missing?: { table: string; rows?: number; columns?: string[] }[];
   /** Rows the controller decided to leave out, because they also concern somebody else. */
@@ -76,7 +78,7 @@ function safeFileName(table: string): string {
 export function buildExportZip(
   tables: readonly ExportTable[],
   generatedAt: Date,
-  scope: Pick<ExportManifest, 'complete' | 'missing' | 'leftOut' | 'alsoOthers'> = {},
+  scope: Pick<ExportManifest, 'complete' | 'databases' | 'missing' | 'leftOut' | 'alsoOthers'> = {},
 ): { zip: Uint8Array; manifest: ExportManifest } {
   const mtime = generatedAt;
   const entries: Zippable = {};

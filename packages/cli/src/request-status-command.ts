@@ -59,8 +59,20 @@ function describeProblemPl(p: NonNullable<RequestAssessment['problems']>[number]
   }
 }
 
+type Systems = readonly { connector: string; database?: { server?: string } }[];
+/** The database as a person knows it. In the config and in a decision it is called `postgres` on every server. */
+export const systemPl = (connector: string, systems: Systems): string => {
+  const server = systems.find((s) => s.connector === connector)?.database?.server;
+  return { mysql: 'MySQL', mariadb: 'MariaDB' }[server ?? ''] ?? connector;
+};
+
 /** Operator summary in Polish, shared by `delete` and `request-status`. */
-export function printRequestAssessment(r: RequestAssessment, io: Io, reportId?: string): void {
+export function printRequestAssessment(
+  r: RequestAssessment,
+  systems: Systems,
+  io: Io,
+  reportId?: string,
+): void {
   if (reportId !== undefined) io.stdout(`Numer raportu: ${reportId}\n`);
   io.stdout(`Wniosek: ${DECISION_PL[r.decision]}\n`);
   for (const c of r.resources) {
@@ -71,7 +83,7 @@ export function printRequestAssessment(r: RequestAssessment, io: Io, reportId?: 
         ? `, ${confirmedPl(c)}: ${c.confirmation.evidence} (${c.confirmation.confirmedBy}, ${c.confirmation.confirmedOn})`
         : '';
     io.stdout(
-      `  ${pad(c.connector, 12)} ${pad(c.resource, 20)} ${pad(describeStatePl(c), 26)} ${count}${basis}\n`,
+      `  ${pad(systemPl(c.connector, systems), 12)} ${pad(c.resource, 20)} ${pad(describeStatePl(c), 26)} ${count}${basis}\n`,
     );
   }
   if (r.problems) {
@@ -457,7 +469,7 @@ export function runRequestStatus(file: string, flags: StatusFlags, io: Io): numb
       )}\n`,
     );
   else {
-    printRequestAssessment(request, io, report.id);
+    printRequestAssessment(request, report.connectors, io, report.id);
     printManualRoute(manualSteps, io);
     if (manualSteps.length > 0) printDates(dates, dateProblems, manualSteps, today, io);
     io.stdout(
