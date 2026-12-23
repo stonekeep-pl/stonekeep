@@ -181,6 +181,30 @@ describe('every place of the database is in the list', () => {
     );
   });
 
+  it('a table on another server is never read, because some of them start a program', async () => {
+    await sql(
+      url,
+      `${K} CREATE FOREIGN DATA WRAPPER nic; CREATE SERVER daleko FOREIGN DATA WRAPPER nic; CREATE FOREIGN TABLE zdalna (id int, email text) SERVER daleko OPTIONS (program 'nic');`,
+    );
+    const sent: string[] = [];
+    const plain = Reflect.get(pg.Client.prototype, 'query') as (...a: unknown[]) => unknown;
+    Reflect.set(pg.Client.prototype, 'query', function (this: pg.Client, ...args: unknown[]) {
+      const first = args[0] as string | { text?: string };
+      sent.push(typeof first === 'string' ? first : (first.text ?? ''));
+      return plain.apply(this, args);
+    });
+    try {
+      await plan();
+      await engine().export('1', { dryRun: true });
+      await engine().delete('1', 'delete', { dryRun: false });
+    } finally {
+      Reflect.set(pg.Client.prototype, 'query', plain);
+    }
+    expect(sent.some((t) => t.includes('"klienci"'))).toBe(true);
+    // Our statements name a table only with its schema and in quotes.
+    expect(sent.filter((t) => /"zdalna"/.test(t))).toEqual([]);
+  });
+
   it('a list with a hole is open by itself', async () => {
     await sql(
       url,

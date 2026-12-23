@@ -244,10 +244,7 @@ interface Stored {
   /** `parts`: a partitioned table with a part on another server. It holds no row itself. */
   /** `objects`: large objects, for a statement about those that no column names. */
   kind: 'materialized view' | 'foreign table' | 'parts' | 'objects';
-  /**
-   * Of a foreign table: its server, and a mark of the options that say where it leads. Not the options
-   * themselves: with some wrappers a password is among them, and this goes into the config.
-   */
+  /** Of a foreign table: its server, and a mark of where it leads. See `placeOf`. */
   source?: string;
   readable: boolean;
   /** A view made WITH NO DATA holds nothing and cannot be read. */
@@ -278,6 +275,16 @@ export interface Surroundings {
 
 /** A row of a partition belongs to the table that the plan names. */
 const ROOT = `CASE WHEN c.relispartition THEN (SELECT x.relname FROM pg_class x WHERE x.oid = ${readThrough('c')}) ELSE c.relname END`;
+/**
+ * The options of a server or a foreign table that say where it leads. The mark of them goes into the config,
+ * and that into git, where somebody could try out a weak password against it. So a value counts only where the
+ * option is known to name a place; of any other one, such as `password`, `url` or `program`, only its name.
+ */
+const placeOf = (options: string): string =>
+  `(SELECT array_agg(o.told ORDER BY o.told) FROM (
+      SELECT CASE WHEN lower(split_part(x, '=', 1)) IN ('host', 'hostaddr', 'port', 'dbname', 'database', 'service', 'servername', 'dbserver', 'address',
+                         'schema', 'schema_name', 'table', 'table_name', 'collection', 'filename') AND strpos(x, '@') = 0
+                  THEN x ELSE split_part(x, '=', 1) END AS told FROM unnest(${options}) x) o)`;
 const OF_EXTENSION =
   "EXISTS (SELECT 1 FROM pg_depend e WHERE e.classid = 'pg_class'::regclass AND e.objid = c.oid AND e.deptype = 'e')";
 const USER_SCHEMA = (alias: string): string =>
@@ -401,7 +408,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
     c: { name: string; type: string }[] | null;
   }>(
     `SELECT json_build_object('s', n.nspname, 't', c.relname, 'k', c.relkind, 'p', c.relispopulated, 'x', ${OF_EXTENSION},
-              'o', (SELECT v.srvname || '#' || left(encode(sha256(convert_to(json_build_array(v.srvname, (SELECT array_agg(u.x ORDER BY u.x) FROM unnest(v.srvoptions) u(x)), (SELECT array_agg(u.x ORDER BY u.x) FROM unnest(f.ftoptions) u(x)))::text, 'UTF8')), 'hex'), 16) FROM pg_foreign_table f JOIN pg_foreign_server v ON v.oid = f.ftserver WHERE f.ftrelid = c.oid),
+              'o', (SELECT v.srvname || '#' || left(md5(json_build_array(v.srvname, ${placeOf('v.srvoptions')}, ${placeOf('f.ftoptions')})::text), 16) FROM pg_foreign_table f JOIN pg_foreign_server v ON v.oid = f.ftserver WHERE f.ftrelid = c.oid),
               'r', has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT'),
               'c', (SELECT json_agg(json_build_object('name', a.attname, 'type', y.typname) ORDER BY a.attnum)
                       FROM pg_attribute a JOIN pg_type y ON y.oid = a.atttypid

@@ -339,7 +339,9 @@ it is named as such a place, and where a key of it with `ON DELETE CASCADE` lead
 "It stays, because ..." does not say that nobody is in there. So an approval closes no table that the program can never
 search: files (`bytea`, large objects), an index of words, a table on another server. There are two ways. Say it once about the table,
 with the day and the role; the report of every case shows it, and it ends when the columns change, or the place a
-table on another server leads to:
+table on another server leads to. That place is the `source`: the name of the server and a mark of the options that are
+known to name a place, such as host, port, database and table. Of any other option only the name is in the mark, never
+the value, because it may be a password; so a change of such a value is not noticed:
 
 ```yaml
 unrelatedTables:

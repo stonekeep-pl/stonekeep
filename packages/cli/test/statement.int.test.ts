@@ -67,7 +67,7 @@ const approve = (table: string): string =>
 
 const FILES = 'CREATE TABLE zalaczniki (id int PRIMARY KEY, plik bytea)';
 const FAR =
-  "CREATE FOREIGN DATA WRAPPER nic; CREATE SERVER daleko FOREIGN DATA WRAPPER nic OPTIONS (host 'a.example', haslo 'tajne-123'); CREATE FOREIGN TABLE zdalna (id int, tresc text) SERVER daleko OPTIONS (table_name 'klienci_eu')";
+  "CREATE FOREIGN DATA WRAPPER nic; CREATE SERVER daleko FOREIGN DATA WRAPPER nic OPTIONS (host 'a.example', password 'tajne-123', url 'x://jan:tajne-123@a.example'); CREATE FOREIGN TABLE zdalna (id int, tresc text) SERVER daleko OPTIONS (table_name 'klienci_eu')";
 
 describe('a table outside of the plan that the program can never search', () => {
   it.each([
@@ -122,6 +122,17 @@ describe('a table outside of the plan that the program can never search', () => 
       expect((await remove(kept, '2')).code).toBe(4);
     },
   );
+
+  it('the line for it says nothing that would help to try out a password', async () => {
+    await sql(url, FAR);
+    const kept = (await remove('', '1', ['2'])).config.replace(/^[\s\S]*?subject: [^\n]*\n/, '');
+    // Another password or address with a password in it gives the same mark, so the mark cannot tell them apart.
+    await sql(
+      url,
+      "ALTER SERVER daleko OPTIONS (SET password 'inne-456', SET url 'x://jan:inne-456@a.example')",
+    );
+    expect((await remove(kept, '2')).code).toBe(0);
+  });
 });
 
 describe('a person who looked', () => {
