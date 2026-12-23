@@ -526,6 +526,9 @@ html[data-styk] :is(.przypis,.akt-7 .akt-w>*){transition:160ms}
 html[data-styk]:not([data-styk="0"]) .przypis,html:is([data-styk="2"],[data-styk="3"]) .akt-7 .akt-w>:not(.plyta),html[data-styk="3"] .akt-7 .plyta{opacity:0;visibility:hidden}
 }
 @media screen and (min-width:48em) and (max-width:63.99em){html[data-styk] .d-raport{--lw:8vw}html[data-styk]:not([data-styk="0"]) .d-raport .wiersze{box-shadow:0 9vw var(--kreda)}}
+/* płyta poleceń ma ciemne dno, zanim dojdzie jej obraz: jasny tekst jest od razu czytelny */
+@media screen and (forced-colors:none){.dol .d-start .plyta-polecenie{background:linear-gradient(#2b2b2a,#2b2b2a) 50%/84% calc(100% - 42vw) no-repeat}}
+@media screen and (min-width:48em) and (forced-colors:none){.dol .d-start .plyta-polecenie{background-size:84% calc(100% - 20vw)}}
 /* kolory wymuszone: same znaki, wybrane ma obwódkę */
 @media (forced-colors:active){.foot,.foot *,.dol .d,.dol .d :not(.przycisk){color:CanvasText!important;text-shadow:none!important}
 .foot,.dol .d,.dol .d :is(.kadr,.cisza,fieldset,.godz,.dojdzie,.grupa,.kto-co-panele,.plyta-term>div,.tlo *){background:none!important}
