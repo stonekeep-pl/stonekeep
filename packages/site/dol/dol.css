@@ -608,19 +608,19 @@ html[data-polecenie=init] .d-start li[data-krok-polecenie=init] code[data-copy-s
 .d-demo{display:grid;grid-template-columns:27vw minmax(0,1fr) 21vw;column-gap:3vw;padding:0 var(--os) 3.4vw;overflow:clip;background:linear-gradient(#e4ded2 50%,#cdc8bc 50%)}
 .d-demo :is(.kadr,.cisza){display:contents}
 .d.d-demo .kadr>*{position:relative}.d.d-demo .kadr>.tlo{display:none}
-.d.d-demo .nisza{display:grid;grid-area:1/1/4/-1;grid-template-rows:13.07vw minmax(0,1fr) 22.4vw;width:112vw;margin-left:calc(-12vw - var(--os));z-index:-1;overflow:clip;pointer-events:none}
+.d.d-demo .nisza{display:grid;grid-area:1/1/4/-1;grid-template-rows:13.07vw minmax(0,1fr) 14.6vw;width:112vw;margin-left:calc(-12vw - var(--os));z-index:-1;overflow:clip;pointer-events:none}
 .nisza img{display:block;width:100%;height:100%;min-height:0;object-fit:fill}.nisza picture{display:contents}.nisza source{display:none}.nisza picture+picture img{margin-top:-1px;height:calc(100% + 1px)}
 .nisza::after{content:'';position:absolute;inset:0;background:url(../kadry/dol/tynk.webp) 0 0/384px;mix-blend-mode:soft-light;-webkit-mask-image:linear-gradient(#000 84%,transparent);mask-image:linear-gradient(#000 84%,transparent)}
 .d.d-demo .kadr>h2{grid-area:1/1/2/-1;left:0;height:13.07vw;padding-top:3vw;margin:0}
-.form:not([hidden]),.d-demo .form-done{grid-area:2/1/3/-1;max-width:none;margin:0 0 17.8vw calc(14vw - var(--os));padding:2.1vw 3.4vw 3.8vw 0}
+.form:not([hidden]),.d-demo .form-done{grid-area:2/1/3/-1;max-width:none;margin:0 0 11.2vw calc(14vw - var(--os));padding:2.1vw 3.4vw 2.9vw 0}
 .form:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9vw 2.4vw;align-items:start}
 .d-demo .form-done{min-height:24vw}.d-demo .form-done h3{font-size:var(--haslo);margin-bottom:.5em}
 .form :is(label[for]:not(.consent),legend){margin:0;padding:0 0 max(10px,.5em);line-height:1.15}
-.d-demo .form :is(input:not([type=radio],[type=checkbox]),textarea,.seg){width:100%;min-height:max(54px,3vw);padding:0 .75em;border:0;border-bottom:1.5px solid var(--tusz);background:linear-gradient(#979080,#a8a191);box-shadow:inset 0 5px 7px -3px rgba(40,34,24,.6),inset 5px 0 7px -4px rgba(40,34,24,.45),inset -1px 0 0 rgba(255,252,244,.55),0 1.5px 0 rgba(255,252,244,.6),inset 0 0 0 99em var(--wpada,rgba(235,229,216,0));color:#0c0f10}
+.d-demo .form :is(input:not([type=radio],[type=checkbox]),textarea,.seg){width:100%;min-height:max(54px,3vw);padding:0 .75em;border:0;border-bottom:1.5px solid var(--tusz);background:linear-gradient(#d3ccbc,#e0dacb 45%);box-shadow:inset 0 4px 6px -3px rgba(40,34,24,.55),inset 4px 0 6px -4px rgba(40,34,24,.4),0 1.5px 0 rgba(255,252,244,.6),inset 0 0 0 99em var(--wpada,rgba(255,253,246,0));color:#0c0f10}
 .d-demo .form .field textarea{display:block;padding:.6em .75em;min-height:6em;resize:vertical}
-.d-demo[data-p-imie=tak] #f-name,.d-demo[data-p-email=tak] #f-email,.d-demo[data-p-firma=tak] #f-company,.d-demo[data-p-wiadomosc=tak] #f-msg{--wpada:#ebe5d8}
-.form .seg :checked+span,.form .chips :checked+span{background:#ebe5d8}
-.form input:-webkit-autofill{-webkit-box-shadow:inset 0 0 0 99px #ebe5d8}
+.d-demo[data-p-imie=tak] #f-name,.d-demo[data-p-email=tak] #f-email,.d-demo[data-p-firma=tak] #f-company,.d-demo[data-p-wiadomosc=tak] #f-msg{--wpada:#fffdf6;border-bottom-width:4px}
+.form .seg :checked+span,.form .chips :checked+span{background:#111517;color:#f5f2ea}
+.form input:-webkit-autofill{-webkit-box-shadow:inset 0 0 0 99px #fffdf6}
 .form [data-komora]:not(:has(.hint,.err:not([hidden]))){padding-bottom:1.65em;font-size:var(--drobny)}
 .form [data-komora] :is(.hint,.err){margin:.4em 0 0;line-height:1.25}
 .form .err{color:#5b1108;font-weight:500}
@@ -631,8 +631,8 @@ html[data-polecenie=init] .d-start li[data-krok-polecenie=init] code[data-copy-s
 .form .wiecej{grid-column:1/-1}.form .wiecej>summary{justify-content:flex-start;min-height:52px;align-items:center;font-size:var(--drobny)}
 .form .wiecej[open]>:not(summary){background:none;clip-path:none;animation:none;color:inherit;padding:0;margin:1.4vw 0 0}
 .chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(30%,10.5em),1fr));gap:10px}
-.chips span{display:flex;align-items:center;gap:.6em;min-height:52px;padding:0 .9em;background:#a8a191;color:#0c0f10;box-shadow:0 1.5px 0 rgba(255,252,244,.6),inset 0 4px 5px -3px rgba(40,34,24,.5)}
-.chips span::before{content:'';width:.8em;height:.8em;border:1.5px solid;flex:none}.chips :checked+span::before{background:currentColor;box-shadow:inset 0 0 0 3px #ebe5d8}
+.chips span{display:flex;align-items:center;gap:.6em;min-height:52px;padding:0 .9em;background:#ddd6c7;color:#0c0f10;box-shadow:0 1.5px 0 rgba(255,252,244,.6),inset 0 4px 5px -3px rgba(40,34,24,.5)}
+.chips span::before{content:'';width:.8em;height:.8em;border:1.5px solid;flex:none}.chips :checked+span::before{background:currentColor;box-shadow:inset 0 0 0 3px #111517}
 .form .zgoda{margin-top:1.8vw}.d-demo .form .consent{display:flex;max-width:none;padding:0;line-height:1.32}.d-demo .consent span{flex:1}.d-demo .consent input{--k:max(24px,var(--drobny)*1.1);width:var(--k);height:var(--k)}.form .zgoda .err{margin:.4em 0 0 calc(24px + .8em)}
 .form .wysylka{margin-top:1.8vw}.form .wysylka .przycisk{min-height:max(72px,2.7em);padding:0 3em;font-size:var(--opis)}
 .form-msg:not(.sr){grid-column:2;margin:0;font-weight:500}
@@ -646,7 +646,7 @@ html[data-wyslano=tak] .nisza::before{opacity:1}
 .d-demo .wst{grid-column:1/3}.d-demo .next{grid-area:5/1/6/-1;margin-top:2em}.d.d-demo .demo-alt{grid-area:4/3/5/4}
 }
 @media (min-width:64em) and (forced-colors:active){
-.d.d-demo{background:Canvas}.nisza{visibility:hidden}.d-demo .form .field :is(input:not([type=radio],[type=checkbox]),textarea,.seg,.chips span){border:1px solid;background:Field;box-shadow:none}.form [aria-invalid=true]{border-bottom-width:5px}.form :checked+span{outline:3px solid;outline-offset:-4px}
+.d.d-demo{background:Canvas}.nisza{visibility:hidden}.d-demo .form .field :is(input:not([type=radio],[type=checkbox]),textarea,.seg,.chips span){border:1px solid;background:Field;box-shadow:none}.form [aria-invalid=true]{border-bottom-width:5px}.form :checked+span{outline:3px solid;outline-offset:-4px}.d-demo .form .wysylka .przycisk{border:2px solid}
 }
 @media (min-width:64em){
 .d-bezp .kadr{--kh:calc(max(100svh,540px) + 14vw);--pw:max(100vw,calc(var(--kh)*16/9));height:var(--kh)}
