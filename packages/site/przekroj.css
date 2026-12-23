@@ -394,7 +394,8 @@ p {
 .js .akt .opis.uwaga-wersji {
   margin-top: 0.9em;
   font-size: max(1rem, calc(var(--opis) * 0.8)); /* body text never under 16 px */
-  opacity: 0.82;
+  line-height: 1.3;
+  font-weight: 500;
 }
 /* without JavaScript both branches stand one under the other: the warning once, under the last */
 html:not(.js) .galaz[data-galaz-tekst='dostep'] .uwaga-wersji {
@@ -859,7 +860,8 @@ body .rozdzial-sceny:has(.akt-1:not([data-widoczne='0'])) .akty .pomin:not(:focu
     margin-left: 0;
   }
   .js .akt-3 .opis {
-    max-width: none;
+    max-width: 34em;
+    text-wrap: balance;
   }
   .js .akt-4 {
     --poziom: 86.6svh;
@@ -916,6 +918,11 @@ body .rozdzial-sceny:has(.akt-1:not([data-widoczne='0'])) .akty .pomin:not(:focu
   .js .akt-5 .opis,
   .js .akt-6 .opis {
     width: 27.4vw;
+  }
+  @media (min-width: 75em) and (min-height: 43.75em) {
+    .js .akt .opis.uwaga-wersji {
+      font-size: max(19px, calc(var(--opis) * 0.92));
+    }
   }
   .js .akt-6 {
     --poziom: 53svh;
