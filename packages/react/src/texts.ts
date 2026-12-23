@@ -15,6 +15,8 @@ export interface ConsentTexts {
   /** Stands after the name of a required purpose. */
   alwaysOn: string;
   saveFailed: string;
+  /** Instead of `saveFailed` when a withdrawal did not arrive. */
+  withdrawalFailed: string;
   /** The button that opens the settings again. */
   settings: string;
 }
@@ -32,6 +34,8 @@ export const CONSENT_TEXTS_EN: ConsentTexts = {
   purposes: 'Consent purposes',
   alwaysOn: '(always on)',
   saveFailed: 'Your choice could not be saved. Please try again.',
+  withdrawalFailed:
+    'Your withdrawal could not be saved. This page does not use the consent any more; please try again so that it is recorded.',
   settings: 'Privacy settings',
 };
 
@@ -48,6 +52,8 @@ export const CONSENT_TEXTS_PL: ConsentTexts = {
   purposes: 'Cele, na które możesz się zgodzić',
   alwaysOn: '(zawsze włączone)',
   saveFailed: 'Nie udało się zapisać wyboru. Spróbuj jeszcze raz.',
+  withdrawalFailed:
+    'Nie udało się zapisać wycofania zgody. Ta strona już z niej nie korzysta; spróbuj jeszcze raz, żeby wycofanie zostało zapisane.',
   settings: 'Ustawienia prywatności',
 };
 

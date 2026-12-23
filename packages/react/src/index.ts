@@ -9,6 +9,8 @@ export {
 export {
   ConsentBanner,
   ConsentSettingsButton,
+  useConsentSettingsLink,
+  type SettingsCorner,
   type ConsentBannerProps,
   type ConsentSettingsButtonProps,
 } from './banner.js';

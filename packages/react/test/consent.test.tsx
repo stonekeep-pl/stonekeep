@@ -302,7 +302,13 @@ describe('an anonymous visitor', () => {
       await expect(result.current.rejectAll()).rejects.toThrow(/HTTP 503/);
     });
     expect(localStorage.getItem(ID)).not.toBeNull();
-    expect(result.current.isGranted('analytics')).toBe(true);
+    // the ledger still has the consent, but the visitor said no: this page stops using it
+    expect(result.current.consents.analytics).toBe(true);
+    expect(result.current.isGranted('analytics')).toBe(false);
+    expect(result.current.unsaved).toEqual(['analytics', 'marketing']);
+    backend.failPosts = false;
+    await act(() => result.current.rejectAll());
+    expect(result.current.unsaved).toEqual([]);
   });
 
   it('a later consent replaces the refusal kept in the browser', async () => {

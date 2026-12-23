@@ -196,6 +196,7 @@ Keep `purposes` outside the component (or in `useMemo`): a new list loads the st
 | `refresh()`                          | Reload the current state from the backend                                    |
 | `openSettings()` / `closeSettings()` | Show the choices again in `<ConsentBanner>`, or hide them                    |
 | `settingsOpen`                       | Whether the visitor opened them                                              |
+| `unsaved`                            | Withdrawals that the backend has not confirmed; they already count here      |
 
 ### Behaviour
 
@@ -221,11 +222,38 @@ the choice can be changed, so the banner keeps that promise itself: after the ch
 `Ustawienia prywatności`, stays in the corner. It opens the same question with the current state, and one
 click on **Reject all** withdraws everything.
 
-- With `<ConsentSettingsButton>` on the page, for example in the footer, the corner stays empty. The banner has to be on
-  that page too, because it shows the settings.
-- To use a link or menu entry of your own, call `useConsent().openSettings()` in it and give the banner
-  `settingsButton={false}`. The banner cannot know that your link exists, so its text then promises nothing; say in
-  `description` where the settings are.
+The button is fixed in the bottom left corner and lies over whatever the page has there, such as a bar with links at the
+bottom. You can move it, or put the settings where they cover nothing:
+
+- `settingsButton="bottom-right"`, `"top-left"` or `"top-right"` moves the button to another corner.
+- `<ConsentSettingsButton>` in your footer or bottom bar is an ordinary button in that place; the corner stays empty.
+- For a link of your own, call `useConsentSettingsLink()`. It returns the function that opens the settings, and while
+  that component is on the page the corner stays empty:
+
+  ```tsx
+  function PrivacyLink() {
+    const open = useConsentSettingsLink();
+    return (
+      <a
+        href="#prywatnosc"
+        onClick={(e) => {
+          e.preventDefault();
+          open();
+        }}
+      >
+        Ustawienia prywatności
+      </a>
+    );
+  }
+  ```
+
+- The banner has to be on the page too, because it shows the settings. With `settingsButton={false}` and none of the
+  above its text promises no change; then say in `description` where the settings are.
+
+**Colours.** Text, links, the error and the buttons take `--stonekeep-banner-fg` on `--stonekeep-banner-bg`, so a dark
+theme needs only these two. A link can have its own `--stonekeep-banner-link`, and the error its own
+`--stonekeep-banner-error`; choose colours with at least 4.5:1 against the background. A test computes this for the light
+defaults and for a dark theme.
 
 **Keyboard and screen reader.** The banner is a labelled region (`role="region"`), not a dialog, because it does not
 block the page:
@@ -262,7 +290,10 @@ count refusals with this endpoint.
 
 **A withdrawal is shown as saved only when the backend confirmed it** under the id that carries the consent. Without a
 network, after an error or after an answer that does not show the decision, the choice goes back, the settings open with an
-error, and the same buttons repeat it. Until then the consent counts as given.
+error, and the same buttons repeat it. **In the page the no counts at once:** `isGranted()` is `false` from the click on,
+also when the withdrawal does not arrive, so scripts stop. `consents` keeps saying what the backend has, `unsaved` lists
+those withdrawals, and the message says that the page no longer uses the consent and asks to repeat. After a reload of the
+page the backend's state counts again, until the withdrawal arrives.
 
 **An id is never removed because an answer names no consent.** The answer may be older than the consent: from another tab, a
 cache or a read replica. The id goes only after the backend has confirmed the withdrawal of every optional purpose in one go; where this

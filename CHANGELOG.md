@@ -28,6 +28,13 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   an id with `{ "purposes": {} }`, and a `POST` with the new state or `204`: **a choice that the backend does not confirm is an
   error that the visitor sees**, and the consent stays in force until the withdrawal has arrived. Two tabs tell each other about a change. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
   visitor from being taken for the key of a customer.
+- **The button that changes the choice covers nothing a shop needs.** It can stand in any corner (`settingsButton="bottom-right"`
+  and others), and `useConsentSettingsLink()` lets a link of the shop open the settings instead. A person with a real browser
+  found all three links of a fixed bottom bar under it.
+- **The banner's link and error take the colour of its text** (or `--stonekeep-banner-link`, `--stonekeep-banner-error`). The
+  link to the privacy policy kept the browser's blue on a dark banner: 1.56:1.
+- **A withdrawal counts in the page at once.** `isGranted()` is `false` from the click on, also when the backend has not
+  confirmed it; `consents` keeps the backend's state and `unsaved` lists such withdrawals.
 - **The choice can be changed.** After it the banner leaves a button that opens the settings; `<ConsentSettingsButton>` or
   `openSettings()` puts it where the site wants. Without any of them the text no longer promises a change.
 - **The banner is a region and no longer calls itself a dialog.** Tests and styles that look for `role="dialog"` have to

@@ -10,16 +10,30 @@ export interface ConsentBannerProps {
   saveLabel?: string;
   privacyPolicyUrl?: string;
   /**
-   * After the choice a small button stays in the corner and opens the settings again. It is left out
-   * where the page has a `<ConsentSettingsButton>`. Set `false` when the site opens the settings in
-   * another way: the text then no longer promises a change, so say in `description` how it is done.
+   * After the choice a small button stays in a corner and opens the settings again: `true` or
+   * `'bottom-left'` (the default), or another corner, for a page whose own bar lies there. It is left
+   * out where the page has a `<ConsentSettingsButton>` or a link with `useConsentSettingsLink()`.
+   * `false` leaves it out too; the text then promises a change only when one of those is on the page.
    */
-  settingsButton?: boolean;
+  settingsButton?: boolean | SettingsCorner;
   className?: string;
   /** Drop the built-in inline styles (style it yourself via className / data attributes). */
   unstyled?: boolean;
 }
 
+export type SettingsCorner = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
+
+const CORNERS: Record<SettingsCorner, CSSProperties> = {
+  'bottom-left': { insetInlineStart: '1rem', bottom: '1rem' },
+  'bottom-right': { insetInlineEnd: '1rem', bottom: '1rem' },
+  'top-left': { insetInlineStart: '1rem', top: '1rem' },
+  'top-right': { insetInlineEnd: '1rem', top: '1rem' },
+};
+
+/**
+ * Colours of text come from `--stonekeep-banner-fg` and its own variables, never from the browser:
+ * the blue of a link reads 1.6:1 on a dark banner.
+ */
 const styles = {
   root: {
     position: 'fixed',
@@ -49,8 +63,6 @@ const styles = {
   },
   reopen: {
     position: 'fixed',
-    insetInlineStart: '1rem',
-    bottom: '1rem',
     padding: '0.4rem 0.8rem',
     borderRadius: '0.5rem',
     border: '1px solid currentColor',
@@ -59,6 +71,16 @@ const styles = {
     cursor: 'pointer',
     font: 'inherit',
     zIndex: 2147483000,
+  },
+  link: {
+    color: 'var(--stonekeep-banner-link, inherit)',
+    textDecoration: 'underline',
+    textUnderlineOffset: '0.15em',
+  },
+  alert: {
+    color: 'var(--stonekeep-banner-error, inherit)',
+    fontWeight: 600,
+    margin: '0.75rem 0 0',
   },
   list: { listStyle: 'none', padding: 0, margin: '1rem 0 0', display: 'grid', gap: '0.5rem' },
 } satisfies Record<string, CSSProperties>;
@@ -73,6 +95,12 @@ const styles = {
  */
 export function ConsentBanner(props: ConsentBannerProps): ReactNode {
   const { texts, language, buttonPlaced, opener, saveFailed } = useConsentUi();
+  const corner: SettingsCorner | undefined =
+    props.settingsButton === false
+      ? undefined
+      : props.settingsButton === undefined || props.settingsButton === true
+        ? 'bottom-left'
+        : props.settingsButton;
   const {
     title = texts.title,
     description,
@@ -81,7 +109,6 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
     customizeLabel = texts.customize,
     saveLabel = texts.save,
     privacyPolicyUrl,
-    settingsButton = true,
     className,
     unstyled = false,
   } = props;
@@ -101,7 +128,7 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
 
   // It stays until the answer of the server, so that an error finds the banner and the focus.
   const open = needsDecision || settingsOpen || saving;
-  const ownButton = settingsButton && !buttonPlaced;
+  const ownButton = corner !== undefined && !buttonPlaced;
   const showList = customizing || (settingsOpen && !needsDecision);
 
   useEffect(() => {
@@ -132,7 +159,7 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
         type="button"
         lang={language}
         data-stonekeep-settings=""
-        style={s(styles.reopen)}
+        style={s({ ...styles.reopen, ...CORNERS[corner] })}
         onClick={consent.openSettings}
       >
         {texts.settings}
@@ -184,13 +211,15 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
         {description ?? (
           <>
             {texts.description}
-            {settingsButton || buttonPlaced ? ` ${texts.changeHint}` : null}
+            {corner !== undefined || buttonPlaced ? ` ${texts.changeHint}` : null}
           </>
         )}
         {privacyPolicyUrl ? (
           <>
             {' '}
-            <a href={privacyPolicyUrl}>{texts.privacyPolicy}</a>
+            <a href={privacyPolicyUrl} style={s(styles.link)}>
+              {texts.privacyPolicy}
+            </a>
           </>
         ) : null}
       </div>
@@ -223,11 +252,8 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
       ) : null}
 
       {saveFailed ? (
-        <p
-          role="alert"
-          style={s({ color: 'var(--stonekeep-banner-error, #b91c1c)', margin: '0.75rem 0 0' })}
-        >
-          {texts.saveFailed}
+        <p role="alert" style={s(styles.alert)}>
+          {consent.unsaved.length > 0 ? texts.withdrawalFailed : texts.saveFailed}
         </p>
       ) : null}
 
@@ -291,13 +317,27 @@ export interface ConsentSettingsButtonProps {
 }
 
 /**
- * Opens the settings again, e.g. in the footer of every page. `<ConsentBanner>` must be on the page
- * too: it shows them, and leaves out its own button in the corner when this one is there.
+ * For a link or menu entry of the site that opens the settings. While a component that calls it is
+ * on the page, the banner leaves out its button in the corner and still promises the change.
+ *
+ *   const open = useConsentSettingsLink();
+ *   <a href="#prywatnosc" onClick={(e) => { e.preventDefault(); open(); }}>Ustawienia prywatności</a>
+ */
+export function useConsentSettingsLink(): () => void {
+  const { openSettings } = useConsent();
+  const { placeButton } = useConsentUi();
+  useEffect(placeButton, [placeButton]);
+  return openSettings;
+}
+
+/**
+ * Opens the settings again, e.g. in the footer or the bar at the bottom of every page, where it
+ * covers nothing. `<ConsentBanner>` must be on the page too: it shows them, and leaves out its own
+ * button in the corner when this one is there.
  */
 export function ConsentSettingsButton(props: ConsentSettingsButtonProps): ReactNode {
-  const { openSettings } = useConsent();
-  const { texts, language, placeButton } = useConsentUi();
-  useEffect(placeButton, [placeButton]);
+  const openSettings = useConsentSettingsLink();
+  const { texts, language } = useConsentUi();
   return (
     <button
       type="button"

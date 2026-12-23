@@ -254,8 +254,11 @@ describe('what the visitor sees', () => {
     net.post = broken;
     await user.click(screen.getByRole('button', { name: 'Privacy settings' }));
     await user.click(screen.getByRole('button', { name: 'Reject all' }));
-    await screen.findByRole('alert');
-    expect(seen.consents).toEqual({ analytics: true, marketing: true });
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /withdrawal could not be saved. This page does not use the consent/,
+    );
+    expect(seen.consents).toEqual({ analytics: true, marketing: true }); // what the backend knows
+    expect([seen.isGranted('analytics'), seen.isGranted('marketing')]).toEqual([false, false]);
     expect(localStorage.getItem(KEY)).toBe(OLD);
 
     net.post = undefined;
@@ -279,7 +282,8 @@ describe('what the visitor sees', () => {
     await act(async () => {
       await expect(seen.withdraw('analytics')).rejects.toThrow(/did not confirm/);
     });
-    expect(seen.isGranted('analytics')).toBe(true);
+    expect(seen.consents.analytics).toBe(true);
+    expect(seen.isGranted('analytics')).toBe(false); // the visitor said no
     expect(screen.getByRole('alert')).toBeTruthy(); // the settings open, with the buttons to repeat
     await userEvent.setup().click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -296,6 +300,8 @@ describe('what the visitor sees', () => {
       await expect(seen.rejectAll()).rejects.toThrow(/503/);
     });
     expect(seen.consents).toEqual({ analytics: false, marketing: true });
+    expect(seen.isGranted('marketing')).toBe(false);
+    expect(seen.unsaved).toEqual(['marketing']);
     expect(granted(OLD)).toEqual(['marketing']);
   });
 

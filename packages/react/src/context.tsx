@@ -36,7 +36,13 @@ export interface UseConsentResult {
   purposes: readonly PurposeDefinition[];
   /** `true` granted, `false` refused/withdrawn, `undefined` not decided yet. */
   consents: Readonly<Record<string, boolean | undefined>>;
+  /**
+   * Whether scripts of this purpose may run now. `false` also while a withdrawal waits for the
+   * backend or did not arrive: the visitor has said no.
+   */
   isGranted(purpose: string): boolean;
+  /** Purposes whose withdrawal the backend has not confirmed yet. `consents` still shows them granted. */
+  unsaved: readonly string[];
   /** Some optional purpose has no decision yet (show the banner). */
   needsDecision: boolean;
   /** A save is in flight. */
@@ -139,6 +145,8 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
   const [pending, setPending] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  /** Withdrawn by the visitor in this page and not (yet) confirmed by the backend. */
+  const [withheld, setWithheld] = useState<ReadonlySet<string>>(new Set());
   const [placedButtons, setPlacedButtons] = useState(0);
   const opener = useRef<Element | null>(null);
   const latest = useRef(consents);
@@ -204,6 +212,14 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       setSaveFailed(false);
       // Optimistic update; what the backend does not confirm goes back.
       setConsents({ ...previous, ...Object.fromEntries(changes) });
+      const changeWithheld = (add: readonly string[], remove: readonly string[]): void => {
+        setWithheld((before) => new Set([...before, ...add].filter((p) => !remove.includes(p))));
+      };
+      // A no counts at once; a yes only when it has arrived.
+      changeWithheld(
+        changes.filter(([, granted]) => !granted).map(([id]) => id),
+        [],
+      );
       setPending((n) => n + 1);
       saves.current++;
       running.current++;
@@ -226,6 +242,11 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
         };
         latest.current = after;
         setConsents(after);
+        const arrived = changes.filter((_, i) => results[i]?.status === 'fulfilled');
+        changeWithheld(
+          [],
+          arrived.map(([id]) => id),
+        );
         const failed = results.find((r) => r.status === 'rejected');
         if (failed !== undefined) throw failed.reason;
         setError(undefined);
@@ -280,7 +301,10 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       error,
       purposes,
       consents,
-      isGranted: (purpose) => consents[purpose] === true,
+      isGranted: (purpose) => consents[purpose] === true && !withheld.has(purpose),
+      unsaved: purposes
+        .filter((p) => withheld.has(p.id) && consents[p.id] === true)
+        .map((p) => p.id),
       needsDecision: status === 'ready' && optional.some((id) => consents[id] === undefined),
       pending: pending > 0,
       grant: (p) => save(Object.fromEntries(list(p).map((id) => [id, true]))),
@@ -298,6 +322,7 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
     error,
     purposes,
     consents,
+    withheld,
     pending,
     save,
     refresh,
