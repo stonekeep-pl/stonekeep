@@ -812,7 +812,7 @@ class FileLowering {
     type: ts.TypeNode | undefined,
     set: (hint: ParamHint) => void,
     depth = 0,
-    alias = 'obiekt',
+    alias?: string,
   ): void {
     const { ts } = this;
     if (!type || depth > MAX_TYPE_DEPTH) return;
@@ -946,19 +946,21 @@ class FileLowering {
   }
 
   private objectHint(
-    name: string,
+    name: string | undefined,
     members: ts.NodeArray<ts.TypeElement>,
     set: (hint: ParamHint) => void,
     depth: number,
   ): void {
     const { ts } = this;
     const fields: string[] = [];
+    const plain: string[] = [];
     const props: Record<string, ParamHint> = {};
     for (const m of members) {
       if (!ts.isPropertySignature(m)) continue;
       const key = propertyName(ts, m.name);
       if (key === undefined) continue;
       fields.push(key);
+      if (m.type && this.isPlainType(m.type)) plain.push(key);
       this.typeHint(
         m.type,
         (h) => {
@@ -968,7 +970,15 @@ class FileLowering {
         depth + 1,
       );
     }
-    if (fields.length > 0) set({ k: 'shape', name, fields, props });
+    if (fields.length === 0) return;
+    set({
+      k: 'shape',
+      name: name ?? 'obiekt',
+      ...(name === undefined && { unnamed: true as const }),
+      fields,
+      ...(plain.length > 0 && { plain }),
+      props,
+    });
   }
 
   private withType(e: Expr, type: ts.TypeNode | undefined): Expr {
@@ -1618,6 +1628,24 @@ class FileLowering {
   }
 
   /** `string`, `'a' | 'b'`, `keyof X`. */
+  /** A value of this type is no text that somebody writes and no object: there is nothing to ask about. */
+  private isPlainType(type: ts.TypeNode): boolean {
+    const { ts } = this;
+    if (ts.isUnionTypeNode(type)) return type.types.every((x) => this.isPlainType(x));
+    if (ts.isParenthesizedTypeNode(type)) return this.isPlainType(type.type);
+    if (ts.isArrayTypeNode(type)) return this.isPlainType(type.elementType);
+    if (ts.isTypeReferenceNode(type))
+      return ts.isIdentifier(type.typeName) && type.typeName.text === 'Date';
+    return (
+      type.kind === ts.SyntaxKind.NumberKeyword ||
+      type.kind === ts.SyntaxKind.BooleanKeyword ||
+      type.kind === ts.SyntaxKind.BigIntKeyword ||
+      type.kind === ts.SyntaxKind.UndefinedKeyword ||
+      ts.isLiteralTypeNode(type) ||
+      ts.isFunctionTypeNode(type)
+    );
+  }
+
   private isScalar(type: ts.TypeNode): boolean {
     const { ts } = this;
     if (ts.isUnionTypeNode(type)) return type.types.every((x) => this.isScalar(x));

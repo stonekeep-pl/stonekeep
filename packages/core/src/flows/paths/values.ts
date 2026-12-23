@@ -109,6 +109,8 @@ export interface SrcObj {
   review?: boolean | undefined;
   /** Fields by the declared type, when no data map entity stands behind it. */
   fields?: readonly string[] | undefined;
+  /** `entity` is a word of ours for a type without a name: it says nothing about the fields. */
+  unnamed?: true | undefined;
   /** It came out of a function nobody knows: whatever is read from it stays a question. */
   vague?: boolean | undefined;
   /** Function whose parameter it stands for. It counts only while nobody calls that function. */
@@ -316,7 +318,7 @@ function unionBy<T>(
 
 const srcKey = kept(
   (s: SrcObj): string =>
-    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}`,
+    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}|${s.unnamed ? 1 : 0}`,
 );
 const libKey = (l: Lib): string =>
   `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${(l.names ?? []).map(nameKey).join(',')}`;

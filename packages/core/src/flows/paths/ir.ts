@@ -182,7 +182,11 @@ export type ParamHint =
   | {
       k: 'shape';
       name: string;
+      /** Written in place, without a name of its own: `name` is a word of ours and says nothing. */
+      unnamed?: true | undefined;
       fields: string[];
+      /** Fields of `fields` that hold a number, a date or one of the words in their type. */
+      plain?: string[] | undefined;
       /** Members whose own type says more. */
       props: Record<string, ParamHint>;
       list?: boolean;

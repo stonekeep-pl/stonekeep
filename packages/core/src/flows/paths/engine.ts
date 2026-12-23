@@ -643,12 +643,21 @@ export class Engine {
         const props = Object.entries(hint.props).map(
           ([k, h]) => [k, this.fromHint(h, pos)] as const,
         );
+        // no name settles the field: as unknown as in an object without a type, and never quieter
+        const asked = this.options.askIn?.has(pos.file) === true ? hint.fields : [];
+        for (const f of asked) {
+          if (own(hint.props, f) !== undefined || f === '__proto__') continue;
+          if (this.options.classify(hint.unnamed ? undefined : hint.name, f)) continue;
+          props.push([f, hint.plain?.includes(f) === true ? TEXT : this.typedField(hint, f, pos)]);
+        }
+        const inProps = new Set(props.map(([k]) => k));
         const src: SrcObj = {
           kind: 'record',
           entity: hint.name,
           origin: 'type',
           basis: 'name_rule',
-          fields: hint.fields.filter((f) => own(hint.props, f) === undefined),
+          fields: hint.fields.filter((f) => !inProps.has(f)),
+          ...(hint.unnamed && { unnamed: true as const }),
           pos,
         };
         const one: Val = { src: [src], props: new Map(props) };
@@ -659,6 +668,23 @@ export class Engine {
       case 'lib':
         return { lib: [{ pkg: hint.pkg, path: hint.path }] };
     }
+  }
+
+  /** A field of a written type that may hold anything of its kind. */
+  private typedField(hint: Extract<ParamHint, { k: 'shape' }>, field: string, pos: Pos): Val {
+    return {
+      src: [
+        {
+          kind: 'nested',
+          open: opennessOf(field) ?? 'piece',
+          entity: `${hint.name}.${field}`,
+          model: `${hint.name}.${field}`,
+          origin: 'parameter',
+          basis: 'name_rule',
+          pos,
+        },
+      ],
+    };
   }
 
   /** A parameter nobody in the project fills: what it may hold is judged by its name, for review. */
@@ -787,7 +813,7 @@ export class Engine {
     }
     const isRequest = s.entity === 'request';
     const last = s.entity.split('.').pop() ?? s.entity;
-    const judged = this.options.classify(isRequest ? undefined : last, name);
+    const judged = this.options.classify(isRequest || s.unnamed === true ? undefined : last, name);
     const related = isRequest ? undefined : this.options.entityOf(name);
     const person = PERSON_PARTS.test(name);
     const part: SrcObj =
@@ -873,7 +899,10 @@ export class Engine {
     const out: Taint[] = [];
     for (const name of names) {
       if (s.removed?.has(name) === true || (s.only !== undefined && !s.only.has(name))) continue;
-      const judged = this.options.classify(s.entity === 'request' ? undefined : s.entity, name);
+      const judged = this.options.classify(
+        s.entity === 'request' || s.unnamed === true ? undefined : s.entity,
+        name,
+      );
       if (!judged) continue;
       const t = this.taint(judged, s.entity, name, s.origin, s.pos, s);
       out.push({ ...t, steps, limits: [...t.limits, 'whole_object'] });
