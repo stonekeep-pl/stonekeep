@@ -127,7 +127,7 @@ Jedno słowo w całym rozdziale: mapa, wyjaśnione raz („w mapie, czyli w spis
 - S139, `now`: Zostaje raport. Czyta go człowiek. Program poznaje pola po nazwach, więc wynik ktoś musi przejrzeć.
 - S140, `next`: Wersja 0.9.0 pokazuje wynik w terminalu, czyli w oknie poleceń. Raport na jednej stronie będzie w następnej wersji.
 - S141, `now`: Wiersze raportu: numer PESEL (brak w mapie), adres e-mail, imię i nazwisko, adres dostawy (w mapie)
-- S142, `now`: Nowe pole bez wpisu w mapie nie przejdzie kontroli. (końcowy kadr, „Skaner i kontrola w CI”, opisy strony w meta i w JSON-LD)
+- S142, `now`: Nowe pole bez wpisu w mapie nie przejdzie kontroli. (końcowy kadr, zdanie przy „Znajdź”, opisy strony w meta i w JSON-LD)
 - S143, `now`: Przeczytaj cały raport z tego przykładu. Albo sprawdź swój sklep: jedno polecenie pokaże pola, które wyglądają na dane osobowe, i niczego nie zmieni w projekcie.
 
 Bez twierdzeń (nagłówki i przyciski): Gdzie trafiają dane? · Brak w mapie · Co zrobi program, a co człowiek? · Dostęp · Usunięcie · Pomiń animację · Zobacz przykładowy raport · Sprawdź swój projekt · Co dalej?
