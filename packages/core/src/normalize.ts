@@ -56,6 +56,28 @@ export function openness(rawType: string | undefined): Openness | undefined {
   return type === 'string' ? 'text' : type === 'json' || type === 'binary' ? 'any' : 'closed';
 }
 
+/** How many characters of somebody's text fit in. None in a number, a date, a key or a fixed list. */
+function roomIn(rawType: string | undefined): number | undefined {
+  const holds = openness(rawType);
+  if (holds === undefined) return undefined;
+  if (holds === 'closed') return 0;
+  if (holds === 'address') return 45;
+  const size = holds === 'any' ? undefined : /\(\s*(\d+)/.exec(rawType ?? '')?.[1];
+  return size === undefined ? Infinity : Number(size);
+}
+
+/**
+ * Can a column of the new type hold something that the old one could not, so that an answer about the old
+ * one says too little? A date that became a text, or a code that became a sentence. Not a few characters
+ * more, another kind of number, or a long text without its limit. A type nobody knows says nothing.
+ */
+export function holdsMore(was: string | undefined, is: string | undefined): boolean {
+  const [before, now] = [roomIn(was), roomIn(is)];
+  if (before === undefined || now === undefined || now <= before) return false;
+  if (before === 0) return true;
+  return now === Infinity ? before <= 200 : before <= 50 && now >= 3 * before;
+}
+
 /** Map a declared type from any supported source to a coarse type. */
 export function coarseType(rawType: string | undefined): CoarseType {
   if (rawType === undefined) return 'unknown';

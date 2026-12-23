@@ -37,6 +37,7 @@ import {
   decodeSource,
   errorMessage,
   globToRegExp,
+  holdsMore,
   identityKey,
   ignoredPaths,
   isSchemaSource,
@@ -265,7 +266,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       if (!(error instanceof StonekeepError)) throw error;
       gaps.push(`Nie ustalono, które pliki zmieniono: ${reason(error)}`);
     }
-  const { inBase, hadName, tables } = schemaOfBase(config, base, checked, touched);
+  const { inBase, hadName, typeBefore, tables } = schemaOfBase(config, base, checked, touched);
   const identityOf = new Map(checked.identities.map((f) => [f.id, f]));
   /** New, when the base had none of these columns. One of them is enough for a table to be old. */
   const since = (ids: readonly string[]): Pick<Unchecked, 'isNew' | 'unsure'> => {
@@ -413,6 +414,9 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       `W trakcie sprawdzania zmieniły się pliki (${moved.length}): ${someFiles(moved)}. Wynik może dotyczyć innej wersji niż podana. Uruchom sprawdzenie jeszcze raz.`,
     );
 
+  const hasAnswers =
+    Object.keys(base.policy?.fields ?? {}).length > 0 ||
+    base.map.fields.some((f) => f.rule === 'override');
   const changes = reviewRevisions({
     scope,
     comparedWith: {
@@ -441,6 +445,14 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     ...(checked.incomplete.length === 0 && { identities: checked.identities }),
     accepted,
     proposed,
+    retyped: hasAnswers
+      ? checked.identities.flatMap((f) => {
+          const was = typeBefore(f, head.map.renamed?.[f.id]?.from);
+          return was !== undefined && f.type !== undefined && holdsMore(was, f.type)
+            ? [{ id: f.id, before: was, after: f.type }]
+            : [];
+        })
+      : [],
     unchecked,
     record: record
       .filter((id) => {
@@ -524,19 +536,35 @@ function schemaOfBase(
   inBase: (f: FieldIdentity) => boolean | undefined;
   /** Had it a field with this name, which a person has changed since? */
   hadName: (name: string | undefined) => boolean;
+  typeBefore: (f: FieldIdentity, earlierName: string | undefined) => string | undefined;
   tables: () => Tables;
 } {
   const none = (): Tables => new Map();
   if (base.commit === undefined)
-    return { inBase: () => undefined, hadName: () => false, tables: none };
+    return {
+      inBase: () => undefined,
+      hadName: () => false,
+      typeBefore: () => undefined,
+      tables: none,
+    };
   if (touched?.some((f) => MAY_HOLD_SCHEMA.test(f)) === false)
-    return { inBase: () => true, hadName: () => false, tables: none };
+    return {
+      inBase: () => true,
+      hadName: () => false,
+      typeBefore: () => undefined,
+      tables: none,
+    };
   const unread = (r: Pick<CheckResult, 'incomplete' | 'notChecked'>): string[] => [
     ...r.incomplete,
     ...r.notChecked.map((n) => `${n.kind} ${n.file} ${n.what}`),
   ];
   let kept:
-    | { known: ReadonlySet<string>; whole: boolean; tables: Tables; names: ReadonlySet<string> }
+    | {
+        known: ReadonlySet<string>;
+        whole: boolean;
+        tables: Tables;
+        types: ReadonlyMap<string, string | undefined>;
+      }
     | undefined;
   const read = () =>
     (kept ??= readSchemaOf(config, base, base.scanRules, (earlier) => {
@@ -545,13 +573,19 @@ function schemaOfBase(
       return {
         known: new Set(schema.fields.map(identityKey)),
         tables: columnsByTable(schema.fields),
-        names: new Set(schema.fields.map((f) => `${f.entity}.${f.field}`)),
+        // by identity, and by the plain name for a field that has another one now
+        types: new Map(
+          schema.fields.flatMap((f) =>
+            [identityKey(f), `${f.entity}.${f.field}`].map((k) => [k, f.nativeType ?? f.rawType]),
+          ),
+        ),
         whole: unread(schema).every((line) => today.has(line)),
       };
     }));
   return {
     inBase: (f) => read().known.has(identityKey(f)) || (read().whole ? false : undefined),
-    hadName: (name) => name !== undefined && read().names.has(name),
+    hadName: (name) => name !== undefined && read().types.has(name),
+    typeBefore: (f, name) => read().types.get(name ?? identityKey(f)),
     tables: () => read().tables,
   };
 }

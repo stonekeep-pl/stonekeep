@@ -12,6 +12,7 @@
  * and the day is over. Renewing it is possible in a pull request that changes nothing else.
  */
 import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
+import { isUndetermined } from '../review-types.js';
 import { fieldFinder, type FieldIdentity } from '../identity.js';
 import { fieldsNamed, withNamesOf, renamesSince } from '../map-diff.js';
 import { compareStrings } from '../text.js';
@@ -68,6 +69,8 @@ export interface ReviewChangesInput {
   accepted?: LoadedChangePolicy | undefined;
   /** Every field of the code, when all of it was read: an exception for another one decides nothing. */
   identities?: readonly FieldIdentity[] | undefined;
+  /** Fields whose type can hold more than in the base. It matters only where somebody had answered. */
+  retyped?: readonly { id: string; before: string; after: string }[] | undefined;
   /** Rules after the merge of this change. */
   proposed?: LoadedChangePolicy | undefined;
   unchecked?: readonly Unchecked[] | undefined;
@@ -86,7 +89,7 @@ export interface ReviewChangesInput {
 }
 
 type Raw = Subject &
-  Pick<ChangeItem, 'origin' | 'location' | 'before' | 'after' | 'unread' | 'via'> & {
+  Pick<ChangeItem, 'origin' | 'location' | 'before' | 'after' | 'answer' | 'unread' | 'via'> & {
     /** The older check already blocks this. */
     blockedBy?: string | undefined;
     /** Judged already: a change of the rules themselves. */
@@ -204,6 +207,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       location: raw.location,
       before: raw.before,
       after: raw.after,
+      answer: raw.answer,
       certain: raw.certain,
       unread: raw.unread,
       via: raw.via,
@@ -303,6 +307,32 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         fieldId: id,
         category: now.category,
         location: now.location,
+      });
+  }
+  // the answer was about a date, and the column is a text now: an answer of today has to say so
+  for (const { id, before, after } of input.retyped ?? []) {
+    const [was, is] = [fieldsBefore.get(id), fieldsNow.get(id)];
+    const [a, b] = [answers(base.snapshot, id), answers(head.snapshot, id)];
+    const said = [
+      ['cel', a?.purpose],
+      ['odpowiada', a?.owner],
+    ].flatMap(([name, v]) => (flat(v) === '' || isUndetermined(v) ? [] : [`${name}: ${flat(v)}`]));
+    const setting = `overrides.${id}`;
+    const [c, d] = [base.snapshot, head.snapshot].map(
+      (s) => own(s.settings ?? {}, setting)?.digest,
+    );
+    const confirmed = was?.rule === 'override' && is?.rule === 'override' && c === d;
+    const stands = said.length > 0 && JSON.stringify(a) === JSON.stringify(b);
+    if (stands || (confirmed && said.length === 0))
+      raws.push({
+        kind: 'meaning-changed',
+        origin: 'schema',
+        fieldId: id,
+        category: (is ?? was)?.category,
+        location: is?.location,
+        before,
+        after,
+        answer: stands ? said.join(', ') : 'kategoria potwierdzona w konfiguracji',
       });
   }
   const KIND: Partial<Record<ReviewFinding['rule'], ChangeKind>> = {

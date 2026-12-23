@@ -48,23 +48,23 @@ w [`stonekeep.policy.yaml`](decyzje.md) działają jak dotąd.
 | `wymagaj przeglądu` | pytanie do osoby; kod wyjścia 0, chyba że podasz `--przeglad-zatrzymuje` |
 | `zablokuj`          | kod wyjścia 1                                                            |
 
-| Rodzaj zmiany                                                 | Znaczenie                                                | Bez wpisu           |
-| ------------------------------------------------------------- | -------------------------------------------------------- | ------------------- |
-| `new-field`                                                   | nowe pole, nikt nie zapisał celu i osoby odpowiedzialnej | `wymagaj przeglądu` |
-| `new-field-decided`                                           | nowe pole z zapisaną decyzją                             | `pokaż`             |
-| `new-recipient`                                               | nowy odbiorca pola                                       | `wymagaj przeglądu` |
-| `new-ai-transfer`                                             | odbiorca z listy `aiRecipients`                          | `wymagaj przeglądu` |
-| `new-path`                                                    | dziennik albo adres, którego kod nie nazywa              | `wymagaj przeglądu` |
-| `new-place`                                                   | znany odbiorca, kolejne miejsce w kodzie                 | `pokaż`             |
-| `unknown-recipient`                                           | połączenie z siecią, którego nie opisują ustawienia      | `wymagaj przeglądu` |
-| `unread-file`                                                 | zmieniony plik, którego nikt nie odczytał                | `pokaż`             |
-| `masking-removed`                                             | wartość była zakryta, teraz idzie cała                   | `wymagaj przeglądu` |
-| `retention-changed`                                           | inny okres przechowywania                                | `wymagaj przeglądu` |
-| `decision-changed`                                            | zmieniona wcześniejsza odpowiedź                         | `wymagaj przeglądu` |
-| `meaning-changed`                                             | ta sama nazwa, inny rodzaj danych                        | `wymagaj przeglądu` |
-| `renamed`                                                     | jedno pole zniknęło, podobne doszło                      | `wymagaj przeglądu` |
-| `control-changed`                                             | zmienione zasady, wyjątki lub pominięcia                 | `wymagaj przeglądu` |
-| `moved`, `field-removed`, `recipient-removed`, `path-removed` | przeniesienie albo mniej danych                          | `pokaż`             |
+| Rodzaj zmiany                                                 | Znaczenie                                                                                                                          | Bez wpisu           |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `new-field`                                                   | nowe pole, nikt nie zapisał celu i osoby odpowiedzialnej                                                                           | `wymagaj przeglądu` |
+| `new-field-decided`                                           | nowe pole z zapisaną decyzją                                                                                                       | `pokaż`             |
+| `new-recipient`                                               | nowy odbiorca pola                                                                                                                 | `wymagaj przeglądu` |
+| `new-ai-transfer`                                             | odbiorca z listy `aiRecipients`                                                                                                    | `wymagaj przeglądu` |
+| `new-path`                                                    | dziennik albo adres, którego kod nie nazywa                                                                                        | `wymagaj przeglądu` |
+| `new-place`                                                   | znany odbiorca, kolejne miejsce w kodzie                                                                                           | `pokaż`             |
+| `unknown-recipient`                                           | połączenie z siecią, którego nie opisują ustawienia                                                                                | `wymagaj przeglądu` |
+| `unread-file`                                                 | zmieniony plik, którego nikt nie odczytał                                                                                          | `pokaż`             |
+| `masking-removed`                                             | wartość była zakryta, teraz idzie cała                                                                                             | `wymagaj przeglądu` |
+| `retention-changed`                                           | inny okres przechowywania                                                                                                          | `wymagaj przeglądu` |
+| `decision-changed`                                            | zmieniona wcześniejsza odpowiedź                                                                                                   | `wymagaj przeglądu` |
+| `meaning-changed`                                             | ta sama nazwa, inny rodzaj danych, albo typ, w którym zmieści się więcej niż wtedy, gdy ktoś o polu odpowiedział (`date` → `text`) | `wymagaj przeglądu` |
+| `renamed`                                                     | jedno pole zniknęło, podobne doszło                                                                                                | `wymagaj przeglądu` |
+| `control-changed`                                             | zmienione zasady, wyjątki lub pominięcia                                                                                           | `wymagaj przeglądu` |
+| `moved`, `field-removed`, `recipient-removed`, `path-removed` | przeniesienie albo mniej danych                                                                                                    | `pokaż`             |
 
 Zakaz (`prohibitions`) blokuje, gdy całą drogę widać w kodzie. Jeśli jej części nie da się odczytać, zmiana
 wymaga przeglądu. Zakaz bez `sinks` i `recipients` dotyczy samego istnienia pola.

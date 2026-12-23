@@ -191,6 +191,11 @@ export interface ChangeItem {
   /** Category, recipient, date, field id, protection or a setting. Never free text of people. */
   before?: string | undefined;
   after?: string | undefined;
+  /**
+   * For `meaning-changed` by the type of the column, with the types in `before` and `after`: the answer that
+   * was about the earlier type, in the words of `stonekeep.policy.yaml`.
+   */
+  answer?: string | undefined;
   /** False: part of the way could not be read. */
   certain?: boolean | undefined;
   /** For `unread-file`: why nobody has read it. */

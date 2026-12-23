@@ -179,7 +179,11 @@ const flat = (x: string | undefined): string => (x ?? '').replace(/\s+/g, ' ').t
 /** One identity for a field before and after somebody decided about it. */
 function keyOf(i: ChangeItem, scope: ChangeReview['scope']): string {
   const family =
-    i.kind === 'new-field-decided' || i.kind === 'unmapped-field' ? 'new-field' : i.kind;
+    i.kind === 'new-field-decided' || i.kind === 'unmapped-field'
+      ? 'new-field'
+      : i.answer !== undefined
+        ? 'retyped'
+        : i.kind;
   return digest(
     scope.organization ?? '',
     scope.project,
@@ -318,10 +322,16 @@ export function buildReleaseReport(input: ReleaseReportInput): {
         what:
           review.comparedWith.firstMap === 'list' && i.kind.startsWith('new-field')
             ? ON_FIRST_LIST
-            : field,
+            : i.answer !== undefined
+              ? `Typ pola zmienił się od odpowiedzi: ${i.before ?? ''} → ${i.after ?? ''}`
+              : field,
         answers,
         state: stopped ? 'stopped' : missing || asks ? 'open' : 'settled',
-        question: asks ? 'Kto zatwierdził tę zmianę i dlaczego?' : null,
+        question: !asks
+          ? null
+          : i.answer !== undefined
+            ? 'W tym polu zmieści się teraz więcej niż wtedy. Czy odpowiedź nadal jest prawdziwa?'
+            : 'Kto zatwierdził tę zmianę i dlaczego?',
       });
     } else if (way) {
       // The person who answers for the field has named this recipient: that is the answer. Only this

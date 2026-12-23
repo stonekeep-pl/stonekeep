@@ -132,6 +132,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   Polish. JSON and SARIF keep the words of the parser.
 - **Without a data map, or with a damaged one, the commands say in Polish what to do.** It is the first thing that somebody new
   can meet. `--lang en` and `language` in the configuration keep the English sentence.
+- **An answer goes stale when the column can hold more.** A date that became a text, or a code that became a sentence: `pr` and the
+  report of a release say "typ pola zmienił się od odpowiedzi: date → text", show the earlier answer, and a person decides again. A few
+  characters more, `int` to `bigint` or a narrower type ask nobody.
 - **`panel` has the option names of the other commands:** `--type`, `--report`, `--status`, `--person`. The old names work.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.

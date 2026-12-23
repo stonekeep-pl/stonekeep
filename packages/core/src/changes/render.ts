@@ -161,6 +161,10 @@ export function changeSubject(i: ChangeItem, quote: Quote = plain): string {
   return `${quote(i.fieldId)}${category}${to}`;
 }
 
+/** A type of a column as the schema writes it: in plain text without quotes, as people say it. */
+const typeName = (type: string | undefined, quote: Quote): string =>
+  quote === plain ? printable(type ?? '').slice(0, 60) : quote(type ?? '');
+
 /** What it was and what it is, when that is not in the subject already. */
 function beforeAfter(i: ChangeItem, quote: Quote): string {
   if (i.origin === 'retention')
@@ -171,6 +175,8 @@ function beforeAfter(i: ChangeItem, quote: Quote): string {
       : i.kind === 'meaning-changed'
         ? dataCategoryLabel('pl', v)
         : quote(v);
+  if (i.answer !== undefined)
+    return `typ pola zmienił się od odpowiedzi: ${typeName(i.before, quote)} → ${typeName(i.after, quote)}; wcześniejsza odpowiedź: ${quote(i.answer)}`;
   if (i.kind === 'exception-ended') return i.before ? `wyjątek był do ${i.before}` : '';
   if (i.kind === 'control-changed')
     return `było: ${i.before ? word(i.before) : 'brak'}, jest: ${i.after ? word(i.after) : 'brak'}`;
