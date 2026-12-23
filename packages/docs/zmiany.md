@@ -273,7 +273,7 @@ Agencja, która prowadzi sprawy w panelu, przenosi wyniki plikiem. Stonekeep nic
 niczego w repozytorium.
 
 ```bash
-stonekeep panel plik --typ wydanie --project sklep-wisla --folder raport --technical raport-dla-programistow -o do-panelu.json
+stonekeep panel plik --type wydanie --project sklep-wisla --folder raport --technical raport-dla-programistow -o do-panelu.json
 stonekeep panel odpowiedzi odpowiedzi.json --project sklep-wisla --technical raport-dla-programistow --sha256 <suma z panelu>
 ```
 
@@ -284,18 +284,18 @@ wcześniejsze wpisy zostają. Kod 1 oznacza, że coś jest niedopuszczone, nieus
 z `stonekeep.change-policy.yaml` odpowiedź w panelu nie znosi. Plik ze starszego panelu, w którym odpowiadał IOD, też się
 otworzy, a polecenie powie, kto według niego odpowiedział.
 
-- `--typ sprawa` pakuje raport z usunięcia (`--raport`), ocenę sprawy (`--ocena`) i folder raportu. Wymaga `--osoba`:
+- `--type sprawa` pakuje raport z usunięcia (`--report`), ocenę sprawy (`--status`) i folder raportu. Wymaga `--person`:
   pliku z danymi osoby, po jednej wartości w wierszu. Plik zostaje na komputerze. Program odmawia, gdy do panelu trafiłby
   adres e-mail, długi numer albo któraś z tych wartości, także zapisana inaczej: w odmianie („pani Krzemienieckiej”), samo
   nazwisko, z `%40`, w base64, bez polskich znaków, z niewidocznym znakiem albo z podobną literą innego alfabetu.
 - Danych samej firmy, np. jej NIP, program też nie przepuści, dopóki ich raz nie dopuścisz w `stonekeep.config.json`:
   `"panel": { "allow": { "526-000-12-46": "NIP sklepu" } }`. Dopuszczona jest dokładnie ta wartość, a panel ją pokaże.
-  Danych osoby z pliku `--osoba` nie da się dopuścić.
+  Danych osoby z pliku `--person` nie da się dopuścić.
 - Czego program nie znajdzie: innych osób, zdrobnień i przezwisk, liczb zapisanych słowami, numeru z jednej lub dwóch cyfr
   w środku tekstu, krótkiego numeru w polu z pomiarem (np. 833 bajty) i tekstu zakodowanego w base64 dwa razy.
 - Program sprawdza też, czy ocena wynika z raportu z usunięcia i czy ten raport nie zmienił się po przygotowaniu raportu
   sprawy. Podpis mówi, kto podpisał pliki, a nie, że nikt nie zmienił ich wcześniej.
-- `--typ ankieta` pakuje manifest pakietu z odpowiedziami na ankietę.
+- `--type ankieta` pakuje manifest pakietu z odpowiedziami na ankietę.
 - `--key` podpisuje plik. Klucz tworzy `stonekeep report keygen -o klucz`, a jego odcisk administrator zapisuje w projekcie.
   Bez podpisu panel pokaże plik o sprawie, ale jej nie zamknie.
 - Suma z `--sha256` dowodzi, że odpowiedzi nie zmieniono. Nie dowodzi, kto je przygotował.

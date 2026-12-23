@@ -32,6 +32,7 @@ import {
   type RetentionApproval,
   type SaasConnector,
 } from '../src/index.js';
+import { HttpError } from '../src/http.js';
 import { buildReports, withoutBrackets, type ReportInput } from '../src/report/build.js';
 import { renderClientReportHtml } from '../src/report/client-html.js';
 import { renderTechnicalAppendixHtml } from '../src/report/technical-html.js';
@@ -58,25 +59,29 @@ const invoices: RetentionApproval = {
   reviewBy: '2027-01-10',
 };
 
-function run(over: { dryRun?: boolean; db?: Partial<DeleteResult> } = {}): Promise<DeletionReport> {
+function run(
+  over: { dryRun?: boolean; db?: Partial<DeleteResult>; fails?: Error } = {},
+): Promise<DeletionReport> {
   const p24: SaasConnector = {
     name: 'przelewy24',
     type: 'przelewy24',
     identityColumns: {},
     verifyCredentials: () => Promise.resolve(),
     erase: () =>
-      Promise.resolve({
-        status: 'succeeded',
-        steps: [],
-        retained: [],
-        note: 'surowa notatka ewa@example.test',
-        coverage: ['transaction', 'blik_alias'].map((resource) => ({
-          resource,
-          state: 'manual_required',
-          reason: 'no_erase_api',
-          count: null,
-        })),
-      }),
+      over.fails
+        ? Promise.reject(over.fails)
+        : Promise.resolve({
+            status: 'succeeded',
+            steps: [],
+            retained: [],
+            note: 'surowa notatka ewa@example.test',
+            coverage: ['transaction', 'blik_alias'].map((resource) => ({
+              resource,
+              state: 'manual_required',
+              reason: 'no_erase_api',
+              count: null,
+            })),
+          }),
   } as unknown as SaasConnector;
   return runDeletion({
     database: {
@@ -1027,6 +1032,201 @@ describe('closed and open agree with the tasks', () => {
               }
     expect([built, closed]).toEqual([17 * 8 * 3 * 2 * 2 + 17, 1 + 3 * 2]);
   }, 60_000);
+});
+
+describe('what the owner of a small shop reads', () => {
+  const lines = { table: 'invoice_items', reason: 'kept_with_parent', parent: 'invoices' } as const;
+  const labels = {
+    tables: {
+      users: 'Konta klientów',
+      user_addresses: 'Adresy dostawy',
+      invoices: 'Faktury',
+      invoice_items: 'Pozycje faktur',
+    },
+    systems: { postgres: 'sklep' },
+  };
+
+  it('a decision stands only at the table it was made for; what hangs on it says so', async () => {
+    const report = await run({ db: { uncovered: [lines] } });
+    const { client } = buildReports(input(report, { labels }));
+    const items = client.items.find((i) => i.label === 'Pozycje faktur');
+    expect(items).toEqual({
+      label: 'Pozycje faktur',
+      system: 'sklep',
+      status: 'kept',
+      text: 'Zostają, bo należą do innych danych, które zostają: Faktury. Program nie liczył tu wpisów tej osoby.',
+    });
+    expect(client.decisions.map((d) => d.what)).toEqual(['Faktury (sklep)']);
+    expect(client.state).toBe('closed');
+
+    // Approved on its own, it has its own decision.
+    const own = { ...invoices, resource: 'invoice_items', reference: 'ROPA: pozycje' };
+    const both = buildReports(input(report, { labels, approvals: [own] })).client;
+    expect(both.items.find((i) => i.label === 'Pozycje faktur')?.confirmation?.evidence).toBe(
+      'ROPA: pozycje',
+    );
+    expect(both.decisions).toHaveLength(2);
+
+    // Without any decision nobody is told that it is settled.
+    const open = buildReports(input(report, { labels, today: '2027-02-01' })).client;
+    expect(open.items.find((i) => i.label === 'Pozycje faktur')).toMatchObject({
+      status: 'to_complete',
+      text: 'Należą do innych danych, które zostały: Faktury. Nikt jeszcze nie zatwierdził, na jakiej podstawie.',
+    });
+  });
+
+  it('nothing stands as kept and as not checked', async () => {
+    const report = await run({
+      db: { uncovered: [lines, { table: 'newsletter', reason: 'excluded' }] },
+    });
+    const { client } = buildReports(
+      input(report, {
+        labels: { ...labels, tables: { ...labels.tables, newsletter: 'Newsletter' } },
+        approvals: [{ ...invoices, resource: 'newsletter' }],
+      }),
+    );
+    const kept = client.items.filter((i) => i.status === 'kept').map((i) => i.label);
+    expect(kept).toEqual(['Faktury', 'Pozycje faktur', 'Newsletter']);
+    for (const label of kept) expect(client.scope.notChecked.join('\n')).not.toContain(label);
+    // Nobody counted there, and the line itself says it.
+    expect(client.items.find((i) => i.label === 'Newsletter')?.text).toContain('nie liczył');
+    expect(client.items.find((i) => i.label === 'Faktury')?.text).not.toContain('nie liczył');
+  });
+
+  it('words of a decision are a reason, not a proof', async () => {
+    const report = await run();
+    const html = renderClientReportHtml(buildReports(input(report)).client);
+    const row = (label: string) =>
+      html.split('<tr').find((r) => r.includes(`<b>${label}</b>`)) ?? '';
+    expect(row('Faktury')).toContain('Uzasadnienie:');
+    expect(row('Faktury')).not.toContain('Dowód:');
+    expect(row('Transakcje')).toContain('Dowód:');
+  });
+
+  const http = (over: Partial<ConstructorParameters<typeof HttpError>[0]>) =>
+    new HttpError({ connector: 'przelewy24', operation: 'DELETE /x', attempts: 3, ...over });
+
+  it('an error of the service: its number, and what is really known about the data', async () => {
+    const said = async (error: Error) => {
+      const report = await run({ fails: error });
+      const { client, technical } = buildReports(input(report, { confirmations: [] }));
+      return {
+        text: client.items.at(-1)?.text,
+        tasks: client.openTasks.map((t) => t.text),
+        error: technical.connectors[1]?.error,
+      };
+    };
+    const broken = await said(http({ status: 500, code: 'internal', outcome: 'unknown' }));
+    expect(broken.text).toBe(
+      'Usługa odpowiedziała błędem 500. Polecenie mogła mimo to wykonać, więc nie wiadomo, czy dane tej osoby jeszcze tam są.',
+    );
+    expect(broken.error).toBe('HTTP 500, kod: internal, prób: 3, polecenie mogło zostać wykonane');
+    const first = broken.tasks.findIndex((t) => t.startsWith('Najpierw sprawdź w panelu usługi'));
+    const then = broken.tasks.findIndex((t) => t.startsWith('Dopiero potem'));
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(then).toBeGreaterThan(first);
+
+    const refused = await said(http({ status: 403, attempts: 1, outcome: 'not_done' }));
+    expect(refused.text).toBe(
+      'Usługa odmówiła (błąd 403). Tego polecenia nie wykonała, więc dane, których dotyczyło, zostały.',
+    );
+    expect(refused.error).toBe('HTTP 403, prób: 1, polecenia nie wykonano');
+    expect(refused.tasks.join()).not.toContain('Najpierw sprawdź');
+
+    const unread = await said(http({ status: 503 }));
+    expect(unread.text).toBe(
+      'Usługa odpowiedziała błędem 503 przy odczycie danych. Nie wiadomo, co tam jest. Sam odczyt niczego nie zmienił.',
+    );
+    expect(unread.error).toBe('HTTP 503, prób: 3');
+
+    // A lost answer stays a lost answer.
+    const lost = await said(http({ reason: 'network error', outcome: 'unknown' }));
+    expect(lost.text).toBe(
+      'Odpowiedź usługi zaginęła. Polecenie mogło zostać wykonane, więc nie wiadomo, czy dane tej osoby jeszcze tam są.',
+    );
+    const unproved = await said(
+      http({ status: 200, code: 'change_not_proved', outcome: 'unknown' }),
+    );
+    expect(unproved.text).toBe(
+      'Usługa odpowiedziała, ale jej odpowiedź nie potwierdza zmiany. Nie wiadomo, czy dane tej osoby jeszcze tam są.',
+    );
+  });
+
+  it('the appendix shows the error on its page, and leaves out what could be a value', async () => {
+    const failed = await run({ fails: http({ status: 500, outcome: 'unknown' }) });
+    const page = (r: DeletionReport) =>
+      renderTechnicalAppendixHtml(buildReports(input(r, { confirmations: [] })).technical);
+    expect(page(failed)).toContain('HTTP 500, prób: 3');
+    expect(page(await run())).not.toContain('<th scope="col">Błąd</th>');
+    const edited = structuredClone(failed);
+    Object.assign(edited.connectors[1]?.error ?? {}, {
+      status: 'ewa@example.test',
+      code: 'ewa@example.test',
+      attempts: '<b>',
+      message: 'ewa@example.test',
+    });
+    expect(page(edited)).not.toContain('ewa@example');
+    expect(JSON.stringify(buildReports(input(edited, { confirmations: [] })))).not.toContain(
+      'ewa@example',
+    );
+  });
+
+  it('after somebody looked at the service nobody is told to repeat the run', async () => {
+    const report = await run({ fails: http({ status: 500, outcome: 'unknown' }) });
+    const looked = [confirm(report, { resource: '*' })];
+    const { client } = buildReports(input(report, { confirmations: looked }));
+    expect(client.openTasks).toEqual([]);
+    expect(client.state).toBe('closed');
+  });
+
+  it('says in plain words that the connection was checked only against a stand-in', async () => {
+    const done = { state: 'executed', reason: 'acknowledged_by_system', count: 1 } as const;
+    const report = await run();
+    Object.assign(report.connectors[1] ?? {}, {
+      coverage: [
+        { resource: 'transaction', ...done },
+        { resource: 'blik_alias', ...done },
+      ],
+    });
+    Reflect.deleteProperty(report, 'request');
+    const says = (r: DeletionReport) =>
+      buildReports(input(r, { confirmations: [] })).client.scope.notChecked.filter((l) =>
+        l.includes('prawdziwym koncie'),
+      );
+    expect(says(report)).toEqual([
+      'Połączenie programu z tą usługą sprawdzono dotąd najwyżej na atrapie, czyli programie, który ją udaje, nie na prawdziwym koncie: Przelewy24. Zajrzyj do panelu usługi i sprawdź, czy wynik z tego raportu się zgadza',
+    ]);
+    // What a person did at the provider does not hang on our connection.
+    expect(says(await run())).toEqual([]);
+  });
+
+  it('a case that says "closable" for an open run: the run decides and the contradiction is named', async () => {
+    const report = await run();
+    const { client } = buildReports(input(report, { confirmations: [] }));
+    expect(client.results).toEqual([
+      {
+        right: 'Prawo do usunięcia danych',
+        result: 'w toku',
+        fulfilled: false,
+        reason: 'sprawa mówi, że wykonano, ale raport z wykonania i decyzje tego nie potwierdzają',
+      },
+    ]);
+    // The steps that the run left open are the tasks, not a riddle beside them.
+    expect(client.openTasks).toHaveLength(2);
+    expect(renderClientReportHtml(client)).not.toContain('<b>wykonano</b>');
+    // Nobody can check it without the run.
+    const alone = buildReports(input(undefined, { dsar: { case: caseUntil(report.id) } })).client
+      .results[0];
+    expect(alone).toMatchObject({
+      fulfilled: false,
+      reason: 'tak mówi sprawa; raportu z wykonania nie dołączono, więc tego nie sprawdzono',
+    });
+    expect(buildReports(input(report)).client.results[0]).toMatchObject({
+      result: 'wykonano',
+      fulfilled: true,
+      reason: null,
+    });
+  });
 });
 
 describe('a case that ended without the work', () => {

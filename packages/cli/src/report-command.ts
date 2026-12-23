@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import {
+  SIGNATURE_FILES,
   StonekeepError,
   check,
   commitDate,
   dateInZone,
   decisionDates,
+  instantInTimeZone,
   loadConfig,
   parseCase,
   parseReportLabels,
@@ -32,13 +34,16 @@ import {
   type VerifyProblem,
 } from '@stonekeep/connectors';
 import { speaking } from './hint.js';
+import { differencesPl, identityLines, identityOf } from './report-identity.js';
 import {
+  EXIT_SIGNATURE,
   checkSigningKey,
   keygen,
   signCommand,
   signReport,
   verifySigned,
 } from './signing-commands.js';
+import { unknownFieldsPl } from './request-dates.js';
 import { reviewAgainst } from './review-command.js';
 import { textsOf } from './scan-text.js';
 import { projectName } from './project-name.js';
@@ -59,6 +64,8 @@ export interface ReportFlags {
   base?: string | undefined;
   out?: string | undefined;
   demonstration: boolean;
+  /** `verify`: the release the report has to be about. */
+  release?: string | undefined;
   manifestSha256?: string | undefined;
   /** Private key: `create` signs the report right after writing it. */
   key?: string | undefined;
@@ -76,7 +83,7 @@ const USAGE =
   '       stonekeep report create --client <name> --project <name> --case <number> -o <new folder>\n' +
   '         [--deletion <report.json>] [--case-file <case.json>] [--decisions <file.yaml>]\n' +
   '         [--labels <file.yaml>] [--base <git ref>] [--demonstration]\n' +
-  '       stonekeep report verify <folder> [--manifest-sha256 <sum>]\n' +
+  '       stonekeep report verify <folder> [--manifest-sha256 <sum>] [--client <name>] [--case <number>] [--release <version>]\n' +
   'usage, signature (Ed25519, offline):\n' +
   '       stonekeep report keygen -o <private key file> [--passphrase-env VAR] [--force]\n' +
   '       stonekeep report sign <folder> --key <private key file> [--passphrase-env VAR]\n' +
@@ -251,6 +258,7 @@ function create(flags: ReportFlags, io: Io): number {
     flags.decisions === undefined
       ? { retentionApprovals: [], confirmations: [], tasks: [], requests: [], extensions: [] }
       : parseRequestDecisions(read(io, flags.decisions, 'Decisions file'));
+  io.stderr(unknownFieldsPl(decisions));
 
   const built = buildReports({
     client,
@@ -349,18 +357,58 @@ const PROBLEM_PL: Readonly<Record<VerifyProblem['code'], string>> = {
 const printable = (s: string): string => s.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '?').slice(0, 200);
 
 function verify(dir: string, flags: ReportFlags, io: Io): number {
-  if (flags.publicKey !== undefined || flags.fingerprint !== undefined)
-    return verifySigned(dir, { ...flags, force: false }, io);
-  const r = verifyReportFolder(resolve(io.cwd, dir), {
-    expectedManifestSha256: flags.manifestSha256,
-  });
+  const folder = resolve(io.cwd, dir);
+  const withKey = flags.publicKey !== undefined || flags.fingerprint !== undefined;
+  const r = verifyReportFolder(folder, { expectedManifestSha256: flags.manifestSha256 });
+  // Only another sum gives this problem for the manifest itself.
+  const otherSum = r.problems.some((p) => p.code === 'changed_file' && p.path === 'manifest.json');
+  const OTHER_SUM = 'Suma manifestu różni się od podanej: to inny raport albo zmieniony.\n';
+
+  // Read only after the files were checked. A difference goes before everything that sounds good.
+  const which = (signedAt?: string): { differs: string; is: string; wrong: boolean } => {
+    const found = identityOf(folder);
+    const differences = differencesPl(found, flags);
+    return {
+      wrong: differences.length > 0,
+      differs:
+        differences.length === 0
+          ? ''
+          : `To nie ten raport, o który pytasz:\n${differences.join('\n')}\n`,
+      is: `${identityLines(found, signedAt).join('\n')}\n`,
+    };
+  };
+
+  if (withKey) {
+    const asked = { wrong: false };
+    const code = verifySigned(dir, { ...flags, force: false }, io, (m) => {
+      const at = instantInTimeZone(m.createdAt, 'Europe/Warsaw').slice(0, 16).replace('T', ' ');
+      const w = which(at);
+      asked.wrong = w.wrong;
+      return (
+        (otherSum ? OTHER_SUM : '') +
+        w.differs +
+        `To raport:\n${w.is}` +
+        'Podpis dowodzi, kto zrobił ten raport. Nie dowodzi, że to raport najnowszy: porównaj sprawę i datę z tym, na co czekasz.\n'
+      );
+    });
+    return code !== 0 ? code : otherSum ? 1 : asked.wrong ? EXIT_SIGNATURE.otherReport : 0;
+  }
+
+  const w = r.ok ? which() : { differs: '', is: '', wrong: false };
+  io.stdout(w.differs);
+  if (SIGNATURE_FILES.some((f) => existsSync(join(folder, f))))
+    io.stdout(
+      'Ten folder ma podpis, ale go NIE sprawdzono. Podaj klucz, który znasz z innego źródła: --public-key <plik.pub> albo --fingerprint <odcisk>.\n',
+    );
   io.stdout(r.ok ? 'Pliki zgodne z manifestem.\n' : 'Raport NIE przeszedł sprawdzenia:\n');
   for (const p of r.problems) {
-    io.stdout(`  ${PROBLEM_PL[p.code]}${'path' in p ? `: ${printable(p.path)}` : ''}\n`);
+    if (p.code === 'changed_file' && p.path === 'manifest.json') io.stdout(`  ${OTHER_SUM}`);
+    else io.stdout(`  ${PROBLEM_PL[p.code]}${'path' in p ? `: ${printable(p.path)}` : ''}\n`);
   }
+  if (r.ok) io.stdout(`Według tych plików to raport:\n${w.is}`);
   if (r.manifestSha256 !== null) io.stdout(`Suma manifestu SHA-256: ${r.manifestSha256}\n`);
   for (const limit of r.limitsPl) io.stdout(`${limit}\n`);
-  return r.ok ? 0 : 1;
+  return !r.ok ? 1 : w.wrong ? EXIT_SIGNATURE.otherReport : 0;
 }
 
 /** `stonekeep report create|verify`. Works on local files only; sends nothing. */

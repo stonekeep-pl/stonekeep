@@ -186,6 +186,60 @@ describe('stonekeep report', () => {
     }
   });
 
+  it('request-status and the report judge one run the same way', async () => {
+    const id = '7b0e6c9e-0b0e-4c1e-9f0a-1c2d3e4f5a6b';
+    const decide = (evidence: string, resources: string[]) =>
+      writeFileSync(
+        join(dir, 'decyzje.yaml'),
+        'version: 1\nretentionApprovals:\n' +
+          '  - { connector: postgres, resource: invoices, reference: "ROPA: faktury", approvedBy: właściciel, approvedOn: 2026-01-10 }\n' +
+          'confirmations:\n' +
+          resources
+            .map(
+              (r) =>
+                `  - { report: ${id}, connector: przelewy24, resource: ${r}, confirmedBy: właściciel, confirmedOn: 2026-12-11, evidence: ${evidence} }\n`,
+            )
+            .join(''),
+      );
+    const both = async () => {
+      const status = await run('request-status', 'delete.json', '--decisions', 'decyzje.yaml');
+      rmSync(join(dir, 'raport'), { recursive: true, force: true });
+      const made = await create('--deletion', 'delete.json', '--decisions', 'decyzje.yaml');
+      expect(made.code).toBe(0);
+      const { resources } = JSON.parse(file('zalacznik-techniczny.json')) as {
+        resources: { resource: string; state: string }[];
+      };
+      return { status, resources };
+    };
+    const whole = JSON.parse(readFileSync(join(dir, 'delete.json'), 'utf8')) as AssessableReport;
+
+    // Przelewy24 has one step more than this run speaks of: the report asks about it.
+    decide('zgłoszenie 7', ['transaction']);
+    const gap = await both();
+    expect(gap.resources.map((r) => r.resource)).toContain('blik_alias');
+    expect(gap.status.code).toBe(4);
+    expect(gap.status.out).toContain('blik_alias');
+
+    // With every step there, and somebody who looked, both agree that nothing is left.
+    const p24 = (whole.connectors[1] as unknown as { coverage: unknown[] }).coverage;
+    p24.push({
+      resource: 'blik_alias',
+      state: 'manual_required',
+      reason: 'no_erase_api',
+      count: null,
+    });
+    delete whole.request;
+    writeFileSync(
+      join(dir, 'delete.json'),
+      JSON.stringify({ ...whole, request: assessRequest(whole) }),
+    );
+    decide('zgłoszenie 7', ['transaction', 'blik_alias']);
+    expect((await both()).status.code).toBe(0);
+    // A dash is no proof, in neither of them.
+    decide('"brak"', ['transaction', 'blik_alias']);
+    expect((await both()).status.code).toBe(4);
+  });
+
   it('never writes into a folder that already holds something', async () => {
     expect((await create('--deletion', 'delete.json')).code).toBe(0);
     const before = file('manifest.json');

@@ -1,6 +1,7 @@
 /** A new user does what `init` prints, one command after another, in a real repository. */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -8,6 +9,11 @@ import { VERSION } from '@stonekeep/core/scan';
 import { checkedPaths, gitlabJob, githubWorkflow, isOldWorkflow } from '../src/ci.js';
 import { typed } from '../src/hint.js';
 import { main, type Io } from '../src/index.js';
+
+// The YAML library of the core; the CLI has none of its own.
+const { parse: parseYaml } = createRequire(new URL('../../core/package.json', import.meta.url))(
+  'yaml',
+) as { parse: (text: string) => unknown };
 
 const temps: string[] = [];
 afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true, maxRetries: 5 })));
@@ -272,6 +278,12 @@ describe('the CI files', () => {
     }
     // a name of a branch never becomes a part of the script
     expect(githubWorkflow('', 'pl')).not.toContain('${{');
+    // what runs does not change from one day to the next
+    for (const text of both('')) expect(text).toMatch(/-p typescript@\d+\.\d+\.\d+ /);
+    expect(githubWorkflow('', 'pl')).toMatch(/actions\/setup-node@[0-9a-f]{40} # v\d+\.\d+\.\d+\n/);
+    expect(githubWorkflow('', 'pl')).toMatch(
+      /actions\/checkout@\S+\n +with:\n +persist-credentials: false/,
+    );
     expect(githubWorkflow('', 'pl')).toContain('fetch-depth: 0');
     expect(gitlabJob('')).toContain('GIT_DEPTH: 0');
   });
@@ -282,6 +294,48 @@ describe('the CI files', () => {
       expect(text).toContain("stonekeep pr 'apps/Mały Sklep' --base");
       expect(checkedPaths(text)).toEqual(['apps/Mały Sklep']);
     }
+  });
+
+  it('the push that is checked goes to the default branch of this repository', async () => {
+    const branches = async (dir: string) => {
+      await run(dir, ['init', '--ci', 'github']);
+      const text = readFileSync(join(dir, '.github/workflows/stonekeep.yml'), 'utf8');
+      return (parseYaml(text) as { on: { push: { branches: unknown } } }).on.push.branches;
+    };
+    const commit = (dir: string) => {
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-qm', 'start');
+    };
+    expect(await branches(shop())).toEqual(['main']);
+    expect(await branches(shop({ branch: 'master' }))).toEqual(['master']);
+    expect(await branches(shop({ branch: '2.x' }))).toEqual(['2.x']);
+
+    const onFeature = shop({ branch: 'master' });
+    commit(onFeature);
+    git(onFeature, 'checkout', '-qb', 'nowy-formularz');
+    expect(await branches(onFeature)).toEqual(['master']);
+
+    // a clone knows what the hosting calls the default branch, whatever else exists
+    const hosted = shop({ branch: 'rozwoj' });
+    commit(hosted);
+    git(hosted, 'branch', 'main');
+    const clone = mkdtempSync(join(tmpdir(), 'stonekeep-walk-'));
+    temps.push(clone);
+    git(clone, 'clone', '-q', hosted, '.');
+    git(clone, 'checkout', '-qb', 'poprawka');
+    expect(await branches(clone)).toEqual(['rozwoj']);
+  });
+
+  it('a branch name stays one literal entry', () => {
+    const of = (branch: string) =>
+      (
+        parseYaml(githubWorkflow('', 'pl', '', branch)) as {
+          on: { push: { branches: unknown } };
+        }
+      ).on.push.branches;
+    expect(of('true')).toEqual(['true']);
+    expect(of('a, b: [c')).toEqual(['a, b: \\[c']);
+    expect(of('c++')).toEqual(['c\\+\\+']); // `+` is a pattern there
   });
 
   it('a file of an older version is left alone and named, once and not as a problem', async () => {
@@ -295,6 +349,7 @@ describe('the CI files', () => {
     expect(r.out).not.toContain('! ');
     expect(readFileSync(join(dir, '.github/workflows/stonekeep.yml'), 'utf8')).toBe(old);
     expect((await run(dir, ['init', '--force'])).out).toContain('Usunięte wiersze');
+    expect(readFileSync(join(dir, '.github/workflows/stonekeep.yml.kopia-1'), 'utf8')).toBe(old);
     expect((await run(dir, ['init'])).out).not.toContain('utworzyła starsza wersja');
   });
 });

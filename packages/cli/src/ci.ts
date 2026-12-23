@@ -79,8 +79,13 @@ function argument(path: string): string {
 
 /** One version for the whole team: a new one is a change of this file, which somebody decides about. */
 const CLI = `@stonekeep/cli@${VERSION}`;
-/** `pr` reads TypeScript with the compiler of TypeScript, which Stonekeep does not bring along. */
-const WITH_TYPESCRIPT = `npx --yes -p ${CLI} -p typescript@5 stonekeep`;
+/**
+ * `pr` reads TypeScript with the compiler of TypeScript, which Stonekeep does not bring along. One
+ * version, the one Stonekeep is tested with: a range would run whatever was published that day.
+ */
+const WITH_TYPESCRIPT = `npx --yes -p ${CLI} -p typescript@5.9.3 stonekeep`;
+/** The commit of v4.4.0, the same as in action.yml. A tag can be moved to other code, a commit cannot. */
+const SETUP_NODE = 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0';
 
 /** A command as a YAML value: a block when the path needs quotes. */
 function commandYaml(command: string, path: string, indent: string, options = ''): string {
@@ -102,7 +107,20 @@ const slug = (path: string): string =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '') || 'projekt';
 
-export function githubWorkflow(projectPath: string, lang: CiLang, suffix = ''): string {
+/** The name of a branch as an entry of `branches:`, where `+` and `!` are part of a pattern. */
+function branchYaml(branch: string): string {
+  if (/^[A-Za-z][\w/-]*$/.test(branch) && !/^(?:true|false|null|yes|no|on|off|y|n)$/i.test(branch))
+    return branch;
+  return JSON.stringify(branch.replace(/[+!?*[\]\\]/g, '\\$&'));
+}
+
+/** `branch`: the default branch of the repository, whose state is checked after every merge. */
+export function githubWorkflow(
+  projectPath: string,
+  lang: CiLang,
+  suffix = '',
+  branch = 'main',
+): string {
   const comment =
     lang === 'pl'
       ? '# Stonekeep: blokuje PR, który dodaje dane osobowe bez wpisu w mapie danych (RODO).'
@@ -112,7 +130,7 @@ name: ${suffix === '' ? 'Stonekeep' : JSON.stringify(`Stonekeep: ${projectPath}`
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [${branchYaml(branch)}]
 permissions:
   contents: read
 jobs:
@@ -121,8 +139,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false # ${lang === 'pl' ? 'kolejne kroki nie potrzebują tokenu' : 'the next steps need no token'}
           fetch-depth: 0 # ${lang === 'pl' ? 'pr porównuje z gałęzią docelową' : 'pr compares with the target branch'}
-      - uses: actions/setup-node@v4
+      - uses: ${SETUP_NODE}
         with:
           node-version: 22
       - run: ${commandYaml(`npx --yes ${CLI} check`, projectPath, '          ')}
@@ -163,7 +182,12 @@ export type WorkflowPlan =
 
 const unix = (text: string): string => text.replace(/\r\n/g, '\n');
 
-export function planWorkflow(repo: string, projectPath: string, lang: CiLang): WorkflowPlan {
+export function planWorkflow(
+  repo: string,
+  projectPath: string,
+  lang: CiLang,
+  branch = 'main',
+): WorkflowPlan {
   const dir = join(repo, '.github', 'workflows');
   const names = existsSync(dir)
     ? readdirSync(dir)
@@ -173,7 +197,7 @@ export function planWorkflow(repo: string, projectPath: string, lang: CiLang): W
   const texts = new Map(names.map((f) => [f, unix(readFileSync(join(dir, f), 'utf8'))]));
   const suffixes = (file: string): string => /^stonekeep(-.+)?\.yml$/.exec(file)?.[1] ?? '';
   const expected = (file: string, l: CiLang = lang): string =>
-    githubWorkflow(projectPath, l, suffixes(file));
+    githubWorkflow(projectPath, l, suffixes(file), branch);
 
   const own = `stonekeep-${slug(projectPath)}`;
   for (const [name, text] of texts) {

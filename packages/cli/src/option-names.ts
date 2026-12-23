@@ -12,6 +12,7 @@ export const OLD_NAMES = {
     wersja: 'release',
   },
   wydanie: { output: 'out', version: 'release' },
+  panel: { typ: 'type', raport: 'report', ocena: 'status', osoba: 'person', output: 'out' },
 } as const satisfies Record<string, Readonly<Record<string, string>>>;
 
 /** The arguments of one command with the names of today. */

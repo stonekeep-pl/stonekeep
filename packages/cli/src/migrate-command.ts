@@ -10,20 +10,29 @@ import {
   ROPA_FILENAME,
   StonekeepError,
   analysePaths,
+  dateInZone,
+  fieldFinder,
+  letsInMore,
   loadConfig,
+  mapWithName,
   planMigration,
   printable,
   readDataMap,
   refuseForeignMap,
   scan,
   writeFileAtomic,
+  type DataMap,
   type MigratedFile,
+  type ResolvedConfig,
   type MigrationItem,
+  type Renames,
+  type ScanResult,
 } from '@stonekeep/core';
 import { refreshCreated } from './created-files.js';
 import { speaking } from './hint.js';
 import { saveForUndo, type SavedFile } from './undo-copy.js';
 import type { Io } from './index.js';
+import { parserProblemPl } from './parser-pl.js';
 
 export interface MigrateFlags {
   config?: string | undefined;
@@ -32,6 +41,8 @@ export interface MigrateFlags {
   labels?: string | undefined;
   /** Full names in bans too. */
   narrowBans?: boolean | undefined;
+  /** `Klient=Customer` or `Klient.telefon=Customer.phone`: what a person says about a new name. */
+  rename?: readonly string[] | undefined;
   /** Write the new files, with a backup of the old ones. */
   apply: boolean;
   /** Put the files from the backup back. */
@@ -57,7 +68,7 @@ const posix = (p: string): string => p.split(sep).join('/');
 const textOf = (file: string): string | undefined =>
   existsSync(file) ? readFileSync(file, 'utf8') : undefined;
 
-function row({ id, state, to = '', candidates = [] }: MigrationItem): string {
+function row({ id, state, to = '', change = '', candidates = [] }: MigrationItem): string {
   const name = printable(id);
   const list = printable(candidates.join(', '));
   return {
@@ -65,7 +76,9 @@ function row({ id, state, to = '', candidates = [] }: MigrationItem): string {
     ambiguous: `  ?  ${name} pasuje do kilku pól: ${list}. Zostaje otwarte, wybierz sam.`,
     taken: `  !  ${name} to ${printable(to)}, które ma już własną decyzję. Usuń jedną z nich.`,
     kept: `  =  Zakaz na ${name} zostaje z krótką nazwą. Obejmuje teraz: ${list}, a także każdą taką kolumnę dodaną później.`,
-    gone: `  =  ${name}: nie ma takiego pola w kodzie. Zostaje bez zmian.`,
+    gone: `  =  ${name}: nie ma takiego pola w kodzie. Zostaje bez zmian. Jeśli ma nową nazwę: --rename ${name}=<nowa nazwa>.`,
+    changed: `  ?  ${name} to teraz ${printable(to)}, ale zmienił się typ albo znaczenie (${printable(change)}). Decyzja zostaje przy starej nazwie: podejmij ją od nowa.`,
+    missing: `  ?  ${name}: w ${printable(to)} nie ma takiej kolumny. Wskaż ją: --rename ${name}=${printable(to)}.<kolumna>`,
   }[state];
 }
 
@@ -124,6 +137,7 @@ async function migrate(path: string, flags: MigrateFlags, io: Io): Promise<numbe
           overrides: config.overrides,
           exclude: config.exclude,
         });
+  const renames = renamesFrom(flags.rename, result, map, config);
   const plan = planMigration({
     map,
     texts,
@@ -131,9 +145,14 @@ async function migrate(path: string, flags: MigrateFlags, io: Io): Promise<numbe
     owner: config,
     paths,
     narrowBans: flags.narrowBans,
+    renames,
   });
 
-  io.stdout('Stonekeep: pełne nazwy pól (źródło, schemat, tabela, kolumna)\n');
+  io.stdout(
+    renames
+      ? `Stonekeep: nowe nazwy (${renames.names.map((r) => `${printable(r.from)} → ${printable(r.to)}`).join(', ')})\n`
+      : 'Stonekeep: pełne nazwy pól (źródło, schemat, tabela, kolumna)\n',
+  );
   for (const f of FILES) {
     const rows = plan.items.filter((i) => i.file === f).map((i) => `${row(i)}\n`);
     if (rows.length > 0) io.stdout(`\n${TITLE[f]} (${shown(places[f] ?? '')}):\n${rows.join('')}`);
@@ -154,7 +173,8 @@ async function migrate(path: string, flags: MigrateFlags, io: Io): Promise<numbe
 
   // A field that was not read could be the second one a short name fits.
   if (result.incomplete.length > 0) {
-    for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
+    for (const w of result.incomplete)
+      io.stderr(`nie odczytano: ${printable(parserProblemPl(w))}\n`);
     io.stderr(
       'Nie wszystkie schematy dało się przeczytać, więc nie wiadomo, czy stare nazwy są jednoznaczne. Niczego nie zapisano. Popraw te pliki albo dopisz je do „exclude”.\n',
     );
@@ -174,7 +194,7 @@ async function migrate(path: string, flags: MigrateFlags, io: Io): Promise<numbe
   io.stdout(`\nPliki do zmiany: ${changed.map((c) => shown(c.file)).join(', ')}\n`);
   if (!flags.apply) {
     io.stdout(
-      `To był podgląd, niczego nie zapisano. Żeby zapisać: stonekeep migracja --apply (stare pliki trafią do ${MIGRATION_BACKUP_FILENAME}).\n`,
+      `To był podgląd, niczego nie zapisano. Żeby zapisać: stonekeep migracja${(flags.rename ?? []).map((r) => ` --rename ${printable(r)}`).join('')} --apply (stare pliki trafią do ${MIGRATION_BACKUP_FILENAME}).\n`,
     );
     return 0;
   }
@@ -195,6 +215,69 @@ async function migrate(path: string, flags: MigrateFlags, io: Io): Promise<numbe
     `Zapisano. Kopia starych plików: ${shown(backup)}. Cofnięcie: stonekeep migracja --undo\n`,
   );
   return 0;
+}
+
+/** Checks what a person wrote against the code: the new name is there, the old one is not any more. */
+function renamesFrom(
+  written: readonly string[] | undefined,
+  { identities, fields, holds }: ScanResult,
+  map: DataMap,
+  config: ResolvedConfig,
+): Renames | undefined {
+  if (written === undefined || written.length === 0) return undefined;
+  const refuse = (message: string): never => {
+    throw new StonekeepError('CONFIG', `${message} Niczego nie zapisano.`);
+  };
+  const find = fieldFinder(identities);
+  const tables = new Set(identities.flatMap((f) => [f.entity, f.id.slice(0, -f.field.length - 1)]));
+  const isThere = (name: string): boolean => tables.has(name) || find(name).length > 0;
+  const names = written.map((w) => {
+    const [from = '', to = '', ...more] = w.split('=').map((x) => x.trim());
+    if (from === '' || to === '' || more.length > 0)
+      return refuse('--rename ma postać Klient=Customer albo Klient.telefon=Customer.phone.');
+    if (!isThere(to)) return refuse(`W kodzie nie ma nazwy ${printable(to)}.`);
+    if (isThere(from))
+      return refuse(`${printable(from)} jest nadal w kodzie, więc to nie jest zmiana nazwy.`);
+    if (
+      tables.has(to) &&
+      find(to).length === 0 &&
+      from.includes('.') &&
+      !tables.has(from) &&
+      to.split('.').length < from.split('.').length
+    )
+      return refuse(`${printable(from)} to pole, a ${printable(to)} to tabela.`);
+    return { from, to };
+  });
+  const now = new Map(fields.map((f) => [f.id, f.category]));
+  const holdsNow = new Map(identities.map((f, n) => [f.id, holds[n]]));
+  /** One search in the history for a table: its columns left the map together. */
+  const earlier = new Map<string, DataMap | undefined>();
+  const mapOf = (from: string): DataMap | undefined => {
+    if (map.fields.some((f) => f.id === from) || Object.hasOwn(map.settled ?? {}, from)) return map;
+    const known = [...earlier.values()].find(
+      (m) => m?.fields.some((f) => f.id === from) || Object.hasOwn(m?.settled ?? {}, from),
+    );
+    if (known) return known;
+    if (!earlier.has(from)) earlier.set(from, mapWithName(config.root, config.datamapPath, from));
+    return earlier.get(from);
+  };
+  return {
+    names,
+    on: dateInZone(new Date().toISOString()),
+    changeOf: (from, to) => {
+      const [is] = find(to);
+      const then = mapOf(from);
+      if (!is || !then) return undefined;
+      const was = then.fields.find((f) => f.id === from)?.category;
+      const held = then.settled?.[from];
+      const [category, holding] = [now.get(is.id), holdsNow.get(is.id)];
+      if (was !== undefined && was !== category)
+        return `${was}, teraz ${category ?? 'nierozpoznane'}`;
+      if (held !== undefined && holding !== undefined && letsInMore(held, holding))
+        return `typ ${held}, teraz ${holding}`;
+      return undefined;
+    },
+  };
 }
 
 function undo(

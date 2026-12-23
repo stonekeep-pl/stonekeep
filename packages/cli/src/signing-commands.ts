@@ -21,6 +21,7 @@ import {
   writeKeyPair,
   type ManifestMeta,
   type SignatureProblem,
+  type SignedManifest,
 } from '@stonekeep/core/signing';
 import type { Io } from './index.js';
 
@@ -43,6 +44,8 @@ export const EXIT_SIGNATURE = {
   altered: 13,
   otherKey: 14,
   malformed: 15,
+  /** Valid, but the report of another client, case or release than the one asked for. */
+  otherReport: 16,
 } as const;
 
 const CODE_OF: Readonly<Record<SignatureProblem['code'], number>> = {
@@ -224,8 +227,16 @@ const PROBLEM_PL: Readonly<Record<SignatureProblem['code'], string>> = {
 
 const n = (v: number | null): string => (v === null ? 'brak danych' : String(v));
 
-/** `report verify <folder> --public-key <file> | --fingerprint <odcisk>`. Exit 0 only when all is valid. */
-export function verifySigned(dir: string, flags: SigningFlags, io: Io): number {
+/**
+ * `report verify <folder> --public-key <file> | --fingerprint <odcisk>`. Exit 0 only when all is
+ * valid. `first`: what has to be read before the good news, once every file is vouched for.
+ */
+export function verifySigned(
+  dir: string,
+  flags: SigningFlags,
+  io: Io,
+  first?: (manifest: SignedManifest) => string,
+): number {
   let publicKey;
   let fingerprint: string | undefined;
   if (flags.publicKey !== undefined)
@@ -241,6 +252,7 @@ export function verifySigned(dir: string, flags: SigningFlags, io: Io): number {
   const r = verifySignedFolder(resolve(io.cwd, dir), { publicKey, fingerprint });
   if (r.ok && r.manifest) {
     const m = r.manifest;
+    if (first) io.stdout(first(m));
     io.stdout(
       `Podpis prawidłowy. Klucz zaufany:\n  ${formatFingerprint(r.signedBy ?? '')}\n` +
         `Wszystkie pliki (${m.files.length}) zgodne z manifestem.\n` +

@@ -28,7 +28,8 @@ import { Rehearsed, lookEverywhere, takeOver, type Looked, type ToLook } from '.
 import { shortly } from './short-reads.js';
 import { publications, replicationSlots } from './replication.js';
 import { readSystemChanges } from './unseen.js';
-import { acceptedFunctions, assertReadable, unseenCode } from './ways-out.js';
+import { acceptedFunctions, beforeReading, Permission, unseenCode } from './ways-out.js';
+import type { OwnCode } from './own-code.js';
 import { unsupported } from './unsupported.js';
 import {
   idsElsewhere,
@@ -62,7 +63,16 @@ import {
 } from './scope.js';
 import { isLink, resolvePiiColumns, stayingIn, type PiiColumn, type PiiContext } from './pii.js';
 import { settlePlaceholders, type Choices } from './settle.js';
-import { exportTypes, isDatabaseError, q, qList, qt, rawTypes, sanitizeDbError } from './sql.js';
+import {
+  exportTypes,
+  isDatabaseError,
+  plainType,
+  q,
+  qList,
+  qt,
+  rawTypes,
+  sanitizeDbError,
+} from './sql.js';
 import type {
   Connector,
   Decision,
@@ -83,6 +93,7 @@ import type {
   StayingColumn,
   StepReport,
   UncoveredTable,
+  UntriedValue,
 } from './types.js';
 
 type Types = typeof rawTypes | typeof exportTypes;
@@ -281,6 +292,13 @@ export class PostgresConnector implements Connector {
     });
   }
 
+  /** Functions of the shop that reading starts, as the last look of this connector found them. */
+  private started: readonly OwnCode[] = [];
+  /** For whoever is about to say that nothing was changed. */
+  ownCode(): readonly OwnCode[] {
+    return this.started;
+  }
+
   /** What this server says about itself, for the key of `finishCode`. Asked once. */
   private place: string | undefined;
 
@@ -340,11 +358,17 @@ export class PostgresConnector implements Connector {
     try {
       await client.connect();
       if (!CATALOG_ONLY.has(context))
-        await assertReadable(
+        this.started = await beforeReading(
           client,
           this.config.connection.schema,
           acceptedFunctions(this.config, dateInZone(new Date().toISOString())),
         );
+      if (this.started.length > 0)
+        this.log({
+          type: 'own_code',
+          operation: context,
+          functions: [...new Set(this.started.map((c) => c.function))],
+        });
       return await fn(client);
     } catch (error) {
       throw sanitizeDbError(error, context);
@@ -418,7 +442,7 @@ export class PostgresConnector implements Connector {
     const { table, key } = this.config.subject;
     return this.withClient('subject key', rawTypes, async (client) => {
       const type = await client.query<{ t: string }>(
-        `SELECT format_type(atttypid, atttypmod) AS t FROM pg_attribute
+        `SELECT ${plainType('atttypid', 'atttypmod')} AS t FROM pg_attribute
           WHERE attrelid = to_regclass($1) AND attname = $2 AND NOT attisdropped`,
         [qt(this.config.connection.schema, table), key],
       );
@@ -836,6 +860,7 @@ export class PostgresConnector implements Connector {
       ...(shopWide.length > 0 ? { shopWide } : {}),
       ...(decisions.length > 0 ? { decisions } : {}),
       ...(dryRun && uncovered.length > 0 ? { layout } : {}),
+      ...(this.started.length > 0 ? { ran: [...this.started] } : {}),
     };
     // A warning belongs to what is in the file, so a changed one counts like a changed row.
     for (const x of [...uncovered, ...alsoOthers, ...leftOut, ...judged, ...notFound])
@@ -884,6 +909,9 @@ export class PostgresConnector implements Connector {
     pii: PiiColumn[];
     staying: StayingColumn[];
     uncovered: UncoveredTable[];
+    untried: UntriedValue[];
+    /** Accepted functions that trying a value started. */
+    ran: OwnCode[];
     /** The rows under other answers about shared rows, which do not change the keys followed. */
     replan: (other: ConnectorConfig) => Promise<RowPlan>;
   }> {
@@ -922,7 +950,16 @@ export class PostgresConnector implements Connector {
         derived: acceptedColumns(config, dateInZone(new Date().toISOString())),
       });
     let statements = make(new Map());
-    const choices = await settlePlaceholders(client, catalog, statements.drafts);
+    const { choices, untried, ran } = await settlePlaceholders(
+      client,
+      catalog,
+      statements.drafts,
+      new Permission(
+        client,
+        catalog.schema,
+        acceptedFunctions(config, dateInZone(new Date().toISOString())),
+      ),
+    );
     if (choices.size > 0) statements = make(choices);
 
     const uncovered = this.uncovered(catalog, config, scopes, byTable);
@@ -986,6 +1023,8 @@ export class PostgresConnector implements Connector {
       pii: [...byTable.values()].flat(),
       staying: inOrder(staying),
       uncovered,
+      untried,
+      ran,
       replan,
     };
   }
@@ -1099,6 +1138,8 @@ export class PostgresConnector implements Connector {
       const place = server ?? (await this.planMark(client));
       this.place ??= server ?? this.address();
       let decisions: Decision[] = [];
+      let untried: UntriedValue[] = [];
+      let ran: readonly OwnCode[] = this.started;
       let elsewhere: string[] = [];
       let more: Pick<
         DeleteResult,
@@ -1138,7 +1179,8 @@ export class PostgresConnector implements Connector {
         }
         const { rows, scopes } = plan;
         const { ids } = rows;
-        ({ uncovered, staying } = plan);
+        ({ uncovered, staying, untried } = plan);
+        ran = [...this.started, ...plan.ran];
         ({ steps, skipped, questions } = plan.statements);
         if (!subjectFound)
           return steps.map(({ table, action, columns, reason }): StepReport => ({
@@ -1677,8 +1719,20 @@ export class PostgresConnector implements Connector {
         ...(elsewhere.length > 0 ? { elsewhere } : {}),
         ...more,
         ...(Object.keys(this.config.unrelatedTables).length > 0
-          ? { unrelated: Object.keys(this.config.unrelatedTables).sort() }
+          ? {
+              unrelated: Object.keys(this.config.unrelatedTables).sort(),
+              statements: Object.entries(this.config.unrelatedTables)
+                .map(([table, { reason, on, by }]) => ({
+                  table,
+                  reason,
+                  ...(on !== undefined ? { on } : {}),
+                  ...(by !== undefined ? { by } : {}),
+                }))
+                .sort((a, b) => (a.table < b.table ? -1 : 1)),
+            }
           : {}),
+        ...(ran.length > 0 ? { ran: [...ran] } : {}),
+        ...(untried.length > 0 ? { untried } : {}),
         ...(sideEffects.length > 0 ? { sideEffects } : {}),
       };
     });
