@@ -522,6 +522,25 @@ describe('the example pages', () => {
     assert.deepEqual(problems, []);
   });
 
+  it('the example report shows first what the published version does, and the next version only under the divider', async () => {
+    const html = distText('raport-przykladowy.html');
+    const [pierwszy, drugi] = html.slice(html.indexOf('<main')).split('Drugi przykład:');
+    assert.ok(drugi, 'the divider');
+    assert.match(pierwszy, /<h1[\s\S]*Jedno pole bez wpisu w mapie/);
+    assert.match(pierwszy, /FAIL {2}Stonekeep check: 1 unmapped personal data field/);
+    assert.match(pierwszy, /kod wyjścia 1/);
+    assert.match(pierwszy, /href="sprawdz-projekt\.html"/);
+    assert.doesNotMatch(pierwszy, /następnej wersji/);
+    assert.match(drugi, /Sprawa otwarta/);
+    // the rows are read from the first page, and the build stops when the page and the recording say different things
+    const { kontrola } = await import('../strony/raport.mjs');
+    const site = new URL('../', import.meta.url);
+    const strona = readFileSync(new URL('index.html', site), 'utf8');
+    const sciezka = JSON.parse(readFileSync(new URL('dol/dane/sciezka-pola.json', site), 'utf8'));
+    assert.deepEqual(kontrola(strona, sciezka).pola.map((p) => p.brak), [true, false, false, false]);
+    assert.throws(() => kontrola(strona.replace('class="brak"', 'class="jest"'), sciezka), /nie zgadzają się/);
+  });
+
   it('the example says that it is a simulation', () => {
     const html = readFileSync(join(dist, 'przyklad/index.html'), 'utf8');
     assert.match(html, /SYMULACJA/);

@@ -3,7 +3,24 @@
 /* first screen: what is this, what state, what next */
 .hero,.rzedy h2,.rzedy>.mala,.zrobiono{position:relative;z-index:3;padding:0 calc(var(--p) + .9rem) 0 var(--x)}
 .hero{padding-top:.6rem}
-h1{margin:.1rem 0 .7rem}
+h1,.hero>h2{margin:.1rem 0 .7rem}
+/* the first example: one check of the code. Only the field without an entry has an open joint; the three with an entry lie flat, a line under each */
+.pierwszy .otwarta{font-size:min(10.6vw,4.2rem);line-height:1.02;text-wrap:balance}
+.pierwszy{position:static}.pierwszy>:not(.pola),.pola li:not(.w){position:relative;z-index:3}
+.pola{margin:1.1rem calc(-1*(var(--p) + .9rem)) 0 calc(-1*var(--x))}
+.pola li:not(.w){margin:0 calc(var(--p) + .9rem) 0 var(--x);border-bottom:1.5px solid}
+.pola .w{padding-block:1.2rem 1.3rem}
+.pole-w{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1rem;align-items:center;min-height:3.3rem;padding:.35rem 0;line-height:1.25}
+.pole-w b{font-weight:500}.pole-w code{grid-row:2;overflow-wrap:anywhere}.pole-w>:last-child{grid-area:1/2/3/3}
+.brak{font-weight:500;background:#20201e;color:var(--kreda);padding:.12em .5em .2em;box-shadow:0 4px 0 var(--limonka)}
+.zle pre{margin-top:.6rem;background:#20201e;color:var(--kreda);padding:.9rem .7rem 1rem;font-size:max(17px,.85rem);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.cicho{color:#c2bdb0}
+.dalej-1{margin:1.5rem 0 3.2rem}
+/* the divider: a seam of the same stone across the paper; under it another example begins */
+.drugi{position:relative;z-index:2;background:#20201e;color:var(--kreda);padding:1.6rem var(--x) 1.5rem;margin:15vw 0 17vw}
+.drugi h2{position:relative;z-index:1;margin:0;font-size:clamp(1.55rem,2.55vw,3.2rem);font-weight:400;max-width:20em}
+.drugi::before,.drugi::after{content:'';position:absolute;left:0;right:0;height:24vw;background:var(--lezy) 0 0/100% 100%;pointer-events:none}
+.drugi::before{bottom:calc(100% - 1rem - 5vw);transform:scaleY(-1)}.drugi::after{top:calc(100% - 1rem - 5vw)}
 .sklep{display:block;font-size:1.2rem;line-height:1.3;font-weight:400;letter-spacing:0;color:var(--blada)}
 .otwarta{display:block;font-size:min(10.8vw,4.6rem);line-height:1;font-weight:370;letter-spacing:-.02em;font-variant-ligatures:none;margin-top:.12em}
 .czeka{display:inline-block;width:.5em;height:.715em;margin-right:.2em;vertical-align:baseline;fill:#20201e}
@@ -47,10 +64,16 @@ h1{margin:.1rem 0 .7rem}
 .koniec h2{font-weight:400}.koniec .p{margin-bottom:1.6rem}
 @media (min-width:40em) and (max-width:63.99em){.otwarta{font-size:9vw}.kroki li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,5fr) max-content;gap:1rem;align-items:baseline}}
 @media (min-width:64em){
-.sprawa{display:grid;grid-template-columns:minmax(0,36.5fr) minmax(0,32.5fr) minmax(0,31fr);grid-template-rows:auto auto auto}
-.hero,.rzedy{grid-column:1/-1}.dwie{display:contents}
+.sprawa{display:grid;grid-template-columns:minmax(0,36.5fr) minmax(0,32.5fr) minmax(0,31fr);grid-template-rows:repeat(4,auto)}
+.kontrola,.hero,.rzedy{grid-column:1/-1}.dwie{display:contents}
 .hero{display:flex;flex-wrap:wrap;gap:.4rem 3rem;align-items:center;padding:min(.9vw,1.4svh) calc(var(--p) + 2rem) 0 var(--x)}
-.hero>.kicker,.hero>h1{flex:0 0 100%;margin:0}
+.hero>.kicker,.hero>:is(h1,h2){flex:0 0 100%;margin:0}
+.pierwszy .otwarta{font-size:min(5.05vw,10.4svh);white-space:nowrap;margin:.1em 0 .16em -.03em}
+.pierwszy .uczciwie{flex:0 1 auto;max-width:none}
+.pola{flex:0 0 auto;width:100vw;margin:1rem 0 0 calc(-1*var(--x))}.pola li:not(.w){margin-right:calc(var(--p) + 2.6vw)}
+.pola .w{display:grid;grid-template-columns:minmax(0,1fr);gap:.7rem;padding-block:1.1rem 1.2rem}.zle pre{margin:0}.pole-w{grid-template-columns:minmax(0,3fr) minmax(0,5fr) 9rem;min-height:3rem}.pole-w code{grid-row:1;grid-column:2}.pole-w>:last-child{grid-area:1/3;justify-self:end}
+.dalej-1{margin:1.4rem 0 4vw}
+.drugi{margin:5vw 0 6.4vw;padding:.4rem var(--x) .6rem}.drugi::before,.drugi::after{height:12vw}.drugi::before{bottom:calc(100% - 2.5vw)}.drugi::after{top:calc(100% - 2.5vw)}
 .sklep{font-size:1.5rem}.otwarta{font-size:min(7.69vw,15.4svh);margin:.02em 0 .04em -.02em}
 .wstep{font-size:min(1.4vw,2.8svh);font-size:max(1.2rem,min(1.4vw,2.8svh))}.uczciwie{margin:0;font-size:1rem;flex:1 1 19rem}
 .rzedy{padding:min(1.2vw,2.2svh) calc(var(--p) + 1.6rem) 5.2vw var(--x);display:flex;flex-wrap:wrap;align-items:baseline;column-gap:1.3rem}
@@ -67,16 +90,17 @@ h1{margin:.1rem 0 .7rem}
 .zrobiono{padding:3.2vw 2rem 5vw var(--x)}
 .zostalo{padding:3.2vw 2.4vw 4vw 5.4vw}
 .zostalo::after{display:none}
-.zostalo,.niesprawdzono{background:none;grid-row:3}.zrobiono{grid-row:3;grid-column:1}.zostalo{grid-column:2}.niesprawdzono{grid-column:3}.niesprawdzono::before{display:none}
-.blok{grid-column:2/4;grid-row:3;position:relative;z-index:2;margin:-7.2vw 0 -7.2vw -2.6vw}
+.zostalo,.niesprawdzono{background:none;grid-row:4}.zrobiono{grid-row:4;grid-column:1}.zostalo{grid-column:2}.niesprawdzono{grid-column:3}.niesprawdzono::before{display:none}
+.blok{grid-column:2/4;grid-row:4;position:relative;z-index:2;margin:-7.2vw 0 -7.2vw -2.6vw}
 .blok i:nth-child(2){inset:7vw 0 7vw 35.1vw;background:linear-gradient(90deg,#0b0b0a,#0b0b0a00 1.6vw),#1a1a19 url(kadry/skala.webp) 50% 0/cover;clip-path:polygon(1.1vw 0,.9vw 12.8%,.3vw 26.9%,.4vw 31.4%,0 37.2%,0 56.5%,.5vw 64.8%,.3vw 71.1%,.8vw 79.3%,.6vw 85.5%,.7vw 100%,100% 100%,100% 0)}
 .niesprawdzono{margin:0;padding:3.2vw var(--m) 4vw 3.4vw}
 .koniec{grid-column:1/-1;padding:8vw 0 5rem}.koniec::before{display:none}
 }
-@media (max-width:39.99em){.fuga{height:3.4rem}.kroki li>*{display:inline}.kroki .k::before{content:': '}.kroki .d{display:block;white-space:normal}.plyta>a{white-space:normal;text-align:center}}
+@media (min-width:40em) and (max-width:63.99em){.drugi{margin:14vw 0 12vw;padding-block:.6rem .8rem}}
+@media (max-width:39.99em){.dalej-1 .przycisk{width:100%}.pole-w code{grid-column:1/-1}.pole-w>:last-child{grid-row:1}.zle pre{margin-right:-.8rem;padding-inline:.6rem}.cz+.cz::before{content:'\A'}.fuga{height:3.4rem}.kroki li>*{display:inline}.kroki .k::before{content:': '}.kroki .d{display:block;white-space:normal}.plyta>a{white-space:normal;text-align:center}}
 @media (prefers-reduced-motion:no-preference){@keyframes swiatlo{from{opacity:.4}}.w::before,.w::after,.fuga{animation:swiatlo .42s ease-out backwards}.w,.w::before,.w::after,.fuga{animation-delay:calc(.12s + var(--i,0)*.08s)}.w:nth-child(2){--i:1}.w:nth-child(3){--i:2}.w:nth-child(4){--i:3}}
-@media (forced-colors:active){.w::before,.w::after,.zostalo::after,.koniec::before{display:none!important}.niesprawdzono{background-image:none}.zostalo,.niesprawdzono,.zostalo h3,.niesprawdzono .mala{background:Canvas;color:CanvasText}.niesprawdzono::before{display:none}.w{border-top:1px solid}}
-@media print{body{font-size:10.5pt}.hero,.rzedy,.rzedy h2,.rzedy>.mala,.w,.zrobiono,.zostalo,.niesprawdzono,.koniec,.koniec>div{padding-left:0;padding-right:0}
+@media (forced-colors:active){.drugi::before,.drugi::after{display:none}.drugi,.zle pre,.brak,.cicho{background:Canvas;color:CanvasText}.zle pre,.brak{border:1px solid;box-shadow:none}.w::before,.w::after,.zostalo::after,.koniec::before{display:none!important}.niesprawdzono{background-image:none}.zostalo,.niesprawdzono,.zostalo h3,.niesprawdzono .mala{background:Canvas;color:CanvasText}.niesprawdzono::before{display:none}.w{border-top:1px solid}}
+@media print{body{font-size:10.5pt}.drugi::before,.drugi::after,.dalej-1{display:none}.drugi,.zle pre,.brak{background:none;color:#000;box-shadow:none}.drugi{margin:1.5rem 0 1rem;padding:0;break-before:page}.zle pre{padding:.4rem 0;font-size:9pt}.cicho{color:#333}.pola,.pola li:not(.w){margin-inline:0}.hero,.rzedy,.rzedy h2,.rzedy>.mala,.w,.zrobiono,.zostalo,.niesprawdzono,.koniec,.koniec>div{padding-left:0;padding-right:0}
 .otwarta{font-size:30pt}.czeka{fill:#000}.czeka-s{fill:#fff}.w::before,.w::after,.zostalo::after,.niesprawdzono::before,.koniec{display:none}
 .zostalo,.niesprawdzono{background:none;color:#000;margin:0;padding-block:1rem}.zrobiono{padding-block:1rem}:is(.zostalo,.niesprawdzono) :is(h3,.mala){color:#333}.swieci{fill:#000}
 .w{border-top:.5pt solid #000;break-inside:avoid;padding-block:.5rem}.rzedy{padding-block:1rem 0}.pozycje>div,li{break-inside:avoid}h2{break-after:avoid}

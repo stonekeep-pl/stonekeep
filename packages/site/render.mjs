@@ -4,7 +4,7 @@
 //   {{a.b}}                         the config value, HTML-escaped ('' when missing)
 //   <!--if:a.b--> ... <!--/if:a.b-->  kept only when the config value is non-empty
 //   <!--jsonld-->                   replaced with the page's JSON-LD (Organization, software, FAQ)
-import { raportPrzykladowy } from './strony/raport.mjs';
+import { kontrola, raportPrzykladowy } from './strony/raport.mjs';
 import { STRONY, oryginal } from './strony/oryginal.mjs';
 import { naglowek, stopka, styl } from './strony/wspolne.mjs';
 import { fuga } from './strony/kamien.mjs';
@@ -116,6 +116,10 @@ export function template(root, page) {
   if (page === 'raport-przykladowy.html')
     return raportPrzykladowy(
       JSON.parse(readFileSync(join(root, 'przyklad', 'raport', 'raport-dla-klienta.json'), 'utf8')),
+      kontrola(
+        readFileSync(join(root, 'index.html'), 'utf8'),
+        JSON.parse(readFileSync(join(root, 'dol', 'dane', 'sciezka-pola.json'), 'utf8')),
+      ),
     );
   // D (dol/ATRYBUTY.md): <!--dol:NAZWA--> becomes the ready fragment of the lower page
   return mono(readFileSync(join(root, page), 'utf8').replace(/<!--dol:([\w-]+)-->/g, (_, n) =>

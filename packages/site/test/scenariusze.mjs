@@ -33,7 +33,7 @@ const inv = JSON.parse(readFileSync(join(here, 'inwentarz.json'), 'utf8'));
 const REAL_ENDPOINT = inv.pages['index.html'].siteConfig?.demoEndpoint ?? '';
 const REAL_HOST = REAL_ENDPOINT ? new URL(REAL_ENDPOINT).hostname : undefined;
 const DROGI = [
-  ['Zobacz przykładowy raport', '/raport-przykladowy.html', /Sprawa otwarta/],
+  ['Zobacz przykładowy raport', '/raport-przykladowy.html', /Jedno pole bez wpisu w mapie/],
   ['Sprawdź swój projekt', '/sprawdz-projekt.html', /scan --dry-run/],
 ];
 const NOWEBGL = () => {
