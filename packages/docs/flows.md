@@ -76,6 +76,10 @@ Każda ścieżka ma stały numer. Całą drogę jednej z nich pokazuje `stonekee
 | `--format json`   | narzędzia; pole `version` ma wartość `2`                                   |
 | `--format sarif`  | GitHub code scanning                                                       |
 
+Pole, którego nikt nie ocenił, a które dokądś trafia, stoi osobno: w dziale „Pola, których nikt nie ocenił”,
+a w JSON w `questions`. To pytanie, a nie ścieżka danych osobowych, więc `--fail-on-new` go nie liczy
+i nie da się go zaakceptować. Odpowiedź wpisujesz w `overrides`: `category` albo `ignore`.
+
 Kody wyjścia:
 
 - `0`: wszystko odczytano. Same ścieżki nie zmieniają kodu wyjścia;

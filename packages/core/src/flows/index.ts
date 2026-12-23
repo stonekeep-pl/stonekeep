@@ -20,6 +20,7 @@ export { flowsToSarif, type FlowSarifLog } from './sarif.js';
 export {
   PATHS_TIME_BUDGET_MS,
   analysePaths,
+  askApart,
   isIncomplete,
   projectScope,
   type AnalysePathsOptions,

@@ -141,6 +141,9 @@ const UNREAD_TEXT = {
 export const NOTHING_READ =
   'Nie przeczytano żadnego pliku TypeScript, JavaScript ani PHP, więc ten wynik nic nie mówi o ścieżkach danych. Sprawdź katalog i „exclude” w konfiguracji.';
 
+const HOW_TO_ASSESS =
+  'To dane osobowe? Wpisz „category” tego pola w „overrides” w stonekeep.config.json. Jeśli nie, wpisz „ignore”: true.';
+
 const NOT_PROOF =
   'Możliwa ścieżka oznacza, że tak napisany kod może przekazać te dane. Stonekeep czyta kod, nie uruchamia go i nie widzi ruchu w sieci, więc nie jest to dowód, że dane trafiły do odbiorcy. Brak pozycji też niczego nie dowodzi.';
 
@@ -288,7 +291,11 @@ export function renderPath(f: PathFinding, full = true): string[] {
   if (full) {
     out.push(`  - Droga: ${steps(f)}`);
     const schema = f.source.schemaFile === undefined ? '' : `, schemat ${q(f.source.schemaFile)}`;
-    out.push(`  - Skąd wiadomo, że to dane osobowe: ${BASIS_TEXT[f.source.basis]}${schema}`);
+    out.push(
+      f.source.unassessed === true
+        ? `  - ${HOW_TO_ASSESS}`
+        : `  - Skąd wiadomo, że to dane osobowe: ${BASIS_TEXT[f.source.basis]}${schema}`,
+    );
   }
   if (f.limits.length > 0)
     out.push(`  - Zastrzeżenia: ${f.limits.map((l) => LIMIT_TEXT[l]).join('; ')}`);
@@ -317,7 +324,7 @@ function transformsOf(kinds: readonly TransformKind[][]): string {
 }
 
 export function renderPaths(report: PathReport): string {
-  const { findings, scope, comparison, decisions } = report;
+  const { findings, questions = [], scope, comparison, decisions } = report;
   const org = scope.organization === '-' ? '' : `, organizacja ${q(scope.organization)}`;
   const out = [`# Możliwe ścieżki danych w kodzie`, '', `Projekt ${q(scope.project)}${org}.`];
   const certain = findings.filter((f) => f.certainty !== 'needs_review');
@@ -378,6 +385,10 @@ export function renderPaths(report: PathReport): string {
     const open = (f: PathFinding): boolean => !accepted.has(f.variant);
     list(out, 'Możliwe ścieżki', certain.filter(open));
     list(out, 'Do sprawdzenia przez człowieka', review.filter(open));
+  }
+  if (questions.length > 0) {
+    list(out, 'Pola, których nikt nie ocenił', questions);
+    out.push('', HOW_TO_ASSESS);
   }
   renderDecisions(out, report);
   renderCoverage(out, report);
@@ -464,7 +475,7 @@ function renderCoverage(out: string[], report: PathReport): void {
  * function or path number; those stay with the developer.
  */
 export function renderPathsForClient(report: PathReport): string {
-  const { scope, findings, decisions, comparison, coverage } = report;
+  const { scope, findings, questions = [], decisions, comparison, coverage } = report;
   const org = scope.organization === '-' ? '' : `, ${q(scope.organization)}`;
   const accepted = new Map((decisions?.accepted ?? []).map((a) => [a.variant, a]));
   const fresh = new Set(comparison?.new ?? []);
@@ -477,7 +488,7 @@ export function renderPathsForClient(report: PathReport): string {
     '',
   ];
   const rows = new Map<string, string>();
-  for (const f of findings) {
+  for (const f of [...findings, ...questions]) {
     if (f.sink.kind === 'storage') continue;
     const decision = accepted.get(f.variant);
     const status =

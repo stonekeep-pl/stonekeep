@@ -11,6 +11,7 @@ import {
   StonekeepError,
   analyseFlows,
   analysePaths,
+  askApart,
   applyDecisions,
   comparePaths,
   decide,
@@ -102,7 +103,7 @@ async function flows(path: string, flags: FlowsFlags, io: Io): Promise<number> {
   };
   if (flags.fix !== undefined) return fix(options, flags.fix, flags.apply === true, io);
 
-  const report = withAi(await analysePaths(options), config.root);
+  const report = askApart(withAi(await analysePaths(options), config.root));
   const today = new Date().toISOString().slice(0, 10);
   if (flags.accept !== undefined)
     return accept(config.root, report, flags.accept, flags, today, io);
@@ -112,7 +113,9 @@ async function flows(path: string, flags: FlowsFlags, io: Io): Promise<number> {
   if (flags.base !== undefined) await compare(report, options, config, flags.base, io);
 
   if (flags.show !== undefined) {
-    const found = report.findings.filter((f) => f.id === flags.show);
+    const found = [...report.findings, ...(report.questions ?? [])].filter(
+      (f) => f.id === flags.show,
+    );
     if (found.length === 0)
       throw new StonekeepError('CONFIG', 'there is no path with this id in the project');
     io.stdout(
@@ -325,12 +328,14 @@ async function compare(
   const version = openBase(config.root, base, io.cwd);
   try {
     const datamap = join(version.dir, basename(config.datamapPath));
-    const before = await analysePaths({
-      ...options,
-      root: version.dir,
-      map: existsSync(datamap) ? readDataMap(datamap) : options.map,
-      scope: report.scope,
-    });
+    const before = askApart(
+      await analysePaths({
+        ...options,
+        root: version.dir,
+        map: existsSync(datamap) ? readDataMap(datamap) : options.map,
+        scope: report.scope,
+      }),
+    );
     report.comparison = comparePaths(before, report, base);
   } finally {
     version.close();
@@ -362,6 +367,11 @@ function accept(
     throw new StonekeepError(
       'CONFIG',
       '--akceptuj needs --wlasciciel <who>, --uzasadnienie <why> and --do <YYYY-MM-DD>',
+    );
+  if (report.questions?.some((f) => f.id === id) === true)
+    throw new StonekeepError(
+      'CONFIG',
+      'tego pola nikt jeszcze nie ocenił, więc nie ma czego akceptować. Najpierw wpisz jego „category” albo „ignore” w „overrides” w stonekeep.config.json',
     );
   const fresh = decide(report, id, { owner, reason, until, today });
   const variants = new Set(fresh.map((d) => d.variant));

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { ReleaseReport } from '@stonekeep/connectors';
-import type { ChangeReview } from '@stonekeep/core';
+import type { ChangeReview, PathReport } from '@stonekeep/core';
 import { main } from '../src/index.js';
 
 const temps: string[] = [];
@@ -114,6 +114,9 @@ describe('a field that nobody has assessed', () => {
     const flows = (await s.run('flows')).out;
     expect(flows).toContain('klienci.uwagi');
     expect(flows).toContain('pole, którego nikt nie ocenił');
+    expect(flows).toContain('## Pola, których nikt nie ocenił: 2');
+    expect(flows).not.toContain('Skąd wiadomo, że to dane osobowe');
+    expect((await s.run('flows', '--format', 'klient')).out).toContain('klienci.uwagi');
     const review = await s.review();
     expect(ways(review).sort()).toEqual([
       'review klienci.uwagi asystent',
@@ -126,6 +129,24 @@ describe('a field that nobody has assessed', () => {
     const toAi = json.entries.find((e) => e.to === 'asystent');
     expect(toAi).toMatchObject({ state: 'open' });
     expect(toAi?.question).toMatch(/^Nikt nie ocenił, co jest w tym polu\. Czy usługa AI/);
+  });
+
+  it('is no finding of `flows`: it stops no build and nobody can accept it', async () => {
+    const s = await shop({}, { 'src/a.ts': SENDS });
+    const report = JSON.parse((await s.run('flows', '--format', 'json')).out) as PathReport;
+    expect(report.findings).toEqual([]);
+    expect(report.questions?.map((f) => [f.source.field, f.fixable])).toEqual([
+      ['uwagi', false],
+      ['uwagi', false],
+    ]);
+    expect((await s.run('flows', '--base', 'main', '--fail-on-new')).code).toBe(0);
+    const id = report.questions?.[0]?.id ?? '';
+    expect((await s.run('flows', '--pokaz', id)).out).toContain('„overrides”');
+    const until = new Date(Date.now() + 86_400_000 * 30).toISOString().slice(0, 10);
+    const why = ['--wlasciciel', 'Anna Testowa', '--uzasadnienie', 'bo tak', '--do', until];
+    const accepted = await s.run('flows', '--akceptuj', id, ...why);
+    expect(accepted.code).toBe(2);
+    expect(accepted.err).toContain('nikt jeszcze nie ocenił');
   });
 
   it('stays one when the policy has a purpose and this recipient for it', async () => {

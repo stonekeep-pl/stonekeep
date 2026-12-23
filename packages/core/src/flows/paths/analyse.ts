@@ -305,6 +305,19 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
   return { report, sites, reach, rules, texts: project.texts };
 }
 
+/** Puts the ways of fields that nobody has assessed beside the findings, not among them. */
+export function askApart(report: PathReport): PathReport {
+  const questions = report.findings
+    .filter((f) => f.source.unassessed === true)
+    .map((f) => ({ ...f, fixable: false }));
+  if (questions.length === 0) return report;
+  return {
+    ...report,
+    findings: report.findings.filter((f) => f.source.unassessed !== true),
+    questions,
+  };
+}
+
 /** Files that were not read for a reason that leaves the result open. */
 export function isIncomplete(report: PathReport): boolean {
   return (report.warnings?.length ?? 0) > 0 || isPartial(report.coverage);

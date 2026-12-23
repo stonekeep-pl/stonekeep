@@ -186,6 +186,11 @@ export interface PathReport {
     projectFrom: 'configuration' | 'package' | 'folder';
   };
   findings: PathFinding[];
+  /**
+   * Ways of fields that nobody has assessed, see `askApart`. They say nothing about personal data yet, so
+   * they are no findings: no decision accepts them, no fix takes them away, and they stop no build.
+   */
+  questions?: PathFinding[] | undefined;
   coverage: PathCoverage;
   comparison?: PathComparison | undefined;
   decisions?:
