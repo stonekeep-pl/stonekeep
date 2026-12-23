@@ -27,7 +27,15 @@ import {
 } from './mysql-catalog.js';
 import { render } from './mysql-sql.js';
 import { acceptances } from './fingerprint.js';
-import { effectsOf, isFresh, isSeen, keyOf, markIn, readWorld } from './mysql-triggers.js';
+import {
+  effectsOf,
+  isFresh,
+  isSeen,
+  isUnread,
+  keyOf,
+  markIn,
+  readWorld,
+} from './mysql-triggers.js';
 import {
   PostgresConnector,
   type Gate,
@@ -335,7 +343,7 @@ export class MysqlConnector extends PostgresConnector {
       if (!(error instanceof CommitUnknownError))
         await client.query('ROLLBACK').catch(() => undefined);
       if (error instanceof EngineStop && this.unsure.size > 0)
-        error.partly = [...this.unsure].sort();
+        error.partly = [...this.unsure.keys()].sort();
       throw error;
     }
   }
@@ -386,7 +394,7 @@ export class MysqlConnector extends PostgresConnector {
   }
   private notes: RunNote[] = [];
   /** Accepted functions with a hidden text that may run: what they write, no rollback has to take back. */
-  private readonly unsure = new Set<string>();
+  private readonly unsure = new Map<string, string>();
   private withNotes<T extends object>(result: T): T {
     // The same object: a copy that a person confirmed is known by the result of its dry run.
     return this.notes.length > 0 ? Object.assign(result, { notes: this.notes }) : result;
@@ -394,7 +402,11 @@ export class MysqlConnector extends PostgresConnector {
   override async delete(
     ...args: Parameters<PostgresConnector['delete']>
   ): ReturnType<PostgresConnector['delete']> {
-    return this.withNotes(await super.delete(...args));
+    const result = this.withNotes(await super.delete(...args));
+    if (this.unsure.size === 0) return result;
+    // Accepted, and nobody here read it: whoever reads the result has to know that it ran.
+    const hidden = [...this.unsure].map(([f, on]) => ({ function: f, on, why: 'hidden' as const }));
+    return Object.assign(result, { ran: [...(result.ran ?? []), ...hidden] });
   }
   override async export(
     ...args: Parameters<PostgresConnector['export']>
@@ -473,7 +485,7 @@ export class MysqlConnector extends PostgresConnector {
         const { mark, blind } = markIn(way, schema, world);
         const before = said.get(way);
         // Accepted, and what it does is hidden: a stopped run cannot say that all of it was taken back.
-        if (seen && blind && before?.has(mark) === true) this.unsure.add(way);
+        if (seen && blind && before?.has(mark) === true) this.unsure.set(way, table);
         if (!seen || before?.has(mark) !== true)
           found.set(`${table} ${way}`, {
             table,
@@ -485,6 +497,7 @@ export class MysqlConnector extends PostgresConnector {
               ? {}
               : { accepted: [...before].some((m) => m !== undefined) ? 'changed' : 'unmarked' }),
             ...(blind ? { blind: true as const } : {}),
+            ...(isUnread(way, schema, world) ? { unread: true as const } : {}),
             rows: null,
           });
         else if (isFresh(way, schema, world))
@@ -649,15 +662,21 @@ export class MysqlConnector extends PostgresConnector {
     return out;
   }
 
-  /** The GRANT lines of this login, with those of its roles. */
-  private async rights(client: pg.Client): Promise<string[]> {
+  /** The GRANT lines of this login, with those of its active roles, and whether a role is active. */
+  private async rights(client: pg.Client): Promise<{ lines: string[]; roles: boolean }> {
     const role = (await client.query<{ r: string | null }>('SELECT CURRENT_ROLE() AS r')).rows[0]
       ?.r;
-    const using = !this.maria && role != null && role !== 'NONE' ? ` USING ${role}` : '';
-    const grants = await client.query<Record<string, string>>(
-      `SHOW GRANTS FOR CURRENT_USER()${using}`,
-    );
-    return grants.rows.map((r) => Object.values(r)[0] ?? '');
+    const roles = role != null && role !== 'NONE';
+    const show = async (whom: string): Promise<string[]> =>
+      (await client.query<Record<string, string>>(`SHOW GRANTS FOR ${whom}`)).rows.map(
+        (r) => Object.values(r)[0] ?? '',
+      );
+    if (!roles) return { lines: await show('CURRENT_USER()'), roles };
+    // MySQL writes the rights of its roles into the lines of the login; MariaDB shows them only for the role.
+    if (!this.maria) return { lines: await show(`CURRENT_USER() USING ${role}`), roles };
+    const own = await show('CURRENT_USER()');
+    const of = await show(`\`${role.replaceAll('`', '``')}\``).catch(() => ['nobody knows']);
+    return { lines: [...own, ...of], roles };
   }
   /** With this setting MySQL has no wildcards in a grant, and so no sign that takes their meaning away. */
   private async plainNames(client: pg.Client): Promise<boolean> {
@@ -667,10 +686,10 @@ export class MysqlConnector extends PostgresConnector {
     return r.rows[0]?.Value === 'ON';
   }
   private async holds(client: pg.Client, wanted: string[], schema: string): Promise<boolean> {
-    const lines = await this.rights(client);
+    const { lines, roles } = await this.rights(client);
     const plain = await this.plainNames(client);
     return wanted.every((right) =>
-      grantsOn(lines, right, schema, plain, this.maria ? 'mariadb' : 'mysql'),
+      grantsOn(lines, right, schema, plain, this.maria ? 'mariadb' : 'mysql', roles),
     );
   }
   /** Tables and columns without a right are not even named, so a copy could call itself complete. */
@@ -802,6 +821,11 @@ export function grantsOn(
   plain = false,
   /** Unknown is MySQL: it gives less. */
   server: 'mysql' | 'mariadb' = 'mysql',
+  /**
+   * A role is active. MySQL then takes a line of a role before a more specific one of the login (H5 of the
+   * cloud), so as on MariaDB every line that matches has to hold the right.
+   */
+  roles = false,
 ): boolean {
   if (lines.some((l) => !l.startsWith('GRANT '))) return false; // partial revokes
   const rows = lines.flatMap((line) => {
@@ -828,7 +852,7 @@ export function grantsOn(
     const chosen = list.filter((r) => r.first === top);
     return chosen.length > 0 && chosen.every((r) => r.has);
   };
-  if (server === 'mysql') return most(own);
+  if (server === 'mysql' && !roles) return most(own);
   return own.length > 0 && own.every((r) => r.has);
 }
 

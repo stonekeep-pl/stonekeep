@@ -718,6 +718,35 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(whys(await look(p))).toEqual(['klienci no_proof']);
     });
 
+    it('the rights of an active role count, also where the login has more (H5)', async () => {
+      const p = await shop(SHOP, { rights: 'USAGE' });
+      await run(p.admin, 'CREATE TRIGGER widac BEFORE UPDATE ON klienci FOR EACH ROW SET @x = 1');
+      const exact = p.name.replaceAll('_', '\\_');
+      const prefix = p.name.slice(0, p.name.lastIndexOf('_') + 1).replaceAll('_', '\\_');
+      const role = `sk_r_${p.user.slice('sk_s_'.length)}`.slice(0, 32);
+      try {
+        await run(
+          server.admin,
+          `CREATE ROLE ${role}; GRANT SELECT, SHOW VIEW, UPDATE, DELETE ON "${prefix}%".* TO ${role};
+           GRANT ALL PRIVILEGES ON "${exact}".* TO ${p.login}; GRANT PROCESS ON *.* TO ${p.login}; GRANT ${role} TO ${p.login};
+           SET DEFAULT ROLE ${role} ${name === 'mysql' ? 'TO' : 'FOR'} ${p.login}`,
+        );
+        const c = await open(p.url);
+        const [seen] = await c.query(
+          'SELECT count(*) AS n FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?',
+          [p.name],
+        );
+        await c.end();
+        const sees = Number((seen as { n: number }[])[0]?.n) > 0;
+        // Never more than the server gives: what it does not show, nobody can prove.
+        const said = whys(await look(p));
+        if (!sees) expect(said).toEqual(['klienci no_proof']);
+        if (name === 'mysql') expect([sees, said]).toEqual([false, ['klienci no_proof']]);
+      } finally {
+        await run(server.admin, `DROP ROLE IF EXISTS ${role}`);
+      }
+    });
+
     it.each([
       ['no PROCESS', { process: false }],
       ['no TRIGGER', { rights: 'SELECT, UPDATE, DELETE' }],

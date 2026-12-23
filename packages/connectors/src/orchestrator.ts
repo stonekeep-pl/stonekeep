@@ -335,7 +335,11 @@ function unseenPl(found: readonly ScopeFinding[]): string {
   const of = (state: ScopeFinding['accepted']): string[] =>
     found.filter((f) => f.accepted === state).map((f) => f.function ?? f.table);
   const [changed, unmarked] = [of('changed'), of('unmarked')];
-  const blind = found.filter((f) => f.blind).map((f) => f.function ?? f.table);
+  const blind = found.filter((f) => f.blind && !f.unread).map((f) => f.function ?? f.table);
+  const unread = found.filter((f) => f.unread).map((f) => f.function ?? f.table);
+  // PostgreSQL gives every finding its line; a finding without one is beyond what a person can accept.
+  const open = found.filter((f) => f.accept !== undefined || f.outside !== undefined);
+  const fixed = found.filter((f) => !open.includes(f)).map((f) => f.function ?? f.table);
   return (
     `W tej bazie jest coś, co sięga poza transakcję (${ways.join(', ')}), a wycofanie tego nie cofnie. ` +
     `Mogą z tego korzystać: ${names.join(', ')}. ` +
@@ -346,17 +350,26 @@ function unseenPl(found: readonly ScopeFinding[]): string {
       ? `Bez znacznika treści w konfiguracji: ${unmarked.join(', ')}. Wpis z samą nazwą nie wystarcza, bo nie mówi, co wtedy przeczytano. `
       : '') +
     `Wyzwalacz, reguła, wartość domyślna albo indeks może je uruchomić przy każdej zmianie wiersza. ` +
-    // Only where the account is the one reason: no dblink, and no function with the rights of an administrator.
-    (ways.every((w) => w === 'COPY TO PROGRAM')
-      ? `Najprościej: połącz się kontem właściciela bazy bez uprawnień administratora. Wtedy ${names.length === 1 ? 'ta funkcja nie może' : 'te funkcje nie mogą'} wyjść poza transakcję i nie trzeba ${names.length === 1 ? 'jej' : 'ich'} zatwierdzać. Albo: osoba`
-      : 'Osoba') +
-    ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${found
-      .map((f) => f.accept ?? f.function ?? f.table)
-      .map(
-        (n) =>
-          `{ connector: postgres, resource: '${`trigger-function:${n}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`,
-      )
-      .join(', ')}].` +
+    // MySQL and MariaDB: what this login does not see has no mark, so no line would ever be enough.
+    (fixed.length > 0
+      ? `Tego nie da się zatwierdzić, bo to konto bazy nie widzi ${fixed.length === 1 ? 'jego treści' : 'ich treści'}: ${fixed.join(', ')}. Daj mu prawo do treści albo zmień wyzwalacz. `
+      : '') +
+    (unread.length > 0
+      ? `Program nie widzi treści: ${unread.join(', ')}. To konto bazy może ${unread.length === 1 ? 'ją uruchomić, ale nie przeczytać' : 'je uruchomić, ale nie przeczytać'}, więc nikt tu nie sprawdził, co ${unread.length === 1 ? 'robi' : 'robią'}. Przeczytaj ${unread.length === 1 ? 'ją' : 'je'} kontem, które widzi treść, zanim ${unread.length === 1 ? 'ją zatwierdzisz' : 'je zatwierdzisz'}. `
+      : '') +
+    (open.length === 0
+      ? ''
+      : // Only where the account is the one reason: no dblink, and no function with the rights of an administrator.
+        (ways.every((w) => w === 'COPY TO PROGRAM')
+          ? `Najprościej: połącz się kontem właściciela bazy bez uprawnień administratora. Wtedy ${names.length === 1 ? 'ta funkcja nie może' : 'te funkcje nie mogą'} wyjść poza transakcję i nie trzeba ${names.length === 1 ? 'jej' : 'ich'} zatwierdzać. Albo: osoba`
+          : 'Osoba') +
+        ` odpowiedzialna może je przeczytać i zatwierdzić po nazwie. Zostaw tylko to, co przeczytała: retentionApprovals: [${open
+          .map((f) => f.accept ?? f.function ?? f.table)
+          .map(
+            (n) =>
+              `{ connector: postgres, resource: '${`trigger-function:${n}`.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`,
+          )
+          .join(', ')}].`) +
     (blind.length > 0
       ? ` Co uruchamia ${blind.join(', ')}, tego nazwy w treści nie pokazują (EXECUTE albo biblioteka w C), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
       : '')

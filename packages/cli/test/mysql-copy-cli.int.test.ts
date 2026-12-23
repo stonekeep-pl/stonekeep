@@ -161,6 +161,50 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect([real.code, await people()]).toEqual([0, [2]]);
   });
 
+  it('a procedure in a database this login does not see is named, and no line offered that cannot help', async () => {
+    const other = await harness.place();
+    await sql(other.admin, 'CREATE PROCEDURE p (x int) BEGIN END');
+    await sql(
+      p.admin,
+      `CREATE TRIGGER t AFTER DELETE ON klienci FOR EACH ROW CALL "${other.name}".p(OLD.id)`,
+    );
+    const { stdout } = await run(...DELETE, '--mode', 'delete');
+    expect(stdout).toContain(`ODMOWA     ${other.name}.p`);
+    expect(stdout).toContain(`nie widzi jego treści: ${other.name}.p`);
+    expect(stdout).not.toContain('trigger-function:');
+  });
+
+  it('a function this login may start and not read is said before and after (W3)', async () => {
+    await sql(
+      p.admin,
+      `CREATE TABLE slad (kto varchar(30)) ENGINE=MyISAM; INSERT INTO slad VALUES ('Bartek');
+       CREATE FUNCTION f (x int) RETURNS int DETERMINISTIC MODIFIES SQL DATA BEGIN DELETE FROM slad WHERE kto = 'Bartek'; RETURN x; END;
+       CREATE TRIGGER t AFTER DELETE ON klienci FOR EACH ROW SET @x = f(OLD.id)`,
+    );
+    await sql(server.admin, `GRANT EXECUTE ON "${p.name.replaceAll('_', '\\_')}".* TO ${p.login}`);
+    const config = join(dir, 'stonekeep.connector.yaml');
+    const yaml = readFileSync(config, 'utf8');
+    const first = await run(...DELETE, '--mode', 'delete');
+    expect(first.stdout).toContain('Program nie widzi treści: f.');
+    const line = (/retentionApprovals: \[.*?\](?=\.)/s.exec(first.stdout)?.[0] ?? '').replaceAll(
+      'RRRR-MM-DD',
+      '2026-01-01',
+    );
+    expect(line).toMatch(/trigger-function:f#/);
+    writeFileSync(config, `${yaml}${line}\n`);
+    // Its text is hidden, so it has to be older than the seconds in which a change could go unnoticed.
+    await new Promise((ok) => setTimeout(ok, 3100));
+    const plan = await run(...DELETE, '--mode', 'delete');
+    expect(plan.stdout).toContain(
+      'Przy usuwaniu uruchomi się funkcja tej bazy f (klienci), której treści program nie widzi.',
+    );
+    const code = /plan1-[0-9a-z]+-[0-9a-f]+-[0-9a-f]+/.exec(plan.stdout)?.[0] ?? '';
+    const real = await run(...DELETE, '--mode', 'delete', '--apply', '--plan', code);
+    expect(real.stdout).toContain(
+      'Uruchomiła się funkcja tej bazy f (klienci), której treści program nie widział.',
+    );
+  });
+
   it('a deletion: a code of a plan that is not true any more changes nothing', async () => {
     const dry = await run(...DELETE, '--mode', 'delete');
     const code = /plan1-[0-9a-z]+-[0-9a-f]+-[0-9a-f]+/.exec(dry.stdout)?.[0] ?? '';

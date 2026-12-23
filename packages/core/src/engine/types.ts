@@ -332,6 +332,8 @@ export interface ScopeFinding {
   accepted?: 'changed' | 'unmarked';
   /** It runs code that no name in its text gives away: a later change of that is not noticed. */
   blind?: true;
+  /** MySQL and MariaDB: this login may start it and not read it, so nobody here has seen what it does. */
+  unread?: true;
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;

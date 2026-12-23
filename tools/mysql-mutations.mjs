@@ -321,8 +321,8 @@ export const MUTATIONS = [
   ],
   [
     'mysql.ts',
-    "if (server === 'mysql') return most(own);",
-    "if (server === 'mysql') return own.some((r) => r.has);",
+    "if (server === 'mysql' && !roles) return most(own);",
+    "if (server === 'mysql' && !roles) return own.some((r) => r.has);",
     'count as this server counts them',
     'mysql',
   ],
@@ -333,4 +333,14 @@ export const MUTATIONS = [
     'count as this server counts them',
     'mariadb',
   ],
+  // H5 and W3 of the cloud, 23.12.2026.
+  [
+    'mysql.ts',
+    "if (server === 'mysql' && !roles) return most(own);",
+    "if (server === 'mysql') return most(own);",
+    'H5',
+    'mysql',
+  ],
+  ['mysql.ts', '...(isUnread(way, schema, world) ? { unread: true as const } : {}),', '', 'W3'],
+  ['mysql.ts', 'if (this.unsure.size === 0) return result;', 'return result;', 'W3'],
 ];

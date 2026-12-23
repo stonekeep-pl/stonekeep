@@ -143,6 +143,7 @@ const WHY_RAN: Readonly<Record<OwnCode['why'], string>> = {
   operator: 'własny operator',
   name: 'nazwa funkcji wbudowanej',
   check: 'warunek, na którym wypróbowano wartość zastępczą',
+  hidden: 'zatwierdzona, a jej treści program nie widział',
 };
 /** Said on the side of errors, so that it comes before the first table and also beside `--json`. */
 const tellOwnCode = (io: Io): EngineLogger => {
@@ -157,9 +158,18 @@ const tellOwnCode = (io: Io): EngineLogger => {
       );
   };
 };
-function printOwnCode(r: Pick<DeleteResult, 'ran' | 'untried'>, io: Io): void {
+function printOwnCode(
+  r: Pick<DeleteResult, 'ran' | 'untried'> & { dryRun?: boolean },
+  io: Io,
+): void {
   for (const c of r.ran ?? [])
-    io.stdout(`Uruchomiono funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
+    io.stdout(
+      c.why !== 'hidden'
+        ? `Uruchomiono funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`
+        : r.dryRun === false
+          ? `Uruchomiła się funkcja tej bazy ${c.function} (${c.on}), której treści program nie widział. Co zrobiła poza tabelami planu, tego nikt tu nie sprawdził.\n`
+          : `Przy usuwaniu uruchomi się funkcja tej bazy ${c.function} (${c.on}), której treści program nie widzi. Co robi, tego nikt tu nie sprawdził.\n`,
+    );
   for (const u of r.untried ?? [])
     io.stdout(
       `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. Warunek ${u.guard} uruchamia ${u.functions.join(', ')}, a funkcji tej bazy nikt jeszcze nie zaakceptował.${

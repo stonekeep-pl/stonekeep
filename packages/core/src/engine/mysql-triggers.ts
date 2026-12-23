@@ -465,6 +465,13 @@ export function markIn(
   return markOf(key ?? '', all, named);
 }
 
+/** This login may start it, and may not read what it does. */
+export function isUnread(way: string, schema: string, world: World): boolean {
+  const key = way.includes('.') ? way.toLowerCase() : keyOf(schema, way);
+  const code = world.routines.get(key) ?? world.views.get(key);
+  return code !== undefined && code.body === '';
+}
+
 /**
  * Without the right to read its text only the time tells that a function was changed, and the server keeps
  * that in whole seconds: two changes within one second look like none. So the last one has to be older.
