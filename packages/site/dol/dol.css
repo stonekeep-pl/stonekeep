@@ -362,7 +362,7 @@ html[data-dol=gotowe] .d-zakres .sprawy{display:none}
 .kto-co-panele .sprawa{position:absolute;inset:0}
 .kto-co-panele .poziomy{display:block;margin:0}
 .kto-co-panele .poziomy li{position:absolute;left:var(--os);width:56vw;margin:0;font-size:min(2.85vw,5.7svh);line-height:1.1;font-weight:370;letter-spacing:-.015em;text-wrap:balance}
-.kto-co-panele .poziomy li:nth-child(1){top:20svh}.kto-co-panele .poziomy li:nth-child(2){top:42.4svh}
+.kto-co-panele .poziomy li:nth-child(1){top:20svh}.kto-co-panele .poziomy li:nth-child(2){top:49svh}
 .d-zakres .kadr>fieldset[data-wybor]{position:absolute;left:40vw;right:var(--os);top:7.4svh;display:grid;grid-template-columns:repeat(4,max-content);justify-content:space-between;gap:.75em 1em;margin:0}
 html[data-dol=gotowe] .d-zakres>.cisza{position:absolute;inset:0;display:block;padding:0;pointer-events:none;background:none}
 html[data-dol=gotowe] .d-zakres .wstep{position:absolute;left:var(--os);top:91svh;width:62vw;max-width:none;color:var(--jasny);font-size:var(--drobny);line-height:1.3;pointer-events:auto}
@@ -695,7 +695,7 @@ html[data-dol=gotowe] .d-funkcje .grupa[data-panel="etap:slad"],html[data-dol=go
 .kto-co-panele .poziomy b{color:#fff}
 .kto-co-panele .poziomy li{width:78vw;font-size:var(--srodek);line-height:1.12}.kto-co-panele .poziomy li:nth-child(1){width:calc(58vw - var(--os) - 3vw)}
 .d-zakres .kadr>.tlo::before{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(rgba(18,18,17,.5),rgba(18,18,17,.32) 24%,transparent 36%)}
-.kto-co-panele .poziomy li:nth-child(3){top:71svh}
+.kto-co-panele .poziomy li:nth-child(3){top:78svh}
 .d-naruszenie .kadr>.tlo::before{background:linear-gradient(rgba(40,37,32,.12),rgba(40,37,32,.12) 50.5%,rgba(40,37,32,.56) 53.2%,rgba(40,37,32,.6) 66%,rgba(40,37,32,.6))}
 .d-naruszenie .ter .art{font-weight:700}
 .d-funkcje{background:linear-gradient(90deg,#242422 62.8%,#827d71 62.8%)}
