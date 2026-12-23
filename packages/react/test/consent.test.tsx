@@ -334,9 +334,16 @@ describe('an anonymous visitor', () => {
     expect(sentIds()).toEqual([null, null, null]);
   });
 
-  it('drops an id of 0.9.0 under which nothing was ever decided', async () => {
-    localStorage.setItem(ID, '0f6f2c1e-6a53-4c0f-9d0c-3f1c6f5d2b7a');
-    await visit();
+  it('keeps an id of 0.9.0: an answer without a decision is no proof that there is none', async () => {
+    const old = '0f6f2c1e-6a53-4c0f-9d0c-3f1c6f5d2b7a';
+    localStorage.setItem(ID, old);
+    const { result } = await visit();
+    expect(localStorage.getItem(ID)).toBe(old);
+    await act(() => result.current.rejectAll()); // now the backend has confirmed each withdrawal
+    expect(backend.posts.map((p) => [p.body.action, p.headers.get(ANONYMOUS_ID_HEADER)])).toEqual([
+      ['withdrawn', old],
+      ['withdrawn', old],
+    ]);
     expect(localStorage.getItem(ID)).toBeNull();
   });
 

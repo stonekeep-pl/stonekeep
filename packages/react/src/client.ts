@@ -3,6 +3,7 @@
  *
  *   GET  {endpoint}  -> { purposes: { [id]: { granted, since } }, policyVersion? }
  *   POST {endpoint}  <- { purpose, action: 'granted' | 'withdrawn', policyVersion?, source }
+ *                    -> the new state as for GET, or 204. Any other answer is no confirmation.
  *
  * The subject is never put in the URL or body: the backend identifies the
  * caller from its session (cookie / Authorization header). A logged-out visitor
@@ -40,6 +41,9 @@ export interface ConsentClientOptions {
 }
 
 export const ANONYMOUS_ID_HEADER = 'x-stonekeep-consent-id';
+const UNEXPECTED = 'Consent service returned an unexpected response';
+/** The state of a person: never from a cache of the browser. */
+const cache = 'no-store';
 const DEFAULT_STORAGE_KEY = 'stonekeep.consentId';
 
 export class ConsentRequestError extends Error {
@@ -149,17 +153,30 @@ export function decisionOf(state: ConsentState, purpose: string): boolean | unde
 
 export interface ConsentClient {
   load(): Promise<ConsentState>;
+  /**
+   * Resolves with a state that shows the decision once the backend has confirmed it. Anything else,
+   * also `undefined` or a state without this decision, counts as not saved.
+   */
   record(
     purpose: string,
     action: 'granted' | 'withdrawn',
     meta: { policyVersion?: string; source: string },
   ): Promise<ConsentState | undefined>;
   /**
-   * Called after a save that leaves nothing granted, with everything that is refused. The client for
-   * anonymous visitors then keeps the refusal in the browser and forgets the id.
+   * Called after a save that arrived, with every optional purpose. The client for anonymous visitors
+   * uses it to forget the id when nothing is granted under it any more.
    */
-  nothingGranted?(refused: readonly string[], meta: { policyVersion?: string }): void;
+  saved?(
+    consents: Readonly<Record<string, boolean | undefined>>,
+    meta: { policyVersion?: string; source: string },
+  ): Promise<void>;
+  /** Tells when another tab changed something. Returns the function that ends it. */
+  onChange?(listener: () => void): () => void;
 }
+
+const stateOf = (purpose: string, granted: boolean): ConsentState => ({
+  purposes: { [purpose]: { granted } },
+});
 
 export function createConsentClient(options: ConsentClientOptions): ConsentClient {
   const doFetch =
@@ -168,6 +185,18 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
   const anonymous = options.anonymousId === true;
   const idKey = options.storageKey ?? DEFAULT_STORAGE_KEY;
   const refusalKey = `${idKey}.refused`;
+  /** Written and removed at once, only to wake the other tabs. Nothing stays in it. */
+  const signalKey = `${idKey}.changed`;
+  /**
+   * Ids under which a consent of this page may stand: read from the storage or used to save one. A withdrawal goes to each of
+   * them, also when the id has gone from the storage meanwhile.
+   */
+  const carriers = new Set<string>();
+  /** What the backend confirmed to this page, per id. Newer than any answer that comes late. */
+  const confirmed = new Map<string, Map<string, PurposeConsent>>();
+  /** Counts what other tabs changed. */
+  let elsewhere = 0;
+  let listening = 0;
   /** Whether the backend knows this visitor without an id, by a session. Undefined: not asked yet. */
   let knownBySession: boolean | undefined;
   const headers = (id: string | undefined): Record<string, string> => {
@@ -179,6 +208,13 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
       ...(id !== undefined ? { [ANONYMOUS_ID_HEADER]: id } : {}),
     };
   };
+  const putId = (id: string): void => {
+    try {
+      globalThis.localStorage.setItem(idKey, id);
+    } catch {
+      // this page still has it in `carriers`
+    }
+  };
   const removeId = (): void => {
     try {
       globalThis.localStorage.removeItem(idKey);
@@ -186,7 +222,15 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
       // without storage there is no id
     }
   };
-  const request = async (init: RequestInit): Promise<unknown> => {
+  const signal = (): void => {
+    try {
+      globalThis.localStorage.setItem(signalKey, '1');
+      globalThis.localStorage.removeItem(signalKey);
+    } catch {
+      // without storage there is nothing that two tabs share
+    }
+  };
+  const request = async (init: RequestInit): Promise<{ status: number; body: unknown }> => {
     let res: Response;
     try {
       res = await doFetch(options.endpoint, {
@@ -201,73 +245,174 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
         `Consent service responded with HTTP ${res.status}`,
         res.status,
       );
-    if (res.status === 204) return undefined;
     try {
-      return (await res.json()) as unknown;
+      return { status: res.status, body: res.status === 204 ? undefined : await res.json() };
     } catch {
-      return undefined;
+      return { status: res.status, body: undefined };
     }
+  };
+
+  /** Sends one decision. Resolves only when the backend says that it has it. */
+  const send = async (
+    id: string | undefined,
+    purpose: string,
+    granted: boolean,
+    meta: { policyVersion?: string; source: string },
+  ): Promise<ConsentState> => {
+    const { status, body } = await request({
+      method: 'POST',
+      headers: { ...headers(id), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        purpose,
+        action: granted ? 'granted' : 'withdrawn',
+        source: meta.source,
+        ...(meta.policyVersion ? { policyVersion: meta.policyVersion } : {}),
+      }),
+    });
+    const state = isState(body) ? body : status === 204 ? stateOf(purpose, granted) : undefined;
+    if (state === undefined || decisionOf(state, purpose) !== granted)
+      throw new ConsentRequestError('Consent service did not confirm the decision', status);
+    if (id !== undefined) {
+      const known = confirmed.get(id) ?? new Map<string, PurposeConsent>();
+      known.set(purpose, {
+        granted,
+        ...(meta.policyVersion !== undefined ? { policyVersion: meta.policyVersion } : {}),
+      });
+      confirmed.set(id, known);
+    }
+    return state;
+  };
+  /** Every id that may hold a consent, the one in the storage first. */
+  const idsInUse = (): string[] => {
+    const stored = storedVisitorId(idKey);
+    return [...new Set([...(stored !== undefined ? [stored] : []), ...carriers])];
   };
 
   return {
     async load() {
-      const id = anonymous ? storedVisitorId(idKey) : undefined;
-      const body = await request({ method: 'GET', headers: headers(id) });
-      if (!isState(body))
-        throw new ConsentRequestError('Consent service returned an unexpected response');
-      if (!anonymous) return body;
-      const decided = Object.keys(body.purposes).some((p) => decisionOf(body, p) !== undefined);
-      knownBySession = id === undefined && decided;
+      if (!anonymous) {
+        const { body } = await request({ method: 'GET', headers: headers(undefined), cache });
+        if (!isState(body)) throw new ConsentRequestError(UNEXPECTED);
+        return body;
+      }
+      let id = storedVisitorId(idKey);
+      let answer = await request({ method: 'GET', headers: headers(id), cache });
+      // Another tab may have made or removed the id meanwhile: then the answer is about nobody here.
+      for (let again = 0; again < 2 && storedVisitorId(idKey) !== id; again++) {
+        id = storedVisitorId(idKey);
+        answer = await request({ method: 'GET', headers: headers(id), cache });
+      }
+      const { body } = answer;
+      if (!isState(body)) throw new ConsentRequestError(UNEXPECTED);
+      const decisions = Object.keys(body.purposes).map((p) => decisionOf(body, p));
+      knownBySession = id === undefined && decisions.some((d) => d !== undefined);
       if (knownBySession) return body;
-      // Version 0.9.0 made an id before any choice. Nothing is recorded under it, so it goes.
-      if (id !== undefined && !decided) removeId();
+      // An answer that names no consent proves nothing: it can be older than the consent. So the id
+      // stays, also one that 0.9.0 made before any choice.
+      if (id !== undefined) carriers.add(id);
+      const purposes = { ...body.purposes };
       const refusal = readRefusal(refusalKey);
-      if (refusal === undefined) return body;
-      const { purposes, ...made } = refusal;
-      return {
-        ...body,
-        purposes: {
-          ...body.purposes,
-          ...Object.fromEntries(purposes.map((p) => [p, { granted: false, ...made }])),
-        },
-      };
+      if (refusal !== undefined) {
+        const { purposes: refused, ...made } = refusal;
+        // The note is no withdrawal: a consent that the backend has stays visible.
+        for (const p of refused)
+          if (decisionOf(body, p) !== true) purposes[p] = { granted: false, ...made };
+      }
+      if (id !== undefined && listening > 0)
+        for (const [p, decision] of confirmed.get(id) ?? []) purposes[p] = decision;
+      return { ...body, purposes };
     },
+
     async record(purpose, action, meta) {
-      let id: string | undefined;
-      if (anonymous && knownBySession !== true) {
-        id = action === 'granted' ? anonymousVisitorId(idKey) : storedVisitorId(idKey);
-        // Nobody to withdraw for: this visitor never consented, and `nothingGranted` keeps the no.
-        if (id === undefined && action === 'withdrawn' && knownBySession === false)
-          return undefined;
+      const granted = action === 'granted';
+      if (!anonymous || knownBySession === true) {
+        const state = await send(undefined, purpose, granted, meta);
+        signal();
+        return state;
       }
-      const body = await request({
-        method: 'POST',
-        headers: { ...headers(id), 'content-type': 'application/json' },
-        body: JSON.stringify({
-          purpose,
-          action,
-          source: meta.source,
-          ...(meta.policyVersion ? { policyVersion: meta.policyVersion } : {}),
-        }),
-      });
-      if (anonymous && action === 'granted') {
-        const refusal = readRefusal(refusalKey);
-        if (refusal?.purposes.includes(purpose))
-          writeRefusal(refusalKey, {
-            ...refusal,
-            purposes: refusal.purposes.filter((p) => p !== purpose),
-          });
+      if (!granted) {
+        const ids = idsInUse();
+        // Nobody to withdraw for: no consent was ever given here, and `saved` keeps the no.
+        if (ids.length === 0 && knownBySession === false) return stateOf(purpose, false);
+        const [state] = await Promise.all(
+          (ids.length > 0 ? ids : [undefined]).map((id) => send(id, purpose, false, meta)),
+        );
+        signal();
+        return state;
       }
-      return isState(body) ? body : undefined;
+
+      const id = anonymousVisitorId(idKey);
+      if (id !== undefined) {
+        // Before the request: when the answer is lost, the backend may have the consent.
+        carriers.add(id);
+        confirmed.get(id)?.delete(purpose);
+      }
+      signal();
+      const state = await send(id, purpose, true, meta);
+      // Another tab withdrew everything and removed the id while this consent was on its way.
+      if (id !== undefined && storedVisitorId(idKey) === undefined) putId(id);
+      const refusal = readRefusal(refusalKey);
+      if (refusal?.purposes.includes(purpose))
+        writeRefusal(refusalKey, {
+          ...refusal,
+          purposes: refusal.purposes.filter((p) => p !== purpose),
+        });
+      signal();
+      return state;
     },
-    nothingGranted(refused, meta) {
+
+    async saved(consents, meta) {
       if (!anonymous || knownBySession !== false) return;
-      const stored = writeRefusal(refusalKey, {
-        purposes: [...refused],
+      const all = Object.entries(consents);
+      if (all.some(([, granted]) => granted === true)) return;
+      const refused = all.filter(([, granted]) => granted === false).map(([p]) => p);
+      const ids = idsInUse();
+      if (ids.length > 0) {
+        // Something undecided here may be granted there.
+        if (refused.length < all.length) return;
+        const before = elsewhere;
+        try {
+          // What this page has only read may be out of date, so each purpose is withdrawn by itself.
+          for (const id of ids)
+            await Promise.all(
+              refused
+                .filter((p) => confirmed.get(id)?.get(p)?.granted !== false)
+                .map((p) => send(id, p, false, meta)),
+            );
+        } catch {
+          return; // the id stays, and the next withdrawal tries again
+        }
+        if (before !== elsewhere) return;
+      }
+      const stored = storedVisitorId(idKey);
+      if (stored !== undefined && !ids.includes(stored)) return; // made by another tab just now
+      const kept = writeRefusal(refusalKey, {
+        purposes: refused,
         since: new Date().toISOString().slice(0, 10),
         ...(meta.policyVersion !== undefined ? { policyVersion: meta.policyVersion } : {}),
       });
-      if (stored) removeId();
+      if (!kept) return;
+      removeId();
+      carriers.clear();
+      confirmed.clear();
+      signal();
+    },
+
+    onChange(listener) {
+      const heard = (e: StorageEvent): void => {
+        // `null`: the whole storage was cleared. The end of a signal is no news.
+        if (e.key !== null && ![idKey, refusalKey, signalKey].includes(e.key)) return;
+        if (e.key === signalKey && e.newValue === null) return;
+        elsewhere++;
+        confirmed.clear();
+        listener();
+      };
+      globalThis.addEventListener('storage', heard);
+      listening++;
+      return () => {
+        globalThis.removeEventListener('storage', heard);
+        listening--;
+      };
     },
   };
 }

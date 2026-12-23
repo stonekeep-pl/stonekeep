@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  ConsentRequestError,
   createConsentClient,
   decisionOf,
   type ConsentClient,
@@ -65,6 +66,8 @@ interface ConsentUi {
   placeButton: () => () => void;
   /** What had the focus when the settings were opened. */
   opener: { current: Element | null };
+  /** The last choice was not confirmed by the backend, and the visitor has not answered since. */
+  saveFailed: boolean;
 }
 
 const ConsentUiContext = createContext<ConsentUi | null>(null);
@@ -135,18 +138,41 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
   );
   const [pending, setPending] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [placedButtons, setPlacedButtons] = useState(0);
   const opener = useRef<Element | null>(null);
   const latest = useRef(consents);
   latest.current = consents;
 
+  /** Counts the beginnings and ends of saves: an answer to an older question does not replace them. */
+  const saves = useRef(0);
+  const running = useRef(0);
+  const loads = useRef(0);
+  const loadAgain = useRef(false);
+  /** What is shown may not be what the backend has, so a save leaves nothing out as "unchanged". */
+  const unsure = useRef(false);
+
   const refresh = useCallback(async () => {
+    const turn = ++loads.current;
+    const before = saves.current;
     try {
       const state = await client.load();
-      setConsents(toConsents(state, purposes, policyVersion));
+      if (turn !== loads.current) return; // a later question is on its way
+      if (saves.current !== before) {
+        if (running.current > 0) loadAgain.current = true;
+        else await refresh();
+        return;
+      }
+      const loaded = toConsents(state, purposes, policyVersion);
+      unsure.current = purposes.some(
+        ({ id }) => latest.current[id] !== undefined && latest.current[id] !== loaded[id],
+      );
+      setConsents(loaded);
       setStatus('ready');
       setError(undefined);
     } catch (e) {
+      if (turn !== loads.current) return;
+      unsure.current = true;
       setError(e instanceof Error ? e : new Error('Failed to load consent'));
       setStatus('error');
     }
@@ -154,49 +180,80 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+    return client.onChange?.(() => {
+      unsure.current = true;
+      void refresh();
+    });
+  }, [client, refresh]);
 
   const save = useCallback(
     async (choices: Readonly<Record<string, boolean>>) => {
       const known = new Map(purposes.map((p) => [p.id, p]));
       const changes = Object.entries(choices).filter(([id, granted]) => {
         const def = known.get(id);
-        return def !== undefined && !def.required && latest.current[id] !== granted;
+        return (
+          def !== undefined && !def.required && (unsure.current || latest.current[id] !== granted)
+        );
       });
       if (changes.length === 0) return;
       // Consents first: an anonymous visitor gets an id with the first of them, and the refusals
       // saved at the same moment belong to the same id.
       changes.sort(([, a], [, b]) => Number(b) - Number(a));
       const previous = latest.current;
-      const next = { ...previous, ...Object.fromEntries(changes) };
-      const optional = purposes.filter((p) => !p.required).map((p) => p.id);
-      // Optimistic update; rolled back if any request fails.
-      setConsents(next);
+      const meta = { source, ...(policyVersion !== undefined ? { policyVersion } : {}) };
+      setSaveFailed(false);
+      // Optimistic update; what the backend does not confirm goes back.
+      setConsents({ ...previous, ...Object.fromEntries(changes) });
       setPending((n) => n + 1);
+      saves.current++;
+      running.current++;
       try {
-        await Promise.all(
-          changes.map(([id, granted]) =>
-            client.record(id, granted ? 'granted' : 'withdrawn', {
-              source,
-              ...(policyVersion !== undefined ? { policyVersion } : {}),
-            }),
-          ),
+        const results = await Promise.allSettled(
+          changes.map(async ([id, granted]) => {
+            const state = await client.record(id, granted ? 'granted' : 'withdrawn', meta);
+            if (state === undefined || decisionOf(state, id) !== granted)
+              throw new ConsentRequestError('Consent service did not confirm the decision');
+          }),
         );
-        if (!optional.some((id) => next[id] === true))
-          client.nothingGranted?.(
-            optional.filter((id) => next[id] === false),
-            policyVersion !== undefined ? { policyVersion } : {},
-          );
+        const after = {
+          ...latest.current,
+          ...Object.fromEntries(
+            changes.map(([id, granted], i) => [
+              id,
+              results[i]?.status === 'fulfilled' ? granted : previous[id],
+            ]),
+          ),
+        };
+        latest.current = after;
+        setConsents(after);
+        const failed = results.find((r) => r.status === 'rejected');
+        if (failed !== undefined) throw failed.reason;
         setError(undefined);
+        await client.saved?.(
+          Object.fromEntries(purposes.filter((p) => !p.required).map((p) => [p.id, after[p.id]])),
+          meta,
+        );
       } catch (e) {
-        setConsents(previous);
-        setError(e instanceof Error ? e : new Error('Failed to save consent'));
-        throw e;
+        const problem = e instanceof Error ? e : new Error('Failed to save consent');
+        unsure.current = true;
+        setError(problem);
+        setSaveFailed(true);
+        // The visitor has to see it, also when a control of the site started the save. In the
+        // settings every button repeats it.
+        opener.current ??= document.activeElement;
+        setSettingsOpen(true);
+        throw problem;
       } finally {
+        saves.current++;
+        running.current--;
         setPending((n) => n - 1);
+        if (loadAgain.current && running.current === 0) {
+          loadAgain.current = false;
+          void refresh();
+        }
       }
     },
-    [client, purposes, policyVersion, source],
+    [client, purposes, policyVersion, source, refresh],
   );
 
   const openSettings = useCallback(() => {
@@ -205,6 +262,7 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
   }, []);
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
+    setSaveFailed(false);
   }, []);
   const placeButton = useCallback(() => {
     setPlacedButtons((n) => n + 1);
@@ -255,8 +313,9 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       buttonPlaced: placedButtons > 0,
       placeButton,
       opener,
+      saveFailed,
     }),
-    [language, texts, placedButtons, placeButton],
+    [language, texts, placedButtons, placeButton, saveFailed],
   );
 
   return (

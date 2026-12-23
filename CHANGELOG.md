@@ -24,8 +24,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   `verify-ledger` without a ledger is now an error; it used to make an empty one and call it valid.
 - **The consent banner stores and sends nothing that recognises a visitor before a choice.** 0.9.0 made a random id with
   the first request. Now a visitor without an account gets one with the first consent; a refusal stays in the browser, without
-  an id and without a request; after everything is withdrawn the id is removed. An existing backend has to answer a `GET` without
-  an id with `{ "purposes": {} }`. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
+  an id and without a request; after everything is withdrawn the id is removed. An id that 0.9.0 made stays until then. An existing backend has to answer a `GET` without
+  an id with `{ "purposes": {} }`, and a `POST` with the new state or `204`: **a choice that the backend does not confirm is an
+  error that the visitor sees**, and the consent stays in force until the withdrawal has arrived. Two tabs tell each other about a change. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
   visitor from being taken for the key of a customer.
 - **The choice can be changed.** After it the banner leaves a button that opens the settings; `<ConsentSettingsButton>` or
   `openSettings()` puts it where the site wants. Without any of them the text no longer promises a change.

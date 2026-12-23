@@ -72,7 +72,7 @@ const styles = {
  * the focus moves into it, Escape closes it, and the focus goes back to where it came from.
  */
 export function ConsentBanner(props: ConsentBannerProps): ReactNode {
-  const { texts, language, buttonPlaced, opener } = useConsentUi();
+  const { texts, language, buttonPlaced, opener, saveFailed } = useConsentUi();
   const {
     title = texts.title,
     description,
@@ -105,7 +105,9 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
   const showList = customizing || (settingsOpen && !needsDecision);
 
   useEffect(() => {
-    if (settingsOpen) heading.current?.focus();
+    // After a failed save the focus is on the button that repeats it.
+    if (settingsOpen && root.current?.contains(document.activeElement) !== true)
+      heading.current?.focus();
   }, [settingsOpen]);
   useEffect(() => {
     if (customizing) list.current?.querySelector<HTMLElement>('input:not(:disabled)')?.focus();
@@ -220,7 +222,7 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
         </ul>
       ) : null}
 
-      {consent.error && consent.status !== 'error' ? (
+      {saveFailed ? (
         <p
           role="alert"
           style={s({ color: 'var(--stonekeep-banner-error, #b91c1c)', margin: '0.75rem 0 0' })}

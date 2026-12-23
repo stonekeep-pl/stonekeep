@@ -50,4 +50,5 @@ Polecenia `delete`, `export`, `discover`, `breach` i `evidence` potrzebują tera
 - **Mapa danych:** `npx @stonekeep/cli migracja --undo` albo wersja z repozytorium, a potem `scan` w 0.9.0.
 - **Ustawienia:** przywróć `stonekeep.connector.yaml` i `stonekeep.config.json` z repozytorium. Wersja 0.9.0 odrzuca klucze `owner` i `language`.
 - **Rejestr zgód:** samo czytanie go nie zmienia. Pierwszy nowy wpis dodaje kolumny, a obok zostaje kopia z dopiskiem `.kopia-0.9.0`. Wersja 0.9.0 sprawdzi też zmieniony rejestr, chyba że są w nim wpisy z `eventId`, których nie zna.
+- **Baner zgód (`@stonekeep/react`):** Twój serwer musi odpowiadać na `POST` nowym stanem albo kodem `204`. Inna odpowiedź, np. `{ "ok": true }`, nie potwierdza zapisu i odwiedzający zobaczy błąd. Na `GET` bez identyfikatora odpowiedz `{ "purposes": {} }`. Baner ma teraz rolę `region`, a nie `dialog`. Szczegóły: [consent.md](consent.md).
 - **CI:** przywróć plik albo wpisz w nim `@stonekeep/cli@0.9.0`.

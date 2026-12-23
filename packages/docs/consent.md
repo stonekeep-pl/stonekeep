@@ -243,7 +243,7 @@ another language give all of them, because the missing ones are English. Names a
 
 ### What is stored in the browser
 
-Without `anonymousId` the SDK stores nothing. The backend knows the visitor from its own session.
+Without `anonymousId` nothing stays stored. The backend knows the visitor from its own session.
 
 With `anonymousId` (for visitors without an account; switch it off for a signed-in one, e.g. `anonymousId={!user}`):
 
@@ -258,7 +258,21 @@ With `anonymousId` (for visitors without an account; switch it off for a signed-
 comes back on the next one; a consent is then sent without an id, and the backend should refuse what it cannot assign.
 
 The server learns of a refusal only when it already knows the visitor, by a session or an earlier consent. Do not
-count refusals with this endpoint. An id that 0.9.0 stored before any choice is removed on the next visit.
+count refusals with this endpoint.
+
+**A withdrawal is shown as saved only when the backend confirmed it** under the id that carries the consent. Without a
+network, after an error or after an answer that does not show the decision, the choice goes back, the settings open with an
+error, and the same buttons repeat it. Until then the consent counts as given.
+
+**An id is never removed because an answer names no consent.** The answer may be older than the consent: from another tab, a
+cache or a read replica. The id goes only after the backend has confirmed the withdrawal of every optional purpose in one go; where this
+page has only read that a purpose is refused, it sends that withdrawal too. So an id that 0.9.0 made before any choice stays
+in the browser and is sent with the question about the state, although nothing may be recorded under it. An unused id that
+stays is the smaller evil than a consent that nobody can withdraw any more. It goes when the visitor refuses.
+
+**Several tabs.** The id is read again before every request. A tab that saves something writes `stonekeep.consentId.changed`
+and removes it at once, also without `anonymousId`; the others hear it and ask the backend again. When two tabs save at the same moment, the
+id stays, and both show what the backend answers.
 
 **What the id proves.** That the same browser profile made the requests, and no more. Anybody at that
 computer can read, copy or change it, and a copied id works in another browser. So it shows "a browser with this id agreed on this day",
@@ -273,6 +287,10 @@ orders, accounts or statistics, and do not use it as a key of a customer.
 | ----------------- | -------------------------------------------------------------------------------------- |
 | `GET {endpoint}`  | Response: `{ purposes: { [id]: { granted, since, policyVersion? } }, policyVersion? }` |
 | `POST {endpoint}` | Body: `{ purpose, action: 'granted' \| 'withdrawn', policyVersion?, source }`          |
+
+Answer a `POST` with the new state, as for `GET`, or with `204`. Anything else, such as `{ "ok": true }`, `202` or a page, is no
+confirmation: the visitor gets an error. Read the state from the primary database after a write, and send
+`Cache-Control: no-store`.
 
 A `GET` from somebody the backend does not know is normal. Answer `{ "purposes": {} }`, not an error, and do
 not make a cookie for it. `policyVersion` of a single decision goes before the one of the whole answer.
