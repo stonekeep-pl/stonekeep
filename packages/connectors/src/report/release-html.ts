@@ -12,7 +12,7 @@ const ASK: Record<Answer, string> = {
   owner: 'Kto odpowiada',
   recipients: 'Kto dostaje',
   retention: 'Jak długo',
-  noticeReview: 'Informacja dla osób',
+  noticeReview: 'Tekst dla osób, których dane dotyczą (polityka prywatności)',
 };
 
 const STATE: Record<
@@ -51,6 +51,17 @@ const STATE: Record<
   },
 };
 
+/** "1 pytanie czeka", "3 pytania czekają", "5 pytań czeka": the verb follows the number as Polish does. */
+function questionsWait(n: number): string {
+  const last = n % 10;
+  const teen = n % 100 >= 12 && n % 100 <= 14;
+  if (n === 1) return '1 pytanie czeka';
+  return last >= 2 && last <= 4 && !teen ? `${n} pytania czekają` : `${n} pytań czeka`;
+}
+
+/** What the new places, tables and files are, in words that need no explanation. */
+const NEW_UNSEEN = 'Dane, tabele i pliki, których nikt jeszcze nie przejrzał';
+
 /** A calm word is only for a version whose changed files were all read. */
 function stateOf(r: ReleaseReport): { look: string; shape: string; word: string; lead: string } {
   const state =
@@ -63,6 +74,17 @@ function stateOf(r: ReleaseReport): { look: string; shape: string; word: string;
         }
       : STATE[r.state];
   const { files, open } = r.notChecked;
+  // The exit code stays 0 while questions wait, so the words say that nothing blocks and that something waits.
+  // What nobody read is still said, in the same line: "nothing blocks" must not hide it.
+  const waiting = r.entries.filter((e) => e.state === 'open').length;
+  const notRead = files > 0 || open > 0;
+  if (r.state === 'to_decide' && waiting > 0) {
+    return {
+      ...state,
+      word: `Nic nie blokuje, ale ${questionsWait(waiting)}${notRead ? ', a nie wszystko sprawdzono' : ''}`,
+      lead: notRead ? 'Poza tym zostało coś niesprawdzone, patrz niżej.' : state.lead,
+    };
+  }
   const unread = [
     ...(files > 0 ? [`${unreadCount(files)}.`] : []),
     ...(open > 0 ? [`Nie ustalono, jakie dane wychodzą z programu (miejsca: ${open}).`] : []),
@@ -80,10 +102,11 @@ function stateOf(r: ReleaseReport): { look: string; shape: string; word: string;
 
 export function releaseStateWord(r: ReleaseReport): string {
   const open = r.entries.filter((e) => e.state !== 'settled').length;
+  const word = stateOf(r).word;
   return (
-    stateOf(r).word +
-    (open > 0 ? ` (do załatwienia: ${open})` : '') +
-    (r.notChecked.new > 0 ? `. Nowe miejsca bez sprawdzenia: ${r.notChecked.new}` : '')
+    word +
+    (open > 0 && !word.startsWith('Nic nie blokuje') ? ` (do załatwienia: ${open})` : '') +
+    (r.notChecked.new > 0 ? `. ${NEW_UNSEEN}: ${r.notChecked.new}` : '')
   );
 }
 
@@ -100,7 +123,7 @@ const BADGE: Record<ReleaseEntry['state'], { look: string; shape: string; word: 
   settled: { look: 'done', shape: 'circ', word: 'Ustalone' },
 };
 
-function entry(e: ReleaseEntry): string {
+function entry(e: ReleaseEntry, twin: string): string {
   const b = BADGE[e.state];
   const { answers } = e;
   const rows = answers
@@ -114,7 +137,7 @@ function entry(e: ReleaseEntry): string {
     : '';
   return `<article class="zm ${e.state}">
 <header><span class="nr">${esc(e.no)}</span><h3>${esc(e.what)}: ${esc(e.about)}${e.to ? ` <span class="do">dokąd: ${esc(e.to)}</span>` : ''}</h3><span class="badge ${b.look}">${shape(b.shape)}${b.word}</span></header>
-${e.category ? `<p class="rodzaj">${esc(e.category)}</p>` : ''}${rows}${exception}${e.question ? `<p><b>${esc(e.question)}</b></p>` : ''}
+${e.category ? `<p class="rodzaj">${esc(e.category)}</p>` : ''}${rows}${exception}${e.question ? `<p><b>${esc(e.question)}</b></p>` : ''}${twin}
 </article>`;
 }
 
@@ -126,13 +149,38 @@ const EXTRA = `
 .odp{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 3mm;margin:1.2mm 0 0}.odp div{border-top:.5pt solid #777;padding-top:.6mm}
 .odp dt{display:block;font-weight:400;color:#333}.odp dt::after{content:none}.odp dd{display:block}.odp dd::after{content:none}
 .brak{font-weight:700;border-bottom:1.4pt solid #161616}
+.powod{border-top:.5pt solid #777;padding-top:.6mm;color:#222}
 .lepiej{border-left:3pt double #161616;padding:0 0 0 3mm}
 @media screen{body{font-size:15px;line-height:1.45}.page,.page p,.page li,.page dt,.page dd,.meta,.foot{font-size:15px}.page h1{font-size:27px}.page h2{font-size:19px;margin:0 0 8px;padding-top:8px}.zm h3{font-size:17px}.page section{margin-bottom:22px}.badge{font-size:14px}.state .w{font-size:22px}.zm{padding:12px 14px}}
 @media screen and (max-width:760px){.page{padding:18px 16px;margin:0}.odp{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}.zm header{flex-wrap:wrap}.zm h3{flex:1 1 12em}}
 `;
 
+/**
+ * One datum may be settled in one list and open in the other (the answers about the datum are there, a new
+ * recipient is not). Without the reason it reads as a contradiction, so each of them says why it stands twice.
+ */
+function twins(all: readonly ReleaseEntry[]): Map<ReleaseEntry, string> {
+  const out = new Map<ReleaseEntry, string>();
+  for (const e of all) {
+    const other = all.filter(
+      (x) => x !== e && x.about === e.about && (x.state === 'settled') !== (e.state === 'settled'),
+    );
+    if (other.length === 0) continue;
+    const nos = other.map((x) => x.no).join(', ');
+    const what = other.map((x) => x.what).join('; ');
+    out.set(
+      e,
+      e.state === 'settled'
+        ? `<p class="powod"><b>Dlaczego dwa razy:</b> ta sama pozycja jest też wśród pytań (${esc(nos)}). Tu odpowiedzi o danych są ustalone; tam czeka osobna sprawa: ${esc(what)}.</p>`
+        : `<p class="powod"><b>Dlaczego dwa razy:</b> te same dane są też na liście ustalonych (${esc(nos)}). Tam jest ustalone to, co opisano w odpowiedziach o danych; tu czeka osobna sprawa: ${esc(e.what)}.</p>`,
+    );
+  }
+  return out;
+}
+
 export function renderReleaseReportHtml(r: ReleaseReport): string {
   const st = stateOf(r);
+  const twin = twins(r.entries);
   const waiting = r.entries.filter((e) => e.state !== 'settled');
   const settled = r.entries.filter((e) => e.state === 'settled');
   const day = (v: { label: string; on: string | null }): string =>
@@ -168,7 +216,7 @@ export function renderReleaseReportHtml(r: ReleaseReport): string {
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>${or(r.title, 'Raport')}: ${esc(r.client)}</title>
-<style>${CSS}${EXTRA}@page{@top-left{content:"${cssString(r.title)}";font:${font};color:#222}@bottom-left{content:"${cssString(r.client)}";font:${font};color:#333}}</style>
+<style>${CSS}${EXTRA}@page{@top-left{content:"${cssString(r.title)}";font:${font};color:#222}@bottom-left{content:"${cssString(`${r.client} · wersja ${r.to.label === '' ? 'bez nazwy' : r.to.label} · ${dayPl(r.createdOn)}`)}";font:${font};color:#333}}</style>
 </head>
 <body>
 <main class="page">
@@ -176,12 +224,12 @@ export function renderReleaseReportHtml(r: ReleaseReport): string {
 <h1>${or(r.title, 'Raport')}</h1>
 <p class="meta"><span><b>Klient:</b> ${or(r.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(r.project, 'nie wskazano')}</span><span><b>Nowa wersja:</b> ${day(r.to)}</span><span><b>Porównano z:</b> ${day(r.from)}</span><span><b>Data raportu:</b> ${dayPl(r.createdOn)}</span>${sim}</p>
 </header>
-<div class="state ${st.look}" role="group" aria-label="Wynik">${shape(st.shape)}<span class="w">${st.word}</span><p>${st.lead}<span class="tl">Do załatwienia: ${waiting.length}. Ustalone: ${settled.length}. Nowe miejsca bez sprawdzenia: ${r.notChecked.new}.</span></p></div>
+<div class="state ${st.look}" role="group" aria-label="Wynik">${shape(st.shape)}<span class="w">${st.word}</span><p>${st.lead}<span class="tl">Do załatwienia: ${waiting.length}. Ustalone: ${settled.length}. ${NEW_UNSEEN}: ${r.notChecked.new}.</span></p></div>
 ${r.firstList ? `<p>${FIRST_LIST[r.firstList]}</p>\n` : ''}${r.gaps.length > 0 ? section('s-gaps', 'Czego brakuje w tym raporcie', list(r.gaps, '')) : ''}
 ${section('s-next', 'Co dalej', `<ul>${r.next.map((n) => `<li><b>${esc(n.who)}</b> ${esc(n.what)}.</li>`).join('')}</ul>`)}
 ${better}
-${section('s-open', `Czeka na decyzję (${waiting.length})`, waiting.length > 0 ? waiting.map(entry).join('\n') : `<p class="nil">${r.state === 'incomplete' ? 'Nie wiadomo, bo raport jest niepełny.' : 'W sprawdzonej części nic nie czeka na decyzję.'}</p>`)}
-${settled.length > 0 ? section('s-done', `Ustalone (${settled.length})`, settled.map(entry).join('\n')) : ''}
+${section('s-open', `Czeka na decyzję (${waiting.length})`, waiting.length > 0 ? waiting.map((e) => entry(e, twin.get(e) ?? '')).join('\n') : `<p class="nil">${r.state === 'incomplete' ? 'Nie wiadomo, bo raport jest niepełny.' : 'W sprawdzonej części nic nie czeka na decyzję.'}</p>`)}
+${settled.length > 0 ? section('s-done', `Ustalone (${settled.length})`, settled.map((e) => entry(e, twin.get(e) ?? '')).join('\n')) : ''}
 ${
   r.facts.length > 0
     ? section(
@@ -196,6 +244,7 @@ ${
 }
 ${section('s-scope', 'Czego nie sprawdzono', list(r.notChecked.sentences, 'Raport nie podaje pominiętego zakresu. To nie znaczy, że wszystko sprawdzono.'))}
 ${section('s-limits', 'Jak to czytać', '<ul><li>Nowe pole w programie nie dowodzi, że dane są już zbierane, ani że ktoś naruszył przepisy.</li><li>Droga danych w kodzie pokazuje, dokąd dane mogą trafić. Nie dowodzi, że je wysłano.</li><li>Raport powtarza odpowiedzi osób i sam niczego nie rozstrzyga. Nie wskazuje podstawy prawnej i nie zastępuje oceny prawnika.</li></ul>')}
+${section('s-podpis', 'Czy raport jest podpisany', '<p>Do raportu może być dołączony podpis (plik podpis-manifest w tym samym folderze). Bez niego nic nie potwierdza, kto raport wystawił. Dołączony podpis pokazuje, którym kluczem go podpisano i że nic w nim nie zmieniono po podpisaniu. Czyj to klucz, wiadomo dopiero po porównaniu odcisku. Podpis nie pokazuje, że to najnowszy raport, więc zapytaj, czy nie ma nowszego. Sprawdzenie robi osoba z programem Stonekeep, na Twoją prośbę. Wynik zawiera odcisk klucza, czyli krótki ciąg znaków. Porównaj go z odciskiem, który wystawca podał Ci osobno (telefonem albo w umowie): mają być identyczne co do znaku.</p>')}
 <p class="foot">Szczegóły techniczne ma zespół programistów, pod tymi samymi numerami (Z1, Z2…). Samo otwarcie raportu nie jest zgodą.</p>
 </main>
 </body>

@@ -18,6 +18,24 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### Breaking or visible changes
 
+- **Reports use the words of their reader:** "Nic nie blokuje, ale N pytań czeka" while questions wait; data no longer
+  kept are named; a report about a request with nothing compared is called "Raport realizacji wniosku"; both reports say
+  what a signature does and does not show. The advice on offers names art. 398 ust. 1 and 2 of the Polish act.
+- **`report verify` says which report lies there:** client, project, kind, case or release and the Polish time, before the
+  good news. A signature is just as valid on the report of another client or on an older one. With `--client`, `--case` or
+  `--release` a difference is an error with exit code 16. A signature that nobody checked is called unchecked, and another
+  `--manifest-sha256` means "another report or a changed one".
+- **The report for the client says only what is known:** a decision stands at the table it was made for, and a table that
+  stays along with another one says so; the words of a decision are called a reason, not a proof. An error of a service
+  is shown with its number and with what is known about the data, also in the appendix. A connection that was checked only against a
+  stand-in is called that in the client's report. A case that says "done" for a run that is still open reads "w toku",
+  with the contradiction named.
+- **The GitLab job that `init` prints for copying is printed as it runs on the runner.** On Windows it said `stonekeep.cmd`,
+  and after `npx` it held a second `npx`; both broke the job.
+- **The day of receipt is shown beside every deadline** in `request-status`, because the deadline comes from it and anybody can change
+  it in the decisions file. Fields that the program does not know there are named. A day that has not come is called that.
+- **One judgement for a run:** `request-status`, `report create` and `panel plik --typ sprawa` ask the same function. So
+  `request-status` also counts a step that the connector has and the run left out, and "brak" is no proof there either.
 - **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only
   and change no byte. The columns of this version are added with the first new entry, with a copy of the file beside it
   (`.kopia-0.9.0`) and a sentence that says so. Entries, hashes and the signed head stay as they were.

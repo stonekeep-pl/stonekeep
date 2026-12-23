@@ -164,6 +164,30 @@ describe('renderClientReportHtml', () => {
     expect(compared).toContain('nie zapisano zmian');
   });
 
+  it('is called a report of changes only where changes are in it', () => {
+    const both = renderClientReportHtml(base);
+    expect(both).toContain('<h1>Raport zmian i realizacji wniosku</h1>');
+    const request = renderClientReportHtml({ ...base, changesCompared: false, changes: [] });
+    expect(request).toContain('<title>Raport realizacji wniosku</title>');
+    expect(request).toContain('<h1>Raport realizacji wniosku</h1>');
+    expect(request).not.toContain('Raport zmian');
+  });
+
+  it('gives both tables the name of their heading', () => {
+    const html = renderClientReportHtml(base);
+    expect(html).toContain('<table aria-labelledby="s-open">');
+    expect(html).toContain('<table aria-labelledby="s-items">');
+    expect(renderClientReportHtml({ ...base, openTasks: [], items: [] })).not.toContain('<table');
+  });
+
+  it('says of a signature only what holds without seeing the files beside the page', () => {
+    const html = renderClientReportHtml(base);
+    expect(html).toContain('Podpis, jeśli go dołączono, to osobny plik podpis-manifest');
+    expect(html).toContain('Bez niego nic nie potwierdza, kto raport wystawił');
+    expect(html).toContain('porównaj jego odcisk z odciskiem podanym Ci osobno');
+    expect(html).not.toMatch(/raport (jest|został) podpisany/i);
+  });
+
   it('shows the real number of open tasks in the banner and puts them first', () => {
     const html = renderClientReportHtml(base);
     expect(html).toContain('Otwarte zadania: 1.');
@@ -210,9 +234,11 @@ describe('renderClientReportHtml', () => {
     const item = { label: 'Aliasy', system: 'P24', status: 'to_complete', text: 'x' } as const;
     const page = (i: ClientReport['items'][number]) =>
       renderClientReportHtml({ ...base, items: [i] });
-    expect(page(item)).not.toContain('Wynik nieznany');
-    expect(page({ ...item, unknown: true })).toContain('<b>Wynik nieznany.</b> x');
-    expect(page({ ...item, status: 'done', unknown: true })).not.toContain('Wynik nieznany');
+    expect(page(item)).not.toContain('Nie wiadomo, czy to wykonano');
+    expect(page({ ...item, unknown: true })).toContain('<b>Nie wiadomo, czy to wykonano.</b> x');
+    expect(page({ ...item, status: 'done', unknown: true })).not.toContain(
+      'Nie wiadomo, czy to wykonano',
+    );
   });
 
   it('shows who confirmed a manual step and where the proof is', () => {
