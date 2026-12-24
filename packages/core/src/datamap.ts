@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { writeFileAtomic } from './atomic.js';
 import { StonekeepError } from './errors.js';
-import { OWN_FILE_LIMITS, megabytes, readJson } from './json-text.js';
+import { OWN_FILE_LIMITS, PARTS_GUIDE, fieldsPerPart, megabytes, readJson } from './json-text.js';
 import { printableText } from './review-types.js';
 import { categorySchema, formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
@@ -217,7 +217,7 @@ export function readDataMap(path: string): DataMap {
   if (!existsSync(path)) {
     throw new StonekeepError(
       'DATAMAP',
-      `Datamap not found: ${path}\nRun \`stonekeep scan\` and commit the generated file first.`,
+      `Datamap not found: ${path}\nRun \`stonekeep scan\` and commit the generated file first. If scan said that the map would be too large, give each part of the project its own --config and --datamap here too.`,
     );
   }
   return parseDataMap(readJson(path, 'DATAMAP', 'Cannot parse datamap'), path);
@@ -230,7 +230,8 @@ export function readDataMap(path: string): DataMap {
 export function mapTooLarge(text: string, fields: number): string | undefined {
   const bytes = Buffer.byteLength(text);
   if (bytes <= OWN_FILE_LIMITS.json) return undefined;
-  return `The data map would have ${megabytes(bytes)} (${fields} fields), more than the ${megabytes(OWN_FILE_LIMITS.json)} that the other commands read. Nothing was written. Scan the parts of the project one by one, each with its own settings and its own map: stonekeep scan <folder> --config <settings> --datamap <map>`;
+  const part = fieldsPerPart();
+  return `The data map would have ${megabytes(bytes)} (${fields} fields), more than the ${megabytes(OWN_FILE_LIMITS.json)} that the other commands read. Nothing was written. Scan the project in parts of at most about ${part.map} personal fields (${part.policy} if its policy is to hold them all): for each part a settings file (\`{}\` is enough) and its own map, \`stonekeep scan <folder> --config <settings> --datamap <map>\`, and the same --config and --datamap for check, pr and policy. More: ${PARTS_GUIDE}`;
 }
 
 export function writeDataMap(path: string, map: DataMap): void {

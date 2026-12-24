@@ -5,7 +5,7 @@
  * with real pipes on Linux (hostile-project.test.ts), where an open would hang the whole test.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -145,15 +145,42 @@ describe('a file of the project that is a pipe is looked at, never opened', () =
     }
   });
 
-  it('a source file that is a pipe is a warning: by its name it may be no schema', async () => {
-    const dir = await project();
-    state.pipes.add(resolve(dir, 'src/wysylka.ts').toLowerCase());
-    const r = await run(['scan', '--dry-run', '--json'], dir);
+  it('an entity, a JSON Schema and an OpenAPI file as pipes: the scan is not whole, the map keeps them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stonekeep-rury-typeorm-'));
+    temps.push(dir);
+    cpSync(fileURLToPath(new URL('../../../fixtures/typeorm-openapi/', import.meta.url)), dir, {
+      recursive: true,
+    });
+    // a schema that is read, so that the scan has a result at all
+    mkdirSync(join(dir, 'db'));
+    writeFileSync(
+      join(dir, 'db/klienci.sql'),
+      'CREATE TABLE klienci (id int PRIMARY KEY, email text);\n',
+    );
+    expect((await run(['scan'], dir)).code).toBe(0);
+    const mapFile = join(dir, 'stonekeep-datamap.json');
+    const filesOf = (): string[] =>
+      [
+        ...new Set(
+          (
+            JSON.parse(readFileSync(mapFile, 'utf8')) as {
+              fields: { location: { file: string } }[];
+            }
+          ).fields.map((f) => f.location.file),
+        ),
+      ].sort();
+    const before = filesOf();
+    const sources = ['src/entities/Customer.entity.ts', 'schemas/lead.schema.json', 'openapi.yaml'];
+    for (const name of sources) expect(before).toContain(name);
+    for (const name of sources) state.pipes.add(resolve(dir, name).toLowerCase());
+    const r = await run(['scan', '--json'], dir);
     expect(state.opened).toEqual([]);
-    const said = JSON.parse(r.out) as { incomplete: string[]; warnings: string[] };
-    expect(said.incomplete.join('\n')).not.toContain('src/wysylka.ts');
-    expect(said.warnings.join('\n')).toContain('src/wysylka.ts');
-    expect(r.code).toBe(0);
+    expect(r.code, r.out.slice(0, 400)).toBe(4);
+    const said = JSON.parse(r.out) as { complete: boolean; incomplete: string[] };
+    expect(said.complete).toBe(false);
+    for (const name of sources) expect(said.incomplete.join('\n')).toContain(name);
+    state.pipes.clear();
+    expect(filesOf()).toEqual(before);
   });
 
   it('a schema file that is a pipe makes the scan incomplete, and is named', async () => {

@@ -370,6 +370,15 @@ interface CommonFlags {
  * Writes over an old or a damaged map, as always, but not over the map of another project. Returns the
  * map that was there.
  */
+/** The map at its place, or nothing when there is none or it cannot be read. */
+function mapIfReadable(path: string): DataMap | undefined {
+  try {
+    return existsSync(path) ? readDataMap(path) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function refuseToReplace(config: ResolvedConfig): DataMap | undefined {
   let map: DataMap;
   try {
@@ -439,7 +448,9 @@ function runScan(
   io.stderr(unknownCategoryLines(config, lang));
   const t = textsOf(lang);
   const before = flags.dryRun ? undefined : refuseToReplace(config);
-  const scanned = scan(config);
+  // the map before this scan, also in a dry run: a file it has fields from must not be lost unseen
+  const earlier = before ?? (flags.dryRun ? mapIfReadable(config.datamapPath) : undefined);
+  const scanned = scan(config, {}, earlier);
   const result = {
     ...scanned,
     toCheck: [...scanned.toCheck, ...reopened(before, scanned.settled)],

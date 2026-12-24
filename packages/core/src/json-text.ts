@@ -29,6 +29,20 @@ export const OWN_FILE_LIMITS = {
   /** More columns than a scan judges. */
   entries: 300_000,
 };
+/**
+ * How many fields a part of a project can hold: a field takes about 277 bytes in the map, and about 94 in
+ * a policy with short answers, of which a draft takes three quarters so that the answers fit.
+ */
+export const PART = { mapFieldBytes: 277, policyFieldBytes: 94, draftShare: 0.75 };
+const thousands = (n: number): number => Math.max(1000, Math.floor(n / 1000) * 1000);
+export const fieldsPerPart = (): { map: number; policy: number } => ({
+  map: thousands(OWN_FILE_LIMITS.json / PART.mapFieldBytes),
+  policy: thousands((OWN_FILE_LIMITS.policy * PART.draftShare) / PART.policyFieldBytes),
+});
+/** Where the way of a project in parts is written down at length. */
+export const PARTS_GUIDE =
+  'https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/szybki-start.md#duży-projekt-w-częściach';
+
 /** Megabytes as people read them, also for a limit that a test lowered to a few bytes. */
 export const megabytes = (bytes: number): string =>
   `${Number((bytes / 1024 / 1024).toFixed(bytes >= 1024 * 1024 ? 0 : 3))} MB`;

@@ -45,6 +45,7 @@ import { classHeads, looksLikeTypeOrm, parseTypeOrm } from './parsers/typeorm.js
 import { mayBeUnsupported, unsupportedForm } from './parsers/unsupported.js';
 import type {
   Classification,
+  DataMap,
   DataMapField,
   FieldToCheck,
   NotChecked,
@@ -207,9 +208,20 @@ export function collectSchemaFields(
   warnings: string[];
   incomplete: string[];
   notChecked: NotChecked[];
+  /** Files that are schemas only by what they hold, and that could not be read: a warning, see `scan`. */
+  unreadable: { file: string; problem: string }[];
 } {
   const warnings: string[] = [];
   const incomplete: string[] = [];
+  const unreadable: { file: string; problem: string }[] = [];
+  /** A SQL or Prisma file is a schema by its name; any other only by its content, which was not seen. */
+  const unread = (rel: string, certain: boolean, problem: string): void => {
+    if (certain) incomplete.push(problem);
+    else {
+      warnings.push(problem);
+      unreadable.push({ file: rel, problem });
+    }
+  };
   const notChecked: NotChecked[] = [];
   const skipped = (what: NotChecked): void => {
     notChecked.push(what);
@@ -229,13 +241,16 @@ export function collectSchemaFields(
     try {
       const found = statSync(abs);
       if (!found.isFile()) {
-        (certain ? incomplete : warnings).push(
+        // what a pipe holds nobody can see, so the scan is not whole whatever its name
+        incomplete.push(
           `Skipped ${rel}: not a regular file (a pipe, a device or a link to one), which is never opened`,
         );
         return undefined;
       }
       if (found.size > MAX_FILE_BYTES) {
-        (certain ? incomplete : warnings).push(
+        unread(
+          rel,
+          certain,
           `Skipped ${rel}: larger than ${MAX_FILE_BYTES} bytes` +
             (certain ? '. Split it, or list it under "exclude" if it holds no schema' : ''),
         );
@@ -243,7 +258,9 @@ export function collectSchemaFields(
       }
       const text = decodeSource(readFileSync(abs));
       if (text === undefined) {
-        (certain ? incomplete : warnings).push(
+        unread(
+          rel,
+          certain,
           `Skipped ${rel}: not a text file` +
             (certain ? '. List it under "exclude" if it holds no schema' : ''),
         );
@@ -278,14 +295,10 @@ export function collectSchemaFields(
     return true;
   };
 
-  /**
-   * A pipe, a device or a link to one, with the name of a source. SQL and Prisma are schemas by their name,
-   * so the scan is not whole without them; a TypeScript, JSON or YAML file is one only by what it holds,
-   * which nobody can see here, so it is a warning, as for a file of that kind that cannot be read.
-   */
+  /** A pipe, a device or a link to one, with the name of a source: what it holds nobody can see. */
   const notRegular = (file: string): void => {
     if (!schemaLike(file)) return;
-    (/\.(?:sql|prisma)$/i.test(file) ? incomplete : warnings).push(
+    incomplete.push(
       `Skipped ${file}: not a regular file (a pipe, a device or a link to one), which is never opened`,
     );
   };
@@ -417,7 +430,7 @@ export function collectSchemaFields(
   for (const f of schemaDocs)
     safely(f.path, () => parseSchemaDocument(f, report, { load, skipped }));
   for (const f of fields) f.dataSource = sourceOf(f.location.file);
-  return { fields, filesScanned, warnings, incomplete, notChecked };
+  return { fields, filesScanned, warnings, incomplete, notChecked, unreadable };
 }
 
 /** Categories that only a person can have, so one such column says whom the table describes. */
@@ -891,11 +904,20 @@ export function judgeFields(
 }
 
 /** Scan the configured root for personal data fields. Read-only; writes nothing. */
-export function scan(config: ResolvedConfig, limits: ScanLimits = {}): ScanResult {
+export function scan(
+  config: ResolvedConfig,
+  limits: ScanLimits = {},
+  /** The map before this scan: a file it has fields from, and that could not be read now, is a hole. */
+  earlier?: DataMap,
+): ScanResult {
   const until = Date.now() + (limits.ms ?? MAX_SCAN_MS);
   const collected = collectSchemaFields(config, limits);
   const { judged, incomplete } = judgeWithin(collected.fields, config, limits, until);
-  const problems = [...collected.incomplete, ...incomplete];
+  // A TypeScript, JSON or YAML file that cannot be read is a warning: it may hold no schema. When the
+  // map has fields from it, it did, and without it those fields would look gone.
+  const mapped = new Set(earlier?.fields.map((f) => f.location.file) ?? []);
+  const lost = collected.unreadable.filter((u) => mapped.has(u.file)).map((u) => u.problem);
+  const problems = [...collected.incomplete, ...lost, ...incomplete];
   return {
     fields: judged.found,
     reasons: judged.reasons,
@@ -906,7 +928,7 @@ export function scan(config: ResolvedConfig, limits: ScanLimits = {}): ScanResul
     notChecked: collected.notChecked,
     schemaFieldCount: collected.fields.length,
     filesScanned: collected.filesScanned,
-    warnings: collected.warnings,
+    warnings: collected.warnings.filter((w) => !lost.includes(w)),
     // A file that could not be parsed already names the reason.
     incomplete:
       collected.fields.length === 0 && problems.length === 0

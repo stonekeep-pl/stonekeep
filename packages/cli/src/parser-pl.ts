@@ -138,11 +138,11 @@ const RIGHT_FILE_PL =
 /** The sentence of a map that would be larger than every command reads. */
 export function mapTooLargePl(message: string): string {
   const said =
-    /^The data map would have (.+?) \((\d+) fields\), more than the (.+?) that the other commands read/.exec(
+    /^The data map would have (.+?) \((\d+) fields\), more than the (.+?) that the other commands read\. Nothing was written\. Scan the project in parts of at most about (\d+) personal fields \((\d+) if its policy[\s\S]*More: (\S+)$/.exec(
       message,
     );
   if (!said) return message;
-  return `Mapa danych miałaby ${said[1] ?? ''} (pól: ${said[2] ?? ''}), a pozostałe polecenia czytają najwyżej ${said[3] ?? ''}. Nie zapisano jej, więc dotychczasowa mapa została bez zmian. Skanuj części projektu osobno, każdą z własnymi ustawieniami i własną mapą: stonekeep scan <folder> --config <ustawienia> --datamap <mapa>`;
+  return `Mapa danych miałaby ${said[1] ?? ''} (pól: ${said[2] ?? ''}), a pozostałe polecenia czytają najwyżej ${said[3] ?? ''}. Nie zapisano jej, więc dotychczasowa mapa została bez zmian. Skanuj projekt w częściach, z których każda ma najwyżej około ${said[4] ?? ''} pól z danymi osobowymi (około ${said[5] ?? ''}, jeśli jej zasady mają objąć wszystkie): dla każdej części plik ustawień (wystarczy w nim „{}”) i własna mapa, „stonekeep scan <folder> --config <ustawienia> --datamap <mapa>”, a te same --config i --datamap dla check, pr i policy. Więcej: ${said[6] ?? ''}`;
 }
 
 export function mapProblemPl(message: string): string {
@@ -152,7 +152,7 @@ export function mapProblemPl(message: string): string {
     return `Plik zasad ${policy[1] ?? ''} jest za duży: ma ponad ${policy[2] ?? ''} MB, a tyle wynosi granica dla zasad projektu, które piszą ludzie. Sprawdź, czy to właściwy plik. Projekt z większą liczbą decyzji sprawdzaj częściami, folder po folderze.`;
   const gone = /^Datamap not found: (.+)\n/.exec(message);
   if (gone)
-    return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie.`;
+    return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie. Jeśli scan odpowiedział, że mapa byłaby za duża, podaj tu też każdej części projektu jej własne --config i --datamap.`;
   const kind = /^Cannot read datamap (.+?): (not a file|larger than ([\d.]+) MB)/.exec(message);
   if (kind)
     return `Nie da się odczytać mapy danych ${kind[1] ?? ''}: ${kind[3] === undefined ? 'to nie jest zwykły plik.' : `plik jest większy niż ${kind[3]} MB, a tyle wynosi granica dla pliku JSON projektu. ${RIGHT_FILE_PL}`}`;
@@ -160,6 +160,9 @@ export function mapProblemPl(message: string): string {
   if (long)
     return `Mapa danych ${long[1] ?? ''} ma ponad ${long[2] ?? ''} wpisów, a tyle wynosi granica dla pliku projektu. ${RIGHT_FILE_PL}`;
   // the settings, the policy or another file of the project in place of which stands a pipe or a device
+  const rules = /^Cannot read rules file (.+?): not a (?:regular )?file$/.exec(message);
+  if (rules)
+    return `Nie da się odczytać pliku reguł ${rules[1] ?? ''}: to nie jest zwykły plik (na przykład potok albo urządzenie). Postaw w tym miejscu zwykły plik i uruchom polecenie jeszcze raz.`;
   const other = /^Cannot read (?:policy )?(.+?): not a (?:regular )?file$/.exec(message);
   if (other)
     return `Nie da się odczytać ${other[1] ?? ''}: to nie jest zwykły plik (na przykład potok albo urządzenie). Postaw w tym miejscu zwykły plik i uruchom polecenie jeszcze raz.`;

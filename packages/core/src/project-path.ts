@@ -78,10 +78,17 @@ export function leavesByLink(
 ): boolean {
   if (written.includes('\0')) return false;
   const file = resolve(base, written);
-  return (
-    folders.some((folder) => within(resolve(folder), file)) &&
-    insideProject(folders, written, base) === undefined
-  );
+  const folder = folders.map((f) => resolve(f)).find((f) => within(f, file));
+  if (folder === undefined || insideProject(folders, written, base) !== undefined) return false;
+  // only a real link on the way: a name that Windows would read as another place is no link
+  let at = folder;
+  for (const part of relative(folder, file).split(sep)) {
+    at = join(at, part);
+    const found = lstatSync(at, { throwIfNoEntry: false });
+    if (found === undefined) return false;
+    if (found.isSymbolicLink()) return true;
+  }
+  return false;
 }
 
 /**

@@ -70,6 +70,25 @@ stonekeep migracja --apply   # zapisuje, stare pliki trafiają do stonekeep-mapa
 stonekeep migracja --undo    # przywraca stare pliki
 ```
 
+### Duży projekt w częściach
+
+Mapa danych może mieć najwyżej 25 MB, bo tyle czytają `check`, `pr` i pozostałe polecenia. To około 90 000 pól z
+danymi osobowymi. Plik zasad (`stonekeep.policy.yaml`) może mieć najwyżej 3 MB, a `policy --init` zostawia w nim
+miejsce na odpowiedzi ludzi, więc zasady obejmą wszystkie pola części, która ma ich najwyżej około 25 000. Gdy skan
+mówi, że mapa byłaby za duża, nie zapisuje jej, kończy się kodem 4, a dotychczasowa mapa zostaje bez zmian.
+
+Wtedy sprawdzaj projekt w częściach, np. po folderach aplikacji. Każda część potrzebuje własnego pliku ustawień
+(wystarczy w nim `{}`; w `"exclude"` można pominąć to, co należy do innej części) i własnej mapy:
+
+```bash
+printf '{}\n' > stonekeep.panel.json   # PowerShell: Set-Content stonekeep.panel.json '{}'
+stonekeep scan apps/panel --config stonekeep.panel.json --datamap stonekeep-datamap.panel.json
+stonekeep check apps/panel --config stonekeep.panel.json --datamap stonekeep-datamap.panel.json
+stonekeep pr apps/panel --base main --config stonekeep.panel.json --datamap stonekeep-datamap.panel.json
+```
+
+Tak samo `policy --init`, `ropa` i pozostałe polecenia: te same `--config` i `--datamap` dla tej samej części.
+
 ## 3. Rejestr czynności przetwarzania (art. 30 RODO)
 
 Uzupełnij `stonekeep.ropa.yaml`: cele, podstawy prawne, kategorie osób i okresy przechowywania.
