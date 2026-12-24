@@ -8,7 +8,7 @@
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { pointsAt } from './graph.js';
-import { herKeyColumns, keysFor } from './her-keys.js';
+import { besideOf, herKeyColumns, keysFor, partHere } from './her-keys.js';
 import { isClearKey, namesPerson, personKeys } from './key-names.js';
 import { asText, q, qt } from './sql.js';
 import { keysWithoutLink } from './unclear-rows.js';
@@ -17,7 +17,9 @@ import { keysWithoutLink } from './unclear-rows.js';
  * SQL for the rows of this table that a clear key gives to another person who exists, and none to her:
  * `klient_id` with a key or without one. A guest (`0`, `-1`, an empty text), a customer who is gone and her
  * own number written another way are nobody's here: such a row stays a question and is never left out in
- * silence. Uses `$1`, the key of the person. Undefined: the table has no such key.
+ * silence. A number that she and another person both have (`nr = 5` in two shops) proves nothing for her:
+ * such a row is held like his, also below a row of hers, and the search names it or asks about it with the
+ * rest of the unique key (`holdsKey`). Uses `$1`, the key of the person. Undefined: the table has no such key.
  */
 export function hisOwn(
   catalog: Catalog,
@@ -35,13 +37,24 @@ export function hisOwn(
     .map((c) => ({ c, of: keysFor(mine, c).map((k) => k.column) }))
     .filter((x) => x.of.length > 0);
   if (clear.length + loose.length === 0) return undefined;
+  const columns = catalog.tables.get(table)?.columns ?? [];
   // Compared as the search compares them: spaces around a value do not count.
   const same = (x: string): string => `btrim(${asText(x)})`;
   const of = (c: string, people: readonly string[], who: string): string =>
     `${same(q(c))} IN (${people.map((x) => `SELECT ${same(`p.${q(x)}`)} FROM ${qt(schema, person)} p WHERE ${who}`).join(' UNION ')})`;
+  /** Her number, and nobody else's: by the number alone, or with the rest of a unique key in this row. */
+  const proven = (c: string, x: string): string => {
+    const alone = `(${of(c, [x], `p.${herRow}`)} AND NOT ${of(c, [x], `NOT (p.${herRow})`)})`;
+    const beside = x === key ? [] : besideOf(catalog, config, x);
+    const here = beside.map((part) => partHere(columns, c, x, part));
+    if (beside.length === 0 || here.some((h) => h === undefined)) return alone;
+    const mineHere = [c, ...here.map((h) => h ?? '')].map((h) => same(q(h))).join(', ');
+    const hers = [x, ...beside].map((h) => same(`p.${q(h)}`)).join(', ');
+    return `(${alone} OR (${mineHere}) IN (SELECT ${hers} FROM ${qt(schema, person)} p WHERE p.${herRow}))`;
+  };
   const isHers = [
     ...clear.map((fk) => `coalesce(${pointsAt(schema, fk, herRow)}, false)`),
-    ...loose.map(({ c, of: people }) => `coalesce(${of(c, people, `p.${herRow}`)}, false)`),
+    ...loose.flatMap(({ c, of: people }) => people.map((x) => `coalesce(${proven(c, x)}, false)`)),
   ];
   const isHis = [
     ...clear.map((fk) => `coalesce(${pointsAt(schema, fk, `NOT (${herRow})`)}, false)`),

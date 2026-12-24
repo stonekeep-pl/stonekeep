@@ -21,6 +21,8 @@ export interface TableInfo {
   name: string;
   columns: ColumnInfo[];
   primaryKey: string[];
+  /** The columns of every unique index, the primary key included: what cannot be there twice. */
+  unique?: string[][];
 }
 
 export interface ForeignKeyInfo {
@@ -128,6 +130,18 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
     [schema],
   );
 
+  const unique = await client.query<{ t: string; c: string | null }>(
+    `SELECT t.relname::text AS t,
+            (SELECT json_agg(a.attname ORDER BY k.ord) FROM unnest(i.indkey) WITH ORDINALITY k (num, ord)
+               JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.num
+              WHERE k.ord <= i.indnkeyatts)::text AS c
+       FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = $1 AND i.indisunique AND i.indisvalid
+        AND i.indexprs IS NULL AND i.indpred IS NULL
+      ORDER BY 1, 2`,
+    [schema],
+  );
+
   const tables = new Map<string, TableInfo>();
   for (const row of columns.rows) {
     let table = tables.get(row.table_name);
@@ -146,6 +160,11 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
       identity: identity === 'ALWAYS' || identity === 'BY DEFAULT' ? identity : null,
       generated: row.is_generated === 'ALWAYS',
     });
+  }
+
+  for (const { t, c } of unique.rows) {
+    const table = tables.get(t);
+    if (table && c !== null) table.unique = [...(table.unique ?? []), JSON.parse(c) as string[]];
   }
 
   const foreignKeys: ForeignKeyInfo[] = [];

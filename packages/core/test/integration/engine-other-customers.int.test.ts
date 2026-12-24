@@ -155,6 +155,49 @@ describe('a number that two customers have', () => {
     expect(await ids('zamowienia')).toEqual([1, 2]);
   });
 
+  it('his row with the same number below a row of hers, over a declared key, is never in the plan', async () => {
+    const CATEGORY = `CREATE TABLE kategorie (id int PRIMARY KEY, name text, klient_id int REFERENCES klienci (id)); INSERT INTO kategorie VALUES (1,'kat0',7);`;
+    const DELETE = 'tables: { kategorie: { sharedRows: { action: delete, reason: x } } }\n';
+    const HIS = [{ opis: 'jego zamowienie', klient_nr: 5 }];
+    const his = (): Promise<unknown> =>
+      sql(url, 'SELECT opis, klient_nr FROM zamowienia WHERE id = 2');
+    const taken = (r: DeleteResult): number =>
+      r.steps
+        .filter((s) => s.table === 'zamowienia' && s.action === 'delete')
+        .reduce((n, s) => n + s.rows, 0);
+
+    // With the rest of the key in the row: her order is hers by the whole key and goes with her category;
+    // his order (shop 2) is his, whatever is answered.
+    const WITH = `${CATEGORY} CREATE TABLE zamowienia (id int PRIMARY KEY, opis text, sklep_id int, klient_nr int, kategoria_id int REFERENCES kategorie (id));
+      INSERT INTO zamowienia VALUES (1,'jej zamowienie',1,5,1),(2,'jego zamowienie',2,5,1);`;
+    await shop(WITH);
+    const one = await plan('7', [], DELETE);
+    expect(taken(one)).toBe(1);
+    expect((one.decisions ?? []).filter((d) => d.table === 'zamowienia')).toEqual([]);
+    for (const places of [[], hers('zamowienia', 'klient_nr')])
+      expect(await copied('7', places, DELETE)).not.toContain('jego zamowienie');
+    await remove('7', hers('zamowienia', 'klient_nr'), DELETE);
+    expect(await ids('zamowienia')).toEqual([2]);
+    expect(await his()).toEqual(HIS);
+
+    // Without it nobody can say whose either order is: none is in the plan, both are named, none goes.
+    const WITHOUT = `${CATEGORY} CREATE TABLE zamowienia (id int PRIMARY KEY, opis text, klient_nr int, kategoria_id int REFERENCES kategorie (id));
+      INSERT INTO zamowienia VALUES (1,'jej zamowienie',5,1),(2,'jego zamowienie',5,1);`;
+    await shop(WITHOUT);
+    for (const places of [[], hers('zamowienia', 'klient_nr')]) {
+      const none = await plan('7', places, DELETE);
+      expect(taken(none)).toBe(0);
+      expect((none.decisions ?? []).filter((d) => d.table === 'zamowienia')).toEqual([]);
+      expect(open(none, 'zamowienia')).toContainEqual(
+        expect.objectContaining({ sharedKey: true, rows: 2 }),
+      );
+      expect(await copied('7', places, DELETE)).not.toContain('zamowienie');
+    }
+    await remove('7', hers('zamowienia', 'klient_nr'), DELETE);
+    expect(await ids('zamowienia')).toEqual([1, 2]);
+    expect(await his()).toEqual(HIS);
+  });
+
   it('a number only she has stays her number', async () => {
     await shop(
       `INSERT INTO klienci VALUES (9,2,6,'ewa@sklep.test');

@@ -128,7 +128,10 @@ and his. A row with it is hers only together with the rest of that unique key, w
 (`sklep_id` beside `klient_nr`, or `klient_sklep_id`). Without them, or where they are empty, nobody can say whose
 the row is: it is named as such (`sharedKey`), it is never deleted or copied as hers whatever is answered, and the
 request stays open until a person says that none of these rows is hers (`--place table.column=not-hers`). The key of
-the request itself and a column with a unique index of its own are never such a number.
+the request itself and a column with a unique index of its own are never such a number. The wall goes by the same
+rule: below a row of hers, over a declared key, a row with such a number is hers only by the whole key; his row
+(the other shop) and a row nobody can place are not in the plan. A column of the table of people with a unique
+index of its own (`nr_klienta int UNIQUE`) is a number of hers like `nr` or `kod`.
 
 **Her number written another way is found.** `007`, `7.0` and `+7` in a text column against the number 7 are counted
 with the rows that hold `7`, the question says how many they are (`written`), and no link is offered for such a

@@ -37,6 +37,8 @@ export function herKeyColumns(catalog: Catalog, config: ConnectorConfig): Column
     return (
       (name === key ||
         info?.primaryKey.includes(name) === true ||
+        // A number the table of people allows only once (`nr_klienta int UNIQUE`) is a number of hers.
+        info?.unique?.some((u) => u.length === 1 && u[0] === name) === true ||
         /(?:^|_)(?:id|uuid|guid|nr|no|numer|number|num|kod|code|login|username)$/.test(n)) &&
       !catalog.foreignKeys.some((fk) => fk.table === person && fk.columns.includes(name)) &&
       (name === key ||
@@ -50,18 +52,16 @@ export function herKeyColumns(catalog: Catalog, config: ConnectorConfig): Column
   });
 }
 
-/** The columns of every unique index of a table, as the server keeps them: what cannot be there twice. */
-async function uniqueKeys(client: pg.Client, schema: string, table: string): Promise<string[][]> {
-  const r = await client.query<{ c: string | null }>(
-    `SELECT (SELECT json_agg(a.attname ORDER BY k.ord) FROM unnest(i.indkey) WITH ORDINALITY k (num, ord)
-               JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.num
-              WHERE k.ord <= i.indnkeyatts)::text AS c
-       FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace
-      WHERE n.nspname = $1 AND t.relname = $2 AND i.indisunique AND i.indisvalid
-        AND i.indexprs IS NULL AND i.indpred IS NULL`,
-    [schema, table],
-  );
-  return r.rows.flatMap(({ c }) => (c === null ? [] : [JSON.parse(c) as string[]]));
+/**
+ * The other columns of the shortest unique index of the table of people that holds this column with
+ * others: `sklep_id` for `nr` under `UNIQUE (sklep_id, nr)`. Empty: no index says more than the number.
+ */
+export function besideOf(catalog: Catalog, config: ConnectorConfig, column: string): string[] {
+  const [beside = []] = (catalog.tables.get(config.subject.table)?.unique ?? [])
+    .filter((u) => u.includes(column))
+    .map((u) => u.filter((c) => c !== column))
+    .sort((x, y) => x.length - y.length);
+  return beside;
 }
 
 export async function herKeys(
@@ -73,33 +73,20 @@ export async function herKeys(
   const { table: person, key } = config.subject;
   const at = qt(catalog.schema, person);
   const out: HerKey[] = [];
-  let unique: string[][] | undefined;
   for (const column of herKeyColumns(catalog, config)) {
     const { name } = column;
-    // The key of the request is she, whatever else is true. Any other number may be somebody else's too,
-    // unless the server itself keeps it from being there twice.
-    if (name !== key) unique ??= await uniqueKeys(client, catalog.schema, person);
-    if (name === key || unique?.some((u) => u.length === 1 && u[0] === name) === true) {
-      const r = await client.query<{ v: string | null }>(
-        `SELECT DISTINCT ${q(name)}::text AS v FROM ${at} WHERE ${q(key)} = $1`,
-        [subject],
-      );
-      for (const { v } of r.rows) {
-        const value = v?.trim() ?? '';
-        if (value !== '') out.push({ column: name, value, type: column.udtName });
-      }
-      continue;
-    }
-    const [beside = []] = (unique ?? [])
-      .filter((u) => u.includes(name))
-      .map((u) => u.filter((c) => c !== name))
-      .sort((a, b) => a.length - b.length);
+    // The key of the request is she, whatever else is true. Any other number may be somebody else's too:
+    // the rows say so, and where the server keeps it from being there twice they never do.
+    const beside = name === key ? [] : besideOf(catalog, config, name);
     const same = (alias: string): string => `btrim(${asText(`${alias}.${q(name)}`)})`;
+    const twice =
+      name === key
+        ? 'false'
+        : `EXISTS (SELECT 1 FROM ${at} o WHERE ${same('o')} = ${same('p')} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})`;
     const r = await client.query<Record<string, string | null>>(
-      `SELECT DISTINCT p.${q(name)}::text AS v,
-              (EXISTS (SELECT 1 FROM ${at} o WHERE ${same('o')} = ${same('p')} AND o.${q(key)} IS DISTINCT FROM p.${q(key)}))::text AS n${beside
-                .map((c, i) => `, btrim(${asText(`p.${q(c)}`)}) AS b${i}`)
-                .join('')}
+      `SELECT DISTINCT p.${q(name)}::text AS v, (${twice})::text AS n${beside
+        .map((c, i) => `, btrim(${asText(`p.${q(c)}`)}) AS b${i}`)
+        .join('')}
          FROM ${at} p WHERE p.${q(key)} = $1`,
       [subject],
     );
@@ -136,7 +123,7 @@ function writtenOtherwise(values: readonly string[]): string | undefined {
  * The column of another table that holds the same as `part` of the table of people beside her number:
  * `sklep_id` beside `klient_nr`, or `klient_sklep_id`.
  */
-function partHere(
+export function partHere(
   columns: readonly ColumnInfo[],
   column: string,
   her: string,
