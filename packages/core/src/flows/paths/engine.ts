@@ -52,6 +52,7 @@ import {
   calledFrom,
   keptInObject,
   oneOfMany,
+  hostsIn,
   writtenHosts,
   retaint,
   taintKey,
@@ -1955,18 +1956,27 @@ export class Engine {
     const own = [...names.flatMap((n) => (n.k === 'endpoint' ? [] : [n.name])), ...written];
     const hosts = writtenHosts(names);
     for (const name of own) this.know(name, names);
+    // `process.env.CRM_URL ?? 'https://…'`: a new default leads there until the server says otherwise
+    const defaults =
+      hosts.length > 0
+        ? []
+        : hostsIn(names).filter(
+            (h) => !isOwnHost(h) && !targets.has(h) && !own.some((name) => this.wasBehind(name, h)),
+          );
     let declared: { by: string; name: string } | undefined;
     for (const name of own) {
       const t = targets.get(name) ?? targets.get(name.split('.').pop() ?? name);
       if (!t) continue;
-      if (hosts.every((h) => this.wasBehind(name, h)))
+      if (defaults.length === 0 && hosts.every((h) => this.wasBehind(name, h)))
         return { name: t.name, kind: t.kind, basis: 'configuration' };
       declared ??= { by: name, name: t.name };
     }
     // with several addresses the one that nobody has named is asked about
     const { by } = declared ?? {};
     const left =
-      by === undefined ? [] : hosts.filter((h) => !targets.has(h) && !this.wasBehind(by, h));
+      by === undefined || defaults.length > 0
+        ? defaults
+        : hosts.filter((h) => !targets.has(h) && !this.wasBehind(by, h));
     for (const n of names) {
       if (left.length > 0 && !(n.k === 'endpoint' && left.includes(n.host))) continue;
       const t = n.k === 'endpoint' ? targets.get(n.host) : undefined;
@@ -1997,7 +2007,7 @@ export class Engine {
 
   /** Remembers what a name holds, also when nothing is sent there yet. */
   private know(name: string, names: readonly TargetName[] | undefined): void {
-    for (const host of writtenHosts(names ?? [])) this.hosts.add(nameWithHost(name, host));
+    for (const host of hostsIn(names ?? [])) this.hosts.add(nameWithHost(name, host));
   }
 
   private wasBehind(name: string, host: string): boolean {
@@ -2053,7 +2063,7 @@ export class Engine {
         ? [{ k: 'const', name: written }]
         : [];
     // an address written in the code is seen in the text itself
-    if (names.length === 0 || names.some((n) => n.k === 'endpoint')) return undefined;
+    if (names.length === 0 || writtenHosts(names).length > 0) return undefined;
     const isKnown = names.some((n) => n.k !== 'endpoint' && this.options.targets.has(n.name));
     const isOwn =
       this.isOwnPath(e, v) || names.some((n) => n.k !== 'endpoint' && OWN_ADDRESS.test(n.name));

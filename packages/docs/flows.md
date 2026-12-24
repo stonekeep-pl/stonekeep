@@ -50,7 +50,9 @@ Gdy adres stoi wprost w kodzie, odbiorcą jest nazwa hosta.
 Wpis dla stałej mówi o adresie, który ona wtedy miała. `pr` i `wydanie` przestają na nim polegać, gdy kod wpisuje do tej
 stałej inny host niż we wcześniejszej wersji: pytają o ten host i podają obie nazwy, np. „api.partner.example (w kodzie:
 CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpis w `targets` albo zna go tylko serwer
-(`process.env.CRM_URL`).
+(`process.env.CRM_URL`). Adres domyślny też jest w kodzie: o nowy albo zmieniony host w
+`process.env.CRM_URL ?? 'https://…'`, w `getenv('CRM_URL') ?: '…'` i w `env('CRM_URL', '…')` pada pytanie, chyba że to
+`localhost` albo adres wewnętrzny.
 
 Stonekeep zna z nazwy usługi AI i analityki oraz 16 innych odbiorców, po pakiecie albo adresie: Stripe,
 PayU, Przelewy24, GetResponse, MailerLite, Mailchimp, SMSAPI, Twilio, SendGrid, Resend, Mailgun, Postmark,
@@ -189,7 +191,10 @@ Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sa
 - pole klasy, np. `this.notatka`, któremu przeczytany kod nie nadaje wartości. `pr` pokazuje samo połączenie, bez nazwy
   pola i bez pytania;
 - cały obiekt opisany tylko w JSDoc (`@param {Klient} k`) i przekazany do usługi, np. Mixpanel. `pr` pokazuje
-  połączenie, ale nie pola. Pojedyncze pole (`k.email`) znajduje.
+  połączenie, ale nie pola. Pojedyncze pole (`k.email`) znajduje;
+- sama nazwa hosta jako wartość domyślna zmiennej serwera, wstawiona do adresu: `https://${process.env.HOST ?? 'api.crm.pl'}`.
+  Przy polach z mapy danych raport podaje wtedy nazwę zmiennej, a wpis w `targets` dla tej nazwy wystarcza, żeby `pr`
+  nie zapytał o ten host.
 
 Bardzo duży projekt może potrzebować kilku GB pamięci. W naszych próbach `flows` zajmował do około 2,4 GB,
 a `pr`, który czyta dwie wersje kodu, do około 5 GB.

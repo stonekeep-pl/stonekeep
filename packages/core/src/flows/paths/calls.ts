@@ -1498,7 +1498,10 @@ export function callPhp(
   }
   if (/^(?:getenv|get_option|config|env)$/.test(name)) {
     if (first.str === undefined) return EMPTY;
-    return { names: [{ k: name.endsWith('env') ? 'env' : 'const', name: first.str }] };
+    // the second argument is what counts when the server has no value
+    const inCode = (second.names ?? []).filter((n) => n.k === 'endpoint');
+    const k = name.endsWith('env') || inCode.length > 0 ? 'env' : 'const';
+    return { names: [{ k, name: first.str }, ...inCode] };
   }
   if (name === 'array_merge' || name === 'array_replace') {
     return args.reduce((v, a) => eng.override(v, a, name === 'array_merge'), EMPTY);
