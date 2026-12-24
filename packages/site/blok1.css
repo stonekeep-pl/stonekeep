@@ -110,15 +110,6 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
   inset: 0;
   clip-path: none;
 }
-/* the slab drawn by plyta.js has its break in its geometry: until the stone gives, the seam is closed over it */
-html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta[data-plyta] > :first-child::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0 calc(-11px * var(--k)) 0 auto;
-  width: calc(22px * var(--k));
-  background: var(--tusz);
-}
 
 /* the second sentence: the same floor, ordinary flow */
 .blok2 {
@@ -202,11 +193,6 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta[data-pl
   .blok2 {
     padding: 3.2rem var(--os) 3rem;
     background: linear-gradient(#e5e1d6, #e5e1d6 45%, #f5f2e9); /* the report below is lighter on a phone */
-  }
-  html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta[data-plyta] > :first-child::after {
-    inset: auto 1px -18px 0;
-    width: auto;
-    height: 36px;
   }
   .blok2 .haslo {
     font-size: min(var(--haslo), 8.4vw);

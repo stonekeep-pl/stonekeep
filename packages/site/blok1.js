@@ -43,11 +43,14 @@ export function startBlok1({ blok, spokojnie }) {
     t.addEventListener(ev, fn, o);
     off.push(() => t.removeEventListener(ev, fn, o));
   };
+  const plyta = blok.querySelector('.plyta');
   const pisz = (stan) => {
     S.stan = stan;
     html.dataset.pekniecie = stan;
+    plyta?.toggleAttribute('data-plyta-cala', stan === 'czeka' || stan === 'rysa'); // plyta.js keeps the slab whole until the stone gives
   };
   const render = (r) => blok.setAttribute('data-render', r);
+  plyta?.toggleAttribute('data-plyta-cala', S.stan === 'czeka');
 
   /* ---------- where the stone stands in this window ---------- */
   const ukladTeraz = () => (telefon.matches ? 'wysoki' : 'szeroki');

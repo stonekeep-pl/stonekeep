@@ -194,6 +194,8 @@ form.addEventListener('submit', async (e) => {
 const wersja = new URL(import.meta.url).search;
 const rozdzial = $('.blok1');
 const spokojnie = matchMedia('(prefers-reduced-motion: reduce)');
+// the slab of the first block is whole only while its stone is still to break (blok1.js); nothing will break: two halves at once
+if (document.documentElement.dataset.pekniecie !== 'czeka') rozdzial?.querySelector('.plyta')?.removeAttribute('data-plyta-cala');
 
 function webgl2() {
   try {
@@ -270,6 +272,7 @@ if (rozdzial) {
     })
     .catch(() => {
       delete document.documentElement.dataset.pekniecie; // nothing will play: the open stone
+      rozdzial.querySelector('.plyta')?.removeAttribute('data-plyta-cala');
     });
 }
 
