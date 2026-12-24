@@ -112,7 +112,8 @@ describe('what a start loads', () => {
     expect(files.filter((f) => /\/engine\//.test(f))).toEqual([]);
     expect(files).not.toContain('core/src/index.ts');
     // 0.9.0 loaded 33 files of its own; a version before this test loaded 109.
-    expect(files.length).toBeLessThanOrEqual(45);
+    // 46 with parsers/marks.ts: the scanner tells with it whether a file too large to parse is a schema.
+    expect(files.length).toBeLessThanOrEqual(46);
   });
 
   it.each([
