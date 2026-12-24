@@ -298,9 +298,10 @@ function typesOfProject(files: readonly SourceFile[]): ReadonlyMap<string, strin
     const text = maskSql(file.content);
     for (const m of text.matchAll(/\bcreate\s+type\s+([\w."]+)\s+as\s+enum\b/gi))
       out.set(bareName(m[1] ?? ''), 'enum');
+    // A type is short, and the limit keeps a long comment (blanks by now) from costing its square.
     // the type runs to the first constraint: `character varying(11) CHECK (...)`, `timestamp with time zone NOT NULL`
     for (const m of text.matchAll(
-      /\bcreate\s+domain\s+([\w."]+)\s+(?:as\s+)?([^;]*?)(?=\s+(?:check|not|null|default|collate|constraint)\b|\s*;|\s*$)/gi,
+      /\bcreate\s+domain\s+([\w."]+)\s+(?:as\s+)?(?=\S)([^;]{1,200}?)(?=\s+(?:check|not|null|default|collate|constraint)\b|\s*;|\s*$)/gi,
     ))
       out.set(bareName(m[1] ?? ''), plainType(m[2] ?? ''));
   }

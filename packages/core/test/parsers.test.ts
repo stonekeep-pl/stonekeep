@@ -261,4 +261,11 @@ describe('the base type of a domain', () => {
     ]);
     expect(field?.fullType).toBe(read);
   });
+
+  it('a long comment inside the statement does not stall the scan', () => {
+    const content = `CREATE DOMAIN d_t AS text /*${'x'.repeat(200_000)}*/ ${'y'.repeat(300)};\nCREATE TABLE t (x d_t);\n`;
+    const started = performance.now();
+    expect(parseSql([{ path: 'a.sql', content }])).toHaveLength(1);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
 });
