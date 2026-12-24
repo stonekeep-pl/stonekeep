@@ -104,7 +104,16 @@ export interface ReviewChangesInput {
 type Raw = Subject &
   Pick<
     ChangeItem,
-    'origin' | 'location' | 'before' | 'after' | 'answer' | 'unread' | 'via' | 'isHost'
+    | 'origin'
+    | 'location'
+    | 'before'
+    | 'after'
+    | 'answer'
+    | 'unread'
+    | 'via'
+    | 'isHost'
+    | 'isName'
+    | 'inCode'
   > & {
     /** The older check already blocks this. */
     blockedBy?: string | undefined;
@@ -122,18 +131,21 @@ export const CHANGE_REVIEW_POLICY_FILE = 'stonekeep.change-policy.yaml';
 
 /** Every field that a recipient or the log can get, also from code that this change does not touch. */
 function receivers(all: readonly Transfer[]): ChangeReview['receives'] {
-  const out = new Map<string, { recipient: string | null; fields: Set<string> }>();
+  type Told = Pick<Transfer, 'isHost' | 'isName'>;
+  const out = new Map<string, { recipient: string | null; fields: Set<string>; told: Told }>();
   for (const t of all) {
     if (t.recipient === undefined && t.sink !== 'log') continue;
     const recipient = t.recipient ?? null;
     const key = recipient === null ? '' : recipientKey(recipient);
-    const known = out.get(key) ?? { recipient, fields: new Set<string>() };
+    const told = { ...(t.isHost && { isHost: t.isHost }), ...(t.isName && { isName: t.isName }) };
+    const known = out.get(key) ?? { recipient, fields: new Set<string>(), told };
     known.fields.add(t.fieldId);
     out.set(key, known);
   }
-  return [...out.values()].map(({ recipient, fields }) => ({
+  return [...out.values()].map(({ recipient, fields, told }) => ({
     recipient,
     fields: [...fields].sort(compareStrings),
+    ...told,
   }));
 }
 
@@ -259,6 +271,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       unread: raw.unread,
       via: raw.via,
       isHost: raw.isHost,
+      isName: raw.isName,
+      inCode: raw.inCode,
       isPlain: raw.isPlain,
       recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
       id: itemId(raw),
@@ -524,6 +538,9 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       sink: t.sink,
       recipient: t.recipient,
       aliases: t.aliases,
+      isHost: t.isHost,
+      isName: t.isName,
+      inCode: t.inCode,
       ...(isAi(t) && { ai: true as const }),
       certain: t.places.some((p) => p.certain),
       ...(place.file !== '' && { location: at(place) }),
@@ -639,6 +656,11 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       location: { file: call.file, line: call.line },
       via: call.via,
       isHost: call.isHost,
+      isName:
+        call.recipient !== undefined && !call.isHost && call.recipient !== call.via
+          ? true
+          : undefined,
+      inCode: call.inCode,
       isPlain: call.isPlain,
     });
   }

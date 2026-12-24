@@ -178,6 +178,12 @@ export interface Lib {
 export type TargetName =
   { k: 'const'; name: string } | { k: 'env'; name: string } | { k: 'endpoint'; host: string };
 
+/** The hosts behind these names. None when a variable of the server may hold another one. */
+export const writtenHosts = (names: readonly TargetName[]): string[] =>
+  names.some((n) => n.k === 'env')
+    ? []
+    : [...new Set(names.flatMap((n) => (n.k === 'endpoint' ? [n.host] : [])))];
+
 export interface FnRef {
   fn: string;
   /** Frame the closure was made in. */

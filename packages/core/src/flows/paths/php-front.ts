@@ -9,8 +9,10 @@ import {
   foreignForms,
   addresses,
   hostBefore,
+  hostPiece,
   marker,
   pieceBefore,
+  pieceOfTemplate,
 } from './address.js';
 import { PHP_RECORD_CLASSES } from './apis.js';
 import type {
@@ -636,6 +638,13 @@ class FileLowering {
           pos,
           concat: false,
           host: x.host,
+          hostPiece: pieceOfTemplate(
+            [...x.parts, undefined].map((p, i) => {
+              const before = x.parts[i - 1];
+              const from = before ? (x.partSpans?.[i - 1] ?? before).end : x.start + 1;
+              return this.text.slice(from, p ? (x.partSpans?.[i] ?? p).start : x.end - 1);
+            }),
+          ),
           mask: /\*{2,}/.test(this.text.slice(x.start, x.end)) || undefined,
           parts: x.parts.map((p) => this.expr(p)),
           partPos: x.parts.map((p, i) => this.pos(x.partSpans?.[i] ?? p)),
@@ -846,6 +855,11 @@ class FileLowering {
         pos,
         concat: true,
         host: first?.k === 'lit' ? first.host : undefined,
+        hostPiece: hostPiece(
+          parts.map((p) =>
+            p.kind === 'string' ? this.text.slice(p.start + 1, p.end - 1) : undefined,
+          ),
+        ),
         parts: exprs,
         partPos: parts.map((p) => this.pos(p)),
         into: addresses(

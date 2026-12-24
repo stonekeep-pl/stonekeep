@@ -1492,8 +1492,8 @@ export function callPhp(
     return EMPTY;
   }
   if (name === 'define') {
-    if (first.str !== undefined && second.names)
-      eng.setGlobal(`php:${first.str}`, { names: second.names }, true);
+    if (first.str !== undefined && (second.names || second.str !== undefined))
+      eng.setGlobal(`php:${first.str}`, { names: second.names, str: second.str }, true);
     return EMPTY;
   }
   if (/^(?:getenv|get_option|config|env)$/.test(name)) {

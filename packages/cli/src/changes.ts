@@ -29,6 +29,7 @@ import {
   analysePaths,
   changedFiles,
   changedNetworkCalls,
+  type MovedCall,
   check,
   classifyFields,
   collectSchemaFields,
@@ -810,6 +811,8 @@ async function codeTransfers(
     /** Out of time, as opposed to nested too deeply: that one will be so the next time too. */
     const late = { before: new Set<string>(), now: new Set<string>() };
     const broken = new Set<string>();
+    const allBefore = new Set<string>();
+    const moved: MovedCall[] = [];
     const seen = { before: new Set<string>(), now: new Set<string>() };
     const lostWays = { before: [] as LostField[], now: [] as LostField[] };
     const unknownValues = { before: [] as Location[], now: [] as Location[] };
@@ -836,6 +839,7 @@ async function codeTransfers(
     for (const { flows, exclude } of different) {
       const found = { before: [] as PathFinding[], now: [] as PathFinding[] };
       const missed = { before: new Set<string>(), now: new Set<string>() };
+      let hostsBefore: ReadonlySet<string> | undefined;
       for (const [side, root] of [
         ['before', folder],
         ['now', config.root],
@@ -856,6 +860,14 @@ async function codeTransfers(
           askIn: first[side],
           onRead: (f) => seen[side].add(f),
           onLost: (x) => lostWays[side].push(x),
+          // who a constant is, the settings say only for the address that it had
+          hostsBefore,
+          onHosts: (hosts) => {
+            if (side === 'now') return;
+            hostsBefore = hosts;
+            for (const h of hosts) allBefore.add(h);
+          },
+          onMoved: (call) => moved.push(call),
           scope: inReport,
           fixesFor: [],
           timeBudgetMs: Math.max(
@@ -970,6 +982,17 @@ async function codeTransfers(
       map,
       () => performance.now() >= until,
       { before: sourcesOf(folder, textOf), now: sourcesOf(config.root, textOf) },
+      isSame ? undefined : allBefore,
+    );
+    // the call itself is in a file that nobody has touched, and goes to another address now
+    const others = new Set([...here.map((f) => f.path), ...outside]);
+    const elsewhere = new Map(
+      moved
+        .filter((c) => !others.has(c.location.file))
+        .map(({ via, host, name, location: { file, line } }): [string, NetworkCall] => [
+          `${file}:${line}`,
+          { file, line, via, recipient: host, isHost: true, inCode: name },
+        ]),
     );
     const isRead = (file: string): boolean =>
       seen.now.has(file) &&
@@ -1001,7 +1024,10 @@ async function codeTransfers(
         now: lostIn(lostWays.now, new Set(first.now), new Map(), scope, map),
       },
       gaps,
-      network: network.calls.map((c) => (isPlain(c) ? { ...c, isPlain: true as const } : c)),
+      network: [
+        ...network.calls.map((c) => (isPlain(c) ? { ...c, isPlain: true as const } : c)),
+        ...elsewhere.values(),
+      ],
       settings: different,
       skipped: unread.now,
       unfinished: unfinished.now,

@@ -47,6 +47,11 @@ Nie ma w nim treści kodu, innych napisów ani wartości. W raporcie dla klienta
 Bez wpisu w `targets` odbiorca ma nazwę stałej z kodu i dopisek, że właściciel nie jest opisany.
 Gdy adres stoi wprost w kodzie, odbiorcą jest nazwa hosta.
 
+Wpis dla stałej mówi o adresie, który ona wtedy miała. `pr` i `wydanie` przestają na nim polegać, gdy kod wpisuje do tej
+stałej inny host niż we wcześniejszej wersji: pytają o ten host i podają obie nazwy, np. „api.partner.example (w kodzie:
+CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpis w `targets` albo zna go tylko serwer
+(`process.env.CRM_URL`).
+
 Stonekeep zna z nazwy usługi AI i analityki oraz 16 innych odbiorców, po pakiecie albo adresie: Stripe,
 PayU, Przelewy24, GetResponse, MailerLite, Mailchimp, SMSAPI, Twilio, SendGrid, Resend, Mailgun, Postmark,
 Sentry, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze źródłem przy każdej pozycji jest

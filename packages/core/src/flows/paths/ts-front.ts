@@ -8,7 +8,7 @@
  */
 import { isComponentFile } from '../../changes/component.js';
 import { holdsCode } from '../analyse.js';
-import { foreignForms, addresses } from './address.js';
+import { foreignForms, addresses, hostPiece, pieceOfTemplate } from './address.js';
 import { DECLARATIONS } from './files.js';
 import { ADDRESS_PROPS, OPENED } from './exits.js';
 import { own } from './own.js';
@@ -92,6 +92,8 @@ const MAX_TYPE_DEPTH = 6;
 const LIST_TYPES = new Set(['Array', 'ReadonlyArray', 'Set', 'Iterable']);
 
 export const IDENTIFIER_LIKE = /^[\p{L}_$][\p{L}\p{N}_$.:-]{0,79}$/u;
+/** The only text of numbers that is kept: it can be the host of an address. */
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?$/;
 /** The host alone: a login before `@` is skipped and never taken for one. */
 const URL_HOST = /^https?:\/\/(?:[^/?#@]*@)?(?![^/?#]*@)([a-z0-9.-]+)(?=$|[/:?#])/i;
 const MASK_TEXT =
@@ -109,7 +111,7 @@ export function literalFacts(text: string): { str?: string; host?: string; mask?
   const host = URL_HOST.exec(text)?.[1]?.toLowerCase();
   if (host !== undefined) return { host };
   const out: { str?: string; host?: string; mask?: boolean } = {};
-  if (text === '' || text === '0' || IDENTIFIER_LIKE.test(text)) out.str = text;
+  if (text === '' || text === '0' || IDENTIFIER_LIKE.test(text) || IPV4.test(text)) out.str = text;
   if (MASK_TEXT.test(text)) out.mask = true;
   return out;
 }
@@ -1547,6 +1549,10 @@ class FileLowering {
             (x) => literalFacts(x.text).mask === true,
           ) || undefined,
         host: complete ? host : undefined,
+        hostPiece: pieceOfTemplate([
+          node.head.text,
+          ...node.templateSpans.map((s) => s.literal.text),
+        ]),
         start: node.head.text.slice(0, 4),
         into: addresses(
           node.templateSpans.map((_, i) =>
@@ -1772,6 +1778,7 @@ class FileLowering {
           partPos: parts.map((x) => this.pos(x)),
           concat: true,
           host,
+          hostPiece: hostPiece(parts.map((x) => (ts.isStringLiteralLike(x) ? x.text : undefined))),
           start: first.k === 'lit' ? first.start : undefined,
           into: addresses(
             parts.map((_, i) => {

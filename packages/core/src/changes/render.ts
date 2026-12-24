@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
+import { isInnerAddress, isOwnHost } from '../flows/paths/address.js';
 import { dataCategoryLabel } from '../ropa-render.js';
 import { escapeCode } from '../review-render.js';
 import { printable } from '../review-types.js';
@@ -150,6 +151,10 @@ const SERVICE_LABELS: readonly (readonly [RegExp, string])[] = [
 export const serviceLabel = (name: string): string =>
   SERVICE_LABELS.find(([pattern]) => pattern.test(name))?.[1] ?? name;
 
+/** An address inside of the own network: whose system that is, the code does not say, but it is no other company. */
+export const isInnerRecipient = (i: Pick<ChangeItem, 'recipient' | 'isHost'>): boolean =>
+  i.recipient !== undefined && (i.isHost ? isOwnHost(i.recipient) : isInnerAddress(i.recipient));
+
 function wordsOf(i: ChangeItem): { title: string; ask: string } {
   if (isKnownService(i))
     return {
@@ -159,6 +164,8 @@ function wordsOf(i: ChangeItem): { title: string; ask: string } {
   // nobody signs a contract with a system of one's own
   if (i.kind === 'new-recipient' && i.sink === 'own')
     return { ...KIND[i.kind], ask: 'Do czego ten własny system potrzebuje tego pola?' };
+  if (i.kind === 'new-recipient' && isInnerRecipient(i))
+    return { ...KIND[i.kind], ask: 'Do czego ten system potrzebuje tego pola?' };
   return KIND[i.kind];
 }
 
@@ -189,6 +196,10 @@ const POLICY_KINDS: ReadonlySet<ChangeKind> = new Set(['control-changed', 'maski
 type Quote = (text: string) => string;
 const plain: Quote = (text) => `„${printable(text).replace(/\s+/g, ' ').trim().slice(0, 120)}”`;
 
+/** A host is asked about under the name that the developer knows it by, too. */
+const inCode = (i: ChangeItem, quote: Quote): string =>
+  i.inCode === undefined ? '' : ` (w kodzie: ${quote(i.inCode)})`;
+
 /** The field and where it goes, in words. */
 export function changeSubject(i: ChangeItem, quote: Quote = plain): string {
   if (i.kind === 'control-changed')
@@ -199,7 +210,7 @@ export function changeSubject(i: ChangeItem, quote: Quote = plain): string {
   if (i.kind === 'unread-file') return quote(i.fieldId.replace(/^file:/, ''));
   if (isKnownService(i)) return quote(i.recipient ?? '');
   if (i.kind === 'unknown-recipient')
-    return `${quote(i.via ?? '')} → ${i.recipient === undefined ? 'adres nieustalony' : quote(i.recipient)}`;
+    return `${quote(i.via ?? '')} → ${i.recipient === undefined ? 'adres nieustalony' : quote(i.recipient) + inCode(i, quote)}`;
   if (i.origin === 'retention')
     return `reguła ${quote(i.after ?? i.before ?? '')}, np. ${quote(i.fieldId)}`;
   const category =
@@ -211,7 +222,7 @@ export function changeSubject(i: ChangeItem, quote: Quote = plain): string {
       ? ''
       : ` → ${
           i.recipient !== undefined
-            ? `${i.ai ? 'AI: ' : ''}${quote(i.recipient)}`
+            ? `${i.ai ? 'AI: ' : ''}${quote(i.recipient)}${inCode(i, quote)}`
             : i.sink === 'log'
               ? 'dziennik aplikacji'
               : 'odbiorca nieustalony'

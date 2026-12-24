@@ -98,6 +98,12 @@ export interface AnalysePathsOptions {
   always?: readonly string[] | undefined;
   /** Files of a change. A value that nobody knows is asked about there, when it goes somewhere. */
   askIn?: readonly string[] | undefined;
+  /** What `onHosts` told of the earlier version. See `EngineOptions`. */
+  hostsBefore?: ReadonlySet<string> | undefined;
+  /** Called with the constants of the code and their hosts, as `nameWithHost`. */
+  onHosts?: ((hosts: ReadonlySet<string>) => void) | undefined;
+  /** Called with each call to a constant whose host is another one than in `hostsBefore`. */
+  onMoved?: ((call: MovedCall) => void) | undefined;
   /** Called with each field whose way ends at a place that cannot be followed. */
   onLost?: ((lost: LostField) => void) | undefined;
   /** Called with each file whose text was read: what is not named was not seen at all. */
@@ -114,6 +120,15 @@ export interface AnalysePathsOptions {
   overlay?: ReadonlyMap<string, string> | undefined;
   /** Use this scope instead of the one of the project: a base version is compared as the same project. */
   scope?: PathReport['scope'] | undefined;
+}
+
+/** A call whose code is the same as before, and only the constant with its address is not. */
+export interface MovedCall {
+  /** What makes the call, e.g. `fetch`. */
+  via: string;
+  host: string;
+  name: string;
+  location: PathLocation;
 }
 
 /** Nobody can tell where the value goes from here. */
@@ -250,6 +265,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       reuse: options.reuse,
       wantsLost: options.onLost !== undefined,
       askIn: options.askIn && new Set(options.askIn),
+      hostsBefore: options.hostsBefore,
       hasBaseAddress: [...project.texts.values()].some((x) =>
         /\.defaults\s*(?:\.\s*baseURL|\[|=)/.test(x),
       ),
@@ -281,6 +297,9 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
 
   const scope = options.scope ?? projectScope(root, config);
   const escapes = engine?.result().escapes ?? [];
+  if (engine) options.onHosts?.(engine.hosts);
+  for (const { api, host, name, pos } of engine?.moved.values() ?? [])
+    options.onMoved?.({ via: api, host, name, location: place(pos) });
   for (const { taint, pos } of engine?.result().lost ?? []) {
     const { entity, model, field, category } = taint.field;
     const { ids, tables } = entities.meanings(taint.field);

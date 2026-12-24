@@ -621,6 +621,15 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   exit code 1, unless an exception of the client names the file. So does code that the change itself puts out of the
   check: a NUL byte, a new name or an excluded place. A changed file that git keeps is read in every folder, with
   `@generated` too, and a `.d.ts` that holds code is read as code. Files that git ignores are no part of a change.
+- **`pr` asks again when a name of `flows.targets` gets another address.** The entry counts for a constant while the code
+  does not say its host, while the host is the same as before, or when the host has an entry of its own. Otherwise the
+  host is asked about, with both names, also when only the file with the constant was changed. A host in a constant of
+  its own (`https://${HOST}`) is shown by its value, and the report for the client has no name from the code. Only
+  private, loopback and link-local addresses, `localhost`, names of one word and such as `.internal` or `.lan` are inner
+  ones: a public address of numbers is shown as it is, and an inner one is not asked about as a company.
+- **A JSON, YAML or TypeScript file over 5 MB is searched for a schema up to 50 MB,** not only in its first 64 KB: tools
+  that sort by name write `components` first and `openapi` far below. When the data map has fields from the file, that is
+  said, and not that no schema is seen in it.
 - **`stonekeep wydanie`** (alias `release`) writes a short Polish report of a release for the client, without
   paths or technical names, and a separate folder for the engineers. `--previous` says what was settled.
 - `stonekeep.policy.yaml` takes `retention` and `noticeReview`, and "nie ustalono" as an answer that keeps

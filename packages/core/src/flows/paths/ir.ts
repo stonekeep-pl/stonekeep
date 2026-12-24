@@ -46,6 +46,8 @@ export type Expr =
       partPos: Pos[];
       concat: boolean;
       host?: string | undefined;
+      /** The part that is the host, `https://${HOST}/v1`, and what is written behind it: see `hostPiece`. */
+      hostPiece?: { at: number; rest: string } | undefined;
       /** The first characters, when they are written in the code. */
       start?: string | undefined;
       /**

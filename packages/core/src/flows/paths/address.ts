@@ -3,21 +3,68 @@
  * the page or the mail, sends the value there, with no call in the code.
  */
 
-/** Only here, or on the same network. A name without a dot is no address of another company. */
-const OWN =
-  /^(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.0\.0\.0)|\.(?:local|localhost|internal)$/i;
+/** Names that no public register gives out: only the network around the program knows them. */
+const INNER_NAME =
+  /^localhost$|\.(?:local|localhost|localdomain|internal|intranet|private|corp|home|lan|home\.arpa)$/i;
+const INNER_IPV4 =
+  /^(?:0\.0\.0\.0|(?:127|10)(?:\.\d{1,3}){3}|(?:192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2})$/;
+/** Loopback, unique local and link-local. */
+const INNER_IPV6 = /^(?:::1?|f[cd][\da-f]{2}:[\da-f:.]*|fe[89ab][\da-f]:[\da-f:.]*)$/i;
 const OPEN =
   /(?:^|[\s"'`=(,>])(?:https?:)?\/\/(?:[^\s"'`<>/?#@]*@)?((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9])(?::\d+)?[/?#][^\s"'<>`]*$/i;
 
-export const isOwnHost = (host: string): boolean => OWN.test(host) || !host.includes('.');
-/** `10.0.0.7`, `crm.local`, `localhost`: a client gets no word of how the network is built. */
-export const isInnerAddress = (name: string): boolean =>
-  OWN.test(name) || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(name);
+/** `10.0.0.7`, `crm.local`, `[::1]`: a client gets no word of how the network is built. */
+export function isInnerAddress(name: string): boolean {
+  const host = name.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
+  if (!host.includes(':')) return INNER_NAME.test(host) || INNER_IPV4.test(host);
+  // `::ffff:10.0.0.7`, which a parser of addresses writes as `::ffff:a00:7`
+  const [, dotted, high, low] =
+    /^::ffff:(?:([\d.]+)|([\da-f]{1,4}):([\da-f]{1,4}))$/i.exec(host) ?? [];
+  if (dotted !== undefined) return INNER_IPV4.test(dotted);
+  if (high === undefined || low === undefined) return INNER_IPV6.test(host);
+  const [a, b] = [parseInt(high, 16), parseInt(low, 16)];
+  return INNER_IPV4.test([a >> 8, a & 255, b >> 8, b & 255].join('.'));
+}
+/** The same for what is known to be a host: a name of one word (`crm`) is no address of another company. */
+export const isOwnHost = (host: string): boolean =>
+  isInnerAddress(host) || !/[.:]/.test(host.replace(/\.$/, ''));
+
+/** One key for `CRM_URL` and `URLS.CRM_URL` with this host behind it. */
+export const nameWithHost = (name: string, host: string): string =>
+  `${name.split('.').pop() ?? name}|${host.toLowerCase()}`;
+
+/**
+ * Where the host of an address is a value: `https://${HOST}/v1`. `texts`: the pieces in their order, a
+ * value is undefined. `rest`: what is written behind the value and still belongs to the host.
+ */
+export function hostPiece(
+  texts: readonly (string | undefined)[],
+): { at: number; rest: string } | undefined {
+  const [scheme = '', value] = texts;
+  if (texts.length < 2 || value !== undefined || !/^https?:\/\/(?:[^/?#@]*@)?$/i.test(scheme))
+    return undefined;
+  const end = texts.findIndex((t, i) => i > 1 && t === undefined);
+  const rest = texts.slice(2, end < 0 ? undefined : end).join('');
+  // another value right behind it can make the host longer
+  if (end >= 0 && !/[/?#:]/.test(rest)) return undefined;
+  return { at: 1, rest: /^[^/?#:]*/.exec(rest)?.[0] ?? '' };
+}
+/** The same for a template, whose written pieces stand around its values. */
+export function pieceOfTemplate(
+  written: readonly string[],
+): { at: number; rest: string } | undefined {
+  // an empty text at the end is no piece, and one between two values ends nothing
+  const found = hostPiece(written.flatMap((t, i) => (i === 0 ? [t] : [undefined, t])));
+  return found && { ...found, at: 0 };
+}
+/** The host that such a value and the text behind it make. */
+export const hostFrom = (value: string, rest: string): string | undefined =>
+  /^([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?=$|[/:?#])/i.exec(value + rest)?.[1]?.toLowerCase();
 
 /** The host of another company in whose address the next piece of text stands. */
 export function hostBefore(text: string): string | undefined {
   const host = OPEN.exec(text.slice(-2000))?.[1]?.toLowerCase();
-  return host === undefined || OWN.test(host) ? undefined : host;
+  return host === undefined || isInnerAddress(host) ? undefined : host;
 }
 
 /** A form, from its tag to its end, that is sent to another company by `action` or by a button of it. */
@@ -30,7 +77,7 @@ export function foreignForms(text: string): { from: number; to: number; host: st
       /\s(?:form)?action\s*=\s*[{]?\s*["'`]?\s*(?:https?:)?\/\/(?:[^\s"'`<>/?#@]*@)?((?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*)(?=[\s"'`>/:?#])/i
         .exec(text.slice(m.index, to))?.[1]
         ?.toLowerCase();
-    if (host !== undefined && !OWN.test(host)) out.push({ from: m.index, to, host });
+    if (host !== undefined && !isInnerAddress(host)) out.push({ from: m.index, to, host });
   }
   return out;
 }
