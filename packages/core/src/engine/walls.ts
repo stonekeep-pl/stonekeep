@@ -31,7 +31,11 @@ export function hisOwn(
   if (table === person) return undefined;
   const herRow = `${q(key)} = $1`;
   const clear = personKeys(catalog, person, table).filter((fk) => isClearKey(fk, person));
-  const mine = herKeyColumns(catalog, config).map((c) => ({ column: c.name }));
+  const ownKeys = [key, ...(catalog.tables.get(person)?.primaryKey ?? [])];
+  const mine = herKeyColumns(catalog, config).map((c) => ({
+    column: c.name,
+    ...(ownKeys.includes(c.name) ? { own: true as const } : {}),
+  }));
   const loose = keysWithoutLink(catalog, config, table)
     .filter((c) => namesPerson(c, person))
     .map((c) => ({ c, of: keysFor(mine, c).map((k) => k.column) }))
@@ -43,8 +47,13 @@ export function hisOwn(
   const of = (c: string, people: readonly string[], who: string): string =>
     `${same(q(c))} ${EQ} ANY (${people.map((x) => `SELECT ${same(`p.${q(x)}`)} FROM ${qt(schema, person)} p WHERE ${who}`).join(' UNION ')})`;
   /** Her number, and nobody else's: by the number alone, or with the rest of a unique key in this row. */
-  const proven = (c: string, x: string): string => {
-    const alone = `(${of(c, [x], `p.${herRow}`)} AND NOT ${of(c, [x], `NOT (p.${herRow})`)})`;
+  const proven = (c: string, x: string, people: readonly string[]): string => {
+    // Her own key is she. Any other number of hers only when nobody else has it in a column that is
+    // compared with this one: her `login` 7 against his `uuid` 7.
+    const alone =
+      x === key
+        ? of(c, [x], `p.${herRow}`)
+        : `(${of(c, [x], `p.${herRow}`)} AND NOT ${of(c, people, `NOT (p.${herRow})`)})`;
     const beside = x === key ? [] : besideOf(catalog, config, x);
     const here = beside.map((part) => partHere(columns, c, x, part));
     if (beside.length === 0 || here.some((h) => h === undefined)) return alone;
@@ -57,7 +66,9 @@ export function hisOwn(
   };
   const isHers = [
     ...clear.map((fk) => `coalesce(${pointsAt(schema, fk, herRow)}, false)`),
-    ...loose.flatMap(({ c, of: people }) => people.map((x) => `coalesce(${proven(c, x)}, false)`)),
+    ...loose.flatMap(({ c, of: people }) =>
+      people.map((x) => `coalesce(${proven(c, x, people)}, false)`),
+    ),
   ];
   const isHis = [
     ...clear.map((fk) => `coalesce(${pointsAt(schema, fk, `NOT (${herRow})`)}, false)`),

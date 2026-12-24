@@ -17,7 +17,18 @@ export interface HerKey {
    * `nr`); they are here with her values. Empty: no unique key says more.
    */
   shared?: { column: string; value: string }[];
+  /** The key of the request or of the table: any column that names a person may hold it. */
+  own?: true;
 }
+
+/** What a column names beside the person: `firma` for `firma_id`, `crm` for `id_crm`; nothing for `id`. */
+const thingOf = (column: string): string | undefined => {
+  const n = normalizeName(column);
+  return /^(.+)_id$/.exec(n)?.[1] ?? /^id_(.+)$/.exec(n)?.[1];
+};
+/** Columns that are compared with the same columns of other tables: numbers, ids, or ids of one thing. */
+const groupOf = (column: string, own: boolean): string =>
+  called(column) === 'number' ? 'number' : own ? '' : `id ${thingOf(column) ?? ''}`.trim();
 
 /** `klient_id` holds an id, `klient_nr` a number people are called by: not the same values. */
 const called = (column: string): 'number' | 'id' =>
@@ -73,7 +84,11 @@ export async function herKeys(
   const { table: person, key } = config.subject;
   const at = qt(catalog.schema, person);
   const out: HerKey[] = [];
-  for (const column of herKeyColumns(catalog, config)) {
+  const all = herKeyColumns(catalog, config);
+  const isOwn = (c: string): boolean =>
+    c === key || catalog.tables.get(person)?.primaryKey.includes(c) === true;
+  const group = (c: string): string => groupOf(c, isOwn(c)).replace(/^$/, 'id');
+  for (const column of all) {
     const { name } = column;
     // The key of the request is she, whatever else is true. Any other number may be somebody else's too:
     // the rows say so, and where the server keeps it from being there twice they never do.
@@ -82,7 +97,11 @@ export async function herKeys(
     const twice =
       name === key
         ? 'false'
-        : `EXISTS (SELECT 1 FROM ${at} o WHERE ${same('o')} ${EQ} ${same('p')} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})`;
+        : // In any column that is compared with the same columns elsewhere: her `nr` 5 and his `kod` 5.
+          `EXISTS (SELECT 1 FROM ${at} o WHERE o.${q(key)} IS DISTINCT FROM p.${q(key)} AND (${all
+            .filter((c) => group(c.name) === group(name))
+            .map((c) => `btrim(${asText(`o.${q(c.name)}`)}) ${EQ} ${same('p')}`)
+            .join(' OR ')}))`;
     const r = await client.query<Record<string, string | null>>(
       `SELECT DISTINCT p.${q(name)}::text AS v, (${twice})::text AS n${beside
         .map((c, i) => `, btrim(${asText(`p.${q(c)}`)}) AS b${i}`)
@@ -98,6 +117,7 @@ export async function herKeys(
         column: name,
         value,
         type: column.udtName,
+        ...(isOwn(name) ? { own: true as const } : {}),
         ...(row.n === 'true' ? { shared: parts.some((p) => p.value === '') ? [] : parts } : {}),
       });
     }
@@ -105,10 +125,23 @@ export async function herKeys(
   return out;
 }
 
-/** What to look for in a column that is called like the key of a person; nothing: not settled. */
-export function keysFor<T extends Pick<HerKey, 'column'>>(hers: readonly T[], column: string): T[] {
+/**
+ * What to look for in a column that is called like the key of a person; nothing: not settled. A column of
+ * the table of people that names something else (`firma_id`, `crm_id`) is compared only where the column
+ * carries that word too (`klient_crm_id`): `klient_id` holds her id, never the number of her firm.
+ */
+export function keysFor<T extends Pick<HerKey, 'column' | 'own'>>(
+  hers: readonly T[],
+  column: string,
+): T[] {
   const numbers = hers.filter((h) => called(h.column) === 'number');
-  return called(column) === 'number' ? numbers : hers.filter((h) => !numbers.includes(h));
+  if (called(column) === 'number') return numbers;
+  const words = normalizeName(column).split('_');
+  return hers.filter((h) => {
+    if (numbers.includes(h)) return false;
+    const thing = h.own === true ? undefined : thingOf(h.column);
+    return thing === undefined || thing.split('_').every((w) => words.includes(w));
+  });
 }
 
 /** In a column of whole numbers 7 is written in one way only. */
@@ -185,7 +218,9 @@ export function holdsKey(
   };
   const all = only === undefined;
   const alone = keys.filter((k) => k.shared === undefined);
-  const twice = keys.filter((k) => k.shared !== undefined);
+  // Her own key says who she is: the same value in another number of hers adds no doubt.
+  const sure = new Set(alone.filter((k) => k.own === true).map((k) => k.value));
+  const twice = keys.filter((k) => k.shared !== undefined && !sure.has(k.value));
   const hers = [
     `${v} ${EQ} ANY (${add(
       alone.map((k) => k.value),

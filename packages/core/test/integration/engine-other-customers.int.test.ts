@@ -420,3 +420,44 @@ describe('her category that orders of others point at (seed 9300352)', () => {
     ]);
   });
 });
+
+describe('a column of the table of people that names something else', () => {
+  // Found by the cloud on 9fd5de5: two customers of one firm, and her own id was called a number that
+  // somebody else has too.
+  it('`firma_id` that two customers share does not make her id shared: the ordinary question, with "hers"', async () => {
+    const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, email text, firma_id int, czyj text);
+      INSERT INTO klienci VALUES (1,'ola@sklep.pl',1,'k1'),(2,'jan@sklep.pl',1,'k2');
+      CREATE TABLE user_orders (id int PRIMARY KEY, klient_id int, stan int, czyj text);
+      INSERT INTO user_orders VALUES (1,1,1,'k1'),(2,2,0,'k2');`;
+    await sql(url, SHOP);
+    const asked = open(await plan('1'), 'user_orders');
+    expect(asked).toEqual([expect.objectContaining({ columns: ['klient_id'], rows: 1 })]);
+    expect(asked[0]?.sharedKey).toBeUndefined();
+    await remove('1', hers('user_orders', 'klient_id'));
+    expect(await ids('user_orders')).toEqual([2]);
+  });
+
+  it('`firma_id` of hers that is the id of another customer does not make his order hers', async () => {
+    // Her firm has the number 7, and Jan is the customer 7.
+    const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, email text, firma_id int);
+      INSERT INTO klienci VALUES (1,'ola@sklep.pl',7),(7,'jan@sklep.pl',3);
+      CREATE TABLE user_orders (id int PRIMARY KEY, klient_id int, opis text);
+      INSERT INTO user_orders VALUES (1,1,'jej zamowienie'),(2,7,'jego zamowienie');`;
+    await sql(url, SHOP);
+    const asked = open(await plan('1'), 'user_orders');
+    expect(asked).toEqual([expect.objectContaining({ columns: ['klient_id'], rows: 1 })]);
+    await remove('1', hers('user_orders', 'klient_id'));
+    expect(await ids('user_orders')).toEqual([2]);
+  });
+
+  it('a number of hers under another name is still compared where the column carries that name', async () => {
+    const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, email text, crm_id int);
+      INSERT INTO klienci VALUES (1,'ola@sklep.pl',501),(2,'jan@sklep.pl',502);
+      CREATE TABLE zgloszenia (id int PRIMARY KEY, klient_crm_id int, opis text);
+      INSERT INTO zgloszenia VALUES (1,501,'jej'),(2,502,'jego');`;
+    await sql(url, SHOP);
+    expect(open(await plan('1'), 'zgloszenia')).toEqual([
+      expect.objectContaining({ columns: ['klient_crm_id'], rows: 1 }),
+    ]);
+  });
+});
