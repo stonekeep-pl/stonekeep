@@ -269,3 +269,50 @@ describe('the base type of a domain', () => {
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 });
+
+describe('a list keeps its brackets in the whole type, and recognition reads what it read before', () => {
+  const prisma = (line: string) =>
+    parsePrisma([
+      {
+        path: 's.prisma',
+        content: `model K {\n  id Int @id\n  ${line}\n}\nmodel Order {\n  id Int @id\n}\n`,
+      },
+    ]).find((f) => f.field !== 'id');
+  it.each([
+    ['email String[]', 'String', 'String[]'],
+    ['telefon Int[]', 'Int', 'Int[]'],
+    ['imie String[] @db.VarChar(20)', 'String', 'VarChar(20)[]'],
+  ])('Prisma %s', (line, raw, full) => {
+    const f = prisma(line);
+    expect([f?.rawType, f?.fullType]).toEqual([raw, full]);
+  });
+  it('a relation of Prisma is no column', () => {
+    expect(prisma('orders Order[]')).toBeUndefined();
+  });
+  it.each([
+    ["@Column('text', { array: true }) email: string;", 'text', 'text[]'],
+    [
+      "@Column({ type: 'varchar', length: 20, array: true }) imie: string;",
+      'varchar',
+      'varchar(20)[]',
+    ],
+    ['@Column({ array: true }) tagi: string[];', 'string[]', undefined],
+  ])('TypeORM %s', (column, raw, full) => {
+    const [f] = parseTypeOrm([
+      { path: 'k.entity.ts', content: `@Entity()\nexport class K {\n  ${column}\n}\n` },
+    ]);
+    expect([f?.rawType, f?.fullType]).toEqual([raw, full]);
+  });
+  it('JSON Schema: an array of texts', () => {
+    const [f] = parseSchemaDocument({
+      path: 'k.schema.json',
+      content: JSON.stringify({
+        $schema: 'http://json-schema.org/draft-07/schema#',
+        title: 'K',
+        type: 'object',
+        properties: { email: { type: 'array', items: { type: 'string', format: 'email' } } },
+      }),
+    });
+    expect([f?.rawType, f?.fullType, f?.format]).toEqual(['string', 'string[]', 'email']);
+  });
+});

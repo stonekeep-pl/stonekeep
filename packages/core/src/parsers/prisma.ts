@@ -133,6 +133,8 @@ export function parsePrisma(
         if (native !== undefined) field.nativeType = native;
         if (native !== undefined && size !== undefined)
           field.fullType = `${native}${size.replace(/\s+/g, '')}`;
+        // `String[]`: the list stays out of `rawType`, which recognition reads, and goes into the whole type
+        if (m[4] !== undefined) field.fullType = `${field.fullType ?? native ?? type}[]`;
         if (/@id\b/.test(m[6] ?? '')) field.primaryKey = true;
         own.push(withComment(field, commentAt(at.line)));
       }
