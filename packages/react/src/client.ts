@@ -177,7 +177,16 @@ interface Choice {
   since?: string;
   /** Of a no: the grant it takes back. Without it nobody knows which one, and in doubt the no stands. */
   revokes?: Grant;
+  /**
+   * Of a no that knows no grant: the backend answered that the consent still stands. Whether a newer
+   * yes or a wrong clock of this browser made it so, nobody can tell, so it is not sent again and
+   * the visitor is asked.
+   */
+  passedOver?: true;
 }
+
+/** Errors of a withdrawal that the backend answered with the consent still standing. */
+const keptTheGrant = new WeakSet<Error>();
 
 /**
  * Stands in the list after it could not be read: a no may have been lost with it. Nothing is granted
@@ -217,7 +226,8 @@ const isChoice = (c: unknown): c is Choice => {
     typeof x.confirmed === 'boolean' &&
     optionalString(x.policyVersion) &&
     optionalString(x.since) &&
-    (x.revokes === undefined || isGrant(x.revokes))
+    (x.revokes === undefined || isGrant(x.revokes)) &&
+    (x.passedOver === undefined || x.passedOver === true)
   );
 };
 
@@ -562,8 +572,12 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
       }),
     });
     const state = isState(body) ? body : status === 204 ? stateOf(purpose, granted) : undefined;
-    if (state === undefined || decisionOf(state, purpose) !== granted)
-      throw new ConsentRequestError('Consent service did not confirm the decision', status);
+    if (state === undefined || decisionOf(state, purpose) !== granted) {
+      const error = new ConsentRequestError('Consent service did not confirm the decision', status);
+      if (!granted && state !== undefined && decisionOf(state, purpose) === true)
+        keptTheGrant.add(error);
+      throw error;
+    }
     if (id !== undefined) {
       const known = confirmed.get(id) ?? new Map<string, PurposeConsent>();
       known.set(purpose, {
@@ -584,7 +598,20 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
   });
   /** Sends a choice of the list as it was made, and notes when the backend confirms it. */
   const sendChoice = async (c: Choice): Promise<ConsentState> => {
-    const state = await send(c.id, c.purpose, c.granted, metaOf(c), momentOf(c));
+    let state: ConsentState;
+    try {
+      state = await send(c.id, c.purpose, c.granted, metaOf(c), momentOf(c));
+    } catch (error) {
+      const mine = choiceOf(c.id, c.purpose);
+      if (
+        error instanceof Error &&
+        keptTheGrant.has(error) &&
+        c.revokes?.since === undefined &&
+        mine?.seq === c.seq
+      )
+        putChoices([{ ...mine, passedOver: true }]);
+      throw error;
+    }
     const now = choiceOf(c.id, c.purpose);
     if (now?.seq === c.seq) {
       const since = c.granted ? decisionsOf(state).get(c.purpose)?.since : undefined;
@@ -603,6 +630,8 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
     const seen = stale ? undefined : grantOf(shown.get(id)?.get(purpose));
     const last = id === SESSION ? undefined : choiceOf(id, purpose);
     if (last === undefined || (!last.granted && last.confirmed)) return seen;
+    // An earlier no that knew no grant: the visitor says it again to what the backend shows now.
+    if (!last.granted && last.revokes === undefined) return seen;
     const mine: Grant | undefined = !last.granted
       ? last.revokes
       : last.since !== undefined
@@ -647,7 +676,7 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
     if (JSON.stringify(kept) !== JSON.stringify(all)) writeChoices(kept);
     await Promise.all(
       kept
-        .filter((c) => c.id === id && !c.granted && !c.confirmed)
+        .filter((c) => c.id === id && !c.granted && !c.confirmed && c.passedOver !== true)
         .map(async (c) => {
           const once = `${c.id} ${c.purpose} ${c.seq}`;
           if (resent.has(once)) return;
@@ -665,6 +694,11 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
           }
         }),
     );
+    // A no that the backend passed over: the consent it shows is neither used nor taken for an answer.
+    for (const c of readChoices())
+      if (c.id === id && !c.granted && !c.confirmed && c.passedOver === true)
+        if (decisionOf({ purposes }, c.purpose) === true)
+          Reflect.deleteProperty(purposes, c.purpose);
   };
 
   /** The notes of a session that mean something for what the backend shows now. */

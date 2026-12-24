@@ -34,8 +34,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - **The banner's link and error take the colour of its text** (or `--stonekeep-banner-link`, `--stonekeep-banner-error`). The
   link to the privacy policy kept the browser's blue on a dark banner: 1.56:1.
 - **The visitor's last word wins.** Every decision carries the moment of the click and an order shared by the tabs
-  (`occurredAt`, `sequence`); pass both to the ledger and an answer that arrives late cannot replace a newer choice. For other
-  backends the SDK sends the newer choice again when a tab sees the late answer. One list in the browser
+  (`occurredAt`, `sequence`); pass both to the ledger and an answer that arrives late cannot replace a newer choice. A backend that
+  keeps the last arrival instead is not repaired: a late no can end over a newer yes there and stays so. One list in the browser
   (`stonekeep.consentId.choices`) holds the last choice per purpose and whether it is confirmed.
 - **Without storage a withdrawal is never lost.** The id lives in the open page, so a withdrawal after a consent of this page
   always goes to the backend; "nothing to withdraw" is concluded only from an answer of the backend. A first consent that the
@@ -48,7 +48,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   reached, so a no can be said then.
 - **A grant is recognised by its `since`, never by the clock of the browser.** A real Chromium showed that a clock an hour
   wrong let a consent count after a no, or sent an old no over a newer yes. Now the no remembers the `since` of the grant it takes
-  back: the same `since` later means the no stands, a later one means a newer yes. A no is also sent as later than that grant.
+  back: the same `since` later means the no stands, a later one means a newer yes. A no that knows its grant is also sent as
+  later than it; one that knows none and is passed over by the backend is not sent for ever: the visitor is asked again.
   **Let your backend give `since`**, the same text while the same decision stands; without it a no stands until it is confirmed.
 - **A visitor known by a session keeps a no that did not arrive too**, without anything that says who it was. It is sent again
   only when the backend shows the grant it took back, so another person who signs in in the same browser is neither withheld

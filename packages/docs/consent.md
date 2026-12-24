@@ -264,7 +264,9 @@ covering a fixed bottom bar and the blue link (1.56:1) were found there and are 
 A run of the withdrawal that waits for the backend in a real Chromium then found three states in which a consent counted
 although the visitor had said no: a browser clock that is an hour wrong, a visitor known by a session, and a list in the storage
 that could not be read. They are repaired as described under [What is stored in the browser](#what-is-stored-in-the-browser),
-and the repairs are proven by tests in jsdom; their run in a real browser is still to come.
+and a second run in Chromium with the real ledger confirmed the repairs: bad answers, both races, clocks an hour and a year
+wrong, two people with `since`. What that run still found is repaired in jsdom only: a no that knew no grant and that the
+ledger passed over, and a tab that got no news of a no.
 
 **Colours.** Text, links, the error and the buttons take `--stonekeep-banner-fg` on `--stonekeep-banner-bg`, so a dark
 theme needs only these two. A link can have its own `--stonekeep-banner-link`, and the error its own
@@ -331,7 +333,11 @@ or one more than the newest choice), the source, and whether the backend has con
     A later `since` is a newer yes, given on another way: the no is over and is not sent over it. An earlier one is an old
     answer, and a grant without a time, or one whose time cannot be compared, is in doubt: then the no stands too.
   - A no that knows no grant (said while the backend could not be read, or after a consent that was confirmed with `204`)
-    stands until the backend confirms it or the visitor consents again.
+    stands until the backend confirms it or the visitor consents again. It is sent with the moment of the browser's clock,
+    because nobody knows which grant it follows. A backend that orders by the moment may pass it over when that clock is
+    behind, and answer that the consent still stands. The SDK does not guess which came first, since a real later yes of
+    another device has to win. It stops sending that no and asks the visitor again, as after a list that could not be read:
+    until the answer the purpose is not granted, and the new answer knows the grant and arrives.
   - When that fails as well, the banner does not come back by itself on every page: the no is already in force, and a shop should
     not be covered on each page for it. The button that opens the settings says "withdrawal not saved yet" (the corner button and
     `<ConsentSettingsButton>`; a link of your own can read `unsaved`). In the settings the message says it and the buttons repeat it.
@@ -357,7 +363,10 @@ takes back. The grant is what recognises it:
   held here ends it too. At most 16 such notes are kept, the oldest goes first.
 - **A backend without `since` cannot be made safe for two people in one browser.** In doubt the purpose is not used, the
   settings button says "withdrawal not saved yet", and the visitor at the screen decides: a no is sent, a yes ends the doubt.
-  When that visitor is the second person and says yes, the first person's no is forgotten. Give `since`.
+  Only a choice in this browser ends it. A later yes given elsewhere does not: without `since` the browser cannot see that the
+  grant is a new one, so the note of one person keeps holding the purpose back for everybody in this browser, also for another
+  person with a newer consent. When the visitor who says yes here is the second person, the first person's no is forgotten.
+  Give `since`.
 - A no said after another tab changed something, and before this page could read the backend again, knows no grant and is
   treated like the third row.
 
@@ -380,7 +389,10 @@ page has only read that a purpose is refused, it sends that withdrawal too. So a
 in the browser and is sent with the question about the state, although nothing may be recorded under it. An unused id that
 stays is the smaller evil than a consent that nobody can withdraw any more. It goes when the visitor refuses.
 
-**Several tabs.** The id is read again before every request. A tab that saves something writes `stonekeep.consentId.changed`
+**Several tabs.** A tab reads the withdrawals on their way again whenever `isGranted()` is asked, so a no of another tab
+counts there at once, also when no `storage` event arrived; `unsaved` and the settings button follow when the tab gets the
+focus or is shown again. A yes of another tab that overtook a no needs the event or a reload: until then the tab errs on the
+side of the no. The id is read again before every request. A tab that saves something writes `stonekeep.consentId.changed`
 and removes it at once, also without `anonymousId`; the others hear it and ask the backend again. When two tabs save at the same moment, the
 id stays, and both show what the backend answers.
 
@@ -408,13 +420,16 @@ recorded.
 | `POST {endpoint}` | Body: `{ purpose, action: 'granted' \| 'withdrawn', policyVersion?, source, occurredAt, sequence }` |
 
 `occurredAt` is the moment of the click by the clock of the browser, `sequence` its order among all tabs of that browser.
-A withdrawal is never sent as earlier than the grant it takes back: when the clock of the browser shows a moment before the
-`since` of that grant, `occurredAt` is one millisecond after it, so a backend that orders by the moment accepts the no.
+A withdrawal that knows the grant it takes back is never sent as earlier than that grant: when the clock of the browser shows
+a moment before the `since` of that grant, `occurredAt` is one millisecond after it, so a backend that orders by the moment
+accepts the no. A withdrawal that knows no grant carries the moment of the browser's clock (see "A no on its way").
 **Never let an earlier decision of a visitor replace a later one:** order the decisions of one visitor by `occurredAt`, then
-`sequence`, not by the moment they arrive. The ledger of Stonekeep does that when you pass both, as below. A backend that
-keeps the last arrival instead is still repaired by the SDK when one of its tabs sees the late answer, but not when that tab
-was closed in between. The same holds for a no that is sent again from a later page: with such a backend it can arrive after a
-newer yes of another device and replace it. That errs on the side of the withdrawal, and the visitor can consent again.
+`sequence`, not by the moment they arrive. The ledger of Stonekeep does that when you pass both, as below. **A backend
+that keeps the last arrival instead is not repaired by the SDK.** A no that arrives late, from a slow answer or sent again from a
+later page, can end over a newer yes there, and it stays so: the SDK sends the newer choice again only when a tab that is
+still open sees the late answer, and it cannot see a yes of another device at all. That errs on the side of the withdrawal,
+and the visitor can consent again, but only a backend that orders the decisions itself, by `occurredAt` and `sequence`, gets
+it right.
 
 Answer a `POST` with the new state, as for `GET`, or with `204`. Anything else, such as `{ "ok": true }`, `202` or a page, is no
 confirmation: the visitor gets an error. Read the state from the primary database after a write, and send

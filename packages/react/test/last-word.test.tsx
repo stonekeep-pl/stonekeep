@@ -40,6 +40,8 @@ let session: string | undefined;
 let serverClock: number;
 /** Whether the backend says since when a decision stands. */
 let stamps: boolean;
+/** Like the ledger: a withdrawal whose moment is not after the grant is passed over. */
+let orders: boolean;
 let log: string[];
 /** What was sent with each decision. */
 let sent: { action: string; occurredAt: string }[];
@@ -49,6 +51,7 @@ beforeEach(() => {
   session = undefined;
   serverClock = T0 + 5 * HOUR;
   stamps = true;
+  orders = false;
   log = [];
 });
 afterEach(() => {
@@ -96,6 +99,15 @@ function network(): Net {
     log.push(`${action} ${purpose} ${id ?? '-'}`);
     const answer = (): Response => {
       if (who === undefined) return json({ error: 'unknown visitor' }, 400);
+      const standing = ledger[who]?.[purpose];
+      if (
+        orders &&
+        action === 'withdrawn' &&
+        standing?.granted === true &&
+        standing.since !== undefined &&
+        Date.parse(occurredAt) <= Date.parse(standing.since)
+      )
+        return json({ purposes: shown(ledger[who]) });
       serverClock += MINUTE;
       const own = {
         ...ledger[who],
@@ -510,6 +522,124 @@ describe('a list in the storage that cannot be read', () => {
     expect([seen.isGranted('analytics'), seen.isGranted('marketing')]).toEqual([true, false]);
     expect(seen.needsDecision).toBe(false);
     expect(localStorage).toHaveLength(0);
+  });
+});
+
+describe('what the real ledger and a second tab showed', () => {
+  it('a no that knew no grant and that the backend passes over is asked again, and then arrives', async () => {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = both(T0);
+    orders = true;
+    browserClock(T0 - 50 * MINUTE);
+    // the page loads while the backend cannot be read, and the visitor says no
+    const net = down(network());
+    net.get = () => Promise.reject(new TypeError('Failed to fetch'));
+    const user = userEvent.setup();
+    open(net);
+    await waitFor(() => {
+      expect(seen.status).toBe('error');
+    });
+    await user.click(screen.getByRole('button', { name: 'Privacy settings' }));
+    await user.click(screen.getByRole('button', { name: 'Reject all' }));
+    await screen.findByRole('alert');
+    cleanup();
+    // the backend is back, takes the no as older than the grant and keeps the grant
+    log.length = 0;
+    open(network());
+    await ready();
+    expect(posts()).toHaveLength(2);
+    expect(granted(OLD)).toEqual(['analytics', 'marketing']);
+    expect([seen.isGranted('analytics'), seen.isGranted('marketing')]).toEqual([false, false]);
+    expect(seen.needsDecision).toBe(true);
+    cleanup();
+    // not sent again on every page: the visitor is asked
+    log.length = 0;
+    open(network());
+    await ready();
+    expect(posts()).toEqual([]);
+    expect([seen.isGranted('analytics'), seen.isGranted('marketing')]).toEqual([false, false]);
+    await user.click(screen.getByRole('button', { name: 'Reject all' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region')).toBeNull();
+    });
+    expect(granted(OLD)).toEqual([]); // this no knows the grant
+    cleanup();
+    log.length = 0;
+    open(network());
+    await ready();
+    expect(posts()).toEqual([]);
+    expect(seen.needsDecision).toBe(false);
+  });
+
+  it('asked again after a no that was passed over, a yes of the visitor counts', async () => {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = both(T0);
+    orders = true;
+    browserClock(T0 - 50 * MINUTE);
+    const net = down(network());
+    net.get = () => Promise.reject(new TypeError('Failed to fetch'));
+    open(net);
+    await waitFor(() => {
+      expect(seen.status).toBe('error');
+    });
+    await act(async () => {
+      await expect(seen.withdraw('analytics')).rejects.toThrow();
+    });
+    cleanup();
+    open(network());
+    await ready();
+    expect(seen.needsDecision).toBe(true);
+    expect(seen.isGranted('marketing')).toBe(true); // nobody said no to it
+    await act(() => seen.grant('analytics'));
+    cleanup();
+    open(network());
+    await ready();
+    expect(seen.isGranted('analytics')).toBe(true);
+    expect(seen.needsDecision).toBe(false);
+  });
+
+  const noOfAnotherTab = (): void => {
+    localStorage.setItem(
+      WAY,
+      JSON.stringify([
+        {
+          id: OLD,
+          purpose: 'analytics',
+          granted: false,
+          at: iso(Date.now()),
+          seq: Date.now(),
+          source: 'banner',
+          confirmed: false,
+        },
+      ]),
+    );
+  };
+
+  it('a no of another tab counts when isGranted is asked, also without any news of it', async () => {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = both(T0);
+    open(network());
+    await ready();
+    expect(seen.isGranted('analytics')).toBe(true);
+    noOfAnotherTab(); // and no `storage` event reaches this tab
+    expect(seen.isGranted('analytics')).toBe(false);
+    expect(seen.isGranted('marketing')).toBe(true);
+  });
+
+  it.each([
+    ['the window gets the focus', () => window.dispatchEvent(new Event('focus'))],
+    ['the tab is shown again', () => document.dispatchEvent(new Event('visibilitychange'))],
+  ])('a no of another tab is shown when %s', async (_name, happens) => {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = both(T0);
+    open(network());
+    await ready();
+    noOfAnotherTab();
+    act(() => {
+      happens();
+    });
+    expect(seen.unsaved).toEqual(['analytics']);
+    expect(screen.getByRole('button', { name: /withdrawal not saved yet/ })).toBeTruthy();
   });
 });
 

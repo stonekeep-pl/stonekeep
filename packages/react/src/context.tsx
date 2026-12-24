@@ -205,6 +205,16 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
     }
   }, [client, purposes, policyVersion, readAway]);
 
+  // A tab does not always hear of a no of another tab: it looks again when the visitor comes back.
+  useEffect(() => {
+    window.addEventListener('focus', readAway);
+    document.addEventListener('visibilitychange', readAway);
+    return () => {
+      window.removeEventListener('focus', readAway);
+      document.removeEventListener('visibilitychange', readAway);
+    };
+  }, [readAway]);
+
   useEffect(() => {
     void refresh();
     return client.onChange?.(() => {
@@ -330,8 +340,11 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       error,
       purposes,
       consents,
+      // Asked of the client each time: a no of another tab counts also when no news of it came.
       isGranted: (purpose) =>
-        consents[purpose] === true && !withheld.has(purpose) && !away.includes(purpose),
+        consents[purpose] === true &&
+        !withheld.has(purpose) &&
+        !(client.withdrawing?.() ?? away).includes(purpose),
       unsaved: purposes
         .filter((p) => (withheld.has(p.id) || away.includes(p.id)) && consents[p.id] === true)
         .map((p) => p.id),
@@ -348,6 +361,7 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       closeSettings,
     };
   }, [
+    client,
     status,
     error,
     purposes,
