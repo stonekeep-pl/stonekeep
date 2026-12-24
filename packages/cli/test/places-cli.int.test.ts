@@ -233,3 +233,14 @@ it('says what was looked for, and that names and streets were not', async () => 
   expect((await run(['delete'], [])).stdout).toContain(said);
   expect((await run(EXPORT, [])).stdout).toContain(said);
 });
+
+it('says that a short number of hers was not looked for inside a text', async () => {
+  await sql(
+    url,
+    `${K} CREATE TABLE notatki (id int PRIMARY KEY, tresc text); INSERT INTO notatki VALUES (1, 'klient nr 1 dzwonił');`,
+  );
+  for (const args of [['delete'], EXPORT])
+    expect((await run(args, [])).stdout).toContain(
+      'a numeru krótszego niż 7 cyfr także wewnątrz dłuższego tekstu',
+    );
+});

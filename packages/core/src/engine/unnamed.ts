@@ -521,10 +521,11 @@ export async function guessedColumns(
       const only: string[] = [];
       for (const [i, l] of look.entries()) {
         if (r.rows[0]?.[`c${i}`] !== 'true') continue;
-        // A column of text holds numbers of persons only when it holds nothing but numbers.
-        if (!l.strong && isText(l.c)) {
+        // A column of text holds numbers of persons only when it holds nothing but numbers; `+12345`, `012345`
+        // and `12345.0` are numbers too. A column that names a person holds hers whatever else stands in it.
+        if (!l.strong && isText(l.c) && !ownAt(table, l.c.name)) {
           const words = await reader.query(
-            `SELECT 1 FROM ${at} WHERE ${asText(q(l.c.name))} !~ '^\\s*[0-9]*\\s*$' LIMIT 1`,
+            `SELECT 1 FROM ${at} WHERE ${asText(q(l.c.name))} !~ '^\\s*[+]?[0-9]*(?:[.,][0-9]*)?\\s*$' LIMIT 1`,
           );
           if ((words.rowCount ?? 0) > 0) continue;
         }

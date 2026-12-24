@@ -12,6 +12,7 @@ import {
   type EngineEvent,
 } from '../../src/engine/index.js';
 import { NAMES } from '../../src/engine/own-code.js';
+import { NOTHING_FOREIGN } from '../../src/engine/parts.js';
 import { CONNECTOR_YAML, asRole, sql, startHarness, type PgHarness } from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
@@ -351,6 +352,28 @@ describe('two placeholders are compared the way the unique index does it', () =>
     // Reading with a condition may start it, and that is named. The try may not.
     expect(r.anonymize.skipped).toEqual([]);
     expect(r.anonymize.untried).toBeUndefined();
+  });
+
+  it('the lock against tables on another server compares with the operator of the server', async (ctx) => {
+    await sql(
+      url,
+      `${shop('text')} ${own('text')} DO $$BEGIN EXECUTE format('ALTER DATABASE %I SET search_path = public, pg_catalog', current_database()); END$$;`,
+    );
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    try {
+      const path = (await c.query<{ search_path: string }>('SHOW search_path')).rows[0]
+        ?.search_path;
+      if (path !== 'public, pg_catalog') ctx.skip('This server keeps one session for everybody.');
+      const told: string[] = [];
+      c.on('notice', (n) => told.push(n.message ?? ''));
+      await c.query('BEGIN');
+      await c.query(NOTHING_FOREIGN);
+      await c.query('ROLLBACK');
+      expect(told.filter((t) => t.startsWith('ran: '))).toEqual([]);
+    } finally {
+      await c.end();
+    }
   });
 
   it('not at all where the type has default classes of the shop: hashing would run them', async () => {

@@ -6,6 +6,7 @@
  * So a table with such a part anywhere below it is no table for us. Its parts here are tables of their own,
  * and the part on the other server is a place that nobody can search. Every catalog query uses this file.
  */
+import { EQ } from './sql.js';
 import type pg from 'pg';
 
 /** Ids of the tables with a part on another server below them, at any depth and in any schema. */
@@ -33,7 +34,7 @@ const LOCK = 'restrict_nonsystem_relation_kind';
  * A second lock, for this transaction: the server itself refuses every table on another server, also one that
  * was attached after the catalog was read. Servers from before August 2024 do not know it and ignore this.
  */
-export const NOTHING_FOREIGN = `SELECT set_config('${LOCK}', concat_ws(', ', nullif(setting, ''), 'foreign-table'), true) FROM pg_settings WHERE name = '${LOCK}'`;
+export const NOTHING_FOREIGN = `SELECT set_config('${LOCK}', concat_ws(', ', CASE WHEN setting ${EQ} '' THEN NULL ELSE setting END, 'foreign-table'), true) FROM pg_settings WHERE name ${EQ} '${LOCK}'`;
 
 /**
  * Before the first change: a trigger that somebody accepted may write to another server. Our own statements
@@ -41,6 +42,6 @@ export const NOTHING_FOREIGN = `SELECT set_config('${LOCK}', concat_ws(', ', nul
  */
 export const letTriggersReachThem = async (client: pg.Client): Promise<void> => {
   await client.query(
-    `SELECT set_config('${LOCK}', reset_val, true) FROM pg_settings WHERE name = '${LOCK}'`,
+    `SELECT set_config('${LOCK}', reset_val, true) FROM pg_settings WHERE name ${EQ} '${LOCK}'`,
   );
 };
