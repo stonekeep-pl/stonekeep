@@ -120,6 +120,14 @@ decides. No link of the config is cut in such a row; it is named instead. A yes 
 when such a row hangs below it. A copy never holds it, whatever was answered, and says so. Her own pointer to a list
 (`kraj_id` in her row) is no number of hers.
 
+The same holds for a column without a foreign key whose name only may mean a person (`autor_id`, `od_id`): the
+number of another customer who exists makes a row below hers his, as long as no key of hers is in the row (a
+message from her to him stays a question). It is in no plan and no copy after any answer, and the row of hers it
+needs stays. Where such a column holds the number of an employee, a person says so about the column
+(`notPerson`): the dialog offers it as the last answer, and without a dialog the run prints the line for the
+config (`guessed`). A column that says who typed a row in (`created_by`), an e-mail and a column called like
+another table (`pracownik_id` beside `pracownicy`) are not read this way.
+
 "Another customer" is a person who exists in the table of people. A guest (`0`, `-1`, an empty text) and a customer
 who is gone are nobody: a row with such a key is asked about as before, never left out in silence and never called his.
 
@@ -162,7 +170,8 @@ takes only what else hangs below, the request stays open, and the next step is n
 `--mode anonymize` clears her data in the row that stays.
 
 A yes about a place (`--place table.column=hers`) holds the rows below which a row of another customer hangs, and
-takes the others; a place of more than 500 rows with such a row below is held as a whole. What hangs below the rows
+takes the others, however many rows the place has: the rows that concern others are found once, and one walk up
+the links gives the rows they hold (`heldBelow`). A row in another schema below holds too. What hangs below the rows
 of a place is judged by the same rule as everything else, in the engine and so for every caller (the dialog, the
 command line, a saved answer): his opinion below her order, a comment of his under it and what the database itself
 would delete with it (`ON DELETE CASCADE`) are his, they stay, and the row of hers that they need stays with them and

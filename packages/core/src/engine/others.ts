@@ -13,7 +13,7 @@ import { at as tableAt, impliedKeys, plainNames } from './links.js';
 import { EVIDENCE, LABEL, type PiiColumn } from './pii.js';
 import { nobodysOwn, otherExists } from './walls.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
-import { asText, MATCHES, NE, q, qt } from './sql.js';
+import { asText, MATCHES, NE, q } from './sql.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 import type { Unsigned } from './unnamed.js';
 
@@ -583,9 +583,9 @@ export async function andBelow(
         const child = mine ? ids.among(fk.table, mine, params) : `(${only(fk.table, params)})`;
         const above = ids.among(parent, rows, params);
         const r = await client.query<{ k: string }>(
-          `SELECT ${ids.id(fk.table)} AS k FROM ${qt(catalog.schema, fk.table)}
+          `SELECT ${ids.id(fk.table)} AS k FROM ${tableAt(catalog, fk.table)}
             WHERE ${child} AND (${fk.columns.map(q).join(', ')}) IN
-              (SELECT ${fk.refColumns.map(q).join(', ')} FROM ${qt(catalog.schema, parent)} WHERE ${above})`,
+              (SELECT ${fk.refColumns.map(q).join(', ')} FROM ${tableAt(catalog, parent)} WHERE ${above})`,
           params,
         );
         for (const { k } of r.rows) {

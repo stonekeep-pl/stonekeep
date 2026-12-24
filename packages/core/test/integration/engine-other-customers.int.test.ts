@@ -613,3 +613,70 @@ describe('a row of another customer below rows that a person called hers', () =>
     expect(await copied('1', yes)).not.toContain(c.text);
   });
 });
+
+describe('many rows a person called hers, and rows of another customer below some of them', () => {
+  // On 8a7fcd2 a place of more than 500 rows was held as a whole.
+  it('only the rows he hangs below stay, and they are named as held', async () => {
+    await sql(
+      url,
+      `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, kwota int);
+       INSERT INTO zamowienia SELECT g, 1, g FROM generate_series(1, 600) g;
+       CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), klient_id int REFERENCES klienci (id), tresc text);
+       INSERT INTO opinie SELECT g, g, 2, 'opinia Jana' FROM generate_series(1, 300) g;
+       CREATE TABLE pozycje (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), nazwa text);
+       INSERT INTO pozycje SELECT g, g, 'kubek' FROM generate_series(1, 600) g;`,
+    );
+    const r = await remove('1', hers('zamowienia', 'klient_id'));
+    expect(r).not.toBeInstanceOf(Error);
+    expect((await ids('zamowienia')).length).toBe(300);
+    expect(Math.min(...(await ids('zamowienia')))).toBe(1);
+    expect(Math.max(...(await ids('zamowienia')))).toBe(300);
+    expect((await ids('opinie')).length).toBe(300);
+    // The items of the orders that went are gone with them; those of the held orders stay.
+    expect((await ids('pozycje')).length).toBe(300);
+    expect(open(r as DeleteResult, 'zamowienia')).toContainEqual(
+      expect.objectContaining({ rows: 300, heldBelow: true }),
+    );
+  }, 120_000);
+});
+
+describe('a column that only may name a person, in a row below hers', () => {
+  const SHOP = (column: string): string =>
+    `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), kwota int); INSERT INTO zamowienia VALUES (1,1,10),(3,2,30);
+     CREATE TABLE notatki (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), ${column} int, tresc text); INSERT INTO notatki VALUES (1,1,2,'notatka');`;
+
+  it('`autor_id` with the number of another customer makes the row his, until a person says that the column names no customer', async () => {
+    await sql(url, SHOP('autor_id'));
+    const dry = await plan('1');
+    // Her order cannot go while his row needs it, and the question names the column that makes it his.
+    expect(dry.decisions).toEqual([
+      expect.objectContaining({
+        kind: 'shared',
+        table: 'zamowienia',
+        rows: 1,
+        held: { rows: 1, by: ['notatki.zamowienie_id'], guessed: ['notatki.autor_id'] },
+      }),
+    ]);
+    expect(dry.steps.some((s) => s.table === 'notatki' && s.rows > 0)).toBe(false);
+    await remove('1');
+    expect(await ids('notatki')).toEqual([1]);
+    expect(await ids('zamowienia')).toEqual([1, 3]);
+    // An employee with the number 2, like customer 2: said about the column, and her order goes.
+    // Then the note is a row below hers like any other: a text nobody signed, with its own question.
+    const settled =
+      "tables: { notatki: { notPerson: [{ column: autor_id, reason: 'numer pracownika' }], sharedRows: { action: delete, reason: 'notatki do zamowienia' } } }\n";
+    expect(JSON.stringify((await plan('1', [], settled)).decisions ?? [])).not.toContain('held');
+    expect(await remove('1', [], settled)).not.toBeInstanceOf(Error);
+    expect(await ids('notatki')).toEqual([]);
+    expect(await ids('zamowienia')).toEqual([3]);
+  });
+
+  it('`created_by` says who typed the row in: a question about a row of hers, as before', async () => {
+    await sql(url, SHOP('created_by'));
+    const dry = await plan('1');
+    expect(dry.decisions).toContainEqual(
+      expect.objectContaining({ kind: 'shared', table: 'notatki', rows: 1 }),
+    );
+    expect(JSON.stringify(dry)).not.toContain('guessed');
+  });
+});

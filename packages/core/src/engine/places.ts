@@ -10,7 +10,7 @@ import type { ConnectorConfig } from './config.js';
 import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { namesPerson, namesSomebody, personKeys } from './key-names.js';
 import { otherKinds } from './kinds.js';
-import { widen } from './links.js';
+import { at as tableAt, widen } from './links.js';
 import { andBelow, holdsPeople, rowsOfOthers, typedIn, type RowsOfOthers } from './others.js';
 import { likeOf, named, same } from './own-values.js';
 import { recordKind } from './ownership.js';
@@ -20,7 +20,7 @@ import { inTime, limited } from './short-reads.js';
 import { asText, q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import { noGuesses, type Guesses } from './unnamed.js';
-import { hisOwn, nobodysOwn } from './walls.js';
+import { hisByGuess, hisOwn, nobodysOwn } from './walls.js';
 import type { DeleteMode, DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
 
 export interface HersHere {
@@ -606,7 +606,7 @@ export async function lookInPlaces(
       // Whatever is said about these rows is said about the rows that hang on them, so they are named.
       const under = await andBelow(client, catalog, ids, undefined, new Map([[table, these]]));
       // Rows of other customers among them stay whatever is answered, so they are named apart.
-      const usedBy: { table: string; rows: number }[] = [];
+      const usedBy: { table: string; rows: number; guessed?: string[] }[] = [];
       const below: { table: string; rows: number }[] = [];
       const lower = new Map(
         [...under].map(([t, list]) => [
@@ -641,7 +641,9 @@ export async function lookInPlaces(
                 params,
               );
         const his = rows.filter((r) => walled.has(r) || others.get(t)?.has(r) === true).length;
-        if (his > 0) usedBy.push({ table: t, rows: his });
+        const guessed = his > 0 ? hisByGuess(catalog, config, t) : [];
+        if (his > 0)
+          usedBy.push({ table: t, rows: his, ...(guessed.length > 0 ? { guessed } : {}) });
         if (rows.length > his) below.push({ table: t, rows: rows.length - his });
       }
       const written = left.reduce((n, l) => n + l.alike, 0);
@@ -692,13 +694,53 @@ export async function lookInPlaces(
   return withNobody(out);
 }
 
-/** So many rows of one place are looked at one by one for a row of another customer below them. */
-const ONE_BY_ONE = 500;
+/**
+ * These rows and every row among `within` that one of them points at, over any number of links: the rows
+ * that cannot go while these stay.
+ */
+async function withAbove(
+  client: pg.Client,
+  catalog: Catalog,
+  ids: RowIds,
+  start: ReadonlyMap<string, ReadonlySet<RowId>>,
+  within: ReadonlyMap<string, ReadonlySet<RowId>>,
+): Promise<Map<string, Set<RowId>>> {
+  const out = new Map([...start].map(([t, rows]) => [t, new Set(rows)]));
+  let frontier = new Map([...out].map(([t, rows]) => [t, new Set(rows)]));
+  while (frontier.size > 0) {
+    const next = new Map<string, Set<RowId>>();
+    for (const [child, rows] of frontier)
+      for (const fk of catalog.foreignKeys) {
+        const inside = within.get(fk.refTable);
+        if (fk.table !== child || rows.size === 0 || inside === undefined || inside.size === 0)
+          continue;
+        const params: unknown[] = [];
+        const among = ids.among(child, rows, params);
+        const r = await client.query<{ k: string }>(
+          `SELECT ${ids.id(fk.refTable)} AS k FROM ${tableAt(catalog, fk.refTable)}
+            WHERE (${fk.refColumns.map(q).join(', ')}) IN
+              (SELECT ${fk.columns.map(q).join(', ')} FROM ${tableAt(catalog, child)} WHERE ${among})`,
+          params,
+        );
+        for (const { k } of r.rows) {
+          const seen = out.get(fk.refTable) ?? new Set<RowId>();
+          out.set(fk.refTable, seen);
+          if (!inside.has(k) || seen.has(k)) continue;
+          seen.add(k);
+          next.set(fk.refTable, (next.get(fk.refTable) ?? new Set<RowId>()).add(k));
+        }
+      }
+    frontier = next;
+  }
+  return out;
+}
 
 /**
  * The rows a person called hers with everything that hangs below them, children first: the database would
- * refuse the one without the other. Nobody else has a key in any of them (`rowsOfAnother`). Where a record
- * that is kept hangs below, nothing of that place goes.
+ * refuse the one without the other. A row that concerns somebody else (`concernOthers`, `hisOwn`), a row in
+ * another schema, a record that is kept: each holds the rows it hangs below, over any number of links, and
+ * only those. The other rows of the place go. Every caller comes through here with what a person called
+ * hers: the terminal, `--place`, a saved answer.
  */
 export async function withBelow(
   client: pg.Client,
@@ -712,16 +754,28 @@ export async function withBelow(
   subject: string,
   pii: readonly PiiColumn[],
 ): Promise<{ go: HersHere[]; held: HersHere[] }> {
-  const all = new Map<string, Set<RowId>>();
   const held: HersHere[] = [];
+  const go: HersHere[] = [];
+  if (!hers.some((h) => h.rows.length > 0)) return { go, held };
   const planned = new Map([...going].map(([t, list]) => [t, new Set(list)]));
-  // Every caller comes through here with what a person called hers: the terminal, `--place`, a saved
-  // answer. What concerns somebody else below those rows is looked up once, for all of them.
+  // With the tables of other schemas that point at these rows: the database would refuse there too. The
+  // links are the ones the plan follows, not those the program only infers.
+  const wide = await widen(client, catalog, config);
+  const far = (t: string): boolean => wide.far?.has(t) === true;
+  const linked: Catalog = {
+    ...wide,
+    foreignKeys: wide.foreignKeys.filter(
+      (fk) => catalog.foreignKeys.includes(fk) || far(fk.table) || far(fk.refTable),
+    ),
+  };
+  const every =
+    wide.far === undefined || wide.far.size === 0 ? ids : await RowIds.read(client, linked);
   const said = new Map<string, Set<RowId>>();
   for (const { table, rows } of hers)
     said.set(table, new Set([...(said.get(table) ?? []), ...rows]));
+  const under = await andBelow(client, linked, every, undefined, said);
   const lower = new Map(
-    [...(await andBelow(client, catalog, ids, undefined, said))].map(([t, list]) => [
+    [...under].map(([t, list]) => [
       t,
       new Set(
         [...list].filter(
@@ -733,86 +787,56 @@ export async function withBelow(
       ),
     ]),
   );
-  const others =
-    hers.length === 0
-      ? new Map<string, Set<RowId>>()
-      : await concernOthers(client, catalog, config, ids, subject, pii, own, said, lower);
-  /** The rows with everything below them, and whether a row of another customer is among them. */
-  const below = async (place: HersHere): Promise<{ extra: HersHere[]; his: boolean }> => {
-    const under = await andBelow(
-      client,
-      catalog,
-      ids,
-      undefined,
-      new Map([[place.table, new Set(place.rows)]]),
-    );
-    const extra = [...under].map(([table, rows]): HersHere => ({
-      table,
-      rows: [...rows].filter((r) => planned.get(table)?.has(r) !== true),
-    }));
-    if (extra.some(({ table, rows }) => rows.some((r) => others.get(table)?.has(r) === true)))
-      return { extra, his: true };
-    for (const { table, rows } of [place, ...extra]) {
-      const condition = hisOwn(catalog, config, table);
-      if (condition === undefined || rows.length === 0) continue;
-      const params: unknown[] = [subject];
-      const among = ids.among(table, rows, params);
-      if ((await ids.matching(client, table, `${among} AND ${condition}`, params)).size > 0)
-        return { extra, his: true };
-    }
-    return { extra, his: false };
-  };
-  // A row that its own key gives to another customer holds the rows it hangs below: a yes was not about
-  // him. The other rows of the place go. Where they are too many to look at one by one, the whole place
-  // is held.
-  const stays = ({ table, rows }: HersHere): boolean =>
-    rows.length > 0 &&
-    (table === config.subject.table ||
+  const others = await concernOthers(client, wide, config, every, subject, pii, own, said, lower);
+  const holding = new Map<string, Set<RowId>>();
+  for (const [table, list] of under) {
+    const rows = [...list].filter((r) => planned.get(table)?.has(r) !== true);
+    if (rows.length === 0) continue;
+    const whole =
+      far(table) ||
+      table === config.subject.table ||
       config.tables[table]?.retain !== undefined ||
-      config.tables[table]?.exclude === true ||
-      rows.some((r) => own.get(table)?.has(r) === true));
-  const holds = async (place: HersHere): Promise<boolean> => {
-    const { extra, his } = await below(place);
-    return his || extra.some(stays);
-  };
-  const places: HersHere[] = [];
-  for (const place of hers) {
-    if (place.rows.length < 2 || place.rows.length > ONE_BY_ONE || !(await holds(place))) {
-      places.push(place);
-      continue;
+      config.tables[table]?.exclude === true;
+    const stuck = new Set(
+      rows.filter(
+        (r) => whole || own.get(table)?.has(r) === true || others.get(table)?.has(r) === true,
+      ),
+    );
+    const condition = whole ? undefined : hisOwn(catalog, config, table);
+    if (condition !== undefined) {
+      const params: unknown[] = [subject];
+      const among = every.among(table, rows, params);
+      for (const r of await every.matching(client, table, `${among} AND ${condition}`, params))
+        stuck.add(r);
     }
-    const free: RowId[] = [];
-    const stuck: RowId[] = [];
-    for (const row of place.rows)
-      ((await holds({ table: place.table, rows: [row] })) ? stuck : free).push(row);
-    if (free.length > 0) places.push({ table: place.table, rows: free });
-    if (stuck.length > 0) places.push({ table: place.table, rows: stuck });
+    if (stuck.size > 0) holding.set(table, stuck);
   }
-  for (const place of places) {
-    const { extra, his } = await below(place);
-    if (his || extra.some(stays)) {
-      held.push(place);
-      continue;
-    }
-    for (const { table, rows } of extra) {
-      const list = all.get(table) ?? new Set<RowId>();
-      all.set(table, list);
-      rows.forEach((r) => list.add(r));
-    }
+  const kept = await withAbove(client, linked, every, holding, under);
+  const free = new Map<string, Set<RowId>>();
+  for (const { table, rows } of hers) {
+    const stuck = rows.filter((r) => kept.get(table)?.has(r) === true);
+    if (stuck.length > 0) held.push({ table, rows: stuck });
+    const rest = rows.filter((r) => kept.get(table)?.has(r) !== true);
+    if (rest.length > 0) free.set(table, new Set([...(free.get(table) ?? []), ...rest]));
   }
-  const go: HersHere[] = [];
+  const all = new Map(
+    [...(await andBelow(client, linked, every, undefined, free))].map(([t, rows]) => [
+      t,
+      new Set([...rows].filter((r) => planned.get(t)?.has(r) !== true)),
+    ]),
+  );
   const left = new Set([...all].filter(([, rows]) => rows.size > 0).map(([t]) => t));
   while (left.size > 0) {
-    const free =
+    const next =
       [...left].find(
         (t) =>
-          !catalog.foreignKeys.some(
+          !linked.foreignKeys.some(
             (fk) => fk.refTable === t && fk.table !== t && left.has(fk.table),
           ),
       ) ?? [...left][0];
-    if (free === undefined) break;
-    left.delete(free);
-    go.push({ table: free, rows: [...(all.get(free) ?? [])] });
+    if (next === undefined) break;
+    left.delete(next);
+    go.push({ table: next, rows: [...(all.get(next) ?? [])] });
   }
   return { go, held };
 }

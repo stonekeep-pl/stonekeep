@@ -14,6 +14,7 @@ import { hangingRows } from './hanging.js';
 import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './bundle.js';
 import { applyConfig, introspect, type Catalog } from './catalog.js';
 import { emptyTable, type ConnectorConfig } from './config.js';
+import { hisByGuess } from './walls.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
@@ -143,6 +144,16 @@ type Held = NonNullable<Extract<Decision, { kind: 'shared' }>['held']>;
  * deleted. Counted as if every one of these questions were answered "delete", because answers work
  * together: the rows a question names are at most what its answer can take.
  */
+/** The rows that hold hers, with the columns that make them his only by a guess about their name. */
+function heldBy(catalog: Catalog, config: ConnectorConfig, rows: number, keys: string[]): Held {
+  const by = [...new Set(keys)].sort();
+  const guessed = by.flatMap((b) => {
+    const t = b.slice(0, b.lastIndexOf('.'));
+    return hisByGuess(catalog, config, t).map((c) => `${t}.${c}`);
+  });
+  return { rows, by, ...(guessed.length > 0 ? { guessed } : {}) };
+}
+
 async function belowShared(
   client: pg.Client,
   catalog: Catalog,
@@ -199,7 +210,14 @@ async function belowShared(
         .sort((a, b) => (a.table < b.table ? -1 : 1)),
       loses: loses.sort((a, b) => (a.table < b.table ? -1 : 1)),
       ...(needed.length > 0
-        ? { held: { rows: needed.length, by: [...new Set(needed.map((s) => s.by))].sort() } }
+        ? {
+            held: heldBy(
+              catalog,
+              config,
+              needed.length,
+              needed.map((s) => s.by),
+            ),
+          }
         : {}),
     });
   }
@@ -1300,13 +1318,16 @@ export class PostgresConnector implements Connector {
             const these = [...list.values()].filter(
               (s) => s.reason === 'needed' && (s.record === true) === (cause === 'record_needs'),
             );
-            if (these.length > 0)
-              sideEffects.push({
-                table,
-                cause,
-                rows: these.length,
-                columns: [...new Set(these.map((s) => s.by))].sort(),
-              });
+            if (these.length === 0) continue;
+            const by = [...new Set(these.map((s) => s.by))].sort();
+            const { guessed } = heldBy(catalog, config, these.length, by);
+            sideEffects.push({
+              table,
+              cause,
+              rows: these.length,
+              columns: by,
+              ...(cause === 'still_needed' && guessed ? { guessed } : {}),
+            });
           }
           if (table === subjectTable && needs.length > 0) needed = true;
         }
@@ -1358,6 +1379,7 @@ export class PostgresConnector implements Connector {
             columns: what.answers
               .filter((a) => a.table === table && a.answer === 'hers')
               .map((a) => a.column),
+            heldBelow: true,
           });
         const policy = options.retention?.policy;
         decisions = [

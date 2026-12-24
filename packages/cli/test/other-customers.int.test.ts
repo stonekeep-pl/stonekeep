@@ -153,6 +153,38 @@ const SHOP: Record<string, Shop> = {
     never: ['opinia Jana'],
     places: ['zamowienia.klient_id=hers'],
   },
+  // Found by the cloud on 3242afe: the dialog deleted his opinion after "delete, though it concerns
+  // others", and the first question had promised that it stays. `autor_id` is no declared key here.
+  'his opinion below her order, by a column that only may name a person': {
+    who: '1',
+    ddl: `${ORDERS} CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), autor_id int, tresc text);
+      INSERT INTO opinie VALUES (1,1,2,'opinia Jana');`,
+    his: 'SELECT * FROM opinie',
+    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    never: ['opinia Jana'],
+    says: /Te wiersze wskazują wiersze innych osób \(opinie: 1 wiersz\): one zostają, cokolwiek odpowiesz\..* 4\. Kolumna opinie\.autor_id nigdy nie wskazuje klienta \(np\. to numer pracownika\)\. Zapamiętaj i zapytaj jeszcze raz\./,
+    places: ['zamowienia.klient_id=hers'],
+  },
+  'his opinion below her order, which the database would delete with it': {
+    who: '1',
+    ddl: `${ORDERS} CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int REFERENCES zamowienia (id) ON DELETE CASCADE, autor_id int, tresc text);
+      INSERT INTO opinie VALUES (1,1,2,'opinia Jana');`,
+    // The link to her order may be empty, so after a question about her order it may be emptied.
+    his: 'SELECT id, autor_id, tresc FROM opinie',
+    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    never: ['opinia Jana'],
+    places: ['zamowienia.klient_id=hers'],
+  },
+  // On 8a7fcd2 the plan took her order and the database refused (23503, exit 2).
+  'his opinion in another schema below her order': {
+    who: '1',
+    ddl: `${ORDERS} CREATE SCHEMA obce; CREATE TABLE obce.opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES public.zamowienia (id), autor_id int, tresc text);
+      INSERT INTO obce.opinie VALUES (1,1,2,'opinia Jana');`,
+    his: 'SELECT * FROM obce.opinie',
+    hers: 'SELECT id FROM zamowienia WHERE klient_id = 1',
+    never: ['opinia Jana'],
+    places: ['zamowienia.klient_id=hers'],
+  },
   'his comment below her order, and his key cascades': {
     who: '1',
     ddl: `${ORDERS} CREATE TABLE komentarze (id int PRIMARY KEY, zamowienie_id int REFERENCES zamowienia (id) ON DELETE CASCADE, napisal_id int REFERENCES klienci (id) ON DELETE CASCADE, tresc text);
@@ -438,4 +470,67 @@ it('an export says that a saved answer about the copy no longer decides rows wit
         .join('\n')
     : '';
   expect(copy).not.toContain('komentarz bez osoby');
+}, 120_000);
+
+/**
+ * `autor_id` may be the number of an employee that a customer has too. Then a person says so about the
+ * column, in the dialog as the last answer, and the rows are asked about anew.
+ */
+it('the last answer says that a column never names a customer, and then her order goes with what hangs below', async () => {
+  const url = await harness.newDatabase();
+  await sql(
+    url,
+    `${ORDERS} CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), autor_id int, tresc text);
+     INSERT INTO opinie VALUES (1,1,2,'notatka pracownika');`,
+  );
+  writeFileSync(file, 'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n');
+  const run = async (args: string[], answers: string[]): Promise<{ out: string; code: number }> => {
+    let out = '';
+    const io: Io = {
+      stdout: (t) => (out += t),
+      stderr: (t) => (out += t),
+      cwd: dir,
+      env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
+      ask: (q) =>
+        Promise.resolve(/^Zapisać je\?|Wykona/.test(q) ? 'tak' : (answers.shift() ?? '1')),
+    };
+    const code = await main(['delete', ...args, '--subject-env', 'KTO', '--connector', file], io);
+    return { out, code };
+  };
+  // A dry run: the answer is saved, and nothing is changed.
+  const first = await run([], ['4']);
+  expect(first.out).toContain(
+    '4. Kolumna opinie.autor_id nigdy nie wskazuje klienta (np. to numer pracownika). Zapamiętaj i zapytaj jeszcze raz.',
+  );
+  expect(readFileSync(file, 'utf8')).toMatch(/notPerson:\s+- column: autor_id/);
+  expect(await sql(url, 'SELECT id FROM opinie')).toEqual([{ id: 1 }]);
+  // The next run asks about her orders anew, without rows of others below them.
+  const { out, code } = await run(['--apply', '--require-closable'], ['2', '2', '2']);
+  expect(out).not.toContain('wiersze innych osób (opinie');
+  expect(await sql(url, 'SELECT id FROM zamowienia ORDER BY id')).toEqual([{ id: 3 }]);
+  expect(await sql(url, 'SELECT id FROM opinie')).toEqual([]);
+  expect(code).toBe(0);
+}, 120_000);
+
+it('without a dialog the way out is a line for the config', async () => {
+  const url = await harness.newDatabase();
+  await sql(
+    url,
+    `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), kwota int); INSERT INTO zamowienia VALUES (1,1,10),(3,2,30);
+     CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), autor_id int, tresc text);
+     INSERT INTO opinie VALUES (1,1,2,'notatka pracownika');`,
+  );
+  writeFileSync(file, 'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n');
+  let out = '';
+  const io: Io = {
+    stdout: (t) => (out += t),
+    stderr: (t) => (out += t),
+    cwd: dir,
+    env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
+  };
+  const code = await main(['delete', '--subject-env', 'KTO', '--connector', file], io);
+  expect(out.replace(/\n\s*/g, ' ')).toMatch(
+    /zamowienia: 1 wiersz tej osoby dotyczy też innych osób.*kolumna opinie\.autor_id nigdy nie wskazuje klienta \(np\. to numer pracownika\): tables: \{ opinie: \{ notPerson: \[\{ column: autor_id, reason: 'dlaczego' \}\] \} \}/,
+  );
+  expect(code).not.toBe(0);
 }, 120_000);

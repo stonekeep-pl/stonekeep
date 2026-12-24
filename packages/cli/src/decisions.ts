@@ -200,9 +200,30 @@ const nobodyPl = (u: UncoveredTable, forCopy = false): string => {
   );
 };
 /** Rows of other customers that point at the rows found: they stay, whatever is answered. */
-const usedByPl = (u: UncoveredTable): string =>
+/** `table.column` in two parts. */
+const columnAt = (g: string): { table: string; c: string } => ({
+  table: g.slice(0, g.lastIndexOf('.')),
+  c: g.slice(g.lastIndexOf('.') + 1),
+});
+// A column such as `autor_id` gives a row below to another customer by his number. Where it is the number
+// of an employee, a person says so about the column, and the rows are asked about anew.
+const noCustomerPl = ({ table, c }: { table: string; c: string }): string =>
+  `Kolumna ${table}.${c} nigdy nie wskazuje klienta (np. to numer pracownika). Zapamiętaj i zapytaj jeszcze raz.`;
+const noCustomerYaml = ({ table, c }: { table: string; c: string }): string =>
+  `    kolumna ${table}.${c} nigdy nie wskazuje klienta (np. to numer pracownika): tables: { ${quoted(table)}: { notPerson: [{ column: ${quoted(c)}, reason: 'dlaczego' }] } }\n`;
+/** Columns that give rows below to another customer although their name only may mean a person. */
+const guessedOf = (u: UncoveredTable): { table: string; c: string }[] =>
+  (u.usedBy ?? []).flatMap((b) => (b.guessed ?? []).map((c) => ({ table: b.table, c })));
+/** `way`: where nobody is asked, the way out is a line for the config. */
+const usedByPl = (u: UncoveredTable, way = true): string =>
   u.usedBy?.length
-    ? ` ${u.rows === 1 ? 'Ten wiersz wskazują' : 'Te wiersze wskazują'} wiersze innych osób (${byTable(u.usedBy)}): one zostają, cokolwiek odpowiesz.`
+    ? ` ${u.rows === 1 ? 'Ten wiersz wskazują' : 'Te wiersze wskazują'} wiersze innych osób (${byTable(u.usedBy)}): one zostają, cokolwiek odpowiesz.` +
+      (way ? guessedOf(u) : [])
+        .map(
+          ({ table, c }) =>
+            ` Jeśli kolumna ${table}.${c} nigdy nie wskazuje klienta, zapisz to w konfiguracji: tables: { ${table}: { notPerson: [{ column: ${c}, reason: 'dlaczego' }] } }.`,
+        )
+        .join('')
     : '';
 /** Her number written another way. */
 const writtenPl = (u: UncoveredTable): string =>
@@ -259,7 +280,8 @@ export function printDecisions(
     io.stdout(
       `  ${d.table}: ${sharedPl(d)}${belowPl(d.below)}${losesPl(d)}${heldPl(d)}\n` +
         `    zostaw:   tables: { ${quoted(d.table)}: { sharedRows: { action: keep, reason: 'dlaczego' } } }\n` +
-        `    usuń:     tables: { ${quoted(d.table)}: { sharedRows: { action: delete, reason: 'dlaczego wolno' } } }\n`,
+        `    usuń:     tables: { ${quoted(d.table)}: { sharedRows: { action: delete, reason: 'dlaczego wolno' } } }\n` +
+        (d.held?.guessed ?? []).map((g) => noCustomerYaml(columnAt(g))).join(''),
     );
   if (copies.length > 0) io.stdout(`  ${COPY_WHY}\n`);
   for (const d of copies) {
@@ -501,8 +523,18 @@ export async function askDecisions(
       [
         'Zostaw te wiersze. Zniknie tylko powiązanie z tą osobą, jeśli może być puste. Sprawa zostanie otwarta.',
         `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${d.rows === 1 ? 'dotyczy' : 'dotyczą'} też innych osób.${along}`,
+        ...(d.held?.guessed ?? []).map((g) => noCustomerPl(columnAt(g))),
       ],
     );
+    const guessed = (d.held?.guessed ?? [])[answer - 3];
+    if (guessed !== undefined) {
+      const { table, c } = columnAt(guessed);
+      out.config.push({
+        table,
+        notPerson: { column: c, reason: `To nie jest numer klienta, ${told}` },
+      });
+      continue;
+    }
     out.config.push({
       table: d.table,
       sharedRows: { action: answer === 1 ? 'keep' : 'delete', reason: told },
@@ -721,6 +753,14 @@ export async function askDecisions(
     else if (answer === 2 || answer === 3)
       out.places.push({ table: u.table, column, answer: answer === 2 ? 'hers' : 'not_hers' });
   };
+  const noCustomer = (u: UncoveredTable, index: number): void => {
+    const one = guessedOf(u)[index];
+    if (one !== undefined)
+      out.config.push({
+        table: one.table,
+        notPerson: { column: one.c, reason: `To nie jest numer klienta, ${told}` },
+      });
+  };
   const onePlace = async (u: UncoveredTable, column: string): Promise<void> => {
     if (u.theirs) {
       const answer = await choose(theirsPl(u), [
@@ -795,7 +835,7 @@ export async function askDecisions(
               : `${u.table}: ${inRowsPl(rows)} jest ${mail ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
         typedPl(u) +
         writtenPl(u) +
-        usedByPl(u) +
+        usedByPl(u, false) +
         belowPl(u.below),
       [
         PLACE_OPEN,
@@ -803,9 +843,11 @@ export async function askDecisions(
         guess
           ? `Kolumna ${column} nigdy nie wskazuje osoby z tabeli ${subject.table}. Zapamiętaj.`
           : notHersPl(u),
+        ...guessedOf(u).map(noCustomerPl),
       ],
     );
-    settlePlace(u, column, answer);
+    if (answer > 3) noCustomer(u, answer - 4);
+    else settlePlace(u, column, answer);
   };
   for (const u of open) {
     const columns = u.columns ?? [];
@@ -836,15 +878,17 @@ export async function askDecisions(
       return `     ${column}: ${what} (${rowsPl(rows)})\n`;
     };
     const answer = await choose(
-      `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${typedPl(u).trim()}${u.typedBy?.length ? ' ' : ''}${writtenPl(u).trim()}${u.written ? ' ' : ''}${usedByPl(u).trim()}${u.usedBy?.length ? ' ' : ''}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}Czyje to wiersze?`,
+      `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${typedPl(u).trim()}${u.typedBy?.length ? ' ' : ''}${writtenPl(u).trim()}${u.written ? ' ' : ''}${usedByPl(u, false).trim()}${u.usedBy?.length ? ' ' : ''}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}Czyje to wiersze?`,
       [
         PLACE_OPEN,
         `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}${withThem(u)}.`,
         notHersPl(u),
         'Zapytaj o każdą kolumnę osobno. Wiersz, o którym raz powiesz „to jej dane”, jest jej w całości.',
+        ...guessedOf(u).map(noCustomerPl),
       ],
     );
-    if (answer === 4) for (const column of columns) await onePlace(u, column);
+    if (answer > 4) noCustomer(u, answer - 5);
+    else if (answer === 4) for (const column of columns) await onePlace(u, column);
     else for (const column of columns) settlePlace(u, column, answer);
   }
   if (closed.length > 0) {

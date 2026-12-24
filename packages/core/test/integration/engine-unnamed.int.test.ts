@@ -137,8 +137,18 @@ describe('rows below hers whose author is only a text, or nobody', () => {
        INSERT INTO comments VALUES (1, 1, 'Gosc', 'g@example.test', 'c', NULL), (2, 1, 'Ania', 'ania@inna.test', 'c', 1), (3, 1, NULL, NULL, 'c', NULL);`,
     );
     const r = await plan();
-    // Number 2 has her number: not one of the two.
-    expect(shared(r, 'comments')).toMatchObject({ rows: 2, unsigned: 1 });
+    // Number 2 has her number: not one of the two. Until 2db15ad the two were rows of hers that also
+    // concern others (`shared`, one of them unsigned). Their own column of a person is empty, so they are
+    // rows of nobody now: out of the plan, and asked about for the copy and the deletion alike.
+    expect(shared(r, 'comments')).toBeUndefined();
+    expect(r.uncovered).toContainEqual(
+      expect.objectContaining({
+        table: 'comments',
+        columns: ['post_id'],
+        rows: 2,
+        nobody: { parent: 'posts', columns: ['user_id'] },
+      }),
+    );
   });
 
   it('a row with her own key is hers, whatever else is written in it', async () => {
