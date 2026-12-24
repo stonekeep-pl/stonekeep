@@ -37,7 +37,7 @@ Zdarzenie `stonekeep:stan` na `document` przy każdej zmianie: `detail = { klucz
 | `[data-klin="NAZWA"]` | kontener wierszy otwieranych klinem (`raport`, `faq`) | `data-klin-otwarty` = indeks otwartego wiersza lub `-` |
 | `[data-klin-rzad]` | `details` w kontenerze klina (opcjonalnie z `data-pole`, wtedy otwarcie wybiera pole i odwrotnie) | patrz B.2 |
 | `[data-copy]` + `[data-copy-src]` | istniejące przyciski kopiowania (obsługuje je `main.js`) | tylko `data-skopiowano="tak"` na 1,8 s |
-| `[data-dol-live]` | jedna cicha strefa `role=status aria-live=polite` | jedyny komunikat czytany: „Skopiowano: …” i „Zgłoszenie wysłane” |
+| `[data-dol-live]` | jedna cicha strefa `role=status aria-live=polite` | jedyny komunikat czytany: „Skopiowano: …”, „Zgłoszenie wysłane” i, od 24.12.2026, „Pokazano: NAZWA OPCJI” po wyborze odwiedzającego, który podmienił panel (inne panele tego klucza są schowane). Nigdy przy wczytaniu strony ani przy podpowiedzi z powiązań |
 | `[data-objasnienie="i"]` + `[data-l="i"]` | objaśnienie linii i linia w tym samym `[data-scenariusz]` | `data-podswietl="tak"` na linii, gdy objaśnienie ma fokus lub kursor |
 | `[data-slad="KLUCZ:WARTOŚĆ"]` | znak śladu: rysa w wgłębieniu, kreska przy wyborze | `data-slad-stan="tak"`, gdy odwiedzający wybrał tę parę |
 | `[data-dol-slady]` + `hidden` | opis śladów dla czytnika (lista par) | zdejmuje `hidden` przy pierwszym śladzie |

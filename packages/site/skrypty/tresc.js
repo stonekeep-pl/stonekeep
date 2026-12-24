@@ -6,15 +6,43 @@
   if (!glowa) return;
   let ostatni = scrollY;
   let czeka = false;
+  // Skok z odnośnika do sekcji, której początek staje na samej krawędzi okna (dolne sekcje na szerokim ekranie oddają
+  // pas nagłówka przez scroll-margin): nagłówek nie wraca także wtedy, gdy skok idzie w górę, bo zasłoniłby tytuł,
+  // do którego prowadzi. Tam, gdzie sekcja staje pod nagłówkiem (telefon), nic się nie zmienia.
+  let skok = false;
+  let poSkoku = 0;
+  const czekajNaKoniec = () => {
+    clearTimeout(poSkoku);
+    poSkoku = setTimeout(() => (skok = false), 400);
+  };
+  addEventListener('click', (e) => {
+    const a = e.target instanceof Element ? e.target.closest('a[href^="#"]') : null;
+    let cel = null;
+    try {
+      cel = a && document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+    } catch {
+      cel = null;
+    }
+    if (!cel) return;
+    const miejsce =
+      (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) +
+      (parseFloat(getComputedStyle(cel).scrollMarginTop) || 0);
+    skok = miejsce < glowa.offsetHeight - 1;
+    if (skok) czekajNaKoniec();
+  });
+  for (const z of ['wheel', 'touchstart', 'keydown'])
+    addEventListener(z, () => (skok = false), { passive: true });
   addEventListener(
     'scroll',
     () => {
+      if (skok) czekajNaKoniec();
       if (czeka) return;
       czeka = true;
       requestAnimationFrame(() => {
         const y = scrollY;
         const menu = document.getElementById('menu');
-        if (!(menu && menu.open)) glowa.classList.toggle('schowany', y > ostatni && y > 120);
+        if (!(menu && menu.open))
+          glowa.classList.toggle('schowany', (y > ostatni || skok) && y > 120);
         ostatni = y;
         czeka = false;
       });
