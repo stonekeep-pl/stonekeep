@@ -192,7 +192,7 @@ form.addEventListener('submit', async (e) => {
 // Everything below is an addition: each part may fail to load without taking anything from the page.
 // The query of this file carries the build hash, so the modules are never mixed between two releases.
 const wersja = new URL(import.meta.url).search;
-const rozdzial = $('.rozdzial-sceny');
+const rozdzial = $('.blok1');
 const spokojnie = matchMedia('(prefers-reduced-motion: reduce)');
 
 function webgl2() {
@@ -235,20 +235,21 @@ postMessage(!!g);`;
 }
 
 if (rozdzial) {
-  import(`./sterowanie.js${wersja}`)
-    .then(({ startSterowanie }) => {
-      const sterowanie = startSterowanie({ rozdzial, spokojnie });
-      // The heavy part waits until the page is painted and idle, and until the chapter may be needed.
+  import(`./blok1.js${wersja}`)
+    .then(({ startBlok1 }) => {
+      const blok = startBlok1({ blok: rozdzial, spokojnie });
+      // The heavy part waits until the page is painted and idle.
       const pozniej = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 200));
       const wczytaj = async () => {
-        if (spokojnie.matches || navigator.connection?.saveData) return;
-        if (!(await webgl2WWatku()) && !webgl2()) return;
-        if (spokojnie.matches) return; // the setting may have changed meanwhile
-        performance.mark('scena-prosba'); // the request for the scene starts (lab: the three marks scena-prosba, scena-gotowa, scena-odpowiada)
+        if (spokojnie.matches || navigator.connection?.saveData) return blok.bezSceny();
+        if (!(await webgl2WWatku()) && !webgl2()) return blok.bezSceny();
+        if (spokojnie.matches) return blok.bezSceny(); // the setting may have changed meanwhile
+        performance.mark('scena-prosba'); // the request for the scene starts (lab: scena-prosba, scena-gotowa)
         import(`./scena/scena.js${wersja}`)
-          .then(({ createScene }) => sterowanie.podlacz(createScene))
-          .catch(() => undefined);
-        // The sundial of „Gdy dojdzie do naruszenia” borrows the picture of the chapter (PLOTNO.md). Its code comes when that section is two windows away
+          .then(({ createScene }) => blok.podlacz(createScene))
+          .then((ok) => (ok ? performance.mark('scena-gotowa') : blok.bezSceny()))
+          .catch(() => blok.bezSceny());
+        // The sundial of „Gdy dojdzie do naruszenia” borrows the canvas of the first block (PLOTNO.md). Its code comes when that section is two windows away
         const miejsce = $('[data-dol-plotno]');
         if (!miejsce || typeof IntersectionObserver === 'undefined') return;
         const io = new IntersectionObserver(
@@ -256,18 +257,21 @@ if (rozdzial) {
             if (!e.isIntersecting) return;
             io.disconnect();
             import(`./zegar.js${wersja}`)
-              .then(({ startZegar }) => startZegar({ sterowanie }))
+              .then(({ startZegar }) => startZegar({ sterowanie: blok }))
               .catch(() => undefined);
           },
           { rootMargin: '200% 0px' },
         );
         io.observe(miejsce);
       };
-      const start = () => pozniej(wczytaj, { timeout: 2000 });
+      // the scene is asked for as soon as the first picture stands: the stone is to break while the visitor still looks at it
+      const start = () => pozniej(wczytaj, { timeout: 600 });
       if (document.readyState === 'complete') start();
       else addEventListener('load', start, { once: true });
     })
-    .catch(() => undefined);
+    .catch(() => {
+      delete document.documentElement.dataset.pekniecie; // nothing will play: the open stone
+    });
 }
 
 /* ---------- a link to a section ---------- */

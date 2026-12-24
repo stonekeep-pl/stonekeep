@@ -228,7 +228,7 @@ export function createScene(canvas, opcje = {}) {
   function ustawLampe() {
     const klucz = gosc ? gosc.klucz(poza, ...box) : box.join();
     if (PN?.klucz === klucz) return;
-    PN = gosc ? gosc.lampa(poza, ...box) : cienHero(...box, uklad, opcje.rama);
+    PN = gosc ? gosc.lampa(poza, ...box) : cienHero(...box, uklad, typeof opcje.rama === 'function' ? opcje.rama(...box) : opcje.rama);
     PN.klucz = klucz;
     SLAJD = poznaLampa(PN);
   }
@@ -1448,9 +1448,10 @@ export function createScene(canvas, opcje = {}) {
       uTryb: [
         ciemno ? 1 : 0,
         portal ? clamp(2 * p.swiat, 0.001, 1) : 0,
-        3.7 * rysa - 0.1,
+        opcje.rysaZGory ? 3.5 - 3.8 * rysa : 3.7 * rysa - 0.1,
         M || !rysa ? 0 : 0.0021 * Math.min(1, 4 * rysa),
       ],
+      uZGory: opcje.rysaZGory ? 1 : 0,
       uSzpara: sc([0.96, 1, 1.04], p.swiatloSzpary * (1 - 0.8 * p.podSwiatlo)),
       uZyla: [0, 0.2, 0, 0],
       uLim: limo(1, 1),

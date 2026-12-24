@@ -238,13 +238,6 @@ body:has(.menu[open]) .glowa .nazwa {
 .haslo {
   font-weight: 400;
 }
-.haslo .r {
-  display: block;
-}
-.akt-6 .haslo .r {
-  display: inline;
-  margin: 0;
-}
 .zdanie,
 .opis {
   line-height: 1.32;
@@ -253,16 +246,7 @@ body:has(.menu[open]) .glowa .nazwa {
 .glowa > * + * {
   transform: none;
 }
-.rozdzial-sceny {
-  --dlugosc: 4.6; /* te same liczby co DLUGOSC w partytura.js: strona nie zmienia wysokości po starcie skryptu */
-}
-@media (prefers-reduced-motion: reduce) {
-  .rozdzial-sceny {
-    --dlugosc: 3.2;
-  }
-}
-.kadr,
-.kadr-akt:is([data-kadr-akt='swiatlo'], [data-kadr-akt='cien']) img {
+.kadr {
   position: absolute;
   inset: auto 0 calc(218px - var(--f) * 0.44118) auto;
   width: calc(var(--f) * 0.85948);
@@ -270,67 +254,12 @@ body:has(.menu[open]) .glowa .nazwa {
   height: auto;
 }
 @media (max-aspect-ratio: 8/17) {
-  .kadr,
-  .kadr-akt:is([data-kadr-akt='swiatlo'], [data-kadr-akt='cien']) img {
+  .kadr {
     inset: auto 0 calc(218px - var(--f) * 0.32927) auto;
     width: calc(var(--f) * 0.47561);
   }
 }
-.kadr-akt img {
-  object-position: 50% 50%;
-}
-.akt {
-  padding: 2.4rem var(--os) 2.6rem;
-}
-.slot-kamieniolom {
-  margin: -2.4rem calc(-1 * var(--os)) 2rem;
-  aspect-ratio: 16 / 7;
-}
-.wykute {
-  display: block;
-}
-.akt-1 {
-  height: 100svh;
-  padding: 0;
-}
-.akt-1 .akt-w {
-  left: var(--os);
-  right: var(--os);
-  top: 0;
-  bottom: 0;
-}
-.akt-1 .wers {
-  position: static;
-  margin: 0;
-}
-.akt-1 .wers .w {
-  position: absolute;
-  left: 0;
-  display: block;
-}
-.akt-1 .wers .w:first-child {
-  top: calc(var(--hh) + clamp(2px, (100svh - 640px) * 0.18, 4.6svh));
-}
-.akt-1 .wers .w:last-child {
-  top: calc(var(--podloga) - 3px - 0.847em);
-  margin-left: -0.034em;
-}
-.akt-1 .zdanie,
-.akt-1 .plyta {
-  position: absolute;
-  left: 0;
-  right: 0;
-  width: auto;
-  margin: 0;
-}
-.akt-1 .zdanie {
-  bottom: 142px;
-  text-wrap: pretty;
-}
-.akt-1 .plyta {
-  bottom: 16px;
-}
-.plyta:not(.wybor-galezi) {
+.plyta {
   grid-template-columns: 1fr;
   width: auto;
 }
@@ -338,194 +267,22 @@ body:has(.menu[open]) .glowa .nazwa {
   min-height: 56px;
   font-size: 18px;
 }
-.plyta:not(.wybor-galezi)::before {
+.plyta::before {
   inset: calc(50% - 15px) 1px;
 }
-.plyta:not(.wybor-galezi) > *::before {
+.plyta > *::before {
   inset: 0 0 -8px;
   clip-path: var(--pol-g);
 }
-.plyta:not(.wybor-galezi) > * + *::before {
+.plyta > * + *::before {
   inset: -8px 0 0;
   clip-path: var(--pol-d);
 }
-.plyta:not(.wybor-galezi) > :is(:hover, :focus-visible)::before {
+.plyta > :is(:hover, :focus-visible)::before {
   translate: 0 -2px;
 }
-.plyta:not(.wybor-galezi) > * + :is(:hover, :focus-visible)::before {
+.plyta > * + :is(:hover, :focus-visible)::before {
   translate: 0 2px;
-}
-.wybor-galezi {
-  width: auto;
-}
-.js .akt:not(.akt-1) {
-  inset: auto 0 0;
-  padding: 0 var(--os) 52px;
-}
-.js .akt .opis {
-  max-width: none;
-  margin-top: 0.7em;
-}
-.js .znak-symulacji {
-  margin-bottom: 0.75em;
-}
-.js .akt .wybor-galezi {
-  margin-top: 1em;
-}
-
-/* Obraz ma zawsze cały ekran i sam ustępuje słowom: przesuwa go obiektyw sceny (osY w partyturze), o wysokość tekstu aktu i tylko wtedy, gdy tekst stoi. */
-.js .rozdzial-sceny {
-  /* linia podłogi na pierwszą linię raportu, ale szczyt kamienia zostaje 12 px pod górną krawędzią ekranu */
-  --do-raportu: max(
-    calc(100svh - var(--raport) - var(--podloga)),
-    calc(var(--f) * 0.5195 + 230px - 100svh)
-  );
-}
-.js .kadr-akt:is([data-kadr-akt='skala'], [data-kadr-akt='anamorfoza']) {
-  transform: translateY(calc(-1 * var(--wyzej)));
-}
-.js
-  .kadr-akt:is(
-    [data-kadr-akt='skala'],
-    [data-kadr-akt='anamorfoza'],
-    [data-kadr-akt='druga-strona'],
-    [data-kadr-akt='wybor']
-  ) {
-  --kafel: 244.4vw; /* 18:44 */
-  background-image: url(kadry/tlo-wysoki.webp);
-}
-.js .kadr-akt:is([data-kadr-akt='druga-strona'], [data-kadr-akt='wybor']) {
-  transform: translateY(calc(var(--pod) / -2));
-}
-.js .kadr-akt[data-kadr-akt='cien'] {
-  transform: translateY(var(--do-raportu));
-}
-.js .akty::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: auto 0 0;
-  height: calc(var(--zaslona-h, var(--dol)) + 5.5rem);
-  background: linear-gradient(
-    to top,
-    var(--noc) calc(100% - 9rem),
-    color-mix(in srgb, var(--noc) 62%, transparent) calc(100% - 5rem),
-    transparent
-  );
-  opacity: var(--zaslona-dol, 0);
-}
-.js .rozdzial-sceny:not([data-render='canvas']) .akty::after {
-  opacity: 0;
-}
-.js
-  .rozdzial-sceny:not([data-render='canvas']):has(
-    [data-stacja='skala'],
-    [data-stacja='anamorfoza'],
-    [data-stacja='druga-strona'],
-    [data-stacja='wybor']
-  )
-  .akty::after {
-  opacity: 1;
-}
-.js
-  .rozdzial-sceny:not([data-render='canvas']):has(
-    [data-stacja='druga-strona'],
-    [data-stacja='wybor']
-  ) {
-  --z5: 1;
-}
-
-/* „Pomiń animację” pod kciukiem; znika, zanim przyjdzie tekst raportu */
-.js .pomin {
-  left: calc(var(--os) - 10px);
-  top: auto;
-  bottom: 4px;
-  opacity: clamp(0, calc((0.888 - var(--postep, 0)) * 250), 1);
-}
-@media (min-width: 35em) and (min-height: 33.01em) {
-  .js .pomin {
-    top: calc(5.5svh - 22px);
-    bottom: auto;
-  }
-  body:has(.glowa:not(.schowany)) .rozdzial-sceny .pomin {
-    top: calc(var(--hh) + 1.4svh);
-  }
-}
-body .rozdzial-sceny:has(.akt-7[data-widoczne='1']) .akty .pomin:not(:focus-visible) {
-  opacity: 0;
-  pointer-events: none;
-}
-.js .pomin:focus-visible {
-  top: calc(var(--hh) + 8px);
-  bottom: auto;
-  opacity: 1;
-}
-.js .akt-7.akt-7 {
-  height: var(--raport);
-  padding-bottom: 0;
-}
-/* Kartkę raportu kładzie scena: podnosi się przed stopą kamienia aż do pierwszej linii, a pasma cienia spadają na nią. Bez sceny kartka jest tłem aktu. */
-.js .rozdzial-sceny:not([data-render='canvas']) .akt-7.akt-7 {
-  background: var(--kreda);
-}
-.js .raport-scena {
-  margin-bottom: 0;
-  border-top: 1.5px solid var(--linia-raportu);
-}
-/* Scena prostuje cień w linie leżące tam, gdzie wiersze [data-wiersz]. */
-.wiersze-sc li {
-  height: var(--wiersz);
-}
-/* pasma spadają na kartkę i mijają miejsca wierszy, więc tekst czeka, aż wszystkie leżą */
-.wiersze-sc li:nth-child(n) {
-  --od: 0.8;
-}
-.wiersze-sc li:nth-child(2) {
-  --od: 0.82;
-}
-.wiersze-sc li:nth-child(3) {
-  --od: 0.84;
-}
-.wiersze-sc li:nth-child(n + 4),
-.przypis {
-  --od: 0.86;
-}
-.wiersze-sc a {
-  grid-template-columns: 1fr auto;
-  grid-template-rows: auto auto;
-  align-content: center;
-  align-items: center;
-  padding: 0;
-  font-size: 16px;
-  line-height: 1.22;
-}
-.wiersze-sc .pole {
-  grid-area: 2 / 1;
-  font-size: 14.5px;
-}
-.wiersze-sc .co {
-  grid-area: 1 / 1;
-  font-weight: 500;
-}
-.wiersze-sc .stan {
-  grid-area: 1 / 2 / 3 / 3;
-}
-.przypis {
-  display: block;
-  min-height: 0;
-  margin-bottom: 18px;
-  padding: 8px 0 0;
-  border: 0;
-  line-height: 1.45;
-}
-.js .akt-7 .plyta {
-  display: none;
-}
-/* niski telefon: w wierszach raportu zostaje nazwa dla człowieka i wynik */
-@media (max-height: 46em) {
-  .wiersze-sc .pole {
-    display: none;
-  }
 }
 @media (min-width: 35em) and (max-height: 33em) {
   :root {
@@ -536,151 +293,14 @@ body .rozdzial-sceny:has(.akt-7[data-widoczne='1']) .akty .pomin:not(:focus-visi
     --kolumna: 64vw; /* tyle zostaje po prawej: wykute słowo zaczyna się w 37,5 % szerokości */
     --wiersz: 28px;
   }
-  .kadr,
-  .kadr-akt:is([data-kadr-akt='swiatlo'], [data-kadr-akt='cien']) img {
+  .kadr {
     inset: 0;
     width: 100%;
     height: 100%;
     object-position: 51.58% 73.47%;
   }
-  .js .rozdzial-sceny.rozdzial-sceny {
-    --dlugosc: 6.3;
-  }
-  .js .kadr-akt.kadr-akt[data-kadr-akt] {
-    transform: none;
-  }
-  .js .rozdzial-sceny .akty.akty::before {
-    content: none;
-  }
-  .akt-1 .akt-w {
-    right: 51%;
-    top: var(--hh);
-    bottom: 12px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 12px;
-  }
-  .akt-1 .wers .w,
-  .akt-1 .wers .w:last-child {
-    position: static;
-    display: inline;
-  }
-  .akt-1 .wers .w:last-child {
-    margin-left: 0.272em;
-  }
-  .akt-1 .zdanie,
-  .akt-1 .plyta {
-    position: relative;
-    bottom: auto;
-  }
   .plyta > * {
     min-height: 46px;
     font-size: 17px;
-  }
-  .js .akt.akt:not(.akt-1) {
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    height: auto;
-    padding: 8px var(--kolumna) 44px var(--os);
-    background: none;
-  }
-  .js .akt-2.akt-2,
-  .js .akt-7.akt-7 {
-    --kolumna: 51%;
-  }
-  .js .akty::after {
-    inset: 0;
-    height: auto;
-    background: linear-gradient(
-      to right,
-      var(--noc) 34%,
-      color-mix(in srgb, var(--noc) 70%, transparent) 42%,
-      transparent 54%
-    );
-  }
-  .js .znak-symulacji {
-    margin-bottom: 0.5em;
-  }
-  .js .akt .opis {
-    margin-top: 0.5em;
-  }
-  .js .akt .wybor-galezi {
-    margin-top: 0.6em;
-  }
-  .js .raport-scena {
-    border-top: 0;
-  }
-  .js .wiersze-sc li,
-  .js .wiersze-sc li > a {
-    transform: none;
-  }
-  .przypis {
-    margin-bottom: 6px;
-    padding-top: 5px;
-    line-height: 1.35;
-  }
-}
-/* only the first part: the lower page uses .kadr too */
-@media (max-width: 34.99em) and (max-height: 33em) {
-  .rozdzial-sceny .kadr,
-  .plotno,
-  .kadr-akt {
-    display: none !important;
-  }
-  .akt-1 .akt-w,
-  .akt-1 .wers .w,
-  .akt-1 .wers .w:last-child,
-  .akt-1 .zdanie,
-  .akt-1 .plyta {
-    position: static;
-  }
-  .akt-1 .plyta {
-    margin-top: 12px;
-  }
-  .akt-1,
-  .js .akt-1,
-  .js .akt.akt:not(.akt-1) {
-    inset: 0;
-    height: 100svh;
-    padding: calc(var(--hh) + 4px) var(--os) 46px;
-    overflow-y: auto;
-  }
-  .js .akty::after,
-  .js .rozdzial-sceny .akty.akty::before {
-    content: none;
-  }
-  .js .akt[data-widoczne='1'] {
-    pointer-events: auto;
-  }
-  .js .pomin {
-    background: var(--grunt);
-  }
-}
-@media print {
-  .akt-1 .akt-w,
-  .akt-1 .wers .w:first-child,
-  .akt-1 .wers .w:last-child,
-  .akt-1 .zdanie,
-  .js .akt.akt:not(.akt-1) {
-    position: static;
-    height: auto;
-    margin-left: 0;
-    padding: 0.8rem 0;
-  }
-  .akt-1 {
-    height: auto;
-  }
-  .js .wiersze-sc li,
-  .js .wiersze-sc li > a {
-    transform: none;
-  }
-  .js .raport-scena {
-    border-top: 0;
-  }
-  .js .akty::after {
-    content: none;
   }
 }

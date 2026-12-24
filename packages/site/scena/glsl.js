@@ -152,7 +152,7 @@ vec3 oswietl(Mat m, vec3 w, vec3 v, vec3 g, float cn, vec3 E, float roz){
 export const FS_KAMIEN = `${NAGLOWEK}${TON}${BRDF}${SZUM3}${DOM}${CIEN_GRUBO}${ODBITKA}${POKOJ}${SPADEK}
 flat in mat3 vK; in vec3 vO, vW, vN; in vec2 vU, vG; out vec4 o; uniform mat4 uM; uniform sampler2D uT0, uT1, uT2, uLinia, uKrysztal; uniform float uMaxH, uProg;
 uniform vec4 uZa; uniform vec2 uLampa; uniform vec4 uGl[2], uGlQ[2]; // map of the lamp: depth a + b/z, its focal length, nearest place; half size of the lamp in metres; honed faces: plane, middle and swell
-uniform vec3 uPrzez, uKu; uniform float uStrona, uGora; uniform vec4 uTryb; // which way the break of this half looks; 1: the lamp is so faint that it throws no shadow; how far the quarry has taken over the depth of the crack; hairline: lowest point it has reached, its width
+uniform vec3 uPrzez, uKu; uniform float uStrona, uGora, uZGory; uniform vec4 uTryb; // which way the break of this half looks; 1: the lamp is so faint that it throws no shadow; how far the quarry has taken over the depth of the crack; hairline: lowest point it has reached, its width
 uniform vec4 uBazalt, uBazalt2, uMika; uniform vec3 uSzpara, uMgla; // the sculptor's matter: albedo and roughness broken, honed; mirror broken, honed, coolness, share of mica
 // The near lamp of the stone, in perspective: the ray to every point of it crosses the caster at its own place, hard at the contact, open with the distance
 float lampa(vec3 p){
@@ -199,13 +199,13 @@ void main(){
   float lont = 0.0;
   /* a crack that is only a line so far: the fuse of the shadow has reached the foot, from there it climbs and branches */
   if (uTryb.w > 0.0 && !rysa) {
-    float y = vO.y, x = dot(vO, uPrzez), c = textureLod(uLinia, vec2((y + 0.3)/3.6, 0.5), 0.0).r, w = uTryb.w*smoothstep(uTryb.z, uTryb.z - 0.3, y)*(0.45 + 0.8*szum3(vO*8.3)), k = 0.0;
+    float y = vO.y, x = dot(vO, uPrzez), c = textureLod(uLinia, vec2((y + 0.3)/3.6, 0.5), 0.0).r, za0 = mix(uTryb.z - y, y - uTryb.z, uZGory), w = uTryb.w*smoothstep(0.0, 0.3, za0)*(0.45 + 0.8*szum3(vO*8.3)), k = 0.0; // uZGory 1: the line runs from the top down, as stone breaks; 0: it climbs from the foot
     for (int i = 0; i < 5*uJeden; i++) {
       float y0 = i == 1 ? 2.36 : i == 2 ? 1.98 : i == 3 ? 1.12 : 0.62, dl = i == 1 ? 0.34 : i == 2 ? 0.26 : i == 3 ? 0.30 : 0.22, st = i == 1 ? 0.55 : i == 2 ? -0.75 : i == 3 ? 0.5 : -0.6, tt = (y0 - y)/dl;
-      float gz = i == 0 ? c : textureLod(uLinia, vec2((y0 + 0.3)/3.6, 0.5), 0.0).r + st*(y0 - y) + 0.02*sin(y*31.0 + float(i)), sz1 = i == 0 ? w : tt > 0.0 && tt < 1.0 ? 0.6*uTryb.w*(1.0 - tt)*smoothstep(y0 - 0.1, y0 + 0.5, uTryb.z)*step(y, uTryb.z) : 0.0;
+      float gz = i == 0 ? c : textureLod(uLinia, vec2((y0 + 0.3)/3.6, 0.5), 0.0).r + st*(y0 - y) + 0.02*sin(y*31.0 + float(i)), sz1 = i == 0 ? w : tt > 0.0 && tt < 1.0 ? 0.6*uTryb.w*(1.0 - tt)*mix(smoothstep(y0 - 0.1, y0 + 0.5, uTryb.z), smoothstep(y0 + 0.1, y0 - 0.5, uTryb.z), uZGory)*step(0.0, za0) : 0.0;
       k = max(k, clamp((sz1 - abs(x - gz))/px + 0.5, 0.0, 1.0)*min(1.0, 2.0*sz1/px));
     }
-    k *= step(0.0, dot(pl, uKu)); { float za = uTryb.z - y, ob = step(0.0, dot(pl, uKu))*smoothstep(-0.04, 0.02, za)*smoothstep(3.75, 3.35, uTryb.z); lont = ob*(k*(0.35 + 2.2*exp(-max(za, 0.0)*1.1)) + 0.055*exp(-abs(x - c)*26.0)*exp(-abs(za)*3.2)); } m.alb *= 1.0 - 0.9*k; m.ao *= 1.0 - 0.9*k; E *= 1.0 - 0.9*k; m.f0 *= 1.0 - 0.9*k;
+    k *= step(0.0, dot(pl, uKu)); { float za = za0, ob = step(0.0, dot(pl, uKu))*smoothstep(-0.04, 0.02, za)*mix(smoothstep(3.75, 3.35, uTryb.z), smoothstep(-0.3, 0.1, uTryb.z), uZGory); lont = ob*(k*mix(0.35 + 2.2*exp(-max(za, 0.0)*1.1), 0.05 + 0.75*exp(-max(za, 0.0)*4.0), uZGory) + mix(0.055, 0.02, uZGory)*exp(-abs(x - c)*26.0)*exp(-abs(za)*3.2)); } m.alb *= 1.0 - 0.9*k; m.ao *= 1.0 - 0.9*k; E *= 1.0 - 0.9*k; m.f0 *= 1.0 - 0.9*k;
   }
   m.n = normalize(M*n); if (dot(m.n, v) < 0.02) m.n = normalize(m.n + v*(0.03 - dot(m.n, v))); vec3 g = normalize(M*nm), w = (uM*vec4(q, 1.0)).xyz; float cn = uTryb.x < 0.5 && dot(m.n, normalize(uL.xyz - w)) > -0.5 ? lampa(w + g*0.0025) : 1.0; // where the lamp cannot reach, nobody asks for its shadow
   vec3 k = oswietl(m, w, v, g, cn, E, roz);

@@ -47,48 +47,17 @@
       crossorigin
     />
 
-    <link
-      rel="preload"
-      href="kadry/przed-wysoki.webp"
-      as="image"
-      type="image/webp"
-      media="(max-width: 63.99em) and (max-aspect-ratio: 8/17) and (min-height: 33.01em)"
-    />
-    <link
-      rel="preload"
-      href="kadry/przed-niski.webp"
-      as="image"
-      type="image/webp"
-      media="(max-width: 63.99em) and (min-height: 33.01em) and (min-aspect-ratio: 8/17)"
-    />
-    <link
-      rel="preload"
-      href="kadry/przed-4x3.webp"
-      as="image"
-      type="image/webp"
-      media="(min-width: 64em) and (max-aspect-ratio: 22/15)"
-    />
-    <link
-      rel="preload"
-      href="kadry/przed-16x10.webp"
-      as="image"
-      type="image/webp"
-      media="(min-width: 64em) and (min-aspect-ratio: 22/15) and (max-aspect-ratio: 27/16)"
-    />
-    <link
-      rel="preload"
-      href="kadry/przed-16x9.webp"
-      as="image"
-      type="image/webp"
-      media="(min-width: 64em) and (min-aspect-ratio: 27/16) and (max-aspect-ratio: 17/9)"
-    />
-    <link
-      rel="preload"
-      href="kadry/przed-szeroki.webp"
-      as="image"
-      type="image/webp"
-      media="(min-width: 64em) and (min-aspect-ratio: 17/9)"
-    />
+    <script>
+      // The first block: with motion allowed the stone stands whole first and breaks once (blok1.js). Said here, before the first paint,
+      // so that the open stone of the page without script is never shown and taken away again.
+      (function (h) {
+        try {
+          if (matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection || {}).saveData) return;
+          if (location.hash.length > 1 || !('IntersectionObserver' in window)) return;
+          h.dataset.pekniecie = 'czeka';
+        } catch (e) {}
+      })(document.documentElement);
+    </script>
     <script>
       // The stone of the lower sections is drawn in CSS, and a browser would fetch all of it at once with the first screen.
       // A section takes its pictures two windows ahead, or at the touch of a link that leads to it. Without this script: all, as ever.
@@ -123,6 +92,7 @@
     </script>
     <link rel="stylesheet" href="przekroj.css" />
     <link rel="stylesheet" href="przekroj-mobile.css" media="(max-width: 63.99em)" />
+    <link rel="stylesheet" href="blok1.css" />
     <!--if:analytics.src-->
     <script
       defer
@@ -175,443 +145,61 @@
 
     <main id="tresc">
       <!--
-        ROZDZIAŁ INTERAKTYWNY: umowa ze sterowaniem sceny (test/selektory.mjs).
-        - section.rozdzial-sceny niesie stan w data-postep, data-akt, data-galaz, data-render, data-ruch.
-        - [data-scena-kadr] to jedyna lepka scena: kadr (img[data-still] szeroki i wysoki) i płótno.
-        - article[data-akt-id] to siedem aktów jako prawdziwy tekst; data-akt-id = id aktu z partytury.
-        - przyciski: [data-pomin] (Pomiń animację), [data-wybierz-galaz="dostep|usuniecie"] (aria-pressed),
-          [data-galaz-tekst="dostep|usuniecie"] to opis gałęzi (bez JS widać oba).
-        - tekst aktów 3 do 6 jest jasny na czerni, aktów 1, 2 i 7 ciemny na kości słoniowej (data-ton).
-        - cztery rozmiary w całym rozdziale: .wers (nagłówek i „Brak w mapie”), .haslo (zdania aktów), .opis/.zdanie, drobny (menu, pomiń).
-        - .plyta to jeden kamień przełamany linią pęknięcia na dwie połowy: dwie drogi klienta, dwie gałęzie wyboru.
-        - po rozdziale: #raport z [data-raport] i wierszami [data-wiersz].
+        THE FIRST BLOCK: one screen in the flow of the page and one event in time (blok1.js, blok1-dane.js).
+        - section.blok1 carries data-render="still|canvas"; html carries data-pekniecie="czeka" while the stone is still whole.
+        - [data-scena-kadr] holds the two stills and, with WebGL, the canvas. Without script, with reduced motion or
+          without WebGL the open stone is the picture: the page says the same thing.
+        - the text is ordinary text in document order; nothing in this block depends on scrolling.
       -->
-      <section
-        class="rozdzial-sceny"
-        id="rozdzial"
-        aria-labelledby="jak-h"
-        data-postep="0"
-        data-akt="przed"
-        data-galaz="dostep"
-        data-render="still"
-        data-ruch="0"
-      >
+      <section class="blok1" id="rozdzial" aria-labelledby="blok1-h" data-render="still">
         <div class="scena" data-scena-kadr>
-          <!-- Pierwszy obraz w kształcie okna: kamień stoi na każdym kadrze dokładnie tam, gdzie na płótnie, więc przejęcie przez scenę nic nie przesuwa -->
-          <picture>
-            <source
-              media="(max-width: 63.99em) and (max-aspect-ratio: 8/17)"
-              srcset="kadry/przed-wysoki.webp"
-              width="780"
-              height="2060"
-            />
-            <source
-              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
-              srcset="kadry/przed-niski.webp"
-              width="1052"
-              height="1760"
-            />
-            <source
-              media="(max-aspect-ratio: 22/15)"
-              srcset="kadry/przed-4x3.webp"
-              width="1584"
-              height="1080"
-            />
-            <source
-              media="(max-aspect-ratio: 27/16)"
-              srcset="kadry/przed-16x10.webp"
-              width="1823"
-              height="1080"
-            />
-            <source
-              media="(max-aspect-ratio: 17/9)"
-              srcset="kadry/przed-16x9.webp"
-              width="2040"
-              height="1080"
-            />
-            <img
-              class="kadr"
-              data-still
-              src="kadry/przed-szeroki.webp"
-              width="2592"
-              height="1080"
-              alt="Czarny kamień w jasnej sali. Jego długi cień na ścianie ma szczelinę, której w kamieniu nie ma."
-              decoding="async"
-              fetchpriority="high"
-            />
+          <picture class="kadr-otwarty">
+            <source media="(max-width: 63.99em) and (max-aspect-ratio: 8/17)" srcset="kadry/otwarty-wysoki.webp" width="780" height="2060" />
+            <source media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)" srcset="kadry/otwarty-niski.webp" width="1052" height="1760" />
+            <source media="(max-aspect-ratio: 43/30)" srcset="kadry/otwarty-4x3.webp" width="1440" height="1080" />
+            <source media="(max-aspect-ratio: 31/20)" srcset="kadry/otwarty-3x2.webp" width="1620" height="1080" />
+            <source media="(max-aspect-ratio: 33/20)" srcset="kadry/otwarty-16x10.webp" width="1728" height="1080" />
+            <source media="(max-aspect-ratio: 7/4)" srcset="kadry/otwarty-17x10.webp" width="1836" height="1080" />
+            <source media="(max-aspect-ratio: 37/20)" srcset="kadry/otwarty-16x9.webp" width="1944" height="1080" />
+            <source media="(max-aspect-ratio: 39/20)" srcset="kadry/otwarty-19x10.webp" width="2052" height="1080" />
+            <img class="kadr" data-still="otwarty" src="kadry/otwarty-szeroki.webp" width="2592" height="1080" alt="Czarny kamień w jasnej sali pękł od góry do dołu. Przez szczelinę pada światło i rysuje jasną linię na jego cieniu." decoding="async" fetchpriority="high" />
           </picture>
-          <picture class="kadr-akt" data-kadr-akt="swiatlo">
-            <source
-              media="(max-width: 63.99em) and (max-aspect-ratio: 8/17)"
-              srcset="kadry/akt-2-wysoki.webp"
-              width="780"
-              height="2060"
-            />
-            <source
-              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
-              srcset="kadry/akt-2-niski.webp"
-              width="1052"
-              height="1760"
-            />
-            <source
-              media="(max-aspect-ratio: 22/15)"
-              srcset="kadry/akt-2-4x3.webp"
-              width="1584"
-              height="1080"
-            />
-            <source
-              media="(max-aspect-ratio: 27/16)"
-              srcset="kadry/akt-2-16x10.webp"
-              width="1823"
-              height="1080"
-            />
-            <source
-              media="(max-aspect-ratio: 17/9)"
-              srcset="kadry/akt-2-16x9.webp"
-              width="2040"
-              height="1080"
-            />
-            <img
-              src="kadry/akt-2-szeroki.webp"
-              width="2592"
-              height="1080"
-              loading="lazy"
-              decoding="async"
-              alt=""
-            />
-          </picture>
-          <picture class="kadr-akt" data-kadr-akt="skala">
-            <source
-              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
-              srcset="kadry/akt-3-wysoki.webp"
-              width="780"
-              height="1920"
-            />
-            <img
-              src="kadry/akt-3-szeroki.webp"
-              width="1440"
-              height="1080"
-              loading="lazy"
-              decoding="async"
-              alt=""
-            />
-          </picture>
-          <picture class="kadr-akt" data-kadr-akt="anamorfoza">
-            <source
-              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
-              srcset="kadry/akt-4-wysoki.webp"
-              width="780"
-              height="1920"
-            />
-            <img
-              src="kadry/akt-4-szeroki.webp"
-              width="1440"
-              height="1080"
-              loading="lazy"
-              decoding="async"
-              alt=""
-            />
-          </picture>
-          <picture class="kadr-akt" data-kadr-akt="druga-strona">
-            <source
-              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
-              srcset="kadry/akt-5-wysoki.webp"
-              width="780"
-              height="1920"
-            />
-            <img
-              src="kadry/akt-5-szeroki.webp"
-              width="1440"
-              height="1080"
-              loading="lazy"
-              decoding="async"
-              alt=""
-            />
-          </picture>
-          <picture class="kadr-akt" data-kadr-akt="wybor" data-wariant="dostep">
-            <source
-              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
-              srcset="kadry/akt-6-dostep-wysoki.webp"
-              width="780"
-              height="1920"
-            />
-            <img
-              src="kadry/akt-6-dostep-szeroki.webp"
-              width="1440"
-              height="1080"
-              loading="lazy"
-              decoding="async"
-              alt=""
-            />
-          </picture>
-          <picture class="kadr-akt" data-kadr-akt="wybor" data-wariant="usuniecie">
-            <source
-              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
-              srcset="kadry/akt-6-usuniecie-wysoki.webp"
-              width="780"
-              height="1920"
-            />
-            <img
-              src="kadry/akt-6-usuniecie-szeroki.webp"
-              width="1440"
-              height="1080"
-              loading="lazy"
-              decoding="async"
-              alt=""
-            />
-          </picture>
-          <picture class="kadr-akt" data-kadr-akt="cien">
-            <source
-              media="(max-width: 63.99em) and (max-aspect-ratio: 8/17)"
-              srcset="kadry/akt-7-wysoki.webp"
-              width="780"
-              height="2060"
-            />
-            <source
-              media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)"
-              srcset="kadry/akt-7-niski.webp"
-              width="1052"
-              height="1760"
-            />
-            <source
-              media="(max-aspect-ratio: 22/15)"
-              srcset="kadry/akt-7-4x3.webp"
-              width="1584"
-              height="1080"
-            />
-            <source
-              media="(max-aspect-ratio: 27/16)"
-              srcset="kadry/akt-7-16x10.webp"
-              width="1823"
-              height="1080"
-            />
-            <source
-              media="(max-aspect-ratio: 17/9)"
-              srcset="kadry/akt-7-16x9.webp"
-              width="2040"
-              height="1080"
-            />
-            <img
-              src="kadry/akt-7-szeroki.webp"
-              width="2592"
-              height="1080"
-              loading="lazy"
-              decoding="async"
-              alt=""
-            />
+          <picture class="kadr-caly">
+            <source media="(max-width: 63.99em) and (max-aspect-ratio: 8/17)" srcset="kadry/caly-wysoki.webp" width="780" height="2060" />
+            <source media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)" srcset="kadry/caly-niski.webp" width="1052" height="1760" />
+            <source media="(max-aspect-ratio: 43/30)" srcset="kadry/caly-4x3.webp" width="1440" height="1080" />
+            <source media="(max-aspect-ratio: 31/20)" srcset="kadry/caly-3x2.webp" width="1620" height="1080" />
+            <source media="(max-aspect-ratio: 33/20)" srcset="kadry/caly-16x10.webp" width="1728" height="1080" />
+            <source media="(max-aspect-ratio: 7/4)" srcset="kadry/caly-17x10.webp" width="1836" height="1080" />
+            <source media="(max-aspect-ratio: 37/20)" srcset="kadry/caly-16x9.webp" width="1944" height="1080" />
+            <source media="(max-aspect-ratio: 39/20)" srcset="kadry/caly-19x10.webp" width="2052" height="1080" />
+            <img class="kadr" data-still="caly" src="kadry/caly-szeroki.webp" width="2592" height="1080" alt="" decoding="async" />
           </picture>
         </div>
-        <span id="jak" class="kotwica-aktu"></span>
-        <div class="akty">
-          <button type="button" class="pomin" data-pomin hidden>Pomiń animację</button>
-
-          <!-- 1. Wiersz stoi na linii podłogi i wchodzi w cień. Zdanie ma tę samą szerokość. Płyta: dwie połowy jednego kamienia. -->
-          <article class="akt akt-1" data-akt-id="przed" data-tekst="przed" data-ton="ciemny">
-            <div class="akt-w">
-              <h1 class="wers" aria-label="Gdzie trafiają dane?">
-                <span class="w wo"
-                  >G<span class="k1">d</span>zie <span class="k1">t</span
-                  ><span class="k2">r</span>afiają</span
-                ><span class="sp"> </span><span class="w">dane?</span>
-              </h1>
-              <p class="zdanie">
-                Stonekeep czyta kod sklepu i pokazuje pola, których brakuje w mapie, czyli w spisie
-                danych&nbsp;osobowych.
-              </p>
-              <p class="plyta">
-                <a href="raport-przykladowy.html" data-cta="hero-raport"
-                  >Zobacz przykładowy raport</a
-                >
-                <a href="sprawdz-projekt.html" data-cta="hero-sprawdz">Sprawdź swój projekt</a>
-              </p>
-            </div>
-          </article>
-
-          <!-- 2. Kod stoi nad linią, mapa leży pod nią. -->
-          <article class="akt akt-2" data-akt-id="swiatlo" data-tekst="swiatlo" data-ton="ciemny">
-            <div class="akt-w">
-              <h2 class="haslo">
-                <span class="w">W kodzie przybyło <span class="r">jedno pole.</span></span>
-                <span class="w">W mapie nie <span class="r">przybyło nic.</span></span>
-              </h2>
-            </div>
-          </article>
-
-          <article class="akt akt-3" data-akt-id="skala" data-tekst="skala" data-ton="jasny">
-            <figure class="bez-js slot-kamieniolom">
-              <picture
-                ><source
-                  media="(max-width: 47.99em)"
-                  srcset="kadry/kamieniolom-wysoki.webp"
-                  width="240"
-                  height="300" />
-                <img
-                  src="kadry/kamieniolom-szeroki.webp"
-                  width="1440"
-                  height="300"
-                  loading="lazy"
-                  decoding="async"
-                  alt=""
-              /></picture>
-            </figure>
-            <div class="akt-w">
-              <h2 class="haslo">
-                <span class="w wo">Stonekeep czyta</span> <span class="w wp">nazwy, nie dane.</span>
-              </h2>
-              <p class="opis">
-                Wie, że w kodzie jest kolumna „telefon”. Numerów nie widzi, bo kontrola nie łączy
-                się ze sklepem ani z&nbsp;bazą.
-              </p>
-            </div>
-          </article>
-
-          <!-- 4. Słowo users.pesel jest wykute w kamieniu; napis jest jego drugim wierszem. -->
-          <article
-            class="akt akt-4"
-            data-akt-id="anamorfoza"
-            data-tekst="anamorfoza"
-            data-ton="jasny"
-          >
-            <div class="akt-w">
-              <h2 id="jak-h" class="wers" data-anamorfoza-tekst>
-                <span class="wykute"><code>users.pesel</code>: </span>Brak w mapie
-              </h2>
-              <p class="opis" data-tekst="anamorfoza-opis">
-                To pole na numer PESEL. Stonekeep znalazł je w kodzie po nazwie. Jeśli włączysz
-                kontrolę przed wydaniem, nowa wersja sklepu poczeka, aż ktoś wpisze je do mapy albo
-                usunie.
-              </p>
-            </div>
-          </article>
-
-          <article
-            class="akt akt-5"
-            data-akt-id="druga-strona"
-            data-tekst="druga-strona"
-            data-ton="jasny"
-          >
-            <div class="akt-w">
-              <div class="nad">
-                <p class="znak-symulacji">Symulacja</p>
-                <h2 class="haslo">
-                  <span class="w wp">Klient pyta</span> <span class="w wo">o swoje dane.</span>
-                  <span class="w wo">Są w czterech</span> <span class="w wp">miejscach.</span>
-                </h2>
-              </div>
-              <p class="opis">Program obsłuży tylko te usługi, które sam&nbsp;podłączysz.</p>
-            </div>
-          </article>
-
-          <article
-            class="akt akt-6"
-            id="zostaje"
-            data-akt-id="wybor"
-            data-tekst="wybor"
-            data-ton="jasny"
-          >
-            <div class="akt-w">
-              <div class="nad">
-                <p class="znak-symulacji">Symulacja na atrapach usług</p>
-                <h2 class="haslo">
-                  <span class="w wo">Co zrobi <span class="r wp">program,</span></span>
-                  <span class="w wo">a co człowiek?</span>
-                </h2>
-              </div>
-              <p class="plyta wybor-galezi" role="group" aria-label="Wniosek klienta">
-                <button type="button" data-wybierz-galaz="dostep" aria-pressed="true" hidden>
-                  Dostęp
-                </button>
-                <button type="button" data-wybierz-galaz="usuniecie" aria-pressed="false" hidden>
-                  Usunięcie
-                </button>
-              </p>
-              <div class="galezie">
-                <div class="galaz" data-galaz-tekst="dostep" data-tekst="wybor-dostep">
-                  <h3>Dostęp</h3>
-                  <p class="opis">
-                    <b>Program</b> kopiuje profil klienta i fakturę. Dane od dostawcy zbiera
-                    <b>człowiek</b>: pyta PayU i&nbsp;Przelewy24.
-                  </p>
-                  <p class="opis uwaga-wersji">
-                    Usuwania i eksportu z wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne:
-                    poprawiamy je w&nbsp;następnej wersji. Skan i&nbsp;kontrola nie dotykają bazy.
-                  </p>
-                </div>
-                <div class="galaz" data-galaz-tekst="usuniecie" data-tekst="wybor-usuniecie">
-                  <h3>Usunięcie</h3>
-                  <p class="opis">
-                    <b>Program</b> usuwa profil z bazy sklepu i karty zapisane w PayU.
-                    <b>Człowiek</b> pisze do Przelewy24 i decyduje o fakturze, zamówieniach
-                    i&nbsp;BLIK-u.
-                  </p>
-                  <p class="opis uwaga-wersji">
-                    Usuwania i eksportu z wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne:
-                    poprawiamy je w&nbsp;następnej wersji. Skan i&nbsp;kontrola nie dotykają bazy.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <!-- 7. Ten sam wiersz na tej samej linii. Ściana, pusta w pierwszym kadrze, jest teraz raportem. -->
-          <article class="akt akt-7" data-akt-id="cien" data-tekst="cien" data-ton="ciemny">
-            <div class="raport-scena" data-raport>
-              <ol class="wiersze-sc" aria-label="Raport z kontroli: cztery pola projektu">
-                <li class="w-nowy" data-wiersz>
-                  <a href="#raport" data-wybierz-pole="users.pesel" tabindex="-1"
-                    ><span class="pole">users.pesel</span><span class="co">numer PESEL</span
-                    ><span class="stan stan-brak">brak w mapie</span
-                    ><span class="sr">: pokaż w przykładzie poniżej</span></a
-                  >
-                </li>
-                <li data-wiersz>
-                  <a href="#raport" data-wybierz-pole="users.email" tabindex="-1"
-                    ><span class="pole">users.email</span><span class="co">adres e-mail</span
-                    ><span class="stan">w mapie</span
-                    ><span class="sr">: pokaż w przykładzie poniżej</span></a
-                  >
-                </li>
-                <li data-wiersz>
-                  <a href="#raport" data-wybierz-pole="users.full_name" tabindex="-1"
-                    ><span class="pole">users.full_name</span><span class="co">imię i nazwisko</span
-                    ><span class="stan">w mapie</span
-                    ><span class="sr">: pokaż w przykładzie poniżej</span></a
-                  >
-                </li>
-                <li data-wiersz>
-                  <a href="#raport" data-wybierz-pole="orders.delivery_address" tabindex="-1"
-                    ><span class="pole">orders.delivery_address</span
-                    ><span class="co">adres dostawy</span><span class="stan">w mapie</span
-                    ><span class="sr">: pokaż w przykładzie poniżej</span></a
-                  >
-                </li>
-              </ol>
-              <!--if:release.pending-->
-              <p class="przypis">
-                <span
-                  >Wersja {{release.current}} pokazuje wynik w terminalu, czyli w oknie poleceń.
-                  Raport na jednej stronie będzie
-                  <span class="soon">w następnej wersji</span>.</span
-                >
-              </p>
-              <!--/if:release.pending-->
-            </div>
-            <div class="akt-w">
-              <h2 class="haslo">
-                <span class="w">Zostaje raport.</span> <span class="w wo">Czyta go człowiek.</span>
-              </h2>
-              <p class="opis">
-                Program poznaje pola po nazwach, więc wynik ktoś musi&nbsp;przejrzeć.
-              </p>
-              <p class="plyta">
-                <a href="raport-przykladowy.html" data-cta="koniec-raport"
-                  >Zobacz przykładowy raport</a
-                >
-                <a href="sprawdz-projekt.html" data-cta="koniec-sprawdz">Sprawdź swój projekt</a>
-              </p>
-            </div>
-          </article>
+        <div class="b1-tekst">
+          <h1 id="blok1-h" class="wers" aria-label="Gdzie trafiają dane?">
+            <span class="w wo"
+              >G<span class="k1">d</span>zie <span class="k1">t</span
+              ><span class="k2">r</span>afiają</span
+            ><span class="sp"> </span><span class="w">dane?</span>
+          </h1>
+          <p class="zdanie">
+            Stonekeep czyta kod sklepu i pokazuje pola, których brakuje w mapie, czyli w spisie
+            danych&nbsp;osobowych.
+          </p>
+          <p class="plyta">
+            <a href="raport-przykladowy.html" data-cta="hero-raport">Zobacz przykładowy raport</a>
+            <a href="sprawdz-projekt.html" data-cta="hero-sprawdz">Sprawdź swój projekt</a>
+          </p>
         </div>
+      </section>
+
+      <!-- The second sentence, directly below in the flow. „Jak działa” leads here: the example under it is the answer. -->
+      <section class="blok2" id="jak" aria-labelledby="jak-h">
+        <h2 id="jak-h" class="haslo">
+          <span class="w">W kodzie przybyło <span class="r">jedno pole.</span></span>
+          <span class="w">W mapie nie <span class="r">przybyło nic.</span></span>
+        </h2>
       </section>
 
 <link rel="stylesheet" href="dol/dol.css" />
@@ -865,6 +453,7 @@
       <!-- ============ 3. KTO CO ROBI ============ -->
       <section class="d d-zakres" id="zakres" aria-labelledby="zakres-h">
         <div class="kadr">
+          <span id="zostaje"></span>
           <div class="tlo" data-stany="zasieg">
             <picture class="stan stan-1"><img src="kadry/dol/zakres-1-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" /></picture>
             <picture class="stan stan-2"><img src="kadry/dol/zakres-2-szeroki.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="" /></picture>
@@ -883,6 +472,10 @@
             Wersja {{release.current}}. Połączenia z usługami sprawdziliśmy na atrapach API, nie
             na prawdziwych kontach dostawców. Wybierz sprawę: zobaczysz, co robi program, co
             decyduje człowiek i czego Stonekeep nie obejmuje.
+            <strong class="uwaga-wersji">
+              Usuwania i eksportu z wersji 0.9.0 nie uruchamiaj na danych, które są Ci potrzebne:
+              poprawiamy je w&nbsp;następnej wersji. Skan i&nbsp;kontrola nie dotykają bazy.
+            </strong>
           </p>
           <div class="matryca" id="matryca">
               <table class="modes">
