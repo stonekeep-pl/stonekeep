@@ -225,6 +225,8 @@ describe('a type that SQL does not spell out, or a new name that comes with it',
   it.each([
     ['telefon', 'varchar(20)', 'varchar(64)'],
     ['email', 'varchar(100)', 'text'],
+    ['imie', 'varchar(20)', 'varchar(60)'],
+    ['ulica', 'varchar(50)', 'varchar(255)'],
   ])('%s from %s to %s asks nobody: its form is known', async (column, from, to) => {
     answerFor(`klienci.${column}`);
     await step({ 'a.sql': `CREATE TABLE klienci (id int, ${column} ${from});\n` }, 'A');
@@ -232,4 +234,23 @@ describe('a type that SQL does not spell out, or a new name that comes with it',
     await step({ 'a.sql': `CREATE TABLE klienci (id int, ${column} ${to});\n` }, 'B');
     expect((await run('pr', '--base', 'main')).out).not.toContain('typ pola zmienił się');
   });
+
+  it.each([
+    ['telefon', 'int', 'text[]'],
+    ['telefon', 'varchar(20)', 'varchar(20)[]'],
+    ['email', 'varchar(255)', 'text[]'],
+    ['imie', 'varchar(20)', 'text'],
+    ['imie', 'varchar(20)', 'varchar(20)[]'],
+    ['pesel', 'char(11)', 'varchar(255)'],
+    ['plec', 'char(1)', 'varchar(60)'],
+  ])(
+    '%s from %s to %s is asked about: it holds more than its form needs',
+    async (column, from, to) => {
+      answerFor(`klienci.${column}`);
+      await step({ 'a.sql': `CREATE TABLE klienci (id int, ${column} ${from});\n` }, 'A');
+      branch();
+      await step({ 'a.sql': `CREATE TABLE klienci (id int, ${column} ${to});\n` }, 'B');
+      await asks(from, to);
+    },
+  );
 });

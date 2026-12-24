@@ -12,7 +12,7 @@
  * and the day is over. Renewing it is possible in a pull request that changes nothing else.
  */
 import type { ReviewFinding, ReviewResult, ReviewSnapshot } from '../review-types.js';
-import { coarseType, holdsMore } from '../normalize.js';
+import { holdsMore, openness, staysShort } from '../normalize.js';
 import { isUndetermined } from '../review-types.js';
 import { fieldFinder, type FieldIdentity } from '../identity.js';
 import { fieldsNamed, withNamesOf, renamesSince } from '../map-diff.js';
@@ -326,9 +326,11 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     if (before === undefined || after === undefined || !holdsMore(before, after)) continue;
     const was = fieldsBefore.get(earlier ?? id) ?? fieldsBefore.get(id);
     const is = fieldsNow.get(id);
-    // a telephone or an e-mail has its form: more room alone changes nothing, a structure does
-    const formed = (is ?? was)?.category === 'contact' && coarseType(after) === 'string';
-    if (formed) continue;
+    // a telephone or an e-mail has its form: more room alone changes nothing, a list or a structure does
+    const category = (is ?? was)?.category;
+    if (category === 'contact' && openness(after) !== 'any') continue;
+    // `imie varchar(20)` that became `varchar(60)`: still a name
+    if ((category === 'identity' || category === 'location') && staysShort(before, after)) continue;
     const a =
       answers(base.snapshot, id) ??
       (earlier === undefined ? undefined : answers(base.snapshot, earlier));

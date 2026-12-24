@@ -82,6 +82,12 @@ export function holdsMore(was: string | undefined, is: string | undefined): bool
   return now === Infinity ? before <= 200 : before <= 50 && now >= 3 * before;
 }
 
+/** Two limits of a name or an address: longer than a code, and no room for a story. */
+export function staysShort(was: string | undefined, is: string | undefined): boolean {
+  const [before, now] = [roomIn(was), roomIn(is)];
+  return before !== undefined && now !== undefined && before >= 15 && now <= 255;
+}
+
 /** Map a declared type from any supported source to a coarse type. */
 export function coarseType(rawType: string | undefined): CoarseType {
   if (rawType === undefined) return 'unknown';
