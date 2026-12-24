@@ -73,30 +73,44 @@ export const MAX_FIELDS = 200_000;
 /** For the whole scan, reading and judging. An ordinary project needs a second. */
 export const MAX_SCAN_MS = 300_000;
 
-/** How much of a file that is too large is read to see whether it is a schema. */
-const BEGINNING_BYTES = 64 * 1024;
+/** How much of a file that is too large is searched for the marks of a schema, and how much at once. */
+const MAX_SEARCHED = 50 * 1024 * 1024;
+const PIECE = 1024 * 1024;
+/** Kept of the piece before, so that a mark which is cut in two is seen. */
+const OVERLAP = 256;
+/** Tools that sort by name write `components` first and `openapi` far below. */
+const SCHEMA_KEY = /(?<![\w$-])["']?(?:openapi|swagger|asyncapi|\$schema)["']?\s*:/;
+const SCHEMA_PART = /\b(?:properties|components|definitions)\b/;
 
-/** The first bytes of a file, never more: a file over the limit is not read into memory. */
-function beginningOf(path: string): string {
-  let file: number | undefined;
+/**
+ * The marks by which the parsers know a schema: an entity of TypeORM, a JSON Schema or OpenAPI with fields.
+ * In a file over the limit, which is read piece by piece and never held in memory.
+ */
+function marksOf(path: string, rel: string): 'schema' | 'none' | 'none-so-far' {
+  const isCode = /\.[cm]?ts$/i.test(rel);
+  // `from` and `subarray`: the page of the preview has no more of Buffer than that
+  const buffer = Buffer.from(new Uint8Array(PIECE));
+  const file = openSync(path, 'r');
   try {
-    file = openSync(path, 'r');
-    const buffer = Buffer.alloc(BEGINNING_BYTES);
-    return buffer.subarray(0, readSync(file, buffer, 0, BEGINNING_BYTES, 0)).toString('utf8');
-  } catch {
-    return '';
+    let [text, hasKey, hasPart] = ['', false, false];
+    for (let at = 0; at < MAX_SEARCHED;) {
+      const read = readSync(file, buffer, 0, PIECE, at);
+      if (read === 0) return 'none';
+      at += read;
+      // the marks are plain letters in every encoding; UTF-16 has a zero beside each. A letter stands for
+      // what was cut off, so that the end of a longer word is not taken for a mark
+      text =
+        (text && `x${text.slice(-OVERLAP)}`) +
+        buffer.subarray(0, read).toString('latin1').replaceAll('\0', '');
+      if (isCode) hasKey = hasPart = looksLikeTypeOrm(text);
+      hasKey ||= SCHEMA_KEY.test(text);
+      hasPart ||= SCHEMA_PART.test(text);
+      if (hasKey && hasPart) return 'schema';
+    }
+    return 'none-so-far';
   } finally {
-    if (file !== undefined) closeSync(file);
+    closeSync(file);
   }
-}
-
-/** The marks by which the parsers know a schema: an entity of TypeORM, a JSON Schema or OpenAPI with fields. */
-function beginningShowsSchema(rel: string, head: string): boolean {
-  if (/\.[cm]?ts$/i.test(rel)) return looksLikeTypeOrm(head);
-  return (
-    /["']?(?:openapi|swagger|asyncapi|\$schema)["']?\s*:/.test(head) &&
-    /\b(?:properties|components|definitions)\b/.test(head)
-  );
 }
 
 /** A name that the scan would read as a schema. */
@@ -235,17 +249,23 @@ export function collectSchemaFields(
   incomplete: string[];
   notChecked: NotChecked[];
   /** Files that are schemas only by what they hold, and that could not be read: a warning, see `scan`. */
-  unreadable: { file: string; problem: string }[];
+  unreadable: { file: string; problem: string; mapped: string }[];
 } {
   const warnings: string[] = [];
   const incomplete: string[] = [];
-  const unreadable: { file: string; problem: string }[] = [];
+  const unreadable: { file: string; problem: string; mapped: string }[] = [];
   /** A SQL or Prisma file is a schema by its name; any other only by its content, which was not seen. */
-  const unread = (rel: string, certain: boolean, problem: string): void => {
+  const unread = (
+    rel: string,
+    certain: boolean,
+    problem: string,
+    /** The same when the map has fields from the file: then it did hold a schema. */
+    mapped = problem,
+  ): void => {
     if (certain) incomplete.push(problem);
     else {
       warnings.push(problem);
-      unreadable.push({ file: rel, problem });
+      unreadable.push({ file: rel, problem, mapped });
     }
   };
   const notChecked: NotChecked[] = [];
@@ -274,19 +294,20 @@ export function collectSchemaFields(
         return undefined;
       }
       if (found.size > MAX_FILE_BYTES) {
-        // a file that is a schema only by what it holds: its beginning tells, read without the rest
-        const shows = !certain && beginningShowsSchema(rel, beginningOf(abs));
-        if (certain || shows)
-          incomplete.push(
-            `Skipped ${rel}: larger than ${MAX_FILE_BYTES} bytes` +
-              (shows ? ', and its beginning shows a schema' : '') +
-              '. Split it, or list it under "exclude" if it holds no schema',
-          );
+        const large = `Skipped ${rel}: larger than ${MAX_FILE_BYTES} bytes`;
+        const todo = '. Split it, or list it under "exclude" if it holds no schema';
+        // a JSON, YAML or TypeScript file is a schema only by what it holds
+        const marks = certain ? undefined : marksOf(abs, rel);
+        if (marks === undefined || marks === 'schema')
+          incomplete.push(large + (marks ? ', and it has the marks of a schema' : '') + todo);
         else
           unread(
             rel,
             false,
-            `Skipped ${rel}: larger than ${MAX_FILE_BYTES} bytes; by its beginning it holds no schema`,
+            marks === 'none'
+              ? `${large}; it has no marks of a schema`
+              : `${large}; its first ${MAX_SEARCHED} bytes have no marks of a schema`,
+            `${large}, and the data map has fields from it${todo}`,
           );
         return undefined;
       }
@@ -950,8 +971,8 @@ export function scan(
   // A TypeScript, JSON or YAML file that cannot be read is a warning: it may hold no schema. When the
   // map has fields from it, it did, and without it those fields would look gone.
   const mapped = new Set(earlier?.fields.map((f) => f.location.file) ?? []);
-  const lost = collected.unreadable.filter((u) => mapped.has(u.file)).map((u) => u.problem);
-  const problems = [...collected.incomplete, ...lost, ...incomplete];
+  const lost = collected.unreadable.filter((u) => mapped.has(u.file));
+  const problems = [...collected.incomplete, ...lost.map((u) => u.mapped), ...incomplete];
   return {
     fields: judged.found,
     reasons: judged.reasons,
@@ -962,7 +983,7 @@ export function scan(
     notChecked: collected.notChecked,
     schemaFieldCount: collected.fields.length,
     filesScanned: collected.filesScanned,
-    warnings: collected.warnings.filter((w) => !lost.includes(w)),
+    warnings: collected.warnings.filter((w) => !lost.some((u) => u.problem === w)),
     // A file that could not be parsed already names the reason.
     incomplete:
       collected.fields.length === 0 && problems.length === 0

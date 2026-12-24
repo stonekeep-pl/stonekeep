@@ -7,6 +7,8 @@ const AT = String.raw`(.+?) near line (\d+)`;
 const at = (file = '', line = ''): string => `${file}, wiersz ${line}`;
 const LIST = '(?:\\. (?:Split it, or list|List) it under "exclude" if it holds no schema)?';
 
+const megabytesPl = (bytes = ''): string => `${Number(bytes) / 1024 / 1024} MB`;
+
 /** The limits for all schemas together. */
 function whySkipped(why = ''): string {
   const size = /more than (\d+) MB together/.exec(why)?.[1];
@@ -79,19 +81,23 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   ],
   [/^Could not parse (.+)$/, (f) => `${f}: nie udało się odczytać pliku`],
   [
-    /^Skipped (.+?): larger than (\d+) bytes, and its beginning shows a schema\. Split it, or list it under "exclude" if it holds no schema$/,
-    (f, n) =>
-      `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB), a jego początek pokazuje schemat. Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
+    /^Skipped (.+?): larger than (\d+) bytes, and (it has the marks of a schema|the data map has fields from it)\. Split it, or list it under "exclude" if it holds no schema$/,
+    (f, n, why) =>
+      `${f}: plik jest za duży (limit: ${megabytesPl(n)}), a ${why.startsWith('the') ? 'mapa danych ma z niego pola' : 'wygląda na schemat'}. Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
   ],
   [
-    /^Skipped (.+?): larger than (\d+) bytes; by its beginning it holds no schema$/,
-    (f, n) =>
-      `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB); sądząc po jego początku, nie ma w nim schematu`,
+    /^Skipped (.+?): larger than (\d+) bytes; it has no marks of a schema$/,
+    (f, n) => `${f}: plik jest za duży (limit: ${megabytesPl(n)}); nie widać w nim schematu`,
+  ],
+  [
+    /^Skipped (.+?): larger than (\d+) bytes; its first (\d+) bytes have no marks of a schema$/,
+    (f, n, seen) =>
+      `${f}: plik jest za duży (limit: ${megabytesPl(n)}); w pierwszych ${megabytesPl(seen)} nie widać schematu, reszty nie przejrzano`,
   ],
   [
     new RegExp(`^Skipped (.+?): larger than (\\d+) bytes${LIST}$`),
     (f, n) =>
-      `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB). Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
+      `${f}: plik jest za duży (limit: ${megabytesPl(n)}). Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
   ],
   [
     /^Skipped (.+?): not a regular file \(a pipe, a device or a link to one\), which is never opened$/,
