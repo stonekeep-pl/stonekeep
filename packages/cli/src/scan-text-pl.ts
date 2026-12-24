@@ -34,6 +34,7 @@ export interface ScanTexts {
   /** Instead of the sentence of the scanner, which is English. */
   nothingRead: string;
   notWhole: string;
+  partialMap: (kept: number) => string;
   mapLeft: string;
   mapNotWritten: string;
   unreadSources: (n: number) => string;
@@ -173,6 +174,8 @@ export const PL: ScanTexts = {
     'Nie odczytano żadnego schematu. Stonekeep czyta migracje SQL (.sql), Prismę (.prisma), encje TypeORM (.ts), JSON Schema i OpenAPI (.json, .yaml). Nie czyta modeli Django, Rails, Laravel ani Hibernate, ani Liquibase XML. Sprawdź ścieżkę i „exclude” w ustawieniach albo wyeksportuj schemat do SQL, dodaj go do projektu i uruchom polecenie jeszcze raz, np. „pg_dump --schema-only”, w Laravelu „php artisan schema:dump”, „manage.py sqlmigrate” albo „liquibase update-sql”',
   notWhole:
     'Skan nie obejmuje całego repozytorium: popraw pliki wymienione wyżej albo wpisz je w „exclude”. Do tego czasu „stonekeep scan” kończy się kodem 4, a „stonekeep check” błędem (z --allow-incomplete oba kodem 0).',
+  partialMap: (kept) =>
+    `Mapa danych jest oznaczona jako niepełna („incomplete”: true), a ropa, porady, dokumenty, raporty i MCP o tym mówią. ${kept > 0 ? `Z poprzedniej mapy zachowano pola, których ten skan nie potwierdził: ${kept}. ` : ''}Pełny skan zapisze mapę bez oznaczenia i bez tych pól, jeśli ich już nie ma.`,
   mapLeft: 'Dotychczasowa mapa danych została bez zmian.',
   mapNotWritten: 'Mapy danych nie zapisano.',
   unreadSources: (n) =>

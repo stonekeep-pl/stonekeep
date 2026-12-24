@@ -45,6 +45,7 @@ Polecenia `delete`, `export`, `discover`, `breach` i `evidence` potrzebują tera
 - Skrypt, który czyta tekst `check`, zgubi liczbę pól. Czytaj `--format json` (`ok`, `unmapped`) albo kod wyjścia.
 - `delete --apply` bez `--plan` kończy się kodem 2. Próba z pytaniami bez odpowiedzi kończy się kodem 5.
 - `scan`, który nie odczytał wszystkich plików schematu, kończy się kodem 4 (np. plik, którego nie da się przeczytać, projekt większy niż 25 MB albo pięć minut pracy). Wersja 0.9.0 kończyła się kodem 0. Mapa i tak powstaje, a pominięte pliki są wymienione. Skrypt, który przerywa przy każdym kodzie innym niż 0, zatrzyma się tutaj. Czytaj `"complete"` z `--json` albo dodaj `--allow-incomplete`, jeśli niepełna mapa wystarczy. Pliki CI z `init` i GitHub Action uruchamiają `check`, którego kody się nie zmieniły. Projekt, którego schematy odczytano w całości, kończy się kodem 0 jak dotąd.
+- Mapa zapisana przez taki niepełny skan ma pole `"incomplete": true`. Zachowuje pola poprzedniej mapy, których skan tym razem nie potwierdził, a `ropa`, `porady`, `dokumenty`, `policy --init`, `pr`, `wydanie` i `report` piszą, że jest niepełna. Wersja 0.9.0 odrzuca taką mapę kodem 2, tak jak mapę w wersji 2. Pełny skan zapisuje mapę bez tego pola.
 
 ## Jak wrócić
 

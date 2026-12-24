@@ -284,7 +284,7 @@ export async function watchRowsThatStay(
   }
   return async () => {
     const out: ScopeFinding[] = [];
-    for (const look of looks) out.push(...(await look()));
+    for (const look of looks) for (const one of await look()) out.push(one);
     const refused = out.filter((f) => f.cause === 'unplanned_change');
     return {
       // The rows say more than the sum over the same table.

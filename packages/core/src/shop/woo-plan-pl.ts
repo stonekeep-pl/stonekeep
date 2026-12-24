@@ -127,8 +127,11 @@ export function renderWooPlanPl(plan: WooPlan): string {
   );
 
   const rows = [...plan.sections, ...plan.additional];
-  const name = Math.max(...rows.map((r) => WOO_SECTION_PL[r.id].length));
-  const decision = Math.max(...rows.map((r) => WOO_DECISION_PL[r.decision].length));
+  const name = rows.reduce((w, r) => Math.max(w, WOO_SECTION_PL[r.id].length), -Infinity);
+  const decision = rows.reduce(
+    (w, r) => Math.max(w, WOO_DECISION_PL[r.decision].length),
+    -Infinity,
+  );
   const print = (list: readonly (typeof rows)[number][]): void => {
     for (const r of list) {
       lines.push(

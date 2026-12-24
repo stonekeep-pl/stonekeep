@@ -79,7 +79,7 @@ export function assessQuestion(q: QuestionnaireFile, id: string, ctx: TimeContex
       reasons.push('odpowiedź nie ma żadnego dowodu');
     } else if (Object.keys(problems).length > 0) {
       effective = 'wymaga przeglądu';
-      reasons.push(...Object.values(problems));
+      for (const one of Object.values(problems)) reasons.push(one);
     }
   }
   if (effective === 'wymaga przeglądu' && answer.autoReason !== undefined && reasons.length === 0)

@@ -270,7 +270,7 @@ class GetresponseConnector implements SaasConnector {
         coverage.push(coverageOfFound('contact', confirmed, dryRun));
       if (stillThere > 0) coverage.push(open('contact', 'still_there', stillThere));
       if (targets.length > 0 || found.others + found.decided > 0)
-        coverage.push(...restOf('other_contact', found, dryRun, false));
+        for (const one of restOf('other_contact', found, dryRun, false)) coverage.push(one);
     }
     coverage.push({
       resource: 'inactive_contact',

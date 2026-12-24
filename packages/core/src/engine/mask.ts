@@ -435,7 +435,7 @@ async function copyTable(
         for (const d of deferred) masked[names.indexOf(d)] = null;
       }
       const start = params.length;
-      params.push(...masked);
+      for (const one of masked) params.push(one);
       tuples.push(`(${masked.map((_, i) => `$${start + i + 1}`).join(', ')})`);
     }
     await target.query(
@@ -457,7 +457,7 @@ async function copyTable(
       const params: (string | null)[] = [];
       const tuples = slice.map((r) => {
         const start = params.length;
-        params.push(...r);
+        for (const one of r) params.push(one);
         return `(${r.map((_, j) => `$${start + j + 1}::${q(allCols[j]?.udtName ?? 'text')}`).join(', ')})`;
       });
       const alias = allCols.map((_, j) => `c${j}`);

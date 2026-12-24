@@ -24,6 +24,7 @@ import { ciChecks } from './ci.js';
 import { speaking } from './hint.js';
 import type { Io } from './index.js';
 import { noteOpenQuestions } from './open-questions.js';
+import { PARTIAL_MAP_EN, PARTIAL_MAP_PL } from './partial-map.js';
 
 export const DOCUMENTS_DIR = 'rodo';
 
@@ -142,6 +143,11 @@ function advise(path: string, flags: AdviceFlags, plain: Io, io: Io): number {
     );
   }
   if (format === 'text') noteOpenQuestions(project.config, io, lang);
+  const partial = project.datamap.incomplete === true;
+  if (partial)
+    io.stderr(
+      `${lang === 'pl' ? 'uwaga' : 'warning'}: ${lang === 'pl' ? PARTIAL_MAP_PL : PARTIAL_MAP_EN}\n`,
+    );
   const advice = adviseProject({
     datamap: project.datamap,
     ropa: project.ropa,
@@ -149,11 +155,12 @@ function advise(path: string, flags: AdviceFlags, plain: Io, io: Io): number {
     hasDocuments: project.hasDocuments,
     language: lang,
   });
+  const said = lang === 'pl' ? PARTIAL_MAP_PL : PARTIAL_MAP_EN;
   const output =
     format === 'json'
-      ? `${JSON.stringify(advice, null, 2)}\n`
+      ? `${JSON.stringify(partial ? { mapIncomplete: said, advice } : advice, null, 2)}\n`
       : format === 'markdown'
-        ? renderAdviceMarkdown(advice, lang)
+        ? `${partial ? `> ${said}\n\n` : ''}${renderAdviceMarkdown(advice, lang)}`
         : renderAdviceText(advice, lang);
   if (flags.out !== undefined) {
     const file = resolve(io.cwd, flags.out);
@@ -190,13 +197,25 @@ function writeDocuments(path: string, flags: DocumentsFlags, io: Io): number {
     );
   }
   noteOpenQuestions(project.config, io, 'pl');
+  const partial = project.datamap.incomplete === true;
+  if (partial) io.stderr(`uwaga: ${PARTIAL_MAP_PL}\n`);
   const outDir =
     flags.out !== undefined ? resolve(io.cwd, flags.out) : join(project.root, DOCUMENTS_DIR);
   const files = generateDocumentPack({
     ropa: project.ropa,
     datamap: project.datamap,
     asOf: flags.date ?? dateInZone(new Date().toISOString()),
-  });
+  }).map((f) =>
+    // each document says it under its title, so that it is not handed over as if it were whole
+    partial && f.path.endsWith('.md')
+      ? {
+          ...f,
+          content: /^# [^\n]*\n/.test(f.content)
+            ? f.content.replace(/^(# [^\n]*\n)/, `$1\n> **Uwaga.** ${PARTIAL_MAP_PL}\n`)
+            : `> **Uwaga.** ${PARTIAL_MAP_PL}\n\n${f.content}`,
+        }
+      : f,
+  );
   const shown = (p: string) => relative(io.cwd, p).split(sep).join('/') || p;
 
   io.stdout('Pakiet dokumentów RODO\n');

@@ -294,6 +294,8 @@ function gapOf(note: ReviewNote): string[] {
       return note.items.slice(0, 20).map((x) => `Pliku nie udało się odczytać. ${fileOf(x)}`);
     case 'base-unreadable':
       return [`W poprzedniej wersji uszkodzone są pliki: ${items}${rest}`];
+    case 'map-incomplete':
+      return ['Spis danych pochodzi z niepełnego skanu, więc może w nim brakować danych'];
     case 'base-map-elsewhere':
       return ['Nie wiadomo, z którym spisem w poprzedniej wersji porównać ten projekt'];
     case 'policy-misplaced':

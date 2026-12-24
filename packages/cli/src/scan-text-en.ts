@@ -67,6 +67,8 @@ export const EN: ScanTexts = {
   nothingRead: '',
   notWhole:
     'The scan does not cover the whole repository: fix the files above or list them under "exclude". Until then `stonekeep scan` ends with 4 and `stonekeep check` fails (0 for both with --allow-incomplete).',
+  partialMap: (kept) =>
+    `The data map is marked as incomplete ("incomplete": true), and ropa, porady, dokumenty, the reports and MCP say so. ${kept > 0 ? `Fields of the earlier map that this scan could not confirm were kept: ${kept}. ` : ''}A complete scan writes the map without the mark, and without those fields if they are gone.`,
   mapLeft: 'The existing data map was left as it is.',
   mapNotWritten: 'No data map was written.',
   unreadSources: (n) =>

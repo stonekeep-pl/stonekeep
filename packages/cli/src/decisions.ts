@@ -474,7 +474,7 @@ export async function askDecisions(
         'Zapytaj o każdą tabelę osobno.',
       ],
     );
-    if (answer === 1 && forCopy) out.unsure.push(...owner.map((d) => d.table));
+    if (answer === 1 && forCopy) for (const one of owner.map((d) => d.table)) out.unsure.push(one);
     else if (answer === 1)
       for (const d of owner) out.config.push({ table: d.table, owner: [...d.owned] });
     else for (const d of owner) await separately(d);

@@ -180,7 +180,7 @@ export function lowerTypeScript(options: TsFrontOptions): {
     checked = unlessTooDeep(() => check(ts, sources)) ?? checked;
   }
   const { checker, faulty } = checked;
-  syntaxErrors.push(...faulty);
+  for (const one of faulty) syntaxErrors.push(one);
   const good = new Map<string, FileInfo>();
   for (const [file, source] of sources)
     if (!faulty.has(file))
@@ -225,7 +225,7 @@ export function lowerTypeScript(options: TsFrontOptions): {
     else if ('type' in t) {
       const owner = lowered.get(t.owner);
       owner?.declaredType(t.type, p.set, p.depth + 1);
-      queue.push(...(owner?.takeHints() ?? []));
+      for (const one of owner?.takeHints() ?? []) queue.push(one);
     }
   }
   return { syntaxErrors, tooDeep, late, warnings: modules.warnings() };
@@ -669,7 +669,7 @@ class FileLowering {
     for (const s of source.statements)
       if (ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s) || ts.isClassDeclaration(s))
         if (s.name) this.modules.declared(s.name.text, this.file);
-    fn.body.push(...this.block(source.statements));
+    for (const one of this.block(source.statements)) fn.body.push(one);
     this.stack.pop();
   }
 
@@ -1090,7 +1090,8 @@ class FileLowering {
         if (hint.k === 'entity') fn.returns = hint;
       });
     if (node.body) {
-      if (ts.isBlock(node.body)) fn.body.push(...this.block(node.body.statements));
+      if (ts.isBlock(node.body))
+        for (const one of this.block(node.body.statements)) fn.body.push(one);
       else fn.body.push({ k: 'ret', pos: this.pos(node.body), e: this.expr(node.body) });
     }
     this.stack.pop();

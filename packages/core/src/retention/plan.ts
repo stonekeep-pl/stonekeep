@@ -274,7 +274,7 @@ function evaluate(
         earlyUnknown.push({ fact: 'date', event: source.event, column: source.column });
       }
     }
-    if (endsOnWithdrawal(rule)) earlyUnknown.push(...withdrawal.doubts);
+    if (endsOnWithdrawal(rule)) for (const one of withdrawal.doubts) earlyUnknown.push(one);
   }
 
   const missing: MissingFact[] = [];
@@ -482,7 +482,7 @@ function familyState(
       doubts.push({ fact: 'linked_document', table, recordId });
     }
     for (const d of other.own) {
-      if (d.outcome === 'blocked') holds.push(...(d.holds ?? []));
+      if (d.outcome === 'blocked') for (const one of d.holds ?? []) holds.push(one);
       if (d.outcome === 'keep_until') ends.push(d.until ?? null);
     }
   }
@@ -745,7 +745,7 @@ function decideRecord(
 
   const groups = new Map<string, ColumnDecision[]>();
   for (const d of decided) {
-    if (d.outcome === 'may_erase') d.explanations.push(...extra);
+    if (d.outcome === 'may_erase') for (const one of extra) d.explanations.push(one);
     const key = JSON.stringify({ ...d, column: undefined });
     groups.set(key, [...(groups.get(key) ?? []), d]);
   }
