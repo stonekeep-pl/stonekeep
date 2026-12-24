@@ -594,7 +594,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   request cannot silence the check. Text, Markdown, JSON, SARIF, GitHub and GitLab output.
   It names every changed file that it did not read, with the reason, and the headline of a passing result
   says so. It asks where a new or changed network call goes when the settings do not describe it, and of a service it
-  knows by name what the request holds. A function that only became an arrow function or a method asks nothing. The rules
+  knows by name what the request holds. A function that only became an arrow function or a method asks nothing.
+  An address behind a constant is shown by its host when the code gives it, and the report for the client names the
+  services and hosts it asks about. The rules
   `unread-file` and `unknown-recipient` decide what follows. A changed TypeScript file that was meant to be
   read and was not (time, size, syntax, nesting, a link out of the project) makes the result incomplete:
   exit code 1, unless an exception of the client names the file. So does code that the change itself puts out of the

@@ -207,7 +207,7 @@ export interface ProjectFiles {
 export function resolveModule(
   specifier: string,
   fromFile: string,
-  paths: ReadonlySet<string>,
+  paths: Pick<ReadonlySet<string>, 'has'>,
 ): string | undefined {
   const base = specifier.startsWith('.')
     ? posix.join(posix.dirname(fromFile), specifier)

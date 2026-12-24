@@ -100,7 +100,10 @@ export interface ReviewChangesInput {
 }
 
 type Raw = Subject &
-  Pick<ChangeItem, 'origin' | 'location' | 'before' | 'after' | 'answer' | 'unread' | 'via'> & {
+  Pick<
+    ChangeItem,
+    'origin' | 'location' | 'before' | 'after' | 'answer' | 'unread' | 'via' | 'isHost'
+  > & {
     /** The older check already blocks this. */
     blockedBy?: string | undefined;
     /** Judged already: a change of the rules themselves. */
@@ -195,7 +198,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   const ai = new Set(
     [accepted, proposed].flatMap((p) => p?.policy.aiRecipients ?? []).map(recipientKey),
   );
-  const isAi = (t: Transfer): boolean => t.ai === true || ai.has(recipientKey(t.recipient));
+  const isAi = (t: Transfer): boolean =>
+    t.ai === true || [t.recipient, ...(t.aliases ?? [])].some((x) => ai.has(recipientKey(x)));
   const fieldsBefore = byId(base.snapshot.map.fields);
   const fieldsNow = byId(head.snapshot.map.fields);
   /** `users.*` from the code names no schema: the fields of every table with that name. */
@@ -252,6 +256,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       certain: raw.certain,
       unread: raw.unread,
       via: raw.via,
+      isHost: raw.isHost,
       isPlain: raw.isPlain,
       recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
       id: itemId(raw),
@@ -508,6 +513,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       category: t.category ?? fieldsNow.get(t.fieldId)?.category,
       sink: t.sink,
       recipient: t.recipient,
+      aliases: t.aliases,
       ...(isAi(t) && { ai: true as const }),
       certain: t.places.some((p) => p.certain),
       ...(place.file !== '' && { location: at(place) }),
@@ -622,6 +628,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       recipient: call.recipient,
       location: { file: call.file, line: call.line },
       via: call.via,
+      isHost: call.isHost,
       isPlain: call.isPlain,
     });
   }

@@ -13,8 +13,16 @@ import type { DataMap } from '../types.js';
 import { flowsConfigSchema, type FlowsConfig, type FlowsConfigInput } from '../flows/config.js';
 import { loadTypeScript, type FileContext, type TypeScript } from '../flows/internal.js';
 import { isFunctionWithBody } from '../flows/scopes.js';
-import { constantInitializer, dottedName, memberOf, sinkOf, unwrap, walk } from '../flows/sinks.js';
-import { buildModelIndex, createFileContext } from '../flows/sources.js';
+import {
+  constantInitializer,
+  dottedName,
+  memberOf,
+  propertyKey,
+  sinkOf,
+  unwrap,
+  walk,
+} from '../flows/sinks.js';
+import { buildModelIndex, createFileContext, resolveModule } from '../flows/sources.js';
 
 export interface NetworkCall {
   file: string;
@@ -23,6 +31,8 @@ export interface NetworkCall {
   via: string;
   /** A name from the code, a host or a package. Missing: the address is made at run time. */
   recipient?: string | undefined;
+  /** The recipient is a host, written in the code. */
+  isHost?: true | undefined;
   /** First and last line of the function around the call: what it sends is made there. */
   within?: readonly [number, number] | undefined;
   /** The file was read to its end, and nothing in that function goes out that is, or can be, data of a person. */
@@ -32,6 +42,12 @@ export interface NetworkCall {
 export interface SourceText {
   path: string;
   text: string;
+}
+
+/** The project of one version, read only for the constants that a changed file imports. */
+export interface ProjectSources {
+  has(path: string): boolean;
+  read(path: string): string | undefined;
 }
 
 const GLOBAL_FUNCTIONS = new Set(['fetch', 'importScripts']);
@@ -74,6 +90,7 @@ export async function changedNetworkCalls(
   settings: readonly FlowsConfigInput[],
   map: DataMap,
   isLate: () => boolean = () => false,
+  project?: { before: ProjectSources; now: ProjectSources },
 ): Promise<{
   calls: NetworkCall[];
   /** Files of `now` with syntax errors. */
@@ -89,21 +106,44 @@ export async function changedNetworkCalls(
   const tick = (): void => {
     if ((++ticks & 255) === 0 && isLate()) throw new OutOfTime();
   };
-  const read = (source: SourceText): Found[] | undefined => {
+  const opened = new Map<string, NetworkContext | undefined>();
+  const contextIn = (
+    files: ProjectSources | undefined,
+    config: FlowsConfig,
+    file: string,
+    sourceFile: ts.SourceFile,
+  ): NetworkContext => {
+    const ctx = createFileContext({
+      ts,
+      file,
+      sourceFile,
+      config,
+      models: buildModelIndex(map, { ...config, models: {}, modelModules: {} }),
+      project: { paths: new Set<string>(), parse: () => undefined },
+      tick,
+    });
+    return {
+      ...ctx,
+      open: (specifier) => {
+        const path = files && resolveModule(specifier, file, files);
+        if (path === undefined) return undefined;
+        const key = JSON.stringify([files === project?.now, configs.indexOf(config), path]);
+        if (!opened.has(key)) {
+          const text = files?.read(path);
+          const other = text === undefined ? undefined : parse(ts, { path, text });
+          opened.set(key, other && contextIn(files, config, path, other));
+        }
+        return opened.get(key);
+      },
+    };
+  };
+  const read = (source: SourceText, side: 'before' | 'now'): Found[] | undefined => {
     if (isLate()) throw new OutOfTime();
     const sourceFile = parse(ts, source);
     if (sourceFile === undefined) return undefined;
     // unknown under any of the settings: an address that the same change adds to them is new
     const all = configs.flatMap((config) => {
-      const ctx = createFileContext({
-        ts,
-        file: source.path,
-        sourceFile,
-        config,
-        models: buildModelIndex(map, { ...config, models: {}, modelModules: {} }),
-        project: { paths: new Set<string>(), parse: () => undefined },
-        tick,
-      });
+      const ctx = contextIn(project?.[side], config, source.path, sourceFile);
       return callsOf(ctx, config.targets, tick);
     });
     return [...new Map(all.map((c) => [`${c.at} ${c.call.via}`, c])).values()];
@@ -111,7 +151,7 @@ export async function changedNetworkCalls(
   /** One file must not end the whole comparison. The error is dropped: it could quote the source. */
   const guarded = (source: SourceText, side: 'before' | 'now'): Found[] | undefined => {
     try {
-      return read(source);
+      return read(source, side);
     } catch (error) {
       if (error instanceof StonekeepError) throw error;
       unfinished[side].push(source.path);
@@ -166,6 +206,11 @@ function withoutPairs(
 
 class OutOfTime extends Error {}
 
+interface NetworkContext extends FileContext {
+  /** The file that an import of this one means, when it is in the project and can be read. */
+  open(specifier: string): NetworkContext | undefined;
+}
+
 interface Found {
   call: NetworkCall;
   key: string;
@@ -189,7 +234,7 @@ function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | unde
   return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
 }
 
-function callsOf(ctx: FileContext, targets: FlowsConfig['targets'], tick: () => void): Found[] {
+function callsOf(ctx: NetworkContext, targets: FlowsConfig['targets'], tick: () => void): Found[] {
   const { ts } = ctx;
   const out: Found[] = [];
   const meanings = new Map<ts.Node, string>();
@@ -347,9 +392,10 @@ function parameterPlace(ctx: FileContext, node: ts.Identifier): string | undefin
 }
 
 type Call = ts.CallExpression | ts.NewExpression;
-type Way = Pick<NetworkCall, 'via' | 'recipient'>;
+type Way = Pick<NetworkCall, 'via' | 'recipient' | 'isHost'>;
+type Address = Required<Pick<NetworkCall, 'recipient'>> & Pick<NetworkCall, 'isHost'>;
 
-function networkCall(ctx: FileContext, node: Call): Way | undefined {
+function networkCall(ctx: NetworkContext, node: Call): Way | undefined {
   const { ts } = ctx;
   const callee = unwrap(ts, node.expression);
   const [first] = node.arguments ?? [];
@@ -416,10 +462,7 @@ function namesOf(ctx: FileContext, address: ts.Expression | undefined, depth = 0
   return [name.name, ...namesOf(ctx, constantInitializer(ctx, binding), depth + 1)];
 }
 
-const named = (via: string, recipient: string | undefined): Way => ({
-  via,
-  ...(recipient !== undefined && { recipient }),
-});
+const named = (via: string, address: Address | undefined): Way => ({ via, ...address });
 
 /** A global that the file does not hide: `fetch`, `window.fetch`. */
 function globalName(ctx: FileContext, expression: ts.Expression): string | undefined {
@@ -535,9 +578,41 @@ function isOwnPath(ctx: FileContext, address: ts.Expression | undefined): boolea
 }
 
 /** A name or a host. The rest of an address can carry a key, so it is never kept. */
-function addressOf(ctx: FileContext, address: ts.Expression | undefined): string | undefined {
+function addressOf(ctx: NetworkContext, address: ts.Expression | undefined): Address | undefined {
   const { ts } = ctx;
   const e = head(ctx, address);
+  if (e === undefined) return undefined;
+  if (textOf(ts, e) !== undefined) {
+    const host = hostOf(ctx, e);
+    return host === undefined ? undefined : { recipient: host, isHost: true };
+  }
+  const name = dottedName(ctx, e);
+  if (name === undefined || name.name.length > 80) return undefined;
+  const binding = name.root && ctx.resolve(name.root);
+  // a parameter or a variable of the function says nothing about where it goes
+  const outside =
+    binding === undefined ||
+    binding.kind === 'import' ||
+    (binding.constant && binding.owner === ctx.sourceFile);
+  if (!outside) return undefined;
+  const host = hostOf(ctx, e);
+  if (host !== undefined) return { recipient: host, isHost: true };
+  const initializer = constantInitializer(ctx, binding);
+  const inner =
+    initializer && !ts.isIdentifier(unwrap(ts, initializer))
+      ? addressOf(ctx, initializer)
+      : undefined;
+  return inner ?? { recipient: name.name };
+}
+
+/** The host that stands in the code, here or behind constants: `ADRESY.partner`, also from another file. */
+function hostOf(
+  ctx: NetworkContext,
+  address: ts.Expression | undefined,
+  depth = 0,
+): string | undefined {
+  const { ts } = ctx;
+  const e = depth > MAX_DEPTH ? undefined : head(ctx, address);
   if (e === undefined) return undefined;
   const text = textOf(ts, e);
   if (text !== undefined) {
@@ -550,18 +625,46 @@ function addressOf(ctx: FileContext, address: ts.Expression | undefined): string
     }
   }
   const name = dottedName(ctx, e);
-  if (name === undefined || name.name.length > 80) return undefined;
-  const binding = name.root && ctx.resolve(name.root);
-  // a parameter or a variable of the function says nothing about where it goes
-  const outside =
-    binding === undefined ||
-    binding.kind === 'import' ||
-    (binding.constant && binding.owner === ctx.sourceFile);
-  if (!outside) return undefined;
-  const initializer = constantInitializer(ctx, binding);
-  const inner =
-    initializer && !ts.isIdentifier(unwrap(ts, initializer))
-      ? addressOf(ctx, initializer)
-      : undefined;
-  return inner ?? name.name;
+  const binding = name?.root && ctx.resolve(name.root);
+  if (!binding) return undefined;
+  let at: { ctx: NetworkContext; value: ts.Expression | undefined } | undefined =
+    binding.kind === 'import'
+      ? importedValue(ctx, binding.identifier)
+      : { ctx, value: constantInitializer(ctx, binding) };
+  for (const key of name.name.split('.').slice(1)) {
+    const object = at?.value && unwrap(ts, at.value);
+    if (!at || !object || !ts.isObjectLiteralExpression(object)) return undefined;
+    const from = at.ctx;
+    const property = object.properties.find(
+      (p) => p.name !== undefined && propertyKey(from, p.name) === key,
+    );
+    at = {
+      ctx: from,
+      value: property && ts.isPropertyAssignment(property) ? property.initializer : undefined,
+    };
+  }
+  return at && hostOf(at.ctx, at.value, depth + 1);
+}
+
+/** What `export const X = …` in the imported file holds. */
+function importedValue(
+  ctx: NetworkContext,
+  identifier: ts.Identifier,
+): { ctx: NetworkContext; value: ts.Expression | undefined } | undefined {
+  const { ts } = ctx;
+  const specifier = identifier.parent;
+  if (!ts.isImportSpecifier(specifier)) return undefined;
+  const from = specifier.parent.parent.parent.moduleSpecifier;
+  const other = ts.isStringLiteralLike(from) ? ctx.open(from.text) : undefined;
+  const wanted = (specifier.propertyName ?? specifier.name).text;
+  for (const statement of other?.sourceFile.statements ?? [])
+    if (
+      ts.isVariableStatement(statement) &&
+      (statement.declarationList.flags & ts.NodeFlags.Const) !== 0 &&
+      statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+    )
+      for (const { name, initializer } of statement.declarationList.declarations)
+        if (other && ts.isIdentifier(name) && name.text === wanted)
+          return { ctx: other, value: initializer };
+  return undefined;
 }

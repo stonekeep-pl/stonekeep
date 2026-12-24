@@ -1948,8 +1948,11 @@ export class Engine {
     const constant = own.find(
       (n) => /^[\p{L}_$][\p{L}\p{N}_$.]*$/u.test(n) && ADDRESS_NAME.test(n),
     );
+    // a second address, or a variable of the server: the constant may hold something else
+    const hosts = new Set(names.flatMap((n) => (n.k === 'endpoint' ? [n.host] : [])));
+    const [host] = hosts.size === 1 && !names.some((n) => n.k === 'env') ? hosts : [];
     return constant !== undefined
-      ? { name: constant, kind: 'unnamed', basis: 'constant_name' }
+      ? { name: constant, ...(host && { host }), kind: 'unnamed', basis: 'constant_name' }
       : (this.writtenHost(names) ?? { name: 'nieustalony', kind: 'unknown', basis: 'none' });
   }
 
