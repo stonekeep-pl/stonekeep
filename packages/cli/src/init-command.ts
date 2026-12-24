@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { constants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
@@ -26,6 +25,8 @@ import {
   ownFile,
   writeFileAtomic,
   type DataMap,
+  git,
+  gitFailed,
 } from '@stonekeep/core';
 import { nameOfProject } from './project-name.js';
 import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
@@ -362,14 +363,12 @@ function seenPackages(root: string, words: Record<string, string>): string {
 const gitIn =
   (repo: string) =>
   (...args: string[]): string | undefined => {
+    // the project is read, never started: see `git.ts` of the core
     try {
-      return execFileSync('git', ['-C', repo, ...args], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        timeout: 10_000,
-      }).trim();
+      const result = git(repo, args, undefined, 10_000); // small questions, as before
+      return gitFailed(result) ? undefined : result.toString('utf8').trim();
     } catch {
-      return undefined;
+      return undefined; // a .git that cannot be read: init works without git, as without a repository
     }
   };
 

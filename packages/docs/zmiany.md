@@ -138,7 +138,9 @@ obrazek z adresem innej firmy, w Node `http`, `net`, `child_process`, w PHP `fil
 Wartość bez typu, np. `u: any`, program ocenia według pola o tej samej nazwie i pisze, że to prawdopodobnie ono. To, na co
 klient się zgodził, przechodzi. Gdy pole jest objęte zakazem, wynik brzmi „nie wiadomo”, a kod wyjścia to 1.
 
-Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze.
+Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze. Liczy się
+`.gitignore` projektu i `.git/info/exclude`, a nie własne ustawienia osoby (`core.excludesFile`, `~/.config/git/ignore`):
+plik ignorowany tylko u niej jest w wyniku nowym plikiem, tak samo jak u każdego, kto sprawdza zmianę.
 
 Na listę nie trafiają pliki, które nie wysyłają danych: obrazy, kroje pisma, nagrania, style, dokumenty (Markdown, AsciiDoc,
 tekst, PDF, Word), pliki blokady zależności, deklaracje `.d.ts`, strony HTML bez skryptu i formularza oraz ustawienia i dane

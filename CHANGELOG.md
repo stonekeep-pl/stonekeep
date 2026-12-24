@@ -456,6 +456,26 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### A project that somebody else wrote
 
+- **The .git of a project starts nothing.** `pr`, `wydanie`, `report create` and `init` ran programs that the
+  repository's own config names: `core.fsmonitor`, filters, `textconv`, the external diff, extensions of Git LFS, also from
+  an included file or from the config of a submodule. Now git never reads the config of the repository: each command gives
+  it a git folder of its own in a temporary folder, with HEAD, the refs, a copy of the index and a config of the program.
+  Of the repository's config only the keys that say how its files are stored are taken over (`autocrlf`, `eol`,
+  `ignorecase`, `filemode`, `symlinks`, sparse checkout, the format and its extensions). Filters of Git LFS do not run, so a
+  file kept in LFS is compared as its pointer. Submodules are not looked into. A `.git` file or folder that leads to another
+  repository is refused with a sentence, and so is a pipe in place of the index or the config; where no `.git` is found, git
+  is not started. Linked work trees and submodules, whose repository points back, work as before.
+  A path that a file of the repository writes (the `.git` file, `commondir`, the way back of a linked tree, the work tree of
+  a submodule, `objects/info/alternates`) may not lead to another computer: on Windows merely looking there signs in with the
+  account of the person. It is refused by its name, unless the project lies on that share itself.
+  The objects are those of the project's own `.git`: alternates that lead to another repository (also through
+  `http-alternates`), and a link anywhere under `.git/objects` (the folder, `pack`, `info`, one pack or one object), are refused with what to do (`git repack -a -d`, then remove
+  the alternates file). Replacements and grafts do not change a commit, no `GIT_` variable of the person reaches git, and
+  git gets a `HOME` of its own, so an older git does not read a `.gitconfig` in the project. A split index is read.
+  Every git command stops after 10 minutes with a sentence. A stop (Ctrl+C, a signal of a supervisor) ends the program at
+  once, never with exit 0; the temporary folders of a stopped run are removed by the next run on the same machine or in
+  the same container, and any of ours older than a day, only of the same user and never through a link. A temporary
+  folder that disappears during a run is named as such.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
   not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
   write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the
@@ -628,6 +648,10 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### Corrected
 
+- **`check --format github` and `--format sarif` point at the right file in a project in a subfolder.** They named
+  `prisma/schema.prisma` from the project, but GitHub reads paths from the top of the repository, so the annotations did not
+  appear at the line and code scanning could not place the result. Now they say `apps/sklep/prisma/schema.prisma`, as `pr`
+  and `check --base` already did. The text form keeps the path from the project.
 - **`stonekeep setup` shows what the model wrote instead of obeying it.** Control characters in its notes could clear the
   screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
   terminal and in the file as the text of the model.
