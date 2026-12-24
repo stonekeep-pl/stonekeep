@@ -1503,8 +1503,10 @@ export function callPhp(
   if (/^(?:getenv|get_option|config|env)$/.test(name)) {
     if (first.str === undefined) return EMPTY;
     // the second argument is what counts when the server has no value
-    const inCode = (second.names ?? []).filter((n) => n.k === 'endpoint');
-    const k = name.endsWith('env') || inCode.length > 0 ? 'env' : 'const';
+    const inCode: TargetName[] = (second.names ?? []).filter((n) => n.k === 'endpoint');
+    const isEnv = name.endsWith('env');
+    if (isEnv) inCode.push(...eng.writtenEnv(first.str));
+    const k = isEnv || inCode.length > 0 ? 'env' : 'const';
     return { names: [{ k, name: first.str }, ...inCode] };
   }
   if (name === 'array_merge' || name === 'array_replace') {

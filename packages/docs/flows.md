@@ -52,7 +52,8 @@ stałej inny host niż we wcześniejszej wersji: pytają o ten host i podają ob
 CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpis w `targets` albo zna go tylko serwer
 (`process.env.CRM_URL`). Adres domyślny też jest w kodzie: o nowy albo zmieniony host w
 `process.env.CRM_URL ?? 'https://…'`, w `getenv('CRM_URL') ?: '…'` i w `env('CRM_URL', '…')` pada pytanie, chyba że to
-`localhost` albo adres wewnętrzny.
+`localhost` albo adres wewnętrzny. Tak samo z adresem, który kod sam wpisuje do zmiennej:
+`process.env.CRM_URL = 'https://…'`, `putenv('CRM_URL=https://…')`, `$_ENV['CRM_URL'] = '…'`.
 
 Adres złożony z kawałków (`'https://api.' + 'partner.example/v1'`) Stonekeep czyta w całości, a adres IP zapisany inaczej
 (`http://3405803783/`) podaje w zwykłej postaci. „Adres wewnętrzny” pisze tylko wtedy, gdy cały host stoi w kodzie. Gdy
@@ -199,7 +200,8 @@ Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sa
 - sama nazwa hosta jako wartość domyślna zmiennej serwera, wstawiona do adresu: `https://${process.env.HOST ?? 'api.crm.pl'}`.
   Przy polach z mapy danych raport podaje wtedy nazwę zmiennej, a wpis w `targets` dla tej nazwy wystarcza, żeby `pr`
   nie zapytał o ten host;
-- adres domyślny podany inaczej, np. jako wartość domyślna parametru funkcji albo w schemacie biblioteki ustawień.
+- adres domyślny podany inaczej, np. jako wartość domyślna parametru funkcji albo w schemacie biblioteki ustawień;
+- adres wpisany do zmiennej serwera inaczej, np. `Object.assign(process.env, { CRM_URL: '…' })` albo `$_SERVER['CRM_URL'] = '…'`.
 
 Bardzo duży projekt może potrzebować kilku GB pamięci. W naszych próbach `flows` zajmował do około 2,4 GB,
 a `pr`, który czyta dwie wersje kodu, do około 5 GB.

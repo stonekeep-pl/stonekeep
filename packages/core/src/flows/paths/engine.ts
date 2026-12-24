@@ -994,14 +994,19 @@ export class Engine {
     return { t };
   }
 
+  /** The addresses that the code itself writes to a variable of the server. */
+  writtenEnv(name: string): TargetName[] {
+    return this.shared(`env:${name}`)?.names ?? [];
+  }
+
   private libProp(l: Lib, name: string, pos: Pos): Val {
     if (l.pkg === 'php' && l.path[0] === 'Context') {
       if (name === 'customer') return { src: [this.record('Customer', 'prestashop', pos)] };
       if (name === 'cart') return { src: [this.record('Cart', 'prestashop', pos)] };
       return EMPTY;
     }
-    if (l.pkg === 'js' && l.path[0] === 'process' && l.path[1] === 'env')
-      return { names: [{ k: 'env', name }] };
+    // what the code writes there itself is one address that the variable can have
+    if (isServerEnv(l)) return { names: [{ k: 'env', name }, ...this.writtenEnv(name)] };
     if (l.path.length > 12) return EMPTY;
     // `const x = require('pkg')` is the default export until a name of it is read
     const path = l.path[0] === REQUIRED && l.path.length === 1 ? [name] : [...l.path, name];
@@ -1242,6 +1247,12 @@ export class Engine {
       }
       for (const c of holder.inst ?? []) this.setField(c, key, value);
       for (const c of holder.cls ?? []) this.setField(c, `::${key}`, value);
+      return;
+    }
+    if (key !== undefined && holder.lib?.some(isServerEnv)) {
+      const written = v.names?.filter((n) => n.k === 'endpoint');
+      this.know(key, written);
+      if (written?.length) this.setGlobal(`env:${key}`, { names: written }, false);
       return;
     }
     if (target.obj.k === 'this' || target.obj.k === 'global') return;
@@ -2767,6 +2778,10 @@ export function named(v: Val, name: string): Val {
   if (v.names?.some((n) => n.k === 'const' && n.name === name) === true) return v;
   return { ...v, names: [...(v.names ?? []), { k: 'const', name }] };
 }
+
+/** `process.env`, and `$_ENV` in PHP. */
+const isServerEnv = (l: Lib): boolean =>
+  l.pkg === 'js' && l.path[0] === 'process' && l.path[1] === 'env' && l.path.length === 2;
 
 /** `KURIER_URL`, `URLS.courier`, `this.logger`: a chain of names as written. */
 export function dotted(e: Expr): string | undefined {

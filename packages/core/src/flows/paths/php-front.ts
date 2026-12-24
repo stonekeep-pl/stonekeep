@@ -819,6 +819,8 @@ class FileLowering {
       });
       return { k: 'obj', pos, props };
     }
+    const set = x.callee.kind === 'name' ? this.putenv(x.callee.name, x.args[0]?.value) : undefined;
+    if (set) return set;
     const format =
       x.callee.kind === 'name' ? this.formatOf(x.callee.name, x.args[0]?.value) : undefined;
     return {
@@ -828,6 +830,23 @@ class FileLowering {
       args: this.args(x.args),
       ...(format && { format }),
     };
+  }
+
+  /** `putenv('CRM_URL=https://…')` is `$_ENV['CRM_URL'] = 'https://…'`. */
+  private putenv(name: string, setting: PhpExpr | undefined): Expr | undefined {
+    if (!/^\\?putenv$/i.test(name) || !setting) return undefined;
+    const parts = setting.kind === 'binary' && setting.op === '.' ? setting : undefined;
+    const text = parts ? parts.left : setting;
+    if (text.kind !== 'string') return undefined;
+    const raw = this.text.slice(text.start + 1, text.end - 1);
+    const [, key, written = ''] = /^(\w+)=(.*)$/s.exec(raw) ?? [];
+    if (key === undefined || (parts && written !== '')) return undefined;
+    const pos = this.pos(setting);
+    const value: Expr = parts
+      ? this.expr(parts.right)
+      : { k: 'lit', pos, ...literalFacts(written) };
+    const env: Expr = { k: 'global', pos, name: '$_ENV' };
+    return { k: 'assign', pos, op: '=', target: { k: 'prop', pos, obj: env, name: key }, value };
   }
 
   /** `sprintf('Location: %s?e=%s', X_URL, $email)`: the places of the arguments in the text. */

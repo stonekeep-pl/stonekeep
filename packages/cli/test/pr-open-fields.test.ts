@@ -891,6 +891,56 @@ describe('a constant that the settings explain', () => {
     ).toEqual([asked]);
   });
 
+  const inPhp = (setting: string, address: string): Record<string, string> => ({
+    'src/a.php': `<?php\n${setting};\n${(php(address)['src/a.php'] ?? '').slice(6)}`,
+  });
+  const bySetting = (host: string): [string, Record<string, string>][] => [
+    [
+      'process.env',
+      {
+        'src/a.ts': `process.env.CRM_URL = '${host}';\n${send('t: k.telefon', 'process.env.CRM_URL')}`,
+      },
+    ],
+    [
+      '??= in another file',
+      {
+        'src/start.ts': `process.env['CRM_URL'] ??= '${host}';\n`,
+        'src/a.ts': send('t: k.telefon', '`${process.env.CRM_URL}/x`'),
+      },
+    ],
+    ['putenv', inPhp(`putenv('CRM_URL=${host}')`, "getenv('CRM_URL')")],
+    ['$_ENV', inPhp(`$_ENV['CRM_URL'] = '${host}'`, "env('CRM_URL')")],
+    ['define', inPhp(`defined('CRM_URL') || define('CRM_URL', '${host}')`, 'CRM_URL')],
+  ];
+
+  it.each(bySetting('https://api.partner.example/v1'))(
+    'an address that the code writes to a variable is asked about: %s',
+    async (_, files) => {
+      const { items } = await (await shop({ ...own }, files)).review();
+      expect(items.map((i) => `${i.recipient ?? ''} ${i.inCode ?? ''}`)).toEqual([
+        expect.stringMatching(/^api\.partner\.example (?:process\.env\.)?CRM_URL$/),
+      ]);
+      const [file = '', code = ''] = Object.entries(files).at(-1) ?? [];
+      expect(await to({ [file]: `${code}\n// opis\n` }, files)).toEqual([]);
+    },
+  );
+
+  it.each(bySetting('http://localhost:3000').slice(0, 4))(
+    'an inner one that the code writes there says nothing new: %s',
+    async (_, files) => expect(await to(files)).toEqual(['review new-recipient CRM']),
+  );
+
+  it('an address in a variable is asked about when nobody knows what is sent, and when only it is changed', async () => {
+    const asked = 'review unknown-recipient api.partner.example';
+    const set = (x: string) => ({ 'src/start.ts': `process.env.CRM_URL = ${x};\n` });
+    const call = text('process.env.CRM_URL!');
+    expect(await to({ ...set(PARTNER), ...call })).toEqual([asked]);
+    expect(await to(set(PARTNER), { ...set(CRM), ...call })).toEqual([asked]);
+    expect(
+      await to({ ...set(PARTNER), 'src/b.ts': '// b\n' }, { ...set(PARTNER), ...call }),
+    ).toEqual([]);
+  });
+
   it('a ban on the name in the settings or on the constant still holds', async () => {
     const files = { ...adresy(PARTNER), 'src/a.ts': imported + send('t: k.telefon') };
     for (const name of ['CRM', 'CRM_URL', 'api.partner.example'])

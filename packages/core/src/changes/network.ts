@@ -112,8 +112,30 @@ export async function changedNetworkCalls(
     if ((++ticks & 255) === 0 && isLate()) throw new OutOfTime();
   };
   const opened = new Map<string, NetworkContext | undefined>();
+  type Settings = Map<string, { ctx: NetworkContext; value: ts.Expression }[]>;
+  const known = new Map<string, Settings>();
+  /** `process.env.CRM_URL = 'https://…'` in the files of the change. */
+  const settingsOf = (side: 'before' | 'now', config: FlowsConfig): Settings => {
+    const key = `${side} ${configs.indexOf(config)}`;
+    const old = known.get(key);
+    if (old) return old;
+    const found: Settings = new Map();
+    known.set(key, found);
+    for (const source of side === 'before' ? before : now) {
+      if (!SETS_ENV.test(source.text)) continue;
+      const ctx = opening(side, config, source.path, source.text);
+      if (ctx)
+        walk(ts, ctx.sourceFile, (node) => {
+          tick();
+          const set = setting(ctx, node);
+          if (set) found.set(set.name, [...(found.get(set.name) ?? []), { ctx, value: set.value }]);
+          return undefined;
+        });
+    }
+    return found;
+  };
   const contextIn = (
-    files: ProjectSources | undefined,
+    side: 'before' | 'now',
     config: FlowsConfig,
     file: string,
     sourceFile: ts.SourceFile,
@@ -130,27 +152,30 @@ export async function changedNetworkCalls(
     return {
       ...ctx,
       open: (specifier) => {
+        const files = project?.[side];
         const path = files && resolveModule(specifier, file, files);
         if (path === undefined) return undefined;
-        const key = JSON.stringify([files === project?.now, configs.indexOf(config), path]);
+        const key = JSON.stringify([side, configs.indexOf(config), path]);
         if (!opened.has(key)) {
           if (isLate()) throw new OutOfTime();
-          opened.set(key, opening(files, config, path));
+          opened.set(key, opening(side, config, path));
         }
         return opened.get(key);
       },
+      written: (name) => settingsOf(side, config).get(name) ?? [],
     };
   };
   /** A file next to the changed one, only for a constant: when it cannot be read, the name is left. */
   const opening = (
-    files: ProjectSources | undefined,
+    side: 'before' | 'now',
     config: FlowsConfig,
     path: string,
+    given?: string,
   ): NetworkContext | undefined => {
     try {
-      const text = files?.read(path);
+      const text = given ?? project?.[side].read(path);
       const sourceFile = text === undefined ? undefined : parse(ts, { path, text });
-      return sourceFile && contextIn(files, config, path, sourceFile);
+      return sourceFile && contextIn(side, config, path, sourceFile);
     } catch (error) {
       if (error instanceof OutOfTime || error instanceof StonekeepError) throw error;
       return undefined;
@@ -162,7 +187,7 @@ export async function changedNetworkCalls(
     if (sourceFile === undefined) return undefined;
     // unknown under any of the settings: an address that the same change adds to them is new
     const all = configs.flatMap((config) => {
-      const ctx = contextIn(project?.[side], config, source.path, sourceFile);
+      const ctx = contextIn(side, config, source.path, sourceFile);
       return callsOf(ctx, config.targets, hostsBefore, tick);
     });
     return [...new Map(all.map((c) => [`${c.at} ${c.call.via}`, c])).values()];
@@ -228,6 +253,8 @@ class OutOfTime extends Error {}
 interface NetworkContext extends FileContext {
   /** The file that an import of this one means, when it is in the project and can be read. */
   open(specifier: string): NetworkContext | undefined;
+  /** What the changed files of this version write to a variable of the server. */
+  written(name: string): readonly { ctx: NetworkContext; value: ts.Expression }[];
 }
 
 interface Found {
@@ -767,13 +794,21 @@ function textsOf(
     const [path, base] = e.arguments ?? [];
     return next(base ?? path);
   }
+  /** The server knows the variable; the code can write an address to it too. */
+  const ofServer = (key: string | undefined): KnownText[] => [
+    NOT_KNOWN,
+    ...(key === undefined ? [] : ctx.written(key)).flatMap((x) => next(x.value, x.ctx)),
+  ];
   const name = dottedName(ctx, e);
   const binding = name?.root && ctx.resolve(name.root);
-  if (!binding) return [NOT_KNOWN];
+  if (!binding) return ofServer(envName(name?.name)).slice(0, MAX_VALUES);
   // `const { CRM_URL = 'https://…' } = process.env`
   const { parent } = binding.identifier;
   if (binding.kind === 'variable' && ts.isBindingElement(parent) && name.name === name.root?.text)
-    return [NOT_KNOWN, ...(parent.initializer ? next(parent.initializer) : [])];
+    return [
+      ...ofServer(envName(destructured(ctx, parent))),
+      ...(parent.initializer ? next(parent.initializer) : []),
+    ].slice(0, MAX_VALUES);
   let at: { ctx: NetworkContext; value: ts.Expression | undefined } | undefined =
     binding.kind === 'import'
       ? importedValue(ctx, binding.identifier)
@@ -791,6 +826,37 @@ function textsOf(
     };
   }
   return at ? next(at.value, at.ctx) : [NOT_KNOWN];
+}
+
+const SETS_ENV = /\benv\s*(?:\.\s*\w+|\[[^\]]+\])\s*(?:\?\?|\|\|)?=(?!=)/;
+/** `CRM_URL` of `process.env.CRM_URL`. */
+const envName = (name: string | undefined): string | undefined =>
+  /^process\.env\.([^.]+)$/.exec(name ?? '')?.[1];
+
+/** `process.env.CRM_URL = value`, also with `??=` and `||=`. */
+function setting(
+  ctx: NetworkContext,
+  node: ts.Node,
+): { name: string; value: ts.Expression } | undefined {
+  const { ts } = ctx;
+  const { EqualsToken, QuestionQuestionEqualsToken, BarBarEqualsToken } = ts.SyntaxKind;
+  if (!ts.isBinaryExpression(node)) return undefined;
+  const { kind } = node.operatorToken;
+  if (![EqualsToken, QuestionQuestionEqualsToken, BarBarEqualsToken].some((k) => k === kind))
+    return undefined;
+  const target = dottedName(ctx, node.left);
+  const name = target?.root && !ctx.resolve(target.root) ? envName(target.name) : undefined;
+  return name === undefined ? undefined : { name, value: node.right };
+}
+
+/** `process.env.CRM_URL` of `const { CRM_URL } = process.env`. */
+function destructured(ctx: NetworkContext, element: ts.BindingElement): string | undefined {
+  const { ts } = ctx;
+  const whole = element.parent.parent;
+  const key = element.propertyName ?? element.name;
+  const from =
+    ts.isVariableDeclaration(whole) && whole.initializer && dottedName(ctx, whole.initializer);
+  return from && ts.isIdentifier(key) ? `${from.name}.${key.text}` : undefined;
 }
 
 /** What `export const X = …` in the imported file holds. */
