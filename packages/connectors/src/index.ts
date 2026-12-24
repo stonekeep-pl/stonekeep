@@ -108,6 +108,7 @@ export {
   type ReportInput,
   type ReportLabels,
 } from './report/build.js';
+export { judgeRun, type JudgeInput } from './report/judge.js';
 export {
   verifyReportFolder,
   writeReportFolder,

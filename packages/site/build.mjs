@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, pages, render, template, validate } from './render.mjs';
+import { takePictures, loadConfig, pages, render, template, validate } from './render.mjs';
 import { ubierz } from './strony/historia.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -85,14 +85,8 @@ if (cfg.founder?.photo) assets.push(cfg.founder.photo);
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-// Pictures that come later: in HTML <!--jest:name-->...<!--/jest:name-->, in CSS /*jest:name*/.../*/jest:name*/ stay only when
-// kadry/dol/name.webp exists; brak: is the opposite. So a new file is taken by its name and no page asks for a missing one.
-const pictures = (text) =>
-  text.replace(
-    /(?:<!--|\/\*)(jest|brak):([\w-]+)(?:-->|\*\/)([\s\S]*?)(?:<!--|\/\*)\/\1:\2(?:-->|\*\/)/g,
-    (_, kind, name, body) =>
-      existsSync(join(root, 'kadry/dol', `${name}.webp`)) === (kind === 'jest') ? body : '',
-  );
+// Pictures that come later: see render.mjs.
+const pictures = (text) => takePictures(root, text);
 // Cache busting: assets keep their names but pages ask for `name?v=<content hash>`, so a new deploy is
 // picked up at once even by browsers that still hold the previous file in their cache.
 const versioned = ['przekroj.css', 'przekroj-mobile.css', 'plyta.css', 'przekroj.js', ...scripts, ...stills, ...dolFiles.filter((f) => f.endsWith('.css'))];

@@ -3,7 +3,9 @@
  * of the agency, who gets neither. No source text, value or address in either. A path is always named
  * a possibility: the analysis reads the code and does not see what was sent.
  */
+import { isInnerAddress } from './address.js';
 import { own } from './own.js';
+import { SERVICES } from './services.js';
 import { nothingRead } from './analyse.js';
 import { escapeCode } from '../../review-render.js';
 import { configWarningText } from '../render.js';
@@ -36,7 +38,7 @@ export const CATEGORY_TEXT: Readonly<Record<string, string>> = {
   special_category: 'dane szczególnej kategorii',
   credential: 'dane logowania',
   other: 'inne dane osobowe',
-  unknown: 'zawartość nieustalona',
+  unknown: 'pole, którego nikt nie ocenił',
 };
 
 const SINK_TEXT: Readonly<Record<PathSinkKind, string>> = {
@@ -92,7 +94,7 @@ const LIMIT_TEXT: Readonly<Record<PathLimit, string>> = {
     'nikt w projekcie nie wywołuje tej funkcji, więc pochodzenie danych wynika z nazwy',
   long_way: 'droga jest tak długa, że raport nie zachował jej środka',
   many_objects:
-    'po drodze wartość przechodzi przez kilka obiektów, więc na końcu może to być już inna wartość',
+    'po drodze wartość przechodzi przez kilka obiektów albo leży w jednym razem z innymi danymi, więc na końcu może to być już inna wartość',
   dynamic_target: 'adres odbiorcy powstaje w trakcie działania albo nie ma nazwy w kodzie',
 };
 
@@ -119,6 +121,10 @@ export const COVERAGE_TEXT: Readonly<Record<string, string>> = {
   many_objects: 'dane w obiektach zagnieżdżonych w kolejnych obiektach; dalej ich nie śledzono',
   not_settled:
     'zabrakło czasu, by ponownie prześledzić wartości z pól klas i zmiennych modułów; części ścieżek może brakować',
+  unknown_value: 'nie ustalono, co trafia do dziennika albo odbiorcy',
+  unknown_piece:
+    'do dziennika albo odbiorcy trafia wartość, której kod nie podaje; nic nie wskazuje na dane osobowe',
+  component_markup: 'komponent Vue, Svelte lub Astro: przeczytano tylko skrypt, a znaczników nie',
   excluded_folder: 'katalog z bibliotekami lub wynikiem budowania, pominięty',
 };
 
@@ -134,6 +140,9 @@ const UNREAD_TEXT = {
 
 export const NOTHING_READ =
   'Nie przeczytano żadnego pliku TypeScript, JavaScript ani PHP, więc ten wynik nic nie mówi o ścieżkach danych. Sprawdź katalog i „exclude” w konfiguracji.';
+
+const HOW_TO_ASSESS =
+  'To dane osobowe? Wpisz „category” tego pola w „overrides” w stonekeep.config.json. Jeśli nie, wpisz „ignore”: true.';
 
 const NOT_PROOF =
   'Możliwa ścieżka oznacza, że tak napisany kod może przekazać te dane. Stonekeep czyta kod, nie uruchamia go i nie widzi ruchu w sieci, więc nie jest to dowód, że dane trafiły do odbiorcy. Brak pozycji też niczego nie dowodzi.';
@@ -180,7 +189,11 @@ const SERVICE_NAMES: Readonly<Record<string, string>> = {
   posthog: 'PostHog',
   mixpanel: 'Mixpanel',
   amplitude: 'Amplitude',
+  ...Object.fromEntries(SERVICES.map((s) => [s.name, s.label])),
 };
+
+/** The name of a known service for people; any other name as it is. */
+export const recipientLabel = (name: string): string => own(SERVICE_NAMES, name) ?? name;
 
 /** A name that says something: not a variable (`wpdb.prefix`) and not our own word for the kind. */
 function tellingName({ name, kind }: PathFinding['sink']['recipient']): string | undefined {
@@ -191,6 +204,11 @@ function tellingName({ name, kind }: PathFinding['sink']['recipient']): string |
 }
 
 function recipient(f: PathFinding): string {
+  if (f.sink.recipient.basis === 'exit')
+    return `odbiorca nieustalony, dane wychodzą przez ${q(f.sink.recipient.name)}`;
+  if (f.sink.recipient.basis === 'written_address' && f.sink.recipient.kind === 'unnamed')
+    return `adres wewnętrzny ${q(f.sink.recipient.name)}, właściciel nieopisany w konfiguracji`;
+  if (f.sink.recipient.basis === 'package') return `nieznany odbiorca: ${q(f.sink.recipient.name)}`;
   const name = tellingName(f.sink.recipient);
   const kind = RECIPIENT_TEXT[f.sink.recipient.kind];
   return name === undefined ? kind : `${kind} ${q(name)}`;
@@ -199,6 +217,7 @@ function recipient(f: PathFinding): string {
 /** For the client of the agency: who it is, in words. Names from the code stay with the developer. */
 function plainRecipient(f: PathFinding): string {
   const { name, kind, basis } = f.sink.recipient;
+  if (isInnerAddress(name)) return 'adres wewnętrzny';
   switch (kind) {
     case 'application_log':
       return 'dziennik zdarzeń sklepu lub aplikacji';
@@ -272,7 +291,11 @@ export function renderPath(f: PathFinding, full = true): string[] {
   if (full) {
     out.push(`  - Droga: ${steps(f)}`);
     const schema = f.source.schemaFile === undefined ? '' : `, schemat ${q(f.source.schemaFile)}`;
-    out.push(`  - Skąd wiadomo, że to dane osobowe: ${BASIS_TEXT[f.source.basis]}${schema}`);
+    out.push(
+      f.source.unassessed === true
+        ? `  - ${HOW_TO_ASSESS}`
+        : `  - Skąd wiadomo, że to dane osobowe: ${BASIS_TEXT[f.source.basis]}${schema}`,
+    );
   }
   if (f.limits.length > 0)
     out.push(`  - Zastrzeżenia: ${f.limits.map((l) => LIMIT_TEXT[l]).join('; ')}`);
@@ -301,7 +324,7 @@ function transformsOf(kinds: readonly TransformKind[][]): string {
 }
 
 export function renderPaths(report: PathReport): string {
-  const { findings, scope, comparison, decisions } = report;
+  const { findings, questions = [], scope, comparison, decisions } = report;
   const org = scope.organization === '-' ? '' : `, organizacja ${q(scope.organization)}`;
   const out = [`# Możliwe ścieżki danych w kodzie`, '', `Projekt ${q(scope.project)}${org}.`];
   const certain = findings.filter((f) => f.certainty !== 'needs_review');
@@ -363,6 +386,10 @@ export function renderPaths(report: PathReport): string {
     list(out, 'Możliwe ścieżki', certain.filter(open));
     list(out, 'Do sprawdzenia przez człowieka', review.filter(open));
   }
+  if (questions.length > 0) {
+    list(out, 'Pola, których nikt nie ocenił', questions);
+    out.push('', HOW_TO_ASSESS);
+  }
   renderDecisions(out, report);
   renderCoverage(out, report);
   return `${out.join('\n')}\n`;
@@ -382,6 +409,7 @@ function renderDecisions(out: string[], report: PathReport): void {
     other_scope: 'dotyczą innej organizacji albo innego projektu i tutaj nie obowiązują',
     expired: 'straciły ważność',
     no_such_path: 'dotyczą ścieżek, których już nie ma',
+    model_renamed: 'wygląda na zmianę nazwy modelu: uruchom stonekeep migracja',
     other_variant: 'dotyczą innej postaci danych, np. zamaskowanej',
     other_fields:
       'podjęto je dla innych pól niż te, których ścieżka może dotyczyć teraz; potrzebna jest nowa decyzja',
@@ -393,7 +421,7 @@ function renderDecisions(out: string[], report: PathReport): void {
 }
 
 /** The file or folder itself is the place. */
-const WHOLE_FILES = new Set(['test_file', 'library_file', 'excluded_folder']);
+const WHOLE_FILES = new Set(['test_file', 'library_file', 'excluded_folder', 'component_markup']);
 
 const gapText = (g: CoverageItem): string => own(COVERAGE_TEXT, g.code) ?? g.code;
 
@@ -447,7 +475,7 @@ function renderCoverage(out: string[], report: PathReport): void {
  * function or path number; those stay with the developer.
  */
 export function renderPathsForClient(report: PathReport): string {
-  const { scope, findings, decisions, comparison, coverage } = report;
+  const { scope, findings, questions = [], decisions, comparison, coverage } = report;
   const org = scope.organization === '-' ? '' : `, ${q(scope.organization)}`;
   const accepted = new Map((decisions?.accepted ?? []).map((a) => [a.variant, a]));
   const fresh = new Set(comparison?.new ?? []);
@@ -460,7 +488,7 @@ export function renderPathsForClient(report: PathReport): string {
     '',
   ];
   const rows = new Map<string, string>();
-  for (const f of findings) {
+  for (const f of [...findings, ...questions]) {
     if (f.sink.kind === 'storage') continue;
     const decision = accepted.get(f.variant);
     const status =

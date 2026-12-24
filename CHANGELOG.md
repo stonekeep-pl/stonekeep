@@ -18,6 +18,28 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### Breaking or visible changes
 
+- **Reports use the words of their reader:** "Nic nie blokuje, ale N pytań czeka" while questions wait; data no longer
+  kept are named; a report about a request with nothing compared is called "Raport realizacji wniosku"; both reports say
+  what a signature does and does not show. The advice on offers names art. 398 ust. 1 and 2 of the Polish act.
+- **`report verify` says which report lies there:** client, project, kind, case or release and the Polish time, before the
+  good news. A signature is just as valid on the report of another client or on an older one. With `--client`, `--case` or
+  `--release` a difference is an error with exit code 16. A signature that nobody checked is called unchecked, and another
+  `--manifest-sha256` means "another report or a changed one".
+- **The report for the client says only what is known:** a decision stands at the table it was made for, and a table that
+  stays along with another one says so; the words of a decision are called a reason, not a proof. An error of a service
+  is shown with its number and with what is known about the data, also in the appendix. A connection that was checked only against a
+  stand-in is called that in the client's report. A case that says "done" for a run that is still open reads "w toku",
+  with the contradiction named.
+- **A command names a version that knows it.** The CI files of `init`, the commands after `npx` and the hint for a
+  missing package named 0.9.0 also for `pr`, `flows` and the other new commands, and the published 0.9.0 does not have
+  them: every merge request would have been red for the wrong reason. They now name 0.10.0, and until it is on npm the
+  files and `init` say that the job needs it.
+- **The GitLab job that `init` prints for copying is printed as it runs on the runner.** On Windows it said `stonekeep.cmd`,
+  and after `npx` it held a second `npx`; both broke the job.
+- **The day of receipt is shown beside every deadline** in `request-status`, because the deadline comes from it and anybody can change
+  it in the decisions file. Fields that the program does not know there are named. A day that has not come is called that.
+- **One judgement for a run:** `request-status`, `report create` and `panel plik --typ sprawa` ask the same function. So
+  `request-status` also counts a step that the connector has and the run left out, and "brak" is no proof there either.
 - **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only
   and change no byte. The columns of this version are added with the first new entry, with a copy of the file beside it
   (`.kopia-0.9.0`) and a sentence that says so. Entries, hashes and the signed head stay as they were.
@@ -134,6 +156,17 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   the text of everything that runs by itself in the database, so an old code never fits.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
+- **`pr` and `wydanie` follow personal data between functions and files, in TypeScript, JavaScript and PHP.** Until
+  now they read one function of TypeScript at a time, so they missed what `flows` found. More pull requests can
+  stop on a ban of the client. A file that time ran out for is a gap now also when the change does not touch it,
+  because a path can lead through it. Tests and minified libraries are named as not read.
+- **`flows` names more recipients.** 16 companies a Polish shop uses (Stripe, PayU, Przelewy24, SMSAPI, mail and others)
+  are known by package or address. A host written in the code is named. A package on no list that gets personal
+  data is a question, "nieznany odbiorca: pakiet X"; until now it was only a counted gap. `targets` takes hosts and packages.
+- **A ban on one of several tables that the code may mean** gives "nie wiadomo" and exit code 1, with the line of
+  `flows.models` that settles it.
+- **`stonekeep migracja` carries the decisions about paths** (`stonekeep-flows-decisions.json`), also when a model was
+  renamed. The id of a path no longer depends on the data map; decisions under an old id still count.
 - **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses
   and devices is reported less often, unclear names in tables about people more often. The tax number of a
   business partner (`kontrahenci.nip`) is now a question instead of a finding.

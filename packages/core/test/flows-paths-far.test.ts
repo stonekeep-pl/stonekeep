@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { analysePaths, renderPaths, resolveConfig, type PathReport } from '../src/index.js';
 
 let root: string;
@@ -118,4 +118,74 @@ export function h(req: import('express').Request) { k.dodaj(req.body); k.wyslij(
 `,
   );
   expect(found(r)).toEqual(['email log followed']);
+});
+
+describe('a value taken out of a box by a key that the code does not say', () => {
+  const js = (second: string): string => `class Box {
+  constructor() { this.kept = {}; }
+  put(key, value) { this.kept[key] = value; }
+  get(key) { return this.kept[key]; }
+}
+export function a(req) {
+  const { first, next, wanted } = req.params;
+  const box = new Box();
+  box.put(first, req.body.phone);
+  ${second}
+  console.log(box.get(wanted));
+}
+`;
+  const php = (second: string): string => `<?php
+class Box {
+  public $kept = [];
+  function put($key, $value) { $this->kept[$key] = $value; }
+  function get($key) { return $this->kept[$key]; }
+}
+function a($first, $next, $wanted) {
+  $box = new Box();
+  $box->put($first, $_POST['phone']);
+  ${second}
+  error_log($box->get($wanted));
+}
+`;
+  /** One file at a time: the folder is kept between two runs of a test. */
+  const alone = (name: string, code: string): Promise<PathReport> => {
+    for (const other of ['a.js', 'a.php']) rmSync(join(root, other), { force: true });
+    return run(name, code);
+  };
+  const certain = (r: PathReport): string[] =>
+    r.findings
+      .map((f) => `${f.source.field} ${f.certainty === 'needs_review' ? 'question' : 'finding'}`)
+      .sort();
+
+  it('different things in it: a question', async () => {
+    const want = ['email question', 'phone question'];
+    expect(certain(await alone('a.js', js('box.put(next, req.body.email);')))).toEqual(want);
+    expect(certain(await alone('a.php', php("$box->put($next, $_POST['email']);")))).toEqual(want);
+  });
+
+  it('things of one kind: still a finding', async () => {
+    for (const second of ['', 'box.put(next, req.body.phone);'])
+      expect(certain(await alone('a.js', js(second)))).toEqual(['phone finding']);
+    for (const second of ['', "$box->put($next, $_POST['phone']);"])
+      expect(certain(await alone('a.php', php(second)))).toEqual(['phone finding']);
+  });
+
+  it('a key written as text is no guess, whatever else lies there', async () => {
+    const jsKnown = js("box.put('mail', req.body.email);")
+      .replace('box.put(first,', "box.put('tel',")
+      .replace('box.get(wanted)', "box.get('tel')");
+    expect(certain(await alone('a.js', jsKnown))).toEqual(['phone finding']);
+    const phpKnown = php("$box->put('mail', $_POST['email']);")
+      .replace('$box->put($first,', "$box->put('tel',")
+      .replace('$box->get($wanted)', "$box->get('tel')");
+    expect(certain(await alone('a.php', phpKnown))).toEqual(['phone finding']);
+  });
+
+  it('the meta data of a WooCommerce order by its own key', async () => {
+    const code = php("$box->put($next, $_POST['email']);").replace(
+      '$box->get($wanted)',
+      "wc_get_order($wanted)->get_meta('_billing_phone')",
+    );
+    expect(certain(await alone('a.php', code))).toEqual(['billing_phone finding']);
+  });
 });

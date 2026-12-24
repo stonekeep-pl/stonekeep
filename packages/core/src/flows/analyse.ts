@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import type ts from 'typescript';
 import { StonekeepError } from '../errors.js';
 import { isComponentFile, typeScriptIn } from '../changes/component.js';
-import { isCodeFile, isDeclarationFile } from '../changes/unread.js';
+import { mayHoldTypeScript, isDeclarationFile } from '../changes/unread.js';
 import { globToRegExp, listFiles } from '../files.js';
 import { formatZodError } from '../rules.js';
 import { MAX_FILE_BYTES, decodeSource } from '../scanner.js';
@@ -103,11 +103,11 @@ export async function analyseFlowsWith(
   };
   const leftOut = (options.exclude ?? []).map(globToRegExp);
   const always = new Set(
-    (options.always ?? []).filter((f) => isCodeFile(f) && !leftOut.some((re) => re.test(f))),
+    (options.always ?? []).filter((f) => mayHoldTypeScript(f) && !leftOut.some((re) => re.test(f))),
   );
   const paths = [
     ...new Set([
-      ...listFiles(root, options.exclude ?? [], unfinished).filter(isCodeFile),
+      ...listFiles(root, options.exclude ?? [], unfinished).filter(mayHoldTypeScript),
       ...always,
     ]),
   ];

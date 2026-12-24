@@ -24,10 +24,9 @@ import {
   type ReviewResult,
   type ReviewRule,
 } from '@stonekeep/core';
-import type { Operation, PluginCapabilities } from '../capabilities.js';
+import type { PluginCapabilities } from '../capabilities.js';
 import {
   PILOT_ENDS_PL,
-  assessRequest,
   type AssessableConnector,
   type AssessableReport,
   confirmedPl,
@@ -35,10 +34,10 @@ import {
   type ManualConfirmation,
   type NextActionCode,
   type RequestAssessment,
-  type ResourceCoverage,
   type RetentionApproval,
 } from '../coverage.js';
 import { commitLabel, type ReportContext } from './context.js';
+import { judgeRun, pair, recordedApprovals, savedResources } from './judge.js';
 import {
   REPORT_VERSION,
   type ClientItem,
@@ -134,7 +133,9 @@ export function buildReports(given: ReportInput): BuiltReports {
   const { project, caseNumber, today } = input;
   const report = input.deletion?.report;
   const runId = runIdOf(report);
-  const assessment = report ? assess(input, report) : undefined;
+  const assessment = report
+    ? judgeRun(report, { ...input, savedFile: input.deletion?.savedFile })
+    : undefined;
   const resources = assessment?.resources ?? [];
   const dsar = input.dsar ? parseCase(input.dsar.case) : undefined;
   const view = dsar ? viewCase(dsar, today) : undefined;
@@ -155,7 +156,25 @@ export function buildReports(given: ReportInput): BuiltReports {
       : undefined;
   // The case says that nothing changed. A change in the run then contradicts it.
   const untouched = givenUp !== undefined && erase?.partly !== true;
-  const items = resources.map((r) => toItem(r, names, { tied, givenUp, untouched }));
+  const failures = new Map(
+    (report?.connectors ?? []).flatMap((c: AssessableConnector | null) => {
+      const failure = failureOf(c);
+      return c && failure ? [[c.connector, failure] as const] : [];
+    }),
+  );
+  const items = resources.map((r) =>
+    toItem(r, names, { tied, givenUp, untouched, failure: failures.get(r.connector) }),
+  );
+  // What the case says about the erasure holds only as far as the run and the decisions do.
+  const vouched = simulation || (tied && assessment?.canConfirm === true);
+  const doubt: Doubt | undefined =
+    vouched || erase?.outcome !== 'done'
+      ? undefined
+      : !report
+        ? 'no_run'
+        : tied
+          ? 'contradicted'
+          : 'other_run';
   const changes = toChanges(input.review?.result, input.context.policy !== null, names);
   const questions = changes.filter((c) => c.question !== null).length;
   const noSystems = !erasureRequested && !report;
@@ -183,6 +202,13 @@ export function buildReports(given: ReportInput): BuiltReports {
           ],
         ];
       const at = names.resource(a.connector ?? '', a.resource ?? '*');
+      if (a.cause === 'answer_lost')
+        return [
+          [
+            ROLE.handler,
+            `Najpierw sprawdź w panelu usługi, czy dane tej osoby jeszcze tam są, i zapisz wynik: ${at.system}`,
+          ],
+        ];
       if (a.resource !== undefined && about.some((r) => r.reason === 'no_report'))
         return [
           [
@@ -238,13 +264,13 @@ export function buildReports(given: ReportInput): BuiltReports {
     version: REPORT_VERSION,
     kind: 'client',
     simulation,
-    title: 'Raport zmian i realizacji wniosku',
+    title: input.review ? 'Raport zmian i realizacji wniosku' : 'Raport realizacji wniosku',
     client: input.client.trim(),
     project,
     caseNumber,
     createdOn: today,
     state: simulation ? 'simulation' : openTasks.length === 0 ? closedAs : 'to_complete',
-    results: toResults(view, simulation),
+    results: toResults(view, simulation, doubt),
     interim: view?.interim
       ? {
           text: view.interim.textPl,
@@ -259,7 +285,7 @@ export function buildReports(given: ReportInput): BuiltReports {
     items: unique(items),
     decisions: unique(
       resources.flatMap((r) => {
-        if (!r.approval || !tied) return [];
+        if (!r.approval || !tied || goesWith(r) !== undefined) return [];
         const { label, system } = names.resource(r.connector, r.resource);
         return [
           {
@@ -515,109 +541,6 @@ function isRunOfCase(
   return last?.type === 'step_attempted' && last.closure?.reportId === runId;
 }
 
-/** The assessment that the run itself saved. Read for what it names, never for its verdict. */
-function savedResources(
-  report: AssessableReport | undefined,
-): { connector?: unknown; resource?: unknown; approval?: RetentionApproval }[] {
-  const saved = (report as { request?: { resources?: unknown } | null } | undefined)?.request
-    ?.resources;
-  return (Array.isArray(saved) ? (saved as unknown[]) : []).filter(
-    (r) => typeof r === 'object' && r !== null,
-  );
-}
-
-/** Approvals from the connector config are kept in the deletion report. */
-const recordedApprovals = (report: AssessableReport | undefined): RetentionApproval[] =>
-  savedResources(report).flatMap((r) => (r.approval ? [r.approval] : []));
-
-/** `-`, `...`, `brak` or a single character is not a role or a proof. */
-const says = (value: unknown): boolean =>
-  typeof value === 'string' &&
-  (value.normalize('NFKC').match(/[\p{L}\p{N}]/gu) ?? []).length >= 2 &&
-  !/^\P{L}*(?:brak|nie ma|nie dotyczy|nd|n\/d|n\/a|none|null|todo|tbd|xx+|test)\P{L}*$/iu.test(
-    value,
-  );
-
-function assess(input: ReportInput, report: AssessableReport): RequestAssessment {
-  // The report keeps approvals only as they were on the day of the run; dates are checked again.
-  const approvals = [...(input.approvals ?? []), ...recordedApprovals(report)];
-  const connectors = report.connectors.map((c) => complete(c, report, input));
-  // A confirmation answers what the run left open. It cannot stand in for a damaged report.
-  const silent = new Set(
-    connectors.flatMap((c) =>
-      (Array.isArray(c.coverage) ? (c.coverage as ResourceCoverage[]) : [])
-        .filter((r: ResourceCoverage | null) => r?.reason === 'no_report')
-        .map((r) => pair(c.connector, r.resource)),
-    ),
-  );
-  return assessRequest(
-    { ...report, connectors },
-    {
-      approvals: approvals.filter((a) => says(a.approvedBy) && says(a.reference)),
-      confirmations: (input.confirmations ?? []).filter(
-        (c) =>
-          says(c.confirmedBy) && says(c.evidence) && !silent.has(pair(c.connector, c.resource)),
-      ),
-      today: input.today,
-      savedFile: input.deletion?.savedFile === true,
-    },
-  );
-}
-
-/** Operations that end in an entry of the run. `confirm` only reads back another one. */
-const ACTING: readonly Operation[] = [
-  'search',
-  'export',
-  'restrict',
-  'unsubscribe',
-  'erase',
-  'manual',
-];
-
-const MANUAL: readonly Operation[] = ['manual'];
-
-/**
- * The connector as it can be trusted: contradictions count as unknown, and every step the plugin
- * declares is there, so that a step missing from the file keeps the report open.
- */
-function complete(
-  c: AssessableConnector,
-  report: AssessableReport,
-  input: ReportInput,
-): AssessableConnector {
-  // The database part has its own flag. A run that was not real cannot have changed anything.
-  const real = (report as { dryRun: unknown }).dryRun === false;
-  const database = !real && c.database ? { database: { ...c.database, dryRun: true } } : {};
-  if (!Array.isArray(c.coverage) || c.coverage.length === 0) return { ...c, ...database };
-
-  const unknown = (resource: string): ResourceCoverage => ({
-    resource,
-    state: 'unknown',
-    reason: 'no_report',
-    count: null,
-  });
-  const coverage = c.coverage.map((r: ResourceCoverage | null) =>
-    // Nothing is executed by a connector that did not run, nor on zero records.
-    r?.state === 'executed' && (c.status === 'skipped' || r.count === 0) ? unknown(r.resource) : r,
-  ) as ResourceCoverage[];
-  const reported = new Set(coverage.map((r) => (r as ResourceCoverage | null)?.resource));
-  // Nobody found in the system: what hangs on the person's record was rightly not looked at.
-  const nobody = coverage.every((r) =>
-    ['no_match', 'unknown', 'missing_identifier'].includes(
-      (r as ResourceCoverage | null)?.state ?? '',
-    ),
-  );
-  const declared = input.capabilities?.find((x) => x.type === c.type)?.capabilities;
-  const missing = reported.has('*')
-    ? []
-    : (declared?.resources ?? []).filter(
-        ({ resource, operations }) =>
-          !reported.has(resource) &&
-          (nobody ? MANUAL : ACTING).some((o) => operations[o]?.implemented),
-      );
-  return { ...c, ...database, coverage: [...coverage, ...missing.map((m) => unknown(m.resource))] };
-}
-
 // ---------------------------------------------------------------------------
 // Names
 
@@ -651,7 +574,6 @@ const LEDGER: Readonly<Record<string, string>> = {
 
 const own = <T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
   record && Object.hasOwn(record, key) ? record[key] : undefined;
-const pair = (a: string, b: string): string => JSON.stringify([a, b]);
 /** `link:<table>`: rows of the table that stay and no longer point at the person. */
 const LINK = 'link:';
 const isDatabase = (connector: string, type: string | undefined): boolean =>
@@ -774,8 +696,8 @@ function createNames(input: ReportInput, resources: readonly ConnectorCoverage[]
       const name = table(tableOf(connector, id));
       if (id.startsWith(LINK))
         return {
-          short: `${name.short}, wpisy bez powiązania`,
-          label: `${name.label} (wpisy bez powiązania z osobą)`,
+          short: `${name.short}, wpisy bez wskazania osoby`,
+          label: `${name.label} (wpisy zostają, ale nie wskazują już tej osoby)`,
         };
       if (!columns.has(pair(connector, id))) return name;
       return {
@@ -844,10 +766,23 @@ const isUndone = (r: ConnectorCoverage): boolean =>
     r.reason === 'not_measured' ||
     r.reason === 'search_not_conclusive');
 
+/** The table whose decision keeps this one too. Its own decision comes first. */
+const goesWith = (r: ConnectorCoverage): string | undefined =>
+  r.parent !== undefined && r.approval?.resource !== r.resource ? r.parent : undefined;
+
+/** Also in the list of what was not checked nobody may look for a table that is kept. */
+const notCounted = (r: ConnectorCoverage): string =>
+  r.count === null ? ' Program nie liczył tu wpisów tej osoby.' : '';
+
 function toItem(
   r: ConnectorCoverage,
   names: Names,
-  about: { tied: boolean; givenUp: string | undefined; untouched: boolean },
+  about: {
+    tied: boolean;
+    givenUp: string | undefined;
+    untouched: boolean;
+    failure: Failure | undefined;
+  },
 ): ClientItem {
   const { label, system } = names.resource(r.connector, r.resource);
   const { confirmation, approval } = r;
@@ -880,19 +815,36 @@ function toItem(
       },
     };
   }
+  const parent = goesWith(r);
+  if (parent !== undefined) {
+    const { short } = names.resource(r.connector, parent);
+    return approval
+      ? {
+          label,
+          system,
+          status: 'kept',
+          text: `Zostają, bo należą do innych danych, które zostają: ${short}.${notCounted(r)}`,
+        }
+      : {
+          label,
+          system,
+          status: 'to_complete',
+          text: `Należą do innych danych, które zostały: ${short}. Nikt jeszcze nie zatwierdził, na jakiej podstawie.`,
+        };
+  }
   if (approval) {
     return {
       label,
       system,
       status: 'kept',
       text:
-        r.reason === 'not_covered'
+        (r.reason === 'not_covered'
           ? 'Poza wnioskiem, zgodnie z decyzją.'
           : r.reason === 'detached_only'
             ? 'Odłączono od konta osoby. Zapis zostaje u dostawcy zgodnie z decyzją.'
             : r.reason === 'link_removed'
               ? 'Usunięto powiązanie z osobą. Treść wpisów zostaje zgodnie z decyzją.'
-              : 'Dane zostają zgodnie z decyzją.',
+              : 'Dane zostają zgodnie z decyzją.') + notCounted(r),
       confirmation: {
         by: names.text(approval.approvedBy, HIDDEN_ROLE),
         on: approval.approvedOn,
@@ -920,9 +872,69 @@ function toItem(
     system,
     status: settled ? 'done' : 'to_complete',
     ...(r.state === 'unknown' ? { unknown: true as const } : {}),
-    text: describe(r),
+    text: (r.resource === '*' ? failurePl(about.failure) : undefined) ?? describe(r),
   };
 }
+
+/** What a failed call to a service left in the report of the run. */
+interface Failure {
+  status?: number | undefined;
+  code?: string | undefined;
+  attempts?: number | undefined;
+  /** Missing for a call that only read something. */
+  outcome?: 'unknown' | 'not_done' | undefined;
+}
+
+/** The report is a file and could hold anything: only numbers, short codes and known words pass. */
+function failureOf(c: AssessableConnector | null): Failure | undefined {
+  if (c?.status !== 'failed' || typeof c.error !== 'object' || (c.error as unknown) === null)
+    return undefined;
+  const { status, code, attempts, outcome } = c.error as Record<string, unknown>;
+  const whole = (v: unknown, most: number): number | undefined =>
+    typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= most ? v : undefined;
+  return {
+    status: whole(status, 599),
+    code:
+      typeof code === 'string' && /^[\w.-]{1,60}$/.test(code) && identifier(code) === code
+        ? code
+        : undefined,
+    attempts: whole(attempts, 1000),
+    outcome: outcome === 'unknown' || outcome === 'not_done' ? outcome : undefined,
+  };
+}
+
+/**
+ * What is known about the data after the call failed. An error of 500 and more is no refusal: the
+ * service may have done the work before it broke.
+ */
+function failurePl(f: Failure | undefined): string | undefined {
+  if (f === undefined) return undefined;
+  const { status, outcome } = f;
+  const answered = status !== undefined && status >= 200 && status < 300;
+  const UNKNOWN = 'nie wiadomo, czy dane tej osoby jeszcze tam są.';
+  if (outcome === 'unknown')
+    return status === undefined
+      ? `Odpowiedź usługi zaginęła. Polecenie mogło zostać wykonane, więc ${UNKNOWN}`
+      : answered
+        ? `Usługa odpowiedziała, ale jej odpowiedź nie potwierdza zmiany. N${UNKNOWN.slice(1)}`
+        : `Usługa odpowiedziała błędem ${status}. Polecenie mogła mimo to wykonać, więc ${UNKNOWN}`;
+  if (status === undefined || answered) return undefined;
+  if (outcome === 'not_done')
+    return `Usługa odmówiła (błąd ${status}). Tego polecenia nie wykonała, więc dane, których dotyczyło, zostały.`;
+  return status >= 500
+    ? `Usługa odpowiedziała błędem ${status} przy odczycie danych. Nie wiadomo, co tam jest. Sam odczyt niczego nie zmienił.`
+    : `Usługa odmówiła odczytu danych (błąd ${status}). Nie wiadomo, co tam jest. Sam odczyt niczego nie zmienił.`;
+}
+
+/** For the appendix. */
+const failureText = (f: Failure): string =>
+  [
+    f.status === undefined ? 'bez odpowiedzi HTTP' : `HTTP ${f.status}`,
+    ...(f.code !== undefined ? [`kod: ${f.code}`] : []),
+    ...(f.attempts !== undefined ? [`prób: ${f.attempts}`] : []),
+    ...(f.outcome === 'unknown' ? ['polecenie mogło zostać wykonane'] : []),
+    ...(f.outcome === 'not_done' ? ['polecenia nie wykonano'] : []),
+  ].join(', ');
 
 function describe(r: ConnectorCoverage): string {
   switch (r.state) {
@@ -1014,10 +1026,21 @@ function runTasks(
       'Uruchom wykonanie ponownie: raport nie wymienia żadnej bazy ani systemu',
     ]);
   // A run that failed is what an erasure given up looks like, and nobody repeats somebody else's run.
-  if (about.tied && !about.givenUp && (report as { status?: unknown }).status !== 'completed')
+  // Nor does anybody repeat it after a person looked at every system that failed.
+  const failed = new Set(
+    report.connectors.filter((c) => c.status === 'failed').map((c) => c.connector),
+  );
+  const open = resources.filter((r) => failed.has(r.connector) && !r.confirmation);
+  const looked = failed.size > 0 && open.length === 0;
+  if (
+    about.tied &&
+    !about.givenUp &&
+    !looked &&
+    (report as { status?: unknown }).status !== 'completed'
+  )
     tasks.push([
       ROLE.engineer,
-      'Usuń przyczynę i powtórz wykonanie: nie zakończyło się ono w całości powodzeniem',
+      `${open.some((r) => r.cause === 'answer_lost') ? 'Dopiero potem usuń' : 'Usuń'} przyczynę i powtórz wykonanie: nie zakończyło się ono w całości powodzeniem`,
     ]);
   if (!runFitsDates(input, report, about.erasure))
     tasks.push([
@@ -1151,11 +1174,29 @@ function caseTasks(
   return tasks;
 }
 
+/** Why the word of the case about the erasure is not enough: nobody vouches for it, or the run denies it. */
+type Doubt = 'no_run' | 'other_run' | 'contradicted';
+const DOUBT_PL: Readonly<Record<Doubt, string>> = {
+  no_run: 'tak mówi sprawa; raportu z wykonania nie dołączono, więc tego nie sprawdzono',
+  other_run:
+    'tak mówi sprawa; nie wiadomo, czy dołączony raport z wykonania jej dotyczy, więc tego nie sprawdzono',
+  contradicted: 'sprawa mówi, że wykonano, ale raport z wykonania i decyzje tego nie potwierdzają',
+};
+
 /** One line per requested right. "Closed" says nothing about whether it was carried out. */
-function toResults(view: CaseView | undefined, simulation: boolean): ClientReport['results'] {
+function toResults(
+  view: CaseView | undefined,
+  simulation: boolean,
+  doubt: Doubt | undefined,
+): ClientReport['results'] {
   return RIGHT_IDS.flatMap((id) => {
-    const result = view?.results[id];
-    if (!view || result === undefined) return [];
+    const said = view?.results[id];
+    if (!view || said === undefined) return [];
+    const doubted =
+      said === 'carried_out' && view.steps.some((s) => s.id === 'erase' && s.rights.includes(id))
+        ? doubt
+        : undefined;
+    const result = doubted === 'contradicted' ? 'open' : said;
     const missed = result === 'not_carried_out' || result === 'partly_carried_out';
     const causes = view.steps.flatMap((s) =>
       missed && s.cause && s.cause !== 'request_withdrawn' && s.rights.includes(id)
@@ -1167,8 +1208,13 @@ function toResults(view: CaseView | undefined, simulation: boolean): ClientRepor
         right: withoutBrackets(RIGHTS[id].labelPl) ?? id,
         // Beside "wykonano" nobody may have to look for the word that it was a show.
         result: `${simulation && result !== 'open' ? 'w symulacji ' : ''}${RIGHT_RESULT_PL[result]}`,
-        fulfilled: result === 'carried_out',
-        reason: causes.length > 0 ? [...new Set(causes)].join(', ') : null,
+        fulfilled: result === 'carried_out' && doubted === undefined,
+        reason:
+          doubted !== undefined
+            ? DOUBT_PL[doubted]
+            : causes.length > 0
+              ? [...new Set(causes)].join(', ')
+              : null,
       },
     ];
   });
@@ -1285,6 +1331,7 @@ function toScope(
   const types = new Map(
     (input.deletion?.report.connectors ?? []).map((c) => [c.connector, c.type]),
   );
+  const standIn: string[] = [];
   for (const [connector, type] of types) {
     const resources = all.filter((r) => r.connector === connector);
     const yes = new Set<string>();
@@ -1292,6 +1339,8 @@ function toScope(
     for (const r of resources) {
       // Without a number or a person's answer nobody looked, whatever the state is called.
       const looked = about.tied && (r.confirmation !== undefined || r.count !== null);
+      // Kept by a decision: its own line says that nobody counted.
+      if (!looked && about.tied && r.approval) continue;
       (looked ? yes : no).add(names.resource(connector, r.resource).short);
     }
     // What the plugin knows about but did not report. A connector that failed is one line already.
@@ -1306,7 +1355,19 @@ function toScope(
     const external = !isDatabase(connector, type) && type !== 'ledger';
     if (about.tied && external && resources.some((r) => r.state === 'executed'))
       notChecked.push(`${names.system(connector)}: po zmianie nie odczytano danych ponownie`);
+    const against = weakestCheck(input.capabilities?.find((c) => c.type === type)?.capabilities);
+    if (
+      about.tied &&
+      external &&
+      (against === 'none' || against === 'mock') &&
+      resources.some((r) => !r.confirmation && (r.state === 'executed' || r.state === 'no_match'))
+    )
+      standIn.push(names.system(connector));
   }
+  if (standIn.length > 0)
+    notChecked.push(
+      `${standIn.join(', ')}: połączenie programu z tą usługą sprawdzono dotąd najwyżej na atrapie, czyli programie, który ją udaje, nie na prawdziwym koncie. Zajrzyj do panelu usługi i sprawdź, czy wynik z tego raportu się zgadza`,
+    );
   // After an anonymization some columns of the person's rows keep their value. Numbers only: names of
   // columns belong to the technical side, and the reason in the config is free text. Tables that are
   // kept on purpose have their own lines already.
@@ -1346,13 +1407,14 @@ const CHECKED_AGAINST = {
 } as const;
 
 /** The weakest check among the operations the plugin carries out. */
-function checkedAgainst(c: PluginCapabilities | undefined): string {
+function weakestCheck(c: PluginCapabilities | undefined): keyof typeof CHECKED_AGAINST | undefined {
   const used = (c?.resources ?? []).flatMap((r) =>
     Object.values(r.operations).flatMap((o) => (o.implemented ? [o.verified] : [])),
   );
-  const weakest = (['none', 'mock', 'sandbox', 'production'] as const).find((v) =>
-    used.includes(v),
-  );
+  return (['none', 'mock', 'sandbox', 'production'] as const).find((v) => used.includes(v));
+}
+function checkedAgainst(c: PluginCapabilities | undefined): string {
+  const weakest = weakestCheck(c);
   return weakest ? CHECKED_AGAINST[weakest] : 'brak deklaracji';
 }
 
@@ -1395,13 +1457,17 @@ function toTechnical(
     commit: commitLabel({ commit: context.commit, dirty: context.dirty === true }),
     dataMap: context.dataMap,
     policy: context.policy,
-    connectors: (input.deletion?.report.connectors ?? []).map((c) => ({
-      name: identifier(c.connector),
-      type: identifier(c.type),
-      checkedAgainst: checkedAgainst(
-        input.capabilities?.find((x) => x.type === c.type)?.capabilities,
-      ),
-    })),
+    connectors: (input.deletion?.report.connectors ?? []).map((c) => {
+      const failure = failureOf(c);
+      return {
+        name: identifier(c.connector),
+        type: identifier(c.type),
+        checkedAgainst: checkedAgainst(
+          input.capabilities?.find((x) => x.type === c.type)?.capabilities,
+        ),
+        ...(failure ? { error: failureText(failure) } : {}),
+      };
+    }),
     resources: resources.map((r) => ({
       connector: identifier(r.connector),
       resource: identifier(r.resource),

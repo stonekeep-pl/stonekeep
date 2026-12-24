@@ -188,8 +188,13 @@ by a rule fixed beforehand: true means that the named field is personal data and
 really reach the place. 50 were true, **0.81**. Of the 12 false ones 8 are no data of a person (bank details
 of the shop itself, keys of the API, the handle of a product) and 4 do not get there.
 
-This is the number to use. Repairs made for those errors came afterwards: `37e252c` has 52 of 62 (0.84), but
-the code it was repaired on cannot judge it. Recall is unknown, because nobody has listed what there is to
+This is the number to use. Repairs made for those errors came afterwards, and the code they were made on
+cannot judge them: `37e252c` had 52 of 62 (0.84). With the rule about boxes of mixed data, and with two
+spellings of one model counted once, there are 54 such paths, 44 of them true (0.81). 9 of the other 10 are
+no data of a person. One does not get there and is still reported: a row for the table of orders, read by
+a key that comes from another table (`DatabaseUtil.php:318`).
+
+Recall is unknown, because nobody has listed what there is to
 find, and the 222 questions were not judged.
 
 **Time and memory.** Three runs of `37e252c`, each in a new process and with nothing else running, on the

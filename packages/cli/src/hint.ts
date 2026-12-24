@@ -1,4 +1,10 @@
-import { StonekeepError, VERSION, printable, printableText } from '@stonekeep/core/scan';
+import {
+  loadConfig,
+  printable,
+  printableText,
+  StonekeepError,
+  VERSION,
+} from '@stonekeep/core/scan';
 import type { Io } from './index.js';
 
 /**
@@ -21,14 +27,19 @@ export function typedCommand(
 /** These read code with the compiler of TypeScript. After `npx` it has to be named in the same command. */
 const READS_CODE = /^(?:flows|pr|zmiany|wydanie|release)$/;
 
-/** Replace `stonekeep <command>` in a message by what can be typed. A second time changes nothing. */
+/**
+ * Replace `stonekeep <command>` in a message by what can be typed. A second time changes nothing, and
+ * neither does a command that already names the compiler, also with a fixed version as in a CI file.
+ */
 export function typed(text: string, env: Io['env'], platform?: NodeJS.Platform): string {
-  const plain = typedCommand(env, platform);
-  const withCompiler = plain.replace(/^(npx\S*) (\S+)$/, '$1 -p $2 -p typescript@5 stonekeep');
   return text.replace(
-    /(?<!typescript@5 )(^|(?<!typescript@5)[\s`("„])stonekeep (?=([a-z]+))/gm,
-    (_, before: string, command: string) =>
-      `${before}${READS_CODE.test(command) ? withCompiler : plain} `,
+    /(?<!typescript@\d[\d.]* )(^|(?<!typescript@\d[\d.]*)[\s`("„])stonekeep (?=([a-z]+))/gm,
+    (_, before: string, command: string) => {
+      // npx fetches exactly the version that is named, so it has to know this command.
+      const plain = typedCommand(env, platform, versionFor(command));
+      const withCompiler = plain.replace(/^(npx\S*) (\S+)$/, '$1 -p $2 -p typescript@5 stonekeep');
+      return `${before}${READS_CODE.test(command) ? withCompiler : plain} `;
+    },
   );
 }
 
@@ -100,16 +111,60 @@ export function unexpected(error: unknown, io: Io): number {
 
 /** Run a command whose messages and errors name commands as they can be typed. */
 export function speaking<T>(io: Io, run: (io: Io) => T): T {
-  try {
-    return run({
-      ...io,
-      stdout: (t) => io.stdout(typed(t, io.env)),
-      stderr: (t) => io.stderr(typed(t, io.env)),
-    });
-  } catch (error) {
+  const inTheirWords = (error: unknown): never => {
     const problem = fileProblem(error);
     if (problem !== undefined) throw new StonekeepError('IO', problem, { cause: error });
     if (!(error instanceof StonekeepError)) throw error;
     throw new StonekeepError(error.code, typed(error.message, io.env), { cause: error });
+  };
+  try {
+    const result = run({
+      ...io,
+      stdout: (t) => io.stdout(typed(t, io.env)),
+      stderr: (t) => io.stderr(typed(t, io.env)),
+    });
+    return result instanceof Promise ? (result.catch(inTheirWords) as T) : result;
+  } catch (error) {
+    return inTheirWords(error);
   }
 }
+
+/** The same after an error, when the settings themselves may be what is wrong. */
+export function settledLanguage(
+  asked: string | undefined,
+  root: string,
+  configPath?: string,
+): string {
+  if (asked !== undefined) return asked;
+  try {
+    return loadConfig(root, { configPath }).language ?? 'pl';
+  } catch {
+    return 'pl';
+  }
+}
+
+/**
+ * Commands of the published 0.9.0 (tag v0.9.0). Every other one comes with the next version: `npx`
+ * fetches exactly the version that a command names, and 0.9.0 answers `pr` with "Unknown option".
+ */
+const IN_0_9_0: ReadonlySet<string> = new Set([
+  ...['scan', 'check', 'init', 'porady', 'advise', 'dokumenty', 'documents', 'ropa', 'breach'],
+  ...['setup', 'skill', 'discover', 'export', 'delete', 'mask', 'evidence'],
+]);
+/** The first version with the commands that 0.9.0 does not have. */
+export const NEXT_RELEASE = '0.10.0';
+
+const isNewer = (a: string, b: string): boolean => {
+  const [x = [], y = []] = [a, b].map((v) => v.split(/[.-]/).slice(0, 3).map(Number));
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+};
+
+/** The version a command has to name: this one, unless it is older than the first one with the command. */
+export function versionFor(command: string, version: string = VERSION): string {
+  return IN_0_9_0.has(command) || !isNewer(NEXT_RELEASE, version) ? version : NEXT_RELEASE;
+}
+
+/** True when a command names a version that is newer than this program, which may not be published yet. */
+export const aheadOf = (command: string, version: string = VERSION): boolean =>
+  versionFor(command, version) !== version;
