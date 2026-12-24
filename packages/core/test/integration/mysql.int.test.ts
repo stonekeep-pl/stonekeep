@@ -802,7 +802,7 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     it('a login the server refuses the database is told so, and nothing is read', async () => {
       // MySQL 8.0 ends here also where the rights come through a role: the cloud saw it on 8.0.46.
       const p = await shop(SHOP, { rights: 'USAGE' });
-      await expect(look(p)).rejects.toThrow(/refuses this login the database/);
+      await expect(look(p)).rejects.toThrow(/does not let this login into the database/);
       await expect(go(p)).rejects.toThrow(/Nothing was read or changed/);
       expect(await ids(p, 'klienci')).toEqual([1, 2]);
     });
@@ -929,7 +929,13 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       const before = list.map((t) => ({ ...t }));
       list.forEach((t) => (t[what] = other));
       try {
-        expect(whys(await look(p))).toEqual(['klienci server_untested']);
+        const seen = await look(p);
+        expect(whys(seen)).toEqual(['klienci server_untested']);
+        // Another version, build or system: the server is named, and no setting.
+        expect(seen.refusals?.[0]?.untested).toEqual({
+          server: expect.stringMatching(/^(MySQL|MariaDB) \d+\.\d+\.\d+ \(/) as unknown,
+          tested: expect.stringContaining(other === '8.4.6' ? 'MySQL 8.4.6' : '') as unknown,
+        });
         await expect(go(p)).rejects.toEqual(stopped('scope_refused', 'server_untested'));
       } finally {
         list.splice(0, list.length, ...before);
@@ -953,7 +959,14 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         list.forEach(
           (t) => (t.settings = { ...now, sql_mode: `${now.sql_mode ?? ''},NO_SUCH_MODE` }),
         );
-        expect(whys(await look(p))).toEqual(['klienci server_untested']);
+        const seen = await look(p);
+        expect(whys(seen)).toEqual(['klienci server_untested']);
+        // The version is a tested one: the setting is named, with the value here and the proven one.
+        expect(seen.refusals?.[0]?.untested?.setting).toEqual({
+          name: 'sql_mode',
+          here: now.sql_mode ?? null,
+          proven: `${now.sql_mode ?? ''},NO_SUCH_MODE`,
+        });
         await expect(go(p)).rejects.toEqual(stopped('scope_refused', 'server_untested'));
       } finally {
         list.splice(0, list.length, ...before);

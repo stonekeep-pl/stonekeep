@@ -341,6 +341,15 @@ export interface ScopeFinding {
    * server adds lines up is not known here, so every matching line was asked, and these lack the right.
    */
   grantsBy?: 'one' | 'each';
+  /**
+   * `server_untested`: this server as a person names it, the tested ones, and the setting that differs where the
+   * version is a tested one.
+   */
+  untested?: {
+    server: string;
+    tested: string;
+    setting?: { name: string; here: string | null; proven: string | null };
+  };
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;

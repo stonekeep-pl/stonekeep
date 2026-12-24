@@ -7,8 +7,12 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   SETTINGS,
+  serverName,
   testedLine,
+  testedList,
+  testedRows,
   versionParts,
+  whyUntested,
   type TestedServer,
 } from '../src/engine/mysql-tested.js';
 
@@ -96,5 +100,79 @@ describe('a tested server', () => {
       'utf8',
     );
     for (const name of SETTINGS) expect([name, run.includes(`'${name}'`)]).toEqual([name, true]);
+  });
+});
+
+describe('what the refusal of an untested server says', () => {
+  const LIST: TestedServer[] = [
+    { version: '8.4.7', system: 'Win64', build: 'MySQL Community Server - GPL' },
+    { version: '8.4.13', system: 'Linux', build: 'MySQL Community Server - GPL', settings: PROVED },
+    UBUNTU,
+    { version: '11.4.14-MariaDB', system: 'Win64', build: 'MariaDB Server' },
+    {
+      version: '11.4.14-MariaDB-ubu2404',
+      system: 'debian-linux-gnu',
+      build: 'mariadb.org binary distribution',
+    },
+    {
+      version: '10.11.14-MariaDB-0ubuntu0.24.04.1',
+      system: 'debian-linux-gnu',
+      build: 'Ubuntu 24.04',
+    },
+    {
+      version: '10.6.28-MariaDB-ubu2004',
+      system: 'debian-linux-gnu',
+      build: 'mariadb.org binary distribution',
+    },
+    {
+      version: '10.11.20-MariaDB-ubu2204',
+      system: 'debian-linux-gnu',
+      build: 'mariadb.org binary distribution',
+    },
+  ];
+
+  it('lists the tested servers short, by product, and readable with eight lines', () => {
+    expect(testedList(LIST)).toBe(
+      'MySQL 8.4.7 (Windows 64), 8.4.13 (Linux), 8.0.46 (Ubuntu 22.04); MariaDB 11.4.14 (Windows 64, Ubuntu 24.04), 10.11.14 (Ubuntu 24.04), 10.6.28 (Ubuntu 20.04), 10.11.20 (Ubuntu 22.04)',
+    );
+  });
+
+  it('another version is said as that; a setting other than the proved one is named with both values', () => {
+    expect(whyUntested(server('8.0.45-0ubuntu0.22.04.1'), settings(), LIST)).toEqual({});
+    expect(
+      whyUntested(server('8.0.46-0ubuntu0.22.04.7'), settings({ partial_revokes: 'ON' }), LIST),
+    ).toEqual({ setting: { name: 'partial_revokes', here: 'ON', proven: 'OFF' } });
+    const missing = settings();
+    missing.delete('log_bin');
+    expect(whyUntested(server('8.0.46-0ubuntu0.22.04.6'), missing, LIST)).toEqual({
+      setting: { name: 'log_bin', here: null, proven: 'ON' },
+    });
+    // Both differ: the version first.
+    expect(
+      whyUntested(server('8.0.47-0ubuntu0.22.04.6'), settings({ sql_mode: '' }), LIST),
+    ).toEqual({});
+  });
+
+  it('names a server as the list does', () => {
+    expect(serverName({ version: '8.0.46-0ubuntu0.22.04.6', system: 'Linux' })).toBe(
+      'MySQL 8.0.46 (Ubuntu 22.04)',
+    );
+    expect(serverName({ version: '11.4.14-MariaDB', system: 'Win64' })).toBe(
+      'MariaDB 11.4.14 (Windows 64)',
+    );
+  });
+
+  it('the table of docs/mysql.md lists exactly the tested servers', () => {
+    const docs = readFileSync(new URL('../../docs/mysql.md', import.meta.url), 'utf8');
+    const start = docs.indexOf('| Serwer');
+    const rows = docs.slice(start).split('\n').slice(2);
+    const end = rows.findIndex((l) => !l.startsWith('|'));
+    const table = rows.slice(0, end < 0 ? undefined : end).map((l) =>
+      l
+        .split('|')
+        .slice(1, -1)
+        .map((c) => c.trim()),
+    );
+    expect(table).toEqual(testedRows().map((r) => [r.product, r.version, r.system]));
   });
 });

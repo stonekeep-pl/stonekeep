@@ -309,7 +309,7 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
     'ludzie i firma, do której należą, wskazują się nawzajem (pracownicy i klienci wielu firm w jednej tabeli). Takiej bazy usuwanie jeszcze nie obsługuje, bo z kluczy nie widać, czyje są dane. Możesz wyczyścić dane osoby w jej wierszu: --mode anonymize',
   server_version: 'serwer PostgreSQL jest starszy niż wersja 13, dla której to napisano',
   server_untested:
-    'na tej wersji serwera usuwania nie sprawdzono. Zmiany działają tylko na dokładnie sprawdzonych wersjach: MySQL 8.4.7 i MariaDB 11.4.14 w systemie Windows. Podgląd i kopia danych działają',
+    'na tej wersji serwera usuwania nie sprawdzono. Zmiany działają tylko na dokładnie sprawdzonych wersjach i z ich ustawieniami. Podgląd i kopia danych działają',
   cluster:
     'to klaster Galera. Zmiany zatwierdza kilka serwerów naraz, a tego nie sprawdzono. Podgląd i kopia danych działają',
   just_changed:
@@ -384,6 +384,7 @@ export function refusalsPl(findings: unknown): string[] {
   for (const f of findings as ScopeFinding[]) {
     if (f.cause === 'unseen_function') continue;
     const why =
+      (f.untested !== undefined ? untestedPl(f.untested) : undefined) ??
       (f.why !== undefined ? UNSUPPORTED_PL[f.why] : undefined) ??
       REFUSED_PL[f.cause] ??
       CASCADE_PL;
@@ -410,6 +411,18 @@ export function refusalsPl(findings: unknown): string[] {
       : []),
     ...(unseen.length > 0 ? [unseenPl(unseen)] : []),
   ];
+}
+
+/**
+ * Why this server is not a tested one, from the list of the engine: another version, or a tested version with
+ * a setting other than the proven one. A finding of an older version has no details and gets the general text.
+ */
+function untestedPl(u: NonNullable<ScopeFinding['untested']>): string {
+  const value = (v: string | null): string =>
+    v === null ? 'brak (serwer go nie ma)' : v === '' ? 'puste' : v;
+  return u.setting === undefined
+    ? `ten serwer (${u.server}) nie jest wersją, na której sprawdzono usuwanie. Sprawdzone: ${u.tested}. Podgląd i kopia danych działają`
+    : `ta wersja serwera (${u.server}) jest sprawdzona, ale z innym ustawieniem: ${u.setting.name} jest tu ${value(u.setting.here)}, a sprawdzono przy ${value(u.setting.proven)}. To ustawienie decyduje o tym, co program czyta i zmienia, więc zmiany działają tylko przy sprawdzonej wartości. Podgląd i kopia danych działają`;
 }
 
 /** A line of GRANT whose database is a pattern: `_` or `%` without a backslash in front. */

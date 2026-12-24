@@ -33,6 +33,21 @@ const base: TechnicalAppendix = {
 };
 
 describe('renderTechnicalAppendixHtml', () => {
+  it('names the server of a database connector on MySQL and MariaDB; its id stays', () => {
+    const html = renderTechnicalAppendixHtml({
+      ...base,
+      connectors: [
+        { name: 'postgres', type: 'postgres', server: 'mysql', checkedAgainst: 'prawdziwa baza' },
+        { name: 'stripe', type: 'stripe', checkedAgainst: 'atrapa API' },
+      ],
+    });
+    expect(html).toContain('<th scope="col">Serwer</th>');
+    expect(html).toContain('<td>MySQL</td>');
+    expect(html).toContain('<code>postgres</code>');
+    // Without a database of another kind the table is as it was.
+    expect(renderTechnicalAppendixHtml(base)).not.toContain('>Serwer<');
+  });
+
   it('is a safe self-contained Polish document', () => {
     const html = renderTechnicalAppendixHtml(base);
     expect(html).toContain('<html lang="pl">');

@@ -63,12 +63,24 @@ export function renderTechnicalAppendixHtml(a: TechnicalAppendix): string {
   ].join('');
 
   const failed = a.connectors.some((c) => c.error !== undefined);
+  // MySQL and MariaDB: the connector keeps the id `postgres`, the server is named beside it.
+  const servers = a.connectors.some((c) => c.server !== undefined);
   const connectors = table(
     'Łączniki i to, z czym je sprawdzono',
-    ['Nazwa', 'Typ', 'Sprawdzono z', 'Co to oznacza', ...(failed ? ['Błąd'] : [])],
+    [
+      'Nazwa',
+      'Typ',
+      ...(servers ? ['Serwer'] : []),
+      'Sprawdzono z',
+      'Co to oznacza',
+      ...(failed ? ['Błąd'] : []),
+    ],
     a.connectors.map((c) => [
       code(c.name),
       code(c.type),
+      ...(servers
+        ? [e(c.server === 'mysql' ? 'MySQL' : c.server === 'mariadb' ? 'MariaDB' : '—')]
+        : []),
       e(c.checkedAgainst),
       e(meaning(c.checkedAgainst)),
       ...(failed ? [e(c.error ?? 'brak')] : []),

@@ -18,15 +18,25 @@ describe('the database of the session', () => {
 });
 
 describe('the sentence when the server refuses the database', () => {
-  const general = /refuses this login the database "sklep".*Nothing was read or changed/;
-  const role = /only through a role on a database name with `\\_` or on a pattern/;
+  const general =
+    /^The server does not let this login into the database "sklep".*Nothing was read or changed/;
+  const role = /only through a role on a database name with `\\_` or on a pattern do not count/;
 
-  it('MySQL 8.0 with an active role: the cause a shop can act on, and what the other grant costs', () => {
+  it('MySQL 8.0 with an active role: the catch first, then each way out on its own line', () => {
     const text = refusedDatabase('sklep', { version: '8.0.46-0ubuntu0.22.04.6', role: '`r`@`%`' });
     expect(text).toMatch(general);
     expect(text).toMatch(role);
-    expect(text).toContain('Give the rights to the login itself and no role');
-    expect(text).toContain('any one character');
+    const catchAt = text.indexOf('A login that keeps an active role stays refused');
+    const waysAt = text.indexOf('Ways out:');
+    expect(catchAt).toBeGreaterThan(0);
+    expect(waysAt).toBeGreaterThan(catchAt);
+    const ways = text
+      .slice(waysAt)
+      .split('\n')
+      .filter((l) => l.startsWith('- '));
+    expect(ways).toHaveLength(3);
+    expect(ways[0]).toContain('take the role from the login');
+    expect(ways[2]).toContain('any one character');
     expect(text).not.toMatch(/\bIf\b/);
   });
 
@@ -44,6 +54,7 @@ describe('the sentence when the server refuses the database', () => {
   it('a version nobody could read: both, the cause with "if"', () => {
     const text = refusedDatabase('sklep', undefined);
     expect(text).toMatch(general);
-    expect(text).toMatch(/If this server is MySQL 8\.0 and the rights come through a role/);
+    expect(text).toMatch(/If this server is MySQL 8\.0 and the login has a role/);
+    expect(text).toMatch(role);
   });
 });

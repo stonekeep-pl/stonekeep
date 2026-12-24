@@ -130,7 +130,30 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
 const RIGHT_FILE_PL =
   'Sprawdź, czy to właściwy plik. Projekt, który potrzebuje więcej, skanuj częściami, folder po folderze.';
 
+/** The refusal of a database by MySQL or MariaDB (`refusedDatabase` of the engine), in Polish. */
+const ROLE_80_PL = [
+  'MySQL 8.0 nie uznaje praw, które login ma tylko przez rolę na nazwę bazy z `\\_` albo na wzorzec.',
+  'Login, który zachowuje aktywną rolę, nie wejdzie nawet z własnym prawem do takiej nazwy (zmierzone na 8.0.46; MySQL 8.4 te prawa uznaje). Co pomaga:',
+  '- odbierz loginowi rolę (albo wyłącz ją jako domyślną) i nadaj prawa wprost;',
+  '- przejdź na MySQL 8.4;',
+  '- nadaj roli prawo na nazwę bez ukośnika. Wtedy `_` oznacza dowolny jeden znak, więc rola dostaje też inne bazy, których nazwa różni się tylko w tym miejscu.',
+].join('\n');
+function refusedDatabasePl(message: string): string | undefined {
+  const m =
+    /^The server does not let this login into the database "(.*)" \(ER_DBACCESS_DENIED_ERROR\)\. Nothing was read or changed\. Check the grants of this login, also those that come through a role\.(\nIf this server is MySQL 8\.0[^\n]*)?(\nOn MySQL 8\.0 rights[\s\S]*)?$/.exec(
+      message,
+    );
+  if (!m) return undefined;
+  const general = `Serwer nie wpuszcza tego loginu do bazy "${m[1] ?? ''}" (ER_DBACCESS_DENIED_ERROR). Niczego nie odczytano ani nie zmieniono. Sprawdź prawa tego loginu, także te, które ma przez rolę.`;
+  if (m[3] === undefined) return general;
+  return m[2] === undefined
+    ? `${general}\n${ROLE_80_PL}`
+    : `${general}\nJeśli to MySQL 8.0, a login ma rolę, dotyczy to tego przypadku:\n${ROLE_80_PL}`;
+}
+
 export function mapProblemPl(message: string): string {
+  const refused = refusedDatabasePl(message);
+  if (refused !== undefined) return refused;
   const gone = /^Datamap not found: (.+)\n/.exec(message);
   if (gone)
     return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie.`;

@@ -1057,9 +1057,39 @@ export const describeStatePl = (r: Pick<ResourceCoverage, 'state' | 'reason' | '
 export const PILOT_ENDS_PL =
   'Obejrzyj plan. Wersja pilotażowa kończy się na nim, a wykona go dopiero pełna wersja';
 
-export function describeNextActionPl(a: NextAction, pilot: boolean = PILOT): string {
+/** As a report holds them. A damaged one may hold anything here: it is judged elsewhere, not read. */
+type Systems = readonly unknown[] | undefined;
+interface System {
+  connector: string;
+  database?: { server?: unknown } | null;
+}
+const isSystem = (s: unknown): s is System =>
+  typeof s === 'object' &&
+  s !== null &&
+  typeof (s as { connector?: unknown }).connector === 'string';
+/**
+ * The database as a person knows it: MySQL or MariaDB where the report says so. In the config, in a decision
+ * and in every file it stays the id of the connector, `postgres` on every server.
+ */
+export const systemNamePl = (connector: string, systems: Systems): string => {
+  const server = (Array.isArray(systems) ? systems : [])
+    .filter(isSystem)
+    .find((s) => s.connector === connector)?.database?.server;
+  return server === 'mysql' ? 'MySQL' : server === 'mariadb' ? 'MariaDB' : connector;
+};
+
+export function describeNextActionPl(
+  a: NextAction,
+  pilot: boolean = PILOT,
+  systems?: Systems,
+): string {
   if (pilot && a.code === 'apply_plan') return PILOT_ENDS_PL;
-  const where = [a.connector, a.resource].filter((x) => x !== undefined).join(': ');
+  const where = [
+    a.connector === undefined ? undefined : systemNamePl(a.connector, systems),
+    a.resource,
+  ]
+    .filter((x) => x !== undefined)
+    .join(': ');
   const text =
     (a.cause !== undefined ? CAUSE_PL[a.cause] : ACTION_PL[a.code]) +
     (a.count !== undefined ? `, wierszy: ${a.count}` : '');

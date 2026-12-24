@@ -17,6 +17,7 @@ import {
   DECISION_PL,
   createDefaultRegistry,
   describeNextActionPl,
+  systemNamePl,
   judgeRun,
   manualRoute,
   type AssessableReport,
@@ -43,12 +44,15 @@ import type { Io } from './index.js';
 
 const pad = (s: string, n: number): string => s.padEnd(n);
 
-function describeProblemPl(p: NonNullable<RequestAssessment['problems']>[number]): string {
+function describeProblemPl(
+  p: NonNullable<RequestAssessment['problems']>[number],
+  systems: Systems,
+): string {
   switch (p.code) {
     case 'system_missing':
-      return `brakuje wyniku systemu, który był w planie: ${p.connector}`;
+      return `brakuje wyniku systemu, który był w planie: ${systemPl(p.connector, systems)}`;
     case 'result_differs':
-      return `wynik nie zgadza się z zapisaną oceną: ${p.connector}${p.resource === '*' ? '' : `: ${p.resource}`}`;
+      return `wynik nie zgadza się z zapisaną oceną: ${systemPl(p.connector, systems)}${p.resource === '*' ? '' : `: ${p.resource}`}`;
     case 'decision_differs':
       return 'zapisana decyzja nie wynika z zapisanych wyników';
     case 'assessment_missing':
@@ -60,23 +64,10 @@ function describeProblemPl(p: NonNullable<RequestAssessment['problems']>[number]
   }
 }
 
-/** As a report holds them. A damaged one may hold anything here: it is judged elsewhere, not read. */
-type Systems = readonly unknown[] | undefined;
-interface System {
-  connector: string;
-  database?: { server?: unknown } | null;
-}
-const isSystem = (s: unknown): s is System =>
-  typeof s === 'object' &&
-  s !== null &&
-  typeof (s as { connector?: unknown }).connector === 'string';
 /** The database as a person knows it. In the config and in a decision it is called `postgres` on every server. */
-export const systemPl = (connector: string, systems: Systems): string => {
-  const server = (Array.isArray(systems) ? systems : [])
-    .filter(isSystem)
-    .find((s) => s.connector === connector)?.database?.server;
-  return server === 'mysql' ? 'MySQL' : server === 'mariadb' ? 'MariaDB' : connector;
-};
+export const systemPl = systemNamePl;
+/** As a report holds them; a damaged one may hold anything. */
+type Systems = readonly unknown[] | undefined;
 
 /** Operator summary in Polish, shared by `delete` and `request-status`. */
 export function printRequestAssessment(
@@ -103,9 +94,10 @@ export function printRequestAssessment(
     io.stdout(
       `${old ? 'Raportu nie da się sprawdzić' : 'Raport jest niespójny'}, dlatego wniosku nie można na jego podstawie zamknąć:\n`,
     );
-    for (const p of r.problems) io.stdout(`  - ${describeProblemPl(p)}\n`);
+    for (const p of r.problems) io.stdout(`  - ${describeProblemPl(p, systems)}\n`);
   }
-  for (const a of r.nextActions) io.stdout(`Następny krok: ${describeNextActionPl(a)}\n`);
+  for (const a of r.nextActions)
+    io.stdout(`Następny krok: ${describeNextActionPl(a, undefined, systems)}\n`);
   io.stdout('Ocena obejmuje tylko bazę i systemy wpisane w konfiguracji.\n');
 }
 

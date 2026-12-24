@@ -1,3 +1,4 @@
+import { mapProblemPl } from './parser-pl.js';
 import { constants, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import {
@@ -586,7 +587,7 @@ export function printDeletionReport(r: DeletionReport, io: Io): void {
         `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : recordsPl(k.count)}  (${k.reason})\n`,
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
-    if (c.error) io.stdout(`  błąd: ${c.error.message}\n`);
+    if (c.error) io.stdout(`  błąd: ${mapProblemPl(c.error.message)}\n`);
     io.stdout('\n');
   }
   // Why a run stopped is said in Polish at the end (`Zatrzymano:`).
@@ -730,7 +731,7 @@ function printProviderCopies(
     for (const r of c.records) counts.set(r.resource, (counts.get(r.resource) ?? 0) + 1);
     const list = [...counts].map(([k, n]) => `${k}: ${n}`).join(', ');
     io.stdout(
-      `  ${c.connector}: ${COPY_PL[c.state]}${list === '' ? '' : ` (${list})`}${c.error ? ` (${c.error.message})` : ''}\n`,
+      `  ${c.connector}: ${COPY_PL[c.state]}${list === '' ? '' : ` (${list})`}${c.error ? ` (${mapProblemPl(c.error.message)})` : ''}\n`,
     );
     for (const m of c.missingPl) io.stdout(`    poza kopią: ${m}\n`);
   }

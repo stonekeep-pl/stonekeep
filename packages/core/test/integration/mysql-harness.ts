@@ -183,7 +183,7 @@ export async function rolesOnPatternsRefused(server: MysqlServer): Promise<boole
   return /^8\.0\./.test(r?.v ?? '');
 }
 /** The sentence of that refusal. */
-export const ROLE_REFUSED = /MySQL 8\.0 does not count rights that come only through a role/;
+export const ROLE_REFUSED = /On MySQL 8\.0 rights that come only through a role/;
 
 /** Tests of the other suites know one address; they create tables as an administrator. */
 const admins = new Map<string, string>();

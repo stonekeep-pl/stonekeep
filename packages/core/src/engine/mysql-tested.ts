@@ -75,3 +75,87 @@ export function testedLine(
     return a.packager !== undefined && b.packager !== undefined && a.fixed === b.fixed;
   });
 }
+
+/**
+ * Why no line fits: undefined setting where no tested version, build and system is this server; otherwise the
+ * first setting that is not the one of the proof, with the value here and the proven one. The version first.
+ */
+export function whyUntested(
+  server: { version: string; system: string; build: string },
+  settings: ReadonlyMap<string, string>,
+  list: readonly TestedServer[] = TESTED_SERVERS,
+): { setting?: { name: Setting; here: string | null; proven: string | null } } {
+  for (const t of list) {
+    const proved = t.settings;
+    if (proved === undefined || t.system !== server.system || t.build !== server.build) continue;
+    const [a, b] = [versionParts(t.version), versionParts(server.version)];
+    const same =
+      t.version === server.version ||
+      (a.packager !== undefined && b.packager !== undefined && a.fixed === b.fixed);
+    if (!same) continue;
+    const name = SETTINGS.find((s) => (proved[s] ?? null) !== (settings.get(s) ?? null));
+    if (name !== undefined)
+      return { setting: { name, here: settings.get(name) ?? null, proven: proved[name] ?? null } };
+  }
+  return {};
+}
+
+/** Product, upstream version and system of a server, as a person names them. */
+function partsOf(server: { version: string; system: string }): {
+  product: 'MySQL' | 'MariaDB';
+  version: string;
+  system: string;
+} {
+  const v = server.version;
+  const ubuntu =
+    /\dubuntu\d+\.(\d{2}\.\d{2})/.exec(v)?.[1] ??
+    /-ubu(\d{2})(\d{2})\b/.exec(v)?.slice(1, 3).join('.');
+  const debian = /\+deb(\d+)/.exec(v)?.[1];
+  const system =
+    ubuntu !== undefined
+      ? `Ubuntu ${ubuntu}`
+      : debian !== undefined
+        ? `Debian ${debian}`
+        : /^win/i.test(server.system)
+          ? 'Windows 64'
+          : /linux/i.test(server.system)
+            ? 'Linux'
+            : server.system;
+  return {
+    product: /mariadb/i.test(v) ? 'MariaDB' : 'MySQL',
+    version: /^\d+\.\d+\.\d+/.exec(v)?.[0] ?? v,
+    system,
+  };
+}
+
+/** `MySQL 8.0.46 (Ubuntu 22.04)`. */
+export const serverName = (server: { version: string; system: string }): string => {
+  const p = partsOf(server);
+  return `${p.product} ${p.version} (${p.system})`;
+};
+
+/** The tested servers as rows of product, version and system, each once: docs/mysql.md has the same table. */
+export function testedRows(
+  list: readonly TestedServer[] = TESTED_SERVERS,
+): { product: string; version: string; system: string }[] {
+  const rows = list.map(partsOf);
+  return rows.filter(
+    (r, i) => rows.findIndex((o) => JSON.stringify(o) === JSON.stringify(r)) === i,
+  );
+}
+
+/** `MySQL 8.4.7 (Windows 64), 8.4.13 (Linux); MariaDB 11.4.14 (Windows 64, Ubuntu 24.04)`. */
+export function testedList(list: readonly TestedServer[] = TESTED_SERVERS): string {
+  const products = new Map<string, Map<string, string[]>>();
+  for (const r of testedRows(list)) {
+    const versions = products.get(r.product) ?? new Map<string, string[]>();
+    products.set(r.product, versions);
+    versions.set(r.version, [...(versions.get(r.version) ?? []), r.system]);
+  }
+  return [...products]
+    .map(
+      ([product, versions]) =>
+        `${product} ${[...versions].map(([v, systems]) => `${v} (${systems.join(', ')})`).join(', ')}`,
+    )
+    .join('; ');
+}

@@ -56,7 +56,7 @@ import {
   type UnsupportedReason,
 } from './types.js';
 
-import { SETTINGS_SQL, testedLine } from './mysql-tested.js';
+import { serverName, SETTINGS_SQL, testedLine, testedList, whyUntested } from './mysql-tested.js';
 export { TESTED_SERVERS, type TestedServer } from './mysql-tested.js';
 
 /** Errors by which the server says that COMMIT did not happen: deadlock and lost certification. */
@@ -165,14 +165,19 @@ export function refusedDatabase(
   database: string,
   server: { version: string; role: string | null } | undefined,
 ): string {
-  const general = `The server refuses this login the database "${database}" (ER_DBACCESS_DENIED_ERROR). Nothing was read or changed. Look at the grants of this login, also those that come through a role.`;
-  const cause =
-    'MySQL 8.0 does not count rights that come only through a role on a database name with `\\_` or on a pattern: it refuses such a login the database (measured on 8.0.46; MySQL 8.4 allows it). Give the rights to the login itself and no role: such a login is let in, also where it has its own grant on such a name, while one with an active role is not. Or move to MySQL 8.4. A grant to the role on the name without the backslash works as well, but then `_` stands for any one character, so the role gets every other database whose name differs only there.';
+  const general = `The server does not let this login into the database "${database}" (ER_DBACCESS_DENIED_ERROR). Nothing was read or changed. Check the grants of this login, also those that come through a role.`;
+  const cause = [
+    'On MySQL 8.0 rights that come only through a role on a database name with `\\_` or on a pattern do not count.',
+    'A login that keeps an active role stays refused, even with its own grant on such a name (measured on 8.0.46; MySQL 8.4 counts them). Ways out:',
+    '- take the role from the login (or stop it being its default role) and grant the rights to the login directly;',
+    '- move to MySQL 8.4;',
+    '- grant the role the name without the backslash: then `_` stands for any one character, so the role also gets every other database whose name differs only there.',
+  ].join('\n');
   if (server === undefined)
-    return `${general} If this server is MySQL 8.0 and the rights come through a role: ${cause}`;
+    return `${general}\nIf this server is MySQL 8.0 and the login has a role, this applies:\n${cause}`;
   const role = server.role !== null && server.role !== '' && server.role !== 'NONE';
   return /^8\.0\./.test(server.version) && !/mariadb/i.test(server.version) && role
-    ? `${general} ${cause}`
+    ? `${general}\n${cause}`
     : general;
 }
 
@@ -701,14 +706,22 @@ export class MysqlConnector extends PostgresConnector {
     );
     // At every run: a server that was proved with other settings is not the proved server.
     const settings = await client.query<{ Variable_name: string; Value: string }>(SETTINGS_SQL);
-    const known =
-      server !== undefined &&
-      testedLine(
-        { version: server.v, system: server.os, build: server.about },
-        new Map(settings.rows.map((r) => [r.Variable_name, r.Value])),
-      ) !== undefined;
+    const here = new Map(settings.rows.map((r) => [r.Variable_name, r.Value]));
+    const asked = {
+      version: server?.v ?? '',
+      system: server?.os ?? '',
+      build: server?.about ?? '',
+    };
+    const known = server !== undefined && testedLine(asked, here) !== undefined;
     if ((cluster.rowCount ?? 0) > 0) no(person, 'cluster');
-    if (!known) no(person, 'server_untested');
+    if (!known)
+      out.push({
+        table: person,
+        cause: 'not_supported',
+        rows: null,
+        why: 'server_untested',
+        untested: { server: serverName(asked), tested: testedList(), ...whyUntested(asked, here) },
+      });
     if (shopOf(catalog)) no(person, 'platform');
     this.takenAway = [];
     if (!(await this.seesEverything(client, schema, around)))
