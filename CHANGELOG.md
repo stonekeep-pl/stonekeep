@@ -44,6 +44,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   A row below hers with the number of another customer in a column that only may name a person (`autor_id`) is his
   after every answer; `notPerson` for the column, offered in the dialog, says that it never names a customer. A place
   of more than 500 rows is no longer held as a whole: only the rows that rows of others hang below stay (`heldBelow`).
+  The copy asks about a row of nobody also below a row a person put into the copy or called hers, and a guest or a
+  customer who is gone behind a link of the config is nobody, as in a column without a link.
 
 - **Reports use the words of their reader:** "Nic nie blokuje, ale N pytań czeka" while questions wait; data no longer
   kept are named; a report about a request with nothing compared is called "Raport realizacji wniosku"; both reports say

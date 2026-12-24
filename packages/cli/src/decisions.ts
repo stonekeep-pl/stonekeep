@@ -199,7 +199,6 @@ const nobodyPl = (u: UncoveredTable, forCopy = false): string => {
       : '')
   );
 };
-/** Rows of other customers that point at the rows found: they stay, whatever is answered. */
 /** `table.column` in two parts. */
 const columnAt = (g: string): { table: string; c: string } => ({
   table: g.slice(0, g.lastIndexOf('.')),
@@ -214,7 +213,10 @@ const noCustomerYaml = ({ table, c }: { table: string; c: string }): string =>
 /** Columns that give rows below to another customer although their name only may mean a person. */
 const guessedOf = (u: UncoveredTable): { table: string; c: string }[] =>
   (u.usedBy ?? []).flatMap((b) => (b.guessed ?? []).map((c) => ({ table: b.table, c })));
-/** `way`: where nobody is asked, the way out is a line for the config. */
+/**
+ * Rows of other customers that point at the rows found: they stay, whatever is answered. `way`: where
+ * nobody is asked, the way out is a line for the config.
+ */
 const usedByPl = (u: UncoveredTable, way = true): string =>
   u.usedBy?.length
     ? ` ${u.rows === 1 ? 'Ten wiersz wskazują' : 'Te wiersze wskazują'} wiersze innych osób (${byTable(u.usedBy)}): one zostają, cokolwiek odpowiesz.` +

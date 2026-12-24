@@ -139,11 +139,6 @@ const textColumns = (catalog: Catalog, table: string): string[] =>
 type Loses = NonNullable<Extract<Decision, { kind: 'shared' }>['loses']>;
 type Held = NonNullable<Extract<Decision, { kind: 'shared' }>['held']>;
 
-/**
- * Rows of other tables that hang below the shared rows of each asked table and go only if those are
- * deleted. Counted as if every one of these questions were answered "delete", because answers work
- * together: the rows a question names are at most what its answer can take.
- */
 /** The rows that hold hers, with the columns that make them his only by a guess about their name. */
 function heldBy(catalog: Catalog, config: ConnectorConfig, rows: number, keys: string[]): Held {
   const by = [...new Set(keys)].sort();
@@ -154,6 +149,11 @@ function heldBy(catalog: Catalog, config: ConnectorConfig, rows: number, keys: s
   return { rows, by, ...(guessed.length > 0 ? { guessed } : {}) };
 }
 
+/**
+ * Rows of other tables that hang below the shared rows of each asked table and go only if those are
+ * deleted. Counted as if every one of these questions were answered "delete", because answers work
+ * together: the rows a question names are at most what its answer can take.
+ */
 async function belowShared(
   client: pg.Client,
   catalog: Catalog,

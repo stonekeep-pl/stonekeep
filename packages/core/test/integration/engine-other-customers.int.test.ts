@@ -680,3 +680,35 @@ describe('a column that only may name a person, in a row below hers', () => {
     expect(JSON.stringify(dry)).not.toContain('guessed');
   });
 });
+
+describe('a row of nobody below a row that a person put into the copy', () => {
+  // Found by the cloud on 8a7fcd2: the order without a customer went into her copy with her language.
+  const SHOP = `${TWO} CREATE TABLE jezyki (id int PRIMARY KEY, name text, created_by int REFERENCES klienci (id)); INSERT INTO jezyki VALUES (2,'angielski',1);
+    CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), jezyk_id int REFERENCES jezyki (id), opis text);
+    INSERT INTO zamowienia VALUES (12,NULL,2,'zamowienie bez klienta'),(11,1,NULL,'jej zamowienie');`;
+  const KEEP =
+    'tables: { jezyki: { copyRows: [{ column: created_by, action: keep, reason: x }] } }\n';
+
+  it('is asked about, and is in no copy before the answer', async () => {
+    await sql(url, SHOP);
+    const dry = await engine(KEEP).export('1', { dryRun: true });
+    expect(dry.uncovered).toContainEqual(
+      expect.objectContaining({
+        table: 'zamowienia',
+        columns: ['jezyk_id'],
+        rows: 1,
+        nobody: { parent: 'jezyki', columns: ['klient_id'] },
+      }),
+    );
+    const before = await copied('1', [], KEEP);
+    expect(before).toContain('angielski');
+    expect(before).toContain('jej zamowienie');
+    expect(before).not.toContain('zamowienie bez klienta');
+    expect(await copied('1', hers('zamowienia', 'jezyk_id'), KEEP)).toContain(
+      'zamowienie bez klienta',
+    );
+    expect(
+      await copied('1', [{ table: 'zamowienia', column: 'jezyk_id', answer: 'not_hers' }], KEEP),
+    ).not.toContain('zamowienie bez klienta');
+  });
+});

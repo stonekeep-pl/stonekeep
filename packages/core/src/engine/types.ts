@@ -314,8 +314,6 @@ type DecisionAbout =
        * So many of them stay also after the answer "delete": rows that stay point at them through `by`
        * (`table.column`), a link that may not be empty. No row of another person is deleted for it; the
        * mode `anonymize` clears her data in such a row. Missing: none.
-       */
-      /**
        * `guessed`: columns (`table.column`) without a foreign key whose number of another customer makes
        * the rows that hold hers his, though their name only may mean a person (`autor_id`).
        */

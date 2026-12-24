@@ -137,7 +137,11 @@ hers. It is neither deleted nor copied with her row: it is named with the row ab
 (`nobody`), and a person says "hers" or "not hers" about the link (`--place zamowienia.kategoria_id=hers`). After
 "not hers", or without an answer, her row above is a row that others point at, with its own question and its
 consequence. A row without any column of a customer (an item of her order) stays hers without a question, and so
-does every row of a table for which a person wrote `owner`.
+does every row of a table for which a person wrote `owner`. The rows a person called hers are "above" in the same
+way: below a place answered with "hers", and below a row put into the copy with `copyRows: keep`, a row of nobody
+is asked about and waits, with what hangs below it, in the copy as in the deletion. A link that only the config
+knows promises no customer: a guest and a customer who is gone are nobody behind it too, so an answer about her
+e-mail takes the same rows in the dialog and with `--place`.
 
 **A number that two people have says nothing alone.** `nr = 5` in two shops (`UNIQUE (sklep_id, nr)`) is her number
 and his. A row with it is hers only together with the rest of that unique key, when its table has those columns too

@@ -414,12 +414,18 @@ export async function rowsOfOthers(
       if (fk.table !== table || (fk.refTable === table && table === person)) continue;
       if (staff(fk.refTable) || (!isPeople(fk.refTable) && !leads(fk.refTable))) continue;
       if (fk.refTable === person) {
+        // A link that only the config knows promises nothing: a guest (`0`) and a customer who is gone
+        // are nobody there too, as in a column without any link.
+        const gone =
+          fk.source === 'database'
+            ? ''
+            : ` AND EXISTS (SELECT 1 FROM ${where(person)} o WHERE ${fk.columns.map((c, i) => `c.${q(c)} = o.${q(fk.refColumns[i] ?? '')}`).join(' AND ')})`;
         const params: unknown[] = [subject];
         const among = ids.among(table, rows, params);
         const r = await client.query<{ k: string }>(
           `SELECT c.${ROW} AS k FROM (SELECT ${ids.id(table)} AS ${ROW}, * FROM ${where(table)} WHERE ${among}) c
             WHERE ${filled(fk)} AND NOT EXISTS (SELECT 1 FROM ${where(person)} p WHERE p.${q(config.subject.key)} = $1
-              AND ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')})`,
+              AND ${fk.columns.map((c, i) => `c.${q(c)} = p.${q(fk.refColumns[i] ?? '')}`).join(' AND ')})${gone}`,
           params,
         );
         for (const { k } of r.rows) mark(at(table, k), keyName(fk));

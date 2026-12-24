@@ -130,7 +130,7 @@ async function rowsOfAnother(
   return { theirs, used, typed: { rows: new Set([...all].filter((r) => !theirs.has(r))), keys } };
 }
 
-const nowhere = (): Places => ({ open: [], hers: [], notFound: [], judged: [] });
+export const nowhere = (): Places => ({ open: [], hers: [], notFound: [], judged: [] });
 
 /**
  * Of these rows, taken as hers for a moment, those that concern somebody else: a key of their own names
@@ -190,7 +190,7 @@ async function concernOthers(
  * category she made, an order without a customer at her address. Nobody's until a person says whose; the
  * answer is given for the column that points at her row.
  */
-async function nobodyBelow(
+export async function nobodyBelow(
   client: pg.Client,
   catalog: Catalog,
   config: ConnectorConfig,
@@ -308,7 +308,12 @@ export async function lookInPlaces(
   const withNobody = async (found: Places): Promise<Places> => {
     const here = nowhere();
     const done = await inTime(async () => {
-      await nobodyBelow(client, catalog, config, subject, answers, own, here, limitedTo);
+      // What a person called hers in this run is above such rows too: her language, and an order
+      // without a customer in it.
+      const above = new Map([...own].map(([t, rows]) => [t, new Set(rows)]));
+      for (const { table, rows } of found.hers)
+        above.set(table, new Set([...(above.get(table) ?? []), ...rows]));
+      await nobodyBelow(client, catalog, config, subject, answers, above, here, limitedTo);
       return here;
     });
     if (done === undefined) {
@@ -807,6 +812,19 @@ export async function withBelow(
       const params: unknown[] = [subject];
       const among = every.among(table, rows, params);
       for (const r of await every.matching(client, table, `${among} AND ${condition}`, params))
+        stuck.add(r);
+    }
+    // A row whose own column of a customer names nobody is not hers by the row above it either: it
+    // stays until a person has said whose it is (`nobodyBelow` asks), and holds what it hangs below.
+    const nobody =
+      whole || config.tables[table]?.owner !== undefined
+        ? undefined
+        : nobodysOwn(catalog, config, table);
+    const unsaid = rows.filter((r) => said.get(table)?.has(r) !== true);
+    if (nobody !== undefined && unsaid.length > 0) {
+      const params: unknown[] = [subject];
+      const among = every.among(table, unsaid, params);
+      for (const r of await every.matching(client, table, `${among} AND ${nobody.sql}`, params))
         stuck.add(r);
     }
     if (stuck.size > 0) holding.set(table, stuck);

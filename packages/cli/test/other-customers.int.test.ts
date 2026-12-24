@@ -331,11 +331,30 @@ describe.each(Object.entries(SHOP).filter(([, shop]) => shop.places !== undefine
           what === 'export'
             ? ['export', '-o', zip]
             : ['delete', '--apply', '--require-closable', ...more];
-        const code = await main(
-          [...args, ...places, '--subject-env', 'KTO', '--connector', file],
-          io,
-        );
+        const all = [...args, ...places, '--subject-env', 'KTO', '--connector', file];
+        // Without a dialog a plan is looked at first, and then exactly that plan is carried out.
+        if (what === 'delete')
+          await main(
+            all.filter((x) => x !== '--apply'),
+            io,
+          );
+        const seen = /--apply --plan (\S+)/.exec(out)?.[1];
+        const code = await main(seen === undefined ? all : [...all, '--plan', seen], io);
         expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
+        if (what === 'delete' && shop.onlyPlaces === true) {
+          // A row of both people needs an answer that --place cannot give: no plan is offered, and
+          // nothing is changed.
+          expect(seen).toBeUndefined();
+          expect(JSON.stringify(await sql(url, shop.his))).toBe(before);
+          expect(code).not.toBe(0);
+          return;
+        }
+        if (what === 'delete') {
+          // The plan was seen and carried out, and it changed rows: what stayed, stayed on purpose.
+          expect(seen).toBeDefined();
+          expect(out).not.toContain('--apply wymaga planu');
+          expect(out).toMatch(/Gotowe: w jednej transakcji zmieniono [1-9]/);
+        }
         if (what === 'export') {
           const copy = existsSync(zip)
             ? Object.entries(unzipSync(readFileSync(zip)))
@@ -534,3 +553,42 @@ it('without a dialog the way out is a line for the config', async () => {
   );
   expect(code).not.toBe(0);
 }, 120_000);
+
+/**
+ * Found by the cloud on 3242afe: one answer about her e-mail took four orders by --place and two in the
+ * dialog, because the dialog also wrote a link for `klient_id`, and a guest (0) and a customer who is gone
+ * (99) behind such a link were taken for other people. The same answer, the same rows.
+ */
+describe('her e-mail in orders of a guest and of a customer who is gone', () => {
+  const DDL = `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, email text, kwota int);
+    INSERT INTO zamowienia VALUES (1,1,'ola@sklep.test',1),(2,NULL,'ola@sklep.test',2),(3,0,'ola@sklep.test',3),(4,99,'ola@sklep.test',4),(5,2,'jan@sklep.test',5);`;
+  const left = async (args: string[], answers?: string[]): Promise<unknown[]> => {
+    const url = await harness.newDatabase();
+    await sql(url, DDL);
+    writeFileSync(file, 'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n');
+    let out = '';
+    const io: Io = {
+      stdout: (t) => (out += t),
+      stderr: (t) => (out += t),
+      cwd: dir,
+      env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
+      ...(answers === undefined
+        ? {}
+        : {
+            ask: (q: string) =>
+              Promise.resolve(/^Zapisać je\?|Wykona/.test(q) ? 'tak' : (answers.shift() ?? '1')),
+          }),
+    };
+    const all = ['delete', ...args, '--subject-env', 'KTO', '--connector', file];
+    await main(answers === undefined ? all : [...all, '--apply'], io);
+    const seen = /--apply --plan (\S+)/.exec(out)?.[1];
+    if (answers === undefined) await main([...all, '--apply', '--plan', seen ?? ''], io);
+    expect(out).not.toMatch(/błąd bazy|\[DATABASE\]/);
+    return sql(url, 'SELECT id FROM zamowienia ORDER BY id');
+  };
+
+  it('"hers" in the dialog and --place leave the same rows: only the order of the other customer', async () => {
+    expect(await left([], ['2', '2', '2'])).toEqual([{ id: 5 }]);
+    expect(await left(['--place', 'zamowienia.email=hers'])).toEqual([{ id: 5 }]);
+  }, 120_000);
+});
