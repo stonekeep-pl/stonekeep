@@ -246,6 +246,56 @@ describe('a built-in function that runs a text is no proof that nothing of the s
   });
 });
 
+describe('two placeholders are compared the way the unique index does it', () => {
+  // The operator says that every two values are the same, so it would decide the plan if it were asked.
+  const own = (type: string): string =>
+    `${says('porownaj', `a ${type}, b ${type}`, 'boolean', 'true')} CREATE OPERATOR public.= (LEFTARG = ${type}, RIGHTARG = ${type}, FUNCTION = porownaj);`;
+  const shop = (type: string): string =>
+    `CREATE TABLE klienci (id int PRIMARY KEY, email ${type} NOT NULL, inny ${type}); CREATE UNIQUE INDEX jeden ON klienci (email);
+     INSERT INTO klienci (id, email) VALUES (1, 'ola@sklep.pl'), (2, 'jan@sklep.pl');`;
+
+  it('not with an operator of the shop for a domain', async () => {
+    await sql(url, `CREATE DOMAIN adres AS text; ${shop('adres')}`);
+    const before = (await everyLook()).anonymize;
+    await sql(url, own('adres'));
+    const r = await everyLook();
+    expect(r.heard).toEqual([]);
+    expect(r.anonymize.skipped).toEqual(before.skipped);
+    expect(r.anonymize.untried).toBeUndefined();
+    expect(r.anonymize.ran).toBeUndefined();
+  });
+
+  it('not with one that stands before the built-in one in search_path', async (ctx) => {
+    await sql(
+      url,
+      `${shop('text')} ${own('text')} DO $$BEGIN EXECUTE format('ALTER DATABASE %I SET search_path = public, pg_catalog', current_database()); END$$;`,
+    );
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    const path = (await c.query<{ search_path: string }>('SHOW search_path')).rows[0]?.search_path;
+    await c.end();
+    if (path !== 'public, pg_catalog') ctx.skip('This server keeps one session for everybody.');
+    const r = await everyLook();
+    // Reading with a condition may start it, and that is named. The try may not.
+    expect(r.anonymize.skipped).toEqual([]);
+    expect(r.anonymize.untried).toBeUndefined();
+  });
+
+  it('a real conflict is still found, also with INCLUDE and in a domain', async () => {
+    await sql(
+      url,
+      `CREATE DOMAIN dzien AS date; CREATE TABLE klienci (id int PRIMARY KEY, email text, data_urodzenia dzien NOT NULL); CREATE UNIQUE INDEX jeden ON klienci (data_urodzenia) INCLUDE (id);
+       INSERT INTO klienci VALUES (1, 'ola@sklep.pl', '1990-05-01'), (2, 'jan@sklep.pl', '1985-02-03');`,
+    );
+    // The placeholder of a date is always the same day, so the second one collides with the first.
+    const first = await connector().delete('1', 'anonymize', { dryRun: true });
+    expect(first.skipped).toEqual([]);
+    await connector().delete('1', 'anonymize', { dryRun: false });
+    const second = await connector().delete('2', 'anonymize', { dryRun: true });
+    expect(second.skipped).toMatchObject([{ column: 'data_urodzenia' }]);
+  });
+});
+
 describe('nothing of the shop runs in any look', () => {
   it('a key whose type is a domain with a check of its own', async () => {
     await sql(

@@ -122,6 +122,9 @@
   whole rule is known to compute and nothing else, and the plan says what it did not try. What
   reading alone starts, such as a policy of row level security, is named before the first table is read, and the
   result does not say "nothing was changed" then.
+- **Two placeholders are compared with the operator of the unique index.** With `=` alone, an operator of yours could
+  answer for a column with a domain type, or where `public` stands first in `search_path`: it ran without a question,
+  and its answer decided the plan. Columns that an index only carries along (`INCLUDE`) are not compared any more.
 - **The report names who declared a table unrelated**, with the day. The statement ends when the columns change.
 - **Nothing of ours reaches a part of a table on another server.** A partition or an inheriting table can be a foreign
   table. A search of the local table went into it: the e-mail of the person was sent to the other server, and after an

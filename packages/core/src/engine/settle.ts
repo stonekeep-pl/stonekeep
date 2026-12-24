@@ -34,6 +34,8 @@ interface Guard {
   columns: string[];
   /** Expression of a CHECK. Missing for a unique index. */
   check?: string;
+  /** Of a unique index: the operator it compares each column with, and the type that operator takes. */
+  compare?: { column: string; sign: string; oid: string; type: string }[];
   /** NULLS NOT DISTINCT */
   nullsEqual?: boolean;
   /** The rule as the server keeps it, with the ids of everything in it. */
@@ -57,10 +59,24 @@ const GUARDS = `
   UNION ALL
   SELECT json_build_object('table', t.relname, 'name', x.relname,
            'nullsEqual', coalesce((to_jsonb(i) ->> 'indnullsnotdistinct')::boolean, false),
-           'columns', (SELECT coalesce(json_agg(a.attname), '[]') FROM pg_attribute a
-                        WHERE a.attrelid = t.oid AND a.attnum = ANY (i.indkey::int2[]))) AS j
+           'columns', (SELECT coalesce(json_agg(a.attname), '[]') FROM unnest(i.indkey::int2[]) WITH ORDINALITY k(num, i)
+                         JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.num WHERE k.i <= i.indnkeyatts),
+           'compare', (SELECT coalesce(json_agg(json_build_object('column', a.attname, 'oid', o.oid::text,
+                                'sign', format('OPERATOR(%I.%s)', s.nspname, o.oprname), 'type', format_type(b.oid, -1))), '[]')
+                         FROM unnest(i.indkey::int2[], i.indclass::oid[]) WITH ORDINALITY k(num, class, i)
+                         JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.num
+                         JOIN pg_opclass l ON l.oid = k.class
+                         JOIN pg_amop m ON m.amopfamily = l.opcfamily AND m.amoplefttype = l.opcintype
+                                       AND m.amoprighttype = l.opcintype AND m.amopstrategy = 3 AND m.amoppurpose = 's'
+                         JOIN pg_operator o ON o.oid = m.amopopr JOIN pg_namespace s ON s.oid = o.oprnamespace
+                         CROSS JOIN LATERAL (
+                           WITH RECURSIVE d (oid, kind, base) AS (
+                             SELECT y.oid, y.typtype, y.typbasetype FROM pg_type y WHERE y.oid = a.atttypid
+                             UNION ALL SELECT z.oid, z.typtype, z.typbasetype FROM d JOIN pg_type z ON z.oid = d.base WHERE d.kind = 'd')
+                           SELECT d.oid FROM d WHERE d.kind <> 'd') b)) AS j
     FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_class x ON x.oid = i.indexrelid
     JOIN pg_namespace n ON n.oid = t.relnamespace
+    JOIN pg_am am ON am.oid = x.relam AND am.amname = 'btree'
    WHERE i.indisunique AND NOT i.indisprimary AND i.indexprs IS NULL AND n.nspname = $1`;
 
 const TYPES = `
@@ -103,7 +119,30 @@ export interface Settled {
   ran: OwnCode[];
 }
 
+/**
+ * A sign without a schema means the one that fits best or stands first in `search_path`, and that can be one of
+ * the shop. So the built-in ones come first here, for every text that is read and tried.
+ */
 export async function settlePlaceholders(
+  client: pg.Client,
+  catalog: Catalog,
+  drafts: readonly Draft[],
+  permission: Permission,
+): Promise<Settled> {
+  if (!drafts.some((d) => d.columns.length > 0))
+    return { choices: new Map(), untried: [], ran: [] };
+  const set = "SELECT set_config('search_path', $1, true)";
+  const was =
+    (await client.query<{ p: string }>("SELECT current_setting('search_path') AS p")).rows[0]?.p ??
+    '';
+  await client.query(set, [was.trim() === '' ? 'pg_catalog' : `pg_catalog, ${was}`]);
+  const settled = await settle(client, catalog, drafts, permission);
+  // After an error the transaction is over, and the setting with it.
+  await client.query(set, [was]);
+  return settled;
+}
+
+async function settle(
   client: pg.Client,
   catalog: Catalog,
   drafts: readonly Draft[],
@@ -113,7 +152,6 @@ export async function settlePlaceholders(
   const choices = new Map<string, Choice>();
   const untried: UntriedValue[] = [];
   const ran: OwnCode[] = [];
-  if (!drafts.some((d) => d.columns.length > 0)) return { choices, untried, ran };
   const read = async <T>(text: string): Promise<T[]> =>
     (await client.query<{ j: string | T }>(text, [schema])).rows.map((r) =>
       typeof r.j === 'string' ? (JSON.parse(r.j) as T) : r.j,
@@ -232,7 +270,16 @@ export async function settlePlaceholders(
           );
         }
         const keys = guard.columns;
-        const same = guard.nullsEqual ? 'IS NOT DISTINCT FROM' : '=';
+        // The operator of the index, for the type under a domain: `=` alone could be one of the shop.
+        const same = (guard.compare ?? [])
+          .map(({ column, sign, type }) => {
+            const [a, b] = [`t.${q(column)}`, `n.${q(column)}`];
+            const equal = `${a}::${type} ${sign} ${b}::${type}`;
+            return guard.nullsEqual
+              ? `(coalesce(${equal}, false) OR (${a} IS NULL AND ${b} IS NULL))`
+              : `(${equal})`;
+          })
+          .join(' AND ');
         const filled = guard.nullsEqual
           ? 'true'
           : keys.map((k) => `n.${q(k)} IS NOT NULL`).join(' AND ');
@@ -241,7 +288,7 @@ export async function settlePlaceholders(
           (await ask(
             `WITH n AS MATERIALIZED (SELECT tableoid AS o, ctid AS i, ${select(keys)} FROM ${from} WHERE ${predicate})
              SELECT NOT EXISTS (SELECT 1 FROM n WHERE ${filled} GROUP BY ${names} HAVING count(*) > 1)
-                AND NOT EXISTS (SELECT 1 FROM ${from} t JOIN n ON ${keys.map((k) => `t.${q(k)} ${same} n.${q(k)}`).join(' AND ')}
+                AND NOT EXISTS (SELECT 1 FROM ${from} t JOIN n ON ${same}
                                  WHERE (t.tableoid, t.ctid) NOT IN (SELECT o, i FROM n)) AS ok`,
             params,
           )) === false
@@ -249,10 +296,13 @@ export async function settlePlaceholders(
       };
       const why = guard.check === undefined ? LIMITS.unique(guard.name) : LIMITS.check(guard.name);
       const changed = inGuard.filter((c) => value(c) !== undefined).map((c) => c.column.name);
-      // A unique index compares values: the types of its columns decide what runs.
+      // A unique index compares values: its operators and the types of its columns decide what runs.
       const tree =
         guard.tree ??
-        guard.columns.map((c) => `:vartype ${types.get(key(c))?.oid ?? '0'}`).join(' ');
+        [
+          ...guard.columns.map((c) => `:vartype ${types.get(key(c))?.oid ?? '0'}`),
+          ...(guard.compare ?? []).map((c) => `:opno ${c.oid}`),
+        ].join(' ');
       const text = guard.check ?? `UNIQUE (${guard.columns.join(', ')})`;
       if (changed.length === 0 || !(await may(table, changed, { name: guard.name, tree, text })))
         continue;

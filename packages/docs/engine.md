@@ -315,6 +315,9 @@ A rule that was not tried can be accepted as a whole after somebody read it: `tr
 in `retentionApprovals`. The mark stands for the text of the rule, so another text asks again. A function of yours whose
 name stands in that text has a line of its own.
 
+Whether a unique index takes two placeholders is asked with the operator of that index and the type under a domain,
+never with `=` alone: that could be an operator of yours.
+
 Where something in the database can leave the transaction (`dblink`, a foreign server, a program), reading does not
 begin at all while one of the functions that could use it is not accepted.
 
