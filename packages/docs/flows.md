@@ -194,7 +194,8 @@ Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sa
   połączenie, ale nie pola. Pojedyncze pole (`k.email`) znajduje;
 - sama nazwa hosta jako wartość domyślna zmiennej serwera, wstawiona do adresu: `https://${process.env.HOST ?? 'api.crm.pl'}`.
   Przy polach z mapy danych raport podaje wtedy nazwę zmiennej, a wpis w `targets` dla tej nazwy wystarcza, żeby `pr`
-  nie zapytał o ten host.
+  nie zapytał o ten host;
+- adres domyślny podany inaczej, np. jako wartość domyślna parametru funkcji albo w schemacie biblioteki ustawień.
 
 Bardzo duży projekt może potrzebować kilku GB pamięci. W naszych próbach `flows` zajmował do około 2,4 GB,
 a `pr`, który czyta dwie wersje kodu, do około 5 GB.
