@@ -93,6 +93,8 @@ export const onlyNamedPl = (u: UncoveredTable): string =>
 const onlyNamed = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter((u) => u.reason === 'only_named');
 
+/** Nobody asks for a name here. Whoever writes the config may put the role instead. */
+const AT_TERMINAL = 'osoba przy terminalu';
 /** Files, an index of words, tables this role may not read: a person has to look, once. */
 const unseen = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter(
@@ -219,7 +221,7 @@ export function printDecisions(
     io.stdout(
       `  ${unseenPl(u)}\n    ${
         wholeTable(u)
-          ? `unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', columns: [${columnsOf(u.table).map(quoted).join(', ')}] } }`
+          ? `unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola', columns: [${columnsOf(u.table).map(quoted).join(', ')}] } }`
           : `tables: { ${quoted(u.table)}: { notSearched: [${(u.columns ?? []).map((c) => `{ column: ${quoted(c)}, reason: 'dlaczego' }`).join(', ')}] } }`
       }\n`,
     );
@@ -302,7 +304,7 @@ export function printDecisions(
         );
       if (columns.length > 0)
         io.stdout(
-          `    to nie są dane tych osób: unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', columns: [${columns.map(quoted).join(', ')}] } }\n`,
+          `    to nie są dane tych osób: unrelatedTables: { ${quoted(u.table)}: { reason: 'dlaczego', on: 'RRRR-MM-DD', by: 'rola', columns: [${columns.map(quoted).join(', ')}] } }\n`,
         );
     }
   }
@@ -519,7 +521,9 @@ export async function askDecisions(
       out.config.push({
         table: u.table,
         unrelated: {
-          reason: `Sprawdzone, nie ma tu danych tych osób, ${told}`,
+          reason: 'Sprawdzone, nie ma tu danych tych osób',
+          on: today,
+          by: AT_TERMINAL,
           columns: [...columnsOf(u.table)],
         },
       });
@@ -739,7 +743,7 @@ export async function askDecisions(
     if (columns.length > 0)
       out.config.push({
         table: u.table,
-        unrelated: { reason: `Nie ma tu danych tych osób, ${told}`, columns },
+        unrelated: { reason: 'Nie ma tu danych tych osób', on: today, by: AT_TERMINAL, columns },
       });
   };
   const where = (u: UncoveredTable): string =>

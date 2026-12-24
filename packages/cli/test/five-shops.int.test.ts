@@ -160,6 +160,7 @@ describe.each(Object.entries(SHOPS))('%s', (_name, shop) => {
       cwd: dir,
       env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
       ask: (q) => {
+        if (q.startsWith('Zapisać je?')) return Promise.resolve('tak');
         const last = q.includes('Wykonać dokładnie');
         if (!last) asked.push(q);
         return Promise.resolve(last ? 'tak' : answer);

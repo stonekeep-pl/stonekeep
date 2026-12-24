@@ -53,7 +53,16 @@ export const payuCapabilities: PluginCapabilities = {
           verified: 'none',
           notePl: 'PayU nie pozwala usuwać tokenów BLIK przez API.',
         },
-        manual: { api: 'not_documented', implemented: true, verified: 'mock' },
+        manual: {
+          api: 'not_documented',
+          implemented: true,
+          verified: 'mock',
+          stepsPl: [
+            'Napisz do obsługi PayU kontaktem z umowy albo z panelu.',
+            'Poproś o usunięcie zapisanych tokenów BLIK tego klienta. Podaj jego identyfikator w sklepie (extCustomerId), nie cały wniosek.',
+            'Po odpowiedzi zapisz numer zgłoszenia i datę.',
+          ],
+        },
       },
     },
     {

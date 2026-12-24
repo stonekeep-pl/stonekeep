@@ -1,4 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -12,6 +22,11 @@ import {
 } from '../../core/test/integration/harness.js';
 import { main, type Io } from '../src/index.js';
 import { needsPlan, planned } from './planned.js';
+
+// SQLite comes with the core; the CLI has none of its own.
+const Database = createRequire(new URL('../../core/package.json', import.meta.url))(
+  'better-sqlite3',
+) as new (path: string) => { exec: (sql: string) => void; close: () => void };
 
 const SECRET = 'cli-evidence-test-ledger-secret-0123456789';
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-evidence-cli-'));
@@ -96,6 +111,39 @@ describe('stonekeep evidence', () => {
     const r = await run(['evidence', 'verify-ledger']);
     expect(r).toMatchObject({ code: 0 });
     expect(r.stdout).toMatch(/VALID {2}consent ledger: 3 entries, signed head at seq 3/);
+  });
+
+  it('verify-ledger and export leave the file as it was, also one of 0.9.0 that may only be read', async () => {
+    // Back to the tables of 0.9.0. The entries have no event, so their hashes are the same there.
+    const db = new Database(ledgerPath);
+    db.exec(`DROP TRIGGER consent_entries_append_only_update; DROP INDEX consent_entries_event;
+      ALTER TABLE consent_entries DROP COLUMN occurred_at; ALTER TABLE consent_entries DROP COLUMN sequence;
+      ALTER TABLE consent_entries DROP COLUMN event_ref;`);
+    db.close();
+    const sum = () => createHash('sha256').update(readFileSync(ledgerPath)).digest('hex');
+    const before = sum();
+    const files = readdirSync(dir).filter((f) => f.startsWith('ledger-'));
+    chmodSync(ledgerPath, 0o444);
+    const checked = await run(['evidence', 'verify-ledger']);
+    expect(checked.stdout).toMatch(/^VALID {2}consent ledger: 3 entries/);
+    expect((await run(['evidence', 'export', '1'])).code).toBe(0);
+    chmodSync(ledgerPath, 0o644);
+    expect(sum()).toBe(before);
+    expect(readdirSync(dir).filter((f) => f.startsWith('ledger-'))).toEqual(files);
+
+    const del = await run(['delete', '--subject', '1', '--apply']);
+    expect(del.code).toBe(0);
+    expect(del.stderr).toContain('Rejestr zgód z wersji 0.9.0');
+    expect(del.stderr).toContain(`${ledgerPath}.kopia-0.9.0`);
+    expect((await run(['evidence', 'verify-ledger'])).stdout).toMatch(/^VALID/);
+  });
+
+  it('verifying a ledger that is not there does not make one', async () => {
+    rmSync(ledgerPath);
+    const r = await run(['evidence', 'verify-ledger']);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('no consent ledger');
+    expect(existsSync(ledgerPath)).toBe(false);
   });
 
   it('stonekeep delete records the erasure in the ledger (erasure hook)', async () => {

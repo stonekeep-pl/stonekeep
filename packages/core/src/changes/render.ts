@@ -24,7 +24,7 @@ import {
 const MAX_ROWS = 25;
 const MAX_LISTED = 10;
 /** The same words in the result of a change and in the report for a client. */
-export const RECORD_COLUMNS = 'Nowe kolumny wpisu o osobie, bez osobnego pytania';
+export const RECORD_COLUMNS = 'Nowe kwoty, daty i podobne kolumny w tabelach o ludziach';
 
 const KIND: Readonly<Record<ChangeKind, { title: string; ask: string }>> = {
   'unmapped-field': {
@@ -81,7 +81,7 @@ const KIND: Readonly<Record<ChangeKind, { title: string; ask: string }>> = {
   },
   renamed: {
     title: 'Prawdopodobna zmiana nazwy pola',
-    ask: 'Czy to te same dane? Jeśli tak, przenieś decyzję na nową nazwę.',
+    ask: 'Czy to te same dane? Jeśli tak, przenieś decyzje: `stonekeep migracja --rename <stara nazwa>=<nowa nazwa>`.',
   },
   'control-changed': {
     title: 'Zmieniono zasady kontroli',
@@ -349,7 +349,7 @@ export function renderChangeMarkdown(r: ChangeReview): string {
       );
     for (const u of fresh.slice(0, MAX_LISTED))
       out.push(
-        `- **Nowe:** ${md(u.text)}${u.file ? `, ${escapeCode(`${u.file}${u.line ? `:${u.line}` : ''}`)}` : ''}`,
+        `- **${u.unsure ? 'Nie wiadomo, czy nowe' : 'Nowe'}:** ${md(u.text)}${u.file ? `, ${escapeCode(`${u.file}${u.line ? `:${u.line}` : ''}`)}` : ''}`,
       );
     if (fresh.length > MAX_LISTED) out.push(`- i jeszcze nowych: ${fresh.length - MAX_LISTED}`);
     const old = r.unchecked.filter((u) => !u.isNew);
@@ -377,7 +377,7 @@ const md = (s: string): string =>
 
 /** Personal data without a question each: the reader sees what came and can object. */
 const recordLine = (ids: readonly string[], as: (s: string) => string): string =>
-  `${RECORD_COLUMNS}: ${ids.slice(0, MAX_LISTED).map(as).join(', ')}${ids.length > MAX_LISTED ? ` i jeszcze ${ids.length - MAX_LISTED}` : ''}. To też dane tej osoby: liczą się przy kopii i usuwaniu.`;
+  `${RECORD_COLUMNS}: ${ids.slice(0, MAX_LISTED).map(as).join(', ')}${ids.length > MAX_LISTED ? ` i jeszcze ${ids.length - MAX_LISTED}` : ''}. Nie trzeba o nich decydować. Należą do osoby, której dotyczy wiersz, więc obejmuje je kopia danych i usunięcie.`;
 
 export function renderChangeText(r: ChangeReview): string {
   const out = [
@@ -398,7 +398,7 @@ export function renderChangeText(r: ChangeReview): string {
     out.push(`Nie sprawdzono (${r.unchecked.length}):`);
     for (const u of r.unchecked)
       out.push(
-        `  ${u.isNew ? '[nowe] ' : ''}${printable(u.text)}${u.file ? `  ${printable(u.file)}${u.line ? `:${u.line}` : ''}` : ''}`,
+        `  ${u.unsure ? '[nie wiadomo, czy nowe] ' : u.isNew ? '[nowe] ' : ''}${printable(u.text)}${u.file ? `  ${printable(u.file)}${u.line ? `:${u.line}` : ''}` : ''}`,
       );
   }
   for (const n of r.notes) out.push(`  [uwaga] ${printable(n)}`);

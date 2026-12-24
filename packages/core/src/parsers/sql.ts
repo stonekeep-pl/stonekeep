@@ -6,6 +6,7 @@ import {
   splitTopLevel,
   type Segment,
 } from '../text.js';
+import { TimeUp, tick } from '../time-limit.js';
 import { withComment, type NotChecked, type SchemaField } from '../types.js';
 import {
   describeDefinitions,
@@ -294,14 +295,15 @@ export function parseSql(
    * without a schema that fits tables of several schemas means none of them for sure.
    */
   const meant = (name: string, at: Place, scope: Scope): readonly TableState[] => {
-    const fits = all(name).filter(
-      (t) => t.place.project === at.project && mayBeSame(t.scope, scope),
-    );
+    const fits = all(name).filter((t) => {
+      tick();
+      return t.place.project === at.project && mayBeSame(t.scope, scope);
+    });
     const same = fits.filter((t) => isSame(t.scope, scope));
     const sure =
       same.length > 0
         ? same
-        : fits.every((t) => fits.every((u) => mayBeSame(t.scope, u.scope)))
+        : fits.every((t) => (tick(), fits.every((u) => mayBeSame(t.scope, u.scope))))
           ? fits
           : [];
     for (const near of [
@@ -360,7 +362,7 @@ export function parseSql(
   };
 
   const ordered = [...files].sort((a, b) => naturalCompare(a.path, b.path));
-  for (const file of ordered) {
+  for (const [i, file] of ordered.entries()) {
     const place = placeOf(file.path);
     const lines = new LineIndex(file.content);
     const at = (offset: number): string => `${file.path} near line ${lines.lineAt(offset)}`;
@@ -876,8 +878,18 @@ export function parseSql(
     );
     for (const stmt of statements) {
       try {
+        tick();
         applyStatement(stmt);
-      } catch {
+      } catch (error) {
+        if (error instanceof TimeUp) {
+          // what was read stays, and the rest is named
+          report(
+            `${at(stmt.offset)}: the time for reading was up, so the rest of the file was not read`,
+          );
+          for (const { path } of ordered.slice(i + 1))
+            report(`Skipped ${path}: the time for reading was up`);
+          return result();
+        }
         report(
           `Could not parse a statement in ${file.path} near line ${lines.lineAt(stmt.offset)}`,
         );
@@ -885,40 +897,44 @@ export function parseSql(
     }
   }
 
-  /**
-   * `USE a` and `USE b` keep two tables apart as two schemas do. One database is not named: its
-   * name belongs to the server, not to the schema, and would change every id.
-   */
-  const schemaOf = ({ name, scope }: TableState): string | undefined => {
-    const same = all(name).filter((t) => t.scope.schema === scope.schema);
-    const databases = new Set(same.map((t) => t.scope.database).filter((d) => d !== undefined));
-    if (databases.size < 2 || scope.database === undefined) return scope.schema;
-    return [scope.database, scope.schema].filter((s) => s !== undefined).join('.');
-  };
+  // below, so that it can be asked for before the last file
+  function result(): SchemaField[] {
+    /**
+     * `USE a` and `USE b` keep two tables apart as two schemas do. One database is not named: its
+     * name belongs to the server, not to the schema, and would change every id.
+     */
+    const schemaOf = ({ name, scope }: TableState): string | undefined => {
+      const same = all(name).filter((t) => t.scope.schema === scope.schema);
+      const databases = new Set(same.map((t) => t.scope.database).filter((d) => d !== undefined));
+      if (databases.size < 2 || scope.database === undefined) return scope.schema;
+      return [scope.database, scope.schema].filter((s) => s !== undefined).join('.');
+    };
 
-  const fields: SchemaField[] = [];
-  for (const definitions of tables.values()) {
-    const question = describeDefinitions(
-      definitions.filter((t) => !t.notCreated && t.kind === 'table'),
-    );
-    if (question !== undefined) note(question);
-  }
-  for (const table of [...tables.values()].flat()) {
-    const schema = schemaOf(table);
-    for (const col of table.columns.values()) {
-      if (col.repeated) continue;
-      const field: SchemaField = {
-        entity: table.name,
-        field: col.name,
-        source: 'sql',
-        location: { file: col.file, line: col.line },
-      };
-      if (col.rawType !== undefined) field.rawType = col.rawType;
-      if (schema !== undefined) field.schema = schema;
-      if (col.references !== undefined) field.references = col.references;
-      if (col.primaryKey) field.primaryKey = true;
-      fields.push(withComment(field, col.comment));
+    const fields: SchemaField[] = [];
+    for (const definitions of tables.values()) {
+      const question = describeDefinitions(
+        definitions.filter((t) => !t.notCreated && t.kind === 'table'),
+      );
+      if (question !== undefined) note(question);
     }
+    for (const table of [...tables.values()].flat()) {
+      const schema = schemaOf(table);
+      for (const col of table.columns.values()) {
+        if (col.repeated) continue;
+        const field: SchemaField = {
+          entity: table.name,
+          field: col.name,
+          source: 'sql',
+          location: { file: col.file, line: col.line },
+        };
+        if (col.rawType !== undefined) field.rawType = col.rawType;
+        if (schema !== undefined) field.schema = schema;
+        if (col.references !== undefined) field.references = col.references;
+        if (col.primaryKey) field.primaryKey = true;
+        fields.push(withComment(field, col.comment));
+      }
+    }
+    return fields;
   }
-  return fields;
+  return result();
 }

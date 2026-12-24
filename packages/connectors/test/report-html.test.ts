@@ -112,7 +112,7 @@ describe('renderClientReportHtml', () => {
 
   it('lets long unbroken strings wrap and keeps rows whole', () => {
     const html = renderClientReportHtml(base);
-    expect(html).toContain('overflow-wrap:anywhere');
+    expect(html).toContain('overflow-wrap:break-word');
     expect(html).toContain('table-layout:fixed');
     expect(html).toContain('tr{break-inside:avoid');
     expect(html).toContain('thead{display:table-header-group}');
@@ -228,7 +228,7 @@ describe('renderClientReportHtml', () => {
         },
       ],
     });
-    expect(html).toContain('Właścicielka, 2026-12-10');
+    expect(html).toContain('Właścicielka, 10 grudnia 2026');
     expect(html).toContain('plik.pdf');
   });
 

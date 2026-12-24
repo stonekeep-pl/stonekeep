@@ -4,6 +4,7 @@
  * role, an amount or the date of a document says something about the person there.
  */
 import { coarseType, normalizeName } from './normalize.js';
+import { tick } from './time-limit.js';
 import type { SchemaField } from './types.js';
 
 const set = (words: string): ReadonlySet<string> => new Set(words.split(/\s+/));
@@ -147,6 +148,17 @@ const KIND = set(
 );
 /** Ordinary words for a moment that the vocabulary would take for something about a life. */
 const MOMENT = set('declared zgloszenia sesji');
+/**
+ * An examination, a vaccination, a certificate for work, a sick leave: here even a date or a yes and no says
+ * something about health. These are the short forms; the vocabulary of the rules knows the whole words.
+ */
+const EXAMINED = set(
+  'bad badan badanie badania lek lekarskie med medicals orz orzecz zdol zdolnosc zdolny szczep szczepien san sanit ' +
+    'sanepid sanepidu sanitarna sanitarne sanitarnej sanitarny sanitary epid chor zwol zwolnienie zwolnienia ' +
+    'niepeln niepelnospr inwal ciaz vacc vax immun physical fit fitness sicknote disab preg',
+);
+/** With `no` or `nr` this is the number that one calls. */
+const CALLED = set('call callback contact kontakt mobile mob cell kom tel phone fax');
 /** The number of a paper or a place, not of a person: `nr_faktury`, `room_no`. */
 const NUMBERED = set(
   'faktury faktura fv invoice zamowienia order paragonu receipt rezerwacji booking reservation zlecenia job ' +
@@ -181,6 +193,8 @@ export function completesRecord(
   const type = coarseType(f.nativeType ?? f.rawType);
   const left = (...lists: ReadonlySet<string>[]): string[] =>
     words.filter((w) => !lists.some((l) => l.has(w)));
+  if (words.some((w) => EXAMINED.has(w))) return false;
+  if (words.some((w) => GIVEN.has(w)) && words.some((w) => CALLED.has(w))) return false;
   const ordinary = (rest: readonly string[]): boolean =>
     rest.length === 0 || meaningOf(rest) === 'ordinary';
   if (type === 'date' || f.format === 'date-time') {
@@ -215,8 +229,10 @@ export function completesRecord(
 function sameWord(a: string, b: string): boolean {
   let n = 0;
   while (n < a.length && a[n] === b[n]) n++;
-  return n >= 3 && n >= Math.max(a.length, b.length) - 3;
+  return n >= SAME && n >= Math.max(a.length, b.length) - SAME;
 }
+/** So many letters have to agree, and so many may differ at the end. */
+const SAME = 3;
 
 interface Key {
   /** The table that the schema names. */
@@ -252,11 +268,48 @@ export function shapeOf(
  * table is judged on its own.
  */
 export function keysTo(tables: readonly string[]): (f: SchemaField) => boolean {
-  const names = [...new Set(tables)].map(split);
+  const find = byKey([...new Set(tables)].map((t) => ({ name: split(t) })));
+  /** `klient_id` stands in many tables. */
+  const known = new Map<string, boolean>();
   return (f) => {
-    if (f.references !== undefined || !wordsOf(f).some((w) => KEY.has(w))) return false;
-    const stem = wordsOf(f).filter((w) => !KEY.has(w));
-    return stem.length > 0 && names.some((name) => leadsTo({ stem }, name));
+    const words = f.references !== undefined ? [] : wordsOf(f);
+    if (!words.some((w) => KEY.has(w))) return false;
+    const stem = words.filter((w) => !KEY.has(w));
+    const key = stem.join();
+    const leads = known.get(key) ?? (stem.length > 0 && find({ stem }, () => true));
+    known.set(key, leads);
+    return leads;
+  };
+}
+
+/**
+ * Finds the tables that a key may lead to, and asks `fits` about each until one does. A schema can have ten
+ * thousand tables with keys, and to compare each key with each table took most of a minute. So the tables
+ * are found by the beginning of their last word: two forms of a word differ in three letters at most, see
+ * `sameWord`.
+ */
+function byKey<T extends { name: readonly string[] }>(
+  tables: readonly T[],
+): (key: Key, fits: (table: T) => boolean) => boolean {
+  const declared = new Map<string, T[]>();
+  const named = new Map<string, T[]>();
+  const put = (into: Map<string, T[]>, key: string, table: T): void => {
+    const list = into.get(key);
+    if (list) list.push(table);
+    else into.set(key, [table]);
+  };
+  for (const t of tables) {
+    put(declared, t.name.join(), t);
+    const last = t.name.at(-1) ?? '';
+    if (last.length >= SAME) put(named, last.slice(0, Math.max(SAME, last.length - SAME)), t);
+  }
+  return (key, fits) => {
+    tick();
+    if (key.to !== undefined) return declared.get(key.to)?.some(fits) === true;
+    const last = key.stem.at(-1) ?? '';
+    for (let n = Math.max(SAME, last.length - 2 * SAME); n <= last.length; n++)
+      if (named.get(last.slice(0, n))?.some((t) => leadsTo(key, t.name) && fits(t))) return true;
+    return false;
   };
 }
 
@@ -272,15 +325,13 @@ function leadsTo({ to, stem }: Key, name: readonly string[]): boolean {
  * the line leads to the order, and the order to the customer. Marks such tables as being about people.
  */
 export function followOrders(all: readonly TableShape[]): void {
+  const find = byKey(all);
   const ordered = new Set(all.filter((t) => t.name.some((w) => ORDERED.has(w))));
   for (let found = true; found;) {
     found = false;
     for (const t of all) {
       if (t.about) continue;
-      const of = [...ordered].find(
-        (o) => o !== t && o.about && t.keys.some((k) => leadsTo(k, o.name)),
-      );
-      if (!of) continue;
+      if (!t.keys.some((k) => find(k, (o) => o !== t && o.about && ordered.has(o)))) continue;
       t.about = true;
       ordered.add(t);
       found = true;
@@ -298,6 +349,15 @@ export function listsOfThings(
   tables: readonly { shape: TableShape; open: readonly SchemaField[] }[],
 ): ReadonlySet<TableShape> {
   const out = new Set<TableShape>();
+  const shapes = tables.map(({ shape }) => shape);
+  const find = byKey(shapes);
+  const referred = new Set<TableShape>();
+  for (const t of shapes)
+    for (const k of t.keys)
+      find(k, (to) => {
+        if (to !== t) referred.add(to);
+        return false;
+      });
   const likely = tables.filter(({ shape, open }) => {
     if (shape.about || open.length === 0) return false;
     if (!open.map(wordsOf).every((w) => within(w, SOLD, GOODS, LABEL, COUNTED, SORTS)))
@@ -307,24 +367,16 @@ export function listsOfThings(
       ...shape.keys.flatMap((k) => [...k.stem, ...(k.to?.split(',') ?? [])]),
     ];
     if (named.some((w) => ORDERED.has(w))) return false;
-    return !tables.some(
-      ({ shape: t }) => t !== shape && t.about && shape.keys.some((k) => leadsTo(k, t.name)),
-    );
+    return !shape.keys.some((k) => find(k, (t) => t !== shape && t.about));
   });
   for (const { shape, open } of likely) {
     const sold = open.map(wordsOf).some((w) => w.some((x) => SOLD.has(x)));
-    const referred = tables.some(
-      ({ shape: t }) => t !== shape && t.keys.some((k) => leadsTo(k, shape.name)),
-    );
-    if (sold || referred) out.add(shape);
+    if (sold || referred.has(shape)) out.add(shape);
   }
   for (let size = -1; size !== out.size;) {
     size = out.size;
     for (const { shape } of likely)
-      if (
-        shape.keys.length > 0 &&
-        shape.keys.every((k) => [...out].some((t) => leadsTo(k, t.name)))
-      )
+      if (shape.keys.length > 0 && shape.keys.every((k) => find(k, (t) => out.has(t))))
         out.add(shape);
   }
   return out;

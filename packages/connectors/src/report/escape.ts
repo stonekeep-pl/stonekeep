@@ -38,3 +38,14 @@ export function cssString(value: unknown): string {
   const cut = v.length > 48 ? `${v.slice(0, 47)}…` : v;
   return cut.replace(/[\\"'<>&]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `);
 }
+
+const MONTHS =
+  'stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia'.split(
+    ' ',
+  );
+/** `2026-12-14` -> `14 grudnia 2026`. Not `Intl`: the page must be the same on every computer. */
+export function dayPl(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
+  const month = MONTHS[Number(m?.[2]) - 1];
+  return m && month ? `${Number(m[3])} ${month} ${m[1] ?? ''}` : 'brak daty';
+}

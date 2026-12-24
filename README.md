@@ -11,15 +11,15 @@ It's built to support export, deletion, anonymization and consent workflows.
 
 What's included:
 
-| Stage | Capability                                                                                                                                                                                                         | Docs                                         |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                                | below                                        |
-| 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                | [engine.md](packages/docs/engine.md)         |
-| 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24 and Mailchimp plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
-| 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                           | [consent.md](packages/docs/consent.md)       |
-| 5     | **HTTP API.** Fastify with OpenAPI 3.1, a job queue, approval-gated deletions, scoped argon2 API keys, rate limits, an audit log and signed webhooks. Includes a Dockerfile and docker-compose                     | [server.md](packages/docs/server.md)         |
-| 6     | **Console.** A web UI for DPOs and support staff: request queue, impact review, approve/reject with a typed confirmation, and a consent viewer                                                                     | [ui.md](packages/docs/ui.md)                 |
-| 7     | **AI setup assistant and MCP server.** `stonekeep setup` drafts the connector config from schema metadata behind a privacy guardrail; the MCP server gives coding agents read-only tools; plus `SKILL.md`          | [ai.md](packages/docs/ai.md)                 |
+| Stage | Capability                                                                                                                                                                                                                                   | Docs                                         |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 1     | **Scanner and CI check.** Find PII fields in SQL, Prisma, TypeORM and JSON/OpenAPI schemas, and block unmapped PII in pull requests                                                                                                          | below                                        |
+| 2     | **Data engine.** Export, delete or anonymize one person's data in Postgres, honouring retention rules; mask production into staging                                                                                                          | [engine.md](packages/docs/engine.md)         |
+| 3     | **SaaS connectors.** Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse and Fakturownia plugins with secret references and 429 retries. `stonekeep delete` runs the database and every SaaS connector in parallel and prints one report | [connectors.md](packages/docs/connectors.md) |
+| 4     | **Consent.** A tamper-evident SQLite consent ledger, verifiable evidence exports and an erasure hook, plus a React SDK (`useConsent`, `<ConsentBanner>`)                                                                                     | [consent.md](packages/docs/consent.md)       |
+| 5     | **HTTP API.** Fastify with OpenAPI 3.1, a job queue, approval-gated deletions, scoped argon2 API keys, rate limits, an audit log and signed webhooks. Includes a Dockerfile and docker-compose                                               | [server.md](packages/docs/server.md)         |
+| 6     | **Console.** A web UI for DPOs and support staff: request queue, impact review, approve/reject with a typed confirmation, and a consent viewer                                                                                               | [ui.md](packages/docs/ui.md)                 |
+| 7     | **AI setup assistant and MCP server.** `stonekeep setup` drafts the connector config from schema metadata behind a privacy guardrail; the MCP server gives coding agents read-only tools; plus `SKILL.md`                                    | [ai.md](packages/docs/ai.md)                 |
 
 Built for the Polish market: small teams and solo developers who carry RODO duties without a
 privacy department. The console opens in Polish, documents (Art. 30 record, Art. 33 breach draft for
@@ -115,11 +115,12 @@ Scans `path` (default `.`) and writes `stonekeep-datamap.json`:
 The output is deterministic: it's sorted and contains no timestamps, so a diff only shows real
 changes. Options:
 
-- `--out <file>`: write the datamap somewhere else.
+- `--datamap <file>`, `--out <file>`: write the datamap somewhere else. A map next to the project has to be named
+  here, and by `--datamap` in the other commands: the files of a project may only name files in its own folder.
 - `--config <file>`: use a different config file.
 - `--dry-run`: don't write anything.
 - `--json`: print machine-readable output.
-- `--lang pl|en`: language of the list and the reasons (default: `en`).
+- `--lang pl|en`: language of the output (default: `language` in `stonekeep.config.json`, otherwise `pl`).
 
 The result keeps four things apart:
 
@@ -152,8 +153,9 @@ Options:
 - `--strict`: also fail on stale entries and category changes.
 - `--allow-incomplete`: pass even when some schema files could not be read or parsed. By default
   `check` fails in that case, because a check that skipped part of the schema cannot say that all
-  personal data is mapped. The files are listed either way.
-- `--lang pl|en`: language of the reasons and the open questions (default: `en`).
+  personal data is mapped. The files are listed either way. It also fails when the schemas have more than
+  25 MB together or reading takes more than two minutes: the rest is listed and not read.
+- `--lang pl|en`: language of the output (default: `language` in `stonekeep.config.json`, otherwise `pl`).
 
 ## CI/CD integration
 
@@ -191,6 +193,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: stonekeep-pl/stonekeep@v0
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
@@ -198,15 +202,15 @@ jobs:
           sarif_file: stonekeep.sarif
 ```
 
-| Input              | Default  | Meaning                                                                                        |
-| ------------------ | -------- | ---------------------------------------------------------------------------------------------- |
-| `path`             | `.`      | Directory to scan                                                                              |
-| `strict`           | `false`  | Also fail on stale datamap entries and category changes                                        |
-| `allow-incomplete` | `false`  | Pass even when some schema files could not be read                                             |
-| `sarif`            | `true`   | Write `stonekeep.sarif` for Code Scanning                                                      |
-| `version`          | `latest` | `@stonekeep/cli` version to run (pin it, e.g. `0.9.0`)                                         |
-| `base`             | empty    | Git ref to compare the map with (needs 0.10.0 or later; `fetch-depth: 0`)                      |
-| `cli`              | empty    | Path of an installed `stonekeep` to run instead of npx (to try a build before it is published) |
+| Input              | Default | Meaning                                                                                            |
+| ------------------ | ------- | -------------------------------------------------------------------------------------------------- |
+| `path`             | `.`     | Directory to scan                                                                                  |
+| `strict`           | `false` | Also fail on stale datamap entries and category changes                                            |
+| `allow-incomplete` | `false` | Pass even when some schema files could not be read                                                 |
+| `sarif`            | `true`  | Write `stonekeep.sarif` for Code Scanning                                                          |
+| `version`          | `0.9.0` | `@stonekeep/cli` version to run; each release of the action names its own. `latest` if you want it |
+| `base`             | empty   | Git ref to compare the map with (needs 0.10.0 or later; `fetch-depth: 0`)                          |
+| `cli`              | empty   | Path of an installed `stonekeep` to run instead of npx (to try a build before it is published)     |
 
 The action runs locally on the runner and reads schema definitions only, never data values. It runs `check`,
 which needs none of the extra packages of the database commands.
@@ -230,11 +234,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          persist-credentials: false # the next steps need no token
+          fetch-depth: 0 # pr compares with the target branch
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
       - run: npx --yes @stonekeep/cli check
+      - if: github.event_name == 'pull_request'
+        run: npx --yes -p @stonekeep/cli -p typescript@5.9.3 stonekeep pr --base "origin/$GITHUB_BASE_REF" --format github
 ```
+
+`stonekeep init` writes this file with the version of Stonekeep and the default branch of your repository in it, so that
+the whole team uses the same one. The
+last step is new after 0.9.0: it shows what the change does to personal data, and it stops the change only when
+`stonekeep.change-policy.yaml` says so.
 
 On GitHub Actions, unmapped fields show up as inline `::error` annotations on the migration or schema
 line that introduced them. To block merges, mark the `pii-check` job as a **required status check**
@@ -286,10 +300,11 @@ This file is optional and lives at the scan root.
 
 | Key             | Meaning                                                                                      |
 | --------------- | -------------------------------------------------------------------------------------------- |
-| `datamap`       | Datamap path, relative to the scan root                                                      |
+| `datamap`       | Datamap path, relative to the scan root and inside of it                                     |
 | `minConfidence` | Fields that score below this aren't reported (default `0.5`)                                 |
+| `language`      | Language of `scan` and `check`: `pl` (default) or `en`. `--lang` overrides it                |
 | `exclude`       | Gitignore-style globs to skip. `node_modules`, `dist`, `.git` and similar are always skipped |
-| `rulesFile`     | **Replace** the built-in rules with your own rules file                                      |
+| `rulesFile`     | **Replace** the built-in rules with your own rules file of this project                      |
 | `extraRules`    | Add rules. A rule with the same `id` as a built-in rule replaces it                          |
 | `overrides`     | Per-field decisions keyed by datamap id (`Entity.field`). An override counts as "mapped"     |
 
@@ -358,7 +373,7 @@ are found, retention semantics and safety checks.
 packages/core        Scanner, classifier, datamap, check (`@stonekeep/core`);
                      data engine: export, delete, mask (`@stonekeep/core/engine`);
                      consent ledger (`@stonekeep/core/consent`)
-packages/connectors  SaaS plugin registry (Stripe, Auth0, PayU, Przelewy24, Mailchimp), resilient HTTP, deletion orchestrator
+packages/connectors  SaaS plugin registry (Stripe, Auth0, PayU, Przelewy24, Mailchimp, GetResponse, Fakturownia), resilient HTTP, deletion orchestrator
 packages/cli         `stonekeep` command-line interface
 packages/react       Consent SDK for React apps
 packages/ai          Setup assistant, privacy guardrail, prompt evaluation

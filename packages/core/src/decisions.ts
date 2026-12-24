@@ -1,6 +1,7 @@
-import { parse as parseYaml } from 'yaml';
+import { parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError } from './errors.js';
+import { parseYamlText } from './yaml-text.js';
 
 const entry = z.record(z.unknown());
 const schema = z
@@ -8,6 +9,9 @@ const schema = z
     version: z.literal(1),
     retentionApprovals: z.array(entry).default([]),
     confirmations: z.array(entry).default([]),
+    tasks: z.array(entry).default([]),
+    requests: z.array(entry).default([]),
+    extensions: z.array(entry).default([]),
   })
   .strict();
 
@@ -15,13 +19,33 @@ const schema = z
 export interface RequestDecisions {
   retentionApprovals: Record<string, unknown>[];
   confirmations: Record<string, unknown>[];
+  /** Who does a manual step and until when. */
+  tasks: Record<string, unknown>[];
+  /** The day on which the request of a report arrived. One for each report. */
+  requests: Record<string, unknown>[];
+  /** Why the period was extended, and when the person was told. */
+  extensions: Record<string, unknown>[];
+}
+
+/** The decisions file with more entries. Comments and the entries that are there stay. */
+export function withRequestDecisions(
+  yamlText: string | undefined,
+  list: 'tasks' | 'confirmations' | 'requests' | 'extensions',
+  entries: readonly Readonly<Record<string, unknown>>[],
+): string {
+  if (yamlText !== undefined) parseRequestDecisions(yamlText);
+  const doc = parseDocument(yamlText ?? 'version: 1\n', { schema: 'core' });
+  const present = doc.get(list) as { items?: unknown[] } | null | undefined;
+  if (present?.items?.length) for (const e of entries) doc.addIn([list], e);
+  else doc.set(list, doc.createNode(entries));
+  return doc.toString({ lineWidth: 0 });
 }
 
 /** Read the YAML file given to `stonekeep request-status --decisions`. */
 export function parseRequestDecisions(yamlText: string): RequestDecisions {
   let raw: unknown;
   try {
-    raw = parseYaml(yamlText, { schema: 'core' }); // dates stay text
+    raw = parseYamlText(yamlText, { schema: 'core' }); // dates stay text
   } catch {
     throw new StonekeepError('CONFIG', 'The decisions file is not valid YAML');
   }
@@ -29,7 +53,7 @@ export function parseRequestDecisions(yamlText: string): RequestDecisions {
   if (!parsed.success) {
     throw new StonekeepError(
       'CONFIG',
-      'The decisions file needs `version: 1` and the lists `retentionApprovals` and `confirmations`',
+      'The decisions file needs `version: 1` and the lists `retentionApprovals`, `confirmations`, `tasks`, `requests` and `extensions`',
     );
   }
   return parsed.data;
@@ -55,7 +79,7 @@ export type ReportLabelsFile = Omit<z.output<typeof labelsSchema>, 'version'>;
 export function parseReportLabels(yamlText: string): ReportLabelsFile {
   let raw: unknown;
   try {
-    raw = parseYaml(yamlText, { schema: 'core' });
+    raw = parseYamlText(yamlText, { schema: 'core' });
   } catch {
     throw new StonekeepError('CONFIG', 'The labels file is not valid YAML');
   }

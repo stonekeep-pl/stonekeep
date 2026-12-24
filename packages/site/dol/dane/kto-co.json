@@ -32,7 +32,7 @@
    "id": "baza",
    "nazwa": "Baza PostgreSQL",
    "poziomy": {
-    "auto": "Plan, eksport, usunięcie i anonimizacja w jednej transakcji",
+    "auto": "Plan, eksport, usunięcie i wyczyszczenie danych w jednej transakcji",
     "czlowiek": "Uruchomienie z --apply, kopia zapasowa, wybór tabel do zachowania",
     "poza": "Inne bazy, np. MySQL"
    },

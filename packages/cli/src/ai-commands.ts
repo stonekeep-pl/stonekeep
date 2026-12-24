@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { StonekeepError } from '@stonekeep/core';
+import { StonekeepError, ownFile } from '@stonekeep/core';
 import type { Io } from './index.js';
 
 export interface AiFlags {
@@ -11,6 +11,8 @@ export interface AiFlags {
   offline: boolean;
   /** setup: print what would be sent, send nothing. */
   preview?: boolean | undefined;
+  /** setup: the names may be sent without a question, e.g. in a script. */
+  send?: boolean | undefined;
   /** setup: names to hide, comma-separated and repeatable, or the single word `suggested`. */
   alias?: string[] | undefined;
 }
@@ -36,7 +38,10 @@ export async function runAiCommand(
 ): Promise<number> {
   const ai = await import('@stonekeep/ai');
   if (command === 'skill') {
-    const file = resolve(io.cwd, flags.out ?? 'SKILL.md');
+    const file =
+      flags.out === undefined
+        ? ownFile(io.cwd, resolve(io.cwd, 'SKILL.md'))
+        : resolve(io.cwd, flags.out);
     writeFileSync(file, ai.renderSkillMd(), 'utf8');
     io.stdout(`Wrote ${relative(io.cwd, file) || file}\n`);
     return 0;
@@ -55,6 +60,7 @@ export async function runAiCommand(
       connectorPath,
       provider,
       ...(flags.preview === true ? { preview: true } : {}),
+      ...(flags.send === true ? { send: true } : {}),
       ...(alias !== undefined ? { alias } : {}),
       io: {
         stdout: io.stdout,
@@ -64,6 +70,7 @@ export async function runAiCommand(
       },
     });
     if (result.preview?.blocked === true) return 2;
+    if (result.notSent === true) return 1;
     return result.saved || !result.changed ? 0 : 1;
   } catch (error) {
     if (error instanceof ai.PrivacyGuardError) {

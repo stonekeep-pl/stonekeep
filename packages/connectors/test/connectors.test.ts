@@ -272,7 +272,7 @@ describe('registry and API key validation', () => {
       createDefaultRegistry()
         .list()
         .map((p) => p.type),
-    ).toEqual(['stripe', 'auth0', 'payu', 'przelewy24', 'mailchimp']);
+    ).toEqual(['stripe', 'auth0', 'payu', 'przelewy24', 'mailchimp', 'getresponse', 'fakturownia']);
   });
 
   it.each([
@@ -347,7 +347,8 @@ describe('Stripe connector', () => {
         {
           resource: 'invoice',
           count: 3,
-          reason: 'Invoices are retained as accounting records for tax compliance',
+          reason:
+            'faktur się nie zmienia: są zachowywane jako dokumenty księgowe; to decyzja osoby odpowiedzialnej',
         },
       ],
       coverage: [
@@ -422,9 +423,15 @@ describe('Stripe connector', () => {
 
   it('finds customers by email when no id is mapped', async () => {
     const [c] = await create([stripeEntry()]);
-    const out = await c?.erase({ email: 'alice.liddell@wonderland-mail.net' }, 'anonymize', {
-      dryRun: false,
-    });
+    const email = 'alice.liddell@wonderland-mail.net';
+    // The address alone is no proof: the customer may be somebody else with the same mailbox.
+    const alone = await c?.erase({ email }, 'anonymize', { dryRun: false });
+    expect(alone?.steps).toEqual([]);
+    expect(alone?.coverage).toContainEqual(
+      expect.objectContaining({ resource: 'customer', cause: 'owner_not_confirmed' }),
+    );
+    expect(stripe.customers.get('cus_Alice00000001')?.email).toBe(email);
+    const out = await c?.erase({ email, name: 'Alice Liddell' }, 'anonymize', { dryRun: false });
     expect(out?.steps[0]).toEqual({ action: 'anonymize', resource: 'customer', count: 1 });
     expect(stripe.customers.get('cus_Alice00000001')?.email).toBeNull();
   });

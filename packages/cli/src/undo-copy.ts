@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { sep } from 'node:path';
-import { writeFileAtomic } from '@stonekeep/core/scan';
+import { dirname, sep } from 'node:path';
+import { ownFile, writeFileAtomic } from '@stonekeep/core/scan';
 
 export interface SavedFile {
   path: string;
@@ -27,7 +27,7 @@ export function saveForUndo(
     after: createHash('sha256').update(after).digest('hex'),
   }));
   writeFileAtomic(
-    file,
+    ownFile(dirname(file), file),
     `${JSON.stringify({ $comment: NOTE[madeBy], version: 1, madeBy, files }, null, 2)}\n`,
   );
 }

@@ -114,6 +114,8 @@ export interface ReviewSnapshot {
   activities?: readonly string[] | undefined;
   /** Scan settings by name, e.g. `exclude` or `overrides.users.email`. Compared when both have it. */
   settings?: Readonly<Record<string, ScanSetting>> | undefined;
+  /** Base only, once its names are those of today: which earlier name became which field. */
+  renames?: ReadonlyMap<string, DataMapField> | undefined;
   /** Head only: what the change of settings or a marker keeps out of the map. */
   hidden?: readonly HiddenField[] | undefined;
   /**
@@ -253,7 +255,7 @@ export function byReviewPriority(findings: readonly ReviewFinding[]): ReviewFind
  * could rewrite what the reader sees. Ordinary text is returned unchanged.
  */
 export function printable(text: string): string {
-  return text.replace(/[\p{Cc}\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, (c) =>
+  return text.replace(UNSEEN, (c) =>
     c === '\n'
       ? '\\n'
       : c === '\r'
@@ -261,3 +263,15 @@ export function printable(text: string): string {
         : `\\u${(c.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}`,
   );
 }
+const UNSEEN = /[\p{Cc}\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu;
+
+/**
+ * The same for a whole text, whose own line breaks and tabs stay. All that a command prints goes through
+ * this, so no place can forget it; a single name on a line still needs `printable`, for its line breaks.
+ * JSON means the same afterwards: inside of a string this is how JSON writes these characters.
+ */
+export const printableText = (text: string): string =>
+  text
+    .split(/(\r?\n|\t)/)
+    .map((part, i) => (i % 2 === 0 ? printable(part) : part))
+    .join('');

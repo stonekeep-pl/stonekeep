@@ -33,7 +33,10 @@ export const krok = (t) =>
     [/^Sprawa: Powiadom/, 'powiadomić odbiorców danych'],
     [/^Sprawa: Odpowiedz/, 'wysłać odpowiedź osobie'],
     [/^Sprawa: Zostaw/, 'zostawić dowód w aktach sprawy'],
-    [/^Wykonaj wniosek naprawdę/, 'wykonać wniosek naprawdę, na prawdziwych danych'],
+    [
+      /^Wykonaj wniosek naprawdę|: Prawdziwe dane \(/,
+      'wykonać wniosek naprawdę, na prawdziwych danych',
+    ],
   ].find(([re]) => re.test(t))?.[1] ?? t;
 const lista = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} i ${a.at(-1)}`);
 
@@ -44,7 +47,10 @@ export function powody(j) {
   const podstawa = t.filter((x) => /^Zdecyduj/.test(x.text));
   const reczne = t.filter((x) => /^Wykonaj ręcznie/.test(x.text));
   const sprawa = t.filter((x) => /^Sprawa:/.test(x.text));
-  const naprawde = t.filter((x) => /^Wykonaj wniosek naprawdę/.test(x.text));
+  // A service in test mode belongs here too: its real data were not looked at.
+  const naprawde = t.filter((x) =>
+    /^Wykonaj wniosek naprawdę|: Prawdziwe dane \(/.test(x.text),
+  );
   if (
     podstawa.length + reczne.length + sprawa.length + naprawde.length !== t.length ||
     t.length !== j.openCount

@@ -1,7 +1,7 @@
 import type { ResolvedConfig } from './config.js';
 import { refuseForeignMap, reopened } from './datamap.js';
 import { identityKey, matchMap, type AmbiguousId, type FieldIdentity } from './identity.js';
-import { scan } from './scanner.js';
+import { scan, type ScanLimits } from './scanner.js';
 import type {
   DataMap,
   DataMapField,
@@ -61,6 +61,16 @@ export interface CheckResult {
    * person says which one was meant.
    */
   ambiguous: AmbiguousId[];
+  /** Entries of the map that fit one field under a shorter name than it has now. They still count. */
+  oldNames: number;
+}
+
+/** How many entries of `map` have an older, shorter name than the field they stand for. */
+export function oldNames(map: DataMap, identities: readonly FieldIdentity[]): number {
+  const now = new Map(identities.map((f) => [identityKey(f), f.id]));
+  return [...matchMap(map, identities).entryOf].filter(
+    ([key, e]) => (now.get(key) ?? e.id) !== e.id,
+  ).length;
 }
 
 export interface CheckOptions {
@@ -68,6 +78,8 @@ export interface CheckOptions {
   strict?: boolean;
   /** Pass even when some schema sources could not be read. They are still listed. */
   allowIncomplete?: boolean;
+  /** See `scan`. */
+  limits?: ScanLimits;
 }
 
 /** Compare the current code against a committed datamap. */
@@ -77,7 +89,7 @@ export function check(
   options: CheckOptions = {},
 ): CheckResult {
   refuseForeignMap(datamap, config, config.datamapPath);
-  const current = scan(config);
+  const current = scan(config, options.limits);
   const { entryOf, ambiguous } = matchMap(datamap, current.identities);
 
   const unmapped = current.fields.filter(
@@ -131,5 +143,6 @@ export function check(
     identities: current.identities,
     notChecked: current.notChecked,
     ambiguous: [...ambiguous, ...current.ambiguous],
+    oldNames: oldNames(datamap, current.identities),
   };
 }

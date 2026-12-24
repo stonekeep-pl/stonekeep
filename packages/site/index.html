@@ -524,28 +524,28 @@
             <div class="raport-scena" data-raport>
               <ol class="wiersze-sc" aria-label="Raport z kontroli: cztery pola projektu">
                 <li class="w-nowy" data-wiersz>
-                  <a href="#raport" data-wybierz-pole="users.pesel"
+                  <a href="#raport" data-wybierz-pole="users.pesel" tabindex="-1"
                     ><span class="pole">users.pesel</span><span class="co">numer PESEL</span
                     ><span class="stan stan-brak">brak w mapie</span
                     ><span class="sr">: pokaż w przykładzie poniżej</span></a
                   >
                 </li>
                 <li data-wiersz>
-                  <a href="#raport" data-wybierz-pole="users.email"
+                  <a href="#raport" data-wybierz-pole="users.email" tabindex="-1"
                     ><span class="pole">users.email</span><span class="co">adres e-mail</span
                     ><span class="stan">w mapie</span
                     ><span class="sr">: pokaż w przykładzie poniżej</span></a
                   >
                 </li>
                 <li data-wiersz>
-                  <a href="#raport" data-wybierz-pole="users.full_name"
+                  <a href="#raport" data-wybierz-pole="users.full_name" tabindex="-1"
                     ><span class="pole">users.full_name</span><span class="co">imię i nazwisko</span
                     ><span class="stan">w mapie</span
                     ><span class="sr">: pokaż w przykładzie poniżej</span></a
                   >
                 </li>
                 <li data-wiersz>
-                  <a href="#raport" data-wybierz-pole="orders.delivery_address"
+                  <a href="#raport" data-wybierz-pole="orders.delivery_address" tabindex="-1"
                     ><span class="pole">orders.delivery_address</span
                     ><span class="co">adres dostawy</span><span class="stan">w mapie</span
                     ><span class="sr">: pokaż w przykładzie poniżej</span></a
@@ -778,7 +778,7 @@
                   <div>
                     <dt>Dane jednej osoby <span class="art">art.&nbsp;15, 17 i&nbsp;20</span></dt>
                     <dd>
-                      Eksport, usunięcie albo anonimizacja w PostgreSQL. Polecenie pokazuje plan, a
+                      Eksport, usunięcie albo wyczyszczenie danych osobowych w PostgreSQL. Polecenie pokazuje plan, a
                       zmienia dane dopiero z flagą <code>--apply</code>.
                     </dd>
                   </div>
@@ -886,7 +886,7 @@
                   <tr>
                     <th scope="row">Baza PostgreSQL</th>
                     <td class="modes-auto" data-label="Automatycznie">
-                      Plan, eksport, usunięcie i anonimizacja w jednej transakcji
+                      Plan, eksport, usunięcie i wyczyszczenie danych w jednej transakcji
                     </td>
                     <td class="modes-human" data-label="Z udziałem człowieka">
                       Uruchomienie z&nbsp;<code>--apply</code>, kopia zapasowa, wybór tabel do
@@ -1108,8 +1108,10 @@
                 <div>
                   <dt>1&nbsp;miesiąc <span class="art">art.&nbsp;12&nbsp;ust.&nbsp;3</span></dt>
                   <dd>
-                    na odpowiedź osobie, która chce dostać swoje dane albo prosi o ich usunięcie. W
-                    trudnych sprawach można go przedłużyć o dwa miesiące.
+                    na odpowiedź osobie, która chce dostać swoje dane albo prosi o ich usunięcie: bez
+                    zbędnej zwłoki, najpóźniej w miesiąc od otrzymania żądania. Przy skomplikowanym
+                    żądaniu lub wielu żądaniach można go przedłużyć o dwa miesiące, jeśli w
+                    pierwszym miesiącu podasz osobie przyczynę.
                   </dd>
                 </div>
                 <div>
@@ -1236,7 +1238,7 @@
                       komputerze.
                     </li>
                     <li data-kier="out">
-                      Z&nbsp;<code>--apply</code>: polecenia usunięcia i anonimizacji.
+                      Z&nbsp;<code>--apply</code>: polecenia usunięcia i wyczyszczenia danych.
                     </li>
                   </ul>
                 <!--dol:granica-baza-->
@@ -1336,7 +1338,7 @@
               Skaner, kontrola w CI, dokumenty i polecenia na bazie są otwarte (<span class="cale">Apache-2.0</span>). Skan działa na Twoim komputerze i czyta definicje tabel, nie wartości.
             </p>
           </header>
-          <div class="polecenia" id="polecenia">
+          <div class="polecenia" id="polecenia" role="group" aria-label="Wybór polecenia">
               <ol class="kroki" data-wybor="polecenie">
                 <li data-krok-polecenie="init">
                   <h3><label data-opcja="polecenie:init"><input type="radio" name="polecenie" value="init" checked data-js-tylko hidden /><span class="nr">1</span> <span class="tytul-kroku">Zmapuj dane w projekcie</span></label></h3>
@@ -1495,7 +1497,7 @@ jobs:
                       w&nbsp;opisanym zakresie
                     </th>
                     <td data-label="Open source">
-                      Eksport, usuwanie i anonimizacja z wiersza poleceń
+                      Eksport, usuwanie i wyczyszczenie danych z wiersza poleceń
                     </td>
                     <td data-label="Dla zespołów">
                       To samo, a do tego komercyjna konsola i API na Twoim serwerze
@@ -1625,8 +1627,9 @@ jobs:
                 <div class="faq-a">
                   <p>
                     W konfiguracji wskazujesz tabele, które trzeba zachować. Przy usuwaniu ich
-                    wiersze zostają, odłączone od osoby, a wybrane pola są anonimizowane. Co
-                    zachować i jak długo, decydujesz Ty z księgowym lub prawnikiem.
+                    wiersze zostają, odłączone od osoby, a wybrane pola są czyszczone. Jeśli da się je
+                    nadal powiązać z osobą, to wciąż dane osobowe. Co zachować i jak długo,
+                    decydujesz Ty z księgowym lub prawnikiem.
                   </p>
                 </div>
               </details>

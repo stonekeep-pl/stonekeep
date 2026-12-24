@@ -294,7 +294,7 @@ function deadlineText(card: BreachCard, a: BreachAssessment, timeZone: string): 
   ];
   if (deadline.state === 'running') {
     lines.push(
-      `Zostało ${duration(deadline.remainingMs ?? 0)}. To górna granica, a nie czas do wykorzystania: zgłoszenie składa się bez zbędnej zwłoki. Weekendy, święta i zmiana czasu nie wydłużają terminu, odłożenie decyzji też nie.`,
+      `Zostało ${duration(deadline.remainingMs ?? 0)}. To górna granica, a nie czas do wykorzystania: zgłoszenie składa się bez zbędnej zwłoki. Weekendy, święta i zmiana czasu nie wydłużają tego wyliczenia, odłożenie decyzji też nie. Program liczy ostrożnie, od minuty stwierdzenia.`,
     );
   } else if (deadline.state === 'passed' && !deadline.delayReasonsRequired) {
     lines.push(

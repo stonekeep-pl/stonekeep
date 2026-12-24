@@ -1,7 +1,8 @@
 // The pilot kit changes no database and makes no copy of data. One constant decides it; here both values.
 import { describe, expect, it } from 'vitest';
 import { MissingPackageError, PILOT } from '@stonekeep/core';
-import { refusedInPilot } from '../src/engine-commands.js';
+import { describeNextActionPl } from '@stonekeep/connectors';
+import { nextAfterPlan, refusedInPilot } from '../src/engine-commands.js';
 import { howToAdd } from '../src/missing-package.js';
 
 const flags = (apply: boolean, dryRun: boolean) => ({ apply, dryRun });
@@ -24,6 +25,17 @@ describe('the pilot kit', () => {
       ['breach', flags(false, false)],
     ] as const)
       expect(refusedInPilot(command, f, true), command).toBeUndefined();
+  });
+  it('does not offer what it refuses: the plan is the end, and the full version does the rest', () => {
+    const plan = { code: 'kod-planu', expiresAt: '2026-12-21T10:00:00Z' };
+    const next = describeNextActionPl({ code: 'apply_plan' }, true);
+    for (const text of [nextAfterPlan(plan, true), next]) {
+      expect(text).not.toContain('--apply');
+      expect(text).toMatch(/[Pp]ełna wersja/);
+    }
+    expect(nextAfterPlan(plan, true)).toContain('Tu kończy się wersja pilotażowa');
+    expect(nextAfterPlan(plan)).toContain('--apply --plan kod-planu');
+    expect(describeNextActionPl({ code: 'apply_plan' })).toContain('--apply');
   });
   it('is not what is released: there nothing is refused', () => {
     expect(PILOT).toBe(false);

@@ -47,7 +47,7 @@ async function run(
     cwd: dir,
     env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
     // The last answer is "nothing of hers here" wherever it is offered.
-    ask: (q) => Promise.resolve(q.includes('Wykona') ? 'tak' : '2'),
+    ask: (q) => Promise.resolve(/^Zapisać je\?|Wykona/.test(q) ? 'tak' : '2'),
   };
   const code = await main([...args, '--subject-env', 'KTO', '--connector', file], io);
   return { code, out };

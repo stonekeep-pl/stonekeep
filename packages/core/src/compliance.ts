@@ -10,7 +10,13 @@
 import { z } from 'zod';
 import { adviseProject, type Advice } from './advice.js';
 import type { LegalLanguage } from './legal.js';
-import { SPECIAL_CATEGORIES, parseRopa, type LegalBasis, type RopaConfig } from './ropa.js';
+import {
+  SPECIAL_CATEGORIES,
+  TRANSFER_UNKNOWN,
+  parseRopa,
+  type LegalBasis,
+  type RopaConfig,
+} from './ropa.js';
 import { dataCategoryLabel } from './ropa-render.js';
 import { compareStrings } from './text.js';
 import type { DataMap } from './types.js';
@@ -38,6 +44,11 @@ export interface ServicePreset {
   /** Activities this recipient belongs to; '*' for all. */
   activities: string[] | '*';
   transfer?: { country: string; safeguard: string };
+  /**
+   * Kept only so that an answer saved by an earlier version is still read. Not offered in the
+   * wizard; see `assessCompliance`, which asks the owner to check it again.
+   */
+  legacy?: boolean;
 }
 
 export interface SecurityPreset {
@@ -45,6 +56,12 @@ export interface SecurityPreset {
   label: Text;
   help: Text;
 }
+
+/**
+ * Keeping data for claims is a purpose of its own with its own basis (usually Art. 6(1)(f)),
+ * not a continuation of the contract; it has to be named in the notice (Art. 13(1)(c), (d)).
+ */
+const CLAIMS_PURPOSE = 'Ustalenie, dochodzenie lub obrona roszczeń';
 
 export const ACTIVITY_PRESETS: ActivityPreset[] = [
   {
@@ -58,10 +75,12 @@ export const ACTIVITY_PRESETS: ActivityPreset[] = [
     purposes: [
       'Zawarcie i wykonanie umowy sprzedaży, dostawa zamówień',
       'Obsługa reklamacji i zwrotów',
+      CLAIMS_PURPOSE,
     ],
-    legalBasis: ['contract'],
+    legalBasis: ['contract', 'legitimate_interests'],
     dataSubjects: ['Klienci'],
-    retention: 'Przez czas realizacji umowy, a następnie do upływu terminu przedawnienia roszczeń',
+    retention:
+      'Przez czas realizacji umowy, a potem, w niezbędnym zakresie, do upływu terminu przedawnienia roszczeń z tej umowy: [UZUPEŁNIJ: ile lat i od jakiego zdarzenia, np. od doręczenia; potwierdź to dla swojej firmy]',
     entityHint: /order|zamow|cart|koszyk|address|adres|shipping|dostaw|product|produkt/,
   },
   {
@@ -72,10 +91,11 @@ export const ACTIVITY_PRESETS: ActivityPreset[] = [
       en: 'Sign-up, login and a user profile in your app.',
     },
     name: 'Prowadzenie kont użytkowników',
-    purposes: ['Prowadzenie konta użytkownika i świadczenie usługi'],
-    legalBasis: ['contract'],
+    purposes: ['Prowadzenie konta użytkownika i świadczenie usługi', CLAIMS_PURPOSE],
+    legalBasis: ['contract', 'legitimate_interests'],
     dataSubjects: ['Użytkownicy'],
-    retention: 'Do usunięcia konta, a następnie do upływu terminu przedawnienia roszczeń',
+    retention:
+      'Do usunięcia konta, a potem, w niezbędnym zakresie, do upływu terminu przedawnienia roszczeń z umowy o konto: [UZUPEŁNIJ: ile lat i od jakiego zdarzenia; potwierdź to dla swojej firmy]',
     entityHint: /user|uzytkown|account|konto|konta|profile|profil|login|session|klient|customer/,
   },
   {
@@ -124,7 +144,7 @@ export const ACTIVITY_PRESETS: ActivityPreset[] = [
     purposes: ['Odpowiedź na zapytania i obsługa zgłoszeń'],
     legalBasis: ['legitimate_interests'],
     dataSubjects: ['Osoby kontaktujące się z firmą'],
-    retention: 'Do załatwienia sprawy; sugerujemy usunięcie najpóźniej po 12 miesiącach',
+    retention: 'Do załatwienia sprawy, najdłużej [UZUPEŁNIJ: ile miesięcy; sugerujemy najwyżej 12]',
     entityHint: /contact|kontakt|message|wiadom|ticket|zgloszen|support|inquir|zapytan/,
   },
   {
@@ -138,7 +158,7 @@ export const ACTIVITY_PRESETS: ActivityPreset[] = [
     purposes: ['Analiza ruchu i ulepszanie serwisu'],
     legalBasis: ['consent'],
     dataSubjects: ['Odwiedzający stronę'],
-    retention: 'Do 14 miesięcy (typowe ustawienie narzędzi analitycznych)',
+    retention: '[UZUPEŁNIJ: ile miesięcy; sprawdź ustawienie narzędzia, często 14]',
     entityHint: /analytic|event|visit|tracking|pageview|log/,
   },
   {
@@ -156,6 +176,9 @@ export const ACTIVITY_PRESETS: ActivityPreset[] = [
     entityHint: /candidat|kandydat|recruit|rekrut|cv|job|aplikac/,
   },
 ];
+
+const MAILING_RECIPIENT = 'Dostawca usług wysyłki e-mail (podmiot przetwarzający)';
+const MAILING_ACTIVITIES = ['newsletter', 'accounts', 'shop'];
 
 export const SERVICE_PRESETS: ServicePreset[] = [
   {
@@ -186,7 +209,7 @@ export const SERVICE_PRESETS: ServicePreset[] = [
     transfer: {
       country: 'USA',
       safeguard:
-        'EU-US Data Privacy Framework lub standardowe klauzule umowne (sprawdź umowę dostawcy)',
+        'TODO: sprawdź u dostawcy i wybierz: „decyzja Komisji Europejskiej (EU-US Data Privacy Framework)” albo „standardowe klauzule umowne”',
     },
   },
   {
@@ -216,21 +239,54 @@ export const SERVICE_PRESETS: ServicePreset[] = [
     activities: ['shop'],
   },
   {
-    id: 'mailing',
+    id: 'mailing-eea',
     label: {
-      pl: 'Wysyłka e-maili (np. Mailchimp, SendGrid, Brevo)',
-      en: 'E-mail sending (e.g. Mailchimp, SendGrid, Brevo)',
+      pl: 'Wysyłka e-maili, dostawca z EOG (sprawdź też jego podwykonawców)',
+      en: 'E-mail sending, provider in the EEA (check its sub-processors too)',
     },
     help: {
-      pl: 'Narzędzie do newslettera lub e-maili transakcyjnych.',
-      en: 'A newsletter or transactional e-mail tool.',
+      pl: 'Narzędzie do newslettera lub e-maili transakcyjnych z siedzibą w Europejskim Obszarze Gospodarczym.',
+      en: 'A newsletter or transactional e-mail tool established in the European Economic Area.',
     },
-    recipient: 'Dostawca usług wysyłki e-mail (podmiot przetwarzający)',
-    activities: ['newsletter', 'accounts', 'shop'],
+    recipient: MAILING_RECIPIENT,
+    activities: MAILING_ACTIVITIES,
+  },
+  {
+    id: 'mailing-non-eea',
+    label: {
+      pl: 'Wysyłka e-maili, dostawca spoza EOG',
+      en: 'E-mail sending, provider outside the EEA',
+    },
+    help: {
+      pl: 'Np. dostawca z USA. Dane trafiają poza Europę: dostawca musi mieć odpowiednie zabezpieczenia.',
+      en: 'E.g. a US provider. Data leaves Europe: the provider needs proper safeguards.',
+    },
+    recipient: MAILING_RECIPIENT,
+    activities: MAILING_ACTIVITIES,
     transfer: {
-      country: 'USA',
+      country: 'TODO: państwo siedziby dostawcy (np. USA)',
       safeguard:
-        'EU-US Data Privacy Framework lub standardowe klauzule umowne (sprawdź umowę dostawcy)',
+        'TODO: wybierz jedno: decyzja Komisji Europejskiej (dla USA tylko dostawca z listy DPF) albo standardowe klauzule umowne',
+    },
+  },
+  {
+    // The answer "e-mail sending" saved before the choice was split in two. It does not say where
+    // the provider is established, so neither "no transfer" nor "USA" may be written from it.
+    id: 'mailing',
+    legacy: true,
+    label: {
+      pl: 'Wysyłka e-maili (odpowiedź zapisana wcześniej: sprawdź, gdzie ma siedzibę dostawca)',
+      en: 'E-mail sending (answer saved earlier: check where the provider is established)',
+    },
+    help: {
+      pl: 'Wybierz teraz: dostawca z EOG albo spoza EOG.',
+      en: 'Choose now: a provider in the EEA or outside it.',
+    },
+    recipient: MAILING_RECIPIENT,
+    activities: MAILING_ACTIVITIES,
+    transfer: {
+      country: TRANSFER_UNKNOWN,
+      safeguard: 'TODO: mechanizm z rozdziału V RODO, jeśli dane trafiają poza EOG',
     },
   },
   {
@@ -247,7 +303,8 @@ export const SERVICE_PRESETS: ServicePreset[] = [
     activities: ['analytics'],
     transfer: {
       country: 'USA',
-      safeguard: 'EU-US Data Privacy Framework (sprawdź certyfikację dostawcy)',
+      safeguard:
+        'TODO: sprawdź u dostawcy i wybierz: „decyzja Komisji Europejskiej (EU-US Data Privacy Framework)” albo „standardowe klauzule umowne”',
     },
   },
   {
@@ -296,8 +353,8 @@ export const SECURITY_PRESETS: SecurityPreset[] = [
     id: 'encryption',
     label: { pl: 'Baza danych lub dyski są szyfrowane', en: 'The database or disks are encrypted' },
     help: {
-      pl: 'Skradziony dysk lub kopia nie ujawnia danych.',
-      en: 'A stolen disk or backup does not reveal data.',
+      pl: 'Skradziony dysk lub kopia nie ujawnia danych, o ile klucz jest bezpieczny.',
+      en: 'A stolen disk or backup does not reveal data as long as the key is safe.',
     },
   },
   {
@@ -340,8 +397,8 @@ export const SECURITY_PRESETS: SecurityPreset[] = [
       en: 'User passwords are stored as hashes (e.g. bcrypt, argon2)',
     },
     help: {
-      pl: 'Nawet po wycieku nikt nie odczyta haseł.',
-      en: 'Even after a leak nobody can read the passwords.',
+      pl: 'Po wycieku dużo trudniej odczytać hasła.',
+      en: 'After a leak the passwords are much harder to read.',
     },
   },
 ];
@@ -391,7 +448,13 @@ export function parseCompanyProfile(raw: unknown): CompanyProfile {
 export function profileToRopa(profile: CompanyProfile, datamap: DataMap): RopaConfig | undefined {
   const presets = ACTIVITY_PRESETS.filter((p) => profile.activities.includes(p.id));
   if (presets.length === 0) return undefined;
-  const services = SERVICE_PRESETS.filter((s) => profile.services.includes(s.id));
+  // A new answer about e-mail sending replaces the old one: the unknown transfer must not stay in the documents.
+  const hasNewMailing = ['mailing-eea', 'mailing-non-eea'].some((id) =>
+    profile.services.includes(id),
+  );
+  const services = SERVICE_PRESETS.filter(
+    (s) => profile.services.includes(s.id) && !(s.legacy && hasNewMailing),
+  );
   const entities = [...new Set(datamap.fields.map((f) => f.entity))].sort(compareStrings);
 
   // Each PII table goes to the first activity whose hint matches; the rest to the first activity.
@@ -468,7 +531,7 @@ const CHECK_TEXT: Record<LegalLanguage, Record<string, [string, string]>> = {
     ],
     services: [
       'Usługi zewnętrzne i umowy',
-      'Z kim dzielisz dane i czy masz z nimi umowy powierzenia.',
+      'Z kim dzielisz dane i czy masz umowy powierzenia z tymi, którzy przetwarzają je w Twoim imieniu.',
     ],
     security: ['Zabezpieczenia', 'Minimum: HTTPS, kopie zapasowe, 2FA, ograniczony dostęp.'],
     incident: [
@@ -482,7 +545,7 @@ const CHECK_TEXT: Record<LegalLanguage, Record<string, [string, string]>> = {
     purposes: ['Purposes', 'What you use data for. Legal bases are chosen from this.'],
     services: [
       'Third-party services and agreements',
-      'Who you share data with and whether you have processing agreements.',
+      'Who you share data with and whether you have processing agreements with those who process it on your behalf.',
     ],
     security: ['Security', 'Minimum: HTTPS, backups, 2FA, limited access.'],
     incident: ['Incident contact', 'Who acts when there is a breach: every hour counts.'],
@@ -510,7 +573,7 @@ const CONSOLE_ACTION: Record<LegalLanguage, Record<string, { action: string; lin
     },
     noDpo: {
       action:
-        'Większość małych firm nie musi mieć IOD. Jeśli przetwarzasz dane o zdrowiu na dużą skalę, skonsultuj to z prawnikiem i zaznacz w „Moja firma”.',
+        'IOD jest obowiązkowy tylko w przypadkach z art. 37 ust. 1 RODO, np. gdy główna działalność to przetwarzanie danych o zdrowiu na dużą skalę. Jeśli nie masz pewności, skonsultuj to z prawnikiem i zaznacz w „Moja firma”.',
       link: '/firma',
     },
     specialNoCondition: {
@@ -559,7 +622,7 @@ const CONSOLE_ACTION: Record<LegalLanguage, Record<string, { action: string; lin
     },
     noDpo: {
       action:
-        'Most small companies do not need a DPO. If you process health data on a large scale, ask a lawyer and record it in “My company”.',
+        'A DPO is mandatory only in the cases of Art. 37(1) GDPR, e.g. when the core activity is processing health data on a large scale. If you are not sure, ask a lawyer and record it in “My company”.',
       link: '/firma',
     },
     specialNoCondition: {
@@ -613,6 +676,21 @@ const MISSING_SECURITY: Record<
   },
 };
 
+const MAILING_UNKNOWN: Record<LegalLanguage, { title: string; why: string; action: string }> = {
+  pl: {
+    title: 'Sprawdź, gdzie ma siedzibę dostawca wysyłki e-maili',
+    why: 'Wcześniejsza odpowiedź „Wysyłka e-maili” nie mówi, czy dane trafiają poza Europejski Obszar Gospodarczy. Stonekeep nie zakłada ani przekazania do USA, ani jego braku, więc w dokumentach zostało pole do uzupełnienia.',
+    action:
+      'Wybierz w „Moja firma”: wysyłka e-maili, dostawca z EOG albo spoza EOG (sprawdź też podwykonawców dostawcy).',
+  },
+  en: {
+    title: 'Check where the e-mail sending provider is established',
+    why: 'The earlier answer “E-mail sending” does not say whether data leaves the European Economic Area. Stonekeep assumes neither a transfer to the US nor its absence, so your documents keep a field to fill in.',
+    action:
+      'Choose in “My company”: e-mail sending, provider in the EEA or outside it (check the provider’s sub-processors too).',
+  },
+};
+
 /** Everything the console's "Pulpit RODO" shows, computed from the profile and the data map. */
 export function assessCompliance(
   profile: CompanyProfile | undefined,
@@ -642,6 +720,18 @@ export function assessCompliance(
       why: t.why(missing.map((s) => s.label[lang]).join('; ')),
       action: t.action,
       refs: [lang === 'pl' ? 'art. 32 RODO' : 'GDPR Art. 32'],
+      link: '/firma',
+    });
+  }
+  if (ropa && p.services.includes('mailing') && !p.services.some((s) => s.startsWith('mailing-'))) {
+    const t = MAILING_UNKNOWN[lang];
+    advice.push({
+      id: 'mailingUnknown',
+      severity: 'medium',
+      title: t.title,
+      why: t.why,
+      action: t.action,
+      refs: [lang === 'pl' ? 'art. 13 ust. 1 lit. f RODO' : 'GDPR Art. 13(1)(f)'],
       link: '/firma',
     });
   }
@@ -698,7 +788,10 @@ export function complianceCatalog(lang: LegalLanguage = 'pl') {
   });
   return {
     activities: ACTIVITY_PRESETS.map(pick),
-    services: SERVICE_PRESETS.map((s) => ({ ...pick(s), outsideEu: s.transfer !== undefined })),
+    services: SERVICE_PRESETS.filter((s) => !s.legacy).map((s) => ({
+      ...pick(s),
+      outsideEu: s.transfer !== undefined,
+    })),
     security: SECURITY_PRESETS.map(pick),
   };
 }

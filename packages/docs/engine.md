@@ -296,6 +296,30 @@ In `anonymize` mode, step 3 becomes in-place anonymization of PII columns:
 Any database error rolls back the whole transaction. A second `delete` finds nobody and changes
 nothing.
 
+## What a look may start
+
+A dry run, a search, a question and a copy only read. Reading can still start functions of your database. The rule:
+a function that is neither built in nor part of a harmless extension, and that nobody accepted with its text, is not
+started where that can be avoided. What cannot be avoided is named before the first table is read, and the result
+does not say "nothing was changed" then.
+
+| What we send                                                                                         | What of yours it could start                                                                  | What we do                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A placeholder tried against a `CHECK`, a domain or a unique index (`--mode anonymize`, kept records) | The functions of the `CHECK` and of the domain                                                | Not tried until somebody accepted each of them. The plan names the column, the rule, the functions and the line to write. With built-in functions only it is tried |
+| The key of the person, ids of rows                                                                   | The checks of a domain, if the value is turned into it                                        | Avoided: the value gets the type under the domain                                                                                                                  |
+| Every `SELECT` on a table                                                                            | Policies of row level security, also through a view they read                                 | Cannot be avoided. Named first                                                                                                                                     |
+| A column as text, and the copy itself                                                                | A function behind a cast; a generated column that is not stored                               | Cannot be avoided. Named first                                                                                                                                     |
+| Comparisons and built-in functions in our statements                                                 | An operator with the same sign, or a function with the same name, where your types fit better | Cannot be excluded. Named first, also when it may not run in the end                                                                                               |
+| Catalog queries                                                                                      | Nothing: the server writes out texts without running them                                     |                                                                                                                                                                    |
+| None                                                                                                 | Triggers, rules, defaults, checks in other columns, views, expression indexes                 | Not started by reading. We never read a view, and a materialized view only as it is stored                                                                         |
+
+Where something in the database can leave the transaction (`dblink`, a foreign server, a program), reading does not
+begin at all while one of the functions that could use it is not accepted.
+
+Open, because neither our code nor the documentation of PostgreSQL settles it: output and comparison functions of a
+data type that an unknown library brings. Such a library counts as a way out of the transaction, so the run stops
+there until a person accepted it.
+
 ## What an approval settles
 
 `retentionApprovals` hold for every case, so they settle only what is the same for every person: that a table is kept,
@@ -364,7 +388,11 @@ triggers, rules, materialized views and row level security from `pg_catalog`, in
   variable are not. The refusal lists all of them once. A person may accept each by name after reading it:
   `retentionApprovals` with `resource: 'trigger-function:<name>#<mark>'`. The refusal prints the whole line. The
   mark stands for the definition that was read: text, language, arguments, owner, `SECURITY DEFINER`, settings,
-  and the functions it calls by name. A changed one is refused again, with the new line. It is the same after a
+  and the functions it calls. It stands for the way to it as well: from the people and every table their keys lead
+  to, through triggers, rules, defaults, checks, domains, computed columns, indexes and policies, the functions
+  between, and the tables and views they read or write. So it asks again when something else can reach the
+  function, and stays quiet when a change lies beside that way. What stands in the data is not part of it. Every
+  run names the accepted functions. A changed one is refused again, with the new line. It is the same after a
   dump and a restore. Where a text is put together at run time or the code is a library in C, nobody can follow
   the calls: the refusal says so, and only `reviewBy` helps.
 - A large object (a file in the database) that a row of the person names and a row that stays names too, when a

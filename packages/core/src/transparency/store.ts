@@ -7,10 +7,11 @@
  * text of the notice (public by nature), field identifiers and the roles of the deciders, never
  * data values and never a person's name.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { writeFileAtomic } from '../atomic.js';
 import { StonekeepError, errorMessage } from '../errors.js';
+import { parseJsonText, readOwnFile } from '../json-text.js';
 import { formatZodError } from '../rules.js';
 import { ASPECTS, NOTICE_FORMATS } from './notice-parse.js';
 
@@ -154,7 +155,7 @@ export function readState(path: string): TransparencyState {
   if (!existsSync(path)) return emptyState();
   let json: unknown;
   try {
-    json = JSON.parse(readFileSync(path, 'utf8'));
+    json = parseJsonText(readOwnFile(path));
   } catch (error) {
     throw new StonekeepError(
       'CONFIG',
@@ -171,19 +172,19 @@ export function writeState(path: string, state: TransparencyState): void {
 const EMAIL = /[^\s@]@[^\s@]/;
 const UNSAFE = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 
-/** A role such as `IOD` or `właściciel sklepu`. Not an address, not a one-line-breaking text. */
+/** A role such as `właściciel sklepu` or `IOD`. Not an address, not a one-line-breaking text. */
 export function checkRole(role: string | undefined): string {
   const value = role?.trim() ?? '';
   if (value === '') {
     throw new StonekeepError(
       'CONFIG',
-      'Podaj rolę osoby, która podejmuje decyzję: --kto "<rola>", np. --kto IOD. Rola, nie nazwisko.',
+      'Podaj rolę osoby, która podejmuje decyzję: --role "<rola>", np. --role "właściciel sklepu" albo IOD, gdy tylko sprawdza zgodność. Rola, nie nazwisko.',
     );
   }
   if (value.length > 80 || EMAIL.test(value) || UNSAFE.test(value)) {
     throw new StonekeepError(
       'CONFIG',
-      'Rola w --kto ma mieć najwyżej 80 znaków, jedną linię i nie może zawierać adresu e-mail. Wpisz rolę, nie osobę.',
+      'Rola w --role ma mieć najwyżej 80 znaków, jedną linię i nie może zawierać adresu e-mail. Wpisz rolę, nie osobę.',
     );
   }
   return value;

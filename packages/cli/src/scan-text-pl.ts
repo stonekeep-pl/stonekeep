@@ -31,6 +31,18 @@ export interface ScanTexts {
   /** The map went back to version 1 behind our back. */
   olderWrote: string;
   passedRecord: (tables: string) => string;
+  /** Instead of the sentence of the scanner, which is English. */
+  nothingRead: string;
+  notWhole: string;
+  mapLeft: string;
+  mapNotWritten: string;
+  unreadSources: (n: number) => string;
+  unreadHow: string;
+  stale: (n: number, scan: string) => string;
+  changed: (n: number) => string;
+  /** One annotation in a pull request. */
+  unmappedField: (id: string, category: string, confidence: string) => string;
+  changedField: (id: string, was: string, is: string) => string;
   moreTables: (n: number) => string;
   why: Record<FieldToCheck['why'], string>;
   maybe: (category: string) => string;
@@ -77,6 +89,8 @@ export const what: ScanTexts['what'] = ({ kind, name = '' }) => {
       return `typ „${name}”, którego nie definiuje żaden plik`;
     case 'deep':
       return `pola „${name}” zagnieżdżone zbyt głęboko lub zbyt liczne`;
+    case 'link':
+      return 'dowiązanie do schematu spoza tego folderu, za którym Stonekeep nie idzie. Uruchom skan tam, gdzie leży schemat, albo dodaj go do projektu';
     case 'change':
       return `zmiana tabeli „${name}”, której nie udało się zrozumieć`;
     case 'line':
@@ -149,12 +163,29 @@ export const PL: ScanTexts = {
   notAssessed: (n) =>
     `Tabele nieocenione: ${n}. Nic w nich nie wskazuje na ludzi, ale nikt tego jeszcze nie potwierdził:`,
   notAssessedHow:
-    'Nie ma tam danych osobowych? Wklej wiersz do „overrides” w stonekeep.config.json. Nowa kolumna w takiej tabeli wróci jako pytanie.',
+    'Nie ma tam danych osobowych? Wklej wiersz do „overrides” w stonekeep.config.json. Są? Wpisz tam przy kolumnie „category”, np. "contact". Nowa kolumna w takiej tabeli wróci jako pytanie.',
   passedThings: (tables) =>
     `Pominięte jako listy rzeczy: ${tables}. Nic nie trzeba robić. Jeśli w którejś są dane ludzi, wpisz jej kolumny do „overrides” w stonekeep.config.json.`,
   passedKeys: (tables) => `Tabele z samymi kluczami i datami zapisu: ${tables}.`,
   passedRecord: (tables) =>
-    `Dane wpisu o osobie, bez osobnych pytań: ${tables}. To też dane tej osoby: liczą się przy kopii i usuwaniu. Jeśli któraś kolumna mówi coś więcej, nadaj jej kategorię w „overrides”.`,
+    `Kwoty, daty i podobne kolumny w tabelach o ludziach: ${tables}. Nie trzeba o nich decydować. Należą do osoby, której dotyczy wiersz, więc obejmuje je kopia danych i usunięcie. Jeśli któraś mówi coś więcej, nadaj jej kategorię w „overrides”.`,
+  nothingRead:
+    'Nie odczytano żadnego schematu. Stonekeep czyta migracje SQL (.sql), Prismę (.prisma), encje TypeORM (.ts), JSON Schema i OpenAPI (.json, .yaml). Nie czyta modeli Django, Rails, Laravel ani Hibernate, ani Liquibase XML. Sprawdź ścieżkę i „exclude” w ustawieniach albo wyeksportuj schemat do SQL, dodaj go do projektu i uruchom polecenie jeszcze raz, np. „pg_dump --schema-only”, w Laravelu „php artisan schema:dump”, „manage.py sqlmigrate” albo „liquibase update-sql”',
+  notWhole:
+    'Skan nie obejmuje całego repozytorium: popraw pliki wymienione wyżej albo wpisz je w „exclude”. Do tego czasu „stonekeep check” kończy się błędem.',
+  mapLeft: 'Dotychczasowa mapa danych została bez zmian.',
+  mapNotWritten: 'Mapy danych nie zapisano.',
+  unreadSources: (n) =>
+    `Nie odczytano plików ze schematem: ${n}, więc sprawdzenie nie obejmuje całego repozytorium:`,
+  unreadHow:
+    'Popraw te pliki, wpisz je w „exclude” w stonekeep.config.json, jeśli nie ma w nich schematu, albo podaj --allow-incomplete.',
+  stale: (n, scan) =>
+    `Pola z mapy danych, których nie ma już w kodzie: ${n} (nową mapę zapisze ${scan}):`,
+  changed: (n) => `Pola, które mają teraz inną kategorię: ${n}:`,
+  unmappedField: (id, category, confidence) =>
+    `Pole z danymi osobowymi „${id}” poza mapą danych (kategoria: ${category}, pewność ${confidence}). Uruchom \`stonekeep scan\` i dołącz do zmiany stonekeep-datamap.json albo dodaj wpis w „overrides” w stonekeep.config.json.`,
+  changedField: (id, was, is) =>
+    `Pole „${id}” ma w mapie kategorię ${was}, a teraz rozpoznano ${is}.`,
   newVersion:
     'Mapa danych ma teraz wersję 2, bo zapisuje typy kolumn, o których zdecydowano. Stonekeep 0.9.0 nie przeczyta już tej mapy, więc w jednym zespole używajcie jednej wersji. Powrót: stonekeep migracja --undo (kopia: stonekeep-mapa-kopia.json).',
   olderWrote:
