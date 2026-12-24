@@ -64,7 +64,9 @@ const MAX_DEPTH = 8;
 
 /**
  * New or changed calls in the files of a change. A call is the same when the function around it
- * reads the same without spaces and comments, so moved and reformatted code asks nothing again.
+ * reads the same without spaces and comments, so moved and reformatted code asks nothing again. Nor
+ * does a function that only became a method or an arrow function, or that calls a parameter by
+ * another name.
  */
 export async function changedNetworkCalls(
   before: readonly SourceText[],
@@ -116,24 +118,50 @@ export async function changedNetworkCalls(
       return [];
     }
   };
-  const old = new Map<string, number>();
-  for (const source of before)
-    for (const { key } of guarded(source, 'before') ?? []) old.set(key, (old.get(key) ?? 0) + 1);
-  const calls: NetworkCall[] = [];
+  const old = before.flatMap((source) => guarded(source, 'before') ?? []);
+  const found: Found[] = [];
   const unreadable: string[] = [];
   for (const source of now) {
-    const found = guarded(source, 'now');
-    if (found === undefined) {
-      unreadable.push(source.path);
-      continue;
-    }
-    for (const { key, call } of found) {
-      const left = old.get(key) ?? 0;
-      if (left > 0) old.set(key, left - 1);
-      else calls.push(call);
-    }
+    const calls = guarded(source, 'now');
+    if (calls === undefined) unreadable.push(source.path);
+    else found.push(...calls);
   }
-  return { calls, unreadable, unfinished };
+  // what reads the same is matched first, so the looser look can only make fewer calls new
+  const changed = withoutPairs(old, found, (f) => f.key);
+  const fresh = withoutPairs(changed.old, changed.now, (f) => {
+    try {
+      return f.meaning();
+    } catch (error) {
+      if (error instanceof OutOfTime) return undefined;
+      throw error;
+    }
+  });
+  return { calls: fresh.now.map((f) => f.call), unreadable, unfinished };
+}
+
+/** Leaves out one old call for every new one with the same key. Without a key a call has no pair. */
+function withoutPairs(
+  old: readonly Found[],
+  now: readonly Found[],
+  keyOf: (found: Found) => string | undefined,
+): { old: Found[]; now: Found[] } {
+  if (old.length === 0 || now.length === 0) return { old: [...old], now: [...now] };
+  const waiting = new Map<string, Found[]>();
+  const left = new Set(old);
+  for (const f of old) {
+    const key = keyOf(f);
+    if (key === undefined) continue;
+    const same = waiting.get(key);
+    if (same) same.push(f);
+    else waiting.set(key, [f]);
+  }
+  const alone = now.filter((f) => {
+    const key = keyOf(f);
+    const pair = key === undefined ? undefined : waiting.get(key)?.pop();
+    if (pair) left.delete(pair);
+    return pair === undefined;
+  });
+  return { old: [...left], now: alone };
 }
 
 class OutOfTime extends Error {}
@@ -141,6 +169,8 @@ class OutOfTime extends Error {}
 interface Found {
   call: NetworkCall;
   key: string;
+  /** Like `key`, for the function by what it does. Worked out only for a call without a pair. */
+  meaning: () => string;
   at: number;
 }
 
@@ -162,6 +192,12 @@ function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | unde
 function callsOf(ctx: FileContext, targets: FlowsConfig['targets'], tick: () => void): Found[] {
   const { ts } = ctx;
   const out: Found[] = [];
+  const meanings = new Map<ts.Node, string>();
+  const meaningOf = (around: ts.Node): string => {
+    const known = meanings.get(around) ?? shapeOfFunction(ctx, around, tick);
+    meanings.set(around, known);
+    return known;
+  };
   walk(ts, ctx.sourceFile, (node) => {
     tick();
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return undefined;
@@ -172,6 +208,7 @@ function callsOf(ctx: FileContext, targets: FlowsConfig['targets'], tick: () => 
       out.push({
         at: node.getStart(),
         key: JSON.stringify([found.via, found.recipient ?? '', shapeOf(ts, around)]),
+        meaning: () => JSON.stringify([found.via, found.recipient ?? '', meaningOf(around)]),
         call: {
           file: ctx.file,
           line: ctx.location(node).line,
@@ -209,6 +246,104 @@ function shapeOf(ts: TypeScript, root: ts.Node): string {
     return undefined;
   });
   return hash.digest('hex');
+}
+
+/**
+ * The shape of what a function does: its parameters and its body, without its name, its form and the
+ * type of its result. A parameter counts by its position, so it can have any name. The name of a
+ * property stays: `{ tresc }` and `{ telefon }` send something else.
+ */
+function shapeOfFunction(ctx: FileContext, root: ts.Node, tick: () => void): string {
+  const { ts } = ctx;
+  if (!isFunctionWithBody(ts, root)) return shapeOf(ts, root);
+  const hash = createHash('sha256');
+  const add = (kind: ts.SyntaxKind, text: string): void => {
+    hash.update(`${kind}:${JSON.stringify(text)};`);
+  };
+  const { Identifier, PropertyAssignment } = ts.SyntaxKind;
+  const look = (part: ts.Node): void => {
+    walk(ts, part, (node) => {
+      tick();
+      if (ts.isIdentifier(node)) {
+        const { parent } = node;
+        const place = isNameOnly(ts, node) ? undefined : parameterPlace(ctx, node);
+        add(Identifier, place ?? node.text);
+        // `{ tresc }` is `{ tresc: tresc }`, in a parameter too
+        if (
+          (ts.isShorthandPropertyAssignment(parent) && parent.name === node) ||
+          (ts.isBindingElement(parent) &&
+            ts.isObjectBindingPattern(parent.parent) &&
+            parent.name === node &&
+            !parent.propertyName &&
+            !parent.dotDotDotToken)
+        )
+          add(Identifier, node.text);
+        return undefined;
+      }
+      const isPiece = ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node);
+      add(
+        ts.isShorthandPropertyAssignment(node) ? PropertyAssignment : node.kind,
+        ts.isLiteralExpression(node) || isPiece ? node.text : '',
+      );
+      return undefined;
+    });
+    hash.update('|');
+  };
+  const isPlainFunction = !(
+    ts.isConstructorDeclaration(root) ||
+    ts.isGetAccessorDeclaration(root) ||
+    ts.isSetAccessorDeclaration(root)
+  );
+  if (!isPlainFunction) add(root.kind, '');
+  for (const parameter of [...(root.typeParameters ?? []), ...root.parameters]) look(parameter);
+  hash.update('body|');
+  const { body } = root;
+  const [only, ...more] = body && ts.isBlock(body) ? body.statements : [];
+  const result =
+    only && more.length === 0 && ts.isReturnStatement(only) ? only.expression : undefined;
+  if (result) look(unwrap(ts, result));
+  else if (body) look(ts.isBlock(body) ? body : unwrap(ts, body));
+  return hash.digest('hex');
+}
+
+/** The name of a property, a type or a label, and not a value: `x` in `a.x`, `{ x: 1 }`. */
+function isNameOnly(ts: TypeScript, node: ts.Identifier): boolean {
+  const { parent } = node;
+  if (ts.isBindingElement(parent)) return parent.propertyName === node;
+  if (
+    ts.isParameter(parent) ||
+    ts.isVariableDeclaration(parent) ||
+    ts.isShorthandPropertyAssignment(parent)
+  )
+    return false;
+  return (
+    ts.isTypeReferenceNode(parent) ||
+    ts.isQualifiedName(parent) ||
+    ts.isBreakOrContinueStatement(parent) ||
+    ts.isLabeledStatement(parent) ||
+    ('name' in parent && parent.name === node)
+  );
+}
+
+/** Which parameter a name stands for: `@0`, `@1.email`, `^@0` for one of the next function around. */
+function parameterPlace(ctx: FileContext, node: ts.Identifier): string | undefined {
+  const { ts } = ctx;
+  const binding = ctx.resolve(node);
+  if (binding?.kind !== 'parameter') return undefined;
+  let path = '';
+  let at: ts.Node = binding.identifier.parent;
+  for (; ts.isBindingElement(at); at = at.parent.parent) {
+    const { propertyName, name, dotDotDotToken, parent } = at;
+    const isNamed = ts.isObjectBindingPattern(parent) && !dotDotDotToken;
+    path = `.${isNamed ? (propertyName ?? name).getText() : [...parent.elements].indexOf(at)}${path}`;
+  }
+  if (!ts.isParameter(at)) return undefined;
+  const owner = at.parent;
+  // counted from the name outwards, so a parameter of a callback is not taken for one around it
+  let level = '';
+  for (let n = node.parent; n !== owner && !ts.isSourceFile(n); n = n.parent)
+    if (isFunctionWithBody(ts, n)) level += '^';
+  return `${level}@${owner.parameters.indexOf(at)}${path}`;
 }
 
 type Call = ts.CallExpression | ts.NewExpression;

@@ -208,6 +208,25 @@ export async function b(id: number) {
     expect((await paths()).map(name)).not.toContain('phone>log:pino');
   });
 
+  it.each([
+    ['{ tel: o.phone }', '{}'],
+    ['{tel: o.phone}', '{}'],
+    ['{\n    tel: o.phone,\n  }', '{}'],
+    ['{ nr: o.number, tel: o.phone }', '{ nr: o.number }'],
+    ['{ tel: o.phone, nr: o.number }', '{ nr: o.number }'],
+  ])('%s: nothing is left of the field, no spaces either', async (was, is) => {
+    const code = (entry: string): string => `${HEAD}
+export async function wyslij(id: number) {
+  const o = await prisma.order.findUniqueOrThrow({ where: { id } });
+  logger.info(${entry});
+}
+`;
+    await project({ 'src/a.ts': code(was) });
+    const [f] = await paths();
+    expect((await run('flows', 'p', '--popraw', f?.id ?? '', '--zastosuj')).code).toBe(0);
+    expect(readFileSync(join(dir, 'p/src/a.ts'), 'utf8')).toBe(code(is));
+  });
+
   it('a helper that loses its last caller is no new recipient', async () => {
     await project({
       'src/a.ts': `${HEAD}
