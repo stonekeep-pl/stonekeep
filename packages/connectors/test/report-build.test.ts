@@ -1169,6 +1169,16 @@ describe('what the owner of a small shop reads', () => {
     expect(JSON.stringify(buildReports(input(edited, { confirmations: [] })))).not.toContain(
       'ewa@example',
     );
+    // A short code may still be a key or the number of a customer at the service.
+    for (const code of ['sk_live_51HxAbCdEf', 'cus_9s8D7fK2Lm']) {
+      const keyed = structuredClone(failed);
+      Object.assign(keyed.connectors[1]?.error ?? {}, { code });
+      const built = buildReports(input(keyed, { confirmations: [] }));
+      expect(built.technical.connectors[1]?.error, code).toBe(
+        'HTTP 500, prób: 3, polecenie mogło zostać wykonane',
+      );
+      expect(page(keyed) + JSON.stringify(built), code).not.toContain(code);
+    }
   });
 
   it('after somebody looked at the service nobody is told to repeat the run', async () => {
