@@ -108,6 +108,19 @@ describe('a table outside of the plan that the program can never search', () => 
     expect(JSON.stringify(report)).toContain('cannot_look');
   });
 
+  it('an empty table of files is named as empty and holds nothing; with one row the case stays open', async () => {
+    await sql(url, 'CREATE TABLE zalaczniki (id int PRIMARY KEY, plik bytea)');
+    const empty = await remove();
+    expect(empty.out).toContain('Puste: zalaczniki.');
+    expect(empty.code).toBe(0);
+    // The next person, with one file in the table.
+    await sql(url, "INSERT INTO zalaczniki VALUES (1, '\\x00')");
+    const filled = await remove('', '2');
+    expect(filled.out).not.toContain('Puste: zalaczniki.');
+    expect(filled.out).toContain('zalaczniki');
+    expect(filled.code).toBe(4);
+  });
+
   it.each([
     ['another table there', "ALTER FOREIGN TABLE zdalna OPTIONS (SET table_name 'pracownicy')"],
     ['another host', "ALTER SERVER daleko OPTIONS (SET host 'b.example')"],
