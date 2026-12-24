@@ -1,4 +1,5 @@
 /** A large object is a file: only its number stands in a row, and nobody here opens it. So it is a place. */
+import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   PostgresConnector,
@@ -6,6 +7,8 @@ import {
   parseConnectorConfig,
   type UncoveredTable,
 } from '../../src/engine/index.js';
+import { objectPlaces } from '../../src/engine/object-places.js';
+import type { Surroundings } from '../../src/engine/scope.js';
 import { CONNECTOR_YAML, asRole, sql, startHarness, type PgHarness } from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
@@ -144,4 +147,36 @@ describe('a large object that no such column names', () => {
       ),
     ).toEqual([]);
   });
+});
+
+it('the look whether there is any object runs out of time: that is said, and no column is offered for a line', async () => {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    // The answer of a server that stopped the statement at its limit.
+    const slow = new Proxy(client, {
+      get: (target, name): unknown => {
+        const value: unknown = Reflect.get(target, name);
+        return name === 'query'
+          ? (text: string) =>
+              text.startsWith('SELECT 1 FROM pg_largeobject_metadata')
+                ? Promise.reject(Object.assign(new Error('stopped'), { code: '57014' }))
+                : target.query(text)
+          : value;
+      },
+    });
+    const { config } = parseConnectorConfig(
+      'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n',
+      CONNECTOR_YAML,
+    );
+    const none = {} as Surroundings;
+    expect(await objectPlaces(slow, none, config, new Set(), Date.now() + 60_000)).toEqual([
+      { table: 'pg_catalog.pg_largeobject', reason: 'not_searched', why: 'time' },
+    ]);
+    // The time of the search is over, but the look itself answers: there is no object, so nothing is asked.
+    expect(await objectPlaces(client, none, config, new Set(), 0)).toEqual([]);
+  } finally {
+    await client.end();
+  }
 });

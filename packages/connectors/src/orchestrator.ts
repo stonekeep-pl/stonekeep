@@ -316,7 +316,7 @@ const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';
 
 /** What can leave the transaction, in words, with the name to look for in the database. */
-function wayPl(name: string): string {
+export function wayPl(name: string): string {
   const what = name.startsWith('COPY TO PROGRAM')
     ? 'polecenie COPY TO PROGRAM, które uruchamia program na serwerze bazy, a to konto ma do niego prawo'
     : name === 'file_fdw'
