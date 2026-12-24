@@ -33,7 +33,15 @@ import {
   type ResolvedConfig,
 } from '@stonekeep/core/scan';
 // Commands are imported where they run: a static import here slows down every start.
-import { Interrupted, interrupted, readable, typed, typedCommand, unexpected } from './hint.js';
+import {
+  Interrupted,
+  interrupted,
+  readable,
+  settledLanguage,
+  typed,
+  typedCommand,
+  unexpected,
+} from './hint.js';
 import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
@@ -141,7 +149,7 @@ Usage:
   stonekeep shop plan <report.json>  Plan for one request from a local WooCommerce report (alias: sklep); offline
   stonekeep report create --client <c> --base <ref> -o <folder>   What a change brings: new data, gone data, open decisions (Polish)
   stonekeep report create --client <c> --project <p> --case <n> -o <folder>   Polish report about a person's request + technical appendix
-  stonekeep report verify <folder>   Have the files of a report changed?
+  stonekeep report verify <folder>   Which report is it, and have its files changed? --client, --case, --release: exit 16 for another one
   stonekeep przejrzystosc    Privacy notice vs data map: links, version diff, discrepancy queue, overdue reviews (Polish; alias: transparency)
   stonekeep report keygen -o <file>  New Ed25519 signing key (private + .pub + fingerprint); offline
   stonekeep report sign <folder> --key <file>   Sign a report folder (also: report create ... --key <file>)
@@ -262,9 +270,9 @@ Options (setup):
 Options (request-status):
       --decisions <file> Approved bases, manual confirmations and who does what, YAML
       --assign-to <role> Give the manual steps to this role; written into the decisions file. Needs --received
-      --due <date>       More than a month after the request only with --reason <why> --told-on <date the person was told>
       --received <date>  Day the request arrived; the steps are due within the month for the answer
-      --due <date>       Another day for the steps
+      --due <date>       Another day for the steps; more than a month after the request only with --reason <why>
+                         --told-on <date the person was told>
       --step <s:r>       Only this step, e.g. przelewy24:transaction (repeatable)
       --confirm <s:r>    This step is done (repeatable); written into the decisions file. Needs --role and
                          --evidence, e.g. a case number, without personal data
@@ -396,16 +404,6 @@ const namesKept = (
 /** What the person asked for now, then what the project has settled, then Polish. */
 const languageOf = (asked: Lang | undefined, config: ResolvedConfig): Lang =>
   asked ?? config.language ?? 'pl';
-
-/** The same after an error, when the settings themselves may be what is wrong. */
-function settledLanguage(asked: string | undefined, root: string, configPath?: string): string {
-  if (asked !== undefined) return asked;
-  try {
-    return loadConfig(root, { configPath }).language ?? 'pl';
-  } catch {
-    return 'pl';
-  }
-}
 
 /** The scanner speaks English; JSON and SARIF keep its words. */
 const inLanguage = (problems: readonly string[], lang: Lang): string[] =>
@@ -847,6 +845,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
         client: { type: 'string' },
         project: { type: 'string' },
         case: { type: 'string' },
+        release: { type: 'string' },
         'case-file': { type: 'string' },
         deletion: { type: 'string' },
         labels: { type: 'string' },
@@ -1032,6 +1031,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           base: values.base,
           out: values.out,
           demonstration: values.demonstration,
+          release: values.release,
           manifestSha256: values['manifest-sha256'],
           key: values.key,
           publicKey: values['public-key'],
@@ -1257,7 +1257,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
       case 'migracja':
       case 'migrate-map': {
         const { runMigrateCommand } = await import('./migrate-command.js');
-        return runMigrateCommand(
+        return await runMigrateCommand(
           path,
           {
             config: values.config,

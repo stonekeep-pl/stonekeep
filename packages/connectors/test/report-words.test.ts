@@ -86,7 +86,12 @@ const release = (state: ReleaseReport['state'], unread = 0): ReleaseReport => ({
   ),
   facts: [],
   since: null,
-  notChecked: { new: unread, files: unread, sentences: ['Innych języków nie sprawdzono.'] },
+  notChecked: {
+    new: unread,
+    files: unread,
+    open: 0,
+    sentences: ['Innych języków nie sprawdzono.'],
+  },
   next: [{ who: 'Administrator danych', what: 'odpowiada na pytania' }],
 });
 

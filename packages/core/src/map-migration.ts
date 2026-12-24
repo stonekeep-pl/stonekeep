@@ -9,12 +9,15 @@
 import { isMap, isScalar, isSeq, parseDocument, type Scalar } from 'yaml';
 import { idsOfKey } from './config.js';
 import { createDataMap, serializeDataMap, type MapOwner } from './datamap.js';
+import { moveDecisions, parseDecisions, DECISIONS_FILENAME } from './flows/paths/decisions.js';
+import type { PathReport } from './flows/paths/report.js';
 import { fieldFinder, identityKey, matchMap, tableId, type FieldIdentity } from './identity.js';
 import { printable } from './review-types.js';
 import type { DataMap } from './types.js';
 
 /** `changes`: the rules of the client for a pull request. `labels`: names for the client's report. */
-export type MigratedFile = 'map' | 'config' | 'policy' | 'ropa' | 'changes' | 'labels';
+export type MigratedFile =
+  'map' | 'config' | 'policy' | 'ropa' | 'changes' | 'labels' | 'decisions';
 
 export interface MigrationItem {
   file: MigratedFile;
@@ -40,6 +43,8 @@ export interface MigrationInput {
   /** Every field of the current code, see `ScanResult.identities`. */
   identities: readonly FieldIdentity[];
   owner: MapOwner;
+  /** Paths of the current code with the ids of today. Without them decisions about paths stay as they are. */
+  paths?: PathReport | undefined;
   /** Write full names into bans too. They cover only the fields of today then. */
   narrowBans?: boolean | undefined;
   renames?: Renames | undefined;
@@ -297,6 +302,13 @@ export function planMigration(input: MigrationInput): MigrationPlan {
       .sort((a, b) => b.from - a.from || b.to - a.to)
       .reduce((t, e) => t.slice(0, e.from) + e.text + t.slice(e.to), text);
     if (changed !== text) texts[file] = changed;
+  }
+  if (input.texts.decisions !== undefined && input.paths !== undefined) {
+    const file = parseDecisions(JSON.parse(input.texts.decisions), DECISIONS_FILENAME);
+    const moved = moveDecisions(file, input.paths, (name) => find(name).map((f) => f.id));
+    for (const item of moved.items) add({ file: 'decisions', ...item });
+    if (moved.items.some((i) => i.state === 'moved'))
+      texts.decisions = `${JSON.stringify(moved.decisions, null, 2)}\n`;
   }
   return { items, texts };
 }

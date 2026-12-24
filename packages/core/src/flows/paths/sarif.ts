@@ -95,7 +95,7 @@ export function pathsToSarif(report: PathReport): PathSarifLog {
             ],
           },
         ],
-        results: report.findings.map((f) => ({
+        results: [...report.findings, ...(report.questions ?? [])].map((f) => ({
           ruleId: RULE.id,
           level: 'note',
           message: { text: pathMessage(f) },

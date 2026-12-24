@@ -4,7 +4,7 @@
 Pokazuje nowe pola z danymi osobowymi, nowych odbiorców, przekazania do usług AI, zdjęte maskowanie
 i zmienione okresy przechowywania. Każdą zmianę ocenia według zasad, które ustalił klient.
 
-Polecenie niczego nie wysyła i nie zmienia projektu. Pliki TypeScript z wersji bazowej zapisuje na czas
+Polecenie niczego nie wysyła i nie zmienia projektu. Pliki z kodem (TypeScript, JavaScript, PHP) z wersji bazowej zapisuje na czas
 pracy w folderze tymczasowym i potem go usuwa.
 
 Wynik to pytania do ludzi. Nowe pole nie dowodzi, że dane są już zbierane. Droga w kodzie nie dowodzi, że
@@ -66,6 +66,9 @@ w [`stonekeep.policy.yaml`](decyzje.md) działają jak dotąd.
 | `control-changed`                                             | zmienione zasady, wyjątki lub pominięcia                                                                                           | `wymagaj przeglądu` |
 | `moved`, `field-removed`, `recipient-removed`, `path-removed` | przeniesienie albo mniej danych                                                                                                    | `pokaż`             |
 
+Gdy przy takim połączeniu (`unknown-recipient`) kod nie wskazuje na dane osób, wynik tylko je pokazuje i nie pyta.
+Jeśli chcesz pytania o każde nowe połączenie, wpisz `unknown-recipient: wymagaj przeglądu`.
+
 Zakaz (`prohibitions`) blokuje, gdy całą drogę widać w kodzie. Jeśli jej części nie da się odczytać, zmiana
 wymaga przeglądu. Zakaz bez `sinks` i `recipients` dotyczy samego istnienia pola.
 
@@ -90,26 +93,50 @@ Zmianę samego pliku zasad zatwierdza człowiek: chroń go przez `CODEOWNERS` al
 Wynik bez zatrzymania dotyczy tylko plików, które program przeczytał. Każdy inny zmieniony plik jest wymieniony z powodem,
 a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie zostały sprawdzone”. Powody:
 
-- język, którego Stonekeep nie czyta (np. JavaScript, PHP, Python), albo nieznany rodzaj pliku,
+- język, którego Stonekeep nie czyta (np. Python, Java, szablony Vue i Twig), albo nieznany rodzaj pliku,
 - plik w miejscu pominiętym w ustawieniach (`exclude`) wersji bazowej albo schemat w katalogu, którego program nie czyta
   (np. `dist`, `vendor`),
-- TypeScript w projekcie bez sekcji `flows`.
+- test programu albo zminimalizowana biblioteka,
+- kod w projekcie bez sekcji `flows`.
 
-Inaczej jest z plikiem TypeScript, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, prowadzi
+Inaczej jest z plikiem z kodem, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, prowadzi
 jako dowiązanie do kodu spoza projektu, jest zbyt zagnieżdżony, nie dał się otworzyć albo zabrakło na niego czasu (limit to
 30 sekund na wersję). Wtedy porównanie jest niepełne i kod wyjścia to 1, bo w takim pliku może być to, czego zabraniają
 zasady. Plik przejrzany ręcznie możesz dopuścić wyjątkiem `unread-file` z terminem. Zmienione pliki są czytane najpierw.
 Niezmieniony plik, na który zabrakło czasu, jest tylko wymieniony.
 
-Zmieniony plik TypeScript, który jest w repozytorium, program czyta zawsze: także w `dist`, `build` lub `vendor`, także
-z oznaczeniem `@generated` i także plik `.d.ts`, jeśli oprócz deklaracji jest w nim kod.
+Zmieniony plik z kodem (TypeScript, JavaScript, PHP), który jest w repozytorium, program czyta zawsze: także w `dist`,
+`build` lub `vendor`, także z oznaczeniem `@generated` i także plik `.d.ts`, jeśli oprócz deklaracji jest w nim kod.
+Wyjątkiem są testy i zminimalizowane biblioteki.
 
 Brakiem jest za to kod, który dopiero ta zmiana wyjmuje spod kontroli: dopisuje znak, który nie jest tekstem, przenosi
 plik do pominiętego katalogu, zmienia `.ts` na inną nazwę albo dodaje osobne repozytorium (submodule).
 
 Z komponentów Vue i Svelte `stonekeep pr` czyta `<script lang="ts">`, a z komponentów Astro część między znacznikami `---`
 i skrypty. Wyglądu strony nie czyta, choć i tam można wywołać funkcję, więc gdy zmiana go dotyczy, komponent jest na liście.
-Komponent ze skryptem w JavaScript jest na niej jako inny język. `stonekeep flows` komponentów jeszcze nie czyta.
+Komponent ze skryptem w JavaScript jest na niej jako inny język. `stonekeep flows` czyta komponenty tak samo.
+
+Adres innej firmy wpisany w stronę albo w tekst, np. `<img src="https://licznik.example/p?e=…">`, to też przekazanie
+danych, jeśli trafia do niego pole osobowe. Program szuka takich adresów w TypeScript, JavaScript, PHP, Blade i Twig, a w szablonie Vue w atrybutach
+`:src`, `:href` i `:action`.
+Strona, która tylko pokazuje pole, `mailto:`, `tel:` i adres własnego serwisu to nie przekazanie.
+
+Gdy w zmienionym pliku coś trafia do dziennika albo odbiorcy, a z kodu nie wynika, co to jest, program:
+
+- pyta o pole, jeśli wskazuje na nie nazwa (`$user->telefon`),
+- pyta o cały obiekt, jeśli jego nazwa pasuje do tabeli (`json_encode($user)`),
+- podaje plik i wiersz, a w pierwszej linii liczbę miejsc, jeśli to cały obiekt (`dane`, `body`) albo tekst pisany przez
+  człowieka, który wychodzi z programu (`pytanie`),
+- w pozostałych przypadkach (identyfikatory, stany, liczby, daty, treść błędu) podaje na końcu jedną liczbę. Pliki i wiersze
+  są w wyniku JSON, w polu `otherOpenValues`.
+
+Wyjściem z programu jest też to, co daje sam język: w przeglądarce `WebSocket`, `postMessage`, `location`, formularz albo
+obrazek z adresem innej firmy, w Node `http`, `net`, `child_process`, w PHP `file_get_contents` z adresem, `fsockopen`,
+`SoapClient`, `exec`. Gdy pole osobowe dostaje funkcja, której program nie zna, pyta o nią z nazwy. Adres względny
+(`/api/…`) to własny serwer, nie odbiorca, chyba że projekt ustawia inny adres bazowy.
+
+Wartość bez typu, np. `u: any`, program ocenia według pola o tej samej nazwie i pisze, że to prawdopodobnie ono. To, na co
+klient się zgodził, przechodzi. Gdy pole jest objęte zakazem, wynik brzmi „nie wiadomo”, a kod wyjścia to 1.
 
 Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze.
 
@@ -122,7 +149,7 @@ Plików spoza katalogu projektu program nie wymienia, bo mogą należeć do inne
 
 ### Połączenia, których nie opisują ustawienia
 
-W nowym lub zmienionym kodzie TypeScript program szuka też `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`,
+W nowym lub zmienionym kodzie TypeScript i JavaScript program szuka też `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`,
 `http.request`, innych bibliotek HTTP (np. `got`, `undici`) i bibliotek znanych usług (np. `openai`, `stripe`, `nodemailer`).
 Pyta wtedy, dokąd idzie połączenie. Nie twierdzi, że są w nim dane osobowe. Nie pyta o adresy własnej aplikacji, takie jak
 `/api/koszyk`, ani o kod, który się nie zmienił.
@@ -279,7 +306,7 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
 ## Czego kontrola nie widzi
 
 - Poleceń uruchomionych z kodu, np. `curl` przez `child_process`, i zmiennej zmienionej poza funkcją, która wysyła.
-- Kodu bez sekcji [`flows`](flows.md) w konfiguracji, innych języków niż TypeScript i wartości przekazanej między funkcjami.
+- Kodu bez sekcji [`flows`](flows.md) w konfiguracji, innych języków niż TypeScript, JavaScript i PHP oraz kodu bibliotek.
 - Czy funkcja maskująca naprawdę coś zakrywa.
 - Ustawień na serwerze, baz danych i umów.
 

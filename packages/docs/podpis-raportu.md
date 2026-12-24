@@ -88,7 +88,13 @@ Klient potrzebuje folderu raportu i klucza publicznego (albo samego odcisku, kt�
 ```bash
 stonekeep report verify raport --public-key stonekeep-podpis.pub
 stonekeep report verify raport --fingerprint "A1B2 C3D4 ... (szesnaście grup)"
+stonekeep report verify raport --fingerprint "A1B2 ..." --client "Sklep Wisła" --case DSR-2026-014
 ```
+
+Najpierw program mówi, który to raport: klient, projekt, rodzaj, sprawa albo wydanie i czas podpisania
+(polski). **Prawidłowy podpis mają też raport innego klienta i starszy raport tej samej sprawy.** Dlatego
+przeczytaj te wiersze albo podaj `--client`, `--case` lub `--release` (wersja z raportu wydania). Gdy w
+folderze leży inny raport, program napisze, czym się różni, i zakończy się kodem 16.
 
 Sprawdzenie działa bez internetu i bez Gita. Kod wyjścia `0` oznacza, że wszystkie pliki zgadzają się z
 manifestem, a podpis jest prawidłowy i pochodzi od zaufanego klucza. Każdy inny wynik oznacza, że
@@ -102,11 +108,13 @@ raportu nie wolno uznać za sprawdzony:
 | 13  | manifest nie pasuje do podpisu (zmieniono go albo podpis jest od innego manifestu)                  |
 | 14  | podpisał inny klucz niż zaufany                                                                     |
 | 15  | brak podpisu albo uszkodzony plik podpisu lub manifestu, ścieżka wychodząca poza folder, dowiązanie |
+| 16  | podpis i pliki są prawidłowe, ale to raport innego klienta, innej sprawy albo innego wydania        |
 | 2   | błąd użycia: np. nie da się odczytać klucza, odcisk ma złą długość                                  |
 
 Gdy problemów jest kilka, kod wyjścia odpowiada najpoważniejszemu: 15, 14, 13, 10, 11, 12. Wszystkie
-problemy są wypisane na ekranie. `stonekeep report verify raport` bez klucza nadal działa jak dawniej:
-sprawdza tylko zgodność plików z `manifest.json`.
+problemy są wypisane na ekranie. `stonekeep report verify raport` bez klucza
+sprawdza tylko zgodność plików z `manifest.json`. Gdy w folderze jest podpis, mówi, że go nie sprawdzono.
+Gdy podasz `--manifest-sha256` i suma jest inna, to inny raport albo zmieniony (kod 1).
 
 Odcisk na ekranie klient porównuje z odciskiem otrzymanym innym kanałem. Ta kontrola ma sens tylko wtedy,
 gdy odcisk lub plik `.pub` pochodzi spoza paczki z raportem.

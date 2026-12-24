@@ -4,11 +4,11 @@
 //   {{a.b}}                         the config value, HTML-escaped ('' when missing)
 //   <!--if:a.b--> ... <!--/if:a.b-->  kept only when the config value is non-empty
 //   <!--jsonld-->                   replaced with the page's JSON-LD (Organization, software, FAQ)
-import { raportPrzykladowy } from './strony/raport.mjs';
+import { kontrola, raportPrzykladowy } from './strony/raport.mjs';
 import { STRONY, oryginal } from './strony/oryginal.mjs';
 import { naglowek, stopka, styl } from './strony/wspolne.mjs';
 import { fuga } from './strony/kamien.mjs';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
 
@@ -116,6 +116,10 @@ export function template(root, page) {
   if (page === 'raport-przykladowy.html')
     return raportPrzykladowy(
       JSON.parse(readFileSync(join(root, 'przyklad', 'raport', 'raport-dla-klienta.json'), 'utf8')),
+      kontrola(
+        readFileSync(join(root, 'index.html'), 'utf8'),
+        JSON.parse(readFileSync(join(root, 'dol', 'dane', 'sciezka-pola.json'), 'utf8')),
+      ),
     );
   // D (dol/ATRYBUTY.md): <!--dol:NAZWA--> becomes the ready fragment of the lower page
   return mono(readFileSync(join(root, page), 'utf8').replace(/<!--dol:([\w-]+)-->/g, (_, n) =>
@@ -248,3 +252,12 @@ export function validate(cfg) {
   }
   return { errors, warnings };
 }
+
+// Pictures that come later: in HTML <!--jest:name-->...<!--/jest:name-->, in CSS /*jest:name*/.../*/jest:name*/ stay only when
+// kadry/dol/name.webp exists; brak: is the opposite. So a new file is taken by its name and no page asks for a missing one.
+export const takePictures = (root, text) =>
+  text.replace(
+    /(?:<!--|\/\*)(jest|brak):([\w-]+)(?:-->|\*\/)([\s\S]*?)(?:<!--|\/\*)\/\1:\2(?:-->|\*\/)/g,
+    (_, kind, name, body) =>
+      existsSync(join(root, 'kadry/dol', `${name}.webp`)) === (kind === 'jest') ? body : '',
+  );

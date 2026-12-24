@@ -147,7 +147,10 @@ export function changeSubject(i: ChangeItem, quote: Quote = plain): string {
     return `${quote(i.via ?? '')} → ${i.recipient === undefined ? 'adres nieustalony' : quote(i.recipient)}`;
   if (i.origin === 'retention')
     return `reguła ${quote(i.after ?? i.before ?? '')}, np. ${quote(i.fieldId)}`;
-  const category = i.category === undefined ? '' : ` (${dataCategoryLabel('pl', i.category)})`;
+  const category =
+    (i.category === undefined || i.unassessed ? '' : ` (${dataCategoryLabel('pl', i.category)})`) +
+    (i.likely ? ', prawdopodobnie to pole' : '') +
+    (i.unassessed ? ', tego pola nikt nie ocenił' : '');
   const to =
     i.sink === undefined
       ? ''
@@ -204,7 +207,12 @@ function why(i: ChangeItem, quote: Quote): string {
     ...(i.unread === undefined
       ? []
       : [quote === plain ? unreadReason(i.unread) : md(unreadReason(i.unread))]),
+    ...(i.isPlain ? ['w kodzie nie widać, żeby szły tam dane osób'] : []),
     because(v, quote),
+    // the reason may be the general rule, and a ban of the client is in doubt all the same
+    ...(v.mayBreak ?? [])
+      .filter((id) => id !== v.because)
+      .map((id) => `nie wiadomo, czy łamie zakaz ${quote(id)}`),
   ];
   const e = i.accepted.exception ?? i.proposed.exception;
   if (e?.state === 'valid' && i.decision === 'show')
@@ -243,7 +251,15 @@ export function changeResult(r: ChangeReview): string {
   return `Porównano wersję z nią samą, więc nie widać zmian, które już zapisano w repozytorium. ${calm ? 'Podaj wcześniejszą wersję.' : result}`;
 }
 
+const openPlaces = (r: ChangeReview): number =>
+  r.openValues.reduce((n, x) => n + x.lines.length, 0);
+
+/** Gaps that are a ban in doubt and not something unread: they start with this and stand first. */
+const isDoubt = (gap: string): boolean => gap.startsWith('Ta zmiana może łamać zakaz klienta');
+const doubts = (r: ChangeReview): number => r.gaps.filter(isDoubt).length;
+
 function resultOf(r: ChangeReview): string {
+  const places = openPlaces(r);
   const block = of(r, 'block').length;
   const review = of(r, 'review').length;
   const parts = [
@@ -254,18 +270,31 @@ function resultOf(r: ChangeReview): string {
     block > 0
       ? 'Zmiana zatrzymana'
       : !r.complete
-        ? 'Nie wiadomo, bo porównanie jest niepełne'
+        ? doubts(r) > 0
+          ? `Ta zmiana może łamać zakaz klienta${r.gaps.length > doubts(r) ? ', a porównanie jest niepełne' : ''}`
+          : 'Nie wiadomo, bo porównanie jest niepełne'
         : review > 0
           ? 'Zmiana wymaga przeglądu'
           : r.unread.length > 0
             ? `Bez zatrzymania, ale ${unreadCount(r.unread.length)}`
-            : r.items.length > 0 || r.record !== undefined
-              ? 'Nic nie wymaga decyzji'
-              : 'Bez zmian w danych osobowych, które widać w sprawdzonych plikach';
+            : places > 0
+              ? `Bez zatrzymania, ale nie ustalono, co wychodzi z programu (miejsca: ${places})`
+              : r.items.length > 0 || r.record !== undefined
+                ? 'Nic nie wymaga decyzji'
+                : 'Bez zmian w danych osobowych, które widać w sprawdzonych plikach';
   const passing = block === 0 && review === 0 && r.complete;
   const unread = r.unread.length > 0 && !passing ? ` ${unreadCount(r.unread.length)}.` : '';
-  return `${lead}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}.${unread}`;
+  const isSaid = passing && r.unread.length === 0;
+  const open =
+    places > 0 && !isSaid ? ` Nie ustalono, co wychodzi z programu (miejsca: ${places}).` : '';
+  return `${lead}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}.${unread}${open}`;
 }
+
+/** One line at the end: a check that speaks at every state and counter is switched off. */
+const otherLine = (r: ChangeReview): string =>
+  `Inne wartości bez treści w kodzie (np. identyfikatory, stany, liczby): ${r.otherOpenValues.reduce((n, x) => n + x.lines.length, 0)}. Nic nie wskazuje, że to dane osób. Pliki i wiersze: --format json, pole otherOpenValues.`;
+
+const OPEN_TITLE = 'Nie ustalono, co trafia do dziennika albo odbiorcy';
 
 export const CHANGE_LIMITS =
   'Nowe pole w schemacie nie dowodzi, że dane są już zbierane, a droga w kodzie nie dowodzi, że dane wysłano. Wynik nie ocenia zgodności z prawem i nie wskazuje podstawy prawnej.';
@@ -282,7 +311,7 @@ const policyLine = (r: ChangeReview): string => {
       ...(blocks.some((i) => i.because.startsWith('stonekeep.policy.yaml:'))
         ? ['reguły blocking w stonekeep.policy.yaml']
         : []),
-      ...(r.gaps.length > 0 ? ['niepełne porównanie'] : []),
+      ...(r.gaps.length > doubts(r) ? ['niepełne porównanie'] : []),
     ];
     return reasons.length === 0
       ? `Projekt nie ma pliku ${CHANGE_POLICY_FILENAME}, więc nic z tej listy samo nie zatrzymuje zmiany.`
@@ -296,7 +325,7 @@ const policyLine = (r: ChangeReview): string => {
 /** Short Polish comment for a pull request. */
 export function renderChangeMarkdown(r: ChangeReview): string {
   const out = ['## Stonekeep: dane osobowe w tej zmianie', '', `**${changeResult(r)}**`, ''];
-  for (const gap of r.gaps) out.push(`- **Brakuje:** ${md(gap)}`);
+  for (const gap of r.gaps) out.push(`- **${isDoubt(gap) ? 'Zakaz' : 'Brakuje'}:** ${md(gap)}`);
   if (r.gaps.length > 0) out.push('');
 
   const risks = r.items.filter((i) => i.decision !== 'show');
@@ -344,8 +373,17 @@ export function renderChangeMarkdown(r: ChangeReview): string {
     out.push('');
   }
   if (r.record) out.push(`- ${recordLine(r.record, escapeCode)}`, '');
-  if (r.unchecked.length + unread.length > 0) {
-    const fresh = r.unchecked.filter((u) => u.isNew);
+  if (r.openValues.length > 0) {
+    out.push(`### ${OPEN_TITLE}`, '');
+    for (const x of r.openValues.slice(0, MAX_ROWS))
+      out.push(`- ${escapeCode(x.file)}, wiersze: ${x.lines.join(', ')}`);
+    if (r.openValues.length > MAX_ROWS)
+      out.push(`- i jeszcze plików: ${r.openValues.length - MAX_ROWS}`);
+    out.push('');
+  }
+  const unchecked = r.unchecked.filter((u) => u.kind !== 'value');
+  if (unchecked.length + unread.length > 0) {
+    const fresh = unchecked.filter((u) => u.isNew);
     out.push('### Nie sprawdzono', '');
     for (const i of unread.slice(0, MAX_ROWS))
       out.push(`- **Zmieniony plik:** ${changeSubject(i, escapeCode)}, ${why(i, escapeCode)}`);
@@ -358,7 +396,7 @@ export function renderChangeMarkdown(r: ChangeReview): string {
         `- **${u.unsure ? 'Nie wiadomo, czy nowe' : 'Nowe'}:** ${md(u.text)}${u.file ? `, ${escapeCode(`${u.file}${u.line ? `:${u.line}` : ''}`)}` : ''}`,
       );
     if (fresh.length > MAX_LISTED) out.push(`- i jeszcze nowych: ${fresh.length - MAX_LISTED}`);
-    const old = r.unchecked.filter((u) => !u.isNew);
+    const old = unchecked.filter((u) => !u.isNew);
     for (const u of old.filter((x) => x.kind === 'code')) out.push(`- ${md(u.text)}`);
     const rest = old.filter((x) => x.kind !== 'code').length;
     if (rest > 0) out.push(`- Wcześniejsze miejsca bez sprawdzenia: ${rest}.`);
@@ -366,6 +404,7 @@ export function renderChangeMarkdown(r: ChangeReview): string {
   }
   for (const n of r.notes) out.push(`- **Uwaga.** ${md(n)}`);
   if (r.notes.length > 0) out.push('');
+  if (r.otherOpenValues.length > 0) out.push(otherLine(r), '');
   out.push(
     `${md(policyLine(r))} Porównano z ${escapeCode(r.comparedWith.label)}.`,
     '',
@@ -390,7 +429,7 @@ export function renderChangeText(r: ChangeReview): string {
     `Dane osobowe w tej zmianie (względem ${printable(r.comparedWith.label)})`,
     changeResult(r),
   ];
-  for (const g of r.gaps) out.push(`  [brakuje] ${printable(g)}`);
+  for (const g of r.gaps) out.push(`  [${isDoubt(g) ? 'zakaz' : 'brakuje'}] ${printable(g)}`);
   for (const i of r.items)
     out.push(
       `  [${DECISION_PL[i.decision]}] ${changeMessage(i)}${i.location ? `  ${printable(place(i))}` : ''}`,
@@ -400,14 +439,21 @@ export function renderChangeText(r: ChangeReview): string {
     for (const i of r.history.problems) out.push(`  ${changeSubject(i)}: ${why(i, plain)}`);
   }
   if (r.record) out.push(`  ${recordLine(r.record, plain)}`);
-  if (r.unchecked.length > 0) {
-    out.push(`Nie sprawdzono (${r.unchecked.length}):`);
-    for (const u of r.unchecked)
+  if (r.openValues.length > 0) {
+    out.push(`${OPEN_TITLE} (${openPlaces(r)}):`);
+    for (const x of r.openValues)
+      out.push(`  ${printable(x.file)}, wiersze: ${x.lines.join(', ')}`);
+  }
+  const unchecked = r.unchecked.filter((u) => u.kind !== 'value');
+  if (unchecked.length > 0) {
+    out.push(`Nie sprawdzono (${unchecked.length}):`);
+    for (const u of unchecked)
       out.push(
         `  ${u.unsure ? '[nie wiadomo, czy nowe] ' : u.isNew ? '[nowe] ' : ''}${printable(u.text)}${u.file ? `  ${printable(u.file)}${u.line ? `:${u.line}` : ''}` : ''}`,
       );
   }
   for (const n of r.notes) out.push(`  [uwaga] ${printable(n)}`);
+  if (r.otherOpenValues.length > 0) out.push(otherLine(r));
   out.push(policyLine(r), CHANGE_LIMITS);
   return `${out.join('\n')}\n`;
 }
@@ -441,7 +487,9 @@ const property = (s: string): string => data(s).replace(/:/g, '%3A').replace(/,/
 /** GitHub Actions workflow commands. */
 export function changeToGithub(r: ChangeReview, o: ChangeFormatOptions = {}): string {
   const lines = [
-    ...r.gaps.map((g) => `::error title=Stonekeep::Porównanie niepełne. ${data(g)}`),
+    ...r.gaps.map(
+      (g) => `::error title=Stonekeep::${isDoubt(g) ? '' : 'Porównanie niepełne. '}${data(g)}`,
+    ),
     ...r.items.map((i) => {
       const { file, line } = where(i);
       return `::${GITHUB[i.decision]} file=${property(uri(file, o))},line=${line},title=${property(`Stonekeep: ${DECISION_PL[i.decision]}`)}::${data(changeMessage(i))}`;

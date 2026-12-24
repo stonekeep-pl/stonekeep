@@ -23,6 +23,10 @@ export interface NetworkCall {
   via: string;
   /** A name from the code, a host or a package. Missing: the address is made at run time. */
   recipient?: string | undefined;
+  /** First and last line of the function around the call: what it sends is made there. */
+  within?: readonly [number, number] | undefined;
+  /** The file was read to its end, and nothing in that function goes out that is, or can be, data of a person. */
+  isPlain?: true | undefined;
 }
 
 export interface SourceText {
@@ -153,16 +157,23 @@ function callsOf(ctx: FileContext): Found[] {
   walk(ts, ctx.sourceFile, (node) => {
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return undefined;
     const found = networkCall(ctx, node);
-    if (found)
+    if (found) {
+      const around = surroundings(ts, node);
+      const lines = ts.getLineAndCharacterOfPosition;
       out.push({
         at: node.getStart(),
-        key: JSON.stringify([
-          found.via,
-          found.recipient ?? '',
-          shapeOf(ts, surroundings(ts, node)),
-        ]),
-        call: { file: ctx.file, line: ctx.location(node).line, ...found },
+        key: JSON.stringify([found.via, found.recipient ?? '', shapeOf(ts, around)]),
+        call: {
+          file: ctx.file,
+          line: ctx.location(node).line,
+          ...found,
+          within: [
+            lines(ctx.sourceFile, around.getStart()).line + 1,
+            lines(ctx.sourceFile, around.end).line + 1,
+          ],
+        },
       });
+    }
     return undefined;
   });
   return out.sort((a, b) => a.at - b.at);

@@ -174,7 +174,13 @@ export interface TechnicalAppendix {
   commit: string | null;
   dataMap: { version: number; sha256: string } | null;
   policy: { version: number; sha256: string } | null;
-  connectors: { name: string; type: string; checkedAgainst: string }[];
+  connectors: {
+    name: string;
+    type: string;
+    checkedAgainst: string;
+    /** Number and code of the error this system ended with, e.g. `HTTP 500, prób: 3`. */
+    error?: string;
+  }[];
   resources: {
     connector: string;
     resource: string;

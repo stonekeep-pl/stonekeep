@@ -10,6 +10,15 @@ const IDENTIFIER = new RegExp(`^${NAME}$`, 'u');
 const DOTTED = new RegExp(String.raw`^${NAME}(?:\.${NAME})*$`, 'u');
 
 /**
+ * The name of a constant, a bare host (`api.crm-sklep.example`) or a package (`@firma/crm`). A whole address
+ * stays refused: it can hold a token.
+ */
+const RECIPIENT = new RegExp(
+  String.raw`^(?:${NAME}(?:\.${NAME})*|(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][a-z0-9._-]*)$`,
+  'u',
+);
+
+/**
  * A record whose keys are identifiers. A wrong key is reported by its position, not by its text:
  * someone may have pasted a URL with a token in it.
  */
@@ -67,12 +76,13 @@ const sectionSchema = z
     project: scopeName.optional(),
     /**
      * Constant or environment variable that holds an address -> who receives the data, e.g.
-     * `{ "KURIER_URL": { "name": "kurier", "kind": "external_service" } }`.
+     * `{ "KURIER_URL": { "name": "kurier", "kind": "external_service" } }`. A host that is written in the code
+     * and a package that gets the data are named the same way.
      */
     targets: identifierRecord(
       recipientSchema,
-      DOTTED,
-      'a constant name; write the name used in the code, not an address',
+      RECIPIENT,
+      'a constant name, a host or a package; write the name used in the code, not an address',
     ).default({}),
     /** Type name in the code -> entity in the data map, e.g. `{ "Customer": "customers" }`. */
     models: identifierRecord(z.string().min(1), IDENTIFIER, 'a type name').default({}),

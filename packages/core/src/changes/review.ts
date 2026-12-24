@@ -50,6 +50,8 @@ export interface ChangeSide {
   /** Declared recipients and paths in the code, all in one list. */
   transfers: readonly Transfer[];
   retention?: RetentionState | undefined;
+  /** Fields whose way ends at a place that nobody can follow, in files of the change. */
+  lost?: readonly Transfer[] | undefined;
 }
 
 export interface LoadedChangePolicy {
@@ -112,6 +114,31 @@ const EXPLAINED: ReadonlySet<ChangeKind> = new Set([
 ]);
 
 export const CHANGE_REVIEW_POLICY_FILE = 'stonekeep.change-policy.yaml';
+
+/** Every field that a recipient or the log can get, also from code that this change does not touch. */
+function receivers(all: readonly Transfer[]): ChangeReview['receives'] {
+  const out = new Map<string, { recipient: string | null; fields: Set<string> }>();
+  for (const t of all) {
+    if (t.recipient === undefined && t.sink !== 'log') continue;
+    const recipient = t.recipient ?? null;
+    const key = recipient === null ? '' : recipientKey(recipient);
+    const known = out.get(key) ?? { recipient, fields: new Set<string>() };
+    known.fields.add(t.fieldId);
+    out.set(key, known);
+  }
+  return [...out.values()].map(({ recipient, fields }) => ({
+    recipient,
+    fields: [...fields].sort(compareStrings),
+  }));
+}
+
+const openIn = (
+  all: readonly Unchecked[] | undefined,
+  isPiece: boolean,
+): { file: string; lines: number[] }[] =>
+  (all ?? [])
+    .filter((u) => u.kind === 'value' && (u.isPiece === true) === isPiece)
+    .map(({ file = '', lines = [] }) => ({ file, lines: [...lines] }));
 
 export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   const { head, today } = input;
@@ -209,6 +236,11 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       kind: raw.kind,
       origin: raw.origin,
       fieldId: raw.fieldId,
+      maybe: raw.maybe,
+      model: raw.model,
+      likely: raw.likely,
+      untyped: raw.untyped,
+      unassessed: raw.unassessed,
       category: raw.category,
       sink: raw.sink,
       ai: raw.ai,
@@ -220,6 +252,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       certain: raw.certain,
       unread: raw.unread,
       via: raw.via,
+      isPlain: raw.isPlain,
       recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
       id: itemId(raw),
       decision: worse.decision,
@@ -440,16 +473,37 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
         });
     }
   }
+  /**
+   * Did the earlier version have this path? A question is none: when a change makes a followed path of
+   * it, the change has brought that path.
+   */
+  const isSure = (t: Transfer): boolean => t.places.some((p) => p.certain);
+  const hadIt = (b: Transfer, t: Transfer): boolean => isSure(b) || !isSure(t);
   const agreed = (t: Transfer): boolean =>
     t.recipient !== undefined &&
     [...before.values()].some(
-      (b) => b.fieldId === t.fieldId && recipientKey(b.recipient) === recipientKey(t.recipient),
+      (b) =>
+        b.fieldId === t.fieldId &&
+        recipientKey(b.recipient) === recipientKey(t.recipient) &&
+        hadIt(b, t),
     );
+  /** A file and a table of the application are places and no recipients. */
+  const kindOfWay = (t: Transfer): ChangeKind =>
+    isAi(t)
+      ? 'new-ai-transfer'
+      : t.recipient !== undefined && t.sink !== 'storage' && t.sink !== 'export'
+        ? 'new-recipient'
+        : 'new-path';
   const about = (t: Transfer): Omit<Raw, 'kind'> => {
     const place = weakest(t);
     return {
       origin: t.origin,
       fieldId: t.fieldId,
+      maybe: t.maybe,
+      model: t.model,
+      likely: t.likely,
+      untyped: t.untyped,
+      unassessed: t.unassessed,
       category: t.category ?? fieldsNow.get(t.fieldId)?.category,
       sink: t.sink,
       recipient: t.recipient,
@@ -471,7 +525,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   /** The same new recipient, declared and found in the code: one question, at the place in the code. */
   const fresh = new Map<string, Raw>();
   for (const t of [...now.values()].sort((a, b) => order(a) - order(b))) {
-    const was = before.get(t.id);
+    const earlier = before.get(t.id);
+    const was = earlier && hadIt(earlier, t) ? earlier : undefined;
     const place = weakest(t);
     if (!was) {
       const key = JSON.stringify([
@@ -482,13 +537,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       const replaced = gone.find(
         (g) => g.fieldId === t.fieldId && g.sink === t.sink && g.recipient !== undefined,
       );
-      const kind: ChangeKind = agreed(t)
-        ? 'new-place'
-        : isAi(t)
-          ? 'new-ai-transfer'
-          : t.recipient !== undefined
-            ? 'new-recipient'
-            : 'new-path';
+      const kind: ChangeKind = agreed(t) ? 'new-place' : kindOfWay(t);
       const raw: Raw = {
         kind,
         ...about(t),
@@ -508,6 +557,14 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     const count = (x: Transfer, open: boolean): number =>
       x.places.filter((p) => (p.protection === 'none') === open).length;
     const lost = count(t, true) > count(was, true) && count(t, false) < count(was, false);
+    // every masked place is still there, and the open one is in a file that had none
+    const isElsewhere =
+      place.protection === 'none' &&
+      weakest(was).protection !== 'none' &&
+      !was.places.some((p) => p.file === place.file) &&
+      was.places.every((p) => t.places.some((q) => q.file === p.file));
+    // both are true: there is a new place, and the field goes there without the mask it had so far
+    if (isElsewhere) raws.push({ kind: kindOfWay(t), ...about(t) });
     if (lost || (weakest(was).protection !== 'none' && place.protection === 'none')) {
       raws.push({
         kind: 'masking-removed',
@@ -548,10 +605,11 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       location: { file, line: 1 },
       unread: { reason, ...(name !== undefined && { name }) },
     });
-  // a field on its way to an address without a name is asked about already, at the same place
+  // a field on its way out is named already, with its recipient or without, at the same place
   const asked = new Set(
     head.transfers
-      .filter((t) => t.origin === 'code' && t.sink === 'unknown')
+      // a log on the same line is another place than the call
+      .filter((t) => t.origin === 'code' && t.sink !== 'log' && t.sink !== 'storage')
       .flatMap((t) => t.places.map((p) => `${p.file}:${p.line}`)),
   );
   for (const call of input.network ?? []) {
@@ -563,6 +621,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       recipient: call.recipient,
       location: { file: call.file, line: call.line },
       via: call.via,
+      isPlain: call.isPlain,
     });
   }
 
@@ -578,6 +637,20 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       location: { file: CHANGE_REVIEW_POLICY_FILE, line: 1 },
       ...(c.foreign && { fixed: 'block' as const }),
     });
+
+  // A way of a field under a ban that ends where nobody can follow it. Only a ban asks here: without one
+  // the gap in the list of what was not checked says enough.
+  const lostBefore = new Set(
+    (input.base.lost ?? []).flatMap((t) => t.places.map((p) => `${t.fieldId}|${p.file}`)),
+  );
+  const known = new Set(raws.filter((x) => x.sink !== undefined).map((x) => x.fieldId));
+  for (const t of input.head.lost ?? []) {
+    const places = t.places.filter((p) => !lostBefore.has(`${t.fieldId}|${p.file}`));
+    if (places.length === 0 || known.has(t.fieldId)) continue;
+    const raw: Raw = { kind: 'new-path', ...about({ ...t, places }) };
+    const { accepted: was, proposed: will } = judge(raw);
+    if (was.mayBreak || will.mayBreak) raws.push(raw);
+  }
 
   const items = raws.map(judge);
 
@@ -597,11 +670,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
           ),
       )
       .map((t): Raw => ({
-        kind: isAi(t)
-          ? 'new-ai-transfer'
-          : t.recipient !== undefined
-            ? 'new-recipient'
-            : 'new-path',
+        kind: kindOfWay(t),
         ...about(t),
       })),
     ...[...fieldsNow.values()]
@@ -654,6 +723,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       .map((i) => i.fieldId),
   );
   const gaps = [
+    // what may be broken comes before what could not be read
+    ...unsettledGaps(items),
     ...(input.gaps ?? []),
     ...unreadGaps((input.unread ?? []).filter((u) => u.meant && !excused.has(fileSubject(u.file)))),
   ];
@@ -708,6 +779,9 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     unchecked: [...(input.unchecked ?? [])],
     ...(input.record?.length && { record: [...input.record] }),
     unread: [...(input.unread ?? [])],
+    openValues: openIn(input.unchecked, false),
+    otherOpenValues: openIn(input.unchecked, true),
+    receives: receivers(input.head.transfers),
     policy: {
       accepted: accepted?.ref ?? null,
       proposed: proposed?.ref ?? null,
@@ -715,6 +789,34 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     },
     notes,
   };
+}
+
+/**
+ * A ban on one of several tables that the code may mean. Nobody knows whether it is broken, so it is
+ * neither a violation nor a green result; one line of the settings or an exception settles it. The client
+ * reads only what stands before the colon.
+ */
+function unsettledGaps(items: readonly ChangeItem[]): string[] {
+  const out = new Set<string>();
+  for (const i of items) {
+    const open = [...new Set([i.accepted, i.proposed].flatMap((v) => v.unsettled ?? []))];
+    const [first] = open;
+    if (first === undefined) continue;
+    const where = i.location ? ` (${i.location.file}:${i.location.line})` : '';
+    const type = i.model ?? i.fieldId.split('.').slice(-2)[0] ?? '';
+    const table = first.slice(0, first.lastIndexOf('.'));
+    const ban = [i.accepted, i.proposed].find((v) => v.unsettled)?.because ?? '';
+    const to = i.recipient === undefined ? '' : `, a dostaje je ${i.recipient}`;
+    out.add(
+      `Ta zmiana może łamać zakaz klienta: zakaz „${ban}” dotyczy ${open.join(', ')}${to}${where}. ` +
+        (i.likely
+          ? `Nie jest to pewne, bo wartość o tej nazwie nie ma w kodzie typu. Nadaj jej typ i wskaż go w flows.models albo dopisz wyjątek.`
+          : i.untyped
+            ? `Nie jest to pewne, bo „${type}” nie ma w kodzie typu. Jeśli to ta tabela, wpisz w flows.models: "${type}": "${table}". Możesz też nadać typ, np. w PHP: function f(User $${type}).`
+            : `Nie jest to pewne, bo kod nie mówi, czy to ta tabela. Wskaż tabelę w flows.models: ${type}: ${table}.`),
+    );
+  }
+  return [...out];
 }
 
 const at = ({ file, line }: Location): Location => ({ file, line });

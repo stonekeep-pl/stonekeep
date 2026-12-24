@@ -273,7 +273,9 @@ try {
   r = stonekeep('pr', '--base', 'main');
   check(
     'pr reads the code too',
-    r.code === 0 && r.out.includes('users.telefon') && /pliki TypeScript: [1-9]/.test(r.out),
+    r.code === 0 &&
+      r.out.includes('users.telefon') &&
+      /pliki TypeScript, JavaScript i PHP: [1-9]/.test(r.out),
     r.all,
   );
   r = stonekeep('wydanie', '--base', 'v1.0', '--client', 'Sklep Przykładowy', '-o', 'raport');

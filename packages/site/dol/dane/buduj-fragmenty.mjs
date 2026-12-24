@@ -25,7 +25,7 @@ function pre(lines, aria) {
   return `<pre tabindex="0" aria-label="${e(aria)}"><code>${lines.map((l, i) => { const p = pole(l.t); return `<span class="l${l.s === 'err' ? ' err' : ''}" data-l="${i}"${p ? ` data-pole="${p}"` : ''}>${e(l.t)}</span>`; }).join('\n')}</code></pre>`;
 }
 const wybor = (klucz, legenda, opcje) =>
-  `<fieldset data-js-tylko hidden data-wybor="${klucz}"><legend>${e(legenda)}</legend>${opcje.map(([v, t, s], i) => `<label data-opcja="${klucz}:${v}"><input type="radio" name="${klucz}" value="${e(v)}"${i === 0 ? ' checked' : ''}${Object.entries(s ?? {}).map(([a, b]) => ` data-s-${a}="${e(b)}"`).join('')}><span>${e(t)}</span><i data-slad="${klucz}:${v}" aria-hidden="true"></i></label>`).join('\n')}</fieldset>`;
+  `<fieldset data-js-tylko hidden data-wybor="${klucz}"><legend>${e(legenda)}</legend>${opcje.map(([v, t, s], i) => `<label data-opcja="${klucz}:${v}"><input type="radio" name="${klucz}" value="${e(v)}"${i === 0 ? ' checked' : ''}${Object.entries(s ?? {}).map(([a, b]) => ` data-s-${a}="${e(b)}"`).join('')}><span>${e(t).replace(/ ([aiouwz]) /gi, ' $1&nbsp;')}</span><i data-slad="${klucz}:${v}" aria-hidden="true"></i></label>`).join('\n')}</fieldset>`;
 
 // ---------- sciezka ----------
 // Co robi: jedna linia na etap, tylko to, co zmienia decyzję odwiedzającego. Pełna ścieżka pola zostaje w danych (sciezka-pola.json).
