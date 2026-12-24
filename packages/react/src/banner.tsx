@@ -153,7 +153,10 @@ export function ConsentBanner(props: ConsentBannerProps): ReactNode {
 
   const s = (style: CSSProperties): CSSProperties | undefined => (unstyled ? undefined : style);
   if (!open)
-    return ownButton && consent.status === 'ready' && consent.purposes.some((p) => !p.required) ? (
+    // Also when the backend cannot be reached: a no said then counts at once and is sent later.
+    return ownButton &&
+      consent.status !== 'loading' &&
+      consent.purposes.some((p) => !p.required) ? (
       <button
         ref={reopen}
         type="button"

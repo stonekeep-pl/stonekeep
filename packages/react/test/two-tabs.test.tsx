@@ -397,10 +397,16 @@ describe('a withdrawal on its way', () => {
   const down = (net: Net) => {
     net.post = () => Promise.reject(new TypeError('Failed to fetch'));
   };
-  /** The visitor says no to analytics while the backend cannot be reached, and leaves the page. */
-  async function refusedOffline(): Promise<void> {
+  /**
+   * The visitor says no to analytics while the backend cannot be reached, and leaves the page.
+   * `since`: since when the backend says that the consent to analytics stands.
+   */
+  async function refusedOffline(since?: string): Promise<void> {
     localStorage.setItem(KEY, OLD);
-    ledger[OLD] = { analytics: { granted: true }, marketing: { granted: true } };
+    ledger[OLD] = {
+      analytics: { granted: true, ...(since === undefined ? {} : { since }) },
+      marketing: { granted: true },
+    };
     const net = network();
     const page = open(net);
     await ready();
@@ -499,16 +505,32 @@ describe('a withdrawal on its way', () => {
     expect(posts()).toEqual([]);
   });
 
-  it.each<[string, string | undefined, boolean]>([
-    ['a grant clearly newer than the no', new Date(Date.now() + 3_600_000).toISOString(), true],
+  // The grant is recognised by the `since` that the backend itself gave, and two of them are compared
+  // with each other. The clock of the browser is in none of these rows: it may be wrong by hours.
+  const GIVEN = Date.parse('2026-06-01T10:00:00.000Z');
+  const backendTime = (ms: number | undefined) =>
+    ms === undefined ? undefined : new Date(ms).toISOString();
+  it.each<[string, number | undefined, number | undefined, boolean]>([
+    ['the grant that the no took back: the no stands', GIVEN, GIVEN, false],
     [
-      'a grant a minute older or newer: the clocks may differ, so the no stands',
-      new Date(Date.now() + 60_000).toISOString(),
+      'a grant an hour later than that one: a newer yes, the no is over',
+      GIVEN,
+      GIVEN + 3_600_000,
+      true,
+    ],
+    ['a grant a minute later than that one: a newer yes too', GIVEN, GIVEN + 60_000, true],
+    ['an older grant than that one: an old answer, the no stands', GIVEN, GIVEN - 3_600_000, false],
+    ['a grant without a time: in doubt the no stands', undefined, undefined, false],
+    [
+      'a time where the no knew none: in doubt the no stands',
+      undefined,
+      Date.now() + 3_600_000,
       false,
     ],
-    ['a grant without a time: in doubt the no stands', undefined, false],
-  ])('the backend shows %s', async (_name, since, newer) => {
-    await refusedOffline();
+    ['no time where the no knew one: in doubt the no stands', GIVEN, undefined, false],
+  ])('the backend shows %s', async (_name, taken, shown, newer) => {
+    await refusedOffline(backendTime(taken));
+    const since = backendTime(shown);
     ledger[OLD] = {
       ...ledger[OLD],
       analytics: { granted: true, ...(since === undefined ? {} : { since }) },

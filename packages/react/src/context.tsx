@@ -148,7 +148,10 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
   const [pending, setPending] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  /** Withdrawn by the visitor in this page and not (yet) confirmed by the backend. */
+  /**
+   * Withdrawn by the visitor in this page, not (yet) confirmed by the backend, and not kept by the
+   * client: a no that the client keeps is in `away`, where a newer yes of another tab can end it.
+   */
   const [withheld, setWithheld] = useState<ReadonlySet<string>>(new Set());
   /** Withdrawals on their way that the browser keeps for the next pages too (see the client). */
   const [away, setAway] = useState<readonly string[]>([]);
@@ -156,7 +159,11 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
   const withheldNow = useRef<ReadonlySet<string>>(new Set());
   withheldNow.current = new Set([...withheld, ...away]);
   const readAway = useCallback(() => {
-    setAway(client.withdrawing?.() ?? []);
+    const kept = client.withdrawing?.() ?? [];
+    setAway(kept);
+    setWithheld((here) =>
+      kept.some((p) => here.has(p)) ? new Set([...here].filter((p) => !kept.includes(p))) : here,
+    );
   }, [client]);
   const [placedButtons, setPlacedButtons] = useState(0);
   const opener = useRef<Element | null>(null);

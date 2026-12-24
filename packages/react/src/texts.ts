@@ -17,7 +17,7 @@ export interface ConsentTexts {
   saveFailed: string;
   /** Instead of `saveFailed` when a withdrawal did not arrive and holds in this page only. */
   withdrawalFailed: string;
-  /** When the browser keeps the withdrawal and sends it again from the next page. */
+  /** When the browser keeps the withdrawal, so that the next pages do not use the consent either. */
   withdrawalPending: string;
   /** The button that opens the settings, while a withdrawal waits for the backend. */
   settingsUnsaved: string;
@@ -41,7 +41,7 @@ export const CONSENT_TEXTS_EN: ConsentTexts = {
   withdrawalFailed:
     'Your withdrawal could not be saved. This page does not use the consent any more; please try again so that it is recorded.',
   withdrawalPending:
-    'Your withdrawal could not be saved yet. Neither this page nor the next ones in this browser use the consent; the withdrawal is sent again with the next page, or now with a button below.',
+    'Your withdrawal could not be saved yet. Neither this page nor the next ones in this browser use the consent. Send it again with a button below.',
   settingsUnsaved: 'Privacy settings (withdrawal not saved yet)',
   settings: 'Privacy settings',
 };
@@ -62,7 +62,7 @@ export const CONSENT_TEXTS_PL: ConsentTexts = {
   withdrawalFailed:
     'Nie udało się zapisać wycofania zgody. Ta strona już z niej nie korzysta; spróbuj jeszcze raz, żeby wycofanie zostało zapisane.',
   withdrawalPending:
-    'Wycofania zgody nie udało się jeszcze zapisać. Ani ta, ani kolejne strony w tej przeglądarce z niej nie korzystają; wycofanie zostanie wysłane ponownie z następną stroną albo teraz, przyciskiem poniżej.',
+    'Wycofania zgody nie udało się jeszcze zapisać. Ani ta, ani kolejne strony w tej przeglądarce z niej nie korzystają. Wyślij je ponownie przyciskiem poniżej.',
   settingsUnsaved: 'Ustawienia prywatności (wycofanie jeszcze niezapisane)',
   settings: 'Ustawienia prywatności',
 };

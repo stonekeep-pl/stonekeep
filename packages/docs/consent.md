@@ -221,6 +221,8 @@ Keep `purposes` outside the component (or in `useMemo`): a new list loads the st
 - **Accept all** and **Reject all** are equally prominent.
 - **Customize** shows per-purpose checkboxes. Required purposes are locked on.
 - A failed save shows an alert and leaves the banner open.
+- The button that opens the settings stays when the backend cannot be reached, so a visitor can say no then as well. That no
+  counts at once and is sent when the backend is back.
 - Style it with `className`, the CSS variables `--stonekeep-banner-*`, or `unstyled`.
 
 **Changing the choice later.** Withdrawing has to be as easy as consenting (art. 7(3) RODO), and the text says that
@@ -259,7 +261,10 @@ bottom. You can move it, or put the settings where they cover nothing:
 **Seen in a browser.** A person checked the banner of linia-20 in Chromium only, at 390 and 1900 px, in a light and a dark
 theme: nothing stored or sent before a choice, refusal, consent, withdrawal, keyboard and focus were right; the corner button
 covering a fixed bottom bar and the blue link (1.56:1) were found there and are repaired. Firefox and Safari were not tried.
-The withdrawal that waits for the backend across pages is proven by tests in jsdom; its run in a real browser is still to come.
+A run of the withdrawal that waits for the backend in a real Chromium then found three states in which a consent counted
+although the visitor had said no: a browser clock that is an hour wrong, a visitor known by a session, and a list in the storage
+that could not be read. They are repaired as described under [What is stored in the browser](#what-is-stored-in-the-browser),
+and the repairs are proven by tests in jsdom; their run in a real browser is still to come.
 
 **Colours.** Text, links, the error and the buttons take `--stonekeep-banner-fg` on `--stonekeep-banner-bg`, so a dark
 theme needs only these two. A link can have its own `--stonekeep-banner-link`, and the error its own
@@ -282,7 +287,8 @@ another language give all of them, because the missing ones are English. Names a
 
 ### What is stored in the browser
 
-Without `anonymousId` nothing stays stored. The backend knows the visitor from its own session.
+Without `anonymousId` nothing stays stored while every choice arrives. The backend knows the visitor from its own session.
+Only a withdrawal that did not arrive is kept until it has (see [A visitor known by a session](#a-visitor-known-by-a-session)).
 
 With `anonymousId` (for visitors without an account; switch it off for a signed-in one, e.g. `anonymousId={!user}`):
 
@@ -291,7 +297,7 @@ With `anonymousId` (for visitors without an account; switch it off for a signed-
 | Before a choice               | Nothing. The state is asked for without an id                                                                                  |                                                                                                                                          | There is nothing to prove yet                                                                                       |
 | After refusing everything     | `stonekeep.consentId.refused`: the refused purposes, the day and the policy version. No id, and nothing is sent to the server  | 180 days, or until the policy version changes or the visitor consents. The note is removed on the first visit after that                 | So that the question does not come back on every page. Everybody who refused that day has the same note             |
 | After consenting to a purpose | `stonekeep.consentId`: a random UUID, sent in the header `x-stonekeep-consent-id` with every request to the endpoint           | Until everything is withdrawn or the visitor clears the browser. It has no end date; a new `policyVersion` asks again, under the same id | The controller has to be able to show the consent (art. 7(1) RODO), and the visitor has to be able to withdraw it   |
-| After any choice              | `stonekeep.consentId.choices`: per purpose the last choice, its id, moment, order, source and whether the backend confirmed it | While the id is; a no that was not confirmed until the backend confirms it, a newer consent, another id or a clearly newer grant there   | A late answer must not replace the visitor's last word, and the next page must not use a consent that was withdrawn |
+| After any choice              | `stonekeep.consentId.choices`: per purpose the last choice, its id, moment, order, source and whether the backend confirmed it | While the id is; a no that was not confirmed until the backend confirms it, a newer consent, another id or a later grant there           | A late answer must not replace the visitor's last word, and the next page must not use a consent that was withdrawn |
 | After withdrawing everything  | The withdrawal is recorded under the id, then the id is removed and the note of a refusal takes its place                      | As for a refusal                                                                                                                         | Somebody who withdrew is recognisable no longer than somebody who never agreed                                      |
 
 `storageKey` changes the names. **Without storage** (private mode, site data blocked) everything above lives in the open page
@@ -318,18 +324,55 @@ or one more than the newest choice), the source, and whether the backend has con
   - On the next page and in the other tabs these purposes are not granted and are in `unsaved`. Each page sends the
     withdrawal again once when it loads, without a click.
   - It goes when the backend confirms it, when the visitor consents again, when it belongs to an id that is no longer the one in
-    the browser, and when the backend shows a grant of that purpose that is clearly newer: more than five minutes after the no,
-    because the clocks of the browser and the server can differ. A grant without a time, or one within those five minutes,
-    is in doubt, and then the no stands and is sent again.
+    the browser, and when the backend shows a later grant than the one the no took back.
+  - **The two clocks are never compared.** The clock of a browser can be wrong by hours, so the moment of the click says nothing
+    about a `since` of the backend. With the no the browser keeps the `since` (and the policy version) of the grant it takes
+    back, as the backend itself gave it. The same `since` in a later answer is the same grant: the no stands and is sent again.
+    A later `since` is a newer yes, given on another way: the no is over and is not sent over it. An earlier one is an old
+    answer, and a grant without a time, or one whose time cannot be compared, is in doubt: then the no stands too.
+  - A no that knows no grant (said while the backend could not be read, or after a consent that was confirmed with `204`)
+    stands until the backend confirms it or the visitor consents again.
   - When that fails as well, the banner does not come back by itself on every page: the no is already in force, and a shop should
     not be covered on each page for it. The button that opens the settings says "withdrawal not saved yet" (the corner button and
     `<ConsentSettingsButton>`; a link of your own can read `unsaved`). In the settings the message says it and the buttons repeat it.
+  - A tab whose no was overtaken by a yes of another tab shows the consent again as soon as it hears of it, without a reload.
   - Without storage the no holds in this page only, and the message says "this page" and no more.
-  - Signed in without `anonymousId`, it holds in this page only too: the browser cannot tell whose session the next page has,
-    and a no kept for one person must not be sent for another one.
 
-**A first consent that the backend refused** (an error answer) takes its id away again, when the id was made for it and
-nothing else stands under it. When the answer did not come at all, the id stays: the backend may have the consent.
+#### A visitor known by a session
+
+Signed in without `anonymousId`, or with it when the backend answers a request without an id with decisions, the browser cannot
+tell whose session the next page has. A no that did not arrive is kept all the same, in `stonekeep.consentId.choices`, without
+anything that says who it was: the purpose, the moment, the order, the source, and the `since` and policy version of the grant it
+takes back. The grant is what recognises it:
+
+| The next page finds                          | What happens                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------- |
+| The same grant (the same `since`)            | Not granted, in `unsaved`, and the withdrawal is sent again once                      |
+| Another grant, earlier or later              | Granted, and nothing is sent: it is a newer yes, or another person who signed in here |
+| A grant without `since`, or the no knew none | Not granted and in `unsaved`, but nothing is sent: the grant may be somebody else's   |
+| No grant                                     | Nothing to do                                                                         |
+
+- So nobody's consent is withdrawn for somebody else, and with `since` nobody's is withheld for somebody else either. The note
+  waits until the grant it belongs to is shown again and its withdrawal has arrived; a yes of the visitor for a purpose that is
+  held here ends it too. At most 16 such notes are kept, the oldest goes first.
+- **A backend without `since` cannot be made safe for two people in one browser.** In doubt the purpose is not used, the
+  settings button says "withdrawal not saved yet", and the visitor at the screen decides: a no is sent, a yes ends the doubt.
+  When that visitor is the second person and says yes, the first person's no is forgotten. Give `since`.
+- A no said after another tab changed something, and before this page could read the backend again, knows no grant and is
+  treated like the third row.
+
+#### A list that cannot be read
+
+When `stonekeep.consentId.choices` is there but is not what the SDK writes (no JSON, not a list, or a single item it does not
+know), a no may have been lost with it. Then nothing optional is granted: the purposes that the backend shows as granted count
+as undecided, the banner asks again, and each purpose counts again from the moment the visitor has answered for it. The list is
+replaced by a mark of this doubt, which goes when every purpose has an answer. Clearing the storage is different: then
+nothing is known in the browser, and the backend is asked.
+
+**A first consent that the backend refused** (an error answer) takes its id away again, when the id was made for it and no
+consent stands or may stand under it: none confirmed, none on its way, none without an answer. A no that the settings saved
+at the same moment under the new id takes nothing back and goes with it. When the answer did not come at all, the id stays:
+the backend may have the consent.
 
 **An id is never removed because an answer names no consent.** The answer may be older than the consent: from another tab, a
 cache or a read replica. The id goes only after the backend has confirmed the withdrawal of every optional purpose in one go; where this
@@ -350,16 +393,28 @@ orders, accounts or statistics, and do not use it as a key of a customer.
 
 ### Backend protocol
 
+| Request          | Body / response                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------- |
+| `GET {endpoint}` | Response: `{ purposes: { [id]: { granted, since, policyVersion? } }, policyVersion? }` |
+
+`since` names the decision: the same text in every answer while the same decision stands, and a later moment for a later
+decision, in the order in which the backend itself puts its decisions. The SDK recognises a grant by it and compares two of
+them only with each other (see above). Without it a withdrawal that did not arrive cannot give way to a newer consent, and two
+people in one browser cannot be told apart. `ledger.status()` gives it: the `occurredAt` of the decision, or the moment it was
+recorded.
+
 | Request           | Body / response                                                                                     |
 | ----------------- | --------------------------------------------------------------------------------------------------- |
-| `GET {endpoint}`  | Response: `{ purposes: { [id]: { granted, since, policyVersion? } }, policyVersion? }`              |
 | `POST {endpoint}` | Body: `{ purpose, action: 'granted' \| 'withdrawn', policyVersion?, source, occurredAt, sequence }` |
 
 `occurredAt` is the moment of the click by the clock of the browser, `sequence` its order among all tabs of that browser.
+A withdrawal is never sent as earlier than the grant it takes back: when the clock of the browser shows a moment before the
+`since` of that grant, `occurredAt` is one millisecond after it, so a backend that orders by the moment accepts the no.
 **Never let an earlier decision of a visitor replace a later one:** order the decisions of one visitor by `occurredAt`, then
 `sequence`, not by the moment they arrive. The ledger of Stonekeep does that when you pass both, as below. A backend that
 keeps the last arrival instead is still repaired by the SDK when one of its tabs sees the late answer, but not when that tab
-was closed in between.
+was closed in between. The same holds for a no that is sent again from a later page: with such a backend it can arrive after a
+newer yes of another device and replace it. That errs on the side of the withdrawal, and the visitor can consent again.
 
 Answer a `POST` with the new state, as for `GET`, or with `204`. Anything else, such as `{ "ok": true }`, `202` or a page, is no
 confirmation: the visitor gets an error. Read the state from the primary database after a write, and send

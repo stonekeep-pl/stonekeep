@@ -41,10 +41,20 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   always goes to the backend; "nothing to withdraw" is concluded only from an answer of the backend. A first consent that the
   backend refused takes its new id away again.
 - **A withdrawal counts at once, also on the next pages.** `isGranted()` is `false` from the click on, also when the backend has
-  not confirmed it; `consents` keeps the backend's state and `unsaved` lists such withdrawals. With `anonymousId` the browser
-  keeps the no on its way (in `stonekeep.consentId.choices`) until the backend confirms it: the next pages and the other tabs
-  do not use the consent and send the withdrawal again once. A newer consent, another id or a clearly newer grant at the
-  backend ends it. The settings button then says "withdrawal not saved yet" instead of showing the banner on every page.
+  not confirmed it; `consents` keeps the backend's state and `unsaved` lists such withdrawals. The browser keeps the no on its
+  way (in `stonekeep.consentId.choices`) until the backend confirms it: the next pages and the other tabs do not use the consent
+  and send the withdrawal again once. A newer consent, another id or a later grant at the backend ends it. The settings button
+  then says "withdrawal not saved yet" instead of showing the banner on every page; it also stays while the backend cannot be
+  reached, so a no can be said then.
+- **A grant is recognised by its `since`, never by the clock of the browser.** A real Chromium showed that a clock an hour
+  wrong let a consent count after a no, or sent an old no over a newer yes. Now the no remembers the `since` of the grant it takes
+  back: the same `since` later means the no stands, a later one means a newer yes. A no is also sent as later than that grant.
+  **Let your backend give `since`**, the same text while the same decision stands; without it a no stands until it is confirmed.
+- **A visitor known by a session keeps a no that did not arrive too**, without anything that says who it was. It is sent again
+  only when the backend shows the grant it took back, so another person who signs in in the same browser is neither withheld
+  nor withdrawn. A backend without `since` cannot tell two people apart: then the purpose is not used until the visitor chooses.
+- **A list in the storage that cannot be read grants nothing.** The banner asks again, and each purpose counts from the answer on.
+- **A first consent that the backend refused leaves no id**, also when the settings saved a no with it or two were refused at once.
 - **The choice can be changed.** After it the banner leaves a button that opens the settings; `<ConsentSettingsButton>` or
   `openSettings()` puts it where the site wants. Without any of them the text no longer promises a change.
 - **The banner is a region and no longer calls itself a dialog.** Tests and styles that look for `role="dialog"` have to
