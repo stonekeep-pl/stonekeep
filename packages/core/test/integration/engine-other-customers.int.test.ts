@@ -125,7 +125,7 @@ describe('a number that two customers have', () => {
     expect(await copied('7', hers('zamowienia', 'klient_nr'))).not.toContain('zamowienie');
     // A person who looked at them may say that none is hers.
     const said = await plan('7', [
-      { table: 'zamowienia', column: 'klient_nr', answer: 'not_hers' },
+      { table: 'zamowienia', column: 'klient_nr', answer: 'not_hers', shared: true },
     ]);
     expect(open(said, 'zamowienia')).toEqual([]);
     expect(said.judged).toContainEqual(

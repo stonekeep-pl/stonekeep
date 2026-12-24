@@ -1381,6 +1381,20 @@ export class PostgresConnector implements Connector {
               .map((a) => a.column),
             heldBelow: true,
           });
+        // `placeSteps` plans nothing for them in an anonymization: a row of hers that stays keeps the
+        // request open.
+        if (mode !== 'delete')
+          for (const { table, rows: list } of mine.go)
+            uncovered.push({
+              table,
+              reason: 'looks_linked',
+              rows: list.length,
+              columns: what.answers
+                .filter((a) => a.table === table && a.answer === 'hers')
+                .map((a) => a.column),
+              heldBelow: true,
+              notCleared: true,
+            });
         const policy = options.retention?.policy;
         decisions = [
           ...(await askOwnership(
@@ -1427,7 +1441,19 @@ export class PostgresConnector implements Connector {
         const gone = new Map([...going].map(([t, list]) => [t, new Set(list)]));
         for (const p of mine.go)
           gone.set(p.table, new Set([...(gone.get(p.table) ?? []), ...p.rows]));
-        const hanging = await hangingRows(client, catalog, config, ids, gone, rows.own);
+        const hanging = await hangingRows(
+          client,
+          catalog,
+          config,
+          ids,
+          gone,
+          new Map(
+            [...new Set([...rows.own.keys(), ...(places.asked?.keys() ?? [])])].map((t) => [
+              t,
+              new Set([...(rows.own.get(t) ?? []), ...(places.asked?.get(t) ?? [])]),
+            ]),
+          ),
+        );
         for (const one of hanging.open) uncovered.push(one);
         const judged = [...places.judged, ...hanging.kept];
         for (const one of looked.elsewhere) uncovered.push(withSource(one, around));

@@ -147,7 +147,7 @@ e-mail takes the same rows in the dialog and with `--place`.
 and his. A row with it is hers only together with the rest of that unique key, when its table has those columns too
 (`sklep_id` beside `klient_nr`, or `klient_sklep_id`). Without them, or where they are empty, nobody can say whose
 the row is: it is named as such (`sharedKey`), it is never deleted or copied as hers whatever is answered, and the
-request stays open until a person says that none of these rows is hers (`--place table.column=not-hers`). The key of
+request stays open until a person says that none of these rows is hers (`--place table.column=shared-not-hers`). The key of
 the request itself and a column with a unique index of its own are never such a number. The wall goes by the same
 rule: below a row of hers, over a declared key, a row with such a number is hers only by the whole key; his row
 (the other shop) and a row nobody can place are not in the plan. A column of the table of people with a unique
@@ -277,6 +277,22 @@ means something else, write `owner` for the table yourself next to `foreignKeys`
 e-mail, phone or key of the person: an id column for her ids, a number column such as `customer_no` for her
 numbers, whatever column the config uses as the key. With nothing to compare, the place stays open. Not there: the report says so. There: asked in every case, because one
 answer says nothing about the next person (`--place "newsletter.email=hers"` or `=not-hers` in a script).
+
+**A column refers to one column of the table of people, never to all her numbers at once.** `klient_id`, `id_klienta`
+and `customer_ref` are compared with the key of the request; `stary_id` with her `stary_id`, `klient_nr` with her `nr`,
+`klient_crm_id` with her `crm_id`. His id is her old id in some shop, so a union of her numbers would hand her his
+rows. A row that holds the value of ANOTHER column of her row is his where another person has that value in the column
+that is compared, and nothing is said. Otherwise it is asked about apart, with the name of her column
+(`=side-hers`, `=side-not-hers`), and it is never in one count or one answer with the rows found by the right number.
+Which columns of her row are numbers at all goes by their names (`secondNumber`): a name that says something else
+(`firma_id`, `kraj_id`, `opiekun_id`, `nr_domu`) is none, and that only saves questions. A column called like another
+table (`user_id` beside `users`, `pracownik_id` beside `pracownicy`) is a key to that table and no place of the person.
+
+**An answer counts for the rows its question named, no more and no less.** One column can have several questions: about
+rows of other people with her value in them (`=leave`), about rows with a number that two people have
+(`=shared-not-hers`), about rows with another number of hers (`=side-hers`, `=side-not-hers`), and about the rest
+(`=hers`, `=not-hers`). Each answer settles its own rows only, in the dialog and
+on the command line, in any order; `hers` and `not-hers` given for the same rows are no answer.
 
 **A row that a key gives to somebody else is never deleted or copied as hers**, whatever is written in it and
 whatever is answered. Her phone in the note of another customer's order says nothing about whose order it is. The

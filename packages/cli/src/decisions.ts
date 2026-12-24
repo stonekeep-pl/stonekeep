@@ -26,6 +26,10 @@ export interface PlaceAnswer {
   table: string;
   column: string;
   answer: 'hers' | 'not_hers' | 'leave';
+  /** About the rows with a number of hers that another person has too, and only about them. */
+  shared?: true;
+  /** About the rows with another number of hers than the column is compared with, and only about them. */
+  side?: true;
 }
 export interface Answers {
   config: ConfigDecision[];
@@ -180,9 +184,24 @@ const heldPl = (d: Shared): string =>
 /** Her number, and another person's too: nobody can say whose these rows are. */
 const sharedKeyPl = (u: UncoveredTable, subject: SubjectKey): string => {
   const one = u.rows === 1;
+  if (u.numbering !== undefined)
+    return (
+      `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${list(u.columns ?? [])} ma wartość, która wskazuje dwie osoby z tabeli ${subject.table}: ` +
+      `u tej osoby jest w kolumnie ${list(u.numbering.hers)}, a u innej osoby w kolumnie ${list(u.numbering.his)}. ` +
+      `Nazwa kolumny nie mówi, którą numerację trzyma, więc ${one ? 'tego wiersza' : 'tych wierszy'} nie usuwam ani nie kopiuję.`
+    );
   return (
     `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${list(u.columns ?? [])} ma numer tej osoby, który ma też inna osoba z tabeli ${subject.table}. ` +
     `Nic w ${one ? 'tym wierszu' : 'tych wierszach'} nie mówi, o kogo chodzi, więc ${one ? 'go' : 'ich'} nie usuwam ani nie kopiuję.`
+  );
+};
+/** Rows with the value of another column of her row than the one this column is compared with. */
+const sidePl = (u: UncoveredTable, subject: SubjectKey): string => {
+  const from = u.side?.from ?? [];
+  const one = from.length === 1;
+  return (
+    `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${list(u.columns ?? [])} ma tę samą wartość, co u tej osoby ${one ? 'kolumna' : 'kolumny'} ${list(from)} w tabeli ${subject.table}. ` +
+    `To może być jej drugi numer, ale może też oznaczać coś innego (np. jej firmę, grupę albo opiekuna), więc pytam o te wiersze osobno.`
   );
 };
 /** Rows below hers whose own column of a customer names nobody. */
@@ -377,13 +396,25 @@ export function printDecisions(
         );
         continue;
       }
+      if (u.side) {
+        io.stdout(
+          `  ${sidePl(u, subject)}\n` +
+            (u.columns ?? [])
+              .map(
+                (c) =>
+                  `    tylko w tej sprawie: --place "${u.table}.${c}=side-hers" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=side-not-hers"\n`,
+              )
+              .join(''),
+        );
+        continue;
+      }
       if (u.sharedKey) {
         io.stdout(
           `  ${sharedKeyPl(u, subject)}\n` +
             (u.columns ?? [])
               .map(
                 (c) =>
-                  `    sprawdzone, nie ma wśród nich jej wierszy: --place "${u.table}.${c}=not-hers"\n`,
+                  `    sprawdzone, nie ma wśród nich jej wierszy: --place "${u.table}.${c}=shared-not-hers"\n`,
               )
               .join(''),
         );
@@ -790,6 +821,23 @@ export async function askDecisions(
         out.places.push({ table: u.table, column, answer: answer === 2 ? 'hers' : 'not_hers' });
       return;
     }
+    if (u.side) {
+      const answer = await choose(sidePl(u, subject), [
+        PLACE_OPEN,
+        `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}.`,
+        forCopy
+          ? 'To nie są jej dane: nie ma ich w kopii.'
+          : 'To nie są jej dane: wiersze zostają, raport to zapisze.',
+      ]);
+      if (answer === 2 || answer === 3)
+        out.places.push({
+          table: u.table,
+          column,
+          answer: answer === 2 ? 'hers' : 'not_hers',
+          side: true,
+        });
+      return;
+    }
     if (u.sharedKey) {
       const answer = await choose(sharedKeyPl(u, subject), [
         forCopy
@@ -797,7 +845,8 @@ export async function askDecisions(
           : 'Sprawdzę i poprawię ręcznie. Sprawa zostanie otwarta.',
         'Sprawdzone, nie ma wśród nich jej wierszy: wszystkie zostają, raport to zapisze.',
       ]);
-      if (answer === 2) out.places.push({ table: u.table, column, answer: 'not_hers' });
+      if (answer === 2)
+        out.places.push({ table: u.table, column, answer: 'not_hers', shared: true });
       return;
     }
     if (u.people) {
@@ -855,7 +904,7 @@ export async function askDecisions(
     const columns = u.columns ?? [];
     const [first] = columns;
     if (first === undefined) continue;
-    if (u.theirs || u.sharedKey || u.nobody) {
+    if (u.theirs || u.sharedKey || u.nobody || u.side) {
       await onePlace(u, first);
       continue;
     }

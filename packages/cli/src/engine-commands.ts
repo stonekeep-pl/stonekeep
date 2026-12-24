@@ -347,6 +347,10 @@ const untouchedPl = (u: UncoveredTable): string => {
   // Found, and nobody has said yet whose it is.
   if (u.reason === 'not_linked' && u.rows !== undefined && u.rows > 0)
     return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
+  if (u.side !== undefined)
+    return `${n} z tą samą wartością, co u tej osoby ${u.side.from.join(', ')}. Nikt jeszcze nie rozstrzygnął, czy to jej wiersze`;
+  if (u.notCleared)
+    return `${n} bez zmian mimo odpowiedzi „to jej dane”: anonimizacja nie obejmuje wierszy, których z tą osobą nie łączy żaden klucz. Usuń je zwykłym usuwaniem, bez --mode anonymize`;
   if (u.heldBelow)
     return `${n} bez zmian mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać`;
   if (u.nobody !== undefined)
@@ -999,14 +1003,22 @@ const savedPl = ({ saved }: Talk): string | undefined =>
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
   return (values ?? []).map((v) => {
-    const m = /^([^.=]+)\.([^.=]+)=(hers|not-hers|leave)$/.exec(v);
+    const m =
+      /^([^.=]+)\.([^.=]+)=(hers|not-hers|side-hers|side-not-hers|shared-not-hers|leave)$/.exec(v);
     if (!m?.[1] || !m[2])
       throw new StonekeepError(
         'CONFIG',
-        '--place ma postać <tabela>.<kolumna>=hers, =not-hers albo =leave, tak jak wypisuje ją próba.',
+        '--place ma postać <tabela>.<kolumna>=hers, =not-hers, =side-hers, =side-not-hers, =shared-not-hers albo =leave, tak jak wypisuje ją próba.',
       );
-    const answer = m[3] === 'hers' || m[3] === 'leave' ? m[3] : 'not_hers';
-    return { table: m[1], column: m[2], answer };
+    const said = m[3] ?? '';
+    const answer = said === 'leave' ? said : said.endsWith('not-hers') ? 'not_hers' : 'hers';
+    return {
+      table: m[1],
+      column: m[2],
+      answer,
+      ...(said.startsWith('shared-') ? { shared: true as const } : {}),
+      ...(said.startsWith('side-') ? { side: true as const } : {}),
+    };
   });
 }
 

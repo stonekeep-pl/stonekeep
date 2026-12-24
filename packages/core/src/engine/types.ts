@@ -71,9 +71,23 @@ export interface DeleteOptions extends OperationOptions {
    * What a person said about places without a link, for this one request only: `hers` deletes the
    * rows with her value, `not_hers` leaves them. Rows that a key gives to somebody else (`theirs`) stay
    * with `hers` too; only `leave` settles them. Anything not named keeps the request open.
+   * An answer counts for the rows its question named and for no others: `leave` for rows of other people,
+   * `not_hers` with `shared` for rows with a number that two people have (`sharedKey`), an answer with
+   * `side` for rows with another number of hers than the column is compared with, `hers` and `not_hers`
+   * for the rest. Two answers about the same rows that contradict each other are none.
    */
-  places?: readonly { table: string; column: string; answer: 'hers' | 'not_hers' | 'leave' }[];
+  places?: readonly PlaceAnswer[];
   beforeCommit?: (pending: PendingErasure) => void;
+}
+
+export interface PlaceAnswer {
+  table: string;
+  column: string;
+  answer: 'hers' | 'not_hers' | 'leave';
+  /** About the rows with a number of hers that another person has too, and only about them. */
+  shared?: true;
+  /** About the rows of `UncoveredTable.side`, and only about them. */
+  side?: true;
 }
 
 /** What the database itself says about an earlier deletion. */
@@ -245,11 +259,24 @@ export interface UncoveredTable {
    * below them.
    */
   heldBelow?: true;
+  /** With `heldBelow`: nothing hangs below them, but an anonymization has no columns planned for them. */
+  notCleared?: true;
   /**
    * Her number in `columns` is the number of another person too (`nr = 5` in two shops), and nothing in the
    * row says which of them is meant. Such rows are never deleted or copied as hers.
    */
   sharedKey?: true;
+  /**
+   * With `sharedKey`, why: the name of the column does not say which numbering it holds, and the value is
+   * in `hers` of her row and in `his` of the row of another person (her id 2 is his `nr_klienta` 2).
+   */
+  numbering?: { hers: string[]; his: string[] };
+  /**
+   * `columns` is compared with one column of hers (`klient_id` with her id). These rows hold the value of
+   * another column of her row instead (`from`: her `stary_id`, her `xyz_id`), and no other person has that
+   * value where `columns` is compared. Hers or not, only a person can say; asked apart from every other row.
+   */
+  side?: { from: string[] };
   /**
    * These rows point at rows of hers in `parent` through `columns` of the entry, and their own columns of a
    * customer (`nobody.columns`) name nobody: empty, a guest, a customer who is gone. They are not hers until
