@@ -15,21 +15,62 @@ export function parseJsonText(text: string): unknown {
 }
 
 /** A map of a hundred thousand fields fits. The parsers need many times the size of a file in memory. */
-const MAX_OWN_FILE = 25 * 1024 * 1024;
+const MAX_OWN_JSON = 25 * 1024 * 1024;
+/** People write these, and their parser is slower by far. */
+const MAX_OWN_YAML = 5 * 1024 * 1024;
+/** More columns than a scan judges. */
+const MAX_ENTRIES = 300_000;
+
+/** The size of a file, when it may be read: a pipe would be waited for without end. */
+export function refuseLargeFile(path: string | URL): void {
+  const most = /\.ya?ml$/i.test(String(path)) ? MAX_OWN_YAML : MAX_OWN_JSON;
+  const found = statSync(path);
+  if (!found.isFile()) throw new Error('not a file');
+  if (found.size > most) throw new Error(`larger than ${most / 1024 / 1024} MB`);
+}
+
+/** The bytes of a file of the project. Anything else, a pipe above all, is refused before it is opened. */
+export function readOwnBytes(path: string): Buffer {
+  if (!statSync(path).isFile()) throw new Error('not a file');
+  return readFileSync(path);
+}
+
+/**
+ * Counts the entries of all lists before a schema looks at them: it goes through a list that is too long to
+ * its end, and keeps a complaint about every entry. An object of fixed keys has a few dozen of them.
+ */
+export function refuseLongLists(value: unknown): void {
+  let entries = 0;
+  const open: unknown[] = [value];
+  while (open.length > 0) {
+    const now = open.pop();
+    if (typeof now !== 'object' || now === null) continue;
+    const inside: unknown[] = Array.isArray(now) ? now : Object.values(now);
+    if (Array.isArray(now) || inside.length > 100) entries += inside.length;
+    if (entries > MAX_ENTRIES) throw new Error(`more than ${MAX_ENTRIES} entries`);
+    for (const x of inside) if (typeof x === 'object') open.push(x);
+  }
+}
 
 /** The text of a file that configures Stonekeep: the settings, the map, the record. */
 export function readOwnFile(path: string | URL): string {
-  const found = statSync(path);
-  // a pipe would be waited for without end
-  if (!found.isFile()) throw new Error('not a file');
-  if (found.size > MAX_OWN_FILE) throw new Error(`larger than ${MAX_OWN_FILE / 1024 / 1024} MB`);
+  refuseLargeFile(path);
   return readFileSync(path, 'utf8');
 }
 
 /** A JSON file of a project. `said` begins the message: `Cannot parse datamap`. */
 export function readJson(path: string | URL, code: StonekeepErrorCode, said: string): unknown {
   try {
-    return parseJsonText(readOwnFile(path));
+    refuseLargeFile(path);
+  } catch (error) {
+    // it is not even read: `Cannot read datamap x.json: not a file`
+    const read = said.replace(/^Cannot parse/, 'Cannot read');
+    throw new StonekeepError(code, `${read} ${String(path)}: ${errorMessage(error)}`);
+  }
+  try {
+    const value = parseJsonText(readOwnFile(path));
+    refuseLongLists(value);
+    return value;
   } catch (error) {
     throw new StonekeepError(code, `${said} ${String(path)}: ${errorMessage(error)}`);
   }
