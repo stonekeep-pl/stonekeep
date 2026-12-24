@@ -10,10 +10,13 @@
  * Local addresses only. The database, its login and the folder are made here and removed at the end
  * (KEEP=1 leaves them). Exit 0: every check passed.
  */
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { engineCli, here, last, part, root, say, throwAway, whole } from './lib.mjs';
 import { search } from './search.mjs';
+
+const { unzipSync, strFromU8 } = createRequire(join(root, 'package.json'))('fflate');
 
 if (process.env.WORDPRESS) whole('WordPress 7.2', process.env.WORDPRESS, 4_230);
 if (process.env.WOOCOMMERCE) whole('WooCommerce 11.3.2', process.env.WOOCOMMERCE, 5_454);
@@ -78,6 +81,50 @@ try {
     php('seed.php', [mode]);
     const made = last(php('people.php'));
     const { anna } = made.users;
+    // In the table of customers of WooCommerce: a guest with her e-mail, and another customer whose
+    // customer_id is her id of WordPress. Both number ranges count from 1, so they meet.
+    const lookup = `${env.SP_DB}.${PREFIX}wc_customer_lookup`;
+    const fields = (
+      await shop.sql(
+        `SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${env.SP_DB}' AND TABLE_NAME = '${PREFIX}wc_customer_lookup' ORDER BY ORDINAL_POSITION`,
+      )
+    ).map((r) => r.c);
+    const has = async (where) =>
+      (await shop.sql(`SELECT customer_id FROM ${lookup} WHERE ${where}`)).length > 0;
+    const put = async (values) => {
+      const cols = fields.map((c) => `\`${c}\``).join(', ');
+      const pick = fields
+        .map((c) =>
+          c in values ? (values[c] === null ? 'NULL' : `'${String(values[c])}'`) : `\`${c}\``,
+        )
+        .join(', ');
+      await shop.sql(
+        `INSERT INTO ${lookup} (${cols}) SELECT ${pick} FROM ${lookup} WHERE user_id = ${made.users.bartek}`,
+      );
+    };
+    if (!(await has(`customer_id = ${anna}`)))
+      await put({
+        customer_id: anna,
+        user_id: null,
+        username: '',
+        email: 'cezary@example.test',
+        first_name: 'Cezary',
+      });
+    // A row of WooCommerce for a guest comes later, from a background job; here it is at once. The report of
+    // the plugin counts it among her rows of analytics.
+    const guestAdded = !(await has("user_id IS NULL AND email = 'Anna@Example.test'"));
+    if (guestAdded)
+      await put({
+        customer_id:
+          Number((await shop.sql(`SELECT MAX(customer_id) AS m FROM ${lookup}`))[0].m) + 1,
+        user_id: null,
+        username: '',
+        email: 'Anna@Example.test',
+        first_name: 'Anna',
+      });
+    const table = () =>
+      shop.sql(`SELECT * FROM ${lookup} ORDER BY customer_id`).then((r) => JSON.stringify(r));
+    const lookupBefore = await table();
     const before = await content();
     // The engine looks too, as a shop of ours would run it: how many questions a person gets. Only said.
     const work = join(shop.dir, `engine-${mode}`);
@@ -103,6 +150,54 @@ try {
         .sort()
         .join(', ')}`,
     );
+    // Whose row of wc_customer_lookup the engine takes: its step, its copy, and an apply that is refused.
+    const step = (part(plan, 'steps') ?? []).find(
+      (s) => s.table === `${PREFIX}wc_customer_lookup` && s.rows > 0,
+    );
+    say(`       wc_customer_lookup in the plan: ${JSON.stringify(step ?? null)}`);
+    const zip = join(work, 'kopia.zip');
+    const exported = stonekeep(['export', '--subject-env', 'KTO', '-o', zip], {
+      KTO: String(anna),
+    });
+    if (!existsSync(zip)) {
+      // The copy asks about the row first. As a person who keeps it in her copy would answer, in a folder of its own.
+      say(
+        `       the copy asks first (exit ${exported.code}): ${exported.out.replace(/\s+/g, ' ').slice(0, 300)}`,
+      );
+      const kept = join(work, 'kopia');
+      mkdirSync(kept, { recursive: true });
+      const config = readFileSync(join(work, 'stonekeep.connector.yaml'), 'utf8');
+      const line = `  ${PREFIX}wc_customer_lookup:\n`;
+      writeFileSync(
+        join(kept, 'stonekeep.connector.yaml'),
+        config.includes(line)
+          ? config.replace(
+              line,
+              `${line}    copyRows: [{ column: customer_id, action: keep, reason: to jej wiersz }]\n`,
+            )
+          : config,
+      );
+      engineCli(kept, url)(['export', '--subject-env', 'KTO', '-o', zip], { KTO: String(anna) });
+    }
+    const files = existsSync(zip) ? unzipSync(readFileSync(zip)) : {};
+    const file = files[`data/${PREFIX}wc_customer_lookup.json`];
+    const copied = file === undefined ? [] : JSON.parse(strFromU8(file)).rows;
+    const all = JSON.parse(await table());
+    const ids = (rows) => rows.map((x) => Number(x.customer_id)).sort((x, y) => x - y);
+    say(
+      `       wc_customer_lookup: ${all.map((x) => `${x.customer_id}/${x.user_id ?? 'NULL'}/${x.first_name}`).join(' ')}; her id ${anna}; copied ${ids(copied).join(' ')}`,
+    );
+    check(
+      'the engine takes from wc_customer_lookup the row whose user_id is hers, and only it',
+      [step?.rows ?? 0, ids(copied)],
+      [1, ids(all.filter((x) => Number(x.user_id) === anna))],
+    );
+    const tried = stonekeep(['delete', '--apply', '--subject-env', 'KTO'], { KTO: String(anna) });
+    check(
+      'an apply into the database of the shop is refused, and wc_customer_lookup stays byte for byte',
+      [tried.code === 0, await table()],
+      [false, lookupBefore],
+    );
     const r = report(anna);
     check('the report changes no table of the shop', await content(), before);
     check('the storage is told', r.storage, storage);
@@ -117,7 +212,13 @@ try {
     );
     check('every group is counted', counts(r), {
       ...{ account: 1, orders: 3, refunds: 1, shipping: 1, notes: counts(r).notes },
-      ...{ tokens: 1, downloads: 2, sessions: 0, analytics: 1, unknown_extension: null },
+      ...{
+        tokens: 1,
+        downloads: 2,
+        sessions: 0,
+        analytics: guestAdded ? 2 : 1,
+        unknown_extension: null,
+      },
     });
     check(
       'fields and tables of extensions are named',
