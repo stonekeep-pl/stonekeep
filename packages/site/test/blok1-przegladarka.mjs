@@ -491,9 +491,10 @@ try {
     await ctx.close();
   }
 
-  /* ---------- print ---------- */
-  {
-    const { ctx, page } = await otworz(szer);
+  /* ---------- print: in the wide window, and at the width of a sheet of A4, where the layout of a narrow window applies
+     (there the words stand by absolute places and the block once had no height on paper) ---------- */
+  for (const o of [szer, { n: 'A4 794x1123', w: 794, h: 1123 }]) {
+    const { ctx, page } = await otworz(o);
     await page.goto(`${base}/`, { waitUntil: 'load' });
     await koniecZdarzenia(page);
     await page.emulateMedia({ media: 'print' });
@@ -515,7 +516,7 @@ try {
       return { h1: [...document.querySelectorAll('.blok1 h1 .w')].every(w), zdanie: w('.blok1 .zdanie'), a: w('.blok1 .plyta a'), uwaga: w('.uwaga-wersji'), drugie: w('.blok2 h2'), kadr: w('.blok1 [data-scena-kadr]'), plotno: [...document.querySelectorAll('.blok1 canvas')].every((c) => getComputedStyle(c).display === 'none' || c.getBoundingClientRect().height === 0) };
     });
     // paper has no links to follow and no stage: the words stay
-    sprawdz('print', 'headline, sentence, second sentence and the warning are printed; the slab, the stage and the canvas are not', d.h1 && d.zdanie && !d.a && d.uwaga && d.drugie && d.plotno && !d.kadr, JSON.stringify(d));
+    sprawdz(`${o.n} print`, 'headline, sentence, second sentence and the warning are printed; the slab, the stage and the canvas are not', d.h1 && d.zdanie && !d.a && d.uwaga && d.drugie && d.plotno && !d.kadr, JSON.stringify(d));
     await ctx.close();
   }
 
