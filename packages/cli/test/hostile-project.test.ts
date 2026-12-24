@@ -623,6 +623,37 @@ describe('a file over the size of a schema, with no earlier map', () => {
     expect(said.warnings.join()).toContain('api/zaden.json');
   }, 60_000);
 
+  it('is a hole exactly when a small file with the same keys would be read as a schema', async () => {
+    const pad = 'x'.repeat(5 * 1024 * 1024);
+    const [json, yaml] = [`,"info":"${pad}"}`, `\nopis: ${pad}\n`];
+    const fields = '"properties":{"imie":{"type":"string"},"pesel":{"type":["string","null"]}}';
+    const schemas = {
+      'a/adres.json': `{"$schema":"https://json-schema.org/draft/2020-12/schema",${fields}${json}`,
+      'a/typ.json': `{"type":"object","properties":{"pesel":{}}${json}`,
+      'a/pola.json': `{${fields}${json}`,
+      'a/lista.json': `{"type":"array","items":{${fields}}${json}`,
+      'a/pola.yaml': `properties:\n  imie:\n    type: string\n  pesel: { type: string }${yaml}`,
+      'a/api.yaml': `openapi: 3.1.0\npaths:\n  /p:\n    get: {}${yaml}`,
+      'a/drugi.yaml': `a: 1\n---\nswagger: "2.0"\ndefinitions:\n  Pacjent: {}${yaml}`,
+    };
+    const data = {
+      'b/katalog.json': `{"$schema":"./katalog.schema.json","properties":{"pesel":{"waga":1,"type":"tekst"},"b":2}${json}`,
+      'b/wnetrze.json': `{"dane":[{"openapi":"3.0.0","components":{},${fields}}]${json}`,
+      'b/wiersze.json': `[{"openapi":"3.0.0","components":{},${fields}},"${pad}"]`,
+      'b/tlumaczenia.yaml': `swagger: Dokumentacja\ncomponents:\n  przycisk: Zapisz\nproperties:\n  kolor: Kolor${yaml}`,
+      'b/blok.yaml': `opis: |\n  openapi: 3.0.0\n  components:\n    a: b${yaml}`,
+    };
+    const read = async (files: Record<string, string>) => {
+      const { top, dir } = place(files);
+      const r = await run(['scan', dir, '--dry-run', '--json'], top);
+      return (JSON.parse(r.stdout) as { incomplete: string[] }).incomplete
+        .map((x) => /^Skipped (.+?):/.exec(x)?.[1] ?? '')
+        .filter((x) => x !== '')
+        .sort();
+    };
+    expect(await read({ ...schemas, ...data })).toEqual(Object.keys(schemas).sort());
+  }, 120_000);
+
   it('is searched up to a limit, and says so', async () => {
     const { top, dir } = place();
     const file = join(dir, 'zrzut.json');

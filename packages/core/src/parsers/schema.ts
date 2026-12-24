@@ -431,7 +431,7 @@ function stem(path: string): string {
   return base.replace(/\.(json|ya?ml)$/i, '').replace(/\.schema$/i, '');
 }
 
-const JSON_TYPE = /^(?:string|number|integer|boolean|object|array|null)$/;
+export const JSON_TYPE = /^(?:string|number|integer|boolean|object|array|null)$/;
 /** `properties` without `$schema` and `type`: a schema when every entry describes a value. */
 function looksLikeFields(w: Walker, root: YAMLMap): boolean {
   const items = getMap(w, root, 'properties')?.items ?? [];

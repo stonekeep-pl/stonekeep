@@ -38,6 +38,7 @@ import { insideProject } from './project-path.js';
 import { ROPA_FILENAME } from './ropa.js';
 import { compareStrings } from './text.js';
 import { TimeUp, tick, withinTime } from './time-limit.js';
+import { schemaMarks } from './parsers/marks.js';
 import { parsePrisma } from './parsers/prisma.js';
 import { mayBeSchema, parseSchemaDocument } from './parsers/schema.js';
 import { parseSql, type SourceFile } from './parsers/sql.js';
@@ -78,12 +79,8 @@ const MAX_SEARCHED = 50 * 1024 * 1024;
 const PIECE = 1024 * 1024;
 /** Kept of the piece before, so that a mark which is cut in two is seen. */
 const OVERLAP = 256;
-/** Tools that sort by name write `components` first and `openapi` far below. */
-const SCHEMA_KEY = /(?<![\w$-])["']?(?:openapi|swagger|asyncapi|\$schema)["']?\s*:/;
-const SCHEMA_PART = /\b(?:properties|components|definitions)\b/;
-
 /**
- * The marks by which the parsers know a schema: an entity of TypeORM, a JSON Schema or OpenAPI with fields.
+ * The marks by which the parsers know a schema: an entity of TypeORM, or what `schemaMarks` looks for.
  * In a file over the limit, which is read piece by piece and never held in memory.
  */
 function marksOf(path: string, rel: string): 'schema' | 'none' | 'none-so-far' {
@@ -92,21 +89,23 @@ function marksOf(path: string, rel: string): 'schema' | 'none' | 'none-so-far' {
   const buffer = Buffer.from(new Uint8Array(PIECE));
   const file = openSync(path, 'r');
   try {
-    let [text, hasKey, hasPart] = ['', false, false];
+    const marks = schemaMarks();
+    let code = '';
     for (let at = 0; at < MAX_SEARCHED;) {
       const read = readSync(file, buffer, 0, PIECE, at);
-      if (read === 0) return 'none';
+      if (read === 0) return !isCode && marks.end() ? 'schema' : 'none';
       at += read;
-      // the marks are plain letters in every encoding; UTF-16 has a zero beside each. A letter stands for
-      // what was cut off, so that the end of a longer word is not taken for a mark
-      text =
-        (text && `x${text.slice(-OVERLAP)}`) +
-        buffer.subarray(0, read).toString('latin1').replaceAll('\0', '');
-      if (isCode) hasKey = hasPart = looksLikeTypeOrm(text);
-      hasKey ||= SCHEMA_KEY.test(text);
-      hasPart ||= SCHEMA_PART.test(text);
-      if (hasKey && hasPart) return 'schema';
+      // the marks are plain letters in every encoding; UTF-16 has a zero beside each
+      const text = buffer.subarray(0, read).toString('latin1').replaceAll('\0', '');
+      if (!isCode) {
+        if (marks.add(text)) return 'schema';
+        continue;
+      }
+      // a letter stands for what was cut off, so that the end of a longer word is not taken for a mark
+      code = (code && `x${code.slice(-OVERLAP)}`) + text;
+      if (looksLikeTypeOrm(code)) return 'schema';
     }
+    if (!isCode && marks.end()) return 'schema';
     return 'none-so-far';
   } finally {
     closeSync(file);
