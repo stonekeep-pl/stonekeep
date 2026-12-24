@@ -688,11 +688,12 @@ describe('an address behind a constant', () => {
     ]);
   });
 
-  it('a value that only the server knows keeps the name, and a default is no answer', async () => {
-    for (const value of ['process.env.ADRES', `process.env.ADRES ?? ${URL_}`])
-      expect(await to({ 'src/a.ts': `const ADRES = ${value};\n${send('ADRES!')}` })).toEqual([
-        'review new-recipient ADRES',
-      ]);
+  it('a value that only the server knows keeps the name, and a new default is asked about', async () => {
+    const code = (value: string) => ({ 'src/a.ts': `const ADRES = ${value};\n${send('ADRES!')}` });
+    const byDefault = code(`process.env.ADRES ?? ${URL_}`);
+    expect(await to(code('process.env.ADRES'))).toEqual(['review new-recipient ADRES']);
+    expect(await to(byDefault)).toEqual([HOST]);
+    expect(await to({ 'src/b.ts': 'export const b = 2;\n' }, byDefault)).toEqual([]);
   });
 
   it('another host behind the same constant is another recipient', async () => {
@@ -824,6 +825,70 @@ describe('a constant that the settings explain', () => {
     expect((await s.run('pr', '--base', 'main')).out).toMatch(
       /AI: „openai” \(w kodzie: „CRM_URL”\)/i,
     );
+  });
+
+  const php = (value: string): Record<string, string> => ({
+    'src/a.php': `<?php\nfunction f($klient) { wp_remote_post(${value}, ['body' => ['tel' => $klient['telefon']]]); }\n`,
+  });
+  const byDefault = (host: string): [string, Record<string, string>][] => [
+    ['??', { 'src/a.ts': `const CRM_URL = process.env.CRM_URL ?? '${host}';\n${send()}` }],
+    ['||', { 'src/a.ts': send('u: k.uwagi', `process.env.CRM_URL || '${host}'`) }],
+    [
+      'an import',
+      {
+        'src/adresy.ts': `export const CRM_URL = process.env.CRM_URL ?? '${host}';\n`,
+        'src/a.ts': imported + send(),
+      },
+    ],
+    ['a destructuring', { 'src/a.ts': `const { CRM_URL = '${host}' } = process.env;\n${send()}` }],
+    ['getenv', php(`getenv('CRM_URL') ?: '${host}'`)],
+    ['env', php(`env('CRM_URL', '${host}')`)],
+  ];
+  const text = (address: string): Record<string, string> => ({
+    'src/a.ts': `export const f = (tresc: string) =>
+  fetch(${address}, { method: 'POST', body: tresc });\n`,
+  });
+
+  it.each(byDefault('https://api.partner.example/v1'))(
+    'a new default of a variable is asked about: %s',
+    async (_, files) => {
+      const s = await shop({ ...own }, files);
+      const { items } = await s.review();
+      expect(items.map((i) => `${i.recipient ?? ''} ${i.inCode ?? ''}`)).toEqual([
+        expect.stringMatching(/^api\.partner\.example (?:process\.env\.)?CRM_URL$/),
+      ]);
+      // the same default again is no news
+      s.commit({ 'opis.md': 'x\n' });
+      expect(await to({ 'src/b.ts': 'export const b = 2;\n' }, files)).toEqual([]);
+      const [file = '', code = ''] = Object.entries(files).at(-1) ?? [];
+      expect(await to({ [file]: `${code}\n// opis\n` }, files)).toEqual([]);
+    },
+  );
+
+  it.each([...byDefault('http://localhost:3000'), ...byDefault('https://crm.internal/x')])(
+    'an inner default says nothing new: %s',
+    async (_, files) => {
+      expect(await to(files)).toEqual(['review new-recipient CRM']);
+    },
+  );
+
+  it('a default is asked about when nobody knows what is sent, and when it is changed', async () => {
+    const asked = 'review unknown-recipient api.partner.example';
+    const [was, now] = [CRM, PARTNER].map((x) => text(`process.env.CRM_URL ?? ${x}`));
+    for (const files of [now, text("`https://${process.env.CRM_URL ?? 'api.partner.example'}/v1`")])
+      expect(await to(files ?? {}, text('process.env.CRM_URL!'))).toEqual([asked]);
+    expect(await to(now ?? {}, was)).toEqual([asked]);
+    expect(await to({ ...now, 'src/b.ts': 'export const b = 2;\n' }, now)).toEqual([]);
+    // only the file with the default is changed
+    const file = (x: string) => ({
+      'src/adresy.ts': `export const CRM_URL = process.env.CRM_URL ?? ${x};\n`,
+    });
+    expect(
+      await to(file(PARTNER), {
+        ...file(CRM),
+        'src/a.ts': imported + (text('CRM_URL')['src/a.ts'] ?? ''),
+      }),
+    ).toEqual([asked]);
   });
 
   it('a ban on the name in the settings or on the constant still holds', async () => {

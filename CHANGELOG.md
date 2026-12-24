@@ -623,7 +623,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   `@generated` too, and a `.d.ts` that holds code is read as code. Files that git ignores are no part of a change.
 - **`pr` asks again when a name of `flows.targets` gets another address.** The entry counts for a constant while the code
   does not say its host, while the host is the same as before, or when the host has an entry of its own. Otherwise the
-  host is asked about, with both names, also when only the file with the constant was changed. A host in a constant of
+  host is asked about, with both names, also when only the file with the constant was changed. So is a new or changed
+  default of a variable of the server (`process.env.CRM_URL ?? 'https://…'`), unless it is `localhost` or an inner address. A host in a constant of
   its own (`https://${HOST}`) is shown by its value, and the report for the client has no name from the code. Only
   private, loopback and link-local addresses, `localhost`, names of one word and such as `.internal` or `.lan` are inner
   ones: a public address of numbers is shown as it is, and an inner one is not asked about as a company.

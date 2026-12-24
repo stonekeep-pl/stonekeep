@@ -22,7 +22,7 @@ import {
   unwrap,
   walk,
 } from '../flows/sinks.js';
-import { nameWithHost } from '../flows/paths/address.js';
+import { isOwnHost, nameWithHost } from '../flows/paths/address.js';
 import { buildModelIndex, createFileContext, resolveModule } from '../flows/sources.js';
 
 export interface NetworkCall {
@@ -483,17 +483,24 @@ function undescribed(
     return has(via) && targets[via]?.kind === 'own_service' ? undefined : way;
   if (isHost && recipient !== undefined && has(recipient)) return undefined;
   const address = node.arguments?.[0];
-  const names = [
-    ...(recipient === undefined || isHost ? [] : [recipient]),
-    ...namesOf(ctx, address),
-  ].filter((n) => has(n) || has(n.split('.').pop() ?? n));
+  const all = [...(recipient === undefined || isHost ? [] : [recipient]), ...namesOf(ctx, address)];
+  const names = all.filter((n) => has(n) || has(n.split('.').pop() ?? n));
   const [name] = names;
-  if (name === undefined) return isNamed ? undefined : way;
-  const other =
-    hostsBefore &&
-    hostsOf(ctx, address).find(
-      (h) => h !== undefined && !has(h) && !names.some((n) => hostsBefore.has(nameWithHost(n, h))),
-    );
+  const hosts = hostsBefore ? hostsOf(ctx, address) : [];
+  // `process.env.CRM_URL ?? 'https://…'`: a new default leads there until the server says otherwise
+  const isDefault = hosts.includes(undefined);
+  const other = hosts.find(
+    (h) =>
+      h !== undefined &&
+      !has(h) &&
+      !(isDefault && isOwnHost(h)) &&
+      !(isDefault ? all : names).some((n) => hostsBefore?.has(nameWithHost(n, h))),
+  );
+  if (name === undefined) {
+    if (!isDefault || other === undefined) return isNamed ? undefined : way;
+    const [inCode] = all;
+    return { via, recipient: other, isHost: true, ...(inCode !== undefined && { inCode }) };
+  }
   return other === undefined ? undefined : { via, recipient: other, isHost: true, inCode: name };
 }
 
@@ -738,8 +745,15 @@ function textsOf(
   if (ts.isConditionalExpression(e))
     return [...next(e.whenTrue), ...next(e.whenFalse)].slice(0, MAX_VALUES);
   if (ts.isBinaryExpression(e)) {
+    const { PlusToken, QuestionQuestionToken, BarBarToken } = ts.SyntaxKind;
+    const op = e.operatorToken.kind;
+    if (op !== PlusToken) {
+      const left = next(e.left);
+      return (op === QuestionQuestionToken || op === BarBarToken) && left.some((l) => !l.isWhole)
+        ? [...left, ...next(e.right)].slice(0, MAX_VALUES)
+        : left;
+    }
     // a long sum leans to the left, and only its beginning matters
-    if (e.operatorToken.kind !== ts.SyntaxKind.PlusToken) return next(e.left);
     const parts: ts.Expression[] = [];
     let left: ts.Expression = e;
     while (ts.isBinaryExpression(left) && left.operatorToken.kind === ts.SyntaxKind.PlusToken) {
@@ -755,6 +769,10 @@ function textsOf(
   const name = dottedName(ctx, e);
   const binding = name?.root && ctx.resolve(name.root);
   if (!binding) return [NOT_KNOWN];
+  // `const { CRM_URL = 'https://…' } = process.env`
+  const { parent } = binding.identifier;
+  if (binding.kind === 'variable' && ts.isBindingElement(parent) && name.name === name.root?.text)
+    return [NOT_KNOWN, ...(parent.initializer ? next(parent.initializer) : [])];
   let at: { ctx: NetworkContext; value: ts.Expression | undefined } | undefined =
     binding.kind === 'import'
       ? importedValue(ctx, binding.identifier)
