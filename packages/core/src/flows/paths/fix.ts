@@ -103,15 +103,18 @@ export function candidates(
   return out;
 }
 
-/** Would the edit also change what goes along another path? Errs on the side of yes. */
-export function crosses(e: Edit, other: RawFinding | Escape): boolean {
-  const { taint } = other;
-  const places = taint.steps.map((s) => s.pos);
-  if ('arg' in other) places.push(other.arg);
-  else places.push(other.pos);
-  if (e.key === undefined) return places.some((p) => inside(p, e.at));
-  if (!places.some((p) => same(p, e.at))) return false;
-  return carries(taint, 'within' in other ? other.within : [], e.key);
+/** Every place that a path goes through, where it ends included. */
+export const placesOf = (path: RawFinding | Escape): Pos[] => [
+  ...path.taint.steps.map((s) => s.pos),
+  'arg' in path ? path.arg : path.pos,
+];
+
+/**
+ * Would the edit also change what goes along another path, one that goes through a place inside the edited
+ * piece, or through this very piece when only a key is left out of it? Errs on the side of yes.
+ */
+export function crosses({ key }: Edit, other: RawFinding | Escape): boolean {
+  return key === undefined || carries(other.taint, 'within' in other ? other.within : [], key);
 }
 
 function carries(t: Taint, within: readonly string[], key: string): boolean {
@@ -439,10 +442,17 @@ function removeFrom(s: Step, isAi: boolean, ctx: Ctx): Edit | undefined {
           ? make(s.pos, `${own}: ${by}`)
           : make({ ...s.pos, start: s.pos.start + head.length }, by);
       }
-      const behind = /^\s*,[^\S\n]*(?:\n[^\S\n]*)?/.exec(text.slice(s.pos.end, s.pos.end + 200));
-      if (behind) return make({ ...s.pos, end: s.pos.end + behind[0].length }, '');
-      const before = /,\s*$/.exec(text.slice(Math.max(0, s.pos.start - 200), s.pos.start));
-      return make({ ...s.pos, start: s.pos.start - (before?.[0].length ?? 0) }, '');
+      const before = text.slice(Math.max(0, s.pos.start - 200), s.pos.start);
+      const behind = text.slice(s.pos.end, s.pos.end + 200);
+      const take = (left = '', right = ''): Edit =>
+        make({ ...s.pos, start: s.pos.start - left.length, end: s.pos.end + right.length }, '');
+      // the only one there: `{}` is left, and no spaces between the braces
+      const open = /([{[(])(\s*)$/.exec(before);
+      const close = /^(\s*(?:,\s*)?)([}\])])/.exec(behind);
+      if (open && close && `${open[1]}${close[2]}`.match(/^(?:\{\}|\[\]|\(\))$/))
+        return take(open[2], close[1]);
+      const comma = /^\s*,[^\S\n]*(?:\n[^\S\n]*)?/.exec(behind)?.[0];
+      return comma === undefined ? take(/,\s*$/.exec(before)?.[0]) : take('', comma);
     }
     default:
       return undefined;

@@ -85,7 +85,7 @@ export interface PathFindingV2 {
   transformations: readonly { kind: 'mask' | 'hash' | 'encrypt' }[];
   sink: {
     kind: 'log' | 'ai' | 'analytics' | 'http' | 'storage' | 'export';
-    recipient: { name: string; kind: string };
+    recipient: { name: string; host?: string | undefined; kind: string };
     location: { file: string; line: number };
   };
   alsoAt: readonly { file: string; line: number }[];
@@ -145,7 +145,10 @@ export function transfersFromPaths(
           category: guess.find((f) => f.id === fieldId)?.category ?? source.category,
           sink: to,
           ...(to !== 'log' &&
-            sink.recipient.kind !== 'unknown' && { recipient: sink.recipient.name }),
+            sink.recipient.kind !== 'unknown' && {
+              recipient: sink.recipient.host ?? sink.recipient.name,
+            }),
+          ...(sink.recipient.host !== undefined && { aliases: [sink.recipient.name] }),
           ...((sink.kind === 'ai' || sink.recipient.kind === 'ai_service') && {
             ai: true as const,
           }),
@@ -236,8 +239,11 @@ export function merge(
     if (seen.has(key)) continue;
     seen.add(key);
     const known = out.get(id);
-    if (known) known.places.push(place);
-    else out.set(id, { ...t, id, places: [place] });
+    if (known) {
+      known.places.push(place);
+      if (t.aliases?.some((a) => known.aliases?.includes(a) !== true))
+        known.aliases = [...new Set([...(known.aliases ?? []), ...t.aliases])];
+    } else out.set(id, { ...t, id, places: [place] });
   }
   return [...out.values()]
     .map((t) => ({

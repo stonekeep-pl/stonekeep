@@ -68,6 +68,30 @@ export function insideProject(
 }
 
 /**
+ * A path that stands in the project by its name and is still refused by insideProject: a link on the way
+ * leads out of it, to another folder or to a device. Said as a link, because by its name it is inside.
+ */
+export function leavesByLink(
+  folders: readonly string[],
+  written: string,
+  base = folders[0] ?? '.',
+): boolean {
+  if (written.includes('\0')) return false;
+  const file = resolve(base, written);
+  const folder = folders.map((f) => resolve(f)).find((f) => within(f, file));
+  if (folder === undefined || insideProject(folders, written, base) !== undefined) return false;
+  // only a real link on the way: a name that Windows would read as another place is no link
+  let at = folder;
+  for (const part of relative(folder, file).split(sep)) {
+    at = join(at, part);
+    const found = lstatSync(at, { throwIfNoEntry: false });
+    if (found === undefined) return false;
+    if (found.isSymbolicLink()) return true;
+  }
+  return false;
+}
+
+/**
  * A file that a command writes at its usual place in the project. The project may hold a link there, and
  * writing follows links. Not for a path that a person typed.
  */

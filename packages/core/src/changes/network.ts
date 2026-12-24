@@ -10,11 +10,19 @@ import type ts from 'typescript';
 import { StonekeepError } from '../errors.js';
 import { isComponentFile } from './component.js';
 import type { DataMap } from '../types.js';
-import { flowsConfigSchema, type FlowsConfigInput } from '../flows/config.js';
+import { flowsConfigSchema, type FlowsConfig, type FlowsConfigInput } from '../flows/config.js';
 import { loadTypeScript, type FileContext, type TypeScript } from '../flows/internal.js';
 import { isFunctionWithBody } from '../flows/scopes.js';
-import { constantInitializer, dottedName, memberOf, sinkOf, unwrap, walk } from '../flows/sinks.js';
-import { buildModelIndex, createFileContext } from '../flows/sources.js';
+import {
+  constantInitializer,
+  dottedName,
+  memberOf,
+  propertyKey,
+  sinkOf,
+  unwrap,
+  walk,
+} from '../flows/sinks.js';
+import { buildModelIndex, createFileContext, resolveModule } from '../flows/sources.js';
 
 export interface NetworkCall {
   file: string;
@@ -23,6 +31,8 @@ export interface NetworkCall {
   via: string;
   /** A name from the code, a host or a package. Missing: the address is made at run time. */
   recipient?: string | undefined;
+  /** The recipient is a host, written in the code. */
+  isHost?: true | undefined;
   /** First and last line of the function around the call: what it sends is made there. */
   within?: readonly [number, number] | undefined;
   /** The file was read to its end, and nothing in that function goes out that is, or can be, data of a person. */
@@ -32,6 +42,12 @@ export interface NetworkCall {
 export interface SourceText {
   path: string;
   text: string;
+}
+
+/** The project of one version, read only for the constants that a changed file imports. */
+export interface ProjectSources {
+  has(path: string): boolean;
+  read(path: string): string | undefined;
 }
 
 const GLOBAL_FUNCTIONS = new Set(['fetch', 'importScripts']);
@@ -64,75 +80,142 @@ const MAX_DEPTH = 8;
 
 /**
  * New or changed calls in the files of a change. A call is the same when the function around it
- * reads the same without spaces and comments, so moved and reformatted code asks nothing again.
+ * reads the same without spaces and comments, so moved and reformatted code asks nothing again. Nor
+ * does a function that only became a method or an arrow function, or that calls a parameter by
+ * another name.
  */
 export async function changedNetworkCalls(
   before: readonly SourceText[],
   now: readonly SourceText[],
   settings: readonly FlowsConfigInput[],
   map: DataMap,
+  isLate: () => boolean = () => false,
+  project?: { before: ProjectSources; now: ProjectSources },
 ): Promise<{
   calls: NetworkCall[];
   /** Files of `now` with syntax errors. */
   unreadable: string[];
-  /** Nested too deeply for the stack, in either version. */
+  /** Nested too deeply for the stack, or not reached before `isLate`, in either version. */
   unfinished: { before: string[]; now: string[] };
 }> {
   const unfinished = { before: [] as string[], now: [] as string[] };
   if (now.length === 0 || settings.length === 0) return { calls: [], unreadable: [], unfinished };
   const ts = await loadTypeScript();
   const configs = settings.map((s) => flowsConfigSchema.parse(s));
-  const read = (source: SourceText): Found[] | undefined => {
+  let ticks = 0;
+  const tick = (): void => {
+    if ((++ticks & 255) === 0 && isLate()) throw new OutOfTime();
+  };
+  const opened = new Map<string, NetworkContext | undefined>();
+  const contextIn = (
+    files: ProjectSources | undefined,
+    config: FlowsConfig,
+    file: string,
+    sourceFile: ts.SourceFile,
+  ): NetworkContext => {
+    const ctx = createFileContext({
+      ts,
+      file,
+      sourceFile,
+      config,
+      models: buildModelIndex(map, { ...config, models: {}, modelModules: {} }),
+      project: { paths: new Set<string>(), parse: () => undefined },
+      tick,
+    });
+    return {
+      ...ctx,
+      open: (specifier) => {
+        const path = files && resolveModule(specifier, file, files);
+        if (path === undefined) return undefined;
+        const key = JSON.stringify([files === project?.now, configs.indexOf(config), path]);
+        if (!opened.has(key)) {
+          const text = files?.read(path);
+          const other = text === undefined ? undefined : parse(ts, { path, text });
+          opened.set(key, other && contextIn(files, config, path, other));
+        }
+        return opened.get(key);
+      },
+    };
+  };
+  const read = (source: SourceText, side: 'before' | 'now'): Found[] | undefined => {
+    if (isLate()) throw new OutOfTime();
     const sourceFile = parse(ts, source);
     if (sourceFile === undefined) return undefined;
     // unknown under any of the settings: an address that the same change adds to them is new
     const all = configs.flatMap((config) => {
-      const ctx = createFileContext({
-        ts,
-        file: source.path,
-        sourceFile,
-        config,
-        models: buildModelIndex(map, { ...config, models: {}, modelModules: {} }),
-        project: { paths: new Set<string>(), parse: () => undefined },
-        tick: () => undefined,
-      });
-      return callsOf(ctx);
+      const ctx = contextIn(project?.[side], config, source.path, sourceFile);
+      return callsOf(ctx, config.targets, tick);
     });
     return [...new Map(all.map((c) => [`${c.at} ${c.call.via}`, c])).values()];
   };
   /** One file must not end the whole comparison. The error is dropped: it could quote the source. */
   const guarded = (source: SourceText, side: 'before' | 'now'): Found[] | undefined => {
     try {
-      return read(source);
+      return read(source, side);
     } catch (error) {
       if (error instanceof StonekeepError) throw error;
       unfinished[side].push(source.path);
       return [];
     }
   };
-  const old = new Map<string, number>();
-  for (const source of before)
-    for (const { key } of guarded(source, 'before') ?? []) old.set(key, (old.get(key) ?? 0) + 1);
-  const calls: NetworkCall[] = [];
+  const old = before.flatMap((source) => guarded(source, 'before') ?? []);
+  const found: Found[] = [];
   const unreadable: string[] = [];
   for (const source of now) {
-    const found = guarded(source, 'now');
-    if (found === undefined) {
-      unreadable.push(source.path);
-      continue;
-    }
-    for (const { key, call } of found) {
-      const left = old.get(key) ?? 0;
-      if (left > 0) old.set(key, left - 1);
-      else calls.push(call);
-    }
+    const calls = guarded(source, 'now');
+    if (calls === undefined) unreadable.push(source.path);
+    else found.push(...calls);
   }
-  return { calls, unreadable, unfinished };
+  // what reads the same is matched first, so the looser look can only make fewer calls new
+  const changed = withoutPairs(old, found, (f) => f.key);
+  const fresh = withoutPairs(changed.old, changed.now, (f) => {
+    try {
+      return f.meaning();
+    } catch (error) {
+      if (error instanceof OutOfTime) return undefined;
+      throw error;
+    }
+  });
+  return { calls: fresh.now.map((f) => f.call), unreadable, unfinished };
+}
+
+/** Leaves out one old call for every new one with the same key. Without a key a call has no pair. */
+function withoutPairs(
+  old: readonly Found[],
+  now: readonly Found[],
+  keyOf: (found: Found) => string | undefined,
+): { old: Found[]; now: Found[] } {
+  if (old.length === 0 || now.length === 0) return { old: [...old], now: [...now] };
+  const waiting = new Map<string, Found[]>();
+  const left = new Set(old);
+  for (const f of old) {
+    const key = keyOf(f);
+    if (key === undefined) continue;
+    const same = waiting.get(key);
+    if (same) same.push(f);
+    else waiting.set(key, [f]);
+  }
+  const alone = now.filter((f) => {
+    const key = keyOf(f);
+    const pair = key === undefined ? undefined : waiting.get(key)?.pop();
+    if (pair) left.delete(pair);
+    return pair === undefined;
+  });
+  return { old: [...left], now: alone };
+}
+
+class OutOfTime extends Error {}
+
+interface NetworkContext extends FileContext {
+  /** The file that an import of this one means, when it is in the project and can be read. */
+  open(specifier: string): NetworkContext | undefined;
 }
 
 interface Found {
   call: NetworkCall;
   key: string;
+  /** Like `key`, for the function by what it does. Worked out only for a call without a pair. */
+  meaning: () => string;
   at: number;
 }
 
@@ -151,18 +234,26 @@ function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | unde
   return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
 }
 
-function callsOf(ctx: FileContext): Found[] {
+function callsOf(ctx: NetworkContext, targets: FlowsConfig['targets'], tick: () => void): Found[] {
   const { ts } = ctx;
   const out: Found[] = [];
+  const meanings = new Map<ts.Node, string>();
+  const meaningOf = (around: ts.Node): string => {
+    const known = meanings.get(around) ?? shapeOfFunction(ctx, around, tick);
+    meanings.set(around, known);
+    return known;
+  };
   walk(ts, ctx.sourceFile, (node) => {
+    tick();
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return undefined;
     const found = networkCall(ctx, node);
-    if (found) {
+    if (found && !isDescribed(ctx, found, node, targets)) {
       const around = surroundings(ts, node);
       const lines = ts.getLineAndCharacterOfPosition;
       out.push({
         at: node.getStart(),
         key: JSON.stringify([found.via, found.recipient ?? '', shapeOf(ts, around)]),
+        meaning: () => JSON.stringify([found.via, found.recipient ?? '', meaningOf(around)]),
         call: {
           file: ctx.file,
           line: ctx.location(node).line,
@@ -202,10 +293,109 @@ function shapeOf(ts: TypeScript, root: ts.Node): string {
   return hash.digest('hex');
 }
 
-type Call = ts.CallExpression | ts.NewExpression;
-type Way = Pick<NetworkCall, 'via' | 'recipient'>;
+/**
+ * The shape of what a function does: its parameters and its body, without its name, its form and the
+ * type of its result. A parameter counts by its position, so it can have any name. The name of a
+ * property stays: `{ tresc }` and `{ telefon }` send something else.
+ */
+function shapeOfFunction(ctx: FileContext, root: ts.Node, tick: () => void): string {
+  const { ts } = ctx;
+  if (!isFunctionWithBody(ts, root)) return shapeOf(ts, root);
+  const hash = createHash('sha256');
+  const add = (kind: ts.SyntaxKind, text: string): void => {
+    hash.update(`${kind}:${JSON.stringify(text)};`);
+  };
+  const { Identifier, PropertyAssignment } = ts.SyntaxKind;
+  const look = (part: ts.Node): void => {
+    walk(ts, part, (node) => {
+      tick();
+      if (ts.isIdentifier(node)) {
+        const { parent } = node;
+        const place = isNameOnly(ts, node) ? undefined : parameterPlace(ctx, node);
+        add(Identifier, place ?? node.text);
+        // `{ tresc }` is `{ tresc: tresc }`, in a parameter too
+        if (
+          (ts.isShorthandPropertyAssignment(parent) && parent.name === node) ||
+          (ts.isBindingElement(parent) &&
+            ts.isObjectBindingPattern(parent.parent) &&
+            parent.name === node &&
+            !parent.propertyName &&
+            !parent.dotDotDotToken)
+        )
+          add(Identifier, node.text);
+        return undefined;
+      }
+      const isPiece = ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node);
+      add(
+        ts.isShorthandPropertyAssignment(node) ? PropertyAssignment : node.kind,
+        ts.isLiteralExpression(node) || isPiece ? node.text : '',
+      );
+      return undefined;
+    });
+    hash.update('|');
+  };
+  const isPlainFunction = !(
+    ts.isConstructorDeclaration(root) ||
+    ts.isGetAccessorDeclaration(root) ||
+    ts.isSetAccessorDeclaration(root)
+  );
+  if (!isPlainFunction) add(root.kind, '');
+  for (const parameter of [...(root.typeParameters ?? []), ...root.parameters]) look(parameter);
+  hash.update('body|');
+  const { body } = root;
+  const [only, ...more] = body && ts.isBlock(body) ? body.statements : [];
+  const result =
+    only && more.length === 0 && ts.isReturnStatement(only) ? only.expression : undefined;
+  if (result) look(unwrap(ts, result));
+  else if (body) look(ts.isBlock(body) ? body : unwrap(ts, body));
+  return hash.digest('hex');
+}
 
-function networkCall(ctx: FileContext, node: Call): Way | undefined {
+/** The name of a property, a type or a label, and not a value: `x` in `a.x`, `{ x: 1 }`. */
+function isNameOnly(ts: TypeScript, node: ts.Identifier): boolean {
+  const { parent } = node;
+  if (ts.isBindingElement(parent)) return parent.propertyName === node;
+  if (
+    ts.isParameter(parent) ||
+    ts.isVariableDeclaration(parent) ||
+    ts.isShorthandPropertyAssignment(parent)
+  )
+    return false;
+  return (
+    ts.isTypeReferenceNode(parent) ||
+    ts.isQualifiedName(parent) ||
+    ts.isBreakOrContinueStatement(parent) ||
+    ts.isLabeledStatement(parent) ||
+    ('name' in parent && parent.name === node)
+  );
+}
+
+/** Which parameter a name stands for: `@0`, `@1.email`, `^@0` for one of the next function around. */
+function parameterPlace(ctx: FileContext, node: ts.Identifier): string | undefined {
+  const { ts } = ctx;
+  const binding = ctx.resolve(node);
+  if (binding?.kind !== 'parameter') return undefined;
+  let path = '';
+  let at: ts.Node = binding.identifier.parent;
+  for (; ts.isBindingElement(at); at = at.parent.parent) {
+    const { propertyName, name, dotDotDotToken, parent } = at;
+    const isNamed = ts.isObjectBindingPattern(parent) && !dotDotDotToken;
+    path = `.${isNamed ? (propertyName ?? name).getText() : [...parent.elements].indexOf(at)}${path}`;
+  }
+  if (!ts.isParameter(at)) return undefined;
+  const owner = at.parent;
+  // counted from the name outwards, so a parameter of a callback is not taken for one around it
+  let level = '';
+  for (let n = node.parent; n !== owner && !ts.isSourceFile(n); n = n.parent)
+    if (isFunctionWithBody(ts, n)) level += '^';
+  return `${level}@${owner.parameters.indexOf(at)}${path}`;
+}
+
+type Call = ts.CallExpression | ts.NewExpression;
+type Way = Pick<NetworkCall, 'via' | 'recipient' | 'isHost'>;
+type Address = Required<Pick<NetworkCall, 'recipient'>> & Pick<NetworkCall, 'isHost'>;
+
+function networkCall(ctx: NetworkContext, node: Call): Way | undefined {
   const { ts } = ctx;
   const callee = unwrap(ts, node.expression);
   const [first] = node.arguments ?? [];
@@ -246,10 +436,33 @@ function networkCall(ctx: FileContext, node: Call): Way | undefined {
   return isOwnPath(ctx, first) ? undefined : named(module, addressOf(ctx, first));
 }
 
-const named = (via: string, recipient: string | undefined): Way => ({
-  via,
-  ...(recipient !== undefined && { recipient }),
-});
+/** Has a person written in `flows.targets` who that is, by any name that the address has in the code? */
+function isDescribed(
+  ctx: FileContext,
+  { via, recipient }: Way,
+  node: Call,
+  targets: FlowsConfig['targets'],
+): boolean {
+  // the package itself: what goes to a service is asked, unless the service is the company's own
+  if (recipient !== undefined && recipient === via)
+    return Object.hasOwn(targets, via) && targets[via]?.kind === 'own_service';
+  const names = [
+    ...(recipient === undefined ? [] : [recipient]),
+    ...namesOf(ctx, node.arguments?.[0]),
+  ];
+  return names.some((n) => [n, n.split('.').pop() ?? n].some((x) => Object.hasOwn(targets, x)));
+}
+
+/** `CRM_URL`, and what stands behind it: `process.env.CRM_URL`. */
+function namesOf(ctx: FileContext, address: ts.Expression | undefined, depth = 0): string[] {
+  const e = depth > MAX_DEPTH ? undefined : head(ctx, address);
+  const name = e && dottedName(ctx, e);
+  if (!name) return [];
+  const binding = name.root && ctx.resolve(name.root);
+  return [name.name, ...namesOf(ctx, constantInitializer(ctx, binding), depth + 1)];
+}
+
+const named = (via: string, address: Address | undefined): Way => ({ via, ...address });
 
 /** A global that the file does not hide: `fetch`, `window.fetch`. */
 function globalName(ctx: FileContext, expression: ts.Expression): string | undefined {
@@ -365,9 +578,41 @@ function isOwnPath(ctx: FileContext, address: ts.Expression | undefined): boolea
 }
 
 /** A name or a host. The rest of an address can carry a key, so it is never kept. */
-function addressOf(ctx: FileContext, address: ts.Expression | undefined): string | undefined {
+function addressOf(ctx: NetworkContext, address: ts.Expression | undefined): Address | undefined {
   const { ts } = ctx;
   const e = head(ctx, address);
+  if (e === undefined) return undefined;
+  if (textOf(ts, e) !== undefined) {
+    const host = hostOf(ctx, e);
+    return host === undefined ? undefined : { recipient: host, isHost: true };
+  }
+  const name = dottedName(ctx, e);
+  if (name === undefined || name.name.length > 80) return undefined;
+  const binding = name.root && ctx.resolve(name.root);
+  // a parameter or a variable of the function says nothing about where it goes
+  const outside =
+    binding === undefined ||
+    binding.kind === 'import' ||
+    (binding.constant && binding.owner === ctx.sourceFile);
+  if (!outside) return undefined;
+  const host = hostOf(ctx, e);
+  if (host !== undefined) return { recipient: host, isHost: true };
+  const initializer = constantInitializer(ctx, binding);
+  const inner =
+    initializer && !ts.isIdentifier(unwrap(ts, initializer))
+      ? addressOf(ctx, initializer)
+      : undefined;
+  return inner ?? { recipient: name.name };
+}
+
+/** The host that stands in the code, here or behind constants: `ADRESY.partner`, also from another file. */
+function hostOf(
+  ctx: NetworkContext,
+  address: ts.Expression | undefined,
+  depth = 0,
+): string | undefined {
+  const { ts } = ctx;
+  const e = depth > MAX_DEPTH ? undefined : head(ctx, address);
   if (e === undefined) return undefined;
   const text = textOf(ts, e);
   if (text !== undefined) {
@@ -380,18 +625,46 @@ function addressOf(ctx: FileContext, address: ts.Expression | undefined): string
     }
   }
   const name = dottedName(ctx, e);
-  if (name === undefined || name.name.length > 80) return undefined;
-  const binding = name.root && ctx.resolve(name.root);
-  // a parameter or a variable of the function says nothing about where it goes
-  const outside =
-    binding === undefined ||
-    binding.kind === 'import' ||
-    (binding.constant && binding.owner === ctx.sourceFile);
-  if (!outside) return undefined;
-  const initializer = constantInitializer(ctx, binding);
-  const inner =
-    initializer && !ts.isIdentifier(unwrap(ts, initializer))
-      ? addressOf(ctx, initializer)
-      : undefined;
-  return inner ?? name.name;
+  const binding = name?.root && ctx.resolve(name.root);
+  if (!binding) return undefined;
+  let at: { ctx: NetworkContext; value: ts.Expression | undefined } | undefined =
+    binding.kind === 'import'
+      ? importedValue(ctx, binding.identifier)
+      : { ctx, value: constantInitializer(ctx, binding) };
+  for (const key of name.name.split('.').slice(1)) {
+    const object = at?.value && unwrap(ts, at.value);
+    if (!at || !object || !ts.isObjectLiteralExpression(object)) return undefined;
+    const from = at.ctx;
+    const property = object.properties.find(
+      (p) => p.name !== undefined && propertyKey(from, p.name) === key,
+    );
+    at = {
+      ctx: from,
+      value: property && ts.isPropertyAssignment(property) ? property.initializer : undefined,
+    };
+  }
+  return at && hostOf(at.ctx, at.value, depth + 1);
+}
+
+/** What `export const X = …` in the imported file holds. */
+function importedValue(
+  ctx: NetworkContext,
+  identifier: ts.Identifier,
+): { ctx: NetworkContext; value: ts.Expression | undefined } | undefined {
+  const { ts } = ctx;
+  const specifier = identifier.parent;
+  if (!ts.isImportSpecifier(specifier)) return undefined;
+  const from = specifier.parent.parent.parent.moduleSpecifier;
+  const other = ts.isStringLiteralLike(from) ? ctx.open(from.text) : undefined;
+  const wanted = (specifier.propertyName ?? specifier.name).text;
+  for (const statement of other?.sourceFile.statements ?? [])
+    if (
+      ts.isVariableStatement(statement) &&
+      (statement.declarationList.flags & ts.NodeFlags.Const) !== 0 &&
+      statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+    )
+      for (const { name, initializer } of statement.declarationList.declarations)
+        if (other && ts.isIdentifier(name) && name.text === wanted)
+          return { ctx: other, value: initializer };
+  return undefined;
 }

@@ -12,15 +12,21 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReleaseReport } from '@stonekeep/connectors';
-import type { AnalysePathsOptions, ChangeReview, copyBaseFiles } from '@stonekeep/core';
+import {
+  PATHS_TIME_BUDGET_MS,
+  type AnalysePathsOptions,
+  type ChangeReview,
+  type copyBaseFiles,
+} from '@stonekeep/core';
 import { main } from '../src/index.js';
 
 type Limit = Pick<AnalysePathsOptions, 'timeBudgetMs' | 'now'>;
 const time = vi.hoisted(() => ({
   base: (): object => ({}),
   head: (): object => ({}),
+  given: [] as { side: string; ms: number; fixes: readonly string[] | undefined }[],
   copy: undefined as ((real: typeof copyBaseFiles) => typeof copyBaseFiles) | undefined,
 }));
 vi.mock('@stonekeep/core', async (original) => {
@@ -29,11 +35,11 @@ vi.mock('@stonekeep/core', async (original) => {
     ...real,
     copyBaseFiles: (...a: Parameters<typeof copyBaseFiles>) =>
       (time.copy?.(real.copyBaseFiles) ?? real.copyBaseFiles)(...a),
-    analysePaths: (o: AnalysePathsOptions) =>
-      real.analysePaths({
-        ...o,
-        ...(o.root.includes('stonekeep-base-') ? time.base() : time.head()),
-      }),
+    analysePaths: (o: AnalysePathsOptions) => {
+      const side = o.root.includes('stonekeep-base-') ? 'base' : 'head';
+      time.given.push({ side, ms: o.timeBudgetMs ?? Infinity, fixes: o.fixesFor });
+      return real.analysePaths({ ...o, ...time[side]() });
+    },
   };
 });
 const none = (): Limit => ({ timeBudgetMs: 0 });
@@ -46,7 +52,7 @@ const enough = (): Limit => ({});
 
 const temps: string[] = [];
 afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true, maxRetries: 3 })));
-beforeEach(() => Object.assign(time, { base: enough, head: enough, copy: undefined }));
+beforeEach(() => Object.assign(time, { base: enough, head: enough, copy: undefined, given: [] }));
 
 const sends = (target: string, from = './user') => `import axios from 'axios';
 import { KURIER_URL, SMS_URL } from './adresy';
@@ -196,6 +202,39 @@ describe('a changed file that was not read in time', () => {
     const r = await p.pr();
     expect([r.unread, r.gaps]).toEqual([[], []]);
     expect(ways(r)).toEqual(['block new-recipient sms']);
+  });
+});
+
+describe('one time for both versions', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('the new version gets what the earlier one left, and nobody works out edits', async () => {
+    const p = project({ 'src/wysylka.ts': sends('SMS_URL') });
+    const r = await p.pr();
+    expect(r.gaps).toEqual([]);
+    expect(time.given.map((x) => [x.side, x.fixes])).toEqual([
+      ['base', []],
+      ['head', []],
+    ]);
+    const [base, head] = time.given;
+    expect(base?.ms).toBeLessThanOrEqual(PATHS_TIME_BUDGET_MS / 2);
+    expect(head?.ms).toBeGreaterThan(base?.ms ?? Infinity);
+    expect(head?.ms).toBeLessThan(PATHS_TIME_BUDGET_MS);
+  });
+
+  it('when the earlier version takes all of it, the result says what was not finished', async () => {
+    const p = project({ 'src/wysylka.ts': sends('SMS_URL') });
+    const real = performance.now.bind(performance);
+    let passed = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => real() + passed);
+    time.head = () => {
+      passed = 2 * PATHS_TIME_BUDGET_MS;
+      return {};
+    };
+    const r = await p.pr();
+    expect([r.code, r.ok, r.complete]).toEqual([1, false, false]);
+    expect(r.unread).toMatchObject([{ file: 'src/wysylka.ts', reason: 'not-finished' }]);
+    expect(r.gaps.join()).toContain('zmienionego pliku: src/wysylka.ts');
   });
 });
 

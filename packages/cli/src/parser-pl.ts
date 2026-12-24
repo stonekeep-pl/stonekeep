@@ -79,6 +79,16 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   ],
   [/^Could not parse (.+)$/, (f) => `${f}: nie udało się odczytać pliku`],
   [
+    /^Skipped (.+?): larger than (\d+) bytes, and its beginning shows a schema\. Split it, or list it under "exclude" if it holds no schema$/,
+    (f, n) =>
+      `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB), a jego początek pokazuje schemat. Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
+  ],
+  [
+    /^Skipped (.+?): larger than (\d+) bytes; by its beginning it holds no schema$/,
+    (f, n) =>
+      `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB); sądząc po jego początku, nie ma w nim schematu`,
+  ],
+  [
     new RegExp(`^Skipped (.+?): larger than (\\d+) bytes${LIST}$`),
     (f, n) =>
       `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB). Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
@@ -135,19 +145,37 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
 const RIGHT_FILE_PL =
   'Sprawdź, czy to właściwy plik. Projekt, który potrzebuje więcej, skanuj częściami, folder po folderze.';
 
+/** The sentence of a map that would be larger than every command reads. */
+export function mapTooLargePl(message: string): string {
+  const said =
+    /^The data map would have (.+?) \((\d+) fields\), more than the (.+?) that the other commands read\. Nothing was written\. Scan the project in parts of at most about (\d+) personal fields \((\d+) if its policy[\s\S]*More: (\S+)$/.exec(
+      message,
+    );
+  if (!said) return message;
+  return `Mapa danych miałaby ${said[1] ?? ''} (pól: ${said[2] ?? ''}), a pozostałe polecenia czytają najwyżej ${said[3] ?? ''}. Nie zapisano jej, więc dotychczasowa mapa została bez zmian. Skanuj projekt w częściach, z których każda ma najwyżej około ${said[4] ?? ''} pól z danymi osobowymi (około ${said[5] ?? ''}, jeśli jej zasady mają objąć wszystkie): dla każdej części plik ustawień (wystarczy w nim „{}”) i własna mapa, „stonekeep scan <folder> --config <ustawienia> --datamap <mapa>”, a te same --config i --datamap dla check i pr. Część we własnym folderze ma tam własne zasady; części wycięte z jednego folderu przez „exclude” mają wspólne zasady tego folderu. Więcej: ${said[6] ?? ''}`;
+}
+
 export function mapProblemPl(message: string): string {
-  const policy = /^Policy (.+?) is too large: more than (\d+) MB/.exec(message);
+  if (/^The data map would have /.test(message)) return mapTooLargePl(message);
+  const policy = /^Policy (.+?) is too large: more than ([\d.]+) MB/.exec(message);
   if (policy)
     return `Plik zasad ${policy[1] ?? ''} jest za duży: ma ponad ${policy[2] ?? ''} MB, a tyle wynosi granica dla zasad projektu, które piszą ludzie. Sprawdź, czy to właściwy plik. Projekt z większą liczbą decyzji sprawdzaj częściami, folder po folderze.`;
   const gone = /^Datamap not found: (.+)\n/.exec(message);
   if (gone)
-    return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie.`;
-  const kind = /^Cannot read datamap (.+?): (not a file|larger than (\d+) MB)/.exec(message);
+    return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie. Jeśli scan odpowiedział, że mapa byłaby za duża, podaj tu też każdej części projektu jej własne --config i --datamap.`;
+  const kind = /^Cannot read datamap (.+?): (not a file|larger than ([\d.]+) MB)/.exec(message);
   if (kind)
     return `Nie da się odczytać mapy danych ${kind[1] ?? ''}: ${kind[3] === undefined ? 'to nie jest zwykły plik.' : `plik jest większy niż ${kind[3]} MB, a tyle wynosi granica dla pliku JSON projektu. ${RIGHT_FILE_PL}`}`;
   const long = /^Cannot parse datamap (.+?): more than (\d+) entries in its lists/.exec(message);
   if (long)
     return `Mapa danych ${long[1] ?? ''} ma ponad ${long[2] ?? ''} wpisów, a tyle wynosi granica dla pliku projektu. ${RIGHT_FILE_PL}`;
+  // the settings, the policy or another file of the project in place of which stands a pipe or a device
+  const rules = /^Cannot read rules file (.+?): not a (?:regular )?file$/.exec(message);
+  if (rules)
+    return `Nie da się odczytać pliku reguł ${rules[1] ?? ''}: to nie jest zwykły plik (na przykład potok albo urządzenie). Postaw w tym miejscu zwykły plik i uruchom polecenie jeszcze raz.`;
+  const other = /^Cannot read (?:policy )?(.+?): not a (?:regular )?file$/.exec(message);
+  if (other)
+    return `Nie da się odczytać ${other[1] ?? ''}: to nie jest zwykły plik (na przykład potok albo urządzenie). Postaw w tym miejscu zwykły plik i uruchom polecenie jeszcze raz.`;
   const broken = /^Cannot parse datamap (.+?): ([\s\S]+)$/.exec(message);
   if (broken)
     return `Nie da się odczytać mapy danych ${broken[1] ?? ''}, bo to nie jest poprawny JSON (${broken[2] ?? ''}). Przywróć ją z historii repozytorium albo utwórz na nowo: \`stonekeep scan\`.`;

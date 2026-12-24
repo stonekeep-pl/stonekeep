@@ -49,7 +49,9 @@ export interface PathFix {
 type Why = NonNullable<PathFix['refused']>['why'];
 
 export async function prepareFix(options: AnalysePathsOptions, id: string): Promise<PathFix> {
-  const target = (await analysePathsWithSites(options)).report.findings.filter((f) => f.id === id);
+  const target = (
+    await analysePathsWithSites({ ...options, fixesFor: [id] })
+  ).report.findings.filter((f) => f.id === id);
   const none = (why: Why, more: { others?: Reach[]; obstacles?: Obstacle[] } = {}): PathFix => ({
     id,
     target,
@@ -61,7 +63,7 @@ export async function prepareFix(options: AnalysePathsOptions, id: string): Prom
     refused: { why, others: more.others ?? [], obstacles: more.obstacles ?? [] },
   });
   if (target.length === 0) return none('no_edit');
-  const start = await analysePathsWithSites({ ...options, everyField: true });
+  const start = await analysePathsWithSites({ ...options, everyField: true, fixesFor: [] });
   const blocked = inTheWay(start, id);
   if (blocked === 'no_edit') return none('no_edit');
   if (blocked.length > 0) return none('unsafe', { obstacles: blocked });
@@ -150,7 +152,12 @@ async function attempt(
       overlay.set(file, next);
     }
     if (!isChanged) break;
-    now = await analysePathsWithSites({ ...options, overlay, everyField: true });
+    now = await analysePathsWithSites({
+      ...options,
+      overlay,
+      everyField: true,
+      fixesFor: [],
+    });
   }
   return { overlay, shared, usedBy, now };
 }

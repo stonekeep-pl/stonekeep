@@ -166,12 +166,28 @@ Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w
 - dane w obiektach zagnieżdżonych w kolejnych obiektach, gdy droga jest zbyt długa, by ją śledzić;
 - pliki pominięte (testy, zminimalizowane biblioteki) i katalogi pominięte (`node_modules`, `vendor`,
   `build` i podobne);
-- pliki nieodczytane: z błędem składni, zbyt duże, zbyt głęboko zagnieżdżone, wygenerowane albo takie, na
-  które zabrakło czasu;
+- pliki nieodczytane: z błędem składni, zbyt duże, zbyt głęboko zagnieżdżone, wygenerowane, takie, które nie są
+  zwykłymi plikami (potok albo urządzenie), albo takie, na które zabrakło czasu;
 - dowiązania, które prowadzą poza projekt. Uruchom analizę w katalogu, do którego prowadzą;
 - pliki w językach, których ta analiza nie czyta.
 
 Te miejsca są **niesprawdzone**, a nie czyste.
+
+Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sami:
+
+- wiersz z `$wpdb->get_row()` albo podobnej metody, który `json_encode` wysyła dalej w całości, np. przez cURL.
+  Raport zna wtedy tylko zapytanie SQL, a nie pola;
+- dane odłożone do obiektu na początku pliku, gdy klucz powstaje w trakcie działania (`stan[id] = klient`) albo gdy
+  inny plik ten obiekt zapisuje, a inny odczytuje, np. w dzienniku;
+- wolny tekst w dzienniku, np. `log.info({ uwagi: z.uwagi })`. Raport pokazuje tam tylko pola z mapy danych i te,
+  których nazwa mówi, że to dane osobowe;
+- pole klasy, np. `this.notatka`, któremu przeczytany kod nie nadaje wartości. `pr` pokazuje samo połączenie, bez nazwy
+  pola i bez pytania;
+- cały obiekt opisany tylko w JSDoc (`@param {Klient} k`) i przekazany do usługi, np. Mixpanel. `pr` pokazuje
+  połączenie, ale nie pola. Pojedyncze pole (`k.email`) znajduje.
+
+Bardzo duży projekt może potrzebować kilku GB pamięci. W naszych próbach `flows` zajmował do około 2,4 GB,
+a `pr`, który czyta dwie wersje kodu, do około 5 GB.
 
 Gdy wartość przechodzi po drodze przez nieznaną funkcję albo przez więcej niż jeden obiekt, na końcu może to
 być już inna wartość. Taka ścieżka jest zawsze pytaniem do człowieka.

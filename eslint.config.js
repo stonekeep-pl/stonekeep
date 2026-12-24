@@ -20,6 +20,7 @@ export default tseslint.config(
       'packages/site/artboard/**', // sketches of the redesign, not part of the build
       'examples/sklep-wisla/wydania/**', // code of the invented shop: input of the example, not ours
       'examples/sklep-wisla/odbiorca/{ryzyko,poprawka}/**',
+      'wynik-wydania/**', // what the example writes, not in git
     ],
   },
   js.configs.recommended,

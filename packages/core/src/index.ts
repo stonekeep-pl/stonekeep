@@ -10,7 +10,14 @@ export {
   type OptionalPackage,
 } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
-export { parseJsonText, readOwnBytes, refuseLargeFile, refuseLongLists } from './json-text.js';
+export {
+  OWN_FILE_LIMITS,
+  megabytes,
+  parseJsonText,
+  readOwnBytes,
+  refuseLargeFile,
+  refuseLongLists,
+} from './json-text.js';
 export { parseYamlText } from './yaml-text.js';
 export { insideProject, ownFile } from './project-path.js';
 export { normalizeName, coarseType, holdsMore } from './normalize.js';

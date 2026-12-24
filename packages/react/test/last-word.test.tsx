@@ -734,10 +734,11 @@ describe('smaller findings of the real browser', () => {
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', { key: WAY, newValue: '[]' }));
     });
+    // `isGranted` asks the browser each time; the words on the page follow when the backend has answered
     await waitFor(() => {
       expect(seen.isGranted('analytics')).toBe(true);
+      expect(seen.unsaved).toEqual([]);
     });
-    expect(seen.unsaved).toEqual([]);
     act(() => {
       seen.closeSettings();
     });

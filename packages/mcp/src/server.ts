@@ -144,10 +144,11 @@ export function createStonekeepMcpServer(options: StonekeepMcpOptions): McpServe
     ({ path, part, mark }) => {
       try {
         const config = workspace.loadScanConfig(workspace.directory(path));
-        const result = scan(config);
         const datamap = existsSync(config.datamapPath)
           ? readDataMap(config.datamapPath)
           : undefined;
+        // a file the map has fields from and that cannot be read now is a hole, not a warning
+        const result = scan(config, {}, datamap);
         const checked = datamap ? check(config, datamap) : undefined;
         const lists = {
           // Read errors quote absolute paths.

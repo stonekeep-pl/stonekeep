@@ -261,7 +261,7 @@ export class Engine {
   /** Fields whose way ends at a gap. */
   private readonly lost = new Map<string, Escape>();
   /** What each file exports, while its top level runs. */
-  private readonly exported = new Map<string, Map<string, Val>>();
+  private readonly exported = new Map<string, { props: Map<string, Val>; removed: Set<string> }>();
   /** Calls whose result nobody uses: they are made for what they do. */
   private readonly bare = new Set<string>();
   /** Calls that are named already, as a package or a way out. */
@@ -644,7 +644,11 @@ export class Engine {
           ([k, h]) => [k, this.fromHint(h, pos)] as const,
         );
         // no name settles the field: as unknown as in an object without a type, and never quieter
-        const asked = this.options.askIn?.has(pos.file) === true ? hint.fields : [];
+        // in a file that the change leaves alone only what is asked about by its name: it was sent before
+        const { askIn } = this.options;
+        const asked = askIn
+          ? hint.fields.filter((f) => askIn.has(pos.file) || isTold(opennessOf(f)))
+          : [];
         for (const f of asked) {
           if (own(hint.props, f) !== undefined || f === '__proto__') continue;
           if (this.options.classify(hint.unnamed ? undefined : hint.name, f)) continue;
@@ -1248,16 +1252,24 @@ export class Engine {
   private addExport(obj: Expr, holder: Val, key: string, v: Val, frame: Frame): boolean {
     if (obj.k !== 'var' || frame.fn.module !== true || frame.fn.lang === 'php') return false;
     const { props } = holder;
-    if (!props || holder.src?.length || holder.elem || props.has(key)) return false;
+    // in a change `const SKLEP = {}` also stands for a value that nobody knows
+    const [src, ...more] = holder.src ?? [];
+    if (!props || more.length > 0 || holder.elem || props.has(key)) return false;
+    if (src && (!isUnknown(src) || src.only)) return false;
     let own = this.exported.get(obj.sym);
-    if (own !== props) {
+    if (own?.props !== props || (src && own.removed !== src.removed)) {
       // the first one of this run: from here on the map belongs to this file alone
-      own = new Map(props);
+      own = { props: new Map(props), removed: new Set(src?.removed) };
       this.exported.set(obj.sym, own);
     }
-    own.set(key, v);
+    own.props.set(key, v);
+    own.removed.add(key);
     // a new value for the same map: what was computed from the old one is not kept
-    const next: Val = { ...holder, props: own };
+    const next: Val = {
+      ...holder,
+      props: own.props,
+      ...(src && { src: [{ ...src, removed: own.removed }] }),
+    };
     frame.mutated.add(obj.sym);
     frame.env.set(obj.sym, next);
     const before = this.globals.get(obj.sym);
@@ -1786,18 +1798,19 @@ export class Engine {
       at,
       fieldsOf: this.fieldsOf,
       onClosed: (c) => this.closed(c, at),
-      onOpen: asks
+      // the field that somebody writes into is known by its name in a helper of another file too
+      onOpen: this.options.askIn
         ? (x, within) => {
-            const t = this.askedBy(lastKey(within), at);
+            const t = asks ? this.askedBy(lastKey(within), at) : undefined;
             const told = t ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
             if (t) asked.push(t);
             else if (told?.length) for (const one of told) fields.push(one);
-            else open.add(this.openness(x, within));
+            else if (asks) open.add(this.openness(x, within));
           }
         : undefined,
     });
     const made = flat.names ? compact({ t: flat.t }) : flat;
-    if (!asks) return made;
+    if (!asks && fields.length === 0) return made;
     if (asked.length === 0 && open.size === 0 && fields.length === 0)
       return isOpen(made) ? TEXT : made;
     const kind = whole && open.has('object') ? 'object' : open.has('free') ? 'free' : 'piece';
@@ -1935,8 +1948,11 @@ export class Engine {
     const constant = own.find(
       (n) => /^[\p{L}_$][\p{L}\p{N}_$.]*$/u.test(n) && ADDRESS_NAME.test(n),
     );
+    // a second address, or a variable of the server: the constant may hold something else
+    const hosts = new Set(names.flatMap((n) => (n.k === 'endpoint' ? [n.host] : [])));
+    const [host] = hosts.size === 1 && !names.some((n) => n.k === 'env') ? hosts : [];
     return constant !== undefined
-      ? { name: constant, kind: 'unnamed', basis: 'constant_name' }
+      ? { name: constant, ...(host && { host }), kind: 'unnamed', basis: 'constant_name' }
       : (this.writtenHost(names) ?? { name: 'nieustalony', kind: 'unknown', basis: 'none' });
   }
 
@@ -2058,14 +2074,14 @@ export class Engine {
         at: arg,
         fieldsOf: this.fieldsOf,
         onClosed: (c) => this.closed(c, pos),
-        onOpen: asks
+        onOpen: this.options.askIn
           ? (x, within) => {
-              const t = this.askedBy(lastKey(within), arg);
+              const t = asks ? this.askedBy(lastKey(within), arg) : undefined;
               const told =
                 t || !isOutside ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
               if (t) emit(t, within);
               else if (told?.length) for (const s of told) emit(this.toldBy(s), within);
-              else open.add(this.openness(x, within));
+              else if (asks) open.add(this.openness(x, within));
             }
           : undefined,
       });

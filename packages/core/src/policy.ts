@@ -15,6 +15,7 @@ import { Document, LineCounter, Scalar, isMap, isScalar, isSeq, parseDocument } 
 import type { Node, ToStringOptions } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from './errors.js';
+import { OWN_FILE_LIMITS, megabytes } from './json-text.js';
 import {
   NOTICE_REVIEW,
   REVIEW_RULES,
@@ -233,16 +234,11 @@ function describeIssue(issue: z.ZodIssue): string {
   }
 }
 
-/**
- * People write the policy, one decision for each field. Ten thousand decisions take about 3 MB; the parser
- * needed 30 s and 1.25 GB for 5 MB, so the limit stays below that.
- */
-export const MAX_POLICY_BYTES = 3 * 1024 * 1024;
-
+/** The limit is in OWN_FILE_LIMITS, the same for `policy --init`, which writes the file. */
 function tooLargePolicy(source: string): StonekeepError {
   return new StonekeepError(
     'CONFIG',
-    `Policy ${source} is too large: more than ${MAX_POLICY_BYTES / 1024 / 1024} MB, the limit for the policy of a project, which people write. Check that it is the right file. A project with more decisions is checked in parts, one folder at a time.`,
+    `Policy ${source} is too large: more than ${megabytes(OWN_FILE_LIMITS.policy)}, the limit for the policy of a project, which people write. Check that it is the right file. A project with more decisions is checked in parts, one folder at a time.`,
   );
 }
 
@@ -251,7 +247,7 @@ function tooLargePolicy(source: string): StonekeepError {
  * that was written there: logs of a failed check are often public.
  */
 export function parsePolicy(yamlText: string, source = '(inline)'): DataPolicy {
-  if (yamlText.length > MAX_POLICY_BYTES) throw tooLargePolicy(source);
+  if (Buffer.byteLength(yamlText) > OWN_FILE_LIMITS.policy) throw tooLargePolicy(source);
   const counter = new LineCounter();
   let doc: ReturnType<typeof parseDocument>;
   try {
@@ -329,7 +325,7 @@ export function readPolicy(path: string): DataPolicy {
   try {
     const found = statSync(path);
     if (!found.isFile()) throw new Error('not a file');
-    if (found.size > MAX_POLICY_BYTES) throw tooLargePolicy(path);
+    if (found.size > OWN_FILE_LIMITS.policy) throw tooLargePolicy(path);
     text = decodeSource(readFileSync(path));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {

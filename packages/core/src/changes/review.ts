@@ -89,6 +89,8 @@ export interface ReviewChangesInput {
   record?: readonly string[] | undefined;
   /** Files of this change that nothing has read. */
   unread?: readonly UnreadFile[] | undefined;
+  /** Schema files that are there in the new version and that its scan could not read. */
+  notReadNow?: readonly string[] | undefined;
   /** New or changed calls to the network that the settings do not describe. */
   network?: readonly NetworkCall[] | undefined;
   /** Field id -> why the scanner took it for personal data. */
@@ -100,7 +102,10 @@ export interface ReviewChangesInput {
 }
 
 type Raw = Subject &
-  Pick<ChangeItem, 'origin' | 'location' | 'before' | 'after' | 'answer' | 'unread' | 'via'> & {
+  Pick<
+    ChangeItem,
+    'origin' | 'location' | 'before' | 'after' | 'answer' | 'unread' | 'via' | 'isHost'
+  > & {
     /** The older check already blocks this. */
     blockedBy?: string | undefined;
     /** Judged already: a change of the rules themselves. */
@@ -195,7 +200,8 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
   const ai = new Set(
     [accepted, proposed].flatMap((p) => p?.policy.aiRecipients ?? []).map(recipientKey),
   );
-  const isAi = (t: Transfer): boolean => t.ai === true || ai.has(recipientKey(t.recipient));
+  const isAi = (t: Transfer): boolean =>
+    t.ai === true || [t.recipient, ...(t.aliases ?? [])].some((x) => ai.has(recipientKey(x)));
   const fieldsBefore = byId(base.snapshot.map.fields);
   const fieldsNow = byId(head.snapshot.map.fields);
   /** `users.*` from the code names no schema: the fields of every table with that name. */
@@ -252,6 +258,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       certain: raw.certain,
       unread: raw.unread,
       via: raw.via,
+      isHost: raw.isHost,
       isPlain: raw.isPlain,
       recognised: EXPLAINED.has(raw.kind) ? own(input.recognised ?? {}, raw.fieldId) : undefined,
       id: itemId(raw),
@@ -303,7 +310,15 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     });
   }
   const renamedFrom = new Set(renamed.values());
+  // a field of a file that is there and was not read is not known to be gone: a gap, never "zniknęło"
+  const notReadNow = new Set(input.notReadNow ?? []);
+  const unknownNow = new Map<string, string[]>();
   for (const f of of('field-removed')) {
+    const file = fieldsBefore.get(f.fieldId)?.location.file ?? f.location?.file;
+    if (f.hiddenBy === undefined && file !== undefined && notReadNow.has(file)) {
+      unknownNow.set(file, [...(unknownNow.get(file) ?? []), f.fieldId]);
+      continue;
+    }
     if (f.hiddenBy !== undefined)
       raws.push({
         kind: 'control-changed',
@@ -508,6 +523,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       category: t.category ?? fieldsNow.get(t.fieldId)?.category,
       sink: t.sink,
       recipient: t.recipient,
+      aliases: t.aliases,
       ...(isAi(t) && { ai: true as const }),
       certain: t.places.some((p) => p.certain),
       ...(place.file !== '' && { location: at(place) }),
@@ -622,6 +638,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       recipient: call.recipient,
       location: { file: call.file, line: call.line },
       via: call.via,
+      isHost: call.isHost,
       isPlain: call.isPlain,
     });
   }
@@ -727,6 +744,13 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     // what may be broken comes before what could not be read
     ...unsettledGaps(items),
     ...(input.gaps ?? []),
+    ...[...unknownNow].map(
+      ([file, ids]) =>
+        `Nie odczytano pliku ${file}, choć jest w tej wersji, więc nie wiadomo, czy są w nim nadal pola: ${ids
+          .slice(0, 5)
+          .map((id) => `„${id}”`)
+          .join(', ')}${ids.length > 5 ? ` i jeszcze ${ids.length - 5}` : ''}`,
+    ),
     ...unreadGaps((input.unread ?? []).filter((u) => u.meant && !excused.has(fileSubject(u.file)))),
   ];
   const sorted = unique(items).sort(

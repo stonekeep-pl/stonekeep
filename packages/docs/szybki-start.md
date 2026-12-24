@@ -70,6 +70,35 @@ stonekeep migracja --apply   # zapisuje, stare pliki trafiają do stonekeep-mapa
 stonekeep migracja --undo    # przywraca stare pliki
 ```
 
+### Duży projekt w częściach
+
+Mapa danych może mieć najwyżej 25 MB, bo tyle czytają `check`, `pr` i pozostałe polecenia. To około 94 000 pól z
+danymi osobowymi. Plik zasad (`stonekeep.policy.yaml`) może mieć najwyżej 3 MB, a `policy --init` zostawia w nim
+miejsce na odpowiedzi ludzi, więc zasady obejmą wszystkie pola części, która ma ich najwyżej około 25 000. Gdy skan
+mówi, że mapa byłaby za duża, nie zapisuje jej, kończy się kodem 4, a dotychczasowa mapa zostaje bez zmian.
+
+Wtedy sprawdzaj projekt w częściach. Najprościej po folderach aplikacji: każda część potrzebuje własnego pliku
+ustawień (wystarczy w nim `{}`) i własnej mapy, a `policy --init` zapisuje zasady w jej folderze:
+
+```bash
+printf '{}\n' > stonekeep.panel.json   # PowerShell: Set-Content stonekeep.panel.json '{}'
+stonekeep scan apps/panel --config stonekeep.panel.json --datamap stonekeep-datamap.panel.json
+stonekeep check apps/panel --config stonekeep.panel.json --datamap stonekeep-datamap.panel.json
+stonekeep pr apps/panel --base main --config stonekeep.panel.json --datamap stonekeep-datamap.panel.json
+stonekeep policy apps/panel --init --config stonekeep.panel.json --datamap stonekeep-datamap.panel.json
+```
+
+Tak samo `ropa` i pozostałe polecenia: te same `--config` i `--datamap` dla tej samej części.
+
+Części można też wyciąć z jednego folderu przez `"exclude"` w ich ustawieniach, np. jedna część bez `db/archiwum/**`,
+druga z samym tym folderem. Takie części mają osobne mapy, ale wspólne zasady: `policy --init` zapisuje zawsze
+`stonekeep.policy.yaml` w sprawdzanym folderze, więc druga część zastanie plik pierwszej i zakończy się kodem 2.
+
+`"exclude"` rozumie `*` (dowolne znaki w jednej części ścieżki), `**` (dowolnie wiele folderów) i `?` (jeden znak).
+Wzorzec bez `/` pasuje do nazwy w każdym folderze, wzorzec z `/` liczy się od folderu projektu, a folder wyklucza
+wszystko, co w nim leży. Nawiasy, np. `db/0[5-9].sql` albo `{a,b}`, są czytane dosłownie i nie pasują do niczego:
+wypisz takie pliki po kolei albo użyj `?`, np. `db/0?.sql`.
+
 ## 3. Rejestr czynności przetwarzania (art. 30 RODO)
 
 Uzupełnij `stonekeep.ropa.yaml`: cele, podstawy prawne, kategorie osób i okresy przechowywania.
