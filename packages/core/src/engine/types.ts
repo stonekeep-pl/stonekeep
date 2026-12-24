@@ -211,6 +211,18 @@ export interface UncoveredTable {
   typedBy?: string[];
   /** Rows of other tables that hang on the rows found here and on nothing of hers. */
   below?: { table: string; rows: number }[];
+  /**
+   * Rows of other customers that point at the rows found here: his order in a category with her number.
+   * They are never deleted or copied with them.
+   */
+  usedBy?: { table: string; rows: number }[];
+  /**
+   * Her number in `columns` is the number of another person too (`nr = 5` in two shops), and nothing in the
+   * row says which of them is meant. Such rows are never deleted or copied as hers.
+   */
+  sharedKey?: true;
+  /** Of `rows`: those that write her number another way, `007`, `7.0` or `+7` for 7. */
+  written?: number;
 }
 
 /**
@@ -257,6 +269,17 @@ type DecisionAbout =
       unsigned?: number;
       /** Rows of other tables below them that the answer "delete" takes too. Missing: none. */
       below?: { table: string; rows: number }[];
+      /**
+       * Rows of other people that point at them and stay: the answer "delete" changes `columns` in so many
+       * of them, to nothing or to the `value` the config gives. Missing: none.
+       */
+      loses?: { table: string; columns: string[]; rows: number; value: 'empty' | 'placeholder' }[];
+      /**
+       * So many of them stay also after the answer "delete": rows that stay point at them through `by`
+       * (`table.column`), a link that may not be empty. No row of another person is deleted for it; the
+       * mode `anonymize` clears her data in such a row. Missing: none.
+       */
+      held?: { rows: number; by: string[] };
     }
   /** Records a law may order to keep: `tables.<table>.retain` or `erase`. */
   | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number };

@@ -138,6 +138,49 @@ const unsignedPl = (d: Shared): string => {
     ? ' Nic w nich nie mówi, kto je wpisał: łączy je z tą osobą tylko wiersz nadrzędny.'
     : ` W ${n} z nich nic nie mówi, kto je wpisał.`;
 };
+/** What the answer "delete" does to rows of other people that point at these rows. Said before it is given. */
+const losesPl = (d: Shared): string =>
+  d.loses?.length
+    ? ` Jeśli ${d.rows === 1 ? 'go' : 'je'} usuniesz, zmienią się wiersze innych osób: ${d.loses
+        .map((l) => {
+          const many = l.columns.length > 1;
+          const what =
+            l.value === 'empty'
+              ? many
+                ? 'zostaną puste'
+                : 'zostanie pusta'
+              : many
+                ? 'dostaną wartość zastępczą z konfiguracji'
+                : 'dostanie wartość zastępczą z konfiguracji';
+          return `${l.table}: ${inRowsPl(l.rows)} ${many ? 'kolumny' : 'kolumna'} ${list(l.columns)} ${what}`;
+        })
+        .join('; ')}.`
+    : '';
+/** Rows that no answer can delete, and what a shop does then. Said before the answer. */
+const heldPl = (d: Shared): string =>
+  d.held
+    ? ` ${d.held.rows === d.rows ? (d.rows === 1 ? 'Tego wiersza' : 'Tych wierszy') : `${rowsPl(d.held.rows)} z nich`} nie da się usunąć: ` +
+      `wskazują ${d.held.rows === 1 && d.held.rows === d.rows ? 'go' : 'je'} wiersze, które zostają (${list(d.held.by)}), a to powiązanie nie może być puste. ` +
+      `Cudzych wierszy nie usuwam. Odpowiedź 2 usunie tylko resztę, a dane tej osoby w ${d.held.rows === 1 ? 'takim wierszu' : 'takich wierszach'} wyczyścisz potem tym samym poleceniem z --mode anonymize.`
+    : '';
+/** Her number, and another person's too: nobody can say whose these rows are. */
+const sharedKeyPl = (u: UncoveredTable, subject: SubjectKey): string => {
+  const one = u.rows === 1;
+  return (
+    `${u.table}: ${inRowsPl(u.rows ?? 0)} kolumna ${list(u.columns ?? [])} ma numer tej osoby, który ma też inna osoba z tabeli ${subject.table}. ` +
+    `Nic w ${one ? 'tym wierszu' : 'tych wierszach'} nie mówi, o kogo chodzi, więc ${one ? 'go' : 'ich'} nie usuwam ani nie kopiuję.`
+  );
+};
+/** Rows of other customers that point at the rows found: they stay, whatever is answered. */
+const usedByPl = (u: UncoveredTable): string =>
+  u.usedBy?.length
+    ? ` ${u.rows === 1 ? 'Ten wiersz wskazują' : 'Te wiersze wskazują'} wiersze innych osób (${byTable(u.usedBy)}): one zostają, cokolwiek odpowiesz.`
+    : '';
+/** Her number written another way. */
+const writtenPl = (u: UncoveredTable): string =>
+  u.written
+    ? ` ${u.written === u.rows ? 'Numer' : `${inRowsPl(u.written).replace(/^w/, 'W')} numer`} jest zapisany inaczej niż w tabeli osób (np. „007” albo „7.0” zamiast „7”).`
+    : '';
 const sharedPl = (d: Shared): string =>
   `${rowsPl(d.rows)} tej osoby ${d.unsigned === d.rows ? 'może dotyczyć' : 'dotyczy'} też innych osób (${list(d.keys)}).${unsignedPl(d)}`;
 
@@ -186,7 +229,7 @@ export function printDecisions(
     );
   for (const d of shared)
     io.stdout(
-      `  ${d.table}: ${sharedPl(d)}${belowPl(d.below)}\n` +
+      `  ${d.table}: ${sharedPl(d)}${belowPl(d.below)}${losesPl(d)}${heldPl(d)}\n` +
         `    zostaw:   tables: { ${quoted(d.table)}: { sharedRows: { action: keep, reason: 'dlaczego' } } }\n` +
         `    usuń:     tables: { ${quoted(d.table)}: { sharedRows: { action: delete, reason: 'dlaczego wolno' } } }\n`,
     );
@@ -265,10 +308,22 @@ export function printDecisions(
         );
         continue;
       }
+      if (u.sharedKey) {
+        io.stdout(
+          `  ${sharedKeyPl(u, subject)}\n` +
+            (u.columns ?? [])
+              .map(
+                (c) =>
+                  `    sprawdzone, nie ma wśród nich jej wierszy: --place "${u.table}.${c}=not-hers"\n`,
+              )
+              .join(''),
+        );
+        continue;
+      }
       const columns = columnsOf(u.table);
       io.stdout(
         found(u)
-          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${kindsPl(u)}${typedPl(u)}${belowPl(u.below)}\n`
+          ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${kindsPl(u)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}\n`
           : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane${kindsPl(u)}\n`,
       );
       // A link is offered for a column it fits.
@@ -396,10 +451,13 @@ export async function askDecisions(
         ? ` Razem z nimi zostaną wyczyszczone wiersze pod nimi: ${byTable(d.below)}.`
         : ` Razem z nimi mogą zniknąć wiersze pod nimi: ${byTable(d.below)}.`
       : '';
-    const answer = await choose(`${d.table}: ${sharedPl(d)}${belowPl(d.below)}${earlierPl(d)}`, [
-      'Zostaw te wiersze. Zniknie tylko powiązanie z tą osobą, jeśli może być puste. Sprawa zostanie otwarta.',
-      `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${d.rows === 1 ? 'dotyczy' : 'dotyczą'} też innych osób.${along}`,
-    ]);
+    const answer = await choose(
+      `${d.table}: ${sharedPl(d)}${belowPl(d.below)}${losesPl(d)}${heldPl(d)}${earlierPl(d)}`,
+      [
+        'Zostaw te wiersze. Zniknie tylko powiązanie z tą osobą, jeśli może być puste. Sprawa zostanie otwarta.',
+        `${clears ? 'Wyczyść' : 'Usuń'} ${rowsPl(d.rows)}, choć ${d.rows === 1 ? 'dotyczy' : 'dotyczą'} też innych osób.${along}`,
+      ],
+    );
     out.config.push({
       table: d.table,
       sharedRows: { action: answer === 1 ? 'keep' : 'delete', reason: told },
@@ -627,6 +685,16 @@ export async function askDecisions(
           out.places.push({ table: u.table, column: c, answer: 'leave' });
       return;
     }
+    if (u.sharedKey) {
+      const answer = await choose(sharedKeyPl(u, subject), [
+        forCopy
+          ? 'Nie wiem. Kopia nie będzie pełna.'
+          : 'Sprawdzę i poprawię ręcznie. Sprawa zostanie otwarta.',
+        'Sprawdzone, nie ma wśród nich jej wierszy: wszystkie zostają, raport to zapisze.',
+      ]);
+      if (answer === 2) out.places.push({ table: u.table, column, answer: 'not_hers' });
+      return;
+    }
     if (u.people) {
       // Other customers. What is written there about her, somebody has to correct by hand.
       const answer = await choose(
@@ -663,6 +731,8 @@ export async function askDecisions(
               ? `${u.table}: ${inRowsPl(rows)} kolumna ${column} ma numer tej osoby, ale baza nie mówi, że to ona.`
               : `${u.table}: ${inRowsPl(rows)} jest ${mail ? 'jej adres e-mail' : 'jej numer telefonu'} (kolumna ${column}).`) +
         typedPl(u) +
+        writtenPl(u) +
+        usedByPl(u) +
         belowPl(u.below),
       [
         PLACE_OPEN,
@@ -678,7 +748,7 @@ export async function askDecisions(
     const columns = u.columns ?? [];
     const [first] = columns;
     if (first === undefined) continue;
-    if (u.theirs) {
+    if (u.theirs || u.sharedKey) {
       await onePlace(u, first);
       continue;
     }
@@ -701,7 +771,7 @@ export async function askDecisions(
       return `     ${column}: ${what} (${rowsPl(rows)})\n`;
     };
     const answer = await choose(
-      `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${typedPl(u).trim()}${u.typedBy?.length ? ' ' : ''}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}Czyje to wiersze?`,
+      `${recordPl(u)}${u.table}: ${inRowsPl(u.rows ?? 0)} są dane, które wskazują tę osobę:\n${columns.map(line).join('')}${typedPl(u).trim()}${u.typedBy?.length ? ' ' : ''}${writtenPl(u).trim()}${u.written ? ' ' : ''}${usedByPl(u).trim()}${u.usedBy?.length ? ' ' : ''}${belowPl(u.below).trim()}${u.below?.length ? ' ' : ''}Czyje to wiersze?`,
       [
         PLACE_OPEN,
         `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}${withThem(u)}.`,

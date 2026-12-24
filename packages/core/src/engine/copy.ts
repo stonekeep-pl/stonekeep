@@ -9,7 +9,7 @@ import { normalizeName } from '../normalize.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { buildScopes, isOwner, pointsAt, type Scope } from './graph.js';
-import { herKeys, keysFor } from './her-keys.js';
+import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { hangingRows } from './hanging.js';
 import { andBelow, listsToName } from './others.js';
@@ -206,8 +206,8 @@ export async function planCopy(
       ...keysWithoutLink(catalog, config, table)
         .filter((c) => !/(?:mail|email)$/.test(normalizeName(c)))
         .map((c) => {
-          params.push(keysFor(herNumbers, c).map((k) => k.value));
-          return `(coalesce(${value(c)}, '') = '' OR ${value(c)} = ANY ($${params.length}::text[]))`;
+          const { hers } = holdsKey(catalog, table, c, keysFor(herNumbers, c), params, 'hers');
+          return `(coalesce(${value(c)}, '') = '' OR coalesce(${hers}, false))`;
         }),
     ].join(' AND ');
   const without = (list: ReadonlyMap<string, ReadonlySet<RowId>>): Rows => {

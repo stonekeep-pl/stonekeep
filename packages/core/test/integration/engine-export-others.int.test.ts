@@ -67,12 +67,8 @@ describe('comments of others under her posts (E04 in an export)', () => {
       expect(text).toContain(hers);
     for (const other of ['bartek under anna', 'like of bartek comment', 'post of bartek'])
       expect(text).not.toContain(other);
-    expect(r.uncovered).toContainEqual(
-      expect.objectContaining({ table: 'comments', reason: 'shared_rows', rows: 1 }),
-    );
-    expect(r.uncovered).toContainEqual(
-      expect.objectContaining({ table: 'likes', reason: 'shared_rows', rows: 1 }),
-    );
+    // The comment of Bartek and the like below it are his: no rows of hers that were left out.
+    expect((r.uncovered ?? []).filter((u) => u.reason === 'shared_rows')).toEqual([]);
   });
 
   it('the dry run counts the same rows as the file', async () => {

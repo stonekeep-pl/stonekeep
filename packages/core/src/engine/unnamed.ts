@@ -319,6 +319,8 @@ export async function guessedColumns(
 ): Promise<Guesses> {
   const person = config.subject.table;
   const short = (await herKeys(client, catalog, config, subject))
+    // A number that somebody else has too points at nobody: like an e-mail of two people.
+    .filter((k) => k.shared === undefined)
     .map((k) => k.value)
     .filter((v) => /^\d+$/.test(v) && !isLongNumber(v));
   const { pattern, left, shared, checked, late } = await herPattern(

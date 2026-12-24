@@ -123,11 +123,18 @@ export function buildScopes(
     if (!done.has(table)) {
       const keys = scope.via.map((fk) => pointsAt(schema, fk, predicate(fk.refTable)));
       scope.predicate = keys.length === 1 ? (keys[0] ?? 'false') : `(${keys.join(' OR ')})`;
-      // A row of another customer reached only over a link of the config is his: see `walls.ts`.
-      const his = options.everyKey === true ? undefined : hisOwn(catalog, config, table);
-      if (his !== undefined && scope.via.some((fk) => fk.source !== 'database')) {
+      // A row that its own key gives to another customer is his, however it was reached: see `walls.ts`.
+      // Reached over her own clear key it cannot be such a row. Where a person wrote `owner` for the
+      // table, a declared key named there decides, and only links of the config are held.
+      const person = config.subject.table;
+      const decided = config.tables[table]?.owner !== undefined;
+      const held = scope.via.some((fk) =>
+        decided ? fk.source !== 'database' : !(fk.refTable === person && isClearKey(fk, person)),
+      );
+      const his = options.everyKey === true || !held ? undefined : hisOwn(catalog, config, table);
+      if (his !== undefined) {
         const declared = scope.via
-          .filter((fk) => fk.source === 'database')
+          .filter((fk) => decided && fk.source === 'database')
           .map((fk) => pointsAt(schema, fk, predicate(fk.refTable)));
         scope.predicate = `(${scope.predicate} AND NOT (${his}${declared.length > 0 ? ` AND NOT coalesce((${declared.join(' OR ')}), false)` : ''}))`;
       }

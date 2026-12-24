@@ -131,6 +131,9 @@ const textColumns = (catalog: Catalog, table: string): string[] =>
     .filter((c) => !NO_TEXT.test(c.udtName) && !isLink(catalog, table, c.name))
     .map((c) => c.name);
 
+type Loses = NonNullable<Extract<Decision, { kind: 'shared' }>['loses']>;
+type Held = NonNullable<Extract<Decision, { kind: 'shared' }>['held']>;
+
 /**
  * Rows of other tables that hang below the shared rows of each asked table and go only if those are
  * deleted. Counted as if every one of these questions were answered "delete", because answers work
@@ -143,7 +146,7 @@ async function belowShared(
   plan: { rows: RowPlan; replan: (other: ConnectorConfig) => Promise<RowPlan> },
   going: ReadonlyMap<string, readonly RowId[]>,
   asked: readonly string[],
-): Promise<Map<string, { table: string; rows: number }[]>> {
+): Promise<Map<string, { below: { table: string; rows: number }[]; loses: Loses; held?: Held }>> {
   const tables = { ...config.tables };
   for (const table of asked)
     tables[table] = {
@@ -151,13 +154,38 @@ async function belowShared(
       sharedRows: { action: 'delete', reason: 'what if' },
     };
   const then = await plan.replan({ ...config, tables });
-  const out = new Map<string, { table: string; rows: number }[]>();
+  const out = new Map<
+    string,
+    { below: { table: string; rows: number }[]; loses: Loses; held?: Held }
+  >();
   for (const table of asked) {
     const start = plan.rows.shared.get(table) ?? new Map<RowId, string>();
     const under = await andBelow(client, catalog, then.ids, then.own, new Map([[table, start]]));
-    out.set(
-      table,
-      [...under]
+    // Rows that stay whatever is answered: a row that stays needs them, and its link may not be empty.
+    const needed = [...start.keys()].flatMap((r) => {
+      const stays = then.stay.get(table)?.get(r);
+      return stays?.reason === 'needed' ? [stays] : [];
+    });
+    // Rows of other people that point at what goes then: they stay and lose that link.
+    const loses: Loses = [];
+    for (const cut of then.cuts) {
+      if (!under.has(cut.fk.refTable)) continue;
+      const now = plan.rows.cuts.find(
+        (c) => c.fk.table === cut.fk.table && c.fk.name === cut.fk.name,
+      )?.rows;
+      const rows = [...cut.rows].filter(
+        (r) => now?.has(r) !== true && then.own.get(cut.fk.table)?.has(r) !== true,
+      ).length;
+      if (rows > 0)
+        loses.push({
+          table: cut.fk.table,
+          columns: [...cut.values.keys()],
+          rows,
+          value: [...cut.values.values()].every((v) => v === null) ? 'empty' : 'placeholder',
+        });
+    }
+    out.set(table, {
+      below: [...under]
         .flatMap(([name, list]) => {
           if (name === table) return [];
           const before = new Set(going.get(name) ?? []);
@@ -165,7 +193,11 @@ async function belowShared(
           return n > 0 ? [{ table: name, rows: n }] : [];
         })
         .sort((a, b) => (a.table < b.table ? -1 : 1)),
-    );
+      loses: loses.sort((a, b) => (a.table < b.table ? -1 : 1)),
+      ...(needed.length > 0
+        ? { held: { rows: needed.length, by: [...new Set(needed.map((s) => s.by))].sort() } }
+        : {}),
+    });
   }
   return out;
 }
@@ -1302,6 +1334,7 @@ export class PostgresConnector implements Connector {
                 ...places.open.flatMap((p) =>
                   (p.reason === 'looks_linked' || p.reason === 'not_linked') &&
                   p.theirs !== true &&
+                  p.sharedKey !== true &&
                   p.rows !== undefined
                     ? [{ table: p.table, rows: p.rows }]
                     : [],
@@ -1317,7 +1350,14 @@ export class PostgresConnector implements Connector {
           const below = await belowShared(client, catalog, config, plan, going, asked);
           decisions = decisions.map((d) => {
             const these = d.kind === 'shared' ? below.get(d.table) : undefined;
-            return d.kind === 'shared' && these?.length ? { ...d, below: these } : d;
+            return d.kind === 'shared' && these
+              ? {
+                  ...d,
+                  ...(these.below.length > 0 ? { below: these.below } : {}),
+                  ...(these.loses.length > 0 ? { loses: these.loses } : {}),
+                  ...(these.held ? { held: these.held } : {}),
+                }
+              : d;
           });
         }
         placeInto(steps, placeSteps(ids, mode, mine.go), catalog);

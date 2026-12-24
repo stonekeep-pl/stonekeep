@@ -7,7 +7,7 @@ import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
-import { herKeys, keysFor, onlyDigits } from './her-keys.js';
+import { herKeys, holdsKey, keysFor, onlyDigits } from './her-keys.js';
 import { isDeed, keyName, namesPerson, namesRole, namesSomebody, personKeys } from './key-names.js';
 import { at as tableAt, impliedKeys, plainNames } from './links.js';
 import { EVIDENCE, LABEL, type PiiColumn } from './pii.js';
@@ -369,10 +369,11 @@ export async function rowsOfOthers(
     for (const column of loose.get(table) ?? []) {
       const params: unknown[] = [];
       const among = ids.among(table, rows, params);
-      params.push(keysFor(known, column).map((h) => h.value));
+      // A number she shares with somebody else is hers only with the rest of the unique key.
+      const { hers } = holdsKey(catalog, table, column, keysFor(known, column), params, 'hers');
       const value = `btrim(${asText(q(column))})`;
       const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${value} <> ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ~ '^[0-9]+$'` : ''} AND NOT ${value} = ANY ($${params.length}::text[])`,
+        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${value} <> ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ~ '^[0-9]+$'` : ''} AND NOT coalesce(${hers}, false)`,
         params,
       );
       for (const { k } of r.rows) {

@@ -18,6 +18,16 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### Breaking or visible changes
 
+- **Whose row it is, where a number alone does not say.** A number two customers share (`nr` under `UNIQUE (sklep_id, nr)`)
+  is hers only with the rest of that key; without it such rows are named, never deleted or copied, and keep the request
+  open. An order with the key of another customer who exists is his also below a category she made, with a declared key
+  or without one: it is no longer offered for deletion as "her row that also concerns others". The question about her
+  row that rows of others point at says in how many of their rows a column is emptied. Her number written another way
+  (`007`, `7.0`, `+7`) is found and counted. A guest (`0`, `-1`, empty) and a customer who is gone are nobody, not
+  another customer. Where his row needs hers through a link that may not be empty, the question says that her row
+  stays and names `--mode anonymize`. New in the JSON of a plan: `sharedKey`, `written` and `usedBy` in `uncovered`,
+  `loses` and `held` in a decision of the kind `shared`.
+
 - **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only
   and change no byte. The columns of this version are added with the first new entry, with a copy of the file beside it
   (`.kopia-0.9.0`) and a sentence that says so. Entries, hashes and the signed head stay as they were.

@@ -100,7 +100,15 @@ describe('a row that a key gives to somebody else', () => {
     );
     const r = await remove([{ table: 'komentarze', column: 'klient_id', answer: 'hers' }]);
     expect(await ids('komentarze')).toEqual([2, 3, 4]);
-    expect(open(r, 'komentarze')).toMatchObject([{ theirs: true, rows: 2 }]);
+    // Comment 2 names him. Comment 3 has her clear key and is no row of his because he answered it: it is
+    // held by his answer below it, and named as such.
+    expect(open(r, 'komentarze')).toHaveLength(2);
+    expect(open(r, 'komentarze')).toContainEqual(
+      expect.objectContaining({ theirs: true, rows: 1 }),
+    );
+    expect(open(r, 'komentarze')).toContainEqual(
+      expect.objectContaining({ reason: 'looks_linked', columns: ['klient_id'], rows: 1 }),
+    );
   });
 
   it('a row that his order points at', async () => {

@@ -113,10 +113,41 @@ name is another one, the cautious rule stays.
 
 **A row that its own key gives to another customer is his.** `klient_id = 2` in an order, with a key or without one,
 makes the order customer 2's, and no answer about something else pulls it in: not a link of the config written after a
-question about other rows, not a link the program infers, not a list she added an entry to. The plan does not take
-such a row over a link of the config unless a declared key reaches it from her too, and no link of the config is cut in
-it; it is named instead. A yes about a place holds the whole place when such a row hangs below it. A copy never holds
-it, whatever was answered, and says so. Her own pointer to a list (`kraj_id` in her row) is no number of hers.
+question about other rows, not a link the program infers, not a list she added an entry to, and not a declared key
+from a row of hers above it: his order in a category she made is his order, and it is never offered for deletion as a
+row of hers that also concerns others. Only where a person wrote `owner` for the table, a declared key named there
+decides. No link of the config is cut in such a row; it is named instead. A yes about a place holds the rows of the place
+when such a row hangs below it. A copy never holds it, whatever was answered, and says so. Her own pointer to a list
+(`kraj_id` in her row) is no number of hers.
+
+"Another customer" is a person who exists in the table of people. A guest (`0`, `-1`, an empty text) and a customer
+who is gone are nobody: a row with such a key is asked about as before, never left out in silence and never called his.
+
+**A number that two people have says nothing alone.** `nr = 5` in two shops (`UNIQUE (sklep_id, nr)`) is her number
+and his. A row with it is hers only together with the rest of that unique key, when its table has those columns too
+(`sklep_id` beside `klient_nr`, or `klient_sklep_id`). Without them, or where they are empty, nobody can say whose
+the row is: it is named as such (`sharedKey`), it is never deleted or copied as hers whatever is answered, and the
+request stays open until a person says that none of these rows is hers (`--place table.column=not-hers`). The key of
+the request itself and a column with a unique index of its own are never such a number.
+
+**Her number written another way is found.** `007`, `7.0` and `+7` in a text column against the number 7 are counted
+with the rows that hold `7`, the question says how many they are (`written`), and no link is offered for such a
+column, because a link would pass over them. `70`, `17` and `7.5` are other numbers.
+
+**A question says what the answer does to rows of other people.** Where her row is one that rows of others point at
+(her category, his orders in it), the question about it names the tables, the columns and the number of rows of other
+people in which "delete" empties that column or writes the value of the config (`loses`), before the answer. A row
+found by her clear key (`klient_id`) is not called a row of other people because their rows point at it; those rows
+are named beside it (`usedBy`) and stay whatever is answered.
+
+Where the link of his row may not be empty (`post_id NOT NULL`, with `ON DELETE CASCADE` or without), her row cannot
+go: no row of another person is deleted for it and the database is never left to cascade. The question says so
+before the answer (`held`: how many of the rows stay whatever is answered, and through which column), "delete" then
+takes only what else hangs below, the request stays open, and the next step is named: the same command with
+`--mode anonymize` clears her data in the row that stays.
+
+A yes about a place (`--place table.column=hers`) holds the rows below which a row of another customer hangs, and
+takes the others; a place of more than 500 rows with such a row below is held as a whole.
 
 **A list that many share is nobody.** A country, a language, a currency, a state or a tax above her row is no
 question, with or without declared keys, and neither is what else hangs on that list: an employee who lives in the

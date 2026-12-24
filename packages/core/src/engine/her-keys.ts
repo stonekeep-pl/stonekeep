@@ -4,13 +4,19 @@ import { normalizeName } from '../normalize.js';
 import type { Catalog, ColumnInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { isDeed } from './key-names.js';
-import { q, qt } from './sql.js';
+import { asText, q, qt } from './sql.js';
 
 export interface HerKey {
   /** Column of the table of people. */
   column: string;
   value: string;
   type: string;
+  /**
+   * Somebody else in the table of people has the same value in this column, so alone it names nobody:
+   * `nr = 5` in two shops. With the other columns of a unique key of that table it does (`sklep_id` beside
+   * `nr`); they are here with her values. Empty: no unique key says more.
+   */
+  shared?: { column: string; value: string }[];
 }
 
 /** `klient_id` holds an id, `klient_nr` a number people are called by: not the same values. */
@@ -44,6 +50,20 @@ export function herKeyColumns(catalog: Catalog, config: ConnectorConfig): Column
   });
 }
 
+/** The columns of every unique index of a table, as the server keeps them: what cannot be there twice. */
+async function uniqueKeys(client: pg.Client, schema: string, table: string): Promise<string[][]> {
+  const r = await client.query<{ c: string | null }>(
+    `SELECT (SELECT json_agg(a.attname ORDER BY k.ord) FROM unnest(i.indkey) WITH ORDINALITY k (num, ord)
+               JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.num
+              WHERE k.ord <= i.indnkeyatts)::text AS c
+       FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = $1 AND t.relname = $2 AND i.indisunique AND i.indisvalid
+        AND i.indexprs IS NULL AND i.indpred IS NULL`,
+    [schema, table],
+  );
+  return r.rows.flatMap(({ c }) => (c === null ? [] : [JSON.parse(c) as string[]]));
+}
+
 export async function herKeys(
   client: pg.Client,
   catalog: Catalog,
@@ -51,16 +71,48 @@ export async function herKeys(
   subject: string,
 ): Promise<HerKey[]> {
   const { table: person, key } = config.subject;
+  const at = qt(catalog.schema, person);
   const out: HerKey[] = [];
+  let unique: string[][] | undefined;
   for (const column of herKeyColumns(catalog, config)) {
     const { name } = column;
-    const r = await client.query<{ v: string | null }>(
-      `SELECT DISTINCT ${q(name)}::text AS v FROM ${qt(catalog.schema, person)} WHERE ${q(key)} = $1`,
+    // The key of the request is she, whatever else is true. Any other number may be somebody else's too,
+    // unless the server itself keeps it from being there twice.
+    if (name !== key) unique ??= await uniqueKeys(client, catalog.schema, person);
+    if (name === key || unique?.some((u) => u.length === 1 && u[0] === name) === true) {
+      const r = await client.query<{ v: string | null }>(
+        `SELECT DISTINCT ${q(name)}::text AS v FROM ${at} WHERE ${q(key)} = $1`,
+        [subject],
+      );
+      for (const { v } of r.rows) {
+        const value = v?.trim() ?? '';
+        if (value !== '') out.push({ column: name, value, type: column.udtName });
+      }
+      continue;
+    }
+    const [beside = []] = (unique ?? [])
+      .filter((u) => u.includes(name))
+      .map((u) => u.filter((c) => c !== name))
+      .sort((a, b) => a.length - b.length);
+    const same = (alias: string): string => `btrim(${asText(`${alias}.${q(name)}`)})`;
+    const r = await client.query<Record<string, string | null>>(
+      `SELECT DISTINCT p.${q(name)}::text AS v,
+              (EXISTS (SELECT 1 FROM ${at} o WHERE ${same('o')} = ${same('p')} AND o.${q(key)} IS DISTINCT FROM p.${q(key)}))::text AS n${beside
+                .map((c, i) => `, btrim(${asText(`p.${q(c)}`)}) AS b${i}`)
+                .join('')}
+         FROM ${at} p WHERE p.${q(key)} = $1`,
       [subject],
     );
-    for (const { v } of r.rows) {
-      const value = v?.trim() ?? '';
-      if (value !== '') out.push({ column: name, value, type: column.udtName });
+    for (const row of r.rows) {
+      const value = row.v?.trim() ?? '';
+      if (value === '') continue;
+      const parts = beside.map((c, i) => ({ column: c, value: row[`b${i}`] ?? '' }));
+      out.push({
+        column: name,
+        value,
+        type: column.udtName,
+        ...(row.n === 'true' ? { shared: parts.some((p) => p.value === '') ? [] : parts } : {}),
+      });
     }
   }
   return out;
@@ -70,6 +122,129 @@ export async function herKeys(
 export function keysFor<T extends Pick<HerKey, 'column'>>(hers: readonly T[], column: string): T[] {
   const numbers = hers.filter((h) => called(h.column) === 'number');
   return called(column) === 'number' ? numbers : hers.filter((h) => !numbers.includes(h));
+}
+
+/** In a column of whole numbers 7 is written in one way only. */
+const WHOLE = /^(?:int[248]|oid)$/;
+/** `7` as other programs and people write it: `007`, `7.0`, `+7`. */
+function writtenOtherwise(values: readonly string[]): string | undefined {
+  const digits = values.filter((v) => /^\d+$/.test(v)).map((v) => v.replace(/^0+(?=\d)/, ''));
+  return digits.length > 0 ? `^[+]?0*(?:${[...new Set(digits)].join('|')})(?:[.,]0+)?$` : undefined;
+}
+
+/**
+ * The column of another table that holds the same as `part` of the table of people beside her number:
+ * `sklep_id` beside `klient_nr`, or `klient_sklep_id`.
+ */
+function partHere(
+  columns: readonly ColumnInfo[],
+  column: string,
+  her: string,
+  part: string,
+): string | undefined {
+  const [c, h, p] = [normalizeName(column), normalizeName(her), normalizeName(part)];
+  const prefix = c.endsWith(h) ? c.slice(0, c.length - h.length) : undefined;
+  const names = [p, ...(prefix === undefined || prefix === '' ? [] : [`${prefix}${p}`])];
+  return columns.find((x) => x.name !== column && names.includes(normalizeName(x.name)))?.name;
+}
+
+export interface KeyMatch {
+  /** Her key, and nobody else's. */
+  hers: string;
+  /** Her number and another person's too, and nothing in the row says which of them is meant. */
+  shared: string;
+  /** Her number written another way. Hers only if a person says so. */
+  alike: string;
+}
+
+/**
+ * How the rows of a column called like the key of a person compare with `keys` (see `keysFor`), as SQL;
+ * adds its values to `params`. A number she shares with somebody else is hers only together with the rest
+ * of the unique key, when this table has those columns too. Without them it is nobody's alone.
+ */
+export function holdsKey(
+  catalog: Catalog,
+  table: string,
+  column: string,
+  keys: readonly HerKey[],
+  params: unknown[],
+): KeyMatch;
+/**
+ * Only `hers`, for the question "does this row name somebody else": her number written another way names
+ * nobody else, so it counts here. A statement may hold no value it does not use.
+ */
+export function holdsKey(
+  catalog: Catalog,
+  table: string,
+  column: string,
+  keys: readonly HerKey[],
+  params: unknown[],
+  only: 'hers',
+): Pick<KeyMatch, 'hers'>;
+export function holdsKey(
+  catalog: Catalog,
+  table: string,
+  column: string,
+  keys: readonly HerKey[],
+  params: unknown[],
+  only?: 'hers',
+): KeyMatch {
+  const columns = catalog.tables.get(table)?.columns ?? [];
+  const value = (c: string): string => `btrim(${asText(q(c))})`;
+  const v = value(column);
+  const add = (x: unknown, type: string): string => {
+    params.push(x);
+    return `$${params.length}::${type}`;
+  };
+  const all = only === undefined;
+  const alone = keys.filter((k) => k.shared === undefined);
+  const twice = keys.filter((k) => k.shared !== undefined);
+  const hers = [
+    `${v} = ANY (${add(
+      alone.map((k) => k.value),
+      'text[]',
+    )})`,
+  ];
+  const shared: string[] = [];
+  for (const k of twice) {
+    const parts = (k.shared ?? []).map((p) => ({
+      value: p.value,
+      here: partHere(columns, column, k.column, p.column),
+    }));
+    const whole = parts.flatMap((p) =>
+      p.here === undefined ? [] : [{ at: value(p.here), is: p.value }],
+    );
+    if (whole.length === 0 || whole.length < parts.length) {
+      if (all) shared.push(`${v} = ${add(k.value, 'text')}`);
+      continue;
+    }
+    const is = `${v} = ${add(k.value, 'text')}`;
+    hers.push(`(${[is, ...whole.map((p) => `${p.at} = ${add(p.is, 'text')}`)].join(' AND ')})`);
+    // A part that is not filled in says nothing.
+    if (all)
+      shared.push(`(${is} AND (${whole.map((p) => `coalesce(${p.at}, '') = ''`).join(' OR ')}))`);
+  }
+  let alike = 'false';
+  const text = !WHOLE.test(columns.find((c) => c.name === column)?.udtName ?? '');
+  if (!all && text) {
+    const other = writtenOtherwise(keys.map((k) => k.value));
+    if (other !== undefined) hers.push(`${v} ~ ${add(other, 'text')}`);
+  }
+  if (all && text) {
+    const exact = (): string =>
+      `${v} = ANY (${add(
+        keys.map((k) => k.value),
+        'text[]',
+      )})`;
+    const [mine, both] = [alone, twice].map((list) => writtenOtherwise(list.map((k) => k.value)));
+    if (mine !== undefined) alike = `(${v} ~ ${add(mine, 'text')} AND NOT ${exact()})`;
+    if (both !== undefined) shared.push(`(${v} ~ ${add(both, 'text')} AND NOT ${exact()})`);
+  }
+  return {
+    hers: hers.length === 1 ? (hers[0] ?? 'false') : `(${hers.join(' OR ')})`,
+    shared: shared.length === 0 ? 'false' : `(${shared.join(' OR ')})`,
+    alike,
+  };
 }
 
 /**

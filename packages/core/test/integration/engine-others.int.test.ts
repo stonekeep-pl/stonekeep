@@ -199,8 +199,14 @@ describe('a person in a column without a foreign key, in a table of the plan (E0
   it('the comment of somebody else stays, and her own under another post is listed', async () => {
     await blog();
     const r = await run();
-    expect(asked(r)).toEqual(['shared comments']);
-    expect(r.decisions?.[0]).toMatchObject({ rows: 1, keys: ['user_id'] });
+    // Comment 1 has `user_id = 2`: it is his, not a row of hers that also concerns him. Her post is the
+    // row that somebody else's row points at.
+    expect(asked(r)).toEqual(['shared posts']);
+    expect(r.decisions?.[0]).toMatchObject({
+      rows: 1,
+      keys: ['comments.post_id'],
+      loses: [{ table: 'comments', columns: ['post_id'], rows: 1, value: 'empty' }],
+    });
     expect(r.uncovered).toContainEqual({
       table: 'comments',
       reason: 'looks_linked',
@@ -209,7 +215,7 @@ describe('a person in a column without a foreign key, in a table of the plan (E0
       match: 'id',
     });
     await run({
-      yaml: 'tables: { comments: { sharedRows: { action: keep, reason: x } } }\n',
+      yaml: 'tables: { posts: { sharedRows: { action: keep, reason: x } } }\n',
       dryRun: false,
     });
     // her post stays because his comment hangs on it, and the rest below the post stays with it
@@ -229,9 +235,10 @@ describe('a person in a column without a foreign key, in a table of the plan (E0
     await blog(', sprawdzone_przez int');
     await sql(url, 'UPDATE comments SET sprawdzone_przez = 3 WHERE id = 3');
     const r = await run({ key: 'email', who: 'a@x.test' });
-    expect(r.decisions?.find((d) => d.kind === 'shared')).toMatchObject({
+    // Comment 3, hers and checked by 3. Comment 1 is his (`user_id = 2`) and no row of hers.
+    expect(r.decisions?.find((d) => d.kind === 'shared' && d.table === 'comments')).toMatchObject({
       table: 'comments',
-      rows: 2,
+      rows: 1,
     });
   });
 
