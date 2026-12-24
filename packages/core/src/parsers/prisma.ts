@@ -68,7 +68,7 @@ export function parsePrisma(
       near: sharedFolders(d.path, from),
     }));
     if (found.length === 0) return undefined;
-    const nearest = Math.max(...found.map((d) => d.near));
+    const nearest = found.reduce((n, d) => Math.max(n, d.near), -Infinity);
     return found.some((d) => d.near === nearest && !d.relation) ? 'enum' : 'relation';
   };
 
@@ -140,7 +140,7 @@ export function parsePrisma(
         const target = keys.get(field.field);
         if (target !== undefined) field.references = target;
       }
-      fields.push(...own);
+      for (const one of own) fields.push(one);
     }
   }
   return fields;

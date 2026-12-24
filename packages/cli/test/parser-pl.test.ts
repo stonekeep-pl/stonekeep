@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { main } from '../src/index.js';
-import { parserProblemPl } from '../src/parser-pl.js';
+import { mapProblemPl, parserProblemPl } from '../src/parser-pl.js';
 
 const CORE = fileURLToPath(new URL('../../core/src/', import.meta.url));
 /** The templates of the sources, with an example for each value that they put in. */
@@ -87,5 +87,20 @@ describe('a broken file', () => {
       expect((await run('check', '--format', 'json', '--lang', lang)).out).toContain(
         'Unbalanced brackets',
       );
+  });
+});
+
+describe('a file of the project over its limit', () => {
+  it('is said in Polish with the limit and what to do', () => {
+    const policy = mapProblemPl(
+      'Policy stonekeep.policy.yaml is too large: more than 3 MB, the limit for the policy of a project, which people write. Check that it is the right file. A project with more decisions is checked in parts, one folder at a time.',
+    );
+    expect(policy).toContain('Plik zasad stonekeep.policy.yaml jest za duży: ma ponad 3 MB');
+    expect(policy).toContain('Sprawdź, czy to właściwy plik');
+    expect(
+      parserProblemPl(
+        'Skipped db/rura.sql: not a regular file (a pipe, a device or a link to one), which is never opened',
+      ),
+    ).toMatch(/^db\/rura\.sql: to nie jest zwykły plik/);
   });
 });

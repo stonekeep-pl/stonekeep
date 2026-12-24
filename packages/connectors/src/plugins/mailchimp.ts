@@ -277,7 +277,7 @@ class MailchimpConnector implements SaasConnector {
         ),
       );
     else if (found.others > 0 || found.decided > 0)
-      coverage.push(...restOf('subscriber', found, dryRun));
+      for (const one of restOf('subscriber', found, dryRun)) coverage.push(one);
     if (
       confirmed > 0 ||
       (unconfirmed === 0 &&

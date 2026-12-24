@@ -919,7 +919,7 @@ export function verifyEvidence(segment: EvidenceSegment): { valid: boolean; erro
     bodyHash: e.bodyHash,
     content: e.content ?? null,
   }));
-  errors.push(...verifyChain(entries, segment.anchor).errors);
+  for (const one of verifyChain(entries, segment.anchor).errors) errors.push(one);
   const aliases: unknown = segment.alsoStoredAs ?? [];
   const also = Array.isArray(aliases)
     ? aliases.filter((a): a is string => typeof a === 'string')

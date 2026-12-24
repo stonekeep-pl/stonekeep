@@ -1175,7 +1175,7 @@ class Tracer {
       jump.continues.length = 0;
       this.loopHead(s, items);
       const ends = this.statement(s.statement) ? [this.save()] : [];
-      ends.push(...jump.continues);
+      for (const one of jump.continues) ends.push(one);
       if (this.leave(ends, s)) {
         if (ts.isForStatement(s) && s.incrementor) this.eval(s.incrementor);
         if (ts.isDoStatement(s)) this.eval(s.expression);
@@ -1741,7 +1741,7 @@ class Tracer {
         : this.promiseOr(this.eval(item), item);
       if (!this.ts.isSpreadElement(item)) entries.push(v);
       else if (isList(v)) {
-        entries.push(...this.entriesOf(v));
+        for (const one of this.entriesOf(v)) entries.push(one);
         exact &&= v.length !== undefined;
       } else {
         entries.push(this.each(v, item));

@@ -84,6 +84,11 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
       `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB). Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
   ],
   [
+    /^Skipped (.+?): not a regular file \(a pipe, a device or a link to one\), which is never opened$/,
+    (f) =>
+      `${f}: to nie jest zwykły plik (potok, urządzenie albo dowiązanie do nich), więc go nie otwarto. Zastąp go zwykłym plikiem albo wpisz w „exclude”`,
+  ],
+  [
     new RegExp(`^Skipped (.+?): not a text file${LIST}$`),
     (f) => `${f}: to nie jest plik tekstowy. Jeśli nie ma w nim schematu, wpisz go w „exclude”`,
   ],
@@ -131,6 +136,9 @@ const RIGHT_FILE_PL =
   'Sprawdź, czy to właściwy plik. Projekt, który potrzebuje więcej, skanuj częściami, folder po folderze.';
 
 export function mapProblemPl(message: string): string {
+  const policy = /^Policy (.+?) is too large: more than (\d+) MB/.exec(message);
+  if (policy)
+    return `Plik zasad ${policy[1] ?? ''} jest za duży: ma ponad ${policy[2] ?? ''} MB, a tyle wynosi granica dla zasad projektu, które piszą ludzie. Sprawdź, czy to właściwy plik. Projekt z większą liczbą decyzji sprawdzaj częściami, folder po folderze.`;
   const gone = /^Datamap not found: (.+)\n/.exec(message);
   if (gone)
     return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie.`;

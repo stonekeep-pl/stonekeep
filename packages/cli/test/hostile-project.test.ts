@@ -200,14 +200,15 @@ describe('files that a project names outside of itself', () => {
 
 describe.skipIf(process.platform === 'win32')('something that is no file', () => {
   it.each([
-    ['a map', { datamap: 'rura' }, 'check'],
-    ['rules', { rulesFile: 'rura' }, 'scan'],
-  ])('a pipe named as %s is not waited for', async (_, value, command) => {
+    // the map is said in Polish, like every sentence about it; the rules in the words of the core
+    ['a map', { datamap: 'rura' }, 'check', 'to nie jest zwykły plik'],
+    ['rules', { rulesFile: 'rura' }, 'scan', 'not a file'],
+  ])('a pipe named as %s is not waited for', async (_, value, command, said) => {
     const { top, dir } = place(config(value));
     execFileSync('mkfifo', [join(dir, 'rura')]);
     const r = await run([command, dir], top);
     expect(r.code).toBe(EXIT_ERROR);
-    expect(r.stderr).toContain('not a file');
+    expect(r.stderr).toContain(said);
   });
 
   it('a pipe as the map says so, in Polish', async () => {
@@ -248,6 +249,25 @@ describe.skipIf(process.platform === 'win32')('something that is no file', () =>
     expect(r.code).not.toBe(EXIT_OK);
     expect(r.all).not.toMatch(/\n\s+at /);
     expect(Date.now() - started).toBeLessThan(20_000);
+  });
+
+  it.each([
+    ['a pipe', (path: string) => execFileSync('mkfifo', [path])],
+    ['a link to a device', (path: string) => symlinkSync('/dev/zero', path)],
+  ])('a schema file that is %s is named, and the scan is incomplete', async (_, make) => {
+    const { top, dir } = place();
+    make(join(dir, 'db/rura.sql'));
+    const r = await run(['scan', dir, '--dry-run', '--json'], top);
+    expect(r.code).toBe(4);
+    const said = JSON.parse(r.stdout) as { complete: boolean; incomplete: string[] };
+    expect(said.complete).toBe(false);
+    expect(said.incomplete.join()).toContain('db/rura.sql');
+  });
+
+  it('an ordinary link inside the project stays as it is', async () => {
+    const { top, dir } = place();
+    symlinkSync(join(dir, 'db/schema.sql'), join(dir, 'db/kopia.sql'));
+    expect((await run(['scan', dir, '--dry-run'], top)).code).toBe(EXIT_OK);
   });
 
   it('a pipe behind $ref is a schema that is not there', async () => {
@@ -318,6 +338,96 @@ describe('a file of the project over a limit', () => {
     expect(r.code).toBe(2);
     expect(r.stderr).toMatch(said);
   });
+});
+
+describe('a map that a scan wrote without reading everything', () => {
+  it('is marked, keeps what it could not confirm, and every document made of it says so', async () => {
+    const { top, dir } = place({
+      'db/zamowienia.sql': 'CREATE TABLE zamowienia (id int PRIMARY KEY, telefon text);\n',
+    });
+    const mapFile = join(dir, 'stonekeep-datamap.json');
+    const ids = () =>
+      (JSON.parse(readFileSync(mapFile, 'utf8')) as { fields: { id: string }[] }).fields.map(
+        (f) => f.id,
+      );
+    expect((await run(['scan', dir], top)).code).toBe(EXIT_OK);
+    expect(ids()).toEqual(['klienci.email', 'zamowienia.telefon']);
+
+    // the file of the orders cannot be read this time
+    writeFileSync(join(dir, 'db/zamowienia.sql'), 'CREATE TABLE zamowienia (\n  telefon text,\n');
+    const partial = await run(['scan', dir], top);
+    expect(partial.code).toBe(4);
+    expect(partial.stderr).toContain('niepełna');
+    const written = JSON.parse(readFileSync(mapFile, 'utf8')) as { incomplete?: boolean };
+    expect(written.incomplete).toBe(true);
+    expect(ids()).toEqual(['klienci.email', 'zamowienia.telefon']);
+
+    const SAID =
+      /nie odczytał albo nie ocenił wszystkich plików schematu|did not read every schema file/;
+    expect((await run(['ropa', dir, '--init', '--lang', 'pl'], top)).code).toBe(EXIT_OK);
+    const ropa = await run(['ropa', dir, '--lang', 'pl'], top);
+    expect(ropa.stdout).toMatch(/mapa danych pochodzi ze skanu, który nie odczytał/);
+    expect(ropa.stderr).toMatch(SAID);
+    const policy = await run(['policy', dir, '--init', '--dry-run'], top);
+    expect(policy.stdout.split('\n')[0]).toMatch(SAID);
+    expect(policy.stderr).toMatch(SAID);
+    const advice = await run(['porady', dir, '--format', 'markdown'], top);
+    expect(advice.stdout).toMatch(SAID);
+    const out = join(top, 'dokumenty');
+    await run(['dokumenty', dir, '-o', out], top);
+    const pack = readdirSync(out, { recursive: true })
+      .map(String)
+      .filter((name) => name.endsWith('.md'));
+    expect(pack.length).toBeGreaterThan(0);
+    for (const name of pack) expect(readFileSync(join(out, name), 'utf8'), name).toMatch(SAID);
+    execFileSync('git', ['init', '-q', '-b', 'main', dir]);
+    execFileSync('git', ['-C', dir, 'add', '-A']);
+    execFileSync('git', [
+      '-C',
+      dir,
+      '-c',
+      'user.name=x',
+      '-c',
+      'user.email=x@example.test',
+      'commit',
+      '-q',
+      '-m',
+      'a',
+    ]);
+    expect((await run(['pr', '--base', 'HEAD', '--allow-incomplete'], dir)).all).toMatch(SAID);
+
+    // read whole again: no mark, and a field that is gone is gone
+    writeFileSync(
+      join(dir, 'db/zamowienia.sql'),
+      'CREATE TABLE zamowienia (id int PRIMARY KEY);\n',
+    );
+    expect((await run(['scan', dir], top)).code).toBe(EXIT_OK);
+    expect((JSON.parse(readFileSync(mapFile, 'utf8')) as { incomplete?: boolean }).incomplete).toBe(
+      undefined,
+    );
+    expect(ids()).toEqual(['klienci.email']);
+  }, 60_000);
+});
+
+describe('a map of the largest size that is allowed', () => {
+  it('is checked, not crashed by a list too long for the arguments of a call', async () => {
+    const { top, dir } = place();
+    await run(['scan', dir], top);
+    const file = join(dir, 'stonekeep-datamap.json');
+    const map = JSON.parse(readFileSync(file, 'utf8')) as {
+      fields: { id: string; entity: string }[];
+    };
+    const [first] = map.fields;
+    if (!first) throw new Error('the scan found nothing');
+    // fields of tables that are gone: each is one row of the answer
+    for (let i = 0; i < 150_000; i++)
+      map.fields.push({ ...first, id: `t${i.toString(36)}.email`, entity: `t${i.toString(36)}` });
+    writeFileSync(file, JSON.stringify(map));
+    const r = await run(['check', dir, '--lang', 'en'], top);
+    expect(r.all).not.toMatch(/RangeError|Nieoczekiwany|Unexpected/);
+    expect(r.code).toBe(EXIT_OK);
+    expect(r.stdout).toContain('t0.email');
+  }, 120_000);
 });
 
 describe('a file that cannot be parsed', () => {

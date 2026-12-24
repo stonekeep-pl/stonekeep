@@ -168,7 +168,7 @@ const walk = (web: Web, from: Iterable<Node>, edges: (n: Node) => Iterable<Node>
   for (let n = open.pop(); n !== undefined; n = open.pop()) {
     if (seen.has(n) || !web.has(n)) continue;
     seen.add(n);
-    open.push(...edges(n));
+    for (const one of edges(n)) open.push(one);
   }
   return seen;
 };

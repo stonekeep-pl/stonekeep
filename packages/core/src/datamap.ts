@@ -45,6 +45,7 @@ const datamapSchema = z
         .strict(),
     ),
     settled: z.record(z.string(), z.enum(OPENNESS)).optional(),
+    incomplete: z.literal(true).optional(),
     renamed: z
       .record(
         z.string(),
@@ -159,7 +160,13 @@ export function serializeDataMap(map: DataMap): string {
     location: { file: f.location.file, line: f.location.line },
   }));
   const { version, organization, project } = map;
-  const head = { $comment: DATAMAP_COMMENT, version, organization, project };
+  const head = {
+    $comment: DATAMAP_COMMENT,
+    version,
+    organization,
+    project,
+    incomplete: map.incomplete,
+  };
   return `${printableText(JSON.stringify({ ...head, fields, settled: map.settled, renamed: map.renamed }, null, 2))}\n`;
 }
 
@@ -194,7 +201,7 @@ export function parseDataMap(json: unknown, source: string): DataMap {
       `Invalid datamap ${source}:\n${formatZodError(parsed.error)}`,
     );
   }
-  const { version, organization, project, fields, settled, renamed } = parsed.data;
+  const { version, organization, project, fields, settled, renamed, incomplete } = parsed.data;
   return {
     version: version as 1 | 2,
     organization,
@@ -202,6 +209,7 @@ export function parseDataMap(json: unknown, source: string): DataMap {
     fields,
     ...(settled !== undefined && { settled }),
     ...(renamed !== undefined && { renamed }),
+    ...(incomplete === true && { incomplete }),
   };
 }
 

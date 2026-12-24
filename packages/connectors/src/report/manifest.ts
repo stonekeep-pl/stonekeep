@@ -275,7 +275,7 @@ export function verifyReportFolder(dir: string, options: VerifyOptions = {}): Re
         problems.push({ code: 'changed_file', path: MANIFEST_FILENAME });
       const manifest = parseManifest(bytes);
       if ('code' in manifest) problems.push(manifest);
-      else problems.push(...compareFolder(resolve(dir), manifest));
+      else for (const one of compareFolder(resolve(dir), manifest)) problems.push(one);
     }
   } catch (error) {
     throw new StonekeepError('IO', `Nie można odczytać folderu raportu ${dir} (${codeOf(error)})`);
