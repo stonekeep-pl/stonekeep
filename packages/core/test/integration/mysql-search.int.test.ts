@@ -170,11 +170,26 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect(await about(settled, 'pliki')).toEqual([]);
   });
 
+  it('the same phone with the same desk for two people points at nobody alone', async () => {
+    // MySQL 8.4 pushed the comparison into each branch of a UNION and lost the row of the other person
+    // (derived_condition_pushdown): then her phone was hers alone, and a text with it was looked for.
+    const p = await harness.place();
+    await run(
+      p.admin,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email varchar(190), telefon varchar(60));
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '22 123 45 67 wew. 12'), (2, 'b@example.pl', '+48 22 123-45-67 w.012');
+       CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'dzwonić 22 123 45 67 w. 12');`,
+    );
+    const r = await engine(p).delete('1', 'delete', { dryRun: true });
+    expect((r.uncovered ?? []).filter((u) => u.table === 'wpisy')).toEqual([]);
+  });
+
   it('every column of every table and view this login sees is in the list, and a hole is open', async () => {
     const p = await shop(
       'CREATE VIEW widok AS SELECT id, email FROM klienci',
       `CREATE TABLE typy (id int PRIMARY KEY, a char(9), b enum('x','y'), c set('x','y'), d year, e bit(8), f geometry, g json, h time, i double, j decimal(20,0), k binary(16), l tinytext, m date, n bigint,
-         o bigint GENERATED ALWAYS AS (n + 1) STORED) ENGINE=InnoDB`,
+         o bigint GENERATED ALWAYS AS (n + 1) STORED) ENGINE=InnoDB;
+       INSERT INTO typy (id) VALUES (1)`,
       'CREATE TABLE stara (id int PRIMARY KEY, v varchar(50)) ENGINE=MyISAM',
     );
     const wanted = (

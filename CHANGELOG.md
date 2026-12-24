@@ -651,6 +651,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   the tests ran on: MySQL 8.4.7 and MariaDB 11.4.14 on Windows; anywhere else it shows the plan and refuses.
   It also refuses tables without transactions, triggers that write somewhere, and logins that cannot prove
   what a run changed. See `packages/docs/mysql.md`.
+  On MySQL from 8.0.22 the session of the program turns `derived_condition_pushdown` off and checks that it
+  stayed off; a connection that does not keep it is refused. With it on, MySQL 8.4.7 on Windows left a row out of
+  a search (a condition outside a `UNION ALL` over a CTE), so a phone that another person has too passed for hers.
 - **`stonekeep shop config`** prints a connector config for the database of WooCommerce or PrestaShop, with
   its table prefix and the relations these shops do not declare. Writing straight into such a database is
   always refused: use the tool of the shop.

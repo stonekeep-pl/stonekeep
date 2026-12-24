@@ -146,6 +146,28 @@ export class MysqlSession {
 }
 
 /**
+ * MySQL from 8.0.22 may push a condition of an outer query into a derived table. Measured on 8.4.7 (Windows): a
+ * condition outside a UNION ALL over a CTE lost a row that was there, so the phone of another person was not seen
+ * (`standsIn` of own-values.ts). The session of the program goes without it, and is checked: a server or a proxy
+ * that does not take the setting is refused rather than searched with a wrong answer possible.
+ */
+export async function withoutPushdown(client: pg.Client): Promise<void> {
+  const [v] = (await client.query<{ v: string }>('SELECT VERSION() AS v')).rows;
+  const [major = 0, minor = 0, patch = 0] = /^(\d+)\.(\d+)\.(\d+)/
+    .exec(v?.v ?? '')
+    ?.slice(1)
+    .map(Number) ?? [0, 0, 0];
+  if (major < 8 || (major === 8 && minor === 0 && patch < 22)) return;
+  await client.query("SET SESSION optimizer_switch = 'derived_condition_pushdown=off'");
+  const [s] = (await client.query<{ s: string }>('SELECT @@SESSION.optimizer_switch AS s')).rows;
+  if (!/(?:^|,)derived_condition_pushdown=off(?:,|$)/.test(s?.s ?? ''))
+    throw new StonekeepError(
+      'DATABASE',
+      'The server did not keep derived_condition_pushdown=off for this connection; with it on, MySQL 8.4.7 left out a row of a search. Nothing was read or changed.',
+    );
+}
+
+/**
  * Is the session in the database of the URL? Names of databases follow `lower_case_table_names`: 0 compares
  * them as written, 1 and 2 without regard to letter case. A rule nobody knows is no match.
  */
@@ -340,6 +362,7 @@ export class MysqlConnector extends PostgresConnector {
           'DATABASE',
           'The server does not keep the character set utf8mb4 for this connection, so letters would be lost. Nothing was read or changed.',
         );
+      if (!this.maria) await withoutPushdown(client);
       this.session = session;
       if (!this.named) this.config = await namesOfServer(client, this.config);
       this.named = true;

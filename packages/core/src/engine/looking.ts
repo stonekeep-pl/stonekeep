@@ -125,9 +125,11 @@ async function emptyOf(
     )
       continue;
     const at = qt(rel.schema, rel.name);
+    const { other } = sqlOf(w.catalog);
     const look = (lock: boolean) =>
       withinTime(client, sqlOf(w.catalog), end, statementTimeoutMs, async (reader) => {
         if (!lock) return reader.query(`SELECT 1 FROM ${at} LIMIT 1`);
+        if (other) return { rowCount: (await other.emptyHere(reader, at)) ? 0 : 1 };
         // SHARE waits for every writer of the table; a read alone would not see what it wrote. The lock
         // is given back at once: nobody who writes there waits for the rest of this run.
         await reader.query('SAVEPOINT stonekeep_wait');

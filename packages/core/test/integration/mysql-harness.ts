@@ -225,6 +225,14 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
   ],
   [/\btext\[\]/i, 'no arrays here: JSON, which stands for them, is searched like any text'],
   [/CREATE PUBLICATION/i, 'replicas follow the binary log here, and no table says so'],
+  [
+    /FOREIGN DATA WRAPPER|CREATE SERVER/i,
+    'tables on another server through a wrapper of PostgreSQL: the FEDERATED, CONNECT and Spider tables of mysql-triggers.int are their counterpart',
+  ],
+  [
+    /ON DELETE SET DEFAULT/i,
+    'InnoDB has no ON DELETE SET DEFAULT: CASCADE, SET NULL and RESTRICT of the same key run here',
+  ],
   [/\btsvector\b/i, 'no such type: columns of files are in mysql-search.int.test.ts'],
 ];
 function onlyPostgres(text: string): void {
@@ -294,9 +302,18 @@ let named = 0;
  * the end of the table, because MySQL 8.4 reads `REFERENCES` there and ignores it without a word.
  */
 export function translate(text: string): string {
+  // `ADD COLUMN a … REFERENCES x, ADD COLUMN b … REFERENCES y`: one statement for each column, so that every
+  // REFERENCES below goes to its own column.
+  let one = text;
+  for (let before = ''; before !== one;) {
+    before = one;
+    one = one.replace(/(ALTER TABLE (\S+) [^;]*?), (ADD (?:COLUMN )?)/i, '$1; ALTER TABLE $2 $3');
+  }
   return (
-    text
+    one
       .replace(/^\s*--[^\n]*$/gm, '')
+      // A word MySQL keeps for itself, as a name of a column the generators of random shops write.
+      .replace(/\bprecision int\b/gi, '"precision" int')
       // counters of PostgreSQL; here they follow the rows by themselves
       .replace(/SELECT setval\([^;]*;/gi, '')
       .replace(

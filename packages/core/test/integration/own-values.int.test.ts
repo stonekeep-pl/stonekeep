@@ -15,6 +15,7 @@ import {
   likeOf,
   patternOf,
   type HerValue,
+  same,
 } from '../../src/engine/own-values.js';
 import { asText } from '../../src/engine/sql.js';
 import { VALUES, dice, parse, write } from '../written-forms.js';
@@ -199,6 +200,53 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     },
     60_000,
   );
+
+  it('a phone and the number of its desk are written as PostgreSQL writes them', async () => {
+    // Two desks are two people: Bartek at 15 is not Anna at 12, and a phone without a desk is neither.
+    const phones = [
+      '600 700 800',
+      '+48 600 700 800',
+      '0048 600-700-800',
+      '600700800 wew. 12',
+      '600-700-800 ext 12',
+      '600 700 800 w. 012',
+      '600 700 800 x12',
+      '600700800#15',
+      'Tel: (48) 600.700.800, WEW. 12',
+      '22 100 20 30 wew 7',
+      'tel. 600 700 800 w 5 minut',
+      '600 700 800 wew. 1234567',
+      '12 345 wew. 9',
+      '48600700800x',
+      'brak',
+    ];
+    const pg = await startHarness();
+    const wanted: unknown[] = [];
+    try {
+      const url = await pg.newDatabase();
+      for (const v of phones) {
+        const [r] = await sql<{ s: string | null }>(url, `SELECT ${same('phone', '$1')} AS s`, [v]);
+        wanted.push([v, r?.s ?? null]);
+      }
+    } finally {
+      await pg.stop();
+    }
+    const p = await harness.place();
+    const found = await session(p.url).inside(async (client) => {
+      const out: unknown[] = [];
+      for (const v of phones) {
+        const r = await client.query<{ s: string | null }>(
+          `SELECT ${same('phone', '$1', mysql)} AS s`,
+          [v],
+        );
+        out.push([v, r.rows[0]?.s ?? null]);
+      }
+      return out;
+    });
+    expect(found).toEqual(wanted);
+    // Not one phone of the list is the same as another one with another desk.
+    expect(new Set(wanted.map((w) => (w as [string, string])[1])).size).toBeGreaterThan(5);
+  }, 120_000);
 
   it('a letter that only folds onto hers is another letter', async () => {
     const p = await harness.place();

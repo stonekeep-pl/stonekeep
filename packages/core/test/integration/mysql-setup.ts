@@ -74,6 +74,14 @@ const ONLY_POSTGRES: readonly [RegExp, string][] = [
     'PGPASSWORD is a thing of PostgreSQL',
   ],
   [/another database is noticed/, 'the name of the database is a part of the config here'],
+  [
+    /^when the look ended with (?:57014|55P03)|^when a row is written and not yet committed: the deletion waits|^when it got a row between the look and the transaction/,
+    'the look is watched through pg.Client and answered with codes of PostgreSQL: "a table without a row is empty; with a row nobody committed yet it is not" in mysql.int is its counterpart',
+  ],
+  [
+    /: her row shared with that person stays and is asked about/,
+    'the table of rows has no key but a UNIQUE that may be NULL: PostgreSQL tells its rows by ctid, here it is refused by name (no_row_key), as "rows of a table without any key" in mysql.int shows',
+  ],
 ];
 
 /** Set for a server that keeps names of tables without their case, as every one on Windows does. */

@@ -30,6 +30,12 @@ i przy `USE`. Zmierzyliśmy to na 8.0.46; MySQL 8.4 takie prawa uznaje. Program 
 Wsparcie MySQL 8.0 zakończyło się w kwietniu 2026 r. wraz z wersją 8.0.46
 ([informacje o wydaniach MySQL 8.0](https://dev.mysql.com/doc/relnotes/mysql/8.0/en/)).
 
+**Optymalizacja `derived_condition_pushdown`.** Od MySQL 8.0.22 program wyłącza ją dla swojego połączenia i sprawdza,
+czy została wyłączona. Połączenie, które tego nie zachowa (np. przez pośrednika), program odrzuca i niczego nie czyta.
+Zmierzyliśmy to na MySQL 8.4.7 w Windows: przy włączonej optymalizacji warunek poza `UNION ALL` ze wspólnego wyrażenia
+`WITH` pominął wiersz, który był w tabeli. Telefon, który ma też inna osoba, uchodził wtedy za jej własny. MariaDB
+odpowiedziała poprawnie.
+
 **Baza WordPressa i PrestaShop jest tylko do podglądu**, na każdym serwerze. Te programy trzymają dane także
 poza bazą (pliki, pamięć podręczna, drugi magazyn zamówień), więc zapis wprost do niej mógłby uszkodzić sklep.
 Gotową konfigurację wypisze `stonekeep shop config`. Dalej: [woocommerce.md](woocommerce.md), [prestashop.md](prestashop.md).

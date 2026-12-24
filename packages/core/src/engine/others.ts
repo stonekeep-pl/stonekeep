@@ -377,7 +377,7 @@ export async function rowsOfOthers(
       const { hers } = holdsKey(catalog, table, column, keysFor(known, column), params, 'hers');
       const value = sql.trim(sql.asText(q(column)));
       const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${sql.someone(value)}${onlyDigits(catalog, config, table, column) ? ` AND ${sql.regex(value, "'^[0-9]+$'")}` : ''} AND NOT coalesce(${hers}, false)`,
+        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${sql.ne(value, "''")}${onlyDigits(catalog, config, table, column) ? ` AND ${sql.regex(value, "'^[0-9]+$'")}` : ''} AND NOT coalesce(${hers}, false)`,
         params,
       );
       for (const { k } of r.rows) {

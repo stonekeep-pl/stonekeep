@@ -8,7 +8,7 @@ import type { Catalog, ForeignKeyInfo, TableInfo } from './catalog.js';
 import { StonekeepError } from '../errors.js';
 import type { ConnectorConfig } from './config.js';
 import type { Dialect, Identity } from './dialect.js';
-import { matchesMaria, mysqlFragments } from './mysql-sql.js';
+import { matchesMaria, mysqlFragments, phoneOfWith } from './mysql-sql.js';
 import { isLocal } from './mysql-triggers.js';
 import { farKey, type FarKey } from './links.js';
 import type { Relation, Surroundings } from './scope.js';
@@ -310,6 +310,38 @@ async function readPlaces(client: pg.Client): Promise<PlaceRow[]> {
   }));
 }
 
+/** A row that another transaction holds: MySQL (NOWAIT) and MariaDB (NOWAIT is a wait of no time). */
+const HELD = new Set([3572, 1205]);
+
+/**
+ * A plain read first: a row that is committed says no lock is needed. Without one, a locking read that does not
+ * wait: the transaction of a deletion reads with READ COMMITTED, where InnoDB locks no gap, so on such a table
+ * it meets only a row that somebody wrote and has not committed, and ends at once there. Then the table is not
+ * empty. MariaDB rolls the whole transaction back on that error where `innodb_rollback_on_timeout` is on: there
+ * nothing is asked, and the table is not called empty.
+ */
+async function emptyHere(client: pg.Client, at: string): Promise<boolean> {
+  if (((await client.query(`SELECT 1 FROM ${at} LIMIT 1`)).rowCount ?? 0) > 0) return false;
+  const maria = await isMaria(client);
+  if (maria) {
+    const [r] = (await client.query<{ v: string }>('SELECT @@innodb_rollback_on_timeout AS v'))
+      .rows;
+    if (r?.v !== '0') return false;
+  }
+  const session = client as unknown as { mayEnd: ReadonlySet<number> };
+  const was = session.mayEnd;
+  session.mayEnd = new Set([...was, ...HELD]);
+  try {
+    const lock = maria ? 'LOCK IN SHARE MODE NOWAIT' : 'FOR SHARE NOWAIT';
+    return ((await client.query(`SELECT 1 FROM ${at} LIMIT 1 ${lock}`)).rowCount ?? 0) === 0;
+  } catch (error) {
+    if (HELD.has((error as { errno?: number }).errno ?? 0)) return false;
+    throw error;
+  } finally {
+    session.mayEnd = was;
+  }
+}
+
 /** The transaction goes on after such an error: only the statement ends. Both servers were asked. */
 async function withinTime<T>(
   client: pg.Client,
@@ -347,6 +379,7 @@ export const mysql: Dialect = {
     introspect: (client, schema) => introspectMysql(client, schema),
     farKeys: readFarKeys,
     withinTime,
+    emptyHere,
     unique: async (client, schema) => {
       const { rows } = await client.query<
         Record<'t' | 'i', string> & Record<'c' | 'part', string | null>
@@ -367,7 +400,11 @@ export const mysql: Dialect = {
   },
 };
 
-export const mariadb: Dialect = { ...mysql, matches: matchesMaria };
+export const mariadb: Dialect = {
+  ...mysql,
+  matches: matchesMaria,
+  ...(mysql.other ? { other: { ...mysql.other, phoneOf: phoneOfWith((n) => `\\${n}`) } } : {}),
+};
 
 /** Tables, columns, primary keys and foreign keys of one database. Never reads table data. */
 export async function introspectMysql(client: pg.Client, schema: string): Promise<Catalog> {
@@ -400,6 +437,25 @@ export async function introspectMysql(client: pg.Client, schema: string): Promis
     [schema],
   );
   for (const { t, c } of primary.rows) tables.get(t)?.primaryKey.push(c);
+  // What cannot be there twice, the primary key included: a number that two people share is hers only with
+  // the rest of such a key (`besideOf`). An index with a part that is an expression says nothing of a column.
+  const unique = await client.query<{ t: string; i: string; c: string | null }>(
+    `SELECT TABLE_NAME AS t, INDEX_NAME AS i, COLUMN_NAME AS c FROM information_schema.STATISTICS
+      WHERE ${exactName('TABLE_SCHEMA', '$1')} AND NON_UNIQUE = 0 ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`,
+    [schema],
+  );
+  const indexes = new Map<string, { t: string; columns: (string | null)[] }>();
+  for (const { t: table, i, c } of unique.rows) {
+    const id = JSON.stringify([table, i]);
+    const index = indexes.get(id) ?? { t: table, columns: [] };
+    index.columns.push(c);
+    indexes.set(id, index);
+  }
+  for (const { t: table, columns } of indexes.values()) {
+    const info = tables.get(table);
+    const named = columns.filter((c): c is string => c !== null);
+    if (info && named.length === columns.length) info.unique = [...(info.unique ?? []), named];
+  }
   const keys = await readKeys(client, only(schema));
   const sql = (await isMaria(client)) ? mariadb : mysql;
   const outside = keys

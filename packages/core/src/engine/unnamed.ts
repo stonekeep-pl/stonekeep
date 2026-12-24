@@ -374,7 +374,7 @@ export async function guessedColumns(
   const elsewhere = new Set(pointers(catalog, config).map((p) => `${p.table} ${p.column}`));
   const isNumbers = (column: string, params: unknown[]): string => {
     params.push(short);
-    return sql.anyOf(sql.trim(sql.text(q(column))), params.length);
+    return sql.anyOf(sql.numberText(q(column)), params.length);
   };
   // `2223344` in the key of a log or in an order number is chance; in a text, or in a column of phones, of
   // contacts or of people, it is her.
@@ -404,7 +404,7 @@ export async function guessedColumns(
     !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column));
   const isPhone = (column: string, params: unknown[]): string => {
     params.push(phones);
-    return sql.anyOf(sql.trim(sql.text(q(column))), params.length);
+    return sql.anyOf(sql.numberText(q(column)), params.length);
   };
   /** Her short number in a column that names a person: compared, and asked about. */
   const ownAt = (table: string, column: string): boolean =>

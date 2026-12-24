@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { clearTimeout } from 'node:timers';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** The last line on the screen says where a proof was when its time was over. */
 let at = 'the start';
@@ -212,3 +212,35 @@ export function throwAway(name, needs, scripts) {
 }
 
 export const last = (text) => JSON.parse(text.split('\n').at(-1));
+
+/** The command line of Stonekeep from its sources in `work`, with the rights of the shop's own login. */
+export const engineCli =
+  (work, url) =>
+  (args, values = {}) => {
+    const r = run(
+      `stonekeep ${args.slice(0, 2).join(' ')}`,
+      process.execPath,
+      [
+        ...['--import', pathToFileURL(join(root, 'packages/cli/test/sources-loader.mjs')).href],
+        ...['--input-type=module', '-e'],
+        `const { main } = await import(${JSON.stringify(pathToFileURL(join(root, 'packages/cli/src/index.ts')).href)});
+       process.exitCode = await main(process.argv.slice(1), { stdout: (t) => process.stdout.write(t), stderr: (t) => process.stderr.write(t), cwd: process.cwd(), env: process.env });`,
+        ...['--', ...args],
+      ],
+      {
+        ...{ cwd: work, encoding: 'utf8', maxBuffer: 50_000_000 },
+        env: { ...process.env, STONEKEEP_DATABASE_URL: url, ...values },
+      },
+    );
+    return { code: r.status, out: r.stdout, err: r.stderr };
+  };
+/** The result of the database in a JSON report, wherever this version keeps it. */
+export const part = (value, name) => {
+  if (value === null || typeof value !== 'object') return undefined;
+  if (name in value) return value[name];
+  for (const v of Object.values(value)) {
+    const found = part(v, name);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+};

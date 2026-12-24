@@ -274,17 +274,24 @@ export function herValue(
 ): HerValue | undefined {
   const pattern = patternOf(kind, value);
   if (pattern === undefined) return undefined;
-  const v = value.trim().toLowerCase();
+  return { pattern, bare: bareOf(kind, value), core: coreOf(kind, value) };
+}
+
+/**
+ * Letters and digits that stand in the text as they are wherever the pattern fits: no `i`, which has other forms
+ * in other locales, and nothing beyond ASCII. Empty: nothing does, as between the digits of a phone.
+ */
+export function coreOf(kind: 'mail' | 'phone' | 'number' | 'text', value: string): string {
+  const v = small(value);
   // Between digits people write anything. Letters are the same in an address, in HTML and in JSON.
-  const runs = kind === 'phone' || /^[\d\s.()/-]+$/.test(v) ? [] : (v.match(/[a-z0-9]+/g) ?? []);
-  const core = runs.reduce((a, b) => (b.length > a.length ? b : a), '');
-  return { pattern, bare: bareOf(kind, value), core };
+  const runs = kind === 'phone' || /^[\d\s.()/-]+$/.test(v) ? [] : (v.match(/[a-hj-z0-9]+/g) ?? []);
+  return runs.reduce((a, b) => (b.length > a.length ? b : a), '');
 }
 
 /** Wherever the pattern of a value fits, its bare form is in the text without `SIGNS`. */
 export const bareOf = (kind: 'mail' | 'phone' | 'number' | 'text', value: string): string =>
   kind === 'phone'
-    ? value.replace(/\D/g, '').slice(-9)
+    ? digitsIn(deskOf(value).phone).slice(-9)
     : Array.from(value.trim().toLowerCase())
         .filter((c) => !SIGNS.includes(c))
         .join('');
@@ -301,7 +308,11 @@ export const weightOf = (kind: Kind | 'text', value: string): Weight => {
   return digitsIn(v).length < 7 ? 'short' : 'long';
 };
 /** The patterns of her values, each with its cheap look and its weight. */
-export type Patterns = Map<string, { like: string; weight: Weight; inPhones?: string }>;
+/** `bare` and `core`: what MySQL and MariaDB need beside the pattern (`HerValue`). */
+export type Patterns = Map<
+  string,
+  { like: string; weight: Weight; inPhones?: string; bare: string; core: string }
+>;
 /** One question for all these patterns, with the smaller ones for numbers and keys. */
 export function hersOf(patterns: Patterns): Hers | undefined {
   const of = (keep: (w: Weight) => boolean, phones = false): Hers | undefined => {
@@ -310,6 +321,11 @@ export function hersOf(patterns: Patterns): Hers | undefined {
       ? {
           pattern: these.map(([p, e]) => (phones ? (e.inPhones ?? p) : p)).join('|'),
           like: [...new Set(these.map(([, e]) => e.like))],
+          each: these.map(([p, e]) => ({
+            pattern: phones ? (e.inPhones ?? p) : p,
+            bare: e.bare,
+            core: e.core,
+          })),
         }
       : undefined;
   };
@@ -418,12 +434,11 @@ const formOf = (value: string): 'mail' | 'phone' | undefined => {
 };
 /** The same value in two spellings is one value. Always made by the server, on both sides of a comparison. */
 export const same = (kind: Kind, x: string, sql?: Dialect): string => {
-  // MySQL and MariaDB: STEP 2 of the merge with a2d0a82 brings the desk of a phone here as well.
   if (sql?.other)
     return kind === 'mail'
       ? `lower(${sql.trim(sql.asText(x))})`
       : kind === 'phone'
-        ? sql.phone(sql.asText(x))
+        ? sql.other.phoneOf(sql.asText(x), DESK, DESK_ONLY)
         : sql.bareNumber(sql.asText(x));
   const digits = (text: string): string => `regexp_replace(${text}, '\\D', '', 'g')`;
   const small = `lower(${asText(x)})`;
@@ -451,6 +466,7 @@ export const named = ({ column, kind }: Compared, value = ''): string =>
  */
 async function standsIn(
   client: pg.Client,
+  sql: Dialect,
   at: string,
   columns: readonly Compared[],
   values: readonly { kind: Kind; is: string }[],
@@ -459,21 +475,24 @@ async function standsIn(
 ): Promise<ReadonlySet<string>> {
   if (columns.length === 0 || values.length === 0) return new Set();
   const params: unknown[] = [values.map((v) => v.is)];
-  const likes = values.flatMap(({ kind, is }) => (kind === 'mail' ? [] : [likeOf(kind, is)]));
-  if (columns.some((c) => c.kind !== 'mail')) params.push(likes);
-  // The costly part only for texts that can hold one of the numbers.
+  // PostgreSQL: the costly part only for texts that can hold one of the numbers. MySQL and MariaDB have no
+  // `LIKE ANY`, and compare every text.
+  const cheap = !sql.other && columns.some((c) => c.kind !== 'mail');
+  if (cheap)
+    params.push(values.flatMap(({ kind, is }) => (kind === 'mail' ? [] : [likeOf(kind, is)])));
   const compared = columns.map(({ column, kind }) =>
-    kind === 'mail'
-      ? same(kind, q(column))
+    kind === 'mail' || !cheap
+      ? same(kind, q(column), sql)
       : `CASE WHEN lower(${asText(q(column))}) LIKE ANY ($2::text[]) THEN ${same(kind, q(column))} END`,
   );
   const owner = by.map((_, i) => `k${i}`);
+  const label = (i: number): string => (sql.other ? `'${i}'` : `'${i}'::text`);
   const r = await client.query<{ c: string; v: string }>(
     `WITH near AS (
        SELECT ${[...by.map((c, i) => `${q(c)} AS k${i}`), ...compared.map((x, i) => `${x} AS v${i}`)].join(', ')}
-         FROM ${at} WHERE (${compared.map((x) => `${x} = ANY ($1::text[])`).join(' OR ')}) AND ${rest(params)})
-     SELECT x.c, x.v FROM (${compared.map((_, i) => `SELECT ${[`'${i}'::text AS c`, `v${i} AS v`, ...owner].join(', ')} FROM near`).join(' UNION ALL ')}) x
-      WHERE x.v = ANY ($1::text[]) GROUP BY 1, 2${by.length > 0 ? ` HAVING count(DISTINCT (${owner.map((k) => `x.${k}`).join(', ')})) >= 2` : ''}`,
+         FROM ${at} WHERE (${compared.map((x) => sql.anyOf(x, 1)).join(' OR ')}) AND ${rest(params)})
+     SELECT x.c, x.v FROM (${compared.map((_, i) => `SELECT ${[`${label(i)} AS c`, `v${i} AS v`, ...owner].join(', ')} FROM near`).join(' UNION ALL ')}) x
+      WHERE ${sql.anyOf('x.v', 1)} GROUP BY 1, 2${by.length > 0 ? ` HAVING count(DISTINCT ${sql.together(owner.map((k) => `x.${k}`))}) >= 2` : ''}`,
     params,
   );
   return new Set(
@@ -512,6 +531,7 @@ async function writtenInHerRows(
 ): Promise<Written[]> {
   const { table: person } = config.subject;
   const out: Written[] = [];
+  const sql = sqlOf(catalog);
   const tables = [...own].sort(([a], [b]) =>
     a === person ? -1 : b === person ? 1 : a < b ? -1 : 1,
   );
@@ -520,8 +540,9 @@ async function writtenInHerRows(
     if (rows.size === 0 || (table !== person && owner === undefined)) continue;
     for (const column of textsOf(catalog, table)) {
       const params: unknown[] = [];
+      const text = sql.trim(sql.asText(q(column)));
       const r = await client.query<{ v: string; m: string; p: string }>(
-        `SELECT DISTINCT btrim(${asText(q(column))}) AS v, ${same('mail', q(column))} AS m, ${same('phone', q(column))} AS p FROM ${qt(catalog.schema, table)} WHERE ${ids.among(table, rows, params)} AND length(btrim(${asText(q(column))})) BETWEEN 6 AND 254 ORDER BY 1`,
+        `SELECT DISTINCT ${text} AS v, ${same('mail', q(column), sql)} AS m, ${same('phone', q(column), sql)} AS p FROM ${qt(catalog.schema, table)} WHERE ${ids.among(table, rows, params)} AND ${sql.chars(text)} BETWEEN 6 AND 254 ORDER BY 1`,
         params,
       );
       const values = new Map<string, { kind: 'mail' | 'phone'; value: string }>();
@@ -574,6 +595,7 @@ async function hersAmong(
         ? new Set<string>()
         : await standsIn(
             client,
+            sqlOf(catalog),
             qt(catalog.schema, table),
             here.flatMap(({ column, values }) =>
               [...new Set([...values.values()].map((f) => f.kind))].map((kind) => ({
@@ -607,6 +629,8 @@ async function hersAmong(
         patterns.set(pattern, {
           like: likeOf(kind, value),
           weight: weightOf(kind, value),
+          bare: bareOf(kind, value),
+          core: coreOf(kind, value),
           ...(plain !== undefined && plain !== pattern ? { inPhones: plain } : {}),
         });
       }
@@ -656,15 +680,20 @@ export async function herPattern(
   const row: (Compared & { v: string; s: string })[] = [];
   for (const { column, kind } of look) {
     const r = await connection.query<{ v: string | null; s: string | null }>(
-      `SELECT DISTINCT ${q(column)}::text AS v, ${same(kind, q(column))} AS s FROM ${at} WHERE ${q(key)} = $1`,
+      `SELECT DISTINCT ${sqlOf(catalog).text(q(column))} AS v, ${same(kind, q(column), sqlOf(catalog))} AS s FROM ${at} WHERE ${q(key)} = $1`,
       [subject],
     );
     for (const { v, s } of r.rows)
       if (v !== null && s !== null && s !== '') row.push({ column, kind, v, s });
   }
   const keys = await herKeys(connection, catalog, config, subject);
-  const encoding = await connection.query<{ server_encoding: string }>('SHOW server_encoding');
-  const letters = lettersOf(encoding.rows[0]?.server_encoding ?? 'UTF8');
+  // MySQL and MariaDB: the session of the program writes and reads utf8mb4.
+  const letters = sqlOf(catalog).other
+    ? UNICODE
+    : lettersOf(
+        (await connection.query<{ server_encoding: string }>('SHOW server_encoding')).rows[0]
+          ?.server_encoding ?? 'UTF8',
+      );
   const all: Patterns = new Map();
   const add = (kind: Kind | 'text', v: string, to = all): void => {
     const pattern = patternOf(kind, v, letters);
@@ -673,6 +702,8 @@ export async function herPattern(
     to.set(pattern, {
       like: likeOf(kind, v),
       weight: weightOf(kind, v),
+      bare: bareOf(kind, v),
+      core: coreOf(kind, v),
       ...(plain !== undefined && plain !== pattern ? { inPhones: plain } : {}),
     });
   };
@@ -693,12 +724,13 @@ export async function herPattern(
     // Somebody else has it too: then it points at nobody.
     const others = await standsIn(
       client,
+      sqlOf(catalog),
       at,
       [...columns.values()],
       [...values, ...row.map(({ kind, s }) => ({ kind, is: s }))],
       (params) => {
         params.push(subject);
-        return `${q(key)} IS DISTINCT FROM $${params.length}`;
+        return sqlOf(catalog).differs(q(key), `$${params.length}`);
       },
     );
     const patterns: Patterns = new Map();

@@ -799,6 +799,29 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(await opened.open()).toEqual({ atConnect: undefined, now: p.name });
     });
 
+    it('a table without a row is empty; with a row nobody committed yet it is not, and nothing waits for it', async () => {
+      const p = await shop(`${SHOP} CREATE TABLE stan (id int PRIMARY KEY, imie varchar(60));`);
+      expect((await look(p)).empty).toEqual(['stan']);
+      const other = await open(p.admin);
+      try {
+        await other.query("START TRANSACTION; INSERT INTO stan VALUES (1, 'Anna')");
+        const began = Date.now();
+        const r = await go(p).catch((error: unknown) => error as DeleteResult);
+        // Neither "Puste" by a guess, nor a wait for the other transaction, nor a lock that keeps it waiting.
+        expect(r.empty ?? []).not.toContain('stan');
+        expect(Date.now() - began).toBeLessThan(15_000);
+        await other.query("INSERT INTO stan VALUES (2, 'Bartek')");
+      } finally {
+        await other.query('ROLLBACK');
+        await other.end();
+      }
+      expect(await ids(p, 'stan')).toEqual([]);
+      // A row committed after the look: the deletion does not call the table empty either.
+      await run(p.admin, "INSERT INTO stan VALUES (3, 'Celina')");
+      const after = await go(p).catch((error: unknown) => error as DeleteResult);
+      expect(after.empty ?? []).not.toContain('stan');
+    });
+
     it('a login the server refuses the database is told so, and nothing is read', async () => {
       // MySQL 8.0 ends here also where the rights come through a role: the cloud saw it on 8.0.46.
       const p = await shop(SHOP, { rights: 'USAGE' });
@@ -973,6 +996,37 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       }
       expect(await ids(p, 'klienci')).toEqual([1, 2]);
     });
+
+    it.runIf(name === 'mysql')(
+      'a session that does not keep derived_condition_pushdown=off is refused, and nothing is read',
+      async () => {
+        const p = await shop(SHOP);
+        // As a proxy would answer that takes the setting and drops it.
+        const plain = Object.getOwnPropertyDescriptor(MysqlSession.prototype, 'query')
+          ?.value as MysqlSession['query'];
+        const spy = vi.spyOn(MysqlSession.prototype, 'query').mockImplementation(function (
+          this: MysqlSession,
+          ...args
+        ) {
+          const text = typeof args[0] === 'string' ? args[0] : args[0].text;
+          return text === 'SELECT @@SESSION.optimizer_switch AS s'
+            ? Promise.resolve({
+                rows: [{ s: 'derived_merge=on,derived_condition_pushdown=on' }],
+                rowCount: 1,
+              })
+            : plain.apply(this, args);
+        });
+        try {
+          await expect(look(p)).rejects.toThrow(/did not keep derived_condition_pushdown=off/);
+          await expect(go(p)).rejects.toThrow(/Nothing was read or changed/);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(await ids(p, 'klienci')).toEqual([1, 2]);
+        // Without the proxy the same server is searched as before.
+        expect(whys(await look(p))).toEqual([]);
+      },
+    );
 
     it('a cluster is refused as one, also on a tested version', async () => {
       const p = await shop(SHOP);

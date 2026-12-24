@@ -10,9 +10,9 @@
  * Local addresses only. The database, its login and the folder are made here and removed at the end
  * (KEEP=1 leaves them). Exit 0: every check passed.
  */
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { here, last, root, say, throwAway, whole } from './lib.mjs';
+import { engineCli, here, last, part, root, say, throwAway, whole } from './lib.mjs';
 import { search } from './search.mjs';
 
 if (process.env.WORDPRESS) whole('WordPress 7.2', process.env.WORDPRESS, 4_230);
@@ -79,6 +79,21 @@ try {
     const made = last(php('people.php'));
     const { anna } = made.users;
     const before = await content();
+    // The engine looks too, as a shop of ours would run it: how many questions a person gets. Only said.
+    const work = join(shop.dir, `engine-${mode}`);
+    mkdirSync(work, { recursive: true });
+    const stonekeep = engineCli(work, url);
+    writeFileSync(join(work, 'stonekeep.connector.yaml'), stonekeep(['shop', 'config']).out);
+    const dry = stonekeep(['delete', '--subject-env', 'KTO', '--json'], { KTO: String(anna) });
+    const plan = dry.out.trim() === '' ? {} : JSON.parse(dry.out);
+    say(
+      `       questions of the engine: uncovered ${(part(plan, 'uncovered') ?? []).length}, decisions ${(part(plan, 'decisions') ?? []).length} (exit ${dry.code}): ${(
+        part(plan, 'uncovered') ?? []
+      )
+        .map((u) => `${u.table.slice(PREFIX.length)} ${u.reason}`)
+        .sort()
+        .join(', ')}`,
+    );
     const r = report(anna);
     check('the report changes no table of the shop', await content(), before);
     check('the storage is told', r.storage, storage);

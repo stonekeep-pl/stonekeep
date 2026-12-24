@@ -53,6 +53,12 @@ export interface Dialect {
   sameRow: (pairs: readonly (readonly [string, string])[], from: string, where: string) => string;
   /** A text against a pattern of the engine in ASCII, where letter case does not matter. */
   regex: (text: string, pattern: string) => string;
+  /**
+   * A value as the text that is compared with her short numbers and phones. MySQL and MariaDB print a DECIMAL
+   * with all its places (`2223344.00`), where PostgreSQL prints `numeric` as it is: there the zeros after the
+   * point go, which is the same number and finds what PostgreSQL finds.
+   */
+  numberText: (value: string) => string;
   /** The placeholder `$n` as a value of `type` (`text`, `text[]`, the type of a column). */
   param: (place: number, type: string) => string;
   /** Without the signs people put between digits, in small letters. */
@@ -115,6 +121,16 @@ export interface OtherServer {
   /** Replaces a value for good; `undefined`: the type has no such value. */
   anonymous: (column: ColumnInfo, rule: string) => string | undefined;
   isAnonymous: (column: ColumnInfo, ref: string) => string;
+  /**
+   * A phone as `same('phone')` of `own-values.ts` writes it on PostgreSQL: the last nine digits, and `w` with the
+   * number of a desk behind it. `desk` and `deskOnly` are the patterns of that file.
+   */
+  phoneOf: (text: string, desk: string, deskOnly: string) => string;
+  /**
+   * Inside the transaction of a deletion: is the table empty, also of rows that somebody wrote and has not
+   * committed yet? Takes no lock that stays: InnoDB keeps a lock until COMMIT, also after a savepoint.
+   */
+  emptyHere: (client: pg.Client, at: string) => Promise<boolean>;
 }
 
 /** Types whose `=` is that of `pg_catalog`. */
@@ -142,6 +158,7 @@ const postgres: Dialect = {
     `EXISTS (SELECT 1 FROM (SELECT ${pairs.map(([here], i) => `${here} AS a${i}`).join(', ')}) o, ${from} WHERE ${where} AND ${pairs.map(([, there], i) => `o.a${i} ${EQ} ${there}`).join(' AND ')})`,
   regex: (t, p) => `${t} ${MATCHES} ${p}`,
   param: (n, type) => `$${n}::${type}`,
+  numberText: (v) => `btrim(${v}::text)`,
   bareNumber: (v) => `lower(regexp_replace(${v}, '[ .()/-]', '', 'g'))`,
   matches: (c, hers, params) => holdsHers(hers, params)(c),
   given: (column) => `${column} IS NOT NULL`,

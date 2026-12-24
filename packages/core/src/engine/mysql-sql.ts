@@ -129,8 +129,24 @@ const fits = (column: string, { pattern, core }: HerValue, params: unknown[]): s
 
 type Fragments = Pick<
   OtherServer,
-  'noClash' | 'inColumn' | 'anonymous' | 'isAnonymous' | 'print' | 'sumOf' | 'locks'
+  'noClash' | 'inColumn' | 'anonymous' | 'isAnonymous' | 'print' | 'sumOf' | 'locks' | 'phoneOf'
 >;
+
+/**
+ * The phone of `same('phone')` with the functions of these servers. The patterns end with `$`, so a match starts
+ * where it starts in PostgreSQL, and its group takes every digit at the end. `||` is OR here: CONCAT. Only the
+ * way to name a group in the new text differs: `$1` in MySQL (ICU), a backslash and 1 in MariaDB (PCRE). Where
+ * nothing matches, REGEXP_SUBSTR of MariaDB gives an empty text and that of MySQL NULL: both are NULL here.
+ */
+export const phoneOfWith =
+  (group: (n: number) => string): OtherServer['phoneOf'] =>
+  (x, desk, deskOnly) => {
+    const small = `LOWER(${x})`;
+    const digits = (text: string): string => `REGEXP_REPLACE(${text}, '[^0-9]', '')`;
+    const phone = digits(`REGEXP_REPLACE(${small}, '${desk}', '${group(1)}')`);
+    const only = `REGEXP_REPLACE(REGEXP_REPLACE(NULLIF(REGEXP_SUBSTR(${small}, '${deskOnly}'), ''), '^${deskOnly}', '${group(1)}'), '^0+(?=[0-9])', '')`;
+    return `(CASE WHEN CHAR_LENGTH(${phone}) >= 7 THEN CONCAT(RIGHT(${phone}, 9), COALESCE(CONCAT('w', ${only}), '')) ELSE RIGHT(${digits(x)}, 9) END)`;
+  };
 
 export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   text: (v) => `CAST(${v} AS CHAR)`,
@@ -156,6 +172,10 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   regex: (t, p) => `(${t} REGEXP ${p})`,
   // The session writes the value itself; a list becomes `(a, b)`.
   param: (n) => `$${n}`,
+  numberText: (v) => {
+    const text = `TRIM(CAST(${v} AS CHAR))`;
+    return `(CASE WHEN ${text} LIKE '%.%' THEN TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM ${text})) ELSE ${text} END)`;
+  },
   bareNumber: (v) => `LOWER(REGEXP_REPLACE(${v}, '[ .()/-]', ''))`,
   // MySQL gives up on a long pattern in a long text, and says so: twenty values in one pattern end at 3,000
   // signs, one value alone works at 20,000. So each value goes by itself, and a longer text is searched for
@@ -194,6 +214,7 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
     return `${single ? left : `(${left})`} IN $${params.length}`;
   },
   other: {
+    phoneOf: phoneOfWith((n) => `$${n}`),
     print: (c) => `IFNULL(SHA2(${c}, 256), '-')`,
     sumOf: (d) =>
       `CAST(SUM(CAST(CONV(LEFT(SHA2(${d}, 256), 15), 16, 10) AS DECIMAL(20, 0))) AS CHAR)`,

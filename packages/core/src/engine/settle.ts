@@ -144,6 +144,8 @@ export async function settlePlaceholders(
 ): Promise<Settled> {
   if (!drafts.some((d) => d.columns.length > 0))
     return { choices: new Map(), untried: [], ran: [] };
+  // Names in a rule are found by `search_path` on PostgreSQL alone.
+  if (sqlOf(catalog).other) return settle(client, catalog, drafts, permission);
   const set = "SELECT set_config('search_path', $1, true)";
   const was =
     (await client.query<{ p: string }>("SELECT current_setting('search_path') AS p")).rows[0]?.p ??

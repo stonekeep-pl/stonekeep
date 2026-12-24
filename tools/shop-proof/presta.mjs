@@ -14,8 +14,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { last, root, run, say, throwAway, whole } from './lib.mjs';
+import { engineCli, last, part, root, say, throwAway, whole } from './lib.mjs';
 import { search } from './search.mjs';
 
 if (process.env.PRESTASHOP) whole('PrestaShop 8.2.9', process.env.PRESTASHOP, 23_779);
@@ -27,35 +26,7 @@ const { unzipSync, strFromU8 } = createRequire(join(root, 'package.json'))('ffla
 
 const work = join(dir, 'praca');
 mkdirSync(work);
-/** The command line of Stonekeep from its sources, with the rights of the shop's own login. */
-const stonekeep = (args, values = {}) => {
-  const r = run(
-    `stonekeep ${args.slice(0, 2).join(' ')}`,
-    process.execPath,
-    [
-      ...['--import', pathToFileURL(join(root, 'packages/cli/test/sources-loader.mjs')).href],
-      ...['--input-type=module', '-e'],
-      `const { main } = await import(${JSON.stringify(pathToFileURL(join(root, 'packages/cli/src/index.ts')).href)});
-       process.exitCode = await main(process.argv.slice(1), { stdout: (t) => process.stdout.write(t), stderr: (t) => process.stderr.write(t), cwd: process.cwd(), env: process.env });`,
-      ...['--', ...args],
-    ],
-    {
-      ...{ cwd: work, encoding: 'utf8', maxBuffer: 50_000_000 },
-      env: { ...process.env, STONEKEEP_DATABASE_URL: url, ...values },
-    },
-  );
-  return { code: r.status, out: r.stdout, err: r.stderr };
-};
-/** The result of the database in a JSON report, wherever this version keeps it. */
-const part = (value, name) => {
-  if (value === null || typeof value !== 'object') return undefined;
-  if (name in value) return value[name];
-  for (const v of Object.values(value)) {
-    const found = part(v, name);
-    if (found !== undefined) return found;
-  }
-  return undefined;
-};
+const stonekeep = engineCli(work, url);
 const places = async (...texts) =>
   Object.keys(await search(url, texts)).map((p) => p.slice(PREFIX.length));
 
@@ -130,17 +101,25 @@ try {
     ],
   ]);
   const open = part(plan, 'uncovered');
+  // How many questions a person gets, for a comparison between versions. No check: only said.
+  say(
+    `       questions of the engine: uncovered ${open.length}, decisions ${(part(plan, 'decisions') ?? []).length}: ${open
+      .map((u) => `${u.table.slice(PREFIX.length)} ${u.reason}`)
+      .sort()
+      .join(', ')}`,
+  );
   check(
     'the table of a courier module is named with her one row',
     open.find((u) => u.table === `${PREFIX}kurier_paczki`)?.rows,
     1,
   );
   check(
-    'places with people that nobody connected stay on the list',
-    ['mail', 'log', 'order_payment', 'emailsubscription'].every((t) =>
-      open.some((u) => u.table === PREFIX + t),
-    ),
-    true,
+    // An empty table is named as empty since a2d0a82: nothing of anybody is in it, and nothing is asked.
+    'places with people that nobody connected stay on the list, or are named empty',
+    ['mail', 'log', 'order_payment', 'emailsubscription']
+      .filter((t) => !open.some((u) => u.table === PREFIX + t))
+      .filter((t) => !(part(plan, 'empty') ?? []).includes(PREFIX + t)),
+    [],
   );
   check(
     'writing straight into the database of the shop is refused',
