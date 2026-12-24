@@ -6,7 +6,6 @@ import { wybory } from './wybory.js';
 import { polecenia } from './polecenia.js';
 import { formularz } from './formularz.js';
 import { slady } from './slady.js';
-import { styk } from './styk.js';
 
 const mq = matchMedia('(prefers-reduced-motion: reduce)');
 const ograniczRuch = () => mq.matches;
@@ -25,5 +24,4 @@ formularz(stan, { komunikat, przyZmianie: odswiez });
 stan.subskrybuj((zmiana) => { wybor.rysuj(); wybor.oglos(zmiana); });
 wybor.rysuj();
 html.dataset.dol = 'gotowe';
-styk({ ograniczRuch });
 window.StonekeepStan = stan; // do testów i do sceny: pobierz(), subskrybuj(), nasluchuj()

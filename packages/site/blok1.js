@@ -205,7 +205,6 @@ export function startBlok1({ blok, spokojnie }) {
         uklad: S.uklad,
         jakosc: S.uklad === 'wysoki' ? 'lekka' : 'pelna',
         rama,
-        wnetrze: false, // this page never goes inside the stone
         rysaZGory: true,
         zlom: ZLOM,
         maxPikseli: 4.2e6,

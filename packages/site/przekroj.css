@@ -1139,7 +1139,6 @@ pre {
   .glowa,
   .skip,
   .scena,
-  .pomin,
   .demo,
   .menu {
     display: none !important;
@@ -1228,7 +1227,6 @@ body {
 summary {
   text-wrap: balance;
 }
-
 
 /* a section farther than two windows asks for no picture yet (the script in the head of index.html takes this away in time) */
 @media screen {

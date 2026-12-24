@@ -372,12 +372,6 @@ export function createScene(canvas, opcje = {}) {
       e[k] = gl.getExtension(x);
     if (!e.f32) return porazka('brak renderowania do tekstur zmiennoprzecinkowych');
     const z = { e, p: {}, u: {}, vao: {}, teraz: '', stoper: [] };
-    // Without the quarry the stone goes on alone; the page shows its stills for the acts inside
-    const bezWnetrza = (tekst) => {
-      if (!aktualne()) return;
-      wnetrzeOk(false);
-      emit('blad', Object.assign(new Error(tekst), { kod: 'wnetrze' }));
-    };
     let reszta;
     try {
       const znacz = (k, t) => ((st.start ??= {})[k] = Math.round(performance.now() - (t ?? t00)));
@@ -1207,18 +1201,16 @@ export function createScene(canvas, opcje = {}) {
       p = { ...p, swiat: +(p.swiat >= 1), prostowanie: 0, papier: 0, okruchy: 0, ziarno: 0 };
     if (p.prostowanie > 0 || p.papier > 0) odbij(p);
     const w0 = p.swiat > 0 && p.swiat < 1 ? wstega(p, w, h) : null; // where on the screen the gap lies; null: nowhere
-    // Until the quarry is ready there is only darkness behind the lips, never the gallery seen through the stone
-    const srodek = Z.wnetrze
-      ? Z.wnetrze.rysuj
-      : (p2, i2, c2, w2, h2, okno) => {
-          gl.bindFramebuffer(gl.FRAMEBUFFER, c2);
-          if (okno) {
-            gl.enable(gl.SCISSOR_TEST);
-            gl.scissor(...okno);
-          }
-          gl.clearBufferfv(gl.COLOR, 0, [0.004, 0.0045, 0.005, 1]);
-          gl.disable(gl.SCISSOR_TEST);
-        };
+    // There is no quarry behind the stone: a pose that asks for it gets darkness
+    const srodek = (p2, i2, c2, w2, h2, okno) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, c2);
+      if (okno) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(...okno);
+      }
+      gl.clearBufferfv(gl.COLOR, 0, [0.004, 0.0045, 0.005, 1]);
+      gl.disable(gl.SCISSOR_TEST);
+    };
     if (p.swiat >= 1 || w0?.wewnatrz) return srodek(p, i, cel, w, h);
     if (w0?.okno) srodek(p, i, cel, w, h, w0.okno);
     zewnatrz(w0?.okno ? p : { ...p, swiat: 0 }, i, cel, w, h);
@@ -1731,7 +1723,6 @@ export function createScene(canvas, opcje = {}) {
       pasma: p.prostowanie > 0 && p.swiat === 0 ? miejscaPasm : null,
       czesci: M ? 2 : 1,
     };
-    if (Z.wnetrze && p.swiat > 0) Z.wnetrze.kotwice(o, p, W, H, sz, wy);
     return o;
   }
 
@@ -1973,7 +1964,6 @@ export function createScene(canvas, opcje = {}) {
         Z.kont,
         Z.stopa,
         Z.krysztal,
-        ...(Z.wnetrzeT ?? []),
       ])
         gl.deleteTexture(t ?? null);
       for (const f of Z.cienF ?? []) gl.deleteFramebuffer(f);

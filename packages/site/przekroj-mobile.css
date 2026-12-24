@@ -216,21 +216,6 @@ body:has(.menu[open]) .glowa .nazwa {
     calc((100svh - 346px) / 0.5195)
   );
   --podloga: calc(100svh - 218px - 0.124 * var(--f));
-  --pod: calc(var(--haslo) * 2.12 + var(--opis) * 6.4 + 182px); /* wysokość tekstu aktów 5 i 6 */
-  --dol: calc(var(--wers) + var(--opis) * 7.4 + 64px); /* wysokość tekstu aktów 3 i 4 */
-  /* na niskim ekranie wykute słowo podjeżdża tyle, żeby jego dolny wiersz nie wszedł w ciemny dół */
-  --wyzej: max(0px, calc(var(--dol) + 78px + 12.8vw - 50svh));
-  --wiersz: clamp(34px, calc(34px + (100svh - 690px) * 0.105), 50px);
-  --uwaga: 3; /* ile wierszy ma uwaga o wersji */
-  --raport: calc(
-    var(--wiersz) * 4 + var(--drobny) * 1.45 * var(--uwaga) + var(--haslo) * 2.12 + var(--opis) *
-      3.34 + 54px
-  ); /* wysokość aktu 7 */
-}
-@media (max-width: 21.99em) {
-  :root {
-    --uwaga: 4;
-  }
 }
 .wers {
   font-weight: 375;
@@ -290,8 +275,6 @@ body:has(.menu[open]) .glowa .nazwa {
     --wers: min(12svh, 5.6vw);
     --haslo: min(8.2svh, 4vw);
     --opis: 17px;
-    --kolumna: 64vw; /* tyle zostaje po prawej: wykute słowo zaczyna się w 37,5 % szerokości */
-    --wiersz: 28px;
   }
   .kadr {
     inset: 0;

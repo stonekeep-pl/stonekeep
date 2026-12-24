@@ -1,7 +1,7 @@
 /* Telefon i stojący tablet (< 64em), właściciel: Mobile Experience Designer. Obraz ma szerokość okna i niesie tekst; stan tylko z data-* (dol/ATRYBUTY.md). Raport: living-monolith/raporty/telefon.md
-   Limit 10,5 KB gzip (był 9): plik niesie trzy układy (telefon, stojący tablet, telefon na boku), styk sceny z raportem, spoiny zamiast kresek z plusem i formularz w zagłębieniu. */
+   Limit 10,5 KB gzip (był 9): plik niesie trzy układy (telefon, stojący tablet, telefon na boku), spoiny zamiast kresek z plusem i formularz w zagłębieniu. */
 .dol{--os:max(20px,5.2vw);--haslo:clamp(2.125rem,10.26vw,3rem);--srodek:clamp(1.5rem,6.67vw,1.875rem);--opis:clamp(1.125rem,4.87vw,1.3125rem);--drobny:1.0625rem;--wers:clamp(3.5rem,16.4vw,6rem);
---R:clamp(44px,calc(34px + .105*(100svh - 690px)),50px);--okno:216.4vw}
+--R:clamp(44px,calc(34px + .105*(100svh - 690px)),50px)}
 .dol :is(h2,h3,.haslo){overflow-wrap:normal}
 .dol p,.dol dd,.dol li{text-wrap:pretty}
 .dol span.art,.dol .cale,.dol time{white-space:nowrap}
@@ -487,48 +487,6 @@ html[data-dol=gotowe] .d-bezp .cisza>.links{grid-row:8}
 /*/jest:co-robi-wszystkie-tablet*/
 
 }
-/* „Jak działa” staje na pierwszym akcie po pierwszym kadrze, pod przyklejoną głową */
-.js .kotwica-aktu{top:calc(var(--dlugosc)*18svh - 18svh + 52px)}
-/* ===== styk (dol/styk.js, --otw 0..1): tabela ostatniego kadru sceny i raportu to jedna tabela na jednym tle. Raport przejmuje ją w miejscu,
-   podnosi się z nią na wierzch okna, a spod pierwszego wiersza wysuwa się klin. Miary wierszy: .wiersze-sc w przekroj-mobile.css */
-@media screen and (max-width:63.99em) and (min-height:37.5em) and (orientation:portrait){
-/* płyta finału: dwie połowy obok siebie pod zdaniem; miejsce dają jej niższe wiersze i wyższa kartka */
-:root{--wiersz:clamp(34px,34px + (100svh - 690px)*.105,44px);--raport:calc(var(--wiersz)*4 + var(--drobny)*1.45*var(--uwaga) + var(--haslo)*2.12 + var(--opis)*3.34 + 118px)}
-.js .akt-7 .plyta{display:grid;grid-template-columns:1.4fr 1fr;margin-top:.8em;text-align:center}
-.akt-7 .plyta a{white-space:normal;padding:0 .3em;font-size:17px}
-.akt-7 .plyta>*::before{inset:0 -8px 0 0;clip-path:var(--pol-l)}
-.akt-7 .plyta>*+*::before{inset:0 0 0 -8px;clip-path:var(--pol-p)}
-/* stopa kamienia gaśnie w tle kartki, zanim dojdzie do pierwszej linii */
-.akt-7 .raport-scena{position:relative}
-.akt-7 .raport-scena::before{content:'';position:absolute;inset:auto calc(var(--os)*-1) 100%;height:110px;background:linear-gradient(transparent,var(--kreda) 100px);opacity:calc(var(--rozwin,0)*4 - 1)}
-html[data-styk]:not([data-styk="0"]) .raport-scena::before{opacity:0}
-html[data-styk] .rozdzial-sceny :is(.scena,.akty){margin-bottom:-100svh}
-html[data-styk] .d-raport{--lw:13vw;--t:calc(100svh - var(--raport) - (100svh - var(--raport) - 68px)*var(--otw));margin-top:-100svh;z-index:2;background:none;scroll-margin-top:-76svh}
-html[data-styk] .dol .d-funkcje{z-index:2}
-html[data-styk] .styk{pointer-events:none}
-/* the height the open strip will need is kept from the start: a jump from the menu to a section below stops where it should */
-html[data-styk] .styk::after{content:'';display:block;height:calc(100svh + (1 - var(--otw,0))*(var(--kh,0)*1px + 4*(var(--R) - var(--wiersz)) - 100svh + var(--raport) + 68px))}
-html[data-styk]:not([data-styk="3"]) .styk *{scroll-margin:-95svh 0 95svh}
-html[data-styk="3"] .styk .rz{scroll-margin-bottom:80svh}
-html[data-styk] .d-raport .kadr{position:sticky;top:0;padding-top:var(--t);opacity:0;background:none}
-html[data-styk] .d-raport :is(.wiersze,.kadr>h2){background:var(--kreda)}
-html[data-styk] .d-raport .kadr::before{content:'';position:absolute;inset:calc(var(--t) - 110px) 0 auto;height:110px;z-index:-1;background:linear-gradient(transparent,var(--kreda) 100px);opacity:0}
-html[data-styk]:not([data-styk="0"]) .d-raport .kadr::before{opacity:1}
-html[data-styk="3"] .d-raport .kadr::before{height:auto;bottom:-100svh}
-html[data-styk]:not([data-styk="3"]) .d-raport .rz{min-height:0;height:calc(var(--wiersz) + (var(--R) - var(--wiersz))*var(--otw))}
-html[data-styk] .d-raport .klinowy[open]>.rz{border-bottom-color:rgb(17 21 23/calc((1 - var(--otw))*6))}
-html[data-styk] .d-raport .rz code{font-size:calc(.90625rem + .15625rem*var(--otw))}
-html[data-styk] .d-raport .klin-tresc{transform:translateY(calc((var(--otw) - 1)*100%));clip-path:inset(calc((1 - var(--otw))*100% + var(--lw)) 0 0);margin-bottom:calc((var(--otw) - 1)*var(--kh,0)*1px)}
-html[data-styk="3"] .klin-tresc{pointer-events:auto}
-html[data-styk] .d-raport :is(.kroki3,.kadr>h2,.znacznik){opacity:0;transition:160ms}
-html[data-styk="3"] .d-raport .kadr .kroki3,html[data-styk="3"] .d-raport .kadr>.znacznik,html:is([data-styk="2"],[data-styk="3"]) .d-raport .kadr>h2{opacity:1}
-html[data-styk] .rozdzial-sceny[data-postep="1.0000"]:has([data-stan=pelny]) .wiersze-sc{visibility:hidden}
-html[data-styk] .rozdzial-sceny[data-postep="1.0000"]:has([data-stan=pelny])~.dol .d-raport .kadr{opacity:1}
-html[data-styk] .rozdzial-sceny[data-postep="1.0000"]:has([data-stan=pelny])~.dol .wiersze summary{pointer-events:auto}
-html[data-styk] :is(.przypis,.akt-7 .akt-w>*){transition:160ms}
-html[data-styk]:not([data-styk="0"]) .przypis,html:is([data-styk="2"],[data-styk="3"]) .akt-7 .akt-w>:not(.plyta),html[data-styk="3"] .akt-7 .plyta{opacity:0;visibility:hidden}
-}
-@media screen and (min-width:48em) and (max-width:63.99em){html[data-styk] .d-raport{--lw:8vw}html[data-styk]:not([data-styk="0"]) .d-raport .wiersze{box-shadow:0 9vw var(--kreda)}}
 /* płyta poleceń ma ciemne dno, zanim dojdzie jej obraz: jasny tekst jest od razu czytelny */
 /* the same for the open answer and the open example: the rectangle lies inside the part of the cleft picture that has no hole (left 84 %, from 16vw to 36vw above the end; from 48em the other picture: left 80 %, from 10.4vw to 11.6vw above the end), so with the picture nothing of it shows */
 @media screen and (forced-colors:none){.dol :is(.d-faq .faq-item,.d-raport .pelny)[open]>:is(.faq-a,.pelny-klin){background:linear-gradient(#1f1e1d,#1f1e1d) 0 16vw/84% calc(100% - 52vw) no-repeat}}
