@@ -281,14 +281,17 @@ export function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io
     );
   for (const s of r.shopWide ?? [])
     io.stdout(
-      s.own
-        ? `${s.table}.${s.column}: tę wartość tej osoby ma też inna osoba w tej tabeli, więc wskazuje ona nie tylko ją. Nie szukano jej w innych tabelach: jej wiersze z tą wartością mogą zostać. Sprawdź je ręcznie.\n`
-        : `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
+      s.grouped
+        ? `${s.table}.${s.column}: krótki numer telefonu tej osoby (7 lub 8 cyfr) liczę w tekstach tylko tam, gdzie tekst mówi, że to telefon, albo cyfry są pogrupowane. Samych 7 cyfr z rzędu nie uznano za nią.\n`
+        : s.own
+          ? `${s.table}.${s.column}: tę wartość tej osoby ma też inna osoba w tej tabeli, więc wskazuje ona nie tylko ją. Nie szukano jej w innych tabelach: jej wiersze z tą wartością mogą zostać. Sprawdź je ręcznie.\n`
+          : `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
     );
 }
 /** Said every time: nobody should think that a name in a remark was looked for. */
 const SEARCHED_PL =
-  'Szukano e-maila, telefonu i numerów tej osoby. Imienia, nazwiska ani adresu w tekstach nie szukano.';
+  'Szukano e-maila, telefonu i numerów tej osoby. Imienia, nazwiska ani adresu w tekstach nie szukano. ' +
+  'Jej numerów nie szukano w kluczach wierszy ani w kolumnach, które wskazują wiersze innych tabel.';
 /** Why a place was left as it is, with what is known about it. */
 const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>> = {
   time: 'zabrakło czasu na szukanie danych tej osoby, więc sprawa zostaje otwarta. Daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }',
@@ -298,6 +301,8 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
   unknown:
     'program nie przeszukał tych kolumn, choć powinien, więc sprawa zostaje otwarta. To błąd programu: zgłoś go',
   too_many: 'w jej wierszach jest za dużo różnych adresów i telefonów',
+  shared:
+    'tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach; sprawa zostaje otwarta, dopóki ktoś nie sprawdzi jej wierszy ręcznie',
 };
 const untouchedPl = (u: UncoveredTable): string => {
   const n = rowsPl(u.rows ?? 0);

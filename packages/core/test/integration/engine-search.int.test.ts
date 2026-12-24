@@ -383,7 +383,11 @@ describe('a short number of hers in a column of whole numbers is chance', () => 
     );
     const r = await plan();
     expect(open(r, 'zdarzenia')).toMatchObject([{ columns: ['tresc'], rows: 1 }]);
-    expect(open(r, 'pozycje')).toEqual([]);
+    // Equal to her phone in whole numbers: chance, so only asked about as a number, never as her value.
+    expect(open(r, 'pozycje')).toMatchObject([
+      { guess: ['ilosc', 'numer_zamowienia', 'cena'], rows: 1 },
+    ]);
+    expect(open(r, 'pozycje')[0]?.values).toBeUndefined();
     expect(open(r, 'kontakty')).toMatchObject([{ rows: 2 }]);
     expect(open(r, 'kontakty')[0]?.columns?.sort()).toEqual(['nr', 'telefon_kontaktowy']);
     // Whatever is answered, the row of the log is no row of hers.
@@ -403,7 +407,8 @@ describe('a short number of hers in a column of whole numbers is chance', () => 
       `${K} CREATE TABLE archiwum (id int PRIMARY KEY, numer bigint, opis text);
        INSERT INTO archiwum VALUES (1, 600700800, 'x'), (2, NULL, 'tel 600 700 800');`,
     );
-    expect(open(await plan(), 'archiwum')).toMatchObject([{ columns: ['opis'], rows: 1 }]);
+    const [found] = open(await plan(), 'archiwum');
+    expect(found).toMatchObject({ values: ['opis'], guess: ['numer'] });
   });
 });
 
@@ -443,6 +448,13 @@ describe('a database whose encoding has one byte for each sign', () => {
   ])(
     '%s %s: her address in the other letters is found, and nothing fails',
     async (encoding, how, hers, other) => {
+      const [{ v } = { v: '0' }] = await sql<{ v: string }>(
+        admin ?? '',
+        'SELECT current_setting($1) AS v',
+        ['server_version_num'],
+      );
+      // PostgreSQL before 15 has no LOCALE_PROVIDER: such a database cannot be made there.
+      if (how.includes('LOCALE_PROVIDER') && Number(v) < 150_000) return;
       const name = `${(process.env.STONEKEEP_TEST_DB_PREFIX ?? 'stonekeep_test').replace(/\W/g, '_')}_${encoding.toLowerCase()}_${String(process.pid)}_${String(Date.now())}`;
       await sql(
         admin ?? '',
@@ -496,4 +508,96 @@ it('a value of her own row that another customer has too: not looked for, and th
       [{ id: 2 }],
     ]);
   }
+});
+
+describe('no number of hers is left out in silence', () => {
+  const PEOPLE = `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text, nr_klienta int UNIQUE);
+    INSERT INTO klienci VALUES (1, 'anna.kowalska@example.pl', '+48 600 700 800', 12345678), (2, 'jan@example.pl', '+48 500 100 200', 87654321);`;
+
+  it.each([12345678, 123456])(
+    'her number of a customer (%i) in a column that names one',
+    async (nr) => {
+      await sql(
+        url,
+        `${PEOPLE.replace('12345678', String(nr))}
+       CREATE TABLE reklamacje (id int PRIMARY KEY, nr_klienta int, opis text);
+       INSERT INTO reklamacje VALUES (1, ${String(nr)}, 'pękł kubek'), (2, 87654321, 'rysa');`,
+      );
+      expect(open(await plan(), 'reklamacje')).toMatchObject([
+        { columns: ['nr_klienta'], rows: 1 },
+      ]);
+    },
+  );
+
+  it('her phone as a whole number in a column of phones, also with the prefix of the country', async () => {
+    await sql(
+      url,
+      `${PEOPLE} CREATE TABLE sms (id int PRIMARY KEY, kom numeric(15)); INSERT INTO sms VALUES (1, 48600700800), (2, 48500100200);`,
+    );
+    expect(open(await plan(), 'sms')).toMatchObject([{ columns: ['kom'], rows: 1 }]);
+  });
+
+  it.each([
+    ['kontrahent', 'int', '12345678'],
+    ['numer', 'int', '12345678'],
+    ['kom', 'bigint', '48600700800'],
+    ['nr_kom', 'bigint', '600700800'],
+    ['msisdn', 'bigint', '48600700800'],
+    ['kontakt', 'bigint', '600700800'],
+    ['klient', 'bigint', '48600700800'],
+    ['odbiorca', 'bigint', '600700800'],
+  ])('%s %s with %s is found, as before', async (column, type, value) => {
+    await sql(
+      url,
+      `${PEOPLE} CREATE TABLE wpisy (id int PRIMARY KEY, ${column} ${type}); INSERT INTO wpisy VALUES (1, ${value}), (2, 87654321)${type === 'int' ? '' : ', (3, 48500100200)'};`,
+    );
+    const [found] = open(await plan(), 'wpisy');
+    expect(found).toMatchObject({ columns: [column], rows: 1 });
+    // Her number of a customer or her phone in such a column is her value, not a number that may be chance.
+    expect(found?.guess ?? []).not.toContain(column);
+  });
+
+  it('a number of an order or of a row equal to her phone is no value of hers', async () => {
+    await sql(
+      url,
+      `${PEOPLE} CREATE TABLE zamowienia (id bigint PRIMARY KEY, numer bigint, kwota numeric);
+       INSERT INTO zamowienia VALUES (600700800, 1, 10), (2, 600700800, 20), (3, 3, 600700800);`,
+    );
+    const [found] = open(await plan(), 'zamowienia');
+    // Named as a number that may be hers, and asked about; the key of the row is no question at all.
+    expect(found).toMatchObject({ guess: ['numer', 'kwota'], rows: 2 });
+    expect(found?.values).toBeUndefined();
+  });
+
+  it('a value she shares with another customer keeps the case open', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '+48 600 700 800'), (2, 'jan@example.pl', '600-700-800');`,
+    );
+    expect(open(await plan(), 'klienci')).toContainEqual({
+      table: 'klienci',
+      reason: 'not_searched',
+      columns: ['telefon'],
+      why: 'shared',
+    });
+  });
+
+  it('seven digits in a row in a text are no phone of hers; written as a phone they are', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '222 33 44'), (2, 'jan@example.pl', '500 100 200');
+       CREATE TABLE wpisy (id int PRIMARY KEY, tresc text);
+       INSERT INTO wpisy VALUES (1, 'zamówienie nr 2223344 wysłane'), (2, 'oddzwonić 222 33 44'), (3, 'tel. 2223344'), (4, 'kom.:2223344'), (5, 'faktura 2223344/2026');`,
+    );
+    const r = await plan();
+    expect(open(r, 'wpisy')).toMatchObject([{ columns: ['tresc'], rows: 3 }]);
+    expect(r.shopWide).toContainEqual({
+      table: 'klienci',
+      column: 'telefon',
+      values: 1,
+      grouped: true,
+    });
+  });
 });

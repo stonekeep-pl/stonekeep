@@ -189,9 +189,10 @@ export interface UncoveredTable {
   /**
    * For `not_searched`: out of `time`, a `type` nobody can look into (files, an index of words),
    * `no_rights`, a `foreign` table on another server, `too_many` values in her rows, `more` of which were
-   * not looked for, or `unknown`: no rule of this program says anything about the column.
+   * not looked for, `shared`: another person of the table of people has the same value, or `unknown`: no rule
+   * of this program says anything about the column.
    */
-  why?: 'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'unknown';
+  why?: 'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'unknown' | 'shared';
   more?: number;
   /** Of `columns`: those with a value that points at her alone, also inside a longer text. */
   values?: string[];
@@ -461,7 +462,7 @@ export interface DeleteResult {
    * Values of her rows that were not looked for because other people have them too: the address of the shop, or with
    * `own` a value of her own row that another person of the table of people has as well.
    */
-  shopWide?: { table: string; column: string; values: number; own?: true }[];
+  shopWide?: { table: string; column: string; values: number; own?: true; grouped?: true }[];
   /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
   layout?: Record<string, string[]>;
   /**

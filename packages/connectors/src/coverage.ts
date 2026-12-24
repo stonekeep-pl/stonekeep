@@ -118,6 +118,8 @@ export const COVERAGE_CAUSES = [
   'search_failed',
   /** Too many different addresses in her rows: some were not looked for. */
   'too_many_values',
+  /** A value of her own row that another person has too: not looked for elsewhere. */
+  'shared_value',
   /** A table of the plan, or the people themselves, where something was left out. */
   'plan_table',
   /** The saved report contradicts itself. No confirmation can settle that. */
@@ -170,6 +172,7 @@ const STANDING: Readonly<Record<CoverageCause, boolean>> = {
   not_reached: false,
   search_failed: false,
   too_many_values: false,
+  shared_value: false,
   plan_table: false,
   report_inconsistent: false,
   older_format: false,
@@ -179,6 +182,7 @@ const UNSEARCHED: ReadonlySet<CoverageCause | undefined> = new Set<CoverageCause
   'not_reached',
   'search_failed',
   'too_many_values',
+  'shared_value',
   'no_rights',
   'row_security',
   'replication_slots_hidden',
@@ -587,6 +591,8 @@ function causeOf(
         return 'no_rights';
       case 'too_many':
         return 'too_many_values';
+      case 'shared':
+        return 'shared_value';
       case 'unknown':
         return 'search_failed';
       // Files and tables of another server: nobody can look there, in this run or in the next one.
@@ -1032,6 +1038,7 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
   not_reached: `Zabrakło czasu, więc tej tabeli nikt nie przeszukał. Przed usunięciem daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }. ${BY_HAND}`,
   search_failed: `Program nie przeszukał tego miejsca, choć powinien. To błąd programu: zgłoś go. ${BY_HAND}`,
   too_many_values: `W wierszach tej osoby jest za dużo różnych adresów i telefonów, więc części z nich nie szukano w innych tabelach. ${BY_HAND}`,
+  shared_value: `Tę wartość tej osoby ma też inna osoba, więc nie szukano jej w innych tabelach: wiersze tej osoby z tą wartością mogą zostać. Sprawdź je ręcznie. ${BY_HAND}`,
   plan_table: `To tabela z planu, a części jej wierszy albo kolumn nikt nie sprawdził. ${BY_HAND}`,
   older_format:
     'Raport ma starszy format (wersja 0.9.0 lub wcześniejsza). Nie da się sprawdzić, czy niczego w nim nie brakuje, więc na jego podstawie wniosku nie można zamknąć. Sprawdź bazę i dostawców od nowa i zapisz wynik',

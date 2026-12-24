@@ -103,6 +103,8 @@ const unseen = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
       u.why !== undefined &&
       u.why !== 'time' &&
       u.why !== 'too_many' &&
+      // A person looks at her rows, and no line in the config can end that.
+      u.why !== 'shared' &&
       // The program should have looked there. Nobody may be offered to end the search of such a column.
       u.why !== 'unknown',
   );

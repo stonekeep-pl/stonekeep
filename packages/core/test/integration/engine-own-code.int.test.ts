@@ -248,8 +248,9 @@ it('every built-in function in our statements is on the list of names that the s
   }
   // Words of the language that stand before a bracket, names that a statement gives itself, and types.
   const WORDS = new Set(
+    // `substring(x from 'p')` is a form of the language: the server always calls its own function for it.
     (
-      'and any array as case cast coalesce distinct else exists extract filter from in interval is lateral like materialized not ' +
+      'and any array as case cast coalesce distinct else exists extract filter from in interval is lateral like materialized not substring ' +
       'nullif on only or over row rows select set then union using values when where with bit char numeric varchar'
     ).split(' '),
   );

@@ -92,6 +92,13 @@ describe('a phone with the number of a desk', () => {
       expect([text, finds('phone', value, text)]).toEqual([text, false]);
   });
 
+  it('seven digits: only written as a phone, or after a word that says so', () => {
+    for (const text of ['222 33 44', '222-33-44', 'tel. 2223344', 'Kom.: 2223344', 'sms 2223344'])
+      expect([text, finds('phone', '222 33 44', text)]).toEqual([text, true]);
+    for (const text of ['zamówienie nr 2223344', 'faktura 2223344/2026', 'id=2223344'])
+      expect([text, finds('phone', '222 33 44', text)]).toEqual([text, false]);
+  });
+
   it('a phone without a desk is no phone with one, and a w alone is a word', () => {
     expect(finds('phone', '600 700 800', 'tel. 600 700 800')).toBe(true);
     expect(finds('phone', '600 700 800', 'zadzwoń 600 700 800 w 5 minut')).toBe(true);
@@ -103,6 +110,7 @@ describe('a phone with the number of a desk', () => {
     expect(finds('phone', '22 100 w. 2030', '22 100 2030')).toBe(true);
     expect(finds('phone', '123 45 67 wew. 12', 'tel. 123-45-67 wew. 12')).toBe(true);
     expect(finds('phone', '123 45 67', 'tel. 1234567')).toBe(true);
+    expect(finds('phone', '123 45 67', 'nr 1234567')).toBe(false);
     expect(finds('phone', '123 45', 'nr 12345')).toBe(false);
   });
 });

@@ -260,7 +260,7 @@ export interface Guesses {
   /** The pattern for her values, read before anything is changed. */
   pattern: Hers | undefined;
   /** Values of her rows that are the shop's own, and were not looked for. */
-  shared: { table: string; column: string; values: number; own?: true }[];
+  shared: { table: string; column: string; values: number; own?: true; grouped?: true }[];
   /** What was read of her own row a moment ago: `HerValues`. A second look reads it again. */
   checked: HerValues['checked'];
   /** The time ended before it was known what points at her alone: no table was searched. */
@@ -310,6 +310,24 @@ function filesOf(
  * the data, so nobody else is asked about them. The search has a limit of time: a table it did not
  * reach is named, never passed over.
  */
+/**
+ * `klient`, `odbiorca`, `kontrahent`, `nr_klienta`: a column that names a person, also without `_id`, the way the
+ * names of keys are read.
+ */
+const namesPersonOf =
+  (person: string) =>
+  (column: string): boolean =>
+    namesSomebody(column, person) ||
+    // `nr_klienta`, `numer_klienta`: a word of the name, also in another case (`klienta` for `klient`).
+    normalizeName(column)
+      .split('_')
+      .some(
+        (w) =>
+          w !== '' &&
+          (namesSomebody(`${w}_id`, person) ||
+            namesSomebody(`${w.replace(/(?:a|y|u|ow|i)$/, '')}_id`, person)),
+      );
+
 export async function guessedColumns(
   client: pg.Client,
   catalog: Catalog,
@@ -322,29 +340,32 @@ export async function guessedColumns(
   end: number = Date.now() + config.connection.searchTimeoutMs,
 ): Promise<Guesses> {
   const person = config.subject.table;
+  const namesPerson = namesPersonOf(person);
   const short = (await herKeys(client, catalog, config, subject))
     .map((k) => k.value)
     .filter((v) => /^\d+$/.test(v) && !isLongNumber(v));
-  const { pattern, left, shared, checked, late } = await herPattern(
-    client,
-    catalog,
-    config,
-    subject,
-    pii,
-    end,
-    { ids, own },
-  );
+  const {
+    pattern,
+    left,
+    shared,
+    checked,
+    phones,
+    numbers: hersShort,
+    late,
+  } = await herPattern(client, catalog, config, subject, pii, end, { ids, own });
   const reader = limited(client, end, config.connection.statementTimeoutMs);
   const elsewhere = new Set(pointers(catalog, config).map((p) => `${p.table} ${p.column}`));
   const isNumbers = (column: string, params: unknown[]): string => {
     params.push(short);
     return `btrim(${q(column)}::text) = ANY ($${params.length}::text[])`;
   };
-  // `2223344` in the key of a log or in an order number is chance; in a text or a column of phones it is her.
-  const whereIn = (table: string, column: string): 'text' | 'number' | 'key' => {
+  // `2223344` in the key of a log or in an order number is chance; in a text, or in a column of phones, of
+  // contacts or of people, it is her.
+  const whereIn = (table: string, column: string): 'text' | 'phone' | 'number' | 'key' => {
     const info = catalog.tables.get(table);
     const c = info?.columns.find((x) => x.name === column);
-    if (c === undefined || isPhoneName(column)) return 'text';
+    if (c === undefined) return 'text';
+    if (isPhoneName(column) || namesPerson(column)) return 'phone';
     const own = info?.primaryKey.length === 1 && info.primaryKey[0] === column;
     if (own || elsewhere.has(`${table} ${column}`)) return 'key';
     return isNumberType(c.udtName) ? 'number' : 'text';
@@ -355,14 +376,54 @@ export async function guessedColumns(
     const these = hersAt(table, column);
     return these === undefined ? 'false' : holdsHers(these, params)(q(column));
   };
+  /**
+   * Her phone as a whole number in a column of numbers that is no key: there it may be chance, so it is only
+   * compared and asked about, never said to point at her alone.
+   */
+  const phoneAt = (table: string, column: string): boolean =>
+    phones.length > 0 &&
+    whereIn(table, column) === 'number' &&
+    config.tables[table]?.notPerson.some((n) => n.column === column) !== true &&
+    !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column));
+  const isPhone = (column: string, params: unknown[]): string => {
+    params.push(phones);
+    return `btrim(${q(column)}::text) = ANY ($${params.length}::text[])`;
+  };
+  /** Her short number in a column that names a person: compared, and asked about. */
+  const ownAt = (table: string, column: string): boolean =>
+    hersShort.length > 0 &&
+    table !== person &&
+    namesPerson(column) &&
+    !catalog.foreignKeys.some((fk) => fk.table === table && fk.columns.includes(column));
+  const isOwn = (column: string, params: unknown[]): string => {
+    params.push(hersShort);
+    return `btrim(${q(column)}::text) = ANY ($${params.length}::text[])`;
+  };
+  /** Columns that may hold her short number as the number of a person, by table. */
+  const numberColumns = new Set<string>();
+  /** What makes a row of this column a number that may be hers: the same in the first look and in its rows. */
+  const weakAt = (table: string, column: string, params: unknown[]): string | undefined => {
+    const parts = [
+      ...(numberColumns.has(`${table} ${column}`) ? [isNumbers(column, params)] : []),
+      ...(phoneAt(table, column) ? [isPhone(column, params)] : []),
+      ...(ownAt(table, column) ? [isOwn(column, params)] : []),
+    ];
+    return parts.length === 0 ? undefined : `(${parts.join(' OR ')})`;
+  };
   const found: Guess[] = [];
   const searched = new Map<string, Set<string>>();
-  const notSearched: Guesses['notSearched'] = left.map(({ table, column, more }) => ({
-    table,
-    columns: [column],
-    why: 'too_many',
-    more,
-  }));
+  const notSearched: Guesses['notSearched'] = [
+    ...left.map(({ table, column, more }) => ({
+      table,
+      columns: [column],
+      why: 'too_many' as const,
+      more,
+    })),
+    // Another person has it too: not looked for, and until a person looked the case stays open.
+    ...shared
+      .filter((x) => x.own === true)
+      .map(({ table, column }) => ({ table, columns: [column], why: 'shared' as const })),
+  ];
   for (const [table, info] of [...catalog.tables].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const settings = config.tables[table];
     if (settings?.exclude === true) continue;
@@ -413,14 +474,18 @@ export async function guessedColumns(
             .map((c) => c.name),
         ),
       );
-    if (numbers.length + values.length === 0) continue;
+    for (const c of numbers) numberColumns.add(`${table} ${c.name}`);
+    const weak = info.columns.filter(
+      (c) => table !== person && weakAt(table, c.name, []) !== undefined,
+    );
+    if (weak.length + values.length === 0) continue;
     if (late) {
       notSearched.push({ table, why: 'time' });
       continue;
     }
     const params: unknown[] = [];
     const look = [
-      ...numbers.map((c) => ({ c, strong: false, sql: isNumbers(c.name, params) })),
+      ...weak.map((c) => ({ c, strong: false, sql: weakAt(table, c.name, params) ?? 'false' })),
       ...values.map((c) => ({ c, strong: true, sql: isHers(table, c.name, params) })),
     ];
     const mine = own.get(table);
@@ -465,7 +530,9 @@ export async function guessedColumns(
     notSearched,
     // Compared as a text: of a bare condition the server expects that half of the table meets it, and then it
     // reads a large table with one process instead of several. The rows are the same.
-    match: (table, column, params, numbers) =>
-      `(${numbers ? `${isNumbers(column, params)} OR ` : ''}${isHers(table, column, params)})::text = 'true'`,
+    match: (table, column, params, numbers) => {
+      const weak = numbers ? weakAt(table, column, params) : undefined;
+      return `(${weak === undefined ? '' : `${weak} OR `}${isHers(table, column, params)})::text = 'true'`;
+    },
   };
 }

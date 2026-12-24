@@ -9,7 +9,7 @@ import type { ConnectorConfig } from './config.js';
 import { herKeys, keysFor } from './her-keys.js';
 import { namesSomebody, personKeys } from './key-names.js';
 import { otherKinds } from './kinds.js';
-import { widen } from './links.js';
+import { uniqueColumns, widen } from './links.js';
 import { andBelow, holdsPeople, rowsOfOthers } from './others.js';
 import { likeOf, named, same } from './own-values.js';
 import { recordKind } from './ownership.js';
@@ -170,6 +170,19 @@ export async function lookInPlaces(
       await RowIds.read(client, wide),
       await herKeys(client, catalog, config, subject),
     ];
+    // A number the table of people allows only once (`nr_klienta int UNIQUE`) is compared like her key.
+    const info = catalog.tables.get(person);
+    for (const column of (await uniqueColumns(client, schema)).get(person) ?? []) {
+      if (info?.primaryKey.includes(column) === true || known.some((k) => k.column === column))
+        continue;
+      const r = await client.query<{ v: string | null }>(
+        `SELECT DISTINCT btrim(${asText(q(column))}) AS v FROM ${qt(schema, person)} WHERE ${q(key)} = $1`,
+        [subject],
+      );
+      const type = info?.columns.find((c) => c.name === column)?.udtName ?? 'text';
+      for (const { v } of r.rows)
+        if (v !== null && v !== '') known.push({ column, value: v, type });
+    }
     for (const kind of ['email', 'phone'] as const)
       for (const column of of(person, kind)) {
         // Asked already, with everything else about the table of people in one read.

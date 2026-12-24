@@ -14,6 +14,7 @@ import { personKeys } from './key-names.js';
 import { isOwner } from './graph.js';
 import type { RowId, RowIds } from './row-plan.js';
 import { inTime, limited } from './short-reads.js';
+import { uniqueColumns } from './links.js';
 import { asText, q, qt } from './sql.js';
 
 const MAIL = /(?:^|_)(?:e_?)?mail(?:e|s)?$/;
@@ -156,6 +157,15 @@ const apart = (digits: string): string => digits.split('').join(GAP);
 const digitsOf = (digits: string, prefix = '', after = '(?:$|[^0-9])'): string =>
   `(?:^|[^0-9]|${ESCAPE})${prefix}${apart(digits)}${after}`;
 /** After her phone: her desk, or no desk at all. */
+/** Words before a phone: `tel.`, `kom.`, `komórka`, `gsm`, `phone`, `mobile`, `fax`, `sms`. */
+const PHONE_WORD = '(?:tel|kom|gsm|phone|mobile|fax|sms)[^0-9 \\t\\r\\n]*[^0-9a-z]{0,4}';
+/**
+ * A phone of 7 or 8 digits, the number of a town without its prefix: in free text only where the text says it
+ * is a phone, or where its digits are written in groups. Seven digits in a row are an order number in any large
+ * table (`zamówienie nr 2223344`).
+ */
+const shortPhone = (digits: string, desk: string | undefined): string =>
+  `(?:^|[^0-9]|${ESCAPE})(?:${PHONE_WORD}${apart(digits)}|(?!${digits}(?:$|[^0-9]))${apart(digits)})${deskAfter(desk)}`;
 const deskAfter = (desk: string | undefined): string =>
   desk === undefined
     ? `(?!${BEFORE_DESK}${MARK}[0-9])(?:$|[^0-9])`
@@ -167,6 +177,8 @@ export function patternOf(
   value: string,
   /** How the database writes a letter; Unicode where it is not said. */
   letters: Letters = UNICODE,
+  /** A column that holds phones: a short phone needs no sign there that it is one. */
+  inPhones = false,
 ): string | undefined {
   const { phone, desk } = deskOf(value);
   const v = small(kind === 'phone' ? phone : value);
@@ -178,8 +190,10 @@ export function patternOf(
   const digits = v.replace(/\D/g, '');
   if (kind === 'phone') {
     // Too short for a phone of today: as it stands, the number of a town without its prefix.
-    if (digits.length < 9)
-      return digits.length >= 7 ? digitsOf(digits, '', deskAfter(desk)) : undefined;
+    if (digits.length < 9) {
+      if (digits.length < 7) return undefined;
+      return inPhones ? digitsOf(digits, '', deskAfter(desk)) : shortPhone(digits, desk);
+    }
     // A prefix is marked as one, or it is the Polish one or that of her own record. Any other digits in
     // front make it another number.
     const own = digits.slice(0, -9).replace(/^0+/, '');
@@ -238,6 +252,8 @@ export interface Hers {
   inNumbers?: Hers;
   /** Without any value that is only digits, for the key of a row and a column that names a row elsewhere. */
   inKeys?: Hers;
+  /** For a column of phones, of contacts or of people: a short phone without a sign that it is one. */
+  inPhones?: Hers;
 }
 /** What a value is, for the columns it may stand in. */
 export type Weight = 'text' | 'long' | 'short';
@@ -247,17 +263,18 @@ export const weightOf = (kind: Kind | 'text', value: string): Weight => {
   if (kind === 'phone') return 'short';
   const v = small(value);
   if (!/^[\d\s.()/-]+$/.test(v)) return 'text';
-  return digitsIn(v).length <= 9 ? 'short' : 'long';
+  // Her number of a customer, a tax number: no number of a row by chance, once it is that long.
+  return digitsIn(v).length < 7 ? 'short' : 'long';
 };
 /** The patterns of her values, each with its cheap look and its weight. */
-export type Patterns = Map<string, { like: string; weight: Weight }>;
+export type Patterns = Map<string, { like: string; weight: Weight; inPhones?: string }>;
 /** One question for all these patterns, with the smaller ones for numbers and keys. */
 export function hersOf(patterns: Patterns): Hers | undefined {
-  const of = (keep: (w: Weight) => boolean): Hers | undefined => {
+  const of = (keep: (w: Weight) => boolean, phones = false): Hers | undefined => {
     const these = [...patterns].filter(([, e]) => keep(e.weight));
     return these.length > 0
       ? {
-          pattern: these.map(([p]) => p).join('|'),
+          pattern: these.map(([p, e]) => (phones ? (e.inPhones ?? p) : p)).join('|'),
           like: [...new Set(these.map(([, e]) => e.like))],
         }
       : undefined;
@@ -266,13 +283,40 @@ export function hersOf(patterns: Patterns): Hers | undefined {
   if (all === undefined) return undefined;
   const inNumbers = of((w) => w !== 'short');
   const inKeys = of((w) => w === 'text');
-  return { ...all, ...(inNumbers ? { inNumbers } : {}), ...(inKeys ? { inKeys } : {}) };
+  const inPhones = [...patterns.values()].some((e) => e.inPhones !== undefined)
+    ? of(() => true, true)
+    : undefined;
+  return {
+    ...all,
+    ...(inNumbers ? { inNumbers } : {}),
+    ...(inKeys ? { inKeys } : {}),
+    ...(inPhones ? { inPhones } : {}),
+  };
 }
-/** A column called like a phone holds a phone, whatever its type. */
-export const isPhoneName = (column: string): boolean => PHONE.test(normalizeName(column));
-/** What may be looked for in a column: all, or nothing that is only digits by chance. */
-export const hersIn = (hers: Hers, where: 'text' | 'number' | 'key'): Hers | undefined =>
-  where === 'text' ? hers : where === 'number' ? hers.inNumbers : hers.inKeys;
+/** A column called like a phone or a contact holds one, whatever its type: `kom`, `nr_kom`, `msisdn`, `kontakt`. */
+const PHONE_COLUMN =
+  /(?:^|_)(?:telefon\w*|tel|phone\w*|mobile|komorka|komorkowy|gsm|kom|msisdn|sms|kontakt\w*|contact\w*)(?:_|$)/;
+export const isPhoneName = (column: string): boolean => PHONE_COLUMN.test(normalizeName(column));
+/**
+ * What may be looked for in a column: everything in a text and in a column of phones, contacts or people; in a
+ * column of whole numbers nothing that is only digits and as short as a phone; in a key nothing that is only digits.
+ */
+export const hersIn = (hers: Hers, where: 'text' | 'phone' | 'number' | 'key'): Hers | undefined =>
+  where === 'text'
+    ? hers
+    : where === 'phone'
+      ? (hers.inPhones ?? hers)
+      : where === 'number'
+        ? hers.inNumbers
+        : hers.inKeys;
+/** Her phone as a whole number may stand in a column of numbers: `600700800`, `48600700800`. */
+export const phoneNumbersOf = (value: string): string[] => {
+  const digits = digitsIn(deskOf(value).phone).replace(/^0+/, '');
+  const last = digits.slice(-9);
+  return [...new Set([digits, last, ...(last.length === 9 ? [`48${last}`] : [])])].filter(
+    (d) => d.length >= 7,
+  );
+};
 /** Types whose values are whole numbers or amounts, also as arrays. */
 export const isNumberType = (udtName: string): boolean =>
   /^_?(?:int[248]|numeric|float[48]|money|oid)$/.test(udtName);
@@ -315,7 +359,11 @@ export interface HerValues {
    * Values in her rows that several other people have too: the shop's own. Not looked for. `own`: a value of her
    * own row that another person has too.
    */
-  shared: { table: string; column: string; values: number; own?: true }[];
+  shared: { table: string; column: string; values: number; own?: true; grouped?: true }[];
+  /** Her phones as whole numbers, for columns of numbers: there they may stand by chance, so they are only asked. */
+  phones: string[];
+  /** Her numbers of fewer than 7 digits that nobody else has (`nr_klienta 123456`): compared, not looked for. */
+  numbers: string[];
   /** What stands in her own row, as it is compared, and whether somebody else has it in that column too. */
   checked: ReadonlyMap<string, readonly { is: string; shared: boolean }[]>;
   /**
@@ -507,6 +555,7 @@ async function hersAmong(
           continue;
         }
         const pattern = patternOf(kind, value, letters);
+        const plain = kind === 'phone' ? patternOf(kind, value, letters, true) : undefined;
         if (pattern === undefined) continue;
         if (table !== person && counted >= MOST) {
           more++;
@@ -514,7 +563,11 @@ async function hersAmong(
         }
         if (table !== person) counted++;
         known.add(n);
-        patterns.set(pattern, { like: likeOf(kind, value), weight: weightOf(kind, value) });
+        patterns.set(pattern, {
+          like: likeOf(kind, value),
+          weight: weightOf(kind, value),
+          ...(plain !== undefined && plain !== pattern ? { inPhones: plain } : {}),
+        });
       }
       if (more > 0) left.push({ table, column, more });
       if (many > 0) shared.push({ table, column, values: many });
@@ -549,6 +602,12 @@ export async function herPattern(
       return NUMBER_RULE.test(rule) ? [{ column, kind: 'number' }] : [];
     },
   );
+  // A number that the table of people allows only once (`nr_klienta int UNIQUE`) is a number of hers.
+  const unique = await uniqueColumns(connection, catalog.schema);
+  const primary = catalog.tables.get(table)?.primaryKey ?? [];
+  for (const column of unique.get(table) ?? [])
+    if (!primary.includes(column) && !look.some((l) => l.column === column))
+      look.push({ column, kind: 'number' });
   const row: (Compared & { v: string; s: string })[] = [];
   for (const { column, kind } of look) {
     const r = await connection.query<{ v: string | null; s: string | null }>(
@@ -564,8 +623,13 @@ export async function herPattern(
   const all: Patterns = new Map();
   const add = (kind: Kind | 'text', v: string, to = all): void => {
     const pattern = patternOf(kind, v, letters);
-    if (pattern !== undefined)
-      to.set(pattern, { like: likeOf(kind, v), weight: weightOf(kind, v) });
+    if (pattern === undefined) return;
+    const plain = kind === 'phone' ? patternOf(kind, v, letters, true) : undefined;
+    to.set(pattern, {
+      like: likeOf(kind, v),
+      weight: weightOf(kind, v),
+      ...(plain !== undefined && plain !== pattern ? { inPhones: plain } : {}),
+    });
   };
   const hers = hersOf;
   const client = limited(connection, end, config.connection.statementTimeoutMs);
@@ -619,16 +683,49 @@ export async function herPattern(
       ).length;
       return n > 0 ? [{ table, column: l.column, values: n, own: true as const }] : [];
     });
+    // A short phone counts in free text only where it is written as one: said once, so that nobody thinks
+    // that seven digits in a row were looked for as hers.
+    const grouped = look.flatMap((l) => {
+      const short = row.some(
+        (x) =>
+          x.column === l.column &&
+          x.kind === 'phone' &&
+          !shared(x) &&
+          [7, 8].includes(digitsIn(deskOf(x.v).phone).length),
+      );
+      return short ? [{ table, column: l.column, values: 1, grouped: true as const }] : [];
+    });
+    const phones = [
+      ...new Set(row.flatMap((x) => (x.kind === 'phone' && !shared(x) ? phoneNumbersOf(x.v) : []))),
+    ];
+    // Her numbers too short for a pattern: compared in columns that name a person.
+    const numbers = [
+      ...new Set(
+        row.flatMap((x) =>
+          x.kind === 'number' && !shared(x) && /^\d{1,6}$/.test(x.v.trim()) ? [x.v.trim()] : [],
+        ),
+      ),
+    ];
     return {
       pattern: hers(patterns),
       left: more.left,
-      shared: [...theirs, ...more.shared],
+      shared: [...theirs, ...grouped, ...more.shared],
       checked,
+      phones,
+      numbers,
       late: false,
     };
   });
   if (alone !== undefined) return alone;
   for (const { kind, v } of row) add(kind, v);
   for (const k of keys) add('text', k.value);
-  return { pattern: hers(all), left: [], shared: [], checked: new Map(), late: true };
+  return {
+    pattern: hers(all),
+    left: [],
+    shared: [],
+    checked: new Map(),
+    phones: [],
+    numbers: [],
+    late: true,
+  };
 }
