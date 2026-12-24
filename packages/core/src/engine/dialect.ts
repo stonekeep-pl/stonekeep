@@ -76,7 +76,7 @@ export interface Dialect {
   /** Two texts with a space between them. */
   both: (a: string, b: string) => string;
   some: (condition: string) => string;
-  /** Is there anything but one number in this text? */
+  /** Is there anything but one number in this text? `+12345`, `012345` and `12345.0` are numbers too. */
   notOnlyDigits: (value: string) => string;
   yesNo: (condition: string) => string;
   countIf: (condition: string) => string;
@@ -168,7 +168,7 @@ const postgres: Dialect = {
   written: (v) => `lower(regexp_replace(btrim(${asText(v)}), '\\s+', ' ', 'g'))`,
   both: (a, b) => `(${a}::text || ' ' || ${b}::text)`,
   some: (condition) => `bool_or(${condition})`,
-  notOnlyDigits: (v) => `${asText(v)} !~ '^\\s*[0-9]*\\s*$'`,
+  notOnlyDigits: (v) => `${asText(v)} !~ '^\\s*[+]?[0-9]*(?:[.,][0-9]*)?\\s*$'`,
   yesNo: (condition) => `(${condition})::text`,
   countIf: (condition) => `count(*) FILTER (WHERE ${condition})::text`,
   every: (condition) => `bool_and(${condition})`,

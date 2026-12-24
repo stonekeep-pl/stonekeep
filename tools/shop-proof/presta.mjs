@@ -104,7 +104,10 @@ try {
   // How many questions a person gets, for a comparison between versions. No check: only said.
   say(
     `       questions of the engine: uncovered ${open.length}, decisions ${(part(plan, 'decisions') ?? []).length}: ${open
-      .map((u) => `${u.table.slice(PREFIX.length)} ${u.reason}`)
+      .map(
+        (u) =>
+          `${u.table.slice(PREFIX.length)} ${u.reason}${u.why ? ` (${u.why})` : ''}${(u.columns ?? []).length > 0 ? ` [${u.columns.join(' ')}]` : ''}`,
+      )
       .sort()
       .join(', ')}`,
   );

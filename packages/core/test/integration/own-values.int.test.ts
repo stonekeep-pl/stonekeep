@@ -248,6 +248,43 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect(new Set(wanted.map((w) => (w as [string, string])[1])).size).toBeGreaterThan(5);
   }, 120_000);
 
+  it('a text with nothing but one number is told as PostgreSQL tells it', async () => {
+    // `+12345`, `012345` and `12345.0` are numbers; one value of another form takes the column out of the search.
+    const texts = [
+      ...['12345', '+12345', '0012345', '12345.0', '12345,5', ' 12345 ', '12345.', '.5', ''],
+      ...['+', '++1', '-12345', '1 2', '12a', 'nie wiem', '12345\n', '\t7\t', '1.2.3', '١٢٣'],
+    ];
+    const pg = await startHarness();
+    const wanted: unknown[] = [];
+    try {
+      const url = await pg.newDatabase();
+      for (const v of texts) {
+        const [r] = await sql<{ s: boolean }>(
+          url,
+          `SELECT ${sqlOf({}).notOnlyDigits('$1::text')} AS s`,
+          [v],
+        );
+        wanted.push([v, r?.s]);
+      }
+    } finally {
+      await pg.stop();
+    }
+    const p = await harness.place();
+    const found = await session(p.url).inside(async (client) => {
+      const out: unknown[] = [];
+      for (const v of texts) {
+        const r = await client.query<{ s: number | string }>(
+          `SELECT ${mysql.notOnlyDigits('$1')} AS s`,
+          [v],
+        );
+        out.push([v, Number(r.rows[0]?.s) === 1]);
+      }
+      return out;
+    });
+    expect(found).toEqual(wanted);
+    expect(wanted.filter((w) => !(w as [string, boolean])[1])).toHaveLength(12);
+  }, 120_000);
+
   it('a letter that only folds onto hers is another letter', async () => {
     const p = await harness.place();
     await run(

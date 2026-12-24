@@ -156,8 +156,9 @@ const apart = (digits: string): string => digits.split('').join(GAP);
 /** Digits alone: not a piece of a longer number. */
 const digitsOf = (digits: string, prefix = '', after = '(?:$|[^0-9])'): string =>
   `(?:^|[^0-9]|${ESCAPE})${prefix}${apart(digits)}${after}`;
-/** Words before a phone: `tel.`, `kom.`, `komórka`, `gsm`, `phone`, `mobile`, `fax`, `sms`. */
-const PHONE_WORD = '(?:tel|kom|gsm|phone|mobile|fax|sms)[^0-9 \\t\\r\\n]*[^0-9a-z]{0,4}';
+/** Words before a phone: `tel.`, `kom.`, `komórka`, `gsm`, `phone`, `mobile`, `fax`, `sms`, `kontakt`, `oddzwonić`. */
+const PHONE_WORD =
+  '(?:tel|kom|gsm|phone|mobile|fax|sms|kontakt|oddzwo)[^0-9 \\t\\r\\n]*[^0-9a-z]{0,4}';
 /**
  * A phone of 7 or 8 digits, the number of a town without its prefix: in free text only where the text says it
  * is a phone, or where its digits are written in groups. Seven digits in a row are an order number in any large

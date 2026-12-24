@@ -366,7 +366,7 @@ export function printLooked(
 /** Said every time: nobody should think that a name in a remark was looked for. */
 const SEARCHED_PL =
   'Szukano e-maila, telefonu i numerów tej osoby. Imienia, nazwiska ani adresu w tekstach nie szukano. ' +
-  'Jej numerów nie szukano w kluczach wierszy ani w kolumnach, które wskazują wiersze innych tabel.';
+  'Jej numerów nie szukano w kluczach wierszy ani w kolumnach, które wskazują wiersze innych tabel, a numeru krótszego niż 7 cyfr także wewnątrz dłuższego tekstu.';
 /** Why a place was left as it is, with what is known about it. */
 const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>> = {
   time: 'zabrakło czasu na szukanie danych tej osoby, więc sprawa zostaje otwarta. Daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }',

@@ -601,3 +601,31 @@ describe('no number of hers is left out in silence', () => {
     });
   });
 });
+
+describe('her short number in a column of text that names a person', () => {
+  const SHOP = `CREATE TABLE klienci (id int PRIMARY KEY, email text, nr_klienta int UNIQUE);
+    INSERT INTO klienci VALUES (1, 'ola@sklep.pl', 12345), (2, 'jan@sklep.pl', 123450);`;
+  it.each([
+    [['12345', '+12345'], 2],
+    [['12345', '12345.0'], 2],
+    [['0012345', '12345.0', '+12345', '12345', '123450'], 4],
+    [['12345', 'nie wiem'], 1],
+    [['12345', '123450'], 1],
+  ])('%j: named, whatever else stands in the column', async (values, rows) => {
+    await sql(
+      url,
+      `${SHOP} CREATE TABLE reklamacje (id int PRIMARY KEY, nr_klienta text, opis text);
+       INSERT INTO reklamacje VALUES ${values.map((v, i) => `(${String(i + 1)}, '${v}', 'x')`).join(', ')};`,
+    );
+    expect(open(await plan(), 'reklamacje')).toMatchObject([{ columns: ['nr_klienta'], rows }]);
+  });
+
+  it('the number of somebody else alone is no number of hers', async () => {
+    await sql(
+      url,
+      `${SHOP} CREATE TABLE reklamacje (id int PRIMARY KEY, nr_klienta text, opis text);
+       INSERT INTO reklamacje VALUES (1, '123450', 'x'), (2, '99999', 'x'), (3, '+123450', 'x');`,
+    );
+    expect(open(await plan(), 'reklamacje')).toEqual([]);
+  });
+});

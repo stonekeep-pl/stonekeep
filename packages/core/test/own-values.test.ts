@@ -93,7 +93,15 @@ describe('a phone with the number of a desk', () => {
   });
 
   it('seven digits: only written as a phone, or after a word that says so', () => {
-    for (const text of ['222 33 44', '222-33-44', 'tel. 2223344', 'Kom.: 2223344', 'sms 2223344'])
+    for (const text of [
+      '222 33 44',
+      '222-33-44',
+      'tel. 2223344',
+      'Kom.: 2223344',
+      'sms 2223344',
+      'kontakt 2223344',
+      'oddzwonić: 2223344',
+    ])
       expect([text, finds('phone', '222 33 44', text)]).toEqual([text, true]);
     for (const text of ['zamówienie nr 2223344', 'faktura 2223344/2026', 'id=2223344'])
       expect([text, finds('phone', '222 33 44', text)]).toEqual([text, false]);

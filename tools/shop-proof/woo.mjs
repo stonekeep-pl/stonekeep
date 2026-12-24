@@ -90,7 +90,10 @@ try {
       `       questions of the engine: uncovered ${(part(plan, 'uncovered') ?? []).length}, decisions ${(part(plan, 'decisions') ?? []).length} (exit ${dry.code}): ${(
         part(plan, 'uncovered') ?? []
       )
-        .map((u) => `${u.table.slice(PREFIX.length)} ${u.reason}`)
+        .map(
+          (u) =>
+            `${u.table.slice(PREFIX.length)} ${u.reason}${u.why ? ` (${u.why})` : ''}${(u.columns ?? []).length > 0 ? ` [${u.columns.join(' ')}]` : ''}`,
+        )
         .sort()
         .join(', ')}`,
     );

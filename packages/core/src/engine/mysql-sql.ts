@@ -194,7 +194,8 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   written: (v) => `LOWER(REGEXP_REPLACE(TRIM(CAST(${v} AS CHAR)), '[[:space:]]+', ' '))`,
   both: (a, b) => `CONCAT(CAST(${a} AS CHAR), ' ', CAST(${b} AS CHAR))`,
   some: (condition) => `MAX(${condition})`,
-  notOnlyDigits: (v) => `NOT (CAST(${v} AS CHAR) REGEXP '^[[:space:]]*[0-9]*[[:space:]]*$')`,
+  notOnlyDigits: (v) =>
+    `NOT (CAST(${v} AS CHAR) REGEXP '^[[:space:]]*[+]?[0-9]*(?:[.,][0-9]*)?[[:space:]]*$')`,
   yesNo: (condition) => `CASE WHEN ${condition} THEN 'true' ELSE 'false' END`,
   countIf: (condition) => `count(CASE WHEN ${condition} THEN 1 END)`,
   every: (condition) => `MIN(${condition})`,

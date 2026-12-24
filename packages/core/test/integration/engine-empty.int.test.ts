@@ -157,6 +157,22 @@ describe('is not called empty', () => {
       expect(r.empty ?? []).not.toContain(table);
   });
 
+  it('as a parent with a part on another server, with no row in the part that is here', async () => {
+    await sql(
+      url,
+      `${K} CREATE FOREIGN DATA WRAPPER nic; CREATE SERVER daleko FOREIGN DATA WRAPPER nic;
+       CREATE TABLE wpisy (id int, rok int, imie text) PARTITION BY LIST (rok);
+       CREATE TABLE wpisy_24 PARTITION OF wpisy FOR VALUES IN (2024);
+       CREATE FOREIGN TABLE wpisy_23 PARTITION OF wpisy FOR VALUES IN (2023) SERVER daleko;`,
+    );
+    const r = await plan();
+    // The rows of the other server were not read: nobody may say that there are none.
+    for (const table of ['wpisy', 'wpisy_24', 'wpisy_23'])
+      expect(r.empty ?? []).not.toContain(table);
+    // Both parts stay open under their own names, the one that is here too.
+    expect(asked(r)).toEqual(expect.arrayContaining(['wpisy_23', 'wpisy_24']));
+  });
+
   it.each([
     ['57014', 'out of time'],
     ['55P03', 'locked by somebody else'],
