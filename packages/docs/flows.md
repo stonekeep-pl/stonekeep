@@ -12,7 +12,8 @@ się zgadza. Zauważy to porównanie wersji: `stonekeep flows --base <poprzednia
 w sieci. Pokazuje, co tak napisany program może zrobić. Pusta lista też niczego nie dowodzi.
 
 Analiza działa lokalnie i niczego nie wysyła. W wyniku są nazwy pól i funkcji, ścieżki plików i numery
-linii. Nie ma w nim treści kodu, napisów, wartości ani adresów URL.
+linii. Gdy dane idą pod adres wpisany w kodzie, wynik pokazuje nazwę serwera, nigdy ścieżki, parametrów ani loginu.
+Nie ma w nim treści kodu, innych napisów ani wartości. W raporcie dla klienta adres wewnętrzny nie ma nazwy.
 
 ## Początek
 
@@ -37,14 +38,20 @@ linii. Nie ma w nim treści kodu, napisów, wartości ani adresów URL.
 }
 ```
 
-| Klucz                     | Znaczenie                                                                                                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `organization`, `project` | czyj to projekt; potrzebne, żeby zapisać decyzję. Decyzja jednego sklepu nie działa w drugim                                                                        |
-| `targets`                 | nazwa stałej lub zmiennej środowiskowej z adresem → odbiorca. Wpisuj nazwę stałej, nie adres. Rodzaje: `own_service`, `external_service`, `ai_service`, `analytics` |
-| `loggers`                 | obiekty dziennika, których Stonekeep sam nie rozpozna                                                                                                               |
+| Klucz                     | Znaczenie                                                                                                                                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `organization`, `project` | czyj to projekt; potrzebne, żeby zapisać decyzję. Decyzja jednego sklepu nie działa w drugim                                                                                                                                   |
+| `targets`                 | nazwa z kodu → odbiorca: stała lub zmienna środowiskowa z adresem, sama nazwa hosta (`api.crm.pl`) albo pakiet (`crm-klient`). Nie wpisuj całego adresu. Rodzaje: `own_service`, `external_service`, `ai_service`, `analytics` |
+| `loggers`                 | obiekty dziennika, których Stonekeep sam nie rozpozna                                                                                                                                                                          |
 
 Bez wpisu w `targets` odbiorca ma nazwę stałej z kodu i dopisek, że właściciel nie jest opisany.
-Stonekeep nie zgaduje firmy po adresie. Wyjątkiem są znane adresy usług AI i analityki.
+Gdy adres stoi wprost w kodzie, odbiorcą jest nazwa hosta.
+
+Stonekeep zna z nazwy usługi AI i analityki oraz 16 innych odbiorców, po pakiecie albo adresie: Stripe,
+PayU, Przelewy24, GetResponse, MailerLite, Mailchimp, SMSAPI, Twilio, SendGrid, Resend, Mailgun, Postmark,
+Sentry, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze źródłem przy każdej pozycji jest
+w `packages/core/src/flows/paths/services.ts`. Gdy dane osobowe dostaje pakiet spoza listy, raport pyta
+o niego z nazwy: „nieznany odbiorca: pakiet X”. Na takie pytanie odpowiadasz wpisem w `targets`.
 
 ## Przed wydaniem nowej wersji
 
@@ -68,6 +75,10 @@ Każda ścieżka ma stały numer. Całą drogę jednej z nich pokazuje `stonekee
 | `--format klient` | klient agencji: pola, odbiorcy i stan decyzji, bez plików, linii i numerów |
 | `--format json`   | narzędzia; pole `version` ma wartość `2`                                   |
 | `--format sarif`  | GitHub code scanning                                                       |
+
+Pole, którego nikt nie ocenił, a które dokądś trafia, stoi osobno: w dziale „Pola, których nikt nie ocenił”,
+a w JSON w `questions`. To pytanie, a nie ścieżka danych osobowych, więc `--fail-on-new` go nie liczy
+i nie da się go zaakceptować. Odpowiedź wpisujesz w `overrides`: `category` albo `ignore`.
 
 Kody wyjścia:
 
@@ -135,6 +146,7 @@ PrestaShop.
 | AI        | OpenAI, Anthropic, Google, LangChain, pakiet `ai`; w PHP klient OpenAI i zapytania na znane adresy AI  |
 | analityka | Segment, PostHog, Mixpanel, Google Analytics                                                           |
 | HTTP      | `fetch`, axios, got, undici; `wp_remote_*`, cURL, Guzzle                                               |
+| usługi    | Stripe, PayU, Mailchimp, SMSAPI i inne z listy wyżej; każdy inny pakiet z nazwy                        |
 | plik      | `fs.writeFile`, strumienie; `file_put_contents`, `fwrite`, `fputcsv`                                   |
 | baza      | zapisy ORM; `$wpdb`, metadane WordPressa, `Db::getInstance()`                                          |
 

@@ -39,7 +39,6 @@
 .dol .d-raport .kadr>.haslo{margin:0;order:1;padding:6vw var(--os) .22em}
 .dol .d-raport .znacznik{order:2;padding:0 var(--os);margin:0;font-size:var(--drobny);max-width:21em;white-space:normal}
 .dol .d-raport>.cisza{background:var(--kreda);padding-top:calc(var(--opis)*1.3)}
-.dol .raport-akcje button{min-height:44px}
 
 /* ===== 2 co robi */
 .dol .d-funkcje{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(58vw,auto) auto auto auto minmax(57.4vw,auto) auto minmax(83vw,auto) auto auto;align-content:start;background:#c4bfb3;--s:46vw;--p:url(../kadry/dol/co-robi-wszystkie-wysoki.webp);--tk:linear-gradient(90deg,#c6c1b7,#bfbaae 50%,#b7b2a6)}
@@ -78,7 +77,7 @@
 /* raport */
 .dol .d-raport .raport-akcje{gap:0 1.3em;margin-top:0}
 .dol .d-raport .raport-akcje .przycisk{flex:1 1 100%;margin-bottom:6px;justify-content:center}
-.dol .d-raport .raport-akcje a:not(.przycisk){font-size:var(--drobny);font-weight:400}
+.dol .d-raport .u-ciebie{margin-top:0}
 .dol .d-raport .cisza{gap:0;padding-bottom:12vw}
 .dol .d-raport .cisza .pelny{order:2;margin-top:1.2em}.dol .d-raport .cisza .kol-l{margin-bottom:1.4em}
 .dol .d .wstep{font-size:var(--drobny);line-height:1.35}
@@ -91,8 +90,7 @@
 .dol .d-zakres .kadr>.tlo{display:none}
 .dol .d-zakres .kadr>h2{grid-row:1;padding:24vw var(--os) 0;color:var(--jasny)}
 .dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-row:3;padding:0 var(--os);margin:2vw 0 6vw;display:grid;grid-template-columns:1fr 1fr;gap:0 4vw}
-.dol .d-zakres fieldset[data-wybor] label{min-height:48px;font-size:var(--drobny);line-height:1.15;padding:.2em 0}
-.dol .d-zakres fieldset[data-wybor] label span{padding-bottom:5px}
+.dol .d-zakres fieldset[data-wybor]{grid-template-columns:1fr 1fr;gap:0;width:auto;margin:2vw var(--os) 6vw;padding:1px 0 0 1px}
 .dol .d-zakres .sprawy li{min-height:44px;display:flex;align-items:center}
 html[data-dol=gotowe] .dol .d-zakres .sprawy{display:none}
 .dol .d-zakres .kto-co-panele{grid-row:4;grid-column:1;background:linear-gradient(#262626,#26262600 26% 82%,#262626),var(--z) 0 0/100% auto no-repeat;position:relative}
@@ -105,7 +103,7 @@ html[data-dol=gotowe] .dol .d-zakres .sprawy{display:none}
 .dol .d-zakres .poziomy{display:grid;grid-template-rows:minmax(69.2vw,auto) minmax(75.8vw,auto) minmax(52vw,auto);gap:0;margin:0}
 .dol .d-zakres .poziomy li{margin:0;padding:5vw var(--os) 0;color:var(--jasny);font-size:max(1.25rem,6.67vw);line-height:1.12;letter-spacing:-.012em;font-weight:370;text-wrap:balance;text-shadow:0 0 .5em #141414e6,0 0 .15em #141414cc}
 .dol .d-zakres .poziomy li:nth-child(n+2){padding-top:0}
-.dol .d-zakres .poziomy li:nth-child(2){margin-top:-4vw}.dol .d-zakres .poziomy li:nth-child(3){padding-bottom:14vw}
+.dol .d-zakres .poziomy li:nth-child(2){margin-top:3.5vw}.dol .d-zakres .poziomy li:nth-child(3){padding-bottom:14vw}
 .dol .d-zakres .poziomy b{display:block;letter-spacing:0;margin-bottom:.3em}
 .dol .d-zakres .wstep{grid-row:2;grid-column:1;margin:0;padding:3vw var(--os) 2vw;max-width:none}
 .dol .d-zakres .matryca{grid-row:5;padding:0 var(--os)}
@@ -221,10 +219,10 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol .d-cennik :is(h2,.of,.porownaj,.founder){position:relative;z-index:1}
 .dol .d-cennik .kadr>h2{grid-column:1/-1;grid-row:1;padding-top:11vw}
 .dol .d-cennik .of{grid-row:3;margin-top:0;align-self:start}
-.dol .d-cennik .of.l{grid-column:1}.dol .d-cennik .of.p{grid-column:2}
+.dol .d-cennik .of.p a{padding:0 .8em 0 1.15em}.dol .d-cennik .of.l{grid-column:1}.dol .d-cennik .of.p{grid-column:2}
 .dol .d-cennik .of .cena .wers{font-size:min(13.4vw,4.75rem)}
 .dol .d-cennik .of .cena .opis{font-size:var(--drobny);line-height:1.25}
-.dol .d-cennik .of a{display:inline-flex;align-items:center;min-height:48px;margin-top:.2em;font-size:var(--opis)}
+.dol .d-cennik .of a{min-height:52px;margin-top:.5em;padding:0 1.15em 0 .8em;white-space:nowrap;font-size:max(17px,min(var(--opis),4.6vw))}
 .dol .d-cennik .porownaj{grid-column:1/-1;grid-row:4;margin-top:8vw}
 .dol .d-cennik .porownaj .porownanie{font-size:var(--drobny)}
 .dol .d-cennik .porownanie tr{grid-template-columns:1fr 1fr;gap:.2em 4vw;padding:.8em 0}
@@ -250,18 +248,18 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 
 /* ===== 10 formularz: zagłębienie po kamieniu (nisza-*), jedna oś tekstu, pola wykute w jego ścianie; ściana rośnie z formularzem */
 .dol .d-demo{--iw:max(48px,12vw);overflow:clip;background:linear-gradient(#e5ddd2,#dcd7cd 120vw,#cdc8bc)}
-.dol .d-demo .kadr{display:grid;padding:0;grid-template:minmax(44vw,auto) auto 37.7vw auto/minmax(0,1fr)}
-.dol .d-demo .nisza{display:grid;grid-area:1/1/4/-1;grid-template-rows:subgrid;z-index:-1;pointer-events:none}
+.dol .d-demo .kadr{display:grid;padding:0;grid-template:auto auto auto 37.7vw/minmax(0,1fr)}
+.dol .d-demo .nisza{display:grid;grid-area:1/1/5/-1;grid-template-rows:subgrid;z-index:-1;pointer-events:none}.dol .nisza>:first-child{grid-row:1/3}
 .dol .d-demo .nisza img{display:block;width:100%;height:0;min-height:100%;object-fit:fill}
 .dol .d-demo .kadr>:not(.nisza){grid-column:1}
 .dol .d-demo .kadr>h2{grid-row:1;padding:12vw var(--os) 0;align-self:start}
-.dol .d-demo .form{grid-row:2;max-width:none;gap:18px 4vw;padding:2vw 8vw 5vw var(--os)}
+.dol .d-demo .form{grid-row:3;max-width:none;gap:18px 4vw;padding:2vw 8vw 5vw var(--os)}
 .dol .d-demo .form>*{min-width:0}
 .dol .d-demo .form :is([data-komora]>label,legend){line-height:20px;padding:0 0 6px}.dol label{-webkit-user-select:none;user-select:none}
 .dol .d-demo .form .field :is(input:not([type]),[type=email],textarea){min-height:var(--iw);padding:0 .7em;font-size:max(18px,var(--opis))}
-.dol .d-demo .form .field :is(input:not([type]),[type=email],textarea,.seg){border-bottom:1.5px solid var(--tusz);background:linear-gradient(#979080,#a8a191);box-shadow:inset 0 5px 7px -3px #28221899,inset 5px 0 7px -4px #28221873,0 1.5px 0 #fffcf499;color:#0c0f10}
+.dol .d-demo .form .field :is(input:not([type]),[type=email],textarea,.seg){border-bottom:1.5px solid var(--tusz);background:linear-gradient(#d3cbba,#e4ddce);box-shadow:inset 0 5px 7px -3px #28221880,inset 5px 0 7px -4px #28221859,0 1.5px 0 #fffcf499;color:#0c0f10}
 .dol .d-demo .form .field textarea{padding-block:.5em;min-height:5em}
-.dol .d-demo[data-p-imie=tak] #f-name,.dol .d-demo[data-p-email=tak] #f-email,.dol .d-demo[data-p-firma=tak] #f-company,.dol .d-demo[data-p-wiadomosc=tak] #f-msg,.dol .d-demo .seg :checked+span{background:#ebe5d8}
+.dol .d-demo[data-p-imie=tak] #f-name,.dol .d-demo[data-p-email=tak] #f-email,.dol .d-demo[data-p-firma=tak] #f-company,.dol .d-demo[data-p-wiadomosc=tak] #f-msg{background:#fffdf6;border-bottom-width:4px}.dol .d-demo .seg :checked+span{background:var(--tusz);color:var(--jasny);box-shadow:none}
 .dol .d-demo .form .err{line-height:1.2;color:#5b1108}.dol .d-demo .form .field input[aria-invalid=true]{border-bottom:5px solid #5b1108}
 .dol .d-demo :is(.seg,.chips) label{min-height:48px;min-width:44px;padding:0}
 .dol .d-demo .form .seg{display:grid;grid-template-columns:1.5fr repeat(3,1fr);gap:0}
@@ -277,11 +275,11 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol .d-demo .consent input{width:28px;height:28px;margin:-.15em 0 0;appearance:none;border:1.5px solid;border-radius:0}
 .dol .d-demo .consent input:checked{background:var(--tusz);box-shadow:inset 0 0 0 5px #e5ddd2}
 .dol .d-demo .wysylka .przycisk{width:100%;justify-content:center;min-height:60px;font-size:var(--opis)}
-.dol .d-demo .kadr>.wst{grid-row:4;padding:4vw var(--os) 0;margin:0;font-size:var(--drobny)}
+.dol .d-demo .kadr>.wst{grid-row:2;padding:4vw var(--os) 6vw;margin:0;font-size:var(--drobny)}
 .dol .d-demo>.cisza{padding:8vw var(--os) 12vw;font-size:var(--drobny)}
 
 /* ===== stopka */
-.foot{background:#1c1c1b url(../kadry/dol/stopka-wysoki.webp) 0 0/cover no-repeat;padding-top:max(26vw,calc(var(--opis)*2.4))}
+
 /* otwarta reguła: na ciemnej płycie leży tylko kod, zdania stoją w materiale sekcji */
 .dol :is(.wiecej,.jeszcze,.terminy-wrap)[open]>:not(summary),.dol .regula[open]>:is(p,.gha-klin){background:none;color:inherit;clip-path:none;padding:.4em 0 0;margin:0 0 1em}
 .dol .pelny pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;margin-bottom:.8em}.dol .pelny :is(.l,.sk){padding-left:2ch;text-indent:-2ch}
@@ -296,7 +294,7 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol :is(.faq-item,.regula)[open]>summary::before{display:none}
 .dol :is(.faq-item,.regula)[open]>summary::after{left:auto;right:3px;bottom:calc(50% - 8px);width:30px;height:16px;clip-path:polygon(52% 0,82% 34%,100% 72%,78% 100%,10% 94%,0 66%,24% 30%)}
 /* dotyk i wąskie okna */
-.dol :is(.links,.founder,.raport-akcje) a,.foot a{min-height:44px;display:inline-flex;align-items:center}
+.dol :is(.links,.founder,.raport-akcje,.u-ciebie,.proba) a,.foot a{min-height:44px;display:inline-flex;align-items:center}.dol .demo-alt a{padding-block:10px}
 
 @media (max-width:374px){.dol .d-raport :is(.rz code,pre){letter-spacing:-.06em}.dol .d-naruszenie :is(.godz,fieldset[data-wybor]){grid-template-columns:1fr 1.3fr 1fr;gap:8px 0}.dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-template-columns:1fr}.dol .d-zakres .poziomy li{font-size:1.1875rem}}
 .dol .d-final .kadr>.tlo{--m:linear-gradient(transparent,#000 9vw)}
@@ -307,6 +305,8 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol :is(dt,dd,li,p,h2,h3,summary,td,th,a,label){overflow-wrap:anywhere;min-width:0}
 .dol :is(.soon,.grupa .art,.links .cale,.plyta a){white-space:normal}.dol .links .cale{display:inline-block;text-decoration:inherit}
 .dol :is(.faq-item,.klinowy,.regula):not([open])>:not(summary){max-height:0!important;overflow:hidden!important;min-height:0!important;padding-block:0!important;margin-block:0!important}
+/* on paper the inside of every row is laid out (dol.css) and squeezed to nothing here; a legend is not cut by the overflow of its fieldset and lay across the line of the closed row */
+@media print{.dol :is(.faq-item,.klinowy,.regula):not([open])>:not(summary){visibility:hidden!important}}
 
 /* ===== szeroko: stojący tablet i telefon na boku; dwie osie, tekst obok obrazu */
 @media (min-width:48em),(min-width:35em) and (max-height:30em){
@@ -341,12 +341,12 @@ html[data-polecenie=init] .d-start [data-krok-polecenie=init] code[data-copy-src
 .dol .d-funkcje .tlo .stan-wykonaj{margin-top:-10vw;background-position:0 -65.9vw;--m:linear-gradient(transparent,#000 8vw)}
 /* kto co robi */
 .dol .d-zakres .kadr>h2{padding-top:13vw}
-.dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-template-columns:repeat(4,auto);justify-content:space-between;gap:0 3vw;margin:1vw 0 0}
+.dol .d-zakres :is(fieldset[data-wybor],.sprawy){grid-template-columns:repeat(4,1fr)}.dol .d-zakres fieldset[data-wybor]{margin:1.5vw var(--os) 0}.dol .d-zakres .sprawy{gap:0 3vw;margin:1vw 0 0}
 .dol .d-zakres{--z1:url(../kadry/dol/zakres-1-tablet.webp);--z2:url(../kadry/dol/zakres-2-tablet.webp);--z3:url(../kadry/dol/zakres-3-tablet.webp);--z4:url(../kadry/dol/zakres-4-tablet.webp)}
 .dol .d-zakres .poziomy{grid-template-rows:minmax(46vw,auto) minmax(47vw,auto) minmax(34vw,auto)}
 .dol .d-zakres .poziomy li{font-size:var(--srodek);max-width:21em}
 .dol .d-zakres .poziomy li:nth-child(1){padding-top:15vw}
-.dol .d-zakres .poziomy li:nth-child(n+2){margin:0;padding-bottom:0}
+.dol .d-zakres .poziomy li:nth-child(n+2){margin:0;padding:3.6vw var(--os) 0}
 .dol .d-zakres .wstep{padding-block:1.5vw;max-width:44em}
 /* naruszenie */
 .dol .d-naruszenie{--gs:110vw;--gx:-9vw}
@@ -397,14 +397,14 @@ html[data-dol=gotowe] .d-bezp :is(.op-ustaw,.op-polecenie){padding-right:5vw}
 .dol .d-final .plyta>*::before{inset:0 -8px 0 0;clip-path:var(--pol-l)}
 .dol .d-final .plyta>*+*::before{inset:0 0 0 -8px;clip-path:var(--pol-p)}
 .dol .d-demo{--iw:54px}
-.dol .d-demo .kadr{grid-template-rows:auto auto 17vw auto}
+.dol .d-demo .kadr{grid-template-rows:auto auto auto 17vw}
 .dol .d-demo .nisza{width:112vw;margin-left:-12vw;--m:linear-gradient(transparent,#000 8vw,#000 calc(100% - 8vw),transparent);mask-image:var(--m)}
-.dol .d-demo .kadr>h2{padding:6vw var(--os) 5vw}
+.dol .d-demo .kadr>h2{padding:6vw var(--os) 0}.dol .d-demo .kadr>.wst{padding:2vw var(--os) 4vw}
 .dol .d-demo .form{grid-template-columns:repeat(2,minmax(0,1fr));padding:4vw 9vw 0 14vw}
 .dol .d-demo .form>:not([data-komora]){grid-column:1/-1}
 .dol .d-demo .wysylka{width:50%}
 .dol .d-demo>.cisza{display:grid;grid-template-columns:1fr 1fr;gap:0 6vw;padding:4vw var(--os) 8vw}
-.foot{padding-top:max(10vw,5.4em);background-image:url(../kadry/dol/stopka-szeroki.webp)}
+
 }
 /* ===== telefon na boku: okno niskie, obraz szeroki, tekst obok */
 @media (min-width:35em) and (max-height:30em){
@@ -481,10 +481,11 @@ html[data-dol=gotowe] .d-bezp .cisza>.links{grid-row:8}
 .dol .d-funkcje .grupa:nth-of-type(3){background:url(../kadry/dol/co-robi-pasmo-tynk-wysoki.webp) 0 0/100% auto}
 /*/jest:co-robi-pasmo-tynk-wysoki*/
 @media (min-width:48em){
+.foot-links{grid-template-columns:auto auto auto;justify-content:space-between;gap:0 3vw}
 /*jest:co-robi-wszystkie-tablet*/
 .dol .d-funkcje{--p:url(../kadry/dol/co-robi-wszystkie-tablet.webp)}
 /*/jest:co-robi-wszystkie-tablet*/
-.foot{background-image:url(../kadry/dol/stopka-tablet.webp)}
+
 }
 /* „Jak działa” staje na pierwszym akcie po pierwszym kadrze, pod przyklejoną głową */
 .js .kotwica-aktu{top:calc(var(--dlugosc)*18svh - 18svh + 52px)}
@@ -505,7 +506,8 @@ html[data-styk] .rozdzial-sceny :is(.scena,.akty){margin-bottom:-100svh}
 html[data-styk] .d-raport{--lw:13vw;--t:calc(100svh - var(--raport) - (100svh - var(--raport) - 68px)*var(--otw));margin-top:-100svh;z-index:2;background:none;scroll-margin-top:-76svh}
 html[data-styk] .dol .d-funkcje{z-index:2}
 html[data-styk] .styk{pointer-events:none}
-html[data-styk] .styk::after{content:'';display:block;height:100svh}
+/* the height the open strip will need is kept from the start: a jump from the menu to a section below stops where it should */
+html[data-styk] .styk::after{content:'';display:block;height:calc(100svh + (1 - var(--otw,0))*(var(--kh,0)*1px + 4*(var(--R) - var(--wiersz)) - 100svh + var(--raport) + 68px))}
 html[data-styk]:not([data-styk="3"]) .styk *{scroll-margin:-95svh 0 95svh}
 html[data-styk="3"] .styk .rz{scroll-margin-bottom:80svh}
 html[data-styk] .d-raport .kadr{position:sticky;top:0;padding-top:var(--t);opacity:0;background:none}
@@ -527,8 +529,14 @@ html[data-styk] :is(.przypis,.akt-7 .akt-w>*){transition:160ms}
 html[data-styk]:not([data-styk="0"]) .przypis,html:is([data-styk="2"],[data-styk="3"]) .akt-7 .akt-w>:not(.plyta),html[data-styk="3"] .akt-7 .plyta{opacity:0;visibility:hidden}
 }
 @media screen and (min-width:48em) and (max-width:63.99em){html[data-styk] .d-raport{--lw:8vw}html[data-styk]:not([data-styk="0"]) .d-raport .wiersze{box-shadow:0 9vw var(--kreda)}}
+/* płyta poleceń ma ciemne dno, zanim dojdzie jej obraz: jasny tekst jest od razu czytelny */
+/* the same for the open answer and the open example: the rectangle lies inside the part of the cleft picture that has no hole (left 84 %, from 16vw to 36vw above the end; from 48em the other picture: left 80 %, from 10.4vw to 11.6vw above the end), so with the picture nothing of it shows */
+@media screen and (forced-colors:none){.dol :is(.d-faq .faq-item,.d-raport .pelny)[open]>:is(.faq-a,.pelny-klin){background:linear-gradient(#1f1e1d,#1f1e1d) 0 16vw/84% calc(100% - 52vw) no-repeat}}
+@media screen and (min-width:48em) and (forced-colors:none),screen and (min-width:35em) and (max-height:30em) and (forced-colors:none){.dol :is(.d-faq .faq-item,.d-raport .pelny)[open]>:is(.faq-a,.pelny-klin){background:linear-gradient(#10100f,#10100f) 0 10.4vw/80% calc(100% - 22vw) no-repeat}}
+@media screen and (forced-colors:none){.dol .d-start .plyta-polecenie{background:linear-gradient(#2b2b2a,#2b2b2a) 50%/84% calc(100% - 42vw) no-repeat}}
+@media screen and (min-width:48em) and (forced-colors:none){.dol .d-start .plyta-polecenie{background-size:84% calc(100% - 20vw)}}
 /* kolory wymuszone: same znaki, wybrane ma obwódkę */
-@media (forced-colors:active){.foot,.foot *,.dol .d,.dol .d :not(.przycisk){color:CanvasText!important;text-shadow:none!important}
-.foot,.dol .d,.dol .d :is(.kadr,.cisza,fieldset,.godz,.dojdzie,.grupa,.kto-co-panele,.plyta-term>div,.tlo *){background:none!important}
+@media print,(forced-colors:active){.foot,.foot *,.dol .d,.dol .d :not(.przycisk){color:CanvasText!important;text-shadow:none!important}
+.foot,.dol .d,.dol .d :is(.kadr,.cisza,fieldset,.godz,.dojdzie,.grupa,.kto-co-panele,.plyta-term>div,.gha-code,.tlo *){background:none!important}
 .dol .d::before,.dol .d::after,.dol .kadr::before,.dol .szew,.dol .tlo,.dol .tlo *,.dol .plyta-polecenie::before,.dol .klin-obraz,.dol .nisza{display:none!important}
 .dol :is(.faq-a,.pelny-klin,.plyta-polecenie){border-image:none!important}.dol .d input:checked+span{outline:2px solid;outline-offset:2px}.dol .d-demo .consent input{appearance:auto}.dol .d-demo .form :is(.field>input,textarea,.seg,.seg span){border:1px solid;box-shadow:none;background:none!important}.dol summary::after{background:CanvasText!important;forced-color-adjust:none}.dol summary::before{display:none!important}}

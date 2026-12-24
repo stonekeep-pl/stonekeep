@@ -144,6 +144,105 @@ export async function a(id: number) {
     expect(comparison).toMatchObject({ new: [], removed: [], unchanged: [id] });
   });
 
+  describe('stonekeep migracja carries the decision', () => {
+    const shop = (root: string, model: string): void => {
+      mkdirSync(join(dir, root, 'prisma'), { recursive: true });
+      const client = model.toLowerCase();
+      for (const [file, text] of Object.entries({
+        'prisma/schema.prisma': `model ${model} {\n  id Int @id\n  telefon String\n}\n`,
+        'a.ts': `import { PrismaClient } from '@prisma/client';
+const prisma = new PrismaClient();
+export async function a(id: number) {
+  const k = await prisma.${client}.findUnique({ where: { id } });
+  console.log(k?.telefon);
+}
+`,
+        'stonekeep.config.json': '{"flows": {"organization": "agencja", "project": "p"}}',
+      }))
+        writeFileSync(join(dir, root, file), text);
+    };
+    const decisions = (): string => readFileSync(join(dir, 'p', FILE), 'utf8');
+
+    it('when the model has got another name: says so, shows it, writes it, takes it back', async () => {
+      for (const root of ['przed', 'p']) shop(root, 'Klient');
+      await run('scan', 'przed');
+      await run('scan', 'p');
+      await accept('p', (await report('p')).findings[0]?.id ?? '');
+      const before = decisions();
+
+      shop('p', 'Customer');
+      await run('scan', 'p');
+      expect((await report('p')).decisions?.ignored.map((d) => d.why)).toEqual(['model_renamed']);
+      expect((await run('flows', 'p')).out).toMatch(
+        /wygląda na zmianę nazwy modelu: uruchom stonekeep(\.cmd)? migracja/,
+      );
+      const base = ['flows', 'p', '--base', 'przed', '--fail-on-new'];
+      expect((await run(...base)).code).toBe(1);
+
+      const plan = await run('migracja', 'p');
+      expect(plan.out).toContain('Klient.telefon otrzyma nazwę Customer.telefon');
+      expect(decisions()).toBe(before);
+      expect((await run('migracja', 'p', '--apply')).code).toBe(0);
+      const r = await report('p');
+      expect([r.decisions?.accepted.length, r.decisions?.ignored]).toEqual([1, []]);
+      expect((await run(...base)).code).toBe(0);
+
+      expect((await run('migracja', 'p', '--undo')).code).toBe(0);
+      expect(decisions()).toBe(before);
+    });
+
+    it('not to another field or recipient that now stands at the place', async () => {
+      shop('p', 'Klient');
+      await run('scan', 'p');
+      await accept('p', (await report('p')).findings[0]?.id ?? '');
+      shop('p', 'Customer');
+      for (const [file, from, to] of [
+        ['prisma/schema.prisma', 'telefon', 'email'],
+        ['a.ts', 'telefon', 'email'],
+      ] as const) {
+        const at = join(dir, 'p', file);
+        writeFileSync(at, readFileSync(at, 'utf8').replace(from, to));
+      }
+      await run('scan', 'p');
+      expect((await report('p')).decisions?.ignored.map((d) => d.why)).toEqual(['no_such_path']);
+      const before = decisions();
+      await run('migracja', 'p', '--apply');
+      expect(decisions()).toBe(before);
+    });
+
+    it('to the full name of a field, and leaves one that fits two tables', async () => {
+      shop('p', 'Klient');
+      rmSync(join(dir, 'p/prisma'), { recursive: true });
+      mkdirSync(join(dir, 'p/db'));
+      const sql = (schema: string) =>
+        `CREATE TABLE ${schema}.klienci (id int, telefon text, email text);\n`;
+      writeFileSync(join(dir, 'p/db/1.sql'), sql('sklep'));
+      writeFileSync(
+        join(dir, 'p/a.ts'),
+        `interface Klient { telefon: string }
+export function a(k: Klient) { console.log(k.telefon); }
+`,
+      );
+      configure('p', { organization: 'agencja', project: 'p', models: { Klient: 'klienci' } });
+      await run('scan', 'p');
+      const [f] = (await report('p')).findings;
+      await accept('p', f?.id ?? '');
+      const short = decisions().replace('sklep.klienci.telefon', 'klienci.telefon');
+      expect(short).not.toBe(decisions());
+      writeFileSync(join(dir, 'p', FILE), short);
+      expect((await report('p')).decisions?.ignored.map((d) => d.why)).toEqual(['other_fields']);
+      await run('migracja', 'p', '--apply');
+      expect((await report('p')).decisions?.accepted).toHaveLength(1);
+
+      await run('migracja', 'p', '--undo');
+      writeFileSync(join(dir, 'p/db/2.sql'), sql('crm'));
+      const plan = await run('migracja', 'p');
+      expect(plan.out).toContain('klienci.telefon pasuje do kilku pól');
+      await run('migracja', 'p', '--apply');
+      expect(decisions()).toBe(short);
+    });
+  });
+
   it('needs a named scope, an owner and a date in the future', async () => {
     const { id } = logOf(await report('sklep-1'));
     expect((await accept('sklep-1', id, '2020-01-01')).code).toBe(2);

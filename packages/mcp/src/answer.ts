@@ -3,6 +3,7 @@
  * may be a stranger: the model is told so beside them. That lowers the risk that it takes a column
  * name for an order; it does not remove it. And no answer is larger than a model can read.
  */
+import { createHash } from 'node:crypto';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { printable } from '@stonekeep/core';
 
@@ -66,11 +67,32 @@ export interface Lists {
   build: (lists: Readonly<Record<string, unknown[] | undefined>>) => Json;
 }
 
-/** The whole answer, or the part of it that was asked for with a statement of what is missing. */
-export function inParts({ head, lists, build }: Lists, part = 1): CallToolResult {
+/** Which part, and the mark of the answer that the earlier parts belong to. */
+export interface Wanted {
+  part?: number | undefined;
+  mark?: string | undefined;
+}
+
+/**
+ * The whole answer, or the part of it that was asked for with a statement of what is missing. Every
+ * call reads the project again, so the mark tells whether the parts are still of one answer.
+ */
+export function inParts(
+  { head, lists, build }: Lists,
+  { part = 1, mark: expected }: Wanted = {},
+): CallToolResult {
   const all = Object.entries(lists).flatMap(([name, list]) =>
     list.flatMap(entries).map((entry) => ({ name, entry: clipStrings(entry) })),
   );
+  const mark = createHash('sha256')
+    .update(JSON.stringify([head, lists]))
+    .digest('hex')
+    .slice(0, 16);
+  const again = 'Start again with part 1 and forget the parts you have.';
+  if (part > 1 && expected === undefined)
+    return failed(`Part ${part} needs the "mark" that part 1 gave.`);
+  if (expected !== undefined && expected !== mark)
+    return failed(`The project has changed since the earlier part was read. ${again}`);
   const parts: (typeof all)[] = [[]];
   let used = 0;
   for (const item of all) {
@@ -82,7 +104,9 @@ export function inParts({ head, lists, build }: Lists, part = 1): CallToolResult
     parts.at(-1)?.push(item);
     used += size;
   }
-  const here = parts[Math.min(part, parts.length) - 1] ?? [];
+  const here = parts[part - 1];
+  if (here === undefined)
+    return failed(`There is no part ${part}: the answer has ${parts.length}.`);
   const of = (name: string, items: typeof all): unknown[] =>
     items.filter((i) => i.name === name).map((i) => i.entry);
   if (parts.length === 1)
@@ -91,7 +115,6 @@ export function inParts({ head, lists, build }: Lists, part = 1): CallToolResult
       ...build(Object.fromEntries(Object.keys(lists).map((name) => [name, of(name, here)]))),
     });
 
-  const shown = Math.min(part, parts.length);
   const missing = Object.keys(lists).flatMap((name) => {
     const total = of(name, all).length;
     const count = of(name, here).length;
@@ -99,10 +122,11 @@ export function inParts({ head, lists, build }: Lists, part = 1): CallToolResult
   });
   return reply({
     INCOMPLETE:
-      `This is part ${shown} of ${parts.length}. Do not conclude that something is absent from it. ` +
-      (shown < parts.length
-        ? `Call the tool again with the same arguments and "part": ${shown + 1} for the next part, or give a smaller directory as "path".`
+      `This is part ${part} of ${parts.length}. Do not conclude that something is absent from it. ` +
+      (part < parts.length
+        ? `Call the tool again with the same arguments, "mark": "${mark}" and "part": ${part + 1} for the next part, or give a smaller directory as "path".`
         : 'This is the last part; the earlier ones have the rest.'),
+    mark,
     leftOut: Object.fromEntries(missing),
     ...head,
     ...build(

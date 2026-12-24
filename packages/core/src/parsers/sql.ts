@@ -272,12 +272,49 @@ interface TableState {
  * `skipped` receives what was seen and not read, where no column is known to be missing: code that
  * runs later, views over unknown tables, statements in a dialect nobody knows here.
  */
+/** `numeric(10, 2)` and `numeric(10,2)` are one type. */
+const plainType = (type: string): string =>
+  type
+    .replace(/\s+/g, ' ')
+    .replace(/\s*\(\s*/g, '(')
+    .replace(/\s*,\s*/g, ',')
+    .replace(/\s*\)/g, ')')
+    .trim();
+
+/** `public."Plec_t"` and `plec_t` are one name. */
+const bareName = (type: string): string =>
+  (type.split('.').pop() ?? type)
+    .replace(/["`[\]]/g, '')
+    .trim()
+    .toLowerCase();
+
+/**
+ * Enums and domains of PostgreSQL, by name: what a column of such a type holds. The last definition counts,
+ * as in the files of a migration. Comments and strings are masked first.
+ */
+function typesOfProject(files: readonly SourceFile[]): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const file of files) {
+    const text = maskSql(file.content);
+    for (const m of text.matchAll(/\bcreate\s+type\s+([\w."]+)\s+as\s+enum\b/gi))
+      out.set(bareName(m[1] ?? ''), 'enum');
+    // A type is short, and the limit keeps a long comment (blanks by now) from costing its square.
+    // the type runs to the first constraint: `character varying(11) CHECK (...)`, `timestamp with time zone NOT NULL`
+    for (const m of text.matchAll(
+      /\bcreate\s+domain\s+([\w."]+)\s+(?:as\s+)?(?=\S)([^;]{1,200}?)(?=\s+(?:check|not|null|default|collate|constraint)\b|\s*;|\s*$)/gi,
+    ))
+      out.set(bareName(m[1] ?? ''), plainType(m[2] ?? ''));
+  }
+  return out;
+}
+
 export function parseSql(
   files: readonly SourceFile[],
   report: (problem: string) => void = () => {},
   note: (question: string) => void = () => {},
   skipped: (what: NotChecked) => void = () => {},
 ): SchemaField[] {
+  const userTypes = typesOfProject(files);
   /** All definitions of a name, in the order of their creation. */
   const tables = new Map<string, TableState[]>();
   const all = (name: string): readonly TableState[] => tables.get(name.toLowerCase()) ?? [];
@@ -928,6 +965,8 @@ export function parseSql(
           location: { file: col.file, line: col.line },
         };
         if (col.rawType !== undefined) field.rawType = col.rawType;
+        const own = col.rawType === undefined ? undefined : userTypes.get(bareName(col.rawType));
+        if (own !== undefined) field.fullType = own;
         if (schema !== undefined) field.schema = schema;
         if (col.references !== undefined) field.references = col.references;
         if (col.primaryKey) field.primaryKey = true;

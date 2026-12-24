@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { constants, copyFileSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import {
@@ -26,10 +25,12 @@ import {
   ownFile,
   writeFileAtomic,
   type DataMap,
+  git,
+  gitFailed,
 } from '@stonekeep/core';
 import { nameOfProject } from './project-name.js';
 import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
-import { speaking } from './hint.js';
+import { aheadOf, speaking, versionFor } from './hint.js';
 import { parserProblemPl } from './parser-pl.js';
 import { decisionsLeft, openLines, unknownCategoryLines } from './scan-text.js';
 import { readTemplate, type Template } from './template-config.js';
@@ -163,6 +164,8 @@ const T = {
     noGit:
       'Nie widzę tu repozytorium Git, więc CI niczego nie sprawdzi. Pliki zaczną działać, gdy projekt trafi do repozytorium na GitHub lub GitLab.',
     noCi: 'Nie wykryto GitHub ani GitLab, więc nowych pól nic nie pilnuje. Dodaj kontrolę: stonekeep init --ci github. Na razie sprawdzaj sam: stonekeep check',
+    waitsFor: (version: string) =>
+      `CI wywołuje @stonekeep/cli@${version}, pierwszą wersję z poleceniem pr. Dopóki nie ma jej w npm, kontrola w CI kończy się błędem pobierania, a nie oceną zmiany.`,
     gitlabMissing:
       'Kontrola zacznie działać dopiero gdy dodasz powyższe zadanie do .gitlab-ci.yml. Na razie CI niczego nie sprawdza.',
     ciOther: (file: string) =>
@@ -258,6 +261,8 @@ const T = {
     noGit:
       'No Git repository was found here, so CI checks nothing. The files start to work once the project is in a repository on GitHub or GitLab.',
     noCi: 'No GitHub or GitLab was detected, so nothing watches for new fields. Add the check: stonekeep init --ci github. Until then check by hand: stonekeep check',
+    waitsFor: (version: string) =>
+      `CI calls @stonekeep/cli@${version}, the first version with the command pr. Until it is on npm, the check in CI fails to download it instead of judging the change.`,
     gitlabMissing:
       'The check starts to work only when you add the job above to .gitlab-ci.yml. Until then CI checks nothing.',
     ciOther: (file: string) =>
@@ -358,14 +363,12 @@ function seenPackages(root: string, words: Record<string, string>): string {
 const gitIn =
   (repo: string) =>
   (...args: string[]): string | undefined => {
+    // the project is read, never started: see `git.ts` of the core
     try {
-      return execFileSync('git', ['-C', repo, ...args], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        timeout: 10_000,
-      }).trim();
+      const result = git(repo, args, undefined, 10_000); // small questions, as before
+      return gitFailed(result) ? undefined : result.toString('utf8').trim();
     } catch {
-      return undefined;
+      return undefined; // a .git that cannot be read: init works without git, as without a repository
     }
   };
 
@@ -609,7 +612,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
     if (!checked.includes(projectPath)) {
       if (checked.includes(undefined)) unguarded.push(t.ciUnclear(shown(file)));
       else {
-        gitlabSnippet = gitlabJob(projectPath, existing);
+        gitlabSnippet = gitlabJob(projectPath, existing, lang);
         unguarded.push(t.gitlabMissing);
       }
     }
@@ -617,6 +620,8 @@ function init(path: string, flags: InitFlags, io: Io): number {
     unguarded.push(t.noCi);
   }
   if (repo === undefined && ci !== 'none') unguarded.push(t.noGit);
+  if ((workflow !== undefined || gitlabSnippet !== undefined) && aheadOf('pr'))
+    notes.push(t.waitsFor(versionFor('pr')));
 
   io.stdout(`\n${t.files}\n${lines.join('\n')}\n`);
   if (template) {

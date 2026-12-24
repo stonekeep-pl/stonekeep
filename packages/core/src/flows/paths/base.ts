@@ -1,9 +1,9 @@
 /** The version to compare with: a folder, or a commit of the repository read without a checkout. */
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, resolve, sep } from 'node:path';
 import { unzipSync } from 'fflate';
 import { StonekeepError } from '../../errors.js';
+import { makeTemporary, removeTemporary } from '../../temp-folders.js';
 import { assertRef, failed, git } from '../../review-base.js';
 
 /** Only what the analysis opens; images and the like stay in the repository. */
@@ -28,8 +28,8 @@ export function openBase(root: string, base: string, cwd: string): BaseVersion {
       'IO',
       `"${base}" is neither a folder nor a version that git can read here. In CI fetch it first, e.g. "fetch-depth: 0"`,
     );
-  const dir = mkdtempSync(join(tmpdir(), 'stonekeep-base-'));
-  const close = (): void => rmSync(dir, { recursive: true, force: true });
+  const dir = makeTemporary('stonekeep-base-');
+  const close = (): void => removeTemporary(dir);
   try {
     const files = unzipSync(zip, { filter: (f) => NEEDED.test(f.name) });
     for (const [name, bytes] of Object.entries(files)) {

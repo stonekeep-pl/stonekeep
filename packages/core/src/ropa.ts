@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { dateInZone } from './dsar/calendar.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { tableId } from './identity.js';
-import { readOwnFile } from './json-text.js';
+import { readOwnFile, refuseLongLists } from './json-text.js';
 import { printable } from './review-types.js';
 import { formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
@@ -153,6 +153,7 @@ export function readRopaFile(path: string): RopaConfig {
   let raw: unknown;
   try {
     raw = parseYamlText(readOwnFile(path));
+    refuseLongLists(raw);
   } catch (error) {
     throw new StonekeepError('CONFIG', `Cannot parse ${path}: ${errorMessage(error)}`);
   }

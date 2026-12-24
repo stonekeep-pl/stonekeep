@@ -55,7 +55,7 @@ const LIMITS: Readonly<Record<FlowLimit, string>> = {
 };
 
 const SCOPE_NOTE =
-  'To pytania do przeglądu, a nie stwierdzenie naruszenia. Stonekeep czyta kod bez uruchamiania, po jednej funkcji naraz. Brak pozycji nie dowodzi, że dane nigdzie nie trafiają.';
+  'To pytania do przeglądu, a nie stwierdzenie naruszenia. To poprzednia analiza (--engine 1): czyta tylko TypeScript i nie śledzi danych między funkcjami. Pełniejsza jest domyślna: stonekeep flows. Brak pozycji nie dowodzi, że dane nigdzie nie trafiają.';
 
 type Quote = (value: string) => string;
 

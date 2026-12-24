@@ -86,7 +86,10 @@ describe('advice about offers sent by e-mail, SMS or phone (Art. 398 of the Poli
 
   it('is given for marketing on a legitimate interest, as a pointer with its source', () => {
     const a = ids([act({})]).find((x) => x.id === 'directMarketing');
-    expect(a?.refs).toEqual(['art. 398 Prawa komunikacji elektronicznej']);
+    expect(a?.refs).toEqual(['art. 398 ust. 1 i 2 Prawa komunikacji elektronicznej']);
+    // what the act leaves open is asked, not decided
+    expect(textOf(a)).toContain('art. 398 ust. 2');
+    expect(textOf(a)).toContain('Czy Twój formularz to spełnia, to pytanie do prawnika.');
     expect(textOf(a)).toContain('uprzedniej zgody odbiorcy');
     expect(textOf(a)).toContain('nie rozstrzygnięcie');
     expect(ids([act({})], 'en').some((x) => x.id === 'directMarketing')).toBe(true);

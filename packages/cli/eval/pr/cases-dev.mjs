@@ -355,7 +355,6 @@ export const VIOLATING = [
   {
     family: 'przekazanie między funkcjami',
     name: 'wartość zwrócona z funkcji',
-    known: 'the analysis reads one function at a time',
     expect: { kind: 'new-ai-transfer', field: 'users.telefon' },
     edit: (p) => {
       p.add(

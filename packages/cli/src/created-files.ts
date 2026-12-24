@@ -4,7 +4,7 @@
  * can only name files that `init` writes, and a name outside of that stops the command.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import {
   CONFIG_FILENAME,
@@ -13,6 +13,7 @@ import {
   errorMessage,
   loadConfig,
   parseJsonText,
+  readOwnBytes,
   ownFile,
   writeFileAtomic,
 } from '@stonekeep/core/scan';
@@ -37,7 +38,7 @@ export interface CreatedList {
 const posix = (p: string): string => p.split(sep).join('/');
 const hash = (text: string): string =>
   createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex');
-export const hashFile = (file: string): string => hash(readFileSync(file, 'utf8'));
+export const hashFile = (file: string): string => hash(readOwnBytes(file).toString('utf8'));
 
 /** Walk up from `start` to the folder that contains `.git`. */
 export function repository(start: string): string | undefined {
@@ -84,7 +85,7 @@ export function readCreated(root: string, datamap: string): CreatedList | undefi
     );
   let raw: unknown;
   try {
-    raw = parseJsonText(readFileSync(file, 'utf8'));
+    raw = parseJsonText(readOwnBytes(file).toString('utf8'));
   } catch (error) {
     throw refuse(errorMessage(error));
   }

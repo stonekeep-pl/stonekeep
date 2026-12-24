@@ -33,7 +33,15 @@ import {
   type ResolvedConfig,
 } from '@stonekeep/core/scan';
 // Commands are imported where they run: a static import here slows down every start.
-import { Interrupted, interrupted, readable, typed, typedCommand, unexpected } from './hint.js';
+import {
+  Interrupted,
+  interrupted,
+  readable,
+  settledLanguage,
+  typed,
+  typedCommand,
+  unexpected,
+} from './hint.js';
 import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
@@ -141,7 +149,7 @@ Usage:
   stonekeep shop plan <report.json>  Plan for one request from a local WooCommerce report (alias: sklep); offline
   stonekeep report create --client <c> --base <ref> -o <folder>   What a change brings: new data, gone data, open decisions (Polish)
   stonekeep report create --client <c> --project <p> --case <n> -o <folder>   Polish report about a person's request + technical appendix
-  stonekeep report verify <folder>   Have the files of a report changed?
+  stonekeep report verify <folder>   Which report is it, and have its files changed? --client, --case, --release: exit 16 for another one
   stonekeep przejrzystosc    Privacy notice vs data map: links, version diff, discrepancy queue, overdue reviews (Polish; alias: transparency)
   stonekeep report keygen -o <file>  New Ed25519 signing key (private + .pub + fingerprint); offline
   stonekeep report sign <folder> --key <file>   Sign a report folder (also: report create ... --key <file>)
@@ -171,6 +179,7 @@ Options (scan):
       --dry-run          Print results without writing the datamap
       --json             Print machine-readable JSON
       --lang <l>         pl | en (default: "language" in the config, otherwise pl)
+      --allow-incomplete End with 0 although some schema files were not read; they are listed either way
 
 Options (check):
   -c, --config <file>    Config file
@@ -262,9 +271,9 @@ Options (setup):
 Options (request-status):
       --decisions <file> Approved bases, manual confirmations and who does what, YAML
       --assign-to <role> Give the manual steps to this role; written into the decisions file. Needs --received
-      --due <date>       More than a month after the request only with --reason <why> --told-on <date the person was told>
       --received <date>  Day the request arrived; the steps are due within the month for the answer
-      --due <date>       Another day for the steps
+      --due <date>       Another day for the steps; more than a month after the request only with --reason <why>
+                         --told-on <date the person was told>
       --step <s:r>       Only this step, e.g. przelewy24:transaction (repeatable)
       --confirm <s:r>    This step is done (repeatable); written into the decisions file. Needs --role and
                          --evidence, e.g. a case number, without personal data
@@ -304,7 +313,8 @@ Output never contains data values or the subject key.
 
 Exit codes: 0 ok, 1 unmapped personal data found, 2 usage, configuration, safety or database error,
             3 partial failure (some connectors failed; see the report),
-            4 delete --require-closable, request-status: the request cannot be closed yet; export: the copy has gaps,
+            4 delete --require-closable, request-status: the request cannot be closed yet; export: the copy has gaps;
+              scan: some schema files were not read ("complete": false in --json), unless --allow-incomplete,
             5 delete, also as a dry run: stopped on purpose, nothing was changed; "Zatrzymano" says why.
               Also Ctrl+D at a question of any command.
 Stonekeep runs locally and sends no telemetry.
@@ -397,16 +407,6 @@ const namesKept = (
 const languageOf = (asked: Lang | undefined, config: ResolvedConfig): Lang =>
   asked ?? config.language ?? 'pl';
 
-/** The same after an error, when the settings themselves may be what is wrong. */
-function settledLanguage(asked: string | undefined, root: string, configPath?: string): string {
-  if (asked !== undefined) return asked;
-  try {
-    return loadConfig(root, { configPath }).language ?? 'pl';
-  } catch {
-    return 'pl';
-  }
-}
-
 /** The scanner speaks English; JSON and SARIF keep its words. */
 const inLanguage = (problems: readonly string[], lang: Lang): string[] =>
   lang === 'en'
@@ -415,12 +415,16 @@ const inLanguage = (problems: readonly string[], lang: Lang): string[] =>
         p.startsWith('No schema was read') ? textsOf(lang).nothingRead : parserProblemPl(p),
       );
 
+/** What was not read ends like a copy with gaps: the result is there, and it is not whole. */
+export const EXIT_INCOMPLETE = 4;
+
 function runScan(
   path: string,
   flags: CommonFlags & {
     out?: string | undefined;
     dryRun: boolean;
     json: boolean;
+    allowIncomplete: boolean;
     lang?: Lang | undefined;
   },
   io: Io,
@@ -447,6 +451,7 @@ function runScan(
   );
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
+  const whole = result.incomplete.length > 0 && !flags.allowIncomplete ? EXIT_INCOMPLETE : EXIT_OK;
   const said: string[] = [];
   if (!flags.dryRun && !nothing) {
     const copy = join(root, MIGRATION_BACKUP_FILENAME);
@@ -468,6 +473,7 @@ function runScan(
     io.stdout(
       `${JSON.stringify(
         {
+          complete: result.incomplete.length === 0,
           filesScanned: result.filesScanned,
           schemaFields: result.schemaFieldCount,
           datamap: flags.dryRun || nothing ? null : config.datamapPath,
@@ -488,7 +494,7 @@ function runScan(
         2,
       )}\n`,
     );
-    return nothing ? EXIT_ERROR : EXIT_OK;
+    return nothing ? EXIT_ERROR : whole;
   }
 
   for (const w of inLanguage(result.warnings, lang))
@@ -513,7 +519,7 @@ function runScan(
   io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
   io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
-  return EXIT_OK;
+  return whole;
 }
 
 /** Scanning tools show the results of a log, not its exit code, so the failure must be one of them. */
@@ -570,13 +576,14 @@ function printCheck(
   lang: Lang,
   review?: Review,
   printReview?: (review: Review, io: Io) => void,
+  pathPrefix = review?.pathPrefix,
 ): void {
   const t = textsOf(lang);
   const nothing = result.nothingRead === true;
   if (format === 'sarif') {
-    const log = toSarif(result, strict, review?.result, { pathPrefix: review?.pathPrefix });
+    const log = toSarif(result, strict, review?.result, { pathPrefix });
     io.stdout(
-      `${JSON.stringify(nothing ? sarifNothingRead(log, result.incomplete, review?.pathPrefix) : log, null, 2)}\n`,
+      `${JSON.stringify(nothing ? sarifNothingRead(log, result.incomplete, pathPrefix) : log, null, 2)}\n`,
     );
     return;
   }
@@ -595,6 +602,7 @@ function printCheck(
       `${JSON.stringify(
         {
           ok: result.ok,
+          complete: result.incomplete.length === 0,
           ...(nothing ? { nothingRead: true } : {}),
           detected: result.detected,
           filesScanned: result.filesScanned,
@@ -636,7 +644,7 @@ function printCheck(
           'error',
           f,
           t.unmappedField(f.id, categoryName(f.category, lang), f.confidence.toFixed(2)),
-          review?.pathPrefix,
+          pathPrefix,
         ),
       );
     }
@@ -646,7 +654,7 @@ function printCheck(
           strict ? 'error' : 'warning',
           c.field,
           t.changedField(c.id, categoryName(c.mapped, lang), categoryName(c.detected, lang)),
-          review?.pathPrefix,
+          pathPrefix,
         ),
       );
     }
@@ -753,7 +761,23 @@ async function runCheck(
           config: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
           datamap: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
         });
-  printCheck(result, format, flags.strict, allowIncomplete, io, lang, review, reviews?.printReview);
+  // GitHub and code scanning name a file from the top of the repository, not from the project
+  const pathPrefix =
+    review?.pathPrefix ??
+    (format === 'github' || format === 'sarif'
+      ? (await import('@stonekeep/core')).pathInRepository(root)
+      : undefined);
+  printCheck(
+    result,
+    format,
+    flags.strict,
+    allowIncomplete,
+    io,
+    lang,
+    review,
+    reviews?.printReview,
+    pathPrefix,
+  );
   if (nothing) return EXIT_ERROR;
   return result.ok && review?.result.ok !== false ? EXIT_OK : EXIT_UNMAPPED;
 }
@@ -774,12 +798,24 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'questionnaire',
 ]);
 
+const REPOSITORY_COMMANDS = new Set(['pr', 'zmiany', 'wydanie', 'release', 'report', 'init']);
+const readsRepository = (argv: readonly string[]): boolean =>
+  REPOSITORY_COMMANDS.has(argv[0] ?? '') ||
+  argv.some((a) => a === '--base' || a.startsWith('--base='));
+
 export async function main(argv: readonly string[], given: Io = defaultIo()): Promise<number> {
   const io = readable(given);
+  // a command that reads the repository reads it once; the panel serves for hours and reads it anew
+  // for each request. The core is loaded here only for those commands, which load it anyway.
+  const close = readsRepository(argv)
+    ? (await import('@stonekeep/core')).openGitRun()
+    : () => undefined;
   try {
     return await run(argv, io);
   } catch (error) {
     return error instanceof Interrupted ? interrupted(io) : unexpected(error, io);
+  } finally {
+    close();
   }
 }
 
@@ -847,6 +883,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
         client: { type: 'string' },
         project: { type: 'string' },
         case: { type: 'string' },
+        release: { type: 'string' },
         'case-file': { type: 'string' },
         deletion: { type: 'string' },
         labels: { type: 'string' },
@@ -1032,6 +1069,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
           base: values.base,
           out: values.out,
           demonstration: values.demonstration,
+          release: values.release,
           manifestSha256: values['manifest-sha256'],
           key: values.key,
           publicKey: values['public-key'],
@@ -1154,6 +1192,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
             out: values.out ?? values.datamap,
             dryRun: values['dry-run'],
             json: values.json,
+            allowIncomplete: values['allow-incomplete'],
             lang: spoken,
           },
           io,
@@ -1257,7 +1296,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
       case 'migracja':
       case 'migrate-map': {
         const { runMigrateCommand } = await import('./migrate-command.js');
-        return runMigrateCommand(
+        return await runMigrateCommand(
           path,
           {
             config: values.config,

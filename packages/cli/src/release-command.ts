@@ -24,7 +24,8 @@ import {
   writeReportFolder,
 } from '@stonekeep/connectors';
 import { compareRevisions } from './changes.js';
-import { typed, unexpected } from './hint.js';
+import { settledLanguage, typed, unexpected } from './hint.js';
+import { mapProblemPl } from './parser-pl.js';
 import { withNewNames } from './option-names.js';
 import { projectName } from './project-name.js';
 import type { Io } from './index.js';
@@ -216,7 +217,9 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
       io.stdout(
         `  ${e.no} [${{ stopped: 'zatrzymane', open: 'do decyzji', settled: 'ustalone' }[e.state]}] ${printable(`${e.what}: ${e.about}${e.to ? `, dokąd: ${e.to}` : ''}`)}\n`,
       );
-    io.stdout(`Suma manifestu SHA-256: ${written.manifestSha256}\n`);
+    io.stdout(
+      `Suma kontrolna raportu (SHA-256): ${written.manifestSha256}\nZapisz ją albo wyślij klientowi osobno: pozwala sprawdzić, że raport nie został zmieniony.\n`,
+    );
     // the report for the client names no files, and whoever runs this has to know which one
     for (const gap of changes.gaps) io.stderr(`Dla zespołu: ${printable(gap)}\n`);
     io.stderr(
@@ -224,6 +227,8 @@ export async function runReleaseCommand(args: readonly string[], io: Io): Promis
     );
     return changes.ok && report.state !== 'incomplete' ? 0 : 1;
   } catch (error) {
-    return error instanceof StonekeepError ? fail(error.message) : unexpected(error, io);
+    if (!(error instanceof StonekeepError)) return unexpected(error, io);
+    const isEnglish = settledLanguage(undefined, io.cwd) === 'en';
+    return fail(isEnglish ? error.message : mapProblemPl(error.message));
   }
 }

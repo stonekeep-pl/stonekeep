@@ -1,7 +1,8 @@
 /** Which project of a repository does its CI check? Read from the text of the workflow files. */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { StonekeepError, VERSION } from '@stonekeep/core/scan';
+import { StonekeepError } from '@stonekeep/core/scan';
+import { aheadOf, NEXT_RELEASE, versionFor } from './hint.js';
 
 export type CiLang = 'pl' | 'en';
 
@@ -77,8 +78,20 @@ function argument(path: string): string {
   return /^[\w./@-]+$/.test(safe) ? safe : `'${safe.replace(/'/g, `'\\''`)}'`;
 }
 
-/** One version for the whole team: a new one is a change of this file, which somebody decides about. */
-const CLI = `@stonekeep/cli@${VERSION}`;
+/**
+ * One version for the whole team: a new one is a change of this file, which somebody decides about. It
+ * has to know `pr`, the newest command of the job, or every change would be red for the wrong reason.
+ */
+const CLI = `@stonekeep/cli@${versionFor('pr')}`;
+/** Said in the file while the job names a version newer than this program, which npm may not have yet. */
+const waitsFor = (lang: CiLang, indent: string): string =>
+  !aheadOf('pr')
+    ? ''
+    : `${indent}# ${
+        lang === 'pl'
+          ? `Stonekeep: pr działa od wersji ${NEXT_RELEASE}. Dopóki nie ma jej w npm, to zadanie kończy się błędem pobierania, a nie oceną zmiany.`
+          : `Stonekeep: pr needs ${NEXT_RELEASE}. Until it is on npm, this job fails to download it instead of judging the change.`
+      }\n`;
 /**
  * `pr` reads TypeScript with the compiler of TypeScript, which Stonekeep does not bring along. One
  * version, the one Stonekeep is tested with: a range would run whatever was published that day.
@@ -126,7 +139,7 @@ export function githubWorkflow(
       ? '# Stonekeep: blokuje PR, który dodaje dane osobowe bez wpisu w mapie danych (RODO).'
       : '# Stonekeep: blocks a PR that adds personal data without a datamap entry (GDPR).';
   return `${comment}
-name: ${suffix === '' ? 'Stonekeep' : JSON.stringify(`Stonekeep: ${projectPath}`)}
+${waitsFor(lang, '')}name: ${suffix === '' ? 'Stonekeep' : JSON.stringify(`Stonekeep: ${projectPath}`)}
 on:
   pull_request:
   push:
@@ -137,6 +150,13 @@ jobs:
   pii-check${suffix}:
     runs-on: ubuntu-latest
     steps:
+${
+  lang === 'pl'
+    ? `      # v4 to znacznik, który właściciel akcji może przestawić na inny kod. Żeby go przypiąć, wpisz zamiast v4
+      # pełny skrót commitu wydania z github.com/actions/checkout/releases, tak jak niżej przy setup-node.`
+    : `      # v4 is a tag, which the owner of the action can move to other code. To pin it, write the full commit hash
+      # of a release from github.com/actions/checkout/releases instead of v4, as setup-node has below.`
+}
       - uses: actions/checkout@v4
         with:
           persist-credentials: false # ${lang === 'pl' ? 'kolejne kroki nie potrzebują tokenu' : 'the next steps need no token'}
@@ -151,10 +171,10 @@ jobs:
 }
 
 /** `existing`: the text of `.gitlab-ci.yml`, where a job of another project may hold the name. */
-export function gitlabJob(projectPath: string, existing = ''): string {
+export function gitlabJob(projectPath: string, existing = '', lang: CiLang = 'pl'): string {
   return `stonekeep${/^stonekeep:/m.test(existing) ? `-${slug(projectPath)}` : ''}:
   image: node:22
-  rules:
+${waitsFor(lang, '  ')}  rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   variables:
     GIT_DEPTH: 0

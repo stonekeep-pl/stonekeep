@@ -10,10 +10,7 @@ export {
 export { changedNetworkCalls, type NetworkCall, type SourceText } from './network.js';
 export { isComponentFile, partsOf, typeScriptIn } from './component.js';
 export {
-  isCodeFile,
   isSchemaSource,
-  isTypeScript,
-  isTypeScriptFile,
   someFiles,
   kindOfFile,
   unreadCount,
@@ -25,6 +22,7 @@ export {
   merge as mergeTransfers,
   unmerge as unmergeTransfers,
   transfersFromFlows,
+  transfersFromLost,
   transfersFromPaths,
   transfersFromSchema,
   type PathFindingV2,
@@ -51,4 +49,5 @@ export {
   type ChangeFormatOptions,
   type GitlabIssue,
 } from './render.js';
+export { recipientKey } from './transfers.js';
 export { verdictOf } from './verdict.js';

@@ -217,6 +217,8 @@ which needs none of the extra packages of the database commands.
 
 Use `stonekeep check --format sarif` directly in other CI systems. To suppress one field, put a
 `stonekeep-ignore` comment on its line or the line above.
+For a project in a subfolder of the repository (`path: apps/sklep`), annotations and SARIF name files from the top
+of the repository, as GitHub reads them.
 
 ### GitHub Actions
 
