@@ -22,7 +22,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { StonekeepError } from './errors.js';
 import { makeTemporary, removeTemporary, sweepTemporary } from './temp-folders.js';
 
@@ -520,6 +520,27 @@ export function openGitRun(): () => void {
     removeAll(run);
     held.current = previous;
   };
+}
+
+/**
+ * The folder of the project from the top of its repository, with `/` ('' at the top), as GitHub and SARIF
+ * name files; undefined outside of a repository or when its `.git` is refused. Runs no git.
+ */
+export function pathInRepository(root: string): string | undefined {
+  let place: Repository | undefined;
+  try {
+    place = repositoryOf(root);
+  } catch {
+    return undefined;
+  }
+  if (place === undefined) return undefined;
+  const top = real(place.top) ?? resolve(place.top);
+  const parts: string[] = [];
+  for (let folder = real(root) ?? resolve(root); folder !== top; folder = dirname(folder)) {
+    if (dirname(folder) === folder) return undefined;
+    parts.unshift(basename(folder));
+  }
+  return parts.join('/');
 }
 
 /** How long one git command may take; then it is stopped, for example at a pipe inside the repository. */

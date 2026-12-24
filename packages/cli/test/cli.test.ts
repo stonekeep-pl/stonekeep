@@ -288,6 +288,44 @@ describe('stonekeep init', () => {
   });
 });
 
+describe('stonekeep check: a project in a folder of a repository', () => {
+  it('names files from the top of the repository, as GitHub reads them', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'stonekeep-cli-repo-'));
+    temps.push(repo);
+    const dir = join(repo, 'apps', 'sklep');
+    cpSync(join(FIXTURES, 'prisma-app'), dir, { recursive: true });
+    spawnSync('git', ['init', '-q', repo]);
+    expect((await run(['scan', dir])).code).toBe(EXIT_OK);
+    const schema = join(dir, 'prisma', 'schema.prisma');
+    writeFileSync(
+      schema,
+      readFileSync(schema, 'utf8').replace('  email ', '  passportNumber String?\n  email '),
+    );
+
+    const github = await run(['check', dir, '--format', 'github']);
+    expect(github.code).toBe(EXIT_UNMAPPED);
+    expect(github.stdout).toContain('::error file=apps/sklep/prisma/schema.prisma,line=');
+    const sarif = await run(['check', dir, '--format', 'sarif']);
+    expect(sarif.stdout).toContain('"uri": "apps/sklep/prisma/schema.prisma"');
+    // the text names the file as the person sees it, from the project
+    const text = await run(['check', dir, '--format', 'text']);
+    expect(text.stdout).toContain(' prisma/schema.prisma:');
+    expect(text.stdout).not.toContain('apps/sklep/prisma');
+  });
+
+  it('keeps paths from the project when it lies in no repository', async () => {
+    const dir = copyFixture('prisma-app');
+    expect((await run(['scan', dir])).code).toBe(EXIT_OK);
+    const schema = join(dir, 'prisma', 'schema.prisma');
+    writeFileSync(
+      schema,
+      readFileSync(schema, 'utf8').replace('  email ', '  passportNumber String?\n  email '),
+    );
+    const github = await run(['check', dir, '--format', 'github']);
+    expect(github.stdout).toContain('::error file=prisma/schema.prisma,line=');
+  });
+});
+
 describe('stonekeep check: incomplete scans', () => {
   it('fails when a schema file cannot be parsed, unless --allow-incomplete is passed', async () => {
     const dir = copyFixture('sql-migrations');

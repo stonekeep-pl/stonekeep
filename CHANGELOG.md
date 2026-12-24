@@ -618,6 +618,10 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### Corrected
 
+- **`check --format github` and `--format sarif` point at the right file in a project in a subfolder.** They named
+  `prisma/schema.prisma` from the project, but GitHub reads paths from the top of the repository, so the annotations did not
+  appear at the line and code scanning could not place the result. Now they say `apps/sklep/prisma/schema.prisma`, as `pr`
+  and `check --base` already did. The text form keeps the path from the project.
 - **`stonekeep setup` shows what the model wrote instead of obeying it.** Control characters in its notes could clear the
   screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
   terminal and in the file as the text of the model.
