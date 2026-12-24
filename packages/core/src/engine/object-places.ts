@@ -8,7 +8,7 @@ import type pg from 'pg';
 import type { ConnectorConfig } from './config.js';
 import type { Surroundings } from './scope.js';
 import { withinTime } from './short-reads.js';
-import { plainType, q, qt } from './sql.js';
+import { EQ, plainType, q, qt } from './sql.js';
 import type { UncoveredTable } from './types.js';
 
 /** The place for objects that no column names, and what it is made of, for a statement about it. */
@@ -80,7 +80,9 @@ export async function objectPlaces(
   if (!some) return [];
   const columns = await objectColumns(client, around);
   const same = (c: ObjectColumn): string =>
-    c.as === 'any' ? `m.oid = ANY (t.${q(c.column)}::oid[])` : `m.oid = t.${q(c.column)}::oid`;
+    c.as === 'any'
+      ? `m.oid ${EQ} ANY (t.${q(c.column)}::oid[])`
+      : `m.oid ${EQ} t.${q(c.column)}::oid`;
   const at = (c: ObjectColumn): string => {
     const rel = around.relations.get(c.table);
     return qt(rel?.schema ?? '', rel?.name ?? '');

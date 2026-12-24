@@ -8,7 +8,7 @@ import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { pointers, uniqueColumns } from './links.js';
 import type { RowId, RowIds } from './row-plan.js';
-import { q, qt } from './sql.js';
+import { EQ, q, qt } from './sql.js';
 import type { DeleteResult, UncoveredTable } from './types.js';
 import { settledUnrelated } from './unclear-rows.js';
 
@@ -41,7 +41,7 @@ export async function hangingRows(
     const params: unknown[] = [];
     const cast = p.sameType ? '' : '::text';
     if (p.where) params.push(p.where.value);
-    const kind = p.where ? ` WHERE r.${q(p.where.column)}::text = $${params.length}` : '';
+    const kind = p.where ? ` WHERE r.${q(p.where.column)}::text ${EQ} $${params.length}::text` : '';
     const conditions = [
       `c.${q(p.column)}${cast} IN (SELECT r.${q(p.refColumn)}${cast} FROM (SELECT * FROM ${qt(schema, p.refTable)} WHERE ${ids.among(p.refTable, above, params)}) r${kind})`,
       only(p.table, params),

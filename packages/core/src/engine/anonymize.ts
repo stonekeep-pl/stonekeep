@@ -1,5 +1,6 @@
 import type { ColumnInfo } from './catalog.js';
 import { valueKind } from './coltypes.js';
+import { EQ } from './sql.js';
 
 const RANDOM_HEX = `replace(gen_random_uuid()::text, '-', '')`;
 
@@ -48,19 +49,19 @@ export function looksAnonymized(column: ColumnInfo, ref: string): string {
   if (column.nullable) return `${ref} IS NULL`;
   switch (valueKind(column)) {
     case 'text':
-      return `starts_with(${ref}::text, '${'anon_'.slice(0, column.maxLength ?? undefined)}')`;
+      return `pg_catalog.starts_with(${ref}::text, '${'anon_'.slice(0, column.maxLength ?? undefined)}')`;
     case 'number':
-      return `${ref}::numeric = 0`; // `money` has no operator for integers
+      return `${ref}::numeric ${EQ} 0::numeric`; // `money` has no operator for integers
     case 'boolean':
-      return `${ref} = false`;
+      return `${ref}::boolean ${EQ} false`;
     case 'date':
-      return `${ref}::date = '1900-01-01'`;
+      return `${ref}::date ${EQ} '1900-01-01'::date`;
     case 'inet':
-      return `host(${ref}::inet) = '0.0.0.0'`;
+      return `pg_catalog.host(${ref}::inet) ${EQ} '0.0.0.0'::text`;
     case 'json':
-      return `${ref}::text = '{}'`;
+      return `${ref}::text ${EQ} '{}'::text`;
     case 'bytes':
-      return `octet_length(${ref}) = 0`;
+      return `pg_catalog.octet_length(${ref}::bytea) ${EQ} 0`;
     case 'uuid':
     case 'other':
       return 'true';

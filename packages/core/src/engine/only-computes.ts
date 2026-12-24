@@ -73,6 +73,46 @@ export interface Judged {
 }
 
 /**
+ * To compare, sort or hash, the server takes what belongs to a class of operators: that of the sign, or the
+ * default one of the type. Nothing in the expression names it, and it can be code of the shop. `hidden`
+ * when this account may not read the classes, with whether a type of the shop is among those compared.
+ */
+async function classFunctions(
+  client: pg.Client,
+  operators: readonly string[],
+  types: readonly string[],
+  extension: string,
+): Promise<{ found: { s: string; n: string }[]; hidden?: 'server' | 'shop' }> {
+  const may = await client.query<{ ok: string | null; shop: string }>(
+    `SELECT bool_and(has_table_privilege(c.oid, 'SELECT'))::text AS ok,
+            EXISTS (SELECT 1 FROM pg_type t WHERE t.oid = ANY ($1::oid[]) AND t.oid >= ${FIRST_OF_THE_SHOP}
+                       AND (t.typtype <> 'd' OR t.typbasetype >= ${FIRST_OF_THE_SHOP}))::text AS shop
+       FROM pg_class c
+      WHERE c.relnamespace = 'pg_catalog'::regnamespace AND c.relname IN ('pg_am', 'pg_amop', 'pg_amproc', 'pg_opclass', 'pg_operator', 'pg_opfamily')`,
+    [`{${types.join(',')}}`],
+  );
+  if (may.rows[0]?.ok !== 'true')
+    return { found: [], hidden: may.rows[0]?.shop === 'true' ? 'shop' : 'server' };
+  const r = await client.query<{ s: string; n: string }>(
+    `SELECT DISTINCT n.nspname::text AS s, p.proname::text AS n
+       FROM (SELECT m.amopfamily AS fam, m.amoplefttype AS typ FROM pg_amop m WHERE m.amopopr = ANY ($1::oid[])
+             UNION
+             SELECT l.opcfamily, l.opcintype FROM pg_opclass l WHERE l.opcdefault AND l.opcintype IN (
+               WITH RECURSIVE inside AS (
+                 SELECT unnest($2::oid[]) AS id
+                 UNION SELECT CASE WHEN low.typbasetype <> 0 THEN low.typbasetype ELSE low.typelem END FROM inside JOIN pg_type low ON low.oid = inside.id)
+               SELECT inside.id FROM inside WHERE inside.id <> 0)) way
+       JOIN pg_opfamily y ON y.oid = way.fam JOIN pg_am am ON am.oid = y.opfmethod AND am.amname IN ('btree', 'hash')
+       JOIN LATERAL (SELECT s.amproc::oid AS id FROM pg_amproc s WHERE s.amprocfamily = way.fam AND s.amproclefttype = way.typ
+                     UNION SELECT o.oprcode::oid FROM pg_amop b JOIN pg_operator o ON o.oid = b.amopopr WHERE b.amopfamily = way.fam AND b.amoplefttype = way.typ) part ON true
+       JOIN pg_proc p ON p.oid = part.id JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE p.oid >= ${FIRST_OF_THE_SHOP} AND NOT ${extension}`,
+    [`{${operators.join(',')}}`, `{${types.join(',')}}`, EXTENSIONS],
+  );
+  return { found: r.rows };
+}
+
+/**
  * `nodes`: also the kinds of nodes have to be known. Not for a policy, which may hold a whole query: there
  * only what that query calls is told.
  */
@@ -98,8 +138,8 @@ export async function judge(
     'vartype|consttype|paramtype|funcresulttype|opresulttype|resulttype|typeId|array_typeid|element_typeid|coalescetype|minmaxtype|casetype|typid|refcontainertype|refelemtype|refrestype',
   );
   // The argument belongs to the query around it, so the names in here are used nowhere else.
-  const ext = (classid: string, oid: string): string =>
-    `EXISTS (SELECT 1 FROM pg_depend ext_d JOIN pg_extension ext_x ON ext_x.oid = ext_d.refobjid WHERE ext_d.classid = '${classid}'::regclass AND ext_d.objid = ${oid} AND ext_d.deptype = 'e' AND ext_x.extname = ANY ($4::text[]))`;
+  const ext = (classid: string, oid: string, names = 4): string =>
+    `EXISTS (SELECT 1 FROM pg_depend ext_d JOIN pg_extension ext_x ON ext_x.oid = ext_d.refobjid WHERE ext_d.classid = '${classid}'::regclass AND ext_d.objid = ${oid} AND ext_d.deptype = 'e' AND ext_x.extname = ANY ($${names}::text[]))`;
   const r = await client.query<{
     k: string;
     id: string;
@@ -155,6 +195,13 @@ export async function judge(
       if (!(builtIn && SIGNS.has(sign))) unknown.add(sign);
     } else unknown.add(x.n);
   }
+  const behind = await classFunctions(client, operators, types, ext('pg_proc', 'p.oid', 3));
+  for (const f of behind.found) {
+    unknown.add(`${f.s}.${f.n}`);
+    own.set(`${f.s}.${f.n}`, [f.s, f.n]);
+  }
+  // Nobody can say what compares: not known. A policy is only told about, so there it takes a type of the shop.
+  if (behind.hidden === 'shop' || (behind.hidden && nodes)) unknown.add('pg_opclass');
   // An id that names nothing any more: the expression was read while somebody changed it.
   for (const [k, ids] of [
     ['f', functions],
@@ -168,5 +215,9 @@ export async function judge(
   if (nodes)
     for (const [, kind = ''] of tree.matchAll(/\{([A-Z_]+)/g))
       if (!NODES.has(kind)) unknown.add(kind.toLowerCase());
-  return { unknown: [...unknown].sort(), own: [...own.values()] };
+  // In one order: the server gives its rows in any.
+  return {
+    unknown: [...unknown].sort(),
+    own: [...own].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, name]) => name),
+  };
 }

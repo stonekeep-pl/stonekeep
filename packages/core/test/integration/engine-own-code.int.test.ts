@@ -353,6 +353,70 @@ describe('two placeholders are compared the way the unique index does it', () =>
     expect(r.anonymize.untried).toBeUndefined();
   });
 
+  it('not at all where the type has default classes of the shop: hashing would run them', async () => {
+    await sql(
+      url,
+      `CREATE TYPE kanal AS ENUM ('sms', 'poczta'); ${says('k_eq', 'a kanal, b kanal', 'boolean', 'a::text = b::text').replace('plpgsql', 'plpgsql IMMUTABLE STRICT')}
+       ${says('k_hash', 'a kanal', 'int', '1').replace('plpgsql', 'plpgsql IMMUTABLE STRICT')}
+       CREATE OPERATOR public.= (LEFTARG = kanal, RIGHTARG = kanal, FUNCTION = k_eq, HASHES, MERGES);
+       CREATE OPERATOR CLASS kanal_hash DEFAULT FOR TYPE kanal USING hash AS OPERATOR 1 public.= (kanal, kanal), FUNCTION 1 k_hash(kanal);
+       CREATE TABLE klienci (id int PRIMARY KEY, email text, k kanal NOT NULL, data_urodzenia date NOT NULL);
+       CREATE UNIQUE INDEX u ON klienci (k enum_ops, data_urodzenia);
+       INSERT INTO klienci VALUES (1, 'ola@sklep.pl', 'sms', '1990-05-01'), (2, 'jan@sklep.pl', 'sms', '1985-02-03');
+       DO $$BEGIN EXECUTE format('ALTER DATABASE %I SET enable_sort = off', current_database()); END$$;
+`,
+    );
+    const r = await everyLook();
+    expect(r.heard).toEqual([]);
+    expect(r.anonymize.untried).toMatchObject([
+      { columns: ['data_urodzenia'], guard: 'u', functions: ['k_eq', 'k_hash'] },
+    ]);
+  });
+
+  it('the look after the write does not use an operator of the shop', async (ctx) => {
+    await sql(
+      url,
+      `${says('dzien_eq', 'a date, b date', 'boolean', 'true')}
+       CREATE TABLE klienci (id int PRIMARY KEY, email text NOT NULL, data_urodzenia date NOT NULL);
+       INSERT INTO klienci VALUES (1, 'ola@sklep.pl', '1990-05-01'), (2, 'jan@sklep.pl', '1985-02-03');
+       CREATE OPERATOR public.= (LEFTARG = date, RIGHTARG = date, FUNCTION = dzien_eq);
+       DO $$BEGIN EXECUTE format('ALTER DATABASE %I SET search_path = public, pg_catalog', current_database()); END$$;`,
+    );
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    const path = (await c.query<{ search_path: string }>('SHOW search_path')).rows[0]?.search_path;
+    await c.end();
+    if (path !== 'public, pg_catalog') ctx.skip('This server keeps one session for everybody.');
+    heard = [];
+    await connector().delete('1', 'anonymize', { dryRun: false });
+    expect(heard).toEqual([]);
+  });
+
+  it('an exclusion constraint cannot be tried without writing, and the plan says so', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, data_urodzenia date NOT NULL,
+         CONSTRAINT jeden EXCLUDE USING btree (data_urodzenia WITH =), CONSTRAINT dwa EXCLUDE USING btree (email WITH =));
+       INSERT INTO klienci VALUES (1, 'ola@sklep.pl', '1990-05-01'), (2, 'jan@sklep.pl', '1985-02-03');`,
+    );
+    // Nothing excludes an empty value, so the address needs no word.
+    expect((await everyLook()).anonymize.untried).toEqual([
+      { table: 'klienci', columns: ['data_urodzenia'], guard: 'jeden', functions: [], accept: [] },
+    ]);
+  });
+
+  it('an empty value only in the condition of an exclusion constraint does not settle it', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, nr int NOT NULL,
+         CONSTRAINT jeden EXCLUDE USING btree (nr WITH =) WHERE (email IS NULL));
+       INSERT INTO klienci VALUES (1, 'ola@sklep.pl', 7), (2, NULL, 7);`,
+    );
+    expect((await everyLook()).anonymize.untried).toMatchObject([
+      { columns: ['email'], guard: 'jeden', functions: [] },
+    ]);
+  });
+
   it('a real conflict is still found, also with INCLUDE and in a domain', async () => {
     await sql(
       url,

@@ -36,6 +36,8 @@ interface Guard {
   check?: string;
   /** Of a unique index: the operator it compares each column with, and the type that operator takes. */
   compare?: { column: string; sign: string; oid: string; type: string }[];
+  /** An exclusion constraint: only a write asks it, so nothing here can. These columns it compares themselves. */
+  excludes?: string[];
   /** NULLS NOT DISTINCT */
   nullsEqual?: boolean;
   /** The rule as the server keeps it, with the ids of everything in it. */
@@ -77,7 +79,16 @@ const GUARDS = `
     FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_class x ON x.oid = i.indexrelid
     JOIN pg_namespace n ON n.oid = t.relnamespace
     JOIN pg_am am ON am.oid = x.relam AND am.amname = 'btree'
-   WHERE i.indisunique AND NOT i.indisprimary AND i.indexprs IS NULL AND n.nspname = $1`;
+   WHERE i.indisunique AND NOT i.indisprimary AND i.indexprs IS NULL AND n.nspname = $1
+  UNION ALL
+  SELECT json_build_object('table', t.relname, 'name', c.conname,
+           'excludes', (SELECT coalesce(json_agg(a.attname), '[]') FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attnum = ANY (c.conkey)),
+           'columns', (SELECT coalesce(json_agg(a.attname), '[]') FROM pg_attribute a
+                        WHERE a.attrelid = t.oid AND a.attnum > 0 AND (a.attnum = ANY (c.conkey) OR EXISTS (
+                          SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.conindid
+                             AND d.refclassid = 'pg_class'::regclass AND d.refobjid = t.oid AND d.refobjsubid = a.attnum)))) AS j
+    FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+   WHERE c.contype = 'x' AND n.nspname = $1`;
 
 const TYPES = `
   SELECT json_build_object('table', t.relname, 'column', a.attname,
@@ -253,7 +264,7 @@ async function settle(
     }
 
     const all = catalog.tables.get(table)?.columns ?? [];
-    for (const guard of guards.filter((g) => g.table === table)) {
+    for (const guard of guards.filter((g) => g.table === table && !g.excludes)) {
       const inGuard = columns.filter((c) => guard.columns.includes(c.column.name));
       const refused = async (): Promise<boolean> => {
         const now = new Map(inGuard.map((c) => [c.column.name, value(c)] as const));
@@ -314,6 +325,22 @@ async function settle(
           inGuard.find((c) => value(c) !== undefined);
         if (!next || !retreat(next, why)) break;
       }
+    }
+    // Last, when every value is settled. A row with an empty value in a compared column excludes nothing;
+    // an empty value in the condition of the rule says nothing of the kind.
+    for (const guard of guards.filter((g) => g.table === table && g.excludes)) {
+      const changed = columns.filter(
+        (c) => guard.columns.includes(c.column.name) && value(c) !== undefined,
+      );
+      const free = changed.some((c) => guard.excludes?.includes(c.column.name) && isNull(c));
+      if (changed.length > 0 && !free)
+        untried.push({
+          table,
+          columns: changed.map((c) => c.column.name),
+          guard: guard.name,
+          functions: [],
+          accept: [],
+        });
     }
   }
   return { choices, untried, ran };

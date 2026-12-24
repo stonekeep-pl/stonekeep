@@ -7,7 +7,7 @@ import type pg from 'pg';
 import { objectColumns } from './object-places.js';
 import type { RowId, RowIds } from './row-plan.js';
 import type { Surroundings } from './scope.js';
-import { q, qt } from './sql.js';
+import { EQ, q, qt } from './sql.js';
 import type { ScopeFinding } from './types.js';
 import type { LargeChanges } from './unseen.js';
 
@@ -59,7 +59,7 @@ export async function largeObjectsOf(
     const rows = going.get(table) ?? [];
     const rest = rows.length > 0 ? ` AND NOT ${ids.among(table, rows, params)}` : '';
     const r = await client.query<{ o: string }>(
-      `SELECT DISTINCT ${q(column)}::oid::text AS o FROM ${qt(rel.schema, rel.name)} WHERE ${q(column)}::oid = ANY ($1::oid[])${rest}`,
+      `SELECT DISTINCT ${q(column)}::oid::text AS o FROM ${qt(rel.schema, rel.name)} WHERE ${q(column)}::oid ${EQ} ANY ($1::oid[])${rest}`,
       params,
     );
     for (const { o } of r.rows) both.add(o);

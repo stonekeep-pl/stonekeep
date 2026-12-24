@@ -20,6 +20,9 @@ export function qList(columns: readonly string[]): string {
  */
 export const asText = (expression: string): string => `(${expression})::text COLLATE "default"`;
 
+/** Equal, as the server means it. `=` alone is whatever stands first in `search_path` or fits best. */
+export const EQ = 'OPERATOR(pg_catalog.=)';
+
 /**
  * The type of a column as it is written, and for a domain the type under it: a value that is turned into a
  * domain runs the checks of that domain, and those may be functions of the shop.

@@ -6,7 +6,7 @@ import type { Scope } from './graph.js';
 import type { PiiColumn } from './pii.js';
 import { goingRows, type Cut, type RowId, type RowPlan } from './row-plan.js';
 import { chosen, expressionFor, type Choices, type Draft } from './settle.js';
-import { q, qt } from './sql.js';
+import { EQ, q, qt } from './sql.js';
 import type { DeleteMode, QuestionColumn, SkippedColumn, StepAction } from './types.js';
 
 export interface PlannedStep {
@@ -84,7 +84,8 @@ function updateStep(
     const among = ids.among(table, c.rows, seen);
     if (c.value === null) return `(${among} AND ${q(c.column)} IS NOT NULL)`;
     seen.push(String(c.value));
-    return `(${among} AND ${q(c.column)}::text IS DISTINCT FROM $${seen.length})`;
+    // Not IS DISTINCT FROM: it looks for `=` by its name alone.
+    return `(${among} AND coalesce(${q(c.column)}::text ${EQ} $${seen.length}::text, false) IS FALSE)`;
   });
   return {
     sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`,
