@@ -237,7 +237,6 @@ export function createScene(canvas, opcje = {}) {
   /* ---------- geometry: made once in a worker, kept for a lost context ---------- */
   let kamien,
     stopy,
-    modul = null, // the inside of the stone: wnetrze.js, fetched after the first picture
     kamienGotowy = null;
   const wersja = new URL(import.meta.url).search; // the query of this file carries the version of the release to everything it loads
   /** Work for a worker of its own, which goes when it is done. Where there is no worker the module is loaded into the page, and not before. */
@@ -426,47 +425,10 @@ export function createScene(canvas, opcje = {}) {
         if (!aktualne() || !(await rozgrzej([p], aktualne))) return;
       }
       zmien();
-      if (opcje.wnetrze === false) return;
+      wnetrzeOk(false); // the stone has no inside any more: the white room is the whole scene
     } catch (blad) {
       if (aktualne()) porazka(blad.message);
       return;
-    }
-    /* the inside: its code, its programs and its data come when the first picture stands, and are made behind it */
-    try {
-      modul ??= import(`./wnetrze.js${wersja}`).then(({ createWnetrze }) =>
-        createWnetrze(narzedzia),
-      );
-      const w = await modul;
-      if (!aktualne()) return;
-      const [ok] = await Promise.all([
-        kompiluj(z, w.PROGRAMY, bezWnetrza, 'kompilacjaWnetrzaMs'),
-        w.plan(),
-      ]);
-      if (!ok || !aktualne()) return;
-      const t1 = performance.now();
-      if (!(await w.wyslij(z, aktualne))) return;
-      z.wnetrze = w;
-      // First use of its programs: on a card that has never seen them the driver stops for a tenth of a second. So it waits for a pause of the visitor, until he comes
-      // to the break; not at all when the picture is needed now
-      for (const k of [droga(0.45, poza, uklad), droga(0.58, poza, uklad), KADRY[uklad].punkt]) {
-        await spokojnie(aktualne, 2e4, () => poza.szczelina > 0);
-        if (!aktualne()) return;
-        const p = { ...k, swiat: k === KADRY[uklad].punkt ? 1 : 0.3, szczelina: 110 };
-        if (!(await rozgrzej([{ ...p, kanal: 0.5, impuls: 1, wsiak: 0.5, dostep: 0.5 }], aktualne)))
-          return;
-        if (pilne()) break; // the visitor is already there: once is enough, so that the first whole picture does not stop him
-      }
-      if (!aktualne()) return;
-      zarysCienia(); // for the print of the shadow at the end of the chapter: made in this calm moment, not when it is asked for
-      st.wysylkaWnetrzaMs = performance.now() - t1;
-      st.wnetrzeMs ||= performance.now() - t00;
-      performance.mark?.('scena-wnetrze'); // for the tests: from here on every act is drawn live
-      wnetrzeOk(true);
-      emit('wnetrze', pomiary());
-      if (poza.swiat > 0) zmien();
-    } catch (blad) {
-      z.wnetrze = null;
-      bezWnetrza(blad.message);
     }
   }
   /** A moment of calm for work that could be felt: nothing moved for a fifth of a second; `najdluzej` at most; none at all when the picture is needed (now, or soon: dosc). */
@@ -1142,24 +1104,7 @@ export function createScene(canvas, opcje = {}) {
    * in the gap; past the lips there is only the quarry. A function of the pose, so it runs back the same way.
    */
   function zOka(p) {
-    if (p.szczelina < 25) return p;
-    const oko = [p.okoX, p.okoY, p.okoZ],
-      l = kamien.wstega.linia,
-      j = clamp(Math.round(((p.okoY + 0.3) / 3.6) * 1024 - 0.5), 0, 1023),
-      d = dot(oko, KU) - l[2 * j + 1],
-      bok = Math.abs(dot(oko, PRZEZ) - l[2 * j]);
-    if (d < 0.006 && d > -6 && bok < 3) return { ...p, swiat: 1 };
-    if (p.swiat >= 1 && d > 1.2) return p;
-    const g = plynnie(25, 70, p.szczelina),
-      w = Math.log(Math.max(d, 0.01)),
-      blisko = (a, b) => g * plynnie(-Math.log(a), -Math.log(b), -w);
-    return {
-      ...p,
-      // Before the lips the eye alone decides: the last bright strip of the gallery leaves the frame by itself and is never cut off
-      swiat: Math.max(d < 1.2 ? 0 : p.swiat, 0.62 * blisko(4.8, 1.7)),
-      podSwiatlo: Math.max(p.podSwiatlo, 0.55 * blisko(3.6, 0.8)),
-      przezSzpare: plynnie(0.15, 0.85, d),
-    };
+    return p; // no quarry behind the gap: through the open stone the room is seen, and its light on the break
   }
   /** The ribbon on the screen: the only part where the quarry can show. wewnatrz: the eye is already behind it. */
   function wstega(p, w, h) {
@@ -1449,10 +1394,11 @@ export function createScene(canvas, opcje = {}) {
         ciemno ? 1 : 0,
         portal ? clamp(2 * p.swiat, 0.001, 1) : 0,
         opcje.rysaZGory ? 3.5 - 3.8 * rysa : 3.7 * rysa - 0.1,
-        M || !rysa ? 0 : 0.0021 * Math.min(1, 4 * rysa),
+        M || !rysa ? 0 : (opcje.rysaZGory ? 0.003 : 0.0021) * Math.min(1, 4 * rysa),
       ],
       uZGory: opcje.rysaZGory ? 1 : 0,
       uSzpara: sc([0.96, 1, 1.04], p.swiatloSzpary * (1 - 0.8 * p.podSwiatlo)),
+      uZlom: opcje.zlom ?? [0.18, 7, 1], // the break in the light of the room: how deep it reaches from the far rim (m), its strength, the glint of the crests
       uZyla: [0, 0.2, 0, 0],
       uLim: limo(1, 1),
       uRoz: M

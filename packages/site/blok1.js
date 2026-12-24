@@ -8,7 +8,7 @@
 //                          'bylo'  the open stone, for good. No attribute: there was never anything to wait for
 //   section[data-render]   'still' | 'canvas'
 //   podlacz(createScene)  the scene, when the page has fetched it; pozycz(guest) lends its canvas (scena/PLOTNO.md)
-import { CHWILE, CISZA, DLUGOSC, KADRY, OTWARTY, WYSOKIE, poza as pozaW, ramaOkna } from './blok1-dane.js';
+import { CHWILE, CISZA, DLUGOSC, KADRY, OTWARTY, WYSOKIE, ZLOM, poza as pozaW, ramaOkna } from './blok1-dane.js';
 
 const CZEKA_NA_SCENE = 4200; // ms after the still stands: longer than this nobody waits for a canvas
 const TELEFON =
@@ -204,6 +204,7 @@ export function startBlok1({ blok, spokojnie }) {
         rama,
         wnetrze: false, // this page never goes inside the stone
         rysaZGory: true,
+        zlom: ZLOM,
         maxPikseli: 4.2e6,
         poza: pozaTeraz(),
       });

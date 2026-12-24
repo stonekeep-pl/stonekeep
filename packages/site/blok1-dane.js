@@ -59,10 +59,12 @@ const wyj = (t, n = 3) => 1 - (1 - t) ** n; // comes to rest
 const wej = (t, n = 2) => t ** n; // gathers way
 
 /** Length of the event in ms; before it the stone stands whole for CISZA ms on a picture that is complete. */
+/** The break in the light of the room (scena.js, opcje.zlom): reach from the far rim in metres, strength, glint of the crests. */
+export const ZLOM = [0.24, 11, 1];
 export const DLUGOSC = 3400;
 export const CISZA = 1500;
 /** The moments, ms: the hairline starts, stops in the grain, runs on, the stone gives. */
-export const CHWILE = { rysa: 0, zawahanie: 430, dalej: 640, zerwanie: 900 };
+export const CHWILE = { rysa: 0, zawahanie: 430, dalej: 750, zerwanie: 1010 };
 
 /** The pose of the scene at t ms of the event (only the keys that change; the camera comes from the frame). t >= DLUGOSC: the open stone at rest. */
 export function poza(t) {
@@ -77,12 +79,12 @@ export function poza(t) {
   const po = t - zerwanie; // ms after the stone has given
   const szarp = odc(0, 70, po); // the jerk
   const osiada = wyj(odc(70, 2100, po), 4); // the heavy halves come to rest
-  const szczelina = po <= 0 ? 0 : 5 * szarp + 21 * osiada;
+  const szczelina = po <= 0 ? 0 : 5 * szarp + 29 * osiada;
   return {
     rysa: po <= 0 ? rysa : 1,
     szczelina,
     uskok: po <= 0 ? 0 : 3.2 * szarp + 0.8 * osiada,
-    odchyl: po <= 0 ? 0 : 0.45 * szarp + 0.5 * osiada,
+    odchyl: po <= 0 ? 0 : 0.45 * szarp + 0.6 * osiada,
     swiatloSzpary: po <= 0 ? 0 : 0.7 * szarp + 1.3 * gl(odc(70, 1500, po)),
     okruchy: po <= 0 ? 0 : odc(0, 1300, po),
     cienPokoje: 0,
