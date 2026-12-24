@@ -414,7 +414,7 @@ describe('check --base: where the files are', () => {
     }
   });
 
-  it('counts annotation paths from the top of the repository, only with --base', async () => {
+  it('counts annotation paths from the top of the repository, with --base and without', async () => {
     mkdirSync(join(dir, 'apps'));
     git('mv', 'migrations', 'stonekeep-datamap.json', 'stonekeep.policy.yaml', 'apps');
     commit('move');
@@ -422,7 +422,7 @@ describe('check --base: where the files are', () => {
     write('apps/migrations/002.sql', 'ALTER TABLE users ADD COLUMN numer_pesel char(11);\n');
     const file = /file=([^,]*002\.sql)/;
     const plain = await run('check', 'apps', '--format', 'github');
-    expect(file.exec(plain.out)?.[1]).toBe('migrations/002.sql');
+    expect(file.exec(plain.out)?.[1]).toBe('apps/migrations/002.sql');
     const r = await run('check', 'apps', '--base', 'main', '--format', 'github');
     expect(file.exec(r.out)?.[1]).toBe('apps/migrations/002.sql');
     await run('scan', 'apps');
