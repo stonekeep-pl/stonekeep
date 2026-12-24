@@ -81,6 +81,8 @@ export function openSync(p) {
 export function readSync(fd, bufor, od, ile, pozycja) {
   const b = otwarte.get(fd);
   if (!b) return 0;
-  return b.copy(bufor, od, pozycja ?? 0, (pozycja ?? 0) + ile);
+  const kawalek = b.subarray(pozycja ?? 0, (pozycja ?? 0) + ile);
+  bufor.set(kawalek, od);
+  return kawalek.length;
 }
 export const closeSync = (fd) => void otwarte.delete(fd);
