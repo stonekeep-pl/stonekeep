@@ -358,7 +358,8 @@ function stages(
     return {
       isLate,
       tick: () => {
-        if ((++ticks & 1023) === 0 && isLate(1)) throw new FlowBudgetError();
+        // one step over a very large object takes milliseconds, so a thousand of them are too many
+        if ((++ticks & 31) === 0 && isLate(1)) throw new FlowBudgetError();
       },
     };
   };
