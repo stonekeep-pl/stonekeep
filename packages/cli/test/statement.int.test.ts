@@ -65,7 +65,9 @@ const remove = (yaml = '', subject = '1', answers: string[] = []) => {
 const approve = (table: string): string =>
   `retentionApprovals:\n  - { connector: postgres, resource: ${table}, reference: 'zostaje, bo tak', approvedBy: właściciel sklepu, approvedOn: '2026-01-01' }\n`;
 
-const FILES = 'CREATE TABLE zalaczniki (id int PRIMARY KEY, plik bytea)';
+// With a row: an empty table holds nothing, is named as empty and keeps no case open.
+const FILES =
+  "CREATE TABLE zalaczniki (id int PRIMARY KEY, plik bytea); INSERT INTO zalaczniki VALUES (1, '\\x00')";
 const FAR =
   "CREATE FOREIGN DATA WRAPPER nic; CREATE SERVER daleko FOREIGN DATA WRAPPER nic OPTIONS (host 'a.example', password 'tajne-123', url 'x://jan:tajne-123@a.example'); CREATE FOREIGN TABLE zdalna (id int, tresc text) SERVER daleko OPTIONS (table_name 'klienci_eu')";
 

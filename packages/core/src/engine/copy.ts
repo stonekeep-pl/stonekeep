@@ -18,7 +18,7 @@ import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import type { Looked, ToLook } from './looking.js';
 import { planRows, type RowId, type RowIds } from './row-plan.js';
-import { q } from './sql.js';
+import { EQ, q } from './sql.js';
 import type {
   CopyDecision,
   Decision,
@@ -207,7 +207,7 @@ export async function planCopy(
         .filter((c) => !/(?:mail|email)$/.test(normalizeName(c)))
         .map((c) => {
           const { hers } = holdsKey(catalog, table, c, keysFor(herNumbers, c), params, 'hers');
-          return `(coalesce(${value(c)}, '') = '' OR coalesce(${hers}, false))`;
+          return `(coalesce(${value(c)}, '') ${EQ} '' OR coalesce(${hers}, false))`;
         }),
     ].join(' AND ');
   const without = (list: ReadonlyMap<string, ReadonlySet<RowId>>): Rows => {

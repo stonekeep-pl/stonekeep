@@ -12,7 +12,7 @@ import { isDeed, keyName, namesPerson, namesRole, namesSomebody, personKeys } fr
 import { at as tableAt, impliedKeys, plainNames } from './links.js';
 import { EVIDENCE, LABEL, type PiiColumn } from './pii.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
-import { asText, q, qt } from './sql.js';
+import { asText, MATCHES, NE, q, qt } from './sql.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 import type { Unsigned } from './unnamed.js';
 
@@ -373,7 +373,7 @@ export async function rowsOfOthers(
       const { hers } = holdsKey(catalog, table, column, keysFor(known, column), params, 'hers');
       const value = `btrim(${asText(q(column))})`;
       const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${value} <> ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ~ '^[0-9]+$'` : ''} AND NOT coalesce(${hers}, false)`,
+        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${value} ${NE} ''${onlyDigits(catalog, config, table, column) ? ` AND ${value} ${MATCHES} '^[0-9]+$'` : ''} AND NOT coalesce(${hers}, false)`,
         params,
       );
       for (const { k } of r.rows) {

@@ -22,6 +22,8 @@ export const asText = (expression: string): string => `(${expression})::text COL
 
 /** Equal, as the server means it. `=` alone is whatever stands first in `search_path` or fits best. */
 export const EQ = 'OPERATOR(pg_catalog.=)';
+/** Not equal, as the server means it. */
+export const NE = 'OPERATOR(pg_catalog.<>)';
 /** A text against a pattern, as the server means it: `~` alone is looked up in `search_path` too. */
 export const MATCHES = 'OPERATOR(pg_catalog.~)';
 
