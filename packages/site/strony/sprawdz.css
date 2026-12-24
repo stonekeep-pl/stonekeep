@@ -11,7 +11,7 @@
 .zwrot>:not(.blok){position:relative;z-index:3}
 .zwrot h2{font-size:1.15rem;line-height:1.3;font-weight:400;letter-spacing:0;color:#cfcabd;margin-bottom:.7rem;align-self:center}
 .zwrot .mala{color:#c2bdb0;max-width:44rem;margin-top:1rem}.zwrot .kopiuj-st{color:var(--kreda)}
-.zwrot .przycisk,.zlecenie .przycisk{min-height:2.75rem}
+.zwrot .przycisk{min-height:2.75rem}
 .zwrot .przycisk{background:var(--papier);color:var(--tusz);margin-bottom:.8rem}.zwrot .przycisk:hover{background:#fff}
 .zwrot :focus-visible,.dalej :focus-visible{outline-color:var(--kreda)}
 .wynik{font-size:max(17px,.76rem);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -20,20 +20,24 @@
 .polec .fuga{left:calc(-1*var(--x));right:auto;width:100vw;top:auto;bottom:0;height:2.6rem;translate:none}
 .nb{white-space:nowrap}
 .znalezione{box-shadow:0 3px 0 var(--limonka)}
+.zwrot .przycisk:active{background:#cfcabd}
 /* two ways */
 .droga{position:relative;z-index:3;padding:2.4rem var(--x)}
 .start+.droga{padding-top:30vw}
 .droga h2,.dalej h2{font-weight:400;font-size:clamp(1.9rem,3.4vw,4.2rem)}
-.zlecenie{margin:1.3rem 0 .8rem}
+.zlecenie{margin:0 0 .8rem}
 .zlecenie pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:Jost,sans-serif;font-size:1.06rem;line-height:1.55;background:linear-gradient(100deg,#fffaf0,#f7f2e7);padding:1.3rem 1.3rem 1.5rem;margin-inline:calc(-1*var(--x));padding-inline:var(--x);user-select:all}
 .zlecenie pre code{font-family:var(--mono);font-size:max(17px,.9em)}
-.kopiuj{display:none;margin:.9rem 0 .2rem}.js .kopiuj{display:inline-flex}
+/* the action before the letter: the letter is long, the button is what one came for */
+.wyslij{display:flex;flex-wrap:wrap;gap:.7rem;margin:1.1rem 0 0}.wyslij .kopiuj-st{flex:1 0 100%}
+.kopiuj{display:none}.js .kopiuj{display:inline-flex}.wyslij .przycisk+.kopiuj{background:none;color:var(--tusz);box-shadow:inset 0 0 0 1.5px}
+.wyslij .przycisk+.kopiuj:hover{background:#fffaf0}.wyslij .przycisk+.kopiuj:active{background:#cfcabd}
 .kopiuj-st{min-height:1.5em;font-size:max(17px,.95rem);color:var(--blada)}
 .linie{display:grid;gap:.9rem;margin:1.2rem 0}
 .passo{display:flex;gap:.9rem}.krok-n{flex:none;font-weight:400}
 .wiersz{display:flex;width:max-content;max-width:100%;background:#20201e;color:var(--kreda);margin:1rem 0 .2rem}
 .wiersz code{flex:1;min-width:0;padding:.85rem 1.1rem;font-size:max(17px,.95rem);user-select:all;overflow-wrap:anywhere}
-.wiersz .przycisk{min-height:0;background:var(--papier);color:var(--tusz);border:1.5px solid #20201e}.wiersz .przycisk:hover{background:#fff}
+.wiersz .przycisk{min-height:0;background:var(--papier);color:var(--tusz);border:1.5px solid #20201e}.wiersz .przycisk:hover{background:#fff}.wiersz .przycisk:active{background:#cfcabd}
 #sam h3{font-weight:500}
 /* what the terminal says stands in the stone, what it means lies beside it in the light */
 .w-skale{margin:2.4rem calc(-1*var(--x)) 0}.w-skale h3{padding:0 var(--x);margin:0 0 1rem}.w-skale .linie{gap:0;margin:0}
@@ -54,6 +58,7 @@
 .dalej>div{position:relative;z-index:1}
 .dalej .mala{color:#c2bdb0;margin-top:1.5rem}
 .stopka{border-top:1.3px solid #ffffff24}
+@media (max-width:40em){.wyslij .przycisk{flex:1 1 100%}}
 @media (max-width:79.99em){.blok,.bok-l{display:none!important}.glowa{padding-inline:var(--x)}.drogi{margin-right:0}.menu{position:relative;right:auto;color:inherit}}
 @media (min-width:80em){
 .start{display:grid;grid-template-columns:minmax(0,40.5fr) minmax(0,59.5fr);margin-top:calc(-1*var(--hh));padding-top:var(--hh)}
@@ -75,8 +80,8 @@
 .zwrot .blok i:nth-child(1){inset:0 0 7vw 7vw;background:radial-gradient(60% 60% at 46% 24%,#373734,#20201e)}
 .zwrot .blok i:nth-child(2){top:auto;left:0;right:0;bottom:0;height:12vw;background:var(--lezy) 0 0/100% 100%;clip-path:polygon(0 11.37vw,10vw 2.77vw,10vw 0,100% 0,100% 100%)}
 .droga,.start+.droga,.ref-sek{padding:3.4vw var(--x) 4vw}.ref-polecenie>summary{grid-template-columns:minmax(0,35fr) minmax(0,54fr) 2fr;column-gap:5vw}
-#programista .uklad2>div{display:grid;grid-template-columns:minmax(0,35fr) minmax(0,56fr);column-gap:5vw;grid-template-rows:auto auto 1fr}
-#programista h2,#programista .p,#programista .mala{grid-column:1}.zlecenie{grid-column:2;grid-row:1/4;margin:0}
+#programista .uklad2>div{display:grid;grid-template-columns:minmax(0,35fr) minmax(0,56fr);column-gap:5vw;grid-template-rows:auto auto auto 1fr}
+#programista h2,#programista .p,#programista .mala,.wyslij{grid-column:1}.zlecenie{grid-column:2;grid-row:1/5;margin:0}
 #programista .mala{margin-top:1rem}
 .zlecenie pre{margin:0 calc(-1*var(--x)) 0 0;padding:2.2rem calc(var(--x) + 1rem) 2.4rem 3rem;clip-path:polygon(1.3vw 0,1.27vw 2.8%,.95vw 9.3%,1.05vw 12.8%,.72vw 20%,.4vw 26.9%,.44vw 31.4%,.2vw 37.2%,.14vw 51.7%,0 56.5%,.3vw 64.8%,.22vw 71.1%,.56vw 79.3%,.42vw 85.5%,.5vw 93.1%,.45vw 100%,100% 100%,100% 0)}
 #sam{padding-inline:0}#sam .uklad2{padding:0 var(--x)}#sam .uklad2>div{display:grid;grid-template-columns:minmax(0,35fr) minmax(0,56fr);column-gap:5vw;align-items:start}
@@ -97,5 +102,8 @@
 .wiersz{width:100%}
 .dalej{margin-top:12vw;padding:1vw var(--x) 4vw}.dalej::before{height:15vw}
 }
+/* telefon: plik i pewność w osobnych liniach zamiast wiersza uciętego w połowie; znaki wyjścia te same */
+@media screen and (max-width:39.99em){.w3{white-space:pre-wrap;overflow:visible;margin-right:0}.w3 .o{display:none}.w3 .pl{display:block;padding-left:4ch}.w3 .pl .nb{display:inline-block}}
+@media (pointer:coarse),(max-width:39.99em){.dalej .mala{line-height:2.75rem}}
 @media (forced-colors:active){.zwrot::before,.zwrot::after,.dalej::before,.polec::before{display:none}.zwrot,.dalej,.zwrot h2,.zwrot .mala,.zwrot .kopiuj-st,.dalej .mala,.wiersz,.zlecenie pre,.ref .klin-tresc,.ref .klin-tresc code{background:Canvas;color:CanvasText}.sprawa{background:Canvas}.drogi,.menu{color:CanvasText}.znalezione{box-shadow:none;text-decoration:underline}.przycisk{border:1px solid}}
 @media print{body{font-size:10.5pt}.zwrot,.dalej,.dalej>div{background:none;color:#000;margin:0;padding:1rem 0;display:block}.dalej>div{padding:0}.zwrot::before,.zwrot::after,.dalej::before,.polec::before,.przycisk,.ref [data-copy],.kopiuj-st{display:none!important}.zwrot .mala,.zwrot h2,.dalej .mala{color:#333}.w3{white-space:pre-wrap}.wynik{font-size:8.5pt}.polec{padding:0;font-size:9pt}.hero h1{font-size:30pt}.droga,.start+.droga,.hero,.ref-sek{padding:.6rem 0}.zlecenie pre{background:none;padding:0;margin:0;clip-path:none}.wiersz{background:none;color:#000}.wiersz code{padding:.3rem 0}.znalezione{box-shadow:none;text-decoration:underline}li,tr{break-inside:avoid}h2,h3{break-after:avoid}.ref .klin-tresc,.ref .klin-tresc code{background:none;color:#000}}
