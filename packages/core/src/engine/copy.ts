@@ -14,7 +14,8 @@ import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { hangingRows } from './hanging.js';
 import { andBelow, listsToName } from './others.js';
-import { hisOwn } from './walls.js';
+import { nobodyBelow, nowhere } from './places.js';
+import { hisOwn, nobodysOwn } from './walls.js';
 import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import type { Looked, ToLook } from './looking.js';
@@ -289,20 +290,37 @@ export async function planCopy(
   plan.lists = listsToName(catalog, config, pii, scopes);
   plan.notFound = places.notFound;
   plan.judged = places.judged;
-  for (const place of places.hers)
-    for (const [t, l] of await andBelow(
-      client,
-      catalog,
-      ids,
-      undefined,
-      new Map([[place.table, new Set(place.rows)]]),
-      nobodyElse,
-    ))
+  /**
+   * What hangs below rows a person called hers, for the copy. A row whose own column of a customer names
+   * nobody is not hers by the row above it: it is asked about (`nobody` in `uncovered`), and what hangs
+   * below it waits with it, unless it is one of the rows called hers itself (`also`).
+   */
+  const belowSaid = async (start: Rows, also: Rows): Promise<void> => {
+    const under = await andBelow(client, catalog, ids, undefined, start, nobodyElse);
+    const asked: Rows = new Map();
+    for (const [t, l] of under) {
+      const nobody =
+        config.tables[t]?.owner === undefined ? nobodysOwn(catalog, config, t) : undefined;
+      const rows = [...l].filter(
+        (r) => start.get(t)?.has(r) !== true && also.get(t)?.has(r) !== true,
+      );
+      if (nobody === undefined || rows.length === 0) continue;
+      const params: unknown[] = [subject];
+      const among = ids.among(t, rows, params);
+      add(asked, t, await ids.matching(client, t, `${among} AND ${nobody.sql}`, params));
+    }
+    const waits = await andBelow(client, catalog, ids, undefined, asked);
+    for (const [t, l] of under)
       add(
         extra,
         t,
-        [...l].filter((r) => own.get(t)?.has(r) !== true),
+        [...l].filter((r) => own.get(t)?.has(r) !== true && waits.get(t)?.has(r) !== true),
       );
+  };
+  const saidHers: Rows = new Map();
+  for (const { table, rows } of places.hers) add(saidHers, table, rows);
+  for (const place of places.hers)
+    await belowSaid(new Map([[place.table, new Set(place.rows)]]), saidHers);
 
   // --- rows in which she is only named, and nobody else: whose else should they be?
   const onlyNamed: Rows = new Map();
@@ -337,19 +355,16 @@ export async function planCopy(
       const column = keyName(fk);
       const answer = said(table, column);
       if (answer === 'keep') {
-        for (const [t, l] of await andBelow(
-          client,
-          catalog,
-          ids,
-          undefined,
-          new Map([[table, new Set(these)]]),
-          nobodyElse,
-        ))
-          add(
-            extra,
-            t,
-            [...l].filter((r) => own.get(t)?.has(r) !== true),
-          );
+        // Rows below them that name nobody are asked about like below any other row of hers.
+        const start: Rows = new Map([[table, new Set(these)]]);
+        const below = nowhere();
+        await nobodyBelow(client, catalog, config, subject, answers, start, below, undefined);
+        for (const one of below.open) plan.uncovered.push(one);
+        for (const one of below.judged) plan.judged.push(one);
+        const also: Rows = new Map();
+        for (const one of below.hers) add(also, one.table, one.rows);
+        await belowSaid(start, also);
+        for (const [t, l] of also) await belowSaid(new Map([[t, l]]), also);
         continue;
       }
       add(onlyNamed, table, these);

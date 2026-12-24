@@ -205,7 +205,8 @@ describe('a person in a column without a foreign key, in a table of the plan (E0
     expect(r.decisions?.[0]).toMatchObject({
       rows: 1,
       keys: ['comments.post_id'],
-      loses: [{ table: 'comments', columns: ['post_id'], rows: 1, value: 'empty' }],
+      // His comment 1, and comment 4 that names nobody: it is not hers until a person says so.
+      loses: [{ table: 'comments', columns: ['post_id'], rows: 2, value: 'empty' }],
     });
     expect(r.uncovered).toContainEqual({
       table: 'comments',
@@ -213,6 +214,13 @@ describe('a person in a column without a foreign key, in a table of the plan (E0
       columns: ['user_id'],
       rows: 1,
       match: 'id',
+    });
+    expect(r.uncovered).toContainEqual({
+      table: 'comments',
+      reason: 'looks_linked',
+      columns: ['post_id'],
+      rows: 1,
+      nobody: { parent: 'posts', columns: ['user_id'] },
     });
     await run({
       yaml: 'tables: { posts: { sharedRows: { action: keep, reason: x } } }\n',
@@ -257,7 +265,11 @@ describe('a person in a column without a foreign key, in a table of the plan (E0
   it('a plan that also takes such rows holds exactly these rows', async () => {
     await blog();
     await sql(url, 'DELETE FROM comments WHERE id = 1');
-    const places = [{ table: 'comments', column: 'user_id', answer: 'hers' as const }];
+    // Her comments by the number, and the one without a name below her post.
+    const places = [
+      { table: 'comments', column: 'user_id', answer: 'hers' as const },
+      { table: 'comments', column: 'post_id', answer: 'hers' as const },
+    ];
     const seen = (await run({ places })).plan?.keys;
     await sql(url, 'UPDATE comments SET id = 9 WHERE id = 2');
     expect((await run({ places })).plan?.keys).not.toBe(seen);

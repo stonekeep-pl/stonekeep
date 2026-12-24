@@ -12,8 +12,9 @@ import { herKeys, holdsKey, keysFor, onlyDigits } from './her-keys.js';
 import { isDeed, keyName, namesPerson, namesRole, namesSomebody, personKeys } from './key-names.js';
 import { at as tableAt, impliedKeys, plainNames } from './links.js';
 import { EVIDENCE, LABEL, type PiiColumn } from './pii.js';
+import { nobodysOwn, otherExists } from './walls.js';
 import { ROW, type RowId, type RowIds } from './row-plan.js';
-import { q, qt } from './sql.js';
+import { q } from './sql.js';
 import { keysWithoutLink, settledUnrelated } from './unclear-rows.js';
 import type { Unsigned } from './unnamed.js';
 
@@ -252,6 +253,12 @@ export async function rowsOfOthers(
   start: ReadonlyMap<string, ReadonlySet<RowId>> = own,
   /** Whoever typed a country in counts too: to tell a person over which key somebody stands there. */
   typists = false,
+  /**
+   * For the plan of a deletion: rows below hers whose own column of a customer names nobody (empty, a
+   * guest) count as rows of somebody, so that her row above them is asked about and their link is not
+   * emptied in silence. Not in the tables named here: a person said that such rows there are hers.
+   */
+  nobodyIsSomebody?: ReadonlySet<string>,
 ): Promise<RowsOfOthers> {
   const passed = (t: string, c: string): boolean => !typists && typedIn(catalog, config, own, t, c);
   const foreignKeys = catalog.foreignKeys.filter((fk) => !passed(fk.table, keyName(fk)));
@@ -371,18 +378,38 @@ export async function rowsOfOthers(
     const rows = fresh(seenUp, table, all);
     if (rows.size === 0 || !leads(table)) return;
     for (const column of loose.get(table) ?? []) {
-      const params: unknown[] = [];
+      const params: unknown[] = [subject];
       const among = ids.among(table, rows, params);
+      // In a column that names a customer, only a customer who exists is somebody: not a guest (`0`), not
+      // one who is gone. Such a row is nobody's, and a person is asked whose it is (`nobodyBelow`).
+      const exists = otherExists(catalog, config, table, column);
       // A number she shares with somebody else is hers only with the rest of the unique key.
       const { hers } = holdsKey(catalog, table, column, keysFor(known, column), params, 'hers');
       const value = sql.trim(sql.asText(q(column)));
       const r = await client.query<{ k: string }>(
-        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${sql.ne(value, "''")}${onlyDigits(catalog, config, table, column) ? ` AND ${sql.regex(value, "'^[0-9]+$'")}` : ''} AND NOT coalesce(${hers}, false)`,
+        `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${sql.ne(value, "''")}${onlyDigits(catalog, config, table, column) ? ` AND ${sql.regex(value, "'^[0-9]+$'")}` : ''} AND NOT coalesce(${hers}, false)${exists === undefined ? ` AND ${sql.param(1, 'text')} IS NOT NULL` : ` AND ${exists}`}`,
         params,
       );
       for (const { k } of r.rows) {
         mark(at(table, k), column);
         if (namesPerson(column, person) && !withKey(table)) his.set(at(table, k), column);
+      }
+    }
+    if (
+      nobodyIsSomebody !== undefined &&
+      !nobodyIsSomebody.has(table) &&
+      config.tables[table]?.owner === undefined
+    ) {
+      const nobody = nobodysOwn(catalog, config, table);
+      const others = [...rows].filter((r) => !isOwn(table, r));
+      if (nobody !== undefined && others.length > 0) {
+        const params: unknown[] = [subject];
+        const among = ids.among(table, others, params);
+        const r = await client.query<{ k: string }>(
+          `SELECT ${ids.id(table)} AS k FROM ${where(table)} WHERE ${among} AND ${nobody.sql}`,
+          params,
+        );
+        for (const { k } of r.rows) mark(at(table, k), nobody.columns[0] ?? '');
       }
     }
     // Every filled key counts, also one the config calls no ownership: "not hers" is not "nobody's".
@@ -391,12 +418,18 @@ export async function rowsOfOthers(
       if (fk.table !== table || (fk.refTable === table && table === person)) continue;
       if (staff(fk.refTable) || (!isPeople(fk.refTable) && !leads(fk.refTable))) continue;
       if (fk.refTable === person) {
+        // A link that only the config knows promises nothing: a guest (`0`) and a customer who is gone
+        // are nobody there too, as in a column without any link.
+        const gone =
+          fk.source === 'database'
+            ? ''
+            : ` AND EXISTS (SELECT 1 FROM ${where(person)} o WHERE ${joined(fk, 'c', 'o')})`;
         const params: unknown[] = [subject];
         const among = ids.among(table, rows, params);
         const r = await client.query<{ k: string }>(
           `SELECT c.${ROW} AS k FROM (SELECT ${withId(table)} WHERE ${among}) c
             WHERE ${filled(fk)} AND NOT EXISTS (SELECT 1 FROM ${where(person)} p WHERE p.${q(config.subject.key)} = $1
-              AND ${joined(fk)})`,
+              AND ${joined(fk)})${gone}`,
           params,
         );
         for (const { k } of r.rows) mark(at(table, k), keyName(fk));
@@ -560,9 +593,9 @@ export async function andBelow(
         const child = mine ? ids.among(fk.table, mine, params) : `(${only(fk.table, params)})`;
         const above = ids.among(parent, rows, params);
         const r = await client.query<{ k: string }>(
-          `SELECT ${ids.id(fk.table)} AS k FROM ${qt(catalog.schema, fk.table)}
+          `SELECT ${ids.id(fk.table)} AS k FROM ${tableAt(catalog, fk.table)}
             WHERE ${child} AND (${fk.columns.map(q).join(', ')}) IN
-              (SELECT ${fk.refColumns.map(q).join(', ')} FROM ${qt(catalog.schema, parent)} WHERE ${above})`,
+              (SELECT ${fk.refColumns.map(q).join(', ')} FROM ${tableAt(catalog, parent)} WHERE ${above})`,
           params,
         );
         for (const { k } of r.rows) {

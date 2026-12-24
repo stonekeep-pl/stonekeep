@@ -395,6 +395,10 @@ const untouchedPl = (u: UncoveredTable): string => {
   // Found, and nobody has said yet whose it is.
   if (u.reason === 'not_linked' && u.rows !== undefined && u.rows > 0)
     return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
+  if (u.heldBelow)
+    return `${n} bez zmian mimo odpowiedzi „to jej dane”: zależą od nich wiersze innych osób albo zapisy, które muszą zostać`;
+  if (u.nobody !== undefined)
+    return `${n} pod wierszami tej osoby (${u.nobody.parent}) bez wpisanej osoby. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
   if (u.file)
     return 'tabela czyta plik albo wynik programu na serwerze bazy (file_fdw): nie szukano tu danych tej osoby';
@@ -502,7 +506,14 @@ function printDelete(r: DeleteResult, io: Io): void {
     );
   for (const f of r.sideEffects ?? [])
     io.stdout(
-      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}${f.cause === 'no_rights' && f.columns?.length ? ` (${f.columns.join(', ')})` : ''}: ${CHECK[f.cause] ?? f.cause}\n`,
+      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}${f.cause === 'no_rights' && f.columns?.length ? ` (${f.columns.join(', ')})` : ''}: ${CHECK[f.cause] ?? f.cause}\n` +
+        (f.guessed ?? [])
+          .map((g) => {
+            const t = g.slice(0, g.lastIndexOf('.'));
+            const c = g.slice(g.lastIndexOf('.') + 1);
+            return `             wiersze, które ich potrzebują, mają w kolumnie ${g} numer innego klienta, więc są jego. Jeśli ta kolumna nigdy nie wskazuje klienta (np. to numer pracownika), zapisz to w konfiguracji: tables: { ${t}: { notPerson: [{ column: ${c}, reason: 'dlaczego' }] } }\n`;
+          })
+          .join(''),
     );
   printNotes(r.notes, io);
   if (r.subjectFound === false) {

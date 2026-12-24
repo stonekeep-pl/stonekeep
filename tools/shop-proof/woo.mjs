@@ -87,6 +87,12 @@ try {
     const dry = stonekeep(['delete', '--subject-env', 'KTO', '--json'], { KTO: String(anna) });
     const plan = dry.out.trim() === '' ? {} : JSON.parse(dry.out);
     say(
+      `       steps of the engine: ${(part(plan, 'steps') ?? [])
+        .filter((s) => s.rows > 0)
+        .map((s) => `${s.table.slice(PREFIX.length)} ${s.action} ${s.rows}`)
+        .join(', ')}`,
+    );
+    say(
       `       questions of the engine: uncovered ${(part(plan, 'uncovered') ?? []).length}, decisions ${(part(plan, 'decisions') ?? []).length} (exit ${dry.code}): ${(
         part(plan, 'uncovered') ?? []
       )

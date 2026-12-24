@@ -208,6 +208,46 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   });
 
   it.each([
+    ['hers', 'delete'],
+    ['hers', 'anonymize'],
+    ['leave', 'delete'],
+    ['not_hers', 'delete'],
+    [undefined, 'delete'],
+  ] as const)(
+    '4b: his opinion in another database below her order stays, answered %s, %s',
+    async (answer, mode) => {
+      // PostgreSQL: "his opinion in another schema below her order" in other-customers.int (cli). On 8a7fcd2
+      // the plan took her order there and the database refused it. Here a schema is a database.
+      const p = await base(`CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, kwota int);
+        INSERT INTO zamowienia VALUES (1, 1, 10), (2, 1, 20), (3, 2, 30);`);
+      const other = await neighbour(p);
+      await rows(
+        p,
+        `CREATE TABLE "${other}"."opinie" (id int PRIMARY KEY, zamowienie_id int NOT NULL, autor_id int, tresc varchar(60),
+           FOREIGN KEY (zamowienie_id) REFERENCES "${p.name}"."zamowienia" (id));
+         INSERT INTO "${other}"."opinie" VALUES (1, 1, 2, 'opinia Jana');`,
+      );
+      const his = `SELECT id, zamowienie_id, autor_id, tresc FROM "${other}"."opinie"`;
+      const before = JSON.stringify(await rows(p, his));
+      const places =
+        answer === undefined ? [] : [{ table: 'zamowienia', column: 'klient_id', answer }];
+      const plan = await new MysqlConnector(options(p.url)).delete('1', mode, { places });
+      // The order his opinion needs is not planned away: it is held, and the request stays open.
+      expect(
+        plan.steps.find((s) => s.table === 'zamowienia' && s.action === 'delete')?.rows ?? 0,
+      ).toBeLessThan(2);
+      const done = await new MysqlConnector(options(p.url))
+        .delete('1', mode, { dryRun: false, places })
+        .catch((error: unknown) => error as Error);
+      expect(done instanceof Error ? done.message : '').not.toMatch(
+        /\[DATABASE\]|ER_ROW_IS_REFERENCED|1451/,
+      );
+      expect(JSON.stringify(await rows(p, his))).toBe(before);
+      expect(await rows(p, 'SELECT id FROM zamowienia WHERE id = 1')).toEqual([{ id: 1 }]);
+    },
+  );
+
+  it.each([
     ['meta', 'klucz', 'wartosc'],
     ['wp_postmeta', 'meta_key', 'meta_value'],
     ['wp_usermeta', 'meta_key', 'meta_value'],

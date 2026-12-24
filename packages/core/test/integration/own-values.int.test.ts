@@ -171,12 +171,19 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
     expect(found).toEqual(here.map((t) => [t.text, t.fits]));
   });
 
-  // Up to 10,000 signs MySQL compares the pattern, above that the bare value.
-  it.each([2001, 9_800, 10_100, 60_000, 3_000_000])(
-    'finds every one of them behind %i signs of other text too',
-    async (length) => {
+  // Up to 10,000 signs MySQL compares the pattern, above that the bare value; one value alone in a pattern
+  // works to about 20,000. Behind 3,000,000 signs each text is a row of 3 MB that goes through all the
+  // REPLACE of the bare value: its texts go in four parts, so that the time of one part leaves room on a busy
+  // machine (one case of all of them took 42 to 47 s alone).
+  it.each([
+    ...[2001, 9_800, 10_100, 60_000].map((length) => [length, 1, 1] as const),
+    ...[1, 2, 3, 4].map((part) => [3_000_000, part, 4] as const),
+  ])(
+    'finds every one of them behind %i signs of other text too, texts %i of %i',
+    async (length, part, parts) => {
       const p = await harness.place();
-      const there = texts.filter((t) => t.fits);
+      const there = texts.filter((t) => t.fits).filter((_, i) => i % parts === part - 1);
+      expect(there.length).toBeGreaterThan(0);
       await run(p.admin, 'CREATE TABLE t (id int PRIMARY KEY, v longtext)');
       for (const [i, { text }] of there.entries())
         await run(p.admin, "INSERT INTO t VALUES (?, CONCAT(REPEAT('6 ab@ ', ?), ?))", [

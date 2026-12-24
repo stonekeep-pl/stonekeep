@@ -248,14 +248,28 @@ export interface UncoveredTable {
   below?: { table: string; rows: number }[];
   /**
    * Rows of other customers that point at the rows found here: his order in a category with her number.
-   * They are never deleted or copied with them.
+   * They are never deleted or copied with them. `guessed`: columns without a foreign key and without the
+   * name of a customer (`autor_id`) whose number of another customer makes them his; `notPerson` for such
+   * a column says that it never names one.
    */
-  usedBy?: { table: string; rows: number }[];
+  usedBy?: { table: string; rows: number; guessed?: string[] }[];
+  /**
+   * Rows a person called hers that stay all the same: rows of other people, or records that are kept, hang
+   * below them.
+   */
+  heldBelow?: true;
   /**
    * Her number in `columns` is the number of another person too (`nr = 5` in two shops), and nothing in the
    * row says which of them is meant. Such rows are never deleted or copied as hers.
    */
   sharedKey?: true;
+  /**
+   * These rows point at rows of hers in `parent` through `columns` of the entry, and their own columns of a
+   * customer (`nobody.columns`) name nobody: empty, a guest, a customer who is gone. They are not hers until
+   * a person says so: neither deleted nor copied. `savedCopy`: columns of an answer about the copy in the
+   * config (`copyRows`) that decided such rows before and does not any more; a run says so.
+   */
+  nobody?: { parent: string; columns: string[]; savedCopy?: string[] };
   /** Of `rows`: those that write her number another way, `007`, `7.0` or `+7` for 7. */
   written?: number;
 }
@@ -313,8 +327,10 @@ type DecisionAbout =
        * So many of them stay also after the answer "delete": rows that stay point at them through `by`
        * (`table.column`), a link that may not be empty. No row of another person is deleted for it; the
        * mode `anonymize` clears her data in such a row. Missing: none.
+       * `guessed`: columns (`table.column`) without a foreign key whose number of another customer makes
+       * the rows that hold hers his, though their name only may mean a person (`autor_id`).
        */
-      held?: { rows: number; by: string[] };
+      held?: { rows: number; by: string[]; guessed?: string[] };
     }
   /** Records a law may order to keep: `tables.<table>.retain` or `erase`. */
   | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number };
@@ -400,6 +416,12 @@ export interface ScopeFinding {
     tested: string;
     setting?: { name: string; here: string | null; proven: string | null };
   };
+  /**
+   * For `still_needed`: columns (`table.column`) without a foreign key whose number of another customer
+   * makes the rows that need hers his, though their name only may mean a person (`autor_id`). `notPerson`
+   * for such a column says that it never names a customer.
+   */
+  guessed?: string[];
   /** Id of the rule and its last day, for `retention`. */
   rule?: string;
   until?: string | null;

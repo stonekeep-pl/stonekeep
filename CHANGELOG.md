@@ -14,6 +14,10 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   scan that did not read every schema file), `"language"` in `stonekeep.config.json`, and
   `owner`, `sharedRows` or `unrelatedTables` in `stonekeep.connector.yaml` (the answers of a dry run in a terminal). Every
   command of 0.9.0 that reads them exits 2. Commit the files before you update, and let the whole team update together.
+- **An answer about the copy saved for the text of rows without a person (`copyRows` on `tresc` and the like, for
+  a comment under her post whose `user_id` is empty) no longer decides them.** Such rows are asked about once, for
+  the copy and the deletion alike, with `--place table.column=hers` or `=not-hers`; before the answer they are in no
+  copy, and `export` says that the saved answer no longer counts.
 - **Scripts that read the text of `check` lose their numbers:** "personal data fields detected" is now "pola z danymi osobowymi: N".
   Read `--format json` (`ok`, `unmapped`) or the exit code.
 - **`scan` ends with 4 when it did not read every schema file** (a file it cannot parse, a project over 25 MB, five minutes
@@ -32,7 +36,16 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   (`007`, `7.0`, `+7`) is found and counted. A guest (`0`, `-1`, empty) and a customer who is gone are nobody, not
   another customer. Where his row needs hers through a link that may not be empty, the question says that her row
   stays and names `--mode anonymize`. New in the JSON of a plan: `sharedKey`, `written` and `usedBy` in `uncovered`,
-  `loses` and `held` in a decision of the kind `shared`.
+  `loses` and `held` in a decision of the kind `shared`. "Hers" about a place (`--place t.c=hers`) no longer takes the
+  rows of another customer that hang below those rows: they stay, the row of hers they need stays, and the request
+  stays open. A row below hers whose own column of a customer is empty or names nobody (a guest order in her
+  category) is a question of its own (`nobody` in `uncovered`) and is neither deleted nor copied before the answer.
+  Rows the program kept itself are no longer reported as rows "the database kept in spite of the operation".
+  A row below hers with the number of another customer in a column that only may name a person (`autor_id`) is his
+  after every answer; `notPerson` for the column, offered in the dialog, says that it never names a customer. A place
+  of more than 500 rows is no longer held as a whole: only the rows that rows of others hang below stay (`heldBelow`).
+  The copy asks about a row of nobody also below a row a person put into the copy or called hers, and a guest or a
+  customer who is gone behind a link of the config is nobody, as in a column without a link.
 
 - **Reports use the words of their reader:** "Nic nie blokuje, ale N pytań czeka" while questions wait; data no longer
   kept are named; a report about a request with nothing compared is called "Raport realizacji wniosku"; both reports say

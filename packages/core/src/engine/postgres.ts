@@ -16,6 +16,7 @@ import { buildExportZip, sha256Hex, writeFileAtomic, type ExportTable } from './
 import { applyConfig, introspect, type Catalog, type TableInfo } from './catalog.js';
 import { emptyTable, type ConnectorConfig } from './config.js';
 import { sqlOf, type Dialect } from './dialect.js';
+import { hisByGuess } from './walls.js';
 import { buildScopes, childrenFirst, pointsAt, type Scope } from './graph.js';
 import { personKeys } from './key-names.js';
 import { withoutUnclearKeys } from './kinds.js';
@@ -164,6 +165,16 @@ const textColumns = (catalog: Catalog, table: string): string[] =>
 type Loses = NonNullable<Extract<Decision, { kind: 'shared' }>['loses']>;
 type Held = NonNullable<Extract<Decision, { kind: 'shared' }>['held']>;
 
+/** The rows that hold hers, with the columns that make them his only by a guess about their name. */
+function heldBy(catalog: Catalog, config: ConnectorConfig, rows: number, keys: string[]): Held {
+  const by = [...new Set(keys)].sort();
+  const guessed = by.flatMap((b) => {
+    const t = b.slice(0, b.lastIndexOf('.'));
+    return hisByGuess(catalog, config, t).map((c) => `${t}.${c}`);
+  });
+  return { rows, by, ...(guessed.length > 0 ? { guessed } : {}) };
+}
+
 /**
  * Rows of other tables that hang below the shared rows of each asked table and go only if those are
  * deleted. Counted as if every one of these questions were answered "delete", because answers work
@@ -225,7 +236,14 @@ async function belowShared(
         .sort((a, b) => (a.table < b.table ? -1 : 1)),
       loses: loses.sort((a, b) => (a.table < b.table ? -1 : 1)),
       ...(needed.length > 0
-        ? { held: { rows: needed.length, by: [...new Set(needed.map((s) => s.by))].sort() } }
+        ? {
+            held: heldBy(
+              catalog,
+              config,
+              needed.length,
+              needed.map((s) => s.by),
+            ),
+          }
         : {}),
     });
   }
@@ -1113,6 +1131,8 @@ export class PostgresConnector implements Connector {
     mode: DeleteMode,
     subject: string,
     config: ConnectorConfig,
+    /** Tables where a person said that the rows below hers that name nobody are hers. */
+    saidHers: ReadonlySet<string>,
   ): Promise<{
     rows: RowPlan;
     statements: Statements;
@@ -1145,6 +1165,7 @@ export class PostgresConnector implements Connector {
         order,
         (table) => holdsPeople(catalog, config, table, byTable),
         byTable,
+        saidHers,
       );
     const rows = await replan(config);
     const make = (choices: Choices): Statements =>
@@ -1392,11 +1413,14 @@ export class PostgresConnector implements Connector {
         );
         // The catalog was read before this lock. Inside a dry run a change cannot be seen: see below.
         if (!dryRun && (await this.schemaMark(client)) !== mark) throw schemaChanged();
-        let plan = await this.plan(client, catalog, mode, subject, config);
+        const saidHers = new Set(
+          (options.places ?? []).filter((a) => a.answer === 'hers').map((a) => a.table),
+        );
+        let plan = await this.plan(client, catalog, mode, subject, config, saidHers);
         const earlier = await outgrownAnswers(client, catalog, config, plan.rows, subject);
         if (earlier.before.size > 0) {
           ({ config } = earlier);
-          plan = await this.plan(client, catalog, mode, subject, config);
+          plan = await this.plan(client, catalog, mode, subject, config, saidHers);
         }
         const { rows, scopes } = plan;
         const { ids } = rows;
@@ -1433,13 +1457,16 @@ export class PostgresConnector implements Connector {
             const these = [...list.values()].filter(
               (s) => s.reason === 'needed' && (s.record === true) === (cause === 'record_needs'),
             );
-            if (these.length > 0)
-              sideEffects.push({
-                table,
-                cause,
-                rows: these.length,
-                columns: [...new Set(these.map((s) => s.by))].sort(),
-              });
+            if (these.length === 0) continue;
+            const by = [...new Set(these.map((s) => s.by))].sort();
+            const { guessed } = heldBy(catalog, config, these.length, by);
+            sideEffects.push({
+              table,
+              cause,
+              rows: these.length,
+              columns: by,
+              ...(cause === 'still_needed' && guessed ? { guessed } : {}),
+            });
           }
           if (table === subjectTable && needs.length > 0) needed = true;
         }
@@ -1481,6 +1508,7 @@ export class PostgresConnector implements Connector {
           rows.own,
           going,
           subject,
+          [...this.piiByTable(catalog).byTable.values()].flat(),
         );
         for (const { table, rows: list } of mine.held)
           uncovered.push({
@@ -1490,6 +1518,7 @@ export class PostgresConnector implements Connector {
             columns: what.answers
               .filter((a) => a.table === table && a.answer === 'hers')
               .map((a) => a.column),
+            heldBelow: true,
           });
         const policy = options.retention?.policy;
         decisions = [
