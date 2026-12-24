@@ -510,9 +510,17 @@ export function databaseCoverage(result: DeleteResult): ResourceCoverage[] {
 
     byTable.set(step.table, entry);
   }
+  // Rows the program left itself, because rows that stay need them, are said with that cause below. Only
+  // what is left beyond them did the database keep (a trigger, a soft delete).
+  const kept = new Map<string, number>();
+  for (const f of result.sideEffects ?? [])
+    if (f.cause === 'still_needed' || f.cause === 'record_needs')
+      kept.set(f.table, (kept.get(f.table) ?? 0) + (f.rows ?? 0));
   for (const [resource, { rows, retained, remaining }] of byTable) {
+    const byDatabase = remaining - (kept.get(resource) ?? 0);
+    if (remaining > 0 && byDatabase <= 0) continue;
     if (remaining > 0)
-      out.push({ resource, state: 'unknown', reason: 'still_present', count: remaining });
+      out.push({ resource, state: 'unknown', reason: 'still_present', count: byDatabase });
     // 0 rows of a retained table may also mean that an earlier run already cut the link to the
     // person, so the rule needs an approval either way.
     else if (retained)
