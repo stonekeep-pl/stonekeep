@@ -116,10 +116,44 @@ export const changeTitle = (kind: ChangeKind): string =>
 export const isKnownService = (i: Pick<ChangeItem, 'kind' | 'via' | 'recipient'>): boolean =>
   i.kind === 'unknown-recipient' && i.recipient !== undefined && i.recipient === i.via;
 
+const SERVICE_LABELS: readonly (readonly [RegExp, string])[] = [
+  [/^openai$/, 'OpenAI'],
+  [/^@anthropic-ai\//, 'Anthropic'],
+  [/^@google\//, 'Google AI'],
+  [/^@mistralai\//, 'Mistral'],
+  [/^cohere-ai$/, 'Cohere'],
+  [/^groq-sdk$/, 'Groq'],
+  [/^ollama$/, 'Ollama'],
+  [/^replicate$/, 'Replicate'],
+  [/^@huggingface\//, 'Hugging Face'],
+  [/^@aws-sdk\//, 'Amazon AWS'],
+  [/^@azure\//, 'Microsoft Azure'],
+  [/^@google-cloud\//, 'Google Cloud'],
+  [/^nodemailer$/, 'poczta e-mail'],
+  [/^@sendgrid\//, 'SendGrid'],
+  [/^mailgun\.js$/, 'Mailgun'],
+  [/^postmark$/, 'Postmark'],
+  [/^resend$/, 'Resend'],
+  [/^twilio$/, 'Twilio'],
+  [/^@slack\//, 'Slack'],
+  [/^stripe$/, 'Stripe'],
+  [/^@sentry\//, 'Sentry'],
+  [/^posthog-/, 'PostHog'],
+  [/^mixpanel/, 'Mixpanel'],
+  [/^@amplitude\//, 'Amplitude'],
+  [/^firebase/, 'Firebase'],
+  [/^@supabase\//, 'Supabase'],
+  [/^algoliasearch$/, 'Algolia'],
+  [/^@hubspot\//, 'HubSpot'],
+];
+/** The name of the service behind a package, as its customers know it. */
+export const serviceLabel = (name: string): string =>
+  SERVICE_LABELS.find(([pattern]) => pattern.test(name))?.[1] ?? name;
+
 function wordsOf(i: ChangeItem): { title: string; ask: string } {
   if (isKnownService(i))
     return {
-      title: 'Nowe lub zmienione zapytanie do znanej usługi, nie wiadomo, co zawiera',
+      title: `Nowe lub zmienione zapytanie do znanej usługi${i.isPlain ? '' : ', nie wiadomo, co zawiera'}`,
       ask: 'Co jest w tym zapytaniu i czy są w nim dane osobowe?',
     };
   // nobody signs a contract with a system of one's own

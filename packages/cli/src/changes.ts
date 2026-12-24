@@ -11,6 +11,7 @@ import {
   readFileSync,
   readSync,
   readlinkSync,
+  realpathSync,
   statSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -968,6 +969,7 @@ async function codeTransfers(
       different.map((s) => s.flows),
       map,
       () => performance.now() >= until,
+      { before: sourcesOf(folder, textOf), now: sourcesOf(config.root, textOf) },
     );
     const isRead = (file: string): boolean =>
       seen.now.has(file) &&
@@ -1036,11 +1038,31 @@ async function codeTransfers(
   }
 }
 
+/** The files that an import of a changed one can mean. Nothing outside of the folder is opened. */
+function sourcesOf(
+  root: string,
+  textOf: (root: string, path: string) => { text: string }[],
+): { has(path: string): boolean; read(path: string): string | undefined } {
+  const read = (path: string): string | undefined =>
+    isScript(path) && isInside(root, path) ? textOf(root, path)[0]?.text : undefined;
+  return { has: (path) => read(path) !== undefined, read };
+}
+
+/** Links are followed first: a file that only looks as if it were in the folder stays closed. */
+function isInside(root: string, path: string): boolean {
+  try {
+    const way = relative(realpathSync(root), realpathSync(join(root, path)));
+    return way !== '' && !way.startsWith('..') && !isAbsolute(way);
+  } catch {
+    return false;
+  }
+}
+
 /** A free text that no schema has: only its name in the code says what it is. */
 const isAskedByName = ({ source }: PathFinding): boolean =>
   source.unassessed === true && source.basis === 'name_rule';
 const fieldAndRecipient = ({ source, sink }: PathFinding): string =>
-  `${source.field}|${sink.kind}|${sink.recipient.name}`;
+  `${source.field}|${sink.kind}|${sink.recipient.host ?? sink.recipient.name}`;
 
 /** At most this many files are looked up in git one by one. */
 const MAX_LOOKUPS = 20;

@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import {
   isInnerAddress,
   isKnownService,
+  serviceLabel,
   RECORD_COLUMNS,
   StonekeepError,
   UNDETERMINED,
@@ -191,6 +192,21 @@ function wordsForCalls(calls: readonly ChangeItem[]): typeof TO_SERVICES | undef
   if (known === 0) return undefined;
   return known === calls.length ? TO_SERVICES : TO_ANYBODY;
 }
+const MAX_NAMES = 3;
+/** Services and hosts by name, so that the client knows what the question is about. Never a name from the code. */
+function namesOfCalls(calls: readonly ChangeItem[]): string {
+  const said = calls.map((i) =>
+    isKnownService(i)
+      ? serviceLabel(i.recipient ?? '')
+      : i.isHost && i.recipient !== undefined
+        ? spokenRecipient(i.recipient)
+        : undefined,
+  );
+  const names = [...new Set(said.filter((x) => x !== undefined))].sort();
+  if (names.length === 0) return '';
+  const isMore = names.length > MAX_NAMES || said.includes(undefined);
+  return `: ${names.slice(0, MAX_NAMES).join(', ')}${isMore ? ' i inne' : ''}`;
+}
 /** Why a file was not read, in the words of the client. */
 const UNREAD: Readonly<Record<UnreadReason, string>> = {
   language: 'napisane w języku, którego Stonekeep nie czyta',
@@ -345,7 +361,11 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       item: i,
       key: keyOf(i, review.scope),
       about: about(i.fieldId),
-      category: i.category === undefined ? null : dataCategoryLabel('pl', i.category),
+      // nobody has assessed the field: `unknown` is a word of the program and no kind of data
+      category:
+        i.category === undefined || i.category === 'unknown'
+          ? null
+          : dataCategoryLabel('pl', i.category),
       to: null,
       answers: null,
       exception: exceptionOf(i),
@@ -431,11 +451,12 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       }
       const same = review.items.filter((x) => x.kind === i.kind && x.decision !== 'show');
       const words = wordsForCalls(same) ?? group;
+      const known = i.kind === 'unknown-recipient' ? namesOfCalls(same) : '';
       entries.push({
         ...base,
         key: digest(review.scope.organization ?? '', review.scope.project, i.kind),
         what: words.what,
-        about: `${words.about} (${same.length})`,
+        about: `${words.about}${known} (${same.length})`,
         state: same.some((x) => x.decision === 'block') ? 'stopped' : 'open',
         question: words.question,
       });
