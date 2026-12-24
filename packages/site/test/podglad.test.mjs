@@ -543,6 +543,19 @@ describe('files that stay closed', () => {
     assert.ok(ciezkie.odmowy[0].ile > 0);
   });
 
+  it('a big file that reached the scanner all the same would be a gap, not "no schema"', async () => {
+    const bytes = new Uint8Array(6 * 1024 * 1024).fill(32);
+    bytes.set(new TextEncoder().encode('{"a":1}'));
+    const a = await schemat([
+      { path: 'db/1.sql', bytes: new TextEncoder().encode('CREATE TABLE k (email text);') },
+      { path: 'wielki.json', bytes },
+    ]);
+    assert.ok(
+      a.niesprawdzone.some((x) => x.includes('wielki.json')),
+      JSON.stringify([a.niesprawdzone, a.warnings, a.incomplete]),
+    );
+  });
+
   it('the choice by name loses no personal field of the fixtures', async () => {
     const dir = join(repo, 'fixtures');
     const nazwy = wszystkie(dir);
