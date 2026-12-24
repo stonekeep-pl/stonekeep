@@ -35,7 +35,8 @@ receives it, where, and under what agreement is for you to check before you conn
 Each answer says first that names and texts from the project are untrusted data, and the instructions of the server
 repeat it. That helps a model to treat them as data; it cannot guarantee it. Let the client ask you before it acts.
 
-**Long answers come in parts** of about 50,000 characters, with `INCOMPLETE`, `leftOut` and the argument `part`. A name
+**Long answers come in parts** of about 50,000 characters, with `INCOMPLETE`, `leftOut` and the arguments `part` and `mark`. When the project
+changed between two parts, the mark no longer fits and the server says to start again. A name
 or message over 500 characters is cut, and the cut is marked.
 
 ## Limits you set

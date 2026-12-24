@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCopy } from './build-copy.mjs';
@@ -520,6 +521,30 @@ describe('the example pages', () => {
       }
     }
     assert.deepEqual(problems, []);
+  });
+
+  it('links outside a sentence are 44 px high for a finger on every subpage', () => {
+    for (const f of ['raport-przykladowy.html', 'sprawdz-projekt.html', 'demo.html', 'opinia.html'])
+      assert.match(distText(f), /@media \(pointer:coarse\),\(max-width:63\.99em\)\{:is\(\.znak,\.stopka nav a,\.linki a\)\{[^}]*min-height:2\.75rem/, f);
+  });
+
+  it('the example report shows first what the published version does, and the next version only under the divider', async () => {
+    const html = distText('raport-przykladowy.html');
+    const [pierwszy, drugi] = html.slice(html.indexOf('<main')).split('Drugi przykład:');
+    assert.ok(drugi, 'the divider');
+    assert.match(pierwszy, /<h1[\s\S]*Jedno pole bez wpisu w mapie/);
+    assert.match(pierwszy, /FAIL {2}Stonekeep check: 1 unmapped personal data field/);
+    assert.match(pierwszy, /kod wyjścia 1/);
+    assert.match(pierwszy, /href="sprawdz-projekt\.html"/);
+    assert.doesNotMatch(pierwszy, /następnej wersji/);
+    assert.match(drugi, /Sprawa otwarta/);
+    // the rows are read from the first page, and the build stops when the page and the recording say different things
+    const { kontrola } = await import('../strony/raport.mjs');
+    const site = new URL('../', import.meta.url);
+    const strona = readFileSync(new URL('index.html', site), 'utf8');
+    const sciezka = JSON.parse(readFileSync(new URL('dol/dane/sciezka-pola.json', site), 'utf8'));
+    assert.deepEqual(kontrola(strona, sciezka).pola.map((p) => p.brak), [true, false, false, false]);
+    assert.throws(() => kontrola(strona.replace('class="brak"', 'class="jest"'), sciezka), /nie zgadzają się/);
   });
 
   it('the example says that it is a simulation', () => {
@@ -1026,6 +1051,15 @@ describe('no forbidden things (contract of the redesign)', () => {
     assert.deepEqual(bad, []);
   });
 
+  it('the menu starts with the two ways on every page, and its open sheet can be scrolled', () => {
+    for (const f of ['index.html', 'raport-przykladowy.html', 'sprawdz-projekt.html']) {
+      const menu = distText(f).split('id="menu"')[1].split('</details>')[0];
+      const cele = [...menu.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+      assert.deepEqual(cele.slice(0, 2), ['raport-przykladowy.html', 'sprawdz-projekt.html'], f);
+    }
+    assert.match(css, /\.menu\[open\] nav\s*\{[^}]*overflow-y:\s*auto/);
+  });
+
   it('CSS does not lock the page scroll (no overflow:hidden on html or body)', () => {
     assert.doesNotMatch(
       css,
@@ -1073,6 +1107,19 @@ describe('weights (gzip level 6, upper bound; lab numbers, not field data)', () 
       .flatMap((e) => (e.attrs.srcset ?? e.attrs.src).split(','))
       .map((c) => c.trim().split(/\s+/)[0]);
   };
+
+  it('the pictures of the lower sections wait for the visitor, and without the script nothing waits', () => {
+    const html = distText('index.html');
+    const glowa = html.slice(0, html.indexOf('</head>'));
+    // only the script switches the waiting on, and it stands before the styles that ask for the pictures
+    assert.ok(glowa.indexOf("h.dataset.czeka = ''") > 0);
+    assert.ok(glowa.indexOf("h.dataset.czeka = ''") < glowa.search(/<style|rel="stylesheet"/));
+    assert.doesNotMatch(html, /<html[^>]*data-czeka/);
+    const css = readFileSync(new URL('../przekroj.css', import.meta.url), 'utf8');
+    const regula = css.slice(css.lastIndexOf('@media screen'));
+    for (const w of ['background-image', 'border-image-source', 'mask-image']) assert.ok(regula.includes(`${w}: none !important`), w);
+    for (const sel of regula.match(/^ {2}html.*$/gm)) assert.match(sel, /^ {2}html\[data-czeka\] :is\(\.dol \.d, \.foot\):not\(\[data-blisko\]\)/);
+  });
 
   it('first screen before the scene (HTML, CSS, fonts, the still, entry script) is at most 500 KB', (t) => {
     const parts = {
@@ -1169,5 +1216,290 @@ describe('weights (gzip level 6, upper bound; lab numbers, not field data)', () 
     const n = gz(readFileSync(join(dist, 'index.html')));
     t.diagnostic(`index.html ${kb(n)} gzip, ${kb(statSync(join(dist, 'index.html')).size)} raw`);
     assert.ok(n <= 120 * 1024);
+  });
+});
+
+/* ---------- repairs of 24.12.2026 ---------- */
+
+// skrypty/tresc.js in a page that is not there: enough of the DOM for the header to react to scrolling and to a click.
+function naglowekNaProbie({ odstepStrony, marginesSekcji, wysokoscGlowy }) {
+  const sluchacze = {};
+  const klasy = new Set();
+  const zegary = new Map();
+  let nrZegara = 0;
+  function Element() {}
+  const html = new Element();
+  const cel = new Element();
+  const odnosnik = new Element();
+  odnosnik.closest = (s) => (s === 'a[href^="#"]' ? odnosnik : null);
+  odnosnik.getAttribute = () => '#demo';
+  const okno = {
+    Element,
+    scrollY: 0,
+    document: {
+      documentElement: html,
+      querySelector: (s) =>
+        s === '.glowa'
+          ? {
+              offsetHeight: wysokoscGlowy,
+              classList: {
+                toggle: (k, tak) => (tak ? klasy.add(k) : klasy.delete(k)),
+                remove: (k) => klasy.delete(k),
+              },
+              addEventListener() {},
+            }
+          : null,
+      getElementById: (id) => (id === 'demo' ? cel : null),
+    },
+    getComputedStyle: (el) =>
+      el === html
+        ? { scrollPaddingTop: `${odstepStrony}px` }
+        : { scrollMarginTop: `${marginesSekcji}px` },
+    addEventListener: (typ, fn) => (sluchacze[typ] ??= []).push(fn),
+    requestAnimationFrame: (fn) => fn(0),
+    setTimeout: (fn) => (zegary.set(++nrZegara, fn), nrZegara),
+    clearTimeout: (nr) => zegary.delete(nr),
+  };
+  vm.runInNewContext(distText('skrypty/tresc.js'), okno);
+  const zdarzenie = (typ, e = {}) => (sluchacze[typ] ?? []).forEach((fn) => fn(e));
+  return {
+    przewin(y) {
+      okno.scrollY = y;
+      zdarzenie('scroll');
+    },
+    kliknijOdnosnik: () => zdarzenie('click', { target: odnosnik }),
+    kolko: () => zdarzenie('wheel'),
+    minelo() {
+      const teraz = [...zegary.values()];
+      zegary.clear();
+      teraz.forEach((fn) => fn());
+    },
+    schowany: () => klasy.has('schowany'),
+  };
+}
+
+describe('the header and a link to a section (found 24.12.2026: the footer link put the heading under the header)', () => {
+  const szeroki = { odstepStrony: 59, marginesSekcji: -59, wysokoscGlowy: 59 };
+  const telefon = { odstepStrony: 52, marginesSekcji: 0, wysokoscGlowy: 52 };
+
+  it('on a wide screen the lower sections land on the very edge of the window: the header strip is given back', () => {
+    assert.match(distText('przekroj.css'), /html\s*\{[^}]*scroll-padding-top:\s*var\(--hh\)/);
+    assert.match(
+      distText('dol/dol.css'),
+      /\.dol>\.d:not\(\.d-raport\)\{scroll-margin-top:calc\(-1\*var\(--hh\)\)\}/,
+    );
+  });
+
+  it('a jump upwards to such a section keeps the header away, and the next scroll of the visitor brings it back', () => {
+    const s = naglowekNaProbie(szeroki);
+    s.przewin(9000);
+    s.przewin(17000);
+    assert.equal(s.schowany(), true, 'going down hides the header');
+    s.kliknijOdnosnik();
+    for (const y of [16600, 16000, 15500, 15427]) s.przewin(y);
+    assert.equal(s.schowany(), true, 'the header must not cover the heading the link leads to');
+    s.minelo();
+    s.przewin(15400);
+    assert.equal(s.schowany(), false, 'scrolling up by hand shows the header as before');
+  });
+
+  it('a header that was in view when the link was pressed gives way too', () => {
+    const s = naglowekNaProbie(szeroki);
+    s.przewin(17000);
+    s.przewin(16900);
+    assert.equal(s.schowany(), false);
+    s.kliknijOdnosnik();
+    s.przewin(15427);
+    assert.equal(s.schowany(), true);
+  });
+
+  it('where the section lands under the header (a phone) nothing changes: the header comes back on the way up', () => {
+    const s = naglowekNaProbie(telefon);
+    s.przewin(17000);
+    s.kliknijOdnosnik();
+    s.przewin(16317);
+    assert.equal(s.schowany(), false);
+    // the open menu of a phone makes the header as tall as the window: that is no reason to keep it away
+    const m = naglowekNaProbie({ ...telefon, wysokoscGlowy: 844 });
+    m.przewin(17000);
+    m.kliknijOdnosnik();
+    m.przewin(5153);
+    assert.equal(m.schowany(), false);
+  });
+
+  it('the visitor takes over at once: a wheel during the jump ends it, and without a link nothing is different', () => {
+    const s = naglowekNaProbie(szeroki);
+    s.przewin(17000);
+    s.kliknijOdnosnik();
+    s.przewin(16600);
+    s.kolko();
+    s.przewin(16500);
+    assert.equal(s.schowany(), false);
+    const bez = naglowekNaProbie(szeroki);
+    bez.przewin(17000);
+    bez.przewin(16000);
+    assert.equal(bez.schowany(), false);
+    bez.przewin(60);
+    bez.przewin(100);
+    assert.equal(bez.schowany(), false, 'near the top the header always stands');
+  });
+});
+
+// WCAG contrast of two colours written as #rrggbb.
+const jasnoscWzgledna = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const f = (v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+};
+const kontrastBarw = (a, b) => {
+  const [x, y] = [jasnoscWzgledna(a), jasnoscWzgledna(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+
+describe('light words keep a dark ground without their picture (found 24.12.2026)', () => {
+  const dolCss = distText('dol/dol.css');
+  const telefonCss = distText('dol/telefon.css');
+  const jasny = dolCss.match(/--jasny:(#[0-9a-f]{6})/)[1];
+  const ciemne = (hex, gdzie) =>
+    assert.ok(kontrastBarw(jasny, hex) >= 4.5, `${gdzie}: ${hex} under ${jasny} gives ${kontrastBarw(jasny, hex).toFixed(2)}:1`);
+
+  it('the footer has its dark colour under the gradient, so it is there when the gradient is not', () => {
+    const m = dolCss.match(/\.foot\{[^}]*background:(#[0-9a-f]{6}) linear-gradient\(/);
+    assert.ok(m, 'the .foot rule names a colour before its gradient');
+    ciemne(m[1], 'footer');
+  });
+
+  it('the open answer has a dark layer under the cleft picture on every width', () => {
+    const szeroko = dolCss.match(
+      /\.faq-item\[open\]>\.faq-a\{[^}]*background:url\([^)]*szczelina-niska-szeroki\.webp\)[^,;}]*,linear-gradient\((#[0-9a-f]{6}),\1\)/,
+    );
+    assert.ok(szeroko, 'wide: a plain layer after the picture');
+    ciemne(szeroko[1], 'answer, wide');
+    const waskie = [
+      ...telefonCss.matchAll(
+        /\.dol :is\(\.d-faq \.faq-item,\.d-raport \.pelny\)\[open\]>:is\(\.faq-a,\.pelny-klin\)\{background:linear-gradient\((#[0-9a-f]{6}),\1\)/g,
+      ),
+    ];
+    assert.equal(waskie.length, 2, 'phone and tablet each have their own rectangle');
+    for (const m of waskie) ciemne(m[1], 'answer, narrow');
+    // they stand after the rule that takes the background of the answer away, or that one would win
+    assert.ok(
+      telefonCss.indexOf(waskie[0][0]) >
+        telefonCss.search(/:is\(\.faq-a,\.pelny-klin\)\{[^}]*background:none;/),
+    );
+  });
+
+  it('the ground of the command plate begins above its caption', () => {
+    const m = dolCss.match(
+      /\.d-start \.kadr>\.tlo\{background:linear-gradient\((#[0-9a-f]{6}),\1\) [\d.]+vw ([\d.]+)vw\/[\d.]+vw ([\d.]+)vw no-repeat\}/,
+    );
+    assert.ok(m);
+    ciemne(m[1], 'plate');
+    const gora = Number(m[2]);
+    const dol = gora + Number(m[3]);
+    // the caption is the first line of .plyta-term: its top is the first number of every `top:calc(Nvw - 40svh)` of the plate
+    const podpisy = [...dolCss.matchAll(/\.plyta-term\{[^}]*top:calc\(([\d.]+)vw - 40svh\)/g)].map((x) => Number(x[1]));
+    assert.ok(podpisy.length >= 2, 'both positions of the plate were found');
+    for (const t of podpisy) assert.ok(gora <= t - 0.5, `ground from ${gora}vw, caption at ${t}vw`);
+    // and it still ends under the list of what the command touches (its foot stands at 43.2vw)
+    const stopa = Number(dolCss.match(/\.skutki-polecenia\{[^}]*top:calc\(([\d.]+)vw - 40svh\)/)[1]);
+    assert.ok(dol >= stopa, `ground to ${dol}vw, list to ${stopa}vw`);
+  });
+
+  it('a section that waits for its pictures gives its light words a dark colour meanwhile (axe reads this state)', () => {
+    // przekroj.css takes every background picture of a waiting section away; these are the light texts that stand on one
+    const czekaja = [
+      ...dolCss.matchAll(/html\[data-czeka\](?:\[data-dol=gotowe\])? \.dol \.d:not\(\[data-blisko\]\) ([^{]+)\{background-color:(#[0-9a-f]{6})\}/g),
+    ];
+    const kto = czekaja.map((m) => m[1]);
+    for (const s of ['.plyta-term>.plyta-polecenie', '.faq-item[open]>.faq-a', '.kroki li>.skutki-polecenia'])
+      assert.ok(kto.includes(s), `${s} has a colour while it waits (found: ${kto.join(' | ')})`);
+    for (const m of czekaja) ciemne(m[2], `waiting ${m[1]}`);
+  });
+});
+
+describe('print: a closed row shows nothing of its inside (found 24.12.2026: a legend lay across the line)', () => {
+  it('what the narrow style sheet squeezes to nothing is also hidden on paper', () => {
+    const css = distText('dol/telefon.css');
+    const sciska = css.match(/([^{}\n]+)\{max-height:0!important;overflow:hidden!important/);
+    assert.ok(sciska, 'the rule that closes the rows');
+    assert.ok(
+      css.includes(`@media print{${sciska[1]}{visibility:hidden!important}}`),
+      'the same selector is hidden in print: overflow does not cut the legend of a fieldset',
+    );
+  });
+});
+
+describe('a choice that swaps a panel is told to a screen reader (found 24.12.2026)', () => {
+  // dol/wybory.js with the least of a page: radios, panels that are shown or not, labels
+  const strona = (widoczne) => {
+    const sprawy = ['nowe-pole', 'stripe', 'payu'];
+    const el = (o) => ({ dataset: {}, attributes: [], addEventListener() {}, ...o });
+    const radia = sprawy.map((v) => el({ value: v, checked: v === 'nowe-pole' }));
+    const panele = sprawy.map((v) =>
+      el({ dataset: { panel: `sprawa:${v}` }, checkVisibility: () => widoczne(v) }),
+    );
+    const etykiety = Object.fromEntries(
+      sprawy.map((v) => {
+        // two parts that stand in the markup with nothing between them, as the hour and the name of an event do
+        const czesci = [`\n  ${v === 'stripe' ? 'Stripe' : v}`, 'w\u00a0kodzie\n '].map((t) => ({
+          nodeType: 1,
+          textContent: t,
+        }));
+        return [v, el({ children: czesci, childNodes: czesci, checkVisibility: () => true })];
+      }),
+    );
+    return {
+      documentElement: el({}),
+      querySelectorAll(s) {
+        if (s === 'input[type=radio][name="sprawa"]') return radia;
+        if (s === '[data-panel^="sprawa:"]') return panele;
+        const m = s.match(/^label\[data-opcja="sprawa:(.+)"\]$/);
+        return m && etykiety[m[1]] ? [etykiety[m[1]]] : [];
+      },
+      querySelector: () => null,
+    };
+  };
+  const proba = async (widoczne) => {
+    const { wybory } = await import(new URL(`file:///${join(dist, 'dol', 'wybory.js').replace(/\\/g, '/')}`).href);
+    const { utworzStan } = await import(new URL(`file:///${join(dist, 'dol', 'stan.js').replace(/\\/g, '/')}`).href);
+    const dawny = globalThis.document;
+    globalThis.document = strona(widoczne);
+    const powiedziane = [];
+    try {
+      const stan = utworzStan();
+      const w = wybory(stan, { przyZmianie() {}, komunikat: (t) => powiedziane.push(t) });
+      stan.subskrybuj((zmiana) => {
+        w.rysuj();
+        w.oglos(zmiana);
+      });
+      w.rysuj();
+      assert.deepEqual(powiedziane, [], 'nothing is read when the page loads');
+      stan.ustaw('sprawa', 'payu', { zrodlo: 'powiazanie' });
+      assert.deepEqual(powiedziane, [], 'a hint from another section is not the visitor’s choice');
+      stan.ustaw('sprawa', 'stripe');
+    } finally {
+      globalThis.document = dawny;
+    }
+    return powiedziane;
+  };
+
+  it('one short sentence with the name of the option, in plain spaces', async () => {
+    const stan = { teraz: 'nowe-pole' };
+    assert.deepEqual(await proba((v) => v === 'stripe' || stan.teraz === v), ['Pokazano: Stripe w kodzie']);
+  });
+
+  it('nothing is said where the choice hides no panel (all of them stay in view)', async () => {
+    assert.deepEqual(await proba(() => true), []);
+  });
+
+  it('the page has one quiet place for it, empty until then', () => {
+    const live = within(idx.doc, (e) => 'data-dol-live' in e.attrs);
+    assert.equal(live.length, 1);
+    assert.equal(live[0].attrs.role, 'status');
+    assert.equal(live[0].attrs['aria-live'], 'polite');
+    assert.equal(textOf(live[0]).trim(), '');
+    assert.match(distText('dol/dol.js'), /wybory\(stan, \{ komunikat,/);
+    assert.match(distText('dol/dol.js'), /wybor\.oglos\(zmiana\)/);
   });
 });

@@ -405,7 +405,14 @@ export interface AssessableConnector {
   status: 'succeeded' | 'skipped' | 'failed';
   database?: DeleteResult;
   coverage?: readonly ResourceCoverage[];
-  error?: { outcome?: string | undefined } | undefined;
+  error?:
+    | {
+        outcome?: string | undefined;
+        status?: number | undefined;
+        code?: string | undefined;
+        attempts?: number | undefined;
+      }
+    | undefined;
 }
 
 export interface AssessableReport {

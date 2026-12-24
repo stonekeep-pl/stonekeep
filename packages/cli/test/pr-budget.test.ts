@@ -14,10 +14,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReleaseReport } from '@stonekeep/connectors';
-import type { AnalyseFlowsOptions, ChangeReview, copyBaseFiles } from '@stonekeep/core';
+import type { AnalysePathsOptions, ChangeReview, copyBaseFiles } from '@stonekeep/core';
 import { main } from '../src/index.js';
 
-type Limit = Pick<AnalyseFlowsOptions, 'timeBudgetMs' | 'now'>;
+type Limit = Pick<AnalysePathsOptions, 'timeBudgetMs' | 'now'>;
 const time = vi.hoisted(() => ({
   base: (): object => ({}),
   head: (): object => ({}),
@@ -29,18 +29,18 @@ vi.mock('@stonekeep/core', async (original) => {
     ...real,
     copyBaseFiles: (...a: Parameters<typeof copyBaseFiles>) =>
       (time.copy?.(real.copyBaseFiles) ?? real.copyBaseFiles)(...a),
-    analyseFlows: (o: AnalyseFlowsOptions) =>
-      real.analyseFlows({
+    analysePaths: (o: AnalysePathsOptions) =>
+      real.analysePaths({
         ...o,
         ...(o.root.includes('stonekeep-base-') ? time.base() : time.head()),
       }),
   };
 });
 const none = (): Limit => ({ timeBudgetMs: 0 });
-/** Every look at the clock takes one unit, so there is time for the first file only. */
+/** The clock moves at its first looks and then stands: there is time to read the first file only. */
 const oneFile = (): Limit => {
   let t = 0;
-  return { timeBudgetMs: 2, now: () => t++ };
+  return { timeBudgetMs: 10, now: () => Math.min(t++, 3) };
 };
 const enough = (): Limit => ({});
 
@@ -152,9 +152,11 @@ describe('a changed file that was not read in time', () => {
     for (const more of [[], ['--allow-incomplete']]) {
       const r = await p.pr(...more);
       expect([r.code, r.ok, r.complete]).toEqual([1, false, false]);
-      expect(r.gaps).toHaveLength(1);
-      expect(r.gaps[0]).toContain('zmienionego pliku: src/wysylka.ts');
-      expect(r.gaps[0]).toContain('Uruchom sprawdzenie jeszcze raz');
+      // the changed file, and the others: a way can lead through them
+      expect(r.gaps).toHaveLength(2);
+      expect(r.gaps[0]).toContain('których ta zmiana nie dotyka (2): src/a-stare.ts');
+      expect(r.gaps[1]).toContain('zmienionego pliku: src/wysylka.ts');
+      for (const g of r.gaps) expect(g).toContain('Uruchom sprawdzenie jeszcze raz');
       expect(r.unread).toMatchObject([{ file: 'src/wysylka.ts', reason: 'not-finished' }]);
     }
     const { out } = await p.run('pr', '--base', 'main');
@@ -170,8 +172,11 @@ describe('a changed file that was not read in time', () => {
     const text = readFileSync(join(p.dir, 'raport', 'raport-wydania.json'), 'utf8');
     const report = JSON.parse(text) as ReleaseReport;
     expect(report.state).toBe('incomplete');
-    expect(report.gaps).toEqual(['Nie odczytano zmienionego pliku']);
-    expect(text).not.toContain('wysylka.ts');
+    expect(report.gaps).toEqual([
+      'Nie dokończono odczytu plików, których ta zmiana nie dotyka',
+      'Nie odczytano zmienionego pliku',
+    ]);
+    expect(text).not.toMatch(/wysylka\.ts|a-stare/);
   });
 
   it('is not taken for a generated one because of a word in it', async () => {
@@ -200,8 +205,9 @@ describe('time for a part of the files', () => {
     Object.assign(time, { base: oneFile, head: oneFile });
     const r = await p.pr();
     expect(ways(r)).toEqual(['block new-recipient sms']);
-    expect(r.gaps).toEqual([]);
-    // not read and not changed: told, and not as something new
+    // a way can lead through a file that did not change, so this one has to be read as well
+    expect(r.gaps.join()).toContain('których ta zmiana nie dotyka (2): src/a-stare.ts');
+    // told, and not as something new
     const left = r.unchecked.filter((u) => u.file === 'src/a-stare.ts');
     expect(left.map((u) => u.isNew)).toEqual([false]);
   });
@@ -211,7 +217,8 @@ describe('time for a part of the files', () => {
     time.base = oneFile;
     const r = await p.pr();
     expect(ways(r)).toEqual([]);
-    expect([r.gaps, r.history.transfers]).toEqual([[], 1]);
+    expect(r.history.transfers).toBe(1);
+    expect([r.code, r.gaps.join().includes('src/a-stare.ts')]).toEqual([1, true]);
   });
 
   it('and one that only the new version did not reach is not gone', async () => {
@@ -244,14 +251,14 @@ describe('time for a part of the files', () => {
   });
 });
 
-describe('an unchanged file can hide a path only when the change turns a type', () => {
+describe('an unchanged file that time ran out for', () => {
   const barrel = (from: string) => `export type { User } from './${from}';\n`;
   const before = {
     'src/gosc.ts': 'export interface User { telefon: string }\n',
     'src/typy.ts': barrel('gosc'),
     'src/a-stare.ts': sends('SMS_URL', './typy'),
   };
-  it('then it is a gap', async () => {
+  it('is a gap when the change turns a type', async () => {
     const p = project({ 'src/typy.ts': barrel('user') }, before);
     expect(ways(await p.pr())).toEqual(['block new-recipient sms']);
     for (const sides of [
@@ -264,25 +271,33 @@ describe('an unchanged file can hide a path only when the change turns a type', 
       expect(r.code).toBe(1);
     }
   });
-  it('and a new line in the same file is no reason', async () => {
+  it('and when it changes any other code', async () => {
     const p = project(
       { 'src/typy.ts': `${barrel('gosc')}export * from './nowe';\n`, 'src/nowe.ts': QUIET },
       before,
     );
     Object.assign(time, { base: oneFile, head: oneFile });
-    expect((await p.pr()).gaps.filter((g) => g.includes('a-stare'))).toEqual([]);
+    const r = await p.pr();
+    expect([r.code, r.gaps.join().includes('src/a-stare.ts')]).toEqual([1, true]);
+  });
+  it('stays a remark when no code is changed', async () => {
+    const p = project({ 'README.md': 'Opis\n' }, before);
+    Object.assign(time, { base: oneFile, head: oneFile });
+    const r = await p.pr();
+    expect([r.code, r.gaps]).toEqual([0, []]);
+    expect(r.unchecked.map((u) => u.file)).toContain('src/a-stare.ts');
   });
 });
 
 describe('a file or a folder that cannot be opened for a moment', () => {
-  /** Another program holds it while the first file is read, and lets it go before the second. */
+  /** Another program holds it from the start of the analysis until all files have been read. */
   const held = (path: string) => (): Limit => {
     let t = 0;
     return {
       now: () => {
         t++;
-        if (t === 2) renameSync(path, `${path}.zajety`);
-        if (t === 3) renameSync(`${path}.zajety`, path);
+        if (t === 1) renameSync(path, `${path}.zajety`);
+        if (t === 2) renameSync(`${path}.zajety`, path);
         return 0;
       },
     };

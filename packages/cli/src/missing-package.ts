@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { PILOT, VERSION, packageSpecs, type MissingPackageError } from '@stonekeep/core/scan';
+import { versionFor } from './hint.js';
 
 /** What each command does with the packages it asks for. */
 const PURPOSE: Readonly<Record<string, string>> = {
@@ -31,7 +32,7 @@ function installCommand(command: string, specs: string, at: Installation, apart:
   const cmd = at.platform === 'win32' ? '.cmd' : '';
   // The project keeps its own version of the package, so ours has to live in another folder.
   if (apart || program.includes('/_npx/')) {
-    const packages = [`@stonekeep/cli@${at.version}`, ...specs.split(' ')];
+    const packages = [`@stonekeep/cli@${versionFor(command, at.version)}`, ...specs.split(' ')];
     return `npx${cmd} ${packages.map((p) => `-p ${p}`).join(' ')} stonekeep ${command} (dalej te same opcje co teraz)`;
   }
   const then = ', potem uruchom to samo polecenie jeszcze raz';

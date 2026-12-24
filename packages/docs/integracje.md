@@ -71,7 +71,8 @@ stonekeep request-status raport.json --decisions decyzje.yaml \
 - Gdy miesiąc już minął, niczego nie da się przedłużyć. Odpowiedz bez zbędnej zwłoki. Dzień w `--due` jest wtedy tylko
   ustaleniem wewnętrznym, najwyżej 30 dni naprzód.
 - Plik decyzji nie jest chroniony przed zmianą. Program sprawdza te zasady także przy odczycie i wymienia terminy, które
-  się nie zgadzają.
+  się nie zgadzają, oraz pola, których nie zna. Każdy termin liczy się od dnia wpływu z tego pliku, dlatego stoi on przy
+  każdym terminie: porównaj go z samym wnioskiem.
 - `--step system:zasób` przydziela jeden krok innej osobie.
 - Wpisuj role i numery spraw, nie nazwiska. Adres e-mail lub długi numer zostanie odrzucony.
 - Przydzielenie niczego nie zamyka. Dopóki brakuje choć jednego potwierdzenia, polecenie kończy się kodem 4.

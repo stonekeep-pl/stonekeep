@@ -14,6 +14,7 @@
  * change another path. Whether a fix really takes away this path and nothing else is decided by a new
  * analysis (repair.ts). Nothing is written to disk here.
  */
+import { PHP_FILE } from './files.js';
 import type { Escape, RawFinding } from './engine.js';
 import type { Pos } from './ir.js';
 import type { Step, Taint } from './values.js';
@@ -51,8 +52,6 @@ const NAME_PATH = /^\$?[\p{L}_$][\p{L}\p{N}_$]*(?:(?:\??\.|->)[\p{L}_$][\p{L}\p{
 const NOT_AN_OBJECT = /^(?:[[{'"`\d]|function\b|async\b|new\b|\(?[^()]*\)?\s*=>)/;
 
 type TextOf = (file: string) => string | undefined;
-/** Drupal keeps PHP in files of its own kinds. */
-export const PHP_FILE = /\.(?:php\d?|phtml|inc|module|install|theme|profile|engine)$/i;
 
 const inside = (a: Pos, b: Pos): boolean =>
   a.file === b.file && a.start >= b.start && a.end <= b.end;

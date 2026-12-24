@@ -44,10 +44,12 @@ Polecenia `delete`, `export`, `discover`, `breach` i `evidence` potrzebują tera
 - `scan` i `check` mówią po polsku. Angielski włącza `--lang en` albo `"language": "en"` w `stonekeep.config.json`. Wersja 0.9.0 nie zna tego klucza i odrzuci plik.
 - Skrypt, który czyta tekst `check`, zgubi liczbę pól. Czytaj `--format json` (`ok`, `unmapped`) albo kod wyjścia.
 - `delete --apply` bez `--plan` kończy się kodem 2. Próba z pytaniami bez odpowiedzi kończy się kodem 5.
+- `scan`, który nie odczytał wszystkich plików schematu, kończy się kodem 4 (np. plik, którego nie da się przeczytać, projekt większy niż 25 MB albo pięć minut pracy). Wersja 0.9.0 kończyła się kodem 0. Mapa i tak powstaje, a pominięte pliki są wymienione. Skrypt, który przerywa przy każdym kodzie innym niż 0, zatrzyma się tutaj. Czytaj `"complete"` z `--json` albo dodaj `--allow-incomplete`, jeśli niepełna mapa wystarczy. Pliki CI z `init` i GitHub Action uruchamiają `check`, którego kody się nie zmieniły. Projekt, którego schematy odczytano w całości, kończy się kodem 0 jak dotąd.
 
 ## Jak wrócić
 
 - **Mapa danych:** `npx @stonekeep/cli migracja --undo` albo wersja z repozytorium, a potem `scan` w 0.9.0.
 - **Ustawienia:** przywróć `stonekeep.connector.yaml` i `stonekeep.config.json` z repozytorium. Wersja 0.9.0 odrzuca klucze `owner` i `language`.
 - **Rejestr zgód:** samo czytanie go nie zmienia. Pierwszy nowy wpis dodaje kolumny, a obok zostaje kopia z dopiskiem `.kopia-0.9.0`. Wersja 0.9.0 sprawdzi też zmieniony rejestr, chyba że są w nim wpisy z `eventId`, których nie zna.
+- **Baner zgód (`@stonekeep/react`):** Twój serwer musi odpowiadać na `POST` nowym stanem albo kodem `204`. Inna odpowiedź, np. `{ "ok": true }`, nie potwierdza zapisu i odwiedzający zobaczy błąd. Na `GET` bez identyfikatora odpowiedz `{ "purposes": {} }`. Baner ma teraz rolę `region`, a nie `dialog`. Szczegóły: [consent.md](consent.md).
 - **CI:** przywróć plik albo wpisz w nim `@stonekeep/cli@0.9.0`.

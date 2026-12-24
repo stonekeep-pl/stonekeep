@@ -15,7 +15,7 @@ export type {
 export { StonekeepError, errorMessage } from './errors.js';
 export { MissingPackageError, packageSpecs } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
-export { parseJsonText } from './json-text.js';
+export { parseJsonText, readOwnBytes } from './json-text.js';
 export { insideProject, ownFile } from './project-path.js';
 export {
   CONFIG_FILENAME,

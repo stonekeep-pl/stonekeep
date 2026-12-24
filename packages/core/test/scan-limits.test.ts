@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { check, createDataMap, loadConfig, scan } from '../src/index.js';
+import { check, collectSchemaFields, createDataMap, loadConfig, scan } from '../src/index.js';
 import { keysTo, followOrders, listsOfThings, shapeOf } from '../src/roles.js';
 import type { SchemaField } from '../src/types.js';
 
@@ -63,16 +63,15 @@ describe('the limit of time', () => {
     const r = scan(loadConfig(project({ '1.sql': big, '2.sql': table('z') })), { ms: 60_000 });
     expect(r.incomplete).toEqual([]);
     const config = loadConfig(project({ '1.sql': big, '2.sql': table('z') }));
-    const late = (): unknown => scan(config, { ms: 1 });
     // depending on the computer the time is up while reading, or while judging what was read
     let incomplete: string[] = [];
     try {
-      incomplete = (late() as { incomplete: string[] }).incomplete;
+      incomplete = scan(config, { ms: 1 }).incomplete;
     } catch (error) {
       expect(String(error)).toContain('została przerwana i nie ma wyniku');
       return;
     }
-    expect(incomplete.join('\n')).toContain('the time for reading was up');
+    expect(incomplete.join('\n')).toMatch(/the time for (?:reading|judging) was up/);
   });
 
   it('names a name that nobody wrote by hand', () => {
@@ -131,5 +130,90 @@ describe('keys and the tables they lead to', () => {
     const started = Date.now();
     for (const name of names) for (const n of [1, 2, 3]) leads(field('t', `${name}${n}_id`));
     expect(Date.now() - started).toBeLessThan(10_000);
+  });
+});
+
+describe('the limit for the columns that are judged', () => {
+  const FILES = {
+    '1_klienci.sql': 'CREATE TABLE klienci (id int PRIMARY KEY, email text, uwagi text);\n',
+    '2_towary.sql':
+      'CREATE TABLE produkty (id int PRIMARY KEY, nazwa varchar(50), cena numeric, kategoria_id int, ilosc int);\n',
+    '3_spis.sql': 'CREATE TABLE spis (id int PRIMARY KEY, nazwa text, kod text);\n',
+    '4_zamowienia.sql':
+      'CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, adres text, suma numeric);\n' +
+      'CREATE TABLE pozycje (id int PRIMARY KEY, zamowienie_id int, produkt_id int, nazwa text, sztuk int);\n',
+    // the one column that says whom the table of the third file is about
+    '5_zmiana.sql': 'ALTER TABLE spis ADD COLUMN pesel char(11), ADD COLUMN opis text;\n',
+    '6_wizyty.sql':
+      'CREATE TABLE wizyty (id int PRIMARY KEY, klient_id int, wywiad text, data date);\n',
+    // only keys: a table that says which goods are in which category
+    '7_powiazania.sql': 'CREATE TABLE produkty_kategorie (produkt_id int, kategoria_id int);\n',
+  };
+  const config = loadConfig(project(FILES));
+  const whole = scan(config);
+
+  it('judges whole tables, names the files of the others and is incomplete', () => {
+    const r = scan(config, { fields: 8 });
+    expect(r.fields.map((f) => f.id)).toContain('klienci.email');
+    expect(r.incomplete).toEqual([
+      expect.stringMatching(/^Not judged 3_spis\.sql: the project has more than 8 columns/),
+      expect.stringMatching(/^Not judged 4_zamowienia\.sql: /),
+      expect.stringMatching(/^Not judged 5_zmiana\.sql: /),
+      expect.stringMatching(/^Not judged 6_wizyty\.sql: /),
+      expect.stringMatching(/^Not judged 7_powiazania\.sql: /),
+    ]);
+    const map = createDataMap(whole.fields, config);
+    const checked = check(config, map, { limits: { fields: 8 } });
+    expect(checked.ok).toBe(false);
+    expect(checked.stale).toEqual([]);
+    expect(check(config, map, { limits: { fields: 8 }, allowIncomplete: true }).ok).toBe(true);
+  });
+
+  /** Where a field stands in a result, as `table.column`. */
+  const placesOf = (r: typeof whole): Map<string, string> =>
+    new Map([
+      ...r.passedOver.flatMap((p) => p.columns.map((c) => [`${p.table}.${c}`, p.as] as const)),
+      ...r.notAssessed.flatMap((t) => t.columns.map((c) => [`${t.table}.${c}`, 'open'] as const)),
+      ...r.toCheck.map((f) => [f.id, 'open'] as const),
+      ...r.fields.map((f) => [f.id, 'found'] as const),
+    ]);
+
+  it('never shows a field as harmless that the whole judgement finds or asks about', () => {
+    const real = placesOf(whole);
+    expect(new Set(real.values())).toEqual(
+      new Set(['keys', 'order', 'things', 'record', 'open', 'found']),
+    );
+    const fileOf = new Map(
+      collectSchemaFields(config).fields.map((f) => [`${f.entity}.${f.field}`, f.location.file]),
+    );
+    for (let most = 3; most < whole.schemaFieldCount; most++) {
+      const part = scan(config, { fields: most });
+      const places = placesOf(part);
+      const named = part.incomplete.join('\n');
+      for (const [id, place] of real) {
+        const now = places.get(id);
+        const at = `${id} with ${most}`;
+        if (now === undefined) expect(named, at).toContain(`Not judged ${fileOf.get(id)}: `);
+        else if (place === 'open' || place === 'found')
+          expect(['open', 'found'], at).toContain(now);
+      }
+      // a list of goods is told by what refers to it, so a part of the tables cannot tell it
+      expect([...places.values()]).not.toContain('things');
+      // what people settled stays known, so that the map does not forget it
+      expect(part.identities).toEqual(whole.identities);
+      expect(part.settled).toEqual(whole.settled);
+    }
+  });
+
+  it('a table that is larger than the limit ends without a result, not with an empty one', () => {
+    expect(() => scan(config, { fields: 1 })).toThrow(/nie ma wyniku/);
+  });
+
+  it('a table of sixty thousand columns is judged in seconds', () => {
+    const columns = [...Array(60_000).keys()].map((i) => `kol_${i.toString(36)} text`).join(', ');
+    const wide = loadConfig(project({ 'a.sql': `CREATE TABLE szeroka (id int, ${columns});\n` }));
+    const started = Date.now();
+    expect(scan(wide).incomplete).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(25_000);
   });
 });

@@ -198,6 +198,8 @@ export function readQuestionnaireFile(path: string): QuestionnaireFile {
       'CONFIG',
       `Nie ma pliku ankiety: ${path}. Zacznij od \`stonekeep ankieta import <plik>\`.`,
     );
+  if (!statSync(path).isFile())
+    throw new StonekeepError('CONFIG', 'Plik ankiety nie jest zwykłym plikiem.');
   if (statSync(path).size > MAX_QUESTIONNAIRE_BYTES)
     throw new StonekeepError('CONFIG', 'Plik ankiety jest za duży.');
   let json: unknown;

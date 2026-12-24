@@ -222,6 +222,57 @@ The other 83 tables, with 169 personal columns, stayed closed for one more measu
 keeping it had been written before. Found or asked is the same with and without it (0.954 and 0.990). One or two columns move from
 asked to found, and it asks 7 more questions about things in the open half (49 for 42). It is in no release.
 
+### Two attempts to be quiet where nobody is (2026-12-20)
+
+On the five open sets 88 of 371 tables hold nobody, and a person has to look at all 371. The goals were written before each measurement:
+at least half less work on tables without people, nothing personal lost. **Both attempts missed the first goal and are in no release.**
+
+| Five open sets                                     | Before | 1. Quiet by itself | 2. One answer for a group |
+| -------------------------------------------------- | ------ | ------------------ | ------------------------- |
+| Tables without people that need a decision         | 88     | 85                 | 83, a group counts as one |
+| Tables that a person has to look at                | 371    | 368                | 365                       |
+| Personal columns passed over in silence, or signed | 0      | 0                  | 1 of 1,144                |
+
+1. A table is quiet when no column can hold a person (a number, a date, a short code, a known word for a thing) and something in it
+   speaks of a thing. Real tables nearly always have one column more: a description, a word nobody knows, a long text.
+2. Waiting tables without any hint of a person get one answer together. A free text, a possible name or a delicate word keeps a table
+   out of the group, and that is most of them.
+
+- **No group can halve it.** Only 55 of the 88 tables wait. The other 33 are asked about by column or have a field that is found wrongly.
+- **Looser rules pay with people.** With unknown long words in the group, about twice as many tables fit in, and so do a rota of bell
+  ringers and a list of pupils with extra time in an exam. This was worked out from the lists of columns, not measured.
+- Names alone do not prove that a table holds nobody. A third attempt needs another source, not another list of words.
+
+### Fields of things judged by the subject of their table: tried, and left out (2026-12-23)
+
+A medicine on a shelf, the address of a venue or the alarm line of a cold store are taken for data of a person. The attempt: a word
+about health, a telephone or an e-mail is doubted in a table whose subject is a thing, as an address and an IP address already are. The
+subject comes from the name of the table: places and devices were added to the words for things (venue, location, reader, chamber;
+czytnik, chłodnia, komora, lokalizacja). A table whose subject is not clear stays as it was.
+
+| Open sets, before → after | Exact names: precision | False alarms | Questions | Tables to look at |
+| ------------------------- | ---------------------- | ------------ | --------- | ----------------- |
+| dev                       | 0.953 → 0.953          | 5 → 5        | 71 → 67   | 34 → 34           |
+| dev-2-open                | 0.902 → 0.905          | 7 → 6        | 190 → 176 | 92 → 92           |
+| dev-3-open                | 0.769 → 0.777          | 32 → 29      | 350 → 346 | 93 → 93           |
+| dev-4-open                | 0.723 → 0.726          | 36 → 35      | 183 → 179 | 88 → 88           |
+| dev-5-open                | 0.704 → 0.733          | 27 → 22      | 134 → 127 | 64 → 64           |
+
+- **Recall, found or asked and silent are the same on every set.** The eight traps hold: the medicine of a patient, a branch that is
+  somebody's home, the IP address in a log of logins, the telephone of a guard, an animal with its owner, a car with its driver, the
+  diet of a guest, and a table whose subject is unclear.
+- **Not one table less to look at.** A field that is no longer found becomes a question or waits with its table. The tables still
+  need a person, so the attempt is in no release: names that are more exact do not pay for a change of the rules alone. Its rules
+  and its tests are kept outside the repository.
+- Not reached: the place of goods in a table whose name is no known thing (`stock_locations`), the name of a sender in the settings of a
+  mailbox, number plates and `lokale` (somebody may live there), on purpose.
+
+### Why a table needs a look although every field in it is sure
+
+Of 928 questions on the five open sets, 603 are about columns that hold nothing personal, and 72 tables about people are kept open by
+such questions alone. Only 19 of the 371 tables are looked at because of their findings and nothing else. The look that a shop owner feels
+comes from the questions about ordinary columns beside the personal ones, not from what is found.
+
 ## Results of the first corpus (2026-12-15)
 
 Since 2026-12-16 all parts of this corpus are close to the top (P 0.978, R 0.978), which mostly shows that

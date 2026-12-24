@@ -151,7 +151,7 @@ const PL: Catalog = {
   directMarketing: (list) => ({
     title:
       'Oferty e-mailem, SMS-em lub telefonem: sprawdź zgodę z Prawa komunikacji elektronicznej',
-    why: `Czynności związane z marketingiem bez zgody jako podstawy: ${list}. Wysyłasz oferty e-mailem, SMS-em lub telefonicznie? Niezależnie od podstawy z RODO potrzebujesz uprzedniej zgody odbiorcy (art. 398 Prawa komunikacji elektronicznej). Zgoda z tej ustawy to coś innego niż podstawa z art. 6 RODO, więc jedno nie zastępuje drugiego. To wskazówka do sprawdzenia, nie rozstrzygnięcie: zakres przepisu zależy od rodzaju wiadomości i odbiorcy.`,
+    why: `Czynności związane z marketingiem bez zgody jako podstawy: ${list}. Wysyłasz oferty e-mailem, SMS-em lub telefonicznie? Niezależnie od podstawy z RODO potrzebujesz uprzedniej zgody odbiorcy (art. 398 ust. 1 Prawa komunikacji elektronicznej). Zgodę można wyrazić także przez udostępnienie adresu elektronicznego w celu przesyłania informacji handlowej na ten adres (art. 398 ust. 2). Czy Twój formularz to spełnia, to pytanie do prawnika. Zgoda z tej ustawy to coś innego niż podstawa z art. 6 RODO, więc jedno nie zastępuje drugiego. To wskazówka do sprawdzenia, nie rozstrzygnięcie: zakres przepisu zależy od rodzaju wiadomości i odbiorcy.`,
     action:
       'Sprawdź, jak zbierasz zgodę na takie wiadomości (osobny, niezaznaczony domyślnie wybór), i opisz ją w rejestrze. Przy wątpliwościach zapytaj prawnika.',
   }),
@@ -265,7 +265,7 @@ const EN: Catalog = {
   }),
   directMarketing: (list) => ({
     title: 'Offers by e-mail, SMS or phone: check the consent required by Polish telecom law',
-    why: `Activities that serve marketing without consent as their basis: ${list}. Do you send offers by e-mail, SMS or phone? Whatever the GDPR basis, Art. 398 of the Polish Electronic Communications Law requires the recipient's prior consent. That consent is not the Art. 6 GDPR basis, so one does not replace the other. This is a pointer to check, not a ruling: the scope depends on the kind of message and the recipient.`,
+    why: `Activities that serve marketing without consent as their basis: ${list}. Do you send offers by e-mail, SMS or phone? Whatever the GDPR basis, Art. 398(1) of the Polish Electronic Communications Law requires the recipient's prior consent. Consent may also be given by providing an electronic address so that commercial information is sent to it (Art. 398(2)). Whether your form does that is a question for a lawyer. That consent is not the Art. 6 GDPR basis, so one does not replace the other. This is a pointer to check, not a ruling: the scope depends on the kind of message and the recipient.`,
     action:
       'Check how you collect consent for such messages (a separate choice, not ticked by default) and describe it in the record. When in doubt, ask a lawyer.',
   }),
@@ -316,7 +316,7 @@ const REFS: Record<string, (lang: LegalLanguage) => string[]> = {
   online: (l) => [formatRecital(30, l), formatArticle(art(5, 1, 'e'), l)],
   processors: (l) => [formatArticle(art(28, 3), l)],
   noDpo: (l) => [formatArticle(art(37, 1), l), formatArticle(art(37, 7), l)],
-  directMarketing: () => ['art. 398 Prawa komunikacji elektronicznej'],
+  directMarketing: () => ['art. 398 ust. 1 i 2 Prawa komunikacji elektronicznej'],
   noCi: (l) => [formatArticle(art(25, 1), l)],
   noDocuments: (l) => [
     formatArticle(art(5, 2), l),
