@@ -26,11 +26,15 @@ const NAME_OPTION = /\bname\s*:\s*['"`]([^'"`]+)['"`]/;
 const TYPE_OPTION = /\btype\s*:\s*['"`]([^'"`]+)['"`]/;
 const POSITIONAL_TYPE = /^\s*['"`]([^'"`]+)['"`]/;
 const LENGTH_OPTION = /\blength\s*:\s*['"`]?(\d+)/;
-/** `{ type: 'varchar', length: 11 }` as the database gets it. */
+const ARRAY_OPTION = /\barray\s*:\s*true\b/;
+/** `{ type: 'varchar', length: 11, array: true }` as the database gets it. */
 const withLength = (field: SchemaField, options: string): void => {
   const length = LENGTH_OPTION.exec(options)?.[1];
   if (length !== undefined && field.rawType !== undefined)
     field.fullType = `${field.rawType}(${length})`;
+  const type = field.fullType ?? field.rawType;
+  if (ARRAY_OPTION.test(options) && type !== undefined && !/\[\s*\]$/.test(type))
+    field.fullType = `${type}[]`;
 };
 
 /**

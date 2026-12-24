@@ -872,7 +872,7 @@ export class PostgresConnector implements Connector {
               const batch = await client.query<Record<string, unknown>>(
                 `FETCH ${EXPORT_FETCH} FROM stonekeep_export`,
               );
-              rows.push(...batch.rows);
+              for (const one of batch.rows) rows.push(one);
               if (batch.rows.length < EXPORT_FETCH) break;
             }
             await client.query('CLOSE stonekeep_export');
@@ -1031,7 +1031,7 @@ export class PostgresConnector implements Connector {
     if (choices.size > 0) statements = make(choices);
 
     const uncovered = this.uncovered(catalog, config, scopes, byTable);
-    uncovered.push(...looseKeys(catalog, config, scopes, uncovered));
+    for (const one of looseKeys(catalog, config, scopes, uncovered)) uncovered.push(one);
     const { steps, skipped } = statements;
     if (mode === 'anonymize') {
       const changed = new Set(steps.map((s) => s.table));
@@ -1399,9 +1399,9 @@ export class PostgresConnector implements Connector {
         for (const p of mine.go)
           gone.set(p.table, new Set([...(gone.get(p.table) ?? []), ...p.rows]));
         const hanging = await hangingRows(client, catalog, config, ids, gone, rows.own);
-        uncovered.push(...hanging.open);
+        for (const one of hanging.open) uncovered.push(one);
         const judged = [...places.judged, ...hanging.kept];
-        uncovered.push(...looked.elsewhere.map((u) => withSource(u, around)));
+        for (const one of looked.elsewhere) uncovered.push(withSource(one, around));
         const scope = await analyseScope(
           client,
           {
@@ -1422,7 +1422,7 @@ export class PostgresConnector implements Connector {
           around,
         );
         ({ refusals } = scope);
-        sideEffects.push(...scope.sideEffects);
+        for (const one of scope.sideEffects) sideEffects.push(one);
         // A view over a table that changes is named there, with the help to refresh it.
         uncovered = uncovered.filter(
           (u) =>
@@ -1455,7 +1455,7 @@ export class PostgresConnector implements Connector {
             fires: scope.sideEffects.some((f) => f.cause === 'trigger'),
           },
         );
-        refusals.push(...unseen.refused);
+        for (const one of unseen.refused) refusals.push(one);
         reachesOut = unseen.trusted.length > 0;
         const named = (action: (a: StepReport['action']) => boolean): string[] => [
           ...new Set(
@@ -1468,11 +1468,12 @@ export class PostgresConnector implements Connector {
           named((a) => a === 'delete'),
           named((a) => a !== 'delete'),
         );
-        refusals.push(...published.refusals);
+        for (const one of published.refusals) refusals.push(one);
         sideEffects.push(...published.sideEffects, ...(await replicationSlots(client)));
         const large = await largeObjectsOf(client, schema, around, ids, going);
         // Without a trigger nothing touches the objects: they stay, and the result says so.
-        if (scope.sideEffects.some((f) => f.cause === 'trigger')) refusals.push(...large.shared);
+        if (scope.sideEffects.some((f) => f.cause === 'trigger'))
+          for (const one of large.shared) refusals.push(one);
         for (const fk of rows.stuck)
           refusals.push({
             table: fk.table,
@@ -1480,7 +1481,8 @@ export class PostgresConnector implements Connector {
             rows: null,
             columns: [...fk.columns],
           });
-        if (mode === 'delete') refusals.push(...(await unsupported(client, catalog, config)));
+        if (mode === 'delete')
+          for (const one of await unsupported(client, catalog, config)) refusals.push(one);
         // Nobody is asked about a database where the answers would change nothing.
         if (refusals.some((f) => f.cause === 'not_supported')) {
           decisions = [];
@@ -1547,8 +1549,8 @@ export class PostgresConnector implements Connector {
         }
         elsewhere = await idsElsewhere(client, catalog, config, subject);
         const sharedValues = await rowsSharedByValue(client, catalog, scopes, config, subject);
-        refusals.push(...sharedValues.shared);
-        sideEffects.push(...sharedValues.similar);
+        for (const one of sharedValues.shared) refusals.push(one);
+        for (const one of sharedValues.similar) sideEffects.push(one);
 
         const unlinked = new Map<string, Set<RowId>>();
         for (const { fk, rows: cutRows } of rows.cuts) {
@@ -1764,7 +1766,7 @@ export class PostgresConnector implements Connector {
           );
           const onTheWay = await changedOnTheWay?.();
           if (onTheWay && onTheWay.refused.length > 0) throw recordChanged(onTheWay.refused);
-          sideEffects.push(...(onTheWay?.accepted ?? []));
+          for (const one of onTheWay?.accepted ?? []) sideEffects.push(one);
         }
         // Every table this run touched is locked by now, so the same mark means nothing moved.
         if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();

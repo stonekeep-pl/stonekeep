@@ -1296,7 +1296,9 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
           error: describeError(db.error),
         },
   ];
-  if (!db.ok) reports.push(...idle(options.saas, 'nie rozpoczęto: zmiana w bazie się nie udała'));
+  if (!db.ok)
+    for (const one of idle(options.saas, 'nie rozpoczęto: zmiana w bazie się nie udała'))
+      reports.push(one);
   options.saas.forEach((c, i) => {
     const r = saas[i];
     if (!r) return;

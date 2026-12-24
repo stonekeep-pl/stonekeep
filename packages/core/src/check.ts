@@ -1,3 +1,4 @@
+import { relative, sep } from 'node:path';
 import type { ResolvedConfig } from './config.js';
 import { refuseForeignMap, reopened } from './datamap.js';
 import { identityKey, matchMap, type AmbiguousId, type FieldIdentity } from './identity.js';
@@ -26,6 +27,8 @@ export interface CheckResult {
    * `allowIncomplete`), and, in strict mode, there is no drift.
    */
   ok: boolean;
+  /** The map, when a scan that did not read every schema file wrote it: it may lack fields. */
+  mapIncomplete?: string | undefined;
   /** PII fields in the code that are neither in the datamap nor in config overrides. Blocking. */
   unmapped: DataMapField[];
   /** Datamap entries that no longer exist in the code. Warning (blocking with `strict`). */
@@ -132,6 +135,9 @@ export function check(
     changed,
     detected: current.fields.length,
     filesScanned: current.filesScanned,
+    ...(datamap.incomplete === true && {
+      mapIncomplete: relative(config.root, config.datamapPath).split(sep).join('/'),
+    }),
     ...(current.nothingRead ? { nothingRead: true } : {}),
     warnings: current.warnings,
     incomplete: current.incomplete,

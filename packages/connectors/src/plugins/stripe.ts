@@ -248,7 +248,7 @@ class StripeConnector implements SaasConnector {
       const body = r.body;
       if (!Array.isArray(body?.data) || typeof body.has_more !== 'boolean')
         throw new StonekeepError('IO', `${this.name}: GET ${path} returned an unexpected response`);
-      out.push(...body.data);
+      for (const one of body.data) out.push(one);
       if (!body.has_more) return { items: out, complete: true };
       const last = body.data.at(-1);
       if (last === undefined) break;

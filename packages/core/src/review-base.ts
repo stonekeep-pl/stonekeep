@@ -10,14 +10,7 @@
  * A damaged file in the base is a third case. Nobody can correct an old commit, and an error would
  * stop the very pull request that repairs the file, so it becomes a warning and a finding.
  */
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
@@ -787,7 +780,7 @@ function directoryVersion(dir: string, limit?: 'inside'): Version {
     containing: (text) =>
       listFiles(root, [], () => undefined).filter((file) => {
         try {
-          return readFileSync(join(root, file)).includes(text);
+          return readOwnBytes(join(root, file)).includes(text);
         } catch {
           return false;
         }
@@ -1051,7 +1044,12 @@ export function decisionDates(rootDir: string): Map<string, string | null> {
   const { root } = openRepository(rootDir);
   const file = join(root, POLICY_FILENAME);
   if (!existsSync(file)) return new Map();
-  const text = readFileSync(file, 'utf8');
+  let text: string;
+  try {
+    text = readOwnBytes(file).toString('utf8');
+  } catch {
+    return new Map(); // a pipe or a device: the policy itself is refused where it is read
+  }
   const written = text.split('\n');
   const lines = policyFieldLines(text);
   const none = (): Map<string, null> => new Map([...lines.keys()].map((id) => [id, null]));

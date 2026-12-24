@@ -144,6 +144,8 @@ export const REVIEW_NOTES = [
   'map-category-differs',
   /** Some schema files could not be read. */
   'scan-incomplete',
+  /** The map was written by a scan that did not read every schema file, so it may lack fields. */
+  'map-incomplete',
   /** A file of the base version is damaged. */
   'base-unreadable',
   /** The base map was found at another path and used. */

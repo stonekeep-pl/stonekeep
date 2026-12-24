@@ -1350,8 +1350,8 @@ function toScope(
         if (!resources.some((r) => r.resource === d.resource))
           no.add(names.resource(connector, d.resource).short);
     }
-    checked.push(...line(connector, yes));
-    notChecked.push(...line(connector, no));
+    for (const one of line(connector, yes)) checked.push(one);
+    for (const one of line(connector, no)) notChecked.push(one);
     const external = !isDatabase(connector, type) && type !== 'ledger';
     if (about.tied && external && resources.some((r) => r.state === 'executed'))
       notChecked.push(`${names.system(connector)}: po zmianie nie odczytano danych ponownie`);

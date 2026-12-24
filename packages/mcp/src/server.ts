@@ -44,6 +44,10 @@ export interface StonekeepMcpOptions {
  * the list is complete: files that are not on it are refused (`off` refuses all).
  */
 export const DRY_RUN_ENV = 'STONEKEEP_MCP_DRY_RUN';
+/** Said with every answer built from a map that a partial scan wrote. */
+const PARTIAL_MAP =
+  'The data map comes from a scan that did not read or judge every schema file, so fields may be missing. Tell the user to run `stonekeep scan` and remove the causes it names.';
+
 const DEFAULT_DATABASE_ENV = 'STONEKEEP_DATABASE_URL';
 
 export const TOOL_NAMES = ['scan_codebase', 'plan_compliance_yaml', 'dry_run_delete'] as const;
@@ -181,7 +185,13 @@ export function createStonekeepMcpServer(options: StonekeepMcpOptions): McpServe
             lists,
             build: ({ unmapped, stale, ...others }) => ({
               datamap: datamap
-                ? { path: workspace.relative(config.datamapPath), unmapped, stale }
+                ? {
+                    path: workspace.relative(config.datamapPath),
+                    // a scan that did not read every schema file wrote it: fields may be missing
+                    ...(datamap.incomplete === true && { incomplete: PARTIAL_MAP }),
+                    unmapped,
+                    stale,
+                  }
                 : {
                     path: null,
                     hint: result.nothingRead
@@ -230,6 +240,7 @@ export function createStonekeepMcpServer(options: StonekeepMcpOptions): McpServe
         const datamap = existsSync(config.datamapPath)
           ? readDataMap(config.datamapPath)
           : createDataMap(scanned.fields, config);
+        const partialMap = datamap.incomplete === true ? PARTIAL_MAP : undefined;
         const metadata = buildSchemaMetadata({
           datamap,
           fields: collectSchemaFields(config).fields,
@@ -250,6 +261,7 @@ export function createStonekeepMcpServer(options: StonekeepMcpOptions): McpServe
             head: { file: workspace.relative(file), saved: false },
             lists: {
               warnings: [
+                ...(partialMap === undefined ? [] : [partialMap]),
                 ...rendered.warnings,
                 ...(shown?.warnings ?? []),
                 ...(existing && /(^|\s)#/m.test(existing.text)

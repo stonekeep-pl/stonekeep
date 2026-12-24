@@ -239,6 +239,13 @@ describe('hostile or surprising YAML', () => {
     expect(refusal(`version: 1\n#${'x'.repeat(5 * 1024 * 1024)}`)).toContain('too large');
   });
 
+  it('says which limit a large policy met and what to do, below the size that costs half a minute', () => {
+    const said = refusal(`version: 1\n#${'x'.repeat(3 * 1024 * 1024 + 1)}`);
+    expect(said).toMatch(/more than 3 MB, the limit for the policy of a project/);
+    expect(said).toContain('Check that it is the right file');
+    expect(() => parsePolicy(`version: 1\n#${'x'.repeat(3 * 1024 * 1024 - 100)}`)).not.toThrow();
+  });
+
   it('does not quote the file in a syntax error and limits the list', () => {
     const broken = refusal('version: 1\nfields: {a.b: "tajna wartosc"\nx');
     expect(broken).toContain('line 3: invalid YAML');

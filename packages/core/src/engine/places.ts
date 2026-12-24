@@ -526,10 +526,10 @@ export async function lookInPlaces(
       return here;
     });
     if (done === undefined) outOfTime(place.table);
-    out.open.push(...(done?.open ?? []));
-    out.hers.push(...(done?.hers ?? []));
-    out.notFound.push(...(done?.notFound ?? []));
-    out.judged.push(...(done?.judged ?? []));
+    for (const one of done?.open ?? []) out.open.push(one);
+    for (const one of done?.hers ?? []) out.hers.push(one);
+    for (const one of done?.notFound ?? []) out.notFound.push(one);
+    for (const one of done?.judged ?? []) out.judged.push(one);
   }
   return out;
 }
