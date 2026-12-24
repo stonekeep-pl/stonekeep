@@ -3,12 +3,12 @@
  * report for the client, and never better than it is.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { ReleaseReport } from '@stonekeep/connectors';
-import type { ChangeReview, PathReport } from '@stonekeep/core';
+import { MAX_FILE_BYTES, type ChangeReview, type PathReport } from '@stonekeep/core';
 import { main } from '../src/index.js';
 
 const temps: string[] = [];
@@ -651,6 +651,41 @@ describe('an address behind a constant', () => {
     };
     const calls = await to(files);
     expect(calls).toEqual(Array(2).fill('show unknown-recipient api.partner.example'));
+  });
+
+  it('what an import may open: files of the project, no link out of it, no folder, no pipe, nothing huge', async () => {
+    const call = (from: string): string =>
+      `import { ADRES } from '${from}';\nexport const f = (n: number) => fetch(ADRES, { body: \`\${n}\` });\n`;
+    const adresy = `export const ADRES = ${URL_};\n`;
+    const s = await shop({}, { 'src/w/adresy.ts': adresy });
+    const outside = mkdtempSync(join(tmpdir(), 'stonekeep-open-'));
+    temps.push(outside);
+    writeFileSync(join(outside, 'adresy.ts'), adresy);
+    // git is not asked about these: they stand on the disk when an import is looked up
+    writeFileSync(join(s.dir, '.git/info/exclude'), 'src/link\nsrc/folder.ts\nsrc/potok.ts\n');
+    symlinkSync(outside, join(s.dir, 'src/link'), 'junction');
+    mkdirSync(join(s.dir, 'src/folder.ts'));
+    if (process.platform !== 'win32') execFileSync('mkfifo', [join(s.dir, 'src/potok.ts')]);
+    const up = relative(join(s.dir, 'src'), join(outside, 'adresy')).replaceAll('\\', '/');
+    s.commit({
+      'src/duzy.ts': `${adresy}// ${'x'.repeat(MAX_FILE_BYTES)}\n`,
+      'src/a1.ts': call('./w/adresy'),
+      'src/a2.ts': call('./link/adresy'),
+      'src/a3.ts': call(up),
+      'src/a4.ts': call('./folder'),
+      'src/a5.ts': call('./potok'),
+      'src/a6.ts': call('./duzy'),
+    });
+    const { items } = await s.review();
+    expect(
+      items
+        .filter((i) => i.kind === 'unknown-recipient')
+        .map((i) => `${i.location?.file ?? ''} ${i.recipient ?? ''}`)
+        .sort(),
+    ).toEqual([
+      'src/a1.ts api.partner.example',
+      ...[2, 3, 4, 5, 6].map((n) => `src/a${n}.ts ADRES`),
+    ]);
   });
 
   it('a value that only the server knows keeps the name, and a default is no answer', async () => {

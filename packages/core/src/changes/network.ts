@@ -129,13 +129,27 @@ export async function changedNetworkCalls(
         if (path === undefined) return undefined;
         const key = JSON.stringify([files === project?.now, configs.indexOf(config), path]);
         if (!opened.has(key)) {
-          const text = files?.read(path);
-          const other = text === undefined ? undefined : parse(ts, { path, text });
-          opened.set(key, other && contextIn(files, config, path, other));
+          if (isLate()) throw new OutOfTime();
+          opened.set(key, opening(files, config, path));
         }
         return opened.get(key);
       },
     };
+  };
+  /** A file next to the changed one, only for a constant: when it cannot be read, the name is left. */
+  const opening = (
+    files: ProjectSources | undefined,
+    config: FlowsConfig,
+    path: string,
+  ): NetworkContext | undefined => {
+    try {
+      const text = files?.read(path);
+      const sourceFile = text === undefined ? undefined : parse(ts, { path, text });
+      return sourceFile && contextIn(files, config, path, sourceFile);
+    } catch (error) {
+      if (error instanceof OutOfTime || error instanceof StonekeepError) throw error;
+      return undefined;
+    }
   };
   const read = (source: SourceText, side: 'before' | 'now'): Found[] | undefined => {
     if (isLate()) throw new OutOfTime();
@@ -578,7 +592,11 @@ function isOwnPath(ctx: FileContext, address: ts.Expression | undefined): boolea
 }
 
 /** A name or a host. The rest of an address can carry a key, so it is never kept. */
-function addressOf(ctx: NetworkContext, address: ts.Expression | undefined): Address | undefined {
+function addressOf(
+  ctx: NetworkContext,
+  address: ts.Expression | undefined,
+  depth = 0,
+): Address | undefined {
   const { ts } = ctx;
   const e = head(ctx, address);
   if (e === undefined) return undefined;
@@ -599,8 +617,8 @@ function addressOf(ctx: NetworkContext, address: ts.Expression | undefined): Add
   if (host !== undefined) return { recipient: host, isHost: true };
   const initializer = constantInitializer(ctx, binding);
   const inner =
-    initializer && !ts.isIdentifier(unwrap(ts, initializer))
-      ? addressOf(ctx, initializer)
+    initializer && depth < MAX_DEPTH && !ts.isIdentifier(unwrap(ts, initializer))
+      ? addressOf(ctx, initializer, depth + 1)
       : undefined;
   return inner ?? { recipient: name.name };
 }
