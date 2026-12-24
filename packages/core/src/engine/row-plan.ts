@@ -211,6 +211,8 @@ export async function planRows(
   order: readonly string[],
   isPeople: (table: string) => boolean,
   pii: ReadonlyMap<string, readonly PiiColumn[]>,
+  /** See `rowsOfOthers`. A copy changes no row, so it passes nothing. */
+  nobodyIsSomebody?: ReadonlySet<string>,
 ): Promise<RowPlan> {
   const { schema } = catalog;
   // Whose rows these are is asked over every link, also undeclared ones and those into other schemas.
@@ -275,6 +277,9 @@ export async function planRows(
     subject,
     isPeople,
     signed,
+    own,
+    false,
+    nobodyIsSomebody,
   );
   for (const [list, asked] of [
     [shared, true],

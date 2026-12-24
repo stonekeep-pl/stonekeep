@@ -969,6 +969,8 @@ export class PostgresConnector implements Connector {
     mode: DeleteMode,
     subject: string,
     config: ConnectorConfig,
+    /** Tables where a person said that the rows below hers that name nobody are hers. */
+    saidHers: ReadonlySet<string>,
   ): Promise<{
     rows: RowPlan;
     statements: Statements;
@@ -1001,6 +1003,7 @@ export class PostgresConnector implements Connector {
         order,
         (table) => holdsPeople(catalog, config, table, byTable),
         byTable,
+        saidHers,
       );
     const rows = await replan(config);
     const make = (choices: Choices): Statements =>
@@ -1253,11 +1256,14 @@ export class PostgresConnector implements Connector {
         });
         // The catalog was read before this lock. Inside a dry run a change cannot be seen: see below.
         if (!dryRun && (await schemaMark(client, schema)) !== mark) throw schemaChanged();
-        let plan = await this.plan(client, catalog, mode, subject, config);
+        const saidHers = new Set(
+          (options.places ?? []).filter((a) => a.answer === 'hers').map((a) => a.table),
+        );
+        let plan = await this.plan(client, catalog, mode, subject, config, saidHers);
         const earlier = await outgrownAnswers(client, catalog, config, plan.rows, subject);
         if (earlier.before.size > 0) {
           ({ config } = earlier);
-          plan = await this.plan(client, catalog, mode, subject, config);
+          plan = await this.plan(client, catalog, mode, subject, config, saidHers);
         }
         const { rows, scopes } = plan;
         const { ids } = rows;
@@ -1342,6 +1348,7 @@ export class PostgresConnector implements Connector {
           rows.own,
           going,
           subject,
+          [...this.piiByTable(catalog).byTable.values()].flat(),
         );
         for (const { table, rows: list } of mine.held)
           uncovered.push({

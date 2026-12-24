@@ -461,3 +461,155 @@ describe('a column of the table of people that names something else', () => {
     ]);
   });
 });
+
+describe('a row below hers whose own column of a customer names nobody', () => {
+  // Found by the cloud on 9fd5de5, the same on 6a15614: such an order went into her copy and was deleted
+  // without a question, only because it points at her category.
+  const shop = async (klient: string, value: string): Promise<void> => {
+    url = await harness.newDatabase();
+    await sql(
+      url,
+      `${TWO} CREATE TABLE kategorie (id int PRIMARY KEY, name text, klient_id int REFERENCES klienci (id));
+       INSERT INTO kategorie VALUES (1,'kat0',1);
+       CREATE TABLE zamowienia (id int PRIMARY KEY, opis text, klient_id int ${klient}, kategoria_id int REFERENCES kategorie (id));
+       INSERT INTO zamowienia VALUES (13, 'zamowienie niczyje', ${value}, 1);`,
+    );
+  };
+  const asked = (r: DeleteResult) => open(r, 'zamowienia').filter((u) => u.nobody !== undefined);
+  const goes = (r: DeleteResult): number =>
+    r.steps
+      .filter((x) => x.table === 'zamowienia' && x.action === 'delete')
+      .reduce((n, x) => n + x.rows, 0);
+
+  it.each([
+    ['no declared key, empty', '', 'NULL'],
+    ['a declared key, empty', 'REFERENCES klienci (id)', 'NULL'],
+    ['no declared key, a guest', '', '0'],
+    ['no declared key, a customer who is gone', '', '99'],
+  ])('is asked about before the copy and the deletion: %s', async (_name, klient, value) => {
+    await shop(klient, value);
+    const first = await plan('1');
+    expect(asked(first)).toEqual([
+      expect.objectContaining({
+        columns: ['kategoria_id'],
+        rows: 1,
+        nobody: { parent: 'kategorie', columns: ['klient_id'] },
+      }),
+    ]);
+    expect(goes(first)).toBe(0);
+    expect(await copied('1')).not.toContain('zamowienie niczyje');
+    await remove('1');
+    expect(await ids('zamowienia')).toEqual([13]);
+
+    // A person says that it is hers: it goes with her category, and into her copy.
+    await shop(klient, value);
+    const yes = hers('zamowienia', 'kategoria_id');
+    // With a declared key the copy has asked this for long, as a rule about the table (`copyRows`).
+    const keep =
+      klient === ''
+        ? ''
+        : 'tables: { zamowienia: { copyRows: [{ column: klient_id, action: keep, reason: x }] } }\n';
+    expect(await copied('1', yes, keep)).toContain('zamowienie niczyje');
+    expect(asked(await plan('1', yes))).toEqual([]);
+    await remove('1', yes);
+    expect(await ids('zamowienia')).toEqual([]);
+    expect(await ids('kategorie')).toEqual([]);
+
+    // A person says that it is not: it stays, is in no copy, and the question is not asked again.
+    await shop(klient, value);
+    const no: Places = [{ table: 'zamowienia', column: 'kategoria_id', answer: 'not_hers' }];
+    expect(await copied('1', no)).not.toContain('zamowienie niczyje');
+    const said = await plan('1', no);
+    expect(asked(said)).toEqual([]);
+    expect(goes(said)).toBe(0);
+    await remove('1', no);
+    expect(await ids('zamowienia')).toEqual([13]);
+  });
+
+  it('a row without any column of a customer stays hers without a question', async () => {
+    await sql(
+      url,
+      `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id));
+       INSERT INTO zamowienia VALUES (1, 1);
+       CREATE TABLE pozycje (id int PRIMARY KEY, zamowienie_id int REFERENCES zamowienia (id), towar text);
+       INSERT INTO pozycje VALUES (1, 1, 'kubek');`,
+    );
+    const r = await plan('1');
+    expect(r.uncovered ?? []).toEqual([]);
+    await remove('1');
+    expect(await ids('pozycje')).toEqual([]);
+  });
+});
+
+describe('a row of another customer below rows that a person called hers', () => {
+  // Found by the cloud on 9fd5de5 and 9475c96: after "hers" about her orders the opinion of another customer
+  // below one of them was deleted and the request closed. bf554cc held the order.
+  const ORDERS = `${TWO} CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int, kwota int);
+    INSERT INTO zamowienia VALUES (1,1,10),(2,1,20),(3,2,30);`;
+  const CASES: Record<string, { ddl: string; table: string; text: string }> = {
+    'an opinion with a declared key that names him by an unclear word': {
+      ddl: `CREATE TABLE opinie (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id), autor_id int NOT NULL REFERENCES klienci (id), tresc text);
+        INSERT INTO opinie VALUES (1,1,2,'opinia Jana');`,
+      table: 'opinie',
+      text: 'opinia Jana',
+    },
+    'a comment whose key to him cascades': {
+      ddl: `CREATE TABLE komentarze (id int PRIMARY KEY, zamowienie_id int REFERENCES zamowienia (id) ON DELETE CASCADE, napisal_id int REFERENCES klienci (id) ON DELETE CASCADE, tresc text);
+        INSERT INTO komentarze VALUES (1,1,2,'komentarz Jana');`,
+      table: 'komentarze',
+      text: 'komentarz Jana',
+    },
+    'a message from him to her': {
+      ddl: `CREATE TABLE wiadomosci (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id) ON DELETE CASCADE, od_id int REFERENCES klienci (id), do_id int REFERENCES klienci (id), tresc text);
+        INSERT INTO wiadomosci VALUES (1,1,2,1,'wiadomosc Jana');`,
+      table: 'wiadomosci',
+      text: 'wiadomosc Jana',
+    },
+    'a row that also hangs below a row of his, and the database would delete it itself': {
+      ddl: `CREATE TABLE paczki (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id));
+        INSERT INTO paczki VALUES (1,2);
+        CREATE TABLE pozycje (id int PRIMARY KEY, zamowienie_id int NOT NULL REFERENCES zamowienia (id) ON DELETE CASCADE, paczka_id int NOT NULL REFERENCES paczki (id), tresc text);
+        INSERT INTO pozycje VALUES (1,1,1,'pozycja w paczce Jana');`,
+      table: 'pozycje',
+      text: 'pozycja w paczce Jana',
+    },
+  };
+  const yes = hers('zamowienia', 'klient_id');
+
+  it.each(Object.entries(CASES))('%s: her order above it stays and is named', async (_, c) => {
+    // His row, with what is his in it. That she is named in it as well (`do_id`) is hers to clear.
+    const before = async (): Promise<unknown> =>
+      sql(url, `SELECT ${c.table === 'wiadomosci' ? 'id, od_id, tresc' : '*'} FROM ${c.table}`);
+    for (const mode of ['delete', 'anonymize'] as const) {
+      url = await harness.newDatabase();
+      await sql(url, `${ORDERS} ${c.ddl}`);
+      const his = await before();
+      const planned = await engine().delete('1', mode, { dryRun: true, places: yes });
+      expect(
+        planned.steps.filter((x) => x.table === c.table && x.action === 'delete' && x.rows > 0),
+      ).toEqual([]);
+      const done = await engine()
+        .delete('1', mode, { dryRun: false, places: yes })
+        .catch((error: unknown) => error as Error);
+      expect(await before()).toEqual(his);
+      if (mode === 'delete' && done instanceof Error) {
+        // A message to her from him is a row of both: the plan asks about it first, and changes nothing.
+        expect(c.table).toBe('wiadomosci');
+        expect(done.message).toContain('A person has to decide first');
+        expect(await ids('zamowienia')).toEqual([1, 2, 3]);
+      } else if (mode === 'delete') {
+        // Order 2 has nothing of his below it and goes; order 1 is held and named.
+        expect(await ids('zamowienia')).toEqual([1, 3]);
+        expect(open(done as DeleteResult, 'zamowienia')).toContainEqual(
+          expect.objectContaining({ rows: 1 }),
+        );
+      }
+    }
+    // A row with a key of his own is in no copy of hers. The item of her order that lies in his parcel
+    // has none: whether it belongs to her copy is not decided here.
+    if (c.table === 'pozycje') return;
+    url = await harness.newDatabase();
+    await sql(url, `${ORDERS} ${c.ddl}`);
+    expect(await copied('1', yes)).not.toContain(c.text);
+  });
+});

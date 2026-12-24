@@ -3,7 +3,7 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { q, qList, qTuple, qt } from './sql.js';
-import { hisOwn } from './walls.js';
+import { hisOwn, nobodysOwn } from './walls.js';
 
 const MAX_DEPTH = 16;
 
@@ -131,7 +131,12 @@ export function buildScopes(
       const held = scope.via.some((fk) =>
         decided ? fk.source !== 'database' : !(fk.refTable === person && isClearKey(fk, person)),
       );
-      const his = options.everyKey === true || !held ? undefined : hisOwn(catalog, config, table);
+      const walled = options.everyKey !== true && held;
+      // What its own column gives to nobody (empty, a guest) is not hers by the row above it either: a
+      // person is asked (`nobodyBelow`). Where a person wrote `owner`, that key decides.
+      const nobody = walled && !decided ? nobodysOwn(catalog, config, table)?.sql : undefined;
+      const other = walled ? hisOwn(catalog, config, table) : undefined;
+      const his = other !== undefined && nobody !== undefined ? `(${other} OR ${nobody})` : other;
       if (his !== undefined) {
         const declared = scope.via
           .filter((fk) => decided && fk.source === 'database')

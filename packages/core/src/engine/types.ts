@@ -243,6 +243,13 @@ export interface UncoveredTable {
    * row says which of them is meant. Such rows are never deleted or copied as hers.
    */
   sharedKey?: true;
+  /**
+   * These rows point at rows of hers in `parent` through `columns` of the entry, and their own columns of a
+   * customer (`nobody.columns`) name nobody: empty, a guest, a customer who is gone. They are not hers until
+   * a person says so: neither deleted nor copied. `savedCopy`: columns of an answer about the copy in the
+   * config (`copyRows`) that decided such rows before and does not any more; a run says so.
+   */
+  nobody?: { parent: string; columns: string[]; savedCopy?: string[] };
   /** Of `rows`: those that write her number another way, `007`, `7.0` or `+7` for 7. */
   written?: number;
 }

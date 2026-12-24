@@ -4,6 +4,7 @@
  */
 import type pg from 'pg';
 import type { Catalog } from './catalog.js';
+import { pointsAt } from './graph.js';
 import { valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys, holdsKey, keysFor } from './her-keys.js';
@@ -19,7 +20,7 @@ import { inTime, limited } from './short-reads.js';
 import { asText, q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import { noGuesses, type Guesses } from './unnamed.js';
-import { hisOwn } from './walls.js';
+import { hisOwn, nobodysOwn } from './walls.js';
 import type { DeleteMode, DeleteOptions, DeleteResult, UncoveredTable } from './types.js';
 
 export interface HersHere {
@@ -131,6 +132,130 @@ async function rowsOfAnother(
 
 const nowhere = (): Places => ({ open: [], hers: [], notFound: [], judged: [] });
 
+/**
+ * Of these rows, taken as hers for a moment, those that concern somebody else: a key of their own names
+ * him, declared or not and whatever it is called (`autor_id`, `od_id`), or they also hang below a row of
+ * his. The same look the plan takes at her own rows (`rowsOfOthers`), so that an answer "hers" about a
+ * place can take no more than the plan could.
+ */
+async function concernOthers(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  ids: RowIds,
+  subject: string,
+  pii: readonly PiiColumn[],
+  own: ReadonlyMap<string, ReadonlySet<RowId>>,
+  /** Rows above them that are taken as hers too. */
+  above: ReadonlyMap<string, ReadonlySet<RowId>>,
+  rows: ReadonlyMap<string, ReadonlySet<RowId>>,
+): Promise<Map<string, Set<RowId>>> {
+  const out = new Map<string, Set<RowId>>();
+  if (![...rows.values()].some((l) => l.size > 0)) return out;
+  const { table: person, key } = config.subject;
+  const rules = new Map<string, PiiColumn[]>();
+  for (const p of pii) rules.set(p.table, [...(rules.get(p.table) ?? []), p]);
+  const her = await client.query<{ k: string }>(
+    `SELECT ${ids.id(person)} AS k FROM ${qt(catalog.schema, person)} WHERE ${q(key)} = $1`,
+    [subject],
+  );
+  const mine = new Map(own);
+  mine.set(person, new Set(her.rows.map((x) => x.k)));
+  for (const list of [above, rows])
+    for (const [t, l] of list) mine.set(t, new Set([...(mine.get(t) ?? []), ...l]));
+  // What was decided about rows that are hers AND somebody else's says nothing about these.
+  const tables = Object.fromEntries(
+    Object.entries(config.tables).map(([t, x]) => [t, { ...x, sharedRows: undefined }]),
+  );
+  const found = await rowsOfOthers(
+    client,
+    catalog,
+    { ...config, tables },
+    ids,
+    mine,
+    subject,
+    (t) => holdsPeople(catalog, config, t, rules),
+    new Map(),
+    rows,
+  );
+  for (const list of [found.shared, found.follow, found.mentions, found.his, found.names])
+    for (const [t, l] of list)
+      for (const r of l.keys())
+        if (rows.get(t)?.has(r) === true) out.set(t, (out.get(t) ?? new Set<RowId>()).add(r));
+  return out;
+}
+
+/**
+ * Rows that point at rows of hers and whose own column of a customer names nobody: a guest order in a
+ * category she made, an order without a customer at her address. Nobody's until a person says whose; the
+ * answer is given for the column that points at her row.
+ */
+async function nobodyBelow(
+  client: pg.Client,
+  catalog: Catalog,
+  config: ConnectorConfig,
+  subject: string,
+  answers: NonNullable<DeleteOptions['places']>,
+  own: ReadonlyMap<string, ReadonlySet<RowId>>,
+  out: Places,
+  limitedTo: ReadonlySet<string> | undefined,
+): Promise<void> {
+  const person = config.subject.table;
+  let ids: RowIds | undefined;
+  for (const table of [...catalog.tables.keys()].sort()) {
+    const settings = config.tables[table];
+    if (table === person || limitedTo?.has(table) === false) continue;
+    if (settings?.exclude === true || settings?.owner !== undefined) continue;
+    const links = catalog.foreignKeys.filter(
+      (fk) =>
+        fk.table === table &&
+        fk.source === 'database' &&
+        fk.refTable !== person &&
+        fk.refTable !== table &&
+        (own.get(fk.refTable)?.size ?? 0) > 0,
+    );
+    if (links.length === 0) continue;
+    const nobody = nobodysOwn(catalog, config, table);
+    if (nobody === undefined) continue;
+    ids ??= await RowIds.read(client, catalog);
+    for (const fk of links) {
+      const params: unknown[] = [subject];
+      const above = ids.among(fk.refTable, [...(own.get(fk.refTable) ?? [])], params);
+      const found = await ids.matching(
+        client,
+        table,
+        `coalesce(${pointsAt(catalog.schema, fk, above)}, false) AND ${nobody.sql}`,
+        params,
+      );
+      const rows = [...found].filter((r) => own.get(table)?.has(r) !== true);
+      if (rows.length === 0) continue;
+      const column = fk.columns.at(-1) ?? '';
+      const said = answers.find((a) => a.table === table && a.column === column)?.answer;
+      if (said === 'hers' && settings?.retain === undefined) out.hers.push({ table, rows });
+      else if (said === 'not_hers' || said === 'leave')
+        out.judged.push({ table, columns: [column], rows: rows.length });
+      else {
+        // An answer about the copy given for another column of these rows (their text) decided them
+        // once. It must not stop deciding in silence.
+        const savedCopy = (settings?.copyRows ?? [])
+          .map((c) => c.column)
+          .filter((c) => !nobody.columns.includes(c));
+        out.open.push({
+          table,
+          reason: 'looks_linked',
+          columns: [column],
+          rows: rows.length,
+          nobody: {
+            parent: fk.refTable,
+            columns: nobody.columns,
+            ...(savedCopy.length > 0 ? { savedCopy } : {}),
+          },
+        });
+      }
+    }
+  }
+}
+
 export async function lookInPlaces(
   connection: pg.Client,
   catalog: Catalog,
@@ -179,8 +304,25 @@ export async function lookInPlaces(
       })),
   ];
   const places = listed.filter((u) => isPlace(u) && limitedTo?.has(u.table) !== false);
+  /** With the rows below hers that name nobody; out of time, they are not passed over. */
+  const withNobody = async (found: Places): Promise<Places> => {
+    const here = nowhere();
+    const done = await inTime(async () => {
+      await nobodyBelow(client, catalog, config, subject, answers, own, here, limitedTo);
+      return here;
+    });
+    if (done === undefined) {
+      if (!found.open.some((u) => u.why === 'time'))
+        found.open.push({ table: person, reason: 'not_searched', why: 'time' });
+      return found;
+    }
+    for (const one of done.open) found.open.push(one);
+    for (const one of done.hers) found.hers.push(one);
+    for (const one of done.judged) found.judged.push(one);
+    return found;
+  };
   if (places.length === 0)
-    return { ...out, open: listed.filter((u) => limitedTo?.has(u.table) !== false) };
+    return withNobody({ ...out, open: listed.filter((u) => limitedTo?.has(u.table) !== false) });
   /** Rows of hers may be there, or not: nobody knows. Said once for each table. */
   const outOfTime = (table: string): void => {
     if (![...listed, ...out.open].some((u) => u.table === table && u.why === 'time'))
@@ -466,23 +608,39 @@ export async function lookInPlaces(
       // Rows of other customers among them stay whatever is answered, so they are named apart.
       const usedBy: { table: string; rows: number }[] = [];
       const below: { table: string; rows: number }[] = [];
-      for (const [t, list] of [...under].sort(([a], [b]) => (a < b ? -1 : 1))) {
-        const rows = [...list].filter(
-          (r) => !(t === table && these.has(r)) && own.get(t)?.has(r) !== true,
-        );
+      const lower = new Map(
+        [...under].map(([t, list]) => [
+          t,
+          new Set(
+            [...list].filter((r) => !(t === table && these.has(r)) && own.get(t)?.has(r) !== true),
+          ),
+        ]),
+      );
+      const others = await concernOthers(
+        client,
+        wide,
+        config,
+        ids,
+        subject,
+        pii,
+        own,
+        new Map([[table, these]]),
+        lower,
+      );
+      for (const [t, list] of [...lower].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const rows = [...list];
         const condition = hisOwn(catalog, config, t);
         const params: unknown[] = [subject];
-        const his =
+        const walled =
           condition === undefined || rows.length === 0
-            ? 0
-            : (
-                await ids.matching(
-                  client,
-                  t,
-                  `${ids.among(t, rows, params)} AND ${condition}`,
-                  params,
-                )
-              ).size;
+            ? new Set<RowId>()
+            : await ids.matching(
+                client,
+                t,
+                `${ids.among(t, rows, params)} AND ${condition}`,
+                params,
+              );
+        const his = rows.filter((r) => walled.has(r) || others.get(t)?.has(r) === true).length;
         if (his > 0) usedBy.push({ table: t, rows: his });
         if (rows.length > his) below.push({ table: t, rows: rows.length - his });
       }
@@ -531,7 +689,7 @@ export async function lookInPlaces(
     for (const one of done?.notFound ?? []) out.notFound.push(one);
     for (const one of done?.judged ?? []) out.judged.push(one);
   }
-  return out;
+  return withNobody(out);
 }
 
 /** So many rows of one place are looked at one by one for a row of another customer below them. */
@@ -552,10 +710,33 @@ export async function withBelow(
   /** Rows the plan deletes already. */
   going: ReadonlyMap<string, readonly RowId[]>,
   subject: string,
+  pii: readonly PiiColumn[],
 ): Promise<{ go: HersHere[]; held: HersHere[] }> {
   const all = new Map<string, Set<RowId>>();
   const held: HersHere[] = [];
   const planned = new Map([...going].map(([t, list]) => [t, new Set(list)]));
+  // Every caller comes through here with what a person called hers: the terminal, `--place`, a saved
+  // answer. What concerns somebody else below those rows is looked up once, for all of them.
+  const said = new Map<string, Set<RowId>>();
+  for (const { table, rows } of hers)
+    said.set(table, new Set([...(said.get(table) ?? []), ...rows]));
+  const lower = new Map(
+    [...(await andBelow(client, catalog, ids, undefined, said))].map(([t, list]) => [
+      t,
+      new Set(
+        [...list].filter(
+          (r) =>
+            said.get(t)?.has(r) !== true &&
+            planned.get(t)?.has(r) !== true &&
+            own.get(t)?.has(r) !== true,
+        ),
+      ),
+    ]),
+  );
+  const others =
+    hers.length === 0
+      ? new Map<string, Set<RowId>>()
+      : await concernOthers(client, catalog, config, ids, subject, pii, own, said, lower);
   /** The rows with everything below them, and whether a row of another customer is among them. */
   const below = async (place: HersHere): Promise<{ extra: HersHere[]; his: boolean }> => {
     const under = await andBelow(
@@ -569,6 +750,8 @@ export async function withBelow(
       table,
       rows: [...rows].filter((r) => planned.get(table)?.has(r) !== true),
     }));
+    if (extra.some(({ table, rows }) => rows.some((r) => others.get(table)?.has(r) === true)))
+      return { extra, his: true };
     for (const { table, rows } of [place, ...extra]) {
       const condition = hisOwn(catalog, config, table);
       if (condition === undefined || rows.length === 0) continue;
@@ -582,27 +765,31 @@ export async function withBelow(
   // A row that its own key gives to another customer holds the rows it hangs below: a yes was not about
   // him. The other rows of the place go. Where they are too many to look at one by one, the whole place
   // is held.
+  const stays = ({ table, rows }: HersHere): boolean =>
+    rows.length > 0 &&
+    (table === config.subject.table ||
+      config.tables[table]?.retain !== undefined ||
+      config.tables[table]?.exclude === true ||
+      rows.some((r) => own.get(table)?.has(r) === true));
+  const holds = async (place: HersHere): Promise<boolean> => {
+    const { extra, his } = await below(place);
+    return his || extra.some(stays);
+  };
   const places: HersHere[] = [];
   for (const place of hers) {
-    if (place.rows.length < 2 || place.rows.length > ONE_BY_ONE || !(await below(place)).his) {
+    if (place.rows.length < 2 || place.rows.length > ONE_BY_ONE || !(await holds(place))) {
       places.push(place);
       continue;
     }
     const free: RowId[] = [];
     const stuck: RowId[] = [];
     for (const row of place.rows)
-      ((await below({ table: place.table, rows: [row] })).his ? stuck : free).push(row);
+      ((await holds({ table: place.table, rows: [row] })) ? stuck : free).push(row);
     if (free.length > 0) places.push({ table: place.table, rows: free });
     if (stuck.length > 0) places.push({ table: place.table, rows: stuck });
   }
   for (const place of places) {
     const { extra, his } = await below(place);
-    const stays = ({ table, rows }: HersHere): boolean =>
-      rows.length > 0 &&
-      (table === config.subject.table ||
-        config.tables[table]?.retain !== undefined ||
-        config.tables[table]?.exclude === true ||
-        rows.some((r) => own.get(table)?.has(r) === true));
     if (his || extra.some(stays)) {
       held.push(place);
       continue;

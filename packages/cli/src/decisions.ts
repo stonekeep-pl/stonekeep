@@ -185,6 +185,20 @@ const sharedKeyPl = (u: UncoveredTable, subject: SubjectKey): string => {
     `Nic w ${one ? 'tym wierszu' : 'tych wierszach'} nie mówi, o kogo chodzi, więc ${one ? 'go' : 'ich'} nie usuwam ani nie kopiuję.`
   );
 };
+/** Rows below hers whose own column of a customer names nobody. */
+const nobodyPl = (u: UncoveredTable, forCopy = false): string => {
+  const saved = forCopy ? (u.nobody?.savedCopy ?? []) : [];
+  const n = u.rows ?? 0;
+  const many = /wiersze$/.test(rowsPl(n));
+  return (
+    `${u.table}: ${rowsPl(n)} ${many ? 'wskazują' : 'wskazuje'} na wiersze tej osoby w tabeli ${u.nobody?.parent ?? ''} (kolumna ${list(u.columns ?? [])}), ` +
+    `ale nie ${many ? 'mają' : 'ma'} wpisanej osoby (${list(u.nobody?.columns ?? [])}: puste albo numer, którego nikt nie ma). ` +
+    `Nie wiadomo, czyje to dane, więc ${n === 1 ? 'tego wiersza' : 'tych wierszy'} nie usuwam ani nie kopiuję.` +
+    (saved.length > 0
+      ? ` Zapisana w konfiguracji odpowiedź o kopii (copyRows: ${list(saved)}) nie rozstrzyga już o takich wierszach: potrzebna jest odpowiedź na to pytanie.`
+      : '')
+  );
+};
 /** Rows of other customers that point at the rows found: they stay, whatever is answered. */
 const usedByPl = (u: UncoveredTable): string =>
   u.usedBy?.length
@@ -323,6 +337,18 @@ export function printDecisions(
           `  ${theirsPl(u)}\n` +
             (u.columns ?? [])
               .map((c) => `    zostaw je, raport to zapisze: --place "${u.table}.${c}=leave"\n`)
+              .join(''),
+        );
+        continue;
+      }
+      if (u.nobody) {
+        io.stdout(
+          `  ${nobodyPl(u, forCopy)}\n` +
+            (u.columns ?? [])
+              .map(
+                (c) =>
+                  `    tylko w tej sprawie: --place "${u.table}.${c}=hers" (to jej dane, ${forCopy ? 'do kopii' : 'usuń'}) albo --place "${u.table}.${c}=not-hers"\n`,
+              )
               .join(''),
         );
         continue;
@@ -710,6 +736,18 @@ export async function askDecisions(
           out.places.push({ table: u.table, column: c, answer: 'leave' });
       return;
     }
+    if (u.nobody) {
+      const answer = await choose(nobodyPl(u, forCopy), [
+        PLACE_OPEN,
+        `To jej dane: ${remove} ${rowsPl(u.rows ?? 0)}.`,
+        forCopy
+          ? 'To nie są jej dane: nie ma ich w kopii.'
+          : `To nie są jej dane: zostają. Gdy jej wiersz z tabeli ${u.nobody.parent} ma zniknąć, zapytam osobno, co z tym powiązaniem.`,
+      ]);
+      if (answer === 2 || answer === 3)
+        out.places.push({ table: u.table, column, answer: answer === 2 ? 'hers' : 'not_hers' });
+      return;
+    }
     if (u.sharedKey) {
       const answer = await choose(sharedKeyPl(u, subject), [
         forCopy
@@ -773,7 +811,7 @@ export async function askDecisions(
     const columns = u.columns ?? [];
     const [first] = columns;
     if (first === undefined) continue;
-    if (u.theirs || u.sharedKey) {
+    if (u.theirs || u.sharedKey || u.nobody) {
       await onePlace(u, first);
       continue;
     }

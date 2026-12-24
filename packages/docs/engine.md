@@ -123,6 +123,14 @@ when such a row hangs below it. A copy never holds it, whatever was answered, an
 "Another customer" is a person who exists in the table of people. A guest (`0`, `-1`, an empty text) and a customer
 who is gone are nobody: a row with such a key is asked about as before, never left out in silence and never called his.
 
+**A row below hers whose own column of a customer names nobody is asked about.** A guest order in her category
+(`klient_id` empty, `0`, or the number of a customer who is gone) points at her row, yet nothing says that it is
+hers. It is neither deleted nor copied with her row: it is named with the row above and the column that is empty
+(`nobody`), and a person says "hers" or "not hers" about the link (`--place zamowienia.kategoria_id=hers`). After
+"not hers", or without an answer, her row above is a row that others point at, with its own question and its
+consequence. A row without any column of a customer (an item of her order) stays hers without a question, and so
+does every row of a table for which a person wrote `owner`.
+
 **A number that two people have says nothing alone.** `nr = 5` in two shops (`UNIQUE (sklep_id, nr)`) is her number
 and his. A row with it is hers only together with the rest of that unique key, when its table has those columns too
 (`sklep_id` beside `klient_nr`, or `klient_sklep_id`). Without them, or where they are empty, nobody can say whose
@@ -154,7 +162,11 @@ takes only what else hangs below, the request stays open, and the next step is n
 `--mode anonymize` clears her data in the row that stays.
 
 A yes about a place (`--place table.column=hers`) holds the rows below which a row of another customer hangs, and
-takes the others; a place of more than 500 rows with such a row below is held as a whole.
+takes the others; a place of more than 500 rows with such a row below is held as a whole. What hangs below the rows
+of a place is judged by the same rule as everything else, in the engine and so for every caller (the dialog, the
+command line, a saved answer): his opinion below her order, a comment of his under it and what the database itself
+would delete with it (`ON DELETE CASCADE`) are his, they stay, and the row of hers that they need stays with them and
+keeps the request open.
 
 **A list that many share is nobody.** A country, a language, a currency, a state or a tax above her row is no
 question, with or without declared keys, and neither is what else hangs on that list: an employee who lives in the

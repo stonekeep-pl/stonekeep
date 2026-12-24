@@ -26,6 +26,60 @@ export function hisOwn(
   config: ConnectorConfig,
   table: string,
 ): string | undefined {
+  const s = sides(catalog, config, table);
+  return s && `((${s.isHis.join(' OR ')}) AND NOT (${s.isHers.join(' OR ')}))`;
+}
+
+/**
+ * SQL for the rows of this table that their own columns of a customer give to nobody: empty, a guest, a
+ * customer who is gone, a number nobody can place. Below a row of hers such a row is not hers until a person
+ * says so; a row of a table without any such column (the items of her order) is. Uses `$1` like `hisOwn`.
+ */
+export function nobodysOwn(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  table: string,
+): { sql: string; columns: string[] } | undefined {
+  const s = sides(catalog, config, table);
+  return s && { sql: `NOT (${[...s.isHis, ...s.isHers].join(' OR ')})`, columns: s.columns };
+}
+
+/**
+ * SQL: this column, called like the key of a customer and without a foreign key, holds the number of another
+ * person who exists. A guest (`0`), a customer who is gone and a number nobody has name nobody. Uses `$1`.
+ * Undefined: the column is not compared with any number of the table of people.
+ */
+export function otherExists(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  table: string,
+  column: string,
+): string | undefined {
+  const { table: person, key } = config.subject;
+  if (!namesPerson(column, person)) return undefined;
+  const ownKeys = [key, ...(catalog.tables.get(person)?.primaryKey ?? [])];
+  const people = keysFor(
+    herKeyColumns(catalog, config).map((c) => ({
+      column: c.name,
+      ...(ownKeys.includes(c.name) ? { own: true as const } : {}),
+    })),
+    column,
+  );
+  if (people.length === 0) return undefined;
+  const same = (x: string): string => `btrim(${asText(x)})`;
+  return `coalesce(${same(q(column))} ${EQ} ANY (${people
+    .map(
+      (x) =>
+        `SELECT ${same(`p.${q(x.column)}`)} FROM ${qt(catalog.schema, person)} p WHERE NOT (p.${q(key)} = $1)`,
+    )
+    .join(' UNION ')}), false)`;
+}
+
+function sides(
+  catalog: Catalog,
+  config: ConnectorConfig,
+  table: string,
+): { isHis: string[]; isHers: string[]; columns: string[] } | undefined {
   const { schema } = catalog;
   const { table: person, key } = config.subject;
   if (table === person) return undefined;
@@ -74,5 +128,9 @@ export function hisOwn(
     ...clear.map((fk) => `coalesce(${pointsAt(schema, fk, `NOT (${herRow})`)}, false)`),
     ...loose.map(({ c, of: people }) => `coalesce(${of(c, people, `NOT (p.${herRow})`)}, false)`),
   ];
-  return `((${isHis.join(' OR ')}) AND NOT (${isHers.join(' OR ')}))`;
+  return {
+    isHis,
+    isHers,
+    columns: [...clear.flatMap((fk) => fk.columns), ...loose.map((l) => l.c)],
+  };
 }
