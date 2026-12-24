@@ -130,6 +130,13 @@
 - **A phone with an extension is that extension.** `22 123 45 67 wew. 15` of Bartek was offered as hers because she has
   `wew. 12`. Now another extension of the same phone is somebody else, and a phone without one is neither; `w.` needs
   its dot, because `w 5 minut` is a word.
+- **A database in LATIN2, WIN1250 or SQL_ASCII finds her address in large letters too.** Its `lower()` leaves `Ż` as
+  it is, and the other form of a letter was sent as a code of Unicode, which such a database reads as one of its own
+  encoding. Now each form is written as the encoding has it, and left out where it has not. With ICU tr-TR such a
+  database writes the small `I` as the sign 0x1A, and that counts as an `i` there.
+- **A value of her own row that another customer has too is said.** Her phone was not looked for, and the run still
+  said that her phone was. Now the report names the column, and a place with such a value says that another customer
+  has it, and offers nothing as hers.
 - **A table that ran out of time is in one list only.** It could stand among the searched tables as well.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be

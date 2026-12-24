@@ -246,11 +246,11 @@ export async function lookInPlaces(
     )
       return;
     // A shared value cannot be looked for: nobody could say whose the rows are.
-    if (
-      look.length === 0 ||
-      look.some(({ kind }) => values.some((v) => v.kind === kind && v.value === ''))
-    ) {
-      out.open.push(place);
+    const othersHave = look
+      .filter(({ kind }) => values.some((v) => v.kind === kind && v.value === ''))
+      .map((l) => l.column);
+    if (look.length === 0 || othersHave.length > 0) {
+      out.open.push(othersHave.length > 0 ? { ...place, othersHave } : place);
       return;
     }
     const found: { column: string; rows: RowId[] }[] = [];

@@ -211,7 +211,7 @@ const UNTOUCHED: Readonly<Record<UncoveredTable['reason'], string>> = {
   linked_text: 'wiersze wskazują tę osobę, ich tekstu nikt nie wyczyścił',
 };
 /** What was left out on purpose, so that nobody takes it for looked at. */
-function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io): void {
+export function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io): void {
   const of = (r.looked ?? []).filter((t) => t.columns.some((c) => c.state === 'extension'));
   if (of.length > 0)
     io.stdout(
@@ -219,7 +219,9 @@ function printLooked(r: Pick<DeleteResult, 'looked' | 'shopWide'>, io: Io): void
     );
   for (const s of r.shopWide ?? [])
     io.stdout(
-      `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
+      s.own
+        ? `${s.table}.${s.column}: tę wartość tej osoby ma też inna osoba w tej tabeli, więc wskazuje ona nie tylko ją. Nie szukano jej w innych tabelach: jej wiersze z tą wartością mogą zostać. Sprawdź je ręcznie.\n`
+        : `${s.table}.${s.column}: adresy albo telefony z jej wierszy, które mają też inne osoby (${s.values}), to raczej dane sklepu. Nie szukano ich gdzie indziej.\n`,
     );
 }
 /** Said every time: nobody should think that a name in a remark was looked for. */

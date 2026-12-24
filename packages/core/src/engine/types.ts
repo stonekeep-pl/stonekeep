@@ -201,6 +201,11 @@ export interface UncoveredTable {
   theirs?: true;
   /** The rows are other people: her value stands in them, and they are not hers. */
   people?: true;
+  /**
+   * Of `columns`: those where her value cannot be looked for, because another person of the table of people has
+   * it too. Nothing here is offered as hers.
+   */
+  othersHave?: string[];
   /** The table also has a foreign key to the table of people. */
   keyed?: true;
   /** Rows of other tables that hang on the rows found here and on nothing of hers. */
@@ -426,7 +431,11 @@ export interface DeleteResult {
   /** Every relation and column of the database, with what became of it. Only identifiers. */
   looked?: LookedAt[];
   /** E-mails and phones in her rows that several other people have too: the shop's own, not looked for. */
-  shopWide?: { table: string; column: string; values: number }[];
+  /**
+   * Values of her rows that were not looked for because other people have them too: the address of the shop, or with
+   * `own` a value of her own row that another person of the table of people has as well.
+   */
+  shopWide?: { table: string; column: string; values: number; own?: true }[];
   /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
   layout?: Record<string, string[]>;
   /**

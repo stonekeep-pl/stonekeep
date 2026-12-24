@@ -406,3 +406,94 @@ describe('a short number of hers in a column of whole numbers is chance', () => 
     expect(open(await plan(), 'archiwum')).toMatchObject([{ columns: ['opis'], rows: 1 }]);
   });
 });
+
+describe('a database whose encoding has one byte for each sign', () => {
+  const admin = process.env.STONEKEEP_TEST_DATABASE_URL;
+  it.skipIf(admin === undefined).each([
+    [
+      'LATIN2',
+      "LC_COLLATE 'C' LC_CTYPE 'C'",
+      'żaneta.łącka@sklep.example',
+      'ŻANETA.ŁĄCKA@SKLEP.EXAMPLE',
+    ],
+    [
+      'WIN1250',
+      "LC_COLLATE 'C' LC_CTYPE 'C'",
+      'żaneta.łącka@sklep.example',
+      'ŻANETA.ŁĄCKA@SKLEP.EXAMPLE',
+    ],
+    [
+      'SQL_ASCII',
+      "LC_COLLATE 'C' LC_CTYPE 'C'",
+      'żaneta.łącka@sklep.example',
+      'ŻANETA.ŁĄCKA@SKLEP.EXAMPLE',
+    ],
+    [
+      'LATIN2',
+      "LOCALE_PROVIDER icu ICU_LOCALE 'tr-TR' LOCALE 'C'",
+      'IZA.KILIC@sklep.example',
+      'iza.kilic@sklep.example',
+    ],
+    [
+      'WIN1250',
+      "LOCALE_PROVIDER icu ICU_LOCALE 'tr-TR' LOCALE 'C'",
+      'IZA.KILIC@sklep.example',
+      'IZA.KILIC@SKLEP.EXAMPLE',
+    ],
+  ])(
+    '%s %s: her address in the other letters is found, and nothing fails',
+    async (encoding, how, hers, other) => {
+      const name = `${(process.env.STONEKEEP_TEST_DB_PREFIX ?? 'stonekeep_test').replace(/\W/g, '_')}_${encoding.toLowerCase()}_${String(process.pid)}_${String(Date.now())}`;
+      await sql(
+        admin ?? '',
+        `CREATE DATABASE "${name}" ENCODING '${encoding}' ${how} TEMPLATE template0`,
+      );
+      try {
+        const there = new URL(admin ?? '');
+        there.pathname = `/${name}`;
+        await sql(
+          there.toString(),
+          `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1, '${hers}'), (2, 'b@example.pl');
+         CREATE TABLE wpisy (id int PRIMARY KEY, tresc text);
+         INSERT INTO wpisy VALUES (1, 'do ${other}'), (2, 'do ${hers}'), (3, 'do x${hers}'), (4, 'nic');`,
+        );
+        const r = await plan('', there.toString());
+        expect([encoding, how, open(r, 'wpisy')]).toMatchObject([
+          encoding,
+          how,
+          [{ columns: ['tresc'], rows: 2 }],
+        ]);
+      } finally {
+        await sql(admin ?? '', `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+      }
+    },
+  );
+});
+
+it('a value of her own row that another customer has too: not looked for, and that is said and asked', async () => {
+  const shop = `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+    INSERT INTO klienci VALUES (1, 'anna@example.pl', '22 123 45 67 wew. 12'), (2, 'jan@example.pl', '+48 22 123-45-67 w. 12');
+    CREATE TABLE newsletter (id int PRIMARY KEY, telefon text); INSERT INTO newsletter VALUES (1, '22 123 45 67 wew. 12'), (2, '22 123 45 67');`;
+  await sql(url, shop);
+  const r = await plan();
+  expect(r.shopWide).toContainEqual({ table: 'klienci', column: 'telefon', values: 1, own: true });
+  expect(open(r, 'newsletter')).toEqual([
+    { table: 'newsletter', reason: 'not_linked', columns: ['telefon'], othersHave: ['telefon'] },
+  ]);
+  for (const answer of ['hers', 'not_hers', 'leave'] as const) {
+    url = await harness.newDatabase();
+    await sql(url, shop);
+    await engine().delete('1', 'delete', {
+      dryRun: false,
+      places: [{ table: 'newsletter', column: 'telefon', answer }],
+    });
+    expect([answer, await sql(url, 'SELECT id FROM newsletter ORDER BY id')]).toEqual([
+      answer,
+      [{ id: 1 }, { id: 2 }],
+    ]);
+    expect([answer, await sql(url, 'SELECT id FROM klienci ORDER BY id')]).toEqual([
+      answer,
+      [{ id: 2 }],
+    ]);
+  }
+});

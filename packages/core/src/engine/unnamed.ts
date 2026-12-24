@@ -260,7 +260,7 @@ export interface Guesses {
   /** The pattern for her values, read before anything is changed. */
   pattern: Hers | undefined;
   /** Values of her rows that are the shop's own, and were not looked for. */
-  shared: { table: string; column: string; values: number }[];
+  shared: { table: string; column: string; values: number; own?: true }[];
   /** What was read of her own row a moment ago: `HerValues`. A second look reads it again. */
   checked: HerValues['checked'];
   /** The time ended before it was known what points at her alone: no table was searched. */

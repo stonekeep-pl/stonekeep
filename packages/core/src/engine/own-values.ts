@@ -37,20 +37,78 @@ const GAP = `(?:${BETWEEN}|%20|%a0|%c2%a0|&nbsp;|&#160;|&#xa0;|\\\\u00a0)*`;
 /**
  * The text is made small by the server, in the way of its locale, and her value here. `İ` becomes `i` or an
  * `i` with a dot over it, `I` a Turkish `ı`, `Σ` one of two letters, and with the locale C no letter beyond
- * ASCII changes at all. So a letter stands for all its forms, and nobody has to know the locale. Signs that the
- * encoding of the database may lack are written as escapes.
+ * ASCII changes at all. So a letter stands for all its forms, and nobody has to know the locale.
  */
 const FORMS = ['i\u0131\u0130', '\u03c3\u03c2\u03a3', '\u00df\u1e9e'];
-const code = (letter: string): string =>
-  letter <= '\u007f' ? letter : `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`;
-const letterOf = (letter: string): string => {
+/**
+ * How the forms of a letter may stand in a pattern of this database. `\u017b` means a code of the encoding of the
+ * database and not of Unicode: in LATIN2 it is no letter at all, and a code below 256 is another letter there. A
+ * letter the encoding lacks cannot stand in its texts, and sent as it is it ends the statement with an error. So
+ * outside UTF-8 a form is written as it is where the encoding has it, and left out where it has not.
+ */
+export interface Letters {
+  write: (letter: string) => string | undefined;
+  /**
+   * ICU makes `I` small as a Turkish `ı`, and where the encoding has no `ı` it writes 0x1A instead (tr-TR in
+   * LATIN2 or WIN1250): `IZA.KILIC` becomes `\x1aza.k\x1al\x1ac`. So that sign is one more form of `i` there.
+   */
+  substitute: boolean;
+}
+export const UNICODE: Letters = {
+  write: (letter) =>
+    letter <= '\u007f' ? letter : `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  substitute: false,
+};
+/** The names PostgreSQL gives the encodings with one byte for each sign, as the decoders of Node know them. */
+const ONE_BYTE: Readonly<Record<string, string>> = {
+  LATIN1: 'windows-1252',
+  LATIN2: 'iso-8859-2',
+  LATIN3: 'iso-8859-3',
+  LATIN4: 'iso-8859-4',
+  LATIN5: 'windows-1254',
+  LATIN6: 'iso-8859-10',
+  LATIN7: 'iso-8859-13',
+  LATIN8: 'iso-8859-14',
+  LATIN9: 'iso-8859-15',
+  LATIN10: 'iso-8859-16',
+  ISO_8859_5: 'iso-8859-5',
+  ISO_8859_6: 'iso-8859-6',
+  ISO_8859_7: 'iso-8859-7',
+  ISO_8859_8: 'iso-8859-8',
+  KOI8R: 'koi8-r',
+  KOI8U: 'koi8-u',
+  WIN866: 'ibm866',
+  WIN874: 'windows-874',
+  ...Object.fromEntries(
+    [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`WIN125${String(n)}`, `windows-125${String(n)}`]),
+  ),
+};
+/**
+ * For `SHOW server_encoding`. SQL_ASCII keeps the bytes the program sends, so every form goes as it is; an encoding
+ * not known here gets only her own letters.
+ */
+export function lettersOf(encoding: string): Letters {
+  const name = encoding.toUpperCase();
+  if (name === 'UTF8') return UNICODE;
+  if (name === 'SQL_ASCII') return { write: (letter) => letter, substitute: true };
+  const label = ONE_BYTE[name];
+  if (label === undefined)
+    return { write: (letter) => (letter <= '\u007f' ? letter : undefined), substitute: true };
+  const has = new Set(new TextDecoder(label).decode(Uint8Array.from({ length: 256 }, (_, i) => i)));
+  return { write: (letter) => (has.has(letter) ? letter : undefined), substitute: true };
+}
+const letterOf = (letter: string, letters: Letters): string => {
   const same = FORMS.find((f) => f.includes(letter));
   const forms = same
     ? same.split('')
     : letter > '\u007f'
       ? [letter.toUpperCase(), letter.toLowerCase()].filter((x) => x.length === 1)
       : [];
-  const others = [...new Set(forms)].filter((x) => x !== letter).map(code);
+  const others = [...new Set(forms)].flatMap((x) => {
+    const written = x === letter ? undefined : letters.write(x);
+    return written === undefined ? [] : [written];
+  });
+  if (same?.startsWith('i') === true && letters.substitute) others.push('\\x1a');
   if (others.length === 0) return letter;
   return `(?:${[letter, ...others].join('|')})${same?.startsWith('i') === true ? '\\u0307?' : ''}`;
 };
@@ -60,8 +118,8 @@ const small = (value: string): string =>
     .trim()
     .toLowerCase()
     .replace(/i\u0307/g, 'i');
-const escaped = (text: string): string =>
-  text.replace(/[^]/gu, (c) => (/[\p{L}\p{N}]/u.test(c) ? letterOf(c) : `\\${c}`));
+const escaped = (text: string, letters: Letters): string =>
+  text.replace(/[^]/gu, (c) => (/[\p{L}\p{N}]/u.test(c) ? letterOf(c, letters) : `\\${c}`));
 
 /**
  * `600 700 800 wew. 12`, `ext. 12`, `w. 12`, `x12`, `#12`: the number of a desk behind the phone. Two desks are two
@@ -83,10 +141,15 @@ const deskOf = (value: string): { phone: string; desk?: string } => {
   return digitsIn(phone).length >= 7 ? { phone, desk: String(Number(found[2])) } : { phone: value };
 };
 const withoutDesk = (value: string): string => deskOf(value).phone;
-const mailbox = (v: string): string =>
+const mailbox = (v: string, letters: Letters): string =>
   v
     .split('@')
-    .map((part) => part.split('+').map(escaped).join(PLUS))
+    .map((part) =>
+      part
+        .split('+')
+        .map((p) => escaped(p, letters))
+        .join(PLUS),
+    )
     .join(AT);
 const apart = (digits: string): string => digits.split('').join(GAP);
 /** Digits alone: not a piece of a longer number. */
@@ -102,13 +165,15 @@ const deskAfter = (desk: string | undefined): string =>
 export function patternOf(
   kind: 'mail' | 'phone' | 'number' | 'text',
   value: string,
+  /** How the database writes a letter; Unicode where it is not said. */
+  letters: Letters = UNICODE,
 ): string | undefined {
   const { phone, desk } = deskOf(value);
   const v = small(kind === 'phone' ? phone : value);
   if (kind === 'mail')
     // Not `hanna@x.pl` for `anna@x.pl`, nor `anna@x.pl.example`; a full stop may end the sentence.
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
-      ? `(?:^|[^a-z0-9._%+-]|${ESCAPE})${mailbox(v)}(?:$|[^a-z0-9.-]|\\.(?:$|[^a-z0-9]))`
+      ? `(?:^|[^a-z0-9._%+-]|${ESCAPE})${mailbox(v, letters)}(?:$|[^a-z0-9.-]|\\.(?:$|[^a-z0-9]))`
       : undefined;
   const digits = v.replace(/\D/g, '');
   if (kind === 'phone') {
@@ -128,7 +193,7 @@ export function patternOf(
   if (/^[\d\s.()/-]+$/.test(v)) return digits.length >= 7 ? digitsOf(digits) : undefined;
   // `cus_9f3a`, a uuid, `AB123456`: long, and no word of a language.
   return v.length >= 6 && /\d/.test(v)
-    ? `(?:^|[^a-z0-9_])${escaped(v)}(?:$|[^a-z0-9_])`
+    ? `(?:^|[^a-z0-9_])${escaped(v, letters)}(?:$|[^a-z0-9_])`
     : undefined;
 }
 
@@ -234,8 +299,11 @@ export interface HerValues {
   pattern: Hers | undefined;
   /** Columns of her rows with more values than were looked for. */
   left: { table: string; column: string; more: number }[];
-  /** Values in her rows that several other people have too: the shop's own. Not looked for. */
-  shared: { table: string; column: string; values: number }[];
+  /**
+   * Values in her rows that several other people have too: the shop's own. Not looked for. `own`: a value of her
+   * own row that another person has too.
+   */
+  shared: { table: string; column: string; values: number; own?: true }[];
   /** What stands in her own row, as it is compared, and whether somebody else has it in that column too. */
   checked: ReadonlyMap<string, readonly { is: string; shared: boolean }[]>;
   /**
@@ -379,6 +447,7 @@ async function hersAmong(
   written: readonly Written[],
   /** Does somebody else in the table of people have it? */
   taken: (kind: Kind, value: string) => boolean,
+  letters: Letters,
 ): Promise<{
   patterns: Patterns;
   left: HerValues['left'];
@@ -425,7 +494,7 @@ async function hersAmong(
           many++;
           continue;
         }
-        const pattern = patternOf(kind, value);
+        const pattern = patternOf(kind, value, letters);
         if (pattern === undefined) continue;
         if (table !== person && counted >= MOST) {
           more++;
@@ -478,9 +547,11 @@ export async function herPattern(
       if (v !== null && s !== null && s !== '') row.push({ column, kind, v, s });
   }
   const keys = await herKeys(connection, catalog, config, subject);
+  const encoding = await connection.query<{ server_encoding: string }>('SHOW server_encoding');
+  const letters = lettersOf(encoding.rows[0]?.server_encoding ?? 'UTF8');
   const all: Patterns = new Map();
   const add = (kind: Kind | 'text', v: string, to = all): void => {
-    const pattern = patternOf(kind, v);
+    const pattern = patternOf(kind, v, letters);
     if (pattern !== undefined)
       to.set(pattern, { like: likeOf(kind, v), weight: weightOf(kind, v) });
   };
@@ -513,8 +584,14 @@ export async function herPattern(
     const shared = (x: Compared & { s: string }): boolean => others.has(named(x, x.s));
     for (const x of row) if (!shared(x)) add(x.kind, x.v, patterns);
     for (const k of keys) add('text', k.value, patterns);
-    const more = await hersAmong(client, catalog, config, mine.ids, written, (kind, n) =>
-      texts.some((c) => c.kind === kind && others.has(named(c, n))),
+    const more = await hersAmong(
+      client,
+      catalog,
+      config,
+      mine.ids,
+      written,
+      (kind, n) => texts.some((c) => c.kind === kind && others.has(named(c, n))),
+      letters,
     );
     for (const [pattern, like] of more.patterns) patterns.set(pattern, like);
     const checked = new Map(
@@ -523,7 +600,20 @@ export async function herPattern(
         row.filter((x) => x.column === l.column).map((x) => ({ is: x.s, shared: shared(x) })),
       ]),
     );
-    return { pattern: hers(patterns), left: more.left, shared: more.shared, checked, late: false };
+    // Not looked for, because it points at nobody alone: said, so that nobody reads that it was.
+    const theirs = look.flatMap((l) => {
+      const n = row.filter(
+        (x) => x.column === l.column && shared(x) && patternOf(x.kind, x.v) !== undefined,
+      ).length;
+      return n > 0 ? [{ table, column: l.column, values: n, own: true as const }] : [];
+    });
+    return {
+      pattern: hers(patterns),
+      left: more.left,
+      shared: [...theirs, ...more.shared],
+      checked,
+      late: false,
+    };
   });
   if (alone !== undefined) return alone;
   for (const { kind, v } of row) add(kind, v);
