@@ -264,6 +264,14 @@ describe.skipIf(process.platform === 'win32')('something that is no file', () =>
     expect(said.incomplete.join()).toContain('db/rura.sql');
   });
 
+  it('a map that is a link to a device is said to be a link', async () => {
+    const { top, dir } = place();
+    symlinkSync('/dev/zero', join(dir, 'stonekeep-datamap.json'));
+    const r = await run(['check', dir], top);
+    expect(r.code).toBe(EXIT_ERROR);
+    expect(r.stderr).toContain('dowiązaniem, które prowadzi poza projekt');
+  });
+
   it('an ordinary link inside the project stays as it is', async () => {
     const { top, dir } = place();
     symlinkSync(join(dir, 'db/schema.sql'), join(dir, 'db/kopia.sql'));
@@ -407,6 +415,83 @@ describe('a map that a scan wrote without reading everything', () => {
     );
     expect(ids()).toEqual(['klienci.email']);
   }, 60_000);
+});
+
+describe('a file that one command would write and the others refuse', () => {
+  /** The limits of the files of a project, lowered for a test instead of files of many megabytes. */
+  const lowered = async <T>(
+    key: 'json' | 'policy',
+    most: number,
+    work: () => Promise<T>,
+  ): Promise<T> => {
+    const { OWN_FILE_LIMITS } = await import('../../core/src/json-text.js');
+    const saved = OWN_FILE_LIMITS[key];
+    OWN_FILE_LIMITS[key] = most;
+    try {
+      return await work();
+    } finally {
+      OWN_FILE_LIMITS[key] = saved;
+    }
+  };
+
+  it('a map over the limit of the readers: scan says so with exit 4, and the map before it stays', async () => {
+    const { top, dir } = place();
+    expect((await run(['scan', dir], top)).code).toBe(EXIT_OK);
+    const mapFile = join(dir, 'stonekeep-datamap.json');
+    const before = readFileSync(mapFile, 'utf8');
+    // above the rules of Stonekeep, which are read with the same limit, and below the map of this many fields
+    const columns = [...Array(1200).keys()].map((i) => `email_${i} text`).join(', ');
+    writeFileSync(
+      join(dir, 'db/wiecej.sql'),
+      `CREATE TABLE osoby (id int PRIMARY KEY, ${columns});\n`,
+    );
+    await lowered('json', 200_000, async () => {
+      const r = await run(['scan', dir], top);
+      expect(r.code).toBe(4);
+      expect(r.stderr).toMatch(/Mapa danych miałaby .+, a pozostałe polecenia czytają najwyżej/);
+      expect(r.stderr).toContain('--config <ustawienia> --datamap <mapa>');
+      expect(r.stdout).toContain('Dotychczasowa mapa danych została bez zmian');
+      expect(readFileSync(mapFile, 'utf8')).toBe(before);
+      const dry = await run(['scan', dir, '--dry-run', '--json'], top);
+      expect(dry.code).toBe(4);
+      expect((JSON.parse(dry.stdout) as { notWritten?: string }).notWritten).toMatch(/more than/);
+      // what fits for the writer is read by the readers
+      expect((await run(['check', dir], top)).all).not.toMatch(/larger than|większy niż/);
+    });
+  });
+
+  it('policy --init writes the fields that fit, and says how many it left out', async () => {
+    const { top, dir } = place({
+      'db/wiecej.sql':
+        'CREATE TABLE osoby (id int PRIMARY KEY, imie text, nazwisko text, telefon text, pesel char(11));\n',
+    });
+    await run(['scan', dir], top);
+    const whole = await run(['policy', dir, '--init', '--dry-run'], top);
+    expect(whole.code).toBe(EXIT_OK);
+    const { parsePolicy } = await import('../../core/src/policy.js');
+    const most = Math.ceil((Buffer.byteLength(whole.stdout) - 80) / 0.75);
+    await lowered('policy', most, async () => {
+      const r = await run(['policy', dir, '--init', '--dry-run'], top);
+      expect(r.code).toBe(4);
+      expect(r.stdout.split('\n')[0]).toMatch(
+        /^# Szkic obejmuje \d+ z \d+ pól: więcej nie zmieści się/,
+      );
+      expect(r.stderr).toContain('Szkic obejmuje');
+      expect(Buffer.byteLength(r.stdout)).toBeLessThanOrEqual(most);
+      expect(() => parsePolicy(r.stdout)).not.toThrow();
+    });
+  });
+
+  it('a map that is a link out of the project is said to be a link, not a file that the settings name', async () => {
+    const { top, dir } = place();
+    const elsewhere = join(top, 'gdzie-indziej');
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, join(dir, 'stonekeep-datamap.json'), 'junction');
+    const r = await run(['check', dir], top);
+    expect(r.code).toBe(EXIT_ERROR);
+    expect(r.stderr).toContain('jest w projekcie dowiązaniem, które prowadzi poza projekt');
+    expect(r.stderr).not.toContain('w stonekeep.config.json');
+  });
 });
 
 describe('a map of the largest size that is allowed', () => {

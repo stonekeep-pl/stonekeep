@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { StonekeepError } from './errors.js';
 import { flowsConfigSchema, type FlowsConfigInput } from './flows/config.js';
 import { readJson } from './json-text.js';
-import { insideProject } from './project-path.js';
+import { insideProject, leavesByLink } from './project-path.js';
 import {
   categorySchema,
   compileRuleSet,
@@ -148,6 +148,14 @@ function fileOfConfig(
 ): string {
   const file = insideProject(folders, written);
   if (file !== undefined) return file;
+  // by its name it is in the project: a link leads it out, and the settings may not even name it
+  if (leavesByLink(folders, written))
+    throw new StonekeepError(
+      'CONFIG',
+      language === 'en'
+        ? `${written} (${key}) is a link in the project that leads outside of it, to another folder or a device. A file of the project may not lead out of its folder through a link: put a regular file in its place. ${ELSEWHERE[key].en}.`
+        : `${written} (${key}) jest w projekcie dowiązaniem, które prowadzi poza projekt: do innego folderu albo do urządzenia. Plik projektu nie może prowadzić przez dowiązanie poza swój folder: postaw w tym miejscu zwykły plik. ${ELSEWHERE[key].pl}.`,
+    );
   throw new StonekeepError(
     'CONFIG',
     language === 'en'

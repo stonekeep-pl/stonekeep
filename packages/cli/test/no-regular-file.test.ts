@@ -139,7 +139,21 @@ describe('a file of the project that is a pipe is looked at, never opened', () =
       const r = await run(argv, dir);
       expect(state.opened, `${argv[0]}: ${r.out.slice(0, 300)}`).toEqual([]);
       expect(r.out).not.toMatch(/\n\s+at /);
+      // in the words of the Polish result, and a source file is no schema file
+      expect(r.out).not.toMatch(/not a (?:regular )?file/);
+      expect(r.out).not.toContain('Nie odczytano pliku schematu: src/');
     }
+  });
+
+  it('a source file that is a pipe is a warning: by its name it may be no schema', async () => {
+    const dir = await project();
+    state.pipes.add(resolve(dir, 'src/wysylka.ts').toLowerCase());
+    const r = await run(['scan', '--dry-run', '--json'], dir);
+    expect(state.opened).toEqual([]);
+    const said = JSON.parse(r.out) as { incomplete: string[]; warnings: string[] };
+    expect(said.incomplete.join('\n')).not.toContain('src/wysylka.ts');
+    expect(said.warnings.join('\n')).toContain('src/wysylka.ts');
+    expect(r.code).toBe(0);
   });
 
   it('a schema file that is a pipe makes the scan incomplete, and is named', async () => {

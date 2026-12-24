@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { writeFileAtomic } from './atomic.js';
 import { StonekeepError } from './errors.js';
-import { readJson } from './json-text.js';
+import { OWN_FILE_LIMITS, megabytes, readJson } from './json-text.js';
 import { printableText } from './review-types.js';
 import { categorySchema, formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
@@ -223,6 +223,19 @@ export function readDataMap(path: string): DataMap {
   return parseDataMap(readJson(path, 'DATAMAP', 'Cannot parse datamap'), path);
 }
 
+/**
+ * Why a map cannot be written: larger than what every command reads (OWN_FILE_LIMITS). Undefined when it
+ * fits. Nothing is written then, so the map before it stays.
+ */
+export function mapTooLarge(text: string, fields: number): string | undefined {
+  const bytes = Buffer.byteLength(text);
+  if (bytes <= OWN_FILE_LIMITS.json) return undefined;
+  return `The data map would have ${megabytes(bytes)} (${fields} fields), more than the ${megabytes(OWN_FILE_LIMITS.json)} that the other commands read. Nothing was written. Scan the parts of the project one by one, each with its own settings and its own map: stonekeep scan <folder> --config <settings> --datamap <map>`;
+}
+
 export function writeDataMap(path: string, map: DataMap): void {
-  writeFileAtomic(path, serializeDataMap(map));
+  const text = serializeDataMap(map);
+  const tooLarge = mapTooLarge(text, map.fields.length);
+  if (tooLarge !== undefined) throw new StonekeepError('DATAMAP', tooLarge);
+  writeFileAtomic(path, text);
 }

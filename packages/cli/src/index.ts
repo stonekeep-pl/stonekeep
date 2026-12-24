@@ -20,6 +20,7 @@ import {
   reopened,
   settledTypes,
   reviewPriority,
+  mapTooLarge,
   scan,
   serializeDataMap,
   renderReviewMarkdown,
@@ -46,7 +47,7 @@ import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
 import { saveForUndo } from './undo-copy.js';
-import { mapProblemPl, parserProblemPl } from './parser-pl.js';
+import { mapProblemPl, mapTooLargePl, parserProblemPl } from './parser-pl.js';
 import {
   because,
   categoryName,
@@ -459,9 +460,15 @@ function runScan(
   };
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
-  const whole = result.incomplete.length > 0 && !flags.allowIncomplete ? EXIT_INCOMPLETE : EXIT_OK;
+  // A map that no other command would read is no result either: said before it replaces anything.
+  const tooLarge = nothing ? undefined : mapTooLarge(serializeDataMap(map), map.fields.length);
+  const whole =
+    tooLarge !== undefined || (result.incomplete.length > 0 && !flags.allowIncomplete)
+      ? EXIT_INCOMPLETE
+      : EXIT_OK;
   const said: string[] = [];
-  if (!flags.dryRun && !nothing) {
+  if (tooLarge !== undefined) said.push(lang === 'pl' ? mapTooLargePl(tooLarge) : tooLarge);
+  if (!flags.dryRun && !nothing && tooLarge === undefined) {
     const copy = join(root, MIGRATION_BACKUP_FILENAME);
     if (before?.version === 1 && map.version === 2) {
       if (wroteBack(root, before)) said.push(t.olderWrote);
@@ -485,7 +492,8 @@ function runScan(
           ...(partial && { keptFromEarlierMap: kept.length }),
           filesScanned: result.filesScanned,
           schemaFields: result.schemaFieldCount,
-          datamap: flags.dryRun || nothing ? null : config.datamapPath,
+          datamap: flags.dryRun || nothing || tooLarge !== undefined ? null : config.datamapPath,
+          ...(tooLarge !== undefined && { notWritten: tooLarge }),
           warnings: result.warnings,
           incomplete: result.incomplete,
           fields: map.fields,
@@ -519,7 +527,8 @@ function runScan(
   for (const w of inLanguage(result.incomplete, lang))
     io.stderr(`${lang === 'pl' ? 'nie odczytano' : 'incomplete'}: ${printable(w)}\n`);
   if (result.incomplete.length > 0) io.stderr(`${t.notWhole}\n`);
-  if (partial && !flags.dryRun) io.stderr(`${t.partialMap(kept.length)}\n`);
+  if (partial && !flags.dryRun && tooLarge === undefined)
+    io.stderr(`${t.partialMap(kept.length)}\n`);
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
   io.stdout(stateLines(map.fields, lang, unknownCategories(config)));
@@ -528,7 +537,14 @@ function runScan(
   if (before !== undefined && oldNames(before, result.identities) > 0) io.stdout(`\n${oldMap(io)}`);
   io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
-  io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
+  const done = flags.dryRun
+    ? t.dryRun
+    : tooLarge !== undefined
+      ? existsSync(config.datamapPath)
+        ? t.mapLeft
+        : t.mapNotWritten
+      : t.wrote(shown);
+  io.stdout(`${done}\n${t.disclaimer}\n`);
   return whole;
 }
 

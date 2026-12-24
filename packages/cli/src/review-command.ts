@@ -1,7 +1,9 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import {
+  OWN_FILE_LIMITS,
   POLICY_FILENAME,
+  megabytes,
   StonekeepError,
   byReviewPriority,
   dateInZone,
@@ -165,13 +167,22 @@ function startPolicy(path: string, flags: PolicyFlags, plain: Io, io: Io): numbe
   }
   const config = loadConfig(path, { configPath: flags.config, datamapPath: flags.datamap });
   const map = readDataMap(config.datamapPath);
-  // a draft from a partial map lacks fields, and the file says so as long as nobody removes the line
-  const text =
-    map.incomplete === true ? `# ${PARTIAL_MAP_PL}\n${draftPolicy(map)}` : draftPolicy(map);
-  if (map.incomplete === true) io.stderr(`uwaga: ${PARTIAL_MAP_PL}\n`);
+  const { draft, left } = draftThatFits(map);
+  const said = [
+    // a draft from a partial map lacks fields, and the file says so as long as nobody removes the line
+    ...(map.incomplete === true ? [PARTIAL_MAP_PL] : []),
+    ...(left > 0
+      ? [
+          `Szkic obejmuje ${map.fields.length - left} z ${map.fields.length} pól: więcej nie zmieści się w ${megabytes(OWN_FILE_LIMITS.policy)}, które czytają pr i check --base, a część miejsca zostaje na decyzje. Pozostałych pól (${left}) nie wpisano. Taki projekt prowadź w częściach, każdą z własnymi ustawieniami, mapą i zasadami.`,
+        ]
+      : []),
+  ];
+  const text = `${said.map((s) => `# ${s}\n`).join('')}${draft}`;
+  for (const s of said) io.stderr(`uwaga: ${s}\n`);
+  const code = left > 0 ? 4 : 0;
   if (flags.dryRun) {
     plain.stdout(text); // the file itself
-    return 0;
+    return code;
   }
   // In the project directory, like the other files people edit. `check --base` reads it there.
   const file = join(config.root, POLICY_FILENAME);
@@ -183,5 +194,26 @@ function startPolicy(path: string, flags: PolicyFlags, plain: Io, io: Io): numbe
   io.stdout(
     `Wrote ${shown}\nUzupełnij cel i właściciela pól. Nowe pola bez decyzji pokaże: stonekeep check --base <gałąź>\n`,
   );
-  return 0;
+  return code;
+}
+
+/** Of the draft, a quarter of the limit stays free for what people write into it. */
+const DRAFT_SHARE = 0.75;
+
+/**
+ * The draft of the policy with as many fields as fit, so that pr and check --base can still read the file
+ * once people have filled it in. `left`: the fields that were not written.
+ */
+function draftThatFits(map: DataMap): { draft: string; left: number } {
+  const room = OWN_FILE_LIMITS.policy * DRAFT_SHARE;
+  const size = (text: string): number => Buffer.byteLength(text);
+  let draft = draftPolicy(map);
+  if (size(draft) <= room) return { draft, left: 0 };
+  // the fields take nearly the whole file, so their share is a good first guess; then fewer until it fits
+  let n = Math.floor((map.fields.length * room) / size(draft));
+  for (;;) {
+    draft = draftPolicy({ ...map, fields: map.fields.slice(0, n) });
+    if (size(draft) <= room || n === 0) return { draft, left: map.fields.length - n };
+    n = Math.floor(n * 0.9);
+  }
 }

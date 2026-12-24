@@ -68,6 +68,23 @@ export function insideProject(
 }
 
 /**
+ * A path that stands in the project by its name and is still refused by insideProject: a link on the way
+ * leads out of it, to another folder or to a device. Said as a link, because by its name it is inside.
+ */
+export function leavesByLink(
+  folders: readonly string[],
+  written: string,
+  base = folders[0] ?? '.',
+): boolean {
+  if (written.includes('\0')) return false;
+  const file = resolve(base, written);
+  return (
+    folders.some((folder) => within(resolve(folder), file)) &&
+    insideProject(folders, written, base) === undefined
+  );
+}
+
+/**
  * A file that a command writes at its usual place in the project. The project may hold a link there, and
  * writing follows links. Not for a path that a person typed.
  */

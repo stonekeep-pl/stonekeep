@@ -521,6 +521,15 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   this time loses no entry; a complete scan writes the map without the mark and drops what is gone. `ropa`, `policy
 --init`, `porady`, `dokumenty`, `pr`, `wydanie`, `report` and MCP say it in their result and in the document they
   write. 0.9.0 refuses a map with this field (exit 2, "Invalid datamap"), as it refuses a map of version 2.
+- **A command writes no file of the project that the others would refuse.** `scan` of more than about 90 000
+  personal fields would write a map over the 25 MB that `check`, `pr` and the others read: it says so at once, writes
+  nothing (the map before it stays), suggests scanning the parts of the project with their own settings and map, and
+  ends with 4. `policy --init` writes the fields that fit in three quarters of the 3 MB of a policy, so that the
+  decisions still fit, names how many it left out in the first line of the file, and ends with 4. The writers and the
+  readers use one set of limits.
+- **Words:** a TypeScript, JSON or YAML file that is a pipe is a warning, not "a schema file not read" (SQL and Prisma
+  stay incomplete); a map that is a link out of the project is said to be a link; a pipe in place of the settings or the
+  policy is said in Polish.
 - **A map of the largest size that is allowed is checked**: lists of a project's size are no longer spread into the
   arguments of one call, which ended `check` of a valid map of 150 000 entries with a RangeError.
 - **The policy of a project has a limit of 3 MB** (people write it; 5 MB took half a minute and 1.25 GB), and the

@@ -278,6 +278,17 @@ export function collectSchemaFields(
     return true;
   };
 
+  /**
+   * A pipe, a device or a link to one, with the name of a source. SQL and Prisma are schemas by their name,
+   * so the scan is not whole without them; a TypeScript, JSON or YAML file is one only by what it holds,
+   * which nobody can see here, so it is a warning, as for a file of that kind that cannot be read.
+   */
+  const notRegular = (file: string): void => {
+    if (!schemaLike(file)) return;
+    (/\.(?:sql|prisma)$/i.test(file) ? incomplete : warnings).push(
+      `Skipped ${file}: not a regular file (a pipe, a device or a link to one), which is never opened`,
+    );
+  };
   const started = Date.now();
   /** What is left for one step of the work. */
   const left = (): number => Math.max(0, ms - (Date.now() - started));
@@ -291,17 +302,9 @@ export function collectSchemaFields(
     (dir, error) => incomplete.push(`Could not read directory ${dir}: ${errorMessage(error)}`),
     {
       // a pipe or a device with the name of a schema is a schema that cannot be read
-      onOther: (file) => {
-        if (schemaLike(file))
-          incomplete.push(
-            `Skipped ${file}: not a regular file (a pipe, a device or a link to one), which is never opened`,
-          );
-      },
+      onOther: (file) => notRegular(file),
       onLink: (file) => {
-        if (schemaLike(file) && !plainOrFolder(join(config.root, file)))
-          incomplete.push(
-            `Skipped ${file}: not a regular file (a pipe, a device or a link to one), which is never opened`,
-          );
+        if (schemaLike(file) && !plainOrFolder(join(config.root, file))) notRegular(file);
         else if (leadsToSchema(config.root, file))
           skipped({
             file,
