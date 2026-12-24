@@ -643,6 +643,80 @@ describe('what the real ledger and a second tab showed', () => {
   });
 });
 
+describe('a tab that gets no news of the other tab', () => {
+  const focus = (): void => {
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+  };
+  /** This tab shows the consent; the other tab knows the same grant. */
+  async function twoTabs(): Promise<ConsentClient> {
+    localStorage.setItem(KEY, OLD);
+    ledger[OLD] = both(T0);
+    open(network());
+    await ready();
+    const other = clientOf(network());
+    await other.load();
+    log.length = 0;
+    return other;
+  }
+
+  it('a no of the other tab that arrived counts at once, and is shown as saved after the focus', async () => {
+    const other = await twoTabs();
+    await other.record('analytics', 'withdrawn', META);
+    expect(granted(OLD)).toEqual(['marketing']);
+    expect(seen.isGranted('analytics')).toBe(false);
+    expect(seen.isGranted('marketing')).toBe(true);
+    focus();
+    await waitFor(() => {
+      expect(seen.consents.analytics).toBe(false);
+    });
+    expect(seen.unsaved).toEqual([]);
+    expect(seen.needsDecision).toBe(false);
+    expect(screen.getByRole('button', { name: 'Privacy settings' })).toBeTruthy();
+    expect(posts()).toEqual([`withdrawn analytics ${OLD}`]); // nothing is sent a second time
+  });
+
+  it('a yes of the other tab after its no wins here too', async () => {
+    const other = await twoTabs();
+    await other.record('analytics', 'withdrawn', META);
+    expect(seen.isGranted('analytics')).toBe(false);
+    await other.record('analytics', 'granted', META);
+    expect(seen.isGranted('analytics')).toBe(true);
+    focus();
+    await waitFor(() => {
+      expect(log.filter((l) => l.startsWith('GET')).length).toBeLessThanOrEqual(1);
+      expect(seen.isGranted('analytics')).toBe(true);
+    });
+    expect(granted(OLD)).toEqual(['analytics', 'marketing']);
+  });
+
+  it('a later yes of another device wins as soon as the backend shows it', async () => {
+    const other = await twoTabs();
+    await other.record('analytics', 'withdrawn', META);
+    // given again elsewhere, later by the order of the backend
+    ledger[OLD] = { ...ledger[OLD], analytics: { granted: true, since: iso(T0 + HOUR) } };
+    log.length = 0;
+    focus();
+    await waitFor(() => {
+      expect(seen.isGranted('analytics')).toBe(true);
+    });
+    expect(posts()).toEqual([]);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('in an ordinary state the focus asks nobody and nothing', async () => {
+    await twoTabs();
+    focus();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(log).toEqual([]);
+    expect([seen.isGranted('analytics'), seen.isGranted('marketing')]).toEqual([true, true]);
+    expect(seen.needsDecision).toBe(false);
+  });
+});
+
 describe('smaller findings of the real browser', () => {
   it('a no that a yes of another tab overtook is over in this tab without a reload', async () => {
     localStorage.setItem(KEY, OLD);

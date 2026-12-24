@@ -374,6 +374,11 @@ export interface ConsentClient {
    * says, until it confirms.
    */
   withdrawing?(): readonly string[];
+  /**
+   * Purposes whose last word in this browser is a no, confirmed or not, as the client keeps it now.
+   * A page that still shows such a consent has not read the backend since that no.
+   */
+  refused?(): readonly string[];
   /** Tells when another tab changed something. Returns the function that ends it. */
   onChange?(listener: () => void): () => void;
 }
@@ -854,6 +859,17 @@ export function createConsentClient(options: ConsentClientOptions): ConsentClien
         for (const [p, decision] of confirmed.get(id) ?? []) purposes[p] = decision;
       if (id !== undefined) await settle(id, purposes);
       return inDoubt({ ...body, purposes });
+    },
+
+    refused() {
+      if (!anonymous || knownBySession === true)
+        return [...new Set(notesFor().map(({ note }) => note.purpose))];
+      const id = currentId();
+      return id === undefined
+        ? []
+        : readChoices()
+            .filter((c) => c.id === id && !c.granted)
+            .map((c) => c.purpose);
     },
 
     withdrawing() {

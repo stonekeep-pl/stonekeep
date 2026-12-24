@@ -206,14 +206,20 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
   }, [client, purposes, policyVersion, readAway]);
 
   // A tab does not always hear of a no of another tab: it looks again when the visitor comes back.
+  // A no in the list for a consent that this tab still shows is newer than what it loaded, so the
+  // backend is asked again; it also knows of a later yes. Otherwise nothing is asked.
   useEffect(() => {
-    window.addEventListener('focus', readAway);
-    document.addEventListener('visibilitychange', readAway);
-    return () => {
-      window.removeEventListener('focus', readAway);
-      document.removeEventListener('visibilitychange', readAway);
+    const look = (): void => {
+      readAway();
+      if (client.refused?.().some((p) => latest.current[p] === true)) void refresh();
     };
-  }, [readAway]);
+    window.addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.removeEventListener('focus', look);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [client, readAway, refresh]);
 
   useEffect(() => {
     void refresh();
@@ -344,7 +350,8 @@ export function ConsentProvider(props: ConsentProviderProps): ReactNode {
       isGranted: (purpose) =>
         consents[purpose] === true &&
         !withheld.has(purpose) &&
-        !(client.withdrawing?.() ?? away).includes(purpose),
+        !(client.withdrawing?.() ?? away).includes(purpose) &&
+        client.refused?.().includes(purpose) !== true,
       unsaved: purposes
         .filter((p) => (withheld.has(p.id) || away.includes(p.id)) && consents[p.id] === true)
         .map((p) => p.id),
