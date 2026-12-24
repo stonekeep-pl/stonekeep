@@ -12,6 +12,8 @@ import {
   StonekeepError,
   errorMessage,
   loadConfig,
+  parseJsonText,
+  ownFile,
   writeFileAtomic,
 } from '@stonekeep/core/scan';
 import type { Io } from './index.js';
@@ -82,7 +84,7 @@ export function readCreated(root: string, datamap: string): CreatedList | undefi
     );
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(file, 'utf8'));
+    raw = parseJsonText(readFileSync(file, 'utf8'));
   } catch (error) {
     throw refuse(errorMessage(error));
   }
@@ -109,7 +111,10 @@ export function readCreated(root: string, datamap: string): CreatedList | undefi
 
 export function writeCreated(root: string, list: CreatedList): void {
   const content = { note: NOTE, version: 1, files: list.files, folders: list.folders };
-  writeFileAtomic(join(root, LIST_FILENAME), `${JSON.stringify(content, null, 2)}\n`);
+  writeFileAtomic(
+    ownFile(root, join(root, LIST_FILENAME)),
+    `${JSON.stringify(content, null, 2)}\n`,
+  );
 }
 
 /** `scan` wrote a listed map again: it is still our file. Any problem here is for `odlacz` to name. */

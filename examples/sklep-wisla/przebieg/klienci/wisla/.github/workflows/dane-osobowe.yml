@@ -1,0 +1,21 @@
+# Kontrola danych osobowych w każdym pull requeście (przykład).
+name: Dane osobowe
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  dane-osobowe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Mapa danych zgadza się z kodem
+        uses: stonekeep-pl/stonekeep@v0.10.0
+        with:
+          base: origin/${{ github.base_ref }}
+      - run: npm ci
+      - name: Zasady klienta
+        run: >
+          npx stonekeep pr --base "origin/${{ github.base_ref }}" --format github
+          --zapisz markdown=komentarz.md --zapisz json=wynik-pr.json

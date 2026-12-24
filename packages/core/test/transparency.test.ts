@@ -557,7 +557,7 @@ describe('overdue tasks and restoring a backup', () => {
     ).toThrow(/Nieznane pole/);
     expect(() =>
       t.registerRestore(t.emptyState(), { ...base, backupDate: '2026-12-10', due: 'jutro' }),
-    ).toThrow(/--termin/);
+    ).toThrow(/--due/);
   });
 });
 

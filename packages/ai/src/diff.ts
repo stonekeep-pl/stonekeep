@@ -1,3 +1,5 @@
+import { printable } from '@stonekeep/core';
+
 export interface DiffLine {
   op: ' ' | '+' | '-';
   text: string;
@@ -39,9 +41,10 @@ export function diffLines(before: string, after: string): DiffLine[] {
   return out;
 }
 
+/** For a person or a model to read: control characters of the files and of a model are shown, not obeyed. */
 export function renderDiff(lines: readonly DiffLine[], color: boolean): string {
   const paint = (l: DiffLine): string => {
-    const s = `${l.op} ${l.text}`;
+    const s = `${l.op} ${l.text.split('\t').map(printable).join('\t')}`;
     if (!color || l.op === ' ') return s;
     return l.op === '+' ? `\x1b[32m${s}\x1b[0m` : `\x1b[31m${s}\x1b[0m`;
   };

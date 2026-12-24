@@ -3,13 +3,14 @@
  * that is kept; a trigger of the shop may take that for an occasion to rewrite the amount as well. So
  * everything the plan does not change in such a row is compared, inside the transaction, before COMMIT.
  */
+import { holdsHers, type Hers } from './own-values.js';
 import type pg from 'pg';
 import { normalizeName } from '../normalize.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import type { RowId, RowIds } from './row-plan.js';
 import type { Surroundings } from './scope.js';
-import { asText, q, qt } from './sql.js';
+import { q, qt } from './sql.js';
 import type { PlannedStep } from './statements.js';
 import type { ScopeFinding } from './types.js';
 
@@ -93,7 +94,7 @@ export async function watchRowsThatStay(
     /** Columns a person accepted, as `table.column`. */
     accepted: ReadonlySet<string>;
     /** A pattern for her values, read before anything is cleared. */
-    hers: string | undefined;
+    hers: Hers | undefined;
   },
 ): Promise<() => Promise<Changed>> {
   const { catalog, around, ids, steps, kept, accepted, hers } = input;
@@ -224,9 +225,9 @@ export async function watchRowsThatStay(
       for (const c of free) {
         const params: unknown[] = [];
         const among = ids.among(table, rows.keys(), params);
-        if (hers !== undefined) params.push(hers);
+        const holds = hers === undefined ? undefined : holdsHers(hers, params);
         const r = await client.query<{ k: string; v: string | null; h: string }>(
-          `SELECT ${ids.id(table)} AS k, lower(${q(c)}::text) AS v, ${hers === undefined ? 'false' : `coalesce(lower(${asText(q(c))}) ~ $${params.length}::text, false)`}::text AS h
+          `SELECT ${ids.id(table)} AS k, lower(${q(c)}::text) AS v, ${holds === undefined ? 'false' : `coalesce(${holds(q(c))}, false)`}::text AS h
              FROM ${qt(ids.schema, table)} WHERE ${among}`,
           params,
         );

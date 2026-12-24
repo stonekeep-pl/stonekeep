@@ -48,7 +48,8 @@ async function run(
     stderr: (t) => (out += t),
     cwd: dir,
     env: { STONEKEEP_DATABASE_URL: url, KTO: subject },
-    ask: (q) => Promise.resolve(q.includes('Wykona') ? 'tak' : (answers.shift() ?? '')),
+    ask: (q) =>
+      Promise.resolve(/^Zapisać je\?|Wykona/.test(q) ? 'tak' : (answers.shift() ?? '')),
   };
   const code = await main(args, io);
   return { code, out, config: readFileSync(file, 'utf8') };

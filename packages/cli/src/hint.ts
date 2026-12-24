@@ -1,4 +1,4 @@
-import { StonekeepError, VERSION } from '@stonekeep/core/scan';
+import { StonekeepError, VERSION, printable, printableText } from '@stonekeep/core/scan';
 import type { Io } from './index.js';
 
 /**
@@ -18,9 +18,67 @@ export function typedCommand(
     : `stonekeep${suffix}`;
 }
 
-/** Replace `stonekeep <command>` in a message by what can be typed. */
-export function typed(text: string, env: Io['env']): string {
-  return text.replace(/(^|[\s`("„])stonekeep (?=[a-z])/gm, `$1${typedCommand(env)} `);
+/** These read code with the compiler of TypeScript. After `npx` it has to be named in the same command. */
+const READS_CODE = /^(?:flows|pr|zmiany|wydanie|release)$/;
+
+/** Replace `stonekeep <command>` in a message by what can be typed. A second time changes nothing. */
+export function typed(text: string, env: Io['env'], platform?: NodeJS.Platform): string {
+  const plain = typedCommand(env, platform);
+  const withCompiler = plain.replace(/^(npx\S*) (\S+)$/, '$1 -p $2 -p typescript@5 stonekeep');
+  return text.replace(
+    /(?<!typescript@5 )(^|(?<!typescript@5)[\s`("„])stonekeep (?=([a-z]+))/gm,
+    (_, before: string, command: string) =>
+      `${before}${READS_CODE.test(command) ? withCompiler : plain} `,
+  );
+}
+
+/** The two colours of the diff in `stonekeep setup`, and only where the terminal has colours. */
+const COLOURS = /(\x1b\[(?:0|31|32)m)/; // eslint-disable-line no-control-regex
+
+/**
+ * Names of fields, tables and files come from the project. An escape sequence in one could clear the
+ * screen or write over a result, so nothing that a command prints is left raw.
+ */
+export function readable(io: Io): Io {
+  const clean = (text: string): string =>
+    io.color === true
+      ? text
+          .split(COLOURS)
+          .map((part, i) => (i % 2 === 0 ? printableText(part) : part))
+          .join('')
+      : printableText(text);
+  return {
+    ...io,
+    stdout: (t) => io.stdout(clean(t)),
+    stderr: (t) => io.stderr(clean(t)),
+    ...(io.ask ? { ask: (q) => io.ask?.(clean(q)) ?? Promise.resolve('') } : {}),
+  };
+}
+
+/** Ctrl+D at a question. It is an answer: stop here. */
+export class Interrupted extends Error {}
+
+/** `done`: what was saved before, if anything. The same exit code as any other stop on purpose. */
+export function interrupted(io: Io, done = 'Niczego nie zmieniono.'): number {
+  io.stderr(`\nPrzerwano. ${done}\n`);
+  return 5;
+}
+
+const FILE_CODES = new Set([
+  ...['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'ENOTDIR', 'EEXIST', 'EISDIR', 'EBUSY'],
+  ...['EMFILE', 'ENAMETOOLONG', 'ELOOP'],
+]);
+
+/** A place on the disk that does not allow it is no fault of the program: say which, without a stack trace. */
+function fileProblem(error: unknown): string | undefined {
+  const { code, path, syscall } = (error ?? {}) as NodeJS.ErrnoException;
+  if (code === undefined || !FILE_CODES.has(code) || syscall === undefined) return undefined;
+  // a file is first written beside its place, under a name of our own. A full disk names no file.
+  const name = path?.replace(/\.tmp-[0-9a-f]+$/, '') ?? 'plik wyniku';
+  return (
+    `Nie można zapisać albo odczytać: ${printable(name)} (${code}). Sprawdź prawa do tego miejsca, wolne miejsce na dysku ` +
+    'i to, czy plik nie stoi tam, gdzie ma być folder. Co zapisano wcześniej, zostało'
+  );
 }
 
 /**
@@ -28,6 +86,11 @@ export function typed(text: string, env: Io['env']): string {
  * code 1 means that something was found.
  */
 export function unexpected(error: unknown, io: Io): number {
+  const problem = fileProblem(error);
+  if (problem !== undefined) {
+    io.stderr(`error: ${problem}.\n`);
+    return 2;
+  }
   const { name, stack } = error instanceof Error ? error : new Error(String(error));
   io.stderr(
     `error: Nieoczekiwany błąd programu (${name}). Wynik nie powstał. Zgłoś to z tekstem poniżej: https://github.com/stonekeep-pl/stonekeep/issues\n${stack ?? ''}\n`,
@@ -44,6 +107,8 @@ export function speaking<T>(io: Io, run: (io: Io) => T): T {
       stderr: (t) => io.stderr(typed(t, io.env)),
     });
   } catch (error) {
+    const problem = fileProblem(error);
+    if (problem !== undefined) throw new StonekeepError('IO', problem, { cause: error });
     if (!(error instanceof StonekeepError)) throw error;
     throw new StonekeepError(error.code, typed(error.message, io.env), { cause: error });
   }

@@ -9,7 +9,8 @@ import { canHoldValue, isFile } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import type { Surroundings } from './scope.js';
 import { withinTime } from './short-reads.js';
-import { asText, q, qt } from './sql.js';
+import { holdsHers, type Hers } from './own-values.js';
+import { q, qt } from './sql.js';
 import type { UncoveredTable } from './types.js';
 import { settledUnrelated } from './unclear-rows.js';
 
@@ -24,15 +25,18 @@ export async function searchElsewhere(
   around: Surroundings,
   catalog: Catalog,
   config: ConnectorConfig,
-  pattern: string | undefined,
+  pattern: Hers | undefined,
   /** What the names alone already say about these tables. */
   listed: readonly UncoveredTable[],
   /** Tables whose rows the plan knows: a view over them alone repeats what it deletes or copies. */
   known: ReadonlySet<string>,
   forCopy: boolean,
+  /** The moment the whole search of this run ends. */
+  end: number,
+  /** It ended before anybody knew what to look for. */
+  late: boolean,
 ): Promise<Elsewhere> {
-  const { searchTimeoutMs, statementTimeoutMs } = config.connection;
-  const end = Date.now() + searchTimeoutMs;
+  const { statementTimeoutMs } = config.connection;
   const searched: Elsewhere['searched'] = new Map();
   const found = new Map<string, UncoveredTable>();
   const vacant = new Set<string>();
@@ -95,19 +99,26 @@ export async function searchElsewhere(
       searched.set(table, new Set(columns));
       continue;
     }
+    const unread: UncoveredTable = { table, reason: 'not_searched', why: 'time' };
+    if (late) {
+      found.set(table, unread);
+      continue;
+    }
     if (pattern === undefined) {
       searched.set(table, new Set(columns));
       continue;
     }
-    const here = columns.map((c) => `lower(${asText(q(c))}) ~ $1::text`);
+    const params: unknown[] = [];
+    const holds = holdsHers(pattern, params);
+    const here = columns.map((c) => holds(q(c)));
     const r = await withinTime(client, end, statementTimeoutMs, (reader) =>
       reader.query<Record<string, string | null>>(
         `SELECT count(*)::text AS n, ${here.map((h, i) => `(bool_or(${h}))::text AS c${i}`).join(', ')} FROM ${qt(rel.schema, rel.name)} WHERE ${here.join(' OR ')}`,
-        [pattern],
+        params,
       ),
     );
     if (r === undefined) {
-      found.set(table, { table, reason: 'not_searched', why: 'time' });
+      found.set(table, unread);
       continue;
     }
     searched.set(table, new Set(columns));

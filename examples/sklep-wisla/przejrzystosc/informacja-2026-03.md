@@ -20,5 +20,5 @@ którą potwierdza człowiek.
 ## Okres przechowywania
 
 - Dane zamówienia: 3 lata (`orders.adres_dostawy`).
-- Faktury: 5 lat, licząc od końca roku wystawienia (`invoices.nabywca_nazwa`, `invoices.nabywca_adres`, `invoices.nabywca_nip`).
+- Faktury: do upływu terminu przedawnienia zobowiązania podatkowego, zwykle 5 lat od końca roku, w którym upłynął termin płatności podatku, przykład (`invoices.nabywca_nazwa`, `invoices.nabywca_adres`, `invoices.nabywca_nip`).
 - Adres na liście wysyłkowej: 12 miesięcy po ostatniej wysyłce (`newsletter.email`).

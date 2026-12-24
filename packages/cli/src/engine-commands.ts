@@ -1,11 +1,12 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { constants, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import {
   PILOT,
   StonekeepError,
   ROPA_FILENAME,
   describeInstant,
   describePolicyIssuePl,
+  loadConfig,
   loadOptional,
   parseRetentionFacts,
   parseRetentionPolicy,
@@ -37,7 +38,9 @@ import type {
 import type {
   DeletionOptions,
   DeletionReport,
+  PickedRecords,
   PostErasureStep,
+  ProviderCopyResult,
   ShownAccount,
   SubjectIdentity,
 } from '@stonekeep/connectors';
@@ -52,6 +55,9 @@ import {
   type Question,
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
+import { Interrupted, interrupted } from './hint.js';
+import { identityHint } from './identity-hint.js';
+import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
 import { printRequestAssessment, reserveRunReport } from './request-status-command.js';
 import { explainLeftRun, leftRuns, startJournal, type NoteMarks } from './run-journal.js';
@@ -98,6 +104,8 @@ export interface EngineFlags {
   json: boolean;
   /** delete: exit 4 unless the request can be closed. */
   requireClosable?: boolean | undefined;
+  /** export: also ask the services in `saas`. */
+  withProviders?: boolean | undefined;
   /** breach: comma-separated affected tables (repeatable). */
   tables?: string[] | undefined;
   /** breach: when the controller became aware of the breach (stwierdzenie naruszenia). */
@@ -120,7 +128,7 @@ const EXPORT_STOPS: Readonly<Partial<Record<string, string>>> = {
     'Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). Nie utworzono pliku. Poczekaj na koniec zmian i spróbuj ponownie.',
 };
 
-const DRY_RUN_NOTE = 'PRÓBA: niczego nie zmieniono.';
+const DRY_RUN_NOTE = 'PRÓBA: w bazie niczego nie zmieniono.';
 const namesOf = (code: readonly { function: string }[]): string =>
   [...new Set(code.map((c) => c.function))].join(', ');
 /**
@@ -189,7 +197,7 @@ function printOwnCode(r: Pick<DeleteResult, 'ran' | 'mayRun' | 'untried'>, io: I
 }
 const MODE_PL: Readonly<Record<DeleteMode, string>> = {
   delete: 'usuwanie',
-  anonymize: 'anonimizacja',
+  anonymize: 'czyszczenie danych',
 };
 const CONNECTOR_PL: Readonly<Record<DeletionReport['connectors'][number]['status'], string>> = {
   succeeded: 'gotowe',
@@ -210,15 +218,15 @@ function plural(n: number, word: string): string {
 /** The subject key is personal data: accept it from a flag or an env var, never print it. */
 function subjectFrom(flags: EngineFlags, io: Io): string {
   if (flags.subject !== undefined && flags.subjectEnv !== undefined) {
-    throw new StonekeepError('CONFIG', 'Use either --subject or --subject-env, not both');
+    throw new StonekeepError('CONFIG', 'Podaj --subject albo --subject-env, nie oba naraz.');
   }
   const value = flags.subjectEnv !== undefined ? io.env[flags.subjectEnv] : flags.subject;
   if (value === undefined || value.length === 0) {
     throw new StonekeepError(
       'CONFIG',
       flags.subjectEnv !== undefined
-        ? `Environment variable ${flags.subjectEnv} (subject key) is not set`
-        : 'Missing --subject <key> (or --subject-env <VAR>)',
+        ? `Zmienna środowiskowa ${flags.subjectEnv} (klucz osoby) nie jest ustawiona.`
+        : 'Podaj klucz osoby: --subject-env <ZMIENNA> albo --subject <klucz>.',
     );
   }
   return value;
@@ -241,11 +249,11 @@ function printDiscovery(r: DiscoveryResult, io: Io): void {
   const soft = r.foreignKeys.filter((fk) => fk.source === 'config');
   if (soft.length > 0) {
     io.stdout(
-      `Config relations: ${soft.map((fk) => `${fk.table}(${fk.columns.join(',')}) -> ${fk.refTable}`).join('; ')}\n`,
+      `Powiązania z konfiguracji: ${soft.map((fk) => `${fk.table}(${fk.columns.join(',')}) -> ${fk.refTable}`).join('; ')}\n`,
     );
   }
   if (r.unmatchedDatamap.length > 0) {
-    io.stdout(`Datamap entries with no matching column: ${r.unmatchedDatamap.join(', ')}\n`);
+    io.stdout(`Wpisy mapy danych bez kolumny w bazie: ${r.unmatchedDatamap.join(', ')}\n`);
   }
 }
 
@@ -387,7 +395,7 @@ const ACTION: Readonly<Record<DeleteResult['steps'][number]['action'], string>> 
 
 function printDelete(r: DeleteResult, io: Io): void {
   io.stdout(
-    `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan anonimizacji'} (klucza osoby nie pokazuję):\n`,
+    `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan czyszczenia danych'} (klucza osoby nie pokazuję):\n`,
   );
   const w = Math.max(5, ...r.steps.map((s) => s.table.length));
   for (const s of r.steps) {
@@ -472,20 +480,20 @@ function parseSaasIdentities(
     const m = /^([a-z][a-z0-9_-]*)\.([A-Za-z][A-Za-z0-9]*)=(.+)$/.exec(v);
     if (!m?.[1] || !m[2] || m[3] === undefined) throw new StonekeepError('CONFIG', usage);
     if (out[m[1]]?.[m[2]] !== undefined) {
-      throw new StonekeepError('CONFIG', `The identity ${m[1]}.${m[2]} is given twice`);
+      throw new StonekeepError('CONFIG', `Identyfikator ${m[1]}.${m[2]} podano dwa razy.`);
     }
     out[m[1]] = { ...out[m[1]], [m[2]]: resolveValue(m[3]) };
   };
   for (const v of flags.saasIdentity ?? []) {
     add(
       v,
-      '--saas-identity must look like <connector>.<field>=<value>, e.g. stripe.customerId=cus_123',
+      '--saas-identity ma postać <usługa>.<pole>=<wartość>, np. stripe.customerId=cus_123',
       (raw) => raw,
     );
   }
   for (const v of flags.saasIdentityEnv ?? []) {
     const usage =
-      '--saas-identity-env must look like <connector>.<field>=<VARIABLE>, e.g. stripe.customerId=STRIPE_ID';
+      '--saas-identity-env ma postać <usługa>.<pole>=<ZMIENNA>, np. stripe.customerId=STRIPE_ID';
     add(v, usage, (name) => {
       // The message never repeats `name`: somebody may have typed the value itself.
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new StonekeepError('CONFIG', usage);
@@ -493,7 +501,7 @@ function parseSaasIdentities(
       if (value === undefined || value === '') {
         throw new StonekeepError(
           'CONFIG',
-          'The environment variable named in --saas-identity-env is not set',
+          'Zmienna środowiskowa podana w --saas-identity-env nie jest ustawiona.',
         );
       }
       return value;
@@ -502,7 +510,25 @@ function parseSaasIdentities(
   return out;
 }
 
-function printDeletionReport(r: DeletionReport, io: Io): void {
+/** Exported for its test: no stand-in of a service keeps a record that it says is gone. */
+/** "2" alone beside the word "contact" reads like the number of a contact. */
+const recordsPl = (n: number): string => {
+  const few = n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14);
+  return `${n} ${n === 1 ? 'wpis' : few ? 'wpisy' : 'wpisów'}`;
+};
+/** Why a record was taken for hers. The person who approves the plan reads this. */
+const BASIS_PL: Readonly<Record<PickedRecords['basis'], string>> = {
+  linked: 'numer zapisany w bazie sklepu',
+  named: 'wskazany w tej sprawie',
+  named_differs:
+    'wskazany w tej sprawie numerem, choć nazywa się inaczej niż ta osoba w bazie sklepu. Sprawdź, czy to na pewno ona',
+  name: 'wpis z tym adresem, to samo imię i nazwisko, ten sam telefon',
+  name_only:
+    'wpis z tym adresem, to samo imię i nazwisko. Telefonu nie porównano, więc może to być ktoś o tym samym imieniu i nazwisku',
+};
+const FATE_PL = { delete: 'usunięcia', anonymize: 'wyczyszczenia' } as const;
+
+export function printDeletionReport(r: DeletionReport, io: Io): void {
   const label = r.stopped
     ? 'ZATRZYMANO'
     : { completed: 'ZAKOŃCZONO', partial: 'CZĘŚCIOWY BŁĄD', failed: 'BŁĄD' }[r.status];
@@ -510,15 +536,21 @@ function printDeletionReport(r: DeletionReport, io: Io): void {
     `${label}  ${MODE_PL[r.mode]}, ${systemsPl(r.connectors.length)} (${r.durationMs} ms)${r.dryRun ? ', próba' : ''}\n\n`,
   );
   for (const c of r.connectors) {
-    io.stdout(`[${c.connector}] ${CONNECTOR_PL[c.status]} (${c.durationMs} ms)\n`);
+    // The service said yes, and the record can still be read there. That is not "done".
+    const left = c.coverage?.some((x) => x.cause === 'still_there') === true;
+    io.stdout(
+      `[${c.connector}] ${left ? 'NIE USUNIĘTO, wpis nadal jest u dostawcy' : CONNECTOR_PL[c.status]} (${c.durationMs} ms)\n`,
+    );
     if (c.database) printDelete(c.database, io);
     for (const s of c.steps ?? [])
       io.stdout(
-        `  ${pad(s.action, 9)}  ${pad(s.resource, 15)}  ${s.countKnown === false ? 'nie policzono' : s.count}\n`,
+        `  ${pad(s.action, 9)}  ${pad(s.resource, 15)}  ${s.countKnown === false ? 'nie policzono' : recordsPl(s.count)}\n`,
       );
+    for (const p of c.records ?? [])
+      io.stdout(`  dlaczego   ${recordsPl(p.count)} do ${FATE_PL[p.does]}: ${BASIS_PL[p.basis]}\n`);
     for (const k of c.retained ?? [])
       io.stdout(
-        `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : k.count}  (${k.reason})\n`,
+        `  retain     ${pad(k.resource, 15)}  ${k.countKnown === false ? 'nie policzono' : recordsPl(k.count)}  (${k.reason})\n`,
       );
     if (c.note !== undefined) io.stdout(`  informacja: ${c.note}\n`);
     if (c.error) io.stdout(`  błąd: ${c.error.message}\n`);
@@ -543,6 +575,10 @@ function printRequestStatus(r: DeletionReport, io: Io): void {
   if (r.stopped) io.stdout(`\nZatrzymano: ${r.stopped.messagePl}\n`);
   else io.stdout(`\nStan techniczny: ${TECHNICAL_PL[r.status]}\n`);
   printRequestAssessment(r.request, io, r.id);
+  if (!r.dryRun && r.request.nextActions.some((a) => a.code === 'do_manual_step'))
+    io.stdout(
+      'Instrukcje kroków ręcznych, kto je robi i do kiedy: stonekeep request-status <raport z -o>\n',
+    );
 }
 
 /**
@@ -635,6 +671,39 @@ function printExportFile(r: ExportResult, io: Io): void {
   );
 }
 
+const COPY_PL: Readonly<Record<ProviderCopyResult['state'], string>> = {
+  copied: 'w kopii',
+  nothing_found: 'nie ma danych tej osoby',
+  several_records:
+    'pasuje kilka wpisów i nie wiadomo, czyje są, więc nic nie trafiło do kopii. Podaj numer właściwego (--saas-identity-env)',
+  shared_identifier:
+    'ten sam identyfikator ma w bazie też inna osoba, więc nie pytano dostawcy. Sprawdź ręcznie',
+  missing_identifier: 'nie ma identyfikatora tej osoby, więc nie pytano dostawcy',
+  by_hand: 'łącznik nie umie zrobić kopii. Pobierz dane z panelu dostawcy albo poproś go o nie',
+  failed: 'BŁĄD, danych nie ma w kopii',
+};
+
+function printProviderCopies(
+  copies: readonly ProviderCopyResult[],
+  complete: boolean,
+  io: Io,
+): void {
+  io.stdout('Dane u dostawców:\n');
+  for (const c of copies) {
+    const counts = new Map<string, number>();
+    for (const r of c.records) counts.set(r.resource, (counts.get(r.resource) ?? 0) + 1);
+    const list = [...counts].map(([k, n]) => `${k}: ${n}`).join(', ');
+    io.stdout(
+      `  ${c.connector}: ${COPY_PL[c.state]}${list === '' ? '' : ` (${list})`}${c.error ? ` (${c.error.message})` : ''}\n`,
+    );
+    for (const m of c.missingPl) io.stdout(`    poza kopią: ${m}\n`);
+  }
+  if (!complete)
+    io.stdout(
+      'Kopia danych z usług nie jest pełna: uzupełnij ręcznie to, co wymieniono wyżej. Kod wyjścia to 4.\n',
+    );
+}
+
 function printMask(r: MaskResult, io: Io): void {
   const w = Math.max(5, ...r.tables.map((t) => t.table.length));
   for (const t of r.tables) {
@@ -674,16 +743,16 @@ const REPORT_TIME_ZONE = 'Europe/Warsaw';
 function awarenessFrom(flags: EngineFlags, io: Io): Date | null {
   if (flags.discovered !== undefined) {
     if (flags.aware !== undefined) {
-      throw new StonekeepError('CONFIG', 'use --aware only; --discovered is its older name');
+      throw new StonekeepError('CONFIG', 'Podaj tylko --aware. --discovered to jego dawna nazwa.');
     }
     io.stderr(
-      'warning: --discovered is the older name of --aware. Give the time the controller became aware of the breach (stwierdzenie naruszenia), not the time of the alert.\n',
+      'uwaga: --discovered to dawna nazwa --aware. Podaj chwilę, w której administrator stwierdził naruszenie, a nie chwilę alarmu.\n',
     );
   }
   const value = flags.aware ?? flags.discovered;
   if (value === undefined) {
     io.stderr(
-      'warning: --aware not given, so the 72 hours were not calculated. If the breach has been established, they are already running.\n',
+      'uwaga: bez --aware nie policzono 72 godzin. Jeśli naruszenie już stwierdzono, ten czas biegnie.\n',
     );
     return null;
   }
@@ -702,11 +771,14 @@ async function runBreach(
     .map((t) => t.trim())
     .filter((t) => t.length > 0);
   if (tables.length === 0) {
-    throw new StonekeepError('CONFIG', 'Missing --tables <table,table,...> (the affected tables)');
+    throw new StonekeepError(
+      'CONFIG',
+      'Podaj tabele, których dotyczy naruszenie: --tables <tabela,tabela,...>',
+    );
   }
-  const lang = flags.lang ?? 'en';
+  const lang = flags.lang ?? loadConfig(dirname(connectorPath)).language ?? 'pl';
   if (lang !== 'en' && lang !== 'pl') {
-    throw new StonekeepError('CONFIG', `unknown --lang "${lang}" (expected en or pl)`);
+    throw new StonekeepError('CONFIG', `nieznany --lang „${lang}” (dozwolone: pl, en)`);
   }
   const awareAt = awarenessFrom(flags, io);
 
@@ -735,19 +807,30 @@ async function runBreach(
     const unclassified = impact.tables.filter((t) => t.columns.length === 0).length;
     if (unclassified > 0) {
       io.stderr(
-        `warning: no personal data columns detected in ${plural(unclassified, 'table')}; check by hand, the number of people may be too low\n`,
+        lang === 'pl'
+          ? `uwaga: tabele, w których nie rozpoznano danych osobowych: ${unclassified}. Sprawdź je, bo osób może być więcej.\n`
+          : `warning: no personal data columns detected in ${plural(unclassified, 'table')}; check by hand, the number of people may be too low\n`,
       );
     }
+    const people =
+      impact.subjects.min === impact.subjects.max
+        ? String(impact.subjects.min)
+        : `${impact.subjects.min}-${impact.subjects.max}`;
+    const shown = relative(io.cwd, file) || file;
+    const end =
+      impact.notifyBy === null ? undefined : describeInstant(impact.notifyBy, REPORT_TIME_ZONE);
     io.stdout(
-      `Wrote ${relative(io.cwd, file) || file}: ${plural(impact.records, 'record')}, ${
-        impact.subjects.min === impact.subjects.max
-          ? impact.subjects.min
-          : `${impact.subjects.min}-${impact.subjects.max}`
-      } data subjects, risk signal ${impact.risk}. ${
-        impact.notifyBy === null
-          ? 'The 72 hours were not calculated (no --aware).'
-          : `If notification is required, 72 hours end at ${describeInstant(impact.notifyBy, REPORT_TIME_ZONE)}.`
-      }\n`,
+      lang === 'pl'
+        ? `Zapisano ${shown}: ${rowsPl(impact.records)}, osoby: ${people}, ryzyko (wskazówka): ${impact.risk}. ${
+            end === undefined
+              ? 'Nie policzono 72 godzin (brak --aware).'
+              : `Jeśli zgłoszenie jest potrzebne, 72 godziny kończą się ${end}.`
+          }\n`
+        : `Wrote ${shown}: ${plural(impact.records, 'record')}, ${people} data subjects, risk signal ${impact.risk}. ${
+            end === undefined
+              ? 'The 72 hours were not calculated (no --aware).'
+              : `If notification is required, 72 hours end at ${end}.`
+          }\n`,
     );
   } else {
     io.stdout(output);
@@ -770,7 +853,7 @@ function planFrom(value: string, io: Io): unknown {
   if (plan === undefined)
     throw new StonekeepError(
       'CONFIG',
-      `--plan needs the code a dry run printed (plan1-…) or the file it wrote with -o. Nothing was changed`,
+      `--plan wymaga kodu, który wypisała próba (plan1-…), albo pliku, który zapisała z -o. Niczego nie zmieniono.`,
     );
   return plan;
 }
@@ -784,19 +867,19 @@ function retentionFrom(
     if (flags.retentionFacts !== undefined)
       throw new StonekeepError(
         'CONFIG',
-        '--retention-facts needs the rules: add "retention: { rules: <file> }" to the connector config',
+        '--retention-facts wymaga reguł: dopisz „retention: { rules: <plik> }” w konfiguracji łącznika.',
       );
     return undefined;
   }
   const read = (path: string, what: string): string => {
-    if (!existsSync(path)) throw new StonekeepError('CONFIG', `${what} not found: ${path}`);
+    if (!existsSync(path)) throw new StonekeepError('CONFIG', `Nie ma pliku: ${what}, ${path}`);
     return readFileSync(path, 'utf8');
   };
-  const rules = parseRetentionPolicy(read(rulesPath, 'Retention rules'));
+  const rules = parseRetentionPolicy(read(rulesPath, 'reguły przechowywania'));
   if (!rules.ok)
     throw new StonekeepError(
       'CONFIG',
-      `The retention rules are not valid, so nothing was changed:\n${rules.issues.map((x) => `  - ${describePolicyIssuePl(x)}`).join('\n')}`,
+      `Reguły przechowywania mają błędy, więc niczego nie zmieniono:\n${rules.issues.map((x) => `  - ${describePolicyIssuePl(x)}`).join('\n')}`,
     );
   return {
     policy: rules.policy,
@@ -835,12 +918,22 @@ function printAccounts(accounts: readonly ShownAccount[], io: Io): void {
     );
 }
 
+/** What a person can do with the plan: in the trial version nothing, and it says so. */
+export function nextAfterPlan(
+  plan: { code: string; expiresAt: string },
+  pilot: boolean = PILOT,
+): string {
+  return pilot
+    ? '\nTu kończy się wersja pilotażowa: pokazuje plan i niczego nie usuwa. Pełna wersja zapyta o zgodę, wykona dokładnie ten plan i zapisze dowód.\n'
+    : `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
+        `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}\n`;
+}
+
 function printPlanCode(report: DeletionReport, io: Io): void {
   const { plan } = report;
   if (!plan || !report.dryRun || report.stopped) return;
   io.stdout(
-    `\nKod tego planu, ważny do ${plan.expiresAt}:\n  ${plan.code}\n` +
-      `Aby wykonać dokładnie ten plan, powtórz polecenie z: --apply --plan ${plan.code}\n` +
+    nextAfterPlan(plan) +
       (plan.coversPerson
         ? ''
         : 'Uwaga: kod nie obejmuje osoby, bo połączenie z bazą nie ma hasła i nie ma rejestru zgód. Sprawdź klucz sam.\n'),
@@ -859,7 +952,12 @@ interface Talk {
   asked: Set<string>;
   places: PlaceAnswer[];
   unsure: string[];
+  /** The config that answers were written into, and the copy of what it was before this command. */
+  saved?: { file: string; copy: string };
 }
+const savedPl = ({ saved }: Talk): string | undefined =>
+  saved &&
+  `Zapisano tylko odpowiedzi w ${saved.file}; plik sprzed tego polecenia to ${saved.copy}.`;
 
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
@@ -868,7 +966,7 @@ function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
     if (!m?.[1] || !m[2])
       throw new StonekeepError(
         'CONFIG',
-        '--place must look like <table>.<column>=hers, =not-hers or =leave, as the dry run prints it',
+        '--place ma postać <tabela>.<kolumna>=hers, =not-hers albo =leave, tak jak wypisuje ją próba.',
       );
     const answer = m[3] === 'hers' || m[3] === 'leave' ? m[3] : 'not_hers';
     return { table: m[1], column: m[2], answer };
@@ -982,10 +1080,34 @@ async function settleDecisions(
     ...linked.filter((l) => !now.has(l.table)).map((l) => ({ table: l.table, unrelated: null })),
   ];
   if (config.length === 0) return forThisOne;
-  writeFileAtomic(connectorPath, engine.withDecisions(before, config));
+  const after = engine.withDecisions(before, config);
+  const file = relative(io.cwd, connectorPath) || connectorPath;
+  const { diffLines } = await import('@stonekeep/ai');
+  const lines = diffLines(before, after).filter((l) => l.op !== ' ');
   io.stdout(
-    `\nZapisano odpowiedzi (${config.length}) w ${relative(io.cwd, connectorPath) || connectorPath}.\n\n`,
+    `\nOdpowiedzi (${config.length}) trafią do pliku ${file}. Zmienią się w nim te wiersze:\n` +
+      lines.map((l) => `  ${l.op} ${printable(l.text)}\n`).join(''),
   );
+  let n = 1;
+  while (existsSync(`${connectorPath}.kopia-${n}`)) n++;
+  const copy = talk.saved?.copy ?? `${file}.kopia-${n}`;
+  const answer = await ask(
+    `Zapisać je? ${talk.saved ? `Plik sprzed tego polecenia jest już w ${basename(copy)}` : `Dzisiejszy plik zostanie obok jako ${basename(copy)}`}. [tak/nie] `,
+  );
+  if (!YES.test(answer.trim())) {
+    io.stdout(`Nie zapisano tych odpowiedzi, więc plan ich nie uwzględnia.\n\n`);
+    return forThisOne;
+  }
+  // a person may have taken a long time, with the file open in an editor
+  if (readFileSync(connectorPath, 'utf8') !== before)
+    throw new StonekeepError(
+      'CONFIG',
+      `Plik ${file} zmienił się w czasie pytania, więc nie zapisano w nim odpowiedzi. Uruchom polecenie jeszcze raz`,
+    );
+  if (!talk.saved) copyFileSync(connectorPath, resolve(io.cwd, copy), constants.COPYFILE_EXCL);
+  writeFileAtomic(connectorPath, after);
+  talk.saved = { file, copy };
+  io.stdout(`Zapisano odpowiedzi (${config.length}) w ${file}.\n\n`);
   return true;
 }
 
@@ -1008,25 +1130,27 @@ async function runDelete(
   connectorPath: string,
   flags: EngineFlags,
   io: Io,
-  talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] },
+  talk: Talk,
 ): Promise<number> {
   const engine = await import('@stonekeep/core/engine');
   const requested = flags.mode ?? 'delete';
   if (requested !== 'delete' && requested !== 'anonymize')
-    throw new StonekeepError('CONFIG', '--mode must be "delete" or "anonymize"');
+    throw new StonekeepError('CONFIG', '--mode: dozwolone są „delete” i „anonymize”.');
   const mode: DeleteMode = requested;
   const typed = subjectFrom(flags, io);
   if (flags.plan !== undefined && !flags.apply)
-    throw new StonekeepError('CONFIG', '--plan belongs to --apply; a dry run makes a new plan');
+    throw new StonekeepError(
+      'CONFIG',
+      '--plan działa tylko razem z --apply. Próba robi nowy plan.',
+    );
   if (flags.apply && flags.plan === undefined && (!io.ask || flags.json))
     throw new StonekeepError(
       'CONFIG',
-      'Nothing was changed. --apply now needs the plan a person saw: run the same command without --apply, ' +
-        'look at the plan and add --plan <code>. In a script: code from "plan.code" of --json. ' +
-        '(Najpierw uruchom próbę bez --apply i podaj jej kod w --plan.)',
+      'Niczego nie zmieniono. --apply wymaga planu, który ktoś obejrzał: uruchom to samo polecenie bez --apply, ' +
+        'obejrzyj plan i podaj jego kod w --plan. W skrypcie: pole „plan.code” z wyniku --json.',
     );
 
-  const { consentLedgerStep, createSaasConnectors, runDeletion } =
+  const { consentLedgerStep, createSaasConnectors, runDeletion, withAnswers } =
     await import('@stonekeep/connectors');
   const { config, ledgerPath, retentionRulesPath } = ctx.connector;
   const saas = await createSaasConnectors(config.saas, io.env);
@@ -1037,7 +1161,7 @@ async function runDelete(
   if (strangers.length > 0)
     throw new StonekeepError(
       'CONFIG',
-      `--accept-account for unknown connector(s): ${strangers.join(', ')}`,
+      `--accept-account: nie ma takich usług w konfiguracji: ${strangers.join(', ')}`,
     );
   const known = readAccounts(dir);
   const replaced = Object.keys(given).filter(
@@ -1048,6 +1172,7 @@ async function runDelete(
       `uwaga: --accept-account zastępuje konto zaakceptowane wcześniej: ${replaced.map((n) => `${n}: ${printable(known[n] ?? '')} -> ${printable(given[n] ?? '')}`).join(', ')}\n`,
     );
   const accepted = { ...known, ...given };
+  const book = openRecords(dir, passwordIn(io.env[config.connection.urlEnv]));
   // A missing secret must show up now, not only at the real run.
   const ledgerSecret = config.consent
     ? engine.requireEnv(io.env, config.consent.secretEnv, 'consent ledger secret')
@@ -1073,7 +1198,7 @@ async function runDelete(
     const skipLedger = dryRun && ledgerPath !== undefined && !existsSync(ledgerPath);
     const ledger =
       config.consent && !skipLedger
-        ? await openConfiguredLedger(connectorPath, io.env, { readOnly: dryRun })
+        ? await openConfiguredLedger(connectorPath, io.env, { readOnly: dryRun, say: io.stderr })
         : undefined;
     try {
       return await runDeletion({
@@ -1090,6 +1215,17 @@ async function runDelete(
         dryRun,
         identityOverrides: parseSaasIdentities(flags, io.env),
         acceptedAccounts: accepted,
+        records: {
+          known: book.known(),
+          keyed: book.keyed,
+          save: (added) => {
+            const fresh = book.save(added, withAnswers);
+            if (fresh > 0)
+              io.stderr(
+                `Zapamiętano wpisy u dostawców, które nie należą do tej osoby albo nie wiadomo czyje są: ${fresh}. Zatwierdź w repozytorium plik ${RECORDS_FILENAME}: chroni je także po przywróceniu bazy z kopii.\n`,
+              );
+          },
+        },
         onAccount: (a) => shown.push(a),
         ...(talk.places.length > 0 ? { places: talk.places } : {}),
         ...(retention ? { retention } : {}),
@@ -1119,8 +1255,13 @@ async function runDelete(
       return;
     }
     printDeletionReport(report, io);
+    const hint = report.dryRun ? identityHint(ctx) : undefined;
+    if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);
     printPlanCode(report, io);
+    const saved = savedPl(talk);
+    if (report.dryRun && saved !== undefined)
+      io.stdout(`\nW bazie niczego nie zmieniono. ${saved}\n`);
   };
   const exitCode = (report: DeletionReport): number => {
     if (report.stopped) return EXIT_STOPPED;
@@ -1160,9 +1301,11 @@ async function runDelete(
     expectedPlan = seen.plan;
   }
 
+  /** The dry run nobody had to answer anything about is the result. A second one would say the same. */
+  let seenNow: DeletionReport | undefined;
   if (!flags.apply && !flags.json) {
-    const seen = await once(true);
-    if (await settleDecisions(ctx, connectorPath, questionsOf(seen), talk, flags, io))
+    seenNow = await once(true, expectedPlan !== undefined ? { expectedPlan } : {});
+    if (await settleDecisions(ctx, connectorPath, questionsOf(seenNow), talk, flags, io))
       return runDelete(engine.loadEngineContext(connectorPath), connectorPath, flags, io, talk);
   }
 
@@ -1173,24 +1316,26 @@ async function runDelete(
     : undefined;
   let report: DeletionReport;
   try {
-    report = await once(!flags.apply, {
-      ...(expectedPlan !== undefined ? { expectedPlan } : {}),
-      ...(journal
-        ? {
-            onFinishCode: (code) => {
-              journal.note({ phase: 'commit', finishCode: code });
-              io.stderr(
-                `Jeśli ten przebieg zatrzyma się przed raportem, dokończ albo zapisz usunięcie później: --finish-earlier-erasure ${code}\n`,
-              );
-            },
-            logger: (e) => {
-              if (e.type === 'phase' && (e.phase === 'commit' || e.phase === 'providers'))
-                journal.note({ phase: e.phase });
-              else if (e.type === 'provider') journal.provider(e.connector, e.state);
-            },
-          }
-        : {}),
-    });
+    report =
+      seenNow ??
+      (await once(!flags.apply, {
+        ...(expectedPlan !== undefined ? { expectedPlan } : {}),
+        ...(journal
+          ? {
+              onFinishCode: (code) => {
+                journal.note({ phase: 'commit', finishCode: code });
+                io.stderr(
+                  `Jeśli ten przebieg zatrzyma się przed raportem, dokończ albo zapisz usunięcie później: --finish-earlier-erasure ${code}\n`,
+                );
+              },
+              logger: (e) => {
+                if (e.type === 'phase' && (e.phase === 'commit' || e.phase === 'providers'))
+                  journal.note({ phase: e.phase });
+                else if (e.type === 'provider') journal.provider(e.connector, e.state);
+              },
+            }
+          : {}),
+      }));
   } catch (error) {
     file?.discard();
     journal?.close();
@@ -1239,7 +1384,10 @@ export async function runEngineCommand(
   const refused = refusedInPilot(command, flags);
   if (refused !== undefined) throw new StonekeepError('SAFETY', refused);
   if (flags.requireClosable === true && command !== 'delete') {
-    throw new StonekeepError('CONFIG', '--require-closable works only with `stonekeep delete`');
+    throw new StonekeepError(
+      'CONFIG',
+      '--require-closable działa tylko z poleceniem stonekeep delete.',
+    );
   }
   const connectorPath = resolve(io.cwd, flags.connector ?? CONNECTOR_CONFIG_FILENAME);
   const engine = await loadOptional(
@@ -1278,8 +1426,19 @@ export async function runEngineCommand(
             : error.reason === 'scope_refused'
               ? `Nie utworzono pliku: samo czytanie tabel może tu uruchomić funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
               : EXPORT_STOPS[error.reason];
+      // An early end must not pass over them in silence: what do the services hold about her?
+      const services = flags.withProviders
+        ? ctx.connector.config.saas.map((c) => c.name ?? c.type)
+        : [];
+      let asked = false;
+      const servicesPl = (): string =>
+        services.length === 0
+          ? ''
+          : asked
+            ? `Usługi odczytano (${services.join(', ')}), ale ich danych też nie zapisano.\n`
+            : `Nie zapytano usług: ${services.join(', ')}. Ich danych o tej osobie nikt jeszcze nie sprawdził.\n`;
+      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
       try {
-        const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
         for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
           const copy = engine.createPostgresConnector(now, io.env, logger);
           // Whose rows are these? Asked before the file is made, not after.
@@ -1300,45 +1459,114 @@ export async function runEngineCommand(
           )
             continue;
           if (decisions.length > 0) {
-            if (flags.json) out(seen);
+            if (flags.json)
+              out(services.length > 0 ? { ...seen, providersNotAsked: services } : seen);
             else
               io.stdout(
-                'Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n',
+                `Nie utworzono pliku: najpierw trzeba odpowiedzieć na pytania wymienione wyżej.\n${servicesPl()}`,
               );
             return EXIT_STOPPED;
           }
           // No file without a plan: what goes in and what is left out is said before it exists.
           if (!flags.json) printExportPlan(seen, io);
+          const { saas } = now.connector.config;
+          let providers: ProviderCopyResult[] | undefined;
+          /** One service with a gap makes the whole copy incomplete, like one table. */
+          let servicesComplete = true;
+          if (flags.withProviders) {
+            const { copyFromProviders, createSaasConnectors, isWholeCopy } =
+              await import('@stonekeep/connectors');
+            const book = openRecords(
+              dirname(connectorPath),
+              passwordIn(io.env[now.connector.config.connection.urlEnv]),
+            );
+            providers = await copyFromProviders({
+              database: copy,
+              saas: await createSaasConnectors(saas, io.env),
+              subject: await copy.canonicalKey(subject),
+              identityOverrides: parseSaasIdentities(flags, io.env),
+              known: book.known(),
+              keyed: book.keyed,
+            });
+            asked = true;
+            servicesComplete = providers.every(isWholeCopy);
+            if (!flags.json) printProviderCopies(providers, servicesComplete, io);
+          } else if (saas.length > 0 && !flags.json)
+            io.stdout(
+              'Kopia obejmuje tylko bazę. Dane z usług z konfiguracji (saas) dodaje --with-providers.\n',
+            );
+          // The records are personal data: counts go to the screen, the rest only into the file.
+          const counted = providers?.map(({ records, ...p }) => ({
+            ...p,
+            records: records.length,
+          }));
           if (flags.dryRun) {
-            if (flags.json) out(seen);
+            if (flags.json)
+              out(
+                counted
+                  ? { ...seen, complete: seen.complete && servicesComplete, providers: counted }
+                  : seen,
+              );
             else
-              io.stdout(`Próba: do kopii trafi ${rowsPl(seen.totalRows)}; nie zapisano pliku.\n`);
-            return seen.complete ? 0 : EXIT_NOT_CLOSABLE;
+              io.stdout(
+                `Próba: wiersze, które objęłaby kopia: ${seen.totalRows}. Nie zapisano pliku.\n`,
+              );
+            return seen.complete && servicesComplete ? 0 : EXIT_NOT_CLOSABLE;
           }
           if (flags.out === undefined)
             throw new StonekeepError(
               'CONFIG',
               'Nie utworzono pliku: podaj, gdzie zapisać kopię (-o kopia.zip), albo obejrzyj sam plan (--dry-run). (export requires an output file or --dry-run)',
             );
-          const r = await copy.export(subject, {
-            outFile: resolve(io.cwd, flags.out),
-            places,
-            unsure,
-            confirmed: seen,
-          });
-          if (flags.json) out(r);
-          else printExportFile(r, io);
-          return r.complete ? 0 : EXIT_NOT_CLOSABLE;
+          const outFile = resolve(io.cwd, flags.out);
+          const servicesFile = `${outFile.replace(/\.zip$/i, '')}-uslugi.json`;
+          if (providers && existsSync(servicesFile))
+            throw new StonekeepError(
+              'CONFIG',
+              `Nie utworzono pliku: ${relative(io.cwd, servicesFile) || servicesFile} już istnieje. (The file exists and is never overwritten)`,
+            );
+          const r = await copy.export(subject, { outFile, places, unsure, confirmed: seen });
+          if (providers)
+            writeFileSync(
+              servicesFile,
+              `${JSON.stringify({ version: 1, complete: servicesComplete, providers }, null, 2)}\n`,
+              {
+                flag: 'wx',
+                mode: 0o600,
+              },
+            );
+          const complete = r.complete && servicesComplete;
+          if (flags.json) out(counted ? { ...r, complete, providers: counted, servicesFile } : r);
+          else {
+            printExportFile(r, io);
+            if (providers)
+              io.stdout(`Dane od dostawców: ${relative(io.cwd, servicesFile) || servicesFile}\n`);
+          }
+          return complete ? 0 : EXIT_NOT_CLOSABLE;
         }
       } catch (error) {
+        if (error instanceof Interrupted)
+          return interrupted(
+            io,
+            `Nie utworzono pliku z kopią danych. ${savedPl(talk) ?? ''}`.trim(),
+          );
         const why = stopPl(error);
         if (why === undefined) throw error;
-        io.stderr(`${why}\n`);
+        io.stderr(`${why}\n${servicesPl()}`);
         return EXIT_STOPPED;
       }
     }
-    case 'delete':
-      return runDelete(ctx, connectorPath, flags, io);
+    case 'delete': {
+      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
+      try {
+        return await runDelete(ctx, connectorPath, flags, io, talk);
+      } catch (error) {
+        // a question is asked only before anything is deleted
+        if (!(error instanceof Interrupted)) throw error;
+        const saved = savedPl(talk);
+        return interrupted(io, saved && `W bazie niczego nie zmieniono. ${saved}`);
+      }
+    }
     case 'mask': {
       const { mask } = ctx.connector.config;
       const r = await engine.runMask({

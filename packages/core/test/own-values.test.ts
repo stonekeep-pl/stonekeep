@@ -1,6 +1,7 @@
 /** One value in the ways programs write it, and what only looks like it. PostgreSQL gets the same pattern. */
 import { describe, expect, it } from 'vitest';
-import { patternOf } from '../src/engine/own-values.js';
+import { likeOf, patternOf } from '../src/engine/own-values.js';
+import { VALUES, dice, parse, write } from './written-forms.js';
 
 const finds = (kind: 'mail' | 'phone', value: string, text: string): boolean =>
   new RegExp(patternOf(kind, value) ?? '(?!)').test(text.toLowerCase());
@@ -66,4 +67,58 @@ describe('a phone', () => {
       expect(finds('phone', '+48 600-700-800', text)).toBe(false);
     },
   );
+});
+
+/**
+ * `LIKE` of PostgreSQL for `%a%b%`: the pieces one after the other, each at its first place. A sign after `\` is
+ * itself. An unmarked `_` would be any sign, and `likeOf` never writes one.
+ */
+const isLike = (text: string, like: string): boolean => {
+  const pieces = [''];
+  for (const [, sign, any, letter] of like.matchAll(/\\([^])|(%)|([^\\%])/g)) {
+    if (letter === '_') throw new Error('any sign');
+    if (any !== undefined) pieces.push('');
+    else pieces.push(`${pieces.pop() ?? ''}${sign ?? letter ?? ''}`);
+  }
+  if (pieces.length < 3 || pieces[0] !== '' || pieces.at(-1) !== '') throw new Error('not %…%');
+  const here = text.toLowerCase();
+  let at = 0;
+  return pieces.every((piece) => {
+    const found = here.indexOf(piece, at);
+    at = found + piece.length;
+    return found >= 0;
+  });
+};
+
+describe('the cheap look before the pattern', () => {
+  it.each(VALUES)('never says no where the pattern matches: %s %s', (kind, value) => {
+    const roll = dice(20261220);
+    const pattern = patternOf(kind, value) ?? '';
+    const forms = parse(pattern);
+    const [matches, like] = [new RegExp(pattern), likeOf(kind, value)];
+    const written = new Set<string>();
+    for (let i = 0; i < 3_000; i++) {
+      const text = write(forms, roll);
+      // A large letter of another alphabet may become two small ones. Such a text is no form of hers.
+      if (!matches.test(text.toLowerCase())) continue;
+      written.add(text);
+      if (!isLike(text, like)) expect([kind, value, text]).toBe('found by both');
+    }
+    expect(written.size).toBeGreaterThan(1_500);
+  });
+
+  it('a number is found without its separators as well', () => {
+    expect(isLike('nr ab-123 456', likeOf('number', 'ab123456'))).toBe(true);
+    // As another server writes the small letters of a word that ends elsewhere.
+    expect(isLike('ας-12345', likeOf('number', 'ασ12345'))).toBe(true);
+  });
+
+  it('spares the pattern on an ordinary text', () => {
+    expect(isLike('faktura wysłana do jan@example.pl', likeOf('mail', 'anna@example.pl'))).toBe(
+      false,
+    );
+    expect(isLike('zamówienie 1024, 3 sztuki', likeOf('phone', '+48 600 700 811'))).toBe(false);
+    // Signs that mean something in `LIKE` are themselves.
+    expect(isLike('aXbYc@example.pl', likeOf('mail', 'a_b%c@example.pl'))).toBe(false);
+  });
 });

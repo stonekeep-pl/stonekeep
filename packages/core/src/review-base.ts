@@ -20,7 +20,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import {
   CONFIG_FILENAME,
@@ -32,6 +31,7 @@ import { createDataMap, parseDataMap } from './datamap.js';
 import { CONNECTOR_CONFIG_FILENAME } from './engine/config.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { fieldFinder, identityKey, matchMap } from './identity.js';
+import { parseJsonText } from './json-text.js';
 import { normalizeName } from './normalize.js';
 import { POLICY_FILENAME, parsePolicy, policyFieldLines } from './policy.js';
 import { DEFAULT_EXCLUDED_DIRS, listFiles } from './files.js';
@@ -62,6 +62,7 @@ import {
   scan,
 } from './scanner.js';
 import { compareStrings } from './text.js';
+import { parseYamlText } from './yaml-text.js';
 import type { DataMap, DataMapField, SchemaField } from './types.js';
 
 /**
@@ -251,6 +252,13 @@ function locateBaseMap(
   const version = repo.at(repo.root);
   const configured = readSettings(version, paths.configPath, []).datamap;
   const mapPath = paths.datamapPath ?? configured;
+  if (paths.datamapPath !== undefined && version.outside(mapPath) !== undefined) {
+    // A person keeps the map next to the repository. It has no earlier version there, and the map of
+    // today would hide what is new, so the base counts as one without a map.
+    const bytes = (path: string): Buffer | undefined =>
+      path === mapPath ? undefined : version.bytes(path);
+    return { version: { ...version, bytes }, mapPath, notes: [] };
+  }
   if (version.bytes(mapPath)) return { version, mapPath, notes: [] };
 
   if (!existsSync(resolve(repo.root, configured)) && version.bytes(configured)) {
@@ -472,7 +480,15 @@ function readSettings(
     pick(configSchema, parseJson(text, 'CONFIG', source), source);
   const config = read(file, parse) ?? configSchema.parse({});
 
-  const rulesPath = config.rulesFile;
+  const named = config.rulesFile;
+  // Settings of the repository name a file of this computer: it is no part of that version. Settings
+  // that a person named are outside too, and then `loadConfig` has judged what they may name.
+  const foreign =
+    named !== undefined &&
+    version.outside(named) !== undefined &&
+    version.outside(file) === undefined;
+  if (foreign) unreadable?.push(toPosix(named));
+  const rulesPath = foreign ? undefined : named;
   const rulesFile =
     rulesPath === undefined
       ? undefined
@@ -610,7 +626,7 @@ function hiddenFields(
 
 function parseJson(text: string, code: 'CONFIG' | 'DATAMAP', source: string): unknown {
   try {
-    return JSON.parse(text);
+    return parseJsonText(text);
   } catch (error) {
     throw new StonekeepError(code, `Cannot parse ${source}: ${errorMessage(error)}`);
   }
@@ -627,7 +643,7 @@ function pick<T extends z.ZodTypeAny>(schema: T, raw: unknown, source: string): 
 function readYaml<T extends z.ZodTypeAny>(schema: T, text: string, source: string): z.output<T> {
   let raw: unknown;
   try {
-    raw = parseYaml(text, { logLevel: 'error' });
+    raw = parseYamlText(text);
   } catch (error) {
     throw new StonekeepError('CONFIG', `Cannot parse ${source}: ${errorMessage(error)}`);
   }
@@ -755,7 +771,7 @@ function directoryVersion(dir: string, limit?: 'inside'): Version {
   existingDirectory(dir);
   const root = resolve(dir);
   const locate = (path: string): string => {
-    if (limit === 'inside' && isAbsolute(path) && isOutside(relative(root, path))) {
+    if (limit === 'inside' && isOutside(relative(root, resolve(root, path)))) {
       // It would be the current version of the file, and the review would find no changes.
       throw new StonekeepError(
         'CONFIG',
@@ -1088,7 +1104,9 @@ export function decisionDates(rootDir: string): Map<string, string | null> {
   const { root } = openRepository(rootDir);
   const file = join(root, POLICY_FILENAME);
   if (!existsSync(file)) return new Map();
-  const lines = policyFieldLines(readFileSync(file, 'utf8'));
+  const text = readFileSync(file, 'utf8');
+  const written = text.split('\n');
+  const lines = policyFieldLines(text);
   const none = (): Map<string, null> => new Map([...lines.keys()].map((id) => [id, null]));
   // In a shallow clone every older line belongs to the oldest commit that is there.
   if (isShallow(root)) return none();
@@ -1098,20 +1116,45 @@ export function decisionDates(rootDir: string): Map<string, string | null> {
   let time = 0;
   let zone = '+0000';
   let committed = false;
-  for (const text of blamed.toString('utf8').split('\n')) {
-    const head = /^([0-9a-f]{40,64}) \d+ \d+/.exec(text);
+  for (const row of blamed.toString('utf8').split('\n')) {
+    const head = /^([0-9a-f]{40,64}) \d+ \d+/.exec(row);
     if (head) committed = !/^0+$/.test(head[1] ?? '');
-    else if (text.startsWith('author-time ')) time = Number(text.slice(12));
-    else if (text.startsWith('author-tz ')) zone = text.slice(10).trim();
-    else if (text.startsWith('\t')) dates.push(committed ? localDate(time, zone) : null);
+    else if (row.startsWith('author-time ')) time = Number(row.slice(12));
+    else if (row.startsWith('author-tz ')) zone = row.slice(10).trim();
+    else if (row.startsWith('\t')) dates.push(committed ? localDate(time, zone) : null);
   }
   return new Map(
     [...lines].map(([id, [from, to]]) => {
-      const own = dates.slice(from, to + 1);
+      const isRenamed =
+        to > from && /#.*\bwcześniej \S+, nazwa zmieniona/.test(written[from - 1] ?? '');
+      const own = dates.slice(isRenamed ? from + 1 : from, to + 1);
       const last = own.includes(null) || own.length === 0 ? null : own.sort().at(-1);
       return [id, last ?? null];
     }),
   );
+}
+
+/** The data map from before this name left it, or undefined when the history here does not have it. */
+export function mapWithName(rootDir: string, mapPath: string, id: string): DataMap | undefined {
+  try {
+    const { root, repository } = openRepository(rootDir);
+    const file = toPosix(relative(root, mapPath));
+    const has = (ref: string): DataMap | undefined => {
+      const text = readFileAt(root, ref, file);
+      const map = text === undefined ? undefined : parseMap(text, file);
+      const known =
+        map && (map.fields.some((f) => f.id === id) || Object.hasOwn(map.settled ?? {}, id));
+      return known ? map : undefined;
+    };
+    const now = has('HEAD');
+    if (now) return now;
+    const path = toPosix(relative(repository, mapPath));
+    const left = git(repository, ['log', '-1', '--format=%H', `-S"${id}"`, '--', path]);
+    const commit = failed(left) ? '' : line(left);
+    return COMMIT_ID.test(commit) ? has(`${commit}~1`) : undefined;
+  } catch {
+    return undefined; // no repository, or a version that cannot be read: nobody can compare
+  }
 }
 
 /** The calendar day in the author's own zone, like `git log`. */

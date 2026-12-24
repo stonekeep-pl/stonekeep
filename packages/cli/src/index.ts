@@ -13,6 +13,7 @@ import {
   errorMessage,
   loadConfig,
   oneQuestionPerField,
+  oldNames,
   printable,
   readDataMap,
   refuseForeignMap,
@@ -32,20 +33,23 @@ import {
   type ResolvedConfig,
 } from '@stonekeep/core/scan';
 // Commands are imported where they run: a static import here slows down every start.
-import { typed, typedCommand } from './hint.js';
+import { Interrupted, interrupted, readable, typed, typedCommand, unexpected } from './hint.js';
 import { refreshCreated } from './created-files.js';
 import { howToAdd } from './missing-package.js';
 import type { Review } from './review-command.js';
 import { saveForUndo } from './undo-copy.js';
+import { mapProblemPl, parserProblemPl } from './parser-pl.js';
 import {
   because,
   categoryName,
-  isLang,
   decisionsLeft,
+  isLang,
   openLines,
   stateLines,
   textsOf,
   type Lang,
+  unknownCategories,
+  unknownCategoryLines,
 } from './scan-text.js';
 
 const ENGINE_COMMANDS = new Set(['discover', 'export', 'delete', 'mask', 'breach']);
@@ -64,19 +68,52 @@ export interface Io {
   color?: boolean;
 }
 
-async function askTerminal(question: string): Promise<string> {
+/** Exported for the test: a terminal is two streams. */
+export async function askOn(
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+  question: string,
+): Promise<string> {
   const { createInterface } = await import('node:readline/promises');
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const rl = createInterface({ input, output });
   try {
-    return await rl.question(question);
+    // after Ctrl+D newer versions of Node.js reject the question, older ones never answer it
+    return await new Promise<string>((ok, fail) => {
+      rl.once('close', () => fail(new Interrupted()));
+      rl.question(question).then(ok, () => fail(new Interrupted()));
+    });
   } finally {
     rl.close();
   }
 }
+const askTerminal = (question: string): Promise<string> =>
+  askOn(process.stdin, process.stdout, question);
+
+const heard = new WeakSet<NodeJS.WriteStream>();
+
+/**
+ * `stonekeep report verify … | head` closes the pipe before the end. Then nobody reads the rest, and that is
+ * no error: the command goes on to its end, and its exit code stays the one of its result.
+ */
+function writerTo(stream: NodeJS.WriteStream): (text: string) => void {
+  if (!heard.has(stream)) {
+    heard.add(stream);
+    stream.on('error', (error: NodeJS.ErrnoException) => {
+      // Windows says EOF for the same
+      if (error.code === 'EPIPE' || error.code === 'EOF') return;
+      // the result did not arrive, e.g. on a full disk, so no exit code of a result may be given
+      process.once('exit', () => (process.exitCode = EXIT_ERROR));
+      if (stream !== process.stderr) unexpected(error, defaultIo());
+    });
+  }
+  return (text) => {
+    if (stream.writable) stream.write(text);
+  };
+}
 
 const defaultIo = (): Io => ({
-  stdout: (t) => process.stdout.write(t),
-  stderr: (t) => process.stderr.write(t),
+  stdout: writerTo(process.stdout),
+  stderr: writerTo(process.stderr),
   cwd: process.cwd(),
   env: process.env,
   ...(process.stdin.isTTY ? { ask: askTerminal } : {}),
@@ -91,6 +128,7 @@ Usage:
   stonekeep check [path]     Fail (exit 1) if the code has PII fields missing from the datamap
   stonekeep pr --base <ref>  New fields, recipients and AI transfers judged by the client's rules (Polish; see pr --help)
   stonekeep wydanie --base <ref>  Report of a release for the client (Polish; see wydanie --help)
+  stonekeep panel plik|odpowiedzi   Files for and from the agency panel; nothing is sent (Polish; see panel --help)
   stonekeep policy [path] --init   Start a record of purposes, owners and recipients per field
   stonekeep porady [path]    RODO advice for this project, with article references (alias: advise)
   stonekeep dokumenty [path] Polish RODO document pack in ./rodo: information clause, procedures, letters (alias: documents)
@@ -110,6 +148,7 @@ Usage:
   stonekeep report verify <folder> --public-key <file.pub> | --fingerprint <fp>   Signature + files; exit 10-15 on failure
   stonekeep retention plan --rules <f> --facts <f> [--request]   What may be erased and what stays; calculates only
   stonekeep flows [path] [--base <folder|git ref>] [--fail-on-new]   Possible paths of personal data in TS, JS and PHP code: logs, AI, analytics, HTTP, files
+  stonekeep flows [path] --init   Write the section "flows" with the recipients found in the code, as a proposal, and show the paths
   stonekeep flows [path] --pokaz <id> | --popraw <id> [--zastosuj]   One path in full; a fix as a diff, written only with --zastosuj
   stonekeep flows [path] --akceptuj <id> --wlasciciel <who> --uzasadnienie <why> --do <date>   Accept one path, for this project only
   stonekeep mask             Clone production into staging with personal data replaced by fakes
@@ -126,10 +165,12 @@ Usage:
 
 Options (scan):
   -c, --config <file>    Config file (default: <path>/stonekeep.config.json, optional)
+  -d, --datamap <file>   The same as --out: the map may lie next to the project only when a person says so here.
+                         Also in check, flows, pr, wydanie, ropa, porady, dokumenty, policy, migracja
   -o, --out <file>       Datamap output path (default: <path>/stonekeep-datamap.json)
       --dry-run          Print results without writing the datamap
       --json             Print machine-readable JSON
-      --lang <l>         en | pl (default: en): language of the list, the reasons and the open questions
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
 
 Options (check):
   -c, --config <file>    Config file
@@ -137,7 +178,7 @@ Options (check):
       --format <fmt>     text | json | github | sarif | markdown (default: github on GitHub Actions, else
                          text); markdown is the Polish summary for a pull request and needs --base
       --strict           Also fail on stale entries and category changes
-      --lang <l>         en | pl (default: en): language of the reasons and the open questions
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
       --allow-incomplete Pass even when some schema files could not be read or parsed
       --base <ref>       Also ask the owner about changes since this git version (local, e.g. origin/main):
                          new fields without a purpose, changed meaning, new recipients. Questions only,
@@ -158,6 +199,8 @@ Options (init):
 Options (migracja):
       --apply            Write the new names; the old files go to stonekeep-mapa-kopia.json. Without it: a preview
       --undo             Put the old files back, unless somebody changed the new ones since
+      --rename <a=b>     A table or a field has another name: Klient=Customer, Klient.telefon=Customer.phone
+                         (repeatable). Its decisions, exceptions, bans and labels go along
       --labels <file>    Also the names for the client's report; give it again with --undo
       --zakazy-pelne     Full names in bans too. A ban keeps its short name otherwise, to cover later tables
 
@@ -166,7 +209,7 @@ Options (odlacz):
       --apply            Remove without a question
 
 Options (porady):
-      --lang <l>         pl | en (default: pl)
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
       --format <fmt>     text | markdown | json (default: text)
   -o, --out <file>       Write to a file
       --strict           Exit 1 when there is high-severity advice
@@ -192,7 +235,7 @@ Options (breach):
                          time of the alert; e.g. 2026-11-08T10:30 (Polish time) or 2026-11-08T09:30:00Z.
                          Starts the 72 hours; without it they are not calculated
       --discovered <ts>  Older name of --aware
-      --lang <l>         en | pl (default: en)
+      --lang <l>         pl | en (default: "language" in the config, otherwise pl)
       --ropa <file>      DPO contact source (default: stonekeep.ropa.yaml next to the connector, if present)
   -o, --out <file>       Write the report to a file
       --json             Machine-readable impact instead of Markdown
@@ -208,11 +251,23 @@ Options (breach-card); works on local files only and sends nothing:
 
 Options (setup):
       --preview          Show in Polish exactly what would leave this device; sends and saves nothing
+      --send             Send the names without asking first. Without a terminal nothing is sent unless
+                         this is given. Saving is always asked about
       --alias <names>    Replace these table/column names by pseudonyms before sending (comma-separated,
                          repeatable), or "suggested" for names that look telling. The map stays in memory
       --offline          Use local rules only; nothing is sent
       --model <id>       Model to use
       --connector <file> Connector config to propose changes for
+
+Options (request-status):
+      --decisions <file> Approved bases, manual confirmations and who does what, YAML
+      --assign-to <role> Give the manual steps to this role; written into the decisions file. Needs --received
+      --due <date>       More than a month after the request only with --reason <why> --told-on <date the person was told>
+      --received <date>  Day the request arrived; the steps are due within the month for the answer
+      --due <date>       Another day for the steps
+      --step <s:r>       Only this step, e.g. przelewy24:transaction (repeatable)
+      --confirm <s:r>    This step is done (repeatable); written into the decisions file. Needs --role and
+                         --evidence, e.g. a case number, without personal data
 
 Options (discover, export, delete, mask):
       --connector <file> Connector config (default: stonekeep.connector.yaml)
@@ -224,7 +279,8 @@ Options (discover, export, delete, mask):
       --saas-identity-env <c.f=V>  The same, read from environment variable V
       --finish-earlier-erasure <code>  Record in the consent ledger what an earlier run erased but could not
                          record; that run prints the code (delete)
-      --decisions <file> Approved bases and manual confirmations, YAML (request-status)
+      --with-providers   Also copy the person's data from the services in "saas", into <name>-uslugi.json next
+                         to the ZIP (export)
   -o, --out <file>       ZIP path (export); JSON report of the run (delete), never overwritten
       --apply            Actually change data (delete, mask); without it they are dry runs. In a terminal
                          delete shows the plan and asks; elsewhere it needs --plan
@@ -248,8 +304,9 @@ Output never contains data values or the subject key.
 
 Exit codes: 0 ok, 1 unmapped personal data found, 2 usage, configuration, safety or database error,
             3 partial failure (some connectors failed; see the report),
-            4 delete --require-closable, request-status: the request cannot be closed yet,
+            4 delete --require-closable, request-status: the request cannot be closed yet; export: the copy has gaps,
             5 delete, also as a dry run: stopped on purpose, nothing was changed; "Zatrzymano" says why.
+              Also Ctrl+D at a question of any command.
 Stonekeep runs locally and sends no telemetry.
 `;
 
@@ -327,9 +384,45 @@ const wroteBack = (root: string, map: DataMap): boolean => {
   }
 };
 
+/** Earlier names stay in the map as long as their field is in the code. */
+const namesKept = (
+  before: DataMap | undefined,
+  now: readonly { id: string }[],
+): DataMap['renamed'] => {
+  const ids = new Set(now.map((f) => f.id));
+  return Object.fromEntries(Object.entries(before?.renamed ?? {}).filter(([id]) => ids.has(id)));
+};
+
+/** What the person asked for now, then what the project has settled, then Polish. */
+const languageOf = (asked: Lang | undefined, config: ResolvedConfig): Lang =>
+  asked ?? config.language ?? 'pl';
+
+/** The same after an error, when the settings themselves may be what is wrong. */
+function settledLanguage(asked: string | undefined, root: string, configPath?: string): string {
+  if (asked !== undefined) return asked;
+  try {
+    return loadConfig(root, { configPath }).language ?? 'pl';
+  } catch {
+    return 'pl';
+  }
+}
+
+/** The scanner speaks English; JSON and SARIF keep its words. */
+const inLanguage = (problems: readonly string[], lang: Lang): string[] =>
+  lang === 'en'
+    ? [...problems]
+    : problems.map((p) =>
+        p.startsWith('No schema was read') ? textsOf(lang).nothingRead : parserProblemPl(p),
+      );
+
 function runScan(
   path: string,
-  flags: CommonFlags & { out?: string | undefined; dryRun: boolean; json: boolean; lang: Lang },
+  flags: CommonFlags & {
+    out?: string | undefined;
+    dryRun: boolean;
+    json: boolean;
+    lang?: Lang | undefined;
+  },
   io: Io,
 ): number {
   const root = resolve(io.cwd, path);
@@ -337,26 +430,34 @@ function runScan(
     configPath: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
     datamapPath: flags.out !== undefined ? resolve(io.cwd, flags.out) : undefined,
   });
+  const lang = languageOf(flags.lang, config);
+  io.stderr(unknownCategoryLines(config, lang));
+  const t = textsOf(lang);
   const before = flags.dryRun ? undefined : refuseToReplace(config);
   const scanned = scan(config);
   const result = {
     ...scanned,
     toCheck: [...scanned.toCheck, ...reopened(before, scanned.settled)],
   };
-  const map = createDataMap(result.fields, config, settledTypes(result.settled));
+  const map = createDataMap(
+    result.fields,
+    config,
+    settledTypes(result.settled),
+    namesKept(before, result.identities),
+  );
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
   const said: string[] = [];
   if (!flags.dryRun && !nothing) {
     const copy = join(root, MIGRATION_BACKUP_FILENAME);
     if (before?.version === 1 && map.version === 2) {
-      if (wroteBack(root, before)) said.push(textsOf(flags.lang).olderWrote);
+      if (wroteBack(root, before)) said.push(t.olderWrote);
       else if (!existsSync(copy)) {
         const old = readFileSync(config.datamapPath, 'utf8');
         saveForUndo(copy, [
           { path: relative(root, config.datamapPath), before: old, after: serializeDataMap(map) },
         ]);
-        said.push(textsOf(flags.lang).newVersion);
+        said.push(t.newVersion);
       }
     }
     writeDataMap(config.datamapPath, map);
@@ -390,28 +491,25 @@ function runScan(
     return nothing ? EXIT_ERROR : EXIT_OK;
   }
 
-  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const w of inLanguage(result.warnings, lang))
+    io.stderr(`${lang === 'pl' ? 'uwaga' : 'warning'}: ${printable(w)}\n`);
   for (const line of said) io.stderr(`${line}\n`);
   for (const a of result.ambiguous) io.stderr(`${printable(ambiguousText(a))}\n`);
   if (nothing) {
-    for (const w of result.incomplete) io.stderr(`error: ${printable(w)}\n`);
-    io.stderr(
-      existsSync(config.datamapPath)
-        ? 'The existing data map was left as it is.\n'
-        : 'No data map was written.\n',
-    );
+    for (const w of inLanguage(result.incomplete, lang)) io.stderr(`error: ${printable(w)}\n`);
+    io.stderr(openLines(result, lang)); // a schema that was seen and is not read
+    io.stderr(`${existsSync(config.datamapPath) ? t.mapLeft : t.mapNotWritten}\n`);
     return EXIT_ERROR;
   }
-  for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
-  if (result.incomplete.length > 0)
-    io.stderr(
-      'The scan does not cover the whole repository: fix the files above or list them under "exclude". `stonekeep check` fails until then.\n',
-    );
-  const t = textsOf(flags.lang);
+  for (const w of inLanguage(result.incomplete, lang))
+    io.stderr(`${lang === 'pl' ? 'nie odczytano' : 'incomplete'}: ${printable(w)}\n`);
+  if (result.incomplete.length > 0) io.stderr(`${t.notWhole}\n`);
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
-  if (map.fields.length > 0) io.stdout(fieldRows(map.fields, flags.lang, result.reasons));
-  io.stdout(stateLines(map.fields, flags.lang));
-  io.stdout(openLines(result, flags.lang));
+  if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
+  io.stdout(stateLines(map.fields, lang, unknownCategories(config)));
+  io.stdout(openLines(result, lang));
+  // `scan` writes the full names into the map; the decisions in the other files keep the short ones.
+  if (before !== undefined && oldNames(before, result.identities) > 0) io.stdout(`\n${oldMap(io)}`);
   io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
   io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
@@ -454,6 +552,13 @@ function sarifNothingRead(log: object, incomplete: readonly string[], prefix?: s
   };
 }
 
+/** A map from before the full names: one line that leads to the command for it. */
+const oldMap = (io: Io): string =>
+  typed(
+    'Mapa albo decyzje mają jeszcze krótkie nazwy pól. Pełne nazwy wpisze: stonekeep migracja (najpierw podgląd)\n',
+    io.env,
+  );
+
 type Format = 'text' | 'json' | 'github' | 'sarif' | 'markdown';
 
 function printCheck(
@@ -466,6 +571,7 @@ function printCheck(
   review?: Review,
   printReview?: (review: Review, io: Io) => void,
 ): void {
+  const t = textsOf(lang);
   const nothing = result.nothingRead === true;
   if (format === 'sarif') {
     const log = toSarif(result, strict, review?.result, { pathPrefix: review?.pathPrefix });
@@ -519,7 +625,7 @@ function printCheck(
   }
 
   if (format === 'github') {
-    for (const problem of result.incomplete) {
+    for (const problem of inLanguage(result.incomplete, lang)) {
       io.stdout(
         `::${allowIncomplete ? 'warning' : 'error'} title=Stonekeep::${ghEscapeData(printable(problem))}\n`,
       );
@@ -529,7 +635,7 @@ function printCheck(
         ghAnnotation(
           'error',
           f,
-          `Unmapped personal data field "${f.id}" (category: ${f.category}, confidence ${f.confidence.toFixed(2)}). Run \`stonekeep scan\` and commit stonekeep-datamap.json, or add an override in stonekeep.config.json.`,
+          t.unmappedField(f.id, categoryName(f.category, lang), f.confidence.toFixed(2)),
           review?.pathPrefix,
         ),
       );
@@ -539,33 +645,25 @@ function printCheck(
         ghAnnotation(
           strict ? 'error' : 'warning',
           c.field,
-          `"${c.id}" is mapped as ${c.mapped} but now detected as ${c.detected}.`,
+          t.changedField(c.id, categoryName(c.mapped, lang), categoryName(c.detected, lang)),
           review?.pathPrefix,
         ),
       );
     }
   }
 
-  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
+  for (const w of inLanguage(result.warnings, lang))
+    io.stderr(`${lang === 'pl' ? 'uwaga' : 'warning'}: ${printable(w)}\n`);
   if (result.incomplete.length > 0) {
     io.stdout(
-      `${allowIncomplete ? 'WARN' : 'FAIL'}  ${result.incomplete.length} schema source${result.incomplete.length === 1 ? '' : 's'} could not be read, so the check does not cover the whole repository:\n`,
+      `${allowIncomplete ? 'WARN' : 'FAIL'}  ${t.unreadSources(result.incomplete.length)}\n`,
     );
-    for (const problem of result.incomplete) io.stdout(`  ${printable(problem)}\n`);
-    if (!allowIncomplete)
-      io.stdout(
-        '\nFix the files above, list them under "exclude" in stonekeep.config.json if they hold no schema, or pass --allow-incomplete.\n',
-      );
+    for (const problem of inLanguage(result.incomplete, lang))
+      io.stdout(`  ${printable(problem)}\n`);
+    if (!allowIncomplete) io.stdout(`\n${t.unreadHow}\n`);
   }
   for (const a of result.ambiguous) io.stdout(`${printable(ambiguousText(a))}\n`);
-  if (result.ambiguous.some((a) => a.where === 'map'))
-    io.stdout(
-      typed(
-        'Pełne nazwy pól w mapie i w decyzjach: stonekeep migracja (najpierw podgląd)\n',
-        io.env,
-      ),
-    );
-  const t = textsOf(lang);
+  if (result.oldNames > 0 || result.ambiguous.some((a) => a.where === 'map')) io.stdout(oldMap(io));
   if (result.unmapped.length > 0) {
     io.stdout(`${t.unmapped(result.unmapped.length)}\n`);
     io.stdout(fieldRows(result.unmapped, lang, result.reasons));
@@ -573,14 +671,12 @@ function printCheck(
   }
   if (result.stale.length > 0) {
     io.stdout(
-      `${strict ? 'FAIL' : 'WARN'}  ${result.stale.length} datamap entr${result.stale.length === 1 ? 'y no longer exists' : 'ies no longer exist'} in code (run \`${typedCommand(io.env)} scan\` to refresh):\n`,
+      `${strict ? 'FAIL' : 'WARN'}  ${t.stale(result.stale.length, `\`${typedCommand(io.env)} scan\``)}\n`,
     );
     io.stdout(fieldRows(result.stale, lang));
   }
   if (result.changed.length > 0) {
-    io.stdout(
-      `${strict ? 'FAIL' : 'WARN'}  ${result.changed.length} field${result.changed.length === 1 ? '' : 's'} changed category:\n`,
-    );
+    io.stdout(`${strict ? 'FAIL' : 'WARN'}  ${t.changed(result.changed.length)}\n`);
     for (const c of result.changed)
       io.stdout(`  ${printable(c.id)}: ${c.mapped} -> ${c.detected}\n`);
   }
@@ -613,7 +709,7 @@ async function runCheck(
     strict: boolean;
     allowIncomplete: boolean;
     base?: string | undefined;
-    lang: Lang;
+    lang?: Lang | undefined;
   },
   io: Io,
 ): Promise<number> {
@@ -638,12 +734,14 @@ async function runCheck(
     configPath: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
     datamapPath: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
   });
+  const lang = languageOf(flags.lang, config);
+  io.stderr(unknownCategoryLines(config, lang));
   const datamap = readDataMap(config.datamapPath);
   const result = check(config, datamap, {
     strict: flags.strict,
     allowIncomplete: flags.allowIncomplete,
   });
-  if (wroteBack(root, datamap)) io.stderr(`${textsOf(flags.lang).olderWrote}\n`);
+  if (wroteBack(root, datamap)) io.stderr(`${textsOf(lang).olderWrote}\n`);
   // `--allow-incomplete` accepts a gap in what was read, not that nothing was read.
   const nothing = result.nothingRead === true;
   const allowIncomplete = flags.allowIncomplete && !nothing;
@@ -655,16 +753,7 @@ async function runCheck(
           config: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
           datamap: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
         });
-  printCheck(
-    result,
-    format,
-    flags.strict,
-    allowIncomplete,
-    io,
-    flags.lang,
-    review,
-    reviews?.printReview,
-  );
+  printCheck(result, format, flags.strict, allowIncomplete, io, lang, review, reviews?.printReview);
   if (nothing) return EXIT_ERROR;
   return result.ok && review?.result.ok !== false ? EXIT_OK : EXIT_UNMAPPED;
 }
@@ -685,7 +774,16 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'questionnaire',
 ]);
 
-export async function main(argv: readonly string[], io: Io = defaultIo()): Promise<number> {
+export async function main(argv: readonly string[], given: Io = defaultIo()): Promise<number> {
+  const io = readable(given);
+  try {
+    return await run(argv, io);
+  } catch (error) {
+    return error instanceof Interrupted ? interrupted(io) : unexpected(error, io);
+  }
+}
+
+async function run(argv: readonly string[], io: Io): Promise<number> {
   if (argv[0] === 'przejrzystosc' || argv[0] === 'przejrzystość' || argv[0] === 'transparency') {
     // own options and Polish help: see `stonekeep przejrzystosc --help`
     const { runTransparencyCommand } = await import('./transparency-command.js');
@@ -698,6 +796,10 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
   if (argv[0] === 'wydanie' || argv[0] === 'release') {
     const { runReleaseCommand } = await import('./release-command.js');
     return runReleaseCommand(argv.slice(1), io);
+  }
+  if (argv[0] === 'panel') {
+    const { runPanelCommand } = await import('./panel-command.js');
+    return runPanelCommand(argv.slice(1), io);
   }
   let parsed;
   try {
@@ -729,9 +831,18 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         apply: { type: 'boolean', default: false },
         undo: { type: 'boolean', default: false },
         'zakazy-pelne': { type: 'boolean', default: false },
+        rename: { type: 'string', multiple: true },
         truncate: { type: 'boolean', default: false },
         'require-closable': { type: 'boolean', default: false },
         decisions: { type: 'string' },
+        'assign-to': { type: 'string' },
+        step: { type: 'string', multiple: true },
+        received: { type: 'string' },
+        reason: { type: 'string' },
+        'told-on': { type: 'string' },
+        due: { type: 'string' },
+        confirm: { type: 'string', multiple: true },
+        'with-providers': { type: 'boolean', default: false },
         role: { type: 'string' },
         client: { type: 'string' },
         project: { type: 'string' },
@@ -765,6 +876,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         model: { type: 'string' },
         offline: { type: 'boolean', default: false },
         preview: { type: 'boolean', default: false },
+        send: { type: 'boolean', default: false },
         alias: { type: 'string', multiple: true },
         ropa: { type: 'string' },
         lang: { type: 'string' },
@@ -835,6 +947,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           out: values.out,
           offline: values.offline,
           preview: values.preview,
+          send: values.send,
           alias: values.alias,
         },
         io,
@@ -934,11 +1047,27 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
       if (file === undefined || rest.length > 1) {
         throw new StonekeepError(
           'CONFIG',
-          'usage: stonekeep request-status <report.json> [--decisions <file.yaml>]',
+          'usage: stonekeep request-status <report.json> [--decisions <file.yaml>] [--assign-to <role> --received <date>] [--confirm <system:resource> --role <role> --evidence <ref>]',
         );
       }
       const { runRequestStatus } = await import('./request-status-command.js');
-      return runRequestStatus(file, { decisions: values.decisions, json: values.json }, io);
+      return runRequestStatus(
+        file,
+        {
+          decisions: values.decisions,
+          json: values.json,
+          assignTo: values['assign-to'],
+          step: values.step,
+          received: values.received,
+          due: values.due,
+          reason: values.reason,
+          toldOn: values['told-on'],
+          confirm: values.confirm,
+          role: values.role,
+          evidence: values.evidence?.join(', '),
+        },
+        io,
+      );
     }
     if (isEvidence) {
       const { runEvidenceCommand } = await import('./evidence-commands.js');
@@ -980,6 +1109,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           dryRun: values['dry-run'],
           truncate: values.truncate,
           requireClosable: values['require-closable'],
+          withProviders: values['with-providers'],
           json: values.json,
           tables: values.tables,
           aware: values.aware,
@@ -1009,19 +1139,19 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
         io,
       );
     }
-    const lang = values.lang ?? 'en';
-    if ((command === 'scan' || command === 'check') && !isLang(lang)) {
+    const { lang } = values;
+    if ((command === 'scan' || command === 'check') && lang !== undefined && !isLang(lang)) {
       io.stderr(`error: unknown --lang "${lang}" (expected pl or en)\n`);
       return EXIT_ERROR;
     }
-    const spoken: Lang = isLang(lang) ? lang : 'en';
+    const spoken = lang !== undefined && isLang(lang) ? lang : undefined;
     switch (command) {
       case 'scan':
         return runScan(
           path,
           {
             config: values.config,
-            out: values.out,
+            out: values.out ?? values.datamap,
             dryRun: values['dry-run'],
             json: values.json,
             lang: spoken,
@@ -1059,6 +1189,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             owner: values.wlasciciel,
             reason: values.uzasadnienie,
             until: values.do,
+            init: values.init,
             engine: values.engine,
           },
           io,
@@ -1070,6 +1201,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           resolve(io.cwd, path),
           {
             config: values.config !== undefined ? resolve(io.cwd, values.config) : undefined,
+            datamap: values.datamap !== undefined ? resolve(io.cwd, values.datamap) : undefined,
             init: values.init,
             dryRun: values['dry-run'],
           },
@@ -1083,6 +1215,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           path,
           {
             config: values.config,
+            datamap: values.datamap,
             lang: values.lang,
             format: values.format,
             out: values.out,
@@ -1098,6 +1231,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
           path,
           {
             config: values.config,
+            datamap: values.datamap,
             out: values.out,
             date: values.date,
             force: values.force,
@@ -1130,6 +1264,7 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
             datamap: values.datamap,
             labels: values.labels,
             narrowBans: values['zakazy-pelne'],
+            rename: values.rename,
             apply: values.apply,
             undo: values.undo,
           },
@@ -1170,7 +1305,13 @@ export async function main(argv: readonly string[], io: Io = defaultIo()): Promi
       return EXIT_ERROR;
     }
     if (error instanceof StonekeepError) {
-      io.stderr(`error: ${typed(error.message, io.env)}\n`);
+      const english =
+        settledLanguage(
+          values.lang,
+          resolve(io.cwd, path),
+          values.config && resolve(io.cwd, values.config),
+        ) === 'en';
+      io.stderr(`error: ${typed(english ? error.message : mapProblemPl(error.message), io.env)}\n`);
       return EXIT_ERROR;
     }
     throw error;

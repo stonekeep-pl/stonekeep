@@ -57,6 +57,8 @@ export async function objectPlaces(
   config: ConnectorConfig,
   /** Tables whose rows have a clear owner: a file goes with its row, and the plan says so. */
   known: { has(table: string): boolean },
+  /** The moment the whole search of this run ends. */
+  end: number,
 ): Promise<UncoveredTable[]> {
   const out: UncoveredTable[] = [];
   const add = (table: string, column: string, why: 'type' | 'no_rights' | 'time'): void => {
@@ -64,7 +66,7 @@ export async function objectPlaces(
     if (here) here.columns = [...(here.columns ?? []), column];
     else out.push({ table, reason: 'not_searched', columns: [column], why });
   };
-  const { searchTimeoutMs, statementTimeoutMs } = config.connection;
+  const { statementTimeoutMs } = config.connection;
   const late: UncoveredTable = { table: LOOSE, reason: 'not_searched', why: 'time' };
   // One row of the catalog, so it does not take from the time of the search: a database without objects must
   // not be asked about them because a table was slow.
@@ -76,7 +78,6 @@ export async function objectPlaces(
   );
   if (some === undefined) return [late];
   if (!some) return [];
-  const end = Date.now() + searchTimeoutMs;
   const columns = await objectColumns(client, around);
   const same = (c: ObjectColumn): string =>
     c.as === 'any' ? `m.oid = ANY (t.${q(c.column)}::oid[])` : `m.oid = t.${q(c.column)}::oid`;

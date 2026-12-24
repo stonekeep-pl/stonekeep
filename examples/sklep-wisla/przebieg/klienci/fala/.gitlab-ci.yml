@@ -1,0 +1,13 @@
+# Kontrola danych osobowych w każdym merge requeście (przykład).
+dane-osobowe:
+  image: node:22
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables: { GIT_DEPTH: 0 }
+  script:
+    - npm ci
+    - npx stonekeep check
+    - npx stonekeep pr --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --zapisz gitlab=gl-code-quality.json --zapisz json=wynik-pr.json
+  artifacts:
+    when: always
+    reports: { codequality: gl-code-quality.json }

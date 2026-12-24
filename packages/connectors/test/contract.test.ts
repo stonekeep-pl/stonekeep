@@ -405,7 +405,11 @@ const mailchimpFake = (): ContractFake => {
       http.get(`${MC}/3.0/lists/:list/members/:hash`, ({ request, params }) => {
         if (!authorized(request)) return denied();
         return params.list === LIST && members.has(String(params.hash))
-          ? json({ id: params.hash, status: 'subscribed' })
+          ? json({
+              id: params.hash,
+              status: 'subscribed',
+              merge_fields: { FNAME: 'Alice', LNAME: 'Liddell' },
+            })
           : notFoundMc();
       }),
       http.get(`${MC}/3.0/lists`, ({ request }) =>
@@ -441,10 +445,10 @@ describePluginContract({
     type: 'mailchimp',
     apiKey: 'env:MAILCHIMP_API_KEY',
     listIds: [LIST],
-    identity: { email: { column: 'email' } },
+    identity: { email: { column: 'email' }, name: { column: 'full_name' } },
   },
   env: { MAILCHIMP_API_KEY: MC_KEY },
-  identity: { email: 'alice.liddell@wonderland-mail.net' },
+  identity: { email: 'alice.liddell@wonderland-mail.net', name: 'Alice Liddell' },
   fake: mailchimpFake,
   writes: 'erase',
   evidence: {
@@ -458,10 +462,13 @@ describePluginContract({
       request: { method: 'POST', path: /\/members\/[0-9a-f]{32}\/actions\/delete-permanent$/ },
     },
   },
+  // One subscriber for an address, and still nobody knows whose the address is.
+  ambiguous: {
+    identity: { email: 'alice.liddell@wonderland-mail.net', name: 'Henry Liddell' },
+    fake: mailchimpFake,
+  },
   notApplicable: {
     'notfound.undocumented': 'Mailchimp documents 404 for a missing member or list',
-    'ambiguity.several_matches':
-      'the member id is the MD5 of the address: exact, one record per audience',
     'write_lost.partial':
       'one audience is configured, so there is one write; two audiences would need a second fixture',
   },

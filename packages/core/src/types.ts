@@ -64,7 +64,8 @@ export interface NotChecked {
   /**
    * `form` a tool whose schemas are not read, `later` SQL that a function or a string runs, `view`
    * one whose columns cannot be told, `reference` a schema outside the files, `base` and `type` one
-   * that no file defines, `deep` too much nesting; the others are pieces nobody understood.
+   * that no file defines, `deep` too much nesting, `link` a link to a schema elsewhere; the others are
+   * pieces nobody understood.
    */
   kind:
     | 'form'
@@ -74,6 +75,7 @@ export interface NotChecked {
     | 'base'
     | 'type'
     | 'deep'
+    | 'link'
     | 'statement'
     | 'change'
     | 'line'
@@ -172,6 +174,14 @@ export interface DataMap {
   fields: DataMapField[];
   /** Columns that a person settled as not personal, with how much they could hold then. */
   settled?: Readonly<Record<string, Openness>> | undefined;
+  /** Fields that a person gave the decisions of an earlier name, by their id of today. */
+  renamed?: Readonly<Record<string, RenamedField>> | undefined;
+}
+
+export interface RenamedField {
+  from: string;
+  /** YYYY-MM-DD */
+  on: string;
 }
 
 /**

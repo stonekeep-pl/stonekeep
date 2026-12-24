@@ -23,7 +23,9 @@ import {
 } from './coverage.js';
 import { HttpError, type WriteOutcome } from './http.js';
 import type { PostErasureStep } from './ledger-step.js';
-import { comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
+import { asAgreed, comparePlan, makePlan, type AccountState, type PlanRecord } from './plan.js';
+import { ALL_HERS, EndlessListError, idList, namesDisagree } from './plugins/shared.js';
+import { historyOf, type KnownRecord, type PickedRecords, type RecordAnswer } from './records.js';
 import type { RetainedRecords, SaasConnector, SaasStep, SubjectIdentity } from './types.js';
 
 /** What the orchestrator needs from the database side (PostgresConnector satisfies it). */
@@ -105,6 +107,8 @@ export interface ConnectorReport {
   /** Postgres plan/result (identifiers and counts only). */
   database?: DeleteResult;
   steps?: SaasStep[];
+  /** Why records at the service were taken for hers, and what happens to them. */
+  records?: PickedRecords[];
   retained?: RetainedRecords[];
   note?: string;
   error?: ConnectorError;
@@ -209,6 +213,16 @@ export interface DeletionOptions {
   expectedPlan?: unknown;
   /** Account id per connector that a person accepted once. Another one stops the run. */
   acceptedAccounts?: Readonly<Record<string, string>>;
+  /**
+   * What people said earlier about records at the services, and where to keep what this run adds. `save`
+   * is called in a real run only, before anything is changed: when it throws, nothing is.
+   */
+  records?: {
+    known: readonly KnownRecord[];
+    /** Makes the marks in that list. Default: the key of the database. */
+    keyed?: (subject: string, context: string) => string | undefined;
+    save?: (added: readonly RecordAnswer[]) => void;
+  };
   /** Called for every connector, also in a dry run. */
   onAccount?: (account: ShownAccount) => void;
   /** Retention rules of the customer and facts about this person's records. */
@@ -224,6 +238,8 @@ export interface DeletionOptions {
 }
 
 /** Convert any failure into a report-safe shape (no response bodies, no values). */
+const ENDLESS_LIST = 'list_without_end';
+
 export function describeError(error: unknown): ConnectorError {
   if (error instanceof HttpError) {
     return {
@@ -238,6 +254,7 @@ export function describeError(error: unknown): ConnectorError {
   if (reason !== undefined) return { message: (error as StonekeepError).message, code: reason };
   if (error instanceof CommitUnknownError)
     return { message: error.message, code: 'commit_outcome_unknown' };
+  if (error instanceof EndlessListError) return { message: error.message, code: ENDLESS_LIST };
   if (error instanceof StonekeepError) return { message: error.message, code: error.code };
   const name = error instanceof Error ? error.name : typeof error;
   return { message: `Unexpected ${name}` };
@@ -558,7 +575,7 @@ async function checkFinishCode(options: DeletionOptions, code: string): Promise<
 }
 
 /** Says nothing to somebody who does not know the account, and lets two runs be compared. */
-const markOf = (type: string, id: string): string =>
+export const markOf = (type: string, id: string): string =>
   createHash('sha256')
     .update(JSON.stringify([type, id]))
     .digest('hex')
@@ -612,6 +629,29 @@ const sameIdentity = (field: string, known: string, typed: string): boolean =>
 /** Values written by `anonymizeExpression` in core. */
 const PLACEHOLDER = /^anon_[0-9a-f]+(@anonymized\.invalid)?$/;
 
+/** Every column that some connector needs of her row. */
+export const columnsFor = (
+  saas: readonly Pick<SaasConnector, 'identityColumns' | 'compareColumns'>[],
+): string[] => [
+  ...new Set(saas.flatMap((c) => Object.values({ ...c.compareColumns, ...c.identityColumns }))),
+];
+
+/** The ids of this person at one provider, as her row says, and what is only compared with a record. */
+export function identityFromRow(
+  c: Pick<SaasConnector, 'identityColumns' | 'compareColumns'>,
+  row: Readonly<Record<string, string | null>> | null,
+): SubjectIdentity {
+  const identity: SubjectIdentity = {};
+  for (const [field, column] of Object.entries({ ...c.compareColumns, ...c.identityColumns })) {
+    const value = row?.[column];
+    // After an earlier anonymisation the row holds a placeholder. Searching a provider for it
+    // would find nothing and look like proof that the person is not there.
+    if (value !== null && value !== undefined && value !== '' && !PLACEHOLDER.test(value))
+      identity[field] = value;
+  }
+  return identity;
+}
+
 async function timed<T>(
   fn: () => Promise<T>,
 ): Promise<{ ok: true; value: T; ms: number } | { ok: false; error: unknown; ms: number }> {
@@ -624,9 +664,14 @@ async function timed<T>(
   }
 }
 
-/** completed: nothing failed · failed: something failed and nothing succeeded · partial: a mix. */
+/**
+ * completed: nothing failed · failed: something failed and nothing succeeded · partial: a mix. A record
+ * that is still there after its deletion is a failure, also when the provider answered politely.
+ */
 function overallStatus(reports: readonly ConnectorReport[]): DeletionReport['status'] {
-  const failed = reports.some((r) => r.status === 'failed');
+  const failed = reports.some(
+    (r) => r.status === 'failed' || r.coverage?.some((c) => c.cause === 'still_there'),
+  );
   if (!failed) return 'completed';
   return reports.some((r) => r.status === 'succeeded') ? 'partial' : 'failed';
 }
@@ -834,7 +879,7 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
 
   // 2. Identities (read-only, before the row can disappear).
   log({ type: 'phase', phase: 'identity' });
-  const columns = [...new Set(options.saas.flatMap((c) => Object.values(c.identityColumns)))];
+  const columns = columnsFor(options.saas);
   const lookup =
     columns.length > 0
       ? await timed(() => options.database.lookupSubject(options.subject, columns))
@@ -905,19 +950,15 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
   const differing: string[] = [];
   const notCompared: string[] = [];
   const identities = options.saas.map((c) => {
-    const identity: SubjectIdentity = {};
-    for (const [field, column] of Object.entries(c.identityColumns)) {
-      const value = row?.[column];
-      // After an earlier anonymisation the row holds a placeholder. Searching a provider for it
-      // would find nothing and look like proof that the person is not there.
-      if (value !== null && value !== undefined && value !== '' && !PLACEHOLDER.test(value))
-        identity[field] = value;
-    }
+    const identity = identityFromRow(c, row);
     for (const [field, typed] of Object.entries(options.identityOverrides?.[c.name] ?? {})) {
       const known = identity[field];
       if (typed === undefined || typed === '') continue;
-      if (known === undefined) notCompared.push(`${c.name}.${field}`);
-      else if (!sameIdentity(field, known, typed)) differing.push(`${c.name}.${field}`);
+      // "All of them" and "not hers" are answers: there is nothing in the database to compare them with.
+      if (known === undefined) {
+        const answer = /^not[A-Z]\w*Ids$/.test(field) || idList(typed).includes(ALL_HERS);
+        if (!answer) notCompared.push(`${c.name}.${field}`);
+      } else if (!sameIdentity(field, known, typed)) differing.push(`${c.name}.${field}`);
       identity[field] = typed;
     }
     return identity;
@@ -963,13 +1004,32 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       { status: 'skipped', durationMs: 0, note: 'nie rozpoczęto', coverage: notStarted() },
     );
   }
+  const byDatabase = (of: string, context: string): string | undefined =>
+    options.database.finishCode?.(of, context);
+  const histories = options.saas.map((c, i) =>
+    historyOf(
+      options.records?.known ?? [],
+      {
+        connector: c.name,
+        // Without the account nobody knows which answers belong here.
+        system: accounts[i]?.state === 'unreadable' ? undefined : (accounts[i]?.mark ?? c.name),
+      },
+      options.subject,
+      options.records?.keyed ?? byDatabase,
+      byDatabase,
+    ),
+  );
   // Before the database: what a provider will refuse must not be found out after it.
   if (!dryRun) {
     const ready = await Promise.all(
       options.saas.map((c, i) =>
-        timed(async () => (await c.precheck?.(identities[i] ?? {})) ?? []),
+        timed(async () => (await c.precheck?.(identities[i] ?? {}, histories[i])) ?? []),
       ),
     );
+    for (const h of histories) h.settle();
+    // Also when the run stops here: the answers, and that there was a question, must not be lost.
+    const added = histories.flatMap((h) => h.notes());
+    if (added.length > 0) options.records?.save?.(added);
     const problems = ready.flatMap((r, i) => {
       const name = options.saas[i]?.name ?? '?';
       return r.ok
@@ -1009,6 +1069,7 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       {
         facts,
         accounts: accounts.map((a) => ({ ...a, state: a.state as AccountState })),
+        records: histories.map((h) => h.planned()),
         person,
         mode: [
           options.mode,
@@ -1022,6 +1083,8 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       dryRun || options.expectedPlan === undefined
         ? []
         : comparePlan(options.expectedPlan, plan, at);
+    if (!dryRun && options.expectedPlan !== undefined && differences.length === 0)
+      plan = asAgreed(options.expectedPlan, plan);
     return differences;
   };
   let verdict: RetentionVerdict | undefined;
@@ -1167,9 +1230,9 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       error: { message, code: 'retention_forbids' },
     });
   }
-  if (db.ok && plan === undefined) {
-    // A dry run, or a run that finishes an earlier one and changes nothing in the database. With
-    // another `DatabaseConnector`, which did not ask, the change is made and can only be recorded.
+  if (db.ok && !dryRun && plan === undefined) {
+    // A run that finishes an earlier one and changes nothing in the database. With another
+    // `DatabaseConnector`, which did not ask, the change is made and can only be recorded.
     const differ = compare(db.value.plan);
     if (differ.length > 0 && db.value.subjectFound === false)
       return stop(
@@ -1183,11 +1246,18 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
   if (db.ok) log({ type: 'phase', phase: 'providers' });
   const callProvider = async (c: SaasConnector, i: number) => {
     log({ type: 'provider', connector: c.name, state: 'started' });
-    const r = await timed(() => c.erase(identities[i] ?? {}, options.mode, { dryRun }));
+    const r = await timed(() =>
+      c.erase(identities[i] ?? {}, options.mode, {
+        dryRun,
+        ...(histories[i] ? { known: histories[i] } : {}),
+      }),
+    );
     log({ type: 'provider', connector: c.name, state: 'finished' });
     return r;
   };
   const saas = db.ok ? await Promise.all(options.saas.map(callProvider)) : [];
+  // The plan also covers which records at the services would be changed, and only now they are known.
+  if (db.ok && dryRun) compare(db.value.plan);
 
   const reports: ConnectorReport[] = [
     db.ok
@@ -1210,6 +1280,13 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
   options.saas.forEach((c, i) => {
     const r = saas[i];
     if (!r) return;
+    // A number that a person typed is no number from the database, whatever the field is called.
+    const inRow = Object.keys(identityFromRow(c, row)).some(
+      (f) => f !== 'email' && Object.hasOwn(c.identityColumns, f),
+    );
+    const picked = (histories[i]?.picked() ?? []).map((p) =>
+      p.basis === 'linked' && !inRow ? { ...p, basis: 'named' as const } : p,
+    );
     reports.push(
       r.ok
         ? {
@@ -1218,6 +1295,7 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
             status: r.value.status,
             durationMs: r.ms,
             steps: r.value.steps,
+            ...(picked.length > 0 ? { records: picked } : {}),
             retained: r.value.retained,
             ...(r.value.note !== undefined ? { note: r.value.note } : {}),
             ...(r.value.coverage
@@ -1326,17 +1404,25 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
         'Najpierw sprawdź u dostawcy, potem potwierdź wynik w pliku decyzji request-status albo uruchom ponownie.',
     );
   }
-  if (failedSaas.length > 0) {
+  const endless = reports.filter((r) => r.error?.code === ENDLESS_LIST).map((r) => r.connector);
+  if (endless.length > 0)
     hints.push(
-      `Uruchom ponownie, żeby powtórzyć: ${failedSaas.join(', ')}. Odpowiedź mogła zaginąć już po zmianie u dostawcy, ` +
-        'więc przed zamknięciem wniosku porównaj raport ze stanem u dostawcy.',
+      `Lista u dostawcy nie ma końca: ${endless.join(', ')}. To był tylko odczyt i niczego tam nie zmieniono, więc samo ponowne uruchomienie nie pomoże. ` +
+        'Sprawdź w panelu dostawcy, ile jest wpisów tej osoby, i zgłoś to dostawcy. Uruchom ponownie, gdy lista będzie się kończyć.',
     );
+  if (failedSaas.length > 0) {
+    const again = failedSaas.filter((n) => !endless.includes(n));
+    if (again.length > 0)
+      hints.push(
+        `Uruchom ponownie, żeby powtórzyć: ${again.join(', ')}. Odpowiedź mogła zaginąć już po zmianie u dostawcy, ` +
+          'więc przed zamknięciem wniosku porównaj raport ze stanem u dostawcy.',
+      );
     if (!dryRun && db.ok) {
       const ids =
         'Identyfikatory zewnętrzne podaj przez zmienną środowiskową ' +
         '(--saas-identity-env <system>.<pole>=<ZMIENNA>, np. stripe.customerId=STRIPE_ID)';
       if (options.mode !== 'delete')
-        hints.push(`Identyfikatory tej osoby są już w bazie zanonimizowane. ${ids}.`);
+        hints.push(`Identyfikatory tej osoby są już w bazie wyczyszczone. ${ids}.`);
       else
         hints.push(
           'Identyfikatorów tej osoby nie ma już w bazie. ' +
@@ -1347,6 +1433,11 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
         );
     }
   }
+  const twoNames = options.saas.filter((_, i) => namesDisagree(identities[i] ?? {}));
+  if (twoNames.length > 0)
+    hints.push(
+      `Kolumna identity.name mówi przy tej osobie co innego niż identity.firstName i identity.lastName (${twoNames.map((c) => c.name).join(', ')}). Liczy się tylko identity.name. Sprawdź, która nazwa jest prawdziwa, i zostaw w konfiguracji jedną.`,
+    );
   if (notCompared.length > 0)
     hints.push(
       `Podanego identyfikatora ${notCompared.join(', ')} nie dało się porównać z bazą: nie ma go przy tej osobie. Upewnij się, czyj jest.`,

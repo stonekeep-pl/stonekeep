@@ -1,4 +1,4 @@
-import { clean, cssString, esc } from './escape.js';
+import { clean, cssString, dayPl, esc } from './escape.js';
 import type { ClientItem, ClientReport, ItemStatus } from './types.js';
 
 /* eslint-disable @typescript-eslint/no-unnecessary-condition -- the report may come from a file or another tool: unknown statuses and missing fields must still render */
@@ -51,6 +51,12 @@ export function or(value: unknown, fallback: string): string {
   return s ? esc(s) : `<span class="nil">${fallback}</span>`;
 }
 
+/** A day as people write it. What is no date stays as it was given. */
+function day(value: unknown, fallback = 'brak daty'): string {
+  const text = clean(value);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? dayPl(text) : or(text, fallback);
+}
+
 export function list(values: readonly string[], empty: string): string {
   const rows = values.map(clean).filter(Boolean);
   if (rows.length === 0) return `<p class="nil">${empty}</p>`;
@@ -61,7 +67,7 @@ function itemRow(item: ClientItem): string {
   const st = ITEM[item.status] ?? ITEM.to_complete;
   const key = ITEM[item.status] ? item.status : 'to_complete';
   const proof = item.confirmation
-    ? ` <p class="proof"><span>Potwierdza:</span> ${or(item.confirmation.by, 'brak roli')}, ${or(item.confirmation.on, 'brak daty')}. <span>Dowód:</span> ${or(item.confirmation.evidence, 'nie wskazano')}</p>`
+    ? ` <p class="proof"><span>Potwierdza:</span> ${or(item.confirmation.by, 'brak roli')}, ${day(item.confirmation.on)}. <span>Dowód:</span> ${or(item.confirmation.evidence, 'nie wskazano')}</p>`
     : '';
   // Still a thing to complete, but the reader must not take it for a step somebody planned.
   const unknown = key === 'to_complete' && item.unknown ? '<b>Wynik nieznany.</b> ' : '';
@@ -80,7 +86,9 @@ export const CSS = `
 @page{size:A4;margin:14mm 12mm 12mm;@bottom-right{content:"Strona " counter(page) " z " counter(pages);font:9.5pt "Segoe UI",system-ui,sans-serif;color:#333}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-body{margin:0;background:#fff;color:#161616;font:9.5pt/1.25 "Segoe UI","Helvetica Neue",Arial,"Noto Sans","DejaVu Sans",sans-serif;overflow-wrap:anywhere;hyphens:auto}
+body{margin:0;background:#fff;color:#161616;font:9.5pt/1.25 "Segoe UI","Helvetica Neue",Arial,"Noto Sans","DejaVu Sans",sans-serif;overflow-wrap:break-word;hyphens:auto}
+code,.kod{overflow-wrap:anywhere}
+h1,h2,h3,dt,thead th,.w,.badge{hyphens:manual}
 .page{max-width:182mm;margin:0 auto;padding:10mm 0}
 h1,h2{font-family:Georgia,"Times New Roman","Noto Serif","DejaVu Serif",serif;font-weight:700;margin:0;break-after:avoid}
 h1{font-size:16pt;line-height:1.15;letter-spacing:-.01em}
@@ -93,8 +101,8 @@ ul{margin:0;padding:0 0 0 4.2mm}li{margin:0 0 .4mm}
 .sim{border:1.6pt solid #161616;padding:.1mm 1.8mm;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:#fff}
 .meta span b{font-weight:600;color:#161616}
 .state{display:flex;gap:3.2mm;align-items:center;padding:1.6mm 3mm;margin:0 0 2.2mm;break-inside:avoid}
-.state .w{font:700 15pt/1.1 Georgia,"Times New Roman","Noto Serif",serif;white-space:nowrap}
-.state p{margin:0;font-size:9.5pt}.state .tl{display:block;margin-top:.6mm;font-weight:600}
+.state .w{font:700 15pt/1.1 Georgia,"Times New Roman","Noto Serif",serif;flex:none;max-width:44%;min-width:min-content}
+.state p{min-width:0;margin:0;font-size:9.5pt}.state .tl{display:block;margin-top:.6mm;font-weight:600}
 .state.to_complete{background:#161616;color:#fff;border:2.5pt solid #161616}
 .state.closed{border:3pt double #161616}
 .state.closed_unfulfilled{border:2.5pt solid #161616;background:#f1f1f1}
@@ -129,11 +137,11 @@ tbody th small{display:inline;color:#333;font-size:9.5pt}
 .badge.not_done{border-width:1.6pt}
 .badge.kept{border-style:dashed;border-width:1.3pt}
 .proof{display:inline;margin:0;font-size:9.5pt;color:#222}.proof span{font-weight:600}
-.cols{display:grid;grid-template-columns:2fr 3fr;gap:0 6mm}
+.cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:0 6mm}
 .cols h3{font:600 9.5pt "Segoe UI",system-ui,sans-serif;margin:0 0 .8mm;letter-spacing:.03em;break-after:avoid}
 .cols>div{break-inside:avoid}.cols ul{padding:0;list-style:none}.cols li{display:inline;margin:0}.cols li+li::before{content:"; "}
 .dec{padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:0 6mm}.dec li{margin:0}.dec b{font-weight:600}
-.two{display:grid;grid-template-columns:1.5fr 1fr;gap:0 6mm;align-items:start}
+.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0 6mm;align-items:start}
 .two>section{break-inside:avoid}
 .next{border:1pt solid #161616;padding:1.2mm 2mm;margin:0}
 .next b{font-family:Georgia,serif;font-size:11pt}
@@ -144,7 +152,7 @@ dl{margin:0}dt{font-weight:600;display:inline}dt::after{content:" — ";font-wei
 @media print{.page{max-width:none;padding:0}}
 col.c1{width:30%}col.c2{width:18.5%}
 @media screen{.badge{white-space:normal;max-width:100%}.stc{white-space:normal}col.c1{width:27%}col.c2{width:27%}}
-@media screen and (max-width:760px){table,thead,tbody,tr,th,td,colgroup{display:block;width:auto}thead{position:absolute;left:-9999px}tr{padding:1.2mm 0}th,td{border:0}td.stc{padding-top:0}.state{flex-wrap:wrap}.state p{flex:1 1 14em}.two,.cols{grid-template-columns:1fr}}
+@media screen and (max-width:760px){table,thead,tbody,tr,th,td,colgroup{display:block;width:auto}thead{position:absolute;left:-9999px}tr{padding:1.2mm 0}th,td{border:0}td.stc{padding-top:0}.state{flex-wrap:wrap}.state .w{flex:1 1 0;max-width:none}.state p{flex:1 1 100%}.two,.cols{grid-template-columns:minmax(0,1fr)}}
 @media screen{body{background:#e9e9e9}.page{background:#fff;padding:12mm 14mm;margin:6mm auto;box-shadow:0 0 0 .5pt #999}}
 `;
 
@@ -181,7 +189,7 @@ export function renderClientReportHtml(report: ClientReport): string {
       : `<ul class="dec">${report.decisions
           .map(
             (d) =>
-              `<li><b>${or(d.what, 'brak opisu')}</b>: ${or(d.by, 'nie wskazano')}, ${or(d.on, 'brak daty')}</li>`,
+              `<li><b>${or(d.what, 'brak opisu')}</b>: ${or(d.by, 'nie wskazano')}, ${day(d.on)}</li>`,
           )
           .join('')}</ul>`;
 
@@ -191,7 +199,7 @@ export function renderClientReportHtml(report: ClientReport): string {
       : `<table><colgroup><col style="width:62%"><col style="width:24%"><col></colgroup><thead><tr><th scope="col">Zadanie</th><th scope="col">Kto</th><th scope="col">Do kiedy</th></tr></thead><tbody>${report.openTasks
           .map(
             (t) =>
-              `<tr><th scope="row">${or(t.text, 'brak opisu')}</th><td>${or(t.owner, 'nie wskazano')}</td><td>${t.due ? esc(t.due) : '<span class="nil">bez terminu</span>'}</td></tr>`,
+              `<tr><th scope="row">${or(t.text, 'brak opisu')}</th><td>${or(t.owner, 'nie wskazano')}</td><td>${day(t.due, 'bez terminu')}</td></tr>`,
           )
           .join('')}</tbody></table>`;
 
@@ -201,11 +209,11 @@ export function renderClientReportHtml(report: ClientReport): string {
       : `<dl>${report.roles.map((r) => `<dt>${or(r.role, 'rola')}</dt><dd>${or(r.task, 'brak opisu zadania')}</dd>`).join('')}</dl>`;
 
   const next = report.nextDate
-    ? `<p class="next"><b>${or(report.nextDate.on, 'brak daty')}</b><br>${or(report.nextDate.meaning, 'bez opisu')}</p>`
+    ? `<p class="next"><b>${day(report.nextDate.on)}</b><br>${or(report.nextDate.meaning, 'bez opisu')}</p>`
     : '<p class="nil">Nie wyznaczono kolejnej daty.</p>';
 
   const interim = report.interim
-    ? `<p class="interim">${or(report.interim.text, 'Wysłano odpowiedź tymczasową.')}${report.interim.promisePassed ? ` <b>Termin obiecany osobie (${or(report.interim.promised, 'brak daty')}) nie został dotrzymany.</b>` : ` Obiecany termin odpowiedzi końcowej: ${or(report.interim.promised, 'brak daty')}.`}</p>`
+    ? `<p class="interim">${or(report.interim.text, 'Wysłano odpowiedź tymczasową.')}${report.interim.promisePassed ? ` <b>Termin obiecany osobie (${day(report.interim.promised)}) nie został dotrzymany.</b>` : ` Obiecany termin odpowiedzi końcowej: ${day(report.interim.promised)}.`}</p>`
     : '';
 
   const scope = `<div class="cols"><div><h3>Sprawdzone</h3>${list(report.scope.checked, 'Raport nie wymienia sprawdzonego zakresu.')}</div><div><h3>Niesprawdzone</h3>${list(report.scope.notChecked, 'Raport nie wymienia zakresu pominiętego. To nie znaczy, że wszystko sprawdzono.')}</div></div>`;
@@ -249,7 +257,7 @@ ${section('s-scope', 'Zakres sprawdzenia', scope)}`;
 <main class="page">
 <header>
 <h1>${TITLE}</h1>
-<p class="meta"><span><b>Klient:</b> ${or(report.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(report.project, 'nie wskazano')}</span><span><b>Sprawa:</b> ${or(report.caseNumber, 'bez numeru')}</span><span><b>Data raportu:</b> ${or(report.createdOn, 'brak daty')}</span>${sim && report.state !== 'simulation' ? '<span class="sim">Symulacja, nie dokument wykonania</span>' : ''}</p>
+<p class="meta"><span><b>Klient:</b> ${or(report.client, 'nie wskazano')}</span><span><b>Projekt:</b> ${or(report.project, 'nie wskazano')}</span><span><b>Sprawa:</b> ${or(report.caseNumber, 'bez numeru')}</span><span><b>Data raportu:</b> ${day(report.createdOn)}</span>${sim && report.state !== 'simulation' ? '<span class="sim">Symulacja, nie dokument wykonania</span>' : ''}</p>
 </header>
 <div class="state ${stateKey}" role="group" aria-label="Stan sprawy">${shape(st.shape)}<span class="w">${st.word}</span><p>${lead}${results ? ` ${results}.` : ''}<span class="tl">${tally}</span></p></div>
 ${section('s-open', `Co jest jeszcze otwarte${report.openCount ? ` (${report.openCount})` : ''}`, interim + open)}

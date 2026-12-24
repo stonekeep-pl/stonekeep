@@ -42,7 +42,7 @@ zapisz('sciezka-wybor', wybor('pole', 'Które pole pokazać', POLA.map((id) => [
 zapisz('sciezka', sciezka.pola.map(sciezkaPola).join('\n'));
 
 // ---------- kto-co ----------
-// zasięg lampy: z poziomu „Program robi sam” w tabeli strony: baza = plan, eksport, usunięcie i anonimizacja (głęboko);
+// zasięg lampy: z poziomu „Program robi sam” w tabeli strony: baza = plan, eksport, usunięcie i wyczyszczenie danych (głęboko);
 // Przelewy24 = tylko sprawdzenie dostępu (płytko); reszta pośrodku.
 const ZASIEG = { baza: '4', 'nowe-pole': '3', stripe: '3', 'mailchimp-auth0': '3', payu: '2', faktury: '2', naruszenie: '2', przelewy24: '1' };
 const poz = Object.fromEntries(ktoCo.poziomy.map((p) => [p.id, p.nazwa]));

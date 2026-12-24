@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { strToU8, zipSync, type Zippable } from 'fflate';
+import { printable, printableText } from '../review-types.js';
 import { VERSION } from '../version.js';
 
 export interface ExportTable {
@@ -59,7 +60,8 @@ export function csvCell(value: unknown): string {
 }
 
 export function toCsv(table: ExportTable): string {
-  const lines = [table.columns.map(csvCell).join(',')];
+  // names come from the database, and nobody may hide one from whoever reads the copy
+  const lines = [table.columns.map((c) => csvCell(printable(c))).join(',')];
   for (const row of table.rows) lines.push(table.columns.map((c) => csvCell(row[c])).join(','));
   return `${lines.join('\r\n')}\r\n`;
 }
@@ -103,7 +105,7 @@ export function buildExportZip(
     const base = `data/${fileFor(t.table)}`;
     add(
       `${base}.json`,
-      `${JSON.stringify({ table: t.table, columns: t.columns, rows: t.rows }, null, 2)}\n`,
+      `${printableText(JSON.stringify({ table: t.table, columns: t.columns, rows: t.rows }, null, 2))}\n`,
     );
     add(`${base}.csv`, toCsv(t));
     manifestTables.push({
@@ -123,7 +125,7 @@ export function buildExportZip(
     tables: manifestTables,
     files: [...files],
   };
-  add('manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
+  add('manifest.json', `${printableText(JSON.stringify(manifest, null, 2))}\n`);
   const sums = files.map((f) => `${f.sha256}  ${f.path}`).join('\n');
   entries['SHA256SUMS'] = [strToU8(`${sums}\n`), { mtime }];
 

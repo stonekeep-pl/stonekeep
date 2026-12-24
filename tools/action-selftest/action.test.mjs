@@ -134,7 +134,15 @@ describe('action.yml', { skip: !bash && 'bash is not available' }, () => {
   it('without cli, goes to the published package at the version asked for', () => {
     assert.match(step.run, /npx --yes "@stonekeep\/cli@\$KS_VERSION" "\$@"/);
     assert.equal(action.inputs.cli.default, '');
-    assert.equal(action.inputs.version.default, 'latest');
+  });
+
+  it('runs by default the version it belongs to, never whatever is newest', () => {
+    const { version } = JSON.parse(read('packages/cli/package.json'));
+    assert.match(version, /^\d+\.\d+\.\d+/);
+    assert.equal(action.inputs.version.default, version);
+    const r = runAction({ version: '' }); // a variable that is not set
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, /version must not be empty/);
   });
 });
 
@@ -174,6 +182,10 @@ describe('workflows', () => {
     const published = (job) =>
       selftest.jobs[job].steps.some((s) => s.uses === './' && s.with?.cli === undefined);
     assert.ok(published('selftest'), 'selftest');
+    // Between the commit with a new version and its publication, npm does not have the default yet.
+    const { version } = selftest.jobs.selftest.steps.find((s) => s.uses === './').with;
+    assert.match(version, /refs\/tags\/v'\) && '\d+\.\d+\.\d+[^']*' \|\| 'latest'/);
+    assert.ok(version.includes(`'${action.inputs.version.default}'`));
     assert.ok(published('selftest-base-published'), 'selftest-base-published');
   });
 

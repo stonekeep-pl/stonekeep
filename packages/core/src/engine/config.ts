@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
-import { isMap, isSeq, parse as parseYaml, parseDocument } from 'yaml';
+import { isMap, isSeq, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from '../errors.js';
+import { readOwnFile } from '../json-text.js';
 import { formatZodError } from '../rules.js';
+import { parseYamlText } from '../yaml-text.js';
 
 export const CONNECTOR_CONFIG_FILENAME = 'stonekeep.connector.yaml';
 
@@ -385,7 +386,7 @@ function otherVersion(raw: unknown, source: string): StonekeepError | undefined 
 export function parseConnectorConfig(yamlText: string, file?: string): LoadedConnectorConfig {
   let raw: unknown;
   try {
-    raw = parseYaml(yamlText);
+    raw = parseYamlText(yamlText);
   } catch (error) {
     throw new StonekeepError(
       'CONFIG',
@@ -534,11 +535,16 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
   return text;
 }
 
+/**
+ * What it names (the map, the rules, the ledger) may lie anywhere. The owner of the database writes this
+ * file and runs `delete` with it, often outside of the project. Nothing that looks at a foreign project
+ * follows it: `scan`, `check`, `pr` and `wydanie` read its text only, and the MCP server checks each path.
+ */
 export function loadConnectorConfig(path: string): LoadedConnectorConfig {
   const file = resolve(path);
   let text: string;
   try {
-    text = readFileSync(file, 'utf8');
+    text = readOwnFile(file);
   } catch (error) {
     throw new StonekeepError(
       'CONFIG',

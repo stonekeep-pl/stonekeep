@@ -140,7 +140,7 @@ it.each(KINDS)(
         stderr: (t) => (out += t),
         cwd: dir,
         env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
-        ask: (q) => Promise.resolve(q.includes('Wykonać') ? 'tak' : ''),
+        ask: (q) => Promise.resolve(/^Zapisać je\?|Wykonać/.test(q) ? 'tak' : ''),
       };
       const run = (args: string[]): Promise<number> =>
         main([...args, '--subject-env', 'KTO', '--connector', file], io);
