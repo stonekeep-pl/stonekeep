@@ -5,23 +5,23 @@
   "title": "Dane osobowe w nowej wersji",
   "client": "Sklep Wisła",
   "project": "Sklep internetowy",
-  "createdOn": "2026-12-23",
+  "createdOn": "2026-12-24",
   "from": {
     "label": "przed",
-    "on": "2026-12-23"
+    "on": "2026-12-24"
   },
   "to": {
     "label": "po poprawce",
-    "on": "2026-12-23"
+    "on": "2026-12-24"
   },
-  "fromKey": "01291f45d4f04ba4",
+  "fromKey": "946ac8927b6a2df4",
   "scopeKey": "78b94631b948ec64",
   "state": "no_change",
   "gaps": [],
   "entries": [],
   "facts": [],
   "since": {
-    "on": "2026-12-23",
+    "on": "2026-12-24",
     "settled": [],
     "gone": [
       "Dane mogą trafić do usługi AI: telefon (klienci), Asystent Fala"
