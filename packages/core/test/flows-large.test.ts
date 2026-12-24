@@ -52,16 +52,28 @@ const shop = (n: number): string => {
 /** Few enough places for all of them to stand in the report. */
 const inFirst = (n: number) => (place: string) => Number(/, (\d+)\)/.exec(place)?.[1] ?? 0) < n;
 
-describe('one object with thousands of functions', () => {
-  it('has the same paths as with a few, in a fraction of the time it took', async () => {
+describe('one object with very many functions', () => {
+  it('has the same paths as with a few', async () => {
     const small = await analyse(shop(20));
-    const large = await analyse(shop(2500));
+    const large = await analyse(shop(400));
     expect(small.places.length).toBeGreaterThan(40);
     expect(large.unread).toEqual([]);
     expect(large.places.filter(inFirst(20)).sort()).toEqual(small.places.sort());
-    expect(large.places).toHaveLength(small.places.length + 2 * 2480);
-    // more than a minute before the change, about three seconds now
-    expect(large.seconds).toBeLessThan(40);
+    expect(large.places).toHaveLength(small.places.length + 2 * 380);
+  }, 60_000);
+
+  it('8000 of them take seconds', async () => {
+    const lines = Array.from(
+      { length: 8000 },
+      (_, i) => `S.a${i} = (u: User) => { console.log(u.email); };`,
+    );
+    const { places, unread, seconds } = await analyse(
+      `${USER}const S: any = {};\n${lines.join('\n')}\nexport default S;\n`,
+    );
+    expect(unread).toEqual([]);
+    expect(places).toHaveLength(8000);
+    // measured on one laptop: 48 seconds when each name copied the object, less than 4 now
+    expect(seconds).toBeLessThan(25);
   }, 180_000);
 });
 
