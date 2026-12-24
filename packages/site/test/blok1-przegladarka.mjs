@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { launchEdge, loadPlaywright, serve, usage } from './lab.mjs';
-import { helperPage, rozni, swiatlo } from './obraz.mjs';
+import { helperPage, odstep, rozni, swiatlo } from './obraz.mjs';
 import { STANY } from './selektory.mjs';
 import { CHWILE, DLUGOSC, KADRY, KAMIEN, RYSA, WYSOKIE, szeroka } from '../blok1-dane.js';
 
@@ -147,6 +147,7 @@ try {
       };
     });
     sprawdz(o.n, 'the block begins at the top of the page', Math.abs(m.gora) < 1, m.gora);
+    if (o.n === '844x390') sprawdz(o.n, 'a phone on its side: the block is no higher than the window, the foot of the stone is inside it', m.wys <= m.okno, `${m.wys} of ${m.okno}`);
     sprawdz(o.n, 'the block is one window high (or its smallest height in a very low window)', Math.abs(m.wys - Math.max(m.okno, m.min)) <= 1 || (o.h < 500 && m.wys <= m.okno + 1), `${m.wys} of ${m.okno}`);
     sprawdz(o.n, 'the second sentence follows directly', Math.abs(m.nastepna) < 1, m.nastepna);
     sprawdz(o.n, 'nothing is wider than the window', m.szer <= 0, m.szer);
@@ -322,7 +323,8 @@ try {
       kamien: [xl, yg, xr - xl, ys - yg],
       scianaGora: [X(la) - 6, Y(lt), X(lb) - X(la) + 12, (podloga - Y(lt)) * 0.3],
       scianaDol: [X(la) - 6, podloga - (podloga - Y(lt)) * 0.3, X(lb) - X(la) + 12, (podloga - Y(lt)) * 0.3 - 2],
-      podloga: [X(lb) + (xl - X(lb)) * 0.45, podloga + 2, (xl - X(lb)) * 0.5, ld * skala],
+      // between the line on the wall and the stone; where they stand close (a phone) the strip begins under the line and keeps 3 px off the edge of the stone, which is not floor
+      podloga: xl - X(lb) > 24 ? [X(lb) + (xl - X(lb)) * 0.45, podloga + 2, (xl - X(lb)) * 0.5, ld * skala] : [X(la), podloga + 2, xl - 3 - X(la), ld * skala],
     };
     const okno = page.viewportSize();
     const zdjecia = async () => {
@@ -489,6 +491,44 @@ try {
     const naWierzchu = await page.evaluate(() => { const u = document.querySelector('.uwaga-wersji'); const r = u.getBoundingClientRect(); const e = document.elementFromPoint(r.left + 12, r.top + r.height / 2); return !!e && (e === u || u.contains(e) || e.contains(u)); });
     sprawdz(`${o.n} warning`, 'nothing lies over the warning', naWierzchu);
     await ctx.close();
+  }
+
+  /* ---------- phones: the light keeps clear of the question mark. Measured in the picture, on both ways of drawing:
+     ink = the dark pixels of the glyph, light = what the event made brighter by more than half the step between the
+     shadow and the line of light. The numbers of the layout are not asked: they once agreed while the picture did not. ---------- */
+  for (const o of [
+    { n: '390x844', w: 390, h: 844 },
+    { n: '360x640', w: 360, h: 640 },
+    { n: '412x915', w: 412, h: 915 },
+    { n: '430x932', w: 430, h: 932 },
+  ]) {
+    const mierz = {};
+    for (const tryb of ['canvas', 'stills']) {
+      const { ctx, page } = await otworz({ ...o, dpr: 2, tel: true }, {}, tryb === 'stills' ? BEZ_WEBGL : null);
+      await page.goto(`${base}/`, { waitUntil: 'load' });
+      await sleep(300);
+      const stan = await page.evaluate(() => document.documentElement.dataset.pekniecie);
+      const przed = await page.screenshot();
+      await koniecZdarzenia(page);
+      if (tryb === 'canvas') await page.waitForFunction(() => document.querySelector('.blok1').dataset.render === 'canvas', null, { timeout: 15000 }).catch(() => {});
+      await sleep(1200);
+      const po = await page.screenshot();
+      const [pole, render] = await page.evaluate(() => {
+        const t = [...document.querySelectorAll('.blok1 h1 .w')].at(-1).firstChild;
+        const r = document.createRange();
+        r.setStart(t, t.length - 1);
+        r.setEnd(t, t.length);
+        const q = r.getBoundingClientRect();
+        return [{ x: q.left, y: q.top, w: q.width, h: q.height }, document.querySelector('.blok1').dataset.render, r.toString()];
+      });
+      const m = await odstep(pomoc, przed, po, pole, 2);
+      mierz[tryb] = m.odstep;
+      sprawdz(`${o.n} ${tryb}`, 'the picture before the event is the whole stone, drawn as this path draws', stan === 'czeka' && render === (tryb === 'canvas' ? 'canvas' : 'still'), `${stan}, ${render}`);
+      sprawdz(`${o.n} ${tryb}`, 'the question mark and the light are both found in the picture', m.tusz > 300 && m.swiatlo > 300, `${m.tusz} px of ink, ${m.swiatlo} px of light`);
+      sprawdz(`${o.n} ${tryb}`, 'at least 10 CSS px of clear air between the question mark and the light', m.odstep >= 10, `${m.odstep.toFixed(1)} px`);
+      await ctx.close();
+    }
+    sprawdz(o.n, 'canvas and stills leave the same air beside the question mark', Math.abs(mierz.canvas - mierz.stills) <= 1.5, `${mierz.canvas.toFixed(1)} and ${mierz.stills.toFixed(1)} px`);
   }
 
   /* ---------- print: in the wide window, and at the width of a sheet of A4, where the layout of a narrow window applies
