@@ -311,6 +311,25 @@ const REPACK =
   'Niczego nie odczytano. Uruchom w projekcie „git repack -a -d”, a potem usuń plik .git/objects/info/alternates; albo porównaj w kopii z „git clone --no-local”.';
 
 /**
+ * Every entry of the folder of objects is a plain folder or file: a link inside it (`pack`, `info`, a
+ * two-letter folder, one pack or one object; an archive carries links, Windows has junctions) would read
+ * another repository as well as the folder itself. Looking costs one listing per folder: no file is opened.
+ */
+function plainTree(objects: string): void {
+  const walk = (folder: string, depth: number): void => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory() && depth < 3) walk(path, depth + 1);
+      else if (!entry.isFile())
+        throw refused(
+          `${path} w folderze obiektów repozytorium jest dowiązaniem albo nie jest zwykłym plikiem ani folderem. Niczego nie odczytano. Porównaj w kopii projektu z „git clone --no-local”.`,
+        );
+    }
+  };
+  walk(objects, 0);
+}
+
+/**
  * The objects of the repository, and only those. `objects/info/alternates` lets git read the objects of
  * another repository, so a version of this project could show a table that only the other one has. Each
  * line is checked by its name first (a share is never touched) and refused when it leads out of this `.git`;
@@ -327,6 +346,7 @@ function checkObjects(repo: Repository): void {
     throw refused(
       `Folder ${objects} prowadzi do innego miejsca. Niczego nie odczytano. Porównaj w kopii projektu z „git clone --no-local”.`,
     );
+  plainTree(objects);
   const seen = new Set<string>();
   const check = (folder: string, depth: number): void => {
     if (depth > 5 || seen.has(folder)) return;

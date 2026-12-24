@@ -111,7 +111,9 @@ Z komponentów Vue i Svelte `stonekeep pr` czyta `<script lang="ts">`, a z kompo
 i skrypty. Wyglądu strony nie czyta, choć i tam można wywołać funkcję, więc gdy zmiana go dotyczy, komponent jest na liście.
 Komponent ze skryptem w JavaScript jest na niej jako inny język. `stonekeep flows` komponentów jeszcze nie czyta.
 
-Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze.
+Plików, które git ignoruje, nie ma w żadnej wersji, więc nie są częścią zmiany. Wynik wymienia je w jednej uwadze. Liczy się
+`.gitignore` projektu i `.git/info/exclude`, a nie własne ustawienia osoby (`core.excludesFile`, `~/.config/git/ignore`):
+plik ignorowany tylko u niej jest w wyniku nowym plikiem, tak samo jak u każdego, kto sprawdza zmianę.
 
 Na listę nie trafiają pliki, które nie wysyłają danych: obrazy, kroje pisma, nagrania, style, dokumenty (Markdown, AsciiDoc,
 tekst, PDF, Word), pliki blokady zależności, deklaracje `.d.ts`, strony HTML bez skryptu i formularza oraz ustawienia i dane

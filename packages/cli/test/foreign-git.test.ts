@@ -425,6 +425,67 @@ describe('a path that a file of the repository writes', () => {
     expect(r.out).toContain('git clone --no-local');
   });
 
+  it('a link inside the folder of objects, to the objects of another repository', async () => {
+    /** Another repository with a commit that holds a table of another client, and its id. */
+    const stranger = (avoid: string): { objects: string; id: string } => {
+      const other = project();
+      writeFileSync(join(other, 'db/9.sql'), 'CREATE TABLE cudza (pesel_cudzy text);\n');
+      git(other, 'add', '-A');
+      git(other, 'commit', '-q', '-m', 'c');
+      // a commit whose two-letter folder this project does not have yet
+      let id = git(other, 'rev-parse', 'HEAD').trim();
+      for (let i = 0; existsSync(join(avoid, id.slice(0, 2))) && i < 50; i++) {
+        git(other, 'commit', '-q', '--amend', '-m', `c${i}`);
+        id = git(other, 'rev-parse', 'HEAD').trim();
+      }
+      return { objects: join(other, '.git/objects'), id };
+    };
+    const linked = (target: string, path: string): void =>
+      symlinkSync(target, path, statSync(target).isDirectory() ? 'junction' : 'file');
+    const refusedWith = async (dir: string, base: string): Promise<void> => {
+      const r = await run(['pr', '--base', base], dir);
+      expect(r.code).toBe(2);
+      expect(r.out).toContain('dowiązaniem');
+      expect(r.out).not.toContain('cudz');
+    };
+
+    // a two-letter folder
+    const one = project();
+    await run(['scan'], one);
+    const a = stranger(join(one, '.git/objects'));
+    linked(join(a.objects, a.id.slice(0, 2)), join(one, '.git/objects', a.id.slice(0, 2)));
+    await refusedWith(one, a.id);
+
+    // the folder of packs, after the other repository packed everything
+    const two = project();
+    await run(['scan'], two);
+    const b = stranger(join(two, '.git/objects'));
+    git(join(b.objects, '../..'), 'gc', '-q');
+    rmSync(join(two, '.git/objects/pack'), { recursive: true, force: true });
+    linked(join(b.objects, 'pack'), join(two, '.git/objects/pack'));
+    await refusedWith(two, b.id);
+
+    // the folder info
+    const three = project();
+    await run(['scan'], three);
+    rmSync(join(three, '.git/objects/info'), { recursive: true, force: true });
+    linked(join(b.objects, 'info'), join(three, '.git/objects/info'));
+    await refusedWith(three, 'HEAD~1');
+
+    // one object; a link to a file needs a right that Windows gives only to some
+    const four = project();
+    await run(['scan'], four);
+    const c = stranger(join(four, '.git/objects'));
+    const loose = join(c.objects, c.id.slice(0, 2), c.id.slice(2));
+    mkdirSync(join(four, '.git/objects', c.id.slice(0, 2)));
+    try {
+      linked(loose, join(four, '.git/objects', c.id.slice(0, 2), c.id.slice(2)));
+    } catch {
+      return;
+    }
+    await refusedWith(four, c.id);
+  });
+
   it('git reads its own config from a folder that is no project', async () => {
     const dir = project();
     // node installed inside another project, as the npm package "node" does
@@ -565,15 +626,28 @@ describe('what else could change what is read', () => {
     );
   });
 
-  it('a command leaves no folder of its own behind, and the next one removes those of a killed one', async () => {
+  it('a command leaves no folder of its own behind, and the next one removes those of a stopped one', async () => {
     const dir = project();
     await run(['scan'], dir);
     const tmp = folder('tmp');
     const old = join(tmp, 'stonekeep-git-zabity');
     mkdirSync(old);
     utimesSync(old, new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
-    const fresh = join(tmp, 'stonekeep-base-dzisiejszy');
+    // of a process that has ended: removed at once; of one that runs: stays
+    const ended = spawnSync(process.execPath, ['-e', '']).pid;
+    mkdirSync(join(tmp, `stonekeep-schema-${ended}-abc`));
+    const fresh = join(tmp, `stonekeep-base-${process.ppid}-dzisiejszy`);
     mkdirSync(fresh);
+    // a link with our name is not followed, and what it leads to stays
+    const elsewhere = folder('gdzie-indziej');
+    writeFileSync(join(elsewhere, 'zostaje.txt'), 'x');
+    const link = join(tmp, `stonekeep-git-${ended}-link`);
+    symlinkSync(elsewhere, link, 'junction');
+    utimesSync(
+      elsewhere,
+      new Date(Date.now() - 2 * 86_400_000),
+      new Date(Date.now() - 2 * 86_400_000),
+    );
     vi.stubEnv('TMPDIR', tmp);
     vi.stubEnv('TEMP', tmp);
     vi.stubEnv('TMP', tmp);
@@ -582,7 +656,10 @@ describe('what else could change what is read', () => {
     } finally {
       vi.unstubAllEnvs();
     }
-    expect(readdirSync(tmp).sort()).toEqual(['stonekeep-base-dzisiejszy']);
+    expect(readdirSync(tmp).sort()).toEqual(
+      [`stonekeep-base-${process.ppid}-dzisiejszy`, `stonekeep-git-${ended}-link`].sort(),
+    );
+    expect(existsSync(join(elsewhere, 'zostaje.txt'))).toBe(true);
   });
 
   it('one command starts git a few times, not for each question again', async () => {
@@ -631,7 +708,7 @@ describe.skipIf(process.platform === 'win32' || !built)('the built program', () 
     ['Ctrl+C, to the whole group', 'SIGINT', true],
     ['SIGTERM, to the program alone', 'SIGTERM', false],
   ] as const)(
-    'leaves no folder after %s',
+    'ends at once at %s, and the next run removes its folder',
     async (_, signal, group) => {
       const dir = project();
       await run(['scan'], dir);
@@ -643,14 +720,23 @@ describe.skipIf(process.platform === 'win32' || !built)('the built program', () 
         stdio: 'ignore',
         detached: group,
       });
-      const ended = new Promise((done) => child.once('exit', done));
+      const ended = new Promise((done) => child.once('exit', (...how) => done(how)));
       // until the program asks git its first question, with its own folder made
       for (let i = 0; i < 100 && !readFileSync(log, { flag: 'a+' }).toString().includes('-c'); i++)
         await new Promise((r) => setTimeout(r, 100));
       expect(readdirSync(tmp).some((n) => n.startsWith('stonekeep-git-'))).toBe(true);
       if (group && child.pid !== undefined) process.kill(-child.pid, signal);
       else child.kill(signal);
-      await ended;
+      const started = Date.now();
+      const [code, by] = (await ended) as [number | null, string | null];
+      // stopped is never success: no exit 0, and within the wait of the one git question
+      expect(code === 0 && by === null).toBe(false);
+      expect(Date.now() - started).toBeLessThan(10_000);
+      spawnSync(process.execPath, [BIN, 'pr', '--base', 'HEAD~1'], {
+        cwd: dir,
+        env: { ...env, TMPDIR: tmp },
+        stdio: 'ignore',
+      });
       expect(readdirSync(tmp).filter((n) => n.startsWith('stonekeep-'))).toEqual([]);
     },
     30_000,
