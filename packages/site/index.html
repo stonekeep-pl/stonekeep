@@ -54,6 +54,8 @@
         try {
           if (matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator.connection || {}).saveData) return;
           if (location.hash.length > 1 || !('IntersectionObserver' in window)) return;
+          // a very low narrow window shows the words without the picture (blok1.css): there is no stone to break
+          if (matchMedia('(max-width: 34.99em) and (max-height: 33em)').matches) return;
           h.dataset.pekniecie = 'czeka';
         } catch (e) {}
       })(document.documentElement);

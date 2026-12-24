@@ -1,29 +1,28 @@
-// The ONE place where the tests learn what the page looks like. Everything here is the agreed contract of V2
-// (siteV2.md + MONOLITH-V2.md); no scenario or check may hard-code a selector, an act id or a label.
-// If the HTML owner or the motion engineer changes the contract, only this file changes.
+// The ONE place where the tests learn what the page looks like. If the HTML owner or the motion engineer changes
+// the contract, only this file changes.
 //
-// Contract (written down so that it can be argued with):
-//  - exactly one `section.rozdzial-sceny`: the compact interactive chapter. Inside it exactly one sticky stage
-//    (`[data-scena-kadr]`, computed position: sticky) that holds the canvas and the still picture.
-//  - state is readable from data attributes of the SECTION and nothing else is needed to judge progress:
-//      data-postep   progress of the chapter, 0..1 as a decimal string ("0.2734")
-//      data-akt      id of the active act (see AKTY)
-//      data-galaz    "dostep" | "usuniecie" (the chosen branch; default "dostep")
-//      data-render   "still" (picture, no scene) | "canvas" (live WebGL) | "druk" (series of imprints)
-//      data-ruch     "1" while the scene is animating, "0" at rest (the loop must be stopped when "0")
-//  - the visible skip control is a button whose accessible name is „Pomiń animację”
-//  - the branch controls are two buttons „Dostęp” / „Usunięcie” with aria-pressed
-//  - the report that takes over from the last canvas frame is `[data-raport]`, lines are `[data-wiersz]`
-// Nothing here knows today's V1 markup except where `V1` is spelled out (used by the baseline recorder).
+// Contract of the first block since 2026-12-24 (the owner chose the stone that breaks by itself):
+//  - exactly one `section.blok1`, one window high, in the ordinary flow: nothing pins it and nothing reads the scroll.
+//    Inside it one stage (`[data-scena-kadr]`) with two pictures, `img[data-still="otwarty"]` (the picture of the
+//    page) and `img[data-still="caly"]` (the whole stone, shown only until the event), and, with WebGL, a canvas.
+//  - the state of the one event is `data-pekniecie` on <html>, written by scripts only (see STANY); the section says
+//    who draws it: data-render "still" | "canvas".
+//  - the slab `.blok1 .plyta` carries `data-plyta-cala` while it is still whole.
+//  - below it `section.blok2#jak` with the second sentence, then the report `#raport`.
+// What follows STANY down to PROG (ATR, AKTY, NAZWY, STOI, MIEJSCA) is the contract of the scrolled chapter that the
+// block replaced. Only the browser lab scenariusze.mjs still reads it, and that file has to be rewritten for the
+// block before it can run again (it imports the deleted partytura.js).
 
 export const SEL = {
-  rozdzial: 'section.rozdzial-sceny',
-  kadr: 'section.rozdzial-sceny [data-scena-kadr]',
-  canvas: 'section.rozdzial-sceny canvas',
-  still: 'section.rozdzial-sceny img[data-still]',
-  raport: '[data-raport]',
-  wiersz: '[data-raport] [data-wiersz]',
-  napis: '[data-anamorfoza-tekst]', // stable HTML plane that carries „Brak w mapie”
+  rozdzial: 'section.blok1',
+  kadr: 'section.blok1 [data-scena-kadr]',
+  canvas: 'section.blok1 canvas',
+  still: 'section.blok1 img[data-still="otwarty"]',
+  caly: 'section.blok1 img[data-still="caly"]',
+  plyta: 'section.blok1 .plyta',
+  drugie: 'section.blok2#jak',
+  raport: '#raport',
+  wiersz: '#raport [data-klin-rzad]',
   formularz: '#demoForm',
   wyslij: '#demoSubmit',
   komunikat: '#formMsg',
@@ -36,6 +35,10 @@ export const SEL = {
   kopiuj: '[data-copy]',
   cta: '[data-cta]',
 };
+
+// The states of the event, in the order they follow (data-pekniecie on <html>). 'bez-sceny': no canvas, the cut runs
+// over the still. No attribute at all: nothing plays (no script, reduced motion, a link to a section below).
+export const STANY = ['czeka', 'rysa', 'peka', 'bylo', 'bez-sceny'];
 
 // Accessible names used with getByRole.
 export const NAZWY = {

@@ -685,11 +685,9 @@
     "Przejrzyj je z prawnikiem lub inspektorem",
     "wynik musi przejrzeć człowiek",
     "Przebieg obok jest zmyślony",
-    "Symulacja",
     "na atrapach API, nie na prawdziwych kontach dostawców",
     "Raport dla klienta jest w następnej wersji",
     "Przelewy24 wymaga kroku ręcznego",
-    "Dane od dostawcy zbiera człowiek",
     "Nie znaleźliśmy w dokumentacji Przelewy24 sposobu na usunięcie danych transakcji przez API",
     "Bez --apply nic się nie zmienia",
     "zmienia dane dopiero z flagą --apply",
@@ -816,6 +814,18 @@
     {
       "id": "index.html form novalidate",
       "powod": "2026-12-17: bez JavaScript formularz bez action wysłałby imię i adres e-mail w adresie strony (GET). Teraz ma method=post i action=mailto:, więc atrybut novalidate zdejmuje skrypt strony (form.noValidate = true), a bez skryptu sprawdza formularz przeglądarka."
+    },
+    {
+      "id": "fraza:Symulacja",
+      "powod": "2026-12-24: właściciel wybrał pierwszy blok z samym pęknięciem kamienia; rozdział, który odgrywał wniosek o usunięcie danych (akty 5 i 6), został usunięty, więc znak „Symulacja” nie ma czego oznaczać. Wymyślone przebiegi niżej na stronie mają własne znaki („przykład na wymyślonym projekcie”, „Przebieg obok jest zmyślony”) i zostają w inwentarzu."
+    },
+    {
+      "id": "fraza:Dane od dostawcy zbiera człowiek",
+      "powod": "2026-12-24: zdanie stało w akcie 6 usuniętego rozdziału. To samo ograniczenie mówią niżej zdania, które zostają w inwentarzu: „Przelewy24 wymaga kroku ręcznego” i „Nie znaleźliśmy w dokumentacji Przelewy24 sposobu na usunięcie danych transakcji przez API”."
+    },
+    {
+      "id": "kadr:Brak w mapie",
+      "powod": "2026-12-24: wykute słowo aktu 4 usuniętego rozdziału. Stan pola mówi raport pod pierwszym blokiem („brak w mapie” w wierszu users.pesel i nagłówek „Jedno pole bez wpisu w mapie”); test sprawdza teraz te słowa i słowa pierwszego ekranu."
     }
   ]
 }
