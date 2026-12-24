@@ -287,8 +287,15 @@ try {
     const { ctx, page } = await otworz(o, {}, BEZ_WEBGL);
     await page.clock.install();
     await page.goto(`${base}/`, { waitUntil: 'load' });
-    await page.waitForFunction(() => document.documentElement.dataset.pekniecie === 'rysa', null, { timeout: 15000, polling: 'raf' });
-    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1));
+    // the clock of the page is held while the stone still waits and then moved in steps of 8 ms, so the moment the event
+    // begins is known to a frame and every sample below stands where it says
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 150));
+    const odPoczatku = () => page.evaluate(() => { const r = window.__stany.find((s) => s[0] === 'rysa'); return r ? performance.now() - r[1] : -1; });
+    let t = -1;
+    for (let i = 0; i < 900 && t < 0; i++) {
+      await page.clock.runFor(8);
+      t = await odPoczatku();
+    }
     // where things lie in this window: read from the still as the page shows it
     const g = await page.evaluate(() => {
       const img = document.querySelector('.blok1 img[data-still="otwarty"]');
@@ -308,10 +315,10 @@ try {
     const [xr, yg] = F(KAMIEN.prawa, KAMIEN.gora);
     const [, ys] = F(0, KAMIEN.stopa);
     const [, yz] = F(0, KAMIEN.zebro);
-    const srodek = F(...RYSA[4]);
+    const srodek = F((RYSA[0][0] + RYSA[4][0]) / 2, 0); // the upper third of the line of the break leans a little to the left
     const pola = {
       // the upper part of the hairline, the whole stone, the light on the wall above and below, the light on the floor
-      rysa: [srodek[0] - 14, yz + 4, 28, (ys - yz) * 0.3],
+      rysa: [srodek[0] - 22, yz + 4, 44, (ys - yz) * 0.3],
       kamien: [xl, yg, xr - xl, ys - yg],
       scianaGora: [X(la) - 6, Y(lt), X(lb) - X(la) + 12, (podloga - Y(lt)) * 0.3],
       scianaDol: [X(la) - 6, podloga - (podloga - Y(lt)) * 0.3, X(lb) - X(la) + 12, (podloga - Y(lt)) * 0.3 - 2],
@@ -327,9 +334,8 @@ try {
       }
       return w;
     };
-    // the clock is held a frame or two after the event began, so no sample stands within 30 ms of the break
-    const T = [0, 150, 380, 600, 780, 850, 880, 910, 940, 980, 1060, 1200, 1400, 1700, 2000];
-    let t = 0;
+    const T = [0, 150, 380, 600, 800, 840, 880, 910, 940, 980, 1060, 1200, 1400, 1700, 2000];
+    sprawdz(`${o.n} stills`, 'the held clock stands in the first frame of the event', t >= 0 && t <= 12, `${t} ms`);
     const zero = await zdjecia();
     const przebieg = [];
     for (const cel of T.slice(1)) {
@@ -349,9 +355,10 @@ try {
     const n = `${o.n} stills`;
     sprawdz(n, 'first the hairline, and it is there within 150 ms', kiedy.rysa <= 150, opis);
     sprawdz(n, 'while only the hairline runs the stone is whole and no light has moved', przed.every((p) => p.kamien < 0.012 && p.scianaGora < 0.003 && p.scianaDol < 0.003 && p.podloga < 0.003 && p.stan === 'rysa'), opis);
-    sprawdz(n, 'the stone gives at the break, in one step: whole 40 ms before, open 30 ms after', kiedy.kamien === 850, kiedy.kamien);
+    sprawdz(n, 'the stone gives at the break, in one step: whole 20 ms before, open 20 ms after', kiedy.kamien === 840, kiedy.kamien);
     if (o.tel) sprawdz(n, 'the slab of a narrow window was in two halves all the time', przebieg.every((p) => p.plyta), opis);
-    else sprawdz(n, 'the slab is whole while the stone is whole and breaks in the same frame', przed.every((p) => !p.plyta) && kiedy.plyta === kiedy.kamien, opis);
+    // the halves of the slab part with a time constant of 32 ms (plyta.js): begun in the frame of the break, plainly apart 60 ms after it
+    else sprawdz(n, 'the slab is whole while the stone is whole and breaks with it', przed.every((p) => !p.plyta) && kiedy.plyta >= kiedy.kamien && kiedy.plyta <= 880, opis);
     sprawdz(n, 'then the light: the wall from the top, never before the stone has given', kiedy.scianaGora >= kiedy.kamien && kiedy.scianaGora < kiedy.scianaDol && Number.isFinite(kiedy.scianaDol), opis);
     sprawdz(n, 'the floor has light only after the wall has it down to the floor', kiedy.podloga > kiedy.scianaDol && Number.isFinite(kiedy.podloga), opis);
     await page.clock.runFor(DLUGOSC - t + 60);

@@ -123,8 +123,8 @@ export const koniecRysy = (rysa) => kl((KAMIEN.wys - (RYSA_OD - (RYSA_OD + 0.3) 
 export function swiatloKadru(p, po) {
   const l = p.cienLont;
   return {
-    sciana: kl(0.3 + 1.15 * l), // the notch at the top lets light through at once
-    podloga: odc(0.6, 1, l),
+    sciana: kl(0.08 + 1.05 * l), // the notch at the top lets light through at once
+    podloga: odc(0.86, 1, l),
     sila: l > 0 ? 0.55 + 0.45 * p.cienRozwarcie : 0,
     caly: 1 - gl(odc(240, 800, po)),
   };

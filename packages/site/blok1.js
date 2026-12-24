@@ -60,6 +60,8 @@ export function startBlok1({ blok, spokojnie }) {
     zegar: 0,
     bez: false, // no canvas will come
     zapas: null, // the event drawn with the two stills
+    krok: 16.7, // ms between two frames of the event
+    klatkaO: 0,
   };
   const off = [];
   const on = (t, ev, fn, o) => {
@@ -113,13 +115,18 @@ export function startBlok1({ blok, spokojnie }) {
   }
   function klatka() {
     S.raf = 0;
-    const t = performance.now() - S.t0,
+    const teraz = performance.now(),
+      t = teraz - S.t0,
       plotno = naPlotnie();
+    S.krok = Math.min(34, Math.max(4, teraz - (S.klatkaO || teraz - 16.7))); // the length of a frame on this screen
+    S.klatkaO = teraz;
     if (t >= DLUGOSC || (!plotno && !S.zapas)) return koniec();
     if (S.stan === 'rysa' && t >= CHWILE.zerwanie) pisz('peka');
     const p = pozaW(t);
     if (plotno) {
-      S.scena.ustaw({ ...hero(), ...p });
+      // the scene draws a pose in the frame after it was given: it is given the pose of that frame, so that the stone on the
+      // canvas gives in the very frame in which the slab does
+      S.scena.ustaw({ ...hero(), ...pozaW(t + S.krok) });
       if (S.stan === 'peka') S.zapas?.usun(); // the canvas has the event: the stills under it rest
     }
     S.zapas?.rysuj(p, t);
@@ -213,13 +220,13 @@ export function startBlok1({ blok, spokojnie }) {
     const d0 = POLOWA.przesuw * r.f * s,
       przesuw = (y) => d0 + POLOWA.odchyl * (yStopa - y),
       lewa = RYSA.map(([u, v]) => naF(u, v)),
-      warga = lewa.map(([x, y]) => [x + przesuw(y) - 1.5 * s, y]),
+      warga = lewa.map(([x, y]) => [x + przesuw(y) - s, y]),
       // between them the dark of the stone, until the light of the wall is let through
       mrok = doc.createElement('div');
     mrok.className = 'kadr-zapas kadr-mrok';
     mrok.style.visibility = 'hidden';
     mrok.style.cssText += `left:${o.offsetLeft}px;top:${o.offsetTop}px;width:${bw}px;height:${bh}px`; // the box of the still
-    mrok.style.clipPath = `polygon(${[...lewa.map(([x, y]) => [x - 2 * s, y]), ...warga.map(([x, y]) => [x + 3 * s, y]).reverse()]
+    mrok.style.clipPath = `polygon(${[...lewa.map(([x, y]) => [x - s, y]), ...warga.map(([x, y]) => [x + 3 * s, y]).reverse()]
       .map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`)
       .join(',')})`;
     miejsce.insertBefore(mrok, S.canvas?.parentNode === miejsce ? S.canvas : null);
