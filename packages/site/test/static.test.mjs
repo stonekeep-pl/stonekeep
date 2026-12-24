@@ -1319,6 +1319,12 @@ describe('the header and a link to a section (found 24.12.2026: the footer link 
     s.kliknijOdnosnik();
     s.przewin(16317);
     assert.equal(s.schowany(), false);
+    // the open menu of a phone makes the header as tall as the window: that is no reason to keep it away
+    const m = naglowekNaProbie({ ...telefon, wysokoscGlowy: 844 });
+    m.przewin(17000);
+    m.kliknijOdnosnik();
+    m.przewin(5153);
+    assert.equal(m.schowany(), false);
   });
 
   it('the visitor takes over at once: a wheel during the jump ends it, and without a link nothing is different', () => {

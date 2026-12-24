@@ -24,10 +24,11 @@
       cel = null;
     }
     if (!cel) return;
+    // sekcja sama oddaje pas (ujemny margines): wysokość nagłówka z otwartym menu telefonu o niczym tu nie mówi
+    const margines = parseFloat(getComputedStyle(cel).scrollMarginTop) || 0;
     const miejsce =
-      (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) +
-      (parseFloat(getComputedStyle(cel).scrollMarginTop) || 0);
-    skok = miejsce < glowa.offsetHeight - 1;
+      (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + margines;
+    skok = margines < -1 && miejsce < glowa.offsetHeight - 1;
     if (skok) czekajNaKoniec();
   });
   for (const z of ['wheel', 'touchstart', 'keydown'])
