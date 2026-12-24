@@ -633,11 +633,13 @@ body .rozdzial-sceny:has(.akt-7[data-widoczne='1']) .akty .pomin:not(:focus-visi
   .akt-1 .akt-w,
   .akt-1 .wers .w,
   .akt-1 .wers .w:last-child,
-  .akt-1 .zdanie,
-  .akt-1 .plyta {
+  .akt-1 .zdanie {
     position: static;
   }
+  /* the drawn slab (.plyta-b) is placed against it: static would send it over the headline */
   .akt-1 .plyta {
+    position: relative;
+    bottom: auto;
     margin-top: 12px;
   }
   .akt-1,

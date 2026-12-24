@@ -477,6 +477,19 @@ function textNodes(node, out = []) {
   return out;
 }
 
+describe('the split slab', () => {
+  it('is never static: its drawn layer is placed against it and would cover the headline', () => {
+    for (const sheet of ['przekroj.css', 'przekroj-mobile.css', 'plyta.css', 'style.css']) {
+      const css = readFileSync(join(here, '..', sheet), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/position:\s*static/.test(body)) continue;
+        const slab = selectors.split(',').filter((s) => /\.plyta(?![\w-])[^\s>]*$/.test(s.trim()));
+        assert.deepEqual(slab, [], sheet);
+      }
+    }
+  });
+});
+
 describe('unreleased commands', () => {
   for (const file of PAGE_FILES) {
     it(`${file}: unreleased commands are marked "${PHRASE}"`, (t) => {
