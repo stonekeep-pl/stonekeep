@@ -105,14 +105,26 @@ export interface Hers {
   like: string[];
 }
 
+/** Where the values of a pattern already stand in the list of one statement. */
+const placed = new WeakMap<unknown[], Map<Hers, readonly [number, number]>>();
+
 /**
- * The condition for a text of PostgreSQL; its two values are added to `params` once. `CASE` and not `AND`:
- * the server sorts the parts of an `AND` by what it thinks they cost, and it takes the long pattern for as
- * cheap as any other comparison.
+ * The condition for a text of PostgreSQL. Its two values are added to `params` once for each statement,
+ * however many columns ask: a pattern sent once per column made one statement longer than the 8 KB that the
+ * database of the examples, PGlite, reads at once, and then it never answered. `CASE` and not `AND`: the server
+ * sorts the parts of an `AND` by what it thinks they cost, and it takes the long pattern for as cheap as any
+ * other comparison.
  */
 export function holdsHers(hers: Hers, params: unknown[]): (column: string) => string {
-  params.push(hers.like, hers.pattern);
-  const [like, pattern] = [params.length - 1, params.length];
+  const here = placed.get(params) ?? new Map<Hers, readonly [number, number]>();
+  placed.set(params, here);
+  let at = here.get(hers);
+  if (at === undefined) {
+    params.push(hers.like, hers.pattern);
+    at = [params.length - 1, params.length] as const;
+    here.set(hers, at);
+  }
+  const [like, pattern] = at;
   return (column) => {
     const text = `lower(${asText(column)})`;
     return `CASE WHEN ${text} LIKE ANY ($${like}::text[]) THEN ${text} ~ $${pattern}::text ELSE false END`;

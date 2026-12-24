@@ -248,7 +248,7 @@ describe('a file that cannot be parsed', () => {
     );
     const r = await run(['discover'], dir, { STONEKEEP_DATABASE_URL: 'postgres://127.0.0.1:1/x' });
     expect(r.code).toBe(EXIT_ERROR);
-    expect(r.stderr).toContain('cudze.json: not valid JSON');
+    expect(r.stderr).toMatch(/cudze\.json, bo to nie jest poprawny JSON/);
     expect(r.all).not.toContain('TAJNE');
   });
 });
