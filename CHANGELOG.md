@@ -458,10 +458,19 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - **Expressions of a project cannot hang a scan.** `^(a+)+$` in `extraRules`, a `rulesFile`, `exclude` or `sources` is
   matched in steps that are counted, not by trying every way. Back references (`\1`) are refused, and an expression
   has at most 2000 characters. Of several matches at one place the longest counts, also for `.*?`.
-- **All schemas of a project together have a limit:** 25 MB and two minutes for reading. What was not read is named
-  and the scan is incomplete: `check` ends with 1, unless `--allow-incomplete`. Judging the names has two minutes
-  too and ends with 2. JSON and YAML that can be no schema do not count. Files with many thousand tables are
-  read many times faster.
+- **All schemas of a project together have a limit:** 25 MB, and five minutes for the whole scan. What was not read is
+  named and the scan is incomplete: `scan` ends with 4 and says `"complete": false` in `--json`, `check` ends with 1,
+  unless `--allow-incomplete`. When judging the names runs out of time or past 200 000 columns, whole tables are judged
+  in the order of the files and the files of the others are named ("Nie oceniono …"); a column that was not judged
+  is in no list, so it never looks harmless. JSON and YAML that can be no schema do not count. Files with many thousand
+  tables are read many times faster, and a table of 60 000 columns written on one line is judged in seconds
+  (45.8 s before on the laptop, 15 s after).
+- **The MCP server reads a file of the project with the limits of the command line:** 25 MB for JSON, 5 MB for YAML, at
+  most 300 000 entries in all lists, counted before the file is checked against its schema, and only a regular file.
+- **A pipe is never waited for:** `pr --base`, `odlacz`, `ankieta status` and the map of `pr` refuse a pipe or a device in
+  place of a file with a sentence that says so, also where it is the data map (not "not valid JSON").
+- **A map outside of the repository has no earlier version:** `pr` and `wydanie` compare the schemas of both versions
+  and say so in a note.
 - **Control characters in names are written as `\u001b`** by every command and in the files it makes. Only `scan`,
   `check` and `pr` did that.
 - **A reader that closes the pipe** (`stonekeep report verify ... | head`) ends the output without an error, and the exit

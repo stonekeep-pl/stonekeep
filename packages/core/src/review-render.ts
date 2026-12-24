@@ -215,6 +215,8 @@ function noteText(
       return `W wersji bazowej uszkodzone są pliki: ${items}. Nie wiadomo, co się w nich zmieniło. Porównaj je ręcznie.`;
     case 'base-map-moved':
       return `W wersji bazowej mapa była w innym miejscu: ${items}. Porównano z tamtą mapą.`;
+    case 'base-map-outside':
+      return `Mapa danych leży poza repozytorium (${items}), więc nie ma wcześniejszej wersji. Porównano schematy obu wersji.`;
     case 'base-map-elsewhere':
       return (
         `W wersji bazowej są już mapy lub polityki Stonekeep: ${items}. Nie wiadomo, które dotyczą tego projektu, ` +

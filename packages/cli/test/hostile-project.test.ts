@@ -159,6 +159,8 @@ describe('files that a project names outside of itself', () => {
     expect(pr.code).toBe(EXIT_OK);
     expect(pr.stdout).toContain('klienci.pesel');
     expect(pr.stdout).not.toContain('„klienci.email”');
+    // and the person is told why the schemas were compared
+    expect(pr.stdout).toContain('leży poza repozytorium');
     const out = join(top, 'raport');
     const args = ['wydanie', '--base', 'HEAD~1', '--client', 'K', '-o', out, '--datamap', map];
     const r = await run(args, dir);
@@ -208,6 +210,46 @@ describe.skipIf(process.platform === 'win32')('something that is no file', () =>
     expect(r.stderr).toContain('not a file');
   });
 
+  it('a pipe as the map says so, in Polish', async () => {
+    const { top, dir } = place();
+    execFileSync('mkfifo', [join(dir, 'stonekeep-datamap.json')]);
+    const r = await run(['check', dir], top);
+    expect(r.code).toBe(EXIT_ERROR);
+    expect(r.stderr).toContain('to nie jest zwykły plik');
+    expect(r.stderr).not.toContain('JSON');
+  });
+
+  it.each([
+    ['pr', 'stonekeep-datamap.json', ['pr', '--base', 'HEAD']],
+    ['pr', 'stonekeep.change-policy.yaml', ['pr', '--base', 'HEAD']],
+    ['odlacz', 'stonekeep-files.json', ['odlacz', '.', '--dry-run']],
+    ['ankieta status', 'stonekeep.ankieta.json', ['ankieta', 'status']],
+  ])('%s with a pipe as %s ends at once', async (_, name, args) => {
+    const { top, dir } = place();
+    await run(['scan', dir], top);
+    execFileSync('git', ['init', '-q', '-b', 'main', dir]);
+    execFileSync('git', ['-C', dir, 'add', '-A']);
+    execFileSync('git', [
+      '-C',
+      dir,
+      '-c',
+      'user.name=x',
+      '-c',
+      'user.email=x@example.test',
+      'commit',
+      '-q',
+      '-m',
+      'a',
+    ]);
+    rmSync(join(dir, name), { force: true });
+    execFileSync('mkfifo', [join(dir, name)]);
+    const started = Date.now();
+    const r = await run(args, dir);
+    expect(r.code).not.toBe(EXIT_OK);
+    expect(r.all).not.toMatch(/\n\s+at /);
+    expect(Date.now() - started).toBeLessThan(20_000);
+  });
+
   it('a pipe behind $ref is a schema that is not there', async () => {
     const schema = { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object' };
     const { top, dir } = place({
@@ -215,6 +257,25 @@ describe.skipIf(process.platform === 'win32')('something that is no file', () =>
     });
     execFileSync('mkfifo', [join(dir, 'rura')]);
     expect((await run(['scan', dir], top)).code).toBe(EXIT_OK);
+  });
+});
+
+describe('a scan that did not read everything', () => {
+  it('says so in Polish, in JSON and in its exit code', async () => {
+    // one file over the limit of one file stands for all the limits: they end the same way
+    const { top, dir } = place({ 'db/zrzut.sql': `-- ${'x'.repeat(5 * 1024 * 1024)}\n` });
+    const r = await run(['scan', dir], top);
+    expect(r.code).toBe(4);
+    expect(r.stderr).toContain('db/zrzut.sql: plik jest za duży');
+    expect(r.stderr).toContain('kończy się kodem 4');
+    expect(r.stderr).not.toMatch(/Skipped|larger than/);
+    const json = await run(['scan', dir, '--json', '--dry-run'], top);
+    expect(json.code).toBe(4);
+    expect(JSON.parse(json.stdout)).toMatchObject({ complete: false });
+    expect((await run(['scan', dir, '--allow-incomplete'], top)).code).toBe(EXIT_OK);
+    const checked = await run(['check', dir, '--format', 'json'], top);
+    expect(checked.code).toBe(1);
+    expect(JSON.parse(checked.stdout)).toMatchObject({ ok: false, complete: false });
   });
 });
 
