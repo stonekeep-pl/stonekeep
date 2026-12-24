@@ -272,6 +272,15 @@ interface TableState {
  * `skipped` receives what was seen and not read, where no column is known to be missing: code that
  * runs later, views over unknown tables, statements in a dialect nobody knows here.
  */
+/** `numeric(10, 2)` and `numeric(10,2)` are one type. */
+const plainType = (type: string): string =>
+  type
+    .replace(/\s+/g, ' ')
+    .replace(/\s*\(\s*/g, '(')
+    .replace(/\s*,\s*/g, ',')
+    .replace(/\s*\)/g, ')')
+    .trim();
+
 /** `public."Plec_t"` and `plec_t` are one name. */
 const bareName = (type: string): string =>
   (type.split('.').pop() ?? type)
@@ -289,16 +298,11 @@ function typesOfProject(files: readonly SourceFile[]): ReadonlyMap<string, strin
     const text = maskSql(file.content);
     for (const m of text.matchAll(/\bcreate\s+type\s+([\w."]+)\s+as\s+enum\b/gi))
       out.set(bareName(m[1] ?? ''), 'enum');
+    // the type runs to the first constraint: `character varying(11) CHECK (...)`, `timestamp with time zone NOT NULL`
     for (const m of text.matchAll(
-      /\bcreate\s+domain\s+([\w."]+)\s+(?:as\s+)?([a-z][a-z ]*?(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\))?)(?=\s|;|$)/gi,
+      /\bcreate\s+domain\s+([\w."]+)\s+(?:as\s+)?([^;]*?)(?=\s+(?:check|not|null|default|collate|constraint)\b|\s*;|\s*$)/gi,
     ))
-      out.set(
-        bareName(m[1] ?? ''),
-        (m[2] ?? '')
-          .replace(/\s+/g, ' ')
-          .replace(/\s*\(\s*/, '(')
-          .trim(),
-      );
+      out.set(bareName(m[1] ?? ''), plainType(m[2] ?? ''));
   }
   return out;
 }
