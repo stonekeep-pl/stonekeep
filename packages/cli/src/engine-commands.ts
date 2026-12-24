@@ -444,7 +444,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     );
   for (const f of r.sideEffects ?? [])
     io.stdout(
-      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}: ${CHECK[f.cause] ?? f.cause}\n`,
+      `  sprawdź    ${f.trigger === undefined ? f.table : `${f.table}.${f.trigger}`}${f.cause === 'no_rights' && f.columns?.length ? ` (${f.columns.join(', ')})` : ''}: ${CHECK[f.cause] ?? f.cause}\n`,
     );
   printNotes(r.notes, io);
   if (r.subjectFound === false) {

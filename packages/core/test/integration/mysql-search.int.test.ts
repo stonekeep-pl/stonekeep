@@ -314,6 +314,25 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
         );
     });
 
+    it('a refusal says "other databases" only of a line that is a pattern', async () => {
+      const p = await shop();
+      const escaped = p.name.replaceAll('_', '\\_');
+      await run(
+        server.admin,
+        `REVOKE ALL PRIVILEGES, GRANT OPTION FROM ${p.login}; GRANT SELECT, SHOW VIEW, UPDATE, DELETE ON "${escaped}".* TO ${p.login}; GRANT PROCESS ON *.* TO ${p.login}`,
+      );
+      const { refusals = [] } = await engine(p).delete('1', 'delete');
+      const said = refusals.find((f) => f.why === 'no_proof');
+      // MySQL and MariaDB write the rights in another order: the line on the escaped name, without TRIGGER.
+      expect(said?.grants).toEqual([
+        expect.stringMatching(/^GRANT (?!.*TRIGGER)[A-Z, ]+ ON ["`]sk\\_sklepy\\_/),
+      ]);
+      const { refusalsPl } = await import('../../../connectors/src/orchestrator.js');
+      const text = refusalsPl(refusals).join(' ');
+      expect(text).not.toContain('innych baz');
+      expect(text).toContain('Dopisz je tam');
+    });
+
     it('a database that only looks like one of the server is searched like any other', async () => {
       const p = await shop();
       await beside(p, 'sýs', async () => {

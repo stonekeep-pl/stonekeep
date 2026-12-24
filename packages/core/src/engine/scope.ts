@@ -655,8 +655,14 @@ export async function analyseScope(
     if (rel.schema !== catalog.schema || rel.partition || refusals.some((f) => f.table === table))
       continue;
     const seen = catalog.tables.get(rel.name);
-    if (!seen || rel.columns.some((c) => !seen.columns.some((x) => x.name === c)))
-      sideEffects.push({ table, cause: 'no_rights', rows: null });
+    const hidden = seen ? rel.columns.filter((c) => !seen.columns.some((x) => x.name === c)) : [];
+    if (!seen || hidden.length > 0)
+      sideEffects.push({
+        table,
+        cause: 'no_rights',
+        rows: null,
+        ...(hidden.length > 0 ? { columns: hidden } : {}),
+      });
   }
   return { refusals, sideEffects, effects };
 }

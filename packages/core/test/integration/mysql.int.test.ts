@@ -195,6 +195,10 @@ describe('without a server', () => {
 
 if (SERVERS.length === 0)
   process.stderr.write('[stonekeep tests] MySQL and MariaDB: NOT PROVEN, no server was given.\n');
+// The banner alone is no result: the half of this file that needs a server says so as a skipped test.
+if (SERVERS.length === 0)
+  it.skip('MySQL and MariaDB: not proven, no server was given (STONEKEEP_TEST_MYSQL_URL, STONEKEEP_TEST_MARIADB_URL)', () =>
+    undefined);
 
 describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
   const harness = mysqlHarness(server);
@@ -1317,6 +1321,29 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       await run(server.admin, 'SET GLOBAL event_scheduler = ON');
       await run(server.admin, `GRANT EVENT ON *.* TO ${p.login}`);
       expect(await unseen()).toBe(false);
+      await run(
+        server.admin,
+        `REVOKE EVENT ON *.* FROM ${p.login}; GRANT EVENT ON "%".* TO ${p.login}`,
+      );
+      expect(await unseen()).toBe(false);
+      if (name === 'mysql') {
+        // With partial_revokes one database can be taken out of *.*: its events are not seen.
+        const [was] = await run<{ v: number }>(
+          server.admin,
+          'SELECT @@GLOBAL.partial_revokes AS v',
+        );
+        // The server cannot switch it off while a partial revoke exists: the login goes first, also after a failure.
+        back.push(
+          `DROP USER IF EXISTS ${p.login}`,
+          `SET GLOBAL partial_revokes = ${String(was?.v)}`,
+        );
+        // With the setting on, the escaped name of the harness is a name with backslashes: the plain one is needed.
+        await run(
+          server.admin,
+          `SET GLOBAL partial_revokes = ON; GRANT ${RIGHTS} ON "${p.name}".* TO ${p.login}; GRANT EVENT ON *.* TO ${p.login}; REVOKE EVENT ON "${p.name}_ev".* FROM ${p.login}`,
+        );
+        expect(await unseen()).toBe(true);
+      }
     });
 
     it.each(globals)('%s = %s for everybody does not reach the run', async (setting, value) => {
@@ -1489,6 +1516,13 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       expect(r.uncovered).toContainEqual({
         table: 'karty',
         reason: 'not_readable',
+        columns: ['tajne'],
+      });
+      // The dry run of a deletion names it as well.
+      expect((await look(p)).sideEffects).toContainEqual({
+        table: 'karty',
+        cause: 'no_rights',
+        rows: null,
         columns: ['tajne'],
       });
       // The list of places does not call it searched either.

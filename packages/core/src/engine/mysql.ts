@@ -720,8 +720,11 @@ export class MysqlConnector extends PostgresConnector {
     const r = await client.query<{ on: string }>('SELECT @@GLOBAL.event_scheduler AS "on"');
     if (!/^(?:ON|1)$/i.test(r.rows[0]?.on ?? '')) return false;
     const { lines } = await this.rights(client);
+    // 1. With partial_revokes a REVOKE takes EVENT away from a database even under a grant on *.*.
+    if (lines.some((l) => !l.startsWith('GRANT ') && !DEFAULT_ROLE.test(l))) return true;
     return !lines.some((line) => {
-      const [, rights = ''] = /^GRANT (.+?) ON \*\.\* TO /.exec(line) ?? [];
+      // 3. `%` stands for every database as *.* does.
+      const [, rights = ''] = /^GRANT (.+?) ON (?:\*|[`"]%[`"])\.\* TO /.exec(line) ?? [];
       return rights === 'ALL PRIVILEGES' || rights.split(', ').includes('EVENT');
     });
   }
@@ -732,7 +735,9 @@ export class MysqlConnector extends PostgresConnector {
       lacking(lines, right, schema, plain, this.maria ? 'mariadb' : 'mysql', roles),
     );
     this.takenAway = [...new Set(missing.flatMap((m) => m ?? []))];
-    this.byEachLine = this.maria || roles;
+    // Several lines match only where a right nobody has is missing from more than one of them.
+    const matching = lacking(lines, '\u0000', schema, plain, 'mariadb', true) ?? [];
+    this.byEachLine = (this.maria || roles) && matching.length > 1;
     return missing.every((m) => m === undefined);
   }
   /** Tables and columns without a right are not even named, so a copy could call itself complete. */

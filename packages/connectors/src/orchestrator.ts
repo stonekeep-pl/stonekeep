@@ -377,7 +377,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
 }
 
 /** One clause for each reason, with its tables. */
-function refusalsPl(findings: unknown): string[] {
+export function refusalsPl(findings: unknown): string[] {
   if (!Array.isArray(findings)) return [];
   const groups = new Map<string, Set<string>>();
   const unseen = (findings as ScopeFinding[]).filter((f) => f.cause === 'unseen_function');
@@ -403,12 +403,18 @@ function refusalsPl(findings: unknown): string[] {
       ? [
           each
             ? `Do tej bazy pasuje kilka wierszy GRANT, a program nie umie rozróżnić, jak serwer łączy z nich prawa. Sprawdził więc każdy z osobna i ${grants.length === 1 ? 'ten nie daje' : 'te nie dają'} tego prawa: ${grants.join('; ')}. Daj potrzebne prawa w jednym wierszu dla tej bazy albo popraw ${grants.length === 1 ? 'ten' : 'te'}.`
-            : `Serwer bierze pod uwagę ${grants.length === 1 ? 'ten wiersz' : 'te wiersze'}, choć ${grants.length === 1 ? 'pasuje' : 'pasują'} też do innych baz, i ${grants.length === 1 ? 'nie daje' : 'nie dają'} tego prawa: ${grants.join('; ')}. Popraw ${grants.length === 1 ? 'go' : 'je'} albo usuń.`,
+            : grants.some(isPattern)
+              ? `Serwer bierze pod uwagę ${grants.length === 1 ? 'ten wiersz' : 'te wiersze'}, choć ${grants.length === 1 ? 'pasuje' : 'pasują'} też do innych baz, i ${grants.length === 1 ? 'nie daje' : 'nie dają'} tego prawa: ${grants.join('; ')}. Popraw ${grants.length === 1 ? 'go' : 'je'} albo usuń.`
+              : `Serwer bierze prawa w tej bazie z ${grants.length === 1 ? 'tego wiersza' : 'tych wierszy'} GRANT, a ${grants.length === 1 ? 'nie ma w nim' : 'nie ma w nich'} tego prawa: ${grants.join('; ')}. Dopisz je tam.`,
         ]
       : []),
     ...(unseen.length > 0 ? [unseenPl(unseen)] : []),
   ];
 }
+
+/** A line of GRANT whose database is a pattern: `_` or `%` without a backslash in front. */
+const isPattern = (line: string): boolean =>
+  /(?<!\\)[_%]/.test(/ ON [`"]((?:[^`"]|``|"")+)[`"]\.\* TO /.exec(line)?.[1] ?? '');
 
 /** The line that accepts columns a trigger fills from others. */
 const derivedLine = (columns: readonly string[]): string =>
