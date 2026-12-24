@@ -337,7 +337,9 @@ or one more than the newest choice), the source, and whether the backend has con
     because nobody knows which grant it follows. A backend that orders by the moment may pass it over when that clock is
     behind, and answer that the consent still stands. The SDK does not guess which came first, since a real later yes of
     another device has to win. It stops sending that no and asks the visitor again, as after a list that could not be read:
-    until the answer the purpose is not granted, and the new answer knows the grant and arrives.
+    until the answer the purpose is not granted, and the new answer knows the grant and arrives. So after a no that was said
+    while the backend could not be read, a yes on another device does not silence the banner here: it asks once more, on the
+    side of the no.
   - When that fails as well, the banner does not come back by itself on every page: the no is already in force, and a shop should
     not be covered on each page for it. The button that opens the settings says "withdrawal not saved yet" (the corner button and
     `<ConsentSettingsButton>`; a link of your own can read `unsaved`). In the settings the message says it and the buttons repeat it.
@@ -389,10 +391,13 @@ page has only read that a purpose is refused, it sends that withdrawal too. So a
 in the browser and is sent with the question about the state, although nothing may be recorded under it. An unused id that
 stays is the smaller evil than a consent that nobody can withdraw any more. It goes when the visitor refuses.
 
-**Several tabs.** A tab reads the withdrawals on their way again whenever `isGranted()` is asked, so a no of another tab
-counts there at once, also when no `storage` event arrived; `unsaved` and the settings button follow when the tab gets the
-focus or is shown again. A yes of another tab that overtook a no needs the event or a reload: until then the tab errs on the
-side of the no. The id is read again before every request. A tab that saves something writes `stonekeep.consentId.changed`
+**Several tabs.** A tab reads the list again whenever `isGranted()` is asked, so a no of another tab counts there at once,
+whether it arrived or not, also when no `storage` event came. When the tab gets the focus or is shown again, `unsaved` and
+the settings button follow, and a no in the list that this tab has not loaded yet makes it ask the backend again; otherwise
+the focus asks nothing. A yes after that no wins: one of this browser stands in the list in its place, one of another
+device ends the no as soon as the backend shows it. A yes of another tab that overtook a no which this tab itself could not
+store needs the event or a reload: until then the tab errs on the side of the no. For a visitor known by a session a no that
+arrived leaves nothing in the browser, so a tab that hears nothing shows it after a reload. The id is read again before every request. A tab that saves something writes `stonekeep.consentId.changed`
 and removes it at once, also without `anonymousId`; the others hear it and ask the backend again. When two tabs save at the same moment, the
 id stays, and both show what the backend answers.
 
