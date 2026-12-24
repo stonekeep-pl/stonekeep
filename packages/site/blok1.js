@@ -4,13 +4,35 @@
 //
 //   html[data-pekniecie]   'czeka' (set in the head, before the first paint): the whole stone stands
 //                          'rysa'  the hairline runs          'peka' the stone has given, the halves come to rest
-//                          'bez-sceny' no canvas: the cut runs down the still once (blok1.css)
 //                          'bylo'  the open stone, for good. No attribute: there was never anything to wait for
 //   section[data-render]   'still' | 'canvas'
+// The event has one clock and two ways of being drawn: the scene on the canvas, or, where the canvas is not there in time, the two
+// stills themselves (zapas, below): the same hairline, the same moment of the break, the same light in the same order. The canvas
+// may still take over while only the hairline runs; after that the stills finish what they began.
 //   podlacz(createScene)  the scene, when the page has fetched it; pozycz(guest) lends its canvas (scena/PLOTNO.md)
-import { CHWILE, CISZA, DLUGOSC, KADRY, OTWARTY, WYSOKIE, ZLOM, poza as pozaW, ramaOkna } from './blok1-dane.js';
+import {
+  CHWILE,
+  CISZA,
+  DLUGOSC,
+  KADRY,
+  KAMIEN,
+  OTWARTY,
+  POLOWA,
+  RYSA,
+  RYSA_OD,
+  WYSOKIE,
+  ZLOM,
+  koniecRysy,
+  poza as pozaW,
+  ramaOkna,
+  swiatloKadru,
+  szeroka,
+} from './blok1-dane.js';
 
-const CZEKA_NA_SCENE = 3000; // ms after the still stands: longer than this nobody waits for a canvas
+const wersja = new URL(import.meta.url).search; // the version of the release, handed on to what this file loads
+const CZEKA_NA_SCENE = 2400; // ms after the still stands: longer than this nobody waits for a canvas; the stills begin
+const NAJPOZNIEJ = 3000; // ms after the navigation: by then the event has begun, if the whole stone has stood its CISZA
+const PRZEJECIE = 300; // ms the canvas takes to come up over the still (blok1.css, .plotno)
 const TELEFON =
   '(max-width: 63.99em) and (max-aspect-ratio: 8/17), (max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)';
 
@@ -37,6 +59,7 @@ export function startBlok1({ blok, spokojnie }) {
     raf: 0,
     zegar: 0,
     bez: false, // no canvas will come
+    zapas: null, // the event drawn with the two stills
   };
   const off = [];
   const on = (t, ev, fn, o) => {
@@ -73,27 +96,33 @@ export function startBlok1({ blok, spokojnie }) {
   };
   const pozaTeraz = () => ({
     ...hero(),
-    ...(S.stan === 'bylo' || S.stan === 'bez-sceny'
-      ? OTWARTY
-      : pozaW(S.t0 ? performance.now() - S.t0 : -1)),
+    ...(S.stan === 'bylo' ? OTWARTY : pozaW(S.t0 ? performance.now() - S.t0 : -1)),
   });
 
   /* ---------- the event ---------- */
+  const naPlotnie = () => !!S.scena && !S.najem && blok.getAttribute('data-render') === 'canvas';
   function koniec() {
     win.cancelAnimationFrame(S.raf);
     win.clearTimeout(S.zegar);
     S.raf = S.zegar = S.t0 = 0;
-    if (S.stan === 'bylo') return;
-    pisz('bylo');
-    if (S.scena && !S.najem) S.scena.ustaw(pozaTeraz());
+    if (S.stan !== 'bylo') pisz('bylo');
+    S.zapas?.usun();
+    if (!S.scena || S.najem) return;
+    S.scena.ustaw(pozaTeraz());
+    if (!naPlotnie()) void wejdz(); // it came too late for the event: now it takes over the open stone
   }
   function klatka() {
     S.raf = 0;
-    const t = performance.now() - S.t0;
-    if (!S.scena || S.najem || blok.getAttribute('data-render') !== 'canvas' || t >= DLUGOSC)
-      return koniec();
+    const t = performance.now() - S.t0,
+      plotno = naPlotnie();
+    if (t >= DLUGOSC || (!plotno && !S.zapas)) return koniec();
     if (S.stan === 'rysa' && t >= CHWILE.zerwanie) pisz('peka');
-    S.scena.ustaw({ ...hero(), ...pozaW(t) });
+    const p = pozaW(t);
+    if (plotno) {
+      S.scena.ustaw({ ...hero(), ...p });
+      if (S.stan === 'peka') S.zapas?.usun(); // the canvas has the event: the stills under it rest
+    }
+    S.zapas?.rysuj(p, t);
     S.raf = win.requestAnimationFrame(klatka);
   }
   /** Decides what happens next; called whenever something it depends on has changed. */
@@ -104,25 +133,173 @@ export function startBlok1({ blok, spokojnie }) {
     if (!S.wWidoku) return koniec(); // the visitor has gone on: the open stone waits for the way back
     if (doc.hidden || !S.stoiOd) return; // it comes again when the tab or the picture is there
     const teraz = performance.now();
-    const naPlotnie = S.scena && blok.getAttribute('data-render') === 'canvas';
-    const od = S.stoiOd + (naPlotnie || S.bez ? CISZA : CZEKA_NA_SCENE);
-    if (teraz < od) return void (S.zegar = win.setTimeout(plan, od - teraz + 4));
-    if (naPlotnie) {
-      pisz('rysa');
-      S.t0 = teraz;
-      S.raf = win.requestAnimationFrame(klatka);
-    } else if (still('otwarty')?.complete) {
-      pisz('bez-sceny');
-      S.zegar = win.setTimeout(koniec, 1700);
-    } else koniec();
+    const plotno = naPlotnie();
+    if (!plotno && teraz >= S.stoiOd + 900) zapasWczytaj();
+    // with a canvas, or with the certainty that none comes: after the stillness. Otherwise the canvas is given a little longer,
+    // but never past NAJPOZNIEJ on the clock of the page (performance.now() counts from the navigation)
+    const od = plotno || S.bez ? S.stoiOd + CISZA : Math.max(S.stoiOd + CISZA, Math.min(S.stoiOd + CZEKA_NA_SCENE, NAJPOZNIEJ));
+    if (teraz < od) return void (S.zegar = win.setTimeout(plan, Math.min(od - teraz, plotno ? 1e4 : 450) + 4));
+    if (!plotno && !zapasStart()) return koniec();
+    pisz('rysa');
+    S.t0 = teraz;
+    S.raf = win.requestAnimationFrame(klatka);
   }
+
+  /* ---------- the event without the canvas: the two stills and the hairline between them ---------- */
+  const kadrTeraz = () => {
+    const plik = still('otwarty')?.currentSrc ?? '';
+    return [...KADRY, ...WYSOKIE].find((x) => plik.includes(`-${x.nazwa}.`));
+  };
+  const adresRysy = () => (still('otwarty')?.currentSrc ?? '').replace(/otwarty-(?=[^/]*$)/, 'rysa-');
+  let rysaObraz = null;
+  /** The hairline is a small picture of its own (kadry/rysa-*.webp), asked for only when the canvas is late. */
+  function zapasWczytaj() {
+    if (rysaObraz || !kadrTeraz()) return;
+    rysaObraz = new Image();
+    rysaObraz.src = adresRysy();
+  }
+  /**
+   * Lays copies of the open still over the whole one, each cut to one part of the picture, and returns nothing but true: from then on
+   * rysuj(pose, t) shows the pose with them. All measures come from blok1-dane.js, in the pixels of the still, and are brought to
+   * the box of the picture here, so the copies lie on the stills to the pixel in every window.
+   */
+  function zapasStart() {
+    const o = still('otwarty'),
+      c = still('caly'),
+      k = kadrTeraz();
+    if (!o?.complete || !o.naturalWidth || !c || !k?.swiatlo) return false;
+    zapasWczytaj();
+    const r = k.rama ?? szeroka(k.W, k.H);
+    // where the still lies in its box (object-fit: cover, object-position)
+    const styl = win.getComputedStyle(o),
+      [bw, bh] = [o.clientWidth, o.clientHeight],
+      s = Math.max(bw / k.W, bh / k.H),
+      miejsceW = (v, wolne) => (v.endsWith('%') ? (wolne * parseFloat(v)) / 100 : parseFloat(v)),
+      [px, py] = styl.objectPosition.split(' '),
+      dx = miejsceW(px, bw - k.W * s),
+      dy = miejsceW(py ?? '50%', bh - k.H * s),
+      X = (x) => dx + x * s,
+      Y = (y) => dy + y * s,
+      naF = (u, v) => [X(r.cx + u * r.f), Y(r.cy + v * r.f)];
+    const warstwy = [];
+    const kopia = (src) => {
+      const e = doc.createElement('img');
+      e.className = 'kadr kadr-zapas';
+      e.alt = '';
+      e.setAttribute('aria-hidden', 'true');
+      e.decoding = 'sync';
+      e.src = src;
+      e.style.visibility = 'hidden';
+      miejsce.insertBefore(e, S.canvas?.parentNode === miejsce ? S.canvas : null);
+      warstwy.push(e);
+      return e;
+    };
+    const maska = (e, m) => {
+      e.style.setProperty('-webkit-mask-image', m);
+      e.style.setProperty('mask-image', m);
+    };
+    const wytnij = (e, x0, y0, x1, y1) =>
+      (e.style.clipPath = `inset(${y0}px ${bw - x1}px ${bh - y1}px ${x0}px)`);
+    const widac = (e, tak) => (e.style.visibility = tak ? 'visible' : 'hidden');
+    const src = o.currentSrc;
+    // the stone: everything from its left edge on
+    const [xs] = naF(KAMIEN.lewa, 0),
+      [, yStopa] = naF(0, KAMIEN.stopa),
+      [, yZebro] = naF(0, KAMIEN.zebro),
+      [xPrawa, yGora] = naF(KAMIEN.prawa, KAMIEN.gora);
+    const kamien = kopia(src);
+    wytnij(kamien, xs - 2 * s, 0, bw, bh);
+    // its right half, which the open still shows at rest: brought back towards the left one, it comes to rest again
+    const d0 = POLOWA.przesuw * r.f * s,
+      przesuw = (y) => d0 + POLOWA.odchyl * (yStopa - y),
+      lewa = RYSA.map(([u, v]) => naF(u, v)),
+      warga = lewa.map(([x, y]) => [x + przesuw(y) - 1.5 * s, y]),
+      // between them the dark of the stone, until the light of the wall is let through
+      mrok = doc.createElement('div');
+    mrok.className = 'kadr-zapas kadr-mrok';
+    mrok.style.visibility = 'hidden';
+    mrok.style.cssText += `left:${o.offsetLeft}px;top:${o.offsetTop}px;width:${bw}px;height:${bh}px`; // the box of the still
+    mrok.style.clipPath = `polygon(${[...lewa.map(([x, y]) => [x - 2 * s, y]), ...warga.map(([x, y]) => [x + 3 * s, y]).reverse()]
+      .map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`)
+      .join(',')})`;
+    miejsce.insertBefore(mrok, S.canvas?.parentNode === miejsce ? S.canvas : null);
+    warstwy.push(mrok);
+    const polowa = kopia(src);
+    polowa.style.clipPath = `polygon(${[
+      [warga[0][0] + przesuw(yGora) - przesuw(warga[0][1]), yGora],
+      ...warga,
+      [warga.at(-1)[0], yStopa + 0.03 * r.f * s],
+      [xPrawa, yStopa + 0.03 * r.f * s],
+      [xPrawa, yGora],
+    ]
+      .map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`)
+      .join(',')})`;
+    polowa.style.transformOrigin = `${warga.at(-1)[0].toFixed(1)}px ${yStopa.toFixed(1)}px`;
+    // the light: its line on the wall from the top down, then over the floor to the foot of the stone
+    const [la, lb, lt, ld] = k.swiatlo,
+      zapasu = 14 * s,
+      yPodloga = Y(r.cy + 0.14035 * r.f),
+      sciana = kopia(src),
+      podloga = kopia(src);
+    wytnij(sciana, X(la) - zapasu, Y(lt) - zapasu, X(lb) + zapasu, yPodloga);
+    wytnij(podloga, X(la) - zapasu, yPodloga, xs - 2 * s, yPodloga + ld * s + zapasu);
+    // the hairline: a picture of its own, uncovered from the rib down
+    const rysa = kopia(adresRysy());
+    let poZerwaniu = false;
+    S.zapas = {
+      rysuj(p, t) {
+        const po = t - CHWILE.zerwanie;
+        if (po <= 0) {
+          const y = yZebro + koniecRysy(p.rysa) * (yStopa - yZebro),
+            pioro = (0.1 / KAMIEN.wys) * (yStopa - yZebro); // the tip thins out over ten centimetres, as on the canvas
+          maska(rysa, `linear-gradient(#000 ${(y - pioro).toFixed(1)}px, transparent ${y.toFixed(1)}px)`);
+          widac(rysa, y > yZebro);
+          return;
+        }
+        if (!poZerwaniu) {
+          poZerwaniu = true;
+          widac(rysa, false);
+          for (const e of [kamien, mrok, polowa, sciana, podloga]) widac(e, true);
+        }
+        // the halves: the open still is their place of rest
+        const wroc = 1 - p.szczelina / OTWARTY.szczelina,
+          pochyl = 1 - p.odchyl / OTWARTY.odchyl;
+        polowa.style.transform =
+          wroc > 0.002 ? `translateX(${(-wroc * d0).toFixed(2)}px) rotate(${(-pochyl * POLOWA.odchyl).toFixed(5)}rad)` : '';
+        mrok.style.opacity = (1 - p.swiatloSzpary / OTWARTY.swiatloSzpary).toFixed(3);
+        // the light
+        const w = swiatloKadru(p, po),
+          pioroS = 0.22 * (yPodloga - Y(lt)),
+          ys = Y(lt) - zapasu + w.sciana * (yPodloga - Y(lt) + zapasu + pioroS),
+          x0 = X(la) - zapasu,
+          pioroP = 0.2 * (xs - x0),
+          xp = x0 + w.podloga * (xs - x0 + pioroP);
+        maska(sciana, `linear-gradient(#000 ${(ys - pioroS).toFixed(1)}px, transparent ${ys.toFixed(1)}px)`);
+        maska(podloga, `linear-gradient(90deg, #000 ${(xp - pioroP).toFixed(1)}px, transparent ${xp.toFixed(1)}px)`);
+        sciana.style.opacity = podloga.style.opacity = w.sila.toFixed(3);
+        c.style.opacity = w.caly.toFixed(3); // what else differs between the stills goes over quietly
+      },
+      usun() {
+        for (const e of warstwy) e.remove();
+        c.style.opacity = '';
+        S.zapas = null;
+      },
+    };
+    return true;
+  }
+  on(win, 'resize', () => S.zapas && koniec(), { passive: true }); // its measures are those of one window
+
   // the whole stone has to be seen whole first: the silence counts from the moment its picture stands
   {
     const c = still('caly');
-    const stoi = () => {
-      S.stoiOd ||= performance.now();
-      plan();
-    };
+    // it stands from the moment it has been painted, not from the moment its file arrived
+    const stoi = () =>
+      win.requestAnimationFrame(() =>
+        win.requestAnimationFrame(() => {
+          S.stoiOd ||= performance.now();
+          plan();
+        }),
+      );
     if (S.stan === 'czeka') {
       if (c?.complete && c.naturalWidth) stoi();
       else if (c) {
@@ -185,7 +362,7 @@ export function startBlok1({ blok, spokojnie }) {
     fabryka = createScene;
     const numer = ++laczenie;
     // the scene's own pure helpers: the first picture of a window (the same module the scene itself has loaded)
-    S.pz ??= await import('./scena/poza.js').catch(() => null);
+    S.pz ??= await import(`./scena/poza.js${wersja}`).catch(() => null);
     if (!S.pz?.pozaHero || numer !== laczenie) return ((laczenie = 0), false);
     S.uklad = ukladTeraz();
     const ukladTej = S.uklad;
@@ -205,7 +382,7 @@ export function startBlok1({ blok, spokojnie }) {
         uklad: S.uklad,
         jakosc: S.uklad === 'wysoki' ? 'lekka' : 'pelna',
         rama,
-        rysaZGory: true,
+        rysaZGory: RYSA_OD,
         zlom: ZLOM,
         maxPikseli: 4.2e6,
         poza: pozaTeraz(),
@@ -244,12 +421,18 @@ export function startBlok1({ blok, spokojnie }) {
   async function wejdz() {
     const sc = S.scena;
     if (!sc || S.najem) return false;
+    // The stills have begun the event: the canvas may join while only the hairline runs, where both show the same picture, and has
+    // to be up before the stone gives. Later it waits for the end (koniec calls again)
+    const zaPozno = () =>
+      !!S.zapas && !(S.stan === 'rysa' && performance.now() - S.t0 < CHWILE.zerwanie - PRZEJECIE - 40);
+    if (zaPozno()) return false;
     sc.ustaw(pozaTeraz());
     const stoi = (await (sc.naEkranie?.() ?? true)) !== false;
-    if (!stoi || S.scena !== sc || S.najem) return false;
+    if (!stoi || S.scena !== sc || S.najem || zaPozno()) return false;
+    if (S.zapas) sc.ustaw(pozaTeraz());
     render('canvas');
     if (S.stan === 'czeka') {
-      S.stoiOd = Math.max(S.stoiOd, performance.now() - CISZA + 520); // the take-over has to be over and forgotten before anything moves
+      S.stoiOd = Math.max(S.stoiOd, performance.now() - CISZA + PRZEJECIE + 60); // the take-over has to be over and forgotten before anything moves
       plan();
     }
     rozdaj();
@@ -338,4 +521,78 @@ export function startBlok1({ blok, spokojnie }) {
     },
     stan: () => ({ ...S }),
   };
+}
+
+/* ---------- the start ---------- */
+function webgl2() {
+  try {
+    return !!document.createElement('canvas').getContext('webgl2');
+  } catch {
+    return false;
+  }
+}
+// The first WebGL context of a browser can hold the page for a quarter of a second, so a worker asks for one first and the page goes on.
+// Only its yes counts. When it cannot ask, says no (some browsers have WebGL on the page but not in workers), breaks or stays silent,
+// the page asks for itself as before, so the choice between canvas and stills is the same.
+function webgl2WWatku() {
+  return new Promise((gotowe) => {
+    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined')
+      return gotowe(false);
+    let adres = '';
+    let watek = null;
+    let czas = 0;
+    const koniec = (odpowiedz) => {
+      clearTimeout(czas);
+      watek?.terminate();
+      if (adres) URL.revokeObjectURL(adres);
+      gotowe(odpowiedz);
+    };
+    try {
+      const pytanie = `let g = null;
+try { g = new OffscreenCanvas(1, 1).getContext('webgl2', { powerPreference: 'high-performance' }); } catch {}
+postMessage(!!g);`;
+      adres = URL.createObjectURL(new Blob([pytanie], { type: 'text/javascript' }));
+      watek = new Worker(adres);
+      watek.onmessage = (e) => koniec(e.data === true);
+      watek.onerror = () => koniec(false);
+      czas = setTimeout(() => koniec(false), 1500);
+    } catch {
+      koniec(false);
+    }
+  });
+}
+
+let poczatek = null;
+/**
+ * Starts the block, once. The head of the page calls it as soon as this file is there, przekroj.js calls it again at the end of the
+ * document: the stone is to break while the visitor still looks at it, so its scene is not kept waiting for the rest of a long page.
+ * Resolves with the controller of startBlok1 plus `zeScena` (a promise: will there be a canvas), or null on a page without the block.
+ */
+export function start() {
+  return (poczatek ??= (async () => {
+    const doc = document;
+    // the section has to be whole: what follows it in the document is the proof
+    if (doc.readyState === 'loading' && !doc.querySelector('.blok1 ~ *'))
+      await new Promise((ok) => doc.addEventListener('DOMContentLoaded', ok, { once: true }));
+    const blok = doc.querySelector('.blok1');
+    if (!blok) return null;
+    const spokojnie = matchMedia('(prefers-reduced-motion: reduce)');
+    const b = startBlok1({ blok, spokojnie });
+    b.zeScena = (async () => {
+      if (spokojnie.matches || navigator.connection?.saveData) return false;
+      // the code of the scene is fetched while the browser is asked about WebGL2, not after it
+      performance.mark('scena-prosba'); // the request for the scene starts (lab: scena-prosba, scena-gotowa)
+      const modul = import(`./scena/scena.js${wersja}`);
+      modul.catch(() => undefined);
+      if (!(await webgl2WWatku()) && !webgl2()) return false;
+      if (spokojnie.matches) return false; // the setting may have changed meanwhile
+      modul
+        .then(({ createScene }) => b.podlacz(createScene))
+        .then((ok) => (ok ? performance.mark('scena-gotowa') : b.bezSceny()))
+        .catch(() => b.bezSceny());
+      return true;
+    })();
+    b.zeScena.then((bedzie) => bedzie || b.bezSceny());
+    return b;
+  })());
 }

@@ -57,6 +57,16 @@
           // a very low narrow window shows the words without the picture (blok1.css): there is no stone to break
           if (matchMedia('(max-width: 34.99em) and (max-height: 33em)').matches) return;
           h.dataset.pekniecie = 'czeka';
+          // the block starts when its own part of the page is there, not when the whole page is (blok1.js, start);
+          // the address carries the version that przekroj.js hands to the same module
+          var v = 'przekroj.js'.split('?')[1];
+          v = v ? '?' + v : '';
+          import('./blok1.js' + v)
+            .then(function (m) {
+              return m.start();
+            })
+            .catch(function () {});
+          import('./scena/scena.js' + v).catch(function () {}); // on its way while the page is laid out
         } catch (e) {}
       })(document.documentElement);
     </script>
@@ -167,8 +177,8 @@
             <img class="kadr" data-still="otwarty" src="kadry/otwarty-szeroki.webp" width="2592" height="1080" alt="Czarny kamień w jasnej sali pękł od góry do dołu. Przez szczelinę pada światło i rysuje jasną linię na jego cieniu." decoding="async" fetchpriority="high" />
           </picture>
           <picture class="kadr-caly">
-            <!-- with reduced motion nothing breaks: the whole stone is never shown, so it is not fetched either -->
-            <source media="(prefers-reduced-motion: reduce)" srcset="kadry/pusty.webp" width="1" height="1" />
+            <!-- with reduced motion or without scripts nothing breaks: the whole stone is never shown, so it is not fetched either -->
+            <source media="(prefers-reduced-motion: reduce), (scripting: none)" srcset="kadry/pusty.webp" width="1" height="1" />
             <source media="(max-width: 63.99em) and (max-aspect-ratio: 8/17)" srcset="kadry/caly-wysoki.webp" width="780" height="2060" />
             <source media="(max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)" srcset="kadry/caly-niski.webp" width="1052" height="1760" />
             <source media="(max-aspect-ratio: 43/30)" srcset="kadry/caly-4x3.webp" width="1440" height="1080" />

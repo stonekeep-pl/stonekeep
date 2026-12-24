@@ -197,14 +197,11 @@ void main(){
   m.sz = sqrt(sqrt(min(m.sz*m.sz*m.sz*m.sz + 2.0*roz, 1.0))); m.alb = mix(vec3(1.0), vec3(0.95, 0.99, 1.05), uBazalt2.z)*alb*z.r*2.5;
   if (rysa) { float gg = max(vG.y, 0.0), z2 = clamp(1.0 - vG.x/sqrt(vG.x*vG.x + gg*gg + 1e-8), 0.0, 1.0); m.ao *= z2*z2*z2; E *= 0.6*z2*z2; } // the other half closes the sky: what is left of it at this depth of the gap
   float lont = 0.0, wlos = 0.0;
-  /* a crack that is only a line so far: the fuse of the shadow has reached the foot, from there it climbs and branches */
-  if (uTryb.w > 0.0 && !rysa) {
-    float y = vO.y, x = dot(vO, uPrzez), c = textureLod(uLinia, vec2((y + 0.3)/3.6, 0.5), 0.0).r, za0 = mix(uTryb.z - y, y - uTryb.z, uZGory), w = uTryb.w*smoothstep(0.0, 0.3, za0)*(0.45 + 0.8*szum3(vO*8.3)), k = 0.0; // uZGory 1: the line runs from the top down, as stone breaks; 0: it climbs from the foot
-    for (int i = 0; i < 5*uJeden; i++) {
-      float y0 = i == 1 ? 2.36 : i == 2 ? 1.98 : i == 3 ? 1.12 : 0.62, dl = i == 1 ? 0.34 : i == 2 ? 0.26 : i == 3 ? 0.30 : 0.22, st = i == 1 ? 0.55 : i == 2 ? -0.75 : i == 3 ? 0.5 : -0.6, tt = (y0 - y)/dl;
-      float gz = i == 0 ? c : textureLod(uLinia, vec2((y0 + 0.3)/3.6, 0.5), 0.0).r + st*(y0 - y) + 0.02*sin(y*31.0 + float(i)), sz1 = i == 0 ? w : tt > 0.0 && tt < 1.0 ? 0.6*uTryb.w*(1.0 - tt)*mix(smoothstep(y0 - 0.1, y0 + 0.5, uTryb.z), smoothstep(y0 + 0.1, y0 - 0.5, uTryb.z), uZGory)*step(0.0, za0) : 0.0;
-      k = max(k, clamp((sz1 - abs(x - gz))/px + 0.5, 0.0, 1.0)*min(1.0, 2.0*sz1/px));
-    }
+  /* a crack that is only a line so far. From the top it is drawn on the honed face alone: there it lies exactly where the stone will part,
+     on the rough top the break follows the chips and a straight line would jump */
+  if (uTryb.w > 0.0 && !rysa && (szlif || uZGory < 0.5)) {
+    float y = vO.y, x = dot(vO, uPrzez), c = textureLod(uLinia, vec2((y + 0.3)/3.6, 0.5), 0.0).r, za0 = mix(uTryb.z - y, y - uTryb.z, uZGory), w = uTryb.w*smoothstep(0.0, mix(0.3, 0.1, uZGory), za0)*(0.45 + 0.8*szum3(vO*8.3)), k = 0.0; // uZGory 1: the line runs from the top down, as stone breaks; 0: it climbs from the foot
+    k = clamp((w - abs(x - c))/px + 0.5, 0.0, 1.0)*min(1.0, 2.0*w/px);
     k *= step(0.0, dot(pl, uKu)); { float za = za0, ob = step(0.0, dot(pl, uKu))*smoothstep(-0.04, 0.02, za)*mix(smoothstep(3.75, 3.35, uTryb.z), smoothstep(-0.3, 0.1, uTryb.z), uZGory); float rim = step(1e-5, w)*smoothstep(0.9*w, 1.2*w, x - c)*smoothstep(1.9*w, 1.4*w, x - c); wlos = uZGory*k; lont = ob*(k*mix(0.35 + 2.2*exp(-max(za, 0.0)*1.1), 0.5*exp(-max(za, 0.0)*9.0), uZGory) + mix(0.055*exp(-abs(x - c)*26.0)*exp(-abs(za)*3.2), 0.014*rim, uZGory)); } // from the top: one bright rim beside the dark core, as a fresh chip on a honed face, and a short glint at the tip m.alb *= 1.0 - 0.9*k; m.ao *= 1.0 - 0.9*k; E *= 1.0 - 0.9*k; m.f0 *= 1.0 - 0.9*k;
   }
   m.n = normalize(M*n); if (dot(m.n, v) < 0.02) m.n = normalize(m.n + v*(0.03 - dot(m.n, v))); vec3 g = normalize(M*nm), w = (uM*vec4(q, 1.0)).xyz; float cn = uTryb.x < 0.5 && dot(m.n, normalize(uL.xyz - w)) > -0.5 ? lampa(w + g*0.0025) : 1.0; // where the lamp cannot reach, nobody asks for its shadow
@@ -268,7 +265,7 @@ float pozny(vec3 q, float px){
     for (int i = 0; i < 2*uJeden; i++) {
       float zn = i == 0 ? -1.0 : 1.0, k = i == 0 ? uRozw.z : -uRozw.w, u = s.x - zn*(i == 0 ? uRozw.x : uRozw.y), c = cos(k), d = sin(k);
       float yy = s.y + (i == 0 ? 0.0 : uUskok); vec2 z = vec2(c*u - d*yy, d*u + c*yy);
-      a += maska(z, lod, pl)*polowa(-zn*(linia(z.y) - z.x), pl)*smoothstep(-0.004, 0.004, s.y); // what slips below the floor is gone
+      a += maska(z, lod, pl)*polowa(-zn*(linia(z.y) - z.x), pl*1.6 + 0.0012)*smoothstep(-0.004, 0.004, s.y); // what slips below the floor is gone
     }
     a = min(a, 1.0);
     return a*wrab(s, pl);
@@ -345,36 +342,6 @@ ${SALA}`;
 export const FS_ARKUSZ = `${NAGLOWEK}#define ARKUSZ
 ${SALA}`;
 
-/* ---------- small things in the room ---------- */
-// What falls out of the crack when it breaks: crumbs and a little dust, 0..1 of their fall. No buffer: every one is made from its number.
-export const VS_OKRUCHY = `${NAGLOWEK}
-uniform mat4 uPV; uniform sampler2D uLinia; uniform vec3 uPrzez, uKu, uOko; uniform vec4 uOkr; out vec4 vK; // share of the fall, width of the gap, pixels per metre at one metre, -
-float h(float n){ return fract(sin(n*127.1 + 3.7)*43758.5453); }
-void main(){
-  float i = float(gl_VertexID); bool pyl = gl_VertexID < 30; float a = h(i), b = h(i + 0.3), c = h(i + 0.7), d = h(i + 1.3), t = clamp((uOkr.x - a*0.3)/0.7, 0.0, 1.0), T = t*1.05, y0 = pyl ? 0.5 + 2.2*b : 0.2 + 2.6*b;
-  vec2 l = textureLod(uLinia, vec2((y0 + 0.3)/3.6, 0.5), 0.0).rg; float y = max(y0 - (pyl ? 0.45*T : 4.9*T*T), 0.004);
-  vec3 p = uPrzez*(l.x + uOkr.y*c + (c - 0.45)*(pyl ? 0.30 : 0.16)*T) + vec3(0.0, y, 0.0) + uKu*(l.y + 0.045 + (pyl ? 0.14 : 0.32)*d*T);
-  float r = pyl ? 0.05 + 0.11*T*(0.5 + d) : mix(0.0014, 0.0075, pow(h(i + 2.1), 4.0)), px = 2.0*r*uOkr.z/max(dot(uOko - p, uKu), 0.05);
-  vK = vec4(pyl ? 1.0 : 0.0, (pyl ? 0.055*(1.0 - t)*smoothstep(0.0, 0.12, t) : min(1.0, px)*(1.0 - smoothstep(0.8, 1.0, uOkr.x)))*step(1e-4, t), h(i + 4.0), 0.0);
-  gl_PointSize = max(px, 1.0); gl_Position = uPV*vec4(p, 1.0);
-}`;
-export const FS_OKRUCHY = `${NAGLOWEK}${TON}
-in vec4 vK; out vec4 o;
-void main(){ vec2 d = gl_PointCoord*2.0 - 1.0; float r = dot(d, d); if (r > 1.0) discard; vec3 c = vK.x > 0.5 ? vec3(0.62, 0.59, 0.54) : vec3(0.045, 0.045, 0.044)*(0.5 + vK.z) + 0.075*max(0.0, 0.6*d.x - 0.5*d.y); o = vec4(wyjscie(c).rgb, vK.y*(vK.x > 0.5 ? (1.0 - r)*(1.0 - r) : 1.0)); }`;
-// One grain: a lump lit like the stone, and the spot of shade it carries along
-export const VS_PYLEK = `${NAGLOWEK}
-uniform mat4 uPV; uniform vec4 uPyl, uPylN; uniform vec2 uPx; uniform vec3 uOko; flat out float vC; // place, radius; normal of what it rolls on, 1 = it touches; pixels per metre at one metre, 1 = the shade
-void main(){ vC = uPx.y; vec3 p = uPyl.xyz - (vC > 0.5 ? uPylN.xyz*uPyl.w*0.95 : vec3(0.0)); gl_Position = uPV*vec4(p, 1.0); gl_Position.z -= 0.0006*gl_Position.w; gl_PointSize = 2.0*uPyl.w*(vC > 0.5 ? 1.9 : 1.15)*uPx.x/max(distance(uOko, p), 0.02); }`;
-export const FS_PYLEK = `${NAGLOWEK}uniform int uJeden;
-${TON}${SZUM3}
-flat in float vC; out vec4 o; uniform vec4 uL, uPylN; uniform vec3 uLk, uPyl3, uOsX, uOsY, uOsZ; uniform float uObrotZ;
-void main(){
-  vec2 d = gl_PointCoord*2.0 - 1.0; d.y = -d.y;
-  if (vC > 0.5) { float r = length(d*vec2(1.0, 1.5)); o = vec4(0.012, 0.011, 0.010, 0.75*uPylN.w*smoothstep(1.0, 0.25, r)); return; }
-  float c = cos(uObrotZ), s = sin(uObrotZ); vec2 q = vec2(c*d.x - s*d.y, s*d.x + c*d.y); float b = 0.80 + 0.2*szum3(vec3(q*1.9 + 4.0, 2.0)) - 0.10*abs(q.x), r = length(d)/b; if (r > 1.0) discard;
-  vec3 n = normalize(vec3(d/b, sqrt(1.0 - r*r))), g = normalize(n + 0.55*vec3(sz(vec3(q*4.0, 7.0)).xy, 0.0)), w = uOsX*g.x + uOsY*g.y + uOsZ*g.z; vec3 L = normalize(uL.xyz - uPyl3);
-  o = wyjscie(vec3(0.66, 0.64, 0.60)*(0.6 + 0.5*szum3(vec3(q*9.0, 1.0)))*(uLk*max(dot(w, L), 0.0)/3.14 + 0.32*(0.5 + 0.5*w.y) + 0.04));
-}`;
 /* ---------- sum of the samples ---------- */
 export const FS_DODAJ = `${NAGLOWEK}uniform sampler2D uT; out vec4 o; void main(){ o = vec4(texelFetch(uT, ivec2(gl_FragCoord.xy), 0).rgb, 1.0); }`;
 export const FS_POKAZ = `${NAGLOWEK}${TON}

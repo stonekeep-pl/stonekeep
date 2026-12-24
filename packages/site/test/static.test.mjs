@@ -31,7 +31,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(process.env.STONEKEEP_SITE_SRC ?? join(here, '..'));
 
 // Built in a temporary copy (see build-copy.mjs); the shared packages/site/dist is not touched.
-// STONEKEEP_SITE_DIST=<folder> checks a ready build instead (the fixture of makieta.mjs, or a deployed copy).
+// STONEKEEP_SITE_DIST=<folder> checks a ready build instead (a deployed copy, for one).
 const given = process.env.STONEKEEP_SITE_DIST && resolve(process.env.STONEKEEP_SITE_DIST);
 const { dist, cfg, cleanup } = given
   ? { dist: given, cfg: { siteUrl: 'https://stonekeep.pl' }, cleanup: () => {} }
@@ -659,10 +659,10 @@ describe('the first block: one screen in the ordinary flow, as it stands in the 
         ...szerokie.map((k) => ({ media: k.media, plik: `kadry/${jaki}-${k.nazwa}.webp`, w: k.W, h: k.H })),
       ];
       const sa = zrodla(jaki);
-      // with reduced motion the whole stone is never shown: one transparent pixel stands for it, first in its picture
+      // with reduced motion and without scripts the whole stone is never shown: one transparent pixel stands for it, first in its picture
       if (jaki === 'caly') {
         assert.deepEqual(sa.shift(), {
-          media: '(prefers-reduced-motion: reduce)',
+          media: '(prefers-reduced-motion: reduce), (scripting: none)',
           plik: 'kadry/pusty.webp',
           w: 1,
           h: 1,
@@ -758,7 +758,7 @@ describe('the first block: one screen in the ordinary flow, as it stands in the 
     );
     // every state the scripts write is one of the agreed ones
     const pisane = [...`${distText('blok1.js')}${distText('przekroj.js')}`.matchAll(/pisz\('([\w-]+)'\)/g)].map((m) => m[1]);
-    assert.ok(pisane.length >= 4);
+    assert.deepEqual([...new Set(pisane)].sort(), ['bylo', 'peka', 'rysa'], 'one event, three states, whoever draws it');
     assert.deepEqual(pisane.filter((st) => !STANY.includes(st)), []);
     for (const st of [...distText('blok1.css').matchAll(/data-pekniecie='([\w-]+)'/g)].map((m) => m[1]))
       assert.ok(STANY.includes(st), `blok1.css reads the state "${st}"`);
@@ -1047,8 +1047,19 @@ describe('modules: everything the scripts import is in dist, and the version rea
   it('the entry takes its version from import.meta.url and passes it to every dynamic import', () => {
     const code = distText('przekroj.js');
     assert.match(code, /import\.meta\.url/);
-    const dyn = g.edges.filter((e) => e.dynamic && e.from === 'przekroj.js');
-    assert.ok(dyn.length >= 3, 'the first block, the scene and the sundial are imported dynamically');
+    // the entry asks for the first block and the sundial, the block for the scene and its poses
+    const dyn = g.edges.filter((e) => e.dynamic && ['przekroj.js', 'blok1.js'].includes(e.from));
+    assert.deepEqual(
+      dyn.map((e) => e.to.replace(/^.*\//, '')).sort(),
+      ['blok1.js', 'poza.js', 'scena.js', 'zegar.js'],
+      'the first block, the scene, its poses and the sundial are imported dynamically',
+    );
+    assert.match(distText('blok1.js'), /new URL\(import\.meta\.url\)\.search/);
+    // the head starts the block and the scene before the entry runs: with the same version, or the modules would load twice
+    const glowa = distText('index.html').match(/dataset\.pekniecie = 'czeka';[\s\S]*?<\/script>/)[0];
+    assert.match(glowa, /var v = 'przekroj\.js\?v=[0-9a-f]{10}'\.split\('\?'\)\[1\];/);
+    assert.match(glowa, /import\('\.\/blok1\.js' \+ v\)\s*\.then\(function \(m\) \{\s*return m\.start\(\);/);
+    assert.match(glowa, /import\('\.\/scena\/scena\.js' \+ v\)\.catch/);
     assert.deepEqual(
       dyn.filter((e) => !e.versioned).map((e) => e.to),
       [],

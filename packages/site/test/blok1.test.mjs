@@ -3,7 +3,7 @@
 // it starts on the whole stone and ends at rest on exactly the open still; in every window the light stands between
 // the two words of the headline and the stone stands inside the picture.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   CALY,
@@ -11,13 +11,19 @@ import {
   CISZA,
   DLUGOSC,
   KADRY,
+  KAMIEN,
   OS,
   OTWARTY,
   PODLOGA,
+  POLOWA,
+  RYSA,
+  RYSA_OD,
   WYSOKIE,
   ZLOM,
+  koniecRysy,
   poza,
   ramaOkna,
+  swiatloKadru,
   szeroka,
 } from '../blok1-dane.js';
 import { POZA as ZAKRES, cienHero, pozaHero } from '../scena/poza.js';
@@ -66,7 +72,9 @@ test('nothing runs back: every key only grows, in steps a frame can follow', () 
 test('the hairline runs from the top, waits where the grain holds, and only then the stone gives', () => {
   const { rysa, zawahanie, dalej, zerwanie } = CHWILE;
   assert.ok(rysa === 0 && rysa < zawahanie && zawahanie < dalej && dalej < zerwanie && zerwanie < DLUGOSC);
-  assert.ok(dalej - zawahanie >= 250 && dalej - zawahanie <= 400, 'the wait is felt and is not a stall');
+  // the critic's rhythm of 2026-12-24: a held breath of about a fifth of a second, not a pause one could count
+  assert.ok(dalej - zawahanie >= 180 && dalej - zawahanie <= 300, 'the wait is felt and is not a stall');
+  assert.ok(zerwanie <= 900, 'the stone gives within a second of the first sign');
   const a = poza(zawahanie).rysa;
   const b = poza(dalej).rysa;
   assert.ok(a > 0.4 && a < 0.65, `it waits about half way down (${a})`);
@@ -77,10 +85,11 @@ test('the hairline runs from the top, waits where the grain holds, and only then
       for (const k of KLUCZE) if (k !== 'rysa') assert.equal(p[k], 0, `t=${t}: ${k} moves before the stone gives`);
     } else assert.equal(p.rysa, 1, `t=${t}`);
   });
-  // the break is sudden: a fifth of the opening within 100 ms, the rest is weight coming to rest
+  // the break is a jerk: a fifth of the opening within 100 ms; then a short heavy settling, done a second after the break
   const pierwsze = poza(zerwanie + 100).szczelina / OTWARTY.szczelina;
   assert.ok(pierwsze > 0.15 && pierwsze < 0.45, `after 100 ms ${pierwsze}`);
-  assert.ok(poza(zerwanie + 900).szczelina / OTWARTY.szczelina > 0.75);
+  assert.ok(poza(zerwanie + 480).szczelina / OTWARTY.szczelina > 0.75, 'the halves are nearly at rest half a second after the break');
+  assert.ok(poza(zerwanie + 1000).szczelina / OTWARTY.szczelina > 0.999);
 });
 
 test('the light comes after the break and from the top: its line runs down first, then it widens', () => {
@@ -93,7 +102,10 @@ test('the light comes after the break and from the top: its line runs down first
     assert.equal(p.cienPokoje, 0);
   });
   assert.ok(bieg, 'the line of light is never seen on its way');
-  assert.ok(poza(zerwanie + 300).cienLont > 0.5 && poza(zerwanie + 300).cienLont < 1);
+  // the light follows at once: on its way 120 ms after the break, down the wall within a quarter of a second
+  assert.ok(poza(zerwanie + 120).cienLont > 0.3 && poza(zerwanie + 120).cienLont < 1);
+  assert.equal(poza(zerwanie + 240).cienLont, 1);
+  assert.ok(poza(zerwanie + 300).cienRozwarcie > 0, 'the line begins to widen as soon as it has arrived');
 });
 
 test('the event ends at rest on exactly the open still, and stays', () => {
@@ -110,10 +122,10 @@ test('the event ends at rest on exactly the open still, and stays', () => {
 
 test('the whole stone is read as whole first, and the visitor is never kept long', () => {
   assert.ok(CISZA >= 1200 && CISZA <= 2000, `stillness ${CISZA} ms`);
-  assert.ok(DLUGOSC >= 2500 && DLUGOSC <= 4000, `event ${DLUGOSC} ms`);
+  assert.ok(DLUGOSC >= 1800 && DLUGOSC <= 2600, `event ${DLUGOSC} ms`);
   const kod = src('blok1.js');
   const czeka = +kod.match(/const CZEKA_NA_SCENE = (\d+);/)[1];
-  assert.ok(czeka <= 3000, 'nobody waits longer than 3 s for a canvas');
+  assert.ok(czeka <= 2500, 'nobody waits longer than 2.5 s for a canvas: then the stills play the event');
   assert.ok(czeka > CISZA);
 });
 
@@ -219,4 +231,60 @@ test('the first pose of the scene takes the frame of the block', () => {
     cienHero(k.W, k.H, 'szeroki', { ...r, cien: r.cien + 100 }),
     'the frame does not reach the shadow',
   );
+});
+
+/* ---------- the event drawn with the two stills (blok1.js, zapas) ---------- */
+test('the hairline of the stills is the hairline of the scene: one start, one line, one end', () => {
+  assert.match(src('blok1.js'), /rysaZGory: RYSA_OD,/, 'the scene starts the hairline where the data say');
+  assert.match(src('scena/scena.js'), /typeof opcje\.rysaZGory === 'number' \? opcje\.rysaZGory/);
+  assert.ok(RYSA_OD > KAMIEN.wys && RYSA_OD < KAMIEN.wys + 0.2, 'it starts at the rib, just above the honed face');
+  assert.equal(koniecRysy(0), 0);
+  assert.equal(koniecRysy(1), 1);
+  let przed = 0;
+  for (let r = 0; r <= 1.0001; r += 0.01) {
+    const k = koniecRysy(Math.min(1, r));
+    assert.ok(k >= przed - 1e-12 && k <= 1, `rysa=${r}`);
+    przed = k;
+  }
+  // the line of the break on the honed face: from the rib to the foot, top down, inside the stone
+  assert.equal(RYSA[0][1], KAMIEN.zebro);
+  assert.ok(Math.abs(RYSA.at(-1)[1] - KAMIEN.stopa) < 0.003);
+  RYSA.forEach(([u, v], i) => {
+    assert.ok(u > KAMIEN.lewa && u < KAMIEN.prawa, `point ${i} lies on the stone`);
+    if (i) assert.ok(v > RYSA[i - 1][1], `point ${i} lies below the one before`);
+  });
+  assert.ok(POLOWA.przesuw > 0 && POLOWA.przesuw < 0.02 && POLOWA.odchyl > 0 && POLOWA.odchyl < 0.05);
+});
+
+test('with the stills the light keeps the order of the scene: wall from the top, then the floor, never before the break', () => {
+  const { zerwanie } = CHWILE;
+  let sciana = 0,
+    podloga = 0,
+    caly = 1;
+  for (let po = 0; po <= DLUGOSC - zerwanie; po += 5) {
+    const w = swiatloKadru(poza(zerwanie + po), po);
+    for (const k of ['sciana', 'podloga', 'sila', 'caly']) assert.ok(w[k] >= 0 && w[k] <= 1, `po=${po} ${k}=${w[k]}`);
+    assert.ok(w.sciana >= sciana && w.podloga >= podloga && w.caly <= caly, `po=${po}: something runs back`);
+    if (w.podloga > 0) assert.ok(w.sciana >= 0.95, `po=${po}: the floor has light before the wall has it`);
+    [sciana, podloga, caly] = [w.sciana, w.podloga, w.caly];
+  }
+  assert.equal(swiatloKadru(poza(zerwanie), 0).sila, 0, 'no light at the moment of the break');
+  assert.equal(swiatloKadru(poza(zerwanie + 30), 30).podloga, 0);
+  const koniec = swiatloKadru(OTWARTY, DLUGOSC - zerwanie);
+  assert.deepEqual([koniec.sciana, koniec.podloga, koniec.sila, koniec.caly], [1, 1, 1, 0], 'it ends on exactly the open still');
+});
+
+test('every still knows where its line of light lies and has its hairline as a small picture of its own', () => {
+  const strona = src('index.html');
+  for (const k of [...KADRY, ...WYSOKIE]) {
+    const [l, p, g, d] = k.swiatlo;
+    assert.ok(l >= 0 && l < p && p <= k.W && g >= 0 && g < k.H && d > 0, `${k.nazwa}: ${k.swiatlo}`);
+    const r = k.rama ?? szeroka(k.W, k.H);
+    assert.ok(p < r.cx + KAMIEN.lewa * r.f, `${k.nazwa}: the light on the wall lies left of the stone`);
+    const plik = new URL(`../kadry/rysa-${k.nazwa}.webp`, import.meta.url);
+    assert.ok(existsSync(plik), `kadry/rysa-${k.nazwa}.webp`);
+    assert.ok(statSync(plik).size <= 5000, `rysa-${k.nazwa}.webp weighs ${statSync(plik).size} B`);
+  }
+  assert.doesNotMatch(strona, /rysa-/, 'the page does not ask for the hairline: only blok1.js does, when the canvas is late');
+  assert.match(src('blok1.js'), /replace\(\/otwarty-\(\?=\[\^\/\]\*\$\)\/, 'rysa-'\)/);
 });

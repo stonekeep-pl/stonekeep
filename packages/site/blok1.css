@@ -4,7 +4,6 @@
   --b1-wers: min(7.64vw, 15.28svh);
   --b1-os: max(5.6vw, calc(47vw - 82.8svh));
   --b1-podloga: 76.5svh;
-  --b1-podzial: calc(100vw - var(--b1-os) - 0.3 * min(168svh, 119.5vw)); /* between the shadow and the stone */
 }
 .blok1 {
   position: relative;
@@ -46,40 +45,23 @@
 html[data-pekniecie] .kadr-caly {
   display: block;
 }
-/* without the scene the break is still an event in two beats: the whole stone gives way from the top, first where the
-   stone stands, then where its shadow lies, so that the line of light comes down the wall and over the floor after it */
-html[data-pekniecie='bez-sceny'] .kadr-caly .kadr {
-  -webkit-mask: linear-gradient(#000, #000) right bottom / calc(100% - var(--b1-podzial)) 100% no-repeat,
-    linear-gradient(#000, #000) left bottom / var(--b1-podzial) 100% no-repeat;
-  mask: linear-gradient(#000, #000) right bottom / calc(100% - var(--b1-podzial)) 100% no-repeat,
-    linear-gradient(#000, #000) left bottom / var(--b1-podzial) 100% no-repeat;
-  animation: b1-ciecie 1.6s linear both;
-}
 html[data-pekniecie='bylo'] .kadr-caly {
   display: none;
 }
-@keyframes b1-ciecie {
-  0% {
-    -webkit-mask-size: calc(100% - var(--b1-podzial)) 100%, var(--b1-podzial) 100%;
-    mask-size: calc(100% - var(--b1-podzial)) 100%, var(--b1-podzial) 100%;
-    animation-timing-function: cubic-bezier(0.6, 0, 0.35, 1);
-  }
-  56% {
-    -webkit-mask-size: calc(100% - var(--b1-podzial)) 0%, var(--b1-podzial) 100%;
-    mask-size: calc(100% - var(--b1-podzial)) 0%, var(--b1-podzial) 100%;
-    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
-  }
-  100% {
-    -webkit-mask-size: calc(100% - var(--b1-podzial)) 0%, var(--b1-podzial) 0%;
-    mask-size: calc(100% - var(--b1-podzial)) 0%, var(--b1-podzial) 0%;
-  }
+/* the copies of the open still that play the event where no canvas does (blok1.js, zapas) */
+.blok1 .kadr-zapas {
+  pointer-events: none;
+}
+.blok1 .kadr-mrok {
+  position: absolute;
+  background: #0c0d0f;
 }
 .blok1 .plotno {
   z-index: 1;
   display: block;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.45s;
+  transition: opacity 0.3s;
 }
 .blok1[data-render='canvas'] .plotno {
   opacity: 1;
@@ -111,10 +93,40 @@ html[data-pekniecie='bylo'] .kadr-caly {
 .b1-tekst .plyta {
   margin-top: 3svh;
 }
-/* one slab until the stone gives; then its two halves, as the page without script has them */
-html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::before {
-  inset: 0;
-  clip-path: none;
+/* one slab until the stone gives; then its two halves, as the page without script has them. Only where the slab lies far
+   from the stone: on a phone it stands right under it and would be a second event, so there it is in two from the first frame */
+@media (min-width: 64em) {
+  html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::before {
+    inset: 0;
+    clip-path: none;
+  }
+}
+/* a low wide window: less air between the lines, a lower slab, so that it keeps its distance from the edge of the window */
+@media (min-width: 64em) and (max-height: 50em) {
+  /* the tails of „j” and „ą” hang over the sentence: it keeps a sixth of the headline's size from them */
+  .b1-tekst .zdanie {
+    margin-top: calc(var(--b1-wers) * 0.16);
+  }
+  .b1-tekst .plyta {
+    margin-top: 1.6svh;
+  }
+  .b1-tekst .plyta > * {
+    min-height: 48px;
+  }
+}
+@media (min-width: 64em) and (max-height: 36em) {
+  .b1-tekst .zdanie {
+    width: calc(var(--b1-wers) * 5.25);
+    margin-top: 9px;
+    font-size: 16px;
+    line-height: 1.25;
+  }
+  .b1-tekst .plyta {
+    margin-top: 3px;
+  }
+  .b1-tekst .plyta > * {
+    min-height: 44px;
+  }
 }
 
 /* the second sentence stands on the same floor, in the ordinary flow: one tone from the foot of the stone down to the
@@ -165,7 +177,6 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
 @media (max-width: 63.99em) {
   :root {
     --b1-os: var(--os);
-    --b1-podzial: 52vw;
   }
   .blok1 .kadr {
     object-position: 0 0;
@@ -206,13 +217,13 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
     margin: 0;
   }
   .b1-tekst .zdanie {
-    bottom: 142px;
+    bottom: 146px;
     font-size: var(--opis);
     line-height: 1.32;
     text-wrap: pretty;
   }
   .b1-tekst .plyta {
-    bottom: 16px;
+    bottom: 20px;
   }
   .blok2 {
     padding: 3.2rem var(--os) 3rem;
@@ -229,15 +240,18 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
 }
 /* a phone on its side: text on the left, the wide picture behind it */
 @media (max-width: 63.99em) and (min-width: 35em) and (max-height: 33em) {
-  :root {
-    --b1-podzial: calc(100vw - var(--os) - 0.3 * min(168svh, 119.5vw));
-  }
   .blok1 .kadr,
   .blok1 .plotno {
     object-position: 47% 76.5%;
   }
+  /* the picture begins below the menu, so the stone is a little smaller and keeps clear of it; its upper edge runs out into the wall */
+  .blok1 .scena {
+    top: 30px;
+    -webkit-mask-image: linear-gradient(transparent, #000 64px);
+    mask-image: linear-gradient(transparent, #000 64px);
+  }
   .b1-tekst {
-    right: 54%;
+    right: 60.5%; /* the slab ends well before the light */
     top: var(--hh);
     bottom: 12px;
     display: flex;
@@ -254,7 +268,7 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
     margin-left: 0.272em;
   }
   .b1-tekst .wers {
-    font-size: min(11svh, 4.9vw); /* it ends before the light */
+    font-size: min(11svh, 4.6vw); /* it ends before the light */
   }
   .b1-tekst .zdanie,
   .b1-tekst .plyta {
@@ -268,6 +282,7 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
     height: auto;
     min-height: 0;
     padding: calc(var(--hh) + 8px) var(--os) 20px;
+    background: #e5e1d6; /* the ground of the sentence below: no step of tone under the slab */
   }
   .blok1 .scena {
     display: none;
@@ -293,7 +308,7 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
     margin-left: 0.272em;
   }
   .b1-tekst .wers {
-    font-size: min(var(--wers), 11.5vw);
+    font-size: min(var(--wers), 10.6vw);
   }
   .b1-tekst .zdanie {
     margin-top: 10px;
@@ -315,9 +330,29 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
     min-height: 0;
     margin: 0;
   }
+  .blok1 {
+    overflow: visible;
+  }
+  .blok1 .scena {
+    display: none;
+  }
   .b1-tekst,
-  .b1-tekst .wers {
+  .b1-tekst .wers,
+  .b1-tekst .wers .w,
+  .b1-tekst .wers .w:last-child,
+  .b1-tekst .zdanie {
     position: static;
+    display: block;
+    width: auto;
+    margin: 0 0 0.4em;
+  }
+  .b1-tekst .wers .w,
+  .b1-tekst .wers .w:last-child {
+    display: inline;
+    margin: 0;
+  }
+  .b1-tekst .wers .w:last-child {
+    margin-left: 0.272em;
   }
   .b1-tekst .plyta {
     display: none;

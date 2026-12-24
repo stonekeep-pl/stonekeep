@@ -280,9 +280,12 @@ export function ozyw(pl, { tryb = pl.dataset.plytaTryb || 'svg' } = {}) {
   let g = null,
     R = null,
     P = null;
+  // whole only on a wide screen: on a phone the slab lies right under the stone and is in two from the first frame (blok1.css)
+  const szeroko = matchMedia('(min-width: 64em)');
+  const cala = () => pl.hasAttribute('data-plyta-cala') && szeroko.matches;
   const S = {
     n: 0, u: 0, px: 0, py: 0, hot: -1, hotAmt: 0, g: 0, foc: 0, run: -1,
-    c: pl.hasAttribute('data-plyta-cala') ? 1 : 0, // 1: the slab is still whole (data-plyta-cala), the break is closed in its own geometry
+    c: cala() ? 1 : 0, // 1: the slab is still whole (data-plyta-cala), the break is closed in its own geometry
     lift: [0, 0], press: [0, 0], sel: [0, 0], selLime: [0, 0],
   };
   const T = { n: 0, hot: -1, hotAmt: 0, u: 0, lift: [0, 0], sel: [0, 0] };
@@ -396,7 +399,7 @@ export function ozyw(pl, { tryb = pl.dataset.plytaTryb || 'svg' } = {}) {
     const gT = sm((T.n - 0.12) / 0.88) + (dol >= 0 ? 0.12 * S.press[dol] : 0);
     to(S, 'g', gT, k2);
     // the break of a whole slab opens in about 120 ms, and closes as fast
-    to(S, 'c', pl.hasAttribute('data-plyta-cala') ? 1 : 0, reduce.matches ? 1 : 1 - Math.exp(-dt / 0.032));
+    to(S, 'c', cala() ? 1 : 0, reduce.matches ? 1 : 1 - Math.exp(-dt / 0.032));
     for (let i = 0; i < 2; i++) {
       to(S.lift, i, T.lift[i], k2);
       to(S.sel, i, T.sel[i], k2);

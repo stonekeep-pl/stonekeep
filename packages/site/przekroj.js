@@ -193,82 +193,29 @@ form.addEventListener('submit', async (e) => {
 // The query of this file carries the build hash, so the modules are never mixed between two releases.
 const wersja = new URL(import.meta.url).search;
 const rozdzial = $('.blok1');
-const spokojnie = matchMedia('(prefers-reduced-motion: reduce)');
 // the slab of the first block is whole only while its stone is still to break (blok1.js); nothing will break: two halves at once
 if (document.documentElement.dataset.pekniecie !== 'czeka') rozdzial?.querySelector('.plyta')?.removeAttribute('data-plyta-cala');
 
-function webgl2() {
-  try {
-    return !!document.createElement('canvas').getContext('webgl2');
-  } catch {
-    return false;
-  }
-}
-
-// The first WebGL context of a browser can hold the page for a quarter of a second, so a worker asks for one first and the page goes on.
-// Only its yes counts. When it cannot ask, says no (some browsers have WebGL on the page but not in workers), breaks or stays silent,
-// the page asks for itself as before, so the choice between canvas and stills is the same.
-function webgl2WWatku() {
-  return new Promise((gotowe) => {
-    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined')
-      return gotowe(false);
-    let adres = '';
-    let watek = null;
-    let czas = 0;
-    const koniec = (odpowiedz) => {
-      clearTimeout(czas);
-      watek?.terminate();
-      if (adres) URL.revokeObjectURL(adres);
-      gotowe(odpowiedz);
-    };
-    try {
-      const pytanie = `let g = null;
-try { g = new OffscreenCanvas(1, 1).getContext('webgl2', { powerPreference: 'high-performance' }); } catch {}
-postMessage(!!g);`;
-      adres = URL.createObjectURL(new Blob([pytanie], { type: 'text/javascript' }));
-      watek = new Worker(adres);
-      watek.onmessage = (e) => koniec(e.data === true);
-      watek.onerror = () => koniec(false);
-      czas = setTimeout(() => koniec(false), 1500);
-    } catch {
-      koniec(false);
-    }
-  });
-}
-
 if (rozdzial) {
+  // The block may have been started already by the head of the page, before the rest of the document was read (blok1.js, start)
   import(`./blok1.js${wersja}`)
-    .then(({ startBlok1 }) => {
-      const blok = startBlok1({ blok: rozdzial, spokojnie });
-      const wczytaj = async () => {
-        if (spokojnie.matches || navigator.connection?.saveData) return blok.bezSceny();
-        // The stone is to break while the visitor still looks at it: the code of the scene is fetched while the
-        // browser is asked about WebGL2, not after it. The stills are small and already on their way
-        performance.mark('scena-prosba'); // the request for the scene starts (lab: scena-prosba, scena-gotowa)
-        const modul = import(`./scena/scena.js${wersja}`);
-        modul.catch(() => undefined);
-        if (!(await webgl2WWatku()) && !webgl2()) return blok.bezSceny();
-        if (spokojnie.matches) return blok.bezSceny(); // the setting may have changed meanwhile
-        modul
-          .then(({ createScene }) => blok.podlacz(createScene))
-          .then((ok) => (ok ? performance.mark('scena-gotowa') : blok.bezSceny()))
-          .catch(() => blok.bezSceny());
-        // The sundial of „Gdy dojdzie do naruszenia” borrows the canvas of the first block (PLOTNO.md). Its code comes when that section is two windows away
-        const miejsce = $('[data-dol-plotno]');
-        if (!miejsce || typeof IntersectionObserver === 'undefined') return;
-        const io = new IntersectionObserver(
-          ([e]) => {
-            if (!e.isIntersecting) return;
-            io.disconnect();
-            import(`./zegar.js${wersja}`)
-              .then(({ startZegar }) => startZegar({ sterowanie: blok }))
-              .catch(() => undefined);
-          },
-          { rootMargin: '200% 0px' },
-        );
-        io.observe(miejsce);
-      };
-      wczytaj();
+    .then(({ start }) => start())
+    .then(async (blok) => {
+      if (!blok || !(await blok.zeScena)) return;
+      // The sundial of „Gdy dojdzie do naruszenia” borrows the canvas of the first block (PLOTNO.md). Its code comes when that section is two windows away
+      const miejsce = $('[data-dol-plotno]');
+      if (!miejsce || typeof IntersectionObserver === 'undefined') return;
+      const io = new IntersectionObserver(
+        ([e]) => {
+          if (!e.isIntersecting) return;
+          io.disconnect();
+          import(`./zegar.js${wersja}`)
+            .then(({ startZegar }) => startZegar({ sterowanie: blok }))
+            .catch(() => undefined);
+        },
+        { rootMargin: '200% 0px' },
+      );
+      io.observe(miejsce);
     })
     .catch(() => {
       delete document.documentElement.dataset.pekniecie; // nothing will play: the open stone

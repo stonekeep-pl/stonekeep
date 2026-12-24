@@ -20,7 +20,7 @@ export const RYSA = [
   [-0.21, -0.3],
 ];
 export const AZYMUT = -4;
-/** pudlo: box of the stone; gladkie: honed faces [plane, middle and swell]; sciecie: slope of the sheared top under the grain; tor: its track */
+/** pudlo: box of the stone; gladkie: honed faces [plane, middle and swell] */
 export const KAMIEN = {
   pudlo: [-0.625, -0.03, -0.635, 0.855, 3.395, 0.545],
   gladkie: [
@@ -32,12 +32,6 @@ export const KAMIEN = {
       [-0.951042, 0.005585, 0.309012, 0.550866],
       [-0.5757, 0.6, 0, 0],
     ],
-  ],
-  sciecie: [0.571497, 0.649295, 0.501805, 1.814091],
-  tor: [
-    [-0.448883, 3.228742, -0.031389],
-    [-0.279297, 3.054867, -0.01953],
-    [-0.109712, 2.900821, -0.007672],
   ],
 };
 /** Light, room, matter and the first drawing as the sculptor set them; places from the foot of the stone. */

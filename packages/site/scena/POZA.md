@@ -2,11 +2,11 @@
 
 Made from `scena/poza.js` by `node narzedzia/poza-md.mjs`. Do not edit by hand.
 
-The scene knows numbers, not progress. `partytura.js` returns an object with any of these keys; keys that are left out keep their last value.
+The scene knows numbers, not progress. `poza(t)` of `blok1-dane.js` returns an object with any of these keys; keys that are left out keep their last value.
 Numbers outside the range are cut to it (and reported once by the event `blad`, code `zakres`). An unknown key is an error.
 
 ```js
-import { pozaHero, miesz, torZiarna, KADRY } from './scena/poza.js'; // pure, works in Node
+import { pozaHero, cienHero } from './scena/poza.js'; // pure, works in Node
 import { createScene } from './scena/scena.js';
 
 const scena = createScene(canvas, { uklad: 'szeroki' | 'wysoki', jakosc: 'pelna' | 'lekka' }); // made for one layout: when the window takes the other one, make it again
@@ -59,12 +59,6 @@ carries the camera over by itself, so 1 cm of the path inside is 11 cm of the qu
 | `odchyl` | -5 … 5 | 0 | deg | swiatlo | yes | the splinter leans away about its foot |
 | `rysa` | 0 … 1 | 0 | - | swiatlo | yes | hairline crack on the stone that is still whole: runs from the notch down to the foot and branches. Only while szczelina is 0 |
 | `swiatloSzpary` | 0 … 4 | 0 | - | swiatlo | yes | light that stands in the open gap and lies on the fresh break |
-| `okruchy` | 0 … 1 | 0 | - | swiatlo | yes | crumbs and a little dust that the break throws out: share of their fall, 0 and 1 show nothing |
-| `ziarno` | 0 … 6 | 0 | - | swiatlo | yes | size of the grain of sand; 0 hides it, 1 is 14 mm across |
-| `ziarnoX` | -3 … 3 | 0 | m | swiatlo | yes | its place. torZiarna(t) gives a whole run: rolls down the sheared face, over the edge, into the crack |
-| `ziarnoY` | -1 … 4 | 3 | m | swiatlo | yes | (as above) |
-| `ziarnoZ` | -3 … 3 | 0 | m | swiatlo | yes | (as above) |
-| `ziarnoObrot` | -7200 … 7200 | 0 | deg | swiatlo | yes | how far it has rolled |
 | `lampa` | 0 … 3 | 1 | - | outside the stone | yes | raking lamp that only the stone sees |
 | `lampaAzymut` | -180 … 180 | 72 | deg | outside the stone | yes | where it stands: 0 at the viewer, 90 on the right |
 | `lampaWysokosc` | 0 … 80 | 4 | deg | outside the stone | yes | how high, seen from the middle of the stone |
@@ -112,7 +106,6 @@ CSS px from the upper left corner of the canvas, `[x, y]`; a point behind the ca
 | `rysa` | polyline of the crack on the front of the stone, top to bottom |
 | `wrab` | mouth of the notch in the shadow on the wall |
 | `cien` | box of the shadow on the wall |
-| `ziarno` | the grain |
 | `napis` | box of users.pesel (inside) |
 | `nisze` | `{ profil, payu, p24, faktura }`, each `{ x, y, szer, wys, widoczna }`: upper left corner as it stands on the screen, size of its box, whether the eye sees it (inside only) |
 | `pasma` | the five bands of the cut shadow as they are now: `[left, right, middle, half thickness]` each, from above; null while the shadow is whole |

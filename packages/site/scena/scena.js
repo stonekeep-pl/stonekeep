@@ -22,7 +22,7 @@ import {
 } from './mat.js';
 import { KAMIEN, SWIATLO } from './kamien-dane.js';
 import * as S from './skora.glsl.js';
-import { KADRY, POZA, cienHero, domyslna, droga } from './poza.js';
+import { POZA, cienHero, domyslna } from './poza.js';
 import { KSZTALT, NAJWEZSZY } from './przejscie.js';
 import { KU, LOSY, PRZEZ, linia, ustawLinie } from './zlom.js';
 
@@ -267,6 +267,9 @@ export function createScene(canvas, opcje = {}) {
       r.postMessage([co, g]);
     });
 
+  // m: where the hairline from the top begins, a little above the rib of the honed face it is drawn on (opcje.rysaZGory may say it)
+  const RYSA_OD = typeof opcje.rysaZGory === 'number' ? opcje.rysaZGory : 2.93;
+
   /* ---------- programs ---------- */
   const E = G.VS_EKRAN;
   const PROGRAMY = {
@@ -287,8 +290,6 @@ export function createScene(canvas, opcje = {}) {
     potem: {
       glebia: [G.VS_GLEBIA, G.FS_GLEBIA],
       wstega: [G.VS_WSTEGA, G.FS_GLEBIA],
-      okruchy: [G.VS_OKRUCHY, G.FS_OKRUCHY],
-      pylek: [G.VS_PYLEK, G.FS_PYLEK],
       odbitka: [E, G.FS_ODBITKA],
       arkusz: [E, G.FS_ARKUSZ],
       dodaj: [E, G.FS_DODAJ],
@@ -397,12 +398,7 @@ export function createScene(canvas, opcje = {}) {
       znacz('wgrane');
       Z = z;
       // Where the visitor stands now the picture may need more than the stone: then it waits for that, and no still is taken away too early
-      if (
-        poza.ziarno > 0 ||
-        poza.prostowanie > 0 ||
-        (poza.okruchy > 0 && poza.okruchy < 1) ||
-        poza.swiat > 0
-      )
+      if (poza.prostowanie > 0 || poza.swiat > 0)
         z.reszta = await reszta;
       if (!aktualne()) return;
       rozmiar();
@@ -412,8 +408,8 @@ export function createScene(canvas, opcje = {}) {
       if (!z.reszta || !aktualne()) return;
       // The first opening of the stone must not pay for the first use of its programs
       for (const p of [
-        { swiat: 0, szczelina: 0, rysa: 1, ziarno: 1 },
-        { swiat: 0, szczelina: 20, okruchy: 0.5 },
+        { swiat: 0, szczelina: 0, rysa: 1 },
+        { swiat: 0, szczelina: 20 },
       ]) {
         await spokojnie(aktualne);
         if (!aktualne() || !(await rozgrzej([p], aktualne))) return;
@@ -1198,7 +1194,7 @@ export function createScene(canvas, opcje = {}) {
     SW = gosc ? gosc.swiatlo(p) : DZIEN;
     // The first picture may stand before the programs of the break and of the report are there: until then the whole stone and its whole shadow
     if (!Z.reszta)
-      p = { ...p, swiat: +(p.swiat >= 1), prostowanie: 0, papier: 0, okruchy: 0, ziarno: 0 };
+      p = { ...p, swiat: +(p.swiat >= 1), prostowanie: 0, papier: 0 };
     if (p.prostowanie > 0 || p.papier > 0) odbij(p);
     const w0 = p.swiat > 0 && p.swiat < 1 ? wstega(p, w, h) : null; // where on the screen the gap lies; null: nowhere
     // There is no quarry behind the stone: a pose that asks for it gets darkness
@@ -1385,8 +1381,9 @@ export function createScene(canvas, opcje = {}) {
       uTryb: [
         ciemno ? 1 : 0,
         portal ? clamp(2 * p.swiat, 0.001, 1) : 0,
-        opcje.rysaZGory ? 3.5 - 3.8 * rysa : 3.7 * rysa - 0.1,
-        M || !rysa ? 0 : (opcje.rysaZGory ? 0.003 : 0.0021) * Math.min(1, 4 * rysa),
+        opcje.rysaZGory ? RYSA_OD - (RYSA_OD + 0.3) * rysa : 3.7 * rysa - 0.1,
+        // from the top the hairline stays under the first millimetres of the gap, so that the line never gets thinner as it opens
+        !rysa || (M && !(opcje.rysaZGory && p.szczelina < 4)) ? 0 : opcje.rysaZGory ? 0.003 : 0.0021 * Math.min(1, 4 * rysa),
       ],
       uZGory: opcje.rysaZGory ? 1 : 0,
       uSzpara: sc([0.96, 1, 1.04], p.swiatloSzpary * (1 - 0.8 * p.podSwiatlo)),
@@ -1465,56 +1462,6 @@ export function createScene(canvas, opcje = {}) {
       gl.disable(gl.SCISSOR_TEST);
       gl.enable(gl.DEPTH_TEST);
     }
-    /* crumbs of the break, the grain */
-    const px = h / (2 * k.f),
-      sypie = p.okruchy > 0 && p.okruchy < 1;
-    if (sypie || p.ziarno > 0) {
-      gl.bindVertexArray(Z.pusty);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      const w2 = {
-        uPV: k.PV,
-        uOko: k.oko,
-        uWyj: wsp.uWyj,
-        uPrzez: PRZEZ,
-        uKu: KU,
-        uLinia: [9, Z.linia],
-      };
-      if (sypie) {
-        uzyj(Z, 'okruchy', {
-          ...w2,
-          uOkr: [p.okruchy, p.szczelina / 1000, px, 0],
-        });
-        gl.drawArrays(gl.POINTS, 0, 150);
-        st.rysowania++;
-      }
-      if (p.ziarno > 0) {
-        const q = [p.ziarnoX, p.ziarnoY, p.ziarnoZ],
-          n2 = KAMIEN.sciecie,
-          rr2 = 0.007 * p.ziarno,
-          od = dot(q, n2) - n2[3];
-        const w3 = {
-          ...w2,
-          uSzum: wsp.uSzum,
-          uJeden: 1,
-          uL: wsp.uL,
-          uLk: wsp.uLk,
-          uPyl: [...add(q, n2.slice(0, 3), rr2), rr2],
-          uPylN: [n2[0], n2[1], n2[2], clamp(1 - Math.abs(od) / 0.02)],
-          uPyl3: q,
-          uOsX: k.v.x,
-          uOsY: k.v.y,
-          uOsZ: k.v.z,
-          uObrotZ: p.ziarnoObrot * RAD,
-        };
-        for (const cz of [1, 0]) {
-          uzyj(Z, 'pylek', { ...w3, uPx: [px, cz] });
-          gl.drawArrays(gl.POINTS, 0, 1);
-          st.rysowania++;
-        }
-      }
-      gl.disable(gl.BLEND);
-    }
     gl.depthMask(true);
   }
 
@@ -1582,7 +1529,7 @@ export function createScene(canvas, opcje = {}) {
               p.blysk,
               p.blyskDo,
               y,
-              0.6 * plynnie(0, 0.05, p.cienLont) * (1 - plynnie(0.95, 1, p.cienLont)),
+              0, // no glow at the tip: light that falls through a gap has no fuse
             ],
           }
         : { uWieO: [0, 0, 1, 0] }),
@@ -1716,7 +1663,6 @@ export function createScene(canvas, opcje = {}) {
           [0.8, 2.3],
         ].map(([x, y]) => R(naScianie(-x, y))),
       ),
-      ziarno: R([p.ziarnoX, p.ziarnoY, p.ziarnoZ]),
       napis: null,
       rozjazd: null,
       nisze: null,
