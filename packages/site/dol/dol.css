@@ -542,6 +542,7 @@ html[data-dol=gotowe] .d-naruszenie .artefakt .art{font:400 max(17px,.9em)/1.4 v
 @media (min-width:64em){
 .d-raport{--op:51.58% 73.47%;--os:max(5.6vw,calc(51.32vw - 91.43svh))}
 .d-raport .kadr{height:max(100svh,540px);background:var(--kreda)}
+.d-raport .kadr>.tlo{background:#e7e3d8}/* the paper the floor of the first screen runs into (blok1.css, .blok2): the stone stands once, above */
 .wiersze{left:var(--os);top:13.45svh;width:calc(51.58vw + 45.56svh - min(15.4svh,7.7vw) - var(--os));z-index:1;container-type:inline-size}
 .wiersze>li{border:0}
 .rz{grid-template-columns:46% minmax(0,1fr) auto;align-items:end;height:5.3svh;min-height:0;padding:0 0 1.25svh;border-bottom:1.3px solid var(--tusz);font-size:min(3.1svh,3.2cqi);line-height:1}

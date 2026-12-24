@@ -111,17 +111,35 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
   clip-path: none;
 }
 
-/* the second sentence: the same floor, ordinary flow */
+/* the second sentence stands on the same floor, in the ordinary flow: one tone from the foot of the stone down to the
+   paper of the report, whose grain begins here, so that no edge marks where one section ends */
 .blok2 {
   position: relative;
-  padding: clamp(3.5rem, 13svh, 9rem) var(--b1-os) clamp(3rem, 11svh, 8rem);
-  background: linear-gradient(#e5e1d6, #e2ded3);
+  padding: clamp(2.6rem, 8.5svh, 6rem) var(--b1-os) clamp(1.6rem, 4.5svh, 3.5rem);
+  background: linear-gradient(#e5e1d6, #e7e3d8);
+}
+.blok2::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url(kadry/dol/ziarno.png) 0 100% / 144px repeat;
+  opacity: 0.5;
+  -webkit-mask-image: linear-gradient(transparent 10%, #000);
+  mask-image: linear-gradient(transparent 10%, #000);
+  pointer-events: none;
+}
+.blok2 .haslo {
+  position: relative;
+  z-index: 1;
+  font-size: var(--haslo);
+  font-weight: 300;
 }
 .blok2 .haslo .w {
   display: block;
 }
-.blok2 .haslo {
-  font-size: var(--haslo);
+/* the same words in two weights: what came, and what did not */
+.blok2 .haslo .r {
+  font-weight: 450;
 }
 
 /* the warning about the published 0.9.0: ordinary text where the page says who does what, in the block that
@@ -192,7 +210,10 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta > *::be
   }
   .blok2 {
     padding: 3.2rem var(--os) 3rem;
-    background: linear-gradient(#e5e1d6, #e5e1d6 45%, #f5f2e9); /* the report below is lighter on a phone */
+    background: linear-gradient(#e5e1d6, #e5e1d6 30%, #f5f2ea); /* the report below is chalk on a phone, without a picture */
+  }
+  .blok2::after {
+    content: none;
   }
   .blok2 .haslo {
     font-size: min(var(--haslo), 8.4vw);
