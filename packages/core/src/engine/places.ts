@@ -259,7 +259,7 @@ export async function lookInPlaces(
     for (const { column, kind } of look) {
       const params: unknown[] = [];
       let where: string;
-      if (kind === 'guess') where = guesses.match(column, params, riddles.includes(column));
+      if (kind === 'guess') where = guesses.match(table, column, params, riddles.includes(column));
       else {
         params.push(
           kind === 'key'
@@ -282,7 +282,7 @@ export async function lookInPlaces(
       else if (telling.includes(column)) {
         const more: unknown[] = [];
         const inside = await client.query<{ k: string }>(
-          `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${guesses.match(column, more, riddles.includes(column))}`,
+          `SELECT ${ids.id(table)} AS k FROM ${qt(schema, table)} WHERE ${guesses.match(table, column, more, riddles.includes(column))}`,
           more,
         );
         if (inside.rows.some((x) => !hits.has(x.k))) wider.add(column);

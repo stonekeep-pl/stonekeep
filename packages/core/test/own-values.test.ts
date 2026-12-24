@@ -78,10 +78,25 @@ describe('a phone with the number of a desk', () => {
     '600700800x12',
     '(600) 700 800 #12',
     '600 700 800, wew 1203 (recepcja)',
-  ])('%s is looked for without it', (value) => {
-    for (const text of ['600700800', `tel. ${value}`, '+48 600 700 800 wew. 99'])
+  ])('%s is that desk and no other', (value) => {
+    const desk = /([0-9]+)[^0-9]*$/.exec(value)?.[1] ?? '';
+    for (const text of [
+      `tel. ${value}`,
+      `600 700 800 wew. ${desk}`,
+      `+48 600-700-800 w.${desk}`,
+      `600700800&nbsp;ext. ${desk}`,
+    ])
       expect([text, finds('phone', value, text)]).toEqual([text, true]);
-    expect(finds('phone', value, 'nr 070080012')).toBe(false);
+    // Somebody else at another desk of the same phone, the phone alone, and digits run together.
+    for (const text of ['600 700 800 wew. 99', '600700800', '600 700 800 #9', 'nr 070080012'])
+      expect([text, finds('phone', value, text)]).toEqual([text, false]);
+  });
+
+  it('a phone without a desk is no phone with one, and a w alone is a word', () => {
+    expect(finds('phone', '600 700 800', 'tel. 600 700 800')).toBe(true);
+    expect(finds('phone', '600 700 800', 'zadzwoń 600 700 800 w 5 minut')).toBe(true);
+    expect(finds('phone', '600 700 800', '600 700 800 wew. 15')).toBe(false);
+    expect(finds('phone', '600 700 800', '600-700-800 w. 15')).toBe(false);
   });
 
   it('is cut only where a phone is left', () => {

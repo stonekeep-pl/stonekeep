@@ -328,19 +328,81 @@ describe('letters and phones that programs write in more than one way', () => {
     },
   );
 
-  it('a phone with the number of a desk is the same phone, hers and that of somebody else', async () => {
+  it('a phone and its desk: her desk is hers, another desk of the same phone is somebody else', async () => {
     await sql(
       url,
       `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
-       INSERT INTO klienci VALUES (1, 'anna@example.pl', '600 700 800 wew. 12'), (2, 'b@example.pl', '500 100 200');
-       CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'dzwonić 600-700-800'), (2, 'nr 070080012');
-       CREATE TABLE newsletter (id int PRIMARY KEY, telefon text); INSERT INTO newsletter VALUES (1, '+48600700800'), (2, '600 700 800 ext 7'), (3, '070080012');`,
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '22 123 45 67 wew. 12'), (2, 'b@example.pl', '22 123 45 67 wew. 15');
+       CREATE TABLE wpisy (id int PRIMARY KEY, tresc text);
+       INSERT INTO wpisy VALUES (1, 'dzwonić 22-123-45-67 w. 12'), (2, 'Bartek: 22 123 45 67 wew. 15'), (3, 'centrala 22 123 45 67'), (4, 'nr 234567125');
+       CREATE TABLE newsletter (id int PRIMARY KEY, telefon text);
+       INSERT INTO newsletter VALUES (1, '+48 22 123 45 67 wew.12'), (2, '22 123 45 67 ext 15'), (3, '221234567');`,
     );
     const r = await plan();
     expect(open(r, 'wpisy')).toMatchObject([{ columns: ['tresc'], rows: 1 }]);
-    expect(open(r, 'newsletter')).toMatchObject([{ columns: ['telefon'], rows: 2 }]);
-    // A company with one phone and many desks: it points at nobody alone.
-    await sql(url, "UPDATE klienci SET telefon = '600700800 w. 3' WHERE id = 2");
+    expect(open(r, 'newsletter')).toMatchObject([{ columns: ['telefon'], rows: 1 }]);
+    // Whatever is answered, the rows of Bartek and of the switchboard stay.
+    await engine().delete('1', 'delete', {
+      dryRun: false,
+      places: [
+        { table: 'wpisy', column: 'tresc', answer: 'hers' },
+        { table: 'newsletter', column: 'telefon', answer: 'hers' },
+      ],
+    });
+    expect(await sql(url, 'SELECT id FROM wpisy ORDER BY id')).toEqual([
+      { id: 2 },
+      { id: 3 },
+      { id: 4 },
+    ]);
+    expect(await sql(url, 'SELECT id FROM newsletter ORDER BY id')).toEqual([{ id: 2 }, { id: 3 }]);
+  });
+
+  it('the same desk of the same phone for two people points at nobody alone', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'anna@example.pl', '22 123 45 67 wew. 12'), (2, 'b@example.pl', '+48 22 123-45-67 w.012');
+       CREATE TABLE wpisy (id int PRIMARY KEY, tresc text); INSERT INTO wpisy VALUES (1, 'dzwonić 22 123 45 67 w. 12');`,
+    );
     expect(open(await plan(), 'wpisy')).toEqual([]);
+  });
+});
+
+describe('a short number of hers in a column of whole numbers is chance', () => {
+  it('a phone of 7 digits: found in a text and in a column of phones, never in a key or an order number', async () => {
+    await sql(
+      url,
+      `CREATE TABLE klienci (id int PRIMARY KEY, email text, telefon text);
+       INSERT INTO klienci VALUES (1, 'iii@ii.pl', '222 33 44'), (2, 'b@example.pl', '500 100 200');
+       CREATE TABLE zdarzenia (id int PRIMARY KEY, tresc text);
+       INSERT INTO zdarzenia VALUES (2223344, 'logowanie ok: klient515427@example.pl'), (5, 'oddzwonić 222-33-44'), (6, 'nic');
+       CREATE TABLE pozycje (id bigint PRIMARY KEY, ilosc int, numer_zamowienia bigint, cena numeric);
+       INSERT INTO pozycje VALUES (2223344, 2223344, 2223344, 2223344), (7, 1, 1, 1);
+       CREATE TABLE kontakty (id int PRIMARY KEY, telefon_kontaktowy bigint, nr text);
+       INSERT INTO kontakty VALUES (1, 2223344, NULL), (2, NULL, 'tel. 222 33 44'), (3, 5, 'x');`,
+    );
+    const r = await plan();
+    expect(open(r, 'zdarzenia')).toMatchObject([{ columns: ['tresc'], rows: 1 }]);
+    expect(open(r, 'pozycje')).toEqual([]);
+    expect(open(r, 'kontakty')).toMatchObject([{ rows: 2 }]);
+    expect(open(r, 'kontakty')[0]?.columns?.sort()).toEqual(['nr', 'telefon_kontaktowy']);
+    // Whatever is answered, the row of the log is no row of hers.
+    await engine().delete('1', 'delete', {
+      dryRun: false,
+      places: [{ table: 'zdarzenia', column: 'tresc', answer: 'hers' }],
+    });
+    expect(await sql(url, 'SELECT id FROM zdarzenia ORDER BY id')).toEqual([
+      { id: 6 },
+      { id: 2223344 },
+    ]);
+  });
+
+  it('a phone of 9 digits in an order number is chance too', async () => {
+    await sql(
+      url,
+      `${K} CREATE TABLE archiwum (id int PRIMARY KEY, numer bigint, opis text);
+       INSERT INTO archiwum VALUES (1, 600700800, 'x'), (2, NULL, 'tel 600 700 800');`,
+    );
+    expect(open(await plan(), 'archiwum')).toMatchObject([{ columns: ['opis'], rows: 1 }]);
   });
 });

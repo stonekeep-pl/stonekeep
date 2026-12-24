@@ -10,7 +10,15 @@ import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys } from './her-keys.js';
 import { namesSomebody, namesTable, bareName, personKeys } from './key-names.js';
-import { herPattern, holdsHers, type HerValues, type Hers } from './own-values.js';
+import {
+  herPattern,
+  hersIn,
+  holdsHers,
+  isNumberType,
+  isPhoneName,
+  type HerValues,
+  type Hers,
+} from './own-values.js';
 import { inTime, limited } from './short-reads.js';
 import { pointers } from './links.js';
 import type { PiiColumn } from './pii.js';
@@ -261,7 +269,7 @@ export interface Guesses {
    * Condition for the rows of a column found so; adds its value to `params`. `numbers`: the column holds
    * nothing but numbers of persons. In any other text a row with "1" alone says nothing about her.
    */
-  match: (column: string, params: unknown[], numbers: boolean) => string;
+  match: (table: string, column: string, params: unknown[], numbers: boolean) => string;
 }
 export const noGuesses: Guesses = {
   found: [],
@@ -332,8 +340,21 @@ export async function guessedColumns(
     params.push(short);
     return `btrim(${q(column)}::text) = ANY ($${params.length}::text[])`;
   };
-  const isHers = (column: string, params: unknown[]): string =>
-    pattern === undefined ? 'false' : holdsHers(pattern, params)(q(column));
+  // `2223344` in the key of a log or in an order number is chance; in a text or a column of phones it is her.
+  const whereIn = (table: string, column: string): 'text' | 'number' | 'key' => {
+    const info = catalog.tables.get(table);
+    const c = info?.columns.find((x) => x.name === column);
+    if (c === undefined || isPhoneName(column)) return 'text';
+    const own = info?.primaryKey.length === 1 && info.primaryKey[0] === column;
+    if (own || elsewhere.has(`${table} ${column}`)) return 'key';
+    return isNumberType(c.udtName) ? 'number' : 'text';
+  };
+  const hersAt = (table: string, column: string): Hers | undefined =>
+    pattern && hersIn(pattern, whereIn(table, column));
+  const isHers = (table: string, column: string, params: unknown[]): string => {
+    const these = hersAt(table, column);
+    return these === undefined ? 'false' : holdsHers(these, params)(q(column));
+  };
   const found: Guess[] = [];
   const searched = new Map<string, Set<string>>();
   const notSearched: Guesses['notSearched'] = left.map(({ table, column, more }) => ({
@@ -375,15 +396,23 @@ export async function guessedColumns(
     // A column the plan or the search by name already compares is not asked about twice.
     const values = info.columns.filter(
       (c) =>
-        (pattern !== undefined || late) &&
+        (late || hersAt(table, c.name) !== undefined) &&
         isLongText(c) &&
         !isKey(c.name) &&
         // Her number under the name of a key is compared with it; a text there may hold more.
         !(isNumber(c) && keysWithoutLink(catalog, config, table).includes(c.name)),
     );
     // Without any value of hers alone there is nothing to look for, and that is said.
-    if (pattern === undefined && !late)
-      searched.set(table, new Set(info.columns.filter(isLongText).map((c) => c.name)));
+    // Read for what it can hold: a column that cannot hold her values at all is searched as well.
+    if (!late)
+      searched.set(
+        table,
+        new Set(
+          info.columns
+            .filter((c) => isLongText(c) && hersAt(table, c.name) === undefined)
+            .map((c) => c.name),
+        ),
+      );
     if (numbers.length + values.length === 0) continue;
     if (late) {
       notSearched.push({ table, why: 'time' });
@@ -392,7 +421,7 @@ export async function guessedColumns(
     const params: unknown[] = [];
     const look = [
       ...numbers.map((c) => ({ c, strong: false, sql: isNumbers(c.name, params) })),
-      ...values.map((c) => ({ c, strong: true, sql: isHers(c.name, params) })),
+      ...values.map((c) => ({ c, strong: true, sql: isHers(table, c.name, params) })),
     ];
     const mine = own.get(table);
     let rest = mine && mine.size > 0 ? ` AND NOT ${ids.among(table, mine, params)}` : '';
@@ -436,7 +465,7 @@ export async function guessedColumns(
     notSearched,
     // Compared as a text: of a bare condition the server expects that half of the table meets it, and then it
     // reads a large table with one process instead of several. The rows are the same.
-    match: (column, params, numbers) =>
-      `(${numbers ? `${isNumbers(column, params)} OR ` : ''}${isHers(column, params)})::text = 'true'`,
+    match: (table, column, params, numbers) =>
+      `(${numbers ? `${isNumbers(column, params)} OR ` : ''}${isHers(table, column, params)})::text = 'true'`,
   };
 }

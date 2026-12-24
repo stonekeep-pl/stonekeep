@@ -66,7 +66,13 @@ export function parse(pattern: string): Node[][] {
         continue;
       }
       let node: Node;
-      if (c === '(') {
+      if (c === '(' && pattern.startsWith('(?!', at)) {
+        // What must not follow: it writes nothing, and the pattern itself decides whether a text counts.
+        at += 3;
+        branches();
+        at++;
+        node = { one: [''] };
+      } else if (c === '(') {
         if (!pattern.startsWith('(?:', at)) throw new Error('unknown group');
         at += 3;
         node = { any: branches() };
@@ -138,6 +144,8 @@ export const VALUES = [
   ['phone', '+380 44 123 45 67'],
   ['phone', '600 700 800 wew. 12'],
   ['phone', '123 45 67'],
+  ['phone', '222 33 44'],
+  ['phone', '22 123 45 67 w. 7'],
   ['number', '900102-03456'],
   ['number', 'AB 123456'],
   ['number', 'PL 525-000-11-22'],

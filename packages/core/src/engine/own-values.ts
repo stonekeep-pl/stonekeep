@@ -64,16 +64,25 @@ const escaped = (text: string): string =>
   text.replace(/[^]/gu, (c) => (/[\p{L}\p{N}]/u.test(c) ? letterOf(c) : `\\${c}`));
 
 /**
- * `600 700 800 wew. 12`, `ext. 12`, `x12`, `#12`: the number of a desk behind the phone. The same text is a
- * pattern of PostgreSQL and of JavaScript, for small letters. What is left has to be a number people call,
- * at least one of a town; otherwise nothing is cut.
+ * `600 700 800 wew. 12`, `ext. 12`, `w. 12`, `x12`, `#12`: the number of a desk behind the phone. Two desks are two
+ * phones: Bartek at 15 is not Anna at 12, and a phone without a desk is neither. A `w` without its dot is a word
+ * (`w 5 minut`). The same texts are patterns of PostgreSQL and of JavaScript, for small letters. What is left has
+ * to be a number people call, at least one of a town; otherwise nothing is cut.
  */
-const DESK = '([0-9])[^0-9a-z]*(?:wew[^0-9]*|ext[^0-9]*|[wx#][^0-9a-z]*)[0-9]{1,6}[^0-9]*$';
+const MARK = '(?:wew[^0-9]*|ext[^0-9]*|w\\.[^0-9a-z]*|x[^0-9a-z]*|#[^0-9a-z]*)';
+const DESK = `([0-9])[^0-9a-z]*${MARK}([0-9]{1,6})[^0-9]*$`;
+/** Only the number of the desk, as the first group. */
+const DESK_ONLY = `[0-9][^0-9a-z]*${MARK}([0-9]{1,6})[^0-9]*$`;
+/** Between the phone and the mark of a desk, also as programs write a space. */
+const BEFORE_DESK = '(?:[^0-9a-z]|%20|%a0|%c2%a0|&nbsp;|&#160;|&#xa0;|\\\\+u00a0)*';
 const digitsIn = (value: string): string => value.replace(/\D/g, '');
-const withoutDesk = (value: string): string => {
-  const cut = value.replace(new RegExp(DESK, 'i'), '$1');
-  return digitsIn(cut).length >= 7 ? cut : value;
+const deskOf = (value: string): { phone: string; desk?: string } => {
+  const found = new RegExp(DESK, 'i').exec(value);
+  if (found === null) return { phone: value };
+  const phone = value.slice(0, found.index) + (found[1] ?? '');
+  return digitsIn(phone).length >= 7 ? { phone, desk: String(Number(found[2])) } : { phone: value };
 };
+const withoutDesk = (value: string): string => deskOf(value).phone;
 const mailbox = (v: string): string =>
   v
     .split('@')
@@ -81,15 +90,21 @@ const mailbox = (v: string): string =>
     .join(AT);
 const apart = (digits: string): string => digits.split('').join(GAP);
 /** Digits alone: not a piece of a longer number. */
-const digitsOf = (digits: string, prefix = ''): string =>
-  `(?:^|[^0-9]|${ESCAPE})${prefix}${apart(digits)}(?:$|[^0-9])`;
+const digitsOf = (digits: string, prefix = '', after = '(?:$|[^0-9])'): string =>
+  `(?:^|[^0-9]|${ESCAPE})${prefix}${apart(digits)}${after}`;
+/** After her phone: her desk, or no desk at all. */
+const deskAfter = (desk: string | undefined): string =>
+  desk === undefined
+    ? `(?!${BEFORE_DESK}${MARK}[0-9])(?:$|[^0-9])`
+    : `${BEFORE_DESK}${MARK}0*${desk}(?:$|[^0-9])`;
 
 /** A pattern of PostgreSQL for one value, matched against the text in small letters. */
 export function patternOf(
   kind: 'mail' | 'phone' | 'number' | 'text',
   value: string,
 ): string | undefined {
-  const v = small(kind === 'phone' ? withoutDesk(value) : value);
+  const { phone, desk } = deskOf(value);
+  const v = small(kind === 'phone' ? phone : value);
   if (kind === 'mail')
     // Not `hanna@x.pl` for `anna@x.pl`, nor `anna@x.pl.example`; a full stop may end the sentence.
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
@@ -98,12 +113,17 @@ export function patternOf(
   const digits = v.replace(/\D/g, '');
   if (kind === 'phone') {
     // Too short for a phone of today: as it stands, the number of a town without its prefix.
-    if (digits.length < 9) return digits.length >= 7 ? digitsOf(digits) : undefined;
+    if (digits.length < 9)
+      return digits.length >= 7 ? digitsOf(digits, '', deskAfter(desk)) : undefined;
     // A prefix is marked as one, or it is the Polish one or that of her own record. Any other digits in
     // front make it another number.
     const own = digits.slice(0, -9).replace(/^0+/, '');
     const bare = [...new Set(['48', ...(own === '' ? [] : [own])])].join('|');
-    return digitsOf(digits.slice(-9), `(?:(?:(?:${PLUS}|00)${GAP}[0-9]{1,3}|${bare})${GAP})?`);
+    return digitsOf(
+      digits.slice(-9),
+      `(?:(?:(?:${PLUS}|00)${GAP}[0-9]{1,3}|${bare})${GAP})?`,
+      deskAfter(desk),
+    );
   }
   if (/^[\d\s.()/-]+$/.test(v)) return digits.length >= 7 ? digitsOf(digits) : undefined;
   // `cus_9f3a`, a uuid, `AB123456`: long, and no word of a language.
@@ -122,13 +142,14 @@ const certain = (text: string): string[] => text.split(/[^\u0020-\u007e]|i/);
  * Whoever changes `patternOf` changes this too; the test makes its texts out of the pattern itself.
  */
 export function likeOf(kind: 'mail' | 'phone' | 'number' | 'text', value: string): string {
-  const v = small(kind === 'phone' ? withoutDesk(value) : value);
+  const { phone, desk = '' } = deskOf(value);
+  const v = small(kind === 'phone' ? phone : value);
   const digits = v.replace(/\D/g, '');
   const parts =
     kind === 'mail'
       ? v.split(/[@+]/).flatMap(certain)
       : kind === 'phone'
-        ? digits.slice(-9).split('')
+        ? (digits.slice(-9) + desk).split('')
         : /^[\d\s.()/-]+$/.test(v)
           ? digits.split('')
           : kind === 'number'
@@ -145,7 +166,51 @@ export function likeOf(kind: 'mail' | 'phone' | 'number' | 'text', value: string
 export interface Hers {
   pattern: string;
   like: string[];
+  /**
+   * The same without the values that are only digits and as short as a phone, for a column of whole numbers:
+   * an order number, an amount, an article number has such digits by chance in a large table.
+   */
+  inNumbers?: Hers;
+  /** Without any value that is only digits, for the key of a row and a column that names a row elsewhere. */
+  inKeys?: Hers;
 }
+/** What a value is, for the columns it may stand in. */
+export type Weight = 'text' | 'long' | 'short';
+/** A phone, or a number that is only digits and not longer than one: by chance in any column of numbers. */
+export const weightOf = (kind: Kind | 'text', value: string): Weight => {
+  if (kind === 'mail') return 'text';
+  if (kind === 'phone') return 'short';
+  const v = small(value);
+  if (!/^[\d\s.()/-]+$/.test(v)) return 'text';
+  return digitsIn(v).length <= 9 ? 'short' : 'long';
+};
+/** The patterns of her values, each with its cheap look and its weight. */
+export type Patterns = Map<string, { like: string; weight: Weight }>;
+/** One question for all these patterns, with the smaller ones for numbers and keys. */
+export function hersOf(patterns: Patterns): Hers | undefined {
+  const of = (keep: (w: Weight) => boolean): Hers | undefined => {
+    const these = [...patterns].filter(([, e]) => keep(e.weight));
+    return these.length > 0
+      ? {
+          pattern: these.map(([p]) => p).join('|'),
+          like: [...new Set(these.map(([, e]) => e.like))],
+        }
+      : undefined;
+  };
+  const all = of(() => true);
+  if (all === undefined) return undefined;
+  const inNumbers = of((w) => w !== 'short');
+  const inKeys = of((w) => w === 'text');
+  return { ...all, ...(inNumbers ? { inNumbers } : {}), ...(inKeys ? { inKeys } : {}) };
+}
+/** A column called like a phone holds a phone, whatever its type. */
+export const isPhoneName = (column: string): boolean => PHONE.test(normalizeName(column));
+/** What may be looked for in a column: all, or nothing that is only digits by chance. */
+export const hersIn = (hers: Hers, where: 'text' | 'number' | 'key'): Hers | undefined =>
+  where === 'text' ? hers : where === 'number' ? hers.inNumbers : hers.inKeys;
+/** Types whose values are whole numbers or amounts, also as arrays. */
+export const isNumberType = (udtName: string): boolean =>
+  /^_?(?:int[248]|numeric|float[48]|money|oid)$/.test(udtName);
 
 /**
  * The condition for a text of PostgreSQL; its two values are added to `params` once. `CASE` and not `AND`:
@@ -192,11 +257,13 @@ const formOf = (value: string): 'mail' | 'phone' | undefined => {
 /** The same value in two spellings is one value. Always made by the server, on both sides of a comparison. */
 export const same = (kind: Kind, x: string): string => {
   const digits = (text: string): string => `regexp_replace(${text}, '\\D', '', 'g')`;
-  const phone = `regexp_replace(lower(${asText(x)}), '${DESK}', '\\1')`;
+  const small = `lower(${asText(x)})`;
+  const phone = digits(`regexp_replace(${small}, '${DESK}', '\\1')`);
+  const desk = `regexp_replace(substring(${small} from '${DESK_ONLY}'), '^0+(?=[0-9])', '')`;
   return kind === 'mail'
     ? `lower(btrim(${asText(x)}))`
     : kind === 'phone'
-      ? `right(CASE WHEN length(${digits(phone)}) >= 7 THEN ${digits(phone)} ELSE ${digits(asText(x))} END, 9)`
+      ? `CASE WHEN length(${phone}) >= 7 THEN right(${phone}, 9) || coalesce('w' || ${desk}, '') ELSE right(${digits(asText(x))}, 9) END`
       : `lower(regexp_replace(${asText(x)}, '[ .()/-]', '', 'g'))`;
 };
 
@@ -313,7 +380,7 @@ async function hersAmong(
   /** Does somebody else in the table of people have it? */
   taken: (kind: Kind, value: string) => boolean,
 ): Promise<{
-  patterns: Map<string, string>;
+  patterns: Patterns;
   left: HerValues['left'];
   shared: HerValues['shared'];
 }> {
@@ -321,7 +388,7 @@ async function hersAmong(
   const known = new Set<string>();
   /** Her own address and phone come first and do not count. */
   let counted = 0;
-  const patterns = new Map<string, string>();
+  const patterns: Patterns = new Map();
   const left: HerValues['left'] = [];
   const shared: HerValues['shared'] = [];
   for (const table of new Set(written.map((w) => w.table))) {
@@ -366,7 +433,7 @@ async function hersAmong(
         }
         if (table !== person) counted++;
         known.add(n);
-        patterns.set(pattern, likeOf(kind, value));
+        patterns.set(pattern, { like: likeOf(kind, value), weight: weightOf(kind, value) });
       }
       if (more > 0) left.push({ table, column, more });
       if (many > 0) shared.push({ table, column, values: many });
@@ -411,15 +478,13 @@ export async function herPattern(
       if (v !== null && s !== null && s !== '') row.push({ column, kind, v, s });
   }
   const keys = await herKeys(connection, catalog, config, subject);
-  const all = new Map<string, string>();
+  const all: Patterns = new Map();
   const add = (kind: Kind | 'text', v: string, to = all): void => {
     const pattern = patternOf(kind, v);
-    if (pattern !== undefined) to.set(pattern, likeOf(kind, v));
+    if (pattern !== undefined)
+      to.set(pattern, { like: likeOf(kind, v), weight: weightOf(kind, v) });
   };
-  const hers = (patterns: ReadonlyMap<string, string>): Hers | undefined =>
-    patterns.size > 0
-      ? { pattern: [...patterns.keys()].join('|'), like: [...new Set(patterns.values())] }
-      : undefined;
+  const hers = hersOf;
   const client = limited(connection, end, config.connection.statementTimeoutMs);
   const alone = await inTime(async () => {
     const written = await writtenInHerRows(client, catalog, config, mine.ids, mine.own);
@@ -444,7 +509,7 @@ export async function herPattern(
         return `${q(key)} IS DISTINCT FROM $${params.length}`;
       },
     );
-    const patterns = new Map<string, string>();
+    const patterns: Patterns = new Map();
     const shared = (x: Compared & { s: string }): boolean => others.has(named(x, x.s));
     for (const x of row) if (!shared(x)) add(x.kind, x.v, patterns);
     for (const k of keys) add('text', k.value, patterns);

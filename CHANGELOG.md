@@ -123,6 +123,13 @@
 - **A phone with an extension is the phone.** `600 700 800 wew. 12` was looked for as 070 080 012. What follows `wew.`,
   `w.`, `ext.`, `x` or `#` is left out now, here and in the rows of other people: several customers behind the phone of one
   company no longer count as one person. A number of 7 or 8 digits is looked for as it stands.
+- **A short number of hers is no evidence in a column of whole numbers.** A phone of 7 digits found the row of a log
+  whose key had the same digits, and "hers" deleted it. A phone, or a number of up to 9 digits, is now looked for in
+  texts and in columns called like a phone; a value that is only digits never in the key of a row or in a column that
+  names a row elsewhere. A place found by such a number and by her address in a text asks about each column apart.
+- **A phone with an extension is that extension.** `22 123 45 67 wew. 15` of Bartek was offered as hers because she has
+  `wew. 12`. Now another extension of the same phone is somebody else, and a phone without one is neither; `w.` needs
+  its dot, because `w 5 minut` is a word.
 - **A table that ran out of time is in one list only.** It could stand among the searched tables as well.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be

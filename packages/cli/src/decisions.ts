@@ -671,7 +671,9 @@ export async function askDecisions(
       await onePlace(u, first);
       continue;
     }
-    if (columns.length === 1 || u.kinds?.length || u.people) {
+    // A number that may be hers by chance and her address in a text are no one answer.
+    const mixed = (u.guess?.length ?? 0) > 0 && (u.guess?.length ?? 0) < columns.length;
+    if (columns.length === 1 || u.kinds?.length || u.people || mixed) {
       for (const column of columns) await onePlace(u, column);
       continue;
     }
