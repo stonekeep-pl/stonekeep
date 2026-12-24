@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto';
 import {
   isInnerAddress,
+  isKnownService,
   RECORD_COLUMNS,
   StonekeepError,
   UNDETERMINED,
@@ -133,6 +134,11 @@ const TO_UNKNOWN = [
   'Dane mogą wychodzić pod nieustalony adres',
   'Dokąd trafiają te dane i na jakiej umowie?',
 ] as const;
+/** A system of the client's own: there is no contract to ask about. */
+const TO_OWN = [
+  'Dane mogą trafić do kolejnego własnego systemu',
+  'Do czego ten system potrzebuje tych danych?',
+] as const;
 const OTHER: Partial<Record<ChangeKind, string>> = {
   'control-changed': 'Zmieniono zasady kontroli',
   'exception-ended': 'Skończył się czas, na który dopuszczono przekazywanie danych',
@@ -144,10 +150,15 @@ const FACT: Partial<Record<ChangeKind, string>> = {
   'path-removed': 'Miejsce, do którego program już nie przekazuje danych',
 };
 
+const CALLS = 'połączenia z siecią, których nie opisano';
+interface Group {
+  what: string;
+  about: string;
+  question: string;
+  accepted: string;
+}
 /** Many files or calls are one question for the client; the engineers have the list. */
-const TOGETHER: Partial<
-  Record<ChangeKind, { what: string; about: string; question: string; accepted: string }>
-> = {
+const TOGETHER: Partial<Record<ChangeKind, Group>> = {
   'unread-file': {
     what: 'Niesprawdzone zmiany',
     about: 'pliki programu',
@@ -156,11 +167,30 @@ const TOGETHER: Partial<
   },
   'unknown-recipient': {
     what: 'Nieznany odbiorca',
-    about: 'połączenia z siecią, których nie opisano',
+    about: CALLS,
     question: 'Dokąd idą te połączenia i czy są w nich dane osobowe?',
     accepted: 'Połączenia z siecią, które dopuszczono wyjątkiem',
   },
 };
+/** Calls of `openai` and the like: who gets them is known, and what is in them is not. */
+const TO_SERVICES = {
+  what: 'Nieznana treść zapytań',
+  about: 'zapytania do znanych usług',
+  question: 'Co jest w tych zapytaniach i czy są w nich dane osobowe?',
+  next: 'ustala, co jest w zapytaniach do znanych usług',
+};
+const TO_ANYBODY = {
+  what: 'Nieznany odbiorca albo treść',
+  about: CALLS,
+  question: 'Dokąd idą te połączenia, co w nich jest i czy są to dane osobowe?',
+  next: 'ustala, dokąd idą połączenia, których nie opisano, i co w nich jest',
+};
+/** What these items have in common, when the words of their kind do not fit all of them. */
+function wordsForCalls(calls: readonly ChangeItem[]): typeof TO_SERVICES | undefined {
+  const known = calls.filter(isKnownService).length;
+  if (known === 0) return undefined;
+  return known === calls.length ? TO_SERVICES : TO_ANYBODY;
+}
 /** Why a file was not read, in the words of the client. */
 const UNREAD: Readonly<Record<UnreadReason, string>> = {
   language: 'napisane w języku, którego Stonekeep nie czyta',
@@ -320,7 +350,12 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       exception: exceptionOf(i),
     };
     const field = FIELD_KINDS[i.kind];
-    const way = i.kind === 'new-path' && i.sink === 'unknown' ? TO_UNKNOWN : WAY_KINDS[i.kind];
+    const way =
+      i.kind === 'new-path' && i.sink === 'unknown'
+        ? TO_UNKNOWN
+        : i.kind === 'new-recipient' && i.sink === 'own'
+          ? TO_OWN
+          : WAY_KINDS[i.kind];
     const other = OTHER[i.kind];
     const fact = FACT[i.kind];
     const stopped = i.decision === 'block';
@@ -394,13 +429,14 @@ export function buildReleaseReport(input: ReleaseReportInput): {
         continue;
       }
       const same = review.items.filter((x) => x.kind === i.kind && x.decision !== 'show');
+      const words = wordsForCalls(same) ?? group;
       entries.push({
         ...base,
         key: digest(review.scope.organization ?? '', review.scope.project, i.kind),
-        what: group.what,
-        about: `${group.about} (${same.length})`,
+        what: words.what,
+        about: `${words.about} (${same.length})`,
         state: same.some((x) => x.decision === 'block') ? 'stopped' : 'open',
-        question: group.question,
+        question: words.question,
       });
     } else if (fact !== undefined) gone.set(fact, [...(gone.get(fact) ?? []), base.about]);
   }
@@ -541,6 +577,7 @@ export function buildReleaseReport(input: ReleaseReportInput): {
     (e) => e.entry.state !== 'settled' && e.entry.answers === null && !TOGETHER[e.item.kind],
   );
   const unnamed = numbered.some((e) => e.item.kind === 'unknown-recipient');
+  const calls = review.items.filter((i) => i.kind === 'unknown-recipient' && i.decision !== 'show');
   const next: ReleaseReport['next'] = [
     ...(gaps.length > 0
       ? [{ who: 'zespół programistów', what: 'uzupełnia braki i przygotowuje raport jeszcze raz' }]
@@ -553,7 +590,12 @@ export function buildReleaseReport(input: ReleaseReportInput): {
       ? [{ who, what: 'sprawdza treść informacji dla osób, których dane dotyczą' }]
       : []),
     ...(unnamed
-      ? [{ who: 'zespół programistów', what: 'ustala, dokąd idą połączenia, których nie opisano' }]
+      ? [
+          {
+            who: 'zespół programistów',
+            what: wordsForCalls(calls)?.next ?? 'ustala, dokąd idą połączenia, których nie opisano',
+          },
+        ]
       : []),
     ...(count('file') + count('field') + count('table') + unread.length > 0
       ? [

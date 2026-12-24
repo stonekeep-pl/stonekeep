@@ -44,6 +44,7 @@ export {
   changeToGithub,
   changeToGitlab,
   changeToSarif,
+  isKnownService,
   renderChangeMarkdown,
   renderChangeText,
   type ChangeFormatOptions,

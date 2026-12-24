@@ -442,10 +442,17 @@ function removeFrom(s: Step, isAi: boolean, ctx: Ctx): Edit | undefined {
           ? make(s.pos, `${own}: ${by}`)
           : make({ ...s.pos, start: s.pos.start + head.length }, by);
       }
-      const behind = /^\s*,[^\S\n]*(?:\n[^\S\n]*)?/.exec(text.slice(s.pos.end, s.pos.end + 200));
-      if (behind) return make({ ...s.pos, end: s.pos.end + behind[0].length }, '');
-      const before = /,\s*$/.exec(text.slice(Math.max(0, s.pos.start - 200), s.pos.start));
-      return make({ ...s.pos, start: s.pos.start - (before?.[0].length ?? 0) }, '');
+      const before = text.slice(Math.max(0, s.pos.start - 200), s.pos.start);
+      const behind = text.slice(s.pos.end, s.pos.end + 200);
+      const take = (left = '', right = ''): Edit =>
+        make({ ...s.pos, start: s.pos.start - left.length, end: s.pos.end + right.length }, '');
+      // the only one there: `{}` is left, and no spaces between the braces
+      const open = /([{[(])(\s*)$/.exec(before);
+      const close = /^(\s*(?:,\s*)?)([}\])])/.exec(behind);
+      if (open && close && `${open[1]}${close[2]}`.match(/^(?:\{\}|\[\]|\(\))$/))
+        return take(open[2], close[1]);
+      const comma = /^\s*,[^\S\n]*(?:\n[^\S\n]*)?/.exec(behind)?.[0];
+      return comma === undefined ? take(/,\s*$/.exec(before)?.[0]) : take('', comma);
     }
     default:
       return undefined;

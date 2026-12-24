@@ -173,6 +173,20 @@ Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w
 
 Te miejsca są **niesprawdzone**, a nie czyste.
 
+Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sami:
+
+- wiersz z `$wpdb->get_row()` albo podobnej metody, który `json_encode` wysyła dalej w całości, np. przez cURL.
+  Raport zna wtedy tylko zapytanie SQL, a nie pola;
+- dane odłożone do obiektu na początku pliku, gdy klucz powstaje w trakcie działania (`stan[id] = klient`) albo gdy
+  inny plik ten obiekt zapisuje, a inny odczytuje, np. w dzienniku;
+- pole klasy, np. `this.notatka`, któremu przeczytany kod nie nadaje wartości. `pr` pokazuje samo połączenie, bez nazwy
+  pola i bez pytania;
+- cały obiekt opisany tylko w JSDoc (`@param {Klient} k`) i przekazany do usługi, np. Mixpanel. `pr` pokazuje
+  połączenie, ale nie pola. Pojedyncze pole (`k.email`) znajduje.
+
+Bardzo duży projekt może potrzebować kilku GB pamięci. Najwyższe wyniki w naszych próbach to około 2,4 GB
+dla `flows` i 3,1 GB dla `pr`, który czyta dwie wersje kodu.
+
 Gdy wartość przechodzi po drodze przez nieznaną funkcję albo przez więcej niż jeden obiekt, na końcu może to
 być już inna wartość. Taka ścieżka jest zawsze pytaniem do człowieka.
 
