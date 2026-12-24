@@ -12,7 +12,7 @@ const folder = fileURLToPath(new URL('../src/engine/', import.meta.url));
 /** One text for every server. */
 const SHARED = [
   ...['copy', 'elsewhere', 'hanging', 'her-keys', 'key-names', 'kinds', 'left-out', 'looking'],
-  ...['others', 'ownership', 'pii', 'places', 'statements', 'unclear-rows', 'unnamed'],
+  ...['others', 'ownership', 'pii', 'places', 'statements', 'unclear-rows', 'unnamed', 'walls'],
 ];
 /** Asks PostgreSQL in its own words, and where another server runs, this part is not asked or has its own. */
 const OWN_WORDS = [
@@ -20,16 +20,20 @@ const OWN_WORDS = [
   ...['large-objects', 'links', 'mask', 'own-code', 'own-values', 'postgres', 'replication'],
   ...['row-plan', 'schema-mark', 'scope', 'settle', 'short-reads', 'sql', 'staying', 'unseen'],
   ...['unsupported', 'way', 'ways-out'],
+  // Large objects, parts of a table on another server, and what a function only computes: PostgreSQL alone.
+  ...['object-places', 'only-computes', 'parts'],
 ];
 /** Parts that another server never reaches, and why. */
 const NEVER_REACHED: Readonly<Record<string, readonly string[]>> = {
   // Tables that inherit from a table: only PostgreSQL has them, so the list of heirs is empty elsewhere.
   copy: ['::regclass'],
+  // The cheap look of `LIKE ANY` before a phone is compared: MySQL and MariaDB compare every row instead.
+  places: ['::text'],
 };
 /** No statement in them. */
 const NO_SQL = [
   ...['built-text', 'bundle', 'commit', 'config', 'context', 'graph', 'index', 'password-key'],
-  ...['plan-facts', 'shop-config', 'strategies', 'types'],
+  ...['chance', 'plan-facts', 'shop-config', 'strategies', 'types'],
 ];
 
 const PATTERNS =

@@ -92,3 +92,17 @@ export function personKeys(catalog: Catalog, subject: string, table: string): Fo
 /** In a composite key (`tenant_id, user_id`) the last column names the person. */
 export const isClearKey = (fk: ForeignKeyInfo, subject: string): boolean =>
   fk.refTable === subject && namesPerson(fk.columns.at(-1) ?? '', subject);
+
+/**
+ * Words for people by their form, where the rules know no such word: `salesmen`, `moderators`,
+ * `konsultanci`, `polecajacy`. Unsure is yes, so a list of things may be asked about.
+ */
+const ROLE_NAME =
+  /(?:m[ae]n|people|persons?|ers?|ors?|ists?|ees?|istants?|ultants?|mates?|heirs?|guides?|coach(?:es)?|cy|rzy|(?<!o)sci|nci|owie|istki|antki|ksiegow[aiey]|polozn[ae]|konsultant|zaloga|kadra|obsluga|ekipa|brygada|druzyna|stron[ay]|part(?:y|ies)|famil(?:y|ies)|ofiar[ay])$/;
+/** The same endings in things a shop has. */
+const THING_NAME =
+  /(?:order|offer|banner|slider|voucher|container|poster|layer|paper|filter|parameter|sticker|folder|header|footer|number|letter|newsletter|cover|buffer|register|calendar|colou?r|factor|sector|sensor|carrier|tier|fee|list|numer|kolor|towar|rower|przewoznicy)s?$/;
+export const namesRole = (table: string): boolean => {
+  const name = normalizeName(table);
+  return ROLE_NAME.test(name) && !THING_NAME.test(name);
+};

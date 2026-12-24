@@ -66,6 +66,10 @@ function roomIn(rawType: string | undefined): number | undefined {
   return size === undefined ? Infinity : Number(size);
 }
 
+/** `text[]`, `String[]`, `integer array`: many values in one column. */
+export const isList = (type: string | undefined): boolean =>
+  /\[\s*\d*\s*\]|\barray\b/i.test(type ?? '');
+
 /**
  * Can a column of the new type hold something that the old one could not, so that an answer about the old
  * one says too little? A date that became a text, or a code that became a sentence. Not a few characters
@@ -75,6 +79,8 @@ function roomIn(rawType: string | undefined): number | undefined {
 export function holdsMore(was: string | undefined, is: string | undefined): boolean {
   const [before, now] = [roomIn(was), roomIn(is)];
   if (before === undefined || now === undefined) return false;
+  // many values where there was one: also numbers, which a list of them keeps closed for `openness`
+  if (isList(is) && !isList(was)) return true;
   // a structure holds many values where a text held one
   if (openness(is) === 'any' && openness(was) !== 'any') return true;
   if (now <= before) return false;

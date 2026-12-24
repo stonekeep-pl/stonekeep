@@ -215,6 +215,8 @@ function noteText(
       return `W wersji bazowej uszkodzone są pliki: ${items}. Nie wiadomo, co się w nich zmieniło. Porównaj je ręcznie.`;
     case 'base-map-moved':
       return `W wersji bazowej mapa była w innym miejscu: ${items}. Porównano z tamtą mapą.`;
+    case 'map-incomplete':
+      return `Mapę danych (${items}) zapisał skan, który nie odczytał albo nie ocenił wszystkich plików schematu, więc może w niej brakować pól. Uruchom „stonekeep scan”, usuń przyczyny, które wymieni, i zatwierdź pełną mapę.`;
     case 'base-map-outside':
       return `Mapa danych leży poza repozytorium (${items}), więc nie ma wcześniejszej wersji. Porównano schematy obu wersji.`;
     case 'base-map-elsewhere':
@@ -358,7 +360,7 @@ export function renderReviewMarkdown(result: ReviewResult, options: ReviewRender
 
   const shown = findings.slice(0, Math.max(MAX_ROWS, important.length));
   const left = findings.slice(shown.length);
-  out.push(...table(shown, findings.length, command));
+  for (const one of table(shown, findings.length, command)) out.push(one);
   if (left.length > 0) {
     out.push(
       '',

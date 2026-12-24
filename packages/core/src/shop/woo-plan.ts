@@ -457,7 +457,7 @@ function judgeAdditional(report: WooReport, g: WooReportGroup, ordersJudged: Jud
   else if (g.matchedBy === 'account_id')
     findings.push(['erase_candidate', 'matched_by_account_id']);
   else findings.push(['person_decides', 'email_only_match']);
-  findings.push(...accountDoubts(report, ordersJudged));
+  for (const one of accountDoubts(report, ordersJudged)) findings.push(one);
   if (hasAny(g, INCOMPLETE)) findings.push(['person_decides', 'count_has_limits']);
   return mostCautious(findings);
 }

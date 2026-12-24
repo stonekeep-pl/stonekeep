@@ -297,6 +297,8 @@ function walkSchema(w: Walker, node: YAMLMap, entity: string, prefix: string, de
     };
     const rawType = inner.type ?? own.type;
     if (rawType !== undefined) field.rawType = rawType;
+    // an array of texts: recognition reads the element, the question about an answer sees the list
+    if (own.type === 'array' && inner.type !== undefined) field.fullType = `${inner.type}[]`;
     const format = own.format ?? inner.format;
     if (format !== undefined) field.format = format;
     w.out.push(

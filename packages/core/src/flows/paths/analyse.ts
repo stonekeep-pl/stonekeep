@@ -223,7 +223,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       unread(done.syntaxErrors, 'syntax');
       unread(done.tooDeep, 'too_deep');
       unread(done.late, 'time');
-      warnings.push(...done.warnings);
+      for (const one of done.warnings) warnings.push(one);
     }
     const php = lowerPhp({ files: project.php, program, ...stage(READ_ALL) });
     unread(php.syntaxErrors, 'syntax');
@@ -266,7 +266,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
       );
     else for (const fn of left?.fns ?? []) gaps.push({ code: NOT_SETTLED, pos: fn.pos });
   }
-  gaps.push(...program.gaps, ...(engine?.result().gaps ?? []));
+  for (const one of [program.gaps, engine?.result().gaps ?? []].flat()) gaps.push(one);
   const named = new Set(coverage.unread.map((u) => u.file));
   unread(
     (engine?.result().tooDeep ?? []).filter((f) => !named.has(f)),
@@ -439,7 +439,7 @@ function readProject(
       (file) => coverage.unread.push({ file: inside(file), reason: 'unreadable' }),
       { onLink: (rel) => links.push(inside(rel)), onSkipped: (rel) => skipped.push(inside(rel)) },
     );
-    out.paths.push(...files.map(inside));
+    for (const one of files.map(inside)) out.paths.push(one);
   };
   list('');
   // scripts of the CI are code of the project like any other
@@ -571,7 +571,9 @@ function leadsToUnreadCode(root: string, rel: string): boolean {
 function readSource(root: string, path: string): string | { reason: 'too_large' | 'unreadable' } {
   const absolute = join(root, path);
   try {
-    if (statSync(absolute).size > MAX_FILE_BYTES) return { reason: 'too_large' };
+    const found = statSync(absolute);
+    if (!found.isFile()) return { reason: 'unreadable' }; // a pipe would be waited for
+    if (found.size > MAX_FILE_BYTES) return { reason: 'too_large' };
     return decodeSource(readFileSync(absolute)) ?? { reason: 'unreadable' };
   } catch {
     return { reason: 'unreadable' };

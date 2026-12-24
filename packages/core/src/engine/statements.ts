@@ -87,7 +87,8 @@ function updateStep(
     if (c.value === null) return `(${among} AND ${q(c.column)} IS NOT NULL)`;
     seen.push(String(c.value));
     const sql = sqlOf(catalog);
-    return `(${among} AND ${sql.differs(sql.text(q(c.column)), `$${seen.length}`)})`;
+    // Not IS DISTINCT FROM: it looks for `=` by its name alone.
+    return `(${among} AND coalesce(${sql.eq(sql.text(q(c.column)), sql.param(seen.length, 'text'))}, false) IS FALSE)`;
   });
   return {
     sql: `UPDATE ${qt(ids.schema, table)} SET ${sets.join(', ')} WHERE ${where}`,

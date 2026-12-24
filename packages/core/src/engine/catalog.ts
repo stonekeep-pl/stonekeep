@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { isDivided, isPart } from './parts.js';
 import { StonekeepError } from '../errors.js';
 import { configForeignKeys, type ConnectorConfig } from './config.js';
 import type { Dialect } from './dialect.js';
@@ -22,6 +23,8 @@ export interface TableInfo {
   name: string;
   columns: ColumnInfo[];
   primaryKey: string[];
+  /** The columns of every unique index, the primary key included: what cannot be there twice. */
+  unique?: string[][];
 }
 
 export interface ForeignKeyInfo {
@@ -52,7 +55,10 @@ export interface Catalog {
   sql?: Dialect;
   /** Columns that are keys into another schema: links as well, although no table here is behind them. */
   outside?: { table: string; columns: string[] }[];
-  /** Materialized views and foreign tables of this schema: no tables, but they store rows. */
+  /**
+   * Materialized views and foreign tables of this schema, and tables with a part on another server
+   * (`parts.ts`): no tables for us, but they store rows.
+   */
   stored?: ReadonlySet<string>;
   /** Tables of other schemas in a widened catalog (`widen`), by their key there. */
   far?: ReadonlyMap<string, { schema: string; name: string }>;
@@ -108,7 +114,7 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
          ON t.table_schema = c.table_schema AND t.table_name = c.table_name
       WHERE c.table_schema = $1 AND t.table_type = 'BASE TABLE'
         AND NOT EXISTS (SELECT 1 FROM pg_class p JOIN pg_namespace pn ON pn.oid = p.relnamespace
-                         WHERE pn.nspname = c.table_schema AND p.relname = c.table_name AND p.relispartition)
+                         WHERE pn.nspname = c.table_schema AND p.relname = c.table_name AND (${isPart('p')} OR ${isDivided('p.oid')}))
       ORDER BY c.table_name, c.ordinal_position`,
     [schema],
   );
@@ -136,6 +142,18 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
     [schema],
   );
 
+  const unique = await client.query<{ t: string; c: string | null }>(
+    `SELECT t.relname::text AS t,
+            (SELECT json_agg(a.attname ORDER BY k.ord) FROM unnest(i.indkey) WITH ORDINALITY k (num, ord)
+               JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.num
+              WHERE k.ord <= i.indnkeyatts)::text AS c
+       FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = $1 AND i.indisunique AND i.indisvalid
+        AND i.indexprs IS NULL AND i.indpred IS NULL
+      ORDER BY 1, 2`,
+    [schema],
+  );
+
   const tables = new Map<string, TableInfo>();
   for (const row of columns.rows) {
     let table = tables.get(row.table_name);
@@ -154,6 +172,11 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
       identity: identity === 'ALWAYS' || identity === 'BY DEFAULT' ? identity : null,
       generated: row.is_generated === 'ALWAYS',
     });
+  }
+
+  for (const { t, c } of unique.rows) {
+    const table = tables.get(t);
+    if (table && c !== null) table.unique = [...(table.unique ?? []), JSON.parse(c) as string[]];
   }
 
   const foreignKeys: ForeignKeyInfo[] = [];
@@ -181,7 +204,7 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
   }
   const stored = await client.query<{ t: string }>(
     `SELECT c.relname::text AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = $1 AND c.relkind IN ('m', 'f') AND NOT c.relispartition`,
+      WHERE n.nspname = $1 AND (c.relkind IN ('m', 'f') OR (c.relkind IN ('r', 'p') AND ${isDivided('c.oid')}))`,
     [schema],
   );
   return {
@@ -209,7 +232,7 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
     if (!t)
       problems.push(
         raw.stored?.has(name) === true
-          ? `${where}: "${name}" is no table of this database. Its rows live on another server, or it is a materialized view, so nothing can be planned for it here.`
+          ? `${where}: "${name}" is a view, lies on another server or has a part there, so nothing here reads or changes it. Name its parts in this database instead`
           : `${where}: table "${name}" not found in schema "${raw.schema}"`,
       );
     return t;

@@ -9,7 +9,7 @@ import type { Catalog, ColumnInfo, ForeignKeyInfo } from './catalog.js';
 import type { FarKey } from './links.js';
 import { holdsHers, type Hers } from './own-values.js';
 import type { Guard } from './settle.js';
-import { asText, q, qList, qTuple } from './sql.js';
+import { asText, EQ, MATCHES, NE, q, qList, qTuple } from './sql.js';
 
 /** How the rows of one table are told apart. */
 export interface Identity {
@@ -35,6 +35,26 @@ export interface Dialect {
   anyOf: (value: string, place: number) => string;
   differs: (a: string, b: string) => string;
   same: (a: string, b: string) => string;
+  /**
+   * Equal as the server itself means it, whatever operators a shop added: `OPERATOR(pg_catalog.=)` on PostgreSQL.
+   * MySQL and MariaDB compare letter by letter: their `=` follows the collation (`ł` = `l`, `A` = `a`,
+   * trailing spaces do not count) and turns a text into a number (`'7abc' = 7`).
+   */
+  eq: (a: string, b: string) => string;
+  ne: (a: string, b: string) => string;
+  /** Is the text one of a list given as one value (`param(n, 'text[]')`)? By `eq`. */
+  eqAny: (value: string, list: string) => string;
+  /** Is the text one of the values these SELECTs give? `{ value, from }` is `SELECT value FROM from`. By `eq`. */
+  inSelect: (value: string, rows: readonly { value: string; from: string }[]) => string;
+  /**
+   * Does a row of `from` (with `where`) hold these values together? Each pair: a value of this row, the one of
+   * that row. By `eq`.
+   */
+  sameRow: (pairs: readonly (readonly [string, string])[], from: string, where: string) => string;
+  /** A text against a pattern of the engine in ASCII, where letter case does not matter. */
+  regex: (text: string, pattern: string) => string;
+  /** The placeholder `$n` as a value of `type` (`text`, `text[]`, the type of a column). */
+  param: (place: number, type: string) => string;
   /** Without the signs people put between digits, in small letters. */
   bareNumber: (value: string) => string;
   /** Is one of her values in this column, read as text in small letters? Adds to `params`. */
@@ -97,6 +117,10 @@ export interface OtherServer {
   isAnonymous: (column: ColumnInfo, ref: string) => string;
 }
 
+/** Types whose `=` is that of `pg_catalog`. */
+const BUILT_IN =
+  /^(?:smallint|integer|bigint|oid|tid|text|name|uuid|date|boolean|(?:numeric|character|timestamp|time)\b[ a-z()0-9,]*)$/;
+
 const postgres: Dialect = {
   text: (v) => `${v}::text`,
   asText,
@@ -108,12 +132,22 @@ const postgres: Dialect = {
   anyOf: (v, place) => `${v} = ANY ($${place}::text[])`,
   differs: (a, b) => `${a} IS DISTINCT FROM ${b}`,
   same: (a, b) => `${a} = ${b}`,
+  eq: (a, b) => `${a} ${EQ} ${b}`,
+  ne: (a, b) => `${a} ${NE} ${b}`,
+  eqAny: (v, list) => `${v} ${EQ} ANY (${list})`,
+  inSelect: (v, rows) =>
+    `${v} ${EQ} ANY (${rows.map((r) => `SELECT ${r.value} FROM ${r.from}`).join(' UNION ')})`,
+  // The values of this row get names first: a row compared with `IN` would look `=` up in `search_path`.
+  sameRow: (pairs, from, where) =>
+    `EXISTS (SELECT 1 FROM (SELECT ${pairs.map(([here], i) => `${here} AS a${i}`).join(', ')}) o, ${from} WHERE ${where} AND ${pairs.map(([, there], i) => `o.a${i} ${EQ} ${there}`).join(' AND ')})`,
+  regex: (t, p) => `${t} ${MATCHES} ${p}`,
+  param: (n, type) => `$${n}::${type}`,
   bareNumber: (v) => `lower(regexp_replace(${v}, '[ .()/-]', '', 'g'))`,
   matches: (c, hers, params) => holdsHers(hers, params)(c),
   given: (column) => `${column} IS NOT NULL`,
   nobody: (column) => `${column} IS NULL`,
-  someone: (text) => `${text} <> ''`,
-  noOne: (text) => `coalesce(${text}, '') = ''`,
+  someone: (text) => `${text} ${NE} ''`,
+  noOne: (text) => `coalesce(${text}, '') ${EQ} ''`,
   written: (v) => `lower(regexp_replace(btrim(${asText(v)}), '\\s+', ' ', 'g'))`,
   both: (a, b) => `(${a}::text || ' ' || ${b}::text)`,
   some: (condition) => `bool_or(${condition})`,
@@ -128,9 +162,11 @@ const postgres: Dialect = {
     const first = params.length + 1;
     types.forEach((_, i) => params.push(rows.map((v) => v[i])));
     const [type = 'text'] = types;
+    // A type of an extension has an operator of its own, for example without regard to capital letters.
+    const same = types.every((t) => BUILT_IN.test(t)) ? EQ : '=';
     return columns.length === 1
-      ? `${columns[0] ?? ''} = ANY ($${first}::${type}[])`
-      : `(${columns.join(', ')}) IN (SELECT * FROM unnest(${types.map((t, i) => `$${first + i}::${t}[]`).join(', ')}))`;
+      ? `${columns[0] ?? ''} ${same} ANY ($${first}::${type}[])`
+      : `(${columns.join(', ')}) ${same} ANY (SELECT * FROM unnest(${types.map((t, i) => `$${first + i}::${t}[]`).join(', ')}))`;
   },
 };
 

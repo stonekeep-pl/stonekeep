@@ -182,6 +182,11 @@ export interface DataMap {
   settled?: Readonly<Record<string, Openness>> | undefined;
   /** Fields that a person gave the decisions of an earlier name, by their id of today. */
   renamed?: Readonly<Record<string, RenamedField>> | undefined;
+  /**
+   * Written by a scan that did not read or judge every schema file: fields may be missing, and fields of
+   * the map before it that this scan could not confirm were kept. A complete scan writes no such mark.
+   */
+  incomplete?: true | undefined;
 }
 
 export interface RenamedField {

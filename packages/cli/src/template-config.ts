@@ -73,7 +73,7 @@ function namesOf(dir: string): Set<string> {
   const words = [...telling(basename(dir)), ...telling(basename(dirname(dir)))];
   try {
     const pkg = JSON.parse(read('package.json')) as { name?: unknown } | null;
-    if (typeof pkg?.name === 'string') words.push(...telling(pkg.name));
+    if (typeof pkg?.name === 'string') for (const one of telling(pkg.name)) words.push(one);
   } catch {
     // no package.json, or not readable: the other places remain
   }
@@ -82,7 +82,8 @@ function namesOf(dir: string): Set<string> {
   );
   words.push(...telling(remote?.[1]), ...telling(remote?.[2]));
   try {
-    words.push(...telling(readRopaFile(join(dir, ROPA_FILENAME)).controller.name));
+    for (const one of telling(readRopaFile(join(dir, ROPA_FILENAME)).controller.name))
+      words.push(one);
   } catch {
     // no record, or not readable
   }

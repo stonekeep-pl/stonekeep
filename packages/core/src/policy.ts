@@ -30,7 +30,7 @@ import type {
   ReviewSnapshot,
 } from './review-types.js';
 import { categorySchema } from './rules.js';
-import { MAX_FILE_BYTES, decodeSource } from './scanner.js';
+import { decodeSource } from './scanner.js';
 import { compareStrings } from './text.js';
 import type { DataMap } from './types.js';
 
@@ -234,16 +234,24 @@ function describeIssue(issue: z.ZodIssue): string {
 }
 
 /**
+ * People write the policy, one decision for each field. Ten thousand decisions take about 3 MB; the parser
+ * needed 30 s and 1.25 GB for 5 MB, so the limit stays below that.
+ */
+export const MAX_POLICY_BYTES = 3 * 1024 * 1024;
+
+function tooLargePolicy(source: string): StonekeepError {
+  return new StonekeepError(
+    'CONFIG',
+    `Policy ${source} is too large: more than ${MAX_POLICY_BYTES / 1024 / 1024} MB, the limit for the policy of a project, which people write. Check that it is the right file. A project with more decisions is checked in parts, one folder at a time.`,
+  );
+}
+
+/**
  * Parse the text of a policy file. Errors name the line and the place, never the value or the key
  * that was written there: logs of a failed check are often public.
  */
 export function parsePolicy(yamlText: string, source = '(inline)'): DataPolicy {
-  if (yamlText.length > MAX_FILE_BYTES) {
-    throw new StonekeepError(
-      'CONFIG',
-      `Policy ${source} is too large (limit: ${MAX_FILE_BYTES} bytes)`,
-    );
-  }
+  if (yamlText.length > MAX_POLICY_BYTES) throw tooLargePolicy(source);
   const counter = new LineCounter();
   let doc: ReturnType<typeof parseDocument>;
   try {
@@ -321,9 +329,7 @@ export function readPolicy(path: string): DataPolicy {
   try {
     const found = statSync(path);
     if (!found.isFile()) throw new Error('not a file');
-    if (found.size > MAX_FILE_BYTES) {
-      throw new Error(`larger than ${MAX_FILE_BYTES} bytes`);
-    }
+    if (found.size > MAX_POLICY_BYTES) throw tooLargePolicy(path);
     text = decodeSource(readFileSync(path));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {

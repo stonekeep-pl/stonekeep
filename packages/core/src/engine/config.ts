@@ -98,6 +98,12 @@ const keepSchema = z
     column: ident,
     /** Why it may stay, for the next person who reads this. No personal data. */
     reason: z.string().trim().min(1),
+    /** Day of the statement, and the role that made it. */
+    on: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a day, YYYY-MM-DD')
+      .optional(),
+    by: z.string().trim().min(1).optional(),
   })
   .strict();
 
@@ -219,6 +225,8 @@ export const connectorConfigSchema = z
               .regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a day, YYYY-MM-DD')
               .optional(),
             by: z.string().trim().min(1).optional(),
+            /** For a table on another server: where it led then. Elsewhere it says nothing any more. */
+            source: z.string().min(1).optional(),
           })
           .strict(),
       )
@@ -430,7 +438,13 @@ export type ConfigDecision =
   /** `null`: an earlier answer that does not hold any more is taken out. */
   | {
       table: string;
-      unrelated: { reason: string; columns: readonly string[]; on?: string; by?: string } | null;
+      unrelated: {
+        reason: string;
+        columns: readonly string[];
+        on?: string;
+        by?: string;
+        source?: string;
+      } | null;
     }
   | { table: string; link: { column: string; references: string } }
   /** Put the rows of this column into a copy or leave them out. */
@@ -441,7 +455,7 @@ export type ConfigDecision =
   /** Rows that point to rows of hers through this column stay. */
   | { table: string; keepRows: { column: string; reason: string } }
   /** Nobody can look into this column, and a person says that it holds nobody's data. */
-  | { table: string; notSearched: { column: string; reason: string } }
+  | { table: string; notSearched: { column: string; reason: string; on?: string; by?: string } }
   /** This column never holds the number of a person. */
   | { table: string; notPerson: { column: string; reason: string } };
 
@@ -467,6 +481,7 @@ export function withDecisions(yamlText: string, decisions: readonly ConfigDecisi
           reason: unrelated.reason,
           ...(unrelated.on !== undefined ? { on: unrelated.on } : {}),
           ...(unrelated.by !== undefined ? { by: unrelated.by } : {}),
+          ...(unrelated.source !== undefined ? { source: unrelated.source } : {}),
           columns: [...unrelated.columns],
         }),
       );

@@ -190,6 +190,9 @@ it('her address in a newsletter is asked about in every case, and only where it 
   expect(unsure.stdout).toContain('newsletter: w 1 wierszu jest jej adres e-mail (kolumna email).');
   const r = await run([...DELETE, '--apply', '-o', 'raport.json'], ['2', 'tak']);
   expect(r.code).toBe(0);
+  // Nobody said whose the row is, so the summary says just that.
+  expect(unsure.stdout).toContain('Nikt jeszcze nie rozstrzygnął, czyje to wiersze');
+  expect(unsure.stdout).not.toContain('bez powiązania z osobą');
   expect(await sql(url, 'SELECT id FROM newsletter')).toEqual([{ id: 2 }]);
   // nothing about it in the config: the next person is another question
   expect(readFileSync(file, 'utf8')).not.toContain('newsletter');

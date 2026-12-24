@@ -66,7 +66,13 @@ export function parse(pattern: string): Node[][] {
         continue;
       }
       let node: Node;
-      if (c === '(') {
+      if (c === '(' && pattern.startsWith('(?!', at)) {
+        // What must not follow: it writes nothing, and the pattern itself decides whether a text counts.
+        at += 3;
+        branches();
+        at++;
+        node = { one: [''] };
+      } else if (c === '(') {
         if (!pattern.startsWith('(?:', at)) throw new Error('unknown group');
         at += 3;
         node = { any: branches() };
@@ -129,16 +135,24 @@ export const VALUES = [
   ['mail', 'a_b%c@example.pl'],
   ['mail', "o'neil\\x@example.pl"],
   ['mail', 'zażółć@przykład.pl'],
+  ['mail', 'İLKER.Işık@example.com.tr'],
+  ['mail', 'Jörg.Straße@example.de'],
+  ['mail', 'ΣΑΣ@example.gr'],
   ['phone', '+48 600 700 811'],
   ['phone', '600700811'],
   ['phone', '0049 (30) 1234-56789'],
   ['phone', '+380 44 123 45 67'],
+  ['phone', '600 700 800 wew. 12'],
+  ['phone', '123 45 67'],
+  ['phone', '222 33 44'],
+  ['phone', '22 123 45 67 w. 7'],
   ['number', '900102-03456'],
   ['number', 'AB 123456'],
   ['number', 'PL 525-000-11-22'],
   ['number', 'żół_1%23'],
   ['text', 'cus_9f3a21'],
   ['text', '12345678'],
+  ['text', 'KLIENT-İ77'],
   ['text', '11111111-1111-4111-8111-111111111111'],
   ['text', '100%_pewny\\1'],
 ] as const;

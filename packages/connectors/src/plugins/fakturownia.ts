@@ -470,7 +470,7 @@ class FakturowniaConnector implements SaasConnector {
         coverage.push(coverageOfFound('client_contact', emptied, dryRun));
       if (contactLeft > 0) coverage.push(open('client_contact', 'still_there', contactLeft));
       if (cards.length > 0 || byNumber || found.others + found.decided > 0)
-        coverage.push(...restOf('other_client', found, dryRun, false));
+        for (const one of restOf('other_client', found, dryRun, false)) coverage.push(one);
       if (cards.length > 0)
         coverage.push(
           invoicesDiffer

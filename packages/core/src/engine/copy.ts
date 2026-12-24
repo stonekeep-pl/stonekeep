@@ -10,10 +10,11 @@ import type { Catalog, ForeignKeyInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { sqlOf } from './dialect.js';
 import { buildScopes, isOwner, pointsAt, type Scope } from './graph.js';
-import { herKeys, keysFor } from './her-keys.js';
+import { herKeys, holdsKey, keysFor } from './her-keys.js';
 import { isClearKey, keyName, personKeys } from './key-names.js';
 import { hangingRows } from './hanging.js';
-import { andBelow } from './others.js';
+import { andBelow, listsToName } from './others.js';
+import { hisOwn } from './walls.js';
 import { askOwnership } from './ownership.js';
 import type { PiiColumn } from './pii.js';
 import type { Looked, ToLook } from './looking.js';
@@ -52,6 +53,9 @@ export interface CopyPlan {
   notFound: NonNullable<DeleteResult['notFound']>;
   looked: NonNullable<DeleteResult['looked']>;
   shopWide: NonNullable<DeleteResult['shopWide']>;
+  byChance: NonNullable<DeleteResult['byChance']>;
+  lists: string[];
+  empty: string[];
   judged: NonNullable<DeleteResult['judged']>;
 }
 
@@ -100,6 +104,9 @@ export async function planCopy(
     notFound: [],
     looked: [],
     shopWide: [],
+    byChance: [],
+    lists: [],
+    empty: [],
     judged: [],
   };
   // Whose the rows are comes first: every other question is about her rows.
@@ -201,8 +208,8 @@ export async function planCopy(
       ...keysWithoutLink(catalog, config, table)
         .filter((c) => !/(?:mail|email)$/.test(normalizeName(c)))
         .map((c) => {
-          params.push(keysFor(herNumbers, c).map((k) => k.value));
-          return `(${sql.noOne(value(c))} OR ${sql.anyOf(value(c), params.length)})`;
+          const { hers } = holdsKey(catalog, table, c, keysFor(herNumbers, c), params, 'hers');
+          return `(${sql.noOne(value(c))} OR coalesce(${hers}, false))`;
         }),
     ].join(' AND ');
   const without = (list: ReadonlyMap<string, ReadonlySet<RowId>>): Rows => {
@@ -254,7 +261,7 @@ export async function planCopy(
 
   // --- rows that no key gives to her
   const uncovered = uncoveredOf(scopes);
-  const { places, elsewhere, looked, guesses } = await look({
+  const { places, elsewhere, looked, guesses, empty } = await look({
     catalog,
     config,
     forPlaces: asCopy,
@@ -274,9 +281,12 @@ export async function planCopy(
       ),
     ),
   });
-  plan.uncovered.push(...places.open, ...elsewhere);
+  for (const one of [places.open, elsewhere].flat()) plan.uncovered.push(one);
   plan.looked = looked;
   plan.shopWide = guesses.shared;
+  plan.byChance = guesses.chance;
+  plan.empty = empty;
+  plan.lists = listsToName(catalog, config, pii, scopes);
   plan.notFound = places.notFound;
   plan.judged = places.judged;
   for (const place of places.hers)
@@ -348,6 +358,17 @@ export async function planCopy(
       else plan.uncovered.push({ ...found, reason: 'only_named' });
     }
   }
+  // However it came here, a row that its own key gives to another customer is no part of her copy.
+  for (const [t, list] of extra) {
+    const his = hisOwn(catalog, config, t);
+    if (his === undefined || list.size === 0) continue;
+    const params: unknown[] = [subject];
+    const among = ids.among(t, list, params);
+    const theirs = await ids.matching(client, t, `${among} AND ${his}`, params);
+    if (theirs.size === 0) continue;
+    for (const r of theirs) list.delete(r);
+    plan.uncovered.push({ table: t, reason: 'shared_rows', rows: theirs.size, settled: true });
+  }
   plan.extra = extra;
 
   // --- rows that hang on rows of the copy through a column nobody declared as a key
@@ -356,7 +377,7 @@ export async function planCopy(
   const known = new Map([...own].map(([t, l]) => [t, new Set(l)]));
   for (const [t, l] of unowned) add(known, t, l);
   const hanging = await hangingRows(client, catalog, config, ids, inside, known, nobodyElse);
-  plan.uncovered.push(...hanging.open);
+  for (const one of hanging.open) plan.uncovered.push(one);
   plan.judged = [...plan.judged, ...hanging.kept];
 
   // --- rows of somebody else, and rows that a shared value gives to several people

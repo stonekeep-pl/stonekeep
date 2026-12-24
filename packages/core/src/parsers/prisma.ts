@@ -68,7 +68,7 @@ export function parsePrisma(
       near: sharedFolders(d.path, from),
     }));
     if (found.length === 0) return undefined;
-    const nearest = Math.max(...found.map((d) => d.near));
+    const nearest = found.reduce((n, d) => Math.max(n, d.near), -Infinity);
     return found.some((d) => d.near === nearest && !d.relation) ? 'enum' : 'relation';
   };
 
@@ -133,6 +133,8 @@ export function parsePrisma(
         if (native !== undefined) field.nativeType = native;
         if (native !== undefined && size !== undefined)
           field.fullType = `${native}${size.replace(/\s+/g, '')}`;
+        // `String[]`: the list stays out of `rawType`, which recognition reads, and goes into the whole type
+        if (m[4] !== undefined) field.fullType = `${field.fullType ?? native ?? type}[]`;
         if (/@id\b/.test(m[6] ?? '')) field.primaryKey = true;
         own.push(withComment(field, commentAt(at.line)));
       }
@@ -140,7 +142,7 @@ export function parsePrisma(
         const target = keys.get(field.field);
         if (target !== undefined) field.references = target;
       }
-      fields.push(...own);
+      for (const one of own) fields.push(one);
     }
   }
   return fields;

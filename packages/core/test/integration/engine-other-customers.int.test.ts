@@ -1,0 +1,422 @@
+/**
+ * Whose row is it, where a number alone does not say. Found by the cloud on 569539a in 1814 random shops:
+ * a number two customers share deleted the order of the other one, his order below her category was offered
+ * for deletion as hers, a question did not say that it empties a column in his rows, and her number written
+ * another way was found by nobody.
+ */
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  PostgresConnector,
+  loadEngineContext,
+  parseConnectorConfig,
+  type DeleteOptions,
+  type DeleteResult,
+} from '../../src/engine/index.js';
+import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+
+const { pii } = loadEngineContext(CONNECTOR_YAML);
+const dir = mkdtempSync(join(tmpdir(), 'stonekeep-whose-'));
+let harness: PgHarness;
+let url: string;
+beforeAll(async () => {
+  harness = await startHarness();
+}, 60_000);
+afterAll(async () => {
+  await harness.stop();
+  rmSync(dir, { recursive: true, force: true });
+});
+beforeEach(async () => {
+  url = await harness.newDatabase();
+});
+
+type Places = NonNullable<DeleteOptions['places']>;
+const engine = (yaml = ''): PostgresConnector =>
+  new PostgresConnector({
+    config: parseConnectorConfig(
+      `version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\n${yaml}`,
+      CONNECTOR_YAML,
+    ).config,
+    url,
+    pii: { ...pii, datamap: undefined },
+  });
+const plan = (who: string, places: Places = [], yaml = ''): Promise<DeleteResult> =>
+  engine(yaml).delete(who, 'delete', { dryRun: true, places });
+const remove = (who: string, places: Places = [], yaml = ''): Promise<DeleteResult | Error> =>
+  engine(yaml)
+    .delete(who, 'delete', { dryRun: false, places })
+    .catch((error: unknown) => error as Error);
+/** The rows of the copy, as the file holds them. */
+const copied = async (who: string, places: Places = [], yaml = ''): Promise<string> => {
+  const file = join(dir, `k${Date.now()}.zip`);
+  const failed = await engine(yaml)
+    .export(who, { outFile: file, places, unsure: ['zamowienia'] })
+    .then(() => undefined)
+    .catch((error: unknown) => error as Error);
+  if (failed) return `NO FILE: ${failed.message}`;
+  try {
+    return Object.entries(unzipSync(readFileSync(file)))
+      .filter(([name]) => name.startsWith('data/'))
+      .map(([, f]) => strFromU8(f))
+      .join('\n');
+  } catch {
+    return '';
+  }
+};
+const ids = async (table: string): Promise<number[]> =>
+  (await sql<{ id: number }>(url, `SELECT id FROM ${table} ORDER BY id`)).map((r) => r.id);
+const hers = (table: string, column: string): Places => [{ table, column, answer: 'hers' }];
+const open = (r: DeleteResult, table: string) =>
+  (r.uncovered ?? []).filter((u) => u.table === table);
+
+const TWO = `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (1,'ola@sklep.test'),(2,'jan@sklep.test');`;
+
+describe('a number that two customers have', () => {
+  const SHOPS = `CREATE TABLE klienci (id int PRIMARY KEY, sklep_id int, nr int, email text, UNIQUE (sklep_id, nr));
+    INSERT INTO klienci VALUES (7,1,5,'ola@sklep.test'),(8,2,5,'jan@sklep.test');`;
+  /** Every step on a shop of its own: a deletion takes the person with it. */
+  const shop = async (rest: string): Promise<void> => {
+    url = await harness.newDatabase();
+    await sql(url, `${SHOPS} ${rest}`);
+  };
+
+  it('is hers only together with the rest of the unique key', async () => {
+    const ORDERS = `CREATE TABLE zamowienia (id int PRIMARY KEY, opis text, sklep_id int, klient_nr int);
+      INSERT INTO zamowienia VALUES (1,'jej zamowienie',1,5),(2,'jego zamowienie',2,5),(3,'bez sklepu',NULL,5);`;
+    await shop(ORDERS);
+    const asked = open(await plan('7'), 'zamowienia');
+    // Her order by the whole key, and one that no shop is written in: nobody can say whose.
+    expect(asked).toContainEqual(expect.objectContaining({ columns: ['klient_nr'], rows: 1 }));
+    expect(asked).toContainEqual(
+      expect.objectContaining({ columns: ['klient_nr'], rows: 1, sharedKey: true }),
+    );
+    // The names of the columns are a guess: without a yes of a person no row is hers.
+    expect(await copied('7')).not.toContain('zamowienie');
+    await remove('7');
+    expect(await ids('zamowienia')).toEqual([1, 2, 3]);
+
+    await shop(ORDERS);
+    const text = await copied('7', hers('zamowienia', 'klient_nr'));
+    expect(text).toContain('jej zamowienie');
+    expect(text).not.toContain('jego zamowienie');
+    expect(text).not.toContain('bez sklepu');
+    // The row without a shop is still named: the case cannot close over it.
+    expect(open(await plan('7', hers('zamowienia', 'klient_nr')), 'zamowienia')).toContainEqual(
+      expect.objectContaining({ sharedKey: true, rows: 1 }),
+    );
+    await remove('7', hers('zamowienia', 'klient_nr'));
+    expect(await ids('zamowienia')).toEqual([2, 3]);
+  });
+
+  it('is nobody\'s where the table has no column for the rest of the key: asked, and never "hers"', async () => {
+    const ORDERS = `CREATE TABLE zamowienia (id int PRIMARY KEY, opis text, klient_nr int);
+      INSERT INTO zamowienia VALUES (1,'jej zamowienie',5),(2,'jego zamowienie',5);`;
+    await shop(ORDERS);
+    for (const places of [[], hers('zamowienia', 'klient_nr')]) {
+      const r = await plan('7', places);
+      expect(open(r, 'zamowienia')).toEqual([
+        expect.objectContaining({ columns: ['klient_nr'], rows: 2, sharedKey: true }),
+      ]);
+      expect(r.steps.filter((s) => s.table === 'zamowienia' && s.rows > 0)).toEqual([]);
+    }
+    expect(await copied('7', hers('zamowienia', 'klient_nr'))).not.toContain('zamowienie');
+    // A person who looked at them may say that none is hers.
+    const said = await plan('7', [
+      { table: 'zamowienia', column: 'klient_nr', answer: 'not_hers' },
+    ]);
+    expect(open(said, 'zamowienia')).toEqual([]);
+    expect(said.judged).toContainEqual(
+      expect.objectContaining({ table: 'zamowienia', columns: ['klient_nr'], rows: 2 }),
+    );
+    await remove('7', hers('zamowienia', 'klient_nr'));
+    expect(await ids('zamowienia')).toEqual([1, 2]);
+  });
+
+  it('a declared key of two columns with other names: her order alone is copied, a deletion is refused by name', async () => {
+    await shop(
+      `CREATE TABLE zamowienia (id int PRIMARY KEY, opis text, punkt int, klient_nr int, FOREIGN KEY (punkt, klient_nr) REFERENCES klienci (sklep_id, nr));
+       INSERT INTO zamowienia VALUES (1,'jej zamowienie',1,5),(2,'jego zamowienie',2,5);`,
+    );
+    const r = await plan('7');
+    expect(open(r, 'zamowienia')).toEqual([]);
+    expect(r.decisions ?? []).toEqual([]);
+    const text = await copied('7');
+    expect(text).toContain('jej zamowienie');
+    expect(text).not.toContain('jego zamowienie');
+    const done = await remove('7');
+    // A key of two columns into the table of people is one of the databases a deletion does not support yet
+    // (engine.md, "Which databases"): it is refused by name, and nothing is changed.
+    expect(done instanceof Error ? done.message : '').toContain(
+      'not supported for a deletion: zamowienia',
+    );
+    expect(await ids('zamowienia')).toEqual([1, 2]);
+  });
+
+  it('his row with the same number below a row of hers, over a declared key, is never in the plan', async () => {
+    const CATEGORY = `CREATE TABLE kategorie (id int PRIMARY KEY, name text, klient_id int REFERENCES klienci (id)); INSERT INTO kategorie VALUES (1,'kat0',7);`;
+    const DELETE = 'tables: { kategorie: { sharedRows: { action: delete, reason: x } } }\n';
+    const HIS = [{ opis: 'jego zamowienie', klient_nr: 5 }];
+    const his = (): Promise<unknown> =>
+      sql(url, 'SELECT opis, klient_nr FROM zamowienia WHERE id = 2');
+    const taken = (r: DeleteResult): number =>
+      r.steps
+        .filter((s) => s.table === 'zamowienia' && s.action === 'delete')
+        .reduce((n, s) => n + s.rows, 0);
+
+    // With the rest of the key in the row: her order is hers by the whole key and goes with her category;
+    // his order (shop 2) is his, whatever is answered.
+    const WITH = `${CATEGORY} CREATE TABLE zamowienia (id int PRIMARY KEY, opis text, sklep_id int, klient_nr int, kategoria_id int REFERENCES kategorie (id));
+      INSERT INTO zamowienia VALUES (1,'jej zamowienie',1,5,1),(2,'jego zamowienie',2,5,1);`;
+    await shop(WITH);
+    const one = await plan('7', [], DELETE);
+    expect(taken(one)).toBe(1);
+    expect((one.decisions ?? []).filter((d) => d.table === 'zamowienia')).toEqual([]);
+    for (const places of [[], hers('zamowienia', 'klient_nr')])
+      expect(await copied('7', places, DELETE)).not.toContain('jego zamowienie');
+    await remove('7', hers('zamowienia', 'klient_nr'), DELETE);
+    expect(await ids('zamowienia')).toEqual([2]);
+    expect(await his()).toEqual(HIS);
+
+    // Without it nobody can say whose either order is: none is in the plan, both are named, none goes.
+    const WITHOUT = `${CATEGORY} CREATE TABLE zamowienia (id int PRIMARY KEY, opis text, klient_nr int, kategoria_id int REFERENCES kategorie (id));
+      INSERT INTO zamowienia VALUES (1,'jej zamowienie',5,1),(2,'jego zamowienie',5,1);`;
+    await shop(WITHOUT);
+    for (const places of [[], hers('zamowienia', 'klient_nr')]) {
+      const none = await plan('7', places, DELETE);
+      expect(taken(none)).toBe(0);
+      expect((none.decisions ?? []).filter((d) => d.table === 'zamowienia')).toEqual([]);
+      expect(open(none, 'zamowienia')).toContainEqual(
+        expect.objectContaining({ sharedKey: true, rows: 2 }),
+      );
+      expect(await copied('7', places, DELETE)).not.toContain('zamowienie');
+    }
+    await remove('7', hers('zamowienia', 'klient_nr'), DELETE);
+    expect(await ids('zamowienia')).toEqual([1, 2]);
+    expect(await his()).toEqual(HIS);
+  });
+
+  it('a number only she has stays her number', async () => {
+    await shop(
+      `INSERT INTO klienci VALUES (9,2,6,'ewa@sklep.test');
+       CREATE TABLE zamowienia (id int PRIMARY KEY, opis text, klient_nr int);
+       INSERT INTO zamowienia VALUES (1,'zamowienie ewy',6),(2,'jego zamowienie',5);`,
+    );
+    const asked = open(await plan('9'), 'zamowienia');
+    expect(asked).toEqual([expect.objectContaining({ columns: ['klient_nr'], rows: 1 })]);
+    expect(asked[0]?.sharedKey).toBeUndefined();
+    await remove('9', hers('zamowienia', 'klient_nr'));
+    expect(await ids('zamowienia')).toEqual([2]);
+  });
+});
+
+describe('his order below her category', () => {
+  const CATEGORY = (key: string, orders: string): string =>
+    `${TWO} CREATE TABLE kategorie (id int PRIMARY KEY, name text, klient_id int REFERENCES klienci (id)); INSERT INTO kategorie VALUES (1,'kat0',1);
+     CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int ${key}, kategoria_id int REFERENCES kategorie (id)); INSERT INTO zamowienia VALUES ${orders};`;
+  const DELETE = (table: string): string =>
+    `tables: { ${table}: { sharedRows: { action: delete, reason: x } } }\n`;
+
+  it('his own clear key without a foreign key makes it his: never offered for deletion as hers', async () => {
+    await sql(url, CATEGORY('', '(10,2,1)'));
+    const r = await plan('1');
+    expect((r.decisions ?? []).filter((d) => d.table === 'zamowienia')).toEqual([]);
+    expect(r.steps.filter((s) => s.table === 'zamowienia' && s.rows > 0)).toEqual([]);
+    // Whatever was answered about the category, or written about orders before.
+    for (const yaml of [
+      DELETE('kategorie'),
+      'tables: { kategorie: { sharedRows: { action: delete, reason: x } }, zamowienia: { sharedRows: { action: delete, reason: x } } }\n',
+    ]) {
+      await remove('1', [], yaml);
+      expect(await sql(url, 'SELECT id, klient_id FROM zamowienia')).toEqual([
+        { id: 10, klient_id: 2 },
+      ]);
+    }
+    expect(await copied('1')).not.toContain('"id":10');
+  });
+
+  it.each([
+    ['declared', 'REFERENCES klienci (id)'],
+    ['not declared', ''],
+  ])(
+    'the question about her category says in how many rows of others a column is emptied (key %s)',
+    async (_, key) => {
+      await sql(url, CATEGORY(key, '(10,2,1),(11,2,1),(12,2,1),(13,1,1)'));
+      const r = await plan('1');
+      expect(r.decisions).toContainEqual(
+        expect.objectContaining({
+          kind: 'shared',
+          table: 'kategorie',
+          rows: 1,
+          loses: [{ table: 'zamowienia', columns: ['kategoria_id'], rows: 3, value: 'empty' }],
+        }),
+      );
+      await remove('1', [], DELETE('kategorie'));
+      expect(
+        await sql(url, 'SELECT id, klient_id, kategoria_id FROM zamowienia ORDER BY id'),
+      ).toEqual([10, 11, 12].map((id) => ({ id, klient_id: 2, kategoria_id: null })));
+    },
+  );
+
+  it('a guest, a customer who is gone and an empty key are nobody: such an order is asked about as before', async () => {
+    await sql(url, CATEGORY('', '(10,0,1),(11,-1,1),(12,99,1),(13,NULL,1),(14,2,1)'));
+    const r = await plan('1');
+    // Order 14 is his. The others have nobody behind them, so they are not left out in silence.
+    const named = [...(r.decisions ?? []), ...(r.uncovered ?? [])].filter(
+      (x) => x.table === 'zamowienia',
+    );
+    expect(named.length).toBeGreaterThan(0);
+    expect(JSON.stringify(named)).not.toContain('"rows":5');
+    await remove('1', [], DELETE('kategorie'));
+    expect(await ids('zamowienia')).toContain(14);
+  });
+});
+
+describe('his comment under her post, by what the key of the comment does when the post goes', () => {
+  const BLOG = (rule: string): string =>
+    `${TWO} CREATE TABLE posty (id int PRIMARY KEY, klient_id int NOT NULL REFERENCES klienci (id), tresc text);
+     CREATE TABLE komentarze (id int PRIMARY KEY, klient_id int, post_id int ${rule}, tresc text);
+     INSERT INTO posty VALUES (1,1,'jej post'),(2,2,'jego post');
+     INSERT INTO komentarze VALUES (1,2,1,'jego komentarz'),(2,1,1,'jej komentarz');`;
+  const DELETE = 'tables: { posty: { sharedRows: { action: delete, reason: x } } }\n';
+  const his = (): Promise<unknown> =>
+    sql(url, 'SELECT klient_id, tresc FROM komentarze WHERE id = 1');
+  const HIS = [{ klient_id: 2, tresc: 'jego komentarz' }];
+  /** The post is asked about or named as a row that stays: never silence. */
+  const named = (r: DeleteResult): unknown[] => [
+    ...(r.decisions ?? []).filter((d) => d.table === 'posty'),
+    ...(r.uncovered ?? []).filter((u) => u.table === 'posty'),
+    ...(r.sideEffects ?? []).filter((u) => u.table === 'posty' && u.cause === 'still_needed'),
+  ];
+
+  it.each([
+    ['may be empty', 'REFERENCES posty (id)'],
+    ['SET NULL', 'REFERENCES posty (id) ON DELETE SET NULL'],
+    ['SET DEFAULT', 'REFERENCES posty (id) ON DELETE SET DEFAULT'],
+    ['CASCADE, may be empty', 'REFERENCES posty (id) ON DELETE CASCADE'],
+  ])(
+    '%s: asked with the number of his rows; "delete" empties the link and his comment stays',
+    async (_, rule) => {
+      await sql(url, BLOG(rule));
+      const r = await plan('1');
+      expect(r.decisions).toContainEqual(
+        expect.objectContaining({
+          kind: 'shared',
+          table: 'posty',
+          rows: 1,
+          loses: [{ table: 'komentarze', columns: ['post_id'], rows: 1, value: 'empty' }],
+        }),
+      );
+      expect((r.decisions ?? []).filter((d) => d.table === 'komentarze')).toEqual([]);
+      // Without an answer nothing of his changes and her post stays.
+      const stop = await remove('1');
+      expect(stop instanceof Error ? stop.message : '').toContain('A person has to decide first');
+      expect(await sql(url, 'SELECT post_id FROM komentarze WHERE id = 1')).toEqual([
+        { post_id: 1 },
+      ]);
+      expect(await ids('posty')).toEqual([1, 2]);
+      expect(await remove('1', [], DELETE)).not.toBeInstanceOf(Error);
+      expect(await his()).toEqual(HIS);
+      expect(await sql(url, 'SELECT post_id FROM komentarze WHERE id = 1')).toEqual([
+        { post_id: null },
+      ]);
+      expect(await ids('posty')).toEqual([2]);
+      expect(await ids('komentarze')).toEqual([1]);
+    },
+  );
+
+  it.each([
+    ['NOT NULL', 'NOT NULL REFERENCES posty (id)'],
+    ['NOT NULL and CASCADE', 'NOT NULL REFERENCES posty (id) ON DELETE CASCADE'],
+    ['NOT NULL and SET DEFAULT', 'NOT NULL DEFAULT 2 REFERENCES posty (id) ON DELETE SET DEFAULT'],
+  ])(
+    '%s: her post stays and is named, his comment is never taken, the database refuses nothing',
+    async (_, rule) => {
+      await sql(url, BLOG(rule));
+      for (const yaml of ['', DELETE]) {
+        const r = await plan('1', [], yaml);
+        expect(named(r).length).toBeGreaterThan(0);
+        expect(r.steps.filter((s) => s.table === 'komentarze' && s.rows > 1)).toEqual([]);
+        const done = await remove('1', [], yaml);
+        if (done instanceof Error) expect(done.message).not.toMatch(/violates|constraint|23\d{3}/);
+        expect(await his()).toEqual(HIS);
+        expect(await sql(url, 'SELECT post_id FROM komentarze WHERE id = 1')).toEqual([
+          { post_id: 1 },
+        ]);
+        expect(await ids('posty')).toEqual([1, 2]);
+      }
+      // What a shop does then: her data in the post are cleared in place.
+      const cleared = await engine().delete('1', 'anonymize', { dryRun: true });
+      expect(cleared.steps.some((s) => s.table === 'klienci' && s.rows > 0)).toBe(true);
+      // And the question said before the answer that this row cannot go.
+      expect((await plan('1')).decisions).toContainEqual(
+        expect.objectContaining({
+          kind: 'shared',
+          table: 'posty',
+          held: { rows: 1, by: ['komentarze.post_id'] },
+        }),
+      );
+    },
+  );
+});
+
+describe('her number written another way', () => {
+  const ORDERS = (rows: string): string =>
+    `CREATE TABLE klienci (id int PRIMARY KEY, email text); INSERT INTO klienci VALUES (7,'ola@sklep.test'),(2,'jan@sklep.test');
+     CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id text, opis text); INSERT INTO zamowienia VALUES ${rows};`;
+
+  it('007, 7.0 and +7 for 7 are found, counted and asked about; 70 and 17 are not', async () => {
+    await sql(
+      url,
+      ORDERS(
+        `(10,'007','a'),(11,'7.0','b'),(12,' +7 ','c'),(13,'2','d'),(14,'70','e'),(15,'17','f'),(16,'7.5','g')`,
+      ),
+    );
+    const r = await plan('7');
+    expect(open(r, 'zamowienia')).toEqual([
+      expect.objectContaining({ columns: ['klient_id'], rows: 3, written: 3 }),
+    ]);
+    await remove('7', hers('zamowienia', 'klient_id'));
+    expect(await ids('zamowienia')).toEqual([13, 14, 15, 16]);
+  });
+
+  it('beside rows with the number itself: one question for all, and no link that would pass over them', async () => {
+    await sql(url, ORDERS(`(9,'7','z'),(10,'007','a'),(13,'2','d')`));
+    const [place] = open(await plan('7'), 'zamowienia');
+    expect(place).toMatchObject({ columns: ['klient_id'], rows: 2, written: 1 });
+    expect(place?.match).toBeUndefined();
+    expect(await copied('7', hers('zamowienia', 'klient_id'))).not.toContain('"opis":"d"');
+    await remove('7', hers('zamowienia', 'klient_id'));
+    expect(await ids('zamowienia')).toEqual([13]);
+  });
+});
+
+describe('her category that orders of others point at (seed 9300352)', () => {
+  const SEED = `${TWO} CREATE TABLE kategorie (id int PRIMARY KEY, name text, klient_id int); INSERT INTO kategorie VALUES (1,'kat0',1);
+    CREATE TABLE zamowienia (id int PRIMARY KEY, klient_id int REFERENCES klienci (id), kategoria_id int REFERENCES kategorie (id)); INSERT INTO zamowienia VALUES (10,2,1);`;
+
+  it('is not called a row of other people: her clear key is in it, and their rows are named beside it', async () => {
+    await sql(url, SEED);
+    const [place, ...more] = open(await plan('1'), 'kategorie');
+    expect(more).toEqual([]);
+    expect(place).toMatchObject({
+      reason: 'looks_linked',
+      columns: ['klient_id'],
+      rows: 1,
+      usedBy: [{ table: 'zamowienia', rows: 1 }],
+    });
+    expect(place?.theirs).toBeUndefined();
+  });
+
+  it('"leave" keeps the case open, "hers" never takes his order', async () => {
+    await sql(url, SEED);
+    const left = await plan('1', [{ table: 'kategorie', column: 'klient_id', answer: 'leave' }]);
+    expect(open(left, 'kategorie')).toHaveLength(1);
+    await remove('1', hers('kategorie', 'klient_id'));
+    expect(await sql(url, 'SELECT id, klient_id FROM zamowienia')).toEqual([
+      { id: 10, klient_id: 2 },
+    ]);
+  });
+});

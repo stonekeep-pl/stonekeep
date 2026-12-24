@@ -102,7 +102,7 @@ const env = (): Record<string, string> => ({
   KLIENT: '1',
   STONEKEEP_LEDGER_SECRET: 'synthetic-ledger-secret-0123456789',
 });
-async function run(argv: string[], answers?: string[]) {
+async function run(argv: string[], answers?: string[], first?: (q: string) => Promise<unknown>) {
   let stdout = '';
   let stderr = '';
   const asked: string[] = [];
@@ -113,7 +113,8 @@ async function run(argv: string[], answers?: string[]) {
     env: env(),
     ...(answers
       ? {
-          ask: (q: string) => {
+          ask: async (q: string) => {
+            await first?.(q);
             if (q.startsWith('Zapisać je?')) return Promise.resolve('tak');
             asked.push(q);
             return Promise.resolve(answers.shift() ?? '');
@@ -203,6 +204,44 @@ describe('outside a terminal', () => {
     expect(await people()).toBe(1);
   });
 
+  it.each([
+    [
+      'another schema',
+      'archiwum.stare',
+      'CREATE SCHEMA archiwum; CREATE TABLE archiwum.stare (id int, email text)',
+      'INSERT INTO archiwum.stare SELECT 1, email FROM users WHERE id = 1',
+    ],
+    [
+      'a log',
+      'dziennik',
+      "CREATE TABLE dziennik (id int, linia text); INSERT INTO dziennik VALUES (1, 'x')",
+      "INSERT INTO dziennik SELECT 2, 'mail do ' || email FROM users WHERE id = 1",
+    ],
+  ])(
+    'her data came into a place the plan did not name: %s. The code stops, and the next plan names the place',
+    async (_name, place, before, after) => {
+      save();
+      await sql(url, before);
+      const old = await run(DELETE);
+      expect(old.code).toBe(0);
+      await sql(url, after);
+      const apply = [...DELETE, '--apply', '--require-closable', '--plan'];
+      const r = await run([...apply, planCode(old.stdout)]);
+      expect(r.code).toBe(EXIT_STOPPED);
+      expect(r.stdout + r.stderr).toContain('miejsca, w których są jej dane');
+      expect(await people()).toBe(1);
+
+      // The next plan names it. More rows there say nothing new, and the case stays open.
+      const next = await run(DELETE);
+      expect(next.stdout).toContain(place);
+      await sql(url, after);
+      const done = await run([...apply, planCode(next.stdout)]);
+      expect(done.stdout).toContain(place);
+      expect(done.code).toBe(4);
+      expect(await people()).toBe(0);
+    },
+  );
+
   it('--plan that is neither a code nor a plan file, or without --apply, is refused', async () => {
     save();
     writeFileSync(join(dir, 'x.json'), '{}');
@@ -217,6 +256,21 @@ describe('outside a terminal', () => {
 });
 
 describe('in a terminal', () => {
+  it('data that comes while the question waits stops it, and nobody is told to use a code', async () => {
+    save();
+    await sql(url, 'CREATE TABLE dziennik (id int, linia text)');
+    const r = await run([...DELETE, '--apply'], ['tak'], (q) =>
+      q.startsWith('Wykonać')
+        ? sql(url, "INSERT INTO dziennik SELECT 2, 'mail do ' || email FROM users WHERE id = 1")
+        : Promise.resolve(),
+    );
+    expect(r.code).toBe(EXIT_STOPPED);
+    const said = r.stdout + r.stderr;
+    expect(said).toContain('to samo polecenie jeszcze raz i obejrzyj nowy plan');
+    expect(said).not.toContain('użyj jego kodu');
+    expect(await people()).toBe(1);
+  });
+
   it('--apply shows the plan and asks; "tak" does it', async () => {
     save();
     const r = await run([...DELETE, '--apply'], ['tak']);

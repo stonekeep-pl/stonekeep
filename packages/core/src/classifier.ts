@@ -229,7 +229,8 @@ function weigh(
   covered: ReadonlySet<number>,
   anyOwner: boolean,
 ): { minus: number; aboutPerson: boolean } | undefined {
-  const last = Math.max(-1, ...covered);
+  let last = -1;
+  for (const i of covered) if (i > last) last = i;
   const doubts = new Set<Doubt>();
   let minus = 0;
   let aboutPerson = false;

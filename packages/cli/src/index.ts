@@ -332,8 +332,8 @@ function fieldRows(
   lang: Lang,
   reasons: Readonly<Record<string, Reason>> = {},
 ): string {
-  const catW = Math.max(8, ...fields.map((f) => categoryName(f.category, lang).length));
-  const idW = Math.max(5, ...fields.map((f) => printable(f.id).length));
+  const catW = fields.reduce((w, f) => Math.max(w, categoryName(f.category, lang).length), 8);
+  const idW = fields.reduce((w, f) => Math.max(w, printable(f.id).length), 5);
   return fields
     .map((f) => {
       const reason = reasons[f.id];
@@ -445,12 +445,20 @@ function runScan(
     ...scanned,
     toCheck: [...scanned.toCheck, ...reopened(before, scanned.settled)],
   };
-  const map = createDataMap(
-    result.fields,
-    config,
-    settledTypes(result.settled),
-    namesKept(before, result.identities),
-  );
+  // A scan that did not read everything marks its map, and keeps what the map before it had and it could
+  // not confirm: an entry is never lost because a file could not be read this time.
+  const partial = result.incomplete.length > 0;
+  const found = new Set(result.fields.map((f) => f.id));
+  const kept = partial ? (before?.fields ?? []).filter((f) => !found.has(f.id)) : [];
+  const map = {
+    ...createDataMap(
+      [...result.fields, ...kept],
+      config,
+      settledTypes(result.settled),
+      namesKept(before, result.identities),
+    ),
+    ...(partial && { incomplete: true as const }),
+  };
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
   const whole = result.incomplete.length > 0 && !flags.allowIncomplete ? EXIT_INCOMPLETE : EXIT_OK;
@@ -476,6 +484,7 @@ function runScan(
       `${JSON.stringify(
         {
           complete: result.incomplete.length === 0,
+          ...(partial && { keptFromEarlierMap: kept.length }),
           filesScanned: result.filesScanned,
           schemaFields: result.schemaFieldCount,
           datamap: flags.dryRun || nothing ? null : config.datamapPath,
@@ -512,6 +521,7 @@ function runScan(
   for (const w of inLanguage(result.incomplete, lang))
     io.stderr(`${lang === 'pl' ? 'nie odczytano' : 'incomplete'}: ${printable(w)}\n`);
   if (result.incomplete.length > 0) io.stderr(`${t.notWhole}\n`);
+  if (partial && !flags.dryRun) io.stderr(`${t.partialMap(kept.length)}\n`);
   io.stdout(`${t.scanned(result.filesScanned, result.schemaFieldCount, map.fields.length)}\n`);
   if (map.fields.length > 0) io.stdout(fieldRows(map.fields, lang, result.reasons));
   io.stdout(stateLines(map.fields, lang, unknownCategories(config)));

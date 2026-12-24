@@ -7,7 +7,7 @@
  * files themselves stay where they are.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   CONFIG_FILENAME,
@@ -102,6 +102,7 @@ function fileFact(
   if (file === undefined) return null;
   let bytes: Buffer;
   try {
+    if (!statSync(file).isFile()) return null; // a pipe would be waited for
     bytes = readFileSync(file);
   } catch {
     return null;
@@ -114,7 +115,9 @@ function fileFact(
 /** The map path from the project config when it stays inside the project, else the default. */
 function datamapPath(dir: string): string {
   try {
-    const config = JSON.parse(readFileSync(resolve(dir, CONFIG_FILENAME), 'utf8')) as {
+    const path = resolve(dir, CONFIG_FILENAME);
+    if (!statSync(path).isFile()) return DEFAULT_DATAMAP_FILENAME;
+    const config = JSON.parse(readFileSync(path, 'utf8')) as {
       datamap?: unknown;
     };
     if (typeof config.datamap === 'string' && config.datamap !== '') return config.datamap;

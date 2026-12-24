@@ -233,12 +233,14 @@ export async function watchRowsThatStay(
         const among = ids.among(table, rows.keys(), params);
         const holds = hers === undefined ? 'false' : sql.matches(q(c), hers, params);
         const r = await client.query<{ k: string; v: string | null; h: string }>(
-          `SELECT ${ids.id(table)} AS k, lower(${sql.asText(q(c))}) AS v, ${sql.yesNo(`coalesce(${holds}, false)`)} AS h
+          `SELECT ${ids.id(table)} AS k, ${sql.text(q(c))} AS v, ${sql.yesNo(`coalesce(${holds}, false)`)} AS h
              FROM ${qt(ids.schema, table)} WHERE ${among}`,
           params,
         );
         const holding = r.rows.filter(
-          (x) => x.h === 'true' || old.get(x.k)?.some((v) => x.v?.includes(v) === true) === true,
+          (x) =>
+            x.h === 'true' ||
+            old.get(x.k)?.some((v) => x.v?.toLowerCase().includes(v) === true) === true,
         );
         if (holding.length > 0) out.push({ ...finding(table, holding.length, [c]), holds: true });
         else if (changed.trigger.has(c))
@@ -290,7 +292,7 @@ export async function watchRowsThatStay(
   }
   return async () => {
     const out: ScopeFinding[] = [];
-    for (const look of looks) out.push(...(await look()));
+    for (const look of looks) for (const one of await look()) out.push(one);
     const refused = out.filter((f) => f.cause === 'unplanned_change');
     return {
       // The rows say more than the sum over the same table.

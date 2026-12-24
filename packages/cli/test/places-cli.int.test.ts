@@ -187,15 +187,16 @@ describe('one question about one table', () => {
   const TWO = `${K} CREATE TABLE notatki (id int PRIMARY KEY, email text, telefon text, tresc text, dotyczy int);
     INSERT INTO notatki VALUES (1, 'ola@sklep.pl', NULL, NULL, NULL), (2, NULL, '600 700 800', NULL, NULL), (3, NULL, NULL, 'x', 1), (4, 'jan@sklep.pl', NULL, 'y', 2);`;
 
-  it('names every column with its own number of rows, and is asked once', async () => {
+  // A number that may be hers by chance (`dotyczy`) is no one answer with her address and phone, so each
+  // column is its own question since 0.10.0; the outcome is the same.
+  it('names every column with its own number of rows, a number that may be chance apart', async () => {
     await sql(url, TWO);
-    const r = await run(DELETE, ['2']);
-    expect(r.asked).toBe(1);
-    expect(r.stdout).toContain('notatki: w 3 wierszach są dane, które wskazują tę osobę:');
+    const r = await run(DELETE, ['2', '2', '2']);
+    expect(r.asked).toBe(3);
     for (const line of [
-      'email: jej adres e-mail (1 wiersz)',
-      'telefon: jej numer telefonu (1 wiersz)',
-      'dotyczy: jej numer, ale nazwa kolumny nie mówi, że chodzi o osobę (1 wiersz)',
+      'notatki: w 1 wierszu jest jej adres e-mail (kolumna email).',
+      'notatki: w 1 wierszu jest jej numer telefonu (kolumna telefon).',
+      'notatki: w 1 wierszu kolumna dotyczy ma numer tej osoby, ale jej nazwa nie mówi, że chodzi o osobę.',
     ])
       expect(r.stdout).toContain(line);
     expect(r.code).toBe(0);

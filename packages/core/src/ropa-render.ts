@@ -120,6 +120,8 @@ const EN: Labels = {
     'no-security-measures': () => 'no security measures described',
     'uncovered-entity': (s) =>
       `entity \`${s}\` holds personal data but no processing activity covers it`,
+    'incomplete-map': () =>
+      'the data map comes from a scan that did not read every schema file, so categories of data may be missing; run `stonekeep scan` until it is complete',
   },
 };
 
@@ -199,6 +201,8 @@ const PL: Labels = {
     'no-security-measures': () => 'nie opisano środków bezpieczeństwa',
     'uncovered-entity': (s) =>
       `encja \`${s}\` zawiera dane osobowe, ale żadna czynność przetwarzania jej nie obejmuje`,
+    'incomplete-map': () =>
+      'mapa danych pochodzi ze skanu, który nie odczytał wszystkich plików schematu, więc może brakować kategorii danych; uruchom „stonekeep scan”, aż będzie pełny',
   },
 };
 

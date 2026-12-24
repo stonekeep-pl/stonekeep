@@ -14,12 +14,17 @@ import type pg from 'pg';
 import { accountFor, type LookedAt } from './account.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
+import { sqlOf } from './dialect.js';
 import { searchElsewhere } from './elsewhere.js';
+import { objectPlaces } from './object-places.js';
 import type { PiiColumn } from './pii.js';
 import { lookInPlaces, type Places } from './places.js';
 import type { RowId, RowIds } from './row-plan.js';
 import type { Surroundings } from './scope.js';
+import { withinTime } from './short-reads.js';
+import { qt } from './sql.js';
 import type { DeleteOptions, UncoveredTable } from './types.js';
+import { settledUnrelated } from './unclear-rows.js';
 import { guessedColumns, type Guesses } from './unnamed.js';
 
 type Rows = ReadonlyMap<string, ReadonlySet<RowId>>;
@@ -50,6 +55,8 @@ export interface Looked {
   elsewhere: UncoveredTable[];
   guesses: Guesses;
   looked: LookedAt[];
+  /** Tables without a row: nothing is asked about them, and they are named. */
+  empty: string[];
   /** What is left of `searchTimeoutMs`, in ms: a second look of the same run gets no more than that. */
   left: number;
 }
@@ -82,16 +89,92 @@ const placesOf = (
     end,
   );
 
+/** Places that only ask a person to look. Where rows were found, there is more to say. */
+const ONLY_LOOK = new Set<UncoveredTable['reason']>([
+  'not_linked',
+  'looks_linked',
+  'free_form',
+  'not_searched',
+]);
+
+/**
+ * Those of these tables in which there is no row at all. The server has to say so to a role that would see
+ * every row: not with row level security, without the full right to read, for a table that only divides its
+ * rows among others, or when the look itself did not end.
+ */
+async function emptyOf(
+  client: pg.Client,
+  w: ToLook,
+  tables: Iterable<string>,
+  /** The moment the whole search of this run ends. */
+  end: number,
+  /** Inside the transaction of the run: a row written and not yet committed is waited for. */
+  wait = false,
+): Promise<string[]> {
+  const { statementTimeoutMs } = w.config.connection;
+  const out: string[] = [];
+  for (const table of new Set(tables)) {
+    const rel = w.around.relations.get(table);
+    if (
+      rel?.schema !== w.catalog.schema ||
+      !rel.readable ||
+      rel.rowSecurity ||
+      rel.partition ||
+      rel.root !== undefined ||
+      rel.heirs.length > 0
+    )
+      continue;
+    const at = qt(rel.schema, rel.name);
+    const look = (lock: boolean) =>
+      withinTime(client, sqlOf(w.catalog), end, statementTimeoutMs, async (reader) => {
+        if (!lock) return reader.query(`SELECT 1 FROM ${at} LIMIT 1`);
+        // SHARE waits for every writer of the table; a read alone would not see what it wrote. The lock
+        // is given back at once: nobody who writes there waits for the rest of this run.
+        await reader.query('SAVEPOINT stonekeep_wait');
+        await reader.query(`LOCK TABLE ${at} IN SHARE MODE`);
+        const found = await reader.query(`SELECT 1 FROM ${at} LIMIT 1`);
+        await reader.query('ROLLBACK TO SAVEPOINT stonekeep_wait');
+        await reader.query('RELEASE SAVEPOINT stonekeep_wait');
+        return found;
+      });
+    // A plan and a copy read in a transaction that may not lock so (25006), and a role may lack the right
+    // to (42501): they read what is committed.
+    const row = await look(wait).catch((error: unknown) => {
+      if (['25006', '42501'].includes((error as { code?: string }).code ?? '')) return look(false);
+      throw error;
+    });
+    if (row?.rowCount === 0) out.push(table);
+  }
+  return out.sort();
+}
+
+/** Tables that were not read for lack of time. */
+const lateOf = (open: readonly UncoveredTable[]): Set<string> =>
+  new Set(open.filter((u) => u.reason === 'not_searched' && u.why === 'time').map((u) => u.table));
+
 /**
  * Nobody can say "there is nothing of hers here" about a table that was not read for lack of time. So nothing
  * else is asked about it, unless rows of hers were found there.
  */
 function onlyTime(open: readonly UncoveredTable[]): UncoveredTable[] {
-  const late = new Set(
-    open.filter((u) => u.reason === 'not_searched' && u.why === 'time').map((u) => u.table),
-  );
+  const late = lateOf(open);
   return open.filter(
     (u) => !late.has(u.table) || u.reason === 'not_searched' || u.rows !== undefined,
+  );
+}
+
+/** A table whose columns were read before the time ended, but not the rows found there, was not searched. */
+function withoutLate(looked: readonly LookedAt[], open: readonly UncoveredTable[]): LookedAt[] {
+  const late = new Set(open.filter((u) => u.why === 'time').map((u) => u.table));
+  return looked.map((t) =>
+    late.has(t.table)
+      ? {
+          ...t,
+          columns: t.columns.map((c) =>
+            c.state === 'searched' ? { ...c, state: 'open' as const } : c,
+          ),
+        }
+      : t,
   );
 }
 
@@ -100,6 +183,8 @@ export async function lookEverywhere(
   given: ToLook,
   /** One moment for all tables, of every schema: whatever is not read by then is named. */
   end: number = Date.now() + given.config.connection.searchTimeoutMs,
+  /** Inside the transaction of the run. See `emptyOf`. */
+  wait = false,
 ): Promise<Looked> {
   // The settings of an extension are no data of the shop; what is found in them is named all the same.
   const w: ToLook = {
@@ -134,10 +219,42 @@ export async function lookEverywhere(
     guesses.late,
   );
   places.open = onlyTime(places.open);
-  const searched = new Map<string, ReadonlySet<string>>([...guesses.searched, ...far.searched]);
+  const late = lateOf(places.open);
+  const empty = await emptyOf(
+    client,
+    w,
+    places.open
+      .filter((u) => ONLY_LOOK.has(u.reason) && u.rows === undefined && !late.has(u.table))
+      .map((u) => u.table),
+    end,
+    wait,
+  );
+  places.open = places.open.filter((u) => !empty.includes(u.table));
+  // Large objects are of PostgreSQL alone; a BLOB of MySQL is in its row and searched there.
+  const objects = sqlOf(w.catalog).other
+    ? []
+    : await objectPlaces(client, w.around, w.config, w.known, end);
+  // A statement about the whole place, as for a table on another server.
+  const unsaid = objects.filter(
+    (u) =>
+      !settledUnrelated(
+        w.config,
+        u.table,
+        w.around.stored.get(u.table)?.fields ?? w.around.relations.get(u.table)?.fields ?? [],
+      ),
+  );
+  const searched = new Map<string, ReadonlySet<string>>([
+    ...guesses.searched,
+    ...far.searched,
+    ...empty.map((t) => {
+      const columns = w.catalog.tables.get(t)?.columns ?? [];
+      return [t, new Set(columns.map((c) => c.name))] as const;
+    }),
+  ]);
   const left = Math.max(0, end - Date.now());
-  const all = await accountFor(client, w, searched, [...places.open, ...far.open]);
-  return { guesses, places, elsewhere: [...far.open, ...all.left], looked: all.looked, left };
+  const all = await accountFor(client, w, searched, [...places.open, ...far.open, ...unsaid]);
+  const elsewhere = [...far.open, ...unsaid, ...all.left];
+  return { guesses, places, elsewhere, looked: withoutLate(all.looked, places.open), empty, left };
 }
 
 const rowsOf = (rows: Rows): unknown[] =>
@@ -163,19 +280,28 @@ export async function takeOver(
   w: ToLook,
   before: { what: ToLook; result: Looked } | undefined,
 ): Promise<Looked> {
-  if (before === undefined) return lookEverywhere(client, w);
+  if (before === undefined) return lookEverywhere(client, w, undefined, true);
   const end = Date.now() + before.result.left;
-  if (point(before.what) !== point(w)) return lookEverywhere(client, w, end);
+  if (point(before.what) !== point(w)) return lookEverywhere(client, w, end, true);
+  // No row of hers has changed, but a table without one may have got it since.
+  const { empty } = before.result;
+  if ((await emptyOf(client, w, empty, end, true)).length < empty.length)
+    return lookEverywhere(client, w, end, true);
   const certain = new Set(w.answers.filter((a) => a.answer === 'hers').map((a) => a.table));
   if (certain.size === 0) return before.result;
   const { guesses, places } = before.result;
   const now = await placesOf(client, w, { ...guesses, checked: new Map() }, end, certain);
   const others = <T extends { table: string }>(list: readonly T[]): T[] =>
     list.filter((x) => !certain.has(x.table));
+  const open = [
+    ...others(places.open),
+    ...onlyTime(now.open).filter((u) => !empty.includes(u.table)),
+  ];
   return {
     ...before.result,
+    looked: withoutLate(before.result.looked, open),
     places: {
-      open: [...others(places.open), ...onlyTime(now.open)],
+      open,
       hers: now.hers,
       notFound: [...others(places.notFound), ...now.notFound],
       judged: [...others(places.judged), ...now.judged],

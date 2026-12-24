@@ -69,6 +69,71 @@ describe('a phone', () => {
   );
 });
 
+describe('a phone with the number of a desk', () => {
+  it.each([
+    '600 700 800 wew. 12',
+    '600700800 wewnętrzny 12',
+    '+48 600-700-800 w. 12',
+    '600 700 800 ext. 12',
+    '600700800x12',
+    '(600) 700 800 #12',
+    '600 700 800, wew 1203 (recepcja)',
+  ])('%s is that desk and no other', (value) => {
+    const desk = /([0-9]+)[^0-9]*$/.exec(value)?.[1] ?? '';
+    for (const text of [
+      `tel. ${value}`,
+      `600 700 800 wew. ${desk}`,
+      `+48 600-700-800 w.${desk}`,
+      `600700800&nbsp;ext. ${desk}`,
+    ])
+      expect([text, finds('phone', value, text)]).toEqual([text, true]);
+    // Somebody else at another desk of the same phone, the phone alone, and digits run together.
+    for (const text of ['600 700 800 wew. 99', '600700800', '600 700 800 #9', 'nr 070080012'])
+      expect([text, finds('phone', value, text)]).toEqual([text, false]);
+  });
+
+  it('seven digits: only written as a phone, or after a word that says so', () => {
+    for (const text of ['222 33 44', '222-33-44', 'tel. 2223344', 'Kom.: 2223344', 'sms 2223344'])
+      expect([text, finds('phone', '222 33 44', text)]).toEqual([text, true]);
+    for (const text of ['zamówienie nr 2223344', 'faktura 2223344/2026', 'id=2223344'])
+      expect([text, finds('phone', '222 33 44', text)]).toEqual([text, false]);
+  });
+
+  it('a phone without a desk is no phone with one, and a w alone is a word', () => {
+    expect(finds('phone', '600 700 800', 'tel. 600 700 800')).toBe(true);
+    expect(finds('phone', '600 700 800', 'zadzwoń 600 700 800 w 5 minut')).toBe(true);
+    expect(finds('phone', '600 700 800', '600 700 800 wew. 15')).toBe(false);
+    expect(finds('phone', '600 700 800', '600-700-800 w. 15')).toBe(false);
+  });
+
+  it('is cut only where a phone is left', () => {
+    expect(finds('phone', '22 100 w. 2030', '22 100 2030')).toBe(true);
+    expect(finds('phone', '123 45 67 wew. 12', 'tel. 123-45-67 wew. 12')).toBe(true);
+    expect(finds('phone', '123 45 67', 'tel. 1234567')).toBe(true);
+    expect(finds('phone', '123 45 67', 'nr 1234567')).toBe(false);
+    expect(finds('phone', '123 45', 'nr 12345')).toBe(false);
+  });
+});
+
+it.each([
+  [
+    'İLKER@example.com.tr',
+    ['İLKER@example.com.tr', 'ilker@example.com.tr', 'ılker@example.com.tr'],
+  ],
+  ['ilker@example.com.tr', ['İLKER@example.com.tr', 'i\u0307lker@example.com.tr']],
+  ['Straße@example.de', ['STRAẞE@example.de', 'straße@example.de']],
+  ['ΟΔΟΣ@example.gr', ['οδος@example.gr', 'οδοσ@example.gr', 'ΟΔΟΣ@example.gr']],
+])('%s in every way a server makes it small', (value, texts) => {
+  const pattern = new RegExp(patternOf('mail', value) ?? '(?!)');
+  // The server has made them small already, or left them as they are.
+  for (const text of texts)
+    for (const t of [text, text.toLowerCase()]) {
+      const here = t.replace(/[A-Z]/g, (c) => c.toLowerCase());
+      expect([here, pattern.test(here)]).toEqual([here, true]);
+    }
+  expect(pattern.test(`x${value.toLowerCase()}`)).toBe(false);
+});
+
 /**
  * `LIKE` of PostgreSQL for `%a%b%`: the pieces one after the other, each at its first place. A sign after `\` is
  * itself. An unmarked `_` would be any sign, and `likeOf` never writes one.
@@ -109,7 +174,7 @@ describe('the cheap look before the pattern', () => {
 
   it('a number is found without its separators as well', () => {
     expect(isLike('nr ab-123 456', likeOf('number', 'ab123456'))).toBe(true);
-    // As another server writes the small letters of a word that ends elsewhere.
+    // As the server writes the small letters of a word that ends elsewhere.
     expect(isLike('ας-12345', likeOf('number', 'ασ12345'))).toBe(true);
   });
 

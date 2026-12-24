@@ -341,8 +341,8 @@ describe('a copy that is not complete', () => {
     expect(r.complete).toBe(true);
     expect(text).toContain('her comment');
     for (const his of ['his comment', 'his order']) expect(text).not.toContain(his);
+    // His comment (`user_id = 2`) is no row of hers that was left out: it is his, and not named as hers.
     expect(r.uncovered).toEqual([
-      { table: 'comments', reason: 'shared_rows', rows: 1, settled: true },
       { table: 'orders', reason: 'shared_rows', rows: 1, settled: true },
     ]);
   });

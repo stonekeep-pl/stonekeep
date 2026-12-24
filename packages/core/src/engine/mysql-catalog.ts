@@ -302,7 +302,8 @@ async function readPlaces(client: pg.Client): Promise<PlaceRow[]> {
       ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION`,
   );
   return columns.rows.map(({ s, t, c, type, full, expression }) => ({
-    ...{ s, t, c, p: 'false', e: 'false' },
+    // No table here is made of parts on other servers, and no column names a large object: a BLOB is in its row.
+    ...{ s, t, c, p: 'false', d: 'false', e: 'false', o: 'false' },
     k: kindOf.get(JSON.stringify([s, t])) ?? 'r',
     ty: typeName({ type, full, json: false }),
     g: String((expression ?? '') !== ''),

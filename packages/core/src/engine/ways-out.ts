@@ -141,7 +141,7 @@ async function describeFunctions(
 
 /** May these functions run? Only those a person accepted with their text as it is now. */
 export class Permission {
-  private known: Promise<{ all: Described['all']; marks: Marks }> | undefined;
+  private known: Promise<Described & { marks: Marks }> | undefined;
   constructor(
     private readonly client: pg.Client,
     private readonly schema: string,
@@ -149,18 +149,47 @@ export class Permission {
     private readonly accepted: ReadonlySet<string>,
   ) {}
 
+  private read(): Promise<Described & { marks: Marks }> {
+    this.known ??= functionsOf(this.client)
+      .then((f) => describeFunctions(this.client, this.schema, f))
+      .then((d) => ({
+        ...d,
+        marks: new Marks(this.client, d.all, [`t ${this.schema}.${this.person}`]),
+      }));
+    return this.known;
+  }
+
+  /** Functions of the shop whose names stand in this text, without those that are known already. */
+  async namedIn(
+    text: string,
+    known: readonly (readonly [schema: string, name: string])[],
+  ): Promise<[schema: string, name: string][]> {
+    const { list } = await this.read();
+    const words = new Set(
+      [...text.matchAll(/[\p{L}_][\p{L}\p{N}_$]*/gu)].map((m) => m[0].toLowerCase()),
+    );
+    const out = new Map<string, [string, string]>();
+    for (const { f } of list)
+      if (words.has(f.n.toLowerCase()) && !known.some(([s, n]) => s === f.s && n === f.n))
+        out.set(`${f.s}.${f.n}`, [f.s, f.n]);
+    return [...out.values()];
+  }
+
+  /** A rule that calls something nobody here knows: a person may accept it with its text. */
+  rule(name: string, text: string): { open: boolean; accept: string } {
+    const mark = digest([name, text]);
+    return {
+      open: acceptances(this.accepted).get(name)?.has(mark) !== true,
+      accept: `${name}#${mark}`,
+    };
+  }
+
   async ask(
     functions: readonly (readonly [schema: string, name: string])[],
   ): Promise<{ functions: string[]; open: string[]; accept: string[] }> {
     const out = { functions: [] as string[], open: [] as string[], accept: [] as string[] };
     if (functions.length === 0) return out;
-    this.known ??= functionsOf(this.client)
-      .then((f) => describeFunctions(this.client, this.schema, f))
-      .then(({ all }) => ({
-        all,
-        marks: new Marks(this.client, all, [`t ${this.schema}.${this.person}`]),
-      }));
-    const { all, marks } = await this.known;
+    const { all, marks } = await this.read();
     const said = acceptances(this.accepted);
     for (const [s, n] of functions) {
       const name = s === this.schema ? n : `${s}.${n}`;

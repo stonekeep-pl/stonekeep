@@ -27,7 +27,8 @@ export const GROUPS = {
       ...['engine-others', 'engine-ownership', 'engine-plan', 'engine-questions', 'engine-rows'],
       ...['engine-scope', 'engine-search', 'engine-theirs', 'engine-undeclared'],
       ...['engine-unnamed', 'engine-ways-out', 'retention-plan', 'retention-support'],
-      ...['engine-one-limit'],
+      ...['engine-one-limit', 'engine-other-customers', 'engine-wall', 'engine-empty'],
+      ...['engine-dictionaries', 'engine-lists-owners'],
     ]),
   },
   // the command line, which is what a person uses; its configs get the engine of this server
@@ -38,6 +39,7 @@ export const GROUPS = {
       ...['delete-safety', 'engine-cli', 'export-providers'],
       ...['engine-questions-cli', 'evidence-cli', 'export-plan', 'five-shops', 'places-cli'],
       ...['request-status', 'saas-cli', 'time-limit', 'unnamed-cli', 'engine-answers-saved'],
+      ...['other-customers', 'shared-value', 'statement'],
     ]),
   },
   // a request from the first lookup to its end, with stand-ins for the services
@@ -93,6 +95,18 @@ export const LEFT_OUT = {
     at(core, ['engine-reads']).map((f) => [
       f,
       'counts the queries that the driver of PostgreSQL sends; how often these servers read a whole table is not proven, and said so',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at(core, ['engine-objects']).map((f) => [
+      f,
+      'large objects of PostgreSQL: a BLOB of MySQL and MariaDB lies in its row and is searched there (mysql-search.int)',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at(core, ['engine-parts']).map((f) => [
+      f,
+      'parts of a table on another server through postgres_fdw: "a partitioned table" in mysql.int and the FEDERATED tables of mysql-triggers.int are their counterpart',
     ]),
   ),
   ...Object.fromEntries(

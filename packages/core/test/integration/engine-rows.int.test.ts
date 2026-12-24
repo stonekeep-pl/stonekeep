@@ -204,6 +204,8 @@ it('the founder leaves, the work of the others stays (C05)', async () => {
         { table: 'projects', rows: 1 },
         { table: 'tasks', rows: 1 },
       ],
+      // And it would empty the link in the membership of the colleague.
+      loses: [{ table: 'memberships', columns: ['workspace_id'], rows: 1, value: 'empty' }],
     },
   ]);
   await expect(run(yaml)).rejects.toEqual(stopped('decision_needed'));

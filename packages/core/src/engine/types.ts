@@ -52,6 +52,8 @@ export interface PlanFacts {
   keys?: string;
   /** What the retention rules said. Missing when no rules were given. */
   retention?: string;
+  /** Places this look had no time for. Not part of the code: it only explains a difference. */
+  late?: string[];
 }
 
 /** What the retention rules say about one run. Identifiers, dates and codes only. */
@@ -201,10 +203,25 @@ export interface UncoveredTable {
   guess?: string[];
   /**
    * For `not_searched`: out of `time`, a `type` nobody can look into (files, an index of words),
-   * `no_rights`, a `foreign` table on another server, `too_many` values in her rows, `more` of which were
-   * not looked for, or `unknown`: no rule of this program says anything about the column.
+   * `no_rights`, a `foreign` table on another server, a table here with a `foreign_part` (its own rows were
+   * not read either), `objects` that no column names, `too_many` values in her rows, `more` of which were
+   * not looked for, `shared`: another person of the table of people has the same value, or `unknown`: no
+   * rule of this program says anything about the column.
    */
-  why?: 'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'unknown';
+  why?:
+    | 'time'
+    | 'type'
+    | 'no_rights'
+    | 'too_many'
+    | 'foreign'
+    | 'foreign_part'
+    | 'objects'
+    | 'unknown'
+    | 'shared';
+  /** For `foreign`: it reads a file of the server or what a program prints there. */
+  file?: true;
+  /** For `foreign`: where the table leads, for a statement about it. */
+  source?: string;
   more?: number;
   /** Of `columns`: those with a value that points at her alone, also inside a longer text. */
   values?: string[];
@@ -215,10 +232,32 @@ export interface UncoveredTable {
   theirs?: true;
   /** The rows are other people: her value stands in them, and they are not hers. */
   people?: true;
+  /**
+   * Of `columns`: those where her value cannot be looked for, because another person of the table of people has
+   * it too. Nothing here is offered as hers.
+   */
+  othersHave?: string[];
   /** The table also has a foreign key to the table of people. */
   keyed?: true;
+  /**
+   * Some of these rows use an entry of a list that everybody shares, and somebody else typed that entry in:
+   * `kraje.created_by`. That makes them nobody's, but a person who answers should know it.
+   */
+  typedBy?: string[];
   /** Rows of other tables that hang on the rows found here and on nothing of hers. */
   below?: { table: string; rows: number }[];
+  /**
+   * Rows of other customers that point at the rows found here: his order in a category with her number.
+   * They are never deleted or copied with them.
+   */
+  usedBy?: { table: string; rows: number }[];
+  /**
+   * Her number in `columns` is the number of another person too (`nr = 5` in two shops), and nothing in the
+   * row says which of them is meant. Such rows are never deleted or copied as hers.
+   */
+  sharedKey?: true;
+  /** Of `rows`: those that write her number another way, `007`, `7.0` or `+7` for 7. */
+  written?: number;
 }
 
 /**
@@ -265,6 +304,17 @@ type DecisionAbout =
       unsigned?: number;
       /** Rows of other tables below them that the answer "delete" takes too. Missing: none. */
       below?: { table: string; rows: number }[];
+      /**
+       * Rows of other people that point at them and stay: the answer "delete" changes `columns` in so many
+       * of them, to nothing or to the `value` the config gives. Missing: none.
+       */
+      loses?: { table: string; columns: string[]; rows: number; value: 'empty' | 'placeholder' }[];
+      /**
+       * So many of them stay also after the answer "delete": rows that stay point at them through `by`
+       * (`table.column`), a link that may not be empty. No row of another person is deleted for it; the
+       * mode `anonymize` clears her data in such a row. Missing: none.
+       */
+      held?: { rows: number; by: string[] };
     }
   /** Records a law may order to keep: `tables.<table>.retain` or `erase`. */
   | { kind: 'retention'; table: string; record: 'accounting' | 'medical'; rows: number };
@@ -470,6 +520,15 @@ export interface RunNote {
   name?: string;
 }
 
+/** A person said of a table, or of one column the program cannot search, that nobody is in there. */
+export interface Statement {
+  table: string;
+  column?: string;
+  reason: string;
+  on?: string;
+  by?: string;
+}
+
 /** A function that can leave the transaction, accepted by a person, with its text as she read it. */
 export interface TrustedFunction {
   function: string;
@@ -494,8 +553,13 @@ export interface DeleteResult {
   databases?: string[];
   /** The kind of database server, when it is not PostgreSQL. */
   server?: 'mysql' | 'mariadb';
-  /** Functions of the shop that this run started although it changed nothing with them. */
+  /**
+   * Functions of the shop that this run started: in rules a value was tried against, each accepted before, and
+   * on MySQL and MariaDB those whose text nobody here can read (`why: 'hidden'`).
+   */
   ran?: OwnCode[];
+  /** Named before the first table is read: reading may start them, and nobody can tell from here whether it did. */
+  mayRun?: OwnCode[];
   untried?: UntriedValue[];
   /** Accepted functions that can leave the transaction. Named in every run. */
   trusted?: TrustedFunction[];
@@ -511,7 +575,7 @@ export interface DeleteResult {
   /** Tables a person declared as having nothing to do with these people (`unrelatedTables`). */
   unrelated?: string[];
   /** The same with what was said, when and by whom. */
-  statements?: { table: string; reason: string; on?: string; by?: string }[];
+  statements?: Statement[];
   /** Rows the plan deletes although they also point at other people, as decided in the config. */
   alsoOthers?: { table: string; rows: number }[];
   /** Rows of which only the link to the person is cut. `columns`: text that stays in them. */
@@ -520,8 +584,23 @@ export interface DeleteResult {
   notFound?: { table: string; columns: string[] }[];
   /** Every relation and column of the database, with what became of it. Only identifiers. */
   looked?: LookedAt[];
-  /** E-mails and phones in her rows that several other people have too: the shop's own, not looked for. */
-  shopWide?: { table: string; column: string; values: number }[];
+  /**
+   * Values of her rows that were not looked for because other people have them too: the address of the shop, or with
+   * `own` a value of her own row that another person of the table of people has as well.
+   */
+  shopWide?: { table: string; column: string; values: number; own?: true; grouped?: true }[];
+  /**
+   * Small numbers equal to hers in columns that speak of nobody, in tables that lead to nobody:
+   * `currencies.decimals`. They are only numbers, so they keep nothing open.
+   */
+  byChance?: { table: string; columns: string[] }[];
+  /**
+   * Lists that rows of other tables use, with a `name` and nothing else that could be personal. Her numbers,
+   * e-mail and phone were looked for there, a name was not. Nobody is asked about them.
+   */
+  lists?: string[];
+  /** Tables that only a name spoke for, and that have no row: there is nothing to look at. */
+  empty?: string[];
   /** All columns of the tables under `uncovered`, for a decision about them (`unrelatedTables`). */
   layout?: Record<string, string[]>;
   /**
@@ -570,8 +649,8 @@ export interface ExportTableReport {
 }
 
 export interface ExportResult {
-  /** Functions of the shop that reading its tables started. */
-  ran?: OwnCode[];
+  /** Named before the first table is read: reading may start them, and nobody can tell from here whether it did. */
+  mayRun?: OwnCode[];
   operation: 'export';
   notes?: RunNote[];
   dryRun: boolean;
@@ -595,6 +674,9 @@ export interface ExportResult {
   /** Every relation and column of the database, with what became of it. Only identifiers. */
   looked?: LookedAt[];
   shopWide?: NonNullable<DeleteResult['shopWide']>;
+  byChance?: NonNullable<DeleteResult['byChance']>;
+  lists?: string[];
+  empty?: string[];
   /** Dry run only: all columns of the tables under `uncovered`. */
   layout?: Record<string, string[]>;
   /** Rows of the copy that also point at other people, with the columns that do. */

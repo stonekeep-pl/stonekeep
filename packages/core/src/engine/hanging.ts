@@ -44,7 +44,9 @@ export async function hangingRows(
     // MySQL calls `7 sztuk` and 7 equal, and follows the collation between two texts.
     const as = (x: string): string => (sql.other ? exactly(x) : p.sameType ? x : sql.text(x));
     if (p.where) params.push(p.where.value);
-    const kind = p.where ? ` WHERE ${sql.text(`r.${q(p.where.column)}`)} = $${params.length}` : '';
+    const kind = p.where
+      ? ` WHERE ${sql.eq(sql.text(`r.${q(p.where.column)}`), sql.param(params.length, 'text'))}`
+      : '';
     const conditions = [
       `${as(`c.${q(p.column)}`)} IN (SELECT ${as(`r.${q(p.refColumn)}`)} FROM (SELECT * FROM ${qt(schema, p.refTable)} WHERE ${ids.among(p.refTable, above, params)}) r${kind})`,
       only(p.table, params),

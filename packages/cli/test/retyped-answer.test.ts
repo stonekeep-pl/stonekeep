@@ -254,3 +254,86 @@ describe('a type that SQL does not spell out, or a new name that comes with it',
     },
   );
 });
+
+describe('one value that becomes a list', () => {
+  const answerFor = (id: string) =>
+    write(
+      'stonekeep.policy.yaml',
+      `version: 1\nfields:\n  ${id}:\n    purpose: rabat urodzinowy\n    owner: kierownik sklepu\n`,
+    );
+  async function step(files: Record<string, string>, message: string) {
+    for (const [file, text] of Object.entries(files)) write(file, text);
+    await run('scan');
+    commit(message);
+  }
+  const said = async () => (await run('pr', '--base', 'main')).out;
+  const branch = () => git('switch', '-q', '-c', 'zmiana');
+  const prisma = (line: string) =>
+    `model Klient {\n  id Int @id\n  ${line}\n  orders Order[]\n}\nmodel Order {\n  id Int @id\n  klientId Int\n}\n`;
+
+  it.each([
+    ['email', 'String', 'String', 'String[]'],
+    ['telefon', 'Int', 'Int', 'Int[]'],
+    ['telefon', 'String @db.VarChar(20)', 'VarChar(20)', 'String[]'],
+    ['imie', 'String @db.VarChar(20)', 'VarChar(20)', 'String[]'],
+  ])('Prisma %s %s that became a list', async (column, was, from, to) => {
+    answerFor(`Klient.${column}`);
+    await step({ 'schema.prisma': prisma(`${column} ${was}`) }, 'A');
+    branch();
+    await step({ 'schema.prisma': prisma(`${column} ${to}`) }, 'B');
+    const out = await said();
+    expect(out).toContain(`typ pola zmienił się od odpowiedzi: ${from} → ${to}`);
+    expect(out).not.toContain('Klient.orders');
+  });
+
+  it.each([
+    [
+      "@Column('text') email: string;",
+      "@Column('text', { array: true }) email: string[];",
+      'text',
+      'text[]',
+    ],
+    ['@Column() email: string;', '@Column({ array: true }) email: string;', 'string', 'string[]'],
+  ])('TypeORM %s that became %s', async (was, now, from, to) => {
+    answerFor('Klient.email');
+    const entity = (column: string) =>
+      `import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';\n@Entity()\nexport class Klient {\n  @PrimaryGeneratedColumn() id: number;\n  ${column}\n}\n`;
+    await step({ 'klient.entity.ts': entity(was) }, 'A');
+    branch();
+    await step({ 'klient.entity.ts': entity(now) }, 'B');
+    expect(await said()).toContain(`typ pola zmienił się od odpowiedzi: ${from} → ${to}`);
+  });
+
+  it('SQL: a number that became a list of numbers', async () => {
+    answerFor('klienci.telefon');
+    await step({ 'a.sql': 'CREATE TABLE klienci (id int, telefon bigint);\n' }, 'A');
+    branch();
+    await step({ 'a.sql': 'CREATE TABLE klienci (id int, telefon bigint[]);\n' }, 'B');
+    expect(await said()).toContain('typ pola zmienił się od odpowiedzi: bigint → bigint[]');
+  });
+
+  it('a project that changed nothing asks nothing, also with a map of an older program', async () => {
+    answerFor('Klient.email');
+    write(
+      'stonekeep.config.json',
+      '{ "overrides": { "Klient.tagi": { "ignore": true, "note": "słowa kluczowe" } } }',
+    );
+    await step({ 'schema.prisma': prisma('email String[]\n  tagi String[]') }, 'A');
+    // as 6e3c49f and 0.9.0 wrote it: the list was not in the type
+    const map = JSON.parse(readFileSync(join(dir, 'stonekeep-datamap.json'), 'utf8')) as {
+      settled?: Record<string, string>;
+    };
+    write(
+      'stonekeep-datamap.json',
+      JSON.stringify({ ...map, settled: { 'Klient.tagi': 'text' } }, null, 2) + '\n',
+    );
+    commit('the map of an older program');
+    branch();
+    await step({ 'README.md': 'sklep\n' }, 'B');
+    expect(await said()).not.toContain('typ pola zmienił się');
+    const check = JSON.parse((await run('check', '--format', 'json')).out) as {
+      toCheck: { why: string }[];
+    };
+    expect(check.toCheck.filter((f) => f.why === 'retyped')).toEqual([]);
+  });
+});

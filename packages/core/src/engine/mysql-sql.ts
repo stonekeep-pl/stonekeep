@@ -4,7 +4,7 @@ import { StonekeepError } from '../errors.js';
 import type { ColumnInfo } from './catalog.js';
 import { valueKind } from './coltypes.js';
 import { exactly, type Dialect, type OtherServer } from './dialect.js';
-import { SIGNS, type HerValue } from './own-values.js';
+import { SIGNS, type HerValue, type Hers } from './own-values.js';
 import { q } from './sql.js';
 
 /** A value that is not sent as text: digits, or bytes as hexadecimal digits. */
@@ -105,8 +105,20 @@ const forPcre = (pattern: string): string =>
  * MariaDB reads a pattern in a text of any length quickly, and takes minutes to take signs out of one.
  * When a pattern reaches a limit it says "no" with a warning: `MysqlSession` makes an error of that.
  */
-export const matchesMaria: Dialect['matches'] = (v, { each }, params) =>
-  `(${each.map((h) => fits(v, { ...h, pattern: forPcre(h.pattern) }, params)).join(' OR ')})`;
+export const matchesMaria: Dialect['matches'] = (v, hers, params) =>
+  `(${valuesOf(hers)
+    .map((h) => fits(v, { ...h, pattern: forPcre(h.pattern) }, params))
+    .join(' OR ')})`;
+
+/** Her values one by one. A search without them would find nothing and say nothing: it ends instead. */
+const valuesOf = (hers: Hers): readonly HerValue[] => {
+  if (hers.each === undefined || hers.each.length === 0)
+    throw new StonekeepError(
+      'DATABASE',
+      'Her values were not made one by one for this server, so nothing was searched.',
+    );
+  return hers.each;
+};
 
 /** A pattern is tried at every sign of a text, so a piece of the value is looked for first. */
 const fits = (column: string, { pattern, core }: HerValue, params: unknown[]): string => {
@@ -131,11 +143,25 @@ export const mysqlFragments: Omit<Dialect, 'other'> & { other: Fragments } = {
   anyOf: (v, place) => `(${exactly(v)} IN $${place})`,
   differs: (a, b) => `NOT (${exactly(a)} <=> ${exactly(b)})`,
   same: (a, b) => `${exactly(a)} = ${exactly(b)}`,
+  eq: (a, b) => `${exactly(a)} = ${exactly(b)}`,
+  ne: (a, b) => `${exactly(a)} <> ${exactly(b)}`,
+  eqAny: (v, list) => `(${exactly(v)} IN ${list})`,
+  inSelect: (v, rows) =>
+    `(${exactly(v)} IN (${rows.map((r) => `SELECT ${exactly(r.value)} FROM ${r.from}`).join(' UNION ')}))`,
+  // No operators of a shop here, so a row of values is compared with IN, and the values of this row stay
+  // outside the subquery, where no column of `from` can stand for them.
+  sameRow: (pairs, from, where) =>
+    `((${pairs.map(([here]) => exactly(here)).join(', ')}) IN (SELECT ${pairs.map(([, there]) => exactly(there)).join(', ')} FROM ${from} WHERE ${where}))`,
+  // The patterns of the engine given here are in ASCII and do not depend on letter case.
+  regex: (t, p) => `(${t} REGEXP ${p})`,
+  // The session writes the value itself; a list becomes `(a, b)`.
+  param: (n) => `$${n}`,
   bareNumber: (v) => `LOWER(REGEXP_REPLACE(${v}, '[ .()/-]', ''))`,
   // MySQL gives up on a long pattern in a long text, and says so: twenty values in one pattern end at 3,000
   // signs, one value alone works at 20,000. So each value goes by itself, and a longer text is searched for
   // the bare value, in bytes: that finds more, never less.
-  matches: (v, { each }, params) => {
+  matches: (v, hers, params) => {
+    const each = valuesOf(hers);
     const short = each.map((h) => fits(v, h, params));
     // LIMIT keeps the server from writing the long expression into every comparison again.
     const has = `(SELECT ${each.map((h) => `LOCATE(CAST($${params.push(h.bare)} AS BINARY), loose.t) > 0`).join(' OR ')} FROM (SELECT ${loose(v)} AS t LIMIT 1) loose)`;

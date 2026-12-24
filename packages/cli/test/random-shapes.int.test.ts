@@ -1,7 +1,8 @@
 /**
  * Random databases of the kinds in which the cloud found something (20.12.2026): triggers that truncate
  * or only mark rows, names with quotes, a second schema, rows that answer rows of the same table, links
- * nobody declared, a key/value table, a key two people share. Every row carries whose it is. The seeds are
+ * nobody declared, a key/value table, a key two people share; lists that everybody shares, and a table of
+ * people that looks like one. Every row carries whose it is. The seeds are
  * fixed, and the test counts what it saw: a kind that never came up, or never ended, fails it.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,6 +24,9 @@ const KINDS = [
   'key and value',
   'shared key',
   'items without a key',
+  'lists',
+  'people like a list',
+  'words that deceive',
 ] as const;
 type Kind = (typeof KINDS)[number];
 /** On MySQL and MariaDB: what they have no form for has its own cases in `mysql-cloud.int.test.ts`. */
@@ -96,6 +100,54 @@ function shape(kind: Kind, seed: number): Shape {
     hers.push('SELECT count(*)::int AS n FROM pozycje WHERE id < 100');
     others.push('SELECT count(*)::int AS n FROM pozycje');
   }
+  if (kind === 'lists' || kind === 'people like a list') {
+    const people = kind === 'people like a list';
+    const declared = roll() < 0.5;
+    const key = (to: string): string => (declared ? `REFERENCES ${to} (id)` : '');
+    const label = ['nazwa', 'name', 'title', 'label'][Math.floor(roll() * 4)] ?? '';
+    const [name, column] = (people
+      ? [
+          ['podopieczni', 'nazwisko'],
+          ['agents', 'name'],
+          ['ekipa', 'full_name'],
+          ['visitors', 'name'],
+        ]
+      : [
+          ['waluty', label],
+          ['statusy', label],
+          ['strefy', label],
+          ['przewozy', label],
+        ])[Math.floor(roll() * 4)] ?? ['', ''];
+    // A country in a zone, and somebody else in the same country: the way there is no way to him.
+    ddl += `CREATE TABLE regiony (id int PRIMARY KEY, ${label} text); INSERT INTO regiony VALUES (1, 'x');
+      CREATE TABLE kraje (id int PRIMARY KEY, ${label} text, region_id int ${key('regiony')}, precyzja int); INSERT INTO kraje VALUES (1, 'x', 1, 1), (2, 'y', 1, 1);
+      CREATE TABLE pracownicy (id int PRIMARY KEY, nazwisko text, kraj_id int ${key('kraje')}); INSERT INTO pracownicy VALUES (5, 'z', 1);
+      CREATE TABLE ${name} (id int PRIMARY KEY, ${column} text); INSERT INTO ${name} VALUES (7, 'x'), (8, 'y');
+      ALTER TABLE zamowienia ADD COLUMN kraj_id int ${key('kraje')}, ADD COLUMN x_id int REFERENCES ${name} (id);
+      UPDATE zamowienia SET kraj_id = ${n(2)}, x_id = ${6 + n(2)};`;
+    // Her orders name somebody: they may not go without a question.
+    if (people) others.push("SELECT count(*)::int AS n FROM zamowienia WHERE opis = 'k1'");
+  }
+  if (kind === 'words that deceive') {
+    if (roll() < 0.5) {
+      // Most tables begin with the word for a person, and one of them is called like a list of the world.
+      const [list, ...more] = [
+        ['podatki', 'adresy', 'zgody'],
+        ['kraje', 'uwagi', 'rabaty'],
+        ['jezyki', 'znaczniki', 'zgody', 'adresy'],
+      ][Math.floor(roll() * 3)] ?? ['podatki'];
+      ddl += `CREATE TABLE klient_${list} (id int PRIMARY KEY, created_by int REFERENCES klienci (id)); INSERT INTO klient_${list} VALUES (7, 2), (8, 2);
+        ${more.map((t) => `CREATE TABLE klient_${t} (id int PRIMARY KEY);`).join(' ')}
+        ALTER TABLE zamowienia ADD COLUMN x_id int REFERENCES klient_${list} (id); UPDATE zamowienia SET x_id = ${6 + n(2)};`;
+      others.push("SELECT count(*)::int AS n FROM zamowienia WHERE opis = 'k1'");
+    } else {
+      // 0 for nobody, and she is customer 1.
+      const column = ['responsible', 'accountable', 'polecajacy', 'zapisany'][
+        Math.floor(roll() * 4)
+      ];
+      ddl += `CREATE TABLE ustalenia (id int PRIMARY KEY, ${column ?? ''} int); INSERT INTO ustalenia SELECT 10 + g, g % 2 FROM generate_series(1, ${1 + n(4)}) g;`;
+    }
+  }
   if (kind === 'key and value') {
     const text = roll() < 0.5 ? 'anna@example.test' : 'k1 Polna 1 anna@example.test';
     ddl += `CREATE TABLE meta (id int PRIMARY KEY, klucz text, wartosc text); INSERT INTO meta VALUES (1, 'x', '${text}'), (2, 'x', 'bob@example.test');`;
@@ -141,7 +193,12 @@ it.each(HERE)(
       }
       writeFileSync(
         file,
-        `version: 1\nconnector: ${ENGINE ?? 'postgres'}\nsubject: { table: klienci, key: id }\n`,
+        `version: 1\nconnector: ${ENGINE ?? 'postgres'}\nsubject: { table: klienci, key: id }\n${
+          // Somebody looked at the employees. The lists are left to the program.
+          kind === 'lists' || kind === 'people like a list'
+            ? "unrelatedTables: { pracownicy: { reason: 'x', columns: [id, nazwisko, kraj_id] } }\n"
+            : ''
+        }`,
       );
       const before = await Promise.all(others.map(count));
       let out = '';
@@ -193,6 +250,9 @@ it('every kind ended as it can end, so nothing above looked at nothing', () => {
     'key and value': '4',
     'shared key': '5',
     'items without a key': '4',
+    lists: '0',
+    'people like a list': '4',
+    'words that deceive': '4',
   };
   expect(seen).toEqual(Object.fromEntries(HERE.map((k) => [k, all[k]])));
 });

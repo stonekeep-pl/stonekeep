@@ -1,7 +1,8 @@
 /**
- * Which functions of the shop could a statement of ours start, although we never call one? Told from the
- * catalog alone, before any table is read. "Of the shop" is everything that is neither built in nor part of
- * an extension that only counts, compares or stores.
+ * Which functions could a statement of ours start, although we never call one? Told from the catalog alone,
+ * before any table is read. Of the shop is everything that is neither built in nor part of an extension that
+ * only counts, compares or stores; a built-in one counts as well unless it is known to compute and nothing
+ * else (`only-computes.ts`).
  *
  * Reading a table starts the functions of its policies, of columns that are computed when they are read and
  * of casts, and it may start an operator or a function that is called like a built-in one. None of that
@@ -9,6 +10,7 @@
  * `packages/docs/engine.md`.
  */
 import type pg from 'pg';
+import { judge } from './only-computes.js';
 
 /** Extensions and libraries with code in C that only count, compare or store. Any other may reach outside. */
 export const INSIDE =
@@ -38,9 +40,6 @@ const used = (classid: string, objid: string): string =>
       JOIN pg_proc p ON o.refclassid = 'pg_proc'::regclass AND p.oid = o.refobjid
       JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE d.classid = ${classid} AND d.objid = ${objid} AND ${own('p')})`;
-/** The same as a JSON list of `schema.name`. */
-export const usedBy = (classid: string, objid: string): string =>
-  `(SELECT coalesce(json_agg(json_build_array(u.s, u.f) ORDER BY u.s, u.f), '[]') FROM ${used(classid, objid)} u)`;
 
 /**
  * Names and signs that stand in our statements. A function or an operator of the shop with one of them can
@@ -92,11 +91,41 @@ export async function startedByReading(client: pg.Client, schema: string): Promi
      ORDER BY 4, 3, 1, 2`,
     [SIGNS, [...NAMES]],
   );
+  // The query above sees what belongs to the shop. A built-in function that runs a text is not in there.
+  const kept = await client.query<{ t: string; why: OwnCode['why']; tree: string }>(
+    `WITH RECURSIVE policy AS (
+       SELECT 'pg_policy'::regclass::oid AS c, p.oid AS o, n.nspname || '.' || t.relname AS t, concat_ws(' ', p.polqual::text, p.polwithcheck::text) AS tree
+         FROM pg_policy p JOIN pg_class t ON t.oid = p.polrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE t.relrowsecurity AND row_security_active(t.oid)
+          AND NOT EXISTS (SELECT 1 FROM pg_depend e WHERE e.classid = 'pg_class'::regclass AND e.objid = t.oid AND e.deptype = 'e')
+       UNION
+       SELECT 'pg_rewrite'::regclass::oid, r.oid, policy.t, r.ev_action::text FROM policy
+         JOIN pg_depend d ON d.classid = policy.c AND d.objid = policy.o AND d.refclassid = 'pg_class'::regclass
+         JOIN pg_rewrite r ON r.ev_class = d.refobjid AND r.ev_type = '1'
+     )
+     SELECT t, 'policy' AS why, tree FROM policy
+     UNION ALL
+     SELECT n.nspname || '.' || t.relname, 'generated', a.adbin::text FROM pg_attrdef a JOIN pg_attribute x ON x.attrelid = a.adrelid AND x.attnum = a.adnum
+       JOIN pg_class t ON t.oid = a.adrelid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE x.attgenerated = 'v'`,
+  );
+  const more: OwnCode[] = [];
+  for (const x of kept.rows) {
+    const { unknown, own } = await judge(client, [x.tree], false);
+    for (const u of unknown)
+      if (!own.some(([a, b]) => u === `${a}.${b}`)) more.push({ function: u, on: x.t, why: x.why });
+  }
   const short = (name: string): string =>
     name.startsWith(`${schema}.`) ? name.slice(schema.length + 1) : name;
-  return r.rows.map((x) => ({
-    function: x.s === schema ? x.f : `${x.s}.${x.f}`,
-    on: short(x.o),
-    why: x.why,
-  }));
+  const all = [
+    ...r.rows.map((x): OwnCode => ({
+      function: x.s === schema ? x.f : `${x.s}.${x.f}`,
+      on: short(x.o),
+      why: x.why,
+    })),
+    ...more.map((x): OwnCode => ({ ...x, on: short(x.on) })),
+  ];
+  return all.filter(
+    (x, i) =>
+      all.findIndex((y) => y.function === x.function && y.on === x.on && y.why === x.why) === i,
+  );
 }
