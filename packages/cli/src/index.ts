@@ -568,13 +568,14 @@ function printCheck(
   lang: Lang,
   review?: Review,
   printReview?: (review: Review, io: Io) => void,
+  pathPrefix = review?.pathPrefix,
 ): void {
   const t = textsOf(lang);
   const nothing = result.nothingRead === true;
   if (format === 'sarif') {
-    const log = toSarif(result, strict, review?.result, { pathPrefix: review?.pathPrefix });
+    const log = toSarif(result, strict, review?.result, { pathPrefix });
     io.stdout(
-      `${JSON.stringify(nothing ? sarifNothingRead(log, result.incomplete, review?.pathPrefix) : log, null, 2)}\n`,
+      `${JSON.stringify(nothing ? sarifNothingRead(log, result.incomplete, pathPrefix) : log, null, 2)}\n`,
     );
     return;
   }
@@ -634,7 +635,7 @@ function printCheck(
           'error',
           f,
           t.unmappedField(f.id, categoryName(f.category, lang), f.confidence.toFixed(2)),
-          review?.pathPrefix,
+          pathPrefix,
         ),
       );
     }
@@ -644,7 +645,7 @@ function printCheck(
           strict ? 'error' : 'warning',
           c.field,
           t.changedField(c.id, categoryName(c.mapped, lang), categoryName(c.detected, lang)),
-          review?.pathPrefix,
+          pathPrefix,
         ),
       );
     }
@@ -751,7 +752,23 @@ async function runCheck(
           config: flags.config !== undefined ? resolve(io.cwd, flags.config) : undefined,
           datamap: flags.datamap !== undefined ? resolve(io.cwd, flags.datamap) : undefined,
         });
-  printCheck(result, format, flags.strict, allowIncomplete, io, lang, review, reviews?.printReview);
+  // GitHub and code scanning name a file from the top of the repository, not from the project
+  const pathPrefix =
+    review?.pathPrefix ??
+    (format === 'github' || format === 'sarif'
+      ? (await import('@stonekeep/core')).pathInRepository(root)
+      : undefined);
+  printCheck(
+    result,
+    format,
+    flags.strict,
+    allowIncomplete,
+    io,
+    lang,
+    review,
+    reviews?.printReview,
+    pathPrefix,
+  );
   if (nothing) return EXIT_ERROR;
   return result.ok && review?.result.ok !== false ? EXIT_OK : EXIT_UNMAPPED;
 }
@@ -772,12 +789,24 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'questionnaire',
 ]);
 
+const REPOSITORY_COMMANDS = new Set(['pr', 'zmiany', 'wydanie', 'release', 'report', 'init']);
+const readsRepository = (argv: readonly string[]): boolean =>
+  REPOSITORY_COMMANDS.has(argv[0] ?? '') ||
+  argv.some((a) => a === '--base' || a.startsWith('--base='));
+
 export async function main(argv: readonly string[], given: Io = defaultIo()): Promise<number> {
   const io = readable(given);
+  // a command that reads the repository reads it once; the panel serves for hours and reads it anew
+  // for each request. The core is loaded here only for those commands, which load it anyway.
+  const close = readsRepository(argv)
+    ? (await import('@stonekeep/core')).openGitRun()
+    : () => undefined;
   try {
     return await run(argv, io);
   } catch (error) {
     return error instanceof Interrupted ? interrupted(io) : unexpected(error, io);
+  } finally {
+    close();
   }
 }
 

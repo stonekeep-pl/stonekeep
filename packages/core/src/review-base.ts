@@ -10,7 +10,6 @@
  * A damaged file in the base is a third case. Nobody can correct an old commit, and an error would
  * stop the very pull request that repairs the file, so it becomes a warning and a finding.
  */
-import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -30,6 +29,7 @@ import {
 import { createDataMap, parseDataMap } from './datamap.js';
 import { CONNECTOR_CONFIG_FILENAME } from './engine/config.js';
 import { StonekeepError, errorMessage } from './errors.js';
+import { failed, git, type GitFailure } from './git.js';
 import { fieldFinder, identityKey, matchMap } from './identity.js';
 import { parseJsonText } from './json-text.js';
 import { normalizeName } from './normalize.js';
@@ -823,62 +823,7 @@ function isOutside(rel: string): boolean {
 // ---------------------------------------------------------------------------
 // Git
 
-const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
-
-/** Variables that a git hook sets. They would point git at another repository or directory. */
-const REPOSITORY_VARIABLES = [
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_INDEX_FILE',
-  'GIT_PREFIX',
-  'GIT_COMMON_DIR',
-  'GIT_NAMESPACE',
-];
-
-export interface GitFailure {
-  stderr: string;
-}
-
-/** Run git without a shell. Returns the failure, because each step explains it differently. */
-export function git(root: string, args: readonly string[], input?: string): Buffer | GitFailure {
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...Object.fromEntries(REPOSITORY_VARIABLES.map((name) => [name, undefined])),
-    LC_ALL: 'C',
-    LANGUAGE: 'C',
-    GIT_LITERAL_PATHSPECS: '1',
-    GIT_OPTIONAL_LOCKS: '0',
-    GIT_TERMINAL_PROMPT: '0',
-    // A partial clone downloads missing files by itself. A review never uses the network.
-    GIT_NO_LAZY_FETCH: '1',
-    GIT_ALLOW_PROTOCOL: 'none',
-  };
-  try {
-    return execFileSync('git', ['-C', root, '--no-pager', ...args], {
-      // Windows looks for the program in the working directory first, and a repository under
-      // review could contain its own `git.exe`.
-      cwd: dirname(process.execPath),
-      env,
-      maxBuffer: MAX_OUTPUT_BYTES,
-      ...(input !== undefined && { input }),
-      stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-  } catch (error) {
-    const e = error as NodeJS.ErrnoException & { stderr?: Buffer | null };
-    if (e.code === 'ENOENT') {
-      throw new StonekeepError('IO', 'git was not found. Install git or compare with a directory.');
-    }
-    if (e.code !== undefined) {
-      throw new StonekeepError('IO', `Cannot run git: ${e.code}`);
-    }
-    return { stderr: e.stderr?.toString('utf8').trim() ?? '' };
-  }
-}
-
-export function failed(result: Buffer | GitFailure): result is GitFailure {
-  return !Buffer.isBuffer(result);
-}
+export { failed, git, type GitFailure };
 
 function line(output: Buffer): string {
   return output.toString('utf8').replace(/\r?\n$/, '');
