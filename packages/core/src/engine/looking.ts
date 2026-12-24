@@ -95,7 +95,13 @@ const ONLY_LOOK = new Set<UncoveredTable['reason']>([
  * every row: not with row level security, without the full right to read, for a table that only divides its
  * rows among others, or when the look itself did not end.
  */
-async function emptyOf(client: pg.Client, w: ToLook, tables: Iterable<string>): Promise<string[]> {
+async function emptyOf(
+  client: pg.Client,
+  w: ToLook,
+  tables: Iterable<string>,
+  /** Inside the transaction of the run: a row written and not yet committed is waited for. */
+  wait = false,
+): Promise<string[]> {
   const { searchTimeoutMs, statementTimeoutMs } = w.config.connection;
   const end = Date.now() + searchTimeoutMs;
   const out: string[] = [];
@@ -110,15 +116,36 @@ async function emptyOf(client: pg.Client, w: ToLook, tables: Iterable<string>): 
       rel.heirs.length > 0
     )
       continue;
-    const row = await withinTime(client, end, statementTimeoutMs, (reader) =>
-      reader.query(`SELECT 1 FROM ${qt(rel.schema, rel.name)} LIMIT 1`),
-    );
+    const at = qt(rel.schema, rel.name);
+    const look = (lock: boolean) =>
+      withinTime(client, end, statementTimeoutMs, async (reader) => {
+        if (!lock) return reader.query(`SELECT 1 FROM ${at} LIMIT 1`);
+        // SHARE waits for every writer of the table; a read alone would not see what it wrote. The lock
+        // is given back at once: nobody who writes there waits for the rest of this run.
+        await reader.query('SAVEPOINT stonekeep_wait');
+        await reader.query(`LOCK TABLE ${at} IN SHARE MODE`);
+        const found = await reader.query(`SELECT 1 FROM ${at} LIMIT 1`);
+        await reader.query('ROLLBACK TO SAVEPOINT stonekeep_wait');
+        await reader.query('RELEASE SAVEPOINT stonekeep_wait');
+        return found;
+      });
+    // A plan and a copy read in a transaction that may not lock so (25006), and a role may lack the right
+    // to (42501): they read what is committed.
+    const row = await look(wait).catch((error: unknown) => {
+      if (['25006', '42501'].includes((error as { code?: string }).code ?? '')) return look(false);
+      throw error;
+    });
     if (row?.rowCount === 0) out.push(table);
   }
   return out.sort();
 }
 
-export async function lookEverywhere(client: pg.Client, given: ToLook): Promise<Looked> {
+export async function lookEverywhere(
+  client: pg.Client,
+  given: ToLook,
+  /** Inside the transaction of the run. See `emptyOf`. */
+  wait = false,
+): Promise<Looked> {
   // The settings of an extension are no data of the shop; what is found in them is named all the same.
   const w: ToLook = {
     ...given,
@@ -162,6 +189,7 @@ export async function lookEverywhere(client: pg.Client, given: ToLook): Promise<
     places.open
       .filter((u) => ONLY_LOOK.has(u.reason) && u.rows === undefined && !late.has(u.table))
       .map((u) => u.table),
+    wait,
   );
   places.open = places.open.filter((u) => !empty.includes(u.table));
   const searched = new Map<string, ReadonlySet<string>>([
@@ -196,10 +224,12 @@ export async function takeOver(
   w: ToLook,
   before: { what: ToLook; result: Looked } | undefined,
 ): Promise<Looked> {
-  if (before === undefined || point(before.what) !== point(w)) return lookEverywhere(client, w);
+  if (before === undefined || point(before.what) !== point(w))
+    return lookEverywhere(client, w, true);
   // No row of hers has changed, but a table without one may have got it since.
   const { empty } = before.result;
-  if ((await emptyOf(client, w, empty)).length < empty.length) return lookEverywhere(client, w);
+  if ((await emptyOf(client, w, empty, true)).length < empty.length)
+    return lookEverywhere(client, w, true);
   const certain = new Set(w.answers.filter((a) => a.answer === 'hers').map((a) => a.table));
   if (certain.size === 0) return before.result;
   const { guesses, places, elsewhere, looked } = before.result;

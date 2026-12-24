@@ -75,9 +75,11 @@ describe('every place of the database is in the list', () => {
     expect(types.length).toBeGreaterThan(100);
     const refused: string[] = [];
     for (const [i, { n }] of types.entries())
-      await sql(url, `CREATE TABLE typ_${i} (id int PRIMARY KEY, wartosc ${n})`).catch(() =>
-        refused.push(n),
-      );
+      // A row, without a value: a table without any is named as empty and not looked into.
+      await sql(
+        url,
+        `CREATE TABLE typ_${i} (id int PRIMARY KEY, wartosc ${n}); INSERT INTO typ_${i} (id) VALUES (1);`,
+      ).catch(() => refused.push(n));
     expect(refused).toEqual([]);
     const r = await plan();
     expect(inList(r)).toEqual(await sorted());

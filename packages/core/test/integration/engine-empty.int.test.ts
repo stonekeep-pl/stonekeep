@@ -146,9 +146,12 @@ describe('is not called empty', () => {
       url,
       `${K} CREATE FOREIGN DATA WRAPPER nic; CREATE SERVER daleko FOREIGN DATA WRAPPER nic; CREATE FOREIGN TABLE zdalna (id int, imie text) SERVER daleko;
        CREATE TABLE dzielona (id int, rok int, imie text) PARTITION BY LIST (rok); CREATE TABLE dzielona_24 PARTITION OF dzielona FOR VALUES IN (2024);
-       CREATE TABLE rodzic (id int, imie text); CREATE TABLE potomek (wiek int) INHERITS (rodzic);`,
+       CREATE TABLE rodzic (id int, imie text); CREATE TABLE potomek (wiek int) INHERITS (rodzic);
+       CREATE SCHEMA crm; CREATE TABLE crm.osoby (id int, imie text);`,
     );
     const r = await plan();
+    // Another schema never comes to this look: its tables are searched by a rule of their own.
+    expect(r.empty ?? []).not.toContain('crm.osoby');
     expect(asked(r)).toEqual(expect.arrayContaining(['dzielona', 'rodzic', 'zdalna']));
     for (const table of ['dzielona', 'dzielona_24', 'rodzic', 'zdalna'])
       expect(r.empty ?? []).not.toContain(table);
@@ -167,6 +170,32 @@ describe('is not called empty', () => {
     });
     const r = await plan();
     expect([looks > 0, asked(r), r.empty]).toEqual([true, ['stan'], undefined]);
+  });
+
+  it('when a row is written and not yet committed: the deletion waits for it, or calls nothing empty', async ({
+    skip,
+  }) => {
+    // PGlite has one session only.
+    if (harness.backend === 'pglite') return skip();
+    await sql(url, `${K} ${NAMES}`);
+    const other = new pg.Client({ connectionString: url });
+    await other.connect();
+    try {
+      await other.query("BEGIN; INSERT INTO stan VALUES (1, 'Anna')");
+      const slow = new PostgresConnector({
+        config: parseConnectorConfig(
+          'version: 1\nconnector: postgres\nsubject: { table: klienci, key: id }\nconnection: { statementTimeoutMs: 1500 }\n',
+          CONNECTOR_YAML,
+        ).config,
+        url,
+        pii: { ...pii, datamap: undefined },
+      });
+      const r = await slow.delete('1', 'delete', { dryRun: false });
+      expect([asked(r), r.empty]).toEqual([['stan'], undefined]);
+    } finally {
+      await other.query('ROLLBACK');
+      await other.end();
+    }
   });
 
   it.each(['deletion', 'copy'] as const)(
