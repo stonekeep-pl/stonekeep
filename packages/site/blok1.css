@@ -240,6 +240,10 @@ html[data-pekniecie='bylo'] .kadr-caly {
 }
 /* a phone on its side: text on the left, the wide picture behind it */
 @media (max-width: 63.99em) and (min-width: 35em) and (max-height: 33em) {
+  /* a phone on its side: the block is the window and no higher, so the foot of the stone stands on the floor inside it */
+  .blok1 {
+    min-height: 0;
+  }
   .blok1 .kadr,
   .blok1 .plotno {
     object-position: 47% 76.5%;
@@ -332,6 +336,10 @@ html[data-pekniecie='bylo'] .kadr-caly {
   }
   .blok1 {
     overflow: visible;
+  }
+  /* the haze of the floor would lie over the last line of the sentence */
+  .blok1::after {
+    content: none;
   }
   .blok1 .scena {
     display: none;

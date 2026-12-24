@@ -36,13 +36,13 @@ export const KADRY = [
   { nazwa: '17x10', W: 1836, H: 1080, media: '(max-aspect-ratio: 7/4)', swiatlo: [836, 905, 196, 140] },
   { nazwa: '16x9', W: 1944, H: 1080, media: '(max-aspect-ratio: 37/20)', swiatlo: [890, 962, 193, 143] },
   { nazwa: '19x10', W: 2052, H: 1080, media: '(max-aspect-ratio: 39/20)', swiatlo: [944, 1020, 189, 145] },
-  { nazwa: 'szeroki', W: 2592, H: 1080, media: '', swiatlo: [1204, 1284, 183, 148] },
+  { nazwa: 'szeroki', W: 2784, H: 1160, media: '', swiatlo: [1293, 1379, 197, 159] },
 ];
 /** Phone and upright tablet: the picture hangs on the lower right corner of the window (przekroj-mobile.css), the canvas follows scena/poza.js uklad0. */
 export const WYSOKIE = [
   // f: focal length of the still in its own pixels; the rest follows from the CSS that places it. cien: the light falls between „dane?” and the stone
-  { nazwa: 'wysoki', W: 780, H: 2060, rama: { f: 1640, cx: 379.5, cy: 1086.5, cien: 309 }, swiatlo: [317, 365, 774, 76] },
-  { nazwa: 'niski', W: 1052, H: 1760, rama: { f: 1224, cx: 742.8, cy: 896.6, cien: 592 }, swiatlo: [630, 667, 661, 74] },
+  { nazwa: 'wysoki', W: 780, H: 2060, rama: { f: 1640, cx: 379.5, cy: 1086.5, cien: 323 }, swiatlo: [374, 418, 779, 46] },
+  { nazwa: 'niski', W: 1052, H: 1760, rama: { f: 1224, cx: 742.8, cy: 896.6, cien: 614 }, swiatlo: [655, 688, 665, 70] },
 ];
 
 /** The frame of the picture in a window w x h that shows the wide still `kadr` (cover, held at OS and PODLOGA). */
@@ -113,6 +113,13 @@ export const RYSA = [
   [0.0769, 0.0311], [0.0733, 0.0504], [0.0824, 0.0868], [0.0796, 0.1143], [0.0887, 0.1507], [0.0852, 0.1766], [0.0874, 0.2097], [0.086, 0.2411],
 ]; // prettier-ignore
 /** How far the right half stands from the left one in the open still: at the foot, in focal lengths, and its lean in radians. */
+/** The lip of the right half on the rough top face in the open still, from its tip down towards the rib: same measure as RYSA. */
+export const WARGA_GORY = [
+  [0.1099, -0.2088],
+  [0.109, -0.1992],
+  [0.1099, -0.1877],
+  [0.1136, -0.1786],
+];
 export const POLOWA = { przesuw: 0.00482, odchyl: 0.01495 };
 /** Share of the hairline (rib to foot) that is drawn when the pose says `rysa`. */
 export const koniecRysy = (rysa) => kl((KAMIEN.wys - (RYSA_OD - (RYSA_OD + 0.3) * rysa)) / KAMIEN.wys);

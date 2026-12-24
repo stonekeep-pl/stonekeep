@@ -265,7 +265,7 @@ float pozny(vec3 q, float px){
     for (int i = 0; i < 2*uJeden; i++) {
       float zn = i == 0 ? -1.0 : 1.0, k = i == 0 ? uRozw.z : -uRozw.w, u = s.x - zn*(i == 0 ? uRozw.x : uRozw.y), c = cos(k), d = sin(k);
       float yy = s.y + (i == 0 ? 0.0 : uUskok); vec2 z = vec2(c*u - d*yy, d*u + c*yy);
-      a += maska(z, lod, pl)*polowa(-zn*(linia(z.y) - z.x), pl*1.6 + 0.0012)*smoothstep(-0.004, 0.004, s.y); // what slips below the floor is gone
+      a += maska(z, lod, pl)*polowa(-zn*(linia(z.y) - z.x), pl*2.6 + 0.002)*smoothstep(-0.004, 0.004, s.y); // what slips below the floor is gone
     }
     a = min(a, 1.0);
     return a*wrab(s, pl);

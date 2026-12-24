@@ -312,7 +312,7 @@ function obrotCienia(az) {
 export function lampaNa(
   u,
   x,
-  { odl = ODL, wys = u.wysLampy, wrab = u.wrab, od = 10, po = 60 } = {},
+  { odl = ODL, wys = u.wysLampy, wrab = u.wrab, od = -10, po = 60 } = {},
 ) {
   const [ox, , oz] = SWIATLO.oko,
     [kx, , kz] = SWIATLO.krawedz,

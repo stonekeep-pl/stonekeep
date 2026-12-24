@@ -20,6 +20,7 @@ import {
   POLOWA,
   RYSA,
   RYSA_OD,
+  WARGA_GORY,
   WYSOKIE,
   ZLOM,
   koniecRysy,
@@ -233,7 +234,9 @@ export function startBlok1({ blok, spokojnie }) {
     warstwy.push(mrok);
     const polowa = kopia(src);
     polowa.style.clipPath = `polygon(${[
-      [warga[0][0] + przesuw(yGora) - przesuw(warga[0][1]), yGora],
+      // on the rough top face the cut follows the lip of this half, so no straight seam shows while it comes to rest
+      [naF(...WARGA_GORY[0])[0] - s, yGora],
+      ...WARGA_GORY.map(([u, v]) => naF(u, v)).map(([x, y]) => [x - s, y]),
       ...warga,
       [warga.at(-1)[0], yStopa + 0.03 * r.f * s],
       [xPrawa, yStopa + 0.03 * r.f * s],
