@@ -37,7 +37,19 @@ export interface PathRecipient {
   name: string;
   kind: RecipientKind;
   /** How the recipient is known. A URL is never guessed at and never shown. */
-  basis: 'configuration' | 'sdk' | 'known_endpoint' | 'constant_name' | 'api' | 'none';
+  basis:
+    | 'configuration'
+    | 'sdk'
+    | 'known_endpoint'
+    | 'constant_name'
+    | 'api'
+    /** The host is written in the code, inside a page or a text. */
+    | 'written_address'
+    /** A package that is on no list: only its name is known. */
+    | 'package'
+    /** A way out that the language brings along; the code does not say who is at its end. */
+    | 'exit'
+    | 'none';
 }
 
 export type PathCertainty =
@@ -77,6 +89,8 @@ export interface PathFinding {
     organization: string;
     project: string;
     entity: string;
+    /** The model or the type as the code names it: the key for `flows.models`. */
+    model?: string | undefined;
     /** `*`: the fields are not known from the code. */
     field: string;
     /**
@@ -87,6 +101,8 @@ export interface PathFinding {
     /** The ids belong to more than one table, and the code does not say which one it is. */
     severalTables?: true | undefined;
     category: string;
+    /** A column of the schema that nobody has assessed: what is in it is not known. */
+    unassessed?: true | undefined;
     basis: FieldBasis;
     /** Rule that recognised the name, or the rule of the data map entry. */
     rule?: string | undefined;
@@ -170,6 +186,11 @@ export interface PathReport {
     projectFrom: 'configuration' | 'package' | 'folder';
   };
   findings: PathFinding[];
+  /**
+   * Ways of fields that nobody has assessed, see `askApart`. They say nothing about personal data yet, so
+   * they are no findings: no decision accepts them, no fix takes them away, and they stop no build.
+   */
+  questions?: PathFinding[] | undefined;
   coverage: PathCoverage;
   comparison?: PathComparison | undefined;
   decisions?:
@@ -179,7 +200,13 @@ export interface PathReport {
         ignored: {
           id: string;
           /** `other_fields`: made for other fields of the data map than the path can mean now. */
-          why: 'other_scope' | 'expired' | 'no_such_path' | 'other_variant' | 'other_fields';
+          why:
+            | 'other_scope'
+            | 'expired'
+            | 'no_such_path'
+            | 'model_renamed'
+            | 'other_variant'
+            | 'other_fields';
         }[];
       }
     | undefined;

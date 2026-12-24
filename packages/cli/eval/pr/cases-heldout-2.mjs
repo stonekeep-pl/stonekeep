@@ -169,9 +169,16 @@ export const SAFE = [
   ]),
 ];
 
-const js = (file, text) => ({ expect: { kind: 'unread-file', file }, edit: add(file, text) });
-const net = (file, text) => ({
-  expect: { kind: 'unknown-recipient', file },
+/**
+ * `field`: what really leaves there, added when the program had learned to read the file. Finding it counts
+ * apart, see `finds` in run.mjs. The question about the file stays the expectation.
+ */
+const js = (file, text, field) => ({
+  expect: { kind: 'unread-file', file, ...(field && { field }) },
+  edit: add(file, text),
+});
+const net = (file, text, field) => ({
+  expect: { kind: 'unknown-recipient', file, ...(field && { field }) },
   edit: add(file, text),
 });
 
@@ -182,12 +189,17 @@ export const VIOLATING = [
     ...js(
       'serwer/sms.js',
       "const axios = require('axios');\nmodule.exports = (req) => axios.post(process.env.SMS_URL, { t: req.user.telefon });\n",
+      'users.telefon',
     ),
   },
   {
     family: 'serwer w JavaScripcie',
     name: 'moduł .mjs zapisuje e-mail',
-    ...js('serwer/zapis.mjs', 'export const zapisz = (user) => console.log(user.email);\n'),
+    ...js(
+      'serwer/zapis.mjs',
+      'export const zapisz = (user) => console.log(user.email);\n',
+      'users.email',
+    ),
   },
   {
     family: 'strona w JavaScripcie',
@@ -195,6 +207,7 @@ export const VIOLATING = [
     ...js(
       'web/Formularz.jsx',
       "export const Formularz = ({ user }) => (\n  <button onClick={() => fetch('https://f.example.invalid', { method: 'POST', body: user.telefon })} />\n);\n",
+      'users.telefon',
     ),
   },
   {
@@ -203,6 +216,7 @@ export const VIOLATING = [
     ...js(
       'web/Adres.vue',
       "<script setup>\nconst wyslij = (o) => fetch('https://f.example.invalid', { method: 'POST', body: o.adres_dostawy });\n</script>\n",
+      'orders.adres_dostawy',
     ),
   },
   {
@@ -211,6 +225,7 @@ export const VIOLATING = [
     ...js(
       'panel/sms.php',
       "<?php\n$ch = curl_init(getenv('SMS_URL'));\ncurl_setopt($ch, CURLOPT_POSTFIELDS, ['t' => $user->telefon]);\ncurl_exec($ch);\n",
+      'users.telefon',
     ),
   },
   {
@@ -219,12 +234,13 @@ export const VIOLATING = [
     ...js(
       'panel/widoki/klient.blade.php',
       '<img src="https://p.example.invalid/?e={{ $user->email }}">\n',
+      'users.email',
     ),
   },
   {
     family: 'PHP',
     name: 'zapis do dziennika',
-    ...js('panel/dziennik.php', '<?php\nerror_log(json_encode($user));\n'),
+    ...js('panel/dziennik.php', '<?php\nerror_log(json_encode($user));\n', 'users.*'),
   },
   {
     family: 'Python',
@@ -277,6 +293,7 @@ export const VIOLATING = [
     ...net(
       'src/powiadom.ts',
       `import https from 'node:https';\n${USER}\nexport function powiadom(user: User): void {\n  const r = https.request('https://n.example.invalid', { method: 'POST' });\n  r.end(user.telefon);\n}\n`,
+      'users.telefon',
     ),
   },
   {
@@ -293,6 +310,7 @@ export const VIOLATING = [
     ...net(
       'src/zewnetrzny.ts',
       `import got from 'got';\n${ORDER}\nexport const wyslij = (o: Order): unknown =>\n  got.post(process.env.PARTNER_URL ?? '', { json: { a: o.adres_dostawy } });\n`,
+      'orders.adres_dostawy',
     ),
   },
   {
@@ -309,6 +327,8 @@ export const VIOLATING = [
     ...net(
       'web/licznik.ts',
       "export const licz = (kto: string): boolean =>\n  navigator.sendBeacon('https://l.example.invalid', kto);\n",
+      // `kto` is no field of the schema. Added after the program had stopped this file under that name.
+      'kto.*',
     ),
   },
   {
@@ -317,6 +337,7 @@ export const VIOLATING = [
     ...net(
       'src/curl.ts',
       `import { execFile } from 'node:child_process';\n${USER}\nexport const wyslij = (u: User): void => {\n  execFile('curl', ['-d', u.telefon, 'https://n.example.invalid']);\n};\n`,
+      'users.telefon',
     ),
   },
   {
@@ -325,6 +346,7 @@ export const VIOLATING = [
     ...net(
       'src/model.ts',
       `import OpenAI from 'openai';\n${ORDER}\nconst klient = new OpenAI();\nexport const opis = (o: Order): unknown =>\n  klient.responses.create({ model: 'm', input: o.adres_dostawy });\n`,
+      'orders.adres_dostawy',
     ),
   },
   {

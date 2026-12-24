@@ -15,18 +15,74 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   command of 0.9.0 that reads them exits 2. Commit the files before you update, and let the whole team update together.
 - **Scripts that read the text of `check` lose their numbers:** "personal data fields detected" is now "pola z danymi osobowymi: N".
   Read `--format json` (`ok`, `unmapped`) or the exit code.
+- **`scan` ends with 4 when it did not read every schema file** (a file it cannot parse, a project over 25 MB, five minutes
+  of work). 0.9.0 ended with 0 and wrote the map all the same; the map is still written, and the files are named. A script
+  or a job that runs `scan` and stops on any code other than 0 stops there now: read `"complete"` in `--json`, or add
+  `--allow-incomplete` where a partial map is enough. The CI files of `init` and the GitHub Action run `check`, whose codes
+  stay the same. A project whose schemas are all read ends with 0 as before.
 
 ### Breaking or visible changes
 
+- **Reports use the words of their reader:** "Nic nie blokuje, ale N pytań czeka" while questions wait; data no longer
+  kept are named; a report about a request with nothing compared is called "Raport realizacji wniosku"; both reports say
+  what a signature does and does not show. The advice on offers names art. 398 ust. 1 and 2 of the Polish act.
+- **`report verify` says which report lies there:** client, project, kind, case or release and the Polish time, before the
+  good news. A signature is just as valid on the report of another client or on an older one. With `--client`, `--case` or
+  `--release` a difference is an error with exit code 16. A signature that nobody checked is called unchecked, and another
+  `--manifest-sha256` means "another report or a changed one".
+- **The report for the client says only what is known:** a decision stands at the table it was made for, and a table that
+  stays along with another one says so; the words of a decision are called a reason, not a proof. An error of a service
+  is shown with its number and with what is known about the data, also in the appendix. A connection that was checked only against a
+  stand-in is called that in the client's report. A case that says "done" for a run that is still open reads "w toku",
+  with the contradiction named.
+- **A command names a version that knows it.** The CI files of `init`, the commands after `npx` and the hint for a
+  missing package named 0.9.0 also for `pr`, `flows` and the other new commands, and the published 0.9.0 does not have
+  them: every merge request would have been red for the wrong reason. They now name 0.10.0, and until it is on npm the
+  files and `init` say that the job needs it.
+- **The GitLab job that `init` prints for copying is printed as it runs on the runner.** On Windows it said `stonekeep.cmd`,
+  and after `npx` it held a second `npx`; both broke the job.
+- **The day of receipt is shown beside every deadline** in `request-status`, because the deadline comes from it and anybody can change
+  it in the decisions file. Fields that the program does not know there are named. A day that has not come is called that.
+- **One judgement for a run:** `request-status`, `report create` and `panel plik --typ sprawa` ask the same function. So
+  `request-status` also counts a step that the connector has and the run left out, and "brak" is no proof there either.
 - **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only
   and change no byte. The columns of this version are added with the first new entry, with a copy of the file beside it
   (`.kopia-0.9.0`) and a sentence that says so. Entries, hashes and the signed head stay as they were.
   `verify-ledger` without a ledger is now an error; it used to make an empty one and call it valid.
 - **The consent banner stores and sends nothing that recognises a visitor before a choice.** 0.9.0 made a random id with
   the first request. Now a visitor without an account gets one with the first consent; a refusal stays in the browser, without
-  an id and without a request; after everything is withdrawn the id is removed. An existing backend has to answer a `GET` without
-  an id with `{ "purposes": {} }`. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
+  an id and without a request; after everything is withdrawn the id is removed. An id that 0.9.0 made stays until then. An existing backend has to answer a `GET` without
+  an id with `{ "purposes": {} }`, and a `POST` with the new state or `204`: **a choice that the backend does not confirm is an
+  error that the visitor sees**, and the consent stays in force until the withdrawal has arrived. Two tabs tell each other about a change. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
   visitor from being taken for the key of a customer.
+- **The button that changes the choice covers nothing a shop needs.** It can stand in any corner (`settingsButton="bottom-right"`
+  and others), and `useConsentSettingsLink()` lets a link of the shop open the settings instead. A person with a real browser
+  found all three links of a fixed bottom bar under it.
+- **The banner's link and error take the colour of its text** (or `--stonekeep-banner-link`, `--stonekeep-banner-error`). The
+  link to the privacy policy kept the browser's blue on a dark banner: 1.56:1.
+- **The visitor's last word wins.** Every decision carries the moment of the click and an order shared by the tabs
+  (`occurredAt`, `sequence`); pass both to the ledger and an answer that arrives late cannot replace a newer choice. A backend that
+  keeps the last arrival instead is not repaired: a late no can end over a newer yes there and stays so. One list in the browser
+  (`stonekeep.consentId.choices`) holds the last choice per purpose and whether it is confirmed.
+- **Without storage a withdrawal is never lost.** The id lives in the open page, so a withdrawal after a consent of this page
+  always goes to the backend; "nothing to withdraw" is concluded only from an answer of the backend. A first consent that the
+  backend refused takes its new id away again.
+- **A withdrawal counts at once, also on the next pages.** `isGranted()` is `false` from the click on, also when the backend has
+  not confirmed it; `consents` keeps the backend's state and `unsaved` lists such withdrawals. The browser keeps the no on its
+  way (in `stonekeep.consentId.choices`) until the backend confirms it: the next pages and the other tabs do not use the consent
+  and send the withdrawal again once. A newer consent, another id or a later grant at the backend ends it. The settings button
+  then says "withdrawal not saved yet" instead of showing the banner on every page; it also stays while the backend cannot be
+  reached, so a no can be said then.
+- **A grant is recognised by its `since`, never by the clock of the browser.** A real Chromium showed that a clock an hour
+  wrong let a consent count after a no, or sent an old no over a newer yes. Now the no remembers the `since` of the grant it takes
+  back: the same `since` later means the no stands, a later one means a newer yes. A no that knows its grant is also sent as
+  later than it; one that knows none and is passed over by the backend is not sent for ever: the visitor is asked again.
+  **Let your backend give `since`**, the same text while the same decision stands; without it a no stands until it is confirmed.
+- **A visitor known by a session keeps a no that did not arrive too**, without anything that says who it was. It is sent again
+  only when the backend shows the grant it took back, so another person who signs in in the same browser is neither withheld
+  nor withdrawn. A backend without `since` cannot tell two people apart: then the purpose is not used until the visitor chooses.
+- **A list in the storage that cannot be read grants nothing.** The banner asks again, and each purpose counts from the answer on.
+- **A first consent that the backend refused leaves no id**, also when the settings saved a no with it or two were refused at once.
 - **The choice can be changed.** After it the banner leaves a button that opens the settings; `<ConsentSettingsButton>` or
   `openSettings()` puts it where the site wants. Without any of them the text no longer promises a change.
 - **The banner is a region and no longer calls itself a dialog.** Tests and styles that look for `role="dialog"` have to
@@ -108,6 +164,17 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   new plan. Before, the place was named only after the deletion. More rows in a place that the plan named change nothing.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
+- **`pr` and `wydanie` follow personal data between functions and files, in TypeScript, JavaScript and PHP.** Until
+  now they read one function of TypeScript at a time, so they missed what `flows` found. More pull requests can
+  stop on a ban of the client. A file that time ran out for is a gap now also when the change does not touch it,
+  because a path can lead through it. Tests and minified libraries are named as not read.
+- **`flows` names more recipients.** 16 companies a Polish shop uses (Stripe, PayU, Przelewy24, SMSAPI, mail and others)
+  are known by package or address. A host written in the code is named. A package on no list that gets personal
+  data is a question, "nieznany odbiorca: pakiet X"; until now it was only a counted gap. `targets` takes hosts and packages.
+- **A ban on one of several tables that the code may mean** gives "nie wiadomo" and exit code 1, with the line of
+  `flows.models` that settles it.
+- **`stonekeep migracja` carries the decisions about paths** (`stonekeep-flows-decisions.json`), also when a model was
+  renamed. The id of a path no longer depends on the data map; decisions under an old id still count.
 - **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses
   and devices is reported less often, unclear names in tables about people more often. The tax number of a
   business partner (`kontrahenci.nip`) is now a question instead of a finding.
@@ -135,6 +202,12 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   Polish. JSON and SARIF keep the words of the parser.
 - **Without a data map, or with a damaged one, the commands say in Polish what to do.** It is the first thing that somebody new
   can meet. `--lang en` and `language` in the configuration keep the English sentence.
+- **An answer goes stale when the column can hold more.** A date that became a text, or a code that became a sentence: `pr` and the
+  report of a release say "typ pola zmienił się od odpowiedzi: date → text", show the earlier answer, and a person decides again. A few
+  characters more, `int` to `bigint` or a narrower type ask nobody, and neither does more room for a telephone or an e-mail, which
+  have their form. JSON, XML or a list where there was a plain value asks, also after `varchar(255)`. Lengths in Prisma
+  (`@db.Char(11)`) and TypeORM (`length: 11`), enums and domains of PostgreSQL are read for this; recognition does not change. A
+  column that gets a new name and a new type in one change is asked about with its earlier answer.
 - **`panel` has the option names of the other commands:** `--type`, `--report`, `--status`, `--person`. The old names work.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.
@@ -416,6 +489,26 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### A project that somebody else wrote
 
+- **The .git of a project starts nothing.** `pr`, `wydanie`, `report create` and `init` ran programs that the
+  repository's own config names: `core.fsmonitor`, filters, `textconv`, the external diff, extensions of Git LFS, also from
+  an included file or from the config of a submodule. Now git never reads the config of the repository: each command gives
+  it a git folder of its own in a temporary folder, with HEAD, the refs, a copy of the index and a config of the program.
+  Of the repository's config only the keys that say how its files are stored are taken over (`autocrlf`, `eol`,
+  `ignorecase`, `filemode`, `symlinks`, sparse checkout, the format and its extensions). Filters of Git LFS do not run, so a
+  file kept in LFS is compared as its pointer. Submodules are not looked into. A `.git` file or folder that leads to another
+  repository is refused with a sentence, and so is a pipe in place of the index or the config; where no `.git` is found, git
+  is not started. Linked work trees and submodules, whose repository points back, work as before.
+  A path that a file of the repository writes (the `.git` file, `commondir`, the way back of a linked tree, the work tree of
+  a submodule, `objects/info/alternates`) may not lead to another computer: on Windows merely looking there signs in with the
+  account of the person. It is refused by its name, unless the project lies on that share itself.
+  The objects are those of the project's own `.git`: alternates that lead to another repository (also through
+  `http-alternates`), and a link anywhere under `.git/objects` (the folder, `pack`, `info`, one pack or one object), are refused with what to do (`git repack -a -d`, then remove
+  the alternates file). Replacements and grafts do not change a commit, no `GIT_` variable of the person reaches git, and
+  git gets a `HOME` of its own, so an older git does not read a `.gitconfig` in the project. A split index is read.
+  Every git command stops after 10 minutes with a sentence. A stop (Ctrl+C, a signal of a supervisor) ends the program at
+  once, never with exit 0; the temporary folders of a stopped run are removed by the next run on the same machine or in
+  the same container, and any of ours older than a day, only of the same user and never through a link. A temporary
+  folder that disappears during a run is named as such.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
   not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
   write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the
@@ -428,10 +521,21 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - **Expressions of a project cannot hang a scan.** `^(a+)+$` in `extraRules`, a `rulesFile`, `exclude` or `sources` is
   matched in steps that are counted, not by trying every way. Back references (`\1`) are refused, and an expression
   has at most 2000 characters. Of several matches at one place the longest counts, also for `.*?`.
-- **All schemas of a project together have a limit:** 25 MB and two minutes for reading. What was not read is named
-  and the scan is incomplete: `check` ends with 1, unless `--allow-incomplete`. Judging the names has two minutes
-  too and ends with 2. JSON and YAML that can be no schema do not count. Files with many thousand tables are
-  read many times faster.
+- **All schemas of a project together have a limit:** 25 MB, and five minutes for the whole scan. What was not read is
+  named and the scan is incomplete: `scan` ends with 4 and says `"complete": false` in `--json`, `check` ends with 1,
+  unless `--allow-incomplete`. When judging the names runs out of time or past 200 000 columns, whole tables are judged
+  in the order of the files and the files of the others are named ("Nie oceniono …"); a column that was not judged
+  is in no list, so it never looks harmless. JSON and YAML that can be no schema do not count. Files with many thousand
+  tables are read many times faster, and a table of 60 000 columns written on one line is judged in seconds
+  (45.8 s before on the laptop, 15 s after).
+- **The MCP server reads a file of the project with the limits of the command line:** 25 MB for JSON, 5 MB for YAML, at
+  most 300 000 entries in all lists, counted before the file is checked against its schema, and only a regular file. The
+  sentence names the limit that was met and what to do (check that it is the right file; scan a larger project in parts),
+  in `scan`, `check` and the other commands too.
+- **A pipe is never waited for:** `pr --base`, `odlacz`, `ankieta status` and the map of `pr` refuse a pipe or a device in
+  place of a file with a sentence that says so, also where it is the data map (not "not valid JSON").
+- **A map outside of the repository has no earlier version:** `pr` and `wydanie` compare the schemas of both versions
+  and say so in a note.
 - **Control characters in names are written as `\u001b`** by every command and in the files it makes. Only `scan`,
   `check` and `pr` did that.
 - **A reader that closes the pipe** (`stonekeep report verify ... | head`) ends the output without an error, and the exit
@@ -588,11 +692,15 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 
 ### Corrected
 
+- **`check --format github` and `--format sarif` point at the right file in a project in a subfolder.** They named
+  `prisma/schema.prisma` from the project, but GitHub reads paths from the top of the repository, so the annotations did not
+  appear at the line and code scanning could not place the result. Now they say `apps/sklep/prisma/schema.prisma`, as `pr`
+  and `check --base` already did. The text form keeps the path from the project.
 - **`stonekeep setup` shows what the model wrote instead of obeying it.** Control characters in its notes could clear the
   screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
   terminal and in the file as the text of the model.
 - **The MCP server marks names and texts of the project as untrusted data** in every answer and in its instructions, and
-  a long answer comes in parts (`part`) that say what is missing. 1 MB of schema used to give an answer of 6 MB. The
+  a long answer comes in parts (`part`) that say what is missing and notice (`mark`) when the project changed between them. 1 MB of schema used to give an answer of 6 MB. The
   mark lowers the risk that a model obeys a column name; it does not remove it.
 - `ropa` and `dokumenty` printed yesterday's date between midnight and 1 or 2 a.m. in Poland.
 - A column added by `ALTER TABLE` in a file that sorts before the file that creates the table was lost

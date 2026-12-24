@@ -266,7 +266,7 @@ export function classify(input: ClassifyInput, ruleSet: RuleSet): Classification
   // A custom type (`kontakt email_address`) or a short comment can say what the name does not.
   const weaker: (Classification | undefined)[] = [byName];
   const indirect = (text: string, by: Reason['by']): void => {
-    const found = classifyNames({ ...input, format: undefined }, [text], ruleSet);
+    const found = byWordsOnce(input, text, ruleSet);
     if (!found) return;
     // the words of a comment are not repeated: people write examples there
     const reason: Reason = { ...found.reason, by, words: by === 'comment' ? [] : [text] };
@@ -282,6 +282,44 @@ export function classify(input: ClassifyInput, ruleSet: RuleSet): Classification
   return weaker.reduce((best, c) =>
     c !== undefined && (best === undefined || c.confidence > best.confidence) ? c : best,
   );
+}
+
+/** Answers for a type or a comment read as a name: the same for every column of a table of one type. */
+const once = new WeakMap<RuleSet, Map<string, Classification | undefined>>();
+const setIds = new WeakMap<ReadonlySet<string>, number>();
+let nextSet = 0;
+const idOf = (set: ReadonlySet<string> | undefined): number => {
+  if (set === undefined) return -1;
+  let id = setIds.get(set);
+  if (id === undefined) setIds.set(set, (id = nextSet++));
+  return id;
+};
+function byWordsOnce(
+  input: ClassifyInput,
+  text: string,
+  ruleSet: RuleSet,
+): Classification | undefined {
+  let known = once.get(ruleSet);
+  if (known === undefined) {
+    known = new Map<string, Classification | undefined>();
+    once.set(ruleSet, known);
+  }
+  // everything of the input that classifyNames reads, apart from the names and the format
+  const key = JSON.stringify([
+    text,
+    input.rawType,
+    input.entity,
+    input.table,
+    input.people,
+    input.anyOwner,
+    input.comment,
+    idOf(input.near),
+  ]);
+  if (known.has(key)) return known.get(key);
+  const found = classifyNames({ ...input, format: undefined }, [text], ruleSet);
+  if (known.size > 10_000) known.clear();
+  known.set(key, found);
+  return found;
 }
 
 /**
@@ -302,9 +340,16 @@ export function conceptsNearby(
   );
   const count = new Map<string, number>();
   for (const set of own) for (const c of set) count.set(c, (count.get(c) ?? 0) + 1);
-  return own.map(
-    (set) => new Set([...count].filter(([c, n]) => n > (set.has(c) ? 1 : 0)).map(([c]) => c)),
-  );
+  // Only a concept that no other column has is left out for a column, so most columns share one set: a set
+  // for each column of a table with a hundred thousand of them took gigabytes.
+  const shared = new Map<string, ReadonlySet<string>>();
+  return own.map((set) => {
+    const alone = [...set].filter((c) => count.get(c) === 1);
+    const key = alone.sort().join();
+    const known = shared.get(key) ?? new Set([...count.keys()].filter((c) => !alone.includes(c)));
+    shared.set(key, known);
+    return known;
+  });
 }
 
 /** A short comment names the field; a longer one explains it, and its words may mean anything. */

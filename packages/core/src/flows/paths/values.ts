@@ -46,6 +46,8 @@ export interface Step {
   isCut?: boolean | undefined;
   /** `element`: the value was put into a list or an object here, as opposed to read out of one. */
   isPut?: boolean | undefined;
+  /** `element`: taken out by a key that the code does not say, so nobody knows which one it is. */
+  isPicked?: boolean | undefined;
   /** The record that was read is a list of records. */
   list?: boolean | undefined;
   pos: Pos;
@@ -70,6 +72,8 @@ export interface FieldRef {
   rule?: string | undefined;
   /** File of the schema the data map entry was read from. */
   schemaFile?: string | undefined;
+  /** A column of the schema that nobody has assessed. */
+  unassessed?: true | undefined;
 }
 
 export interface Taint {
@@ -85,6 +89,8 @@ export interface Taint {
   isTwice?: boolean | undefined;
   /** How many objects of the project it was kept in on its way: their fields are shared by a class. */
   objects?: number | undefined;
+  /** It counts only where it leaves the company, not in a log or a table of its own. */
+  onlyOut?: true | undefined;
   /** Kept by {@link taintKey}. */
   key?: string | undefined;
 }
@@ -103,6 +109,8 @@ export interface SrcObj {
   review?: boolean | undefined;
   /** Fields by the declared type, when no data map entity stands behind it. */
   fields?: readonly string[] | undefined;
+  /** `entity` is a word of ours for a type without a name: it says nothing about the fields. */
+  unnamed?: true | undefined;
   /** It came out of a function nobody knows: whatever is read from it stays a question. */
   vague?: boolean | undefined;
   /** Function whose parameter it stands for. It counts only while nobody calls that function. */
@@ -113,8 +121,45 @@ export interface SrcObj {
   objects?: number | undefined;
   /** It came in by `...x`: the place, for an edit. */
   spread?: Pos | undefined;
+  /** For a value that no code gives: what its name says about it. See {@link Openness}. */
+  open?: Openness | undefined;
+  /**
+   * It was read from a field that by its name holds a text somebody writes, or data in a type that somebody
+   * wrote. When it goes to a recipient outside, the question is about this field.
+   */
+  asks?: { entity: string; field: string } | undefined;
   pos: Pos;
 }
+
+/**
+ * A value that no code gives can be data of a person when it is a whole `object` (`dane`, `body`) or a text
+ * that somebody writes (`free`: `pytanie`). A `piece` is a state, a number, a part of a text. Without a word
+ * of it the place decides: alone it may be an object, under a key it is what the key says.
+ */
+export type Openness = 'object' | 'free' | 'piece';
+export const HOLDER =
+  /^\$?(?:dane|data|body|payload|formularz|form|formData|input|req|request|zadanie|rekord|records?|rows?|wiersz|entry|wpis|object|obj|obiekt|values|fields|pola|osoba|person)$/i;
+const FREE =
+  /^\$?(?:pytanie|question|prompt|tresc|wiadomosc|message|uwagi|notatka|komentarz|comment|zapytanie)$/i;
+const SMALL =
+  /(?:^|[a-z_])(?:id|Id|ID|uuid|sku|status|state|stan|code|kod|type|typ|kind|rodzaj|count|total|ile|ilosc|liczba|razem|suma|index|indeks|page|strona|limit|offset|port|url|uri|path|sciezka|plik|file|folder|dir|katalog|time|czas|date|day|dzien|now|duration|err|error|exception|blad|wyjatek|reason|msg|komunikat|label|nazwa|version|wersja|env|flag|flaga|key|klucz|cena|price|kwota|amount|level|poziom|method|metoda|event|zdarzenie|action|akcja|channel|kanal|category|kategoria|lang|locale|waluta|currency|proba|attempt)$|^\$?(?:[a-z]|ms|od|do|ex|ok)$/;
+export const opennessOf = (name: string): Openness | undefined =>
+  HOLDER.test(name)
+    ? 'object'
+    : FREE.test(name)
+      ? 'free'
+      : SMALL.test(
+            name.replace(
+              /(?:Id|Status|Count|Url|Path|Date|Code|Type|Error|Key|Price)s?$/,
+              (x) => `_${x.toLowerCase().replace(/s$/, '')}`,
+            ),
+          )
+        ? 'piece'
+        : undefined;
+
+/** The last key a value stands under; a list adds none. */
+export const lastKey = (within: readonly string[]): string | undefined =>
+  within.filter((k) => k !== '[]').pop();
 
 /** An object of a package or a global API, by the way it was reached: `openai` `default.new.chat`. */
 export interface Lib {
@@ -161,13 +206,66 @@ export interface Val {
   /** The literal is made of mask characters only. */
   mask?: boolean | undefined;
   regex?: boolean | undefined;
+  /** Written in the code or calculated there: nothing is known about it and nothing has to be asked. */
+  isText?: boolean | undefined;
+  /** A text that begins with a path of the own server: `const KONTO = '/konto'`. */
+  isPath?: boolean | undefined;
 }
 
+export const TEXT: Val = Object.freeze({ isText: true });
 export const EMPTY: Val = Object.freeze({});
 
 const MAX_TAINTS = 48;
 const MAX_STEPS = 24;
 const MAX_LIST = 16;
+
+/** No code here says what it is. */
+export const isOpen = (v: Val): boolean =>
+  isEmpty(v) &&
+  v.isText !== true &&
+  v.str === undefined &&
+  v.mask !== true &&
+  v.regex !== true &&
+  v.nullish !== true;
+
+/** What a call into a package, or of a function that nobody declared, gave back. */
+export const isForeign = (v: Val): boolean =>
+  v.isText !== true &&
+  !v.t?.length &&
+  !v.src?.length &&
+  !v.props?.size &&
+  v.elem === undefined &&
+  v.lib !== undefined &&
+  v.lib.length > 0 &&
+  v.lib.every(
+    (l) =>
+      l.pkg !== 'php' &&
+      l.path.includes('()') &&
+      !BUILT_IN_MODULE.test(l.pkg) &&
+      !(l.pkg === 'js' && (l.path[0] ?? '') in globalThis),
+  );
+export const BUILT_IN_MODULE = /^(?:node:|(?:crypto|path|os|util|url|fs)$)/;
+
+/** Made of nothing but written texts and numbers. */
+export const isKnown = (v: Val, depth = 0): boolean => {
+  if (v.isText === true || v.str !== undefined || v.nullish === true) return true;
+  if (depth > 4 || (!v.props?.size && v.elem === undefined)) return false;
+  if (v.t?.length || v.src?.length || v.lib?.length || v.inst?.length) return false;
+  const inside = [...(v.props?.values() ?? []), ...(v.elem ? [v.elem] : [])];
+  return inside.every((x) => isKnown(x, depth + 1));
+};
+
+/** Nothing but a name: a parameter, or a variable that no code here gives a value. */
+export const isUnsaid = (v: Val): boolean =>
+  isOpen(v) ||
+  isForeign(v) ||
+  (!v.t?.length &&
+    !v.props?.size &&
+    v.elem === undefined &&
+    !v.inst?.length &&
+    v.src !== undefined &&
+    v.src.length > 0 &&
+    v.src.every((s) => s.kind === 'nested' && s.origin === 'parameter'));
 
 export function isEmpty(v: Val): boolean {
   return (
@@ -225,7 +323,7 @@ function unionBy<T>(
 
 const srcKey = kept(
   (s: SrcObj): string =>
-    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}`,
+    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}|${s.unnamed ? 1 : 0}|${s.asks ? `${s.asks.entity}.${s.asks.field}` : ''}`,
 );
 const libKey = (l: Lib): string =>
   `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${(l.names ?? []).map(nameKey).join(',')}`;
@@ -262,6 +360,8 @@ export function merge(a: Val | undefined, b: Val | undefined, depth = 0): Val {
     steps: a.steps ?? b.steps,
     nullish: a.nullish === true && b.nullish === true ? true : undefined,
     str: a.str === b.str ? a.str : undefined,
+    isText: a.isText === true && b.isText === true ? true : undefined,
+    isPath: a.isPath === true && b.isPath === true ? true : undefined,
   };
   return compact(out);
 }
@@ -374,6 +474,8 @@ export interface Inside {
   at?: Pos | undefined;
   /** Fields of an object of a class of the project. */
   fieldsOf(cls: string): Iterable<Val>;
+  /** A value inside that no code gives, with the key it stands under. */
+  onOpen?: ((x: Val, within: readonly string[]) => void) | undefined;
   /** An object was not opened, because it sits too deep in others. */
   onClosed?(cls: string): void;
 }
@@ -407,7 +509,8 @@ export function collect(v: Val, into: Inside): void {
     within: readonly string[],
   ): void => {
     if (seen.has(x) || depth > 8) return;
-    seen.add(x);
+    // the one empty value stands under many keys
+    if (!isOpen(x)) seen.add(x);
     const steps = x.steps?.length ? [...x.steps, ...outer] : outer;
     const whole = (t: Taint): Taint => {
       if (steps.length === 0 && opened < 2) return t;
@@ -419,6 +522,7 @@ export function collect(v: Val, into: Inside): void {
         : { ...t, steps: way, objects: (t.objects ?? 0) + opened - 1 };
     };
     for (const t of x.t ?? []) into.emit(whole(t), within);
+    if (into.onOpen && isUnsaid(x)) into.onOpen(x, within);
     for (const [k, p] of x.props ?? []) open(p, steps, depth + 1, opened, [...within, k]);
     if (x.elem) open(x.elem, steps, depth + 1, opened, [...within, '[]']);
     for (const c of x.inst ?? [])
@@ -442,6 +546,23 @@ export function keptInObject(v: Val, depth = 0): Val {
     props: v.props && new Map([...v.props].map(([k, x]) => [k, keptInObject(x, depth + 1)])),
     elem: v.elem && keptInObject(v.elem, depth + 1),
   });
+}
+
+/**
+ * One of the things in a box, and nobody knows which: `meta[key].value`. Where all of them are the same
+ * kind of thing, `sessions[id].phone`, that does not matter. Where they differ, it makes the value as
+ * unsure as one more object on its way does.
+ */
+export function oneOfMany(v: Val): Val {
+  // the stand-in for a parameter that nobody has given a value to says nothing about what is in there
+  const real = (v.src ?? []).filter((s) => s.given === undefined || s.origin !== 'parameter');
+  const kinds = new Set([
+    ...(v.t ?? []).map((t) => t.field.field),
+    ...real.map((s) => `src ${s.entity}`),
+    ...(v.props?.size ? ['object'] : []),
+    ...(v.elem ? ['list'] : []),
+  ]);
+  return kinds.size > 1 ? keptInObject(v) : v;
 }
 
 /** The value without what has gone through more than `max` objects, and whether something is gone. */
@@ -482,7 +603,11 @@ const SIGNATURES = [0, 1, 2, 3].map(() => new WeakMap<Val, string>());
 
 function sign(v: Val, depth: number): string {
   if (v === EMPTY || isEmpty(v))
-    return v.nullish === true ? 'n' : v.str !== undefined ? `s${v.str}` : '0';
+    return v.nullish === true
+      ? 'n'
+      : v.str !== undefined
+        ? `s${v.str}`
+        : `${v.isText ? 'x' : '0'}${v.isPath ? '/' : ''}`;
   const parts: string[] = [];
   if (v.t?.length) parts.push(`t${v.t.map(taintKey).sort().join(';')}`);
   if (v.src?.length) parts.push(`s${v.src.map(srcKey).sort().join(';')}`);
@@ -492,6 +617,7 @@ function sign(v: Val, depth: number): string {
   if (v.cls?.length) parts.push(`c${[...v.cls].sort().join(';')}`);
   if (v.names?.length) parts.push(`n${v.names.map(nameKey).sort().join(';')}`);
   if (v.str !== undefined) parts.push(`s${v.str}`);
+  if (v.isPath) parts.push('/');
   if (depth < 3) {
     if (v.props?.size)
       parts.push(

@@ -39,6 +39,12 @@ export interface SchemaField {
   nativeType?: string;
   /** Declared type as written in the source, e.g. `varchar(255)`, `String`, `string`. */
   rawType?: string;
+  /**
+   * The whole type, where the source says more than `rawType` and recognition does not read it: a length in
+   * Prisma (`Char(11)`) or TypeORM (`varchar(11)`), an enum or a domain of PostgreSQL resolved. For the
+   * question whether an answer is older than the type.
+   */
+  fullType?: string;
   /** JSON Schema / OpenAPI `format`, e.g. `email`. */
   format?: string;
   /** The table a foreign key leads to, as the schema says it. */

@@ -22,7 +22,7 @@ async function run(...argv: string[]) {
 describe('stonekeep flows', () => {
   beforeEach(() => cpSync(join(fixtures, 'flows/app'), dir, { recursive: true }));
 
-  it('follows the same fixture across files and never repeats values, URLs or source text', async () => {
+  it('follows the same fixture across files: the name of a server, never values, logins, paths or source text', async () => {
     const text = await run('flows');
     expect(text.code).toBe(2);
     expect(text.err).toContain('not analysed');
@@ -40,8 +40,11 @@ describe('stonekeep flows', () => {
     expect(log.version).toBe('2.1.0');
     expect(log.runs[0]?.results).toHaveLength(report.findings.length);
     const client = await run('flows', '--format', 'klient');
+    expect(text.out).toContain('canary-host-7f3a.example');
     for (const r of [text, json, sarif, client]) {
-      expect(r.out + r.err).not.toMatch(/CANARY_|canary-(host|user|db)/);
+      expect(r.out + r.err).not.toMatch(/CANARY_|canary-(user|db)/);
+      // of an address only the host: nothing after it and no login before it
+      expect(r.out + r.err).not.toMatch(/canary-host[\w.-]*[/?:]|@canary-host/);
       expect(r.out).not.toMatch(/wyciek/i);
     }
   });

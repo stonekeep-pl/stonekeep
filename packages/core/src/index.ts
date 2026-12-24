@@ -10,10 +10,10 @@ export {
   type OptionalPackage,
 } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
-export { parseJsonText } from './json-text.js';
+export { parseJsonText, readOwnBytes, refuseLargeFile, refuseLongLists } from './json-text.js';
 export { parseYamlText } from './yaml-text.js';
 export { insideProject, ownFile } from './project-path.js';
-export { normalizeName, coarseType } from './normalize.js';
+export { normalizeName, coarseType, holdsMore } from './normalize.js';
 export { classify, type ClassifyInput } from './classifier.js';
 export {
   DEFAULT_RULES_URL,
@@ -111,6 +111,8 @@ export {
   type SnapshotPaths,
   mapWithName,
 } from './review-base.js';
+export { failed as gitFailed, git, openGitRun, pathInRepository, type GitFailure } from './git.js';
+export { makeTemporary, removeTemporary } from './temp-folders.js';
 export { renderReviewMarkdown, reviewMessage, type ReviewRenderOptions } from './review-render.js';
 export {
   POLICY_FILENAME,
@@ -313,6 +315,7 @@ export * from './flows/index.js';
 export {
   parseReportLabels,
   parseRequestDecisions,
+  unknownDecisionFields,
   withRequestDecisions,
   type ReportLabelsFile,
   type RequestDecisions,

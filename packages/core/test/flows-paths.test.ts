@@ -282,19 +282,23 @@ describe('comparison of versions', () => {
 });
 
 describe('privacy of the result', () => {
-  it('holds no value, secret, address or source text', async () => {
+  it('holds the name of a server and no value, secret, login, path, query or source text', async () => {
     const r = await analyse({
       'a.ts': `const TOKEN = 'sk-CANARY-1';
-const URL = 'https://user:CANARY-2@canary.example.test/x?k=CANARY-3';
+const URL = 'https://jan.canary:CANARY-2@serwer.example.test/canary/x?k=CANARY-3&e=jan@canary.test';
 export interface Klient { telefon: string }
 export async function f(k: Klient) {
   await fetch(URL, { method: 'POST', headers: { authorization: TOKEN }, body: \`CANARY-4 \${k.telefon}\` });
-  await fetch('https://canary.example.test/' + k.telefon);
+  await fetch('https://drugi.example.test/canary/?x=CANARY-7&t=' + k.telefon);
+  document.title = \`<img src="https://jan.canary:CANARY-8@trzeci.example.test/canary?t=\${k.telefon}">\`;
 }
 `,
       'b.php': `<?php\n$haslo = 'CANARY-5';\nerror_log('CANARY-6 ' . $_POST['telefon'] . $haslo);\n`,
     });
     expect(r.findings.length).toBeGreaterThanOrEqual(2);
     expect(JSON.stringify(r)).not.toMatch(/canary/i);
+    expect([...new Set(r.findings.map((f) => f.sink.recipient.name))]).toEqual(
+      expect.arrayContaining(['drugi.example.test', 'trzeci.example.test']),
+    );
   });
 });

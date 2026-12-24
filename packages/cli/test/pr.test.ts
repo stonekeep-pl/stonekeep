@@ -318,9 +318,12 @@ describe('nothing is green by accident', () => {
 
 it('leaves the repository and the temporary folder as they were', async () => {
   const before = git('status', '--porcelain');
-  const temps = () => readdirSync(tmpdir()).filter((n) => n.startsWith('stonekeep-base-')).length;
-  const n = temps();
+  // those of this process: another suite may work in the same temporary folder at the same time
+  const temps = () =>
+    readdirSync(tmpdir()).filter(
+      (n) => /^stonekeep-(?:base|git|schema)-/.test(n) && n.includes(`-${process.pid}-`),
+    );
   await pr();
   expect(git('status', '--porcelain')).toBe(before);
-  expect(temps()).toBeLessThanOrEqual(n);
+  expect(temps()).toEqual([]);
 });

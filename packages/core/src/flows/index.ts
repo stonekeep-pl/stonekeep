@@ -20,16 +20,27 @@ export { flowsToSarif, type FlowSarifLog } from './sarif.js';
 export {
   PATHS_TIME_BUDGET_MS,
   analysePaths,
+  askApart,
   isIncomplete,
   projectScope,
   type AnalysePathsOptions,
+  type LostField,
 } from './paths/analyse.js';
+export {
+  CI_DIR,
+  TWIG_FILE,
+  isAnalysedCode,
+  isBundle,
+  isCodeFile,
+  skippedKind,
+} from './paths/files.js';
 export { openBase, type BaseVersion } from './paths/base.js';
 export { comparePaths } from './paths/compare.js';
 export {
   DECISIONS_FILENAME,
   applyDecisions,
   decide,
+  moveDecisions,
   openFindings,
   parseDecisions,
   pathTitle,
@@ -37,7 +48,15 @@ export {
   type PathDecisions,
 } from './paths/decisions.js';
 export { prepareFix, type PathFix } from './paths/repair.js';
-export { pathMessage, renderPath, renderPaths, renderPathsForClient } from './paths/render.js';
+export { isInnerAddress } from './paths/address.js';
+export type { Unassessed } from './paths/analyse.js';
+export {
+  pathMessage,
+  recipientLabel,
+  renderPath,
+  renderPaths,
+  renderPathsForClient,
+} from './paths/render.js';
 export { pathsToSarif, type PathSarifLog } from './paths/sarif.js';
 export { PATH_LIMITS } from './paths/report.js';
 export type {

@@ -8,13 +8,13 @@
   "files": [
     {
       "path": "raport-wydania.html",
-      "size": 10145,
-      "sha256": "892793c965ce684e143f279f82bd7aea0122e8c8ab0b50b96c5285a077a2d390"
+      "size": 11108,
+      "sha256": "892c0af65a86bdc0e5b5b44cd51d06221d8a5a999328157f3d0882c2040a883d"
     },
     {
       "path": "raport-wydania.json",
-      "size": 1482,
-      "sha256": "8f5b917242b59a4cb5e1dce25d5a5e9f6b0f2475385ce2485b2db9068fca09db"
+      "size": 1593,
+      "sha256": "2713fddbab8443fa2ea987499ee7282b51cf4df652ae5ceb14a9763aa3254731"
     }
   ]
 }

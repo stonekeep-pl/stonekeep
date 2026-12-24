@@ -7,6 +7,7 @@
  * the language (`console`, `fetch`, PHP functions) and for logger objects by convention.
  */
 import { own } from './own.js';
+import { serviceOfHost } from './services.js';
 import type { Lib } from './values.js';
 
 export type PathSinkKind = 'log' | 'ai' | 'analytics' | 'http' | 'storage' | 'export';
@@ -355,7 +356,7 @@ export function ormStatic(libBase: string, method: string): OrmCall['op'] | unde
 
 export interface Endpoint {
   name: string;
-  kind: 'ai_service' | 'analytics';
+  kind: 'ai_service' | 'analytics' | 'external_service';
 }
 
 /** Hosts of AI and analytics APIs. Only the host is ever looked at; the URL is not kept. */
@@ -385,7 +386,7 @@ export function knownEndpoint(host: string): Endpoint | undefined {
     [/^api2?\.amplitude\.com$/, 'amplitude'],
   ];
   for (const [re, name] of analytics) if (re.test(h)) return { name, kind: 'analytics' };
-  return undefined;
+  return serviceOfHost(h);
 }
 
 export const HASH_NAME = /hash|sha\d*|md5|digest|hmac|blake|argon|bcrypt|scrypt|haszuj/i;

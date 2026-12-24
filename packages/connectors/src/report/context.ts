@@ -6,16 +6,17 @@
  * remote URLs, user names or absolute paths: a hash and a version say which files were meant, the
  * files themselves stay where they are.
  */
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   CONFIG_FILENAME,
   DEFAULT_DATAMAP_FILENAME,
   POLICY_FILENAME,
   VERSION,
   insideProject,
+  git as runGit,
+  gitFailed,
 } from '@stonekeep/core';
 
 export interface ReportContext {
@@ -44,7 +45,14 @@ export function collectReportContext(root: string): ReportContext {
   const status =
     commit === null
       ? null
-      : git(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=normal']);
+      : git(dir, [
+          'status',
+          '--porcelain=v1',
+          '-z',
+          '--untracked-files=normal',
+          // a submodule has its own config, with its own programs: its changes are its own report
+          '--ignore-submodules=all',
+        ]);
   return {
     tool: { name: '@stonekeep/core', version: VERSION },
     commit,
@@ -116,39 +124,8 @@ function datamapPath(dir: string): string {
   return DEFAULT_DATAMAP_FILENAME;
 }
 
-/** Variables that a git hook sets. They would point git at another repository. */
-const REPOSITORY_VARIABLES = [
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_INDEX_FILE',
-  'GIT_PREFIX',
-  'GIT_COMMON_DIR',
-  'GIT_NAMESPACE',
-];
-
-/** Same hardening as the review base: no shell, no prompt, no lazy fetch, no locks. Null on any failure. */
+/** The one runner of the program, see `git.ts` of the core. Null on any failure. */
 function git(root: string, args: readonly string[]): string | null {
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...Object.fromEntries(REPOSITORY_VARIABLES.map((name) => [name, undefined])),
-    LC_ALL: 'C',
-    LANGUAGE: 'C',
-    GIT_LITERAL_PATHSPECS: '1',
-    GIT_OPTIONAL_LOCKS: '0',
-    GIT_TERMINAL_PROMPT: '0',
-    GIT_NO_LAZY_FETCH: '1',
-    GIT_ALLOW_PROTOCOL: 'none',
-  };
-  try {
-    return execFileSync('git', ['-C', root, '--no-pager', ...args], {
-      // Windows looks in the working directory first, and the project could carry its own git.exe.
-      cwd: dirname(process.execPath),
-      env,
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-    }).toString('utf8');
-  } catch {
-    return null;
-  }
+  const result = runGit(root, args);
+  return gitFailed(result) ? null : result.toString('utf8');
 }

@@ -74,8 +74,8 @@ Limits: `flows` and the transparency links still name a table without its schema
 - Stonekeep never reads, stores or logs data values. Only identifiers and paths appear in output.
 - There's no network I/O and no telemetry.
 - `scan` only writes the datamap. `--dry-run` writes nothing.
-- Exit codes: `0` ok, `1` unmapped PII or an incomplete scan (policy failure), `2` usage or
-  configuration error.
+- Exit codes: `0` ok, `1` unmapped PII or an incomplete check (policy failure), `2` usage or
+  configuration error, `4` a scan that did not read every schema file (unless `--allow-incomplete`).
 
 ## Known limitations (Stage 1)
 

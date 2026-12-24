@@ -77,7 +77,8 @@ Programista dodaje tylko plik, który wysyła telefon klienta do asystenta AI. S
 - **60–90 s, Poprawione:** „Asystent dostaje status zamówienia, bez telefonu. Raport dla klienta mówi, co wycofano.”
 
 Gdy coś się nie uruchamia, otwórz [zapis](odbiorca/zapis/pokaz.html). Działa bez serwera i ma na górze datę.
-Nie mów, że program znajdzie każde wysłanie danych. Czyta TypeScript, po jednej funkcji naraz.
+Nie mów, że program znajdzie każde wysłanie danych. Czyta TypeScript, JavaScript i PHP i śledzi dane między funkcjami i
+plikami. Nie czyta innych języków, np. Pythona, ani automatyzacji zapisanej w JSON. O pakiet, którego nie zna, tylko pyta.
 
 ## Jeden wniosek w czterech usługach
 
