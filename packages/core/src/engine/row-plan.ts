@@ -13,7 +13,7 @@ import { signedByOthers, type Unsigned } from './unnamed.js';
 import { widen } from './links.js';
 import { rowsOfOthers } from './others.js';
 import { hisOwn } from './walls.js';
-import { plainType, q, qt } from './sql.js';
+import { EQ, plainType, q, qt } from './sql.js';
 
 /** Primary key values as a JSON text, or the place of the row in a table without a key. */
 export type RowId = string;
@@ -28,6 +28,9 @@ interface Identity {
 
 /** Name for the id of a row in a subquery; no column of anybody is called like that. */
 export const ROW = '"stonekeep: row"';
+
+const BUILT_IN =
+  /^(?:smallint|integer|bigint|oid|tid|text|name|uuid|date|boolean|(?:numeric|character|timestamp|time)\b[ a-z()0-9,]*)$/;
 
 /** SQL about single rows of the tables of one catalog. */
 export class RowIds {
@@ -97,9 +100,11 @@ export class RowIds {
     const first = params.length + 1;
     types.forEach((_, i) => params.push(values.map((v) => v[i])));
     const [type = 'text'] = types;
+    // A type of an extension has an operator of its own, for example without regard to capital letters.
+    const same = types.every((t) => BUILT_IN.test(t)) ? EQ : '=';
     return columns.length === 1
-      ? `${columns[0] ?? ''} = ANY ($${first}::${type}[])`
-      : `(${columns.join(', ')}) IN (SELECT * FROM unnest(${types.map((t, i) => `$${first + i}::${t}[]`).join(', ')}))`;
+      ? `${columns[0] ?? ''} ${same} ANY ($${first}::${type}[])`
+      : `(${columns.join(', ')}) ${same} ANY (SELECT * FROM unnest(${types.map((t, i) => `$${first + i}::${t}[]`).join(', ')}))`;
   }
   /** Ids of the rows a condition selects. `$1` is the key of the person. */
   async select(

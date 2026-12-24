@@ -44,6 +44,8 @@ export interface PlanFacts {
   keys?: string;
   /** What the retention rules said. Missing when no rules were given. */
   retention?: string;
+  /** Places this look had no time for. Not part of the code: it only explains a difference. */
+  late?: string[];
 }
 
 /** What the retention rules say about one run. Identifiers, dates and codes only. */
@@ -188,10 +190,16 @@ export interface UncoveredTable {
   guess?: string[];
   /**
    * For `not_searched`: out of `time`, a `type` nobody can look into (files, an index of words),
-   * `no_rights`, a `foreign` table on another server, `too_many` values in her rows, `more` of which were
+   * `no_rights`, a `foreign` table on another server, a table here with a `foreign_part` (its own rows were
+   * not read either), `objects` that no column names, `too_many` values in her rows, `more` of which were
    * not looked for, or `unknown`: no rule of this program says anything about the column.
    */
-  why?: 'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'unknown';
+  why?:
+    'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'foreign_part' | 'objects' | 'unknown';
+  /** For `foreign`: it reads a file of the server or what a program prints there. */
+  file?: true;
+  /** For `foreign`: where the table leads, for a statement about it. */
+  source?: string;
   more?: number;
   /** Of `columns`: those with a value that points at her alone, also inside a longer text. */
   values?: string[];
@@ -434,6 +442,15 @@ export type ScopeCause =
   /** This role may not see the table, or some of its columns. */
   | 'no_rights';
 
+/** A person said of a table, or of one column the program cannot search, that nobody is in there. */
+export interface Statement {
+  table: string;
+  column?: string;
+  reason: string;
+  on?: string;
+  by?: string;
+}
+
 /** A function that can leave the transaction, accepted by a person, with its text as she read it. */
 export interface TrustedFunction {
   function: string;
@@ -453,8 +470,10 @@ export interface UntriedValue {
 }
 
 export interface DeleteResult {
-  /** Functions of the shop that this run started although it changed nothing with them. */
+  /** Functions in rules that a value was tried against. Every one was accepted before. */
   ran?: OwnCode[];
+  /** Named before the first table is read: reading may start them, and nobody can tell from here whether it did. */
+  mayRun?: OwnCode[];
   untried?: UntriedValue[];
   /** Accepted functions that can leave the transaction. Named in every run. */
   trusted?: TrustedFunction[];
@@ -470,7 +489,7 @@ export interface DeleteResult {
   /** Tables a person declared as having nothing to do with these people (`unrelatedTables`). */
   unrelated?: string[];
   /** The same with what was said, when and by whom. */
-  statements?: { table: string; reason: string; on?: string; by?: string }[];
+  statements?: Statement[];
   /** Rows the plan deletes although they also point at other people, as decided in the config. */
   alsoOthers?: { table: string; rows: number }[];
   /** Rows of which only the link to the person is cut. `columns`: text that stays in them. */
@@ -541,8 +560,8 @@ export interface ExportTableReport {
 }
 
 export interface ExportResult {
-  /** Functions of the shop that reading its tables started. */
-  ran?: OwnCode[];
+  /** Named before the first table is read: reading may start them, and nobody can tell from here whether it did. */
+  mayRun?: OwnCode[];
   operation: 'export';
   dryRun: boolean;
   tables: ExportTableReport[];

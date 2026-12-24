@@ -379,18 +379,28 @@ nothing.
 
 A dry run, a search, a question and a copy only read. Reading can still start functions of your database. The rule:
 a function that is neither built in nor part of a harmless extension, and that nobody accepted with its text, is not
-started where that can be avoided. What cannot be avoided is named before the first table is read, and the result
-does not say "nothing was changed" then.
+started where that can be avoided. Being built in is not enough where we try a value, because some built-in functions
+run a query that they get as text. What cannot be avoided is named before the first table is read, and the result
+does not say "nothing was changed" then. It says that reading may have started them (`mayRun`), because nobody can tell
+from here whether the server did. What a value was tried against is in `ran`.
 
-| What we send                                                                                         | What of yours it could start                                                                  | What we do                                                                                                                                                         |
-| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A placeholder tried against a `CHECK`, a domain or a unique index (`--mode anonymize`, kept records) | The functions of the `CHECK` and of the domain                                                | Not tried until somebody accepted each of them. The plan names the column, the rule, the functions and the line to write. With built-in functions only it is tried |
-| The key of the person, ids of rows                                                                   | The checks of a domain, if the value is turned into it                                        | Avoided: the value gets the type under the domain                                                                                                                  |
-| Every `SELECT` on a table                                                                            | Policies of row level security, also through a view they read                                 | Cannot be avoided. Named first                                                                                                                                     |
-| A column as text, and the copy itself                                                                | A function behind a cast; a generated column that is not stored                               | Cannot be avoided. Named first                                                                                                                                     |
-| Comparisons and built-in functions in our statements                                                 | An operator with the same sign, or a function with the same name, where your types fit better | Cannot be excluded. Named first, also when it may not run in the end                                                                                               |
-| Catalog queries                                                                                      | Nothing: the server writes out texts without running them                                     |                                                                                                                                                                    |
-| None                                                                                                 | Triggers, rules, defaults, checks in other columns, views, expression indexes                 | Not started by reading. We never read a view, and a materialized view only as it is stored                                                                         |
+| What we send                                                                                         | What of yours it could start                                                                                                   | What we do                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A placeholder tried against a `CHECK`, a domain or a unique index (`--mode anonymize`, kept records) | The functions of the `CHECK` and of the domain, and whatever a built-in function runs that gets a text, such as `query_to_xml` | Tried only where every function, operator and type in the rule is on our short list of those that compute and do nothing else: comparing, lengths, parts of texts, regular expressions, numbers, dates, arrays, JSON. Anything else, built in or not, is not tried until somebody accepted it. The plan names the column, the rule, what is unknown in it and the line to write |
+| The key of the person, ids of rows                                                                   | The checks of a domain, if the value is turned into it                                                                         | Avoided: the value gets the type under the domain                                                                                                                                                                                                                                                                                                                               |
+| Every `SELECT` on a table                                                                            | Policies of row level security, also through a view they read                                                                  | Cannot be avoided. Named first, also a built-in function that is not on that list                                                                                                                                                                                                                                                                                               |
+| A column as text, and the copy itself                                                                | A function behind a cast; a generated column that is not stored                                                                | Cannot be avoided. Named first                                                                                                                                                                                                                                                                                                                                                  |
+| Comparisons and built-in functions in our statements                                                 | An operator with the same sign, or a function with the same name, where your types fit better                                  | Cannot be excluded. Named first, also when it may not run in the end                                                                                                                                                                                                                                                                                                            |
+| Catalog queries                                                                                      | Nothing: the server writes out texts without running them                                                                      |                                                                                                                                                                                                                                                                                                                                                                                 |
+| None                                                                                                 | Triggers, rules, defaults, checks in other columns, views, expression indexes                                                  | Not started by reading. We never read a view, and a materialized view only as it is stored                                                                                                                                                                                                                                                                                      |
+
+A rule that was not tried can be accepted as a whole after somebody read it: `trigger-function:rule <table>.<name>#<mark>`
+in `retentionApprovals`. The mark stands for the text of the rule, so another text asks again. A function of yours whose
+name stands in that text has a line of its own.
+
+Whether a unique index takes two placeholders is asked with the operator of that index and the type under a domain,
+never with `=` alone: that could be an operator of yours. A `to_char`, `concat` or `format` prints a value with the
+output function of its type, so it is tried only where all types of the rule are built in.
 
 Where something in the database can leave the transaction (`dblink`, a foreign server, a program), reading does not
 begin at all while one of the functions that could use it is not accepted.
@@ -402,10 +412,43 @@ there until a person accepted it.
 ## What an approval settles
 
 `retentionApprovals` hold for every case, so they settle only what is the same for every person: that a table is kept,
-what a trigger does, that a table outside of the plan holds nothing personal. They never settle a fact of one run: the
+what a trigger does. They never settle a fact of one run: the
 search had no time, no right to read, or failed, or her own value was found in a row. They never settle an unchecked
 part of a table of the plan either, and the people themselves are one. Such a place has its own next step
 (`check_unsearched`).
+
+A table can have a part on another server: a foreign table that is one of its partitions or inherits from it. A
+statement about the whole table would go there too. So the program does not read, copy or change such a table as a
+whole. Its partitions in your database are tables of their own in the plan, and the foreign part is a place to say
+something about, like any table on another server. A table with a foreign heir is not read either, also not its own rows:
+it is named as such a place, and where a key of it with `ON DELETE CASCADE` leads to the person, the deletion is refused.
+
+"It stays, because ..." does not say that nobody is in there. So an approval closes no table that the program can never
+search: files (`bytea`, large objects), an index of words, a table on another server. There are two ways. Say it once about the table,
+with the day and the role; the report of every case shows it, and it ends when the columns change, or the place a
+table on another server leads to. That place is the `source`: the name of the server and a mark of the options that are
+known to name a place, such as host, port, database and table. Of any other option only the name is in the mark, never
+the value, because it may be a password; so a change of such a value is not noticed:
+
+```yaml
+unrelatedTables:
+  partner_prices:
+    {
+      reason: 'prices only',
+      on: '2026-12-20',
+      by: właściciel sklepu,
+      source: 'partner#1f0c5a7be2d94c36',
+      columns: [id, price],
+    }
+tables:
+  products:
+    {
+      notSearched:
+        [{ column: photo, reason: 'pictures of goods', on: '2026-12-20', by: właściciel sklepu }],
+    }
+```
+
+Or a person looks for the one case, as below, and says how in a sentence.
 
 Give the search more time before the deletion. Afterwards her address is gone from the database, and no further run can
 look for it. What is left then is a person who looks, for this one report:

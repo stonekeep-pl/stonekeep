@@ -89,6 +89,34 @@ describe('facts of a plan', () => {
     expect(after[part]).not.toEqual(before[part]);
   });
 
+  it.each([
+    [
+      'a table of another schema that was empty',
+      'CREATE SCHEMA archiwum; CREATE TABLE archiwum.stare (id int, email text)',
+      'INSERT INTO archiwum.stare SELECT 1, email FROM users WHERE id = 1',
+    ],
+    [
+      'a table of another schema that held somebody else',
+      "CREATE SCHEMA archiwum; CREATE TABLE archiwum.stare (id int, email text); INSERT INTO archiwum.stare VALUES (1, 'kto@example.test')",
+      'INSERT INTO archiwum.stare SELECT 2, email FROM users WHERE id = 1',
+    ],
+    [
+      'a log in the same schema',
+      "CREATE TABLE dziennik (id int, linia text); INSERT INTO dziennik VALUES (1, 'x')",
+      "INSERT INTO dziennik SELECT 2, 'mail do ' || email FROM users WHERE id = 1",
+    ],
+  ])('her data in a place the plan did not name is noticed: %s', async (_name, before, after) => {
+    await sql(url, before);
+    const seen = await facts();
+    expect((await facts()).keys).toBe(seen.keys);
+    await sql(url, after);
+    const now = await facts();
+    expect(now.keys).not.toBe(seen.keys);
+    // One more row in a place that was named says nothing new.
+    await sql(url, after);
+    expect((await facts()).keys).toBe(now.keys);
+  });
+
   it('a trigger function that got another body is noticed', async () => {
     const body = (text: string) =>
       sql(

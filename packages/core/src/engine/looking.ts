@@ -15,6 +15,7 @@ import { accountFor, type LookedAt } from './account.js';
 import type { Catalog } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { searchElsewhere } from './elsewhere.js';
+import { objectPlaces } from './object-places.js';
 import type { PiiColumn } from './pii.js';
 import { lookInPlaces, type Places } from './places.js';
 import type { RowId, RowIds } from './row-plan.js';
@@ -22,6 +23,7 @@ import type { Surroundings } from './scope.js';
 import { withinTime } from './short-reads.js';
 import { qt } from './sql.js';
 import type { DeleteOptions, UncoveredTable } from './types.js';
+import { settledUnrelated } from './unclear-rows.js';
 import { guessedColumns, type Guesses } from './unnamed.js';
 
 type Rows = ReadonlyMap<string, ReadonlySet<RowId>>;
@@ -212,6 +214,16 @@ export async function lookEverywhere(
     wait,
   );
   places.open = places.open.filter((u) => !empty.includes(u.table));
+  const objects = await objectPlaces(client, w.around, w.config, w.known, end);
+  // A statement about the whole place, as for a table on another server.
+  const unsaid = objects.filter(
+    (u) =>
+      !settledUnrelated(
+        w.config,
+        u.table,
+        w.around.stored.get(u.table)?.fields ?? w.around.relations.get(u.table)?.fields ?? [],
+      ),
+  );
   const searched = new Map<string, ReadonlySet<string>>([
     ...guesses.searched,
     ...far.searched,
@@ -221,15 +233,9 @@ export async function lookEverywhere(
     }),
   ]);
   const left = Math.max(0, end - Date.now());
-  const all = await accountFor(client, w, searched, [...places.open, ...far.open]);
-  return {
-    guesses,
-    places,
-    elsewhere: [...far.open, ...all.left],
-    looked: all.looked,
-    empty,
-    left,
-  };
+  const all = await accountFor(client, w, searched, [...places.open, ...far.open, ...unsaid]);
+  const elsewhere = [...far.open, ...unsaid, ...all.left];
+  return { guesses, places, elsewhere, looked: all.looked, empty, left };
 }
 
 const rowsOf = (rows: Rows): unknown[] =>

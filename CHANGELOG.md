@@ -169,6 +169,10 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   that fits several fields counts for none of them, and `check` says so in Polish.
 - **A deletion plan approved before this version has to be looked at again.** The code of a plan now also holds
   the text of everything that runs by itself in the database, so an old code never fits.
+- **A plan is stale once data of the person stands in a place that the plan did not name**, for example in a table of
+  another schema that was empty when the plan was made, or in a log. The run stops before the first change and asks for a
+  new plan. Before, the place was named only after the deletion. More rows in a place that the plan named change nothing.
+  When the run had no time to search some places, the stop says so, names them and `searchTimeoutMs`.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
 - **`pr` and `wydanie` follow personal data between functions and files, in TypeScript, JavaScript and PHP.** Until
@@ -336,10 +340,32 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   written with `BEGIN ATOMIC` are read now, and a function behind an operator of your own is followed. Before, such a
   body was not seen at all, also where it writes to a table on another server.
 - **A look starts no function of yours that nobody accepted.** A dry run of an anonymization tried its placeholders
-  against `CHECK` constraints and domains, and that ran the functions behind them. Now it says what it did not try. What
+  against `CHECK` constraints and domains, and that ran the functions behind them. Now a value is tried only where the
+  whole rule is known to compute and nothing else, and the plan says what it did not try. What
   reading alone starts, such as a policy of row level security, is named before the first table is read, and the
   result does not say "nothing was changed" then.
+- **Two placeholders are compared with the operator of the unique index.** With `=` alone, an operator of yours could
+  answer for a column with a domain type, or where `public` stands first in `search_path`: it ran without a question,
+  and its answer decided the plan. Columns that an index only carries along (`INCLUDE`) are not compared any more.
+  Where a class of operators that you made would hash or sort the values, the look is left out and the plan says so.
+  It also says that an `EXCLUDE` constraint cannot be tried without writing. The look after a write uses the operators
+  of the server.
 - **The report names who declared a table unrelated**, with the day. The statement ends when the columns change.
+- **Nothing of ours reaches a part of a table on another server.** A partition or an inheriting table can be a foreign
+  table. A search of the local table went into it: the e-mail of the person was sent to the other server, and after an
+  answer about the table a deletion removed rows there, reported like rows of your own. Now the local parts are read one
+  by one, the foreign part is named as a place the program cannot search, and no answer about the whole table is taken.
+  A server that knows how (PostgreSQL 13 and newer with the updates of August 2024) refuses such tables to us as well.
+- **Large objects are named.** A column of type `oid` (or `lo`, a domain over them, an array) holds only the number of a
+  file inside the database, so the search passed it without a word and the request could be closed. Such a column is a
+  place the program cannot search now, as a `bytea` is, where its numbers lead to objects. Objects that no such column
+  names are one place of their own, `pg_catalog.pg_largeobject`. A number that leads to nothing asks nothing.
+- **"It stays, because ..." no longer closes a table that the program can never search**: files, an index of words, a
+  table on another server. Say once that nobody is in there (`unrelatedTables` or `notSearched`, with `on` and `by`), or
+  let a person look for the one case. For a table on another server the statement ends when it leads somewhere else.
+- **A confirmation of such a look says how, in a sentence, and belongs to its report.** "x" is refused. The number of a
+  report moved into the report of somebody else closes nothing. A report written by an older version has no seal: run
+  the dry run and the deletion again for such a place.
 - **An approval of a table no longer closes a case in which nobody searched it.** A search without time, a missing right
   and a failure are facts of one run. They have their own next step, and only a person who looked can settle them, for
   one report. The report says then that a person checked and not the program.

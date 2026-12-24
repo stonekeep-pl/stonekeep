@@ -131,11 +131,20 @@ const EXPORT_STOPS: Readonly<Partial<Record<string, string>>> = {
 const DRY_RUN_NOTE = 'PRÓBA: w bazie niczego nie zmieniono.';
 const namesOf = (code: readonly { function: string }[]): string =>
   [...new Set(code.map((c) => c.function))].join(', ');
-/** "Nothing was changed" is true only where nothing of the shop ran. */
-const dryRunNote = (ran: DeleteResult['ran']): string =>
-  ran?.length
-    ? `PRÓBA: program niczego w bazie nie zapisał. Uruchomiły się jednak funkcje tej bazy: ${namesOf(ran)}. Co zrobiły poza nią, tego program nie widzi.`
-    : DRY_RUN_NOTE;
+/**
+ * "Nothing was changed" is true only where nothing of the shop ran. What was only named in advance is said as
+ * a possibility: the report must not state what nobody saw.
+ */
+const dryRunNote = ({ ran = [], mayRun = [] }: Pick<DeleteResult, 'ran' | 'mayRun'>): string =>
+  ran.length + mayRun.length === 0
+    ? DRY_RUN_NOTE
+    : `PRÓBA: program niczego w bazie nie zapisał.${
+        ran.length > 0 ? ` Wypróbowano jednak warunki, w których jest: ${namesOf(ran)}.` : ''
+      }${
+        mayRun.length > 0
+          ? ` Samo czytanie mogło uruchomić funkcje tej bazy: ${namesOf(mayRun)}.`
+          : ''
+      } Czy coś zrobiły poza nią, tego program nie widzi.`;
 const WHY_RAN: Readonly<Record<OwnCode['why'], string>> = {
   policy: 'zasada dostępu do wierszy',
   generated: 'kolumna wyliczana przy czytaniu',
@@ -153,7 +162,7 @@ const tellOwnCode = (io: Io): EngineLogger => {
     names.forEach((f) => told.add(f));
     if (names.length > 0)
       io.stderr(
-        `uwaga: samo czytanie tabel uruchamia funkcje tej bazy: ${names.join(', ')}. Tego nie da się ominąć. Jeśli nie wiesz, co robią, przerwij teraz.\n`,
+        `uwaga: samo czytanie tabel może uruchomić funkcje tej bazy: ${names.join(', ')}. Program nie może tego wykluczyć ani ominąć. Jeśli nie wiesz, co robią, przerwij teraz.\n`,
       );
   };
 };
@@ -167,19 +176,25 @@ function printTrusted(r: Pick<DeleteResult, 'trusted'>, io: Io): void {
   );
   if (blind.length > 0)
     io.stdout(
-      `${blind.join(', ')}: część tej drogi powstaje dopiero podczas działania (EXECUTE) albo jest biblioteką w C, więc zmiany tam program nie zauważy. Pomaga tylko ponowne sprawdzenie w terminie (reviewBy).\n`,
+      `${blind.join(', ')}: część tej drogi powstaje dopiero podczas działania (EXECUTE) albo jest kodem, którego program nie czyta (biblioteka w C, język taki jak plperlu), więc zmiany tam program nie zauważy. Pomaga tylko ponowne sprawdzenie w terminie (reviewBy).\n`,
     );
 }
-function printOwnCode(r: Pick<DeleteResult, 'ran' | 'untried'>, io: Io): void {
+function printOwnCode(r: Pick<DeleteResult, 'ran' | 'mayRun' | 'untried'>, io: Io): void {
   for (const c of r.ran ?? [])
-    io.stdout(`Uruchomiono funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
+    io.stdout(`Wypróbowano: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
+  for (const c of r.mayRun ?? [])
+    io.stdout(
+      `Czytanie może uruchomić funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`,
+    );
   for (const u of r.untried ?? [])
     io.stdout(
-      `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. Warunek ${u.guard} uruchamia ${u.functions.join(', ')}, a funkcji tej bazy nikt jeszcze nie zaakceptował.${
-        u.accept.length > 0
-          ? ` Po przeczytaniu: ${u.accept.map((a) => `{ connector: postgres, resource: 'trigger-function:${a.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')} w retentionApprovals.`
-          : ''
-      }\n`,
+      u.functions.length === 0
+        ? `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. Reguły ${u.guard} (EXCLUDE) nie da się wypróbować bez zapisu. Jeśli odrzuci tę wartość, przebieg zatrzyma się i wycofa zmiany w tej bazie.\n`
+        : `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. W warunku ${u.guard} jest coś, o czym nie wiadomo, czy tylko liczy: ${u.functions.join(', ')}. Nikt tego jeszcze nie zaakceptował.${
+            u.accept.length > 0
+              ? ` Po przeczytaniu: ${u.accept.map((a) => `{ connector: postgres, resource: 'trigger-function:${a.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')} w retentionApprovals.`
+              : ''
+          }\n`,
     );
 }
 const MODE_PL: Readonly<Record<DeleteMode, string>> = {
@@ -305,6 +320,10 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
   type: 'pliki albo indeks wyszukiwania: tu nie umiem szukać danych tej osoby',
   no_rights: 'ta rola nie może tu czytać, więc nie szukano danych tej osoby',
   foreign: 'tabela na innym serwerze: nie szukano tu danych tej osoby',
+  foreign_part:
+    'część tej tabeli leży na innym serwerze (dziedziczy z niej tabela stamtąd), więc nie szukano danych tej osoby także w jej własnych wierszach',
+  objects:
+    'duże obiekty (pliki w bazie), których nie wskazuje żadna kolumna typu oid: tu nie umiem szukać danych tej osoby',
   unknown:
     'program nie przeszukał tych kolumn, choć powinien, więc sprawa zostaje otwarta. To błąd programu: zgłoś go',
   too_many: 'w jej wierszach jest za dużo różnych adresów i telefonów',
@@ -318,7 +337,12 @@ const untouchedPl = (u: UncoveredTable): string => {
   // Her address in a line of a log is no key to a person.
   if (u.reason === 'looks_linked' && (u.values?.length ?? 0) > 0 && !u.guess?.length)
     return `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
+  // Found, and nobody has said yet whose it is.
+  if (u.reason === 'not_linked' && u.rows !== undefined && u.rows > 0)
+    return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
+  if (u.file)
+    return 'tabela czyta plik albo wynik programu na serwerze bazy (file_fdw): nie szukano tu danych tej osoby';
   return u.why === 'too_many'
     ? `${NOT_SEARCHED.too_many}, ${u.more ?? 0} z nich nie szukano w innych tabelach`
     : NOT_SEARCHED[u.why ?? 'time'];
@@ -418,7 +442,7 @@ function printDelete(r: DeleteResult, io: Io): void {
     io.stdout(`  uznane za niezwiązane z tymi osobami: ${r.unrelated.join(', ')}\n`);
   for (const t of r.statements ?? [])
     io.stdout(
-      `    ${t.table}: ${t.reason} (${t.on ?? 'bez daty'}, ${t.by ?? 'nie zapisano, kto'}). Przestaje obowiązywać, gdy zmienią się kolumny.\n`,
+      `    ${t.table}${t.column !== undefined ? `.${t.column}` : ''}: ${t.reason} (${t.on ?? 'bez daty'}, ${t.by ?? 'nie zapisano, kto'}). Przestaje obowiązywać, gdy zmienią się kolumny.\n`,
     );
   for (const f of r.sideEffects ?? [])
     io.stdout(
@@ -461,7 +485,7 @@ function printDelete(r: DeleteResult, io: Io): void {
       `UWAGA: ${rowsPl(r.alsoOthers.reduce((n, a) => n + a.rows, 0))} z ${r.dryRun ? 'usuwanych' : 'usuniętych'} dotyczy też innych osób: ${r.alsoOthers.map((a) => `${a.table} ${a.rows}`).join(', ')}.\n`,
     );
   io.stdout(
-    `${r.dryRun ? dryRunNote(r.ran) : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
+    `${r.dryRun ? dryRunNote(r) : `Gotowe: w jednej transakcji zmieniono ${rowsPl(r.totalRows)}.`}\n`,
   );
 }
 
@@ -1314,7 +1338,9 @@ async function runDelete(
     report =
       seenNow ??
       (await once(!flags.apply, {
-        ...(expectedPlan !== undefined ? { expectedPlan } : {}),
+        ...(expectedPlan !== undefined
+          ? { expectedPlan, planShownHere: flags.plan === undefined }
+          : {}),
         ...(journal
           ? {
               onFinishCode: (code) => {
@@ -1419,7 +1445,7 @@ export async function runEngineCommand(
           : error.reason === 'plan_changed'
             ? `Od pokazania planu baza się zmieniła (${error.findings.map((f) => f.table).join(', ')}). Nie utworzono pliku. Uruchom polecenie jeszcze raz i obejrzyj nowy plan.`
             : error.reason === 'scope_refused'
-              ? `Nie utworzono pliku: samo czytanie tabel uruchamia tu funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
+              ? `Nie utworzono pliku: samo czytanie tabel może tu uruchomić funkcje (na przykład przez zasady row level security), a w bazie jest coś, co sięga poza transakcję. Przeczytaj je i zatwierdź po nazwie w retentionApprovals (resource: 'trigger-function:<nazwa>'): ${error.findings.map((f) => f.function ?? f.table).join(', ')}.`
               : EXPORT_STOPS[error.reason];
       // An early end must not pass over them in silence: what do the services hold about her?
       const services = flags.withProviders

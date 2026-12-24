@@ -152,13 +152,17 @@ describe('every place of the database is in the list', () => {
       `${K} CREATE TABLE tajna (id int PRIMARY KEY, tresc text); CREATE MATERIALIZED VIEW tajny_raport AS SELECT * FROM tajna;
        CREATE FOREIGN DATA WRAPPER nic; CREATE SERVER daleko FOREIGN DATA WRAPPER nic; CREATE FOREIGN TABLE zdalna (id int, tresc text) SERVER daleko;`,
     );
-    const settled =
-      "unrelatedTables: { zdalna: { reason: 'x', columns: [id, tresc] }, tajny_raport: { reason: 'x', columns: [id, tresc] } }\n";
+    const settledWith = (source: string): string =>
+      `unrelatedTables: { zdalna: { reason: 'x', ${source}columns: [id, tresc] }, tajny_raport: { reason: 'x', columns: [id, tresc] } }\n`;
     const r = await plan();
+    const source = open(r, 'zdalna')[0]?.source ?? '';
+    expect(source).toMatch(/^daleko#[0-9a-f]{16}$/);
     expect(open(r, 'zdalna')).toEqual([
-      { table: 'zdalna', reason: 'not_searched', columns: ['id', 'tresc'], why: 'foreign' },
+      { table: 'zdalna', reason: 'not_searched', columns: ['id', 'tresc'], why: 'foreign', source },
     ]);
-    expect(open(await plan(settled), 'zdalna')).toEqual([]);
+    expect(open(await plan(settledWith(`source: '${source}', `)), 'zdalna')).toEqual([]);
+    // Without the place it leads to, nobody can tell whether it is still the same one.
+    expect(open(await plan(settledWith('')), 'zdalna')).toHaveLength(1);
     await asRole(
       harness,
       url,
@@ -177,6 +181,30 @@ describe('every place of the database is in the list', () => {
         expect(q.sideEffects).toContainEqual({ table: 'tajna', cause: 'no_rights', rows: null });
       },
     );
+  });
+
+  it('a table on another server is never read, because some of them start a program', async () => {
+    await sql(
+      url,
+      `${K} CREATE FOREIGN DATA WRAPPER nic; CREATE SERVER daleko FOREIGN DATA WRAPPER nic; CREATE FOREIGN TABLE zdalna (id int, email text) SERVER daleko OPTIONS (program 'nic');`,
+    );
+    const sent: string[] = [];
+    const plain = Reflect.get(pg.Client.prototype, 'query') as (...a: unknown[]) => unknown;
+    Reflect.set(pg.Client.prototype, 'query', function (this: pg.Client, ...args: unknown[]) {
+      const first = args[0] as string | { text?: string };
+      sent.push(typeof first === 'string' ? first : (first.text ?? ''));
+      return plain.apply(this, args);
+    });
+    try {
+      await plan();
+      await engine().export('1', { dryRun: true });
+      await engine().delete('1', 'delete', { dryRun: false });
+    } finally {
+      Reflect.set(pg.Client.prototype, 'query', plain);
+    }
+    expect(sent.some((t) => t.includes('"klienci"'))).toBe(true);
+    // Our statements name a table only with its schema and in quotes.
+    expect(sent.filter((t) => /"zdalna"/.test(t))).toEqual([]);
   });
 
   it('a list with a hole is open by itself', async () => {

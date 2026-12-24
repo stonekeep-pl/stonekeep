@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { isDivided, isPart } from './parts.js';
 import { StonekeepError } from '../errors.js';
 import { configForeignKeys, type ConnectorConfig } from './config.js';
 import { keyName } from './key-names.js';
@@ -46,7 +47,10 @@ export interface Catalog {
   unclear?: UnclearKey[];
   /** Columns that are keys into another schema: links as well, although no table here is behind them. */
   outside?: { table: string; columns: string[] }[];
-  /** Materialized views and foreign tables of this schema: no tables, but they store rows. */
+  /**
+   * Materialized views and foreign tables of this schema, and tables with a part on another server
+   * (`parts.ts`): no tables for us, but they store rows.
+   */
   stored?: ReadonlySet<string>;
   /** Tables of other schemas in a widened catalog (`widen`), by their key there. */
   far?: ReadonlyMap<string, { schema: string; name: string }>;
@@ -102,7 +106,7 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
          ON t.table_schema = c.table_schema AND t.table_name = c.table_name
       WHERE c.table_schema = $1 AND t.table_type = 'BASE TABLE'
         AND NOT EXISTS (SELECT 1 FROM pg_class p JOIN pg_namespace pn ON pn.oid = p.relnamespace
-                         WHERE pn.nspname = c.table_schema AND p.relname = c.table_name AND p.relispartition)
+                         WHERE pn.nspname = c.table_schema AND p.relname = c.table_name AND (${isPart('p')} OR ${isDivided('p.oid')}))
       ORDER BY c.table_name, c.ordinal_position`,
     [schema],
   );
@@ -192,7 +196,7 @@ export async function introspect(client: pg.Client, schema: string): Promise<Cat
   }
   const stored = await client.query<{ t: string }>(
     `SELECT c.relname::text AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = $1 AND c.relkind IN ('m', 'f') AND NOT c.relispartition`,
+      WHERE n.nspname = $1 AND (c.relkind IN ('m', 'f') OR (c.relkind IN ('r', 'p') AND ${isDivided('c.oid')}))`,
     [schema],
   );
   return {
@@ -217,7 +221,12 @@ export function applyConfig(raw: Catalog, config: ConnectorConfig): Catalog {
   const problems: string[] = [];
   const requireTable = (name: string, where: string): TableInfo | undefined => {
     const t = raw.tables.get(name);
-    if (!t) problems.push(`${where}: table "${name}" not found in schema "${raw.schema}"`);
+    if (!t)
+      problems.push(
+        raw.stored?.has(name) === true
+          ? `${where}: "${name}" is a view, lies on another server or has a part there, so nothing here reads or changes it. Name its parts in this database instead`
+          : `${where}: table "${name}" not found in schema "${raw.schema}"`,
+      );
     return t;
   };
   const requireColumns = (

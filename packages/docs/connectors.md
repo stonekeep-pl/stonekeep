@@ -135,6 +135,7 @@ compares. Any difference stops the run with exit code 5 and is named:
 - the database or server, its structure, keys, triggers (with their bodies) and rights,
 - the connector config, the data map and the rules, the decision of the retention rules,
 - the rows of the person by table and action,
+- the places outside of the plan where her data was found: a new one counts, more rows in one that was named do not,
 - the provider accounts, the records there that would be changed and what happens to them, the person and the ids used
   at the providers, the mode and the options.
 

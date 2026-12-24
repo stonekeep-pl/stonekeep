@@ -54,6 +54,8 @@ export async function searchElsewhere(
     })),
   ].sort((a, b) => (a.table < b.table ? -1 : 1));
   for (const { table, rel, kind, readable } of places) {
+    // Its parts are in this list themselves, and large objects are looked at in `object-places.ts`.
+    if (kind === 'parts' || kind === 'objects') continue;
     if (settledUnrelated(config, table, rel.fields)) continue;
     // A key to a row of the plan is looked after where links are counted, and the database keeps it right.
     const columns = rel.fields
@@ -61,7 +63,8 @@ export async function searchElsewhere(
         (f) =>
           canHoldValue(f.type) &&
           !isFile(f.type) &&
-          !around.foreignKeys.some((fk) => fk.child === table && fk.columns.includes(f.name)),
+          (kind === 'heir abroad' ||
+            !around.foreignKeys.some((fk) => fk.child === table && fk.columns.includes(f.name))),
       )
       .map((f) => f.name);
     const files = rel.fields.filter((f) => isFile(f.type)).map((f) => f.name);
@@ -75,8 +78,8 @@ export async function searchElsewhere(
       continue;
     }
     // Reading it would start queries on another server, and nobody knows what they do there.
-    if (kind === 'foreign table') {
-      name('foreign', [...columns, ...files]);
+    if (kind === 'foreign table' || kind === 'heir abroad') {
+      name(kind === 'heir abroad' ? 'foreign_part' : 'foreign', [...columns, ...files]);
       continue;
     }
     // Called like a table about people, and without a row: there is nothing to look at and nothing to ask.

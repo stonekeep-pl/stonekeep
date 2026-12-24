@@ -7,6 +7,7 @@
  *
  * Everything here carries identifiers and counts only, never personal data.
  */
+import { createHash } from 'node:crypto';
 import { PILOT, dateInZone } from '@stonekeep/core';
 import type { DeleteResult } from '@stonekeep/core/engine';
 import { z } from 'zod';
@@ -114,12 +115,16 @@ export const COVERAGE_CAUSES = [
   'no_rights',
   /** The search had no time left for this table. */
   'not_reached',
+  /** The run stopped before its first change: another plan than the one shown, and a search without time. */
+  'time_over',
   /** The program should have searched here and did not. */
   'search_failed',
   /** Too many different addresses in her rows: some were not looked for. */
   'too_many_values',
   /** A table of the plan, or the people themselves, where something was left out. */
   'plan_table',
+  /** Files, an index of words, a table on another server: the program can never look there. */
+  'cannot_look',
   /** The saved report contradicts itself. No confirmation can settle that. */
   'report_inconsistent',
   /** The saved report holds nothing that would allow to check it. No confirmation settles that. */
@@ -168,9 +173,11 @@ const STANDING: Readonly<Record<CoverageCause, boolean>> = {
   row_security: false,
   no_rights: false,
   not_reached: false,
+  time_over: false,
   search_failed: false,
   too_many_values: false,
   plan_table: false,
+  cannot_look: false,
   report_inconsistent: false,
   older_format: false,
 };
@@ -183,6 +190,7 @@ const UNSEARCHED: ReadonlySet<CoverageCause | undefined> = new Set<CoverageCause
   'row_security',
   'replication_slots_hidden',
   'plan_table',
+  'cannot_look',
 ]);
 
 /** What happened to one kind of record in one system. */
@@ -277,6 +285,14 @@ const approvalSchema = z.object({
   approvedOn: isoDate,
   reviewBy: isoDate.optional(),
 });
+/**
+ * How somebody looked where the program could not: a sentence, so that the next person understands it. "x" or
+ * "ok" says nothing. Other confirmations name a case or a ticket, and that is enough for them.
+ */
+const tellsHow = (evidence: string): boolean => {
+  const t = evidence.trim();
+  return t.length >= 20 && t.split(/\s+/).length >= 3;
+};
 const confirmationSchema = z.object({
   report: text,
   connector: text,
@@ -411,11 +427,15 @@ export interface AssessableConnector {
         status?: number | undefined;
         code?: string | undefined;
         attempts?: number | undefined;
+        outOfTime?: boolean | undefined;
       }
     | undefined;
 }
 
 export interface AssessableReport {
+  /** Ties the number of the report to its plan, and so to the person. See `sealOf`. */
+  seal?: string;
+  plan?: { code?: string | undefined } | undefined;
   /** Missing in reports of 0.9.0 and older; those accept no confirmation. */
   id?: string;
   startedAt?: string;
@@ -589,10 +609,13 @@ function causeOf(
         return 'too_many_values';
       case 'unknown':
         return 'search_failed';
-      // Files and tables of another server: nobody can look there, in this run or in the next one.
+      // Files and tables of another server. "It stays, because ..." does not say that nobody is in there;
+      // only a statement about the table does (`unrelatedTables`, `notSearched`), or a person who looked.
       case 'type':
       case 'foreign':
-        return planned ? 'plan_table' : undefined;
+      case 'foreign_part':
+      case 'objects':
+        return planned ? 'plan_table' : 'cannot_look';
     }
   if (t.reason === 'not_readable') return 'row_security';
   // Her own value stands there, wherever it is.
@@ -656,7 +679,13 @@ function coverageOf(c: AssessableConnector, dryRun: boolean): ResourceCoverage[]
             count: null,
             cause: 'answer_lost',
           }
-        : { resource: '*', state: 'error', reason: 'operation_failed', count: null },
+        : {
+            resource: '*',
+            state: 'error',
+            reason: 'operation_failed',
+            count: null,
+            ...(c.error?.outOfTime === true ? { cause: 'time_over' as const } : {}),
+          },
     ];
   // The type says this cannot happen; a report read from a file may say anything.
   if (!['succeeded', 'skipped'].includes(c.status)) return [invalid()];
@@ -790,6 +819,17 @@ function problemsOf(
   ];
 }
 
+/**
+ * The number of a report, its time and the code of its plan, which holds a mark of the person, in one value.
+ * It notices a number that was moved into another report. It is no signature: whoever changes everything in
+ * a file can change this as well.
+ */
+export const sealOf = (report: Pick<AssessableReport, 'id' | 'startedAt' | 'plan'>): string =>
+  createHash('sha256')
+    .update(JSON.stringify([report.id, report.startedAt, report.plan?.code ?? null]))
+    .digest('hex')
+    .slice(0, 32);
+
 /** An approval counts only for the same records, once it was given and until its review date. */
 function approvalFor(
   connector: string,
@@ -874,7 +914,11 @@ export function assessRequest(
               x.confirmedOn >= ranOn &&
               x.connector === c.connector &&
               x.resource === r.resource &&
-              x.confirmedOn <= today,
+              x.confirmedOn <= today &&
+              // Nobody searched there, so this is the only look: it has to say how, and to belong to this
+              // person. Her number in the report of somebody else breaks the seal of that report.
+              (!UNSEARCHED.has(r.cause) ||
+                (tellsHow(x.evidence) && report.seal === sealOf(report))),
           )
         : undefined;
       return {
@@ -948,6 +992,8 @@ export const COVERAGE_STATE_PL: Readonly<Record<CoverageState, string>> = {
 /** One case, one report. After the deletion nobody can search again: her address is gone from the database. */
 const BY_HAND =
   'Stałe zatwierdzenie tabeli tego nie rozstrzyga. Po usunięciu program nie zna już adresu tej osoby, więc sprawdź to miejsce ręcznie i zapisz wynik dla tej jednej sprawy (request-status raport.json --decisions plik.yaml, w pliku confirmations: kto, kiedy i jak sprawdził)';
+/** What to write into the config of the connector when the search ran out of time. */
+export const MORE_TIME = 'connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }';
 const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
   apply_plan: 'Sprawdź plan i uruchom go z --apply',
   fix_error_and_retry: 'Usuń przyczynę błędu i uruchom ponownie',
@@ -1029,9 +1075,11 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Widok zmaterializowany przechowuje kopię danych do czasu odświeżenia: odśwież go i potwierdź',
   row_security: `Zabezpieczenia na poziomie wierszy mogą ukrywać część danych przed tą rolą. Przed usunięciem uruchom próbę rolą, która widzi wszystko. ${BY_HAND}`,
   no_rights: `Rola nie ma praw do tej tabeli albo części jej kolumn, więc nikt tu nie szukał. Przed usunięciem uruchom próbę rolą, która je widzi. ${BY_HAND}`,
-  not_reached: `Zabrakło czasu, więc tej tabeli nikt nie przeszukał. Przed usunięciem daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }. ${BY_HAND}`,
+  not_reached: `Zabrakło czasu, więc tej tabeli nikt nie przeszukał. Przed usunięciem daj więcej czasu w konfiguracji konektora, np. 5 minut: ${MORE_TIME}. ${BY_HAND}`,
+  time_over: `Zabrakło czasu na część szukania, a plan wyszedł inny niż pokazany, więc przebieg zatrzymano, zanim cokolwiek zmienił. Daj więcej czasu w konfiguracji konektora, np. 5 minut: ${MORE_TIME}, i zacznij od nowego planu`,
   search_failed: `Program nie przeszukał tego miejsca, choć powinien. To błąd programu: zgłoś go. ${BY_HAND}`,
   too_many_values: `W wierszach tej osoby jest za dużo różnych adresów i telefonów, więc części z nich nie szukano w innych tabelach. ${BY_HAND}`,
+  cannot_look: `Program nie umie tu szukać (pliki, także duże obiekty, indeks wyszukiwania albo tabela, której dane leżą poza tą bazą). Jeśli nigdy nie ma tu danych osób, powiedz to raz o tej tabeli: unrelatedTables albo notSearched, z datą i rolą; gotowy wiersz pokazuje próba. Zatwierdzenie „zostaje, bo …” tego nie mówi. Jeśli dane mogą tu być: ${BY_HAND}`,
   plan_table: `To tabela z planu, a części jej wierszy albo kolumn nikt nie sprawdził. ${BY_HAND}`,
   older_format:
     'Raport ma starszy format (wersja 0.9.0 lub wcześniejsza). Nie da się sprawdzić, czy niczego w nim nie brakuje, więc na jego podstawie wniosku nie można zamknąć. Sprawdź bazę i dostawców od nowa i zapisz wynik',

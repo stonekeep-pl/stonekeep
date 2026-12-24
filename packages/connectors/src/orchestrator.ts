@@ -14,11 +14,13 @@ import type {
   UnsupportedReason,
 } from '@stonekeep/core/engine';
 import {
+  MORE_TIME,
   RESERVED_CONNECTOR_NAMES,
   assessRequest,
   type RequestAssessment,
   type ResourceCoverage,
   type RetentionApproval,
+  sealOf,
 } from './coverage.js';
 import { HttpError, type WriteOutcome } from './http.js';
 import type { PostErasureStep } from './ledger-step.js';
@@ -36,7 +38,7 @@ export interface DatabaseConnector {
   delete(subject: string, mode: DeleteMode, options: DeleteOptions): Promise<DeleteResult>;
   /** Needed to finish an erasure that an earlier run could not record. */
   checkErasure?(subject: string, transactionId: string): Promise<ErasureCheck>;
-  /** Functions of the database that reading alone started. */
+  /** Functions of the database that reading alone may start. */
   ownCode?(): readonly { function: string }[];
   /** Asked once before `finishCode`, whose key depends on the server. Never fails. */
   identify?(): Promise<void>;
@@ -65,6 +67,8 @@ export interface ConnectorError {
    * before somebody looked; `not_done` when the provider refused it.
    */
   outcome?: WriteOutcome;
+  /** The run stopped because the search had no time left. */
+  outOfTime?: true;
 }
 
 /** Why a run stopped on purpose before it changed anything that lasts. */
@@ -123,6 +127,8 @@ const notStarted = (): ResourceCoverage[] => [
 export interface DeletionReport {
   /** Random id of this run. Manual confirmations refer to it. */
   id: string;
+  /** Ties the id to the plan and so to the person. See `sealOf`. */
+  seal?: string;
   operation: 'delete';
   mode: DeleteMode;
   dryRun: boolean;
@@ -208,6 +214,8 @@ export interface DeletionOptions {
    * run stops before its first change. Without it the run does whatever the world gives now.
    */
   expectedPlan?: unknown;
+  /** That plan was on the screen a moment ago, in the same command: nobody has a code to type. */
+  planShownHere?: boolean;
   /** Account id per connector that a person accepted once. Another one stops the run. */
   acceptedAccounts?: Readonly<Record<string, string>>;
   /**
@@ -284,13 +292,13 @@ const tablesOf = (findings: unknown): string[] =>
   Array.isArray(findings) ? [...new Set((findings as ScopeFinding[]).map((f) => f.table))] : [];
 
 const NOTHING_PL = 'Niczego nie zmieniono i nie wywołano żadnego dostawcy.';
-/** The same where reading alone started functions of the shop: what they did is not known here. */
+/** The same where reading alone may have started functions of the shop: nobody here can tell. */
 const truly = (message: string, ran: readonly { function: string }[]): string =>
   ran.length === 0
     ? message
     : message.replace(
         NOTHING_PL,
-        `Program niczego w bazie nie zmienił i nie wywołał żadnego dostawcy. Samo czytanie uruchomiło jednak funkcje tej bazy: ${[...new Set(ran.map((c) => c.function))].join(', ')}. Co zrobiły poza nią, tego program nie widzi.`,
+        `Program niczego w bazie nie zmienił i nie wywołał żadnego dostawcy. Samo czytanie mogło jednak uruchomić funkcje tej bazy: ${[...new Set(ran.map((c) => c.function))].join(', ')}. Czy coś zrobiły poza nią, tego program nie widzi.`,
       );
 
 const REFUSED_PL: Readonly<Partial<Record<ScopeFinding['cause'], string>>> = {
@@ -312,6 +320,26 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';
 
+/** What can leave the transaction, in words, with the name to look for in the database. */
+export function wayPl(name: string): string {
+  const what = name.startsWith('COPY TO PROGRAM')
+    ? 'polecenie COPY TO PROGRAM, które uruchamia program na serwerze bazy, a to konto ma do niego prawo'
+    : name === 'file_fdw'
+      ? 'rozszerzenie file_fdw, które czyta pliki serwera i uruchamia programy'
+      : name.endsWith('_fdw')
+        ? `rozszerzenie ${name}, które daje dostęp do tabel na innym serwerze`
+        : name === 'dblink'
+          ? 'rozszerzenie dblink, które wysyła zapytania do innej bazy'
+          : /^(?:http|pg_net|pgsql-http)$/.test(name)
+            ? `rozszerzenie ${name}, które wysyła zapytania do internetu`
+            : /^(?:pl\w+u|plpython\w*)$/.test(name)
+              ? `język ${name}, w którym funkcja może zrobić wszystko, co może serwer`
+              : `${name} (rozszerzenie, język albo sterownik innego serwera)`;
+  return name.endsWith('(SECURITY DEFINER)')
+    ? 'funkcja z prawami administratora (SECURITY DEFINER), która może uruchomić program na serwerze bazy (COPY TO PROGRAM)'
+    : what;
+}
+
 /** All functions once, and one block that accepts them after a person has read them. */
 function unseenPl(found: readonly ScopeFinding[]): string {
   const names = found.map((f) => f.function ?? f.table);
@@ -321,7 +349,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
   const [changed, unmarked] = [of('changed'), of('unmarked')];
   const blind = found.filter((f) => f.blind).map((f) => f.function ?? f.table);
   return (
-    `W tej bazie jest coś, co sięga poza transakcję (${ways.join(', ')}), a wycofanie tego nie cofnie. ` +
+    `W tej bazie jest coś, co sięga poza transakcję: ${ways.map(wayPl).join('; ')}. Wycofanie zmian w bazie tego nie cofnie. ` +
     `Mogą z tego korzystać: ${names.join(', ')}. ` +
     (changed.length > 0
       ? `${changed.length === 1 ? 'Zmieniona' : 'Zmienione'} od akceptacji: ${changed.join(', ')}. Przeczytaj ${changed.length === 1 ? 'ją' : 'je'} jeszcze raz. `
@@ -342,7 +370,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
       )
       .join(', ')}].` +
     (blind.length > 0
-      ? ` Co uruchamia ${blind.join(', ')} albo co tam trafia, tego nazwy w treści nie pokazują (EXECUTE albo biblioteka w C), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
+      ? ` Co uruchamia ${blind.join(', ')} albo co tam trafia, tego nazwy w treści nie pokazują (EXECUTE, biblioteka w C albo język, którego kodu program nie czyta, np. plperlu), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
       : '')
   );
 }
@@ -402,11 +430,15 @@ interface StopDetails {
   why?: readonly string[];
   /** Columns, as `table.column`, that a person may accept as filled by a trigger. */
   accept?: readonly string[];
+  /** Places this run had no time to search. */
+  late?: readonly string[];
+  /** See `planShownHere`. */
+  here?: boolean;
 }
 
 function stoppedRun(
   reason: StoppedRun['reason'],
-  { names = [], why = [], accept = [] }: StopDetails = {},
+  { names = [], why = [], accept = [], late = [], here = false }: StopDetails = {},
 ): StoppedRun {
   const list = names.join(', ');
   const messagePl = {
@@ -424,7 +456,7 @@ function stoppedRun(
       why.length > 0
         ? `${why.join(' ')} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy.`
         : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
-    plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. Uruchom próbę bez --apply, obejrzyj nowy plan i użyj jego kodu.`,
+    plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. ${late.length > 0 ? `W tym przebiegu zabrakło czasu na przeszukanie: ${late.join(', ')}. Dlatego plan może się różnić, choć w bazie nic się nie zmieniło. Daj więcej czasu w konfiguracji łącznika, np. 5 minut: ${MORE_TIME}. Potem uruchom ` : 'Uruchom '}${here ? 'to samo polecenie jeszcze raz i obejrzyj nowy plan' : 'próbę bez --apply, obejrzyj nowy plan i użyj jego kodu'}.`,
     retention_forbids: `Reguły przechowywania nie pozwalają na to usunięcie${list === '' ? '' : `: ${list}`}. ${NOTHING_PL} ${why.join(' ')} Osoba odpowiedzialna może raz postanowić inaczej: --override-retention "powód i numer sprawy".`,
     account_changed: `Klucz otwiera inne konto dostawcy niż zaakceptowane: ${list}. ${NOTHING_PL} Sprawdź klucz. Jeśli konto zmieniono celowo, zaakceptuj nowe (--accept-account).`,
     changes_not_counted: `Serwer nie liczy zmienionych wierszy (track_counts), więc nie widać zmian spoza planu. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Włącz track_counts dla tej roli.`,
@@ -669,6 +701,7 @@ function overallStatus(reports: readonly ConnectorReport[]): DeletionReport['sta
  */
 export async function runDeletion(given: DeletionOptions): Promise<DeletionReport> {
   const report = await runOnce(given);
+  report.seal = sealOf(report);
   const ran = given.database.ownCode?.() ?? [];
   if (report.stopped) report.stopped.messagePl = truly(report.stopped.messagePl, ran);
   return report;
@@ -1039,8 +1072,10 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       options.saas.map((c, i) => [c.name, Object.entries(identities[i] ?? {}).sort()]),
     ]),
   );
+  let late: readonly string[] = [];
   const compare = (facts: PlanFacts | undefined): string[] => {
     const at = now();
+    late = facts?.late ?? [];
     plan = makePlan(
       {
         facts,
@@ -1159,7 +1194,11 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       engineStop === 'retention_forbids'
         ? { ...forbidden(verdict), tables }
         : engineStop === 'plan_changed'
-          ? stoppedRun(engineStop, { why: differences.length > 0 ? differences : [error.message] })
+          ? stoppedRun(engineStop, {
+              why: differences.length > 0 ? differences : [error.message],
+              late,
+              here: options.planShownHere === true,
+            })
           : {
               ...stoppedRun(engineStop, {
                 names: tables,
@@ -1192,7 +1231,8 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
     return stop(stopped, `${error.message} No provider was called.`, {
       status: 'failed',
       durationMs: db.ms,
-      error,
+      error:
+        engineStop === 'plan_changed' && late.length > 0 ? { ...error, outOfTime: true } : error,
     });
   }
 
@@ -1212,7 +1252,11 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
     const differ = compare(db.value.plan);
     if (differ.length > 0 && db.value.subjectFound === false)
       return stop(
-        stoppedRun('plan_changed', { why: differ }),
+        stoppedRun('plan_changed', {
+          why: differ,
+          late,
+          here: options.planShownHere === true,
+        }),
         'The run would not do what the plan says. Nothing was changed and no provider was called.',
         { status: 'skipped', durationMs: db.ms, database: db.value },
       );
