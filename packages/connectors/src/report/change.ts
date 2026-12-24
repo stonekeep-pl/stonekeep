@@ -302,6 +302,7 @@ function gapOf(note: ReviewNote): string[] {
     case 'map-category-differs':
     case 'base-name-unclear': // nothing is missing: the fields are in the report, as new ones
     case 'base-map-moved':
+    case 'base-map-outside': // the schemas were compared, and the report says so
     case 'base-rules-adopted':
     case 'rules-newer':
       return [];

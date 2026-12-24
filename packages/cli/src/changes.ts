@@ -85,6 +85,7 @@ import {
   type Unchecked,
   type UnreadFile,
   makeTemporary,
+  readOwnBytes,
   removeTemporary,
 } from '@stonekeep/core';
 import { parserProblemPl } from './parser-pl.js';
@@ -178,7 +179,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   const notes: string[] = [];
   const local = (file: string): string | undefined => {
     const path = join(config.root, file);
-    return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+    return existsSync(path) ? readOwnBytes(path).toString('utf8') : undefined;
   };
 
   // --- whose rules ---------------------------------------------------------------------------------
@@ -244,11 +245,12 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       );
     if (n.code === 'base-unreadable')
       gaps.push(`W wersji bazowej uszkodzone są pliki: ${n.items.join(', ')}`);
-    if (n.code === 'base-name-unclear') notes.push(reviewMessage(n));
+    if (n.code === 'base-name-unclear' || n.code === 'base-map-outside')
+      notes.push(reviewMessage(n));
   }
   if (firstMap === 'schema')
     notes.push(
-      `Wersja bazowa nie miała mapy danych, więc porównano schematy obu wersji. Mapa jest pierwszym spisem (pola: ${head.map.fields.length}) i nikt jej jeszcze nie porównał z wcześniejszą: przejrzyj ją w całości.`,
+      `${base.notes?.some((n) => n.code === 'base-map-outside') ? 'Wcześniejszej mapy nie ma' : 'Wersja bazowa nie miała mapy danych'}, więc porównano schematy obu wersji. Mapa jest pierwszym spisem (pola: ${head.map.fields.length}) i nikt jej jeszcze nie porównał z wcześniejszą: przejrzyj ją w całości.`,
     );
   if (firstMap === 'list')
     notes.push(
@@ -1103,7 +1105,9 @@ function unfinishedGaps(
 /** Text of a file, or undefined when it is missing, too large or not a text. */
 function sourceText(path: string): string | undefined {
   try {
-    return statSync(path).size > MAX_FILE_BYTES ? undefined : decodeSource(readFileSync(path));
+    const found = statSync(path);
+    if (!found.isFile() || found.size > MAX_FILE_BYTES) return undefined;
+    return decodeSource(readFileSync(path));
   } catch {
     return undefined;
   }

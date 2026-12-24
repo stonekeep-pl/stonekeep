@@ -179,6 +179,7 @@ Options (scan):
       --dry-run          Print results without writing the datamap
       --json             Print machine-readable JSON
       --lang <l>         pl | en (default: "language" in the config, otherwise pl)
+      --allow-incomplete End with 0 although some schema files were not read; they are listed either way
 
 Options (check):
   -c, --config <file>    Config file
@@ -312,7 +313,8 @@ Output never contains data values or the subject key.
 
 Exit codes: 0 ok, 1 unmapped personal data found, 2 usage, configuration, safety or database error,
             3 partial failure (some connectors failed; see the report),
-            4 delete --require-closable, request-status: the request cannot be closed yet; export: the copy has gaps,
+            4 delete --require-closable, request-status: the request cannot be closed yet; export: the copy has gaps;
+              scan: some schema files were not read ("complete": false in --json), unless --allow-incomplete,
             5 delete, also as a dry run: stopped on purpose, nothing was changed; "Zatrzymano" says why.
               Also Ctrl+D at a question of any command.
 Stonekeep runs locally and sends no telemetry.
@@ -413,12 +415,16 @@ const inLanguage = (problems: readonly string[], lang: Lang): string[] =>
         p.startsWith('No schema was read') ? textsOf(lang).nothingRead : parserProblemPl(p),
       );
 
+/** What was not read ends like a copy with gaps: the result is there, and it is not whole. */
+export const EXIT_INCOMPLETE = 4;
+
 function runScan(
   path: string,
   flags: CommonFlags & {
     out?: string | undefined;
     dryRun: boolean;
     json: boolean;
+    allowIncomplete: boolean;
     lang?: Lang | undefined;
   },
   io: Io,
@@ -445,6 +451,7 @@ function runScan(
   );
   // An empty map would look like a result, and would replace a good one.
   const nothing = result.nothingRead === true;
+  const whole = result.incomplete.length > 0 && !flags.allowIncomplete ? EXIT_INCOMPLETE : EXIT_OK;
   const said: string[] = [];
   if (!flags.dryRun && !nothing) {
     const copy = join(root, MIGRATION_BACKUP_FILENAME);
@@ -466,6 +473,7 @@ function runScan(
     io.stdout(
       `${JSON.stringify(
         {
+          complete: result.incomplete.length === 0,
           filesScanned: result.filesScanned,
           schemaFields: result.schemaFieldCount,
           datamap: flags.dryRun || nothing ? null : config.datamapPath,
@@ -486,7 +494,7 @@ function runScan(
         2,
       )}\n`,
     );
-    return nothing ? EXIT_ERROR : EXIT_OK;
+    return nothing ? EXIT_ERROR : whole;
   }
 
   for (const w of inLanguage(result.warnings, lang))
@@ -511,7 +519,7 @@ function runScan(
   io.stdout(`\n${t.notFound}\n`);
   const shown = relative(io.cwd, config.datamapPath) || config.datamapPath;
   io.stdout(`${flags.dryRun ? t.dryRun : t.wrote(shown)}\n${t.disclaimer}\n`);
-  return EXIT_OK;
+  return whole;
 }
 
 /** Scanning tools show the results of a log, not its exit code, so the failure must be one of them. */
@@ -594,6 +602,7 @@ function printCheck(
       `${JSON.stringify(
         {
           ok: result.ok,
+          complete: result.incomplete.length === 0,
           ...(nothing ? { nothingRead: true } : {}),
           detected: result.detected,
           filesScanned: result.filesScanned,
@@ -1183,6 +1192,7 @@ async function run(argv: readonly string[], io: Io): Promise<number> {
             out: values.out ?? values.datamap,
             dryRun: values['dry-run'],
             json: values.json,
+            allowIncomplete: values['allow-incomplete'],
             lang: spoken,
           },
           io,

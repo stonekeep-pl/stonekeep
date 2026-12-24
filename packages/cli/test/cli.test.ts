@@ -36,6 +36,48 @@ async function run(argv: string[], options: { cwd?: string; env?: Record<string,
 }
 
 describe('stonekeep scan', () => {
+  it('ends with 0 for an ordinary project, read whole, as it did in 0.9.0', async () => {
+    const EXAMPLES = fileURLToPath(new URL('../../../examples/', import.meta.url));
+    const shops = mkdtempSync(join(tmpdir(), 'stonekeep-cli-sklepy-'));
+    temps.push(shops);
+    // the tables of WordPress with WooCommerce and of PrestaShop that hold customers
+    writeFileSync(
+      join(shops, 'wordpress.sql'),
+      [
+        'CREATE TABLE wp_users (ID bigint PRIMARY KEY, user_login varchar(60), user_pass varchar(255), user_email varchar(100), display_name varchar(250), user_registered datetime);',
+        'CREATE TABLE wp_usermeta (umeta_id bigint PRIMARY KEY, user_id bigint, meta_key varchar(255), meta_value longtext);',
+        'CREATE TABLE wp_wc_customer_lookup (customer_id bigint PRIMARY KEY, user_id bigint, first_name varchar(255), last_name varchar(255), email varchar(100), city varchar(100), postcode varchar(20));',
+        'CREATE TABLE wp_wc_orders (id bigint PRIMARY KEY, customer_id bigint, billing_email varchar(320), total_amount decimal(26,8), date_created_gmt datetime);',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(shops, 'prestashop.sql'),
+      [
+        'CREATE TABLE ps_customer (id_customer int PRIMARY KEY, firstname varchar(255), lastname varchar(255), email varchar(255), passwd varchar(255), birthday date, newsletter tinyint);',
+        'CREATE TABLE ps_address (id_address int PRIMARY KEY, id_customer int, address1 varchar(128), postcode varchar(12), city varchar(64), phone varchar(32), vat_number varchar(32));',
+        'CREATE TABLE ps_orders (id_order int PRIMARY KEY, id_customer int, id_address_delivery int, total_paid decimal(20,6), date_add datetime);',
+      ].join('\n'),
+    );
+    for (const dir of [
+      ...[
+        'prisma-app',
+        'sql-migrations',
+        'postgres-shop',
+        'typeorm-openapi',
+        'dwa-sklepy/wydanie-a',
+      ].map((name) => join(FIXTURES, name)),
+      join(EXAMPLES, 'sklep-wisla/projekt'),
+      join(EXAMPLES, 'ankieta-dostawcy/projekt'),
+      shops,
+    ]) {
+      const r = await run(['scan', dir, '--dry-run', '--json']);
+      expect([r.code, (JSON.parse(r.stdout) as { complete: boolean }).complete], dir).toEqual([
+        EXIT_OK,
+        true,
+      ]);
+    }
+  });
+
   it('says in words that the folder does not exist or is a file', async () => {
     const dir = copyFixture('prisma-app');
     const missing = await run(['scan', join(dir, 'nie-ma'), '--dry-run']);

@@ -64,8 +64,13 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
  * data, or from somebody who wants the check to run until the machine gives up.
  */
 export const MAX_PROJECT_BYTES = 25 * 1024 * 1024;
-/** For reading the schemas, and once more for judging the names. An ordinary project needs a second. */
-export const MAX_SCAN_MS = 120_000;
+/**
+ * Columns that are judged. It is reached before the limit of time on an ordinary computer, so that two
+ * computers say the same about one project. A large ERP has a hundred thousand.
+ */
+export const MAX_FIELDS = 200_000;
+/** For the whole scan, reading and judging. An ordinary project needs a second. */
+export const MAX_SCAN_MS = 300_000;
 /** Databases allow 128 characters at most. A longer one is data, or made to be slow. */
 const MAX_NAME = 500;
 /** So many skipped files are named one by one. */
@@ -74,6 +79,7 @@ const MAX_NAMED = 100;
 /** Smaller limits, for tests. */
 export interface ScanLimits {
   bytes?: number;
+  fields?: number;
   ms?: number;
 }
 
@@ -382,11 +388,14 @@ const CLEAR = 0.7;
 function tablesAboutPeople(
   fields: readonly SchemaField[],
   config: Judging,
+  isKey: (f: SchemaField) => boolean,
+  /** The schema has a table of parents. */
+  parents: boolean,
+  step: () => void,
 ): ReadonlyMap<string, true | 'linked'> {
   const found = new Map<string, true | 'linked'>();
-  const isKey = keysTo(fields.map((f) => f.entity));
   for (const f of fields) {
-    tick();
+    step();
     const table = tableKey(f);
     if (found.get(table) === true) continue;
     const c = isKey(f)
@@ -404,7 +413,7 @@ function tablesAboutPeople(
     const telling = !ofPlace && (!ofThings || !isDictionary(f.entity, config.ruleSet));
     if (c && c.confidence >= CLEAR && OF_PEOPLE.has(c.category) && telling) found.set(table, true);
     else if (
-      (leadsToPerson(namesOf(f), f.rawType, config.ruleSet) && !leadsToItself(f, fields)) ||
+      (leadsToPerson(namesOf(f), f.rawType, config.ruleSet) && !leadsToItself(f, parents)) ||
       (f.references !== undefined && entityKind(f.references, config.ruleSet, false) === 'person')
     )
       found.set(table, 'linked');
@@ -417,12 +426,10 @@ function tablesAboutPeople(
  * it lead to one, or where the table is about people anyway.
  */
 const PARENT = /^(?:parent|rodzic|nadrzedn[aey]?)(?:_?id)?$/;
-const leadsToItself = (f: SchemaField, fields: readonly SchemaField[]): boolean =>
+const PARENTS = /^(?:parents?|rodzice?|opiekun\w*|guardians?)$/;
+const leadsToItself = (f: SchemaField, parents: boolean): boolean =>
   f.references === undefined
-    ? PARENT.test(normalizeName(f.field)) &&
-      !fields.some((x) =>
-        /^(?:parents?|rodzice?|opiekun\w*|guardians?)$/.test(normalizeName(x.entity)),
-      )
+    ? PARENT.test(normalizeName(f.field)) && !parents
     : f.references === f.entity;
 
 /** For each field, what the other fields of its table speak of. */
@@ -438,6 +445,7 @@ function nearby(
   }
   const out = new Map<SchemaField, ReadonlySet<string>>();
   for (const table of tables.values()) {
+    tick();
     const sets = conceptsNearby(table.map(namesOf), config.ruleSet);
     table.forEach((f, i) => out.set(f, sets[i] ?? new Set()));
   }
@@ -492,7 +500,7 @@ export function classifyFields(
   fields: readonly SchemaField[],
   config: ResolvedConfig,
 ): DataMapField[] {
-  return judgeFields(fields, config).found;
+  return inTime(MAX_SCAN_MS, fields.length, () => judgeFields(fields, config).found);
 }
 
 /** The part of the configuration that judging needs. */
@@ -604,6 +612,8 @@ function everyColumn(
     ask: (f: SchemaField, id: string) => void;
     /** A row of this table is a person. */
     ofPerson: (f: SchemaField) => boolean;
+    /** Every table of the project is here. Without that nobody can say that a table lists goods. */
+    whole: boolean;
   },
 ): { notAssessed: TableToAssess[]; passedOver: PassedOver[] } {
   const tables = new Map<string, { f: SchemaField; id: string }[]>();
@@ -615,6 +625,7 @@ function everyColumn(
   const notAssessed: TableToAssess[] = [];
   const passedOver: PassedOver[] = [];
   const all = [...tables.values()].flatMap((table) => {
+    tick();
     const [first] = table;
     if (!first) return [];
     const about = state.about(first.f) || table.some(({ id }) => state.told(id));
@@ -627,6 +638,7 @@ function everyColumn(
   });
   followOrders(all.map((t) => t.shape));
   const judged = all.map((t) => {
+    tick();
     const ofPerson = state.ofPerson(t.first.f);
     const waiting = t.table.filter(({ id }) => !state.told(id) && !state.decided(id));
     return { ...t, ofPerson, waiting, open: waiting.filter(({ f }) => !keepsOrder(f, ofPerson)) };
@@ -635,8 +647,10 @@ function everyColumn(
     judged.map(({ shape, open }) => ({ shape, open: open.map(({ f }) => f) })),
   );
   for (const { table, first, shape, ofPerson, waiting, open } of judged) {
+    tick();
     const name = tableId({ ...placeOf(first.f), id: first.id });
-    const order = waiting.filter((c) => !open.includes(c));
+    const isOpen = new Set(open);
+    const order = waiting.filter((c) => !isOpen.has(c));
     const names = (of: typeof table): string[] => [...new Set(of.map(({ f }) => f.field))];
     const pass = (as: PassedOver['as'], of: typeof table): void => {
       if (of.length > 0) passedOver.push({ table: name, as, columns: names(of) });
@@ -656,8 +670,9 @@ function everyColumn(
         ({ f, id }) => !state.hinted(id) && completesRecord(f, kind, state.meaningOf),
       );
       pass('record', record);
-      for (const { f, id } of open) if (!record.some((c) => c.id === id)) state.ask(f, id);
-    } else if (things.has(shape)) pass('things', open);
+      const stated = new Set(record.map((c) => c.id));
+      for (const { f, id } of open) if (!stated.has(id)) state.ask(f, id);
+    } else if (state.whole && things.has(shape)) pass('things', open);
     else if (open.length > 0)
       notAssessed.push({ table: name, columns: names(open), location: first.f.location });
   }
@@ -674,6 +689,11 @@ export function judgeFields(
   all: readonly SchemaField[] = fields,
   /** Ask only where something speaks for personal data: for commands that change data. */
   onlyLikely?: true,
+  /**
+   * `fields` are the whole tables that the limits allow. `visible`: the fields of every table, for what a
+   * table is told by the names of the others. `step` is called for each field, twice.
+   */
+  part?: { visible: readonly SchemaField[]; step: () => void },
 ): {
   found: DataMapField[];
   toCheck: FieldToCheck[];
@@ -687,9 +707,16 @@ export function judgeFields(
   const byId = new Map<string, DataMapField>();
   const toCheck = new Map<string, FieldToCheck>();
   const reasons: Record<string, Reason> = {};
-  const people = tablesAboutPeople(fields, config);
+  const step = (): void => {
+    part?.step();
+    tick();
+  };
+  const visible = part?.visible ?? fields;
+  const entities = [...new Set(visible.map((f) => f.entity))];
+  const isKey = keysTo(entities);
+  const parents = entities.some((e) => PARENTS.test(normalizeName(e)));
+  const people = tablesAboutPeople(fields, config, isKey, parents, step);
   const near = nearby(fields, config);
-  const isKey = keysTo(fields.map((f) => f.entity));
   const isPerson = (f: SchemaField): boolean =>
     entityKind(f.entity, config.ruleSet, false) === 'person';
   const ids = identify(all);
@@ -705,7 +732,7 @@ export function judgeFields(
     (a, b) => compareStrings(a.location.file, b.location.file) || a.location.line - b.location.line,
   );
   for (const f of ordered) {
-    tick();
+    step();
     const id = idOf.get(f) ?? fieldId(f.entity, f.field);
     if (byId.has(id)) continue;
     const override = overrideOf.get(id);
@@ -776,6 +803,7 @@ export function judgeFields(
             people.has(tableKey(f)) ||
             /^(?:person|about)$/.test(entityKind(f.entity, config.ruleSet, false)),
           ofPerson: isPerson,
+          whole: visible.length === fields.length,
           told: (id) => byId.has(id) || toCheck.has(id),
           decided: (id) => overrideOf.has(id),
           hinted: (id) => inputs.get(id)?.auto !== undefined,
@@ -797,7 +825,7 @@ export function judgeFields(
         },
       );
   // settled by a decision, or by a marker in the schema
-  const judged = new Set(fields);
+  const judged = new Set(visible);
   const settled = all.flatMap((f): SettledColumn[] => {
     const id = idOf.get(f) ?? '';
     const holds = openness(typeOf(f));
@@ -820,50 +848,114 @@ export function judgeFields(
 
 /** Scan the configured root for personal data fields. Read-only; writes nothing. */
 export function scan(config: ResolvedConfig, limits: ScanLimits = {}): ScanResult {
+  const until = Date.now() + (limits.ms ?? MAX_SCAN_MS);
   const collected = collectSchemaFields(config, limits);
-  // before equal ids are merged: a marker on one definition says nothing about the other
-  const { found, toCheck, reasons, ambiguous, identities, notAssessed, passedOver, settled } =
-    judgedInTime(limits.ms ?? MAX_SCAN_MS, collected.fields.length, () =>
-      judgeFields(
-        applyInlineIgnores(collected.fields, config),
-        config,
-        undefined,
-        collected.fields,
-      ),
-    );
+  const { judged, incomplete } = judgeWithin(collected.fields, config, limits, until);
+  const problems = [...collected.incomplete, ...incomplete];
   return {
-    fields: found,
-    reasons,
-    toCheck,
-    notAssessed,
-    passedOver,
-    settled,
+    fields: judged.found,
+    reasons: judged.reasons,
+    toCheck: judged.toCheck,
+    notAssessed: judged.notAssessed,
+    passedOver: judged.passedOver,
+    settled: judged.settled,
     notChecked: collected.notChecked,
     schemaFieldCount: collected.fields.length,
     filesScanned: collected.filesScanned,
     warnings: collected.warnings,
     // A file that could not be parsed already names the reason.
     incomplete:
-      collected.fields.length === 0 && collected.incomplete.length === 0
+      collected.fields.length === 0 && problems.length === 0
         ? [nothingRead(collected.filesScanned)]
-        : collected.incomplete,
+        : problems,
     ...(collected.fields.length === 0 ? { nothingRead: true } : {}),
-    ambiguous,
-    identities,
+    ambiguous: judged.ambiguous,
+    identities: judged.identities,
     holds: collected.fields.map((f) => openness(typeOf(f))),
   };
 }
 
-/** Half of a judgement would look like a whole one, so this ends without a result. */
-function judgedInTime<T>(ms: number, count: number, judge: () => T): T {
+/**
+ * Judges as many tables as the limits allow, in the order of the files. Only whole tables: a column of
+ * another file can tell that a table is about people, so without it the others would look harmless. What was
+ * not judged is in no list of the result, and the files where it stands are named.
+ */
+function judgeWithin(
+  read: readonly SchemaField[],
+  config: ResolvedConfig,
+  { fields: most = MAX_FIELDS, ms = MAX_SCAN_MS }: ScanLimits,
+  /** What reading left. Half of it for a judgement, so that a smaller one still fits after it. */
+  until: number,
+): { judged: ReturnType<typeof judgeFields>; incomplete: string[] } {
+  // before equal ids are merged: a marker on one definition says nothing about the other
+  const visible = applyInlineIgnores(read, config);
+  let why = `the project has more than ${most} columns. List dumps under "exclude", or scan the parts of the project one by one`;
+  for (let room = most, attempt = 1; ; attempt++) {
+    const chosen = wholeTables(visible, room);
+    const whole = chosen.length === visible.length;
+    if (chosen.length === 0 && visible.length > 0) throw tooSlow(visible.length, ms);
+    let steps = 0;
+    const part = {
+      visible,
+      step: () => {
+        steps++;
+      },
+    };
+    try {
+      const time = until - Date.now();
+      if (time <= 0) throw tooSlow(visible.length, ms);
+      const judged = withinTime(attempt === 3 ? time : time / 2, () =>
+        judgeFields(chosen, config, undefined, read, undefined, part),
+      );
+      const incomplete: string[] = [];
+      if (whole) return { judged, incomplete };
+      const has = new Set(chosen);
+      // in the order of their names: the order of reading changes with a later ALTER of an earlier table
+      const left = [
+        ...new Set(visible.filter((f) => !has.has(f)).map((f) => f.location.file)),
+      ].sort();
+      for (const name of left.slice(0, MAX_NAMED)) incomplete.push(`Not judged ${name}: ${why}`);
+      if (left.length > MAX_NAMED)
+        incomplete.push(`Not judged ${left.length - MAX_NAMED} more files: ${why}`);
+      return { judged, incomplete };
+    } catch (error) {
+      if (!(error instanceof TimeUp)) throw error;
+      if (attempt === 3) throw tooSlow(visible.length, ms);
+      // each field takes two steps, half of the time is kept for what comes after them, and the next
+      // attempt has half of what is left
+      room = Math.floor(steps / 8);
+      why = 'the time for judging was up. Scan the parts of the project one by one';
+    }
+  }
+}
+
+/** The tables that fit, whole, the first files first. */
+function wholeTables(fields: readonly SchemaField[], room: number): readonly SchemaField[] {
+  if (fields.length <= room) return fields;
+  const tables = new Map<string, SchemaField[]>();
+  for (const f of [...fields].sort((a, b) => compareStrings(a.location.file, b.location.file))) {
+    const table = tables.get(tableKey(f));
+    if (table) table.push(f);
+    else tables.set(tableKey(f), [f]);
+  }
+  const chosen = new Set<SchemaField>();
+  for (const table of tables.values())
+    if (chosen.size + table.length <= room) for (const f of table) chosen.add(f);
+  return fields.filter((f) => chosen.has(f));
+}
+
+const tooSlow = (count: number, ms: number): StonekeepError =>
+  new StonekeepError(
+    'IO',
+    `Ocena nazw (${count}) trwała dłużej niż ${Math.round(ms / 1000)} s, więc została przerwana i nie ma wyniku. Skanuj części projektu osobno albo dopisz zrzuty danych do „exclude”.`,
+  );
+
+/** For a judgement that is needed whole. */
+function inTime<T>(ms: number, count: number, judge: () => T): T {
   try {
     return withinTime(ms, judge);
   } catch (error) {
-    if (!(error instanceof TimeUp)) throw error;
-    throw new StonekeepError(
-      'IO',
-      `Ocena nazw (${count}) trwała dłużej niż ${Math.round(ms / 1000)} s, więc została przerwana i nie ma wyniku. Skanuj części projektu osobno albo dopisz zrzuty danych do „exclude”.`,
-    );
+    throw error instanceof TimeUp ? tooSlow(count, ms) : error;
   }
 }
 
@@ -877,11 +969,24 @@ const IGNORE_COMMENT_LINE = /^\s*(--|\/\/|#|\/\*|\*).*stonekeep-ignore/;
  * field never suppresses the next field. Only looks for the marker.
  */
 function applyInlineIgnores(fields: readonly SchemaField[], config: ResolvedConfig): SchemaField[] {
-  const cache = new Map<string, string[] | undefined>();
-  const lines = (file: string): string[] | undefined => {
+  /**
+   * Each line is looked at once: a table written on one line has all its columns there, and testing that
+   * line again for each of sixty thousand columns took most of a scan.
+   */
+  const cache = new Map<string, { marked: Set<number>; markedComment: Set<number> } | undefined>();
+  const markersOf = (file: string) => {
     if (!cache.has(file)) {
       try {
-        cache.set(file, decodeSource(readFileSync(join(config.root, file)))?.split(/\r?\n/));
+        const marked = new Set<number>();
+        const markedComment = new Set<number>();
+        decodeSource(readFileSync(join(config.root, file)))
+          ?.split(/\r?\n/)
+          .forEach((line, i) => {
+            if (!INLINE_IGNORE.test(line)) return;
+            marked.add(i);
+            if (IGNORE_COMMENT_LINE.test(line)) markedComment.add(i);
+          });
+        cache.set(file, { marked, markedComment });
       } catch {
         cache.set(file, undefined);
       }
@@ -889,9 +994,9 @@ function applyInlineIgnores(fields: readonly SchemaField[], config: ResolvedConf
     return cache.get(file);
   };
   return fields.filter((f) => {
-    const l = lines(f.location.file);
-    if (!l) return true;
+    const m = markersOf(f.location.file);
+    if (!m) return true;
     const at = f.location.line - 1;
-    return !(INLINE_IGNORE.test(l[at] ?? '') || IGNORE_COMMENT_LINE.test(l[at - 1] ?? ''));
+    return !(m.marked.has(at) || m.markedComment.has(at - 1));
   });
 }

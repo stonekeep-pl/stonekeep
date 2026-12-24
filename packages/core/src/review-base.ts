@@ -31,7 +31,7 @@ import { CONNECTOR_CONFIG_FILENAME } from './engine/config.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { failed, git, type GitFailure } from './git.js';
 import { fieldFinder, identityKey, matchMap } from './identity.js';
-import { parseJsonText } from './json-text.js';
+import { parseJsonText, readOwnBytes } from './json-text.js';
 import { normalizeName } from './normalize.js';
 import { POLICY_FILENAME, parsePolicy, policyFieldLines } from './policy.js';
 import { DEFAULT_EXCLUDED_DIRS, listFiles } from './files.js';
@@ -254,10 +254,11 @@ function locateBaseMap(
   const mapPath = paths.datamapPath ?? configured;
   if (paths.datamapPath !== undefined && version.outside(mapPath) !== undefined) {
     // A person keeps the map next to the repository. It has no earlier version there, and the map of
-    // today would hide what is new, so the base counts as one without a map.
+    // today would hide what is new, so the base counts as one without a map, and says why.
     const bytes = (path: string): Buffer | undefined =>
       path === mapPath ? undefined : version.bytes(path);
-    return { version: { ...version, bytes }, mapPath, notes: [] };
+    const notes: ReviewNote[] = [{ code: 'base-map-outside', items: [toPosix(mapPath)] }];
+    return { version: { ...version, bytes }, mapPath, notes };
   }
   if (version.bytes(mapPath)) return { version, mapPath, notes: [] };
 
@@ -794,7 +795,8 @@ function directoryVersion(dir: string, limit?: 'inside'): Version {
     bytes(path) {
       const file = locate(path);
       try {
-        return readFileSync(file);
+        // a pipe would be waited for without end
+        return readOwnBytes(file);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;

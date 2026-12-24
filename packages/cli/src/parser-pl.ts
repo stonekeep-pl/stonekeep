@@ -12,9 +12,14 @@ function whySkipped(why = ''): string {
   const size = /more than (\d+) MB together/.exec(why)?.[1];
   if (size !== undefined)
     return `schematy tego projektu mają razem ponad ${size} MB. Dane i zrzuty wpisz w „exclude” albo skanuj części projektu osobno`;
+  const columns = /^the project has more than (\d+) columns/.exec(why)?.[1];
+  if (columns !== undefined)
+    return `projekt ma więcej niż ${columns} kolumn. Zrzuty wpisz w „exclude” albo skanuj części projektu osobno`;
   return why.startsWith('the time for reading was up')
     ? 'skończył się czas na czytanie. Skanuj części projektu osobno'
-    : why;
+    : why.startsWith('the time for judging was up')
+      ? 'skończył się czas na ocenę nazw. Skanuj części projektu osobno'
+      : why;
 }
 
 const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] = [
@@ -104,6 +109,14 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
     (n, why) => `Pominięto jeszcze plików: ${n}, bo ${whySkipped(why)}`,
   ],
   [/^Skipped (.+?): ([\s\S]+)$/, (f, why) => `${f}: pominięto, bo ${whySkipped(why)}`],
+  [
+    /^Not judged (\d+) more files: ([\s\S]+)$/,
+    (n, why) => `Nie oceniono nazw w kolejnych plikach: ${n}, bo ${whySkipped(why)}`,
+  ],
+  [
+    /^Not judged (.+?): ([\s\S]+)$/,
+    (f, why) => `${f}: nie oceniono wszystkich nazw, bo ${whySkipped(why)}`,
+  ],
   [/^Could not read (.+?): ([\s\S]+)$/, (f, why) => `${f}: nie udało się otworzyć pliku (${why})`],
   [/^Failed to parse (.+?): ([\s\S]+)$/, (what, why) => `Nie udało się odczytać: ${what} (${why})`],
   [
@@ -114,10 +127,19 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
 ];
 
 /** What a person meets who runs a command before the first `scan`, or with a damaged map. */
+const RIGHT_FILE_PL =
+  'Sprawdź, czy to właściwy plik. Projekt, który potrzebuje więcej, skanuj częściami, folder po folderze.';
+
 export function mapProblemPl(message: string): string {
   const gone = /^Datamap not found: (.+)\n/.exec(message);
   if (gone)
     return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie.`;
+  const kind = /^Cannot read datamap (.+?): (not a file|larger than (\d+) MB)/.exec(message);
+  if (kind)
+    return `Nie da się odczytać mapy danych ${kind[1] ?? ''}: ${kind[3] === undefined ? 'to nie jest zwykły plik.' : `plik jest większy niż ${kind[3]} MB, a tyle wynosi granica dla pliku JSON projektu. ${RIGHT_FILE_PL}`}`;
+  const long = /^Cannot parse datamap (.+?): more than (\d+) entries in its lists/.exec(message);
+  if (long)
+    return `Mapa danych ${long[1] ?? ''} ma ponad ${long[2] ?? ''} wpisów, a tyle wynosi granica dla pliku projektu. ${RIGHT_FILE_PL}`;
   const broken = /^Cannot parse datamap (.+?): ([\s\S]+)$/.exec(message);
   if (broken)
     return `Nie da się odczytać mapy danych ${broken[1] ?? ''}, bo to nie jest poprawny JSON (${broken[2] ?? ''}). Przywróć ją z historii repozytorium albo utwórz na nowo: \`stonekeep scan\`.`;
