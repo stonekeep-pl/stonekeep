@@ -201,7 +201,10 @@ Znamy też miejsca, w których raport milczy albo mówi za mało. Sprawdź je sa
   Przy polach z mapy danych raport podaje wtedy nazwę zmiennej, a wpis w `targets` dla tej nazwy wystarcza, żeby `pr`
   nie zapytał o ten host;
 - adres domyślny podany inaczej, np. jako wartość domyślna parametru funkcji albo w schemacie biblioteki ustawień;
-- adres wpisany do zmiennej serwera inaczej, np. `Object.assign(process.env, { CRM_URL: '…' })` albo `$_SERVER['CRM_URL'] = '…'`.
+- zmiana pliku `.env` albo innego pliku z ustawieniami serwera, np. nowy host w `CRM_URL`. Stonekeep nie czyta z nich
+  adresów, więc `pr` o nic wtedy nie pyta;
+- adres wpisany do zmiennej serwera inaczej, np. `Object.assign(process.env, { CRM_URL: '…' })` albo `$_SERVER['CRM_URL'] = '…'`;
+- `WebSocket`. Raport podaje nazwę wywołania, a nie host, z którym program się łączy.
 
 Bardzo duży projekt może potrzebować kilku GB pamięci. W naszych próbach `flows` zajmował do około 2,4 GB,
 a `pr`, który czyta dwie wersje kodu, do około 5 GB.
