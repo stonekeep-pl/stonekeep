@@ -33,7 +33,8 @@ export function comparePaths(
       if (places(findings) > places(old)) out.morePlaces.push(id);
     }
   }
-  for (const [id, findings] of before) if (!now.has(id)) out.removed.push(...findings);
+  for (const [id, findings] of before)
+    if (!now.has(id)) for (const one of findings) out.removed.push(one);
   return out;
 }
 

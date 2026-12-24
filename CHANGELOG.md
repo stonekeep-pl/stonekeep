@@ -10,7 +10,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   without a version. The wider rules find fields that 0.9.0 passed over (for example `saldo`, `darowizna`, `wywiad`), so
   `check` can exit 1 on code nobody changed. Run it locally first; then add the fields with `scan`, or pin the version in the
   workflow. `init --ci github --force` writes a pinned workflow and keeps the old file beside it.
-- **0.9.0 refuses files that this version has written:** a data map of version 2, `"language"` in `stonekeep.config.json`, and
+- **0.9.0 refuses files that this version has written:** a data map of version 2 or with `"incomplete": true` (written by a
+  scan that did not read every schema file), `"language"` in `stonekeep.config.json`, and
   `owner`, `sharedRows` or `unrelatedTables` in `stonekeep.connector.yaml` (the answers of a dry run in a terminal). Every
   command of 0.9.0 that reads them exits 2. Commit the files before you update, and let the whole team update together.
 - **Scripts that read the text of `check` lose their numbers:** "personal data fields detected" is now "pola z danymi osobowymi: N".
@@ -504,14 +505,27 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   unless `--allow-incomplete`. When judging the names runs out of time or past 200 000 columns, whole tables are judged
   in the order of the files and the files of the others are named ("Nie oceniono …"); a column that was not judged
   is in no list, so it never looks harmless. JSON and YAML that can be no schema do not count. Files with many thousand
-  tables are read many times faster, and a table of 60 000 columns written on one line is judged in seconds
-  (45.8 s before on the laptop, 15 s after).
+  tables are read many times faster, and a table of 60 000 columns written on one line is judged about 1.5 times
+  faster (measured on a quiet machine).
 - **The MCP server reads a file of the project with the limits of the command line:** 25 MB for JSON, 5 MB for YAML, at
   most 300 000 entries in all lists, counted before the file is checked against its schema, and only a regular file. The
   sentence names the limit that was met and what to do (check that it is the right file; scan a larger project in parts),
   in `scan`, `check` and the other commands too.
-- **A pipe is never waited for:** `pr --base`, `odlacz`, `ankieta status` and the map of `pr` refuse a pipe or a device in
-  place of a file with a sentence that says so, also where it is the data map (not "not valid JSON").
+- **A pipe is never waited for:** `pr`, `wydanie`, `odlacz`, `ankieta status` and `scan` look at a file of the project before
+  they open it: the map, the settings, the policy, the rules of a change, a schema or a changed source file that is a pipe
+  or a device is refused with a sentence that says so, or named as not read. `pr` waited without end for a map or the
+  rules of a change that were a pipe. A schema file that is a pipe, a device or a link to one makes the scan incomplete
+  (exit 4, in the command line and through MCP); an ordinary link inside the project stays as it is.
+- **A map written by an incomplete scan says so:** `"incomplete": true` (an optional field; a map without it is valid as
+  before). Such a scan keeps the fields of the map before it that it could not confirm, so a file that cannot be read
+  this time loses no entry; a complete scan writes the map without the mark and drops what is gone. `ropa`, `policy
+--init`, `porady`, `dokumenty`, `pr`, `wydanie`, `report` and MCP say it in their result and in the document they
+  write. 0.9.0 refuses a map with this field (exit 2, "Invalid datamap"), as it refuses a map of version 2.
+- **A map of the largest size that is allowed is checked**: lists of a project's size are no longer spread into the
+  arguments of one call, which ended `check` of a valid map of 150 000 entries with a RangeError.
+- **The policy of a project has a limit of 3 MB** (people write it; 5 MB took half a minute and 1.25 GB), and the
+  sentence says the limit and what to do, in Polish too. `pr` says "nie oceniono wszystkich nazw" of a file whose names
+  were read and not all judged, instead of "not read".
 - **A map outside of the repository has no earlier version:** `pr` and `wydanie` compare the schemas of both versions
   and say so in a note.
 - **Control characters in names are written as `\u001b`** by every command and in the files it makes. Only `scan`,

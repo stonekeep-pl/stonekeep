@@ -1638,13 +1638,15 @@ export class Engine {
         );
         if (isForeign(v)) {
           isText = false;
-          unknown.push(...(this.unknownAt(at, 'piece').src ?? []));
+          for (const one of this.unknownAt(at, 'piece').src ?? []) unknown.push(one);
         }
       }
       if (p.k === 'lit' && v.mask === true) mask = true;
       // only the beginning of an address says where it leads
       if (i === 0) names ??= v.names;
-      t.push(...(this.scalar(withStep(this.scalar(v, at), step(kind, at, frame)), at).t ?? []));
+      for (const one of this.scalar(withStep(this.scalar(v, at), step(kind, at, frame)), at).t ??
+        [])
+        t.push(one);
       this.putInto(e.into?.[i], i, e.parts, values, at, frame);
     });
     // `user[0] + '***@' + host`: the pieces of one value around the mask are its masked form
@@ -1802,7 +1804,7 @@ export class Engine {
             const t = asks ? this.askedBy(lastKey(within), at) : undefined;
             const told = t ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
             if (t) asked.push(t);
-            else if (told?.length) fields.push(...told);
+            else if (told?.length) for (const one of told) fields.push(one);
             else if (asks) open.add(this.openness(x, within));
           }
         : undefined,

@@ -581,7 +581,7 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
       raws.push({ kind: 'moved', ...about(t), before: files(was), after: files(t) });
     }
   }
-  raws.push(...fresh.values());
+  for (const one of fresh.values()) raws.push(one);
   for (const t of gone) {
     const next = [...now.values()].some(
       (n) =>

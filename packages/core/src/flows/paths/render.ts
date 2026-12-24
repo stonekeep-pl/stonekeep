@@ -313,7 +313,7 @@ export function renderPath(f: PathFinding, full = true): string[] {
 function list(out: string[], title: string, findings: readonly PathFinding[]): void {
   if (findings.length === 0) return;
   out.push('', `## ${title}: ${findings.length}`, '');
-  for (const f of findings.slice(0, MAX_ROWS)) out.push(...renderPath(f));
+  for (const f of findings.slice(0, MAX_ROWS)) for (const one of renderPath(f)) out.push(one);
   if (findings.length > MAX_ROWS)
     out.push(`- i jeszcze ${findings.length - MAX_ROWS}; całość: ${q('--format json')}`);
 }

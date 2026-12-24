@@ -221,7 +221,7 @@ function subjectFrom(flags: EngineFlags, io: Io): string {
 
 function printDiscovery(r: DiscoveryResult, io: Io): void {
   io.stdout(`Schema "${r.schema}", subject ${r.subject.table}.${r.subject.key}\n`);
-  const w = Math.max(5, ...r.tables.map((t) => t.name.length));
+  const w = r.tables.reduce((w, t) => Math.max(w, t.name.length), 5);
   for (const t of r.tables) {
     const pii = t.columns
       .filter((c) => c.pii)
@@ -380,7 +380,7 @@ function printDelete(r: DeleteResult, io: Io): void {
   io.stdout(
     `${r.mode === 'delete' ? 'Plan usunięcia' : 'Plan czyszczenia danych'} (klucza osoby nie pokazuję):\n`,
   );
-  const w = Math.max(5, ...r.steps.map((s) => s.table.length));
+  const w = r.steps.reduce((w, s) => Math.max(w, s.table.length), 5);
   for (const s of r.steps) {
     const cols = s.columns.length > 0 ? `  [${s.columns.join(', ')}]` : '';
     const reason = s.reason !== undefined ? `  (${s.reason})` : '';
@@ -597,7 +597,7 @@ async function ledgerNotCreatedStep(secret: string): Promise<PostErasureStep> {
 /** What the copy will hold and what it will not. Shown before there is a file. */
 function printExportPlan(r: ExportResult, io: Io): void {
   io.stdout('Plan kopii (klucza osoby nie pokazuję):\n');
-  const w = Math.max(5, ...r.tables.map((t) => t.table.length));
+  const w = r.tables.reduce((w, t) => Math.max(w, t.table.length), 5);
   for (const t of r.tables) io.stdout(`  ${pad(t.table, w)}  ${rowsPl(t.rows)}\n`);
   for (const u of r.uncovered ?? [])
     io.stdout(
@@ -688,7 +688,7 @@ function printProviderCopies(
 }
 
 function printMask(r: MaskResult, io: Io): void {
-  const w = Math.max(5, ...r.tables.map((t) => t.table.length));
+  const w = r.tables.reduce((w, t) => Math.max(w, t.table.length), 5);
   for (const t of r.tables) {
     const masked = t.masked.map((m) => `${m.column}=${m.strategy}`).join(', ');
     io.stdout(
@@ -1007,8 +1007,8 @@ async function settleDecisions(
   if (forCopy)
     for (const d of questions.decisions)
       if (d.kind === 'owner') asked.add(JSON.stringify([d.table, 'place', 'named']));
-  talk.places.push(...answers.places);
-  talk.unsure.push(...answers.unsure);
+  for (const one of answers.places) talk.places.push(one);
+  for (const one of answers.unsure) talk.unsure.push(one);
   const forThisOne = answers.places.length + answers.unsure.length > 0;
   if (answers.config.length === 0) return forThisOne;
   const engine = await import('@stonekeep/core/engine');

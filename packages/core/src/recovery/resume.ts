@@ -272,7 +272,7 @@ class Worker {
       if ('code' in found) continue;
       const personal = await vault.marks(found.stored, fields, this.journal);
       if (personal.length === 0) throw new SetupProblem('person_field_missing');
-      marks.push(...personal);
+      for (const one of personal) marks.push(one);
     }
     this.journal.claimPerson(this.lease, marks);
   }

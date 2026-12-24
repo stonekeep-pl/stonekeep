@@ -272,7 +272,7 @@ export async function planCopy(
       ),
     ),
   });
-  plan.uncovered.push(...places.open, ...elsewhere);
+  for (const one of [places.open, elsewhere].flat()) plan.uncovered.push(one);
   plan.looked = looked;
   plan.shopWide = guesses.shared;
   plan.notFound = places.notFound;
@@ -354,7 +354,7 @@ export async function planCopy(
   const known = new Map([...own].map(([t, l]) => [t, new Set(l)]));
   for (const [t, l] of unowned) add(known, t, l);
   const hanging = await hangingRows(client, catalog, config, ids, inside, known, nobodyElse);
-  plan.uncovered.push(...hanging.open);
+  for (const one of hanging.open) plan.uncovered.push(one);
   plan.judged = [...plan.judged, ...hanging.kept];
 
   // --- rows of somebody else, and rows that a shared value gives to several people

@@ -99,7 +99,7 @@ export function loadSources(map: DataMap, paths: SourcePaths): ProjectSources {
     for (const [id, fp] of Object.entries(policy.fields)) {
       const facts = fields[id];
       if (fp.recipients !== undefined && facts !== undefined) {
-        facts.recipients.push(...fp.recipients);
+        for (const one of fp.recipients) facts.recipients.push(one);
         facts.recipientsStated = true;
       }
       if (fp.activity !== undefined && facts !== undefined) facts.activities.push(fp.activity);
@@ -134,7 +134,7 @@ export function loadSources(map: DataMap, paths: SourcePaths): ProjectSources {
           facts.activities.includes(a.id);
         if (!covered) continue;
         facts.activities.push(a.id);
-        facts.recipients.push(...a.recipients);
+        for (const one of a.recipients) facts.recipients.push(one);
       }
     }
   }

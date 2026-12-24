@@ -27,6 +27,7 @@ import {
 } from '@stonekeep/core';
 import { speaking } from './hint.js';
 import type { Io } from './index.js';
+import { PARTIAL_MAP_PL } from './partial-map.js';
 
 export interface Review {
   result: ReviewResult;
@@ -48,6 +49,10 @@ function mapNotes(check: CheckResult): ReviewNote[] {
     { code: 'map-stale', items: check.stale.map((f) => f.id) },
     { code: 'map-category-differs', items: check.changed.map((c) => c.id) },
     { code: 'scan-incomplete', items: check.incomplete },
+    {
+      code: 'map-incomplete',
+      items: check.mapIncomplete === undefined ? [] : [check.mapIncomplete],
+    },
   ];
   return notes.filter((n) => n.items.length > 0);
 }
@@ -159,7 +164,11 @@ function startPolicy(path: string, flags: PolicyFlags, plain: Io, io: Io): numbe
     throw new StonekeepError('CONFIG', 'usage: stonekeep policy [path] --init [--dry-run]');
   }
   const config = loadConfig(path, { configPath: flags.config, datamapPath: flags.datamap });
-  const text = draftPolicy(readDataMap(config.datamapPath));
+  const map = readDataMap(config.datamapPath);
+  // a draft from a partial map lacks fields, and the file says so as long as nobody removes the line
+  const text =
+    map.incomplete === true ? `# ${PARTIAL_MAP_PL}\n${draftPolicy(map)}` : draftPolicy(map);
+  if (map.incomplete === true) io.stderr(`uwaga: ${PARTIAL_MAP_PL}\n`);
   if (flags.dryRun) {
     plain.stdout(text); // the file itself
     return 0;

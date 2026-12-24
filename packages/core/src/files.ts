@@ -43,6 +43,8 @@ export interface LeftOut {
   onLink?: (rel: string) => void;
   /** A folder left out by default, see {@link DEFAULT_EXCLUDED_DIRS}. */
   onSkipped?: (dirRel: string) => void;
+  /** Neither a file, a folder nor a link: a pipe, a socket or a device, which is never opened. */
+  onOther?: (rel: string) => void;
 }
 
 /**
@@ -107,9 +109,9 @@ export function listFiles(
         else walk(join(dirAbs, entry.name), rel);
       } else if (entry.isSymbolicLink()) {
         if (!skipDirs.has(entry.name) && !isExcluded(rel)) leftOut.onLink?.(rel);
-      } else if (entry.isFile() && !isExcluded(rel)) {
-        out.push(rel);
-      }
+      } else if (entry.isFile()) {
+        if (!isExcluded(rel)) out.push(rel);
+      } else if (!isExcluded(rel)) leftOut.onOther?.(rel);
     }
   };
   walk(root, '');

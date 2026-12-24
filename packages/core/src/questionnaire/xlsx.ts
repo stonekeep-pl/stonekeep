@@ -254,7 +254,7 @@ export function readXlsx(bytes: Uint8Array): XlsxContent {
     const rows: string[][] = [];
     for (const index of [...grid.keys()].sort((a, b) => a - b)) {
       const line = grid.get(index) as Map<number, string>;
-      const width = Math.max(...line.keys()) + 1;
+      const width = [...line.keys()].reduce((w, k) => Math.max(w, k + 1), -Infinity);
       const dense = Array.from({ length: width }, (_, i) => line.get(i) ?? '');
       if (dense.some((v) => v.trim() !== '')) rows.push(dense);
       if (rows.length > MAX_TABLE_ROWS) refuse('arkusz ma za dużo wierszy');
@@ -293,7 +293,7 @@ const escapeXml = (text: string): string =>
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 function sheetXml(spec: SheetSpec): string {
-  const lastColumn = Math.max(1, ...spec.rows.map((r) => r.length));
+  const lastColumn = spec.rows.reduce((w, r) => Math.max(w, r.length), 1);
   const widths = spec.widths ?? [];
   const cols = Array.from({ length: lastColumn }, (_, i) => {
     const w = widths[i] ?? 18;

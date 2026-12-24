@@ -287,7 +287,7 @@ function versionOptions(versions: readonly Parsed[]): {
   if (distinct.size === 1) return { options: [{ ...first, ...flags(versions) }], how: 'same' };
   const dated = [...distinct.values()].map((v) => ({ v, t: Date.parse(v.order.updatedAt ?? '') }));
   if (dated.every((d) => Number.isFinite(d.t))) {
-    const top = Math.max(...dated.map((d) => d.t));
+    const top = dated.reduce((t, d) => Math.max(t, d.t), -Infinity);
     const winners = dated.filter((d) => d.t === top);
     if (winners.length === 1 && winners[0])
       return { options: [{ ...winners[0].v, ...flags(versions) }], how: 'newest' };

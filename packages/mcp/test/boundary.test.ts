@@ -518,6 +518,13 @@ retentionApprovals:
 });
 
 describe('a file of a project that is made to fill the memory', () => {
+  it('a map that a partial scan wrote is said to be partial', async () => {
+    put(join(ws, 'stonekeep-datamap.json'), '{"version": 1, "incomplete": true, "fields": []}');
+    const r = await call('scan_codebase', {});
+    expect(r.isError).not.toBe(true);
+    expect(r.text).toContain('did not read or judge every schema file');
+  });
+
   const LARGE = `{"exclude": ["${'x'.repeat(26 * 1024 * 1024)}"]}`;
   // a schema goes through a list that is too long to its end, and keeps a complaint about every entry
   const LONG = `[${'0,'.repeat(400_000)}0]`;

@@ -184,7 +184,9 @@ export type RopaIssueCode =
   | 'missing-special-category-condition'
   | 'transfer-without-safeguard'
   | 'no-security-measures'
-  | 'uncovered-entity';
+  | 'uncovered-entity'
+  /** The map comes from a scan that did not read every schema file. */
+  | 'incomplete-map';
 
 export interface RopaIssue {
   code: RopaIssueCode;
@@ -248,7 +250,13 @@ export function buildRopa(
     ...described.flatMap((a) =>
       unfinished(a, `activities.${a.id}`).map((subject) => ({ subject, activity: a.id })),
     ),
-  ].map((i) => ({ code: 'todo', ...i, message: `"${i.subject}" is still a TODO.` }));
+  ].map((i): RopaIssue => ({ code: 'todo', ...i, message: `"${i.subject}" is still a TODO.` }));
+  if (datamap.incomplete === true)
+    issues.unshift({
+      code: 'incomplete-map',
+      message:
+        'The data map comes from a scan that did not read every schema file, so categories of data may be missing. Run `stonekeep scan` until it is complete.',
+    });
   /** By the table as its id names it (`app.users`); an activity may also list just `users`. */
   const byTable = new Map<string, DataMapField[]>();
   const byId = new Map<string, DataMapField>();

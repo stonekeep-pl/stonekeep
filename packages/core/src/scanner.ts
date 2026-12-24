@@ -71,6 +71,29 @@ export const MAX_PROJECT_BYTES = 25 * 1024 * 1024;
 export const MAX_FIELDS = 200_000;
 /** For the whole scan, reading and judging. An ordinary project needs a second. */
 export const MAX_SCAN_MS = 300_000;
+
+/** A name that the scan would read as a schema. */
+function schemaLike(rel: string): boolean {
+  const lower = rel.toLowerCase();
+  const name = basename(lower);
+  return (
+    /\.(?:sql|prisma)$/.test(lower) ||
+    (/\.[cm]?ts$/.test(lower) && !/\.d\.[cm]?ts$/.test(lower)) ||
+    (/\.(?:json|ya?ml)$/.test(lower) &&
+      !NON_SCHEMA_JSON.has(name) &&
+      !/^tsconfig.*\.json$/.test(name))
+  );
+}
+
+/** Where a link leads is a file or a folder: anything else (a device, a pipe) would not end when read. */
+function plainOrFolder(path: string): boolean {
+  try {
+    const found = statSync(path);
+    return found.isFile() || found.isDirectory();
+  } catch {
+    return true; // it leads nowhere: nothing to wait for, and the link is said where it is
+  }
+}
 /** Databases allow 128 characters at most. A longer one is data, or made to be slow. */
 const MAX_NAME = 500;
 /** So many skipped files are named one by one. */
@@ -204,7 +227,14 @@ export function collectSchemaFields(
   const read = (rel: string, certain: boolean): string | undefined => {
     const abs = join(config.root, rel);
     try {
-      if (statSync(abs).size > MAX_FILE_BYTES) {
+      const found = statSync(abs);
+      if (!found.isFile()) {
+        (certain ? incomplete : warnings).push(
+          `Skipped ${rel}: not a regular file (a pipe, a device or a link to one), which is never opened`,
+        );
+        return undefined;
+      }
+      if (found.size > MAX_FILE_BYTES) {
         (certain ? incomplete : warnings).push(
           `Skipped ${rel}: larger than ${MAX_FILE_BYTES} bytes` +
             (certain ? '. Split it, or list it under "exclude" if it holds no schema' : ''),
@@ -260,8 +290,19 @@ export function collectSchemaFields(
     config.exclude,
     (dir, error) => incomplete.push(`Could not read directory ${dir}: ${errorMessage(error)}`),
     {
+      // a pipe or a device with the name of a schema is a schema that cannot be read
+      onOther: (file) => {
+        if (schemaLike(file))
+          incomplete.push(
+            `Skipped ${file}: not a regular file (a pipe, a device or a link to one), which is never opened`,
+          );
+      },
       onLink: (file) => {
-        if (leadsToSchema(config.root, file))
+        if (schemaLike(file) && !plainOrFolder(join(config.root, file)))
+          incomplete.push(
+            `Skipped ${file}: not a regular file (a pipe, a device or a link to one), which is never opened`,
+          );
+        else if (leadsToSchema(config.root, file))
           skipped({
             file,
             kind: 'link',

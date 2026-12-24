@@ -140,8 +140,9 @@ function stateOf(root: string, base: string): Map<string, string> | undefined {
     const { inside } = changedFiles(root, resolveMergeBase(root, base));
     const digest = (path: string): string => {
       try {
+        // a pipe in place of a changed file would be waited for without end
         return createHash('sha256')
-          .update(readFileSync(join(root, path)))
+          .update(readOwnBytes(join(root, path)))
           .digest('hex');
       } catch {
         return ''; // deleted, a folder or not to be opened: the list itself says what it was
@@ -180,7 +181,16 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   const notes: string[] = [];
   const local = (file: string): string | undefined => {
     const path = join(config.root, file);
-    return existsSync(path) ? readOwnBytes(path).toString('utf8') : undefined;
+    if (!existsSync(path)) return undefined;
+    try {
+      return readOwnBytes(path).toString('utf8');
+    } catch (error) {
+      throw new StonekeepError(
+        'CONFIG',
+        `${file} nie jest zwykłym plikiem (na przykład potok albo urządzenie), więc go nie odczytano. Zastąp go zwykłym plikiem i uruchom polecenie jeszcze raz.`,
+        { cause: error },
+      );
+    }
   };
 
   // --- whose rules ---------------------------------------------------------------------------------
@@ -237,8 +247,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   const say = textsOf('pl');
   if (checked.nothingRead) gaps.push('Nie odczytano żadnego schematu bazy danych');
   if (options.allowIncomplete !== true)
-    for (const item of checked.incomplete.slice(0, 20))
-      gaps.push(`Nie odczytano pliku schematu: ${parserProblemPl(item)}`);
+    for (const item of checked.incomplete.slice(0, 20)) gaps.push(unreadSchema(item));
   for (const n of [...(base.notes ?? [])]) {
     if (n.code === 'base-map-elsewhere')
       gaps.push(
@@ -249,6 +258,9 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     if (n.code === 'base-name-unclear' || n.code === 'base-map-outside')
       notes.push(reviewMessage(n));
   }
+  // the map of this version was written by a scan that did not read everything: said in every result
+  if (checked.mapIncomplete !== undefined)
+    notes.push(reviewMessage({ code: 'map-incomplete', items: [checked.mapIncomplete] }));
   if (firstMap === 'schema')
     notes.push(
       `${base.notes?.some((n) => n.code === 'base-map-outside') ? 'Wcześniejszej mapy nie ma' : 'Wersja bazowa nie miała mapy danych'}, więc porównano schematy obu wersji. Mapa jest pierwszym spisem (pola: ${head.map.fields.length}) i nikt jej jeszcze nie porównał z wcześniejszą: przejrzyj ją w całości.`,
@@ -300,7 +312,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     // accepted by whoever runs the check, and still not read
     ...(options.allowIncomplete === true ? checked.incomplete : []).map((item): Unchecked => ({
       kind: 'file',
-      text: `Nie odczytano pliku schematu: ${parserProblemPl(item)}`,
+      text: unreadSchema(item),
       isNew: true,
     })),
     ...checked.notChecked.map((n): Unchecked => ({
@@ -399,9 +411,10 @@ export async function compareRevisions(root: string, options: CompareOptions): P
         .sort()
         .join(', ')}. Nikt ich tu nie sprawdził.`,
     );
-  gaps.push(...code.gaps);
+  for (const one of code.gaps) gaps.push(one);
   const listed = new Set(unread.map((u) => u.file));
-  unchecked.push(...code.unchecked.filter((u) => u.file === undefined || !listed.has(u.file)));
+  for (const one of code.unchecked.filter((u) => u.file === undefined || !listed.has(u.file)))
+    unchecked.push(one);
 
   // --- how long data is kept -------------------------------------------------------------------------
   const retentionOf = (read: (file: string) => string | undefined, which: string) => {
@@ -486,6 +499,16 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     today,
   });
   return { config, checked, review, changes, proposed };
+}
+
+/**
+ * A schema file that was not read, or one that was read and whose names were not all judged: in a big
+ * project its other tables can be asked about in the same result, so the words must not say "not read".
+ */
+function unreadSchema(item: string): string {
+  return /^Not judged /.test(item)
+    ? parserProblemPl(item)
+    : `Nie odczytano pliku schematu: ${parserProblemPl(item)}`;
 }
 
 /** Nothing was compared when the earlier version had no room, so there is no result to show either. */
@@ -839,9 +862,10 @@ async function codeTransfers(
         for (const g of coverage.gaps)
           if (g.code === 'not_settled') for (const p of g.at) unsettled.add(p.file);
           else if (g.code === 'unknown_value') {
-            unknownValues[side].push(...g.at);
+            for (const one of g.at) unknownValues[side].push(one);
             if (side === 'now' && g.more !== undefined) isCut = true;
-          } else if (g.code === 'unknown_piece') unknownPieces[side].push(...g.at);
+          } else if (g.code === 'unknown_piece')
+            for (const one of g.at) unknownPieces[side].push(one);
         for (const w of warnings ?? [])
           unread[side].add(
             w.code === 'import_not_matched' ? w.location.file : `modelModules: ${w.type}`,
@@ -1151,6 +1175,7 @@ function sourceText(path: string): string | undefined {
 function beginning(path: string): string | undefined {
   let file: number | undefined;
   try {
+    if (!statSync(path).isFile()) return undefined; // a pipe would be waited for
     file = openSync(path, 'r');
     const buffer = Buffer.alloc(64 * 1024);
     return decodeSource(buffer.subarray(0, readSync(file, buffer, 0, buffer.length, 0)));

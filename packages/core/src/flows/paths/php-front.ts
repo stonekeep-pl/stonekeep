@@ -184,7 +184,7 @@ class FileLowering {
     this.program.fns.set(fn.id, fn);
     this.program.modules.push(fn.id);
     this.scope = { fn, params: new Set(), globals: new Set() };
-    fn.body.push(...this.block(this.tree.body));
+    for (const one of this.block(this.tree.body)) fn.body.push(one);
     for (const s of this.tree.skipped)
       this.program.gaps.push({
         code: s.reason === 'backtick' ? 'eval' : 'php_unsupported',
@@ -314,7 +314,7 @@ class FileLowering {
           },
         });
     }
-    fn.body.push(...this.block(node.body ?? []));
+    for (const one of this.block(node.body ?? [])) fn.body.push(one);
     this.scope = before;
     return id;
   }
