@@ -4,6 +4,7 @@
   --b1-wers: min(7.64vw, 15.28svh);
   --b1-os: max(5.6vw, calc(47vw - 82.8svh));
   --b1-podloga: 76.5svh;
+  --b1-podzial: calc(100vw - var(--b1-os) - 0.3 * min(168svh, 119.5vw)); /* between the shadow and the stone */
 }
 .blok1 {
   position: relative;
@@ -39,19 +40,32 @@
 html[data-pekniecie] .kadr-caly {
   display: block;
 }
-/* without the scene the break is a cut that runs down the picture once: the crack and its line of light appear from the top */
+/* without the scene the break is still an event in two beats: the whole stone gives way from the top, first where the
+   stone stands, then where its shadow lies, so that the line of light comes down the wall and over the floor after it */
 html[data-pekniecie='bez-sceny'] .kadr-caly .kadr {
-  animation: b1-ciecie 1.5s cubic-bezier(0.55, 0, 0.3, 1) both;
+  -webkit-mask: linear-gradient(#000, #000) right bottom / calc(100% - var(--b1-podzial)) 100% no-repeat,
+    linear-gradient(#000, #000) left bottom / var(--b1-podzial) 100% no-repeat;
+  mask: linear-gradient(#000, #000) right bottom / calc(100% - var(--b1-podzial)) 100% no-repeat,
+    linear-gradient(#000, #000) left bottom / var(--b1-podzial) 100% no-repeat;
+  animation: b1-ciecie 1.6s linear both;
 }
 html[data-pekniecie='bylo'] .kadr-caly {
   display: none;
 }
 @keyframes b1-ciecie {
-  from {
-    clip-path: inset(0 0 0 0);
+  0% {
+    -webkit-mask-size: calc(100% - var(--b1-podzial)) 100%, var(--b1-podzial) 100%;
+    mask-size: calc(100% - var(--b1-podzial)) 100%, var(--b1-podzial) 100%;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.35, 1);
   }
-  to {
-    clip-path: inset(100% 0 0 0);
+  56% {
+    -webkit-mask-size: calc(100% - var(--b1-podzial)) 0%, var(--b1-podzial) 100%;
+    mask-size: calc(100% - var(--b1-podzial)) 0%, var(--b1-podzial) 100%;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.4, 1);
+  }
+  100% {
+    -webkit-mask-size: calc(100% - var(--b1-podzial)) 0%, var(--b1-podzial) 0%;
+    mask-size: calc(100% - var(--b1-podzial)) 0%, var(--b1-podzial) 0%;
   }
 }
 .blok1 .plotno {
@@ -136,6 +150,7 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta[data-pl
 @media (max-width: 63.99em) {
   :root {
     --b1-os: var(--os);
+    --b1-podzial: 52vw;
   }
   .blok1 .kadr {
     object-position: 0 0;
@@ -201,6 +216,9 @@ html:is([data-pekniecie='czeka'], [data-pekniecie='rysa']) .blok1 .plyta[data-pl
 }
 /* a phone on its side: text on the left, the wide picture behind it */
 @media (max-width: 63.99em) and (min-width: 35em) and (max-height: 33em) {
+  :root {
+    --b1-podzial: calc(100vw - var(--os) - 0.3 * min(168svh, 119.5vw));
+  }
   .blok1 .kadr,
   .blok1 .plotno {
     object-position: 47% 76.5%;

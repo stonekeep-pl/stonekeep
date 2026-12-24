@@ -238,14 +238,16 @@ if (rozdzial) {
   import(`./blok1.js${wersja}`)
     .then(({ startBlok1 }) => {
       const blok = startBlok1({ blok: rozdzial, spokojnie });
-      // The heavy part waits until the page is painted and idle.
-      const pozniej = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 200));
       const wczytaj = async () => {
         if (spokojnie.matches || navigator.connection?.saveData) return blok.bezSceny();
+        // The stone is to break while the visitor still looks at it: the code of the scene is fetched while the
+        // browser is asked about WebGL2, not after it. The stills are small and already on their way
+        performance.mark('scena-prosba'); // the request for the scene starts (lab: scena-prosba, scena-gotowa)
+        const modul = import(`./scena/scena.js${wersja}`);
+        modul.catch(() => undefined);
         if (!(await webgl2WWatku()) && !webgl2()) return blok.bezSceny();
         if (spokojnie.matches) return blok.bezSceny(); // the setting may have changed meanwhile
-        performance.mark('scena-prosba'); // the request for the scene starts (lab: scena-prosba, scena-gotowa)
-        import(`./scena/scena.js${wersja}`)
+        modul
           .then(({ createScene }) => blok.podlacz(createScene))
           .then((ok) => (ok ? performance.mark('scena-gotowa') : blok.bezSceny()))
           .catch(() => blok.bezSceny());
@@ -264,10 +266,7 @@ if (rozdzial) {
         );
         io.observe(miejsce);
       };
-      // the scene is asked for as soon as the first picture stands: the stone is to break while the visitor still looks at it
-      const start = () => pozniej(wczytaj, { timeout: 600 });
-      if (document.readyState === 'complete') start();
-      else addEventListener('load', start, { once: true });
+      wczytaj();
     })
     .catch(() => {
       delete document.documentElement.dataset.pekniecie; // nothing will play: the open stone

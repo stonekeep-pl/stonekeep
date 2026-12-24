@@ -10,7 +10,7 @@
 //   podlacz(createScene)  the scene, when the page has fetched it; pozycz(guest) lends its canvas (scena/PLOTNO.md)
 import { CHWILE, CISZA, DLUGOSC, KADRY, OTWARTY, WYSOKIE, ZLOM, poza as pozaW, ramaOkna } from './blok1-dane.js';
 
-const CZEKA_NA_SCENE = 4200; // ms after the still stands: longer than this nobody waits for a canvas
+const CZEKA_NA_SCENE = 3000; // ms after the still stands: longer than this nobody waits for a canvas
 const TELEFON =
   '(max-width: 63.99em) and (max-aspect-ratio: 8/17), (max-width: 34.99em), (max-width: 63.99em) and (min-height: 33.01em)';
 
@@ -110,7 +110,7 @@ export function startBlok1({ blok, spokojnie }) {
       S.raf = win.requestAnimationFrame(klatka);
     } else if (still('otwarty')?.complete) {
       pisz('bez-sceny');
-      S.zegar = win.setTimeout(koniec, 1600);
+      S.zegar = win.setTimeout(koniec, 1700);
     } else koniec();
   }
   // the whole stone has to be seen whole first: the silence counts from the moment its picture stands
@@ -247,7 +247,7 @@ export function startBlok1({ blok, spokojnie }) {
     if (!stoi || S.scena !== sc || S.najem) return false;
     render('canvas');
     if (S.stan === 'czeka') {
-      S.stoiOd = Math.max(S.stoiOd, performance.now() - CISZA + 700); // the take-over has to be over and forgotten before anything moves
+      S.stoiOd = Math.max(S.stoiOd, performance.now() - CISZA + 520); // the take-over has to be over and forgotten before anything moves
       plan();
     }
     rozdaj();
