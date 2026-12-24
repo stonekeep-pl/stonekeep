@@ -361,6 +361,7 @@ export class PostgresConnector implements Connector {
         this.started = await beforeReading(
           client,
           this.config.connection.schema,
+          this.config.subject.table,
           acceptedFunctions(this.config, dateInZone(new Date().toISOString())),
         );
       if (this.started.length > 0)
@@ -961,6 +962,7 @@ export class PostgresConnector implements Connector {
       new Permission(
         client,
         catalog.schema,
+        config.subject.table,
         acceptedFunctions(config, dateInZone(new Date().toISOString())),
       ),
     );
@@ -1158,6 +1160,7 @@ export class PostgresConnector implements Connector {
         | 'byChance'
         | 'lists'
         | 'empty'
+        | 'trusted'
       > = {};
       let needed = false;
       let mark = '';
@@ -1360,8 +1363,12 @@ export class PostgresConnector implements Connector {
           ...steps.filter((s) => s.rows.length > 0).map((s) => s.table),
           ...scope.effects.keys(),
         ];
-        refusals.push(
-          ...(await unseenCode(client, schema, acceptedFunctions(config, day), {
+        const unseen = await unseenCode(
+          client,
+          schema,
+          subjectTable,
+          acceptedFunctions(config, day),
+          {
             // A row of a partition changes there, and its table has the same structure.
             tables: new Set(
               [...around.relations.keys()]
@@ -1372,8 +1379,9 @@ export class PostgresConnector implements Connector {
                 .map(whole),
             ),
             fires: scope.sideEffects.some((f) => f.cause === 'trigger'),
-          })),
+          },
         );
+        refusals.push(...unseen.refused);
         const named = (action: (a: StepReport['action']) => boolean): string[] => [
           ...new Set(
             steps.filter((s) => s.rows.length > 0 && action(s.action)).map((s) => s.table),
@@ -1498,6 +1506,7 @@ export class PostgresConnector implements Connector {
           ...(places.notFound.length > 0 ? { notFound: places.notFound } : {}),
           ...(judged.length > 0 ? { judged } : {}),
           looked: looked.looked,
+          ...(unseen.trusted.length > 0 ? { trusted: unseen.trusted } : {}),
           ...(looked.guesses.shared.length > 0 ? { shopWide: looked.guesses.shared } : {}),
           ...(looked.guesses.chance.length > 0 ? { byChance: looked.guesses.chance } : {}),
           ...(lists.length > 0 ? { lists } : {}),

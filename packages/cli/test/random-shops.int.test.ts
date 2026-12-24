@@ -200,7 +200,7 @@ async function enter(
     stderr: (t) => (out += t),
     cwd: dir,
     env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
-    ask: (q) => Promise.resolve(q.includes('Wykonać') ? 'tak' : ''),
+    ask: (q) => Promise.resolve(/^Zapisać je\?|Wykonać/.test(q) ? 'tak' : ''),
   };
   const code = await main(
     ['delete', '--subject-env', 'KTO', '--apply', '--require-closable', '--connector', file],

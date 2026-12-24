@@ -27,6 +27,11 @@ like this:
 }
 ```
 
+The expressions of a project are matched by Stonekeep itself, in a limited number of steps for each name, so that
+no expression can make a scan hang. Classes, groups, repetitions and looking ahead or behind work as in
+JavaScript. A back reference (`\1`, `\k<name>`) is refused, an expression has at most 2000 characters, and of
+several matches at one place the longest counts.
+
 Besides regular expressions, a match can ask for words in any order. See [Words](#words).
 
 | Field              | Meaning                                                                                          |

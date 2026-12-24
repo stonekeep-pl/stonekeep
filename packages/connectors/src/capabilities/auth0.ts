@@ -20,7 +20,7 @@ export const auth0Capabilities: PluginCapabilities = {
           api: 'documented',
           implemented: true,
           verified: 'mock',
-          notePl: 'Usuwa profil bez cofnięcia. Anonimizacja też usuwa.',
+          notePl: 'Usuwa profil bez cofnięcia, także w trybie czyszczenia danych (anonymize).',
         },
         confirm: {
           api: 'unknown',
@@ -105,7 +105,7 @@ export const auth0Capabilities: PluginCapabilities = {
       field: 'email',
       trust: 'probable',
       notePl:
-        'Auth0 rozróżnia wielkość liter w adresie, a na małe litery zamienia go tylko przy logowaniu hasłem. Jakieś konto mogło zostać pominięte.',
+        'Auth0 rozróżnia wielkość liter w adresie, a na małe litery zamienia go tylko przy logowaniu hasłem. Jakieś konto mogło zostać pominięte. Sam adres nie dowodzi, czyj to wpis: musi się zgadzać też pełne imię z nazwiskiem, nic nie może przeczyć, a innego wpisu z tym adresem nigdy nie było. Inaczej rozstrzyga człowiek.',
     },
   ],
   permissions: ['read:users', 'delete:users'],

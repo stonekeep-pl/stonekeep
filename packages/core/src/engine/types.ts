@@ -411,6 +411,13 @@ export type ScopeCause =
   /** This role may not see the table, or some of its columns. */
   | 'no_rights';
 
+/** A function that can leave the transaction, accepted by a person, with its text as she read it. */
+export interface TrustedFunction {
+  function: string;
+  /** What it starts, or what is passed to it, cannot be followed by name. Only a date helps. */
+  blind?: true;
+}
+
 /** A value that would replace personal data, not tried: the rule starts functions nobody accepted. */
 export interface UntriedValue {
   table: string;
@@ -426,6 +433,8 @@ export interface DeleteResult {
   /** Functions of the shop that this run started although it changed nothing with them. */
   ran?: OwnCode[];
   untried?: UntriedValue[];
+  /** Accepted functions that can leave the transaction. Named in every run. */
+  trusted?: TrustedFunction[];
   /** Dry run only: why the real run will refuse. A real run throws `EngineStop` instead. */
   refusals?: ScopeFinding[];
   /**

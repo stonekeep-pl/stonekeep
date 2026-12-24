@@ -17,6 +17,7 @@ const PACKAGES = {
   '@stonekeep/core/retention': source('core/src/retention/index.ts'),
   '@stonekeep/core/consent': source('core/src/consent/index.ts'),
   '@stonekeep/core/recovery': source('core/src/recovery/index.ts'),
+  '@stonekeep/core/signing': source('core/src/signing/index.ts'),
   '@stonekeep/connectors': source('connectors/src/index.ts'),
   '@stonekeep/ai': source('ai/src/index.ts'),
 };

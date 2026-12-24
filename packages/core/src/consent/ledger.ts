@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import type Database from 'better-sqlite3';
 import { dateInZone } from '../dsar/calendar.js';
 import { StonekeepError } from '../errors.js';
@@ -142,6 +142,13 @@ CREATE TABLE IF NOT EXISTS consent_head (
 CREATE TRIGGER IF NOT EXISTS consent_entries_append_only_delete
 BEFORE DELETE ON consent_entries
 BEGIN SELECT RAISE(ABORT, 'consent ledger is append-only'); END;
+`;
+
+/** Whether the rules of `EVENT_SCHEMA` are in force. */
+const EVENT_RULES = `
+SELECT COUNT(*) AS n FROM sqlite_master
+WHERE (type = 'index' AND name = 'consent_entries_event')
+   OR (type = 'trigger' AND name = 'consent_entries_append_only_update' AND sql LIKE '%occurred_at%')
 `;
 
 /** Replaces the trigger of 0.9.0, which did not know the event columns. */
@@ -318,6 +325,31 @@ export interface LedgerOptions {
   now?: () => Date;
   /** SQLite synchronous mode. Default FULL (durable on power loss); NORMAL is faster (tests). */
   synchronous?: 'FULL' | 'NORMAL';
+  /**
+   * Called once when a file of 0.9.0 gets the columns of this version, which happens with the first
+   * entry that is written and never before. `copy` is the file as it was, beside the ledger.
+   * Without this function Node prints a warning.
+   */
+  onUpgrade?: (copy: string) => void;
+}
+
+/** The state before the upgrade, under a name that nothing has yet. */
+function keepCopy(path: string, bytes: Buffer): string {
+  const { mode } = statSync(path);
+  for (let n = 1; ; n++) {
+    const copy = `${path}.kopia-0.9.0${n === 1 ? '' : `-${n}`}`;
+    try {
+      writeFileSync(copy, bytes, { flag: 'wx', mode, flush: true });
+      return copy;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue;
+      throw new StonekeepError(
+        'IO',
+        'The consent ledger was made by 0.9.0 and has to be upgraded before the first new entry, ' +
+          'but no copy of it could be written beside it. Nothing was changed',
+      );
+    }
+  }
 }
 
 /**
@@ -335,6 +367,10 @@ export class ConsentLedger {
   private readonly finishKey: string;
   private readonly eventKey: string;
   private readonly now: () => Date;
+  private readonly onUpgrade: (copy: string) => void;
+  /** Made by 0.9.0 and not upgraded: the columns for events are missing. */
+  private old = false;
+  private upgraded: string | undefined;
 
   private constructor(db: Database.Database, options: LedgerOptions) {
     if (options.secret.length < MIN_LEDGER_SECRET_LENGTH) {
@@ -349,6 +385,13 @@ export class ConsentLedger {
     this.finishKey = hmacHex(options.secret, 'stonekeep/consent/finish/v1');
     this.eventKey = hmacHex(options.secret, 'stonekeep/consent/event/v1');
     this.now = options.now ?? (() => new Date());
+    this.onUpgrade =
+      options.onUpgrade ??
+      ((copy) => {
+        process.emitWarning(
+          `The consent ledger of 0.9.0 was upgraded with its first new entry. The file as it was: ${copy}`,
+        );
+      });
     this.init(hmacHex(options.secret, 'stonekeep/consent/key-check/v1').slice(0, 16));
   }
 
@@ -366,10 +409,13 @@ export class ConsentLedger {
   }
 
   /**
-   * Open an existing ledger for counting and status only (dry runs). Never creates the file and
-   * never writes to it; any attempt to record fails. The file must already be a ledger.
+   * Open an existing ledger to count, verify or export. Never creates the file and never writes to
+   * it, also when 0.9.0 made it; any attempt to record fails. The file must already be a ledger.
    */
   static openReadOnly(path: string, options: LedgerOptions): ConsentLedger {
+    loadSqlite(); // a missing package is said first: without it no ledger can be opened at all
+    if (!existsSync(path))
+      throw new StonekeepError('CONFIG', 'There is no consent ledger at the configured path');
     const db = openWithoutTrace(path);
     try {
       return new ConsentLedger(db, options);
@@ -390,6 +436,7 @@ export class ConsentLedger {
 
   private init(keyCheck: string): void {
     if (this.db.readonly) {
+      this.old = !this.columns().has('event_ref');
       const row = this.db
         .prepare<[], { value: string }>("SELECT value FROM consent_meta WHERE key = 'key_check'")
         .get();
@@ -398,16 +445,9 @@ export class ConsentLedger {
       }
       return;
     }
-    this.db.exec(SCHEMA);
-    this.db
-      .transaction(() => {
-        const known = this.columns();
-        for (const [name, type] of Object.entries(EVENT_COLUMNS))
-          if (!known.has(name))
-            this.db.exec(`ALTER TABLE consent_entries ADD COLUMN ${name} ${type}`);
-        this.db.exec(EVENT_SCHEMA);
-      })
-      .immediate();
+    const before = this.columns();
+    this.old = before.size > 0 && !before.has('event_ref');
+    if (!this.old) this.createCurrent(before.size === 0);
     const meta = this.db.prepare<[string], { value: string }>(
       'SELECT value FROM consent_meta WHERE key = ?',
     );
@@ -424,6 +464,47 @@ export class ConsentLedger {
     } else if (existing !== keyCheck) {
       throw new StonekeepError('SAFETY', 'The consent ledger secret does not match this ledger');
     }
+  }
+
+  /** A new file, or one of this version in which a rule is missing. Writes nothing otherwise. */
+  private createCurrent(isNew: boolean): void {
+    this.db.exec(SCHEMA);
+    if (!isNew && this.db.prepare<[], { n: number }>(EVENT_RULES).get()?.n === 2) return;
+    this.db
+      .transaction(() => {
+        this.addEvents();
+      })
+      .immediate();
+  }
+
+  private addEvents(): void {
+    const known = this.columns();
+    for (const [name, type] of Object.entries(EVENT_COLUMNS))
+      if (!known.has(name)) this.db.exec(`ALTER TABLE consent_entries ADD COLUMN ${name} ${type}`);
+    this.db.exec(EVENT_SCHEMA);
+  }
+
+  /**
+   * Inside the transaction that writes the first entry, so that the copy is the state before it and
+   * a failure leaves the file as it was. The entries and their hashes do not change.
+   */
+  private upgrade(): void {
+    // Another process may have done it since this one opened the file.
+    if (!this.columns().has('event_ref')) {
+      const copy = this.db.memory ? undefined : keepCopy(this.db.name, this.db.serialize());
+      this.addEvents();
+      if (copy !== undefined) this.upgraded = copy;
+    }
+  }
+
+  /** Runs a write. What it says about an upgrade is said only when the write is in the file. */
+  private write<T>(work: () => T): T {
+    const result = this.db.transaction(work).immediate();
+    if (this.old && this.columns().has('event_ref')) this.old = false;
+    const copy = this.upgraded;
+    this.upgraded = undefined;
+    if (copy !== undefined) this.onUpgrade(copy);
+    return result;
   }
 
   private columns(): ReadonlySet<string> {
@@ -486,6 +567,7 @@ export class ConsentLedger {
             'consent ledger head signature is invalid; refusing to append (run verify)',
           );
         }
+        if (this.old) this.upgrade();
         const seq = head.seq + 1;
         const full: EntryContent = { v: 1, seq, ...content };
         const contentHash = contentHashOf(full);
@@ -561,41 +643,40 @@ export class ConsentLedger {
             hmacHex(this.eventKey, canonicalJson([ref, input.purpose, input.eventId ?? ''])),
           );
     const [eventRef] = eventRefs;
-    return this.db
-      .transaction((): LedgerEntry => {
-        if (eventRefs.length > 0) {
-          const known = this.db
-            .prepare<string[], Row>(
-              `SELECT * FROM consent_entries WHERE event_ref IN (${eventRefs.map(() => '?').join(', ')}) LIMIT 1`,
-            )
-            .get(...eventRefs);
-          if (known) {
-            if (known.action !== null && known.action !== input.action)
-              throw new StonekeepError(
-                'SAFETY',
-                'This event id is already in the ledger with the opposite decision',
-              );
-            return rowToEntry(known);
-          }
+    return this.write((): LedgerEntry => {
+      // A ledger of 0.9.0 knows no events yet.
+      if (eventRefs.length > 0 && (!this.old || this.columns().has('event_ref'))) {
+        const known = this.db
+          .prepare<string[], Row>(
+            `SELECT * FROM consent_entries WHERE event_ref IN (${eventRefs.map(() => '?').join(', ')}) LIMIT 1`,
+          )
+          .get(...eventRefs);
+        if (known) {
+          if (known.action !== null && known.action !== input.action)
+            throw new StonekeepError(
+              'SAFETY',
+              'This event id is already in the ledger with the opposite decision',
+            );
+          return rowToEntry(known);
         }
-        if (occurredAt !== undefined) {
-          const erasure = this.rowsOf(refs, `AND action = 'erased'`).at(-1);
-          if (erasure?.recorded_at != null && notAfter(occurredAt, erasure.recorded_at))
-            return rowToEntry(erasure);
-        }
-        return this.append({
-          subject,
-          purpose: input.purpose,
-          action: input.action,
-          recordedAt: now.toISOString(),
-          ...(input.policyVersion !== undefined ? { policyVersion: input.policyVersion } : {}),
-          ...(input.source !== undefined ? { source: input.source } : {}),
-          ...(occurredAt !== undefined ? { occurredAt } : {}),
-          ...(input.sequence !== undefined ? { sequence: input.sequence } : {}),
-          ...(eventRef !== undefined ? { eventRef } : {}),
-        });
-      })
-      .immediate();
+      }
+      if (occurredAt !== undefined) {
+        const erasure = this.rowsOf(refs, `AND action = 'erased'`).at(-1);
+        if (erasure?.recorded_at != null && notAfter(occurredAt, erasure.recorded_at))
+          return rowToEntry(erasure);
+      }
+      return this.append({
+        subject,
+        purpose: input.purpose,
+        action: input.action,
+        recordedAt: now.toISOString(),
+        ...(input.policyVersion !== undefined ? { policyVersion: input.policyVersion } : {}),
+        ...(input.source !== undefined ? { source: input.source } : {}),
+        ...(occurredAt !== undefined ? { occurredAt } : {}),
+        ...(input.sequence !== undefined ? { sequence: input.sequence } : {}),
+        ...(eventRef !== undefined ? { eventRef } : {}),
+      });
+    });
   }
 
   /**
@@ -610,36 +691,34 @@ export class ConsentLedger {
   ): { entry: LedgerEntry; redacted: number; alreadyErased: boolean } {
     const refs = this.refs(subjectId);
     const [subject] = refs;
-    return this.db
-      .transaction(() => {
-        const live = this.rowsOf(refs, 'AND redacted = 0');
-        const last = live.at(-1);
-        if (last?.action === 'erased' && live.every((r) => r.action === 'erased')) {
-          return { entry: rowToEntry(last), redacted: 0, alreadyErased: true };
-        }
-        const recordedAt = this.now().toISOString();
-        const erase = (ref: string): LedgerEntry =>
-          this.append({
-            subject: ref,
-            purpose: '*',
-            action: 'erased',
-            recordedAt,
-            source: options.source ?? 'stonekeep-delete',
-          });
-        const entry = erase(subject);
-        // An entry may only be redacted when an erasure of its own pseudonym follows it.
-        for (const ref of refs.slice(1)) if (live.some((r) => r.subject === ref)) erase(ref);
-        const redacted = this.db
-          .prepare(
-            `UPDATE consent_entries
+    return this.write(() => {
+      const live = this.rowsOf(refs, 'AND redacted = 0');
+      const last = live.at(-1);
+      if (last?.action === 'erased' && live.every((r) => r.action === 'erased')) {
+        return { entry: rowToEntry(last), redacted: 0, alreadyErased: true };
+      }
+      const recordedAt = this.now().toISOString();
+      const erase = (ref: string): LedgerEntry =>
+        this.append({
+          subject: ref,
+          purpose: '*',
+          action: 'erased',
+          recordedAt,
+          source: options.source ?? 'stonekeep-delete',
+        });
+      const entry = erase(subject);
+      // An entry may only be redacted when an erasure of its own pseudonym follows it.
+      for (const ref of refs.slice(1)) if (live.some((r) => r.subject === ref)) erase(ref);
+      const redacted = this.db
+        .prepare(
+          `UPDATE consent_entries
                 SET redacted = 1, purpose = NULL, action = NULL, recorded_at = NULL, policy_version = NULL, source = NULL,
                     occurred_at = NULL, sequence = NULL
               WHERE subject IN (${refs.map(() => '?').join(', ')}) AND redacted = 0 AND seq < ?`,
-          )
-          .run(...refs, entry.seq).changes;
-        return { entry, redacted, alreadyErased: false };
-      })
-      .immediate();
+        )
+        .run(...refs, entry.seq).changes;
+      return { entry, redacted, alreadyErased: false };
+    });
   }
 
   /**

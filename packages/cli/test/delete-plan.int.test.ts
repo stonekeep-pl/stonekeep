@@ -108,6 +108,7 @@ async function run(argv: string[], answers?: string[]) {
     ...(answers
       ? {
           ask: (q: string) => {
+            if (q.startsWith('Zapisać je?')) return Promise.resolve('tak');
             asked.push(q);
             return Promise.resolve(answers.shift() ?? '');
           },
@@ -124,12 +125,12 @@ const planCode = (text: string): string =>
 const notes = (): string[] => readdirSync(dir).filter((f) => f.startsWith('.stonekeep-run-'));
 
 describe('outside a terminal', () => {
-  it('--apply without a plan changes nothing and says in both languages what to do', async () => {
+  it('--apply without a plan changes nothing and says what to do', async () => {
     save();
     const r = await run([...DELETE, '--apply']);
     expect(r.code).toBe(2);
-    expect(r.stderr).toContain('--plan <code>');
-    expect(r.stderr).toContain('Najpierw uruchom próbę');
+    expect(r.stderr).toContain('podaj jego kod w --plan');
+    expect(r.stderr).toContain('uruchom to samo polecenie bez --apply');
     expect(await people()).toBe(1);
     expect(notes()).toEqual([]);
   });
@@ -378,7 +379,7 @@ describe('a run that was killed', () => {
       // Whoever opens the file beside the missing report is told what it is.
       const status = await run(['request-status', 'raport.json.part']);
       expect(status.code).toBe(2);
-      expect(status.stderr).toContain('not a report');
+      expect(status.stderr).toContain('nie jest raportem');
 
       const next = await run(DELETE);
       expect(next.code).toBe(EXIT_STOPPED); // the person is gone

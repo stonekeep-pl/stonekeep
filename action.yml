@@ -18,8 +18,11 @@ inputs:
     description: Write results to stonekeep.sarif for upload to Code Scanning
     default: 'true'
   version:
-    description: '@stonekeep/cli version to run'
-    default: latest
+    description: >-
+      @stonekeep/cli version to run. The default is the version this release of the action belongs to,
+      so a new version on npm changes nothing here until you take a new release of the action. `latest`
+      runs whatever npm serves that day.
+    default: '0.9.0'
   cli:
     description: >-
       Path of an already installed `stonekeep` executable to run instead of downloading
@@ -42,6 +45,8 @@ runs:
   using: composite
   steps:
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      # whoever installed the program has chosen the Node.js for it
+      if: inputs.cli == ''
       with:
         node-version: '^20.19.0' # a runner may keep an older 20, which the CLI refuses
     - id: check
@@ -58,6 +63,10 @@ runs:
         case "$KS_CLI" in
           -*) echo "::error::cli must be the path of an executable, not an option" >&2; exit 2 ;;
         esac
+        # An empty version, for example from a variable that is not set, would mean the newest one.
+        if [ -z "$KS_CLI" ] && [ -z "$KS_VERSION" ]; then
+          echo "::error::version must not be empty; leave it out for the default, or write latest" >&2; exit 2
+        fi
         # The published package, or the executable that the caller installed.
         stonekeep() {
           if [ -n "$KS_CLI" ]; then "$KS_CLI" "$@"; else npx --yes "@stonekeep/cli@$KS_VERSION" "$@"; fi

@@ -10,6 +10,9 @@ export {
   type OptionalPackage,
 } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
+export { parseJsonText } from './json-text.js';
+export { parseYamlText } from './yaml-text.js';
+export { insideProject, ownFile } from './project-path.js';
 export { normalizeName, coarseType } from './normalize.js';
 export { classify, type ClassifyInput } from './classifier.js';
 export {
@@ -64,6 +67,7 @@ export {
   serializeDataMap,
   writeDataMap,
   type MapOwner,
+  letsInMore,
 } from './datamap.js';
 export {
   ambiguousText,
@@ -76,11 +80,18 @@ export {
 export {
   planMigration,
   type MigratedFile,
+  type Renames,
   type MigrationInput,
   type MigrationItem,
   type MigrationPlan,
 } from './map-migration.js';
-export { check, type CheckOptions, type CheckResult, type CategoryChange } from './check.js';
+export {
+  check,
+  oldNames,
+  type CheckOptions,
+  type CheckResult,
+  type CategoryChange,
+} from './check.js';
 export { toSarif, type SarifLog, type SarifReviewOptions } from './sarif.js';
 export * from './review-types.js';
 export { reviewChanges, withNamesOf } from './map-diff.js';
@@ -98,6 +109,7 @@ export {
   type BaseSnapshot,
   type BaseSource,
   type SnapshotPaths,
+  mapWithName,
 } from './review-base.js';
 export { renderReviewMarkdown, reviewMessage, type ReviewRenderOptions } from './review-render.js';
 export {
@@ -108,6 +120,7 @@ export {
   policyGaps,
   readPolicy,
   serializePolicy,
+  withFieldPolicies,
   type PolicyGaps,
 } from './policy.js';
 export {
@@ -300,6 +313,7 @@ export * from './flows/index.js';
 export {
   parseReportLabels,
   parseRequestDecisions,
+  withRequestDecisions,
   type ReportLabelsFile,
   type RequestDecisions,
 } from './decisions.js';

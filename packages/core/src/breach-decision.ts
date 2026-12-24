@@ -11,10 +11,10 @@
  * wall-clock values. Free-text fields must not hold names or data values.
  */
 import { isDeepStrictEqual } from 'node:util';
-import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
-import { StonekeepError } from './errors.js';
+import { StonekeepError, errorMessage } from './errors.js';
 import { RODO_FACTS, art, type ArticleRef } from './legal.js';
+import { parseYamlText } from './yaml-text.js';
 
 // ---------------------------------------------------------------------------
 // Codes
@@ -804,9 +804,9 @@ export type BreachEntryFile = z.output<typeof entryFileSchema>;
 export function parseBreachEntryFile(content: string): BreachEntryFile {
   let raw: unknown;
   try {
-    raw = parseYaml(content);
+    raw = parseYamlText(content);
   } catch (error) {
-    const line = (error as { linePos?: { line: number }[] }).linePos?.[0]?.line;
+    const line = /line (\d+)/.exec(errorMessage(error))?.[1];
     throw new BreachCardError(
       'invalid_input',
       line === undefined ? [] : [`line ${line}`],

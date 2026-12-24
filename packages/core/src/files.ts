@@ -1,6 +1,7 @@
 import { StonekeepError, errorMessage } from './errors.js';
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, sep } from 'node:path';
+import { globMatcher } from './pattern.js';
 import { compareStrings } from './text.js';
 
 /** Directories that never contain first-party schema definitions. */
@@ -26,34 +27,8 @@ export const DEFAULT_EXCLUDED_DIRS: readonly string[] = [
   'target',
 ];
 
-/**
- * Convert a gitignore-style glob to a RegExp over POSIX relative paths.
- * `**` spans directories, `*` and `?` stay within a segment. A pattern without
- * a `/` matches at any depth.
- */
-export function globToRegExp(glob: string): RegExp {
-  let pattern = glob.replace(/\\/g, '/').replace(/^\.\//, '');
-  const anchored = pattern.startsWith('/') || pattern.replace(/\/$/, '').includes('/');
-  pattern = pattern.replace(/^\//, '').replace(/\/$/, '');
-  let re = '';
-  for (let i = 0; i < pattern.length; i++) {
-    const c = pattern.charAt(i);
-    if (c === '*') {
-      if (pattern[i + 1] === '*') {
-        const slash = pattern[i + 2] === '/';
-        re += slash ? '(?:.*/)?' : '.*';
-        i += slash ? 2 : 1;
-      } else {
-        re += '[^/]*';
-      }
-    } else if (c === '?') {
-      re += '[^/]';
-    } else {
-      re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-    }
-  }
-  return new RegExp(`^${anchored ? '' : '(?:.*/)?'}${re}(?:/.*)?$`);
-}
+/** A glob of a project as something that can be asked about a path. Its cost has a limit, see there. */
+export const globToRegExp = globMatcher;
 
 function folderProblem(error: unknown): string {
   const code = (error as NodeJS.ErrnoException).code;
@@ -69,6 +44,33 @@ export interface LeftOut {
   /** A folder left out by default, see {@link DEFAULT_EXCLUDED_DIRS}. */
   onSkipped?: (dirRel: string) => void;
 }
+
+/**
+ * Does this link lead to a schema that nobody reads at its own place? Looks at names only, in the folder and
+ * one level below, as in `prisma/schema.prisma` and `prisma/migrations`.
+ */
+export function leadsToSchema(root: string, rel: string): boolean {
+  const isSchema = (name: string): boolean => /\.(?:sql|prisma)$/i.test(name);
+  try {
+    const target = realpathSync(join(root, rel));
+    const inside = relative(realpathSync(root), target);
+    if (inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)) return false;
+    if (!statSync(target).isDirectory()) return isSchema(target);
+    return readdirSync(target, { withFileTypes: true })
+      .slice(0, MAX_LOOKED_AT)
+      .some(
+        (e) =>
+          isSchema(e.name) ||
+          (e.isDirectory() &&
+            readdirSync(join(target, e.name)).slice(0, MAX_LOOKED_AT).some(isSchema)),
+      );
+  } catch {
+    // it leads nowhere on this computer, and perhaps to a schema on another
+    return isSchema(rel) || /(?:^|\/)prisma$/i.test(rel);
+  }
+}
+/** A link may lead to a whole disk. */
+const MAX_LOOKED_AT = 200;
 
 /** Recursively list files under `root` as sorted POSIX relative paths. Symlinks are not followed. */
 export function listFiles(

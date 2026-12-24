@@ -359,7 +359,7 @@ async function main() {
     writeFileSync(join(out, `${name}.zip`), zip);
     writeFileSync(join(out, `${name}.zip.sha256`), `${sha256(zip)}  ${name}.zip\n`);
     say(
-      `Zestaw: ${join(out, `${name}.zip`)} (${(zip.length / 1e6).toFixed(1)} MB, paczek: ${list.length})`,
+      `Zestaw: ${join(out, `${name}.zip`)} (${(zip.length / 1e6).toFixed(1)} MB, liczba paczek: ${list.length})`,
     );
     say(`SHA-256: ${sha256(zip)}`);
     say(`Odcisk klucza: ${formatFingerprint(signed.fingerprint)}`);

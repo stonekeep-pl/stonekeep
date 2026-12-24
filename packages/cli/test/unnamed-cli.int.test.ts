@@ -43,6 +43,7 @@ async function run(args: string[], answers?: string[]) {
     ...(answers
       ? {
           ask: (q: string) => {
+            if (q.startsWith('Zapisać je?')) return Promise.resolve('tak');
             asked.push(q);
             return Promise.resolve(q.includes('Wykonać') ? 'tak' : (answers.shift() ?? ''));
           },

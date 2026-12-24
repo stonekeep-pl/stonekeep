@@ -2,6 +2,8 @@
 #
 # Przygotowanie, raz:
 #   1. Włóż do repozytorium plik ZIP zestawu:            narzedzia/stonekeep-zestaw.zip
+#      Zrób to osobną zmianą, przed punktem 4: `pr` wymienia każdy zmieniony plik, którego nie czyta,
+#      a ZIP jest takim plikiem.
 #   2. Skopiuj z zestawu ci/action.yml jako:              .github/actions/stonekeep/action.yml
 #   3. Zapisz odcisk klucza jako zmienną STONEKEEP_ODCISK (Settings, Secrets and variables, Actions,
 #      Variables). Nie wpisuj go w tym pliku: zmiana w pull requeście mogłaby go podmienić.
@@ -34,6 +36,8 @@ jobs:
           cli: ${{ steps.zestaw.outputs.cli }}
           sarif: 'false'
       - name: Co ta zmiana robi z danymi osobowymi
+        # także gdy mapa jest niepełna: wtedy to podsumowanie jest najbardziej potrzebne
+        if: always() && steps.zestaw.outputs.cli != ''
         env:
           CLI: ${{ steps.zestaw.outputs.cli }}
         run: |

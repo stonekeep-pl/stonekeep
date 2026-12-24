@@ -163,12 +163,47 @@ const FINDING_PL: Record<FindingKind, string> = {
 
 const list = (items: readonly string[]): string => items.map((i) => `  - ${i}\n`).join('');
 
-/** The preview for a person who decides whether the request may be sent. */
-export function renderPreviewPl(preview: SendPreview): string {
-  const anthropic = preview.destination.startsWith(`${DEFAULT_BASE_URL}/`);
-  const recipient = anthropic
+const recipientPl = (preview: SendPreview): string =>
+  preview.destination.startsWith(`${DEFAULT_BASE_URL}/`)
     ? `do firmy Anthropic, pod adres ${preview.destination}`
     : `pod adres ustawiony w ANTHROPIC_BASE_URL: ${preview.destination}`;
+
+/** What, to whom and how much, for the person who is asked whether it may be sent. */
+export function renderSendQuestionPl(preview: SendPreview): string {
+  return `
+Aby ułożyć propozycję, Stonekeep wyśle nazwy z Twojego schematu ${recipientPl(preview)} (model ${preview.model}).
+${list(preview.categories.map((c) => `${c.labelPl}: ${c.count}`))}Danych z bazy w tym nie ma, ale same nazwy też mogą coś ujawnić. Wysłanej treści nie da się cofnąć.
+Tryb --offline układa propozycję bez wysyłania, a --alias zastępuje wybrane nazwy pseudonimami.
+`;
+}
+
+const CATEGORY_EN: Readonly<Record<string, string>> = {
+  'entity-names': 'names of tables and models',
+  'column-names': 'names of columns and fields',
+  'column-types': 'types of columns (e.g. varchar, date)',
+  classifications: 'marks of Stonekeep: which columns hold personal data, and of what kind',
+  'special-classifications': 'of these, marks of health and other special categories (Art. 9 GDPR)',
+};
+
+/** `renderSendQuestionPl` for a project whose `language` is `en`. */
+export function renderSendQuestionEn(preview: SendPreview): string {
+  const recipient = preview.destination.startsWith(`${DEFAULT_BASE_URL}/`)
+    ? `Anthropic, at ${preview.destination}`
+    : `the address set in ANTHROPIC_BASE_URL: ${preview.destination}`;
+  return `
+To draft the proposal, Stonekeep will send names from your schema to ${recipient} (model ${preview.model}).
+${list(preview.categories.map((c) => `${CATEGORY_EN[c.id] ?? c.id}: ${c.count}`))}No data from the database is in it, but names alone can reveal something too. What was sent cannot be taken back.
+--offline drafts the proposal without sending, and --alias replaces chosen names by pseudonyms.
+`;
+}
+
+/** Only the text itself, which is the same in every language. */
+export const renderPayload = (preview: SendPreview): string =>
+  `--- system ---\n${preview.payload.system}\n--- user ---\n${preview.payload.user}\n--- end ---\n`;
+
+/** The preview for a person who decides whether the request may be sent. */
+export function renderPreviewPl(preview: SendPreview): string {
+  const recipient = recipientPl(preview);
   const head = 'Podgląd wysyłki. Nic nie zostało wysłane ani zapisane.\n';
 
   if (preview.blocked) {

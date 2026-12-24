@@ -14,7 +14,12 @@ import {
 } from '../src/consent/chain.js';
 import { canonicalJson } from '../src/consent/canonical.js';
 import { similarKeys } from '../src/consent/subject-key.js';
-import { ConsentLedger, verifyEvidence, type RecordInput } from '../src/consent/index.js';
+import {
+  ConsentLedger,
+  anonymousSubject,
+  verifyEvidence,
+  type RecordInput,
+} from '../src/consent/index.js';
 
 const SECRET = 'synthetic-ledger-secret-0123456789';
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-keys-'));
@@ -243,5 +248,30 @@ describe('similarKeys: numbers with zeros, in linear time', () => {
     const started = performance.now();
     similarKeys(`${'0'.repeat(80_000)}x`);
     expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
+describe('a visitor without an account', () => {
+  it('cannot decide for a customer by sending her key as the id', () => {
+    const { l, granted } = open();
+    const id = '0f6f2c1e-6a53-4c0f-9d0c-3f1c6f5d2b7a';
+    l.record(marketing(id, 'withdrawn')); // a customer whose key is a UUID too
+    const visitor = anonymousSubject(id);
+    expect(visitor).toBe(`anon:${id}`);
+    l.record(marketing(visitor ?? '', 'granted'));
+    expect(granted(id)).toBe(false);
+    expect(granted(visitor)).toBe(true);
+    for (const made of [
+      '42',
+      'anna@x.pl',
+      'a'.repeat(16),
+      `${id} `,
+      `anon:${id}`,
+      '',
+      null,
+      undefined,
+    ])
+      expect(anonymousSubject(made)).toBeUndefined();
+    l.close();
   });
 });

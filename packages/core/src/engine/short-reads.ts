@@ -87,3 +87,43 @@ export async function withinTime<T>(
     await client.query(`SET LOCAL statement_timeout = ${usual}`).catch(() => undefined);
   }
 }
+
+/** The search has no time left. Thrown by the connection `limited` gives, and caught where a table is named. */
+export class OutOfTime extends Error {
+  constructor() {
+    super('the search is out of time');
+  }
+}
+
+/**
+ * The same connection for a search in many steps that share one `end`: no query may take longer than what
+ * is left of it, and after it none is sent. Built on `withinTime` alone, so a connector with a `withinTime`
+ * of its own needs nothing else.
+ */
+export function limited(client: pg.Client, end: number, usual: number): pg.Client {
+  type Send = (this: pg.Client, ...args: unknown[]) => Promise<unknown>;
+  return new Proxy(client, {
+    get: (target, name): unknown => {
+      const value: unknown = Reflect.get(target, name);
+      return name === 'query'
+        ? async (...args: unknown[]) => {
+            const r = await withinTime(client, end, usual, async (reader) => ({
+              answer: await (Reflect.get(reader, 'query') as Send).apply(reader, args),
+            }));
+            if (r === undefined) throw new OutOfTime();
+            return r.answer;
+          }
+        : value;
+    },
+  });
+}
+
+/** Undefined: the time ended on the way, and nothing is known. */
+export async function inTime<T extends object>(work: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof OutOfTime) return undefined;
+    throw error;
+  }
+}

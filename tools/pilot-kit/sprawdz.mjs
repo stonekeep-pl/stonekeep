@@ -7,7 +7,7 @@
  * (tools/test-network); on Linux the whole proof also runs in a network of its own, without a route out,
  * where the system allows that. `npm`, `npx`, `curl` and the like are traps. Exit 0: all passed, 1: not.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   cpSync,
@@ -17,6 +17,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -103,7 +104,28 @@ try {
       !existsSync(join(kit, '..', 'stonekeep')),
     r.all,
   );
+  // killed in the middle: the folder of the program is not there yet, and the next run just works
+  const half = `${app}.w-trakcie`;
+  const begun = spawn(process.execPath, ['instaluj.mjs', app, '--fingerprint', fingerprint], {
+    cwd: kit,
+    env: pc.env,
+    stdio: 'ignore',
+  });
+  const ended = new Promise((done) => begun.once('exit', done));
+  while (begun.exitCode === null && !existsSync(join(half, 'node_modules')))
+    await new Promise((next) => setTimeout(next, 2));
+  begun.kill('SIGKILL');
+  await ended;
+  check(
+    'an installation killed in the middle leaves no half of a program',
+    existsSync(half) && !existsSync(app),
+    existsSync(app) ? 'the folder is there' : 'it was not caught in the middle',
+  );
+  r = node(['instaluj.mjs', app, '--remove'], kit);
+  check('and --remove takes away what it left', r.code === 0 && !existsSync(half), r.all);
+  put(half, { 'instalacja-w-trakcie.txt': '', 'node_modules/resztka.js': '' });
   r = node(['instaluj.mjs', app, '--fingerprint', fingerprint], kit);
+  check('the next run does not mind what is left of a killed one', !existsSync(half), r.all);
   check(
     'it installs into an empty folder',
     r.code === 0 && r.out.includes(`Zainstalowano Stonekeep ${facts.version}`),
@@ -315,14 +337,33 @@ try {
       r.code === 0 && readFileSync(runner.GITHUB_STEP_SUMMARY, 'utf8').includes('Stonekeep'),
       r.all,
     );
+    const always = steps.at(-1).if;
+    check('GitHub: pr runs after a failed check too', /^always\(\) && /.test(always ?? ''), always);
+    check(
+      'GitHub: the action keeps the Node.js that the job has chosen',
+      action.runs.steps.find((s) => s.uses?.startsWith('actions/setup-node')).if ===
+        "inputs.cli == ''",
+    );
     const job = parse(readFileSync(join(kit, 'ci/gitlab.yml'), 'utf8'))['dane-osobowe'];
-    const script = job.script.join('\n').replaceAll('/tmp/', `${runner.RUNNER_TEMP}/gitlab/`);
-    mkdirSync(join(ci, 'temp/gitlab'));
-    r = bash(script, {
-      ...pc.env,
-      STONEKEEP_ODCISK: fingerprint,
-      CI_MERGE_REQUEST_DIFF_BASE_SHA: 'main',
-    });
+    const gitlab = () => {
+      rmSync(join(ci, 'temp/gitlab'), { recursive: true, force: true, maxRetries: 5 });
+      rmSync(join(project, 'gl-code-quality.json'), { force: true });
+      mkdirSync(join(ci, 'temp/gitlab'));
+      return bash(job.script.join('\n').replaceAll('/tmp/', `${runner.RUNNER_TEMP}/gitlab/`), {
+        ...pc.env,
+        STONEKEEP_ODCISK: fingerprint,
+        CI_MERGE_REQUEST_DIFF_BASE_SHA: 'main',
+      });
+    };
+    put(project, { 'db/900.sql': 'ALTER TABLE users ADD COLUMN nr_dowodu text;\n' });
+    r = gitlab();
+    check(
+      'GitLab: a red check does not take the report of pr away, and the job stays red',
+      r.code === 1 && existsSync(join(project, 'gl-code-quality.json')),
+      r.all,
+    );
+    rmSync(join(project, 'db/900.sql'));
+    r = gitlab();
     check(
       'GitLab: the job passes and writes its report',
       r.code === 0 && existsSync(join(project, 'gl-code-quality.json')),
@@ -331,7 +372,18 @@ try {
   }
 
   // 5. Removal
+  const beside = join(app, '../inny sklep');
+  put(beside, { 'stonekeep-files.json': '{}' });
   r = node(['instaluj.mjs', app, '--remove'], kit);
+  check(
+    '--remove stops while a project beside the program still has the files of init',
+    r.code === 1 &&
+      r.err.includes('inny sklep') &&
+      r.err.includes('odlacz --apply') &&
+      existsSync(launcher),
+    r.all,
+  );
+  r = node(['instaluj.mjs', app, '--remove', '--keep-project-files'], kit);
   check('--remove takes the whole folder away', r.code === 0 && !existsSync(app), r.all);
   check(
     'nothing is left in the home folder, the caches and the temporary files',
@@ -385,6 +437,15 @@ try {
   refused('a signature that is gone', 'odczytać podpisu', (k) =>
     rmSync(join(k, 'podpis-manifest.sig')),
   );
+  try {
+    symlinkSync(join(kit, 'SUMY.txt'), join(work, 'proba-dowiazania'));
+    refused('a link in the kit', 'dowiązanie', (k) =>
+      symlinkSync(join(kit, 'SUMY.txt'), join(k, 'paczki/skrot.txt')),
+    );
+  } catch (error) {
+    if (error.code !== 'EPERM') throw error;
+    say('--    this account may not make links; a link in the kit was not tried');
+  }
   refused('signed with another key', 'innym kluczem', (k) => {
     for (const f of signing.SIGNATURE_FILES) rmSync(join(k, f));
     signing.signFolder(k, {

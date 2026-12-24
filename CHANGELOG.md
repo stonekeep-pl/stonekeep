@@ -2,8 +2,100 @@
 
 ## Unreleased
 
+### Before you update from 0.9.0
+
+In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
+
+- **A CI job written by `init` of 0.9.0 takes this version on the day it is published.** It runs `npx --yes @stonekeep/cli check`
+  without a version. The wider rules find fields that 0.9.0 passed over (for example `saldo`, `darowizna`, `wywiad`), so
+  `check` can exit 1 on code nobody changed. Run it locally first; then add the fields with `scan`, or pin the version in the
+  workflow. `init --ci github --force` writes a pinned workflow and keeps the old file beside it.
+- **0.9.0 refuses files that this version has written:** a data map of version 2, `"language"` in `stonekeep.config.json`, and
+  `owner`, `sharedRows` or `unrelatedTables` in `stonekeep.connector.yaml` (the answers of a dry run in a terminal). Every
+  command of 0.9.0 that reads them exits 2. Commit the files before you update, and let the whole team update together.
+- **Scripts that read the text of `check` lose their numbers:** "personal data fields detected" is now "pola z danymi osobowymi: N".
+  Read `--format json` (`ok`, `unmapped`) or the exit code.
+
 ### Breaking or visible changes
 
+- **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only
+  and change no byte. The columns of this version are added with the first new entry, with a copy of the file beside it
+  (`.kopia-0.9.0`) and a sentence that says so. Entries, hashes and the signed head stay as they were.
+  `verify-ledger` without a ledger is now an error; it used to make an empty one and call it valid.
+- **The consent banner stores and sends nothing that recognises a visitor before a choice.** 0.9.0 made a random id with
+  the first request. Now a visitor without an account gets one with the first consent; a refusal stays in the browser, without
+  an id and without a request; after everything is withdrawn the id is removed. An existing backend has to answer a `GET` without
+  an id with `{ "purposes": {} }`. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
+  visitor from being taken for the key of a customer.
+- **The choice can be changed.** After it the banner leaves a button that opens the settings; `<ConsentSettingsButton>` or
+  `openSettings()` puts it where the site wants. Without any of them the text no longer promises a change.
+- **The banner is a region and no longer calls itself a dialog.** Tests and styles that look for `role="dialog"` have to
+  look for `region` or `data-stonekeep-banner`. It takes the focus only when the visitor opens it, and gives it back.
+- **All texts of the banner can be changed**, Polish ones are ready (`language="pl"`), and the language is marked.
+- **Only `true` and `false` from a consent server are decisions.** `"yes"` used to hide the question.
+- **`stonekeep setup` asks before the names of the schema go to the AI service**, and says to whom and how many.
+  Without a terminal it sends nothing unless `--send` is given: a script that runs `setup` without `--offline` has to add it.
+- **The GitHub Action runs the version of Stonekeep it belongs to** and no longer whatever is newest. `version: latest` still
+  does that when you write it.
+- **`stonekeep init`** names the default branch of the repository in the GitHub workflow instead of `main`, fixes the versions of
+  setup-node and TypeScript, and leaves no token behind after the checkout.
+- **Make the documents again if you made them with an earlier version.** A review of every legal statement against the
+  sources found sentences that said more than anyone had checked. The information clause no longer says
+  "we do not transfer data to third countries" when the record has no transfer (it asks you to check each provider), tells
+  of the objection against direct marketing in a paragraph of its own where the data serve marketing, and asks for the
+  answer to "do you have to give the data" per basis when there are several. The letter on access asks for named
+  recipients and for transfers (Art. 15(1)(c) and (2)); the letter on erasure no longer says that all data were erased
+  and carries the reasons, the complaint and the court when a part is kept. Fines, the freelancer's role, the DPIA
+  and the periods for special categories are worded as the articles are. The record of processing and the advice say
+  that the record is the controller's, not the DPO's, and that an agreement under Art. 28 is needed with whoever
+  processes on your behalf, not with every recipient. In `Moja firma` the shop keeps data for claims under a legitimate
+  interest, not under the contract, and "E-mail sending" is two answers: a provider in the EEA (no transfer) and one
+  outside it. **An answer saved earlier is still read, but it is shown as unknown** and the console asks you to
+  choose again. Nothing in a text for customers is a note to the owner any more: every open question is an `[UZUPEŁNIJ: ...]` field.
+  The clause names the right to withdraw consent for health data given on explicit consent (Art. 13(2)(c) with
+  Art. 9(2)(a)); the note to the owner at the head of the clause is a field to delete. A new advice points to Art. 398
+  of the Polish Electronic Communications Law for offers sent by e-mail, SMS or phone, whatever the GDPR basis.
+  Run `stonekeep dokumenty --force` and `stonekeep ropa` again and fill the new `[UZUPEŁNIJ: ...]` fields.
+- **A record at a service is no longer taken for hers because of the address alone.** Stripe, Auth0, Mailchimp,
+  GetResponse and Fakturownia deleted the only record with her e-mail; it could be somebody else's, for example after a
+  restored backup. Now only the same full name proves whose it is (`identity.name` in the connector config), and only when nothing
+  contradicts, such as another phone (`identity.phone`) or another record with the address; or a person answers with the
+  number of the record, or with `wszystkie` for all of them. A name may stand in two columns (`identity.firstName`,
+  `identity.lastName`). The dry run says why each record is taken for hers, and the code of the plan covers the records. Without `identity.name` every such record is asked about. Answers "not hers" stay in
+  `stonekeep.contacts.json` as marks with a slow key (scrypt) and protect the record in every later case.
+- **`stonekeep panel plik` finds the person in more spellings:** names in every case of Polish grammar, invisible
+  characters, look-alike letters, a phone with words between its digits, a long number in every field. The company's own
+  data are let through only when `stonekeep.config.json` names exactly that value and a reason (`panel.allow`); the
+  panel gets the list. The address of GetResponse in our own instruction no longer stops a file. A report that changed
+  after the case report, or an assessment that does not follow from the report, is refused.
+- **The period for an answer is a rule now, not advice** (art. 12(3)): `request-status --assign-to` keeps one day of
+  receipt for a case, refuses one in the future or after the run, and takes more than a month only with `--reason` and
+  `--told-on`. After a missed month a day is an internal one, at most 30 days ahead. The same is checked when the file is read.
+- **`init --force` loses nothing:** what it replaces stays beside the file as `.kopia-1`, `.kopia-2` and so on.
+- **The first day is easier:** a Laravel shop is told `php artisan schema:dump`; a place that cannot be written to is named
+  without a stack trace; a category that no rule knows is named and does not count as confirmed; and `init` ends with the
+  way to the request of a person (`setup`, `discover`).
+- **The template of the record knows no legal basis:** it says `TODO`, the record counts it as open, and the notice for
+  people asks for it instead of concluding something.
+- **"Not found" at GetResponse and Fakturownia is no "not there":** nobody says how they compare capital letters, so the
+  result names the forms that were searched.
+- **Who decides:** the controller, so the client; the IOD advises. `stonekeep panel odpowiedzi` reads answers of the
+  role `administrator danych` and shows the opinion of the IOD beside them. The opinion changes no answer. Files of an
+  older panel, where the IOD answered, are still read, and the command says so. The examples tell it the same way.
+- **Legal texts checked against the sources of 20 December 2026:** invoices in KSeF have their own period (art. 112aa),
+  the example counts five years from the end of the year in which the tax was due, what stays in Stripe is no longer
+  called anonymised, and `request-status --due` refuses a day later than the three months of art. 12(3).
+- **`stonekeep init`** leads once through `scan`, `check`, `flows`, `pr` and `wydanie`, with commands that fit this
+  project, and says which name the report will use and where it comes from. It speaks the language of the settings. Its CI files name one version of Stonekeep,
+  and judge every pull or merge request with `pr`. A file of an older version keeps working; `init` says what it lacks.
+- **`stonekeep flows --init`** writes the section `flows` with the recipients that the code names, as a proposal.
+  Without the section, `flows` says so in Polish. `scan` and `check` point to `stonekeep migracja` when the map is old.
+- **An early end names the services.** When `export --with-providers` stops before they were asked, or after they were read
+  and before a file was written, it says which, also in `--json` (`providersNotAsked`).
+- **The dry run of `delete`** names the services that are searched by the address alone, and proposes the lines
+  for the name and the phone with the columns of this project, so that fewer records have to be asked about.
+- **Reports for a client:** dates read "20 grudnia 2026" everywhere, verdicts and headings are never broken inside a word,
+  and a simulation says so beside each result.
 - **Fields of two schemas are two fields.** `auth.users.email` and `app.users.email` had one entry and one
   decision. Now the schema (SQL, Prisma, TypeORM), a named data source (`sources` in the config) and the
   owner of the map (`organization`, `project`) are part of the identity. Such a map is written as version 2,
@@ -27,6 +119,24 @@
   says pay, debt, balance or income, so `donations.amount` leaves the map. Amounts of contributions, deductions and bonuses
   stay questions, and so do gross and net without goods, an order or an invoice. Lines, payments and returns belong to the
   person who ordered, by the names of the keys too. `pr` and `wydanie` name such columns that are new in one line.
+- **A column is new in `pr` and `wydanie` when its table did not have it.** The name used to count as old when the same word
+  stood anywhere in that file, and a new column in a table that nobody has assessed was not named at all.
+- **`scan` and `check` speak Polish** unless the project says `"language": "en"` in `stonekeep.config.json` or the command has
+  `--lang en`. JSON and SARIF stay as they were. What the scanner says about a single broken file is still English.
+- **One meaning has one name in `przejrzystosc` and `wydanie`:** `--role`, `--reason`, `--due`, `--date`, `--datamap`, `--out`
+  and `--release` (the name of the new version). The old names work.
+- **An earlier report in the project folder is no change of the project**, so the next report of a release no longer calls a
+  committed version a draft. Reports that wait for answers say how these come back into the next one.
+- **`porady` and `breach` follow the same order for the language** as `scan` and `check`. `breach` spoke English by default.
+  What the parser says about a broken file, and the refusals of `delete`, `mask`, `export`, `breach` and `request-status`, are in
+  Polish. JSON and SARIF keep the words of the parser.
+- **Without a data map, or with a damaged one, the commands say in Polish what to do.** It is the first thing that somebody new
+  can meet. `--lang en` and `language` in the configuration keep the English sentence.
+- **`panel` has the option names of the other commands:** `--type`, `--report`, `--status`, `--person`. The old names work.
+- **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
+  project, and they say so now.
+- **The name of the project in a report** comes from the settings, from `package.json` and only then from the folder. One
+  line says which, unless somebody chose it.
 - **`pr` and `wydanie` read the TypeScript in Vue, Svelte and Astro components**, on the right lines. The markup is not read:
   a component whose markup changed is named, and one whose script stops being TypeScript in the change stops it.
 - **The first comparison is a comparison.** Where the earlier version had no data map, `pr` and `wydanie` read its schema
@@ -58,6 +168,11 @@
 - **Evidence of people in a table outweighs its name.** A birth date, a state number, a name that is no label, an own
   e-mail or phone make a table one of people also when it is called `zespol`, `sklep` or `workspace`. A carrier with
   a phone of its own is a question now.
+- **`delete` and `export` ask before they write your answers** into `stonekeep.connector.yaml`. They show the lines and
+  keep the file as it was beside it (`stonekeep.connector.yaml.kopia-1`). The dry run wrote them without a word and
+  ended with "niczego nie zmieniono"; it speaks of the database now and names the file. **0.9.0 does not read a file
+  with such answers** (`owner`, `sharedRows` and others): go back to the copy for it. Ctrl+D at a question ends the
+  command with exit code 5 and a sentence, not a stack trace.
 - **MCP `dry_run_delete`** without settings uses only the `stonekeep.connector.yaml` in the workspace
   root, with `STONEKEEP_DATABASE_URL` and no SaaS connectors. List other configs in
   `STONEKEEP_MCP_DRY_RUN` (the list replaces the default); `off` disables the tool.
@@ -124,9 +239,19 @@
 - **A table the search did not reach in time is named for that**, before any other reason, and nothing else is asked
   about it. No ready line is offered any more that would end the search of a column the program can read. An empty
   table of another schema, such as the template of `pg_partman`, holds nothing open.
+- **`connection.searchTimeoutMs` is one limit for the whole search of one run.** Every part of the search used to start
+  its own, and reading the rows that were found had none, so a run could take several times as long as the config says.
+  On a large database more tables may be named as not reached; give the search more time there.
+- **The search reads each table fewer times.** A short comparison goes before the long pattern, the table of people is
+  read once for everything somebody else may have too. A dry run in the terminal searches once. The
+  same places and the same spellings are looked for.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
+- **An accepted function is asked about again when something else can reach it.** It was accepted while a name was
+  passed to it; once a trigger, a view, a default or a check on the way passes an address, the acceptance ends. Bodies
+  written with `BEGIN ATOMIC` are read now, and a function behind an operator of your own is followed. Before, such a
+  body was not seen at all, also where it writes to a table on another server.
 - **A look starts no function of yours that nobody accepted.** A dry run of an anonymization tried its placeholders
   against `CHECK` constraints and domains, and that ran the functions behind them. Now it says what it did not try. What
   reading alone starts, such as a policy of row level security, is named before the first table is read, and the
@@ -281,6 +406,49 @@
 - A Prisma model or TypeORM class without its closing brace is reported as incomplete, so `check`
   fails instead of passing over the fields in it.
 
+### A project that somebody else wrote
+
+- **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
+  not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
+  write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the
+  same option in `check`, `flows`, `pr`, `wydanie`, `ropa`, `porady`, `dokumenty`, `policy`, `migracja` and
+  `przejrzystosc`. `pr` and `wydanie` then compare with the schema of the earlier version, because a map outside of
+  the repository has no history. Settings given by `--config` from outside may also name files beside them. The
+  connector config of `delete` and `export` is written by the owner of the database and may name files anywhere, as
+  before. Nothing is written through a link that leads out, and a questionnaire attaches no evidence from outside.
+- **An error about a file that cannot be parsed says where, never what.** The parsers quoted the line.
+- **Expressions of a project cannot hang a scan.** `^(a+)+$` in `extraRules`, a `rulesFile`, `exclude` or `sources` is
+  matched in steps that are counted, not by trying every way. Back references (`\1`) are refused, and an expression
+  has at most 2000 characters. Of several matches at one place the longest counts, also for `.*?`.
+- **All schemas of a project together have a limit:** 25 MB and two minutes for reading. What was not read is named
+  and the scan is incomplete: `check` ends with 1, unless `--allow-incomplete`. Judging the names has two minutes
+  too and ends with 2. JSON and YAML that can be no schema do not count. Files with many thousand tables are
+  read many times faster.
+- **Control characters in names are written as `\u001b`** by every command and in the files it makes. Only `scan`,
+  `check` and `pr` did that.
+- **A reader that closes the pipe** (`stonekeep report verify ... | head`) ends the output without an error, and the exit
+  code stays the one of the result. It became 1 with a stack trace.
+- **An answer of a service longer than 10 MB is not read to its end** (`answer_too_large`). After a write it is
+  unknown whether the change was made, as after a lost answer.
+
+### One request through the shop, the newsletter, the invoices and the payments
+
+- **New connectors `getresponse` and `fakturownia`**, written from the public documentation and checked against
+  local mocks only. Both read back what they changed. Several contacts or client cards that fit stop the run
+  before the database is touched; `getresponse.contactIds` and `fakturownia.clientIds` name the right one.
+- **`fakturownia` never changes, cancels or deletes an invoice.** A client card with invoices stays and loses
+  only its contact data; the invoices are compared before and after.
+- **`stonekeep export --with-providers`** also copies the person's data from the services that can give it
+  (GetResponse, Fakturownia) into `<name>-uslugi.json`, and names the others. One service that was not
+  read in full makes the whole copy incomplete: `complete: false` and exit code 4, as for the database.
+- **PayU and Przelewy24:** an entry marked as a sandbox, which is the default, is refused when `apiBase` is the
+  production address. Say `environment: production` when you mean it.
+- **Manual steps have an instruction, a person, a day and a confirmation.** `request-status --assign-to` and
+  `--confirm` write them into the decisions file (`tasks`, `confirmations`). A missing confirmation keeps the
+  request open. 0.9.0 refuses a decisions file with `tasks`.
+- Example: `node examples/sklep-wisla/dostawcy/scenariusz.mjs` takes one request through four services, with
+  failures, two resumed runs and a second customer who stays untouched.
+
 ### "The run succeeded" is no longer "the request is done"
 
 - The deletion report has `request`: `closable`, `open` or `simulation`, with the state of every
@@ -302,6 +470,19 @@
 
 ### New
 
+- **The report of a run names the plan that was approved.** It used to write a code of its own, with the minute of
+  the run, so an approval given more than a minute earlier could not be matched with the report.
+- **A record that is still there after its deletion** is called that (`still_there`), and the run no longer ends
+  "without technical errors": it counts as partial, exit 3. GetResponse and Fakturownia read back after each change.
+- **A list at a provider that never ends** stops the run after 500 pages or 50,000 entries, before anything is
+  changed there. Until now it filled the memory.
+- **Example `examples/sklep-wisla/przebieg.mjs`**: two clients of one agency, from a change of the schema in the
+  GitHub and GitLab files to a closed request and a signed report. The CI scripts run in the local bash; no
+  machine of GitHub or GitLab takes part, and the output says so.
+- **`stonekeep panel plik` and `stonekeep panel odpowiedzi`**: one file for the agency panel (a case, a release
+  or a questionnaire; the reports byte for byte, signed with `--key`) and the decisions of the IOD back from it.
+  Nothing is sent. A file that holds an e-mail address, a long number or a value from `--osoba` is refused.
+  `--apply` adds the allowed answers to `stonekeep.policy.yaml` and never replaces another decision.
 - **`stonekeep pr --base <ref>`** (alias `zmiany`) judges what a change does to personal data: new fields,
   recipients, transfers to AI, removed masking, retention. The client sets the rules in
   `stonekeep.change-policy.yaml`: show, require a review, block. Exceptions need an owner, a reason, one
@@ -399,6 +580,12 @@
 
 ### Corrected
 
+- **`stonekeep setup` shows what the model wrote instead of obeying it.** Control characters in its notes could clear the
+  screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
+  terminal and in the file as the text of the model.
+- **The MCP server marks names and texts of the project as untrusted data** in every answer and in its instructions, and
+  a long answer comes in parts (`part`) that say what is missing. 1 MB of schema used to give an answer of 6 MB. The
+  mark lowers the risk that a model obeys a column name; it does not remove it.
 - `ropa` and `dokumenty` printed yesterday's date between midnight and 1 or 2 a.m. in Poland.
 - A column added by `ALTER TABLE` in a file that sorts before the file that creates the table was lost
   without a warning. With `CREATE TABLE IF NOT EXISTS` the whole table was lost. Both are read now.

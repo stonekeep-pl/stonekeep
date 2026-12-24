@@ -15,6 +15,8 @@ export type {
 export { StonekeepError, errorMessage } from './errors.js';
 export { MissingPackageError, packageSpecs } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
+export { parseJsonText } from './json-text.js';
+export { insideProject, ownFile } from './project-path.js';
 export {
   CONFIG_FILENAME,
   MIGRATION_BACKUP_FILENAME,
@@ -33,12 +35,13 @@ export {
   writeDataMap,
 } from './datamap.js';
 export { ambiguousText } from './identity.js';
-export { check, type CheckResult } from './check.js';
+export { check, oldNames, type CheckResult } from './check.js';
 export { toSarif } from './sarif.js';
 export {
   byReviewPriority,
   oneQuestionPerField,
   printable,
+  printableText,
   reviewPriority,
 } from './review-types.js';
 export { renderReviewMarkdown, reviewMessage } from './review-render.js';

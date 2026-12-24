@@ -16,11 +16,11 @@ z prawem. To nie jest porada prawna.
   informacji: `` `orders.adres_dostawy` `` w tekście albo komentarz `<!-- stonekeep: orders.adres_dostawy -->`.
   Nazwa pola nigdy nie służy do zgadywania celu, podstawy prawnej ani odbiorcy. Jeśli w informacji nie ma
   odwołań, nie powstaje żadna propozycja i polecenie mówi to wprost.
-- **Potwierdza człowiek.** Każda decyzja wymaga roli osoby: `--kto IOD`. To rola (IOD, właściciel sklepu),
+- **Potwierdza człowiek.** Każda decyzja wymaga roli osoby: `--role IOD`. To rola (IOD, właściciel sklepu),
   nie nazwisko i nie adres e-mail.
 - **„Nie ustalono" jest dozwolone.** Taka odpowiedź zostaje w kolejce rozbieżności jako sprawa otwarta.
 - **Historia decyzji.** Każda zmiana dopisuje wpis: kto (rola), kiedy, co i poprzednia wartość. Zmiana
-  wcześniejszej decyzji wymaga `--zmien --powod "..."`, a stara wartość zostaje w historii.
+  wcześniejszej decyzji wymaga `--zmien --reason "..."`, a stara wartość zostaje w historii.
 - **Błąd nie jest zielonym wynikiem.** Brak pliku, pusty plik, nieznane pole, sprzeczne decyzje i uszkodzony
   plik stanu kończą się komunikatem po polsku i kodem `2`.
 
@@ -45,23 +45,23 @@ uruchamia skryptów i nie jest przeglądarką.
 
 ```bash
 # 1. wczytaj wersję informacji; Stonekeep proponuje powiązania z odwołań autora
-stonekeep przejrzystosc import informacja-2026-03.md --wersja 2026-03 --kto IOD
+stonekeep przejrzystosc import informacja-2026-03.md --release 2026-03 --role IOD
 
 # 2. zobacz propozycje i zdecyduj
 stonekeep przejrzystosc powiazania
-stonekeep przejrzystosc potwierdz L-78643c6a --kto IOD
-stonekeep przejrzystosc odrzuc L-480d0e44 --kto IOD --uwaga "to zdanie dotyczy innego pola"
-stonekeep przejrzystosc nie-ustalono L-70ce5576 --kto "właściciel sklepu" --uwaga "pytamy prawnika"
-stonekeep przejrzystosc powiaz 2026-03 s-899d3850 users.telefon --kto IOD   # powiązanie dodane ręcznie
+stonekeep przejrzystosc potwierdz L-78643c6a --role IOD
+stonekeep przejrzystosc odrzuc L-480d0e44 --role IOD --uwaga "to zdanie dotyczy innego pola"
+stonekeep przejrzystosc nie-ustalono L-70ce5576 --role "właściciel sklepu" --uwaga "pytamy prawnika"
+stonekeep przejrzystosc powiaz 2026-03 s-899d3850 users.telefon --role IOD   # powiązanie dodane ręcznie
 
 # 3. kolejka rozbieżności (kod 1, gdy coś jest otwarte)
 stonekeep przejrzystosc rozbieznosci
 
 # 4. nowa wersja informacji: porównanie i ponowny przegląd
-stonekeep przejrzystosc import informacja-2026-09.md --wersja 2026-09 --kto IOD
+stonekeep przejrzystosc import informacja-2026-09.md --release 2026-09 --role IOD
 stonekeep przejrzystosc porownaj 2026-03 2026-09
-stonekeep przejrzystosc potwierdz --przeniesione --wersja 2026-09 --kto IOD  # zdania bez zmian
-stonekeep przejrzystosc przeglad newsletter.email --kto IOD --uwaga "sprawdzone z regułą NL-MARKETING"
+stonekeep przejrzystosc potwierdz --przeniesione --release 2026-09 --role IOD  # zdania bez zmian
+stonekeep przejrzystosc przeglad newsletter.email --role IOD --uwaga "sprawdzone z regułą NL-MARKETING"
 
 # 5. propozycje zmian informacji po polsku (Markdown) i zaległe zadania
 stonekeep przejrzystosc eksport --out zmiany-informacji.md
@@ -71,14 +71,14 @@ stonekeep przejrzystosc zalegle
 stonekeep przejrzystosc historia
 ```
 
-Wspólne opcje: `--projekt <katalog>`, `--mapa <plik>`, `--stan <plik>`, `--polityka <plik>`,
-`--rejestr <plik>`, `--reguly <plik>`, `--na-dzien RRRR-MM-DD`, `--json`. Domyślnie polecenie czyta
+Polecenie uruchom w folderze projektu. Wspólne opcje: `--datamap <plik>`, `--stan <plik>`, `--polityka <plik>`,
+`--rejestr <plik>`, `--reguly <plik>`, `--date RRRR-MM-DD`, `--json`. Domyślnie polecenie czyta
 `stonekeep-datamap.json`, `stonekeep.policy.yaml`, `stonekeep.ropa.yaml` oraz `stonekeep.retention.yaml`
 (albo `retencja/reguly.yaml`), jeśli istnieją. Plik wskazany opcją, którego nie ma, jest błędem.
 
 ## Co porównuje kolejka rozbieżności
 
-Kolejka dotyczy ostatnio wczytanej wersji (albo `--wersja`) i **potwierdzonych** powiązań:
+Kolejka dotyczy ostatnio wczytanej wersji (albo `--release`) i **potwierdzonych** powiązań:
 
 | Pozycja                                     | Znaczenie                                                                                  |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -107,20 +107,20 @@ przegląd pola otwiera się, gdy:
    zdanie o odbiorcach lub okresie z odwołaniem do takiego pola.
 
 Schemat bazy i mapa danych nie muszą się zmienić. Przegląd zamyka człowiek:
-`stonekeep przejrzystosc przeglad <pole> --kto <rola>`. Obecny stan reguł i odbiorców staje się wtedy nowym
+`stonekeep przejrzystosc przeglad <pole> --role <rola>`. Obecny stan reguł i odbiorców staje się wtedy nowym
 stanem odniesienia.
 
 ## Zaległe zadania
 
 `stonekeep przejrzystosc zalegle` wypisuje to, czego termin minął: `reviewBy` w polityce, wygasłe wyjątki
-(`expiresOn`), `reviewBy` reguł przechowywania i przeglądy z terminem (`--termin`). Zadanie z terminem
-w dniu dzisiejszym nie jest jeszcze zaległe. Dla testów i raportów wstecz `--na-dzien` ustawia dzień.
+(`expiresOn`), `reviewBy` reguł przechowywania i przeglądy z terminem (`--due`). Zadanie z terminem
+w dniu dzisiejszym nie jest jeszcze zaległe. Dla testów i raportów wstecz `--date` ustawia dzień.
 Kod wyjścia `1`, gdy coś jest po terminie. Sprawdzane są tylko terminy zapisane w plikach projektu.
 
 ## Po przywróceniu kopii zapasowej
 
 ```bash
-stonekeep przejrzystosc po-przywroceniu --kopia 2026-12-10 --kto IOD --termin 2026-12-20
+stonekeep przejrzystosc po-przywroceniu --kopia 2026-12-10 --role IOD --due 2026-12-20
 ```
 
 Przywrócona kopia mogła przywrócić dane, które po jej wykonaniu usunięto na wniosek osoby albo po upływie

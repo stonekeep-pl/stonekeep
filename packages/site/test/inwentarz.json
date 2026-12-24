@@ -126,7 +126,7 @@
                   "name": "Co z fakturami?",
                   "acceptedAnswer": {
                     "@type": "Answer",
-                    "text": "W konfiguracji wskazujesz tabele, które trzeba zachować. Przy usuwaniu ich wiersze zostają, odłączone od osoby, a wybrane pola są anonimizowane. Co zachować i jak długo, decydujesz Ty z księgowym lub prawnikiem."
+                    "text": "W konfiguracji wskazujesz tabele, które trzeba zachować. Przy usuwaniu ich wiersze zostają, odłączone od osoby, a wybrane pola są czyszczone. Jeśli da się je nadal powiązać z osobą, to wciąż dane osobowe. Co zachować i jak długo, decydujesz Ty z księgowym lub prawnikiem."
                   }
                 },
                 {
@@ -712,7 +712,7 @@
     "art. 5 ust. 2 i art. 24",
     "art. 7 ust. 1",
     "Zgłoszenie nie jest wymagane, gdy ryzyko dla praw lub wolności osób jest mało prawdopodobne",
-    "W trudnych sprawach można go przedłużyć o dwa miesiące",
+    "Przy skomplikowanym żądaniu lub wielu żądaniach można go przedłużyć o dwa miesiące, jeśli w pierwszym miesiącu podasz osobie przyczynę",
     "Ty decydujesz",
     "Właściciel ocenia ryzyko",
     "art. 6 ust. 1 lit. a RODO",
@@ -804,6 +804,14 @@
     {
       "id": "index.html JSON-LD SoftwareApplication.description",
       "powod": "2026-12-16: „zatrzymuje build” jest prawdą tylko z kontrolą w CI, zdanie „Nowe pole bez wpisu w mapie nie przejdzie kontroli.” zawsze (S142). Oczekiwany opis zmieniony razem ze stroną, porównanie JSON-LD działa dalej."
+    },
+    {
+      "id": "index.html faq: Co z fakturami?",
+      "powod": "2026-12-20: pola po czyszczeniu mogą nadal wskazywać osobę, więc zdanie mówi „czyszczone”, nie „anonimizowane” (art. 4 pkt 1 RODO); sprawdzenie prawa, PRAWO-1 pkt 6."
+    },
+    {
+      "id": "index.html terminy: 1 miesiąc",
+      "powod": "2026-12-20: przedłużenie o dwa miesiące wymaga złożonego żądania lub wielu żądań i informacji o przyczynie w pierwszym miesiącu (art. 12 ust. 3 RODO); sprawdzenie prawa, PRAWO-1 pkt 11."
     },
     {
       "id": "index.html form novalidate",

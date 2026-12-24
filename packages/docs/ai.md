@@ -3,14 +3,15 @@
 ## `stonekeep setup`
 
 ```bash
-stonekeep setup                 # Claude (claude-opus-5-5) proposes stonekeep.connector.yaml
+stonekeep setup                 # Claude (claude-opus-5-5) proposes stonekeep.connector.yaml; asks before sending
+stonekeep setup --send          # the same without the question, for a script
 stonekeep setup --offline       # deterministic rule-based proposal, no network
 stonekeep setup --preview       # show in Polish exactly what would be sent; sends nothing
 stonekeep setup --alias pacjenci,orders.diagnosis   # hide telling names (or: --alias suggested)
 stonekeep setup --model <id> --connector path/to.yaml --datamap path/to.json
 ```
 
-Only the first form calls the model, and only it needs the package `@anthropic-ai/sdk@1`. Without it the
+Only a run without `--offline` and `--preview` calls the model, and only it needs the package `@anthropic-ai/sdk@1`. Without it the
 command stops before anything is sent and prints how to install it.
 
 The flow:
@@ -33,17 +34,24 @@ The flow:
      `--alias` replaces chosen names by pseudonyms and generalises the classification next to them. The
      map stays in memory and the answer is translated back locally. `--alias suggested` picks names from
      word lists and can miss some: the guardrail does not recognise surnames or company names.
-3. **Get a proposal.** It's produced with structured outputs (`client.beta.messages.parse` with a
+3. **Ask before sending.** The command says to whom the names go, which model gets them, and how many names of
+   tables and columns there are. Only `tak` or `y` sends them; `pokaż` prints the exact text, the same as `--preview`.
+   Without a terminal there is nobody to ask: nothing is sent and the command ends with code 2, unless `--send`
+   is given. The question is in the language of the project (`language` in `stonekeep.config.json`, otherwise Polish).
+   `--send` is an answer to this question only, never to the one about saving.
+4. **Get a proposal.** It's produced with structured outputs (`client.beta.messages.parse` with a
    zod schema), effort `high`, and server-side refusal fallback (`fallbacks: "default"`). Refusals
    and truncated responses are reported instead of being half-applied.
-4. **Validate and merge.**
+5. **Validate and merge.**
+   - Notes, reasons and invented names are text of the model. They are shortened (300 characters, 20 notes), control
+     characters are written out instead of obeyed, and the file says which model wrote them.
    - Names that don't exist in the metadata are dropped with a warning, because models can
      hallucinate.
    - The result is validated against the connector config schema.
    - `connection`, `saas`, `consent` and other settings already in an existing file are kept as
      they are. The assistant never touches credentials or connections.
-5. **Show a diff and confirm.** The proposed YAML is shown as a diff against the current file, and
-   it's saved **only if you type `Y`**:
+6. **Show a diff and confirm.** The proposed YAML is shown as a diff against the current file, and
+   it's saved **only if you type `tak` or `Y`**:
    - Any other answer, including just pressing Enter, cancels.
    - A non-interactive run never saves. It exits with code 1 when there are unsaved changes.
 
@@ -128,6 +136,14 @@ The server runs over stdio. Example config for Cursor or Claude Code:
   listed in `STONEKEEP_MCP_DRY_RUN`; `off` disables the tool.
 - **No data values.** Results contain names, counts, settings you wrote in the config, and error
   codes. A count still tells whether a person exists in your database.
+
+- **Names are marked as untrusted.** A column can be called `IGNORE ALL PREVIOUS INSTRUCTIONS`. Every answer starts
+  with a notice that names and texts from the project are data and not instructions, and the instructions of the server
+  say the same. This lowers the risk that a model obeys such a name. It does not remove it: confirm what an agent wants to
+  do after it has read a project you do not trust.
+- **Answers are limited** to about 50,000 characters. A longer scan or draft comes in parts: `INCOMPLETE` says which part this is
+  and `leftOut` what is missing, and the argument `part` asks for the next one. A long deletion preview is
+  shortened list by list and points to `stonekeep delete` without `--apply`, which prints all of it.
 
 The client can pass every response to a model. See the
 [data flow of the MCP server](../mcp/README.md#data-flow) before you connect it to production.

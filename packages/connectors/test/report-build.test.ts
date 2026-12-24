@@ -490,7 +490,8 @@ describe('client report', () => {
     const late = buildReports(input(report, { dsar: { case: extended }, today: '2027-01-30' }));
     expect(late.client.nextDate).toEqual({
       on: '2027-01-29',
-      meaning: 'Termin odpowiedzi osobie już minął.',
+      meaning:
+        'Termin odpowiedzi osobie już minął i prawo nie daje więcej czasu. Trzeba odpowiedzieć bez zbędnej zwłoki.',
     });
   });
 
@@ -527,6 +528,19 @@ describe('client report', () => {
       unknown: true,
       text: 'Nie wiadomo, co się stało z tymi danymi.',
     });
+  });
+
+  it('a service in test mode: the client reads that, and the case stays open', async () => {
+    const report = await run();
+    const lives = { resource: 'live_data', state: 'unknown', reason: 'not_measured' } as const;
+    Object.assign(report.connectors[1] ?? {}, {
+      coverage: [{ ...lives, count: null, cause: 'test_mode' }],
+    });
+    const { client } = buildReports(input(report, { confirmations: [] }));
+    expect(client.items.map((i) => i.text)).toContain(
+      'Usługa działała w trybie testowym: prawdziwych danych nie sprawdzono.',
+    );
+    expect(client.state).toBe('to_complete');
   });
 
   it('refuses to mix projects, cases and runs', async () => {
@@ -1217,13 +1231,14 @@ describe('a case that ended without the work', () => {
       nextDate: { on: '2026-12-31' },
     });
     expect(before.html).toContain('rozstrzyga prawnik');
-    expect(before.html).toContain('Obiecany termin odpowiedzi końcowej: 2027-01-20');
+    expect(before.html).toContain('Obiecany termin odpowiedzi końcowej: 20 stycznia 2027');
     expect(before.html).not.toContain('odpowiedź dostawcy płatności');
 
     const late = on('2027-01-21');
     expect(late.client.nextDate).toEqual({
       on: '2027-01-04',
-      meaning: 'Termin odpowiedzi osobie już minął.',
+      meaning:
+        'Termin odpowiedzi osobie już minął i prawo nie daje więcej czasu. Trzeba odpowiedzieć bez zbędnej zwłoki.',
     });
     expect(late.html).toContain('nie został dotrzymany');
     expect(late.technical.interim?.sourceUrl).toMatch(/^https:/);

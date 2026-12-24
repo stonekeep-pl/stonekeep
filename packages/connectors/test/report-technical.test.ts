@@ -150,6 +150,14 @@ describe('collectReportContext', () => {
     const clean = collectReportContext(d);
     expect(clean.commit).toMatch(/^[0-9a-f]{40}$/);
     expect(clean.dirty).toBe(false);
+    // an earlier report of ours in the project is no change of it, and anything beside it is one
+    mkdirSync(join(d, 'raport'));
+    writeFileSync(join(d, 'raport', 'raport-wydania.html'), 'x');
+    writeFileSync(join(d, 'raport', 'manifest.json'), '{}');
+    expect(collectReportContext(d).dirty).toBe(false);
+    writeFileSync(join(d, 'raport', '002.sql'), 'x');
+    expect(collectReportContext(d).dirty).toBe(true);
+    rmSync(join(d, 'raport', '002.sql'));
     writeFileSync(join(d, 'untracked.txt'), 'x');
     const dirty = collectReportContext(d);
     expect(dirty.dirty).toBe(true);

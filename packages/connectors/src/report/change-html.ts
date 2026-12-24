@@ -4,19 +4,8 @@
  * the page of a request: inline CSS, no scripts, no requests, every value escaped.
  */
 import { CSS, list, or, section, shape } from './client-html.js';
-import { cssString, esc } from './escape.js';
+import { cssString, dayPl, esc } from './escape.js';
 import type { ChangeReport, ChangedField } from './types.js';
-
-const MONTHS =
-  'stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia'.split(
-    ' ',
-  );
-/** `2026-12-14` -> `14 grudnia 2026`. Not `Intl`: the page must be the same on every computer. */
-export function dayPl(iso: string | null | undefined): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
-  const month = MONTHS[Number(m?.[2]) - 1];
-  return m && month ? `${Number(m[3])} ${month} ${m[1] ?? ''}` : 'brak daty';
-}
 
 const STATE: Record<
   ChangeReport['state'],

@@ -122,9 +122,9 @@
         },
         {
           "kierunek": "out",
-          "dane": "Polecenia usunięcia i anonimizacji",
+          "dane": "Polecenia usunięcia i wyczyszczenia danych",
           "cel": "Twoja baza i usługi",
-          "warunek": "Z --apply: polecenia usunięcia i anonimizacji."
+          "warunek": "Z --apply: polecenia usunięcia i wyczyszczenia danych."
         }
       ],
       "stoi": null,

@@ -1,7 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { writeFileAtomic } from './atomic.js';
-import { StonekeepError, errorMessage } from './errors.js';
+import { StonekeepError } from './errors.js';
+import { readJson } from './json-text.js';
+import { printableText } from './review-types.js';
 import { categorySchema, formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
 import { fieldFinder } from './identity.js';
@@ -43,6 +45,12 @@ const datamapSchema = z
         .strict(),
     ),
     settled: z.record(z.string(), z.enum(OPENNESS)).optional(),
+    renamed: z
+      .record(
+        z.string(),
+        z.object({ from: z.string().min(1), on: z.string().regex(/^\d{4}-\d\d-\d\d$/) }).strict(),
+      )
+      .optional(),
   })
   .strict();
 
@@ -53,19 +61,22 @@ export interface MapOwner {
 }
 
 /**
- * Version 2 only where version 1 cannot say it: a schema, a named source, an owner or the type of a
- * settled column. Other projects
+ * Version 2 only where version 1 cannot say it: a schema, a named source, an owner, the type of a
+ * settled column or an earlier name. Other projects
  * keep a file that 0.9.0 reads too.
  */
 export function createDataMap(
   fields: readonly DataMapField[],
   owner: MapOwner = {},
   settled: Readonly<Record<string, Openness>> = {},
+  renamed: DataMap['renamed'] = {},
 ): DataMap {
   const { organization, project } = owner;
   const known = Object.entries(settled).sort(([a], [b]) => compareStrings(a, b));
+  const names = Object.entries(renamed).sort(([a], [b]) => compareStrings(a, b));
   const scoped =
     known.length > 0 ||
+    names.length > 0 ||
     organization !== undefined ||
     project !== undefined ||
     fields.some((f) => f.id !== `${f.entity}.${f.field}`);
@@ -75,6 +86,7 @@ export function createDataMap(
     project,
     fields: [...fields].sort((a, b) => compareStrings(a.id, b.id)),
     ...(known.length > 0 && { settled: Object.fromEntries(known) }),
+    ...(names.length > 0 && { renamed: Object.fromEntries(names) }),
   };
 }
 
@@ -89,7 +101,7 @@ const ROOM: Readonly<Record<Openness, number>> = {
   text: 2,
   any: 3,
 };
-const letsInMore = (held: Openness, holds: Openness): boolean =>
+export const letsInMore = (held: Openness, holds: Openness): boolean =>
   ROOM[holds] > ROOM[held] || (holds === 'address' && held !== 'address');
 
 /**
@@ -148,7 +160,7 @@ export function serializeDataMap(map: DataMap): string {
   }));
   const { version, organization, project } = map;
   const head = { $comment: DATAMAP_COMMENT, version, organization, project };
-  return `${JSON.stringify({ ...head, fields, settled: map.settled }, null, 2)}\n`;
+  return `${printableText(JSON.stringify({ ...head, fields, settled: map.settled, renamed: map.renamed }, null, 2))}\n`;
 }
 
 /**
@@ -182,13 +194,14 @@ export function parseDataMap(json: unknown, source: string): DataMap {
       `Invalid datamap ${source}:\n${formatZodError(parsed.error)}`,
     );
   }
-  const { version, organization, project, fields, settled } = parsed.data;
+  const { version, organization, project, fields, settled, renamed } = parsed.data;
   return {
     version: version as 1 | 2,
     organization,
     project,
     fields,
     ...(settled !== undefined && { settled }),
+    ...(renamed !== undefined && { renamed }),
   };
 }
 
@@ -199,13 +212,7 @@ export function readDataMap(path: string): DataMap {
       `Datamap not found: ${path}\nRun \`stonekeep scan\` and commit the generated file first.`,
     );
   }
-  let json: unknown;
-  try {
-    json = JSON.parse(readFileSync(path, 'utf8'));
-  } catch (error) {
-    throw new StonekeepError('DATAMAP', `Cannot parse datamap ${path}: ${errorMessage(error)}`);
-  }
-  return parseDataMap(json, path);
+  return parseDataMap(readJson(path, 'DATAMAP', 'Cannot parse datamap'), path);
 }
 
 export function writeDataMap(path: string, map: DataMap): void {

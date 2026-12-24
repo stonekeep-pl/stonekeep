@@ -29,8 +29,12 @@ packages/site/test/makieta
 # tests read these bytes, and the next transfer would overwrite a reformat
 packages/site
 examples/sklep-wisla/raporty/
+examples/sklep-wisla/odbiorca/zapis/
 examples/ankieta-dostawcy/wynik
 
 # Measured code: labels belong to lines, and the held-out sets stay as their authors wrote them
 packages/core/eval/flows/dev
 packages/core/eval/flows/control-*
+
+# Files that the agency panel wrote, byte for byte: the test is about the format of the other side
+packages/cli/test/most/z-panelu

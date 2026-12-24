@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import {
   StonekeepError,
   check,
@@ -10,6 +11,8 @@ import {
   parseCase,
   parseReportLabels,
   parseRequestDecisions,
+  printable,
+  printableText,
   readDataMap,
   type RequestDecisions,
   type ReviewResult,
@@ -40,6 +43,7 @@ import {
 } from './signing-commands.js';
 import { reviewAgainst } from './review-command.js';
 import { textsOf } from './scan-text.js';
+import { projectName } from './project-name.js';
 import type { Io } from './index.js';
 
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
@@ -128,7 +132,8 @@ const isChangeOnly = (flags: ReportFlags): boolean =>
   flags.caseFile === undefined &&
   flags.decisions === undefined;
 
-const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+/** The true names, each sign that could not be seen written as JSON writes it. */
+const json = (value: unknown): string => `${printableText(JSON.stringify(value, null, 2))}\n`;
 
 const KEEP_SUM =
   'Zapisz tę sumę poza folderem raportu, np. w zgłoszeniu. Bez niej nie wykryjesz podmiany pliku razem z manifestem.\n';
@@ -149,7 +154,7 @@ function createChange(flags: ReportFlags, io: Io): number {
   const context = collectReportContext(io.cwd);
   const report = buildChangeReport({
     client,
-    project: flags.project ?? basename(resolve(io.cwd)),
+    project: flags.project ?? projectName(config, io),
     reference: flags.caseNumber,
     today: dateInZone(new Date().toISOString()),
     demonstration: flags.demonstration,
@@ -247,7 +252,7 @@ function create(flags: ReportFlags, io: Io): number {
   const today = dateInZone(new Date().toISOString());
   const decisions: RequestDecisions =
     flags.decisions === undefined
-      ? { retentionApprovals: [], confirmations: [] }
+      ? { retentionApprovals: [], confirmations: [], tasks: [], requests: [], extensions: [] }
       : parseRequestDecisions(read(io, flags.decisions, 'Decisions file'));
 
   const built = buildReports({
@@ -269,6 +274,9 @@ function create(flags: ReportFlags, io: Io): number {
           deletion: {
             report: readJson(io, flags.deletion, 'Deletion report') as AssessableReport,
             savedFile: true,
+            sha256: createHash('sha256')
+              .update(read(io, flags.deletion, 'Deletion report'))
+              .digest('hex'),
           },
         }
       : {}),
@@ -340,9 +348,6 @@ const PROBLEM_PL: Readonly<Record<VerifyProblem['code'], string>> = {
   mixed_projects: 'pliki należą do różnych projektów',
   mixed_reports: 'pliki należą do różnych spraw lub przebiegów',
 };
-/** File names come from the folder under test. */
-const printable = (s: string): string => s.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '?').slice(0, 200);
-
 function verify(dir: string, flags: ReportFlags, io: Io): number {
   if (flags.publicKey !== undefined || flags.fingerprint !== undefined)
     return verifySigned(dir, { ...flags, force: false }, io);
