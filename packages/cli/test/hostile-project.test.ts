@@ -279,6 +279,47 @@ describe('a scan that did not read everything', () => {
   });
 });
 
+describe('a file of the project over a limit', () => {
+  const LONG = `[${'0,'.repeat(300_001)}0]`;
+  it.each([
+    [
+      'settings of 26 MB',
+      'stonekeep.config.json',
+      `{"exclude": ["${'x'.repeat(26 * 1024 * 1024)}"]}`,
+      'scan',
+      /larger than 25 MB, the limit for a JSON file of a project\. Check that it is the right file/,
+    ],
+    [
+      'settings with a long list',
+      'stonekeep.config.json',
+      `{"exclude": ${LONG}}`,
+      'scan',
+      /more than 300000 entries in its lists, the limit for a file of a project\. Check that it is the right file/,
+    ],
+    [
+      'a map with a long list',
+      'stonekeep-datamap.json',
+      `{"version": 1, "fields": ${LONG}}`,
+      'check',
+      /ponad 300000 wpisów, a tyle wynosi granica dla pliku projektu\. Sprawdź, czy to właściwy plik/,
+    ],
+    [
+      'a map of 26 MB',
+      'stonekeep-datamap.json',
+      `{"version": 1, "fields": [], "x": "${'x'.repeat(26 * 1024 * 1024)}"}`,
+      'check',
+      /większy niż 25 MB, a tyle wynosi granica dla pliku JSON projektu\. Sprawdź, czy to właściwy plik/,
+    ],
+  ])('%s: the sentence names the limit and what to do', async (_, file, text, command, said) => {
+    const { top, dir } = place();
+    if (command !== 'scan') await run(['scan', dir], top);
+    writeFileSync(join(dir, file), text);
+    const r = await run([command, dir], top);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toMatch(said);
+  });
+});
+
 describe('a file that cannot be parsed', () => {
   it.each([
     ['stonekeep.config.json', 'scan'],

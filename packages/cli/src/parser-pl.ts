@@ -127,13 +127,19 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
 ];
 
 /** What a person meets who runs a command before the first `scan`, or with a damaged map. */
+const RIGHT_FILE_PL =
+  'Sprawdź, czy to właściwy plik. Projekt, który potrzebuje więcej, skanuj częściami, folder po folderze.';
+
 export function mapProblemPl(message: string): string {
   const gone = /^Datamap not found: (.+)\n/.exec(message);
   if (gone)
     return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie.`;
-  const kind = /^Cannot read datamap (.+?): (not a file|larger than (\d+) MB)$/.exec(message);
+  const kind = /^Cannot read datamap (.+?): (not a file|larger than (\d+) MB)/.exec(message);
   if (kind)
-    return `Nie da się odczytać mapy danych ${kind[1] ?? ''}: ${kind[3] === undefined ? 'to nie jest zwykły plik' : `plik jest większy niż ${kind[3]} MB`}.`;
+    return `Nie da się odczytać mapy danych ${kind[1] ?? ''}: ${kind[3] === undefined ? 'to nie jest zwykły plik.' : `plik jest większy niż ${kind[3]} MB, a tyle wynosi granica dla pliku JSON projektu. ${RIGHT_FILE_PL}`}`;
+  const long = /^Cannot parse datamap (.+?): more than (\d+) entries in its lists/.exec(message);
+  if (long)
+    return `Mapa danych ${long[1] ?? ''} ma ponad ${long[2] ?? ''} wpisów, a tyle wynosi granica dla pliku projektu. ${RIGHT_FILE_PL}`;
   const broken = /^Cannot parse datamap (.+?): ([\s\S]+)$/.exec(message);
   if (broken)
     return `Nie da się odczytać mapy danych ${broken[1] ?? ''}, bo to nie jest poprawny JSON (${broken[2] ?? ''}). Przywróć ją z historii repozytorium albo utwórz na nowo: \`stonekeep scan\`.`;

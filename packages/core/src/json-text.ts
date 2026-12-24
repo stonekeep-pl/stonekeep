@@ -20,13 +20,21 @@ const MAX_OWN_JSON = 25 * 1024 * 1024;
 const MAX_OWN_YAML = 5 * 1024 * 1024;
 /** More columns than a scan judges. */
 const MAX_ENTRIES = 300_000;
+/** What to do when a file of a project is over a limit: it is the wrong file, or a project for parts. */
+const RIGHT_FILE = 'Check that it is the right file.';
+const IN_PARTS = 'A project that needs more is scanned in parts, one folder at a time.';
 
 /** The size of a file, when it may be read: a pipe would be waited for without end. */
 export function refuseLargeFile(path: string | URL): void {
   const most = /\.ya?ml$/i.test(String(path)) ? MAX_OWN_YAML : MAX_OWN_JSON;
   const found = statSync(path);
   if (!found.isFile()) throw new Error('not a file');
-  if (found.size > most) throw new Error(`larger than ${most / 1024 / 1024} MB`);
+  if (found.size > most)
+    throw new Error(
+      most === MAX_OWN_YAML
+        ? `larger than ${most / 1024 / 1024} MB, the limit for a YAML file of a project, which people write. ${RIGHT_FILE}`
+        : `larger than ${most / 1024 / 1024} MB, the limit for a JSON file of a project. ${RIGHT_FILE} ${IN_PARTS}`,
+    );
 }
 
 /** The bytes of a file of the project. Anything else, a pipe above all, is refused before it is opened. */
@@ -47,7 +55,10 @@ export function refuseLongLists(value: unknown): void {
     if (typeof now !== 'object' || now === null) continue;
     const inside: unknown[] = Array.isArray(now) ? now : Object.values(now);
     if (Array.isArray(now) || inside.length > 100) entries += inside.length;
-    if (entries > MAX_ENTRIES) throw new Error(`more than ${MAX_ENTRIES} entries`);
+    if (entries > MAX_ENTRIES)
+      throw new Error(
+        `more than ${MAX_ENTRIES} entries in its lists, the limit for a file of a project. ${RIGHT_FILE} ${IN_PARTS}`,
+      );
     for (const x of inside) if (typeof x === 'object') open.push(x);
   }
 }

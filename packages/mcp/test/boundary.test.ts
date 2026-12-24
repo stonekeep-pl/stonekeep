@@ -523,19 +523,29 @@ describe('a file of a project that is made to fill the memory', () => {
   const LONG = `[${'0,'.repeat(400_000)}0]`;
 
   it.each([
-    ['settings', 'stonekeep.config.json', LARGE, /^stonekeep\.config\.json is larger than 25 MB$/],
-    ['a map', 'stonekeep-datamap.json', LARGE, /^stonekeep-datamap\.json is larger than 25 MB$/],
+    [
+      'settings',
+      'stonekeep.config.json',
+      LARGE,
+      /^stonekeep\.config\.json is larger than 25 MB, the limit for a JSON file of a project\. Check that it is the right file/,
+    ],
+    [
+      'a map',
+      'stonekeep-datamap.json',
+      LARGE,
+      /^stonekeep-datamap\.json is larger than 25 MB, the limit for a JSON file of a project\. Check that it is the right file/,
+    ],
     [
       'settings with a long list',
       'stonekeep.config.json',
       `{"exclude": ${LONG}}`,
-      /more than 300000 entries$/,
+      /more than 300000 entries in its lists, the limit for a file of a project\. Check that it is the right file/,
     ],
     [
       'a map with a long list',
       'stonekeep-datamap.json',
       `{"version": 1, "fields": ${LONG}}`,
-      /more than 300000 entries$/,
+      /more than 300000 entries in its lists, the limit for a file of a project\. Check that it is the right file/,
     ],
   ])('%s: refused before it is parsed or checked', async (_, name, text, said) => {
     put(join(ws, name), text);
@@ -549,7 +559,9 @@ describe('a file of a project that is made to fill the memory', () => {
     for (const tool of ['plan_compliance_yaml', 'dry_run_delete']) {
       const r = await call(tool, { subject: '1' });
       expect(r.isError).toBe(true);
-      expect(r.text).toMatch(/^stonekeep\.connector\.yaml is larger than 5 MB$/);
+      expect(r.text).toMatch(
+        /^stonekeep\.connector\.yaml is larger than 5 MB, the limit for a YAML file of a project, which people write\. Check that it is the right file/,
+      );
     }
   });
 });

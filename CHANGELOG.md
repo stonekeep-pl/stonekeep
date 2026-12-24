@@ -15,6 +15,11 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   command of 0.9.0 that reads them exits 2. Commit the files before you update, and let the whole team update together.
 - **Scripts that read the text of `check` lose their numbers:** "personal data fields detected" is now "pola z danymi osobowymi: N".
   Read `--format json` (`ok`, `unmapped`) or the exit code.
+- **`scan` ends with 4 when it did not read every schema file** (a file it cannot parse, a project over 25 MB, five minutes
+  of work). 0.9.0 ended with 0 and wrote the map all the same; the map is still written, and the files are named. A script
+  or a job that runs `scan` and stops on any code other than 0 stops there now: read `"complete"` in `--json`, or add
+  `--allow-incomplete` where a partial map is enough. The CI files of `init` and the GitHub Action run `check`, whose codes
+  stay the same. A project whose schemas are all read ends with 0 as before.
 
 ### Breaking or visible changes
 
@@ -496,7 +501,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   tables are read many times faster, and a table of 60 000 columns written on one line is judged in seconds
   (45.8 s before on the laptop, 15 s after).
 - **The MCP server reads a file of the project with the limits of the command line:** 25 MB for JSON, 5 MB for YAML, at
-  most 300 000 entries in all lists, counted before the file is checked against its schema, and only a regular file.
+  most 300 000 entries in all lists, counted before the file is checked against its schema, and only a regular file. The
+  sentence names the limit that was met and what to do (check that it is the right file; scan a larger project in parts),
+  in `scan`, `check` and the other commands too.
 - **A pipe is never waited for:** `pr --base`, `odlacz`, `ankieta status` and the map of `pr` refuse a pipe or a device in
   place of a file with a sentence that says so, also where it is the data map (not "not valid JSON").
 - **A map outside of the repository has no earlier version:** `pr` and `wydanie` compare the schemas of both versions
