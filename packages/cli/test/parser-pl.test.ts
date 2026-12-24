@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { main } from '../src/index.js';
 import { mapProblemPl, parserProblemPl } from '../src/parser-pl.js';
+import { unreadSchema } from '../src/changes.js';
 
 const CORE = fileURLToPath(new URL('../../core/src/', import.meta.url));
 /** The templates of the sources, with an example for each value that they put in. */
@@ -102,5 +103,18 @@ describe('a file of the project over its limit', () => {
         'Skipped db/rura.sql: not a regular file (a pipe, a device or a link to one), which is never opened',
       ),
     ).toMatch(/^db\/rura\.sql: to nie jest zwykły plik/);
+  });
+});
+
+describe('a file that pr could not read', () => {
+  it('is a schema file by its name, and only a file when it is a schema by its content', () => {
+    const pipe = (file: string) =>
+      `Skipped ${file}: not a regular file (a pipe, a device or a link to one), which is never opened`;
+    expect(unreadSchema(pipe('db/1.sql'))).toMatch(/^Nie odczytano pliku schematu: db\/1\.sql: /);
+    expect(unreadSchema(pipe('schema.prisma'))).toMatch(/^Nie odczytano pliku schematu: /);
+    for (const file of ['src/dziennik.ts', 'schemas/lead.schema.json', 'openapi.yaml', 'api.yml'])
+      expect(unreadSchema(pipe(file))).toMatch(
+        new RegExp(`^Nie odczytano pliku: ${file.replace(/\./g, '\\.')}: `),
+      );
   });
 });

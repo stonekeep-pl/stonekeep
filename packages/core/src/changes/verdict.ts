@@ -28,6 +28,8 @@ export type Subject = Pick<
   | 'certain'
   | 'isPlain'
 > & {
+  /** Constants with the address of `recipient`: a ban can name them too. */
+  aliases?: readonly string[] | undefined;
   /** For `users.*`: categories of the fields of that object. */
   categories?: readonly string[];
   /** For `users.*`: ids of the fields of that object, in every schema that has the table. */
@@ -75,7 +77,9 @@ function matches(ban: Prohibition, s: Subject): 'yes' | 'maybe' | 'which' | 'no'
     if (s.sink === undefined) return 'no'; // the field itself is allowed, only its way is not
     const there =
       ban.sinks.some((k) => (k === 'ai' ? s.ai === true : k === s.sink)) ||
-      ban.recipients.some((r) => recipientKey(r) === recipientKey(s.recipient));
+      ban.recipients.some((r) =>
+        [s.recipient, ...(s.aliases ?? [])].some((x) => recipientKey(r) === recipientKey(x)),
+      );
     // an address that is made at run time may be the forbidden one
     if (!there) return s.sink === 'unknown' ? 'maybe' : 'no';
   }

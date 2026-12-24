@@ -106,10 +106,64 @@ const KIND: Readonly<Record<ChangeKind, { title: string; ask: string }>> = {
   },
   'path-removed': { title: 'Kod nie przekazuje już pola w tym miejscu', ask: '' },
 };
-export const changeTitle = (kind: ChangeKind): string => KIND[kind].title;
+/** The title of a kind as a whole. One item can have words of its own, see `wordsOf`. */
+export const changeTitle = (kind: ChangeKind): string =>
+  kind === 'unknown-recipient'
+    ? 'Połączenie, którego odbiorcy albo treści nie opisano'
+    : KIND[kind].title;
+
+/** The package is the service itself, `openai`: who gets it is known, and what is in it is not. */
+export const isKnownService = (i: Pick<ChangeItem, 'kind' | 'via' | 'recipient'>): boolean =>
+  i.kind === 'unknown-recipient' && i.recipient !== undefined && i.recipient === i.via;
+
+const SERVICE_LABELS: readonly (readonly [RegExp, string])[] = [
+  [/^openai$/, 'OpenAI'],
+  [/^@anthropic-ai\//, 'Anthropic'],
+  [/^@google\//, 'Google AI'],
+  [/^@mistralai\//, 'Mistral'],
+  [/^cohere-ai$/, 'Cohere'],
+  [/^groq-sdk$/, 'Groq'],
+  [/^ollama$/, 'Ollama'],
+  [/^replicate$/, 'Replicate'],
+  [/^@huggingface\//, 'Hugging Face'],
+  [/^@aws-sdk\//, 'Amazon AWS'],
+  [/^@azure\//, 'Microsoft Azure'],
+  [/^@google-cloud\//, 'Google Cloud'],
+  [/^nodemailer$/, 'poczta e-mail'],
+  [/^@sendgrid\//, 'SendGrid'],
+  [/^mailgun\.js$/, 'Mailgun'],
+  [/^postmark$/, 'Postmark'],
+  [/^resend$/, 'Resend'],
+  [/^twilio$/, 'Twilio'],
+  [/^@slack\//, 'Slack'],
+  [/^stripe$/, 'Stripe'],
+  [/^@sentry\//, 'Sentry'],
+  [/^posthog-/, 'PostHog'],
+  [/^mixpanel/, 'Mixpanel'],
+  [/^@amplitude\//, 'Amplitude'],
+  [/^firebase/, 'Firebase'],
+  [/^@supabase\//, 'Supabase'],
+  [/^algoliasearch$/, 'Algolia'],
+  [/^@hubspot\//, 'HubSpot'],
+];
+/** The name of the service behind a package, as its customers know it. */
+export const serviceLabel = (name: string): string =>
+  SERVICE_LABELS.find(([pattern]) => pattern.test(name))?.[1] ?? name;
+
+function wordsOf(i: ChangeItem): { title: string; ask: string } {
+  if (isKnownService(i))
+    return {
+      title: `Nowe lub zmienione zapytanie do znanej usługi${i.isPlain ? '' : ', nie wiadomo, co zawiera'}`,
+      ask: 'Co jest w tym zapytaniu i czy są w nim dane osobowe?',
+    };
+  // nobody signs a contract with a system of one's own
+  if (i.kind === 'new-recipient' && i.sink === 'own')
+    return { ...KIND[i.kind], ask: 'Do czego ten własny system potrzebuje tego pola?' };
+  return KIND[i.kind];
+}
 
 const CONTROL: readonly [RegExp, (m: RegExpExecArray, i: ChangeItem) => string][] = [
-  [/^decision:(.+)$/, (m) => `decyzja dla „${KIND[m[1] as ChangeKind].title.toLowerCase()}”`],
+  [/^decision:(.+)$/, (m) => `decyzja dla „${changeTitle(m[1] as ChangeKind).toLowerCase()}”`],
   [/^prohibition:(.+)$/, (m) => `zakaz ${m[1] ?? ''}`],
   [/^exception:(.+)$/, (m) => `wyjątek ${m[1] ?? ''}`],
   [/^ai-recipient:(.+)$/, (m) => `odbiorca AI ${m[1] ?? ''}`],
@@ -143,6 +197,7 @@ export function changeSubject(i: ChangeItem, quote: Quote = plain): string {
       if (m) return quote(say(m, i));
     }
   if (i.kind === 'unread-file') return quote(i.fieldId.replace(/^file:/, ''));
+  if (isKnownService(i)) return quote(i.recipient ?? '');
   if (i.kind === 'unknown-recipient')
     return `${quote(i.via ?? '')} → ${i.recipient === undefined ? 'adres nieustalony' : quote(i.recipient)}`;
   if (i.origin === 'retention')
@@ -229,7 +284,7 @@ function why(i: ChangeItem, quote: Quote): string {
 
 /** One change as plain text: terminal, annotation, SARIF, Code Quality. */
 export function changeMessage(i: ChangeItem): string {
-  const { title, ask } = KIND[i.kind];
+  const { title, ask } = wordsOf(i);
   const details = [beforeAfter(i, plain), why(i, plain)].filter((x) => x !== '').join('; ');
   return (
     `${title}: ${changeSubject(i)}${details ? ` (${details})` : ''}. ` +
@@ -341,7 +396,7 @@ export function renderChangeMarkdown(r: ChangeReview): string {
         .filter((x) => x !== '')
         .join('; ');
       out.push(
-        `| ${i.decision === 'block' ? '**zablokuj**' : DECISION_PL[i.decision]} | ${KIND[i.kind].title}: ${changeSubject(i, escapeCode)}${details ? `. ${details}` : ''} | ${KIND[i.kind].ask} | ${i.location ? escapeCode(place(i)) : '-'} |`,
+        `| ${i.decision === 'block' ? '**zablokuj**' : DECISION_PL[i.decision]} | ${wordsOf(i).title}: ${changeSubject(i, escapeCode)}${details ? `. ${details}` : ''} | ${wordsOf(i).ask} | ${i.location ? escapeCode(place(i)) : '-'} |`,
       );
     }
     if (risks.length > MAX_ROWS)
@@ -351,10 +406,10 @@ export function renderChangeMarkdown(r: ChangeReview): string {
   const unread = of(r, 'show').filter((i) => i.kind === 'unread-file');
   const calm = of(r, 'show').filter((i) => i.kind !== 'unread-file');
   if (calm.length > 0) {
-    const counts = new Map<ChangeKind, number>();
-    for (const i of calm) counts.set(i.kind, (counts.get(i.kind) ?? 0) + 1);
+    const counts = new Map<string, number>();
+    for (const i of calm) counts.set(wordsOf(i).title, (counts.get(wordsOf(i).title) ?? 0) + 1);
     out.push(
-      `Dla informacji: ${[...counts].map(([k, n]) => `${lower(KIND[k].title)}: ${n}`).join('; ')}.`,
+      `Dla informacji: ${[...counts].map(([title, n]) => `${lower(title)}: ${n}`).join('; ')}.`,
       '',
     );
   }
@@ -563,7 +618,7 @@ export function changeToSarif(r: ChangeReview, o: ChangeFormatOptions = {}): Sar
               ...CHANGE_KINDS.map((k) => ({
                 id: `stonekeep/${k}`,
                 name: k,
-                shortDescription: { text: KIND[k].title },
+                shortDescription: { text: changeTitle(k) },
                 help: { text: CHANGE_LIMITS },
               })),
               {

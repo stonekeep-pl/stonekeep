@@ -56,7 +56,7 @@ w [`stonekeep.policy.yaml`](decyzje.md) działają jak dotąd.
 | `new-ai-transfer`                                             | odbiorca z listy `aiRecipients`                                                                                                    | `wymagaj przeglądu` |
 | `new-path`                                                    | dziennik albo adres, którego kod nie nazywa                                                                                        | `wymagaj przeglądu` |
 | `new-place`                                                   | znany odbiorca, kolejne miejsce w kodzie                                                                                           | `pokaż`             |
-| `unknown-recipient`                                           | połączenie z siecią, którego nie opisują ustawienia                                                                                | `wymagaj przeglądu` |
+| `unknown-recipient`                                           | połączenie z siecią, którego nie opisują ustawienia, albo zapytanie do znanej usługi, o którym nie wiadomo, co zawiera             | `wymagaj przeglądu` |
 | `unread-file`                                                 | zmieniony plik, którego nikt nie odczytał                                                                                          | `pokaż`             |
 | `masking-removed`                                             | wartość była zakryta, teraz idzie cała                                                                                             | `wymagaj przeglądu` |
 | `retention-changed`                                           | inny okres przechowywania                                                                                                          | `wymagaj przeglądu` |
@@ -99,7 +99,8 @@ a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie z
 - test programu albo zminimalizowana biblioteka,
 - kod w projekcie bez sekcji `flows`.
 
-Inaczej jest z plikiem z kodem, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, prowadzi
+Inaczej jest z plikiem z kodem, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, nie jest
+zwykłym plikiem (potok albo urządzenie, którego program nigdy nie otwiera), prowadzi
 jako dowiązanie do kodu spoza projektu, jest zbyt zagnieżdżony, nie dał się otworzyć albo zabrakło na niego czasu (limit to
 30 sekund na wersję). Wtedy porównanie jest niepełne i kod wyjścia to 1, bo w takim pliku może być to, czego zabraniają
 zasady. Plik przejrzany ręcznie możesz dopuścić wyjątkiem `unread-file` z terminem. Zmienione pliki są czytane najpierw.
@@ -153,8 +154,9 @@ Plików spoza katalogu projektu program nie wymienia, bo mogą należeć do inne
 
 W nowym lub zmienionym kodzie TypeScript i JavaScript program szuka też `fetch`, `XMLHttpRequest`, `sendBeacon`, `WebSocket`,
 `http.request`, innych bibliotek HTTP (np. `got`, `undici`) i bibliotek znanych usług (np. `openai`, `stripe`, `nodemailer`).
-Pyta wtedy, dokąd idzie połączenie. Nie twierdzi, że są w nim dane osobowe. Nie pyta o adresy własnej aplikacji, takie jak
-`/api/koszyk`, ani o kod, który się nie zmienił.
+Pyta wtedy, dokąd idzie połączenie, a przy znanej usłudze, co zawiera zapytanie. Nie twierdzi, że są w nim dane osobowe.
+Nie pyta o adresy własnej aplikacji, takie jak `/api/koszyk`, ani o kod, który się nie zmienił. Zmiana samej formy
+funkcji (np. na strzałkową albo na metodę) i nowa nazwa jej parametru to nadal ten sam kod.
 
 Wyjątek od tych dwóch zasad podaje `file` zamiast `field`:
 
@@ -310,6 +312,8 @@ otworzy, a polecenie powie, kto według niego odpowiedział.
 - Poleceń uruchomionych z kodu, np. `curl` przez `child_process`, i zmiennej zmienionej poza funkcją, która wysyła.
 - Kodu bez sekcji [`flows`](flows.md) w konfiguracji, innych języków niż TypeScript, JavaScript i PHP oraz kodu bibliotek.
 - Czy funkcja maskująca naprawdę coś zakrywa.
+- Danych odłożonych do wspólnego obiektu i odczytanych w innym pliku oraz całych wierszy z `$wpdb`. Pełna lista:
+  [Gdzie kończy się to, co da się ustalić](flows.md#gdzie-kończy-się-to-co-da-się-ustalić).
 - Ustawień na serwerze, baz danych i umów.
 
 Takie miejsca są na liście „Nie sprawdzono”, jeśli program je zauważy. Pomiar na zmyślonych zmianach, razem z listą

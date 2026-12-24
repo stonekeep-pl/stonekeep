@@ -92,7 +92,7 @@ export function check(
   options: CheckOptions = {},
 ): CheckResult {
   refuseForeignMap(datamap, config, config.datamapPath);
-  const current = scan(config, options.limits);
+  const current = scan(config, options.limits, datamap);
   const { entryOf, ambiguous } = matchMap(datamap, current.identities);
 
   const unmapped = current.fields.filter(

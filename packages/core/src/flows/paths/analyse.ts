@@ -57,6 +57,8 @@ export const PATHS_TIME_BUDGET_MS = 120_000;
 /** Shares of the time: reading has to leave enough for following what was read. */
 const READ_TS = 0.4;
 const READ_ALL = 0.6;
+/** What is left after it goes to the question which paths `--popraw` can cut. */
+const FOLLOW = 0.9;
 /** Everything was followed once, but the time was too short to follow changed shared values again. */
 export const NOT_SETTLED = 'not_settled';
 /** Below it a name alone says too little (`name`, `code`). */
@@ -104,6 +106,8 @@ export interface AnalysePathsOptions {
   first?: readonly string[] | undefined;
   /** Every field counts and not only personal ones: the check of a fix has to see what else is lost. */
   everyField?: boolean | undefined;
+  /** Work out `fixable` only for paths with these ids. It takes time, and `pr` has no use for it. */
+  fixesFor?: readonly string[] | undefined;
   /** `false`: no result is kept between passes. Only for the test that this changes nothing. */
   reuse?: boolean | undefined;
   /** Texts to use instead of the files on disk: an edit is checked before it is written. */
@@ -242,7 +246,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
         ...Object.entries(config.targets),
       ]),
       isNamed: (name) => Object.hasOwn(config.models, name),
-      tick: stage(1).tick,
+      tick: stage(FOLLOW).tick,
       reuse: options.reuse,
       wantsLost: options.onLost !== undefined,
       askIn: options.askIn && new Set(options.askIn),
@@ -299,7 +303,11 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     tests: engine?.result().tests ?? [],
     callsOf: (fn, param, field) => engine?.callsOf(fn, param, field) ?? [],
   });
-  const { findings, sites, reach } = toFindings(raws, escapes, scope, rules, entities);
+  const { isLate } = stage(1);
+  const { findings, sites, reach } = toFindings(raws, escapes, scope, rules, entities, {
+    wanted: options.fixesFor && new Set(options.fixesFor),
+    isLate: () => isLate(1),
+  });
   const report: PathReport = { version: 2, kind: 'possible_paths', scope, findings, coverage };
   if (warnings.length > 0) report.warnings = warnings;
   return { report, sites, reach, rules, texts: project.texts };
@@ -883,6 +891,8 @@ const place = (p: Pos): PathLocation => ({ file: p.file, line: p.line, column: p
 const samePlace = (a: PathLocation, b: PathLocation): boolean =>
   a.file === b.file && a.line === b.line && a.column === b.column;
 
+const spot = (p: PathLocation): string => `${p.file}|${p.line}|${p.column}`;
+
 function comparePlaces(a: PathLocation, b: PathLocation): number {
   return compareStrings(a.file, b.file) || a.line - b.line || a.column - b.column;
 }
@@ -905,14 +915,18 @@ function toFindings(
   scope: PathReport['scope'],
   rules: EditRules,
   entities: Entities,
+  preview: { wanted: ReadonlySet<string> | undefined; isLate: () => boolean },
 ): { findings: PathFinding[]; sites: Map<string, FindingSites>; reach: Map<string, Reach> } {
   const reach = new Map<string, Reach>();
+  const arrived = new Set<string>();
   const arrive = (what: string, t: Taint, pos: Pos, title: string, id?: string): void => {
     const isAssumed = t.given !== undefined;
     const key = `${what}|${form(t)}|${isAssumed ? 'assumed' : ''}`;
     const r = reach.get(key) ?? { id, title, places: [], isAssumed };
     const here = place(pos);
-    if (!r.places.some((p) => samePlace(p, here))) r.places.push(here);
+    const there = `${key}|${spot(here)}`;
+    if (!arrived.has(there)) r.places.push(here);
+    arrived.add(there);
     reach.set(key, r);
   };
   const form = (t: Taint): string =>
@@ -972,12 +986,19 @@ function toFindings(
   const findings: PathFinding[] = [];
   rules.findings = [...groups.values()].flatMap((g) => g.raws.map((raw) => ({ id: g.id, raw })));
   // a fix has to reach every place of the path, also one that is only a question and not shown
-  const isFixable = new Map<string, boolean>();
-  const canFix = (id: string): boolean => {
+  const isFixable = new Map<string, boolean | 'late'>();
+  const canFix = (id: string): boolean | 'late' => {
+    if (preview.wanted?.has(id) === false) return false;
     let can = isFixable.get(id);
     if (can === undefined) {
-      const places = everyPlace.get(id) ?? [];
-      can = places.every((raw) => rules.safe(raw, id).length > 0);
+      can = true;
+      for (const raw of everyPlace.get(id) ?? []) {
+        // the path was found and stays; only nobody knows whether it can be cut
+        if (preview.isLate()) can = 'late';
+        else if (rules.isFixable(raw, id)) continue;
+        else can = false;
+        break;
+      }
       isFixable.set(id, can);
     }
     return can;
@@ -1027,7 +1048,7 @@ function toFinding(
   id: string,
   variant: string,
   scope: PathReport['scope'],
-  fixable: boolean,
+  fixable: boolean | 'late',
   means: { ids: string[]; tables: number },
   former: ReadonlyMap<string, string>,
 ): PathFinding {
@@ -1056,11 +1077,9 @@ function toFinding(
         : { step: s.kind, name: s.name, location: here },
     );
   }
-  const alsoAt: PathLocation[] = [];
-  for (const r of all) {
-    const p = place(r.sink.pos);
-    if (!samePlace(p, location) && !alsoAt.some((x) => samePlace(x, p))) alsoAt.push(p);
-  }
+  const places = new Map(all.map(({ sink: { pos } }) => [spot(pos), place(pos)]));
+  places.delete(spot(location));
+  const alsoAt = [...places.values()];
   return {
     id,
     variant,
@@ -1095,7 +1114,8 @@ function toFinding(
     certainty,
     limits: PATH_LIMITS.filter((l) => limits.has(l)),
     reproduce: `stonekeep flows --pokaz ${id}`,
-    fixable,
+    fixable: fixable === true,
+    ...(fixable === 'late' && { fixUnchecked: true as const }),
   };
 }
 

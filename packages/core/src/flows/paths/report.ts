@@ -35,6 +35,8 @@ export type RecipientKind =
 
 export interface PathRecipient {
   name: string;
+  /** For `constant_name`: the host, when the code itself gives the constant its value. */
+  host?: string | undefined;
   kind: RecipientKind;
   /** How the recipient is known. A URL is never guessed at and never shown. */
   basis:
@@ -130,6 +132,8 @@ export interface PathFinding {
   reproduce: string;
   /** Whether `--popraw` can prepare an edit. */
   fixable: boolean;
+  /** The time was up before that was known. */
+  fixUnchecked?: true | undefined;
 }
 
 export interface CoverageItem {

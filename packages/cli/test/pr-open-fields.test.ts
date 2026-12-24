@@ -336,3 +336,355 @@ ${type}export async function wyslij(k: ${type === '' ? 'any' : 'Zgloszenie'}) {
     expect((await s.review()).openValues).toEqual([]);
   });
 });
+
+describe('a free text that is handed to a helper which asks an AI service', () => {
+  const AI = {
+    'src/ai.ts': `import OpenAI from 'openai';
+const openai = new OpenAI();
+export async function pytaj(pytanie: string) {
+  return openai.responses.create({ model: 'm', input: pytanie });
+}
+`,
+  };
+  const USES =
+    "import { pytaj } from './ai';\ninterface Zgloszenie { id: number; uwagi: string }\n";
+  const one = (x: string): string => `${USES}export const f = (z: Zgloszenie) => pytaj(${x});\n`;
+  const list = (x: string): string => `${USES}export const f = (l: Zgloszenie[]) => pytaj(${x});\n`;
+  const items = async (before: Record<string, string>, now: Record<string, string>) =>
+    (await (await shop({ ...AI, ...before }, now, {})).review()).items;
+
+  it.each([
+    ['joined with a text', one("'Streść: ' + z.uwagi")],
+    ['a list in one text', list("l.map((z) => z.uwagi).join('\\n---\\n')")],
+    ['shortened', one('z.uwagi.trim().slice(0, 500)')],
+  ])('%s: the call is a question by the name of the field', async (_, code) => {
+    const found = await items({}, { 'src/a.ts': code });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ decision: 'review', recipient: 'openai', unassessed: true });
+    expect(found[0]?.fieldId).toBe('Zgloszenie.uwagi');
+  });
+
+  it('also when the helper puts it into a text of its own', async () => {
+    const helper = AI['src/ai.ts'].replace('input: pytanie', 'input: `Pytanie: ${pytanie}`');
+    const found = await items({ 'src/ai.ts': helper }, { 'src/a.ts': one("'S: ' + z.uwagi") });
+    expect(found.map((i) => [i.decision, i.fieldId])).toEqual([['review', 'Zgloszenie.uwagi']]);
+  });
+
+  it('a number, a written text and a log of the program are none', async () => {
+    const calm = `${USES}export const a = (z: Zgloszenie) => pytaj('Numer ' + z.id);
+export const b = () => pytaj('Napisz wiersz');
+export const c = (z: Zgloszenie) => console.log('Uwagi: ' + z.uwagi);
+`;
+    expect(await items({}, { 'src/a.ts': calm })).toEqual([]);
+  });
+
+  it('nothing new: another file has sent this field there before', async () => {
+    const before = { 'src/b.ts': one('z.uwagi') };
+    expect(await items(before, { 'src/a.ts': one("'S: ' + z.uwagi") })).toEqual([]);
+  });
+
+  it('nothing new: the change only calls a variable by another name', async () => {
+    const before = {
+      'src/w.js': "import { pytaj } from './ai';\nexport const w = (z) => pytaj(z.uwagi);\n",
+      'src/a.ts': "import { w } from './w';\nexport const f = (k: any) => w(k);\n",
+    };
+    const now = "import { w } from './w';\nexport const f = (klient: any) => w(klient);\n";
+    expect(await items(before, { 'src/a.ts': now })).toEqual([]);
+  });
+});
+
+describe('a helper that asks an AI service is written in another way', () => {
+  const HEAD = "import OpenAI from 'openai';\nconst openai = new OpenAI();\n";
+  const ASK = "openai.responses.create({ model: 'm', input: `Streść: ${tresc}` })";
+  const helper = `${HEAD}export async function pytaj(tresc: string) {\n  return ${ASK};\n}\n`;
+  const uses = (call: string, from = 'pytaj'): string =>
+    `import { ${from} } from './ai';\ninterface Zgloszenie { uwagi: string }\nexport const f = (z: Zgloszenie) => ${call}(z.uwagi);\n`;
+  const BASE = { 'src/ai.ts': helper, 'src/a.ts': uses('pytaj') };
+  const items = async (now: Record<string, string>, before: Record<string, string> = BASE) =>
+    (await (await shop(before, now, {})).review()).items.map(
+      (i) => `${i.decision} ${i.kind} ${i.recipient ?? ''}`,
+    );
+
+  it.each([
+    ['an arrow function', `export const pytaj = async (tresc: string) => ${ASK};\n`],
+    [
+      'an arrow function with a body and the type of its result',
+      `export const pytaj = async (tresc: string): Promise<unknown> => {\n  return ${ASK};\n};\n`,
+    ],
+    [
+      'a function expression',
+      `export const pytaj = async function (tresc: string) {\n  return ${ASK};\n};\n`,
+    ],
+    ['a parameter with another name', helper.replace(HEAD, '').replaceAll('tresc', 'pytanie')],
+  ])('%s: nothing is new', async (_, code) => {
+    expect(await items({ 'src/ai.ts': HEAD + code })).toEqual([]);
+  });
+
+  it('a method: nothing is new', async () => {
+    const code = `${HEAD}export class Ai {\n  async pytaj(tresc: string) {\n    return ${ASK};\n  }\n}\nexport const ai = new Ai();\n`;
+    expect(await items({ 'src/ai.ts': code, 'src/a.ts': uses('ai.pytaj', 'ai') })).toEqual([]);
+    // and when the file that calls it stays as it was
+    const object = (own: string): string =>
+      `${HEAD}export const ai = {\n  ${own}(tresc: string) {\n    return ${ASK};\n  },\n};\n`;
+    const before = { 'src/ai.ts': object('pytaj: function '), 'src/a.ts': uses('ai.pytaj', 'ai') };
+    expect(await items({ 'src/ai.ts': object('async pytaj') }, before)).toEqual([]);
+  });
+
+  it('a call that was not there is asked about, also in a helper that was', async () => {
+    const without = { ...BASE, 'src/ai.ts': helper.replace(ASK, 'tresc.length') };
+    expect(await items({ 'src/ai.ts': helper }, without)).toEqual([
+      'review new-ai-transfer openai',
+    ]);
+    const arrow = `${HEAD}export const pytaj = async (tresc: string) => ${ASK};\n`;
+    const second = `export const drugi = async (dane: any) => ${ASK.replace('tresc', 'dane')};\n`;
+    // nothing calls the second one yet, so no data of a person is seen on its way
+    expect(await items({ 'src/ai.ts': arrow + second })).toEqual(['show unknown-recipient openai']);
+  });
+
+  it.each([
+    ['another parameter', '(tresc: string, dane: any)', 'tresc', 'dane'],
+    ['a parameter of a function around', '(tresc: string, dane: any)', 'tresc', 'dane'],
+    ['the name of a property', '(tresc: any)', 'tresc.numer', 'tresc.dane'],
+    ['the parameter of another callback', '(tresc: any[], dane: any)', 'x', 'y'],
+  ])('%s is something else that is sent', async (what, parameters, was, is) => {
+    const send = (x: string): string => ASK.replace('tresc', x);
+    const body = (x: string): string =>
+      what.includes('around')
+        ? `[1].map(() => ${send(x)})`
+        : what.includes('callback')
+          ? `tresc.map((x: any) => dane.map((y: any) => ${send(x)}))`
+          : send(x);
+    const file = (x: string, form: string): string =>
+      `${HEAD}export ${form.replace('PARAMS', parameters).replace('BODY', body(x))}\n`;
+    const before = { 'src/ai.ts': file(was, 'function pytaj PARAMS { return BODY; }') };
+    const now = { 'src/ai.ts': file(is, 'const pytaj = PARAMS => BODY;') };
+    expect(await items(now, before)).toEqual(['show unknown-recipient openai']);
+  });
+});
+
+describe('a recipient that a person has named in "targets"', () => {
+  const CRM = `const ADRES = process.env.CRM_URL;
+export const f = (numer: number) => fetch(ADRES + '/zamowienia', { method: 'POST', body: \`\${numer}\` });
+`;
+  const review = async (targets: object, code = CRM) => {
+    const flows = JSON.stringify({ flows: { targets } });
+    const s = await shop({ 'stonekeep.config.json': flows }, { 'src/a.ts': code }, {});
+    return (await s.review()).items.map((i) => `${i.kind} ${i.recipient ?? ''}`);
+  };
+  const crm = (kind: string) => ({ name: 'crm', kind });
+
+  it('is no unknown one: by the variable, the constant or the host', async () => {
+    expect(await review({})).toEqual(['unknown-recipient process.env.CRM_URL']);
+    expect(await review({ CRM_URL: crm('own_service') })).toEqual([]);
+    expect(await review({ ADRES: crm('own_service') })).toEqual([]);
+    expect(await review({ CRM_URL: crm('external_service') })).toEqual([]);
+    const host = CRM.replace('process.env.CRM_URL', "'https://crm.example.com'");
+    expect(await review({ 'crm.example.com': crm('own_service') }, host)).toEqual([]);
+    expect(await review({ INNY_URL: crm('own_service') })).toEqual([
+      'unknown-recipient process.env.CRM_URL',
+    ]);
+  });
+
+  it('a known service stays a question, unless it runs in the company', async () => {
+    const ai = `import OpenAI from 'openai';
+const openai = new OpenAI();
+export const f = (x: string) => openai.responses.create({ model: 'm', input: x });
+`;
+    const named = (kind: string) => review({ openai: { name: 'model', kind } }, ai);
+    expect(await named('ai_service')).toEqual(['unknown-recipient openai']);
+    expect(await named('own_service')).toEqual([]);
+  });
+
+  const AI = `import OpenAI from 'openai';
+const openai = new OpenAI();
+export const f = () => openai.responses.create({ model: 'm', input: zawartosc });
+`;
+  const ASKED = `${RULES}decisions:\n  unknown-recipient: wymagaj przeglądu\n`;
+
+  it('a service known by its name is not called unknown: what it gets is', async () => {
+    const s = await shop({ 'stonekeep.change-policy.yaml': ASKED }, { 'src/a.ts': AI }, {});
+    for (const format of ['text', 'markdown']) {
+      const { out } = await s.run('pr', '--base', 'main', '--format', format);
+      expect(out).toContain('zapytanie do znanej usługi, nie wiadomo, co zawiera');
+      expect(out).toContain('Co jest w tym zapytaniu i czy są w nim dane osobowe?');
+      expect(out).not.toMatch(/Nieznany odbiorca|→ .openai|Dokąd idzie/);
+    }
+    const { json } = await s.report('raport');
+    expect(json.entries).toMatchObject([
+      {
+        what: 'Nieznana treść zapytań',
+        about: 'zapytania do znanych usług: OpenAI (1)',
+        question: 'Co jest w tych zapytaniach i czy są w nich dane osobowe?',
+      },
+    ]);
+    expect(json.next.map((n) => n.what)).toContain(
+      'ustala, co jest w zapytaniach do znanych usług',
+    );
+  });
+
+  it('next to an unknown address both are asked: where it goes and what is in it', async () => {
+    const both = { 'src/a.ts': AI, 'src/b.ts': CRM };
+    const s = await shop({ 'stonekeep.change-policy.yaml': ASKED }, both, {});
+    const { out } = await s.run('pr', '--base', 'main');
+    expect(out).toContain('Nieznany odbiorca: połączenie, którego nie opisują ustawienia');
+    expect(out).toContain('zapytanie do znanej usługi, nie wiadomo, co zawiera');
+    const { json } = await s.report('raport');
+    expect(json.entries).toMatchObject([
+      {
+        what: 'Nieznany odbiorca albo treść',
+        about: 'połączenia z siecią, których nie opisano: OpenAI i inne (2)',
+        question: 'Dokąd idą te połączenia, co w nich jest i czy są to dane osobowe?',
+      },
+    ]);
+  });
+
+  it('the report names a few services and hosts, never a name from the code', async () => {
+    const sends = (from: string, call: string): string =>
+      `${from}\nexport const f = () => ${call};\n`;
+    const calls = {
+      'src/a.ts': AI,
+      'src/b.ts': sends("import * as s from '@sentry/node';", 's.captureMessage(cos)'),
+      'src/c.ts': sends("import S from 'stripe';\nconst s = new S('');", 's.customers.create(cos)'),
+      'src/d.ts': sends('', "fetch('https://a.example.net/klucz?x=1', { body: cos })"),
+    };
+    const s = await shop({ 'stonekeep.change-policy.yaml': ASKED }, calls, {});
+    const about = async (folder: string) =>
+      (await s.report(folder)).json.entries.map((e) => e.about);
+    expect(await about('r1')).toEqual([
+      'połączenia z siecią, których nie opisano: OpenAI, Sentry, Stripe i inne (4)',
+    ]);
+    const nothing = Object.fromEntries(
+      ['a', 'b', 'c'].map((x) => [`src/${x}.ts`, 'export const a = 1;\n']),
+    );
+    s.commit(nothing);
+    expect(await about('r2')).toEqual([
+      'połączenia z siecią, których nie opisano: a.example.net (1)',
+    ]);
+    s.commit({ 'src/d.ts': "export const f = () => fetch('http://10.0.0.7/x', { body: cos });\n" });
+    expect(await about('r3')).toEqual([
+      'połączenia z siecią, których nie opisano: adres wewnętrzny (1)',
+    ]);
+    s.commit({ 'src/d.ts': CRM });
+    expect(await about('r4')).toEqual(['połączenia z siecią, których nie opisano (1)']);
+  });
+
+  it('a request that shows no data of a person is one sentence that agrees with itself', async () => {
+    const code =
+      "import * as Sentry from '@sentry/node';\nexport const f = () => Sentry.captureMessage('start');\n";
+    const s = await shop({}, { 'src/a.ts': code }, {});
+    const { out } = await s.run('pr', '--base', 'main');
+    expect(out).toContain(
+      'Nowe lub zmienione zapytanie do znanej usługi: „@sentry/node” (w kodzie nie widać, żeby szły tam dane osób)',
+    );
+    expect(out).not.toContain('nie wiadomo, co zawiera');
+  });
+
+  it('a system of the company gets a question without a contract, another company with one', async () => {
+    const send = `${TYPE}export const f = (k: Klient) =>
+  fetch(process.env.CRM_URL!, { method: 'POST', body: JSON.stringify({ tel: k.telefon }) });
+`;
+    const asked = async (kind: string) => {
+      const flows = { models: { Klient: 'klienci' }, targets: { CRM_URL: crm(kind) } };
+      const cfg = { 'stonekeep.config.json': JSON.stringify({ flows }) };
+      const s = await shop(cfg, { 'src/a.ts': send });
+      const { items } = await s.review();
+      expect(items.map((i) => `${i.kind} ${i.fieldId} ${i.sink ?? ''}`)).toEqual([
+        `new-recipient klienci.telefon ${kind === 'own_service' ? 'own' : 'external'}`,
+      ]);
+      const { out } = await s.run('pr', '--base', 'main');
+      const { json } = await s.report('raport');
+      return { out, entry: json.entries[0] };
+    };
+    const own = await asked('own_service');
+    expect(own.out).toContain('Do czego ten własny system potrzebuje tego pola?');
+    expect(own.out).not.toContain('umowie');
+    expect(own.entry).toMatchObject({
+      what: 'Dane mogą trafić do kolejnego własnego systemu',
+      question: 'Do czego ten system potrzebuje tych danych?',
+    });
+    const other = await asked('external_service');
+    expect(other.out).toContain('Czy ma dostawać to pole i na jakiej umowie?');
+    expect(other.entry?.question).toBe('Czy ta firma ma dostawać te dane i na jakiej umowie?');
+  });
+});
+
+describe('an address behind a constant', () => {
+  const URL_ = "'https://api.partner.example/v1'";
+  const send = (address: string, value = 'tel: k.telefon'): string =>
+    `${TYPE}export const f = (k: Klient) =>
+  fetch(${address}, { method: 'POST', body: JSON.stringify({ ${value} }) });
+`;
+  const imported = (name: string): string => `import { ${name} } from './adresy';\n`;
+  const to = async (now: Record<string, string>, before: Record<string, string> = {}) =>
+    (await (await shop(before, now)).review()).items.map(
+      (i) => `${i.decision} ${i.kind} ${i.recipient ?? ''}`,
+    );
+  const HOST = 'review new-recipient api.partner.example';
+
+  it.each([
+    ['in the file', { 'src/a.ts': `const ADRES = ${URL_};\n${send('ADRES')}` }],
+    [
+      'from another file',
+      {
+        'src/adresy.ts': `export const ADRES = ${URL_};\n`,
+        'src/a.ts': imported('ADRES') + send('`${ADRES}/x`'),
+      },
+    ],
+    [
+      'in PHP',
+      {
+        'src/a.php': `<?php\nconst ADRES = ${URL_};\nfunction f($klient) { wp_remote_post(ADRES, ['body' => ['tel' => $klient['telefon']]]); }\n`,
+      },
+    ],
+  ])('%s: pr and the report say the host', async (_, files) => {
+    expect(await to(files)).toEqual([HOST]);
+    const { json, html } = await (await shop({}, files)).report('raport');
+    expect(json.entries.map((e) => e.to)).toEqual(['api.partner.example']);
+    expect(html).not.toContain('ADRES');
+  });
+
+  it('a call without a field too, also when the constant stands in an object of another file', async () => {
+    const files = {
+      'src/adresy.ts': `export const ADRES = ${URL_};\nexport const INNE = { partner: ADRES };\n`,
+      'src/a.ts': `${imported('ADRES')}export const f = (n: number) => fetch(ADRES, { body: \`\${n}\` });\n`,
+      'src/b.ts': `${imported('INNE')}export const f = (n: number) => fetch(INNE.partner + '/b', { body: \`\${n}\` });\n`,
+    };
+    const calls = await to(files);
+    expect(calls).toEqual(Array(2).fill('show unknown-recipient api.partner.example'));
+  });
+
+  it('a value that only the server knows keeps the name, and a default is no answer', async () => {
+    for (const value of ['process.env.ADRES', `process.env.ADRES ?? ${URL_}`])
+      expect(await to({ 'src/a.ts': `const ADRES = ${value};\n${send('ADRES!')}` })).toEqual([
+        'review new-recipient ADRES',
+      ]);
+  });
+
+  it('another host behind the same constant is another recipient', async () => {
+    const adresy = `export const ADRES = ${URL_};\n`;
+    const before = { 'src/adresy.ts': adresy, 'src/a.ts': imported('ADRES') + send('ADRES') };
+    const now = { 'src/adresy.ts': adresy.replace('api.partner', 'api.inny') };
+    expect(await to(now, before)).toContain('review new-recipient api.inny.example');
+  });
+
+  it('a ban counts by the host and still by the name of the constant', async () => {
+    const files = { 'src/a.ts': `const ADRES = ${URL_};\n${send('ADRES')}` };
+    for (const name of ['api.partner.example', 'ADRES']) {
+      const rules = RULES.replace('licznik.example.net', name);
+      expect(await to(files, { 'stonekeep.change-policy.yaml': rules })).toEqual([
+        'block new-recipient api.partner.example',
+      ]);
+    }
+  });
+
+  it('a field that nobody has assessed has no kind, and no English word for it', async () => {
+    const s = await shop(
+      {},
+      { 'src/a.ts': `const ADRES = ${URL_};\n${send('ADRES', 'u: k.uwagi')}` },
+    );
+    const { json, html } = await s.report('raport');
+    expect(json.entries).toMatchObject([{ category: null, to: 'api.partner.example' }]);
+    expect(html).not.toContain('unknown');
+    expect((await s.run('pr', '--base', 'main')).out).not.toContain('unknown');
+  });
+});

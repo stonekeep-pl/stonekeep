@@ -2,6 +2,19 @@ import { setImmediate as soon } from 'node:timers';
 import { afterAll, afterEach, beforeEach } from 'vitest';
 import { takeBlocked } from './local-only.mjs';
 
+// A hook of git and `git bisect run` name their repository here, and then the git of a test, started in its own
+// temporary folder, writes into that real one.
+for (const name of [
+  'DIR',
+  'WORK_TREE',
+  'INDEX_FILE',
+  'OBJECT_DIRECTORY',
+  'COMMON_DIR',
+  'PREFIX',
+  'NAMESPACE',
+])
+  Reflect.deleteProperty(process.env, `GIT_${name}`);
+
 const check = () => {
   const hosts = takeBlocked();
   if (hosts.length > 0)

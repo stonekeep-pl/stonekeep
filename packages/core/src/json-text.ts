@@ -14,26 +14,53 @@ export function parseJsonText(text: string): unknown {
   }
 }
 
-/** A map of a hundred thousand fields fits. The parsers need many times the size of a file in memory. */
-const MAX_OWN_JSON = 25 * 1024 * 1024;
-/** People write these, and their parser is slower by far. */
-const MAX_OWN_YAML = 5 * 1024 * 1024;
-/** More columns than a scan judges. */
-const MAX_ENTRIES = 300_000;
+/**
+ * The limits of the files of a project, the same for the command that writes one and for every command that
+ * reads it: a file that one writes and the others refuse would be a result that leads nowhere. Tests lower
+ * them here instead of writing files of many megabytes.
+ */
+export const OWN_FILE_LIMITS = {
+  /** A map of about 90 000 fields fits. The parsers need many times the size of a file in memory. */
+  json: 25 * 1024 * 1024,
+  /** People write these, and their parser is slower by far. */
+  yaml: 5 * 1024 * 1024,
+  /** People write the policy, one decision for each field: 10 000 take about 3 MB; 5 MB took 30 s and 1.25 GB. */
+  policy: 3 * 1024 * 1024,
+  /** More columns than a scan judges. */
+  entries: 300_000,
+};
+/**
+ * How many fields a part of a project can hold: a field takes about 277 bytes in the map, and about 94 in
+ * a policy with short answers, of which a draft takes three quarters so that the answers fit.
+ */
+export const PART = { mapFieldBytes: 277, policyFieldBytes: 94, draftShare: 0.75 };
+const thousands = (n: number): number => Math.max(1000, Math.floor(n / 1000) * 1000);
+export const fieldsPerPart = (): { map: number; policy: number } => ({
+  map: thousands(OWN_FILE_LIMITS.json / PART.mapFieldBytes),
+  policy: thousands((OWN_FILE_LIMITS.policy * PART.draftShare) / PART.policyFieldBytes),
+});
+/** Where the way of a project in parts is written down at length. */
+export const PARTS_GUIDE =
+  'https://github.com/stonekeep-pl/stonekeep/blob/main/packages/docs/szybki-start.md#duży-projekt-w-częściach';
+
+/** Megabytes as people read them, also for a limit that a test lowered to a few bytes. */
+export const megabytes = (bytes: number): string =>
+  `${Number((bytes / 1024 / 1024).toFixed(bytes >= 1024 * 1024 ? 0 : 3))} MB`;
 /** What to do when a file of a project is over a limit: it is the wrong file, or a project for parts. */
 const RIGHT_FILE = 'Check that it is the right file.';
 const IN_PARTS = 'A project that needs more is scanned in parts, one folder at a time.';
 
 /** The size of a file, when it may be read: a pipe would be waited for without end. */
 export function refuseLargeFile(path: string | URL): void {
-  const most = /\.ya?ml$/i.test(String(path)) ? MAX_OWN_YAML : MAX_OWN_JSON;
+  const yaml = /\.ya?ml$/i.test(String(path));
+  const most = yaml ? OWN_FILE_LIMITS.yaml : OWN_FILE_LIMITS.json;
   const found = statSync(path);
   if (!found.isFile()) throw new Error('not a file');
   if (found.size > most)
     throw new Error(
-      most === MAX_OWN_YAML
-        ? `larger than ${most / 1024 / 1024} MB, the limit for a YAML file of a project, which people write. ${RIGHT_FILE}`
-        : `larger than ${most / 1024 / 1024} MB, the limit for a JSON file of a project. ${RIGHT_FILE} ${IN_PARTS}`,
+      yaml
+        ? `larger than ${megabytes(most)}, the limit for a YAML file of a project, which people write. ${RIGHT_FILE}`
+        : `larger than ${megabytes(most)}, the limit for a JSON file of a project. ${RIGHT_FILE} ${IN_PARTS}`,
     );
 }
 
@@ -55,9 +82,9 @@ export function refuseLongLists(value: unknown): void {
     if (typeof now !== 'object' || now === null) continue;
     const inside: unknown[] = Array.isArray(now) ? now : Object.values(now);
     if (Array.isArray(now) || inside.length > 100) entries += inside.length;
-    if (entries > MAX_ENTRIES)
+    if (entries > OWN_FILE_LIMITS.entries)
       throw new Error(
-        `more than ${MAX_ENTRIES} entries in its lists, the limit for a file of a project. ${RIGHT_FILE} ${IN_PARTS}`,
+        `more than ${OWN_FILE_LIMITS.entries} entries in its lists, the limit for a file of a project. ${RIGHT_FILE} ${IN_PARTS}`,
       );
     for (const x of inside) if (typeof x === 'object') open.push(x);
   }

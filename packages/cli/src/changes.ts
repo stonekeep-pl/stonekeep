@@ -11,6 +11,7 @@ import {
   readFileSync,
   readSync,
   readlinkSync,
+  realpathSync,
   statSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,6 +23,7 @@ import {
   TWIG_FILE,
   DEFAULT_EXCLUDED_DIRS,
   MAX_FILE_BYTES,
+  PATHS_TIME_BUDGET_MS,
   StonekeepError,
   ambiguousText,
   analysePaths,
@@ -467,6 +469,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       retention: now,
     },
     findings: review.result,
+    notReadNow: schemaFilesNotRead(config.root, [...checked.incomplete, ...checked.warnings]),
     unmapped: checked.unmapped,
     // a part that was not read could hold the field
     ...(checked.incomplete.length === 0 && { identities: checked.identities }),
@@ -500,14 +503,30 @@ export async function compareRevisions(root: string, options: CompareOptions): P
   return { config, checked, review, changes, proposed };
 }
 
+/** Files that the scan of this version names as not read and that are there: their fields are not gone. */
+function schemaFilesNotRead(root: string, said: readonly string[]): string[] {
+  const files = said.flatMap((s) => {
+    const file =
+      /^(?:Skipped|Could not read|Could not parse|Failed to parse|Not judged) (.+?)(?::|;|,|$)/.exec(
+        s,
+      )?.[1];
+    return file === undefined ? [] : [file];
+  });
+  return [...new Set(files)].filter((file) => existsSync(join(root, file)));
+}
+
 /**
  * A schema file that was not read, or one that was read and whose names were not all judged: in a big
  * project its other tables can be asked about in the same result, so the words must not say "not read".
  */
-function unreadSchema(item: string): string {
-  return /^Not judged /.test(item)
-    ? parserProblemPl(item)
-    : `Nie odczytano pliku schematu: ${parserProblemPl(item)}`;
+export function unreadSchema(item: string): string {
+  if (/^Not judged /.test(item)) return parserProblemPl(item);
+  // SQL and Prisma are schemas by their name; TypeScript, JSON and YAML only by what they hold
+  const file = /^(?:Skipped|Could not read|Could not parse|Failed to parse) (.+?)(?::|$)/.exec(
+    item,
+  )?.[1];
+  const byContent = file !== undefined && /\.(?:[cm]?ts|json|ya?ml)$/i.test(file);
+  return `${byContent ? 'Nie odczytano pliku' : 'Nie odczytano pliku schematu'}: ${parserProblemPl(item)}`;
 }
 
 /** Nothing was compared when the earlier version had no room, so there is no result to show either. */
@@ -811,6 +830,9 @@ async function codeTransfers(
       project: scope.project,
       projectFrom: 'configuration',
     };
+    // one time for both versions: what the first one leaves goes to the second
+    const until = performance.now() + PATHS_TIME_BUDGET_MS;
+    let runs = different.length * (isSame ? 1 : 2);
     for (const { flows, exclude } of different) {
       const found = { before: [] as PathFinding[], now: [] as PathFinding[] };
       const missed = { before: new Set<string>(), now: new Set<string>() };
@@ -835,6 +857,11 @@ async function codeTransfers(
           onRead: (f) => seen[side].add(f),
           onLost: (x) => lostWays[side].push(x),
           scope: inReport,
+          fixesFor: [],
+          timeBudgetMs: Math.max(
+            0,
+            (until - PATHS_TIME_BUDGET_MS / 20 - performance.now()) / runs--,
+          ),
         });
         found[side] = findings;
         if (side === 'now')
@@ -869,6 +896,24 @@ async function codeTransfers(
         for (const set of [missed, unfinished, unread, late])
           for (const f of set.now) set.before.add(f);
       }
+      // the name of a variable in one file can be the name of the record in another: what an untouched file
+      // reads and has sent to the same recipient before is no new question
+      const touchedFiles = new Set(changed.flatMap((f) => [f.path, f.movedFrom ?? f.path]));
+      const [old, kept] = [found.before, found.now].map((all) => {
+        const asked = all.filter(isAskedByName);
+        const own = asked.filter((f) => touchedFiles.has(f.source.location.file));
+        return {
+          all: new Set(asked.map(fieldAndRecipient)),
+          own: new Set(own.map(fieldAndRecipient)),
+        };
+      });
+      const isSettled = (f: PathFinding): boolean =>
+        isAskedByName(f) &&
+        [old, kept].every(
+          (x) => x?.all.has(fieldAndRecipient(f)) === true && !x.own.has(fieldAndRecipient(f)),
+        );
+      found.before = found.before.filter((f) => !isSettled(f));
+      found.now = found.now.filter((f) => !isSettled(f));
       // One version may get further than the other. What was seen in a file that the other did not
       // finish is neither new nor gone, so it counts for both. So does a file that git ignores: it
       // is on this computer only, and no part of the change.
@@ -923,6 +968,8 @@ async function codeTransfers(
       texts,
       different.map((s) => s.flows),
       map,
+      () => performance.now() >= until,
+      { before: sourcesOf(folder, textOf), now: sourcesOf(config.root, textOf) },
     );
     const isRead = (file: string): boolean =>
       seen.now.has(file) &&
@@ -990,6 +1037,32 @@ async function codeTransfers(
     if (temp !== undefined) removeTemporary(temp);
   }
 }
+
+/** The files that an import of a changed one can mean. Nothing outside of the folder is opened. */
+function sourcesOf(
+  root: string,
+  textOf: (root: string, path: string) => { text: string }[],
+): { has(path: string): boolean; read(path: string): string | undefined } {
+  const read = (path: string): string | undefined =>
+    isScript(path) && isInside(root, path) ? textOf(root, path)[0]?.text : undefined;
+  return { has: (path) => read(path) !== undefined, read };
+}
+
+/** Links are followed first: a file that only looks as if it were in the folder stays closed. */
+function isInside(root: string, path: string): boolean {
+  try {
+    const way = relative(realpathSync(root), realpathSync(join(root, path)));
+    return way !== '' && !way.startsWith('..') && !isAbsolute(way);
+  } catch {
+    return false;
+  }
+}
+
+/** A free text that no schema has: only its name in the code says what it is. */
+const isAskedByName = ({ source }: PathFinding): boolean =>
+  source.unassessed === true && source.basis === 'name_rule';
+const fieldAndRecipient = ({ source, sink }: PathFinding): string =>
+  `${source.field}|${sink.kind}|${sink.recipient.host ?? sink.recipient.name}`;
 
 /** At most this many files are looked up in git one by one. */
 const MAX_LOOKUPS = 20;
@@ -1280,6 +1353,7 @@ function unreadFiles(
       case 'syntax':
       case 'not-finished':
       case 'binary':
+      case 'not-regular':
         return isCode;
       case 'library':
         // by its name it was never meant to be read; by its long lines it may have been read before
@@ -1377,7 +1451,10 @@ function unreadFiles(
 /** The analysis only says that it skipped the file. */
 function notRead(path: string): Pick<UnreadFile, 'reason'> {
   try {
-    if (statSync(path).size > MAX_FILE_BYTES) return { reason: 'size' };
+    const found = statSync(path);
+    // a pipe or a device: nobody can say what it holds, and it is never opened
+    if (!found.isFile()) return { reason: 'not-regular' };
+    if (found.size > MAX_FILE_BYTES) return { reason: 'size' };
   } catch {
     return { reason: 'not-finished' };
   }
