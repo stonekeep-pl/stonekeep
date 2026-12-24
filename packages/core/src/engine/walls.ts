@@ -10,7 +10,7 @@ import type { ConnectorConfig } from './config.js';
 import { pointsAt } from './graph.js';
 import { besideOf, herKeyColumns, keysFor, partHere } from './her-keys.js';
 import { isClearKey, namesPerson, personKeys } from './key-names.js';
-import { asText, q, qt } from './sql.js';
+import { asText, EQ, q, qt } from './sql.js';
 import { keysWithoutLink } from './unclear-rows.js';
 
 /**
@@ -41,16 +41,19 @@ export function hisOwn(
   // Compared as the search compares them: spaces around a value do not count.
   const same = (x: string): string => `btrim(${asText(x)})`;
   const of = (c: string, people: readonly string[], who: string): string =>
-    `${same(q(c))} IN (${people.map((x) => `SELECT ${same(`p.${q(x)}`)} FROM ${qt(schema, person)} p WHERE ${who}`).join(' UNION ')})`;
+    `${same(q(c))} ${EQ} ANY (${people.map((x) => `SELECT ${same(`p.${q(x)}`)} FROM ${qt(schema, person)} p WHERE ${who}`).join(' UNION ')})`;
   /** Her number, and nobody else's: by the number alone, or with the rest of a unique key in this row. */
   const proven = (c: string, x: string): string => {
     const alone = `(${of(c, [x], `p.${herRow}`)} AND NOT ${of(c, [x], `NOT (p.${herRow})`)})`;
     const beside = x === key ? [] : besideOf(catalog, config, x);
     const here = beside.map((part) => partHere(columns, c, x, part));
     if (beside.length === 0 || here.some((h) => h === undefined)) return alone;
-    const mineHere = [c, ...here.map((h) => h ?? '')].map((h) => same(q(h))).join(', ');
-    const hers = [x, ...beside].map((h) => same(`p.${q(h)}`)).join(', ');
-    return `(${alone} OR (${mineHere}) IN (SELECT ${hers} FROM ${qt(schema, person)} p WHERE p.${herRow}))`;
+    // Each part with the operator of the server: a row compared with `IN` would look `=` up in `search_path`.
+    // The values of this row get names first, so that `sklep_id` is not read as the column of the person.
+    const parts = [x, ...beside];
+    const mineHere = [c, ...here.map((h) => h ?? '')].map((h, i) => `${same(q(h))} AS a${i}`);
+    const whole = parts.map((h, i) => `o.a${i} ${EQ} ${same(`p.${q(h)}`)}`).join(' AND ');
+    return `(${alone} OR EXISTS (SELECT 1 FROM (SELECT ${mineHere.join(', ')}) o, ${qt(schema, person)} p WHERE p.${herRow} AND ${whole}))`;
   };
   const isHers = [
     ...clear.map((fk) => `coalesce(${pointsAt(schema, fk, herRow)}, false)`),

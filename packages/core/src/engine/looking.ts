@@ -162,6 +162,21 @@ function onlyTime(open: readonly UncoveredTable[]): UncoveredTable[] {
   );
 }
 
+/** A table whose columns were read before the time ended, but not the rows found there, was not searched. */
+function withoutLate(looked: readonly LookedAt[], open: readonly UncoveredTable[]): LookedAt[] {
+  const late = new Set(open.filter((u) => u.why === 'time').map((u) => u.table));
+  return looked.map((t) =>
+    late.has(t.table)
+      ? {
+          ...t,
+          columns: t.columns.map((c) =>
+            c.state === 'searched' ? { ...c, state: 'open' as const } : c,
+          ),
+        }
+      : t,
+  );
+}
+
 export async function lookEverywhere(
   client: pg.Client,
   given: ToLook,
@@ -235,7 +250,7 @@ export async function lookEverywhere(
   const left = Math.max(0, end - Date.now());
   const all = await accountFor(client, w, searched, [...places.open, ...far.open, ...unsaid]);
   const elsewhere = [...far.open, ...unsaid, ...all.left];
-  return { guesses, places, elsewhere, looked: all.looked, empty, left };
+  return { guesses, places, elsewhere, looked: withoutLate(all.looked, places.open), empty, left };
 }
 
 const rowsOf = (rows: Rows): unknown[] =>
@@ -274,10 +289,15 @@ export async function takeOver(
   const now = await placesOf(client, w, { ...guesses, checked: new Map() }, end, certain);
   const others = <T extends { table: string }>(list: readonly T[]): T[] =>
     list.filter((x) => !certain.has(x.table));
+  const open = [
+    ...others(places.open),
+    ...onlyTime(now.open).filter((u) => !empty.includes(u.table)),
+  ];
   return {
     ...before.result,
+    looked: withoutLate(before.result.looked, open),
     places: {
-      open: [...others(places.open), ...onlyTime(now.open).filter((u) => !empty.includes(u.table))],
+      open,
       hers: now.hers,
       notFound: [...others(places.notFound), ...now.notFound],
       judged: [...others(places.judged), ...now.judged],

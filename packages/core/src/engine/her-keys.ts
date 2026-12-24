@@ -4,7 +4,7 @@ import { normalizeName } from '../normalize.js';
 import type { Catalog, ColumnInfo } from './catalog.js';
 import type { ConnectorConfig } from './config.js';
 import { isDeed } from './key-names.js';
-import { asText, q, qt } from './sql.js';
+import { asText, EQ, MATCHES, q, qt } from './sql.js';
 
 export interface HerKey {
   /** Column of the table of people. */
@@ -82,7 +82,7 @@ export async function herKeys(
     const twice =
       name === key
         ? 'false'
-        : `EXISTS (SELECT 1 FROM ${at} o WHERE ${same('o')} = ${same('p')} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})`;
+        : `EXISTS (SELECT 1 FROM ${at} o WHERE ${same('o')} ${EQ} ${same('p')} AND o.${q(key)} IS DISTINCT FROM p.${q(key)})`;
     const r = await client.query<Record<string, string | null>>(
       `SELECT DISTINCT p.${q(name)}::text AS v, (${twice})::text AS n${beside
         .map((c, i) => `, btrim(${asText(`p.${q(c)}`)}) AS b${i}`)
@@ -187,7 +187,7 @@ export function holdsKey(
   const alone = keys.filter((k) => k.shared === undefined);
   const twice = keys.filter((k) => k.shared !== undefined);
   const hers = [
-    `${v} = ANY (${add(
+    `${v} ${EQ} ANY (${add(
       alone.map((k) => k.value),
       'text[]',
     )})`,
@@ -202,30 +202,33 @@ export function holdsKey(
       p.here === undefined ? [] : [{ at: value(p.here), is: p.value }],
     );
     if (whole.length === 0 || whole.length < parts.length) {
-      if (all) shared.push(`${v} = ${add(k.value, 'text')}`);
+      if (all) shared.push(`${v} ${EQ} ${add(k.value, 'text')}`);
       continue;
     }
-    const is = `${v} = ${add(k.value, 'text')}`;
-    hers.push(`(${[is, ...whole.map((p) => `${p.at} = ${add(p.is, 'text')}`)].join(' AND ')})`);
+    const is = `${v} ${EQ} ${add(k.value, 'text')}`;
+    hers.push(`(${[is, ...whole.map((p) => `${p.at} ${EQ} ${add(p.is, 'text')}`)].join(' AND ')})`);
     // A part that is not filled in says nothing.
     if (all)
-      shared.push(`(${is} AND (${whole.map((p) => `coalesce(${p.at}, '') = ''`).join(' OR ')}))`);
+      shared.push(
+        `(${is} AND (${whole.map((p) => `coalesce(${p.at}, '') ${EQ} ''`).join(' OR ')}))`,
+      );
   }
   let alike = 'false';
   const text = !WHOLE.test(columns.find((c) => c.name === column)?.udtName ?? '');
   if (!all && text) {
     const other = writtenOtherwise(keys.map((k) => k.value));
-    if (other !== undefined) hers.push(`${v} ~ ${add(other, 'text')}`);
+    if (other !== undefined) hers.push(`${v} ${MATCHES} ${add(other, 'text')}`);
   }
   if (all && text) {
     const exact = (): string =>
-      `${v} = ANY (${add(
+      `${v} ${EQ} ANY (${add(
         keys.map((k) => k.value),
         'text[]',
       )})`;
     const [mine, both] = [alone, twice].map((list) => writtenOtherwise(list.map((k) => k.value)));
-    if (mine !== undefined) alike = `(${v} ~ ${add(mine, 'text')} AND NOT ${exact()})`;
-    if (both !== undefined) shared.push(`(${v} ~ ${add(both, 'text')} AND NOT ${exact()})`);
+    if (mine !== undefined) alike = `(${v} ${MATCHES} ${add(mine, 'text')} AND NOT ${exact()})`;
+    if (both !== undefined)
+      shared.push(`(${v} ${MATCHES} ${add(both, 'text')} AND NOT ${exact()})`);
   }
   return {
     hers: hers.length === 1 ? (hers[0] ?? 'false') : `(${hers.join(' OR ')})`,

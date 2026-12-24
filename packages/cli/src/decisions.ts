@@ -69,6 +69,12 @@ export const kindsPl = (u: UncoveredTable): string =>
 const quoted = (name: string): string =>
   /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name) ? name : `'${name.replaceAll("'", "''")}'`;
 
+/** Her phone or address that another customer has too: nobody can tell whose these rows are. */
+export const othersHavePl = (u: UncoveredTable, person: string): string =>
+  u.othersHave?.length
+    ? ` Jej wartość w kolumnie ${list(u.othersHave)} ma też inna osoba z tabeli ${person}, więc nie szukam jej tu i nie wiem, czyje są te wiersze.`
+    : '';
+
 /** Rows that point to rows of hers by the name of a column, without a declared key. */
 const hangs = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter((u) => u.reason === 'undeclared_link');
@@ -97,6 +103,8 @@ const unseen = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
       u.why !== undefined &&
       u.why !== 'time' &&
       u.why !== 'too_many' &&
+      // A person looks at her rows, and no line in the config can end that.
+      u.why !== 'shared' &&
       // The program should have looked there. Nobody may be offered to end the search of such a column.
       u.why !== 'unknown',
   );
@@ -335,7 +343,7 @@ export function printDecisions(
       io.stdout(
         found(u)
           ? `  ${u.table}: ${inRowsPl(u.rows ?? 0)} jest wartość tej osoby (${list(u.columns ?? [])}).${kindsPl(u)}${typedPl(u)}${writtenPl(u)}${usedByPl(u)}${belowPl(u.below)}\n`
-          : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane${kindsPl(u)}\n`,
+          : `  ${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}: sprawdź, czy są tu jej dane.${othersHavePl(u, subject.table)}${kindsPl(u)}\n`,
       );
       // A link is offered for a column it fits.
       const column = u.links?.[0] ?? u.columns?.[0];
@@ -769,7 +777,9 @@ export async function askDecisions(
       await onePlace(u, first);
       continue;
     }
-    if (columns.length === 1 || u.kinds?.length || u.people) {
+    // A number that may be hers by chance and her address in a text are no one answer.
+    const mixed = (u.guess?.length ?? 0) > 0 && (u.guess?.length ?? 0) < columns.length;
+    if (columns.length === 1 || u.kinds?.length || u.people || mixed) {
       for (const column of columns) await onePlace(u, column);
       continue;
     }
@@ -836,7 +846,9 @@ export async function askDecisions(
     `${u.table}${u.columns?.length ? ` (${list(u.columns)})` : ''}`;
   const oneByOne = async (u: UncoveredTable): Promise<void> => {
     const answer = await choose(
-      `${where(u)}: nic nie łączy tej tabeli z osobą i nie umiem sprawdzić, czy są tu jej dane.`,
+      u.othersHave?.length
+        ? `${where(u)}:${othersHavePl(u, subject.table)}`
+        : `${where(u)}: nic nie łączy tej tabeli z osobą i nie umiem sprawdzić, czy są tu jej dane.`,
       [
         blindStays,
         `Nie ma tu danych osób z tabeli ${subject.table}. Zapamiętaj, dopóki tabela się nie zmieni.`,
@@ -848,7 +860,7 @@ export async function askDecisions(
   if (only && blind.length === 1) await oneByOne(only);
   else if (only) {
     const answer = await choose(
-      `Nic nie łączy tych tabel z osobą i nie umiem sprawdzić, czy są w nich jej dane:\n${blind.map((u) => `     ${where(u)}\n`).join('')}Co z nimi?`,
+      `Nic nie łączy tych tabel z osobą i nie umiem sprawdzić, czy są w nich jej dane:\n${blind.map((u) => `     ${where(u)}${othersHavePl(u, subject.table)}\n`).join('')}Co z nimi?`,
       [
         blindStays,
         `W żadnej nie ma danych osób z tabeli ${subject.table}. Zapamiętaj, dopóki tabele się nie zmienią.`,

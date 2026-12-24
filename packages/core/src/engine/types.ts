@@ -192,10 +192,19 @@ export interface UncoveredTable {
    * For `not_searched`: out of `time`, a `type` nobody can look into (files, an index of words),
    * `no_rights`, a `foreign` table on another server, a table here with a `foreign_part` (its own rows were
    * not read either), `objects` that no column names, `too_many` values in her rows, `more` of which were
-   * not looked for, or `unknown`: no rule of this program says anything about the column.
+   * not looked for, `shared`: another person of the table of people has the same value, or `unknown`: no
+   * rule of this program says anything about the column.
    */
   why?:
-    'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'foreign_part' | 'objects' | 'unknown';
+    | 'time'
+    | 'type'
+    | 'no_rights'
+    | 'too_many'
+    | 'foreign'
+    | 'foreign_part'
+    | 'objects'
+    | 'unknown'
+    | 'shared';
   /** For `foreign`: it reads a file of the server or what a program prints there. */
   file?: true;
   /** For `foreign`: where the table leads, for a statement about it. */
@@ -210,6 +219,11 @@ export interface UncoveredTable {
   theirs?: true;
   /** The rows are other people: her value stands in them, and they are not hers. */
   people?: true;
+  /**
+   * Of `columns`: those where her value cannot be looked for, because another person of the table of people has
+   * it too. Nothing here is offered as hers.
+   */
+  othersHave?: string[];
   /** The table also has a foreign key to the table of people. */
   keyed?: true;
   /**
@@ -498,8 +512,11 @@ export interface DeleteResult {
   notFound?: { table: string; columns: string[] }[];
   /** Every relation and column of the database, with what became of it. Only identifiers. */
   looked?: LookedAt[];
-  /** E-mails and phones in her rows that several other people have too: the shop's own, not looked for. */
-  shopWide?: { table: string; column: string; values: number }[];
+  /**
+   * Values of her rows that were not looked for because other people have them too: the address of the shop, or with
+   * `own` a value of her own row that another person of the table of people has as well.
+   */
+  shopWide?: { table: string; column: string; values: number; own?: true; grouped?: true }[];
   /**
    * Small numbers equal to hers in columns that speak of nobody, in tables that lead to nobody:
    * `currencies.decimals`. They are only numbers, so they keep nothing open.

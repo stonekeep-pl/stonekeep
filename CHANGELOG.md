@@ -331,7 +331,29 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   On a large database more tables may be named as not reached; give the search more time there.
 - **The search reads each table fewer times.** A short comparison goes before the long pattern, the table of people is
   read once for everything somebody else may have too. A dry run in the terminal searches once. The
-  same places and the same spellings are looked for.
+  same places and the same spellings are looked for. The rows that were found are read with several processes of the
+  server where it has them.
+- **An address is found in the letters of every locale.** `İLKER@…`, `Straße@…` or a Greek address was made small here in
+  one way and by the database in another, and then not found even in the identical text. The same holds for databases with
+  the locale C, where a large `Ż` stays large.
+- **A phone with an extension is the phone.** `600 700 800 wew. 12` was looked for as 070 080 012. What follows `wew.`,
+  `w.`, `ext.`, `x` or `#` is left out now, here and in the rows of other people: several customers behind the phone of one
+  company no longer count as one person. A number of 7 or 8 digits is looked for as it stands.
+- **A short number of hers is no evidence in a column of whole numbers.** A phone of 7 digits found the row of a log
+  whose key had the same digits, and "hers" deleted it. A phone, or a number of up to 9 digits, is now looked for in
+  texts and in columns called like a phone; a value that is only digits never in the key of a row or in a column that
+  names a row elsewhere. A place found by such a number and by her address in a text asks about each column apart.
+- **A phone with an extension is that extension.** `22 123 45 67 wew. 15` of Bartek was offered as hers because she has
+  `wew. 12`. Now another extension of the same phone is somebody else, and a phone without one is neither; `w.` needs
+  its dot, because `w 5 minut` is a word.
+- **A database in LATIN2, WIN1250 or SQL_ASCII finds her address in large letters too.** Its `lower()` leaves `Ż` as
+  it is, and the other form of a letter was sent as a code of Unicode, which such a database reads as one of its own
+  encoding. Now each form is written as the encoding has it, and left out where it has not. With ICU tr-TR such a
+  database writes the small `I` as the sign 0x1A, and that counts as an `i` there.
+- **A value of her own row that another customer has too is said.** Her phone was not looked for, and the run still
+  said that her phone was. Now the report names the column, and a place with such a value says that another customer
+  has it, and offers nothing as hers.
+- **A table that ran out of time is in one list only.** It could stand among the searched tables as well.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
