@@ -103,15 +103,18 @@ export function candidates(
   return out;
 }
 
-/** Would the edit also change what goes along another path? Errs on the side of yes. */
-export function crosses(e: Edit, other: RawFinding | Escape): boolean {
-  const { taint } = other;
-  const places = taint.steps.map((s) => s.pos);
-  if ('arg' in other) places.push(other.arg);
-  else places.push(other.pos);
-  if (e.key === undefined) return places.some((p) => inside(p, e.at));
-  if (!places.some((p) => same(p, e.at))) return false;
-  return carries(taint, 'within' in other ? other.within : [], e.key);
+/** Every place that a path goes through, where it ends included. */
+export const placesOf = (path: RawFinding | Escape): Pos[] => [
+  ...path.taint.steps.map((s) => s.pos),
+  'arg' in path ? path.arg : path.pos,
+];
+
+/**
+ * Would the edit also change what goes along another path, one that goes through a place inside the edited
+ * piece, or through this very piece when only a key is left out of it? Errs on the side of yes.
+ */
+export function crosses({ key }: Edit, other: RawFinding | Escape): boolean {
+  return key === undefined || carries(other.taint, 'within' in other ? other.within : [], key);
 }
 
 function carries(t: Taint, within: readonly string[], key: string): boolean {

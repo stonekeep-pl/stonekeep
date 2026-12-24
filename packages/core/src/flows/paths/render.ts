@@ -301,6 +301,11 @@ export function renderPath(f: PathFinding, full = true): string[] {
     out.push(`  - Zastrzeżenia: ${f.limits.map((l) => LIMIT_TEXT[l]).join('; ')}`);
   out.push(
     `  - Numer: ${q(f.id)}${full ? `; pokaż ponownie: ${q(f.reproduce)}` : ''}${f.fixable ? `; przygotuj poprawkę: ${q(`stonekeep flows --popraw ${f.id}`)}` : ''}`,
+    ...(f.fixUnchecked === true
+      ? [
+          `  - Zabrakło czasu, żeby sprawdzić, czy da się przygotować poprawkę. Sprawdzi to: ${q(`stonekeep flows --popraw ${f.id}`)}`,
+        ]
+      : []),
   );
   return out;
 }

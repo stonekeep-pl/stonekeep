@@ -261,7 +261,7 @@ export class Engine {
   /** Fields whose way ends at a gap. */
   private readonly lost = new Map<string, Escape>();
   /** What each file exports, while its top level runs. */
-  private readonly exported = new Map<string, Map<string, Val>>();
+  private readonly exported = new Map<string, { props: Map<string, Val>; removed: Set<string> }>();
   /** Calls whose result nobody uses: they are made for what they do. */
   private readonly bare = new Set<string>();
   /** Calls that are named already, as a package or a way out. */
@@ -1248,16 +1248,24 @@ export class Engine {
   private addExport(obj: Expr, holder: Val, key: string, v: Val, frame: Frame): boolean {
     if (obj.k !== 'var' || frame.fn.module !== true || frame.fn.lang === 'php') return false;
     const { props } = holder;
-    if (!props || holder.src?.length || holder.elem || props.has(key)) return false;
+    // in a change `const SKLEP = {}` also stands for a value that nobody knows
+    const [src, ...more] = holder.src ?? [];
+    if (!props || more.length > 0 || holder.elem || props.has(key)) return false;
+    if (src && (!isUnknown(src) || src.only)) return false;
     let own = this.exported.get(obj.sym);
-    if (own !== props) {
+    if (own?.props !== props || (src && own.removed !== src.removed)) {
       // the first one of this run: from here on the map belongs to this file alone
-      own = new Map(props);
+      own = { props: new Map(props), removed: new Set(src?.removed) };
       this.exported.set(obj.sym, own);
     }
-    own.set(key, v);
+    own.props.set(key, v);
+    own.removed.add(key);
     // a new value for the same map: what was computed from the old one is not kept
-    const next: Val = { ...holder, props: own };
+    const next: Val = {
+      ...holder,
+      props: own.props,
+      ...(src && { src: [{ ...src, removed: own.removed }] }),
+    };
     frame.mutated.add(obj.sym);
     frame.env.set(obj.sym, next);
     const before = this.globals.get(obj.sym);

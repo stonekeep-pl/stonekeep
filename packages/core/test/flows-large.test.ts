@@ -2,15 +2,22 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-import { analysePaths, resolveConfig } from '../src/index.js';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { EditRules } from '../src/flows/paths/rules.js';
+import {
+  analysePaths,
+  changedNetworkCalls,
+  renderPaths,
+  resolveConfig,
+  type AnalysePathsOptions,
+} from '../src/index.js';
 
 const temps: string[] = [];
 afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true })));
 
 const USER = 'interface User { email: string; telefon: string }\n';
 
-async function analyse(text: string) {
+async function analyse(text: string, more: Partial<AnalysePathsOptions> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'stonekeep-large-'));
   temps.push(root);
   writeFileSync(join(root, 'a.ts'), text);
@@ -21,10 +28,13 @@ async function analyse(text: string) {
     map: { version: 1, fields: [] },
     ruleSet: resolveConfig(root, {}).ruleSet,
     timeBudgetMs: 600_000,
+    ...more,
   });
-  const at = (line: number): string => text.split('\n')[line - 1] ?? '';
+  const lines = text.split('\n');
+  const at = (line: number): string => lines[line - 1] ?? '';
   return {
     seconds: (performance.now() - start) / 1000,
+    report,
     unread: report.coverage.unread,
     /** Field and line of code of every place, by the name of the function and not by its number. */
     places: report.findings.flatMap((f) =>
@@ -95,5 +105,79 @@ describe('many names set at once', () => {
       'telefon: console.log(a);',
       'telefon: console.log(b);',
     ]);
+  });
+});
+
+describe('one customer at the top of a file, and thousands of functions that log a copy', () => {
+  const FIELDS =
+    'email telefon imie nazwisko pesel adres miasto kodPocztowy ulica nip dataUrodzenia iban'.split(
+      ' ',
+    );
+  const copies = (n: number): string =>
+    [
+      `interface Klient { ${FIELDS.map((x) => `${x}: string`).join('; ')} }`,
+      'declare const klient: Klient;',
+      ...Array.from(
+        { length: n },
+        (_, i) => `export function f${i}() { console.log({ ...klient }); }`,
+      ),
+      '',
+    ].join('\n');
+
+  it('every path is there and can be cut, in seconds', async () => {
+    const { report, places, seconds } = await analyse(copies(1500));
+    expect(report.findings).toHaveLength(FIELDS.length);
+    expect(places).toHaveLength(1500 * FIELDS.length);
+    expect(report.findings.every((f) => f.fixable)).toBe(true);
+    // measured on one laptop: 95 seconds when each edit was compared with every path, 2 now
+    expect(seconds).toBeLessThan(25);
+  }, 180_000);
+
+  it('the same in a change, where an object without a value is asked about', async () => {
+    const { report, places, seconds } = await analyse(copies(8000), {
+      askIn: ['a.ts'],
+      fixesFor: [],
+    });
+    expect(places).toHaveLength(8000 * FIELDS.length);
+    expect(report.coverage.gaps).toEqual([]);
+    // it grew with the square of the file: 17 seconds for half as many, less than 5 now for all
+    expect(seconds).toBeLessThan(30);
+  }, 180_000);
+
+  it('when the time is up, the paths stay and one sentence says what was not looked at', async () => {
+    let t = 0;
+    const spy = vi.spyOn(EditRules.prototype, 'candidates');
+    spy.mockImplementationOnce(() => {
+      t = 700_000;
+      return [];
+    });
+    const { report } = await analyse(copies(3), { now: () => t });
+    spy.mockRestore();
+    expect(report.coverage.unread).toEqual([]);
+    expect(report.findings).toHaveLength(FIELDS.length);
+    // the first one was looked at, and it has no edit here
+    const late = report.findings.filter((f) => f.fixUnchecked);
+    expect(late).toHaveLength(FIELDS.length - 1);
+    expect(late.some((f) => f.fixable)).toBe(false);
+    const text = renderPaths(report);
+    expect(
+      text.split('Zabrakło czasu, żeby sprawdzić, czy da się przygotować poprawkę'),
+    ).toHaveLength(FIELDS.length);
+  });
+});
+
+describe('calls to the network in a change', () => {
+  const file = { path: 'a.ts', text: "export const a = () => fetch('https://x.example.com/a');\n" };
+  const none = { version: 1 as const, fields: [] };
+
+  it('are looked for only while there is time, and the files left over are named', async () => {
+    const all = await changedNetworkCalls([], [file], [{}], none);
+    expect(all.calls).toHaveLength(1);
+    const late = await changedNetworkCalls([file], [file], [{}], none, () => true);
+    expect(late).toEqual({
+      calls: [],
+      unreadable: [],
+      unfinished: { before: ['a.ts'], now: ['a.ts'] },
+    });
   });
 });

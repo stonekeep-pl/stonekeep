@@ -130,6 +130,8 @@ export interface PathFinding {
   reproduce: string;
   /** Whether `--popraw` can prepare an edit. */
   fixable: boolean;
+  /** The time was up before that was known. */
+  fixUnchecked?: true | undefined;
 }
 
 export interface CoverageItem {

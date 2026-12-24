@@ -22,6 +22,7 @@ import {
   TWIG_FILE,
   DEFAULT_EXCLUDED_DIRS,
   MAX_FILE_BYTES,
+  PATHS_TIME_BUDGET_MS,
   StonekeepError,
   ambiguousText,
   analysePaths,
@@ -788,6 +789,9 @@ async function codeTransfers(
       project: scope.project,
       projectFrom: 'configuration',
     };
+    // one time for both versions: what the first one leaves goes to the second
+    const until = performance.now() + PATHS_TIME_BUDGET_MS;
+    let runs = different.length * (isSame ? 1 : 2);
     for (const { flows, exclude } of different) {
       const found = { before: [] as PathFinding[], now: [] as PathFinding[] };
       const missed = { before: new Set<string>(), now: new Set<string>() };
@@ -812,6 +816,11 @@ async function codeTransfers(
           onRead: (f) => seen[side].add(f),
           onLost: (x) => lostWays[side].push(x),
           scope: inReport,
+          fixesFor: [],
+          timeBudgetMs: Math.max(
+            0,
+            (until - PATHS_TIME_BUDGET_MS / 20 - performance.now()) / runs--,
+          ),
         });
         found[side] = findings;
         if (side === 'now')
@@ -899,6 +908,7 @@ async function codeTransfers(
       texts,
       different.map((s) => s.flows),
       map,
+      () => performance.now() >= until,
     );
     const isRead = (file: string): boolean =>
       seen.now.has(file) &&

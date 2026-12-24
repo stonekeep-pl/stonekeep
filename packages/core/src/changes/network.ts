@@ -71,18 +71,24 @@ export async function changedNetworkCalls(
   now: readonly SourceText[],
   settings: readonly FlowsConfigInput[],
   map: DataMap,
+  isLate: () => boolean = () => false,
 ): Promise<{
   calls: NetworkCall[];
   /** Files of `now` with syntax errors. */
   unreadable: string[];
-  /** Nested too deeply for the stack, in either version. */
+  /** Nested too deeply for the stack, or not reached before `isLate`, in either version. */
   unfinished: { before: string[]; now: string[] };
 }> {
   const unfinished = { before: [] as string[], now: [] as string[] };
   if (now.length === 0 || settings.length === 0) return { calls: [], unreadable: [], unfinished };
   const ts = await loadTypeScript();
   const configs = settings.map((s) => flowsConfigSchema.parse(s));
+  let ticks = 0;
+  const tick = (): void => {
+    if ((++ticks & 255) === 0 && isLate()) throw new OutOfTime();
+  };
   const read = (source: SourceText): Found[] | undefined => {
+    if (isLate()) throw new OutOfTime();
     const sourceFile = parse(ts, source);
     if (sourceFile === undefined) return undefined;
     // unknown under any of the settings: an address that the same change adds to them is new
@@ -94,9 +100,9 @@ export async function changedNetworkCalls(
         config,
         models: buildModelIndex(map, { ...config, models: {}, modelModules: {} }),
         project: { paths: new Set<string>(), parse: () => undefined },
-        tick: () => undefined,
+        tick,
       });
-      return callsOf(ctx);
+      return callsOf(ctx, tick);
     });
     return [...new Map(all.map((c) => [`${c.at} ${c.call.via}`, c])).values()];
   };
@@ -130,6 +136,8 @@ export async function changedNetworkCalls(
   return { calls, unreadable, unfinished };
 }
 
+class OutOfTime extends Error {}
+
 interface Found {
   call: NetworkCall;
   key: string;
@@ -151,10 +159,11 @@ function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | unde
   return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
 }
 
-function callsOf(ctx: FileContext): Found[] {
+function callsOf(ctx: FileContext, tick: () => void): Found[] {
   const { ts } = ctx;
   const out: Found[] = [];
   walk(ts, ctx.sourceFile, (node) => {
+    tick();
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return undefined;
     const found = networkCall(ctx, node);
     if (found) {
