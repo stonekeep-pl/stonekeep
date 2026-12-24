@@ -854,6 +854,24 @@ async function codeTransfers(
         for (const set of [missed, unfinished, unread, late])
           for (const f of set.now) set.before.add(f);
       }
+      // the name of a variable in one file can be the name of the record in another: what an untouched file
+      // reads and has sent to the same recipient before is no new question
+      const touchedFiles = new Set(changed.flatMap((f) => [f.path, f.movedFrom ?? f.path]));
+      const [old, kept] = [found.before, found.now].map((all) => {
+        const asked = all.filter(isAskedByName);
+        const own = asked.filter((f) => touchedFiles.has(f.source.location.file));
+        return {
+          all: new Set(asked.map(fieldAndRecipient)),
+          own: new Set(own.map(fieldAndRecipient)),
+        };
+      });
+      const isSettled = (f: PathFinding): boolean =>
+        isAskedByName(f) &&
+        [old, kept].every(
+          (x) => x?.all.has(fieldAndRecipient(f)) === true && !x.own.has(fieldAndRecipient(f)),
+        );
+      found.before = found.before.filter((f) => !isSettled(f));
+      found.now = found.now.filter((f) => !isSettled(f));
       // One version may get further than the other. What was seen in a file that the other did not
       // finish is neither new nor gone, so it counts for both. So does a file that git ignores: it
       // is on this computer only, and no part of the change.
@@ -976,6 +994,12 @@ async function codeTransfers(
     if (temp !== undefined) removeTemporary(temp);
   }
 }
+
+/** A free text that no schema has: only its name in the code says what it is. */
+const isAskedByName = ({ source }: PathFinding): boolean =>
+  source.unassessed === true && source.basis === 'name_rule';
+const fieldAndRecipient = ({ source, sink }: PathFinding): string =>
+  `${source.field}|${sink.kind}|${sink.recipient.name}`;
 
 /** At most this many files are looked up in git one by one. */
 const MAX_LOOKUPS = 20;

@@ -1097,6 +1097,8 @@ function sourceMethod(
   args: readonly Val[],
   frame: Frame,
 ): Val | undefined {
+  // `k.uwagi.trim()`: a text that somebody writes has the methods of a text
+  if (receiver.src?.every((s) => s.asks !== undefined && s.open === 'free')) return undefined;
   const { pos } = e;
   const first = args[0] ?? EMPTY;
   const list = receiver.src?.every((s) => s.list === true) === true;

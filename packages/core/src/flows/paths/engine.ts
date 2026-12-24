@@ -644,7 +644,11 @@ export class Engine {
           ([k, h]) => [k, this.fromHint(h, pos)] as const,
         );
         // no name settles the field: as unknown as in an object without a type, and never quieter
-        const asked = this.options.askIn?.has(pos.file) === true ? hint.fields : [];
+        // in a file that the change leaves alone only what is asked about by its name: it was sent before
+        const { askIn } = this.options;
+        const asked = askIn
+          ? hint.fields.filter((f) => askIn.has(pos.file) || isTold(opennessOf(f)))
+          : [];
         for (const f of asked) {
           if (own(hint.props, f) !== undefined || f === '__proto__') continue;
           if (this.options.classify(hint.unnamed ? undefined : hint.name, f)) continue;
@@ -1792,18 +1796,19 @@ export class Engine {
       at,
       fieldsOf: this.fieldsOf,
       onClosed: (c) => this.closed(c, at),
-      onOpen: asks
+      // the field that somebody writes into is known by its name in a helper of another file too
+      onOpen: this.options.askIn
         ? (x, within) => {
-            const t = this.askedBy(lastKey(within), at);
+            const t = asks ? this.askedBy(lastKey(within), at) : undefined;
             const told = t ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
             if (t) asked.push(t);
             else if (told?.length) fields.push(...told);
-            else open.add(this.openness(x, within));
+            else if (asks) open.add(this.openness(x, within));
           }
         : undefined,
     });
     const made = flat.names ? compact({ t: flat.t }) : flat;
-    if (!asks) return made;
+    if (!asks && fields.length === 0) return made;
     if (asked.length === 0 && open.size === 0 && fields.length === 0)
       return isOpen(made) ? TEXT : made;
     const kind = whole && open.has('object') ? 'object' : open.has('free') ? 'free' : 'piece';
@@ -2064,14 +2069,14 @@ export class Engine {
         at: arg,
         fieldsOf: this.fieldsOf,
         onClosed: (c) => this.closed(c, pos),
-        onOpen: asks
+        onOpen: this.options.askIn
           ? (x, within) => {
-              const t = this.askedBy(lastKey(within), arg);
+              const t = asks ? this.askedBy(lastKey(within), arg) : undefined;
               const told =
                 t || !isOutside ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
               if (t) emit(t, within);
               else if (told?.length) for (const s of told) emit(this.toldBy(s), within);
-              else open.add(this.openness(x, within));
+              else if (asks) open.add(this.openness(x, within));
             }
           : undefined,
       });

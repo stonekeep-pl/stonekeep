@@ -336,3 +336,59 @@ ${type}export async function wyslij(k: ${type === '' ? 'any' : 'Zgloszenie'}) {
     expect((await s.review()).openValues).toEqual([]);
   });
 });
+
+describe('a free text that is handed to a helper which asks an AI service', () => {
+  const AI = {
+    'src/ai.ts': `import OpenAI from 'openai';
+const openai = new OpenAI();
+export async function pytaj(pytanie: string) {
+  return openai.responses.create({ model: 'm', input: pytanie });
+}
+`,
+  };
+  const USES =
+    "import { pytaj } from './ai';\ninterface Zgloszenie { id: number; uwagi: string }\n";
+  const one = (x: string): string => `${USES}export const f = (z: Zgloszenie) => pytaj(${x});\n`;
+  const list = (x: string): string => `${USES}export const f = (l: Zgloszenie[]) => pytaj(${x});\n`;
+  const items = async (before: Record<string, string>, now: Record<string, string>) =>
+    (await (await shop({ ...AI, ...before }, now, {})).review()).items;
+
+  it.each([
+    ['joined with a text', one("'Streść: ' + z.uwagi")],
+    ['a list in one text', list("l.map((z) => z.uwagi).join('\\n---\\n')")],
+    ['shortened', one('z.uwagi.trim().slice(0, 500)')],
+  ])('%s: the call is a question by the name of the field', async (_, code) => {
+    const found = await items({}, { 'src/a.ts': code });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ decision: 'review', recipient: 'openai', unassessed: true });
+    expect(found[0]?.fieldId).toBe('Zgloszenie.uwagi');
+  });
+
+  it('also when the helper puts it into a text of its own', async () => {
+    const helper = AI['src/ai.ts'].replace('input: pytanie', 'input: `Pytanie: ${pytanie}`');
+    const found = await items({ 'src/ai.ts': helper }, { 'src/a.ts': one("'S: ' + z.uwagi") });
+    expect(found.map((i) => [i.decision, i.fieldId])).toEqual([['review', 'Zgloszenie.uwagi']]);
+  });
+
+  it('a number, a written text and a log of the program are none', async () => {
+    const calm = `${USES}export const a = (z: Zgloszenie) => pytaj('Numer ' + z.id);
+export const b = () => pytaj('Napisz wiersz');
+export const c = (z: Zgloszenie) => console.log('Uwagi: ' + z.uwagi);
+`;
+    expect(await items({}, { 'src/a.ts': calm })).toEqual([]);
+  });
+
+  it('nothing new: another file has sent this field there before', async () => {
+    const before = { 'src/b.ts': one('z.uwagi') };
+    expect(await items(before, { 'src/a.ts': one("'S: ' + z.uwagi") })).toEqual([]);
+  });
+
+  it('nothing new: the change only calls a variable by another name', async () => {
+    const before = {
+      'src/w.js': "import { pytaj } from './ai';\nexport const w = (z) => pytaj(z.uwagi);\n",
+      'src/a.ts': "import { w } from './w';\nexport const f = (k: any) => w(k);\n",
+    };
+    const now = "import { w } from './w';\nexport const f = (klient: any) => w(klient);\n";
+    expect(await items(before, { 'src/a.ts': now })).toEqual([]);
+  });
+});
