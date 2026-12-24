@@ -15,6 +15,7 @@ import {
   loadConfig,
   openBase,
   openFindings,
+  ownFile,
   parseDecisions,
   pathTitle,
   pathsToSarif,
@@ -298,7 +299,7 @@ function accept(
     d.project === report.scope.project;
   const decisions = [...readDecisions(root).filter((d) => !same(d)), ...fresh];
   writeFileSync(
-    join(root, DECISIONS_FILENAME),
+    ownFile(root, join(root, DECISIONS_FILENAME)),
     `${JSON.stringify({ version: 1, decisions }, null, 2)}\n`,
   );
   const first = report.findings.find((f) => f.id === id);

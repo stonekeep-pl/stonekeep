@@ -37,7 +37,13 @@ import { Rehearsed, lookEverywhere, takeOver, type Looked, type ToLook } from '.
 import { shortly } from './short-reads.js';
 import { publications, replicationSlots } from './replication.js';
 import { readSystemChanges, type LargeChanges } from './unseen.js';
-import { acceptedFunctions, beforeReading, Permission, unseenCode } from './ways-out.js';
+import {
+  acceptedFunctions,
+  beforeReading,
+  Permission,
+  unseenCode,
+  type Unseen,
+} from './ways-out.js';
 import type { OwnCode } from './own-code.js';
 import { unsupported } from './unsupported.js';
 import {
@@ -390,6 +396,7 @@ export class PostgresConnector implements Connector {
         this.started = await beforeReading(
           client,
           this.config.connection.schema,
+          this.config.subject.table,
           acceptedFunctions(this.config, dateInZone(new Date().toISOString())),
         );
       if (this.started.length > 0)
@@ -461,8 +468,9 @@ export class PostgresConnector implements Connector {
     client: pg.Client,
     run: { firing: readonly ScopeFinding[]; around: Surroundings; tables: ReadonlySet<string> },
     accepted: ReadonlySet<string>,
-  ): Promise<ScopeFinding[]> {
-    return unseenCode(client, this.config.connection.schema, accepted, {
+  ): Promise<Unseen> {
+    const { connection, subject } = this.config;
+    return unseenCode(client, connection.schema, subject.table, accepted, {
       tables: run.tables,
       fires: run.firing.length > 0,
     });
@@ -1094,6 +1102,7 @@ export class PostgresConnector implements Connector {
       new Permission(
         client,
         catalog.schema,
+        config.subject.table,
         acceptedFunctions(config, dateInZone(new Date().toISOString())),
       ),
     );
@@ -1280,7 +1289,14 @@ export class PostgresConnector implements Connector {
       let elsewhere: string[] = [];
       let more: Pick<
         DeleteResult,
-        'alsoOthers' | 'unlinked' | 'notFound' | 'judged' | 'layout' | 'looked' | 'shopWide'
+        | 'alsoOthers'
+        | 'unlinked'
+        | 'notFound'
+        | 'judged'
+        | 'layout'
+        | 'looked'
+        | 'shopWide'
+        | 'trusted'
       > = {};
       let needed = false;
       let mark = '';
@@ -1468,25 +1484,24 @@ export class PostgresConnector implements Connector {
           ...steps.filter((s) => s.rows.length > 0).map((s) => s.table),
           ...scope.effects.keys(),
         ];
-        refusals.push(
-          ...(await this.unseen(
-            client,
-            {
-              // A row of a partition changes there, and its table has the same structure.
-              tables: new Set(
-                [...around.relations.keys()]
-                  .filter(
-                    (t) =>
-                      touched.includes(around.relations.get(t)?.root ?? t) || touched.includes(t),
-                  )
-                  .map(whole),
-              ),
-              firing: scope.sideEffects.filter((f) => f.cause === 'trigger'),
-              around,
-            },
-            acceptedFunctions(config, day),
-          )),
+        const unseen = await this.unseen(
+          client,
+          {
+            // A row of a partition changes there, and its table has the same structure.
+            tables: new Set(
+              [...around.relations.keys()]
+                .filter(
+                  (t) =>
+                    touched.includes(around.relations.get(t)?.root ?? t) || touched.includes(t),
+                )
+                .map(whole),
+            ),
+            firing: scope.sideEffects.filter((f) => f.cause === 'trigger'),
+            around,
+          },
+          acceptedFunctions(config, day),
         );
+        refusals.push(...unseen.refused);
         const named = (action: (a: StepReport['action']) => boolean): string[] => [
           ...new Set(
             steps.filter((s) => s.rows.length > 0 && action(s.action)).map((s) => s.table),
@@ -1615,6 +1630,7 @@ export class PostgresConnector implements Connector {
           ...(places.notFound.length > 0 ? { notFound: places.notFound } : {}),
           ...(judged.length > 0 ? { judged } : {}),
           looked: looked.looked,
+          ...(unseen.trusted.length > 0 ? { trusted: unseen.trusted } : {}),
           ...(looked.guesses.shared.length > 0 ? { shopWide: looked.guesses.shared } : {}),
           ...(dryRun && uncovered.length > 0
             ? {

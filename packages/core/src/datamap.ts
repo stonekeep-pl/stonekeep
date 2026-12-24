@@ -1,7 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { writeFileAtomic } from './atomic.js';
-import { StonekeepError, errorMessage } from './errors.js';
+import { StonekeepError } from './errors.js';
+import { readJson } from './json-text.js';
+import { printableText } from './review-types.js';
 import { categorySchema, formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
 import { fieldFinder } from './identity.js';
@@ -158,7 +160,7 @@ export function serializeDataMap(map: DataMap): string {
   }));
   const { version, organization, project } = map;
   const head = { $comment: DATAMAP_COMMENT, version, organization, project };
-  return `${JSON.stringify({ ...head, fields, settled: map.settled, renamed: map.renamed }, null, 2)}\n`;
+  return `${printableText(JSON.stringify({ ...head, fields, settled: map.settled, renamed: map.renamed }, null, 2))}\n`;
 }
 
 /**
@@ -210,13 +212,7 @@ export function readDataMap(path: string): DataMap {
       `Datamap not found: ${path}\nRun \`stonekeep scan\` and commit the generated file first.`,
     );
   }
-  let json: unknown;
-  try {
-    json = JSON.parse(readFileSync(path, 'utf8'));
-  } catch (error) {
-    throw new StonekeepError('DATAMAP', `Cannot parse datamap ${path}: ${errorMessage(error)}`);
-  }
-  return parseDataMap(json, path);
+  return parseDataMap(readJson(path, 'DATAMAP', 'Cannot parse datamap'), path);
 }
 
 export function writeDataMap(path: string, map: DataMap): void {

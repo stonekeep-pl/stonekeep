@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, relative, resolve, sep } from 'node:path';
-import { StonekeepError } from '@stonekeep/core';
+import { StonekeepError, insideProject } from '@stonekeep/core';
 import {
   SIGNATURE_FILES,
   formatFingerprint,
@@ -125,7 +125,10 @@ function rulesOf(cwd: string): ManifestMeta['rulesVersion'] {
       ? (JSON.parse(readFileSync(config, 'utf8')) as { rulesFile?: unknown; extraRules?: unknown })
       : {};
     return rulesIdentity({
-      ...(typeof raw.rulesFile === 'string' ? { file: resolve(cwd, raw.rulesFile) } : {}),
+      // outside of the project it is not read; `scan` and `check` refuse it with a sentence
+      ...(typeof raw.rulesFile === 'string'
+        ? { file: insideProject([cwd], raw.rulesFile) ?? resolve(cwd, 'reguly poza projektem') }
+        : {}),
       extraRules: raw.extraRules,
     });
   } catch {

@@ -13,7 +13,7 @@ import { EngineStop } from './scope.js';
 const USER = `n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'`;
 // Operators and casts by what they call: an ordinary role may not read their own tables everywhere.
 const RUNS_BY_ITSELF = `
-       SELECT concat_ws(' ', 'function', p.oid::text, p.proowner::text, p.prolang::text, p.prosecdef::text, md5(p.prosrc), p.probin)
+       SELECT concat_ws(' ', 'function', p.oid::text, p.proowner::text, p.prolang::text, p.prosecdef::text, md5(p.prosrc), md5(coalesce(to_jsonb(p) ->> 'prosqlbody', '')), p.probin)
          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE ${USER}
        UNION ALL SELECT concat_ws(' ', 'operator or cast', classid::text, objid::text, refobjid::text) FROM pg_depend
          WHERE classid IN ('pg_operator'::regclass, 'pg_cast'::regclass) AND objid >= 16384

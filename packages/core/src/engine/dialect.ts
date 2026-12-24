@@ -7,7 +7,7 @@ import type pg from 'pg';
 import type { PlaceRow } from './account.js';
 import type { Catalog, ColumnInfo, ForeignKeyInfo } from './catalog.js';
 import type { FarKey } from './links.js';
-import type { Hers } from './own-values.js';
+import { holdsHers, type Hers } from './own-values.js';
 import type { Guard } from './settle.js';
 import { asText, q, qList, qTuple } from './sql.js';
 
@@ -109,7 +109,7 @@ const postgres: Dialect = {
   differs: (a, b) => `${a} IS DISTINCT FROM ${b}`,
   same: (a, b) => `${a} = ${b}`,
   bareNumber: (v) => `lower(regexp_replace(${v}, '[ .()/-]', '', 'g'))`,
-  matches: (c, { pattern }, params) => `lower(${asText(c)}) ~ $${params.push(pattern)}::text`,
+  matches: (c, hers, params) => holdsHers(hers, params)(c),
   given: (column) => `${column} IS NOT NULL`,
   nobody: (column) => `${column} IS NULL`,
   someone: (text) => `${text} <> ''`,

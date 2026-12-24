@@ -22,6 +22,7 @@ import type { Connection } from 'mysql2/promise';
 import { MysqlSession, changedInReport, grantsOn } from '../../src/engine/mysql.js';
 import { literal, render } from '../../src/engine/mysql-sql.js';
 import type { ScopeFinding } from '../../src/engine/types.js';
+import type { Unseen } from '../../src/engine/ways-out.js';
 import { CONNECTOR_YAML } from './harness.js';
 import { mysqlHarness, open, run, RIGHTS, SERVERS, type Place } from './mysql-harness.js';
 
@@ -45,8 +46,8 @@ class WithoutGate extends MysqlConnector {
   protected override gate(): Promise<ScopeFinding[]> {
     return Promise.resolve([]);
   }
-  protected override unseen(): Promise<ScopeFinding[]> {
-    return Promise.resolve([]);
+  protected override unseen(): Promise<Unseen> {
+    return Promise.resolve({ refused: [], trusted: [] });
   }
 }
 const stopped = (reason: string, why?: string) =>

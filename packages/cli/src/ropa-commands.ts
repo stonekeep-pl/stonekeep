@@ -10,6 +10,8 @@ import {
   readRopaFile,
   renderRopaMarkdown,
   ropaTemplate,
+  ownFile,
+  printable,
   writeFileAtomic,
   type RopaLanguage,
 } from '@stonekeep/core';
@@ -62,7 +64,10 @@ function writeRopa(path: string, flags: RopaFlags, plain: Io, io: Io): number {
     if (existsSync(ropaPath)) {
       throw new StonekeepError('CONFIG', `${shown(ropaPath)} already exists; edit it instead`);
     }
-    writeFileAtomic(ropaPath, ropaTemplate(datamap, language ?? 'en'));
+    writeFileAtomic(
+      flags.ropa === undefined ? ownFile(root, ropaPath) : ropaPath,
+      ropaTemplate(datamap, language ?? 'en'),
+    );
     io.stdout(
       `Wrote ${shown(ropaPath)}. Split the TODO activity into real processing activities, then run \`stonekeep ropa\`.\n`,
     );
@@ -94,6 +99,6 @@ function writeRopa(path: string, flags: RopaFlags, plain: Io, io: Io): number {
     plain.stdout(output);
   }
   noteOpenQuestions(config, io, language ?? ropa.language);
-  for (const issue of ropa.issues) io.stderr(`warning: ${issue.message}\n`);
+  for (const issue of ropa.issues) io.stderr(`warning: ${printable(issue.message)}\n`);
   return flags.strict && ropa.issues.length > 0 ? 1 : 0;
 }

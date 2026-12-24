@@ -38,7 +38,7 @@ async function run(args: string[], yaml = ''): Promise<{ code: number; out: stri
     stderr: (t) => (out += t),
     cwd: dir,
     env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
-    ask: (q) => Promise.resolve(q.includes('Wykona') ? 'tak' : ''),
+    ask: (q) => Promise.resolve(/^Zapisać je\?|Wykona/.test(q) ? 'tak' : ''),
   };
   return { code: await main(args, io), out };
 }

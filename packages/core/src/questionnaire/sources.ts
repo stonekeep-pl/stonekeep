@@ -1,13 +1,14 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, posix, relative, resolve, sep } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { check } from '../check.js';
 import { loadConfig } from '../config.js';
 import { errorMessage } from '../errors.js';
 import { readDataMap } from '../datamap.js';
 import { POLICY_FILENAME, readPolicy } from '../policy.js';
+import { insideProject } from '../project-path.js';
 import { ROPA_FILENAME, readRopaFile } from '../ropa.js';
 import { VERSION } from '../version.js';
+import { parseYamlText } from '../yaml-text.js';
 import { addDays, dayOf, sha256Of } from './model.js';
 import type { EvidenceDraft } from './answers.js';
 
@@ -40,9 +41,8 @@ const posixPath = (root: string, file: string): string =>
 
 /** SHA-256 of a file inside the project, or `null` when it is gone or is not inside. */
 export function hashProjectFile(root: string, source: string): string | null {
-  const full = resolve(root, source);
-  const rel = relative(resolve(root), full);
-  if (rel.startsWith('..') || resolve(rel) === rel) return null;
+  const full = insideProject([root], source);
+  if (full === undefined) return null;
   try {
     if (!statSync(full).isFile()) return null;
     return sha256Of(readFileSync(full));
@@ -55,7 +55,7 @@ export function hashProjectFile(root: string, source: string): string | null {
 export function projectRelative(root: string, input: string): string {
   const full = resolve(root, input);
   const rel = relative(resolve(root), full);
-  if (rel === '' || rel.startsWith('..') || resolve(rel) === rel)
+  if (rel === '' || insideProject([root], full) === undefined)
     throw new Error('Plik dowodu musi leżeć w folderze projektu.');
   return rel.split(sep).join(posix.sep);
 }
@@ -203,7 +203,7 @@ export function collectSourceEvidence(options: SourceOptions): SourceResult {
     const path = join(root, rel);
     if (!existsSync(path)) continue;
     try {
-      const raw = parseYaml(readFileSync(path, 'utf8'), { schema: 'core' }) as {
+      const raw = parseYamlText(readFileSync(path, 'utf8'), { schema: 'core' }) as {
         rules?: { id?: string; confirmation?: { status?: string }; reviewBy?: string }[];
       };
       const rules = Array.isArray(raw.rules) ? raw.rules : [];
@@ -241,7 +241,7 @@ export function collectSourceEvidence(options: SourceOptions): SourceResult {
   const connectorPath = join(root, 'stonekeep.connector.yaml');
   if (existsSync(connectorPath)) {
     try {
-      const raw = parseYaml(readFileSync(connectorPath, 'utf8'), { schema: 'core' }) as {
+      const raw = parseYamlText(readFileSync(connectorPath, 'utf8'), { schema: 'core' }) as {
         connector?: unknown;
         saas?: { name?: unknown; type?: unknown }[];
         tables?: Record<string, { retain?: unknown }>;

@@ -228,6 +228,7 @@ export async function runMask(options: MaskOptions): Promise<MaskResult> {
     await beforeReading(
       source,
       schema,
+      config.subject.table,
       acceptedFunctions(config, dateInZone(new Date().toISOString())),
     );
     const sourceCatalog = applyConfig(await introspect(source, schema), config);

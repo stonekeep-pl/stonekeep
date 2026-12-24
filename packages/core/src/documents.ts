@@ -7,6 +7,7 @@
  * advice and do not replace a lawyer or a data protection officer.
  */
 import { LEGAL_SOURCES, RODO_FACTS } from './legal.js';
+import { printable, printableText } from './review-types.js';
 import type { LegalBasis, RopaActivityConfig, RopaConfig } from './ropa.js';
 import { SPECIAL_CATEGORIES, TRANSFER_UNKNOWN, UNKNOWN_BASIS } from './ropa.js';
 import { dataCategoryLabel, legalBasisLabel, specialConditionLabel } from './ropa-render.js';
@@ -614,8 +615,28 @@ const WHEN: Record<string, string> = {
   'okresy-przechowywania.md': 'Jak długo trzymasz dane i kiedy je usuwasz.',
 };
 
+/** Every text inside of a value, changed in the same way. */
+function cleaned<T>(value: T, how: (text: string) => string): T {
+  if (typeof value === 'string') return how(value) as T;
+  if (Array.isArray(value)) return value.map((v: unknown) => cleaned(v, how)) as T;
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cleaned(v, how)])) as T;
+}
+
 /** Generate the Polish RODO document pack. Pure: returns files, writes nothing. */
-export function generateDocumentPack(input: DocumentPackInput): DocumentFile[] {
+export function generateDocumentPack(given: DocumentPackInput): DocumentFile[] {
+  // names from the schema and words from the record go into every file: cleaned once, here
+  const input: DocumentPackInput = {
+    ...given,
+    datamap: cleaned(given.datamap, printable),
+    ropa: given.ropa && {
+      ...cleaned(given.ropa, printableText),
+      activities: given.ropa.activities.map((a) => ({
+        ...cleaned(a, printableText),
+        entities: a.entities.map(printable),
+      })),
+    },
+  };
   const files = [
     informationClause(input),
     requestProcedure(input),

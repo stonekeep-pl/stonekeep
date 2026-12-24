@@ -19,7 +19,7 @@ const OWN_WORDS = [
   ...['account', 'anonymize', 'breach', 'catalog', 'coltypes', 'dialect', 'fingerprint'],
   ...['large-objects', 'links', 'mask', 'own-code', 'own-values', 'postgres', 'replication'],
   ...['row-plan', 'schema-mark', 'scope', 'settle', 'short-reads', 'sql', 'staying', 'unseen'],
-  ...['unsupported', 'ways-out'],
+  ...['unsupported', 'way', 'ways-out'],
 ];
 /** Parts that another server never reaches, and why. */
 const NEVER_REACHED: Readonly<Record<string, readonly string[]>> = {

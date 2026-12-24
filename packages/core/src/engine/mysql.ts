@@ -28,6 +28,7 @@ import {
 } from './mysql-catalog.js';
 import { render } from './mysql-sql.js';
 import { acceptances } from './fingerprint.js';
+import type { Unseen } from './ways-out.js';
 import {
   effectsOf,
   isFresh,
@@ -466,10 +467,10 @@ export class MysqlConnector extends PostgresConnector {
     client: pg.Client,
     { firing, around }: Parameters<PostgresConnector['unseen']>[1],
     accepted: ReadonlySet<string>,
-  ): Promise<ScopeFinding[]> {
+  ): Promise<Unseen> {
     this.growing.clear();
     this.unsure.clear();
-    if (firing.length === 0) return [];
+    if (firing.length === 0) return { refused: [], trusted: [] };
     const world = await readWorld(client);
     const found = new Map<string, ScopeFinding>();
     const said = acceptances(accepted);
@@ -529,7 +530,7 @@ export class MysqlConnector extends PostgresConnector {
           this.growing.set(there.name, { at: qt(there.rel.schema, there.rel.name), before: 0 });
       }
     }
-    return [...found.values()];
+    return { refused: [...found.values()], trusted: [] };
   }
   private async sizeOf(client: pg.Client, at: string): Promise<number> {
     return Number(

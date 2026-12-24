@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Before you update from 0.9.0
+
+In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
+
+- **A CI job written by `init` of 0.9.0 takes this version on the day it is published.** It runs `npx --yes @stonekeep/cli check`
+  without a version. The wider rules find fields that 0.9.0 passed over (for example `saldo`, `darowizna`, `wywiad`), so
+  `check` can exit 1 on code nobody changed. Run it locally first; then add the fields with `scan`, or pin the version in the
+  workflow. `init --ci github --force` writes a pinned workflow and keeps the old file beside it.
+- **0.9.0 refuses files that this version has written:** a data map of version 2, `"language"` in `stonekeep.config.json`, and
+  `owner`, `sharedRows` or `unrelatedTables` in `stonekeep.connector.yaml` (the answers of a dry run in a terminal). Every
+  command of 0.9.0 that reads them exits 2. Commit the files before you update, and let the whole team update together.
+- **Scripts that read the text of `check` lose their numbers:** "personal data fields detected" is now "pola z danymi osobowymi: N".
+  Read `--format json` (`ok`, `unmapped`) or the exit code.
+
 ### Breaking or visible changes
 
 - **A consent ledger of 0.9.0 is not changed by looking at it.** `evidence verify-ledger` and `evidence export` open it read only
@@ -116,6 +130,8 @@
 - **`porady` and `breach` follow the same order for the language** as `scan` and `check`. `breach` spoke English by default.
   What the parser says about a broken file, and the refusals of `delete`, `mask`, `export`, `breach` and `request-status`, are in
   Polish. JSON and SARIF keep the words of the parser.
+- **Without a data map, or with a damaged one, the commands say in Polish what to do.** It is the first thing that somebody new
+  can meet. `--lang en` and `language` in the configuration keep the English sentence.
 - **`panel` has the option names of the other commands:** `--type`, `--report`, `--status`, `--person`. The old names work.
 - **A linked folder with a schema is named.** `scan` and `check` do not follow a link such as `prisma` that leads outside the
   project, and they say so now.
@@ -138,6 +154,11 @@
 - **The advice on the record of processing (Art. 30) names the adopted change:** once the new Art. 30(5) is
   in force, most companies under 1000 people keep the record only for high-risk processing. The rule of
   today still comes first; the date enters after publication in the Official Journal.
+- **`delete` and `export` ask before they write your answers** into `stonekeep.connector.yaml`. They show the lines and
+  keep the file as it was beside it (`stonekeep.connector.yaml.kopia-1`). The dry run wrote them without a word and
+  ended with "niczego nie zmieniono"; it speaks of the database now and names the file. **0.9.0 does not read a file
+  with such answers** (`owner`, `sharedRows` and others): go back to the copy for it. Ctrl+D at a question ends the
+  command with exit code 5 and a sentence, not a stack trace.
 - **MCP `dry_run_delete`** without settings uses only the `stonekeep.connector.yaml` in the workspace
   root, with `STONEKEEP_DATABASE_URL` and no SaaS connectors. List other configs in
   `STONEKEEP_MCP_DRY_RUN` (the list replaces the default); `off` disables the tool.
@@ -204,9 +225,19 @@
 - **A table the search did not reach in time is named for that**, before any other reason, and nothing else is asked
   about it. No ready line is offered any more that would end the search of a column the program can read. An empty
   table of another schema, such as the template of `pg_partman`, holds nothing open.
+- **`connection.searchTimeoutMs` is one limit for the whole search of one run.** Every part of the search used to start
+  its own, and reading the rows that were found had none, so a run could take several times as long as the config says.
+  On a large database more tables may be named as not reached; give the search more time there.
+- **The search reads each table fewer times.** A short comparison goes before the long pattern, the table of people is
+  read once for everything somebody else may have too. A dry run in the terminal searches once. The
+  same places and the same spellings are looked for.
 - **Codes are slow to guess against.** The code of a plan, the code to finish an erasure and the note of an interrupted
   run are keyed with scrypt, so none of them helps to try out the password of the database. A note that cannot be
   compared, of an earlier version or after a new password, says so instead of naming another person.
+- **An accepted function is asked about again when something else can reach it.** It was accepted while a name was
+  passed to it; once a trigger, a view, a default or a check on the way passes an address, the acceptance ends. Bodies
+  written with `BEGIN ATOMIC` are read now, and a function behind an operator of your own is followed. Before, such a
+  body was not seen at all, also where it writes to a table on another server.
 - **A look starts no function of yours that nobody accepted.** A dry run of an anonymization tried its placeholders
   against `CHECK` constraints and domains, and that ran the functions behind them. Now it says what it did not try. What
   reading alone starts, such as a policy of row level security, is named before the first table is read, and the
@@ -360,6 +391,31 @@
   sentence and exits with 2 instead of starting, so CI on e.g. Node 20.10 or 21 needs a newer Node.
 - A Prisma model or TypeORM class without its closing brace is reported as incomplete, so `check`
   fails instead of passing over the fields in it.
+
+### A project that somebody else wrote
+
+- **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
+  not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
+  write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the
+  same option in `check`, `flows`, `pr`, `wydanie`, `ropa`, `porady`, `dokumenty`, `policy`, `migracja` and
+  `przejrzystosc`. `pr` and `wydanie` then compare with the schema of the earlier version, because a map outside of
+  the repository has no history. Settings given by `--config` from outside may also name files beside them. The
+  connector config of `delete` and `export` is written by the owner of the database and may name files anywhere, as
+  before. Nothing is written through a link that leads out, and a questionnaire attaches no evidence from outside.
+- **An error about a file that cannot be parsed says where, never what.** The parsers quoted the line.
+- **Expressions of a project cannot hang a scan.** `^(a+)+$` in `extraRules`, a `rulesFile`, `exclude` or `sources` is
+  matched in steps that are counted, not by trying every way. Back references (`\1`) are refused, and an expression
+  has at most 2000 characters. Of several matches at one place the longest counts, also for `.*?`.
+- **All schemas of a project together have a limit:** 25 MB and two minutes for reading. What was not read is named
+  and the scan is incomplete: `check` ends with 1, unless `--allow-incomplete`. Judging the names has two minutes
+  too and ends with 2. JSON and YAML that can be no schema do not count. Files with many thousand tables are
+  read many times faster.
+- **Control characters in names are written as `\u001b`** by every command and in the files it makes. Only `scan`,
+  `check` and `pr` did that.
+- **A reader that closes the pipe** (`stonekeep report verify ... | head`) ends the output without an error, and the exit
+  code stays the one of the result. It became 1 with a stack trace.
+- **An answer of a service longer than 10 MB is not read to its end** (`answer_too_large`). After a write it is
+  unknown whether the change was made, as after a lost answer.
 
 ### One request through the shop, the newsletter, the invoices and the payments
 

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import type { ConnectorConfig } from '../../src/engine/config.js';
 import type { Catalog } from '../../src/engine/catalog.js';
+import { wholeMessages } from '../../../../tools/pglite/whole-messages.mjs';
 
 /**
  * Postgres for integration tests, in order of preference:
@@ -86,40 +87,10 @@ async function whenTestEnds(close: () => Promise<void>): Promise<boolean> {
   }
 }
 
-/**
- * pglite-socket hands every TCP chunk to the database as if it held whole messages, and the database
- * crashes when one is longer than 64 KB, e.g. a list of ten thousand keys. Wait for the rest first.
- */
-function waitForWholeMessages(handler: object): void {
-  const plain = Object.getOwnPropertyDescriptor(handler, 'handleData')?.value as
-    ((this: object, chunk: Buffer) => Promise<number>) | undefined;
-  if (plain === undefined || plain.name === 'whole') return;
-  const open = new WeakMap<object, { rest: Buffer; started: boolean }>();
-  const whole = function whole(this: object, chunk: Buffer): Promise<number> {
-    const state = open.get(this) ?? { rest: Buffer.alloc(0), started: false };
-    open.set(this, state);
-    const all = Buffer.concat([state.rest, chunk]);
-    let end = 0;
-    for (;;) {
-      // Only the messages before the session starts have no letter in front of their length.
-      const at = end + (state.started ? 1 : 0);
-      if (all.length < at + 4 || all.length < at + all.readUInt32BE(at)) break;
-      const length = all.readUInt32BE(at);
-      const asksForTls = length === 8 && all.readUInt32BE(at + 4) === 80877103;
-      if (!state.started && !asksForTls) state.started = true;
-      end = at + length;
-    }
-    state.rest = all.subarray(end);
-    return end === 0 ? Promise.resolve(0) : plain.call(this, all.subarray(0, end));
-  };
-  // Private in its types, and there is no other place to do this.
-  Reflect.set(handler, 'handleData', whole);
-}
-
 async function pgliteHarness(): Promise<PgHarness> {
   const { PGlite } = await import('@electric-sql/pglite');
   const { PGLiteSocketHandler, PGLiteSocketServer } = await import('@electric-sql/pglite-socket');
-  waitForWholeMessages(PGLiteSocketHandler.prototype);
+  wholeMessages(PGLiteSocketHandler.prototype);
   const running = new Set<() => Promise<void>>();
   return {
     backend: 'pglite',

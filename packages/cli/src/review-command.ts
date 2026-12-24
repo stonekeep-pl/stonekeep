@@ -149,6 +149,7 @@ export const runPolicyCommand = (path: string, flags: PolicyFlags, io: Io): numb
 
 interface PolicyFlags {
   config?: string | undefined;
+  datamap?: string | undefined;
   init: boolean;
   dryRun: boolean;
 }
@@ -157,7 +158,7 @@ function startPolicy(path: string, flags: PolicyFlags, plain: Io, io: Io): numbe
   if (!flags.init) {
     throw new StonekeepError('CONFIG', 'usage: stonekeep policy [path] --init [--dry-run]');
   }
-  const config = loadConfig(path, { configPath: flags.config });
+  const config = loadConfig(path, { configPath: flags.config, datamapPath: flags.datamap });
   const text = draftPolicy(readDataMap(config.datamapPath));
   if (flags.dryRun) {
     plain.stdout(text); // the file itself

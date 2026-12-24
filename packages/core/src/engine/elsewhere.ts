@@ -32,9 +32,12 @@ export async function searchElsewhere(
   /** Tables whose rows the plan knows: a view over them alone repeats what it deletes or copies. */
   known: ReadonlySet<string>,
   forCopy: boolean,
+  /** The moment the whole search of this run ends. */
+  end: number,
+  /** It ended before anybody knew what to look for. */
+  late: boolean,
 ): Promise<Elsewhere> {
-  const { searchTimeoutMs, statementTimeoutMs } = config.connection;
-  const end = Date.now() + searchTimeoutMs;
+  const { statementTimeoutMs } = config.connection;
   const sql = sqlOf(catalog);
   const searched: Elsewhere['searched'] = new Map();
   const found = new Map<string, UncoveredTable>();
@@ -95,6 +98,11 @@ export async function searchElsewhere(
       searched.set(table, new Set(columns));
       continue;
     }
+    const unread: UncoveredTable = { table, reason: 'not_searched', why: 'time' };
+    if (late) {
+      found.set(table, unread);
+      continue;
+    }
     if (pattern === undefined) {
       searched.set(table, new Set(columns));
       continue;
@@ -108,7 +116,7 @@ export async function searchElsewhere(
       ),
     );
     if (r === undefined) {
-      found.set(table, { table, reason: 'not_searched', why: 'time' });
+      found.set(table, unread);
       continue;
     }
     searched.set(table, new Set(columns));

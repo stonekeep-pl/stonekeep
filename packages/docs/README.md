@@ -1,6 +1,7 @@
 # Stonekeep documentation
 
 - [Instalacja (PL)](instalacja.md): skaner, serwer z konsolą, Docker, zespół i tryb jednoosobowy
+- [Aktualizacja z 0.9.0 (PL)](aktualizacja.md): co zrobić przed, o co zapyta nowa wersja i jak wrócić
 - [Usunięcie z projektu (PL)](usuwanie.md): `stonekeep odlacz`, co zostaje i dlaczego
 - [Szybki start (PL)](szybki-start.md): `stonekeep init` i pierwsze kroki z RODO w pięć minut
 - [Decyzje o polach (PL)](decyzje.md): `stonekeep check --base`, po co są dane i kto je dostaje

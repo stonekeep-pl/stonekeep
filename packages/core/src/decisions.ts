@@ -1,6 +1,7 @@
-import { parse as parseYaml, parseDocument } from 'yaml';
+import { parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError } from './errors.js';
+import { parseYamlText } from './yaml-text.js';
 
 const entry = z.record(z.unknown());
 const schema = z
@@ -44,7 +45,7 @@ export function withRequestDecisions(
 export function parseRequestDecisions(yamlText: string): RequestDecisions {
   let raw: unknown;
   try {
-    raw = parseYaml(yamlText, { schema: 'core' }); // dates stay text
+    raw = parseYamlText(yamlText, { schema: 'core' }); // dates stay text
   } catch {
     throw new StonekeepError('CONFIG', 'The decisions file is not valid YAML');
   }
@@ -78,7 +79,7 @@ export type ReportLabelsFile = Omit<z.output<typeof labelsSchema>, 'version'>;
 export function parseReportLabels(yamlText: string): ReportLabelsFile {
   let raw: unknown;
   try {
-    raw = parseYaml(yamlText, { schema: 'core' });
+    raw = parseYamlText(yamlText, { schema: 'core' });
   } catch {
     throw new StonekeepError('CONFIG', 'The labels file is not valid YAML');
   }

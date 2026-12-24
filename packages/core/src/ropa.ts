@@ -6,15 +6,17 @@
  *
  * Output contains identifiers and the text the controller wrote, never data values.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { parse as parseYaml } from 'yaml';
+import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { dateInZone } from './dsar/calendar.js';
 import { StonekeepError, errorMessage } from './errors.js';
 import { tableId } from './identity.js';
+import { readOwnFile } from './json-text.js';
+import { printable } from './review-types.js';
 import { formatZodError } from './rules.js';
 import { compareStrings } from './text.js';
 import type { DataMap, DataMapField } from './types.js';
+import { parseYamlText } from './yaml-text.js';
 
 export const ROPA_FILENAME = 'stonekeep.ropa.yaml';
 
@@ -150,7 +152,7 @@ export function readRopaFile(path: string): RopaConfig {
   }
   let raw: unknown;
   try {
-    raw = parseYaml(readFileSync(path, 'utf8'));
+    raw = parseYamlText(readOwnFile(path));
   } catch (error) {
     throw new StonekeepError('CONFIG', `Cannot parse ${path}: ${errorMessage(error)}`);
   }
@@ -374,7 +376,7 @@ export function ropaTemplate(datamap: DataMap, language: RopaLanguage = 'en'): s
   const list = (items: string[], indent: string) =>
     items.length === 0
       ? ` []\n`
-      : `\n${items.map((i) => `${indent}- ${JSON.stringify(i)}`).join('\n')}\n`;
+      : `\n${items.map((i) => `${indent}- ${printable(JSON.stringify(i))}`).join('\n')}\n`;
   return `# Record of processing activities (GDPR Art. 30(1)), maintained by the controller.
 # \`stonekeep ropa\` combines it with stonekeep-datamap.json into a document.
 # Split the TODO activity below into real ones (one per purpose) and review every value.

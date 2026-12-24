@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { StonekeepError, errorMessage, printable } from '@stonekeep/core';
+import { StonekeepError, errorMessage, parseJsonText, printable } from '@stonekeep/core';
 import { loadConnectorConfig } from '@stonekeep/core/connector-config';
 import type { ConsentLedger, EvidenceSegment } from '@stonekeep/core/consent';
 import type { Io } from './index.js';
@@ -111,7 +111,7 @@ export async function runEvidenceCommand(
       const { verifyEvidence } = await import('@stonekeep/core/consent');
       let segment: EvidenceSegment;
       try {
-        segment = JSON.parse(readFileSync(resolve(io.cwd, arg), 'utf8')) as EvidenceSegment;
+        segment = parseJsonText(readFileSync(resolve(io.cwd, arg), 'utf8')) as EvidenceSegment;
       } catch (error) {
         throw new StonekeepError('IO', `Cannot read evidence file: ${errorMessage(error)}`);
       }

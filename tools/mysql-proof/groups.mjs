@@ -27,6 +27,7 @@ export const GROUPS = {
       ...['engine-others', 'engine-ownership', 'engine-plan', 'engine-questions', 'engine-rows'],
       ...['engine-scope', 'engine-search', 'engine-theirs', 'engine-undeclared'],
       ...['engine-unnamed', 'engine-ways-out', 'retention-plan', 'retention-support'],
+      ...['engine-one-limit'],
     ]),
   },
   // the command line, which is what a person uses; its configs get the engine of this server
@@ -36,7 +37,7 @@ export const GROUPS = {
       ...['answers-linked', 'approved-away', 'contacts', 'decisions', 'delete-plan'],
       ...['delete-safety', 'engine-cli', 'export-providers'],
       ...['engine-questions-cli', 'evidence-cli', 'export-plan', 'five-shops', 'places-cli'],
-      ...['request-status', 'saas-cli', 'time-limit', 'unnamed-cli'],
+      ...['request-status', 'saas-cli', 'time-limit', 'unnamed-cli', 'engine-answers-saved'],
     ]),
   },
   // a request from the first lookup to its end, with stand-ins for the services
@@ -86,6 +87,24 @@ export const LEFT_OUT = {
     at('cli/test', ['accepted-function']).map((f) => [
       f,
       'a function in plpgsql with a foreign data wrapper: "the printed line is the whole answer" in mysql-copy-cli.int does it here',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at(core, ['engine-reads']).map((f) => [
+      f,
+      'counts the queries that the driver of PostgreSQL sends; how often these servers read a whole table is not proven, and said so',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at(core, ['engine-way']).map((f) => [
+      f,
+      'the way to a function in plpgsql through pg_depend: "what was accepted is the text, and not the name" in mysql-triggers.int does it here',
+    ]),
+  ),
+  ...Object.fromEntries(
+    at(core, ['pglite-batch']).map((f) => [
+      f,
+      'messages of the protocol of PostgreSQL in PGlite; these servers speak through their own driver',
     ]),
   ),
   ...Object.fromEntries(

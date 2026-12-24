@@ -15,6 +15,7 @@ import {
   type DeleteResult,
 } from '../../src/engine/index.js';
 import type { ScopeFinding } from '../../src/engine/types.js';
+import type { Unseen } from '../../src/engine/ways-out.js';
 import { CONNECTOR_YAML } from './harness.js';
 import { mysqlHarness, RIGHTS, run, SERVERS, type Place } from './mysql-harness.js';
 
@@ -34,8 +35,8 @@ class WithoutGate extends MysqlConnector {
   protected override gate(): Promise<ScopeFinding[]> {
     return Promise.resolve([]);
   }
-  protected override unseen(): Promise<ScopeFinding[]> {
-    return Promise.resolve([]);
+  protected override unseen(): Promise<Unseen> {
+    return Promise.resolve({ refused: [], trusted: [] });
   }
 }
 const KLIENCI = `CREATE TABLE klienci (id int PRIMARY KEY, imie varchar(60), email varchar(190));

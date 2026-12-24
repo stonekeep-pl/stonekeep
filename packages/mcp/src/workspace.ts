@@ -149,7 +149,8 @@ export class Workspace {
     const file = this.resolve(CONFIG_FILENAME, dir);
     const raw = this.checkedJson(file) ?? {};
     assertValid(configSchema, raw, this.relative(file));
-    const { rulesFile, extraRules } = configSchema.parse(raw);
+    const { rulesFile, extraRules, datamap } = configSchema.parse(raw);
+    this.resolve(datamap, dir);
     extraRules.forEach((rule, i) => {
       assertValid(ruleSchema, rule, `${this.relative(file)}: extraRules[${i}]`);
     });
@@ -160,7 +161,9 @@ export class Workspace {
     let config: ResolvedConfig;
     try {
       config = loadConfig(dir);
-    } catch {
+    } catch (error) {
+      // a file inside of the workspace and outside of this project: the core names it and how to go on
+      if (error instanceof StonekeepError && error.code === 'CONFIG') throw error;
       // Everything else was checked above, and the core's message quotes the pattern.
       throw new StonekeepError(
         'RULES',

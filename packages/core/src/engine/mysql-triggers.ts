@@ -7,7 +7,40 @@
  * its name (`trigger-function:<name>`).
  */
 import type pg from 'pg';
-import { markOf, type Definition } from './fingerprint.js';
+import { digest } from './fingerprint.js';
+
+/** A stored function of MySQL or MariaDB as its mark needs it. */
+interface Definition {
+  /** `schema.name` */
+  key: string;
+  /** Everything that decides what it does, for all functions with this name. */
+  parts: string[];
+  /** Words of the text: names it may call. */
+  words: ReadonlySet<string>;
+  /** It runs code that no name in the text gives away. */
+  blind: boolean;
+}
+
+/** The mark of one function with everything it calls by name, and whether something stays hidden. */
+function markOf(
+  key: string,
+  all: ReadonlyMap<string, Definition>,
+  /** Functions by their bare name in small letters: a text may leave out the schema. */
+  named: ReadonlyMap<string, readonly Definition[]>,
+): { mark: string; blind: boolean } {
+  const seen = new Map<string, Definition>();
+  const follow = (d: Definition | undefined): void => {
+    if (d === undefined || seen.has(d.key)) return;
+    seen.set(d.key, d);
+    for (const word of d.words) for (const next of named.get(word) ?? []) follow(next);
+  };
+  follow(all.get(key));
+  const list = [...seen.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
+  return {
+    mark: digest(list.map((d) => [d.key, [...d.parts].sort()])),
+    blind: list.some((d) => d.blind),
+  };
+}
 
 export interface Code {
   schema: string;

@@ -12,6 +12,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { StonekeepError } from '../errors.js';
+import { insideProject } from '../project-path.js';
 import { VERSION } from '../version.js';
 import { assessQuestionnaire, type TimeContext } from './answers.js';
 import { emitCsv } from './csv.js';
@@ -241,7 +242,14 @@ export function buildPackage(source: QuestionnaireFile, options: BuildOptions): 
       continue;
     }
     const ext = e.source.slice(e.source.lastIndexOf('.')).toLowerCase();
-    const full = resolve(root, e.source);
+    // the file of the questionnaire lies in the project, and what it names goes to the customer
+    const full = insideProject([root], e.source);
+    if (full === undefined) {
+      notShipped.push(
+        `${e.id}: plik ${e.source} leży poza folderem projektu, więc nie został dołączony.`,
+      );
+      continue;
+    }
     if (!TEXT_EXTENSIONS.has(ext)) {
       notShipped.push(
         `${e.id}: plik ${e.source} nie jest tekstowy, więc nie da się sprawdzić jego zawartości; zostaje w projekcie.`,
