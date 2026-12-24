@@ -8,11 +8,10 @@ import {
   isFormValue,
   foreignForms,
   addresses,
+  addressPieces,
   hostBefore,
-  hostPiece,
   marker,
   pieceBefore,
-  pieceOfTemplate,
 } from './address.js';
 import { PHP_RECORD_CLASSES } from './apis.js';
 import type {
@@ -628,7 +627,8 @@ class FileLowering {
           pos,
           str: x.value ?? facts.str,
           ...(/^\.{0,2}\//.test(raw) && { start: raw.slice(0, 4) }),
-          host: x.host,
+          host: facts.host,
+          open: facts.open,
           mask: x.maskLike === true || facts.mask === true || undefined,
         };
       }
@@ -637,13 +637,14 @@ class FileLowering {
           k: 'tmpl',
           pos,
           concat: false,
-          host: x.host,
-          hostPiece: pieceOfTemplate(
-            [...x.parts, undefined].map((p, i) => {
+          ...addressPieces(
+            [...x.parts, undefined].flatMap((p, i) => {
               const before = x.parts[i - 1];
               const from = before ? (x.partSpans?.[i - 1] ?? before).end : x.start + 1;
-              return this.text.slice(from, p ? (x.partSpans?.[i] ?? p).start : x.end - 1);
+              const text = this.text.slice(from, p ? (x.partSpans?.[i] ?? p).start : x.end - 1);
+              return p ? [text, undefined] : [text];
             }),
+            false,
           ),
           mask: /\*{2,}/.test(this.text.slice(x.start, x.end)) || undefined,
           parts: x.parts.map((p) => this.expr(p)),
@@ -766,7 +767,19 @@ class FileLowering {
         const value = this.expr(x.value);
         if (x.target.kind === 'array')
           return { k: 'let_expr', pos, pattern: this.pattern(x.target), value };
-        return { k: 'assign', pos, op: x.op, target: this.expr(x.target), value };
+        const text =
+          x.value.kind === 'string'
+            ? this.text.slice(x.value.start + 1, x.value.end - 1)
+            : undefined;
+        const more = x.op === '.=' ? addressPieces([undefined, text], true) : {};
+        return {
+          k: 'assign',
+          pos,
+          op: x.op,
+          target: this.expr(x.target),
+          value,
+          address: more.address,
+        };
       }
       case 'ternary': {
         const test = this.expr(x.test);
@@ -835,7 +848,18 @@ class FileLowering {
       if (n !== undefined && at !== undefined && n < 100)
         into[n] ??= typeof at === 'number' ? from[at] : at;
     });
-    return { into, opens: holes[0]?.index === 0 && from[0] === 1 };
+    const { address } = addressPieces(
+      [...holes, undefined].flatMap((m, i) => {
+        const piece = raw.slice(ends[i - 1] ?? 0, m?.index);
+        return m ? [piece, undefined] : [piece];
+      }),
+      false,
+    );
+    return {
+      into,
+      opens: holes[0]?.index === 0 && from[0] === 1,
+      address: address?.map((p) => (typeof p === 'number' ? (from[p] ?? 0) : p)),
+    };
   }
 
   private binary(x: Extract<PhpExpr, { kind: 'binary' }>, pos: Pos): Expr {
@@ -849,16 +873,15 @@ class FileLowering {
       parts.push(left);
       parts.reverse();
       const exprs = parts.map((p) => this.expr(p));
-      const first = exprs[0];
       return {
         k: 'tmpl',
         pos,
         concat: true,
-        host: first?.k === 'lit' ? first.host : undefined,
-        hostPiece: hostPiece(
+        ...addressPieces(
           parts.map((p) =>
             p.kind === 'string' ? this.text.slice(p.start + 1, p.end - 1) : undefined,
           ),
+          true,
         ),
         parts: exprs,
         partPos: parts.map((p) => this.pos(p)),

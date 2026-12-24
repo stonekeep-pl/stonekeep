@@ -3,7 +3,7 @@
  * the objects of WordPress, WooCommerce and PrestaShop. Each is a sink, a source, a transformation,
  * a function that passes its arguments on, or unknown.
  */
-import { NAMES_ADDRESS } from './address.js';
+import { NAMES_ADDRESS, hostOf } from './address.js';
 import {
   ADDRESS_PROPS,
   BROWSER_CALLS,
@@ -260,7 +260,7 @@ const hostNames = (v: Val): TargetName[] =>
   ['hostname', 'host'].flatMap((k) => {
     const x = v.props?.get(k);
     return x?.str !== undefined && x.str.includes('.')
-      ? [{ k: 'endpoint' as const, host: x.str.toLowerCase() }]
+      ? [{ k: 'endpoint' as const, host: hostOf([`http://${x.str}`])?.host ?? '' }]
       : (x?.names ?? []);
   });
 
@@ -1042,10 +1042,11 @@ function valueMethod(
     case 'get':
       if (first.str !== undefined) return eng.readProp(receiver, first.str, pos, 'js');
       return receiver.props || receiver.elem ? eng.element(receiver) : undefined;
-    case 'concat':
-      return receiver.t
-        ? eng.scalar(mergeAll([receiver, ...args]), pos)
-        : mergeAll([receiver, ...args]);
+    case 'concat': {
+      const all = mergeAll([receiver, ...args]);
+      const names = eng.addressNames([0, ...args.map((_, i) => i + 1)], [receiver, ...args], true);
+      return { ...(receiver.t ? eng.scalar(all, pos) : all), ...(names && { names }) };
+    }
     case 'at':
     case 'pop':
     case 'shift':
@@ -1073,7 +1074,10 @@ function valueMethod(
     case 'replaceAll':
       if (args[1]?.mask === true || args[1]?.str === '0')
         return eng.transform(receiver, 'mask', method, pos);
-      return merge(eng.scalar(receiver, pos), args[1] ? eng.scalar(args[1], pos) : EMPTY);
+      return replacedHost(
+        merge(eng.scalar(receiver, pos), args[1] ? eng.scalar(args[1], pos) : EMPTY),
+        first.str,
+      );
   }
   if (method === 'split' || method === 'match' || method === 'matchAll') {
     const text = eng.scalar(receiver, pos);
@@ -1454,7 +1458,7 @@ export function callPhp(
     const subject = args[2] ?? EMPTY;
     return second.mask === true || second.str === '0'
       ? eng.transform(subject, 'mask', name, pos)
-      : merge(eng.scalar(subject, pos), eng.scalar(second, pos));
+      : replacedHost(merge(eng.scalar(subject, pos), eng.scalar(second, pos)), first.str);
   }
   if (name === 'preg_replace_callback') return eng.scalar(args[2] ?? EMPTY, pos);
   if (name === 'str_repeat') return EMPTY;
@@ -1541,7 +1545,9 @@ export function callPhp(
       /^(?:json_encode|wp_json_encode|print_r|var_export|serialize|http_build_query)$/.test(name);
     const flat = eng.scalar(mergeAll(args), pos, isWhole);
     const address = e.format?.opens === true ? second : first;
-    return KEEPS_ADDRESS.has(name) && address.names ? { ...flat, names: address.names } : flat;
+    const names =
+      (e.format?.address && eng.addressNames(e.format.address, args, false)) ?? address.names;
+    return KEEPS_ADDRESS.has(name) && names ? { ...flat, names } : flat;
   }
   if (
     /^(?:do_settings|register_|wp_enqueue|wp_register|add_(?:menu|submenu|shortcode)|load_plugin|header|exit|die|http_response_code|wp_send_json|wp_die|setcookie|fopen|fclose|sleep|usleep|flush|ob_|session_)/.test(
@@ -1554,6 +1560,21 @@ export function callPhp(
   }
   return eng.unknownCall(name, pos, EMPTY, args, frame);
 }
+
+/** `'http://HOST/v1'.replace('HOST', partner)`: which host it is now, nobody knows. */
+const replacedHost = (v: Val, what: string | undefined): Val =>
+  v.names?.some((n) => n.k === 'endpoint') !== true
+    ? v
+    : {
+        ...v,
+        names: v.names.map((n) =>
+          n.k === 'endpoint' &&
+          (what === undefined ? isOneWord(n.host) : n.host.includes(what.toLowerCase()))
+            ? { k: 'endpoint', host: '' }
+            : n,
+        ),
+      };
+const isOneWord = (host: string): boolean => host !== 'localhost' && !/[.:]/.test(host);
 
 const addressNames = (v: Val, e: Expr | undefined): TargetName[] => [
   ...(v.names ?? []),

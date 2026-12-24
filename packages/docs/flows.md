@@ -54,6 +54,10 @@ CRM_URL)”. Pytania nie ma, gdy host jest ten sam co wcześniej, ma własny wpi
 `process.env.CRM_URL ?? 'https://…'`, w `getenv('CRM_URL') ?: '…'` i w `env('CRM_URL', '…')` pada pytanie, chyba że to
 `localhost` albo adres wewnętrzny.
 
+Adres złożony z kawałków (`'https://api.' + 'partner.example/v1'`) Stonekeep czyta w całości, a adres IP zapisany inaczej
+(`http://3405803783/`) podaje w zwykłej postaci. „Adres wewnętrzny” pisze tylko wtedy, gdy cały host stoi w kodzie. Gdy
+hosta nie widać do końca (`'https://api.' + x`), odbiorca jest nieustalony.
+
 Stonekeep zna z nazwy usługi AI i analityki oraz 16 innych odbiorców, po pakiecie albo adresie: Stripe,
 PayU, Przelewy24, GetResponse, MailerLite, Mailchimp, SMSAPI, Twilio, SendGrid, Resend, Mailgun, Postmark,
 Sentry, Google Analytics, Meta i pocztę (nodemailer, PHPMailer). Lista ze źródłem przy każdej pozycji jest

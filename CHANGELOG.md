@@ -624,7 +624,8 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - **`pr` asks again when a name of `flows.targets` gets another address.** The entry counts for a constant while the code
   does not say its host, while the host is the same as before, or when the host has an entry of its own. Otherwise the
   host is asked about, with both names, also when only the file with the constant was changed. So is a new or changed
-  default of a variable of the server (`process.env.CRM_URL ?? 'https://…'`), unless it is `localhost` or an inner address. A host in a constant of
+  default of a variable of the server (`process.env.CRM_URL ?? 'https://…'`), unless it is `localhost` or an inner address. An address is read from all its pieces and numbers (`'https://api.' + 'partner.example'`, `http://3405803783/`),
+  so a partner is no longer called an inner address; a host that is cut off is called unknown. A host in a constant of
   its own (`https://${HOST}`) is shown by its value, and the report for the client has no name from the code. Only
   private, loopback and link-local addresses, `localhost`, names of one word and such as `.internal` or `.lan` are inner
   ones: a public address of numbers is shown as it is, and an inner one is not asked about as a company.

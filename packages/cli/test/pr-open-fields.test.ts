@@ -954,3 +954,72 @@ export const g = (n: number) =>
     expect(inner.pr).toContain('Do czego ten system potrzebuje tego pola?');
   });
 });
+
+describe('a host that is written in pieces, in numbers or cut off', () => {
+  const ts = (address: string, constant = ''): Record<string, string> => ({
+    'src/a.ts': `${constant}${TYPE}export const f = (k: Klient, x: string) =>
+  fetch(${address}, { method: 'POST', body: JSON.stringify({ t: k.telefon }) });
+`,
+  });
+  const php = (address: string, constant = ''): Record<string, string> => ({
+    'src/a.php': `<?php\n${constant}function f($klient, $x) { wp_remote_post(${address}, ['body' => ['tel' => $klient['telefon']]]); }\n`,
+  });
+  const told = async (files: Record<string, string>) => {
+    const s = await shop({}, files);
+    const { html, json } = await s.report('raport');
+    const flows = await s.run('flows', '--format', 'klient');
+    const { items } = await s.review();
+    return {
+      html: html + flows.out,
+      to: json.entries[0]?.to,
+      recipients: items.map((i) => i.recipient),
+    };
+  };
+  const API = "const API = 'https://api';\n";
+
+  it.each<[string, Record<string, string>]>([
+    ['a sum', ts("'https://api.' + 'partner.example/notatki'")],
+    ['a constant and a text', ts("API + '.partner.example/x'", API)],
+    ['a constant in a template', ts('`${API}.partner.example/x`', API)],
+    [
+      '+=',
+      {
+        'src/a.ts': `${TYPE}export const f = (k: Klient) => { let u = 'https://api'; u += '.partner.example/x'; return fetch(u, { method: 'POST', body: k.telefon }); };\n`,
+      },
+    ],
+    ['PHP', php("API . '.partner.example/x'", API)],
+    ['a login', ts('`https://admin:${x}@api.partner.example/x`')],
+  ])('%s: the host is read from all of it', async (_, files) => {
+    const { html, to, recipients } = await told(files);
+    expect(recipients).toEqual(['api.partner.example']);
+    expect(to).toBe('api.partner.example');
+    expect(html).not.toContain('adres wewnętrzny');
+  });
+
+  it.each<[string, Record<string, string>, string]>([
+    ['one number', ts("'http://3405803783/'"), '203.0.113.7'],
+    ['one number in PHP', php("'http://0xCB007107/x'"), '203.0.113.7'],
+  ])('a public address of numbers is shown as such: %s', async (_, files, host) => {
+    const { html, to } = await told(files);
+    expect(to).toBe(host);
+    expect(html).not.toContain('adres wewnętrzny');
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['a dot at the end', ts("'https://api.' + x")],
+    ['one word', ts("'https://api' + x")],
+    ['a constant', ts('API + x', API)],
+    ['localhost', ts("'http://localhost' + x")],
+    ['PHP', php("'https://api.' . $x")],
+    ['a text with a place for the host', ts("'http://HOST/x'.replace('HOST', x)")],
+  ])('cut off by a value that nobody knows, it is no inner one: %s', async (_, files) => {
+    const { html, to } = await told(files);
+    expect(to).toBe('odbiorca nieustalony');
+    expect(html).not.toContain('adres wewnętrzny');
+  });
+
+  it('an inner one that is written to its end stays one, in any form', async () => {
+    for (const host of ['crm:8080', 'localhost:3000', '167772167', '127.1'])
+      expect((await told(ts(`'http://${host}/x'`))).to).toBe('adres wewnętrzny');
+  });
+});

@@ -22,7 +22,7 @@ import {
 } from './apis.js';
 import { callGlobal, callLib, callPhp, construct } from './calls.js';
 import type { Arg, Cls, Expr, Fn, Param, ParamHint, Pattern, Pos, Program, Stmt } from './ir.js';
-import { NAMES_ADDRESS, OWN_ADDRESS, hostFrom, isOwnHost, nameWithHost } from './address.js';
+import { NAMES_ADDRESS, OWN_ADDRESS, hostOf, isOwnHost, nameWithHost } from './address.js';
 import { ADDRESS_PROPS, INSIDE, SOCKETS } from './exits.js';
 import { isContainer } from './fix.js';
 import type { PathRecipient } from './report.js';
@@ -1439,7 +1439,7 @@ export class Engine {
       case 'lit': {
         const v = compact({
           str: e.str,
-          names: e.host !== undefined ? [{ k: 'endpoint', host: e.host }] : undefined,
+          names: e.host !== undefined ? [{ k: 'endpoint', host: e.host, open: e.open }] : undefined,
           mask: e.mask,
           regex: e.regex,
           nullish: e.nullish,
@@ -1578,7 +1578,7 @@ export class Engine {
                     merge(old, withStep(v, step('concat', e.value.pos, frame))),
                     e.pos,
                   ),
-                  names: old.names,
+                  names: (e.address && this.addressNames(e.address, [old, v], true)) ?? old.names,
                 })
               : merge(old, v);
         }
@@ -1630,7 +1630,7 @@ export class Engine {
     const t: Taint[] = [];
     let mask = e.mask === true;
     let names: TargetName[] | undefined =
-      e.host !== undefined ? [{ k: 'endpoint', host: e.host }] : undefined;
+      e.host !== undefined ? [{ k: 'endpoint', host: e.host, open: e.open }] : undefined;
     const values: Val[] = [];
     e.parts.forEach((p, i) => {
       const at = e.partPos[i] ?? p.pos;
@@ -1682,10 +1682,12 @@ export class Engine {
     const marked = whole.map((x) =>
       (count.get(fieldKey(x)) ?? 0) > 1 ? { ...x, isTwice: true } : x,
     );
-    const piece = e.host === undefined ? e.hostPiece : undefined;
-    const value = piece && values[piece.at];
-    const host = value?.str === undefined ? undefined : hostFrom(value.str, piece?.rest ?? '');
-    if (host !== undefined) names = [{ k: 'endpoint', host }, ...(value?.names ?? [])];
+    if (e.address) {
+      const [first] = e.address;
+      // `'https://api' + x`: the written beginning alone is no host
+      const rest = typeof first === 'string' ? names?.filter((n) => n.k !== 'endpoint') : names;
+      names = this.addressNames(e.address, values, e.concat) ?? rest;
+    }
     return compact({
       t: merge({}, { t: marked }).t,
       names,
@@ -1693,6 +1695,33 @@ export class Engine {
       isPath: values[0]?.isPath,
       src: unknown,
     });
+  }
+
+  /** The host that the pieces of an address make, with the names of the value that it begins with. */
+  addressNames(
+    address: readonly (string | number)[],
+    values: readonly Val[],
+    isSum: boolean,
+  ): TargetName[] | undefined {
+    const [first, second] = address;
+    const texts = address.map((p) => (typeof p === 'number' ? values[p]?.str : p));
+    if (typeof first !== 'number') {
+      const found = hostOf(texts, isSum);
+      const isValue = typeof second === 'number' && /^https?:\/\/$/i.test(first ?? '');
+      const own = isValue ? values[second]?.names : undefined;
+      return found && [{ k: 'endpoint', ...found }, ...(own ?? [])];
+    }
+    // `const BASE = 'https://api'; BASE + '.partner.example/v1'`
+    const names = values[first]?.names;
+    if (!names?.some((n) => n.k === 'endpoint' && n.open !== undefined)) return undefined;
+    return names.map((n): TargetName =>
+      n.k === 'endpoint' && n.open !== undefined
+        ? {
+            k: 'endpoint',
+            ...(hostOf([`https://${n.open}`, ...texts.slice(1)], true) ?? { host: '' }),
+          }
+        : n,
+    );
   }
 
   /** The piece `i` of a text stands in an address: `into` is its host, or the number of the piece with it. */
@@ -2017,7 +2046,7 @@ export class Engine {
   /** `fetch('https://api.crm.example/contacts')`: nobody has said who that is, but the code has the address. */
   private writtenHost(names: readonly TargetName[]): PathRecipient | undefined {
     const host = names
-      .flatMap((n) => (n.k === 'endpoint' ? [n.host] : []))
+      .flatMap((n) => (n.k === 'endpoint' && n.host !== '' ? [n.host] : []))
       .sort((x, y) => Number(isOwnHost(x)) - Number(isOwnHost(y)))[0];
     if (host === undefined) return undefined;
     // an address inside: whose machine that is, the code does not say

@@ -1,11 +1,11 @@
 /** Which addresses are inside of the own network, and where the host of an address is a value. */
 import { describe, expect, it } from 'vitest';
 import {
-  hostFrom,
-  hostPiece,
+  addressPieces,
+  hostOf,
   isInnerAddress,
   isOwnHost,
-  pieceOfTemplate,
+  normalHost,
 } from '../src/flows/paths/address.js';
 
 describe('an inner address', () => {
@@ -28,28 +28,74 @@ describe('an inner address', () => {
   });
 });
 
+/** The host of a template whose values are these, or of one that stands between its written pieces. */
+const inTemplate = (written: string[], value?: string): string | undefined => {
+  const { host, address } = addressPieces(
+    written.flatMap((t, i) => (i === 0 ? [t] : [undefined, t])),
+    false,
+  );
+  return host ?? hostOf((address ?? []).map((p) => (typeof p === 'number' ? value : p)))?.host;
+};
+
 describe('the host as a value in an address', () => {
-  it.each<[string[], { at: number; rest: string } | undefined]>([
-    [['https://', '/v1'], { at: 0, rest: '' }],
-    [['https://', ''], { at: 0, rest: '' }],
-    [['http://u:p@', ':8080/x'], { at: 0, rest: '' }],
-    [['https://', '.partner.example/', '/x'], { at: 0, rest: '.partner.example' }],
-    [['https://', '', '/x'], undefined],
-    [['https://', '.partner', '/x'], undefined],
-    [['https://api.', '/x'], undefined],
+  it.each<[string[], string | undefined]>([
+    [['https://', '/v1'], 'api'],
+    [['https://', ''], 'api'],
+    [['http://u:p@', ':8080/x'], 'api'],
+    [['https://', '.partner.example/', '/x'], 'api.partner.example'],
+    [['https://', '', '/x'], 'apiapi'],
+    [['https://api.', '/x'], 'api.api'],
     [['', '/x'], undefined],
     [['https://'], undefined],
-  ])('%j', (texts, found) => expect(pieceOfTemplate(texts)).toEqual(found));
-
-  it('in a sum the value has its own place', () => {
-    expect(hostPiece(['https://', undefined, '/v1'])).toEqual({ at: 1, rest: '' });
-    expect(hostPiece(['https://', undefined, undefined])).toBeUndefined();
+    [['https://', ':', '@partner.example/x'], 'partner.example'],
+  ])('%j', (texts, host) => {
+    expect(inTemplate(texts, 'api')).toBe(host);
+    // a value that nobody knows leaves the host unknown, unless it is only a login
+    expect(inTemplate(texts)).toBe(host === 'partner.example' ? host : undefined);
   });
 
   it('is the host and nothing that stands behind it', () => {
-    expect(hostFrom('API.partner.example', '')).toBe('api.partner.example');
-    expect(hostFrom('api.partner.example:8080/tajne', '')).toBe('api.partner.example');
-    expect(hostFrom('api', '.partner.example')).toBe('api.partner.example');
-    expect(hostFrom('ma spacje', '')).toBeUndefined();
+    const host = (...pieces: (string | undefined)[]) => hostOf(pieces)?.host;
+    expect(host('https://', 'API.partner.example')).toBe('api.partner.example');
+    expect(host('https://', 'api.partner.example:8080/tajne')).toBe('api.partner.example');
+    expect(host('https://', 'api', '.partner.example')).toBe('api.partner.example');
+    expect(host('https://', 'ma spacje')).toBeUndefined();
+    expect(host('https://admin:', undefined, '@api.partner.example/x')).toBe('api.partner.example');
+    const kept = addressPieces(['https://jan:haslo@', undefined, '/tajne?klucz=1'], true);
+    expect(kept).toEqual({ address: ['https://', 1, '/'] });
   });
+
+  it('that something can still make longer is no proven one', () => {
+    expect(hostOf(['https://api.'])).toEqual({ host: '', open: 'api.' });
+    expect(hostOf(['https://api'])).toEqual({ host: 'api', open: 'api' });
+    for (const isSum of [false, true])
+      for (const text of [
+        'https://api.',
+        'https://api',
+        'http://localhost',
+        'http://10.0.0.',
+        'http://10.0.0.7',
+      ])
+        expect(hostOf([text, undefined], isSum)).toBeUndefined();
+    // `BASE + path`: a public host counts, a part of it does not
+    expect(hostOf(['https://api.partner.example', undefined], true)?.host).toBe(
+      'api.partner.example',
+    );
+    expect(hostOf(['https://api.partner', undefined, '.example/x'], true)).toBeUndefined();
+    expect(hostOf(['http://203.0.113', undefined], true)).toBeUndefined();
+    expect(hostOf(['http://localhost:', undefined])?.host).toBe('localhost');
+  });
+
+  it.each([
+    ['3405803783', '203.0.113.7'],
+    ['0xCB007107', '203.0.113.7'],
+    ['0313.0.0161.07', '203.0.113.7'],
+    ['203.7', '203.0.0.7'],
+    ['127.1', '127.0.0.1'],
+    ['167772167', '10.0.0.7'],
+    ['256.1.1.1', undefined],
+    ['api.', undefined],
+    ['CRM.local.', 'crm.local.'],
+    ['crm_api', 'crm_api'],
+  ])('%s is written as %s', (host, one) => expect(normalHost(host)).toBe(one));
 });

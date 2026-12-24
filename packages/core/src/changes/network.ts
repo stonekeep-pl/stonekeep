@@ -22,7 +22,7 @@ import {
   unwrap,
   walk,
 } from '../flows/sinks.js';
-import { isOwnHost, nameWithHost } from '../flows/paths/address.js';
+import { isOwnHost, nameWithHost, normalHost } from '../flows/paths/address.js';
 import { buildModelIndex, createFileContext, resolveModule } from '../flows/sources.js';
 
 export interface NetworkCall {
@@ -687,9 +687,10 @@ function hostOf(ctx: NetworkContext, address: ts.Expression | undefined): string
 /** One for each value that the address can have. Undefined for one that the code does not say. */
 const hostsOf = (ctx: NetworkContext, address: ts.Expression | undefined): (string | undefined)[] =>
   textsOf(ctx, address, { left: MAX_LOOKS }).map(({ text, isWhole }) => {
-    if (!isWhole && !HAS_HOST.test(text)) return undefined;
+    // `https://api.` ends where something was cut off
+    if (!HAS_HOST.test(text) && (!isWhole || text.endsWith('.'))) return undefined;
     try {
-      return new URL(text).hostname || undefined;
+      return normalHost(new URL(text).hostname) || undefined;
     } catch {
       return undefined;
     }

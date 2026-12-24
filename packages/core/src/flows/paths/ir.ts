@@ -23,6 +23,8 @@ export type Expr =
       pos: Pos;
       str?: string | undefined;
       host?: string | undefined;
+      /** The host as written, when the text ends with it: see `hostOf`. */
+      open?: string | undefined;
       /** Only mask characters (`*`, `x`, `#`, `•`). */
       mask?: boolean | undefined;
       regex?: boolean | undefined;
@@ -46,8 +48,9 @@ export type Expr =
       partPos: Pos[];
       concat: boolean;
       host?: string | undefined;
-      /** The part that is the host, `https://${HOST}/v1`, and what is written behind it: see `hostPiece`. */
-      hostPiece?: { at: number; rest: string } | undefined;
+      open?: string | undefined;
+      /** The host is a value or has one in it, `https://${HOST}/v1`: see `addressPieces`. */
+      address?: (string | number)[] | undefined;
       /** The first characters, when they are written in the code. */
       start?: string | undefined;
       /**
@@ -84,7 +87,14 @@ export type Expr =
       callee: Expr;
       args: Arg[];
       /** For `sprintf`: where its arguments are written, as `into` of a text, and whether the first begins it. */
-      format?: { into?: (string | number | undefined)[] | undefined; opens: boolean } | undefined;
+      format?:
+        | {
+            into?: (string | number | undefined)[] | undefined;
+            opens: boolean;
+            /** See `addressPieces`. The numbers are of the arguments. */
+            address?: (string | number)[] | undefined;
+          }
+        | undefined;
     }
   | { k: 'new'; pos: Pos; callee: Expr; args: Arg[]; cls?: string | undefined }
   | { k: 'obj'; pos: Pos; props: ObjProp[] }
@@ -96,7 +106,15 @@ export type Expr =
   | { k: 'bool'; pos: Pos; parts: Expr[] }
   /** Arithmetic: the result carries its parts. */
   | { k: 'arith'; pos: Pos; parts: Expr[] }
-  | { k: 'assign'; pos: Pos; target: Expr; value: Expr; op: string }
+  | {
+      k: 'assign';
+      pos: Pos;
+      target: Expr;
+      value: Expr;
+      op: string;
+      /** For a text that is put behind the old one, which has the number 0: see `addressPieces`. */
+      address?: (string | number)[] | undefined;
+    }
   | { k: 'seq'; pos: Pos; exprs: Expr[] }
   | { k: 'await'; pos: Pos; e: Expr }
   /** A generator gives its values one by one. `all`: `yield*`, `yield from`. */

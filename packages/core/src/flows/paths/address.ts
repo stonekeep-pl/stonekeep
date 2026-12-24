@@ -17,13 +17,16 @@ const OPEN =
 export function isInnerAddress(name: string): boolean {
   const host = name.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
   if (!host.includes(':')) return INNER_NAME.test(host) || INNER_IPV4.test(host);
-  // `::ffff:10.0.0.7`, which a parser of addresses writes as `::ffff:a00:7`
+  const dotted = mappedIpv4(host);
+  return dotted === undefined ? INNER_IPV6.test(host) : INNER_IPV4.test(dotted);
+}
+/** `10.0.0.7` of `::ffff:10.0.0.7`, which a parser of addresses writes as `::ffff:a00:7`. */
+function mappedIpv4(host: string): string | undefined {
   const [, dotted, high, low] =
     /^::ffff:(?:([\d.]+)|([\da-f]{1,4}):([\da-f]{1,4}))$/i.exec(host) ?? [];
-  if (dotted !== undefined) return INNER_IPV4.test(dotted);
-  if (high === undefined || low === undefined) return INNER_IPV6.test(host);
+  if (high === undefined || low === undefined) return dotted;
   const [a, b] = [parseInt(high, 16), parseInt(low, 16)];
-  return INNER_IPV4.test([a >> 8, a & 255, b >> 8, b & 255].join('.'));
+  return [a >> 8, a & 255, b >> 8, b & 255].join('.');
 }
 /** The same for what is known to be a host: a name of one word (`crm`) is no address of another company. */
 export const isOwnHost = (host: string): boolean =>
@@ -34,32 +37,94 @@ export const nameWithHost = (name: string, host: string): string =>
   `${name.split('.').pop() ?? name}|${host.toLowerCase()}`;
 
 /**
- * Where the host of an address is a value: `https://${HOST}/v1`. `texts`: the pieces in their order, a
- * value is undefined. `rest`: what is written behind the value and still belongs to the host.
+ * A host as `new URL` reads it, so that one address has one name: `3405803783`, `0xcb007107` and `203.7` are
+ * IPv4 too. Undefined when it is no host.
  */
-export function hostPiece(
-  texts: readonly (string | undefined)[],
-): { at: number; rest: string } | undefined {
-  const [scheme = '', value] = texts;
-  if (texts.length < 2 || value !== undefined || !/^https?:\/\/(?:[^/?#@]*@)?$/i.test(scheme))
+export function normalHost(host: string): string | undefined {
+  const lower = host.toLowerCase();
+  if (/^[^.]*\.$/.test(lower)) return undefined;
+  if (!/(?:^|\.)(?:0x[\da-f]*|\d+)\.?$/.test(lower)) return lower;
+  try {
+    return new URL(`http://${lower}`).hostname;
+  } catch {
     return undefined;
-  const end = texts.findIndex((t, i) => i > 1 && t === undefined);
-  const rest = texts.slice(2, end < 0 ? undefined : end).join('');
-  // another value right behind it can make the host longer
-  if (end >= 0 && !/[/?#:]/.test(rest)) return undefined;
-  return { at: 1, rest: /^[^/?#:]*/.exec(rest)?.[0] ?? '' };
+  }
 }
-/** The same for a template, whose written pieces stand around its values. */
-export function pieceOfTemplate(
-  written: readonly string[],
-): { at: number; rest: string } | undefined {
-  // an empty text at the end is no piece, and one between two values ends nothing
-  const found = hostPiece(written.flatMap((t, i) => (i === 0 ? [t] : [undefined, t])));
-  return found && { ...found, at: 0 };
+
+/** Stands for a piece that nobody knows. */
+const UNKNOWN = '\ufffc';
+
+/**
+ * The host of an address that is put together from pieces; undefined is one that nobody knows. `open`: the
+ * text ends with the host, so another piece can still make it longer. `host` is empty while it is no whole
+ * one: `https://api.`. `isSum`: `BASE + path`, where a public host counts though a value follows it.
+ */
+export function hostOf(
+  pieces: readonly (string | undefined)[],
+  isSum = false,
+): { host: string; open?: string } | undefined {
+  const [, all, end] =
+    /^https?:\/\/([^/?#\\]*)([/?#\\]?)/i.exec(pieces.map((p) => p ?? UNKNOWN).join('')) ?? [];
+  if (all === undefined) return undefined;
+  const authority = all.slice(all.lastIndexOf('@') + 1);
+  const written = /^[^:]*/.exec(authority)?.[0] ?? '';
+  const known = written.replace(new RegExp(`${UNKNOWN}+$`), '');
+  if (!/^[a-z0-9_.-]+$/i.test(known)) return undefined;
+  const isEnded = end !== '' || written !== authority;
+  if (known !== written)
+    return isSum &&
+      known.toLowerCase() === normalHost(known) &&
+      !isOwnHost(known) &&
+      !/\.$/.test(known)
+      ? { host: known.toLowerCase() }
+      : undefined;
+  const host = normalHost(known);
+  if (!isEnded) return { host: known.endsWith('.') ? '' : (host ?? ''), open: known };
+  return host === undefined ? undefined : { host };
 }
-/** The host that such a value and the text behind it make. */
-export const hostFrom = (value: string, rest: string): string | undefined =>
-  /^([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?=$|[/:?#])/i.exec(value + rest)?.[1]?.toLowerCase();
+
+/**
+ * What the host of a text is made of: the host itself when it is written, otherwise `address`, the pieces up
+ * to its end with the numbers of the values between them. `texts`: a value is undefined. In a sum every
+ * piece has a number, in a template only the values. Nothing behind the host is kept, and no login.
+ */
+export function addressPieces(
+  texts: readonly (string | undefined)[],
+  isSum: boolean,
+): { host?: string; open?: string; address?: (string | number)[] } {
+  // an empty text says nothing: `${BASE}/v1` begins with a value
+  const first = texts.find((t) => t !== '');
+  if (first !== undefined && !/^https?:/i.test(first)) return {};
+  const address: (string | number)[] = [];
+  let [text, values] = ['', 0];
+  for (const [i, t] of texts.entries()) {
+    if (t === '') continue;
+    if (t === undefined) {
+      text += UNKNOWN;
+      address.push(isSum ? i : values);
+      if (++values > 8) break;
+      continue;
+    }
+    // `${name} (${city})` is no address
+    if (first === undefined && values === 1 && /^[^\w.:/?#@[-]/.test(t)) return {};
+    const from = text.length;
+    text += t;
+    const scheme = /^https?:\/\//i.exec(text)?.[0].length;
+    const start = first === undefined ? 0 : scheme;
+    const end = start === undefined ? -1 : text.slice(start).search(/[/?#\\\s]/);
+    const cut = start === undefined || end < 0 ? t : text.slice(from, start + end + 1);
+    address.push(cut.slice(0, 300).replace(/^(https?:\/\/)[^/?#\\]*@/i, '$1'));
+    if (end >= 0) break;
+  }
+  const written =
+    first === undefined
+      ? undefined
+      : hostOf(
+          address.map((p) => (typeof p === 'number' ? undefined : p)),
+          isSum,
+        );
+  return written ?? { address };
+}
 
 /** The host of another company in whose address the next piece of text stands. */
 export function hostBefore(text: string): string | undefined {
