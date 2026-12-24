@@ -37,8 +37,14 @@ export async function wektor(${param}) {
       ...(askIn && { askIn }),
     });
     return {
-      fields: r.findings.map((f) => f.source.field).sort(),
-      isAsked: r.coverage.gaps.some((g) => g.code === 'unknown_value'),
+      fields: r.findings
+        .filter((f) => f.source.unassessed !== true)
+        .map((f) => f.source.field)
+        .sort(),
+      /** By the name of the field, or as a place where nobody knows what goes out. */
+      isAsked:
+        r.findings.some((f) => f.source.unassessed === true) ||
+        r.coverage.gaps.some((g) => g.code === 'unknown_value'),
     };
   };
   return { flows: (await look()).fields, pr: await look(['a.ts']) };

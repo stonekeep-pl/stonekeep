@@ -123,6 +123,11 @@ export interface SrcObj {
   spread?: Pos | undefined;
   /** For a value that no code gives: what its name says about it. See {@link Openness}. */
   open?: Openness | undefined;
+  /**
+   * It was read from a field that by its name holds a text somebody writes, or data in a type that somebody
+   * wrote. When it goes to a recipient outside, the question is about this field.
+   */
+  asks?: { entity: string; field: string } | undefined;
   pos: Pos;
 }
 
@@ -318,7 +323,7 @@ function unionBy<T>(
 
 const srcKey = kept(
   (s: SrcObj): string =>
-    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}|${s.unnamed ? 1 : 0}`,
+    `${s.kind}|${s.entity}|${s.origin}|${s.list === true ? 1 : 0}|${[...(s.removed ?? [])].sort().join(',')}|${s.only ? [...s.only].sort().join(',') : '*'}|${s.review === true ? 1 : 0}|${s.vague === true ? 1 : 0}|${s.given ?? ''}|${s.fields?.join(',') ?? ''}|${s.open ?? ''}|${s.unnamed ? 1 : 0}|${s.asks ? `${s.asks.entity}.${s.asks.field}` : ''}`,
 );
 const libKey = (l: Lib): string =>
   `${l.pkg}|${l.path.join('.')}|${l.entity ?? ''}|${l.provider ?? ''}|${(l.names ?? []).map(nameKey).join(',')}`;

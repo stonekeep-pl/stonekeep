@@ -677,6 +677,7 @@ export class Engine {
         {
           kind: 'nested',
           open: opennessOf(field) ?? 'piece',
+          ...(isTold(opennessOf(field)) && { asks: { entity: hint.name, field } }),
           entity: `${hint.name}.${field}`,
           model: `${hint.name}.${field}`,
           origin: 'parameter',
@@ -831,6 +832,8 @@ export class Engine {
           : {
               kind: 'nested',
               open: opennessOf(name) ?? 'piece',
+              ...(isUnknown(s) &&
+                opennessOf(name) === 'free' && { asks: { entity: s.entity, field: name } }),
               entity: isRequest ? 'request' : `${s.entity}.${name}`,
               model: isRequest ? 'request' : `${s.model ?? s.entity}.${name}`,
               origin: s.origin,
@@ -1616,7 +1619,9 @@ export class Engine {
           ...open.map((s) => ({
             ...s,
             open:
-              s.open === 'free' || (isJson && s.open === 'object') ? s.open : ('piece' as const),
+              s.open === 'free' || s.asks || (isJson && s.open === 'object')
+                ? s.open
+                : ('piece' as const),
           })),
         );
         if (isForeign(v)) {
@@ -1773,6 +1778,7 @@ export class Engine {
     const asks = this.options.askIn?.has(at.file) === true;
     const asked: Taint[] = [];
     const open = new Set<Openness>();
+    const fields: SrcObj[] = [];
     const flat = flatten(v, {
       expand: this.expand,
       at,
@@ -1781,18 +1787,27 @@ export class Engine {
       onOpen: asks
         ? (x, within) => {
             const t = this.askedBy(lastKey(within), at);
+            const told = t ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
             if (t) asked.push(t);
+            else if (told?.length) fields.push(...told);
             else open.add(this.openness(x, within));
           }
         : undefined,
     });
     const made = flat.names ? compact({ t: flat.t }) : flat;
     if (!asks) return made;
-    if (asked.length === 0 && open.size === 0) return isOpen(made) ? TEXT : made;
+    if (asked.length === 0 && open.size === 0 && fields.length === 0)
+      return isOpen(made) ? TEXT : made;
     const kind = whole && open.has('object') ? 'object' : open.has('free') ? 'free' : 'piece';
     return merge(
       made,
-      compact({ t: asked, src: open.size > 0 ? this.unknownAt(at, kind).src : undefined }),
+      compact({
+        t: asked,
+        src:
+          open.size + fields.length > 0
+            ? [...fields, ...(open.size > 0 ? (this.unknownAt(at, kind).src ?? []) : [])]
+            : undefined,
+      }),
     );
   }
 
@@ -1831,6 +1846,13 @@ export class Engine {
     const judged = key === undefined ? undefined : this.personal(undefined, key);
     if (key === undefined || !judged) return undefined;
     return this.taint(judged, UNNAMED, key, 'parameter', pos, { review: true });
+  }
+
+  /** The question about the field that the value was read from. */
+  private toldBy(s: SrcObj): Taint {
+    const { entity, field } = s.asks ?? { entity: s.entity, field: '*' };
+    const judged = { category: 'unknown', basis: 'name_rule', unassessed: 'field' } as const;
+    return this.taint(judged, entity, field, 'parameter', s.pos, { given: s.given });
   }
 
   private unknownAt(pos: Pos, open?: Openness): Val {
@@ -1993,6 +2015,8 @@ export class Engine {
   ): void {
     for (const { v, pos: arg } of payload) {
       const done = new Set<string>();
+      const isOutside =
+        /^(?:ai|analytics|http)$/.test(what.kind) && what.recipient.kind !== 'own_service';
       const asks = this.options.askIn?.has(arg.file) === true;
       const state = { isNamed: false };
       const open = new Set<Openness>();
@@ -2035,7 +2059,10 @@ export class Engine {
         onOpen: asks
           ? (x, within) => {
               const t = this.askedBy(lastKey(within), arg);
+              const told =
+                t || !isOutside ? undefined : x.src?.filter((s) => s.asks && isTold(s.open));
               if (t) emit(t, within);
+              else if (told?.length) for (const s of told) emit(this.toldBy(s), within);
               else open.add(this.openness(x, within));
             }
           : undefined,
@@ -2580,6 +2607,8 @@ function isBuiltIn(callee: Expr): boolean {
   return root.k === 'global' && (root.name in globalThis || PHP_CLEAN.has(root.name.toLowerCase()));
 }
 
+/** More than a piece: a text that somebody writes, or a whole object. */
+const isTold = (x: Openness | undefined): boolean => x === 'free' || x === 'object';
 /** Only its name is known: a parameter, or a variable that no code here gives a value. */
 const isUnknown = (s: SrcObj): boolean => s.kind === 'nested' && s.origin === 'parameter';
 
