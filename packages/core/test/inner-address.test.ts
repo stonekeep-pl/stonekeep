@@ -96,6 +96,9 @@ describe('the host as a value in an address', () => {
     ['256.1.1.1', undefined],
     ['api.', undefined],
     ['CRM.local.', 'crm.local.'],
+    ['[2001:DB8:0::7]', '[2001:db8::7]'],
+    ['[::ffff:203.0.113.7]', '[::ffff:203.0.113.7]'],
+    ['[::ffff:cb00:7107]', '[::ffff:203.0.113.7]'],
     ['crm_api', 'crm_api'],
   ])('%s is written as %s', (host, one) => expect(normalHost(host)).toBe(one));
 });

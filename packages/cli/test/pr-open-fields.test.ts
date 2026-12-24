@@ -999,6 +999,8 @@ describe('a host that is written in pieces, in numbers or cut off', () => {
   it.each<[string, Record<string, string>, string]>([
     ['one number', ts("'http://3405803783/'"), '203.0.113.7'],
     ['one number in PHP', php("'http://0xCB007107/x'"), '203.0.113.7'],
+    ['IPv6', ts("'http://[2001:db8::7]:8080/x'"), '[2001:db8::7]'],
+    ['IPv4 in IPv6', ts("'http://[::ffff:203.0.113.7]/x'"), '[::ffff:203.0.113.7]'],
   ])('a public address of numbers is shown as such: %s', async (_, files, host) => {
     const { html, to } = await told(files);
     expect(to).toBe(host);
@@ -1019,7 +1021,7 @@ describe('a host that is written in pieces, in numbers or cut off', () => {
   });
 
   it('an inner one that is written to its end stays one, in any form', async () => {
-    for (const host of ['crm:8080', 'localhost:3000', '167772167', '127.1'])
+    for (const host of ['crm:8080', 'localhost:3000', '167772167', '127.1', '[fd12::1]'])
       expect((await told(ts(`'http://${host}/x'`))).to).toBe('adres wewnętrzny');
   });
 });

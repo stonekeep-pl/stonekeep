@@ -43,12 +43,16 @@ export const nameWithHost = (name: string, host: string): string =>
 export function normalHost(host: string): string | undefined {
   const lower = host.toLowerCase();
   if (/^[^.]*\.$/.test(lower)) return undefined;
-  if (!/(?:^|\.)(?:0x[\da-f]*|\d+)\.?$/.test(lower)) return lower;
+  if (!/^\[|(?:^|\.)(?:0x[\da-f]*|\d+)\.?$/.test(lower)) return lower;
+  let read: string;
   try {
-    return new URL(`http://${lower}`).hostname;
+    read = new URL(`http://${lower}`).hostname;
   } catch {
     return undefined;
   }
+  // `[::ffff:cb00:7107]` is what a parser makes of `[::ffff:203.0.113.7]`
+  const dotted = mappedIpv4(read.slice(1, -1));
+  return dotted === undefined ? read : `[::ffff:${dotted}]`;
 }
 
 /** Stands for a piece that nobody knows. */
@@ -67,9 +71,9 @@ export function hostOf(
     /^https?:\/\/([^/?#\\]*)([/?#\\]?)/i.exec(pieces.map((p) => p ?? UNKNOWN).join('')) ?? [];
   if (all === undefined) return undefined;
   const authority = all.slice(all.lastIndexOf('@') + 1);
-  const written = /^[^:]*/.exec(authority)?.[0] ?? '';
+  const written = /^(?:\[[^\]]*\]?|[^:]*)/.exec(authority)?.[0] ?? '';
   const known = written.replace(new RegExp(`${UNKNOWN}+$`), '');
-  if (!/^[a-z0-9_.-]+$/i.test(known)) return undefined;
+  if (!/^(?:[a-z0-9_.-]+|\[[\da-f:.]*\]?)$/i.test(known)) return undefined;
   const isEnded = end !== '' || written !== authority;
   if (known !== written)
     return isSum &&
