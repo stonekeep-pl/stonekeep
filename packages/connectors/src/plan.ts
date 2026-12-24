@@ -32,7 +32,7 @@ const PART_PL: Readonly<Record<Part, string>> = {
     'struktura bazy (tabele, klucze, wyzwalacze, funkcje lub prawa) albo główna wersja serwera PostgreSQL',
   config: 'konfiguracja łącznika',
   rules: 'kolumny z danymi osobowymi (mapa, reguły) albo decyzja reguł przechowywania',
-  rows: 'liczba wierszy osoby albo same wiersze',
+  rows: 'liczba wierszy osoby, same wiersze albo miejsca, w których są jej dane',
   accounts: 'wpisy tej osoby u dostawcy, konto dostawcy albo lista systemów',
   person: 'osoba albo jej identyfikatory',
   mode: 'sposób wykonania (usunięcie lub wyczyszczenie danych, opcje)',

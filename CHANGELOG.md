@@ -103,6 +103,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   that fits several fields counts for none of them, and `check` says so in Polish.
 - **A deletion plan approved before this version has to be looked at again.** The code of a plan now also holds
   the text of everything that runs by itself in the database, so an old code never fits.
+- **A plan is stale once data of the person stands in a place that the plan did not name**, for example in a table of
+  another schema that was empty when the plan was made, or in a log. The run stops before the first change and asks for a
+  new plan. Before, the place was named only after the deletion. More rows in a place that the plan named change nothing.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
 - **Names are read with the table, the neighbouring columns and a short comment.** Contact data of warehouses

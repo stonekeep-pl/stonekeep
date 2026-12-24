@@ -1564,6 +1564,7 @@ export class PostgresConnector implements Connector {
           secret: this.finishCode('', 'plan keys'),
           subject,
           keys,
+          uncovered,
           catalog,
           around,
           mark: await schemaText(client),

@@ -197,6 +197,44 @@ describe('outside a terminal', () => {
     expect(await people()).toBe(1);
   });
 
+  it.each([
+    [
+      'another schema',
+      'archiwum.stare',
+      'CREATE SCHEMA archiwum; CREATE TABLE archiwum.stare (id int, email text)',
+      'INSERT INTO archiwum.stare SELECT 1, email FROM users WHERE id = 1',
+    ],
+    [
+      'a log',
+      'dziennik',
+      "CREATE TABLE dziennik (id int, linia text); INSERT INTO dziennik VALUES (1, 'x')",
+      "INSERT INTO dziennik SELECT 2, 'mail do ' || email FROM users WHERE id = 1",
+    ],
+  ])(
+    'her data came into a place the plan did not name: %s. The code stops, and the next plan names the place',
+    async (_name, place, before, after) => {
+      save();
+      await sql(url, before);
+      const old = await run(DELETE);
+      expect(old.code).toBe(0);
+      await sql(url, after);
+      const apply = [...DELETE, '--apply', '--require-closable', '--plan'];
+      const r = await run([...apply, planCode(old.stdout)]);
+      expect(r.code).toBe(EXIT_STOPPED);
+      expect(r.stdout + r.stderr).toContain('miejsca, w których są jej dane');
+      expect(await people()).toBe(1);
+
+      // The next plan names it. More rows there say nothing new, and the case stays open.
+      const next = await run(DELETE);
+      expect(next.stdout).toContain(place);
+      await sql(url, after);
+      const done = await run([...apply, planCode(next.stdout)]);
+      expect(done.stdout).toContain(place);
+      expect(done.code).toBe(4);
+      expect(await people()).toBe(0);
+    },
+  );
+
   it('--plan that is neither a code nor a plan file, or without --apply, is refused', async () => {
     save();
     writeFileSync(join(dir, 'x.json'), '{}');
