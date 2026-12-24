@@ -10,7 +10,8 @@ const LINIA = 0.054; // from the left edge of the shadow to the line of light, i
 
 /** The wide picture made for a window of exactly W x H. */
 export function szeroka(W, H) {
-  const wers = Math.min(0.0764 * W, 0.1528 * H);
+  // a window near 4:3 is narrow for the headline beside the stone: there it is a little smaller (blok1.css, the same query)
+  const wers = Math.min((W / H <= 43 / 30 ? 0.0736 : 0.0764) * W, 0.1528 * H);
   const os = Math.max(0.056 * W, OS * W - ODSTEP * 0.1528 * H);
   const f = Math.min(1.68 * H, 1.195 * W);
   const prawa = W - os; // the stone ends where the menu ends
@@ -37,9 +38,9 @@ export const KADRY = [
 ];
 /** Phone and upright tablet: the picture hangs on the lower right corner of the window (przekroj-mobile.css), the canvas follows scena/poza.js uklad0. */
 export const WYSOKIE = [
-  // f: focal length of the still in its own pixels; the rest follows from the CSS that places it. cien: the light falls just left of „dane?”
-  { nazwa: 'wysoki', W: 780, H: 2060, rama: { f: 1640, cx: 379.5, cy: 1086.5, cien: -55 } },
-  { nazwa: 'niski', W: 1052, H: 1760, rama: { f: 1224, cx: 742.8, cy: 896.6, cien: 225.7 } },
+  // f: focal length of the still in its own pixels; the rest follows from the CSS that places it. cien: the light falls between „dane?” and the stone
+  { nazwa: 'wysoki', W: 780, H: 2060, rama: { f: 1640, cx: 379.5, cy: 1086.5, cien: 279 } },
+  { nazwa: 'niski', W: 1052, H: 1760, rama: { f: 1224, cx: 742.8, cy: 896.6, cien: 560 } },
 ];
 
 /** The frame of the picture in a window w x h that shows the wide still `kadr` (cover, held at OS and PODLOGA). */

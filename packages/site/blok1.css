@@ -33,6 +33,12 @@
 .blok1 .plotno {
   object-position: 47% 76.5%;
 }
+/* near 4:3 the headline is a little smaller, so that its question mark keeps its distance from the stone (blok1-dane.js, szeroka) */
+@media (min-width: 64em) and (max-aspect-ratio: 43/30) {
+  :root {
+    --b1-wers: min(7.36vw, 15.28svh);
+  }
+}
 /* the open stone is the picture of the page; the whole one lies over it only while the event is still to come */
 .kadr-caly {
   display: none;
