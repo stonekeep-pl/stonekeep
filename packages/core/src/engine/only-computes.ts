@@ -26,15 +26,32 @@ const FUNCTIONS = words(`
   count sum min max avg bool_and bool_or array_agg string_agg unnest
   current_setting current_database current_schema pg_has_role inet_client_addr
 `);
+/**
+ * These print a value or take arguments of any type, so they are named with their arguments. What they call is
+ * the output function of a type, and every type in the expression is judged as well.
+ */
+const SIGNATURES = words(`
+  to_char(int4,text) to_char(int8,text) to_char(float4,text) to_char(float8,text) to_char(numeric,text)
+  to_char(timestamp,text) to_char(timestamptz,text) to_char(interval,text) to_number(text,text)
+  concat(any) concat_ws(text,any) format(text) format(text,any)
+  timezone(text,timestamp) timezone(text,timestamptz) timezone(text,timetz) timezone(interval,timestamp)
+  timezone(interval,timestamptz) timezone(interval,timetz) timezone(timestamp) timezone(timestamptz) timezone(timetz)
+  string_to_array(text,text) string_to_array(text,text,text) array_to_string(anyarray,text) array_to_string(anyarray,text,text)
+  regexp_split_to_array(text,text) regexp_split_to_array(text,text,text)
+  array_position(anyarray,anyelement) array_position(anyarray,anyelement,int4)
+  array_position(anycompatiblearray,anycompatible) array_position(anycompatiblearray,anycompatible,int4)
+  jsonb_path_exists(jsonb,jsonpath,jsonb,bool) convert_to(text,name) normalize(text,text) is_normalized(text,text)
+`);
 /** Signs of built-in operators that compare, count, join or look into a value. */
 const SIGNS = words(`
-  = <> < > <= >= + - * / % ^ | & # ~ !~ ~* !~* ~~ !~~ ~~* !~~* ~<~ ~>~ ~<=~ ~>=~ || @> <@ && -> ->> #> #>> ? ?| ?& << >> <<= >>=
+  = <> < > <= >= + - * / % ^ | & # ~ !~ ~* !~* ~~ !~~ ~~* !~~* ~<~ ~>~ ~<=~ ~>=~ || @> <@ && -> ->> #> #>> @? ? ?| ?& << >> <<= >>=
 `);
 /** Kinds of nodes in an expression that hold values, columns and the functions and operators above. */
 const NODES = words(`
   VAR CONST FUNCEXPR OPEXPR DISTINCTEXPR NULLIFEXPR SCALARARRAYOPEXPR BOOLEXPR RELABELTYPE COERCEVIAIO ARRAYCOERCEEXPR
   CASE CASEEXPR CASEWHEN WHEN CASETESTEXPR ARRAY ARRAYEXPR COALESCE COALESCEEXPR MINMAX MINMAXEXPR NULLTEST BOOLEANTEST
-  SUBSCRIPTINGREF ARRAYREF COERCETODOMAINVALUE SQLVALUEFUNCTION COLLATEEXPR
+  SUBSCRIPTINGREF ARRAYREF COERCETODOMAINVALUE SQLVALUEFUNCTION COLLATE COLLATEEXPR ROWCOMPARE ROWCOMPAREEXPR
+  JSONISPREDICATE JSONEXPR JSONFORMAT JSONRETURNING JSONBEHAVIOR
 `);
 /** Extensions whose functions do the same as the ones above, for a type of their own. */
 const EXTENSIONS = ['citext'];
@@ -67,30 +84,51 @@ export async function judge(
   const tree = trees.join(' ');
   // The function behind an operator is judged with its sign, not by a name of its own such as `texteq`.
   const functions = idsOf(tree, 'funcid|aggfnoid|winfnoid');
-  const operators = idsOf(tree, 'opno');
+  // Rows are compared with one operator for each column: `:opnos (o 664 97)`.
+  const operators = [
+    ...new Set([
+      ...idsOf(tree, 'opno'),
+      ...[...tree.matchAll(/:opnos \(o ([\d ]+)\)/g)].flatMap((m) =>
+        (m[1] ?? '').trim().split(/ +/),
+      ),
+    ]),
+  ];
   const types = idsOf(
     tree,
-    'vartype|consttype|paramtype|funcresulttype|opresulttype|resulttype|typeId|array_typeid|element_typeid|coalescetype|minmaxtype|casetype',
+    'vartype|consttype|paramtype|funcresulttype|opresulttype|resulttype|typeId|array_typeid|element_typeid|coalescetype|minmaxtype|casetype|typid|refcontainertype|refelemtype|refrestype',
   );
   // The argument belongs to the query around it, so the names in here are used nowhere else.
   const ext = (classid: string, oid: string): string =>
     `EXISTS (SELECT 1 FROM pg_depend ext_d JOIN pg_extension ext_x ON ext_x.oid = ext_d.refobjid WHERE ext_d.classid = '${classid}'::regclass AND ext_d.objid = ${oid} AND ext_d.deptype = 'e' AND ext_x.extname = ANY ($4::text[]))`;
-  const r = await client.query<{ k: string; id: string; s: string | null; n: string; ok: string }>(
-    `SELECT 'f' AS k, p.oid::text AS id, n.nspname::text AS s, p.proname::text AS n, ${ext('pg_proc', 'p.oid')}::text AS ok
+  const r = await client.query<{
+    k: string;
+    id: string;
+    s: string | null;
+    n: string;
+    a: string | null;
+    ok: string;
+  }>(
+    `SELECT 'f' AS k, p.oid::text AS id, n.nspname::text AS s, p.proname::text AS n,
+            (SELECT string_agg(arg_t.typname, ',' ORDER BY arg_u.i) FROM unnest(p.proargtypes::oid[]) WITH ORDINALITY AS arg_u (o, i) JOIN pg_type arg_t ON arg_t.oid = arg_u.o) AS a,
+            ${ext('pg_proc', 'p.oid')}::text AS ok
        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.oid = ANY ($1::oid[])
      UNION ALL
-     SELECT 'o', x.o::text, NULL, x.o::regoperator::text, ${ext('pg_operator', 'x.o')}::text FROM unnest($2::oid[]) x(o)
+     SELECT 'o', x.o::text, NULL, x.o::regoperator::text, NULL, ${ext('pg_operator', 'x.o')}::text FROM unnest($2::oid[]) x(o)
      UNION ALL
      -- An enumeration holds words only. Any other type that is not the server's brings code of its own.
      -- A domain does so only where a value is turned into it: then its checks run.
-     SELECT 't', t.oid::text, NULL, format_type(t.oid, NULL),
+     SELECT 't', t.oid::text, NULL, format_type(t.oid, NULL), NULL,
             (t.oid < ${FIRST_OF_THE_SHOP} OR t.typtype = 'e' OR ${ext('pg_type', 't.oid')}
              OR EXISTS (SELECT 1 FROM pg_type el WHERE el.oid = t.typelem AND (el.typtype = 'e' OR ${ext('pg_type', 'el.oid')}))
-             OR (t.typtype = 'd' AND NOT $5::boolean))::text
+             OR (t.typtype = 'd' AND NOT $5::boolean AND (
+               WITH RECURSIVE under (id, kind, base) AS (
+                 SELECT t.oid, t.typtype, t.typbasetype
+                 UNION ALL SELECT low.oid, low.typtype, low.typbasetype FROM under JOIN pg_type low ON low.oid = under.base WHERE under.kind = 'd')
+               SELECT bool_and(under.kind IN ('d', 'e') OR under.id < ${FIRST_OF_THE_SHOP} OR ${ext('pg_type', 'under.id')}) FROM under)))::text
        FROM pg_type t WHERE t.oid = ANY ($3::oid[])
      UNION ALL
      -- The function behind an operator of the shop.
-     SELECT 'f', p.oid::text, n.nspname::text, p.proname::text, 'false'
+     SELECT 'f', p.oid::text, n.nspname::text, p.proname::text, NULL, 'false'
        FROM pg_depend d JOIN pg_proc p ON p.oid = d.refobjid JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE d.classid = 'pg_operator'::regclass AND d.objid = ANY ($2::oid[]) AND d.refclassid = 'pg_proc'::regclass AND NOT ${ext('pg_proc', 'p.oid')}`,
     [
@@ -109,7 +147,7 @@ export async function judge(
     if (x.ok === 'true') continue;
     const builtIn = Number(x.id) < FIRST_OF_THE_SHOP;
     if (x.k === 'f') {
-      if (builtIn && FUNCTIONS.has(x.n)) continue;
+      if (builtIn && (FUNCTIONS.has(x.n) || SIGNATURES.has(`${x.n}(${x.a ?? ''})`))) continue;
       unknown.add(builtIn ? x.n : `${x.s ?? ''}.${x.n}`);
       if (!builtIn && x.s !== null) own.set(`${x.s}.${x.n}`, [x.s, x.n]);
     } else if (x.k === 'o') {
@@ -124,6 +162,9 @@ export async function judge(
     ['t', types],
   ] as const)
     for (const id of ids) if (!seen.has(`${k} ${id}`)) unknown.add(`${k} ${id}`);
+  // Of the functions of SQL/JSON only JSON_EXISTS: the others turn the result into a type, also into a domain.
+  for (const [, op] of tree.matchAll(/\{JSONEXPR :op (\d+)/g))
+    if (op !== '0') unknown.add('jsonexpr');
   if (nodes)
     for (const [, kind = ''] of tree.matchAll(/\{([A-Z_]+)/g))
       if (!NODES.has(kind)) unknown.add(kind.toLowerCase());

@@ -316,7 +316,8 @@ in `retentionApprovals`. The mark stands for the text of the rule, so another te
 name stands in that text has a line of its own.
 
 Whether a unique index takes two placeholders is asked with the operator of that index and the type under a domain,
-never with `=` alone: that could be an operator of yours.
+never with `=` alone: that could be an operator of yours. A `to_char`, `concat` or `format` prints a value with the
+output function of its type, so it is tried only where all types of the rule are built in.
 
 Where something in the database can leave the transaction (`dblink`, a foreign server, a program), reading does not
 begin at all while one of the functions that could use it is not accepted.

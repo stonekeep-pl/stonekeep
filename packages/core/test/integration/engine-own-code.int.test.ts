@@ -182,6 +182,14 @@ describe('a built-in function that runs a text is no proof that nothing of the s
     `char_length(email) BETWEEN 1 AND 200 AND position('x' in email) >= 0`,
     `email LIKE '%' AND (CASE WHEN email = 'q' THEN 1 ELSE 2 END) = 2`,
     `split_part(email, '@', 1) <> '' AND email::varchar(300) IS NOT NULL`,
+    `to_char(length(email), '999') <> '' AND to_number('12', '99') = 12`,
+    `concat(email, 1, true) <> '' AND concat_ws('-', email, id) <> '' AND format('%s-%s', email, id) <> ''`,
+    `timestamptz '2020-01-01 00:00+00' AT TIME ZONE 'UTC' < timestamp '2021-01-01' AND email <> ''`,
+    `cardinality(string_to_array(email, '@')) > 0 AND array_position(regexp_split_to_array(email, ','), 'q') IS NULL`,
+    `(email, id) > ('', 0)`,
+    `email COLLATE "C" > ''`,
+    `jsonb_path_exists('{"a": 1}'::jsonb, '$.a') AND '{"a": 1}'::jsonb @? '$.a' AND email <> ''`,
+    `octet_length(convert_to(email, 'UTF8')) < 300 AND email IS NFC NORMALIZED`,
   ])('an ordinary rule is tried as before: %s', async (check) => {
     await sql(
       url,
@@ -243,6 +251,70 @@ describe('a built-in function that runs a text is no proof that nothing of the s
         expect(r.mayRun).toBeUndefined();
       },
     );
+  });
+});
+
+describe('what only looks like an ordinary rule', () => {
+  const PEOPLE = `INSERT INTO klienci (id, email) VALUES (1, 'ola@sklep.pl'), (2, 'jan@sklep.pl');`;
+  it.each([
+    [
+      'an operator of the shop with the sign of a built-in one',
+      `${says('mniej', 'a stan, b stan', 'boolean', 'true')} CREATE OPERATOR < (LEFTARG = stan, RIGHTARG = stan, FUNCTION = mniej);`,
+      `s < 'b' AND email <> ''`,
+      'mniej',
+    ],
+    [
+      'a function of the shop with the name of a built-in one',
+      says('concat', 'a text, b int', 'text', 'a'),
+      `public.concat(email, id) <> ''`,
+      'concat',
+    ],
+  ])('%s is not tried', async (_name, setup, check, name) => {
+    await sql(
+      url,
+      `CREATE TYPE stan AS ENUM ('a', 'b'); ${setup}
+       CREATE TABLE klienci (id int PRIMARY KEY, email text NOT NULL, s stan); ${PEOPLE}
+       ALTER TABLE klienci ADD CONSTRAINT w CHECK (${check}) NOT VALID;`,
+    );
+    const r = await everyLook();
+    expect(r.heard).not.toContain(name);
+    expect(r.anonymize.untried).toMatchObject([{ guard: 'w' }]);
+  });
+
+  it.for([`email IS JSON OR email <> ''`, `JSON_EXISTS('{"a": 1}'::jsonb, '$.a') AND email <> ''`])(
+    'newer servers: %s is tried',
+    async (check, ctx) => {
+      await sql(url, `CREATE TABLE klienci (id int PRIMARY KEY, email text NOT NULL); ${PEOPLE}`);
+      const add = `ALTER TABLE klienci ADD CONSTRAINT w CHECK (${check});`;
+      // 16 knows the first one and 17 the second. An older server cannot have such a rule.
+      if (
+        await sql(url, add).then(
+          () => false,
+          () => true,
+        )
+      )
+        ctx.skip('This server does not know the function.');
+      expect((await everyLook()).anonymize.untried).toBeUndefined();
+    },
+  );
+
+  it('a result turned into a domain inside a JSON function is not tried, because its checks run', async (ctx) => {
+    await sql(
+      url,
+      `${says('sprawdz', 't text', 'boolean', 'true')} CREATE DOMAIN kod AS text CHECK (sprawdz(VALUE));
+       CREATE TABLE klienci (id int PRIMARY KEY, email text NOT NULL); ${PEOPLE}`,
+    );
+    const add = `ALTER TABLE klienci ADD CONSTRAINT w CHECK (JSON_VALUE('{"a": "x"}'::jsonb, '$.a' RETURNING kod) IS NOT NULL AND email <> '') NOT VALID;`;
+    if (
+      await sql(url, add).then(
+        () => false,
+        () => true,
+      )
+    )
+      ctx.skip('This server does not know the function.');
+    const r = await everyLook();
+    expect(r.heard).toEqual([]);
+    expect(r.anonymize.untried).toMatchObject([{ guard: 'w' }]);
   });
 });
 

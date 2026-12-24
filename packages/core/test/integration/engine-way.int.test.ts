@@ -138,6 +138,17 @@ describe('what has nothing to do with it does not ask', () => {
 });
 
 describe('a function whose body the server keeps in its own form (BEGIN ATOMIC)', () => {
+  beforeEach(async (ctx) => {
+    const old = await sql(
+      url,
+      'CREATE FUNCTION jest() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END',
+    ).then(
+      () => false,
+      () => true,
+    );
+    if (old)
+      ctx.skip('BEGIN ATOMIC exists from PostgreSQL 14, so no function of 13 has such a body.');
+  });
   const names = async (): Promise<(string | undefined)[]> =>
     ((await run()).refusals ?? []).map((f) => f.function);
   const FAR = `CREATE SERVER daleko FOREIGN DATA WRAPPER zdalny; CREATE FOREIGN TABLE zdalne_log (x text) SERVER daleko;`;
