@@ -597,14 +597,19 @@ describe('what a stranger wrote in the project', () => {
     put(join(ws, 'big/schema.sql'), tables.join('\n'));
     interface Part {
       INCOMPLETE?: string;
+      mark?: string;
       leftOut?: Record<string, string>;
       personalDataFields?: { id: string }[];
       yaml?: string;
     }
-    const all = async (tool: string) => {
+    const all = async (tool: string, path: string) => {
       const parts: Part[] = [];
       for (let part = 1; part < 400; part++) {
-        const r = await call(tool, { path: 'big', part });
+        const r = await call(tool, {
+          path,
+          part,
+          ...(part > 1 ? { mark: parts[0]?.mark } : {}),
+        });
         expect(r.text.length).toBeLessThan(65_000);
         const answer = parsed(r) as Part;
         parts.push(answer);
@@ -612,7 +617,7 @@ describe('what a stranger wrote in the project', () => {
       }
       return parts;
     };
-    const scanned = await all('scan_codebase');
+    const scanned = await all('scan_codebase', 'big');
     expect(scanned.length).toBeGreaterThan(1);
     expect(scanned[0]?.INCOMPLETE).toMatch(/^This is part 1 of \d+\. Do not conclude/);
     expect(scanned[0]?.leftOut).toHaveProperty('personalDataFields');
@@ -622,11 +627,34 @@ describe('what a stranger wrote in the project', () => {
     // A list that begins on a later part is not shown as empty.
     expect(scanned.every((p) => p.personalDataFields?.length !== 0)).toBe(true);
 
-    const plan = await all('plan_compliance_yaml');
+    const plan = await all('plan_compliance_yaml', 'big');
     expect(plan.length).toBeGreaterThan(1);
     const yaml = plan.flatMap((p) => (p.yaml === undefined ? [] : [p.yaml])).join('\n');
     expect(yaml).toContain('customers_359.email: email');
   }, 120_000);
+
+  it('says when the project changed between two parts, instead of moving entries over the border', async () => {
+    const table = (t: number) =>
+      `CREATE TABLE customers_${t} (id INT PRIMARY KEY, ${Array.from({ length: 12 }, (_, c) => `email_${c} TEXT`).join(', ')});`;
+    const many = Array.from({ length: 60 }, (_, t) => table(t));
+    put(join(ws, 'moving/schema.sql'), many.join('\n'));
+    const first = parsed(await call('scan_codebase', { path: 'moving' })) as { mark: string };
+    expect(first.mark).toMatch(/^[0-9a-f]{16}$/);
+    const next = { path: 'moving', part: 2, mark: first.mark };
+    expect(parsed(await call('scan_codebase', next))).toMatchObject({ mark: first.mark });
+
+    const unmarked = await call('scan_codebase', { path: 'moving', part: 2 });
+    expect(unmarked).toMatchObject({ isError: true });
+    expect(unmarked.text).toContain('mark');
+
+    put(join(ws, 'moving/schema.sql'), [table(99), ...many].join('\n'));
+    const changed = await call('scan_codebase', next);
+    expect(changed.isError).toBe(true);
+    expect(changed.text).toMatch(/project has changed.*Start again with part 1/);
+    // also when the answer has become short
+    put(join(ws, 'moving/schema.sql'), table(1));
+    expect((await call('scan_codebase', next)).text).toMatch(/project has changed/);
+  });
 
   it('does not repeat one endless name in full', async () => {
     put(

@@ -123,7 +123,15 @@ describe('useConsent', () => {
     });
     expect(result.current.pending).toBe(false);
     expect(backend.posts.map((p) => p.body)).toEqual([
-      { purpose: 'marketing', action: 'granted', source: 'banner', policyVersion: '2026-05' },
+      {
+        purpose: 'marketing',
+        action: 'granted',
+        source: 'banner',
+        policyVersion: '2026-05',
+        // the moment and the order of the click, so that a late answer cannot replace a newer choice
+        occurredAt: expect.any(String) as unknown,
+        sequence: expect.any(Number) as unknown,
+      },
     ]);
   });
 
@@ -302,7 +310,13 @@ describe('an anonymous visitor', () => {
       await expect(result.current.rejectAll()).rejects.toThrow(/HTTP 503/);
     });
     expect(localStorage.getItem(ID)).not.toBeNull();
-    expect(result.current.isGranted('analytics')).toBe(true);
+    // the ledger still has the consent, but the visitor said no: this page stops using it
+    expect(result.current.consents.analytics).toBe(true);
+    expect(result.current.isGranted('analytics')).toBe(false);
+    expect(result.current.unsaved).toEqual(['analytics', 'marketing']);
+    backend.failPosts = false;
+    await act(() => result.current.rejectAll());
+    expect(result.current.unsaved).toEqual([]);
   });
 
   it('a later consent replaces the refusal kept in the browser', async () => {
@@ -334,9 +348,16 @@ describe('an anonymous visitor', () => {
     expect(sentIds()).toEqual([null, null, null]);
   });
 
-  it('drops an id of 0.9.0 under which nothing was ever decided', async () => {
-    localStorage.setItem(ID, '0f6f2c1e-6a53-4c0f-9d0c-3f1c6f5d2b7a');
-    await visit();
+  it('keeps an id of 0.9.0: an answer without a decision is no proof that there is none', async () => {
+    const old = '0f6f2c1e-6a53-4c0f-9d0c-3f1c6f5d2b7a';
+    localStorage.setItem(ID, old);
+    const { result } = await visit();
+    expect(localStorage.getItem(ID)).toBe(old);
+    await act(() => result.current.rejectAll()); // now the backend has confirmed each withdrawal
+    expect(backend.posts.map((p) => [p.body.action, p.headers.get(ANONYMOUS_ID_HEADER)])).toEqual([
+      ['withdrawn', old],
+      ['withdrawn', old],
+    ]);
     expect(localStorage.getItem(ID)).toBeNull();
   });
 

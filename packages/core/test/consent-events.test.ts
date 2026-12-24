@@ -253,6 +253,43 @@ describe('a ledger of 0.9.0', () => {
     copy.close();
   });
 
+  it('a failed upgrade leaves no copy, and the sentence names the one that was made', () => {
+    const path = oldLedger('failed.db', ENTRIES);
+    const before = readFileSync(path);
+    const db = new Database(path);
+    db.exec(
+      `CREATE TRIGGER stop BEFORE INSERT ON consent_entries BEGIN SELECT RAISE(ABORT, 'disk'); END`,
+    );
+    db.close();
+    upgrades.length = 0;
+    const l = open(path);
+    expect(() => l.recordErasure('s')).toThrow(/disk/);
+    expect(copies('failed.db')).toEqual([]);
+    expect(upgrades).toEqual([]);
+    l.close();
+    writeFileSync(path, before);
+    const again = open(path);
+    again.recordErasure('s');
+    again.close();
+    expect(upgrades).toEqual([`${path}.kopia-0.9.0`]);
+    expect(copies('failed.db')).toEqual(['failed.db.kopia-0.9.0']);
+  });
+
+  it('uses the copy that an interrupted run left, when it is the same file', () => {
+    const path = oldLedger('interrupted.db', ENTRIES);
+    const one = open(path);
+    one.recordErasure('t');
+    one.close();
+    const copy = readFileSync(`${path}.kopia-0.9.0`);
+    writeFileSync(path, copy); // the run died before the change was in the ledger
+    upgrades.length = 0;
+    const two = open(path);
+    two.recordErasure('t');
+    two.close();
+    expect(upgrades).toEqual([`${path}.kopia-0.9.0`]);
+    expect(copies('interrupted.db')).toEqual(['interrupted.db.kopia-0.9.0']);
+  });
+
   it('never replaces a copy that is already there', () => {
     const path = oldLedger('twice.db', ENTRIES);
     writeFileSync(`${path}.kopia-0.9.0`, 'somebody needs this');
