@@ -89,6 +89,8 @@ it('a column of JSON beside it raises no question that could settle the table un
   const done = await run(DELETE, 1, ', dane jsonb');
   expect(done.code).toBe(4);
   expect(done.out).not.toContain('Nie ma tu danych');
+  // The database holds no large object, and a slow table is no reason to ask about them.
+  expect(done.out).not.toContain('pg_largeobject');
   expect(readFileSync(join(dir, 'stonekeep.connector.yaml'), 'utf8')).not.toContain('unrelated');
   expect((await run(COPY, 1, ', dane jsonb')).code).toBe(4);
 });

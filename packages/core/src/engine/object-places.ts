@@ -22,13 +22,15 @@ export interface ObjectColumn {
   as: 'one' | 'any';
 }
 
+const holdsObjects = async (client: pg.Client): Promise<boolean> =>
+  (await client.query('SELECT 1 FROM pg_largeobject_metadata LIMIT 1')).rows.length > 0;
+
 /** Columns that can name an object, also through a domain. None where the database holds no object. */
 export async function objectColumns(
   client: pg.Client,
   around: Surroundings,
 ): Promise<ObjectColumn[]> {
-  const some = await client.query('SELECT 1 FROM pg_largeobject_metadata LIMIT 1');
-  if (some.rows.length === 0) return [];
+  if (!(await holdsObjects(client))) return [];
   const r = await client.query<{ s: string; t: string; c: string; ty: string }>(
     `SELECT x.s, x.t, x.c, x.ty FROM (
        SELECT n.nspname::text AS s, c.relname::text AS t, a.attname::text AS c, a.attnum AS i, ${plainType('a.atttypid', '-1')} AS ty
@@ -63,6 +65,17 @@ export async function objectPlaces(
     else out.push({ table, reason: 'not_searched', columns: [column], why });
   };
   const { searchTimeoutMs, statementTimeoutMs } = config.connection;
+  const late: UncoveredTable = { table: LOOSE, reason: 'not_searched', why: 'time' };
+  // One row of the catalog, so it does not take from the time of the search: a database without objects must
+  // not be asked about them because a table was slow.
+  const some = await withinTime(
+    client,
+    Date.now() + statementTimeoutMs,
+    statementTimeoutMs,
+    holdsObjects,
+  );
+  if (some === undefined) return [late];
+  if (!some) return [];
   const end = Date.now() + searchTimeoutMs;
   const columns = await objectColumns(client, around);
   const same = (c: ObjectColumn): string =>
@@ -99,8 +112,9 @@ export async function objectPlaces(
         .join('')} LIMIT 1`,
     ),
   );
-  // Without an answer it is a place as well: nobody can say that every object has its row.
-  if (loose === undefined || loose.rows.length > 0)
+  // Without an answer nobody can say that every object has its row, and nobody may be offered to say so.
+  if (loose === undefined) out.push(late);
+  else if (loose.rows.length > 0)
     out.push({
       table: LOOSE,
       reason: 'not_searched',

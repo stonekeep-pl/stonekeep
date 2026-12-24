@@ -298,6 +298,8 @@ const NOT_SEARCHED: Readonly<Record<NonNullable<UncoveredTable['why']>, string>>
   type: 'pliki albo indeks wyszukiwania: tu nie umiem szukać danych tej osoby',
   no_rights: 'ta rola nie może tu czytać, więc nie szukano danych tej osoby',
   foreign: 'tabela na innym serwerze: nie szukano tu danych tej osoby',
+  foreign_part:
+    'część tej tabeli leży na innym serwerze (dziedziczy z niej tabela stamtąd), więc nie szukano danych tej osoby także w jej własnych wierszach',
   objects:
     'duże obiekty (pliki w bazie), których nie wskazuje żadna kolumna typu oid: tu nie umiem szukać danych tej osoby',
   unknown:

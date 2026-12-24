@@ -159,8 +159,9 @@ describe('a table on another server that inherits from a local one', () => {
     await sql(url, `${SHOP} ${LOG} INSERT INTO dziennik VALUES (1, 1, 'x');`);
     sent = [];
     const seen = await engine().delete('1', 'delete', { dryRun: true });
-    for (const table of ['dziennik', 'dziennik_eu'])
-      expect(place(seen, table)).toMatchObject([{ why: 'foreign' }]);
+    expect(place(seen, 'dziennik_eu')).toMatchObject([{ why: 'foreign' }]);
+    // This one is here, and only a part of it is not: its own rows were not read, and that is said.
+    expect(place(seen, 'dziennik')).toMatchObject([{ why: 'foreign_part' }]);
     expect(seen.refusals).toContainEqual(
       expect.objectContaining({ table: 'dziennik', cause: 'cascade_outside_plan' }),
     );

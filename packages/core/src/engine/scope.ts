@@ -241,9 +241,12 @@ interface Relation {
 interface Stored {
   schema: string;
   name: string;
-  /** `parts`: a partitioned table with a part on another server. It holds no row itself. */
+  /**
+   * `parts`: a partitioned table with a part on another server. It holds no row itself. `heir abroad`: a
+   * table with rows of its own and an inheriting one on another server.
+   */
   /** `objects`: large objects, for a statement about those that no column names. */
-  kind: 'materialized view' | 'foreign table' | 'parts' | 'objects';
+  kind: 'materialized view' | 'foreign table' | 'parts' | 'heir abroad' | 'objects';
   /** Of a foreign table: its server, and a mark of where it leads. See `placeOf`. */
   source?: string;
   readable: boolean;
@@ -436,7 +439,14 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
           schema: m.s,
           name: m.t,
           // The rows of an inheriting table show up in the one above, so that one is as closed as they are.
-          kind: m.k === 'm' ? 'materialized view' : m.k === 'p' ? 'parts' : 'foreign table',
+          kind:
+            m.k === 'm'
+              ? 'materialized view'
+              : m.k === 'p'
+                ? 'parts'
+                : m.k === 'r'
+                  ? 'heir abroad'
+                  : 'foreign table',
           readable: m.r,
           populated: m.p,
           extension: m.x,

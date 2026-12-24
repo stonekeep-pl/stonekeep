@@ -298,6 +298,26 @@ const UNSUPPORTED_PL: Readonly<Record<UnsupportedReason, string>> = {
 const CASCADE_PL =
   'baza sama usunęłaby też wiersze spoza planu (ON DELETE CASCADE); najpierw przenieś lub zabezpiecz te wiersze albo zmień klucz obcy';
 
+/** What can leave the transaction, in words, with the name to look for in the database. */
+function wayPl(name: string): string {
+  const what = name.startsWith('COPY TO PROGRAM')
+    ? 'polecenie COPY TO PROGRAM, które uruchamia program na serwerze bazy, a to konto ma do niego prawo'
+    : name === 'file_fdw'
+      ? 'rozszerzenie file_fdw, które czyta pliki serwera i uruchamia programy'
+      : name.endsWith('_fdw')
+        ? `rozszerzenie ${name}, które daje dostęp do tabel na innym serwerze`
+        : name === 'dblink'
+          ? 'rozszerzenie dblink, które wysyła zapytania do innej bazy'
+          : /^(?:http|pg_net|pgsql-http)$/.test(name)
+            ? `rozszerzenie ${name}, które wysyła zapytania do internetu`
+            : /^(?:pl\w+u|plpython\w*)$/.test(name)
+              ? `język ${name}, w którym funkcja może zrobić wszystko, co może serwer`
+              : `${name} (rozszerzenie, język albo sterownik innego serwera)`;
+  return name.endsWith('(SECURITY DEFINER)')
+    ? 'funkcja z prawami administratora (SECURITY DEFINER), która może uruchomić program na serwerze bazy (COPY TO PROGRAM)'
+    : what;
+}
+
 /** All functions once, and one block that accepts them after a person has read them. */
 function unseenPl(found: readonly ScopeFinding[]): string {
   const names = found.map((f) => f.function ?? f.table);
@@ -307,7 +327,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
   const [changed, unmarked] = [of('changed'), of('unmarked')];
   const blind = found.filter((f) => f.blind).map((f) => f.function ?? f.table);
   return (
-    `W tej bazie jest coś, co sięga poza transakcję (${ways.join(', ')}), a wycofanie tego nie cofnie. ` +
+    `W tej bazie jest coś, co sięga poza transakcję: ${ways.map(wayPl).join('; ')}. Wycofanie zmian w bazie tego nie cofnie. ` +
     `Mogą z tego korzystać: ${names.join(', ')}. ` +
     (changed.length > 0
       ? `${changed.length === 1 ? 'Zmieniona' : 'Zmienione'} od akceptacji: ${changed.join(', ')}. Przeczytaj ${changed.length === 1 ? 'ją' : 'je'} jeszcze raz. `

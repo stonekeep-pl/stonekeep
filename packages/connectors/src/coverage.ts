@@ -592,6 +592,7 @@ function causeOf(
       // only a statement about the table does (`unrelatedTables`, `notSearched`), or a person who looked.
       case 'type':
       case 'foreign':
+      case 'foreign_part':
       case 'objects':
         return planned ? 'plan_table' : 'cannot_look';
     }

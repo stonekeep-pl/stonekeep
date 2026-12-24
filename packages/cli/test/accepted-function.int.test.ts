@@ -57,6 +57,9 @@ it('the printed line is the whole answer, until the function is another one', as
   const first = await run();
   expect(first.code).toBe(EXIT_STOPPED);
   expect(first.out).not.toContain('od akceptacji');
+  // Each way out is said in words, not only by its technical name.
+  expect(first.out).toContain('uruchamia program na serwerze bazy');
+  expect(first.out).toContain('zdalny (rozszerzenie, język albo sterownik innego serwera)');
   // What nobody can follow is said, with what helps: the date of the next look.
   expect(first.out).toContain('reviewBy');
   const line = pasted(first.out);

@@ -59,7 +59,7 @@ export async function searchElsewhere(
         (f) =>
           canHoldValue(f.type) &&
           !isFile(f.type) &&
-          (kind === 'foreign table' ||
+          (kind === 'heir abroad' ||
             !around.foreignKeys.some((fk) => fk.child === table && fk.columns.includes(f.name))),
       )
       .map((f) => f.name);
@@ -74,8 +74,8 @@ export async function searchElsewhere(
       continue;
     }
     // Reading it would start queries on another server, and nobody knows what they do there.
-    if (kind === 'foreign table') {
-      name('foreign', [...columns, ...files]);
+    if (kind === 'foreign table' || kind === 'heir abroad') {
+      name(kind === 'heir abroad' ? 'foreign_part' : 'foreign', [...columns, ...files]);
       continue;
     }
     // Called like a table about people, and without a row: there is nothing to look at and nothing to ask.
