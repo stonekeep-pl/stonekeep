@@ -24,7 +24,16 @@ import { literal, render } from '../../src/engine/mysql-sql.js';
 import type { ScopeFinding } from '../../src/engine/types.js';
 import type { Unseen } from '../../src/engine/ways-out.js';
 import { CONNECTOR_YAML } from './harness.js';
-import { mysqlHarness, open, run, RIGHTS, SERVERS, type Place } from './mysql-harness.js';
+import {
+  mysqlHarness,
+  open,
+  rolesOnPatternsRefused,
+  ROLE_REFUSED,
+  run,
+  RIGHTS,
+  SERVERS,
+  type Place,
+} from './mysql-harness.js';
 import { SETTINGS_SQL } from '../../src/engine/mysql-tested.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
@@ -769,7 +778,10 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
                .join(' ')} GRANT ${role} TO ${p.login};
              SET DEFAULT ROLE ${role} ${name === 'mysql' ? 'TO' : 'FOR'} ${p.login}`,
         );
-        expect(whys(await look(p))).toEqual([]);
+        if (await rolesOnPatternsRefused(server)) {
+          await expect(look(p)).rejects.toThrow(ROLE_REFUSED);
+          expect(await ids(p, 'klienci')).toEqual([1, 2]);
+        } else expect(whys(await look(p))).toEqual([]);
       } finally {
         for (const r of roles.reverse()) await run(server.admin, `DROP ROLE IF EXISTS ${r}`);
       }
@@ -808,6 +820,12 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
            GRANT ALL PRIVILEGES ON "${exact}".* TO ${p.login}; GRANT PROCESS ON *.* TO ${p.login}; GRANT ${role} TO ${p.login};
            SET DEFAULT ROLE ${role} ${name === 'mysql' ? 'TO' : 'FOR'} ${p.login}`,
         );
+        if (await rolesOnPatternsRefused(server)) {
+          // Also the login's own grant on the escaped name does not let it in while the role is active.
+          await expect(look(p)).rejects.toThrow(ROLE_REFUSED);
+          expect(await ids(p, 'klienci')).toEqual([1, 2]);
+          return;
+        }
         const c = await open(p.url, true);
         const [seen] = await c.query(
           'SELECT count(*) AS n FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?',

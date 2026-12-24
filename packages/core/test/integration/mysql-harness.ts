@@ -172,6 +172,19 @@ export function mysqlHarness(server: MysqlServer): MysqlHarness {
   };
 }
 
+/**
+ * MySQL 8.0 refuses the database to a login whose rights come only through a role on a name with `\_` or on a
+ * pattern, at connect and at `USE` alike (tools/mysql-proof/roles-80.mjs, 8.0.46); 8.4 and MariaDB let it in.
+ * Tests of such rights expect that refusal there, by its sentence and with nothing read.
+ */
+export async function rolesOnPatternsRefused(server: MysqlServer): Promise<boolean> {
+  if (server.name !== 'mysql') return false;
+  const [r] = await run<{ v: string }>(server.admin, 'SELECT VERSION() AS v');
+  return /^8\.0\./.test(r?.v ?? '');
+}
+/** The sentence of that refusal. */
+export const ROLE_REFUSED = /MySQL 8\.0 does not count rights that come only through a role/;
+
 /** Tests of the other suites know one address; they create tables as an administrator. */
 const admins = new Map<string, string>();
 

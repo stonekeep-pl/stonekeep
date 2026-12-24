@@ -156,6 +156,26 @@ export function sameDatabase(asked: string, now: unknown, names: unknown): boole
   return (rule === '1' || rule === '2') && now.toLowerCase() === asked.toLowerCase();
 }
 
+/**
+ * What a person reads when the server refuses the login the database. On MySQL 8.0 rights that come only through a
+ * role on a name with `\_` or on a pattern do not count (measured on 8.0.46; 8.4 counts them): that cause is
+ * named where the server is 8.0 and a role is active, and with "if" where nobody could ask the server.
+ */
+export function refusedDatabase(
+  database: string,
+  server: { version: string; role: string | null } | undefined,
+): string {
+  const general = `The server refuses this login the database "${database}" (ER_DBACCESS_DENIED_ERROR). Nothing was read or changed. Look at the grants of this login, also those that come through a role.`;
+  const cause =
+    'MySQL 8.0 does not count rights that come only through a role on a database name with `\\_` or on a pattern: it refuses such a login the database (measured on 8.0.46; MySQL 8.4 allows it). Give the rights to the login itself and no role: such a login is let in, also where it has its own grant on such a name, while one with an active role is not. Or move to MySQL 8.4. A grant to the role on the name without the backslash works as well, but then `_` stands for any one character, so the role gets every other database whose name differs only there.';
+  if (server === undefined)
+    return `${general} If this server is MySQL 8.0 and the rights come through a role: ${cause}`;
+  const role = server.role !== null && server.role !== '' && server.role !== 'NONE';
+  return /^8\.0\./.test(server.version) && !/mariadb/i.test(server.version) && role
+    ? `${general} ${cause}`
+    : general;
+}
+
 /** `Connection` options from a URL. Nothing else of the URL reaches the driver. */
 function address(url: string): {
   host: string;
@@ -258,8 +278,11 @@ export class MysqlConnector extends PostgresConnector {
     let connection: Connection | undefined;
     try {
       const { database, ...where } = address(this.url);
-      // Without a default database: MySQL 8.0 refuses it at connect where the rights come only through a role
-      // on an escaped name or a pattern, as shared hostings grant them, and allows `USE` of the same database.
+      // Without a default database, then `USE` and a check: the session is proved to be in the database of the
+      // URL before anything else runs. Measured with tools/mysql-proof/roles-80.mjs: where the rights come only
+      // through a role on a name with `\_` or on a pattern, MySQL 8.0.46 refuses the default database at connect
+      // and `USE` alike, and 8.4.13 allows both; only full names would work there, and the program does not use
+      // them. Such a refusal is said with its cause (`refusedDatabase`).
       connection = await driver.createConnection({
         ...where,
         charset: 'utf8mb4',
@@ -317,12 +340,25 @@ export class MysqlConnector extends PostgresConnector {
       this.named = true;
       return await fn(client);
     } catch (error) {
-      // ER_DBACCESS_DENIED_ERROR, at the start or later: no right of this login reaches the database.
-      if ((error as { errno?: unknown }).errno === 1044)
+      // ER_DBACCESS_DENIED_ERROR, at USE or later: no right of this login reaches the database, as the server
+      // counts them. The connection usually still answers who the server is and which role is active.
+      if ((error as { errno?: unknown }).errno === 1044) {
+        const asked = connection
+          ? await connection
+              .query('SELECT VERSION() AS v, CURRENT_ROLE() AS r')
+              .then(([rows]) => (rows as { v: unknown; r: unknown }[])[0])
+              .catch(() => undefined)
+          : undefined;
         throw new StonekeepError(
           'DATABASE',
-          `The server refuses this login the database "${address(this.url).database}" (ER_DBACCESS_DENIED_ERROR). Nothing was read or changed. Look at the grants of this login, also those that come through a role.`,
+          refusedDatabase(
+            address(this.url).database,
+            typeof asked?.v === 'string'
+              ? { version: asked.v, role: typeof asked.r === 'string' ? asked.r : null }
+              : undefined,
+          ),
         );
+      }
       throw sanitizeDbError(error, context);
     } finally {
       // `end` waits for the answer to a statement that may never come.

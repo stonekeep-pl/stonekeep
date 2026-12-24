@@ -18,6 +18,18 @@ Na każdej innej (także Linux, Percona, Amazon RDS i Aurora, klaster Galera) pr
 wersji nie sprawdzono, i niczego nie zmienia. Inna wersja może inaczej liczyć, blokować i usuwać kaskadowo.
 Nową wersję dopisuje się do listy `TESTED_SERVERS` dopiero wtedy, gdy przejdą na niej te same testy.
 
+**MySQL 8.0 i role.** Na MySQL 8.0 nie wystarczą prawa, które login ma tylko przez rolę, jeśli rola dostała je na nazwę
+bazy z `\_` albo na wzorzec. Tak nadają je hostingi. Serwer odmawia wtedy loginowi bazy zarówno przy połączeniu, jak
+i przy `USE`. Zmierzyliśmy to na 8.0.46; MySQL 8.4 takie prawa uznaje. Program mówi wtedy, co pomaga:
+
+- nadać prawa samemu loginowi, bez roli;
+- przejść na MySQL 8.4;
+- nadać prawo roli na nazwę bez ukośnika. To też działa, ale wtedy `_` oznacza dowolny znak i prawo obejmuje także
+  inne bazy o tak samo zbudowanej nazwie.
+
+Wsparcie MySQL 8.0 zakończyło się w kwietniu 2026 r. wraz z wersją 8.0.46
+([informacje o wydaniach MySQL 8.0](https://dev.mysql.com/doc/relnotes/mysql/8.0/en/)).
+
 **Baza WordPressa i PrestaShop jest tylko do podglądu**, na każdym serwerze. Te programy trzymają dane także
 poza bazą (pliki, pamięć podręczna, drugi magazyn zamówień), więc zapis wprost do niej mógłby uszkodzić sklep.
 Gotową konfigurację wypisze `stonekeep shop config`. Dalej: [woocommerce.md](woocommerce.md), [prestashop.md](prestashop.md).
