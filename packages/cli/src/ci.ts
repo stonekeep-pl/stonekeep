@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { StonekeepError } from '@stonekeep/core/scan';
-import { aheadOf, NEXT_RELEASE, versionFor } from './first-version.js';
+import { aheadOf, NEXT_RELEASE, versionFor } from './hint.js';
 
 export type CiLang = 'pl' | 'en';
 

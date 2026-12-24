@@ -7,8 +7,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { VERSION } from '@stonekeep/core/scan';
 import { checkedPaths, gitlabJob, githubWorkflow, isOldWorkflow } from '../src/ci.js';
-import { versionFor } from '../src/first-version.js';
-import { typed } from '../src/hint.js';
+import { typed, versionFor } from '../src/hint.js';
 import { main, type Io } from '../src/index.js';
 
 // The YAML library of the core; the CLI has none of its own.
