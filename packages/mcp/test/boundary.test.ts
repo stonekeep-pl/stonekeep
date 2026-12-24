@@ -626,7 +626,9 @@ describe('what a stranger wrote in the project', () => {
     );
     const r = await call('scan_codebase', { path: 'long' });
     expect(r.text.length).toBeLessThan(10_000);
-    if (!r.isError) expect(r.text).toMatch(/\[cut: 200\d+ characters in all\]/);
+    expect(r.text).not.toContain('x'.repeat(1000));
+    if (!r.isError)
+      expect(r.text).toMatch(/\[cut: 200\d+ characters in all\]|A name of 200\d+ characters in/);
   });
 });
 

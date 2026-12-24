@@ -21,7 +21,8 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { PGLiteSocketHandler, PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { wholeMessages } from '../../tools/pglite/whole-messages.mjs';
 import { STUB_ENV, startStubs } from './atrapy.mjs';
 import { otworzSprawe } from './sprawa.mjs';
 import { renderStory } from './widok.mjs';
@@ -218,6 +219,8 @@ async function opowiedz(work, staging, stops) {
   stops.push(() => db.close());
   await db.exec(readFileSync(join(source, 'migracje', '001_start.sql'), 'utf8'));
   await db.exec(readFileSync(join(source, 'dane', 'seed.sql'), 'utf8'));
+  // Without it a long statement stands still without a word: see the helper.
+  wholeMessages(PGLiteSocketHandler.prototype);
   const server = new PGLiteSocketServer({ db, port: 0, host: '127.0.0.1' });
   await server.start();
   stops.push(() => server.stop());

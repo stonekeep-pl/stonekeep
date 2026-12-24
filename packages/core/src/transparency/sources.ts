@@ -4,13 +4,14 @@
  * are read from the files people already keep; this module writes none of them.
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { parse as parseYaml } from 'yaml';
 import { StonekeepError } from '../errors.js';
 import { describePolicyIssuePl, parseRetentionPolicy } from '../retention/rules-file.js';
 import type { RetentionRule } from '../retention/types.js';
 import { readPolicy } from '../policy.js';
 import { parseRopa, type RopaConfig } from '../ropa.js';
+import { readOwnFile } from '../json-text.js';
 import type { DataMap } from '../types.js';
+import { parseYamlText } from '../yaml-text.js';
 import { periodPl } from './notice-parse.js';
 
 export interface RuleFact {
@@ -85,7 +86,7 @@ export function loadSources(map: DataMap, paths: SourcePaths): ProjectSources {
   if (paths.ropa !== undefined && existsSync(paths.ropa)) {
     let raw: unknown;
     try {
-      raw = parseYaml(readFileSync(paths.ropa, 'utf8'));
+      raw = parseYamlText(readOwnFile(paths.ropa));
     } catch {
       throw new StonekeepError('CONFIG', `Plik ${paths.ropa} nie jest poprawnym YAML-em.`);
     }

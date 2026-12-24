@@ -1,25 +1,13 @@
 /**
- * What a person accepted when she accepted a function: its definition, and those of the functions it calls
- * by name. `<name>#<16 hex digits>`. A definition that changed since then is refused again.
+ * What a person accepted when she accepted a function: its text, and that of everything on the way to it
+ * (`way.ts`). `<name>#<16 hex digits>`. What changed since then is refused again.
  *
  * The mark is the same in two databases with the same definition, also after a dump and a restore: names
- * instead of object ids, and no text that the server formats, which may differ between two versions.
- * Where a name is put together at run time (EXECUTE) or the code is a library in C, nobody can follow the
- * calls: then only the date of the next review helps, and that is said (`blind`).
+ * instead of object ids. Where a name is put together at run time (EXECUTE) or the code is a library in C,
+ * nobody can follow it: then only the date of the next review helps, and that is said (`blind`).
  */
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
-
-export interface Definition {
-  /** `schema.name` */
-  key: string;
-  /** Everything that decides what it does, for all functions with this name. */
-  parts: string[];
-  /** Words of the text: names it may call. */
-  words: ReadonlySet<string>;
-  /** It runs code that no name in the text gives away. */
-  blind: boolean;
-}
 
 const TYPE = (of: string): string =>
   `(SELECT n.nspname || '.' || t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace WHERE t.oid = ${of})`;
@@ -34,7 +22,7 @@ const DEFINITION = (version: number): string => `json_build_array(
     ${version >= 140_000 ? 'CASE WHEN p.prosqlbody IS NOT NULL THEN pg_get_function_sqlbody(p.oid) END' : 'NULL::text'})::text`;
 
 /** What the server writes out in full, whatever `search_path` this connection has. */
-async function inFull<T>(client: pg.Client, work: () => Promise<T>): Promise<T> {
+export async function inFull<T>(client: pg.Client, work: () => Promise<T>): Promise<T> {
   const path = "SELECT set_config('search_path', $1, false) AS p";
   const was = await client.query<{ p: string }>("SELECT current_setting('search_path') AS p");
   await client.query(path, ['pg_catalog']);
@@ -73,27 +61,6 @@ export function acceptances(lines: Iterable<string>): Map<string, Set<string | u
     out.set(name, (out.get(name) ?? new Set()).add(m?.[2]));
   }
   return out;
-}
-
-/** The mark of one function with everything it calls by name, and whether something stays hidden. */
-export function markOf(
-  key: string,
-  all: ReadonlyMap<string, Definition>,
-  /** Functions by their bare name in small letters: a text may leave out the schema. */
-  named: ReadonlyMap<string, readonly Definition[]>,
-): { mark: string; blind: boolean } {
-  const seen = new Map<string, Definition>();
-  const follow = (d: Definition | undefined): void => {
-    if (d === undefined || seen.has(d.key)) return;
-    seen.set(d.key, d);
-    for (const word of d.words) for (const next of named.get(word) ?? []) follow(next);
-  };
-  follow(all.get(key));
-  const list = [...seen.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
-  return {
-    mark: digest(list.map((d) => [d.key, [...d.parts].sort()])),
-    blind: list.some((d) => d.blind),
-  };
 }
 
 export const digest = (value: unknown): string =>

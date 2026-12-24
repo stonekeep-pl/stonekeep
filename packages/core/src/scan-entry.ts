@@ -15,6 +15,8 @@ export type {
 export { StonekeepError, errorMessage } from './errors.js';
 export { MissingPackageError, packageSpecs } from './optional.js';
 export { writeFileAtomic } from './atomic.js';
+export { parseJsonText } from './json-text.js';
+export { insideProject, ownFile } from './project-path.js';
 export {
   CONFIG_FILENAME,
   MIGRATION_BACKUP_FILENAME,
@@ -39,6 +41,7 @@ export {
   byReviewPriority,
   oneQuestionPerField,
   printable,
+  printableText,
   reviewPriority,
 } from './review-types.js';
 export { renderReviewMarkdown, reviewMessage } from './review-render.js';

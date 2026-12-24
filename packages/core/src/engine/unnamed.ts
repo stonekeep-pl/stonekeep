@@ -10,8 +10,8 @@ import { canHoldValue, isFile, valueKind } from './coltypes.js';
 import type { ConnectorConfig } from './config.js';
 import { herKeys } from './her-keys.js';
 import { namesSomebody, namesTable, bareName, personKeys } from './key-names.js';
-import { herPattern } from './own-values.js';
-import { withinTime } from './short-reads.js';
+import { herPattern, holdsHers, type HerValues, type Hers } from './own-values.js';
+import { inTime, limited } from './short-reads.js';
 import { pointers } from './links.js';
 import type { PiiColumn } from './pii.js';
 import type { RowId, RowIds } from './row-plan.js';
@@ -249,9 +249,13 @@ export interface Guesses {
   /** Columns that were really read, by table. */
   searched: ReadonlyMap<string, ReadonlySet<string>>;
   /** The pattern for her values, read before anything is changed. */
-  pattern: string | undefined;
+  pattern: Hers | undefined;
   /** Values of her rows that are the shop's own, and were not looked for. */
   shared: { table: string; column: string; values: number }[];
+  /** What was read of her own row a moment ago: `HerValues`. A second look reads it again. */
+  checked: HerValues['checked'];
+  /** The time ended before it was known what points at her alone: no table was searched. */
+  late: boolean;
   /**
    * Condition for the rows of a column found so; adds its value to `params`. `numbers`: the column holds
    * nothing but numbers of persons. In any other text a row with "1" alone says nothing about her.
@@ -264,6 +268,8 @@ export const noGuesses: Guesses = {
   searched: new Map(),
   pattern: undefined,
   shared: [],
+  checked: new Map(),
+  late: false,
   match: () => 'false',
 };
 
@@ -303,27 +309,30 @@ export async function guessedColumns(
   own: ReadonlyMap<string, ReadonlySet<RowId>>,
   subject: string,
   pii: ReadonlyMap<string, readonly PiiColumn[]>,
+  /** The moment the whole search of this run ends. */
+  end: number = Date.now() + config.connection.searchTimeoutMs,
 ): Promise<Guesses> {
   const person = config.subject.table;
-  const { searchTimeoutMs, statementTimeoutMs } = config.connection;
-  const end = Date.now() + searchTimeoutMs;
   const short = (await herKeys(client, catalog, config, subject))
     .map((k) => k.value)
     .filter((v) => /^\d+$/.test(v) && !isLongNumber(v));
-  const { pattern, left, shared } = await herPattern(client, catalog, config, subject, pii, {
-    ids,
-    own,
-  });
+  const { pattern, left, shared, checked, late } = await herPattern(
+    client,
+    catalog,
+    config,
+    subject,
+    pii,
+    end,
+    { ids, own },
+  );
+  const reader = limited(client, end, config.connection.statementTimeoutMs);
   const elsewhere = new Set(pointers(catalog, config).map((p) => `${p.table} ${p.column}`));
   const isNumbers = (column: string, params: unknown[]): string => {
     params.push(short);
     return `btrim(${q(column)}::text) = ANY ($${params.length}::text[])`;
   };
-  const isHers = (column: string, params: unknown[]): string => {
-    if (pattern === undefined) return 'false';
-    params.push(pattern);
-    return `lower(${asText(q(column))}) ~ $${params.length}::text`;
-  };
+  const isHers = (column: string, params: unknown[]): string =>
+    pattern === undefined ? 'false' : holdsHers(pattern, params)(q(column));
   const found: Guess[] = [];
   const searched = new Map<string, Set<string>>();
   const notSearched: Guesses['notSearched'] = left.map(({ table, column, more }) => ({
@@ -365,16 +374,20 @@ export async function guessedColumns(
     // A column the plan or the search by name already compares is not asked about twice.
     const values = info.columns.filter(
       (c) =>
-        pattern !== undefined &&
+        (pattern !== undefined || late) &&
         isLongText(c) &&
         !isKey(c.name) &&
         // Her number under the name of a key is compared with it; a text there may hold more.
         !(isNumber(c) && keysWithoutLink(catalog, config, table).includes(c.name)),
     );
     // Without any value of hers alone there is nothing to look for, and that is said.
-    if (pattern === undefined)
+    if (pattern === undefined && !late)
       searched.set(table, new Set(info.columns.filter(isLongText).map((c) => c.name)));
     if (numbers.length + values.length === 0) continue;
+    if (late) {
+      notSearched.push({ table, why: 'time' });
+      continue;
+    }
     const params: unknown[] = [];
     const look = [
       ...numbers.map((c) => ({ c, strong: false, sql: isNumbers(c.name, params) })),
@@ -387,7 +400,7 @@ export async function guessedColumns(
       rest += ` AND ${q(config.subject.key)} IS DISTINCT FROM $${params.length}`;
     }
     const at = qt(catalog.schema, table);
-    const hits = await withinTime(client, end, statementTimeoutMs, async (reader) => {
+    const hits = await inTime(async () => {
       const r = await reader.query<Record<string, string | null>>(
         `SELECT ${look.map((l, i) => `(bool_or(${l.sql}))::text AS c${i}`).join(', ')} FROM ${at} WHERE (${look.map((l) => l.sql).join(' OR ')})${rest}`,
         params,
@@ -417,6 +430,8 @@ export async function guessedColumns(
     searched,
     pattern,
     shared,
+    checked,
+    late,
     notSearched,
     match: (column, params, numbers) =>
       numbers

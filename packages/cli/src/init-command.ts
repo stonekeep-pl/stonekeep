@@ -23,12 +23,14 @@ import {
   scan,
   settledTypes,
   writeDataMap,
+  ownFile,
   writeFileAtomic,
   type DataMap,
 } from '@stonekeep/core';
 import { nameOfProject } from './project-name.js';
 import { checkedPaths, gitlabJob, planWorkflow } from './ci.js';
 import { speaking } from './hint.js';
+import { parserProblemPl } from './parser-pl.js';
 import { decisionsLeft, openLines, unknownCategoryLines } from './scan-text.js';
 import { readTemplate, type Template } from './template-config.js';
 import type { Io } from './index.js';
@@ -454,8 +456,11 @@ function init(path: string, flags: InitFlags, io: Io): number {
   }
   const config = template ? resolveConfig(root, template.config) : loadConfig(root);
   const result = scan(config);
-  for (const w of result.warnings) io.stderr(`warning: ${printable(w)}\n`);
-  for (const w of result.incomplete) io.stderr(`incomplete: ${printable(w)}\n`);
+  const inWords = (w: string): string => printable(lang === 'pl' ? parserProblemPl(w) : w);
+  for (const w of result.warnings)
+    io.stderr(`${lang === 'pl' ? 'uwaga' : 'warning'}: ${inWords(w)}\n`);
+  for (const w of result.incomplete)
+    io.stderr(`${lang === 'pl' ? 'nie odczytano' : 'incomplete'}: ${inWords(w)}\n`);
   // Also when JSON or YAML files were looked at: an empty map would pass for a result.
   if (result.schemaFieldCount === 0) {
     io.stderr(`${t.noSchemas}\n`);
@@ -519,7 +524,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
     let n = 1;
     while (existsSync(`${file}.kopia-${n}`)) n++;
     const copy = `${file}.kopia-${n}`;
-    if (!flags.dryRun) copyFileSync(file, copy, constants.COPYFILE_EXCL);
+    if (!flags.dryRun) copyFileSync(file, ownFile(repo ?? root, copy), constants.COPYFILE_EXCL);
     lines.push(`  + ${shown(copy)}  (${flags.dryRun ? t.wouldCopy : t.copied})`);
   };
   const write = (file: string, content: string, kept: string = t.kept): void => {
@@ -535,7 +540,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
     }
     const lost = before === undefined ? [] : lostLines(before, content);
     if (lost.length > 0) keepCopy(file);
-    if (!flags.dryRun) writeFileAtomic(file, content);
+    if (!flags.dryRun) writeFileAtomic(ownFile(repo ?? root, file), content);
     const done = flags.dryRun
       ? exists
         ? t.wouldOverwrite
@@ -581,7 +586,7 @@ function init(path: string, flags: InitFlags, io: Io): number {
         break;
       case 'repair':
         if (existsSync(workflow.file)) keepCopy(workflow.file);
-        if (!flags.dryRun) writeFileAtomic(workflow.file, workflow.content);
+        if (!flags.dryRun) writeFileAtomic(ownFile(repo ?? root, workflow.file), workflow.content);
         lines.push(`  + ${shown(workflow.file)}  (${flags.dryRun ? t.wouldRepair : t.repaired})`);
         break;
       case 'covered':

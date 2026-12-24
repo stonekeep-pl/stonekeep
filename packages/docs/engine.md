@@ -27,6 +27,7 @@ inside a read-only transaction and write nothing.
 | `connection.schema`                  | Schema to work in (default `public`)                                                                                               |
 | `connection.statementTimeoutMs`      | `SET LOCAL statement_timeout` for every transaction                                                                                |
 | `connection.lockTimeoutMs`           | `SET LOCAL lock_timeout` for every transaction                                                                                     |
+| `connection.searchTimeoutMs`         | One limit for the whole search of one run, in ms (default `30000`). A table it did not reach is named                              |
 | `subject.table`, `subject.key`       | Where a subject lives and the column that identifies it                                                                            |
 | `datamap`                            | Path to `stonekeep-datamap.json`, relative to the YAML file                                                                        |
 | `useDatabaseForeignKeys`             | Merge foreign keys from `pg_constraint` with configured ones (default `true`)                                                      |
@@ -209,10 +210,13 @@ shop: it is not looked for, and that is said (`shopWide`).
 Text in other schemas is searched when this role may read it, and only named: the plan never reaches there.
 Nobody can look into files (`bytea`), an index for searching or a table without rights. They are named once, until
 a person has said that they hold nobody's data (`notSearched`, or `unrelatedTables` for another schema). The
-search comes before the transaction that deletes, table by table, so nobody waits longer than one query takes. The
-search of all tables together
-may take `connection.searchTimeoutMs` (30 s); a table it did not reach is listed as `not_searched` and keeps the
-request open. A short number is looked for too, except where the name says that it is something else: an amount, a
+search comes before the transaction that deletes, table by table, so nobody waits longer than one query takes.
+`connection.searchTimeoutMs` (30 s) is one limit for the whole search of one run: finding out which of her values
+nobody else has, the tables of every schema, whose the rows found there are, and a second look inside the
+transaction when something changed or a person called rows hers. Making the plan is not part of it. A dry run and the
+deletion after it are two runs. One query never takes longer than `connection.statementTimeoutMs`. A table the search
+did not finish in time is listed as `not_searched` with `why: time`, and for nothing else, and keeps the
+request open; if the time ends before her values are known, that is every table. A short number is looked for too, except where the name says that it is something else: an amount, a
 state, an order of things, the key of a table that exists (`post_id` where there is `wp_posts`). Where her value is found, the request stays open
 and the plan names the column and the rows (`guess`). Nobody else is asked about it. One line settles a
 column for good, for numbers only; her other values are still looked for there. A table marked in
@@ -384,7 +388,11 @@ triggers, rules, materialized views and row level security from `pg_catalog`, in
   variable are not. The refusal lists all of them once. A person may accept each by name after reading it:
   `retentionApprovals` with `resource: 'trigger-function:<name>#<mark>'`. The refusal prints the whole line. The
   mark stands for the definition that was read: text, language, arguments, owner, `SECURITY DEFINER`, settings,
-  and the functions it calls by name. A changed one is refused again, with the new line. It is the same after a
+  and the functions it calls. It stands for the way to it as well: from the people and every table their keys lead
+  to, through triggers, rules, defaults, checks, domains, computed columns, indexes and policies, the functions
+  between, and the tables and views they read or write. So it asks again when something else can reach the
+  function, and stays quiet when a change lies beside that way. What stands in the data is not part of it. Every
+  run names the accepted functions. A changed one is refused again, with the new line. It is the same after a
   dump and a restore. Where a text is put together at run time or the code is a library in C, nobody can follow
   the calls: the refusal says so, and only `reviewBy` helps.
 - A large object (a file in the database) that a row of the person names and a row that stays names too, when a

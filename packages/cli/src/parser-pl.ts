@@ -7,6 +7,16 @@ const AT = String.raw`(.+?) near line (\d+)`;
 const at = (file = '', line = ''): string => `${file}, wiersz ${line}`;
 const LIST = '(?:\\. (?:Split it, or list|List) it under "exclude" if it holds no schema)?';
 
+/** The limits for all schemas together. */
+function whySkipped(why = ''): string {
+  const size = /more than (\d+) MB together/.exec(why)?.[1];
+  if (size !== undefined)
+    return `schematy tego projektu mają razem ponad ${size} MB. Dane i zrzuty wpisz w „exclude” albo skanuj części projektu osobno`;
+  return why.startsWith('the time for reading was up')
+    ? 'skończył się czas na czytanie. Skanuj części projektu osobno'
+    : why;
+}
+
 const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] = [
   [
     new RegExp(
@@ -76,6 +86,24 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
     /^Could not read directory (.+?): ([\s\S]+)$/,
     (d, why) => `${d}: nie udało się otworzyć folderu (${why})`,
   ],
+  [
+    /^A name of (.+?) characters in (.+?) near line (.+?) was not judged: the longest that is read has (.+)$/,
+    (n, f, l, most) =>
+      `${at(f, l)}: nazwa ma ${n} znaków, więc jej nie oceniono (najdłuższa czytana ma ${most})`,
+  ],
+  [
+    new RegExp(`^${AT}: the time for reading was up, so the rest of the file was not read$`),
+    (f, l) => `${at(f, l)}: skończył się czas na czytanie, więc reszty pliku nie odczytano`,
+  ],
+  [
+    /^(.+): the time for reading was up, so they were not read to the end$/,
+    (what) => `Skończył się czas na czytanie, więc nie odczytano do końca: ${what}`,
+  ],
+  [
+    /^Skipped (\d+) more files: ([\s\S]+)$/,
+    (n, why) => `Pominięto jeszcze plików: ${n}, bo ${whySkipped(why)}`,
+  ],
+  [/^Skipped (.+?): ([\s\S]+)$/, (f, why) => `${f}: pominięto, bo ${whySkipped(why)}`],
   [/^Could not read (.+?): ([\s\S]+)$/, (f, why) => `${f}: nie udało się otworzyć pliku (${why})`],
   [/^Failed to parse (.+?): ([\s\S]+)$/, (what, why) => `Nie udało się odczytać: ${what} (${why})`],
   [
@@ -84,6 +112,17 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
       `${f} usuwa lub zmienia coś w tabeli „${t}”, którą tworzy tylko ${other}. Ścieżki wyglądają na dwa projekty, więc jej pola zostały. Jeśli to jeden projekt, wpisz „ignore”: true przy starych polach w „overrides”`,
   ],
 ];
+
+/** What a person meets who runs a command before the first `scan`, or with a damaged map. */
+export function mapProblemPl(message: string): string {
+  const gone = /^Datamap not found: (.+)\n/.exec(message);
+  if (gone)
+    return `Nie ma mapy danych: ${gone[1] ?? ''}\nNajpierw uruchom \`stonekeep scan\` i dodaj do repozytorium plik, który powstanie.`;
+  const broken = /^Cannot parse datamap (.+?): ([\s\S]+)$/.exec(message);
+  if (broken)
+    return `Nie da się odczytać mapy danych ${broken[1] ?? ''}, bo to nie jest poprawny JSON (${broken[2] ?? ''}). Przywróć ją z historii repozytorium albo utwórz na nowo: \`stonekeep scan\`.`;
+  return message;
+}
 
 export function parserProblemPl(sentence: string): string {
   for (const [pattern, say] of SENTENCES) {

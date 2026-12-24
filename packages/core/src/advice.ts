@@ -13,6 +13,7 @@ import {
   type LegalLanguage,
 } from './legal.js';
 import { servesMarketing } from './documents.js';
+import { printable } from './review-types.js';
 import { buildRopa, SPECIAL_CATEGORIES, type RopaConfig } from './ropa.js';
 import type { DataMap, DataMapField } from './types.js';
 
@@ -337,7 +338,7 @@ function countTodos(value: unknown): number {
 }
 
 const short = (ids: string[], max = 5) =>
-  ids.length <= max ? ids.join(', ') : `${ids.slice(0, max).join(', ')} (+${ids.length - max})`;
+  ids.slice(0, max).join(', ') + (ids.length > max ? ` (+${ids.length - max})` : '');
 
 const NUMBER_ADVICE = [
   ['nationalId', 'medium'],
@@ -478,7 +479,7 @@ export function renderAdviceMarkdown(
     out.push(
       `## ${i + 1}. [${SEVERITY_LABEL[lang][a.severity]}] ${a.title}`,
       '',
-      a.why,
+      printable(a.why),
       '',
       `**${pl ? 'Co zrobić' : 'What to do'}:** ${a.action}`,
       '',
@@ -504,7 +505,7 @@ export function renderAdviceText(advice: readonly Advice[], lang: LegalLanguage 
   advice.forEach((a, i) => {
     lines.push(
       `${i + 1}. [${SEVERITY_LABEL[lang][a.severity]}] ${a.title}`,
-      `   ${a.why}`,
+      `   ${printable(a.why)}`,
       `   -> ${a.action}`,
       `   ${pl ? 'Podstawa' : 'Reference'}: ${a.refs.join(', ')}`,
       '',

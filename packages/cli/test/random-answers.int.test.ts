@@ -121,7 +121,9 @@ it(
           cwd: dir,
           env: { STONEKEEP_DATABASE_URL: url, KTO: '1' },
           ask: (q) =>
-            Promise.resolve(q.includes('Wykona') ? 'tak' : String(1 + Math.floor(roll() * 4))),
+            Promise.resolve(
+              /^Zapisać je\?|Wykona/.test(q) ? 'tak' : String(1 + Math.floor(roll() * 4)),
+            ),
         };
         return main([...args, '--subject-env', 'KTO', '--connector', file], io);
       };

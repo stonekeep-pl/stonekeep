@@ -342,7 +342,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
       )
       .join(', ')}].` +
     (blind.length > 0
-      ? ` Co uruchamia ${blind.join(', ')}, tego nazwy w treści nie pokazują (EXECUTE albo biblioteka w C), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
+      ? ` Co uruchamia ${blind.join(', ')} albo co tam trafia, tego nazwy w treści nie pokazują (EXECUTE albo biblioteka w C), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
       : '')
   );
 }

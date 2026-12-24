@@ -65,3 +65,22 @@ it('porady follow the same order', async () => {
   expect((await run('porady', '--format', 'markdown', '--lang', 'en')).out).toBe(english);
   expect((await run('porady', '--format', 'markdown', '--lang', 'pl')).out).toBe(polish);
 });
+
+it('without a data map, or with a damaged one, says in Polish what to do', async () => {
+  write('a.sql', 'CREATE TABLE klienci (id int, email text);\n');
+  const none = await run('check');
+  expect(none.code).toBe(2);
+  expect(none.out).toContain('Nie ma mapy danych');
+  expect(none.out).toMatch(/Najpierw uruchom `stonekeep(?:\.cmd)? scan`/);
+  expect(ours(none.out)).not.toMatch(ENGLISH);
+  expect((await run('check', '--lang', 'en')).out).toContain('Datamap not found');
+  write('stonekeep-datamap.json', '{ "version": 1, ');
+  const damaged = await run('check');
+  expect(damaged.code).toBe(2);
+  expect(damaged.out).toContain('Nie da się odczytać mapy danych');
+  rmSync(join(dir, 'stonekeep-datamap.json'));
+  write('inny.json', '{ "language": "en" }');
+  expect((await run('check', '--config', 'inny.json')).out).toContain('Datamap not found');
+  write('stonekeep.config.json', '{ "language": "en" }');
+  expect((await run('check')).out).toContain('Datamap not found');
+});

@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { constants, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import {
   PILOT,
   StonekeepError,
@@ -55,6 +55,7 @@ import {
   type Question,
 } from './decisions.js';
 import { parseAcceptedAccounts, readAccounts, saveAccounts } from './accounts-file.js';
+import { Interrupted, interrupted } from './hint.js';
 import { identityHint } from './identity-hint.js';
 import { RECORDS_FILENAME, openRecords, passwordIn } from './records-file.js';
 import { hasLedger, openConfiguredLedger } from './evidence-commands.js';
@@ -127,7 +128,7 @@ const EXPORT_STOPS: Readonly<Partial<Record<string, string>>> = {
     'Ktoś zmienił tabele bazy w trakcie tego przebiegu (np. migracja). Nie utworzono pliku. Poczekaj na koniec zmian i spróbuj ponownie.',
 };
 
-const DRY_RUN_NOTE = 'PRÓBA: niczego nie zmieniono.';
+const DRY_RUN_NOTE = 'PRÓBA: w bazie niczego nie zmieniono.';
 const namesOf = (code: readonly { function: string }[]): string =>
   [...new Set(code.map((c) => c.function))].join(', ');
 /** "Nothing was changed" is true only where nothing of the shop ran. */
@@ -156,6 +157,19 @@ const tellOwnCode = (io: Io): EngineLogger => {
       );
   };
 };
+/** Accepted once, named every time: what they do leaves the database and cannot be undone. */
+function printTrusted(r: Pick<DeleteResult, 'trusted'>, io: Io): void {
+  const all = r.trusted ?? [];
+  if (all.length === 0) return;
+  const blind = all.filter((t) => t.blind).map((t) => t.function);
+  io.stdout(
+    `Zaakceptowane, choć mogą sięgnąć poza transakcję: ${all.map((t) => t.function).join(', ')}. Ich treść i droga do nich są takie, jak przy akceptacji. Nie widać stąd, co jest w danych, które dostają.\n`,
+  );
+  if (blind.length > 0)
+    io.stdout(
+      `${blind.join(', ')}: część tej drogi powstaje dopiero podczas działania (EXECUTE) albo jest biblioteką w C, więc zmiany tam program nie zauważy. Pomaga tylko ponowne sprawdzenie w terminie (reviewBy).\n`,
+    );
+}
 function printOwnCode(r: Pick<DeleteResult, 'ran' | 'untried'>, io: Io): void {
   for (const c of r.ran ?? [])
     io.stdout(`Uruchomiono funkcję tej bazy: ${c.function} (${c.on}, ${WHY_RAN[c.why]}).\n`);
@@ -420,6 +434,7 @@ function printDelete(r: DeleteResult, io: Io): void {
           ? `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, bo człowiek ocenił, że to nie dane tej osoby.\n`
           : `${p.table} (${p.columns.join(', ')}): ${rowsStayPl(p.rows)}, choć wskazują wiersze tej osoby w tabeli ${p.through}. Tak postanowiono w konfiguracji (keepRows).\n`,
     );
+  printTrusted(r, io);
   printOwnCode(r, io);
   io.stdout(`${SEARCHED_PL}\n`);
   printLooked(r, io);
@@ -920,7 +935,12 @@ interface Talk {
   asked: Set<string>;
   places: PlaceAnswer[];
   unsure: string[];
+  /** The config that answers were written into, and the copy of what it was before this command. */
+  saved?: { file: string; copy: string };
 }
+const savedPl = ({ saved }: Talk): string | undefined =>
+  saved &&
+  `Zapisano tylko odpowiedzi w ${saved.file}; plik sprzed tego polecenia to ${saved.copy}.`;
 
 /** `newsletter.email=hers` */
 function placesFrom(values: readonly string[] | undefined): PlaceAnswer[] {
@@ -1043,10 +1063,34 @@ async function settleDecisions(
     ...linked.filter((l) => !now.has(l.table)).map((l) => ({ table: l.table, unrelated: null })),
   ];
   if (config.length === 0) return forThisOne;
-  writeFileAtomic(connectorPath, engine.withDecisions(before, config));
+  const after = engine.withDecisions(before, config);
+  const file = relative(io.cwd, connectorPath) || connectorPath;
+  const { diffLines } = await import('@stonekeep/ai');
+  const lines = diffLines(before, after).filter((l) => l.op !== ' ');
   io.stdout(
-    `\nZapisano odpowiedzi (${config.length}) w ${relative(io.cwd, connectorPath) || connectorPath}.\n\n`,
+    `\nOdpowiedzi (${config.length}) trafią do pliku ${file}. Zmienią się w nim te wiersze:\n` +
+      lines.map((l) => `  ${l.op} ${printable(l.text)}\n`).join(''),
   );
+  let n = 1;
+  while (existsSync(`${connectorPath}.kopia-${n}`)) n++;
+  const copy = talk.saved?.copy ?? `${file}.kopia-${n}`;
+  const answer = await ask(
+    `Zapisać je? ${talk.saved ? `Plik sprzed tego polecenia jest już w ${basename(copy)}` : `Dzisiejszy plik zostanie obok jako ${basename(copy)}`}. [tak/nie] `,
+  );
+  if (!YES.test(answer.trim())) {
+    io.stdout(`Nie zapisano tych odpowiedzi, więc plan ich nie uwzględnia.\n\n`);
+    return forThisOne;
+  }
+  // a person may have taken a long time, with the file open in an editor
+  if (readFileSync(connectorPath, 'utf8') !== before)
+    throw new StonekeepError(
+      'CONFIG',
+      `Plik ${file} zmienił się w czasie pytania, więc nie zapisano w nim odpowiedzi. Uruchom polecenie jeszcze raz`,
+    );
+  if (!talk.saved) copyFileSync(connectorPath, resolve(io.cwd, copy), constants.COPYFILE_EXCL);
+  writeFileAtomic(connectorPath, after);
+  talk.saved = { file, copy };
+  io.stdout(`Zapisano odpowiedzi (${config.length}) w ${file}.\n\n`);
   return true;
 }
 
@@ -1069,7 +1113,7 @@ async function runDelete(
   connectorPath: string,
   flags: EngineFlags,
   io: Io,
-  talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] },
+  talk: Talk,
 ): Promise<number> {
   const engine = await import('@stonekeep/core/engine');
   const requested = flags.mode ?? 'delete';
@@ -1198,6 +1242,9 @@ async function runDelete(
     if (hint !== undefined) io.stdout(`${hint}\n`);
     printAccounts(shown, io);
     printPlanCode(report, io);
+    const saved = savedPl(talk);
+    if (report.dryRun && saved !== undefined)
+      io.stdout(`\nW bazie niczego nie zmieniono. ${saved}\n`);
   };
   const exitCode = (report: DeletionReport): number => {
     if (report.stopped) return EXIT_STOPPED;
@@ -1237,9 +1284,11 @@ async function runDelete(
     expectedPlan = seen.plan;
   }
 
+  /** The dry run nobody had to answer anything about is the result. A second one would say the same. */
+  let seenNow: DeletionReport | undefined;
   if (!flags.apply && !flags.json) {
-    const seen = await once(true);
-    if (await settleDecisions(ctx, connectorPath, questionsOf(seen), talk, flags, io))
+    seenNow = await once(true, expectedPlan !== undefined ? { expectedPlan } : {});
+    if (await settleDecisions(ctx, connectorPath, questionsOf(seenNow), talk, flags, io))
       return runDelete(engine.loadEngineContext(connectorPath), connectorPath, flags, io, talk);
   }
 
@@ -1250,24 +1299,26 @@ async function runDelete(
     : undefined;
   let report: DeletionReport;
   try {
-    report = await once(!flags.apply, {
-      ...(expectedPlan !== undefined ? { expectedPlan } : {}),
-      ...(journal
-        ? {
-            onFinishCode: (code) => {
-              journal.note({ phase: 'commit', finishCode: code });
-              io.stderr(
-                `Jeśli ten przebieg zatrzyma się przed raportem, dokończ albo zapisz usunięcie później: --finish-earlier-erasure ${code}\n`,
-              );
-            },
-            logger: (e) => {
-              if (e.type === 'phase' && (e.phase === 'commit' || e.phase === 'providers'))
-                journal.note({ phase: e.phase });
-              else if (e.type === 'provider') journal.provider(e.connector, e.state);
-            },
-          }
-        : {}),
-    });
+    report =
+      seenNow ??
+      (await once(!flags.apply, {
+        ...(expectedPlan !== undefined ? { expectedPlan } : {}),
+        ...(journal
+          ? {
+              onFinishCode: (code) => {
+                journal.note({ phase: 'commit', finishCode: code });
+                io.stderr(
+                  `Jeśli ten przebieg zatrzyma się przed raportem, dokończ albo zapisz usunięcie później: --finish-earlier-erasure ${code}\n`,
+                );
+              },
+              logger: (e) => {
+                if (e.type === 'phase' && (e.phase === 'commit' || e.phase === 'providers'))
+                  journal.note({ phase: e.phase });
+                else if (e.type === 'provider') journal.provider(e.connector, e.state);
+              },
+            }
+          : {}),
+      }));
   } catch (error) {
     file?.discard();
     journal?.close();
@@ -1369,8 +1420,8 @@ export async function runEngineCommand(
           : asked
             ? `Usługi odczytano (${services.join(', ')}), ale ich danych też nie zapisano.\n`
             : `Nie zapytano usług: ${services.join(', ')}. Ich danych o tej osobie nikt jeszcze nie sprawdził.\n`;
+      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
       try {
-        const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
         for (let now = ctx; ; now = engine.loadEngineContext(connectorPath)) {
           const copy = engine.createPostgresConnector(now, io.env, logger);
           // Whose rows are these? Asked before the file is made, not after.
@@ -1477,14 +1528,28 @@ export async function runEngineCommand(
           return complete ? 0 : EXIT_NOT_CLOSABLE;
         }
       } catch (error) {
+        if (error instanceof Interrupted)
+          return interrupted(
+            io,
+            `Nie utworzono pliku z kopią danych. ${savedPl(talk) ?? ''}`.trim(),
+          );
         const why = stopPl(error);
         if (why === undefined) throw error;
         io.stderr(`${why}\n${servicesPl()}`);
         return EXIT_STOPPED;
       }
     }
-    case 'delete':
-      return runDelete(ctx, connectorPath, flags, io);
+    case 'delete': {
+      const talk: Talk = { asked: new Set(), places: placesFrom(flags.place), unsure: [] };
+      try {
+        return await runDelete(ctx, connectorPath, flags, io, talk);
+      } catch (error) {
+        // a question is asked only before anything is deleted
+        if (!(error instanceof Interrupted)) throw error;
+        const saved = savedPl(talk);
+        return interrupted(io, saved && `W bazie niczego nie zmieniono. ${saved}`);
+      }
+    }
     case 'mask': {
       const { mask } = ctx.connector.config;
       const r = await engine.runMask({
