@@ -288,3 +288,51 @@ describe('a project without a data map, or with a damaged one', () => {
       expect(err).toContain('not found');
   });
 });
+
+describe('a text that somebody writes, or a jsonb, goes to a recipient outside', () => {
+  // the client stands in a file of its own, so the call itself is no new connection
+  const CLIENT = {
+    'src/ai.ts': "import OpenAI from 'openai';\nexport const openai = new OpenAI();\n",
+  };
+  const send = (content: string, type = ''): string => `import { openai } from './ai';
+${type}export async function wyslij(k: ${type === '' ? 'any' : 'Zgloszenie'}) {
+  await openai.chat.completions.create({ model: 'm', messages: [{ role: 'user', content: ${content} }] });
+}
+`;
+  it.each([
+    ['uwagi', 'string', 'k.uwagi'],
+    ['tresc', 'string', '`Treść: ${k.tresc}`'],
+    ['dane', 'Record<string, unknown>', 'JSON.stringify(k.dane)'],
+    ['dane', 'unknown', 'JSON.stringify({ dane: k.dane })'],
+  ])('%s: %s is a question by its name', async (field, type, content) => {
+    const typed = `interface Zgloszenie { ${field}: ${type} }\n`;
+    // without a type `k.dane` can be the data of any answer: it stays a remark with its line
+    for (const declared of field === 'dane' ? [typed] : [typed, '']) {
+      const s = await shop(CLIENT, { 'src/a.ts': send(content, declared) }, {});
+      const [item, ...more] = (await s.review()).items.filter((i) => i.sink !== undefined);
+      expect(more).toEqual([]);
+      expect(item).toMatchObject({ decision: 'review', recipient: 'openai', unassessed: true });
+      expect(item?.fieldId.endsWith(`.${field}`)).toBe(true);
+      const { out } = await s.run('pr', '--base', 'main');
+      expect(out).toContain('tego pola nikt nie ocenił');
+      expect(out).not.toContain('Bez zatrzymania');
+    }
+  });
+
+  it('is asked once: what was sent before the change is no question again', async () => {
+    const type = 'interface Zgloszenie { uwagi: string }\n';
+    const s = await shop(
+      { ...CLIENT, 'src/a.ts': send('k.uwagi', type) },
+      { 'src/a.ts': send("'Uwagi: ' + k.uwagi", type) },
+      {},
+    );
+    expect(ways(await s.review())).toEqual([]);
+  });
+
+  it('a number, a state and a written text are none', async () => {
+    const type = "interface Zgloszenie { ile: number; stan: 'nowe' | 'stare'; tytul: string }\n";
+    const s = await shop(CLIENT, { 'src/a.ts': send('`${k.ile} ${k.stan} ${k.tytul}`', type) }, {});
+    expect(ways(await s.review())).toEqual([]);
+    expect((await s.review()).openValues).toEqual([]);
+  });
+});
