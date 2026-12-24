@@ -142,7 +142,8 @@ The server runs over stdio. Example config for Cursor or Claude Code:
   say the same. This lowers the risk that a model obeys such a name. It does not remove it: confirm what an agent wants to
   do after it has read a project you do not trust.
 - **Answers are limited** to about 50,000 characters. A longer scan or draft comes in parts: `INCOMPLETE` says which part this is
-  and `leftOut` what is missing, and the argument `part` asks for the next one. A long deletion preview is
+  and `leftOut` what is missing, and the arguments `part` and `mark` ask for the next one. When the project has changed
+  since part 1, the mark no longer fits and the answer says to start again. A long deletion preview is
   shortened list by list and points to `stonekeep delete` without `--apply`, which prints all of it.
 
 The client can pass every response to a model. See the

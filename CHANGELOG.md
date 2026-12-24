@@ -46,9 +46,38 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   `verify-ledger` without a ledger is now an error; it used to make an empty one and call it valid.
 - **The consent banner stores and sends nothing that recognises a visitor before a choice.** 0.9.0 made a random id with
   the first request. Now a visitor without an account gets one with the first consent; a refusal stays in the browser, without
-  an id and without a request; after everything is withdrawn the id is removed. An existing backend has to answer a `GET` without
-  an id with `{ "purposes": {} }`. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
+  an id and without a request; after everything is withdrawn the id is removed. An id that 0.9.0 made stays until then. An existing backend has to answer a `GET` without
+  an id with `{ "purposes": {} }`, and a `POST` with the new state or `204`: **a choice that the backend does not confirm is an
+  error that the visitor sees**, and the consent stays in force until the withdrawal has arrived. Two tabs tell each other about a change. New in `@stonekeep/core/consent`: `anonymousSubject`, which keeps the id of a
   visitor from being taken for the key of a customer.
+- **The button that changes the choice covers nothing a shop needs.** It can stand in any corner (`settingsButton="bottom-right"`
+  and others), and `useConsentSettingsLink()` lets a link of the shop open the settings instead. A person with a real browser
+  found all three links of a fixed bottom bar under it.
+- **The banner's link and error take the colour of its text** (or `--stonekeep-banner-link`, `--stonekeep-banner-error`). The
+  link to the privacy policy kept the browser's blue on a dark banner: 1.56:1.
+- **The visitor's last word wins.** Every decision carries the moment of the click and an order shared by the tabs
+  (`occurredAt`, `sequence`); pass both to the ledger and an answer that arrives late cannot replace a newer choice. A backend that
+  keeps the last arrival instead is not repaired: a late no can end over a newer yes there and stays so. One list in the browser
+  (`stonekeep.consentId.choices`) holds the last choice per purpose and whether it is confirmed.
+- **Without storage a withdrawal is never lost.** The id lives in the open page, so a withdrawal after a consent of this page
+  always goes to the backend; "nothing to withdraw" is concluded only from an answer of the backend. A first consent that the
+  backend refused takes its new id away again.
+- **A withdrawal counts at once, also on the next pages.** `isGranted()` is `false` from the click on, also when the backend has
+  not confirmed it; `consents` keeps the backend's state and `unsaved` lists such withdrawals. The browser keeps the no on its
+  way (in `stonekeep.consentId.choices`) until the backend confirms it: the next pages and the other tabs do not use the consent
+  and send the withdrawal again once. A newer consent, another id or a later grant at the backend ends it. The settings button
+  then says "withdrawal not saved yet" instead of showing the banner on every page; it also stays while the backend cannot be
+  reached, so a no can be said then.
+- **A grant is recognised by its `since`, never by the clock of the browser.** A real Chromium showed that a clock an hour
+  wrong let a consent count after a no, or sent an old no over a newer yes. Now the no remembers the `since` of the grant it takes
+  back: the same `since` later means the no stands, a later one means a newer yes. A no that knows its grant is also sent as
+  later than it; one that knows none and is passed over by the backend is not sent for ever: the visitor is asked again.
+  **Let your backend give `since`**, the same text while the same decision stands; without it a no stands until it is confirmed.
+- **A visitor known by a session keeps a no that did not arrive too**, without anything that says who it was. It is sent again
+  only when the backend shows the grant it took back, so another person who signs in in the same browser is neither withheld
+  nor withdrawn. A backend without `since` cannot tell two people apart: then the purpose is not used until the visitor chooses.
+- **A list in the storage that cannot be read grants nothing.** The banner asks again, and each purpose counts from the answer on.
+- **A first consent that the backend refused leaves no id**, also when the settings saved a no with it or two were refused at once.
 - **The choice can be changed.** After it the banner leaves a button that opens the settings; `<ConsentSettingsButton>` or
   `openSettings()` puts it where the site wants. Without any of them the text no longer promises a change.
 - **The banner is a region and no longer calls itself a dialog.** Tests and styles that look for `role="dialog"` have to
@@ -627,7 +656,7 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   screen above the question about saving, and nothing limited their length. Now they are written out, shortened, and marked in the
   terminal and in the file as the text of the model.
 - **The MCP server marks names and texts of the project as untrusted data** in every answer and in its instructions, and
-  a long answer comes in parts (`part`) that say what is missing. 1 MB of schema used to give an answer of 6 MB. The
+  a long answer comes in parts (`part`) that say what is missing and notice (`mark`) when the project changed between them. 1 MB of schema used to give an answer of 6 MB. The
   mark lowers the risk that a model obeys a column name; it does not remove it.
 - `ropa` and `dokumenty` printed yesterday's date between midnight and 1 or 2 a.m. in Poland.
 - A column added by `ALTER TABLE` in a file that sorts before the file that creates the table was lost

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type Database from 'better-sqlite3';
 import { dateInZone } from '../dsar/calendar.js';
 import { StonekeepError } from '../errors.js';
@@ -309,10 +309,21 @@ function decidedAt(said: Date | string | undefined, now: Date): string | undefin
  * so the file itself is opened read-only; its side files exist already in that case.
  */
 function openWithoutTrace(path: string): Database.Database {
-  const wal = `${path}-wal`;
-  if (existsSync(wal) && statSync(wal).size > 0)
-    return new (loadSqlite())(path, { readonly: true, fileMustExist: true });
-  const bytes = readFileSync(path);
+  const unsaved = (): boolean =>
+    (statSync(`${path}-wal`, { throwIfNoEntry: false })?.size ?? 0) > 0;
+  const state = (): string => {
+    const { size, mtimeNs, ino } = statSync(path, { bigint: true });
+    return `${size} ${mtimeNs} ${ino}`;
+  };
+  let bytes: Buffer | undefined;
+  // Somebody may write while the file is read: an entry into the `-wal` file, or pages that move from
+  // there into the file. Then the bytes are no state of the ledger. Read again, at last by SQLite.
+  for (let attempt = 0; attempt < 3 && bytes === undefined && !unsaved(); attempt++) {
+    const before = state();
+    const read = readFileSync(path);
+    if (!unsaved() && state() === before) bytes = read;
+  }
+  if (bytes === undefined) return new (loadSqlite())(path, { readonly: true, fileMustExist: true });
   // Bytes 18 and 19 of the header select the journal mode. WAL needs side files, which a database
   // in memory cannot have; 1 is the ordinary rollback journal.
   if (bytes.length > 19) bytes.fill(1, 18, 20);
@@ -333,16 +344,27 @@ export interface LedgerOptions {
   onUpgrade?: (copy: string) => void;
 }
 
-/** The state before the upgrade, under a name that nothing has yet. */
-function keepCopy(path: string, bytes: Buffer): string {
+interface LedgerCopy {
+  path: string;
+  /** Made now, and not found there with the same bytes. */
+  isNew: boolean;
+}
+
+/** The state before the upgrade: the copy that an interrupted run left, or a new name. */
+function keepCopy(path: string, bytes: Buffer): LedgerCopy {
   const { mode } = statSync(path);
   for (let n = 1; ; n++) {
     const copy = `${path}.kopia-0.9.0${n === 1 ? '' : `-${n}`}`;
     try {
       writeFileSync(copy, bytes, { flag: 'wx', mode, flush: true });
-      return copy;
+      return { path: copy, isNew: true };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue;
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        const there = statSync(copy);
+        if (there.isFile() && there.size === bytes.length && readFileSync(copy).equals(bytes))
+          return { path: copy, isNew: false };
+        continue;
+      }
       throw new StonekeepError(
         'IO',
         'The consent ledger was made by 0.9.0 and has to be upgraded before the first new entry, ' +
@@ -370,7 +392,7 @@ export class ConsentLedger {
   private readonly onUpgrade: (copy: string) => void;
   /** Made by 0.9.0 and not upgraded: the columns for events are missing. */
   private old = false;
-  private upgraded: string | undefined;
+  private upgraded: LedgerCopy | undefined;
 
   private constructor(db: Database.Database, options: LedgerOptions) {
     if (options.secret.length < MIN_LEDGER_SECRET_LENGTH) {
@@ -491,17 +513,24 @@ export class ConsentLedger {
   private upgrade(): void {
     // Another process may have done it since this one opened the file.
     if (!this.columns().has('event_ref')) {
-      const copy = this.db.memory ? undefined : keepCopy(this.db.name, this.db.serialize());
+      if (!this.db.memory) this.upgraded = keepCopy(this.db.name, this.db.serialize());
       this.addEvents();
-      if (copy !== undefined) this.upgraded = copy;
     }
   }
 
   /** Runs a write. What it says about an upgrade is said only when the write is in the file. */
   private write<T>(work: () => T): T {
-    const result = this.db.transaction(work).immediate();
+    let result: T;
+    try {
+      result = this.db.transaction(work).immediate();
+    } catch (error) {
+      // Nothing was upgraded, so a copy made for it would only lead somebody astray.
+      if (this.upgraded?.isNew === true) rmSync(this.upgraded.path, { force: true });
+      this.upgraded = undefined;
+      throw error;
+    }
     if (this.old && this.columns().has('event_ref')) this.old = false;
-    const copy = this.upgraded;
+    const copy = this.upgraded?.path;
     this.upgraded = undefined;
     if (copy !== undefined) this.onUpgrade(copy);
     return result;
