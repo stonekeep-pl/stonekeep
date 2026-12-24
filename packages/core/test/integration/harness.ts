@@ -132,6 +132,16 @@ export async function startHarness(): Promise<PgHarness> {
   }
 }
 
+/** The major version, for what an older server does not know. */
+export const majorVersion = async (url: string): Promise<number> =>
+  Math.floor(
+    Number(
+      (await sql<{ v: string }>(url, "SELECT current_setting('server_version_num') AS v"))[0]?.v,
+    ) / 10_000,
+  );
+export const NO_ATOMIC =
+  'BEGIN ATOMIC exists from PostgreSQL 14, so no function of 13 has such a body.';
+
 /** Run one statement (or a multi-statement script without params) on a short-lived connection. */
 export async function sql<T extends pg.QueryResultRow = Record<string, unknown>>(
   url: string,

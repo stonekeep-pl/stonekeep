@@ -10,7 +10,14 @@ import {
   parseConnectorConfig,
   type DeleteResult,
 } from '../../src/engine/index.js';
-import { CONNECTOR_YAML, sql, startHarness, type PgHarness } from './harness.js';
+import {
+  CONNECTOR_YAML,
+  sql,
+  startHarness,
+  type PgHarness,
+  NO_ATOMIC,
+  majorVersion,
+} from './harness.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
 let harness: PgHarness;
@@ -139,15 +146,7 @@ describe('what has nothing to do with it does not ask', () => {
 
 describe('a function whose body the server keeps in its own form (BEGIN ATOMIC)', () => {
   beforeEach(async (ctx) => {
-    const old = await sql(
-      url,
-      'CREATE FUNCTION jest() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END',
-    ).then(
-      () => false,
-      () => true,
-    );
-    if (old)
-      ctx.skip('BEGIN ATOMIC exists from PostgreSQL 14, so no function of 13 has such a body.');
+    if ((await majorVersion(url)) < 14) ctx.skip(NO_ATOMIC);
   });
   const names = async (): Promise<(string | undefined)[]> =>
     ((await run()).refusals ?? []).map((f) => f.function);
