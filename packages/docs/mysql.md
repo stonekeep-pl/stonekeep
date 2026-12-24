@@ -154,6 +154,12 @@ ustawienia. Kod 0 oznacza, że przeszło wszystko. Wtedy i tylko wtedy polecenie
 Jeden przebieg dotyczy jednej wersji, jednego wydania i jednego systemu: pakiet z Ubuntu to inny serwer niż obraz
 Dockera o tym samym numerze.
 
+Wiersz zapisuje też ustawienia serwera z tego przebiegu: `lower_case_table_names`, `partial_revokes`, `sql_mode`,
+`activate_all_roles_on_login`, `mandatory_roles` i `log_bin`. Program porównuje je przy każdym uruchomieniu. Tylko
+wtedy, gdy wszystkie są takie same, pakiet Ubuntu lub Debiana z nowszym ostatnim numerem (`8.0.46-0ubuntu0.22.04.7`
+zamiast `.6`) liczy się jako sprawdzony. Produkt, wersja, wydanie systemu, autor pakietu i system muszą się
+zgadzać co do znaku. Inne ustawienie oznacza zwykłą odmowę.
+
 Czy każde zabezpieczenie ma test, który go pilnuje, sprawdza drugie polecenie. Wyłącza je po kolei, tylko w pamięci:
 
 ```bash

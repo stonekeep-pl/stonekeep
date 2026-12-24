@@ -8,7 +8,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { pg, sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { sql, startHarness, type PgHarness } from '../../core/test/integration/harness.js';
+import { begins, watching } from '../../core/test/integration/statements.js';
 import { main } from '../src/index.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'stonekeep-export-providers-'));
@@ -137,21 +138,20 @@ it('the base changes after the services were read: nobody says that they were no
     url,
     "CREATE TABLE uwagi (id int PRIMARY KEY, user_id int REFERENCES users (id), tresc text); INSERT INTO uwagi VALUES (1, 1, 'x');",
   );
-  type Query = (this: pg.Client, ...args: unknown[]) => Promise<unknown>;
-  const plain = Reflect.get(pg.Client.prototype, 'query') as Query;
-  let begins = 0;
-  Reflect.set(pg.Client.prototype, 'query', async function (this: pg.Client, ...args: unknown[]) {
-    // The plan is rehearsed and made (1, 2), then the same for the file (3, 4).
-    if (typeof args[0] === 'string' && args[0].startsWith('BEGIN ISOLATION') && ++begins === 3)
-      await plain.call(this, "INSERT INTO uwagi VALUES (2, 1, 'nowa')");
-    return plain.apply(this, args);
-  });
-  try {
-    const r = await run(...ALL);
-    expect([r.code, existsSync(zip), existsSync(file)]).toEqual([5, false, false]);
-    expect(r.stderr).toContain('Usługi odczytano (getresponse), ale ich danych też nie zapisano');
-    expect(r.stdout + r.stderr).not.toContain('Nie zapytano usług');
-  } finally {
-    Reflect.set(pg.Client.prototype, 'query', plain);
-  }
+  let begun = 0;
+  // The plan is rehearsed and made (1, 2), then the same for the file (3, 4). The row is written just before
+  // the third begins. MySQL and MariaDB: by another connection, because the login of the engine may not write
+  // there. PGlite serves one connection at a time, so there the engine's own one writes it, as owner.
+  const row = "INSERT INTO uwagi VALUES (2, 1, 'nowa')";
+  const r = await watching(
+    async (text, send) => {
+      if (begins(text) && ++begun === 3)
+        await (process.env.STONEKEEP_TEST_ENGINE === undefined ? send(row) : sql(url, row));
+    },
+    () => run(...ALL),
+  );
+  expect(begun).toBeGreaterThanOrEqual(3);
+  expect([r.code, existsSync(zip), existsSync(file)], r.stderr).toEqual([5, false, false]);
+  expect(r.stderr).toContain('Usługi odczytano (getresponse), ale ich danych też nie zapisano');
+  expect(r.stdout + r.stderr).not.toContain('Nie zapytano usług');
 });

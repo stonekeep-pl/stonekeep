@@ -5,7 +5,7 @@ import { POWIAZANIA } from './powiazania.js';
 const KLUCZE = ['pole', 'etap', 'sprawa', 'zdarzenie', 'operacja', 'polecenie'];
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-export function wybory(stan, { przyZmianie }) {
+export function wybory(stan, { przyZmianie, komunikat = () => {} }) {
   const kontenery = $$('[data-wybor]');
   const radia = (klucz) => $$(`input[type=radio][name="${klucz}"]`);
 
@@ -55,6 +55,21 @@ export function wybory(stan, { przyZmianie }) {
     przyZmianie(s);
   }
 
+  // Czytnik ekranu: wybór odwiedzającego, który podmienił panel (pozostałe panele tego klucza są schowane), dostaje jedno
+  // krótkie zdanie w cichej strefie. Przy wczytaniu strony i przy podpowiedziach z powiązań nic nie jest czytane.
+  const widac = (el) => (el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : el.getClientRects().length > 0);
+  // części etykiety stoją w kodzie bez odstępu (godzina i nazwa zdarzenia): czytane są osobno
+  const slowa = (el) => (el.children?.length ? [...el.childNodes].map((n) => (n.nodeType === 1 ? slowa(n) : n.textContent)).join(' ') : el.textContent);
+  function oglos({ klucz, wartosc, zrodlo } = {}) {
+    if (zrodlo !== 'uzytkownik' || !KLUCZE.includes(klucz)) return;
+    const panele = $$(`[data-panel^="${klucz}:"]`);
+    const wybrany = panele.filter((p) => p.dataset.panel === `${klucz}:${wartosc}`);
+    if (!wybrany.some(widac) || !panele.some((p) => !wybrany.includes(p) && !widac(p))) return;
+    const etykieta = $$(`label[data-opcja="${klucz}:${wartosc}"]`).find(widac);
+    const nazwa = etykieta && slowa(etykieta).replace(/\s+/g, ' ').trim();
+    if (nazwa) komunikat('Pokazano: ' + nazwa);
+  }
+
   for (const f of $$('[data-js-tylko]')) f.hidden = false;
   for (const k of KLUCZE) {
     const r = radia(k);
@@ -76,5 +91,5 @@ export function wybory(stan, { przyZmianie }) {
       }),
     );
   }
-  return { rysuj, powiaz };
+  return { rysuj, powiaz, oglos };
 }

@@ -2,7 +2,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { isMap, isSeq, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { StonekeepError, errorMessage } from '../errors.js';
-import { readOwnFile } from '../json-text.js';
+import { readOwnFile, refuseLongLists } from '../json-text.js';
 import { formatZodError } from '../rules.js';
 import { parseYamlText } from '../yaml-text.js';
 
@@ -380,6 +380,7 @@ export function parseConnectorConfig(yamlText: string, file?: string): LoadedCon
   let raw: unknown;
   try {
     raw = parseYamlText(yamlText);
+    refuseLongLists(raw);
   } catch (error) {
     throw new StonekeepError(
       'CONFIG',

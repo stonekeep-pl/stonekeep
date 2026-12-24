@@ -59,8 +59,23 @@ const connection = await mysql.createConnection({ uri: url, allowPublicKeyRetrie
 const [[about]] = await connection.query(
   'SELECT VERSION() AS v, @@version_compile_os AS os, @@version_comment AS made, @@lower_case_table_names AS names',
 );
+// The settings that `testedLine` in packages/core/src/engine/mysql-tested.ts compares at every run.
+const SETTINGS = [
+  'lower_case_table_names',
+  'partial_revokes',
+  'sql_mode',
+  'activate_all_roles_on_login',
+  'mandatory_roles',
+  'log_bin',
+];
+const [variables] = await connection.query(
+  `SHOW GLOBAL VARIABLES WHERE Variable_name IN (${SETTINGS.map((s) => `'${s}'`).join(', ')})`,
+);
 await connection.end();
-const line = { version: about.v, system: about.os, build: about.made };
+const settings = Object.fromEntries(
+  SETTINGS.flatMap((s) => variables.filter((v) => v.Variable_name === s).map((v) => [s, v.Value])),
+);
+const line = { version: about.v, system: about.os, build: about.made, settings };
 const engine = /mariadb/i.test(about.v) ? 'mariadb' : 'mysql';
 const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' });
 const changed = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' });
@@ -148,7 +163,7 @@ if (bad) say('\nNot proven. Nothing may be added to TESTED_SERVERS.');
 else if (!all) say('\nWhat ran has passed, but not every group ran: this is no proof yet.');
 else
   say(
-    `\nEverything passed. The line for TESTED_SERVERS in packages/core/src/engine/mysql.ts:\n  ` +
-      `{ version: '${line.version}', system: '${line.system}', build: '${line.build}' },`,
+    `\nEverything passed. The line for TESTED_SERVERS in packages/core/src/engine/mysql-tested.ts:\n  ` +
+      `${JSON.stringify(line)},`,
   );
 process.exit(bad ? 1 : all ? 0 : 3);

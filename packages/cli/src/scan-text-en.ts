@@ -66,7 +66,7 @@ export const EN: ScanTexts = {
     `Amounts, dates and the like in tables about people: ${tables}. There is nothing to decide. They belong to the person of the row, so a copy and a deletion cover them. If one says more, give it a category under "overrides".`,
   nothingRead: '',
   notWhole:
-    'The scan does not cover the whole repository: fix the files above or list them under "exclude". `stonekeep check` fails until then.',
+    'The scan does not cover the whole repository: fix the files above or list them under "exclude". Until then `stonekeep scan` ends with 4 and `stonekeep check` fails (0 for both with --allow-incomplete).',
   mapLeft: 'The existing data map was left as it is.',
   mapNotWritten: 'No data map was written.',
   unreadSources: (n) =>

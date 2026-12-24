@@ -131,7 +131,7 @@ ${wyjscie(s.tekst)}</pre>
 ${stany.map(sekcja).join('\n')}
 </main>
 <footer>
-<p><b>Czego to nie dowodzi.</b> Program czyta kod bez uruchamiania, po jednej funkcji naraz. Wysłania przez funkcję z innego pliku może nie zobaczyć i nie wie, czy dane naprawdę wysłano.</p>
+<p><b>Czego to nie dowodzi.</b> Program czyta kod bez uruchamiania: TypeScript, JavaScript i PHP, także gdy dane przechodzą między funkcjami i plikami. Nie czyta innych języków, np. Pythona, ani automatyzacji zapisanej w JSON. Nie wie, co robi pakiet, którego nie zna, i czy dane naprawdę wysłano.</p>
 <p>Zakaz wysyłania kontaktów do usług AI ustalił klient. Program go pilnuje, ale nie ocenia zgodności z prawem.</p>
 </footer>
 </body>

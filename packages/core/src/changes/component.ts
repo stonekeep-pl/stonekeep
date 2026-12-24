@@ -79,6 +79,36 @@ export function partsOf(path: string, text: string): ComponentParts {
 
 const blank = (text: string): string => text.replace(/[^\r\n]/g, ' ');
 
+const BOUND =
+  /\s(?::|v-bind:)(src|srcset|href|action|formaction|poster|value)(?:\.[a-z]+)*\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+
+/**
+ * What the template of a Vue component puts into addresses, as code in its place: `:src="x + y"` becomes
+ * `;()=>(x + y)`. Everything else of the markup stays blank, so it is still named as not read. `forms`
+ * holds the places of values that a form sends to another company.
+ */
+export function boundAddresses(
+  path: string,
+  text: string,
+  formAt: (at: number) => string | undefined,
+): { code: string; forms: Map<number, string> } | undefined {
+  if (!/\.vue$/i.test(path)) return undefined;
+  const markup = text.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi, blank);
+  const forms = new Map<number, string>();
+  let code = '';
+  let at = 0;
+  for (const m of markup.matchAll(BOUND)) {
+    const value = m[2] ?? m[3] ?? '';
+    const from = m.index + m[0].length - value.length - 1;
+    const host = m[1]?.toLowerCase() === 'value' ? formAt(from) : undefined;
+    if (value.trim() === '' || (m[1]?.toLowerCase() === 'value' && host === undefined)) continue;
+    if (host !== undefined) forms.set(from - 1, host);
+    code += blank(text.slice(at, from - 6)) + ';()=>(' + value + ')';
+    at = from + value.length + 1;
+  }
+  return at === 0 ? undefined : { code: code + blank(text.slice(at)), forms };
+}
+
 /** The TypeScript in a file; undefined for a component without any. */
 export const typeScriptIn = (path: string, text: string): string | undefined =>
   isComponentFile(path) ? partsOf(path, text).code : text;

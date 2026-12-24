@@ -1,4 +1,5 @@
-import { afterAll, afterEach } from 'vitest';
+import { setImmediate as soon } from 'node:timers';
+import { afterAll, afterEach, beforeEach } from 'vitest';
 import { takeBlocked } from './local-only.mjs';
 
 const check = () => {
@@ -6,5 +7,8 @@ const check = () => {
   if (hosts.length > 0)
     throw new Error(`This test tried to reach another computer: ${hosts.join(', ')}`);
 };
+// Tests that start git or the program wait for it synchronously. A file of them that takes more than a minute never
+// lets the runner hear an answer of its own, and it ends with "Timeout calling onTaskUpdate" although all passed.
+beforeEach(() => new Promise((done) => soon(done)));
 afterEach(check);
 afterAll(check); // what the last hooks of a file did

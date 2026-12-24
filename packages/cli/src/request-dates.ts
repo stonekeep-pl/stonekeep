@@ -1,4 +1,9 @@
-import { addDays, responseDeadline, type RequestDecisions } from '@stonekeep/core';
+import {
+  addDays,
+  responseDeadline,
+  unknownDecisionFields,
+  type RequestDecisions,
+} from '@stonekeep/core';
 
 /** After a missed month nothing is extended. Somebody still has to do the work, and soon. */
 const INTERNAL_DAYS = 30;
@@ -45,7 +50,10 @@ export function noticeProblem(
   const first = lastDay(receivedOn);
   if (personToldOn >= receivedOn && personToldOn <= first && personToldOn <= today)
     return undefined;
-  return `osobę trzeba zawiadomić o przedłużeniu w ciągu pierwszego miesiąca, czyli od ${receivedOn} do ${first < today ? first : today}, a podano ${personToldOn} (art. 12 ust. 3 RODO)`;
+  const rule = `osobę trzeba zawiadomić o przedłużeniu w ciągu pierwszego miesiąca, czyli od ${receivedOn} do ${first}`;
+  return personToldOn > today
+    ? `dzień zawiadomienia osoby ${personToldOn} jeszcze nie nadszedł; ${rule} (art. 12 ust. 3 RODO)`
+    : `${rule}, a podano ${personToldOn} (art. 12 ust. 3 RODO)`;
 }
 
 /** Anybody can edit the file, so the rules are checked when it is read and not only when it is written. */
@@ -123,6 +131,16 @@ export function taskProblems(
           : undefined;
     return last === undefined || dueOn <= last
       ? []
-      : [`${name}: ${dueOn} jest po ostatnim możliwym dniu (${last})`];
+      : [
+          `${name}: ${dueOn} jest po ostatnim możliwym dniu (${last}${dates.receivedOn !== undefined ? `; wniosek wpłynął ${dates.receivedOn}` : ''})`,
+        ];
   });
+}
+
+/** Goes to every command that reads the decisions file. */
+export function unknownFieldsPl(decisions: RequestDecisions): string {
+  const unknown = unknownDecisionFields(decisions);
+  return unknown.length === 0
+    ? ''
+    : `Uwaga: tych pól z pliku decyzji program nie zna i ich nie czyta: ${unknown.join(', ')}. Sprawdź pisownię.\n`;
 }

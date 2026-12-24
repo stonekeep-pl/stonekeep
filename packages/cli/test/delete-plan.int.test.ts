@@ -423,6 +423,8 @@ describe('a run that was killed', () => {
       const { pii } = loadEngineContext(CONNECTOR_YAML);
       const engine = new PostgresConnector({ config, url, pii });
       const subject = await engine.canonicalKey('1');
+      // As the command line does it: on MySQL and MariaDB nothing else asks the server who it is.
+      await engine.identify();
       return {
         person: engine.finishCode(subject, 'run-note') ?? '',
         key: engine.finishCode('', 'run-note key') ?? '',

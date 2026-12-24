@@ -14,8 +14,11 @@ import {
   CONFIG_FILENAME,
   StonekeepError,
   configSchema,
+  errorMessage,
   loadConfig,
   parseDataMap,
+  refuseLargeFile,
+  refuseLongLists,
   ruleSchema,
   rulesFileSchema,
   type ResolvedConfig,
@@ -120,6 +123,7 @@ export class Workspace {
   }
 
   private read(file: string): string {
+    this.within(file, () => refuseLargeFile(file));
     try {
       return readFileSync(file, 'utf8');
     } catch (error) {
@@ -130,6 +134,16 @@ export class Workspace {
     }
   }
 
+  /** The limits of the command line, whose words for them hold nothing of the file. */
+  private within(file: string, check: () => void): void {
+    try {
+      check();
+    } catch (error) {
+      if (errorCode(error) !== undefined) return; // whoever reads it says what is wrong with the place
+      throw new StonekeepError('CONFIG', `${this.relative(file)} is ${errorMessage(error)}`);
+    }
+  }
+
   /**
    * Parse a JSON file the core is about to read. `JSON.parse` quotes the text it fails on, so a
    * config that points `datamap` at `.env` would otherwise show the start of that file.
@@ -137,11 +151,14 @@ export class Workspace {
   private checkedJson(file: string): unknown {
     if (!existsSync(file)) return undefined;
     const text = this.read(file);
+    let value: unknown;
     try {
-      return JSON.parse(text) as unknown;
+      value = JSON.parse(text);
     } catch {
       throw new StonekeepError('CONFIG', `${this.relative(file)} is not valid JSON`);
     }
+    this.within(file, () => refuseLongLists(value));
+    return value;
   }
 
   /** `loadConfig` for a directory, after checking every file it names. */
@@ -226,6 +243,7 @@ export class Workspace {
       );
     }
     if (raw === null || raw === undefined) return undefined;
+    this.within(file, () => refuseLongLists(raw));
     assertValid(connectorConfigSchema, raw, this.relative(file));
     const { config } = parseConnectorConfig(text, file);
     return { text, raw: raw as Record<string, unknown>, config };

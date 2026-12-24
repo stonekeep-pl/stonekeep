@@ -148,6 +148,8 @@ export const REVIEW_NOTES = [
   'base-unreadable',
   /** The base map was found at another path and used. */
   'base-map-moved',
+  /** The map lies outside of the repository, so it has no earlier version: the schemas were compared. */
+  'base-map-outside',
   /** Rules of other policies in the base apply too, because the project was moved. */
   'base-rules-adopted',
   /** The base has maps or policies elsewhere and none can be matched, so none was compared. */

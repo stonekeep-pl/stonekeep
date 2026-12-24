@@ -6,7 +6,7 @@ const BLOCK = /\b(model|type|view|enum)\s+(\w+)\s*\{/g;
 const FIELD = /^(\w+)\s+(\w+)(?:\(([^)]*)\))?(\[\])?(\?)?(.*)$/;
 const SCALAR = /^(?:String|Boolean|Int|BigInt|Float|Decimal|DateTime|Json|Bytes|Unsupported)$/;
 /** `@db.Inet`: the type in the database can say more than `String`. */
-const NATIVE_TYPE = /@db\.(\w+)/;
+const NATIVE_TYPE = /@db\.(\w+)(\([^)]*\))?/;
 const RELATION_KEYS = /@relation\([^)]*\bfields\s*:\s*\[([^\]]*)\]/;
 const TABLE_MAP = /^\s*@@map\(\s*(?:name\s*:\s*)?"([^"]+)"\s*\)/m;
 /** `@@schema("auth")` */
@@ -129,8 +129,10 @@ export function parsePrisma(
         if (mapped?.[1] !== undefined) field.columnName = mapped[1];
         if (table !== undefined) field.tableName = table;
         if (schema !== undefined) field.schema = schema;
-        const native = NATIVE_TYPE.exec(m[6] ?? '')?.[1];
+        const [, native, size] = NATIVE_TYPE.exec(m[6] ?? '') ?? [];
         if (native !== undefined) field.nativeType = native;
+        if (native !== undefined && size !== undefined)
+          field.fullType = `${native}${size.replace(/\s+/g, '')}`;
         if (/@id\b/.test(m[6] ?? '')) field.primaryKey = true;
         own.push(withComment(field, commentAt(at.line)));
       }

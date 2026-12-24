@@ -56,25 +56,8 @@ import {
   type UnsupportedReason,
 } from './types.js';
 
-/**
- * Exactly what the tests ran on. Anything else may be looked at and is refused for a change: an
- * older server counts, locks or cascades in its own way, and a name in lower case is a different
- * thing on Linux. `tools/mysql-proof/run.mjs` runs the tests on a server and prints its line; a line
- * goes in here only after a run in which everything passed. Compared as a whole: a package of a
- * distribution is another build.
- */
-export interface TestedServer {
-  /** `VERSION()`. */
-  version: string;
-  /** `@@version_compile_os`. */
-  system: string;
-  /** `@@version_comment`. */
-  build: string;
-}
-export const TESTED_SERVERS: readonly TestedServer[] = [
-  { version: '8.4.7', system: 'Win64', build: 'MySQL Community Server - GPL' },
-  { version: '11.4.14-MariaDB', system: 'Win64', build: 'MariaDB Server' },
-];
+import { SETTINGS_SQL, testedLine } from './mysql-tested.js';
+export { TESTED_SERVERS, type TestedServer } from './mysql-tested.js';
 
 /** Errors by which the server says that COMMIT did not happen: deadlock and lost certification. */
 const ROLLED_BACK = new Set([1213, 3101]);
@@ -310,6 +293,12 @@ export class MysqlConnector extends PostgresConnector {
       this.named = true;
       return await fn(client);
     } catch (error) {
+      // ER_DBACCESS_DENIED_ERROR, at the start or later: no right of this login reaches the database.
+      if ((error as { errno?: unknown }).errno === 1044)
+        throw new StonekeepError(
+          'DATABASE',
+          `The server refuses this login the database "${address(this.url).database}" (ER_DBACCESS_DENIED_ERROR). Nothing was read or changed. Look at the grants of this login, also those that come through a role.`,
+        );
       throw sanitizeDbError(error, context);
     } finally {
       // `end` waits for the answer to a statement that may never come.
@@ -650,9 +639,14 @@ export class MysqlConnector extends PostgresConnector {
     const cluster = await client.query(
       "SHOW VARIABLES WHERE Variable_name = 'wsrep_on' AND Value = 'ON'",
     );
-    const known = TESTED_SERVERS.some(
-      (t) => server?.v === t.version && server.os === t.system && server.about === t.build,
-    );
+    // At every run: a server that was proved with other settings is not the proved server.
+    const settings = await client.query<{ Variable_name: string; Value: string }>(SETTINGS_SQL);
+    const known =
+      server !== undefined &&
+      testedLine(
+        { version: server.v, system: server.os, build: server.about },
+        new Map(settings.rows.map((r) => [r.Variable_name, r.Value])),
+      ) !== undefined;
     if ((cluster.rowCount ?? 0) > 0) no(person, 'cluster');
     if (!known) no(person, 'server_untested');
     if (shopOf(catalog)) no(person, 'platform');

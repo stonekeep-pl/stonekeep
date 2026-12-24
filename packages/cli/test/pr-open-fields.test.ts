@@ -1,0 +1,338 @@
+/**
+ * What nobody has assessed and what a ban may be about: said by its name in `flows`, in `pr` and in the
+ * report for the client, and never better than it is.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import type { ReleaseReport } from '@stonekeep/connectors';
+import type { ChangeReview, PathReport } from '@stonekeep/core';
+import { main } from '../src/index.js';
+
+const temps: string[] = [];
+afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true, maxRetries: 3 })));
+
+const SCHEMA = `CREATE TABLE klienci (id int, email text, telefon text, uwagi text);
+CREATE TABLE maszyny (id int, oznaczenie text, opis_techniczny text);
+`;
+const RULES = `version: 1
+revision: '1'
+project: sklep
+aiRecipients: [asystent]
+prohibitions:
+  - id: bez-licznika
+    categories: [contact]
+    recipients: [licznik.example.net]
+    reason: Klient nie zgadza się na tego odbiorcę.
+`;
+const config = (models: Record<string, string>) =>
+  JSON.stringify({
+    flows: {
+      models,
+      targets: {
+        ASYSTENT_URL: { name: 'asystent', kind: 'external_service' },
+        KURIER_URL: { name: 'kurier', kind: 'external_service' },
+      },
+    },
+  });
+const TYPE = 'interface Klient { email: string; telefon: string; uwagi: string }\n';
+
+async function shop(
+  before: Record<string, string>,
+  now: Record<string, string>,
+  models: Record<string, string> = { Klient: 'klienci' },
+) {
+  const dir = mkdtempSync(join(tmpdir(), 'stonekeep-open-'));
+  temps.push(dir);
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=A', '-c', 'user.email=a@example.com', ...args], {
+      cwd: dir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  const commit = (files: Record<string, string>): void => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    }
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '-m', 'x');
+  };
+  const run = async (...args: string[]) => {
+    let [out, err] = ['', ''];
+    const code = await main(args, {
+      stdout: (t) => (out += t),
+      stderr: (t) => (err += t),
+      env: {},
+      cwd: dir,
+    });
+    return { code, out, err };
+  };
+  git('init', '-q', '-b', 'main');
+  git('config', 'core.autocrlf', 'false');
+  commit({
+    'db/1.sql': SCHEMA,
+    'stonekeep.config.json': config(models),
+    'stonekeep.change-policy.yaml': RULES,
+    'src/pusty.ts': 'export const a = 1;\n',
+    ...before,
+  });
+  await run('scan');
+  commit({ 'opis.md': 'mapa\n' });
+  git('switch', '-q', '-c', 'zmiana');
+  commit(now);
+  const review = async (): Promise<ChangeReview> => {
+    const r = await run('pr', '--base', 'main', '--format', 'json');
+    if (r.out === '') throw new Error(r.err);
+    return JSON.parse(r.out) as ChangeReview;
+  };
+  const report = async (folder: string, ...more: string[]) => {
+    const r = await run('wydanie', '--base', 'main', '--client', 'Sklep', '-o', folder, ...more);
+    const read = (name: string): string => readFileSync(join(dir, folder, name), 'utf8');
+    return {
+      ...r,
+      html: read('raport-wydania.html'),
+      json: JSON.parse(read('raport-wydania.json')) as ReleaseReport,
+    };
+  };
+  return { dir, run, commit, review, report };
+}
+const ways = (r: ChangeReview): string[] =>
+  r.items
+    .filter((i) => i.sink !== undefined)
+    .map((i) => `${i.decision} ${i.fieldId} ${i.recipient ?? i.sink ?? ''}`);
+
+describe('a field that nobody has assessed', () => {
+  const SENDS = `import axios from 'axios';\n${TYPE}export async function a(k: Klient) {
+  await axios.post(process.env.ASYSTENT_URL!, { uwagi: k.uwagi });
+  console.info({ uwagi: k.uwagi });
+}
+`;
+  it('is a question by its name where it leaves the program: flows, pr and the report', async () => {
+    const s = await shop({}, { 'src/a.ts': SENDS });
+    const flows = (await s.run('flows')).out;
+    expect(flows).toContain('klienci.uwagi');
+    expect(flows).toContain('pole, którego nikt nie ocenił');
+    expect(flows).toContain('## Pola, których nikt nie ocenił: 2');
+    expect(flows).not.toContain('Skąd wiadomo, że to dane osobowe');
+    expect((await s.run('flows', '--format', 'klient')).out).toContain('klienci.uwagi');
+    const review = await s.review();
+    expect(ways(review).sort()).toEqual([
+      'review klienci.uwagi asystent',
+      'review klienci.uwagi log',
+    ]);
+    const { out } = await s.run('pr', '--base', 'main');
+    expect(out).toContain('AI: „asystent”');
+    expect(out).toContain('tego pola nikt nie ocenił');
+    const { json } = await s.report('raport');
+    const toAi = json.entries.find((e) => e.to === 'asystent');
+    expect(toAi).toMatchObject({ state: 'open' });
+    expect(toAi?.question).toMatch(/^Nikt nie ocenił, co jest w tym polu\. Czy usługa AI/);
+  });
+
+  it('is no finding of `flows`: it stops no build and nobody can accept it', async () => {
+    const s = await shop({}, { 'src/a.ts': SENDS });
+    const report = JSON.parse((await s.run('flows', '--format', 'json')).out) as PathReport;
+    expect(report.findings).toEqual([]);
+    expect(report.questions?.map((f) => [f.source.field, f.fixable])).toEqual([
+      ['uwagi', false],
+      ['uwagi', false],
+    ]);
+    expect((await s.run('flows', '--base', 'main', '--fail-on-new')).code).toBe(0);
+    const id = report.questions?.[0]?.id ?? '';
+    expect((await s.run('flows', '--pokaz', id)).out).toContain('„overrides”');
+    const until = new Date(Date.now() + 86_400_000 * 30).toISOString().slice(0, 10);
+    const why = ['--wlasciciel', 'Anna Testowa', '--uzasadnienie', 'bo tak', '--do', until];
+    const accepted = await s.run('flows', '--akceptuj', id, ...why);
+    expect(accepted.code).toBe(2);
+    expect(accepted.err).toContain('nikt jeszcze nie ocenił');
+  });
+
+  it('stays one when the policy has a purpose and this recipient for it', async () => {
+    const policy = `version: 1
+fields:
+  klienci.uwagi:
+    purpose: obsługa zamówienia
+    owner: sklep
+    retention: 2 lata
+    recipients: [asystent]
+`;
+    const s = await shop({ 'stonekeep.policy.yaml': policy }, { 'src/a.ts': SENDS });
+    const { json } = await s.report('raport');
+    expect(json.entries.find((e) => e.to === 'asystent')).toMatchObject({ state: 'open' });
+  });
+
+  it('a table without people is asked about where it leaves the company, and not in a log', async () => {
+    const s = await shop(
+      {},
+      {
+        'src/a.ts': `import axios from 'axios';\ninterface Maszyna { oznaczenie: string; opis_techniczny: string }
+export async function a(m: Maszyna) {
+  await axios.post(process.env.KURIER_URL!, { o: m.oznaczenie });
+  console.info(m.opis_techniczny);
+}
+`,
+      },
+      { Maszyna: 'maszyny' },
+    );
+    expect(ways(await s.review())).toEqual(['review maszyny.oznaczenie kurier']);
+  });
+});
+
+describe('a ban and a value without a type', () => {
+  const PHP = {
+    'a.php': "<?php\nfile_get_contents('https://licznik.example.net/p?e=' . $klient->email);\n",
+  };
+  it('ends with 1, says first what may be broken, and what would settle it', async () => {
+    const s = await shop({}, PHP);
+    const { code, out } = await s.run('pr', '--base', 'main');
+    expect(code).toBe(1);
+    const lines = out.split('\n').filter((x) => x.trim() !== '');
+    const first = lines.findIndex((x) => x.includes('może łamać zakaz klienta'));
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(first).toBeLessThan(3);
+    expect(out).toContain('„bez-licznika” dotyczy klienci.email, a dostaje je licznik.example.net');
+    expect(out).toContain('a.php:2');
+    expect(out).toContain('"klient": "klienci"');
+    expect(out).not.toContain('porównanie jest niepełne');
+  });
+
+  it('the line from the message settles it: then the ban stops the change', async () => {
+    const s = await shop({}, PHP, { Klient: 'klienci', klient: 'klienci' });
+    expect(ways(await s.review())).toEqual(['block klienci.email licznik.example.net']);
+  });
+
+  it('without a ban on this recipient it stays a question with 0', async () => {
+    const s = await shop(
+      {},
+      { 'a.php': "<?php\nfile_get_contents('https://inny.example.net/p?e=' . $klient->email);\n" },
+    );
+    expect((await s.run('pr', '--base', 'main')).code).toBe(0);
+    expect(ways(await s.review())).toEqual(['review klienci.email inny.example.net']);
+  });
+});
+
+describe('a way that was taken back', () => {
+  const send = (fields: string): string =>
+    `import axios from 'axios';\n${TYPE}export const a = (k: Klient) => axios.post(process.env.ASYSTENT_URL!, { ${fields} });\n`;
+
+  it('says what still goes to the same recipient', async () => {
+    const s = await shop({}, { 'src/a.ts': send('email: k.email, telefon: k.telefon') });
+    await s.report('pierwszy');
+    s.commit({ 'src/a.ts': send('telefon: k.telefon') });
+    const second = await s.report('drugi', '--previous', 'pierwszy/raport-wydania.json');
+    const [gone] = second.json.since?.gone ?? [];
+    expect(second.json.since?.gone).toHaveLength(1);
+    expect(gone).toContain('email');
+    expect(gone).toMatch(/, ale do tego odbiorcy nadal trafia: telefon/);
+    expect(second.html).toContain('ale do tego odbiorcy nadal trafia: telefon');
+  });
+
+  it('and nothing more when nothing goes there any longer', async () => {
+    const s = await shop({}, { 'src/a.ts': send('email: k.email') });
+    await s.report('pierwszy');
+    s.commit({ 'src/a.ts': 'export const a = 1;\n' });
+    const second = await s.report('drugi', '--previous', 'pierwszy/raport-wydania.json');
+    expect(second.json.since?.gone).toHaveLength(1);
+    expect(second.json.since?.gone[0]).not.toContain('nadal trafia');
+  });
+});
+
+describe('an address inside', () => {
+  it('is shown to the engineers and has no name in the report for the client', async () => {
+    const s = await shop(
+      {},
+      {
+        'src/a.ts': `${TYPE}export const a = (k: Klient) => fetch('http://jan:haslo@10.0.0.7:8080/crm?t=1', { method: 'POST', body: k.telefon });\n`,
+      },
+    );
+    const { out } = await s.run('flows');
+    expect(out).toContain('10.0.0.7');
+    expect(out).not.toMatch(/haslo|8080|crm\?/);
+    const { html } = await s.report('raport');
+    expect(html).toContain('adres wewnętrzny');
+    expect(html).not.toContain('10.0.0.7');
+  });
+});
+
+describe('a project without a data map, or with a damaged one', () => {
+  const say = async (file: string | undefined, more: Record<string, string> = {}) => {
+    const s = await shop({}, { 'src/a.ts': 'export const a = 2;\n', ...more });
+    const map = join(s.dir, 'stonekeep-datamap.json');
+    if (file === undefined) rmSync(map);
+    else writeFileSync(map, file);
+    return [
+      await s.run('pr', '--base', 'main'),
+      await s.run('wydanie', '--base', 'main', '--client', 'Sklep', '-o', 'raport'),
+    ];
+  };
+  it('pr and wydanie say in Polish what to do, and end with 2', async () => {
+    for (const { code, err } of await say(undefined)) {
+      expect(code).toBe(2);
+      expect(err).toContain('Nie ma mapy danych');
+      expect(err).toMatch(/stonekeep(?:\.cmd)? scan/);
+      expect(err).not.toMatch(/Datamap|not found/);
+    }
+    for (const { code, err } of await say('{ "version": 1, ')) {
+      expect(code).toBe(2);
+      expect(err).toContain('Nie da się odczytać mapy danych');
+      expect(err).not.toMatch(/Cannot parse/);
+    }
+  });
+
+  it('in English when the config says so', async () => {
+    const own = JSON.parse(config({ Klient: 'klienci' })) as Record<string, unknown>;
+    const english = JSON.stringify({ ...own, language: 'en' });
+    for (const { err } of await say(undefined, { 'stonekeep.config.json': english }))
+      expect(err).toContain('not found');
+  });
+});
+
+describe('a text that somebody writes, or a jsonb, goes to a recipient outside', () => {
+  // the client stands in a file of its own, so the call itself is no new connection
+  const CLIENT = {
+    'src/ai.ts': "import OpenAI from 'openai';\nexport const openai = new OpenAI();\n",
+  };
+  const send = (content: string, type = ''): string => `import { openai } from './ai';
+${type}export async function wyslij(k: ${type === '' ? 'any' : 'Zgloszenie'}) {
+  await openai.chat.completions.create({ model: 'm', messages: [{ role: 'user', content: ${content} }] });
+}
+`;
+  it.each([
+    ['uwagi', 'string', 'k.uwagi'],
+    ['tresc', 'string', '`Treść: ${k.tresc}`'],
+    ['dane', 'Record<string, unknown>', 'JSON.stringify(k.dane)'],
+    ['dane', 'unknown', 'JSON.stringify({ dane: k.dane })'],
+  ])('%s: %s is a question by its name', async (field, type, content) => {
+    const typed = `interface Zgloszenie { ${field}: ${type} }\n`;
+    // without a type `k.dane` can be the data of any answer: it stays a remark with its line
+    for (const declared of field === 'dane' ? [typed] : [typed, '']) {
+      const s = await shop(CLIENT, { 'src/a.ts': send(content, declared) }, {});
+      const [item, ...more] = (await s.review()).items.filter((i) => i.sink !== undefined);
+      expect(more).toEqual([]);
+      expect(item).toMatchObject({ decision: 'review', recipient: 'openai', unassessed: true });
+      expect(item?.fieldId.endsWith(`.${field}`)).toBe(true);
+      const { out } = await s.run('pr', '--base', 'main');
+      expect(out).toContain('tego pola nikt nie ocenił');
+      expect(out).not.toContain('Bez zatrzymania');
+    }
+  });
+
+  it('is asked once: what was sent before the change is no question again', async () => {
+    const type = 'interface Zgloszenie { uwagi: string }\n';
+    const s = await shop(
+      { ...CLIENT, 'src/a.ts': send('k.uwagi', type) },
+      { 'src/a.ts': send("'Uwagi: ' + k.uwagi", type) },
+      {},
+    );
+    expect(ways(await s.review())).toEqual([]);
+  });
+
+  it('a number, a state and a written text are none', async () => {
+    const type = "interface Zgloszenie { ile: number; stan: 'nowe' | 'stare'; tytul: string }\n";
+    const s = await shop(CLIENT, { 'src/a.ts': send('`${k.ile} ${k.stan} ${k.tytul}`', type) }, {});
+    expect(ways(await s.review())).toEqual([]);
+    expect((await s.review()).openValues).toEqual([]);
+  });
+});

@@ -180,6 +180,8 @@ export interface TechnicalAppendix {
     type: string;
     server?: 'mysql' | 'mariadb';
     checkedAgainst: string;
+    /** Number and code of the error this system ended with, e.g. `HTTP 500, prób: 3`. */
+    error?: string;
   }[];
   resources: {
     connector: string;

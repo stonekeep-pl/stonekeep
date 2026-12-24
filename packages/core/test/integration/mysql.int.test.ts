@@ -25,6 +25,7 @@ import type { ScopeFinding } from '../../src/engine/types.js';
 import type { Unseen } from '../../src/engine/ways-out.js';
 import { CONNECTOR_YAML } from './harness.js';
 import { mysqlHarness, open, run, RIGHTS, SERVERS, type Place } from './mysql-harness.js';
+import { SETTINGS_SQL } from '../../src/engine/mysql-tested.js';
 
 const { pii } = loadEngineContext(CONNECTOR_YAML);
 const dir = mkdtempSync(join(tmpdir(), 'sk-mysql-'));
@@ -759,6 +760,14 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       }
     });
 
+    it('a login the server refuses the database is told so, and nothing is read', async () => {
+      // MySQL 8.0 ends here also where the rights come through a role: the cloud saw it on 8.0.46.
+      const p = await shop(SHOP, { rights: 'USAGE' });
+      await expect(look(p)).rejects.toThrow(/refuses this login the database/);
+      await expect(go(p)).rejects.toThrow(/Nothing was read or changed/);
+      expect(await ids(p, 'klienci')).toEqual([1, 2]);
+    });
+
     it('the rights of an active role count, also where the login has more (H5)', async () => {
       const p = await shop(SHOP, { rights: 'USAGE' });
       await run(p.admin, 'CREATE TRIGGER widac BEFORE UPDATE ON klienci FOR EACH ROW SET @x = 1');
@@ -875,6 +884,30 @@ describe.skipIf(SERVERS.length === 0).each(SERVERS)('$name', (server) => {
       const before = list.map((t) => ({ ...t }));
       list.forEach((t) => (t[what] = other));
       try {
+        expect(whys(await look(p))).toEqual(['klienci server_untested']);
+        await expect(go(p)).rejects.toEqual(stopped('scope_refused', 'server_untested'));
+      } finally {
+        list.splice(0, list.length, ...before);
+      }
+      expect(await ids(p, 'klienci')).toEqual([1, 2]);
+    });
+
+    it('a line with the settings of its proof holds only while the server has them', async () => {
+      const p = await shop(SHOP);
+      const list = TESTED_SERVERS as TestedServer[];
+      const before = list.map((t) => ({ ...t }));
+      const now = Object.fromEntries(
+        (await run<{ Variable_name: string; Value: string }>(server.admin, SETTINGS_SQL)).map(
+          (v) => [v.Variable_name, v.Value],
+        ),
+      );
+      try {
+        list.forEach((t) => (t.settings = now));
+        expect(whys(await look(p))).toEqual([]);
+        // One setting other than the proved one: the ordinary refusal, before the first change.
+        list.forEach(
+          (t) => (t.settings = { ...now, sql_mode: `${now.sql_mode ?? ''},NO_SUCH_MODE` }),
+        );
         expect(whys(await look(p))).toEqual(['klienci server_untested']);
         await expect(go(p)).rejects.toEqual(stopped('scope_refused', 'server_untested'));
       } finally {

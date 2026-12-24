@@ -15,6 +15,8 @@ export interface FieldIdentity {
   field: string;
   schema?: string | undefined;
   dataSource?: string | undefined;
+  /** As the schema writes it. It does not tell fields apart. */
+  type?: string | undefined;
 }
 type Place = Omit<FieldIdentity, 'id'>;
 

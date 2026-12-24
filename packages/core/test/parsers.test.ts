@@ -246,3 +246,26 @@ components:
     expect(parseSchemaDocument({ path: 'bad.json', content: '{ not json' })).toEqual([]);
   });
 });
+
+describe('the base type of a domain', () => {
+  it.each([
+    ['character varying(255)', 'character varying(255)'],
+    ["character varying(11) CHECK (VALUE ~ '^[0-9]+$')", 'character varying(11)'],
+    ['timestamp with time zone NOT NULL', 'timestamp with time zone'],
+    ['text COLLATE "pl"', 'text'],
+    ['double precision', 'double precision'],
+    ['numeric(10, 2) DEFAULT 0', 'numeric(10,2)'],
+  ])('%s is read as %s', (written, read) => {
+    const [field] = parseSql([
+      { path: 'a.sql', content: `CREATE DOMAIN d_t AS ${written};\nCREATE TABLE t (x d_t);\n` },
+    ]);
+    expect(field?.fullType).toBe(read);
+  });
+
+  it('a long comment inside the statement does not stall the scan', () => {
+    const content = `CREATE DOMAIN d_t AS text /*${'x'.repeat(200_000)}*/ ${'y'.repeat(300)};\nCREATE TABLE t (x d_t);\n`;
+    const started = performance.now();
+    expect(parseSql([{ path: 'a.sql', content }])).toHaveLength(1);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+});

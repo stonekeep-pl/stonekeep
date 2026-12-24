@@ -25,6 +25,13 @@ const PROPERTY =
 const NAME_OPTION = /\bname\s*:\s*['"`]([^'"`]+)['"`]/;
 const TYPE_OPTION = /\btype\s*:\s*['"`]([^'"`]+)['"`]/;
 const POSITIONAL_TYPE = /^\s*['"`]([^'"`]+)['"`]/;
+const LENGTH_OPTION = /\blength\s*:\s*['"`]?(\d+)/;
+/** `{ type: 'varchar', length: 11 }` as the database gets it. */
+const withLength = (field: SchemaField, options: string): void => {
+  const length = LENGTH_OPTION.exec(options)?.[1];
+  if (length !== undefined && field.rawType !== undefined)
+    field.fullType = `${field.rawType}(${length})`;
+};
 
 /**
  * Quick pre-filter so we only parse files that declare TypeORM entities or columns. A base or
@@ -149,6 +156,7 @@ function parseEntitySchemas(
       const type =
         TYPE_OPTION.exec(column.text)?.[1] ?? /\btype\s*:\s*(\w+)/.exec(column.text)?.[1];
       if (type !== undefined) field.rawType = type;
+      withLength(field, column.text);
       if (table !== undefined) field.tableName = table;
       if (schema !== undefined) field.schema = schema;
       out.push(withComment(field, COMMENT_OPTION.exec(column.text)?.[2]));
@@ -252,6 +260,7 @@ export function parseTypeOrm(
         const rawType =
           TYPE_OPTION.exec(args)?.[1] ?? POSITIONAL_TYPE.exec(args)?.[1] ?? prop[2]?.trim();
         if (rawType !== undefined && rawType.length > 0) field.rawType = rawType;
+        withLength(field, args);
         fields.push(withComment(field, COMMENT_OPTION.exec(args)?.[2]));
       }
     }
