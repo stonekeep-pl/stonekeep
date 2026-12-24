@@ -214,8 +214,12 @@ function statementsOf(config: ConnectorConfig): Statement[] {
 }
 /** For a question about a table on another server: where it leads. */
 const withSource = (u: UncoveredTable, around: Surroundings): UncoveredTable => {
-  const source = u.why === 'foreign' ? around.stored.get(u.table)?.source : undefined;
-  return source === undefined ? u : { ...u, source };
+  const far = u.why === 'foreign' ? around.stored.get(u.table) : undefined;
+  return {
+    ...u,
+    ...(far?.source !== undefined ? { source: far.source } : {}),
+    ...(far?.file === true ? { file: true } : {}),
+  };
 };
 
 /** Why a table of `unrelatedTables` cannot be one: the key that leads to it from the person. */

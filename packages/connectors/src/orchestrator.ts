@@ -14,6 +14,7 @@ import type {
   UnsupportedReason,
 } from '@stonekeep/core/engine';
 import {
+  MORE_TIME,
   RESERVED_CONNECTOR_NAMES,
   assessRequest,
   type RequestAssessment,
@@ -66,6 +67,8 @@ export interface ConnectorError {
    * before somebody looked; `not_done` when the provider refused it.
    */
   outcome?: WriteOutcome;
+  /** The run stopped because the search had no time left. */
+  outOfTime?: true;
 }
 
 /** Why a run stopped on purpose before it changed anything that lasts. */
@@ -211,6 +214,8 @@ export interface DeletionOptions {
    * run stops before its first change. Without it the run does whatever the world gives now.
    */
   expectedPlan?: unknown;
+  /** That plan was on the screen a moment ago, in the same command: nobody has a code to type. */
+  planShownHere?: boolean;
   /** Account id per connector that a person accepted once. Another one stops the run. */
   acceptedAccounts?: Readonly<Record<string, string>>;
   /**
@@ -365,7 +370,7 @@ function unseenPl(found: readonly ScopeFinding[]): string {
       )
       .join(', ')}].` +
     (blind.length > 0
-      ? ` Co uruchamia ${blind.join(', ')} albo co tam trafia, tego nazwy w treści nie pokazują (EXECUTE albo biblioteka w C), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
+      ? ` Co uruchamia ${blind.join(', ')} albo co tam trafia, tego nazwy w treści nie pokazują (EXECUTE, biblioteka w C albo język, którego kodu program nie czyta, np. plperlu), więc późniejszej zmiany program nie zauważy. Dopisz reviewBy z datą następnego sprawdzenia.`
       : '')
   );
 }
@@ -425,11 +430,15 @@ interface StopDetails {
   why?: readonly string[];
   /** Columns, as `table.column`, that a person may accept as filled by a trigger. */
   accept?: readonly string[];
+  /** Places this run had no time to search. */
+  late?: readonly string[];
+  /** See `planShownHere`. */
+  here?: boolean;
 }
 
 function stoppedRun(
   reason: StoppedRun['reason'],
-  { names = [], why = [], accept = [] }: StopDetails = {},
+  { names = [], why = [], accept = [], late = [], here = false }: StopDetails = {},
 ): StoppedRun {
   const list = names.join(', ');
   const messagePl = {
@@ -447,7 +456,7 @@ function stoppedRun(
       why.length > 0
         ? `${why.join(' ')} Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy.`
         : `Usuwanie zmieniło też tabele spoza planu, zapewne przez wyzwalacz: ${list}. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Jeśli ten zapis jest dopuszczalny, osoba odpowiedzialna może go zatwierdzić w retentionApprovals: ${names.map((n) => `connector: postgres, resource: 'trigger-table:${n}'`).join('; ')}. Nie dotyczy to usuwania wierszy w tych tabelach.`,
-    plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. Uruchom próbę bez --apply, obejrzyj nowy plan i użyj jego kodu.`,
+    plan_changed: `To nie jest już plan, który był pokazany. ${NOTHING_PL} Różni się: ${why.join('; ')}. ${late.length > 0 ? `W tym przebiegu zabrakło czasu na przeszukanie: ${late.join(', ')}. Dlatego plan może się różnić, choć w bazie nic się nie zmieniło. Daj więcej czasu w konfiguracji łącznika, np. 5 minut: ${MORE_TIME}. Potem uruchom ` : 'Uruchom '}${here ? 'to samo polecenie jeszcze raz i obejrzyj nowy plan' : 'próbę bez --apply, obejrzyj nowy plan i użyj jego kodu'}.`,
     retention_forbids: `Reguły przechowywania nie pozwalają na to usunięcie${list === '' ? '' : `: ${list}`}. ${NOTHING_PL} ${why.join(' ')} Osoba odpowiedzialna może raz postanowić inaczej: --override-retention "powód i numer sprawy".`,
     account_changed: `Klucz otwiera inne konto dostawcy niż zaakceptowane: ${list}. ${NOTHING_PL} Sprawdź klucz. Jeśli konto zmieniono celowo, zaakceptuj nowe (--accept-account).`,
     changes_not_counted: `Serwer nie liczy zmienionych wierszy (track_counts), więc nie widać zmian spoza planu. Zmiany w tej bazie wycofano i nie wywołano żadnego dostawcy. Włącz track_counts dla tej roli.`,
@@ -1063,8 +1072,10 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       options.saas.map((c, i) => [c.name, Object.entries(identities[i] ?? {}).sort()]),
     ]),
   );
+  let late: readonly string[] = [];
   const compare = (facts: PlanFacts | undefined): string[] => {
     const at = now();
+    late = facts?.late ?? [];
     plan = makePlan(
       {
         facts,
@@ -1183,7 +1194,11 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
       engineStop === 'retention_forbids'
         ? { ...forbidden(verdict), tables }
         : engineStop === 'plan_changed'
-          ? stoppedRun(engineStop, { why: differences.length > 0 ? differences : [error.message] })
+          ? stoppedRun(engineStop, {
+              why: differences.length > 0 ? differences : [error.message],
+              late,
+              here: options.planShownHere === true,
+            })
           : {
               ...stoppedRun(engineStop, {
                 names: tables,
@@ -1216,7 +1231,8 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
     return stop(stopped, `${error.message} No provider was called.`, {
       status: 'failed',
       durationMs: db.ms,
-      error,
+      error:
+        engineStop === 'plan_changed' && late.length > 0 ? { ...error, outOfTime: true } : error,
     });
   }
 
@@ -1236,7 +1252,11 @@ async function runOnce(given: DeletionOptions): Promise<DeletionReport> {
     const differ = compare(db.value.plan);
     if (differ.length > 0 && db.value.subjectFound === false)
       return stop(
-        stoppedRun('plan_changed', { why: differ }),
+        stoppedRun('plan_changed', {
+          why: differ,
+          late,
+          here: options.planShownHere === true,
+        }),
         'The run would not do what the plan says. Nothing was changed and no provider was called.',
         { status: 'skipped', durationMs: db.ms, database: db.value },
       );

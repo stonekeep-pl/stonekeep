@@ -77,6 +77,9 @@ export function planFacts(input: {
     .filter((u) => (u.rows ?? 0) > 0)
     .map((u) => canonicalJson([u.table, u.reason, [...(u.columns ?? [])].sort()]))
     .sort();
+  const late = [
+    ...new Set(input.uncovered.filter((u) => u.why === 'time').map((u) => u.table)),
+  ].sort();
   const key = input.secret !== undefined ? `${input.secret}|${input.server ?? ''}` : input.server;
   return {
     // A server that does not say who it is gives the same mark as any other such server.
@@ -104,6 +107,7 @@ export function planFacts(input: {
         }
       : {}),
     ...(input.retention ? { retention: digest(input.retention) } : {}),
+    ...(late.length > 0 ? { late } : {}),
   };
 }
 

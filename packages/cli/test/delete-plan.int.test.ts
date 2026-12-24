@@ -96,7 +96,7 @@ const env = (): Record<string, string> => ({
   KLIENT: '1',
   STONEKEEP_LEDGER_SECRET: 'synthetic-ledger-secret-0123456789',
 });
-async function run(argv: string[], answers?: string[]) {
+async function run(argv: string[], answers?: string[], first?: (q: string) => Promise<unknown>) {
   let stdout = '';
   let stderr = '';
   const asked: string[] = [];
@@ -107,7 +107,8 @@ async function run(argv: string[], answers?: string[]) {
     env: env(),
     ...(answers
       ? {
-          ask: (q: string) => {
+          ask: async (q: string) => {
+            await first?.(q);
             if (q.startsWith('Zapisać je?')) return Promise.resolve('tak');
             asked.push(q);
             return Promise.resolve(answers.shift() ?? '');
@@ -249,6 +250,21 @@ describe('outside a terminal', () => {
 });
 
 describe('in a terminal', () => {
+  it('data that comes while the question waits stops it, and nobody is told to use a code', async () => {
+    save();
+    await sql(url, 'CREATE TABLE dziennik (id int, linia text)');
+    const r = await run([...DELETE, '--apply'], ['tak'], (q) =>
+      q.startsWith('Wykonać')
+        ? sql(url, "INSERT INTO dziennik SELECT 2, 'mail do ' || email FROM users WHERE id = 1")
+        : Promise.resolve(),
+    );
+    expect(r.code).toBe(EXIT_STOPPED);
+    const said = r.stdout + r.stderr;
+    expect(said).toContain('to samo polecenie jeszcze raz i obejrzyj nowy plan');
+    expect(said).not.toContain('użyj jego kodu');
+    expect(await people()).toBe(1);
+  });
+
   it('--apply shows the plan and asks; "tak" does it', async () => {
     save();
     const r = await run([...DELETE, '--apply'], ['tak']);

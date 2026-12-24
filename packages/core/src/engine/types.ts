@@ -44,6 +44,8 @@ export interface PlanFacts {
   keys?: string;
   /** What the retention rules said. Missing when no rules were given. */
   retention?: string;
+  /** Places this look had no time for. Not part of the code: it only explains a difference. */
+  late?: string[];
 }
 
 /** What the retention rules say about one run. Identifiers, dates and codes only. */
@@ -194,6 +196,8 @@ export interface UncoveredTable {
    */
   why?:
     'time' | 'type' | 'no_rights' | 'too_many' | 'foreign' | 'foreign_part' | 'objects' | 'unknown';
+  /** For `foreign`: it reads a file of the server or what a program prints there. */
+  file?: true;
   /** For `foreign`: where the table leads, for a statement about it. */
   source?: string;
   more?: number;

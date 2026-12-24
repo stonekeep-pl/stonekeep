@@ -109,7 +109,7 @@ const wholeTable = (u: UncoveredTable): boolean =>
   // A table of another schema has no entry of its own under `tables`.
   u.table.includes('.');
 const unseenPl = (u: UncoveredTable): string =>
-  `${u.table} (${list(u.columns ?? [])})${u.why === 'no_rights' ? ': ta rola nie może tu czytać' : u.why === 'foreign' ? ': tabela na innym serwerze' : u.why === 'foreign_part' ? ': część tej tabeli leży na innym serwerze (dziedziczy z niej tabela stamtąd), więc nie przeszukano też jej własnych wierszy' : u.why === 'objects' ? ': duże obiekty, czyli pliki w bazie, których nie wskazuje żadna kolumna typu oid' : ''}`;
+  `${u.table} (${list(u.columns ?? [])})${u.why === 'no_rights' ? ': ta rola nie może tu czytać' : u.why === 'foreign' ? (u.file ? ': tabela czyta plik albo wynik programu na serwerze bazy' : ': tabela na innym serwerze') : u.why === 'foreign_part' ? ': część tej tabeli leży na innym serwerze (dziedziczy z niej tabela stamtąd), więc nie przeszukano też jej własnych wierszy' : u.why === 'objects' ? ': duże obiekty, czyli pliki w bazie, których nie wskazuje żadna kolumna typu oid' : ''}`;
 
 const places = (uncovered: readonly UncoveredTable[]): UncoveredTable[] =>
   uncovered.filter(

@@ -176,7 +176,7 @@ function printTrusted(r: Pick<DeleteResult, 'trusted'>, io: Io): void {
   );
   if (blind.length > 0)
     io.stdout(
-      `${blind.join(', ')}: część tej drogi powstaje dopiero podczas działania (EXECUTE) albo jest biblioteką w C, więc zmiany tam program nie zauważy. Pomaga tylko ponowne sprawdzenie w terminie (reviewBy).\n`,
+      `${blind.join(', ')}: część tej drogi powstaje dopiero podczas działania (EXECUTE) albo jest kodem, którego program nie czyta (biblioteka w C, język taki jak plperlu), więc zmiany tam program nie zauważy. Pomaga tylko ponowne sprawdzenie w terminie (reviewBy).\n`,
     );
 }
 function printOwnCode(r: Pick<DeleteResult, 'ran' | 'mayRun' | 'untried'>, io: Io): void {
@@ -188,11 +188,13 @@ function printOwnCode(r: Pick<DeleteResult, 'ran' | 'mayRun' | 'untried'>, io: I
     );
   for (const u of r.untried ?? [])
     io.stdout(
-      `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. W warunku ${u.guard} jest coś, o czym nie wiadomo, czy tylko liczy: ${u.functions.join(', ')}. Nikt tego jeszcze nie zaakceptował.${
-        u.accept.length > 0
-          ? ` Po przeczytaniu: ${u.accept.map((a) => `{ connector: postgres, resource: 'trigger-function:${a.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')} w retentionApprovals.`
-          : ''
-      }\n`,
+      u.functions.length === 0
+        ? `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. Reguły ${u.guard} (EXCLUDE) nie da się wypróbować bez zapisu. Jeśli odrzuci tę wartość, przebieg zatrzyma się i wycofa zmiany w tej bazie.\n`
+        : `${u.table} (${u.columns.join(', ')}): nie sprawdzono, czy baza przyjmie wartość zastępczą. W warunku ${u.guard} jest coś, o czym nie wiadomo, czy tylko liczy: ${u.functions.join(', ')}. Nikt tego jeszcze nie zaakceptował.${
+            u.accept.length > 0
+              ? ` Po przeczytaniu: ${u.accept.map((a) => `{ connector: postgres, resource: 'trigger-function:${a.replaceAll("'", "''")}', reference: 'dlaczego', approvedBy: 'właściciel sklepu', approvedOn: 'RRRR-MM-DD' }`).join(', ')} w retentionApprovals.`
+              : ''
+          }\n`,
     );
 }
 const MODE_PL: Readonly<Record<DeleteMode, string>> = {
@@ -323,7 +325,12 @@ const untouchedPl = (u: UncoveredTable): string => {
   // Her address in a line of a log is no key to a person.
   if (u.reason === 'looks_linked' && (u.values?.length ?? 0) > 0 && !u.guess?.length)
     return `${n} z danymi, które wskazują tę osobę${u.people || u.theirs ? '. To wiersze innych osób: popraw je ręcznie' : ''}`;
+  // Found, and nobody has said yet whose it is.
+  if (u.reason === 'not_linked' && u.rows !== undefined && u.rows > 0)
+    return `${n} z danymi, które wskazują tę osobę. Nikt jeszcze nie rozstrzygnął, czyje to wiersze`;
   if (u.reason !== 'not_searched') return UNTOUCHED[u.reason];
+  if (u.file)
+    return 'tabela czyta plik albo wynik programu na serwerze bazy (file_fdw): nie szukano tu danych tej osoby';
   return u.why === 'too_many'
     ? `${NOT_SEARCHED.too_many}, ${u.more ?? 0} z nich nie szukano w innych tabelach`
     : NOT_SEARCHED[u.why ?? 'time'];
@@ -1319,7 +1326,9 @@ async function runDelete(
     report =
       seenNow ??
       (await once(!flags.apply, {
-        ...(expectedPlan !== undefined ? { expectedPlan } : {}),
+        ...(expectedPlan !== undefined
+          ? { expectedPlan, planShownHere: flags.plan === undefined }
+          : {}),
         ...(journal
           ? {
               onFinishCode: (code) => {

@@ -48,8 +48,7 @@ async function run(
     stderr: (t) => (out += t),
     cwd: dir,
     env: { STONEKEEP_DATABASE_URL: url, KTO: subject },
-    ask: (q) =>
-      Promise.resolve(/^Zapisać je\?|Wykona/.test(q) ? 'tak' : (answers.shift() ?? '')),
+    ask: (q) => Promise.resolve(/^Zapisać je\?|Wykona/.test(q) ? 'tak' : (answers.shift() ?? '')),
   };
   const code = await main(args, io);
   return { code, out, config: readFileSync(file, 'utf8') };
@@ -173,4 +172,15 @@ describe('a person who looked', () => {
     expect((await run(['request-status', 'zamiana.json', '--decisions', file])).code).toBe(4);
     expect((await run(['request-status', hers.report, '--decisions', file])).code).toBe(0);
   });
+});
+
+it('a table that reads a file or a program of the server is not called one on another server', async () => {
+  await sql(
+    url,
+    "CREATE FOREIGN DATA WRAPPER file_fdw; CREATE SERVER pliki FOREIGN DATA WRAPPER file_fdw; CREATE FOREIGN TABLE zrzut (linia text) SERVER pliki OPTIONS (program 'true')",
+  );
+  const { out } = await run(['delete', '--subject-env', 'KTO']);
+  const lines = out.split('\n').filter((l) => l.includes('zrzut') && !l.includes('{'));
+  expect(lines.join('\n')).toContain('tabela czyta plik albo wynik programu na serwerze bazy');
+  expect(lines.join('\n')).not.toContain('innym serwerze');
 });

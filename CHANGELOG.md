@@ -162,6 +162,7 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - **A plan is stale once data of the person stands in a place that the plan did not name**, for example in a table of
   another schema that was empty when the plan was made, or in a log. The run stops before the first change and asks for a
   new plan. Before, the place was named only after the deletion. More rows in a place that the plan named change nothing.
+  When the run had no time to search some places, the stop says so, names them and `searchTimeoutMs`.
 - **`stonekeep migracja`** writes the full names into the map, the config, the policy and the record: a preview
   first, `--apply` with a backup, `--undo`. An unclear name is left open and listed.
 - **`pr` and `wydanie` follow personal data between functions and files, in TypeScript, JavaScript and PHP.** Until
@@ -322,6 +323,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
 - **Two placeholders are compared with the operator of the unique index.** With `=` alone, an operator of yours could
   answer for a column with a domain type, or where `public` stands first in `search_path`: it ran without a question,
   and its answer decided the plan. Columns that an index only carries along (`INCLUDE`) are not compared any more.
+  Where a class of operators that you made would hash or sort the values, the look is left out and the plan says so.
+  It also says that an `EXCLUDE` constraint cannot be tried without writing. The look after a write uses the operators
+  of the server.
 - **The report names who declared a table unrelated**, with the day. The statement ends when the columns change.
 - **Nothing of ours reaches a part of a table on another server.** A partition or an inheriting table can be a foreign
   table. A search of the local table went into it: the e-mail of the person was sent to the other server, and after an

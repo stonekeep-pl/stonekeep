@@ -115,6 +115,8 @@ export const COVERAGE_CAUSES = [
   'no_rights',
   /** The search had no time left for this table. */
   'not_reached',
+  /** The run stopped before its first change: another plan than the one shown, and a search without time. */
+  'time_over',
   /** The program should have searched here and did not. */
   'search_failed',
   /** Too many different addresses in her rows: some were not looked for. */
@@ -171,6 +173,7 @@ const STANDING: Readonly<Record<CoverageCause, boolean>> = {
   row_security: false,
   no_rights: false,
   not_reached: false,
+  time_over: false,
   search_failed: false,
   too_many_values: false,
   plan_table: false,
@@ -424,6 +427,7 @@ export interface AssessableConnector {
         status?: number | undefined;
         code?: string | undefined;
         attempts?: number | undefined;
+        outOfTime?: boolean | undefined;
       }
     | undefined;
 }
@@ -675,7 +679,13 @@ function coverageOf(c: AssessableConnector, dryRun: boolean): ResourceCoverage[]
             count: null,
             cause: 'answer_lost',
           }
-        : { resource: '*', state: 'error', reason: 'operation_failed', count: null },
+        : {
+            resource: '*',
+            state: 'error',
+            reason: 'operation_failed',
+            count: null,
+            ...(c.error?.outOfTime === true ? { cause: 'time_over' as const } : {}),
+          },
     ];
   // The type says this cannot happen; a report read from a file may say anything.
   if (!['succeeded', 'skipped'].includes(c.status)) return [invalid()];
@@ -982,6 +992,8 @@ export const COVERAGE_STATE_PL: Readonly<Record<CoverageState, string>> = {
 /** One case, one report. After the deletion nobody can search again: her address is gone from the database. */
 const BY_HAND =
   'Stałe zatwierdzenie tabeli tego nie rozstrzyga. Po usunięciu program nie zna już adresu tej osoby, więc sprawdź to miejsce ręcznie i zapisz wynik dla tej jednej sprawy (request-status raport.json --decisions plik.yaml, w pliku confirmations: kto, kiedy i jak sprawdził)';
+/** What to write into the config of the connector when the search ran out of time. */
+export const MORE_TIME = 'connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }';
 const ACTION_PL: Readonly<Record<NextActionCode, string>> = {
   apply_plan: 'Sprawdź plan i uruchom go z --apply',
   fix_error_and_retry: 'Usuń przyczynę błędu i uruchom ponownie',
@@ -1063,10 +1075,11 @@ const CAUSE_PL: Readonly<Record<CoverageCause, string>> = {
     'Widok zmaterializowany przechowuje kopię danych do czasu odświeżenia: odśwież go i potwierdź',
   row_security: `Zabezpieczenia na poziomie wierszy mogą ukrywać część danych przed tą rolą. Przed usunięciem uruchom próbę rolą, która widzi wszystko. ${BY_HAND}`,
   no_rights: `Rola nie ma praw do tej tabeli albo części jej kolumn, więc nikt tu nie szukał. Przed usunięciem uruchom próbę rolą, która je widzi. ${BY_HAND}`,
-  not_reached: `Zabrakło czasu, więc tej tabeli nikt nie przeszukał. Przed usunięciem daj więcej czasu w konfiguracji konektora, np. 5 minut: connection: { searchTimeoutMs: 300000, statementTimeoutMs: 300000 }. ${BY_HAND}`,
+  not_reached: `Zabrakło czasu, więc tej tabeli nikt nie przeszukał. Przed usunięciem daj więcej czasu w konfiguracji konektora, np. 5 minut: ${MORE_TIME}. ${BY_HAND}`,
+  time_over: `Zabrakło czasu na część szukania, a plan wyszedł inny niż pokazany, więc przebieg zatrzymano, zanim cokolwiek zmienił. Daj więcej czasu w konfiguracji konektora, np. 5 minut: ${MORE_TIME}, i zacznij od nowego planu`,
   search_failed: `Program nie przeszukał tego miejsca, choć powinien. To błąd programu: zgłoś go. ${BY_HAND}`,
   too_many_values: `W wierszach tej osoby jest za dużo różnych adresów i telefonów, więc części z nich nie szukano w innych tabelach. ${BY_HAND}`,
-  cannot_look: `Program nie umie tu szukać (pliki, także duże obiekty, indeks wyszukiwania albo tabela na innym serwerze). Jeśli nigdy nie ma tu danych osób, powiedz to raz o tej tabeli: unrelatedTables albo notSearched, z datą i rolą; gotowy wiersz pokazuje próba. Zatwierdzenie „zostaje, bo …” tego nie mówi. Jeśli dane mogą tu być: ${BY_HAND}`,
+  cannot_look: `Program nie umie tu szukać (pliki, także duże obiekty, indeks wyszukiwania albo tabela, której dane leżą poza tą bazą). Jeśli nigdy nie ma tu danych osób, powiedz to raz o tej tabeli: unrelatedTables albo notSearched, z datą i rolą; gotowy wiersz pokazuje próba. Zatwierdzenie „zostaje, bo …” tego nie mówi. Jeśli dane mogą tu być: ${BY_HAND}`,
   plan_table: `To tabela z planu, a części jej wierszy albo kolumn nikt nie sprawdził. ${BY_HAND}`,
   older_format:
     'Raport ma starszy format (wersja 0.9.0 lub wcześniejsza). Nie da się sprawdzić, czy niczego w nim nie brakuje, więc na jego podstawie wniosku nie można zamknąć. Sprawdź bazę i dostawców od nowa i zapisz wynik',

@@ -247,6 +247,8 @@ interface Stored {
    */
   /** `objects`: large objects, for a statement about those that no column names. */
   kind: 'materialized view' | 'foreign table' | 'parts' | 'heir abroad' | 'objects';
+  /** Of a foreign table: it reads a file of the server or what a program prints there. */
+  file?: true;
   /** Of a foreign table: its server, and a mark of where it leads. See `placeOf`. */
   source?: string;
   readable: boolean;
@@ -408,9 +410,11 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
     p: boolean;
     x: boolean;
     o: string | null;
+    w: string | null;
     c: { name: string; type: string }[] | null;
   }>(
-    `SELECT json_build_object('s', n.nspname, 't', c.relname, 'k', c.relkind, 'p', c.relispopulated, 'x', ${OF_EXTENSION},
+    `SELECT json_build_object('s', n.nspname, 't', c.relname, 'k', c.relkind, 'p', c.relispopulated,
+              'w', (SELECT w.fdwname FROM pg_foreign_table f JOIN pg_foreign_server v ON v.oid = f.ftserver JOIN pg_foreign_data_wrapper w ON w.oid = v.srvfdw WHERE f.ftrelid = c.oid), 'x', ${OF_EXTENSION},
               'o', (SELECT v.srvname || '#' || left(md5(json_build_array(v.srvname, ${placeOf('v.srvoptions')}, ${placeOf('f.ftoptions')})::text), 16) FROM pg_foreign_table f JOIN pg_foreign_server v ON v.oid = f.ftserver WHERE f.ftrelid = c.oid),
               'r', has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT'),
               'c', (SELECT json_agg(json_build_object('name', a.attname, 'type', y.typname) ORDER BY a.attnum)
@@ -452,6 +456,7 @@ export async function readSurroundings(client: pg.Client, schema: string): Promi
           extension: m.x,
           fields: m.c ?? [],
           ...(m.o !== null ? { source: m.o } : {}),
+          ...(m.w === 'file_fdw' ? { file: true as const } : {}),
         },
       ]),
     ]),
