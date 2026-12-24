@@ -628,6 +628,12 @@ function run(args: readonly string[], options: RunOptions): Buffer | GitFailure 
   } catch (error) {
     const e = error as NodeJS.ErrnoException & { stderr?: Buffer | null };
     if (e.code === 'ETIMEDOUT') return { stderr: tooLong(limitMs) };
+    // git starts in its own temporary folder: when that is gone, git is not the one missing
+    if (e.code === 'ENOENT' && !existsSync(options.cwd))
+      throw new StonekeepError(
+        'IO',
+        `Folder tymczasowy ${options.cwd} zniknął w trakcie pracy (usunął go inny proces albo porządki systemu). Niczego nie porównano. Uruchom polecenie jeszcze raz.`,
+      );
     if (e.code === 'ENOENT') {
       throw new StonekeepError('IO', 'git was not found. Install git or compare with a directory.');
     }

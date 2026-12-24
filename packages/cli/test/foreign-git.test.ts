@@ -525,8 +525,12 @@ describe('a path that a file of the repository writes', () => {
       rmSync(object, { force: true });
       execFileSync('mkfifo', [object]);
       const { git: ours } = await import('../../core/src/git.js');
-      const r = ours(dir, ['cat-file', '-p', head], undefined, 2000);
-      expect(Buffer.isBuffer(r) ? '' : r.stderr).toContain('nie skończył w ciągu 2 s');
+      // refused by the look at the folder of objects, before git starts and waits at it
+      const started = Date.now();
+      expect(() => ours(dir, ['cat-file', '-p', head], undefined, 2000)).toThrow(
+        /nie jest zwykłym plikiem ani folderem/,
+      );
+      expect(Date.now() - started).toBeLessThan(2000);
     },
     20_000,
   );
@@ -633,15 +637,17 @@ describe('what else could change what is read', () => {
     const old = join(tmp, 'stonekeep-git-zabity');
     mkdirSync(old);
     utimesSync(old, new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
-    // of a process that has ended: removed at once; of one that runs: stays
+    // of a process here that has ended: removed at once; of one that runs: stays
+    const { placeOfProcess } = await import('../../core/src/temp-folders.js');
+    const here = placeOfProcess();
     const ended = spawnSync(process.execPath, ['-e', '']).pid;
-    mkdirSync(join(tmp, `stonekeep-schema-${ended}-abc`));
-    const fresh = join(tmp, `stonekeep-base-${process.ppid}-dzisiejszy`);
+    mkdirSync(join(tmp, `stonekeep-schema-${here}-${ended}-abc`));
+    const fresh = join(tmp, `stonekeep-base-${here}-${process.ppid}-dzisiejszy`);
     mkdirSync(fresh);
     // a link with our name is not followed, and what it leads to stays
     const elsewhere = folder('gdzie-indziej');
     writeFileSync(join(elsewhere, 'zostaje.txt'), 'x');
-    const link = join(tmp, `stonekeep-git-${ended}-link`);
+    const link = join(tmp, `stonekeep-git-${here}-${ended}-link`);
     symlinkSync(elsewhere, link, 'junction');
     utimesSync(
       elsewhere,
@@ -657,9 +663,55 @@ describe('what else could change what is read', () => {
       vi.unstubAllEnvs();
     }
     expect(readdirSync(tmp).sort()).toEqual(
-      [`stonekeep-base-${process.ppid}-dzisiejszy`, `stonekeep-git-${ended}-link`].sort(),
+      [
+        `stonekeep-base-${here}-${process.ppid}-dzisiejszy`,
+        `stonekeep-git-${here}-${ended}-link`,
+      ].sort(),
     );
     expect(existsSync(join(elsewhere, 'zostaje.txt'))).toBe(true);
+  });
+
+  it('a process of another place is not taken for gone: two containers, one temporary folder', async () => {
+    const tmp = folder('tmp');
+    const ended = spawnSync(process.execPath, ['-e', '']).pid;
+    const { sweepTemporary } = await import('../../core/src/temp-folders.js');
+    // the same process id in two places; and one folder of a version that wrote no place
+    for (const name of [
+      `stonekeep-git-0badc0de-${ended}-a`,
+      `stonekeep-git-feedf00d-${ended}-b`,
+      `stonekeep-git-${ended}-c`,
+    ])
+      mkdirSync(join(tmp, name));
+    vi.stubEnv('TMPDIR', tmp);
+    vi.stubEnv('TEMP', tmp);
+    vi.stubEnv('TMP', tmp);
+    try {
+      sweepTemporary('0badc0de');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(readdirSync(tmp).sort()).toEqual(
+      [`stonekeep-git-${ended}-c`, `stonekeep-git-feedf00d-${ended}-b`].sort(),
+    );
+  });
+
+  it('a git folder that disappears in the middle of a run is said as such', async () => {
+    const dir = project();
+    const tmp = folder('tmp');
+    const { git: ask, openGitRun } = await import('../../core/src/git.js');
+    vi.stubEnv('TMPDIR', tmp);
+    vi.stubEnv('TEMP', tmp);
+    vi.stubEnv('TMP', tmp);
+    const close = openGitRun();
+    try {
+      expect(Buffer.isBuffer(ask(dir, ['rev-parse', 'HEAD']))).toBe(true);
+      for (const name of readdirSync(tmp))
+        rmSync(join(tmp, name), { recursive: true, force: true });
+      expect(() => ask(dir, ['rev-parse', 'HEAD~1'])).toThrow(/zniknął w trakcie pracy/);
+    } finally {
+      close();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('one command starts git a few times, not for each question again', async () => {

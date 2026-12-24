@@ -444,8 +444,9 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   the alternates file). Replacements and grafts do not change a commit, no `GIT_` variable of the person reaches git, and
   git gets a `HOME` of its own, so an older git does not read a `.gitconfig` in the project. A split index is read.
   Every git command stops after 10 minutes with a sentence. A stop (Ctrl+C, a signal of a supervisor) ends the program at
-  once, never with exit 0; the temporary folders of a stopped run are removed by the next run, and any of ours older than
-  a day, only of the same user and never through a link.
+  once, never with exit 0; the temporary folders of a stopped run are removed by the next run on the same machine or in
+  the same container, and any of ours older than a day, only of the same user and never through a link. A temporary
+  folder that disappears during a run is named as such.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
   not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
   write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the
