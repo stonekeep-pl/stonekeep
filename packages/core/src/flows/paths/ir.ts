@@ -28,8 +28,12 @@ export type Expr =
       regex?: boolean | undefined;
       /** A small whole number, e.g. how many characters `slice` keeps. */
       num?: number | undefined;
+      /** `declare const x: any`: the value comes from somewhere else. */
+      ambient?: boolean | undefined;
       /** `undefined` / `null`: used to tell `{ ...o, phone: undefined }`. */
       nullish?: boolean | undefined;
+      /** The first characters of a path, `/api`. */
+      start?: string | undefined;
     }
   /** Template string, interpolated PHP string or a chain of `+`/`.` with a string in it. */
   | {
@@ -42,6 +46,13 @@ export type Expr =
       partPos: Pos[];
       concat: boolean;
       host?: string | undefined;
+      /** The first characters, when they are written in the code. */
+      start?: string | undefined;
+      /**
+       * For each part: the host of another company in whose address it is written, or the number of the part
+       * that holds the address.
+       */
+      into?: (string | number | undefined)[] | undefined;
     }
   | { k: 'var'; pos: Pos; sym: string; name: string }
   /** A name no declaration of the project gives: `console`, `fetch`, `wc_get_order`, `$_POST`. */
@@ -70,6 +81,8 @@ export type Expr =
       pos: Pos;
       callee: Expr;
       args: Arg[];
+      /** For `sprintf`: where its arguments are written, as `into` of a text, and whether the first begins it. */
+      format?: { into?: (string | number | undefined)[] | undefined; opens: boolean } | undefined;
     }
   | { k: 'new'; pos: Pos; callee: Expr; args: Arg[]; cls?: string | undefined }
   | { k: 'obj'; pos: Pos; props: ObjProp[] }
@@ -155,14 +168,25 @@ export type Stmt =
 /** What a parameter is known to receive when the function is an entry point. */
 export type ParamHint =
   /** A record of this entity (declared type, ORM model). */
-  | { k: 'entity'; entity: string; basis: 'type_annotation' | 'configuration'; list?: boolean }
+  | {
+      k: 'entity';
+      entity: string;
+      /** Name of the type in the code. */
+      model?: string | undefined;
+      basis: 'type_annotation' | 'configuration';
+      list?: boolean;
+    }
   /** An HTTP request object of a web framework. */
   | { k: 'request'; framework: string }
   /** An object type of the project: an interface, a type literal or a class with data only. */
   | {
       k: 'shape';
       name: string;
+      /** Written in place, without a name of its own: `name` is a word of ours and says nothing. */
+      unnamed?: true | undefined;
       fields: string[];
+      /** Fields of `fields` that hold a number, a date or one of the words in their type. */
+      plain?: string[] | undefined;
       /** Members whose own type says more. */
       props: Record<string, ParamHint>;
       list?: boolean;
@@ -186,6 +210,10 @@ export interface Param {
   default?: Expr | undefined;
   /** Declared type as written, without generics noise; for messages and hints. */
   typeName?: string | undefined;
+  /** A number, a flag or a date: no name, no address. */
+  isPlain?: boolean | undefined;
+  /** A text or one of some words: a single value and no object. */
+  isScalar?: boolean | undefined;
   hint?: ParamHint | undefined;
 }
 

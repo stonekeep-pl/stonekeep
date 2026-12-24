@@ -150,10 +150,10 @@ const GAPS: [string, Files, Files | ((dir: string) => void), string, string][] =
     'poza kontrolą',
   ],
   [
-    '.ts renamed to .js',
+    '.ts renamed to .coffee',
     {},
-    { 'src/a.ts': null, 'src/a.js': 'console.log(user.telefon);\n' },
-    'renamed src/a.js',
+    { 'src/a.ts': null, 'src/a.coffee': 'console.log user.telefon\n' },
+    'renamed src/a.coffee',
     'poza kontrolą',
   ],
   ['a new submodule', {}, submodule, 'submodule lib/x', 'dodano w tej zmianie'],
@@ -166,7 +166,8 @@ const REMARKS: [string, Files, Files, string[]][] = [
     { 'stare/b.ts': LEAK },
     ['excluded stare/b.ts'],
   ],
-  ['another language', {}, { 'web/b.js': 'x();\n' }, ['language web/b.js']],
+  ['another language', {}, { 'web/b.py': 'x()\n' }, ['language web/b.py']],
+  ['a test', {}, { 'src/a.test.ts': LEAK }, ['test src/a.test.ts']],
   ['an unknown kind of file', {}, { 'dane/b.dziwne': 'x\n' }, ['unknown-type dane/b.dziwne']],
   [
     'ordinary files beside and instead of code',
@@ -255,6 +256,27 @@ describe('a change that puts its own file outside the check', () => {
     expect([review.unread, review.gaps]).toEqual([[], []]);
     const found = review.items.filter((i) => i.fieldId === 'users.telefon' && i.sink === 'log');
     expect(found.map((i) => i.location?.file)).toEqual([file]);
+  });
+  it.each([
+    ['dist/b.js', 'module.exports = (req) => console.log(req.body.telefon);\n'],
+    ['build/b.mjs', `${MARK}export const b = (req) => console.log(req.body.telefon);\n`],
+    ['vendor/b.php', "<?php\nerror_log($_POST['telefon']);\n"],
+    ['src/b.php', `<?php\n${MARK}error_log($_POST['telefon']);\n`],
+  ])('JavaScript and PHP, %s: read', async (file, text) => {
+    const { review } = await pr({}, { [file]: text });
+    expect([review.unread, review.gaps]).toEqual([[], []]);
+    const found = review.items.filter((i) => i.sink === 'log' && i.fieldId.endsWith('.telefon'));
+    expect(found.map((i) => i.location?.file)).toEqual([file]);
+  });
+  it('a minified library is not read, and is named', async () => {
+    const line = 'console.log(user.telefon);'.repeat(1200);
+    const { code, review } = await pr({}, { 'dist/a.min.js': line, 'src/b.js': line });
+    expect(review.unread.map((u) => `${u.reason} ${u.file}`)).toEqual([
+      'library dist/a.min.js',
+      'library src/b.js',
+    ]);
+    // the second one has no name of a library: this change put code where nobody reads it
+    expect([code, review.gaps.join().includes('src/b.js')]).toEqual([1, true]);
   });
   it.each(CALM)('%s: nothing to say', async (_name, before, now) => {
     const { code, review } = await pr(before, now);

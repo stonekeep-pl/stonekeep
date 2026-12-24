@@ -315,6 +315,7 @@ export * from './flows/index.js';
 export {
   parseReportLabels,
   parseRequestDecisions,
+  unknownDecisionFields,
   withRequestDecisions,
   type ReportLabelsFile,
   type RequestDecisions,

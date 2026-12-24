@@ -3,12 +3,12 @@
  * functions and files, in TypeScript, JavaScript and PHP. Files are read as text. Nothing of the
  * project is executed, installed or sent anywhere.
  */
-import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import { classify } from '../../classifier.js';
 import type { FieldOverride } from '../../config.js';
 import { StonekeepError } from '../../errors.js';
+import { boundAddresses, isComponentFile, typeScriptIn } from '../../changes/component.js';
 import { DEFAULT_EXCLUDED_DIRS, globToRegExp, listFiles } from '../../files.js';
 import { formatZodError, type RuleSet } from '../../rules.js';
 import { MAX_FILE_BYTES, decodeSource } from '../../scanner.js';
@@ -24,7 +24,19 @@ import {
   type RawFinding,
   type Target,
 } from './engine.js';
-import { PHP_FILE } from './fix.js';
+import { foreignForms, bladeToPhp, twigToPhp } from './address.js';
+import {
+  CI_DIR,
+  DECLARATIONS,
+  JS_FILE,
+  PHP_FILE,
+  TS_FILE,
+  TWIG_FILE,
+  isBundle,
+  isCodeFile,
+  skippedKind,
+} from './files.js';
+import { digest } from './ids.js';
 import { EditRules } from './rules.js';
 import { emptyProgram, type Pos } from './ir.js';
 import type { FieldRef, Taint } from './values.js';
@@ -53,15 +65,14 @@ const NAME_CONFIDENCE = 0.55;
 const STRONG_NAME = 0.7;
 const MAX_PLACES = 20;
 
-const JS_FILE = /\.(?:[cm]?js|jsx)$/i;
-const TS_FILE = /\.(?:[cm]?ts|tsx)$/i;
-const DECLARATIONS = /\.d\.(?:[^/]+\.)?[cm]?ts$/i;
-const TEST_FILE =
-  /(?:^|\/)(?:__tests__|__mocks__|tests?|spec|e2e)\/|\.(?:test|spec|cy|stories)\.[cm]?[jt]sx?$|Test\.php$/;
-const LIBRARY_FILE = /[.-]min\.[cm]?js$/i;
 /** Code that may handle data and that this analysis does not read. */
 const OTHER_CODE =
   /\.(?:py|rb|java|kt|kts|cs|go|rs|scala|swift|dart|ex|exs|vue|svelte|astro|twig|tpl|pl|lua|groovy)$/i;
+
+export interface Unassessed {
+  fields: readonly { entity: string; field: string }[];
+  tables: readonly { table: string; columns: readonly string[] }[];
+}
 
 export interface AnalysePathsOptions {
   /** Project root; the same one the data map was made from. */
@@ -73,7 +84,24 @@ export interface AnalysePathsOptions {
   ruleSet: RuleSet;
   overrides?: Readonly<Record<string, FieldOverride>> | undefined;
   exclude?: readonly string[] | undefined;
+  /** What a scan left open: fields that no name settles, and tables that nobody has assessed. */
+  unassessed?: Unassessed | undefined;
   timeBudgetMs?: number | undefined;
+  /** Clock of the limit, in milliseconds. Only for tests. */
+  now?: (() => number) | undefined;
+  /**
+   * Read these too, whatever their folder (`dist`, `vendor`) or a mark `@generated` says: the files of a
+   * change that git keeps. Only `exclude`, a test and a minified library are left out.
+   */
+  always?: readonly string[] | undefined;
+  /** Files of a change. A value that nobody knows is asked about there, when it goes somewhere. */
+  askIn?: readonly string[] | undefined;
+  /** Called with each field whose way ends at a place that cannot be followed. */
+  onLost?: ((lost: LostField) => void) | undefined;
+  /** Called with each file whose text was read: what is not named was not seen at all. */
+  onRead?: ((file: string) => void) | undefined;
+  /** Read and followed before the others: if the time is short, it goes to these files. */
+  first?: readonly string[] | undefined;
   /** Every field counts and not only personal ones: the check of a fix has to see what else is lost. */
   everyField?: boolean | undefined;
   /** `false`: no result is kept between passes. Only for the test that this changes nothing. */
@@ -82,6 +110,15 @@ export interface AnalysePathsOptions {
   overlay?: ReadonlyMap<string, string> | undefined;
   /** Use this scope instead of the one of the project: a base version is compared as the same project. */
   scope?: PathReport['scope'] | undefined;
+}
+
+/** Nobody can tell where the value goes from here. */
+export interface LostField {
+  source: Pick<
+    PathFinding['source'],
+    'entity' | 'model' | 'field' | 'fieldIds' | 'severalTables' | 'category'
+  >;
+  location: PathLocation;
 }
 
 /** What the fix needs and the report does not say: offsets of the piece of code to change. */
@@ -125,16 +162,29 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     );
   const config = parsed.data;
   const root = resolve(options.root);
-  const entities = new Entities(options.map, config);
+  const entities = new Entities(options.map, config, options.unassessed);
   if (entities.unknownTypes.length > 0)
     throw new StonekeepError(
       'CONFIG',
       `flows.models leads to no entity of the data map for: ${entities.unknownTypes.join(', ')}`,
     );
-  const stage = stages(options.timeBudgetMs ?? PATHS_TIME_BUDGET_MS);
+  const stage = stages(options.timeBudgetMs ?? PATHS_TIME_BUDGET_MS, options.now);
 
-  const project = readProject(root, options.exclude ?? [], options.overlay);
+  const project = readProject(
+    root,
+    options.exclude ?? [],
+    options.overlay,
+    options.onRead,
+    options.always,
+  );
   const { coverage, gaps } = project;
+  if (options.first !== undefined) {
+    const wanted = new Set(options.first);
+    const order = (x: SourceText, y: SourceText): number =>
+      Number(wanted.has(y.file)) - Number(wanted.has(x.file));
+    project.ts.sort(order);
+    project.php.sort(order);
+  }
   if (options.noSchema === true) coverage.dataMap = 'none';
   const libraries = knownLibraries(project.php);
   if (libraries.length > 0) coverage.knownLibraries = libraries;
@@ -152,6 +202,13 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     if (project.ts.length > 0) {
       const ts = await loadTypeScript();
       const done = lowerTypeScript({
+        sentBy: project.sentBy,
+        scriptOf: new Map(
+          [...project.sentBy.keys()].map((x) => [
+            x,
+            typeScriptIn(x, project.texts.get(x) ?? '') ?? '',
+          ]),
+        ),
         ts,
         files: project.ts,
         known: project.known,
@@ -172,7 +229,7 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
     unread(php.syntaxErrors, 'syntax');
     unread(php.tooDeep, 'too_deep');
     unread(php.late, 'time');
-    const judge = fieldJudge(options, entities);
+    const judge = fieldJudge(options, entities, config.models);
     engine = new Engine({
       program,
       classify: judge,
@@ -184,8 +241,14 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
         ...Object.entries(config.http?.targets ?? {}),
         ...Object.entries(config.targets),
       ]),
+      isNamed: (name) => Object.hasOwn(config.models, name),
       tick: stage(1).tick,
       reuse: options.reuse,
+      wantsLost: options.onLost !== undefined,
+      askIn: options.askIn && new Set(options.askIn),
+      hasBaseAddress: [...project.texts.values()].some((x) =>
+        /\.defaults\s*(?:\.\s*baseURL|\[|=)/.test(x),
+      ),
     });
     raws = engine.run().findings;
     // the number of passes is limited: say so when values were still changing
@@ -214,6 +277,21 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
 
   const scope = options.scope ?? projectScope(root, config);
   const escapes = engine?.result().escapes ?? [];
+  for (const { taint, pos } of engine?.result().lost ?? []) {
+    const { entity, model, field, category } = taint.field;
+    const { ids, tables } = entities.meanings(taint.field);
+    options.onLost?.({
+      source: {
+        entity,
+        ...(model !== undefined && { model }),
+        field,
+        fieldIds: ids,
+        ...(tables > 1 && { severalTables: true as const }),
+        category,
+      },
+      location: place(pos),
+    });
+  }
   const rules = new EditRules({
     program,
     texts: project.texts,
@@ -225,6 +303,19 @@ export async function analysePathsWithSites(options: AnalysePathsOptions): Promi
   const report: PathReport = { version: 2, kind: 'possible_paths', scope, findings, coverage };
   if (warnings.length > 0) report.warnings = warnings;
   return { report, sites, reach, rules, texts: project.texts };
+}
+
+/** Puts the ways of fields that nobody has assessed beside the findings, not among them. */
+export function askApart(report: PathReport): PathReport {
+  const questions = report.findings
+    .filter((f) => f.source.unassessed === true)
+    .map((f) => ({ ...f, fixable: false }));
+  if (questions.length === 0) return report;
+  return {
+    ...report,
+    findings: report.findings.filter((f) => f.source.unassessed !== true),
+    questions,
+  };
 }
 
 /** Files that were not read for a reason that leaves the result open. */
@@ -250,15 +341,18 @@ interface StageClock {
  * Time for the parts of the work. A part ends at a share of the whole budget and begins when it is asked
  * for, so a slow part never takes the time of the next one.
  */
-function stages(budget: number): (end: number) => StageClock {
-  const start = performance.now();
+function stages(
+  budget: number,
+  now: () => number = () => performance.now(),
+): (end: number) => StageClock {
+  const start = now();
   let ticks = 0;
   return (end) => {
-    const from = performance.now();
+    const from = now();
     const time = start + budget * end - from;
     let passed = -1;
     const isLate = (share: number): boolean => {
-      if (share > passed && performance.now() >= from + time * share) passed = share;
+      if (share > passed && now() >= from + time * share) passed = share;
       return share <= passed;
     };
     return {
@@ -305,6 +399,8 @@ interface ProjectFiles {
   ts: SourceText[];
   php: SourceText[];
   texts: Map<string, string>;
+  /** File -> place of an expression in its template -> the company whose form sends it. */
+  sentBy: Map<string, ReadonlyMap<number, string>>;
   coverage: PathCoverage;
   gaps: { code: string; pos: Pos }[];
 }
@@ -313,6 +409,8 @@ function readProject(
   root: string,
   exclude: readonly string[],
   overlay?: ReadonlyMap<string, string>,
+  onRead?: (file: string) => void,
+  always: readonly string[] = [],
 ): ProjectFiles {
   const coverage: PathCoverage = {
     files: { ts: 0, js: 0, php: 0 },
@@ -328,6 +426,7 @@ function readProject(
     ts: [],
     php: [],
     texts: new Map(),
+    sentBy: new Map(),
     coverage,
     gaps: [],
   };
@@ -344,8 +443,11 @@ function readProject(
   list('');
   // scripts of the CI are code of the project like any other
   const leftOut = exclude.map(globToRegExp);
-  for (const dir of skipped.filter((x) => /^\.git(?:hub|lab)$/.test(basename(x)))) list(dir);
-  out.paths = out.paths.filter((f) => !leftOut.some((x) => x.test(f))).sort(compareStrings);
+  for (const dir of skipped.filter((x) => CI_DIR.test(basename(x)))) list(dir);
+  const wanted = new Set(always.filter(isCodeFile));
+  out.paths = [...new Set([...out.paths, ...wanted])]
+    .filter((f) => !leftOut.some((x) => x.test(f)))
+    .sort(compareStrings);
   for (const file of links)
     if (leadsToUnreadCode(root, file)) coverage.unread.push({ file, reason: 'link' });
   const other = new Map<string, number>();
@@ -356,32 +458,55 @@ function readProject(
   for (const dir of skipped) if (!basename(dir).startsWith('.')) skip('excluded_folder', dir);
   for (const file of out.paths) {
     const isPhp = PHP_FILE.test(file);
-    const isTs = TS_FILE.test(file) && !DECLARATIONS.test(file);
+    const isComponent = isComponentFile(file);
+    const isTs = TS_FILE.test(file) || isComponent;
+    // whether it holds code is seen when it has been parsed
+    const isTypes = DECLARATIONS.test(file);
     const isJs = JS_FILE.test(file);
     if (!isPhp && !isTs && !isJs) {
       const ext = OTHER_CODE.exec(file)?.[0].toLowerCase();
       if (ext !== undefined) other.set(ext, (other.get(ext) ?? 0) + 1);
+      const twig = TWIG_FILE.test(file) ? readSource(root, file) : undefined;
+      const text = typeof twig === 'string' ? twigToPhp(twig) : '';
+      if (text.includes('<?')) {
+        out.php.push({ file, text });
+        out.texts.set(file, text);
+      }
       continue;
     }
-    if (TEST_FILE.test(file)) {
-      skip('test_file', file);
+    const kind = skippedKind(file);
+    if (kind !== undefined) {
+      skip(`${kind}_file`, file);
       continue;
     }
-    if (LIBRARY_FILE.test(file)) {
-      skip('library_file', file);
+    const source = overlay?.get(file) ?? readSource(root, file);
+    if (typeof source !== 'string') {
+      // one that nobody changed holds types, as its name says
+      if (!isTypes || wanted.has(file)) coverage.unread.push({ file, reason: source.reason });
       continue;
     }
-    const text = overlay?.get(file) ?? readSource(root, file);
-    if (typeof text !== 'string') {
-      coverage.unread.push({ file, reason: text.reason });
-      continue;
+    onRead?.(file);
+    const text = isComponent
+      ? withTemplate(file, source, out.sentBy)
+      : /\.blade\.php$/i.test(file)
+        ? bladeToPhp(source)
+        : source;
+    // a component in JavaScript, or of markup only: its script stays unread, whatever its template shows
+    if (isComponent && typeScriptIn(file, source) === undefined) {
+      const ext = OTHER_CODE.exec(file)?.[0].toLowerCase() ?? '';
+      other.set(ext, (other.get(ext) ?? 0) + 1);
     }
-    if (/^\s*(?:\/\/|\/?\*+).*@generated\b/m.test(text.slice(0, 4096))) {
+    if (text === undefined) continue;
+    if (isComponent) skip('component_markup', file);
+    if (
+      !wanted.has(file) &&
+      !isTypes &&
+      /^\s*(?:\/\/|\/?\*+).*@generated\b/m.test(text.slice(0, 4096))
+    ) {
       coverage.unread.push({ file, reason: 'generated' });
       continue;
     }
-    // a bundle: nobody writes lines like this
-    if (text.length > 20_000 && text.length / (text.split('\n').length || 1) > 500) {
+    if (isBundle(text)) {
       skip('library_file', file);
       continue;
     }
@@ -390,17 +515,41 @@ function readProject(
       coverage.files.php++;
       out.php.push({ file, text });
     } else {
-      if (isTs) coverage.files.ts++;
-      else coverage.files.js++;
+      if (isTs && !isTypes) coverage.files.ts++;
+      else if (!isTypes) coverage.files.js++;
       out.ts.push({ file, text });
-      out.known.add(file);
+      // an import finds a declaration file by its own name only
+      if (!isTypes) out.known.add(file);
     }
-    out.texts.set(file, text);
+    // the whole file: a fix writes it back, and only what it changes may be different
+    out.texts.set(file, source);
   }
   coverage.unsupported = [...other]
     .map(([extension, files]) => ({ extension, files }))
     .sort((a, b) => b.files - a.files || compareStrings(a.extension, b.extension));
   return out;
+}
+
+/** The script of a component and the addresses in its template, one over the other in their places. */
+function withTemplate(
+  file: string,
+  source: string,
+  sentBy: Map<string, ReadonlyMap<number, string>>,
+): string | undefined {
+  const script = typeScriptIn(file, source);
+  const all = foreignForms(source);
+  const bound = boundAddresses(
+    file,
+    source,
+    (at) => all.find((f) => at > f.from && at < f.to)?.host,
+  );
+  if (!bound) return script;
+  sentBy.set(file, bound.forms);
+  if (script === undefined) return bound.code;
+  let text = '';
+  for (let i = 0; i < source.length; i++)
+    text += /\s/.test(bound.code[i] ?? ' ') ? (script[i] ?? ' ') : (bound.code[i] ?? ' ');
+  return text;
 }
 
 /** A link to a folder or to a code file that is not read at its real place either. */
@@ -534,7 +683,9 @@ class Entities {
   /** Entities that a person named for a type of the code. */
   private readonly chosen = new Set<string>();
 
-  constructor(map: DataMap, config: FlowsConfig) {
+  constructor(map: DataMap, config: FlowsConfig, unassessed?: Unassessed) {
+    // a table without one personal field is in no map, and still a person may say which type it is
+    const open = new Set(unassessed?.tables.map((t) => t.table));
     for (const f of map.fields) {
       const list = this.byEntity.get(f.entity) ?? [];
       list.push(f);
@@ -544,8 +695,9 @@ class Entities {
       for (const form of nameForms(entity.split('.').pop() ?? entity))
         if (!this.byName.has(form)) this.byName.set(form, entity);
     for (const [type, entity] of Object.entries(config.models)) {
-      if (!this.byEntity.has(entity)) this.unknownTypes.push(type);
-      else {
+      if (!this.byEntity.has(entity)) {
+        if (!open.has(entity)) this.unknownTypes.push(type);
+      } else {
         this.byName.set(type.toLowerCase(), entity);
         this.chosen.add(entity);
       }
@@ -643,9 +795,35 @@ function nameForms(name: string): string[] {
   return out;
 }
 
+/** By the name of the table and of the column, as the code may write them. */
+function openColumns(
+  all: Unassessed | undefined,
+  models: Readonly<Record<string, string>> = {},
+): (entity: string | undefined, field: string) => 'field' | 'table' | undefined {
+  const known = new Map<string, 'field' | 'table'>();
+  const add = (entity: string, field: string, kind: 'field' | 'table'): void => {
+    for (const form of nameForms(entity.split('.').pop() ?? entity))
+      known.set(`${form}\u0000${squeeze(field)}`, kind);
+  };
+  for (const { table, columns } of all?.tables ?? [])
+    for (const c of columns) add(table, c, 'table');
+  for (const { entity, field } of all?.fields ?? []) add(entity, field, 'field');
+  return (entity, field) => {
+    if (entity === undefined || known.size === 0) return undefined;
+    // a table without one personal field is in no map, so only the settings connect a type with it
+    const table = Object.hasOwn(models, entity) ? (models[entity] ?? entity) : entity;
+    for (const form of nameForms(table.split('.').pop() ?? table)) {
+      const found = known.get(`${form}\u0000${squeeze(field)}`);
+      if (found) return found;
+    }
+    return undefined;
+  };
+}
+
 function fieldJudge(
   options: AnalysePathsOptions,
   entities: Entities,
+  models: Readonly<Record<string, string>>,
 ): (entity: string | undefined, field: string) => FieldJudgement | undefined {
   const { ruleSet, overrides = {} } = options;
   const cache = new Map<string, FieldJudgement | undefined>();
@@ -653,6 +831,7 @@ function fieldJudge(
     options.everyField === true
       ? { category: 'other', basis: 'name_rule', plain: true }
       : undefined;
+  const open = openColumns(options.unassessed, models);
   const judge = (entity: string | undefined, field: string): FieldJudgement | undefined => {
     const mapped = entity === undefined ? undefined : entities.of(entity);
     if (mapped !== undefined) {
@@ -677,14 +856,15 @@ function fieldJudge(
       entities.fields(mapped).some((f) => entities.field(mapped, f)?.category === 'identity')
     )
       found = classify({ names: [field] }, ruleSet);
-    return found && found.confidence >= NAME_CONFIDENCE
-      ? {
-          category: found.category,
-          basis: 'name_rule',
-          rule: found.rule,
-          strong: found.confidence >= STRONG_NAME,
-        }
-      : undefined;
+    if (found && found.confidence >= NAME_CONFIDENCE)
+      return {
+        category: found.category,
+        basis: 'name_rule',
+        rule: found.rule,
+        strong: found.confidence >= STRONG_NAME,
+      };
+    const left = open(mapped ?? entity, field);
+    return left && { category: 'unknown', basis: 'data_map', unassessed: left };
   };
   return (entity, field) => {
     const key = `${entity ?? ''}\u0000${field}`;
@@ -694,9 +874,6 @@ function fieldJudge(
 }
 
 // -------------------------------------------------------------------- findings
-
-const digest = (parts: readonly string[]): string =>
-  createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16);
 
 const place = (p: Pos): PathLocation => ({ file: p.file, line: p.line, column: p.column });
 
@@ -890,10 +1067,12 @@ function toFinding(
       organization: scope.organization,
       project: scope.project,
       entity: field.entity,
+      ...(field.model !== undefined ? { model: field.model } : {}),
       field: field.field,
       fieldIds: means.ids,
       ...(means.tables > 1 ? { severalTables: true as const } : {}),
       category: field.category,
+      ...(field.unassessed && { unassessed: true as const }),
       basis: field.basis,
       ...(field.rule !== undefined ? { rule: field.rule } : {}),
       origin: field.origin,

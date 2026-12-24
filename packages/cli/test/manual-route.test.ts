@@ -274,4 +274,83 @@ describe('manual steps of a request', () => {
     const within = await status(...ASSIGN, '--due', last, ...EXTENDED);
     expect(within.code).toBe(4);
   });
+
+  it('the day of receipt stands beside every deadline, and the note says that it counts', async () => {
+    await status(...ASSIGN);
+    // Somebody moves it by hand: the deadline moves along, so nobody may overlook where it comes from.
+    const r = await status(...FILE);
+    const steps = r.stdout.split('\n').filter((l) => l.includes('robi: kierownik sklepu, do '));
+    expect(steps).toHaveLength(2);
+    for (const line of steps) expect(line).toContain(`), wniosek wpłynął ${today}`);
+    expect(r.stdout).toContain(
+      `Od dnia wpływu (${today}) liczy się każdy termin: porównaj go z samym wnioskiem.`,
+    );
+    const text = readFileSync(DECISIONS, 'utf8').replace(/dueOn: \S+/, 'dueOn: 2031-06-30');
+    writeFileSync(DECISIONS, text);
+    expect((await status(...FILE)).stdout).toMatch(
+      new RegExp(`2031-06-30 jest po ostatnim możliwym dniu \\(.*wniosek wpłynął ${today}\\)`),
+    );
+  });
+
+  it('a field that nobody reads is named, also by the report', async () => {
+    const step = { report: ID, connector: 'przelewy24', resource: 'transaction' };
+    const typo = { ...step, confirmedBy: 'sklep', confirmedOn: today, evidance: 'zgłoszenie 7' };
+    writeFileSync(
+      DECISIONS,
+      JSON.stringify({
+        version: 1,
+        confirmations: [typo],
+        requests: [{ report: ID, receivedOn: today, 'anna@example.test': 1 }],
+      }),
+    );
+    const said = 'Uwaga: tych pól z pliku decyzji program nie zna i ich nie czyta:';
+    const r = await status(...FILE);
+    expect(r.stderr).toContain(`${said} confirmations[0].evidance, requests[0].(pominięto)`);
+    expect(r.stderr).not.toContain('anna@');
+    let err = '';
+    const made = await main(
+      [
+        ...['report', 'create', '--client', 'Sklep', '--project', 'sklep', '--case', 'A-1'],
+        ...['--deletion', 'raport.json', '--decisions', 'decyzje.yaml', '-o', 'raport-z-polem'],
+      ],
+      { stdout: () => {}, stderr: (t) => (err += t), cwd: dir, env: {} },
+    );
+    expect([made, err.includes(`${said} confirmations[0].evidance`)]).toEqual([0, true]);
+    await status(...confirm('przelewy24:transaction'));
+    rmSync(DECISIONS);
+    expect((await status(...ASSIGN, ...EXTENDED)).stderr).not.toContain(said);
+  });
+
+  it('told on a day that has not come: the sentence says so, and the month keeps its real end', async () => {
+    const received = addDays(today, -19);
+    const end = responseDeadline(`${received}T12:00:00Z`).deadline;
+    const r = await status(
+      ...[...FILE, '--assign-to', 'sklep', '--received', received, '--due', addDays(today, 40)],
+      ...['--reason', 'wiele wniosków naraz', '--told-on', addDays(today, 2)],
+    );
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain(
+      `dzień zawiadomienia osoby ${addDays(today, 2)} jeszcze nie nadszedł`,
+    );
+    expect(r.stderr).toContain(`od ${received} do ${end}`);
+  });
+
+  it('the help names --due once, and a wrong day is refused in Polish', async () => {
+    let out = '';
+    await main(['--help'], { stdout: (t) => (out += t), stderr: () => {}, cwd: dir, env: {} });
+    const part = /Options \(request-status\):[\s\S]*?\n\n/.exec(out)?.[0] ?? '';
+    expect(part.match(/^ +--due /gm)).toHaveLength(1);
+    for (const args of [
+      [...FILE, '--assign-to', 'sklep', '--received', '2026-02-30'],
+      [...ASSIGN, '--due', 'jutro'],
+      [...ASSIGN, '--reason', 'wiele wniosków', '--told-on', '31.12.2026'],
+    ]) {
+      const r = await status(...args);
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain(
+        `W ${String(args.at(-2))} podaj prawdziwy dzień w postaci RRRR-MM-DD`,
+      );
+      expect(r.stderr).not.toMatch(/calendar|has passed/);
+    }
+  });
 });

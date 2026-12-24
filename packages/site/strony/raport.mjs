@@ -40,6 +40,10 @@ export const krok = (t) =>
   ].find(([re]) => re.test(t))?.[1] ?? t;
 const lista = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} i ${a.at(-1)}`);
 
+/** Wiersz wyjścia programu, znak w znak; w wierszu z polem każda część (kategoria, pole, plik) może na telefonie stanąć w osobnej linii. */
+export const wiersz = (l) =>
+  /^ {2}\S/.test(l) ? esc(l).replace(/( {2,})?(\S+(?: \S+)*)/g, (_, sp = '', cz) => `<span class="cz">${sp}${cz}</span>`) : esc(l);
+
 /** Podział otwartych zadań na cztery powody (suma musi dać openCount). */
 export function powody(j) {
   const t = j.openTasks;
@@ -86,7 +90,27 @@ export function powody(j) {
   ];
 }
 
-export function raportPrzykladowy(j) {
+/** Pierwszy przykład: te same wiersze, co w sekcji #raport strony głównej, i nagrane wyjście polecenia check (dol/dane/sciezka-pola.json).
+    Nic nie jest tu przepisane ręcznie; gdy strona główna i nagranie mówią co innego, budowanie staje. */
+export function kontrola(stronaGlowna, sciezka) {
+  const lista = stronaGlowna.split('data-klin="raport"')[1]?.split('</ul>')[0] ?? '';
+  const pola = [
+    ...lista.matchAll(
+      /data-pole="([^"]+)"[^>]*>\s*<summary[^>]*>\s*<code class="pole">([^<]+)<\/code><span class="co">([^<]+)<\/span><(?:b|span) class="(brak|jest)">([^<]+)</g,
+    ),
+  ].map(([, id, pole, co, stan, napis]) => ({ id, pole, co, brak: stan === 'brak', napis }));
+  const nagrane = sciezka.pola.map((p) => ({ id: p.id, check: p.etapy.znajdz.wyjscia.find((w) => w.krok === 'check-fail') }));
+  const zle = nagrane.filter((p) => p.check);
+  if (
+    pola.length !== nagrane.length ||
+    zle.length !== 1 ||
+    pola.some((p) => p.pole !== p.id || p.brak !== (p.id === zle[0].id) || !nagrane.some((n) => n.id === p.id))
+  )
+    throw new Error('raport: wiersze strony głównej nie zgadzają się z nagranym wynikiem check');
+  return { wersja: sciezka.wersja, pola, polecenie: zle[0].check.polecenie, kod: zle[0].check.kod, linie: zle[0].check.linie };
+}
+
+export function raportPrzykladowy(j, k) {
   const P = powody(j);
   const done = j.items.filter((i) => i.status === 'done');
   const kept = j.items.filter((i) => i.status === 'kept');
@@ -117,9 +141,21 @@ export function raportPrzykladowy(j) {
       <details class="pelne"><summary>Pełne brzmienie (${zad(g.zadania.length)})</summary><ul>${g.zadania.map((t) => `<li>${esc(t.text.replace(/^Sprawa: /, ''))}</li>`).join('')}</ul></details>${fuga(n)}</li>`;
   }).join('');
 
+  // jedno pole bez wpisu: tylko przy nim spoina jest otwarta i wpuszcza światło, pola z wpisem leżą równo
+  const pola = k.pola
+    .map((p) =>
+      p.brak
+        ? `<li class="w zle"><p class="pole-w"><b>${p.co}</b><code>${esc(p.pole)}</code><strong class="brak">${p.napis}</strong></p>
+      <pre tabindex="0" aria-label="Wynik polecenia check"><span class="cicho">$ ${esc(k.polecenie)}</span>
+${k.linie.map(wiersz).join('\n')}
+<span class="cicho">kod wyjścia ${k.kod}</span></pre>${fuga(0)}</li>`
+        : `<li><p class="pole-w"><b>${p.co}</b><code>${esc(p.pole)}</code><span>${p.napis}</span></p></li>`,
+    )
+    .join('');
+
   return `${glowa({
-    tytul: `Przykładowy raport: ${j.client}`,
-    opis: `Przykład do nauki: wymyślony sklep ${j.client}, atrapy usług. Sprawa otwarta: dlaczego, kto robi następny krok i do kiedy.`,
+    tytul: 'Przykładowy raport: jedno pole bez wpisu w mapie',
+    opis: 'Przykład do nauki na wymyślonym projekcie: kontrola znalazła pole bez wpisu w mapie danych. Drugi przykład: wniosek o usunięcie danych, który czeka na decyzje ludzi.',
     sciezka: 'raport-przykladowy.html',
   })}${styl('raport')}
     <link rel="stylesheet" href="plyta.css" />
@@ -130,16 +166,26 @@ export function raportPrzykladowy(j) {
 ${naglowek('raport')}
 <main id="tresc">
   <div class="sprawa"><i class="bok-l" aria-hidden="true"></i><i class="bok-p" aria-hidden="true"></i>
+  <div class="kontrola">
+  <section class="hero pierwszy" aria-labelledby="k1-h">
+    <h1 id="k1-h"><span class="sklep">Przykładowy raport z kontroli, na wymyślonym projekcie</span><span class="otwarta">Jedno pole bez wpisu w mapie</span></h1>
+    <p class="wstep">Tak wygląda porównanie schematu z kodu z mapą danych.</p>
+    <!--if:release.pending--><p class="uczciwie">Wersja {{release.current}} pokazuje wynik w terminalu, czyli w oknie poleceń.</p><!--/if:release.pending-->
+    <ul class="pola">${pola}</ul>
+    <p class="dalej-1"><a class="przycisk" href="sprawdz-projekt.html" data-cta="raport-kontrola-sprawdz">Sprawdź swój projekt</a></p>
+  </section>
+  <div class="drugi"><h2 id="drugi-h">Drugi przykład: wniosek o&nbsp;usunięcie danych</h2></div>
+  </div>
   <section class="hero" aria-labelledby="r-h">
     <p class="kicker">Przykład do nauki: wymyślony sklep, atrapy usług</p>
-    <h1 id="r-h"><span class="sklep">Przykładowy raport: ${esc(j.client)}</span><span class="otwarta">${znakOtwarta}Sprawa otwarta</span></h1>
+    <h2 id="r-h"><span class="sklep">Przykładowy raport: ${esc(j.client)}</span><span class="otwarta">${znakOtwarta}Sprawa otwarta</span></h2>
     <p class="wstep"><span>Wniosek o usunięcie danych. ${zad(j.openCount)} czeka<span class="stan-m">, raport z ${esc(data(j.createdOn))}</span>.</span></p>
     <!--if:release.pending--><p class="uczciwie">Taki raport będzie <b>w następnej wersji</b>. Wersja {{release.current}} z npm pokazuje plan i wynik w terminalu i zgłasza kroki ręczne.</p><!--/if:release.pending-->
   </section>
 
   <section class="rzedy" aria-labelledby="dl-h">
     <h2 id="dl-h">Dlaczego otwarta, kto robi krok i do kiedy</h2>
-    <p class="mala">Termin przy każdym kroku to ostatni dzień na odpowiedź osobie. Wszystkie ${j.openCount} zadania są w tych czterech wierszach.</p>
+    <p class="mala">Termin przy każdym kroku to ostatni dzień na odpowiedź osobie. Wszystkie ${zad(j.openCount)} ${/zadania$/.test(zad(j.openCount)) ? 'są' : 'jest'} w tych czterech wierszach.</p>
     <ol>${wiersze}</ol>
   </section>
 

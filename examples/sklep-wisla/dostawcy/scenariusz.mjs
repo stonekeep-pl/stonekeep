@@ -22,7 +22,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { PGLiteSocketHandler, PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { wholeMessages } from '../../../tools/pglite/whole-messages.mjs';
 import { addCaseEvent, dateInZone, viewCase } from '../../../packages/core/dist/index.js';
 import { STUB_ENV as PLATNOSCI_ENV, startStubs as startPlatnosci } from '../atrapy.mjs';
 import { otworzSprawe } from '../sprawa.mjs';
@@ -61,6 +62,8 @@ async function scenariusz({ work, stops, say, projekt, dane, zgoda, poPrzebiegu 
     await db.exec(readFileSync(join(migracje, f), 'utf8'));
   await db.exec(readFileSync(join(PROJEKT, 'dane', 'seed.sql'), 'utf8'));
   await db.exec(dane);
+  // Without it a long statement stands still without a word: see the helper.
+  wholeMessages(PGLiteSocketHandler.prototype);
   const server = new PGLiteSocketServer({ db, port: 0, host: '127.0.0.1' });
   await server.start();
   stops.push(() => server.stop());
