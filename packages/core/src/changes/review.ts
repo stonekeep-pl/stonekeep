@@ -89,6 +89,8 @@ export interface ReviewChangesInput {
   record?: readonly string[] | undefined;
   /** Files of this change that nothing has read. */
   unread?: readonly UnreadFile[] | undefined;
+  /** Schema files that are there in the new version and that its scan could not read. */
+  notReadNow?: readonly string[] | undefined;
   /** New or changed calls to the network that the settings do not describe. */
   network?: readonly NetworkCall[] | undefined;
   /** Field id -> why the scanner took it for personal data. */
@@ -303,7 +305,15 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     });
   }
   const renamedFrom = new Set(renamed.values());
+  // a field of a file that is there and was not read is not known to be gone: a gap, never "zniknęło"
+  const notReadNow = new Set(input.notReadNow ?? []);
+  const unknownNow = new Map<string, string[]>();
   for (const f of of('field-removed')) {
+    const file = fieldsBefore.get(f.fieldId)?.location.file ?? f.location?.file;
+    if (f.hiddenBy === undefined && file !== undefined && notReadNow.has(file)) {
+      unknownNow.set(file, [...(unknownNow.get(file) ?? []), f.fieldId]);
+      continue;
+    }
     if (f.hiddenBy !== undefined)
       raws.push({
         kind: 'control-changed',
@@ -727,6 +737,13 @@ export function reviewRevisions(input: ReviewChangesInput): ChangeReview {
     // what may be broken comes before what could not be read
     ...unsettledGaps(items),
     ...(input.gaps ?? []),
+    ...[...unknownNow].map(
+      ([file, ids]) =>
+        `Nie odczytano pliku ${file}, choć jest w tej wersji, więc nie wiadomo, czy są w nim nadal pola: ${ids
+          .slice(0, 5)
+          .map((id) => `„${id}”`)
+          .join(', ')}${ids.length > 5 ? ` i jeszcze ${ids.length - 5}` : ''}`,
+    ),
     ...unreadGaps((input.unread ?? []).filter((u) => u.meant && !excused.has(fileSubject(u.file)))),
   ];
   const sorted = unique(items).sort(

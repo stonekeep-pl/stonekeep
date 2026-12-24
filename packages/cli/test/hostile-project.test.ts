@@ -458,6 +458,9 @@ describe('a file that one command would write and the others refuse', () => {
         /najwyżej około \d+ pól z danymi osobowymi \(około \d+, jeśli jej zasady/,
       );
       expect(r.stderr).toContain('szybki-start.md#duży-projekt-w-częściach');
+      expect(r.stderr).toContain(
+        'części wycięte z jednego folderu przez „exclude” mają wspólne zasady',
+      );
       // and pr, which finds no map, says the same way instead of sending back to scan
       const pr = await run(['check', dir, '--datamap', join(dir, 'nie-ma.json')], top);
       expect(pr.stderr).toContain('własne --config i --datamap');
@@ -469,6 +472,18 @@ describe('a file that one command would write and the others refuse', () => {
       // what fits for the writer is read by the readers
       expect((await run(['check', dir], top)).all).not.toMatch(/larger than|większy niż/);
     });
+  });
+
+  it('the docs give the same size of a part as the sentence', async () => {
+    const { fieldsPerPart } = await import('../../core/src/json-text.js');
+    const docs = readFileSync(
+      fileURLToPath(new URL('../../docs/szybki-start.md', import.meta.url)),
+      'utf8',
+    );
+    const spaced = (n: number): string => n.toLocaleString('pl-PL').replace(/\s/g, ' ');
+    const part = fieldsPerPart();
+    expect(docs).toContain(`około ${spaced(part.map)} pól`);
+    expect(docs).toContain(`około ${spaced(part.policy)}`);
   });
 
   it('policy --init writes the fields that fit, and says how many it left out', async () => {
@@ -488,6 +503,9 @@ describe('a file that one command would write and the others refuse', () => {
         /^# Szkic obejmuje \d+ z \d+ pól: więcej nie zmieści się/,
       );
       expect(r.stderr).toContain('Szkic obejmuje');
+      expect(r.stderr).toContain(
+        'części wycięte z jednego folderu przez „exclude” mają wspólne zasady',
+      );
       expect(Buffer.byteLength(r.stdout)).toBeLessThanOrEqual(most);
       expect(() => parsePolicy(r.stdout)).not.toThrow();
     });
@@ -543,6 +561,66 @@ describe('a file that is a schema only by its content and cannot be read', () =>
     writeFileSync(join(dir, 'src/obraz.ts'), Buffer.from([0xff, 0x00, 0xfe, 0x00, 0x00, 0x01]));
     expect((await run(['scan', dir], top)).code).toBe(EXIT_OK);
   });
+});
+
+describe('a file over the size of a schema, with no earlier map', () => {
+  const ENTITY =
+    "import { Column, Entity } from 'typeorm';\n@Entity()\nexport class Pacjent {\n  @Column() diagnoza: string;\n}\n";
+  const padding = (kb: number): string => `// ${'x'.repeat(kb * 1024)}\n`;
+
+  it('is a hole when its beginning shows a schema, and a warning when it does not', async () => {
+    const big = 5 * 1024 + 10;
+    const { top, dir } = place({
+      'src/pacjent.ts': `${ENTITY}${padding(big)}`,
+      'api/openapi.yaml': `openapi: 3.0.0\ncomponents:\n  schemas:\n    Pacjent:\n      properties:\n        pesel: { type: string }\n# ${'x'.repeat(big * 1024)}\n`,
+    });
+    const r = await run(['scan', dir, '--dry-run', '--json'], top);
+    expect(r.code).toBe(4);
+    const said = JSON.parse(r.stdout) as { incomplete: string[]; warnings: string[] };
+    for (const file of ['src/pacjent.ts', 'api/openapi.yaml'])
+      expect(said.incomplete.join('\n')).toMatch(
+        new RegExp(
+          `${file.replace('.', '\\.')}: larger than \\d+ bytes, and its beginning shows a schema`,
+        ),
+      );
+
+    // a large file of data, as a fixture or a lock file: by its beginning no schema, a warning
+    const data = place({ 'dane/zamowienia.json': `[${'{"a":1},'.repeat(800_000)}{"a":1}]` });
+    const quiet = await run(['scan', data.dir, '--dry-run', '--json'], data.top);
+    expect(quiet.code).toBe(EXIT_OK);
+    expect((JSON.parse(quiet.stdout) as { warnings: string[] }).warnings.join()).toContain(
+      'by its beginning it holds no schema',
+    );
+  }, 60_000);
+
+  it('pr: a field of a file that is there and was not read is not gone, it is a gap', async () => {
+    const { top, dir } = place({ 'src/pacjent.ts': ENTITY });
+    const git = (...args: string[]) =>
+      execFileSync('git', [
+        '-C',
+        dir,
+        '-c',
+        'user.name=x',
+        '-c',
+        'user.email=x@example.test',
+        ...args,
+      ]);
+    await run(['scan', dir], top);
+    expect(readFileSync(join(dir, 'stonekeep-datamap.json'), 'utf8')).toContain('Pacjent.diagnoza');
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a');
+    // the mark lies behind the beginning that is read, and a map is written anew without the earlier one
+    writeFileSync(join(dir, 'src/pacjent.ts'), `${padding(70)}${ENTITY}${padding(5 * 1024)}`);
+    rmSync(join(dir, 'stonekeep-datamap.json'));
+    await run(['scan', dir], top);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'b');
+    const r = await run(['pr', '--base', 'HEAD~1'], dir);
+    expect(r.all).not.toMatch(/zniknęło ze schematu: „Pacjent\.diagnoza”/);
+    expect(r.all).toContain('Nie odczytano pliku src/pacjent.ts, choć jest w tej wersji');
+    expect(r.code).not.toBe(EXIT_OK);
+  }, 60_000);
 });
 
 describe('a map of the largest size that is allowed', () => {

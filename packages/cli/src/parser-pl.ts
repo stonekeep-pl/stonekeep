@@ -79,6 +79,16 @@ const SENTENCES: readonly (readonly [RegExp, (...parts: string[]) => string])[] 
   ],
   [/^Could not parse (.+)$/, (f) => `${f}: nie udało się odczytać pliku`],
   [
+    /^Skipped (.+?): larger than (\d+) bytes, and its beginning shows a schema\. Split it, or list it under "exclude" if it holds no schema$/,
+    (f, n) =>
+      `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB), a jego początek pokazuje schemat. Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
+  ],
+  [
+    /^Skipped (.+?): larger than (\d+) bytes; by its beginning it holds no schema$/,
+    (f, n) =>
+      `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB); sądząc po jego początku, nie ma w nim schematu`,
+  ],
+  [
     new RegExp(`^Skipped (.+?): larger than (\\d+) bytes${LIST}$`),
     (f, n) =>
       `${f}: plik jest za duży (limit: ${Number(n) / 1024 / 1024} MB). Podziel go albo, jeśli nie ma w nim schematu, wpisz w „exclude”`,
@@ -142,7 +152,7 @@ export function mapTooLargePl(message: string): string {
       message,
     );
   if (!said) return message;
-  return `Mapa danych miałaby ${said[1] ?? ''} (pól: ${said[2] ?? ''}), a pozostałe polecenia czytają najwyżej ${said[3] ?? ''}. Nie zapisano jej, więc dotychczasowa mapa została bez zmian. Skanuj projekt w częściach, z których każda ma najwyżej około ${said[4] ?? ''} pól z danymi osobowymi (około ${said[5] ?? ''}, jeśli jej zasady mają objąć wszystkie): dla każdej części plik ustawień (wystarczy w nim „{}”) i własna mapa, „stonekeep scan <folder> --config <ustawienia> --datamap <mapa>”, a te same --config i --datamap dla check, pr i policy. Więcej: ${said[6] ?? ''}`;
+  return `Mapa danych miałaby ${said[1] ?? ''} (pól: ${said[2] ?? ''}), a pozostałe polecenia czytają najwyżej ${said[3] ?? ''}. Nie zapisano jej, więc dotychczasowa mapa została bez zmian. Skanuj projekt w częściach, z których każda ma najwyżej około ${said[4] ?? ''} pól z danymi osobowymi (około ${said[5] ?? ''}, jeśli jej zasady mają objąć wszystkie): dla każdej części plik ustawień (wystarczy w nim „{}”) i własna mapa, „stonekeep scan <folder> --config <ustawienia> --datamap <mapa>”, a te same --config i --datamap dla check i pr. Część we własnym folderze ma tam własne zasady; części wycięte z jednego folderu przez „exclude” mają wspólne zasady tego folderu. Więcej: ${said[6] ?? ''}`;
 }
 
 export function mapProblemPl(message: string): string {

@@ -231,7 +231,7 @@ export function mapTooLarge(text: string, fields: number): string | undefined {
   const bytes = Buffer.byteLength(text);
   if (bytes <= OWN_FILE_LIMITS.json) return undefined;
   const part = fieldsPerPart();
-  return `The data map would have ${megabytes(bytes)} (${fields} fields), more than the ${megabytes(OWN_FILE_LIMITS.json)} that the other commands read. Nothing was written. Scan the project in parts of at most about ${part.map} personal fields (${part.policy} if its policy is to hold them all): for each part a settings file (\`{}\` is enough) and its own map, \`stonekeep scan <folder> --config <settings> --datamap <map>\`, and the same --config and --datamap for check, pr and policy. More: ${PARTS_GUIDE}`;
+  return `The data map would have ${megabytes(bytes)} (${fields} fields), more than the ${megabytes(OWN_FILE_LIMITS.json)} that the other commands read. Nothing was written. Scan the project in parts of at most about ${part.map} personal fields (${part.policy} if its policy is to hold them all): for each part a settings file (\`{}\` is enough) and its own map, \`stonekeep scan <folder> --config <settings> --datamap <map>\`, and the same --config and --datamap for check and pr. A part in its own folder has its own policy there; parts cut out of one folder by "exclude" share the policy of that folder. More: ${PARTS_GUIDE}`;
 }
 
 export function writeDataMap(path: string, map: DataMap): void {

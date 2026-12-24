@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import {
   classify,
@@ -72,6 +72,32 @@ export const MAX_PROJECT_BYTES = 25 * 1024 * 1024;
 export const MAX_FIELDS = 200_000;
 /** For the whole scan, reading and judging. An ordinary project needs a second. */
 export const MAX_SCAN_MS = 300_000;
+
+/** How much of a file that is too large is read to see whether it is a schema. */
+const BEGINNING_BYTES = 64 * 1024;
+
+/** The first bytes of a file, never more: a file over the limit is not read into memory. */
+function beginningOf(path: string): string {
+  let file: number | undefined;
+  try {
+    file = openSync(path, 'r');
+    const buffer = Buffer.alloc(BEGINNING_BYTES);
+    return buffer.subarray(0, readSync(file, buffer, 0, BEGINNING_BYTES, 0)).toString('utf8');
+  } catch {
+    return '';
+  } finally {
+    if (file !== undefined) closeSync(file);
+  }
+}
+
+/** The marks by which the parsers know a schema: an entity of TypeORM, a JSON Schema or OpenAPI with fields. */
+function beginningShowsSchema(rel: string, head: string): boolean {
+  if (/\.[cm]?ts$/i.test(rel)) return looksLikeTypeOrm(head);
+  return (
+    /["']?(?:openapi|swagger|asyncapi|\$schema)["']?\s*:/.test(head) &&
+    /\b(?:properties|components|definitions)\b/.test(head)
+  );
+}
 
 /** A name that the scan would read as a schema. */
 function schemaLike(rel: string): boolean {
@@ -248,12 +274,20 @@ export function collectSchemaFields(
         return undefined;
       }
       if (found.size > MAX_FILE_BYTES) {
-        unread(
-          rel,
-          certain,
-          `Skipped ${rel}: larger than ${MAX_FILE_BYTES} bytes` +
-            (certain ? '. Split it, or list it under "exclude" if it holds no schema' : ''),
-        );
+        // a file that is a schema only by what it holds: its beginning tells, read without the rest
+        const shows = !certain && beginningShowsSchema(rel, beginningOf(abs));
+        if (certain || shows)
+          incomplete.push(
+            `Skipped ${rel}: larger than ${MAX_FILE_BYTES} bytes` +
+              (shows ? ', and its beginning shows a schema' : '') +
+              '. Split it, or list it under "exclude" if it holds no schema',
+          );
+        else
+          unread(
+            rel,
+            false,
+            `Skipped ${rel}: larger than ${MAX_FILE_BYTES} bytes; by its beginning it holds no schema`,
+          );
         return undefined;
       }
       const text = decodeSource(readFileSync(abs));

@@ -468,6 +468,7 @@ export async function compareRevisions(root: string, options: CompareOptions): P
       retention: now,
     },
     findings: review.result,
+    notReadNow: schemaFilesNotRead(config.root, [...checked.incomplete, ...checked.warnings]),
     unmapped: checked.unmapped,
     // a part that was not read could hold the field
     ...(checked.incomplete.length === 0 && { identities: checked.identities }),
@@ -499,6 +500,18 @@ export async function compareRevisions(root: string, options: CompareOptions): P
     today,
   });
   return { config, checked, review, changes, proposed };
+}
+
+/** Files that the scan of this version names as not read and that are there: their fields are not gone. */
+function schemaFilesNotRead(root: string, said: readonly string[]): string[] {
+  const files = said.flatMap((s) => {
+    const file =
+      /^(?:Skipped|Could not read|Could not parse|Failed to parse|Not judged) (.+?)(?::|;|,|$)/.exec(
+        s,
+      )?.[1];
+    return file === undefined ? [] : [file];
+  });
+  return [...new Set(files)].filter((file) => existsSync(join(root, file)));
 }
 
 /**

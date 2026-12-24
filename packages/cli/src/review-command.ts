@@ -173,7 +173,7 @@ function startPolicy(path: string, flags: PolicyFlags, plain: Io, io: Io): numbe
     ...(map.incomplete === true ? [PARTIAL_MAP_PL] : []),
     ...(left > 0
       ? [
-          `Szkic obejmuje ${map.fields.length - left} z ${map.fields.length} pól: więcej nie zmieści się w ${megabytes(OWN_FILE_LIMITS.policy)}, które czytają pr i check --base, a część miejsca zostaje na decyzje. Pozostałych pól (${left}) nie wpisano. Taki projekt prowadź w częściach, każdą z własnymi ustawieniami, mapą i zasadami.`,
+          `Szkic obejmuje ${map.fields.length - left} z ${map.fields.length} pól: więcej nie zmieści się w ${megabytes(OWN_FILE_LIMITS.policy)}, które czytają pr i check --base, a część miejsca zostaje na decyzje. Pozostałych pól (${left}) nie wpisano. Taki projekt prowadź w częściach we własnych folderach: każda ma tam własne ustawienia, mapę i zasady (policy --init zapisuje je w folderze części); części wycięte z jednego folderu przez „exclude” mają wspólne zasady tego folderu.`,
         ]
       : []),
   ];

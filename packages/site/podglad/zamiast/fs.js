@@ -67,3 +67,20 @@ export const renameSync = tylkoOdczyt;
 export const rmSync = tylkoOdczyt;
 export const rmdirSync = tylkoOdczyt;
 export const realpathSync = (p) => p;
+
+// The beginning of a file that is too large: a descriptor is the path itself, read from memory.
+const otwarte = new Map();
+let nastepny = 3;
+export function openSync(p) {
+  const b = pliki.get(norma(p));
+  if (!b) throw brak(norma(p));
+  const fd = nastepny++;
+  otwarte.set(fd, b);
+  return fd;
+}
+export function readSync(fd, bufor, od, ile, pozycja) {
+  const b = otwarte.get(fd);
+  if (!b) return 0;
+  return b.copy(bufor, od, pozycja ?? 0, (pozycja ?? 0) + ile);
+}
+export const closeSync = (fd) => void otwarte.delete(fd);

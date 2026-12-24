@@ -521,7 +521,7 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   this time loses no entry; a complete scan writes the map without the mark and drops what is gone. `ropa`, `policy
 --init`, `porady`, `dokumenty`, `pr`, `wydanie`, `report` and MCP say it in their result and in the document they
   write. 0.9.0 refuses a map with this field (exit 2, "Invalid datamap"), as it refuses a map of version 2.
-- **A command writes no file of the project that the others would refuse.** `scan` of more than about 90 000
+- **A command writes no file of the project that the others would refuse.** `scan` of more than about 94 000
   personal fields would write a map over the 25 MB that `check`, `pr` and the others read: it says so at once, writes
   nothing (the map before it stays), suggests scanning the parts of the project with their own settings and map, and
   ends with 4. `policy --init` writes the fields that fit in three quarters of the 3 MB of a policy, so that the
@@ -537,7 +537,7 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   could not be read, and "pliku schematu" only for SQL and Prisma.
 - **Words:** a map that is a real link out of the project is said to be a link (a name that only Windows reads as
   another place is not); a pipe in place of the settings, the policy or the rules is said in Polish. The sentence of a
-  map that would be too large says what works, with the numbers: parts of about 90 000 fields (25 000 if their policy
+  map that would be too large says what works, with the numbers: parts of about 94 000 fields (25 000 if their policy
   is to hold them all), a settings file per part (`{}` is enough), and the same --config and --datamap for every
   command; `pr` without a map says the same. The way is in docs/szybki-start.md.
 - **A map of the largest size that is allowed is checked**: lists of a project's size are no longer spread into the
