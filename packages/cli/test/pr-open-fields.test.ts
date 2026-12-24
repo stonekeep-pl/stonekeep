@@ -392,3 +392,37 @@ export const c = (z: Zgloszenie) => console.log('Uwagi: ' + z.uwagi);
     expect(await items(before, { 'src/a.ts': now })).toEqual([]);
   });
 });
+
+describe('a recipient that a person has named in "targets"', () => {
+  const CRM = `const ADRES = process.env.CRM_URL;
+export const f = (numer: number) => fetch(ADRES + '/zamowienia', { method: 'POST', body: \`\${numer}\` });
+`;
+  const review = async (targets: object, code = CRM) => {
+    const flows = JSON.stringify({ flows: { targets } });
+    const s = await shop({ 'stonekeep.config.json': flows }, { 'src/a.ts': code }, {});
+    return (await s.review()).items.map((i) => `${i.kind} ${i.recipient ?? ''}`);
+  };
+  const crm = (kind: string) => ({ name: 'crm', kind });
+
+  it('is no unknown one: by the variable, the constant or the host', async () => {
+    expect(await review({})).toEqual(['unknown-recipient process.env.CRM_URL']);
+    expect(await review({ CRM_URL: crm('own_service') })).toEqual([]);
+    expect(await review({ ADRES: crm('own_service') })).toEqual([]);
+    expect(await review({ CRM_URL: crm('external_service') })).toEqual([]);
+    const host = CRM.replace('process.env.CRM_URL', "'https://crm.example.com'");
+    expect(await review({ 'crm.example.com': crm('own_service') }, host)).toEqual([]);
+    expect(await review({ INNY_URL: crm('own_service') })).toEqual([
+      'unknown-recipient process.env.CRM_URL',
+    ]);
+  });
+
+  it('a known service stays a question, unless it runs in the company', async () => {
+    const ai = `import OpenAI from 'openai';
+const openai = new OpenAI();
+export const f = (x: string) => openai.responses.create({ model: 'm', input: x });
+`;
+    const named = (kind: string) => review({ openai: { name: 'model', kind } }, ai);
+    expect(await named('ai_service')).toEqual(['unknown-recipient openai']);
+    expect(await named('own_service')).toEqual([]);
+  });
+});

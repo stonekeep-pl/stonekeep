@@ -10,7 +10,7 @@ import type ts from 'typescript';
 import { StonekeepError } from '../errors.js';
 import { isComponentFile } from './component.js';
 import type { DataMap } from '../types.js';
-import { flowsConfigSchema, type FlowsConfigInput } from '../flows/config.js';
+import { flowsConfigSchema, type FlowsConfig, type FlowsConfigInput } from '../flows/config.js';
 import { loadTypeScript, type FileContext, type TypeScript } from '../flows/internal.js';
 import { isFunctionWithBody } from '../flows/scopes.js';
 import { constantInitializer, dottedName, memberOf, sinkOf, unwrap, walk } from '../flows/sinks.js';
@@ -102,7 +102,7 @@ export async function changedNetworkCalls(
         project: { paths: new Set<string>(), parse: () => undefined },
         tick,
       });
-      return callsOf(ctx, tick);
+      return callsOf(ctx, config.targets, tick);
     });
     return [...new Map(all.map((c) => [`${c.at} ${c.call.via}`, c])).values()];
   };
@@ -159,14 +159,14 @@ function parse(ts: TypeScript, { path, text }: SourceText): ts.SourceFile | unde
   return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
 }
 
-function callsOf(ctx: FileContext, tick: () => void): Found[] {
+function callsOf(ctx: FileContext, targets: FlowsConfig['targets'], tick: () => void): Found[] {
   const { ts } = ctx;
   const out: Found[] = [];
   walk(ts, ctx.sourceFile, (node) => {
     tick();
     if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return undefined;
     const found = networkCall(ctx, node);
-    if (found) {
+    if (found && !isDescribed(ctx, found, node, targets)) {
       const around = surroundings(ts, node);
       const lines = ts.getLineAndCharacterOfPosition;
       out.push({
@@ -253,6 +253,32 @@ function networkCall(ctx: FileContext, node: Call): Way | undefined {
   if (SERVICES.test(module)) return { via: module, recipient: module };
   if (!HTTP_LIBRARIES.has(module)) return undefined;
   return isOwnPath(ctx, first) ? undefined : named(module, addressOf(ctx, first));
+}
+
+/** Has a person written in `flows.targets` who that is, by any name that the address has in the code? */
+function isDescribed(
+  ctx: FileContext,
+  { via, recipient }: Way,
+  node: Call,
+  targets: FlowsConfig['targets'],
+): boolean {
+  // the package itself: what goes to a service is asked, unless the service is the company's own
+  if (recipient !== undefined && recipient === via)
+    return Object.hasOwn(targets, via) && targets[via]?.kind === 'own_service';
+  const names = [
+    ...(recipient === undefined ? [] : [recipient]),
+    ...namesOf(ctx, node.arguments?.[0]),
+  ];
+  return names.some((n) => [n, n.split('.').pop() ?? n].some((x) => Object.hasOwn(targets, x)));
+}
+
+/** `CRM_URL`, and what stands behind it: `process.env.CRM_URL`. */
+function namesOf(ctx: FileContext, address: ts.Expression | undefined, depth = 0): string[] {
+  const e = depth > MAX_DEPTH ? undefined : head(ctx, address);
+  const name = e && dottedName(ctx, e);
+  if (!name) return [];
+  const binding = name.root && ctx.resolve(name.root);
+  return [name.name, ...namesOf(ctx, constantInitializer(ctx, binding), depth + 1)];
 }
 
 const named = (via: string, recipient: string | undefined): Way => ({
