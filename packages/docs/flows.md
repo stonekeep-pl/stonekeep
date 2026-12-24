@@ -166,8 +166,8 @@ Raport ma część „Zakres analizy”. Wymienia w niej, z liczbą i miejscem w
 - dane w obiektach zagnieżdżonych w kolejnych obiektach, gdy droga jest zbyt długa, by ją śledzić;
 - pliki pominięte (testy, zminimalizowane biblioteki) i katalogi pominięte (`node_modules`, `vendor`,
   `build` i podobne);
-- pliki nieodczytane: z błędem składni, zbyt duże, zbyt głęboko zagnieżdżone, wygenerowane albo takie, na
-  które zabrakło czasu;
+- pliki nieodczytane: z błędem składni, zbyt duże, zbyt głęboko zagnieżdżone, wygenerowane, takie, które nie są
+  zwykłymi plikami (potok albo urządzenie), albo takie, na które zabrakło czasu;
 - dowiązania, które prowadzą poza projekt. Uruchom analizę w katalogu, do którego prowadzą;
 - pliki w językach, których ta analiza nie czyta.
 

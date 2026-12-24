@@ -200,6 +200,7 @@ const UNREAD: Readonly<Record<UnreadReason, string>> = {
   syntax: 'z błędem, przez który nie da się ich odczytać',
   size: 'za duże',
   binary: 'nie są tekstem',
+  'not-regular': 'nie są zwykłymi plikami (potok albo urządzenie)',
   generated: 'utworzone automatycznie',
   excluded: 'pominięte w ustawieniach',
   directory: 'w katalogach, których Stonekeep nie czyta',

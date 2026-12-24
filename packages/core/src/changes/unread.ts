@@ -21,6 +21,8 @@ export const UNREAD_REASONS = [
   'syntax',
   'size',
   'binary',
+  /** A pipe or a device in place of the file: what it holds nobody can see, and it is never opened. */
+  'not-regular',
   /** `@generated` at the top: the analysis skips it. */
   'generated',
   /** Left out by `exclude` in the settings. */
@@ -175,6 +177,8 @@ export function unreadReason({ reason, name }: Pick<UnreadFile, 'reason' | 'name
       return 'plik jest za duży';
     case 'binary':
       return 'to nie jest plik tekstowy';
+    case 'not-regular':
+      return 'to nie jest zwykły plik (potok albo urządzenie)';
     case 'generated':
       return 'oznaczony jako wygenerowany';
     case 'excluded':
@@ -210,6 +214,7 @@ const TO_DO: Partial<Record<UnreadReason, string>> = {
   excluded: 'Zapisz exclude osobną zmianą, którą ktoś zatwierdzi.',
   submodule: 'Sprawdź to repozytorium osobno.',
   binary: 'Usuń z niego znaki, które nie są tekstem.',
+  'not-regular': 'Postaw w tym miejscu zwykły plik.',
   renamed: 'Przywróć nazwę i miejsce, w których Stonekeep czyta kod.',
   size: 'Podziel go na mniejsze.',
   syntax: 'Popraw go i uruchom sprawdzenie jeszcze raz.',

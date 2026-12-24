@@ -531,6 +531,10 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   a TypeScript entity, a JSON Schema or an OpenAPI file that is a pipe always makes the scan incomplete (exit 4), and
   one that is too large or no text does so when the earlier map has fields from it, which are then kept. Without
   fields in the map it stays a warning.
+- **A changed source that is a pipe or a device** is said as such ("to nie jest zwykły plik (potok albo urządzenie)",
+  "Postaw w tym miejscu zwykły plik."; reason `not-regular` in `--format json`), in `pr` and in the client's report of
+  `wydanie`, instead of "not a text file". `pr` says "Nie odczytano pliku" for a TypeScript, JSON or YAML file that
+  could not be read, and "pliku schematu" only for SQL and Prisma.
 - **Words:** a map that is a real link out of the project is said to be a link (a name that only Windows reads as
   another place is not); a pipe in place of the settings, the policy or the rules is said in Polish. The sentence of a
   map that would be too large says what works, with the numbers: parts of about 90 000 fields (25 000 if their policy

@@ -5,7 +5,15 @@
  * with real pipes on Linux (hostile-project.test.ts), where an open would hang the whole test.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -181,6 +189,57 @@ describe('a file of the project that is a pipe is looked at, never opened', () =
     for (const name of sources) expect(said.incomplete.join('\n')).toContain(name);
     state.pipes.clear();
     expect(filesOf()).toEqual(before);
+  });
+
+  it('a changed source that is a pipe is said as such in pr and in the report of wydanie', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stonekeep-rury-kod-'));
+    temps.push(dir);
+    const put = (name: string, text: string): void => {
+      mkdirSync(join(dir, name, '..'), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    };
+    put('db/1.sql', 'CREATE TABLE users (id int, email text, telefon text);\n');
+    put('src/user.ts', 'export interface User { email: string; telefon: string }\n');
+    put('src/kurs.ts', "export const kurs = () => fetch('https://kursy.example.invalid/eur');\n");
+    put(
+      'stonekeep.config.json',
+      JSON.stringify({
+        flows: {
+          models: { User: 'users' },
+          modelModules: { User: ['src/user.ts'] },
+          http: {
+            client: 'axios',
+            targets: { KURIER_URL: { name: 'kurier', kind: 'external_service' } },
+          },
+        },
+      }),
+    );
+    await run(['scan'], dir);
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'a');
+    put('src/kurs.ts', "export const kurs = () => fetch('https://kursy.example.invalid/usd');\n");
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'b');
+    state.pipes.add(resolve(dir, 'src/kurs.ts').toLowerCase());
+    const json = await run(['pr', '--base', 'HEAD~1', '--format', 'json'], dir);
+    const review = JSON.parse(json.out) as { unread: { file: string; reason: string }[] };
+    expect(review.unread).toContainEqual(
+      expect.objectContaining({ file: 'src/kurs.ts', reason: 'not-regular' }),
+    );
+    const text = await run(['pr', '--base', 'HEAD~1'], dir);
+    expect(text.out).toContain('to nie jest zwykły plik (potok albo urządzenie)');
+    expect(text.out).not.toContain('to nie jest plik tekstowy');
+    const out = folder();
+    await run(['wydanie', '--base', 'HEAD~1', '--client', 'K', '-o', join(out, 'r')], dir);
+    const report = (readdirSync(out, { recursive: true }) as string[])
+      .filter((name) => /\.(?:html|md|json)$/.test(name))
+      .map((name) => readFileSync(join(out, name), 'utf8'))
+      .join('\n');
+    expect(report.length).toBeGreaterThan(0);
+    expect(report).toContain('nie są zwykłymi plikami');
+    expect(report).not.toContain('nie są tekstem');
+    expect(state.opened).toEqual([]);
   });
 
   it('a schema file that is a pipe makes the scan incomplete, and is named', async () => {

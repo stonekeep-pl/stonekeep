@@ -99,7 +99,8 @@ a nagłówek mówi na przykład: „Bez zatrzymania, ale 2 zmienione pliki nie z
 - test programu albo zminimalizowana biblioteka,
 - kod w projekcie bez sekcji `flows`.
 
-Inaczej jest z plikiem z kodem, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, prowadzi
+Inaczej jest z plikiem z kodem, który program miał przeczytać, a nie przeczytał: ma błąd składni, jest za duży, nie jest
+zwykłym plikiem (potok albo urządzenie, którego program nigdy nie otwiera), prowadzi
 jako dowiązanie do kodu spoza projektu, jest zbyt zagnieżdżony, nie dał się otworzyć albo zabrakło na niego czasu (limit to
 30 sekund na wersję). Wtedy porównanie jest niepełne i kod wyjścia to 1, bo w takim pliku może być to, czego zabraniają
 zasady. Plik przejrzany ręcznie możesz dopuścić wyjątkiem `unread-file` z terminem. Zmienione pliki są czytane najpierw.

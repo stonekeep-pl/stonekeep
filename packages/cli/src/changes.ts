@@ -505,10 +505,14 @@ export async function compareRevisions(root: string, options: CompareOptions): P
  * A schema file that was not read, or one that was read and whose names were not all judged: in a big
  * project its other tables can be asked about in the same result, so the words must not say "not read".
  */
-function unreadSchema(item: string): string {
-  return /^Not judged /.test(item)
-    ? parserProblemPl(item)
-    : `Nie odczytano pliku schematu: ${parserProblemPl(item)}`;
+export function unreadSchema(item: string): string {
+  if (/^Not judged /.test(item)) return parserProblemPl(item);
+  // SQL and Prisma are schemas by their name; TypeScript, JSON and YAML only by what they hold
+  const file = /^(?:Skipped|Could not read|Could not parse|Failed to parse) (.+?)(?::|$)/.exec(
+    item,
+  )?.[1];
+  const byContent = file !== undefined && /\.(?:[cm]?ts|json|ya?ml)$/i.test(file);
+  return `${byContent ? 'Nie odczytano pliku' : 'Nie odczytano pliku schematu'}: ${parserProblemPl(item)}`;
 }
 
 /** Nothing was compared when the earlier version had no room, so there is no result to show either. */
@@ -1314,6 +1318,7 @@ function unreadFiles(
       case 'syntax':
       case 'not-finished':
       case 'binary':
+      case 'not-regular':
         return isCode;
       case 'library':
         // by its name it was never meant to be read; by its long lines it may have been read before
@@ -1411,7 +1416,10 @@ function unreadFiles(
 /** The analysis only says that it skipped the file. */
 function notRead(path: string): Pick<UnreadFile, 'reason'> {
   try {
-    if (statSync(path).size > MAX_FILE_BYTES) return { reason: 'size' };
+    const found = statSync(path);
+    // a pipe or a device: nobody can say what it holds, and it is never opened
+    if (!found.isFile()) return { reason: 'not-regular' };
+    if (found.size > MAX_FILE_BYTES) return { reason: 'size' };
   } catch {
     return { reason: 'not-finished' };
   }
