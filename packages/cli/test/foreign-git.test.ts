@@ -3,7 +3,7 @@
  * file must not make `pr`, `wydanie` and the other commands run a program, read another repository or
  * write any index.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -11,16 +11,21 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { main, type Io } from '../src/index.js';
 
+/** git starts of one `pr` on a small project (29 on 24.12): the config three times, then each question once. */
+const GIT_STARTS_OF_PR = 32;
 const temps: string[] = [];
 afterAll(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true })));
 const folder = (name: string): string => {
@@ -279,6 +284,7 @@ describe('the git config of the project starts nothing', () => {
     async () => {
       for (const name of ['index', 'config']) {
         const dir = project();
+        await run(['scan'], dir);
         rmSync(join(dir, '.git', name));
         execFileSync('mkfifo', [join(dir, '.git', name)]);
         const r = await run(['pr', '--base', 'HEAD~1'], dir);
@@ -347,4 +353,306 @@ describe('a .git file', () => {
     expect(s.code).toBe(1);
     expect(s.out).toContain('„klienci.pesel3”');
   });
+});
+
+describe('a path that a file of the repository writes', () => {
+  /** A share that does not exist: refused by its name, so nothing waits for it. */
+  const FAR = '//127.0.0.1/nie-ma-takiego-udzialu/r';
+  const refusedFast = async (dir: string): Promise<void> => {
+    await run(['scan'], dir);
+    const started = Date.now();
+    const r = await run(['pr', '--base', 'HEAD~1'], dir);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain('innym komputerze');
+    expect(Date.now() - started).toBeLessThan(15_000);
+  };
+  /** A linked work tree, whose files in the main repository a test then changes. */
+  const linked = (): { main: string; tree: string; admin: string } => {
+    const main = project();
+    git(main, 'add', '-A');
+    git(main, 'commit', '-q', '-m', 'c');
+    const tree = join(folder('drzewo'), 'w');
+    git(main, 'worktree', 'add', '-q', tree, 'HEAD');
+    return { main, tree, admin: join(main, '.git/worktrees/w') };
+  };
+
+  it('to another computer, in the .git file', async () => {
+    const dir = project();
+    rmSync(join(dir, '.git'), { recursive: true, force: true });
+    writeFileSync(join(dir, '.git'), `gitdir: ${FAR}/.git\n`);
+    await refusedFast(dir);
+  });
+
+  it('to another computer, in commondir and in the way back of a linked work tree', async () => {
+    const one = linked();
+    writeFileSync(join(one.admin, 'commondir'), `${FAR}/.git\n`);
+    await refusedFast(one.tree);
+    const two = linked();
+    writeFileSync(join(two.admin, 'gitdir'), `${FAR}/w/.git\n`);
+    await refusedFast(two.tree);
+  });
+
+  it('to another repository in the alternates, by any way, and a linked folder of objects', async () => {
+    const dir = project();
+    await run(['scan'], dir);
+    const objects = join(dir, '.git/objects');
+    const alternates = join(objects, 'info/alternates');
+    const other = project();
+    const otherObjects = join(other, '.git/objects');
+    const refused = async (): Promise<void> => {
+      const r = await run(['pr', '--base', 'HEAD~1'], dir);
+      expect(r.code).toBe(2);
+      expect(r.out).toContain('git repack -a -d');
+    };
+    writeFileSync(alternates, `${otherObjects.replace(/\\/g, '/')}\n`);
+    await refused();
+    writeFileSync(alternates, `${relative(objects, otherObjects).replace(/\\/g, '/')}\n`);
+    await refused();
+    writeFileSync(alternates, `${FAR}/objects\n`);
+    await refusedFast(dir);
+    rmSync(alternates);
+    writeFileSync(join(objects, 'info/http-alternates'), 'https://example.invalid/objects\n');
+    await refused();
+    rmSync(join(objects, 'info/http-alternates'));
+    expect([0, 1]).toContain((await run(['pr', '--base', 'HEAD~1'], dir)).code);
+
+    // the folder of objects itself, moved away and linked back
+    const away = join(folder('obiekty'), 'objects');
+    renameSync(objects, away);
+    symlinkSync(away, objects, 'junction');
+    const r = await run(['pr', '--base', 'HEAD~1'], dir);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain('git clone --no-local');
+  });
+
+  it('git reads its own config from a folder that is no project', async () => {
+    const dir = project();
+    // node installed inside another project, as the npm package "node" does
+    const host = folder('node-w-projekcie');
+    git(host, 'init', '-q');
+    mkdirSync(join(host, 'bin'));
+    // the person's config takes a key only inside that project; found there, it would come into the run
+    const home = folder('dom');
+    const extra = join(home, 'w-projekcie.cfg');
+    writeFileSync(extra, '[core]\n\tautocrlf = input\n');
+    const slash = (p: string): string => p.replace(/\\/g, '/');
+    writeFileSync(
+      join(home, '.gitconfig'),
+      `[includeIf "gitdir/i:${slash(host)}/.git"]\n\tpath = ${slash(extra)}\n`,
+    );
+    const { git: ours } = await import('../../core/src/git.js');
+    const execPath = process.execPath;
+    process.execPath = join(host, 'bin', 'node');
+    vi.stubEnv('HOME', home);
+    let said = '';
+    try {
+      const r = ours(dir, ['config', 'core.autocrlf']);
+      said = Buffer.isBuffer(r) ? r.toString().trim() : '';
+    } finally {
+      process.execPath = execPath;
+      vi.unstubAllEnvs();
+    }
+    expect(said).not.toBe('input');
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'a pipe in place of an object ends in time, with a sentence',
+    async () => {
+      const dir = project();
+      const head = git(dir, 'rev-parse', 'HEAD').trim();
+      const object = join(dir, '.git/objects', head.slice(0, 2), head.slice(2));
+      rmSync(object, { force: true });
+      execFileSync('mkfifo', [object]);
+      const { git: ours } = await import('../../core/src/git.js');
+      const r = ours(dir, ['cat-file', '-p', head], undefined, 2000);
+      expect(Buffer.isBuffer(r) ? '' : r.stderr).toContain('nie skończył w ciągu 2 s');
+    },
+    20_000,
+  );
+});
+
+describe('what else could change what is read', () => {
+  const ours = async () => (await import('../../core/src/git.js')).git;
+  const text = (r: Buffer | { stderr: string }): string =>
+    Buffer.isBuffer(r) ? r.toString().trim() : `FAILED ${r.stderr}`;
+  /** The project, and a commit beside its history that holds a table of another client. */
+  const withStranger = (): { dir: string; parent: string; stranger: string } => {
+    const dir = project();
+    const parent = git(dir, 'rev-parse', 'HEAD~1').trim();
+    git(dir, 'stash', '-u', '-q');
+    git(dir, 'switch', '-q', '-c', 'obcy', 'HEAD~1');
+    writeFileSync(join(dir, 'db/9.sql'), 'CREATE TABLE cudza (pesel_cudzy text);\n');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'obcy');
+    const stranger = git(dir, 'rev-parse', 'HEAD').trim();
+    git(dir, 'switch', '-q', 'main');
+    git(dir, 'branch', '-q', '-D', 'obcy');
+    git(dir, 'stash', 'pop', '-q');
+    return { dir, parent, stranger };
+  };
+
+  it('a replacement or a graft does not change a commit named by its id', async () => {
+    const ask = await ours();
+    const one = withStranger();
+    git(one.dir, 'replace', one.parent, one.stranger);
+    expect(text(ask(one.dir, ['cat-file', '-p', `${one.parent}:db/2.sql`]))).toContain('FAILED');
+    expect(text(ask(one.dir, ['ls-tree', '-r', '--name-only', one.parent]))).not.toContain('9.sql');
+
+    const two = withStranger();
+    writeFileSync(
+      join(two.dir, '.git/info/grafts'),
+      `${git(two.dir, 'rev-parse', 'HEAD').trim()} ${two.stranger}\n`,
+    );
+    expect(text(ask(two.dir, ['rev-parse', 'HEAD~1']))).toBe(two.parent);
+  });
+
+  it('no GIT_ variable of the person reaches git', async () => {
+    const ask = await ours();
+    const one = withStranger();
+    const graft = join(folder('przeszczep'), 'grafts');
+    writeFileSync(graft, `${git(one.dir, 'rev-parse', 'HEAD').trim()} ${one.stranger}\n`);
+    const trace = join(folder('slad'), 'trace.json');
+    vi.stubEnv('GIT_GRAFT_FILE', graft);
+    vi.stubEnv('GIT_TRACE2_EVENT', trace);
+    vi.stubEnv('GIT_REPLACE_REF_BASE', 'refs/inne/');
+    try {
+      expect(text(ask(one.dir, ['rev-parse', 'HEAD~1']))).toBe(one.parent);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(existsSync(trace)).toBe(false);
+  });
+
+  it('HOME of the person does not choose what git ignores', async () => {
+    const ask = await ours();
+    const dir = project();
+    const home = folder('dom');
+    mkdirSync(join(home, '.config/git'), { recursive: true });
+    writeFileSync(join(home, '.config/git/ignore'), '*.sql\n');
+    writeFileSync(join(home, '.config/git/attributes'), '* filter=zly\n');
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'));
+    try {
+      expect(text(ask(dir, ['ls-files', '--others', '--exclude-standard']))).toContain('db/3.sql');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('a split index is read, and an index that cannot be read is said', async () => {
+    const dir = project();
+    await run(['scan'], dir);
+    writeFileSync(join(dir, 'db/4.sql'), 'ALTER TABLE klienci ADD COLUMN pesel2 char(11);\n');
+    git(dir, 'add', 'db/4.sql');
+    git(dir, 'update-index', '--split-index');
+    expect(readdirSync(join(dir, '.git')).some((f) => f.startsWith('sharedindex.'))).toBe(true);
+    const split = await run(['pr', '--base', 'HEAD~1'], dir);
+    expect(split.out).toContain('„klienci.pesel2”');
+    expect(split.out).not.toContain('Nie ustalono');
+
+    for (const f of readdirSync(join(dir, '.git')).filter((n) => n.startsWith('sharedindex.')))
+      rmSync(join(dir, '.git', f));
+    const broken = await run(['pr', '--base', 'HEAD~1'], dir);
+    expect(broken.code).not.toBe(0);
+    expect(broken.out).toMatch(/Nie ustalono|nie może odczytać|cannot read|Cannot read/);
+  });
+
+  it('a relative folder is the folder from where the program runs', async () => {
+    const ask = await ours();
+    const dir = project();
+    expect(text(ask(relative(process.cwd(), dir), ['rev-parse', '--show-toplevel']))).not.toContain(
+      'FAILED',
+    );
+  });
+
+  it('a command leaves no folder of its own behind, and the next one removes those of a killed one', async () => {
+    const dir = project();
+    await run(['scan'], dir);
+    const tmp = folder('tmp');
+    const old = join(tmp, 'stonekeep-git-zabity');
+    mkdirSync(old);
+    utimesSync(old, new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
+    const fresh = join(tmp, 'stonekeep-base-dzisiejszy');
+    mkdirSync(fresh);
+    vi.stubEnv('TMPDIR', tmp);
+    vi.stubEnv('TEMP', tmp);
+    vi.stubEnv('TMP', tmp);
+    try {
+      await run(['pr', '--base', 'HEAD~1'], dir);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(readdirSync(tmp).sort()).toEqual(['stonekeep-base-dzisiejszy']);
+  });
+
+  it('one command starts git a few times, not for each question again', async () => {
+    const dir = project();
+    await run(['scan'], dir);
+    const { gitStarts } = await import('../../core/src/git.js');
+    const before = gitStarts();
+    await run(['pr', '--base', 'HEAD~1'], dir);
+    expect(gitStarts() - before).toBeLessThanOrEqual(GIT_STARTS_OF_PR);
+  });
+});
+
+const BIN = fileURLToPath(new URL('../bin/stonekeep.js', import.meta.url));
+const built = existsSync(fileURLToPath(new URL('../dist/index.js', import.meta.url)));
+
+describe.skipIf(process.platform === 'win32' || !built)('the built program', () => {
+  /** A git on PATH that writes each start down and, when asked, waits before it runs a question. */
+  const counting = (): { env: NodeJS.ProcessEnv; log: string } => {
+    const bin = folder('git-licznik');
+    const log = join(bin, 'starty');
+    const real = execFileSync('sh', ['-c', 'command -v git']).toString().trim();
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh\necho "$1" >> "${log}"\nif [ -n "$STONEKEEP_TEST_CZEKAJ" ] && [ "$1" != config ]; then sleep "$STONEKEEP_TEST_CZEKAJ"; fi\nexec "${real}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    return { env: { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}` }, log };
+  };
+  const starts = (log: string): number =>
+    existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0;
+
+  it('starts git a few times for one pr', async () => {
+    const dir = project();
+    await run(['scan'], dir);
+    const { env, log } = counting();
+    spawnSync(process.execPath, [BIN, 'pr', '--base', 'HEAD~1'], {
+      cwd: dir,
+      env,
+      stdio: 'ignore',
+    });
+    expect(starts(log)).toBeGreaterThan(0);
+    expect(starts(log)).toBeLessThanOrEqual(GIT_STARTS_OF_PR);
+  });
+
+  it.each([
+    ['Ctrl+C, to the whole group', 'SIGINT', true],
+    ['SIGTERM, to the program alone', 'SIGTERM', false],
+  ] as const)(
+    'leaves no folder after %s',
+    async (_, signal, group) => {
+      const dir = project();
+      await run(['scan'], dir);
+      const { env, log } = counting();
+      const tmp = folder('tmp');
+      const child = spawn(process.execPath, [BIN, 'pr', '--base', 'HEAD~1'], {
+        cwd: dir,
+        env: { ...env, TMPDIR: tmp, STONEKEEP_TEST_CZEKAJ: '3' },
+        stdio: 'ignore',
+        detached: group,
+      });
+      const ended = new Promise((done) => child.once('exit', done));
+      // until the program asks git its first question, with its own folder made
+      for (let i = 0; i < 100 && !readFileSync(log, { flag: 'a+' }).toString().includes('-c'); i++)
+        await new Promise((r) => setTimeout(r, 100));
+      expect(readdirSync(tmp).some((n) => n.startsWith('stonekeep-git-'))).toBe(true);
+      if (group && child.pid !== undefined) process.kill(-child.pid, signal);
+      else child.kill(signal);
+      await ended;
+      expect(readdirSync(tmp).filter((n) => n.startsWith('stonekeep-'))).toEqual([]);
+    },
+    30_000,
+  );
 });

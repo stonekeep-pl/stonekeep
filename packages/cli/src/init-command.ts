@@ -360,8 +360,12 @@ const gitIn =
   (repo: string) =>
   (...args: string[]): string | undefined => {
     // the project is read, never started: see `git.ts` of the core
-    const result = git(repo, args);
-    return gitFailed(result) ? undefined : result.toString('utf8').trim();
+    try {
+      const result = git(repo, args, undefined, 10_000); // small questions, as before
+      return gitFailed(result) ? undefined : result.toString('utf8').trim();
+    } catch {
+      return undefined; // a .git that cannot be read: init works without git, as without a repository
+    }
   };
 
 /**

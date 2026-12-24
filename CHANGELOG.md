@@ -403,6 +403,15 @@ In Polish, one page: [Aktualizacja z 0.9.0](packages/docs/aktualizacja.md).
   file kept in LFS is compared as its pointer. Submodules are not looked into. A `.git` file or folder that leads to another
   repository is refused with a sentence, and so is a pipe in place of the index or the config; where no `.git` is found, git
   is not started. Linked work trees and submodules, whose repository points back, work as before.
+  A path that a file of the repository writes (the `.git` file, `commondir`, the way back of a linked tree, the work tree of
+  a submodule, `objects/info/alternates`) may not lead to another computer: on Windows merely looking there signs in with the
+  account of the person. It is refused by its name, unless the project lies on that share itself. Local alternates
+  The objects are those of the project's own `.git`: alternates that lead to another repository (also through
+  `http-alternates` or a folder of objects that is a link) are refused with what to do (`git repack -a -d`, then remove
+  the alternates file). Replacements and grafts do not change a commit, no `GIT_` variable of the person reaches git, and
+  git gets a `HOME` of its own, so an older git does not read a `.gitconfig` in the project. A split index is read.
+  Every git command stops after 10 minutes with a sentence. Temporary folders go also at Ctrl+C or a signal to stop, and
+  those that a killed run left are removed after a day.
 - **Files of a project name only files of that project.** `datamap` and `rulesFile` in `stonekeep.config.json` may
   not lead out of the folder: not by `..`, another drive, a share or a link. `"datamap": "../../x.json"` let `scan`
   write over any file. A map next to the project is named by a person: `stonekeep scan --datamap <file>`, and the

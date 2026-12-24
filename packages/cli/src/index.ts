@@ -14,7 +14,6 @@ import {
   loadConfig,
   oneQuestionPerField,
   oldNames,
-  openGitRun,
   printable,
   readDataMap,
   refuseForeignMap,
@@ -775,10 +774,18 @@ const SUBCOMMANDS: ReadonlySet<string> = new Set([
   'questionnaire',
 ]);
 
+const REPOSITORY_COMMANDS = new Set(['pr', 'zmiany', 'wydanie', 'release', 'report', 'init']);
+const readsRepository = (argv: readonly string[]): boolean =>
+  REPOSITORY_COMMANDS.has(argv[0] ?? '') ||
+  argv.some((a) => a === '--base' || a.startsWith('--base='));
+
 export async function main(argv: readonly string[], given: Io = defaultIo()): Promise<number> {
   const io = readable(given);
-  // one command reads the repository once; the panel serves for hours, so each request reads it anew
-  const close = argv[0] === 'panel' ? () => undefined : openGitRun();
+  // a command that reads the repository reads it once; the panel serves for hours and reads it anew
+  // for each request. The core is loaded here only for those commands, which load it anyway.
+  const close = readsRepository(argv)
+    ? (await import('@stonekeep/core')).openGitRun()
+    : () => undefined;
   try {
     return await run(argv, io);
   } catch (error) {

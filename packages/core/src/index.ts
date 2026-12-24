@@ -112,6 +112,7 @@ export {
   mapWithName,
 } from './review-base.js';
 export { failed as gitFailed, git, openGitRun, type GitFailure } from './git.js';
+export { makeTemporary, removeTemporary } from './temp-folders.js';
 export { renderReviewMarkdown, reviewMessage, type ReviewRenderOptions } from './review-render.js';
 export {
   POLICY_FILENAME,

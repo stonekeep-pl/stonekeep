@@ -7,12 +7,10 @@ import {
   closeSync,
   existsSync,
   lstatSync,
-  mkdtempSync,
   openSync,
   readFileSync,
   readSync,
   readlinkSync,
-  rmSync,
   statSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -78,6 +76,8 @@ import {
   type Transfer,
   type Unchecked,
   type UnreadFile,
+  makeTemporary,
+  removeTemporary,
 } from '@stonekeep/core';
 import { parserProblemPl } from './parser-pl.js';
 import { reviewAgainst, type ReviewWithVersions } from './review-command.js';
@@ -483,7 +483,7 @@ function readSchemaOf<T>(
 ): T {
   let root: string | undefined;
   try {
-    root = mkdtempSync(join(tmpdir(), 'stonekeep-schema-'));
+    root = makeTemporary('stonekeep-schema-');
     if (base.commit !== undefined)
       copyBaseFiles(config.root, base.commit, (f) => MAY_HOLD_SCHEMA.test(f), root);
     const datamapPath = join(root, relative(config.root, config.datamapPath));
@@ -491,7 +491,7 @@ function readSchemaOf<T>(
   } catch (error) {
     throw diskError(error);
   } finally {
-    if (root !== undefined) rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+    if (root !== undefined) removeTemporary(root);
   }
 }
 
@@ -680,7 +680,7 @@ async function codeTransfers(
   ]);
   let temp: string | undefined;
   try {
-    const folder = (temp = mkdtempSync(join(tmpdir(), 'stonekeep-base-')));
+    const folder = (temp = makeTemporary('stonekeep-base-'));
     const copied =
       base.commit === undefined
         ? undefined
@@ -814,7 +814,7 @@ async function codeTransfers(
       gaps: [`Nie sprawdzono kodu, choć projekt tego wymaga: ${reason(error)}`],
     };
   } finally {
-    if (temp !== undefined) rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+    if (temp !== undefined) removeTemporary(temp);
   }
 }
 

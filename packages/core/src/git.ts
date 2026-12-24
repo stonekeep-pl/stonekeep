@@ -16,45 +16,43 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { StonekeepError } from './errors.js';
+import { makeTemporary, removeTemporary, sweepTemporary } from './temp-folders.js';
 
 const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 /** Files of refs copied for one run; more is no repository that a person keeps by hand. */
 const MAX_REF_FILES = 200_000;
 
-/** Variables that a git hook sets or a person exports. They would point git at another place or config. */
-const REPOSITORY_VARIABLES = [
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_INDEX_FILE',
-  'GIT_PREFIX',
-  'GIT_COMMON_DIR',
-  'GIT_NAMESPACE',
-  'GIT_OBJECT_DIRECTORY',
-  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  'GIT_CONFIG',
-  'GIT_CONFIG_PARAMETERS',
-  'GIT_CONFIG_COUNT',
-  'GIT_CONFIG_GLOBAL',
-  'GIT_CONFIG_SYSTEM',
-  'GIT_CONFIG_NOSYSTEM',
-  'GIT_EXTERNAL_DIFF',
-  'GIT_PAGER',
-  'GIT_SSH',
-  'GIT_SSH_COMMAND',
-  'GIT_ASKPASS',
-  'GIT_CEILING_DIRECTORIES',
-];
+/**
+ * The environment of git: none of the person's GIT_ variables, which could point git at another folder,
+ * config, graft file or trace file, except where git itself is installed. Then ours.
+ */
+function environment(own: Record<string, string> | undefined): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(process.env))
+    if (!/^GIT_/i.test(name) || name.toUpperCase() === 'GIT_EXEC_PATH') env[name] = value;
+  return {
+    ...env,
+    LC_ALL: 'C',
+    LANGUAGE: 'C',
+    GIT_LITERAL_PATHSPECS: '1',
+    GIT_OPTIONAL_LOCKS: '0',
+    GIT_TERMINAL_PROMPT: '0',
+    // A partial clone downloads missing files by itself. Nothing here uses the network.
+    GIT_NO_LAZY_FETCH: '1',
+    GIT_ALLOW_PROTOCOL: 'none',
+    // replacements change what a commit holds, even one named by its id
+    GIT_NO_REPLACE_OBJECTS: '1',
+    ...own,
+  };
+}
 
 export interface GitFailure {
   stderr: string;
@@ -138,13 +136,38 @@ const real = (path: string): string | undefined => {
 const refused = (text: string): StonekeepError => new StonekeepError('SAFETY', text);
 const OWN_COPY = 'Porównaj z kopią projektu z własnym folderem .git.';
 
+/** The share of a path to another computer or a device (`//server/share`, `\\?\UNC\`, `\\.\`); undefined for a local one. */
+function shareOf(path: string): string | undefined {
+  const named = path.trim().replace(/\//g, '\\');
+  if (!named.startsWith('\\\\')) return undefined;
+  const parts = named.slice(2).split('\\');
+  // `\\?\UNC\server\share` is `\\server\share`
+  const at = (parts[0] === '?' || parts[0] === '.') && parts[1]?.toUpperCase() === 'UNC' ? 2 : 0;
+  return `${parts[at] ?? ''}\\${parts[at + 1] ?? ''}`.toLowerCase();
+}
+
+/**
+ * A path that a file of the repository names, resolved from `base`. One that leads to another computer is
+ * refused before anything looks at it: on Windows looking signs in there with the account of the person.
+ * Only a project that lies on that share itself may name it.
+ */
+function followed(base: string, written: string, project: string, file: string): string {
+  const path = resolve(base, written);
+  const far = shareOf(written) ?? shareOf(path);
+  if (far !== undefined && far !== shareOf(resolve(project)))
+    throw refused(
+      `${file} wskazuje miejsce na innym komputerze albo urządzenie. Niczego tam nie otwarto. ${OWN_COPY}`,
+    );
+  return path;
+}
+
 /** The common folder of a linked work tree, when it really holds this tree among its own. */
-function commonOf(gitDir: string, dotGit: string): string {
+function commonOf(gitDir: string, dotGit: string, project: string): string {
   const file = join(gitDir, 'commondir');
   if (!existsSync(file)) return gitDir;
   if (!plainFile(file))
     throw refused(`${file} nie jest zwykłym plikiem. Niczego nie odczytano. ${OWN_COPY}`);
-  const common = resolve(gitDir, readFileSync(file, 'utf8').trim());
+  const common = followed(gitDir, readFileSync(file, 'utf8').trim(), project, file);
   if (real(dirname(gitDir)) !== real(join(common, 'worktrees')))
     throw refused(
       `Repozytorium wskazane przez ${dotGit} przenosi odczyt do innego repozytorium. Niczego z niego nie odczytano. ${OWN_COPY}`,
@@ -157,18 +180,19 @@ function linkedGitDir(dotGit: string, folder: string): string | undefined {
   if (!plainFile(dotGit)) return undefined;
   const written = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(dotGit, 'utf8'))?.[1];
   if (written === undefined) return undefined;
-  const gitDir = resolve(folder, written);
+  const gitDir = followed(folder, written, folder, dotGit);
   // a linked work tree: `git worktree add` keeps the way back in `gitdir`
   const back = join(gitDir, 'gitdir');
   if (plainFile(back)) {
-    const named = readFileSync(back, 'utf8').trim();
-    if (real(resolve(gitDir, named)) === real(dotGit)) return gitDir;
+    const named = followed(gitDir, readFileSync(back, 'utf8').trim(), folder, back);
+    if (real(named) === real(dotGit)) return gitDir;
   }
   // a submodule: its repository lies in the one above and names this folder as its work tree
   const config = join(gitDir, 'config');
   if (plainFile(config)) {
     const tree = /^\s*worktree\s*=\s*(.+?)\s*$/m.exec(readFileSync(config, 'utf8'))?.[1];
-    if (tree !== undefined && real(resolve(gitDir, tree)) === real(folder)) return gitDir;
+    if (tree !== undefined && real(followed(gitDir, tree, folder, config)) === real(folder))
+      return gitDir;
   }
   return undefined;
 }
@@ -195,7 +219,7 @@ function repositoryOf(root: string): Repository | undefined {
         throw refused(
           `Plik ${dotGit} wskazuje repozytorium, które nie uznaje tego folderu za swój: ani za drzewo robocze, ani za moduł. Niczego z niego nie odczytano. ${OWN_COPY}`,
         );
-      return { top: folder, gitDir, common: commonOf(gitDir, dotGit) };
+      return { top: folder, gitDir, common: commonOf(gitDir, dotGit, folder) };
     }
     if (found !== undefined)
       throw refused(
@@ -206,8 +230,12 @@ function repositoryOf(root: string): Repository | undefined {
 }
 
 /** Entries of one config file as git reads it; `--no-includes`, so no other file is opened. */
-function entriesOf(args: readonly string[]): Entry[] | GitFailure {
-  const listed = run(['config', ...args, '--list', '-z'], {});
+function entriesOf(args: readonly string[], empty: string): Entry[] | GitFailure {
+  // from an empty folder, with a ceiling above it: git finds no repository to read on the way
+  const listed = run(['config', ...args, '--list', '-z'], {
+    cwd: empty,
+    env: { GIT_CEILING_DIRECTORIES: dirname(empty) },
+  });
   if (failed(listed)) return listed;
   return listed
     .toString('utf8')
@@ -224,10 +252,10 @@ function entriesOf(args: readonly string[]): Entry[] | GitFailure {
  * The config of the run. From the person's system and global config and from the repository only the keys
  * of TAKEN, from the repository also its format and extensions, each with a value that is checked here.
  */
-function configOf(repo: Repository): string | GitFailure {
+function configOf(repo: Repository, empty: string): string | GitFailure {
   const local = join(repo.common, 'config');
   if (!plainFile(local)) return { stderr: `${local} is not a regular file` };
-  const theirs = entriesOf(['--file', local, '--no-includes']);
+  const theirs = entriesOf(['--file', local, '--no-includes'], empty);
   if (broken(theirs)) return theirs;
   const worktreeConfig = theirs.some(
     ([key, value]) => key === 'extensions.worktreeconfig' && /^(?:true|yes|on|1)$/i.test(value),
@@ -236,13 +264,13 @@ function configOf(repo: Repository): string | GitFailure {
   let tree: Entry[] = [];
   if (worktreeConfig && repo.gitDir !== repo.common && existsSync(perTree)) {
     if (!plainFile(perTree)) return { stderr: `${perTree} is not a regular file` };
-    const read = entriesOf(['--file', perTree, '--no-includes']);
+    const read = entriesOf(['--file', perTree, '--no-includes'], empty);
     if (broken(read)) return read;
     tree = read;
   }
   // the person's own config, includes and all; a missing file is no failure
   const person = (['--system', '--global'] as const).flatMap((scope) => {
-    const read = entriesOf([scope, '--includes']);
+    const read = entriesOf([scope, '--includes'], empty);
     return broken(read) ? [] : read;
   });
   const version =
@@ -279,13 +307,73 @@ function configOf(repo: Repository): string | GitFailure {
   );
 }
 
+const REPACK =
+  'Niczego nie odczytano. Uruchom w projekcie „git repack -a -d”, a potem usuń plik .git/objects/info/alternates; albo porównaj w kopii z „git clone --no-local”.';
+
+/**
+ * The objects of the repository, and only those. `objects/info/alternates` lets git read the objects of
+ * another repository, so a version of this project could show a table that only the other one has. Each
+ * line is checked by its name first (a share is never touched) and refused when it leads out of this `.git`;
+ * so is a folder of objects that is a link to another place.
+ */
+function checkObjects(repo: Repository): void {
+  const objects = join(repo.common, 'objects');
+  const own = real(repo.common);
+  const inside = (path: string): boolean => {
+    const found = real(path);
+    return own !== undefined && found !== undefined && (found + sep).startsWith(own + sep);
+  };
+  if (lstatSync(objects).isSymbolicLink() || real(objects) !== join(own ?? '', 'objects'))
+    throw refused(
+      `Folder ${objects} prowadzi do innego miejsca. Niczego nie odczytano. Porównaj w kopii projektu z „git clone --no-local”.`,
+    );
+  const seen = new Set<string>();
+  const check = (folder: string, depth: number): void => {
+    if (depth > 5 || seen.has(folder)) return;
+    seen.add(folder);
+    const http = join(folder, 'info', 'http-alternates');
+    if (lstatSync(http, { throwIfNoEntry: false }) !== undefined)
+      throw refused(`Repozytorium czyta obiekty z innego miejsca (${http}). ${REPACK}`);
+    const file = join(folder, 'info', 'alternates');
+    if (lstatSync(file, { throwIfNoEntry: false }) === undefined) return;
+    if (!plainFile(file))
+      throw refused(`${file} nie jest zwykłym plikiem. Niczego nie odczytano. ${OWN_COPY}`);
+    for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+      if (line.trim() === '' || line.startsWith('#')) continue;
+      let written = line.trim();
+      if (written.startsWith('"'))
+        try {
+          written = JSON.parse(written) as string;
+        } catch {
+          // C quoting that JSON does not read: the path as written, which only adds to what is refused
+        }
+      const other = followed(folder, written, repo.top, file);
+      if (statSync(other, { throwIfNoEntry: false }) === undefined) continue; // git passes over it
+      if (!inside(other))
+        throw refused(`Repozytorium czyta obiekty z innego repozytorium (${file}). ${REPACK}`);
+      if (!statSync(other).isDirectory())
+        throw refused(
+          `${file} wskazuje coś, co nie jest folderem (na przykład potok albo urządzenie). Niczego nie odczytano. ${OWN_COPY}`,
+        );
+      check(other, depth + 1);
+    }
+  };
+  check(objects, 0);
+}
+
 /** Copies the plain files of a folder; links, pipes and devices stay behind. Returns how many it copied. */
-function copyPlain(from: string, to: string, budget: number): number {
+function copyPlain(
+  from: string,
+  to: string,
+  budget: number,
+  leave: readonly string[] = [],
+): number {
   let copied = 0;
   const walk = (source: string, target: string): void => {
     mkdirSync(target, { recursive: true });
     for (const entry of readdirSync(source, { withFileTypes: true })) {
       const path = join(source, entry.name);
+      if (source === from && leave.includes(entry.name)) continue;
       if (entry.isDirectory()) walk(path, join(target, entry.name));
       else if (entry.isFile()) {
         if (++copied > budget) throw new RangeError('too many');
@@ -301,7 +389,12 @@ interface Prepared {
   args: string[];
   env: Record<string, string>;
   folder: string;
+  /** Answers about refs and commits; in a run they cannot change, so each question is asked once. */
+  answers?: Map<string, Buffer | GitFailure>;
 }
+
+/** Questions whose answer depends only on the refs and objects of the run, not on the working tree. */
+const SETTLED = new Set(['rev-parse', 'merge-base', 'ls-tree']);
 
 /** The git folder of one run: what git needs to read the repository, and the config of the run. */
 function prepare(repo: Repository): Prepared | GitFailure {
@@ -317,30 +410,40 @@ function prepare(repo: Repository): Prepared | GitFailure {
   }
   if (!statSync(objects, { throwIfNoEntry: false })?.isDirectory())
     return { stderr: `not a git repository: ${objects} is not a folder` };
-  const config = configOf(repo);
-  if (broken(config)) return config;
-  const folder = mkdtempSync(join(tmpdir(), 'stonekeep-git-'));
+  checkObjects(repo);
+  const folder = makeTemporary('stonekeep-git-');
   try {
+    const config = configOf(repo, folder);
+    if (broken(config)) {
+      removeTemporary(folder);
+      return config;
+    }
     writeFileSync(join(folder, 'config'), config);
     writeFileSync(join(folder, 'pusty-config'), '');
     mkdirSync(join(folder, 'objects'));
     // the index is copied, so that git can refresh it without touching the repository
-    for (const name of ['HEAD', 'index', 'FETCH_HEAD', 'ORIG_HEAD', 'MERGE_HEAD'])
+    // a split index keeps most of itself in `sharedindex.<id>` beside it
+    const shared = readdirSync(repo.gitDir).filter((name) =>
+      /^sharedindex\.[0-9a-f]{40,64}$/.test(name),
+    );
+    for (const name of ['HEAD', 'index', 'FETCH_HEAD', 'ORIG_HEAD', 'MERGE_HEAD', ...shared])
       if (plainFile(join(repo.gitDir, name)))
         copyFileSync(join(repo.gitDir, name), join(folder, name));
     for (const name of ['packed-refs', 'shallow'])
       if (plainFile(join(repo.common, name)))
         copyFileSync(join(repo.common, name), join(folder, name));
     let budget = MAX_REF_FILES;
-    for (const name of ['refs', 'reftable', 'info']) {
-      budget -= copyPlain(join(repo.common, name), join(folder, name), budget);
+    // replacements and grafts change what a commit holds: they stay behind
+    const leave = { refs: ['replace'], reftable: [], info: ['grafts'] };
+    for (const name of ['refs', 'reftable', 'info'] as const) {
+      budget -= copyPlain(join(repo.common, name), join(folder, name), budget, leave[name]);
     }
     // a linked work tree keeps its own sparse checkout
     if (repo.gitDir !== repo.common)
-      copyPlain(join(repo.gitDir, 'info'), join(folder, 'info'), budget);
+      copyPlain(join(repo.gitDir, 'info'), join(folder, 'info'), budget, leave.info);
     mkdirSync(join(folder, 'refs'), { recursive: true });
   } catch (error) {
-    rmSync(folder, { recursive: true, force: true });
+    removeTemporary(folder);
     if (error instanceof RangeError)
       return { stderr: `the repository has more than ${MAX_REF_FILES} files of refs` };
     throw error;
@@ -363,81 +466,119 @@ function prepare(repo: Repository): Prepared | GitFailure {
       GIT_OBJECT_DIRECTORY: objects,
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_CONFIG_GLOBAL: join(folder, 'pusty-config'),
+      // a git older than 2.32 reads $HOME/.gitconfig whatever GIT_CONFIG_GLOBAL says, and HOME can lie in
+      // the project: the person's few keys were read before, here it finds nothing
+      HOME: folder,
+      XDG_CONFIG_HOME: folder,
     },
   };
 }
 
-/** The folders of the open run, one for each repository; outside of a run each command gets its own. */
-let current: Map<string, Prepared> | undefined;
-const opened = new Set<Map<string, Prepared>>();
-const removeAll = (run: Map<string, Prepared>): void => {
-  for (const p of run.values()) rmSync(p.folder, { recursive: true, force: true });
-  run.clear();
-  opened.delete(run);
+/**
+ * The folders of the open run, one for each repository; outside of a run each command gets its own. Kept
+ * on the global object, so that two copies of this module (one loaded through each entry of the package)
+ * see the same run.
+ */
+const held = ((globalThis as Record<symbol, unknown>)[Symbol.for('stonekeep.git.run')] ??= {}) as {
+  current?: Map<string, Prepared> | undefined;
 };
-process.once('exit', () => [...opened].forEach(removeAll));
+const removeAll = (run: Map<string, Prepared>): void => {
+  for (const p of run.values()) removeTemporary(p.folder);
+  run.clear();
+};
 
 /**
  * Opens a run: until the returned function is called, the commands read the repository as it was at the
  * first of them, and copy it once. A command line opens one for each command; a server for each request.
  */
 export function openGitRun(): () => void {
-  const previous = current;
+  sweepTemporary();
+  const previous = held.current;
   const run = new Map<string, Prepared>();
-  opened.add(run);
-  current = run;
+  held.current = run;
   return () => {
     removeAll(run);
-    current = previous;
+    held.current = previous;
   };
 }
 
+/** How long one git command may take; then it is stopped, for example at a pipe inside the repository. */
+export const GIT_LIMIT_MS = 10 * 60 * 1000;
+
 /** Run git without a shell. Returns the failure, because each step explains it differently. */
-export function git(root: string, args: readonly string[], input?: string): Buffer | GitFailure {
+export function git(
+  root: string,
+  args: readonly string[],
+  input?: string,
+  limitMs = GIT_LIMIT_MS,
+): Buffer | GitFailure {
+  root = resolve(root);
   const place = repositoryOf(root);
   // where no `.git` is found, git is not asked: it would look for a repository by itself
   if (place === undefined)
     return { stderr: 'fatal: not a git repository (or any of the parent directories): .git' };
   const key = `${place.gitDir}\0${place.top}`;
-  let own = current?.get(key);
-  const once = own === undefined && current === undefined;
+  let own = held.current?.get(key);
+  const once = own === undefined && held.current === undefined;
   if (own === undefined) {
     const made = prepare(place);
     if (broken(made)) return made;
     own = made;
-    current?.set(key, own);
+    if (held.current) held.current.set(key, { ...own, answers: new Map() });
+    own = held.current?.get(key) ?? own;
   }
+  const question =
+    own.answers && input === undefined && SETTLED.has(args[0] ?? '')
+      ? `${root}\0${args.join('\0')}`
+      : undefined;
+  const known = question === undefined ? undefined : own.answers?.get(question);
+  if (known !== undefined) return known;
   try {
-    return run([...own.args, '-C', root, '--no-pager', ...args], own.env, input);
+    const answer = run([...own.args, '-C', root, '--no-pager', ...args], {
+      env: own.env,
+      input,
+      cwd: own.folder,
+      limitMs,
+    });
+    if (question !== undefined) own.answers?.set(question, answer);
+    return answer;
   } finally {
-    if (once) rmSync(own.folder, { recursive: true, force: true });
+    if (once) removeTemporary(own.folder);
   }
 }
 
-function run(
-  args: readonly string[],
-  extra: Record<string, string>,
-  input?: string,
-): Buffer | GitFailure {
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...Object.fromEntries(REPOSITORY_VARIABLES.map((name) => [name, undefined])),
-    LC_ALL: 'C',
-    LANGUAGE: 'C',
-    GIT_LITERAL_PATHSPECS: '1',
-    GIT_OPTIONAL_LOCKS: '0',
-    GIT_TERMINAL_PROMPT: '0',
-    // A partial clone downloads missing files by itself. Nothing here uses the network.
-    GIT_NO_LAZY_FETCH: '1',
-    GIT_ALLOW_PROTOCOL: 'none',
-    ...extra,
-  };
+interface RunOptions {
+  env?: Record<string, string>;
+  input?: string | undefined;
+  /**
+   * Where git starts. Windows looks for the program in the working directory first, so it is a folder of
+   * the program, never one of a project, which could hold its own `git.exe`.
+   */
+  cwd: string;
+  limitMs?: number;
+}
+
+/** The sentence for a command that was stopped. */
+function tooLong(limitMs: number): string {
+  const time =
+    limitMs >= 60_000 ? `${Math.round(limitMs / 60_000)} min` : `${Math.round(limitMs / 1000)} s`;
+  return `git nie skończył w ciągu ${time} i został zatrzymany. Sprawdź, czy w folderze .git nie ma potoku albo pliku urządzenia, i uruchom polecenie jeszcze raz.`;
+}
+
+let starts = 0;
+/** How many times this process started git: a command that asks it anew for each question is slow. */
+export const gitStarts = (): number => starts;
+
+function run(args: readonly string[], options: RunOptions): Buffer | GitFailure {
+  starts++;
+  const { input, limitMs = GIT_LIMIT_MS } = options;
+  const env = environment(options.env);
   try {
     return execFileSync('git', [...args], {
-      // Windows looks for the program in the working directory first, and a repository under
-      // review could contain its own `git.exe`.
-      cwd: dirname(process.execPath),
+      cwd: options.cwd,
       env,
+      timeout: limitMs,
+      killSignal: 'SIGKILL',
       maxBuffer: MAX_OUTPUT_BYTES,
       ...(input !== undefined && { input }),
       stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
@@ -445,6 +586,7 @@ function run(
     });
   } catch (error) {
     const e = error as NodeJS.ErrnoException & { stderr?: Buffer | null };
+    if (e.code === 'ETIMEDOUT') return { stderr: tooLong(limitMs) };
     if (e.code === 'ENOENT') {
       throw new StonekeepError('IO', 'git was not found. Install git or compare with a directory.');
     }
